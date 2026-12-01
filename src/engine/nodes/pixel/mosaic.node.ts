@@ -9,10 +9,35 @@ export default defineNode({
   description: 'Paints flat blocks on the image and keeps its size and resolution (no art grid; use Pixelate for a real low-resolution pixel-art image). Each block becomes one flat color.',
   keywords: ['pixelate', 'blocks', 'tiles', 'censor'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
-  outputs: { image: { type: 'image', label: 'Image' } },
+  outputs: { image: { type: 'image', label: 'Image' }, pixelSize: { type: 'number', label: 'Pixel size' } },
+  guide: {
+    does: 'Paints the picture as flat colored blocks, like a censor mosaic. The picture keeps its size.',
+    steps: [
+      'Wire a picture or clip into Image. Change Block size to make the blocks bigger or smaller.',
+      'To make other pixel effects (Pixelate, Halftone, Dot Screen, Dither...) use exactly the same size, pick this node under "Same pixel size as..." in their settings, or wire this node\'s Pixel size output into their Pixel size.',
+    ],
+    needs: [{ input: 'image', hint: 'Wire the picture or clip you want to cover with blocks.' }],
+    seeAlso: ['pixelate', 'halftone', 'dot-screen'],
+  },
   maskable: true,
   params: {
-    block: { type: 'number', default: 8, min: 1, max: 256, step: 1, unit: 'px', label: 'Block size', hint: 'Scales with the media; rounded to whole texels, minimum 1.' },
+    block: {
+      type: 'number',
+      default: 8,
+      min: 1,
+      max: 256,
+      step: 1,
+      unit: 'px',
+      label: 'Block size',
+      hint: 'Size of one block. Scales with the media. Wire another node\'s Pixel size in, or pick it under Same pixel size as..., to make them match. With On the pixel grid off it is rounded to whole texels.',
+      artPixel: { set: { align: true } },
+    },
+    align: {
+      type: 'bool',
+      default: false,
+      label: 'On the pixel grid',
+      hint: 'On: the block size is used exactly, even with a fraction, so the blocks sit edge to edge on the same pixel grid as Pixelate. Off: rounded to whole texels, as before.',
+    },
     mode: {
       type: 'enum',
       default: 'average',
@@ -26,9 +51,13 @@ export default defineNode({
   summary: (p) => `${p.block} px`,
   render(ctx) {
     const input = ctx.in.image;
+    const align = ctx.params.align;
+    let effective = 1;
     // A block is a whole number of texels, never smaller than one (coarse render grids give sub-texel lengths).
     const image = withArtGrid(ctx.gpu, input, 0, (src, grid) => {
-      const block = Math.max(1, Math.round(grid.toArt(ctx.params.block)));
+      const wanted = grid.toArt(ctx.params.block);
+      const block = align ? Math.max(1, wanted) : Math.max(1, Math.round(wanted));
+      effective = block * grid.cell;
       return ctx.gpu.pass({
       label: 'mosaic',
       size: src,
@@ -55,6 +84,6 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 }`,
       });
     });
-    return { image };
+    return { image, pixelSize: effective / input.unit };
   },
 });

@@ -37,7 +37,7 @@ export default defineNode({
     },
     hold: { type: 'number', default: -1, min: -1, max: 100000, softMax: 600, step: 1, integer: true, label: 'Held frame number', hint: '-1 = each key frame is the clip\'s own frame at that moment. Otherwise every key frame shows this one frame of the clip (or of the Held frame input).' },
     bleed: { type: 'number', default: 1, min: 0, max: 3, step: 0.01, label: 'Bleed', hint: '0 = the held frame stays frozen, 1 = follows the motion exactly, 2+ = exaggerated.' },
-    block: { type: 'number', default: 16, min: 1, max: 128, softMax: 64, step: 1, unit: 'px', label: 'Block size', hint: 'Motion is applied per block: larger = chunkier, more macroblock look. 1 = per pixel.' },
+    block: { type: 'number', default: 16, min: 1, max: 128, softMax: 64, step: 1, unit: 'px', artPixel: true, label: 'Block size', hint: 'Motion is applied per block: larger = chunkier, more macroblock look. 1 = per pixel. Wire Pixelate\'s Pixel size in, or pick it under Same pixel size as..., and each block is one art pixel; type a whole multiple of it for bigger blocks that stay on the pixel grid.' },
     resolution: { type: 'number', default: FLOW_DEFAULTS.scale, min: 0.1, max: 1, step: 0.05, label: 'Flow resolution', hint: 'Motion is measured at this fraction of the picture size.' },
   },
   summary: (p) => `key frame every ${p.refresh} · bleed ${p.bleed}`,
