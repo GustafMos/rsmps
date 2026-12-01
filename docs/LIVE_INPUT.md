@@ -94,8 +94,22 @@ The Take picture and Auto buttons in the viewer appear only while a Stop Motion 
 
 ## Phone as a camera (QR)
 
-Use a phone as a live camera without any app: scan a QR code, allow the camera, and the picture appears in the **Phone Camera**
-node (`phone-camera`). It only works when you run the suite locally in LAN mode; it does not work on the hosted (GitHub Pages) build.
+Use a phone as a live camera without any app: scan a QR code, allow the camera, and the picture appears in the **Phone Link**
+node (`phone-link`). It only works when you run the suite locally in LAN mode; it does not work on the hosted (GitHub Pages) build.
+
+**Phone Link is one node and one code for everything the phone gives.** Its link opens a phone page with one Start button
+(`/phone?token=...&link=1`) that asks for the camera and for motion together, then sends the picture and the movement over the
+same pairing socket: the picture goes through WebRTC (JPEG frames as a fallback) and is read with `Host.liveFrame`, the movement
+goes through the signal bridge (`phone.<token>`), the microphone through the audio engine. Outputs: **Image** and **Camera** (a
+3D camera that follows the phone: "Look around" or "Swing round" the object) on the face; every Phone Motion value (yaw, pitch,
+roll, position, shake, touch pad, vectors) and the **Sound** are outputs shown when wired or when "Advanced outputs" is on. If the
+camera or motion is refused on the phone the other still works, and the node's status line says what is arriving ("Picture +
+movement", "Movement only: camera not allowed on the phone"). One phone per node: two Phone Link nodes are two phones.
+
+The older **Phone Camera** (`phone-camera`), **Phone Motion** (`phone-motion`) and **Phone 3D Camera Rig** (`phone-camera-rig`)
+nodes still work in saved projects (their ids are unchanged) but are left out of the add menu: they were each their own code.
+The sensors of the phone or tablet the app itself runs on can be read by a Phone Link too (Advanced: Sensors from: This device);
+on a phone or tablet a new Phone Link starts that way.
 
 ### Easiest: Tailscale (no certificate warning)
 

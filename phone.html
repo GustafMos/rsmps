@@ -107,6 +107,18 @@
       #smMore button, #smMore select { flex: 0 1 auto; padding: 8px 10px; }
       body.smOpen { overflow: hidden; }
       small { display: block; padding: 0 16px 8px; color: #94a3b8; text-align: center; }
+      /* Phone Link page (?link=1): one Start screen, then the camera and the movement controls */
+      body.link #modes { display: none; }
+      body.link.prestart #preview, body.link.prestart #controls, body.link.prestart #motion, body.link.prestart #steps, body.link.prestart #privacy { display: none; }
+      #linkStart { padding: 20px 16px; display: flex; flex-direction: column; gap: 16px; }
+      #linkStart h1 { margin: 0; font-size: 24px; }
+      #linkStart p { margin: 0; color: #cbd5e1; line-height: 1.4; }
+      #linkStart label { display: flex; align-items: center; gap: 12px; font-size: 18px; }
+      #linkStart input[type=checkbox] { width: 26px; height: 26px; flex: none; }
+      #linkStart select { flex: 1 1 auto; font-size: 18px; }
+      #linkGo { flex: none; padding: 20px; font-size: 24px; font-weight: 700; background: #0369a1; border-color: #38bdf8; }
+      #linkNote { color: #fbbf24; }
+      #linkNote:empty { display: none; }
     </style>
   </head>
   <body>
@@ -117,6 +129,15 @@
       <button id="modeController" type="button" aria-pressed="false">Controller only</button>
       <button id="modeStopmotion" type="button" aria-pressed="false">Stop motion</button>
     </div>
+    <section id="linkStart" hidden>
+      <h1>Phone Link</h1>
+      <p>Press Start to send your camera picture and your movement to your computer. Your phone will ask for the camera and for motion: allow both.</p>
+      <label><input id="linkPicture" type="checkbox" checked /> Send the camera picture</label>
+      <label>Camera <select id="linkFacing" aria-label="Which camera"><option value="environment" selected>Back camera</option><option value="user">Front camera</option></select></label>
+      <button id="linkGo" type="button">Start</button>
+      <small style="padding:0">If you refuse one of the two, the other still works.</small>
+    </section>
+    <small id="linkNote"></small>
     <video id="preview" autoplay muted playsinline></video>
     <small id="detail"></small>
     <small id="privacy">Pictures, photos and motion go only to your own computer over this link. Nothing is sent to any other server.</small>
