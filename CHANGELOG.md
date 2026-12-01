@@ -4,6 +4,16 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## Unreleased
 
+## [0.71.0] - 2026-12-01
+
+### Added
+- **One pixel size for all pixel effects.** Pixelate and Mosaic have a **Pixel size** output: the true size of one art pixel in their picture, whatever size mode is chosen. Every pixel effect has a size setting that means the same thing on the same grid from the top-left corner: Pixelate, Mosaic, Dither, Quantize, Halftone, Dot Screen, ASCII Art, Glitch, Datamosh, Motion Smear, Pattern, Oscilloscope, Pixel Reveal and others.
+- **"Same pixel size as…"** under each of those settings lists the Pixelate and Mosaic nodes and makes the real wire for you; "Own value" removes it and keeps the number. Right-click several selected effects and choose **Use one pixel size** to wire them all to the selected Pixelate or Mosaic, or to a new Number node named "Pixel size" when none is selected.
+- **On the pixel grid** switch on Mosaic, Halftone and ASCII Art (off by default, switched on by the dropdown) lines their cells up exactly with the art pixels; ASCII Art gains "Pixels per letter" and Glitch "Pixels per block".
+
+### Changed
+- Existing projects render as before: the new switches are off until you use them.
+
 ## [0.70.0] - 2026-12-01
 
 ### Added
