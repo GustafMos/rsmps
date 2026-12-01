@@ -163,4 +163,92 @@ describe('ascii-art', () => {
     const r = await t.loopCheck('ascii-art', {}, { image: t.fromFn(32, 32, (x, y) => [x * 8, y * 8, 100, 255]) });
     expect(r.motion).toBe(0);
   });
+
+  describe('motion', () => {
+    const base = { ...ink, charset: 'classic', cellSize: 8 };
+    const proj = { width: 96, height: 48, fps: 8, duration: 4, loop: true };
+    const picture = (t: Awaited<ReturnType<typeof harness>>) => t.fromFn(96, 48, (x, y) => { const v = Math.round(((x * 5 + y * 3) % 96) / 96 * 255); return [v, v, v, 255]; });
+    const grab = async (t: Awaited<ReturnType<typeof harness>>, params: Record<string, unknown>, seconds: number, project: Record<string, unknown> = proj) => {
+      const out = await t.run('ascii-art', { ...base, ...params }, { image: picture(t) }, { seconds, project });
+      return t.pixels(out.image as never);
+    };
+    const same = (a: { data: ArrayLike<number> }, b: { data: ArrayLike<number> }) => { for (let i = 0; i < a.data.length; i++) if (a.data[i] !== b.data[i]) return false; return true; };
+    const inkCount = (px: { data: ArrayLike<number> }) => { let n = 0; for (let i = 0; i < px.data.length; i += 4) if (px.data[i] > 128) n++; return n; };
+
+    it('Still renders exactly as before, whatever the time', async () => {
+      const t = await harness();
+      const a = await grab(t, {}, 0);
+      expect(same(a, await grab(t, { motion: 'still' }, 1.7))).toBe(true);
+    });
+
+    it('Rain moves between frames and closes the loop exactly', async () => {
+      const t = await harness();
+      const p = { motion: 'rain', speed: 3, trail: 4, change: 3 };
+      const a = await grab(t, p, 0);
+      expect(same(a, await grab(t, p, 0.75))).toBe(false);
+      expect(same(a, await grab(t, p, 4))).toBe(true); // one loop later (frame 32 of 32)
+      const r = await t.loopCheck('ascii-art', { ...base, ...p }, { image: picture(t) }, { frames: 24, fps: 8, size: { width: 96, height: 48 }, exact: true });
+      expect(r.motion).toBeGreaterThan(0.05);
+      expect(r.exactDiff).toBe(0);
+    });
+
+    it('Rain with Picture shows 0 is pure rain: it ignores the picture', async () => {
+      const t = await harness();
+      const p = { motion: 'rain', picture: 0 };
+      const a = await t.pixels((await t.run('ascii-art', { ...base, ...p }, { image: t.solid(96, 48, [255, 255, 255, 255]) }, { seconds: 1, project: proj })).image as never);
+      const b = await t.pixels((await t.run('ascii-art', { ...base, ...p }, { image: t.solid(96, 48, [255, 255, 255, 255]) }, { seconds: 1, project: proj })).image as never);
+      expect(same(a, b)).toBe(true);
+      expect(inkCount(a)).toBeGreaterThan(20);
+    });
+
+    it('Scroll by one whole cell equals the grid shifted by one cell, wrapping', async () => {
+      const t = await harness();
+      const a = await grab(t, { motion: 'still' }, 0);
+      // 12 columns: speed 1 over a 4 s loop moves 12 cells, so 1/12 of the loop is exactly one cell
+      const b = await grab(t, { motion: 'scroll', direction: 'left', speed: 1 }, 4 / 12);
+      const cell = 8;
+      let bad = 0;
+      for (let y = 0; y < 40; y++) for (let x = 0; x < 96; x++) if (a.at((x + cell) % 96, y)[0] !== b.at(x, y)[0]) bad++;
+      expect(bad).toBe(0);
+      expect(same(a, await grab(t, { motion: 'scroll', direction: 'left', speed: 1 }, 4))).toBe(true);
+    });
+
+    it('Type on shows fewer characters early than late, then holds', async () => {
+      const t = await harness();
+      const p = { motion: 'type', speed: 1, background: 'black' };
+      const early = inkCount(await grab(t, p, 0.4));
+      const late = inkCount(await grab(t, p, 2.4));
+      const hold = inkCount(await grab(t, p, 2.9));
+      expect(early).toBeLessThan(late);
+      expect(late).toBeGreaterThan(0);
+      expect(Math.abs(hold - late)).toBeLessThan(late * 0.05);
+    });
+
+    it('Shuffle scrambles at the start and settles on the picture', async () => {
+      const t = await harness();
+      const p = { motion: 'shuffle', speed: 1, settle: 1 };
+      const still = await grab(t, { motion: 'still' }, 0);
+      const early = await grab(t, p, 0.1);
+      const settled = await grab(t, p, 3.2);
+      expect(same(still, early)).toBe(false);
+      expect(same(still, settled)).toBe(true);
+    });
+
+    it('Wave changes brightness between frames and loops', async () => {
+      const t = await harness();
+      const p = { motion: 'wave', speed: 2, direction: 'right' };
+      expect(same(await grab(t, p, 0), await grab(t, p, 0.5))).toBe(false);
+      expect(same(await grab(t, p, 0), await grab(t, p, 4))).toBe(true);
+    });
+
+    it('speed snaps to whole cycles with Loop on and the summary says so', async () => {
+      const t = await harness();
+      const def = t.registry.get('ascii-art')!;
+      const text = def.summary!({ ...Object.fromEntries(Object.entries(def.params).map(([k, v]) => [k, (v as { default: unknown }).default])), motion: 'rain', speed: 2.6 } as never, undefined, { loop: true, frames: 96, fps: 24 });
+      expect(text).toContain('rain · falling 3/loop');
+      expect(text).toContain('→ 3 to loop');
+      const plain = def.summary!({ ...Object.fromEntries(Object.entries(def.params).map(([k, v]) => [k, (v as { default: unknown }).default])), motion: 'rain', speed: 2.6 } as never, undefined, { loop: false, frames: 96, fps: 24 });
+      expect(plain).toContain('falling 2.6/loop');
+    });
+  });
 });
