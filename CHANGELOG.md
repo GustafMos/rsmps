@@ -4,6 +4,13 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## Unreleased
 
+## [0.64.0] - 2026-12-01
+
+### Added
+- **Dot Screen node.** Turns a picture into a glowing dot-matrix screen: a square grid of round dots in two or three tones (screen colour, mid dots, bright dots) with a glow. Settings: Dot spacing, Tones, Contrast, Glow and the three colours.
+- **Screen Frame node.** Draws a thin technical frame over a picture, or alone on a transparent picture: corner brackets, a dotted or solid border, tick marks, crosshairs and two small labels (top right, bottom left) in the built-in blocky font.
+- **Templates "Dot Screen" and "Glow Blobs"** (Video art): drop a clip in to get the dot-matrix look or the soft glowing-blob look with scan lines, each inside a labelled frame.
+
 ## [0.63.0] - 2026-11-27
 
 ### Added
