@@ -1,3 +1,14 @@
+import { WireRouter } from './wireRoute';
+
+/** Wires go around nodes unless it has been switched off (`localStorage['rsmps.ui.plainWires'] = '1'`, a safety valve). */
+function wiresGoAround(): boolean {
+  try {
+    return localStorage.getItem('rsmps.ui.plainWires') !== '1';
+  } catch {
+    return true;
+  }
+}
+
 /**
  * Imperative handle on the node-graph view. Pan/zoom, drags and wire previews live here (refs and
  * CSS transforms), so pointer events never go through React or the store.
@@ -12,7 +23,10 @@ export class GraphController {
   cut: SVGLineElement | null = null;
   readonly nodeEls = new Map<string, HTMLElement>();
   readonly frameEls = new Map<string, HTMLElement>();
+  /** Per wire: [hit path, drawn path, the copy drawn above the nodes (only used when no clean route exists)]. */
   readonly edgeEls = new Map<string, SVGPathElement[]>();
+  /** Routes wires around the nodes they are not connected to; `null` draws every wire as the plain curve. */
+  readonly router: WireRouter | null = wiresGoAround() ? new WireRouter() : null;
   pointer = { x: 0, y: 0 };
   /** An output clicked (not dragged): the next click on another output merges the two. */
   pendingOut: { node: string; port: string } | null = null;
