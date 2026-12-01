@@ -15,6 +15,9 @@
 
 .rs-wires { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 .rs-wires--pending { z-index: 5; }
+/* wires with no clean route around the nodes are drawn above them, with a halo */
+.rs-wires--over { z-index: 4; }
+.rs-wire.is-over { opacity: 1; stroke-width: 3; filter: drop-shadow(0 0 2px var(--bg-0)) drop-shadow(0 0 2px var(--bg-0)); }
 .rs-wire, .rs-wire__hit { fill: none; }
 .rs-wire { stroke: var(--sock-unknown); stroke-width: 2.25; stroke-linecap: round; pointer-events: none; opacity: 0.85; }
 .rs-wire__hit { stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: pointer; }
