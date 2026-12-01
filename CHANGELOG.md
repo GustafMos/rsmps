@@ -4,6 +4,12 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## Unreleased
 
+## [0.69.0] - 2026-12-01
+
+### Added
+- **3D Scan: your photos hover where you took them.** Each photo appears in the AR view as a small see-through card at the place the phone was, turned the way it looked, with a thin spike showing the direction. Cards right in front of the phone fade out. A **Show photos** button turns them off. Object and Room scans.
+- **3D Scan, Room: floor, walls and ceiling are found and tinted.** The scan looks for the room's flat surfaces (from the phone's own surface finding when it offers it, otherwise from its depth picture) and outlines them. Parts no photo has seen are tinted red, parts seen from one spot faintly amber, and parts seen from two spots are clear with a green edge. A line "Walls 88% · Floor 75% · Ceiling 72% seen" joins the readout, the advice names what is missing ("The wall on your left is still red: point the phone at it"), and Auto shoot also fires when the view is mostly unphotographed. When no surfaces can be found the ring guide works as before. The found surfaces are saved with the scan.
+
 ## [0.68.0] - 2026-12-01
 
 ### Added
