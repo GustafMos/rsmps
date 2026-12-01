@@ -4,6 +4,12 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## Unreleased
 
+## [0.72.1] - 2026-12-01
+
+### Fixed
+- **Threshold: a see-through colour is now really see-through.** Lowering the alpha of Dark color or Light color was ignored, so the result was always solid black and white.
+- **Effects On Regions: see-through parts of an effect show the original picture.** An effect wired into Effect A to D is now laid over the picture inside its regions instead of replacing it, so transparent parts no longer turn dark. The built-in Solid color does the same with a see-through colour. Fully solid effects look as before; "Hide, see through" still cuts a hole.
+
 ## [0.72.0] - 2026-12-01
 
 ### Changed

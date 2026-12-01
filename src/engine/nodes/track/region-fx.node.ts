@@ -54,7 +54,7 @@ const FX_OPTION_HINTS: Partial<Record<FxKind, string>> = {
   darken: 'Makes the area darker.',
   outline: 'Turns the area into a line drawing.',
   hide: 'Makes the area see through, so what is behind shows.',
-  solid: 'Covers the area with the color below, like a censor bar.',
+  solid: 'Covers the area with the color below, like a censor bar. A see-through color lets the picture show.',
 };
 const COLOR_FX = (k: unknown) => k === 'tint' || k === 'solid';
 const EFFECTS = ['A', 'B', 'C', 'D'] as const;
@@ -109,7 +109,7 @@ fn builtinFx(kind: i32, amt: f32, col: vec4f, org: vec4f, uv: vec2f, px: vec2f) 
     o = mix(c, vec3f(clamp(length(vec2f(gx, gy)) * 4.0, 0.0, 1.0)), amt);
   }
   else if (kind == 9) { return org * (1.0 - amt); }
-  else if (kind == 10) { return mix(org, vec4f(col.rgb * col.a, col.a), amt); }
+  else if (kind == 10) { let top = vec4f(col.rgb * col.a, col.a) * amt; return top + org * (1.0 - top.a); }
   return vec4f(o * a, a);
 }
 `;
@@ -119,7 +119,8 @@ fn builtinFx(kind: i32, amt: f32, col: vec4f, org: vec4f, uv: vec2f, px: vec2f) 
  * Regions are drawn largest first, so the smallest region has the last word where regions overlap.
  */
 function shader(kind: 'image' | 'mask', fxIdx: number[], matte: boolean): string {
-  const sampleFx = (k: number) => `sampleCrisp(fx${k + 1}, uv, vec2f(textureDimensions(fx${k + 1})) / u.size)`;
+  // A wired effect is laid OVER the original picture, so its see-through parts show the picture (premultiplied over).
+  const sampleFx = (k: number) => `over(sampleCrisp(fx${k + 1}, uv, vec2f(textureDimensions(fx${k + 1})) / u.size), org)`;
   const L = ['x', 'y', 'z', 'w'];
   const branches = [0, 1, 2, 3]
     .map((k) => `  if (k == ${k}) { return ${fxIdx.includes(k) ? sampleFx(k) : `builtinFx(i32(u.bk.${L[k]}), u.ba.${L[k]}, u.bc${k}, org, uv, px)`}; }`)
@@ -248,14 +249,14 @@ export default defineNode({
   title: 'Effects On Regions',
   category: 'track',
   description:
-    'Applies an effect only inside the regions (boxes) found by a Detect node: pixelate or blur the moving things, invert the bright ones, and so on. Pick a built-in effect for Effect A and it just works. For anything fancier, build your own effect branch from the same picture and wire it into an Effect picture socket. With several effects, choose which region gets which. Where regions overlap, the smallest one wins.',
+    'Applies an effect only inside the regions (boxes) found by a Detect node: pixelate or blur the moving things, invert the bright ones, and so on. Pick a built-in effect for Effect A and it just works. For anything fancier, build your own effect branch from the same picture and wire it into an Effect picture socket. See-through parts of an effect show the original picture. With several effects, choose which region gets which. Where regions overlap, the smallest one wins.',
   keywords: ['regions', 'effects', 'different', 'each', 'tracked', 'apply', 'per region', 'blobs', 'mask', 'censor', 'pixelate', 'blur', 'hide', 'moving'],
   guide: {
     does: 'Applies an effect only to the things a Detect node found, such as pixelating everything that moves.',
     steps: [
       'Wire your picture into Picture.',
       'Wire the regions of a Detect node (through Track) into Regions (boxes).',
-      'Pick an effect for Effect A. To use your own effect instead, wire it into Effect A picture.',
+      'Pick an effect for Effect A. To use your own effect instead, wire it into Effect A picture. See-through parts of your effect show the original picture.',
     ],
     needs: [
       { input: 'image', hint: 'The picture to change.' },
