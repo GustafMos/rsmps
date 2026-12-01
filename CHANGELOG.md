@@ -4,6 +4,15 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## Unreleased
 
+## [0.65.0] - 2026-12-01
+
+### Added
+- **ASCII Art: Motion.** A Motion setting animates the characters: **Rain** (falling streams with a bright head and a fading tail, the picture showing through by the "Picture shows" amount), **Scroll** (the grid slides in any direction), **Type on** (characters appear in reading order behind a cursor), **Shuffle** (characters flip at random and settle on the picture) and **Wave** (brightness ripples). Each has a Speed, and with Loop on the speed is rounded so the loop closes. Still, the default, renders as before.
+- **Matrix Rain template** (Video art): moves as soon as it opens; replace the placeholder with your clip.
+
+### Changed
+- The ASCII Art node shows Motion and Speed on its face.
+
 ## [0.64.0] - 2026-12-01
 
 ### Added
