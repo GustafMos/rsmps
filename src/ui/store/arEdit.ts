@@ -20,6 +20,8 @@ import { stampWorldAr, worldArNodeIds } from '../../io/world-ar/engine-source';
 import type { MotionValue, NodeInstance, SdfValue } from '../../engine/types';
 import { clampTo, roundTo, turnRoll, type Euler } from '../viewer/gizmoMath';
 import { chainOf, IDENTITY_FRAME, toLocal, toWorld, type Frame } from '../viewer/sdfHandles';
+import { pivotOffset } from '../../engine/lib/gen-3d';
+import { rotationZYX } from '../../engine/lib/gen-common';
 import { drivenParams, OBJECT_KEYS, OBJECT_RADIUS, transformOf } from '../lib/xform3d';
 import { nodeDisplayName } from '../lib/nodeTitle';
 import type { AppCtx } from './context';
@@ -87,6 +89,10 @@ export function createArEditHost(app: Ctx, camId: string): ArEditHost {
     return { pos, rot, scale: Math.max(0.001, num(p, OBJECT_KEYS.scale, 1)) };
   };
 
+  /** How far the object's middle is from its Move position (its pivot, turned and scaled); zero for a pivot in the middle. */
+  const awayOf = (n: NodeInstance, base: Snap): number[] =>
+    pivotOffset({ objectScale: base.scale, pivotX: num(n.params, 'pivotX'), pivotY: num(n.params, 'pivotY'), pivotZ: num(n.params, 'pivotZ') }, rotationZYX(base.rot[0], base.rot[1], base.rot[2]));
+
   const describe = (i: Info): ArSelected | null => {
     const n = nodeOf(i);
     const base = baseOf(i);
@@ -97,7 +103,9 @@ export function createArEditHost(app: Ctx, camId: string): ArEditHost {
     // a Physics node moves its object by design: the gestures edit the body's start pose instead
     const free = i.kind === 'physics';
     const locked = { move: !free && OBJECT_KEYS.pos.some((k) => driven.has(k)), turn: !free && OBJECT_KEYS.rot.some((k) => driven.has(k)), size: driven.has(OBJECT_KEYS.scale) };
-    const centre = i.kind === 'shape' ? toWorld(i.frame, base.pos) : base.pos;
+    // Move is where the object's pivot (turn-around point) sits: the pick ball goes round the middle of the object, which is `pivot` away from it
+    const away = awayOf(n, base);
+    const centre: Vec3 = i.kind === 'shape' ? toWorld(i.frame, base.pos) : [base.pos[0] - away[0], base.pos[1] - away[1], base.pos[2] - away[2]];
     const shape = i.kind === 'shape';
     // a generous ball around it: picking and the ring do not need to be exact
     return { id: i.id, name: nameOf(n), centre, radius: shape ? Math.max(0.05, i.reach) : objectSize(base.scale) * 1.35, half: shape ? Math.max(0.05, i.reach * 0.7) : objectSize(base.scale), physics: i.kind === 'physics', locked };
@@ -206,7 +214,11 @@ export function createArEditHost(app: Ctx, camId: string): ArEditHost {
       const cur = baseOf(i)!;
       let pos = cur.pos;
       let rot = cur.rot;
-      if (change.move) pos = i.kind === 'shape' ? toLocal(i.frame, change.move) : change.move;
+      // the AR view moves the MIDDLE of the object (see `describe`); Move X / Y / Z is where its pivot sits, `away` from the middle
+      if (change.move) {
+        const away = i.kind === 'shape' ? [0, 0, 0] : awayOf(n, cur);
+        pos = i.kind === 'shape' ? toLocal(i.frame, change.move) : [change.move[0] + away[0], change.move[1] + away[1], change.move[2] + away[2]];
+      }
       if (change.turn !== undefined) {
         // the room's up axis in the scene is +y, and the scene is the room with z turned round: a twist of +deg is a turn of -deg here
         rot = turnRoll({ fwd: [0, 1, 0] }, s.rot, -change.turn * DEG_TO_RAD, s.rot, i.kind === 'shape' ? i.frame.R : [1, 0, 0, 0, 1, 0, 0, 0, 1]);

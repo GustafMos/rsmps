@@ -2,7 +2,7 @@
  * Which nodes place an object in 3D, and what "neutral" means for each: used by the inspector's Reset buttons and by the on-picture
  * handles in the viewer (viewer/XformGizmo.tsx). Pure.
  */
-import { resolveCamera, type XformP } from '../../engine/lib/gen-3d';
+import { PIVOT_KEYS, resolveCamera, type XformP } from '../../engine/lib/gen-3d';
 import { paramBundle, paramMotion } from '../../engine/define';
 import type { AnyNodeDef, CameraValue } from '../../engine/types';
 
@@ -20,7 +20,11 @@ export interface Transform3d {
   position: Record<string, unknown>;
   rotation: Record<string, unknown>;
   size: Record<string, unknown>;
+  /** The Pivot ("Turn around point") params, when the node has them: the values that put the pivot back in the middle. */
+  pivot: Record<string, unknown> | null;
 }
+
+export const PIVOT_RESET = { pivotX: 0, pivotY: 0, pivotZ: 0 } as const;
 
 const isNum = (def: AnyNodeDef, key: string): boolean => (def.params as Record<string, { type: string } | undefined>)[key]?.type === 'number';
 const dflt = (def: AnyNodeDef, key: string): unknown => (def.params as Record<string, { default: unknown } | undefined>)[key]?.default;
@@ -29,7 +33,16 @@ export const OBJECT_KEYS = { pos: ['posX', 'posY', 'posZ'], rot: ['rotX', 'rotY'
 
 /** The transform a node type offers, or null. The 3D family is recognised by its params, so a new member needs nothing here. */
 export function transformOf(def: AnyNodeDef | undefined | null): Transform3d | null {
+  const t = baseTransformOf(def);
+  return t && def && PIVOT_KEYS.every((k) => isNum(def, k)) ? { ...t, pivot: { ...PIVOT_RESET } } : t;
+}
+
+function baseTransformOf(def: AnyNodeDef | undefined | null): Transform3d | null {
   if (!def) return null;
+  // Picture to Splats: no built-in camera of its own (it looks through its capture camera), so no Frame X / Y / size / fov
+  if (def.id === 'image-to-splats' && [...OBJECT_KEYS.pos, ...OBJECT_KEYS.rot, OBJECT_KEYS.scale].every((k) => isNum(def, k))) {
+    return { kind: 'object', position: { posX: 0, posY: 0, posZ: 0 }, rotation: { rotX: 0, rotY: 0, rotZ: 0 }, size: { objectScale: 1 }, pivot: null };
+  }
   if ([...OBJECT_KEYS.pos, ...OBJECT_KEYS.rot, OBJECT_KEYS.scale, 'x', 'y', 'scale', 'fov'].every((k) => isNum(def, k)) && 'camera' in def.inputs) {
     return {
       kind: 'object',
@@ -37,17 +50,18 @@ export function transformOf(def: AnyNodeDef | undefined | null): Transform3d | n
       position: { posX: 0, posY: 0, posZ: 0, x: 0.5, y: 0.5 },
       rotation: { rotX: 0, rotY: 0, rotZ: 0 },
       size: { objectScale: 1 },
+      pivot: null,
     };
   }
   // the nodes of an SDF Scene that place something (SDF Shape, SDF Move): same names, no camera of their own (the scene's camera is used)
   if ((def.id === 'sdf-shape' || def.id === 'sdf-transform') && [...OBJECT_KEYS.pos, ...OBJECT_KEYS.rot, OBJECT_KEYS.scale].every((k) => isNum(def, k))) {
-    return { kind: 'object', position: { posX: 0, posY: 0, posZ: 0 }, rotation: { rotX: 0, rotY: 0, rotZ: 0 }, size: { objectScale: 1 } };
+    return { kind: 'object', position: { posX: 0, posY: 0, posZ: 0 }, rotation: { rotX: 0, rotY: 0, rotZ: 0 }, size: { objectScale: 1 }, pivot: null };
   }
   if (def.id === 'glass' && isNum(def, 'tilt') && isNum(def, 'turn') && isNum(def, 'roll')) {
-    return { kind: 'pose', position: { position: [0.5, 0.5] }, rotation: { tilt: 0, turn: 0, roll: 0 }, size: { size: dflt(def, 'size') } };
+    return { kind: 'pose', position: { position: [0.5, 0.5] }, rotation: { tilt: 0, turn: 0, roll: 0 }, size: { size: dflt(def, 'size') }, pivot: null };
   }
   if (def.id === 'hypercube' && isNum(def, 'tilt') && isNum(def, 'turn')) {
-    return { kind: 'pose', position: { center: [0, 0] }, rotation: { tilt: 0, turn: 0 }, size: { scale: dflt(def, 'scale') } };
+    return { kind: 'pose', position: { center: [0, 0] }, rotation: { tilt: 0, turn: 0 }, size: { scale: dflt(def, 'scale') }, pivot: null };
   }
   return null;
 }
@@ -57,7 +71,7 @@ export function transformOf(def: AnyNodeDef | undefined | null): Transform3d | n
  * would only surprise the user the day the wire is removed.
  */
 export function resetPatch(t: Transform3d, kind: ResetKind, wired: ReadonlySet<string> = new Set()): Record<string, unknown> {
-  const parts = kind === 'all' ? [t.position, t.rotation, t.size] : [t[kind]];
+  const parts = kind === 'all' ? [t.position, t.rotation, t.size, ...(t.pivot ? [t.pivot] : [])] : [t[kind]];
   const out: Record<string, unknown> = {};
   for (const part of parts) for (const [k, v] of Object.entries(part)) if (!wired.has(k) && v !== undefined) out[k] = v;
   return out;
@@ -70,6 +84,10 @@ export function patchIsNoop(params: Record<string, unknown>, patch: Record<strin
 
 /** The camera a member of the 3D family renders with: the wired one, else its simple built-in camera (same code as the nodes). */
 export function cameraOf(params: Record<string, unknown>, wired: CameraValue | null, width: number, height: number): CameraValue {
+  // Picture to Splats looks through its capture camera (a virtual one in front of the picture) when nothing is wired
+  if (!wired && typeof params.captureFov === 'number' && typeof params.captureDistance === 'number') {
+    return { kind: 'camera', projection: 'perspective', fov: params.captureFov, orthoSize: 4, position: [0, 0, -params.captureDistance], target: [0, 0, 0], roll: 0, shift: [0, 0] };
+  }
   return resolveCamera(params as unknown as XformP, wired, width, height);
 }
 

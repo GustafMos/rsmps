@@ -95,6 +95,9 @@
 .rs-giz__line { fill: none; stroke: var(--yellow); stroke-width: 2; pointer-events: none; }
 .rs-giz__line--under { stroke: #000; stroke-width: 4; opacity: 0.6; }
 .rs-giz__line--ring { stroke-dasharray: 2 7; stroke-width: 5; stroke-linecap: round; }
+.rs-giz__line--dash { stroke-dasharray: 4 5; stroke-width: 2; }
+.rs-giz__dot { fill: #fff; stroke: #000; stroke-width: 2; pointer-events: none; }
+.rs-giz__label { font-size: 11px; font-weight: 700; fill: var(--yellow); stroke: #000; stroke-width: 3; paint-order: stroke; pointer-events: none; }
 /* the outline of the selected shape of an SDF Scene (which shape the handles belong to) */
 .rs-giz__pick { fill: none; stroke: var(--yellow); stroke-width: 1.5; stroke-dasharray: 5 4; pointer-events: none; }
 .rs-giz__pick--under { stroke: #000; stroke-width: 3.5; stroke-dasharray: none; opacity: 0.35; }
