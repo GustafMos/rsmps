@@ -13,7 +13,7 @@ type Rec = Record<string, unknown>;
 
 export const WORLD_AR_ID = 'world-ar';
 /** Nodes that take a camera as a base to change (rigs, trackers), not to look through. */
-const NOT_OBJECTS = new Set([WORLD_AR_ID, 'sdf-render', 'phone-camera-rig', 'marker-camera', 'splat-train']);
+const NOT_OBJECTS = new Set([WORLD_AR_ID, 'sdf-render', 'phone-camera-rig', 'marker-camera']);
 
 type InDef = { type: string; multi?: boolean };
 const inputsOf = (node: NodeInstance, registry: Registry) => defOf(registry, node)?.inputs as Record<string, InDef> | undefined;

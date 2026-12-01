@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { SPIN_AROUND_PARAM } from '../../lib/gen-common';
+import { PIVOT_PARAMS } from '../../lib/gen-3d';
 import { modelFilesSummary, modelNameSuffix, renderModel } from '../../lib/model-render';
 
 /**
@@ -34,6 +35,7 @@ export default defineNode({
     spinY: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin Y', group: 'Rotation', hint: 'Whole turns per loop, so it loops exactly.' },
     spinZ: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin Z', group: 'Rotation', hint: 'Whole turns per loop, so it loops exactly.' },
     spinAround: SPIN_AROUND_PARAM,
+    ...PIVOT_PARAMS,
     shading: {
       type: 'enum',
       default: 'smooth',

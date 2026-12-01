@@ -2,6 +2,8 @@ import { defineNode } from '../../define';
 import type { CameraValue } from '../../types';
 import { renderPictureSplats, type DepthEncoding, type DepthGuess } from '../../lib/splat-render';
 import { viewSetup } from '../../lib/splat-math';
+import { PIVOT_PARAMS } from '../../lib/gen-3d';
+import { SPLAT_XFORM, viewIntoObject } from '../../lib/splat-scene';
 
 /**
  * Picture to Splats: a picture (and optionally its depth) becomes a cloud of Gaussian splats ON THE GPU, one splat per sampled pixel of
@@ -17,6 +19,16 @@ export default defineNode({
   category: 'generate',
   description:
     'Turns a picture into soft 3D splats and lets you move a camera around it: quick 2.5D parallax from any photo, video frame or 3D render. Wire a depth picture (Depth from Picture, an AI depth map, or the Depth output of 3D Object / SDF 3D / Image to 3D) for real relief; without one the depth is a labeled GUESS (a flat card, brightness, or a center bulge). Splats are generated on the GPU, one per sampled pixel, so video works every frame. Depth jumps stretch splats into ragged smears: Edge break drops or shrinks them.',
+  guide: {
+    does: 'Turns a picture (and its depth) into a 3D object made of soft splats, so a camera can move around it. It moves, turns and resizes like a 3D Object.',
+    steps: [
+      'Wire your picture into Picture. For real relief also wire a depth picture into Depth.',
+      'Wire a Camera to look around it, or drag it in the viewer: Move, Turn and Size work exactly as on a 3D Object. Use Pivot to turn it about another spot.',
+      'To see it in your room, open its Camera section and press Show in AR.',
+    ],
+    needs: [{ input: 'image', hint: 'Wire the picture to turn into splats.' }],
+    seeAlso: ['splat-3d', 'depth-estimate', 'camera'],
+  },
   keywords: ['depth', '2.5d', 'parallax', 'point cloud', 'quick splat', 'splat', 'gaussian', 'depth map', 'photo to 3d', 'ken burns', 'dolly', 'camera move', 'z depth', 'relief', 'midas', 'depth anything'],
   inputs: {
     image: { type: 'image', required: true, label: 'Picture' },
@@ -85,6 +97,18 @@ export default defineNode({
     },
     captureFov: { type: 'number', default: 40, min: 5, max: 120, step: 1, unit: 'deg', label: 'Capture FOV', group: 'Capture camera', hint: 'The lens the picture was taken with (on the short side). Ignored when a Capture camera is wired.' },
     captureDistance: { type: 'number', default: 4.5, min: 0.1, max: 100, step: 0.01, label: 'Capture distance', group: 'Capture camera', hint: 'Where the picture sits: the capture camera is this far in front of the center of the scene. Also the default view. Ignored when a Capture camera is wired.' },
+    posX: { ...SPLAT_XFORM.posX, hint: 'Scene units. Moves the whole picture cloud. Wire a number here to move it.' },
+    posY: SPLAT_XFORM.posY,
+    posZ: SPLAT_XFORM.posZ,
+    objectScale: { ...SPLAT_XFORM.objectScale, label: 'Object scale' },
+    rotX: { ...SPLAT_XFORM.rotX, hint: 'Tilt the whole picture cloud.' },
+    rotY: { ...SPLAT_XFORM.rotY, hint: 'Turn the whole picture cloud.' },
+    rotZ: SPLAT_XFORM.rotZ,
+    spinX: SPLAT_XFORM.spinX,
+    spinY: SPLAT_XFORM.spinY,
+    spinZ: SPLAT_XFORM.spinZ,
+    spinAround: SPLAT_XFORM.spinAround,
+    ...PIVOT_PARAMS,
     background: { type: 'color', default: [0, 0, 0, 0], label: 'Background', group: 'Output', hint: 'Color behind the splats. Fully transparent by default.' },
   },
   summary: (p, wired) => `${p.density} wide · ${wired?.has('depth') ? (p.depthEncoding === 'scene' ? 'depth from 3D' : 'depth wired') : `No depth wired: showing a ${p.guess === 'flat' ? 'flat' : p.guess === 'bulge' ? 'center bulge' : p.guess === 'luminance' ? 'brightness' : 'brightness bulge'} guess. Add Depth from Picture.`}`,
@@ -100,11 +124,13 @@ export default defineNode({
     const virtual: CameraValue = { kind: 'camera', projection: 'perspective', fov: p.captureFov, orthoSize: 4, position: [0, 0, -p.captureDistance], target: [0, 0, 0], roll: 0, shift: [0, 0] };
     const captureCam = ctx.in.captureCamera ?? virtual;
     const viewCam = ctx.in.camera ?? captureCam;
+    // the object's place (Move, Rotate, Object scale, Pivot) carries the view through its inverse: the picture's splats themselves stay where the capture put them
+    const obj = viewIntoObject(viewSetup(viewCam, W, H), p, p.spinX !== 0 || p.spinY !== 0 || p.spinZ !== 0 ? ctx.time.phase : 0);
     const r = await renderPictureSplats({
       gpu: ctx.gpu,
       image: img,
       depth: ctx.in.depth,
-      view: viewSetup(viewCam, W, H),
+      view: obj.view,
       capture: viewSetup(captureCam, img.width, img.height),
       grid: { w: gw, h: gh },
       size: { width: W, height: H, unit: size.unit },
@@ -123,6 +149,20 @@ export default defineNode({
       wantDepth: ctx.wants('depth'),
       antialias: false,
     });
-    return { image: r.image, depth: r.depth };
+    let depth = r.depth;
+    if (depth && obj.scale !== 1) {
+      // distances were measured in the picture's own units: back to scene units
+      const raw = depth;
+      depth = ctx.gpu.pass({
+        label: 'picture splats depth scale',
+        size: raw,
+        textures: { src: raw },
+        uniforms: { k: obj.scale },
+        wgsl: /* wgsl */ `fn fx(uv: vec2f, px: vec2f) -> vec4f { let d = textureSampleLevel(src, smpNearest, uv, 0.0); return vec4f(d.rgb * u.k, d.a); }`,
+        format: 'rgba16float',
+      });
+      ctx.gpu.recycle(raw);
+    }
+    return { image: r.image, depth };
   },
 });
