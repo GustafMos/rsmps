@@ -45,7 +45,7 @@ export default defineNode({
     thickness: { type: 'number', default: 3, min: 0.5, max: 40, step: 0.5, unit: 'px', label: 'Thickness' },
     glow: { type: 'number', default: 0.6, min: 0, max: 2, step: 0.01, label: 'Glow' },
     glowSize: { type: 'number', default: 14, min: 1, max: 120, step: 1, unit: 'px', label: 'Glow size' },
-    pixels: { type: 'number', default: 0, min: 0, max: 64, step: 1, unit: 'px', label: 'Pixel size', hint: 'Above 0 the line is drawn in blocks, like a small low-resolution screen.' },
+    pixels: { type: 'number', default: 0, min: 0, max: 64, step: 1, unit: 'px', label: 'Pixel size', artPixel: true, hint: 'Above 0 the line is drawn in blocks, like a small low-resolution screen. Wire Pixelate\'s Pixel size in, or pick it under Same pixel size as..., to line up with other pixel effects.' },
     color: { type: 'color', default: [0.82, 0.88, 1, 1], label: 'Line color' },
     glowColor: { type: 'color', default: [0.25, 0.45, 1, 1], label: 'Glow color' },
     background: { type: 'color', default: [0, 0, 0, 1], label: 'Background', hint: 'Lower its alpha to put the scope over another picture.' },

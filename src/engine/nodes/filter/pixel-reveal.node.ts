@@ -340,7 +340,7 @@ export default defineNode({
       label: 'Direction',
       options: REVEAL_DIRECTIONS.map(([value, label]) => ({ value, label })),
     },
-    pixelSize: { type: 'number', default: 12, min: 1, max: 100, softMax: 48, step: 1, unit: 'px', label: 'Pixel size', hint: 'The size of one art pixel. Every block, dither check and dot is made of whole art pixels on a grid from the top left. Wire the Pixel size of Pixelate here to match.' },
+    pixelSize: { type: 'number', default: 12, min: 1, max: 100, softMax: 48, step: 1, unit: 'px', artPixel: true, label: 'Pixel size', hint: 'The size of one art pixel. Every block, dither check and dot is made of whole art pixels on a grid from the top left. Wire the Pixel size of Pixelate here to match.' },
     block: { type: 'number', default: 6, min: 1, max: 64, softMax: 24, step: 1, integer: true, label: 'Largest block', group: 'Shape', hint: 'The biggest block, counted in art pixels. Mixed sizes split it in halves.' },
     repeats: { type: 'number', default: 1, min: 0.1, max: 12, softMax: 6, step: 0.1, label: 'Repeats', group: 'Timing', visibleIf: (p) => p.play !== 'hand', hint: 'How many times it plays per loop. With Loop on this snaps to a whole number.' },
     hold: { type: 'number', default: DEFAULT_HOLD, min: 0, max: 0.8, step: 0.01, label: 'Hold', group: 'Timing', visibleIf: (p) => p.play !== 'hand', hint: 'Share of each play spent resting at the end.' },
