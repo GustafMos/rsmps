@@ -1,5 +1,6 @@
 import type { Registry } from '../../engine/define';
 import type { Edge, GraphDoc } from '../../engine/types';
+import type { WireRouter } from '../graph/wireRoute';
 import { layoutFor, socketWorld, wirePoints, type NodeLayout } from './layout';
 
 export interface Rect {
@@ -71,12 +72,13 @@ export function edgeEndpoints(
   };
 }
 
-export function edgePolylines(graph: GraphDoc, registry: Registry, skipNodes?: ReadonlySet<string>): Map<string, { x: number; y: number }[]> {
+/** Every wire as a polyline (the routed path when a router is given, which must already hold the graph's node rectangles). */
+export function edgePolylines(graph: GraphDoc, registry: Registry, skipNodes?: ReadonlySet<string>, router?: WireRouter | null): Map<string, { x: number; y: number }[]> {
   const out = new Map<string, { x: number; y: number }[]>();
   for (const e of graph.edges) {
     if (skipNodes && (skipNodes.has(e.from.node) || skipNodes.has(e.to.node))) continue;
     const ep = edgeEndpoints(graph, registry, e);
-    if (ep) out.set(e.id, wirePoints(ep.from, ep.to));
+    if (ep) out.set(e.id, router ? router.route(e.id, ep.from, ep.to, e.from.node, e.to.node).pts : wirePoints(ep.from, ep.to));
   }
   return out;
 }

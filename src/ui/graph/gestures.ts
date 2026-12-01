@@ -42,13 +42,21 @@ export function createGestures(app: AppCtx) {
 
   function updateEdges(offsets: ReadonlyMap<string, { dx: number; dy: number }>) {
     const g = ed.state.level;
+    const router = ctl.router;
+    router?.drag(offsets);
     for (const e of g.edges) {
-      if (!offsets.has(e.from.node) && !offsets.has(e.to.node)) continue;
+      const ends = offsets.has(e.from.node) || offsets.has(e.to.node);
+      // a wire is only redone when one of its ends moves or a dragged node comes near it (or leaves it)
+      if (!ends && !(router && router.touched(e.id))) continue;
       const ep = edgeEndpoints(g, reg, e, offsets);
       const els = ctl.edgeEls.get(e.id);
       if (ep && els) {
-        const d = wirePath(ep.from, ep.to);
-        els.forEach((p) => p.setAttribute('d', d));
+        const r = router?.route(e.id, ep.from, ep.to, e.from.node, e.to.node);
+        const d = r ? r.d : wirePath(ep.from, ep.to);
+        els[0]?.setAttribute('d', d);
+        els[1]?.setAttribute('d', d);
+        if (r?.kind === 'fallback') els[2]?.setAttribute('d', d);
+        else els[2]?.removeAttribute('d');
       }
     }
   }
@@ -62,6 +70,7 @@ export function createGestures(app: AppCtx) {
   /** Back to idle: every transient gesture flag, class and preview. Idempotent; called after anything that can swallow pointerup. */
   function reset() {
     abortAllTracking();
+    ctl.router?.endDrag();
     clearSpace();
     for (const c of ['is-panning', 'is-dragging', 'is-wiring', 'is-boxing', 'is-drop']) cls(c, false);
     if (ctl.box) ctl.box.style.display = 'none';
@@ -123,7 +132,9 @@ export function createGestures(app: AppCtx) {
     const connected = g0.edges.some((ed2) => idSet.has(ed2.from.node) || idSet.has(ed2.to.node));
     const canDetach = shiftDrag && (toggledOff || ids.length === 1);
     let detach = false;
-    const polylines = single && (!connected || canDetach) ? edgePolylines(g0, reg) : null;
+    // the node being dragged is no obstacle for the wires it could be dropped on (they pass under it, that is how the drop shows)
+    if (single && (!connected || canDetach)) ctl.router?.setGhost(single.id);
+    const polylines = single && (!connected || canDetach) ? edgePolylines(g0, reg, undefined, ctl.router) : null;
     const hintAt = (ev: PointerEvent, text: string | null) => {
       const h = ctl.hint;
       if (!h) return;
@@ -183,6 +194,7 @@ export function createGestures(app: AppCtx) {
       },
       () => {
         cls('is-dragging', false);
+        ctl.router?.endDrag();
         if (ctl.hint) ctl.hint.style.display = 'none';
         const ins = insert;
         setInsert(null);
@@ -232,6 +244,7 @@ export function createGestures(app: AppCtx) {
         updateEdges(offsets);
       },
       () => {
+        ctl.router?.endDrag();
         if (moved) ed.finishDrag(offsets, null);
       },
     );
@@ -502,7 +515,7 @@ export function createGestures(app: AppCtx) {
 
   function startCut(e: RPointerEvent) {
     const g = ed.state.level;
-    const polys = edgePolylines(g, reg);
+    const polys = edgePolylines(g, reg, undefined, ctl.router);
     const a = ctl.toWorld(e.clientX, e.clientY);
     const r0 = ctl.rect();
     const line = ctl.cut;
