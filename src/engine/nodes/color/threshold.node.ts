@@ -4,7 +4,7 @@ export default defineNode({
   id: 'threshold',
   title: 'Threshold',
   category: 'color',
-  description: 'Turns the image into two tones depending on brightness, and also outputs the result as a mask.',
+  description: 'Turns the image into two tones depending on brightness, and also outputs the result as a mask. Give a tone a see-through color (lower its alpha) to keep only the other tone.',
   keywords: ['black and white', 'binary', 'cutoff', 'key', 'luma mask'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' }, mask: { type: 'mask', label: 'Mask' } },
@@ -27,7 +27,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   MODE
 }`;
     const opts = { size: ctx.in.image, textures: { src: ctx.in.image }, uniforms: { level: p.level, soft: p.softness, dark: p.dark, light: p.light } };
-    const image = ctx.gpu.pass({ ...opts, label: 'threshold', wgsl: body.replace('MODE', 'return premul(vec4f(mix(u.dark.rgb, u.light.rgb, v), s.a));') });
+    const image = ctx.gpu.pass({ ...opts, label: 'threshold', wgsl: body.replace('MODE', 'return premul(vec4f(mix(u.dark.rgb, u.light.rgb, v), s.a * mix(u.dark.a, u.light.a, v)));') });
     const mask = ctx.gpu.passMask({ ...opts, label: 'threshold-mask', wgsl: body.replace('MODE', 'let m = v * s.a; return vec4f(m, m, m, 1.0);') });
     return { image, mask };
   },
