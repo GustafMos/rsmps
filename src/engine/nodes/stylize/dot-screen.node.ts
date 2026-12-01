@@ -23,7 +23,7 @@ export default defineNode({
   outputs: { image: { type: 'image', label: 'Image' } },
   maskable: true,
   params: {
-    spacing: { type: 'number', default: 8, min: 3, max: 60, softMax: 30, step: 0.5, unit: 'px', label: 'Dot spacing', hint: 'Distance between dots. Small = fine grid, large = chunky.' },
+    spacing: { type: 'number', default: 8, min: 3, max: 60, softMax: 30, step: 0.5, unit: 'px', artPixel: true, label: 'Dot spacing', hint: 'Distance between dots: one dot per square cell of this size, counted from the top left corner. Small = fine grid, large = chunky. Wire Pixelate\'s Pixel size in, or pick it under Same pixel size as..., to line effects up.' },
     tones: {
       type: 'enum',
       default: 'three',

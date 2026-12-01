@@ -13,6 +13,7 @@ import { nodeViewStore, setPin } from '../store/nodeView';
 import { effectivePins } from '../lib/layout';
 import { isLayerType } from '../lib/layout';
 import { Piano } from './Piano';
+import { PixelSizePick } from './PixelSizePick';
 import { RecordButton } from '../timeline/RecordButton';
 import { isTimelineDef } from '../timeline/TimelineEditor';
 import { MEDIA_TIMELINE_ID } from '../../engine/lib/media-edit';
@@ -593,6 +594,7 @@ function ParamControl({ node, def, keyName, p, isWired, via, wiredFrom, pinned, 
         {changed && <button type="button" className="rs-insp__reset" title="Back to the default value" aria-label={`Reset ${label} to its default`} onClick={(e) => { e.preventDefault(); resetParam(); }}><Icon name="undo" size={12} /></button>}
       </label>
       <div className="rs-insp__ctl">{control}</div>
+      {p.type === 'number' && !!(p as { artPixel?: unknown }).artPixel && <PixelSizePick node={node} def={def} keyName={keyName} />}
       {p.hint && !isCode && <div className="rs-insp__phint">{p.hint}</div>}
       {p.type === 'enum' && p.optionHints?.[String(value)] && <div className="rs-insp__phint rs-insp__ohint">{p.optionHints[String(value)]}</div>}
     </div>

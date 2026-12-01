@@ -1,5 +1,6 @@
 import { MenuPopup, type MenuItem } from '../components/Menu';
 import { canShowInAr } from '../../engine/lib/ar-setup';
+import { canUseOnePixelSize } from '../../engine/lib/art-pixel';
 import { useApp, useEd } from '../store/context';
 import { setPin } from '../store/nodeView';
 import { effectivePins } from '../lib/layout';
@@ -86,6 +87,9 @@ export function NodeContextMenu() {
           { head: 'Convert to…' } as MenuItem,
           ...family.map((m): MenuItem => ({ label: m.title, disabled: m.id === node!.type, onClick: () => ed.convertNodeType(node!.id, m.id) })),
         ]
+      : []),
+    ...(multi && canUseOnePixelSize(ed.level, ed.registry, sel)
+      ? [{ sep: true } as MenuItem, { label: 'Use one pixel size', onClick: () => ed.useOnePixelSize(sel) } as MenuItem]
       : []),
     ...(arIds.length
       ? [{ sep: true } as MenuItem, { head: 'AR' } as MenuItem, { label: 'AR: show this in the room', onClick: () => ed.showInAr(arIds) } as MenuItem]

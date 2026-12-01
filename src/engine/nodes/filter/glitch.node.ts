@@ -185,7 +185,8 @@ export default defineNode({
     kBitrot: { type: 'number', default: 0.25, min: 0, max: 1, step: 0.01, label: 'Bit rot', group: 'Mix', hint: 'Wrong colors in blocks: swapped, inverted, bit-flipped or hue-shifted.' },
     kScan: { type: 'number', default: 0.3, min: 0, max: 1, step: 0.01, label: 'Scan jitter', group: 'Mix', hint: 'Groups of lines wobble sideways.' },
     kFlash: { type: 'number', default: 0.06, min: 0, max: 1, step: 0.01, label: 'Flash', group: 'Mix', hint: 'A single bright frame: inverted or white noise. Use sparingly.' },
-    block: { type: 'number', default: 40, min: 4, max: 300, softMax: 128, step: 1, unit: 'px', label: 'Block size', group: 'Size' },
+    block: { type: 'number', default: 40, min: 4, max: 300, softMax: 128, step: 1, unit: 'px', artPixel: { set: { preset: 'custom' } }, label: 'Block size', group: 'Size', hint: 'Size of the jumping blocks. Wire Pixelate\'s Pixel size in, or pick it under Same pixel size as..., and each block is that many art pixels wide (see Pixels per block). A Look other than Custom sets its own block size, so picking a Pixel size switches Look to Custom.' },
+    blockMult: { type: 'number', default: 1, min: 1, max: 32, softMax: 8, step: 1, integer: true, label: 'Pixels per block', group: 'Size', hint: 'Block size times this number. With a wired Pixel size, 3 makes every block 3 art pixels wide, so blocks stay on the pixel grid.' },
     shift: { type: 'number', default: 110, min: 0, max: 800, softMax: 300, step: 1, unit: 'px', label: 'Shift', group: 'Size', hint: 'How far slices slide.' },
     split: { type: 'number', default: 14, min: 0, max: 100, softMax: 40, step: 0.5, unit: 'px', label: 'Split', group: 'Size', hint: 'How far the color channels kick apart.' },
   },
@@ -236,7 +237,7 @@ export default defineNode({
     const angle = hr(1) * Math.PI * 2;
     const epoch = Math.floor(ev.age / Math.max(1, Math.round(p.reroll)));
     const image = withArtGrid(gpu, src, 0, (art, grid) => {
-      const blk = Math.max(grid.active ? 2 : 4, Math.round(grid.toArt(p.block)));
+      const blk = Math.max(grid.active ? 2 : 4, Math.round(grid.toArt(p.block * Math.max(1, Math.round(p.blockMult)))));
       return gpu.pass({
         label: 'glitch',
         size: art,
