@@ -4,6 +4,11 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## Unreleased
 
+## [0.72.2] - 2026-12-01
+
+### Fixed
+- **Add menu: the Regions one-step setups no longer take over every search.** The block of four setup buttons appeared above the results for any search containing words like "pixel", "blur" or "box", and whenever nothing was typed. The setups now show in full only under the Detect & Track tab, which carries a small "1-step setups" tag; while searching, a setup appears only when the typed words match it, as an ordinary row after the first few node results.
+
 ## [0.72.1] - 2026-12-01
 
 ### Fixed
