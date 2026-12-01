@@ -228,7 +228,29 @@ export default defineNode({
     },
     custom: { type: 'string', default: ' .oO@', label: 'My characters', visibleIf: (p) => p.charset === 'custom', hint: 'Any text. The characters are sorted by how much ink they use, so it works as a light-to-dark ramp whatever you type.' },
     font: { type: 'string', kind: 'font', default: '', label: 'Font', hint: 'Empty = the built-in bitmap font (works everywhere, identical every time). Choose a system font to use its glyphs when the app can draw text.' },
-    cellSize: { type: 'number', default: 8, min: 3, max: 120, softMax: 48, step: 0.5, unit: 'px', label: 'Character width', group: 'Grid', hint: 'Width of one character cell. The height follows the font shape.' },
+    cellSize: { type: 'number', default: 8, min: 3, max: 120, softMax: 48, step: 0.5, unit: 'px', label: 'Character width', group: 'Grid', hint: 'Width of one character cell. The height follows the font shape.', visibleIf: (p) => p.align !== true },
+    align: {
+      type: 'bool',
+      default: false,
+      label: 'On the pixel grid',
+      group: 'Grid',
+      hint: 'On: the size is set by a Pixel size and a whole number of pixels per letter, so every letter covers whole art pixels, edge to edge with Pixelate at the same size. Off: Character width, as before.',
+    },
+    pixelSize: {
+      type: 'number',
+      default: 4,
+      min: 1,
+      max: 64,
+      softMax: 32,
+      step: 0.5,
+      unit: 'px',
+      artPixel: { set: { align: true } },
+      label: 'Pixel size',
+      group: 'Grid',
+      hint: 'Size of one art pixel. Wire Pixelate\'s Pixel size in, or pick it under Same pixel size as..., to line effects up.',
+      visibleIf: (p) => p.align === true,
+    },
+    charPixels: { type: 'number', default: 2, min: 1, max: 16, step: 1, integer: true, label: 'Pixels per letter', group: 'Grid', hint: 'How many art pixels wide one letter is. The height follows the font shape, in whole pixels.', visibleIf: (p) => p.align === true },
     output: {
       type: 'enum',
       default: 'same',
@@ -358,7 +380,7 @@ export default defineNode({
     needs: [{ input: 'image', hint: 'The picture or clip to turn into text.' }],
     seeAlso: ['scanlines', 'pixelate'],
   },
-  summary: (p, _wired, clock) => `${p.charset} · ${p.match} · ${p.cellSize} px${p.motion !== 'still' ? ' · ' + motionSummary(p, clock) : ''}`,
+  summary: (p, _wired, clock) => `${p.charset} · ${p.match} · ${p.align ? `${p.pixelSize} px pixel grid` : `${p.cellSize} px`}${p.motion !== 'still' ? ' · ' + motionSummary(p, clock) : ''}`,
   async render(ctx) {
     const p = ctx.params;
     const src = ctx.in.image;
@@ -370,10 +392,13 @@ export default defineNode({
     const { atlas, desc } = buildTextures(gpu, set);
 
     // grid
-    const cellW = Math.max(2, p.cellSize);
-    const cellH = (cellW * set.h) / set.w;
-    const cols = Math.max(1, Math.floor(src.width / cellW));
-    const rows = Math.max(1, Math.floor(src.height / cellH));
+    // On the pixel grid: a letter is a whole number of art pixels (wide and tall), counted from the top left like Pixelate's grid.
+    const aligned = p.align === true;
+    const cellW = aligned ? Math.max(1, p.pixelSize) * Math.max(1, Math.round(p.charPixels)) : Math.max(2, p.cellSize);
+    const cellH = aligned ? Math.max(1, p.pixelSize) * Math.max(1, Math.round((Math.max(1, Math.round(p.charPixels)) * set.h) / set.w)) : (cellW * set.h) / set.w;
+    const gridCount = aligned ? Math.round : Math.floor;
+    const cols = Math.max(1, gridCount(src.width / cellW));
+    const rows = Math.max(1, gridCount(src.height / cellH));
     const native = p.output === 'native';
     const outW = native ? cols * set.w * Math.round(p.scale) : src.width;
     const outH = native ? rows * set.h * Math.round(p.scale) : src.height;

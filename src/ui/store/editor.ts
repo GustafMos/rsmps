@@ -3,6 +3,7 @@
  * GraphDoc references (the pure helpers in engine/graph share structure, so this is cheap).
  */
 import { setAllFor, setCameraFor, showInAr } from '../../engine/lib/ar-setup';
+import { onePixelSizeFor, setPixelSizeSource } from '../../engine/lib/art-pixel';
 import { driveWires } from '../../engine/lib/physics/wiring';
 import { PIVOT_KEYS, pivotChangePatch } from '../../engine/lib/gen-3d';
 import { drivenParams } from '../lib/xform3d';
@@ -1261,6 +1262,36 @@ export class Editor {
     } catch (err) {
       this.toast(err instanceof Error ? err.message : 'Could not wire that.', 'error');
     }
+  }
+
+  /**
+   * "Same pixel size as..." in the inspector: wire the Pixel size of `sourceId` into the pixel size setting `key` of `nodeId` (a real wire; the
+   * node's grid-aligned mode is switched on with it), or with null cut that wire and keep the number. ONE undo step.
+   */
+  setPixelSizeSource(nodeId: string, key: string, sourceId: string | null): void {
+    try {
+      this.editLevel((g) => setPixelSizeSource(g, this.registry, nodeId, key, sourceId));
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not wire that.', 'error');
+    }
+  }
+
+  /**
+   * "Use one pixel size" on a selection: every selected pixel effect is wired to the first selected Pixelate / Mosaic, or, when none is selected,
+   * to a new Number node named "Pixel size" that holds the first effect's size. ONE undo step. Returns the id of the node they now share.
+   */
+  useOnePixelSize(ids: readonly string[] = this.state.selection): string | null {
+    let source: string | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = onePixelSizeFor(g, this.registry, ids);
+        source = r.sourceId;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not use one pixel size.', 'error');
+    }
+    return source;
   }
 
   /** The "All" / "None" buttons of a camera's list of objects. */

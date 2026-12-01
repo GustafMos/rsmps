@@ -34,7 +34,16 @@ export default defineNode({
         { value: 'bricks', label: 'Bricks' },
       ],
     },
-    cellSize: { type: 'number', default: 64, min: 2, max: 2000, unit: 'px', label: 'Cell size', hint: 'Square size for the checkerboard; repeat distance for the others.' },
+    cellSize: {
+      type: 'number',
+      default: 64,
+      min: 2,
+      max: 2000,
+      unit: 'px',
+      artPixel: true,
+      label: 'Cell size',
+      hint: 'Square size for the checkerboard; repeat distance for the others. Wire Pixelate\'s Pixel size in, or pick it under Same pixel size as..., so the squares match the art pixels (counted from the top left; keep Angle at 0 and the scroll at 0).',
+    },
     colorA: { type: 'color', default: [0.12, 0.13, 0.2, 1], label: 'Background color' },
     colorB: { type: 'color', default: [0.95, 0.75, 0.3, 1], label: 'Pattern color' },
     lineWidth: {

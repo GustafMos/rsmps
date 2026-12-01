@@ -63,7 +63,20 @@ export default defineNode({
     'Versus Mosaic: Pixelate changes the resolution of the image (or, masked, builds a true art grid); Mosaic only paints flat blocks on the full-resolution image and has no art grid.',
   keywords: ['downsample', 'resolution', 'art grid', 'sprite', 'low res', 'edge aware', 'block', 'mask', 'tracked'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
-  outputs: { image: { type: 'image', label: 'Image' } },
+  outputs: {
+    image: { type: 'image', label: 'Image' },
+    pixelSize: { type: 'number', label: 'Pixel size' },
+  },
+  guide: {
+    does: 'Turns the picture into big chunky pixels.',
+    steps: [
+      'Wire a picture or clip into Image. Choose how big the pixels are with Size mode (Block size is the easiest to picture).',
+      'To make other pixel effects (Mosaic, Halftone, Dot Screen, Dither...) use exactly the same pixel size, open them and pick this node under "Same pixel size as...", or wire this node\'s Pixel size output into their Pixel size.',
+      'Tick "Keep source size" if the picture should stay as big as it was.',
+    ],
+    needs: [{ input: 'image', hint: 'Wire the picture or clip you want to pixelate.' }],
+    seeAlso: ['mosaic', 'dither', 'halftone'],
+  },
   maskable: true,
   params: {
     keepSize: {
@@ -106,7 +119,8 @@ export default defineNode({
       step: 0.5,
       unit: 'px',
       label: 'Block size',
-      hint: 'Source pixels per art pixel. Follows the media scale, so mixed resolutions still match.',
+      hint: 'Size of one art pixel. Follows the media scale, so mixed resolutions still match. Wire another Pixelate or Mosaic Pixel size in, or pick it under Same pixel size as..., to match it.',
+      artPixel: { set: { mode: 'block-size' } },
       group: 'Grid',
       visibleIf: (p) => p.mode === 'block-size',
     },
@@ -380,6 +394,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       image = upscaleArtGrid(gpu, art, { width: src.width, height: src.height, unit: src.unit }, src.height / H);
       gpu.recycle(art);
     }
-    return { image };
+    // Pixel size: the size of one art pixel in THIS node's output picture, in unit pixels (the unit of every 'px' setting). The small picture has
+    // one pixel per art pixel: 1. When the frame keeps its size (switch, a mask, Mix below 1) one art pixel is `cell` source texels.
+    const keeps = p.keepSize || !!(ctx.in as { mask?: unknown }).mask || (p as { mix?: number }).mix! < 1;
+    return { image, pixelSize: keeps ? cell / src.unit : 1 };
   },
 });
