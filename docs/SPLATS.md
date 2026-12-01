@@ -72,7 +72,7 @@ Other findings that set the defaults:
 A scan taken with the phone already knows where the phone was for every photo, so COLMAP does not have to solve the cameras. The photos
 and positions come from the **3D Scan** node (Android Chrome, AR view); the desktop app does the rest.
 
-**On the phone.** Add a 3D Scan node, open its inspector and press *Start scan*. Aim at the surface beside the object and tap, fit the dome
+**On the phone.** Add a 3D Scan node, open its inspector and press *Scan an object*. Aim at the surface beside the object and tap, fit the dome
 to the object, press Start and walk slowly all the way round, then lower and higher. Coverage needed: at least about 40 photos, neighbouring
 photos no more than about 15 degrees apart, at least two heights (the panel's coverage map shows what is missing; red = no photo from there).
 Keep the object still, the light even, and the photos sharp. Then press **Save scan for a computer**: one zip file is downloaded.
@@ -88,6 +88,17 @@ photo, world-to-camera poses in metres, object centre at the origin; conventions
 `point_triangulator` with that model as input instead of `mapper`; with *Refine cameras* also `bundle_adjuster`. The usual
 `image_undistorter` and Brush steps follow, unchanged. If the triangulation fails or finds hardly any points, the job says "The saved camera
 positions did not fit the photos; solving them from the pictures instead." and continues with the normal solver on the same photos.
+
+**Scanning a room (experimental).** Press *Scan a room* instead. Stand near the middle of the room, press Start, turn slowly all the way round,
+look up at the ceiling and down at the floor, then step sideways about a metre and do it again, three spots in all. The scan is stored with
+`mode: "room"` (old scans have no mode and are objects). Coverage there means: for each of about three spots you stood at, how much of the way
+round (12 parts), up (4) and down (4) was photographed from there; one spot alone is at most a third (`src/engine/lib/scan-room.ts`).
+In the package, the world is centred on the middle of where the phone stood (floor plan only, heights unchanged) instead of on an object,
+the depth points are not cut to a ball, `transforms.json` carries `"rsmps_scene": "room"` and the README says it is a room (an unbounded
+scene, no object crop). Splat from Video sends `scene: room` to the add-on; the add-on does no object crop or centring in either mode, so it
+only words two warnings differently (the camera must move between spots, not only turn). The result opens INSIDE the room: with no camera wired,
+the first photo's position and direction are the view (`roomStartCamera` in `splat-train.node.ts`); near plane and "Fit to view" are unchanged
+(the near plane is 0.02 scene units, about 6 cm in a 3 m room after fitting). Room scans are not supported over the linked phone yet.
 
 **Scan with a linked phone.** Instead of saving a zip on the phone and loading it, you can run RSMPS on the computer and scan with a phone that is
 linked to it over the same network: select the 3D Scan node and press *Scan with a linked phone* (the phone's steps are in LIVE_INPUT.md, "3D scan with

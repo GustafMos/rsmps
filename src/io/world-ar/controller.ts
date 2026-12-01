@@ -29,7 +29,7 @@ import { GlPainter, makeBrowserXrPainter } from './painter';
 import type { Gesture } from './placement';
 import { browserSupportEnv, checkWorldAr, noCameraPictureMessage, startErrorMessage, type WorldArSupport } from './support';
 import type { QualitySummary } from '../../engine/lib/scan-coverage';
-import type { ScanData } from '../../engine/lib/scan-data';
+import type { ScanData, ScanMode } from '../../engine/lib/scan-data';
 import { browserScanEnv } from './scan-grab';
 import { ScanSession, type ScanEnv } from './scan-session';
 import { DEPTH_INIT, OPTIONAL_FEATURES, SCAN_FEATURES, depthGranted, featuresOf, type GrantedFeatures, type XrLayerLike, type XrSessionLike, type XrSystemLike } from './xr-api';
@@ -66,6 +66,8 @@ export interface WorldArOpen {
 export interface WorldArScanOpen {
   /** Start with automatic capture on (default) or off. */
   auto?: boolean;
+  /** 'object' (default): walk round a thing. 'room': stand inside and look outward. */
+  mode?: ScanMode;
   /** The scan was saved (Done, Back, or the session ended): the photos are in Media; `scan` is null when none were kept. */
   onScan(r: WorldArScanOutcome): void;
 }
@@ -339,7 +341,7 @@ export class WorldArController implements WorldArApi {
       const emit = () => {
         if (lastLoop) o.onState(view(lastLoop));
       };
-      const scanSession = o.scan ? new ScanSession({ env: env.makeScanEnv?.() ?? browserScanEnv(), depth: depthGranted(session), auto: o.scan.auto }) : undefined;
+      const scanSession = o.scan ? new ScanSession({ env: env.makeScanEnv?.() ?? browserScanEnv(), depth: depthGranted(session), auto: o.scan.auto, mode: o.scan.mode }) : undefined;
       const stats = new ArSessionStats();
       const steadying: Steadying = o.steadying ?? 'auto';
       const opened = env.now();

@@ -522,10 +522,10 @@ export class ArLoop {
     const viewProjection = mat4Mul(zoomProjection(view.projectionMatrix, zoom), viewMatrix(pose));
     const base = this.place.placement;
     const pl = base ? liftedPlacement(base) : null; // where the object really stands: the surface point plus its height
-    if (this.place.phase !== 'placed' && this.place.reticle) d.painter.ring(reticleCorners(this.place.reticle, RING_RADIUS), viewProjection);
+    if (this.place.phase !== 'placed' && this.place.reticle && d.scan?.mode !== 'room') d.painter.ring(reticleCorners(this.place.reticle, RING_RADIUS), viewProjection);
     this.drawPicked(viewProjection, base, pl);
     // the scan view: the coverage dome around the target instead of a picture of an object
-    const scanTarget = d.scan && pl ? { center: pl.p, up: rotate(pl.q, [0, 1, 0]) as Vec3, h: base?.h ?? 0 } : null;
+    const scanTarget = d.scan && d.scan.mode !== 'room' && pl ? { center: pl.p, up: rotate(pl.q, [0, 1, 0]) as Vec3, h: base?.h ?? 0 } : null;
     if (d.scan && d.painter.mesh) {
       const m = d.scan.mesh(scanTarget);
       if (m) d.painter.mesh(m, viewProjection);
@@ -625,10 +625,12 @@ export class ArLoop {
     if (a.type === 'scan-begin') {
       const b = this.place.placement;
       const l = b ? liftedPlacement(b) : null;
-      scan?.begin(l && b ? { center: l.p, up: rotate(l.q, [0, 1, 0]) as Vec3, h: b.h ?? 0 } : null);
+      // a room scan needs no surface: it starts where the phone is
+      scan?.begin(scan.mode === 'room' ? { center: [...pose.p] as Vec3, up: [0, 1, 0], h: 0 } : l && b ? { center: l.p, up: rotate(l.q, [0, 1, 0]) as Vec3, h: b.h ?? 0 } : null);
       return;
     }
     if (scan?.phase === 'capture' && (a.type === 'reset' || a.type === 'place')) return; // the dome is fixed once the walk has begun
+    if (scan?.mode === 'room' && (a.type === 'reset' || a.type === 'place' || a.type === 'gesture')) return; // a room has nothing to place, size or lift
     if (a.type === 'reset') {
       this.endEdit();
       this.sel = null;
