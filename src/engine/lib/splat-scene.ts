@@ -4,17 +4,18 @@
  * same .ply loaded into Gaussian Splat.
  */
 import type { CameraValue, CanvasInfo, ImageValue, NodeGpu, ParamSchema } from '../types';
-import { XFORM_PARAMS, resolveCamera, type XformP } from './gen-3d';
+import { PIVOT_PARAMS, XFORM_PARAMS, pivotedPos, resolveCamera, type XformP } from './gen-3d';
 import { cameraBasis, type V3 } from './gen-camera';
 import { spunRotation, rotationZYX } from './gen-common';
 import { decimateCloud, estimateUp, IDENTITY3, ORIENT_Y_DOWN, ORIENT_Z_UP, type Mat3, type SplatCloud } from './splat-cloud';
 import { maxSplatsFor, renderSplats, type SplatLook, type SplatXform } from './splat-render';
-import { mul3, viewSetup } from './splat-math';
+import { mul3, viewSetup, type ViewSetup } from './splat-math';
 
 export const SPLAT_XFORM = {
   ...XFORM_PARAMS,
   rotX: { ...XFORM_PARAMS.rotX, default: 0 },
   rotY: { ...XFORM_PARAMS.rotY, default: 0 },
+  ...PIVOT_PARAMS,
 };
 
 /** Look, crop and quality params of Gaussian Splat (everything after the transform). */
@@ -135,7 +136,7 @@ export function sceneXform(full: SplatCloud, p: SplatSceneParams, phase: number)
   const s = fitK * Math.max(0.001, p.objectScale);
   const RO = mul3(R, orient) as Mat3;
   const A = RO.map((v) => v * s) as Mat3;
-  return { A, R: RO, t: [p.posX, p.posY, p.posZ], centre: p.autoFit ? full.core.centre : [0, 0, 0], fitK };
+  return { A, R: RO, t: pivotedPos(p, R), centre: p.autoFit ? full.core.centre : [0, 0, 0], fitK };
 }
 
 /** A camera given in the file's frame, carried through the same transform as the splats (for "the original camera move" outputs). */
@@ -203,3 +204,23 @@ export function clearSplatFrame(gpu: NodeGpu, size: { width: number; height: num
 }
 
 export type { CanvasInfo };
+
+/**
+ * Picture to Splats has no cloud to move, so the object's place is applied the other way round: the picture's splats stay where the capture put them
+ * and the VIEW is carried through the inverse of the object's transform (a similarity: moving, turning and scaling the object by M looks exactly like
+ * moving the camera by M^-1). Depth distances come out in cloud units; the caller multiplies them by `scale` to give scene units again.
+ */
+export function viewIntoObject(v: ViewSetup, p: Pick<SplatSceneParams, 'posX' | 'posY' | 'posZ' | 'objectScale' | 'rotX' | 'rotY' | 'rotZ' | 'spinX' | 'spinY' | 'spinZ' | 'spinAround' | 'pivotX' | 'pivotY' | 'pivotZ'>, phase: number): { view: ViewSetup; scale: number } {
+  const spinning = p.spinX !== 0 || p.spinY !== 0 || p.spinZ !== 0;
+  const R = spunRotation(p, spinning ? phase : 0) as Mat3;
+  const s = Math.max(0.001, p.objectScale);
+  const pe = pivotedPos(p as never, R);
+  if (R.every((x, i) => x === IDENTITY3[i]) && s === 1 && !pe[0] && !pe[1] && !pe[2]) return { view: v, scale: 1 };
+  // x_cloud = R^T (x_world - pe) / s ;  directions: R^T d
+  const toCloud = (d: V3): V3 => [R[0] * d[0] + R[3] * d[1] + R[6] * d[2], R[1] * d[0] + R[4] * d[1] + R[7] * d[2], R[2] * d[0] + R[5] * d[1] + R[8] * d[2]];
+  const q = toCloud([v.pos[0] - pe[0], v.pos[1] - pe[1], v.pos[2] - pe[2]]);
+  return {
+    view: { ...v, pos: [q[0] / s, q[1] / s, q[2] / s], right: toCloud(v.right), up: toCloud(v.up), fwd: toCloud(v.fwd), orthoHalf: v.orthoHalf / s },
+    scale: s,
+  };
+}

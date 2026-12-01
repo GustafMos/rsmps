@@ -10,7 +10,7 @@ import { lookAtQuat } from '../../src/engine/lib/scan-coverage.ts';
 import { DEFAULT_GRID, intrinsicsFromProjection } from '../../src/engine/lib/scan-data.ts';
 import { colmapTextForSizes, scanTextFiles } from '../../src/engine/lib/scan-export.ts';
 import { lensFromFov, projectionMatrix } from '../../src/engine/lib/xr-math.ts';
-import { cleanKnown, cleanSettings, colmapArgs, createSplatTrainService, explainFailure, KNOWN_POSES_MISFIT, matcherFor, overall, parseProgress, readModelCounts, stepPlan, STEPS, triangulationOk } from './splat-train.mjs';
+import { brushArgs, cleanKnown, cleanSettings, colmapArgs, createSplatTrainService, explainFailure, KNOWN_POSES_MISFIT, matcherFor, overall, parseProgress, readModelCounts, stepPlan, STEPS, triangulationOk } from './splat-train.mjs';
 
 const P = { db: '/w/j/database.db', images: '/w/j/images', sparse: '/w/j/sparse', dense: '/w/j/dense', out: '/w/j/result', model: '/w/j/m', known: '/w/j/known', tri: '/w/j/triangulated', triOut: '/w/j/triangulated/0', refined: '/w/j/triangulated/refined' };
 const scanSettings = (o = {}) => cleanSettings({ input: 'scan', ...o });
@@ -47,6 +47,16 @@ describe('known-camera arguments', () => {
     expect(scanSettings({ refine: true }).refine).toBe(true);
     expect(scanSettings({ refine: 'yes' }).refine).toBe(false);
     expect(cleanSettings({ input: 'scan' }).input).toBe('scan');
+  });
+  it('a room scan only changes the scene word: no command line differs, so nothing is cropped or centred on an object in either', () => {
+    expect(scanSettings().scene).toBe('object');
+    expect(scanSettings({ scene: 'room' }).scene).toBe('room');
+    expect(scanSettings({ scene: '--evil; rm -rf /' }).scene).toBe('object');
+    const object = scanSettings();
+    const room = scanSettings({ scene: 'room' });
+    for (const step of ['extract', 'match', 'triangulate', 'solve', 'undistort', 'refine']) expect(colmapArgs(step, P, room, { frames: 80 })).toEqual(colmapArgs(step, P, object, { frames: 80 }));
+    expect(brushArgs(P, room)).toEqual(brushArgs(P, object));
+    expect(stepPlan(room)).toEqual(stepPlan(object));
   });
 });
 

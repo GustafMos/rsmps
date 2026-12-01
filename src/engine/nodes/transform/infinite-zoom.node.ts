@@ -183,7 +183,7 @@ export default defineNode({
     'The picture contains a smaller copy of itself, which contains a smaller copy, forever, and the camera falls in (the Droste effect). Put the center on a hole of your logo, set how small each copy is, and let it fall; every level can take the next color of a palette. Loops seamlessly when it travels a whole number of levels.',
   keywords: ['droste', 'tunnel', 'recursive', 'recursion', 'fall into', 'zoom loop', 'fractal', 'infinite', 'mise en abyme', 'zoom', 'logo', 'spiral', 'trippy', 'feedback'],
   guide: {
-    does: 'Puts smaller copies of the picture inside the picture, over and over. With a delay, each copy shows an earlier moment, so a moving picture leaves a receding stack of its past: the sound waterfall of an old oscilloscope.',
+    does: 'Puts smaller copies of the picture inside the picture, over and over. With a delay each copy shows an earlier moment, so a moving picture leaves a stack of its past behind it.',
     steps: [
       'Wire a picture in. For a sound waterfall use an Oscilloscope with a see-through background.',
       'Set Copy scale a little under 1 and move Next center above the middle, so each copy sits further back and higher up.',

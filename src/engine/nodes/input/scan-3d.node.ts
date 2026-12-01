@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
-import { normalizeScan } from '../../lib/scan-data';
+import { normalizeScan, scanModeOf } from '../../lib/scan-data';
+import { roomCoverageOf } from '../../lib/scan-room';
 import type { ImageValue } from '../../types';
 
 /**
@@ -13,8 +14,8 @@ export default defineNode({
   title: '3D Scan',
   category: 'input',
   description:
-    'Experimental. Holds a 3D scan: the photos taken walking around an object with the phone\'s AR view (Android Chrome), together with where the phone was for each one and how much of the object they cover. The picture is a slideshow of the photos. Open the inspector and press Start scan.',
-  keywords: ['3d scan', 'scan', 'photogrammetry', 'colmap', 'capture', 'photos', 'ar', 'webxr', 'coverage', 'object', 'reconstruction', 'turntable', 'phone'],
+    'Experimental. Holds a 3D scan taken with the phone\'s AR view (Android Chrome): either an object (you walk round it) or a whole room (you stand inside, turn round, look up and down, and move a few steps), with where the phone was for each photo and how much is covered. The picture is a slideshow of the photos. Open the inspector and press Scan an object or Scan a room.',
+  keywords: ['3d scan', 'scan', 'photogrammetry', 'colmap', 'capture', 'photos', 'ar', 'webxr', 'coverage', 'object', 'reconstruction', 'turntable', 'phone', 'room', 'scan a room', 'interior', 'space'],
   inputs: {},
   outputs: {
     image: { type: 'image', label: 'Picture' },
@@ -34,9 +35,25 @@ export default defineNode({
     },
     photo: { type: 'number', default: 1, min: 1, max: 9999, step: 1, integer: true, label: 'Photo number', hint: 'Which photo to show (1 is the first taken).', visibleIf: (p) => p.show === 'one' },
   },
+  guide: {
+    does: 'Holds the photos of a 3D scan taken with your phone and says how well they cover the object or room. A Splat from Video node (desktop app) turns it into a 3D model.',
+    steps: [
+      'Select this node, open its inspector on the Android phone (Chrome) and press Scan an object, or Scan a room.',
+      'Object: tap the floor next to it, fit the ring round it, press Start and walk slowly round. Room: stand near the middle, press Start, turn slowly all the way round, look up at the ceiling and down at the floor, then step sideways about a metre and turn all the way round again, three times.',
+      'Photos are taken by themselves. The red patches and the percentage show what is still missing; when it says Good, press Done.',
+      'Then press Save scan for a computer, or (objects only) Scan with a linked phone to send it straight to the desktop app, and wire a Splat from Video node to it.',
+    ],
+    seeAlso: ['splat-train', 'phone-link', 'world-ar'],
+  },
   summary: (p) => {
-    const n = normalizeScan(p.scan).shots.length;
-    return n ? `${n} photos` : 'no scan yet';
+    const scan = normalizeScan(p.scan);
+    const n = scan.shots.length;
+    if (!n) return 'Scan in the inspector';
+    if (scanModeOf(scan) === 'room') {
+      const r = roomCoverageOf(scan.shots);
+      return `room · ${Math.min(r.spotsDone, r.spotsNeeded)} of ${r.spotsNeeded} spots`;
+    }
+    return `${n} photos`;
   },
   async render(ctx) {
     const scan = normalizeScan(ctx.params.scan);
