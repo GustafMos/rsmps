@@ -116,7 +116,7 @@ export function ScanPanel({ node }: { node: NodeInstance }) {
       {linkBlocked && <p className="rs-insp__hint" role="status">Scan with a linked phone is off here: {linkBlocked}</p>}
       {linkOpen && <Scan3dLinkPanel nodeId={node.id} onClose={() => setLinkOpen(false)} />}
       <p className="rs-insp__hint"><b>Scan an object:</b> aim at the surface next to the object and tap, make the dome fit the object (pinch, or the Size strip), lift its middle (Height strip), press Start, then walk slowly round it. Photos are taken by themselves; the picture, the map and one line of advice show what is still missing.</p>
-      <p className="rs-insp__hint"><b>Scan a room:</b> stand near the middle and press Start. Turn slowly all the way round, look up at the ceiling and down at the floor, then step sideways about a metre and turn all the way round again. Do three spots. Avoid blank white walls, mirrors and windows, and keep the lights on. Photos are taken by themselves.</p>
+      <p className="rs-insp__hint"><b>Scan a room:</b> stand near the middle and press Start. Turn slowly all the way round, look up at the ceiling and down at the floor, then step sideways about a metre and turn all the way round again. Do three spots. Avoid blank white walls, mirrors and windows, and keep the lights on. Photos are taken by themselves. A small copy of each photo hovers where you took it, and red patches on the walls, floor and ceiling show what is not photographed yet.</p>
       {has ? (
         <>
           <div className="rs-caps">This scan</div>

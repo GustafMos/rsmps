@@ -358,3 +358,32 @@ describe('a room scan in the export', () => {
     expect(roomPts.length).toBeGreaterThan(50);
   });
 });
+
+describe('the floor, walls and ceiling the scan view found, in the export', () => {
+  const surfaces: ScanData['surfaces'] = [
+    { kind: 'floor', n: [0, 1, 0], d: 0, c: [4, 0, 2], u: [1, 0, 0], v: [0, 0, 1], ext: [-2, 2, -2, 2], source: 'depth', support: 900, cells: [8, 4, 9, 4] },
+    { kind: 'wall', n: [-1, 0, 0], d: -6, c: [6, 0, 2], u: [0, 0, 1], v: [0, 1, 0], ext: [-2, 2, 0, 2.5], source: 'device', support: 4 },
+  ];
+  const withSurfaces: ScanData = { ...scan, mode: 'room', surfaces };
+
+  it('go into transforms.json as extra information in the recentred world, and into scan.json untouched; the cameras do not change', () => {
+    const files = scanTextFiles(withSurfaces);
+    const tj = JSON.parse(files.text['transforms.json']) as { rsmps_surfaces: { kind: string; d: number; c: number[]; normal: number[]; extent: number[]; source: string }[]; frames: unknown[] };
+    expect(tj.rsmps_surfaces.map((s) => s.kind)).toEqual(['floor', 'wall']);
+    const centre = exportCentre(withSurfaces);
+    // a point of the wall in the export world still satisfies normal . p = d
+    const w = tj.rsmps_surfaces[1];
+    const p = w.c;
+    expect(w.normal[0] * p[0] + w.normal[1] * p[1] + w.normal[2] * p[2]).toBeCloseTo(w.d, 9);
+    expect(w.c[0]).toBeCloseTo(6 - centre[0], 9);
+    expect(w.extent).toEqual([-2, 2, 0, 2.5]);
+    expect(w.source).toBe('device');
+    expect(JSON.parse(files.text['scan.json']).surfaces.length).toBe(2);
+    expect(files.text['README.txt']).toMatch(/rsmps_surfaces.*1 wall, floor/);
+    // reconstruction input is the same with and without them
+    const plain = scanTextFiles({ ...scan, mode: 'room' });
+    expect(files.text['sparse/0/images.txt']).toBe(plain.text['sparse/0/images.txt']);
+    expect(files.text['sparse/0/cameras.txt']).toBe(plain.text['sparse/0/cameras.txt']);
+    expect(JSON.parse(plain.text['transforms.json'])).not.toHaveProperty('rsmps_surfaces');
+  });
+});

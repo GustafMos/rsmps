@@ -53,6 +53,14 @@ export interface XrCpuDepthLike {
   rawValueToMeters: number;
   normDepthBufferFromNormView: { matrix: ArrayLike<number> };
 }
+/** Plane Detection module: one surface the device found (a floor, a wall, a table). `polygon` is in the plane's own space (y = 0). */
+export interface XrPlaneLike {
+  orientation: 'horizontal' | 'vertical' | null;
+  planeSpace: unknown;
+  polygon: ArrayLike<{ x: number; y: number; z: number }>;
+  /** Chrome 124+: 'floor', 'wall', 'ceiling', 'table', ... or '' when the device does not say. */
+  semanticLabel?: string;
+}
 /** Lighting Estimation module: what `session.requestLightProbe()` hands out. */
 export interface XrLightProbeLike {
   probeSpace?: unknown;
@@ -66,6 +74,8 @@ export interface XrFrameLike {
   createAnchor?: (pose: unknown, space: unknown) => Promise<XrAnchorLike>;
   /** Depth Sensing module: absent when the `depth-sensing` feature was not granted; null when this frame has no depth. */
   getDepthInformation?: (view: XrViewLike) => XrCpuDepthLike | null;
+  /** Plane Detection module: the planes the device knows now; absent when `plane-detection` was not granted. */
+  detectedPlanes?: Iterable<XrPlaneLike>;
   /** Lighting Estimation module: absent when `light-estimation` was not granted; null while the device has no estimate yet. */
   getLightEstimate?: (probe: XrLightProbeLike) => XrLightEstimateLike | null;
 }
@@ -124,11 +134,19 @@ export function depthGranted(session: XrSessionLike): boolean {
   return !!session.enabledFeatures && Array.from(session.enabledFeatures).includes('depth-sensing');
 }
 
+/** Did the browser grant plane detection? Only the browser's own list can say. */
+export function planesGranted(session: XrSessionLike): boolean {
+  return !!session.enabledFeatures && Array.from(session.enabledFeatures).includes('plane-detection');
+}
+
 /** The features asked for. All optional: the session must still start on a device that has none of them (see `featuresOf`). */
 export const OPTIONAL_FEATURES = ['hit-test', 'anchors', 'dom-overlay', 'camera-access', 'light-estimation'] as const;
 
-/** The scan view asks for depth on top of the usual extras, as an OPTIONAL feature: a phone without it still scans. */
-export const SCAN_FEATURES = [...OPTIONAL_FEATURES.filter((f) => f !== 'light-estimation'), 'depth-sensing'] as const;
+/**
+ * The scan view asks for depth and plane detection on top of the usual extras, as OPTIONAL features: a phone without them still scans
+ * (it then has fewer clues about where the floor and walls are, and the room guide falls back to the ring alone).
+ */
+export const SCAN_FEATURES = [...OPTIONAL_FEATURES.filter((f) => f !== 'light-estimation'), 'depth-sensing', 'plane-detection'] as const;
 export const DEPTH_INIT = { usagePreference: ['cpu-optimized'], dataFormatPreference: ['luminance-alpha', 'float32'] };
 
 export interface GrantedFeatures {

@@ -43,8 +43,12 @@ import {
 } from '../../engine/lib/scan-room';
 import type { Quat, Vec3 } from '../../engine/lib/motion-math';
 import { project, projectionMatrix, type Lens, type XrPose } from '../../engine/lib/xr-math';
+import { CardSet, type Thumb } from '../../engine/lib/scan-cards';
+import type { SurfaceMesh } from '../../engine/lib/scan-surface-coverage';
+import type { DevicePlane } from '../../engine/lib/scan-surfaces';
 import type { PlaceState } from './placement';
 import { hintFor } from './placement';
+import { SurfaceGuide, type SurfaceView } from './scan-surface-guide';
 
 /** Encodes running at once. */
 export const MAX_PENDING = 2;
@@ -52,6 +56,8 @@ export const MAX_PENDING = 2;
 export const MIN_SHOT_GAP_MS = 250;
 /** How long "Too blurry" stays on screen (milliseconds). */
 export const BLUR_HINT_MS = 2500;
+/** "Done" is held back at most this long (milliseconds) while the surfaces still show red. */
+export const DONE_HELD_MS = 25000;
 /** The radius of a new scan's dome and how far one pixel on the Size strip changes it (exponential). */
 export const RADIUS_PER_PIXEL = 0.006;
 
@@ -63,7 +69,7 @@ export interface ScanGrab {
 
 export interface ScanEnv {
   /** Turn a grab into a JPEG (quality about 0.92) and a Laplacian variance of a small greyscale copy; frees what the grab held. */
-  encode(grab: ScanGrab): Promise<{ blob: Blob; variance: number }>;
+  encode(grab: ScanGrab): Promise<{ blob: Blob; variance: number; /** A small copy for the photo's card in the AR view, or null/absent. */ thumb?: Thumb | null }>;
 }
 
 export type ScanPhase = 'aim' | 'setup' | 'capture';
@@ -100,6 +106,12 @@ export interface ScanViewState {
   steady: boolean;
   aimed: boolean;
   distance: number;
+  /** Show the small photo cards in the AR view (the "Photos" switch). */
+  photos: boolean;
+  /** Photos with a card, and how many of those have their picture on it. */
+  cards: { count: number; textured: number };
+  /** The room's floor, walls and ceiling as the scan sees them (room mode, while capturing); null otherwise. */
+  surfaces: SurfaceView | null;
   /** The most recent problem in words ("Too blurry, hold steadier"), cleared after a few seconds. */
   notice: string | null;
   /** The size of the biggest camera picture seen and the shape mismatch with the view, for the readout. */
@@ -131,6 +143,10 @@ export interface ScanFrame {
   grab(): ScanGrab | null;
   /** The depth picture of this frame, or null. */
   depth(): DepthMap | null;
+  /** The phone's own planes (floor, walls, tables), or null; absent when the phone has no plane detection. */
+  planes?(): DevicePlane[] | null;
+  /** Where the phone's surface finder hit in the middle of the view this frame. */
+  hit?: Vec3 | null;
 }
 
 interface Kept {
@@ -189,9 +205,33 @@ export class ScanSession {
        * Automatic capture waits; the guidance line says "Sending photos...".
        */
       hold?: (encoding: number) => boolean;
+      /** The phone granted plane detection (its own floor and wall finder). */
+      planes?: boolean;
+      /** Look for the floor, walls and ceiling and tint what is not photographed yet. Default: only in the room mode. */
+      surfaces?: boolean;
     },
   ) {
     if (o.auto === false) this.auto = false;
+  }
+
+  /** The small photo cards (one per kept photo); the painter draws them when `showPhotos`. */
+  readonly cards = new CardSet();
+  private photos$ = true;
+  private doneHeldSince = -1;
+  private guide: SurfaceGuide | null = null;
+  get showPhotos(): boolean {
+    return this.photos$;
+  }
+  setShowPhotos(on: boolean): void {
+    this.photos$ = on;
+  }
+  /** The floor, walls and ceiling tint for the painter (room mode, while capturing), or null. */
+  surfaceMesh(): SurfaceMesh | null {
+    return this.guide?.mesh() ?? null;
+  }
+  /** The numbers behind the surface finder, for the readout and the tests. */
+  surfaceStats() {
+    return this.guide?.stats() ?? null;
   }
 
   get mode(): ScanMode {
@@ -225,6 +265,7 @@ export class ScanSession {
     // a room has no object: the "target" is only where the walk began (the radius is not used for coverage)
     this.target = this.mode === 'room' ? { center: [...placed.center] as Vec3, radius: 1, up: [0, 1, 0], h: 0 } : { center: [...placed.center] as Vec3, radius: this._radius, up: [...placed.up] as Vec3, h: placed.h };
     this.phase = 'capture';
+    this.guide = this.mode === 'room' && this.o.surfaces !== false ? new SurfaceGuide({ depth: this.o.depth, planes: !!this.o.planes, shots: () => this.kept.map((k) => k.shot) }) : null;
     this.t0 = -1;
     this.report = null;
     this.roomReport = null;
@@ -259,7 +300,18 @@ export class ScanSession {
       if (!this.target) return '';
       if (this.kept.length + this.inflight.length >= SCAN_MAX_SHOTS) return 'The photo limit is reached. Press Done.';
       if (this.holding) return 'Sending photos…';
-      return roomGuidanceFor({ steady: this.last.steady, report: this.roomReport ?? roomCoverageOf([]), pos: this.lastPose.pos, quat: this.lastPose.quat }).text;
+      const g = roomGuidanceFor({ steady: this.last.steady, report: this.roomReport ?? roomCoverageOf([]), pos: this.lastPose.pos, quat: this.lastPose.quat });
+      // One voice: the spots' own line, except where the room's surfaces can say it better. "Done" is held back while a part of the floor,
+      // walls or ceiling is still red; "turn left/right: part of the room is missing" becomes the wall that is missing, said where it is.
+      if (g.kind === 'done' || g.kind === 'left' || g.kind === 'right') {
+        const a = this.guide?.advice(this.lastPose.pos, this.lastPose.quat);
+        if (g.kind === 'done') {
+          // never hold "Done" back for ever: a part that cannot be photographed (a very high ceiling, a mirror) must not trap the user
+          if (this.doneHeldSince < 0) this.doneHeldSince = this.nowMs;
+          if (a && this.nowMs - this.doneHeldSince < DONE_HELD_MS) return a.text;
+        } else if (a && a.part !== 'ceiling' && a.part !== 'floor') return a.text;
+      } else this.doneHeldSince = -1;
+      return g.text;
     }
     if (!this.target || !this.report) return '';
     if (this.kept.length + this.inflight.length >= SCAN_MAX_SHOTS) return 'The photo limit is reached. Press Done.';
@@ -310,6 +362,7 @@ export class ScanSession {
     const steady = this.history.steady();
     this.last = { steady, aimed: true, distance: 0, here: null, dir: [0, 1, 0] };
     if (f.paused || !f.tracking || this.finished) return;
+    this.guide?.frame({ now: f.now, pose, lens: f.lens, depth: f.depth, planes: this.o.planes ? f.planes : null, hit: f.hit });
     const held = !!this.o.hold?.(this.inflight.length);
     this.holding = held;
     const free = this.inflight.length < MAX_PENDING && this.kept.length + this.inflight.length < SCAN_MAX_SHOTS && !held;
@@ -319,7 +372,7 @@ export class ScanSession {
       if (free) take = true;
       else this.notice = { text: held ? 'Sending photos to the computer. One moment.' : this.inflight.length >= MAX_PENDING ? 'One moment: the last photos are still being saved.' : 'The photo limit is reached. Press Done.', until: f.now + 1500 };
     } else if (this.auto && free && steady && f.now - this.lastShotAt >= MIN_SHOT_GAP_MS) {
-      take = roomWantsShot(pose.p, pose.q, [...this.kept.map((k) => k.shot), ...this.inflight]);
+      take = roomWantsShot(pose.p, pose.q, [...this.kept.map((k) => k.shot), ...this.inflight]) || !!this.guide?.wantsShot(pose, f.lens, f.now);
     }
     if (take) this.capture(f, 0);
   }
@@ -351,7 +404,7 @@ export class ScanSession {
     const job = this.o.env
       .encode(grab)
       .then(
-        ({ blob, variance }) => {
+        ({ blob, variance, thumb }) => {
           shot.sharp = Math.round(sharpnessFromVariance(variance) * 1000) / 1000;
           if (isTooBlurry(shot.sharp, this.keptSharp)) {
             this.rejected++;
@@ -360,6 +413,8 @@ export class ScanSession {
           }
           this.kept.push({ shot, blob: this.o.keepBlobs === false ? null : blob });
           this.keptSharp.push(shot.sharp);
+          this.cards.add(shot, thumb ?? null);
+          this.guide?.addShot(shot);
           this.o.onKeep?.(shot, blob, this.kept.length - 1);
           if (shot.depth) this.depthShots++;
           this.flash++;
@@ -406,10 +461,12 @@ export class ScanSession {
     const spot = st.fresh ? null : rep.spots[st.spot - 1];
     // round the spot's own middle, so the patches stay where they were while the phone sways a little; at a new place, round the phone
     const c: Vec3 = spot ? [spot.pos[0], pos[1], spot.pos[2]] : [Math.round(pos[0] * 10) / 10, Math.round(pos[1] * 10) / 10, Math.round(pos[2] * 10) / 10];
-    const key = ['room', c.map((x) => x.toFixed(2)).join(','), st.level.join(''), st.up.join(''), st.down.join(''), v.band, v.seg].join('|');
+    // the ring is drawn lighter once the room's own surfaces are tinted
+    const dim = this.guide?.drawn ? 0.45 : 1;
+    const key = ['room', c.map((x) => x.toFixed(2)).join(','), st.level.join(''), st.up.join(''), st.down.join(''), v.band, v.seg, dim].join('|');
     if (key !== this.meshKey || !this.mesh$) {
       this.meshKey = key;
-      this.mesh$ = buildRoomMesh(c, st, { band: v.band, seg: v.seg });
+      this.mesh$ = buildRoomMesh(c, st, { band: v.band, seg: v.seg }, dim);
     }
     return this.mesh$ as RoomMesh;
   }
@@ -443,6 +500,9 @@ export class ScanSession {
       steady: this.last.steady,
       aimed: this.last.aimed,
       distance: this.last.distance,
+      photos: this.photos$,
+      cards: { count: this.cards.cards.length, textured: this.cards.stats().textured },
+      surfaces: this.guide && capture ? this.guide.view(this.nowMs, this.lastPose.pos, this.lastPose.quat) : null,
       notice: this.notice && this.notice.until > this.nowMs ? this.notice.text : null,
       picture: this.pictureSize,
       aspectOff: this.aspectOff,
@@ -458,7 +518,8 @@ export class ScanSession {
     this.finished = true;
     while (this.pendingDone.size) await Promise.all([...this.pendingDone]);
     const target = this.target;
-    const scan: ScanData = target ? { ...emptyScan(), ...(this.mode === 'room' ? { mode: 'room' as const } : {}), target, grid: this.grid, shots: this.kept.map((k) => k.shot), ...(this.rejected ? { rejected: this.rejected } : {}) } : emptyScan();
+    const surfaces = this.guide?.exportSurfaces() ?? [];
+    const scan: ScanData = target ? { ...emptyScan(), ...(this.mode === 'room' ? { mode: 'room' as const } : {}), target, grid: this.grid, shots: this.kept.map((k) => k.shot), ...(this.rejected ? { rejected: this.rejected } : {}), ...(surfaces.length ? { surfaces } : {}) } : emptyScan();
     return { scan, blobs: this.kept.flatMap((k) => (k.blob ? [k.blob] : [])), summary: qualitySummary(scan, this.rejected), rejected: this.rejected, depth: this.o.depth };
   }
 }

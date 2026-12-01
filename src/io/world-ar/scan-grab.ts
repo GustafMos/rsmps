@@ -6,6 +6,7 @@
  */
 import { SCAN_JPEG_QUALITY } from '../../engine/lib/scan-data';
 import { laplacianVariance } from '../../engine/lib/scan-coverage';
+import { thumbSize, type Thumb } from '../../engine/lib/scan-cards';
 import type { ScanEnv, ScanGrab } from './scan-session';
 
 type Canvas2D = HTMLCanvasElement | OffscreenCanvas;
@@ -54,6 +55,21 @@ export function blurVariance(c: Canvas2D): number {
   return laplacianVariance(grey, w, h);
 }
 
+/**
+ * A small copy of the photo for its card in the AR view: long side 96 pixels, RGBA bytes. Done after the photo is encoded (not inside the
+ * camera frame), from the same copy. Null when the browser cannot draw it (the card is then a plain coloured one).
+ */
+export function makeThumb(c: Canvas2D): Thumb | null {
+  const { w, h } = thumbSize(c.width, c.height);
+  const small = makeCanvas(w, h);
+  const ctx = small.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+  if (!ctx) return null;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(c as CanvasImageSource, 0, 0, w, h);
+  const px = ctx.getImageData(0, 0, w, h);
+  return { w, h, data: px.data };
+}
+
 export function browserScanEnv(): ScanEnv {
   return {
     async encode(grab) {
@@ -61,7 +77,13 @@ export function browserScanEnv(): ScanEnv {
       try {
         const variance = blurVariance(canvas);
         const blob = await toBlob(canvas, SCAN_JPEG_QUALITY);
-        return { blob, variance };
+        let thumb: Thumb | null = null;
+        try {
+          thumb = makeThumb(canvas);
+        } catch {
+          thumb = null; // the photo is fine; its card is a plain one
+        }
+        return { blob, variance, thumb };
       } finally {
         canvas.width = 1; // give the big picture's memory back right away
         canvas.height = 1;
