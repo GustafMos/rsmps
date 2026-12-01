@@ -22,7 +22,7 @@ export const LINK_GRACE_MS = 30_000;
 
 /** Why the phone link cannot be used here, in plain words (null = it can). */
 export function phoneLinkBlockedReason(io: Pick<Io, 'phone'>): string | null {
-  return io.phone.available && io.phone.scan3d ? null : 'The phone link needs the desktop app, or the web version started with npm run dev:lan. On the phone itself, Start scan works without any link.';
+  return io.phone.available && io.phone.scan3d ? null : 'The phone link needs the desktop app, or the web version started with npm run dev:lan. On the phone itself, Scan an object and Scan a room work without any link.';
 }
 
 export interface LinkedPhone {

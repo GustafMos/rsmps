@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { lookAtQuat } from '../engine/lib/scan-coverage';
 import { DEFAULT_GRID, intrinsicsFromProjection, type ScanData, type ScanShot } from '../engine/lib/scan-data';
 import { lensFromFov, projectionMatrix } from '../engine/lib/xr-math';
+import { unzipSync } from 'fflate';
 import { buildScanZip, readScanPackage, unzipScan } from './scan-package';
 
 const proj = projectionMatrix(lensFromFov(60, 0.75));
@@ -81,5 +82,32 @@ describe('scan zip', () => {
     expect(() => readScanPackage({ 'x.txt': enc.encode('hi') })).toThrow(/scan\.json/);
     expect(() => readScanPackage({ 'scan.json': enc.encode('{"v":9}') })).toThrow(/not a 3D scan/);
     expect(() => unzipScan(new Uint8Array([1, 2, 3, 4]))).toThrow(/zip/);
+  });
+});
+
+describe('scan zip of a room', () => {
+  const roomScan: ScanData = { ...scan, mode: 'room', target: { center: [0, 1.4, 0], radius: 1, up: [0, 1, 0] }, shots: [0, 1, 2, 3, 4].map((i) => ({ ...mk(i), pos: [i * 0.7, 1.4, 0.1 - i * 0.3] as [number, number, number] })) };
+
+  it('carries the mode in scan.json, the README and transforms.json, and reads back as a room with the same positions', async () => {
+    const res = await buildScanZip(roomScan, { folder: 'Living room', readAsset: async (id) => photo(Number(id.slice(5))) });
+    const files = unzipScan(new Uint8Array(await res.blob.arrayBuffer()));
+    const text = (name: string) => new TextDecoder().decode(Object.entries(files).find(([k]) => k.endsWith(name))?.[1] ?? new Uint8Array());
+    expect(JSON.parse(text('scan.json')).mode).toBe('room');
+    const pack = readScanPackage(files);
+    expect(pack.scan.mode).toBe('room');
+    expect(pack.scan.shots.map((x) => x.pos)).toEqual(roomScan.shots.map((x) => x.pos));
+    // the other files are read from the zip by the full unzip (they are not needed to read the scan back)
+    const all = unzipSync(new Uint8Array(await res.blob.arrayBuffer()));
+    const readme = new TextDecoder().decode(all['Living-room/README.txt']);
+    expect(readme).toMatch(/KIND OF SCAN: ROOM/);
+    expect(JSON.parse(new TextDecoder().decode(all['Living-room/transforms.json'])).rsmps_scene).toBe('room');
+  });
+
+  it('an object scan zip has no mode and an old scan.json loads as an object', async () => {
+    const res = await buildScanZip(scan, { readAsset: async (id) => photo(Number(id.slice(5))) });
+    const files = unzipScan(new Uint8Array(await res.blob.arrayBuffer()));
+    const raw = JSON.parse(new TextDecoder().decode(Object.entries(files).find(([k]) => k.endsWith('scan.json'))![1]));
+    expect('mode' in raw).toBe(false);
+    expect(readScanPackage(files).scan.mode).toBeUndefined();
   });
 });

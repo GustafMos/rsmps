@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { COVERAGE_MEANING, coverageOf, qualitySummary } from '../../engine/lib/scan-coverage';
-import { isScanData, normalizeScan } from '../../engine/lib/scan-data';
+import { isScanData, normalizeScan, scanModeOf, type ScanMode } from '../../engine/lib/scan-data';
+import { ROOM_MEANING, roomCoverageOf } from '../../engine/lib/scan-room';
 import type { NodeInstance } from '../../engine/types';
 import { scanBlockedReason, type WorldArSupport } from '../../io/world-ar/support';
 import { useApp } from '../store/context';
 import { loadScanFiles, saveScanZip, type SaveProgress } from '../store/scanFiles';
 import { phoneLinkBlockedReason } from '../store/scan3dLink';
 import { openScan } from '../store/worldArScan';
-import { CoverageMap } from './CoverageMap';
+import { CoverageMap, RoomMap } from './CoverageMap';
 import { Scan3dLinkPanel } from './Scan3dLinkPanel';
 import { WORLD_AR_BETA } from './WorldArPanel';
 
@@ -26,7 +27,9 @@ export function ScanPanel({ node }: { node: NodeInstance }) {
   }, [io]);
   const scan = useMemo(() => normalizeScan(node.params.scan), [node.params.scan]);
   const has = isScanData(node.params.scan) && scan.shots.length > 0;
+  const room = scanModeOf(scan) === 'room';
   const report = useMemo(() => coverageOf(scan), [scan]);
+  const roomReport = useMemo(() => roomCoverageOf(scan.shots), [scan]);
   const quality = useMemo(() => qualitySummary(scan), [scan]);
   const blocked = scanBlockedReason(support);
   const depthShots = scan.shots.filter((s) => s.depth).length;
@@ -47,10 +50,10 @@ export function ScanPanel({ node }: { node: NodeInstance }) {
     if (has && !(await ed.ask({ title: 'Replace this scan?', text: `This node holds a scan of ${scan.shots.length} photos. Loading a file replaces it (Undo brings it back). The photos stay in Media.`, ok: 'Load scan file', cancel: 'Keep it' }))) return;
     await loadScanFiles(app, node.id, files);
   };
-  const start = async () => {
+  const start = async (mode: ScanMode) => {
     // asked first, then the AR view opens from the OK press (which counts as the press the browser wants)
     if (has && !(await ed.ask({ title: 'Start a new scan?', text: `This node holds a scan of ${scan.shots.length} photos. A new scan replaces it (Undo brings it back). The photos stay in Media. The phone cannot find again where an earlier scan stood, so a scan cannot be continued.`, ok: 'Start new scan', cancel: 'Keep it' }))) return;
-    openScan(app, node.id);
+    openScan(app, node.id, mode);
   };
   const [linkOpen, setLinkOpen] = useState(false);
   const linkBlocked = phoneLinkBlockedReason(io);
@@ -68,10 +71,13 @@ export function ScanPanel({ node }: { node: NodeInstance }) {
       <p className="rs-insp__hint" role="note">{WORLD_AR_BETA}</p>
       <p className="rs-insp__hint" role="status">{support.message}</p>
       <div className="rs-insp__actions">
-        <button className="rs-btn" disabled={!!blocked || support.state === 'checking'} title={blocked ?? 'Opens the camera full-screen. The browser asks for the camera first. Nothing leaves this device.'} onClick={() => void start()}>
-          Start scan
+        <button className="rs-btn" disabled={!!blocked || support.state === 'checking'} title={blocked ?? 'Walk round an object, looking at it from every side. Opens the camera full-screen. The browser asks for the camera first. Nothing leaves this device.'} onClick={() => void start('object')}>
+          Scan an object
         </button>
-        <button className="rs-btn" disabled={!!linkBlocked || linkOpen} title={linkBlocked ?? 'Scan with a phone that is linked to this computer over the same network: the photos arrive here as they are taken. No zip, no cable.'} onClick={() => void startLinked()}>
+        <button className="rs-btn" disabled={!!blocked || support.state === 'checking'} title={blocked ?? 'Stand inside a room and turn round, look up and down, then move a step and turn again. Opens the camera full-screen. Nothing leaves this device.'} onClick={() => void start('room')}>
+          Scan a room
+        </button>
+        <button className="rs-btn" disabled={!!linkBlocked || linkOpen} title={linkBlocked ?? 'Scan an object with a phone that is linked to this computer over the same network: the photos arrive here as they are taken. No zip, no cable. Room scans: use the phone\'s own AR view for now.'} onClick={() => void startLinked()}>
           Scan with a linked phone
         </button>
         <button className="rs-btn rs-btn--danger" disabled={!has} title={has ? 'Remove the scan from this node (the photos stay in Media)' : 'There is no scan to clear'} onClick={() => void clear()}>
@@ -106,27 +112,32 @@ export function ScanPanel({ node }: { node: NodeInstance }) {
       {saving && <progress max={1} value={saving.fraction} aria-label="Saving the scan" style={{ width: '100%' }} />}
       {saving && <p className="rs-insp__hint" role="status">{saving.note} ({Math.round(saving.fraction * 100)}%)</p>}
       <p className="rs-insp__hint">Save scan for a computer: one zip with the photos and the phone's positions, to open with COLMAP, a splat trainer, or the desktop app's Splat from Video. Load scan file does the opposite: pick that zip on any device.</p>
-      {blocked && <p className="rs-insp__hint" role="status">Start scan is off here: {blocked}</p>}
+      {blocked && <p className="rs-insp__hint" role="status">Scanning is off here: {blocked}</p>}
       {linkBlocked && <p className="rs-insp__hint" role="status">Scan with a linked phone is off here: {linkBlocked}</p>}
       {linkOpen && <Scan3dLinkPanel nodeId={node.id} onClose={() => setLinkOpen(false)} />}
-      <p className="rs-insp__hint">In the AR view: aim at the surface next to the object and tap, make the dome fit the object (pinch, or the Size strip), lift its middle (Height strip), press Start, then walk slowly round it. Photos are taken by themselves; the picture, the map and one line of advice show what is still missing.</p>
+      <p className="rs-insp__hint"><b>Scan an object:</b> aim at the surface next to the object and tap, make the dome fit the object (pinch, or the Size strip), lift its middle (Height strip), press Start, then walk slowly round it. Photos are taken by themselves; the picture, the map and one line of advice show what is still missing.</p>
+      <p className="rs-insp__hint"><b>Scan a room:</b> stand near the middle and press Start. Turn slowly all the way round, look up at the ceiling and down at the floor, then step sideways about a metre and turn all the way round again. Do three spots. Avoid blank white walls, mirrors and windows, and keep the lights on. Photos are taken by themselves.</p>
       {has ? (
         <>
           <div className="rs-caps">This scan</div>
           <p className="rs-insp__hint" role="status">
-            {scan.shots.length} photos · coverage {Math.round(report.fraction * 100)}%
+            {room ? `Room scan · ${scan.shots.length} photos · ${Math.round(roomReport.score * 100)}% covered · ${Math.min(roomReport.spotsDone, roomReport.spotsNeeded)} of ${roomReport.spotsNeeded} spots` : `${scan.shots.length} photos · coverage ${Math.round(report.fraction * 100)}%`}
             {quality.rejected ? ` · ${quality.rejected} left out for being blurry` : ''}
-            {quality.medianDistance ? ` · median distance ${quality.medianDistance.toFixed(1)} m` : ''}
+            {!room && quality.medianDistance ? ` · median distance ${quality.medianDistance.toFixed(1)} m` : ''}
           </p>
-          <CoverageMap grid={report.grid} counts={report.counts} reachable={report.reachable} />
-          <p className="rs-insp__hint">Across: all the way round the object. Up: from low to the top. Red: no photo from there yet. Green: covered. Grey: cannot be reached. {COVERAGE_MEANING}</p>
+          {room ? <RoomMap report={roomReport} /> : <CoverageMap grid={report.grid} counts={report.counts} reachable={report.reachable} />}
+          {room ? (
+            <p className="rs-insp__hint">One ring per spot you stood at: the way round, with the ceiling and the floor beside it. Green: photographed from there. Red: not yet. {ROOM_MEANING}</p>
+          ) : (
+            <p className="rs-insp__hint">Across: all the way round the object. Up: from low to the top. Red: no photo from there yet. Green: covered. Grey: cannot be reached. {COVERAGE_MEANING}</p>
+          )}
           <p className="rs-insp__hint" role="status"><b>{quality.verdict.text}.</b> {quality.notes.join(' ')}</p>
           <p className="rs-insp__hint">{depthShots ? `Depth: ${depthShots} of ${scan.shots.length} photos came with a depth map.` : 'Depth: this phone gave no depth information in the AR view.'}</p>
         </>
       ) : (
-        <p className="rs-insp__hint">No scan yet. A scan needs at least 40 photos, neighbouring photos not more than about 15 degrees apart, and at least two heights.</p>
+        <p className="rs-insp__hint">No scan yet. An object scan needs at least 40 photos, neighbouring photos not more than about 15 degrees apart, and at least two heights. A room scan needs about 60 photos: three spots, each turned all the way round with the ceiling and the floor.</p>
       )}
-      <p className="rs-insp__hint">Continue scan is not possible: after the AR view closes the phone cannot find again where the object stood, so photos from two sessions cannot be put together. Start scan always starts a new scan (and asks before replacing this one).</p>
+      <p className="rs-insp__hint">Continue scan is not possible: after the AR view closes the phone cannot find again where the object stood, so photos from two sessions cannot be put together. Scan an object and Scan a room always start a new scan (and asks before replacing this one).</p>
     </div>
   );
 }

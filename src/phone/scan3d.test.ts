@@ -147,6 +147,7 @@ describe('the phone page in 3D scan mode, driven by a fake AR session', () => {
     expect(ui.press).toBeNull();
     expect(supportLines({ state: 'insecure', message: 'AR only works on a secure page (https). Open the app through its https address.' }).join(' ')).toMatch(/accept the certificate/);
     expect(supportLines({ state: 'ok', message: 'x' })[0]).toMatch(/can do an AR scan/);
+    expect(supportLines({ state: 'ok', message: 'x' }).join(' ')).toMatch(/Room scans: use this phone's own AR view for now/); // the link carries object scans only
     void xr;
     void t;
   });

@@ -3,6 +3,7 @@
  * in Media) into the node's `scan` param as one undo step.
  */
 import { qualitySummary } from '../../engine/lib/scan-coverage';
+import type { ScanMode } from '../../engine/lib/scan-data';
 import type { WorldArScanOutcome } from '../../io/world-ar/controller';
 import { createArOverlay } from '../worldAr/overlay';
 import type { AppCtx } from './context';
@@ -14,7 +15,7 @@ export function scanMessage(r: WorldArScanOutcome): { text: string; kind: 'ok' |
   if (!r.scan) return { text: r.error ?? 'No photos were taken, so nothing was saved.', kind: 'error' };
   const n = r.scan.shots.length;
   const q = qualitySummary(r.scan, r.rejected);
-  const base = `Scan saved: ${n} photo${n === 1 ? '' : 's'}, coverage ${Math.round(q.coverage * 100)}%. ${q.verdict.text}.`;
+  const base = `${r.scan.mode === 'room' ? 'Room scan' : 'Scan'} saved: ${n} photo${n === 1 ? '' : 's'}, coverage ${Math.round(q.coverage * 100)}%. ${q.verdict.text}.`;
   return { text: r.error ? `${base} ${r.error}` : base, kind: r.error || q.verdict.level !== 'good' ? 'info' : 'ok' };
 }
 
@@ -22,7 +23,7 @@ export function scanMessage(r: WorldArScanOutcome): { text: string; kind: 'ok' |
  * Open the scan view. MUST be called straight from the button press (nothing is awaited before `io.worldAr.open`), so the question
  * about replacing an earlier scan is asked in the panel BEFORE this is called.
  */
-export function openScan(app: Ctx, nodeId: string): void {
+export function openScan(app: Ctx, nodeId: string, mode: ScanMode = 'object'): void {
   const { io, ed } = app;
   const ar = io.worldAr;
   if (!ar) return ed.toast('The AR view is not available in this version of the app.', 'error');
@@ -43,7 +44,7 @@ export function openScan(app: Ctx, nodeId: string): void {
     overlay: overlay.root,
     onState: (s) => overlay.update(s),
     onTake: () => undefined,
-    scan: { onScan: save },
+    scan: { onScan: save, mode },
   }).then(
     (handle) => {
       overlay.attach(handle);
