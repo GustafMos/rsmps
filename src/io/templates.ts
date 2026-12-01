@@ -231,6 +231,46 @@ export const TEMPLATES: Template[] = [
     ),
   }),
 
+  make({
+    id: 'dot-screen',
+    title: 'Dot Screen',
+    group: 'Video art',
+    description: 'Your clip as a glowing grid of dots on a dark display, inside a thin sci-fi frame with two small labels. Change the words and colors.',
+    needs: 'clip',
+    graph: build(
+      'Dot Screen',
+      [
+        { id: 'src', type: 'media-in', label: 'Drop your clip here' },
+        { id: 'dots', type: 'dot-screen', label: 'Dots: spacing and colors', params: { spacing: 9 } },
+        { id: 'frame', type: 'screen-frame', label: 'Frame: change the words here', params: { labelTop: 'DECAYING SUN // 2', labelBottom: 'FROZEN SOUL' } },
+        OUT,
+      ],
+      ['src>dots', 'dots>frame', 'frame>out'],
+    ),
+  }),
+  make({
+    id: 'glow-blobs',
+    title: 'Glow Blobs',
+    group: 'Video art',
+    description: 'Your clip melted into soft bright cyan shapes on near-black, with a strong blue glow, fine scan lines and a thin frame. Change Blob size to taste.',
+    needs: 'clip',
+    graph: build(
+      'Glow Blobs',
+      [
+        { id: 'src', type: 'media-in', label: 'Drop your clip here' },
+        { id: 'soft', type: 'blur', label: 'Blob size', params: { radius: 12 } },
+        { id: 'lv', type: 'levels', label: 'How much turns bright', params: { inBlack: 0.25, inWhite: 0.6 } },
+        { id: 'tint', type: 'gradient-map', label: 'Colors: dark, glow, bright', params: { palette: [[0.0, 0.0, 0.05], [0.05, 0.2, 1], [0.55, 0.98, 1]] } },
+        { id: 'blocky', type: 'mosaic', params: { block: 4 } },
+        { id: 'lines', type: 'scanlines', params: { spacing: 3, strength: 0.35 } },
+        { id: 'glow', type: 'bloom', label: 'Blue glow', params: { threshold: 0.25, radius: 34, intensity: 1.4, tint: [0.25, 0.45, 1, 1] } },
+        { id: 'frame', type: 'screen-frame', label: 'Frame: change the words here', params: { labelTop: 'DECAYING SUN // 2', labelBottom: 'FROZEN SOUL', color: [0.3, 0.6, 1, 1], double: true, cornerLength: 0.2, cross: 'none', glow: 1, thickness: 3 } },
+        OUT,
+      ],
+      ['src>soft', 'soft>lv', 'lv>tint', 'tint>blocky', 'blocky>lines', 'lines>glow', 'glow>frame', 'frame>out'],
+    ),
+  }),
+
   /* ------------------------------------------ 3D ------------------------------------------ */
   make({
     id: 'lit-logo',
