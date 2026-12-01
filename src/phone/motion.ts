@@ -314,7 +314,8 @@ export function createMotion(env: Env) {
 
   /* ------------------------------------------- start / stop ------------------------------------------- */
 
-  async function start(): Promise<void> {
+  /** Start sending motion. Resolves true when it is on, false when the permission was refused or sensors cannot start. */
+  async function start(): Promise<boolean> {
     startBtn.disabled = true;
     try {
       if (!env.fake) {
@@ -326,7 +327,7 @@ export function createMotion(env: Env) {
         if (answers.some((a) => a !== 'granted')) {
           note.textContent = 'Motion access was refused. On iPhone: Settings > Safari > Motion & Orientation Access, then reload this page.';
           startBtn.disabled = false;
-          return;
+          return false;
         }
         if ('ondeviceorientationabsolute' in window) window.addEventListener('deviceorientationabsolute', onAbsoluteEvent as EventListener);
         window.addEventListener('deviceorientation', onOrientationEvent);
@@ -344,9 +345,11 @@ export function createMotion(env: Env) {
       setTimeout(() => {
         if (on.motion && !hasOrientation && !hasMotion && !env.fake) note.textContent = 'No sensor data yet. This browser or device may not have motion sensors, or access is blocked.';
       }, 2000);
+      return true;
     } catch (err) {
       note.textContent = String((err as Error).message ?? err);
       startBtn.disabled = false;
+      return false;
     }
   }
 
@@ -391,5 +394,7 @@ export function createMotion(env: Env) {
     /** Call when the WebSocket (re)opens: the computer must learn the capabilities again. */
     onOpen: sendCaps,
     stop: stopAll,
+    /** Start motion from outside (the Phone Link Start button). Call it inside the click handler: iOS asks for permission only then. */
+    start,
   };
 }

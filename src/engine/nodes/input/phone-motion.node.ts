@@ -122,8 +122,9 @@ export default defineNode({
   id: 'phone-motion',
   title: 'Phone Motion',
   category: 'input',
+  hidden: true,
   description:
-    'Turns a phone into a controller: tilt and turn (gyro), shake, gravity, touch pad, pinch and twist, compass and position become numbers for any setting. Use a phone linked by QR code, or the sensors of the phone or tablet the app runs on (Sensors from: This device). Wire yaw / pitch / roll into a 3D object\'s rotation or into a Phone Camera Rig. Record a move and replay it exactly, even in exports.',
+    'Replaced by Phone Link for a phone linked by QR code (one code for picture and movement). This old node still works in saved projects, and is still the way to read the sensors of the phone or tablet the app runs on (Sensors from: This device).',
   keywords: ['gyro', 'gyroscope', 'accelerometer', 'tilt', 'sensor', 'orientation', 'motion control', 'wii', 'remote', 'phone', 'shake', 'touch', 'compass', 'imu', 'controller', 'joystick', 'gravity', 'device', 'this device', 'jolt'],
   inputs: {},
   outputs: { ...MOTION_OUTPUTS, ...MOTION_VECTOR_OUTPUTS },
