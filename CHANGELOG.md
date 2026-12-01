@@ -4,6 +4,11 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## Unreleased
 
+## [0.72.0] - 2026-12-01
+
+### Changed
+- **Wires go around nodes.** A wire that would pass behind a node it is not connected to now bends around it with a small gap, and a wire going backwards loops around its own two nodes, so it is clear what is wired to what. Wires that cross nothing keep their old shape. Wires sharing a path are spaced slightly apart, a wire keeps its side while a node is dragged across it, and tapping a wire, cutting wires and dropping a node onto a wire follow the new path. Where no clear route exists (for example a node sitting on top of a wire's own end), the wire is drawn above the nodes with an outline.
+
 ## [0.71.0] - 2026-12-01
 
 ### Added
