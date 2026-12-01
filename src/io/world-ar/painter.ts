@@ -12,6 +12,8 @@
  *
  * UNTESTED ON A REAL AR DEVICE. Checked against a plain WebGL canvas in desktop Chromium only.
  */
+import type { Vec3 } from '../../engine/lib/motion-math';
+import { CARD_ALPHA, PAGE_SIZE, CardSet } from '../../engine/lib/scan-cards';
 import type { Corners } from '../../engine/lib/xr-math';
 import type { ArPainter } from './loop';
 import { copyToGrab } from './scan-grab';
@@ -68,6 +70,82 @@ void main() {
   gl_FragColor = vCol;
 }`;
 
+/**
+ * The scan's photo cards: one instanced draw per atlas page. Per card (one instance): position, the picture's right and up axes, half
+ * width and height, the rectangle of its thumbnail in the page, and a hue for cards without a picture. The corner geometry is shared:
+ * 6 vertices for the card (aGeo.w = 0, x and y in -1..1) and 6 for a thin spike along the way the phone looked (aGeo.w = 1, in metres).
+ * A card fades out within about 35 cm of the phone (so the photo just taken does not cover the screen) and is dimmer seen from behind.
+ */
+const CARD_VERT = `
+attribute vec4 aGeo;
+attribute vec3 aPos;
+attribute vec3 aAx;
+attribute vec3 aAy;
+attribute vec2 aHalf;
+attribute vec4 aUv;
+attribute float aHue;
+uniform mat4 uViewProjection;
+uniform vec3 uEye;
+varying vec2 vUv;
+varying vec2 vLocal;
+varying float vKind;
+varying float vFade;
+varying float vBack;
+varying float vHue;
+void main() {
+  vec3 az = cross(aAx, aAy);
+  vec3 world;
+  vKind = aGeo.w;
+  vLocal = aGeo.xy;
+  vUv = vec2(0.0);
+  if (aGeo.w < 0.5) {
+    world = aPos + aAx * (aGeo.x * aHalf.x) + aAy * (aGeo.y * aHalf.y);
+    vUv = vec2(mix(aUv.x, aUv.z, aGeo.x * 0.5 + 0.5), mix(aUv.w, aUv.y, aGeo.y * 0.5 + 0.5));
+  } else {
+    world = aPos + aAx * aGeo.x + aAy * aGeo.y - az * aGeo.z;
+  }
+  vec3 toEye = uEye - aPos;
+  vFade = smoothstep(0.15, 0.35, length(toEye));
+  vBack = dot(az, toEye) < 0.0 ? 1.0 : 0.0;
+  vHue = aHue;
+  gl_Position = uViewProjection * vec4(world, 1.0);
+}`;
+const CARD_FRAG = `
+precision mediump float;
+uniform sampler2D uTex;
+uniform float uAlpha;
+uniform float uPlain;
+varying vec2 vUv;
+varying vec2 vLocal;
+varying float vKind;
+varying float vFade;
+varying float vBack;
+varying float vHue;
+void main() {
+  if (vKind > 0.5) {
+    float s = 0.85 * vFade;
+    gl_FragColor = vec4(vec3(1.0, 0.8, 0.2) * s, s);
+    return;
+  }
+  vec3 plain = 0.55 + 0.35 * vec3(sin(6.2832 * vHue), sin(6.2832 * vHue + 2.094), sin(6.2832 * vHue + 4.188));
+  vec3 rgb = plain;
+  if (uPlain < 0.5) {
+    vec4 t = texture2D(uTex, vUv);
+    if (t.a > 0.5) rgb = t.rgb;
+  }
+  float edge = step(0.9, max(abs(vLocal.x), abs(vLocal.y)));
+  rgb = mix(rgb, vec3(1.0), edge * 0.8);
+  rgb *= mix(1.0, 0.6, vBack);
+  float a = uAlpha * vFade;
+  gl_FragColor = vec4(rgb * a, a);
+}`;
+/** x y z-length w for the 12 vertices of one card: two triangles of picture, then two thin triangles of spike (the second across the first). */
+const CARD_GEO = new Float32Array([
+  -1, -1, 0, 0, 1, -1, 0, 0, 1, 1, 0, 0, -1, -1, 0, 0, 1, 1, 0, 0, -1, 1, 0, 0,
+  -0.009, 0, 0, 1, 0.009, 0, 0, 1, 0, 0, 0.18, 1, 0, -0.009, 0, 1, 0, 0.009, 0, 1, 0, 0, 0.18, 1,
+]);
+const CARD_STRIDE = 64;
+
 const IDENTITY = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 /** Longest side of the camera picture kept for the clip. */
 export const CAMERA_MAX_SIDE = 1280;
@@ -93,8 +171,20 @@ export class GlPainter implements ArPainter {
   private loc: { pos: number; uv: number; vp: WebGLUniformLocation | null; tex: WebGLUniformLocation | null; opacity: WebGLUniformLocation | null; mode: WebGLUniformLocation | null };
   private data = new Float32Array(20);
   private meshProgram: WebGLProgram | null = null;
-  private meshBuffer: WebGLBuffer | null = null;
+  private meshBuffers = new Map<Float32Array, WebGLBuffer>();
   private meshLoc: { pos: number; col: number; vp: WebGLUniformLocation | null } | null = null;
+  private cards: {
+    program: WebGLProgram;
+    geo: WebGLBuffer;
+    inst: WebGLBuffer;
+    a: Record<'geo' | 'pos' | 'ax' | 'ay' | 'half' | 'uv' | 'hue', number>;
+    u: Record<'vp' | 'eye' | 'tex' | 'alpha' | 'plain', WebGLUniformLocation | null>;
+    pages: (WebGLTexture | null)[];
+    ext: ANGLE_instanced_arrays | null;
+  } | null = null;
+  private cardsOff = false;
+  /** Instance data bytes uploaded last frame (the readout and the tests). */
+  cardBytes = 0;
   private hasPicture = false;
   private cameraSize: { width: number; height: number; maxSide: number } | null = null;
   /** Set once camera access is known to work in this session. */
@@ -174,35 +264,173 @@ export class GlPainter implements ArPainter {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
-  /** Coloured triangles and lines in the room (premultiplied colours, 7 floats per vertex: x y z r g b a). Made on first use. */
+  /**
+   * Coloured triangles and lines in the room (premultiplied colours, 7 floats per vertex: x y z r g b a). Made on first use. The scan builds
+   * each mesh once and hands the same array back every frame until something it shows changes, so an array is sent to the GPU once (kept by
+   * identity, the 12 newest kept) and later frames only draw it.
+   */
   mesh(m: { tris: Float32Array; lines: Float32Array }, viewProjection: Float32Array): void {
     const gl = this.gl;
     if (!this.meshProgram) {
       const program = gl.createProgram();
-      const buffer = gl.createBuffer();
-      if (!program || !buffer) return;
+      if (!program) return;
       gl.attachShader(program, compile(gl, gl.VERTEX_SHADER, MESH_VERT));
       gl.attachShader(program, compile(gl, gl.FRAGMENT_SHADER, MESH_FRAG));
       gl.linkProgram(program);
       if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`WebGL program: ${gl.getProgramInfoLog(program) ?? 'failed'}`);
       this.meshProgram = program;
-      this.meshBuffer = buffer;
       this.meshLoc = { pos: gl.getAttribLocation(program, 'aPos'), col: gl.getAttribLocation(program, 'aCol'), vp: gl.getUniformLocation(program, 'uViewProjection') };
     }
     const loc = this.meshLoc!;
     gl.useProgram(this.meshProgram);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.meshBuffer);
-    gl.enableVertexAttribArray(loc.pos);
-    gl.vertexAttribPointer(loc.pos, 3, gl.FLOAT, false, 28, 0);
-    gl.enableVertexAttribArray(loc.col);
-    gl.vertexAttribPointer(loc.col, 4, gl.FLOAT, false, 28, 12);
     gl.uniformMatrix4fv(loc.vp, false, viewProjection);
     for (const [data, mode] of [[m.tris, gl.TRIANGLES], [m.lines, gl.LINES]] as [Float32Array, number][]) {
       if (!data.length) continue;
-      gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+      let buf = this.meshBuffers.get(data);
+      if (!buf) {
+        buf = gl.createBuffer();
+        if (!buf) continue;
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+        this.meshBuffers.set(data, buf);
+        // a Map keeps its order of insertion: the first key is the oldest
+        while (this.meshBuffers.size > 12) {
+          const [oldKey, oldBuf] = this.meshBuffers.entries().next().value as [Float32Array, WebGLBuffer];
+          gl.deleteBuffer(oldBuf);
+          this.meshBuffers.delete(oldKey);
+        }
+      } else gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.enableVertexAttribArray(loc.pos);
+      gl.vertexAttribPointer(loc.pos, 3, gl.FLOAT, false, 28, 0);
+      gl.enableVertexAttribArray(loc.col);
+      gl.vertexAttribPointer(loc.col, 4, gl.FLOAT, false, 28, 12);
       gl.drawArrays(mode, 0, data.length / 7);
     }
     gl.disableVertexAttribArray(loc.col);
+  }
+
+  private cardGl(): NonNullable<GlPainter['cards']> | null {
+    if (this.cards) return this.cards;
+    if (this.cardsOff) return null;
+    const gl = this.gl;
+    try {
+      const gl2 = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext;
+      const ext = gl2 ? null : (gl as WebGLRenderingContext).getExtension('ANGLE_instanced_arrays');
+      if (!gl2 && !ext) throw new Error('no instancing');
+      const program = gl.createProgram();
+      const geo = gl.createBuffer();
+      const inst = gl.createBuffer();
+      if (!program || !geo || !inst) throw new Error('no buffers');
+      gl.attachShader(program, compile(gl, gl.VERTEX_SHADER, CARD_VERT));
+      gl.attachShader(program, compile(gl, gl.FRAGMENT_SHADER, CARD_FRAG));
+      gl.linkProgram(program);
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error('link');
+      gl.bindBuffer(gl.ARRAY_BUFFER, geo);
+      gl.bufferData(gl.ARRAY_BUFFER, CARD_GEO, gl.STATIC_DRAW);
+      const at = (n: string) => gl.getAttribLocation(program, n);
+      const un = (n: string) => gl.getUniformLocation(program, n);
+      this.cards = {
+        program,
+        geo,
+        inst,
+        a: { geo: at('aGeo'), pos: at('aPos'), ax: at('aAx'), ay: at('aAy'), half: at('aHalf'), uv: at('aUv'), hue: at('aHue') },
+        u: { vp: un('uViewProjection'), eye: un('uEye'), tex: un('uTex'), alpha: un('uAlpha'), plain: un('uPlain') },
+        pages: [],
+        ext,
+      };
+      return this.cards;
+    } catch {
+      this.cardsOff = true; // a phone that cannot do this simply shows no cards; the scan itself is unaffected
+      return null;
+    }
+  }
+
+  /** The texture of an atlas page, made (empty) the first time it is needed: 768 x 768, 2.3 MB. */
+  private cardPage(c: NonNullable<GlPainter['cards']>, page: number): WebGLTexture | null {
+    const gl = this.gl;
+    if (c.pages[page]) return c.pages[page];
+    const tex = gl.createTexture();
+    if (!tex) return null;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, PAGE_SIZE, PAGE_SIZE, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    c.pages[page] = tex;
+    return tex;
+  }
+
+  /**
+   * Draw the scan's photo cards: first the thumbnails that arrived since the last frame go into their cells (at most four a frame), then one
+   * instanced draw per page of the atlas and one for the plain cards. Costs no more than a handful of draw calls however many cards there are.
+   */
+  photoCards(set: CardSet, viewProjection: Float32Array, eye: Vec3): void {
+    const c = this.cardGl();
+    if (!c) return void set.takeUploads(1000);
+    const gl = this.gl;
+    try {
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      for (const up of set.takeUploads(4)) {
+        const tex = this.cardPage(c, up.page);
+        if (!tex) continue;
+        const o = CardSet.cellOrigin(up.slot);
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        const d = up.thumb.data;
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, o.x, o.y, up.thumb.w, up.thumb.h, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(d.buffer, d.byteOffset, up.thumb.w * up.thumb.h * 4));
+      }
+      const lists = set.drawLists();
+      gl.useProgram(c.program);
+      gl.uniformMatrix4fv(c.u.vp, false, viewProjection);
+      gl.uniform3f(c.u.eye, eye[0], eye[1], eye[2]);
+      gl.uniform1f(c.u.alpha, CARD_ALPHA);
+      gl.uniform1i(c.u.tex, 0);
+      gl.activeTexture(gl.TEXTURE0);
+      const a = c.a;
+      const divisor = (loc: number, n: number) => (c.ext ? c.ext.vertexAttribDivisorANGLE(loc, n) : (gl as WebGL2RenderingContext).vertexAttribDivisor(loc, n));
+      const draw = (n: number) => (c.ext ? c.ext.drawArraysInstancedANGLE(gl.TRIANGLES, 0, 12, n) : (gl as WebGL2RenderingContext).drawArraysInstanced(gl.TRIANGLES, 0, 12, n));
+      gl.bindBuffer(gl.ARRAY_BUFFER, c.geo);
+      gl.enableVertexAttribArray(a.geo);
+      gl.vertexAttribPointer(a.geo, 4, gl.FLOAT, false, 16, 0);
+      divisor(a.geo, 0);
+      const per: [number, number, number][] = [
+        [a.pos, 3, 0],
+        [a.ax, 3, 12],
+        [a.ay, 3, 24],
+        [a.half, 2, 36],
+        [a.uv, 4, 44],
+        [a.hue, 1, 60],
+      ];
+      let bytes = 0;
+      lists.forEach((l, i) => {
+        if (!l.count) return;
+        const plain = i === lists.length - 1;
+        gl.uniform1f(c.u.plain, plain ? 1 : 0);
+        gl.bindTexture(gl.TEXTURE_2D, plain ? this.tex : this.cardPage(c, i));
+        gl.bindBuffer(gl.ARRAY_BUFFER, c.inst);
+        gl.bufferData(gl.ARRAY_BUFFER, l.data.subarray(0, l.count * 16), gl.DYNAMIC_DRAW);
+        bytes += l.count * CARD_STRIDE;
+        for (const [loc, size, off] of per) {
+          gl.enableVertexAttribArray(loc);
+          gl.vertexAttribPointer(loc, size, gl.FLOAT, false, CARD_STRIDE, off);
+          divisor(loc, 1);
+        }
+        draw(l.count);
+        gl.bindBuffer(gl.ARRAY_BUFFER, c.geo);
+        gl.vertexAttribPointer(a.geo, 4, gl.FLOAT, false, 16, 0);
+      });
+      this.cardBytes = bytes;
+      // leave the attributes the way the other programs expect them
+      for (const [loc] of per) {
+        divisor(loc, 0);
+        gl.disableVertexAttribArray(loc);
+      }
+      gl.disableVertexAttribArray(a.geo);
+    } catch {
+      this.cardsOff = true; // never let a card break the AR frame
+    }
   }
 
   /**
@@ -319,7 +547,15 @@ export class GlPainter implements ArPainter {
     gl.deleteBuffer(this.buffer);
     gl.deleteProgram(this.program);
     if (this.meshProgram) gl.deleteProgram(this.meshProgram);
-    if (this.meshBuffer) gl.deleteBuffer(this.meshBuffer);
+    for (const b of this.meshBuffers.values()) gl.deleteBuffer(b);
+    this.meshBuffers.clear();
+    if (this.cards) {
+      gl.deleteProgram(this.cards.program);
+      gl.deleteBuffer(this.cards.geo);
+      gl.deleteBuffer(this.cards.inst);
+      for (const t of this.cards.pages) if (t) gl.deleteTexture(t);
+      this.cards = null;
+    }
   }
 }
 

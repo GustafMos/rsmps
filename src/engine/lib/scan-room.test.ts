@@ -237,3 +237,18 @@ describe('room scan data', () => {
     expect(roomQualitySummary(roomScan([])).verdict.level).toBe('empty');
   });
 });
+
+describe('the ring drawn lighter when the room\'s own surfaces are tinted', () => {
+  it('a scale of 0.5 halves every alpha of the patches and their edges and changes nothing else', () => {
+    const state = { level: new Array(12).fill(0), up: [0, 0, 0, 0], down: [0, 0, 0, 0] };
+    const full = buildRoomMesh([0, 1.4, 0], state, { band: 'level', seg: 3 });
+    const half = buildRoomMesh([0, 1.4, 0], state, { band: 'level', seg: 3 }, 0.5);
+    expect(half.tris.length).toBe(full.tris.length);
+    for (let i = 0; i < full.tris.length; i += 7) {
+      expect(half.tris[i]).toBe(full.tris[i]); // the same places
+      expect(half.tris[i + 6]).toBeCloseTo(full.tris[i + 6] * 0.5, 6);
+    }
+    for (let i = 0; i < full.lines.length; i += 7) expect(half.lines[i + 6]).toBeCloseTo(full.lines[i + 6] * 0.5, 6);
+    expect(buildRoomMesh([0, 1.4, 0], state, null, 1).tris).toEqual(buildRoomMesh([0, 1.4, 0], state, null).tris);
+  });
+});

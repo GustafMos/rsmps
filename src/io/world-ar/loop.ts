@@ -26,6 +26,8 @@ import { metresPerUnit, worldDeltaToScene, worldRayToScene } from '../../engine/
 import type { ArEditHost, ArSelected } from './edit-host';
 import { hintFor, initialPlaceState, liftedPlacement, placeStep, type Gesture, type PlaceState } from './placement';
 import { SCAN_MAX_SIDE, type DepthMap } from '../../engine/lib/scan-data';
+import type { CardSet } from '../../engine/lib/scan-cards';
+import type { DevicePlane } from '../../engine/lib/scan-surfaces';
 import { DEFAULT_RADIUS } from '../../engine/lib/scan-data';
 import { RADIUS_PER_PIXEL, type ScanGrab, type ScanSession, type ScanViewState } from './scan-session';
 import type { GrantedFeatures, XrAnchorLike, XrCpuDepthLike, XrFrameLike, XrHitTestResultLike, XrLayerLike, XrRigidTransform, XrSessionLike, XrViewLike, XrViewportLike } from './xr-api';
@@ -47,6 +49,8 @@ export interface ArPainter {
   backdrop?(view: XrViewLike, zoom: number): boolean;
   /** Scan view: coloured triangles and lines in the room (the coverage dome). Vertices are x y z r g b a, premultiplied. */
   mesh?(m: { tris: Float32Array; lines: Float32Array }, viewProjection: Float32Array): void;
+  /** Scan view: the small photo cards hovering where each photo was taken (one instanced draw per atlas page). `eye` = where the phone is. */
+  photoCards?(cards: CardSet, viewProjection: Float32Array, eye: Vec3): void;
   /** Scan view: this frame's camera picture as a photo, at most `maxSide` on the longer side, copied now. Null = no picture. */
   still?(view: XrViewLike, maxSide: number): ScanGrab | null;
 }
@@ -213,6 +217,26 @@ export function depthMapOf(info: XrCpuDepthLike | null): DepthMap | null {
     return { width: info.width, height: info.height, rawValueToMeters: 0.001, normDepthBufferFromNormView: matrix, data };
   }
   return null;
+}
+
+/** The phone's own planes (plane detection) as plain numbers, or null when it gives none. Reads each plane's pose and corners: call it a few times a second, not every frame. */
+export function readDevicePlanes(frame: XrFrameLike, space: unknown): DevicePlane[] | null {
+  const set = frame.detectedPlanes;
+  if (!set) return null;
+  const out: DevicePlane[] = [];
+  try {
+    for (const pl of set) {
+      if (pl.orientation !== 'horizontal' && pl.orientation !== 'vertical') continue;
+      const pose = frame.getPose(pl.planeSpace, space);
+      if (!pose) continue;
+      const poly: [number, number][] = [];
+      for (let i = 0; i < pl.polygon.length; i++) poly.push([pl.polygon[i].x, pl.polygon[i].z]);
+      out.push({ orientation: pl.orientation, ...(pl.semanticLabel ? { label: pl.semanticLabel } : {}), p: pt(pose.transform.position), q: [pose.transform.orientation.x, pose.transform.orientation.y, pose.transform.orientation.z, pose.transform.orientation.w], polygon: poly });
+    }
+  } catch {
+    return null; // planes were granted on paper only, or one went away mid-read
+  }
+  return out;
 }
 
 export const poseOf =(t: XrRigidTransform): XrPose => ({ p: pt(t.position), q: [t.orientation.x, t.orientation.y, t.orientation.z, t.orientation.w] });
@@ -527,9 +551,13 @@ export class ArLoop {
     // the scan view: the coverage dome around the target instead of a picture of an object
     const scanTarget = d.scan && d.scan.mode !== 'room' && pl ? { center: pl.p, up: rotate(pl.q, [0, 1, 0]) as Vec3, h: base?.h ?? 0 } : null;
     if (d.scan && d.painter.mesh) {
+      const sm = d.scan.surfaceMesh(); // the room's floor, walls and ceiling tinted by what has not been photographed
+      if (sm) d.painter.mesh(sm, viewProjection);
       const m = d.scan.mesh(scanTarget);
       if (m) d.painter.mesh(m, viewProjection);
     }
+    // the small copies of the photos where they were taken (one instanced draw per page of the atlas)
+    if (d.scan?.showPhotos && d.scan.cards.cards.length) d.painter.photoCards?.(d.scan.cards, viewProjection, pose.p);
     // the lens of the zoomed picture: the engine renders the object through it, so it stays locked to the room while the camera is zoomed
     const zlens = zoomLens(lens, zoom);
     // the live physics clock: starts when the object is placed and starts over when it is raised or resized (the fall begins from there)
@@ -607,6 +635,8 @@ export class ArLoop {
         paused: this.paused,
         viewport: { width: d.layer.framebufferWidth, height: d.layer.framebufferHeight },
         placed: scanTarget,
+        hit: hit ? hit.p : null,
+        planes: frame.detectedPlanes ? () => readDevicePlanes(frame, d.referenceSpace) : undefined,
         grab: () => d.painter.still?.(view, SCAN_MAX_SIDE) ?? null,
         depth: () => {
           try {

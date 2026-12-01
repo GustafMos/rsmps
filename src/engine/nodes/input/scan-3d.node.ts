@@ -40,7 +40,7 @@ export default defineNode({
     steps: [
       'Select this node, open its inspector on the Android phone (Chrome) and press Scan an object, or Scan a room.',
       'Object: tap the floor next to it, fit the ring round it, press Start and walk slowly round. Room: stand near the middle, press Start, turn slowly all the way round, look up at the ceiling and down at the floor, then step sideways about a metre and turn all the way round again, three times.',
-      'Photos are taken by themselves. The red patches and the percentage show what is still missing; when it says Good, press Done.',
+      'Photos are taken by themselves. A small copy of each photo hovers where you took it (the Show photos button hides them). The red patches, on the walls, floor and ceiling too when the phone can find them, and the percentage show what is still missing; when it says Good, press Done.',
       'Then press Save scan for a computer, or (objects only) Scan with a linked phone to send it straight to the desktop app, and wire a Splat from Video node to it.',
     ],
     seeAlso: ['splat-train', 'phone-link', 'world-ar'],

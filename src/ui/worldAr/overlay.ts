@@ -65,6 +65,7 @@ export function createArOverlay(doc: Document = document, opts: { scan?: boolean
   const start = opts.scan ? button('Start', 'Start the walk: the dome stays where it is and photos are taken as you move round it') : null;
   const shutter = opts.scan ? button('Photo', 'Take one photo now') : null;
   const autoBtn = opts.scan ? button('Auto: on', 'Automatic photos: one whenever you are steady, aiming at the object, and at a new angle') : null;
+  const photosBtn = opts.scan ? button('Show photos', 'Show or hide the small copies of your photos hovering where you took them (lit = shown)') : null;
   const exit = button('Exit', opts.scan ? 'Done: saves the photos and leaves the AR view' : 'Leave the AR view');
   // Two slim, full-reach strips (at least 44 px wide, clear of the notch and the gesture bar): Height on the right edge, Zoom on the left.
   // Each has its own finger, never a tap or drag on the room. Travel up the screen raises / zooms in; a quick double tap resets.
@@ -183,6 +184,8 @@ export function createArOverlay(doc: Document = document, opts: { scan?: boolean
   roomMap.width = 352;
   roomMap.height = 264;
   roomMap.style.cssText = 'display:none;width:176px;height:132px;border-radius:4px;';
+  const surfLine = doc.createElement('div');
+  surfLine.style.cssText = 'display:none;font:12px/1.35 system-ui,sans-serif;opacity:.92;margin:-2px 0 6px;';
   const roomNote = doc.createElement('div');
   roomNote.style.cssText = 'display:none;font:11px system-ui,sans-serif;opacity:.8;margin-top:4px;';
   roomNote.textContent = 'Red = not photographed yet. Turn until it goes green.';
@@ -201,7 +204,7 @@ export function createArOverlay(doc: Document = document, opts: { scan?: boolean
     map.width = 168;
     map.height = 60;
     map.style.cssText = 'display:block;width:168px;height:60px;border-radius:4px;';
-    box.append(covLine, map, covNote);
+    box.append(covLine, surfLine, map, covNote);
     box.append(roomMap, roomNote);
     flashEl.style.cssText = 'position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s ease-out;';
     root.append(box, flashEl);
@@ -259,6 +262,11 @@ export function createArOverlay(doc: Document = document, opts: { scan?: boolean
     autoOn = !autoOn;
     handle?.scan?.setAuto(autoOn);
   });
+  let photosOn = true;
+  photosBtn?.addEventListener('click', () => {
+    photosOn = !photosOn;
+    handle?.scan?.setPhotos(photosOn);
+  });
   let shownFlash = 0;
   let shownRadius = -1;
   const drawMap = (sc: NonNullable<WorldArViewState['scan']>) => {
@@ -280,7 +288,7 @@ export function createArOverlay(doc: Document = document, opts: { scan?: boolean
       ctx.strokeRect(sc.here.col * cw + 1, (el - 1 - sc.here.row) * ch + 1, cw - 2, ch - 2);
     }
   };
-  const INTRO = ['1. Stand near the middle of the room and press Start.', '2. Turn slowly all the way round, then look up and down.', '3. Step sideways about a metre and turn all the way round again. Do three spots.', 'Photos are taken by themselves. Avoid blank white walls, mirrors and windows, and keep the lights on.'];
+  const INTRO = ['1. Stand near the middle of the room and press Start.', '2. Turn slowly all the way round, then look up and down.', '3. Step sideways about a metre and turn all the way round again. Do three spots.', 'Photos are taken by themselves. A small copy of each hovers where you took it. Red patches on the walls, floor and ceiling are not photographed yet. Avoid blank white walls, mirrors and windows, and keep the lights on.'];
   const drawRoom = (r: RoomViewState) => {
     const ctx = roomMap.getContext?.('2d');
     if (!ctx) return;
@@ -371,6 +379,16 @@ export function createArOverlay(doc: Document = document, opts: { scan?: boolean
       autoBtn.textContent = sc.auto ? 'Auto: on' : 'Auto: off';
       autoOn = sc.auto;
     }
+    if (photosBtn) {
+      photosBtn.style.display = capture ? '' : 'none';
+      photosBtn.setAttribute('aria-pressed', String(sc.photos));
+      // lit = the small photos are shown (the same look as the Move switch)
+      photosBtn.style.background = sc.photos ? 'rgba(255,255,255,.92)' : 'rgba(20,24,32,.72)';
+      photosBtn.style.color = sc.photos ? '#111' : '#fff';
+      photosOn = sc.photos;
+    }
+    // in the scan's buttons the words are short and the padding small, so Photo, Auto, Photos and Done fit on one row of a phone
+    if (capture) for (const b of [shutter, autoBtn, photosBtn, exit]) if (b) b.style.padding = '0 10px';
     exit.textContent = s.saving ? 'Saving' : capture ? 'Done' : 'Exit';
     exit.disabled = s.saving;
     // the Size strip and the Height strip are for sizing the dome, before the walk
@@ -390,6 +408,9 @@ export function createArOverlay(doc: Document = document, opts: { scan?: boolean
       roomNote.style.display = room ? 'block' : 'none';
       box.title = room ? ROOM_MEANING : 'Coverage is the share of viewing directions around the object that have a sharp photo. Straight underneath, and any low angle that would put the phone below the floor, are not counted.';
       box.style.maxWidth = room ? '230px' : '210px';
+      const sv = room && capture ? sc.surfaces : null;
+      surfLine.style.display = sv && sv.line ? 'block' : 'none';
+      surfLine.textContent = sv ? sv.line : '';
       if (capture && room && sc.room) drawRoom(sc.room);
       else if (capture) drawMap(sc);
       if (sc.flash !== shownFlash) {
@@ -404,6 +425,8 @@ export function createArOverlay(doc: Document = document, opts: { scan?: boolean
       sc.depth ? 'depth: yes' : 'depth: no',
       sc.picture ? `photo ${sc.picture.width}x${sc.picture.height}${sc.aspectOff > 0.03 ? ` · shape off by ${Math.round(sc.aspectOff * 100)}%` : ''}` : 'no photo yet',
       `${f.hitTest ? 'surfaces' : 'NO surfaces'} · ${s.anchored ? 'anchored' : f.anchors ? 'anchor pending' : 'no anchors'}`,
+      ...(sc.surfaces ? [`room: ${sc.surfaces.walls} wall${sc.surfaces.walls === 1 ? '' : 's'}${sc.surfaces.floor ? ' · floor' : ''}${sc.surfaces.ceiling ? ' · ceiling' : ''} (${sc.surfaces.source}) · ${sc.surfaces.stats.voxels} points · fit ${sc.surfaces.stats.fitMs} ms (max ${sc.surfaces.stats.maxFitMs})`] : []),
+      ...(sc.cards.count ? [`${sc.cards.count} cards · ${sc.cards.textured} with a picture`] : []),
     ].join('\n');
   };
 
