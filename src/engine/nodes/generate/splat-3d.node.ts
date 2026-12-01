@@ -2,6 +2,7 @@ import { defineNode } from '../../define';
 import type { SplatCloud } from '../../lib/splat-cloud';
 import { parseSplatBytes, SplatError } from '../../lib/splat-ply';
 import { clearSplatFrame, renderSplatScene, SPLAT_LOOK_PARAMS, SPLAT_XFORM, type SplatSceneParams } from '../../lib/splat-scene';
+import { modelNameSuffix } from '../../lib/model-render';
 import type { Host } from '../../types';
 
 /**
@@ -39,6 +40,15 @@ export default defineNode({
   category: 'generate',
   description:
     'Renders a Gaussian splat scan (a .ply from a 3D Gaussian Splatting trainer, or a .splat file) with the same Camera, transform and spin as the other 3D nodes. Soft splats are depth sorted for an exact picture; draft playback uses a cheaper order-independent blend. Color includes view-dependent shine (spherical harmonics degree 1; higher degrees are skipped). Crop away floaters, make the splats sharp or square for a chunky pixel-art look. Perspective and orthographic cameras are exact; fisheye, panoramic and cylindrical cameras are drawn with a perspective lens. Compressed splat files (.compressed.ply, .spz) are not supported.',
+  guide: {
+    does: 'Shows a 3D scan (a splat file) as a 3D object: move, turn and resize it like a 3D Object. A camera only affects the objects wired to it.',
+    steps: [
+      'Choose your splat file (.ply or .splat) in Splat file. If it is upside down, change Up axis.',
+      'Drag it in the viewer: Move, Turn and Size on the picture work exactly as on a 3D Object. To turn it about another spot (where you stand, a hinge), open Pivot and press Move pivot.',
+      'To see it in your room, open its Camera section and press Show in AR, then tap the floor to place it.',
+    ],
+    seeAlso: ['object-3d', 'world-ar', 'camera', 'physics'],
+  },
   keywords: ['splat', 'splats', '3dgs', 'gaussian', 'gaussian splatting', 'point cloud', 'radiance', 'nerf', 'ply', 'scan', 'photogrammetry', '3d scan', 'capture', 'reconstruction', 'depth'],
   inputs: { size: { type: 'image', label: 'Size from' }, camera: { type: 'camera', label: 'Camera' } },
   outputs: { image: { type: 'image', label: 'Image' }, depth: { type: 'image', label: 'Depth' } },
@@ -62,6 +72,7 @@ export default defineNode({
     ...SPLAT_XFORM,
     ...SPLAT_LOOK_PARAMS,
   },
+  titleSuffix: (p, { assetName }) => modelNameSuffix(p.file, assetName),
   summary: (p, wired) => {
     const n = (p.file as string[]).length;
     const cam = wired?.has('camera') ? ' · wired camera (fisheye/panoramic → perspective)' : '';

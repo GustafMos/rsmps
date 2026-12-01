@@ -4,6 +4,8 @@
  */
 import { setAllFor, setCameraFor, showInAr } from '../../engine/lib/ar-setup';
 import { driveWires } from '../../engine/lib/physics/wiring';
+import { PIVOT_KEYS, pivotChangePatch } from '../../engine/lib/gen-3d';
+import { drivenParams } from '../lib/xform3d';
 import { addObjectTo, physicsOf, makePhysical, matchArFloor, wireArCamera, removeBodyAt, removeBodyOf, startHere, tidyWiring, updateBody } from '../../engine/lib/physics/objects';
 import type { BodySpec } from '../../engine/lib/physics/types';
 import { createStore, type Store } from './createStore';
@@ -602,7 +604,28 @@ export class Editor {
 
   setParam(nodeId: string, key: string, value: unknown): void {
     this.rememberPending(nodeId, key, value);
+    const keep = this.pivotKeepInPlace(nodeId, key, value);
+    if (keep) return this.setParams(nodeId, keep, `p:${nodeId}:${key}`);
     this.commitLevel(setParam(this.level, nodeId, key, value), `p:${nodeId}:${key}`);
+  }
+  /**
+   * Changing a Pivot number by hand also moves Move X / Y / Z, so the object stays where it is (the pivot is the point that stays at Move; the raw
+   * formula alone would make the object jump). Null for any other param, or when Move is driven by a wire (then the wire decides, the object may move).
+   */
+  private pivotKeepInPlace(nodeId: string, key: string, value: unknown): Record<string, number> | null {
+    const i = (PIVOT_KEYS as readonly string[]).indexOf(key);
+    const node = this.level.nodes.find((n) => n.id === nodeId);
+    if (i < 0 || typeof value !== 'number' || !Number.isFinite(value) || !node) return null;
+    const def = defOf(this.registry, node);
+    const dp = def?.params as Record<string, { type: string; default: unknown }> | undefined;
+    if (!def || !dp || !['posX', 'posY', 'posZ', ...PIVOT_KEYS].every((k) => dp[k]?.type === 'number')) return null;
+    const driven = drivenParams(def, this.level.edges.filter((e) => e.to.node === nodeId).map((e) => e.to.port));
+    if (['posX', 'posY', 'posZ', 'rotX', 'rotY', 'rotZ', 'objectScale'].some((k) => driven.has(k))) return null;
+    const params: Record<string, unknown> = {};
+    for (const [k, p] of Object.entries(dp)) params[k] = node.params[k] ?? p.default;
+    const pivot = PIVOT_KEYS.map((k) => (k === key ? value : Number(params[k]) || 0));
+    const patch = pivotChangePatch(params, pivot);
+    return Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, Math.round(v * 10000) / 10000]));
   }
   /**
    * Several params of one node in ONE edit: one undo step, one render (the Reset buttons, the on-picture handles for 3D objects,

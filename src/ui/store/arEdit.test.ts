@@ -88,6 +88,25 @@ describe('pick and move one object, one undo step per gesture', () => {
     expect(await host.pick(front([0, 6, -4]), MOMENT, 0)).toBeNull();
   });
 
+  it('an object with a pivot is picked at its middle, and dragging it moves the middle (the pivot goes along)', async () => {
+    const t = setup();
+    // Move is where the pivot sits: the pivot is 0.9 below the middle, so the middle is 0.9 above Move
+    const a = t.obj('cube', { posX: 1, posY: -0.9, pivotY: -0.9, rotX: 0, rotY: 0, rotZ: 0 });
+    const b = t.obj('sphere', { posX: -3 });
+    const cam = t.ed.showInAr([a, b])!;
+    const host = hostOf(t.ed, t.io, cam);
+    const got = await host.pick(front([1, 0, 0]), MOMENT, 0);
+    expect(got?.id).toBe(a);
+    expect(got?.centre[0]).toBeCloseTo(1, 9);
+    expect(got?.centre[1]).toBeCloseTo(0, 9);
+    host.begin(a);
+    host.apply(a, { move: [2, 0.5, 0] }); // the middle goes to (2, 0.5, 0)
+    host.end(a);
+    expect(params(t.ed, a).posX).toBe(2);
+    expect(params(t.ed, a).posY as number).toBeCloseTo(-0.4, 6); // Move (the pivot) stays 0.9 under the middle
+    expect(params(t.ed, a).pivotY).toBe(-0.9);
+  });
+
   it('moves B only; one begin..end is ONE undo step; undo works after leaving AR (a fresh host)', async () => {
     const t = setup();
     const a = t.obj('cube', { posX: -1 });
