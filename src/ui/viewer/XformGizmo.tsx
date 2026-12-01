@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { AnyNodeDef, CameraValue } from '../../engine/types';
 import { trackPointer } from '../lib/drag';
+import { onGizmoModeRequest } from './gizmoBus';
 import { physicsOf } from '../../engine/lib/physics/objects';
+import { PIVOT_KEYS, pivotChangePatch, pivotToWorldPoint, pivotOffset } from '../../engine/lib/gen-3d';
+import { rotationZYX } from '../../engine/lib/gen-common';
 import { cameraOf, drivenParams, OBJECT_KEYS, OBJECT_RADIUS, patchIsNoop, resetPatch, transformOf, type ResetKind } from '../lib/xform3d';
 import { useApp, useEd, usePlayer } from '../store/context';
 import { sdfPictureScene } from '../lib/sdf-view';
@@ -30,12 +33,14 @@ import {
 } from './gizmoMath';
 
 /** 'off' = the handles are put away (press the lit button again): the whole picture pans and zooms as if they were not there. */
-export type GizmoMode = 'move' | 'turn' | 'size' | 'off';
-const MODES: { id: Exclude<GizmoMode, 'off'>; label: string; title: string; reset: ResetKind; resetTitle: string }[] = [
+export type GizmoMode = 'move' | 'turn' | 'size' | 'pivot' | 'off';
+const MODES: { id: Exclude<GizmoMode, 'off' | 'pivot'>; label: string; title: string; reset: ResetKind; resetTitle: string }[] = [
   { id: 'move', label: 'Move', title: 'Drag the object to move it. The round handle beside it pushes it away or pulls it closer.', reset: 'position', resetTitle: 'Back to the middle' },
   { id: 'turn', label: 'Turn', title: 'Drag on the object to turn it freely. Drag the outer ring to roll it. This sets the starting angles; any Spin is added on top.', reset: 'rotation', resetTitle: 'No rotation: 0, 0, 0' },
   { id: 'size', label: 'Size', title: 'Drag the corner handle away from the object to make it larger.', reset: 'size', resetTitle: 'Normal size' },
 ];
+/** Shown only for objects that have a pivot. Not remembered: it is a quick tool, the handles come back as Move next time. */
+const PIVOT_MODE = { id: 'pivot' as const, label: 'Pivot', title: 'Move the point the object turns around (a hinge, where you stand). The object stays where it is; Turn and Size then work about this point.' };
 const MODE_KEY = 'rsmps.ui.gizmoMode';
 /** Finger-sized: every handle is at least this many CSS pixels across. */
 const TOUCH = 44;
@@ -77,15 +82,18 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
   // the paused playhead (the store for React leaves the clock out on purpose; while playing we do not follow it either, see below)
   const [seconds, setSeconds] = useState(() => io.player.getState().seconds);
   useEffect(() => io.player.subscribe((s) => { if (!s.playing) setSeconds(s.seconds); }), [io]);
-  const [mode, setModeState] = useState<GizmoMode>(readMode);
+  const [modeWanted, setModeState] = useState<GizmoMode>(readMode);
   const [rect, setRect] = useState<Rect | null>(null);
   const [cam, setCam] = useState<{ edge: string; value: CameraValue | null } | null>(null);
   const [busy, setBusy] = useState(false); // a handle is being dragged
   const root = useRef<HTMLDivElement>(null);
   const dragging = useRef<{ wheel?: (factor: number) => void } | null>(null);
 
+  // "Move pivot" in the inspector's Pivot section puts the handles into the Pivot tool
+  useEffect(() => onGizmoModeRequest((m) => setModeState(m)), []);
   const setMode = (m: GizmoMode) => {
     setModeState(m);
+    if (m === 'pivot') return;
     try { localStorage.setItem(MODE_KEY, m); } catch { /* storage unavailable */ }
   };
 
@@ -102,7 +110,8 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
     const out = drivenParams(def, edges.filter((e) => e.to.node === nodeId && !(physAtStart && physLink?.how === 'motion' && e.to.port === 'xform@motion')).map((e) => e.to.port));
     return out;
   }, [edges, nodeId, def, physAtStart, physLink]);
-  const camEdge = edges.find((e) => e.to.node === nodeId && e.to.port === 'camera');
+  // Picture to Splats with no view camera wired looks through its capture camera: that is the camera the handles must follow
+  const camEdge = edges.find((e) => e.to.node === nodeId && e.to.port === 'camera') ?? (def.id === 'image-to-splats' ? edges.find((e) => e.to.node === nodeId && e.to.port === 'captureCamera') : undefined);
 
   // Where the picture is on screen right now. Read every frame: the viewer pans and zooms without telling anyone.
   useEffect(() => {
@@ -199,7 +208,9 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
     const p = (def.params as Record<string, { min?: number; max?: number }>)[k];
     return [p?.min ?? -Infinity, p?.max ?? Infinity];
   };
-  const off = { move: OBJECT_KEYS.pos.some((k) => wired.has(k)), turn: OBJECT_KEYS.rot.some((k) => wired.has(k)), size: wired.has(OBJECT_KEYS.scale), off: true };
+  const off = { move: OBJECT_KEYS.pos.some((k) => wired.has(k)), turn: OBJECT_KEYS.rot.some((k) => wired.has(k)), size: wired.has(OBJECT_KEYS.scale), pivot: [...OBJECT_KEYS.pos, ...PIVOT_KEYS].some((k) => wired.has(k)), off: true };
+  // the Pivot tool exists only for objects that have a pivot
+  const mode: GizmoMode = modeWanted === 'pivot' && !t.pivot ? 'move' : modeWanted;
   const key = (what: string) => `giz:${nodeId}:${what}`;
 
   // `pos` is what the node's own numbers say (in the space of what is above it); the handle lives at `posW`, where the picture shows it
@@ -253,6 +264,17 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
       },
     );
   };
+  /** Drag the pivot: the pivot point follows the pointer, the object stays exactly where it is (Move and Pivot change together). */
+  const startPivot = (e: React.PointerEvent) => {
+    if (!lens || off.pivot) return;
+    const st = { p0: posW, grab: frameOf(e), start: params };
+    begin(e, (ev) => {
+      const w = dragMove(lens, st.p0, st.grab, frameOf(ev));
+      if (!w) return;
+      const patch = pivotToWorldPoint(st.start, w);
+      ed.setObjectPose(nodeId, Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, roundTo(v, 3)])), key('pivot'));
+    });
+  };
   const startDepth = (e: React.PointerEvent) => {
     if (!lens || off.move) return;
     const p0 = posW;
@@ -289,16 +311,16 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
     begin(e, (ev) => ed.setParams(nodeId, { [OBJECT_KEYS.scale]: roundTo(dragScale(size, d0, dist(ev), ...range(OBJECT_KEYS.scale)), 3) }, key('size')));
   };
 
-  const active = MODES.find((m) => m.id === mode);
+  const active = MODES.find((m) => m.id === mode) ?? (mode === 'pivot' ? { ...PIVOT_MODE, reset: 'position' as ResetKind, resetTitle: '' } : undefined);
   const sdfNote = !isSdf ? null : sdfView === 'none' ? 'The picture of the scene is not shown' : sdfView && !chain ? 'Not connected to the Scene Output' : chain ? modHint(chain.mods) : null;
   const resetNow = active ? resetPatch(t, active.reset, wired) : {};
   const bar = (
     <div className="rs-giz__bar rs-viewer__chip" data-nodrag onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-      {MODES.map((m) => (
+      {[...MODES, ...(t.pivot ? [PIVOT_MODE] : [])].map((m) => (
         <button key={m.id} className={`rs-btn rs-btn--ghost${m.id === mode ? ' is-on' : ''}`} aria-pressed={m.id === mode} title={`${m.title}${m.id === mode ? ' Press again to put the handles away.' : ''}`} onClick={() => setMode(m.id === mode ? 'off' : m.id)}>{m.label}</button>
       ))}
       {active && <span className="rs-giz__sep" />}
-      {!active ? null : off[mode] ? (
+      {!active || mode === 'pivot' ? null : off[mode] ? (
         physLink && !physAtStart && edges.some((e) => e.to.node === nodeId && e.to.port === 'xform@motion') ? (
           <span className="rs-giz__note" title="Physics moves this object while the animation plays. Go to the start (time 0) to change where it starts.">Driven by Physics: go to the start to move it</span>
         ) : (
@@ -307,6 +329,10 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
       ) : (
         <button className="rs-btn rs-btn--ghost" title={active.resetTitle} disabled={patchIsNoop(params, resetNow)} onClick={() => ed.setParams(nodeId, resetNow, key('reset'))}>Reset</button>
       )}
+      {mode === 'pivot' && !off.pivot && (
+        <button className="rs-btn rs-btn--ghost" title="Put the pivot back in the middle of the object. The object stays where it is." disabled={PIVOT_KEYS.every((k) => num(k) === 0)} onClick={() => ed.setObjectPose(nodeId, pivotChangePatch(params, [0, 0, 0]), key('pivot'))}>Center</button>
+      )}
+      {mode === 'pivot' && off.pivot && <span className="rs-giz__note" title="This setting is driven by another node. Disconnect the wire in the inspector to set it by hand.">Driven by a wire</span>}
       {sdfNote && <span className="rs-giz__note" title={sdfNote}>{sdfNote}</span>}
     </div>
   );
@@ -335,6 +361,15 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
   const hx = clampTo(cx + (R + TOUCH / 2 + 4) * diag, TOUCH / 2, rect.bw - TOUCH / 2);
   const hy = clampTo(cy + (R + TOUCH / 2 + 4) * diag, TOUCH / 2, rect.bh - TOUCH / 2);
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+  // Pivot tool: where the middle of the object is, when it is not at the pivot (a dot joined to the pivot by a dashed line)
+  let mid: { x: number; y: number } | null = null;
+  if (mode === 'pivot' && t.pivot && !isSdf) {
+    const o = pivotOffset({ objectScale: size, pivotX: num('pivotX'), pivotY: num('pivotY'), pivotZ: num('pivotZ') }, rotationZYX(rot[0], rot[1], rot[2]));
+    if (o.some((v) => Math.abs(v) > 1e-4)) {
+      const pm = projectPoint(lens, [posW[0] - o[0], posW[1] - o[1], posW[2] - o[2]]);
+      if (pm.visible) mid = { x: rect.l + pm.x * rect.w, y: rect.t + pm.y * rect.h };
+    }
+  }
   const triad = axisTriad(lens, rot, parentR);
 
   return (
@@ -385,6 +420,25 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
                     <text x={ax * R * 0.8 + ax * 9} y={ay * R * 0.8 + ay * 9 + 4} textAnchor="middle">{'XYZ'[i]}</text>
                   </g>
                 ))}
+              </g>
+            </>
+          )}
+          {mode === 'pivot' && (
+            <>
+              {mid && (
+                <g transform={`translate(${mid.x} ${mid.y})`} pointerEvents="none">
+                  <line className="rs-giz__line rs-giz__line--under" x1={0} y1={0} x2={cx - mid.x} y2={cy - mid.y} />
+                  <line className="rs-giz__line rs-giz__line--dash" x1={0} y1={0} x2={cx - mid.x} y2={cy - mid.y} />
+                  <circle className="rs-giz__dot" r={5} />
+                </g>
+              )}
+              <g className="rs-giz__h rs-giz__h--pivot" data-nodrag data-giz="pivot" transform={`translate(${cx} ${cy})`} onPointerDown={startPivot} onDoubleClick={stop}>
+                <title>Drag to move the pivot, the point the object turns around. The object stays where it is.</title>
+                <circle className="rs-giz__hit" r={TOUCH / 2 + 4} />
+                <circle className="rs-giz__knob" r={14} />
+                <path className="rs-giz__glyph rs-giz__glyph--dark" d="M-9 0h18 M0 -9v18" />
+                <circle className="rs-giz__line" r={5} />
+                <text className="rs-giz__label" y={34} textAnchor="middle">Turns around here</text>
               </g>
             </>
           )}

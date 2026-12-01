@@ -5,7 +5,7 @@ import { parseModelBytes } from './gen-model-load';
 import { PRELUDE } from '../gpu/prelude';
 import { deformUniforms, type DeformFeat, type DeformP, deformFeatures } from './gen-deform';
 import { materialKey, materialRasterData, materialRasterGroup, materialRasterLayout, materialRasterWgsl, MATERIAL_RASTER_BYTES } from './gen-material';
-import { cameraUniforms, FRAME_WGSL, groundUniforms, RAY_WGSL, type GroundP } from './gen-3d';
+import { cameraUniforms, FRAME_WGSL, groundUniforms, pivotedPos, RAY_WGSL, type GroundP } from './gen-3d';
 import type { CameraValue, Host, ImageValue, MaterialValue, NodeGpu, TimeInfo } from '../types';
 
 /**
@@ -725,6 +725,7 @@ export async function renderModel(
   const spinning = p.spinX !== 0 || p.spinY !== 0 || p.spinZ !== 0;
   const phase = spinning ? ctx.time.phase : 0;
   const R = spunRotation(p, phase);
+  const pe = pivotedPos(p, R);
   const { min, max } = model.bounds;
   const bc = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
   const radius = 0.5 * Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) || 1;
@@ -733,10 +734,10 @@ export async function renderModel(
   const c = p.autoFit ? bc : [0, 0, 0];
   // world = T(pos) * R * S(s) * T(-c)
   const rows = [0, 1, 2].map((r) => [R[r * 3] * s, R[r * 3 + 1] * s, R[r * 3 + 2] * s]);
-  const t = [0, 1, 2].map((r) => [p.posX, p.posY, p.posZ][r] - (rows[r][0] * c[0] + rows[r][1] * c[1] + rows[r][2] * c[2]));
+  const t = [0, 1, 2].map((r) => pe[r] - (rows[r][0] * c[0] + rows[r][1] * c[1] + rows[r][2] * c[2]));
   const modelM = mat4([[...rows[0], t[0]], [...rows[1], t[1]], [...rows[2], t[2]], [0, 0, 0, 1]]);
   const rotM = mat4([[R[0], R[1], R[2], 0], [R[3], R[4], R[5], 0], [R[6], R[7], R[8], 0], [0, 0, 0, 1]]);
-  const centerW = [0, 1, 2].map((r) => [p.posX, p.posY, p.posZ][r] + rows[r][0] * (bc[0] - c[0]) + rows[r][1] * (bc[1] - c[1]) + rows[r][2] * (bc[2] - c[2]));
+  const centerW = [0, 1, 2].map((r) => pe[r] + rows[r][0] * (bc[0] - c[0]) + rows[r][1] * (bc[1] - c[1]) + rows[r][2] * (bc[2] - c[2]));
   const radiusW = radius * s;
 
   // --- camera ---------------------------------------------------------
@@ -766,8 +767,8 @@ export async function renderModel(
     ...rgba(p.baseColor),
     mode, p.nearestTexture ? 1 : 0, 0, 0,
     ...rgba(p.wireColor),
-    ...deformFrame(deform, p, fit, c, ctx),
-    p.posX, p.posY, p.posZ, p.objectScale,
+    ...deformFrame(deform, { ...p, posX: pe[0], posY: pe[1], posZ: pe[2] }, fit, c, ctx),
+    pe[0], pe[1], pe[2], p.objectScale,
   ]);
 
   // --- GPU resources ----------------------------------------------------

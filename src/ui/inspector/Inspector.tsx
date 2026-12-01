@@ -62,6 +62,9 @@ import { StyleAiPanel } from './StyleAiPanel';
 import { GroupPanel } from './GroupPanel';
 import { defOf, GROUP_TYPE } from '../../engine/group';
 import { drivenParams, patchIsNoop, resetPatch, transformOf, type ResetKind, type Transform3d } from '../lib/xform3d';
+import { PIVOT_GROUP, PIVOT_KEYS, pivotChangePatch } from '../../engine/lib/gen-3d';
+import { bottomPivotY, hasKnownBottom } from '../lib/pivotBounds';
+import { requestGizmoMode } from '../viewer/gizmoBus';
 import { GuidePanel } from './GuidePanel';
 import './inspector.css';
 
@@ -303,7 +306,7 @@ function NodePanel({ id }: { id: string }) {
 const RESETS: { kind: ResetKind; label: string; title: (t: Transform3d) => string }[] = [
   { kind: 'position', label: 'Reset position', title: () => 'Put it back in the middle of the picture' },
   { kind: 'rotation', label: 'Reset rotation', title: () => 'No rotation at all: every angle to 0 (new nodes start slightly turned so they look 3D; this removes that too)' },
-  { kind: 'all', label: 'Reset all', title: () => 'Position to the middle, rotation to 0 and the size back to normal' },
+  { kind: 'all', label: 'Reset all', title: () => 'Position to the middle, rotation to 0, the size back to normal and the pivot back to the middle' },
 ];
 
 /**
@@ -317,6 +320,8 @@ function TransformReset({ node, def, wired }: { node: NodeInstance; def: AnyNode
   const skip = drivenParams(def, wired.keys());
   const params: Record<string, unknown> = {};
   for (const [k, p] of Object.entries(def.params as Record<string, ParamDef>)) params[k] = node.params[k] ?? p.default;
+  const pivotDriven = [...PIVOT_KEYS, 'posX', 'posY', 'posZ'].some((k) => skip.has(k));
+  const pivotAtMiddle = PIVOT_KEYS.every((k) => !Number(params[k]));
   return (
     <div className="rs-insp__sec" data-xform-reset>
       <div className="rs-caps">Place in 3D</div>
@@ -329,8 +334,49 @@ function TransformReset({ node, def, wired }: { node: NodeInstance; def: AnyNode
             </button>
           );
         })}
+        {t.pivot && (
+          <button className="rs-btn" title="Put the turn-around point back in the middle of the object. The object stays where it is." disabled={pivotAtMiddle || pivotDriven} onClick={() => ed.setObjectPose(node.id, pivotChangePatch(params, [0, 0, 0]), `xreset:${node.id}:pivot`)}>
+            Reset pivot
+          </button>
+        )}
       </div>
       {t.kind === 'object' && <p className="rs-insp__hint">You can also drag the object on the picture: select this node and use Move, Turn and Size in the viewer.</p>}
+      {t.pivot && <PivotSection node={node} params={params} driven={pivotDriven} />}
+    </div>
+  );
+}
+
+/**
+ * "Turn around point": where the object turns and resizes from. Three quick choices that never make the object jump (Center, Bottom, and Move
+ * pivot, which puts the viewer's handles into the Pivot tool: drag the point where you want the hinge). The numbers live in the shut group below.
+ */
+function PivotSection({ node, params, driven }: { node: NodeInstance; params: Record<string, unknown>; driven: boolean }) {
+  const { ed, io } = useApp();
+  const [note, setNote] = useState<string | null>(null);
+  const pivot = PIVOT_KEYS.map((k) => Number(params[k]) || 0);
+  const atMiddle = pivot.every((v) => v === 0);
+  const canBottom = hasKnownBottom(node.type);
+  const bottom = async () => {
+    setNote(null);
+    try {
+      const y = await bottomPivotY(node, params, (id) => io.library.assetBytes?.(id) ?? Promise.resolve(null));
+      if (y === null) return setNote('Choose a file first: the lowest point is read from it.');
+      ed.setObjectPose(node.id, pivotChangePatch(params, [0, Math.round(y * 1000) / 1000, 0]), `pivot:${node.id}`);
+    } catch (err) {
+      setNote(err instanceof Error ? err.message : 'Could not read the file.');
+    }
+  };
+  return (
+    <div className="rs-pivot" data-pivot-section>
+      <div className="rs-caps">Turn around point</div>
+      <p className="rs-insp__hint">{atMiddle ? 'It turns and resizes about its middle. To turn it about a door hinge, its feet or where you stand, move the pivot.' : `It turns and resizes about a point ${pivot.map((v) => Math.round(v * 100) / 100).join(', ')} from its middle.`}</p>
+      <div className="rs-insp__actions">
+        <button className="rs-btn" disabled={driven} title="Choose the point in the viewer: the handles switch to Pivot, then drag. The object stays where it is." onClick={() => requestGizmoMode('pivot')}>Move pivot in viewer</button>
+        <button className="rs-btn" disabled={driven || atMiddle} title="The middle of the object. It stays where it is." onClick={() => ed.setObjectPose(node.id, pivotChangePatch(params, [0, 0, 0]), `pivot:${node.id}`)}>Center</button>
+        {canBottom && <button className="rs-btn" disabled={driven} title="The lowest point of the object: it then turns on its feet. It stays where it is." onClick={() => void bottom()}>Bottom</button>}
+      </div>
+      {driven && <p className="rs-insp__hint">Move or Pivot is driven by a wire here, so the quick choices are off.</p>}
+      {note && <p className="rs-insp__hint" role="status">{note}</p>}
     </div>
   );
 }
@@ -399,6 +445,8 @@ function ParamGroups({
   const big = groups.reduce((n, g) => n + g.items.length, 0) > 60;
   const autoClosed = (name: string): boolean => {
     if (hasKind(def) && String(node.params.kind ?? 'auto') === 'auto' && AUTO_COLLAPSED.includes(name)) return true;
+    // the Pivot numbers stay shut until a pivot is set: the Turn around point section above has the quick choices
+    if (name === PIVOT_GROUP) return PIVOT_KEYS.every((k) => !Number(node.params[k]));
     if (!big || !name) return false;
     const slot = /^Shape (\d+)$/.exec(name);
     return slot ? node.params[`shape${slot[1]}`] === 'off' : true;

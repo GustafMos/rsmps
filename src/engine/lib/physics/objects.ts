@@ -97,6 +97,10 @@ export function colliderFor(node: NodeInstance): Collider {
     }
   }
   if (node.type === 'model-3d') return box(1.9 * s, 1.9 * s, 1.9 * s, GUESS);
+  // a splat scene: Fit to view puts its solid part inside a ball of radius about 0.95 (like the primitives), so bump like that ball. Without Fit the size of the file is not known.
+  if (node.type === 'splat-3d' || node.type === 'splat-train') {
+    return p.autoFit === false ? box(1.9 * s, 1.9 * s, 1.9 * s, GUESS) : { spec: { shape: 'sphere', size: [clampSize(0.95 * s), 1, 1] }, note: 'Bumps like a ball around the scan.' };
+  }
   return box(s, s, s, 'Shape not known: a box of the default size is used. Change it below.');
 }
 
