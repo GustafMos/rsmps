@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AnyNodeDef, NodeInstance, ParamDef } from '../../engine/types';
 import type { PhoneAddress, PhoneProgress, PhoneSessionInfo, PhoneState } from '../../io/api';
 import { phoneSteps } from '../../io/phone';
+import { phoneLinkStatus, type PhoneLinkStatus } from '../../io/phone-link-status';
+import { THIS_DEVICE } from '../../engine/lib/motion-source';
 import { thirdStepLabel } from '../../phone/link-modes';
 import { Icon } from '../components/Icon';
 import { useApp } from '../store/context';
@@ -75,8 +77,35 @@ export function useCountdown(until: number | null, on: boolean): number {
   return until === null ? 0 : Math.max(0, Math.ceil((until - now) / 1000));
 }
 
+/** What a Phone Link node is receiving right now, in plain words (polled twice a second; the UI only updates when the words change). */
+export function usePhoneLinkStatus(node: NodeInstance): PhoneLinkStatus {
+  const { io } = useApp();
+  const token = String(node.params.session ?? '');
+  const thisDevice = node.params.device === 'this';
+  const state = usePhoneState(token);
+  const read = (): PhoneLinkStatus => {
+    const motion = io.phone.motion;
+    const key = thisDevice ? THIS_DEVICE : token;
+    const m = key && motion?.has(key) ? motion.session(key).status() : null;
+    return phoneLinkStatus({ thisDevice, token, state, media: token ? io.phone.link?.(token)?.media ?? null : null, motionLive: !!m?.live, motionOn: !!m?.caps?.on.motion });
+  };
+  const [st, setSt] = useState<PhoneLinkStatus>(read);
+  useEffect(() => {
+    const tick = () => setSt((cur) => {
+      const next = read();
+      return next.text === cur.text && next.tone === cur.tone ? cur : next;
+    });
+    tick();
+    const t = setInterval(tick, 500);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [io, token, thisDevice, state]);
+  return st;
+}
+
 /** Small status chip shown on the node. */
 export function PhoneChip({ node }: { node: NodeInstance }) {
+  if (node.type === 'phone-link') return <PhoneLinkChip node={node} />;
   const token = String(node.params.session ?? '');
   const state = usePhoneState(token);
   const text = !token ? 'Not linked' : state ? LABEL[state] : 'Not linked';
@@ -85,6 +114,18 @@ export function PhoneChip({ node }: { node: NodeInstance }) {
     <div className={`rs-phonechip${tone}`} title="Phone link status">
       <Icon name="plug" size={11} />
       <span>{text}</span>
+    </div>
+  );
+}
+
+/** The Phone Link node's summary line: what is arriving from the phone ("Picture + movement", "Movement only: camera not allowed on the phone"). */
+function PhoneLinkChip({ node }: { node: NodeInstance }) {
+  const st = usePhoneLinkStatus(node);
+  const tone = st.tone === 'ok' ? ' is-ok' : st.tone === 'wait' ? ' is-wait' : ' is-bad';
+  return (
+    <div className={`rs-phonechip${tone}`} title={st.text} role="status">
+      <Icon name="plug" size={11} />
+      <span>{st.text}</span>
     </div>
   );
 }
@@ -110,7 +151,7 @@ export function CopyCode({ text }: { text: string }) {
 }
 
 /** Inspector panel: link a phone camera by QR code. */
-export function PhonePanel({ node }: { node: NodeInstance }) {
+export function PhonePanel({ node, link = false }: { node: NodeInstance; link?: boolean }) {
   const { ed, io } = useApp();
   const token = String(node.params.session ?? '');
   const state = usePhoneState(token);
@@ -145,7 +186,7 @@ export function PhonePanel({ node }: { node: NodeInstance }) {
         return;
       }
       setServer('ok');
-      const s = await io.phone.createSession(addr ? { address: addr } : undefined);
+      const s = await io.phone.createSession(addr || link ? { ...(addr ? { address: addr } : {}), ...(link ? { link: true } : {}) } : undefined);
       madeHere.add(s.token);
       setInfo(s);
       ed.setParam(node.id, 'session', s.token);
@@ -177,13 +218,22 @@ export function PhonePanel({ node }: { node: NodeInstance }) {
       </div>
     );
   }
+  // Phone Link shows its code as soon as the node is selected for the first time: one less button to find
+  const auto = useRef(false);
+  useEffect(() => {
+    if (!link || auto.current || token || !io.phone.available) return;
+    auto.current = true;
+    void create();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [link, token, io]);
   const mm = String(Math.floor(left / 60)) + ':' + String(left % 60).padStart(2, '0');
   const status = !token || !state ? 'Not linked' : state === 'waiting' ? `${LABEL.waiting} · code expires in ${mm}` : state ? LABEL[state] : 'Not linked';
   return (
     <div className="rs-insp__sec rs-phone">
-      <div className="rs-caps">Link a phone</div>
+      <div className="rs-caps">{link ? 'Link your phone' : 'Link a phone'}</div>
+      {link && <p className="rs-insp__hint rs-phone__lead">Scan this code with your phone, open the link and press Start. One code sends the camera picture and the movement.</p>}
       <div className="rs-insp__actions">
-        <button className="rs-btn rs-btn--primary" disabled={busy} onClick={() => void create()}>{token && state ? 'New code' : 'Link a phone'}</button>
+        <button className="rs-btn rs-btn--primary" disabled={busy} onClick={() => void create()}>{token && state ? 'New code' : link ? 'Show the code' : 'Link a phone'}</button>
         {token && <button className="rs-btn" onClick={disconnect}>Disconnect</button>}
       </div>
       {addrs.length > 1 && (
@@ -212,14 +262,15 @@ export function PhonePanel({ node }: { node: NodeInstance }) {
         </ol>
       )}
       {token && state && detail && state !== 'connected' && <p className="rs-insp__hint rs-phone__detail">{detail}</p>}
-      {mine && state !== 'expired' && (
+      {mine && state !== 'expired' && !(link && state === 'connected') && (
         <>
           <div className="rs-phone__qr" aria-label="QR code to scan with the phone" dangerouslySetInnerHTML={{ __html: mine.qrSvg }} />
           <CopyCode text={mine.url} />
           <p className="rs-insp__hint">Your phone will warn that the connection is not private. Choose Advanced → Proceed: it is your own computer.</p>
         </>
       )}
-      {token && state && !mine && <p className="rs-insp__hint">The code is only kept while this page stays open. Use New code to show it again.</p>}
+      {link && state === 'connected' && <p className="rs-insp__hint">Linked. The code is hidden now; New code starts over with a fresh one.</p>}
+      {token && state && !mine && !(link && state === 'connected') && <p className="rs-insp__hint">The code is only kept while this page stays open. Use New code to show it again.</p>}
     </div>
   );
 }

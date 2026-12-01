@@ -201,7 +201,7 @@ export class PhoneLink implements PhoneApi, PhoneProvider {
     return buildAddresses(this.candidates, location);
   }
 
-  async createSession(opts: { address?: string; mode?: PhoneMode } = {}): Promise<PhoneSessionInfo> {
+  async createSession(opts: { address?: string; mode?: PhoneMode; link?: boolean } = {}): Promise<PhoneSessionInfo> {
     if (!this.available) throw new Error(LAN_MESSAGE);
     if (this.desktop && this.desktopInfo?.state !== 'on') {
       const started = await this.startServer();
@@ -212,7 +212,7 @@ export class PhoneLink implements PhoneApi, PhoneProvider {
     if (!origin) throw new Error('No network address was found for this computer, so a phone cannot reach it. Connect to Wi-Fi or a network and restart "npm run dev:lan".');
     const token = newToken();
     const mode: PhoneMode = opts.mode ?? 'camera';
-    const url = `${origin}/phone?token=${token}${mode === 'camera' ? '' : `&mode=${mode}`}`;
+    const url = `${origin}/phone?token=${token}${mode === 'camera' ? '' : `&mode=${mode}`}${opts.link ? '&link=1' : ''}`;
     const ws = new WebSocket(this.desktop && this.desktopInfo ? phoneSocketUrl(this.desktopInfo.ws, token) : `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/__rsmps/phone-ws?role=desktop&token=${token}`);
     ws.binaryType = 'arraybuffer';
     const expiresAt = Date.now() + SESSION_MS;
