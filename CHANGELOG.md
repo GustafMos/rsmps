@@ -4,6 +4,14 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## Unreleased
 
+## [0.66.0] - 2026-12-01
+
+### Added
+- **Phone Link node.** One node, one QR code and one connection bring in everything from a phone at once: the camera picture (Image), a ready 3D camera driven by the phone's movement (Camera, with "Look around" or "Swing round" style), and, under Advanced outputs, every movement value and the phone's sound. The code appears as soon as the node is selected; the node's line says what is arriving ("Picture + movement", "Movement only: camera not allowed on the phone", and so on). On the phone, one Start button asks for the camera and for motion together, with a choice of front or back camera; if one is refused the other still works.
+
+### Changed
+- **Phone Camera, Phone Motion and Phone 3D Camera Rig are replaced by Phone Link.** They keep working in existing projects but no longer appear in the add menu.
+
 ## [0.65.0] - 2026-12-01
 
 ### Added
