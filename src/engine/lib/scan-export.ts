@@ -179,6 +179,25 @@ export function transformMatrix(scan: ScanData, shot: ScanShot): number[][] {
 }
 
 /**
+ * The floor, walls and ceiling the scan view found, in the recentred export world (extra information; no tool reads it and reconstruction
+ * does not use it). Each: kind, normal pointing into the room, d (normal . point = d), a point c on it, the in-surface axes u and v and the
+ * extent [u0, u1, v0, v1] from c, and where it came from.
+ */
+export function exportSurfaces(scan: ScanData): Record<string, unknown>[] {
+  const centre = exportCentre(scan);
+  return (scan.surfaces ?? []).map((s) => ({
+    kind: s.kind,
+    normal: s.n,
+    d: s.d - (s.n[0] * centre[0] + s.n[1] * centre[1] + s.n[2] * centre[2]),
+    c: sub(s.c, centre),
+    u: s.u,
+    v: s.v,
+    extent: s.ext,
+    source: s.source,
+  }));
+}
+
+/**
  * nerfstudio / instant-ngp transforms. Intrinsics are written at the top when every photo shares them, per frame otherwise.
  * No distortion terms: the phone's pictures are taken as the pinhole the AR view reports.
  */
@@ -188,6 +207,7 @@ export function transformsJson(scan: ScanData, names?: string[]): Record<string,
   const same = !!first && scan.shots.every((s) => (['w', 'h', 'fx', 'fy', 'cx', 'cy'] as const).every((key) => Math.abs(s[key] - first[key]) < 1e-4));
   return {
     ...(scanModeOf(scan) === 'room' ? { rsmps_scene: 'room' } : {}),
+    ...(scan.surfaces?.length ? { rsmps_surfaces: exportSurfaces(scan) } : {}),
     ...(same ? k(first) : {}),
     frames: scan.shots.map((s, i) => ({ file_path: `images/${names?.[i] ?? imageFileName(i)}`, ...(same ? {} : k(s)), transform_matrix: transformMatrix(scan, s) })),
   };
@@ -319,7 +339,7 @@ WHAT IS IN HERE
   sparse/0/             a COLMAP model in TEXT form: cameras.txt (${model.cameras.length} camera${one ? '' : 's'}, PINHOLE), images.txt (the position and direction of every photo),
                         points3D.txt (${hasPts ? `${model.points.length} grey points back-projected from the phone's depth maps (the photo colours are not sampled)` : 'empty: this scan has no depth maps'})
   transforms.json       the same cameras for nerfstudio / instant-ngp style tools (camera-to-world, OpenGL camera axes)
-  scan.json             the raw scan as RSMPS stores it. "Load scan file" in RSMPS's 3D Scan panel reads this folder (or its zip) back.
+${scan.surfaces?.length ? `  rsmps_surfaces        (inside transforms.json) ${scan.surfaces.filter((x) => x.kind === 'wall').length} wall${scan.surfaces.filter((x) => x.kind === 'wall').length === 1 ? '' : 's'}${scan.surfaces.some((x) => x.kind === 'floor') ? ', floor' : ''}${scan.surfaces.some((x) => x.kind === 'ceiling') ? ', ceiling' : ''} the scan view found (extra information only, not needed for reconstruction)\n` : ''}  scan.json             the raw scan as RSMPS stores it. "Load scan file" in RSMPS's 3D Scan panel reads this folder (or its zip) back.
 
 COORDINATES
   Metres. The phone's own world (+Y is up), moved so ${room ? 'the middle of where the phone stood (on the floor plan) is at x = 0, z = 0 (heights are unchanged)' : 'the middle of the scanned object (the dome you set in the AR view) is at 0, 0, 0'}.

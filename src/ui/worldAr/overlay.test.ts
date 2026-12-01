@@ -189,3 +189,87 @@ describe('the Move switch of the AR overlay', () => {
     expect(t.gestures.filter((g) => g.type === 'edit-end')).toHaveLength(2);
   });
 });
+
+describe("the scan view's photo cards switch and surface lines", () => {
+  const scanState = (o: Record<string, unknown> = {}) =>
+    state({
+      phase: 'placed',
+      scan: {
+        mode: 'room',
+        phase: 'capture',
+        auto: true,
+        radius: 0.5,
+        kept: 12,
+        pending: 0,
+        rejected: 0,
+        coverage: 0.3,
+        grid: { az: 24, el: 6 },
+        cells: [],
+        here: null,
+        guidance: '',
+        line: 'Room 30% covered',
+        flash: 0,
+        depth: true,
+        depthShots: 0,
+        steady: true,
+        aimed: true,
+        distance: 0,
+        notice: null,
+        picture: null,
+        aspectOff: 0,
+        room: null,
+        photos: true,
+        cards: { count: 12, textured: 12 },
+        surfaces: { status: 'found', line: 'Walls 70% · Floor 90% · Ceiling 40% seen', advice: 'The wall on your left is still red: point the phone at it', advicePart: 'left', floor: true, ceiling: true, walls: 4, source: 'depth', pct: {}, stats: { voxels: 900, fits: 4, fitMs: 3, maxFitMs: 5 } },
+        ...o,
+      },
+    } as Partial<WorldArViewState>);
+
+  function scanSetup() {
+    const { doc, all } = stubDocument();
+    const ov = createArOverlay(doc, { scan: true });
+    const calls: boolean[] = [];
+    ov.attach({ gesture() {}, scan: { begin() {}, shutter() {}, setAuto() {}, setPhotos: (on: boolean) => calls.push(on) }, place() {}, reset() {}, toggleRecord() {}, close: async () => undefined } as unknown as WorldArHandle);
+    return { ov, all, calls, byText: (t: string) => all.find((e) => e.textContent === t)! };
+  }
+  const quiet = { status: 'none', line: '', advice: null, advicePart: null, floor: false, ceiling: false, walls: 0, source: 'none', pct: {}, stats: { voxels: 0, fits: 0, fitMs: 0, maxFitMs: 0 } };
+
+  it('has a Show photos button that is only there while photographing, lit while the photos are shown, and flips them', () => {
+    const t = scanSetup();
+    const btn = t.byText('Show photos');
+    expect(btn).toBeTruthy();
+    t.ov.update(scanState({ phase: 'setup' }));
+    expect(btn.style.display).toBe('none');
+    t.ov.update(scanState());
+    expect(btn.style.display).toBe('');
+    expect(btn.attrs['aria-pressed']).toBe('true');
+    expect(String(btn.style.background)).toMatch(/255,255,255/);
+    fire(btn, 'click', {});
+    expect(t.calls).toEqual([false]);
+    t.ov.update(scanState({ photos: false }));
+    expect(btn.attrs['aria-pressed']).toBe('false');
+    fire(btn, 'click', {});
+    expect(t.calls).toEqual([false, true]);
+  });
+
+  it('shows the surface line in plain words in the readout box (the advice is the one line of guidance, not a second one), and nothing when there are none', () => {
+    const t = scanSetup();
+    t.ov.update(scanState());
+    const line = t.byText('Walls 70% · Floor 90% · Ceiling 40% seen');
+    expect(line.style.display).toBe('block');
+    expect(t.all.some((e) => e.textContent === 'The wall on your left is still red: point the phone at it')).toBe(false);
+    t.ov.update(scanState({ surfaces: { ...quiet, status: 'looking', line: 'Looking for the floor and walls…' } }));
+    expect(t.byText('Looking for the floor and walls…')).toBeTruthy();
+    expect(line.style.display).toBe('block');
+    expect(line.textContent).toBe('Looking for the floor and walls…');
+    t.ov.update(scanState({ surfaces: quiet }));
+    expect(line.style.display).toBe('none');
+  });
+
+  it('keeps jargon out of everything it says', () => {
+    const t = scanSetup();
+    t.ov.update(scanState());
+    const words = t.all.map((e) => `${e.textContent} ${e.title}`).join(' ');
+    for (const bad of ['plane', 'mesh', 'pose', 'frustum', 'voxel', 'ransac']) expect(words.toLowerCase()).not.toContain(bad);
+  });
+});

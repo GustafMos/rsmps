@@ -268,7 +268,7 @@ const pv = (out: number[], p: Vec3, c: [number, number, number, number]) => out.
  * The patches drawn round the spot's middle in the room: red where no photo looks that way yet (so the part of the room that is still
  * missing glows), almost clear and green where it is done, bright yellow for the one the phone looks at. Same vertex layout as the dome.
  */
-export function buildRoomMesh(centre: Vec3, state: Pick<RoomViewState, 'level' | 'up' | 'down'>, current: { band: RoomBand; seg: number } | null): RoomMesh {
+export function buildRoomMesh(centre: Vec3, state: Pick<RoomViewState, 'level' | 'up' | 'down'>, current: { band: RoomBand; seg: number } | null, alphaScale = 1): RoomMesh {
   const tris: number[] = [];
   const lines: number[] = [];
   const at = (az: number, el: number): Vec3 => {
@@ -288,9 +288,10 @@ export function buildRoomMesh(centre: Vec3, state: Pick<RoomViewState, 'level' |
       const p11 = at(a1 - gap, e1);
       const filled = state[band][k] > 0;
       const here = !!current && current.band === band && current.seg === k;
-      const color: [number, number, number, number] = here ? [1, 0.9, 0.2, filled ? 0.28 : 0.5] : filled ? [0.2, 0.9, 0.3, 0.06] : [1, 0.15, 0.15, 0.3];
+      const base: [number, number, number, number] = here ? [1, 0.9, 0.2, filled ? 0.28 : 0.5] : filled ? [0.2, 0.9, 0.3, 0.06] : [1, 0.15, 0.15, 0.3];
+      const color: [number, number, number, number] = [base[0], base[1], base[2], base[3] * alphaScale];
       for (const p of [p00, p10, p11, p00, p11, p01]) pv(tris, p, color);
-      const edge: [number, number, number, number] = [1, 1, 1, filled ? 0.12 : 0.35];
+      const edge: [number, number, number, number] = [1, 1, 1, (filled ? 0.12 : 0.35) * alphaScale];
       for (const [p, q] of [[p00, p10], [p10, p11], [p11, p01], [p01, p00]] as [Vec3, Vec3][]) {
         pv(lines, p, edge);
         pv(lines, q, edge);

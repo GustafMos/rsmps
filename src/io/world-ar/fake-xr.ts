@@ -7,10 +7,10 @@
  * It only imitates what the specifications say; it cannot show how a real phone behaves (timing, tracking quality, the camera
  * picture). Passing against the fake means the logic is right, not that the feature works on hardware.
  */
-import type { Quat, Vec3 } from '../../engine/lib/motion-math';
+import { quatFromMat, rotate, type Quat, type Vec3 } from '../../engine/lib/motion-math';
 import { projectionMatrix, type Lens, type XrPose } from '../../engine/lib/xr-math';
 import type { XrLightEstimateLike } from '../../engine/lib/xr-light';
-import type { XrAnchorLike, XrCpuDepthLike, XrFrameCallback, XrFrameLike, XrHitTestResultLike, XrLayerLike, XrLightProbeLike, XrRigidTransform, XrSessionInit, XrSessionLike, XrSystemLike, XrViewLike } from './xr-api';
+import type { XrAnchorLike, XrCpuDepthLike, XrFrameCallback, XrFrameLike, XrHitTestResultLike, XrLayerLike, XrLightProbeLike, XrPlaneLike, XrRigidTransform, XrSessionInit, XrSessionLike, XrSystemLike, XrViewLike } from './xr-api';
 
 const transformOf = (pose: XrPose): XrRigidTransform => ({
   position: { x: pose.p[0], y: pose.p[1], z: pose.p[2], w: 1 },
@@ -18,6 +18,99 @@ const transformOf = (pose: XrPose): XrRigidTransform => ({
 });
 
 const DEFAULT_FAKE_FEATURES = ['hit-test', 'anchors', 'dom-overlay', 'camera-access', 'light-estimation'];
+
+/**
+ * A room for the fake phone to look at: a floor plan (any simple polygon, metres, x and z), the height of the floor and of the ceiling.
+ * With a room set, the fake depth picture is what a depth camera would measure in it (distance along the viewing axis, in millimetres,
+ * with a little seeded noise), and `roomPlanes` makes the planes a phone with plane detection would report.
+ */
+export interface FakeRoom {
+  outline: [number, number][];
+  floorY: number;
+  ceilY: number;
+  /** Standard deviation of the depth error, metres (default 0.02). */
+  noise?: number;
+}
+
+/** A plane as the fake device reports it (see `XrPlaneLike`): where it is, which way it faces, and its corners in its own space. */
+export interface FakePlane {
+  orientation: 'horizontal' | 'vertical';
+  label?: string;
+  pose: XrPose;
+  polygon: [number, number][];
+}
+
+const insidePolygon = (x: number, z: number, o: readonly [number, number][]): boolean => {
+  let c = false;
+  for (let i = 0, j = o.length - 1; i < o.length; j = i++) {
+    const [xi, zi] = o[i];
+    const [xj, zj] = o[j];
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
+  }
+  return c;
+};
+
+/** The planes a phone with plane detection would see in a room: the floor, the ceiling and one per wall (labels included when asked). */
+export function roomPlanes(room: FakeRoom, o: { labels?: boolean } = {}): FakePlane[] {
+  const xs = room.outline.map((p) => p[0]);
+  const zs = room.outline.map((p) => p[1]);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const cz = (Math.min(...zs) + Math.max(...zs)) / 2;
+  const flat: FakePlane[] = [
+    { orientation: 'horizontal', ...(o.labels ? { label: 'floor' } : {}), pose: { p: [cx, room.floorY, cz], q: [0, 0, 0, 1] }, polygon: room.outline.map(([x, z]) => [x - cx, z - cz]) },
+    { orientation: 'horizontal', ...(o.labels ? { label: 'ceiling' } : {}), pose: { p: [cx, room.ceilY, cz], q: [0, 0, 0, 1] }, polygon: room.outline.map(([x, z]) => [x - cx, z - cz]) },
+  ];
+  const walls: FakePlane[] = room.outline.map(([ax, az], i) => {
+    const [bx, bz] = room.outline[(i + 1) % room.outline.length];
+    const len = Math.hypot(bx - ax, bz - az);
+    const e: Vec3 = [(bx - ax) / len, 0, (bz - az) / len];
+    // the inward normal: the side the middle of the floor plan is on
+    let n: Vec3 = [-e[2], 0, e[0]];
+    const mx = (ax + bx) / 2;
+    const mz = (az + bz) / 2;
+    if (n[0] * (cx - mx) + n[2] * (cz - mz) < 0) n = [-n[0], 0, -n[2]];
+    const z: Vec3 = [e[1] * n[2] - e[2] * n[1], e[2] * n[0] - e[0] * n[2], e[0] * n[1] - e[1] * n[0]]; // e x n: up or down
+    const q = quatFromMat([e[0], n[0], z[0], e[1], n[1], z[1], e[2], n[2], z[2]]);
+    const h = room.ceilY - room.floorY;
+    return { orientation: 'vertical' as const, ...(o.labels ? { label: 'wall' } : {}), pose: { p: [mx, (room.floorY + room.ceilY) / 2, mz] as Vec3, q }, polygon: [[-len / 2, -h / 2], [len / 2, -h / 2], [len / 2, h / 2], [-len / 2, h / 2]] as [number, number][] };
+  });
+  return [...flat, ...walls];
+}
+
+/** The depth picture a depth camera at `pose` (looking down its -Z) would give in `room`. Millimetres along the viewing axis; 0 = nothing hit. */
+export function roomDepth(room: FakeRoom, pose: XrPose, lens: Lens, width: number, height: number, rnd: () => number): Uint16Array {
+  const out = new Uint16Array(width * height);
+  const p = pose.p;
+  const o = room.outline;
+  const noise = room.noise ?? 0.02;
+  for (let row = 0; row < height; row++) {
+    for (let col = 0; col < width; col++) {
+      const ndcX = (2 * (col + 0.5)) / width - 1;
+      const ndcY = 1 - (2 * (row + 0.5)) / height;
+      const d = rotate(pose.q, [(ndcX + lens[2]) / lens[0], (ndcY + lens[3]) / lens[1], -1]);
+      let t = Infinity;
+      for (const y of [room.floorY, room.ceilY]) {
+        if (Math.abs(d[1]) < 1e-9) continue;
+        const k = (y - p[1]) / d[1];
+        if (k > 0 && k < t && insidePolygon(p[0] + d[0] * k, p[2] + d[2] * k, o)) t = k;
+      }
+      for (let i = 0; i < o.length; i++) {
+        const [ax, az] = o[i];
+        const [bx, bz] = o[(i + 1) % o.length];
+        const ex = bx - ax;
+        const ez = bz - az;
+        const den = d[0] * ez - d[2] * ex;
+        if (Math.abs(den) < 1e-9) continue;
+        const k = ((ax - p[0]) * ez - (az - p[2]) * ex) / den;
+        const s = ((ax - p[0]) * d[2] - (az - p[2]) * d[0]) / den;
+        const y = p[1] + d[1] * k;
+        if (k > 0 && k < t && s >= 0 && s <= 1 && y >= room.floorY && y <= room.ceilY) t = k;
+      }
+      if (t < 20) out[row * width + col] = Math.max(1, Math.round((t + (rnd() + rnd() + rnd() + rnd() - 2) * 1.7 * noise) * 1000));
+    }
+  }
+  return out;
+}
 
 export interface FakeAnchor extends XrAnchorLike {
   pose: XrPose;
@@ -36,6 +129,8 @@ export interface FakeSessionOptions {
   height?: number;
   /** The depth picture the "device" gives when `depth-sensing` is granted (default 8 x 6, a flat 1.2 m, 16-bit values in millimetres). */
   depth?: { width: number; height: number; metres: number };
+  /** A room to look at (see `FakeRoom`): depth and planes then follow it. */
+  room?: FakeRoom;
   /** What the layer hands out as its framebuffer (default: a marker object; the desktop self-check passes a real WebGL one). */
   framebuffer?: unknown;
 }
@@ -55,6 +150,20 @@ export class FakeXrSession implements XrSessionLike {
   hit: XrPose | null = null;
   /** Size of the camera picture offered through camera access, or null. */
   camera: { width: number; height: number } | null = null;
+  /** A room the depth picture is measured in (null = the flat default below). */
+  room: FakeRoom | null = null;
+  /** Size of the depth picture made from `room`. */
+  roomDepthSize = { width: 24, height: 42 };
+  /** The planes handed out as `detectedPlanes` when `plane-detection` was granted. */
+  planes: FakePlane[] = [];
+  private planeObjs = new Map<FakePlane, XrPlaneLike>();
+  private noise = (() => {
+    let a = 12345;
+    return () => {
+      a = (a * 1664525 + 1013904223) >>> 0;
+      return a / 4294967296;
+    };
+  })();
   /** The depth picture handed out with `depth-sensing`, or null for none this frame. */
   depth: { width: number; height: number; metres: number } | null = { width: 8, height: 6, metres: 1.2 };
   /**
@@ -88,6 +197,7 @@ export class FakeXrSession implements XrSessionLike {
     const height = o.height ?? 1920;
     this.layer = { framebuffer: 'framebuffer' in o ? o.framebuffer : { fake: 'xr-framebuffer' }, framebufferWidth: width, framebufferHeight: height, getViewport: () => ({ x: 0, y: 0, width, height }) };
     if (o.depth) this.depth = o.depth;
+    if (o.room) this.room = o.room;
     if (this.granted.includes('depth-sensing')) {
       this.depthUsage = 'cpu-optimized';
       this.depthDataFormat = 'luminance-alpha';
@@ -172,6 +282,8 @@ export class FakeXrSession implements XrSessionLike {
         return view ? { transform: view.transform, views: [view], emulatedPosition: this.emulatedPosition } : null;
       },
       getPose: (space) => {
+        const pl = (space as { plane?: FakePlane } | null)?.plane;
+        if (pl) return { transform: transformOf(pl.pose) };
         const a = (space as { anchor?: FakeAnchor } | null)?.anchor;
         if (!a) return null;
         if (a.deleted) throw new Error('InvalidStateError: the anchor was deleted');
@@ -198,11 +310,28 @@ export class FakeXrSession implements XrSessionLike {
       ...(this.granted.includes('depth-sensing')
         ? {
             getDepthInformation: (): XrCpuDepthLike | null => {
+              if (this.room && this.viewer) {
+                const { width, height } = this.roomDepthSize;
+                const data = roomDepth(this.room, this.viewer, this.lens, width, height, this.noise);
+                return { width, height, data: data.buffer as ArrayBuffer, rawValueToMeters: 0.001, normDepthBufferFromNormView: { matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] } };
+              }
               const d = this.depth;
               if (!d) return null;
               const data = new Uint16Array(d.width * d.height).fill(Math.round(d.metres * 1000));
               return { width: d.width, height: d.height, data: data.buffer, rawValueToMeters: 0.001, normDepthBufferFromNormView: { matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] } };
             },
+          }
+        : {}),
+      ...(this.granted.includes('plane-detection')
+        ? {
+            detectedPlanes: this.planes.map((pl): XrPlaneLike => {
+              let o = this.planeObjs.get(pl);
+              if (!o) {
+                o = { orientation: pl.orientation, planeSpace: { plane: pl }, polygon: pl.polygon.map(([x, z]) => ({ x, y: 0, z })), ...(pl.label ? { semanticLabel: pl.label } : {}) };
+                this.planeObjs.set(pl, o);
+              }
+              return o;
+            }),
           }
         : {}),
       ...(anchorsOn

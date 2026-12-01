@@ -55,6 +55,30 @@ export interface ScanShot {
 /** How a scan was taken: walking round an object (the default), or standing inside a room and looking outward. */
 export type ScanMode = 'object' | 'room';
 
+/** What a found surface of a room is called. */
+export type SurfaceKind = 'floor' | 'wall' | 'ceiling';
+
+/**
+ * A floor, wall or ceiling the scan view found while the room was photographed (extra information only: reconstruction ignores it).
+ * Same world as the shots. `n` is the unit normal pointing INTO the room (up for a floor, down for a ceiling), `d` the offset (n . p = d for a
+ * point on it), `c` a point on it, `u` and `v` unit axes in it (a wall: u along it, v = up) and `ext` the part found, from `c`, along `u` and `v`:
+ * [u0, u1, v0, v1] metres. A floor or ceiling may list `cells`: pairs of whole-number cell indices (x, z) on a 0.45 m grid aligned to the world.
+ */
+export interface ScanSurface {
+  kind: SurfaceKind;
+  n: Vec3;
+  d: number;
+  c: Vec3;
+  u: Vec3;
+  v: Vec3;
+  ext: [number, number, number, number];
+  /** 'depth' = fitted to the phone's depth points, 'device' = the phone's own surface finder, 'guess' = assumed (never drawn). */
+  source: 'depth' | 'device' | 'guess';
+  /** How many points supported it (depth), or polygon corners (device). */
+  support: number;
+  cells?: number[];
+}
+
 export interface ScanData {
   v: 1;
   units: 'm';
@@ -68,6 +92,8 @@ export interface ScanData {
   shots: ScanShot[];
   /** Optional: how many photos the scan view left out for being blurry (for the quality summary; the exporter can ignore it). */
   rejected?: number;
+  /** Optional: the floor, walls and ceiling found in a room scan (see `ScanSurface`). */
+  surfaces?: ScanSurface[];
 }
 
 export const emptyScan = (): ScanData => ({ v: SCAN_VERSION, units: 'm', target: { center: [0, 0, 0], radius: DEFAULT_RADIUS, up: [0, 1, 0] }, grid: { ...DEFAULT_GRID }, shots: [] });
@@ -82,6 +108,39 @@ const unitVec = (v: Vec3): Vec3 => {
   const l = Math.hypot(v[0], v[1], v[2]);
   return l > 1e-9 ? [v[0] / l, v[1] / l, v[2] / l] : [0, 1, 0];
 };
+
+const SURFACE_KINDS: readonly SurfaceKind[] = ['floor', 'wall', 'ceiling'];
+const SURFACE_SOURCES = ['depth', 'device', 'guess'] as const;
+export const MAX_SURFACES = 24;
+
+/** The surfaces of a stored scan that are well formed (the rest are dropped). */
+export function normalizeSurfaces(raw: unknown): ScanSurface[] {
+  const out: ScanSurface[] = [];
+  for (const s of Array.isArray(raw) ? raw : []) {
+    if (!s || typeof s !== 'object' || !SURFACE_KINDS.includes(s.kind)) continue;
+    const n = vec3(s.n);
+    const c = vec3(s.c);
+    const u = vec3(s.u);
+    const v = vec3(s.v);
+    const e = s.ext;
+    if (!n || !c || !u || !v || !Array.isArray(e) || e.length !== 4 || !e.every((x: unknown) => typeof x === 'number' && Number.isFinite(x))) continue;
+    const cells = Array.isArray(s.cells) && s.cells.length % 2 === 0 && s.cells.length <= 2000 && s.cells.every((x: unknown) => Number.isInteger(x)) ? (s.cells as number[]) : undefined;
+    out.push({
+      kind: s.kind,
+      n: unitVec(n),
+      d: num(s.d, 0),
+      c,
+      u: unitVec(u),
+      v: unitVec(v),
+      ext: [e[0], e[1], e[2], e[3]],
+      source: SURFACE_SOURCES.includes(s.source) ? s.source : 'depth',
+      support: Math.max(0, Math.round(num(s.support, 0))),
+      ...(cells ? { cells } : {}),
+    });
+    if (out.length >= MAX_SURFACES) break;
+  }
+  return out;
+}
 
 /** Is this stored value a scan with at least a target (even without photos)? */
 export function isScanData(v: unknown): v is ScanData {
@@ -114,7 +173,7 @@ export function normalizeScan(raw: unknown): ScanData {
     if (typeof s.depth === 'string' && s.depth) out.depth = s.depth;
     shots.push(out);
   }
-  return { v: SCAN_VERSION, units: 'm', ...(r.mode === 'room' ? { mode: 'room' as const } : {}), target: { center, radius: clamp(num(r.target.radius, DEFAULT_RADIUS), MIN_RADIUS, MAX_RADIUS), up, ...(typeof r.target.h === 'number' && Number.isFinite(r.target.h) ? { h: r.target.h } : {}) }, grid: { az, el }, shots: shots.slice(0, SCAN_MAX_SHOTS * 2), ...(typeof r.rejected === 'number' && r.rejected > 0 ? { rejected: Math.round(r.rejected) } : {}) };
+  return { v: SCAN_VERSION, units: 'm', ...(r.mode === 'room' ? { mode: 'room' as const } : {}), target: { center, radius: clamp(num(r.target.radius, DEFAULT_RADIUS), MIN_RADIUS, MAX_RADIUS), up, ...(typeof r.target.h === 'number' && Number.isFinite(r.target.h) ? { h: r.target.h } : {}) }, grid: { az, el }, shots: shots.slice(0, SCAN_MAX_SHOTS * 2), ...(typeof r.rejected === 'number' && r.rejected > 0 ? { rejected: Math.round(r.rejected) } : {}), ...(Array.isArray(r.surfaces) && normalizeSurfaces(r.surfaces).length ? { surfaces: normalizeSurfaces(r.surfaces) } : {}) };
 }
 
 /** Pixel size of the stored still for a camera picture of this size: the longer side at most `SCAN_MAX_SIDE`, never scaled up. */
