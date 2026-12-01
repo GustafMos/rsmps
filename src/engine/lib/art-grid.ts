@@ -31,7 +31,8 @@ export const PIXEL_SIZE_PARAM: NumberParam = {
   integer: true,
   unit: 'px',
   label: 'Pixel size',
-  hint: '0 = automatic: follow the incoming image (after a masked Pixelate the work happens on its pixel grid). Above 0 = work on a grid of this many unit pixels per art pixel, even on a full-resolution image. Chunky AND much faster, because the effect runs on the small grid and is scaled back up.',
+  artPixel: true,
+  hint: '0 = automatic: follow the incoming image (after a masked Pixelate the work happens on its pixel grid). Above 0 = work on a grid of this many px per art pixel, even on a full-resolution image. Chunky AND much faster, because the effect runs on the small grid and is scaled back up. Wire Pixelate\'s Pixel size in, or pick it under Same pixel size as..., to line effects up.',
 };
 
 /** The grid cell (texels per art pixel) in force: an explicit pixel size wins, otherwise the one the image carries. */
