@@ -12,7 +12,7 @@
 
 import { closeMessage } from './messages';
 import { createMotion } from './motion';
-import { modeFromSearch, parseModeMsg, thirdStepLabel, type PhoneMedia, type PhoneMode } from './link-modes';
+import { linkPageFromSearch, modeFromSearch, parseModeMsg, thirdStepLabel, type PhoneMedia, type PhoneMode } from './link-modes';
 import { createScanMode } from './scan-mode';
 import { isScanFrame } from './scan-protocol';
 import { createScan3dMode } from './scan3d';
@@ -33,6 +33,17 @@ const meterBar = $<HTMLElement>('meterBar');
 const reconnectBtn = $<HTMLButtonElement>('reconnect');
 
 const params = new URLSearchParams(location.search);
+/** Phone Link: one Start screen that sends the picture and the movement together (link-modes.ts). */
+const linkPage = linkPageFromSearch(location.search);
+const linkStartEl = document.getElementById('linkStart') as HTMLElement;
+const linkGo = $<HTMLButtonElement>('linkGo');
+const linkPicture = $<HTMLInputElement>('linkPicture');
+const linkFacing = $<HTMLSelectElement>('linkFacing');
+const linkNote = $<HTMLElement>('linkNote');
+let linkStarted = false;
+/** Phone Link: motion is on, so the status line can say the picture and the movement both go. */
+let linkMoving = false;
+if (linkPage) document.body.classList.add('link', 'prestart');
 const token = params.get('token') ?? '';
 const fake = import.meta.env.DEV && params.get('fake') === '1'; // dev only
 
@@ -302,7 +313,7 @@ async function onOffer(sdp: string): Promise<void> {
   peer.onconnectionstatechange = () => {
     if (peer.connectionState === 'connected') {
       setStep('video', 'ok');
-      status('Sending your camera', 'ok', 'Keep this page open. The screen stays on.');
+      status(linkPage && linkMoving ? 'Sending picture and movement' : 'Sending your camera', 'ok', 'Keep this page open. The screen stays on.');
     }
   };
   for (const track of stream?.getTracks() ?? []) peer.addTrack(track, stream!); // video and, when allowed, the microphone
@@ -346,7 +357,7 @@ function connect(): void {
         if (msg.type === 'ready') {
           setStep('reached', 'ok');
           setStep('accepted', 'ok');
-          status(showsCamera(mode) && media === 'video' ? 'Code accepted. Waiting for the computer…' : mode === 'scan' ? 'Linked: scan mode' : mode === 'scan3d' ? 'Linked: 3D scan' : mode === 'controller' ? 'Controller linked' : 'Linked without a picture', showsCamera(mode) && media === 'video' ? 'wait' : 'ok');
+          status(showsCamera(mode) && media === 'video' ? 'Code accepted. Waiting for the computer…' : mode === 'scan' ? 'Linked: scan mode' : mode === 'scan3d' ? 'Linked: 3D scan' : mode === 'controller' ? 'Controller linked' : linkPage ? 'Linked: sending movement' : 'Linked without a picture', showsCamera(mode) && media === 'video' ? 'wait' : 'ok');
           if (media !== 'video') setStep('video', 'ok');
         }
         else if (msg.type === 'mode') {
@@ -391,7 +402,7 @@ function sendHello(): void {
 function showMode(): void {
   (Object.keys(modeButtons) as PhoneMode[]).forEach((m) => modeButtons[m]?.setAttribute('aria-pressed', String(m === mode)));
   const cam = mode === 'camera';
-  preview.hidden = !showsCamera(mode); // in stop motion it stays under the capture screen (the fallback frames are taken from it)
+  preview.hidden = !showsCamera(mode) || (linkPage && media !== 'video'); // in stop motion it stays under the capture screen (the fallback frames are taken from it)
   controlsEl.hidden = !cam;
   smView.show(mode === 'stopmotion');
   document.body.classList.toggle('has-camera', cam);
@@ -457,6 +468,13 @@ async function start(): Promise<void> {
     return;
   }
   showMode();
+  if (linkPage) {
+    // nothing is asked until the user presses Start: the permission prompts must come from that click (iPhone needs it)
+    linkStartEl.hidden = false;
+    status('Ready to link', 'wait');
+    await ping();
+    return;
+  }
   if (mode === 'scan') {
     status('Scan mode', 'wait', 'Connecting to your computer…');
     await scan.enter();
@@ -482,6 +500,39 @@ async function start(): Promise<void> {
   if (mode === 'stopmotion') sm.enter();
   void keepAwake();
   await ping();
+  connect();
+}
+
+/**
+ * Phone Link's Start button: asks for the camera and for motion together (both requests begin inside this click, as iPhone requires),
+ * then links. If one is refused the other still works; the note under the status says which one is missing and how to fix it.
+ */
+async function startLink(): Promise<void> {
+  linkGo.disabled = true;
+  facing = linkFacing.value === 'user' ? 'user' : 'environment';
+  const wantPicture = linkPicture.checked;
+  const motionOn = motion.start(); // begins its permission requests synchronously
+  const cameraOn: Promise<'video' | 'none' | 'refused'> = wantPicture
+    ? openCamera(true).then(
+        () => 'video' as const,
+        (err) => {
+          const name = (err as { name?: string }).name;
+          linkNote.textContent = name === 'NotAllowedError' ? 'Camera not allowed: sending movement only. Allow the camera in the browser settings and reload this page to send the picture.' : `Camera not available: sending movement only. ${String((err as Error).message ?? err)}`;
+          return 'refused' as const;
+        },
+      )
+    : Promise.resolve('none' as const);
+  const [moving, picture] = await Promise.all([motionOn, cameraOn]);
+  media = picture;
+  linkMoving = moving;
+  if (!moving) linkNote.textContent = `${linkNote.textContent ? `${linkNote.textContent} ` : ''}Motion not allowed: sending the picture only. Press Start motion below to try again.`.trim();
+  else if (picture === 'none') linkNote.textContent = 'Sending movement only: the picture is switched off.';
+  linkStarted = true;
+  linkStartEl.hidden = true;
+  document.body.classList.remove('prestart');
+  showMode();
+  status(picture === 'video' ? 'Camera on' : 'Linking…', 'wait', picture === 'video' ? 'Connecting the picture to your computer…' : 'Connecting to your computer…');
+  void keepAwake();
   connect();
 }
 
@@ -521,9 +572,14 @@ torchBtn.onclick = async () => {
     torchOn = false;
   }
 };
+linkGo.onclick = () => void startLink();
 reconnectBtn.onclick = () => {
   closedForGood = false;
   retry = 0;
+  if (linkPage) {
+    if (linkStarted) connect();
+    return;
+  }
   if (!stream && mode === 'camera') void start();
   else connect();
 };

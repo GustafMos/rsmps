@@ -266,6 +266,7 @@ export const OUT_OF_SCOPE: Record<string, string> = {
   physics: 'a stateful simulation: it cannot continue across the loop point and still be the same every time it is played, scrubbed or exported, so it starts again from the start pose at frame 0 of every loop (frame N is exactly frame 0: lib/physics/sim.test.ts and nodes/generate/physics.test.ts); its outputs are vectors and numbers, which loopCheck cannot measure as a picture',
   'phone-motion': 'live sensor input (and a recorded take with its own loop blend)',
   'phone-camera': 'live phone camera',
+  'phone-link': 'live phone link: camera picture, movement and microphone from one linked phone (a recorded movement take has its own loop blend)',
   'ar-camera': 'live sensor input: a camera that follows the phone (and a recorded take with its own loop blend)',
   'marker-camera': 'follows a marker in the picture it is given (a live camera or a clip): its motion is the footage\'s, there is nothing to loop',
   'world-ar': 'live AR view on the phone (camera follows the phone in the room, a recorded take has its own loop blend); outside an AR session it is a still camera; its Picture output is the live camera (AR camera frame, or the back camera)',

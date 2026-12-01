@@ -32,7 +32,7 @@ const NEUTRAL = neutralFrame();
  * A function that answers a channel by name (see `MotionFrame`) at `seconds`. Throws a sentence for the user when there is nothing to
  * read: an export or a headless run without a take, or a phone that was never linked. `noSmooth` = channels that must stay raw.
  */
-export function motionReader(p: MotionSourceParams, host: Host, seconds: number, title: string, noSmooth: ReadonlySet<string>): (name: string) => number {
+export function motionReader(p: MotionSourceParams, host: Host, seconds: number, title: string, noSmooth: ReadonlySet<string>, notLinked?: string): (name: string) => number {
   const take: MotionTake | null = isTake(p.take) ? p.take : null;
   const fromTake = (): ((name: string) => number) => {
     const d = takeDense(take!, { amount: p.takeSmoothing, keepFast: p.keepFast });
@@ -49,7 +49,7 @@ export function motionReader(p: MotionSourceParams, host: Host, seconds: number,
   }
   if (p.device !== 'this' && !p.session) {
     if (take) return fromTake();
-    throw new Error('Not linked to a phone yet. Use "Link a phone" in the inspector, scan the QR code and press Start motion on the phone. On a phone or tablet, set "Sensors from" to This device instead.');
+    throw new Error(notLinked ?? 'Not linked to a phone yet. Use "Link a phone" in the inspector, scan the QR code and press Start motion on the phone. On a phone or tablet, set "Sensors from" to This device instead.');
   }
   // nothing arriving (the phone has not pressed Start motion, its page is hidden, or this device has no sensors): neutral values, not an error
   if (host.signal(id, 'live', seconds) !== 1) return (n) => NEUTRAL[n] ?? 0;
