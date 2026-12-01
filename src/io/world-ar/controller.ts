@@ -32,7 +32,7 @@ import type { QualitySummary } from '../../engine/lib/scan-coverage';
 import type { ScanData, ScanMode } from '../../engine/lib/scan-data';
 import { browserScanEnv } from './scan-grab';
 import { ScanSession, type ScanEnv } from './scan-session';
-import { DEPTH_INIT, OPTIONAL_FEATURES, SCAN_FEATURES, depthGranted, featuresOf, type GrantedFeatures, type XrLayerLike, type XrSessionLike, type XrSystemLike } from './xr-api';
+import { DEPTH_INIT, OPTIONAL_FEATURES, SCAN_FEATURES, depthGranted, featuresOf, planesGranted, type GrantedFeatures, type XrLayerLike, type XrSessionLike, type XrSystemLike } from './xr-api';
 
 /** Longest side of the object's picture. A modest size: it is copied from WebGPU into WebGL for every picture. */
 export const PICTURE_MAX_SIDE = 960;
@@ -89,6 +89,8 @@ export interface ScanControls {
   /** One photo now, wherever the phone is. */
   shutter(): void;
   setAuto(on: boolean): void;
+  /** Show or hide the small photo cards hovering where each photo was taken. */
+  setPhotos(on: boolean): void;
 }
 
 /** A picture source that never has a picture, for the scan view. */
@@ -341,7 +343,7 @@ export class WorldArController implements WorldArApi {
       const emit = () => {
         if (lastLoop) o.onState(view(lastLoop));
       };
-      const scanSession = o.scan ? new ScanSession({ env: env.makeScanEnv?.() ?? browserScanEnv(), depth: depthGranted(session), auto: o.scan.auto, mode: o.scan.mode }) : undefined;
+      const scanSession = o.scan ? new ScanSession({ env: env.makeScanEnv?.() ?? browserScanEnv(), depth: depthGranted(session), planes: planesGranted(session), auto: o.scan.auto, mode: o.scan.mode }) : undefined;
       const stats = new ArSessionStats();
       const steadying: Steadying = o.steadying ?? 'auto';
       const opened = env.now();
@@ -483,7 +485,7 @@ export class WorldArController implements WorldArApi {
       };
 
       const handle: WorldArHandle = {
-        ...(scanSession ? { scan: { begin: () => loop.scanBegin(), shutter: () => scanSession.shutter(), setAuto: (on: boolean) => scanSession.setAuto(on) } } : {}),
+        ...(scanSession ? { scan: { begin: () => loop.scanBegin(), shutter: () => scanSession.shutter(), setAuto: (on: boolean) => scanSession.setAuto(on), setPhotos: (on: boolean) => scanSession.setShowPhotos(on) } } : {}),
         place: () => loop.placeHere(),
         reset: () => loop.reset(),
         restartPhysics: () => loop.restartPhysics(),

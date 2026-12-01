@@ -16,7 +16,7 @@ import { ArLoop, type ArLoopState, type ArPainter, type ArPictureSource } from '
 import { browserScanEnv } from './scan-grab';
 import { ScanSession, type ScanEnv } from './scan-session';
 import { browserSupportEnv, checkWorldAr, noCameraPictureMessage, startErrorMessage, type WorldArSupport } from './support';
-import { DEPTH_INIT, SCAN_FEATURES, depthGranted, featuresOf, type GrantedFeatures, type XrLayerLike, type XrSessionLike, type XrSystemLike } from './xr-api';
+import { DEPTH_INIT, SCAN_FEATURES, depthGranted, featuresOf, planesGranted, type GrantedFeatures, type XrLayerLike, type XrSessionLike, type XrSystemLike } from './xr-api';
 
 /** The browser calls the scan view needs; tests put a fake in their place (see fake-xr.ts). */
 export interface ScanRigEnv {
@@ -115,7 +115,7 @@ export class ScanRig {
       }
       let saving = false;
       let lastLoop: ArLoopState | null = null;
-      const scanSession = new ScanSession({ env: env.makeScanEnv?.() ?? browserScanEnv(), depth: depthGranted(session), auto: o.auto, mode: o.mode, onKeep: o.onKeep, keepBlobs: o.keepBlobs, hold: o.hold });
+      const scanSession = new ScanSession({ env: env.makeScanEnv?.() ?? browserScanEnv(), depth: depthGranted(session), planes: planesGranted(session), auto: o.auto, mode: o.mode, onKeep: o.onKeep, keepBlobs: o.keepBlobs, hold: o.hold });
       const view = (s: ArLoopState): WorldArViewState => ({
         ...s,
         hint: !hitTestSource && s.phase !== 'placed' ? 'This device does not tell the page where surfaces are, so nothing can be placed here.' : s.hint,
@@ -184,7 +184,7 @@ export class ScanRig {
         this.current = null;
         resolveClosed({ error });
       };
-      const controls: ScanControls = { begin: () => loop.scanBegin(), shutter: () => scanSession.shutter(), setAuto: (on) => scanSession.setAuto(on) };
+      const controls: ScanControls = { begin: () => loop.scanBegin(), shutter: () => scanSession.shutter(), setAuto: (on) => scanSession.setAuto(on), setPhotos: (on) => scanSession.setShowPhotos(on) };
       const handle: ScanRigHandle = {
         scan: controls,
         header: () => scanSession.header(),
