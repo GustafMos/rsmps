@@ -168,3 +168,26 @@ describe('How to use (guide)', () => {
     for (const id of ['region-fx', 'detect-blobs', 'detect-color', 'detect-motion', 'regions-from-mask', 'track', 'region-filter', 'region-transform', 'region-info', 'regions-to-mask', 'region-overlay', 'region-trails', 'region-stamp', 'region-crop']) expect(ids).toContain(id);
   });
 });
+
+describe('add menu: when the region setups are listed', () => {
+  it('lists none for an unrelated search such as "pixel re"', async () => {
+    const { setupsForMenu } = await import('../lib/regions-setup');
+    expect(setupsForMenu(true, 'pixel re', 'generate')).toEqual([]);
+    expect(setupsForMenu(true, 'pixel', 'track')).toEqual([]);
+    expect(setupsForMenu(true, 'noise', undefined)).toEqual([]);
+  });
+  it('lists the matching setups for region words', async () => {
+    const { setupsForMenu } = await import('../lib/regions-setup');
+    expect(setupsForMenu(true, 'region', 'filter').map((s) => s.id)).toEqual(['moving', 'bright', 'boxes', 'except']);
+    expect(setupsForMenu(true, 'blur', 'filter').map((s) => s.id)).toEqual(['except']);
+    expect(setupsForMenu(true, 'box', undefined).map((s) => s.id)).toEqual(['boxes']);
+    expect(setupsForMenu(true, 'Boxes and labels', undefined).map((s) => s.id)).toEqual(['boxes']);
+  });
+  it('lists all of them on the Regions tab with no search, and none elsewhere or without a picture node', async () => {
+    const { setupsForMenu } = await import('../lib/regions-setup');
+    expect(setupsForMenu(true, '', 'track')).toHaveLength(4);
+    expect(setupsForMenu(true, '  ', 'filter')).toEqual([]);
+    expect(setupsForMenu(true, '', '_recent')).toEqual([]);
+    expect(setupsForMenu(false, 'region', 'track')).toEqual([]);
+  });
+});
