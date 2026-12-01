@@ -1,6 +1,7 @@
 import { defineNode } from '../../define';
 import { BRAILLE, CHARSETS, GLYPH_H, GLYPH_W, ASCII_PRINTABLE, builtinGlyph, coverage, descriptor, uniqueChars, type Glyph } from '../../lib/fx-ascii-font';
 import { paletteTexture } from '../../lib/fx-util';
+import { snapNote, wholeCycles } from '../../lib/loop-snap';
 import type { Host, ImageValue, NodeGpu } from '../../types';
 import { gaussianBlur } from '../filter/blur.node';
 
@@ -91,6 +92,111 @@ function buildTextures(gpu: NodeGpu, set: GlyphSet) {
   });
   return { atlas: gpu.dataTexture(atlas, G * set.w, set.h), desc: gpu.dataTexture(desc, G * 3, 1) };
 }
+
+const MOTIONS = ['still', 'rain', 'scroll', 'type', 'shuffle', 'wave'] as const;
+const MOVES = (p: Record<string, unknown>) => p.motion !== 'still' && p.motion !== undefined;
+const DIRS: Record<string, [number, number]> = { up: [0, 1], down: [0, -1], left: [1, 0], right: [-1, 0] };
+
+/** The motion's loop-snapped speed and the words for the summary line. Pure (no clock reads), shared by render and summary. */
+export function asciiMotionSpeed(speed: number, loop: boolean): number {
+  return loop ? wholeCycles(speed, true) : speed;
+}
+
+function motionSummary(p: { motion: string; speed: number; direction: string }, clock?: { loop: boolean }): string {
+  const eff = asciiMotionSpeed(p.speed, !!clock?.loop);
+  const f = (n: number) => String(Math.round(n * 100) / 100);
+  const note = clock?.loop ? snapNote('speed', p.speed, eff) : '';
+  const what =
+    p.motion === 'rain' ? `rain · falling ${f(eff)}/loop`
+    : p.motion === 'scroll' ? `scroll ${p.direction} · ${f(eff)} screens/loop`
+    : p.motion === 'type' ? `typing on · ${f(eff)}/loop`
+    : p.motion === 'shuffle' ? `shuffle · decoding ${f(eff)}/loop`
+    : `wave ${p.direction} · ${f(eff)}/loop`;
+  return note ? `${what} (${note})` : what;
+}
+
+const MOTION_WGSL = /* wgsl */ `
+fn h1(a: u32) -> u32 {
+  var x = a * 747796405u + 2891336453u;
+  x = ((x >> ((x >> 28u) + 4u)) ^ x) * 277803737u;
+  return (x >> 22u) ^ x;
+}
+fn hr(a: u32, b: u32, c: u32) -> f32 {
+  return f32(h1(a * 1664525u + h1(b * 22695477u + h1(c + 12345u))) >> 8u) / 16777216.0;
+}
+// 0 -> 1 over the first 70 percent of a cycle, held, then back to 0 over the last 10 percent (so a loop closes); without Loop it rises once and holds
+fn envelope(c: f32) -> f32 {
+  if (u.lp > 0.5) {
+    let f = fract(c);
+    if (f < 0.7) { return f / 0.7; }
+    if (f < 0.9) { return 1.0; }
+    return 1.0 - (f - 0.9) / 0.1;
+  }
+  return clamp(c / 0.7, 0.0, 1.0);
+}
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let ci = vec2i(floor(uv * u.size));
+  let s = textureLoad(slot, ci, 0);
+  let pic = clamp(s.g, 0.0, 1.0);
+  let c = u32(ci.x);
+  let r = u32(ci.y);
+  let G = u.G;
+  var oslot = s.r;
+  var bright = 1.0;
+  var head = 0.0;
+  var cur = 0.0;
+  // a random character for this cell that changes now and then (u.nChange times per loop, each cell on its own beat)
+  let beat = floor(u.tp * u.nChange + hr(c, r, 11u));
+  let idx = select(beat, beat - u.nChange * floor(beat / u.nChange), u.lp > 0.5);
+  let rnd = hr(c, r, u32(max(idx, 0.0)) + 100u);
+  let rslot = select(0.0, 1.0 + floor(rnd * (G - 1.0)), G > 1.0);
+  if (u.kind < 1.5) {
+    // rain: one stream per period in every column, with its own speed, gap and offset
+    let hc = hr(c, 1u, 7u);
+    let hd = hr(c, 2u, 7u);
+    let ho = hr(c, 3u, 7u);
+    let raw = u.speed * (0.5 + hc);
+    let cyc = select(raw, max(1.0, floor(raw + 0.5)), u.lp > 0.5);
+    let gap = max(2.0, floor(u.rows * mix(1.4, 0.1, u.density) * (0.4 + 1.2 * hd) + 0.5));
+    let L = u.trail + gap;
+    let hp = floor(fract(u.tp * cyc + ho) * L);
+    let dd = hp - f32(ci.y);
+    let d = dd - L * floor(dd / L);
+    var R = 0.0;
+    if (d < u.trail) {
+      R = pow(1.0 - d / u.trail, 1.6);
+      if (d < 0.5) { R = 1.0; head = 1.0; }
+    }
+    let ghost = u.pic * 0.22 * pic;
+    if (R > 0.0) {
+      oslot = rslot;
+      bright = max(R * mix(1.0, 0.2 + 0.8 * pic, u.pic), ghost);
+      if (head > 0.5) { bright = max(bright, 0.7); }
+    } else {
+      bright = ghost;
+    }
+  } else if (u.kind < 3.5) {
+    // type on: cells appear in reading order, a block cursor leads
+    let f = envelope(u.tp * u.speed);
+    let total = u.cols * u.rows;
+    let i = f32(ci.y) * u.cols + f32(ci.x);
+    let n = floor(f * total);
+    bright = select(0.0, 1.0, i < n);
+    if (i == n && f < 0.999) { cur = 1.0; bright = 1.0; head = 1.0; }
+  } else if (u.kind < 4.5) {
+    // shuffle: random characters that settle on the right one cell by cell
+    let f = envelope(u.tp * u.speed) * u.settle;
+    if (hr(c, r, 5u) >= f) {
+      oslot = rslot;
+      bright = 0.25 + 0.75 * pic;
+    }
+  } else {
+    // wave: brightness ripples across the cells
+    let coord = dot(vec2f(ci), u.dir) / u.wl;
+    bright = 0.15 + 0.85 * (0.5 + 0.5 * sin(TAU * (u.tp * u.speed - coord)));
+  }
+  return vec4f(oslot, bright, head, cur);
+}`;
 
 export default defineNode({
   id: 'ascii-art',
@@ -196,8 +302,63 @@ export default defineNode({
     },
     backgroundColor: { type: 'color', default: [0.02, 0.03, 0.05, 1], label: 'Background color', group: 'Color', visibleIf: (p) => p.background === 'color' },
     glow: { type: 'number', default: 0, min: 0, max: 3, step: 0.01, label: 'Glow', group: 'Color', hint: 'Soft light around the characters, like a monitor.' },
+    motion: {
+      type: 'enum',
+      default: 'still',
+      label: 'Motion',
+      group: 'Motion',
+      options: [
+        { value: 'still', label: 'Still' },
+        { value: 'rain', label: 'Rain' },
+        { value: 'scroll', label: 'Scroll' },
+        { value: 'type', label: 'Type on' },
+        { value: 'shuffle', label: 'Shuffle' },
+        { value: 'wave', label: 'Wave' },
+      ],
+      optionHints: {
+        still: 'The picture as text, not moving.',
+        rain: 'Streams of characters fall down the picture like the Matrix. Your picture shows through the rain.',
+        scroll: 'The whole grid of characters slides and wraps around, like a news ticker.',
+        type: 'The characters appear one by one in reading order, with a block cursor, then stay.',
+        shuffle: 'Every cell flips through random characters, then settles on the right one, like a decoding screen.',
+        wave: 'Brightness ripples across the characters.',
+      },
+    },
+    speed: { type: 'number', default: 2, min: 0, max: 32, softMax: 12, step: 0.1, unit: 'cycles', label: 'Speed', group: 'Motion', visibleIf: (p) => MOVES(p), hint: 'How many times it happens in one loop (falls, screens, typings, decodings or waves). With Loop on it is rounded to a whole number so the loop is seamless.' },
+    direction: {
+      type: 'enum',
+      default: 'up',
+      label: 'Direction',
+      group: 'Motion',
+      options: [
+        { value: 'up', label: 'Up' },
+        { value: 'down', label: 'Down' },
+        { value: 'left', label: 'Left' },
+        { value: 'right', label: 'Right' },
+      ],
+      visibleIf: (p) => p.motion === 'scroll' || p.motion === 'wave',
+    },
+    smooth: { type: 'bool', default: false, label: 'Smooth', group: 'Motion', visibleIf: (p) => p.motion === 'scroll', hint: 'Off = the grid jumps one whole character at a time, like a terminal. On = it glides.' },
+    trail: { type: 'number', default: 14, min: 2, max: 80, softMax: 40, step: 1, integer: true, label: 'Trail length', group: 'Motion', visibleIf: (p) => p.motion === 'rain', hint: 'How many characters of fading tail follow each bright head.' },
+    density: { type: 'number', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Density', group: 'Motion', visibleIf: (p) => p.motion === 'rain', hint: 'How crowded each column is. Low = a few lonely streams.' },
+    picture: { type: 'number', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Picture shows', group: 'Motion', visibleIf: (p) => p.motion === 'rain', hint: '0 = pure rain. Higher = the rain is brighter where your picture is bright, and a faint picture shows between the streams.' },
+    change: { type: 'number', default: 3, min: 0, max: 30, softMax: 12, step: 0.1, unit: 'hz', label: 'Change rate', group: 'Motion', visibleIf: (p) => p.motion === 'rain' || p.motion === 'shuffle', hint: 'How often each character swaps for another, per second.' },
+    settle: { type: 'number', default: 0.8, min: 0, max: 1, step: 0.01, label: 'Settle', group: 'Motion', visibleIf: (p) => p.motion === 'shuffle', hint: '0 = the characters never settle. 1 = every cell ends on the right character.' },
+    headColor: { type: 'color', default: [0.85, 1, 0.88, 1], label: 'Head color', group: 'Motion', visibleIf: (p) => p.motion === 'rain' || p.motion === 'type', hint: 'The color of the bright head of each stream (and the typing cursor).' },
   },
-  summary: (p) => `${p.charset} · ${p.match} · ${p.cellSize} px`,
+  defaultPins: ['charset', 'cellSize', 'colorMode', 'motion', 'speed'],
+  guide: {
+    does: 'Redraws the picture as text. With Motion on, the text moves: rain falling like the Matrix, a scrolling ticker, typing, a decoding screen or a ripple of light.',
+    steps: [
+      'Wire a picture or clip into Image.',
+      'Open Motion and choose Rain. The characters start to fall right away.',
+      'Set Color to Terminal for the classic green, and turn Glow up a little.',
+      'Use Picture shows to decide how much of your picture is visible in the rain (0 = pure rain), and Speed for how fast.',
+    ],
+    needs: [{ input: 'image', hint: 'The picture or clip to turn into text.' }],
+    seeAlso: ['scanlines', 'pixelate'],
+  },
+  summary: (p, _wired, clock) => `${p.charset} · ${p.match} · ${p.cellSize} px${p.motion !== 'still' ? ' · ' + motionSummary(p, clock) : ''}`,
   async render(ctx) {
     const p = ctx.params;
     const src = ctx.in.image;
@@ -298,6 +459,51 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 }`,
     });
 
+    // 1b. motion: per-cell character / brightness / head / cursor (a grid-sized pass, no CPU work per cell)
+    const kind = MOTIONS.indexOf(p.motion as (typeof MOTIONS)[number]);
+    const moving = kind > 0;
+    const time = moving ? ctx.time : null;
+    const loopOn = !!time?.loop;
+    const speed = moving ? asciiMotionSpeed(p.speed, loopOn) : 0;
+    const tp = time ? (loopOn ? time.phase : time.seconds / Math.max(1e-6, time.duration)) : 0;
+    const dir = DIRS[p.direction] ?? DIRS.up;
+    let motionTex = slot;
+    if (moving && p.motion !== 'scroll') {
+      const nChange = Math.max(1, loopOn ? Math.round(p.change * (time?.duration ?? 1)) : p.change * (time?.duration ?? 1));
+      motionTex = gpu.pass({
+        label: 'ascii-motion',
+        size: grid,
+        format: 'rgba16float',
+        textures: { slot },
+        uniforms: {
+          kind,
+          speed,
+          tp,
+          lp: loopOn,
+          cols,
+          rows,
+          G,
+          trail: Math.max(2, Math.round(p.trail)),
+          density: p.density,
+          pic: p.picture,
+          nChange,
+          settle: p.settle,
+          dir: [-dir[0], -dir[1]],
+          wl: 12,
+        },
+        wgsl: MOTION_WGSL,
+      });
+    }
+    // scroll: the whole grid slides by a (fractional) number of cells and wraps; whole-cell steps unless Smooth
+    const scrolling = p.motion === 'scroll';
+    let shift = [0, 0];
+    if (scrolling) {
+      const along = dir[0] !== 0 ? cols : rows;
+      const total = speed * along * tp;
+      const amount = p.smooth ? total : Math.floor(total + 1e-4);
+      shift = [dir[0] * amount, dir[1] * amount];
+    }
+
     // 2. draw the glyphs
     const colorMode = p.colorMode === 'source' ? 0 : p.colorMode === 'palette' ? 2 : 1;
     const inkColor = p.colorMode === 'terminal' ? TERMINAL[p.terminal] : p.ink;
@@ -307,7 +513,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     const pal = p.colorMode === 'palette' && p.palette.length > 0 ? paletteTexture(gpu, p.palette) : null;
     const render = (asMask: boolean) => ({
       size: out,
-      textures: { atlas, slot, cellCol, blurred, pal },
+      textures: { atlas, slot: motionTex, cellCol, blurred, pal },
       uniforms: {
         cols,
         rows,
@@ -322,6 +528,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
         sharp: Math.max(1, cellPx[0] / set.w),
         palN: Math.max(1, p.palette.length),
         G,
+        shift,
+        headCol: p.headColor,
       },
       wgsl: /* wgsl */ `
 fn atlasAt(slot: i32, x: i32, y: i32) -> f32 {
@@ -336,13 +544,20 @@ fn cover(slot: i32, g: vec2f) -> f32 {
   return clamp((mix(a, b, w.y) - 0.5) * u.sharp + 0.5, 0.0, 1.0);
 }
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
+${scrolling ? `
+  let dims = vec2f(u.cols, u.rows);
+  let cellF = clamp(px / u.cellPx, vec2f(0.0), dims - 0.0001) + u.shift;
+  let cf = floor(cellF);
+  let ci = vec2i(cf - dims * floor(cf / dims));
+  let local = clamp(cellF - cf, vec2f(0.0), vec2f(0.9999));` : `
   let cellF = px / u.cellPx;
   let ci = vec2i(clamp(floor(cellF), vec2f(0.0), vec2f(u.cols - 1.0, u.rows - 1.0)));
-  let local = clamp(cellF - vec2f(ci), vec2f(0.0), vec2f(0.9999));
+  let local = clamp(cellF - vec2f(ci), vec2f(0.0), vec2f(0.9999));`}
   let s = textureLoad(slot, ci, 0);
   let cc = textureLoad(cellCol, ci, 0);
   let sl = i32(s.r + 0.5);
   var cov = cover(sl, local * vec2f(u.gw, u.gh)) * cc.a;
+  ${moving && !scrolling ? 'if (s.a > 0.5) { cov = 1.0; } cov = cov * s.g;' : ''}
   ${asMask ? 'return vec4f(cov, cov, cov, 1.0);' : ''}
   var inkc = u.ink.rgb;
   if (u.colorMode < 0.5) {
@@ -361,6 +576,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     inkc = pick;
     ` : ''}
   }
+  ${moving && !scrolling ? 'inkc = mix(inkc, u.headCol.rgb, s.b);' : ''}
   var bgc = vec4f(u.bg.rgb * u.bg.a, u.bg.a);
   ${blurred ? 'if (u.bgMode > 1.5 && u.bgMode < 2.5) { bgc = textureSampleLevel(blurred, smp, uv, 0.0) * 0.35; }' : ''}
   let ia = cov * u.ink.a;

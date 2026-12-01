@@ -194,6 +194,21 @@ export const TEMPLATES: Template[] = [
     ),
   }),
   make({
+    id: 'matrix-rain',
+    title: 'Matrix Rain',
+    group: 'Video art',
+    description: 'Your picture or clip as green falling text, with bright heads and fading tails. Swap the gradient for your own.',
+    graph: build(
+      'Matrix Rain',
+      [
+        { id: 'src', type: 'gradient', params: { kind: 'radial', scale: 0.9 }, label: 'Replace with your picture' },
+        { id: 'rain', type: 'ascii-art', params: { motion: 'rain', colorMode: 'terminal', terminal: 'green', glow: 0.7, cellSize: 16, charset: 'classic', speed: 2, trail: 14, density: 0.6, picture: 0.7 } },
+        OUT,
+      ],
+      ['src>rain', 'rain>out'],
+    ),
+  }),
+  make({
     id: 'vhs-card',
     title: 'VHS look',
     group: 'Video art',

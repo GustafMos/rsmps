@@ -106,6 +106,11 @@ const PAL5: [number, number, number][] = [[1, 0.1, 0.1], [1, 0.8, 0.1], [0.2, 0.
 /** Every animated node and the awkward configuration that must still loop. */
 export const ROWS: Row[] = [
   // ---- generators -------------------------------------------------------------------------------------------------
+  { id: 'ascii-art', note: 'rain speed 2.6, trail 3, change 2.3', params: { motion: 'rain', speed: 2.6, trail: 3, change: 2.3, cellSize: 4, colorMode: 'ink' }, input: 'img', exact: true, tol: 4 },
+  { id: 'ascii-art', note: 'scroll left 1.3 smooth', params: { motion: 'scroll', direction: 'left', speed: 1.3, smooth: true, cellSize: 4, colorMode: 'ink' }, input: 'img', exact: true },
+  { id: 'ascii-art', note: 'type on 1.4', params: { motion: 'type', speed: 1.4, cellSize: 4, colorMode: 'ink' }, input: 'img', exact: true, tol: 4 },
+  { id: 'ascii-art', note: 'shuffle 1.7 settle 0.7', params: { motion: 'shuffle', speed: 1.7, settle: 0.7, change: 3.1, cellSize: 4, colorMode: 'ink' }, input: 'img', exact: true, tol: 4 },
+  { id: 'ascii-art', note: 'wave down 2.4', params: { motion: 'wave', direction: 'down', speed: 2.4, cellSize: 4, colorMode: 'ink' }, input: 'img', exact: true },
   { id: 'noise', note: 'evolution 0.37', params: { evolution: 0.37, scale: 20 }, input: 'size', exact: true },
   { id: 'noise', note: 'evolution 1.3', params: { evolution: 1.3, scale: 20 }, input: 'size', exact: true },
   { id: 'gradient', note: 'scroll 1 conical', params: { animate: 'scroll', kind: 'conical', cycles: 1, repeat: 'clamp' }, input: 'size', exact: true },
