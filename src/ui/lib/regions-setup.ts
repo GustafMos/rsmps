@@ -15,6 +15,8 @@ export interface RegionsSetupInfo {
   id: RegionsSetupId;
   label: string;
   hint: string;
+  /** Extra search words (whole words, matched by prefix) so the add menu lists this setup only for searches about regions. */
+  keywords: string[];
   /** Detector, then Track, then this. */
   detector: string;
   last: string;
@@ -22,10 +24,10 @@ export interface RegionsSetupInfo {
 }
 
 export const REGIONS_SETUPS: readonly RegionsSetupInfo[] = [
-  { id: 'moving', label: 'Effect on moving things', hint: 'Pixelates whatever moves. Detect Motion, Track, Effects On Regions.', detector: 'detect-motion', last: 'region-fx', lastParams: {} },
-  { id: 'bright', label: 'Effect on bright or colored things', hint: 'Pixelates bright spots. Detect Blobs, Track, Effects On Regions. Swap in Detect Color for one color.', detector: 'detect-blobs', last: 'region-fx', lastParams: {} },
-  { id: 'boxes', label: 'Boxes and labels on things', hint: 'Draws a box and a label on whatever moves. Detect Motion, Track, Region Overlay.', detector: 'detect-motion', last: 'region-overlay', lastParams: { showLabel: true } },
-  { id: 'except', label: 'Blur everything except the things', hint: 'Keeps the moving things sharp and blurs the rest. Turn Invert off to blur the things instead.', detector: 'detect-motion', last: 'region-fx', lastParams: { invert: true, fxA: 'blur', amtA: 0.7 } },
+  { id: 'moving', label: 'Effect on moving things', hint: 'Pixelates whatever moves. Detect Motion, Track, Effects On Regions.', keywords: ['region','regions','track','detect','motion','moving','move','movement','effect'], detector: 'detect-motion', last: 'region-fx', lastParams: {} },
+  { id: 'bright', label: 'Effect on bright or colored things', hint: 'Pixelates bright spots. Detect Blobs, Track, Effects On Regions. Swap in Detect Color for one color.', keywords: ['region','regions','track','detect','blob','blobs','bright','color','colour','colored','effect'], detector: 'detect-blobs', last: 'region-fx', lastParams: {} },
+  { id: 'boxes', label: 'Boxes and labels on things', hint: 'Draws a box and a label on whatever moves. Detect Motion, Track, Region Overlay.', keywords: ['region','regions','track','detect','box','boxes','label','labels','overlay','motion','moving'], detector: 'detect-motion', last: 'region-overlay', lastParams: { showLabel: true } },
+  { id: 'except', label: 'Blur everything except the things', hint: 'Keeps the moving things sharp and blurs the rest. Turn Invert off to blur the things instead.', keywords: ['region','regions','track','detect','blur','blurred','focus','censor','privacy','motion','moving','sharp'], detector: 'detect-motion', last: 'region-fx', lastParams: { invert: true, fxA: 'blur', amtA: 0.7 } },
 ];
 
 /** The picture output of a node, or null when it has none (then the setups are not offered). */
@@ -78,4 +80,24 @@ export function buildRegionsSetup(g: GraphDoc, registry: Registry, srcId: string
   next = connect(next, registry, { node: trk, port: 'regions' }, { node: last, port: 'regions' });
   next = connect(next, registry, from, { node: last, port: 'image' });
   return { graph: next, main: last, from, downstream, place };
+}
+
+/** The setups a search is about: every typed word must start a word of the setup's title or keywords. Unrelated text matches none. */
+export function matchRegionsSetups(query: string): RegionsSetupInfo[] {
+  const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!tokens.length) return [];
+  return REGIONS_SETUPS.filter((s) => {
+    const words = `${s.label} ${s.keywords.join(' ')}`.toLowerCase().split(/[^a-z]+/).filter(Boolean);
+    return tokens.every((t) => words.some((w) => w.startsWith(t)));
+  });
+}
+
+/**
+ * Which setups the add menu lists. Searching: only those the typed words are about. Not searching: all of them, but only while the
+ * Regions ("track") tab is open. Never for another tab or an unrelated search, and never without a picture node selected.
+ */
+export function setupsForMenu(available: boolean, query: string, categoryKey: string | undefined): readonly RegionsSetupInfo[] {
+  if (!available) return [];
+  if (query.trim()) return matchRegionsSetups(query);
+  return categoryKey === 'track' ? REGIONS_SETUPS : [];
 }
