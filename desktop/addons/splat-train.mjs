@@ -45,6 +45,8 @@ export function cleanSettings(raw = {}) {
     quality: ONE.has(raw.quality) ? raw.quality : 'normal',
     input: pick(raw.input, ['video', 'photos', 'scan'], 'video'),
     refine: raw.refine === true,
+    // a 3D Scan taken inside a room: nothing is cropped or centred on an object in this pipeline either way, so this only changes the words of two warnings
+    scene: pick(raw.scene, ['object', 'room'], 'object'),
     matcher: pick(raw.matcher, ['auto', 'sequential', 'exhaustive'], 'auto'),
     solver: pick(raw.solver, ['auto', 'incremental', 'global'], 'auto'),
     keepPoses: raw.keepPoses !== false,
@@ -543,8 +545,9 @@ export function createSplatTrainService({ root, tools, free = freeBytes, spawnIm
     const reg = model.images.length;
     if (reg < 3) throw new SplatTrainError(`COLMAP placed only ${reg} of ${j.frames.length} frames. Move around the subject slowly with more overlap between frames.`, 500);
     if (reg < j.frames.length * 0.5) j.warnings.push(`Only ${reg} of ${j.frames.length} frames could be placed; the rest are left out.`);
-    if (model.stats.parallax < PARALLAX_FAIL) throw new SplatTrainError('The camera hardly moved sideways (it only turned). Splats need parallax: walk or move the camera around the subject.', 500);
-    if (model.stats.parallax < PARALLAX_WARN) j.warnings.push('The camera moved only a little sideways; expect a blurry or flat result.');
+    const room = s.scene === 'room';
+    if (model.stats.parallax < PARALLAX_FAIL) throw new SplatTrainError(room ? 'The phone hardly moved: it only turned on the spot. Scan the room again from at least three spots, each about a metre from the last, turning all the way round at each.' : 'The camera hardly moved sideways (it only turned). Splats need parallax: walk or move the camera around the subject.', 500);
+    if (model.stats.parallax < PARALLAX_WARN) j.warnings.push(room ? 'The phone moved only a little between spots; expect blurry or flat areas. Next time step further between spots.' : 'The camera moved only a little sideways; expect a blurry or flat result.');
     if (!reused && s.keepPoses) {
       rmSync(cached, { recursive: true, force: true });
       mkdirSync(cached, { recursive: true });
