@@ -247,6 +247,23 @@ export const TEMPLATES: Template[] = [
   }),
 
   make({
+    id: 'pixel-reveal',
+    title: 'Pixel Reveal',
+    group: 'Video art',
+    description: 'Your picture appears as a staircase of blocks, half-dissolved into checks and dots, over a dark background. Plays by itself.',
+    graph: build(
+      'Pixel Reveal',
+      [
+        { id: 'src', type: 'gradient', params: { kind: 'radial', scale: 1.1, palette: [[0.18, 0.4, 0.85], [0.9, 0.95, 1]] }, label: 'Replace with your picture' },
+        { id: 'reveal', type: 'pixel-reveal', label: 'Pixel Reveal', params: { play: 'in', direction: 'tl' } },
+        { id: 'bg', type: 'solid', params: { color: [0.05, 0.06, 0.1, 1] }, label: 'Dark background' },
+        { id: 'comp', type: 'merge', params: { mode: 'normal' } },
+        OUT,
+      ],
+      ['src>reveal', 'bg>comp.background', 'reveal>comp.foreground', 'comp>out'],
+    ),
+  }),
+  make({
     id: 'dot-screen',
     title: 'Dot Screen',
     group: 'Video art',
