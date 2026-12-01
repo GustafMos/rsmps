@@ -11,6 +11,7 @@
  * would need the camera under the floor are left out, and straight below is never part of the dome at all.
  */
 import { qConj, qNorm, quatFromMat, rotate, type Quat, type Vec3 } from './motion-math';
+import { roomQualitySummary } from './scan-room';
 import { projectToShot, type ScanData, type ScanShot, type ScanTarget } from './scan-data';
 
 export const EL_MIN_DEG = -10;
@@ -341,6 +342,7 @@ const median = (v: number[]): number => {
 const SIDES = ['front', 'right side', 'back', 'left side'];
 
 export function qualitySummary(scan: ScanData, rejected = scan.rejected ?? 0): QualitySummary {
+  if (scan.mode === 'room') return roomQualitySummary(scan, rejected);
   const kept = scan.shots.length;
   const { target, grid } = scan;
   const r = coverageOf(scan);

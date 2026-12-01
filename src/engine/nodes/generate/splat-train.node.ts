@@ -3,7 +3,7 @@ import { cameraAt, pathKeyOf, poseOf, sceneFrame, toTool, transformCloud, mulMV,
 import { candidateTimes, lumaThumb, selectFrames, sharpnessOf, type FrameCandidate } from '../../lib/frame-select';
 import { parsePly, SplatError, writeSplatPly } from '../../lib/splat-ply';
 import { colmapTextForSizes } from '../../lib/scan-export';
-import { isScanData, normalizeScan } from '../../lib/scan-data';
+import { isScanData, normalizeScan, scanModeOf } from '../../lib/scan-data';
 import { cameraThroughXform, clearSplatFrame, renderSplatScene, sceneXform, SPLAT_LOOK_PARAMS, SPLAT_XFORM, type SplatSceneParams } from '../../lib/splat-scene';
 import type { SplatCloud } from '../../lib/splat-cloud';
 import { stableStringify } from '../../lib/stable-json';
@@ -40,6 +40,8 @@ function cloudOf(bytes: ArrayBuffer): SplatCloud {
 }
 
 export interface SolveRecord {
+  /** 'room' when the scan was taken inside a room: the view starts at a capture spot instead of looking at a ball from outside. */
+  scene?: 'room';
   path: CameraPath;
   report: Record<string, unknown>;
   frames: { name: string; seconds: number }[];
@@ -143,7 +145,7 @@ export default defineNode({
   },
   summary: (p, wired) => {
     const n = isScanData(p.scan) ? normalizeScan(p.scan).shots.length : 0;
-    if (n) return `3D Scan, ${n} photos · ${p.trainQuality}`;
+    if (n) return `3D Scan${scanModeOf(normalizeScan(p.scan)) === 'room' ? ' of a room' : ''}, ${n} photos · ${p.trainQuality}`;
     const src = (p.photos as string[]).length ? `${(p.photos as string[]).length} photos` : wired && !wired.has('image') ? 'no clip' : `${p.frames} frames`;
     return `${src} · ${p.trainQuality}`;
   },
@@ -195,7 +197,7 @@ export default defineNode({
         }
       };
       const out = await host.train({
-        settings: { input: scan ? 'scan' : photos.length ? 'photos' : 'video', quality: p.trainQuality as 'draft', matcher: p.matcher as 'auto', solver: p.solver as 'auto', keepPoses: p.keepPoses, refine: !!scan && p.refine },
+        settings: { input: scan ? 'scan' : photos.length ? 'photos' : 'video', quality: p.trainQuality as 'draft', matcher: p.matcher as 'auto', solver: p.solver as 'auto', keepPoses: p.keepPoses, refine: !!scan && p.refine, scene: scan && scanModeOf(scan) === 'room' ? 'room' : 'object' },
         frameCount: frameTimes.length,
         frame,
         ...(scan ? { known: (sizes: { width: number; height: number }[]) => colmapTextForSizes(scan, sizes, sizes.map((_, i) => frameName(i))) } : {}),
@@ -203,7 +205,7 @@ export default defineNode({
         onProgress: (f, note) => job.progress(0.08 + 0.9 * f, note),
       });
       job.progress(0.98, 'Storing the splats');
-      const rec = toolFrameResult(out, frameTimes);
+      const rec = toolFrameResult(out, frameTimes, scan && scanModeOf(scan) === 'room' ? 'room' : undefined);
       job.store.blob('splat', new Uint8Array(writeSplatPly(rec.cloud, '+y')), 'application/x-ply');
       job.store.json('solve', rec.solve);
       return { meta: { splats: rec.cloud.count, registered: rec.solve.registered, frames: frameTimes.length } };
@@ -230,13 +232,20 @@ export default defineNode({
       const at = solve ? cameraAt(solve.path, ctx.time.seconds) : null;
       if (solve && at) camera = cameraThroughXform(sceneXform(full, sp, phase), at, { kind: 'camera', projection: 'perspective', fov: solve.path.fov, orthoSize: 2, shift: solve.path.shift });
     }
-    const r = await renderSplatScene({ gpu: ctx.gpu, full, p: sp, size, camera: ctx.in.camera, phase, final: ctx.quality === 'final', proxy: ctx.proxy, wantDepth });
+    // a room scan: with no camera wired, the viewer starts INSIDE the room, at the first photo's place, looking the way that photo looked
+    let camIn = ctx.in.camera;
+    if (!camIn) {
+      const solve = await ps.json<SolveRecord>('solve');
+      const start = solve?.scene === 'room' ? roomStartCamera(solve.path) : null;
+      if (start) camIn = cameraThroughXform(sceneXform(full, sp, phase), start, { kind: 'camera', projection: 'perspective', fov: solve!.path.fov, orthoSize: 2, shift: solve!.path.shift });
+    }
+    const r = await renderSplatScene({ gpu: ctx.gpu, full, p: sp, size, camera: camIn, phase, final: ctx.quality === 'final', proxy: ctx.proxy, wantDepth });
     return { image: r.image, depth: r.depth, camera };
   },
 });
 
 /** The trained cloud and the solved cameras in this tool's frame (pure: tested with the stage-0 model). */
-export function toolFrameResult(out: SplatTrainOutput, frameTimes: number[]): { cloud: SplatCloud; solve: SolveRecord } {
+export function toolFrameResult(out: SplatTrainOutput, frameTimes: number[], scene?: 'room'): { cloud: SplatCloud; solve: SolveRecord } {
   const images: ColmapImage[] = out.model.images.map((im, i) => ({ id: i + 1, q: im.q, t: im.t, cameraId: im.cameraId, name: im.name }));
   const poses = images.map(poseOf);
   const fr = sceneFrame(poses, Float64Array.from(out.model.points));
@@ -254,12 +263,18 @@ export function toolFrameResult(out: SplatTrainOutput, frameTimes: number[]): { 
   return {
     cloud,
     solve: {
+      ...(scene ? { scene } : {}),
       path: { keys, width: cam.width, height: cam.height, fov: (2 * Math.atan(short / 2 / ((fx + fy) / 2)) * 180) / Math.PI, shift: [(cx - cam.width / 2) / short, -(cy - cam.height / 2) / short] },
       report: out.report,
       frames: frameTimes.map((seconds, i) => ({ name: frameName(i), seconds })),
       registered: images.length,
     },
   };
+}
+
+/** Where a room scan's viewer starts: the first photo's place and direction (a spot the phone really stood at, so inside the room). */
+export function roomStartCamera(path: CameraPath): { position: V3; forward: V3; right: V3 } | null {
+  return path.keys.length ? cameraAt({ ...path, keys: [path.keys[0]] }, 0) : null;
 }
 
 const norm = (a: V3): V3 => {

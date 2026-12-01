@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseCamerasBin, parseCamerasTxt, parseImagesBin, parseImagesTxt, poseOf, quatToMat } from './colmap';
 import { qAxisAngle, qMul, type Quat, type Vec3 } from './motion-math';
 import { lookAtQuat } from './scan-coverage';
-import { backProjectDepth, camerasTxt, colmapExport, depthPoints, imagesTxt, points3dTxt, scanTextFiles, transformsJson, type ColmapExport } from './scan-export';
+import { backProjectDepth, camerasTxt, colmapExport, depthPoints, exportCentre, exportPos, imagesTxt, points3dTxt, recentred, scanTextFiles, transformsJson, type ColmapExport } from './scan-export';
 import { DEFAULT_GRID, encodeDepth, intrinsicsFromProjection, projectToShot, type ScanData, type ScanShot } from './scan-data';
 import { lensFromFov, mat4Mul, projectionMatrix, viewMatrix } from './xr-math';
 
@@ -292,5 +292,69 @@ describe('depth points', () => {
     expect(lines.length).toBe(pts.length);
     expect(lines[0].split(' ').length).toBe(8);
     expect(points3dTxt({ cameras: [], images: [], points: pts })).toContain(`Number of points: ${pts.length}`);
+  });
+});
+
+describe('a room scan in the export', () => {
+  // the phone stands at three spots in a 4 x 3 m room and looks OUTWARD at features on the walls
+  const spots: Vec3[] = [[0.2, 1.4, 0.1], [1.5, 1.4, 0.2], [0.8, 1.4, -1.1]];
+  const wall: Vec3[] = [[0.4, 1.2, -3], [3, 1.5, 0.3], [-2, 1.1, 0.5], [0.9, 1.0, 2.2]];
+  const roomShots: ScanShot[] = [];
+  for (const sp of spots) for (const w of wall) roomShots.push({ asset: `r${roomShots.length}`, t: roomShots.length, pos: sp, quat: lookAtQuat(sp, w), w: W, h: H, ...intrinsicsFromProjection(proj, W, H), sharp: 0.9 });
+  const room: ScanData = { v: 1, units: 'm', mode: 'room', target: { center: spots[0], radius: 1, up: [0, 1, 0] }, grid: { ...DEFAULT_GRID }, shots: roomShots };
+  const mean: Vec3 = [roomShots.reduce((a, s) => a + s.pos[0], 0) / roomShots.length, 0, roomShots.reduce((a, s) => a + s.pos[2], 0) / roomShots.length];
+
+  it('is centred on the middle of where the phone stood, not on a start point or an object; heights are unchanged', () => {
+    expect(exportCentre(room)).toEqual(mean);
+    expect(exportCentre({ ...room, mode: undefined })).toEqual(spots[0]); // an object scan: the dome centre, as before
+    expect(exportPos(room, roomShots[0])[1]).toBe(1.4);
+    const rc = recentred(room);
+    expect(rc.shots[0].pos[0]).toBeCloseTo(spots[0][0] - mean[0], 12);
+    expect(rc.mode).toBe('room');
+  });
+
+  it('known wall points land on the pixels they were photographed at, in the recentred world, for COLMAP text and transforms.json', () => {
+    const files = scanTextFiles(room);
+    const m = readColmapText(files.text['sparse/0/cameras.txt'], files.text['sparse/0/images.txt']);
+    let n = 0;
+    roomShots.forEach((s, i) => {
+      for (const p of wall) {
+        const want = photographedAt(s, p);
+        const got = colmapPixel(m, i, sub(p, mean));
+        expect(got === null).toBe(want === null);
+        if (!want || !got) continue;
+        expect(Math.abs(got[0] - want[0])).toBeLessThan(1e-3);
+        expect(Math.abs(got[1] - want[1])).toBeLessThan(1e-3);
+        n++;
+      }
+    });
+    expect(n).toBeGreaterThan(12);
+    const tj = JSON.parse(files.text['transforms.json']) as { rsmps_scene?: string; frames: { transform_matrix: number[][] }[] };
+    expect(tj.rsmps_scene).toBe('room');
+    expect(tj.frames[0].transform_matrix[0][3]).toBeCloseTo(spots[0][0] - mean[0], 9);
+    expect(JSON.parse(scanTextFiles(scan).text['transforms.json'])).not.toHaveProperty('rsmps_scene');
+  });
+
+  it('scan.json keeps the mode and the raw world; the README says it is a room and that nothing is cropped', () => {
+    const files = scanTextFiles(room);
+    const raw = JSON.parse(files.text['scan.json']) as ScanData;
+    expect(raw.mode).toBe('room');
+    expect(raw.shots[0].pos).toEqual(spots[0]);
+    const readme = files.text['README.txt'];
+    expect(readme).toMatch(/KIND OF SCAN: ROOM/);
+    expect(readme).toMatch(/unbounded/);
+    expect(readme).toMatch(/3 spots/);
+    expect(scanTextFiles(scan).text['README.txt']).not.toMatch(/KIND OF SCAN/);
+  });
+
+  it('depth points of a room are not cut to a small ball round the start', () => {
+    const k = intrinsicsFromProjection(proj, W, H);
+    const depth = encodeDepth({ width: 12, height: 16, rawValueToMeters: 0.001, normDepthBufferFromNormView: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], data: new Uint16Array(12 * 16).fill(3000) });
+    const s: ScanShot = { asset: 'a', t: 0, pos: [0, 1.4, 0], quat: [0, 0, 0, 1], w: W, h: H, ...k, sharp: 1, depth };
+    const asRoom: ScanData = { ...room, target: { center: [0, 1.4, 0], radius: 0.5, up: [0, 1, 0] }, shots: [s] };
+    const roomPts = depthPoints(asRoom);
+    const objectPts = depthPoints({ ...asRoom, mode: undefined });
+    expect(objectPts.length).toBe(0); // the wall is 3 m away: outside 1.5 x 0.5 m
+    expect(roomPts.length).toBeGreaterThan(50);
   });
 });

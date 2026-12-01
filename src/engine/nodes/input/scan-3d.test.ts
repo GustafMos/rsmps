@@ -67,4 +67,22 @@ describe('3D Scan node', () => {
     const t = await setup();
     await expect(colour(t, { scan: scanOf(['gone']) }, 0)).rejects.toThrow(/missing from Media/);
   });
+
+  it('the summary and the guide say which kind of scan it holds and what is missing', async () => {
+    const { default: node } = await import('./scan-3d.node');
+    const sum = (scan: unknown) => node.summary!({ scan, show: 'slideshow', photo: 1 } as never, new Set());
+    expect(sum(null)).toBe('Scan in the inspector');
+    expect(sum(scanOf(['red', 'green']))).toBe('2 photos');
+    expect(sum({ ...scanOf(['red', 'green']), mode: 'room' })).toBe('room · 0 of 3 spots');
+    expect(node.guide!.steps.join(' ')).toMatch(/Scan a room/);
+    expect(node.guide!.steps.join(' ')).toMatch(/turn slowly all the way round/);
+    expect(node.description).toMatch(/whole room/);
+  });
+
+  it('a room scan shows its photos like any other (the slideshow does not care about the mode)', async () => {
+    const t = await setup();
+    const p = { scan: { ...scanOf(['red', 'green', 'blue']), mode: 'room' } };
+    expect((await colour(t, p, 1.0)).rgb).toBe('0,255,0');
+    expect((await colour(t, p, 0)).out.shots).toBe(3);
+  });
 });

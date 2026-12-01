@@ -13,7 +13,8 @@
  *  - transforms.json: `transform_matrix` is the 4x4 camera-to-world in the OpenGL camera convention (exactly R_gl and C), row-major.
  */
 import { matFromQuat, type Vec3 } from './motion-math';
-import { decodeDepth, normalizeScan, type DepthMap, type ScanData, type ScanShot } from './scan-data';
+import { decodeDepth, normalizeScan, scanModeOf, type DepthMap, type ScanData, type ScanShot } from './scan-data';
+import { roomCoverageOf } from './scan-room';
 
 type M3 = [number, number, number, number, number, number, number, number, number];
 type Q4 = [number, number, number, number];
@@ -52,12 +53,26 @@ export function quatWxyz(m: ArrayLike<number>): Q4 {
 
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 
-/** A shot's camera centre in the recentred export world. */
-export const exportPos = (scan: Pick<ScanData, 'target'>, shot: Pick<ScanShot, 'pos'>): Vec3 => sub(shot.pos, scan.target.center);
+type Centred = Pick<ScanData, 'target'> & { mode?: ScanData['mode']; shots?: readonly Pick<ScanShot, 'pos'>[] };
 
-/** Same scan with every shot moved so the target centre is the origin (rotations unchanged). The frame of all files but scan.json. */
+/**
+ * The point that becomes the origin of the export world. An object scan: the middle of the object (the dome's centre). A room scan has no
+ * object: the middle of where the phone stood (the average of the photo positions on the floor plan, height unchanged, so +Y stays up
+ * from the same zero), so the scene is not pushed off to one side.
+ */
+export function exportCentre(scan: Centred): Vec3 {
+  if (scan.mode !== 'room' || !scan.shots?.length) return scan.target.center;
+  const n = scan.shots.length;
+  return [scan.shots.reduce((a, s) => a + s.pos[0], 0) / n, 0, scan.shots.reduce((a, s) => a + s.pos[2], 0) / n];
+}
+
+/** A shot's camera centre in the recentred export world. */
+export const exportPos = (scan: Centred, shot: Pick<ScanShot, 'pos'>): Vec3 => sub(shot.pos, exportCentre(scan));
+
+/** Same scan with every shot moved so the export centre is the origin (rotations unchanged). The frame of all files but scan.json. */
 export function recentred(scan: ScanData): ScanData {
-  return { ...scan, target: { ...scan.target, center: [0, 0, 0] }, shots: scan.shots.map((s) => ({ ...s, pos: exportPos(scan, s) })) };
+  const c = exportCentre(scan);
+  return { ...scan, target: { ...scan.target, center: sub(scan.target.center, c) }, shots: scan.shots.map((s) => ({ ...s, pos: sub(s.pos, c) })) };
 }
 
 /* ------------------------------------------------------------------ COLMAP */
@@ -172,6 +187,7 @@ export function transformsJson(scan: ScanData, names?: string[]): Record<string,
   const first = scan.shots[0];
   const same = !!first && scan.shots.every((s) => (['w', 'h', 'fx', 'fy', 'cx', 'cy'] as const).every((key) => Math.abs(s[key] - first[key]) < 1e-4));
   return {
+    ...(scanModeOf(scan) === 'room' ? { rsmps_scene: 'room' } : {}),
     ...(same ? k(first) : {}),
     frames: scan.shots.map((s, i) => ({ file_path: `images/${names?.[i] ?? imageFileName(i)}`, ...(same ? {} : k(s)), transform_matrix: transformMatrix(scan, s) })),
   };
@@ -220,8 +236,8 @@ export const DEPTH_POINT_MAX = 20000;
 
 /**
  * A sparse cloud for points3D.txt, from the depth maps of a few shots spread over the scan, in the recentred export world, keeping only
- * points within 1.5 x the target radius of the target centre (the object, not the room). Grey: the pictures are not decoded at export.
- * Empty when no shot carries a usable depth map.
+ * points within 1.5 x the target radius of the target centre (the object, not the room). A ROOM scan has no object: every point is kept.
+ * Grey: the pictures are not decoded at export. Empty when no shot carries a usable depth map.
  */
 export function depthPoints(scan: ScanData, maxShots = DEPTH_POINT_SHOTS, maxPoints = DEPTH_POINT_MAX): ExportPoint[] {
   const withDepth = scan.shots.flatMap((s) => {
@@ -231,15 +247,17 @@ export function depthPoints(scan: ScanData, maxShots = DEPTH_POINT_SHOTS, maxPoi
   if (!withDepth.length) return [];
   const n = Math.min(maxShots, withDepth.length);
   const pick = Array.from({ length: n }, (_, i) => withDepth[Math.floor(((i + 0.5) * withDepth.length) / n)]);
-  const limit = scan.target.radius * 1.5;
+  const room = scanModeOf(scan) === 'room';
+  const limit = room ? Infinity : scan.target.radius * 1.5;
+  const centre = exportCentre(scan);
   const pts: Vec3[] = [];
   const perShot = Math.max(1, Math.floor(maxPoints / n));
   for (const { s, d } of pick) {
-    const all = backProjectDepth(s, d, 1).filter((p) => Math.hypot(p[0] - scan.target.center[0], p[1] - scan.target.center[1], p[2] - scan.target.center[2]) <= limit);
+    const all = backProjectDepth(s, d, 1).filter((p) => room || Math.hypot(p[0] - scan.target.center[0], p[1] - scan.target.center[1], p[2] - scan.target.center[2]) <= limit);
     const step = Math.max(1, Math.ceil(all.length / perShot));
     for (let i = 0; i < all.length; i += step) pts.push(all[i]);
   }
-  return pts.slice(0, maxPoints).map((p, i) => ({ id: i + 1, xyz: sub(p, scan.target.center), rgb: [128, 128, 128] }));
+  return pts.slice(0, maxPoints).map((p, i) => ({ id: i + 1, xyz: sub(p, centre), rgb: [128, 128, 128] }));
 }
 
 /* ------------------------------------------------------------------ the package */
@@ -286,11 +304,16 @@ export function readmeText(scan: ScanData, model: ColmapExport, folder: string):
   const one = model.cameras.length === 1;
   const params = one ? ` --ImageReader.camera_params "${f(cam.fx)},${f(cam.fy)},${f(cam.cx)},${f(cam.cy)}"` : '';
   const hasPts = model.points.length > 0;
+  const room = scanModeOf(scan) === 'room';
+  const spots = room ? roomCoverageOf(scan.shots) : null;
   return `3D SCAN: ${folder}
 =====================
 EXPERIMENTAL. Made by RSMPS from a scan taken with a phone's AR view: ${model.images.length} photos and, for each one, where the phone
 was and which way it looked. Standard tools can use this folder directly.
-
+${room ? `KIND OF SCAN: ROOM. The phone stood INSIDE the space and looked outward (turning all the way round, up and down, from ${spots!.spots.length} spots), it did not
+walk round one object. Do not crop or centre to a small object: the whole space is the scene (an unbounded scene). The cameras are in the
+middle of the scene, so a viewer should start at one of them (RSMPS starts at the first photo).
+` : ''}
 WHAT IS IN HERE
   images/               the photos, numbered in the order they were taken (original JPEG files, not re-saved)
   sparse/0/             a COLMAP model in TEXT form: cameras.txt (${model.cameras.length} camera${one ? '' : 's'}, PINHOLE), images.txt (the position and direction of every photo),
@@ -299,7 +322,7 @@ WHAT IS IN HERE
   scan.json             the raw scan as RSMPS stores it. "Load scan file" in RSMPS's 3D Scan panel reads this folder (or its zip) back.
 
 COORDINATES
-  Metres. The phone's own world (+Y is up), moved so the middle of the scanned object (the dome you set in the AR view) is at 0, 0, 0.
+  Metres. The phone's own world (+Y is up), moved so ${room ? 'the middle of where the phone stood (on the floor plan) is at x = 0, z = 0 (heights are unchanged)' : 'the middle of the scanned object (the dome you set in the AR view) is at 0, 0, 0'}.
   Only scan.json keeps the phone's original world. The size is real (metres) up to the phone's tracking accuracy, which is good but
   not perfect: drift of a centimetre or two over a walk round an object is normal.
   COLMAP camera axes: +X right, +Y down, +Z forward; images.txt holds world-to-camera (QW QX QY QZ, TX TY TZ).
@@ -334,12 +357,12 @@ OPTION B: A SPLAT TRAINER
     python simple_trainer.py default --data_dir . --result_dir results
   Options and file expectations change between versions: if a tool complains, check its own help (the layout here is the common one:
   images/ + sparse/0 for COLMAP style, images/ + transforms.json for nerfstudio style).
-  Trainers work best with a model from Option A step 3 (real points); with only the depth points here they still run, but start rougher.
+${room ? '  For a room use the trainer\'s unbounded or whole-scene setting (no object crop).\n' : ''}  Trainers work best with a model from Option A step 3 (real points); with only the depth points here they still run, but start rougher.
 
 IN RSMPS (desktop app)
   Splat from Video can take the 3D Scan directly and does the steps of Option A for you, then trains. See docs/SPLATS.md, "From a 3D Scan".
 
-Scan: ${model.images.length} photos, target radius ${scan.target.radius.toFixed(2)} m, ${scan.shots.filter((s) => s.depth).length} with depth.
+Scan: ${model.images.length} photos, ${room ? `room, ${spots!.spots.length} spots (${spots!.spotsDone} turned all the way round)` : `target radius ${scan.target.radius.toFixed(2)} m`}, ${scan.shots.filter((s) => s.depth).length} with depth.
 `;
 }
 

@@ -26,6 +26,9 @@ import { writePng, sheet, PNG_DIR } from '../../lib/gen-3d-testutil';
 import { finishCloud } from '../../lib/splat-cloud';
 import { writeSplatPly } from '../../lib/splat-ply';
 import { withProcessResult } from '../../process';
+import { lookAtQuat } from '../../lib/scan-coverage';
+import { emptyScan, type ScanData } from '../../lib/scan-data';
+import { roomStartCamera, toolFrameResult } from './splat-train.node';
 import { harness } from '../../testing';
 import type { CameraValue, GraphDoc, Host, ImageValue, SplatTrainHost, SplatTrainOutput } from '../../types';
 
@@ -173,6 +176,61 @@ describe('Splat from Video', () => {
     expect(c0.kind).toBe('camera');
     expect(Math.hypot(c0.position[0] - c1.position[0], c0.position[1] - c1.position[1], c0.position[2] - c1.position[2])).toBeGreaterThan(0.01);
     expect(c0.fov).toBeCloseTo(2 * Math.atan(240 / 460.33) * (180 / Math.PI), 1);
+  });
+});
+
+describe('Splat from Video with a room scan', () => {
+  const roomScan = (mode?: 'room'): ScanData => ({
+    ...emptyScan(),
+    ...(mode ? { mode } : {}),
+    shots: [[0, 1.4, 0], [0.1, 1.4, 0], [1.4, 1.4, 0.2], [1.5, 1.4, 0.3], [0.7, 1.4, -1.2]].map((pos, i) => ({ asset: `a${i}`, t: i, pos: pos as [number, number, number], quat: lookAtQuat(pos as [number, number, number], [pos[0], pos[1], pos[2] - 3]), w: 16, h: 16, fx: 20, fy: 20, cx: 8, cy: 8, sharp: 0.9 })),
+  });
+
+  it('tells the add-on it is a room, keeps that in the solve record, and the viewer starts at the first photo inside the capture positions', async () => {
+    let settings: { scene?: string; input?: string } | null = null;
+    const host: SplatTrainHost = {
+      status: async () => ({ available: true, missing: [] }),
+      train: async (req) => {
+        settings = req.settings;
+        for (let i = 0; i < req.frameCount; i++) await req.frame(i);
+        return fakeOutput();
+      },
+    };
+    const { t, rt, g, host: h, node } = await setup(slidingClip(6), 12, host);
+    h.assetFrame = async () => {
+      const img = t.solid(16, 16, [90, 120, 150, 255]);
+      return { texture: img.texture, width: 16, height: 16 };
+    };
+    const run = async (scan: ScanData) => {
+      const g2 = { ...g, nodes: g.nodes.map((n) => (n.id === node ? { ...n, params: { ...n.params, scan } } : n)) };
+      return { g2, result: await rt.run(g2, node) };
+    };
+    const room = await run(roomScan('room'));
+    expect(settings).toMatchObject({ input: 'scan', scene: 'room' });
+    const done = withProcessResult(room.g2, t.registry, node, room.result);
+    const img = await t.engine.evaluate({ graph: done, node, seconds: 0 });
+    expect(img.errors.size).toBe(0);
+    expect(img.value).toBeTruthy();
+    await run(roomScan());
+    expect(settings).toMatchObject({ input: 'scan', scene: 'object' });
+  });
+
+  it('the solve record of a room carries the scene, and its start view is a place the phone stood at (the first photo), looking the way it looked', () => {
+    const times = [0, 1, 2, 3, 4, 5].map((i) => i / 12);
+    const room = toolFrameResult(fakeOutput(), times, 'room');
+    expect(room.solve.scene).toBe('room');
+    expect(toolFrameResult(fakeOutput(), times).solve.scene).toBeUndefined();
+    const first = room.solve.path.keys[0];
+    const start = roomStartCamera(room.solve.path)!;
+    expect(start.position).toEqual(first.position);
+    // inside the capture positions: within the box they span, and no farther from their middle than the farthest of them
+    const ps = room.solve.path.keys.map((k) => k.position);
+    for (let a = 0; a < 3; a++) {
+      expect(start.position[a]).toBeGreaterThanOrEqual(Math.min(...ps.map((p) => p[a])) - 1e-9);
+      expect(start.position[a]).toBeLessThanOrEqual(Math.max(...ps.map((p) => p[a])) + 1e-9);
+    }
+    expect(Math.hypot(...start.forward)).toBeCloseTo(1, 6);
+    expect(roomStartCamera({ ...room.solve.path, keys: [] })).toBeNull();
   });
 });
 

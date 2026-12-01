@@ -10,7 +10,7 @@
  */
 import type { Quat, Vec3 } from '../../engine/lib/motion-math';
 import type { QualitySummary } from '../../engine/lib/scan-coverage';
-import type { ScanData, ScanShot } from '../../engine/lib/scan-data';
+import type { ScanData, ScanMode, ScanShot } from '../../engine/lib/scan-data';
 import type { ScanControls, WorldArHandle, WorldArViewState } from './controller';
 import { ArLoop, type ArLoopState, type ArPainter, type ArPictureSource } from './loop';
 import { browserScanEnv } from './scan-grab';
@@ -33,6 +33,8 @@ export interface ScanRigOpen {
   /** The element shown over the camera picture (buttons, hint). It must be in the document. */
   overlay: HTMLElement | null;
   auto?: boolean;
+  /** Default 'object'. */
+  mode?: ScanMode;
   onState(state: WorldArViewState): void;
   /** A photo was kept (in order). With `keepBlobs: false` the session does not hold on to it. */
   onKeep?(shot: ScanShot, blob: Blob, index: number): void;
@@ -44,7 +46,7 @@ export interface ScanRigOpen {
 }
 
 /** The view's handle plus the dome's header once the walk has started (the phone page sends it on). */
-export type ScanRigHandle = WorldArHandle & { header(): Pick<ScanData, 'v' | 'units' | 'target' | 'grid'> | null };
+export type ScanRigHandle = WorldArHandle & { header(): Pick<ScanData, 'v' | 'units' | 'target' | 'grid' | 'mode'> | null };
 
 export interface ScanRigResult {
   scan: ScanData | null;
@@ -113,7 +115,7 @@ export class ScanRig {
       }
       let saving = false;
       let lastLoop: ArLoopState | null = null;
-      const scanSession = new ScanSession({ env: env.makeScanEnv?.() ?? browserScanEnv(), depth: depthGranted(session), auto: o.auto, onKeep: o.onKeep, keepBlobs: o.keepBlobs, hold: o.hold });
+      const scanSession = new ScanSession({ env: env.makeScanEnv?.() ?? browserScanEnv(), depth: depthGranted(session), auto: o.auto, mode: o.mode, onKeep: o.onKeep, keepBlobs: o.keepBlobs, hold: o.hold });
       const view = (s: ArLoopState): WorldArViewState => ({
         ...s,
         hint: !hitTestSource && s.phase !== 'placed' ? 'This device does not tell the page where surfaces are, so nothing can be placed here.' : s.hint,

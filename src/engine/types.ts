@@ -659,6 +659,8 @@ export interface SplatTrainSettings {
   keepPoses: boolean;
   /** With input 'scan': refine the saved camera positions with a bundle adjustment (off: they are used as they are). */
   refine?: boolean;
+  /** With input 'scan': 'room' = the scan was taken inside a room (no object to centre on); default 'object'. */
+  scene?: 'object' | 'room';
 }
 
 export interface SplatTrainRequest {
