@@ -4,6 +4,12 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## Unreleased
 
+## [0.70.0] - 2026-12-01
+
+### Added
+- **Pixel Reveal node.** Brings a picture in, or dissolves it out, in blocky steps on a see-through background so it can be stacked over anything. **Play**: In, Out, In then out, Out then in, or By hand with an Amount to animate. **Direction**: any side or corner, from or to the center, or Random for a scattered pixel dissolve. The moving edge can be dither checks, a dithered picture (half dissolve), a fade or hard blocks, with clusters of dots around the border. Everything sits on one **Pixel size** grid from the top-left corner, so a picture pixelated at the same size lines up. Background transparent or a colour.
+- **Pixel Reveal template** (Video art): plays as soon as it opens.
+
 ## [0.69.0] - 2026-12-01
 
 ### Added
