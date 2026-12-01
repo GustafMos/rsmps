@@ -4,6 +4,11 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## Unreleased
 
+## [0.67.0] - 2026-12-01
+
+### Added
+- **Save splat file.** Gaussian Splat, Splat from Video and Picture to Splats have a "Save splat file" section in the inspector (and a right-click item). File type .ply (the standard most splat apps read) or the compact .splat. With "Apply my changes" on, the file matches what the node shows: placement, crop, size, colour and the faint splats it hides; off, it is the data as loaded. Spin, Max splats and the splat shape are not saved. View-dependent colour is kept only when nothing is turned or recoloured. Large files are built in steps with progress and Cancel.
+
 ## [0.66.0] - 2026-12-01
 
 ### Added
