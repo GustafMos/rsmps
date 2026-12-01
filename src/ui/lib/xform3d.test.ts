@@ -49,6 +49,7 @@ describe('which nodes place something in 3D', () => {
       'image-to-3d': 'object',
       'splat-3d': 'object',
       'splat-train': 'object',
+      'image-to-splats': 'object', // moves the whole picture cloud (the view is carried through the inverse)
       // the SDF Scene's own nodes: placed inside the scene's space (handles in the viewer, Place in 3D in the inspector)
       'sdf-render': 'object', // the hidden Scene Output: its settings are what the SDF Scene node shows and what the handles move from outside
       'sdf-shape': 'object',
@@ -188,6 +189,31 @@ describe('which node gets the handles in the viewer', () => {
     expect(gizmoTarget(ed.state.level, [ids[0]], ids[0], ed.state.path, registry)).toBeNull();
     const g = setup(['glass']);
     expect(gizmoTarget(g.ed.state.level, [g.ids[0]], g.ids[0], g.ed.state.path, registry)).toBeNull();
+  });
+});
+
+describe('Pivot (Turn around point)', () => {
+  it('typing a pivot number moves Move X / Y / Z too, in one undo step, so nothing jumps', () => {
+    const { ed, ids } = setup(['object-3d'], false);
+    ed.setParams(ids[0], { posX: 0.5, rotZ: 90, rotX: 0, rotY: 0 });
+    ed.setParam(ids[0], 'pivotX', 1);
+    const p = paramsOf(ed, ids[0]);
+    expect(p.pivotX).toBe(1);
+    // the middle of the object stays at (0.5, 0, 0): Move = middle + R pivot = (0.5, 0, 0) + (0, 1, 0) after a 90 degree turn about Z
+    expect(p.posX as number).toBeCloseTo(0.5, 6);
+    expect(p.posY as number).toBeCloseTo(1, 6);
+    ed.undo();
+    expect(paramsOf(ed, ids[0]).pivotX ?? 0).toBe(0);
+    expect(paramsOf(ed, ids[0]).posY ?? 0).toBe(0);
+  });
+
+  it('with Move driven by a wire the raw number is written alone (the wire decides where it is)', () => {
+    const { ed, ids } = setup(['object-3d'], false);
+    const ph = addNode(ed.state.graph, registry, 'physics', { x: -300, y: 0 });
+    ed.loadGraph(connect(ph.graph, registry, { node: ph.node.id, port: 'pos1' }, { node: ids[0], port: 'pos@xyz' }));
+    ed.setParam(ids[0], 'pivotX', 1);
+    expect(paramsOf(ed, ids[0]).pivotX).toBe(1);
+    expect(paramsOf(ed, ids[0]).posX ?? 0).toBe(0);
   });
 });
 

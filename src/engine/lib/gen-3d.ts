@@ -1,4 +1,4 @@
-import { SPIN_AROUND_PARAM } from './gen-common';
+import { rotationZYX, SPIN_AROUND_PARAM } from './gen-common';
 /**
  * Shared pieces of the 3D family (3D Object, Image to 3D, SDF 3D): the camera ray, the light, the sphere-tracing march with
  * cheap edge anti-aliasing, SDF ambient occlusion and soft shadows, the quality levels and the depth output.
@@ -227,6 +227,103 @@ export const XFORM_PARAMS = {
   spinAround: SPIN_AROUND_PARAM,
 } satisfies ParamSchema;
 
+/** Group of the pivot numbers in the inspector (shut until a pivot is set). */
+export const PIVOT_GROUP = 'Pivot numbers';
+
+/**
+ * PIVOT ("Turn around point"): the point of the object that stays where Move X / Y / Z says when the object is turned or scaled. In the object's own
+ * units at scale 1 (the same space as Move, for a model or a splat after Fit to view), measured from its middle, before turning. 0, 0, 0 = the middle
+ * (every object before the pivot existed). The maths: world = T(pos) * R * S * T(-pivot). Written as three numbers so they get the same one-wire
+ * vector socket as Move and Rotate (`pivot@xyz`).
+ * Only 3D Object, Gaussian Splat, Splat from Video and Picture to Splats (and the legacy 3D Model) read it; the SDF nodes and Image to 3D do not.
+ */
+export const PIVOT_PARAMS = {
+  pivotX: { type: 'number', default: 0, min: -20, max: 20, step: 0.01, scrubSpan: 8, label: 'Pivot X', group: PIVOT_GROUP, hint: 'The point the object turns and resizes around, measured from its middle (before scale). 0, 0, 0 = the middle. Changing it here moves Move X / Y / Z too, so the object stays where it is.' },
+  pivotY: { type: 'number', default: 0, min: -20, max: 20, step: 0.01, scrubSpan: 8, label: 'Pivot Y', group: PIVOT_GROUP, hint: 'Up is positive. A standing object turns on its feet with the pivot at its lowest point.' },
+  pivotZ: { type: 'number', default: 0, min: -20, max: 20, step: 0.01, scrubSpan: 8, label: 'Pivot Z', group: PIVOT_GROUP },
+} satisfies ParamSchema;
+
+export const PIVOT_KEYS = ['pivotX', 'pivotY', 'pivotZ'] as const;
+
+export interface PivotP {
+  posX: number;
+  posY: number;
+  posZ: number;
+  objectScale: number;
+  pivotX?: number;
+  pivotY?: number;
+  pivotZ?: number;
+}
+
+type V3n = [number, number, number];
+const finite = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+
+/** R * (objectScale * pivot): how far the pivot sits from the object's middle in the world. `R` is the row-major 3x3 the node renders with. */
+export function pivotOffset(p: Pick<PivotP, 'objectScale' | 'pivotX' | 'pivotY' | 'pivotZ'>, R: ArrayLike<number>): V3n {
+  const s = Math.max(0.001, finite(p.objectScale));
+  const q = [finite(p.pivotX) * s, finite(p.pivotY) * s, finite(p.pivotZ) * s];
+  return [R[0] * q[0] + R[1] * q[1] + R[2] * q[2], R[3] * q[0] + R[4] * q[1] + R[5] * q[2], R[6] * q[0] + R[7] * q[1] + R[8] * q[2]];
+}
+
+/**
+ * Where the object's MIDDLE is in the world: Move X / Y / Z is where the pivot lands, so the middle is `pos - R S pivot`. The renderers draw an
+ * object at this position instead of at Move (pivot 0: the same numbers as before, bit for bit).
+ */
+export function pivotedPos(p: PivotP, R: ArrayLike<number>): V3n {
+  const o = pivotOffset(p, R);
+  return [p.posX - o[0], p.posY - o[1], p.posZ - o[2]];
+}
+
+/** `p` with Move replaced by `pivotedPos` (`p` itself, untouched, when the pivot is 0, 0, 0). */
+export function withPivotedPos<T extends PivotP>(p: T, R: ArrayLike<number>): T {
+  if (!finite(p.pivotX) && !finite(p.pivotY) && !finite(p.pivotZ)) return p;
+  const q = pivotedPos(p, R);
+  return { ...p, posX: q[0], posY: q[1], posZ: q[2] };
+}
+
+const numOf = (params: Record<string, unknown>, k: string, d: number): number => (typeof params[k] === 'number' ? (params[k] as number) : d);
+
+/**
+ * The edit a user makes when they MOVE THE PIVOT (type a pivot number, press Center / Bottom, drag it in the viewer): the new pivot plus the Move
+ * values that keep the object exactly where it is (turn at rest, spin ignored). The raw pivot params alone follow the formula and would make the
+ * object jump; the UI always writes this patch instead, as one undo step.
+ */
+export function pivotChangePatch(params: Record<string, unknown>, pivot: readonly number[]): Record<string, number> {
+  const R = rotationZYX(numOf(params, 'rotX', 0), numOf(params, 'rotY', 0), numOf(params, 'rotZ', 0));
+  const s = Math.max(0.001, numOf(params, 'objectScale', 1));
+  const d = [pivot[0] - numOf(params, 'pivotX', 0), pivot[1] - numOf(params, 'pivotY', 0), pivot[2] - numOf(params, 'pivotZ', 0)];
+  const w = [R[0] * d[0] + R[1] * d[1] + R[2] * d[2], R[3] * d[0] + R[4] * d[1] + R[5] * d[2], R[6] * d[0] + R[7] * d[1] + R[8] * d[2]];
+  return {
+    pivotX: pivot[0],
+    pivotY: pivot[1],
+    pivotZ: pivot[2],
+    posX: numOf(params, 'posX', 0) + w[0] * s,
+    posY: numOf(params, 'posY', 0) + w[1] * s,
+    posZ: numOf(params, 'posZ', 0) + w[2] * s,
+  };
+}
+
+/**
+ * "Move pivot" in the viewer: the pivot is dragged to the world point `w`; the object does not move. Returns the new pivot (clamped to the range
+ * of the pivot params) and the Move values that keep the object's middle where it was (`w` itself when nothing was clamped).
+ */
+export function pivotToWorldPoint(params: Record<string, unknown>, w: readonly number[], limit = 20): Record<string, number> {
+  const R = rotationZYX(numOf(params, 'rotX', 0), numOf(params, 'rotY', 0), numOf(params, 'rotZ', 0));
+  const s = Math.max(0.001, numOf(params, 'objectScale', 1));
+  const pos = [numOf(params, 'posX', 0), numOf(params, 'posY', 0), numOf(params, 'posZ', 0)];
+  const pv = [numOf(params, 'pivotX', 0), numOf(params, 'pivotY', 0), numOf(params, 'pivotZ', 0)];
+  const mul = (v: number[]): number[] => [R[0] * v[0] + R[1] * v[1] + R[2] * v[2], R[3] * v[0] + R[4] * v[1] + R[5] * v[2], R[6] * v[0] + R[7] * v[1] + R[8] * v[2]];
+  const mulT = (v: number[]): number[] => [R[0] * v[0] + R[3] * v[1] + R[6] * v[2], R[1] * v[0] + R[4] * v[1] + R[7] * v[2], R[2] * v[0] + R[5] * v[1] + R[8] * v[2]];
+  const rp = mul(pv);
+  const middle = [pos[0] - rp[0] * s, pos[1] - rp[1] * s, pos[2] - rp[2] * s];
+  const next = mulT([w[0] - middle[0], w[1] - middle[1], w[2] - middle[2]]).map((v) => Math.min(limit, Math.max(-limit, v / s)));
+  const rn = mul(next);
+  return {
+    pivotX: next[0], pivotY: next[1], pivotZ: next[2],
+    posX: middle[0] + rn[0] * s, posY: middle[1] + rn[1] * s, posZ: middle[2] + rn[2] * s,
+  };
+}
+
 export interface XformP {
   posX: number;
   posY: number;
@@ -244,6 +341,9 @@ export interface XformP {
   spinY: number;
   spinZ: number;
   spinAround?: string;
+  pivotX?: number;
+  pivotY?: number;
+  pivotZ?: number;
 }
 export interface LightP {
   lightAzimuth: number;

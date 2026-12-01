@@ -52,9 +52,17 @@ export interface ScanShot {
   depth?: string;
 }
 
+/** How a scan was taken: walking round an object (the default), or standing inside a room and looking outward. */
+export type ScanMode = 'object' | 'room';
+
 export interface ScanData {
   v: 1;
   units: 'm';
+  /**
+   * Absent or 'object' = the object scan (a dome of viewing directions round `target`). 'room' = taken from inside a room: `target.center` is
+   * where the walk started, `target.radius` and `grid` are not used for coverage (see scan-room.ts). Old scans have no mode and are objects.
+   */
+  mode?: ScanMode;
   target: ScanTarget;
   grid: { az: number; el: number };
   shots: ScanShot[];
@@ -63,6 +71,9 @@ export interface ScanData {
 }
 
 export const emptyScan = (): ScanData => ({ v: SCAN_VERSION, units: 'm', target: { center: [0, 0, 0], radius: DEFAULT_RADIUS, up: [0, 1, 0] }, grid: { ...DEFAULT_GRID }, shots: [] });
+
+/** The mode of a scan, 'object' when it does not say. */
+export const scanModeOf = (scan: Pick<ScanData, 'mode'> | null | undefined): ScanMode => (scan?.mode === 'room' ? 'room' : 'object');
 
 const num = (v: unknown, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
@@ -103,7 +114,7 @@ export function normalizeScan(raw: unknown): ScanData {
     if (typeof s.depth === 'string' && s.depth) out.depth = s.depth;
     shots.push(out);
   }
-  return { v: SCAN_VERSION, units: 'm', target: { center, radius: clamp(num(r.target.radius, DEFAULT_RADIUS), MIN_RADIUS, MAX_RADIUS), up, ...(typeof r.target.h === 'number' && Number.isFinite(r.target.h) ? { h: r.target.h } : {}) }, grid: { az, el }, shots: shots.slice(0, SCAN_MAX_SHOTS * 2), ...(typeof r.rejected === 'number' && r.rejected > 0 ? { rejected: Math.round(r.rejected) } : {}) };
+  return { v: SCAN_VERSION, units: 'm', ...(r.mode === 'room' ? { mode: 'room' as const } : {}), target: { center, radius: clamp(num(r.target.radius, DEFAULT_RADIUS), MIN_RADIUS, MAX_RADIUS), up, ...(typeof r.target.h === 'number' && Number.isFinite(r.target.h) ? { h: r.target.h } : {}) }, grid: { az, el }, shots: shots.slice(0, SCAN_MAX_SHOTS * 2), ...(typeof r.rejected === 'number' && r.rejected > 0 ? { rejected: Math.round(r.rejected) } : {}) };
 }
 
 /** Pixel size of the stored still for a camera picture of this size: the longer side at most `SCAN_MAX_SIDE`, never scaled up. */

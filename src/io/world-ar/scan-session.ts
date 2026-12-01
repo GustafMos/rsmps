@@ -8,7 +8,7 @@
  * callback (the only moment the browser's camera texture is valid) and encoded afterwards. At most `MAX_PENDING` encodes run at once;
  * when they are busy an automatic shot is skipped, never queued.
  */
-import { DEFAULT_GRID, DEFAULT_RADIUS, MAX_RADIUS, MIN_RADIUS, SCAN_MAX_SHOTS, emptyScan, intrinsicsFromProjection, type DepthMap, type ScanData, type ScanShot, type ScanTarget, encodeDepth, shrinkDepth } from '../../engine/lib/scan-data';
+import { DEFAULT_GRID, DEFAULT_RADIUS, MAX_RADIUS, MIN_RADIUS, SCAN_MAX_SHOTS, emptyScan, intrinsicsFromProjection, type DepthMap, type ScanData, type ScanMode, type ScanShot, type ScanTarget, encodeDepth, shrinkDepth } from '../../engine/lib/scan-data';
 import {
   COVERAGE_MEANING,
   PoseHistory,
@@ -28,7 +28,20 @@ import {
   type DomeMesh,
   type QualitySummary,
 } from '../../engine/lib/scan-coverage';
-import type { Vec3 } from '../../engine/lib/motion-math';
+import {
+  ROOM_MEANING,
+  buildRoomMesh,
+  roomCoverageOf,
+  roomGuidanceFor,
+  roomLine,
+  roomViewOf,
+  roomViewState,
+  roomWantsShot,
+  type RoomMesh,
+  type RoomReport,
+  type RoomViewState,
+} from '../../engine/lib/scan-room';
+import type { Quat, Vec3 } from '../../engine/lib/motion-math';
 import { project, projectionMatrix, type Lens, type XrPose } from '../../engine/lib/xr-math';
 import type { PlaceState } from './placement';
 import { hintFor } from './placement';
@@ -56,6 +69,10 @@ export interface ScanEnv {
 export type ScanPhase = 'aim' | 'setup' | 'capture';
 
 export interface ScanViewState {
+  /** 'object' walks round a thing, 'room' stands inside and looks outward (the compass guide). */
+  mode: ScanMode;
+  /** The room guide's numbers (only in the room mode, only while capturing). */
+  room: RoomViewState | null;
   phase: ScanPhase;
   auto: boolean;
   radius: number;
@@ -131,7 +148,7 @@ export class ScanSession {
   private target: ScanTarget | null = null;
   private history = new PoseHistory();
   private kept: Kept[] = [];
-  private inflight: Vec3[] = [];
+  private inflight: ScanShot[] = [];
   private rejected = 0;
   private t0 = -1;
   private lastShotAt = -1e9;
@@ -144,7 +161,9 @@ export class ScanSession {
   private pictureSize: { width: number; height: number } | null = null;
   private aspectOff = 0;
   private last: { steady: boolean; aimed: boolean; distance: number; here: Cell | null; dir: Vec3 } = { steady: false, aimed: false, distance: 0, here: null, dir: [0, 1, 0] };
-  private mesh$: DomeMesh | null = null;
+  private mesh$: DomeMesh | RoomMesh | null = null;
+  private roomReport: RoomReport | null = null;
+  private lastPose: { pos: Vec3; quat: Quat } = { pos: [0, 0, 0], quat: [0, 0, 0, 1] };
   private meshKey = '';
   private pendingDone = new Set<Promise<void>>();
   private finished = false;
@@ -155,6 +174,8 @@ export class ScanSession {
     private o: {
       env: ScanEnv;
       depth: boolean;
+      /** Default 'object'. */
+      mode?: ScanMode;
       grid?: { az: number; el: number };
       auto?: boolean;
       /**
@@ -173,6 +194,9 @@ export class ScanSession {
     if (o.auto === false) this.auto = false;
   }
 
+  get mode(): ScanMode {
+    return this.o.mode === 'room' ? 'room' : 'object';
+  }
   get radius(): number {
     return this._radius;
   }
@@ -198,21 +222,24 @@ export class ScanSession {
   /** Lock the target and begin the walk. Needs the target to be placed (the loop passes it). Returns false when there is none. */
   begin(placed: { center: Vec3; up: Vec3; h: number } | null): boolean {
     if (!placed || this.phase === 'capture') return false;
-    this.target = { center: [...placed.center] as Vec3, radius: this._radius, up: [...placed.up] as Vec3, h: placed.h };
+    // a room has no object: the "target" is only where the walk began (the radius is not used for coverage)
+    this.target = this.mode === 'room' ? { center: [...placed.center] as Vec3, radius: 1, up: [0, 1, 0], h: 0 } : { center: [...placed.center] as Vec3, radius: this._radius, up: [...placed.up] as Vec3, h: placed.h };
     this.phase = 'capture';
     this.t0 = -1;
     this.report = null;
+    this.roomReport = null;
     this.meshKey = '';
     return true;
   }
 
   /** The dome as locked at Start (null before). The phone page sends it to the computer as the scan's header. */
-  header(): Pick<ScanData, 'v' | 'units' | 'target' | 'grid'> | null {
-    return this.target ? { v: 1, units: 'm', target: this.target, grid: this.grid } : null;
+  header(): Pick<ScanData, 'v' | 'units' | 'target' | 'grid' | 'mode'> | null {
+    return this.target ? { v: 1, units: 'm', ...(this.mode === 'room' ? { mode: 'room' as const } : {}), target: this.target, grid: this.grid } : null;
   }
 
   /** The words under the buttons for the current step. */
   hint(place: PlaceState, o: { gestures: boolean; paused: boolean }): string {
+    if (this.mode === 'room') return this.roomHint(place, o);
     if (o.paused || !place.tracking || place.phase === 'searching') return hintFor(place, { gestures: o.gestures, recording: false, paused: o.paused });
     if (this.phase === 'aim' && place.phase !== 'placed') return 'Step 1: aim at the object and tap the screen' + (o.gestures ? ' (or press Place).' : '.') + ' Tap on the surface right next to it.';
     if (this.phase === 'aim') return 'Make the dome fit the object: pinch, or slide the Size strip. Lift its middle to the middle of the object with two fingers (or the Height strip). Then press Start.';
@@ -220,7 +247,20 @@ export class ScanSession {
     return this.last.here || this.kept.length ? this.guidanceLine() : 'Step 2: walk around the object, keeping it in the middle of the picture.';
   }
 
+  private roomHint(place: PlaceState, o: { gestures: boolean; paused: boolean }): string {
+    if (o.paused || !place.tracking) return hintFor(place, { gestures: o.gestures, recording: false, paused: o.paused });
+    if (this.phase === 'aim') return 'Ready. Stand near the middle of the room and press Start.';
+    if (this.notice && this.notice.until > this.nowMs) return this.notice.text;
+    return this.guidanceLine();
+  }
+
   private guidanceLine(): string {
+    if (this.mode === 'room') {
+      if (!this.target) return '';
+      if (this.kept.length + this.inflight.length >= SCAN_MAX_SHOTS) return 'The photo limit is reached. Press Done.';
+      if (this.holding) return 'Sending photos…';
+      return roomGuidanceFor({ steady: this.last.steady, report: this.roomReport ?? roomCoverageOf([]), pos: this.lastPose.pos, quat: this.lastPose.quat }).text;
+    }
     if (!this.target || !this.report) return '';
     if (this.kept.length + this.inflight.length >= SCAN_MAX_SHOTS) return 'The photo limit is reached. Press Done.';
     if (this.holding) return 'Sending photos…';
@@ -230,14 +270,16 @@ export class ScanSession {
   /** Called every camera frame by the loop. Never throws for a bad frame: an encode that fails only loses that photo. */
   frame(f: ScanFrame): void {
     this.nowMs = f.now;
-    this.placed = !!f.placed;
+    this.placed = this.mode === 'room' ? f.tracking : !!f.placed;
     const pose = f.pose;
+    this.lastPose = { pos: pose.p, quat: pose.q };
     this.history.push({ t: f.now, pos: pose.p, quat: pose.q });
     if (this.notice && this.notice.until <= f.now) this.notice = null;
     if (this.phase !== 'capture' || !this.target) return;
     const target = this.target;
     if (this.t0 < 0) this.t0 = f.now;
     if (!this.report) this.report = this.recompute();
+    if (this.mode === 'room') return this.roomFrame(f);
     const v = viewFromCentre(pose.p, target.center);
     const ndc = project(pose, f.lens, target.center);
     const aimed = isAimed(ndc);
@@ -256,10 +298,30 @@ export class ScanSession {
       if (free) take = true;
       else this.notice = { text: held ? 'Sending photos to the computer. One moment.' : this.inflight.length >= MAX_PENDING ? 'One moment: the last photos are still being saved.' : 'The photo limit is reached. Press Done.', until: f.now + 1500 };
     } else if (this.auto && free && aimed && steady && distanceOk(v.dist, target.radius) && here && f.now - this.lastShotAt >= MIN_SHOT_GAP_MS) {
-      const positions = [...this.kept.map((k) => k.shot), ...this.inflight.map((pos) => ({ pos }))];
+      const positions = [...this.kept.map((k) => k.shot), ...this.inflight];
       take = isNewViewpoint(pose.p, positions, target, this.grid, this.report.counts);
     }
     if (take) this.capture(f, v.dist);
+  }
+
+  /** The room mode's frame: the view's direction and place decide, not an object's centre. */
+  private roomFrame(f: ScanFrame): void {
+    const pose = f.pose;
+    const steady = this.history.steady();
+    this.last = { steady, aimed: true, distance: 0, here: null, dir: [0, 1, 0] };
+    if (f.paused || !f.tracking || this.finished) return;
+    const held = !!this.o.hold?.(this.inflight.length);
+    this.holding = held;
+    const free = this.inflight.length < MAX_PENDING && this.kept.length + this.inflight.length < SCAN_MAX_SHOTS && !held;
+    let take = false;
+    if (this.wantShutter) {
+      this.wantShutter = false;
+      if (free) take = true;
+      else this.notice = { text: held ? 'Sending photos to the computer. One moment.' : this.inflight.length >= MAX_PENDING ? 'One moment: the last photos are still being saved.' : 'The photo limit is reached. Press Done.', until: f.now + 1500 };
+    } else if (this.auto && free && steady && f.now - this.lastShotAt >= MIN_SHOT_GAP_MS) {
+      take = roomWantsShot(pose.p, pose.q, [...this.kept.map((k) => k.shot), ...this.inflight]);
+    }
+    if (take) this.capture(f, 0);
   }
 
   private capture(f: ScanFrame, _dist: number): void {
@@ -285,7 +347,7 @@ export class ScanSession {
       sharp: 0,
       ...(depth ? { depth: encodeDepth(shrinkDepth(depth)) } : {}),
     };
-    this.inflight.push(shot.pos);
+    this.inflight.push(shot);
     const job = this.o.env
       .encode(grab)
       .then(
@@ -308,7 +370,7 @@ export class ScanSession {
         },
       )
       .finally(() => {
-        const i = this.inflight.indexOf(shot.pos);
+        const i = this.inflight.indexOf(shot);
         if (i >= 0) this.inflight.splice(i, 1);
         this.pendingDone.delete(job);
       });
@@ -316,11 +378,13 @@ export class ScanSession {
   }
 
   private recompute(): CoverageReport {
+    if (this.mode === 'room') this.roomReport = roomCoverageOf(this.kept.map((k) => k.shot));
     return coverageOf({ target: this.target!, grid: this.grid, shots: this.kept.map((k) => k.shot) });
   }
 
   /** The dome as vertices for the painter (cached until something it shows changes). */
-  mesh(preview: { center: Vec3; up: Vec3; h: number } | null): DomeMesh | null {
+  mesh(preview: { center: Vec3; up: Vec3; h: number } | null): DomeMesh | RoomMesh | null {
+    if (this.mode === 'room') return this.roomMesh();
     const target: ScanTarget | null = this.target ?? (preview ? { center: preview.center, up: preview.up, h: preview.h, radius: this._radius } : null);
     if (!target) return null;
     const report = this.report ?? coverageOf({ target, grid: this.grid, shots: [] });
@@ -332,13 +396,35 @@ export class ScanSession {
     return this.mesh$;
   }
 
+  /** The room guide drawn round the spot the phone is at (nothing before Start). */
+  private roomMesh(): RoomMesh | null {
+    if (this.phase !== 'capture' || !this.target) return null;
+    const rep = this.roomReport ?? roomCoverageOf([]);
+    const pos = this.lastPose.pos;
+    const st = roomViewState(rep, pos, this.lastPose.quat);
+    const v = roomViewOf(this.lastPose.quat);
+    const spot = st.fresh ? null : rep.spots[st.spot - 1];
+    // round the spot's own middle, so the patches stay where they were while the phone sways a little; at a new place, round the phone
+    const c: Vec3 = spot ? [spot.pos[0], pos[1], spot.pos[2]] : [Math.round(pos[0] * 10) / 10, Math.round(pos[1] * 10) / 10, Math.round(pos[2] * 10) / 10];
+    const key = ['room', c.map((x) => x.toFixed(2)).join(','), st.level.join(''), st.up.join(''), st.down.join(''), v.band, v.seg].join('|');
+    if (key !== this.meshKey || !this.mesh$) {
+      this.meshKey = key;
+      this.mesh$ = buildRoomMesh(c, st, { band: v.band, seg: v.seg });
+    }
+    return this.mesh$ as RoomMesh;
+  }
+
   state(): ScanViewState {
+    const room = this.mode === 'room';
     const grid = this.grid;
     const r = this.report;
     const cells = r ? r.counts.map((n, i) => (!r.reachable[i] ? 0 : n === 0 ? 1 : n === 1 ? 2 : 3)) : new Array<number>(grid.az * grid.el).fill(1);
-    const coverage = r ? r.fraction : 0;
+    const rr = this.roomReport ?? (room ? roomCoverageOf([]) : null);
+    const coverage = room ? rr!.score : r ? r.fraction : 0;
     const capture = this.phase === 'capture';
     return {
+      mode: this.mode,
+      room: room && capture ? roomViewState(rr!, this.lastPose.pos, this.lastPose.quat) : null,
       phase: capture ? 'capture' : this.placed ? 'setup' : 'aim',
       auto: this.auto,
       radius: this._radius,
@@ -350,7 +436,7 @@ export class ScanSession {
       cells,
       here: this.last.here,
       guidance: capture ? (this.notice && this.notice.until > this.nowMs ? this.notice.text : this.guidanceLine()) : '',
-      line: `Coverage ${Math.round(coverage * 100)}% · ${this.kept.length} photo${this.kept.length === 1 ? '' : 's'}`,
+      line: room ? `${roomLine(rr!)} · ${this.kept.length} photo${this.kept.length === 1 ? '' : 's'}` : `Coverage ${Math.round(coverage * 100)}% · ${this.kept.length} photo${this.kept.length === 1 ? '' : 's'}`,
       flash: this.flash,
       depth: this.o.depth,
       depthShots: this.depthShots,
@@ -365,13 +451,14 @@ export class ScanSession {
 
   /** What the percentage means, for the overlay's hint. */
   static readonly meaning = COVERAGE_MEANING;
+  static readonly roomMeaning = ROOM_MEANING;
 
   /** Stop taking photos, wait for the encodes under way, and hand the result over. Safe to call twice (the second call gets the same). */
   async finish(): Promise<ScanResult> {
     this.finished = true;
     while (this.pendingDone.size) await Promise.all([...this.pendingDone]);
     const target = this.target;
-    const scan: ScanData = target ? { ...emptyScan(), target, grid: this.grid, shots: this.kept.map((k) => k.shot), ...(this.rejected ? { rejected: this.rejected } : {}) } : emptyScan();
+    const scan: ScanData = target ? { ...emptyScan(), ...(this.mode === 'room' ? { mode: 'room' as const } : {}), target, grid: this.grid, shots: this.kept.map((k) => k.shot), ...(this.rejected ? { rejected: this.rejected } : {}) } : emptyScan();
     return { scan, blobs: this.kept.flatMap((k) => (k.blob ? [k.blob] : [])), summary: qualitySummary(scan, this.rejected), rejected: this.rejected, depth: this.o.depth };
   }
 }

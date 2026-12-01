@@ -66,7 +66,7 @@ const STATUS_MS = 250;
 
 /** The words for each reason AR cannot start, plus what to do about the https certificate (the phone page is https). */
 export function supportLines(s: WorldArSupport): string[] {
-  if (s.state === 'ok') return ['This phone can do an AR scan. Press the button, then follow the advice on the screen.'];
+  if (s.state === 'ok') return ['This phone can do an AR scan of an object. Press the button, then follow the advice on the screen.', "Room scans: use this phone's own AR view for now."];
   const out = [s.message];
   if (s.state === 'insecure') out.push('AR only runs on a secure page. Open the link from the QR code (it starts with https) and accept the certificate warning once: Advanced, then Proceed.');
   if (s.state === 'no-webxr') out.push('The page was reached over https, but this browser has no WebXR (navigator.xr is missing). Use Chrome on an Android phone.');

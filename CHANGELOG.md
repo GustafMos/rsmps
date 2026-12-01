@@ -4,6 +4,16 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## Unreleased
 
+## [0.68.0] - 2026-12-01
+
+### Added
+- **Turn around point (pivot) for 3D objects and splats.** 3D Object, 3D models, Gaussian Splat, Splat from Video and Picture to Splats can turn and scale about any point instead of their middle: a door about its hinge, a room about where you stand. A **Pivot** button on the viewer handles lets you drag the point (the object stays put; a dashed line shows its middle), and the inspector has "Turn around point" with Move pivot in viewer, Center, Bottom and Reset pivot. Changing the pivot never moves the object. Pivot X/Y/Z can be wired as one bundle. Not on SDF nodes yet.
+- **Splats are handled as 3D objects.** Picture to Splats gains Move, Rotate, Spin, Scale and the viewer handles. Splat from Video now appears in the Camera section, the cameras' object lists and Show in AR. Gaussian Splat and Splat from Video get a collider for Physics (Falls / Stays put), Gaussian Splat shows its file name in its title, and all three have a How to use guide.
+- **3D Scan: scan a room.** The 3D Scan inspector offers **Scan an object** or **Scan a room**. In a room scan you stand inside and turn: a ring fills in green as each direction is photographed, with rows for ceiling and floor, then it asks for a step to a second and third spot. The readout says "Room 40% covered · 1 of 3 spots". Photos are taken automatically. A room result opens from inside the room. Room scans use the phone's own AR view; scanning over a linked phone stays object-only for now.
+
+### Fixed
+- The Infinite Zoom "How to use" text was too long for its box.
+
 ## [0.67.0] - 2026-12-01
 
 ### Added

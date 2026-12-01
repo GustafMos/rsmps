@@ -1,6 +1,6 @@
 import { defineNode } from '../../define';
 import { cameraBasis, PROJECTION_ID, simpleCamera } from '../../lib/gen-camera';
-import { applyCameraLight, GROUND_PARAMS, GROUND_WGSL, groundOn, groundUniforms, LIGHT_FROM_CAMERA_PARAM, RAY_WGSL } from '../../lib/gen-3d';
+import { applyCameraLight, GROUND_PARAMS, GROUND_WGSL, groundOn, groundUniforms, LIGHT_FROM_CAMERA_PARAM, PIVOT_PARAMS, pivotedPos, RAY_WGSL } from '../../lib/gen-3d';
 import { materialKey, materialShadowFactor, materialTextures, materialUniforms, materialWgsl } from '../../lib/gen-material';
 import { DEFORM_PARAMS, deformAnimated, deformFeatures, deformGrow, deformUniforms, deformWgsl, deformStepScale, deformAny, type DeformP } from '../../lib/gen-deform';
 import { SPIN_AROUND_PARAM, spunRotation, rgba, rotationZYX } from '../../lib/gen-common';
@@ -12,7 +12,7 @@ import type { CameraValue } from '../../types';
  * object: where the ground shadow's floor sits. Bevel only rounds the corners a little, so it is ignored (the floor ends up at most a
  * hair under the object).
  */
-function supportOf(shape: string, d: readonly number[], bevel: number): number {
+export function supportOf(shape: string, d: readonly number[], bevel: number): number {
   const [x, y, z] = [Math.abs(d[0]), Math.abs(d[1]), Math.abs(d[2])];
   const h = Math.hypot(d[0], d[2]);
   switch (shape) {
@@ -131,6 +131,7 @@ export default defineNode({
     spinY: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin Y', group: 'Rotation', hint: 'Whole turns per loop, so it loops exactly.' },
     spinZ: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin Z', group: 'Rotation', hint: 'Whole turns per loop, so it loops exactly.' },
     spinAround: SPIN_AROUND_PARAM,
+    ...PIVOT_PARAMS,
     bevel: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Edge bevel', group: 'Object', hint: '0 = perfectly sharp edges and corners. About 0.07 gives the slightly soft edge older versions had; 1 rounds the shape right off. Applies to cube, cylinder, cone, pyramid and octahedron.', visibleIf: (p) => p.shape !== 'custom' },
     lightAzimuth: { type: 'number', default: -35, min: -180, max: 180, step: 1, unit: 'deg', label: 'Light azimuth', hint: 'Left to right.', group: 'Lighting' },
     lightElevation: { type: 'number', default: 40, min: -90, max: 90, step: 1, unit: 'deg', label: 'Light height', group: 'Lighting' },
@@ -161,6 +162,7 @@ export default defineNode({
     const spinning = p.spinX !== 0 || p.spinY !== 0 || p.spinZ !== 0;
     const phase = spinning || deformAnimated(dp) ? ctx.time.phase : 0;
     const R = spunRotation(p, phase);
+    const pw = pivotedPos(p, R);
     const az = (p.lightAzimuth * Math.PI) / 180;
     const el = (p.lightElevation * Math.PI) / 180;
     const light = [Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)];
@@ -171,9 +173,9 @@ export default defineNode({
     const basis = cameraBasis(cam);
     const ground = groundOn(p);
     // the lowest point of the rotated object: world y of its local point furthest along -y
-    const lowest = ground ? p.posY - Math.max(0.001, p.objectScale) * supportOf(p.shape, [-R[3], -R[4], -R[5]], p.bevel * 0.55) : 0;
+    const lowest = ground ? pw[1] - Math.max(0.001, p.objectScale) * supportOf(p.shape, [-R[3], -R[4], -R[5]], p.bevel * 0.55) : 0;
     const uniforms = {
-      ...(ground ? groundUniforms(p, cam, { bottom: lowest, center: [p.posX, p.posY, p.posZ], radius: Math.max(0.001, p.objectScale) * (hasDf ? 1.2 + deformGrow(dp) : 1), opacity: materialShadowFactor(mat) }) : {}),
+      ...(ground ? groundUniforms(p, cam, { bottom: lowest, center: pw, radius: Math.max(0.001, p.objectScale) * (hasDf ? 1.2 + deformGrow(dp) : 1), opacity: materialShadowFactor(mat) }) : {}),
       ...(mat ? materialUniforms(mat) : {}),
       ...(hasDf ? { ...deformUniforms(dp, phase), dfGrow: deformGrow(dp), dfStepK: (deformStepScale(dp) * 0.8) / 0.9 } : {}),
         shape: SHAPES[p.shape as keyof typeof SHAPES] ?? 0,
@@ -186,7 +188,7 @@ export default defineNode({
         fovRad: (Math.min(360, Math.max(1, cam.fov)) * Math.PI) / 180,
         orthoHalf: Math.max(0.001, cam.orthoSize) / 2,
         shift: cam.shift,
-        objPos: [p.posX, p.posY, p.posZ],
+        objPos: pw,
         objScale: Math.max(0.001, p.objectScale),
         t0: [R[0], R[3], R[6]],
         t1: [R[1], R[4], R[7]],

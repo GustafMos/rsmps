@@ -269,3 +269,20 @@ describe('the dome mesh', () => {
     expect(Array.from(m.tris).every(Number.isFinite)).toBe(true);
   });
 });
+
+describe('scan mode in the data', () => {
+  it('an object scan has no mode field, an old scan loads as an object, and a room scan keeps its mode through normalising twice', () => {
+    expect('mode' in emptyScan()).toBe(false);
+    expect(normalizeScan(emptyScan()).mode).toBeUndefined();
+    expect(normalizeScan({ ...emptyScan(), mode: 'room' }).mode).toBe('room');
+    expect(normalizeScan(normalizeScan({ ...emptyScan(), mode: 'room' })).mode).toBe('room');
+    expect(normalizeScan({ ...emptyScan(), mode: 'sideways' }).mode).toBeUndefined();
+  });
+  it('the quality summary of an object scan is unchanged by the room branch, a room scan goes to the room summary', () => {
+    const obj = qualitySummary(scanOf(ring(20, 24)));
+    expect(obj.verdict.level === 'few' || obj.verdict.level === 'usable' || obj.verdict.level === 'good').toBe(true);
+    const room = qualitySummary({ ...scanOf(ring(20, 24)), mode: 'room' });
+    expect(room.rings).toBeLessThanOrEqual(3);
+    expect(room.maxGapDeg).toBe(0);
+  });
+});
