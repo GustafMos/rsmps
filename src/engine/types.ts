@@ -302,6 +302,13 @@ interface ParamBase {
   absent?: unknown;
   /** Turns a value stored by an older form of this setting into one of the current values (an on/off switch that became a choice). */
   legacy?: (raw: unknown) => unknown;
+  /**
+   * This number is the size of ONE art pixel of the node's output picture, in unit pixels, on a grid anchored at the TOP-LEFT corner
+   * (cell k covers [k*size, (k+1)*size)). The inspector then offers "Same pixel size as..." beside it: a dropdown of the nodes that give
+   * a `pixelSize` output, which makes the real wire. `{ set }` lists the other settings the node needs for this number to apply
+   * (a mode, an "On the pixel grid" switch); the dropdown sets them in the same undo step.
+   */
+  artPixel?: boolean | { set: Record<string, unknown> };
 }
 export interface NumberParam extends ParamBase {
   type: 'number';
