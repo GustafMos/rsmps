@@ -9,6 +9,7 @@ import { downloadText, nodeFileName } from '../dialogs/GroupDialogs';
 import { processSelection } from '../store/processes';
 import { bindingsOf } from '../keymap';
 import { familyMembers } from '../lib/convert';
+import { isSplatExportNode, saveSplatFile, splatExportBlocker } from '../store/splatExport';
 import { REGIONS_SETUPS, regionsSetupAvailable } from '../lib/regions-setup';
 
 export function NodeContextMenu() {
@@ -50,6 +51,17 @@ export function NodeContextMenu() {
       ? [
           { label: 'Convert to SDF Scene', onClick: () => ed.convertToSdfScene(node.id) },
           { label: 'Convert a copy to SDF Scene', onClick: () => ed.convertToSdfScene(node.id, true) },
+          { sep: true } as MenuItem,
+        ]
+      : []),
+    ...(node && isSplatExportNode(node.type) && !multi
+      ? [
+          {
+            label: 'Save splat file (.ply)',
+            icon: 'save' as const,
+            disabled: !!splatExportBlocker(app, node),
+            onClick: () => void saveSplatFile(app, node, { type: 'ply', apply: true }, () => {}, new AbortController().signal),
+          },
           { sep: true } as MenuItem,
         ]
       : []),

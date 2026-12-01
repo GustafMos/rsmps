@@ -102,6 +102,15 @@ the reason.
 **Without the desktop app.** The zip also opens directly in other tools: it holds `images/`, a COLMAP text model in `sparse/0/`, a
 `transforms.json` and a `README.txt` with copy-paste commands for COLMAP with known poses, Brush, nerfstudio and gsplat.
 
+## Saving splats as a file
+
+Gaussian Splat, Splat from Video and Picture to Splats have a **Save splat file** section in the inspector (and a "Save splat file (.ply)" item in the node's right-click menu). It writes the splats as a standard 3D Gaussian Splatting `.ply` (binary little endian, opens in most splat apps) or a compact `.splat` (32 bytes per splat, for web viewers), and downloads it. Code: `src/engine/lib/splat-export.ts` (maths and writers), `src/ui/store/splatExport.ts` (gathers the inputs), `src/ui/inspector/SplatExportPanel.tsx`.
+
+- **Apply my changes** (Gaussian Splat and Splat from Video, on by default) writes the node's fit, up axis, move, turn and scale into the positions, rotations and sizes, drops the splats the node hides (Min opacity, crop), and bakes Splat size, Opacity, exposure, saturation and tint. Off: the splats as loaded. Not baked: spin, Max splats (the file keeps every splat), the Soft / Sharp / Square look.
+- Colour that changes with the viewing angle (degree-1 spherical harmonics) is kept only when nothing turns or recolours the splats; otherwise it is left out and the panel says so. The .splat type never holds it.
+- A baked file is written y down with `comment up -y` (the trainers' convention: other apps show it upright, and this app turns it back). To load it back here at the same place, turn Fit to view off on the loading node.
+- Picture to Splats makes its splats on the GPU. The save reads the wired picture, depth and capture camera back and rebuilds the same splats on the CPU (`pictureToSplats`, a port of the picture vertex shader; a test compares its picture with the node's). A paper-thin splat (Thickness 0) is saved with a thickness of 2 percent of a cell. Opacity above 1 is saved as 1.
+
 ## What you need
 
 - The **desktop app**. The web version cannot start programs on your computer; the node says so. The command line cannot run it either.
