@@ -24,7 +24,7 @@ export function isHandheld(nav: NavigatorLike | undefined = typeof navigator !==
  * device's own, as its camera is. On a computer the node keeps its default, a phone linked by QR code.
  */
 export function motionNodeParams(type: string, handheld: boolean, params?: Record<string, unknown>): Record<string, unknown> | undefined {
-  if (!handheld || (type !== 'phone-motion' && type !== 'ar-camera')) return params;
+  if (!handheld || (type !== 'phone-motion' && type !== 'phone-link' && type !== 'ar-camera')) return params;
   return { device: 'this', ...params };
 }
 

@@ -519,7 +519,7 @@ export interface PhoneApi {
   /** Addresses a phone could use to reach this computer, best first (physical Wi-Fi, then Tailscale, then others). Offer them in a dropdown. */
   addresses(): Promise<PhoneAddress[]>;
   /** `address` = the `url` of one of `addresses()` (default: the first). The QR code always uses the protocol and port of THIS page's server. */
-  createSession(opts?: { address?: string; /** What the phone page should do: 'camera' (default), 'scan' or 'controller'. Goes into the link as `&mode=`. */ mode?: import('../phone/link-modes').PhoneMode }): Promise<PhoneSessionInfo>;
+  createSession(opts?: { address?: string; /** What the phone page should do: 'camera' (default), 'scan' or 'controller'. Goes into the link as `&mode=`. */ mode?: import('../phone/link-modes').PhoneMode; /** Phone Link: the page opens on one Start screen that sends picture and movement together. Goes into the link as `&link=1`. */ link?: boolean }): Promise<PhoneSessionInfo>;
   state(token: string): PhoneState;
   /** One plain sentence about what is happening or what to try ("Your phone reached this computer...", the firewall checklist, why it closed). */
   detail(token: string): string;

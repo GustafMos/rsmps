@@ -39,6 +39,18 @@ export function modeFromSearch(search: string): PhoneMode {
   }
 }
 
+/**
+ * Phone Link page (`&link=1`): ONE screen with a Start button that asks for camera and motion together, then sends the picture
+ * and the movement over the same link. The mode stays `camera` on the wire (the link and the hello are unchanged); only the page differs.
+ */
+export function linkPageFromSearch(search: string): boolean {
+  try {
+    return new URLSearchParams(search).get('link') === '1';
+  } catch {
+    return false;
+  }
+}
+
 export interface HelloMsg {
   type: 'hello';
   v: number;
