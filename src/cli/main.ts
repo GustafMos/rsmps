@@ -4,6 +4,7 @@
  *   rsmps render <graph.rsmps.json> [inputs...] --out <dir> [options]
  *   rsmps nodes [--json]
  *   rsmps check <graph.rsmps.json> [--plugin file.js]
+ *   rsmps mcp [--http <port>] [--app-url <url>]
  *
  * Run `rsmps --help` or see docs/CLI.md.
  */
@@ -29,6 +30,7 @@ Usage
   rsmps render <graph.rsmps.json> [inputs...] --out <dir> [options]
   rsmps check  <graph.rsmps.json> [--plugin file.js]
   rsmps nodes  [--json] [--plugin file.js]
+  rsmps mcp    [--http <port>] [--app-url <url>]    MCP server: an AI assistant builds graphs and hands back a link (docs/MCP.md)
   rsmps formats [--json]                       every output format, who writes it, and whether it works on this machine
   rsmps print-blank --out <dir> (--frames <n> | --seconds <s>) [options]   blank sheets for paper animation (--help)
 
@@ -210,6 +212,19 @@ async function cmdNodes(argv: string[]): Promise<number> {
   }
   console.log(`\n${defs.length} nodes.`);
   return 0;
+}
+
+async function cmdMcp(argv: string[]): Promise<number> {
+  const p = parseArgs(argv, { http: { value: true }, 'app-url': { value: true }, host: { value: true } });
+  const { startStdio, startHttp, DEFAULT_APP_URL } = await import('../mcp/server');
+  const opts = { appUrl: one(p, 'app-url') ?? DEFAULT_APP_URL, allowFiles: one(p, 'http') === undefined };
+  const http = one(p, 'http');
+  if (http !== undefined) {
+    const port = Number(http);
+    if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('--http needs a port number, for example: rsmps mcp --http 8787');
+    await startHttp(port, opts, one(p, 'host') ?? '127.0.0.1');
+  } else await startStdio(opts);
+  return await new Promise<number>(() => {}); // runs until the connection closes
 }
 
 async function cmdFormats(argv: string[]): Promise<number> {
@@ -405,6 +420,8 @@ export async function main(argv: string[]): Promise<number> {
         return await cmdFormats(rest);
       case 'check':
         return await cmdCheck(rest);
+      case 'mcp':
+        return await cmdMcp(rest);
       case 'print-blank':
         return await cmdPrintBlank(rest);
       case undefined:
