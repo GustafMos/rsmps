@@ -1188,6 +1188,8 @@ export interface MediaOrg {
   bins: MediaBin[];
   /** asset id -> bin id; an asset that is not listed is "Unsorted". */
   assign: Record<string, string>;
+  /** Ids of library assets that belong to this project (the media panel's "This project" list). Optional: older files have none. */
+  project?: string[];
 }
 
 export interface GraphDoc {

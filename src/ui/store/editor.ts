@@ -490,6 +490,18 @@ export class Editor {
     this.lastKey = '';
   }
 
+  /**
+   * Change the document WITHOUT an undo step: `fn` runs on the current graph and on every remembered undo / redo state, so undo and redo
+   * never take the change back. Only for bookkeeping that is not part of what the user did (the media panel's per-project file list).
+   * `fn` must be safe to run on older states too (adding ids to a list is).
+   */
+  quietEdit(fn: (g: GraphDoc) => GraphDoc): void {
+    this.past = this.past.map(fn);
+    this.future = this.future.map(fn);
+    const cur = fn(this.state.graph);
+    if (cur !== this.state.graph) this.applyGraph(cur);
+  }
+
   edit(fn: (g: GraphDoc) => GraphDoc, key?: string): void {
     try {
       const g0 = this.state.graph;
