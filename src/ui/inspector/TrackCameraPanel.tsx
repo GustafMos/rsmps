@@ -27,7 +27,7 @@ export function trackStateText(state: string, job: Pick<ProcessJob, 'state' | 'e
   if (state === 'none') return 'Not tracked yet: the clip passes through unchanged and there is no camera. Press Track to find where the camera was in every frame. It takes a few minutes and runs on this computer.';
   if (state === 'missing') return 'The stored track is gone (cleared storage, or another computer): the clip passes through unchanged. Press Track to make it again.';
   if (state === 'stale') return 'The clip before this node, or a setting that decides which frames are tracked, changed since it was tracked. The old track is still used, so it may no longer fit. Press Track again to update it; it never restarts by itself.';
-  if (state === 'done') return 'Tracked. The Camera output follows the footage. Turn on Show tracked points to see what it locked on to. Changing Adjust needs no new track.';
+  if (state === 'done') return 'Tracked. The Camera output follows the footage. Turn on Show track points to see what it locked on to. Changing Adjust needs no new track.';
   return null;
 }
 

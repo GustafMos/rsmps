@@ -2,7 +2,7 @@
 
 The **Splat from Video** node (category Generate, desktop app only) turns a clip or a photo set into a 3D Gaussian splat scene that you can
 fly through, and gives back the camera move of the original shot as a Camera output. It is a process node: until you press
-**Reconstruct** the clip passes through unchanged, so the graph keeps playing.
+**Reconstruct** the clip passes through unchanged, so the graph keeps playing. To follow only the camera of a clip (no splats, for adding 3D objects or for Blender), see [Track Camera](CAMERA_TRACK.md).
 
 ## What happens when you press Reconstruct
 

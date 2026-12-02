@@ -1,7 +1,7 @@
 /**
  * Track Camera (`track-camera`). Always: stand-in, readable failures (web build / missing add-on), the whole process with a fake desktop host
  * (frames sent at the right size and spacing, the result stored, the line on the node, a camera that moves with time and carries the floor, the
- * dots over the footage), and that Adjust / Show tracked points never need a new track.
+ * dots over the footage), and that Adjust / Show track points never need a new track.
  * The real COLMAP run on a synthetic clip with known cameras is src/engine/lib/camera-track-e2e.test.ts (opt-in).
  */
 import { describe, expect, it } from 'vitest';
@@ -145,7 +145,7 @@ describe('Track Camera', () => {
     expect(Math.hypot(c0.position[0] - c1.position[0], c0.position[2] - c1.position[2])).toBeGreaterThan(0.5);
     expect(c0.position[1]).toBeGreaterThan(1.2);
 
-    // the dots: drawn where the stored points project; with "Show tracked points" off the footage is untouched
+    // the dots: drawn where the stored points project; with "Show track points" off the footage is untouched
     const off = withParams(done, node, { showPoints: false });
     const src = (await t.engine.evaluate({ graph: done, node: clip, seconds: 0.5 })).value as ImageValue;
     const plain = (await t.engine.evaluate({ graph: off, node, seconds: 0.5 })).value as ImageValue;
@@ -169,7 +169,7 @@ describe('Track Camera', () => {
     expect(hit / tried).toBeGreaterThan(0.8);
   });
 
-  it('Adjust and Show tracked points never ask for a new track; the settings that change the frames do', async () => {
+  it('Adjust and Show track points never ask for a new track; the settings that change the frames do', async () => {
     const { t, rt, g, node } = await setup(24, 12, fakeHost({ sizes: [] }));
     const result = await rt.run(g, node);
     const done = withProcessResult(g, t.registry, node, result);

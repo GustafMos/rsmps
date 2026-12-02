@@ -4,6 +4,9 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## Unreleased
 
+### Added
+- **Track Camera node (desktop app).** Works out where the camera was in your footage, so a 3D object can stay put on the floor of the shot. Wire a clip in and press **Track** (needs the COLMAP add-on; Brush is not needed). The picture comes out as the footage, with the 3D points it locked onto drawn as dots (switch **Show track points**), and a **Camera** output follows the camera at the current time. The floor is found automatically; **Floor height**, **Turn** and **Scale** under Adjust fix it if it looks off. **Every 2nd frame** is faster for long clips. **Put a 3D object in this shot** adds a cube standing on the floor, wired to the camera and laid over the footage, in one undo step. **Save for Blender (.glb)** (button and right-click) writes the camera path and the points for Blender. See [docs/CAMERA_TRACK.md](docs/CAMERA_TRACK.md).
+
 ## [0.73.0] - 2026-12-02
 
 ### Added

@@ -8,7 +8,7 @@
  * cameras and the best-tracked sparse points are moved into this tool's frame (lib/camera-track.ts: y up, the floor found and put at y = 0, the
  * camera 1.5 above it) and stored as one small JSON. Render: the Camera output is the solved camera at the current time (frames COLMAP could not
  * place are filled in by slerp / lerp), with the user's Adjust settings (floor height, turn, scale) applied; the Picture is the footage with the
- * tracked points drawn as dots when "Show tracked points" is on.
+ * tracked points drawn as dots when "Show track points" is on.
  */
 import { defineNode } from '../../define';
 import { adjustOf, missingText, SLOW_FRAMES, solveTrack, trackCameraAt, projectTrack, type TrackRecord } from '../../lib/camera-track';
@@ -87,7 +87,7 @@ export default defineNode({
     does: 'Follows the camera in your footage, so a 3D object you add stays in place on the floor of the shot.',
     steps: [
       'Wire your clip in and press Track. It runs on this computer (the COLMAP add-on) and takes a few minutes.',
-      'Turn on Show tracked points to see what it locked on to: small dots that should stick to the scene. Then press Put a 3D object in this shot.',
+      'Turn on Show track points to see what it locked on to: small dots that should stick to the scene. Then press Put a 3D object in this shot.',
       'To use the camera in Blender, press Save for Blender and open the .glb file there.',
     ],
     needs: [{ input: 'image', hint: 'The clip to follow. The camera has to move through the scene (walking, a slider, a drone); a camera that only turns on a tripod cannot be tracked.' }],
@@ -99,7 +99,7 @@ export default defineNode({
   optionalOutputs: ['camera'],
   defaultPins: [],
   params: {
-    showPoints: { type: 'bool', default: true, label: 'Show tracked points', hint: 'Draws the points the tracker locked on to as small dots over the footage. They should stay stuck to the scene as the camera moves. If they slide around, the track is not good.' },
+    showPoints: { type: 'bool', default: true, label: 'Show track points', hint: 'Draws the points the tracker locked on to as small dots over the footage. They should stay stuck to the scene as the camera moves. If they slide around, the track is not good.' },
     everyOther: { type: 'bool', default: false, label: 'Every 2nd frame', hint: 'Tracks every other frame and fills in the frames between. Twice as fast: use it for long clips.' },
     floorHeight: { type: 'number', default: 0, min: -5, max: 5, step: 0.01, scrubSpan: 2, label: 'Floor height', group: 'Adjust', hint: 'Raise or lower the floor the 3D objects stand on. If an object floats above the ground in the footage, make this lower; if it sinks into it, make it higher.' },
     turn: { type: 'number', default: 0, min: -180, max: 180, step: 0.5, scrubSpan: 360, unit: 'deg', label: 'Turn', group: 'Adjust', hint: 'Turns the whole scene round the floor, to change which way is forward for the objects you add.' },
@@ -136,7 +136,7 @@ export default defineNode({
     required: 'always',
     auto: false,
     gpu: true,
-    // Adjust and Show tracked points are applied afterwards, when the camera is asked for: they never need a new track
+    // Adjust and Show track points are applied afterwards, when the camera is asked for: they never need a new track
     signature: (p, sigs) => `track-camera1|${stableStringify({ e: p.everyOther, m: p.maxSide, mt: p.matcher, a: p.rangeStart, b: p.rangeEnd })}|${sigs.image ?? ''}`,
     estimate: (p, project) => {
       const plan = trackPlan(p, project.duration, project.fps);

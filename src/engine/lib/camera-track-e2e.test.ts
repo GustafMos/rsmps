@@ -74,7 +74,10 @@ describe.skipIf(!ON || !COLMAP)('Track Camera with the real COLMAP on a syntheti
       });
       const seconds = (Date.now() - t0) / 1000;
       const rec = solveTrack(model.model, { fps: 24, start: 0, end: N / 24, step: 1, sent: N });
-      if (out) writeFileSync(join(out, 'track.json'), JSON.stringify(rec));
+      if (out) {
+        writeFileSync(join(out, 'track.json'), JSON.stringify(rec));
+        writeFileSync(join(out, 'model.json'), JSON.stringify(model.model)); // what COLMAP solved, as the desktop app returns it
+      }
       // truth in the tool's handedness (a mirror of the right-handed truth world: z negated), then the best similarity
       const keyIndex = rec.path.keys.map((k) => Math.round(k.seconds * 24));
       const truth = keyIndex.map((i) => synthCameraAt(i / (N - 1)));
