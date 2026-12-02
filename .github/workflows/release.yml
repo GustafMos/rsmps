@@ -1,16 +1,23 @@
 name: Release
 
-# Run manually (Actions > Release > Run workflow, on a tag) to build the desktop apps on Windows, macOS and Linux and create a DRAFT
-# GitHub Release. Nothing is published automatically.
+# Builds the desktop apps on Windows, macOS and Linux.
+# - Run manually (Actions > Release > Run workflow) to build all three and create a DRAFT GitHub Release (skipped when the
+#   version is already released; the installers then stay as downloadable workflow artifacts). Nothing is published.
+# - Also runs on pull requests that touch the desktop app or this file, as a check that all three still package. Those
+#   runs only upload the installers as artifacts; they never create a release.
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/release.yml'
 
 permissions:
   contents: read
 
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -76,6 +83,7 @@ jobs:
   draft-release:
     name: Draft GitHub Release
     needs: build
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: write
