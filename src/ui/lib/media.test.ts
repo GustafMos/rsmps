@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AssetInfo, MediaOrg, NodeInstance } from '../../engine/types';
-import { EMPTY_ORG, binOf, createBin, deleteBin, moveToBin, normalizeOrg, pruneOrg, recolorBin, renameBin, uniqueBinName } from './mediaOrg';
+import { EMPTY_ORG, addToProject, binOf, inProject, projectItems, removeFromProject, createBin, deleteBin, moveToBin, normalizeOrg, pruneOrg, recolorBin, renameBin, uniqueBinName } from './mediaOrg';
 import { NO_QUERY, buildSections, countByGroup, describeItem, filterItems, groupOf, isFiltering, sortItems, toItem, type MediaItem } from './mediaFilter';
 import { NO_SEL, clickSelect, moveSelect, pruneSel, targetsOf } from './mediaSelect';
 import { METRICS, columnsFor, layoutRows, moveCursor, orderedIds, visibleRange } from './mediaLayout';
@@ -246,5 +246,38 @@ describe('panel preferences', () => {
   it('an old "hide media panel" choice starts collapsed', () => {
     expect(loadMediaUi(store({ 'rsmps.ui.prefs': JSON.stringify({ leftOpen: false }) })).collapsed).toBe(true);
     expect(loadMediaUi(store({ 'rsmps.ui.prefs': JSON.stringify({ leftOpen: true }) })).collapsed).toBe(false);
+  });
+});
+
+describe('project file list', () => {
+  const base = { bins: [{ id: 'b1', name: 'A', color: 0 }], assign: { x: 'b1' } };
+  it('adds ids once and keeps the object when nothing is new', () => {
+    const a = addToProject(base, ['p', 'q', 'p']);
+    expect(a.project).toEqual(['p', 'q']);
+    expect(addToProject(a, ['q'])).toBe(a);
+    expect(addToProject(EMPTY_ORG, [])).toBe(EMPTY_ORG);
+  });
+  it('removes from the list and from bins; unchanged returns the same object', () => {
+    const a = addToProject(base, ['p', 'x']);
+    const r = removeFromProject(a, ['p', 'x']);
+    expect(r.project).toEqual([]);
+    expect(r.assign).toEqual({});
+    expect(removeFromProject(a, ['zzz'])).toBe(a);
+  });
+  it('belongs when listed, binned or used by a node', () => {
+    const org = addToProject(base, ['p']);
+    const usage = new Map([['u', ['n1']]]);
+    expect(['p', 'x', 'u', 'other'].map((id) => inProject(org, usage, id))).toEqual([true, true, true, false]);
+    const items = ['p', 'x', 'u', 'other'].map((id) => ({ id }));
+    expect(projectItems(items, org, usage).map((i) => i.id)).toEqual(['p', 'x', 'u']);
+  });
+  it('is pruned, normalized, and survives deleting a bin', () => {
+    const org = addToProject(base, ['p', 'gone']);
+    expect(pruneOrg(org, new Set(['p', 'x'])).project).toEqual(['p']);
+    expect(pruneOrg(org, new Set(['p', 'gone', 'x']))).toBe(org);
+    expect(deleteBin(org, 'b1').project).toEqual(['p', 'gone']);
+    expect(normalizeOrg({ bins: [], assign: {}, project: ['a', 'a', 3, 'b'] }).project).toEqual(['a', 'b']);
+    expect(normalizeOrg({ bins: [], assign: {} })).toBe(EMPTY_ORG);
+    expect(normalizeOrg({ bins: [], assign: {}, project: [] })).toBe(EMPTY_ORG);
   });
 });
