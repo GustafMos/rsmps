@@ -1,9 +1,12 @@
 import pkg from '../../package.json';
 import { isDesktop } from '../io/desktop';
-import { checkForUpdate, downloadTarget, isAllowedReleaseUrl, skipVersion, type ReleaseInfo, type UpdateResult } from '../io/updates';
+import { downloadingText, pollSelfUpdate, readyText, restartAndInstall, selfUpdateState, startSelfUpdate, waitForDownload } from '../io/selfUpdate';
+import { FUND_URL } from '../io/update-links';
+import { checkForUpdate, downloadTarget, isAllowedReleaseUrl, shouldAskForSupport, skipVersion, type ReleaseInfo, type UpdateResult } from '../io/updates';
 import type { Editor } from './store/editor';
 
 const STARTUP_DELAY_MS = 10_000;
+const THANKS_DELAY_MS = 4_000;
 
 function run(manual: boolean): Promise<UpdateResult> {
   return checkForUpdate({ fetch: (u, i) => fetch(u, i), storage: localStorage, now: Date.now, current: pkg.version, manual });
@@ -15,6 +18,12 @@ function open(url: string, store: boolean): void {
   window.open(url, '_blank', 'noopener,noreferrer');
 }
 
+/** File > Support RSMPS…: the support page in the system browser. */
+export function openSupportPage(): void {
+  window.open(FUND_URL, '_blank', 'noopener,noreferrer');
+}
+
+/** The plain notice: used where the app cannot update itself (Mac, portable Windows, other Linux packages) and as the fallback. */
 function showNotice(ed: Editor, info: ReleaseInfo): void {
   const get = downloadTarget(info);
   ed.toast(`RSMPS ${info.version} is available`, 'info', [
@@ -24,11 +33,33 @@ function showNotice(ed: Editor, info: ReleaseInfo): void {
   ]);
 }
 
+function showReady(ed: Editor, info: ReleaseInfo, version: string | null): void {
+  ed.toast(readyText(version ?? info.version), 'ok', [
+    { label: 'Restart now', run: () => void restartAndInstall() },
+    { label: "What's new", run: () => open(info.url, false) },
+  ]);
+}
+
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * A newer version exists. When this copy can update itself, download it (it installs when RSMPS closes, or on "Restart now");
+ * otherwise, or when the download cannot be done, show the plain notice.
+ */
+async function handleNewer(ed: Editor, info: ReleaseInfo, manual: boolean): Promise<void> {
+  if (!(await selfUpdateState())) return showNotice(ed, info);
+  if (manual) ed.toast(downloadingText(info.version), 'info');
+  const started = await startSelfUpdate();
+  const done = started && (await waitForDownload(pollSelfUpdate, sleep));
+  if (done && done.phase === 'ready') showReady(ed, info, done.version);
+  else showNotice(ed, info); // installers not published yet, or the download failed: the person can still get it by hand
+}
+
 /** Desktop only: ~10 s after start, at most once per 24 h, silent on any failure. Returns a cancel function. */
 export function startUpdateCheck(ed: Editor): () => void {
   if (!isDesktop() || /[?&]safe/.test(location.search)) return () => undefined;
   const t = setTimeout(() => {
-    void run(false).then((r) => r.status === 'newer' && showNotice(ed, r.info)).catch(() => undefined);
+    void run(false).then((r) => (r.status === 'newer' ? handleNewer(ed, r.info, false) : undefined)).catch(() => undefined);
   }, STARTUP_DELAY_MS);
   return () => clearTimeout(t);
 }
@@ -36,7 +67,24 @@ export function startUpdateCheck(ed: Editor): () => void {
 /** File > Check for updates…: always answers. */
 export async function checkNow(ed: Editor): Promise<void> {
   const r = await run(true).catch((): UpdateResult => ({ status: 'failed' }));
-  if (r.status === 'newer') showNotice(ed, r.info);
+  if (r.status === 'newer') await handleNewer(ed, r.info, true).catch(() => ed.toast('Could not check', 'error'));
   else if (r.status === 'latest') ed.toast('You have the latest version', 'ok');
   else ed.toast('Could not check', 'error');
+}
+
+/**
+ * Desktop only: the first time this version runs (a new install or an update), a few seconds after start, ask whether to open the
+ * support page. Waits while another box is open.
+ */
+export function startSupportPrompt(ed: Editor): () => void {
+  if (!isDesktop() || /[?&]safe/.test(location.search)) return () => undefined;
+  let timer: ReturnType<typeof setTimeout>;
+  let tries = 0;
+  const attempt = () => {
+    if (!shouldAskForSupport(localStorage, pkg.version)) return;
+    if (ed.state.dialog === null) ed.openDialog('thanks');
+    else if (++tries <= 15) timer = setTimeout(attempt, THANKS_DELAY_MS); // another box is open: wait, and give up after a minute (asked again next start)
+  };
+  timer = setTimeout(attempt, THANKS_DELAY_MS);
+  return () => clearTimeout(timer);
 }

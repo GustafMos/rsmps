@@ -4,6 +4,14 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## Unreleased
 
+## [0.73.0] - 2026-12-02
+
+### Added
+- **RSMPS updates itself on Windows and Linux.** The installed Windows app and the Linux AppImage now download a new version in the background and install it the next time you close RSMPS. When it is ready you get a note, "RSMPS X.Y.Z is ready. It installs when you close RSMPS.", with **Restart now** if you would rather do it straight away and **What's new**. File > Check for updates says "Downloading RSMPS X.Y.Z…" and then shows the same note, or "You have the latest version". The once-a-day check, "Skip this version" and the "Check for new versions on start" switch work as before.
+- **On a Mac, in the portable Windows zip and in other Linux packages** RSMPS cannot replace itself, so you still get the "RSMPS X.Y.Z is available" notice with **Get it**.
+- **Installers are now published on the GitHub Release** of every version (Windows, Mac and Linux, with checksums). They are built automatically when a new version is released.
+- **A thank-you box after each install or update** (desktop app only): "Thanks for using RSMPS X.Y.Z. RSMPS is free. One-time or monthly support keeps it going." The box "Open the support page (fund.scorpy.rip)" is ticked; **Continue** opens the page in your browser, or just carries on if you unticked it. Closing the box with Esc or the X opens nothing. It appears once per version. **File > Support RSMPS…** (and the same row in the phone menu) opens the page any time.
+
 ## [0.72.2] - 2026-12-01
 
 ### Fixed

@@ -1,8 +1,12 @@
 name: Release
 
-# Run manually (Actions > Release > Run workflow, on a tag) to build the desktop apps on Windows, macOS and Linux and create a DRAFT
-# GitHub Release. Nothing is published automatically.
+# Builds the desktop apps on Windows, macOS and Linux and attaches them to the public GitHub Release v<version> (the version in
+# package.json): the installers, SHA256SUMS.txt, and the update files the installed apps read to update themselves
+# (latest.yml, latest-linux.yml, latest-mac.yml and the .blockmap files). If that release does not exist yet it is created.
+# It runs by itself after auto-release.yml makes the release for a new version (called from there), and can be run by hand
+# (Actions > Release > Run workflow) to rebuild and re-upload the installers of the current version; files are replaced.
 on:
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -72,9 +76,11 @@ jobs:
             release/*.dmg
             release/*.AppImage
             release/*.tar.gz
+            release/*.blockmap
+            release/latest*.yml
 
-  draft-release:
-    name: Draft GitHub Release
+  publish:
+    name: Upload to the GitHub Release
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -100,18 +106,20 @@ jobs:
           node desktop/scripts/release-notes.mjs "$version" > notes.md
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Checksums
-        run: cd artifacts && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
-      - name: Create draft release
+        run: cd artifacts && sha256sum $(ls | grep -v '^SHA256SUMS.txt$') > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Create the release if it does not exist yet
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
-          if gh release view "v${VERSION}" >/dev/null 2>&1; then
-            echo "Release v${VERSION} already exists (the public source release). Installers stay as workflow artifacts."
-            exit 0
+          if ! gh release view "v${VERSION}" >/dev/null 2>&1; then
+            gh release create "v${VERSION}" \
+              --title "RSMPS ${VERSION}" \
+              --notes-file notes.md \
+              --target "${GITHUB_SHA}"
           fi
-          gh release create "v${VERSION}" artifacts/* \
-            --draft \
-            --title "RSMPS ${VERSION}" \
-            --notes-file notes.md \
-            --target "${GITHUB_SHA}"
+      - name: Upload installers and update files (replacing earlier copies)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: gh release upload "v${VERSION}" artifacts/* --clobber

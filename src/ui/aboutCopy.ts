@@ -16,5 +16,5 @@ export const ABOUT = {
   title: 'RipScorpy Media Processing Suite (RSMPS)',
   licence: 'License: MIT. The source is free.',
   source: 'https://github.com/GustafMos/rsmps',
-  updates: 'The desktop app asks GitHub once a day whether a newer version exists and sends nothing else. You can turn this off.',
+  updates: 'The desktop app asks GitHub once a day whether a newer version exists and sends nothing else. The installed Windows app and the Linux AppImage then download the update and install it when you close RSMPS; other copies just tell you. You can turn this off.',
 } as const;

@@ -11,6 +11,7 @@ import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createBackupMirror, MAX_BODY as BACKUP_MAX_BODY } from './backups.mjs';
 import { UNRESPONSIVE_DIALOG, onChildGone, onRendererGone, withSafeParam } from './crash.mjs';
+import { canSelfUpdate, initialState } from './updater-support.mjs';
 
 const SCHEME = 'app';
 const HOST = 'rsmps';
@@ -159,12 +160,41 @@ async function handleInternal(request, rel, url) {
     if (!phone) return json(unavailableInfo());
     return json(rel.endsWith('start') ? await phoneStart() : await phone.stop());
   }
+  if (rel === '/__rsmps/update' || rel.startsWith('/__rsmps/update/')) return handleUpdate(request, rel);
   if (rel === '/__rsmps/backups' || rel.startsWith('/__rsmps/backups/')) return handleBackups(request, rel, url);
   if (rel === '/__rsmps/addons' || rel.startsWith('/__rsmps/addons/')) return handleAddons(request, rel);
   if (rel === '/__rsmps/export/ffmpeg' || rel.startsWith('/__rsmps/export/ffmpeg/') || rel.startsWith('/__rsmps/export/file/')) return handleExport(request, rel, url);
   if (rel === '/__rsmps/splat-train' || rel.startsWith('/__rsmps/splat-train/')) return handleSplatTrain(request, rel, url);
   if (rel === '/__rsmps/live' || rel.startsWith('/__rsmps/live/')) return handleLive(request, rel, url);
   if (rel === '/__rsmps/hap-convert' || rel.startsWith('/__rsmps/hap-convert/')) return handleHapConvert(request, rel, url);
+  return new Response('Not found', { status: 404 });
+}
+
+// ---- self-update (desktop/updater.mjs): installed Windows app and Linux AppImage only ---------------------------------------
+
+/** @type {null | ReturnType<typeof import('./updater.mjs').createUpdater>} */
+let updater = null;
+const selfUpdatePossible = () => canSelfUpdate({ platform: process.platform, isPackaged: app.isPackaged, env: process.env, execPath: process.execPath, exists: existsSync }) && !smoke;
+
+async function loadUpdater() {
+  if (!selfUpdatePossible()) return;
+  try {
+    const mod = await import(pathToFileURL(join(app.getAppPath(), 'updater.mjs')).toString());
+    updater = mod.createUpdater({ log: (...a) => console.log('[update]', ...a) });
+  } catch (err) {
+    updater = null; // the page falls back to the plain "a new version is available" notice
+    console.warn('Self-update unavailable:', err?.message ?? err);
+  }
+}
+
+/** GET update = state; POST update/check = look for a newer version and download it; POST update/install = restart into it. */
+async function handleUpdate(request, rel) {
+  const state = () => updater?.state() ?? initialState(false);
+  if (rel === '/__rsmps/update') return request.method === 'GET' ? json(state()) : new Response('Method not allowed', { status: 405 });
+  if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+  if (!updater) return json(state());
+  if (rel === '/__rsmps/update/check') return json(await updater.check());
+  if (rel === '/__rsmps/update/install') return json({ ok: updater.install() });
   return new Response('Not found', { status: 404 });
 }
 
@@ -936,6 +966,7 @@ if (gotLock) {
     const phoneMod = devUrl ? null : await loadPhone();
     if (smokePhone && phone) phone.setSettings({ consent: 'allow' });
     if (!devUrl) await loadAddons();
+    await loadUpdater();
     if (!devUrl) registerAppProtocol();
     installSessionPolicies(session.defaultSession);
     buildMenu();

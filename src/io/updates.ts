@@ -1,14 +1,16 @@
 /**
- * Update notice (NOT an updater: nothing is downloaded or installed). The desktop app asks GitHub once a day whether a newer
+ * Update notice. The desktop app asks GitHub once a day whether a newer
  * release exists and, if so, shows a dismissible notice. Everything here is pure or takes its clock, storage and fetch as
- * arguments so it can be tested without a network. Any failure is silent for the automatic check.
+ * arguments so it can be tested without a network. Any failure is silent for the automatic check. (The installed Windows app and the Linux AppImage then download and install the
+ * update themselves: see selfUpdate.ts and desktop/updater.mjs; elsewhere this notice is all there is.)
  */
-import { DOWNLOAD_URL, LATEST_RELEASE_API, RELEASE_URL_PREFIX } from './update-links';
+import { DOWNLOAD_URL, FUND_URL, LATEST_RELEASE_API, RELEASE_URL_PREFIX } from './update-links';
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 export const KEY_LAST_CHECK = 'rsmps.update.lastCheck';
 export const KEY_SKIPPED = 'rsmps.update.skipped';
 export const KEY_ENABLED = 'rsmps.update.enabled';
+export const KEY_LAST_RUN = 'rsmps.lastRunVersion';
 
 export type Version = readonly [number, number, number];
 
@@ -157,4 +159,19 @@ export async function checkForUpdate(d: CheckDeps): Promise<UpdateResult> {
   if (cmp <= 0) return { status: 'latest' };
   if (!d.manual && isSkipped(d.storage, info.version)) return { status: 'quiet' };
   return { status: 'newer', info };
+}
+
+/* ---------------------------------------- "Thanks for using RSMPS" (after an install or update) ---------------------------------------- */
+
+/** True the first time this version runs (also on a brand-new install, where nothing is stored yet). */
+export function shouldAskForSupport(s: KV, current: string): boolean {
+  return read(s, KEY_LAST_RUN) !== current;
+}
+export function markSupportAsked(s: KV, current: string): void {
+  write(s, KEY_LAST_RUN, current);
+}
+
+/** The support page, and only it. */
+export function isFundUrl(raw: unknown): boolean {
+  return raw === FUND_URL;
 }

@@ -10,7 +10,13 @@ asar: true
 compression: normal
 npmRebuild: false
 nodeGypRebuild: false
-publish: null
+# Writes latest.yml / latest-linux.yml / latest-mac.yml, the .blockmap files and app-update.yml (where the installed app looks for
+# updates). Nothing is uploaded by electron-builder (pack.mjs passes --publish never); the Release workflow uploads the files.
+publish:
+  provider: github
+  owner: GustafMos
+  repo: rsmps
+  releaseType: release
 
 directories:
   output: ../release
