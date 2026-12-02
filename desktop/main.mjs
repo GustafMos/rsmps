@@ -165,6 +165,7 @@ async function handleInternal(request, rel, url) {
   if (rel === '/__rsmps/addons' || rel.startsWith('/__rsmps/addons/')) return handleAddons(request, rel);
   if (rel === '/__rsmps/export/ffmpeg' || rel.startsWith('/__rsmps/export/ffmpeg/') || rel.startsWith('/__rsmps/export/file/')) return handleExport(request, rel, url);
   if (rel === '/__rsmps/splat-train' || rel.startsWith('/__rsmps/splat-train/')) return handleSplatTrain(request, rel, url);
+  if (rel === '/__rsmps/camera-track' || rel.startsWith('/__rsmps/camera-track/')) return handleCameraTrack(request, rel, url);
   if (rel === '/__rsmps/live' || rel.startsWith('/__rsmps/live/')) return handleLive(request, rel, url);
   if (rel === '/__rsmps/hap-convert' || rel.startsWith('/__rsmps/hap-convert/')) return handleHapConvert(request, rel, url);
   return new Response('Not found', { status: 404 });
@@ -282,11 +283,20 @@ async function loadAddons() {
         return { colmap: colmap ? { path: colmap, gpu: !!cuda } : null, brush: await mgr.binary('brush') };
       },
     });
+    // Track Camera: COLMAP only (either build), as child processes; work folders under the app data folder
+    const cameraTrack = mod.createCameraTrackService({
+      root: join(app.getPath('userData'), 'camera-track'),
+      tools: async () => {
+        const cuda = await mgr.binary('colmap-cuda');
+        const colmap = cuda ?? (await mgr.binary('colmap'));
+        return { colmap: colmap ? { path: colmap, gpu: !!cuda } : null };
+      },
+    });
     // Go live: the page's recording of its output, re-encoded by FFmpeg and sent to an RTMP address (desktop/addons/live.mjs)
     const live = mod.createLiveService({ binary: () => mgr.binary('ffmpeg') });
     // Fast copy as HAP: a clip from Media re-encoded by FFmpeg and handed back to the page (desktop/addons/hap-convert.mjs)
     const hapConvert = mod.createHapConvertService({ tmpRoot: join(tmpdir(), 'rsmps-hap-convert'), binary: () => mgr.binary('ffmpeg') });
-    addons = { mgr, exporter, live, hapConvert, mod, splat, prep, bad, badCatalogue: bad && mod.parseCatalogue(bad.catalogue, { allowLocalHttp: true }), platformKey };
+    addons = { mgr, exporter, live, hapConvert, mod, splat, cameraTrack, prep, bad, badCatalogue: bad && mod.parseCatalogue(bad.catalogue, { allowLocalHttp: true }), platformKey };
     return addons;
   } catch (err) {
     addons = null;
@@ -508,6 +518,34 @@ async function handleSplatTrain(request, rel, url) {
     return new Response('Not found', { status: 404 });
   } catch (err) {
     if (err instanceof mod.SplatTrainError) return json({ error: err.message }, err.status);
+    return json({ error: String(err?.message ?? err) }, 500);
+  }
+}
+
+// ---- Track Camera (desktop/addons/camera-track.mjs) ------------------------------------------------------------------------------
+
+/** Same origin checks as every /__rsmps endpoint (handleInternal). Frames arrive one per request; the solved model is read back, then disposed. */
+async function handleCameraTrack(request, rel, url) {
+  if (!addons?.cameraTrack) return json({ error: 'Track Camera is not available in this build.' }, 503);
+  const { cameraTrack: svc, mod } = addons;
+  const parts = rel.split('/').slice(3); // after /__rsmps/camera-track
+  try {
+    if (parts.length === 0) return request.method === 'GET' ? json(await svc.status()) : new Response('Method not allowed', { status: 405 });
+    if (parts[0] === 'start') return request.method === 'POST' ? json(svc.create()) : new Response('Method not allowed', { status: 405 });
+    const [id, action, what] = parts;
+    if (!action) return request.method === 'GET' ? json(svc.get(id)) : new Response('Method not allowed', { status: 405 });
+    if (action === 'result' && request.method === 'GET') return new Response(svc.result(id, what), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+    if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+    if (action === 'frame') {
+      if (Number(request.headers.get('content-length') ?? 0) > SPLAT_MAX_FRAME) return json({ error: 'A frame must be at most 24 MB.' }, 413);
+      return json(svc.addFrame(id, url.searchParams.get('name') ?? '', await readBody(request)));
+    }
+    if (action === 'run') return json(svc.run(id, await readJson(request)));
+    if (action === 'cancel') return json(svc.cancel(id));
+    if (action === 'dispose') return json(await svc.dispose(id));
+    return new Response('Not found', { status: 404 });
+  } catch (err) {
+    if (err instanceof mod.CameraTrackError) return json({ error: err.message }, err.status);
     return json({ error: String(err?.message ?? err) }, 500);
   }
 }
@@ -952,6 +990,7 @@ if (gotLock) {
     addons?.live?.dispose(); // never leave an FFmpeg streaming after the app is gone
     addons?.hapConvert?.disposeAll(); // nor one converting, nor its work folders
     void addons?.splat?.disposeAll(); // kills a running COLMAP / Brush and deletes its work folder
+    void addons?.cameraTrack?.disposeAll(); // kills a running COLMAP and deletes its work folder
   });
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();
