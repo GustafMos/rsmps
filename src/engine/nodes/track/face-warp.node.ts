@@ -74,7 +74,7 @@ fn warpFace(q0: vec2f, i: i32) -> vec2f {
     q = bulge(q, eyeR, eyeD * 0.6 * rs, s * 0.85);
   } else if (u.effect == 1) {
     let m = (mL + mR) * 0.5;
-    q = bulge(q, m, max(distance(mL, mR) * 0.8, eyeD * 0.4) * rs, s * 0.85);
+    q = bulge(q, m, max(distance(mL, mR) * 1.2, eyeD * 0.5) * rs, s * 1.0);
   } else if (u.effect == 2) {
     q = bulge(q, ctr, fs * 0.85 * rs, -s * 1.1);
   } else if (u.effect == 3) {
@@ -91,7 +91,7 @@ fn warpFace(q0: vec2f, i: i32) -> vec2f {
     let d = q - nose;
     let t = length(d) / max(r, 1.0);
     if (t < 1.0) {
-      let a = s * 3.0 * bump(t);
+      let a = s * 1.9 * bump(t);
       let cs = cos(a);
       let sn = sin(a);
       q = nose + vec2f(d.x * cs - d.y * sn, d.x * sn + d.y * cs);
