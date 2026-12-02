@@ -69,6 +69,12 @@
 .rs-media__seg button:last-child { border-right: 0; }
 .rs-media__seg button:hover { background: var(--bg-3); color: var(--text); }
 .rs-media__seg button.is-on { background: var(--bg-5); color: var(--text); }
+.rs-media__scope { width: 100%; }
+.rs-media__scope button { flex: 1; height: 26px; font-size: var(--fs-sm, 12px); }
+.rs-media__scope .rs-num { color: var(--text-faint); margin-left: 3px; }
+.rs-media__cell.is-outside .rs-media__name, .rs-media__row.is-outside .rs-media__name { opacity: .6; }
+.rs-media__add { position: absolute; left: 1px; top: 1px; width: 18px; min-width: 18px; height: 18px; padding: 0; background: #000000a0; }
+.rs-media__add--row { position: static; flex: none; background: transparent; }
 .rs-media__sortlbl { color: var(--text-faint); font-size: var(--fs-xs); margin-right: 4px; }
 .rs-media__sort { flex: 1; min-width: 0; height: 24px; font-size: var(--fs-xs); }
 

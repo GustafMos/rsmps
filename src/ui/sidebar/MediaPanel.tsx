@@ -5,7 +5,7 @@ import { ASSET_MIME } from '../graph/gestures';
 import { isTypingTarget } from '../lib/drag';
 import { buildSections, countByGroup, filterItems, isFiltering, type Query, type Section } from '../lib/mediaFilter';
 import { columnsFor, layoutRows, moveCursor, orderedIds, type CursorKey } from '../lib/mediaLayout';
-import { BIN_COLORS, deleteBin, moveToBin, recolorBin, renameBin } from '../lib/mediaOrg';
+import { BIN_COLORS, addToProject, deleteBin, inProject, moveToBin, projectItems, recolorBin, removeFromProject, renameBin } from '../lib/mediaOrg';
 import { NO_SEL, clickSelect, moveSelect, pruneSel, targetsOf, type Sel } from '../lib/mediaSelect';
 import { useApp } from '../store/context';
 import { editOrg, newBin, revealNodes, setMedia, toggleSection, useMedia } from '../store/media';
@@ -26,10 +26,13 @@ interface Props {
 export function MediaPanel({ busy, pick, importFiles }: Props) {
   const app = useApp();
   const { io, ed, graphCtl } = app;
-  const items = useMediaItems();
-  const usage = useAssetUsage(items);
+  const library = useMediaItems();
+  const usage = useAssetUsage(library);
   const org = useOrg();
   const m = useMedia((s) => s);
+  const inProjectView = m.scope === 'project';
+  // "This project" lists what the project's own list, its bins and its nodes name; "All files" lists the whole library
+  const items = useMemo(() => (inProjectView ? projectItems(library, org, usage) : library), [inProjectView, library, org, usage]);
   const [sel, setSel] = useState<Sel>(NO_SEL);
   const [renamingAsset, setRenamingAsset] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
@@ -40,7 +43,7 @@ export function MediaPanel({ busy, pick, importFiles }: Props) {
   const query: Query = useMemo(() => ({ type: m.type, text: m.text, unusedOnly: m.unusedOnly }), [m.type, m.text, m.unusedOnly]);
   const filtering = isFiltering(query);
   const shown = useMemo(() => filterItems(items, query, used), [items, query, used]);
-  const sections = useMemo(() => buildSections(items, shown, org, m.view, m.sortKey, m.sortDir, filtering), [items, shown, org, m.view, m.sortKey, m.sortDir, filtering]);
+  const sections = useMemo(() => (items.length === 0 && org.bins.length === 0 ? [] : buildSections(items, shown, org, m.view, m.sortKey, m.sortDir, filtering)), [items, shown, org, m.view, m.sortKey, m.sortDir, filtering]);
   const closed = useMemo(() => new Set(m.closed), [m.closed]);
   const cols = columnsFor(m.width - 18); // minus the scrollbar and the border
   const { rows, height } = useMemo(() => layoutRows(sections, closed, cols, m.density), [sections, closed, cols, m.density]);
@@ -100,6 +103,8 @@ export function MediaPanel({ busy, pick, importFiles }: Props) {
   const nodesOf = (ids: readonly string[]) => [...new Set(ids.flatMap((id) => usage.get(id) ?? []))];
 
   const move = (ids: readonly string[], bin: string | null) => editOrg(app, (o) => moveToBin(o, ids, bin));
+  const addToThis = (ids: readonly string[]) => editOrg(app, (o) => addToProject(o, ids));
+  const takeOff = (ids: readonly string[]) => editOrg(app, (o) => removeFromProject(o, ids));
 
   const rename = async (id: string, name: string | null) => {
     setRenamingAsset(null);
@@ -113,6 +118,13 @@ export function MediaPanel({ busy, pick, importFiles }: Props) {
     const ids = ordered(targetsOf(cur, id));
     const nodes = nodesOf(ids);
     const n = ids.length;
+    const outside = ids.filter((id) => !inProject(org, usage, id));
+    const stuck = ids.filter((id) => usage.has(id));
+    const scopeItem: MenuItem[] = inProjectView
+      ? [{ label: stuck.length ? 'Remove from this project (a node uses it)' : 'Remove from this project', icon: 'close', disabled: !!stuck.length, onClick: () => takeOff(ids) }]
+      : outside.length
+        ? [{ label: n > 1 ? `Add ${outside.length} to this project` : 'Add to this project', icon: 'plus', onClick: () => addToThis(outside) }]
+        : [];
     const bins: MenuItem[] = [{ label: 'Unsorted', onClick: () => move(ids, null) }, ...org.bins.map((b) => ({ label: b.name, onClick: () => move(ids, b.id) })), { label: 'New bin…', icon: 'folderPlus', onClick: () => newBin(app, ids) }];
     setMenu({
       x,
@@ -124,6 +136,7 @@ export function MediaPanel({ busy, pick, importFiles }: Props) {
         { sep: true },
         { head: 'Move to bin' },
         ...bins,
+        ...scopeItem,
         { sep: true },
         { label: 'Remove from library…', icon: 'trash', shortcut: 'Del', onClick: () => remove(ids, true) },
       ],
@@ -168,6 +181,7 @@ export function MediaPanel({ busy, pick, importFiles }: Props) {
     },
     onAssetRenamed: (id, name) => void rename(id, name),
     onRemove: (id) => remove([id], false),
+    onAddToProject: (id) => addToThis([id]),
     onToggle: (id) => toggleSection(id),
     onSectionMenu: (s, e) => {
       e.preventDefault();
@@ -230,7 +244,13 @@ export function MediaPanel({ busy, pick, importFiles }: Props) {
   const clearFilters = () => setMedia({ type: 'all', text: '', unusedOnly: false });
 
   const empty =
-    items.length === 0 ? (
+    items.length === 0 && inProjectView && library.length > 0 ? (
+      <div className="rs-empty rs-media__empty">
+        <Icon name="image" size={24} />
+        <span>{busy ? 'Importing…' : 'Files you import here will show up in this list.'}</span>
+        <button className="rs-btn" onClick={() => setMedia({ scope: 'all' })}>Show all files</button>
+      </div>
+    ) : items.length === 0 ? (
       <div className="rs-empty rs-media__empty">
         <Icon name="image" size={24} />
         <span>{busy ? 'Importing…' : 'Drop files here or press Import'}</span>
@@ -250,6 +270,7 @@ export function MediaPanel({ busy, pick, importFiles }: Props) {
     <>
       <MediaToolbar
         total={items.length}
+        libraryTotal={library.length}
         counts={counts}
         unused={unused}
         busy={busy}
@@ -271,6 +292,7 @@ export function MediaPanel({ busy, pick, importFiles }: Props) {
         filtering={filtering}
         sel={sel}
         usage={usage}
+        isOutside={inProjectView ? undefined : (id) => !inProject(org, usage, id)}
         renamingAsset={renamingAsset}
         renamingBin={m.renamingBin}
         empty={empty}
