@@ -7,10 +7,14 @@ export const MIN_WIDTH = 200;
 export const MAX_WIDTH = 520;
 export const DEFAULT_WIDTH = 264;
 
+export type MediaScope = 'project' | 'all';
+
 export interface MediaUi {
   /** Collapsed to the slim rail. */
   collapsed: boolean;
   width: number;
+  /** Which files the panel lists: those of the open project, or everything in the library. */
+  scope: MediaScope;
   view: ViewMode;
   density: Density;
   sortKey: SortKey;
@@ -33,6 +37,7 @@ const LEGACY_PREFS_KEY = 'rsmps.ui.prefs';
 export const DEFAULTS: MediaUi = {
   collapsed: false,
   width: DEFAULT_WIDTH,
+  scope: 'project',
   view: 'bins',
   density: 'grid',
   sortKey: 'added',
@@ -47,7 +52,7 @@ export const DEFAULTS: MediaUi = {
 
 export const clampWidth = (w: number): number => Math.round(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Number.isFinite(w) ? w : DEFAULT_WIDTH)));
 
-export const PERSISTED = ['collapsed', 'width', 'view', 'density', 'sortKey', 'sortDir', 'closed'] as const;
+export const PERSISTED = ['collapsed', 'width', 'scope', 'view', 'density', 'sortKey', 'sortDir', 'closed'] as const;
 
 /** Read the saved choices; anything missing or odd falls back. The old "hide the media panel" pref (leftOpen = false) starts collapsed. */
 export function loadMediaUi(read: (k: string) => string | null): MediaUi {
@@ -67,6 +72,7 @@ export function loadMediaUi(read: (k: string) => string | null): MediaUi {
     ...DEFAULTS,
     collapsed: saved.collapsed === true,
     width: clampWidth(saved.width ?? DEFAULT_WIDTH),
+    scope: pick(saved.scope, ['project', 'all'], DEFAULTS.scope),
     view: pick(saved.view, ['bins', 'type', 'flat'], DEFAULTS.view),
     density: pick(saved.density, ['grid', 'list'], DEFAULTS.density),
     sortKey: pick(saved.sortKey, ['name', 'added', 'type', 'duration', 'size'], DEFAULTS.sortKey),
