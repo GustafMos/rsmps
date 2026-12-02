@@ -1,10 +1,10 @@
 /**
  * Every link the update notice uses, in one place.
  *
- * DOWNLOAD_URL: where "Get it" goes. Fill it in (https only) when a download page exists; until then "Get it" opens the
- * GitHub release page.
+ * DOWNLOAD_URL: where "Get it" goes: the RSMPS page on Gumroad, where the installer is (pay what you want, free is fine).
+ * Set it to null to send "Get it" to the GitHub release page instead. https only.
  */
-export const DOWNLOAD_URL: string | null = null;
+export const DOWNLOAD_URL: string | null = 'https://ripscorpy.gumroad.com/l/rsmps';
 
 /** The one URL the desktop app asks, once a day, whether a newer version exists. */
 export const LATEST_RELEASE_API = 'https://api.github.com/repos/GustafMos/rsmps/releases/latest';
