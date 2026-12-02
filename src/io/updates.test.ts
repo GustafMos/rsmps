@@ -8,7 +8,11 @@ import {
   isAllowedReleaseUrl,
   isCheckDue,
   isCheckEnabled,
+  isFundUrl,
   isSkipped,
+  KEY_LAST_RUN,
+  markSupportAsked,
+  shouldAskForSupport,
   parseLatestRelease,
   parseVersion,
   setCheckEnabled,
@@ -172,5 +176,25 @@ describe('once per day, skip and off switch (fake clock and storage)', () => {
     await checkForUpdate({ fetch: async (_u, i) => ((init = i), { ok: true, json: async () => SAMPLE }), storage: mem(), now: () => 1, current: '0.5.0' });
     expect(init?.headers).toBeUndefined();
     expect(init?.credentials).toBe('omit');
+  });
+});
+
+describe('support prompt after install or update', () => {
+  it('asks on a brand-new install, once per version', () => {
+    const s = mem();
+    expect(shouldAskForSupport(s, '0.73.0')).toBe(true);
+    markSupportAsked(s, '0.73.0');
+    expect(s.data.get(KEY_LAST_RUN)).toBe('0.73.0');
+    expect(shouldAskForSupport(s, '0.73.0')).toBe(false);
+  });
+  it('asks again after an update', () => {
+    const s = mem();
+    markSupportAsked(s, '0.73.0');
+    expect(shouldAskForSupport(s, '0.73.1')).toBe(true);
+  });
+  it('only the support page counts as the support url', () => {
+    expect(isFundUrl('https://fund.scorpy.rip')).toBe(true);
+    expect(isFundUrl('https://fund.scorpy.rip.evil.com')).toBe(false);
+    expect(isFundUrl(null)).toBe(false);
   });
 });

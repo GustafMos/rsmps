@@ -5,7 +5,7 @@ import { isDesktop } from '../../io/desktop';
 import { reloadInSafeMode } from '../safety';
 import { useApp } from '../store/context';
 import { ProjectTabs } from '../topbar/ProjectTabs';
-import { checkNow } from '../updateNotice';
+import { checkNow, openSupportPage } from '../updateNotice';
 import { showTab } from './shellStore';
 import { copyText, perfStore, performanceReport, setPerfPanel } from '../viewer/PerfOverlay';
 import { useSelector } from '../store/createStore';
@@ -83,6 +83,7 @@ export function MoreSheet() {
         <Row icon="bug" label="Report a bug" href={bugUrl} />
         <Row icon="coffee" label="Support" href="https://ko-fi.com/ripscorpy" />
         {isDesktop() && <Row icon="check" label="Check for updates…" onClick={() => void checkNow(ed)} />}
+        {isDesktop() && <Row icon="coffee" label="Support RSMPS…" hint="one-time or monthly" onClick={() => openSupportPage()} />}
       </Group>
       <Group title="Performance">
         <Row

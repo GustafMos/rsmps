@@ -87,7 +87,7 @@ function portName(def: AnyNodeDef | undefined, port: string, dir: 'in' | 'out'):
   return d?.label ?? port;
 }
 
-export type DialogId = 'export' | 'blankSheets' | 'backups' | 'about' | 'plugins' | 'presets' | 'savePreset' | 'saveNode' | 'shortcuts' | 'keymap' | 'palette' | null;
+export type DialogId = 'export' | 'blankSheets' | 'backups' | 'about' | 'plugins' | 'presets' | 'savePreset' | 'saveNode' | 'shortcuts' | 'keymap' | 'palette' | 'thanks' | null;
 
 /** A question shown in the app's own dialog (`Editor.ask`), never a browser `confirm`. */
 export interface ConfirmRequest {

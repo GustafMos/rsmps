@@ -1,11 +1,14 @@
 name: Release
 
-# Builds the desktop apps on Windows, macOS and Linux.
-# - Run manually (Actions > Release > Run workflow) to build all three and create a DRAFT GitHub Release (skipped when the
-#   version is already released; the installers then stay as downloadable workflow artifacts). Nothing is published.
-# - Also runs on pull requests that touch the desktop app or this file, as a check that all three still package. Those
-#   runs only upload the installers as artifacts; they never create a release.
+# Builds the desktop apps on Windows, macOS and Linux and attaches them to the public GitHub Release v<version> (the version in
+# package.json): the installers, SHA256SUMS.txt, and the update files the installed apps read to update themselves
+# (latest.yml, latest-linux.yml, latest-mac.yml and the .blockmap files). If that release does not exist yet it is created.
+# It runs by itself after auto-release.yml makes the release for a new version (called from there), and can be run by hand
+# (Actions > Release > Run workflow) to rebuild and re-upload the installers of the current version; files are replaced.
+# Also runs on pull requests that touch the desktop app or this file, as a check that all three still package. Those runs
+# only upload the installers as workflow artifacts; they never create or change a release.
 on:
+  workflow_call:
   workflow_dispatch:
   pull_request:
     paths:
@@ -79,11 +82,13 @@ jobs:
             release/*.dmg
             release/*.AppImage
             release/*.tar.gz
+            release/*.blockmap
+            release/latest*.yml
 
-  draft-release:
-    name: Draft GitHub Release
+  publish:
+    name: Upload to the GitHub Release
     needs: build
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -108,18 +113,20 @@ jobs:
           node desktop/scripts/release-notes.mjs "$version" > notes.md
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Checksums
-        run: cd artifacts && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
-      - name: Create draft release
+        run: cd artifacts && sha256sum $(ls | grep -v '^SHA256SUMS.txt$') > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Create the release if it does not exist yet
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
-          if gh release view "v${VERSION}" >/dev/null 2>&1; then
-            echo "Release v${VERSION} already exists (the public source release). Installers stay as workflow artifacts."
-            exit 0
+          if ! gh release view "v${VERSION}" >/dev/null 2>&1; then
+            gh release create "v${VERSION}" \
+              --title "RSMPS ${VERSION}" \
+              --notes-file notes.md \
+              --target "${GITHUB_SHA}"
           fi
-          gh release create "v${VERSION}" artifacts/* \
-            --draft \
-            --title "RSMPS ${VERSION}" \
-            --notes-file notes.md \
-            --target "${GITHUB_SHA}"
+      - name: Upload installers and update files (replacing earlier copies)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: gh release upload "v${VERSION}" artifacts/* --clobber

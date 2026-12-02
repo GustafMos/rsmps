@@ -10,6 +10,7 @@ import { PaletteStudio } from '../palette/PaletteStudio';
 import { KeymapDialog } from './KeymapDialog';
 import { ShortcutsDialog } from './ShortcutsDialog';
 import { BackupsDialog } from './BackupsDialog';
+import { ThanksDialog } from './ThanksDialog';
 import { AboutDialog } from './AboutDialog';
 import { BlankSheetsDialog } from '../scan/BlankSheetsDialog';
 import { ConfirmHost, SaveNodeDialog } from './GroupDialogs';
@@ -46,6 +47,8 @@ function DialogSwitch() {
       return <BackupsDialog />;
     case 'about':
       return <AboutDialog />;
+    case 'thanks':
+      return <ThanksDialog />;
     case 'blankSheets':
       return <BlankSheetsDialog />;
     default:

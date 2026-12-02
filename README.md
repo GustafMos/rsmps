@@ -213,10 +213,10 @@ The desktop app is the same web app in an Electron shell: it runs offline and ad
 link server, optional add-ons such as FFmpeg, backups on disk).
 
 **Get the installer on [Gumroad](https://ripscorpy.gumroad.com/l/rsmps)** (pay what you want; free is fine). When a new
-version is out, the app's **Get it** button opens that page.
+version is out on a Mac or a portable build, the app's **Get it** button opens that page.
 
-Installers are not published on GitHub; the [Releases](https://github.com/GustafMos/rsmps/releases) here are source
-releases, one per version. You can also build the app yourself from any of them:
+The same installers for Windows, macOS and Linux are also attached to every [Release](https://github.com/GustafMos/rsmps/releases)
+here (with `SHA256SUMS.txt`). You can also build the app yourself from any release:
 
 ```bash
 npm ci
@@ -226,7 +226,9 @@ npm run desktop:smoke   # starts the built app once and checks that the UI and W
 
 Builds made this way are **unsigned**, so Windows SmartScreen and macOS Gatekeeper show a one-time warning.
 
-**Update check:** the desktop app asks GitHub once a day whether a newer version exists and sends nothing else (no account, no identifiers). It only tells you; it never downloads or installs anything. Turn it off in File > About RSMPS.
+**Update check:** the desktop app asks GitHub once a day whether a newer version exists and sends nothing else (no account, no identifiers). The installed Windows app and the Linux AppImage then download the new version themselves and install it when you close RSMPS (or at once with "Restart now"); on a Mac, in the portable Windows zip and in other Linux packages it only tells you, with a link to get it. Turn the check off in File > About RSMPS.
+
+**Support:** RSMPS is free. After each install or update the app offers (ticked by default, one click to skip) to open <https://fund.scorpy.rip>, where you can give once or monthly. File > Support RSMPS… opens it any time.
 
 The desktop app does not include FFmpeg. ProRes-compatible export and video with transparency need the optional FFmpeg
 add-on (Plugins > Add-ons): it downloads FFmpeg from its official source only when you ask, or you can point the app at an

@@ -10,7 +10,7 @@ import { useApp, useEd } from '../store/context';
 import { usePanelToggles } from '../responsive/TabletDrawer';
 import { reloadInSafeMode } from '../safety';
 import { isDesktop } from '../../io/desktop';
-import { checkNow } from '../updateNotice';
+import { checkNow, openSupportPage } from '../updateNotice';
 import { addCurrent } from '../store/queue';
 import { openFeature } from '../store/features';
 import './topbar.css';
@@ -81,7 +81,12 @@ export function TopBar() {
     { label: 'About RSMPS…', onClick: () => ed.openDialog('about') },
     { label: 'Report a bug…', onClick: () => window.open(bugUrl, '_blank', 'noopener') }, // also in the menu: the top bar hides its link buttons on narrow windows
     { label: 'Support (Ko-fi)…', onClick: () => window.open('https://ko-fi.com/ripscorpy', '_blank', 'noopener') },
-    ...(isDesktop() ? [{ label: 'Check for updates…', onClick: () => void checkNow(ed) }] : []),
+    ...(isDesktop()
+      ? [
+          { label: 'Check for updates…', onClick: () => void checkNow(ed) },
+          { label: 'Support RSMPS…', onClick: () => openSupportPage() },
+        ]
+      : []),
   ];
 
   const hasSel = useEd((s) => s.selection.length > 0);
