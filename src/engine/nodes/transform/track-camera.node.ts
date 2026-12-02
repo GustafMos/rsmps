@@ -11,7 +11,7 @@
  * tracked points drawn as dots when "Show tracked points" is on.
  */
 import { defineNode } from '../../define';
-import { adjustOf, SLOW_FRAMES, solveTrack, trackCameraAt, projectTrack, type TrackRecord } from '../../lib/camera-track';
+import { adjustOf, missingText, SLOW_FRAMES, solveTrack, trackCameraAt, projectTrack, type TrackRecord } from '../../lib/camera-track';
 import { buildDotGrid, DOT_SLOTS } from '../../lib/camera-track-dots';
 import { stableStringify } from '../../lib/stable-json';
 import type { ImageValue, ProcessResult } from '../../types';
@@ -182,7 +182,7 @@ export default defineNode({
       const rec = solveTrack(out.model, { fps: job.fps, start: plan.start, end: plan.end, step: plan.step, sent: plan.sent });
       job.store.json('track', rec);
       const meta: TrackMeta & Record<string, unknown> = { tracked: rec.tracked, sent: rec.sent, error: rec.error, step: rec.step, floor: rec.floor.found, missing: rec.missing.length };
-      return { meta: { ...meta, fps: job.fps, warnings: Array.isArray(out.report.warnings) ? out.report.warnings : [] } };
+      return { meta: { ...meta, gaps: missingText(rec), fps: job.fps, warnings: Array.isArray(out.report.warnings) ? out.report.warnings : [] } };
     },
   },
   async render(ctx) {

@@ -11,6 +11,7 @@ import { processSelection } from '../store/processes';
 import { bindingsOf } from '../keymap';
 import { familyMembers } from '../lib/convert';
 import { isSplatExportNode, saveSplatFile, splatExportBlocker } from '../store/splatExport';
+import { saveTrackFile, trackBlocker, TRACK_CAMERA_TYPE } from '../store/cameraTrack';
 import { REGIONS_SETUPS, regionsSetupAvailable } from '../lib/regions-setup';
 
 export function NodeContextMenu() {
@@ -63,6 +64,12 @@ export function NodeContextMenu() {
             disabled: !!splatExportBlocker(app, node),
             onClick: () => void saveSplatFile(app, node, { type: 'ply', apply: true }, () => {}, new AbortController().signal),
           },
+          { sep: true } as MenuItem,
+        ]
+      : []),
+    ...(node?.type === TRACK_CAMERA_TYPE && !multi
+      ? [
+          { label: 'Save for Blender (.glb)', icon: 'save' as const, disabled: !!trackBlocker(app, node), onClick: () => void saveTrackFile(app, node) },
           { sep: true } as MenuItem,
         ]
       : []),
