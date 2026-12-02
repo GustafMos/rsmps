@@ -12,7 +12,7 @@ add-on works (Plugins > Official add-ons).
 1. Add **Track Camera** (search "track", "match move" or "blender") and wire your clip into **Clip**. The node says "Wire a clip, then press Track"
    until you do, then "Press Track".
 2. Press **Track** in its settings. It takes a few minutes for a short clip and runs while you keep working. The node then says
-   "250 of 300 frames tracked · error 0.4 px".
+   "250/300 frames · 0.4 px" on the node face (the panel spells it out).
 3. **Show track points** is on: small green dots on the footage are the points the tracker locked on to. They should stay stuck to the scene as
    the camera moves. If they slide around, the track is not good (see "Footage that works").
 4. Press **Put a 3D object in this shot**. One undo step adds a 3D Object (a cube) standing on the floor in view of the first frame, wires the
@@ -67,7 +67,7 @@ phone footage the difference is small, near the corners of a wide-angle lens it 
    colour, Stabilize) applies, made at most *Max side* pixels and sent to the desktop app as JPEG (quality 0.92).
 2. **COLMAP** (`desktop/addons/camera-track.mjs`): `feature_extractor` (one SIMPLE_RADIAL camera for the whole clip), `sequential_matcher`, `mapper`.
    No undistorter, no Brush. Progress is read from the program's log. Cancelling kills the whole process tree.
-3. The solved cameras and the best 3,000 sparse points (with the first and last frame that saw each) come back and are moved into this tool's frame
+3. The solved cameras and the best 3,000 sparse points, of which the 250 seen over the longest stretch of the clip are kept and drawn (with the first and last frame that saw each) come back and are moved into this tool's frame
    (`src/engine/lib/camera-track.ts`; the frame is a mirror of right-handed, see the header of `colmap.ts`):
    - **up** comes from the cameras' right axes (people hold cameras upright), as for Splat from Video;
    - **the floor** is a RANSAC plane through the points (seeded, so the same clip gives the same floor) among planes within 25 degrees of level,

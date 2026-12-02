@@ -2,7 +2,7 @@ import type { AnyNodeDef, Capability } from '../../engine/types';
 import type { Io } from '../../io/api';
 
 /** Plain-words copy for every host capability a node can require (`NodeDef.requires`). One place to edit. */
-const COPY: Record<Capability, { label: string; command: string; explain: (where: 'web' | 'packaged' | 'local') => string }> = {
+const COPY: Record<Capability, { label: string; command: string; explain: (where: 'web' | 'packaged' | 'local', nodeId?: string) => string }> = {
   'local-server': {
     label: 'Desktop app or local build',
     command: 'npm run dev:lan',
@@ -15,8 +15,11 @@ const COPY: Record<Capability, { label: string; command: string; explain: (where
   desktop: {
     label: 'Desktop app only',
     command: '',
-    explain: (where) => {
+    explain: (where, nodeId) => {
       if (where === 'packaged') return 'The add-on service did not start in this build of the app. Restart the app; if it is still missing, please report it.';
+      // Track Camera needs COLMAP only
+      const needs = nodeId === 'track-camera' ? 'COLMAP, an optional add-on' : 'COLMAP and Brush, optional add-ons';
+      if (nodeId === 'track-camera') return `This node runs a separate program on your computer (${needs}), which a web page is not allowed to do. Use the RSMPS desktop app and install the add-on in Plugins > Official add-ons.`;
       return 'This node runs separate programs on your computer (COLMAP and Brush, optional add-ons), which a web page is not allowed to do. Use the RSMPS desktop app and install the add-ons in Plugins > Official add-ons.';
     },
   },
@@ -40,5 +43,5 @@ export interface Missing {
 export function missingCapabilities(io: Io, def: AnyNodeDef | undefined): Missing[] {
   if (!def?.requires?.length) return [];
   const have = io.capabilities();
-  return def.requires.filter((c) => !have.has(c) && COPY[c]).map((c) => ({ capability: c, label: COPY[c].label, explanation: COPY[c].explain(where()), command: COPY[c].command }));
+  return def.requires.filter((c) => !have.has(c) && COPY[c]).map((c) => ({ capability: c, label: COPY[c].label, explanation: COPY[c].explain(where(), def.id), command: COPY[c].command }));
 }

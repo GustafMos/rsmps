@@ -9,7 +9,7 @@ import { isActiveJob } from '../lib/process';
 import { useApp, useDef, useEd } from '../store/context';
 import { useSelector } from '../store/createStore';
 import { processStore } from '../store/processes';
-import { putObjectInThisShot, saveTrackFile, trackBlocker } from '../store/cameraTrack';
+import { putObjectInThisShot, saveTrackFile, shotBlocker, trackBlocker } from '../store/cameraTrack';
 import { CameraObjects } from './CameraObjects';
 import { ProcessPanel } from './ProcessPanel';
 
@@ -55,6 +55,7 @@ export function TrackCameraPanel({ node }: { node: NodeInstance }) {
   const graph = useEd((s) => s.graph);
   useSelector(processStore, (s) => s.jobs); // a finished Track enables the buttons
   const blocked = trackBlocker(app, node);
+  const shotOff = shotBlocker(app, node);
   const plan = def ? trackPlan(resolveNodeParams(def, node.params) as { rangeStart: number; rangeEnd: number; everyOther: boolean }, graph.project.duration, graph.project.fps) : null;
   const slow = plan ? longClipNote(plan.sent, node.params.everyOther === true) : null;
   const extra = (
@@ -84,7 +85,7 @@ export function TrackCameraPanel({ node }: { node: NodeInstance }) {
       <div className="rs-insp__sec" data-track-use>
         <div className="rs-caps">Use the track</div>
         <div className="rs-insp__actions">
-          <button className="rs-btn rs-btn--primary" disabled={!!blocked} title={blocked ?? 'Adds a 3D Object standing on the floor, wires this camera into it and layers it over the footage. One undo step.'} onClick={() => void putObjectInThisShot(app, node)}>
+          <button className="rs-btn rs-btn--primary" disabled={!!shotOff} title={shotOff ?? 'Adds a 3D Object standing on the floor, wires this camera into it and layers it over the clean footage. One undo step.'} onClick={() => void putObjectInThisShot(app, node)}>
             <Icon name="plus" /> Put a 3D object in this shot
           </button>
           <button className="rs-btn" disabled={!!blocked} title={blocked ?? 'Saves the camera and the tracked points as a .glb file that Blender opens. Nothing leaves this device.'} onClick={() => void saveTrackFile(app, node)}>
@@ -92,7 +93,7 @@ export function TrackCameraPanel({ node }: { node: NodeInstance }) {
           </button>
         </div>
         <p className="rs-insp__hint" role="status">
-          {blocked ?? 'Put a 3D object in this shot adds a cube standing on the floor, wires this camera into it and lays it over the footage, with real wires you can see. Set Adjust (floor height, turn, scale) first: the object is placed with the values it has now. Save for Blender writes a .glb with the camera, the tracked points and the floor origin.'}
+          {shotOff ?? 'Put a 3D object in this shot adds a cube standing on the floor, wires this camera into it and lays it over the footage, with real wires you can see. Set Adjust (floor height, turn, scale) first: the object is placed with the values it has now. Save for Blender writes a .glb with the camera, the tracked points and the floor origin.'}
         </p>
       </div>
       <CameraObjects node={node} title="Objects in this shot" empty="No 3D objects yet. Press Put a 3D object in this shot, or add a 3D Object and tick it here: a camera only affects the objects wired to it." />

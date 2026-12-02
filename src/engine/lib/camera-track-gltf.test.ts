@@ -54,7 +54,7 @@ function gltfPixel(g: Glb, key: number, p: V3): [number, number] | null {
 describe('camera-track glb', () => {
   it('is a valid glTF 2.0 binary with the camera, the points and the floor origin', () => {
     const { model } = arcModel(24);
-    const rec = solveTrack(model, { fps: 24, start: 0, end: 1, step: 1, sent: 24 });
+    const rec = solveTrack(model, { fps: 24, start: 0, end: 1, step: 1, sent: 24 }, Infinity);
     const g = parseGlb(buildGltf(rec, { fileName: 'shot.glb', clipName: 'beach.mp4', adjust: NO_ADJUST }));
     expect(g.json.asset.version).toBe('2.0');
     expect(g.json.nodes.map((n: { name: string }) => n.name)).toEqual(['Tracked camera', 'Tracked points', 'Floor origin']);
@@ -82,7 +82,7 @@ describe('camera-track glb', () => {
 
   it('keys start at the clip second the range starts at', () => {
     const { model } = arcModel(10);
-    const rec = solveTrack(model, { fps: 25, start: 3, end: 5, step: 2, sent: 10 });
+    const rec = solveTrack(model, { fps: 25, start: 3, end: 5, step: 2, sent: 10 }, Infinity);
     const times = accessor(parseGlb(buildGltf(rec, { fileName: 'a.glb', adjust: NO_ADJUST })), 0);
     expect(times[0]).toBeCloseTo(3, 5);
     expect(times[1]).toBeCloseTo(3 + 2 / 25, 5);
@@ -91,7 +91,7 @@ describe('camera-track glb', () => {
   it('puts the same pixels through the glTF camera as through the COLMAP camera (the mirror frame is converted correctly)', () => {
     const { model, camera } = arcModel(24);
     for (const adjust of [NO_ADJUST, adjustOf({ turn: 37, scale: 2.3, floorHeight: 0.4 })]) {
-      const rec = solveTrack(model, { fps: 24, start: 0, end: 1, step: 1, sent: 24 });
+      const rec = solveTrack(model, { fps: 24, start: 0, end: 1, step: 1, sent: 24 }, Infinity);
       const g = parseGlb(buildGltf(rec, { fileName: 'a.glb', adjust }));
       const pts = accessor(g, g.json.meshes[0].primitives[0].attributes.POSITION);
       expect(pts.length / 3).toBe(model.points.length / 3);
@@ -129,7 +129,7 @@ describe('camera-track glb', () => {
       pts.push(R[0] * cx[0] + R[3] * cx[1] + R[6] * cx[2] + C[0], R[1] * cx[0] + R[4] * cx[1] + R[7] * cx[2] + C[1], R[2] * cx[0] + R[5] * cx[1] + R[8] * cx[2] + C[2]);
     }
     const model = { cameras: [{ id: 1, model: cam.model, width: cam.width, height: cam.height, params: cam.params }], images, points: pts, tracks: pts.map(() => 0), error: 0.3 };
-    const rec = solveTrack(model, { fps: 30, start: 0, end: 2, step: 1, sent: images.length });
+    const rec = solveTrack(model, { fps: 30, start: 0, end: 2, step: 1, sent: images.length }, Infinity);
     const g = parseGlb(buildGltf(rec, { fileName: 'arc.glb', adjust: NO_ADJUST }));
     const gp = accessor(g, g.json.meshes[0].primitives[0].attributes.POSITION);
     let worst = 0;
@@ -149,7 +149,7 @@ describe('camera-track glb', () => {
 
   it('forgetting the mirror would be wrong (guards the test itself)', () => {
     const { model, camera } = arcModel(24);
-    const rec = solveTrack(model, { fps: 24, start: 0, end: 1, step: 1, sent: 24 });
+    const rec = solveTrack(model, { fps: 24, start: 0, end: 1, step: 1, sent: 24 }, Infinity);
     const g = parseGlb(buildGltf(rec, { fileName: 'a.glb', adjust: NO_ADJUST }));
     const pts = accessor(g, g.json.meshes[0].primitives[0].attributes.POSITION);
     let worst = 0;

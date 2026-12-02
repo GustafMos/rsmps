@@ -11,7 +11,7 @@ vi.stubGlobal('localStorage', {
 const { Editor } = await import('./editor');
 const { Registry } = await import('../../engine/define');
 const { registerBuiltins } = await import('../../engine/nodes');
-const { createGraph } = await import('../../engine/graph');
+const { addNode, createGraph, connect } = await import('../../engine/graph');
 const { solveTrack } = await import('../../engine/lib/camera-track');
 const { arcModel } = await import('../../engine/lib/camera-track-testutil');
 const { buildTrackFile, putObjectInThisShot, trackBlocker } = await import('./cameraTrack');
@@ -46,17 +46,26 @@ describe('Track Camera buttons', () => {
 
   it('Put a 3D object in this shot is ONE undo step of real wires, and the stack is viewed', async () => {
     const { ed, io, id, node } = setup(true);
+    await putObjectInThisShot({ ed, io }, node()); // no clip wired: nothing happens
+    expect(ed.level.nodes).toHaveLength(1);
+    let clipId = '';
+    ed.editLevel((g) => {
+      const c = addNode(g, registry, 'solid', { x: 0, y: 0 });
+      clipId = c.node.id;
+      return connect(c.graph, registry, { node: clipId, port: 'image' }, { node: id, port: 'image' });
+    });
     const stack = await putObjectInThisShot({ ed, io }, node());
     expect(stack).toBeTruthy();
-    expect(ed.level.nodes.map((n) => n.type).sort()).toEqual(['object-3d', 'stack', 'track-camera']);
-    expect(ed.level.edges).toHaveLength(4);
+    expect(ed.level.nodes.map((n) => n.type).sort()).toEqual(['object-3d', 'solid', 'stack', 'track-camera']);
+    expect(ed.level.edges).toHaveLength(5);
+    expect(ed.level.edges.some((e) => e.from.node === id && e.from.port === 'image')).toBe(false); // the stack never gets the dots
     const obj = ed.level.nodes.find((n) => n.type === 'object-3d')!;
     expect(obj.params.posY).toBe(obj.params.objectScale);
     expect(Math.hypot(obj.params.posX as number, obj.params.posZ as number)).toBeGreaterThan(0.3); // in front of the camera, not at the origin
     expect(ed.state.viewedNodeId).toBe(stack);
     ed.undo();
-    expect(ed.level.nodes.map((n) => n.id)).toEqual([id]);
-    expect(ed.level.edges).toHaveLength(0);
+    expect(ed.level.nodes.map((n) => n.id)).toEqual([id, clipId]);
+    expect(ed.level.edges).toHaveLength(1);
   });
 
   it('Save for Blender builds a .glb with the node name and the Adjust settings', async () => {

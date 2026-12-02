@@ -25,6 +25,8 @@ import { jacobi3, rotationBetween, type Mat3 } from './splat-cloud';
 export const AUTO_CAMERA_HEIGHT = 1.5;
 /** Most sparse points kept (the best-tracked ones). */
 export const MAX_POINTS = 3000;
+/** The points kept in the stored track and drawn: the best-tracked few, so the dots do not hide the footage. */
+export const MAX_SHOWN_POINTS = 250;
 /** More frames than this make COLMAP slow: the node says so. */
 export const SLOW_FRAMES = 600;
 
@@ -193,7 +195,7 @@ const timeOfIndex = (start: number, step: number, fps: number, index: number) =>
  * The record of a solve: the stored frame (floor at y = 0, camera about `AUTO_CAMERA_HEIGHT` high), the camera keys, the points and the facts the
  * node reports. `req`: what was asked of the clip. Throws a readable Error when fewer than 2 frames were placed.
  */
-export function solveTrack(model: CameraTrackModel, req: { fps: number; start: number; end: number; step: number; sent: number }): TrackRecord {
+export function solveTrack(model: CameraTrackModel, req: { fps: number; start: number; end: number; step: number; sent: number }, maxShown = MAX_SHOWN_POINTS): TrackRecord {
   const images: ColmapImage[] = model.images.map((im, i) => ({ id: i + 1, q: im.q, t: im.t, cameraId: im.cameraId, name: im.name }));
   const used = images.filter((im) => frameIndexOf(im.name) >= 0);
   if (used.length < 2) throw new Error('COLMAP placed fewer than 2 frames: there is no camera to follow.');
@@ -256,6 +258,17 @@ export function solveTrack(model: CameraTrackModel, req: { fps: number; start: n
   }
   P = P.map((p) => [p[0] * s, p[1] * s, p[2] * s]);
   keyData = keyData.map((k) => ({ ...k, position: [k.position[0] * s, k.position[1] * s, k.position[2] * s] as V3 }));
+
+  // only the best-tracked points are kept (seen over the longest stretch of the clip): enough to read the scene, few enough not to hide it
+  if (P.length > maxShown) {
+    const span = (i: number) => Math.min(life[i * 2 + 1], 1e9) - Math.max(life[i * 2], -1e9);
+    const keep = Array.from({ length: P.length }, (_, i) => i).sort((a, b) => span(b) - span(a) || a - b).slice(0, maxShown).sort((a, b) => a - b);
+    const l2: number[] = [];
+    for (const i of keep) l2.push(life[i * 2], life[i * 2 + 1]);
+    P = keep.map((i) => P[i]);
+    life.length = 0;
+    life.push(...l2);
+  }
 
   const { fx, fy, cx, cy } = intrinsicsOfCam(cam);
   const short = Math.min(cam.width, cam.height);

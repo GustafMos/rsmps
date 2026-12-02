@@ -18,12 +18,23 @@ export interface ShotSetup {
   stackId: string;
 }
 
-/** The Stack Layers node the track's picture already feeds, if any. */
+/** The output that feeds the track's Clip input (the clean footage, without the track dots), or null when nothing is wired. */
+export function clipSource(g: GraphDoc, trackId: string): { node: string; port: string } | null {
+  const e = g.edges.find((x) => x.to.node === trackId && x.to.port === 'image');
+  return e ? { node: e.from.node, port: e.from.port } : null;
+}
+
+export const NO_CLIP = 'Wire a clip into Track Camera first: the footage under the object comes from it.';
+
+/** The Stack Layers node this track's clean footage already feeds (and that holds one of its objects), if any. */
 function stackOf(g: GraphDoc, registry: Registry, trackId: string): NodeInstance | null {
+  const clip = clipSource(g, trackId);
+  if (!clip) return null;
+  const objs = new Set(g.edges.filter((e) => e.from.node === trackId && e.from.port === 'camera').map((e) => e.to.node));
   for (const e of g.edges) {
-    if (e.from.node !== trackId || e.from.port !== 'image' || e.to.port !== 'images') continue;
+    if (e.from.node !== clip.node || e.from.port !== clip.port || e.to.port !== 'images') continue;
     const n = g.nodes.find((x) => x.id === e.to.node);
-    if (n && defOf(registry, n)?.id === 'stack') return n;
+    if (n && defOf(registry, n)?.id === 'stack' && g.edges.some((x) => x.to.node === n.id && objs.has(x.from.node))) return n;
   }
   return null;
 }
@@ -34,6 +45,8 @@ function stackOf(g: GraphDoc, registry: Registry, trackId: string): NodeInstance
 export function putObjectInShot(g: GraphDoc, registry: Registry, trackId: string, spot: { x: number; z: number }): ShotSetup {
   const track = g.nodes.find((n) => n.id === trackId);
   if (!track || track.type !== TRACK_CAMERA_ID) throw new Error('Select a Track Camera node first.');
+  const clip = clipSource(g, trackId);
+  if (!clip) throw new Error(NO_CLIP);
   let next = g;
   const s = SHOT_OBJECT_SCALE;
   // the object sits to the right of the track; a stack, if new, further right
@@ -50,21 +63,22 @@ export function putObjectInShot(g: GraphDoc, registry: Registry, trackId: string
   });
   next = obj.graph;
   next = connect(next, registry, { node: track.id, port: 'camera' }, { node: obj.node.id, port: 'camera' });
-  next = connect(next, registry, { node: track.id, port: 'image' }, { node: obj.node.id, port: 'size' });
+  next = connect(next, registry, clip, { node: obj.node.id, port: 'size' });
   let stack = stackOf(next, registry, trackId);
   if (!stack) {
     const made = addNode(next, registry, 'stack', { x: track.x + 700, y: track.y });
     next = made.graph;
     stack = made.node;
     // wire order is layer order: the footage first (the bottom layer and the size), then the object on top
-    next = connect(next, registry, { node: track.id, port: 'image' }, { node: stack.id, port: 'images' });
+    next = connect(next, registry, clip, { node: stack.id, port: 'images' });
   }
   next = connect(next, registry, { node: obj.node.id, port: 'image' }, { node: stack.id, port: 'images' });
   return { graph: next, objectId: obj.node.id, stackId: stack.id };
 }
 
 /** Why the one-step set-up cannot run now, in plain words (null = it can). */
-export function shotSetupBlocker(tracked: boolean): string | null {
+export function shotSetupBlocker(tracked: boolean, clipWired = true): string | null {
+  if (!clipWired) return NO_CLIP;
   return tracked ? null : 'Press Track first: there is no solved camera to put an object in yet.';
 }
 

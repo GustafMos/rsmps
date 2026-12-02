@@ -27,6 +27,11 @@ export function trackBlocker(app: Ctx, node: NodeInstance): string | null {
   return shotSetupBlocker(!!trackItem(app, node));
 }
 
+/** Same, for the one-step set-up, which also needs a clip wired in (the clean footage goes under the object). */
+export function shotBlocker(app: Ctx, node: NodeInstance): string | null {
+  return shotSetupBlocker(!!trackItem(app, node), app.ed.level.edges.some((e) => e.to.node === node.id && e.to.port === 'image'));
+}
+
 /** The stored solve of a node. Throws a plain Error when it is missing. */
 export async function loadTrackRecord(app: Ctx, node: NodeInstance): Promise<TrackRecord> {
   const item = trackItem(app, node);
@@ -78,7 +83,7 @@ export async function saveTrackFile(app: Ctx, node: NodeInstance): Promise<Built
 export async function putObjectInThisShot(app: Ctx, node: NodeInstance): Promise<string | null> {
   const { ed } = app;
   try {
-    const blocked = trackBlocker(app, node);
+    const blocked = shotBlocker(app, node);
     if (blocked) throw new Error(blocked);
     const rec = await loadTrackRecord(app, node);
     const spot = floorSpotAt(rec, adjustFor(app, node), rec.path.keys[0].seconds);

@@ -118,7 +118,7 @@ describe('Track Camera', () => {
     const n = done.nodes.find((x) => x.id === node)!;
     const def = t.registry.get('track-camera')!;
     const params = Object.fromEntries(Object.entries(def.params).map(([k, p]) => [k, n.params[k] ?? (p as { default: unknown }).default]));
-    expect(def.summary!(params as never, new Set(['image']))).toBe('20 of 24 frames tracked · error 0.4 px');
+    expect(def.summary!(params as never, new Set(['image']))).toBe('20/24 frames · 0.4 px');
   });
 
   it('every 2nd frame sends half the frames, from the chosen part of the clip', async () => {

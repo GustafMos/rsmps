@@ -64,7 +64,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
         if (d.z > 0.5) {
           let dist = distance(px, d.xy);
           fill = max(fill, clamp(u.radius + 0.5 - dist, 0.0, 1.0));
-          ring = max(ring, clamp(u.radius + 1.6 - dist, 0.0, 1.0));
+          ring = max(ring, clamp(u.radius + 1.3 - dist, 0.0, 1.0));
         }
       }
     }
@@ -126,7 +126,7 @@ export default defineNode({
     if (wired && !wired.has('image')) return 'Wire a clip, then press Track';
     const m = metaOf(p.tracked);
     if (!m) return 'Press Track';
-    return `${m.tracked} of ${m.sent} frames tracked${m.step > 1 ? ' (every 2nd)' : ''} · error ${m.error.toFixed(1)} px`;
+    return `${m.tracked}/${m.sent} frames · ${m.error.toFixed(1)} px`;
   },
   process: {
     title: 'Track',
@@ -201,7 +201,7 @@ export default defineNode({
     const camera = wantCamera ? trackCameraAt(rec, adj, seconds) : null;
     if (!p.showPoints) return { image: src, camera };
     const short = Math.min(src.width, src.height);
-    const radius = Math.max(1.8, short * 0.0032);
+    const radius = Math.max(1.5, short * 0.0028);
     const grid = buildDotGrid(projectTrack(rec, adj, seconds, src.width, src.height), src.width, src.height, radius + 2);
     if (!grid.placed) return { image: src, camera };
     const dots = ctx.gpu.dataTexture(grid.data, grid.width, grid.height);

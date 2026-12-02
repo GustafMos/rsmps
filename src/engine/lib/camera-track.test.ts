@@ -10,7 +10,7 @@ const adjusted = [NO_ADJUST, adjustOf({ turn: -50, scale: 0.7, floorHeight: -0.3
 describe('solveTrack: floor, size, frame', () => {
   it('finds the floor, puts it at y = 0 and sizes the scene so the camera is 1.5 above it', () => {
     const { model } = arcModel(24);
-    const rec = solveTrack(model, REQ);
+    const rec = solveTrack(model, REQ, Infinity);
     expect(rec.floor.found).toBe(true);
     expect(rec.tracked).toBe(24);
     expect(rec.error).toBe(0.4);
@@ -29,7 +29,7 @@ describe('solveTrack: floor, size, frame', () => {
 
   it('the camera looks level and upright, with the floor below it', () => {
     const { model } = arcModel(24);
-    const rec = solveTrack(model, REQ);
+    const rec = solveTrack(model, REQ, Infinity);
     const cam = trackCameraAt(rec, NO_ADJUST, 0.5)!;
     expect(cam.ground).toBe(0);
     expect(cam.projection).toBe('perspective');
@@ -54,19 +54,31 @@ describe('solveTrack: floor, size, frame', () => {
     expect(findFloor(pts.slice(0, 1800), cams)).toBeNull(); // the wall alone
   });
 
+  it('keeps only the best-tracked 250 points, so the dots do not hide the footage', () => {
+    const { model } = arcModel(24, { floorPoints: 900 });
+    // the first 100 points are seen over the whole clip, the rest only briefly
+    model.tracks = [];
+    for (let i = 0; i < model.points.length / 3; i++) model.tracks.push(0, i < 100 ? 11 : 1);
+    const rec = solveTrack(model, REQ);
+    expect(rec.points.length / 3).toBe(250);
+    expect(rec.life.length).toBe(500);
+    const long = rec.life.filter((_, i) => i % 2 === 1).filter((v) => v > REQ.end * 0.4).length;
+    expect(long).toBeGreaterThanOrEqual(100);
+  });
+
   it('reports no floor when the points have no level plane, and still puts the lowest points near y = 0', () => {
     const rand = lcg(5);
     const { model } = arcModel(12, { floorPoints: 0 });
     model.points = [];
     model.tracks = [];
     for (let i = 0; i < 400; i++) model.points.push((rand() - 0.5) * 4, 1.5 - rand() * 2, (rand() - 0.5) * 4);
-    const rec = solveTrack(model, { ...REQ, sent: 12 });
+    const rec = solveTrack(model, { ...REQ, sent: 12 }, Infinity);
     expect(rec.floor.found).toBe(false);
   });
 
   it('tracked frames with gaps: reports the seconds that failed and interpolates across them', () => {
     const { model } = arcModel(24, { skip: (i) => i >= 8 && i <= 11 });
-    const rec = solveTrack(model, REQ);
+    const rec = solveTrack(model, REQ, Infinity);
     expect(rec.tracked).toBe(20);
     expect(rec.sent).toBe(24);
     expect(rec.missing).toHaveLength(1);
@@ -84,7 +96,7 @@ describe('solveTrack: floor, size, frame', () => {
 
   it('every 2nd frame: keys sit 2 frames apart, the frame between is lerped and slerped', () => {
     const { model } = arcModel(12);
-    const rec = solveTrack(model, { fps: 24, start: 2, end: 3, step: 2, sent: 12 });
+    const rec = solveTrack(model, { fps: 24, start: 2, end: 3, step: 2, sent: 12 }, Infinity);
     expect(rec.path.keys[0].seconds).toBeCloseTo(2, 6);
     expect(rec.path.keys[1].seconds).toBeCloseTo(2 + 2 / 24, 6);
     expect(trackSummary(rec)).toContain('(every 2nd)');
@@ -105,7 +117,7 @@ describe('solveTrack: floor, size, frame', () => {
 
 describe('the camera and the dots agree with COLMAP', () => {
   const { model, camera } = arcModel(24);
-  const rec = solveTrack(model, REQ);
+  const rec = solveTrack(model, REQ, Infinity);
 
   it('dots land where COLMAP projects the points (any Adjust: camera and points move together)', () => {
     for (const adj of adjusted) {
@@ -152,7 +164,7 @@ describe('the camera and the dots agree with COLMAP', () => {
 
   it('applies the lens (k) to the dots', () => {
     const { model: m2, camera: c2 } = arcModel(8, { k: -0.08 });
-    const r2 = solveTrack(m2, { ...REQ, sent: 8 });
+    const r2 = solveTrack(m2, { ...REQ, sent: 8 }, Infinity);
     expect(r2.k).toBeCloseTo(-0.08, 6);
     const dots = projectTrack(r2, NO_ADJUST, 3 / 24, SIZE.width, SIZE.height);
     let worst = 0;
@@ -174,7 +186,7 @@ describe('the camera and the dots agree with COLMAP', () => {
     const m = arcModel(24, { floorPoints: 50 }).model;
     m.tracks = [];
     for (let i = 0; i < m.points.length / 3; i++) m.tracks.push(i === 0 ? 6 : 0, i === 0 ? 9 : 23);
-    const r = solveTrack(m, REQ);
+    const r = solveTrack(m, REQ, Infinity);
     const at = (s: number) => projectTrack(r, NO_ADJUST, s, SIZE.width, SIZE.height);
     expect(Number.isNaN(at(2 / 24)[0])).toBe(true);
     expect(Number.isNaN(at(8 / 24)[0])).toBe(false);
