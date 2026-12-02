@@ -15,6 +15,7 @@ export interface ListActions {
   onAssetDrag: (id: string, e: DragEvent) => void;
   onAssetRenamed: (id: string, name: string | null) => void;
   onRemove: (id: string) => void;
+  onAddToProject: (id: string) => void;
   onToggle: (sectionId: string) => void;
   onSectionMenu: (s: Section, e: MouseEvent) => void;
   onBinRenamed: (binId: string, name: string | null) => void;
@@ -34,6 +35,8 @@ interface Props extends ListActions {
   filtering: boolean;
   sel: Sel;
   usage: ReadonlyMap<string, readonly string[]>;
+  /** In the All files view: true for a file that is not in this project (it gets an add button). */
+  isOutside?: (id: string) => boolean;
   renamingAsset: string | null;
   renamingBin: string | null;
   empty: ReactNode;
@@ -176,6 +179,8 @@ export function BinList(p: Props) {
                     onDragStart: (e) => p.onAssetDrag(item.id, e),
                     onRenamed: (name) => p.onAssetRenamed(item.id, name),
                     onRemove: () => p.onRemove(item.id),
+                    outside: p.isOutside?.(item.id) ?? false,
+                    onAdd: () => p.onAddToProject(item.id),
                   };
                   return p.density === 'grid' ? <AssetCell key={item.id} {...props} /> : <AssetRow key={item.id} {...props} />;
                 })}
