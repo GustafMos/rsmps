@@ -11,6 +11,8 @@ const VIEWS: { id: ViewMode; label: string; tip: string }[] = [
 
 interface Props {
   total: number;
+  /** Everything in the library (the "All files" count). */
+  libraryTotal: number;
   counts: Record<TypeGroup, number>;
   unused: number;
   busy: boolean;
@@ -21,11 +23,11 @@ interface Props {
   onFocusList: () => void;
 }
 
-export function MediaToolbar({ total, counts, unused, busy, onImport, onNewBin, selected, searchRef, onFocusList }: Props) {
+export function MediaToolbar({ total, libraryTotal, counts, unused, busy, onImport, onNewBin, selected, searchRef, onFocusList }: Props) {
   const m = useMedia((s) => s);
   return (
     <>
-      <header className="rs-side__head" title="The media library is shared by all project tabs; bins belong to this project">
+      <header className="rs-side__head" title="Files are shared by all project tabs. This project shows the ones that belong to the project you have open.">
         <span className="rs-caps">Media</span>
         <span className="rs-side__count rs-num">{total}</span>
         <button className="rs-btn rs-btn--icon rs-btn--ghost" title="Import files" aria-label="Import files" onClick={onImport} disabled={busy}>
@@ -36,6 +38,14 @@ export function MediaToolbar({ total, counts, unused, busy, onImport, onNewBin, 
         </button>
       </header>
       <div className="rs-media__tools">
+        <div className="rs-media__seg rs-media__scope" role="group" aria-label="Which files to show">
+          <button className={m.scope === 'project' ? 'is-on' : ''} aria-pressed={m.scope === 'project'} title="Only the files of the project you have open" onClick={() => setMedia({ scope: 'project' })}>
+            This project
+          </button>
+          <button className={m.scope === 'all' ? 'is-on' : ''} aria-pressed={m.scope === 'all'} title="Every file you have imported, in any project" onClick={() => setMedia({ scope: 'all' })}>
+            All files <span className="rs-num">{libraryTotal}</span>
+          </button>
+        </div>
         <div className="rs-media__search">
           <Icon name="search" size={13} />
           <input

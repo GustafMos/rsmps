@@ -18,6 +18,9 @@ export interface AssetProps {
   onDragStart: (e: DragEvent) => void;
   onRenamed: (name: string | null) => void;
   onRemove: () => void;
+  /** Not part of this project (All files view): shows a small add button. */
+  outside: boolean;
+  onAdd: () => void;
 }
 
 const useText = (n: number) => `Used by ${n} node${n === 1 ? '' : 's'} in this project`;
@@ -40,8 +43,13 @@ function common(p: AssetProps) {
 export function AssetCell(p: AssetProps) {
   const { item } = p;
   return (
-    <div {...common(p)} className={`rs-media__cell${p.selected ? ' is-sel' : ''}${p.cursor ? ' is-cursor' : ''}`}>
+    <div {...common(p)} className={`rs-media__cell${p.outside ? ' is-outside' : ''}${p.selected ? ' is-sel' : ''}${p.cursor ? ' is-cursor' : ''}`}>
       <MediaThumb item={item} size={60} />
+      {p.outside && (
+        <button className="rs-media__add rs-btn rs-btn--icon rs-btn--ghost" title="Add to this project" aria-label={`Add ${item.name} to this project`} onClick={(e) => { e.stopPropagation(); p.onAdd(); }}>
+          <Icon name="plus" size={11} />
+        </button>
+      )}
       {p.uses > 0 && (
         <span className="rs-media__use rs-num" title={useText(p.uses)}>
           {p.uses}
@@ -59,7 +67,7 @@ export function AssetCell(p: AssetProps) {
 export function AssetRow(p: AssetProps) {
   const { item } = p;
   return (
-    <div {...common(p)} className={`rs-media__row${p.selected ? ' is-sel' : ''}${p.cursor ? ' is-cursor' : ''}`}>
+    <div {...common(p)} className={`rs-media__row${p.outside ? ' is-outside' : ''}${p.selected ? ' is-sel' : ''}${p.cursor ? ' is-cursor' : ''}`}>
       <MediaThumb item={item} size={24} />
       {p.renaming ? <RenameField value={item.name} label="Asset name" onDone={p.onRenamed} /> : <span className="rs-media__name">{item.name}</span>}
       {p.uses > 0 && (
@@ -71,6 +79,11 @@ export function AssetRow(p: AssetProps) {
       <span className="rs-media__type" title={groupLabel(item.group)}>
         <Icon name={GROUP_ICON[item.group]} size={12} />
       </span>
+      {p.outside && (
+        <button className="rs-media__add rs-media__add--row rs-btn rs-btn--icon rs-btn--ghost" title="Add to this project" aria-label={`Add ${item.name} to this project`} onClick={(e) => { e.stopPropagation(); p.onAdd(); }}>
+          <Icon name="plus" size={11} />
+        </button>
+      )}
       <button className="rs-media__rm rs-btn rs-btn--icon rs-btn--ghost" title="Remove from library" aria-label={`Remove ${item.name} from library`} onClick={(e) => { e.stopPropagation(); p.onRemove(); }}>
         <Icon name="close" size={11} />
       </button>
