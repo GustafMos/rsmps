@@ -12,6 +12,7 @@ import { PENDING_KEY, type PendingEdit } from './watchdog';
 import { beginSafety, installSafety, pushView, safetyStore } from './safety';
 import { installProcesses } from './store/processes';
 import { installLiveRecord } from './store/liveRecord';
+import { installProjectMedia } from './store/projectMedia';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { startSupportPrompt, startUpdateCheck } from './updateNotice';
 import { NoWebGpu } from './responsive/NoWebGpu';
@@ -110,8 +111,10 @@ export function Root() {
         const cancelUpdate = startUpdateCheck(ed);
         const cancelThanks = startSupportPrompt(ed);
         const uninstallLiveRecord = installLiveRecord(app);
+        const uninstallProjectMedia = installProjectMedia(app);
         stop = () => {
           uninstallLiveRecord();
+          uninstallProjectMedia();
           cancelUpdate();
           cancelThanks();
           uninstall();
