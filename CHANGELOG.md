@@ -11,6 +11,10 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 - **On a Mac, in the portable Windows zip and in other Linux packages** RSMPS cannot replace itself, so you still get the "RSMPS X.Y.Z is available" notice with **Get it**.
 - **Installers are now published on the GitHub Release** of every version (Windows, Mac and Linux, with checksums). They are built automatically when a new version is released.
 - **A thank-you box after each install or update** (desktop app only): "Thanks for using RSMPS X.Y.Z. RSMPS is free. One-time or monthly support keeps it going." The box "Open the support page (fund.scorpy.rip)" is ticked; **Continue** opens the page in your browser, or just carries on if you unticked it. Closing the box with Esc or the X opens nothing. It appears once per version. **File > Support RSMPS…** (and the same row in the phone menu) opens the page any time.
+- **Shape Dither node.** Turns a picture into a grid of shapes whose shape and size follow brightness, coloured by the picture. Wire a picture in and it looks right straight away: dark parts empty, mid tones dots, bright parts hearts. The **Tones** editor sets a shape per brightness range (circle, square, rounded square, octagon, diamond, triangle, star, 4-point star, plus, heart or empty) with its own size and width; **Add band**, **Even out** and **Reverse** rearrange them. Also Cell size, Shape size, Tone scaling, Square or Offset rows, Rotation, Random rotation, Soft edges, Swap dark and light, picture or single colour, and a background colour.
+- **Your own shapes in Shape Dither.** Wire any picture, such as a Shape node, a drawing or a logo, into Shape A to D and pick it for a tone; only its drawn part is used. **Use a Shape node** on a tone adds a Shape node and wires it in for you.
+- **Brush Strokes node.** Repaints a picture as visible brush strokes that follow the forms and stop at edges. Brush size, Sharpness, Passes (finer brushes over detail) and Edge sensitivity; More controls adds stroke length and width, brush growth, bristle texture and seed.
+- **Shape Dither** and **Painted** templates.
 
 ## [0.72.2] - 2026-12-01
 
