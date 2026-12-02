@@ -20,6 +20,8 @@ cpSync(join(root, 'desktop', 'backups.mjs'), join(stage, 'backups.mjs')); // imp
 cpSync(join(root, 'desktop', 'crash.mjs'), join(stage, 'crash.mjs'));
 cpSync(join(root, 'desktop', 'build', 'phone-server.mjs'), join(stage, 'phone-server.mjs'));
 cpSync(join(root, 'desktop', 'build', 'addons.mjs'), join(stage, 'addons.mjs')); // add-on manager, FFmpeg export and the splat-train pipeline (bundled)
+cpSync(join(root, 'desktop', 'build', 'updater.mjs'), join(stage, 'updater.mjs')); // self-update (electron-updater bundled in)
+cpSync(join(root, 'desktop', 'updater-support.mjs'), join(stage, 'updater-support.mjs')); // imported by main.mjs and updater.mjs
 cpSync(join(root, 'desktop', 'build', 'icon-256.png'), join(stage, 'icon.png')); // window icon (Windows/Linux)
 
 writeFileSync(
@@ -60,7 +62,7 @@ function visit(name, from) {
   seen.set(real, { dir, p });
   for (const dep of Object.keys(p.dependencies ?? {})) visit(dep, dir);
 }
-for (const dep of [...Object.keys(pkg.dependencies ?? {}), 'ws', 'selfsigned']) if (!NODE_ONLY.has(dep)) visit(dep, root); // ws + selfsigned are bundled into phone-server.mjs
+for (const dep of [...Object.keys(pkg.dependencies ?? {}), 'ws', 'selfsigned', 'electron-updater']) if (!NODE_ONLY.has(dep)) visit(dep, root); // ws + selfsigned are bundled into phone-server.mjs, electron-updater into updater.mjs
 
 const parts = [
   `RSMPS ${pkg.version}: third-party software notices`,

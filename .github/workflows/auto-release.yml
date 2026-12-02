@@ -3,7 +3,9 @@ name: Release on version change
 # Every version is released: when package.json on main carries a version that has no GitHub Release yet, this makes one
 # (tag v<version> on that commit, release notes = that version's section of CHANGELOG.md, plus the source archives GitHub
 # attaches). So releasing is: give the change a version number and a CHANGELOG section, and merge.
-# No installers are attached here; the desktop builds are made by release.yml (run manually) and distributed separately.
+# Right after a release is made here, release.yml (called as the second job) builds the Windows, macOS and Linux installers and
+# attaches them, with the update files the installed apps use to update themselves. (Releases made with the built-in token do not
+# start other workflows by themselves, which is why release.yml is called directly.)
 # A release made by pushing a tag by hand (source-release.yml) is left alone.
 on:
   push:
@@ -21,12 +23,15 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-latest
+    outputs:
+      created: ${{ steps.make.outputs.created }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: Release this version if it has no release yet
+        id: make
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -41,3 +46,13 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "RSMPS ${version}" \
             --notes-file notes.md
+          echo "created=true" >> "$GITHUB_OUTPUT"
+
+  installers:
+    name: Build and attach the installers
+    needs: release
+    if: needs.release.outputs.created == 'true'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+    secrets: inherit

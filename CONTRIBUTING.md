@@ -48,6 +48,8 @@ Every change that reaches `main` is released. In the pull request:
    `### Fixed`. Leave `## Unreleased` at the top, empty.
 
 When the pull request is merged, the "Release on version change" workflow makes the GitHub Release for that version from its
-CHANGELOG section. A version without a CHANGELOG section is not released (the workflow fails and says so). Desktop installers are
-built separately with the "Release" workflow.
+CHANGELOG section, and then runs the "Release" workflow, which builds the Windows, macOS and Linux installers and attaches them to that
+Release together with the update files the installed apps read (`latest*.yml`, `.blockmap`) and `SHA256SUMS.txt`. A version without a
+CHANGELOG section is not released (the workflow fails and says so). The "Release" workflow can also be run by hand (Actions > Release) to
+(re)build and upload the installers of the version in `package.json`. Installed Windows apps and Linux AppImages update themselves from that Release.
 
