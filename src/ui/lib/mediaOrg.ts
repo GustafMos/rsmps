@@ -47,7 +47,7 @@ export function deleteBin(org: MediaOrg, id: string): MediaOrg {
   if (!org.bins.some((b) => b.id === id)) return org;
   const assign: Record<string, string> = {};
   for (const [a, b] of Object.entries(org.assign)) if (b !== id) assign[a] = b;
-  return { bins: org.bins.filter((b) => b.id !== id), assign };
+  return { ...org, bins: org.bins.filter((b) => b.id !== id), assign };
 }
 
 /** Put assets in a bin, or back to Unsorted with `null`. A bin id that does not exist counts as Unsorted. */
@@ -84,15 +84,54 @@ export function pruneOrg(org: MediaOrg, existing: ReadonlySet<string>): MediaOrg
     if (existing.has(a) && bins.has(b)) assign[a] = b;
     else dirty = true;
   }
+  const keep = org.project?.filter((id) => existing.has(id));
+  if (keep && keep.length !== org.project!.length) {
+    dirty = true;
+    return { ...org, assign, project: keep };
+  }
   return dirty ? { ...org, assign } : org;
+}
+
+/* ------------------------- which files belong to the project ------------------------- */
+
+/** Add assets to the project's own list. Same object when they are all on it already. */
+export function addToProject(org: MediaOrg, ids: readonly string[]): MediaOrg {
+  const have = new Set(org.project);
+  const fresh = [...new Set(ids)].filter((id) => !have.has(id));
+  return fresh.length ? { ...org, project: [...(org.project ?? []), ...fresh] } : org;
+}
+
+/** Take assets off the project's list and out of its bins. The files stay in the library. */
+export function removeFromProject(org: MediaOrg, ids: readonly string[]): MediaOrg {
+  const gone = new Set(ids);
+  const onList = org.project?.some((id) => gone.has(id)) ?? false;
+  const binned = Object.keys(org.assign).some((id) => gone.has(id));
+  if (!onList && !binned) return org;
+  const next: MediaOrg = { ...org };
+  if (onList) next.project = org.project!.filter((id) => !gone.has(id));
+  if (binned) next.assign = Object.fromEntries(Object.entries(org.assign).filter(([id]) => !gone.has(id)));
+  return next;
+}
+
+/** An asset belongs to the project when it is on the list, sits in one of its bins, or a node of the project uses it. */
+export function inProject(org: MediaOrg, usage: ReadonlyMap<string, readonly unknown[]>, id: string): boolean {
+  return !!org.project?.includes(id) || binOf(org, id) !== null || usage.has(id);
+}
+
+/** The items of the project (same array when everything belongs). Order is kept. */
+export function projectItems<T extends { id: string }>(items: readonly T[], org: MediaOrg, usage: ReadonlyMap<string, readonly unknown[]>): T[] {
+  const listed = new Set(org.project);
+  return items.filter((a) => listed.has(a.id) || usage.has(a.id) || binOf(org, a.id) !== null);
 }
 
 /** Make a loaded value safe: a damaged `media` field becomes an empty one. */
 export function normalizeOrg(raw: unknown): MediaOrg {
   if (!raw || typeof raw !== 'object') return EMPTY_ORG;
-  const r = raw as { bins?: unknown; assign?: unknown };
+  const r = raw as { bins?: unknown; assign?: unknown; project?: unknown };
   const bins = Array.isArray(r.bins) ? r.bins.filter((b): b is MediaBin => !!b && typeof (b as MediaBin).id === 'string' && typeof (b as MediaBin).name === 'string').map((b) => ({ id: b.id, name: b.name, color: Number.isFinite(b.color) ? b.color : 0 })) : [];
   const assign: Record<string, string> = {};
   if (r.assign && typeof r.assign === 'object') for (const [a, b] of Object.entries(r.assign)) if (typeof b === 'string') assign[a] = b;
-  return bins.length || Object.keys(assign).length ? { bins, assign } : EMPTY_ORG;
+  const project = Array.isArray(r.project) ? [...new Set(r.project.filter((x): x is string => typeof x === 'string'))] : [];
+  if (!bins.length && !Object.keys(assign).length && !project.length) return EMPTY_ORG;
+  return project.length ? { bins, assign, project } : { bins, assign };
 }
