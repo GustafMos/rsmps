@@ -264,6 +264,22 @@ export const TEMPLATES: Template[] = [
     ),
   }),
   make({
+    id: 'painted',
+    title: 'Painted',
+    group: 'Video art',
+    description: 'Your picture or clip repainted as visible brush strokes that follow the shapes, like a loose oil painting. Change Brush size and Passes.',
+    needs: 'clip',
+    graph: build(
+      'Painted',
+      [
+        { id: 'src', type: 'media-in', label: 'Drop your picture or clip here' },
+        { id: 'paint', type: 'brush-strokes', label: 'Brush: size, sharpness, passes', params: { size: 12, passes: 2 } },
+        OUT,
+      ],
+      ['src>paint', 'paint>out'],
+    ),
+  }),
+  make({
     id: 'dot-screen',
     title: 'Dot Screen',
     group: 'Video art',
@@ -278,6 +294,22 @@ export const TEMPLATES: Template[] = [
         OUT,
       ],
       ['src>dots', 'dots>frame', 'frame>out'],
+    ),
+  }),
+  make({
+    id: 'shape-dither',
+    title: 'Shape Dither',
+    group: 'Video art',
+    description: 'Your picture or clip rebuilt from a grid of shapes on a dark background: small circles in the middle tones, hearts in the bright parts. Pick other shapes under Tones.',
+    needs: 'clip',
+    graph: build(
+      'Shape Dither',
+      [
+        { id: 'src', type: 'media-in', label: 'Drop your picture or clip here' },
+        { id: 'shapes', type: 'shape-dither', label: 'Shapes: size, tones and colors', params: { cell: 14 } },
+        OUT,
+      ],
+      ['src>shapes', 'shapes>out'],
     ),
   }),
   make({
