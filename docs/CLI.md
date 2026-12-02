@@ -29,6 +29,7 @@ rsmps render <graph.rsmps.json> [inputs...] --out <dir> [options]
 rsmps check  <graph.rsmps.json> [--plugin file.js] [--json]    validate; unknown nodes; counts
 rsmps nodes  [--json] [--plugin file.js]                       every node with category, sockets and params
 rsmps formats [--json]                                          every output format, who writes it, and whether it works here
+rsmps mcp [--http <port>] [--app-url <url>]                      MCP server: an AI assistant builds graphs and hands back a link (docs/MCP.md)
 rsmps print-blank --out <dir> (--frames <n> | --seconds <s>) [options]   blank sheets for paper animation (no graph)
 ```
 
