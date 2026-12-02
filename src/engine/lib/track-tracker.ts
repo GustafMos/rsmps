@@ -28,6 +28,8 @@ interface Track {
   lastSeen: number;
   score: number;
   rawScore: number;
+  /** Landmarks (Detect Faces), carried and smoothed with the box. */
+  points?: [number, number][];
 }
 
 function mod(a: number, b: number): number {
@@ -111,6 +113,18 @@ function trackerCore(seq: Region[][], startFrame: number, o: TrackerOptions, eve
       t.vx = t.vx * 0.5 + ((ncx - ocx) / dt) * 0.5;
       t.vy = t.vy * 0.5 + ((ncy - ocy) / dt) * 0.5;
       t.box = [ncx - nw / 2, ncy - nh / 2, ncx + nw / 2, ncy + nh / 2];
+      if (d.points?.length) {
+        // The old points ride along with the box's predicted move, then the detection is blended in like the box.
+        const sx = pcx - ocx;
+        const sy = pcy - ocy;
+        t.points = d.points.map(([x, y], n) => {
+          const old = t.points?.[n];
+          if (!old || o.smooth <= 0) return [x, y] as [number, number];
+          const px = old[0] + sx;
+          const py = old[1] + sy;
+          return [px + (x - px) * a, py + (y - py) * a] as [number, number];
+        });
+      } else t.points = undefined;
       t.lastSeen = g;
       t.score = d.score;
       t.rawScore = d.score;
@@ -124,7 +138,7 @@ function trackerCore(seq: Region[][], startFrame: number, o: TrackerOptions, eve
       let id = (hashInts(frameKey, Math.round(cx * 32), Math.round(cy * 32), labelHash(d.label)) % 9999) + 1;
       while (used.has(id)) id = (id % 9999) + 1;
       used.add(id);
-      tracks.push({ id, label: d.label, box: [...d.box] as Box, vx: 0, vy: 0, lastSeen: g, score: d.score, rawScore: d.score });
+      tracks.push({ id, label: d.label, box: [...d.box] as Box, vx: 0, vy: 0, lastSeen: g, score: d.score, rawScore: d.score, points: d.points?.map(([x, y]) => [x, y] as [number, number]) });
     }
     // Retire tracks that have been gone for longer than the hold time.
     for (let i = tracks.length - 1; i >= 0; i--) {
@@ -145,7 +159,7 @@ function snapshot(tracks: Track[], gEnd: number, o: TrackerOptions): Region[] {
     if (missed > o.hold) continue;
     const box: Box = [Math.max(0, t.box[0]), Math.max(0, t.box[1]), Math.min(1, t.box[2]), Math.min(1, t.box[3])];
     if (areaOf(box) <= 0) continue;
-    out.push({ id: t.id, label: t.label, score: missed === 0 ? t.rawScore : t.rawScore * (1 - missed / (o.hold + 1)), box });
+    out.push({ id: t.id, label: t.label, score: missed === 0 ? t.rawScore : t.rawScore * (1 - missed / (o.hold + 1)), box, ...(t.points ? { points: t.points.map(([x, y]) => [x, y] as [number, number]) } : {}) });
   }
   return out;
 }
