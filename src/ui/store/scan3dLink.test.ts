@@ -67,7 +67,7 @@ function setup(o: { linked?: string | null } = {}) {
 }
 
 /** The phone side, over a clean link: send `n` photos of a scan, and (when `done`) the final message. */
-function phoneSends(store: InstanceType<typeof PhoneScan3dStore>, token: string, n: number, opts: { done: boolean; kept?: number; sid?: number } = { done: true }): void {
+function phoneSends(store: InstanceType<typeof PhoneScan3dStore>, token: string, n: number, opts: { done: boolean; kept?: number; sid?: number; room?: boolean } = { done: true }): void {
   let clock = 0;
   const sid = opts.sid ?? 77;
   const down = new Wire(rng(1), { loss: 0, dup: 0, jitter: 2 });
@@ -91,7 +91,7 @@ function phoneSends(store: InstanceType<typeof PhoneScan3dStore>, token: string,
     },
     sid,
   );
-  store.ingestJson(token, { type: 'scan3d-header', sid, target: TARGET, grid: GRID });
+  store.ingestJson(token, { type: 'scan3d-header', sid, ...(opts.room ? { mode: 'room' } : {}), target: TARGET, grid: GRID });
   store.ingestJson(token, { type: 'scan3d-status', sid, phase: 'capture', kept: opts.kept ?? n, sent: 0, rejected: 1, coverage: 0.4, grid: GRID, cells: new Array(144).fill(1), guidance: 'Walk on.', depth: false, depthShots: 0, picture: { width: 1080, height: 1920 }, sending: false });
   for (let i = 0; i < n; i++) {
     up_.enqueue(i, shot(i), jpeg(i), clock);
@@ -103,7 +103,7 @@ function phoneSends(store: InstanceType<typeof PhoneScan3dStore>, token: string,
     }
   }
   if (opts.done) {
-    up_.finish({ v: 1, units: 'm', target: TARGET, grid: GRID, rejected: 1 }, n, 0, clock);
+    up_.finish({ v: 1, units: 'm', ...(opts.room ? { mode: 'room' as const } : {}), target: TARGET, grid: GRID, rejected: 1 }, n, 0, clock);
     for (let k = 0; k < 100; k++) {
       clock += 5;
       up.step(clock);
@@ -146,6 +146,32 @@ describe('receiving a scan from a linked phone', () => {
     t.ed.undo();
     expect(t.nodeScan()).toEqual(before);
     expect(t.ed.state.canUndo).toBe(undoable);
+    run.dispose();
+  });
+
+  it('a room scan is written as a room scan (mode room) and reported with the room words', async () => {
+    const t = setup();
+    const run = new LinkedScanRun(t as never, t.nodeId, 'tok');
+    run.start();
+    phoneSends(t.store, 'tok', 6, { done: true, room: true });
+    await flush();
+    await flush();
+    expect(run.outcome).not.toBeNull();
+    const scan = normalizeScan(t.nodeScan());
+    expect(scan.mode).toBe('room');
+    expect(scan.shots.length).toBe(6);
+    expect(t.toasts.at(-1)).toMatch(/^Room scan saved from the phone: 6 photos, room \d+% covered/);
+    run.dispose();
+  });
+
+  it('an object scan from an old phone (no mode) stays an object', async () => {
+    const t = setup();
+    const run = new LinkedScanRun(t as never, t.nodeId, 'tok');
+    run.start();
+    phoneSends(t.store, 'tok', 3);
+    await flush();
+    await flush();
+    expect(normalizeScan(t.nodeScan()).mode).toBeUndefined();
     run.dispose();
   });
 
@@ -205,6 +231,7 @@ describe('receiving a scan from a linked phone', () => {
 
   it('the message words', () => {
     expect(linkedScanMessage({ how: 'done', photos: 1, phoneKept: 1, missing: 0 }, 0.5, 'Not enough')).toContain('1 photo, coverage 50%');
+    expect(linkedScanMessage({ how: 'done', photos: 2, phoneKept: 2, missing: 0 }, 0.5, 'Fine', true)).toContain('Room scan saved from the phone: 2 photos, room 50% covered');
     expect(linkedScanMessage({ how: 'kept', photos: 3, phoneKept: 3, missing: 0 }, null, 'Fine')).toBe('Stopped before the phone finished. Kept the 3 photos that arrived. Fine. Undo takes it out of the node again.');
   });
 });

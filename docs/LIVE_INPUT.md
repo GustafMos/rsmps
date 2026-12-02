@@ -211,26 +211,32 @@ coverage arrive in the node over the same Wi-Fi. Nothing leaves your network.
 1. On the computer, select a 3D Scan node and press **Scan with a linked phone** in its inspector. If a phone is already linked (for a Phone
    Camera node, say) it is switched to this mode and no second code is shown; otherwise scan the QR code with the phone (same steps as the
    phone camera: Tailscale, or plain Wi-Fi with one certificate warning).
-2. On the phone, in **Chrome**, press **Start 3D scan**. Chrome asks for the camera. Aim at the surface next to the object and tap, make the
-   dome fit the object (pinch, or the Size strip), lift its middle (Height strip), press Start and walk slowly round the object, lower and
-   higher. Photos are taken by themselves; the picture, the map and the one line of advice are the same as when the whole app runs on the
-   phone. Press **Done** on the phone (or **Finish scan** on the computer) when the coverage is good.
-3. The computer's panel shows, live: "12 of 15 photos received", coverage, the coverage map, the advice line and the phone's readout (depth
-   yes or no, photo size). When the phone is done, the scan is written into the node and the photos go into Media. That is one undo step.
+2. On the phone, in **Chrome**, press **Scan an object** or **Scan a room**. Chrome asks for the camera.
+   *Object:* aim at the surface next to the object and tap, make the dome fit the object (pinch, or the Size strip), lift its middle (Height
+   strip), press Start and walk slowly round the object, lower and higher.
+   *Room:* stand near the middle of the room and press Start (no tap on a surface is needed), turn slowly all the way round, look up at the
+   ceiling and down at the floor, then step sideways about a metre and turn round again; do three spots.
+   Photos are taken by themselves; the picture, the map and the one line of advice are the same as when the whole app runs on the phone
+   (it is the same scan code, with the same coverage guidance, for both). Press **Done** on the phone (or **Finish scan** on the computer)
+   when the coverage is good.
+3. The computer's panel shows, live: "12 of 15 photos received", the coverage (for an object, with the coverage map; for a room, "room 40%
+   covered, 1 of 3 spots"), the advice line and the phone's readout (depth yes or no, photo size). When the phone is done, the scan is written
+   into the node (a room scan is saved as a room scan) and the photos go into Media. That is one undo step.
 
 **What it needs.** AR needs a secure page: the phone page is served over https, and Chrome must have accepted the certificate (on plain
 Wi-Fi: Advanced, then Proceed, on the warning; over Tailscale it is trusted already). If the page was opened without that, `navigator.xr` is
 missing or AR is refused, and the phone page says so in the words used by the World AR view ("Computers have no AR camera...", "AR only works on a
 secure page (https)...", the Google Play Services for AR hint). The phone must be an Android phone with Chrome and ARCore. In the web version the
-panel says "the phone link needs the desktop app or LAN mode" when there is no link; on the phone itself **Start scan** works without any link.
+panel says "the phone link needs the desktop app or LAN mode" when there is no link; on the phone itself **Scan an object** and **Scan a room** work without any link.
 
 **How the photos travel.** The phone page runs the real scan code (the same rules for when a photo is taken, the same blur check and
 coverage). Each kept photo (JPEG, up to about 1920 px) is sent on its own with its record (position, camera numbers, sharpness, time, depth) over
 the existing link in numbered chunks that the computer acknowledges, with a length and checksum check per photo, one photo at a time, in order.
 The phone never holds more than three photos in memory: when the link is slower than the capture, automatic capture waits and the advice line says
 "Sending photos...". After a short disconnect the phone continues where the computer says it stopped; a photo is identified by its number, so a
-repeat is never stored twice. At the end the phone sends the scan's header (the dome and the grid), and the computer works the coverage out again
-from the photos it received. The result is the same scan a local scan makes, so **Save scan for a computer** and Splat from Video's *From a 3D Scan*
+repeat is never stored twice. At the end the phone sends the scan's header (the dome and the grid, and `mode: "room"` for a room scan; a header without `mode`, as
+an older phone sends it, means an object), and the computer works the coverage out again from the photos it received (the room score for a
+room, the dome's coverage for an object). The live status messages carry `mode` and, for a room, the spots done and needed. The result is the same scan a local scan makes, so **Save scan for a computer** and Splat from Video's *From a 3D Scan*
 work on it unchanged.
 
 **If the link drops.** What has arrived is kept. The panel says "link lost, waiting for the phone to come back"; if it does not return within

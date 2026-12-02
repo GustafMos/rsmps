@@ -15,7 +15,7 @@ import type { WorldArSupport } from '../io/world-ar/support';
 import { ScanRig, browserScanRigEnv, type ScanRigHandle, type ScanRigResult } from '../io/world-ar/scan-rig';
 import { makeBrowserXrPainter } from '../io/world-ar/painter';
 import type { WorldArViewState } from '../io/world-ar/controller';
-import type { ScanShot } from '../engine/lib/scan-data';
+import type { ScanMode, ScanShot } from '../engine/lib/scan-data';
 import { createArOverlay, type ArOverlay } from '../ui/worldAr/overlay';
 import { SCAN3D_LIMITS, SCAN3D_MAX_HELD, newSid, type Scan3dStatusMsg } from './scan3d-protocol';
 import { Scan3dUploader } from './scan3d-sender';
@@ -25,8 +25,10 @@ export interface Scan3dUi {
   show(on: boolean): void;
   /** Lines of plain text under the title. */
   lines(lines: string[]): void;
-  /** The Start button: its label, whether it can be pressed, and what happens when it is. */
+  /** The object button: its label, whether it can be pressed, and what happens when it is. */
   start(label: string, enabled: boolean, onPress: (() => void) | null): void;
+  /** The room button beside it (hidden when `onPress` is null). */
+  room(label: string, enabled: boolean, onPress: (() => void) | null): void;
   /** A problem, in words (shown apart from the lines), or ''. */
   problem(text: string): void;
 }
@@ -66,7 +68,7 @@ const STATUS_MS = 250;
 
 /** The words for each reason AR cannot start, plus what to do about the https certificate (the phone page is https). */
 export function supportLines(s: WorldArSupport): string[] {
-  if (s.state === 'ok') return ['This phone can do an AR scan of an object. Press the button, then follow the advice on the screen.', "Room scans: use this phone's own AR view for now."];
+  if (s.state === 'ok') return ['What do you want to scan?', 'An object: you walk round it. A room: you stand inside, turn round, look up and down, and move a few steps. Press a button, then follow the advice on the screen.'];
   const out = [s.message];
   if (s.state === 'insecure') out.push('AR only runs on a secure page. Open the link from the QR code (it starts with https) and accept the certificate warning once: Advanced, then Proceed.');
   if (s.state === 'no-webxr') out.push('The page was reached over https, but this browser has no WebXR (navigator.xr is missing). Use Chrome on an Android phone.');
@@ -79,7 +81,9 @@ function domUi(): Scan3dUi {
   let text: HTMLElement;
   let warn: HTMLElement;
   let btn: HTMLButtonElement;
+  let roomBtn: HTMLButtonElement;
   let press: (() => void) | null = null;
+  let pressRoom: (() => void) | null = null;
   const build = () => {
     if (root) return root;
     root = document.createElement('section');
@@ -95,7 +99,11 @@ function domUi(): Scan3dUi {
     btn.type = 'button';
     btn.style.cssText = 'margin-top:10px;width:100%;font-size:18px;padding:14px;border-radius:10px;border:0;background:#2563eb;color:#fff;';
     btn.addEventListener('click', () => press?.());
-    root.append(title, text, btn, warn);
+    roomBtn = document.createElement('button');
+    roomBtn.type = 'button';
+    roomBtn.style.cssText = btn.style.cssText;
+    roomBtn.addEventListener('click', () => pressRoom?.());
+    root.append(title, text, btn, roomBtn, warn);
     document.body.appendChild(root);
     return root;
   };
@@ -121,6 +129,14 @@ function domUi(): Scan3dUi {
       btn.hidden = !onPress;
       press = onPress;
     },
+    room(label, enabled, onPress) {
+      build();
+      roomBtn.textContent = label;
+      roomBtn.disabled = !enabled;
+      roomBtn.style.opacity = enabled ? '1' : '0.5';
+      roomBtn.hidden = !onPress;
+      pressRoom = onPress;
+    },
     problem(t) {
       build();
       warn.textContent = t;
@@ -145,6 +161,7 @@ export function createScan3dMode(env: Scan3dModeEnv): Scan3dMode {
   let handle: ScanRigHandle | null = null;
   let overlay: ArOverlay | null = null;
   let sid = 0;
+  let scanMode: ScanMode = 'object';
   let headerSent = false;
   let converting = 0;
   let chain: Promise<void> = Promise.resolve();
@@ -167,23 +184,32 @@ export function createScan3dMode(env: Scan3dModeEnv): Scan3dMode {
       const fin = up.finished;
       if (fin) {
         ui.lines([fin.ok ? `Done. ${fin.received} photo${fin.received === 1 ? ' is' : 's are'} on your computer.` : `The computer has ${fin.received} of ${n} photos. ${fin.note ?? ''}`.trim()]);
-        ui.start('Scan another object', !!support && support.state === 'ok', begin);
+        choices(true);
       } else {
         ui.lines([`Sending photos to your computer: ${up.sent} of ${n}.`, env.isOpen() ? 'Keep this page open.' : 'The link to the computer is down. It will continue by itself when the link is back.']);
         ui.start('Sending…', false, null);
+        ui.room('', false, null);
       }
       ui.problem(up.note ?? '');
       return;
     }
     if (!support) {
       ui.lines(['Checking whether this phone can do AR…']);
-      ui.start('Start 3D scan', false, null);
+      ui.start('Scan an object', false, null);
+      ui.room('Scan a room', false, null);
       return;
     }
     ui.lines(supportLines(support));
-    ui.start('Start 3D scan', support.state === 'ok', support.state === 'ok' ? begin : null);
+    choices(false);
     ui.problem('');
   };
+
+  /** The two buttons: scan an object, scan a room. Hidden when this phone cannot do AR. */
+  function choices(again: boolean): void {
+    const ok = !!support && support.state === 'ok';
+    ui.start(again ? 'Scan another object' : 'Scan an object', ok, ok ? () => begin('object') : null);
+    ui.room(again ? 'Scan another room' : 'Scan a room', ok, ok ? () => begin('room') : null);
+  }
 
   const status = (st: WorldArViewState, force = false, phase?: Scan3dStatusMsg['phase']) => {
     const sc = st.scan;
@@ -206,6 +232,8 @@ export function createScan3dMode(env: Scan3dModeEnv): Scan3dMode {
       grid: sc.grid,
       cells: sc.cells,
       guidance: sc.guidance,
+      mode: scanMode,
+      room: scanMode === 'room' && sc.room ? { spotsDone: sc.room.spotsDone, spotsNeeded: sc.room.spotsNeeded } : null,
       depth: sc.depth,
       depthShots: sc.depthShots,
       picture: sc.picture,
@@ -217,7 +245,7 @@ export function createScan3dMode(env: Scan3dModeEnv): Scan3dMode {
   const sendHeader = () => {
     const h = handle?.header();
     if (!h || !sid) return;
-    env.send({ type: 'scan3d-header', sid, target: h.target, grid: h.grid });
+    env.send({ type: 'scan3d-header', sid, ...(h.mode === 'room' ? { mode: 'room' } : {}), target: h.target, grid: h.grid });
     headerSent = true;
   };
 
@@ -252,7 +280,7 @@ export function createScan3dMode(env: Scan3dModeEnv): Scan3dMode {
     overlay?.remove();
     overlay = null;
     handle = null;
-    const header = r.scan ? { v: 1 as const, units: 'm' as const, target: r.scan.target, grid: r.scan.grid, ...(r.rejected ? { rejected: r.rejected } : {}) } : null;
+    const header = r.scan ? { v: 1 as const, units: 'm' as const, ...(r.scan.mode === 'room' ? { mode: 'room' as const } : {}), target: r.scan.target, grid: r.scan.grid, ...(r.rejected ? { rejected: r.rejected } : {}) } : null;
     const count = r.scan?.shots.length ?? 0;
     void chain.then(() => {
       ended = { count };
@@ -260,7 +288,7 @@ export function createScan3dMode(env: Scan3dModeEnv): Scan3dMode {
       if (header && uploader) uploader.finish(header, count, r.scan!.shots.filter((s) => s.depth).length, now());
       else {
         ui.lines([r.error ?? 'No photos were taken, so nothing was sent.']);
-        ui.start('Start 3D scan', !!support && support.state === 'ok', begin);
+        choices(true);
         return;
       }
       refreshPanel();
@@ -269,8 +297,9 @@ export function createScan3dMode(env: Scan3dModeEnv): Scan3dMode {
   };
 
   /** Called from the button press: a browser only starts AR from a press. */
-  function begin(): void {
+  function begin(mode: ScanMode): void {
     if (handle) return;
+    scanMode = mode;
     uploader?.cancel();
     sid = newSid();
     uploader = new Scan3dUploader(transport, sid, refreshPanel);
@@ -282,15 +311,16 @@ export function createScan3dMode(env: Scan3dModeEnv): Scan3dMode {
     lastStatusKey = '';
     overlay = makeOverlay();
     ui.start('Starting…', false, null);
+    ui.room('', false, null);
     ui.problem('');
     void rig
-      .open({ overlay: overlay?.root ?? null, onState, onKeep, keepBlobs: false, hold, onEnd })
+      .open({ overlay: overlay?.root ?? null, mode, onState, onKeep, keepBlobs: false, hold, onEnd })
       .then(
         (h) => {
           handle = h;
           overlay?.attach(h);
           overlay?.update(h.state());
-          ui.lines(['The AR view is open. Aim at the surface next to the object and tap.']);
+          ui.lines([mode === 'room' ? 'The AR view is open. Stand near the middle of the room and press Start.' : 'The AR view is open. Aim at the surface next to the object and tap.']);
           void h.closed.then((end) => {
             if (end.error) ui.problem(end.error);
             refreshPanel();

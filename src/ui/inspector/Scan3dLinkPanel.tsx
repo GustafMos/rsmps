@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { COVERAGE_MEANING } from '../../engine/lib/scan-coverage';
+import { ROOM_MEANING } from '../../engine/lib/scan-room';
 import type { PhoneAddress, PhoneSessionInfo } from '../../io/api';
 import { phoneSteps } from '../../io/phone';
 import { thirdStepLabel } from '../../phone/link-modes';
@@ -93,7 +94,8 @@ export function Scan3dLinkPanel({ nodeId, onClose }: { nodeId: string; onClose: 
   const scan = token ? io.phone.scan3d?.info(token) ?? null : null;
   const outcome = run.current?.outcome ?? null;
   const st = scan?.status ?? null;
-  const map = useMemo(() => (st ? mapInputs(st.cells) : null), [st]);
+  const room = st?.mode === 'room' || scan?.header?.mode === 'room';
+  const map = useMemo(() => (st && !room ? mapInputs(st.cells) : null), [st, room]);
   const link = token ? io.phone.link?.(token) ?? null : null;
   const connected = state === 'connected';
   const inScan3d = connected && link?.mode === 'scan3d';
@@ -148,20 +150,21 @@ export function Scan3dLinkPanel({ nodeId, onClose }: { nodeId: string; onClose: 
       {connected && !inScan3d && <p className="rs-insp__hint">Switching the phone to 3D scan mode…</p>}
       {inScan3d && scan?.support && scan.support.state !== 'ok' && <p className="rs-insp__warn" role="alert">{scan.support.message}</p>}
       {inScan3d && !st && !scan?.received && (!scan?.support || scan.support.state === 'ok') && (
-        <p className="rs-insp__hint">On the phone: press Start 3D scan. Aim at the surface next to the object and tap, make the dome fit the object, press Start, then walk slowly round it. Photos are taken by themselves and arrive here as they are taken.</p>
+        <p className="rs-insp__hint">On the phone: press Scan an object or Scan a room. For an object, aim at the surface next to it and tap, make the dome fit it, press Start, then walk slowly round it. For a room, stand near the middle, press Start, turn slowly all the way round, look up and down, then step sideways about a metre and do it again (three spots). Photos are taken by themselves and arrive here as they are taken.</p>
       )}
       {(st || (scan?.received ?? 0) > 0) && (
         <div role="status" aria-live="polite">
           <p className="rs-insp__hint">
             <b>{scan!.received} of {Math.max(scan!.kept, scan!.received)} photos received</b>
-            {st ? ` · coverage ${Math.round(st.coverage * 100)}%` : ''}
+            {st ? (room ? ` · room ${Math.round(st.coverage * 100)}% covered${st.room ? ` · ${Math.min(st.room.spotsDone, st.room.spotsNeeded)} of ${st.room.spotsNeeded} spots` : ''}` : ` · coverage ${Math.round(st.coverage * 100)}%`) : ''}
             {st && st.rejected ? ` · ${st.rejected} left out for being blurry` : ''}
             {scan!.linkLost ? ' · link lost, waiting for the phone to come back' : ''}
           </p>
           {st && map && <CoverageMap grid={st.grid} counts={map.counts} reachable={map.reachable} />}
           {st && <p className="rs-insp__hint">{st.sending ? 'Sending photos… ' : ''}{st.guidance}</p>}
           {st && <p className="rs-insp__hint">{`Phone: ${st.depth ? 'depth: yes' : 'depth: no'}${st.depth ? ` (${st.depthShots} photos with depth)` : ''} · ${st.picture ? `photo ${st.picture.width}x${st.picture.height}` : 'no photo yet'}`}</p>}
-          {st && <p className="rs-insp__hint">Across: all the way round the object. Up: from low to the top. Red: no photo from there yet. Green: covered. Grey: cannot be reached. {COVERAGE_MEANING}</p>}
+          {st && !room && <p className="rs-insp__hint">Across: all the way round the object. Up: from low to the top. Red: no photo from there yet. Green: covered. Grey: cannot be reached. {COVERAGE_MEANING}</p>}
+          {st && room && <p className="rs-insp__hint">{ROOM_MEANING} The phone shows which parts of the room are still red.</p>}
         </div>
       )}
       {outcome && <p className="rs-insp__hint" role="status"><b>{outcome.message}</b></p>}

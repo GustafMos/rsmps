@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '../engine/lib/motion-math';
+import { roomCoverageOf } from '../engine/lib/scan-room';
 import { angleToDir, coverageOf, lookAtQuat } from '../engine/lib/scan-coverage';
 import type { ScanShot } from '../engine/lib/scan-data';
 import { PhoneScan3dSession } from '../io/phone-scan3d';
@@ -81,7 +82,7 @@ function setup(o: { features?: string[]; wire?: { loss: number; dup: number; jit
   };
   const rig = new SpyRig(env);
   const computer = new PhoneScan3dSession('tok', { sendJson: (_t, m) => down.push(clock, () => mode.onMessage(JSON.parse(JSON.stringify(m)))), now: () => clock }, () => undefined);
-  const ui = { lines: [] as string[], label: '', enabled: false, press: null as (() => void) | null, problem: '' };
+  const ui = { lines: [] as string[], label: '', enabled: false, press: null as (() => void) | null, roomLabel: '', roomEnabled: false, roomPress: null as (() => void) | null, problem: '' };
   const fakeUi: Scan3dUi = {
     show: () => undefined,
     lines: (l) => (ui.lines = l),
@@ -89,6 +90,11 @@ function setup(o: { features?: string[]; wire?: { loss: number; dup: number; jit
       ui.label = label;
       ui.enabled = enabled;
       ui.press = press;
+    },
+    room: (label, enabled, press) => {
+      ui.roomLabel = label;
+      ui.roomEnabled = enabled;
+      ui.roomPress = press;
     },
     problem: (t) => (ui.problem = t),
   };
@@ -141,13 +147,13 @@ describe('the phone page in 3D scan mode, driven by a fake AR session', () => {
     // a browser with no WebXR on a secure page
     const bare = new ScanRig({ xr: null, makePainter: async () => ({ painter: new FakePainter(), layer: {} as never, dispose: () => undefined }), now: () => 0, support: () => checkWorldAr({ secure: true, xr: null, userAgent: 'Mozilla/5.0 (X11; Linux x86_64) Chrome', hasLayer: false }) });
     const ui = { lines: [] as string[], press: 'unset' as unknown };
-    const m = createScan3dMode({ send: () => undefined, sendBinary: () => undefined, buffered: () => 0, isOpen: () => true, rig: bare, overlay: () => null, every: () => () => undefined, ui: { show: () => undefined, lines: (l) => (ui.lines = l), start: (_l, _e, p) => (ui.press = p), problem: () => undefined } });
+    const m = createScan3dMode({ send: () => undefined, sendBinary: () => undefined, buffered: () => 0, isOpen: () => true, rig: bare, overlay: () => null, every: () => () => undefined, ui: { show: () => undefined, lines: (l) => (ui.lines = l), start: (_l, _e, p) => (ui.press = p), room: () => undefined, problem: () => undefined } });
     await m.enter();
     expect(ui.lines.join(' ')).toContain('Computers have no AR camera');
     expect(ui.press).toBeNull();
     expect(supportLines({ state: 'insecure', message: 'AR only works on a secure page (https). Open the app through its https address.' }).join(' ')).toMatch(/accept the certificate/);
-    expect(supportLines({ state: 'ok', message: 'x' })[0]).toMatch(/can do an AR scan/);
-    expect(supportLines({ state: 'ok', message: 'x' }).join(' ')).toMatch(/Room scans: use this phone's own AR view for now/); // the link carries object scans only
+    expect(supportLines({ state: 'ok', message: 'x' })[0]).toMatch(/What do you want to scan/);
+    expect(supportLines({ state: 'ok', message: 'x' }).join(' ')).not.toMatch(/for now/); // rooms go over the link too
     void xr;
     void t;
   });
@@ -158,7 +164,10 @@ describe('the phone page in 3D scan mode, driven by a fake AR session', () => {
     await t.step(20); // the phone's first message reaches the computer
     expect(t.computer.info.support?.state).toBe('ok');
     expect(t.ui.enabled).toBe(true);
-    t.ui.press!(); // the Start button
+    expect(t.ui.label).toBe('Scan an object');
+    expect(t.ui.roomLabel).toBe('Scan a room');
+    expect(t.ui.roomEnabled).toBe(true);
+    t.ui.press!(); // the object button
     await t.step(2);
     expect(t.rig.active).not.toBeNull();
     // find the surface, tap, press Start: the walk begins
@@ -289,5 +298,52 @@ describe('the phone page in 3D scan mode, driven by a fake AR session', () => {
     expect(t.rig.active).toBeNull();
     expect(t.computer.info.phase).toBe('complete');
     expect(t.computer.result()!.shots.length).toBeGreaterThan(3);
+  });
+
+  it('a room scan over the link: the header says room, coverage is the room score, the computer holds a room scan', async () => {
+    const t = setup({ wire: { loss: 0, dup: 0, jitter: 5 } });
+    await t.mode.enter();
+    await t.step(20);
+    t.ui.roomPress!(); // the room button
+    await t.step(2);
+    expect(t.rig.active).not.toBeNull();
+    const pos: Vec3 = [0, 1.4, 0];
+    const look = (heading: number, pitch: number) => {
+      const h = (heading * Math.PI) / 180;
+      const p = (pitch * Math.PI) / 180;
+      t.at(pos, [pos[0] + Math.sin(h) * Math.cos(p), pos[1] + Math.sin(p), pos[2] - Math.cos(h) * Math.cos(p)]);
+    };
+    look(0, 0);
+    await t.step(3);
+    expect(t.rig.active!.state().scan!.mode).toBe('room'); // no tap on a surface was needed
+    t.rig.active!.scan!.begin();
+    await t.step(3);
+    for (const pitch of [0, 50, -50]) {
+      for (let a = 0; a <= 360; a += 18 * 0.033) {
+        look(a, pitch);
+        await t.step();
+      }
+    }
+    look(0, 0);
+    await t.step(30);
+    // while walking, the computer already has the mode and the room numbers
+    expect(t.computer.info.header?.mode).toBe('room');
+    expect(t.computer.info.status?.mode).toBe('room');
+    expect(t.computer.info.status?.room?.spotsNeeded).toBe(3);
+    const phoneCover = t.rig.active!.state().scan!.coverage;
+    expect(t.computer.info.status!.coverage).toBeCloseTo(phoneCover, 2);
+    await t.rig.active!.close();
+    for (let i = 0; i < 4000 && !t.mode.uploader!.state().finished; i++) await t.step();
+    const ended = t.rig.ended!;
+    expect(ended.scan!.mode).toBe('room');
+    const res = t.computer.result()!;
+    expect(t.computer.info.phase).toBe('complete');
+    expect(res.complete).toBe(true);
+    expect(res.header.mode).toBe('room');
+    expect(res.header).toEqual({ v: 1, units: 'm', mode: 'room', target: ended.scan!.target, grid: ended.scan!.grid, ...(ended.rejected ? { rejected: ended.rejected } : {}) });
+    expect(res.shots.length).toBe(ended.scan!.shots.length);
+    // the computer's own coverage is the room one, not the dome's
+    expect(t.computer.recomputedCoverage()).toBeCloseTo(roomCoverageOf(ended.scan!.shots).score, 9);
+    expect(t.computer.recomputedCoverage()!).toBeGreaterThan(0.2);
   });
 });

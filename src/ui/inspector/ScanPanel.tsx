@@ -11,6 +11,9 @@ import { openScan } from '../store/worldArScan';
 import { CoverageMap, RoomMap } from './CoverageMap';
 import { Scan3dLinkPanel } from './Scan3dLinkPanel';
 import { WORLD_AR_BETA } from './WorldArPanel';
+import { useAddons } from '../dialogs/AddonsSection';
+import { ProcessPanel } from './ProcessPanel';
+import { missingSplatAddons } from './SplatTrainPanel';
 
 /** Inspector section of the 3D Scan node: start a scan in the AR view, and what the scan holds and how good it is. */
 export function ScanPanel({ node }: { node: NodeInstance }) {
@@ -55,6 +58,9 @@ export function ScanPanel({ node }: { node: NodeInstance }) {
     if (has && !(await ed.ask({ title: 'Start a new scan?', text: `This node holds a scan of ${scan.shots.length} photos. A new scan replaces it (Undo brings it back). The photos stay in Media. The phone cannot find again where an earlier scan stood, so a scan cannot be continued.`, ok: 'Start new scan', cancel: 'Keep it' }))) return;
     openScan(app, node.id, mode);
   };
+  const addons = useAddons(io);
+  const desktop = io.addons.supported;
+  const missing = desktop ? missingSplatAddons(addons) : [];
   const [linkOpen, setLinkOpen] = useState(false);
   const linkBlocked = phoneLinkBlockedReason(io);
   const startLinked = async () => {
@@ -65,7 +71,58 @@ export function ScanPanel({ node }: { node: NodeInstance }) {
     if (!has) return;
     if (await ed.ask({ title: 'Clear this scan?', text: `Removes the scan of ${scan.shots.length} photos from this node. The photos stay in Media, and Undo brings the scan back.`, ok: 'Clear scan', cancel: 'Keep it' })) ed.setParam(node.id, 'scan', null);
   };
+  const make3d = has && scan.shots.length >= 3 && (
+    <ProcessPanel
+      node={node}
+      runLabel="Make 3D"
+      rerunLabel="Make 3D again"
+      estimateUnit="photos"
+      blocked={
+        !desktop ? (
+          <div className="rs-insp__req" role="note">
+            <p>Making the 3D model runs in the RSMPS desktop app on a computer. Send this scan to it with Scan with a linked phone, or press Save scan for a computer and open the file there with Load scan file.</p>
+            <div className="rs-insp__actions">
+              {!linkBlocked && (
+                <button className="rs-btn" disabled={linkOpen} onClick={() => void startLinked()}>
+                  Scan with a linked phone
+                </button>
+              )}
+              <button className="rs-btn" disabled={!!saving} onClick={() => void save()}>
+                Save scan for a computer
+              </button>
+            </div>
+          </div>
+        ) : undefined
+      }
+      stateText={(st, job) => {
+        if (!desktop) return st?.state === 'done' ? 'Done: the node shows the 3D scene.' : 'The 3D model is made on a computer; until then the node shows the photo slideshow.';
+        if (job && (job.state === 'failed' || job.state === 'queued' || job.state === 'running' || job.state === 'paused')) return null;
+        const state = st?.state ?? 'none';
+        if (state === 'done') return 'Done: the node shows the 3D scene.';
+        if (state === 'stale') return 'The scan or the quality changed since Make 3D ran, so the node shows the photo slideshow again. Press Make 3D again.';
+        if (state === 'missing') return 'The 3D model is gone (cleared storage, or another computer). The node shows the photo slideshow. Press Make 3D again.';
+        return 'Not made yet: the node shows the photo slideshow. Press Make 3D to build the 3D model.';
+      }}
+      facts={(st) => {
+        const m = st.result?.meta ?? {};
+        return typeof m.registered === 'number' ? `${m.registered} of ${m.frames} photos placed · ${Number(m.splats).toLocaleString('en-US')} splats` : null;
+      }}
+      extra={
+        desktop && missing.length ? (
+          <div className="rs-insp__req" role="note">
+            <p>
+              Missing add-on{missing.length > 1 ? 's' : ''}: <strong>{missing.join(' and ')}</strong>. Install {missing.length > 1 ? 'them' : 'it'} in Plugins &gt; Official add-ons (nothing is downloaded until you press Install there).
+            </p>
+            <button className="rs-btn" onClick={() => ed.openDialog('plugins')}>Open add-ons…</button>
+          </div>
+        ) : null
+      }
+      hint="Turns this scan into a 3D model you can fly through, using the camera positions the phone saved. It takes minutes and runs on this computer with the COLMAP and Brush add-ons (Plugins > Official add-ons). The node then shows the 3D scene instead of the photo slideshow."
+    />
+  );
   return (
+    <>
+    {make3d}
     <div className="rs-insp__sec">
       <div className="rs-caps">3D Scan</div>
       <p className="rs-insp__hint" role="note">{WORLD_AR_BETA}</p>
@@ -77,7 +134,7 @@ export function ScanPanel({ node }: { node: NodeInstance }) {
         <button className="rs-btn" disabled={!!blocked || support.state === 'checking'} title={blocked ?? 'Stand inside a room and turn round, look up and down, then move a step and turn again. Opens the camera full-screen. Nothing leaves this device.'} onClick={() => void start('room')}>
           Scan a room
         </button>
-        <button className="rs-btn" disabled={!!linkBlocked || linkOpen} title={linkBlocked ?? 'Scan an object with a phone that is linked to this computer over the same network: the photos arrive here as they are taken. No zip, no cable. Room scans: use the phone\'s own AR view for now.'} onClick={() => void startLinked()}>
+        <button className="rs-btn" disabled={!!linkBlocked || linkOpen} title={linkBlocked ?? 'Scan an object or a room with a phone that is linked to this computer over the same network: the photos arrive here as they are taken. No zip, no cable.'} onClick={() => void startLinked()}>
           Scan with a linked phone
         </button>
         <button className="rs-btn rs-btn--danger" disabled={!has} title={has ? 'Remove the scan from this node (the photos stay in Media)' : 'There is no scan to clear'} onClick={() => void clear()}>
@@ -111,7 +168,7 @@ export function ScanPanel({ node }: { node: NodeInstance }) {
       </div>
       {saving && <progress max={1} value={saving.fraction} aria-label="Saving the scan" style={{ width: '100%' }} />}
       {saving && <p className="rs-insp__hint" role="status">{saving.note} ({Math.round(saving.fraction * 100)}%)</p>}
-      <p className="rs-insp__hint">Save scan for a computer: one zip with the photos and the phone's positions, to open with COLMAP, a splat trainer, or the desktop app's Splat from Video. Load scan file does the opposite: pick that zip on any device.</p>
+      <p className="rs-insp__hint">Save scan for a computer: one zip with the photos and the phone's positions, to open with COLMAP, a splat trainer, or the desktop app (select the node and press Make 3D). Load scan file does the opposite: pick that zip on any device.</p>
       {blocked && <p className="rs-insp__hint" role="status">Scanning is off here: {blocked}</p>}
       {linkBlocked && <p className="rs-insp__hint" role="status">Scan with a linked phone is off here: {linkBlocked}</p>}
       {linkOpen && <Scan3dLinkPanel nodeId={node.id} onClose={() => setLinkOpen(false)} />}
@@ -139,5 +196,6 @@ export function ScanPanel({ node }: { node: NodeInstance }) {
       )}
       <p className="rs-insp__hint">Continue scan is not possible: after the AR view closes the phone cannot find again where the object stood, so photos from two sessions cannot be put together. Scan an object and Scan a room always start a new scan (and asks before replacing this one).</p>
     </div>
+    </>
   );
 }
