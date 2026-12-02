@@ -15,7 +15,7 @@ results along their wires.
 
 > **Beta.** RSMPS is in early development. Many features are new and not fully tested. If something looks wrong or breaks, please [report it](https://github.com/GustafMos/rsmps/issues/new): every report helps.
 
-**Live demo:** <https://gustafmos.github.io/rsmps/> · **Desktop app:** [get it on Gumroad](https://ripscorpy.gumroad.com/l/rsmps) (pay what you want) · **Versions:** [Releases](https://github.com/GustafMos/rsmps/releases) (source) · **Changelog:** [CHANGELOG.md](CHANGELOG.md)
+**Live demo:** <https://gustafmos.github.io/rsmps/> · **Desktop app:** [itch.io](https://ripscorpy.itch.io/rsmps) or [Gumroad](https://ripscorpy.gumroad.com/l/rsmps) (pay what you want) · **Versions:** [Releases](https://github.com/GustafMos/rsmps/releases) (source) · **Changelog:** [CHANGELOG.md](CHANGELOG.md)
 
 ---
 
@@ -212,7 +212,7 @@ Large video files are written to disk as they are made, so a 4K HAP export does 
 The desktop app is the same web app in an Electron shell: it runs offline and adds what a web page cannot do (the phone
 link server, optional add-ons such as FFmpeg, backups on disk).
 
-**Get the installer on [Gumroad](https://ripscorpy.gumroad.com/l/rsmps)** (pay what you want; free is fine). When a new
+**Get the installer on [itch.io](https://ripscorpy.itch.io/rsmps) or [Gumroad](https://ripscorpy.gumroad.com/l/rsmps)** (pay what you want; free is fine). When a new
 version is out on a Mac or a portable build, the app's **Get it** button opens that page.
 
 The same installers for Windows, macOS and Linux are also attached to every [Release](https://github.com/GustafMos/rsmps/releases)
