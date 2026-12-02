@@ -62,7 +62,7 @@ export function editOrg(app: Pick<AppCtx, 'ed' | 'io'>, fn: (org: MediaOrg) => M
     const cur = normalizeOrg(g.media);
     const ids = new Set(app.io.library.list().map((a) => a.id));
     const next = pruneOrg(fn(cur), ids);
-    if (next === cur || (next.bins.length === 0 && Object.keys(next.assign).length === 0 && !g.media)) return g;
+    if (next === cur || (next.bins.length === 0 && Object.keys(next.assign).length === 0 && !next.project?.length && !g.media)) return g;
     return { ...g, media: next };
   });
 }
