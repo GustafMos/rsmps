@@ -1,6 +1,6 @@
 {
   "name": "ripscorpy-media-processing-suite",
-  "version": "0.72.2",
+  "version": "0.73.0",
   "private": false,
   "description": "RipScorpy Media Processing Suite (RSMPS) — a GPU node graph for batch image, video and audio processing: pixel art, palettes, dithering, masks, parallax, tracking, synths and effects.",
   "bin": {
@@ -54,12 +54,14 @@
   },
   "dependencies": {
     "@dimforge/rapier3d-deterministic-compat": "^0.21.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "fflate": "^0.8.2",
     "mediabunny": "^1.65.2",
     "onnxruntime-web": "1.31.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "sharp": "^0.35.5"
+    "sharp": "^0.35.5",
+    "zod": "^4.6.7"
   },
   "optionalDependencies": {
     "@ffmpeg-installer/ffmpeg": "^1.1.0"
