@@ -9,6 +9,7 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 - **Your own shapes in Shape Dither.** Wire any picture, such as a Shape node, a drawing or a logo, into Shape A to D and pick it for a tone; only its drawn part is used. **Use a Shape node** on a tone adds a Shape node and wires it in for you.
 - **Brush Strokes node.** Repaints a picture as visible brush strokes that follow the forms and stop at edges. Brush size, Sharpness, Passes (finer brushes over detail) and Edge sensitivity; More controls adds stroke length and width, brush growth, bristle texture and seed.
 - **Shape Dither** and **Painted** templates.
+- **Ask an AI assistant to build a look for you.** A new `rsmps mcp` command runs an MCP server, so Claude desktop or Claude Code can find the right effects, wire them up and hand back a link. Opening the link shows the usual "Open shared graph?" question and then the finished graph in a new tab, with the nodes named and laid out left to right, and the empty Media In saying where to drop your clip. Example: "make my clip look like a worn VHS tape with glow on the bright parts". The assistant can also start from the ready-made looks, change a link you already have, and check a graph. Every problem in a request (unknown effect, setting out of range, wrong wire, missing Output) is reported at once in plain words, and only real, visible wires are made. `rsmps mcp --http <port>` serves the same tools over HTTP so it can be hosted online. Setup steps are in [docs/MCP.md](docs/MCP.md).
 
 ## [0.72.2] - 2026-12-01
 

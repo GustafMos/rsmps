@@ -288,6 +288,7 @@ The showcase renders above were made this way.
 | [docs/ENGINE.md](docs/ENGINE.md) | How the engine works and how to add a node (start here to contribute) |
 | [docs/PLUGINS.md](docs/PLUGINS.md) | Writing and installing plugins |
 | [docs/CLI.md](docs/CLI.md) | Command-line rendering |
+| [docs/MCP.md](docs/MCP.md) | Tell an AI assistant what look you want and get a link that opens the finished graph |
 | [docs/FORMATS.md](docs/FORMATS.md) | Every output format: what it is good for, what writes it, sizes to expect |
 | [docs/PRINT_AND_SCAN.md](docs/PRINT_AND_SCAN.md) | Printing frame sheets and scanning them back |
 | [docs/LIVE_INPUT.md](docs/LIVE_INPUT.md) | Webcam, URL / Stream and phone inputs |

@@ -1,0 +1,95 @@
+# Let an AI assistant build your look
+
+Tell Claude what you want ("make my clip look like a worn VHS tape with glow on the bright parts") and it builds
+the node graph for you. It hands back a **link**. Open the link, press **Open in a new tab**, and the finished,
+wired-up graph is there, ready for you to drop your clip into and tweak.
+
+Nothing is uploaded. The link carries the graph itself (never your media), and every wire in it is a real, visible
+wire you can follow, move or delete.
+
+## Set it up (once)
+
+You need [Node.js](https://nodejs.org) 20 or newer and a copy of this repository (the folder with `package.json`).
+
+1. In a terminal, open the repository folder and run `npm install`, then `npm run build:cli`.
+2. Connect it to your assistant:
+
+**Claude desktop**
+
+1. Open Settings, then Developer, then Edit Config. This opens the file `claude_desktop_config.json`.
+2. Add the `rsmps` part (change the path to where the repository is on your computer):
+
+   ```json
+   {
+     "mcpServers": {
+       "rsmps": {
+         "command": "node",
+         "args": ["/full/path/to/rsmps/dist-cli/rsmps.mjs", "mcp"]
+       }
+     }
+   }
+   ```
+
+3. Quit Claude desktop completely and start it again. You should see "rsmps" in the tools list.
+
+**Claude Code**
+
+1. In a terminal run (with your own path):
+
+   ```
+   claude mcp add rsmps -- node /full/path/to/rsmps/dist-cli/rsmps.mjs mcp
+   ```
+
+2. Start `claude` and type `/mcp` to check that `rsmps` is connected.
+
+## Things to ask
+
+- "Make my clip look like a worn VHS tape with glow on the bright parts."
+- "Turn a photo into 16-color pixel art with a dither, then show it on an old arcade monitor."
+- "What looks do you have for pixel art?" (it lists the ready-made looks)
+- "Take the look you just made and add film grain, and make the glow weaker."
+- "Here is a link someone sent me. What does it do?" (paste the link)
+
+## What you get back
+
+1. **A link.** Open it in your browser. The app asks "Open shared graph?"; choose **Open in a new tab**.
+2. **A short explanation of each step**, in plain words.
+3. **What to drop where.** The graph arrives without media: drop your clip or picture on the node called
+   "Drop your media here".
+4. **One to three settings to play with**, and where they are.
+
+If something in the request cannot work (an effect that does not exist, a setting outside its range, a wire that
+does not fit), the assistant is told every problem at once and fixes it before giving you a link.
+
+You can also ask it to save a `.rsmps.json` file on your computer; open it with **Open** in the app.
+
+## What the assistant can do
+
+| Tool | What it is for |
+| --- | --- |
+| `find_nodes` | Search the effects by what they do ("glow", "film grain") |
+| `describe_node` | Inputs, outputs, settings with their limits, and the "How to use" text of one effect |
+| `list_looks`, `get_look` | The ready-made looks, and one as a starting point |
+| `build_graph` | Check a graph and make the link (`name`, `project`, `nodes`, `wires`, optional `save_to`) |
+| `edit_graph` | Change a graph or a link: add or remove nodes, set settings, add or remove wires |
+| `check_graph` | Check a graph or link and describe it, without changing anything |
+
+A graph is described as nodes with short names and wires like `"clip.image -> tape.image"`. The server only creates
+the wires that are written down: nothing is connected for you behind the scenes.
+
+## Options
+
+```
+rsmps mcp                       talk to one assistant on this computer (stdio, the default)
+rsmps mcp --app-url <url>       which copy of the app the links open (default https://gustafmos.github.io/rsmps/)
+rsmps mcp --http <port>         serve over HTTP instead (see below)
+```
+
+If you run the app yourself (`npm run dev`), use `--app-url http://localhost:5173/` so links open your copy.
+
+## Host it online (optional)
+
+`rsmps mcp --http 8787` serves the same tools at `http://127.0.0.1:8787/mcp` using the MCP "Streamable HTTP"
+transport, in stateless mode: every request is independent, so you can put several copies behind a load balancer.
+Use `--host 0.0.0.0` to listen on all addresses. It never writes files (`save_to` is ignored) and has no
+sign-in of its own: put it behind your own HTTPS proxy and access control before exposing it to the internet.

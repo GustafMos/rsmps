@@ -1,0 +1,221 @@
+/**
+ * The MCP server: the SDK wiring around the pure tools in ./tools.ts.
+ *
+ *   rsmps mcp                     stdio (Claude desktop, Claude Code)
+ *   rsmps mcp --http <port>       Streamable HTTP, stateless (every request is independent, so it can be hosted and scaled)
+ *   rsmps mcp --app-url <url>     the app the links open (default https://gustafmos.github.io/rsmps/)
+ */
+import { mkdir, writeFile } from 'node:fs/promises';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { dirname, resolve } from 'node:path';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { z } from 'zod';
+import type { Registry } from '../engine/define';
+import { createRegistry } from '../cli/nodes';
+import {
+  DEFAULT_APP_URL,
+  buildGraph,
+  checkGraph,
+  describeNode,
+  editGraph,
+  fileTextOf,
+  findNodes,
+  formatResult,
+  getLook,
+  listLooks,
+  type BuildResult,
+  type ToolCtx,
+} from './tools';
+
+export const SERVER_INSTRUCTIONS = `You build RSMPS node graphs for an artist who is not a programmer. RSMPS is a node-graph app for images, video and sound: media goes in through a Media In node, passes through effect nodes joined by wires, and leaves through an Output node. You describe the graph; the server checks it and returns a LINK that opens the finished, wired-up graph in the RSMPS web app, ready to edit.
+
+How to work
+1. If a ready-made look is close to what was asked (list_looks), start from it: get_look gives its spec, change it with edit_graph (or send a changed spec to build_graph).
+2. Never invent node types or setting names. Search with find_nodes, then read describe_node for the sockets and settings of every node you use. Settings have limits; stay inside them.
+3. Keep graphs small and readable: usually 3 to 10 nodes in one left-to-right chain. Give nodes short, meaningful ids ("vhs_look", "glow", "out"); they become the names the person sees. Wire as "from_id.output -> to_id.input", for example "src.image -> vhs.image".
+4. Every graph needs a Media In node (type "media-in") unless it makes its own picture, and an Output node (type "image-out") that the last effect is wired into. Wires are the only connections: nothing is connected unless you wire it.
+5. Call build_graph. If it returns problems, fix ALL of them and call it again. Use edit_graph for later changes and check_graph to test a graph without changing it.
+
+What to tell the person afterwards (plain words, no jargon: say "effect" not "node type", "setting" not "parameter")
+- Give them the link and say it opens in the RSMPS app in a new tab after one confirmation.
+- Say in short steps what to drop where (the result lists which media slots are empty), and which one to three settings are the most fun to play with and where they are.
+- If you could not do something, say so plainly.`;
+
+const nodeShape = z.object({
+  id: z.string().describe('Short readable name you choose, letters/numbers/_/- only, e.g. "vhs_look". Used in wires and shown as the node name.'),
+  type: z.string().describe('Node type from find_nodes, e.g. "blur" or "media-in".'),
+  params: z.record(z.string(), z.unknown()).optional().describe('Settings by name; leave out what you do not change. See describe_node.'),
+  label: z.string().optional().describe('Name shown on the node (defaults to a readable form of the id).'),
+});
+const projectShape = z
+  .object({ width: z.number().optional(), height: z.number().optional(), fps: z.number().optional(), duration: z.number().optional().describe('seconds'), loop: z.boolean().optional() })
+  .optional()
+  .describe('Canvas size and clip length. Defaults: 1920x1080, 24 fps, 4 seconds, loop.');
+const wiresShape = z.array(z.string()).describe('Wires like "src.image -> vhs.image" (from_id.output -> to_id.input).');
+const graphInput = z.union([z.string(), z.record(z.string(), z.unknown())]).describe('A link made by this server (or the app), a #g= payload, the text of a .rsmps.json file, or a spec {nodes, wires}.');
+
+export interface ServerOptions {
+  appUrl: string;
+  /** Allow `save_to` (writing files on this machine). Off for a hosted server. */
+  allowFiles: boolean;
+}
+
+const text = (t: string, isError = false) => ({ content: [{ type: 'text' as const, text: t }], ...(isError ? { isError: true } : {}) });
+const json = (v: unknown) => text(JSON.stringify(v, null, 1));
+const asTool = (v: Record<string, unknown> | { error: string }) => ('error' in v && typeof v.error === 'string' && Object.keys(v).length === 1 ? text(v.error, true) : json(v));
+
+export function createMcpServer(registry: Registry, opts: ServerOptions): McpServer {
+  const ctx: ToolCtx = { registry, appUrl: opts.appUrl };
+  const server = new McpServer({ name: 'rsmps', version: '0.73.0' }, { instructions: SERVER_INSTRUCTIONS });
+
+  const finish = async (res: BuildResult, saveTo?: string) => {
+    if (!res.ok) return text(formatResult(res), true);
+    let out = formatResult(res);
+    if (saveTo) {
+      if (!opts.allowFiles) out += '\n\n(save_to was ignored: this server does not write files.)';
+      else {
+        try {
+          const path = resolve(saveTo.endsWith('.json') ? saveTo : `${saveTo}.rsmps.json`);
+          await mkdir(dirname(path), { recursive: true });
+          await writeFile(path, fileTextOf(res, registry), 'utf8');
+          out += `\n\nSaved a file the app can open (File > Open, or drag it in): ${path}`;
+        } catch (err) {
+          out += `\n\nThe file could not be saved: ${err instanceof Error ? err.message : String(err)}`;
+        }
+      }
+    }
+    return text(out);
+  };
+  const saveTo = { save_to: z.string().optional().describe('Also write a .rsmps.json file to this path on this computer (only when the server runs on the same computer).') };
+
+  server.registerTool(
+    'find_nodes',
+    {
+      description: 'Search the effects (node types) by what they do. Returns the 15 best matches with their type, title, category and a one-line description.',
+      inputSchema: { query: z.string().describe('Words, e.g. "glow", "pixelate", "film grain"'), category: z.string().optional().describe('Only this category, e.g. "filter", "stylize", "color"') },
+    },
+    async (a) => asTool(findNodes(ctx, a)),
+  );
+  server.registerTool(
+    'describe_node',
+    {
+      description: 'Everything needed to use one node type: inputs and outputs with their socket types, settings with type, default, range or options, and the "how to use" text.',
+      inputSchema: { type: z.string().describe('Node type, e.g. "blur"') },
+    },
+    async (a) => asTool(describeNode(ctx, a)),
+  );
+  server.registerTool('list_looks', { description: 'The ready-made looks (templates): id, title, group, what media each needs, and a description.', inputSchema: {} }, async () => json(listLooks(ctx)));
+  server.registerTool(
+    'get_look',
+    { description: 'One ready-made look as a spec ({nodes, wires}), to start from and change.', inputSchema: { id: z.string().describe('Look id from list_looks') } },
+    async (a) => asTool(getLook(ctx, a)),
+  );
+  server.registerTool(
+    'build_graph',
+    {
+      description:
+        'Check a graph and, if it is fine, return a link that opens it in the RSMPS app. All problems are reported at once and no link is made until there are none. Returns the link, what each node does, which media the person must add, warnings and the spec.',
+      inputSchema: { name: z.string().optional().describe('Name of the look'), project: projectShape, nodes: z.array(nodeShape), wires: wiresShape, ...saveTo },
+    },
+    async (a) => finish(buildGraph(ctx, a), (a as { save_to?: string }).save_to),
+  );
+  server.registerTool(
+    'edit_graph',
+    {
+      description: 'Change an existing graph and get a new link. Give the graph (link, payload, file text or spec) and the changes. Wires of a removed node are removed with it.',
+      inputSchema: {
+        graph: graphInput,
+        changes: z.object({
+          add_nodes: z.array(nodeShape).optional(),
+          remove_nodes: z.array(z.string()).optional().describe('Node ids'),
+          set_params: z.record(z.string(), z.record(z.string(), z.unknown())).optional().describe('{ node_id: { setting: value } }; a value of null puts the setting back to its default'),
+          set_label: z.record(z.string(), z.string()).optional(),
+          add_wires: z.array(z.string()).optional(),
+          remove_wires: z.array(z.string()).optional(),
+          name: z.string().optional(),
+          project: projectShape,
+        }),
+        ...saveTo,
+      },
+    },
+    async (a) => finish(editGraph(ctx, a as never), (a as { save_to?: string }).save_to),
+  );
+  server.registerTool(
+    'check_graph',
+    { description: 'Check a graph (link, payload, file text or spec) and say what each node does and what is missing. Changes nothing.', inputSchema: { graph: graphInput } },
+    async (a) => {
+      const r = checkGraph(ctx, a);
+      return r.ok ? text(formatResult(r)) : text(formatResult(r), true);
+    },
+  );
+  return server;
+}
+
+export async function startStdio(opts: ServerOptions): Promise<void> {
+  const server = createMcpServer(createRegistry(), opts);
+  await server.connect(new StdioServerTransport());
+  console.error(`rsmps MCP server running on stdio (links open ${opts.appUrl})`);
+}
+
+const MAX_BODY = 4 * 1024 * 1024;
+
+function readBody(req: IncomingMessage): Promise<unknown> {
+  return new Promise((resolveBody, reject) => {
+    let size = 0;
+    const chunks: Buffer[] = [];
+    req.on('data', (c: Buffer) => {
+      size += c.length;
+      if (size > MAX_BODY) {
+        reject(new Error('Request too large'));
+        req.destroy();
+      } else chunks.push(c);
+    });
+    req.on('end', () => {
+      try {
+        resolveBody(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+      } catch {
+        reject(new Error('Body is not valid JSON'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function reply(res: ServerResponse, status: number, message: string): void {
+  res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32000, message }, id: null }));
+}
+
+/** Stateless Streamable HTTP: a fresh server and transport per request, nothing kept between requests. POST /mcp. */
+export async function startHttp(port: number, opts: ServerOptions, host = '127.0.0.1'): Promise<import('node:http').Server> {
+  const registry = createRegistry();
+  const http = createServer((req, res) => {
+    void (async () => {
+      const path = (req.url ?? '/').split('?')[0];
+      if (path !== '/mcp' && path !== '/') return reply(res, 404, 'Use POST /mcp');
+      if (req.method !== 'POST') return reply(res, 405, 'Method not allowed: this server is stateless, use POST');
+      try {
+        const body = await readBody(req);
+        const server = createMcpServer(registry, opts);
+        const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+        res.on('close', () => {
+          void transport.close();
+          void server.close();
+        });
+        await server.connect(transport);
+        await transport.handleRequest(req, res, body);
+      } catch (err) {
+        if (!res.headersSent) reply(res, 400, err instanceof Error ? err.message : String(err));
+      }
+    })();
+  });
+  await new Promise<void>((ok, fail) => {
+    http.once('error', fail);
+    http.listen(port, host, () => ok());
+  });
+  console.error(`rsmps MCP server running at http://${host}:${port}/mcp (links open ${opts.appUrl})`);
+  return http;
+}
+
+export { DEFAULT_APP_URL };
