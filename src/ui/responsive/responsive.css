@@ -139,6 +139,7 @@ body { overflow-x: hidden; -webkit-tap-highlight-color: transparent; }
   .rs-layer .rs-layer__btns { display: flex; }
   .rs-media__head .rs-media__more, .rs-media__cell .rs-media__rm, .rs-media__row .rs-media__rm { display: inline-flex; }
   .rs-add__item .rs-add__assign { display: none; }
+  .rs-media__cell .rs-media__rm, .rs-media__cell .rs-media__add { width: 28px; min-width: 28px; height: 28px; min-height: 28px; }
   .rs-insp__pin, .rs-tl__clip .rs-tl__fade { opacity: 1; }
 }
 .rs-touchtip {
