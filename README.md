@@ -15,7 +15,7 @@ results along their wires.
 
 > **Beta.** RSMPS is in early development. Many features are new and not fully tested. If something looks wrong or breaks, please [report it](https://github.com/GustafMos/rsmps/issues/new): every report helps.
 
-**Live demo:** <https://gustafmos.github.io/rsmps/> · **Versions:** [Releases](https://github.com/GustafMos/rsmps/releases) (source) · **Changelog:** [CHANGELOG.md](CHANGELOG.md)
+**Live demo:** <https://gustafmos.github.io/rsmps/> · **Desktop app:** [get it on Gumroad](https://ripscorpy.gumroad.com/l/rsmps) (pay what you want) · **Versions:** [Releases](https://github.com/GustafMos/rsmps/releases) (source) · **Changelog:** [CHANGELOG.md](CHANGELOG.md)
 
 ---
 
@@ -144,6 +144,19 @@ The same project opens on a phone with a layout of its own (View, Graph, Inspect
 
 ![The same pixel-art project on the desktop layout, with viewer, node graph and inspector, next to the phone layout showing the viewer, a transport bar and the tab bar](docs/screenshots/11-desktop-and-phone.png)
 
+### Media: this project or all your files
+
+The Media panel opens on **This project**: only the files this project uses or that you imported into it, sorted into bins.
+**All files** is your whole library, so a clip imported two months ago for something else stays out of the way until you
+want it; its **+** brings a file into this project. Right-click a file to add it to the graph, move it to a bin, or remove it
+from this project (the file stays in your library).
+
+![The desktop window with the Media panel on This project: one picture in the Unsorted bin with its right-click menu open (Add to graph, Rename, Move to bin, Remove from this project, Remove from library)](docs/screenshots/12-media-desktop.png)
+
+| This project (phone) | All files (phone) |
+| --- | --- |
+| ![The phone layout's Media tab on This project, showing a picture and a video in the Unsorted bin](docs/screenshots/12a-media-phone-project.png) | ![The phone layout's Media tab on All files, where each file has a plus button to bring it into the project](docs/screenshots/12b-media-phone-all-files.png) |
+
 ### Plugins
 
 A plugin is one JavaScript file exporting a node definition; it appears in the menus like a built-in
@@ -199,8 +212,11 @@ Large video files are written to disk as they are made, so a 4K HAP export does 
 The desktop app is the same web app in an Electron shell: it runs offline and adds what a web page cannot do (the phone
 link server, optional add-ons such as FFmpeg, backups on disk).
 
-Installers for Windows, macOS and Linux are attached to every [Release](https://github.com/GustafMos/rsmps/releases) (with
-`SHA256SUMS.txt`). You can also build the app yourself from any release:
+**Get the installer on [Gumroad](https://ripscorpy.gumroad.com/l/rsmps)** (pay what you want; free is fine). When a new
+version is out on a Mac or a portable build, the app's **Get it** button opens that page.
+
+The same installers for Windows, macOS and Linux are also attached to every [Release](https://github.com/GustafMos/rsmps/releases)
+here (with `SHA256SUMS.txt`). You can also build the app yourself from any release:
 
 ```bash
 npm ci
