@@ -8,7 +8,7 @@
  *    9 size, opacity multiplier, min opacity, shape (0 gaussian, 1 sharp ellipse, 2 square)
  *   10 exposure gain, saturation, antialias(0/1), view dependent(0/1)       11 tint.rgb, max pixels
  *   12 crop mode (0 none, 1 box, 2 sphere), invert, radius, _       13 crop centre.xyz, use sorted order(0/1)    14 crop half size.xyz, count
- *   15 zNear, zFar (draft weights)
+ *   15 zNear, zFar (draft weights), render style (0 raw, 1 clean), stretch limit (clean only)
  *   picture only: 16 grid w, h, picture w, h      17 near, far, depth encoding, guess kind      18 thickness, sigma factor, edge threshold, edge mode
  *   19 jitter, _, _, _      20 capture camPos, perspective   21 capture right, tanH   22 capture up, orthoHalf   23 capture fwd   24 2*capture shift
  *   25 grid order: splitX, dirX, splitY, dirY
@@ -90,8 +90,13 @@ fn makeQuad(pr: Proj, opacity: f32, corner: vec2f) -> Qd {
   if (a < 0.0039) { return q; }
   let mid = 0.5 * (cxx + cyy);
   let rr = sqrt(0.25 * (cxx - cyy) * (cxx - cyy) + cxy * cxy);
-  let l1 = mid + rr;
+  var l1 = mid + rr;
   let l2 = max(det1 / l1, 1e-4);
+  if (fr[15].z > 0.5) {
+    // clean style: cap how stretched the footprint may be
+    let lim = 1.5 * fr[15].w;
+    l1 = min(l1, lim * lim * l2);
+  }
   let ang = 0.5 * atan2(2.0 * cxy, cxx - cyy);
   let v1 = vec2f(cos(ang), sin(ang));
   let v2 = vec2f(-v1.y, v1.x);
@@ -101,6 +106,12 @@ fn makeQuad(pr: Proj, opacity: f32, corner: vec2f) -> Qd {
   let s2 = sqrt(l2);
   var K = min(3.3, sqrt(2.0 * log(max(255.0 * a, 1.0001))));
   if (shape == 1) { K = 1.7; }
+  if (fr[15].z > 0.5) {
+    // clean style: fade out splats that cover too much of the screen, never draw fully opaque
+    let cap = 0.35 * min(fr[4].x, fr[4].y);
+    a = min(a, 0.99) * clamp(1.0 - (K * s1 - cap) / cap, 0.0, 1.0);
+    if (a < 0.0039) { return q; }
+  }
   let e1 = min(K * s1, maxPix);
   let e2 = min(K * s2, maxPix);
   var off = corner.x * e1 * v1 + corner.y * e2 * v2;
@@ -160,7 +171,19 @@ fn quatMat(q: vec4f) -> mat3x3f {
   let Am = transpose(mat3x3f(fr[5].xyz, fr[6].xyz, fr[7].xyz));
   let tr = vec3f(fr[5].w, fr[6].w, fr[7].w);
   let cw = Am * (p - fr[8].xyz) + tr;
-  let s = B.xyz * fr[9].x;
+  var s = B.xyz * fr[9].x;
+  if (fr[15].z > 0.5) {
+    // clean style: shorten needles (largest axis at most the limit times the middle one)
+    let mx = max(s.x, max(s.y, s.z));
+    let mn = min(s.x, min(s.y, s.z));
+    let md = s.x + s.y + s.z - mx - mn;
+    let capS = fr[15].w * md;
+    if (mx > capS) {
+      if (s.x >= s.y && s.x >= s.z) { s.x = capS; }
+      else if (s.y >= s.z) { s.y = capS; }
+      else { s.z = capS; }
+    }
+  }
   let M = (Am * quatMat(C)) * mat3x3f(vec3f(s.x, 0.0, 0.0), vec3f(0.0, s.y, 0.0), vec3f(0.0, 0.0, s.z));
   let sig = M * transpose(M);
   let pr = projectGaussian(cw, sig);

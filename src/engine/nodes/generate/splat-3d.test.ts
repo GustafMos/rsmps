@@ -9,7 +9,7 @@ import type { ImageValue } from '../../types';
 const files = new Map<string, ArrayBuffer>();
 let shared: ReturnType<typeof harness> | null = null;
 const H = () => (shared ??= harness([], splatHost(files)));
-const BASE = { autoFit: false, orientation: 'asis', minOpacity: 0, viewDependent: false };
+const BASE = { renderStyle: 'raw', autoFit: false, orientation: 'asis', minOpacity: 0, viewDependent: false };
 const ORTHO = cam({ projection: 'orthographic', orthoSize: 4 }); // 128x96 frame: 24 px per unit
 const T = { timeout: 120_000 };
 
@@ -217,6 +217,42 @@ describe('caching and cost', () => {
     const cover = (px: { data: Uint8ClampedArray }) => Array.from({ length: 128 * 96 }, (_, i) => px.data[i * 4 + 3]).reduce((s, v) => s + v, 0);
     expect(cover(a)).toBeLessThan(cover(full));
     expect(cover(a)).toBeGreaterThan(0);
+  });
+});
+
+describe('render style', () => {
+  const extent = (px: { data: Uint8ClampedArray; width: number }) => {
+    let minX = 1e9, maxX = -1, minY = 1e9, maxY = -1;
+    for (let i = 0; i < px.data.length / 4; i++) {
+      if (px.data[i * 4 + 3] > 40) {
+        const x = i % px.width, y = Math.floor(i / px.width);
+        minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+      }
+    }
+    return { w: maxX - minX + 1, h: maxY - minY + 1 };
+  };
+  it('a needle is a long line in Raw and is shortened to about the streak limit in Clean', T, async () => {
+    putCloud(files, 'needle', manualCloud([{ p: [0, 0, 0], s: [1, 0.01, 0.01], rgb: [1, 1, 1], o: 1 }]));
+    const raw = extent(await draw('needle'));
+    const clean = extent(await draw('needle', { renderStyle: 'clean', streakLimit: 4 }));
+    expect(raw.w).toBeGreaterThan(70);
+    expect(clean.w).toBeLessThan(raw.w * 0.5);
+    expect(clean.w).toBeGreaterThan(2);
+    const looser = extent(await draw('needle', { renderStyle: 'clean', streakLimit: 12 }));
+    expect(looser.w).toBeGreaterThan(clean.w);
+  });
+  it('a splat covering most of the frame fades out in Clean but not in Raw', T, async () => {
+    putCloud(files, 'huge', manualCloud([{ p: [0, 0, 0], s: [1.5, 1.5, 1.5], rgb: [1, 0, 0], o: 1 }]));
+    const raw = sample(await draw('huge'), 64, 48);
+    const clean = sample(await draw('huge', { renderStyle: 'clean' }), 64, 48);
+    expect(raw[3]).toBeGreaterThan(240);
+    expect(clean[3]).toBe(0);
+  });
+  it('Clean leaves an ordinary splat almost unchanged (alpha capped at 0.99)', T, async () => {
+    putCloud(files, 'plain', manualCloud([{ p: [0, 0, 0], s: [0.3, 0.3, 0.3], rgb: [1, 0, 0], o: 1 }]));
+    const raw = sample(await draw('plain'), 64, 48);
+    const clean = sample(await draw('plain', { renderStyle: 'clean' }), 64, 48);
+    expect(Math.abs(raw[3] - clean[3])).toBeLessThanOrEqual(3);
   });
 });
 

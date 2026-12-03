@@ -124,6 +124,12 @@ the reason.
 **Without the desktop app.** The zip also opens directly in other tools: it holds `images/`, a COLMAP text model in `sparse/0/`, a
 `transforms.json` and a `README.txt` with copy-paste commands for COLMAP with known poses, Brush, nerfstudio and gsplat.
 
+## Render style: Clean or Raw
+
+Gaussian Splat (and Splat from Video, Scan 3D) have **Render style** first in the Look section. Trained scenes usually hold some needle-thin splats and a few huge ones close to the camera, which show as long streaks and smudges. **Clean** (the default) tames them; **Raw (streaky)** draws every splat exactly as stored, the painterly look of earlier versions. Projects saved before this option existed open as Clean.
+
+Clean does four things (shader `splat-wgsl.ts`, numbers in `fr` slot 15: z = style, w = limit): (1) in 3D, the longest axis of a splat is capped at *Streak limit* times its middle axis, so flat disks stay flat and only needles shorten; (2) on screen, the long radius is capped at 1.5 times the limit times the short radius; (3) a splat whose long radius is more than 35 percent of the shorter frame side fades out smoothly, gone at twice that; (4) opacity is capped at 0.99. *Streak limit* (1.5 to 20, default 4) only shows in Clean. Raw takes the unchanged code path. Picture to Splats keeps Raw.
+
 ## Saving splats as a file
 
 Gaussian Splat, Splat from Video and Picture to Splats have a **Save splat file** section in the inspector (and a "Save splat file (.ply)" item in the node's right-click menu). It writes the splats as a standard 3D Gaussian Splatting `.ply` (binary little endian, opens in most splat apps) or a compact `.splat` (32 bytes per splat, for web viewers), and downloads it. Code: `src/engine/lib/splat-export.ts` (maths and writers), `src/ui/store/splatExport.ts` (gathers the inputs), `src/ui/inspector/SplatExportPanel.tsx`.
