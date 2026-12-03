@@ -35,6 +35,8 @@ export const MAX_FRAMES = 400;
 export const MAX_FRAME_BYTES = 24 * 1024 * 1024;
 /** Above this many photos exhaustive matching (every pair) gets slow: auto switches to sequential with a wide overlap. */
 export const EXHAUSTIVE_MAX = 150;
+/** A room scan matches every pair up to this many photos: pairs across the whole circle close the loop when you turn all the way round (sequential matching without loop detection drifts). */
+export const ROOM_EXHAUSTIVE_MAX = 300;
 
 const ONE = new Set(['draft', 'normal', 'high']);
 
@@ -57,7 +59,8 @@ export function cleanSettings(raw = {}) {
 
 export function matcherFor(s, frames) {
   if (s.matcher !== 'auto') return s.matcher;
-  return (s.input === 'photos' || s.input === 'scan') && frames <= EXHAUSTIVE_MAX ? 'exhaustive' : 'sequential';
+  const limit = s.input === 'scan' && s.scene === 'room' ? ROOM_EXHAUSTIVE_MAX : EXHAUSTIVE_MAX;
+  return (s.input === 'photos' || s.input === 'scan') && frames <= limit ? 'exhaustive' : 'sequential';
 }
 
 /** Argument arrays of every COLMAP step. `p` = absolute paths built by the service. */

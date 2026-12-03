@@ -1,5 +1,5 @@
 /**
- * "3D scan with a linked phone", computer side. A phone in `scan3d` mode walks round an object and sends, over the phone link, each kept
+ * "3D scan with a linked phone", computer side. A phone in `scan3d` mode walks round an object (or through a room) and sends, over the phone link, each kept
  * photo with its camera position (chunked, acknowledged, checksummed: see scan3d-protocol.ts and scan-transfer.ts) and small live
  * numbers (coverage, the map, the advice line). This store keeps what arrives, per pairing token, and nothing else: writing it into the
  * project (Media and the 3D Scan node) is done by ui/store/scan3dLink.ts so that it is ONE undo step.
@@ -8,6 +8,7 @@
  * and the bytes are only ever stored (as ordinary Media files later), never run.
  */
 import { coverageOf } from '../engine/lib/scan-coverage';
+import { roomCoverageOf } from '../engine/lib/scan-room';
 import type { ScanData, ScanShot } from '../engine/lib/scan-data';
 import { isScan3dFrame, SCAN3D_LIMITS, SCAN3D_TYPES, SCAN3D_VERSION, checkShotBegin, parseDone, parseSceneHeader, parseStatus, parseSupport, shotBeginOf, isSid, type Scan3dDoneMsg, type Scan3dStatusMsg, type Scan3dSupportMsg, type ScanHeader } from '../phone/scan3d-protocol';
 import { PHOTO_TYPES, parseChunkFrame } from '../phone/scan-protocol';
@@ -179,7 +180,7 @@ export class PhoneScan3dSession {
       const h = parseSceneHeader(msg);
       if (!h) return;
       this.adopt(h.sid);
-      this._header = { v: 1, units: 'm', target: h.target, grid: h.grid };
+      this._header = { v: 1, units: 'm', ...(h.mode ? { mode: h.mode } : {}), target: h.target, grid: h.grid };
       this.changed();
     } else if (t === 'scan3d-status') {
       const s = parseStatus(msg);
@@ -249,7 +250,7 @@ export class PhoneScan3dSession {
     const r = this.result();
     if (!r) return null;
     const scan: ScanData = { ...r.header, shots: r.shots.map((s) => ({ ...s.shot, asset: `s${s.index}` })) };
-    return coverageOf(scan).fraction;
+    return r.header.mode === 'room' ? roomCoverageOf(scan.shots).score : coverageOf(scan).fraction;
   }
 
   /** Photos received, then dropped from memory (after the project holds them). */

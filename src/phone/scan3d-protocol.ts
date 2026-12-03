@@ -19,7 +19,7 @@
  *
  * `sid` is a random number chosen by the phone for each scan, so a second scan on the same link never mixes with the first.
  */
-import { DEFAULT_GRID, SCAN_MAX_SHOTS, isScanData, normalizeScan, type ScanData, type ScanShot, type ScanTarget } from '../engine/lib/scan-data';
+import { DEFAULT_GRID, SCAN_MAX_SHOTS, isScanData, normalizeScan, type ScanData, type ScanMode, type ScanShot, type ScanTarget } from '../engine/lib/scan-data';
 import { FRAME_SCAN3D, PHOTO_TYPES, isId, type BeginMsg, type TransferLimits } from './scan-protocol';
 
 export { FRAME_SCAN3D };
@@ -54,7 +54,7 @@ export function isScan3dFrame(data: ArrayBuffer | Uint8Array): boolean {
 /* ------------------------------------------------ messages ------------------------------------------------ */
 
 /** The part of a scan that does not depend on the photos. */
-export type ScanHeader = Pick<ScanData, 'v' | 'units' | 'target' | 'grid'> & { rejected?: number };
+export type ScanHeader = Pick<ScanData, 'v' | 'units' | 'target' | 'grid'> & { rejected?: number; /** 'room' for a room scan; absent = an object (old phones never say). */ mode?: 'room' };
 
 export interface Scan3dSupportMsg {
   type: 'scan3d-support';
@@ -67,6 +67,8 @@ export interface Scan3dHeaderMsg {
   sid: number;
   target: ScanTarget;
   grid: { az: number; el: number };
+  /** 'room' for a room scan. Absent = an object scan (old phones do not send it). */
+  mode?: 'room';
 }
 export interface Scan3dStatusMsg {
   type: 'scan3d-status';
@@ -88,6 +90,9 @@ export interface Scan3dStatusMsg {
   picture: { width: number; height: number } | null;
   /** True while capture waits for photos to be sent. */
   sending: boolean;
+  /** 'room' = `coverage` is the room score and `room` says how many spots are done. Absent on old phones = object. */
+  mode: ScanMode;
+  room: { spotsDone: number; spotsNeeded: number } | null;
 }
 export interface Scan3dDoneMsg {
   type: 'scan3d-done';
@@ -124,7 +129,7 @@ export function parseHeader(raw: unknown): ScanHeader | null {
   const m = raw as Record<string, unknown>;
   const probe = normalizeScan({ v: 1, units: 'm', target: m.target, grid: m.grid, shots: [], ...(isNum(m.rejected) ? { rejected: m.rejected } : {}) });
   if (!isScanData({ v: 1, target: m.target })) return null; // no usable dome centre
-  return { v: 1, units: 'm', target: probe.target, grid: probe.grid, ...(probe.rejected ? { rejected: probe.rejected } : {}) };
+  return { v: 1, units: 'm', ...(m.mode === 'room' ? { mode: 'room' as const } : {}), target: probe.target, grid: probe.grid, ...(probe.rejected ? { rejected: probe.rejected } : {}) };
 }
 
 export function parseSceneHeader(raw: unknown): Scan3dHeaderMsg | null {
@@ -132,7 +137,7 @@ export function parseSceneHeader(raw: unknown): Scan3dHeaderMsg | null {
   const m = raw as Record<string, unknown>;
   if (m.type !== 'scan3d-header' || !isSid(m.sid)) return null;
   const h = parseHeader(m);
-  return h ? { type: 'scan3d-header', sid: m.sid, target: h.target, grid: h.grid } : null;
+  return h ? { type: 'scan3d-header', sid: m.sid, ...(h.mode ? { mode: h.mode } : {}), target: h.target, grid: h.grid } : null;
 }
 
 export function parseStatus(raw: unknown): Scan3dStatusMsg | null {
@@ -145,6 +150,7 @@ export function parseStatus(raw: unknown): Scan3dStatusMsg | null {
   const el = isInt(g.el, 1, 24) ? g.el : DEFAULT_GRID.el;
   const cells = Array.isArray(m.cells) && m.cells.length === az * el ? m.cells.map((c) => (c === 0 || c === 1 || c === 2 || c === 3 ? c : 1)) : new Array<number>(az * el).fill(1);
   const pic = m.picture as { width?: unknown; height?: unknown } | null | undefined;
+  const room = m.room as { spotsDone?: unknown; spotsNeeded?: unknown } | null | undefined;
   return {
     type: 'scan3d-status',
     sid: m.sid,
@@ -160,6 +166,8 @@ export function parseStatus(raw: unknown): Scan3dStatusMsg | null {
     depthShots: isInt(m.depthShots, 0, 100000) ? m.depthShots : 0,
     picture: pic && isInt(pic.width, 1, 100000) && isInt(pic.height, 1, 100000) ? { width: pic.width, height: pic.height } : null,
     sending: m.sending === true,
+    mode: m.mode === 'room' ? 'room' : 'object',
+    room: m.mode === 'room' && room && isInt(room.spotsDone, 0, 1000) && isInt(room.spotsNeeded, 1, 1000) ? { spotsDone: room.spotsDone, spotsNeeded: room.spotsNeeded } : null,
   };
 }
 

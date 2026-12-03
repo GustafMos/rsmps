@@ -7,6 +7,11 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 ### Added
 - **Track Camera node (desktop app).** Works out where the camera was in your footage, so a 3D object can stay put on the floor of the shot. Wire a clip in and press **Track** (needs the COLMAP add-on; Brush is not needed). The picture comes out as the footage, with the 3D points it locked onto drawn as dots (switch **Show track points**), and a **Camera** output follows the camera at the current time. The floor is found automatically; **Floor height**, **Turn** and **Scale** under Adjust fix it if it looks off. **Every 2nd frame** is faster for long clips. **Put a 3D object in this shot** adds a cube standing on the floor, wired to the camera and laid over the footage, in one undo step. **Save for Blender (.glb)** (button and right-click) writes the camera path and the points for Blender. See [docs/CAMERA_TRACK.md](docs/CAMERA_TRACK.md).
 
+### Changed
+- **The 3D Scan node makes its own 3D model.** Select a 3D Scan that has photos and press **Make 3D** (desktop app; COLMAP and Brush from Plugins > Official add-ons). It takes minutes, uses the camera positions the phone saved, and afterwards the node shows the 3D scene instead of the photo slideshow. Wire a Camera into it to look through your own camera; Depth and Solved camera outputs appear when you ask for them. A room scan starts inside the room, and Refine cameras is Automatic: on for rooms, off for objects. On a phone or the web, Make 3D says to send the scan to the computer (Scan with a linked phone, or Save scan for a computer and Load scan file). The summary line says what is next: "room · 3 of 3 spots · press Make 3D", "42 photos · 3D ready".
+- **Splat from Video no longer has a scan picker.** Its inspector now says "3D Scans now make their own 3D: select the 3D Scan node and press Make 3D." (projects that already chose a scan keep working), and warns when its Clip is wired from a 3D Scan, because that is only a slideshow and the phone's camera positions are lost.
+- **Room scans match every pair of photos** (up to 300) so turning all the way round closes the loop; object scans are unchanged.
+
 ## [0.73.0] - 2026-12-02
 
 ### Added

@@ -1,0 +1,111 @@
+# Publish to itch.io
+# After a desktop release is published on GitHub, this downloads its installers (Windows, Mac, Linux) and uploads
+# them to the itch.io page with butler. It needs the secret BUTLER_API_KEY (make one at https://itch.io/user/settings/api-keys
+# and add it under Settings > Secrets and variables > Actions); without it the job just says so and does nothing.
+# The page defaults to ripscorpy/rsmps; set the repository variable ITCH_TARGET to use another one.
+# To upload by hand: Actions > Publish to itch.io > Run workflow (leave the version empty for the current one).
+name: Publish to itch.io
+
+on:
+  workflow_run:
+    workflows: ["Release on version change", "Release"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to upload (empty = the version in package.json)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: itch
+  cancel-in-progress: false
+
+jobs:
+  itch:
+    name: Upload to itch.io
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch'))
+    env:
+      BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+      ITCH_TARGET: ${{ vars.ITCH_TARGET || 'ripscorpy/rsmps' }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Notice when the key is missing
+        if: env.BUTLER_API_KEY == ''
+        run: echo "::notice::BUTLER_API_KEY not set; skipping itch.io upload. Add it under Settings > Secrets and variables > Actions."
+
+      - name: Check out the released commit
+        if: env.BUTLER_API_KEY != ''
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Work out the version
+        if: env.BUTLER_API_KEY != ''
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          version="${INPUT_VERSION:-}"
+          if [ -z "$version" ]; then
+            version=$(node -p "require('./package.json').version")
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "Uploading RSMPS $version to $ITCH_TARGET"
+
+      - name: Download the installers from the GitHub release
+        if: env.BUTLER_API_KEY != ''
+        run: |
+          set -euo pipefail
+          if ! gh release view "v${VERSION}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::warning::No GitHub release v${VERSION} found; nothing to upload."
+            exit 0
+          fi
+          # One folder per channel, so butler gets exactly one file each.
+          get() { # channel, pattern
+            mkdir -p "dist/$1"
+            if gh release download "v${VERSION}" --repo "$GITHUB_REPOSITORY" --pattern "$2" --dir "dist/$1" \
+               && [ -n "$(ls -A "dist/$1")" ]; then
+              echo "Got $1: $(ls "dist/$1")"
+            else
+              rmdir "dist/$1" 2>/dev/null || true
+              echo "::notice::No file matching $2 in release v${VERSION}; skipping the $1 channel."
+            fi
+          }
+          get windows 'RSMPS-Setup-*.exe'
+          get mac '*.dmg'
+          get linux '*.AppImage'
+
+      - name: Install butler
+        if: env.BUTLER_API_KEY != ''
+        run: |
+          set -euo pipefail
+          curl -fsSL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -o butler.zip -d butler-bin
+          chmod +x butler-bin/butler
+          butler-bin/butler -V
+
+      - name: Push to itch.io
+        if: env.BUTLER_API_KEY != ''
+        run: |
+          set -euo pipefail
+          pushed=0
+          for channel in windows mac linux; do
+            if [ -d "dist/$channel" ]; then
+              echo "Pushing $channel"
+              butler-bin/butler push "dist/$channel" "$ITCH_TARGET:$channel" --userversion "$VERSION"
+              pushed=$((pushed + 1))
+            fi
+          done
+          if [ "$pushed" -eq 0 ]; then
+            echo "::error::Nothing was uploaded: release v${VERSION} has no installers (or does not exist)."
+            exit 1
+          fi
+          echo "Uploaded $pushed channel(s) to $ITCH_TARGET."

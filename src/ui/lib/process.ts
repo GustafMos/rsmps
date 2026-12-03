@@ -49,7 +49,7 @@ export function processStateText(title: string, standIn: string, state: ProcessS
     if (job.state === 'paused') return `${title}: paused at ${pct}% while ${job.pausedFor ?? 'something else has priority'}. It continues by itself.`;
     return `${title}: ${pct}% done.`;
   }
-  if (job?.state === 'failed') return `${title} failed: ${job.error ?? 'unknown error'}. Nothing was stored; ${shows} meanwhile.`;
+  if (job?.state === 'failed') return `${title} failed: ${(job.error ?? 'unknown error').replace(/[.\s]+$/, '')}. Nothing was stored; ${shows} meanwhile.`;
   switch (state) {
     case 'done':
       return `${title}: done. The stored result is used; what feeds this node is not needed for it.`;

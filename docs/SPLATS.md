@@ -77,14 +77,24 @@ to the object, press Start and walk slowly all the way round, then lower and hig
 photos no more than about 15 degrees apart, at least two heights (the panel's coverage map shows what is missing; red = no photo from there).
 Keep the object still, the light even, and the photos sharp. Then press **Save scan for a computer**: one zip file is downloaded.
 
-**On the computer.** Open RSMPS (the desktop app), add a 3D Scan node and press **Load scan file** (pick the zip). The photos go into Media
-and the node holds the scan. Add a **Splat from Video** node, open its inspector and, under *From a 3D Scan*, press *Use ... (N photos)*.
-Then press **Reconstruct** as usual. *Refine cameras* (off by default) also corrects small errors in the saved positions; try it if the
-result looks doubled or soft. A chosen scan is used instead of Photos and the Clip input.
+**On the computer.** Open RSMPS (the desktop app), add a 3D Scan node and press **Load scan file** (pick the zip), or scan straight into it with
+**Scan with a linked phone**. The photos go into Media and the node holds the scan. Select the 3D Scan node and press **Make 3D** in its
+inspector (COLMAP and Brush must be installed under Plugins > Official add-ons). It takes minutes; the node then shows the 3D scene, and
+you can move, turn and resize it like a Gaussian Splat. Wire a Camera into the node to look through your own camera; its optional *Depth* and
+*Solved camera* outputs are there when you ask for them. *Quality* (Draft, Normal, High) and *Refine cameras* are under Make 3D in the node's
+settings. *Refine cameras* corrects small errors in the saved positions; it is Automatic by default: on for a room scan (phone tracking drifts
+across a room), off for an object. Until Make 3D has run, or after the scan or the quality changed, the node shows the photo slideshow as before.
+
+On a phone or the web the button explains that making the 3D model runs in the desktop app: send the scan to the computer (Scan with a linked
+phone, or Save scan for a computer and Load scan file there).
+
+Do not wire the 3D Scan's Picture into Splat from Video's Clip input: that is only a slideshow, so the phone's camera positions are lost and
+rooms come out badly. Splat from Video still opens old projects that chose a scan in its own panel (a hidden setting), and warns when its Clip is
+wired from a 3D Scan.
 
 **What happens.** The photos are sent like a photo set; the saved camera model is written as a COLMAP text model (PINHOLE, one image per
 photo, world-to-camera poses in metres, object centre at the origin; conventions in `src/engine/lib/scan-export.ts`, proved by
-`scan-export.test.ts`). COLMAP then runs `feature_extractor`, a matcher (exhaustive up to 150 photos, else sequential), and
+`scan-export.test.ts`). COLMAP then runs `feature_extractor`, a matcher (exhaustive up to 150 photos, or up to 300 for a room scan, where pairs across the whole circle close the loop when you turn all the way round; else sequential), and
 `point_triangulator` with that model as input instead of `mapper`; with *Refine cameras* also `bundle_adjuster`. The usual
 `image_undistorter` and Brush steps follow, unchanged. If the triangulation fails or finds hardly any points, the job says "The saved camera
 positions did not fit the photos; solving them from the pictures instead." and continues with the normal solver on the same photos.
@@ -98,12 +108,13 @@ the depth points are not cut to a ball, `transforms.json` carries `"rsmps_scene"
 scene, no object crop). Splat from Video sends `scene: room` to the add-on; the add-on does no object crop or centring in either mode, so it
 only words two warnings differently (the camera must move between spots, not only turn). The result opens INSIDE the room: with no camera wired,
 the first photo's position and direction are the view (`roomStartCamera` in `splat-train.node.ts`); near plane and "Fit to view" are unchanged
-(the near plane is 0.02 scene units, about 6 cm in a 3 m room after fitting). Room scans are not supported over the linked phone yet.
+(the near plane is 0.02 scene units, about 6 cm in a 3 m room after fitting).
 
 **Scan with a linked phone.** Instead of saving a zip on the phone and loading it, you can run RSMPS on the computer and scan with a phone that is
 linked to it over the same network: select the 3D Scan node and press *Scan with a linked phone* (the phone's steps are in LIVE_INPUT.md, "3D scan with
 a linked phone"). The photos and positions arrive in the node as they are taken, with live coverage on the computer, and the finished scan is one undo
-step. If the link drops, the photos that arrived are kept and usable. The scan is the same as a local one, so *From a 3D Scan* works unchanged.
+step. If the link drops, the photos that arrived are kept and usable. The scan is the same as a local one, so Make 3D works unchanged.
+A linked phone can scan an object or a room: the phone page has Scan an object and Scan a room, and a room scan arrives in the node as a room scan, with room coverage.
 
 **Not verified.** COLMAP and Brush were not available when this was written: the argument lists are tested, and the steps are tested
 against fake programs, but the real `point_triangulator` / `bundle_adjuster` options and output were not run. If a COLMAP version rejects an
