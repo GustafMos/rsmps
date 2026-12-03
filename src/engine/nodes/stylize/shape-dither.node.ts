@@ -47,7 +47,7 @@ export default defineNode({
     jitter: { type: 'number', default: 0, min: 0, max: 180, step: 1, unit: 'deg', label: 'Random rotation', hint: 'Each shape is turned a random amount up to this many degrees either way. It stays the same from frame to frame.' },
     seed: { type: 'number', default: 1, min: 0, max: 999, step: 1, integer: true, label: 'Random seed', hint: 'Change it for a different scatter.', visibleIf: (p) => (p.jitter as number) > 0 },
     feather: { type: 'number', default: 0.2, min: 0, max: 1, step: 0.01, label: 'Soft edges', hint: '0 = crisp edges, 1 = blurry, soft shapes.' },
-    invert: { type: 'bool', default: false, label: 'Swap dark and light', hint: 'Dark parts of the picture get the big shapes instead.' },
+    invert: { type: 'bool', default: false, label: 'Swap dark/light', hint: 'Dark parts of the picture get the big shapes instead.' },
     colorMode: {
       type: 'enum',
       default: 'picture',

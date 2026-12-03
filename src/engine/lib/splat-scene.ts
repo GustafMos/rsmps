@@ -25,10 +25,10 @@ export const SPLAT_LOOK_PARAMS = {
     default: 'clean',
     label: 'Render style',
     group: 'Look',
-    hint: 'Clean tames the long streaks and big smudges trained scans often have, for a more realistic picture. Raw draws every splat exactly as stored in the file: the streaky, painterly look.',
+    hint: 'Clean tames the long streaks and big smudges trained scans often have, for a more realistic picture. Streaky draws every splat exactly as stored in the file: the raw, painterly look.',
     options: [
       { value: 'clean', label: 'Clean' },
-      { value: 'raw', label: 'Raw (streaky)' },
+      { value: 'raw', label: 'Streaky' },
     ],
   },
   streakLimit: {

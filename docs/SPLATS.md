@@ -124,11 +124,11 @@ the reason.
 **Without the desktop app.** The zip also opens directly in other tools: it holds `images/`, a COLMAP text model in `sparse/0/`, a
 `transforms.json` and a `README.txt` with copy-paste commands for COLMAP with known poses, Brush, nerfstudio and gsplat.
 
-## Render style: Clean or Raw
+## Render style: Clean or Streaky
 
-Gaussian Splat (and Splat from Video, Scan 3D) have **Render style** first in the Look section. Trained scenes usually hold some needle-thin splats and a few huge ones close to the camera, which show as long streaks and smudges. **Clean** (the default) tames them; **Raw (streaky)** draws every splat exactly as stored, the painterly look of earlier versions. Projects saved before this option existed open as Clean.
+Gaussian Splat (and Splat from Video, Scan 3D) have **Render style** first in the Look section. Trained scenes usually hold some needle-thin splats and a few huge ones close to the camera, which show as long streaks and smudges. **Clean** (the default) tames them; **Streaky** draws every splat exactly as stored, the painterly look of earlier versions. Projects saved before this option existed open as Clean.
 
-Clean does four things (shader `splat-wgsl.ts`, numbers in `fr` slot 15: z = style, w = limit): (1) in 3D, the longest axis of a splat is capped at *Streak limit* times its middle axis, so flat disks stay flat and only needles shorten; (2) on screen, the long radius is capped at 1.5 times the limit times the short radius; (3) a splat whose long radius is more than 35 percent of the shorter frame side fades out smoothly, gone at twice that; (4) opacity is capped at 0.99. *Streak limit* (1.5 to 20, default 4) only shows in Clean. Raw takes the unchanged code path. Picture to Splats keeps Raw.
+Clean does four things (shader `splat-wgsl.ts`, numbers in `fr` slot 15: z = style, w = limit): (1) in 3D, the longest axis of a splat is capped at *Streak limit* times its middle axis, so flat disks stay flat and only needles shorten; (2) on screen, the long radius is capped at 1.5 times the limit times the short radius; (3) a splat whose long radius is more than 35 percent of the shorter frame side fades out smoothly, gone at twice that; (4) opacity is capped at 0.99. *Streak limit* (1.5 to 20, default 4) only shows in Clean. Streaky takes the unchanged code path. Picture to Splats keeps Streaky.
 
 ## Saving splats as a file
 
