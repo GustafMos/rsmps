@@ -13,7 +13,7 @@ type Rec = Record<string, unknown>;
 
 export const WORLD_AR_ID = 'world-ar';
 /** Nodes that take a camera as a base to change (rigs, trackers), not to look through. */
-const NOT_OBJECTS = new Set([WORLD_AR_ID, 'sdf-render', 'phone-camera-rig', 'marker-camera']);
+const NOT_OBJECTS = new Set([WORLD_AR_ID, 'sdf-render', 'phone-camera-rig', 'walk-controls', 'marker-camera']);
 
 type InDef = { type: string; multi?: boolean };
 const inputsOf = (node: NodeInstance, registry: Registry) => defOf(registry, node)?.inputs as Record<string, InDef> | undefined;
@@ -153,4 +153,32 @@ export function roomLightFor(g: GraphDoc, registry: Registry, nodeId: string): '
   const carries = camera.type === WORLD_AR_ID ? camera.params.matchLight !== false : camera.params.lightOn === true;
   if (!carries) return null;
   return node.params.lightFromCamera === false ? 'off' : 'on';
+}
+
+export const WALK_ID = 'walk-controls';
+
+/** The Walk Controls node wired into this object's Camera input, if there is one. */
+export function walkNodeOf(g: GraphDoc, objId: string): NodeInstance | null {
+  const wire = wireTo(g, objId, 'camera');
+  return (wire && g.nodes.find((n) => n.id === wire.from.node && n.type === WALK_ID)) || null;
+}
+
+/**
+ * "Walk around" on a splat or scan: a Walk Controls node goes between the object and whatever camera it had (that camera is wired into the
+ * Walk node, the Walk node into the object), as ordinary wires. If a Walk Controls node is already wired in, nothing changes.
+ */
+export function walkAround(g: GraphDoc, registry: Registry, objId: string): { graph: GraphDoc; walkId: string; created: boolean } {
+  const obj = g.nodes.find((n) => n.id === objId);
+  if (!obj || !hasCameraInput(obj, registry)) throw new Error('Choose a 3D object (a splat, a scan or a 3D Object) to walk around.');
+  const have = walkNodeOf(g, objId);
+  if (have) return { graph: g, walkId: have.id, created: false };
+  const old = wireTo(g, objId, 'camera');
+  const made = addNode(g, registry, WALK_ID, { x: obj.x - 300, y: obj.y });
+  let next = made.graph;
+  if (old) {
+    next = disconnect(next, old.id);
+    next = connect(next, registry, old.from, { node: made.node.id, port: 'camera' });
+  }
+  next = connect(next, registry, { node: made.node.id, port: 'camera' }, { node: objId, port: 'camera' });
+  return { graph: next, walkId: made.node.id, created: true };
 }
