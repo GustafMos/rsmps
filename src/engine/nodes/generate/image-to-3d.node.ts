@@ -215,7 +215,7 @@ fn surf(pw: vec3f, nw: vec3f, rd: vec3f) -> vec3f {
       ? `let rho = length(pl.xz);
   let dirR = select(vec2f(1.0, 0.0), pl.xz / max(rho, 1e-6), rho > 1e-6);
   let nm = vec2f(dot(nl.xz, dirR), nl.y);
-  let inset = max(u.cellW * ${blocky ? '0.5' : '0.75'}, ${blocky ? '0.0' : (5 / long).toFixed(6)});
+  let inset = max(u.cellW * ${blocky ? '0.5' : '0.75'}, u.minInset);
   let pin = vec2f(rho, pl.y) - normalize(nm + vec2f(1e-6)) * inset;
   let uvm = vec2f(0.5 + pin.x / (2.0 * u.half.x), 0.5 - pin.y / (2.0 * u.half.y));
   var col = picOr(uvm, u.sideCol.rgb);
@@ -243,7 +243,7 @@ fn surf(pw: vec3f, nw: vec3f, rd: vec3f) -> vec3f {
             : ''
     }
   }
-  let inset = max(u.cellW * ${blocky ? '0.5' : '0.75'}, ${blocky ? '0.0' : (5 / long).toFixed(6)});
+  let inset = max(u.cellW * ${blocky ? '0.5' : '0.75'}, u.minInset);
   let dirW = normalize(nl.xy + vec2f(1e-6));
   let pin = pl.xy - dirW * inset;
   let uvw = vec2f(pin.x / (2.0 * u.half.x) + 0.5, 0.5 - pin.y / (2.0 * u.half.y));
@@ -274,6 +274,7 @@ fn surf(pw: vec3f, nw: vec3f, rd: vec3f) -> vec3f {
       t2: [R[2], R[5], R[8]],
       grid: [grid.gw, grid.gh],
       cellW,
+      minInset: blocky ? 0 : 5 / long,
       half: [hx, hy],
       halfD,
       bbox: [hx, hy, halfD + reach + 0.02],
