@@ -22,6 +22,8 @@ import { PaintOverlay } from './PaintOverlay';
 import { PerfOverlay, perfStore, setPerfPanel } from './PerfOverlay';
 import { PointsOverlay } from './PointsOverlay';
 import { XformGizmo } from './XformGizmo';
+import { WalkDriver } from './WalkDriver';
+import { useWalkingId } from '../store/walk';
 import { gizmoTarget } from './gizmoTarget';
 import { FrameControl, useFrameMenuItems } from './FrameControl';
 import { Loupe } from './Loupe';
@@ -297,7 +299,8 @@ export function Viewer() {
   const gizmoSeen = useRef<string | null>(null);
   if (!gizmoId) gizmoSeen.current = null;
   else if (imageSize) gizmoSeen.current = gizmoId;
-  const showGizmo = !!gizmoId && !!gizmoDef && !!viewedNode && gizmoSeen.current === gizmoId;
+  const walkingId = useWalkingId();
+  const showGizmo = !walkingId && !!gizmoId && !!gizmoDef && !!viewedNode && gizmoSeen.current === gizmoId;
   const emptyMsg = !hasNodes
     ? 'The graph is empty. Add nodes with Shift+A in the graph below.'
     : !viewedNode
@@ -484,6 +487,7 @@ export function Viewer() {
       {pointsNode && <PointsOverlay nodeId={pointsNode.id} stage={stage} />}
       {paint && <PaintOverlay nodeId={paint.id} stage={stage} />}
       {showGizmo && gizmoId && gizmoDef && !paint && !pointsNode && <XformGizmo key={gizmoId} nodeId={gizmoId} def={gizmoDef} stage={stage} width={iw} height={ih} />}
+      <WalkDriver />
 
     </div>
     </div>

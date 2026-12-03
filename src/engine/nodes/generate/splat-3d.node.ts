@@ -45,6 +45,7 @@ export default defineNode({
     steps: [
       'Choose your splat file (.ply or .splat) in Splat file. If it is upside down, change Up axis.',
       'Drag it in the viewer: Move, Turn and Size on the picture work exactly as on a 3D Object. To turn it about another spot (where you stand, a hinge), open Pivot and press Move pivot.',
+      'Too many long streaks? Render style Clean (the default) tames them; Streaky shows the file exactly.',
       'To see it in your room, open its Camera section and press Show in AR, then tap the floor to place it.',
     ],
     seeAlso: ['object-3d', 'world-ar', 'camera', 'physics'],
@@ -76,7 +77,7 @@ export default defineNode({
   summary: (p, wired) => {
     const n = (p.file as string[]).length;
     const cam = wired?.has('camera') ? ' · wired camera (fisheye/panoramic → perspective)' : '';
-    return n === 0 ? 'no splat file' : `${n === 1 ? 'splat' : `${n} splat files`} · ${p.shape} · ${p.quality}${p.maxSplats < 1_000_000 ? ` · max ${p.maxSplats.toLocaleString('en-US')}` : ''}${cam}`;
+    return n === 0 ? 'no splat file' : `${n === 1 ? 'splat' : `${n} splat files`} · ${p.shape} · ${p.quality}${p.renderStyle === 'raw' ? ' · raw' : ''}${p.maxSplats < 1_000_000 ? ` · max ${p.maxSplats.toLocaleString('en-US')}` : ''}${cam}`;
   },
   async render(ctx) {
     const p = ctx.params;

@@ -2,7 +2,7 @@
  * The editor store: one document, selection, view and UI prefs, with undo/redo as a stack of
  * GraphDoc references (the pure helpers in engine/graph share structure, so this is cheap).
  */
-import { setAllFor, setCameraFor, showInAr } from '../../engine/lib/ar-setup';
+import { setAllFor, setCameraFor, showInAr, walkAround } from '../../engine/lib/ar-setup';
 import { onePixelSizeFor, setPixelSizeSource } from '../../engine/lib/art-pixel';
 import { driveWires } from '../../engine/lib/physics/wiring';
 import { PIVOT_KEYS, pivotChangePatch } from '../../engine/lib/gen-3d';
@@ -1265,6 +1265,21 @@ export class Editor {
     }
     this.setViewed(this.fullId(ids[0]));
     return arId;
+  }
+
+  /** "Walk around" on a splat: a Walk Controls node wired between the object and its camera, real wires, ONE undo step. Returns the Walk node's id. */
+  walkAround(objId: string): string | null {
+    let id: string | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = walkAround(g, this.registry, objId);
+        id = r.walkId;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+    }
+    return id;
   }
 
   /** Give these nodes a camera (null: their built-in one): real Camera wires, replacing the old ones, ONE undo step. */

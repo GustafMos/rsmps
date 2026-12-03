@@ -124,6 +124,12 @@ the reason.
 **Without the desktop app.** The zip also opens directly in other tools: it holds `images/`, a COLMAP text model in `sparse/0/`, a
 `transforms.json` and a `README.txt` with copy-paste commands for COLMAP with known poses, Brush, nerfstudio and gsplat.
 
+## Render style: Clean or Streaky
+
+Gaussian Splat (and Splat from Video, Scan 3D) have **Render style** first in the Look section. Trained scenes usually hold some needle-thin splats and a few huge ones close to the camera, which show as long streaks and smudges. **Clean** (the default) tames them; **Streaky** draws every splat exactly as stored, the painterly look of earlier versions. Projects saved before this option existed open as Clean.
+
+Clean does four things (shader `splat-wgsl.ts`, numbers in `fr` slot 15: z = style, w = limit): (1) in 3D, the longest axis of a splat is capped at *Streak limit* times its middle axis, so flat disks stay flat and only needles shorten; (2) on screen, the long radius is capped at 1.5 times the limit times the short radius; (3) a splat whose long radius is more than 35 percent of the shorter frame side fades out smoothly, gone at twice that; (4) opacity is capped at 0.99. *Streak limit* (1.5 to 20, default 4) only shows in Clean. Streaky takes the unchanged code path. Picture to Splats keeps Streaky.
+
 ## Saving splats as a file
 
 Gaussian Splat, Splat from Video and Picture to Splats have a **Save splat file** section in the inspector (and a "Save splat file (.ply)" item in the node's right-click menu). It writes the splats as a standard 3D Gaussian Splatting `.ply` (binary little endian, opens in most splat apps) or a compact `.splat` (32 bytes per splat, for web viewers), and downloads it. Code: `src/engine/lib/splat-export.ts` (maths and writers), `src/ui/store/splatExport.ts` (gathers the inputs), `src/ui/inspector/SplatExportPanel.tsx`.
@@ -175,3 +181,19 @@ THIRD_PARTY_NOTICES.md.
   against the truth), `src/engine/lib/frame-select.test.ts`, `src/engine/nodes/generate/splat-train.test.ts`. The last one has an opt-in end
   to end run with the real programs: set `RSMPS_SPLAT_E2E` (a folder with `scene/orbit`, `scene/heldout`, `scene/cameras.json`),
   `RSMPS_COLMAP` and `RSMPS_BRUSH`. The synthetic scene generator used for stage 0 is not part of the repository.
+
+## Walking around in a splat (Walk Controls)
+
+Select a Gaussian Splat (or a Scan 3D that has been made into 3D) and press **Walk around** in its inspector. That adds a **Walk Controls**
+node, wires it between the splat and whatever camera it had (ordinary wires you can see and cut, one undo step) and turns walking on.
+Then: **W A S D** move, **drag in the picture** to look, **Q / E** go down / up, **Shift** runs, **Esc** stops. The arrow keys also work (up and
+down move, left and right turn). On a phone a joystick appears bottom-left of the viewer; drag anywhere else to look.
+
+- *Movement*: **Walk** stays on the ground however you look; **Fly** goes where you look (phones then get up / down buttons).
+- The spot you walked to is stored in the node's numbers (Sideways, Up, Forward, Turn, Look up), so it is saved and exports the same. **Reset** goes back to the start.
+- The whole walk is one undo step. Keys can be changed under **Keys** in the node.
+- Wire the node's Camera output into any 3D node's Camera input to move that object's view too; give each camera its own Walk Controls node.
+- Recording a walk as keyframes is not built in; the numbers are ordinary settings, so anything that records setting changes can use them.
+
+Developer notes: the node (`walk-controls.node.ts`, maths in `engine/lib/walk.ts`) never sees the keyboard. Live control is `ui/viewer/WalkDriver.tsx`,
+using the pure functions in `ui/lib/walkMove.ts`; it writes the node's params once per animation frame inside one `beginHold` / `endHold`.

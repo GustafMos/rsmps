@@ -75,6 +75,10 @@ export interface SplatLook {
   tint: readonly number[];
   viewDependent: boolean;
   antialias: boolean;
+  /** 'raw' draws every splat as stored; 'clean' tames needles and screen-filling blobs (default for the nodes; DEFAULT_LOOK stays raw). */
+  style?: 'clean' | 'raw';
+  /** Clean only: how many times longer than wide a splat may be. */
+  stretchLimit?: number;
   crop: { mode: 'none' | 'box' | 'sphere'; invert: boolean; centre: V3; half: V3; radius: number };
   background: readonly number[];
 }
@@ -92,6 +96,11 @@ export const DEFAULT_LOOK: SplatLook = {
   crop: { mode: 'none', invert: false, centre: [0, 0, 0], half: [1, 1, 1], radius: 1 },
   background: [0, 0, 0, 0],
 };
+
+/** fr slot 15: z = style (0 raw, 1 clean), w = stretch limit */
+function styleSlots(l: SplatLook): [number, number] {
+  return l.style === 'clean' ? [1, Math.max(1.5, l.stretchLimit ?? 4)] : [0, 0];
+}
 
 const SHAPE_ID = { gaussian: 0, sharp: 1, square: 2 } as const;
 
@@ -461,7 +470,7 @@ export async function renderSplats(a: RenderSplatsArgs): Promise<RenderSplatsRes
   ];
   const dc = view.persp ? Math.hypot(cw[0] - view.pos[0], cw[1] - view.pos[1], cw[2] - view.pos[2]) : (cw[0] - view.pos[0]) * view.fwd[0] + (cw[1] - view.pos[1]) * view.fwd[1] + (cw[2] - view.pos[2]) * view.fwd[2];
   const reach = cloud.bounds.radius * s * 1.05;
-  fr.set(15, dc - reach, dc + reach, 0, 0);
+  fr.set(15, dc - reach, dc + reach, ...styleSlots(a.look));
   fr.set(13, a.look.crop.centre[0], a.look.crop.centre[1], a.look.crop.centre[2], a.sorted ? 1 : 0);
 
   const ubo = gpu.scratch(fr.f.byteLength, GPUBufferUsage.UNIFORM, 'splat frame');
@@ -564,7 +573,7 @@ export async function renderPictureSplats(a: PictureSplatArgs): Promise<{ image:
   fr.set(24, capture.shift[0], capture.shift[1], 0, 0);
   fr.set(25, order.x.split, order.x.dir, order.y.split, order.y.dir);
   // depth range for the draft weights is unused here (always ordered), but keep the slot sane
-  fr.set(15, 0, 1, 0, 0);
+  fr.set(15, 0, 1, ...styleSlots({ ...DEFAULT_LOOK }));
 
   const ubo = gpu.scratch(fr.f.byteLength, GPUBufferUsage.UNIFORM, 'splat picture frame');
   device.queue.writeBuffer(ubo, 0, fr.f);

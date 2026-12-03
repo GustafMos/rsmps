@@ -47,6 +47,7 @@ import { SdfConvertPanel } from './SdfConvertPanel';
 import { PhysicsPanel } from './PhysicsPanel';
 import { ObjectPhysics } from './ObjectPhysics';
 import { ObjectAr, RoomLightNote } from './ObjectAr';
+import { WalkAroundButton, WalkPanel } from './WalkPanel';
 import { cameraSource, roomLightFor } from '../../engine/lib/ar-setup';
 import { CameraObjects } from './CameraObjects';
 import { isLivePictureType } from '../../engine/lib/live-source';
@@ -252,6 +253,7 @@ function NodePanel({ id }: { id: string }) {
           {(!wired.has('recordAudio') || !wired.has('recordMidi')) && <p className="rs-insp__hint">Nothing is wired into the record inputs yet: these buttons add the source node and connect it. Then arm a track (the ● button) and press Record.</p>}
         </div>
       )}
+      {(node.type === 'splat-3d' || node.type === 'scan-3d') && <WalkAroundButton node={node} />}
       {node.type === GROUP_TYPE ? <GroupPanel node={node} /> : node.type === 'cache' ? <BakePanel node={node} /> : node.type === 'depth-ai' ? <DepthAiPanel node={node} /> : node.type === 'splat-train' ? <SplatTrainPanel node={node} /> : node.type === 'datamosh-real' ? <DatamoshPanel node={node} /> : node.type === 'stabilize' ? <StabilizePanel node={node} /> : node.type === 'track-camera' ? <TrackCameraPanel node={node} /> : node.type === 'style-transfer-ai' ? <StyleAiPanel node={node} /> : def.process && node.type !== 'scan-3d' ? <ProcessPanel node={node} /> : null}
       {node.type === 'shape-dither' && <ShapeDitherPanel node={node} wired={new Set(wired.keys())} />}
       {isSplatExportNode(node.type) && <SplatExportPanel node={node} />}
@@ -288,6 +290,7 @@ function NodePanel({ id }: { id: string }) {
         </div>
       ))}
       <ObjectPhysics node={node} />
+      {node.type === 'walk-controls' && <WalkPanel node={node} />}
       <ObjectAr node={node} />
       <TransformReset node={node} def={def} wired={wired} />
       <ParamGroups

@@ -20,6 +20,28 @@ export const SPLAT_XFORM = {
 
 /** Look, crop and quality params of Gaussian Splat (everything after the transform). */
 export const SPLAT_LOOK_PARAMS = {
+  renderStyle: {
+    type: 'enum',
+    default: 'clean',
+    label: 'Render style',
+    group: 'Look',
+    hint: 'Clean tames the long streaks and big smudges trained scans often have, for a more realistic picture. Streaky draws every splat exactly as stored in the file: the raw, painterly look.',
+    options: [
+      { value: 'clean', label: 'Clean' },
+      { value: 'raw', label: 'Streaky' },
+    ],
+  },
+  streakLimit: {
+    type: 'number',
+    default: 4,
+    min: 1.5,
+    max: 20,
+    step: 0.1,
+    label: 'Streak limit',
+    group: 'Look',
+    hint: 'How long a splat may be compared to its width. Lower = rounder and softer, higher = closer to the raw file.',
+    visibleIf: (p) => p.renderStyle === 'clean',
+  },
   splatSize: { type: 'number', default: 1, min: 0.05, max: 4, step: 0.01, label: 'Splat size', group: 'Look', hint: 'Multiplies every splat’s size. Below 1 shows the individual points, above 1 fills gaps.' },
   opacityMul: { type: 'number', default: 1, min: 0, max: 3, step: 0.01, label: 'Opacity', group: 'Look', hint: 'Multiplies every splat’s opacity (above 1 makes faint splats more solid).' },
   minOpacity: { type: 'number', default: 0.02, min: 0, max: 1, step: 0.005, label: 'Min opacity', group: 'Look', hint: 'Removes splats whose opacity (after the multiplier) is below this. Raising it cleans up haze and floaters.' },
@@ -102,6 +124,8 @@ export interface SplatSceneParams extends XformP {
   splatSize: number;
   opacityMul: number;
   minOpacity: number;
+  renderStyle?: string;
+  streakLimit?: number;
   shape: string;
   exposure: number;
   saturation: number;
@@ -186,6 +210,8 @@ export async function renderSplatScene(a: {
     tint: p.tint,
     viewDependent: p.viewDependent,
     antialias: p.antialias,
+    style: p.renderStyle === 'raw' ? 'raw' : 'clean',
+    stretchLimit: p.streakLimit ?? 4,
     crop: { mode: p.cropMode as SplatLook['crop']['mode'], invert: p.cropInvert, centre: [p.cropX, p.cropY, p.cropZ], half: [p.cropSizeX, p.cropSizeY, p.cropSizeZ], radius: p.cropRadius },
     background: p.background,
   };
