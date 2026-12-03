@@ -1,5 +1,6 @@
 import type { AnyNodeDef, GraphDoc, NodeInstance, ParamDef } from '../../engine/types';
 import { frameSize, hasFrameParams } from '../viewer/FrameControl';
+import { loopsOf } from '../../io/util';
 
 /** Param groups shown for each export kind (everything else in the Output's inspector is hidden). Defined once. */
 export const KIND_GROUPS: Record<string, string[]> = {
@@ -44,7 +45,7 @@ export function describeOutput(def: AnyNodeDef, node: NodeInstance, project: Gra
     case 'video': {
       const codec = optionLabel(def, 'codec', node.params.codec ?? 'h264').replace(/\s*\(.*\)/, '');
       const container = /\((.*)\)/.exec(optionLabel(def, 'codec', node.params.codec ?? 'h264'))?.[1];
-      return `1 video (${[container, codec].filter(Boolean).join(', ')}, ${size}, ${Number((project.duration * Math.min(100, Math.max(1, Math.round(project.loops ?? 1)))).toFixed(2))} s)`;
+      return `1 video (${[container, codec].filter(Boolean).join(', ')}, ${size}, ${Number((project.duration * loopsOf(project)).toFixed(2))} s)`;
     }
     case 'spritesheet':
       return `1 sprite sheet + JSON, ${frames} frames, ${size} each`;
