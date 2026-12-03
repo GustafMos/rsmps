@@ -55,6 +55,14 @@ describe('TimedFrameStore', () => {
     expect(s.find('v|0', 0.21)).toBe('f5');
     expect(s.find('other', 0)).toBeUndefined();
   });
+  it('finds a sample whose timestamp is a hair above the request, not the previous frame (same tolerance as the decoder)', () => {
+    const s = new TimedFrameStore<string>(1000, () => {});
+    s.put('v', 0, 1 / 30 + 5e-7, 10, 'f0');
+    s.put('v', 1 / 30 + 5e-7, 2 / 30, 10, 'f1');
+    expect(s.find('v', 1 / 30)).toBe('f1');
+    expect(s.find('v', 1 / 30 - 1e-3)).toBe('f0');
+    expect(s.find('v', 2 / 30)).toBeUndefined();
+  });
   it('evicts by bytes, drops the index entry and calls onEvict', () => {
     const evicted: string[] = [];
     const s = new TimedFrameStore<string>(25, (v) => evicted.push(v));

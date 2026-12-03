@@ -29,7 +29,7 @@ import { encodeWav } from './wav';
 import { idbAll, idbDelete, idbGet, idbPut } from './db';
 import type { SignalRouter } from './signals';
 import { uploadExternal } from './upload';
-import { ElementPool, ElementVideo, codecLabel, snapTime, unsupportedHint, unsupportedMessage } from './video-element';
+import { ElementPool, ElementVideo, aheadStep, codecLabel, snapTime, unsupportedHint, unsupportedMessage } from './video-element';
 import { TimedFrameStore } from './lru';
 import { noteDecoded, perf } from './perf';
 import { cssFont, wrapLines } from './text';
@@ -721,10 +721,13 @@ export class Library implements MediaLibrary {
       }
       return p;
     }
+    // The wanted frame is queued on the decoder BEFORE the one decoded ahead of it: the other way round, the decoder would run on to
+    // the next frame first and the wanted one (now behind the cursor) would cost a seek back to the previous key frame, every frame.
+    const began = perf.enabled ? performance.now() : 0;
+    const wanted = this.decodeVideoFrame(info, size, group, t);
     this.readAheadVideo(info, size, group, t);
-    if (!perf.enabled) return this.decodeVideoFrame(info, size, group, t);
-    const began = performance.now();
-    return this.decodeVideoFrame(info, size, group, t).finally(() => {
+    if (!perf.enabled) return wanted;
+    return wanted.finally(() => {
       perf.decode.waitMs += performance.now() - began;
     });
   }
@@ -747,7 +750,7 @@ export class Library implements MediaLibrary {
     if (!this.playing || this.exact || prev === undefined) return;
     const step = t - prev;
     if (!(step > 1e-6) || step > 0.25) return;
-    const next = t + step;
+    const next = t + aheadStep(step, info.fps);
     if (next >= info.duration - 1e-3 || this.frames.find(group, next)) return;
     if (this.elementAssets.has(info.id) || this.forceElement || this.isHap(info)) return;
     if (perf.enabled) perf.decode.ahead++;
@@ -1018,7 +1021,21 @@ export class Library implements MediaLibrary {
       throw this.markUnsupported(info);
     }
     let frame: Frame | null = null;
-    const wasExact = await ev.present(t, this.exact, async () => {
+    let at = snapped;
+    let exactFrame = true;
+    let reused = false;
+    await ev.present(t, this.exact, async (info) => {
+      at = info.at;
+      exactFrame = info.exact;
+      if (info.stale && ev.lastHandedTime !== null) {
+        // Forward playback must not step back: show the frame handed out last again (it is in the store unless evicted).
+        const last = this.frames.find(approxGroup, ev.lastHandedTime);
+        if (last) {
+          frame = last;
+          reused = true;
+          return;
+        }
+      }
       const texture = this.takeTexture(size.width, size.height);
       try {
         await uploadExternal(this.gpu.device, ev.video, texture, size.width, size.height, ev.size);
@@ -1031,7 +1048,8 @@ export class Library implements MediaLibrary {
     if (!frame) return null;
     const f: Frame = frame;
     if (perf.enabled) perf.decode.browser++;
-    if (this.infos.has(info.id)) this.frames.put(wasExact ? group : approxGroup, snapped, end, this.bytesOf(f), f);
+    // A playing element's picture is stored under the frame it really shows, not under the time that was asked for.
+    if (!reused && this.infos.has(info.id)) this.frames.put(exactFrame ? group : approxGroup, exactFrame ? snapped : at, exactFrame ? end : at + 1 / fps, this.bytesOf(f), f);
     return f;
   }
 

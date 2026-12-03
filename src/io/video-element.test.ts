@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DRIFT_KEEP, codecLabel, decidePlayback, ffmpegCommand, seekTarget, snapTime, unsupportedMessage, type PlaybackInput } from './video-element';
+import { DRIFT_KEEP, aheadStep, shownFrameTime, wouldStepBack, codecLabel, decidePlayback, ffmpegCommand, seekTarget, snapTime, unsupportedMessage, type PlaybackInput } from './video-element';
 
 const base: PlaybackInput = { playing: false, currentTime: 0, t: 0, now: 1000, lastReqT: null, lastReqWall: null, exact: false };
 
@@ -70,5 +70,34 @@ describe('codec description and help', () => {
     expect(msg).toMatch(/HEVC \(H\.265\) 10-bit video, which this browser cannot play/);
     expect(msg).toMatch(/Chrome or Edge/);
     expect(msg).toMatch(/ffmpeg -i "clip\.mov"/);
+  });
+});
+
+describe('aheadStep (how far the read-ahead decodes past the frame just asked for)', () => {
+  it('follows the step between requests when it is up to one clip frame', () => {
+    expect(aheadStep(1 / 60, 30)).toBeCloseTo(1 / 60, 9); // a project that runs faster than the clip
+    expect(aheadStep(1 / 30, 30)).toBeCloseTo(1 / 30, 9);
+  });
+  it('never decodes more than one clip frame ahead, however many frames playback skipped', () => {
+    expect(aheadStep(2 / 24, 30)).toBeCloseTo(1 / 30, 9);
+    expect(aheadStep(0.2, 25)).toBeCloseTo(1 / 25, 9);
+  });
+  it('keeps the plain step when the clip rate is unknown', () => {
+    expect(aheadStep(0.1, 0)).toBe(0.1);
+  });
+});
+
+describe('element frame time and the forward guard', () => {
+  it('prefers the presented mediaTime, snapped to the clip rate, else currentTime', () => {
+    expect(shownFrameTime(1.02, 1.3, 30)).toBeCloseTo(1.0, 6);
+    expect(shownFrameTime(null, 1.3, 30)).toBeCloseTo(1.3, 6);
+    expect(shownFrameTime(undefined, 0.5, 25)).toBeCloseTo(0.48, 6);
+  });
+  it('holds back only a frame clearly earlier than the last one handed out', () => {
+    expect(wouldStepBack(null, 1, 30)).toBe(false);
+    expect(wouldStepBack(1, 1, 30)).toBe(false);
+    expect(wouldStepBack(1, 1.5, 30)).toBe(false);
+    expect(wouldStepBack(1, 1 - 1 / 30, 30)).toBe(true);
+    expect(wouldStepBack(2, 0.5, 30)).toBe(true);
   });
 });

@@ -4,6 +4,9 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## Unreleased
 
+### Fixed
+- **Smoother video playback.** Playing a video no longer stutters at a few pictures a second while the timecode runs on: the video reader decoded the next frame before the one on screen and then had to jump back and decode again, nearly every frame. Videos the browser plays itself (some phone formats) no longer jump back and forth while playing, and a frame is no longer shown one frame late.
+
 ## [0.73.0] - 2026-12-02
 
 ### Added

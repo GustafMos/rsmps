@@ -75,6 +75,26 @@ export function decidePlayback(i: PlaybackInput): PlaybackDecision {
   return { seek: false, play: true, rate: Math.min(4, Math.max(0.1, base * (1 + nudge))) };
 }
 
+/**
+ * How far past the frame just asked for the read-ahead decodes. Normally the step between the last two requests (a project frame
+ * rate that differs from the clip's is followed), but never more than one clip frame: when playback falls behind and skips frames the
+ * step grows, and decoding that far ahead overshoots what the next request wants (it is nearer than the decoder cursor), which costs
+ * a seek back to the previous key frame and decoding up to a whole group of pictures again. That slows playback further: a spiral.
+ */
+export function aheadStep(step: number, clipFps: number): number {
+  return clipFps > 0 ? Math.min(step, 1 / clipFps) : step;
+}
+/** The clip frame (start time, snapped to the clip rate) the element is really showing: the presented `mediaTime` when known, else `currentTime`. */
+export function shownFrameTime(mediaTime: number | null | undefined, currentTime: number, fps: number): number {
+  return snapTime(mediaTime != null && Number.isFinite(mediaTime) ? mediaTime : currentTime, fps);
+}
+
+/** During forward playback: is `actual` an earlier frame than the last one handed out? Then the last one is reused (a repeat is far less visible than a jump back). */
+export function wouldStepBack(lastTime: number | null, actual: number, fps: number): boolean {
+  if (lastTime === null) return false;
+  return actual < lastTime - 0.5 / (fps > 0 ? fps : 24);
+}
+
 /** Human name of a codec from the container's codec id and parameter string. */
 export function codecLabel(codec: string | null | undefined, params?: string | null): string {
   const p = (params ?? '').toLowerCase();
@@ -136,6 +156,10 @@ export class ElementVideo {
   lastReqWall: number | null = null;
   seeks = 0;
   disposed = false;
+  /** `mediaTime` of the frame the element presented last (kept by a requestVideoFrameCallback loop), or null when unknown. */
+  private shownMedia: number | null = null;
+  /** Start time of the frame last handed out in forward playback; null after a seek / jump / export request. */
+  lastHandedTime: number | null = null;
 
   constructor(
     blob: Blob,
@@ -163,6 +187,23 @@ export class ElementVideo {
     this.ready.catch(() => undefined);
     v.src = this.url;
     v.load();
+    this.trackFrames();
+  }
+
+  private trackFrames(): void {
+    const v = this.video;
+    if (typeof v.requestVideoFrameCallback !== 'function') return;
+    const step = (_now: number, meta: { mediaTime: number }) => {
+      if (this.disposed) return;
+      this.shownMedia = meta.mediaTime;
+      v.requestVideoFrameCallback!(step);
+    };
+    v.requestVideoFrameCallback(step);
+  }
+
+  /** The clip frame (start time) the element is showing right now. */
+  shownTime(): number {
+    return shownFrameTime(this.shownMedia, this.video.currentTime, this.fps);
   }
 
   /** Resolves when the element can show pictures; rejects when the browser cannot play the file. */
@@ -178,11 +219,18 @@ export class ElementVideo {
    * Make the element show the frame for clip time `t`. Resolves to true when the frame is exact (seek path), false when it
    * comes from real-time playback. Calls are serialised.
    */
-  present(t: number, exact: boolean, after?: () => Promise<void>): Promise<boolean> {
-    // `after` (the texture upload) runs inside the same serialised step, so no other request can move the element meanwhile.
+  present(t: number, exact: boolean, after?: (info: { exact: boolean; at: number; stale: boolean }) => Promise<void>): Promise<boolean> {
+    // `after` (the texture upload) runs inside the same serialised step, so no other request can move the element meanwhile. It is told
+    // which frame the element really shows (`at`: the requested frame for exact seeks) and whether that would step back from the last
+    // frame handed out in forward playback (`stale`: reuse the last one instead).
     const run = this.chain.then(async () => {
       const wasExact = await this.presentNow(t, exact);
-      if (after) await after();
+      if (after) {
+        const at = wasExact ? snapTime(t, this.fps) : this.shownTime();
+        const stale = !wasExact && wouldStepBack(this.lastHandedTime, at, this.fps);
+        if (!stale) this.lastHandedTime = wasExact ? null : at;
+        await after({ exact: wasExact, at, stale });
+      }
       return wasExact;
     });
     this.chain = run.catch(() => undefined);
@@ -197,6 +245,7 @@ export class ElementVideo {
     const d = decidePlayback({ playing: !v.paused, currentTime: v.currentTime, t, now, lastReqT: this.lastReqT, lastReqWall: this.lastReqWall, exact });
     this.lastReqT = t;
     this.lastReqWall = now;
+    if (d.seek || exact) this.lastHandedTime = null; // a seek, jump, loop wrap or export request starts over
     if (d.seek) {
       if (!v.paused) v.pause();
       await this.seekExact(t);
