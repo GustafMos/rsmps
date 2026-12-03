@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { harness } from '../../testing';
 import { sheet, writePng, type Img } from '../../lib/gen-3d-testutil';
+import { gridFor } from '../../lib/gen-sdf2d';
 
 let shared: ReturnType<typeof harness> | null = null;
 const H = () => (shared ??= harness());
@@ -127,4 +128,22 @@ it('draws a pixel sprite and a relief logo to PNGs', { timeout: 120_000 }, async
   const logoShots: Img[] = [];
   for (const rotY of [0, 35, 70]) logoShots.push(await run({ rotY, rotX: 15, depth: 0.25, relief: 0.35, silhouette: 'smooth', sides: 'darkened', scale: 0.7, quality: 'high', ao: 0.7 }, { image: logo as never, depthMap: bump as never }, pj));
   writePng('image-to-3d-logo-relief', sheet(logoShots));
+});
+
+it('automatic silhouette grid keeps thin lettering on a big canvas, and still follows an art grid', { timeout: 120_000 }, async () => {
+  expect(gridFor({ width: 1920, height: 1080 }, 0)).toEqual({ gw: 1024, gh: 576 });
+  expect(gridFor({ width: 64, height: 32 }, 0)).toEqual({ gw: 64, gh: 32 });
+  expect(gridFor({ width: 192, height: 192, cell: 16 }, 0)).toEqual({ gw: 12, gh: 12 });
+  const t = await H();
+  // Eight 7-pixel-wide bars, 30 pixels apart, on a 1920 x 1080 canvas: at 256 cells across (7.5 px per cell) the bars broke up.
+  const bars = t.fromFn(1920, 1080, (x, y) => (y > 400 && y < 680 && x > 600 && x < 1320 && (x - 600) % 90 < 7 ? [255, 255, 255, 255] : [0, 0, 0, 0]));
+  const px = await run({ ...front, scale: 1, depth: 0.05, alphaThreshold: 0 }, { image: bars as never }, { width: 960, height: 540 });
+  let runs = 0;
+  let prev = false;
+  for (let x = 0; x < 960; x++) {
+    const on = at(px, x, 270)[3] > 128;
+    if (on && !prev) runs++;
+    prev = on;
+  }
+  expect(runs).toBe(8);
 });
