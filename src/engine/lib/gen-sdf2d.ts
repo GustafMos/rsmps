@@ -13,8 +13,8 @@ export interface Grid {
   gh: number;
 }
 
-/** Grid for a picture: follows the art grid when the picture has one, else at most `cap` cells on the long side. */
-export function gridFor(img: { width: number; height: number; cell?: number }, resolution: number, cap = 256): Grid {
+/** Grid for a picture: follows the art grid when the picture has one, else at most `cap` cells on the long side (1024 by default: small lettering on a big canvas needs about 2 source pixels per cell to keep its strokes). */
+export function gridFor(img: { width: number; height: number; cell?: number }, resolution: number, cap = 1024): Grid {
   let gw: number;
   const long = Math.max(img.width, img.height);
   if (resolution >= 1) gw = Math.min(resolution, long);

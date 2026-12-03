@@ -57,7 +57,7 @@ export default defineNode({
     },
     depth: { type: 'number', default: 0.3, min: 0.01, max: 4, step: 0.01, softMax: 3, label: 'Thickness', group: 'Solid', hint: 'Scene units. The picture’s longer side is 2 units.', visibleIf: (p) => p.mode === 'extrude' },
     alphaThreshold: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Alpha threshold', group: 'Solid', hint: 'Pixels with less alpha than this are holes.' },
-    resolution: { type: 'number', default: 0, min: 0, max: 1024, step: 1, integer: true, softMax: 512, label: 'Silhouette grid', group: 'Solid', hint: '0 = automatic: follows the art grid of a pixelated picture, otherwise at most 256 cells on the long side.' },
+    resolution: { type: 'number', default: 0, min: 0, max: 1024, step: 1, integer: true, softMax: 512, label: 'Silhouette grid', group: 'Solid', hint: '0 = automatic: follows the art grid of a pixelated picture, otherwise up to 1024 cells on the long side (about 2 picture pixels per cell on a 1920 wide canvas), so thin lettering keeps its shape.' },
     silhouette: {
       type: 'enum',
       default: 'auto',
@@ -215,7 +215,7 @@ fn surf(pw: vec3f, nw: vec3f, rd: vec3f) -> vec3f {
       ? `let rho = length(pl.xz);
   let dirR = select(vec2f(1.0, 0.0), pl.xz / max(rho, 1e-6), rho > 1e-6);
   let nm = vec2f(dot(nl.xz, dirR), nl.y);
-  let inset = u.cellW * ${blocky ? '0.5' : '0.75'};
+  let inset = max(u.cellW * ${blocky ? '0.5' : '0.75'}, ${blocky ? '0.0' : (5 / long).toFixed(6)});
   let pin = vec2f(rho, pl.y) - normalize(nm + vec2f(1e-6)) * inset;
   let uvm = vec2f(0.5 + pin.x / (2.0 * u.half.x), 0.5 - pin.y / (2.0 * u.half.y));
   var col = picOr(uvm, u.sideCol.rgb);
@@ -243,7 +243,7 @@ fn surf(pw: vec3f, nw: vec3f, rd: vec3f) -> vec3f {
             : ''
     }
   }
-  let inset = u.cellW * ${blocky ? '0.5' : '0.75'};
+  let inset = max(u.cellW * ${blocky ? '0.5' : '0.75'}, ${blocky ? '0.0' : (5 / long).toFixed(6)});
   let dirW = normalize(nl.xy + vec2f(1e-6));
   let pin = pl.xy - dirW * inset;
   let uvw = vec2f(pin.x / (2.0 * u.half.x) + 0.5, 0.5 - pin.y / (2.0 * u.half.y));
