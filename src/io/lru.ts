@@ -148,7 +148,7 @@ export class TimedFrameStore<V> {
     let best = -1;
     while (lo <= hi) {
       const mid = (lo + hi) >> 1;
-      if (list[mid] <= t + 1e-9) {
+      if (list[mid] <= t + 1e-6) {
         best = mid;
         lo = mid + 1;
       } else hi = mid - 1;
@@ -156,7 +156,7 @@ export class TimedFrameStore<V> {
     if (best < 0) return undefined;
     const key = TimedFrameStore.key(group, list[best]);
     const e = this.lru.peek(key);
-    if (!e || t >= e.end - 1e-9) return undefined;
+    if (!e || t >= e.end - 1e-6) return undefined;
     this.lru.get(key);
     return e.value;
   }

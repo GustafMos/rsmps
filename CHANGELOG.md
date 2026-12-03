@@ -12,6 +12,9 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 - **Splat from Video no longer has a scan picker.** Its inspector now says "3D Scans now make their own 3D: select the 3D Scan node and press Make 3D." (projects that already chose a scan keep working), and warns when its Clip is wired from a 3D Scan, because that is only a slideshow and the phone's camera positions are lost.
 - **Room scans match every pair of photos** (up to 300) so turning all the way round closes the loop; object scans are unchanged.
 
+### Fixed
+- **Smoother video playback.** Playing a video no longer stutters at a few pictures a second while the timecode runs on: the video reader decoded the next frame before the one on screen and then had to jump back and decode again, nearly every frame. Videos the browser plays itself (some phone formats) no longer jump back and forth while playing, and a frame is no longer shown one frame late.
+
 ## [0.73.0] - 2026-12-02
 
 ### Added
