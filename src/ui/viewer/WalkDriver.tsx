@@ -36,8 +36,12 @@ function Walking({ nodeId }: { nodeId: string }) {
   // the whole walk is one undo step: the edits share a key, and the hold keeps them together
   useEffect(() => {
     ed.beginHold();
-    return () => ed.endHold();
-  }, [ed]);
+    io.player.setInteractive(true); // a smaller, cheaper preview while moving; one full-quality render follows when this ends
+    return () => {
+      io.player.setInteractive(false);
+      ed.endHold();
+    };
+  }, [ed, io]);
 
   // the way the input camera faces: the node's own output minus its turn and look
   const camEdge = edges.find((e) => e.to.node === nodeId && e.to.port === 'camera');
@@ -191,7 +195,7 @@ function Walking({ nodeId }: { nodeId: string }) {
   return (
     <div className="rs-walk" data-nodrag data-walk-overlay onPointerDown={onLookDown}>
       <div className="rs-walk__chip rs-viewer__chip" role="status" data-nodrag onPointerDown={(e) => e.stopPropagation()}>
-        <span className="rs-ps__dot" /> Walking — Esc to stop
+        <span className="rs-ps__dot" /> Walking — <span className="rs-walk__esc">Esc</span><span className="rs-walk__tap">tap ×</span> to stop
         <button className="rs-btn rs-btn--ghost rs-walk__stop" onClick={stopWalking} aria-label="Stop walking" title="Stop walking">
           <Icon name="close" size={14} />
         </button>

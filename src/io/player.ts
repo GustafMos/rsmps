@@ -108,6 +108,9 @@ function bytesOf(t: { texture: GPUTexture }): number {
 /** True when the page was opened with ?safe (see Player.setView). */
 export const SAFE_MODE = typeof location !== 'undefined' && /[?&]safe/.test(location.search);
 
+/** Preview scale while a live edit (walking) is going on. */
+const INTERACTIVE_PROXY = 0.5;
+
 export class PlayerImpl implements Player {
   private gpu: Gpu;
   private canvas: HTMLCanvasElement | null = null;
@@ -125,6 +128,8 @@ export class PlayerImpl implements Player {
   private runOnSrc: GraphDoc | null = null;
   private runOnGraph: GraphDoc | null = null;
   private proxyMode: 'auto' | number = 'auto';
+  /** A live edit is going on (walking through a scene): preview at reduced resolution, then one full-quality render when it ends. */
+  private interactiveOn = false;
   private ctl = new ProxyController();
   /**
    * "Full-resolution frame" request. Valid for one frame of one view (key); `key` is filled in by the next `nextJob` (after pending key
@@ -390,6 +395,14 @@ export class PlayerImpl implements Player {
       this.runOnGraph = { ...view.graph, project: { ...view.graph.project, loop: false } };
     }
     return this.runOnGraph!;
+  }
+
+  setInteractive(on: boolean): void {
+    if (this.interactiveOn === on) return;
+    this.interactiveOn = on;
+    this.dirty = true;
+    this.kick();
+    this.markChanged();
   }
 
   setProxy(mode: 'auto' | number): void {
@@ -993,6 +1006,7 @@ export class PlayerImpl implements Player {
 
   private currentProxy(): number {
     if (this.proxyMode !== 'auto') return Math.min(this.proxyMode, this.proxyCap);
+    if (this.interactiveOn) return Math.min(INTERACTIVE_PROXY, this.playing ? this.ctl.proxy : 1, this.proxyCap);
     return Math.min(this.playing ? this.ctl.proxy : 1, this.proxyCap);
   }
 

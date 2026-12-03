@@ -135,6 +135,8 @@ export interface Player {
   step(frames: number): void;
   /** Proxy policy: 'auto' lowers resolution while playing to hold the project fps; a number forces it. */
   setProxy(mode: 'auto' | number): void;
+  /** A live edit (walking) is going on: render the preview smaller and cheaper; off = one full-quality render follows. A manual proxy is kept. */
+  setInteractive(on: boolean): void;
   /**
    * How big the picture is on the screen (CSS pixels, after zoom) and the screen's pixel ratio. While playing, the preview is never
    * rendered finer than that (see playbackProxyCap); a paused frame is still rendered at full size. null = unknown.
