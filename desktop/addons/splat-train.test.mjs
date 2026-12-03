@@ -31,6 +31,13 @@ describe('arguments', () => {
     expect(matcherFor(cleanSettings({ input: 'photos' }), 200)).toBe('sequential');
     expect(matcherFor(cleanSettings({ input: 'video', matcher: 'exhaustive' }), 80)).toBe('exhaustive');
   });
+  it('a room scan matches every pair up to 300 photos (loop closure); an object scan stays at 150', () => {
+    expect(matcherFor(cleanSettings({ input: 'scan', scene: 'room' }), 300)).toBe('exhaustive');
+    expect(matcherFor(cleanSettings({ input: 'scan', scene: 'room' }), 301)).toBe('sequential');
+    expect(matcherFor(cleanSettings({ input: 'scan', scene: 'object' }), 150)).toBe('exhaustive');
+    expect(matcherFor(cleanSettings({ input: 'scan', scene: 'object' }), 200)).toBe('sequential');
+    expect(matcherFor(cleanSettings({ input: 'photos', scene: 'room' }), 200)).toBe('sequential');
+  });
   it('COLMAP: CPU SIFT unless the CUDA build is installed, SIFT matcher (no model downloads), one camera, no loop detection', () => {
     const s = cleanSettings({});
     const ex = colmapArgs('extract', P, s, { gpu: false });

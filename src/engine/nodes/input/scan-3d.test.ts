@@ -72,8 +72,8 @@ describe('3D Scan node', () => {
     const { default: node } = await import('./scan-3d.node');
     const sum = (scan: unknown) => node.summary!({ scan, show: 'slideshow', photo: 1 } as never, new Set());
     expect(sum(null)).toBe('Scan in the inspector');
-    expect(sum(scanOf(['red', 'green']))).toBe('2 photos');
-    expect(sum({ ...scanOf(['red', 'green']), mode: 'room' })).toBe('room · 0 of 3 spots');
+    expect(sum(scanOf(['red', 'green']))).toBe('2 photos · scan first');
+    expect(sum({ ...scanOf(['red', 'green']), mode: 'room' })).toBe('room · 0 of 3 spots · scan first');
     expect(node.guide!.steps.join(' ')).toMatch(/Scan a room/);
     expect(node.guide!.steps.join(' ')).toMatch(/turn slowly all the way round/);
     expect(node.description).toMatch(/whole room/);

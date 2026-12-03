@@ -11,6 +11,7 @@
  *    with the Media ids of the photos. "Save scan for a computer" and Splat from Video work on it unchanged.
  */
 import { qualitySummary } from '../../engine/lib/scan-coverage';
+import { roomQualitySummary } from '../../engine/lib/scan-room';
 import type { ScanData } from '../../engine/lib/scan-data';
 import type { Io, PhoneSessionInfo } from '../../io/api';
 import type { Scan3dInfo } from '../../io/phone-scan3d';
@@ -67,11 +68,11 @@ export interface LinkedScanOutcome {
 }
 
 /** The sentence for the toast after a linked scan was written. Pure. */
-export function linkedScanMessage(o: Pick<LinkedScanOutcome, 'how' | 'photos' | 'phoneKept' | 'missing'>, coverage: number | null, verdict: string): string {
+export function linkedScanMessage(o: Pick<LinkedScanOutcome, 'how' | 'photos' | 'phoneKept' | 'missing'>, coverage: number | null, verdict: string, room = false): string {
   const n = o.photos;
   const photos = `${n} photo${n === 1 ? '' : 's'}`;
-  const cov = coverage === null ? '' : `, coverage ${Math.round(coverage * 100)}%`;
-  if (o.how === 'done' && !o.missing) return `Scan saved from the phone: ${photos}${cov}. ${verdict}. Undo takes it out of the node again.`;
+  const cov = coverage === null ? '' : room ? `, room ${Math.round(coverage * 100)}% covered` : `, coverage ${Math.round(coverage * 100)}%`;
+  if (o.how === 'done' && !o.missing) return `${room ? 'Room scan' : 'Scan'} saved from the phone: ${photos}${cov}. ${verdict}. Undo takes it out of the node again.`;
   const of = o.phoneKept > n ? ` of the ${o.phoneKept} the phone took` : '';
   const why = o.how === 'lost' ? 'The link to the phone was lost' : o.how === 'kept' ? 'Stopped before the phone finished' : 'Not every photo arrived';
   return `${why}. Kept the ${photos} that arrived${of}${cov}. ${verdict}. Undo takes it out of the node again.`;
@@ -180,15 +181,16 @@ export class LinkedScanRun {
       const assets = await io.library.add(files);
       const shots = r.shots.flatMap((s, i) => (assets[i] ? [{ ...s.shot, asset: assets[i].id }] : []));
       if (!shots.length) throw new Error('none of the photos could be added to Media');
-      const scan: ScanData = { v: 1, units: 'm', target: r.header.target, grid: r.header.grid, shots, ...(r.header.rejected ? { rejected: r.header.rejected } : {}) };
+      const scan: ScanData = { v: 1, units: 'm', ...(r.header.mode === 'room' ? { mode: 'room' as const } : {}), target: r.header.target, grid: r.header.grid, shots, ...(r.header.rejected ? { rejected: r.header.rejected } : {}) };
       ed.beginHold(); // the scan param: one undo step for the whole scan
       ed.setParam(this.nodeId, 'scan', scan);
       ed.endHold();
-      const q = qualitySummary(scan, r.header.rejected ?? 0);
+      const room = scan.mode === 'room';
+      const q = room ? roomQualitySummary(scan, r.header.rejected ?? 0) : qualitySummary(scan, r.header.rejected ?? 0);
       const missing = r.missing + (r.complete ? 0 : Math.max(0, (info?.kept ?? 0) - r.shots.length));
       const partial: Pick<LinkedScanOutcome, 'how' | 'photos' | 'phoneKept' | 'missing'> = { how, photos: shots.length, phoneKept: Math.max(info?.kept ?? 0, shots.length), missing: how === 'done' ? r.missing : missing };
       const coverage = session.recomputedCoverage();
-      const message = linkedScanMessage(partial, coverage ?? q.coverage, q.verdict.text);
+      const message = linkedScanMessage(partial, coverage ?? q.coverage, q.verdict.text, room);
       const kind = how === 'done' && !r.missing ? (q.verdict.level === 'good' ? 'ok' : 'info') : 'info';
       session.release(); // the photos are in Media now; let the memory go
       this.outcome = { ...partial, scan, coverage, message, kind };

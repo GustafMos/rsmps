@@ -88,8 +88,11 @@ fn cov(q: vec2f) -> f32 {
 }
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let q = px - u.origin;
-  let ta = cov(q) * u.c.a;
-  var out = vec4f(u.c.rgb * ta, ta);
+  // The glyphs are drawn white, so tinting by the color gives plain text its color; an emoji keeps its own colors (the color tints it).
+  var g = vec4f(0.0);
+  if (q.x >= 0.0 && q.y >= 0.0 && q.x <= u.tsize.x && q.y <= u.tsize.y) { g = textureSampleLevel(tx, smp, q / u.tsize, 0.0); }
+  let ta = g.a * u.c.a;
+  var out = vec4f(g.rgb * u.c.rgb * u.c.a, ta);
   if (u.outline > 0.0) {
     var o = 0.0;
     for (var k = 1; k <= 8; k++) {

@@ -13,10 +13,9 @@ export default defineNode({
     does: 'Rebuilds the picture out of a grid of shapes. Which shape, and how big, depends on how bright that spot is.',
     steps: [
       'Wire a picture or clip into Image. It looks right straight away: a dark background, small circles in the middle tones, hearts in the bright parts, each in the color of the picture.',
-      'Change Cell size to make the grid finer or chunkier.',
+      'Change Cell size for a finer or chunkier grid. Turn up Random rotation for a scattered look.',
       'In Tones, pick a shape for each brightness band. Add band splits one in two, Even out spaces them equally, Reverse swaps dark and light shapes.',
       'To use your own shape, press Use a Shape node on a band (or wire any picture, such as a Shape node, into Shape A) and pick Shape A for that band. Only the drawn part is stamped, cropped to fit the cell.',
-      'Turn up Random rotation for a scattered look. Try Brush Strokes after it.',
     ],
     needs: [{ input: 'image', hint: 'Wire the picture or clip you want to turn into shapes.' }],
     seeAlso: ['dot-screen', 'halftone', 'brush-strokes'],
