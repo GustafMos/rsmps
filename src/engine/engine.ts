@@ -1164,7 +1164,7 @@ export class Engine {
       const totalFrames = Math.max(1, Math.round(project.duration * project.fps));
       const time: TimeInfo = {
         get seconds() { used.time = true; return scope.seconds; },
-        get frame() { used.time = true; return scope.frame; },
+        get frame() { used.time = true; return Math.round(scope.frame); },
         get fps() { return project.fps; },
         get duration() { used.time = true; return project.duration; },
         // Loop on: 0..1 over the project, wrapping. Loop off: the same over the project, and it runs on past 1 when time runs on past the
@@ -1220,14 +1220,15 @@ export class Engine {
           const edge = edges.find((e) => e.to.port === input);
           return edge ? `${edge.from.port}:${this.structSig(edge.from.node, scope, new Set(), true)}` : '';
         },
-        pull: async (input: string, at?: { seconds?: number; wire?: number; proxy?: number }) => {
+        pull: async (input: string, at?: { seconds?: number; wire?: number; proxy?: number; fractional?: boolean }) => {
           const edge = edges.filter((e) => e.to.port === input)[at?.wire ?? 0];
           if (!edge) return null;
           // No `at` = current frame. That only makes this node time-dependent when what it pulled varies with time: a static
           // upstream gives the same picture on every frame, so a pass-through node (Cache / Bake) stays cacheable.
           // `at.proxy` = evaluate the input at another ABSOLUTE proxy factor (docs/ENGINE.md, Pending rules): same graph, canvas / unit / sources at that factor.
           const timed = at?.seconds !== undefined;
-          const frame = Math.max(0, Math.round((timed ? at!.seconds! : scope.seconds) * project.fps));
+          const exact = (timed ? at!.seconds! : scope.seconds) * project.fps;
+          const frame = Math.max(0, at?.fractional ? Math.round(exact * 1000) / 1000 : Math.round(exact));
           const base = at?.proxy === undefined ? scope : this.scopeAt(scope, at.proxy);
           const sub: Scope = { ...base, frame, seconds: frame / project.fps };
           if (frame !== scope.frame) this.widenAllowance(edge.from.node, Math.abs(scope.frame - frame) + 1);
