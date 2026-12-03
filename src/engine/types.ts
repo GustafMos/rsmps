@@ -660,6 +660,38 @@ export interface Host {
    * client `src/io/splat-train.ts`). Absent in the web version, the CLI and plain tests. Used by the Splat from Video node's process.
    */
   splatTrain?: SplatTrainHost;
+  /**
+   * Camera tracking with an external program (the COLMAP add-on only), desktop app only (`desktop/addons/camera-track.mjs`, client
+   * `src/io/camera-track.ts`). Absent in the web version, the CLI and plain tests. Used by the Track Camera node's process.
+   */
+  cameraTrack?: CameraTrackHost;
+}
+
+/** Settings of one camera track (fixed choices only: nothing here reaches a command line as free text). */
+export interface CameraTrackSettings {
+  /** How COLMAP pairs frames: 'auto' = neighbours (video), 'exhaustive' = every pair (slow). */
+  matcher: 'auto' | 'sequential' | 'exhaustive';
+}
+
+export interface CameraTrackRequest {
+  settings: CameraTrackSettings;
+  frameCount: number;
+  /** Frame `index` (0-based, in time order) as straight RGBA. Called once per frame, in order; the host encodes and sends it. */
+  frame(index: number): Promise<{ pixels: Uint8ClampedArray; width: number; height: number }>;
+  signal: AbortSignal;
+  onProgress(fraction: number, note: string): void;
+}
+
+export interface CameraTrackOutput {
+  /** The solved model (`desktop/addons/camera-track.mjs` `trackModelJson`); the same shape as `CameraTrackModel` in `lib/camera-track.ts`. */
+  model: { cameras: { id: number; model: string; width: number; height: number; params: number[] }[]; images: { name: string; q: [number, number, number, number]; t: [number, number, number]; cameraId: number }[]; points: number[]; tracks: number[]; error: number };
+  report: Record<string, unknown>;
+}
+
+export interface CameraTrackHost {
+  /** Is the add-on there? `missing` lists add-on ids ('colmap'). */
+  status(): Promise<{ available: boolean; missing: string[] }>;
+  track(req: CameraTrackRequest): Promise<CameraTrackOutput>;
 }
 
 /** Settings of one reconstruction (fixed choices only: nothing here reaches a command line as free text). */

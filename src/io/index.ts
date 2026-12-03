@@ -12,6 +12,7 @@ import { createAudioBridge } from './audio-bridge';
 import { ExporterImpl } from './exporter';
 import { AddonsImpl } from './addons';
 import { createSplatTrainHost } from './splat-train';
+import { createCameraTrackHost } from './camera-track';
 import { DesktopClient, isDesktop } from './desktop';
 import { MemoryGovernor, defaultBudget, defaultRamBudget } from './memory';
 import { RamColdStore } from './ram-store';
@@ -185,6 +186,7 @@ export const createIo: CreateIo = async () => {
   const processes = new ProcessRuntime({ engine, gpu, registry, gate, library, player, governor, activeProject: () => projects.activeId() });
   library.liveProcess = (id) => processes.live(id);
   library.splatTrain = createSplatTrainHost() ?? undefined; // desktop app only: Splat from Video's COLMAP + Brush pipeline
+  library.cameraTrack = createCameraTrackHost() ?? undefined; // desktop app only: Track Camera's COLMAP pipeline
   exporter.setProcesses(processes); // the export gate
   installDepthAi(); // AI Depth jobs find their model runtime here (nothing is loaded or downloaded until a job asks)
   installFaceDetect(); // Detect Faces finds its model runtime here (the small model ships with the app; nothing loads until a node asks)
