@@ -70,7 +70,8 @@ export function createFaceDetectRuntime(opts: FaceDetectOptions = {}): FaceDetec
   };
   const touch = () => {
     if (idle) clearTimeout(idle);
-    if (idleMs > 0) idle = setTimeout(() => void release(), idleMs);
+    // Released through the job chain, so a job that started just before the timer fired finishes first.
+    if (idleMs > 0) idle = setTimeout(() => { chain = chain.then(release, release); }, idleMs);
   };
 
   const engine: FaceDetectEngine = {
