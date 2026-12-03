@@ -815,8 +815,9 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
    * For temporal nodes (echo, retime, loop cross-fade) and run-once analysis on a fixed frame.
    * `wire` picks one wire of a `multi` input (0 = the first, in wire order; default 0): a lazy multi input is how an editing
    * node evaluates only the sources it actually shows. The result is only valid during this render call.
+   * `fractional`: keep sub-frame time (for motion blur); default rounds to the nearest frame. Upstream nodes still see a whole `time.frame`, but `time.seconds` and `time.phase` are fractional, so animation moves smoothly between frames.
    */
-  pull<K extends keyof I>(input: K, at?: { seconds?: number; wire?: number; proxy?: number }): Promise<SocketValueMap[I[K]['type']] | null>;
+  pull<K extends keyof I>(input: K, at?: { seconds?: number; wire?: number; proxy?: number; fractional?: boolean }): Promise<SocketValueMap[I[K]['type']] | null>;
   /**
    * The project canvas (width, height, unit) as it is at an absolute proxy factor (1 = full resolution), using the engine's own rounding.
    * With `pull(input, { proxy })`: `proxy` evaluates the input as if the whole evaluation ran at that factor (sources decode that small, lengths
