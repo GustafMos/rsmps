@@ -1,0 +1,52 @@
+import { expect, it } from 'vitest';
+import { harness } from '../../testing';
+import { CYCLE_LOOKS } from './color-cycle.node';
+
+const to255 = (c: number[]) => c.map((v) => Math.round(v * 255));
+const near = (a: ArrayLike<number>, b: number[], tol = 2) => b.every((v, i) => Math.abs(a[i] - v) <= tol);
+
+it('dark and light map to different preset colours', async () => {
+  const t = await harness();
+  const src = t.fromFn(8, 1, (x) => (x < 4 ? [20, 20, 20, 255] : [230, 230, 230, 255]));
+  const px = await t.pixels((await t.run('color-cycle', { bands: 1, speed: 0 }, { image: src })).image as never);
+  const w = CYCLE_LOOKS.wrapped;
+  expect(near(px.at(1, 0), to255(w[0]))).toBe(true); // 20/255 -> band 0
+  expect(near(px.at(6, 0), to255(w[5]))).toBe(true); // 230/255 -> last band
+});
+
+it('wraps without a seam: source 0 and 1 give the same colour', async () => {
+  const t = await harness();
+  const src = t.fromFn(8, 1, (x) => (x < 4 ? [0, 0, 0, 255] : [255, 255, 255, 255]));
+  for (const hard of [true, false]) {
+    const px = await t.pixels((await t.run('color-cycle', { bands: 1, speed: 0, hard }, { image: src })).image as never);
+    expect(near(px.at(1, 0), Array.from(px.at(6, 0)).slice(0, 4), 2)).toBe(true);
+  }
+});
+
+it('shift moves the colours', async () => {
+  const t = await harness();
+  const img = t.solid(4, 4, [20, 20, 20, 255]);
+  const a = await t.pixels((await t.run('color-cycle', { bands: 1, speed: 0, shift: 0 }, { image: img })).image as never);
+  const b = await t.pixels((await t.run('color-cycle', { bands: 1, speed: 0, shift: 0.5 }, { image: img })).image as never);
+  expect(near(a.at(1, 1), Array.from(b.at(1, 1)), 6)).toBe(false);
+});
+
+it('with speed 0 the result does not depend on time', async () => {
+  const t = await harness();
+  const img = t.solid(4, 4, [100, 100, 100, 255]);
+  const a = await t.pixels((await t.run('color-cycle', { speed: 0 }, { image: img }, { seconds: 0 })).image as never);
+  const b = await t.pixels((await t.run('color-cycle', { speed: 0 }, { image: img }, { seconds: 1.3 })).image as never);
+  expect(Array.from(a.at(1, 1))).toEqual(Array.from(b.at(1, 1)));
+});
+
+it('keeps alpha', async () => {
+  const t = await harness();
+  const px = await t.pixels((await t.run('color-cycle', {}, { image: t.solid(4, 4, [9, 9, 9, 0]) })).image as never);
+  expect(px.at(1, 1)[3]).toBe(0);
+});
+
+it('uses My colors when Colors is My colors', async () => {
+  const t = await harness();
+  const px = await t.pixels((await t.run('color-cycle', { look: 'custom', palette: [[1, 0, 0]], speed: 0 }, { image: t.solid(4, 4, [100, 100, 100, 255]) })).image as never);
+  expect(Array.from(px.at(1, 1)).slice(0, 3)).toEqual([255, 0, 0]);
+});

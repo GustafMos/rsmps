@@ -4,6 +4,17 @@ Ready-made graphs live in `src/io/presets/*.json` and appear in the app's preset
 **Media In**: drop your own picture or footage onto it. This page explains how the looks are built, so you can
 make your own variants by hand.
 
+## The "Wrapped" neon color look (Color Cycle)
+
+The look: flat bands of neon green, pink, violet and orange that flow across your clip. Quickest way: start screen > Templates > Color > **Wrapped color cycle** (or **Wrapped neon background**, which needs no clip). By hand:
+
+1. **Media In**: drop your clip.
+2. **Blur** (radius about 6): this makes the bands soft and liquid instead of speckled. More blur = bigger, smoother shapes.
+3. **Color Cycle**: Colors = Wrapped neon, Hard bands on. **Bands** is how many stripes you get (try 2 to 6), **Shift** slides the colors, **Moves per loop** sets how fast they flow (0 = still). Mix lets some of the original show through.
+4. **Bloom** (threshold 0.5, intensity 0.6) for the glow, then **Grain** (amount 0.12), then **Output**.
+
+For your own colors set Colors to **My colors** and edit the list; the last color blends back into the first, so there is no seam.
+
 ## Blue scan glow (the electric-blue line figure)
 
 The look: a subject drawn only in glowing horizontal lines (fat where it is bright, thin where it is dark),
