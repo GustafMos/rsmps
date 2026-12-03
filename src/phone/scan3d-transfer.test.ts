@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { PhoneScan3dSession } from '../io/phone-scan3d';
-import { isScan3dFrame, SCAN3D_MAX_HELD, parseShotRecord, type ScanHeader } from './scan3d-protocol';
+import { isScan3dFrame, SCAN3D_MAX_HELD, parseDone, parseSceneHeader, parseShotRecord, parseStatus, type ScanHeader } from './scan3d-protocol';
 import { Scan3dUploader } from './scan3d-sender';
 import { Wire, rng, type WireOpts } from './scan3d-fake-link';
 
@@ -224,5 +224,31 @@ describe('3D scan transfer over a fake link', () => {
     expect(parseShotRecord({ ...makeShot(1), w: 0 })).toBeNull();
     expect(parseShotRecord({ ...makeShot(1), depth: 5 })).toBeNull();
     expect(parseShotRecord(null)).toBeNull();
+  });
+
+  it('a room scan carries its mode end to end; a header or status without a mode (an old phone) means an object', () => {
+    const ROOM: ScanHeader = { ...HEADER, mode: 'room' };
+    const r = rig(11, { loss: 0, dup: 0, jitter: 5 });
+    r.session.handleJson({ type: 'scan3d-header', sid: r.uploader.sid, mode: 'room', target: ROOM.target, grid: ROOM.grid });
+    expect(r.session.info.header?.mode).toBe('room');
+    const rand = rng(3);
+    for (let i = 0; i < 3; i++) r.uploader.enqueue(i, makeShot(i), makeJpeg(i, rand), r.clock);
+    r.uploader.finish(ROOM, 3, 1, r.clock);
+    for (let k = 0; k < 20_000 && !r.uploader.state().finished; k++) r.step();
+    expect(r.session.result()!.header).toEqual(ROOM);
+    expect(r.session.result()!.header.mode).toBe('room');
+
+    // an old phone: no mode anywhere = object
+    expect(parseSceneHeader({ type: 'scan3d-header', sid: 5, target: HEADER.target, grid: HEADER.grid })!.mode).toBeUndefined();
+    expect(parseSceneHeader({ type: 'scan3d-header', sid: 5, mode: 'room', target: HEADER.target, grid: HEADER.grid })!.mode).toBe('room');
+    expect(parseSceneHeader({ type: 'scan3d-header', sid: 5, mode: 'sphere', target: HEADER.target, grid: HEADER.grid })!.mode).toBeUndefined();
+    expect(parseDone({ type: 'scan3d-done', sid: 5, count: 2, scan: { v: 1, units: 'm', target: HEADER.target, grid: HEADER.grid } })!.scan.mode).toBeUndefined();
+    expect(parseDone({ type: 'scan3d-done', sid: 5, count: 2, scan: { v: 1, units: 'm', mode: 'room', target: HEADER.target, grid: HEADER.grid } })!.scan.mode).toBe('room');
+    const old = parseStatus({ type: 'scan3d-status', sid: 5, phase: 'capture', kept: 3, coverage: 0.4 })!;
+    expect(old.mode).toBe('object');
+    expect(old.room).toBeNull();
+    const rs = parseStatus({ type: 'scan3d-status', sid: 5, phase: 'capture', mode: 'room', kept: 3, coverage: 0.4, room: { spotsDone: 1, spotsNeeded: 3 } })!;
+    expect(rs.mode).toBe('room');
+    expect(rs.room).toEqual({ spotsDone: 1, spotsNeeded: 3 });
   });
 });

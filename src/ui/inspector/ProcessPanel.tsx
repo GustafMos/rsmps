@@ -24,6 +24,8 @@ export function ProcessPanel({
   hint,
   runLabel,
   rerunLabel,
+  blocked,
+  estimateUnit = 'frames',
 }: {
   node: NodeInstance;
   /** Controls above the buttons (Bake: the quality select). */
@@ -39,6 +41,10 @@ export function ProcessPanel({
   runLabel?: string;
   /** Button caption when a result exists (default: "<title> again"). */
   rerunLabel?: string;
+  /** This copy of the app cannot run the job at all: shown instead of the buttons (no Run button, so nothing can only fail). */
+  blocked?: ReactNode;
+  /** What the estimate counts ("photos"). */
+  estimateUnit?: string;
 }) {
   const app = useApp();
   const def = useDef(node.type);
@@ -96,14 +102,8 @@ export function ProcessPanel({
           {facts?.(status!) ? ` · ${facts(status!)}` : ''}
         </div>
       )}
-      {!active && !result && estimate && (
-        <div className="rs-bake__facts rs-num">
-          {estimate.frames ? `${estimate.frames} frames` : ''}
-          {estimate.bytes ? `${estimate.frames ? ' · ' : ''}about ${formatBytes(estimate.bytes)}` : ''}
-          {estimate.note ? `${estimate.frames || estimate.bytes ? ' · ' : ''}${estimate.note}` : ''}
-        </div>
-      )}
       {extra}
+      {blocked ? blocked : (
       <div className="rs-insp__actions">
         {active ? (
           <button className="rs-btn" onClick={() => cancelProcess(app, fullId)}><Icon name="close" /> Cancel</button>
@@ -120,6 +120,14 @@ export function ProcessPanel({
           </>
         )}
       </div>
+      )}
+      {!active && !result && estimate && (
+        <div className="rs-bake__facts rs-num">
+          {estimate.frames ? `${estimate.frames} ${estimateUnit}` : ''}
+          {estimate.bytes ? `${estimate.frames ? ' · ' : ''}about ${formatBytes(estimate.bytes)}` : ''}
+          {estimate.note ? `${estimate.frames || estimate.bytes ? ' · ' : ''}${estimate.note}` : ''}
+        </div>
+      )}
       <p className="rs-insp__hint">
         {hint ?? pdef.description ?? 'Runs once, outside playback.'} Edits before this node never restart it by themselves: it only says it is stale. Playing back or dragging pauses it; it continues by itself.
       </p>
