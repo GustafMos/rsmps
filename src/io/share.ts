@@ -314,6 +314,10 @@ class Cleaner {
       lengthMode: p.lengthMode === 'absolute' ? 'absolute' : 'relative',
       referenceSide: clamp(p.referenceSide, 1, 16384, d.referenceSide),
     };
+    if (p.loops !== undefined) {
+      const n = Math.round(clamp(p.loops, 1, 100, 1));
+      if (n > 1) out.loops = n;
+    }
     return out;
   }
 }

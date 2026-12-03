@@ -1186,6 +1186,8 @@ export interface ProjectSettings {
    */
   lengthMode: 'relative' | 'absolute';
   referenceSide: number;
+  /** How many times the timeline plays in an exported video or sound file (whole number, 1..100; absent = 1). Changes no picture. */
+  loops?: number;
 }
 
 export interface NodeInstance {

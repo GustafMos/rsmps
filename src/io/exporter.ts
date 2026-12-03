@@ -30,7 +30,7 @@ import { batchCount, enabledOutputs, outputNodes, upstream } from '../engine/gra
 import type { GraphDoc, ImageValue, MaskValue, NodeInstance } from '../engine/types';
 import type { ExportRequest, ExportedFile, Exporter } from './api';
 import type { AudioBridge } from './audio-bridge';
-import { encoderChunkFrames, fitAudio } from './audio-util';
+import { encoderChunkFrames, fitAudio, tileAudio } from './audio-util';
 import { conformImage, enlargeNearest, type PassFormat } from './frame-gpu';
 import { effectiveConform, isCustomFrame, pixelPlan, readFrameParams, resolveFrame } from './frame';
 import { encodeWav } from './wav';
@@ -60,7 +60,7 @@ import { isVideoPreset, resolveVideoPreset } from '../engine/lib/video-presets';
 import { savedEntry, streamToFfmpeg } from './export-ffmpeg';
 import type { ProcessApi } from './api';
 import { ProcessPendingError } from './processes';
-import { errorMessage, hashString, isAbort, throwIfAborted, totalFramesOf, yieldToEventLoop } from './util';
+import { errorMessage, hashString, isAbort, loopsOf, throwIfAborted, totalFramesOf, wrapFrame, yieldToEventLoop } from './util';
 
 export interface ExporterDeps {
   gpu: Gpu;
@@ -234,6 +234,7 @@ export class ExporterImpl implements Exporter {
     const itemCount = batchCount(graph, registry);
     const items = req.items === 'all' ? Array.from({ length: itemCount }, (_, i) => i) : [Math.min(Math.max(0, req.item), itemCount - 1)];
     const frames = framesOf(req);
+    const videoFrames = videoFramesOf(req);
 
     const jobs: Job[] = [];
     for (const item of items) {
@@ -245,9 +246,10 @@ export class ExporterImpl implements Exporter {
         const sourceName = this.sourceName(graph, out.id, item) ?? graph.name ?? 'output';
         const upstreamVideo = this.firstAssetOfKind(graph, out.id, item, 'video') !== null;
         let weight = 1;
-        if (params.kind === 'sequence' || params.kind === 'video' || params.kind === 'spritesheet') weight = frames;
+        if (params.kind === 'sequence' || params.kind === 'spritesheet') weight = frames;
+        else if (params.kind === 'video') weight = videoFrames;
         else if (params.kind === 'print') weight = Math.max(1, Math.ceil(frames / params.print.step));
-        else if (params.kind === 'auto') weight = upstreamVideo ? frames : 1;
+        else if (params.kind === 'auto') weight = upstreamVideo ? videoFrames : 1;
         if (sheetAll) weight *= items.length;
         jobs.push({ out, params, item, itemCount, sourceName: sheetAll ? graph.name || 'sheet' : sourceName, weight, label: `${out.label || sanitizeFileName(sourceName)}${itemCount > 1 && !sheetAll ? ` #${item + 1}` : ''}`, sheetItems: sheetAll ? items : undefined });
       }
@@ -451,7 +453,8 @@ export class ExporterImpl implements Exporter {
     const duration = totalFramesOf(graph.project) / graph.project.fps;
     const rendered = await audio.renderOffline(graph, registry, (id) => library.assetAudio(id), { duration, loop: graph.project.loop, item: job.item });
     if (!rendered || !rendered.channels.length || !rendered.channels[0].length) throw new Error('There is no enabled Audio Out with sound wired to it.');
-    const pcm = fitAudio(rendered, 0, duration, false);
+    // One pass of sound, repeated once per loop so it matches the picture of a looped video.
+    const pcm = tileAudio(fitAudio(rendered, 0, duration, false), run.req.take ? 1 : loopsOf(graph.project));
     const base = sanitizeFileName(graph.name || 'audio');
     let row = this.soundFormatOf(job, run);
     run.progress(0.5, `${base}`);
@@ -529,7 +532,7 @@ export class ExporterImpl implements Exporter {
     if (job.params.kind === 'auto') {
       if (this.firstAssetOfKind(graph, job.out.id, job.item, 'video')) kind = 'video';
       else kind = (await this.hasMotion(job, run)) ? 'video' : 'image';
-      if (kind === 'video') job.weight = framesOf(run.req);
+      if (kind === 'video') job.weight = videoFramesOf(run.req);
     } else kind = job.params.kind;
     switch (kind) {
       case 'image':
@@ -628,7 +631,7 @@ export class ExporterImpl implements Exporter {
         canvas: isCustomFrame(graph.project, target) ? target : undefined,
         graph,
         node: job.out.id,
-        seconds: at ? at.seconds : frame / graph.project.fps,
+        seconds: at ? at.seconds : wrapFrame(frame, totalFramesOf(graph.project)) / graph.project.fps,
         item: job.item,
         itemCount: job.itemCount,
         proxy: 1 / fp.pixelSize,
@@ -1042,7 +1045,7 @@ export class ExporterImpl implements Exporter {
     const { gpu, ffmpeg } = this.d;
     if (!ffmpeg) throw new Error(ffmpegMissingMessage(isDesktop()));
     const project = run.req.graph.project;
-    const frames = framesOf(run.req);
+    const frames = videoFramesOf(run.req);
     const render = async (f: number) => {
       throwIfAborted(run.req.signal);
       const img = await this.renderFrame(job, run, f);
@@ -1083,7 +1086,7 @@ export class ExporterImpl implements Exporter {
   private async exportVideoOwn(job: Job, run: Run, row: CodecRow): Promise<ExportedFile[]> {
     const { gpu } = this.d;
     const project = run.req.graph.project;
-    const frames = framesOf(run.req);
+    const frames = videoFramesOf(run.req);
     const fps = project.fps;
     const p = job.params;
     let session: EncodeSession | null = null;
@@ -1225,7 +1228,7 @@ export class ExporterImpl implements Exporter {
     const { gpu } = this.d;
     const graph = run.req.graph;
     const project = graph.project;
-    const frames = framesOf(run.req);
+    const frames = videoFramesOf(run.req);
     const fps = project.fps;
     const presenter = this.presenter(true);
 
@@ -1387,7 +1390,14 @@ export class ExporterImpl implements Exporter {
   }
 
   /** Audio for an exported video: the graph's audio output, else the first video source's own sound. */
-  private async videoAudio(job: Job, run: Run, duration: number): Promise<PcmAudio | null> {
+  private async videoAudio(job: Job, run: Run, totalDuration: number): Promise<PcmAudio | null> {
+    const pass = await this.videoAudioPass(job, run, totalDuration);
+    return pass && !run.req.take ? tileAudio(pass, loopsOf(run.req.graph.project)) : pass;
+  }
+
+  /** One pass of the sound (a recorded take: all of it). `duration` is the whole video's length; one pass is the timeline once. */
+  private async videoAudioPass(job: Job, run: Run, totalDuration: number): Promise<PcmAudio | null> {
+    const duration = run.req.take ? totalDuration : totalFramesOf(run.req.graph.project) / run.req.graph.project.fps;
     const { audio, registry, library } = this.d;
     const graph = run.req.graph;
     // A recorded take carries its sound as it was heard: that is the track, the graph's sound is not rendered again.
@@ -1424,6 +1434,11 @@ export class ExporterImpl implements Exporter {
 /** How many frames a video of this request has: the project's length, or the length of the recorded take being rendered. */
 function framesOf(req: ExportRequest): number {
   return req.take ? Math.max(1, Math.round(req.take.frames)) : totalFramesOf(req.graph.project);
+}
+
+/** Frames of a video: the timeline once per loop (a recorded take has its own length and is not repeated). */
+function videoFramesOf(req: ExportRequest): number {
+  return req.take ? framesOf(req) : totalFramesOf(req.graph.project) * loopsOf(req.graph.project);
 }
 
 /** True when a node of this type is upstream of `outId`. */
