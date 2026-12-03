@@ -32,12 +32,29 @@ export function renderHash(graph: GraphDoc, node: string | null, port: string | 
   }
   const nodes = graph.nodes.filter((n) => !ids || ids.has(n.id)).map((n) => [n.id, n.type, n.params, n.bypass ? 1 : 0]);
   const edges = graph.edges.filter((e) => !ids || ids.has(e.to.node)).map((e) => [e.from.node, e.from.port, e.to.node, e.to.port]);
-  return hashString(stableStringify([graph.project, nodes, edges, node, port ?? '', extra]));
+  const { loops: _loops, ...project } = graph.project; // the number of loops changes no picture
+  return hashString(stableStringify([project, nodes, edges, node, port ?? '', extra]));
 }
 
 /** Total frame count of a project (at least 1). */
 export function totalFramesOf(project: { duration: number; fps: number }): number {
   return Math.max(1, Math.round(project.duration * project.fps));
+}
+
+/** How many times an exported video or sound plays the timeline: a whole number from 1 to 100 (absent or invalid = 1). */
+export function loopsOf(project: { loops?: number }): number {
+  const n = Math.round(Number(project.loops));
+  return Number.isFinite(n) ? Math.min(100, Math.max(1, n)) : 1;
+}
+
+/** Frames of a video export: the timeline once per loop. */
+export function loopedFramesOf(project: { duration: number; fps: number; loops?: number }): number {
+  return totalFramesOf(project) * loopsOf(project);
+}
+
+/** The timeline frame a video frame shows: the video repeats the timeline, so later loops show frames 0.. again. */
+export function wrapFrame(frame: number, passFrames: number): number {
+  return passFrames > 0 ? ((frame % passFrames) + passFrames) % passFrames : frame;
 }
 
 export function errorMessage(err: unknown): string {

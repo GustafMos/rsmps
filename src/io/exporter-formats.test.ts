@@ -16,13 +16,13 @@ import { EvalGate } from './gate';
 type Out = { name: string; blob: Blob; savedPath?: string };
 
 /** One half transparent red ellipse on a transparent canvas: the case where straight and premultiplied colors differ. */
-async function setup(outParams: Record<string, unknown>, o: { w?: number; h?: number; frames?: number; audio?: boolean } = {}) {
+async function setup(outParams: Record<string, unknown>, o: { w?: number; h?: number; frames?: number; audio?: boolean; loops?: number } = {}) {
   const t = await harness();
   const w = o.w ?? 64;
   const h = o.h ?? 48;
   const fps = 10;
   let g: GraphDoc = createGraph('hero');
-  g = { ...g, project: { ...g.project, width: w, height: h, fps, duration: (o.frames ?? 3) / fps, loop: true, lengthMode: 'absolute' } };
+  g = { ...g, project: { ...g.project, width: w, height: h, fps, duration: (o.frames ?? 3) / fps, loop: true, lengthMode: 'absolute', ...(o.loops ? { loops: o.loops } : {}) } };
   const shape = addNode(g, t.registry, 'shape', { x: 0, y: 0 }, { kind: 'rect', width: 0.6, height: 0.6, fill: [1, 0, 0, 0.5] });
   const out = addNode(shape.graph, t.registry, 'image-out', { x: 0, y: 0 }, { name: 'clip', kind: 'video', ...outParams });
   g = connect(out.graph, t.registry, { node: shape.node.id, port: 'image' }, { node: out.node.id, port: 'image' });
@@ -130,6 +130,16 @@ describe('app exporter: lossless MOV, GIF, APNG', () => {
     const png = await bytesOf(files[0]);
     expect(Array.from(png.subarray(1, 4))).toEqual([0x50, 0x4e, 0x47]);
     expect(new TextDecoder('latin1').decode(png).includes('acTL')).toBe(true);
+  });
+});
+
+describe('app exporter: loops', () => {
+  it('a video with loops=2 holds twice the frames and the sound repeats; a sequence keeps one pass', async () => {
+    const p = await setup({ codec: 'png-mov' }, { loops: 2, audio: true });
+    const m = readMov(await bytesOf((await p.run())[0]));
+    expect(m.tracks[0].sizes).toHaveLength(6);
+    const seq = await setup({ kind: 'sequence', imageFormat: 'png' }, { loops: 2 });
+    expect((await seq.run()).filter((f) => f.name.endsWith('.png'))).toHaveLength(3);
   });
 });
 

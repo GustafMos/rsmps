@@ -44,7 +44,7 @@ export function describeOutput(def: AnyNodeDef, node: NodeInstance, project: Gra
     case 'video': {
       const codec = optionLabel(def, 'codec', node.params.codec ?? 'h264').replace(/\s*\(.*\)/, '');
       const container = /\((.*)\)/.exec(optionLabel(def, 'codec', node.params.codec ?? 'h264'))?.[1];
-      return `1 video (${[container, codec].filter(Boolean).join(', ')}, ${size}, ${project.duration} s)`;
+      return `1 video (${[container, codec].filter(Boolean).join(', ')}, ${size}, ${Number((project.duration * Math.min(100, Math.max(1, Math.round(project.loops ?? 1)))).toFixed(2))} s)`;
     }
     case 'spritesheet':
       return `1 sprite sheet + JSON, ${frames} frames, ${size} each`;

@@ -1,5 +1,6 @@
 import { batchCount, enabledOutputs, outputNodes } from '../../engine/graph';
 import { CheckField } from '../components/fields';
+import { NumberField } from '../components/NumberField';
 import { useApp, useEd } from '../store/context';
 import { frameSize, hasFrameParams } from '../viewer/FrameControl';
 import { KIND_SHORT, describeOutput, hasKind, kindOptions } from '../lib/outputInfo';
@@ -23,6 +24,12 @@ export function ExportDialog() {
   const usesFfmpeg = (o: (typeof outputs)[number]) => ['auto', 'video'].includes(String(o.params.kind ?? 'auto')) && needsFfmpeg(String(o.params.codec ?? ''));
   const missingFfmpeg = enabled.filter(usesFfmpeg);
   const canInstall = io.addons.supported;
+  const loops = Math.min(100, Math.max(1, Math.round(graph.project.loops ?? 1)));
+  const passSeconds = Math.max(1, Math.round(graph.project.duration * graph.project.fps)) / graph.project.fps;
+  const keepsOnePass = enabled.some((o) => ['sequence', 'spritesheet'].includes(String(o.params.kind ?? 'auto')));
+  const loopNote = loops <= 1
+    ? 'Plays the timeline once.'
+    : `Videos and sound play the ${Number(passSeconds.toFixed(2))} s timeline ${loops} times: ${Number((passSeconds * loops).toFixed(2))} s in total.${keepsOnePass ? ' Image sequences and sprite sheets keep one pass only.' : ''}`;
   const sound = describeExportSound(graph, io.registry, (id) => io.library.assetInfo(id), item);
   // Sound goes into video files only: say what it will be when a video is among the enabled outputs.
   const pictureOuts = enabled.filter((o) => Object.values(io.registry.get(o.type)?.inputs ?? {}).some((i) => (i as { type: string }).type === 'image'));
@@ -109,6 +116,8 @@ export function ExportDialog() {
               <button className={`rs-btn${items === 'current' ? ' is-on' : ''}`} onClick={() => ed.setExportPrefs(projectId, { items: 'current' })}>Current item{count > 1 ? ` (${item + 1})` : ''}</button>
               <button className={`rs-btn${items === 'all' ? ' is-on' : ''}`} disabled={count < 2} onClick={() => ed.setExportPrefs(projectId, { items: 'all' })}>Whole batch{count > 1 ? ` (${count})` : ''}</button>
             </div>
+            <div className="rs-dlg__row" style={{ display: "block", width: 180 }}><NumberField label="Loops" value={loops} min={1} max={100} integer unit="cycles" defaultValue={1} title="How many times the timeline plays in an exported video or sound file" onChange={(v) => ed.setProject({ loops: v })} /></div>
+            <p className="rs-dlg__note">{loopNote}</p>
             <CheckField value={prefs.zip} onChange={(v) => ed.setExportPrefs(projectId, { zip: v })} label="Pack into a ZIP when there is more than one file" />
             <p className="rs-dlg__note">These choices are remembered for this project.</p>
           </div>

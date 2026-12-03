@@ -23,6 +23,18 @@ export function fitAudio(pcm: PcmAudio, start: number, duration: number, loop: b
   return { sampleRate: rate, channels };
 }
 
+/** Play `pcm` `times` times end to end (each copy exactly as long as `pcm`). One copy is returned as is. */
+export function tileAudio(pcm: PcmAudio, times: number): PcmAudio {
+  const n = Math.max(1, Math.floor(times));
+  if (n === 1) return pcm;
+  const channels = pcm.channels.map((src) => {
+    const out = new Float32Array(src.length * n);
+    for (let k = 0; k < n; k++) out.set(src, k * src.length);
+    return out;
+  });
+  return { sampleRate: pcm.sampleRate, channels };
+}
+
 /**
  * How much of each source channel goes to the left and to the right of a stereo fold-down, for the usual channel orders
  * (3: L R C · 4: L R Ls Rs · 5: L R C Ls Rs · 6: L R C LFE Ls Rs · 7/8: the same plus more surrounds). The centre (speech in
