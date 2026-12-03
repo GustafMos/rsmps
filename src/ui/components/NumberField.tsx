@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { clamp } from '../lib/drag';
 import { NumberConfirm, isQuiet } from './NumberConfirm';
-import { scrubIntent, stepValue } from '../responsive/touchNumber';
+import { isWideRange, scrubIntent, scrubRate, stepValue } from '../responsive/touchNumber';
 import './fields.css';
 
 export interface NumberFieldProps {
@@ -66,24 +66,8 @@ export function NumberField(p: NumberFieldProps) {
     return n;
   };
 
-  /**
-   * Units per pixel for scrubbing, from the param's own scale (not its hard range): the whole soft range takes ~400 px, so a
-   * 100 px drag moves at most a quarter of it. Short ranges (few steps) get at most 12 px per step. Without a range the rate follows
-   * the value itself (0.5% per px, never below half a step).
-   */
-  const rate = (v: number) => {
-    if (p.scrubSpan !== undefined && p.scrubSpan > 0) return Math.max(p.scrubSpan / 400, step / 12);
-    let top = p.softMax ?? max;
-    // a very wide hard range with no soft max (blur radius 0..400, default 8): scale by the default instead, so a drag stays usable
-    const dv = p.defaultValue;
-    if (p.softMax === undefined && top !== undefined && dv !== undefined && dv > 0 && top > dv * 25) top = Math.max(dv * 16, (min ?? 0) + step * 400);
-    if (min !== undefined && top !== undefined && Number.isFinite(min) && Number.isFinite(top) && top > min) {
-      const n = (top - min) / step;
-      const pxPerStep = Math.min(12, 400 / n);
-      return step / pxPerStep;
-    }
-    return Math.max(step * 0.5, Math.abs(v) * 0.005, 0.005);
-  };
+  const scrubOpts = { step, min, max, softMax: p.softMax, scrubSpan: p.scrubSpan, defaultValue: p.defaultValue };
+  const showFill = bounded && !isWideRange(scrubOpts);
 
   const down = (e: PointerEvent<HTMLDivElement>) => {
     if (editing || p.disabled || e.button !== 0) return;
@@ -121,7 +105,7 @@ export function NumberField(p: NumberFieldProps) {
     const mult = e.shiftKey ? 0.1 : e.ctrlKey || e.metaKey ? 10 : 1;
     const m = e.shiftKey ? 'fine' : e.ctrlKey || e.metaKey ? 'coarse' : null;
     setMode((cur) => (cur === m ? cur : m));
-    g.vf += d * rate(g.v0) * mult; // rate from the value at the START of the drag: linear, never runaway growth // accumulates sub-pixel / sub-step movement; integers round only on output
+    g.vf += d * scrubRate(g.v0, scrubOpts) * mult; // rate from the value at the START of the drag: linear, never runaway growth // accumulates sub-pixel / sub-step movement; integers round only on output
     p.onChange(fix(g.vf, true));
   };
   const up = (e: PointerEvent<HTMLDivElement>) => {
@@ -202,7 +186,7 @@ export function NumberField(p: NumberFieldProps) {
   return (
     <div
       ref={root}
-      className={`rs-nf${p.large ? ' rs-nf--lg' : ''}${bounded ? ' rs-nf--bounded' : ''}${p.disabled ? ' is-disabled' : ''}${changed ? ' is-changed' : ''}`}
+      className={`rs-nf${p.large ? ' rs-nf--lg' : ''}${showFill ? ' rs-nf--bounded' : ''}${p.disabled ? ' is-disabled' : ''}${changed ? ' is-changed' : ''}`}
       data-nodrag
       tabIndex={p.disabled ? -1 : 0}
       role="spinbutton"
@@ -217,7 +201,7 @@ export function NumberField(p: NumberFieldProps) {
       onDoubleClick={reset}
       onKeyDown={keys}
     >
-      {bounded && <div className="rs-nf__fill" style={{ width: `${frac * 100}%` }} />}
+      {showFill && <div className="rs-nf__fill" style={{ width: `${frac * 100}%` }} />}
       <button type="button" className="rs-nf__step rs-nf__step--dec" tabIndex={-1} disabled={p.disabled} aria-label={`Decrease ${p.label ?? 'value'}`} onPointerDown={(e) => e.stopPropagation()} onClick={() => p.onChange(fix(stepValue(value, -1, { step, min, max, integer })))}>−</button>
       {p.label && <span className="rs-nf__label">{p.label}</span>}
       {mode && <span className="rs-nf__mode" aria-hidden="true">{mode === 'fine' ? 'Fine ÷10' : 'Coarse ×10'}</span>}
