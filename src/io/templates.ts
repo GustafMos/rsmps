@@ -485,6 +485,41 @@ export const TEMPLATES: Template[] = [
     ),
   }),
 
+  make({
+    id: 'wrapped-color-cycle',
+    title: 'Wrapped color cycle',
+    group: 'Color',
+    description: 'Your clip repainted in flowing neon bands of green, pink, violet and orange, with a soft glow and grain. Change Colors on the Color Cycle node.',
+    needs: 'clip',
+    graph: build(
+      'Wrapped color cycle',
+      [
+        { id: 'src', type: 'media-in', label: 'Drop your clip here' },
+        { id: 'soft', type: 'blur', label: 'Softer bands: more blur', params: { radius: 6 } },
+        { id: 'cycle', type: 'color-cycle', label: 'Colors: pick a look', params: { look: 'wrapped', hard: true } },
+        { id: 'glow', type: 'bloom', label: 'Glow', params: { threshold: 0.5, radius: 28, intensity: 0.6 } },
+        { id: 'grain', type: 'grain', params: { amount: 0.12 } },
+        OUT,
+      ],
+      ['src>soft', 'soft>cycle', 'cycle>glow', 'glow>grain', 'grain>out'],
+    ),
+  }),
+  make({
+    id: 'wrapped-neon-background',
+    title: 'Wrapped neon background',
+    group: 'Color',
+    description: 'A moving neon background of flowing green, pink, violet and orange bands. No clip needed. Change Colors or Bands on the Color Cycle node.',
+    graph: build(
+      'Wrapped neon background',
+      [
+        { id: 'src', type: 'noise', label: 'Moving shapes', params: { scale: 380, octaves: 3, evolution: 2 } },
+        { id: 'cycle', type: 'color-cycle', label: 'Colors: pick a look', params: { look: 'wrapped', bands: 6, speed: 1, hard: true } },
+        OUT,
+      ],
+      ['src>cycle', 'cycle>out'],
+    ),
+  }),
+
   /* ------------------------------------------ Film ------------------------------------------ */
   make({
     id: 'film-super8',
