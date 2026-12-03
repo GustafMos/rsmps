@@ -38,3 +38,39 @@ export function stepValue(value: number, dir: 1 | -1, r: StepRange): number {
 export function wantsSteppers(coarse: boolean, width: number): boolean {
   return coarse && width >= 150;
 }
+
+export interface ScrubOpts {
+  step: number;
+  min?: number;
+  max?: number;
+  softMax?: number;
+  scrubSpan?: number;
+  defaultValue?: number;
+}
+
+/** The top of the drag range after narrowing a very wide hard range by the default (blur radius 0..400, default 8). */
+function dragTop(o: ScrubOpts): number | undefined {
+  let top = o.softMax ?? o.max;
+  const dv = o.defaultValue;
+  if (o.softMax === undefined && top !== undefined && dv !== undefined && dv > 0 && top > dv * 25) top = Math.min(top, Math.max(dv * 16, (o.min ?? 0) + o.step * 400)); // only ever narrows
+  return top;
+}
+
+/** True when the range is so wide (over 4000 steps, e.g. -1,000,000..1,000,000) that it is not a drag range: no fill bar, value-based scrubbing. */
+export function isWideRange(o: ScrubOpts): boolean {
+  const top = dragTop(o);
+  if (o.min === undefined || top === undefined || !Number.isFinite(o.min) || !Number.isFinite(top) || !(top > o.min)) return false;
+  return (top - o.min) / o.step > 4000;
+}
+
+/** Units per pixel for scrubbing, computed once from the value at the start of the drag (linear, never accelerating). */
+export function scrubRate(v0: number, o: ScrubOpts): number {
+  const { step } = o;
+  if (o.scrubSpan !== undefined && o.scrubSpan > 0) return Math.max(o.scrubSpan / 400, step / 12);
+  const top = dragTop(o);
+  if (!isWideRange(o) && o.min !== undefined && top !== undefined && Number.isFinite(o.min) && Number.isFinite(top) && top > o.min) {
+    const n = (top - o.min) / step;
+    return step / Math.min(12, 400 / n);
+  }
+  return Math.max(step * 0.5, Math.abs(v0) * 0.005, Math.abs(o.defaultValue ?? 0) * 0.005);
+}
