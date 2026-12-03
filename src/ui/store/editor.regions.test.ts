@@ -69,6 +69,36 @@ describe('"Regions" one-step setups', () => {
     expect(types(s.ed)).toEqual([...expected].sort());
   });
 
+  it.each([
+    ['bigeyes', 'face-warp', ['detect-faces', 'face-warp', 'noise', 'track']],
+    ['blurfaces', 'region-fx', ['detect-faces', 'noise', 'region-fx', 'track']],
+    ['emoji', 'region-stamp', ['crop', 'detect-faces', 'noise', 'region-stamp', 'text', 'track']],
+  ] as const)('face setup %s wires picture and faces into %s, in one undo step', (id, last, expected) => {
+    const s = setup(true);
+    const main = s.ed.addRegionsSetup(s.src, id)!;
+    expect(main).toBeTruthy();
+    expect(types(s.ed).filter((t) => t !== 'image-out')).toEqual([...expected]);
+    const node = (nid: string) => s.ed.state.graph.nodes.find((n) => n.id === nid)!;
+    expect(node(main).type).toBe(last);
+    const ports = edgesOf(s.ed).map((e) => `${node(e.from.node).type}.${e.from.port}>${node(e.to.node).type}.${e.to.port}`);
+    expect(ports).toContain('noise.image>detect-faces.image');
+    expect(ports).toContain('detect-faces.regions>track.regions');
+    expect(ports).toContain(`track.regions>${last}.regions`);
+    expect(ports).toContain(`noise.image>${last}.image`);
+    expect(ports).toContain(`${last}.image>image-out.image`);
+    if (id === 'emoji') {
+      expect(ports).toContain('text.image>crop.image');
+      expect(ports).toContain('crop.image>region-stamp.sprites');
+      expect(node(main).params).toMatchObject({ sizeMode: 'fit' });
+      expect(String(s.ed.state.graph.nodes.find((n) => n.type === 'text')!.params.text)).toBe('\u{1F600}');
+    }
+    if (id === 'bigeyes') expect(node(main).params).toMatchObject({ effect: 'eyes' });
+    if (id === 'blurfaces') expect(node(main).params).toMatchObject({ fxA: 'blur', shape: 'ellipse' });
+    noOverlap(s.ed);
+    s.ed.undo();
+    expect(types(s.ed)).toEqual(['image-out', 'noise']);
+  });
+
   it('"except" turns Invert on with a blur; "moving" keeps the new node defaults', () => {
     const s = setup();
     const m = s.ed.addRegionsSetup(s.src, 'except')!;
@@ -99,6 +129,9 @@ describe('"Regions" one-step setups', () => {
       'Effect on bright or colored things',
       'Boxes and labels on things',
       'Blur everything except the things',
+      'Big eyes filter',
+      'Emoji over faces',
+      'Blur faces',
     ]);
   });
 });
@@ -178,14 +211,16 @@ describe('add menu: when the region setups are listed', () => {
   });
   it('lists the matching setups for region words', async () => {
     const { setupsForMenu } = await import('../lib/regions-setup');
-    expect(setupsForMenu(true, 'region', 'filter').map((s) => s.id)).toEqual(['moving', 'bright', 'boxes', 'except']);
-    expect(setupsForMenu(true, 'blur', 'filter').map((s) => s.id)).toEqual(['except']);
+    expect(setupsForMenu(true, 'region', 'filter').map((s) => s.id)).toEqual(['moving', 'bright', 'boxes', 'except', 'bigeyes', 'emoji', 'blurfaces']);
+    expect(setupsForMenu(true, 'blur', 'filter').map((s) => s.id)).toEqual(['except', 'blurfaces']);
+    for (const q of ['face', 'faces', 'emoji', 'blur face', 'big eyes', 'filter', 'tiktok']) expect(setupsForMenu(true, q, undefined).length, q).toBeGreaterThan(0);
+    expect(setupsForMenu(true, 'emoji', undefined).map((s) => s.id)).toEqual(['emoji']);
     expect(setupsForMenu(true, 'box', undefined).map((s) => s.id)).toEqual(['boxes']);
     expect(setupsForMenu(true, 'Boxes and labels', undefined).map((s) => s.id)).toEqual(['boxes']);
   });
   it('lists all of them on the Regions tab with no search, and none elsewhere or without a picture node', async () => {
     const { setupsForMenu } = await import('../lib/regions-setup');
-    expect(setupsForMenu(true, '', 'track')).toHaveLength(4);
+    expect(setupsForMenu(true, '', 'track')).toHaveLength(7);
     expect(setupsForMenu(true, '  ', 'filter')).toEqual([]);
     expect(setupsForMenu(true, '', '_recent')).toEqual([]);
     expect(setupsForMenu(false, 'region', 'track')).toEqual([]);

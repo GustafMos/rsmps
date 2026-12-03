@@ -59,7 +59,9 @@ export default defineNode({
       const ncy = cy + p.offset[1];
       let box: Box = [ncx - w / 2, ncy - h / 2, ncx + w / 2, ncy + h / 2];
       if (p.clamp) box = clampBox(box);
-      return { ...r, box };
+      // Landmarks (Detect Faces) belong to the face, not to the box: a move carries them along; growing or reshaping the box leaves them where they are.
+      const points = r.points?.map(([x, y]) => [x + p.offset[0], y + p.offset[1]] as [number, number]);
+      return { ...r, box, ...(points ? { points } : {}) };
     });
     return { regions: { kind: 'regions', items: p.clamp ? items.filter((r) => r.box[2] > r.box[0] && r.box[3] > r.box[1]) : items } };
   },

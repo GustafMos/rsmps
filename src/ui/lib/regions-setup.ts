@@ -9,7 +9,7 @@ import type { Registry } from '../../engine/define';
 import type { Edge, GraphDoc, OutputSchema } from '../../engine/types';
 import { layoutFor, NODE_W } from './layout';
 
-export type RegionsSetupId = 'moving' | 'bright' | 'boxes' | 'except';
+export type RegionsSetupId = 'moving' | 'bright' | 'boxes' | 'except' | 'bigeyes' | 'emoji' | 'blurfaces';
 
 export interface RegionsSetupInfo {
   id: RegionsSetupId;
@@ -21,6 +21,8 @@ export interface RegionsSetupInfo {
   detector: string;
   last: string;
   lastParams: Record<string, unknown>;
+  /** A sticker made of this text (an emoji), wired into the last node's Sprites, via a Text node and a square Crop. */
+  sticker?: string;
 }
 
 export const REGIONS_SETUPS: readonly RegionsSetupInfo[] = [
@@ -28,6 +30,9 @@ export const REGIONS_SETUPS: readonly RegionsSetupInfo[] = [
   { id: 'bright', label: 'Effect on bright or colored things', hint: 'Pixelates bright spots. Detect Blobs, Track, Effects On Regions. Swap in Detect Color for one color.', keywords: ['region','regions','track','detect','blob','blobs','bright','color','colour','colored','effect'], detector: 'detect-blobs', last: 'region-fx', lastParams: {} },
   { id: 'boxes', label: 'Boxes and labels on things', hint: 'Draws a box and a label on whatever moves. Detect Motion, Track, Region Overlay.', keywords: ['region','regions','track','detect','box','boxes','label','labels','overlay','motion','moving'], detector: 'detect-motion', last: 'region-overlay', lastParams: { showLabel: true } },
   { id: 'except', label: 'Blur everything except the things', hint: 'Keeps the moving things sharp and blurs the rest. Turn Invert off to blur the things instead.', keywords: ['region','regions','track','detect','blur','blurred','focus','censor','privacy','motion','moving','sharp'], detector: 'detect-motion', last: 'region-fx', lastParams: { invert: true, fxA: 'blur', amtA: 0.7 } },
+  { id: 'bigeyes', label: 'Big eyes filter', hint: 'Cartoon big eyes on every face. Detect Faces, Track, Face Warp. Pick other effects in Face Warp.', keywords: ['face','faces','filter','tiktok','big','eyes','eye','funny','warp','detect','track','region','regions','selfie'], detector: 'detect-faces', last: 'face-warp', lastParams: { effect: 'eyes', strength: 0.7 } },
+  { id: 'emoji', label: 'Emoji over faces', hint: 'Covers every face with an emoji sticker. Detect Faces, Track, Stamp On Regions. Change the emoji in the Text node.', keywords: ['face','faces','emoji','sticker','stamp','cover','hide','censor','privacy','detect','track','region','regions'], detector: 'detect-faces', last: 'region-stamp', lastParams: { sizeMode: 'fit', scale: 1.35 }, sticker: '\u{1F600}' },
+  { id: 'blurfaces', label: 'Blur faces', hint: 'Blurs every face, so nobody can be recognized. Detect Faces, Track, Effects On Regions.', keywords: ['face','faces','blur','blurred','censor','privacy','hide','anonymous','detect','track','region','regions'], detector: 'detect-faces', last: 'region-fx', lastParams: { fxA: 'blur', amtA: 1, shape: 'ellipse', grow: 25, feather: 12 } },
 ];
 
 /** The picture output of a node, or null when it has none (then the setups are not offered). */
@@ -79,6 +84,22 @@ export function buildRegionsSetup(g: GraphDoc, registry: Registry, srcId: string
   next = connect(next, registry, { node: det, port: 'regions' }, { node: trk, port: 'regions' });
   next = connect(next, registry, { node: trk, port: 'regions' }, { node: last, port: 'regions' });
   next = connect(next, registry, from, { node: last, port: 'image' });
+  if (info.sticker) {
+    // the sticker: an emoji drawn big, cut to a square so "fit to each box" fits the emoji and not the whole picture
+    const w = Math.max(1, g.project.width);
+    const h = Math.max(1, g.project.height);
+    const sq = Math.min(1, h / w);
+    const sy = y + 340;
+    const addAt = (type: string, x: number, params: Record<string, unknown>) => {
+      const r = addNode(next, registry, type, { x: Math.round(x), y: Math.round(sy) }, params);
+      next = r.graph;
+      return r.node.id;
+    };
+    const txt = addAt('text', x0 + NODE_W + GAP, { text: info.sticker, fontSize: Math.round(Math.min(w, h) * 0.8), x: 0.5, y: 0.5, align: 'center' });
+    const crp = addAt('crop', x0 + 2 * (NODE_W + GAP), { mode: 'rect', position: [(1 - sq) / 2, 0], size: [sq, 1] });
+    next = connect(next, registry, { node: txt, port: 'image' }, { node: crp, port: 'image' });
+    next = connect(next, registry, { node: crp, port: 'image' }, { node: last, port: 'sprites' });
+  }
   return { graph: next, main: last, from, downstream, place };
 }
 

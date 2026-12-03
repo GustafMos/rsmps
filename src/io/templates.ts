@@ -158,6 +158,24 @@ export const TEMPLATES: Template[] = [
     ),
   }),
   make({
+    id: 'face-filter',
+    title: 'Face filter (big eyes)',
+    group: 'Video art',
+    description: 'Finds every face in your photo or clip and blows up the eyes, like the TikTok filter. Pick other effects in Face Warp.',
+    needs: 'image',
+    graph: build(
+      'Face filter',
+      [
+        { id: 'src', type: 'media-in', label: 'Drop your photo or clip here' },
+        { id: 'find', type: 'detect-faces' },
+        { id: 'follow', type: 'track' },
+        { id: 'warp', type: 'face-warp', params: { effect: 'eyes', strength: 0.7 } },
+        OUT,
+      ],
+      ['src>find', 'find.regions>follow.regions', 'src>warp.image', 'follow.regions>warp.regions', 'warp>out'],
+    ),
+  }),
+  make({
     id: 'logo-zoom',
     title: 'Logo fall with Infinite Zoom',
     group: 'Video art',

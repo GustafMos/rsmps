@@ -59,6 +59,12 @@ export interface Region {
   score: number;
   /** Bounding box in normalised frame coordinates: [x0, y0, x1, y1], (0,0) = top-left. */
   box: [number, number, number, number];
+  /**
+   * Optional landmarks in normalised frame coordinates. Detect Faces fills five, always in this order:
+   * 0 = eye on the image's left, 1 = eye on the image's right, 2 = nose tip, 3 = mouth corner on the image's left,
+   * 4 = mouth corner on the image's right. Nodes that move or copy regions must carry them along.
+   */
+  points?: [number, number][];
 }
 
 /** Detected regions of the current frame. Turn them into a mask to drive any maskable effect. */

@@ -48,6 +48,14 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Bundled AI model
+
+| Model | License | Source |
+| --- | --- | --- |
+| YuNet face detector (`face_detection_yunet_2026may.onnx`, 229,738 bytes, SHA-256 `ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0`), from the OpenCV Zoo | MIT | <https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet> (<https://huggingface.co/opencv/face_detection_yunet>) |
+
+YuNet: Copyright (c) 2020 Shiqi Yu (libfacedetection.train, <https://github.com/ShiqiYu/libfacedetection.train>), MIT License, as published in the OpenCV Zoo. This small file IS part of RSMPS (`models/` next to the app, from `public/models/`) so Detect Faces works as soon as it is added. It runs on your own computer, with the ONNX Runtime Web files above, and nothing is uploaded. The file is the same network as `face_detection_yunet_2023mar.onnx` with its fixed size replaced by a variable one.
+
 ## Optional AI models (not included, downloaded only on request)
 
 | Model | License | Source |
