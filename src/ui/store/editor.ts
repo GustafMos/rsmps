@@ -141,8 +141,14 @@ export interface UiPrefs {
   split: number;
   maximized: null | 'viewer' | 'graph';
   debug: boolean;
+  /** Inspector width in px on desktop (unset: 320), set by dragging its left edge. */
+  rightWidth?: number;
   /** Snap dragged nodes to an 8 px grid on drop (default on). */
   gridSnap?: boolean;
+  /** Graph over picture (true) or side by side (false). Unset: over the picture on touch screens, side by side with a mouse. */
+  graphOver?: boolean;
+  /** In graph-over-picture mode: nodes hidden so only the picture shows (not remembered between sessions). */
+  nodesHidden?: boolean;
 }
 
 export interface EditorState {
@@ -207,7 +213,7 @@ function loadPrefs(): UiPrefs {
   const base: UiPrefs = { leftOpen: true, rightOpen: true, split: 0.46, maximized: null, debug: false };
   try {
     const raw = localStorage.getItem(PREFS_KEY);
-    if (raw) return { ...base, ...JSON.parse(raw), maximized: null };
+    if (raw) return { ...base, ...JSON.parse(raw), maximized: null, nodesHidden: false };
   } catch {
     /* storage unavailable */
   }
