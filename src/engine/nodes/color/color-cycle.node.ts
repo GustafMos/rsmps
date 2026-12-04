@@ -4,7 +4,7 @@ import { paletteTexture } from '../../lib/fx-util';
 type Rgb = [number, number, number];
 const hex = (h: string): Rgb => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255];
 
-/** The "Wrapped neon" colours: a best guess at the 2026 Wrapped look. Tune them here (also the default of "My colors"). */
+/** The "Neon bands" colours: flat neon green, lime, pink, violet, blue and orange. Tune them here (also the default of "My colors"). */
 export const WRAPPED_NEON: Rgb[] = ['#1ED760', '#C9F31D', '#FF5FD2', '#7C3AED', '#2D46B9', '#FF4632'].map(hex);
 
 /** Ready-made colour sets, one per "Colors" choice. Each one repeats seamlessly (the last colour blends back into the first). */
@@ -23,7 +23,7 @@ export default defineNode({
   id: 'color-cycle',
   title: 'Color Cycle',
   category: 'color',
-  description: 'Paints the picture in colors that repeat in bands, like After Effects Colorama. Colors follow brightness (or hue and more) and can flow on their own: neon, rainbow and "Wrapped" looks.',
+  description: 'Paints the picture in colors that repeat in bands, like a looping gradient map. Colors follow brightness (or hue and more) and can flow on their own: neon, rainbow and more looks.',
   keywords: ['colorama', 'color cycle', 'psychedelic', 'wrapped', 'neon', 'rainbow', 'palette cycle', 'gradient map', 'liquid'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
@@ -45,7 +45,7 @@ export default defineNode({
       default: 'wrapped',
       label: 'Colors',
       options: [
-        { value: 'wrapped', label: 'Wrapped neon' },
+        { value: 'wrapped', label: 'Neon bands' },
         { value: 'rainbow', label: 'Rainbow' },
         { value: 'fire', label: 'Fire' },
         { value: 'ocean', label: 'Ocean' },
@@ -81,7 +81,7 @@ export default defineNode({
     reverse: { type: 'bool', default: false, label: 'Reverse', group: 'Advanced' },
   },
   summary: (p) => {
-    const name = p.look === 'custom' ? 'My colors' : (({ wrapped: 'Wrapped neon', rainbow: 'Rainbow', fire: 'Fire', ocean: 'Ocean', acid: 'Acid', mono: 'Black & white' }) as Record<string, string>)[p.look] ?? p.look;
+    const name = p.look === 'custom' ? 'My colors' : (({ wrapped: 'Neon bands', rainbow: 'Rainbow', fire: 'Fire', ocean: 'Ocean', acid: 'Acid', mono: 'Black & white' }) as Record<string, string>)[p.look] ?? p.look;
     return `${name} · ${p.bands} band${p.bands === 1 ? '' : 's'}${p.speed !== 0 ? ' · moving' : ''}`;
   },
   render(ctx) {

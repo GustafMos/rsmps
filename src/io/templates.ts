@@ -101,11 +101,11 @@ export const TEMPLATES: Template[] = [
   }),
   make({
     id: 'gameboy-plasma',
-    title: 'Game Boy plasma',
+    title: 'Retro green plasma',
     group: 'Pixel art',
     description: 'Scrolling noise in the four greens of a handheld, with scanlines. Loops exactly.',
     graph: build(
-      'Game Boy plasma',
+      'Retro green plasma',
       [
         { id: 'src', type: 'noise', params: { scale: 90, octaves: 3 } },
         { id: 'scr', type: 'scroll', params: { cyclesX: 1, cyclesY: 0 } },
@@ -161,7 +161,7 @@ export const TEMPLATES: Template[] = [
     id: 'face-filter',
     title: 'Face filter (big eyes)',
     group: 'Video art',
-    description: 'Finds every face in your photo or clip and blows up the eyes, like the TikTok filter. Pick other effects in Face Warp.',
+    description: 'Finds every face in your photo or clip and blows up the eyes, like a selfie-app filter. Pick other effects in Face Warp.',
     needs: 'image',
     graph: build(
       'Face filter',
@@ -487,12 +487,12 @@ export const TEMPLATES: Template[] = [
 
   make({
     id: 'wrapped-color-cycle',
-    title: 'Wrapped color cycle',
+    title: 'Neon color cycle',
     group: 'Color',
     description: 'Your clip repainted in flowing neon bands of green, pink, violet and orange, with a soft glow and grain. Change Colors on the Color Cycle node.',
     needs: 'clip',
     graph: build(
-      'Wrapped color cycle',
+      'Neon color cycle',
       [
         { id: 'src', type: 'media-in', label: 'Drop your clip here' },
         { id: 'soft', type: 'blur', label: 'Softer bands: more blur', params: { radius: 6 } },
@@ -506,11 +506,11 @@ export const TEMPLATES: Template[] = [
   }),
   make({
     id: 'wrapped-neon-background',
-    title: 'Wrapped neon background',
+    title: 'Neon flow background',
     group: 'Color',
     description: 'A moving neon background of flowing green, pink, violet and orange bands. No clip needed. Change Colors or Bands on the Color Cycle node.',
     graph: build(
-      'Wrapped neon background',
+      'Neon flow background',
       [
         { id: 'src', type: 'noise', label: 'Moving shapes', params: { scale: 380, octaves: 3, evolution: 2 } },
         { id: 'cycle', type: 'color-cycle', label: 'Colors: pick a look', params: { look: 'wrapped', bands: 6, speed: 1, hard: true } },
