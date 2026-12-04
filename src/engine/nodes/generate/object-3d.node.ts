@@ -62,7 +62,7 @@ export default defineNode({
       'Then press Start AR (Android Chrome) and tap the floor to place it. Another object joins with its Camera dropdown: no wire to drag.',
       'To cut a hole or join two objects, press Cut with another shape (adds a 3D Boolean).',
     ],
-    seeAlso: ['world-ar', 'camera', 'physics'],
+    seeAlso: ['world-ar', 'camera', 'physics', 'boolean-3d', 'transform-3d'],
   },
   keywords: ['cube', 'sphere', 'cylinder', 'cone', 'torus', 'donut', 'pyramid', 'capsule', 'octahedron', 'plane', 'floor', 'ground', 'quad', 'card', '3d', 'model', 'spin', 'rotate', 'raymarch', 'cel', 'toon', 'glb', 'gltf', 'obj', 'mesh', 'import', 'upload', 'custom', 'wavefront', 'low poly', 'displace 3d', 'morph', 'melt', 'wobble', 'deform', 'twist', 'bend', 'explode', 'depth', 'material'],
   inputs: { size: { type: 'image', label: 'Size from' }, camera: { type: 'camera', label: 'Camera' }, displaceMap: { type: 'image', label: 'Displace map' }, material: { type: 'material', label: 'Material' }, water: { type: 'water', label: 'Water', visibleIf: () => false } },

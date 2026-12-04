@@ -633,3 +633,20 @@ where cache nodes go to bake a whole group.
     (distances mirror `lib/sdf-prims.ts`), `sdfRay` sphere-traces the camera ray and names the shape with the smallest |distance| in its own frame; `planTap` decides what the tap does (inside: select the shape; outside: first
     tap selects the scene, a tap while it is selected goes in; a nested or wired-in scene selects its node instead of diving). Tests: `lib/sdf-eval.test.ts`, `ui/viewer/sdf-handles-gpu.test.ts` (handle vs rendered centroid,
     drag vs rendered shift, CPU hit distance vs the GPU depth picture), `ui/viewer/sdf-select.test.ts`.
+
+
+## 3D shape tools (Solid in, Solid out)
+
+A 3D shape travels on the `sdf` socket (labelled Solid). One-job nodes in `src/engine/nodes/shape3d/`, category `generate`, so they are allowed on the main graph and inside SDF Scenes:
+
+| Node | Does |
+| --- | --- |
+| Transform 3D | Move, Rotate, Scale, Spin (whole turns per loop; the clock is read only when spinning) |
+| Twist 3D / Bend 3D | Amount (degrees per unit) and Axis |
+| Mirror 3D | Mirror X / Y / Z |
+| Repeat 3D | Copies and Spacing on X / Y / Z |
+| Round 3D | Rounding |
+| Hollow 3D | Wall thickness |
+| Bumpy 3D | Amount, Bump size, Animate (whole cycles) |
+
+Each has outputs `solid` (first) and `image` (drawn with the default look of 3D Boolean, only when wanted: `optionalOutputs`), and inputs `solid`, `camera`, `material`, `size`. Shared parts live in `lib/shape3d-tool.ts`. The chain: 3D Object (Solid) -> 3D Boolean -> Transform 3D, so a boolean result is moved or animated as one piece (the 3D Boolean inspector has a button that adds the Transform 3D: `moveResult3d` in `lib/boolean-setup.ts`). SDF Modify is `hidden` (still loads and renders in old projects).
