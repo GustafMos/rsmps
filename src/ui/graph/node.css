@@ -101,6 +101,13 @@
 .rs-sock--sdf { --sc: var(--sock-sdf); }
 .rs-sock--water { --sc: var(--sock-water); }
 .rs-sock--body { --sc: var(--sock-body); }
+.rs-sock--terrain { --sc: var(--sock-terrain); box-shadow: 0 0 0 1.5px var(--terrain-edge); }
+
+/* The Terrain family: black nodes with a pale sand title, so the landscape tools read as one set */
+.rs-node--terrain { background: #050505; box-shadow: 0 0 0 1px #5a5040, 3px 3px 0 rgba(0, 0, 0, 0.6); }
+.rs-node--terrain:hover { box-shadow: 0 0 0 1px var(--terrain-edge), 3px 3px 0 rgba(0, 0, 0, 0.6); }
+.rs-node--terrain > .rs-node__head { background: #000; box-shadow: inset 0 -2px 0 var(--terrain-edge); }
+.rs-node--terrain .rs-node__title { color: #eadfc4; }
 .rs-sock[data-dim] { opacity: 0.18; filter: grayscale(1); pointer-events: auto; }
 .rs-sock[data-ok] { transform: scale(1.5); box-shadow: 0 0 0 2px var(--select); }
 .rs-sock[data-bad] { box-shadow: 0 0 0 2px var(--danger); }

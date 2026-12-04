@@ -875,7 +875,15 @@ export class Editor {
     const nn = g.nodes.find((n) => n.id === newId)!;
     const sdef = defOf(this.registry, src)!;
     const ndef = defOf(this.registry, nn)!;
-    const srcOuts = Object.entries(sdef.outputs as OutputSchema);
+    // hidden outputs (e.g. the shaded preview of a Terrain node) are never chained into
+    const shownOut = (o: { visibleIf?: (p: Record<string, unknown>) => boolean }): boolean => {
+      try {
+        return !o.visibleIf || o.visibleIf(src.params);
+      } catch {
+        return true;
+      }
+    };
+    const srcOuts = Object.entries(sdef.outputs as OutputSchema).filter(([, o]) => shownOut(o));
     const GAP = 60;
     const srcW = layoutFor(g, src, sdef).width;
     const newW = layoutFor(g, nn, ndef).width;

@@ -36,17 +36,20 @@ export interface TerrainLook {
 
 export const TERRAIN_LOOKS: Record<string, TerrainLook> = {
   natural: { label: 'Natural', low: [0.17, 0.33, 0.09], mid: [0.4, 0.44, 0.18], rock: [0.42, 0.37, 0.33], high: [0.96, 0.97, 1], sand: [0.74, 0.66, 0.46], earth: [0.38, 0.27, 0.18], snowLine: 0.62, snowAmt: 1, lava: 0, flat: false, skyZen: [0.2, 0.4, 0.8], skyHor: [0.74, 0.84, 0.94] },
-  desert: { label: 'Desert', low: [0.8, 0.58, 0.32], mid: [0.9, 0.72, 0.45], rock: [0.62, 0.34, 0.22], high: [0.95, 0.84, 0.6], sand: [0.88, 0.75, 0.52], earth: [0.62, 0.38, 0.24], snowLine: 0.7, snowAmt: 0, lava: 0, flat: false, skyZen: [0.28, 0.5, 0.82], skyHor: [0.95, 0.85, 0.7] },
+  desert: { label: 'Desert', low: [0.8, 0.58, 0.32], mid: [0.9, 0.72, 0.45], rock: [0.74, 0.5, 0.3], high: [0.95, 0.84, 0.6], sand: [0.88, 0.75, 0.52], earth: [0.62, 0.38, 0.24], snowLine: 0.7, snowAmt: 0, lava: 0, flat: false, skyZen: [0.28, 0.5, 0.82], skyHor: [0.95, 0.85, 0.7] },
   snowy: { label: 'Snowy', low: [0.8, 0.86, 0.93], mid: [0.93, 0.96, 1], rock: [0.3, 0.31, 0.36], high: [1, 1, 1], sand: [0.78, 0.82, 0.88], earth: [0.42, 0.4, 0.4], snowLine: 0.12, snowAmt: 1, lava: 0, flat: false, skyZen: [0.38, 0.5, 0.7], skyHor: [0.82, 0.87, 0.93] },
   volcanic: { label: 'Volcanic', low: [0.12, 0.1, 0.1], mid: [0.25, 0.18, 0.15], rock: [0.1, 0.09, 0.09], high: [0.42, 0.36, 0.34], sand: [0.14, 0.12, 0.11], earth: [0.1, 0.09, 0.09], snowLine: 0.7, snowAmt: 0.6, lava: 1, flat: false, skyZen: [0.16, 0.14, 0.17], skyHor: [0.55, 0.38, 0.3] },
   clay: { label: 'Clay', low: [0.52, 0.52, 0.5], mid: [0.52, 0.52, 0.5], rock: [0.52, 0.52, 0.5], high: [0.52, 0.52, 0.5], sand: [0.52, 0.52, 0.5], earth: [0.62, 0.62, 0.6], snowLine: 2, snowAmt: 0, lava: 0, flat: true, skyZen: [0.5, 0.58, 0.68], skyHor: [0.84, 0.86, 0.88] },
 };
 
 /** The built-in camera of Terrain 3D (used when no camera is wired): a three-quarter view of the whole tile, from the -z side by default. */
-export function terrainCamera(o: { cx: number; cz: number; baseY: number; heightScale: number; width: number; turn: number; tilt: number; zoom: number }): CameraValue {
+export function terrainCamera(o: { cx: number; cz: number; baseY: number; heightScale: number; width: number; turn: number; tilt: number; zoom: number; aspect?: number }): CameraValue {
   const fov = 32;
   const target: [number, number, number] = [o.cx, o.baseY + o.heightScale * 0.3, o.cz];
-  const dist = (0.54 * o.width) / Math.sin((fov * Math.PI) / 360) / Math.max(0.05, o.zoom);
+  // fit the turned tile (up to its diagonal, ~0.72 x width from the centre) in the narrower of the two picture directions
+  const half = Math.tan((fov * Math.PI) / 360);
+  const narrow = Math.min(half, half * (o.aspect ?? 16 / 9));
+  const dist = (0.68 * o.width) / narrow / Math.max(0.05, o.zoom);
   return { kind: 'camera', projection: 'perspective', fov, orthoSize: 2, position: orbitPosition(target, dist, o.turn, o.tilt), target, roll: 0, shift: [0, 0] };
 }
 

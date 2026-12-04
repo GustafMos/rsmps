@@ -22,14 +22,12 @@ export default defineNode({
   description:
     'Draws a terrain as real 3D land: a solid block of earth seen from above at an angle, with grass in the valleys, rock on steep slopes, snow on the peaks, sun shadows, haze and sky. Wire a terrain in and you see a landscape right away. Wire a Water Surface to flood the low ground, a Camera to look from anywhere, or a Material or a painted map to change how the land looks.',
   guide: {
-    does: 'Turns a terrain (a height map from Mountains, Hills, Erosion and the other black Terrain nodes) into a 3D landscape picture. It works with just a terrain wired in.',
+    does: 'Draws a terrain from Mountains, Hills or any black Terrain node as a 3D landscape. A terrain wire is all it needs.',
     steps: [
       'Wire a terrain into Terrain. You see the whole landscape at once.',
-      'Pick a Look: Natural, Desert, Snowy, Volcanic, or Clay for a plain grey model.',
-      'Use Height to make the mountains taller or flatter, and Turn, Tilt and Zoom to walk around the land.',
-      'For lakes, wire a Water Surface into Water. Water fills the low ground inside the land.',
-      'To look from your own viewpoint, wire a Camera. Turn, Tilt and Zoom are then ignored.',
-      'To paint the land yourself, wire a top-down picture into Colors from above.',
+      'Pick a Look: Natural, Desert, Snowy, Volcanic, or Clay for a plain grey model. Height makes the mountains taller or flatter.',
+      'Turn, Tilt and Zoom walk around the land. Wire a Camera instead to look from your own viewpoint.',
+      'For lakes, wire a Water Surface into Water. To paint the land yourself, wire a top-down picture into Colors from above.',
     ],
     seeAlso: ['water-surface', 'camera', 'object-3d', 'material'],
   },
@@ -43,6 +41,7 @@ export default defineNode({
   },
   outputs: { image: { type: 'image', label: 'Image' }, depth: { type: 'image', label: 'Depth' } },
   optionalOutputs: ['depth'],
+  defaultPins: ['look'],
   params: {
     look: { type: 'enum', default: 'natural', label: 'Look', hint: 'How the land is coloured: by height (valleys, hills, peaks) and by steepness (steep = rock). Clay is plain grey, good for judging shapes. A wired Material or Colors picture replaces it.', options: LOOK_OPTIONS },
     width: { type: 'number', default: 6, min: 0.5, max: 100, step: 0.05, scrubSpan: 20, label: 'Width', group: 'Place', hint: 'How wide the square of land is, in scene units (a default 3D Object is about 2 wide).' },
@@ -90,7 +89,7 @@ export default defineNode({
     const thick = Math.max(0.05, 0.06 * width);
     const phase = p.spin !== 0 && !ctx.in.camera ? ctx.time.phase : 0;
     const cam =
-      ctx.in.camera ?? terrainCamera({ cx: p.moveX, cz: p.moveZ, baseY, heightScale: hs, width, turn: p.turn + 360 * p.spin * phase, tilt: p.tilt, zoom: p.zoom });
+      ctx.in.camera ?? terrainCamera({ cx: p.moveX, cz: p.moveZ, baseY, heightScale: hs, width, turn: p.turn + 360 * p.spin * phase, tilt: p.tilt, zoom: p.zoom, aspect: size.width / Math.max(1, size.height) });
     const az = (p.lightAzimuth * Math.PI) / 180;
     const el = (p.lightElevation * Math.PI) / 180;
     const water = ctx.in.water && ctx.in.water.kind === 'water' ? ctx.in.water : null;
