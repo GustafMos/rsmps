@@ -214,3 +214,79 @@ export const NAME_SETS: Record<string, Record<HumanBone, string>> = {
     rUpperLeg: 'Right_Thigh', rLowerLeg: 'Right_Shin', rFoot: 'Right_Foot',
   },
 };
+
+/**
+ * The strip of `skinnedStripGlb` with two face shapes: target 0 "jawOpen" moves the top ring (vertices 4, 5) by +0.2 in x, target 1
+ * "blendShape1.EyeBlink_Left" moves vertex 2 by +0.3 in z (the mesh's default weight for it is 0.5). Mesh node 2. Clip "Blink" (1 s)
+ * animates both weights (0 -> 1 for target 1, target 0 stays 0). `vrm` adds VRM 1.0 or 0.x expressions: aa / A -> target 0, happy / Joy
+ * -> target 1 (weight 0.5 in 1.0, 50 in 0.x).
+ */
+export function morphStripGlb(opts: { vrm?: '1' | '0'; extrasOn?: 'mesh' | 'primitive' } = {}): ArrayBuffer {
+  const b = new Bin();
+  const pos = new Float32Array([-0.1, 0, 0, 0.1, 0, 0, -0.1, 1, 0, 0.1, 1, 0, -0.1, 2, 0, 0.1, 2, 0]);
+  const nrm = new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]);
+  const jn = new Uint8Array([0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0]);
+  const wt = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 0.5, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0]);
+  const idx = new Uint16Array([0, 1, 3, 0, 3, 2, 2, 3, 5, 2, 5, 4]);
+  const ibm = new Float32Array(32);
+  ibm.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], 0);
+  ibm.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -1, 0, 1], 16);
+  const accPos = b.add(pos, 5126, 'VEC3', 6, { min: [-0.1, 0, 0], max: [0.1, 2, 0] }, 34962);
+  const accNrm = b.add(nrm, 5126, 'VEC3', 6, {}, 34962);
+  const accJ = b.add(jn, 5121, 'VEC4', 6, {}, 34962);
+  const accW = b.add(wt, 5126, 'VEC4', 6, {}, 34962);
+  const accI = b.add(idx, 5123, 'SCALAR', 12, {}, 34963);
+  const accIbm = b.add(ibm, 5126, 'MAT4', 2);
+  const t0 = b.add(new Float32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.2, 0, 0, 0.2, 0, 0]), 5126, 'VEC3', 6, { min: [0, 0, 0], max: [0.2, 0, 0] }, 34962);
+  const t1 = b.add(new Float32Array([0, 0, 0, 0, 0, 0, 0, 0, 0.3, 0, 0, 0, 0, 0, 0, 0, 0, 0]), 5126, 'VEC3', 6, { min: [0, 0, 0], max: [0, 0, 0.3] }, 34962);
+  const tBlink = b.add(new Float32Array([0, 1]), 5126, 'SCALAR', 2, { min: [0], max: [1] });
+  const vBlink = b.add(new Float32Array([0, 0, 0, 1]), 5126, 'SCALAR', 4);
+  const names = ['jawOpen', 'blendShape1.EyeBlink_Left'];
+  const prim = { attributes: { POSITION: accPos, NORMAL: accNrm, JOINTS_0: accJ, WEIGHTS_0: accW }, indices: accI, targets: [{ POSITION: t0 }, { POSITION: t1 }] };
+  const json: Record<string, unknown> = {
+    asset: { version: '2.0' },
+    scene: 0,
+    scenes: [{ nodes: [0, 2] }],
+    nodes: [
+      { name: 'Hips', children: [1] },
+      { name: 'Spine', translation: [0, 1, 0] },
+      { name: 'Strip', mesh: 0, skin: 0 },
+    ],
+    meshes: [
+      {
+        primitives: [opts.extrasOn === 'primitive' ? { ...prim, extras: { targetNames: names } } : prim],
+        weights: [0, 0.5],
+        ...(opts.extrasOn === 'primitive' ? {} : { extras: { targetNames: names } }),
+      },
+    ],
+    skins: [{ joints: [0, 1], inverseBindMatrices: accIbm }],
+    animations: [{ name: 'Blink', samplers: [{ input: tBlink, output: vBlink }], channels: [{ sampler: 0, target: { node: 2, path: 'weights' } }] }],
+    accessors: b.accessors,
+    bufferViews: b.views,
+    buffers: [{ byteLength: b.bytes().length }],
+  };
+  if (opts.vrm === '1') {
+    json.extensionsUsed = ['VRMC_vrm'];
+    json.extensions = {
+      VRMC_vrm: {
+        specVersion: '1.0',
+        humanoid: { humanBones: { hips: { node: 0 }, spine: { node: 1 } } },
+        expressions: { preset: { aa: { morphTargetBinds: [{ node: 2, index: 0, weight: 1 }] }, happy: { morphTargetBinds: [{ node: 2, index: 1, weight: 0.5 }] } }, custom: {} },
+      },
+    };
+  } else if (opts.vrm === '0') {
+    json.extensionsUsed = ['VRM'];
+    json.extensions = {
+      VRM: {
+        humanoid: { humanBones: [{ bone: 'hips', node: 0 }, { bone: 'spine', node: 1 }] },
+        blendShapeMaster: {
+          blendShapeGroups: [
+            { name: 'A', presetName: 'a', binds: [{ mesh: 0, index: 0, weight: 100 }] },
+            { name: 'Joy', presetName: 'joy', binds: [{ mesh: 0, index: 1, weight: 50 }] },
+          ],
+        },
+      },
+    };
+  }
+  return toGlb(json, b.bytes());
+}

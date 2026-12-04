@@ -1,9 +1,11 @@
 /**
  * The built-in character: a neutral grey mannequin made of rounded limb segments, skinned to a standard humanoid skeleton in
  * a relaxed pose (arms a little away from the body). It is built in code (no files, no outside art) and cached.
+ * Its head has a face: two dark oval eyes and a mouth (a second, dark material) with face shapes named after the standard
+ * expressions (eyeBlinkLeft, eyeBlinkRight, jawOpen, mouthSmileLeft, mouthSmileRight), so a wired Face Capture works at once.
  * glTF axes, 1.75 m tall, facing +z, its left side at +x, like any rigged file.
  */
-import type { HumanoidMap, HumanoidSlot, ModelRig, RigNode } from './character-rig';
+import type { HumanoidMap, HumanoidSlot, ModelMorphShape, ModelRig, RigNode } from './character-rig';
 import { computeBounds, type ParsedModel } from './gen-model';
 import type { V3 } from './character-retarget';
 
@@ -94,6 +96,17 @@ const smooth = (e0: number, e1: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
+// The head: a capsule from y 1.6 to 1.69, 0.092 wide, 1.08 deep (see `segments`). The face sits on its front, facing +z.
+const HEAD_BOTTOM = 1.6, HEAD_TOP = 1.69, HEAD_R = 0.092, HEAD_DEPTH = 1.08;
+/** Depth (z) of the front of the head at a point of the face, plus a little so the face is never inside the head. */
+function headFront(x: number, y: number): number {
+  const t = y < HEAD_BOTTOM ? HEAD_BOTTOM - y : y > HEAD_TOP ? y - HEAD_TOP : 0;
+  const rad = Math.sqrt(Math.max(0, HEAD_R * HEAD_R - t * t));
+  return HEAD_DEPTH * Math.sqrt(Math.max(0, rad * rad - x * x)) + 0.004;
+}
+const EYE = { x: 0.037, y: 1.662, rx: 0.021, ry: 0.029 };
+const MOUTH = { x: 0, y: 1.572, rx: 0.03, ry: 0.0045 };
+
 const SIDES = 16;
 const CAP_RINGS = 5;
 const MID_RINGS = 3;
@@ -182,6 +195,63 @@ export function mannequin(): Mannequin {
       }
     }
   }
+  // --- the face: three dark ovals lying on the front of the head, each with a bit of its own shape change ---
+  const bodyIndices = I.length;
+  const headBone = index.get('head')!;
+  const faceVerts: { x: number; y: number; part: 'eyeL' | 'eyeR' | 'mouth'; cx: number; cy: number; v: number }[] = [];
+  const patch = (cx: number, cy: number, rx: number, ry: number, part: 'eyeL' | 'eyeR' | 'mouth', rings: number, sides: number) => {
+    const base = P.length / 3;
+    const put = (x: number, y: number) => {
+      const z = headFront(x, y);
+      P.push(x, y, z);
+      const n = norm3([x / (HEAD_R * HEAD_R), (y - 1.645) / (0.137 * 0.137), z / (HEAD_R * HEAD_DEPTH * HEAD_R * HEAD_DEPTH)]);
+      N.push(n[0], n[1], n[2]);
+      J.push(headBone, 0, 0, 0);
+      W.push(1, 0, 0, 0);
+      faceVerts.push({ x, y, part, cx, cy, v: P.length / 3 - 1 });
+    };
+    put(cx, cy);
+    for (let r = 1; r <= rings; r++) {
+      for (let k = 0; k < sides; k++) {
+        const th = (k / sides) * Math.PI * 2;
+        put(cx + Math.cos(th) * rx * (r / rings), cy + Math.sin(th) * ry * (r / rings));
+      }
+    }
+    for (let k = 0; k < sides; k++) I.push(base, base + 1 + k, base + 1 + ((k + 1) % sides));
+    for (let r = 1; r < rings; r++) {
+      for (let k = 0; k < sides; k++) {
+        const a = base + 1 + (r - 1) * sides + k, b = base + 1 + (r - 1) * sides + ((k + 1) % sides), c = a + sides, e = b + sides;
+        I.push(a, c, b, b, c, e);
+      }
+    }
+  };
+  patch(EYE.x, EYE.y, EYE.rx, EYE.ry, 'eyeL', 2, 12);
+  patch(-EYE.x, EYE.y, EYE.rx, EYE.ry, 'eyeR', 2, 12);
+  patch(MOUTH.x, MOUTH.y, MOUTH.rx, MOUTH.ry, 'mouth', 4, 16);
+  const faceShape = (name: string, part: string, move: (x: number, y: number, cx: number, cy: number) => [number, number]): ModelMorphShape => {
+    const vs = faceVerts.filter((f) => f.part === part);
+    const dPos = new Float32Array(vs.length * 3);
+    vs.forEach((f, i) => {
+      const [nx, ny] = move(f.x, f.y, f.cx, f.cy);
+      dPos.set([nx - f.x, ny - f.y, headFront(nx, ny) - headFront(f.x, f.y)], i * 3);
+    });
+    return { name, mesh: 0, index: 0, verts: Uint32Array.from(vs.map((f) => f.v)), dPos, dNrm: null, defaultWeight: 0 };
+  };
+  const smile = (name: string, part: 'mouth', side: number) => {
+    const sh = faceShape(name, part, (x, y) => {
+      const k = x * side > 0 ? Math.min(1, Math.abs(x) / MOUTH.rx) : 0;
+      return [x + side * 0.006 * k, y + 0.013 * k * k];
+    });
+    return sh;
+  };
+  const closeEye = (name: string, part: 'eyeL' | 'eyeR') => faceShape(name, part, (x, y, _cx, cy) => [x, cy + (y - cy) * 0.1]);
+  const shapes: ModelMorphShape[] = [
+    closeEye('eyeBlinkLeft', 'eyeL'),
+    closeEye('eyeBlinkRight', 'eyeR'),
+    faceShape('jawOpen', 'mouth', (x, y, _cx, cy) => [x * 0.82, cy + (y - cy) * 6 - 0.018]),
+    smile('mouthSmileLeft', 'mouth', 1),
+    smile('mouthSmileRight', 'mouth', -1),
+  ].map((sh, i) => ({ ...sh, index: i }));
   const count = P.length / 3;
   const raw = Float32Array.from(P);
   const rawN = Float32Array.from(N);
@@ -200,8 +270,14 @@ export function mannequin(): Mannequin {
     uvs: new Float32Array(count * 2),
     colors: new Uint8Array(count * 4).fill(255),
     indices,
-    groups: [{ start: 0, count: indices.length, material: 0 }],
-    materials: [{ baseColor: [0.74, 0.75, 0.78, 1], doubleSided: false, alphaMode: 'opaque', alphaCutoff: 0.5, texture: null }],
+    groups: [
+      { start: 0, count: bodyIndices, material: 0 },
+      { start: bodyIndices, count: indices.length - bodyIndices, material: 1 },
+    ],
+    materials: [
+      { baseColor: [0.74, 0.75, 0.78, 1], doubleSided: false, alphaMode: 'opaque', alphaCutoff: 0.5, texture: null },
+      { baseColor: [0.09, 0.09, 0.11, 1], doubleSided: false, alphaMode: 'opaque', alphaCutoff: 0.5, texture: null },
+    ],
     bounds: computeBounds(positions),
     vertexCount: count,
     triangleCount: indices.length / 3,
@@ -219,6 +295,7 @@ export function mannequin(): Mannequin {
       rawNormals: rawN,
     },
     clips: [],
+    morph: { shapes, expressions: [] },
   };
   cached = { model, map };
   return cached;

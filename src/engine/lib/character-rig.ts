@@ -11,6 +11,7 @@ export const HUMANOID_SLOTS = [
   'rightShoulder', 'rightUpperArm', 'rightLowerArm', 'rightHand',
   'leftUpperLeg', 'leftLowerLeg', 'leftFoot', 'leftToes',
   'rightUpperLeg', 'rightLowerLeg', 'rightFoot', 'rightToes',
+  'leftEye', 'rightEye',
 ] as const;
 export type HumanoidSlot = (typeof HUMANOID_SLOTS)[number];
 /** Slot -> index of the node (bone) in `ModelRig.nodes`. */
@@ -53,11 +54,45 @@ export interface ModelSkin {
 
 export interface ModelClipChannel {
   node: number;
-  path: 'translation' | 'rotation' | 'scale';
+  path: 'translation' | 'rotation' | 'scale' | 'weights';
   interpolation: 'LINEAR' | 'STEP';
   times: Float32Array;
-  /** 3 (translation, scale) or 4 (rotation) numbers per key. */
+  /** 3 (translation, scale) or 4 (rotation) numbers per key; for `weights` one number per entry of `shapes`. */
   values: Float32Array;
+  /** `weights` only: the index into `ModelMorph.shapes` of every target of the mesh (-1 = a target the character cannot show). */
+  shapes?: number[];
+}
+
+/**
+ * One morph target (shape key) of a skinned mesh: only the vertices it moves are stored. Offsets are in glTF space, added to the
+ * unposed vertex BEFORE skinning. Primitives of one mesh share their targets by number, so they are one shape here.
+ */
+export interface ModelMorphShape {
+  /** The file's name for the target (mesh `extras.targetNames`), or "Target 3" when it has none. */
+  name: string;
+  mesh: number;
+  /** Which target of the mesh. */
+  index: number;
+  /** Merged vertex numbers the shape moves. */
+  verts: Uint32Array;
+  /** 3 numbers per entry of `verts`. */
+  dPos: Float32Array;
+  /** 3 numbers per entry of `verts`, or null when the file has no normal offsets. */
+  dNrm: Float32Array | null;
+  /** The mesh's own default weight. */
+  defaultWeight: number;
+}
+
+/** A VRM expression (preset such as `aa`, `blink`, `happy`, or a custom one): which shapes it turns on and how much. */
+export interface ModelExpression {
+  /** VRM 1.0 preset name (VRM 0.x names are converted: A -> aa, Joy -> happy ...) or the custom expression's own name. */
+  name: string;
+  binds: { shape: number; weight: number }[];
+}
+
+export interface ModelMorph {
+  shapes: ModelMorphShape[];
+  expressions: ModelExpression[];
 }
 
 export interface ModelClip {

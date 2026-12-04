@@ -60,6 +60,8 @@ YuNet: Copyright (c) 2020 Shiqi Yu (libfacedetection.train, <https://github.com/
 
 Pose landmarker and `@mediapipe/tasks-vision` 1.3.0: Copyright Google LLC, Apache License 2.0 (<https://github.com/google-ai-edge/mediapipe>). The model file (`models/`, from `public/models/`) and the package's WebAssembly (`mediapipe/`: `vision_wasm_internal.js` and `.wasm`, about 15 MB) ship with RSMPS and are loaded only when a Body Pose node is used; the package's JavaScript is a separate lazily loaded chunk. They run on your own computer (graphics card where available, otherwise the processor) and nothing is uploaded. Used by the Body Pose node.
 
+Face landmarker (`face_landmarker.task`, float16, 3,758,596 bytes, SHA-256 `64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff`): Copyright Google LLC, Apache License 2.0 (MediaPipe face landmarker model card; <https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task>). It ships with RSMPS (`models/`, from `public/models/`) and is loaded only when a Face Capture node is used, with the same `@mediapipe/tasks-vision` package and WebAssembly as above (one copy, shared). It runs on your own computer and nothing is uploaded. Used by the Face Capture node. The file is checked against the SHA-256 above when it is loaded.
+
 ## Optional AI models (not included, downloaded only on request)
 
 | Model | License | Source |

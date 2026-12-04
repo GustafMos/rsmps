@@ -4,7 +4,7 @@
  * skinning, on the CPU). All the per-frame functions write into arrays the caller owns, so a 30k-vertex character costs no
  * garbage per frame.
  */
-import type { ModelClip, ModelRig } from './character-rig';
+import type { ModelClip, ModelMorph, ModelRig } from './character-rig';
 import type { ParsedModel } from './gen-model';
 
 export type Quat = [number, number, number, number]; // x y z w
@@ -14,17 +14,21 @@ export interface Pose {
   t: Float32Array;
   r: Float32Array;
   s: Float32Array;
+  /** Weight of every face shape (`ModelMorph.shapes`), 0..1. Present on poses made for a model that has shapes. */
+  w?: Float32Array;
 }
 
-export function newPose(rig: ModelRig): Pose {
+export function newPose(rig: ModelRig, morph?: ModelMorph): Pose {
   const n = rig.nodes.length;
   const pose: Pose = { t: new Float32Array(n * 3), r: new Float32Array(n * 4), s: new Float32Array(n * 3) };
-  resetPose(rig, pose);
+  if (morph) pose.w = new Float32Array(morph.shapes.length);
+  resetPose(rig, pose, morph);
   return pose;
 }
 
-/** Put every node back to the file's rest pose. */
-export function resetPose(rig: ModelRig, pose: Pose): void {
+/** Put every node back to the file's rest pose. Given the model's `morph`, the face shapes go back to the file's default weights too. */
+export function resetPose(rig: ModelRig, pose: Pose, morph?: ModelMorph): void {
+  if (morph && pose.w) morph.shapes.forEach((sh, i) => (pose.w![i] = sh.defaultWeight));
   rig.nodes.forEach((n, i) => {
     pose.t.set(n.t, i * 3);
     pose.r.set(n.r, i * 4);
@@ -102,9 +106,11 @@ export function jointMatrices(model: ParsedModel, world: Float32Array, out: Floa
  * Move every skinned vertex by its bones. Writes engine space (z mirrored) into `outPos` / `outNrm`; vertices that are not
  * skinned are left as they are, so seed the arrays with the model's own `positions` / `normals` once.
  */
-export function skinVertices(model: ParsedModel, joints: Float32Array, outPos: Float32Array, outNrm: Float32Array): void {
+export function skinVertices(model: ParsedModel, joints: Float32Array, outPos: Float32Array, outNrm: Float32Array, rawPos?: Float32Array, rawNrm?: Float32Array): void {
   const skin = model.skin!;
-  const { jointIndices: ji, weights: wt, skinned, rawPositions: rp, rawNormals: rn } = skin;
+  const { jointIndices: ji, weights: wt, skinned } = skin;
+  const rp = rawPos ?? skin.rawPositions;
+  const rn = rawNrm ?? skin.rawNormals;
   const n = model.vertexCount;
   for (let v = 0; v < n; v++) {
     if (!skinned[v]) continue;
@@ -140,6 +146,8 @@ export interface Skeleton {
   joints: Float32Array;
   /** The model with `positions` / `normals` replaced by the deformed ones (same indices, groups, materials). */
   posed: ParsedModel;
+  /** Face shapes: the unposed vertices with the shapes added (made only for models that have shapes). */
+  morphed?: { pos: Float32Array; nrm: Float32Array; active: Uint8Array };
 }
 
 export function newSkeleton(model: ParsedModel): Skeleton {
@@ -147,18 +155,52 @@ export function newSkeleton(model: ParsedModel): Skeleton {
   const posed: ParsedModel = { ...model, positions: model.positions.slice(), normals: model.normals.slice() };
   return {
     model,
-    pose: newPose(model.rig),
+    pose: newPose(model.rig, model.morph),
     world: new Float32Array(model.rig.nodes.length * 16),
     joints: new Float32Array(model.skin.joints.length * 16),
     posed,
+    ...(model.morph ? { morphed: { pos: model.skin.rawPositions.slice(), nrm: model.skin.rawNormals.slice(), active: new Uint8Array(model.morph.shapes.length) } } : {}),
   };
+}
+
+/**
+ * Add the face shapes to the unposed vertices (before skinning): every shape with a weight moves the vertices it knows by
+ * weight x offset. Only the vertices of shapes that were on last time or are on now are touched, so a still face costs nothing.
+ */
+export function applyMorphs(sk: Skeleton): void {
+  const m = sk.morphed, shapes = sk.model.morph?.shapes, w = sk.pose.w;
+  if (!m || !shapes || !w) return;
+  const { rawPositions: rp, rawNormals: rn } = sk.model.skin!;
+  for (let i = 0; i < shapes.length; i++) {
+    if (w[i] === 0 && !m.active[i]) continue;
+    const { verts } = shapes[i];
+    for (let k = 0; k < verts.length; k++) {
+      const o = verts[k] * 3;
+      m.pos[o] = rp[o]; m.pos[o + 1] = rp[o + 1]; m.pos[o + 2] = rp[o + 2];
+      m.nrm[o] = rn[o]; m.nrm[o + 1] = rn[o + 1]; m.nrm[o + 2] = rn[o + 2];
+    }
+  }
+  for (let i = 0; i < shapes.length; i++) {
+    const sh = shapes[i];
+    m.active[i] = w[i] !== 0 ? 1 : 0;
+    if (w[i] === 0) continue;
+    const { verts, dPos, dNrm } = sh;
+    const f = w[i];
+    // shapes sharing vertices must all be added after every restore above, so this is a second pass
+    for (let k = 0; k < verts.length; k++) {
+      const o = verts[k] * 3;
+      m.pos[o] += f * dPos[k * 3]; m.pos[o + 1] += f * dPos[k * 3 + 1]; m.pos[o + 2] += f * dPos[k * 3 + 2];
+      if (dNrm) { m.nrm[o] += f * dNrm[k * 3]; m.nrm[o + 1] += f * dNrm[k * 3 + 1]; m.nrm[o + 2] += f * dNrm[k * 3 + 2]; }
+    }
+  }
 }
 
 /** Deform `sk.posed` to match `sk.pose`. */
 export function applyPose(sk: Skeleton): void {
   worldMatrices(sk.model.rig!, sk.pose, sk.world);
   jointMatrices(sk.model, sk.world, sk.joints);
-  skinVertices(sk.model, sk.joints, sk.posed.positions, sk.posed.normals);
+  applyMorphs(sk);
+  skinVertices(sk.model, sk.joints, sk.posed.positions, sk.posed.normals, sk.morphed?.pos, sk.morphed?.nrm);
 }
 
 // --- animation ------------------------------------------------------------
@@ -169,7 +211,7 @@ export function sampleClip(clip: ModelClip, time: number, loop: boolean, pose: P
   const t = d > 0 ? (loop ? ((time % d) + d) % d : Math.min(Math.max(time, 0), d)) : 0;
   for (const ch of clip.channels) {
     const keys = ch.times.length;
-    const size = ch.path === 'rotation' ? 4 : 3;
+    const size = ch.path === 'rotation' ? 4 : ch.path === 'weights' ? (ch.shapes?.length ?? 0) : 3;
     // last key at or before t
     let lo = 0;
     let hi = keys - 1;
@@ -182,6 +224,14 @@ export function sampleClip(clip: ModelClip, time: number, loop: boolean, pose: P
     const b = Math.min(keys - 1, lo + 1);
     const span = ch.times[b] - ch.times[a];
     const f = ch.interpolation === 'STEP' || span <= 1e-9 || t <= ch.times[a] ? 0 : Math.min(1, (t - ch.times[a]) / span);
+    if (ch.path === 'weights') {
+      if (!pose.w || !ch.shapes) continue;
+      for (let c = 0; c < size; c++) {
+        const sh = ch.shapes[c];
+        if (sh >= 0) pose.w[sh] = ch.values[a * size + c] + (ch.values[b * size + c] - ch.values[a * size + c]) * f;
+      }
+      continue;
+    }
     const dst = ch.path === 'rotation' ? pose.r : ch.path === 'translation' ? pose.t : pose.s;
     const o = ch.node * size;
     if (size === 3) {

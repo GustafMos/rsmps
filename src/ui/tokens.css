@@ -49,6 +49,7 @@
   --sock-sdf: #7ad0b5;
   --sock-water: #3fb4e8;
   --sock-body: #ffd23f;
+  --sock-face: #b6e83f;
   --sock-unknown: #8b9099; /* any socket type the UI has no colour for */
 
   /* spacing (4px scale) */

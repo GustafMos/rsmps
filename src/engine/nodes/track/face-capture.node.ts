@@ -1,0 +1,176 @@
+import { defineNode } from '../../define';
+import { FACE_CAPTURE_MESSAGES, FACE_CAPTURE_MODEL, getFaceCaptureService } from '../../lib/face-capture-bridge';
+import { FACE_DOTS, FACE_LINES, FACE_MESH_POINTS, createFaceSmoother, scaleExpressions, type FaceSmoother } from '../../lib/face-capture';
+import type { FacePerson, FaceValue, ImageValue, NodeGpu } from '../../types';
+
+/** Area-average the picture down to the size the face model looks at (long side `FACE_CAPTURE_MODEL.long`; never enlarged). */
+function shrinkForModel(gpu: NodeGpu, src: ImageValue): ImageValue {
+  const k = Math.min(1, FACE_CAPTURE_MODEL.long / Math.max(src.width, src.height));
+  if (k >= 1) return src;
+  const size = { width: Math.max(8, Math.round(src.width * k)), height: Math.max(8, Math.round(src.height * k)) };
+  const foot = Math.max(src.width / size.width, src.height / size.height);
+  return gpu.pass({
+    label: 'face-capture-grid',
+    size: { ...size, unit: 1 },
+    textures: { src },
+    uniforms: { taps: Math.min(8, Math.max(1, Math.ceil(foot))) },
+    wgsl: /* wgsl */ `
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let dims = vec2f(textureDimensions(src));
+  let foot = dims / u.size;
+  let n = i32(u.taps);
+  var acc = vec4f(0.0);
+  for (var j = 0; j < n; j++) {
+    for (var i = 0; i < n; i++) {
+      let o = (vec2f(f32(i), f32(j)) + 0.5) / u.taps - 0.5;
+      acc += textureSampleLevel(src, smp, uv + o * foot / dims, 0.0);
+    }
+  }
+  return acc / (u.taps * u.taps);
+}`,
+  });
+}
+
+/** One smoother per node (keyed by its path): the node is a function of the frame, the smoother only remembers the last frame it saw. */
+const smoothers = new Map<string, FaceSmoother>();
+const smootherFor = (key: string): FaceSmoother => {
+  let s = smoothers.get(key);
+  if (!s) {
+    if (smoothers.size > 64) smoothers.delete(smoothers.keys().next().value as string);
+    s = createFaceSmoother();
+    smoothers.set(key, s);
+  }
+  return s;
+};
+
+const W = FACE_MESH_POINTS + 2;
+
+/** Faces as a small data texture: one column per mesh point, one row per face; texel = (x, y, 0, 0). The last two columns hold the box corners. */
+function pointTable(gpu: NodeGpu, faces: FacePerson[]) {
+  const rows = Math.max(1, faces.length);
+  const data = new Float32Array(W * rows * 4);
+  faces.forEach((f, r) => {
+    for (let i = 0; i < Math.min(FACE_MESH_POINTS, f.points.length); i++) {
+      data[(r * W + i) * 4] = f.points[i][0];
+      data[(r * W + i) * 4 + 1] = f.points[i][1];
+    }
+    const o = (r * W + FACE_MESH_POINTS) * 4;
+    data[o] = f.box.x;
+    data[o + 1] = f.box.y;
+    data[o + 4] = f.box.x + f.box.w;
+    data[o + 5] = f.box.y + f.box.h;
+  });
+  return gpu.dataTexture(data, W, rows);
+}
+
+const FACE_COLORS = [
+  [0.4, 0.95, 0.9],
+  [1.0, 0.82, 0.25],
+  [1.0, 0.45, 0.75],
+  [0.6, 0.65, 1.0],
+];
+
+export default defineNode({
+  id: 'face-capture',
+  title: 'Face Capture',
+  category: 'track',
+  description:
+    'Finds a face in a video or live camera and tells the nodes after it how it moves: blinks, smiles, an open mouth, raised brows, and how the head turns. Wire Face into a 3D Character to make its face move like yours. The node shows the picture with a light outline on the face.',
+  keywords: ['face', 'facial', 'mocap', 'motion capture', 'capture', 'expression', 'expressions', 'emotion', 'blink', 'mouth', 'smile', 'head', 'head turn', 'vtuber', 'avatar', 'puppet', 'character', 'tracking', 'camera', 'webcam', 'blend shapes', 'markerless'],
+  previewOutput: 'image',
+  defaultPins: ['smoothing', 'draw'],
+  guide: {
+    does: 'Finds a face in a video or your live camera and follows how it moves: blinks, smiles, mouth, brows, eyes and head turn. The node shows the picture with a light outline on the face.',
+    steps: [
+      'Wire a video or a camera into Video or camera. An outline appears on the face. Face the camera with light on your face.',
+      'If it shakes, raise Smoothing. If it follows blinks or quick moves too late, lower it.',
+      'Press "Move a 3D character\'s face with this" to add a 3D Character that copies your face, or wire Face into the Face socket of a 3D Character yourself.',
+      'More than one face in the picture? Raise Faces.',
+    ],
+    needs: [{ input: 'image', hint: 'The video or live camera to look for a face in.' }],
+    seeAlso: ['character-3d', 'body-pose', 'camera-in'],
+  },
+  inputs: { image: { type: 'image', required: true, label: 'Video or camera' } },
+  outputs: {
+    face: { type: 'face', label: 'Face' },
+    image: { type: 'image', label: 'Picture with face outline' },
+  },
+  params: {
+    faces: { type: 'number', default: 1, min: 1, max: 4, step: 1, integer: true, label: 'Faces', hint: 'How many faces to follow at once.' },
+    smoothing: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Smoothing', hint: 'Higher takes out the shaking but follows quick moves and blinks a little later. 0 is off.' },
+    draw: { type: 'bool', default: true, label: 'Draw face', hint: 'Shows the outline on the picture. Turn off to see the plain picture; the Face output is the same either way.' },
+    strength: { type: 'number', default: 1, min: 0, max: 2, step: 0.01, label: 'Expression strength', group: 'Advanced', hint: 'Makes every expression bigger (above 1) or smaller (below 1). Use more if the character\'s face looks too calm.' },
+    minConfidence: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Min confidence', group: 'Advanced', hint: 'How sure the finder must be that it sees a face. Raise it if it finds faces that are not there; lower it if it misses real ones.' },
+  },
+  summary: (p, wired) => {
+    if (wired && !wired.has('image')) return 'Wire a video or camera into Video or camera';
+    if (!getFaceCaptureService()) return FACE_CAPTURE_MESSAGES.noRuntime;
+    return `Looks for ${p.faces === 1 ? 'one face' : `up to ${p.faces} faces`}`;
+  },
+  async render(ctx) {
+    const p = ctx.params;
+    const img = ctx.in.image;
+    const key = ctx.path;
+    let faces: FacePerson[] = [];
+    const service = getFaceCaptureService();
+    if (service) {
+      const grid = shrinkForModel(ctx.gpu, img);
+      const rgba = await ctx.gpu.read(grid, true);
+      const engine = await service.open(); // a readable error here shows on the node
+      faces = await engine.detect(rgba, grid.width, grid.height, ctx.time.seconds * 1000, key, { max: p.faces, minConfidence: p.minConfidence });
+    }
+    faces = smootherFor(key)
+      .apply(faces, ctx.time.seconds, p.smoothing)
+      .map((f) => ({ ...f, expressions: scaleExpressions(f.expressions, p.strength) }));
+    const face: FaceValue = { kind: 'face', faces };
+
+    if (!p.draw || faces.length === 0) return { face, image: img };
+    const table = pointTable(ctx.gpu, faces);
+    const m = Math.min(img.width, img.height);
+    const image = ctx.gpu.pass({
+      label: 'face-capture-preview',
+      size: img,
+      textures: { base: img, pts: table },
+      uniforms: { n: faces.length, lw: Math.max(1.5, m * 0.004), dotR: Math.max(2.5, m * 0.007) },
+      wgsl: /* wgsl */ `
+const NL = ${FACE_LINES.length};
+const LINES = array<vec2i, ${FACE_LINES.length}>(${FACE_LINES.map(([a, b]) => `vec2i(${a}, ${b})`).join(', ')});
+const ND = ${FACE_DOTS.length};
+const DOTS = array<i32, ${FACE_DOTS.length}>(${FACE_DOTS.join(', ')});
+const COL = array<vec3f, 4>(${FACE_COLORS.map((c) => `vec3f(${c[0]}, ${c[1]}, ${c[2]})`).join(', ')});
+fn over(top: vec4f, bottom: vec4f) -> vec4f { return top + bottom * (1.0 - top.a); }
+fn cov(d: f32) -> f32 { return clamp(0.5 - d, 0.0, 1.0); }
+fn segd(p: vec2f, a: vec2f, b: vec2f) -> f32 {
+  let ab = b - a;
+  let t = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
+  return length(p - (a + ab * t));
+}
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  var ov = vec4f(0.0);
+  let count = i32(u.n);
+  for (var i = 0; i < count; i++) {
+    let lo = textureLoad(pts, vec2i(${FACE_MESH_POINTS}, i), 0).xy * u.size;
+    let hi = textureLoad(pts, vec2i(${FACE_MESH_POINTS + 1}, i), 0).xy * u.size;
+    let pad = u.lw * 4.0;
+    if (px.x < lo.x - pad || px.x > hi.x + pad || px.y < lo.y - pad || px.y > hi.y + pad) { continue; }
+    let col = COL[i % 4];
+    for (var k = 0; k < NL; k++) {
+      let ta = textureLoad(pts, vec2i(LINES[k].x, i), 0);
+      let tb = textureLoad(pts, vec2i(LINES[k].y, i), 0);
+      let d = segd(px, ta.xy * u.size, tb.xy * u.size);
+      ov = over(vec4f(0.0, 0.0, 0.0, 0.35 * cov(d - u.lw * 0.5 - 1.5)), ov);
+      let a = cov(d - u.lw * 0.5) * 0.9;
+      ov = over(vec4f(col * a, a), ov);
+    }
+    for (var k = 0; k < ND; k++) {
+      let t = textureLoad(pts, vec2i(DOTS[k], i), 0);
+      let a = cov(length(px - t.xy * u.size) - u.dotR);
+      ov = over(vec4f(1.0, 1.0, 1.0, 1.0) * a, ov);
+    }
+  }
+  return over(ov, textureSampleLevel(base, smpNearest, uv, 0.0));
+}`,
+    });
+    return { face, image };
+  },
+});

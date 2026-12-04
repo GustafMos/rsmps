@@ -1251,6 +1251,46 @@ export class Editor {
   }
 
   /**
+   * Face Capture "Move a 3D character's face with this", ONE undo step. When a 3D Character is already wired from a Body Pose that looks at
+   * the same picture, Face Capture is wired into that character's Face socket (so one character gets body and face). Otherwise a 3D
+   * Character is added beside the node and wired. Returns the character's id (null when the character node has no Face socket).
+   */
+  addFaceCharacterSetup(faceId: string): string | null {
+    const node = this.level.nodes.find((n) => n.id === faceId);
+    const def = this.registry.get('character-3d');
+    if (!node || node.type !== 'face-capture' || !def?.inputs.face) return null;
+    const edges = this.level.edges;
+    const src = edges.find((e) => e.to.node === faceId && e.to.port === 'image')?.from;
+    let id = '';
+    if (src) {
+      for (const e of edges) {
+        if (e.to.port !== 'pose' || this.level.nodes.find((n) => n.id === e.to.node)?.type !== 'character-3d') continue;
+        const body = this.level.nodes.find((n) => n.id === e.from.node);
+        if (body?.type !== 'body-pose') continue;
+        const same = edges.some((x) => x.to.node === body.id && x.to.port === 'image' && x.from.node === src.node && x.from.port === src.port);
+        const taken = edges.some((x) => x.to.node === e.to.node && x.to.port === 'face');
+        if (same && !taken) {
+          id = e.to.node;
+          break;
+        }
+      }
+    }
+    const reuse = !!id;
+    this.editLevel((g) => {
+      if (!reuse) {
+        const added = addNode(g, this.registry, 'character-3d', { x: node.x + 340, y: node.y });
+        id = added.node.id;
+        g = added.graph;
+      }
+      return connect(g, this.registry, { node: faceId, port: 'face' }, { node: id, port: 'face' });
+    });
+    this.patch({ selection: [id], selectedFrame: null });
+    this.setViewed(this.fullId(id));
+    this.toast(reuse ? 'Wired Face into the Face socket of the 3D Character that copies your body. Press play and move.' : 'Added a 3D Character and wired Face into its Face socket. Press play and make faces.', 'ok');
+    return id;
+  }
+
+  /**
    * A "How to use" fix: add the node / wire the picture that fills an empty input of `nodeId`, as ONE undo step. The 'menu' kind opens the
    * Add menu with only the nodes that can fill the input (near `at`, in screen coordinates). Returns true when something was done.
    */
