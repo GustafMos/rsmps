@@ -6,6 +6,7 @@
  * UI bookkeeping only; the engine never reads it.
  */
 import { addToProject, normalizeOrg } from '../lib/mediaOrg';
+import { autoProjectName } from '../lib/projectName';
 import type { AppCtx } from './context';
 
 export function installProjectMedia({ io, ed }: Pick<AppCtx, 'io' | 'ed'>): () => void {
@@ -18,6 +19,11 @@ export function installProjectMedia({ io, ed }: Pick<AppCtx, 'io' | 'ed'>): () =
     const ids = [...pending].filter((id) => io.library.assetInfo(id));
     pending.clear();
     if (!ids.length) return;
+    // the first media file in a project that is still called "Untitled" names it (never a name the user typed)
+    if (s.mode === 'edit') {
+      const name = autoProjectName(s.graph.name, ids.map((id) => io.library.assetInfo(id)?.name ?? ''));
+      if (name) void ed.renameTab(s.activeProject, name);
+    }
     ed.quietEdit((g) => {
       const cur = normalizeOrg(g.media);
       const next = addToProject(cur, ids);

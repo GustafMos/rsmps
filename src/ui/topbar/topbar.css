@@ -5,15 +5,22 @@
 .rs-top__link:hover { color: var(--text); }
 .rs-top__link .rs-top__label { font-size: var(--fs-sm); }
 .rs-top__link { color: var(--text-dim); }
+/* nothing in the bar may shrink below its content or overlap its neighbours: only the project name gives way */
+.rs-top > *, .rs-top__split > * { flex-shrink: 0; }
+.rs-top .rs-btn { white-space: nowrap; }
+.rs-top__support { background: var(--yellow); border-color: var(--yellow); color: #1a1405; font-weight: 600; }
+.rs-top__support:hover { background: color-mix(in srgb, var(--yellow) 85%, #fff); border-color: var(--yellow); color: #1a1405; }
+.rs-top__bug { background: transparent; color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
+.rs-top__bug:hover { background: var(--danger-bg); color: var(--danger); border-color: var(--danger); }
 .rs-top .rs-btn:focus-visible, .rs-top a.rs-btn:focus-visible { box-shadow: var(--focus); }
-@media (max-width: 1100px) { .rs-top__link .rs-top__label { display: none; } }
+@media (max-width: 1280px) { .rs-top__link .rs-top__label { display: none; } }
 .rs-top__word { font-family: var(--font-pixel); font-size: var(--fs-lg); letter-spacing: 0.1em; color: var(--text); }
 .rs-top__beta { margin-left: var(--s-1); padding: 1px 6px; border: 1px solid var(--yellow); border-radius: var(--r); background: transparent; color: var(--yellow); font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; line-height: 1.4; }
 .rs-top__beta:hover { background: color-mix(in srgb, var(--yellow) 18%, transparent); }
 .rs-top__sep { width: 1px; height: 20px; background: var(--line-strong); margin: 0 var(--s-1); }
 .rs-top__spacer { flex: 1; }
 .rs-top__name {
-  width: 220px; height: var(--ctl-h-lg); background: transparent; border: 1px solid transparent; border-radius: var(--r);
+  flex: 0 1 auto; width: 220px; min-width: 48px; height: var(--ctl-h-lg); background: transparent; border: 1px solid transparent; border-radius: var(--r);
   padding: 0 var(--s-2); font-size: var(--fs-md); font-weight: 600; color: var(--text); text-overflow: ellipsis;
 }
 .rs-top__name:hover { border-color: var(--line-strong); background: var(--bg-1); }

@@ -5,6 +5,7 @@ import { MenuButton, MenuPopup, type MenuItem } from '../components/Menu';
 import { useApp, useEd } from '../store/context';
 import { openPresetInNewTab, usePresetList } from '../components/PresetRow';
 import { openFeature } from '../store/features';
+import { useViewport } from '../responsive/viewport';
 import './tabs.css';
 
 function ago(t: number): string {
@@ -22,6 +23,8 @@ export function ProjectTabs() {
   const presets = usePresetList().filter((p) => p.builtin);
   const projects = useEd((s) => s.projects);
   const active = useEd((s) => s.activeProject);
+  const phone = useViewport().cls === 'phone'; // the phone's name field is in its top bar, which shows the prompt (PhoneShell)
+  const namePrompt = useEd((s) => (phone ? null : s.namePrompt));
   const [renaming, setRenaming] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; id: string; closed: OpenProject[] } | null>(null);
   const [tip, setTip] = useState<{ p: OpenProject; x: number } | null>(null);
@@ -64,8 +67,8 @@ export function ProjectTabs() {
           role="tab"
           aria-selected={p.id === active}
           tabIndex={0}
-          className={`rs-tab${p.id === active ? ' is-active' : ''}`}
-          draggable={renaming !== p.id}
+          className={`rs-tab${p.id === active ? ' is-active' : ''}${namePrompt === p.id ? ' is-naming' : ''}`}
+          draggable={renaming !== p.id && namePrompt !== p.id}
           onDragStart={() => (dragId.current = p.id)}
           onDragOver={(e) => e.preventDefault()}
           onDrop={() => {
@@ -87,19 +90,25 @@ export function ProjectTabs() {
         >
           {(p as { kind?: string }).kind === 'scan' && <span className="rs-tab__kind" title="Scan"><Icon name="image" size={12} /></span>}
           {p.dirty && <span className="rs-tab__dot" title="Edited since the last file save" />}
-          {renaming === p.id ? (
+          {renaming === p.id || namePrompt === p.id ? (
             <input
               className="rs-tab__rename"
               autoFocus
-              defaultValue={p.name}
+              defaultValue={namePrompt === p.id ? '' : p.name}
+              placeholder={namePrompt === p.id ? 'Name it (Enter to skip)' : undefined}
               onClick={(e) => e.stopPropagation()}
               onFocus={(e) => e.currentTarget.select()}
               onKeyDown={(e) => {
                 e.stopPropagation();
                 if (e.key === 'Enter') e.currentTarget.blur();
-                if (e.key === 'Escape') setRenaming(null);
+                if (e.key === 'Escape') { setRenaming(null); ed.dismissNamePrompt(); }
               }}
-              onBlur={(e) => { setRenaming(null); void ed.renameTab(p.id, e.currentTarget.value); }}
+              onBlur={(e) => {
+                const v = e.currentTarget.value.trim();
+                setRenaming(null);
+                if (namePrompt === p.id && (!v || v === p.name)) ed.dismissNamePrompt(); // skipped: keep the default name
+                else void ed.renameTab(p.id, e.currentTarget.value);
+              }}
             />
           ) : (
             <span className="rs-tab__name">{p.name || 'Untitled'}</span>
@@ -116,7 +125,7 @@ export function ProjectTabs() {
       <span className="rs-tabs__mem" title="Only the active tab is loaded. Background tabs keep just their name and a thumbnail; undo history is cleared when you switch tabs.">
         1 live
       </span>
-      {tip && (
+      {tip && renaming !== tip.p.id && namePrompt !== tip.p.id && (
         <div className="rs-tab__tip" style={{ left: Math.max(4, tip.x) }}>
           {tip.p.thumbnail ? <img src={tip.p.thumbnail} alt="" /> : <div className="rs-tab__nothumb">No preview yet</div>}
           <strong>{tip.p.name}</strong>
