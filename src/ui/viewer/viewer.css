@@ -137,3 +137,15 @@
 .rs-perf__head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
 .rs-perf__lines { margin: 0; padding: 0 0 0 var(--s-3); font-family: var(--font-mono); line-height: 1.4; }
 .rs-perf__note { color: var(--text-faint); }
+
+/* AI Mask: the tapped points and the bar under the picture */
+.rs-mm { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+.rs-mm__dot { position: absolute; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #000, 0 1px 4px rgba(0, 0, 0, 0.5); pointer-events: none; }
+.rs-mm__dot.is-keep { background: var(--ok); }
+.rs-mm__dot.is-remove { background: var(--danger); }
+.rs-mm__dot.is-other { opacity: 0.4; }
+.rs-mm__bar { left: 50%; bottom: var(--s-3); transform: translateX(-50%); display: flex; align-items: center; gap: var(--s-2); pointer-events: auto; cursor: default; max-width: calc(100% - 16px); }
+.rs-mm__bar--model { top: var(--s-3); bottom: auto; flex-direction: column; align-items: stretch; max-width: min(340px, calc(100% - 16px)); }
+.rs-mm__hint { left: 50%; top: var(--s-3); transform: translateX(-50%); color: var(--ok); border-color: var(--ok); white-space: nowrap; }
+.rs-mm__keep.is-on { background: var(--ok); border-color: var(--ok); color: #06210f; }
+.rs-mm__remove.is-on { background: var(--danger); border-color: var(--danger); color: #2a0509; }
