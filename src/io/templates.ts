@@ -428,6 +428,23 @@ export const TEMPLATES: Template[] = [
   }),
 
   make({
+    id: 'mountain-landscape',
+    title: 'Mountain landscape with lakes',
+    group: '3D',
+    description: 'A turning mountain range with snowy peaks and lakes in the valleys, all made from black Terrain nodes. Change the Seed on Mountains for another range.',
+    graph: build(
+      'Mountain landscape with lakes',
+      [
+        { id: 'mtn', type: 'terrain-mountains', params: { seed: 2 } },
+        { id: 'lake', type: 'water-surface', params: { preset: 'lake' } },
+        { id: 'land', type: 'terrain-3d', params: { spin: 1 } },
+        OUT,
+      ],
+      ['mtn.terrain>land.terrain', 'lake.water>land.water', 'land>out'],
+    ),
+  }),
+
+  make({
     id: 'face-capture-avatar',
     title: 'Face capture avatar',
     group: '3D',
