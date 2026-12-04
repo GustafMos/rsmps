@@ -28,7 +28,7 @@ export default defineNode({
   title: 'Subject Mask',
   category: 'mask',
   description:
-    'Finds the main subject automatically by learning the background colors from the image border, refining the result with the subject colors and snapping the edge to the image. Output: mask (1 = subject).',
+    'Finds the main subject automatically by learning the background colors from the image border, refining the result with the subject colors and snapping the edge to the image. Output: mask (1 = subject). To choose the subject yourself, use AI Mask.',
   keywords: ['extract', 'remove background', 'saliency', 'cutout', 'segment', 'foreground', 'feature extraction', 'matte'],
   cpu: true,
   inputs: { image: { type: 'image', required: true, label: 'Image' } },

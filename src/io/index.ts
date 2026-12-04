@@ -39,6 +39,7 @@ import { SignalRouter } from './signals';
 import { ScanImpl } from './scan';
 import { installDepthAi } from './depth-ai';
 import { installFaceDetect } from './face-detect';
+import { installAiMaskAi } from './ai-mask-ai';
 import { installDatamosh } from './datamosh-codec';
 import { installStyleAi } from './style-ai';
 
@@ -190,6 +191,7 @@ export const createIo: CreateIo = async () => {
   exporter.setProcesses(processes); // the export gate
   installDepthAi(); // AI Depth jobs find their model runtime here (nothing is loaded or downloaded until a job asks)
   installFaceDetect(); // Detect Faces finds its model runtime here (the small model ships with the app; nothing loads until a node asks)
+  installAiMaskAi(() => engine.clear()); // the AI Mask node finds its model runtime here (nothing is loaded or downloaded until it is used)
   installStyleAi(); // AI Style Transfer jobs find their model runtime here (nothing is loaded or downloaded until a job asks)
   installDatamosh(); // Codec Datamosh jobs find the browser's video encoder and decoder here (nothing is created until a job asks)
   player.subscribe(() => processes.poke()); // playback started / stopped: held jobs continue
