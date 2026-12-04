@@ -33,6 +33,14 @@ Turn the file into text for GitHub:
 base64 -w0 rsmps.keystore > rsmps.keystore.b64      (Mac: base64 -i rsmps.keystore -o rsmps.keystore.b64)
 ```
 
+On Windows (PowerShell, in the folder with the key):
+
+```
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\rsmps.keystore")) | Set-Content rsmps.keystore.b64
+```
+
+`keytool` comes with Java. If Windows says it is not found, install Java (for example Eclipse Temurin 17) or use the copy inside Android Studio (`C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe`).
+
 ### 2. Add the secrets on GitHub
 
 GitHub > the repository > Settings > Secrets and variables > Actions > New repository secret:
