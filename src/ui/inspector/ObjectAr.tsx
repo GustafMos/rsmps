@@ -1,4 +1,4 @@
-import { cameraNodes, cameraSource, canShowInAr, roomLightFor, WORLD_AR_ID } from '../../engine/lib/ar-setup';
+import { cameraNodes, cameraSource, canShowInAr, hasCameraInput, roomLightFor, WORLD_AR_ID } from '../../engine/lib/ar-setup';
 import { defOf } from '../../engine/group';
 import type { NodeInstance } from '../../engine/types';
 import { nodeDisplayName } from '../lib/nodeTitle';
@@ -31,7 +31,9 @@ export function ObjectAr({ node }: { node: NodeInstance }) {
   const fullId = useEd((s) => (s.path.length ? [...s.path, node.id].join('/') : node.id));
   const viewed = useEd((s) => s.viewedNodeId === fullId);
   const support = useWorldArSupport();
-  if (!canShowInAr(node, ed.registry)) return null;
+  // Water Surface has a camera of its own to pick, but nothing to place in a room: no AR button for it
+  const noAr = node.type === 'water-surface';
+  if (!canShowInAr(node, ed.registry) && !(noAr && hasCameraInput(node, ed.registry))) return null;
   const cams = cameraNodes(level, ed.registry);
   const nameOf = (n: NodeInstance) => nodeDisplayName(n, defOf(ed.registry, n));
   const src = cameraSource(level, ed.registry, node.id);
@@ -71,6 +73,7 @@ export function ObjectAr({ node }: { node: NodeInstance }) {
         {src.kind === 'physics' ? `${parts.join(' · ')}. Change the camera on the Physics node.` : parts.length ? `${parts.join(' · ')}.` : 'Uses its built-in camera. A camera only affects the objects wired to it, and you can use several cameras.'}
       </p>
       {isAr && hasShadow && <ArSwitch id="shadow" label="Shadow on the floor" on={shadow} onChange={(v) => ed.setParam(node.id, 'groundShadow', v)} hint="Darkens the real floor under the object." />}
+      {!noAr && (
       <div className="rs-insp__actions">
         {!isAr || !viewed ? (
           <button className="rs-btn rs-btn--primary" data-show-in-ar onClick={() => ed.showInAr(targets, isAr ? cam!.id : arCams[0]?.id)} title="Wires this object to a World AR Camera (adds one if there is none), turns on its shadow and shows it in the viewer.">
@@ -88,8 +91,9 @@ export function ObjectAr({ node }: { node: NodeInstance }) {
           </button>
         )}
       </div>
+      )}
       {isAr && viewed && <p className="rs-insp__hint">{support.state === 'ok' ? 'Next: press Start AR, move the phone slowly until a ring shows on the floor, then tap to place this object.' : support.message}</p>}
-      {!isAr && <p className="rs-insp__hint">Show in AR puts this object in your room on the real floor: it wires the object to a World AR Camera for you.</p>}
+      {!isAr && !noAr && <p className="rs-insp__hint">Show in AR puts this object in your room on the real floor: it wires the object to a World AR Camera for you.</p>}
     </div>
   );
 }

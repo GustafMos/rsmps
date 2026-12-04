@@ -8,12 +8,13 @@
  * Read docs/ENGINE.md before adding a node.
  */
 import type { AudioKernel, OutlinePathData } from './audio/types';
+import type { WaveParams } from './lib/water';
 
 /* ----------------------------------------------------------------------- */
 /* Sockets and values                                                       */
 /* ----------------------------------------------------------------------- */
 
-export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'audio' | 'midi';
+export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi';
 
 /**
  * A GPU image. RGBA8, sRGB-encoded, PREMULTIPLIED alpha, row 0 = top.
@@ -152,6 +153,49 @@ export interface MotionValue {
    * its own which is not wired renders with it, as if the camera were wired into it (the World AR camera's real floor and light included).
    */
   camera?: CameraValue;
+  /**
+   * The water a Physics node received on its Water input, passed on unchanged: a node driven by this motion that has an (unwired) Water input
+   * draws itself in that water (the part under the surface tinted, a foam line, splash rings). Only a wire brings the water to an object.
+   */
+  water?: WaterValue;
+  /** Set on a body that fell into the water: seconds since it first touched the surface (null before) and how hard it hit (0..1), where it hit (x, z). */
+  splash?: WaterSplash;
+}
+
+/** A splash: when a body first touched the water, how hard, and where. */
+export interface WaterSplash {
+  /** Seconds since the first touch; null = not touched yet (or it started in the water). */
+  t: number | null;
+  /** 0..1 from the entry speed. */
+  strength: number;
+  /** Where the body first touched the surface (scene x, z). */
+  at: [number, number];
+}
+
+/**
+ * A water surface as pure data (made by Water Surface, read by Physics and by the 3D nodes it drives): the level, the wave table inputs
+ * (`lib/water.ts` reproduces the same height anywhere at any phase), the pool bounds and the colors that tint things under the surface.
+ */
+export interface WaterValue {
+  kind: 'water';
+  /** Height of the calm surface (scene y). */
+  level: number;
+  waves: WaveParams;
+  /** Loop phase (0..1) the surface was drawn at (0 when it does not move). */
+  phase: number;
+  /** Distance from the level down to the bottom. */
+  depth: number;
+  /** false = a square pool of `half` (half-width) around `center` [x, z]. */
+  endless: boolean;
+  half: number;
+  center: [number, number];
+  deep: [number, number, number];
+  shallow: [number, number, number];
+  clarity: number;
+  foam: number;
+  foamColor: [number, number, number];
+  /** Only on the copy a body's Motion wire hands to an object: that body's splash. */
+  splash?: WaterSplash;
 }
 
 /**
@@ -241,6 +285,7 @@ export interface SocketValueMap {
   camera: CameraValue;
   material: MaterialValue;
   sdf: SdfValue;
+  water: WaterValue;
   midi: MidiValue;
 }
 export type Value = SocketValueMap[SocketType];

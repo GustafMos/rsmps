@@ -37,6 +37,8 @@
 .rs-objphys__seg .rs-btn { flex: 1; border: 0; border-radius: 0; justify-content: center; }
 .rs-objphys__seg .rs-btn.is-on { background: var(--accent); color: #fff; }
 .rs-objphys__fields { display: flex; flex-direction: column; gap: var(--s-1); }
+.rs-objphys__water { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); font-size: var(--fs-sm, 13px); min-height: var(--touch, 44px); }
+.rs-objphys__water select { background: var(--bg-1); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 4px 6px; min-height: 36px; max-width: 60%; }
 .rs-objphys__row { display: flex; gap: var(--s-2); align-items: center; flex-wrap: wrap; }
 .rs-objphys__row select { background: var(--bg-1); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 4px 6px; min-height: 30px; }
 .rs-objphys__shape summary { cursor: pointer; font-size: var(--fs-xs); color: var(--text-dim); padding: var(--s-1) 0; }
@@ -52,6 +54,8 @@
 .rs-objar__head { min-height: 0; font-size: var(--fs-xs); color: var(--text-dim); }
 .rs-objar__head span:not(:first-child), .rs-objar__item > :not(:first-child) { justify-self: center; }
 .rs-objar__item { border-top: 1px solid var(--line); }
+.rs-objar__head--one, .rs-objar__item--one { grid-template-columns: 1fr 84px; }
+.rs-objar__item--one .rs-objar__note { grid-column: 1 / -1; justify-self: start; }
 .rs-objar__name { background: none; border: 0; color: var(--text); text-align: left; padding: 0; cursor: pointer; font: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: var(--touch, 44px); }
 .rs-objar__na { color: var(--text-dim); }
 .rs-insp__overridden { opacity: 0.45; pointer-events: none; }

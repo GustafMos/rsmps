@@ -85,6 +85,8 @@ export function colliderFor(node: NodeInstance): Collider {
         return { spec: { shape: 'cylinder', size: [clampSize(0.7 * s), clampSize(k), 1] }, note: null };
       case 'capsule':
         return { spec: { shape: 'capsule', size: [clampSize(0.5 * s), clampSize(0.9 * s), 1] }, note: null };
+      case 'plane':
+        return box(k, 0.02 * s, k, 'A flat plane bumps like a thin box.');
       case 'octahedron':
         return { spec: { shape: 'sphere', size: [clampSize(0.95 * s), 1, 1] }, note: 'Bumps like a ball of the same size.' };
       case 'cone':
@@ -156,7 +158,7 @@ export function physicsOf(g: GraphDoc, objId: string): { phys: NodeInstance; ind
 const setBodies = (g: GraphDoc, physId: string, bodies: BodySpec[]): GraphDoc => setParam(g, physId, 'bodies', bodies);
 
 /** How far the body reaches down from its centre when it stands upright. */
-function halfHeight(spec: Pick<BodySpec, 'shape' | 'size'>): number {
+export function halfHeight(spec: Pick<BodySpec, 'shape' | 'size'>): number {
   if (spec.shape === 'box') return spec.size[1] / 2;
   if (spec.shape === 'sphere') return spec.size[0];
   return spec.size[1] / 2 + (spec.shape === 'capsule' ? spec.size[0] : 0);

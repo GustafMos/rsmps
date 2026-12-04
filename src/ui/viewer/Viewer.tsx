@@ -23,6 +23,7 @@ import { AiMaskOverlay } from './AiMaskOverlay';
 import { PerfOverlay, perfStore, setPerfPanel } from './PerfOverlay';
 import { PointsOverlay } from './PointsOverlay';
 import { XformGizmo } from './XformGizmo';
+import { KeyOp2D } from './KeyOp2D';
 import { WalkDriver } from './WalkDriver';
 import { useWalkingId } from '../store/walk';
 import { gizmoTarget } from './gizmoTarget';
@@ -301,6 +302,9 @@ export function Viewer() {
   const gizmoSeen = useRef<string | null>(null);
   if (!gizmoId) gizmoSeen.current = null;
   else if (imageSize) gizmoSeen.current = gizmoId;
+  // the 2D Transform node gets the transform keys (G / M, R, S) too, without handles on the picture
+  const keys2d = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && n.type === 'transform' && !n.bypass) : undefined));
+  const keys2dDef = keys2d ? io.registry.get(keys2d.type) : undefined;
   const walkingId = useWalkingId();
   const showGizmo = !walkingId && !!gizmoId && !!gizmoDef && !!viewedNode && gizmoSeen.current === gizmoId;
   const emptyMsg = !hasNodes
@@ -490,6 +494,7 @@ export function Viewer() {
       {paint && <PaintOverlay nodeId={paint.id} stage={stage} />}
       {aiMask && <AiMaskOverlay key={aiMask.id} nodeId={aiMask.id} stage={stage} />}
       {showGizmo && gizmoId && gizmoDef && !paint && !pointsNode && !aiMask && <XformGizmo key={gizmoId} nodeId={gizmoId} def={gizmoDef} stage={stage} width={iw} height={ih} />}
+      {keys2d && keys2dDef && !paint && !pointsNode && !aiMask && <KeyOp2D key={keys2d.id} nodeId={keys2d.id} def={keys2dDef} stage={stage} width={iw} height={ih} />}
       <WalkDriver />
 
     </div>

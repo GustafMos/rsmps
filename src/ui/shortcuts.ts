@@ -14,6 +14,8 @@ import { focusMediaSearch, toggleMediaPanel } from './store/media';
 import { isPaused, togglePaused } from './safety';
 import { compareStore, patchCompare, takeSnapshot } from './store/compare';
 import { getLive } from './store/live';
+import { requestKeyOp, type KeyOpKind } from './viewer/gizmoBus';
+import { selectNote } from './viewer/xformKeys';
 
 export interface KeyCtx {
   app: AppCtx;
@@ -26,7 +28,7 @@ export interface KeyCtx {
 export interface Command {
   id: string;
   label: string;
-  group: 'Add nodes' | 'Edit' | 'Graph' | 'Playback' | 'View' | 'File';
+  group: 'Add nodes' | 'Edit' | 'Objects' | 'Graph' | 'Playback' | 'View' | 'File';
   defaults: string[];
   run: (c: KeyCtx) => void;
   /** Fires on key release (used by Space, which pans the graph while held). */
@@ -42,6 +44,11 @@ function openAdd(c: KeyCtx, quick: boolean) {
   const cy = c.hover ? ctl.pointer.y : r.top + r.height / 2;
   ed.openAddMenu({ clientX: cx, clientY: cy, world: ctl.toWorld(cx, cy), quick });
 }
+
+/** G / M, R, S: start a Blender-style operation on the selected object; its own keys (X Y Z, numbers, Enter, Esc) are handled while it runs (viewer/keyOp.ts). */
+const keyOp = (kind: KeyOpKind) => ({ app }: KeyCtx) => {
+  if (!requestKeyOp(kind)) app.ed.toast(selectNote(kind), 'info');
+};
 
 export const COMMANDS: Command[] = [
   { id: 'add.menu', label: 'Add node menu', group: 'Add nodes', defaults: ['Shift+A'], run: (c) => openAdd(c, false) },
@@ -73,6 +80,10 @@ export const COMMANDS: Command[] = [
       else if (!open && app.ed.state.path.length) app.ed.exitGroup(); // nothing selected inside a group: Esc goes one level up
     },
   },
+
+  { id: 'xform.move', label: 'Move the selected object (then X Y Z to lock an axis, type a number, Enter to finish, Esc to cancel)', group: 'Objects', defaults: ['G', 'M'], run: keyOp('move') },
+  { id: 'xform.turn', label: 'Turn the selected object (then X Y Z, a number, Enter / Esc)', group: 'Objects', defaults: ['R'], run: keyOp('turn') },
+  { id: 'xform.size', label: 'Resize the selected object (then a number, Enter / Esc)', group: 'Objects', defaults: ['S'], run: keyOp('size') },
 
   { id: 'graph.makeGroup', label: 'Group the selected nodes into one node', group: 'Graph', defaults: ['Ctrl+G'], run: (c) => c.app.ed.groupNodes('group') },
   { id: 'graph.repeat', label: 'Repeat the selected nodes (a Repeat group)', group: 'Graph', defaults: [], run: (c) => c.app.ed.groupNodes('repeat') },
