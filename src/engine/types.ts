@@ -14,7 +14,7 @@ import type { WaveParams } from './lib/water';
 /* Sockets and values                                                       */
 /* ----------------------------------------------------------------------- */
 
-export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body';
+export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body' | 'terrain';
 
 /**
  * A GPU image. RGBA8, sRGB-encoded, PREMULTIPLIED alpha, row 0 = top.
@@ -287,6 +287,23 @@ export interface SdfValue {
   picture?: ImageValue | null;
 }
 
+/**
+ * A landscape as a height map (made by the Terrain nodes: Mountains, Hills, Erosion, ...; drawn in 3D by Terrain 3D). Pure data on one wire:
+ * a square GPU texture whose texels are evenly spaced over one square tile of land.
+ *  - `texture`: rgba16float, `size` x `size`. `.r` = height: 0 = the lowest ground a generator makes, 1 = its tallest peak at default
+ *    settings (values may go somewhat below 0 or above 1 after combining). `.g`, `.b`, `.a` are not used yet: write 0, ignore on read.
+ *  - Row 0 is the FAR edge of the tile (north, away from a default camera), column 0 the left (west) edge, like a top-down picture.
+ *  - The tile has no size in scene units of its own: Terrain 3D decides how wide and how tall it is drawn. Generators place their features
+ *    in tile coordinates (0..1), so a terrain looks the same at every resolution; nodes with two terrains resample to the first one's size.
+ * Helpers (resampling, the shaded preview, noise): lib/terrain.ts.
+ */
+export interface TerrainValue {
+  kind: 'terrain';
+  texture: GPUTexture;
+  /** Texels per side (width = height). */
+  size: number;
+}
+
 /** Audio and MIDI values live in the stream domain; see src/engine/audio/types.ts. */
 export interface AudioValue {
   kind: 'audio';
@@ -313,6 +330,7 @@ export interface SocketValueMap {
   water: WaterValue;
   midi: MidiValue;
   body: BodyValue;
+  terrain: TerrainValue;
 }
 export type Value = SocketValueMap[SocketType];
 
@@ -573,6 +591,7 @@ export const CATEGORIES = {
   sdf: { title: 'SDF Modelling', color: '#7ad0b5' },
   'audio-fx': { title: 'Audio Effects', color: '#20a39e' },
   synth: { title: 'Synth & MIDI', color: '#ff9f1c' },
+  terrain: { title: 'Terrain', color: '#111111' },
 } as const;
 export type Category = keyof typeof CATEGORIES;
 
