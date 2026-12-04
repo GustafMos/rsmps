@@ -76,11 +76,12 @@ body { overflow-x: hidden; -webkit-tap-highlight-color: transparent; }
 
   /* top bar, tabs */
   .rs-top { height: auto; min-height: var(--bar-h); }
-  .rs-tabs { height: 48px; }
-  .rs-tab { height: 44px; min-width: 120px; }
-  .rs-tab.is-active { height: 46px; }
-  .rs-tab__x { width: 40px; height: 40px; }
-  .rs-tabs__new { width: var(--touch); min-width: var(--touch); height: var(--touch); }
+  .rs-tabs { height: 36px; }
+  .rs-tab { height: 32px; min-width: 120px; }
+  .rs-tab.is-active { height: 34px; }
+  .rs-tab__x { width: 28px; height: 28px; }
+  .rs-tab__rename { height: 26px; }
+  .rs-tabs__new { width: 32px; min-width: 32px; height: 32px; }
 
   /* transport (tablet and touch laptops; the phone has its own) */
   .rs-tp { height: auto; min-height: 56px; }
@@ -133,6 +134,17 @@ body { overflow-x: hidden; -webkit-tap-highlight-color: transparent; }
   .rs-expbar .rs-btn, .rs-expbar button { min-height: 40px; }
 }
 
+/* touch devices at tablet-landscape width (about 1180 px) are desktop layout with bigger buttons: tighten the top bar so it all fits */
+@media (pointer: coarse) and (max-width: 1280px) {
+  .rs-top { gap: 2px; padding: 0 var(--s-1); }
+  .rs-top__word { display: none; }
+  .rs-top__brand { padding: 0 var(--s-1) 0 0; }
+  .rs-top__sep { margin: 0 2px; }
+  .rs-top .rs-btn--icon { width: 40px; min-width: 40px; }
+  .rs-top .rs-top__link { padding: 0 var(--s-2); }
+  .rs-top .rs-top__split, .rs-top .rs-btn--primary { margin-left: 2px; }
+}
+
 /* hover-only affordances are always visible where there is no hover */
 @media (hover: none) {
   .rs-assets__cell .rs-assets__x { display: grid; width: 28px; height: 28px; }
@@ -165,8 +177,9 @@ body { overflow-x: hidden; -webkit-tap-highlight-color: transparent; }
 /* ------------------------------------------------------------------ tablet: panels as drawers */
 
 html[data-vp='tablet'] .rs-main { position: relative; }
-html[data-vp='tablet'] .rs-top__link, html[data-vp='tablet'] .rs-top__sep:nth-of-type(n + 3) { display: none; }
-html[data-vp='tablet'] .rs-top__name { width: 160px; flex: 0 1 160px; }
+/* tablet: the four icon buttons (Open, Save, Palettes, Plugins) and Support / Report a bug (icon only, see topbar.css) now fit; the File menu stays the fallback */
+html[data-vp='tablet'] .rs-top__link .rs-top__label { display: none; }
+html[data-vp='tablet'] .rs-top__name { width: 160px; }
 html[data-vp='tablet'] .rs-top__brand .rs-top__word { display: none; }
 html[data-vp='tablet'] .rs-tp { flex-wrap: wrap; row-gap: 0; padding-top: 4px; padding-bottom: 4px; }
 html[data-vp='tablet'] .rs-tp__scrub { flex: 1 1 240px; }
@@ -197,6 +210,7 @@ html[data-vp='tablet'] .rs-tp__scrub { flex: 1 1 240px; }
 .rs-pbar { display: flex; align-items: center; gap: var(--s-1); height: 52px; padding: 0 var(--s-2); background: var(--bg-2); border-bottom: 1px solid var(--line-strong); flex: none; }
 .rs-pbar img { image-rendering: pixelated; flex: none; display: block; }
 .rs-pbar__name { flex: 1; min-width: 0; height: var(--touch); padding: 0 var(--s-2); background: transparent; border: 1px solid transparent; border-radius: var(--r); font-size: 16px; font-weight: 600; text-overflow: ellipsis; }
+.rs-pbar__name.is-naming { border-color: var(--accent-hi); background: var(--bg-1); }
 .rs-pbar__name:focus { border-color: var(--accent-hi); background: var(--bg-1); }
 .rs-pbar__export { padding: 0 var(--s-3); height: var(--touch); }
 .rs-pshell__body { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
@@ -410,3 +424,19 @@ html[data-vp='phone'][data-orient='landscape'] .rs-gtb, html[data-vp='phone'][da
 html[data-vp='phone'][data-orient='landscape'] .rs-ptp { height: 48px; }
 html[data-vp='phone'][data-orient='landscape'] .rs-viewer__bar { height: 44px; }
 html[data-vp='phone'][data-orient='landscape'] .rs-viewer__bar .rs-viewer__chip { height: 40px; }
+
+/* Desktop / tablet "graph over picture": the viewer fills the centre, the graph panel floats on top with a translucent canvas.
+   The eye hides the nodes so touches reach the picture. Same idea as the phone's data-vmode='behind'. */
+.rs-center { position: relative; }
+.rs-center[data-over] > .rs-panel--viewer { padding-top: 28px; }
+.rs-center[data-over] > .rs-panel--viewer > .rs-panel__head { display: none; }
+.rs-center[data-over][data-nodes='on'] .rs-viewer__bar { display: none; }
+.rs-center[data-over] > .rs-panel--graph { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.rs-center[data-over] > .rs-panel--graph > .rs-panel__head { pointer-events: auto; background: color-mix(in srgb, var(--bg-2) 92%, transparent); }
+.rs-center[data-over] > .rs-panel--graph .rs-graph, .rs-center[data-over] > .rs-panel--graph .rs-gt-overlay, .rs-center[data-over] > .rs-panel--graph .rs-eye { pointer-events: auto; }
+.rs-center[data-over] > .rs-panel--graph > .rs-panel__body { background: transparent; }
+.rs-center[data-over] > .rs-panel--graph > :not(.rs-panel__head):not(.rs-panel__body):not(.rs-eye) { pointer-events: auto; }
+.rs-center[data-over] .rs-graph { background-color: color-mix(in srgb, var(--bg-0) 30%, transparent); background-image: none; }
+.rs-panel__head .rs-btn--icon.is-on { color: var(--accent-hi); }
+.rs-eye { position: absolute; right: var(--s-3); bottom: var(--s-3); z-index: 30; width: var(--touch, 40px); height: var(--touch, 40px); min-width: var(--touch, 40px); background: var(--bg-3); border: 1px solid var(--line-strong); box-shadow: var(--shadow-hard-sm); }
+.rs-eye.is-on { background: var(--accent); color: var(--text); }

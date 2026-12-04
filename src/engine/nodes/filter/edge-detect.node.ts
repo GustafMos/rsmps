@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { SOBEL_WGSL } from '../../lib/fx-util';
+import { colorSources } from '../../lib/color-source';
 
 export default defineNode({
   id: 'edge-detect',
@@ -24,7 +25,7 @@ export default defineNode({
     strength: { type: 'number', default: 2, min: 0, max: 10, step: 0.05, label: 'Strength' },
     threshold: { type: 'number', default: 0.1, min: 0, max: 1, step: 0.005, label: 'Threshold', hint: 'Edges weaker than this are ignored.' },
     thickness: { type: 'number', default: 1, min: 0.5, max: 12, step: 0.1, unit: 'px', label: 'Thickness' },
-    color: { type: 'color', default: [1, 1, 1, 1], label: 'Line color' },
+    color: { type: 'color', default: [1, 1, 1, 1], label: 'Line color', perPixel: true },
   },
   summary: (p) => `Sobel · ${p.thickness} px`,
   render(ctx) {
@@ -39,16 +40,20 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     const opts = {
       size: ctx.in.image,
       textures: { src: ctx.in.image },
-      uniforms: { strength: p.strength, threshold: p.threshold, thickness: p.thickness, color: p.color, look: ['on-black', 'on-image', 'lines-only'].indexOf(p.look) },
+      uniforms: { strength: p.strength, threshold: p.threshold, thickness: p.thickness, look: ['on-black', 'on-image', 'lines-only'].indexOf(p.look) },
     };
+    const cs = colorSources(ctx, ['color']);
     const image = ctx.gpu.pass({
       ...opts,
+      textures: { ...opts.textures, ...cs.textures },
+      uniforms: { ...opts.uniforms, ...cs.uniforms },
       label: 'edge-detect',
-      wgsl: wgsl(`
-  let c = u.color.rgb;
+      wgsl: cs.wgsl + wgsl(`
+  let lc = color_at(uv);
+  let c = lc.rgb;
   if (u.look < 0.5) { return vec4f(c * e, 1.0); }
-  if (u.look < 1.5) { return premul(vec4f(mix(unpremul(s).rgb, c, e * u.color.a), s.a)); }
-  return premul(vec4f(c, e * u.color.a));`),
+  if (u.look < 1.5) { return premul(vec4f(mix(unpremul(s).rgb, c, e * lc.a), s.a)); }
+  return premul(vec4f(c, e * lc.a));`),
     });
     const mask = ctx.gpu.passMask({ ...opts, label: 'edge-mask', wgsl: wgsl('return vec4f(e, e, e, 1.0);') });
     return { image, mask };

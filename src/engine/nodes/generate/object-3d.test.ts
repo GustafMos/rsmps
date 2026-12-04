@@ -108,3 +108,13 @@ it('every bevelled shape still renders, and bevel 0 differs from bevel 0.3', asy
     expect(Buffer.from(a.data).equals(Buffer.from(b.data)), shape).toBe(false);
   }
 });
+
+it('a picture wired into Color wraps the object: red on its left, blue on its right', async () => {
+  const t = await H();
+  const pic = t.fromFn(32, 32, (x) => (x < 16 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+  const px = await t.pixels((await t.run('object-3d', { ...base, shape: 'sphere', ambient: 1 }, { baseColor: pic }, { project: proj })).image as never);
+  const l = px.at(27, 32);
+  const r = px.at(37, 32);
+  expect(l[0]).toBeGreaterThan(l[2] + 60);
+  expect(r[2]).toBeGreaterThan(r[0] + 60);
+});

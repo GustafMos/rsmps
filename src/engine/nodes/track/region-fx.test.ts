@@ -338,3 +338,13 @@ describe('region-fx summary', () => {
     expect(regionFxSummary({ ...base, invert: true }, undefined)).toBe('A pixelate · everything except the regions');
   });
 });
+
+describe('region-fx picture color', () => {
+  it('a picture wired into an effect color paints Solid pixel by pixel', async () => {
+    const t = await harness([regionsSource('fx-test-regions', () => [R(1, [0, 0, 1, 1])])]);
+    const pic = t.fromFn(SIZE, SIZE, (x) => (x < SIZE / 2 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+    const px = await t.pixels((await fxRun(t, { fxA: 'solid' }, { image: t.solid(SIZE, SIZE, GREY), colA: pic })).image as ImageValue);
+    expect(rgb(px, 4, 32)).toEqual([255, 0, 0]);
+    expect(rgb(px, SIZE - 5, 32)).toEqual([0, 0, 255]);
+  });
+});

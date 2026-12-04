@@ -252,3 +252,14 @@ describe('ascii-art', () => {
     });
   });
 });
+
+it('a picture wired into Ink color paints the letters pixel by pixel', async () => {
+  const t = await harness();
+  const pic = t.fromFn(64, 64, (x) => (x < 32 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+  const px = await t.pixels((await t.run('ascii-art', { ...ink, cellSize: 8 }, { image: t.solid(64, 64, [255, 255, 255, 255]), ink: pic })).image as never);
+  let l = [0, 0];
+  let r = [0, 0];
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) { const p = px.at(x, y); const a = x < 32 ? l : r; a[0] += p[0]; a[1] += p[2]; }
+  expect(l[0]).toBeGreaterThan(l[1] * 5 + 1);
+  expect(r[1]).toBeGreaterThan(r[0] * 5 + 1);
+});

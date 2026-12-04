@@ -1,5 +1,5 @@
 import { defineNode } from '../../define';
-import { rgba } from '../../lib/gen-common';
+import { colorSources } from '../../lib/color-source';
 
 export default defineNode({
   id: 'text',
@@ -25,12 +25,12 @@ export default defineNode({
         { value: 'right', label: 'Right' },
       ],
     },
-    color: { type: 'color', default: [1, 1, 1, 1], label: 'Color' },
+    color: { type: 'color', default: [1, 1, 1, 1], label: 'Color', perPixel: true },
     x: { type: 'number', default: 0.5, min: -0.5, max: 1.5, step: 0.005, unit: 'norm', label: 'Position X', group: 'Placement', hint: 'Anchor point; left/center/right alignment decides which side of the text sits here.' },
     y: { type: 'number', default: 0.5, min: -0.5, max: 1.5, step: 0.005, unit: 'norm', label: 'Position Y', group: 'Placement', hint: 'Vertical center of the text block.' },
     lineHeight: { type: 'number', default: 1.2, min: 0.5, max: 3, step: 0.05, label: 'Line height', group: 'Placement' },
     outline: { type: 'number', default: 0, min: 0, max: 200, unit: 'px', label: 'Outline width', group: 'Outline' },
-    outlineColor: { type: 'color', default: [0, 0, 0, 1], label: 'Outline color', group: 'Outline' },
+    outlineColor: { type: 'color', default: [0, 0, 0, 1], label: 'Outline color', perPixel: true, group: 'Outline' },
   },
   summary: (p) => {
     const first = p.text.split('\n')[0] ?? '';
@@ -69,19 +69,19 @@ export default defineNode({
     const ox = Math.round(p.align === 'left' ? ax - pad : p.align === 'right' ? ax - w + pad : ax - w / 2);
     const oy = Math.round(p.y * size.height - h / 2);
     const ringCount = Math.max(1, Math.min(8, Math.ceil(p.outline)));
+    const cs = colorSources(ctx, ['color', 'outlineColor']);
     const image = ctx.gpu.pass({
       label: 'text',
       size,
-      textures: { tx: tex },
+      textures: { tx: tex, ...cs.textures },
       uniforms: {
+        ...cs.uniforms,
         tsize: [w, h],
         origin: [ox, oy],
         outline: Math.max(0, p.outline),
         rings: ringCount,
-        c: rgba(p.color),
-        oc: rgba(p.outlineColor),
       },
-      wgsl: /* wgsl */ `
+      wgsl: cs.wgsl + /* wgsl */ `
 fn cov(q: vec2f) -> f32 {
   if (q.x < 0.0 || q.y < 0.0 || q.x > u.tsize.x || q.y > u.tsize.y) { return 0.0; }
   return textureSampleLevel(tx, smp, q / u.tsize, 0.0).a;
@@ -89,10 +89,11 @@ fn cov(q: vec2f) -> f32 {
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let q = px - u.origin;
   // The glyphs are drawn white, so tinting by the color gives plain text its color; an emoji keeps its own colors (the color tints it).
+  let c = color_at(uv);
   var g = vec4f(0.0);
   if (q.x >= 0.0 && q.y >= 0.0 && q.x <= u.tsize.x && q.y <= u.tsize.y) { g = textureSampleLevel(tx, smp, q / u.tsize, 0.0); }
-  let ta = g.a * u.c.a;
-  var out = vec4f(g.rgb * u.c.rgb * u.c.a, ta);
+  let ta = g.a * c.a;
+  var out = vec4f(g.rgb * c.rgb * c.a, ta);
   if (u.outline > 0.0) {
     var o = 0.0;
     for (var k = 1; k <= 8; k++) {
@@ -104,8 +105,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       }
     }
     o = max(o, cov(q));
-    let oa = o * u.oc.a;
-    out = out + vec4f(u.oc.rgb * oa, oa) * (1.0 - ta);
+    let oc = outlineColor_at(uv);
+    let oa = o * oc.a;
+    out = out + vec4f(oc.rgb * oa, oa) * (1.0 - ta);
   }
   return out;
 }`,

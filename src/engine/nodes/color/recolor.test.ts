@@ -101,3 +101,11 @@ it('preview: every mode on a small logo', async () => {
     await run({ mode: 'duotone', dark: [0.1, 0.1, 0.4, 1], light: [1, 0.85, 0.5, 1] }, logo),
   ], 4, 3);
 });
+
+it('a picture wired into Color paints the fill pixel by pixel', async () => {
+  const t = await harness();
+  const pic = t.fromFn(32, 32, (x) => (x < 16 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+  const px = await t.pixels((await t.run('recolor', {}, { image: t.solid(32, 32, [30, 200, 90, 255]), color: pic })).image as ImageValue);
+  expect(px.at(4, 16).slice(0, 3)).toEqual([255, 0, 0]);
+  expect(px.at(28, 16).slice(0, 3)).toEqual([0, 0, 255]);
+});

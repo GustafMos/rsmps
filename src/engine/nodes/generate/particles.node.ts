@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
-import { GEN_HASH_WGSL, rgba } from '../../lib/gen-common';
+import { colorSources } from '../../lib/color-source';
+import { GEN_HASH_WGSL } from '../../lib/gen-common';
 
 /**
  * Stateless GPU particles.
@@ -135,8 +136,8 @@ export default defineNode({
     direction: { type: 'number', default: 0, min: -180, max: 180, step: 1, unit: 'deg', label: 'Turn direction', hint: '0 keeps the type’s natural direction (snow falls, sparks rise). Positive turns clockwise.' },
     spread: { type: 'number', default: 25, min: 0, max: 360, step: 1, unit: 'deg', label: 'Spread', hint: 'Random variation of each particle’s direction.' },
     presetColors: { type: 'bool', default: true, label: 'Type colors', hint: 'Use the type\'s own colors.' },
-    colorA: { type: 'color', default: [1, 1, 1, 1], label: 'Color A', visibleIf: (p) => !p.presetColors },
-    colorB: { type: 'color', default: [0.7, 0.85, 1, 1], label: 'Color B', visibleIf: (p) => !p.presetColors },
+    colorA: { type: 'color', default: [1, 1, 1, 1], label: 'Color A', perPixel: true, hint: 'Wire a picture to paint the particles by where they are on screen.', visibleIf: (p) => !p.presetColors },
+    colorB: { type: 'color', default: [0.7, 0.85, 1, 1], label: 'Color B', perPixel: true, visibleIf: (p) => !p.presetColors },
     opacity: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Opacity' },
     soft: { type: 'bool', default: true, label: 'Soft edges', hint: 'Off = crisp hard-edged particles (good for pixel art).' },
     seed: { type: 'number', default: 1, min: 0, max: 9999, integer: true, label: 'Seed' },
@@ -193,8 +194,8 @@ export default defineNode({
     });
 
     const soft = r.forceSoft ? true : r.forceHard ? false : p.soft;
-    const colA = p.presetColors ? r.a : rgba(p.colorA);
-    const colB = p.presetColors ? r.b : rgba(p.colorB);
+    // Type colors are the recipe's own two colors; Color A / B (swatch or wired picture) are read per pixel of the drawn particle.
+    const cs = p.presetColors ? null : colorSources(ctx, ['colorA', 'colorB']);
     // A picture much larger than the particles is halved until it is about twice their size on screen: a plain sample of a
     // large picture drawn small would shimmer. (The wired picture itself is never recycled.)
     let spr = sprite;
@@ -209,8 +210,9 @@ export default defineNode({
     const image = ctx.gpu.pass({
       label: 'particles',
       size,
-      textures: { spr },
+      textures: { spr, ...(cs?.textures ?? {}) },
       uniforms: {
+        ...(cs?.uniforms ?? {}),
         useSprite: !!sprite,
         // half extents of the picture in units of the particle radius (longer side = spriteK)
         sprHalf: sprite ? [(spriteK * sprite.width) / Math.max(sprite.width, sprite.height), (spriteK * sprite.height) / Math.max(sprite.width, sprite.height)] : [1, 1],
@@ -244,15 +246,14 @@ export default defineNode({
         spread: (p.spread * Math.PI) / 180,
         soft,
         opacity: p.opacity * r.alpha,
-        a: colA,
-        b: colB,
+        ...(cs ? {} : { a: r.a, b: r.b }),
       },
-      wgsl: /* wgsl */ `
+      wgsl: (cs ? cs.wgsl : 'fn colorA_at(uv: vec2f) -> vec4f { return u.a; }\nfn colorB_at(uv: vec2f) -> vec4f { return u.b; }') + /* wgsl */ `
 ${GEN_HASH_WGSL}
 
 fn cvr(d: f32, w: f32) -> f32 { return clamp(0.5 - d / w, 0.0, 1.0); }
 
-fn layer(px: vec2f, L: vec4f, K: vec4f, gk: f32, li: i32, acc: vec4f) -> vec4f {
+fn layer(uv: vec2f, px: vec2f, L: vec4f, K: vec4f, gk: f32, li: i32, acc: vec4f) -> vec4f {
   let C = L.x;
   let q = px - L.yz * u.phase;          // the layer's grid drifts by whole cells per loop
   let ci = vec2i(floor(q / C));
@@ -340,9 +341,9 @@ fn layer(px: vec2f, L: vec4f, K: vec4f, gk: f32, li: i32, acc: vec4f) -> vec4f {
         if (u.twinkle < 1.5) { a *= bl * bl; } else { a *= 0.12 + 0.88 * bl * bl; }
       }
 
-      var col = mix(u.a, u.b, h0.w);
+      var col = mix(colorA_at(uv), colorB_at(uv), h0.w);
       if (i32(u.colorMode) == 1) { col = vec4f(hsvToRgb(vec3f(fract(h0.w * 7.31), 0.7, 1.0)), 1.0); }
-      if (i32(u.colorMode) == 2) { col = mix(u.a, u.b, clamp(life * 1.25, 0.0, 1.0)); }
+      if (i32(u.colorMode) == 2) { col = mix(colorA_at(uv), colorB_at(uv), clamp(life * 1.25, 0.0, 1.0)); }
 
       let al = clamp(cov * a * u.opacity * col.a, 0.0, 1.0);
       var rgb = col.rgb * al;
@@ -359,9 +360,9 @@ fn layer(px: vec2f, L: vec4f, K: vec4f, gk: f32, li: i32, acc: vec4f) -> vec4f {
 
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   var c = vec4f(0.0);
-  c = layer(px, u.l0, u.k0, u.gs.x, 0, c);
-  c = layer(px, u.l1, u.k1, u.gs.y, 1, c);
-  c = layer(px, u.l2, u.k2, u.gs.z, 2, c);
+  c = layer(uv, px, u.l0, u.k0, u.gs.x, 0, c);
+  c = layer(uv, px, u.l1, u.k1, u.gs.y, 1, c);
+  c = layer(uv, px, u.l2, u.k2, u.gs.z, 2, c);
   return c;
 }`,
     });

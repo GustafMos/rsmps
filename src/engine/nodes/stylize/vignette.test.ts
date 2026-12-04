@@ -22,3 +22,12 @@ it('is resolution independent', async () => {
   const t = await harness();
   expect(await resolutionDiff(t, 'vignette', {}, scalable)).toBeLessThan(3);
 });
+
+it('a picture wired into Color becomes the edge color pixel by pixel', async () => {
+  const t = await harness();
+  const pic = t.fromFn(32, 32, (x) => (x < 16 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+  const out = await t.run('vignette', { amount: 1, radius: 0, softness: 0.01 }, { image: t.solid(32, 32, [255, 255, 255, 255]), color: pic });
+  const px = await t.pixels(out.image as never);
+  expect(px.at(2, 16).slice(0, 3)).toEqual([255, 0, 0]);
+  expect(px.at(29, 16).slice(0, 3)).toEqual([0, 0, 255]);
+});

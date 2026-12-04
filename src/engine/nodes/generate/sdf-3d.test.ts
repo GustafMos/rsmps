@@ -157,3 +157,12 @@ it('draws a blob morph at two phases and a displaced sphere to PNGs', T, async (
   const mat = await draw({ ...cfg, shape1: 'rbox', x1: 0, size1: 0.35, sizeB1: 0.35, sizeC1: 0.35, shape2: 'off', repeatX: true, repeatY: true, repeatSpacing: 1.3, rotX: 0, rotY: 0, shadows: false, cameraType: 'perspective', quality: 'normal' }, {}, pj);
   writePng('sdf-repeat', mat);
 });
+
+it('a picture wired into a shape Color wraps the object: red left, blue right', T, async () => {
+  const t = await H();
+  const pic = t.fromFn(32, 32, (x) => (x < 16 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+  const px = await draw({ shape1: 'sphere', shape2: 'off', x1: 0, size1: 1 }, { color1: pic as never });
+  const at = (x: number, y: number) => [px.data[(y * 128 + x) * 4], px.data[(y * 128 + x) * 4 + 2]];
+  expect(at(44, 64)[0]).toBeGreaterThan(at(44, 64)[1] + 60);
+  expect(at(84, 64)[1]).toBeGreaterThan(at(84, 64)[0] + 60);
+});

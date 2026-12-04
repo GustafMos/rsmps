@@ -237,3 +237,12 @@ describe('pixel-reveal', () => {
     expect(true).toBe(true);
   }, 120000);
 });
+
+it('pictures wired into Background and Dot color paint pixel by pixel', async () => {
+  const t = await harness();
+  const pic = t.fromFn(32, 32, (x) => (x < 16 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+  const out = await t.run('pixel-reveal', { play: 'hand', amount: 0, dots: false, background: 'color' }, { image: t.solid(64, 64, [90, 90, 90, 255]), bgColor: pic });
+  const px = await t.pixels(out.image as never);
+  expect(px.at(8, 32).slice(0, 3)).toEqual([255, 0, 0]);
+  expect(px.at(56, 32).slice(0, 3)).toEqual([0, 0, 255]);
+});

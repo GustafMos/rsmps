@@ -31,6 +31,17 @@ import { TabletDrawer } from './responsive/TabletDrawer';
 import { GraphTouchChip, SelectToggle } from './responsive/GraphToolbar';
 import { useResponsiveEffects } from './responsive/useResponsiveEffects';
 import { useViewport } from './responsive/viewport';
+import { graphOverDefault } from './responsive/graphOver';
+import { usePanelToggles } from './responsive/TabletDrawer';
+
+const RIGHT_DEFAULT = 320;
+const RIGHT_MIN = 260;
+const RIGHT_MAX = 720;
+/** Inspector width limits: 260-720 px, and never more than 60% of the window so the centre keeps room. */
+function clampRight(w: number): number {
+  const max = Math.max(RIGHT_MIN, Math.min(RIGHT_MAX, Math.round(window.innerWidth * 0.6)));
+  return Math.round(Math.min(max, Math.max(RIGHT_MIN, w)));
+}
 
 export function App() {
   const { ed, io } = useApp();
@@ -48,7 +59,30 @@ export function App() {
   const switching = useEd((s) => s.switching);
   const center = useRef<HTMLDivElement>(null);
   const viewerPanel = useRef<HTMLDivElement>(null);
-  const max = prefs.maximized;
+  const over = graphOverDefault(prefs.graphOver, vp.coarse);
+  const nodesHidden = over && !!prefs.nodesHidden && !timelineNode;
+  const max = over ? null : prefs.maximized;
+  const { toggleInspector } = usePanelToggles();
+  const rightRef = useRef<HTMLElement>(null);
+  const rightW = clampRight(prefs.rightWidth ?? RIGHT_DEFAULT);
+  const gripRight = (e: React.PointerEvent) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const start = rightW;
+    let w = start;
+    document.body.style.cursor = 'col-resize';
+    trackPointer(
+      e,
+      (ev) => {
+        w = clampRight(start - (ev.clientX - startX)); // the edge is on the left: dragging left widens
+        if (rightRef.current) rightRef.current.style.width = `${w}px`; // live, without re-rendering on every pixel
+      },
+      () => {
+        document.body.style.cursor = '';
+        ed.setPrefs({ rightWidth: w });
+      },
+    );
+  };
 
   useEffect(() => {
     // the open tab's own name (a scan tab has no graph name of its own, so the graph's "Untitled" must not leak into the title)
@@ -86,6 +120,17 @@ export function App() {
       <Icon name={max === panel ? 'restore' : 'maximize'} size={14} />
     </button>
   );
+  const layoutBtn = (
+    <button
+      className={`rs-btn rs-btn--icon rs-btn--ghost${over ? ' is-on' : ''}`}
+      onClick={() => ed.setPrefs({ graphOver: !over, maximized: null, nodesHidden: false })}
+      aria-pressed={over}
+      aria-label={over ? 'Show the picture and graph side by side' : 'Show the graph over the picture'}
+      title={over ? 'Show the picture and graph side by side' : 'Show the graph over the picture'}
+    >
+      <Icon name={over ? 'layout' : 'stack'} size={14} />
+    </button>
+  );
 
   return (
     <div
@@ -114,30 +159,67 @@ export function App() {
       {cls === 'phone' ? null : mode === 'scan' && scanStage === 1 ? <ScanView /> : (
       <div className="rs-main">
         <TabletDrawer side="left" title="Media"><Sidebar fill={cls === 'tablet'} /></TabletDrawer>
-        <section className="rs-center" ref={center}>
+        <section className="rs-center" ref={center} data-over={over ? 'on' : undefined} data-nodes={nodesHidden ? 'off' : 'on'}>
           {max !== 'graph' && (
-            <div className="rs-panel" ref={viewerPanel} style={max === 'viewer' ? { flex: 1 } : { flex: `0 0 ${prefs.split * 100}%` }}>
-              <div className="rs-panel__head"><span className="rs-caps">Viewer</span><span className="rs-panel__spacer" />{maxBtn('viewer')}</div>
+            <div className="rs-panel rs-panel--viewer" ref={viewerPanel} style={over || max === 'viewer' ? { flex: 1 } : { flex: `0 0 ${prefs.split * 100}%` }}>
+              <div className="rs-panel__head"><span className="rs-caps">Viewer</span><span className="rs-panel__spacer" />{layoutBtn}{maxBtn('viewer')}</div>
               <div className="rs-panel__body"><Viewer /></div>
             </div>
           )}
-          {!max && <div className="rs-divider" onPointerDown={dragDivider} role="separator" aria-orientation="horizontal" title="Drag to resize" />}
+          {!max && !over && <div className="rs-divider" onPointerDown={dragDivider} role="separator" aria-orientation="horizontal" title="Drag to resize" />}
           {max !== 'viewer' && (
-            <div className="rs-panel" style={{ flex: 1 }}>
-              <div className="rs-panel__head"><span className="rs-caps">Node graph</span><span className="rs-panel__spacer" /><span className="rs-panel__tip">Shift+A add · Space+drag pan · wheel zoom</span>{maxBtn('graph')}</div>
-              <div className="rs-panel__body">
+            <div className="rs-panel rs-panel--graph" style={{ flex: 1 }}>
+              <div className="rs-panel__head"><span className="rs-caps">Node graph</span><span className="rs-panel__spacer" />{!over && <span className="rs-panel__tip">Shift+A add · Space+drag pan · wheel zoom</span>}{layoutBtn}{!over && maxBtn('graph')}</div>
+              <div className="rs-panel__body" hidden={nodesHidden}>
                 <GraphView />
                 {vp.coarse && <div className="rs-gt-overlay"><SelectToggle /></div>}
                 {vp.coarse && <GraphTouchChip />}
               </div>
+              {over && !timelineNode && (
+                <button
+                  className={`rs-btn rs-btn--icon rs-eye${nodesHidden ? ' is-on' : ''}`}
+                  onClick={() => ed.setPrefs({ nodesHidden: !nodesHidden })}
+                  aria-pressed={nodesHidden}
+                  aria-label={nodesHidden ? 'Show the nodes' : 'Hide the nodes to see the whole picture'}
+                  title={nodesHidden ? 'Show the nodes (Shift+H)' : 'Hide the nodes (Shift+H)'}
+                >
+                  <Icon name={nodesHidden ? 'eyeOff' : 'eye'} size={20} />
+                </button>
+              )}
               {timelineNode && (timelineIsMedia ? <MediaEditor nodeId={timelineNode} onClose={() => ed.openTimeline(null)} /> : <TimelineEditor nodeId={timelineNode} onClose={() => ed.openTimeline(null)} />)}
             </div>
           )}
         </section>
         {(prefs.rightOpen || cls === 'tablet') && (
           <TabletDrawer side="right" title="Inspector">
-            <aside className="rs-right">
-              <div className="rs-panel__head"><span className="rs-caps">Inspector</span></div>
+            <aside ref={rightRef} className="rs-right" style={cls === 'desktop' ? { width: rightW } : undefined}>
+              {cls === 'desktop' && (
+                <div
+                  className="rs-right__grip"
+                  role="separator"
+                  aria-orientation="vertical"
+                  aria-label="Resize the inspector"
+                  aria-valuemin={RIGHT_MIN}
+                  aria-valuemax={RIGHT_MAX}
+                  aria-valuenow={rightW}
+                  tabIndex={0}
+                  title="Drag to resize (double-click to reset)"
+                  onPointerDown={gripRight}
+                  onDoubleClick={() => ed.setPrefs({ rightWidth: undefined })}
+                  onKeyDown={(e) => {
+                    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      ed.setPrefs({ rightWidth: clampRight(rightW + (e.key === 'ArrowLeft' ? 16 : -16)) });
+                    }
+                  }}
+                />
+              )}
+              <div className="rs-panel__head">
+                <span className="rs-caps">Inspector</span>
+                <span className="rs-panel__spacer" />
+                {cls === 'desktop' && <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={toggleInspector} aria-label="Close the inspector" title="Close the inspector (the inspector button in the top bar brings it back)"><Icon name="close" size={14} /></button>}
+              </div>
               <Inspector />
             </aside>
           </TabletDrawer>

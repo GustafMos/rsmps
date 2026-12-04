@@ -7,6 +7,7 @@ import { CheckField, ColorField, SelectField, TextField, Vec2Field } from '../co
 import { parseHex, toHex } from '../lib/colorMath';
 import { LayerList } from '../graph/LayerList';
 import { paramBundles, paramMotion, paramSocketType, type ParamBundle } from '../../engine/define';
+import { outputType } from '../../engine/graph';
 import { bundleAxes } from '../lib/compat';
 import { useSelector } from '../store/createStore';
 import { nodeViewStore, setPin } from '../store/nodeView';
@@ -67,6 +68,7 @@ import { TrackCameraPanel } from './TrackCameraPanel';
 import { SplatExportPanel } from './SplatExportPanel';
 import { isSplatExportNode } from '../store/splatExport';
 import { DepthAiPanel } from './DepthAiPanel';
+import { AiMaskPanel } from './AiMaskPanel';
 import { StyleAiPanel } from './StyleAiPanel';
 import { GroupPanel } from './GroupPanel';
 import { defOf, GROUP_TYPE } from '../../engine/group';
@@ -257,7 +259,7 @@ function NodePanel({ id }: { id: string }) {
         </div>
       )}
       {(node.type === 'splat-3d' || node.type === 'scan-3d') && <WalkAroundButton node={node} />}
-      {node.type === GROUP_TYPE ? <GroupPanel node={node} /> : node.type === 'cache' ? <BakePanel node={node} /> : node.type === 'depth-ai' ? <DepthAiPanel node={node} /> : node.type === 'splat-train' ? <SplatTrainPanel node={node} /> : node.type === 'datamosh-real' ? <DatamoshPanel node={node} /> : node.type === 'stabilize' ? <StabilizePanel node={node} /> : node.type === 'track-camera' ? <TrackCameraPanel node={node} /> : node.type === 'style-transfer-ai' ? <StyleAiPanel node={node} /> : def.process && node.type !== 'scan-3d' ? <ProcessPanel node={node} /> : null}
+      {node.type === GROUP_TYPE ? <GroupPanel node={node} /> : node.type === 'cache' ? <BakePanel node={node} /> : node.type === 'depth-ai' ? <DepthAiPanel node={node} /> : node.type === 'ai-mask' ? <AiMaskPanel node={node} /> : node.type === 'splat-train' ? <SplatTrainPanel node={node} /> : node.type === 'datamosh-real' ? <DatamoshPanel node={node} /> : node.type === 'stabilize' ? <StabilizePanel node={node} /> : node.type === 'track-camera' ? <TrackCameraPanel node={node} /> : node.type === 'style-transfer-ai' ? <StyleAiPanel node={node} /> : def.process && node.type !== 'scan-3d' ? <ProcessPanel node={node} /> : null}
       {node.type === 'shape-dither' && <ShapeDitherPanel node={node} wired={new Set(wired.keys())} />}
       {isSplatExportNode(node.type) && <SplatExportPanel node={node} />}
       {hasSessionParam(def) && !missing.length && node.params.device !== 'this' && <PhonePanel node={node} link={node.type === 'phone-link'} />}
@@ -526,6 +528,7 @@ function BundleRow({ node, bundle, kind = 'vector', isWired, wiredFrom, onSelect
 function ParamControl({ node, def, keyName, p, isWired, via, wiredFrom, pinned, onPin, onSelectSource, onDisconnect }: { node: NodeInstance; def: AnyNodeDef; keyName: string; p: ParamDef; isWired: boolean; via?: ParamBundle; wiredFrom: string; pinned: boolean; onPin: (on: boolean) => void; onSelectSource: () => void; onDisconnect: () => void }) {
   const sockType = paramSocketType(def, keyName);
   const { ed, io } = useApp();
+  const level = useEd((st) => st.level);
   const label = p.label ?? keyName;
   const value = node.params[keyName] ?? p.absent ?? p.default;
   const set = (v: unknown) => ed.setParam(node.id, keyName, v);
@@ -544,10 +547,17 @@ function ParamControl({ node, def, keyName, p, isWired, via, wiredFrom, pinned, 
       </div>
     );
   } else if (isWired) {
+    // A picture wired into a color: say in plain words what the picture does there.
+    const srcEdge = p.type === 'color' ? level.edges.find((e) => e.to.node === node.id && e.to.port === keyName) : undefined;
+    const srcType = srcEdge ? outputType(level, ed.registry, srcEdge.from.node, srcEdge.from.port) : null;
+    const fromPicture = srcType === 'image' || srcType === 'mask';
+    const perPixel = p.type === 'color' && !!p.perPixel;
+    const chipText = fromPicture ? (perPixel ? `painted by ${wiredFrom || 'a picture'}` : `average color of ${wiredFrom || 'a picture'}`) : `driven by ${wiredFrom || 'a node'}`;
+    const chipTip = fromPicture ? (perPixel ? 'Each pixel takes the color of the picture under it. Select the picture node.' : 'This setting uses the average color of the whole picture. Select the picture node.') : 'Select the driving node';
     control = (
       <div className="rs-insp__wired">
         <Icon name="plug" size={13} />
-        <button className="rs-insp__chip2" onClick={onSelectSource} title="Select the driving node">driven by {wiredFrom || 'a node'}</button>
+        <button className="rs-insp__chip2" onClick={onSelectSource} title={chipTip}>{chipText}</button>
         <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={onDisconnect} title="Disconnect and use the value here" aria-label="Disconnect"><Icon name="close" size={12} /></button>
       </div>
     );

@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { colorSources } from '../../lib/color-source';
 import { GLYPH_H, GLYPH_W, builtinGlyph } from '../../lib/fx-ascii-font';
 import { gaussianBlur } from '../filter/blur.node';
 
@@ -45,7 +46,7 @@ export default defineNode({
   params: {
     labelTop: { type: 'string', default: 'SIGNAL // 01', label: 'Top right text', hint: 'Capital letters, digits and the usual symbols. Empty = no text.' },
     labelBottom: { type: 'string', default: 'LIVE FEED', label: 'Bottom left text' },
-    color: { type: 'color', default: [0.45, 0.95, 1, 1], label: 'Line color' },
+    color: { type: 'color', default: [0.45, 0.95, 1, 1], label: 'Line color', perPixel: true },
     margin: { type: 'number', default: 28, min: 0, max: 300, softMax: 120, step: 1, unit: 'px', label: 'Margin', hint: 'Space between the picture edge and the frame.' },
     thickness: { type: 'number', default: 2, min: 1, max: 12, step: 0.5, unit: 'px', label: 'Line thickness' },
     cornerLength: { type: 'number', default: 0.12, min: 0, max: 0.5, step: 0.005, label: 'Corner length', hint: 'As a fraction of the shorter side.' },
@@ -87,7 +88,6 @@ export default defineNode({
       size,
       textures: { txt },
       uniforms: {
-        col: p.color,
         m: p.margin,
         t,
         corner: p.cornerLength,
@@ -199,21 +199,26 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   cov = max(cov, glyphAt((px - oBot) / s, 1, u.nBot));
 
   let a = clamp(cov, 0.0, 1.0);
-  return vec4f(u.col.rgb * a, a);
+  return vec4f(a, a, a, a);
 }`,
     });
     const tight = gaussianBlur(ctx.gpu, frame, Math.max(2, t * 2.5));
     const wide = gaussianBlur(ctx.gpu, frame, Math.max(6, t * 9));
+    // the lines are drawn white; the line color (or wired picture) is applied here, so the glow takes it too
+    const cs = colorSources(ctx, ['color']);
     const image = ctx.gpu.pass({
       label: 'screen-frame-final',
       size,
-      textures: { src: base, frame, tight, wide },
-      uniforms: { glow: p.glow },
-      wgsl: /* wgsl */ `
+      textures: { src: base, frame, tight, wide, ...cs.textures },
+      uniforms: { ...cs.uniforms, glow: p.glow },
+      wgsl: cs.wgsl + /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   ${base ? 'let s = textureSampleLevel(src, smpNearest, uv, 0.0);' : 'let s = vec4f(0.0);'}
-  let f = textureSampleLevel(frame, smpNearest, uv, 0.0);
-  let g = (textureSampleLevel(tight, smp, uv, 0.0) * 0.5 + textureSampleLevel(wide, smp, uv, 0.0) * 1.2) * u.glow;
+  let lc = color_at(uv).rgb;
+  let f0 = textureSampleLevel(frame, smpNearest, uv, 0.0);
+  let f = vec4f(lc * f0.a, f0.a);
+  let g0 = (textureSampleLevel(tight, smp, uv, 0.0) * 0.5 + textureSampleLevel(wide, smp, uv, 0.0) * 1.2) * u.glow;
+  let g = vec4f(lc * g0.a, g0.a);
   let over = f + s * (1.0 - f.a);
   let rgb = over.rgb + g.rgb;
   let a = min(max(over.a, g.a), 1.0);

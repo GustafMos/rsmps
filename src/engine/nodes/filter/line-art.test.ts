@@ -63,3 +63,19 @@ describe('line-art', () => {
     expect(d).toBeLessThan(24);
   });
 });
+
+it('pictures wired into Line color and Paper color paint pixel by pixel', async () => {
+  const t = await harness();
+  const stripes = t.fromFn(64, 64, (x) => ((x >= 8 && x < 11) || (x >= 52 && x < 55) ? [0, 0, 0, 255] : [255, 255, 255, 255]));
+  const lines = t.fromFn(32, 32, (x) => (x < 16 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+  const paper = t.fromFn(32, 32, (_x, y) => (y < 16 ? [0, 255, 0, 255] : [255, 255, 0, 255]));
+  const px = await t.pixels((await t.run('line-art', { radius: 12 }, { image: stripes, lineColor: lines, background: paper })).image as never);
+  const a = px.at(9, 32);
+  const b = px.at(53, 32);
+  expect(a[0]).toBeGreaterThan(200);
+  expect(a[2]).toBeLessThan(60);
+  expect(b[2]).toBeGreaterThan(200);
+  expect(b[0]).toBeLessThan(60);
+  expect(px.at(30, 4)[0]).toBeLessThan(60); // paper top: green
+  expect(px.at(30, 60)[0]).toBeGreaterThan(200); // paper bottom: yellow
+});

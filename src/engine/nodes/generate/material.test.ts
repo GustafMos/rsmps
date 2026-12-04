@@ -192,3 +192,19 @@ it('draws the material ball sheet to a PNG', T, async () => {
   for (const [, mat, maps] of cases) shots.push(await withMaterial('object-3d', { ...front, scale: 0.7, rotY: 20, cameraType: 'perspective' }, mat, maps, 0, { width: 128, height: 128 }));
   writePng('material-balls', sheet(shots, 6));
 });
+
+it('a picture wired into the Material Color wraps the object like the Color map input', T, async () => {
+  const t = await H();
+  const pic = t.fromFn(32, 32, (x) => (x < 16 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+  const run = async (inputs: Record<string, never>) => {
+    const m = (await t.run('material', { model: 'matte', baseColor: [1, 1, 1, 1] }, inputs)).material;
+    expect(m).toBeTruthy();
+    return m as { base: number[]; maps: { colorMap: unknown } };
+  };
+  const viaColor = await run({ baseColor: pic as never });
+  expect(viaColor.maps.colorMap).toBeTruthy();
+  expect(viaColor.base).toEqual([1, 1, 1]);
+  const other = t.solid(4, 4, [0, 255, 0, 255]);
+  const both = await run({ baseColor: pic as never, colorMap: other as never });
+  expect(both.maps.colorMap).toBe(other);
+});

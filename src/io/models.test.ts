@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DEPTH_AI_MODEL } from '../engine/lib/depth-ai-bridge';
-import { DEPTH_ANYTHING_V2_SMALL_ID, MODEL_CATALOGUE, STYLE_AI_MODEL_IDS, modelEntry, type ModelEntry } from './model-catalogue';
+import { DEPTH_ANYTHING_V2_SMALL_ID, AI_MASK_MODEL_IDS, MODEL_CATALOGUE, STYLE_AI_MODEL_IDS, modelEntry, type ModelEntry } from './model-catalogue';
+import { AI_MASK_MODEL } from '../engine/lib/ai-mask-bridge';
 import { STYLE_AI_MODEL } from '../engine/lib/style-ai-bridge';
 import { MemoryModelBackend, ModelStore, describeNetworkError } from './models';
 
@@ -49,7 +50,7 @@ const make = (f: ReturnType<typeof fakeFetch>, backend = new MemoryModelBackend(
 
 describe('model catalogue', () => {
   it('pins every model by revision, size and checksum, with a permissive licence, and offers nothing non-commercial', () => {
-    expect(MODEL_CATALOGUE.map((m) => m.id)).toEqual([DEPTH_ANYTHING_V2_SMALL_ID, STYLE_AI_MODEL.encoder, STYLE_AI_MODEL.decoder]);
+    expect(MODEL_CATALOGUE.map((m) => m.id)).toEqual([DEPTH_ANYTHING_V2_SMALL_ID, STYLE_AI_MODEL.encoder, STYLE_AI_MODEL.decoder, AI_MASK_MODEL.encoder, AI_MASK_MODEL.decoder]);
     for (const m of MODEL_CATALOGUE) {
       expect(m.revision, m.id).toMatch(/^[0-9a-f]{40}$/);
       expect(m.sha256, m.id).toMatch(/^[0-9a-f]{64}$/);
@@ -64,7 +65,7 @@ describe('model catalogue', () => {
     expect(m.bytes).toBeGreaterThan(40_000_000);
     expect(m.license.name).toBe('Apache-2.0');
     expect(m.attribution).toBe('Depth Anything V2 Small © the Depth Anything authors, Apache-2.0');
-    expect(JSON.stringify(MODEL_CATALOGUE)).not.toMatch(/base|large|giant|CC-BY-NC/i);
+    expect(JSON.stringify(MODEL_CATALOGUE)).not.toMatch(/\b(base|large|giant)\b|CC-BY-NC/i);
   });
 
   it('the style transfer model is two MIT files from one pinned revision, checked on the real files', () => {
@@ -79,6 +80,18 @@ describe('model catalogue', () => {
     expect(enc.attribution).toMatch(/Naoto Inoue, MIT.*Visual Geometry Group.*CC BY 4\.0/);
     // the picture goes in as it is: no mean / spread correction on our side
     expect([enc.mean, enc.std, enc.inputMultiple]).toEqual([[0, 0, 0], [1, 1, 1], STYLE_AI_MODEL.stride]);
+  });
+});
+
+describe('the AI Mask model', () => {
+  it('is two Apache-2.0 files of the SlimSAM-77 export from one pinned revision', () => {
+    const enc = modelEntry(AI_MASK_MODEL.encoder)!;
+    const dec = modelEntry(AI_MASK_MODEL.decoder)!;
+    expect([enc.revision, dec.revision]).toEqual(['5850ab45f587c112167512ffef949107115e26a0', '5850ab45f587c112167512ffef949107115e26a0']);
+    expect([enc.file, enc.bytes, enc.sha256]).toEqual(['onnx/vision_encoder_fp16.onnx', 12170657, '11aaeb49c75e7b3f4cbf8a32c2c819406520c6b3affb4068ff474b2240c8aa38']);
+    expect([dec.file, dec.bytes, dec.sha256]).toEqual(['onnx/prompt_encoder_mask_decoder_fp16.onnx', 8550118, 'df24d49a6f1a5dc0dbbecd84ca0fff9f14c76e63b81fd35c2b92c1321b007f71']);
+    expect(enc.attribution).toBe('SlimSAM-77 © the SlimSAM authors (based on Segment Anything by Meta AI), Apache-2.0; ONNX export by Xenova');
+    expect(AI_MASK_MODEL_IDS).toEqual([AI_MASK_MODEL.encoder, AI_MASK_MODEL.decoder]);
   });
 });
 

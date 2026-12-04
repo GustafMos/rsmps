@@ -1,5 +1,5 @@
 import { defineNode } from '../../define';
-import { rgba } from '../../lib/gen-common';
+import { colorSources } from '../../lib/color-source';
 
 const KINDS = { checker: 0, stripes: 1, grid: 2, dots: 3, hex: 4, bricks: 5 } as const;
 /** Length of the repeating tile, in multiples of `size`, along x and y (scroll moves by whole tiles). */
@@ -44,8 +44,8 @@ export default defineNode({
       label: 'Cell size',
       hint: 'Square size for the checkerboard; repeat distance for the others. Wire Pixelate\'s Pixel size in, or pick it under Same pixel size as..., so the squares match the art pixels (counted from the top left; keep Angle at 0 and the scroll at 0).',
     },
-    colorA: { type: 'color', default: [0.12, 0.13, 0.2, 1], label: 'Background color' },
-    colorB: { type: 'color', default: [0.95, 0.75, 0.3, 1], label: 'Pattern color' },
+    colorA: { type: 'color', default: [0.12, 0.13, 0.2, 1], label: 'Background color', perPixel: true },
+    colorB: { type: 'color', default: [0.95, 0.75, 0.3, 1], label: 'Pattern color', perPixel: true },
     lineWidth: {
       type: 'number',
       default: 6,
@@ -69,19 +69,20 @@ export default defineNode({
     const phase = animated ? ctx.time.phase : 0;
     const cell = Math.max(1, p.cellSize);
     const per = PERIOD[kind] ?? [1, 1];
+    const cs = colorSources(ctx, ['colorA', 'colorB']);
     const image = ctx.gpu.pass({
       label: 'pattern',
       size,
+      textures: cs.textures,
       uniforms: {
+        ...cs.uniforms,
         kind: KINDS[kind] ?? 0,
         cell,
         lw: Math.max(0, p.lineWidth),
         angle: p.angle,
         shift: [p.scrollX * phase * per[0] * cell, p.scrollY * phase * per[1] * cell],
-        a: rgba(p.colorA),
-        b: rgba(p.colorB),
       },
-      wgsl: /* wgsl */ `
+      wgsl: cs.wgsl + /* wgsl */ `
 fn cover(d: f32) -> f32 { return clamp(0.5 - d, 0.0, 1.0); } // d in texels, negative = inside
 
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
@@ -132,7 +133,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     let dy = abs((fract(q.y / hgt + 0.5) - 0.5) * hgt);
     m = cover(min(dx, dy) - hw);
   }
-  return mix(premul(u.a), premul(u.b), m);
+  return mix(premul(colorA_at(uv)), premul(colorB_at(uv)), m);
 }`,
     });
     return { image };

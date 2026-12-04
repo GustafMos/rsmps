@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { gaussianBlur } from './blur.node';
+import { colorSources } from '../../lib/color-source';
 
 export default defineNode({
   id: 'line-modulation',
@@ -35,8 +36,8 @@ export default defineNode({
         { value: 'source', label: 'The picture' },
       ],
     },
-    lineColor: { type: 'color', default: [0.35, 1, 0.9, 1], label: 'Line color', group: 'Color', visibleIf: (p) => p.colorMode === 'fixed' },
-    background: { type: 'color', default: [0, 0, 0, 1], label: 'Background', group: 'Color', hint: 'Set alpha to 0 for a transparent background.' },
+    lineColor: { type: 'color', default: [0.35, 1, 0.9, 1], label: 'Line color', group: 'Color', perPixel: true, visibleIf: (p) => p.colorMode === 'fixed' },
+    background: { type: 'color', default: [0, 0, 0, 1], label: 'Background', group: 'Color', perPixel: true, hint: 'Set alpha to 0 for a transparent background.' },
     glow: { type: 'number', default: 0.5, min: 0, max: 3, step: 0.01, label: 'Glow', group: 'Glow' },
     glowRadius: { type: 'number', default: 4, min: 0.5, max: 60, softMax: 20, step: 0.5, unit: 'px', label: 'Glow size', group: 'Glow', visibleIf: (p) => (p.glow as number) > 0 },
   },
@@ -73,11 +74,13 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 
     // 2. draw the lines (painter's algorithm, back to front)
     const fromSource = p.colorMode === 'source';
+    const cs = colorSources(ctx, fromSource ? ['background'] : ['lineColor', 'background']);
     const image = gpu.pass({
       label: 'line-draw',
       size: src,
-      textures: { hgt: height, pic: src },
+      textures: { hgt: height, pic: src, ...cs.textures },
       uniforms: {
+        ...cs.uniforms,
         ctr: [src.width / 2, src.height / 2],
         dirv: d,
         nrm: n,
@@ -92,10 +95,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
         glow: p.glow,
         gr: p.glowRadius,
         occlude: p.occlusion,
-        color: p.lineColor,
-        bg: p.background,
       },
-      wgsl: /* wgsl */ `
+      wgsl: cs.wgsl + /* wgsl */ `
 fn uvAt(a: f32, b: f32) -> vec2f { return (u.ctr + a * u.dirv + b * u.nrm) / u.size; }
 fn hAt(a: f32, b: f32) -> f32 { return textureSampleLevel(hgt, smp, uvAt(a, b), 0.0).r; }
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
@@ -104,7 +105,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let b = dot(rel, u.nrm);
   let ic = i32(floor((b + u.extent * 0.5) / u.spacing));
   let w = i32(u.window);
-  let bgp = vec4f(u.bg.rgb * u.bg.a, u.bg.a);
+  let bgc = background_at(uv);
+  let bgp = vec4f(bgc.rgb * bgc.a, bgc.a);
   var acc = bgp;
   for (var i = ic - w; i <= ic + w; i++) {
     if (i < 0 || i >= i32(u.lines)) { continue; }
@@ -122,7 +124,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     if (u.glow > 0.0) { light = light + u.glow * 0.55 * exp(-(dist * dist) / (2.0 * u.gr * u.gr)); }
     light = clamp(light * mix(1.0, clamp(h * 2.2, 0.0, 1.0), u.modul), 0.0, 1.0);
     if (light <= 0.002) { continue; }
-    ${fromSource ? 'let sc = unpremul(textureSampleLevel(pic, smp, uvAt(a, bi), 0.0)); let col = sc.rgb * (0.35 + 0.65 * h * 1.0 + 0.2); let la = light * sc.a;' : 'let col = u.color.rgb; let la = light * u.color.a;'}
+    ${fromSource ? 'let sc = unpremul(textureSampleLevel(pic, smp, uvAt(a, bi), 0.0)); let col = sc.rgb * (0.35 + 0.65 * h * 1.0 + 0.2); let la = light * sc.a;' : 'let lc = lineColor_at(uv); let col = lc.rgb; let la = light * lc.a;'}
     acc = vec4f(col * la + acc.rgb * (1.0 - la), la + acc.a * (1.0 - la));
   }
   return vec4f(clamp(acc.rgb, vec3f(0.0), vec3f(1.0)), clamp(acc.a, 0.0, 1.0));

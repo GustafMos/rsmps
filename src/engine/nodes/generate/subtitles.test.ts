@@ -187,6 +187,18 @@ describe('subtitles node', () => {
     expect(box.y0).toBeLessThan(ink.y0 - 6);
   });
 
+  it('a picture wired into Color fills the letters pixel by pixel', async () => {
+    const pic = t.fromFn(360, 640, (x) => (x < 180 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+    const out = await t.run('subtitles', { ...base, text: '[0-4] WWWWWWWWWWWW', fontSize: 80 }, { color: pic } as never, { seconds: 2, project: proj });
+    const px = await t.pixels(out.image as ImageValue);
+    const red = bounds(px, (c) => c[3] > 128 && c[0] > 200 && c[2] < 40);
+    const blue = bounds(px, (c) => c[3] > 128 && c[2] > 200 && c[0] < 40);
+    expect(red.n).toBeGreaterThan(100);
+    expect(blue.n).toBeGreaterThan(100);
+    expect(red.x1).toBeLessThan(181);
+    expect(blue.x0).toBeGreaterThan(178);
+  });
+
   it('picture in the letters (Fill input) and the mask output match the text', async () => {
     const fill = t.solid(360, 640, [0, 255, 0, 255]);
     const out = await t.run('subtitles', { ...base, text: '[0-4] FILL', color: [1, 0, 0, 1] }, { image: fill }, { seconds: 2, project: proj });
