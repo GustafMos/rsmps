@@ -4,10 +4,14 @@
  * Supported: scenes / node hierarchy (TRS and matrix), meshes with triangle, triangle-strip and triangle-fan
  * primitives, every accessor component type (normalised or not, byteStride, sparse), POSITION, NORMAL (computed when
  * missing), TEXCOORD_0, COLOR_0, indices, materials (baseColorFactor, baseColorTexture, KHR_materials_pbrSpecularGlossiness
- * diffuse, doubleSided, alphaMode). Skins, animations, morph targets, cameras and lights are ignored (the mesh is
- * shown in its rest pose) and listed in `notes`.
+ * diffuse, doubleSided, alphaMode). Skins (joints, inverse bind matrices, JOINTS_0 / WEIGHTS_0), the node hierarchy and
+ * animation clips (translation / rotation / scale, LINEAR and STEP; CUBICSPLINE uses its value points) are read into the
+ * optional `rig`, `skin` and `clips` of the result; `positions` stay the unposed mesh, so static rendering is unchanged.
+ * Morph targets, cameras and lights are ignored and listed in `notes`.
  * Rejected with a clear message: Draco / meshopt compression, external .bin / image files, non-2.0 versions.
  */
+import type { HumanoidMap, HumanoidSlot, ModelClip, ModelRig, ModelSkin, RigNode } from './character-rig';
+import { HUMANOID_SLOTS } from './character-rig';
 import {
   DEFAULT_MATERIAL,
   ModelError,
@@ -125,6 +129,20 @@ class Reader {
     return buf.buffer.slice(start, start + bv.byteLength) as ArrayBuffer;
   }
 
+  /** A MAT4 float accessor (inverse bind matrices): 16 numbers per entry. */
+  readMat4(index: number): Float32Array {
+    const acc = this.json.accessors?.[index];
+    if (!acc || acc.type !== 'MAT4' || acc.componentType !== 5126) throw new ModelError('Broken glTF: inverseBindMatrices must be a MAT4 float accessor.');
+    const out = new Float32Array(acc.count * 16);
+    if (acc.bufferView === undefined) return out;
+    const v = this.view(acc.bufferView);
+    const stride = v.stride || 64;
+    const base = v.offset + (acc.byteOffset ?? 0);
+    if (acc.count > 0 && base + stride * (acc.count - 1) + 64 > v.offset + v.length) throw new ModelError('Broken glTF: an accessor reaches past the end of its bufferView.');
+    for (let i = 0; i < acc.count; i++) for (let k = 0; k < 16; k++) out[i * 16 + k] = v.dv.getFloat32(base + i * stride + k * 4, true);
+    return out;
+  }
+
   /** Accessor as numbers. `normalise` is honoured only when the accessor says `normalized`. */
   read(index: number): { data: Float32Array | Uint32Array; count: number; size: number } {
     const acc = this.json.accessors?.[index];
@@ -179,6 +197,10 @@ interface RawPrim {
   indices: Uint32Array; // triangles
   material: number;
   world: Mat4;
+  /** Index into json.skins when this primitive follows bones (JOINTS_0 + WEIGHTS_0 present), else -1. */
+  skin: number;
+  joints: Uint32Array | null;
+  weights: Float32Array | null;
 }
 
 function triangulate(mode: number, idx: Uint32Array): Uint32Array {
@@ -289,6 +311,7 @@ export function parseGltf(buf: ArrayBuffer): ParsedModel {
 
   // --- geometry ----------------------------------------------------------
   const prims: RawPrim[] = [];
+  let usedSkin = -1;
   const walk = (nodeIndex: number, parent: Mat4, depth: number) => {
     if (depth > 64) throw new ModelError('Broken glTF: the node hierarchy is too deep (or loops).');
     const node = json.nodes?.[nodeIndex];
@@ -311,6 +334,18 @@ export function parseGltf(buf: ArrayBuffer): ParsedModel {
         else idx = Uint32Array.from({ length: pos.count }, (_, i) => i);
         for (let i = 0; i < idx.length; i++) if (idx[i] >= pos.count) throw new ModelError('Broken glTF: an index points past the end of the vertex data.');
         const tris = triangulate(mode, idx);
+        // Bones: the first skin used by a mesh drives its vertices; other skins (rare) are shown unposed.
+        let skinOf = -1;
+        let jn: ReturnType<Reader['read']> | null = null;
+        let wt: ReturnType<Reader['read']> | null = null;
+        if (node.skin !== undefined && json.skins?.[node.skin] && p.attributes.JOINTS_0 !== undefined && p.attributes.WEIGHTS_0 !== undefined && (usedSkin < 0 || usedSkin === node.skin)) {
+          jn = reader.read(p.attributes.JOINTS_0);
+          wt = reader.read(p.attributes.WEIGHTS_0);
+          if (jn.size === 4 && wt.size === 4 && jn.count === pos.count && wt.count === pos.count) {
+            skinOf = node.skin;
+            usedSkin = node.skin;
+          }
+        }
         let colors: Float32Array | null = null;
         if (col) {
           colors = new Float32Array(pos.count * 4);
@@ -332,9 +367,13 @@ export function parseGltf(buf: ArrayBuffer): ParsedModel {
           indices: tris,
           material,
           world,
+          skin: skinOf,
+          joints: skinOf >= 0 ? (jn!.data as Uint32Array) : null,
+          weights: skinOf >= 0 ? (wt!.data as Float32Array) : null,
         });
       }
-      if (node.skin !== undefined && !notes.includes('Skinned meshes are shown in their rest pose.')) notes.push('Skinned meshes are shown in their rest pose.');
+      const skinNote = 'Skinned meshes are shown in their rest pose (the 3D Character node poses them).';
+      if (node.skin !== undefined && !notes.includes(skinNote)) notes.push(skinNote);
     }
     for (const c of node.children ?? []) walk(c, world, depth + 1);
   };
@@ -345,7 +384,7 @@ export function parseGltf(buf: ArrayBuffer): ParsedModel {
     (json.nodes ?? []).forEach((n: Json) => (n.children ?? []).forEach((c: number) => isChild.add(c)));
     (json.nodes ?? []).forEach((_: Json, i: number) => !isChild.has(i) && walk(i, IDENTITY, 0));
   }
-  if (json.animations?.length) notes.push('Animations are ignored (the model is shown still).');
+  if (json.animations?.length) notes.push('Animations are ignored (the model is shown still; the 3D Character node plays them).');
   if (!prims.length) throw new ModelError('This file contains no triangle meshes to draw.');
 
   // --- merge into one vertex / index set (engine space) -------------------
@@ -365,10 +404,39 @@ export function parseGltf(buf: ArrayBuffer): ParsedModel {
   let hasColors = false;
   const lists: { material: number; indices: Uint32Array }[] = [];
   let vo = 0;
+  const skinJson: Json = usedSkin >= 0 ? json.skins[usedSkin] : null;
+  const jointNodes: number[] = skinJson ? (skinJson.joints ?? []).map(Number) : [];
+  const withBones = skinJson !== null && jointNodes.length > 0 && jointNodes.length <= 65535;
+  const skinned = withBones ? new Uint8Array(vertexCount) : null;
+  const jointIndices = withBones ? new Uint16Array(vertexCount * 4) : null;
+  const weights = withBones ? new Float32Array(vertexCount * 4) : null;
+  const rawPositions = withBones ? new Float32Array(vertexCount * 3) : null;
+  const rawNormals = withBones ? new Float32Array(vertexCount * 3) : null;
   for (const p of prims) {
     const n = p.positions.length / 3;
     const nm = normalMatrix(p.world);
     const nrm = p.normals ?? computeNormals(p.positions, p.indices);
+    if (withBones && p.skin >= 0 && p.joints && p.weights) {
+      for (let i = 0; i < n; i++) {
+        const v = vo + i;
+        let sum = 0;
+        for (let k = 0; k < 4; k++) {
+          const j = p.joints[i * 4 + k];
+          const w = j < jointNodes.length && p.weights[i * 4 + k] > 0 ? p.weights[i * 4 + k] : 0;
+          jointIndices![v * 4 + k] = j < jointNodes.length ? j : 0;
+          weights![v * 4 + k] = w;
+          sum += w;
+        }
+        if (sum > 1e-6) {
+          for (let k = 0; k < 4; k++) weights![v * 4 + k] /= sum;
+          skinned![v] = 1;
+          for (let k = 0; k < 3; k++) {
+            rawPositions![v * 3 + k] = p.positions[i * 3 + k];
+            rawNormals![v * 3 + k] = nrm[i * 3 + k];
+          }
+        }
+      }
+    }
     const flip = det3(p.world) < 0;
     const m = p.world;
     for (let i = 0; i < n; i++) {
@@ -410,6 +478,20 @@ export function parseGltf(buf: ArrayBuffer): ParsedModel {
     vo += n;
   }
   const packed = packGroups(lists);
+  let rig: ModelRig | undefined;
+  let skin: ModelSkin | undefined;
+  let clips: ModelClip[] | undefined;
+  if (withBones) {
+    rig = buildRig(json);
+    const ibm = skinJson.inverseBindMatrices !== undefined ? reader.readMat4(skinJson.inverseBindMatrices) : new Float32Array(jointNodes.length * 16);
+    if (skinJson.inverseBindMatrices === undefined) for (let j = 0; j < jointNodes.length; j++) ibm.set(IDENTITY, j * 16);
+    if (ibm.length < jointNodes.length * 16) throw new ModelError('Broken glTF: a skin has fewer inverse bind matrices than joints.');
+    skin = { joints: jointNodes, inverseBind: ibm, jointIndices: jointIndices!, weights: weights!, skinned: skinned!, rawPositions: rawPositions!, rawNormals: rawNormals! };
+    clips = readClips(json, reader, rig.nodes.length);
+    if (skinned!.some((v) => v === 0) && prims.some((p) => p.skin < 0)) notes.push('Parts of this model are not attached to bones and stay still.');
+  } else if (json.skins?.length) {
+    notes.push('The bones of this model could not be used (the mesh has no joint weights).');
+  }
   if (jsonMaterials.some((m) => m.alphaMode === 'BLEND')) notes.push('Alpha-blended materials are drawn as cut-outs (no sorted transparency).');
   return {
     positions,
@@ -425,5 +507,99 @@ export function parseGltf(buf: ArrayBuffer): ParsedModel {
     hasUVs,
     hasColors,
     notes,
+    ...(rig ? { rig, skin, clips } : {}),
   };
+}
+
+/** The node tree of the whole file (every node, glTF indices), parents before children, plus a VRM humanoid list when there is one. */
+function buildRig(json: Json): ModelRig {
+  const jn: Json[] = json.nodes ?? [];
+  const nodes: RigNode[] = jn.map((n) => {
+    let t = n.translation ?? [0, 0, 0];
+    let r = n.rotation ?? [0, 0, 0, 1];
+    let sc = n.scale ?? [1, 1, 1];
+    if (Array.isArray(n.matrix) && n.matrix.length === 16) ({ t, r, s: sc } = decomposeMatrix(n.matrix.map(Number)));
+    const q = Math.hypot(r[0], r[1], r[2], r[3]) || 1;
+    return { name: String(n.name ?? ''), parent: -1, t: [t[0], t[1], t[2]], r: [r[0] / q, r[1] / q, r[2] / q, r[3] / q], s: [sc[0], sc[1], sc[2]] };
+  });
+  jn.forEach((n, i) => {
+    for (const c of n.children ?? []) if (nodes[c] && nodes[c].parent < 0 && c !== i) nodes[c].parent = i;
+  });
+  const order: number[] = [];
+  const seen = new Uint8Array(nodes.length);
+  const visit = (i: number, depth: number) => {
+    if (seen[i] || depth > 256) return;
+    seen[i] = 1;
+    order.push(i);
+    for (const c of jn[i].children ?? []) if (nodes[c]?.parent === i) visit(c, depth + 1);
+  };
+  nodes.forEach((n, i) => n.parent < 0 && visit(i, 0));
+  const rig: ModelRig = { nodes, order };
+  const vrm = readVrmHumanoid(json, nodes.length);
+  if (vrm) rig.vrm = vrm;
+  return rig;
+}
+
+function decomposeMatrix(m: number[]): { t: number[]; r: number[]; s: number[] } {
+  const sx = Math.hypot(m[0], m[1], m[2]) || 1, sy = Math.hypot(m[4], m[5], m[6]) || 1, sz = Math.hypot(m[8], m[9], m[10]) || 1;
+  const r = [m[0] / sx, m[1] / sx, m[2] / sx, m[4] / sy, m[5] / sy, m[6] / sy, m[8] / sz, m[9] / sz, m[10] / sz]; // columns
+  const [m00, m10, m20, m01, m11, m21, m02, m12, m22] = r;
+  const tr = m00 + m11 + m22;
+  let q: number[];
+  if (tr > 0) {
+    const k = Math.sqrt(tr + 1) * 2;
+    q = [(m21 - m12) / k, (m02 - m20) / k, (m10 - m01) / k, k / 4];
+  } else if (m00 > m11 && m00 > m22) {
+    const k = Math.sqrt(1 + m00 - m11 - m22) * 2;
+    q = [k / 4, (m01 + m10) / k, (m02 + m20) / k, (m21 - m12) / k];
+  } else if (m11 > m22) {
+    const k = Math.sqrt(1 + m11 - m00 - m22) * 2;
+    q = [(m01 + m10) / k, k / 4, (m12 + m21) / k, (m02 - m20) / k];
+  } else {
+    const k = Math.sqrt(1 + m22 - m00 - m11) * 2;
+    q = [(m02 + m20) / k, (m12 + m21) / k, k / 4, (m10 - m01) / k];
+  }
+  return { t: [m[12], m[13], m[14]], r: q, s: [sx, sy, sz] };
+}
+
+/** VRM 0.x (`extensions.VRM.humanoid.humanBones`: a list) and VRM 1.0 (`extensions.VRMC_vrm.humanoid.humanBones`: an object). */
+function readVrmHumanoid(json: Json, nodeCount: number): HumanoidMap | null {
+  const out: HumanoidMap = {};
+  const known = new Set<string>(HUMANOID_SLOTS);
+  const put = (bone: unknown, node: unknown) => {
+    if (typeof bone === 'string' && known.has(bone) && Number.isInteger(node) && (node as number) >= 0 && (node as number) < nodeCount) out[bone as HumanoidSlot] = node as number;
+  };
+  const v0 = json.extensions?.VRM?.humanoid?.humanBones;
+  if (Array.isArray(v0)) for (const b of v0) put(b?.bone, b?.node);
+  const v1 = json.extensions?.VRMC_vrm?.humanoid?.humanBones;
+  if (v1 && typeof v1 === 'object') for (const [bone, b] of Object.entries(v1)) put(bone, (b as Json)?.node);
+  return Object.keys(out).length ? out : null;
+}
+
+/** Animation clips. CUBICSPLINE channels keep only their value points (the tangents are dropped), so they play as LINEAR. */
+function readClips(json: Json, reader: Reader, nodeCount: number): ModelClip[] {
+  const out: ModelClip[] = [];
+  (json.animations ?? []).forEach((a: Json, ai: number) => {
+    const channels: ModelClip['channels'] = [];
+    let duration = 0;
+    for (const ch of a.channels ?? []) {
+      const path = ch.target?.path;
+      const node = ch.target?.node;
+      const sampler = a.samplers?.[ch.sampler];
+      if ((path !== 'translation' && path !== 'rotation' && path !== 'scale') || !Number.isInteger(node) || node < 0 || node >= nodeCount || !sampler) continue;
+      const inp = reader.read(sampler.input);
+      const outp = reader.read(sampler.output);
+      const size = path === 'rotation' ? 4 : 3;
+      const cubic = sampler.interpolation === 'CUBICSPLINE';
+      const keys = inp.count;
+      if (keys === 0 || outp.count < (cubic ? keys * 3 : keys)) continue;
+      const values = new Float32Array(keys * size);
+      for (let k = 0; k < keys; k++) for (let c = 0; c < size; c++) values[k * size + c] = outp.data[((cubic ? k * 3 + 1 : k) * size) + c] as number;
+      const times = Float32Array.from(inp.data as ArrayLike<number>);
+      duration = Math.max(duration, times[keys - 1]);
+      channels.push({ node, path, interpolation: sampler.interpolation === 'STEP' ? 'STEP' : 'LINEAR', times, values });
+    }
+    if (channels.length) out.push({ name: String(a.name ?? `Animation ${ai + 1}`), duration, channels });
+  });
+  return out;
 }

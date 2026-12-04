@@ -69,6 +69,7 @@ const PATHS = {
   folderPlus: 'M1.5 4.5v8h13v-7h-7l-1.5-2h-4.5z M8 7.5v3.5 M6.25 9.25h3.5',
   sortUp: 'M8 13V3 M4 7l4-4 4 4',
   sortDown: 'M8 3v10 M4 9l4 4 4-4',
+  camera: 'M1.5 5h3l1.2-2h4.6l1.2 2h3v8.5h-13z M8 6.8a2.4 2.4 0 1 0 0 4.8 2.4 2.4 0 0 0 0-4.8z',
   /** A group node (nodes bundled into one). */
   stack: 'M2 5.5l6-3 6 3-6 3z M2 8.5l6 3 6-3 M2 11.25l6 3 6-3',
 } as const;

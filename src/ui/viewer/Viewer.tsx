@@ -574,7 +574,20 @@ function ViewerRecordButton() {
   const recording = mine && ui.phase === 'recording';
   // A smooth take is rendered after Stop: the button then shows how far that is, and a tap on it cancels (the raw clip is kept).
   const rendering = mine && ui.phase === 'rendering';
+  const pictureBusy = ui.picture || ui.phase === 'saving' || ui.phase === 'rendering';
   return (
+    <div className="rs-viewer__recbar">
+    <button
+      className="rs-viewer__rec rs-viewer__rec--icon"
+      disabled={pictureBusy}
+      title="Save one picture of what goes through the Recorder, at full quality, to Media"
+      aria-label="Take picture"
+      onPointerDown={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onClick={() => void recorder.takePicture(target, recorderSettings(params))}
+    >
+      <Icon name="camera" size={16} />
+    </button>
     <button
       className={`rs-viewer__rec${recording ? ' is-on' : ''}`}
       disabled={ui.phase === 'saving'}
@@ -588,5 +601,6 @@ function ViewerRecordButton() {
       {recordLabel(ui, mine)}
       {rendering && <span className="rs-viewer__reccancel">Cancel</span>}
     </button>
+    </div>
   );
 }

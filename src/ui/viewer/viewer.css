@@ -75,7 +75,8 @@
 .rs-viewer { container-type: inline-size; }
 
 /* Record in the corner of the viewer (only while the project has a Recorder node) */
-.rs-viewer__rec { position: absolute; right: var(--s-2); top: var(--s-2); z-index: 7; display: flex; align-items: center; gap: var(--s-2); min-height: 32px; padding: 0 var(--s-3); background: color-mix(in srgb, var(--bg-2) 88%, transparent); border: 1px solid var(--line-strong); border-radius: var(--r); color: var(--text); font-weight: 600; cursor: pointer; box-shadow: var(--shadow-hard-sm); }
+.rs-viewer__recbar { position: absolute; right: var(--s-2); top: var(--s-2); z-index: 7; display: flex; align-items: stretch; gap: var(--s-2); }
+.rs-viewer__rec { display: flex; align-items: center; gap: var(--s-2); min-height: 32px; padding: 0 var(--s-3); background: color-mix(in srgb, var(--bg-2) 88%, transparent); border: 1px solid var(--line-strong); border-radius: var(--r); color: var(--text); font-weight: 600; cursor: pointer; box-shadow: var(--shadow-hard-sm); }
 .rs-viewer__rec:hover { background: var(--bg-3); }
 .rs-viewer__rec:disabled { opacity: 0.6; cursor: default; }
 .rs-viewer__recdot { width: 12px; height: 12px; border-radius: 50%; background: #e5484d; }
@@ -83,7 +84,9 @@
 .rs-viewer__reccancel { padding-left: var(--s-2); border-left: 1px solid var(--line-strong); font-weight: 400; color: var(--text-dim); }
 .rs-viewer__rec.is-on .rs-viewer__recdot { border-radius: 2px; animation: rs-recblink 1s steps(2, start) infinite; }
 @keyframes rs-recblink { to { opacity: 0.35; } }
-@media (pointer: coarse) { .rs-viewer__rec { min-height: var(--touch, 44px); } }
+/* the camera button: icon only, square */
+.rs-viewer__rec--icon { justify-content: center; padding: 0; width: 32px; }
+@media (pointer: coarse) { .rs-viewer__rec { min-height: var(--touch, 44px); } .rs-viewer__rec--icon { width: var(--touch, 44px); } }
 
 /* Move / turn / size handles for 3D objects (XformGizmo.tsx). The layer itself lets every touch through: only the handles catch. */
 .rs-giz { position: absolute; inset: 0; z-index: 4; pointer-events: none; }

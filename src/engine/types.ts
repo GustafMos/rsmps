@@ -14,7 +14,7 @@ import type { WaveParams } from './lib/water';
 /* Sockets and values                                                       */
 /* ----------------------------------------------------------------------- */
 
-export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi';
+export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body';
 
 /**
  * A GPU image. RGBA8, sRGB-encoded, PREMULTIPLIED alpha, row 0 = top.
@@ -72,6 +72,31 @@ export interface Region {
 export interface RegionsValue {
   kind: 'regions';
   items: Region[];
+}
+
+/**
+ * One person's body pose, as the Body Pose node found it in one frame. 33 points in MediaPipe BlazePose order
+ * (0 nose, 11/12 left/right shoulder, 13/14 elbows, 15/16 wrists, 23/24 hips, 25/26 knees, 27/28 ankles, 31/32 foot tips;
+ * "left" is the PERSON's left). See BODY_POINTS in src/engine/lib/body-pose.ts.
+ */
+export interface BodyPerson {
+  /**
+   * 3D points in metres, centred between the hips. Axes in RSMPS scene convention: +x = right in the picture,
+   * +y = up, +z = toward the camera. Length 33.
+   */
+  world: [number, number, number][];
+  /** The same points in the picture, normalised 0..1 (x right, y DOWN, row 0 = top). Length 33. */
+  image: [number, number][];
+  /** How sure the model is that each point is visible, 0..1. Length 33. */
+  visibility: number[];
+  /** Overall confidence that this is a person, 0..1. */
+  score: number;
+}
+
+/** Body poses found in one frame (empty when nobody is found). */
+export interface BodyValue {
+  kind: 'body';
+  people: BodyPerson[];
 }
 
 /** A virtual camera for 3D generator nodes. Each 3D object can take its own camera. */
@@ -287,6 +312,7 @@ export interface SocketValueMap {
   sdf: SdfValue;
   water: WaterValue;
   midi: MidiValue;
+  body: BodyValue;
 }
 export type Value = SocketValueMap[SocketType];
 

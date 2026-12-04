@@ -50,7 +50,7 @@ describe('Recorder settings and button', () => {
   });
 });
 
-function setup(opts: { audio?: boolean; canvas?: boolean; startError?: string; cameraBusy?: boolean; wired?: boolean } = {}) {
+function setup(opts: { audio?: boolean; canvas?: boolean; startError?: string; cameraBusy?: boolean; wired?: boolean; picture?: boolean } = {}) {
   const log: string[] = [];
   const toasts: string[] = [];
   const added: File[] = [];
@@ -77,7 +77,7 @@ function setup(opts: { audio?: boolean; canvas?: boolean; startError?: string; c
   const io = {
     liveRecorder: { state: opts.cameraBusy ? 'recording' : 'idle' },
     stream: { audioStream: () => (opts.audio === false ? null : { getAudioTracks: () => [{ kind: 'audio' }] }), recordStream: () => ({ getAudioTracks: () => [{ kind: 'record-bus' }] }) },
-    player: { setRunOn: (on: boolean) => log.push(`runOn ${on}`), seek: (s: number) => log.push(`seek ${s}`), play: () => log.push('play'), pause: () => log.push('pause') },
+    player: { grabNode: async (id: string, port: string, side: number, mime: string) => (log.push(`grab ${id} ${port} ${side} ${mime}`), opts.picture === false ? null : new Blob(['png'], { type: 'image/png' })), setRunOn: (on: boolean) => log.push(`runOn ${on}`), seek: (s: number) => log.push(`seek ${s}`), play: () => log.push('play'), pause: () => log.push('pause') },
     library: { add: async (files: File[]) => (added.push(...files), files.map((f) => ({ id: 'asset', name: f.name }))) },
   } as unknown as Io;
   const timers: (() => void)[] = [];
@@ -100,6 +100,41 @@ function setup(opts: { audio?: boolean; canvas?: boolean; startError?: string; c
 }
 const RUN: RecorderSettings = { time: 'run', sound: true, download: true, maxSide: 1920, quality: 'seen', detail: 'high', keepRaw: true };
 const settle = () => new Promise((r) => setTimeout(r, 10));
+
+describe('Take picture', () => {
+  beforeEach(() => vi.stubGlobal('File', class { constructor(public parts: unknown[], public name: string, public opts: { type: string }) {} }));
+  it('saves one full-size picture to Media and as a file, and says so', async () => {
+    const t = setup();
+    expect(await t.ctl.takePicture('rec1', RUN)).toBe(true);
+    expect(t.log[0]).toBe('grab rec1 image 0 image/png');
+    expect(t.added).toHaveLength(1);
+    expect(t.added[0].name).toMatch(/^Recorder picture \d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d\.png$/);
+    expect(t.log.filter((l) => l.startsWith('file Recorder picture'))).toHaveLength(1);
+    expect(t.toasts.at(-1)).toMatch(/^Saved to your downloads and to Media: Recorder picture /);
+    expect(t.ctl.store.get().picture).toBe(false);
+  });
+  it('only goes to Media when "Save as a file" is off', async () => {
+    const t = setup();
+    await t.ctl.takePicture('rec1', { ...RUN, download: false });
+    expect(t.log.some((l) => l.startsWith('file '))).toBe(false);
+    expect(t.added).toHaveLength(1);
+    expect(t.toasts.at(-1)).toMatch(/^Saved to Media: /);
+  });
+  it('says so when there is no picture, and saves nothing', async () => {
+    const t = setup({ picture: false });
+    expect(await t.ctl.takePicture('rec1', RUN)).toBe(false);
+    expect(t.added).toHaveLength(0);
+    expect(t.toasts.at(-1)).toMatch(/no picture to save yet/);
+    expect(t.ctl.store.get().picture).toBe(false);
+  });
+  it('works during a recording without disturbing it', async () => {
+    const t = setup();
+    t.ctl.toggle('rec1', RUN);
+    await t.ctl.takePicture('rec1', RUN);
+    expect(t.ctl.store.get()).toMatchObject({ phase: 'recording', nodeId: 'rec1', picture: false });
+    expect(t.added).toHaveLength(1);
+  });
+});
 
 describe('recording a Recorder node', () => {
   beforeEach(() => vi.stubGlobal('File', class { constructor(public parts: unknown[], public name: string, public opts: { type: string }) {} }));

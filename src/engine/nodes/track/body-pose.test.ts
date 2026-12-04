@@ -1,0 +1,70 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { setBodyPoseService, type BodyPoseOptions } from '../../lib/body-pose-bridge';
+import { BODY_POINT_COUNT } from '../../lib/body-pose';
+import { harness } from '../../testing';
+import type { BodyPerson, BodyValue } from '../../types';
+
+/** A stick person standing in the middle of the picture, head at the top, feet at the bottom. */
+function standing(cx = 0.5): BodyPerson {
+  const image: [number, number][] = Array.from({ length: BODY_POINT_COUNT }, () => [cx, 0.5]);
+  const set = (i: number, x: number, y: number) => (image[i] = [x, y]);
+  set(0, cx, 0.1);
+  set(11, cx - 0.1, 0.25); set(12, cx + 0.1, 0.25);
+  set(13, cx - 0.12, 0.4); set(14, cx + 0.12, 0.4);
+  set(15, cx - 0.12, 0.55); set(16, cx + 0.12, 0.55);
+  set(23, cx - 0.06, 0.55); set(24, cx + 0.06, 0.55);
+  set(25, cx - 0.06, 0.75); set(26, cx + 0.06, 0.75);
+  set(27, cx - 0.06, 0.95); set(28, cx + 0.06, 0.95);
+  return { world: image.map(() => [0, 0, 0] as [number, number, number]), image, visibility: Array(BODY_POINT_COUNT).fill(1), score: 0.9 };
+}
+
+afterEach(() => setBodyPoseService(null));
+
+describe('body-pose', () => {
+  it('outputs the people the service finds and draws a stick figure on the picture', async () => {
+    const calls: { w: number; h: number; opts: BodyPoseOptions; key: string }[] = [];
+    setBodyPoseService({
+      open: async () => ({
+        provider: 'fake',
+        detect: async (_rgba, w, h, _t, key, opts) => {
+          calls.push({ w, h, opts, key });
+          return [standing()];
+        },
+      }),
+    });
+    const t = await harness();
+    const out = await t.run('body-pose', { people: 1, smoothing: 0, draw: true, minConfidence: 0.5 }, { image: t.solid(200, 100, [10, 10, 10, 255]) });
+    const body = out.body as BodyValue;
+    expect(body.kind).toBe('body');
+    expect(body.people).toHaveLength(1);
+    expect(calls[0].opts).toEqual({ max: 1, minConfidence: 0.5 });
+    const { data: img, width: W, height: H } = await t.pixels(out.image as never);
+    const at = (x: number, y: number) => {
+      const i = (Math.round(y * (H - 1)) * W + Math.round(x * (W - 1))) * 4;
+      return [img[i], img[i + 1], img[i + 2]];
+    };
+    // on the shoulder line (between the shoulders) the picture is no longer dark, far from the person it still is
+    const on = at(0.5, 0.25);
+    expect(Math.max(...on)).toBeGreaterThan(100);
+    const off = at(0.05, 0.5);
+    expect(Math.max(...off)).toBeLessThan(30);
+  });
+
+  it('with Draw skeleton off the picture is left alone', async () => {
+    setBodyPoseService({ open: async () => ({ provider: 'fake', detect: async () => [standing()] }) });
+    const t = await harness();
+    const out = await t.run('body-pose', { people: 1, smoothing: 0, draw: false, minConfidence: 0.5 }, { image: t.solid(64, 64, [10, 10, 10, 255]) });
+    expect((out.body as BodyValue).people).toHaveLength(1);
+    const { data: px } = await t.pixels(out.image as never);
+    expect(Math.max(px[0], px[1], px[2])).toBeLessThan(30);
+  });
+
+  it('without the app (no service) outputs nobody and says why', async () => {
+    const t = await harness();
+    const out = await t.run('body-pose', {}, { image: t.solid(64, 64, [10, 10, 10, 255]) });
+    expect((out.body as BodyValue).people).toEqual([]);
+    const def = t.registry.get('body-pose')!;
+    expect(def.summary!({ people: 1 } as never, new Set(['image']))).toMatch(/only runs in the app/);
+    expect(def.summary!({ people: 1 } as never, new Set())).toMatch(/Wire a video or camera/);
+  });
+});

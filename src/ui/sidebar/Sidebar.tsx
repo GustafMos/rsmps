@@ -8,7 +8,7 @@ import { MediaRail } from './MediaRail';
 import { OutputsSection } from './OutputsSection';
 import './sidebar.css';
 
-const ACCEPT = 'image/*,video/*,audio/*,.mid,.midi,.glb,.gltf,.obj,.cube,.ply,.splat,.srt,.vtt';
+const ACCEPT = 'image/*,video/*,audio/*,.mid,.midi,.glb,.gltf,.vrm,.obj,.cube,.ply,.splat,.srt,.vtt';
 
 /**
  * The left column: the media panel (or, collapsed, a slim rail) above the outputs list. It is the `<aside>` itself, so its width
