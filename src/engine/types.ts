@@ -205,7 +205,7 @@ export interface WaterValue {
  * The only non-data part is an optional picture (for Extruded picture shapes): the kernel keeps it alive like a material's pictures.
  * Helpers: lib/sdf-scene.ts.
  */
-export type SdfShapeKind = 'sphere' | 'box' | 'rbox' | 'torus' | 'capsule' | 'cylinder' | 'cone' | 'plane' | 'octa' | 'image2d';
+export type SdfShapeKind = 'sphere' | 'box' | 'rbox' | 'torus' | 'capsule' | 'cylinder' | 'cone' | 'plane' | 'octa' | 'pyramid' | 'image2d';
 export type SdfModKind = 'mirror' | 'repeat' | 'round' | 'shell' | 'twist' | 'bend' | 'displace';
 export type Vec3 = [number, number, number];
 export interface SdfShapeNode {

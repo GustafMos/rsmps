@@ -39,13 +39,19 @@ export const SD_FUNCS: Record<string, string> = {
   let k = clamp(0.5 * (q.z - q.y + s.x), 0.0, s.x);
   return length(vec3f(q.x, q.y - s.x + k, q.z - k));
 }`,
+  // square pyramid, base at y = -0.55 and apex at y = 0.65 (what 3D Object draws); `s` is unused, give the size [1, 0, 0]
+  pyramid: `fn sdPyr(q: vec3f, s: vec4f) -> f32 {
+  let side = vec2f(0.8944272, 0.4472136);
+  let v = vec3f(-q.y - 0.55, side.x * abs(q.x) + side.y * q.y - 0.2906841, side.x * abs(q.z) + side.y * q.y - 0.2906841);
+  return length(max(v, vec3f(0.0))) + min(max(v.x, max(v.y, v.z)), 0.0);
+}`,
   image2d: `fn sdPic(q: vec3f, s: vec4f) -> f32 {
   let pc = vec2f(q.x / (2.0 * u.pic.x * s.x) + 0.5, 0.5 - q.y / (2.0 * u.pic.y * s.x)) * u.grid;
   let w = vec2f(sd2(pc) * u.cellW * s.x, abs(q.z) - s.y);
   return min(max(w.x, w.y), 0.0) + length(max(w, vec2f(0.0)));
 }`,
 };
-export const SD_CALL: Record<string, string> = { sphere: 'sdSphere', box: 'sdBoxS', rbox: 'sdRBox', torus: 'sdTorus', capsule: 'sdCapsule', cylinder: 'sdCyl', cone: 'sdConeS', plane: 'sdPlaneS', octa: 'sdOctaS', image2d: 'sdPic' };
+export const SD_CALL: Record<string, string> = { sphere: 'sdSphere', box: 'sdBoxS', rbox: 'sdRBox', torus: 'sdTorus', capsule: 'sdCapsule', cylinder: 'sdCyl', cone: 'sdConeS', plane: 'sdPlaneS', octa: 'sdOctaS', pyramid: 'sdPyr', image2d: 'sdPic' };
 
 
 /** Bounding radius of a shape of this type about its own position (Infinity: unbounded). */
@@ -55,6 +61,8 @@ export function shapeExtent(type: string, size: readonly number[]): number {
     case 'sphere':
     case 'octa':
       return a;
+    case 'pyramid':
+      return a * 1.0;
     case 'box':
     case 'rbox':
       return Math.hypot(a, b, c);
@@ -115,4 +123,4 @@ export function preparePicture(gpu: NodeGpu, pic: ImageValue, o: { from: 'alpha'
   return { occ, fld, uniforms: { grid: [grid.gw, grid.gh], cellW: 2 / Math.max(grid.gw, grid.gh), pic: [pic.width / long, pic.height / long] } };
 }
 
-export const SHAPE_KINDS: readonly SdfShapeKind[] = ['sphere', 'box', 'rbox', 'torus', 'capsule', 'cylinder', 'cone', 'plane', 'octa', 'image2d'];
+export const SHAPE_KINDS: readonly SdfShapeKind[] = ['sphere', 'box', 'rbox', 'torus', 'capsule', 'cylinder', 'cone', 'plane', 'octa', 'pyramid', 'image2d'];

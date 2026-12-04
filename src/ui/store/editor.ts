@@ -4,6 +4,7 @@
  */
 import { hideSupportLinks } from '../../io/android';
 import { setAllFor, setCameraFor, showInAr, walkAround } from '../../engine/lib/ar-setup';
+import { cutWithShape } from '../../engine/lib/boolean-setup';
 import { onePixelSizeFor, setPixelSizeSource } from '../../engine/lib/art-pixel';
 import { driveWires } from '../../engine/lib/physics/wiring';
 import { PIVOT_KEYS, pivotChangePatch } from '../../engine/lib/gen-3d';
@@ -1208,6 +1209,27 @@ export class Editor {
   }
 
   /**
+   * Droste Spiral "Wobble the edges with a sound": add an Oscilloscope beside the node and wire its Wave into Edge wobble, ONE undo step.
+   * Nothing is wired into the Oscilloscope's sound: its own summary says it needs one. Returns the Oscilloscope's id (null when not possible).
+   */
+  addEdgeWobbleSetup(drosteId: string): string | null {
+    const node = this.level.nodes.find((n) => n.id === drosteId);
+    const def = this.registry.get('oscilloscope');
+    if (!node || node.type !== 'droste' || !def || !this.registry.get('droste')?.inputs.edge) return null;
+    if (this.level.edges.some((e) => e.to.node === drosteId && e.to.port === 'edge')) return null;
+    const outPort = def.outputs.wave ? 'wave' : (Object.entries(def.outputs).find(([, o]) => (o as { type: string }).type === 'image')?.[0] ?? 'image');
+    let id = '';
+    this.editLevel((g) => {
+      const added = addNode(g, this.registry, 'oscilloscope', { x: node.x - 300, y: node.y + 260 });
+      id = added.node.id;
+      return connect(added.graph, this.registry, { node: id, port: outPort }, { node: drosteId, port: 'edge' });
+    });
+    this.patch({ selection: [id], selectedFrame: null });
+    this.toast('Added an Oscilloscope and wired its Wave into Edge wobble. Wire a sound into the Oscilloscope to make the edges move.', 'ok');
+    return id;
+  }
+
+  /**
    * A "How to use" fix: add the node / wire the picture that fills an empty input of `nodeId`, as ONE undo step. The 'menu' kind opens the
    * Add menu with only the nodes that can fill the input (near `at`, in screen coordinates). Returns true when something was done.
    */
@@ -1300,6 +1322,36 @@ export class Editor {
     }
     this.setViewed(this.fullId(ids[0]));
     return arId;
+  }
+
+  /**
+   * "Cut with another shape" on a Shape or a 3D Object, ONE undo step: a second shape and a Combine Shapes (or 3D Boolean) node, wired, and
+   * what the first fed now comes from the combined node. The new shape is selected so it can be moved straight away; the viewer shows the cut.
+   * Returns the new shape's id (null on an error, which is a toast).
+   */
+  cutWithShape(id: string): string | null {
+    let made: { secondId: string; combineId: string; kind: '2d' | '3d' } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = cutWithShape(g, this.registry, id);
+        made = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    const m = made as { secondId: string; combineId: string; kind: '2d' | '3d' };
+    this.patch({ selection: [m.secondId], selectedFrame: null });
+    this.setViewed(this.fullId(m.combineId));
+    this.toast(
+      m.kind === '2d'
+        ? 'Added a circle that cuts the shape. Move it to change the cut. Combine Shapes can also Join or Keep overlap.'
+        : 'Added a sphere that cuts the object. Move it to change the cut. 3D Boolean can also Join or Keep overlap.',
+      'ok',
+    );
+    return m.secondId;
   }
 
   /** "Walk around" on a splat: a Walk Controls node wired between the object and its camera, real wires, ONE undo step. Returns the Walk node's id. */

@@ -10,6 +10,15 @@ export default defineNode({
   description:
     'A crisp vector shape (rectangle, ellipse, polygon, star, line or ring) with fill, outline and soft edge. Wire number nodes into any setting to animate it.',
   keywords: ['rectangle', 'rect', 'square', 'circle', 'ellipse', 'polygon', 'triangle', 'hexagon', 'star', 'line', 'ring', 'sdf', 'vector'],
+  guide: {
+    does: 'A flat shape: rectangle, circle, polygon, star, line or ring.',
+    steps: [
+      'Pick the shape and set its size, position and color.',
+      'To cut a hole or join it with another shape, press Cut with another shape: it adds a second shape and a Combine Shapes node, already wired.',
+      'Move the second shape to change the cut. In Combine Shapes you can also choose Join or Keep overlap.',
+    ],
+    seeAlso: ['combine-shapes'],
+  },
   inputs: { size: { type: 'image', label: 'Size from' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {

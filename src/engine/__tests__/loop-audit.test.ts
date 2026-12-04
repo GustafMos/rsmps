@@ -243,6 +243,7 @@ export const ROWS: Row[] = [
   { id: 'motion-blur', note: 'measured motion, shutter 180', params: { method: 'vectors', shutter: 180 }, input: 'mov', exact: true },
   { id: 'infinite-zoom', note: 'scale 1 waterfall, delay 2 on a moving picture', params: { scale: 1, centre: [0.5, 0.35], levels: 6, delay: 2 }, input: 'mov', exact: true },
   { id: 'rgb-delay', note: 'red -5 blue 7 frames', params: { redFrames: -5, greenFrames: 0, blueFrames: 7 }, input: 'mov', exact: true },
+  { id: 'interlace', note: 'thickness 2 gap 3 frames', params: { thickness: 2, gap: 3, darken: 0.2 }, input: 'mov', exact: true },
   { id: 'slit-scan', note: 'range 24 slices 7', params: { direction: 'columns', range: 24, slices: 7 }, input: 'mov', exact: true },
   { id: 'time-displace', note: 'range 1.3 s slices 7', params: { range: 1.3, slices: 7, direction: 'past' }, input: 'mov', exact: true, extra: (t) => ({ map: t.fromFn(SIZE, SIZE, (x) => [x * 8, x * 8, x * 8, 255]) }) },
   { id: 'time-offset', note: 'offset 0.37 s wrap', params: { offset: 0.37, wrap: true }, input: 'mov', exact: true },

@@ -31,6 +31,7 @@ import { CurveField } from '../components/CurveField';
 import { paletteInputPort } from '../lib/sockets';
 import { visibleParams } from '../lib/layout';
 import { useApp, useDef, useEd, usePlayer } from '../store/context';
+import { frameGraph } from '../graph/gestures';
 import { bakeSelection } from '../store/bake';
 import { AssetsEditor, CodeEditor, JsonEditor, PaletteEditor } from './editors';
 import { CopyCode, PhonePanel, hasSessionParam } from './PhonePanel';
@@ -46,6 +47,8 @@ import { FastCopyPanel } from './FastCopyPanel';
 import { RecorderPanel } from './RecorderPanel';
 import { StopMotionPanel } from './StopMotionPanel';
 import { SdfConvertPanel } from './SdfConvertPanel';
+import { CutPanel } from './CutPanel';
+import { canCutWithShape } from '../../engine/lib/boolean-setup';
 import { PhysicsPanel } from './PhysicsPanel';
 import { ObjectPhysics } from './ObjectPhysics';
 import { ObjectAr, RoomLightNote } from './ObjectAr';
@@ -163,7 +166,8 @@ function FrameColor({ color, onChange }: { color: string; onChange: (c: string) 
 }
 
 function NodePanel({ id }: { id: string }) {
-  const { ed } = useApp();
+  const app = useApp();
+  const { ed } = app;
   // the shown level (inside an open group: its nodes); viewer, errors and processes use the full path id
   const node = useEd((s) => s.level.nodes.find((n) => n.id === id));
   const regDef = useDef(node?.type ?? '');
@@ -266,6 +270,13 @@ function NodePanel({ id }: { id: string }) {
       {(node.type === 'phone-motion' || node.type === 'phone-link' || node.type === 'ar-camera') && !missing.length && <PhoneMotionPanel node={node} />}
       {node.type === 'camera' && <CameraObjects node={node} title="Objects of this camera" empty="No 3D objects yet. Add a 3D Object and tick it here: a camera only affects the objects wired to it." />}
       {node.type === 'water-surface' && <WaterObjects node={node} />}
+      {node.type === 'droste' && !wired.has('edge') && (
+        <div className="rs-insp__sec">
+          <div className="rs-caps">Edge wobble</div>
+          <button className="rs-btn" onClick={() => { if (ed.addEdgeWobbleSetup(id)) frameGraph(app); }}>Wobble the edges with a sound</button>
+          <p className="rs-insp__hint">Adds an Oscilloscope and wires its Wave into Edge wobble. Then wire a sound into the Oscilloscope and the edge of every copy moves with it.</p>
+        </div>
+      )}
       {node.type === 'world-ar' && <WorldArPanel node={node} fullId={fullId} />}
       {node.type === 'scan-3d' && <ScanPanel node={node} />}
       {node.type === 'marker-camera' && <MarkerCameraPanel node={node} />}
@@ -276,6 +287,7 @@ function NodePanel({ id }: { id: string }) {
       {node.type === 'recorder' && <RecorderPanel fullId={fullId} params={node.params} />}
       {node.type === 'stop-motion' && <StopMotionPanel id={id} params={node.params} />}
       {node.type === 'sdf-3d' && <SdfConvertPanel id={id} />}
+      {canCutWithShape(node) && <CutPanel id={id} three={node.type === 'object-3d'} />}
       {node.type === 'physics' && <PhysicsPanel node={node} />}
       {def.playable && (
         <div className="rs-insp__sec">

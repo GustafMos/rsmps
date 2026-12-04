@@ -340,7 +340,7 @@ export default defineNode({
       ],
       optionHints: {
         still: 'The picture as text, not moving.',
-        rain: 'Streams of characters fall down the picture like the Matrix. Your picture shows through the rain.',
+        rain: 'Streams of characters fall down the picture like green digital rain. Your picture shows through the rain.',
         scroll: 'The whole grid of characters slides and wraps around, like a news ticker.',
         type: 'The characters appear one by one in reading order, with a block cursor, then stay.',
         shuffle: 'Every cell flips through random characters, then settles on the right one, like a decoding screen.',
@@ -371,7 +371,7 @@ export default defineNode({
   },
   defaultPins: ['charset', 'cellSize', 'colorMode', 'motion', 'speed'],
   guide: {
-    does: 'Redraws the picture as text. With Motion on, the text moves: rain falling like the Matrix, a scrolling ticker, typing, a decoding screen or a ripple of light.',
+    does: 'Redraws the picture as text. With Motion on, the text moves: falling digital rain, a scrolling ticker, typing, a decoding screen or a ripple of light.',
     steps: [
       'Wire a picture or clip into Image.',
       'Open Motion and choose Rain. The characters start to fall right away.',
