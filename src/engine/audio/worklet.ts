@@ -70,6 +70,9 @@ class RsmpsProcessor extends AudioWorkletProcessor {
         this.port.postMessage({ type: 'take', take } satisfies FromWorklet, transfer);
         break;
       }
+      case 'path':
+        r.setPath(m.nodeId, m.path);
+        break;
       case 'micSlots':
         r.setMicSlots(m.slots);
         break;

@@ -158,6 +158,34 @@ Audio nodes use the same `defineNode`, the same graph, categories `audio-source`
 that processes blocks of samples. The whole audio graph runs inside one AudioWorklet in real time
 and in a plain loop for export and tests, from the same code. See `src/engine/audio/README.md`.
 
+### Picture to sound (picture taps)
+
+The bridge also runs the other way: a node can look at the picture of every frame and make SOUND from it. Outlines to Sound
+(`bridge/outlines-to-sound.node.ts`) traces a picture's edges into one drawing path and plays it as a stereo sound (left = X, right = Y), so an
+XY oscilloscope draws the outlines. The pieces:
+
+```
+frame domain                                                    stream domain (worklet / offline loop)
+picture ─► outlines-to-sound.render ─ Host.publishPath(nodeId, path, seconds) ─► AudioEngine.setPath ─► io.path ─► kernel walks the path
+```
+
+* **`NodeDef.pictureTap: true`** marks such a node: a frame-domain `render` whose only outputs are sounds. Nothing in the picture graph ever
+  asks for it, so the HOST evaluates it, for every frame it shows and for every frame of an export, as long as the node has a wire in and a wire out
+  (`pictureTapIds` in `src/io/picture-tap.ts`). It is evaluated through the normal evaluator (`evaluateHeld` with `node` = the tap), so it still
+  reads only what is wired into it: no hidden connection. The player stamps it like a live node (`stampLive`) so it renders again on every call even
+  when its picture came from the cache; `Host.publishPath` is therefore called once per evaluation.
+* **The drawing** is `OutlinePathData` (`audio/types.ts`; the same shape as `OutlinePath` in `lib/outline-path.ts`, repeated because kernels import no picture code).
+  A kernel with `usesPath: true` gets the newest one for its node in `io.path` (same object until a newer one arrives; treat it as immutable). It copies it into preallocated
+  buffers at a moment that suits it (Outlines to Sound: the end of a draw, so a new drawing never clicks) and plays silence while there is none or the picture is paused.
+* **Live**: `Host.publishPath` -> `PathRouter.publish` (`src/io/picture-tap.ts`) -> `AudioBridge.setPath` -> a `path` message to the worklet
+  (`AudioGraphRunner.setPath`). An unchanged drawing (same object) is not sent again; the engine re-sends the last one after it (re)starts.
+* **Export**: the sound of a tap depends on every picture of the video, but export muxes sound while the frames are encoded. So before a job renders
+  anything, `Exporter.preparePaths` evaluates every picture tap for each frame of one pass of the project (`quality: 'final'`) while `PathRouter` is in export mode (it keeps one
+  drawing per frame, nothing goes live), then `renderAudioOffline(..., { paths, fps })` hands each block the drawing of the video frame it falls in
+  (`AudioGraphRunner.setPath` between blocks). This serves video export, sound-only export and every codec route alike, and the same graph gives the same file.
+  Cost: one extra evaluation of what the tap's picture needs (a 3D object renders twice). A recorded take (`req.take`) exports without it.
+* **Known limits**: only top-level nodes are taps (not inside a group); a tap evaluated while the player is busy exporting waits; Host without `publishPath` (tests, the command line) ignores it.
+
 ## Plugins
 
 A plugin is a single ES module with no imports whose default export is a node definition (or an

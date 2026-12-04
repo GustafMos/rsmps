@@ -88,6 +88,19 @@ export interface AudioCtx {
 /** Resolved params: defaults applied, clamped to min/max, enums as strings. v1: wired number sockets are NOT applied (stored value is used). */
 export type AudioParams = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
+/**
+ * One drawing for the picture-to-sound bridge (Outlines to Sound): the same shape as `OutlinePath` in lib/outline-path.ts, repeated here
+ * because kernel code must not import picture code. `points` = interleaved x,y in -1..1 (y up); `jump[i]` = 1 when the step from point
+ * i-1 to i moves between two strokes with the beam off. Treat it as immutable: the host hands the same object to the kernel until a new
+ * drawing arrives.
+ */
+export interface OutlinePathData {
+  points: Float32Array;
+  jump: Uint8Array;
+  drawLength: number;
+  jumpLength: number;
+}
+
 export interface AudioIO {
   /** Samples to process this call (<= blockSize). */
   frames: number;
@@ -122,6 +135,12 @@ export interface AudioIO {
   time: AudioTime;
   assets: AudioAssets;
   live: AudioLive;
+  /**
+   * Picture to sound bridge, only for kernels with `usesPath: true`: the latest drawing the picture side published for THIS node
+   * (`Host.publishPath`), or null before the first one. The same object stays until a newer one arrives, so `io.path !== state.seen`
+   * tells a kernel there is something new; copy it into preallocated buffers at a moment that suits the sound (the end of a cycle).
+   */
+  path?: OutlinePathData | null;
 }
 
 export interface AudioKernel<S = any> { // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -140,6 +159,11 @@ export interface AudioKernel<S = any> { // eslint-disable-line @typescript-eslin
    * not that sound also goes to the speakers. Use together with `runWhenFed`.
    */
   recordTap?: boolean;
+  /**
+   * The node receives drawings from the picture side in `io.path` (see `OutlinePathData`). Such a node also counts as a source that
+   * makes the host evaluate the picture side for it (`NodeDef.pictureTap`).
+   */
+  usesPath?: boolean;
   /** Fill `io.inWires` (one block per wire) in addition to the summed `io.in`. Costs nothing for other kernels. */
   perWire?: boolean;
   /**

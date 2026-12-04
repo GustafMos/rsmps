@@ -406,6 +406,24 @@ export const TEMPLATES: Template[] = [
     ),
   }),
 
+  make({
+    id: 'cube-on-scope',
+    title: 'Draw a spinning cube on an oscilloscope',
+    group: '3D',
+    description: 'A cube turns its outlines into a sound that an oscilloscope draws. Press Play and turn the sound up. Swap the cube for any picture.',
+    graph: build(
+      'Draw a spinning cube on an oscilloscope',
+      [
+        { id: 'obj', type: 'object-3d', params: { shape: 'cube', rotX: 25, rotY: 30, rotZ: 0, spinY: 1, baseColor: gold }, label: 'Replace with any picture' },
+        { id: 'lines', type: 'outlines-to-sound', params: { speed: 50, inner: true } },
+        { id: 'scope', type: 'oscilloscope', params: { style: 'xy', background: [0, 0, 0, 1], glow: 0.8, thickness: 3 } },
+        { id: 'speakers', type: 'audio-out', params: { gain: -12 } },
+        OUT,
+      ],
+      ['obj.image>lines.image', 'obj.depth>lines.depth', 'lines.audio>scope.audio', 'lines.audio>speakers.audio', 'scope>out'],
+    ),
+  }),
+
   /* ------------------------------------------ Paper & scan ------------------------------------------ */
   make({ id: 'scan-cleanup', title: 'Scanned drawing cleanup', group: 'Paper & scan', description: 'Photos or scans of pencil drawings: remove the paper, keep the line.', needs: 'photos', graph: builtin('scanned-drawing-cleanup') }),
   make({ id: 'scan-relief', title: 'Scan line relief', group: 'Paper & scan', description: 'Turns scanned lines into lit, raised relief.', needs: 'photos', graph: builtin('scan-line-relief') }),

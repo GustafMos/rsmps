@@ -7,7 +7,7 @@ import { registerAudioNodes } from './nodes';
 import { nsdf, pickPeriod } from './pitch';
 import { resolveParams } from './params';
 import { AudioGraphRunner } from './runner';
-import type { AudioAsset, AudioIO, MidiEvent, StereoBlock } from './types';
+import type { AudioAsset, AudioIO, MidiEvent, OutlinePathData, StereoBlock } from './types';
 import { BLOCK_SIZE } from './types';
 
 export const SR = 48000;
@@ -112,6 +112,8 @@ export interface KernelRun {
   frames: number;
   sampleRate?: number;
   time?: Partial<AudioIO['time']>;
+  /** Picture to sound: the drawing the kernel gets in `io.path`, or a function of the absolute sample at the start of each block. */
+  path?: OutlinePathData | null | ((sample: number) => OutlinePathData | null);
 }
 export interface KernelResult {
   out: Record<string, [Float32Array, Float32Array]>;
@@ -195,6 +197,7 @@ export function runKernel(def: AnyNodeDef, run: KernelRun): KernelResult {
       micBuf[1].set(r.subarray(start, start + n));
       live.mic = micBuf;
     }
+    if (run.path !== undefined) io.path = typeof run.path === 'function' ? run.path(io.time.sample) : run.path;
     live.uiMidi = sliceEvents(run.uiMidi, start, n);
     live.deviceMidi = sliceEvents(run.deviceMidi, start, n);
     for (const b of Object.values(bufOut)) {

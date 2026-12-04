@@ -36,6 +36,7 @@ import { CrowdService } from './crowd';
 import { DeviceSensors, THIS_DEVICE } from './device-sensors';
 import { PhoneAudioRouter } from './phone-audio';
 import { RecordingController } from './recording';
+import { PathRouter } from './picture-tap';
 import { SignalRouter } from './signals';
 import { ScanImpl } from './scan';
 import { installDepthAi } from './depth-ai';
@@ -77,11 +78,15 @@ export const createIo: CreateIo = async () => {
   const router = new SignalRouter();
   router.live = (id, name) => audio.signal(id, name);
   library.signals = router;
+  // Picture to sound: drawings published by Outlines to Sound go to the audio engine (and are kept per frame during an export)
+  const paths = new PathRouter();
+  paths.live = (id, path) => audio.setPath(id, path);
+  library.paths = paths;
 
   // Late-bound: the governor needs the player, the player reports the governor's numbers.
   let governor!: MemoryGovernor;
   const phoneAudio = new PhoneAudioRouter((id, stream) => audio.setLiveStream(id, stream));
-  const player = new PlayerImpl({ gpu, gate, registry, audio, library, router, phoneAudio, memory: { snapshot: () => governor.snapshot(), relieve: () => void governor.freeMemory() } });
+  const player = new PlayerImpl({ gpu, gate, registry, audio, library, router, paths, phoneAudio, memory: { snapshot: () => governor.snapshot(), relieve: () => void governor.freeMemory() } });
   library.liveNow = () => player.nowSeconds();
   router.onExportEnd = () => player.invalidate();
   library.subscribe(() => player.invalidate());
@@ -124,7 +129,7 @@ export const createIo: CreateIo = async () => {
   player.setCacheQuality(readQuality());
   governor.start();
   const desktop = isDesktop() ? new DesktopClient() : null; // the packaged app's add-ons and FFmpeg export; never touched on the web
-  const exporter = new ExporterImpl({ gpu, gate, registry, library, audio, router, player, watch, governor, ffmpeg: desktop });
+  const exporter = new ExporterImpl({ gpu, gate, registry, library, audio, router, paths, player, watch, governor, ffmpeg: desktop });
 
   // A lost GPU device is replaced in place: the Gpu object (and so engine, library, player) keeps working, all caches and texture
   // handles are dropped, the canvas is reconnected and the current view renders again. Editor state is untouched.

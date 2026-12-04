@@ -22,8 +22,18 @@ export const renderAudioOffline: RenderAudioOffline = async (graph, registry, as
   const bl = new Float32Array(BLOCK_SIZE);
   const br = new Float32Array(BLOCK_SIZE);
   let sinceYield = 0;
+  // Picture to sound: before each block, give every drawing node the drawing of the video frame this block falls in.
+  const pathIds = options.paths && options.fps ? runner.pathNodeIds() : [];
+  let pathFrame = -1;
   for (let p = 0; p < total; p += BLOCK_SIZE) {
     const n = Math.min(BLOCK_SIZE, total - p);
+    if (pathIds.length) {
+      const frame = Math.floor((p * options.fps!) / sampleRate);
+      if (frame !== pathFrame) {
+        pathFrame = frame;
+        for (const id of pathIds) runner.setPath(id, options.paths!(id, frame));
+      }
+    }
     runner.process(bl, br, n);
     left.set(bl.subarray(0, n), p);
     right.set(br.subarray(0, n), p);

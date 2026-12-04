@@ -5,6 +5,7 @@
 import type { Registry } from '../define';
 import type { GraphDoc } from '../types';
 import type { TimelineNote } from './timeline';
+import type { OutlinePathData } from './types';
 
 export interface PcmAudio {
   sampleRate: number;
@@ -168,6 +169,8 @@ export interface AudioEngine {
   setLiveStream(nodeId: string, stream: MediaStream | null): void;
   /** Peak level 0..1 per channel at a node's first audio output, or null when unknown. */
   meter(nodeId: string): [number, number] | null;
+  /** Picture to sound: the latest drawing of an Outlines to Sound node (null = none). Cheap; call it whenever the picture side makes a new one. */
+  setPath(nodeId: string, path: OutlinePathData | null): void;
   /** Send a note from the UI (on-screen keyboard) into a MIDI-producing node. */
   sendNote(nodeId: string, note: number, velocity: number, on: boolean): void;
   dispose(): void;
@@ -184,7 +187,19 @@ export type RenderAudioOffline = (
   graph: GraphDoc,
   registry: Registry,
   assets: AudioAssetProvider,
-  options: { duration: number; sampleRate?: number; loop: boolean; /** Batch item to render (default 0). */ item?: number },
+  options: {
+    duration: number;
+    sampleRate?: number;
+    loop: boolean;
+    /** Batch item to render (default 0). */
+    item?: number;
+    /**
+     * Picture to sound (Outlines to Sound): the drawing the picture side made for `nodeId` at video frame `frameIndex` (null = none).
+     * Needs `fps` to turn sample positions into frame indexes. The node swaps to a new drawing at the end of a draw cycle, as it does live.
+     */
+    paths?: (nodeId: string, frameIndex: number) => OutlinePathData | null;
+    fps?: number;
+  },
 ) => Promise<PcmAudio | null>;
 
 /** Signals sampled once per video frame (export). */

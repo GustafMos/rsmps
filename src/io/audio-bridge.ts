@@ -5,6 +5,7 @@
 import type { Registry } from '../engine/define';
 import type { GraphDoc } from '../engine/types';
 import type { AnalyzeSignalsOffline, AudioAssetProvider, AudioDevice, AudioEngine, HasExportAudio, PcmAudio, RecordedTake, RecordingState, RenderAudioOffline, SignalTracks, TransportState } from '../engine/audio/api';
+import type { OutlinePathData } from '../engine/audio/types';
 import * as audioModule from '../engine/audio';
 
 export interface AudioBridge {
@@ -28,6 +29,8 @@ export interface AudioBridge {
   recordStream(): MediaStream | null;
   onDevicesChanged(listener: () => void): () => void;
   sendNote(nodeId: string, note: number, velocity: number, on: boolean): void;
+  /** Picture to sound: the latest drawing for an Outlines to Sound node (null = none). */
+  setPath(nodeId: string, path: OutlinePathData | null): void;
   /** Feed a MediaStream (e.g. the phone's microphone) to a node's live input; null detaches. */
   setLiveStream(nodeId: string, stream: MediaStream | null): void;
   analyzeSignals(graph: GraphDoc, registry: Registry, assets: AudioAssetProvider, options: { duration: number; fps: number; sampleRate?: number; loop: boolean; item?: number }): Promise<SignalTracks | null>;
@@ -49,7 +52,7 @@ export interface AudioBridge {
     graph: GraphDoc,
     registry: Registry,
     assets: AudioAssetProvider,
-    options: { duration: number; sampleRate?: number; loop: boolean; item?: number },
+    options: { duration: number; sampleRate?: number; loop: boolean; item?: number; paths?: (nodeId: string, frameIndex: number) => OutlinePathData | null; fps?: number },
   ): Promise<PcmAudio | null>;
   dispose(): void;
 }
@@ -122,6 +125,7 @@ export function createAudioBridge(): AudioBridge {
     recordStream: () => guard(null, (e) => e.recordStream()),
     onDevicesChanged: (l) => guard(() => undefined, (e) => e.onDevicesChanged(l)),
     sendNote: (id, n, v, on) => guard(undefined, (e) => e.sendNote(id, n, v, on)),
+    setPath: (id, path) => guard(undefined, (e) => e.setPath(id, path)),
     setLiveStream: (id, stream) => guard(undefined, (e) => e.setLiveStream(id, stream)),
     async analyzeSignals(graph, registry, assets, options) {
       if (!mod.analyzeSignalsOffline) return null;
