@@ -14,6 +14,8 @@ import { GraphToolbar, GraphTouchChip } from './GraphToolbar';
 import { MoreSheet } from './MoreSheet';
 import { NodeList } from './NodeList';
 import { PhoneTransport } from './PhoneTransport';
+import { isGameTab } from '../store/editor';
+import { GameBar } from '../transport/GameBar';
 import { dispatchShell, showTab, useShell } from './shellStore';
 import { PHONE_TABS, viewerMode, type PhoneTab } from './shellState';
 import type { PointerEvent as ReactPointerEvent } from 'react';
@@ -40,6 +42,7 @@ export function PhoneShell() {
   const vp = useViewport();
   const shell = useShell((s) => s);
   const mode = useEd((s) => s.mode);
+  const isGame = useEd((s) => isGameTab(s));
   const scanStage = useEd((s) => s.scanStage);
   const timelineNode = useEd((s) => s.timelineNode);
   const timelineIsMedia = useEd((s) => s.graph.nodes.find((n) => n.id === s.timelineNode)?.type === MEDIA_TIMELINE_ID);
@@ -79,7 +82,7 @@ export function PhoneShell() {
               )}
             </div>
             <div className="rs-pshell__vbody"><Viewer /></div>
-            <PhoneTransport />
+            {isGame ? <GameBar compact /> : <PhoneTransport />}
             {vmode === 'dock' && <DockGrip />}
           </div>
           <div className="rs-pshell__main">

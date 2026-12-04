@@ -326,7 +326,7 @@ export interface OpenProject {
    * (`loadProject(id)` returns it, or null before it has one; `saveProject(id, graph)` saves it). Stored projects
    * without a kind are graphs.
    */
-  kind: 'graph' | 'scan';
+  kind: 'graph' | 'scan' | 'game';
   id: string;
   name: string;
   /** ms since epoch of the last edit. */
@@ -359,7 +359,7 @@ export interface ProjectStore {
   /** The stored session of a scan project (an empty one if nothing was saved yet), or null for a graph project. */
   loadScanSession(id: string): Promise<ScanSession | null>;
   /** Add a project as a new last tab and make it active. */
-  createProject(graph: GraphDoc, name?: string): Promise<OpenProject>;
+  createProject(graph: GraphDoc, name?: string, kind?: 'graph' | 'game'): Promise<OpenProject>;
   /** Remove from the tabs. Keeps the graph in the last 10 closed projects. Returns the id that should become active. */
   closeProject(id: string): Promise<string | null>;
   listClosed(): Promise<OpenProject[]>;
