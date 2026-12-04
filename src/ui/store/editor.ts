@@ -1231,6 +1231,26 @@ export class Editor {
   }
 
   /**
+   * Body Pose "Move a 3D character with this": add a 3D Character beside the node, wire Body pose into its Pose socket and view it, as ONE
+   * undo step. Returns the character's id (null when the character node is not available).
+   */
+  addBodyCharacterSetup(bodyId: string): string | null {
+    const node = this.level.nodes.find((n) => n.id === bodyId);
+    const def = this.registry.get('character-3d');
+    if (!node || node.type !== 'body-pose' || !def?.inputs.pose) return null;
+    let id = '';
+    this.editLevel((g) => {
+      const added = addNode(g, this.registry, 'character-3d', { x: node.x + 340, y: node.y });
+      id = added.node.id;
+      return connect(added.graph, this.registry, { node: bodyId, port: 'body' }, { node: id, port: 'pose' });
+    });
+    this.patch({ selection: [id], selectedFrame: null });
+    this.setViewed(this.fullId(id));
+    this.toast('Added a 3D Character and wired Body pose into its Pose socket. Press play and move.', 'ok');
+    return id;
+  }
+
+  /**
    * A "How to use" fix: add the node / wire the picture that fills an empty input of `nodeId`, as ONE undo step. The 'menu' kind opens the
    * Add menu with only the nodes that can fill the input (near `at`, in screen coordinates). Returns true when something was done.
    */

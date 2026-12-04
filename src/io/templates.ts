@@ -9,12 +9,13 @@ import { DEFAULT_PROJECT, type Edge, type GraphDoc, type NodeInstance, type Proj
 export const TEMPLATE_GROUPS = ['Pixel art', 'Video art', '3D', 'Paper & scan', 'Audio-reactive', 'Color', 'Film', 'Captions'] as const;
 export type TemplateGroup = (typeof TEMPLATE_GROUPS)[number];
 
-export type TemplateNeeds = 'clip' | 'image' | 'sound' | 'photos';
+export type TemplateNeeds = 'clip' | 'image' | 'sound' | 'photos' | 'camera';
 export const NEEDS_TEXT: Record<TemplateNeeds, string> = {
   clip: 'Needs a clip: drop yours on the Media In node',
   image: 'Needs a picture: drop yours on the Media In node',
   sound: 'Needs a clip with sound',
   photos: 'Made for photos of drawings',
+  camera: 'Needs a camera: allow it when asked',
 };
 
 export interface Template {
@@ -403,6 +404,24 @@ export const TEMPLATES: Template[] = [
         OUT,
       ],
       ['cam>track', 'track.camera>obj.camera', 'track.picture>obj.size', 'track.picture>comp.background', 'obj>comp.foreground', 'comp>out'],
+    ),
+  }),
+
+  make({
+    id: 'camera-mocap',
+    title: 'Camera motion capture',
+    group: '3D',
+    description: 'A 3D character copies your moves. Stand back so your whole body shows, press play, and move. Swap the Webcam for a video to capture from a clip.',
+    needs: 'camera',
+    graph: build(
+      'Camera motion capture',
+      [
+        { id: 'cam', type: 'camera-in', label: 'Your camera (or swap for a video)' },
+        { id: 'body', type: 'body-pose', params: { people: 1, smoothing: 0.5, draw: true } },
+        { id: 'who', type: 'character-3d' },
+        OUT,
+      ],
+      ['cam>body.image', 'body.body>who.pose', 'who>out'],
     ),
   }),
 

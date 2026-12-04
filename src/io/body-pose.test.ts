@@ -1,0 +1,67 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { BODY_POSE_MODEL } from '../engine/lib/body-pose-bridge';
+import { BODY_POINT_COUNT } from '../engine/lib/body-pose';
+import { createBodyPoseRuntime, type LandmarkerLike } from './body-pose';
+import { sha256Hex } from './face-detect';
+
+const file = new URL(`../../public/models/${BODY_POSE_MODEL.file}`, import.meta.url);
+
+describe('body pose runtime', () => {
+  it('the shipped model file is the pinned one', async () => {
+    const b = new Uint8Array(readFileSync(file));
+    expect(b.length).toBe(BODY_POSE_MODEL.bytes);
+    expect(await sha256Hex(b)).toBe(BODY_POSE_MODEL.sha256);
+  });
+
+  it('refuses a model file with another hash, and does not create the landmarker', async () => {
+    let made = false;
+    const rt = createBodyPoseRuntime({ loadModel: async () => new Uint8Array([1, 2]), create: async () => { made = true; return {} as LandmarkerLike; } });
+    await expect(rt.open()).rejects.toThrow(/not the expected/);
+    expect(made).toBe(false);
+  });
+
+  const realModel = async () => new Uint8Array(readFileSync(file));
+  const fakeLm = (log: string[]): LandmarkerLike => ({
+    setOptions: (o) => { log.push(`opt:${o.runningMode ?? ''}${o.numPoses ?? ''}`); },
+    detectForVideo: (_i, t) => {
+      log.push(`t:${t}`);
+      const pt = { x: 0.5, y: 0.25, z: 0.1, visibility: 0.9 };
+      const w = { x: 0.1, y: -0.5, z: -0.1, visibility: 0.9 };
+      return { landmarks: [Array(BODY_POINT_COUNT).fill(pt)], worldLandmarks: [Array(BODY_POINT_COUNT).fill(w)] };
+    },
+    close: () => { log.push('close'); },
+  });
+
+  it('prefers the graphics card, falls back to the processor, converts the axes, and keeps timestamps rising', async () => {
+    const log: string[] = [];
+    const delegates: string[] = [];
+    const rt = createBodyPoseRuntime({
+      loadModel: realModel,
+      idleMs: 0,
+      create: async (a) => {
+        delegates.push(a.delegate);
+        if (a.delegate === 'GPU') throw new Error('no gpu');
+        return fakeLm(log);
+      },
+    });
+    const engine = await rt.open();
+    expect(delegates).toEqual(['GPU', 'CPU']);
+    const rgba = new Uint8ClampedArray(8 * 8 * 4);
+    const opts = { max: 1, minConfidence: 0.5 };
+    const a = await engine.detect(rgba, 8, 8, 0, 'n1', opts);
+    expect(a).toHaveLength(1);
+    expect(a[0].world[0]).toEqual([0.1, 0.5, 0.1]); // y and z flipped to the contract
+    await engine.detect(rgba, 8, 8, 33, 'n1', opts);
+    await engine.detect(rgba, 8, 8, 10, 'n1', opts); // time went back: tracking restarts, timestamp still rises
+    const stamps = log.filter((l) => l.startsWith('t:')).map((l) => Number(l.slice(2)));
+    expect(stamps[1]).toBeGreaterThan(stamps[0]);
+    expect(stamps[2]).toBeGreaterThan(stamps[1]);
+    expect(log.filter((l) => l === 'opt:IMAGE1')).toHaveLength(2); // first frame and the rewind
+    // someone below the confidence is dropped
+    const none = await engine.detect(rgba, 8, 8, 20, 'n1', { max: 1, minConfidence: 0.99 });
+    expect(none).toEqual([]);
+    await rt.dispose();
+    expect(log).toContain('close');
+  });
+});

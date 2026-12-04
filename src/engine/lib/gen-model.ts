@@ -6,6 +6,8 @@
  * winding as seen on screen stays counter-clockwise, so indices are NOT swapped.
  */
 
+import type { ModelClip, ModelRig, ModelSkin } from './character-rig';
+
 export class ModelError extends Error {
   constructor(message: string) {
     super(message);
@@ -64,6 +66,11 @@ export interface ParsedModel {
   hasColors: boolean;
   /** Things that were present but ignored (animations, skins ...). */
   notes: string[];
+  /** Bones of a rigged file (glTF skin), when it has one. Absent for static models. */
+  rig?: ModelRig;
+  skin?: ModelSkin;
+  /** The file's animation clips (empty or absent: none). */
+  clips?: ModelClip[];
 }
 
 export const DEFAULT_MATERIAL: ModelMaterial = {
