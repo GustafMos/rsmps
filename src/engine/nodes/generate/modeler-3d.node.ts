@@ -1,0 +1,190 @@
+import { defineNode } from '../../define';
+import { simpleCamera } from '../../lib/gen-camera';
+import { SPIN_AROUND_PARAM, spunRotation } from '../../lib/gen-common';
+import { applyCameraLight, GROUND_PARAMS, LIGHT_FROM_CAMERA_PARAM, PIVOT_PARAMS, pivotedPos } from '../../lib/gen-3d';
+import { withPictureColor } from '../../lib/gen-material';
+import type { ParsedModel } from '../../lib/gen-model';
+import { startMesh, toParsedModel, validMesh, type EditMesh } from '../../lib/mesh-edit';
+import { renderModelData, type ModelDrawParams } from '../../lib/model-render';
+import type { CameraValue } from '../../types';
+
+/**
+ * 3D Modeler: a mesh you build yourself (the hidden `mesh` param, an `EditMesh` of lib/mesh-edit.ts) drawn by the same
+ * rasteriser, cameras and lights as the 3D Object node (lib/model-render.ts). The node only DRAWS `mesh`; the editing happens
+ * in the viewer, which writes a new `mesh` value (see lib/mesh-edit.ts: every edit returns a new mesh) with one setParams call.
+ * "Start from" is only used by the viewer's Start over button, which writes `startMesh(startShape)` into `mesh`.
+ *
+ * COORDINATES. Mesh coordinates are LITERAL (no automatic fitting): a mesh point p is drawn at world = pos + R * objectScale * p,
+ * exactly what `modelerWorldMatrix` returns, so the viewer can put handles on vertices precisely. The default cube is 1 wide,
+ * Object scale 1.1 makes it the same size as the 3D Object node's cube.
+ *
+ * CAMERA for projecting points: the wired camera when there is one, else
+ *   simpleCamera({ ortho: p.cameraType === 'orthographic', fovDeg: p.fov, frameSize: p.scale, x: p.x, y: p.y, width, height })
+ * with the size of the picture this node draws (`modelerCamera` below does exactly that).
+ */
+
+/** Params the drawing needs (the node's params as the render function sees them). */
+export interface ModelerParams extends ModelDrawParams {
+  mesh: unknown;
+  startShape: string;
+  smooth: number;
+  baseColor: readonly number[];
+  rotX: number;
+  rotY: number;
+  rotZ: number;
+  spinX: number;
+  spinY: number;
+  spinZ: number;
+  spinAround?: unknown;
+  pivotX: number;
+  pivotY: number;
+  pivotZ: number;
+}
+
+/** The 16 numbers (column-major 4x4) that place a mesh point in the world: world = pos + R * objectScale * point, with the pivot applied. Same matrix the renderer uses. `phase` = the project's loop phase 0..1 (only matters when a Spin is on). */
+export function modelerWorldMatrix(p: ModelerParams, phase: number): number[] {
+  const spinning = p.spinX !== 0 || p.spinY !== 0 || p.spinZ !== 0;
+  const R = spunRotation(p, spinning ? phase : 0);
+  const pe = pivotedPos(p, R);
+  const s = p.objectScale;
+  // rows of [R * s | t], returned column by column
+  const rows = [0, 1, 2].map((r) => [R[r * 3] * s, R[r * 3 + 1] * s, R[r * 3 + 2] * s, pe[r]]);
+  const out: number[] = [];
+  for (let c = 0; c < 4; c++) {
+    for (let r = 0; r < 3; r++) out.push(rows[r][c]);
+    out.push(c === 3 ? 1 : 0);
+  }
+  return out;
+}
+
+/** The camera the node draws with: the wired one, else its built-in camera, for a picture of `width` x `height`. */
+export function modelerCamera(p: Pick<ModelerParams, 'cameraType' | 'fov' | 'scale' | 'x' | 'y'>, wired: CameraValue | null, width: number, height: number): CameraValue {
+  return wired ?? simpleCamera({ ortho: p.cameraType === 'orthographic', fovDeg: p.fov, frameSize: p.scale, x: p.x, y: p.y, width, height });
+}
+
+/** Does the mesh draw flat (one normal per face)? Auto = flat until Smooth is turned up. */
+export const modelerFlat = (p: { shading: string; smooth: number }): boolean => (p.shading === 'flat' ? true : p.shading === 'smooth' ? false : Math.round(p.smooth) <= 0);
+
+/** Built models by content (derived, immutable data: same mesh + settings, same result). The key object stands for the content in the renderer's GPU cache. */
+const built = new Map<string, { model: ParsedModel; key: object }>();
+const MAX_BUILT = 4;
+
+function modelFor(mesh: EditMesh, smooth: number, flat: boolean): { model: ParsedModel; key: object } {
+  const id = `${smooth}|${flat}|${JSON.stringify(mesh)}`;
+  let hit = built.get(id);
+  if (hit) {
+    built.delete(id);
+  } else {
+    hit = { model: toParsedModel(mesh, { smooth, flat }), key: {} };
+  }
+  built.set(id, hit);
+  while (built.size > MAX_BUILT) built.delete(built.keys().next().value as string);
+  return hit;
+}
+
+const facesOf = (mesh: unknown): number => {
+  const f = (mesh as { f?: unknown } | null)?.f;
+  return Array.isArray(f) ? f.length : 0;
+};
+
+export default defineNode({
+  id: 'modeler-3d',
+  title: '3D Modeler',
+  category: 'generate',
+  description:
+    'Build your own 3D shape: start from a cube, pick faces on the picture and pull them out, inset them or cut them up. Smooth rounds it off. Save it as a .glb or .obj file to use elsewhere. Transparent background.',
+  guide: {
+    does: 'Build your own 3D shape: start from a cube, pick faces on the picture and pull them out, inset them or cut them up. Smooth rounds it off.',
+    steps: [
+      'Tap faces in the picture to select them (tap again to unselect).',
+      'Use the buttons Move, Extrude, Inset, Cut into 4 and Delete, then drag to pull. On a computer the keys G, R, S and E do Move, Turn, Size and Extrude.',
+      'Turn Smooth up to round the shape off. Your edits are kept: set it back to 0 to see the blocky shape.',
+      'In the inspector, press Save as .glb or Save as .obj to use your shape in other programs, or pick another shape in Start from and press Start over.',
+    ],
+    seeAlso: ['object-3d', 'camera'],
+  },
+  keywords: ['model', 'modeling', 'modelling', 'mesh', 'polygon', 'low poly', 'extrude', 'inset', 'subdivide', 'vertex', 'face', 'edge', 'box modeling', '3d', 'sculpt', 'glb', 'obj', 'cube'],
+  inputs: { size: { type: 'image', label: 'Size from' }, camera: { type: 'camera', label: 'Camera' }, material: { type: 'material', label: 'Material' } },
+  outputs: { image: { type: 'image', label: 'Image' } },
+  params: {
+    mesh: { type: 'json', default: startMesh('cube'), label: 'Shape', visibleIf: () => false },
+    startShape: {
+      type: 'enum',
+      default: 'cube',
+      label: 'Start from',
+      options: [
+        { value: 'cube', label: 'Cube' },
+        { value: 'plane', label: 'Plane' },
+        { value: 'cylinder', label: 'Cylinder' },
+        { value: 'sphere', label: 'Sphere' },
+      ],
+    },
+    smooth: { type: 'number', default: 0, min: 0, max: 3, step: 1, integer: true, label: 'Smooth', hint: 'Rounds the shape off. Your edits are kept; set it back to 0 to see the blocky shape.' },
+    shading: {
+      type: 'enum',
+      default: 'auto',
+      label: 'Shading',
+      options: [
+        { value: 'auto', label: 'Auto' },
+        { value: 'flat', label: 'Flat' },
+        { value: 'smooth', label: 'Smooth' },
+      ],
+      hint: 'Auto is flat (crisp facets) while Smooth is 0 and soft once Smooth is turned up.',
+    },
+    baseColor: { type: 'color', default: [0.35, 0.6, 0.95, 1], label: 'Color', perPixel: true, hint: 'Wire a picture here to wrap it around the shape, like a Material color map.' },
+    wireframe: { type: 'bool', default: false, label: 'Show edges', hint: 'Draws the edges of every face on top of the shape.' },
+    wireColor: { type: 'color', default: [0, 0, 0, 0.6], label: 'Edge color', visibleIf: (p) => p.wireframe === true },
+    posX: { type: 'number', default: 0, min: -20, max: 20, step: 0.01, scrubSpan: 8, label: 'Move X', group: 'Object', hint: 'Scene units. Wire a number here to move it.' },
+    posY: { type: 'number', default: 0, min: -20, max: 20, step: 0.01, scrubSpan: 8, label: 'Move Y', hint: 'Up is positive.', group: 'Object' },
+    posZ: { type: 'number', default: 0, min: -20, max: 20, step: 0.01, scrubSpan: 8, label: 'Move Z', hint: 'Away from the camera is positive.', group: 'Object' },
+    objectScale: { type: 'number', default: 1.1, min: 0.01, max: 20, step: 0.01, scrubSpan: 4, label: 'Object scale', group: 'Object', hint: 'The starting cube is 1 wide; 1.1 makes it the same size as the 3D Object cube.' },
+    x: { type: 'number', default: 0.5, min: -0.5, max: 1.5, step: 0.005, unit: 'norm', label: 'Frame X', group: 'Built-in camera', hint: 'Ignored when a Camera is wired in.' },
+    y: { type: 'number', default: 0.5, min: -0.5, max: 1.5, step: 0.005, unit: 'norm', label: 'Frame Y', hint: 'Position in the frame (built-in camera only).', group: 'Built-in camera' },
+    scale: { type: 'number', default: 0.6, min: 0.02, max: 3, step: 0.005, unit: 'norm', label: 'Frame size', group: 'Built-in camera', hint: 'Fraction of the frame’s shorter side. Ignored when a Camera is wired in.' },
+    cameraType: {
+      type: 'enum',
+      default: 'perspective',
+      label: 'Built-in camera',
+      group: 'Built-in camera',
+      options: [
+        { value: 'perspective', label: 'Perspective' },
+        { value: 'orthographic', label: 'Orthographic' },
+      ],
+    },
+    fov: { type: 'number', default: 30, min: 5, max: 90, step: 1, unit: 'deg', label: 'Perspective', group: 'Built-in camera', hint: 'Higher = camera closer, stronger perspective.', visibleIf: (p) => p.cameraType === 'perspective' },
+    rotX: { type: 'number', default: 25, min: -360, max: 360, step: 1, scrubSpan: 360, unit: 'deg', label: 'Rotate X', hint: 'Tilt.', group: 'Rotation' },
+    rotY: { type: 'number', default: 35, min: -360, max: 360, step: 1, scrubSpan: 360, unit: 'deg', label: 'Rotate Y', hint: 'Turn.', group: 'Rotation' },
+    rotZ: { type: 'number', default: 0, min: -360, max: 360, step: 1, scrubSpan: 360, unit: 'deg', label: 'Rotate Z', hint: 'Roll.', group: 'Rotation' },
+    spinX: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin X', group: 'Rotation', hint: 'Whole turns per loop, so it loops exactly.' },
+    spinY: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin Y', group: 'Rotation', hint: 'Whole turns per loop, so it loops exactly.' },
+    spinZ: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin Z', group: 'Rotation', hint: 'Whole turns per loop, so it loops exactly.' },
+    spinAround: SPIN_AROUND_PARAM,
+    ...PIVOT_PARAMS,
+    lightAzimuth: { type: 'number', default: -35, min: -180, max: 180, step: 1, unit: 'deg', label: 'Light azimuth', hint: 'Left to right.', group: 'Lighting' },
+    lightElevation: { type: 'number', default: 40, min: -90, max: 90, step: 1, unit: 'deg', label: 'Light height', group: 'Lighting' },
+    ambient: { type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Ambient light', group: 'Lighting' },
+    specular: { type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Shininess', group: 'Lighting' },
+    gloss: { type: 'number', default: 32, min: 2, max: 256, step: 1, label: 'Highlight focus', group: 'Lighting' },
+    cel: { type: 'bool', default: false, label: 'Cel shading', group: 'Lighting', hint: 'Posterises the light into a few flat bands. Great for pixel art.' },
+    celSteps: { type: 'number', default: 3, min: 2, max: 8, step: 1, integer: true, label: 'Shading bands', group: 'Lighting', visibleIf: (p) => p.cel === true },
+    ...LIGHT_FROM_CAMERA_PARAM,
+    ...GROUND_PARAMS,
+  },
+  summary: (p) => {
+    const n = facesOf(p.mesh);
+    return `${n === 0 ? 'no faces' : n === 1 ? '1 face' : `${n} faces`} · smooth ${p.smooth}`;
+  },
+  async render(ctx) {
+    const p = applyCameraLight(ctx.params, ctx.in.camera);
+    const size = ctx.in.size ?? ctx.canvas;
+    const mesh = validMesh(p.mesh);
+    if (!mesh) throw new Error('This node’s shape could not be read (the saved data is damaged). Pick a shape in Start from and press Start over.');
+    const smooth = Math.min(3, Math.max(0, Math.round(p.smooth)));
+    const src = modelFor(mesh, smooth, modelerFlat({ shading: p.shading, smooth }));
+    const pic = ctx.colorMaps?.baseColor;
+    const mat = withPictureColor(ctx.in.material, pic);
+    // vertex normals do the shading (flat shapes have their own vertices per face); the Color param colours the whole mesh
+    const draw: ModelDrawParams = { ...p, autoFit: false, shading: 'smooth', colorMode: 'override', nearestTexture: false, backFaces: false, baseColor: pic ? [1, 1, 1, p.baseColor[3] ?? 1] : p.baseColor };
+    return { image: await renderModelData(ctx, draw, size, ctx.in.camera, src, null, null, mat) };
+  },
+});

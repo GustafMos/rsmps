@@ -19,6 +19,7 @@
 import { matToQuat, quatToMat } from './colmap';
 import { adjustDir, adjustPoint, type Adjust, type TrackRecord } from './camera-track';
 import type { V3 } from './gen-camera';
+import { writeGlb } from './glb-write';
 import type { Mat3 } from './splat-cloud';
 
 export interface GltfOptions {
@@ -41,8 +42,6 @@ export function gltfCameraQuat(right: V3, up: V3, forward: V3): [number, number,
   const [w, x, y, z] = matToQuat(m);
   return [x, y, z, w];
 }
-
-const pad4 = (n: number) => (n + 3) & ~3;
 
 export function buildGltf(rec: TrackRecord, o: GltfOptions): Uint8Array {
   const a = o.adjust;
@@ -159,25 +158,7 @@ export function buildGltf(rec: TrackRecord, o: GltfOptions): Uint8Array {
     json.bufferViews.pop();
     json.buffers[0].byteLength -= pos.byteLength;
   }
-  const enc = new TextEncoder();
-  const jsonBytes = enc.encode(JSON.stringify(json));
-  const jsonLen = pad4(jsonBytes.length);
-  const binLen = pad4(json.buffers[0].byteLength);
-  const total = 12 + 8 + jsonLen + 8 + binLen;
-  const out = new Uint8Array(total);
-  const dv = new DataView(out.buffer);
-  dv.setUint32(0, 0x46546c67, true); // 'glTF'
-  dv.setUint32(4, 2, true);
-  dv.setUint32(8, total, true);
-  dv.setUint32(12, jsonLen, true);
-  dv.setUint32(16, 0x4e4f534a, true); // 'JSON'
-  out.set(jsonBytes, 20);
-  out.fill(0x20, 20 + jsonBytes.length, 20 + jsonLen); // spaces pad the JSON
-  const b = 20 + jsonLen;
-  dv.setUint32(b, binLen, true);
-  dv.setUint32(b + 4, 0x004e4942, true); // 'BIN\0'
-  out.set(buffer.subarray(0, json.buffers[0].byteLength), b + 8);
-  return out;
+  return writeGlb(json, buffer.subarray(0, json.buffers[0].byteLength));
 }
 
 /** The file name for a node: letters, digits, dots, dashes. */

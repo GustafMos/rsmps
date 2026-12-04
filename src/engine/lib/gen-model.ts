@@ -64,6 +64,8 @@ export interface ParsedModel {
   hasColors: boolean;
   /** Things that were present but ignored (animations, skins ...). */
   notes: string[];
+  /** Optional line list (vertex index pairs) the edge overlay draws instead of the triangle edges (the 3D Modeler shows polygon edges). */
+  wireIndices?: Uint32Array;
 }
 
 export const DEFAULT_MATERIAL: ModelMaterial = {

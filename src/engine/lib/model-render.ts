@@ -35,13 +35,15 @@ interface GpuModel {
   vertex: GPUBuffer;
   index: GPUBuffer;
   wire: GPUBuffer | null;
+  /** Number of indices in `wire` (two per line). */
+  wireCount: number;
 }
 interface CachedModel extends GpuModel {
   device: GPUDevice;
   gpu: NodeGpu;
   bytes: number;
 }
-const gpuData = new Map<ArrayBuffer, CachedModel>();
+const gpuData = new Map<object, CachedModel>();
 const MAX_GPU_MODELS = 3;
 const MAX_GPU_MODEL_BYTES = 384 * 1024 * 1024;
 
@@ -50,7 +52,7 @@ function destroyModel(m: CachedModel): void {
 }
 
 /** Drop the least recently used models until the cache fits (never keep). */
-function trimModels(keep: ArrayBuffer | null): void {
+function trimModels(keep: object | null): void {
   let total = 0;
   for (const m of gpuData.values()) total += m.bytes;
   for (const [k, m] of [...gpuData]) {
@@ -453,7 +455,7 @@ function getMaterialPipelines(device: GPUDevice, m: MaterialValue, base: Pipelin
   return p;
 }
 
-function uploadModel(gpu: NodeGpu, key: ArrayBuffer, m: ParsedModel, wantWire: boolean): GpuModel {
+function uploadModel(gpu: NodeGpu, key: object, m: ParsedModel, wantWire: boolean): GpuModel {
   const device = gpu.device;
   let g = gpuData.get(key);
   if (g && g.device !== device) {
@@ -490,7 +492,7 @@ function uploadModel(gpu: NodeGpu, key: ArrayBuffer, m: ParsedModel, wantWire: b
     const index = gpu.createBuffer({ label: 'model-3d indices', size: Math.max(16, iBytes), usage: GPUBufferUsage.INDEX, mappedAtCreation: true }, 'index-buffer');
     new Uint32Array(index.getMappedRange()).set(m.indices);
     index.unmap();
-    g = { vertex, index, wire: null, device, gpu, bytes: vBytes + iBytes };
+    g = { vertex, index, wire: null, wireCount: 0, device, gpu, bytes: vBytes + iBytes };
     gpuData.set(key, g);
     trimModels(key);
   }
@@ -498,15 +500,19 @@ function uploadModel(gpu: NodeGpu, key: ArrayBuffer, m: ParsedModel, wantWire: b
     if (m.triangleCount > MAX_WIRE_TRIANGLES) {
       throw new Error(`Wireframe is limited to ${MAX_WIRE_TRIANGLES.toLocaleString('en-US')} triangles; this model has ${m.triangleCount.toLocaleString('en-US')}. Turn Wireframe off.`);
     }
-    const edges = new Uint32Array(m.indices.length * 2);
-    for (let t = 0; t < m.indices.length; t += 3) {
-      const [a, b, c] = [m.indices[t], m.indices[t + 1], m.indices[t + 2]];
-      edges.set([a, b, b, c, c, a], t * 2);
+    let edges = m.wireIndices;
+    if (!edges) {
+      edges = new Uint32Array(m.indices.length * 2);
+      for (let t = 0; t < m.indices.length; t += 3) {
+        const [a, b, c] = [m.indices[t], m.indices[t + 1], m.indices[t + 2]];
+        edges.set([a, b, b, c, c, a], t * 2);
+      }
     }
-    const wire = gpu.createBuffer({ label: 'model-3d wire', size: edges.byteLength, usage: GPUBufferUsage.INDEX, mappedAtCreation: true }, 'index-buffer');
+    const wire = gpu.createBuffer({ label: 'model-3d wire', size: Math.max(16, edges.byteLength), usage: GPUBufferUsage.INDEX, mappedAtCreation: true }, 'index-buffer');
     new Uint32Array(wire.getMappedRange()).set(edges);
     wire.unmap();
     g.wire = wire;
+    g.wireCount = edges.length;
     g.bytes += edges.byteLength;
   }
   return g;
@@ -520,8 +526,7 @@ function mat4(m: number[][]): number[] {
 }
 
 /** The params both `object-3d` (shape "Custom model…") and the legacy `model-3d` node feed to `renderModel`. */
-export interface ModelRenderParams extends GroundP {
-  model: string[];
+export interface ModelDrawParams extends GroundP {
   autoFit: boolean;
   posX: number;
   posY: number;
@@ -552,6 +557,17 @@ export interface ModelRenderParams extends GroundP {
   gloss: number;
   cel: boolean;
   celSteps: number;
+}
+
+/** The params `renderModel` needs: the drawing params plus the chosen model files. */
+export interface ModelRenderParams extends ModelDrawParams {
+  model: string[];
+}
+
+/** A model that is already in memory, with a stable object that stands for its content: the CPU / GPU caches are keyed by it (a new object = a new upload; keep the same object while the content is the same). */
+export interface ModelSource {
+  model: ParsedModel;
+  key: object;
 }
 
 /** The slice of the node's RenderCtx that `renderModel` needs (pass the ctx itself so time/item reads stay lazy). */
@@ -609,7 +625,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 /** Add the ground shadow to the finished picture of a model (consumes `image`). */
 async function addGroundShadow(
   ctx: ModelRenderCtx,
-  p: ModelRenderParams,
+  p: ModelDrawParams,
   size: { width: number; height: number; unit?: number },
   image: ImageValue,
   cam: CameraValue,
@@ -650,7 +666,7 @@ async function addGroundShadow(
 }
 
 /** The 24 floats appended to the frame uniform: deform state (all zero = no deform, the vertex shader takes its original path). */
-function deformFrame(deform: { p: DeformP; map: ImageValue | null } | null, p: ModelRenderParams, fit: number, c: number[], ctx: ModelRenderCtx): number[] {
+function deformFrame(deform: { p: DeformP; map: ImageValue | null } | null, p: ModelDrawParams, fit: number, c: number[], ctx: ModelRenderCtx): number[] {
   if (!deform) return new Array(24).fill(0);
   const f = deformFeatures(deform.p, !!deform.map);
   let flags = 0;
@@ -689,18 +705,14 @@ export async function renderModel(
   /** Internal: this render is the light's view for a ground shadow (no ground shadow, no wireframe). */
   lightView = false,
 ): Promise<ImageValue> {
-  const out = ctx.gpu.alloc(size.width, size.height, size.unit ?? 1);
   const device = ctx.gpu.device;
-  const W = out.width;
-  const H = out.height;
-
-  const clearOnly = () => {
+  if (!p.model.length) {
+    const out = ctx.gpu.alloc(size.width, size.height, size.unit ?? 1);
     const enc = device.createCommandEncoder();
     enc.beginRenderPass({ colorAttachments: [{ view: ctx.gpu.view(out.texture), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }] }).end();
     device.queue.submit([enc.finish()]);
     return out;
-  };
-  if (!p.model.length) return clearOnly();
+  }
   const assetId = p.model[ctx.item.index % p.model.length];
   if (!ctx.host.assetBytes) throw new Error('This app build cannot load 3D model files (the host has no assetBytes).');
   const bytes = await ctx.host.assetBytes(assetId);
@@ -716,6 +728,38 @@ export async function renderModel(
     parsed.set(bytes, model);
   }
   if ('error' in model) throw new Error(model.error);
+  return renderModelData(ctx, p, size, camera, { model, key: bytes }, textureOverride, deform, material, lightView);
+}
+
+/**
+ * Render a model that is already in memory (the 3D Modeler builds its mesh from a param). Same drawing as `renderModel`, which
+ * calls this after loading the file. `src.key` stands for the content: the GPU upload is cached by it, so pass the same object
+ * every frame while the mesh is unchanged (and a new one when it changes). An empty model gives a clear frame.
+ */
+export async function renderModelData(
+  ctx: ModelRenderCtx,
+  p: ModelDrawParams,
+  size: { width: number; height: number; unit?: number },
+  camera: CameraValue | null,
+  src: ModelSource,
+  textureOverride: ImageValue | null,
+  deform: { p: DeformP; map: ImageValue | null } | null = null,
+  material: MaterialValue | null = null,
+  /** Internal: this render is the light's view for a ground shadow (no ground shadow, no wireframe). */
+  lightView = false,
+): Promise<ImageValue> {
+  const out = ctx.gpu.alloc(size.width, size.height, size.unit ?? 1);
+  const device = ctx.gpu.device;
+  const W = out.width;
+  const H = out.height;
+  const model = src.model;
+  const bytes = src.key;
+  if (!model.triangleCount) {
+    const enc = device.createCommandEncoder();
+    enc.beginRenderPass({ colorAttachments: [{ view: ctx.gpu.view(out.texture), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }] }).end();
+    device.queue.submit([enc.finish()]);
+    return out;
+  }
 
   if (W > device.limits.maxTextureDimension2D || H > device.limits.maxTextureDimension2D || W * H * 4 * 8 > MAX_MSAA_BYTES) {
     throw new Error(`The output (${W}x${H}) is too large to render a 3D model with anti-aliasing. Use a smaller frame.`);
@@ -840,7 +884,7 @@ export async function renderModel(
     rp.setPipeline(pl.wire);
     rp.setBindGroup(1, matBinds[0]);
     rp.setIndexBuffer(gm.wire, 'uint32');
-    rp.drawIndexed(model.indices.length * 2);
+    rp.drawIndexed(gm.wireCount);
   }
   rp.end();
   device.queue.submit([enc.finish()]);
@@ -852,7 +896,7 @@ export async function renderModel(
     let bottom = Infinity;
     for (const cx of [min[0], max[0]]) for (const cy of [min[1], max[1]]) for (const cz of [min[2], max[2]]) bottom = Math.min(bottom, rows[1][0] * cx + rows[1][1] * cy + rows[1][2] * cz + t[1]);
     const lp = { ...p, groundShadow: false, wireframe: false };
-    return addGroundShadow(ctx, p, { width: W, height: H, unit: size.unit }, out, cam, { bottom, center: centerW, radius: radiusW, light }, (lightCam, side) => renderModel(ctx, lp, { width: side, height: side, unit: 1 }, lightCam, textureOverride, deform, null, true), camera);
+    return addGroundShadow(ctx, p, { width: W, height: H, unit: size.unit }, out, cam, { bottom, center: centerW, radius: radiusW, light }, (lightCam, side) => renderModelData(ctx, lp, { width: side, height: side, unit: 1 }, lightCam, src, textureOverride, deform, null, true), camera);
   }
   return out;
 }
