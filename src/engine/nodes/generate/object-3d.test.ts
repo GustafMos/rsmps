@@ -108,3 +108,12 @@ it('every bevelled shape still renders, and bevel 0 differs from bevel 0.3', asy
     expect(Buffer.from(a.data).equals(Buffer.from(b.data)), shape).toBe(false);
   }
 });
+
+it('plane: a flat square seen from above at an angle is solid in the middle and clear far outside', async () => {
+  for (const rotX of [50, -50]) {
+    const px = await draw({ shape: 'plane', rotX, rotY: 0 });
+    expect(alphaAt(px, 32, 32), `rotX ${rotX}`).toBe(255);
+    expect(alphaAt(px, 2, 2), `rotX ${rotX}`).toBe(0);
+    expect(alphaAt(px, 61, 61), `rotX ${rotX}`).toBe(0);
+  }
+});

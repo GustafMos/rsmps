@@ -26,18 +26,19 @@ export function supportOf(shape: string, d: readonly number[], bevel: number): n
     case 'torus': return 0.68 * h + 0.28;
     case 'pyramid': return Math.max(0.65 * d[1], -0.55 * d[1] + 0.6 * (x + z));
     case 'capsule': return 0.45 * y + 0.5;
+    case 'plane': return 0.95 * (x + z) + 0.004 * y;
     default: return Math.max(x, y, z);
   }
 }
 
-const SHAPES = { cube: 0, sphere: 1, cylinder: 2, cone: 3, torus: 4, pyramid: 5, capsule: 6, octahedron: 7 } as const;
+const SHAPES = { cube: 0, sphere: 1, cylinder: 2, cone: 3, torus: 4, pyramid: 5, capsule: 6, octahedron: 7, plane: 8 } as const;
 
 export default defineNode({
   id: 'object-3d',
   title: '3D Object',
   category: 'generate',
   description:
-    'A lit 3D object that can spin in a perfect loop: a primitive (cube, sphere, cylinder, cone, torus, pyramid, capsule, octahedron) or your own model (choose "Custom model…" in Shape, then add a .glb, .gltf or .obj file). Transparent background.',
+    'A lit 3D object that can spin in a perfect loop: a primitive (cube, sphere, cylinder, cone, torus, pyramid, capsule, octahedron, plane) or your own model (choose "Custom model…" in Shape, then add a .glb, .gltf or .obj file). Transparent background.',
   guide: {
     does: 'A lit 3D object with a transparent background. A camera only affects the objects wired to it, and you can use several cameras.',
     steps: [
@@ -47,7 +48,7 @@ export default defineNode({
     ],
     seeAlso: ['world-ar', 'camera', 'physics'],
   },
-  keywords: ['cube', 'sphere', 'cylinder', 'cone', 'torus', 'donut', 'pyramid', 'capsule', 'octahedron', '3d', 'model', 'spin', 'rotate', 'raymarch', 'cel', 'toon', 'glb', 'gltf', 'obj', 'mesh', 'import', 'upload', 'custom', 'wavefront', 'low poly', 'displace 3d', 'morph', 'melt', 'wobble', 'deform', 'twist', 'bend', 'explode', 'depth', 'material'],
+  keywords: ['cube', 'sphere', 'cylinder', 'cone', 'torus', 'donut', 'pyramid', 'capsule', 'octahedron', 'plane', 'floor', 'ground', 'quad', 'card', '3d', 'model', 'spin', 'rotate', 'raymarch', 'cel', 'toon', 'glb', 'gltf', 'obj', 'mesh', 'import', 'upload', 'custom', 'wavefront', 'low poly', 'displace 3d', 'morph', 'melt', 'wobble', 'deform', 'twist', 'bend', 'explode', 'depth', 'material'],
   inputs: { size: { type: 'image', label: 'Size from' }, camera: { type: 'camera', label: 'Camera' }, displaceMap: { type: 'image', label: 'Displace map' }, material: { type: 'material', label: 'Material' } },
   outputs: { image: { type: 'image', label: 'Image' }, depth: { type: 'image', label: 'Depth' } },
   optionalOutputs: ['depth'],
@@ -65,6 +66,7 @@ export default defineNode({
         { value: 'pyramid', label: 'Pyramid' },
         { value: 'capsule', label: 'Capsule' },
         { value: 'octahedron', label: 'Octahedron' },
+        { value: 'plane', label: 'Plane' },
         { value: 'custom', label: 'Custom model…' },
       ],
     },
@@ -175,7 +177,7 @@ export default defineNode({
     // the lowest point of the rotated object: world y of its local point furthest along -y
     const lowest = ground ? pw[1] - Math.max(0.001, p.objectScale) * supportOf(p.shape, [-R[3], -R[4], -R[5]], p.bevel * 0.55) : 0;
     const uniforms = {
-      ...(ground ? groundUniforms(p, cam, { bottom: lowest, center: pw, radius: Math.max(0.001, p.objectScale) * (hasDf ? 1.2 + deformGrow(dp) : 1), opacity: materialShadowFactor(mat) }) : {}),
+      ...(ground ? groundUniforms(p, cam, { bottom: lowest, center: pw, radius: Math.max(0.001, p.objectScale) * (hasDf ? 1.2 + deformGrow(dp) : p.shape === 'plane' ? 1.4 : 1), opacity: materialShadowFactor(mat) }) : {}),
       ...(mat ? materialUniforms(mat) : {}),
       ...(hasDf ? { ...deformUniforms(dp, phase), dfGrow: deformGrow(dp), dfStepK: (deformStepScale(dp) * 0.8) / 0.9 } : {}),
         shape: SHAPES[p.shape as keyof typeof SHAPES] ?? 0,
@@ -253,6 +255,7 @@ fn mapObj(p: vec3f) -> f32 {
   if (k == 4) { return length(vec2f(length(p.xz) - 0.68, p.y)) - 0.28; }
   if (k == 5) { return sdPyramid(p, min(u.bevel, 0.3)); }
   if (k == 6) { return length(vec3f(p.x, p.y - clamp(p.y, -0.45, 0.45), p.z)) - 0.5; }
+  if (k == 8) { return sdBox(p, vec3f(0.95, 0.004, 0.95), 0.0); }
   let r = min(u.bevel, 0.5);
   return sdOcta(p, 1.0 - 1.7320508 * r) - r;
 }
@@ -276,7 +279,9 @@ var<private> gA: f32;` : ''}
 fn trace(ro: vec3f, rd: vec3f) -> f32 {
   // bounding sphere around the object: cheap reject, and a tight start/end for the march
   let bc = u.objPos - ro;
-  let br = ${hasDf ? '(1.2 + u.dfGrow) * u.objScale' : '1.2 * u.objScale'};
+  // the plane's corners reach 0.95 * sqrt(2) = 1.34 from the middle, so it gets a larger bounding sphere
+  let br0 = select(1.2, 1.4, i32(u.shape) == 8);
+  let br = ${hasDf ? '(br0 + u.dfGrow) * u.objScale' : 'br0 * u.objScale'};
   let tca = dot(bc, rd);
   let d2 = dot(bc, bc) - tca * tca;
   if (d2 > br * br) { return -1.0; }

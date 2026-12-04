@@ -132,6 +132,7 @@ describe('collider mapping', () => {
     expect(c({ shape: 'capsule' }).spec.shape).toBe('capsule');
     for (const s of ['cone', 'pyramid', 'torus']) expect(c({ shape: s }).spec.shape, s).toBe('box');
     expect(c({ shape: 'octahedron' }).spec.shape).toBe('sphere');
+    expect(c({ shape: 'plane' }).spec).toEqual({ shape: 'box', size: [1.9, 0.02, 1.9] });
     const custom = c({ shape: 'custom' });
     expect(custom.spec.shape).toBe('box');
     expect(custom.note).toMatch(/model/);
