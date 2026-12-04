@@ -1,5 +1,5 @@
 import { defineNode } from '../../define';
-import { rgba } from '../../lib/gen-common';
+import { colorSources } from '../../lib/color-source';
 
 const KINDS = { rectangle: 0, ellipse: 1, polygon: 2, star: 3, line: 4, ring: 5 } as const;
 
@@ -35,8 +35,8 @@ export default defineNode({
     sides: { type: 'number', default: 5, min: 3, max: 24, step: 1, integer: true, label: 'Sides / points', group: 'Shape', visibleIf: (p) => p.kind === 'polygon' || p.kind === 'star' },
     sharpness: { type: 'number', default: 0.55, min: 0, max: 1, step: 0.01, label: 'Point sharpness', group: 'Shape', visibleIf: (p) => p.kind === 'star' },
     thickness: { type: 'number', default: 24, min: 0, max: 1000, unit: 'px', label: 'Thickness', group: 'Shape', hint: 'Ring thickness or line thickness.', visibleIf: (p) => p.kind === 'ring' || p.kind === 'line' },
-    fill: { type: 'color', default: [1, 0.55, 0.25, 1], label: 'Fill color', group: 'Look' },
-    stroke: { type: 'color', default: [1, 1, 1, 1], label: 'Outline color', group: 'Look' },
+    fill: { type: 'color', default: [1, 0.55, 0.25, 1], label: 'Fill color', group: 'Look', perPixel: true },
+    stroke: { type: 'color', default: [1, 1, 1, 1], label: 'Outline color', group: 'Look', perPixel: true },
     strokeWidth: { type: 'number', default: 0, min: 0, max: 500, unit: 'px', label: 'Outline width', group: 'Look', hint: 'Centerd on the shape edge. 0 = no outline.' },
     soft: { type: 'number', default: 0, min: 0, max: 500, unit: 'px', label: 'Soft edge', group: 'Look', hint: '0 = a crisp 1px antialiased edge.' },
   },
@@ -44,10 +44,13 @@ export default defineNode({
   render(ctx) {
     const p = ctx.params;
     const size = ctx.in.size ?? ctx.canvas;
+    const cs = colorSources(ctx, ['fill', 'stroke']);
     const image = ctx.gpu.pass({
       label: 'shape',
       size,
+      textures: cs.textures,
       uniforms: {
+        ...cs.uniforms,
         kind: KINDS[p.kind as keyof typeof KINDS] ?? 0,
         pos: [p.x, p.y],
         dim: [Math.max(0, p.width), Math.max(0, p.height)],
@@ -58,10 +61,8 @@ export default defineNode({
         thick: p.thickness,
         sw: p.strokeWidth,
         soft: p.soft,
-        fillC: rgba(p.fill),
-        strokeC: rgba(p.stroke),
       },
-      wgsl: /* wgsl */ `
+      wgsl: cs.wgsl + /* wgsl */ `
 fn sdEllipse(p: vec2f, b: vec2f) -> f32 {
   let k0 = length(p / b);
   let k1 = length(p / (b * b));
@@ -119,12 +120,14 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     d = abs(sdEllipse(p, b) + u.thick * 0.5) - u.thick * 0.5;
   }
   let w = max(1.0, u.soft);
-  let fillCov = cov(d, w) * u.fillC.a;
-  let fillCol = vec4f(u.fillC.rgb * fillCov, fillCov);
+  let fillC = fill_at(uv);
+  let fillCov = cov(d, w) * fillC.a;
+  let fillCol = vec4f(fillC.rgb * fillCov, fillCov);
   var out = fillCol;
   if (u.sw > 0.0) {
-    let sc = cov(abs(d) - u.sw * 0.5, w) * u.strokeC.a;
-    out = vec4f(u.strokeC.rgb * sc, sc) + fillCol * (1.0 - sc);
+    let strokeC = stroke_at(uv);
+    let sc = cov(abs(d) - u.sw * 0.5, w) * strokeC.a;
+    out = vec4f(strokeC.rgb * sc, sc) + fillCol * (1.0 - sc);
   }
   return out;
 }`,

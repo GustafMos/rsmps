@@ -275,6 +275,16 @@ where cache nodes go to bake a whole group.
 
 ## Pending rules (to be numbered)
 
+- **Pictures and colors are interchangeable.** `canConnect` allows `image -> color`, `mask -> color` and `color -> image`. (1) A color PARAM declared `perPixel: true`
+  reads a wired picture pixel by pixel: the engine puts it in `ctx.colorMaps[key]` (a mask arrives as an image) and `ctx.params[key]` stays the node's own swatch. Use `colorSources(ctx, keys)`
+  from `lib/color-source.ts`: spread its `uniforms`/`textures` into `ctx.gpu.pass` and prepend its `wgsl`; the shader then calls `<key>_at(uv)` (straight sRGB rgba) where it used `u.<key>`. The picture is stretched
+  over the node's output frame and sampled with `sampleCrisp`. The WGSL differs only by which keys are wired. (2) Every other color slot (a color param without `perPixel`, a real `color` input such as
+  Separate Color) gets the picture's AVERAGE color (straight RGBA, alpha averaged, premultiplied average then un-premultiplied) from one 16x16 GPU reduction, kept per upstream result key + port in a
+  256-entry LRU on the Engine (`Engine.colorReductions` counts reductions), so a still picture is reduced once. The picture's identity is part of the node's key. (3) A `color` wire into an `image` input
+  (normal, multi or lazy / `ctx.pull`) arrives as a flat canvas-size picture, exactly Solid Color's output with nothing wired into Size from; it is made inside the consumer's GPU scope, so nothing is created when
+  the color goes into a color slot. Solid Color is hidden (folded into the Color node, `math/color`, category Generate); old projects are unchanged. (4) New nodes with color params should use `colorSources`
+  and set `perPixel: true`. 3D nodes: a wired picture is not read per pixel on screen; it wraps the object like the Material's Color map (not migrated yet).
+
 - **`ctx.pull(input, { proxy })` evaluates an input at another resolution.** `proxy` is ABSOLUTE (a factor of the full frame, the same number as `EvalRequest.proxy`; clamped to 0.05..1),
   not relative to `ctx.proxy`; it can be combined with `seconds`. The engine makes a sub-scope of the same evaluation with that proxy: canvas size (`proxySize` in `lib/proxy-size.ts`, the ONE
   rounding rule shared with the player's `scaleSize`), unit, source decoding and the structural-signature memo follow it; the node memo is per proxy and shared by every pull at that factor in the

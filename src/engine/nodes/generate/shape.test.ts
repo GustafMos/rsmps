@@ -100,3 +100,17 @@ it('lengths scale with unit', async () => {
   expect(pb.at(64, 64)).toEqual(pa.at(32, 32));
   expect(Math.abs(pb.at(32, 70)[2] - pa.at(16, 35)[2])).toBeLessThan(30);
 });
+
+it('pictures wired into Fill color and Outline color paint the shape pixel by pixel', async () => {
+  const t = await harness();
+  const pic = t.fromFn(32, 32, (x) => (x < 16 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+  const out = await t.run('shape', { kind: 'rectangle', width: 3, height: 3, cornerRadius: 0 }, { size: t.solid(32, 32, [0, 0, 0, 255]), fill: pic });
+  const px = await t.pixels(out.image as never);
+  expect(px.at(4, 16).slice(0, 3)).toEqual([255, 0, 0]);
+  expect(px.at(28, 16).slice(0, 3)).toEqual([0, 0, 255]);
+  // outline: a rectangle outlined all over (fill transparent) shows the outline picture
+  const ring = await t.run('shape', { kind: 'rectangle', width: 3, height: 3, cornerRadius: 0, fill: [0, 0, 0, 0], strokeWidth: 400 }, { size: t.solid(32, 32, [0, 0, 0, 255]), stroke: pic });
+  const rp = await t.pixels(ring.image as never);
+  expect(rp.at(4, 16).slice(0, 3)).toEqual([255, 0, 0]);
+  expect(rp.at(28, 16).slice(0, 3)).toEqual([0, 0, 255]);
+});
