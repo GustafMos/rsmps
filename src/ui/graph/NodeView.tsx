@@ -21,6 +21,7 @@ import { LayerList } from './LayerList';
 import { FamilySelect } from '../components/FamilySelect';
 import { missingCapabilities } from '../lib/requirements';
 import { PhoneChip, hasSessionParam } from '../inspector/PhonePanel';
+import { CROWD_NODE, CrowdChip } from '../inspector/CrowdPanel';
 import { frameSize, hasFrameParams } from '../viewer/FrameControl';
 import { useKeyboardTarget } from '../playKeys';
 import { LAYER_H, inboundSignature, multiCounts, wiredIoOf, layoutNode, parsePortSignature, portSignature, HEAD_H, ROW_H, SUMMARY_H, type ParamRow, type Row , isParamPort } from '../lib/layout';
@@ -240,7 +241,8 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
         : layout.rows.map((row, i) => <RowView key={i} row={row} node={node} wired={wired} />)}
 
       {!node.collapsed && hasSessionParam(def) && layout.summaryY !== null && <div style={{ position: 'absolute', left: 0, right: 0, top: layout.summaryY, height: SUMMARY_H }}><PhoneChip node={node} /></div>}
-      {!node.collapsed && summary && layout.summaryY !== null && !hasSessionParam(def) && (
+      {!node.collapsed && node.type === CROWD_NODE && layout.summaryY !== null && <div style={{ position: 'absolute', left: 0, right: 0, top: layout.summaryY, height: SUMMARY_H }}><CrowdChip node={node} /></div>}
+      {!node.collapsed && summary && layout.summaryY !== null && !hasSessionParam(def) && node.type !== CROWD_NODE && (
         <div className="rs-node__summary" style={{ top: layout.summaryY, height: SUMMARY_H }} title={summary}>
           {frameTxt ? `${frameTxt} · ${summary}` : summary}
         </div>

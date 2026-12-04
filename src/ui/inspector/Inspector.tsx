@@ -33,6 +33,7 @@ import { useApp, useDef, useEd, usePlayer } from '../store/context';
 import { bakeSelection } from '../store/bake';
 import { AssetsEditor, CodeEditor, JsonEditor, PaletteEditor } from './editors';
 import { CopyCode, PhonePanel, hasSessionParam } from './PhonePanel';
+import { CROWD_NODE, CrowdPanel } from './CrowdPanel';
 import { PhoneMotionPanel } from './PhoneMotionPanel';
 import { WorldArPanel } from './WorldArPanel';
 import { ScanPanel } from './ScanPanel';
@@ -258,6 +259,7 @@ function NodePanel({ id }: { id: string }) {
       {node.type === 'shape-dither' && <ShapeDitherPanel node={node} wired={new Set(wired.keys())} />}
       {isSplatExportNode(node.type) && <SplatExportPanel node={node} />}
       {hasSessionParam(def) && !missing.length && node.params.device !== 'this' && <PhonePanel node={node} link={node.type === 'phone-link'} />}
+      {node.type === CROWD_NODE && !missing.length && <CrowdPanel node={node} />}
       {(node.type === 'phone-motion' || node.type === 'phone-link' || node.type === 'ar-camera') && !missing.length && <PhoneMotionPanel node={node} />}
       {node.type === 'camera' && <CameraObjects node={node} title="Objects of this camera" empty="No 3D objects yet. Add a 3D Object and tick it here: a camera only affects the objects wired to it." />}
       {node.type === 'world-ar' && <WorldArPanel node={node} fullId={fullId} />}

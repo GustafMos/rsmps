@@ -1,0 +1,32 @@
+name = "rsmps-crowd"
+main = "src/worker.ts"
+compatibility_date = "2025-09-01"
+
+# The phone page (built with: npx vite build --config vite.crowd.config.ts, from the repo root).
+# The Worker answers /api/* and /j/* itself; everything else (the page's scripts and styles) is served straight from this folder.
+[assets]
+directory = "../dist-crowd"
+binding = "ASSETS"
+run_worker_first = ["/api/*", "/j/*"]
+html_handling = "none"
+
+# One Durable Object per room. SQLite-backed storage is the only kind the free plan allows.
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "CrowdRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["CrowdRoom"]
+
+# Optional secrets for phones on mobile networks (see README): TURN_KEY_ID, TURN_KEY_API_TOKEN
+
+# Making rooms is limited per visitor address (about 10 a minute, counted per Cloudflare location). Needs Wrangler 4.36 or newer;
+# without this binding the Worker simply does not limit.
+[[ratelimits]]
+name = "ROOM_LIMIT"
+namespace_id = "1001"
+
+  [ratelimits.simple]
+  limit = 10
+  period = 60

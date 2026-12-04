@@ -11,7 +11,7 @@ import { useApp } from '../store/context';
 /** Shape-based: a hidden string param called `session` marks a node that links to a phone. */
 export function hasSessionParam(def: AnyNodeDef | undefined): boolean {
   const p = def && (def.params as Record<string, ParamDef>).session;
-  return !!p && p.type === 'string';
+  return !!p && p.type === 'string' && def.id !== 'crowd-cameras'; // Crowd Cameras has its own panel and chip
 }
 
 const LABEL: Record<PhoneState, string> = { waiting: 'Waiting for phone', connected: 'Phone connected', disconnected: 'Phone disconnected', expired: 'Code expired' };
