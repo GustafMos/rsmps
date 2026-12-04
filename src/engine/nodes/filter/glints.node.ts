@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { colorSources } from '../../lib/color-source';
 
 /** Reach of the three streak passes in steps: 3 taps a side, spaced 1, 4 and 16 steps. */
 const REACH = 3 * (1 + 4 + 16);
@@ -31,7 +32,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let b = textureSampleLevel(base, smpNearest, uv, 0.0);
   let g = streak(uv) * u.gain;
   let a = max(b.a, min(g.a, 1.0));
-  return vec4f(min(b.rgb + g.rgb * u.tint.rgb, vec3f(a)), a);
+  return vec4f(min(b.rgb + g.rgb * tint_at(uv).rgb, vec3f(a)), a);
 }`;
 
 export default defineNode({
@@ -50,7 +51,7 @@ export default defineNode({
     length: { type: 'number', default: 80, min: 2, max: 600, step: 1, unit: 'px', label: 'Length' },
     angle: { type: 'number', default: 30, min: -180, max: 180, step: 1, unit: 'deg', label: 'Angle' },
     intensity: { type: 'number', default: 1, min: 0, max: 8, step: 0.01, label: 'Intensity' },
-    tint: { type: 'color', default: [1, 1, 1, 1], label: 'Ray color' },
+    tint: { type: 'color', default: [1, 1, 1, 1], label: 'Ray color', perPixel: true },
     only: { type: 'bool', default: false, label: 'Rays only', hint: 'Shows the rays without the picture, to blend them yourself.' },
   },
   summary: (p) => `${p.points} points · ${p.length} px`,
@@ -66,13 +67,14 @@ export default defineNode({
     const fade = Math.pow(0.04, 1 / REACH);
     // a ray spreads the light of a point over its length; this brings a small highlight back to a visible level
     const gain = p.intensity * 1.5 * Math.sqrt(Math.max(1, p.length));
+    const cs = colorSources(ctx, ['tint']);
     let image = p.only ? ctx.gpu.pass({ label: 'glints-empty', size: src, textures: { src }, uniforms: { threshold: 2, knee, keep: 0 }, wgsl: BRIGHT_WGSL }) : src;
     for (let i = 0; i < lines; i++) {
       const a = (p.angle * Math.PI) / 180 + (i * Math.PI) / lines;
       const dir = [Math.cos(a), Math.sin(a)];
       let s = bright;
       for (const spacing of [1, 4]) s = ctx.gpu.pass({ label: 'glints-streak', size: src, textures: { src: s }, uniforms: { dir, step, fade, spacing }, wgsl: STREAK_WGSL });
-      image = ctx.gpu.pass({ label: 'glints-add', size: src, textures: { src: s, base: image }, uniforms: { dir, step, fade, spacing: 16, gain, tint: p.tint }, wgsl: STREAK_ADD_WGSL });
+      image = ctx.gpu.pass({ label: 'glints-add', size: src, textures: { src: s, base: image, ...cs.textures }, uniforms: { ...cs.uniforms, dir, step, fade, spacing: 16, gain }, wgsl: cs.wgsl + STREAK_ADD_WGSL });
     }
     return { image };
   },

@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { colorSources } from '../../lib/color-source';
 import type { ParamDef } from '../../types';
 import { assignEffects, type GiveMode } from '../../lib/region-fx-assign';
 import { areaOf, validRegions } from '../../lib/track-core';
@@ -118,14 +119,14 @@ fn builtinFx(kind: i32, amt: f32, col: vec4f, org: vec4f, uv: vec2f, px: vec2f) 
  * WGSL for one variant. `fxIdx` lists the effect pictures that are wired (0..3); `matte` = a shape mask is wired.
  * Regions are drawn largest first, so the smallest region has the last word where regions overlap.
  */
-function shader(kind: 'image' | 'mask', fxIdx: number[], matte: boolean): string {
+function shader(kind: 'image' | 'mask', fxIdx: number[], matte: boolean, csWgsl = ''): string {
   // A wired effect is laid OVER the original picture, so its see-through parts show the picture (premultiplied over).
   const sampleFx = (k: number) => `over(sampleCrisp(fx${k + 1}, uv, vec2f(textureDimensions(fx${k + 1})) / u.size), org)`;
   const L = ['x', 'y', 'z', 'w'];
   const branches = [0, 1, 2, 3]
-    .map((k) => `  if (k == ${k}) { return ${fxIdx.includes(k) ? sampleFx(k) : `builtinFx(i32(u.bk.${L[k]}), u.ba.${L[k]}, u.bc${k}, org, uv, px)`}; }`)
+    .map((k) => `  if (k == ${k}) { return ${fxIdx.includes(k) ? sampleFx(k) : `builtinFx(i32(u.bk.${L[k]}), u.ba.${L[k]}, col${EFFECTS[k]}_at(uv), org, uv, px)`}; }`)
     .join('\n');
-  const head = /* wgsl */ `
+  const head = csWgsl + /* wgsl */ `
 ${REGION_WGSL}
 fn regCov(i: i32, px: vec2f, uv: vec2f) -> f32 {
   let b = regBox(i) * vec4f(u.size, u.size);
@@ -221,6 +222,7 @@ function slotParams(): Record<string, ParamDef> {
       type: 'color',
       default: [1, 0.45, 0.15, 1],
       label: `${L} color`,
+      perPixel: true,
       visibleIf: (p) => shown(p) && COLOR_FX(p[`fx${L}`]),
     } as ParamDef;
   });
@@ -332,21 +334,19 @@ export default defineNode({
       first: active.indexOf(true),
       bk: builtin as [number, number, number, number],
       ba: [p.amtA, p.amtB, p.amtC, p.amtD] as [number, number, number, number],
-      bc0: p.colA as [number, number, number, number],
-      bc1: p.colB as [number, number, number, number],
-      bc2: p.colC as [number, number, number, number],
-      bc3: p.colD as [number, number, number, number],
     };
     const matteTex = matte ? { matte } : {};
     const fxTex: Record<string, typeof img> = {};
     for (const k of fxIdx) fxTex[`fx${k + 1}`] = fxs[k]!;
 
+    // only the effects that are not a wired picture use a color
+    const cs = colorSources(ctx, [0, 1, 2, 3].filter((k) => !wiredPic[k]).map((k) => `col${EFFECTS[k]}`));
     const image = ctx.gpu.pass({
       label: 'region-fx',
       size: img,
-      textures: { src: img, regs, ...fxTex, ...matteTex },
-      uniforms,
-      wgsl: shader('image', fxIdx, !!matte),
+      textures: { src: img, regs, ...fxTex, ...matteTex, ...cs.textures },
+      uniforms: { ...uniforms, ...cs.uniforms },
+      wgsl: shader('image', fxIdx, !!matte, cs.wgsl),
     });
     const out: Record<string, unknown> = { image };
     if (ctx.wants('mask')) {

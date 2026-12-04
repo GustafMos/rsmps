@@ -1,7 +1,7 @@
 import { defineNode } from '../../define';
 import { cameraBasis, PROJECTION_ID, simpleCamera } from '../../lib/gen-camera';
 import { applyCameraLight, GROUND_PARAMS, GROUND_WGSL, groundOn, groundUniforms, LIGHT_FROM_CAMERA_PARAM, PIVOT_PARAMS, pivotedPos, RAY_WGSL } from '../../lib/gen-3d';
-import { materialKey, materialShadowFactor, materialTextures, materialUniforms, materialWgsl } from '../../lib/gen-material';
+import { withPictureColor, materialKey, materialShadowFactor, materialTextures, materialUniforms, materialWgsl } from '../../lib/gen-material';
 import { DEFORM_PARAMS, deformAnimated, deformFeatures, deformGrow, deformUniforms, deformWgsl, deformStepScale, deformAny, type DeformP } from '../../lib/gen-deform';
 import { SPIN_AROUND_PARAM, spunRotation, rgba, rotationZYX } from '../../lib/gen-common';
 import { modelFilesSummary, modelNameSuffix, renderModel } from '../../lib/model-render';
@@ -78,7 +78,7 @@ export default defineNode({
       hint: 'A .glb, .gltf or .obj file (up to 2 million triangles; not Draco/meshopt-compressed, not multi-file .gltf). With several files, each batch item uses its own.',
       visibleIf: (p) => p.shape === 'custom',
     },
-    baseColor: { type: 'color', default: [0.35, 0.6, 0.95, 1], label: 'Color', visibleIf: (p) => p.shape !== 'custom' || p.colorMode !== 'model' },
+    baseColor: { type: 'color', default: [0.35, 0.6, 0.95, 1], label: 'Color', perPixel: true, hint: 'Wire a picture to wrap it around the object like a Material color map (the object\'s own UVs, otherwise projected from three sides). A Material that has its own Color map wins.', visibleIf: (p) => p.shape !== 'custom' || p.colorMode !== 'model' },
     colorMode: {
       type: 'enum',
       default: 'model',
@@ -151,7 +151,8 @@ export default defineNode({
   async render(ctx) {
     const p = applyCameraLight(ctx.params, ctx.in.camera);
     const size = ctx.in.size ?? ctx.canvas;
-    const mat = ctx.in.material;
+    const pic = p.shape === 'custom' && p.colorMode === 'model' ? null : ctx.colorMaps?.baseColor;
+    const mat = withPictureColor(ctx.in.material, pic);
     const dp = p as unknown as DeformP;
     const feat = deformFeatures(dp, !!ctx.in.displaceMap);
     const hasDf = deformAny(feat);
@@ -159,7 +160,7 @@ export default defineNode({
       // Same renderer as the legacy 3D Model node (lib/model-render.ts): imported mesh, same camera and lighting params.
       // Deform runs in its vertex shader. The depth output is not produced for custom models (rasterised, no ray distance).
       // A wired Material is applied in the rasteriser's fragment stage (the model's own UVs when it has them, triplanar otherwise).
-      return { image: await renderModel(ctx, p, size, ctx.in.camera, null, hasDf ? { p: dp, map: feat.map ? ctx.in.displaceMap : null } : null, mat), depth: null };
+      return { image: await renderModel(ctx, pic ? { ...p, baseColor: [1, 1, 1, p.baseColor[3] ?? 1] } : p, size, ctx.in.camera, null, hasDf ? { p: dp, map: feat.map ? ctx.in.displaceMap : null } : null, mat), depth: null };
     }
     const spinning = p.spinX !== 0 || p.spinY !== 0 || p.spinZ !== 0;
     const phase = spinning || deformAnimated(dp) ? ctx.time.phase : 0;

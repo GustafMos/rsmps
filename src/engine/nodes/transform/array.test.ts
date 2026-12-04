@@ -203,4 +203,14 @@ describe('array', () => {
     expect(def.summary!(p, undefined, { loop: true, frames: 24, fps: 8 })).toContain('scroll X 1 → 3 to loop');
     expect(def.summary!(p, undefined, { loop: false, frames: 24, fps: 8 })).not.toContain('to loop');
   });
+
+  it('pictures wired into the per-copy colors are read pixel by pixel on screen', async () => {
+    const t = await harness();
+    const pic = t.fromFn(32, 16, (x) => (x < 16 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+    const out = await t.pixels(
+      (await t.run('array', { mode: 'grid', columns: 2, rows: 1, spacing: [0, 0], outputSize: 'input', tintMode: 'fill' }, { image: t.solid(32, 16, [10, 10, 10, 255]), tintA: pic, tintB: pic })).image as never,
+    );
+    expect(near(out.at(4, 8), [255, 0, 0, 255])).toBe(true);
+    expect(near(out.at(28, 8), [0, 0, 255, 255])).toBe(true);
+  });
 });

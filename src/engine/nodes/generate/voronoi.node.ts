@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
-import { GEN_HASH_WGSL, GEN_PALETTE_WGSL, genPaletteTexture, rgba } from '../../lib/gen-common';
+import { colorSources } from '../../lib/color-source';
+import { GEN_HASH_WGSL, GEN_PALETTE_WGSL, genPaletteTexture } from '../../lib/gen-common';
 
 const MODES = { cells: 0, crackle: 1, distance: 2 } as const;
 
@@ -35,8 +36,8 @@ export default defineNode({
       ],
       visibleIf: (p) => p.mode === 'cells',
     },
-    colorA: { type: 'color', default: [0.96, 0.94, 0.88, 1], label: 'Cell color', visibleIf: (p) => p.mode !== 'cells' },
-    colorB: { type: 'color', default: [0.08, 0.08, 0.14, 1], label: 'Line color' },
+    colorA: { type: 'color', default: [0.96, 0.94, 0.88, 1], label: 'Cell color', perPixel: true, visibleIf: (p) => p.mode !== 'cells' },
+    colorB: { type: 'color', default: [0.08, 0.08, 0.14, 1], label: 'Line color', perPixel: true },
     lineWidth: { type: 'number', default: 3, min: 0, max: 200, unit: 'px', label: 'Line width', visibleIf: (p) => p.mode !== 'distance' },
     motion: { type: 'number', default: 0.4, min: 0, max: 1, step: 0.01, label: 'Motion', group: 'Animation', hint: 'How far each cell center wanders. 0 = still.' },
     cycles: { type: 'number', default: 0, min: 0, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Cycles per loop', group: 'Animation', hint: 'Whole laps per loop so it repeats exactly.' },
@@ -49,11 +50,13 @@ export default defineNode({
     const animated = p.motion > 0 && p.cycles > 0;
     const phase = animated ? ctx.time.phase : 0;
     const pal = genPaletteTexture(ctx.gpu, p.colors);
+    const cs = colorSources(ctx, ['colorA', 'colorB']);
     const image = ctx.gpu.pass({
       label: 'voronoi',
       size,
-      textures: { pal: pal.texture },
+      textures: { pal: pal.texture, ...cs.textures },
       uniforms: {
+        ...cs.uniforms,
         palN: pal.count,
         mode: MODES[p.mode as keyof typeof MODES] ?? 0,
         cell: Math.max(2, p.scale),
@@ -62,10 +65,8 @@ export default defineNode({
         turn: phase * p.cycles, // whole laps at phase 1
         seed: p.seed,
         lw: p.lineWidth,
-        a: rgba(p.colorA),
-        b: rgba(p.colorB),
       },
-      wgsl: /* wgsl */ `
+      wgsl: cs.wgsl + /* wgsl */ `
 ${GEN_HASH_WGSL}
 ${GEN_PALETTE_WGSL}
 fn site(cell: vec2f) -> vec2f {
@@ -104,13 +105,13 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   if (mode == 0) {
     let id = ip + mg;
     let h = rnd4(i32(id.x), i32(id.y), i32(u.seed) + 77).x;
-    col = mix(vec4f(palAt(h), 1.0), u.b, line * u.b.a);
+    col = mix(vec4f(palAt(h), 1.0), colorB_at(uv), line * colorB_at(uv).a);
     return premul(col);
   } else if (mode == 1) {
-    return mix(premul(u.a), premul(u.b), line);
+    return mix(premul(colorA_at(uv)), premul(colorB_at(uv)), line);
   }
   let t = clamp(sqrt(md) * 1.4, 0.0, 1.0);
-  return premul(mix(u.b, u.a, t));
+  return premul(mix(colorB_at(uv), colorA_at(uv), t));
 }`,
     });
     return { image };

@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { colorSources } from '../../lib/color-source';
 import { defineAudio } from '../../audio/types';
 import { dbToLin } from '../../audio/dsp';
 
@@ -46,9 +47,9 @@ export default defineNode({
     glow: { type: 'number', default: 0.6, min: 0, max: 2, step: 0.01, label: 'Glow' },
     glowSize: { type: 'number', default: 14, min: 1, max: 120, step: 1, unit: 'px', label: 'Glow size' },
     pixels: { type: 'number', default: 0, min: 0, max: 64, step: 1, unit: 'px', label: 'Pixel size', artPixel: true, hint: 'Above 0 the line is drawn in blocks, like a small low-resolution screen. Wire Pixelate\'s Pixel size in, or pick it under Same pixel size as..., to line up with other pixel effects.' },
-    color: { type: 'color', default: [0.82, 0.88, 1, 1], label: 'Line color' },
-    glowColor: { type: 'color', default: [0.25, 0.45, 1, 1], label: 'Glow color' },
-    background: { type: 'color', default: [0, 0, 0, 1], label: 'Background', hint: 'Lower its alpha to put the scope over another picture.' },
+    color: { type: 'color', default: [0.82, 0.88, 1, 1], label: 'Line color', perPixel: true },
+    glowColor: { type: 'color', default: [0.25, 0.45, 1, 1], label: 'Glow color', perPixel: true },
+    background: { type: 'color', default: [0, 0, 0, 1], label: 'Background', perPixel: true, hint: 'Lower its alpha to put the scope over another picture.' },
   },
   summary: (p) => `${p.style} · ${p.window} ms`,
   audio: defineAudio({
@@ -99,11 +100,13 @@ export default defineNode({
     const along = down ? size.height : size.width;
     // how many neighbouring pieces of the line a pixel can be near: the glow radius, in points
     const reach = Math.min(24, Math.ceil(((p.glow > 0 ? p.glowSize * 3 : 0) + p.thickness + p.pixels) / Math.max(1, along / (SCOPE_POINTS - 1))) + 1);
+    const cs = colorSources(ctx, ['color', 'glowColor', 'background']);
     const image = ctx.gpu.pass({
       label: 'oscilloscope',
       size,
-      textures: { wave },
+      textures: { wave, ...cs.textures },
       uniforms: {
+        ...cs.uniforms,
         n: SCOPE_POINTS,
         down,
         style: p.style === 'filled' ? 1 : p.style === 'mirror' ? 2 : p.style === 'dots' ? 3 : 0,
@@ -112,11 +115,8 @@ export default defineNode({
         glowSize: Math.max(0.5, p.glowSize),
         cell: p.pixels,
         reach,
-        color: p.color,
-        glowColor: p.glowColor,
-        bg: p.background,
       },
-      wgsl: /* wgsl */ `
+      wgsl: cs.wgsl + /* wgsl */ `
 fn wv(i: i32) -> f32 { return textureLoad(wave, vec2i(clamp(i, 0, i32(u.n) - 1), 0), 0).r; }
 // position of point i in pixels: along the screen, and up or down from the middle by its value
 fn pt(i: i32, sz: vec2f) -> vec2f { return vec2f(f32(i) / (u.n - 1.0) * sz.x, (0.5 - 0.46 * wv(i)) * sz.y); }
@@ -159,10 +159,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     if (u.style < 1.5 && (q.y - mid) * (y - mid) < 0.0) { inside = 0.0; }
     halo = max(halo, inside * 0.45);
   }
-  let light = u.color.rgb * line + u.glowColor.rgb * min(halo, 1.0) * (1.0 - line);
+  let light = color_at(uv).rgb * line + glowColor_at(uv).rgb * min(halo, 1.0) * (1.0 - line);
   let la = clamp(max(line, min(halo, 1.0)), 0.0, 1.0);
   // light over the background
-  let bg = premul(u.bg);
+  let bg = premul(background_at(uv));
   let rgb = min(bg.rgb * (1.0 - line) + light, vec3f(1.0));
   let a = clamp(bg.a + la * (1.0 - bg.a), 0.0, 1.0);
   return vec4f(min(rgb, vec3f(a)), a);

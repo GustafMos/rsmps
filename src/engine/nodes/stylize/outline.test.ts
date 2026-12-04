@@ -42,3 +42,12 @@ it('thickness follows resolution', async () => {
   const t = await harness();
   expect(await resolutionDiff(t, 'outline', { thickness: 2 }, sprite)).toBeLessThan(6);
 });
+
+it('a picture wired into Color paints the outline pixel by pixel', async () => {
+  const t = await harness();
+  const pic = t.fromFn(64, 64, (x) => (x < 32 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+  const src = t.fromFn(64, 64, (x, y) => (x > 14 && x < 50 && y > 20 && y < 44 ? [255, 255, 255, 255] : [0, 0, 0, 0]));
+  const px = await t.pixels((await t.run('outline', { thickness: 3 }, { image: src, color: pic })).image as never);
+  expect(px.at(13, 32).slice(0, 3)).toEqual([255, 0, 0]);
+  expect(px.at(50, 32).slice(0, 3)).toEqual([0, 0, 255]);
+});

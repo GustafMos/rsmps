@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { colorSources } from '../../lib/color-source';
 
 export default defineNode({
   id: 'halftone',
@@ -32,8 +33,8 @@ export default defineNode({
     },
     angle: { type: 'number', default: 45, min: 0, max: 90, step: 1, unit: 'deg', label: 'Screen angle', visibleIf: (p) => p.align !== true },
     contrast: { type: 'number', default: 1, min: 0.2, max: 3, step: 0.01, label: 'Contrast' },
-    ink: { type: 'color', default: [0.05, 0.05, 0.08, 1], label: 'Ink color', visibleIf: (p) => p.mode === 'mono' },
-    paper: { type: 'color', default: [1, 0.98, 0.93, 1], label: 'Paper color' },
+    ink: { type: 'color', default: [0.05, 0.05, 0.08, 1], label: 'Ink color', perPixel: true, visibleIf: (p) => p.mode === 'mono' },
+    paper: { type: 'color', default: [1, 0.98, 0.93, 1], label: 'Paper color', perPixel: true },
     align: {
       type: 'bool',
       default: false,
@@ -44,12 +45,13 @@ export default defineNode({
   summary: (p) => `${p.mode === 'cmyk' ? 'CMYK' : 'Mono'} · ${p.dotSize} px${p.align ? ' · pixel grid' : ''}`,
   render(ctx) {
     const p = ctx.params;
+    const cs = colorSources(ctx, ['ink', 'paper']);
     const image = ctx.gpu.pass({
       label: 'halftone',
       size: ctx.in.image,
-      textures: { src: ctx.in.image },
-      uniforms: { cell: Math.max(2, p.dotSize), angle: p.align ? 0 : (p.angle * Math.PI) / 180, spread: p.align ? 0 : 1, contrast: p.contrast, cmyk: p.mode === 'cmyk', ink: p.ink, paper: p.paper },
-      wgsl: /* wgsl */ `
+      textures: { src: ctx.in.image, ...cs.textures },
+      uniforms: { cell: Math.max(2, p.dotSize), angle: p.align ? 0 : (p.angle * Math.PI) / 180, spread: p.align ? 0 : 1, contrast: p.contrast, cmyk: p.mode === 'cmyk', ...cs.uniforms },
+      wgsl: cs.wgsl + /* wgsl */ `
 fn rot(a: f32) -> mat2x2f { let c = cos(a); let s = sin(a); return mat2x2f(c, s, -s, c); }
 fn inkOf(c: vec3f, which: i32) -> f32 {
   let k = 1.0 - max(c.r, max(c.g, c.b));
@@ -88,9 +90,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     let cM = screen(px, u.angle + u.spread * radians(75.0), 2);
     let cY = screen(px, u.angle + radians(0.0), 3);
     let cK = screen(px, u.angle, 4);
-    rgb = u.paper.rgb * vec3f(1.0 - cC, 1.0 - cM, 1.0 - cY) * (1.0 - cK);
+    rgb = paper_at(uv).rgb * vec3f(1.0 - cC, 1.0 - cM, 1.0 - cY) * (1.0 - cK);
   } else {
-    rgb = mix(u.paper.rgb, u.ink.rgb, screen(px, u.angle, 0));
+    rgb = mix(paper_at(uv).rgb, ink_at(uv).rgb, screen(px, u.angle, 0));
   }
   return premul(vec4f(rgb, a));
 }`,

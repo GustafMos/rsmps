@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { colorSources } from '../../lib/color-source';
 import { formatLabel, HUD_PALETTE, paletteColor, validRegions } from '../../lib/track-core';
 import { MAX_REGIONS, REGION_WGSL, regionTable } from '../../lib/track-gpu';
 import { gaussianBlur } from '../filter/blur.node';
@@ -16,11 +17,12 @@ const MAX_LABELS = 32;
 /** The HUD shapes of every region at pixel `px`, premultiplied. Used by the shapes pass (glow) and, without glow, directly by the compose pass. */
 const SHAPES_WGSL = /* wgsl */ `
 fn shapesAt(px: vec2f) -> vec4f {
+  let suv = px / max(u.size, vec2f(1.0));
   var acc = vec4f(0.0);
   let count = i32(u.n);
   for (var i = 0; i < count; i++) {
     let b = regBox(i) * vec4f(u.size, u.size);
-    let cc = regExtra(i, 0);
+    let cc = regColor(i, suv);
     let col = cc.rgb;
     let c = (b.xy + b.zw) * 0.5;
     let hs = max((b.zw - b.xy) * 0.5, vec2f(1.0));
@@ -95,7 +97,7 @@ export default defineNode({
   params: {
     style: { type: 'enum', default: 'brackets', options: STYLES, label: 'Style' },
     lineWidth: { type: 'number', default: 3, min: 0.5, max: 100, step: 0.5, unit: 'px', label: 'Line width' },
-    color: { type: 'color', default: [0.25, 0.95, 0.85, 1], label: 'Color' },
+    color: { type: 'color', default: [0.25, 0.95, 0.85, 1], label: 'Color', perPixel: true, hint: 'Wire a picture to paint the boxes pixel by pixel (when Color per id is off).' },
     perId: { type: 'bool', default: false, label: 'Color per id', hint: 'Colors come from the palette, picked by the region id (use Track for steady ids).' },
     palette: { type: 'palette', default: HUD_PALETTE, label: 'Palette', visibleIf: (p) => p.perId === true },
     cornerLength: { type: 'number', default: 0.25, min: 0.02, max: 1, step: 0.01, label: 'Bracket length', hint: 'Fraction of the box\'s shorter side.', visibleIf: (p) => p.style === 'brackets' },
@@ -120,7 +122,7 @@ export default defineNode({
     // Colours per region.
     const colors = items.map((r) => {
       const c = p.perId ? paletteColor(p.palette, r.id) : ([p.color[0], p.color[1], p.color[2]] as [number, number, number]);
-      return [c[0], c[1], c[2], p.color[3]];
+      return [c[0], c[1], c[2], 1];
     });
 
     // Label atlas (needs a text rasteriser from the host; absent in headless runs).
@@ -160,11 +162,14 @@ export default defineNode({
       }
     }
 
+    const cs = colorSources(ctx, ['color']);
     const regs = regionTable(ctx.gpu, items.map((r) => r.box), [colors, labelInfo]);
     const styleIndex = STYLES.findIndex((s) => s.value === p.style);
 
     const withGlow = p.glowStrength > 0 && p.glowRadius > 0.05;
     const shapeUniforms = {
+      ...cs.uniforms,
+      pid: p.perId,
       n,
       style: styleIndex,
       lw: p.lineWidth,
@@ -179,11 +184,16 @@ export default defineNode({
       ? ctx.gpu.pass({
           label: 'region-overlay-shapes',
           size: img,
-          textures: { regs },
+          textures: { regs, ...cs.textures },
           uniforms: shapeUniforms,
           format: 'rgba8unorm',
-          wgsl: /* wgsl */ `
+          wgsl: cs.wgsl + /* wgsl */ `
 ${REGION_WGSL}
+fn regColor(i: i32, uv: vec2f) -> vec4f {
+  let cc = regExtra(i, 0);
+  let c = color_at(uv);
+  return vec4f(select(c.rgb, cc.rgb, u.pid > 0.5), cc.a * c.a);
+}
 ${SHAPES_WGSL}
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   return shapesAt(px);
@@ -197,10 +207,15 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     const image = ctx.gpu.pass({
       label: 'region-overlay-compose',
       size: img,
-      textures: { base: img, shapes, glow, regs, atlas },
+      textures: { base: img, shapes, glow, regs, atlas, ...cs.textures },
       uniforms: { ...shapeUniforms, gk: p.glowStrength, only: p.overlayOnly, cellH, gap: Math.max(2, p.labelSize * 0.25) },
-      wgsl: /* wgsl */ `
+      wgsl: cs.wgsl + /* wgsl */ `
 ${REGION_WGSL}
+fn regColor(i: i32, uv: vec2f) -> vec4f {
+  let cc = regExtra(i, 0);
+  let c = color_at(uv);
+  return vec4f(select(c.rgb, cc.rgb, u.pid > 0.5), cc.a * c.a);
+}
 ${shapes ? '' : SHAPES_WGSL}
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   var ov = ${shapes ? 'textureSampleLevel(shapes, smpNearest, uv, 0.0)' : 'shapesAt(px)'};
@@ -219,7 +234,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     let l = vec2i(floor(px - o));
     if (l.x >= 0 && l.y >= 0 && l.x < i32(info.x) && l.y < i32(info.y)) {
       let t = textureLoad(atlas, vec2i(l.x, l.y + i32(info.z) * i32(u.cellH)), 0);
-      let cc = regExtra(i, 0);
+      let cc = regColor(i, uv);
       let plate = vec4f(0.0, 0.0, 0.0, 0.6);
       let text = vec4f(cc.rgb * t.a, t.a);
       ov = over(over(text, plate), ov);
