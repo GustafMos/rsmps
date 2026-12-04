@@ -201,6 +201,15 @@ function isTextured(v: unknown): v is ImageValue | MaskValue {
 /** Sockets whose values are GPU textures; every other output (regions, numbers, colours...) is a small CPU value. */
 const isTextureSocket = (type: string): boolean => type === 'image' || type === 'mask';
 
+/**
+ * A color that arrived on a picture input. The flat picture is made after the node's GPU scope opens (so its lifetime follows the normal
+ * rules); until then this stands in for it. Never reaches a node's `render`.
+ */
+interface PendingColor {
+  pendingColor: number[];
+}
+const isPendingColor = (v: unknown): v is PendingColor => !!v && typeof v === 'object' && 'pendingColor' in (v as object) && !('texture' in (v as object));
+
 /** Signature of a value for cache keys: textures are identified by the key of the node that made them. */
 /** GPU textures a value keeps alive: an image's own, or the pictures inside a material. */
 function texturesOf(v: unknown): GPUTexture[] {
@@ -776,6 +785,11 @@ export class Engine {
   private staticNodes = new WeakMap<GraphDoc, Map<string, string>>();
   /** Cache hits served by the per-node fast path (tests and the debug overlay). */
   staticNodeHits = 0;
+  /** Pictures wired into color slots are reduced to one average color; the result is kept per (upstream result key, port). */
+  private colorAverages = new Map<string, number[]>();
+  static readonly COLOR_AVERAGES_MAX = 256;
+  /** How many GPU reductions ran (diagnostic / tests: a still picture is reduced once). */
+  colorReductions = 0;
 
   /** Drop every cached result (e.g. after assets changed on disk). */
   clear(opts: { demote?: boolean } = {}): void {
@@ -927,6 +941,66 @@ export class Engine {
     return { key, outputs, tv: false };
   }
 
+  /** A color as a flat picture the size of the canvas: exactly what Solid Color draws with nothing wired into "Size from". Call inside a GPU scope. */
+  private flatPicture(color: number[], scope: Scope): ImageValue {
+    return this.gpu.pass({
+      label: 'color-picture',
+      size: scope.canvas,
+      uniforms: { c: [color[0] ?? 0, color[1] ?? 0, color[2] ?? 0, color[3] ?? 1] },
+      wgsl: /* wgsl */ `
+fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
+    });
+  }
+
+  /**
+   * The average color of a picture (straight RGBA 0..1; premultiplied texels averaged, then un-premultiplied, alpha averaged too).
+   * One GPU pass down to 16x16 (each texel averages a grid of linear samples), one small read back. Kept per `key`
+   * (the producing node's result key + port), so a still picture is reduced once, not once per frame.
+   */
+  private async averageColorOf(img: ImageValue, key: string): Promise<number[]> {
+    const hit = this.colorAverages.get(key);
+    if (hit) {
+      this.colorAverages.delete(key);
+      this.colorAverages.set(key, hit);
+      return hit;
+    }
+    this.colorReductions++;
+    const N = 16;
+    this.gpu.begin('color-average');
+    let sum = [0, 0, 0, 0];
+    try {
+      const small = this.gpu.pass({
+        label: 'color-average',
+        size: { width: N, height: N },
+        textures: { src: img },
+        uniforms: { nx: Math.min(16, Math.max(1, Math.ceil(img.width / N))), ny: Math.min(16, Math.max(1, Math.ceil(img.height / N))) },
+        wgsl: /* wgsl */ `
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let nx = i32(u.nx);
+  let ny = i32(u.ny);
+  let cell = floor(uv * 16.0);
+  var acc = vec4f(0.0);
+  for (var j = 0; j < ny; j++) {
+    for (var i = 0; i < nx; i++) {
+      let sub = (vec2f(f32(i), f32(j)) + 0.5) / vec2f(f32(nx), f32(ny));
+      acc += textureSampleLevel(src, smp, (cell + sub) / 16.0, 0.0);
+    }
+  }
+  return acc / f32(nx * ny);
+}`,
+      });
+      const data = await this.gpu.read(small, false);
+      for (let i = 0; i < data.length; i += 4) for (let c = 0; c < 4; c++) sum[c] += data[i + c] / 255;
+    } finally {
+      this.gpu.end();
+    }
+    const a = sum[3];
+    const out = a > 1e-6 ? [sum[0] / a, sum[1] / a, sum[2] / a, a / (N * N)] : [0, 0, 0, 0];
+    this.colorAverages.set(key, out);
+    if (this.colorAverages.size > Engine.COLOR_AVERAGES_MAX) this.colorAverages.delete(this.colorAverages.keys().next().value as string);
+    return out;
+  }
+
   /**
    * `lite`: the caller only reads outputs that are not textures (regions, numbers), so a weightless LiteEntry is as good as a full
    * result and the node's inputs need not be evaluated at all.
@@ -1011,6 +1085,7 @@ export class Engine {
       const inputs: Record<string, Value | Value[] | null> = {};
       const sigs: string[] = [];
       const wiredParams: Record<string, Value> = {};
+      const colorMaps: Record<string, ImageValue> = {};
       let tvIn = false;
       const tvPorts = new Set<string>();
       const lazyWired = new Set<string>();
@@ -1039,12 +1114,21 @@ export class Engine {
           if (!fromType || !canConnect(fromType, idef.type)) continue;
           let v = value;
           if (v && fromType === 'mask' && idef.type === 'image') v = { ...(v as MaskValue), kind: 'image' };
+          // A picture into a color input: its average color. A color into a picture input: a flat picture (made once the GPU scope is open).
+          if (v && idef.type === 'color' && (fromType === 'image' || fromType === 'mask')) v = (await this.averageColorOf(v as ImageValue, `${up?.key}:${edge.from.port}`)) as never;
+          else if (v && idef.type === 'image' && fromType === 'color') v = { pendingColor: v as number[] } as never;
           if (idef.multi) {
             if (v !== null) (inputs[port] as Value[]).push(v);
           } else inputs[port] = v;
           sigs.push(`${port}=${valueSig(v, `${up?.key}:${edge.from.port}`)}`);
         } else if (paramSocketType(def, port) && value !== null && fromType === paramSocketType(def, port)) {
           wiredParams[port] = value;
+        } else if (paramSocketType(def, port) === 'color' && value !== null && (fromType === 'image' || fromType === 'mask')) {
+          const pic = fromType === 'mask' ? ({ ...(value as MaskValue), kind: 'image' } as ImageValue) : (value as ImageValue);
+          if ((def.params[port] as { perPixel?: boolean }).perPixel) {
+            colorMaps[port] = pic;
+            sigs.push(`${port}=map:${up?.key}:${edge.from.port}`);
+          } else wiredParams[port] = (await this.averageColorOf(pic, `${up?.key}:${edge.from.port}`)) as never;
         }
       }
       // Bundled param sockets: a vector wire fills in its member params, except those that have a wire of their own (that wire wins,
@@ -1098,7 +1182,32 @@ export class Engine {
           const v = inputs[name];
           if (out) outputs[out] = Array.isArray(v) ? (v[0] ?? null) : v;
         }
-        return { key: hash(`bypass|${sortByPort(sigs).join('|')}`), outputs, tv: tvIn };
+        const bypassKey = hash(`bypass|${sortByPort(sigs).join('|')}|c${scope.canvas.width}x${scope.canvas.height}`);
+        if (!Object.values(outputs).some(isPendingColor)) return { key: bypassKey, outputs, tv: tvIn };
+        // A color passed through a bypassed node as a picture: the flat picture belongs to a cache entry of its own.
+        const kept = this.cache.get(bypassKey);
+        if (kept) {
+          kept.lastUsed = this.tick;
+          return { key: bypassKey, outputs: kept.outputs, tv: kept.tv };
+        }
+        const held = new Set<GPUTexture>();
+        this.gpu.begin(`bypass:${id}`);
+        try {
+          for (const [port, v] of Object.entries(outputs)) {
+            if (!isPendingColor(v)) continue;
+            const pic = this.flatPicture(v.pendingColor, scope);
+            outputs[port] = pic;
+            held.add(pic.texture);
+            this.gpu.retain(pic.texture);
+          }
+        } finally {
+          this.gpu.end();
+        }
+        let bypassBytes = 0;
+        for (const tex of held) bypassBytes += tex.width * tex.height * (tex.format === 'rgba8unorm' ? 4 : 8);
+        this.cache.set(bypassKey, { key: bypassKey, node: id, tv: tvIn, outputs, bytes: bypassBytes, lastUsed: this.tick, renderMs: 0 });
+        this.cacheBytes += bypassBytes;
+        return { key: bypassKey, outputs, tv: tvIn };
       }
 
       // 3. Required inputs missing → the node produces nothing.
@@ -1199,6 +1308,7 @@ export class Engine {
         },
         params,
         in: inputs,
+        colorMaps,
         gpu: this.gpu.facade(),
         time,
         canvas: scope.canvas,
@@ -1237,6 +1347,13 @@ export class Engine {
           if (up?.tv) tvPorts.add(input);
           if (!timed && up?.tv) used.time = true;
           const v = up?.outputs[edge.from.port] ?? null;
+          if (v && pulledType === 'color' && (def.inputs[input as string] as { type?: string } | undefined)?.type === 'image') {
+            // Made inside this render's GPU scope: recycled with it.
+            return this.flatPicture(v as unknown as number[], scope) as never;
+          }
+          if (v && (pulledType === 'image' || pulledType === 'mask') && (def.inputs[input as string] as { type?: string } | undefined)?.type === 'color') {
+            return (await this.averageColorOf(v as ImageValue, `${up?.key}:${edge.from.port}`)) as never;
+          }
           if (isTextured(v)) {
             this.gpu.retain(v.texture);
             pulled.push(v.texture);
@@ -1249,6 +1366,13 @@ export class Engine {
       const retained = new Set<GPUTexture>();
       this.gpu.begin(`${def.id}:${id}`);
       try {
+        // Colors wired into picture inputs become flat canvas-size pictures now, inside the node's own GPU scope.
+        for (const name of Object.keys(inputs)) {
+          const v = inputs[name];
+          if (Array.isArray(v)) {
+            if (v.some(isPendingColor)) inputs[name] = v.map((x) => (isPendingColor(x) ? this.flatPicture(x.pendingColor, scope) : x)) as never;
+          } else if (isPendingColor(v)) inputs[name] = this.flatPicture(v.pendingColor, scope);
+        }
         outputs = ((await def.render(ctx as never)) ?? {}) as Record<string, Value | null>;
         this.checkOutputs(def, outputs);
         if (def.maskable) this.applyMask(def, inputs, outputs, params.mix as number);

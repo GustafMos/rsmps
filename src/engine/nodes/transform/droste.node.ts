@@ -15,11 +15,13 @@ import { defineNode } from '../../define';
  * Driver: a second picture (noise, an Oscilloscope, anything) pushes every point along the spiral (in or out) and
  * round it, by its brightness. Because the push happens on the logarithmic scale it is the same at every size, which
  * is what makes the whole tunnel breathe with the driver instead of only its surface.
+ * Edge wobble: a picture read as one wave (its middle row, grey = no push) moves only the outline where one copy ends and
+ * the next starts, in log space, by a fraction of a copy. The pictures inside the copies stay sharp.
  */
 export const DROSTE_SHAPES = { frame: 0, round: 1, square: 2, diamond: 3, hexagon: 4, triangle: 5, star: 6, flower: 7, heart: 8 } as const;
 
-/** `driven` = the variant that reads a wired driver picture. */
-function drosteWgsl(driven: boolean): string {
+/** `driven` = the variant that reads a wired driver picture; `edged` = the one that reads a wired Edge wobble wave. */
+function drosteWgsl(driven: boolean, edged: boolean): string {
   return /* wgsl */ `
 // how far out a point is, measured in the chosen outline (1 = on the outline that touches the frame)
 fn reach(q: vec2f, aspect: f32) -> f32 {
@@ -72,10 +74,31 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       : ''
   }
   s.x += u.shift;
+  ${
+    edged
+      ? `// edge wobble: where one copy ends and the next starts is moved by a wave (the middle row of the Edge wobble picture).
+  // The wave is read by position along the spiral; between one copy's outline and the next the two ends of the wave are
+  // blended, so the outline never tears. Mirrored at its ends, so the wave has no seam either.
+  let cu = s.x / u.L;
+  let ci = floor(cu);
+  let cf = cu - ci;
+  var pa = s.y / TAU + ci * u.edgeInv * u.edgeWhole;
+  var pb = s.y / TAU + (ci + 1.0) * u.edgeInv * u.edgeWhole;
+  pa = pa / max(u.edgeTurns, 0.01);
+  pb = pb / max(u.edgeTurns, 0.01);
+  let ta = 1.0 - abs(1.0 - 2.0 * fract(pa));
+  let tb = 1.0 - abs(1.0 - 2.0 * fract(pb));
+  let ea = unpremul(textureSampleLevel(edge, smp, vec2f(ta, 0.5), 0.0));
+  let eb = unpremul(textureSampleLevel(edge, smp, vec2f(tb, 0.5), 0.0));
+  let wa = (luma(ea.rgb) - 0.5) * 2.0 * ea.a;
+  let wb = (luma(eb.rgb) - 0.5) * 2.0 * eb.a;
+  let wob = mix(wa, wb, cf) * u.edgeAmount;`
+      : 'let wob = 0.0;'
+  }
   // one whole copy: between 1 / ratio and 1 of the outline
   var q = exp(s.x - u.L * floor(s.x / u.L)) * vec2f(cos(s.y), sin(s.y));
   let m = reach(q, aspect);
-  q = q * exp(-u.L * ceil(log(max(m, 1.0e-6)) / u.L));
+  q = q * exp(-u.L * ceil((log(max(m, 1.0e-6)) + wob) / u.L));
   if (u.shape > 0.5) {
     // every outline but the picture frame is measured in units of the height: fit it inside the picture
     q = q * u.fit;
@@ -91,11 +114,22 @@ export default defineNode({
   id: 'droste',
   title: 'Droste Spiral',
   category: 'transform',
-  description: 'The picture inside itself, for ever: nested copies that shrink toward the middle, straight or wound into a spiral, in the outline of a frame, circle, hexagon, star, flower or heart, with an endless zoom that loops. A second picture (noise, an Oscilloscope) can drive the shape.',
+  description: 'The picture inside itself, for ever: nested copies that shrink toward the middle, straight or wound into a spiral, in the outline of a frame, circle, hexagon, star, flower or heart, with an endless zoom that loops. Wire an Oscilloscope into Edge wobble and the edges of the copies wave with the sound. A second picture (noise) in Driver can push the whole spiral about.',
   keywords: ['droste', 'spiral', 'recursive', 'infinite zoom', 'picture in picture', 'escher', 'tunnel', 'trippy', 'psychedelic', 'nested', 'fractal', 'loop', 'visuals', 'vj', 'whirlpool', 'vortex', 'flower', 'dreamy', 'audio reactive'],
   inputs: {
     image: { type: 'image', required: true, label: 'Image' },
     driver: { type: 'image', label: 'Driver' },
+    edge: { type: 'image', label: 'Edge wobble' },
+  },
+  guide: {
+    does: 'Puts the picture inside itself for ever, as a tunnel or a spiral. Wire a sound\'s wave into Edge wobble and the edge of every copy wiggles like the sound.',
+    steps: [
+      'Wire a picture into Image. You get copies of it shrinking toward the middle.',
+      'Set Spiral arms to 1 to wind the copies into a spiral, and Zoom to 1 to fall into it.',
+      'For edges that move with music: add an Oscilloscope, wire its Wave into Edge wobble, and wire a sound into the Oscilloscope. Or press "Wobble the edges with a sound" below.',
+      'Turn Wobble size up or down. Wave goes: pick once round every copy, or stretched along the whole spiral.',
+    ],
+    seeAlso: ['oscilloscope', 'noise'],
   },
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {
@@ -127,6 +161,19 @@ export default defineNode({
     zoom: { type: 'number', default: 1, min: -8, max: 8, step: 1, integer: true, label: 'Zoom', hint: 'Copies travelled per loop. Above 0 falls in, below 0 flies out, 0 = still.' },
     spin: { type: 'number', default: 0, min: -8, max: 8, step: 1, integer: true, label: 'Spin', hint: 'Whole turns per loop.' },
     rotate: { type: 'number', default: 0, min: -180, max: 180, step: 0.5, unit: 'deg', label: 'Rotate' },
+    edgeAmount: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Wobble size', group: 'Edge wobble', hint: 'With a wave wired into Edge wobble: how far the edge of each copy moves, as a part of one copy. Bright parts of the wave push it out, dark parts in.' },
+    edgeWrap: {
+      type: 'enum',
+      default: 'round',
+      options: [
+        { value: 'round', label: 'Once round every copy' },
+        { value: 'spiral', label: 'Along the whole spiral' },
+      ],
+      label: 'Wave goes',
+      group: 'Edge wobble',
+      hint: 'Once round: every turn of an edge shows the whole wave, so all copies wobble alike. Along the whole spiral: the wave is stretched over several turns, so the wobble travels inward.',
+    },
+    edgeTurns: { type: 'number', default: 4, min: 0.25, max: 32, step: 0.25, label: 'Turns per wave', group: 'Edge wobble', hint: 'Only for "Along the whole spiral": how many turns of the spiral one whole wave covers.', visibleIf: (p) => p.edgeWrap === 'spiral' },
     drive: { type: 'number', default: 0.5, min: -3, max: 3, step: 0.01, label: 'Driver push', group: 'Driver', hint: 'With a picture wired into Driver: how far its bright and dark parts push the spiral in and out, in copies. Wire Noise for a dreamy drift, an Oscilloscope for a spiral that follows the sound.' },
     driveTurn: { type: 'number', default: 0, min: -3, max: 3, step: 0.01, label: 'Driver turn', group: 'Driver', hint: 'How far the driver turns the spiral round its middle.' },
     driveSpace: {
@@ -147,13 +194,14 @@ export default defineNode({
     const src = ctx.in.image;
     if (!src) return { image: src };
     const driver = ctx.in.driver;
+    const edge = ctx.in.edge;
     const ph = ctx.time.phase;
     const L = Math.log(Math.max(1.0001, p.ratio));
     const TAU = Math.PI * 2;
     const image = ctx.gpu.pass({
       label: 'droste',
       size: src,
-      textures: driver ? { src, driver } : { src },
+      textures: { src, ...(driver ? { driver } : {}), ...(edge ? { edge } : {}) },
       uniforms: {
         L,
         k: (Math.round(p.arms) * L) / TAU,
@@ -171,8 +219,12 @@ export default defineNode({
         drive: p.drive,
         driveTurn: p.driveTurn,
         driveSpace: p.driveSpace === 'spiral',
+        edgeAmount: p.edgeAmount * L,
+        edgeWhole: p.edgeWrap === 'spiral' && Math.round(p.arms) !== 0,
+        edgeInv: Math.round(p.arms) !== 0 ? 1 / Math.round(p.arms) : 0,
+        edgeTurns: p.edgeWrap === 'spiral' ? p.edgeTurns : 1,
       },
-      wgsl: drosteWgsl(!!driver),
+      wgsl: drosteWgsl(!!driver, !!edge),
     });
     return { image };
   },

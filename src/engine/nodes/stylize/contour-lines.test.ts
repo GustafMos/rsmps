@@ -95,3 +95,12 @@ describe('contour-lines', () => {
     expect(d).toBeLessThan(16);
   });
 });
+
+it('a picture wired into Background paints the background pixel by pixel', async () => {
+  const t = await harness();
+  const pic = t.fromFn(32, 32, (x) => (x < 16 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+  const out = await t.run('contour-lines', { ...base, background: [0, 0, 0, 1] }, { image: t.solid(32, 32, [90, 90, 90, 255]), background: pic });
+  const px = await t.pixels(out.image as never);
+  expect(px.at(2, 16).slice(0, 3)).toEqual([255, 0, 0]);
+  expect(px.at(29, 16).slice(0, 3)).toEqual([0, 0, 255]);
+});

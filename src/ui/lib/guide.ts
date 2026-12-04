@@ -51,6 +51,16 @@ export function socketHint(_type: SocketType): string {
   return 'needed';
 }
 
+/**
+ * The tooltip of a color socket: it takes a color or a picture. A setting that reads the picture pixel by pixel (`perPixel`) is painted by it;
+ * any other gives the picture's average color.
+ */
+export function colorSocketHint(perPixel: boolean): string {
+  return perPixel
+    ? 'Takes a color or a picture. A picture paints this: each pixel takes the color of the picture under it.'
+    : 'Takes a color or a picture. A picture gives its average color.';
+}
+
 /** The line shown on the node and in the phone list: the problem in words when something is missing, else the node's own summary. */
 export function summaryLine(def: AnyNodeDef | undefined, params: Record<string, unknown>, wired: ReadonlySet<string>, clock?: Parameters<NonNullable<AnyNodeDef['summary']>>[2]): string {
   const need = needsLine(def, wired);

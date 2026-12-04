@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { colorSources } from '../../lib/color-source';
 import { gaussianBlur } from '../filter/blur.node';
 import type { ImageValue } from '../../types';
 
@@ -24,9 +25,9 @@ export default defineNode({
     rounds: { type: 'number', default: 5, min: 1, max: 10, step: 1, integer: true, label: 'Rounds', hint: 'More rounds make the pattern more even and more its own; fewer keep more of the start.' },
     flow: { type: 'number', default: 0.6, min: 0, max: 4, step: 0.05, label: 'Flow', hint: 'How far the pattern morphs during one loop. 0 = frozen.' },
     follow: { type: 'number', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Follow picture', hint: 'With a picture wired in: how much its light and dark steer the pattern.' },
-    colorA: { type: 'color', default: [0.04, 0.03, 0.1, 1], label: 'Color A' },
-    colorB: { type: 'color', default: [0.98, 0.85, 0.4, 1], label: 'Color B' },
-    edge: { type: 'color', default: [0.9, 0.2, 0.4, 1], label: 'Edge color' },
+    colorA: { type: 'color', default: [0.04, 0.03, 0.1, 1], label: 'Color A', perPixel: true },
+    colorB: { type: 'color', default: [0.98, 0.85, 0.4, 1], label: 'Color B', perPixel: true },
+    edge: { type: 'color', default: [0.9, 0.2, 0.4, 1], label: 'Edge color', perPixel: true },
     edgeWidth: { type: 'number', default: 0.3, min: 0, max: 1, step: 0.01, label: 'Edge width' },
     soft: { type: 'number', default: 0.15, min: 0.01, max: 1, step: 0.01, label: 'Softness' },
     seed: { type: 'number', default: 1, min: 0, max: 999, step: 1, integer: true, label: 'Seed' },
@@ -72,19 +73,21 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 }`,
       });
     }
+    const cs = colorSources(ctx, ['colorA', 'colorB', 'edge']);
     const image = ctx.gpu.pass({
       label: 'rd-colour',
       size: out,
-      textures: { src: x },
-      uniforms: { a: p.colorA, b: p.colorB, e: p.edge, ew: p.edgeWidth, soft: p.soft },
-      wgsl: /* wgsl */ `
+      textures: { src: x, ...cs.textures },
+      uniforms: { ...cs.uniforms, ew: p.edgeWidth, soft: p.soft },
+      wgsl: cs.wgsl + /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let v = textureSampleLevel(src, smp, uv, 0.0).r;
   let t = smoothstep(0.5 - u.soft * 0.5, 0.5 + u.soft * 0.5, v);
-  var c = mix(u.a, u.b, t);
+  var c = mix(colorA_at(uv), colorB_at(uv), t);
   // the edge: where the pattern is neither on nor off
   let rim = (1.0 - smoothstep(0.0, 0.5 * u.ew + 0.001, abs(v - 0.5))) * step(0.001, u.ew);
-  c = mix(c, u.e, rim * u.e.a);
+  let e = edge_at(uv);
+  c = mix(c, e, rim * e.a);
   return premul(c);
 }`,
     });

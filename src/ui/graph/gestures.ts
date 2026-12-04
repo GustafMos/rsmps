@@ -57,6 +57,13 @@ export function createGestures(app: AppCtx) {
         els[1]?.setAttribute('d', d);
         if (r?.kind === 'fallback') els[2]?.setAttribute('d', d);
         else els[2]?.removeAttribute('d');
+        const gr = ctl.edgeGrads.get(e.id);
+        if (gr) {
+          gr.setAttribute('x1', String(ep.from.x));
+          gr.setAttribute('y1', String(ep.from.y));
+          gr.setAttribute('x2', String(ep.to.x));
+          gr.setAttribute('y2', String(ep.to.y));
+        }
       }
     }
   }

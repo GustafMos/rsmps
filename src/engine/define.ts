@@ -234,5 +234,8 @@ export function isInputPort(def: AnyNodeDef, port: string): boolean {
 export function canConnect(from: SocketType, to: SocketType): boolean {
   if (from === to) return true;
   if (from === 'mask' && to === 'image') return true;
+  // Pictures and colors are interchangeable: a picture into a color gives its pixels (or average), a color into a picture a flat picture.
+  if ((from === 'image' || from === 'mask') && to === 'color') return true;
+  if (from === 'color' && to === 'image') return true;
   return false;
 }

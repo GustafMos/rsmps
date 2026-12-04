@@ -69,7 +69,7 @@ export function Transport() {
         )}
         {(hasAudio || audio.needed) && (
           <>
-            {!audio.running ? (
+            {!audio.running && !audio.interrupted ? (
               <button
                 className="rs-btn rs-btn--primary"
                 onClick={() => {
@@ -80,6 +80,14 @@ export function Transport() {
               >
                 <Icon name="volume" /> Enable audio{audio.micNodes > 0 ? ' + mic' : ''}
               </button>
+            ) : audio.interrupted ? (
+              <button
+                className="rs-btn rs-btn--primary"
+                onClick={() => io.player.enableAudio().catch((e) => ed.toast(`Audio: ${e instanceof Error ? e.message : String(e)}`, 'error'))}
+                title="The device paused the sound. Tap to start it again."
+              >
+                <Icon name="volume" /> Tap to turn sound back on
+              </button>
             ) : (
               <span className="rs-tp__audio" title="The audio engine is running"><span className="rs-ps__dot" /> Audio on</span>
             )}
@@ -88,7 +96,7 @@ export function Transport() {
                 <Icon name="volume" /> Hear the clip
               </button>
             )}
-            {audio.needed && !audio.running && audio.micNodes > 0 && <span className="rs-tp__note">asks for the microphone</span>}
+            {audio.needed && !audio.running && !audio.interrupted && audio.micNodes > 0 && <span className="rs-tp__note">asks for the microphone</span>}
             <div className="rs-tp__field">
               <NumberField label="Vol" value={volume} min={0} max={1} step={0.01} defaultValue={1} onChange={(v) => { setVolume(v); io.player.setVolume(v); }} />
             </div>

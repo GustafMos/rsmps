@@ -101,11 +101,11 @@ export const TEMPLATES: Template[] = [
   }),
   make({
     id: 'gameboy-plasma',
-    title: 'Game Boy plasma',
+    title: 'Retro green plasma',
     group: 'Pixel art',
     description: 'Scrolling noise in the four greens of a handheld, with scanlines. Loops exactly.',
     graph: build(
-      'Game Boy plasma',
+      'Retro green plasma',
       [
         { id: 'src', type: 'noise', params: { scale: 90, octaves: 3 } },
         { id: 'scr', type: 'scroll', params: { cyclesX: 1, cyclesY: 0 } },
@@ -161,7 +161,7 @@ export const TEMPLATES: Template[] = [
     id: 'face-filter',
     title: 'Face filter (big eyes)',
     group: 'Video art',
-    description: 'Finds every face in your photo or clip and blows up the eyes, like the TikTok filter. Pick other effects in Face Warp.',
+    description: 'Finds every face in your photo or clip and blows up the eyes, like a selfie-app filter. Pick other effects in Face Warp.',
     needs: 'image',
     graph: build(
       'Face filter',
@@ -201,14 +201,14 @@ export const TEMPLATES: Template[] = [
     graph: build(
       'Feedback tunnel',
       [
-        { id: 'bg', type: 'solid', params: { color: [0.02, 0.02, 0.05, 1] } },
+        { id: 'bg', type: 'color', params: { color: [0.02, 0.02, 0.05, 1] } },
         { id: 'star', type: 'shape', params: { kind: 'star', width: 0.28, height: 0.28, fill: [1, 0.55, 0.25, 1], rotation: 12 } },
         { id: 'comp', type: 'merge', params: { mode: 'normal' } },
         { id: 'fb', type: 'feedback', params: { decay: 0.93, zoom: 1.03, rotate: 2, hueShift: 8 } },
         { id: 'glow', type: 'bloom', params: { intensity: 0.7 } },
         OUT,
       ],
-      ['bg>comp.background', 'star>comp.foreground', 'comp>fb', 'fb>glow', 'glow>out'],
+      ['bg.color>comp.background', 'star>comp.foreground', 'comp>fb', 'fb>glow', 'glow>out'],
     ),
   }),
   make({
@@ -274,11 +274,11 @@ export const TEMPLATES: Template[] = [
       [
         { id: 'src', type: 'gradient', params: { kind: 'radial', scale: 1.1, palette: [[0.18, 0.4, 0.85], [0.9, 0.95, 1]] }, label: 'Replace with your picture' },
         { id: 'reveal', type: 'pixel-reveal', label: 'Pixel Reveal', params: { play: 'in', direction: 'tl' } },
-        { id: 'bg', type: 'solid', params: { color: [0.05, 0.06, 0.1, 1] }, label: 'Dark background' },
+        { id: 'bg', type: 'color', params: { color: [0.05, 0.06, 0.1, 1] }, label: 'Dark background' },
         { id: 'comp', type: 'merge', params: { mode: 'normal' } },
         OUT,
       ],
-      ['src>reveal', 'bg>comp.background', 'reveal>comp.foreground', 'comp>out'],
+      ['src>reveal', 'bg.color>comp.background', 'reveal>comp.foreground', 'comp>out'],
     ),
   }),
   make({
@@ -461,11 +461,29 @@ export const TEMPLATES: Template[] = [
         { id: 'tone', type: 'oscillator', params: { wave: 'triangle', frequency: 180 }, label: 'Replace with your sound' },
         { id: 'scope', type: 'oscilloscope', params: { background: [0, 0, 0, 0], gain: -10, window: 30, thickness: 3, glow: 0.8 } },
         { id: 'stack', type: 'infinite-zoom', params: { scale: 0.92, centre: [0.5, 0.465], levels: 16, delay: 2, fade: 0.05, hueStep: 4, dissolve: 0.05 } },
-        { id: 'bg', type: 'solid', params: { color: [0.01, 0.01, 0.03, 1] } },
+        { id: 'bg', type: 'color', params: { color: [0.01, 0.01, 0.03, 1] } },
         { id: 'comp', type: 'merge', params: { mode: 'normal' } },
         OUT,
       ],
-      ['tone.audio>scope.audio', 'scope>stack', 'bg>comp.background', 'stack>comp.foreground', 'comp>out'],
+      ['tone.audio>scope.audio', 'scope>stack', 'bg.color>comp.background', 'stack>comp.foreground', 'comp>out'],
+    ),
+  }),
+
+  make({
+    id: 'spiral-wobble',
+    title: 'Spiral that wobbles with the music',
+    group: 'Audio-reactive',
+    description: 'A picture spiraling in and in, with the edge of every copy moving like the sound. Swap the Tone Generator for your sound and the colored cells for your picture.',
+    graph: build(
+      'Spiral that wobbles with the music',
+      [
+        { id: 'pic', type: 'voronoi', params: { mode: 'cells', scale: 60, motion: 0 }, label: 'Replace with your picture' },
+        { id: 'tone', type: 'oscillator', params: { wave: 'triangle', frequency: 180 }, label: 'Replace with your sound' },
+        { id: 'scope', type: 'oscilloscope', params: { gain: 0, window: 25 } },
+        { id: 'spiral', type: 'droste', params: { arms: 1, zoom: 1, edgeAmount: 0.5 } },
+        OUT,
+      ],
+      ['pic>spiral.image', 'tone.audio>scope.audio', 'scope.wave>spiral.edge', 'spiral>out'],
     ),
   }),
 
@@ -505,12 +523,12 @@ export const TEMPLATES: Template[] = [
 
   make({
     id: 'wrapped-color-cycle',
-    title: 'Wrapped color cycle',
+    title: 'Neon color cycle',
     group: 'Color',
     description: 'Your clip repainted in flowing neon bands of green, pink, violet and orange, with a soft glow and grain. Change Colors on the Color Cycle node.',
     needs: 'clip',
     graph: build(
-      'Wrapped color cycle',
+      'Neon color cycle',
       [
         { id: 'src', type: 'media-in', label: 'Drop your clip here' },
         { id: 'soft', type: 'blur', label: 'Softer bands: more blur', params: { radius: 6 } },
@@ -524,11 +542,11 @@ export const TEMPLATES: Template[] = [
   }),
   make({
     id: 'wrapped-neon-background',
-    title: 'Wrapped neon background',
+    title: 'Neon flow background',
     group: 'Color',
     description: 'A moving neon background of flowing green, pink, violet and orange bands. No clip needed. Change Colors or Bands on the Color Cycle node.',
     graph: build(
-      'Wrapped neon background',
+      'Neon flow background',
       [
         { id: 'src', type: 'noise', label: 'Moving shapes', params: { scale: 380, octaves: 3, evolution: 2 } },
         { id: 'cycle', type: 'color-cycle', label: 'Colors: pick a look', params: { look: 'wrapped', bands: 6, speed: 1, hard: true } },

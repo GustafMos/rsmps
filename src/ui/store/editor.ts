@@ -5,6 +5,7 @@
 import { hideSupportLinks } from '../../io/android';
 import { setAllFor, setCameraFor, showInAr, walkAround } from '../../engine/lib/ar-setup';
 import { drawOnScope } from '../../engine/lib/scope-setup';
+import { cutWithShape } from '../../engine/lib/boolean-setup';
 import { onePixelSizeFor, setPixelSizeSource } from '../../engine/lib/art-pixel';
 import { driveWires } from '../../engine/lib/physics/wiring';
 import { PIVOT_KEYS, pivotChangePatch } from '../../engine/lib/gen-3d';
@@ -38,6 +39,7 @@ import { inputType, outputType, upstream } from '../../engine/graph';
 import { createScanProject } from '../scan/session';
 import { buildLayeredScanGraph, guideRemovalStep } from '../scan/scanGraph';
 import { reconcileMediaEdits, type DescribeSource } from '../../engine/lib/media-edit-graph';
+import { isDefaultProjectName } from '../lib/projectName';
 import { clipMap } from '../../engine/lib/media-time';
 import { DEFAULT_CLIP_SECONDS } from '../../engine/lib/media-edit';
 import { applyTake, normalizeTimeline, type LoopRecordMode } from '../../engine/audio/timeline';
@@ -81,6 +83,7 @@ import { applyGuideFix, type GuideFix } from '../lib/guide';
 import { inSdfScene, isSdfSceneNode, newSdfScene, sdfPlacementProblem, SDF_SCENE_TYPE } from '../../engine/sdf-scene-group';
 import { processParamsPatch } from '../../engine/process';
 import type { AnyNodeDef } from '../../engine/types';
+import { withoutRoom } from './crowdRooms';
 
 /** A port name from the socket it was made from. */
 function portName(def: AnyNodeDef | undefined, port: string, dir: 'in' | 'out'): string {
@@ -141,8 +144,14 @@ export interface UiPrefs {
   split: number;
   maximized: null | 'viewer' | 'graph';
   debug: boolean;
+  /** Inspector width in px on desktop (unset: 320), set by dragging its left edge. */
+  rightWidth?: number;
   /** Snap dragged nodes to an 8 px grid on drop (default on). */
   gridSnap?: boolean;
+  /** Graph over picture (true) or side by side (false). Unset: over the picture on touch screens, side by side with a mouse. */
+  graphOver?: boolean;
+  /** In graph-over-picture mode: nodes hidden so only the picture shows (not remembered between sessions). */
+  nodesHidden?: boolean;
 }
 
 export interface EditorState {
@@ -175,6 +184,8 @@ export interface EditorState {
   activeProject: string | null;
   /** Name of the project being loaded (editing is blocked meanwhile). */
   switching: string | null;
+  /** Id of a just-created project that is offering its name field (skippable; cleared on rename, skip or tab switch). */
+  namePrompt: string | null;
   /** Socket picker for a dragged wire dropped on a node (or "drive a parameter"). */
   socketPicker: { node: string; from: { node: string; port: string; type: SocketType }; x: number; y: number } | null;
   /** One-time support prompt currently visible. */
@@ -207,7 +218,7 @@ function loadPrefs(): UiPrefs {
   const base: UiPrefs = { leftOpen: true, rightOpen: true, split: 0.46, maximized: null, debug: false };
   try {
     const raw = localStorage.getItem(PREFS_KEY);
-    if (raw) return { ...base, ...JSON.parse(raw), maximized: null };
+    if (raw) return { ...base, ...JSON.parse(raw), maximized: null, nodesHidden: false };
   } catch {
     /* storage unavailable */
   }
@@ -270,6 +281,7 @@ export class Editor {
       projects: [],
       activeProject: null,
       switching: null,
+      namePrompt: null,
       exportJob: null,
       scanStage: 1,
       timelineNode: null,
@@ -1197,6 +1209,27 @@ export class Editor {
   }
 
   /**
+   * Droste Spiral "Wobble the edges with a sound": add an Oscilloscope beside the node and wire its Wave into Edge wobble, ONE undo step.
+   * Nothing is wired into the Oscilloscope's sound: its own summary says it needs one. Returns the Oscilloscope's id (null when not possible).
+   */
+  addEdgeWobbleSetup(drosteId: string): string | null {
+    const node = this.level.nodes.find((n) => n.id === drosteId);
+    const def = this.registry.get('oscilloscope');
+    if (!node || node.type !== 'droste' || !def || !this.registry.get('droste')?.inputs.edge) return null;
+    if (this.level.edges.some((e) => e.to.node === drosteId && e.to.port === 'edge')) return null;
+    const outPort = def.outputs.wave ? 'wave' : (Object.entries(def.outputs).find(([, o]) => (o as { type: string }).type === 'image')?.[0] ?? 'image');
+    let id = '';
+    this.editLevel((g) => {
+      const added = addNode(g, this.registry, 'oscilloscope', { x: node.x - 300, y: node.y + 260 });
+      id = added.node.id;
+      return connect(added.graph, this.registry, { node: id, port: outPort }, { node: drosteId, port: 'edge' });
+    });
+    this.patch({ selection: [id], selectedFrame: null });
+    this.toast('Added an Oscilloscope and wired its Wave into Edge wobble. Wire a sound into the Oscilloscope to make the edges move.', 'ok');
+    return id;
+  }
+
+  /**
    * A "How to use" fix: add the node / wire the picture that fills an empty input of `nodeId`, as ONE undo step. The 'menu' kind opens the
    * Add menu with only the nodes that can fill the input (near `at`, in screen coordinates). Returns true when something was done.
    */
@@ -1291,6 +1324,36 @@ export class Editor {
     this.select([r.outlinesId]);
     if (r.scopeId) this.setViewed(this.fullId(r.scopeId));
     return r.outlinesId;
+  }
+
+  /**
+   * "Cut with another shape" on a Shape or a 3D Object, ONE undo step: a second shape and a Combine Shapes (or 3D Boolean) node, wired, and
+   * what the first fed now comes from the combined node. The new shape is selected so it can be moved straight away; the viewer shows the cut.
+   * Returns the new shape's id (null on an error, which is a toast).
+   */
+  cutWithShape(id: string): string | null {
+    let made: { secondId: string; combineId: string; kind: '2d' | '3d' } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = cutWithShape(g, this.registry, id);
+        made = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    const m = made as { secondId: string; combineId: string; kind: '2d' | '3d' };
+    this.patch({ selection: [m.secondId], selectedFrame: null });
+    this.setViewed(this.fullId(m.combineId));
+    this.toast(
+      m.kind === '2d'
+        ? 'Added a circle that cuts the shape. Move it to change the cut. Combine Shapes can also Join or Keep overlap.'
+        : 'Added a sphere that cuts the object. Move it to change the cut. 3D Boolean can also Join or Keep overlap.',
+      'ok',
+    );
+    return m.secondId;
   }
 
   /** "Walk around" on a splat: a Walk Controls node wired between the object and its camera, real wires, ONE undo step. Returns the Walk node's id. */
@@ -1546,7 +1609,7 @@ export class Editor {
       const id = uid('n');
       map.set(n.id, id);
       // a copy never shares a stored process result (bake, analysis) with the original: it starts unprocessed
-      return { ...withoutProcessResults(structuredClone(n), this.clearOf), id, x: Math.round(n.x + off.x), y: Math.round(n.y + off.y), frame: undefined };
+      return { ...withoutRoom(withoutProcessResults(structuredClone(n), this.clearOf)), id, x: Math.round(n.x + off.x), y: Math.round(n.y + off.y), frame: undefined };
     });
     const edges = clip.edges.map((e) => ({ id: uid('e'), from: { ...e.from, node: map.get(e.from.node)! }, to: { ...e.to, node: map.get(e.to.node)! } }));
     this.editLevel((g) => ({ ...g, nodes: [...g.nodes, ...nodes], edges: [...g.edges, ...edges] }));
@@ -1859,7 +1922,7 @@ export class Editor {
     const s = this.state;
     if (id === s.activeProject || s.switching) return;
     const target = s.projects.find((p) => p.id === id);
-    this.patch({ switching: target?.name ?? 'project', addMenu: null, contextMenu: null });
+    this.patch({ switching: target?.name ?? 'project', addMenu: null, contextMenu: null, namePrompt: null });
     try {
       await this.saveWithThumb();
       const g = await this.io.switchProject(id);
@@ -1895,7 +1958,7 @@ export class Editor {
       const g = (await this.io.switchProject(p.id)) ?? doc;
       this.skipSave = true;
       this.loadGraph(g);
-      this.patch({ activeProject: p.id, switching: null, mode: 'edit' });
+      this.patch({ activeProject: p.id, switching: null, mode: 'edit', namePrompt: isDefaultProjectName(doc.name) ? p.id : null });
       await this.refreshProjects();
     } catch (err) {
       this.patch({ switching: null });
@@ -2111,7 +2174,13 @@ export class Editor {
     }
   }
 
+  /** The "name it" offer on a new project was answered or skipped. */
+  dismissNamePrompt(): void {
+    if (this.state.namePrompt) this.patch({ namePrompt: null });
+  }
+
   async renameTab(id: string, name: string): Promise<void> {
+    if (this.state.namePrompt === id) this.patch({ namePrompt: null });
     const n = name.trim() || 'Untitled';
     const isScan = kindOf(this.state.projects.find((p) => p.id === id));
     if (id === this.state.activeProject && !isScan) this.setName(n);

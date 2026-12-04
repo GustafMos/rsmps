@@ -26,7 +26,7 @@ const PRESETS: Record<string, Record<string, unknown>> = {
   'noise-snare': { wave: 'noise-long', dutySweep: 0, arp: 'off', vibratoDepth: 0, vibratoRate: 5, vibratoDelay: 0, slideSemitones: 7, slideTime: 0.12, attack: 0, decay: 0.2, sustain: 0, release: 0.03, steps: true, crush: 'off', transpose: 12 },
 };
 
-/** Chiptune voice: NES/Game Boy style pulse (12.5/25/50/75 %), stepped triangle, LFSR noise, 16-step volume, arpeggio. */
+/** Chiptune voice: Retro console style pulse (12.5/25/50/75 %), stepped triangle, LFSR noise, 16-step volume, arpeggio. */
 export default defineNode({
   id: 'chip-synth',
   title: 'Chiptune',
@@ -36,7 +36,7 @@ export default defineNode({
   inputs: { midi: { type: 'midi', label: 'MIDI' } },
   outputs: { audio: { type: 'audio', label: 'Audio' } },
   params: {
-    preset: { type: 'enum', default: 'nes-lead', label: 'Sound', options: presetOptions({ 'nes-lead': 'NES lead', 'gb-pulse': 'Game Boy pulse', 'c64-arp': 'C64-ish arpeggio', 'tri-bass': 'Triangle bass', 'noise-hat': 'Noise hi-hat', 'noise-snare': 'Noise snare' }) },
+    preset: { type: 'enum', default: 'nes-lead', label: 'Sound', options: presetOptions({ 'nes-lead': 'Chip lead', 'gb-pulse': 'Pulse chirp', 'c64-arp': 'Retro arpeggio', 'tri-bass': 'Triangle bass', 'noise-hat': 'Noise hi-hat', 'noise-snare': 'Noise snare' }) },
     wave: {
       type: 'enum',
       default: 'pulse25',

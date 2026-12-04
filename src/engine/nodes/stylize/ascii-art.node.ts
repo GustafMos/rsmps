@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { BRAILLE, CHARSETS, GLYPH_H, GLYPH_W, ASCII_PRINTABLE, builtinGlyph, coverage, descriptor, uniqueChars, type Glyph } from '../../lib/fx-ascii-font';
+import { colorSources } from '../../lib/color-source';
 import { paletteTexture } from '../../lib/fx-util';
 import { snapNote, wholeCycles } from '../../lib/loop-snap';
 import type { Host, ImageValue, NodeGpu } from '../../types';
@@ -301,7 +302,7 @@ export default defineNode({
       ],
       visibleIf: (p) => p.colorMode === 'terminal',
     },
-    ink: { type: 'color', default: [0.95, 0.95, 0.95, 1], label: 'Ink color', group: 'Color', visibleIf: (p) => p.colorMode === 'ink' },
+    ink: { type: 'color', default: [0.95, 0.95, 0.95, 1], label: 'Ink color', group: 'Color', perPixel: true, visibleIf: (p) => p.colorMode === 'ink' },
     palette: {
       type: 'palette',
       default: [[0.04, 0.04, 0.1], [0.9, 0.2, 0.4], [0.25, 0.75, 0.9], [0.98, 0.9, 0.5], [1, 1, 1]],
@@ -322,7 +323,7 @@ export default defineNode({
         { value: 'transparent', label: 'Transparent' },
       ],
     },
-    backgroundColor: { type: 'color', default: [0.02, 0.03, 0.05, 1], label: 'Background color', group: 'Color', visibleIf: (p) => p.background === 'color' },
+    backgroundColor: { type: 'color', default: [0.02, 0.03, 0.05, 1], label: 'Background color', group: 'Color', perPixel: true, visibleIf: (p) => p.background === 'color' },
     glow: { type: 'number', default: 0, min: 0, max: 3, step: 0.01, label: 'Glow', group: 'Color', hint: 'Soft light around the characters, like a monitor.' },
     motion: {
       type: 'enum',
@@ -339,7 +340,7 @@ export default defineNode({
       ],
       optionHints: {
         still: 'The picture as text, not moving.',
-        rain: 'Streams of characters fall down the picture like the Matrix. Your picture shows through the rain.',
+        rain: 'Streams of characters fall down the picture like green digital rain. Your picture shows through the rain.',
         scroll: 'The whole grid of characters slides and wraps around, like a news ticker.',
         type: 'The characters appear one by one in reading order, with a block cursor, then stay.',
         shuffle: 'Every cell flips through random characters, then settles on the right one, like a decoding screen.',
@@ -366,11 +367,11 @@ export default defineNode({
     picture: { type: 'number', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Picture shows', group: 'Motion', visibleIf: (p) => p.motion === 'rain', hint: '0 = pure rain. Higher = the rain is brighter where your picture is bright, and a faint picture shows between the streams.' },
     change: { type: 'number', default: 3, min: 0, max: 30, softMax: 12, step: 0.1, unit: 'hz', label: 'Change rate', group: 'Motion', visibleIf: (p) => p.motion === 'rain' || p.motion === 'shuffle', hint: 'How often each character swaps for another, per second.' },
     settle: { type: 'number', default: 0.8, min: 0, max: 1, step: 0.01, label: 'Settle', group: 'Motion', visibleIf: (p) => p.motion === 'shuffle', hint: '0 = the characters never settle. 1 = every cell ends on the right character.' },
-    headColor: { type: 'color', default: [0.85, 1, 0.88, 1], label: 'Head color', group: 'Motion', visibleIf: (p) => p.motion === 'rain' || p.motion === 'type', hint: 'The color of the bright head of each stream (and the typing cursor).' },
+    headColor: { type: 'color', default: [0.85, 1, 0.88, 1], label: 'Head color', group: 'Motion', perPixel: true, visibleIf: (p) => p.motion === 'rain' || p.motion === 'type', hint: 'The color of the bright head of each stream (and the typing cursor).' },
   },
   defaultPins: ['charset', 'cellSize', 'colorMode', 'motion', 'speed'],
   guide: {
-    does: 'Redraws the picture as text. With Motion on, the text moves: rain falling like the Matrix, a scrolling ticker, typing, a decoding screen or a ripple of light.',
+    does: 'Redraws the picture as text. With Motion on, the text moves: falling digital rain, a scrolling ticker, typing, a decoding screen or a ripple of light.',
     steps: [
       'Wire a picture or clip into Image.',
       'Open Motion and choose Rain. The characters start to fall right away.',
@@ -536,27 +537,31 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     const bgColor = p.colorMode === 'terminal' && p.background === 'transparent' ? [0, 0, 0, 0] : p.background === 'color' ? p.backgroundColor : p.background === 'transparent' ? [0, 0, 0, 0] : [0, 0, 0, 1];
     const blurred = p.background === 'blurred' && p.colorMode !== 'terminal' ? gaussianBlur(gpu, src, cellW * 1.2) : null;
     const pal = p.colorMode === 'palette' && p.palette.length > 0 ? paletteTexture(gpu, p.palette) : null;
+    // a wired picture counts only where the setting is in use (the terminal looks have their own ink; 'bg' stands for the Background color setting)
+    const maps: Record<string, ImageValue> = {};
+    if (p.colorMode === 'ink' && ctx.colorMaps.ink) maps.ink = ctx.colorMaps.ink;
+    if (p.colorMode !== 'terminal' && p.background === 'color' && ctx.colorMaps.backgroundColor) maps.bg = ctx.colorMaps.backgroundColor;
+    if (moving && !scrolling && ctx.colorMaps.headColor) maps.headColor = ctx.colorMaps.headColor;
+    const cs = colorSources({ params: { ink: inkColor, bg: bgColor, headColor: p.headColor }, colorMaps: maps }, ['ink', 'bg', 'headColor']);
     const render = (asMask: boolean) => ({
       size: out,
-      textures: { atlas, slot: motionTex, cellCol, blurred, pal },
+      textures: { atlas, slot: motionTex, cellCol, blurred, pal, ...cs.textures },
       uniforms: {
+        ...cs.uniforms,
         cols,
         rows,
         gw: set.w,
         gh: set.h,
         cellPx,
         colorMode: pal || colorMode !== 2 ? colorMode : 0,
-        ink: inkColor,
         bgMode,
-        bg: bgColor,
         gain: p.inkGain,
         sharp: Math.max(1, cellPx[0] / set.w),
         palN: Math.max(1, p.palette.length),
         G,
         shift,
-        headCol: p.headColor,
       },
-      wgsl: /* wgsl */ `
+      wgsl: cs.wgsl + /* wgsl */ `
 fn atlasAt(slot: i32, x: i32, y: i32) -> f32 {
   return textureLoad(atlas, vec2i(slot * i32(u.gw) + clamp(x, 0, i32(u.gw) - 1), clamp(y, 0, i32(u.gh) - 1)), 0).r;
 }
@@ -584,7 +589,7 @@ ${scrolling ? `
   var cov = cover(sl, local * vec2f(u.gw, u.gh)) * cc.a;
   ${moving && !scrolling ? 'if (s.a > 0.5) { cov = 1.0; } cov = cov * s.g;' : ''}
   ${asMask ? 'return vec4f(cov, cov, cov, 1.0);' : ''}
-  var inkc = u.ink.rgb;
+  var inkc = ink_at(uv).rgb;
   if (u.colorMode < 0.5) {
     let c = select(vec3f(0.0), cc.rgb / cc.a, cc.a > 0.001);
     inkc = clamp(c * u.gain, vec3f(0.0), vec3f(1.0));
@@ -601,10 +606,11 @@ ${scrolling ? `
     inkc = pick;
     ` : ''}
   }
-  ${moving && !scrolling ? 'inkc = mix(inkc, u.headCol.rgb, s.b);' : ''}
-  var bgc = vec4f(u.bg.rgb * u.bg.a, u.bg.a);
+  ${moving && !scrolling ? 'inkc = mix(inkc, headColor_at(uv).rgb, s.b);' : ''}
+  let bgp = bg_at(uv);
+  var bgc = vec4f(bgp.rgb * bgp.a, bgp.a);
   ${blurred ? 'if (u.bgMode > 1.5 && u.bgMode < 2.5) { bgc = textureSampleLevel(blurred, smp, uv, 0.0) * 0.35; }' : ''}
-  let ia = cov * u.ink.a;
+  let ia = cov * ink_at(uv).a;
   return vec4f(inkc * ia + bgc.rgb * (1.0 - ia), ia + bgc.a * (1.0 - ia));
 }`,
     });

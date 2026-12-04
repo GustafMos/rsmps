@@ -18,7 +18,7 @@ export interface PlayerSlice {
   pixelSize: number;
   imageSize: { width: number; height: number } | null;
   totalFrames: number;
-  audio: { needed: boolean; running: boolean; micNodes: number };
+  audio: { needed: boolean; running: boolean; interrupted: boolean; micNodes: number };
 }
 
 const EMPTY: ReadonlyMap<string, never> = new Map<string, never>();
@@ -42,7 +42,7 @@ export function createPlayerStore(io: Io): Store<PlayerSlice> {
     pixelSize: 1,
     imageSize: null,
     totalFrames: 1,
-    audio: { needed: false, running: false, micNodes: 0 },
+    audio: { needed: false, running: false, interrupted: false, micNodes: 0 },
   });
   const apply = (s: PlayerState) => {
     const cur = store.get();
@@ -63,9 +63,9 @@ export function createPlayerStore(io: Io): Store<PlayerSlice> {
           : s.imageSize,
       totalFrames: s.totalFrames,
       audio:
-        cur.audio.needed === s.audio.needed && cur.audio.running === s.audio.running && cur.audio.micNodes === s.audio.micNodes
+        cur.audio.needed === s.audio.needed && cur.audio.running === s.audio.running && cur.audio.interrupted === s.audio.interrupted && cur.audio.micNodes === s.audio.micNodes
           ? cur.audio
-          : { needed: s.audio.needed, running: s.audio.running, micNodes: s.audio.micNodes },
+          : { needed: s.audio.needed, running: s.audio.running, interrupted: s.audio.interrupted, micNodes: s.audio.micNodes },
     };
     if (
       next.playing !== cur.playing ||

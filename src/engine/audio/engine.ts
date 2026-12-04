@@ -30,6 +30,19 @@ export function micNodesOf(graph: GraphDoc, registry: Registry): GraphDoc['nodes
   return graph.nodes.filter((n) => (n.type === 'microphone' || (n.type === 'camera-in' && camHeard(n.id))) && !!registry.get(n.type)?.audio);
 }
 
+/**
+ * iOS plays Web Audio in the "ambient" session by default, which the Silent switch mutes. Safari 16.4+ lets a page ask for
+ * "playback" instead. Feature-detected: other browsers have no navigator.audioSession.
+ */
+function useLoudSession(): void {
+  try {
+    const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+    if (session && session.type !== 'playback') session.type = 'playback';
+  } catch {
+    /* not supported: sound still plays, only the Silent switch may mute it */
+  }
+}
+
 class WebAudioEngine implements AudioEngine {
   private ctx: AudioContext | null = null;
   private node: AudioWorkletNode | null = null;
@@ -69,6 +82,16 @@ class WebAudioEngine implements AudioEngine {
   private recState: RecordingState = { armed: false, recording: false, phase: 'idle', seconds: 0, countIn: 0, level: [0, 0], nodeId: null, error: null };
   private pendingTake: ((take: RecordedTake | null) => void) | null = null;
   private disposed = false;
+  private stateListeners = new Set<() => void>();
+
+  isRunning(): boolean {
+    return this.ctx?.state === 'running';
+  }
+
+  onStateChange(listener: () => void): () => void {
+    this.stateListeners.add(listener);
+    return () => this.stateListeners.delete(listener);
+  }
 
   hasAudio(graph: GraphDoc, registry: Registry): boolean {
     return hasAudioOutput(graph, registry);
@@ -91,6 +114,7 @@ class WebAudioEngine implements AudioEngine {
 
   async start(): Promise<void> {
     if (this.disposed) return;
+    useLoudSession();
     if (!this.starting) {
       this.starting = this.boot().catch((err) => {
         this.starting = null;
@@ -105,6 +129,7 @@ class WebAudioEngine implements AudioEngine {
   private async boot(): Promise<void> {
     const ctx = new AudioContext({ latencyHint: 'interactive' });
     this.ctx = ctx;
+    ctx.addEventListener('statechange', () => this.stateListeners.forEach((l) => l()));
     await ctx.audioWorklet.addModule(workletUrl);
     const node = new AudioWorkletNode(ctx, WORKLET_NAME, { numberOfInputs: MAX_MICS, numberOfOutputs: 2, outputChannelCount: [2, 2] });
     node.port.onmessage = (e: MessageEvent<FromWorklet>) => {
@@ -263,6 +288,7 @@ class WebAudioEngine implements AudioEngine {
     void this.ctx?.close();
     this.node = null;
     this.ctx = null;
+    this.stateListeners.clear();
   }
 
   /* ------------------------------ internals ------------------------------ */

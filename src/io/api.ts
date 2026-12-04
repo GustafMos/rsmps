@@ -100,10 +100,10 @@ export interface PlayerState {
   renderedSize: { width: number; height: number } | null;
   /**
    * Audio status. `needed`: the graph has an audio output or sound-to-picture analysis taps, so the audio engine
-   * must run. `running`: it has been started (needs a user gesture via enableAudio()). `micNodes`: microphone nodes
+   * must run. `running`: it has been started (needs a user gesture via enableAudio()) and the device is really playing it. `interrupted`: it was on, but the device paused it (phone call, other app, screen lock); a tap anywhere, or enableAudio(), turns it back on. `micNodes`: microphone nodes
    * in the graph (starting audio asks for microphone permission).
    */
-  audio: { needed: boolean; running: boolean; micNodes: number };
+  audio: { needed: boolean; running: boolean; interrupted: boolean; micNodes: number };
 }
 
 /**
@@ -181,6 +181,8 @@ export interface Player {
   enableAudio(): Promise<void>;
   /** Live meter for an audio node output (peak 0..1 per channel), or null. */
   meter(nodeId: string): [number, number] | null;
+  /** Told once per clip whose sound could not be read (plain-words message for a toast). Returns an unsubscribe function. */
+  onAudioProblem(listener: (message: string) => void): () => void;
   dispose(): void;
 }
 
@@ -846,6 +848,8 @@ export interface Io {
   stream: StreamApi;
   /** Phone as a camera through a QR code (LAN mode only). */
   phone: PhoneApi;
+  /** Crowd Cameras: audience phones join a room by QR code and stream their camera (see crowd.ts). */
+  crowd: import('./crowd').CrowdApi;
   /** Motion sensors of the device the app runs on (see device-sensors.ts). Absent on implementations without them. */
   sensors?: DeviceSensorsApi;
   /** Record a live picture input into a clip in the Media library (the Record button on Webcam, Phone Camera and URL / Stream). */

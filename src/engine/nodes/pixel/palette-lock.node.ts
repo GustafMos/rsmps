@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { colorSources } from '../../lib/color-source';
 import { crispResize, gridCell, withArtGrid } from '../../lib/art-grid';
 import { countAgainstPalette, pack8 } from '../../lib/palette-lock';
 import { hexToRgb, type Rgb } from '../../lib/pixel-color';
@@ -55,7 +56,7 @@ export default defineNode({
       hint: 'Report only passes the picture through unchanged and counts exactly (a full read of the picture, cached). The other modes count a picture of at most 128 pixels on its longest side, which is exact for sprites up to that size and only read when a number output is used.',
     },
     builtin: { type: 'enum', default: 'pico-8', label: 'Palette', options: BUILTIN_PALETTES.map((b) => ({ value: b.id, label: b.name })), hint: 'Used when no palette is wired.' },
-    marker: { type: 'color', default: [1, 0, 1, 1], label: 'Marker color', visibleIf: (p) => p.mode === 'highlight' },
+    marker: { type: 'color', default: [1, 0, 1, 1], label: 'Marker color', perPixel: true, visibleIf: (p) => p.mode === 'highlight' },
   },
   summary: (p) => p.mode,
   async render(ctx) {
@@ -67,13 +68,14 @@ export default defineNode({
 
     let image: ImageValue = input;
     if (p.mode !== 'report') {
+      const cs = colorSources(ctx, ['marker']);
       image = withArtGrid(gpu, input, 0, (art) =>
         gpu.pass({
           label: 'palette-lock',
           size: art,
-          textures: { src: art, pal: paletteTexture(gpu, palette, 'oklab') },
-          uniforms: { palCount: palette.length, colorSpace: SPACE_INDEX.oklab, highlight: p.mode === 'highlight', marker: p.marker },
-          wgsl: /* wgsl */ `
+          textures: { src: art, pal: paletteTexture(gpu, palette, 'oklab'), ...cs.textures },
+          uniforms: { ...cs.uniforms, palCount: palette.length, colorSpace: SPACE_INDEX.oklab, highlight: p.mode === 'highlight' },
+          wgsl: cs.wgsl + /* wgsl */ `
 ${PALETTE_WGSL}
 fn onPalette(c: vec3f, a: f32) -> bool {
   let tol = select(2.0, 0.5, a > 0.999) / 255.0;
@@ -90,7 +92,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let c = s.rgb / s.a;
   if (u.highlight > 0.5) {
     if (onPalette(c, s.a)) { return s; }
-    return premul(vec4f(u.marker.rgb, s.a));
+    return premul(vec4f(marker_at(uv).rgb, s.a));
   }
   return premul(vec4f(palSrgb(nearestIdx(toSpace(c))), s.a));
 }`,

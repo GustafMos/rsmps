@@ -95,7 +95,7 @@ export default defineNode({
   title: 'Subtitles',
   category: 'generate',
   description:
-    'Turns an .srt / .vtt file (or lines you type) into a styled caption overlay on a transparent image: TikTok-style word pops, karaoke, typewriter, pixel-art and dithered lettering. Put it over the video with Merge, or run it through Pixelate, Dither, CRT, Recolor or a Custom Shader first. Needs the app to rasterize fonts (empty in headless runs).',
+    'Turns an .srt / .vtt file (or lines you type) into a styled caption overlay on a transparent image: word-by-word pops, karaoke, typewriter, pixel-art and dithered lettering. Put it over the video with Merge, or run it through Pixelate, Dither, CRT, Recolor or a Custom Shader first. Needs the app to rasterize fonts (empty in headless runs).',
   keywords: ['srt', 'vtt', 'captions', 'subtitle', 'subtitles', 'lyrics', 'karaoke', 'tiktok', 'reels', 'shorts', 'text', 'caption', 'closed captions', 'words'],
   inputs: {
     image: { type: 'image', label: 'Fill (picture in the letters)' },
@@ -208,7 +208,7 @@ export default defineNode({
     fontSize: { type: 'number', default: 64, min: 4, max: 800, softMax: 400, step: 1, unit: 'px', group: 'Style', label: 'Size' },
     weight: { type: 'number', default: 800, min: 100, max: 900, step: 100, integer: true, group: 'Style', label: 'Weight', hint: '400 = regular, 700 = bold, 900 = black.' },
     italic: { type: 'bool', default: false, group: 'Style', label: 'Italic' },
-    color: { type: 'color', default: WHITE, group: 'Style', label: 'Color' },
+    color: { type: 'color', default: WHITE, group: 'Style', label: 'Color', perPixel: true, hint: 'Wire a picture here to fill the letters with it, stretched over the whole frame (the same as the Fill picture).' },
     fillStyle: {
       type: 'enum',
       default: 'solid',
@@ -459,7 +459,9 @@ export default defineNode({
     const hl: ColorValue = p.highlightColor;
     const strokeColor: ColorValue = p.strokeColor;
     const shadowColor: ColorValue = p.shadowColor;
-    const hasFillPic = !!ctx.in.image;
+    // A picture wired into Color fills the letters exactly like the Fill picture does (the Fill picture wins when both are wired).
+    const fillPic = ctx.in.image ?? ctx.colorMaps.color ?? null;
+    const hasFillPic = !!fillPic;
     const strokeBase = p.pixelOutline && cell > 1 ? 1 : len(p.stroke);
     const shBlur = len(p.shadowBlur);
     const shX = len(p.shadowX);
@@ -658,7 +660,7 @@ export default defineNode({
       gradDir: [Math.cos(ang), Math.sin(ang)],
     };
     const art = ctx.gpu.alloc(rw, rh, rUnit);
-    drawSprites({ gpu: ctx.gpu, out: art, atlas: atlas as Atlas, fill: ctx.in.image, header, sprites, count: n });
+    drawSprites({ gpu: ctx.gpu, out: art, atlas: atlas as Atlas, fill: fillPic, header, sprites, count: n });
     return { ...finish(art), ...numbers };
   },
 });

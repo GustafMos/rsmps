@@ -16,6 +16,7 @@ import type { Gpu } from '../engine/gpu/gpu';
 import type { GraphDoc, ImageValue, MaskValue } from '../engine/types';
 import type { Player, PlayerState } from './api';
 import type { AudioBridge } from './audio-bridge';
+import type { PcmAudio } from '../engine/audio/api';
 import { ProxyController, frameAtTime } from './clock';
 import { PerfAggregator, perf, resetPerf, setPerfEnabled, type PerfSnapshot } from './perf';
 import { playbackProxyCap, type ViewerTarget } from './proxy-target';
@@ -224,7 +225,59 @@ export class PlayerImpl implements Player {
   constructor(private deps: PlayerDeps) {
     this.gpu = deps.gpu;
     this.cache = new RenderedFrameCache<Packed>(CACHE_BYTES, () => undefined);
-    deps.audio.setAssets((id) => deps.library.assetAudio(id));
+    deps.audio.setAssets((id) => this.assetAudioReported(id));
+    // The system can pause the sound after it was on (iOS: background, call, lock). Keep the UI in step, and let the next tap bring it back.
+    deps.audio.onStateChange(() => {
+      this.markChanged();
+      this.armAudioResume();
+    });
+  }
+
+  private audioProblemListeners = new Set<(message: string) => void>();
+  private audioProblemsShown = new Set<string>();
+  private audioResumeArmed = false;
+
+  onAudioProblem(listener: (message: string) => void): () => void {
+    this.audioProblemListeners.add(listener);
+    return () => this.audioProblemListeners.delete(listener);
+  }
+
+  /** Sound of an asset for the audio engine. A clip that should have sound but cannot be read is reported once, in plain words. */
+  private async assetAudioReported(id: string): Promise<PcmAudio | null> {
+    const { library } = this.deps;
+    let pcm: PcmAudio | null = null;
+    try {
+      pcm = await library.assetAudio(id);
+    } catch (err) {
+      console.warn('Could not load sound of asset', id, err);
+    }
+    if (!pcm && !this.audioProblemsShown.has(id)) {
+      const info = library.assetInfo(id);
+      if (info && (info.kind === 'audio' || (info.kind === 'video' && info.hasAudio))) {
+        this.audioProblemsShown.add(id);
+        const message = info.kind === 'video' ? `Couldn't read the sound in "${info.name}". The picture plays, but it will be silent.` : `Couldn't read the sound file "${info.name}". It will be silent.`;
+        for (const l of this.audioProblemListeners) l(message);
+      }
+    }
+    return pcm;
+  }
+
+  /** Sound was on but the system paused it: the next tap or key press (a user gesture, which iOS requires) turns it back on. */
+  private armAudioResume(): void {
+    const { audio } = this.deps;
+    if (this.audioResumeArmed || this.disposed || !audio.wasStarted || audio.running) return;
+    this.audioResumeArmed = true;
+    const off = () => {
+      document.removeEventListener('pointerdown', go, true);
+      document.removeEventListener('keydown', go, true);
+      this.audioResumeArmed = false;
+    };
+    const go = () => {
+      off();
+      if (audio.wasStarted && !audio.running) audio.start().then(() => this.markChanged(), () => undefined);
+    };
+    document.addEventListener('pointerdown', go, true);
+    document.addEventListener('keydown', go, true);
   }
 
   /* ------------------------------ public API ------------------------------ */
@@ -1349,7 +1402,7 @@ export class PlayerImpl implements Player {
       renderedSize: this.rendered,
       pixelSize: this.curPixel,
       memory: this.deps.memory?.snapshot() ?? { allocatedBytes: this.gpu.allocatedBytes, budgetBytes: 0, pressure: 'ok' },
-      audio: { needed: this.audioNeeded, running: this.deps.audio.running, micNodes: this.micNodes },
+      audio: { needed: this.audioNeeded, running: this.deps.audio.running, interrupted: this.deps.audio.wasStarted && !this.deps.audio.running, micNodes: this.micNodes },
     };
   }
 }

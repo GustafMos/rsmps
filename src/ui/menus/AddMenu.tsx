@@ -12,30 +12,8 @@ import { useApp, useDefs, useEd } from '../store/context';
 import { groupDefOf } from '../../engine/group';
 import { isSdfOnlyDef, SDF_HINT } from '../../engine/sdf-scene-group';
 import type { NodePreset } from '../../io/node-presets';
+import { fold, scoreNode as score, showSdfSearchHint } from './addMenuSearch';
 import './menus.css';
-
-/** Lower-case and fold the UK spelling, so "colour" finds "Color" and vice versa. */
-const fold = (s: string) => s.toLowerCase().replace(/colour/g, 'color').replace(/grey/g, 'gray').replace(/centre/g, 'center');
-
-function score(def: AnyNodeDef, tokens: string[]): number {
-  const title = fold(def.title);
-  const id = def.id.toLowerCase();
-  const kw = fold((def.keywords ?? []).join(' '));
-  const desc = fold(def.description);
-  let total = 0;
-  for (const t of tokens) {
-    let s = 0;
-    if (title.startsWith(t)) s = 100;
-    else if (title.includes(t)) s = 70;
-    else if (kw.split(' ').some((k) => k.startsWith(t))) s = 55;
-    else if (id.includes(t)) s = 45;
-    else if (kw.includes(t)) s = 35;
-    else if (desc.includes(t)) s = 15;
-    if (!s) return 0;
-    total += s;
-  }
-  return total;
-}
 
 /** While searching, region setups sit after this many node results (so the best node stays first and the setups stay on screen). */
 const SETUP_AFTER = 4;
@@ -286,7 +264,7 @@ function AddMenuInner() {
         <div className="rs-add__items">
           {!searching && setupRows}
           {items.length === 0 && setups.length === 0 && <div className="rs-add__none">{searching ? `No node matches "${query}"` : 'No compatible nodes'}</div>}
-          {!inScene && (searching ? sdfHidden : groups[cat]?.key === 'sdf') && <div className="rs-add__none" data-testid="sdf-hint">{SDF_HINT}</div>}
+          {!inScene && (searching ? showSdfSearchHint(items.length, setups.length, sdfHidden) : groups[cat]?.key === 'sdf') && <div className="rs-add__none" data-testid="sdf-hint">{SDF_HINT}</div>}
           {items.map((d, i) => (
             <Fragment key={d.id}>
               {searching && i === SETUP_AFTER && setupRows}

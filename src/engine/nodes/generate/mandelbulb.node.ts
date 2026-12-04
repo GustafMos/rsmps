@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { colorSources } from '../../lib/color-source';
 import { FRACTAL_PALETTES } from './fractal.node';
 
 /**
@@ -77,9 +78,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     if (t > u.dist + 3.0) { break; }
   }
   if (!hit) {
-    if (u.clear > 0.5) { return vec4f(0.0); }
+    let bgc = background_at(uv);
+    if (bgc.a < 0.5) { return vec4f(0.0); }
     let g = 0.5 + 0.5 * s.y;
-    return vec4f(mix(u.bg.rgb * 0.35, u.bg.rgb, g), 1.0);
+    return vec4f(mix(bgc.rgb * 0.35, bgc.rgb, g), 1.0);
   }
   let pos = ro + rd * t;
   let e = 0.0012 * t;
@@ -115,7 +117,7 @@ export default defineNode({
     palette: { type: 'enum', default: 'sunset', options: Object.entries(FRACTAL_PALETTES).map(([value, v]) => ({ value, label: v.label })), label: 'Colors' },
     density: { type: 'number', default: 0.5, min: 0.1, max: 8, step: 0.01, label: 'Color bands' },
     cycle: { type: 'number', default: 0, min: -8, max: 8, step: 1, integer: true, label: 'Color cycles', hint: 'Times the colours run through per loop.' },
-    background: { type: 'color', default: [0.05, 0.06, 0.1, 1], label: 'Background', hint: 'Alpha 0 = transparent, to put the bulb over a picture.' },
+    background: { type: 'color', default: [0.05, 0.06, 0.1, 1], label: 'Background', perPixel: true, hint: 'Alpha 0 = transparent, to put the bulb over a picture.' },
     texMix: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Texture amount', group: 'Texture', hint: 'With a picture or video wired into Texture: how much of the surface colour comes from it instead of the colour set.' },
     texScale: { type: 'number', default: 1, min: 1, max: 8, step: 1, integer: true, label: 'Texture repeats', group: 'Texture', hint: 'How many times the picture goes round the bulb.' },
     texSpin: { type: 'number', default: 0, min: -8, max: 8, step: 1, integer: true, label: 'Texture spin', group: 'Texture', hint: 'Whole trips of the picture round the bulb per loop.' },
@@ -143,13 +145,14 @@ export default defineNode({
     const pal = FRACTAL_PALETTES[p.palette as string] ?? FRACTAL_PALETTES.sunset;
     const ph = ctx.time.phase;
     const TAU = Math.PI * 2;
-    const bg = p.background as number[];
     const pic = ctx.in.image;
+    const cs = colorSources(ctx, ['background']);
     const small = ctx.gpu.pass({
       label: 'mandelbulb',
       size,
-      textures: pic ? { pic } : {},
+      textures: { ...(pic ? { pic } : {}), ...cs.textures },
       uniforms: {
+        ...cs.uniforms,
         texMix: p.texMix,
         texScale: Math.round(p.texScale),
         texTurn: ph * Math.round(p.texSpin),
@@ -165,10 +168,8 @@ export default defineNode({
         pa: pal.a, pb: pal.b, pc: pal.c, pd: pal.d,
         density: p.density,
         cycle: ph * Math.round(p.cycle),
-        bg: [bg[0], bg[1], bg[2]],
-        clear: (bg[3] ?? 1) < 0.5,
       },
-      wgsl: marchWgsl(!!pic),
+      wgsl: cs.wgsl + marchWgsl(!!pic),
     });
     if (k === 1) return { image: small };
     const image = ctx.gpu.pass({ label: 'mandelbulb-up', size: out, textures: { src: small }, wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return textureSampleLevel(src, smp, uv, 0.0); }' });

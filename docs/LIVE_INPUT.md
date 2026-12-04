@@ -92,6 +92,33 @@ behind it is not treated as live (the player stops re-rendering for it and the c
 pictures when the node is deselected: they read the source node directly, never the Stop Motion output, so no onion skin is baked into a shot.
 The Take picture and Auto buttons in the viewer appear only while a Stop Motion is selected.
 
+## Crowd Cameras (audience phones)
+
+For a concert or party: the audience sends you their phone cameras, and you choose what goes on the big screen. Unlike Phone Link it works over the internet (not only on your Wi-Fi), and many phones can join at once.
+
+**How to use it**
+
+1. Add a **Crowd Cameras** node (Input) and wire its **Image** to the screen (an Output node, or the Output window). It shows a big QR code straight away, with "Scan to share your camera" and the title of the room.
+2. Select the node and, if you like, type a title ("Live at the Concert Hall"): people see it on their phone before they press Start. **Copy link** gives the same address as the QR code.
+3. People scan the code, press Start and allow their camera. Each phone appears in the node's list with a small live picture and a name.
+4. Press **Let in** on the ones you want (or **Let everyone in**). Press **Show now** to put one phone on screen, or set **Show** to **Grid of phones** (all phones you let in) or **Switch automatically** (one at a time, every N seconds).
+5. **Remove** sends a phone away. **End room** closes the room for everyone.
+
+**Privacy**
+
+- Nothing from a phone reaches the output before you press Let in (or choose "Let everyone in" under More options). A waiting phone is only visible to you, as a small preview in the list. Names are never drawn on the screen.
+- The phones whose picture is on screen are told so ("You're on screen now") and send their best quality; the others send a small one.
+- The picture goes from the phone to your computer directly (through a relay server only when a direct path fails); the relay passes small messages and never stores video. Nothing is recorded unless you record the output yourself (Record, or the Recorder).
+
+**Limits**
+
+- About 12 to 16 phones on screen at once on a laptop (set **Most phones shown** under More options to keep a grid light). More can wait or be let in, but the grid shows at most that many.
+- About 0.5 to 1 second of delay.
+- Keep this page open while people are connected. If you reload it, the same room is taken up again and the QR code stays valid (until the browser tab is closed or the room is idle for 15 minutes).
+- Exports and headless runs cannot use it ("Record it first").
+
+**Relay.** The phones and the app meet through a small relay service. In `npm run dev` the dev server has one built in (nothing to set up). For a real event use a hosted relay: type its address under **More options > Relay address**, or build the app with it set. See [crowd-relay/README.md](../crowd-relay/README.md).
+
 ## Phone as a camera (QR)
 
 Use a phone as a live camera without any app: scan a QR code, allow the camera, and the picture appears in the **Phone Link**

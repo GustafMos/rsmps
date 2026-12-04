@@ -4,13 +4,13 @@ Ready-made graphs live in `src/io/presets/*.json` and appear in the app's preset
 **Media In**: drop your own picture or footage onto it. This page explains how the looks are built, so you can
 make your own variants by hand.
 
-## The "Wrapped" neon color look (Color Cycle)
+## The neon bands color look (Color Cycle)
 
-The look: flat bands of neon green, pink, violet and orange that flow across your clip. Quickest way: start screen > Templates > Color > **Wrapped color cycle** (or **Wrapped neon background**, which needs no clip). By hand:
+The look: flat bands of neon green, pink, violet and orange that flow across your clip. Quickest way: start screen > Templates > Color > **Neon color cycle** (or **Neon flow background**, which needs no clip). By hand:
 
 1. **Media In**: drop your clip.
 2. **Blur** (radius about 6): this makes the bands soft and liquid instead of speckled. More blur = bigger, smoother shapes.
-3. **Color Cycle**: Colors = Wrapped neon, Hard bands on. **Bands** is how many stripes you get (try 2 to 6), **Shift** slides the colors, **Moves per loop** sets how fast they flow (0 = still). Mix lets some of the original show through.
+3. **Color Cycle**: Colors = Neon bands, Hard bands on. **Bands** is how many stripes you get (try 2 to 6), **Shift** slides the colors, **Moves per loop** sets how fast they flow (0 = still). Mix lets some of the original show through.
 4. **Bloom** (threshold 0.5, intensity 0.6) for the glow, then **Grain** (amount 0.12), then **Output**.
 
 For your own colors set Colors to **My colors** and edit the list; the last color blends back into the first, so there is no seam.
@@ -512,6 +512,8 @@ Press **Render** once. The network is far too slow to run while playing, so ever
 Cost, measured: one square is three runs of the network (five with *Hallucination*, plus about half a second of matching). On a processor without WebGPU that is about 5 s per frame with four threads and about 15 s per frame in a browser tab without threads (double for two squares); a 2 second transition at 24 fps is 48 frames. With WebGPU it is far faster; a phone is slower. Try a short *Length %* first. The command line cannot run the model: it uses the stored result, or stops with the list of processes an export still needs.
 
 ## Real depth for a clip (AI Depth)
+
+**Cut out a chosen subject (AI Mask).** Wire a picture or clip into **AI Mask**, select the node and tap the thing you want in the viewer: a green dot marks it and the cutout is tinted blue. Missed a part? Switch **Tap adds** to Remove (or hold Alt) and tap what should not be included; tap a dot to delete it. Wire **Mask** into **Mix**, **Layer** or **Cutout**. On a clip press **Track subject through clip**: it follows the subject forwards and backwards from the frame you tapped on. It is a neural model (SlimSAM, Apache-2.0) that runs on your own computer, nothing uploaded; a one-time 21 MB download from the node's panel (or Plugins, AI models). To let the computer guess the subject by colour instead, use **Subject Mask**.
 
 **Real depth for a clip.** **AI Depth** is the measured-looking sibling of Depth from Picture: a small neural model (Depth Anything V2 Small, Apache-2.0) that runs on your own GPU, nothing uploaded. It needs a one-time 50 MB download: open **Plugins**, find **AI models**, press **Download** (or press **Get the AI model** in the node's panel, which opens the same place). Nothing is fetched until you do.
 Wire the picture or clip into **AI Depth** and its **Depth** output into **Picture to Splats** (*Depth*), **Lens Blur** (*Depth*), **Depth Slice** (*Depth map*) or **Image to 3D** (*Depth map*). The output convention is exactly Depth from Picture's (white = near), so it is a drop-in, and until the model has run the node shows the quick Depth from Picture guess so the graph keeps working.

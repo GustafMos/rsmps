@@ -21,6 +21,7 @@ import { LayerList } from './LayerList';
 import { FamilySelect } from '../components/FamilySelect';
 import { missingCapabilities } from '../lib/requirements';
 import { PhoneChip, hasSessionParam } from '../inspector/PhonePanel';
+import { CROWD_NODE, CrowdChip } from '../inspector/CrowdPanel';
 import { frameSize, hasFrameParams } from '../viewer/FrameControl';
 import { useKeyboardTarget } from '../playKeys';
 import { LAYER_H, inboundSignature, multiCounts, wiredIoOf, layoutNode, parsePortSignature, portSignature, HEAD_H, ROW_H, SUMMARY_H, type ParamRow, type Row , isParamPort } from '../lib/layout';
@@ -31,7 +32,7 @@ import { bakeStatusOf } from '../lib/bake';
 import { frozenIds, statusDeps } from '../store/bake';
 import { isActiveJob, processBadge } from '../lib/process';
 import { jobOf, processStore } from '../store/processes';
-import { missingInputs, socketHint, summaryLine } from '../lib/guide';
+import { colorSocketHint, missingInputs, socketHint, summaryLine } from '../lib/guide';
 import './node.css';
 import './bake.css';
 import '../layers.css';
@@ -240,7 +241,8 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
         : layout.rows.map((row, i) => <RowView key={i} row={row} node={node} wired={wired} />)}
 
       {!node.collapsed && hasSessionParam(def) && layout.summaryY !== null && <div style={{ position: 'absolute', left: 0, right: 0, top: layout.summaryY, height: SUMMARY_H }}><PhoneChip node={node} /></div>}
-      {!node.collapsed && summary && layout.summaryY !== null && !hasSessionParam(def) && (
+      {!node.collapsed && node.type === CROWD_NODE && layout.summaryY !== null && <div style={{ position: 'absolute', left: 0, right: 0, top: layout.summaryY, height: SUMMARY_H }}><CrowdChip node={node} /></div>}
+      {!node.collapsed && summary && layout.summaryY !== null && !hasSessionParam(def) && node.type !== CROWD_NODE && (
         <div className="rs-node__summary" style={{ top: layout.summaryY, height: SUMMARY_H }} title={summary}>
           {frameTxt ? `${frameTxt} · ${summary}` : summary}
         </div>
@@ -406,7 +408,7 @@ function ParamRowView({ row, node, isWired }: { row: ParamRow; node: NodeInstanc
   let control: React.ReactNode;
   if (isWired || row.via) {
     control = (
-      <div className={`rs-row__wired${isWired ? '' : ' is-via'}`} title={isWired ? 'Driven by a connected node' : 'Driven by the vector wire of this group. Wire a number here to set this one yourself.'}>
+      <div className={`rs-row__wired${isWired ? '' : ' is-via'}`} title={isWired ? (p.type === 'color' ? 'Driven by a connected color or picture (see the Inspector)' : 'Driven by a connected node') : 'Driven by the vector wire of this group. Wire a number here to set this one yourself.'}>
         <span>{label}</span>
         <Icon name="plug" size={12} />
       </div>
@@ -487,7 +489,7 @@ function ParamRowView({ row, node, isWired }: { row: ParamRow; node: NodeInstanc
   }
   return (
     <div className="rs-row rs-row--param" data-param-key={row.key} style={{ top: row.y, height: ROW_H }}>
-      {row.socket && <Socket node={node.id} port={row.key} type={row.socket} dir="in" wired={isWired} />}
+      {row.socket && <Socket node={node.id} port={row.key} type={row.socket} dir="in" wired={isWired} title={row.socket === 'color' ? colorSocketHint(p.type === 'color' && !!p.perPixel) : undefined} />}
       {control}
     </div>
   );

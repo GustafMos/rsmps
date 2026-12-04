@@ -76,7 +76,7 @@ function TransportSheet({ onClose }: { onClose: () => void }) {
         <RenderPause />
         <RecordButton compact />
         {(hasAudio || audio.needed) &&
-          (!audio.running ? (
+          (!audio.running && !audio.interrupted ? (
             <button
               className="rs-btn rs-btn--primary"
               onClick={() => {
@@ -85,6 +85,14 @@ function TransportSheet({ onClose }: { onClose: () => void }) {
               }}
             >
               <Icon name="volume" /> Enable audio{audio.micNodes > 0 ? ' + mic' : ''}
+            </button>
+          ) : audio.interrupted ? (
+            <button
+              className="rs-btn rs-btn--primary"
+              onClick={() => io.player.enableAudio().catch((e) => ed.toast(`Audio: ${e instanceof Error ? e.message : String(e)}`, 'error'))}
+              title="The device paused the sound. Tap to start it again."
+            >
+              <Icon name="volume" /> Tap to turn sound back on
             </button>
           ) : (
             <span className="rs-tp__audio"><span className="rs-ps__dot" /> Audio on</span>

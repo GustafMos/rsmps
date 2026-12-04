@@ -1,7 +1,8 @@
-.rs-tabs { position: relative; display: flex; align-items: flex-end; gap: 2px; height: 32px; padding: 0 var(--s-2); background: var(--bg-1); border-bottom: 1px solid var(--line-strong); overflow-x: auto; overflow-y: visible; flex: none; scrollbar-width: none; }
-.rs-tab { position: relative; display: flex; align-items: center; gap: var(--s-1); height: 28px; max-width: 220px; min-width: 96px; padding: 0 var(--s-1) 0 var(--s-3); background: var(--bg-2); border: 1px solid var(--line); border-bottom: 0; border-radius: var(--r) var(--r) 0 0; color: var(--text-dim); cursor: pointer; flex: none; }
+.rs-tabs { position: relative; display: flex; align-items: flex-end; gap: 2px; height: 30px; padding: 0 var(--s-2); background: var(--bg-1); border-bottom: 1px solid var(--line-strong); overflow-x: auto; overflow-y: visible; flex: none; scrollbar-width: none; }
+.rs-tab { position: relative; display: flex; align-items: center; gap: var(--s-1); height: 26px; max-width: 220px; min-width: 96px; padding: 0 var(--s-1) 0 var(--s-3); background: var(--bg-2); border: 1px solid var(--line); border-bottom: 0; border-radius: var(--r) var(--r) 0 0; color: var(--text-dim); cursor: pointer; flex: none; }
 .rs-tab:hover { background: var(--bg-3); color: var(--text); }
-.rs-tab.is-active { background: var(--bg-3); color: var(--text); border-color: var(--line-strong); box-shadow: inset 0 2px 0 var(--accent-hi); height: 30px; }
+.rs-tab.is-active { background: var(--bg-3); color: var(--text); border-color: var(--line-strong); box-shadow: inset 0 2px 0 var(--accent-hi); height: 28px; }
+.rs-tab.is-naming { min-width: 270px; }
 .rs-tab__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
 .rs-tab__dot { width: 7px; height: 7px; background: var(--yellow); flex: none; margin-left: -4px; }
 .rs-tab__x { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; background: transparent; border: 0; color: var(--text-faint); border-radius: var(--r); flex: none; }

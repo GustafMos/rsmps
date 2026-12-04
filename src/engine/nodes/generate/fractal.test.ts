@@ -28,3 +28,12 @@ it('every fractal kind draws something that is not one flat colour; a wired pict
   for (let y = 0; y < 48; y += 2) for (let x = 0; x < 64; x += 2) { const c = px.at(x, y); if (c[1] > 60 && c[0] < 20 && c[2] < 20) green++; }
   expect(green).toBeGreaterThan(20);
 });
+
+it('a picture wired into Inside color paints the inside of the fractal pixel by pixel', async () => {
+  const t = await harness();
+  const pic = t.fromFn(64, 64, (x) => (x < 32 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+  const out = await t.run('fractal', { cycle: 0 }, { size: t.solid(64, 64, [0, 0, 0, 255]), inside: pic });
+  const px = await t.pixels(out.image as never);
+  expect(px.at(24, 32).slice(0, 3)).toEqual([255, 0, 0]);
+  expect(px.at(38, 32).slice(0, 3)).toEqual([0, 0, 255]);
+});

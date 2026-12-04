@@ -3,9 +3,19 @@ import { defineNode } from '../../define';
 export default defineNode({
   id: 'color',
   title: 'Color',
-  category: 'math',
-  description: 'A single color you can wire into any color setting.',
-  keywords: ['constant', 'swatch', 'colour', 'rgb'],
+  category: 'generate',
+  description: 'One color. Plug it into any color setting, or into a picture input to fill the frame with it.',
+  keywords: ['constant', 'swatch', 'colour', 'rgb', 'solid', 'fill', 'flat', 'background', 'plain'],
+  guide: {
+    does: 'Holds one color. Use it as a color setting, or as a flat picture the size of the frame.',
+    steps: [
+      'Pick the color with the swatch.',
+      'To use it as a background, drag from its Color dot onto any picture input (for example Blend or Merge).',
+      'To use it as a color setting, drag from its Color dot onto a color setting of another node, such as Fill color on Shape.',
+      'Several nodes can share one Color: change it here and they all follow.',
+    ],
+    seeAlso: ['gradient', 'shape'],
+  },
   inputs: {},
   outputs: { color: { type: 'color', label: 'Color' } },
   params: {

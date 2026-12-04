@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { colorSources } from '../../lib/color-source';
 import type { ImageValue, NodeGpu } from '../../types';
 
 /**
@@ -83,7 +84,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   // brighter neighbours counts.
   let spreadLight = mix(textureSampleLevel(tight, smp, uv, 0.0).r, textureSampleLevel(wide, smp, uv, 0.0).r, u.wide);
   let halo = max(spreadLight - own, 0.0) * u.amount;
-  let add = halo * u.tint;
+  let add = halo * tint_at(uv).rgb;
   if (u.only > 0.5) {
     let rgb = linearToSrgb(clamp(add, vec3f(0.0), vec3f(1.0)));
     return vec4f(rgb, 1.0);
@@ -127,7 +128,7 @@ export default defineNode({
     spread: { type: 'number', default: 0.6, min: 0.05, max: 15, step: 0.05, label: 'Spread %', visibleIf: custom, hint: 'Radius of the halo as a percent of the picture width. 35mm: about 0.6. 16mm: 1.2. Super 8: 2.2.' },
     highlights: { type: 'number', default: 3, min: 0, max: 8, step: 0.1, label: 'Highlight stops', visibleIf: custom, hint: 'How many stops brighter than white the clipped lights are taken to be. Higher: only real lights glow, and they glow more.' },
     wide: { type: 'number', default: 0.3, min: 0, max: 1, step: 0.01, label: 'Wide share', visibleIf: custom, hint: 'Share of the light in the wide, faint second halo.' },
-    tint: { type: 'color', default: [1, 0.22, 0.04, 1], label: 'Halo color', visibleIf: custom, hint: 'How the returning light exposes red, green and blue. Colour film: strong red, weak green, almost no blue.' },
+    tint: { type: 'color', default: [1, 0.22, 0.04, 1], label: 'Halo color', perPixel: true, visibleIf: custom, hint: 'How the returning light exposes red, green and blue. Colour film: strong red, weak green, almost no blue.' },
     only: { type: 'bool', default: false, label: 'Halo only', hint: 'Shows the halo without the picture.' },
   },
   summary: (p) => `${HALATION_LOOKS[p.look as string]?.label ?? 'custom'}${p.strength !== 1 ? ` × ${p.strength}` : ''}`,
@@ -153,13 +154,17 @@ export default defineNode({
     const wsize = { width: Math.max(1, Math.round(size.width / wd)), height: Math.max(1, Math.round(size.height / wd)), unit: size.unit / wd };
     const small = wd === 1 ? light : ctx.gpu.pass({ label: 'halation-small', size: wsize, format: 'rgba16float', textures: { src: tight }, wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return textureSampleLevel(src, smp, uv, 0.0); }' });
     const wide = floatBlur(ctx.gpu, small, wideRadius / wd);
+    // a film look has its own fixed halo color; only Custom reads the Halo color setting (a wired picture is then per pixel)
+    const cs = preset
+      ? { uniforms: { cs_tint: [...look.tint, 1] }, textures: {}, wgsl: 'fn tint_at(uv: vec2f) -> vec4f { return u.cs_tint; }' }
+      : colorSources(ctx, ['tint']);
     const image = ctx.gpu.pass({
       label: 'halation-add',
       size: src,
-      textures: { src, tight, wide },
+      textures: { src, tight, wide, ...cs.textures },
       // the returned light is spread over the halo, so its level per point is far below the light that made it
-      uniforms: { amount: (amount / (1 + boost)) * 4, boost, tint: look.tint, wide: look.wide, only: raw.only },
-      wgsl: ADD_WGSL,
+      uniforms: { amount: (amount / (1 + boost)) * 4, boost, wide: look.wide, only: raw.only, ...cs.uniforms },
+      wgsl: cs.wgsl + ADD_WGSL,
     });
     return { image };
   },

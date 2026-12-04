@@ -19,6 +19,7 @@ import {
 import { DEFAULT_TURNS, FIRST_FRAME_MS, GRAB_FRAME_MS, MAIN_DWELL_MS, ONE_AT_A_TIME_LINE, OPEN_RETRY_MS, RECORDING_QUIET_MS, RELEASE_GAP_MS, RETURN_RETRY_MS, TURN_TICK_MS, failWords, resolveRoles, turnLine, visitBackoff, type Roles, type TurnSettings, type VisitFail } from './camera-turns';
 import { CameraLog, constraintsText, errorText } from './camera-log';
 import pkg from '../../package.json';
+import { pictureSize } from './crowd-compose';
 
 type UrlMode = 'auto' | 'image' | 'mjpeg' | 'video';
 export type LiveRequest = LiveSource & { freeze?: boolean };
@@ -29,6 +30,15 @@ export interface PhoneProvider {
   /** Explains why there is no session at all (LAN mode off, unknown token). */
   unavailable(): string;
 }
+
+/** What Crowd Cameras offers `LiveSources` (see crowd.ts). */
+export interface CrowdProvider {
+  open(room: string): boolean;
+  room(room: string): unknown;
+  draw(room: string, look: import('./crowd-compose').CrowdLook, canvas: HTMLCanvasElement, now: number): void;
+}
+
+export const CROWD_MESSAGE = 'The Crowd Cameras room is not open in this page. Select the Crowd Cameras node to make a room.';
 
 export interface LiveFrame {
   texture: GPUTexture;
@@ -83,6 +93,7 @@ export const IDLE_CLOSE_MS = 5000;
 /** Stable key of a source: what identifies one shared stream (freeze does not). */
 export function sourceKey(s: LiveRequest): string {
   if (s.kind === 'phone') return `phone|${s.session}`;
+  if (s.kind === 'crowd') return `crowd|${s.room}|${s.show}|${s.pick}|${s.every}|${s.fit}|${s.max ?? 0}`;
   if (s.kind === 'camera') return `camera|${s.deviceId}|${s.width ?? 0}x${s.height ?? 0}|${s.facing ?? ''}`;
   return `url|${s.url}|${s.mode ?? 'auto'}|${s.mode === 'image' ? (s.refresh ?? 0) : 0}`;
 }
@@ -234,6 +245,9 @@ export class LiveSources {
   private devicesListeners = new Set<() => void>();
   /** Set by createIo when the phone link exists. */
   phone: PhoneProvider | null = null;
+  /** Set by createIo: the Crowd Cameras service. */
+  crowd: CrowdProvider | null = null;
+  private crowdCanvases = new Map<string, HTMLCanvasElement>();
   /**
    * Set when the camera was refused. While set, cameras are not opened again on their own: every retry would be another
    * permission question (or a silent failure) at a moment the user did not choose. `askCamera` (a button) clears it.
@@ -326,6 +340,7 @@ export class LiveSources {
     if (hold?.held && e.held && e.heldAt === hold.at) return e.held;
     // taking turns and not the open camera right now: the picture it gave last (none before its first visit)
     if (req.kind === 'camera' && e.turn && e.turnIdle) return e.held;
+    if (req.kind === 'crowd') return this.crowdFrame(e, req, maxSide);
     if (req.kind === 'phone') {
       const live = await this.phoneFrame(e, req.session, maxSide, !!req.freeze);
       return hold?.held ? ((await this.snapshot(e, maxSide, hold.at)) ?? live) : live;
@@ -380,6 +395,7 @@ export class LiveSources {
   }
 
   private pictureOf(e: Entry): CanvasImageSource | null {
+    if (e.req.kind === 'crowd') return this.crowdCanvases.get(e.key) ?? null;
     if (e.req.kind === 'phone') {
       const src = this.phone?.source(e.req.session) ?? null;
       if (!src) return null;
@@ -556,7 +572,7 @@ export class LiveSources {
 
   private open(key: string, req: LiveRequest): Entry {
     const base = { key, req, phoneVersion: -1, stream: null, track: null, caps: null, initial: {}, texture: null, frame: null, error: null, lastUsed: performance.now(), fresh: true, lastTime: -1, uploadedBucket: '', heldAt: null, heldTexture: null, held: null, refreshTimer: null, rvfc: 0, closed: false, seq: ++this.seqCounter, opened: false, deviceId: '', mutedAt: 0, lastFrameAt: performance.now(), lastSeenTime: -1, stalledAt: 0, trackEnded: false, recStage: 0, recAt: 0, restarting: false, reduced: null, original: null, turn: false, turnIdle: false, turns: (req.kind === 'camera' && req.turns) || DEFAULT_TURNS, maxSide: 0, lastGoodAt: 0, backoffUntil: 0, fails: 0, asked: false, failWhy: '', failDetail: '' } as const;
-    if (req.kind === 'phone') {
+    if (req.kind === 'phone' || req.kind === 'crowd') {
       const e: Entry = { ...base, el: document.createElement('video'), isVideo: false, ready: Promise.resolve() };
       return e;
     }
@@ -1633,6 +1649,31 @@ export class LiveSources {
     return e.held;
   }
 
+  /** The Crowd Cameras picture: drawn into a canvas (QR code or approved phones) and uploaded like a camera frame. */
+  private async crowdFrame(e: Entry, req: Extract<LiveRequest, { kind: 'crowd' }>, maxSide: number): Promise<LiveFrame | null> {
+    if (!this.crowd) throw new Error('Crowd Cameras is not available here (exports and headless runs). Record it first.');
+    if (!this.crowd.room(req.room) && !this.crowd.open(req.room)) throw new Error(CROWD_MESSAGE);
+    const { width, height } = pictureSize(maxSide);
+    let canvas = this.crowdCanvases.get(e.key);
+    if (!canvas) {
+      canvas = document.createElement('canvas');
+      this.crowdCanvases.set(e.key, canvas);
+    }
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    this.crowd.draw(req.room, { show: req.show, pick: req.pick, every: req.every, fit: req.fit, max: req.max ?? 9 }, canvas, performance.now() / 1000);
+    if (!e.texture || e.texture.width !== width || e.texture.height !== height) {
+      if (e.texture) this.gpu.release(e.texture);
+      e.texture = this.gpu.acquire(width, height, 'rgba8unorm');
+      this.gpu.retain(e.texture);
+      e.frame = { texture: e.texture, width, height };
+    }
+    await uploadExternal(this.gpu.device, canvas, e.texture, width, height, { width, height });
+    return e.frame;
+  }
+
   /** The phone's video (WebRTC) or its latest JPEG frame, uploaded like the camera path. */
   private async phoneFrame(e: Entry, token: string, maxSide: number, freeze: boolean): Promise<LiveFrame | null> {
     const src = this.phone?.source(token) ?? null;
@@ -1695,6 +1736,7 @@ export class LiveSources {
     e.frame = null;
     e.heldTexture = null;
     e.held = null;
+    this.crowdCanvases.delete(e.key);
     if (this.entries.size === 0 && this.sweeper) {
       clearInterval(this.sweeper);
       this.sweeper = null;

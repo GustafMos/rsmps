@@ -150,6 +150,13 @@ export const COMMANDS: Command[] = [
     },
   },
   {
+    id: 'view.nodes',
+    label: 'Hide / show the nodes when the graph is over the picture',
+    group: 'View',
+    defaults: ['Shift+H'],
+    run: ({ app }) => app.ed.setPrefs({ nodesHidden: !app.ed.state.prefs.nodesHidden }),
+  },
+  {
     id: 'view.fullFrame',
     label: 'Render this frame at full resolution (final quality, until you change frame or play)',
     group: 'View',

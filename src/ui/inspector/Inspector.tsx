@@ -7,6 +7,7 @@ import { CheckField, ColorField, SelectField, TextField, Vec2Field } from '../co
 import { parseHex, toHex } from '../lib/colorMath';
 import { LayerList } from '../graph/LayerList';
 import { paramBundles, paramMotion, paramSocketType, type ParamBundle } from '../../engine/define';
+import { outputType } from '../../engine/graph';
 import { bundleAxes } from '../lib/compat';
 import { useSelector } from '../store/createStore';
 import { nodeViewStore, setPin } from '../store/nodeView';
@@ -30,9 +31,11 @@ import { CurveField } from '../components/CurveField';
 import { paletteInputPort } from '../lib/sockets';
 import { visibleParams } from '../lib/layout';
 import { useApp, useDef, useEd, usePlayer } from '../store/context';
+import { frameGraph } from '../graph/gestures';
 import { bakeSelection } from '../store/bake';
 import { AssetsEditor, CodeEditor, JsonEditor, PaletteEditor } from './editors';
 import { CopyCode, PhonePanel, hasSessionParam } from './PhonePanel';
+import { CROWD_NODE, CrowdPanel } from './CrowdPanel';
 import { PhoneMotionPanel } from './PhoneMotionPanel';
 import { WorldArPanel } from './WorldArPanel';
 import { ScanPanel } from './ScanPanel';
@@ -44,6 +47,8 @@ import { FastCopyPanel } from './FastCopyPanel';
 import { RecorderPanel } from './RecorderPanel';
 import { StopMotionPanel } from './StopMotionPanel';
 import { SdfConvertPanel } from './SdfConvertPanel';
+import { CutPanel } from './CutPanel';
+import { canCutWithShape } from '../../engine/lib/boolean-setup';
 import { PhysicsPanel } from './PhysicsPanel';
 import { ObjectPhysics } from './ObjectPhysics';
 import { ObjectAr, RoomLightNote } from './ObjectAr';
@@ -65,6 +70,7 @@ import { TrackCameraPanel } from './TrackCameraPanel';
 import { SplatExportPanel } from './SplatExportPanel';
 import { isSplatExportNode } from '../store/splatExport';
 import { DepthAiPanel } from './DepthAiPanel';
+import { AiMaskPanel } from './AiMaskPanel';
 import { StyleAiPanel } from './StyleAiPanel';
 import { GroupPanel } from './GroupPanel';
 import { defOf, GROUP_TYPE } from '../../engine/group';
@@ -160,7 +166,8 @@ function FrameColor({ color, onChange }: { color: string; onChange: (c: string) 
 }
 
 function NodePanel({ id }: { id: string }) {
-  const { ed } = useApp();
+  const app = useApp();
+  const { ed } = app;
   // the shown level (inside an open group: its nodes); viewer, errors and processes use the full path id
   const node = useEd((s) => s.level.nodes.find((n) => n.id === id));
   const regDef = useDef(node?.type ?? '');
@@ -255,12 +262,20 @@ function NodePanel({ id }: { id: string }) {
         </div>
       )}
       {(node.type === 'splat-3d' || node.type === 'scan-3d') && <WalkAroundButton node={node} />}
-      {node.type === GROUP_TYPE ? <GroupPanel node={node} /> : node.type === 'cache' ? <BakePanel node={node} /> : node.type === 'depth-ai' ? <DepthAiPanel node={node} /> : node.type === 'splat-train' ? <SplatTrainPanel node={node} /> : node.type === 'datamosh-real' ? <DatamoshPanel node={node} /> : node.type === 'stabilize' ? <StabilizePanel node={node} /> : node.type === 'track-camera' ? <TrackCameraPanel node={node} /> : node.type === 'style-transfer-ai' ? <StyleAiPanel node={node} /> : def.process && node.type !== 'scan-3d' ? <ProcessPanel node={node} /> : null}
+      {node.type === GROUP_TYPE ? <GroupPanel node={node} /> : node.type === 'cache' ? <BakePanel node={node} /> : node.type === 'depth-ai' ? <DepthAiPanel node={node} /> : node.type === 'ai-mask' ? <AiMaskPanel node={node} /> : node.type === 'splat-train' ? <SplatTrainPanel node={node} /> : node.type === 'datamosh-real' ? <DatamoshPanel node={node} /> : node.type === 'stabilize' ? <StabilizePanel node={node} /> : node.type === 'track-camera' ? <TrackCameraPanel node={node} /> : node.type === 'style-transfer-ai' ? <StyleAiPanel node={node} /> : def.process && node.type !== 'scan-3d' ? <ProcessPanel node={node} /> : null}
       {node.type === 'shape-dither' && <ShapeDitherPanel node={node} wired={new Set(wired.keys())} />}
       {isSplatExportNode(node.type) && <SplatExportPanel node={node} />}
       {hasSessionParam(def) && !missing.length && node.params.device !== 'this' && <PhonePanel node={node} link={node.type === 'phone-link'} />}
+      {node.type === CROWD_NODE && !missing.length && <CrowdPanel node={node} />}
       {(node.type === 'phone-motion' || node.type === 'phone-link' || node.type === 'ar-camera') && !missing.length && <PhoneMotionPanel node={node} />}
       {node.type === 'camera' && <CameraObjects node={node} title="Objects of this camera" empty="No 3D objects yet. Add a 3D Object and tick it here: a camera only affects the objects wired to it." />}
+      {node.type === 'droste' && !wired.has('edge') && (
+        <div className="rs-insp__sec">
+          <div className="rs-caps">Edge wobble</div>
+          <button className="rs-btn" onClick={() => { if (ed.addEdgeWobbleSetup(id)) frameGraph(app); }}>Wobble the edges with a sound</button>
+          <p className="rs-insp__hint">Adds an Oscilloscope and wires its Wave into Edge wobble. Then wire a sound into the Oscilloscope and the edge of every copy moves with it.</p>
+        </div>
+      )}
       {node.type === 'world-ar' && <WorldArPanel node={node} fullId={fullId} />}
       {node.type === 'scan-3d' && <ScanPanel node={node} />}
       {node.type === 'marker-camera' && <MarkerCameraPanel node={node} />}
@@ -271,6 +286,7 @@ function NodePanel({ id }: { id: string }) {
       {node.type === 'recorder' && <RecorderPanel fullId={fullId} params={node.params} />}
       {node.type === 'stop-motion' && <StopMotionPanel id={id} params={node.params} />}
       {node.type === 'sdf-3d' && <SdfConvertPanel id={id} />}
+      {canCutWithShape(node) && <CutPanel id={id} three={node.type === 'object-3d'} />}
       {node.type === 'physics' && <PhysicsPanel node={node} />}
       {def.playable && (
         <div className="rs-insp__sec">
@@ -523,6 +539,7 @@ function BundleRow({ node, bundle, kind = 'vector', isWired, wiredFrom, onSelect
 function ParamControl({ node, def, keyName, p, isWired, via, wiredFrom, pinned, onPin, onSelectSource, onDisconnect }: { node: NodeInstance; def: AnyNodeDef; keyName: string; p: ParamDef; isWired: boolean; via?: ParamBundle; wiredFrom: string; pinned: boolean; onPin: (on: boolean) => void; onSelectSource: () => void; onDisconnect: () => void }) {
   const sockType = paramSocketType(def, keyName);
   const { ed, io } = useApp();
+  const level = useEd((st) => st.level);
   const label = p.label ?? keyName;
   const value = node.params[keyName] ?? p.absent ?? p.default;
   const set = (v: unknown) => ed.setParam(node.id, keyName, v);
@@ -541,10 +558,17 @@ function ParamControl({ node, def, keyName, p, isWired, via, wiredFrom, pinned, 
       </div>
     );
   } else if (isWired) {
+    // A picture wired into a color: say in plain words what the picture does there.
+    const srcEdge = p.type === 'color' ? level.edges.find((e) => e.to.node === node.id && e.to.port === keyName) : undefined;
+    const srcType = srcEdge ? outputType(level, ed.registry, srcEdge.from.node, srcEdge.from.port) : null;
+    const fromPicture = srcType === 'image' || srcType === 'mask';
+    const perPixel = p.type === 'color' && !!p.perPixel;
+    const chipText = fromPicture ? (perPixel ? `painted by ${wiredFrom || 'a picture'}` : `average color of ${wiredFrom || 'a picture'}`) : `driven by ${wiredFrom || 'a node'}`;
+    const chipTip = fromPicture ? (perPixel ? 'Each pixel takes the color of the picture under it. Select the picture node.' : 'This setting uses the average color of the whole picture. Select the picture node.') : 'Select the driving node';
     control = (
       <div className="rs-insp__wired">
         <Icon name="plug" size={13} />
-        <button className="rs-insp__chip2" onClick={onSelectSource} title="Select the driving node">driven by {wiredFrom || 'a node'}</button>
+        <button className="rs-insp__chip2" onClick={onSelectSource} title={chipTip}>{chipText}</button>
         <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={onDisconnect} title="Disconnect and use the value here" aria-label="Disconnect"><Icon name="close" size={12} /></button>
       </div>
     );

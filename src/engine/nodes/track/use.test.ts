@@ -242,3 +242,21 @@ describe('region-stamp', () => {
     expect(sum / 4096).toBeLessThan(6);
   });
 });
+
+describe('region-trails picture color', () => {
+  it('a picture wired into Color paints the trail pixel by pixel', async () => {
+    const t = await harness([regionsSource('test-mover2', (f) => [R(7, square(0.2 + 0.05 * (f % 10), 0.5))])]);
+    frameSource(t, 'test-black2', t.solid(64, 64, [0, 0, 0, 255]));
+    frameSource(t, 'test-rb', t.fromFn(64, 64, (x) => (x < 32 ? [255, 0, 0, 255] : [0, 0, 255, 255])));
+    const g = new TestGraph(t, { fps: 10, duration: 1 });
+    const n = g.add('region-trails', { style: 'path', perId: false, lineWidth: 3, overlayOnly: true, length: 12, decay: 1 });
+    g.wire(g.add('test-mover2'), 'regions', n, 'regions');
+    g.wire(g.add('test-black2'), 'image', n, 'image');
+    g.wire(g.add('test-rb'), 'image', n, 'color');
+    const px = await t.pixels((await g.eval(n, 9)) as ImageValue);
+    expect(px.at(22, 32)[0]).toBeGreaterThan(200);
+    expect(px.at(22, 32)[2]).toBeLessThan(40);
+    expect(px.at(38, 32)[2]).toBeGreaterThan(200);
+    expect(px.at(38, 32)[0]).toBeLessThan(40);
+  });
+});

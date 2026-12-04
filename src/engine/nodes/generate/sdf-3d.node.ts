@@ -3,7 +3,7 @@ import { spunRotation, rotationZYX } from '../../lib/gen-common';
 import { applyCameraLight, aaPlan, AA_PARAM, BOX_BOUNDS_WGSL, build3dShader, cameraUniforms, checkFrame, GROUND_PARAMS, groundOn, groundUniforms, isSpinning, LIGHT_FROM_CAMERA_PARAM, LIGHT_PARAMS, lightVector, marchUniforms, QUALITY_PARAM, resolveCamera, run3d, SHADE_PARAMS, XFORM_PARAMS, type GroundP, type LightP, type XformP } from '../../lib/gen-3d';
 import { DEFORM_PARAMS, deformAnimated, deformFeatures, deformGrow, deformKey, deformStepScale, deformUniforms, deformWgsl, type DeformP } from '../../lib/gen-deform';
 import { SDF2D_WGSL } from '../../lib/gen-sdf2d';
-import { materialKey, materialShadowFactor, materialTextures, materialUniforms } from '../../lib/gen-material';
+import { withPictureColor, materialKey, materialShadowFactor, materialTextures, materialUniforms } from '../../lib/gen-material';
 import { materialShadeWgsl, preparePicture, SD_CALL, SD_FUNCS, SD_OPS_WGSL, shapeExtent, TO_LOCAL_WGSL } from '../../lib/sdf-prims';
 import type { ColorValue, ImageValue, ParamSchema } from '../../types';
 
@@ -74,7 +74,7 @@ for (let i = 1; i <= SLOTS; i++) {
   slotParams[`size${i}`] = { type: 'number', default: d.size, min: 0.01, max: 10, step: 0.01, label: 'Size', group: g, hint: 'Radius (sphere, torus ring, capsule, cylinder, cone), half width (box), half long side (picture).', visibleIf: (p) => on(p) && p[`shape${i}`] !== 'plane' };
   slotParams[`sizeB${i}`] = { type: 'number', default: 0.5, min: 0.01, max: 10, step: 0.01, label: 'Size B', group: g, hint: 'Half height (box, cylinder, cone, capsule), tube radius (torus), half depth (picture).', visibleIf: (p) => ['box', 'rbox', 'torus', 'capsule', 'cylinder', 'cone', 'image2d'].includes(p[`shape${i}`] as string) };
   slotParams[`sizeC${i}`] = { type: 'number', default: 0.5, min: 0.01, max: 10, step: 0.01, label: 'Size C', group: g, hint: 'Half depth (box).', visibleIf: (p) => p[`shape${i}`] === 'box' || p[`shape${i}`] === 'rbox' };
-  slotParams[`color${i}`] = { type: 'color', default: d.col, label: 'Color', group: g, visibleIf: on };
+  slotParams[`color${i}`] = { type: 'color', default: d.col, label: 'Color', perPixel: true, hint: 'Wire a picture to wrap it around the whole object like a Material color map (several pictures: the first one is used, and the other shapes\' colors multiply it). A Material that has its own Color map wins.', group: g, visibleIf: on };
 }
 
 interface Slot {
@@ -179,7 +179,8 @@ export default defineNode({
     const pic = ctx.in.shape2d;
     const tex = ctx.in.texture;
     const dmap = ctx.in.displaceMap;
-    const mat = ctx.in.material;
+    let wrap: ImageValue | null = null;
+    const mat0 = ctx.in.material;
 
     // --- the scene description ----------------------------------------------------------------------
     const slots: Slot[] = [];
@@ -193,9 +194,11 @@ export default defineNode({
         pos: [p[`x${i}`] as number, p[`y${i}`] as number, p[`z${i}`] as number],
         rot: [p[`rx${i}`] as number, p[`ry${i}`] as number, p[`rz${i}`] as number],
         size: [p[`size${i}`] as number, p[`sizeB${i}`] as number, p[`sizeC${i}`] as number],
-        color: p[`color${i}`] as ColorValue,
+        color: ctx.colorMaps?.[`color${i}`] ? [1, 1, 1, 1] : (p[`color${i}`] as ColorValue),
       });
+      wrap ??= ctx.colorMaps?.[`color${i}`] ?? null;
     }
+    const mat = withPictureColor(mat0, wrap);
     const morph = p.morph && slots.length >= 2;
     const feat = deformFeatures(p, !!dmap);
     const hasDf = Object.entries(feat).some(([k, v]) => k !== 'cyl' && v);
