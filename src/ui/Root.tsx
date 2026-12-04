@@ -110,6 +110,7 @@ export function Root() {
         const uninstall = installSafety(app);
         const uninstallProcesses = installProcesses(app);
         const uninstallCrowdRooms = installCrowdRooms(app);
+        const offAudioProblem = io.player.onAudioProblem((msg) => ed.toast(msg, 'error'));
         const cancelUpdate = startUpdateCheck(ed);
         const cancelThanks = startSupportPrompt(ed);
         const uninstallLiveRecord = installLiveRecord(app);
@@ -117,6 +118,7 @@ export function Root() {
         stop = () => {
           uninstallLiveRecord();
           uninstallProjectMedia();
+          offAudioProblem();
           cancelUpdate();
           cancelThanks();
           uninstall();
