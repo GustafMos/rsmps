@@ -36,6 +36,8 @@
 .rs-wire--camera { stroke: var(--sock-camera); }
 .rs-wire--material { stroke: var(--sock-material); }
 .rs-wire--sdf { stroke: var(--sock-sdf); }
+/* a wire between two different socket types blends from the output colour to the input colour (gradient set inline) */
+.rs-wire--mix { stroke: var(--wire-mix); }
 .rs-wire.is-insert { stroke: var(--select); stroke-width: 4; opacity: 1; }
 .rs-wire.is-pending { stroke-dasharray: 6 4; opacity: 1; }
 .rs-wire.is-cut { stroke: var(--danger); stroke-dasharray: 3 3; opacity: 0.6; }
