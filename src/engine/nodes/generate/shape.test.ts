@@ -100,3 +100,31 @@ it('lengths scale with unit', async () => {
   expect(pb.at(64, 64)).toEqual(pa.at(32, 32));
   expect(Math.abs(pb.at(32, 70)[2] - pa.at(16, 35)[2])).toBeLessThan(30);
 });
+
+it('combine: off is unchanged; cut / join / overlap / exclude follow the combined edge', async () => {
+  // A = rectangle 16..48, B = circle-ish rectangle shape 2 at the right edge of A
+  const base = { kind: 'rectangle', width: 0.5, height: 0.5, cornerRadius: 0, kind2: 'rectangle', x2: 0.75, y2: 0.5, width2: 0.5, height2: 0.5 }; // B x 24..56
+  const off = await draw(base);
+  expect(off.at(52, 32)[3]).toBe(0);
+  const cut = await draw({ ...base, combine: 'cut' });
+  expect(cut.at(20, 32)[3]).toBe(255);
+  expect(cut.at(40, 32)[3]).toBe(0);
+  const join = await draw({ ...base, combine: 'join' });
+  expect(join.at(20, 32)[3]).toBe(255);
+  expect(join.at(52, 32)[3]).toBe(255);
+  const ov = await draw({ ...base, combine: 'overlap' });
+  expect(ov.at(20, 32)[3]).toBe(0);
+  expect(ov.at(40, 32)[3]).toBe(255);
+  const ex = await draw({ ...base, combine: 'exclude' });
+  expect(ex.at(20, 32)[3]).toBe(255);
+  expect(ex.at(40, 32)[3]).toBe(0);
+  expect(ex.at(52, 32)[3]).toBe(255);
+  const sm = await draw({ ...base, combine: 'cut', smooth: 8 });
+  expect(sm.at(20, 32)[3]).toBe(255);
+});
+
+it('combine: default second shape bites the top-right of a default rectangle', async () => {
+  const px = await draw({ combine: 'cut' });
+  expect(px.at(43, 24)[3]).toBe(0); // inside the bite (second shape centre ~ 43,24)
+  expect(px.at(30, 44)[3]).toBe(255);
+});
