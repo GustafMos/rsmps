@@ -451,6 +451,24 @@ export const TEMPLATES: Template[] = [
     ),
   }),
 
+  make({
+    id: 'spiral-wobble',
+    title: 'Spiral that wobbles with the music',
+    group: 'Audio-reactive',
+    description: 'A picture spiraling in and in, with the edge of every copy moving like the sound. Swap the Tone Generator for your sound and the colored cells for your picture.',
+    graph: build(
+      'Spiral that wobbles with the music',
+      [
+        { id: 'pic', type: 'voronoi', params: { mode: 'cells', scale: 60, motion: 0 }, label: 'Replace with your picture' },
+        { id: 'tone', type: 'oscillator', params: { wave: 'triangle', frequency: 180 }, label: 'Replace with your sound' },
+        { id: 'scope', type: 'oscilloscope', params: { gain: 0, window: 25 } },
+        { id: 'spiral', type: 'droste', params: { arms: 1, zoom: 1, edgeAmount: 0.5 } },
+        OUT,
+      ],
+      ['pic>spiral.image', 'tone.audio>scope.audio', 'scope.wave>spiral.edge', 'spiral>out'],
+    ),
+  }),
+
   /* ------------------------------------------ Color ------------------------------------------ */
   make({
     id: 'teal-orange',

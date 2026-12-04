@@ -3,6 +3,7 @@ import { canShowInAr } from '../../engine/lib/ar-setup';
 import { canCutWithShape } from '../../engine/lib/boolean-setup';
 import { canUseOnePixelSize } from '../../engine/lib/art-pixel';
 import { useApp, useEd } from '../store/context';
+import { frameGraph } from '../graph/gestures';
 import { setPin } from '../store/nodeView';
 import { effectivePins } from '../lib/layout';
 import { bakeGroup, bakeSelection, bakeSelectionWithCacheNodes } from '../store/bake';
@@ -102,6 +103,9 @@ export function NodeContextMenu() {
       : []),
     ...(arIds.length
       ? [{ sep: true } as MenuItem, { head: 'AR' } as MenuItem, { label: 'AR: show this in the room', onClick: () => ed.showInAr(arIds) } as MenuItem]
+      : []),
+    ...(!multi && node?.type === 'droste' && !boundary && !ed.level.edges.some((e) => e.to.node === node.id && e.to.port === 'edge')
+      ? [{ sep: true } as MenuItem, { label: 'Wobble the edges with a sound', onClick: () => { if (ed.addEdgeWobbleSetup(node.id)) frameGraph(app); } } as MenuItem]
       : []),
     ...(!multi && node && !boundary && !isGroup && regionsSetupAvailable(ed.level, ed.registry, node.id)
       ? [

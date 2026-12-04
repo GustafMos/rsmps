@@ -31,6 +31,7 @@ import { CurveField } from '../components/CurveField';
 import { paletteInputPort } from '../lib/sockets';
 import { visibleParams } from '../lib/layout';
 import { useApp, useDef, useEd, usePlayer } from '../store/context';
+import { frameGraph } from '../graph/gestures';
 import { bakeSelection } from '../store/bake';
 import { AssetsEditor, CodeEditor, JsonEditor, PaletteEditor } from './editors';
 import { CopyCode, PhonePanel, hasSessionParam } from './PhonePanel';
@@ -164,7 +165,8 @@ function FrameColor({ color, onChange }: { color: string; onChange: (c: string) 
 }
 
 function NodePanel({ id }: { id: string }) {
-  const { ed } = useApp();
+  const app = useApp();
+  const { ed } = app;
   // the shown level (inside an open group: its nodes); viewer, errors and processes use the full path id
   const node = useEd((s) => s.level.nodes.find((n) => n.id === id));
   const regDef = useDef(node?.type ?? '');
@@ -266,6 +268,13 @@ function NodePanel({ id }: { id: string }) {
       {node.type === CROWD_NODE && !missing.length && <CrowdPanel node={node} />}
       {(node.type === 'phone-motion' || node.type === 'phone-link' || node.type === 'ar-camera') && !missing.length && <PhoneMotionPanel node={node} />}
       {node.type === 'camera' && <CameraObjects node={node} title="Objects of this camera" empty="No 3D objects yet. Add a 3D Object and tick it here: a camera only affects the objects wired to it." />}
+      {node.type === 'droste' && !wired.has('edge') && (
+        <div className="rs-insp__sec">
+          <div className="rs-caps">Edge wobble</div>
+          <button className="rs-btn" onClick={() => { if (ed.addEdgeWobbleSetup(id)) frameGraph(app); }}>Wobble the edges with a sound</button>
+          <p className="rs-insp__hint">Adds an Oscilloscope and wires its Wave into Edge wobble. Then wire a sound into the Oscilloscope and the edge of every copy moves with it.</p>
+        </div>
+      )}
       {node.type === 'world-ar' && <WorldArPanel node={node} fullId={fullId} />}
       {node.type === 'scan-3d' && <ScanPanel node={node} />}
       {node.type === 'marker-camera' && <MarkerCameraPanel node={node} />}
