@@ -23,14 +23,15 @@ export default defineNode({
   id: 'recorder',
   title: 'Recorder',
   category: 'time',
-  description: 'Records the picture wired into it, live, with the sound wired into it (or the sound that is playing), into a clip in Media. Passes the picture on unchanged, so it can sit anywhere in a chain. Press Record in its settings.',
-  keywords: ['record', 'capture', 'live', 'take', 'performance', 'jam', 'screen record', 'save clip', 'recorder output', 'endless', 'run on'],
+  description: 'Records the picture wired into it, live, with the sound wired into it (or the sound that is playing), into a clip in Media. Passes the picture on unchanged, so it can sit anywhere in a chain. Press Record in its settings to make a clip, or the camera button to save one picture.',
+  keywords: ['record', 'capture', 'live', 'take', 'performance', 'jam', 'screen record', 'save clip', 'recorder output', 'endless', 'run on', 'picture', 'snapshot', 'still', 'photo', 'screenshot'],
   guide: {
     does: 'Records the picture (and sound) that go through it into a clip in Media, and passes the picture on unchanged.',
     steps: [
       'Wire the picture you want to record into Image. The node can sit anywhere in a chain.',
       'Wire a sound into Sound, or leave it empty to record the sound that is playing.',
       'Open its settings and press Record. The finished clip appears in Media.',
+      'Press the camera button next to Record to save one picture.',
     ],
     needs: [
       { input: 'image', hint: 'The picture to record.' },

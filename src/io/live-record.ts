@@ -98,6 +98,11 @@ export function takeFileName(label: string, at: Date, ext: string): string {
   return `${label} take ${at.getFullYear()}-${p(at.getMonth() + 1)}-${p(at.getDate())} ${p(at.getHours())}.${p(at.getMinutes())}.${p(at.getSeconds())}.${ext}`;
 }
 
+/** "Recorder picture 2026-12-04 21.03.05.png": the same naming as a take, for one still picture. */
+export function pictureFileName(label: string, at: Date, ext = 'png'): string {
+  return takeFileName(label, at, ext).replace(' take ', ' picture ');
+}
+
 export { formatElapsed } from './elapsed';
 
 /** Where a w x h picture goes in a W x H frame when it is fitted inside it (centered, aspect kept). */
