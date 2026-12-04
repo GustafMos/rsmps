@@ -28,7 +28,7 @@ export function KeymapDialog() {
     const t = nodeTypeOf(id);
     return !t || defs.some((d) => d.id === t && !d.hidden);
   });
-  const groups = ['Add nodes', 'Edit', 'Graph', 'Playback', 'View', 'File'];
+  const groups = ['Add nodes', 'Edit', 'Objects', 'Graph', 'Playback', 'View', 'File'];
   const match = (id: string) => !q || label(id).toLowerCase().includes(q.toLowerCase()) || bindingsOf(id).some((b) => b.toLowerCase().includes(q.toLowerCase()));
 
   const apply = (c: Capture, binding: string, mode: 'replace' | 'swap' | 'steal') => {

@@ -21,7 +21,7 @@ export function ShortcutsDialog() {
   const { ed } = useApp();
   const defs = useDefs();
   useKeymapVersion();
-  const groups = ['Add nodes', 'Edit', 'Graph', 'Playback', 'View', 'File'] as const;
+  const groups = ['Add nodes', 'Edit', 'Objects', 'Graph', 'Playback', 'View', 'File'] as const;
   const nodes = nodeCommandIds().filter((id) => bindingsOf(id).length && defs.some((d) => d.id === nodeTypeOf(id) && !d.hidden));
   return (
     <Dialog
