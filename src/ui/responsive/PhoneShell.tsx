@@ -174,7 +174,7 @@ function PhoneBar() {
       <img src={`${import.meta.env.BASE_URL}ripscorpy-mark.png`} alt="" width={28} height={28} />
       <input
         key={prompting ? 'naming' : 'name'}
-        className="rs-pbar__name"
+        className={`rs-pbar__name${prompting ? ' is-naming' : ''}`}
         value={name}
         spellCheck={false}
         aria-label="Project name"

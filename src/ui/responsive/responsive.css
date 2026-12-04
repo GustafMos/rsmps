@@ -210,6 +210,7 @@ html[data-vp='tablet'] .rs-tp__scrub { flex: 1 1 240px; }
 .rs-pbar { display: flex; align-items: center; gap: var(--s-1); height: 52px; padding: 0 var(--s-2); background: var(--bg-2); border-bottom: 1px solid var(--line-strong); flex: none; }
 .rs-pbar img { image-rendering: pixelated; flex: none; display: block; }
 .rs-pbar__name { flex: 1; min-width: 0; height: var(--touch); padding: 0 var(--s-2); background: transparent; border: 1px solid transparent; border-radius: var(--r); font-size: 16px; font-weight: 600; text-overflow: ellipsis; }
+.rs-pbar__name.is-naming { border-color: var(--accent-hi); background: var(--bg-1); }
 .rs-pbar__name:focus { border-color: var(--accent-hi); background: var(--bg-1); }
 .rs-pbar__export { padding: 0 var(--s-3); height: var(--touch); }
 .rs-pshell__body { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }

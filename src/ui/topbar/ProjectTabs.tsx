@@ -125,7 +125,7 @@ export function ProjectTabs() {
       <span className="rs-tabs__mem" title="Only the active tab is loaded. Background tabs keep just their name and a thumbnail; undo history is cleared when you switch tabs.">
         1 live
       </span>
-      {tip && (
+      {tip && renaming !== tip.p.id && namePrompt !== tip.p.id && (
         <div className="rs-tab__tip" style={{ left: Math.max(4, tip.x) }}>
           {tip.p.thumbnail ? <img src={tip.p.thumbnail} alt="" /> : <div className="rs-tab__nothumb">No preview yet</div>}
           <strong>{tip.p.name}</strong>
