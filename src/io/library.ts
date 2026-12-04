@@ -65,7 +65,7 @@ function extOf(name: string): string {
   return i >= 0 ? name.slice(i + 1).toLowerCase() : '';
 }
 
-const MODEL_EXT = ['glb', 'gltf', 'obj'];
+const MODEL_EXT = ['glb', 'gltf', 'obj', 'vrm']; // .vrm is a .glb with a humanoid list
 const LUT_EXT = ['cube'];
 const SPLAT_EXT = ['ply', 'splat'];
 const SUBTITLE_EXT = ['srt', 'vtt'];
@@ -73,7 +73,7 @@ const SUBTITLE_EXT = ['srt', 'vtt'];
 /** First bytes of a file say whether it really is a 3D model of the kind its name claims. */
 export function sniffModel(ext: string, head: Uint8Array): { ok: boolean; reason?: string } {
   const text = () => new TextDecoder().decode(head.subarray(0, 64)).trimStart();
-  if (ext === 'glb') return head.length >= 12 && head[0] === 0x67 && head[1] === 0x6c && head[2] === 0x54 && head[3] === 0x46 ? { ok: true } : { ok: false, reason: 'This .glb file does not start with the "glTF" marker: it is damaged or not a GLB.' };
+  if (ext === 'glb' || ext === 'vrm') return head.length >= 12 && head[0] === 0x67 && head[1] === 0x6c && head[2] === 0x54 && head[3] === 0x46 ? { ok: true } : { ok: false, reason: 'This .glb file does not start with the "glTF" marker: it is damaged or not a GLB.' };
   if (ext === 'gltf') return text().startsWith('{') ? { ok: true } : { ok: false, reason: 'This .gltf file is not JSON.' };
   return head.length > 0 ? { ok: true } : { ok: false, reason: 'This model file is empty.' };
 }
@@ -631,7 +631,7 @@ export class Library implements MediaLibrary {
     if (!kind) {
       // Unknown name: a GLB is still recognised by its magic bytes.
       if (isGlbMagic(new Uint8Array(await file.slice(0, 4).arrayBuffer()))) kind = 'model';
-      else throw new Error('Unsupported file type. Images, videos, audio, MIDI, 3D models (.glb, .gltf, .obj), LUTs (.cube), subtitles (.srt, .vtt) and Gaussian splats (.ply, .splat) can be imported.');
+      else throw new Error('Unsupported file type. Images, videos, audio, MIDI, 3D models (.glb, .gltf, .vrm, .obj), LUTs (.cube), subtitles (.srt, .vtt) and Gaussian splats (.ply, .splat) can be imported.');
     }
     if (kind === 'lut' || kind === 'splat' || kind === 'subtitles') return { id: uniqueId('a'), name: file.name, kind, width: 0, height: 0, duration: 0, fps: 0, hasAudio: false };
     if (kind === 'model') {

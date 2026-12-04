@@ -1,0 +1,178 @@
+import { defineNode } from '../../define';
+import { applyCameraLight } from '../../lib/gen-3d';
+import { loadParsedModel, modelNameSuffix, renderModel, type LiveModel, type ModelRenderParams } from '../../lib/model-render';
+import { mannequin } from '../../lib/character-mannequin';
+import { findHumanoid, type HumanoidFind } from '../../lib/humanoid-bones';
+import { restFacing, retarget } from '../../lib/character-retarget';
+import { applyPose, newSkeleton, resetPose, sampleClip, type Skeleton } from '../../lib/character-skin';
+import type { ParsedModel } from '../../lib/gen-model';
+
+/** What is worked out once per model (a pure function of the model): its humanoid bones, its GPU key, its reusable posing arrays. */
+interface Rigged {
+  humanoid: HumanoidFind | null;
+  key: object;
+  skeleton: Skeleton | null;
+  /** The model looks away from the camera at rest (VRM 0.x): turn it round when nothing is posing it. */
+  facesAway: boolean;
+}
+const riggedOf = new WeakMap<ParsedModel, Rigged>();
+
+function rigged(model: ParsedModel, preset?: HumanoidFind): Rigged {
+  let r = riggedOf.get(model);
+  if (!r) {
+    const humanoid = preset ?? (model.rig && model.skin ? findHumanoid(model.rig) : null);
+    r = {
+      humanoid,
+      key: {},
+      skeleton: model.rig && model.skin ? newSkeleton(model) : null,
+      facesAway: !!(humanoid && model.rig && restFacing(model.rig, humanoid.slots)[2] < -0.5),
+    };
+    riggedOf.set(model, r);
+  }
+  return r;
+}
+
+const NO_BONES = 'This model has no bones RSMPS recognises. Use a rigged character (.glb or .vrm) with a hips, arms and legs, or leave the character empty for the mannequin.';
+
+export default defineNode({
+  id: 'character-3d',
+  title: '3D Character',
+  category: 'generate',
+  description:
+    'A 3D character with bones that copies the movement of a body found in a camera or a video. Starts as a plain mannequin; choose your own rigged .glb or .vrm file to use another character. Without a Body Pose it plays the animation inside the file, if there is one.',
+  keywords: ['character', 'mocap', 'motion capture', 'avatar', 'rig', 'bones', 'skeleton', 'puppet', 'mannequin', 'body', 'pose', 'animation', 'vrm', 'glb', 'mixamo', 'skin', 'humanoid', '3d'],
+  guide: {
+    does: 'Shows a 3D character and makes it move the way a person moves in front of a camera or in a video.',
+    steps: [
+      'Add this node: a grey mannequin appears straight away.',
+      'Wire a Body Pose into "Body pose". Give that Body Pose your camera or a video, and the mannequin copies you.',
+      'To use your own character, pick a rigged .glb or .vrm file in "Character".',
+      'Raise your right hand: with "Mirror" on (like a selfie), the hand on the same side of the screen goes up.',
+    ],
+    seeAlso: ['object-3d', 'camera'],
+  },
+  inputs: {
+    pose: { type: 'body', label: 'Body pose' },
+    camera: { type: 'camera', label: 'Camera' },
+    size: { type: 'image', label: 'Size from' },
+  },
+  outputs: { image: { type: 'image', label: 'Image' } },
+  defaultPins: [],
+  params: {
+    character: { type: 'assets', default: [], accept: 'model', label: 'Character', hint: 'A rigged .glb or .vrm file. Empty = the built-in mannequin.' },
+    mirror: { type: 'bool', default: true, label: 'Mirror', hint: 'Like a selfie. On: raise your right hand and the character raises the hand on the same side of the screen. Off: the character copies you as someone looking at you would see you.' },
+    person: { type: 'number', default: 1, min: 1, max: 4, step: 1, integer: true, label: 'Person', group: 'Body', hint: 'Which of the people found in the picture the character copies.' },
+    playAnimation: { type: 'bool', default: true, label: 'Play animation', group: 'Animation', visibleIf: (p) => (p.character as string[]).length > 0, hint: 'When no Body Pose is wired and the file has animations, play one of them over and over. A wired Body Pose always wins.' },
+    clip: { type: 'number', default: 1, min: 1, max: 64, step: 1, integer: true, label: 'Animation number', group: 'Animation', visibleIf: (p) => (p.character as string[]).length > 0 && p.playAnimation === true, hint: 'Which animation of the file to play (1 = the first).' },
+    posX: { type: 'number', default: 0, min: -20, max: 20, step: 0.01, scrubSpan: 8, label: 'Move X', group: 'Place', hint: 'Scene units.' },
+    posY: { type: 'number', default: 0, min: -20, max: 20, step: 0.01, scrubSpan: 8, label: 'Move Y', group: 'Place', hint: 'Up is positive.' },
+    posZ: { type: 'number', default: 0, min: -20, max: 20, step: 0.01, scrubSpan: 8, label: 'Move Z', group: 'Place', hint: 'Away from the camera is positive.' },
+    objectScale: { type: 'number', default: 1, min: 0.01, max: 20, step: 0.01, scrubSpan: 4, label: 'Size', group: 'Place' },
+    rotY: { type: 'number', default: 0, min: -360, max: 360, step: 1, scrubSpan: 360, unit: 'deg', label: 'Turn', group: 'Place', hint: 'Turn the character around. The body pose already turns it, this adds to that.' },
+    shading: {
+      type: 'enum',
+      default: 'smooth',
+      label: 'Shading',
+      group: 'Look',
+      options: [
+        { value: 'smooth', label: 'Smooth' },
+        { value: 'flat', label: 'Flat' },
+        { value: 'unlit', label: 'Unlit' },
+      ],
+    },
+    colorMode: {
+      type: 'enum',
+      default: 'model',
+      label: 'Color',
+      group: 'Look',
+      options: [
+        { value: 'model', label: 'As in the file' },
+        { value: 'tint', label: 'Tint the file’s colors' },
+        { value: 'override', label: 'One flat color' },
+      ],
+    },
+    baseColor: { type: 'color', default: [0.35, 0.6, 0.95, 1], label: 'Tint / color', group: 'Look', visibleIf: (p) => p.colorMode !== 'model' },
+    lightAzimuth: { type: 'number', default: -35, min: -180, max: 180, step: 1, unit: 'deg', label: 'Light azimuth', hint: 'Left to right. A wired Camera brings its own light.', group: 'Lighting' },
+    lightElevation: { type: 'number', default: 40, min: -90, max: 90, step: 1, unit: 'deg', label: 'Light height', group: 'Lighting' },
+    ambient: { type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Ambient light', group: 'Lighting' },
+    cameraType: {
+      type: 'enum',
+      default: 'perspective',
+      label: 'Built-in camera',
+      group: 'Built-in camera',
+      options: [
+        { value: 'perspective', label: 'Perspective' },
+        { value: 'orthographic', label: 'Orthographic' },
+      ],
+    },
+    fov: { type: 'number', default: 30, min: 5, max: 90, step: 1, unit: 'deg', label: 'Perspective', group: 'Built-in camera', visibleIf: (p) => p.cameraType === 'perspective' },
+    x: { type: 'number', default: 0.5, min: -0.5, max: 1.5, step: 0.005, unit: 'norm', label: 'Frame X', group: 'Built-in camera', hint: 'Ignored when a Camera is wired in.' },
+    y: { type: 'number', default: 0.5, min: -0.5, max: 1.5, step: 0.005, unit: 'norm', label: 'Frame Y', group: 'Built-in camera', hint: 'Position in the frame (built-in camera only).' },
+    scale: { type: 'number', default: 0.85, min: 0.02, max: 3, step: 0.005, unit: 'norm', label: 'Frame size', group: 'Built-in camera', hint: 'Fraction of the frame’s shorter side. Ignored when a Camera is wired in.' },
+  },
+  titleSuffix: (p, { assetName }) => modelNameSuffix(p.character, assetName),
+  summary: (p, wired) => {
+    const who = p.character.length ? 'Your character' : 'Mannequin';
+    return wired?.has('pose') ? `${who} · copying the body pose` : `${who} · wire a Body Pose`;
+  },
+  async render(ctx) {
+    const p = applyCameraLight(ctx.params, ctx.in.camera);
+    const size = ctx.in.size ?? ctx.canvas;
+    const own = p.character.length > 0;
+    const loaded = own ? await loadParsedModel(ctx.host, p.character[ctx.item.index % p.character.length]) : null;
+    const model: ParsedModel = loaded ? loaded.model : mannequin().model;
+    const r = rigged(model, own ? undefined : { slots: mannequin().map, source: 'names' });
+    const pose = ctx.in.pose ?? null;
+    const sk = r.skeleton;
+    const clips = model.clips ?? [];
+    const playing = !pose && p.playAnimation && clips.length > 0 && sk !== null;
+    if (pose && (!sk || !r.humanoid)) throw new Error(NO_BONES);
+
+    const base: ModelRenderParams = {
+      model: p.character,
+      autoFit: true,
+      posX: p.posX, posY: p.posY, posZ: p.posZ,
+      objectScale: p.objectScale,
+      rotX: 0,
+      rotY: p.rotY + (r.facesAway && !pose ? 180 : 0),
+      rotZ: 0,
+      spinX: 0, spinY: 0, spinZ: 0,
+      shading: p.shading,
+      colorMode: p.colorMode,
+      baseColor: p.baseColor,
+      nearestTexture: false,
+      backFaces: false,
+      wireframe: false,
+      wireColor: [0, 0, 0, 0.6],
+      cameraType: p.cameraType,
+      fov: p.fov, x: p.x, y: p.y, scale: p.scale,
+      lightAzimuth: p.lightAzimuth,
+      lightElevation: p.lightElevation,
+      ambient: p.ambient,
+      specular: 0.2,
+      gloss: 32,
+      cel: false,
+      celSteps: 3,
+    };
+    if (!sk) {
+      // A file without bones is simply drawn where it stands.
+      return { image: await renderModel(ctx, base, size, ctx.in.camera, null) };
+    }
+
+    const seconds = playing ? ctx.time.seconds : 0; // the clock is read only when something animates, so a still character stays cached
+    const person = pose ? (pose.people[Math.min(4, Math.max(1, Math.round(p.person))) - 1] ?? null) : null;
+    const live: LiveModel = {
+      key: r.key,
+      model: sk.posed,
+      prepare() {
+        if (person && r.humanoid) retarget(model.rig!, r.humanoid.slots, person, { mirror: p.mirror }, sk.pose);
+        else if (playing) {
+          resetPose(model.rig!, sk.pose);
+          sampleClip(clips[Math.min(clips.length, Math.max(1, Math.round(p.clip))) - 1], seconds, true, sk.pose);
+        } else resetPose(model.rig!, sk.pose);
+        applyPose(sk);
+      },
+    };
+    return { image: await renderModel(ctx, base, size, ctx.in.camera, null, null, null, false, live) };
+  },
+});

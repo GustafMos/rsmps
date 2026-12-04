@@ -107,6 +107,9 @@ export function NodeContextMenu() {
     ...(!multi && node?.type === 'droste' && !boundary && !ed.level.edges.some((e) => e.to.node === node.id && e.to.port === 'edge')
       ? [{ sep: true } as MenuItem, { label: 'Wobble the edges with a sound', onClick: () => { if (ed.addEdgeWobbleSetup(node.id)) frameGraph(app); } } as MenuItem]
       : []),
+    ...(!multi && node?.type === 'body-pose' && !boundary && ed.registry.get('character-3d')
+      ? [{ sep: true } as MenuItem, { label: 'Move a 3D character with this', onClick: () => { if (ed.addBodyCharacterSetup(node.id)) frameGraph(app); } } as MenuItem]
+      : []),
     ...(!multi && node && !boundary && !isGroup && regionsSetupAvailable(ed.level, ed.registry, node.id)
       ? [
           { sep: true } as MenuItem,

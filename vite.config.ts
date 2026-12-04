@@ -6,6 +6,7 @@ import react from '@vitejs/plugin-react';
 import { phoneLink } from './vite-plugins/phone-link';
 import { crowdRelay } from './vite-plugins/crowd-relay';
 import { ortFiles } from './vite-plugins/ort-files';
+import { mediapipeFiles } from './vite-plugins/mediapipe-files';
 
 /**
  * RSMPS_LAN=1 (npm run dev:lan): enable the phone link (scan a QR code to use a phone as a camera). The app itself stays on
@@ -37,7 +38,7 @@ function stampServiceWorker(): PluginOption {
 }
 
 export default defineConfig(() => {
-  const plugins: PluginOption[] = [react(), phoneLink({ lan, https: ssl, tls: realCert, tailnetName: realCert ? process.env.RSMPS_TS_NAME : undefined }), crowdRelay(), ortFiles(__dirname), stampServiceWorker()];
+  const plugins: PluginOption[] = [react(), phoneLink({ lan, https: ssl, tls: realCert, tailnetName: realCert ? process.env.RSMPS_TS_NAME : undefined }), crowdRelay(), ortFiles(__dirname), mediapipeFiles(__dirname), stampServiceWorker()];
   return {
     base: './',
     plugins,

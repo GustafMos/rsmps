@@ -13,6 +13,7 @@ PixelArtify Studio's own source is MIT licensed (see `LICENSE`). The project dep
 | sharp | ^0.35.5 | Apache-2.0 | <https://github.com/lovell/sharp> |
 | onnxruntime-web | 1.31.1 | MIT | <https://github.com/microsoft/onnxruntime> |
 | @dimforge/rapier3d-deterministic-compat | ^0.21.0 | Apache-2.0 | <https://github.com/dimforge/rapier.js> |
+| @mediapipe/tasks-vision | 1.3.0 | Apache-2.0 | <https://github.com/google-ai-edge/mediapipe> |
 
 `sharp` bundles libvips, which is LGPL-2.1-or-later. See the sharp and libvips distributions for their notices and source links.
 
@@ -53,8 +54,11 @@ SOFTWARE.
 | Model | License | Source |
 | --- | --- | --- |
 | YuNet face detector (`face_detection_yunet_2026may.onnx`, 229,738 bytes, SHA-256 `ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0`), from the OpenCV Zoo | MIT | <https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet> (<https://huggingface.co/opencv/face_detection_yunet>) |
+| Pose landmarker, full (`pose_landmarker_full.task`, 9,398,198 bytes, SHA-256 `4eaa5eb7a98365221087693fcc286334cf0858e2eb6e15b506aa4a7ecdcec4ad`), from Google's published MediaPipe models (float16, `latest`) | Apache-2.0 | <https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker> (<https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task>) |
 
 YuNet: Copyright (c) 2020 Shiqi Yu (libfacedetection.train, <https://github.com/ShiqiYu/libfacedetection.train>), MIT License, as published in the OpenCV Zoo. This small file IS part of RSMPS (`models/` next to the app, from `public/models/`) so Detect Faces works as soon as it is added. It runs on your own computer, with the ONNX Runtime Web files above, and nothing is uploaded. The file is the same network as `face_detection_yunet_2023mar.onnx` with its fixed size replaced by a variable one.
+
+Pose landmarker and `@mediapipe/tasks-vision` 1.3.0: Copyright Google LLC, Apache License 2.0 (<https://github.com/google-ai-edge/mediapipe>). The model file (`models/`, from `public/models/`) and the package's WebAssembly (`mediapipe/`: `vision_wasm_internal.js` and `.wasm`, about 15 MB) ship with RSMPS and are loaded only when a Body Pose node is used; the package's JavaScript is a separate lazily loaded chunk. They run on your own computer (graphics card where available, otherwise the processor) and nothing is uploaded. Used by the Body Pose node.
 
 ## Optional AI models (not included, downloaded only on request)
 

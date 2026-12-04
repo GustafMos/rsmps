@@ -278,6 +278,13 @@ function NodePanel({ id }: { id: string }) {
           <p className="rs-insp__hint">Adds an Oscilloscope and wires its Wave into Edge wobble. Then wire a sound into the Oscilloscope and the edge of every copy moves with it.</p>
         </div>
       )}
+      {node.type === 'body-pose' && !!ed.registry.get('character-3d') && (
+        <div className="rs-insp__sec" data-body-pose-setup>
+          <div className="rs-caps">3D character</div>
+          <button className="rs-btn" onClick={() => { if (ed.addBodyCharacterSetup(id)) frameGraph(app); }}>Move a 3D character with this</button>
+          <p className="rs-insp__hint">Adds a 3D Character and wires Body pose into it, so it copies the person on screen.</p>
+        </div>
+      )}
       {node.type === 'world-ar' && <WorldArPanel node={node} fullId={fullId} />}
       {node.type === 'scan-3d' && <ScanPanel node={node} />}
       {node.type === 'marker-camera' && <MarkerCameraPanel node={node} />}

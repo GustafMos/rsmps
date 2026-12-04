@@ -40,8 +40,11 @@ interface CachedModel extends GpuModel {
   device: GPUDevice;
   gpu: NodeGpu;
   bytes: number;
+  /** Live (per-frame deformed) models only: the interleaved vertex data, kept so a frame rewrites positions and normals in place. */
+  staging?: Float32Array;
 }
-const gpuData = new Map<ArrayBuffer, CachedModel>();
+/** Keyed by the file's ArrayBuffer, or by the key object of a live model (a posed character: its vertices change every frame). */
+const gpuData = new Map<object, CachedModel>();
 const MAX_GPU_MODELS = 3;
 const MAX_GPU_MODEL_BYTES = 384 * 1024 * 1024;
 
@@ -50,7 +53,7 @@ function destroyModel(m: CachedModel): void {
 }
 
 /** Drop the least recently used models until the cache fits (never keep). */
-function trimModels(keep: ArrayBuffer | null): void {
+function trimModels(keep: object | null): void {
   let total = 0;
   for (const m of gpuData.values()) total += m.bytes;
   for (const [k, m] of [...gpuData]) {
@@ -453,7 +456,7 @@ function getMaterialPipelines(device: GPUDevice, m: MaterialValue, base: Pipelin
   return p;
 }
 
-function uploadModel(gpu: NodeGpu, key: ArrayBuffer, m: ParsedModel, wantWire: boolean): GpuModel {
+function uploadModel(gpu: NodeGpu, key: object, m: ParsedModel, wantWire: boolean, live = false): CachedModel {
   const device = gpu.device;
   let g = gpuData.get(key);
   if (g && g.device !== device) {
@@ -471,8 +474,10 @@ function uploadModel(gpu: NodeGpu, key: ArrayBuffer, m: ParsedModel, wantWire: b
     if (vBytes > device.limits.maxBufferSize || iBytes > device.limits.maxBufferSize) {
       throw new Error(`This model needs ${Math.round(Math.max(vBytes, iBytes) / 1048576)} MB in one GPU buffer, more than this graphics card allows. Reduce its size in your 3D tool.`);
     }
-    const vertex = gpu.createBuffer({ label: 'model-3d vertices', size: vBytes, usage: GPUBufferUsage.VERTEX, mappedAtCreation: true }, 'vertex-buffer');
-    const f = new Float32Array(vertex.getMappedRange());
+    const vertex = gpu.createBuffer({ label: 'model-3d vertices', size: vBytes, usage: live ? GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST : GPUBufferUsage.VERTEX, mappedAtCreation: true }, 'vertex-buffer');
+    const mapped = new Float32Array(vertex.getMappedRange());
+    const staging = live ? new Float32Array(m.vertexCount * 9) : undefined;
+    const f = staging ?? mapped;
     const u = new Uint32Array(f.buffer);
     for (let i = 0; i < m.vertexCount; i++) {
       const o = i * 9;
@@ -486,11 +491,12 @@ function uploadModel(gpu: NodeGpu, key: ArrayBuffer, m: ParsedModel, wantWire: b
       f[o + 7] = m.uvs[i * 2 + 1];
       u[o + 8] = (m.colors[i * 4] | (m.colors[i * 4 + 1] << 8) | (m.colors[i * 4 + 2] << 16) | (m.colors[i * 4 + 3] << 24)) >>> 0;
     }
+    if (staging) mapped.set(staging);
     vertex.unmap();
     const index = gpu.createBuffer({ label: 'model-3d indices', size: Math.max(16, iBytes), usage: GPUBufferUsage.INDEX, mappedAtCreation: true }, 'index-buffer');
     new Uint32Array(index.getMappedRange()).set(m.indices);
     index.unmap();
-    g = { vertex, index, wire: null, device, gpu, bytes: vBytes + iBytes };
+    g = { vertex, index, wire: null, device, gpu, bytes: vBytes + iBytes, ...(staging ? { staging } : {}) };
     gpuData.set(key, g);
     trimModels(key);
   }
@@ -510,6 +516,51 @@ function uploadModel(gpu: NodeGpu, key: ArrayBuffer, m: ParsedModel, wantWire: b
     g.bytes += edges.byteLength;
   }
   return g;
+}
+
+/** Copy the model's current (deformed) positions and normals into a live model's vertex buffer. Synchronous: call it right before submitting the frame. */
+function writeLiveVertices(device: GPUDevice, g: CachedModel, m: ParsedModel): void {
+  const f = g.staging;
+  if (!f) return;
+  for (let i = 0, n = m.vertexCount; i < n; i++) {
+    const o = i * 9;
+    f[o] = m.positions[i * 3];
+    f[o + 1] = m.positions[i * 3 + 1];
+    f[o + 2] = m.positions[i * 3 + 2];
+    f[o + 3] = m.normals[i * 3];
+    f[o + 4] = m.normals[i * 3 + 1];
+    f[o + 5] = m.normals[i * 3 + 2];
+  }
+  device.queue.writeBuffer(g.vertex, 0, f.buffer, f.byteOffset, f.byteLength);
+}
+
+/**
+ * A model whose vertices change every frame (a posed character). `key` identifies its GPU buffers (use one object per
+ * source file); `model` is the model to draw (its `positions` / `normals` are read at draw time); `prepare` runs right
+ * before the frame is submitted and must put the wanted pose into `model.positions` / `model.normals`.
+ */
+export interface LiveModel {
+  key: object;
+  model: ParsedModel;
+  prepare(): void;
+}
+
+/** Parse (and remember) the model file behind an asset id. Throws readable errors, like `renderModel`. */
+export async function loadParsedModel(host: Host, assetId: string): Promise<{ bytes: ArrayBuffer; model: ParsedModel }> {
+  if (!host.assetBytes) throw new Error('This app build cannot load 3D model files (the host has no assetBytes).');
+  const bytes = await host.assetBytes(assetId);
+  if (!bytes) throw new Error('The 3D model file is missing. Choose it again in the node.');
+  let model = parsed.get(bytes);
+  if (!model) {
+    try {
+      model = parseModelBytes(bytes);
+    } catch (e) {
+      model = { error: e instanceof ModelError ? e.message : `Could not read this 3D model: ${e instanceof Error ? e.message : String(e)}` };
+    }
+    parsed.set(bytes, model);
+  }
+  if ('error' in model) throw new Error(model.error);
+  return { bytes, model };
 }
 
 function mat4(m: number[][]): number[] {
@@ -688,6 +739,8 @@ export async function renderModel(
   material: MaterialValue | null = null,
   /** Internal: this render is the light's view for a ground shadow (no ground shadow, no wireframe). */
   lightView = false,
+  /** A posed character instead of the chosen file (see LiveModel). */
+  live: LiveModel | null = null,
 ): Promise<ImageValue> {
   const out = ctx.gpu.alloc(size.width, size.height, size.unit ?? 1);
   const device = ctx.gpu.device;
@@ -700,22 +753,17 @@ export async function renderModel(
     device.queue.submit([enc.finish()]);
     return out;
   };
-  if (!p.model.length) return clearOnly();
-  const assetId = p.model[ctx.item.index % p.model.length];
-  if (!ctx.host.assetBytes) throw new Error('This app build cannot load 3D model files (the host has no assetBytes).');
-  const bytes = await ctx.host.assetBytes(assetId);
-  if (!bytes) throw new Error('The 3D model file is missing. Choose it again in the node.');
-
-  let model = parsed.get(bytes);
-  if (!model) {
-    try {
-      model = parseModelBytes(bytes);
-    } catch (e) {
-      model = { error: e instanceof ModelError ? e.message : `Could not read this 3D model: ${e instanceof Error ? e.message : String(e)}` };
-    }
-    parsed.set(bytes, model);
+  if (!live && !p.model.length) return clearOnly();
+  let bytes: object;
+  let model: ParsedModel;
+  if (live) {
+    bytes = live.key;
+    model = live.model;
+  } else {
+    const loaded = await loadParsedModel(ctx.host, p.model[ctx.item.index % p.model.length]);
+    bytes = loaded.bytes;
+    model = loaded.model;
   }
-  if ('error' in model) throw new Error(model.error);
 
   if (W > device.limits.maxTextureDimension2D || H > device.limits.maxTextureDimension2D || W * H * 4 * 8 > MAX_MSAA_BYTES) {
     throw new Error(`The output (${W}x${H}) is too large to render a 3D model with anti-aliasing. Use a smaller frame.`);
@@ -774,7 +822,7 @@ export async function renderModel(
   // --- GPU resources ----------------------------------------------------
   const gpu = ctx.gpu;
   const pl = await getPipelines(device, gpu);
-  const gm = uploadModel(gpu, bytes, model, p.wireframe);
+  const gm = uploadModel(gpu, bytes, model, p.wireframe, !!live);
   const groundWanted = p.groundShadow === true && !lightView;
   const frameBuf = gpu.scratch(frame.byteLength, GPUBufferUsage.UNIFORM, 'model-3d frame');
   device.queue.writeBuffer(frameBuf, 0, frame);
@@ -820,6 +868,11 @@ export async function renderModel(
   // Multisampled colour + depth are 8x the frame in memory: pooled and reused instead of created and destroyed every render.
   const msaa = gpu.scratchTexture({ width: W, height: H, format: 'rgba8unorm', sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT, label: 'model-3d msaa' });
   const depth = gpu.scratchTexture({ width: W, height: H, format: 'depth24plus', sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT, label: 'model-3d depth' });
+  if (live) {
+    // Pose and upload in the same synchronous run as the submit below: another node sharing this character's buffers cannot slip in between.
+    live.prepare();
+    writeLiveVertices(device, gm, model);
+  }
   const enc = device.createCommandEncoder({ label: 'model-3d' });
   const rp = enc.beginRenderPass({
     colorAttachments: [{ view: gpu.view(msaa), resolveTarget: gpu.view(out.texture), loadOp: 'clear', storeOp: 'discard', clearValue: [0, 0, 0, 0] }],
@@ -852,7 +905,7 @@ export async function renderModel(
     let bottom = Infinity;
     for (const cx of [min[0], max[0]]) for (const cy of [min[1], max[1]]) for (const cz of [min[2], max[2]]) bottom = Math.min(bottom, rows[1][0] * cx + rows[1][1] * cy + rows[1][2] * cz + t[1]);
     const lp = { ...p, groundShadow: false, wireframe: false };
-    return addGroundShadow(ctx, p, { width: W, height: H, unit: size.unit }, out, cam, { bottom, center: centerW, radius: radiusW, light }, (lightCam, side) => renderModel(ctx, lp, { width: side, height: side, unit: 1 }, lightCam, textureOverride, deform, null, true), camera);
+    return addGroundShadow(ctx, p, { width: W, height: H, unit: size.unit }, out, cam, { bottom, center: centerW, radius: radiusW, light }, (lightCam, side) => renderModel(ctx, lp, { width: side, height: side, unit: 1 }, lightCam, textureOverride, deform, null, true, live), camera);
   }
   return out;
 }
