@@ -18,7 +18,7 @@ import { MAX_TAKE_SOURCES, TAKE_OUTPUT_LABEL, buildTakeGraph, findLiveInputs, fi
 import type { GraphDoc } from '../../engine/types';
 import type { Io } from '../../io/api';
 import { readFrameParams, resolveFrame } from '../../io/frame';
-import { LiveRecorder, formatElapsed, recordBitrate, streamFrameRate, takeFileName, type RecordDetail } from '../../io/live-record';
+import { LiveRecorder, formatElapsed, recordBitrate, streamFrameRate, pictureFileName, takeFileName, type RecordDetail } from '../../io/live-record';
 import type { SignalCapture } from '../../io/signals';
 import { isHandheld } from '../lib/handheld';
 import type { Editor } from './editor';
@@ -41,9 +41,11 @@ export interface RecorderUi {
   retry: boolean;
   /** Things of the running take that will not be in the clip the way they are seen now, in plain words. */
   notes: readonly string[];
+  /** One still picture is being saved (the camera button). It works beside a recording, so it is not a phase. */
+  picture: boolean;
 }
 
-const IDLE: RecorderUi = { phase: 'idle', nodeId: null, seconds: 0, lastName: null, smooth: false, progress: 0, remaining: null, retry: false, notes: [] };
+const IDLE: RecorderUi = { phase: 'idle', nodeId: null, seconds: 0, lastName: null, smooth: false, progress: 0, remaining: null, retry: false, notes: [], picture: false };
 
 export interface RecorderSettings {
   time: 'run' | 'loop';
@@ -273,6 +275,35 @@ export class RecorderController {
     this.start(nodeId, settings);
   }
 
+  /**
+   * Save ONE still picture of what goes through Recorder `nodeId`, at full quality, at the current frame: into Media, and as a file on
+   * the device when the Recorder's setting says so. Works while idle and while recording (the recording is not touched).
+   */
+  async takePicture(nodeId: string, settings: RecorderSettings): Promise<boolean> {
+    const ui = this.store.get();
+    if (ui.picture || ui.phase === 'rendering' || ui.phase === 'saving') return false;
+    this.store.set((s) => ({ ...s, picture: true }));
+    try {
+      const blob = await this.io.player.grabNode(nodeId, 'image', 0, 'image/png');
+      if (!blob) {
+        this.ed.toast('There is no picture to save yet. Wire a picture into the Recorder and wait for it to show.', 'info');
+        return false;
+      }
+      const file = new File([blob], pictureFileName('Recorder', new Date(), 'png'), { type: 'image/png' });
+      // the file first: it does not depend on the library, so the picture is on the device even if Media refuses it
+      if (settings.download) this.env.saveFile(file);
+      const [asset] = await this.io.library.add([file]);
+      if (!asset) throw new Error('The picture could not be added to Media.');
+      this.ed.toast(`${settings.download ? 'Saved to your downloads and to Media' : 'Saved to Media'}: ${file.name}.`, 'ok');
+      return true;
+    } catch (err) {
+      this.ed.toast(`The picture was not saved: ${err instanceof Error ? err.message : String(err)}`, 'error');
+      return false;
+    } finally {
+      this.store.set((s) => ({ ...s, picture: false }));
+    }
+  }
+
   /* --------------------------------------------- as seen --------------------------------------------- */
 
   private start(nodeId: string, settings: RecorderSettings): void {
@@ -307,7 +338,7 @@ export class RecorderController {
       () => follow.dispose(),
       this.env.every(500, () => this.store.set((s) => (s.phase === 'recording' ? { ...s, seconds: this.rec.elapsed } : s))),
     );
-    this.store.set((s) => ({ ...IDLE, phase: 'recording', nodeId, lastName: s.lastName, retry: s.retry }));
+    this.store.set((s) => ({ ...IDLE, picture: s.picture, phase: 'recording', nodeId, lastName: s.lastName, retry: s.retry }));
     if (plan !== 'none' && !io.stream.audioStream()) ed.toast('Recording without sound: no sound is running. Press Enable audio and record again to include it.', 'info');
     else if (plan === 'mix') ed.toast('Recording the sound that is playing. To record one particular sound, wire it into the Recorder\'s Sound input.', 'info');
   }
@@ -344,7 +375,7 @@ export class RecorderController {
         this.ed.toast(`The recording was not saved: ${(error ?? (err instanceof Error ? err : new Error(String(err)))).message}`, 'error');
       }
       for (const off of this.stops.splice(0)) off();
-      this.store.set((s) => ({ ...IDLE, lastName: s.lastName, retry: s.retry }));
+      this.store.set((s) => ({ ...IDLE, picture: s.picture, lastName: s.lastName, retry: s.retry }));
       this.finishing = null;
     };
     this.finishing = run();
@@ -442,7 +473,7 @@ export class RecorderController {
       }),
       env.every(500, () => this.store.set((s) => (s.phase === 'recording' && take.playAt ? { ...s, seconds: Math.max(0, (env.now() - take.playAt) / 1000) } : s))),
     );
-    this.store.set((s) => ({ ...IDLE, phase: 'recording', nodeId, lastName: s.lastName, smooth: true, notes }));
+    this.store.set((s) => ({ ...IDLE, picture: s.picture, phase: 'recording', nodeId, lastName: s.lastName, smooth: true, notes }));
     return true;
   }
 
@@ -491,7 +522,7 @@ export class RecorderController {
     const idle = () => {
       ed.setViewed(take.prevViewed);
       if (take.wasPlaying) io.player.play();
-      this.store.set((s) => ({ ...IDLE, lastName: s.lastName, retry: !!this.pending }));
+      this.store.set((s) => ({ ...IDLE, picture: s.picture, lastName: s.lastName, retry: !!this.pending }));
     };
     if (!started) {
       for (const i of take.inputs) await i.rec.cancel().catch(() => undefined);
@@ -562,7 +593,7 @@ export class RecorderController {
       ed.toast(`${elsewhere} The raw camera clips are in Media: ${p.rawNames.join(', ')}. Press "Render again" on the Recorder when it has finished.`, 'info');
       ed.setViewed(p.prevViewed);
       if (p.wasPlaying) io.player.play();
-      this.store.set((s) => ({ ...IDLE, lastName: s.lastName, retry: !!this.pending }));
+      this.store.set((s) => ({ ...IDLE, picture: s.picture, lastName: s.lastName, retry: !!this.pending }));
       return;
     }
     const began = env.now();
@@ -571,7 +602,7 @@ export class RecorderController {
     // an Export started now would render at the same time on the same GPU: it is refused with this message until the clip is done
     const blocked = ed as unknown as { exportBlocked: string | null };
     blocked.exportBlocked = 'A recording is being rendered. Export when it has finished.';
-    this.store.set((s) => ({ ...IDLE, phase: 'rendering', nodeId: p.nodeId, lastName: s.lastName, smooth: true }));
+    this.store.set((s) => ({ ...IDLE, picture: s.picture, phase: 'rendering', nodeId: p.nodeId, lastName: s.lastName, smooth: true }));
     const many = p.rawNames.length > 1;
     const rawWhere = `The raw camera ${many ? 'clips' : 'clip'}${p.soundAsset ? ' (with the sound)' : ''} ${many ? 'are' : 'is'} in Media: ${p.rawNames.join(', ')}.`;
     try {
@@ -645,7 +676,7 @@ export class RecorderController {
       blocked.exportBlocked = null;
       ed.setViewed(p.prevViewed);
       if (p.wasPlaying) io.player.play();
-      this.store.set((s) => ({ ...IDLE, lastName: s.lastName, retry: !!this.pending }));
+      this.store.set((s) => ({ ...IDLE, picture: s.picture, lastName: s.lastName, retry: !!this.pending }));
     }
   }
 

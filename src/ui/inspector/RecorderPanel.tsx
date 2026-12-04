@@ -26,6 +26,14 @@ export function RecorderPanel({ fullId, params }: { fullId: string; params: Read
         >
           {recordLabel(ui, mine)}
         </button>
+        <button
+          className="rs-btn"
+          disabled={ui.phase === 'saving' || ui.phase === 'rendering' || ui.picture}
+          title="Save one picture of what goes through this node, at full quality, to Media"
+          onClick={() => void recorder.takePicture(fullId, settings)}
+        >
+          {ui.picture ? 'Saving…' : 'Take picture'}
+        </button>
         {rendering && (
           <button className="rs-btn rs-btn--danger" title="Stop rendering. The raw camera clip stays in Media and can be rendered again" onClick={() => recorder.cancelRender()}>
             Cancel
@@ -60,6 +68,7 @@ export function RecorderPanel({ fullId, params }: { fullId: string; params: Read
                 ? 'Records the camera at its full frame rate with the sound that is playing, and renders the effects onto it when you stop: smooth even when the preview stutters. Up to 30 minutes. The clip goes to Media (use it with Media In)' + (settings.download ? ' and is saved as a video file on this device.' : '.')
                 : 'Records what the viewer shows while this node is viewed, with the sound that is playing. Up to 30 minutes. The clip goes to Media (use it with Media In)' + (settings.download ? ' and is saved as a video file on this device.' : '.')}
       </p>
+      <p className="rs-insp__hint">Take picture saves one still of it at full size{settings.download ? ', as a file on this device and in Media' : ', in Media'}. It works while recording too.</p>
       {mine && ui.notes.map((n) => (
         <p key={n} className="rs-insp__hint">{n}</p>
       ))}
