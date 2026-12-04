@@ -1,0 +1,145 @@
+import { describe, expect, it } from 'vitest';
+import { autoIndex, chooseRelay, drawnIds, eligible, gridCells, joinUrl, liveUnion, resolveAlias, roomsToClose, lookOf, normalizeRelay, pictureSize, placePicture, summaryLine, type CrowdLook, type CrowdPhoneInfo } from './crowd-compose';
+
+const look = (o: Partial<CrowdLook> = {}): CrowdLook => ({ show: 'grid', pick: '', every: 5, fit: 'fill', max: 9, ...o });
+const ph = (id: string, status: CrowdPhoneInfo['status'], connected = true): CrowdPhoneInfo => ({ id, status, connected });
+
+describe('which phones are drawn', () => {
+  const phones = [ph('a', 'waiting'), ph('b', 'approved'), ph('c', 'live'), ph('d', 'approved', false), ph('e', 'approved')];
+  it('never draws a waiting phone, nor one without a picture', () => {
+    expect(eligible(phones).map((p) => p.id)).toEqual(['b', 'c', 'e']);
+    for (const show of ['one', 'grid', 'auto'] as const) for (let t = 0; t < 30; t += 1) expect(drawnIds(look({ show, pick: 'a' }), phones, t)).not.toContain('a');
+  });
+  it('qr draws no phone', () => expect(drawnIds(look({ show: 'qr' }), phones, 0)).toEqual([]));
+  it('one: the picked phone, else the newest', () => {
+    expect(drawnIds(look({ show: 'one', pick: 'b' }), phones, 0)).toEqual(['b']);
+    expect(drawnIds(look({ show: 'one', pick: 'a' }), phones, 0)).toEqual(['e']); // waiting: not allowed
+    expect(drawnIds(look({ show: 'one', pick: '' }), phones, 0)).toEqual(['e']);
+  });
+  it('one with nobody falls back to the QR code (empty list)', () => expect(drawnIds(look({ show: 'one' }), [ph('a', 'waiting')], 0)).toEqual([]));
+  it('grid: all let-in phones, at most max', () => {
+    expect(drawnIds(look({ show: 'grid' }), phones, 0)).toEqual(['b', 'c', 'e']);
+    expect(drawnIds(look({ show: 'grid', max: 2 }), phones, 0)).toEqual(['b', 'c']);
+  });
+  it('auto: one phone at a time, switching every N seconds', () => {
+    const l = look({ show: 'auto', every: 4 });
+    expect(drawnIds(l, phones, 0)).toEqual(['b']);
+    expect(drawnIds(l, phones, 3.9)).toEqual(['b']);
+    expect(drawnIds(l, phones, 4)).toEqual(['c']);
+    expect(drawnIds(l, phones, 8)).toEqual(['e']);
+    expect(drawnIds(l, phones, 12)).toEqual(['b']);
+  });
+  it('autoIndex', () => {
+    expect(autoIndex(0, 5, 2)).toBe(-1);
+    expect(autoIndex(3, 5, 2)).toBe(2);
+  });
+});
+
+describe('grid layout', () => {
+  it('one cell fills the canvas', () => expect(gridCells(1, 1280, 720)).toEqual([{ x: 0, y: 0, w: 1280, h: 720 }]));
+  it('4 phones make 2 x 2', () => {
+    const c = gridCells(4, 1280, 720);
+    expect(c).toHaveLength(4);
+    expect(c.map((r) => [r.x, r.y])).toEqual([[0, 0], [640, 0], [0, 360], [640, 360]]);
+  });
+  it('9 phones make 3 x 3, cells never overlap and stay inside', () => {
+    const c = gridCells(9, 1280, 720);
+    expect(c[0].w).toBeCloseTo(1280 / 3);
+    for (const r of c) {
+      expect(r.x).toBeGreaterThanOrEqual(0);
+      expect(r.x + r.w).toBeLessThanOrEqual(1280.0001);
+      expect(r.y + r.h).toBeLessThanOrEqual(720.0001);
+    }
+  });
+  it('a short last row is centred', () => {
+    const c = gridCells(5, 1200, 600); // 3 + 2
+    expect(c).toHaveLength(5);
+    expect(c[3].x).toBeGreaterThan(0);
+    expect(c[3].y).toBe(c[4].y);
+  });
+  it('a tall canvas stacks phones', () => {
+    const c = gridCells(2, 400, 1200);
+    expect(c[0].x).toBe(c[1].x);
+  });
+  it('nothing for no phones', () => expect(gridCells(0, 100, 100)).toEqual([]));
+});
+
+describe('placing a picture in a cell', () => {
+  const cell = { x: 0, y: 0, w: 160, h: 90 };
+  it('fill crops a tall phone picture to the cell shape', () => {
+    const p = placePicture(720, 1280, cell, 'fill');
+    expect(p.sw / p.sh).toBeCloseTo(160 / 90);
+    expect([p.dx, p.dy, p.dw, p.dh]).toEqual([0, 0, 160, 90]);
+  });
+  it('fit keeps the whole picture with bars', () => {
+    const p = placePicture(720, 1280, cell, 'fit');
+    expect([p.sx, p.sy, p.sw, p.sh]).toEqual([0, 0, 720, 1280]);
+    expect(p.dh).toBe(90);
+    expect(p.dw / p.dh).toBeCloseTo(720 / 1280);
+    expect(p.dx).toBeGreaterThan(0);
+  });
+});
+
+describe('picture size and look', () => {
+  it('16:9 and capped', () => {
+    expect(pictureSize(0)).toEqual({ width: 1280, height: 720 });
+    expect(pictureSize(640)).toEqual({ width: 640, height: 360 });
+  });
+  it('look reads params with defaults', () => {
+    expect(lookOf({})).toEqual({ show: 'qr', pick: '', every: 5, fit: 'fill', max: 9 });
+    expect(lookOf({ show: 'grid', every: 0, maxShown: 99, fit: 'fit' })).toMatchObject({ show: 'grid', every: 1, max: 60, fit: 'fit' });
+  });
+});
+
+describe('relay choice', () => {
+  const base = { param: '', defaultRelay: '', origin: 'http://localhost:5173', originHasRelay: false };
+  it('the node address wins', () => expect(chooseRelay({ ...base, param: 'relay.example.com/', defaultRelay: 'https://d.example', originHasRelay: true })).toEqual({ base: 'https://relay.example.com', from: 'node' }));
+  it('then the hosted default', () => expect(chooseRelay({ ...base, defaultRelay: 'https://d.example/' })).toEqual({ base: 'https://d.example', from: 'default' }));
+  it('then this page, only when it answers /api/health', () => {
+    expect(chooseRelay({ ...base, originHasRelay: true })).toEqual({ base: 'http://localhost:5173', from: 'page' });
+    expect(chooseRelay(base)).toBeNull();
+  });
+  it('urls', () => {
+    expect(normalizeRelay('  ')).toBe('');
+    expect(joinUrl('https://x.dev/', 'abc')).toBe('https://x.dev/j/abc');
+  });
+});
+
+describe('summary line', () => {
+  const z = { room: 'r', waiting: 0, approved: 0, live: 0 };
+  it('says what is going on', () => {
+    expect(summaryLine(z)).toBe('No phones yet: show the QR code');
+    expect(summaryLine({ ...z, waiting: 3, live: 2 })).toBe('3 phones waiting for you, 2 on screen');
+    expect(summaryLine({ ...z, waiting: 1, approved: 2 })).toBe('1 phone waiting for you, 2 let in');
+    expect(summaryLine({ ...z, room: '', norelay: true })).toMatch(/No relay/);
+  });
+});
+
+describe('live phones across several drawers', () => {
+  it('is the union of the drawers that drew lately', () => {
+    const d = [{ at: 1000, ids: ['b', 'a'] }, { at: 1500, ids: ['c'] }, { at: 100, ids: ['old'] }];
+    expect(liveUnion(d, 2200)).toEqual(['a', 'b', 'c']);
+    expect(liveUnion(d, 4000)).toEqual([]); // nothing drew for over 2 s: nobody is on screen
+    expect(liveUnion([], 0)).toEqual([]);
+  });
+});
+
+describe('a phone that came back', () => {
+  it('follows the links, and does not hang on a loop', () => {
+    expect(resolveAlias(new Map([['p1', 'p4'], ['p4', 'p7']]), 'p1')).toBe('p7');
+    expect(resolveAlias(new Map(), 'p1')).toBe('p1');
+    expect(resolveAlias(new Map([['a', 'b'], ['b', 'a']]), 'a')).toMatch(/^[ab]$/);
+  });
+});
+
+describe('closing rooms that no node uses', () => {
+  it('waits for the grace, keeps a room whose node came back', () => {
+    const since = new Map<string, number>();
+    const owned = ['r1', 'r2'];
+    expect(roomsToClose(owned, new Set(['r1']), since, 0, 10_000)).toEqual([]); // r2 unreferenced since 0
+    expect(roomsToClose(owned, new Set(['r1']), since, 9_999, 10_000)).toEqual([]);
+    expect(roomsToClose(owned, new Set(['r1', 'r2']), since, 9_999, 10_000)).toEqual([]); // Undo: back
+    expect(roomsToClose(owned, new Set(['r1']), since, 12_000, 10_000)).toEqual([]); // the clock started again
+    expect(roomsToClose(owned, new Set(['r1']), since, 22_000, 10_000)).toEqual(['r2']);
+  });
+});

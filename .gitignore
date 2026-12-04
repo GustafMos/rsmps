@@ -32,3 +32,4 @@ desktop/build/
 
 # maintainer-only notes and store material (never published)
 /private/
+dist-crowd/

@@ -770,7 +770,9 @@ export type LiveSource =
   | { kind: 'camera'; deviceId: string; width?: number; height?: number; facing?: 'user' | 'environment'; controls?: CameraControls; turns?: { clash: 'turns' | 'always' | 'stop'; role: 'auto' | 'main' | 'visited'; every: number; settle: number } }
   | { kind: 'url'; url: string; mode?: 'auto' | 'image' | 'mjpeg' | 'video'; refresh?: number }
   /** A phone streaming its camera through the LAN phone link (QR code). `session` is the pairing token. */
-  | { kind: 'phone'; session: string };
+  | { kind: 'phone'; session: string }
+  /** Crowd Cameras: the picture made from the audience phones of a room (see io/crowd.ts). `pick` = phone id for show 'one'; `max` = most phones in the grid. */
+  | { kind: 'crowd'; room: string; show: 'qr' | 'one' | 'grid' | 'auto'; pick: string; every: number; fit: 'fill' | 'fit'; max?: number };
 
 export interface AssetInfo {
   id: string;

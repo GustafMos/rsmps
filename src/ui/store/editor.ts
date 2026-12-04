@@ -80,6 +80,7 @@ import { applyGuideFix, type GuideFix } from '../lib/guide';
 import { inSdfScene, isSdfSceneNode, newSdfScene, sdfPlacementProblem, SDF_SCENE_TYPE } from '../../engine/sdf-scene-group';
 import { processParamsPatch } from '../../engine/process';
 import type { AnyNodeDef } from '../../engine/types';
+import { withoutRoom } from './crowdRooms';
 
 /** A port name from the socket it was made from. */
 function portName(def: AnyNodeDef | undefined, port: string, dir: 'in' | 'out'): string {
@@ -1521,7 +1522,7 @@ export class Editor {
       const id = uid('n');
       map.set(n.id, id);
       // a copy never shares a stored process result (bake, analysis) with the original: it starts unprocessed
-      return { ...withoutProcessResults(structuredClone(n), this.clearOf), id, x: Math.round(n.x + off.x), y: Math.round(n.y + off.y), frame: undefined };
+      return { ...withoutRoom(withoutProcessResults(structuredClone(n), this.clearOf)), id, x: Math.round(n.x + off.x), y: Math.round(n.y + off.y), frame: undefined };
     });
     const edges = clip.edges.map((e) => ({ id: uid('e'), from: { ...e.from, node: map.get(e.from.node)! }, to: { ...e.to, node: map.get(e.to.node)! } }));
     this.editLevel((g) => ({ ...g, nodes: [...g.nodes, ...nodes], edges: [...g.edges, ...edges] }));
