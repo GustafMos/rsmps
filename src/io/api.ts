@@ -157,6 +157,8 @@ export interface Player {
    * off, so effects keep evolving instead of repeating every loop. Off returns the playhead inside the project.
    */
   setRunOn(on: boolean): void;
+  /** Whether run on is on now. */
+  getRunOn(): boolean;
   /**
    * "Full-resolution frame": render the CURRENT frame once at final quality and proxy 1 (the Output's pixel-size grid when it has one),
    * whatever the playback proxy or a forced proxy says, and keep it on screen until the frame, the graph or the view changes or playback

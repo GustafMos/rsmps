@@ -93,3 +93,26 @@ describe('keepsState + ctx.lastState', () => {
     expect([...r.errors.values()].join()).toMatch(/state/);
   });
 });
+
+describe('keepsState and the result cache', () => {
+  it('a replay with identical inputs starts from the initial values, not from a cached result', async () => {
+    const { t, at } = await setup();
+    const first: number[] = [];
+    for (let f = 1; f <= 4; f++) first.push(await at(f));
+    t.engine.resetState();
+    expect(await at(1, 'fresh')).toBe(1);
+    expect(await at(1)).toBe(0);
+    expect(await at(2)).toBeCloseTo(1); // not the 2 of the first run
+  });
+
+  it('clear() and forgetAll() forget what was kept', async () => {
+    const { t, at } = await setup();
+    await at(0);
+    await at(3);
+    t.engine.clear();
+    expect(await at(4, 'fresh')).toBe(1);
+    await at(5);
+    t.engine.forgetAll();
+    expect(await at(6, 'fresh')).toBe(1);
+  });
+});

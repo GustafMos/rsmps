@@ -312,6 +312,7 @@ export class Engine {
   /** `usesPrevious` nodes: "<structure>@<frame>" -> cache key of that frame's result (see RenderCtx.previous). Bounded. */
   private selfIndex = new Map<string, string>();
   /** `keepsState` nodes: per node INSTANCE id, the last stored state and the one before it (see RenderCtx.lastState). Not evictable. */
+  private stateRenders = 0;
   private nodeStates = new Map<string, { cur: { frame: number; state: unknown }; prev: { frame: number; state: unknown } | null }>();
   static readonly SELF_INDEX_MAX = 512;
   /** Upper bound of CPU-only analysis results kept (see LiteEntry). */
@@ -809,6 +810,7 @@ export class Engine {
     this.cache.clear();
     this.cacheBytes = 0;
     this.reads.clear();
+    if (!opts.demote) this.nodeStates.clear();
     // Pixels in the RAM tier (and the weightless analysis results) stay valid when the cache is only cleared to save memory, not when content changed.
     if (!opts.demote) {
       this.dropCold();
@@ -1271,14 +1273,14 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       const known = this.reads.get(readsKey);
       const fullKey = (r: { time: boolean; item: boolean; path?: boolean }) =>
         staticSig + (r.path ? `^${id}` : '') + (r.time ? `@${scope.frame}/${scope.graph.project.fps}/${scope.graph.project.duration}/${scope.graph.project.loop}` : '') + (r.item ? `#${scope.item}/${scope.itemCount}` : '');
-      if (known) {
+      if (known && !def.keepsState) {
+        // (a keepsState node is never served from the cache: its key has no history, so a replay would see last run's position)
         // Most recently used last: the pruning in evict() then drops what no frame asks for any more, never the static nodes in use.
         this.reads.delete(readsKey);
         this.reads.set(readsKey, known);
         const hit = this.cache.get(fullKey(known));
         if (hit) {
           hit.lastUsed = this.tick;
-          if (def.keepsState && hit.outputs.state !== undefined) this.keepState(id, scope.frame, hit.outputs.state); // a served result is the new latest state too
           return { key: hit.key, outputs: hit.outputs, tv: hit.tv };
         }
         const restored = await this.promote(fullKey(known), id);
@@ -1422,7 +1424,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 
       // 7. Store.
       this.reads.set(readsKey, used);
-      const key = fullKey(used);
+      // a keepsState result is held under a key nothing can look up again (it also makes everything downstream miss rather than reuse old history)
+      const key = def.keepsState ? `${fullKey(used)}!s${++this.stateRenders}` : fullKey(used);
       let bytes = 0;
       for (const tex of retained) bytes += tex.width * tex.height * (tex.format === 'rgba8unorm' ? 4 : 8);
       const old = this.cache.get(key);
@@ -1607,6 +1610,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     this.lite.clear();
     this.selfIndex.clear();
     this.pullAllow.clear();
+    this.nodeStates.clear();
     this.dropCold(); // the key space is gone with the cache
   }
 

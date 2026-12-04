@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { clearGameControls, combineControls, controlsFromKeys, controlsFromPad, controlsFromStick, setGameControls, type GameControls } from '../../io/game-input';
 import { isGameTab } from '../store/editor';
 import { useApp, useEd } from '../store/context';
-import { stopGame, useGamePlaying } from '../store/game';
+import { stopGame, useGamePlaying, useGameProject } from '../store/game';
 import '../transport/game.css';
 
 const STICK_RADIUS = 56;
@@ -22,10 +22,12 @@ export function GameDriver() {
   const { io } = useApp();
   const playing = useGamePlaying();
   const isGame = useEd((s) => isGameTab(s));
+  const startedIn = useGameProject();
+  const project = useEd((s) => s.activeProject);
   // leaving the game tab (or closing it) ends the game
   useEffect(() => {
-    if (playing && !isGame) stopGame(io);
-  }, [playing, isGame, io]);
+    if (playing && (!isGame || (startedIn !== null && project !== startedIn))) stopGame(io);
+  }, [playing, isGame, startedIn, project, io]);
   return playing && isGame ? <Playing /> : null;
 }
 
