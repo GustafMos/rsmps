@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client';
 import './tokens.css';
 import './base.css';
 import './boot.css';
+import { registerOfflineWorker } from '../io/pwa';
 import { installViewportAttributes } from './responsive/viewport';
 import { Root } from './Root';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -15,3 +16,6 @@ createRoot(document.getElementById('root')!).render(
     <Root />
   </ErrorBoundary>,
 );
+
+// Offline copy after the first visit (production web build only; not in the desktop app, not on the phone page).
+registerOfflineWorker();
