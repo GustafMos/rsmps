@@ -1,0 +1,194 @@
+import { defineNode } from '../../define';
+import { simpleCamera } from '../../lib/gen-camera';
+import { applyCameraLight } from '../../lib/gen-3d';
+import { renderLiquid, LIQUID_LOOKS, type LiquidLook, type Rgb } from '../../lib/liquid/render';
+import { getLiquidRun, type LiquidContainer, type LiquidSpec, type LiquidStart } from '../../lib/liquid/sim';
+import type { CameraValue } from '../../types';
+
+/**
+ * Liquid 3D: a small 3D particle liquid (water, honey, slime, lava, milk) that pours, splashes and settles, drawn as one smooth surface.
+ *
+ * The simulation is lib/liquid/sim.ts (position based fluids on the CPU, fixed step, every frame cached so scrubbing and export agree);
+ * the picture is lib/liquid/render.ts (particles drawn as spheres into a depth buffer through the same camera maths as 3D Object, smoothed,
+ * then shaded). With Loop on the liquid starts again from its start every loop (a fluid cannot loop), like Physics.
+ * Units: scene units, y up; the floor is at y = -1 by default, where a default 3D Object stands.
+ */
+
+type Look = 'water' | 'honey' | 'slime' | 'lava' | 'milk' | 'custom';
+const LOOK_NAMES: Record<Look, string> = { water: 'Water', honey: 'Honey', slime: 'Slime', lava: 'Lava', milk: 'Milk', custom: 'Custom' };
+/** How thick (0..1) and how sticky (0..1) each look is. */
+const FEEL: Record<Exclude<Look, 'custom'>, { visc: number; cohesion: number }> = {
+  water: { visc: 0.02, cohesion: 0.1 },
+  honey: { visc: 0.8, cohesion: 0.3 },
+  slime: { visc: 0.55, cohesion: 0.3 },
+  lava: { visc: 0.65, cohesion: 0.2 },
+  milk: { visc: 0.05, cohesion: 0.1 },
+};
+const COUNT = { phone: 1500, normal: 4000, high: 8000 } as const;
+type Quality = keyof typeof COUNT;
+const QUALITY_NAMES: Record<Quality, string> = { phone: '1.5k', normal: '4k', high: '8k' };
+
+const isCustom = (p: Record<string, unknown>) => p.look === 'custom';
+const isBox = (p: Record<string, unknown>) => p.container === 'box';
+const isBlobOrPour = (p: Record<string, unknown>) => p.start !== 'dam';
+const rgb3 = (c: unknown): Rgb => [(c as number[])[0], (c as number[])[1], (c as number[])[2]];
+
+export default defineNode({
+  id: 'liquid-3d',
+  title: 'Liquid 3D',
+  category: 'generate',
+  description:
+    'A small 3D liquid that pours, splashes and settles: water, honey, slime, lava or milk, drawn as one smooth glossy surface. Add it and water pours from above into an invisible box standing on the floor. Pick a Look, or choose a different Start (drop a blob, dam break). Seen through the same Camera as 3D Objects, so it lines up with them in a Stack. It starts again from the start every loop.',
+  guide: {
+    does: 'A real liquid simulation in 3D: it pours, splashes and settles into a pool, and looks like glossy water (or honey, slime, lava, milk). It shows water pouring as soon as you add it, with nothing wired.',
+    steps: [
+      'Add it. Water already pours from above into an invisible box that stands on the floor (y = -1, where a default 3D Object stands).',
+      'Pick a Look: Water, Honey, Slime, Lava or Milk. Pick a Start: Pour from above, Drop a blob, or Dam break (a block of liquid let go at one side).',
+      'Amount is how much liquid there is. Container sets what holds it: a box (with a width and depth), just the open floor, or nothing. Quality sets how many particles it uses: Phone-friendly is light enough to play in real time.',
+      'To see it from another angle, wire a Camera into Camera. To layer it with 3D Objects or a Water Surface, put them in a Stack and give them the same Camera. Wire a 360 sky picture into Sky picture to change what it reflects.',
+      'A liquid cannot loop: with Loop on it starts again from the start every loop (just like Physics). Start at delays the pour to a later second.',
+    ],
+    seeAlso: ['water-surface', 'physics', 'object-3d', 'fluid-2d'],
+  },
+  keywords: ['liquid', 'fluid', 'water', 'pour', 'splash', 'honey', 'slime', 'lava', 'milk', 'simulation', '3d', 'sph', 'particles', 'drip', 'spill', 'flood', 'dam break', 'goo'],
+  inputs: {
+    camera: { type: 'camera', label: 'Camera' },
+    environment: { type: 'image', label: 'Sky picture (360°)' },
+    size: { type: 'image', label: 'Size from' },
+  },
+  outputs: { image: { type: 'image', label: 'Image' }, depth: { type: 'image', label: 'Depth' } },
+  optionalOutputs: ['depth'],
+  defaultPins: ['look', 'start'],
+  params: {
+    look: {
+      type: 'enum',
+      default: 'water',
+      label: 'Look',
+      hint: 'What the liquid is. Water is thin and clear and splashes, Honey and Slime are thick and slow, Lava glows, Milk is white and creamy. Custom lets you choose the color and feel.',
+      options: (Object.keys(LOOK_NAMES) as Look[]).map((value) => ({ value, label: LOOK_NAMES[value] })),
+    },
+    start: {
+      type: 'enum',
+      default: 'pour',
+      label: 'Start',
+      hint: 'How the liquid begins. Pour from above: a stream falls in. Drop a blob: one big drop falls and splashes. Dam break: a block of liquid at one side is let go and sloshes across.',
+      options: [
+        { value: 'pour', label: 'Pour from above' },
+        { value: 'drop', label: 'Drop a blob' },
+        { value: 'dam', label: 'Dam break' },
+      ],
+    },
+    amount: { type: 'number', default: 1, min: 0.2, max: 3, step: 0.01, label: 'Amount', hint: 'How much liquid there is. 1 fills the default box about a quarter full. The same number of particles is spread over more or less liquid, so it stays smooth.' },
+    pourX: { type: 'number', default: 0, min: -10, max: 10, step: 0.01, scrubSpan: 4, label: 'Pour X', group: 'Pour', hint: 'Where the stream or blob is: left and right. 0 is the middle of the box.', visibleIf: isBlobOrPour },
+    pourZ: { type: 'number', default: 0, min: -10, max: 10, step: 0.01, scrubSpan: 4, label: 'Pour Z', group: 'Pour', hint: 'Where the stream or blob is: toward or away from the camera (away is positive).', visibleIf: isBlobOrPour },
+    pourHeight: { type: 'number', default: 2, min: 0.3, max: 10, softMax: 5, step: 0.01, scrubSpan: 4, label: 'Height', group: 'Pour', hint: 'How high above the floor the stream starts, or the blob hangs.', visibleIf: isBlobOrPour },
+    container: {
+      type: 'enum',
+      default: 'box',
+      label: 'Container',
+      group: 'Container',
+      hint: 'What holds the liquid. Box: invisible walls around the floor, so it fills up. Open floor: just the floor, so it spreads out. None: no floor, it falls forever.',
+      options: [
+        { value: 'box', label: 'Box' },
+        { value: 'open', label: 'Open floor' },
+        { value: 'none', label: 'None' },
+      ],
+    },
+    boxWidth: { type: 'number', default: 2, min: 0.5, max: 8, step: 0.01, scrubSpan: 4, label: 'Box width', group: 'Container', hint: 'Left to right. The default 3D Object is about 2 wide.', visibleIf: isBox },
+    boxDepth: { type: 'number', default: 2, min: 0.5, max: 8, step: 0.01, scrubSpan: 4, label: 'Box depth', group: 'Container', hint: 'Toward and away from the camera.', visibleIf: isBox },
+    floorHeight: { type: 'number', default: -1, min: -50, max: 50, step: 0.01, scrubSpan: 8, label: 'Floor height', group: 'Container', hint: 'Up is positive. The default -1 is the bottom of a default 3D Object.', visibleIf: (p) => p.container !== 'none' },
+    gravity: { type: 'number', default: 9.81, min: 0, max: 60, softMax: 30, step: 0.01, label: 'Gravity', group: 'Physics', hint: 'How strongly the liquid falls. Lower is slow motion, 0 floats.' },
+    startAt: { type: 'number', default: 0, min: 0, max: 600, softMax: 20, step: 0.01, unit: 's', label: 'Start at', group: 'Physics', hint: 'When the liquid is let go, in seconds. Before this a blob or block waits where it starts. A liquid cannot carry on across the loop point, so every loop starts again from here.' },
+    quality: {
+      type: 'enum',
+      default: 'phone',
+      label: 'Quality',
+      group: 'Quality',
+      hint: 'How many particles the liquid has. Phone-friendly (about 1,500) plays in real time on a phone. Normal (about 4,000) and High (about 8,000) look smoother and finer but are slower to calculate.',
+      options: [
+        { value: 'phone', label: 'Phone-friendly' },
+        { value: 'normal', label: 'Normal' },
+        { value: 'high', label: 'High' },
+      ],
+    },
+    color: { type: 'color', default: [0.3, 0.7, 0.92, 1], label: 'Color', group: 'Custom look', hint: 'The color of the liquid.', visibleIf: isCustom },
+    thickness: { type: 'number', default: 0.2, min: 0, max: 1, step: 0.01, label: 'Thickness', group: 'Custom look', hint: 'How thick and syrupy it is. 0 is thin like water, 1 is thick like honey.', visibleIf: isCustom },
+    glossiness: { type: 'number', default: 0.8, min: 0, max: 1, step: 0.01, label: 'Glossiness', group: 'Custom look', hint: 'How shiny it is: the sky reflection and the little sun glints.', visibleIf: isCustom },
+    clarity: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Clarity', group: 'Custom look', hint: '1 is clear like water, 0 is solid color like paint.', visibleIf: isCustom },
+    lightAzimuth: { type: 'number', default: -35, min: -180, max: 180, step: 1, unit: 'deg', label: 'Light azimuth', group: 'Lighting', hint: 'Left to right.' },
+    lightElevation: { type: 'number', default: 40, min: -90, max: 90, step: 1, unit: 'deg', label: 'Light height', group: 'Lighting' },
+    lightFromCamera: { type: 'bool', default: true, label: 'Light from camera', group: 'Lighting', hint: 'When the wired camera knows the light of the room (the World AR Camera), use it instead of the light above.' },
+    ambient: { type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Ambient light', group: 'Lighting', visibleIf: () => false },
+  },
+  summary: (p) => `${LOOK_NAMES[p.look as Look] ?? 'Water'} · ${QUALITY_NAMES[p.quality as Quality] ?? '1.5k'} particles`,
+  async render(ctx) {
+    const p = applyCameraLight(ctx.params as typeof ctx.params & { ambient: number }, ctx.in.camera);
+    const size = ctx.in.size ?? ctx.canvas;
+    const fps = ctx.time.fps;
+    const key = (COUNT[p.quality as Quality] ? p.quality : 'phone') as Quality;
+
+    // the look
+    let look: LiquidLook;
+    let feel: { visc: number; cohesion: number };
+    if (p.look === 'custom') {
+      const c = rgb3(p.color);
+      const clarity = p.clarity as number;
+      look = {
+        color: c,
+        deep: c.map((v) => v * 0.35) as Rgb,
+        density: 1.2 + (1 - clarity) * 5,
+        minOpacity: 1 - clarity * 0.5,
+        reflect: 0.3 + (p.glossiness as number) * 0.9,
+        glint: 0.3 + (p.glossiness as number) * 0.9,
+        gloss: 20 + (p.glossiness as number) * 260,
+        glow: 0,
+      };
+      feel = { visc: p.thickness as number, cohesion: 0.1 + (p.thickness as number) * 0.2 };
+    } else {
+      look = LIQUID_LOOKS[p.look as string] ?? LIQUID_LOOKS.water;
+      feel = FEEL[p.look as Exclude<Look, 'custom'>] ?? FEEL.water;
+    }
+
+    const r3 = (n: number) => Math.round(n * 1000) / 1000;
+    const spec: LiquidSpec = {
+      count: COUNT[key],
+      start: p.start as LiquidStart,
+      volume: r3(2.4 * (p.amount as number)),
+      pour: [r3(p.pourX as number), r3(p.pourZ as number)],
+      height: r3(p.pourHeight as number),
+      container: p.container as LiquidContainer,
+      boxW: r3(p.boxWidth as number),
+      boxD: r3(p.boxDepth as number),
+      floor: r3(p.floorHeight as number),
+      gravity: r3(p.gravity as number),
+      viscosity: r3(feel.visc),
+      cohesion: r3(feel.cohesion),
+      fps,
+    };
+
+    // time: the liquid starts at "Start at"; with Loop on it starts again from there every loop
+    const total = Math.max(1, Math.round(ctx.time.duration * fps));
+    const frame = ctx.time.loop ? ((ctx.time.frame % total) + total) % total : ctx.time.frame;
+    const k = Math.max(0, frame - Math.round((p.startAt as number) * fps));
+    const run = getLiquidRun(spec);
+    await run.ensure(k);
+
+    const cam: CameraValue = ctx.in.camera ?? simpleCamera({ ortho: false, fovDeg: 30, frameSize: 0.6, x: 0.5, y: 0.5, width: size.width, height: size.height });
+    const az = ((p.lightAzimuth as number) * Math.PI) / 180;
+    const el = ((p.lightElevation as number) * Math.PI) / 180;
+    const { image, depth } = renderLiquid(ctx.gpu, {
+      positions: run.at(k),
+      spacing: run.spacing,
+      center: [0, spec.floor + 0.6, 0],
+      camera: cam,
+      size: { width: size.width, height: size.height, unit: size.unit ?? 1 },
+      look,
+      light: [Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)],
+      env: ctx.in.environment ?? null,
+      skyTop: [0.16, 0.4, 0.88],
+      skyHorizon: [0.92, 0.96, 1],
+      wantDepth: ctx.wants('depth'),
+    });
+    return { image, depth } as never;
+  },
+});

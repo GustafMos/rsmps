@@ -1,0 +1,530 @@
+/**
+ * Liquid 3D simulation: a small particle liquid on the CPU (position based fluids), deterministic and cached per frame.
+ *
+ * METHOD. Position based fluids (Macklin and Mueller 2013) rather than classic SPH: the density is a CONSTRAINT that is solved on the
+ * positions, so it stays stable with a big time step (one project frame cut into 1 to 3 substeps) and no stiffness constant to tune.
+ * One substep: gravity and the old velocity move every particle to a guess; a uniform hash grid finds the neighbours; a few Jacobi
+ * iterations push particles apart where the liquid is too dense (the lambda / delta-p of the paper, spiky gradient, poly6 density);
+ * the floor and walls clamp the guesses; the velocity is what the correction left; XSPH smooths the velocity (that is the viscosity:
+ * honey and slime use a lot of it) and the liquid loses a little speed to drag.
+ * Sticking together (surface tension) comes from letting under-dense particles (the free surface) pull inwards a little instead of
+ * ignoring them ("cohesion"); it is kept small because strong pull makes particles clump.
+ * Units are scene units and seconds (y up); the floor is a plane at `floor`, the container walls are optional.
+ *
+ * TIME. Frame 0 is the start; frame k is frame k - 1 stepped once. `LiquidRun` keeps the positions of every simulated frame (capped
+ * by memory), so playing forward costs one step per frame and scrubbing only looks frames up, giving exactly the same numbers.
+ * Runs live in a small module level store keyed by everything the simulation depends on (like lib/physics/sim.ts).
+ */
+
+export type LiquidStart = 'pour' | 'drop' | 'dam';
+export type LiquidContainer = 'box' | 'open' | 'none';
+
+export interface LiquidSpec {
+  /** Particle budget. */
+  count: number;
+  start: LiquidStart;
+  /** Volume of liquid in cubic scene units. */
+  volume: number;
+  /** Where the stream / blob is above: x and z. */
+  pour: [number, number];
+  /** Height of the stream's nozzle (or the blob's centre) above the floor. */
+  height: number;
+  container: LiquidContainer;
+  boxW: number;
+  boxD: number;
+  /** y of the floor. */
+  floor: number;
+  gravity: number;
+  /** 0 water .. 1 very thick (honey). */
+  viscosity: number;
+  /** 0..1 how much the liquid sticks together. */
+  cohesion: number;
+  fps: number;
+}
+
+/** Frames kept per run are limited by memory: this many bytes of positions per run. */
+const RUN_BYTES = 48e6;
+const MAX_FRAMES = 4000;
+const MAX_RUNS = 3;
+const GRID = 1 << 13;
+const MAXN = 44;
+/** No particle moves faster than this (units per second): a safety net, a pour from 2 units falls at about 6. */
+const VMAX = 14;
+
+const fract = (x: number) => x - Math.floor(x);
+const hash = (n: number) => fract(Math.sin(n * 127.1 + 311.7) * 43758.5453);
+
+export class LiquidWorld {
+  readonly cap: number;
+  na = 0;
+  /** lattice spacing: the particle spacing of liquid at rest */
+  readonly d: number;
+  readonly h: number;
+  readonly x: Float32Array;
+  readonly y: Float32Array;
+  readonly z: Float32Array;
+  private readonly vx: Float32Array;
+  private readonly vy: Float32Array;
+  private readonly vz: Float32Array;
+  private readonly px: Float32Array;
+  private readonly py: Float32Array;
+  private readonly pz: Float32Array;
+  private readonly lam: Float32Array;
+  private readonly dx: Float32Array;
+  private readonly dy: Float32Array;
+  private readonly dz: Float32Array;
+  private readonly cellOf: Int32Array;
+  private readonly cellStart = new Int32Array(GRID + 1);
+  private readonly order: Int32Array;
+  private readonly nOff: Int32Array;
+  private readonly nList: Int32Array;
+  private readonly rho0: number;
+  private readonly c6: number;
+  private readonly cs: number;
+  private readonly substeps: number;
+  private readonly dt: number;
+  private lo: [number, number, number] = [-1e4, -1e4, -1e4];
+  private hi: [number, number, number] = [1e4, 1e4, 1e4];
+  private emitAcc = 0;
+  private emitted = 0;
+  private stream: [number, number][] = [];
+  private streamSpeed = 2.6;
+  steps = 0;
+
+  constructor(readonly spec: LiquidSpec) {
+    const n = Math.max(64, Math.round(spec.count));
+    this.cap = n;
+    this.d = Math.cbrt(Math.max(1e-6, spec.volume) / n);
+    this.h = this.d * 1.9;
+    const mk = () => new Float32Array(n);
+    [this.x, this.y, this.z, this.vx, this.vy, this.vz, this.px, this.py, this.pz, this.lam, this.dx, this.dy, this.dz] = [mk(), mk(), mk(), mk(), mk(), mk(), mk(), mk(), mk(), mk(), mk(), mk(), mk()];
+    this.cellOf = new Int32Array(n);
+    this.order = new Int32Array(n);
+    this.nOff = new Int32Array(n + 1);
+    this.nList = new Int32Array(n * MAXN);
+    const h = this.h;
+    this.c6 = 315 / (64 * Math.PI * Math.pow(h, 9));
+    this.cs = 45 / (Math.PI * Math.pow(h, 6));
+    // density of a particle inside a cubic lattice of spacing d (the rest density)
+    let rho = 0;
+    const m = Math.ceil(h / this.d) + 1;
+    for (let i = -m; i <= m; i++) for (let j = -m; j <= m; j++) for (let k = -m; k <= m; k++) rho += this.W((i * i + j * j + k * k) * this.d * this.d);
+    this.rho0 = rho;
+    this.substeps = Math.max(1, Math.min(3, Math.round(60 / Math.max(1, spec.fps))));
+    this.dt = 1 / Math.max(1, spec.fps) / this.substeps;
+    // container
+    const f = spec.floor;
+    const margin = this.d * 0.75;
+    if (spec.container === 'box') {
+      this.lo = [-spec.boxW / 2 + margin, f + margin, -spec.boxD / 2 + margin];
+      this.hi = [spec.boxW / 2 - margin, 1e4, spec.boxD / 2 - margin];
+    } else if (spec.container === 'open') {
+      this.lo = [-60, f + margin, -60];
+      this.hi = [60, 1e4, 60];
+    }
+    this.seed();
+  }
+
+  private W(r2: number): number {
+    const t = this.h * this.h - r2;
+    return t > 0 ? this.c6 * t * t * t : 0;
+  }
+
+  private add(x: number, y: number, z: number, vx: number, vy: number, vz: number): boolean {
+    const i = this.na;
+    if (i >= this.cap) return false;
+    const j = 0.04 * this.d;
+    this.x[i] = x + (hash(i * 3 + 1) - 0.5) * j;
+    this.y[i] = y + (hash(i * 3 + 2) - 0.5) * j;
+    this.z[i] = z + (hash(i * 3 + 3) - 0.5) * j;
+    this.vx[i] = vx;
+    this.vy[i] = vy;
+    this.vz[i] = vz;
+    this.na++;
+    return true;
+  }
+
+  /** The starting state: a blob, a block, or (pour) nothing yet and the stream's cross-section ready. */
+  private seed(): void {
+    const s = this.spec;
+    const d = this.d;
+    const fl = s.container === 'none' ? s.floor : this.lo[1];
+    if (s.start === 'pour') {
+      const rs = 0.28;
+      const m = Math.ceil(rs / d);
+      for (let i = -m; i <= m; i++) for (let j = -m; j <= m; j++) if (i * i + j * j <= (rs / d) * (rs / d)) this.stream.push([i * d, j * d]);
+      return;
+    }
+    if (s.start === 'drop') {
+      const r = Math.cbrt((3 * s.volume) / (4 * Math.PI));
+      const cy = s.floor + Math.max(s.height, r + 0.2);
+      const m = Math.ceil(r / d);
+      for (let k = -m; k <= m; k++) for (let j = -m; j <= m; j++) for (let i = -m; i <= m; i++) {
+        const dx = i * d;
+        const dy = k * d;
+        const dz = j * d;
+        if (dx * dx + dy * dy + dz * dz <= r * r && !this.add(s.pour[0] + dx, cy + dy, s.pour[1] + dz, 0, 0, 0)) return;
+      }
+      return;
+    }
+    // dam break: a block on the left side of the box, as deep as the box
+    const depth = s.container === 'box' ? s.boxD - 1.5 * d : 2;
+    const hgt = Math.max(0.3, Math.min(1.5, Math.cbrt(s.volume)));
+    const w = s.volume / (depth * hgt);
+    const x0 = (s.container === 'box' ? -s.boxW / 2 + 0.75 * d : -1) + d * 0.5;
+    const nx = Math.max(1, Math.round(w / d));
+    const nz = Math.max(1, Math.round(depth / d));
+    const ny = Math.max(1, Math.round(hgt / d));
+    for (let k = 0; k < ny; k++) for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      if (!this.add(x0 + i * d, fl + d * 0.25 + k * d, -depth / 2 + d * 0.5 + j * d, 0, 0, 0)) return;
+    }
+  }
+
+  /** New layers of the stream arrive as the nozzle's flow requires. */
+  private emit(dt: number): void {
+    if (this.spec.start !== 'pour' || this.na >= this.cap) return;
+    const sp = this.streamSpeed;
+    this.emitAcc += sp * dt;
+    const y0 = this.spec.floor + this.spec.height;
+    while (this.emitAcc >= this.d && this.na < this.cap) {
+      this.emitAcc -= this.d;
+      const yy = y0 + this.emitAcc;
+      for (const [ox, oz] of this.stream) if (!this.add(this.spec.pour[0] + ox, yy, this.spec.pour[1] + oz, 0, -sp, 0)) break;
+      this.emitted++;
+    }
+  }
+
+  private clamp(i: number): void {
+    const lo = this.lo;
+    const hi = this.hi;
+    if (this.px[i] < lo[0]) this.px[i] = lo[0];
+    else if (this.px[i] > hi[0]) this.px[i] = hi[0];
+    if (this.py[i] < lo[1]) this.py[i] = lo[1];
+    else if (this.py[i] > hi[1]) this.py[i] = hi[1];
+    if (this.pz[i] < lo[2]) this.pz[i] = lo[2];
+    else if (this.pz[i] > hi[2]) this.pz[i] = hi[2];
+  }
+
+  /** One project frame. */
+  step(): void {
+    const dt = this.dt;
+    for (let s = 0; s < this.substeps; s++) this.substep(dt);
+    this.steps++;
+  }
+
+  private substep(dt: number): void {
+    this.emit(dt);
+    const n = this.na;
+    if (n === 0) return;
+    const { x, y, z, vx, vy, vz, px, py, pz, lam, dx, dy, dz } = this;
+    const g = this.spec.gravity;
+    const visc = this.spec.viscosity;
+    const damp = Math.exp(-(0.05 + 3 * visc * visc) * dt);
+    for (let i = 0; i < n; i++) {
+      vy[i] -= g * dt;
+      vx[i] *= damp;
+      vy[i] *= damp;
+      vz[i] *= damp;
+      px[i] = x[i] + vx[i] * dt;
+      py[i] = y[i] + vy[i] * dt;
+      pz[i] = z[i] + vz[i] * dt;
+      this.clamp(i);
+    }
+    this.neighbours(n);
+    const h = this.h;
+    const h2 = h * h;
+    const { nOff, nList, rho0, c6, cs } = this;
+    const coh = Math.min(0.3, this.spec.cohesion * 0.3);
+    const eps = 0.08 / h2;
+    const iters = 3;
+    for (let it = 0; it < iters; it++) {
+      for (let i = 0; i < n; i++) {
+        let rho = c6 * h2 * h2 * h2;
+        let gx = 0;
+        let gy = 0;
+        let gz = 0;
+        let gsum = 0;
+        const xi = px[i];
+        const yi = py[i];
+        const zi = pz[i];
+        for (let q = nOff[i], e = nOff[i + 1]; q < e; q++) {
+          const j = nList[q];
+          const rx = xi - px[j];
+          const ry = yi - py[j];
+          const rz = zi - pz[j];
+          const r2 = rx * rx + ry * ry + rz * rz;
+          if (r2 >= h2) continue;
+          const t = h2 - r2;
+          rho += c6 * t * t * t;
+          const r = Math.sqrt(r2) + 1e-9;
+          const k = (-cs * (h - r) * (h - r)) / (r * rho0);
+          const ax = k * rx;
+          const ay = k * ry;
+          const az = k * rz;
+          gx += ax;
+          gy += ay;
+          gz += az;
+          gsum += ax * ax + ay * ay + az * az;
+        }
+        let C = rho / rho0 - 1;
+        if (C < 0) C *= coh;
+        lam[i] = -C / (gsum + gx * gx + gy * gy + gz * gz + eps);
+      }
+      for (let i = 0; i < n; i++) {
+        let sx = 0;
+        let sy = 0;
+        let sz = 0;
+        const xi = px[i];
+        const yi = py[i];
+        const zi = pz[i];
+        const li = lam[i];
+        for (let q = nOff[i], e = nOff[i + 1]; q < e; q++) {
+          const j = nList[q];
+          const rx = xi - px[j];
+          const ry = yi - py[j];
+          const rz = zi - pz[j];
+          const r2 = rx * rx + ry * ry + rz * rz;
+          if (r2 >= h2) continue;
+          const r = Math.sqrt(r2) + 1e-9;
+          const k = ((li + lam[j]) * -cs * (h - r) * (h - r)) / (r * rho0);
+          sx += k * rx;
+          sy += k * ry;
+          sz += k * rz;
+        }
+        dx[i] = sx;
+        dy[i] = sy;
+        dz[i] = sz;
+      }
+      // damped (Jacobi over-corrects when many neighbours push at once) and capped, so a squeezed corner cannot throw particles
+      const cap = 0.4 * this.d;
+      for (let i = 0; i < n; i++) {
+        let ex = dx[i] * 0.7;
+        let ey = dy[i] * 0.7;
+        let ez = dz[i] * 0.7;
+        const l = Math.sqrt(ex * ex + ey * ey + ez * ez);
+        if (l > cap) {
+          const k = cap / l;
+          ex *= k;
+          ey *= k;
+          ez *= k;
+        }
+        px[i] += ex;
+        py[i] += ey;
+        pz[i] += ez;
+        this.clamp(i);
+      }
+    }
+    // velocity from the motion, then XSPH viscosity
+    const inv = 1 / dt;
+    for (let i = 0; i < n; i++) {
+      vx[i] = (px[i] - x[i]) * inv;
+      vy[i] = (py[i] - y[i]) * inv;
+      vz[i] = (pz[i] - z[i]) * inv;
+      const sp2 = vx[i] * vx[i] + vy[i] * vy[i] + vz[i] * vz[i];
+      if (sp2 > VMAX * VMAX) {
+        const k = VMAX / Math.sqrt(sp2);
+        vx[i] *= k;
+        vy[i] *= k;
+        vz[i] *= k;
+      }
+    }
+    const c = 0.015 + 0.85 * visc;
+    for (let i = 0; i < n; i++) {
+      let sx = 0;
+      let sy = 0;
+      let sz = 0;
+      let w = 0;
+      for (let q = nOff[i], e = nOff[i + 1]; q < e; q++) {
+        const j = nList[q];
+        const rx = px[i] - px[j];
+        const ry = py[i] - py[j];
+        const rz = pz[i] - pz[j];
+        const r2 = rx * rx + ry * ry + rz * rz;
+        if (r2 >= h2) continue;
+        const t = h2 - r2;
+        const k = t * t * t;
+        sx += (vx[j] - vx[i]) * k;
+        sy += (vy[j] - vy[i]) * k;
+        sz += (vz[j] - vz[i]) * k;
+        w += k;
+      }
+      // normalised: c = 1 would replace the velocity by the weighted average of the neighbourhood; stored first so every particle sees the old velocities
+      const f = w > 0 ? c / (w + h2 * h2 * h2) : 0;
+      dx[i] = sx * f;
+      dy[i] = sy * f;
+      dz[i] = sz * f;
+    }
+    for (let i = 0; i < n; i++) {
+      vx[i] += dx[i];
+      vy[i] += dy[i];
+      vz[i] += dz[i];
+      x[i] = px[i];
+      y[i] = py[i];
+      z[i] = pz[i];
+    }
+  }
+
+  /** Neighbour lists (within the kernel radius, from the guessed positions) with a hashed uniform grid and a counting sort. */
+  private neighbours(n: number): void {
+    const { px, py, pz, cellOf, cellStart, order, nOff, nList } = this;
+    const inv = 1 / this.h;
+    const h2 = this.h * this.h;
+    cellStart.fill(0);
+    const cell = (cx: number, cy: number, cz: number) => (((cx * 73856093) ^ (cy * 19349663) ^ (cz * 83492791)) >>> 0) & (GRID - 1);
+    for (let i = 0; i < n; i++) {
+      const c = cell(Math.floor(px[i] * inv), Math.floor(py[i] * inv), Math.floor(pz[i] * inv));
+      cellOf[i] = c;
+      cellStart[c + 1]++;
+    }
+    for (let c = 0; c < GRID; c++) cellStart[c + 1] += cellStart[c];
+    const next = this.cellScratch();
+    for (let c = 0; c < GRID; c++) next[c] = cellStart[c];
+    for (let i = 0; i < n; i++) order[next[cellOf[i]]++] = i;
+    let w = 0;
+    for (let i = 0; i < n; i++) {
+      nOff[i] = w;
+      const cx = Math.floor(px[i] * inv);
+      const cy = Math.floor(py[i] * inv);
+      const cz = Math.floor(pz[i] * inv);
+      let count = 0;
+      for (let a = -1; a <= 1 && count < MAXN; a++) {
+        for (let b = -1; b <= 1 && count < MAXN; b++) {
+          for (let c = -1; c <= 1; c++) {
+            const k = cell(cx + a, cy + b, cz + c);
+            for (let q = cellStart[k], e = cellStart[k + 1]; q < e; q++) {
+              const j = order[q];
+              if (j === i) continue;
+              const rx = px[i] - px[j];
+              const ry = py[i] - py[j];
+              const rz = pz[i] - pz[j];
+              if (rx * rx + ry * ry + rz * rz < h2 && count < MAXN) {
+                nList[w++] = j;
+                count++;
+              }
+            }
+          }
+        }
+      }
+    }
+    nOff[n] = w;
+  }
+
+  private scratch: Int32Array | null = null;
+  private cellScratch(): Int32Array {
+    return (this.scratch ??= new Int32Array(GRID));
+  }
+
+  /** Positions of the active particles, x y z interleaved. */
+  snapshot(): Float32Array {
+    const out = new Float32Array(this.na * 3);
+    for (let i = 0; i < this.na; i++) {
+      out[i * 3] = this.x[i];
+      out[i * 3 + 1] = this.y[i];
+      out[i * 3 + 2] = this.z[i];
+    }
+    return out;
+  }
+
+  /** Velocities of the active particles, x y z interleaved (tests). */
+  velocities(): Float32Array {
+    const out = new Float32Array(this.na * 3);
+    for (let i = 0; i < this.na; i++) {
+      out[i * 3] = this.vx[i];
+      out[i * 3 + 1] = this.vy[i];
+      out[i * 3 + 2] = this.vz[i];
+    }
+    return out;
+  }
+
+  /** The container's limits, for tests and the renderer: [x0, y0, z0, x1, z1] (the walls the particle centres cannot cross). */
+  bounds(): { lo: [number, number, number]; hi: [number, number, number] } {
+    return { lo: this.lo, hi: this.hi };
+  }
+}
+
+/** One cached simulation: the positions of every frame. */
+export class LiquidRun {
+  readonly frames: Float32Array[] = [];
+  private world: LiquidWorld | null;
+  private chain: Promise<unknown> = Promise.resolve();
+  lastUse = 0;
+  /** Total time spent in `step`, ms, and how many steps (diagnostics). */
+  stepMs = 0;
+  stepCount = 0;
+  readonly maxFrames: number;
+
+  constructor(readonly spec: LiquidSpec) {
+    this.world = new LiquidWorld(spec);
+    this.maxFrames = Math.max(60, Math.min(MAX_FRAMES, Math.floor(RUN_BYTES / (spec.count * 12))));
+    this.frames.push(this.world.snapshot());
+  }
+
+  get frontier(): number {
+    return this.frames.length - 1;
+  }
+  get radius(): number {
+    return this.world ? this.world.d : 0.1;
+  }
+  get spacing(): number {
+    return this.world?.d ?? Math.cbrt(this.spec.volume / this.spec.count);
+  }
+
+  /** Make frame `frame` available, stepping forward from the last simulated frame; yields to the browser now and then. */
+  ensure(frame: number): Promise<number> {
+    const want = Math.max(0, Math.min(this.maxFrames - 1, Math.floor(frame)));
+    const job = this.chain.then(async () => {
+      let t0 = now();
+      while (this.frontier < want && this.world) {
+        const a = now();
+        this.world.step();
+        this.stepMs += now() - a;
+        this.stepCount++;
+        this.frames.push(this.world.snapshot());
+        if (now() - t0 > 14 && this.frontier < want) {
+          await new Promise((r) => setTimeout(r, 0));
+          t0 = now();
+        }
+      }
+      return Math.min(want, this.frontier);
+    });
+    this.chain = job.catch(() => undefined);
+    return job;
+  }
+
+  at(k: number): Float32Array {
+    return this.frames[Math.max(0, Math.min(this.frontier, Math.floor(k)))];
+  }
+
+  /** The live world (tests). */
+  get live(): LiquidWorld | null {
+    return this.world;
+  }
+}
+
+const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
+const runs = new Map<string, LiquidRun>();
+let useClock = 0;
+
+export const liquidSignature = (spec: LiquidSpec): string => JSON.stringify(spec);
+
+export function getLiquidRun(spec: LiquidSpec): LiquidRun {
+  const key = liquidSignature(spec);
+  let r = runs.get(key);
+  if (!r) {
+    r = new LiquidRun(spec);
+    runs.set(key, r);
+    while (runs.size > MAX_RUNS) {
+      let oldest: [string, LiquidRun] | null = null;
+      for (const e of runs) if (e[1] !== r && (!oldest || e[1].lastUse < oldest[1].lastUse)) oldest = e;
+      if (!oldest) break;
+      runs.delete(oldest[0]);
+    }
+  }
+  r.lastUse = ++useClock;
+  return r;
+}
+
+export function clearLiquidRuns(): void {
+  runs.clear();
+}
