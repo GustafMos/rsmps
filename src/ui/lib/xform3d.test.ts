@@ -45,6 +45,7 @@ describe('which nodes place something in 3D', () => {
     expect(kinds).toEqual({
       'object-3d': 'object',
       'model-3d': 'object',
+      'modeler-3d': 'object', // the 3D Modeler: moves, turns and resizes like a 3D Object (the handles pick it up from its params)
       'sdf-3d': 'object',
       'image-to-3d': 'object',
       'splat-3d': 'object',
