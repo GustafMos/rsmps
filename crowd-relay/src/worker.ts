@@ -37,7 +37,7 @@ async function iceServers(env: Env): Promise<unknown[]> {
     const res = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(env.TURN_KEY_ID)}/credentials/generate-ice-servers`, {
       method: 'POST',
       headers: { authorization: `Bearer ${env.TURN_KEY_API_TOKEN}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ ttl: 86400 }),
+      body: JSON.stringify({ ttl: 4 * 3600 }) // a show's length; a phone that reconnects asks again,
     });
     if (!res.ok) return STUN_ONLY; // Cloudflare answers 201 on success
     const data = (await res.json()) as { iceServers?: unknown };
@@ -79,7 +79,11 @@ export default {
       if (path === '/api/health') return json({ ok: true, version: VERSION });
       if (path === '/api/rooms' && request.method === 'POST') return createRoom(request, env);
       if (path === '/api/ice' && request.method === 'GET') {
-        if (!isRoomCode(url.searchParams.get('room') ?? '')) return json({ error: 'bad room' }, 400);
+        const code = url.searchParams.get('room') ?? '';
+        if (!isRoomCode(code)) return json({ error: 'bad room' }, 400);
+        // TURN costs bandwidth: hand credentials out only for a room that exists right now
+        const live = await env.ROOMS.get(env.ROOMS.idFromName(code)).fetch('https://room/exists');
+        if (live.status !== 204) return json({ error: 'unknown room' }, 404);
         return json({ iceServers: await iceServers(env) });
       }
       const m = /^\/api\/rooms\/([^/]+)\/ws$/.exec(path);

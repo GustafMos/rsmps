@@ -58,6 +58,8 @@ export class CrowdRoom {
       return new Response('ok');
     }
 
+    if (url.pathname === '/exists') return new Response(null, { status: this.room && !this.room.expired(Date.now()) ? 204 : 404 });
+
     const pair = new WebSocketPair();
     const server = pair[1];
     this.state.acceptWebSocket(server);

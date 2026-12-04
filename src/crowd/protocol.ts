@@ -10,7 +10,7 @@
  *
  * HTTP API of a relay (base URL = the relay's origin, e.g. https://rsmps-crowd.example.workers.dev):
  *   POST /api/rooms            body {title?: string}         -> 200 {room, key, expiresAt}   (makes a room; key = operator secret)
- *   GET  /api/ice?room=<room>                                -> 200 {iceServers: RTCIceServer[]} (short-lived TURN credentials, or STUN only)
+ *   GET  /api/ice?room=<room>                                -> 200 {iceServers: RTCIceServer[]} (short-lived TURN credentials, or STUN only); 404 when the room does not exist
  *   GET  /j/<room>                                           -> the phone page (crowd.html), which reads the room from its path
  *   GET  /api/health                                         -> 200 {ok: true, version}
  * WebSocket:
