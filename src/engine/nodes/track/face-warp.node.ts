@@ -114,7 +114,7 @@ export default defineNode({
     'Funny face filters: blow up the eyes or mouth, shrink or swell the whole face, stretch, squish or swirl it. It warps every face that Detect Faces found, and leaves the rest of the picture alone.',
   keywords: ['face', 'warp', 'distort', 'big eyes', 'filter', 'tiktok', 'funny', 'bulge', 'pinch', 'swirl', 'stretch', 'squish', 'big head'],
   guide: {
-    does: 'Makes funny face distortions, like the big-eyes and swirl filters on TikTok, on every face found in the picture.',
+    does: 'Makes funny face distortions, like the big-eyes and swirl filters in selfie apps, on every face found in the picture.',
     steps: [
       'Wire your picture into Picture.',
       'Add Detect Faces, wire the same picture into it, then wire its Faces into Faces.',
