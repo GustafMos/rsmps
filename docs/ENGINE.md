@@ -283,7 +283,7 @@ where cache nodes go to bake a whole group.
   256-entry LRU on the Engine (`Engine.colorReductions` counts reductions), so a still picture is reduced once. The picture's identity is part of the node's key. (3) A `color` wire into an `image` input
   (normal, multi or lazy / `ctx.pull`) arrives as a flat canvas-size picture, exactly Solid Color's output with nothing wired into Size from; it is made inside the consumer's GPU scope, so nothing is created when
   the color goes into a color slot. Solid Color is hidden (folded into the Color node, `math/color`, category Generate); old projects are unchanged. (4) New nodes with color params should use `colorSources`
-  and set `perPixel: true`. 3D nodes: a wired picture is not read per pixel on screen; it wraps the object like the Material's Color map (not migrated yet).
+  and set `perPixel: true`. 3D nodes: a wired picture is not read per pixel on screen; it wraps the object like the Material's Color map: `withPictureColor(material, picture)` in `lib/gen-material.ts` (a Material that has its own Color map wins).
 
 - **`ctx.pull(input, { proxy })` evaluates an input at another resolution.** `proxy` is ABSOLUTE (a factor of the full frame, the same number as `EvalRequest.proxy`; clamped to 0.05..1),
   not relative to `ctx.proxy`; it can be combined with `seconds`. The engine makes a sub-scope of the same evaluation with that proxy: canvas size (`proxySize` in `lib/proxy-size.ts`, the ONE

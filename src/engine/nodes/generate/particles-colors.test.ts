@@ -37,3 +37,27 @@ it('uses custom colours when the preset colours are off, and respects opacity', 
   const full = stats(px.data);
   expect(faint.mean).toBeLessThan(full.mean * 0.5);
 });
+
+it('pictures wired into Color A and B paint each particle by where it is on screen', async () => {
+  const t = await H();
+  const pic = t.fromFn(64, 64, (x) => (x < 32 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+  const px = await t.pixels(
+    (await t.run('particles', { preset: 'snow', presetColors: false, count: 300, soft: false }, { colorA: pic, colorB: pic }, { project: proj, seconds: 1 })).image as never,
+  );
+  let left = 0;
+  let right = 0;
+  let wrong = 0;
+  for (let y = 0; y < 128; y++) {
+    for (let x = 0; x < 128; x++) {
+      const i = (y * 128 + x) * 4;
+      if (px.data[i + 3] < 200) continue;
+      const red = px.data[i] > 240 && px.data[i + 2] < 15;
+      const blue = px.data[i + 2] > 240 && px.data[i] < 15;
+      if (x < 64) (red ? left++ : wrong++);
+      else (blue ? right++ : wrong++);
+    }
+  }
+  expect(left).toBeGreaterThan(50);
+  expect(right).toBeGreaterThan(50);
+  expect(wrong).toBe(0);
+});

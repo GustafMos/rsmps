@@ -62,4 +62,22 @@ describe('keying nodes', () => {
     const lit = await t.pixels((await t.run('despill', { key: [0, 0.7, 0.25, 1], keepLuma: 1 }, { image: img })).image as never);
     expect(lit.at(0, 0)[0]).toBeGreaterThan(spill[0]); // keepLuma adds brightness back
   });
+
+  it('key-color, color-range and despill read a wired picture pixel by pixel (clean plate)', async () => {
+    const t = await harness();
+    const half = (a: number[], b: number[]) => t.fromFn(32, 32, (x) => (x < 16 ? a : b) as [number, number, number, number]);
+    const R = [255, 0, 0, 255];
+    const B = [0, 0, 255, 255];
+    const kc = await t.pixels((await t.run('key-color', { tolerance: 0.05, softness: 0.05 }, { image: half(R, B), key: half(R, R) })).mask as never);
+    expect(kc.at(4, 16)[0]).toBe(0);
+    expect(kc.at(28, 16)[0]).toBe(255);
+    const cr = await t.pixels((await t.run('color-range', {}, { image: half(R, B), color: half(R, B) })).mask as never);
+    expect(cr.at(4, 16)[0]).toBeGreaterThan(200);
+    expect(cr.at(28, 16)[0]).toBeGreaterThan(200);
+    const ds = await t.pixels((await t.run('despill', { keepLuma: 0 }, { image: half([100, 200, 100, 255], [200, 100, 100, 255]), key: half([0, 255, 64, 255], [255, 51, 51, 255]) })).image as never);
+    expect(ds.at(4, 16)[1]).toBeLessThan(150);
+    expect(ds.at(4, 16)[0]).toBe(100);
+    expect(ds.at(28, 16)[0]).toBeLessThan(200);
+    expect(ds.at(28, 16)[1]).toBe(100);
+  });
 });

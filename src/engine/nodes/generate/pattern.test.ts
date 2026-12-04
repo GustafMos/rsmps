@@ -73,3 +73,13 @@ it('scrolling loops exactly for every pattern and moves', async () => {
     expect(r.motion, kind).toBeGreaterThan(0.5);
   }
 });
+
+it('pictures wired into Background and Pattern color paint pixel by pixel', async () => {
+  const t = await H();
+  const pic = t.fromFn(64, 64, (x) => (x < 32 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+  const out = await t.run('pattern', { kind: 'checker', cellSize: 8 }, { colorA: pic, colorB: pic }, { project: proj });
+  const px = await t.pixels(out.image as never);
+  expect(px.at(4, 4).slice(0, 3)).toEqual([255, 0, 0]);
+  expect(px.at(12, 4).slice(0, 3)).toEqual([255, 0, 0]);
+  expect(px.at(52, 4).slice(0, 3)).toEqual([0, 0, 255]);
+});

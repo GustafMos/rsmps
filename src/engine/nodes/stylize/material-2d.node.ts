@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { colorSources, wiredColor } from '../../lib/color-source';
 import { PIXEL_SIZE_PARAM, upscaleArtGrid, withArtGrid } from '../../lib/art-grid';
 import { materialKey, materialTextures, materialUniforms } from '../../lib/gen-material';
 import { defaultMaterial2d, lightDir2d, material2dWgsl } from '../../lib/gen-material2d';
@@ -71,19 +72,19 @@ export default defineNode({
     },
     lightAngle: { type: 'number', default: -45, min: -180, max: 180, step: 1, unit: 'deg', label: 'Light angle', group: 'Light', hint: 'Where the light comes from, clockwise from the top: 0 = above, 90 = from the right, -45 = top left.' },
     lightHeight: { type: 'number', default: 50, min: 5, max: 90, step: 1, unit: 'deg', label: 'Light height', group: 'Light', hint: '90 = straight at the picture (flat light), low = raking light that shows every bump.' },
-    lightColor: { type: 'color', default: [1, 1, 1, 1], label: 'Light color', group: 'Light' },
+    lightColor: { type: 'color', default: [1, 1, 1, 1], label: 'Light color', group: 'Light', perPixel: true },
     lightIntensity: { type: 'number', default: 1, min: 0, max: 4, softMax: 2.5, step: 0.01, label: 'Intensity', group: 'Light' },
     ambient: { type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Ambient', group: 'Light' },
     fillIntensity: { type: 'number', default: 0, min: 0, max: 2, step: 0.01, label: 'Fill light', group: 'Light', hint: 'A second light, usually dimmer and colored, from another side.' },
     fillAngle: { type: 'number', default: 135, min: -180, max: 180, step: 1, unit: 'deg', label: 'Fill angle', group: 'Light' },
-    fillColor: { type: 'color', default: [0.55, 0.7, 1, 1], label: 'Fill color', group: 'Light' },
+    fillColor: { type: 'color', default: [0.55, 0.7, 1, 1], label: 'Fill color', group: 'Light', perPixel: true },
     cel: { type: 'bool', default: false, label: 'Posterize light', group: 'Light', hint: 'Flat bands instead of smooth shading. On pixel art this gives crisp pixel bevels.' },
     celSteps: { type: 'number', default: 3, min: 2, max: 8, step: 1, integer: true, label: 'Light steps', group: 'Light', visibleIf: (p) => p.cel === true },
     sweep: { type: 'number', default: 0, min: -8, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Light sweep', group: 'Light', hint: 'The light circles the picture this many whole times per loop. 0 = still.' },
     shadow: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Shadow', group: 'Shadow', hint: 'A soft shadow under the shape, away from the light. 0 = none.' },
     shadowOffset: { type: 'number', default: 8, min: 0, max: 200, softMax: 60, step: 0.5, unit: 'px', label: 'Shadow distance', group: 'Shadow', hint: 'Small = contact shadow, large = drop shadow.' },
     shadowBlur: { type: 'number', default: 6, min: 0, max: 100, softMax: 40, step: 0.5, unit: 'px', label: 'Shadow blur', group: 'Shadow' },
-    shadowColor: { type: 'color', default: [0, 0, 0, 0.6], label: 'Shadow color', group: 'Shadow' },
+    shadowColor: { type: 'color', default: [0, 0, 0, 0.6], label: 'Shadow color', group: 'Shadow', perPixel: true },
     quality: {
       type: 'enum',
       default: 'normal',
@@ -120,7 +121,8 @@ export default defineNode({
     const key = lightDir2d(angle, p.lightHeight);
     const fill = lightDir2d(p.fillAngle + 360 * p.sweep * phase, p.lightHeight);
     const keyCol = [p.lightColor[0] * p.lightIntensity, p.lightColor[1] * p.lightIntensity, p.lightColor[2] * p.lightIntensity, 1];
-    const extra = p.lightIntensity !== 1 || p.lightColor[0] !== 1 || p.lightColor[1] !== 1 || p.lightColor[2] !== 1 || p.fillIntensity > 0;
+    const extra = p.lightIntensity !== 1 || p.lightColor[0] !== 1 || p.lightColor[1] !== 1 || p.lightColor[2] !== 1 || p.fillIntensity > 0 || wiredColor(ctx, 'lightColor') || wiredColor(ctx, 'fillColor');
+    const cs = colorSources(ctx, ['lightColor', 'fillColor', 'shadowColor']);
     const shapeMode = heightTex ? 3 : SHAPE_ID[p.shape as keyof typeof SHAPE_ID];
     const wantNormal = ctx.wants('normal');
     const wantHeight = ctx.wants('height');
@@ -175,10 +177,11 @@ export default defineNode({
         shadowAmt: p.shadow,
         shadowOff: [shadowDir[0] * off, shadowDir[1] * off],
         shadowBlur: grid.toArt(p.shadowBlur),
-        shadowCol: [p.shadowColor[0], p.shadowColor[1], p.shadowColor[2], p.shadowColor[3]],
+        ...cs.uniforms,
+        keyI: p.lightIntensity,
       };
-      const textures = { src: art, fld, hgt: heightTex, nrm: normalTex, ...materialTextures(m) };
-      const wgsl = material2dWgsl(m, { hasField: !!fld, hasHeight: !!heightTex, hasNormal: !!normalTex });
+      const textures = { src: art, fld, hgt: heightTex, nrm: normalTex, ...materialTextures(m), ...cs.textures };
+      const wgsl = material2dWgsl(m, { hasField: !!fld, hasHeight: !!heightTex, hasNormal: !!normalTex }, { wgsl: cs.wgsl, key: wiredColor(ctx, 'lightColor'), fill: wiredColor(ctx, 'fillColor') });
       const label = `material-2d ${materialKey(m)} ${fld ? 'f' : ''}${heightTex ? 'h' : ''}${normalTex ? 'n' : ''}`;
       const run = (outMode: number, name: string): ImageValue => gpu.pass({ label: `${label} ${name}`, size: art, uniforms: { ...uniforms, outMode }, textures, wgsl });
       const out = run(0, 'lit');

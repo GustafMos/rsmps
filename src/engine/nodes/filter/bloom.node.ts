@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { gaussianBlur } from './blur.node';
+import { colorSources } from '../../lib/color-source';
 
 export default defineNode({
   id: 'bloom',
@@ -15,7 +16,7 @@ export default defineNode({
     softness: { type: 'number', default: 0.2, min: 0, max: 1, step: 0.01, label: 'Softness' },
     radius: { type: 'number', default: 24, min: 0, max: 300, step: 0.5, unit: 'px', label: 'Radius' },
     intensity: { type: 'number', default: 0.8, min: 0, max: 4, step: 0.01, label: 'Intensity' },
-    tint: { type: 'color', default: [1, 1, 1, 1], label: 'Glow color' },
+    tint: { type: 'color', default: [1, 1, 1, 1], label: 'Glow color', perPixel: true },
   },
   summary: (p) => `${p.radius} px · ${p.intensity}`,
   render(ctx) {
@@ -35,17 +36,18 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     });
     const tight = gaussianBlur(ctx.gpu, bright, p.radius);
     const wide = gaussianBlur(ctx.gpu, bright, p.radius * 2.5);
+    const cs = colorSources(ctx, ['tint']);
     const image = ctx.gpu.pass({
       label: 'bloom-add',
       size: ctx.in.image,
-      textures: { src: ctx.in.image, tight, wide },
-      uniforms: { intensity: p.intensity, tint: p.tint },
-      wgsl: /* wgsl */ `
+      textures: { src: ctx.in.image, tight, wide, ...cs.textures },
+      uniforms: { ...cs.uniforms, intensity: p.intensity },
+      wgsl: cs.wgsl + /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let s = textureSampleLevel(src, smpNearest, uv, 0.0);
   let g = (textureSampleLevel(tight, smp, uv, 0.0) * 0.6 + textureSampleLevel(wide, smp, uv, 0.0) * 0.5) * u.intensity;
   let a = max(s.a, min(g.a, 1.0));
-  let rgb = min(s.rgb + g.rgb * u.tint.rgb, vec3f(a));
+  let rgb = min(s.rgb + g.rgb * tint_at(uv).rgb, vec3f(a));
   return vec4f(rgb, a);
 }`,
     });

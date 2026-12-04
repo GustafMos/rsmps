@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { defineAudio } from '../../audio/types';
+import { colorSources, wiredColor } from '../../lib/color-source';
 import { MEDIA_TIMELINE_ID, activeVideo, clipEnd, editEnd, formatTime, normalizeEdit, resolveFades, weightAt, type EditClip, type MediaEdit } from '../../lib/media-edit';
 import type { ImageValue } from '../../types';
 
@@ -50,7 +51,7 @@ export default defineNode({
       ],
       label: 'Clip fit',
     },
-    background: { type: 'color', default: [0, 0, 0, 0], label: 'Background', hint: 'Shown where no clip covers the frame. Transparent by default.' },
+    background: { type: 'color', default: [0, 0, 0, 0], label: 'Background', perPixel: true, hint: 'Shown where no clip covers the frame. Transparent by default. Wire a picture to paint it pixel by pixel.' },
   },
   summary: (p) => {
     const e = normalizeEdit(p.edit);
@@ -77,15 +78,17 @@ export default defineNode({
     }
 
     // One clip, fully opaque, already the frame size, nothing behind it: hand it on untouched.
-    if (layers.length === 1 && layers[0].weight >= 0.999 && layers[0].image.width === width && layers[0].image.height === height && background[3] <= 0) {
+    if (layers.length === 1 && layers[0].weight >= 0.999 && layers[0].image.width === width && layers[0].image.height === height && !wiredColor(ctx, 'background') && background[3] <= 0) {
       return { image: layers[0].image };
     }
 
+    const cs = colorSources(ctx, ['background']);
     let acc = gpu.pass({
       label: 'edit-background',
       size: { width, height, unit },
-      uniforms: { bg: background },
-      wgsl: /* wgsl */ `fn fx(uv: vec2f, px: vec2f) -> vec4f { return vec4f(u.bg.rgb * u.bg.a, u.bg.a); }`,
+      textures: { ...cs.textures },
+      uniforms: { ...cs.uniforms },
+      wgsl: cs.wgsl + /* wgsl */ `fn fx(uv: vec2f, px: vec2f) -> vec4f { let bg = background_at(uv); return vec4f(bg.rgb * bg.a, bg.a); }`,
     });
     for (const { image: fg, weight } of layers) {
       let sx = 1;

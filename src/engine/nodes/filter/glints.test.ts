@@ -26,3 +26,14 @@ it('glints: nothing below the threshold, intensity 0 returns the input, rays onl
   expect(only.at(4, 4)[3]).toBe(0);
   expect(only.at(48 + 10, 48)[0]).toBeGreaterThan(20);
 });
+
+it('a picture wired into Ray color tints each ray with the picture under it', async () => {
+  const t = await harness();
+  const lamps = (x: number, y: number): [number, number, number, number] => (Math.hypot(x - 16, y - 32) < 3 || Math.hypot(x - 48, y - 32) < 3 ? [255, 255, 255, 255] : [20, 20, 20, 255]);
+  const pic = t.fromFn(64, 64, (x) => (x < 32 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+  const px = await t.pixels((await t.run('glints', { points: 2, angle: 0, length: 40, intensity: 2 }, { image: t.fromFn(64, 64, lamps), tint: pic })).image as never);
+  const l = px.at(16 + 8, 32);
+  const r = px.at(48 + 8, 32);
+  expect(l[0]).toBeGreaterThan(l[2] + 30);
+  expect(r[2]).toBeGreaterThan(r[0] + 30);
+});

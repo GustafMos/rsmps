@@ -82,7 +82,7 @@ export default defineNode({
         { value: 'darkened', label: 'Edge pixels, darkened' },
       ],
     },
-    sideColor: { type: 'color', default: [0.55, 0.55, 0.6, 1], label: 'Wall color', group: 'Walls and back', visibleIf: (p) => p.sides === 'colour' || p.sides === 'image' },
+    sideColor: { type: 'color', default: [0.55, 0.55, 0.6, 1], label: 'Wall color', perPixel: true, hint: 'Wire a picture to wrap it around the walls (the same way as the Side picture, which wins if both are wired).', group: 'Walls and back', visibleIf: (p) => p.sides === 'colour' || p.sides === 'image' },
     darken: { type: 'number', default: 0.6, min: 0, max: 1.5, step: 0.01, label: 'Wall brightness', group: 'Walls and back', visibleIf: (p) => p.sides === 'darkened' },
     backFace: {
       type: 'enum',
@@ -97,7 +97,7 @@ export default defineNode({
         { value: 'colour', label: 'One color' },
       ],
     },
-    backColor: { type: 'color', default: [0.5, 0.5, 0.55, 1], label: 'Back color', group: 'Walls and back', visibleIf: (p) => p.backFace === 'colour' && p.mode === 'extrude' },
+    backColor: { type: 'color', default: [0.5, 0.5, 0.55, 1], label: 'Back color', perPixel: true, hint: 'Wire a picture to put it on the back (the Back picture wins if both are wired).', group: 'Walls and back', visibleIf: (p) => p.backFace === 'colour' && p.mode === 'extrude' },
     relief: { type: 'number', default: 0, min: -1, max: 1, step: 0.005, label: 'Relief', group: 'Depth map', hint: 'Wire a Depth map: bright parts stand out by this many units (negative = sink in). The walls follow.', visibleIf: (p) => p.mode === 'extrude' },
     reliefBothSides: { type: 'bool', default: false, label: 'Relief both sides', group: 'Depth map', visibleIf: (p) => p.mode === 'extrude' },
     ...XFORM_PARAMS,
@@ -114,8 +114,8 @@ export default defineNode({
     checkFrame(ctx.gpu, size.width, size.height);
     const lathe = p.mode === 'lathe';
     const dep = lathe ? null : ctx.in.depthMap;
-    const sideImg = p.sides === 'image' ? ctx.in.side : null;
-    const backImg = lathe ? null : ctx.in.back;
+    const sideImg = p.sides === 'image' ? (ctx.in.side ?? ctx.colorMaps?.sideColor ?? null) : p.sides === 'colour' ? (ctx.colorMaps?.sideColor ?? null) : null;
+    const backImg = lathe ? null : (ctx.in.back ?? (p.backFace === 'colour' ? (ctx.colorMaps?.backColor ?? null) : null));
     const dmap = ctx.in.displaceMap;
     const mat = ctx.in.material;
     const reliefOn = !!dep && p.relief !== 0;

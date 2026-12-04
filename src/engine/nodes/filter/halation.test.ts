@@ -26,3 +26,14 @@ it('halation: a smaller gauge has a wider halo; strength 0 returns the input', a
   expect(b.at(80 + 14, 45)[0]).toBeGreaterThan(a.at(80 + 14, 45)[0]);
   expect((await t.run('halation', { strength: 0 }, { image: src })).image).toBe(src);
 });
+
+it('a picture wired into Halo color tints each halo with the picture under it (Custom look)', async () => {
+  const t = await harness();
+  const lamps = (x: number, y: number): [number, number, number, number] => (Math.hypot(x - 30, y - 45) < 6 || Math.hypot(x - 130, y - 45) < 6 ? [255, 255, 255, 255] : [25, 25, 25, 255]);
+  const pic = t.fromFn(64, 36, (x) => (x < 32 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+  const px = await t.pixels((await t.run('halation', { look: 'custom', amount: 3, spread: 3, only: true }, { image: t.fromFn(160, 90, lamps), tint: pic })).image as never);
+  const l = px.at(30 + 9, 45);
+  const r = px.at(130 + 9, 45);
+  expect(l[0]).toBeGreaterThan(l[2] + 30);
+  expect(r[2]).toBeGreaterThan(r[0] + 30);
+});

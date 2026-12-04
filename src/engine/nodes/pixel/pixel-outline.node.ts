@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { colorSources, type ColorSources } from '../../lib/color-source';
 import { withArtGrid } from '../../lib/art-grid';
 import { BUILTIN_PALETTES, builtinPalette } from '../../lib/pixel-palettes';
 import { hexToRgb, type Rgb } from '../../lib/pixel-color';
@@ -12,7 +13,8 @@ interface OutlinePass {
   inner: boolean;
   sides: [number, number, number, number];
   colorMode: 0 | 1 | 2;
-  color: [number, number, number, number];
+  /** `colorSources(.., ['color'])`: the outline color (a swatch or a wired picture) */
+  color: ColorSources;
   darken: number;
   palette: Rgb[] | null;
 }
@@ -23,20 +25,20 @@ export function outlinePass(gpu: NodeGpu, src: ImageValue, o: OutlinePass): Imag
   return gpu.pass({
     label: 'pixel-outline',
     size: src,
-    textures: { src, pal },
+    textures: { src, pal, ...o.color.textures },
     uniforms: {
+      ...o.color.uniforms,
       wd: o.width,
       eight: o.eight,
       outer: o.outer,
       inner: o.inner,
       sides: o.sides,
       colorMode: o.colorMode,
-      color: o.color,
       darken: o.darken,
       palCount: o.palette?.length ?? 0,
       colorSpace: SPACE_INDEX.oklab,
     },
-    wgsl: /* wgsl */ `
+    wgsl: o.color.wgsl + /* wgsl */ `
 ${pal ? PALETTE_WGSL : ''}
 // alpha of an integer pixel; -1 outside the picture
 fn A(x: i32, y: i32) -> f32 {
@@ -53,8 +55,8 @@ fn dist(dx: i32, dy: i32) -> i32 {
   if (u.eight > 0.5) { return max(abs(dx), abs(dy)); }
   return abs(dx) + abs(dy);
 }
-fn tint(base: vec3f) -> vec3f {
-  var c = u.color.rgb;
+fn tint(base: vec3f, uv: vec2f) -> vec3f {
+  var c = color_at(uv).rgb;
   if (u.colorMode > 0.5) { c = base * (1.0 - u.darken); }
   ${pal ? `if (u.colorMode > 1.5) { c = palSrgb(nearestIdx(toSpace(base * (1.0 - u.darken)))); }` : ''}
   return c;
@@ -77,7 +79,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       }
     }
     if (best == 1000) { return s; }
-    return premul(vec4f(tint(bc), u.color.a));
+    return premul(vec4f(tint(bc, uv), color_at(uv).a));
   }
   if (u.inner < 0.5) { return s; }
   // inside: an opaque pixel with an empty pixel within reach (the picture's border does not count as empty)
@@ -91,7 +93,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     }
   }
   if (!hit) { return s; }
-  return premul(vec4f(tint(C(x, y)), u.color.a));
+  return premul(vec4f(tint(C(x, y), uv), color_at(uv).a));
 }`,
   });
 }
@@ -140,7 +142,7 @@ export default defineNode({
       ],
       hint: 'Darker neighbor: each outline pixel takes the color of the sprite pixel it touches, darkened (selective outline). Palette: that darkened color, snapped to the wired palette (or the built-in one below).',
     },
-    color: { type: 'color', default: [0.05, 0.03, 0.1, 1], label: 'Color', visibleIf: (p) => p.colorMode === 'fixed' },
+    color: { type: 'color', default: [0.05, 0.03, 0.1, 1], label: 'Color', perPixel: true, visibleIf: (p) => p.colorMode === 'fixed' },
     darken: { type: 'number', default: 0.55, min: 0, max: 1, step: 0.01, label: 'Darken', visibleIf: (p) => p.colorMode !== 'fixed' },
     builtin: {
       type: 'enum',
@@ -156,7 +158,7 @@ export default defineNode({
     left: { type: 'bool', default: true, label: 'Left', group: 'Sides' },
     right: { type: 'bool', default: true, label: 'Right', group: 'Sides', hint: 'Only Bottom and Right on gives a drop-shadow style edge.' },
     second: { type: 'bool', default: false, label: 'Second outline', group: 'Second' },
-    color2: { type: 'color', default: [1, 1, 1, 1], label: 'Second color', group: 'Second', visibleIf: (p) => p.second === true },
+    color2: { type: 'color', default: [1, 1, 1, 1], label: 'Second color', group: 'Second', perPixel: true, visibleIf: (p) => p.second === true },
     width2: { type: 'number', default: 1, min: 1, max: 16, softMax: 6, step: 1, integer: true, unit: 'px', label: 'Second width', group: 'Second', visibleIf: (p) => p.second === true },
   },
   summary: (p) => `${p.position} ${p.width} px · ${p.connect === 'eight' ? '8' : '4'}-way${p.second ? ' + second' : ''}`,
@@ -173,7 +175,7 @@ export default defineNode({
         inner: p.position !== 'outside',
         sides,
         colorMode: p.colorMode === 'fixed' ? 0 : p.colorMode === 'selective' ? 1 : 2,
-        color: p.colorMode === 'fixed' ? p.color : [0, 0, 0, p.opacity],
+        color: colorSources({ params: { color: p.colorMode === 'fixed' ? p.color : [0, 0, 0, p.opacity] }, colorMaps: p.colorMode === 'fixed' && ctx.colorMaps.color ? { color: ctx.colorMaps.color } : {} }, ['color']),
         darken: p.darken,
         palette,
       });
@@ -185,7 +187,7 @@ export default defineNode({
         inner: false,
         sides,
         colorMode: 0,
-        color: p.color2,
+        color: colorSources({ params: { color: p.color2 }, colorMaps: ctx.colorMaps.color2 ? { color: ctx.colorMaps.color2 } : {} }, ['color']),
         darken: 0,
         palette: null,
       });

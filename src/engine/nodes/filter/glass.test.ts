@@ -46,3 +46,13 @@ it('every glass shape renders, opaque, and changes the picture somewhere', async
     expect(diff, shape).toBeGreaterThan(150);
   }
 }, 120000);
+
+it('a picture wired into Glass color tints each part of the glass with the picture under it', async () => {
+  const t = await harness();
+  const pic = t.fromFn(32, 32, (x) => (x < 16 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+  const px = await t.pixels((await t.run('glass', { shape: 'sphere', size: 3, mirror: 0, glint: 0, sway: 0, drift: 0 }, { image: t.solid(96, 64, [200, 200, 200, 255]), tint: pic })).image as never);
+  const l = px.at(24, 32);
+  const r = px.at(72, 32);
+  expect(l[0]).toBeGreaterThan(l[2] + 60);
+  expect(r[2]).toBeGreaterThan(r[0] + 60);
+});

@@ -127,4 +127,12 @@ describe('frame-array', () => {
     expect(px.at(2, 2)[3]).toBe(0);
     expect(px.at(...paneCenterPixel(1))[3]).toBe(255);
   });
+
+  it('a picture wired into Background is painted pixel by pixel', async () => {
+    const t = await harness();
+    const pic = t.fromFn(W, H, (x) => (x < W / 2 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+    const px = await t.pixels((await t.run('frame-array', { ...base }, { image: t.solid(W, H, [40, 200, 90, 255]), background: pic }, { project, seconds: 0.5 })).image as ImageValue);
+    expect(px.at(2, 2).slice(0, 3)).toEqual([255, 0, 0]);
+    expect(px.at(W - 3, 2).slice(0, 3)).toEqual([0, 0, 255]);
+  });
 });

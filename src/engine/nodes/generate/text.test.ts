@@ -75,3 +75,12 @@ it('empty text gives a transparent image', async () => {
   const px = await t.pixels((await t.run('text', { text: '  ' }, {}, { project: proj })).image as never);
   expect(px.at(32, 32)[3]).toBe(0);
 });
+
+it('a picture wired into Color paints the letters pixel by pixel', async () => {
+  const t = await H();
+  const pic = t.fromFn(64, 64, (x) => (x < 32 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+  const out = await t.run('text', { text: 'Hi', x: 0.5, y: 0.5 }, { color: pic }, { project: proj });
+  const px = await t.pixels(out.image as never);
+  expect(px.at(25, 32).slice(0, 3)).toEqual([255, 0, 0]);
+  expect(px.at(38, 32).slice(0, 3)).toEqual([0, 0, 255]);
+});

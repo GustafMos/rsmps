@@ -70,3 +70,17 @@ it('looks: footage refracted through a glass logo', T, async () => {
   }
   writePng('material-2d/glass-over-scene', sheet(tiles, 3), false);
 });
+
+it('a picture wired into Shadow color paints the shadow pixel by pixel', T, async () => {
+  const t = await H();
+  const pic = t.fromFn(64, 64, (x) => (x < 32 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+  const sprite = t.fromFn(64, 64, (x, y) => (x >= 14 && x < 50 && y >= 20 && y < 44 ? [255, 255, 255, 255] : [0, 0, 0, 0]));
+  const out = await t.run('material-2d', { shadow: 1, shadowOffset: 0, shadowBlur: 8 }, { image: sprite, shadowColor: pic });
+  const px = await t.pixels(out.image as never);
+  const l = px.at(11, 32);
+  const r = px.at(52, 32);
+  expect(l[3]).toBeGreaterThan(10);
+  expect(l[0]).toBeGreaterThan(l[2] * 3);
+  expect(r[3]).toBeGreaterThan(10);
+  expect(r[2]).toBeGreaterThan(r[0] * 3);
+});

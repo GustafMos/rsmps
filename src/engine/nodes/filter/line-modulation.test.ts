@@ -114,3 +114,26 @@ describe('line-modulation', () => {
     expect(d).toBeLessThan(14);
   });
 });
+
+it('pictures wired into Line color and Background paint pixel by pixel', async () => {
+  const t = await harness();
+  const grey = t.solid(64, 64, [128, 128, 128, 255]);
+  const lines = t.fromFn(32, 32, (x) => (x < 16 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+  const px = await t.pixels((await t.run('line-modulation', { lineCount: 8, thickness: 3, amount: 0, modulate: 0, glow: 0 }, { image: grey, lineColor: lines })).image as never);
+  const brightest = (x0: number, x1: number) => {
+    let best = px.at(x0, 0);
+    for (let y = 0; y < 64; y++) for (let x = x0; x < x1; x++) if (px.at(x, y)[0] + px.at(x, y)[2] > best[0] + best[2]) best = px.at(x, y);
+    return best;
+  };
+  const l = brightest(4, 12);
+  const r = brightest(52, 60);
+  expect(l[0]).toBeGreaterThan(200);
+  expect(l[2]).toBeLessThan(40);
+  expect(r[2]).toBeGreaterThan(200);
+  expect(r[0]).toBeLessThan(40);
+  const bg = await t.pixels((await t.run('line-modulation', { lineCount: 8, thickness: 1, amount: 0, modulate: 0, glow: 0 }, { image: grey, background: lines })).image as never);
+  const lb = bg.at(4, 1);
+  const rb = bg.at(60, 1);
+  expect(lb[0]).toBeGreaterThan(lb[2] + 100);
+  expect(rb[2]).toBeGreaterThan(rb[0] + 100);
+});
