@@ -113,10 +113,19 @@
 .rs-giz__axis--x line:not(.rs-giz__axisunder) { stroke: #ff6b6b; } .rs-giz__axis--x text { fill: #ff6b6b; }
 .rs-giz__axis--y line:not(.rs-giz__axisunder) { stroke: #6fdc6f; } .rs-giz__axis--y text { fill: #6fdc6f; }
 .rs-giz__axis--z line:not(.rs-giz__axisunder) { stroke: #6fa8ff; } .rs-giz__axis--z text { fill: #6fa8ff; }
+/* Graph over the picture with the nodes shown: the handles sit BEHIND the nodes (the graph panel is z-index 2) and the tool bar is put away,
+   since the graph catches every click there anyway. Hide the nodes (eye button, Shift+H) to use the handles. A key-driven move (G / R / S)
+   still shows its handles and hint on top while it runs (.is-modal). */
+.rs-center[data-over][data-nodes='on'] .rs-giz:not(.is-modal) { z-index: 1; }
+.rs-center[data-over][data-nodes='on'] .rs-giz:not(.is-modal) .rs-giz__bar { display: none; }
 /* top left: the bottom middle is where the zoom hint and error messages appear, the top right is the Record button */
 .rs-giz__bar { left: var(--s-2); top: var(--s-2); pointer-events: auto; gap: 2px; padding: 0 2px; white-space: nowrap; }
 .rs-giz__bar .rs-btn { height: 26px; padding: 0 var(--s-2); }
 .rs-giz__sep { width: 1px; align-self: stretch; margin: 4px 2px; background: var(--line-strong); }
+.rs-giz__keys { left: var(--s-2); top: 42px; max-width: calc(100% - 2 * var(--s-2)); padding: 4px var(--s-3); white-space: normal; pointer-events: none; line-height: 1.35; }
+.rs-giz__axisbtn { letter-spacing: 1px; }
+.rs-giz__ax { font-weight: 800; }
+.rs-giz__ax--x { color: #ff6b6b; } .rs-giz__ax--y { color: #6fdc6f; } .rs-giz__ax--z { color: #6fa8ff; }
 .rs-giz__note { padding: 0 var(--s-2); color: var(--text-dim); font-size: var(--fs-xs); }
 @media (pointer: coarse) {
   .rs-giz__bar { height: calc(var(--touch, 44px) + 4px); }

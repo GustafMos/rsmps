@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { AnyNodeDef, CameraValue } from '../../engine/types';
 import { trackPointer } from '../lib/drag';
-import { onGizmoModeRequest } from './gizmoBus';
+import { onGizmoModeRequest, onKeyOpRequest, type KeyOpKind } from './gizmoBus';
+import { lastMouse, runKeyOp, type OpAdapter } from './keyOp';
+import { AXIS_VEC, axisScreenDir, cycleLock, hintText, moveAlongAxis, radToDeg, signed, turnOneAxis, turnSign, wiredNote, type Axis, type OpInfo } from './xformKeys';
 import { physicsOf } from '../../engine/lib/physics/objects';
 import { PIVOT_KEYS, pivotChangePatch, pivotToWorldPoint, pivotOffset } from '../../engine/lib/gen-3d';
 import { rotationZYX } from '../../engine/lib/gen-common';
@@ -88,6 +90,19 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
   const [busy, setBusy] = useState(false); // a handle is being dragged
   const root = useRef<HTMLDivElement>(null);
   const dragging = useRef<{ wheel?: (factor: number) => void } | null>(null);
+  // the axis lock: set with the Axis button of the tool bar or with X / Y / Z during a transform key; the running key operation (`keyInfo`) shares it
+  const [lock, setLockState] = useState<Axis | null>(null);
+  const lockRef = useRef<Axis | null>(null);
+  const setLock = (a: Axis | null) => {
+    lockRef.current = a;
+    setLockState(a);
+  };
+  const [keyInfo, setKeyInfo] = useState<OpInfo | null>(null);
+  const keyCtx = useRef<(kind: KeyOpKind) => boolean>(() => false);
+  const keyStop = useRef<((cancel?: boolean) => void) | null>(null);
+  // G / M, R, S start an operation on this object (the command lives in shortcuts.ts); it ends when the handles go away
+  useEffect(() => onKeyOpRequest((k) => keyCtx.current(k)), []);
+  useEffect(() => () => keyStop.current?.(true), []);
 
   // "Move pivot" in the inspector's Pivot section puts the handles into the Pivot tool
   useEffect(() => onGizmoModeRequest((m) => setModeState(m)), []);
@@ -228,6 +243,76 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
 
   live.current = lens && !off.move ? { depth: (f) => writePos(dragDepth(lens, posW, f), key('depth')) } : null;
 
+  keyCtx.current = (kind) => {
+    if (keyStop.current) return true;
+    if (off[kind]) {
+      ed.toast(wiredNote(!!physLink && !physAtStart && edges.some((e) => e.to.node === nodeId && e.to.port === 'xform@motion')), 'info');
+      return true;
+    }
+    const box = root.current?.getBoundingClientRect();
+    if (!lens || !rect || !box) {
+      ed.toast('The picture is not ready yet', 'info');
+      return true;
+    }
+    const pr0 = projectPoint(lens, posW);
+    const centre = pr0.visible ? { x: box.left + rect.l + pr0.x * rect.w, y: box.top + rect.t + pr0.y * rect.h } : { x: box.left + rect.l + rect.w / 2, y: box.top + rect.t + rect.h / 2 };
+    const start = lastMouse() ?? { x: centre.x + 100, y: centre.y };
+    const fr = (p: { x: number; y: number }) => ({ x: (p.x - box.left - rect.l) / rect.w, y: (p.y - box.top - rect.t) / rect.h });
+    const k = key('keys');
+    const [p0, rot0, s0] = [posW, rot, size];
+    const ang = (p: { x: number; y: number }) => screenAngle(centre.x, centre.y, p.x, p.y);
+    let last = ang(start);
+    let total = 0;
+    const adapter: OpAdapter = {
+      axis: (a) => (kind === 'size' ? { ok: false, note: 'Size is the same on every axis' } : { ok: true }),
+      apply: ({ mouse, axis, typed }) => {
+        if (kind === 'move') {
+          let p: V3;
+          let value: string;
+          if (axis) {
+            const v = typed ?? moveAlongAxis(lens, p0, axis, mouse.x - start.x, mouse.y - start.y, rect.w, rect.h);
+            const a = AXIS_VEC[axis];
+            p = [p0[0] + a[0] * v, p0[1] + a[1] * v, p0[2] + a[2] * v];
+            value = `${signed(v)} units`;
+          } else {
+            p = dragMove(lens, p0, fr(start), fr(mouse)) ?? p0;
+            value = `moved ${p.map((c, i) => signed(c - p0[i], 1)).join(', ')}`;
+          }
+          writePos(p, k);
+          return { value };
+        }
+        if (kind === 'turn') {
+          const a = ang(mouse);
+          total += angleStep(last, a);
+          last = a;
+          if (axis) {
+            const deg = typed ?? radToDeg(total) * turnSign(lens, axis, parentR);
+            writeRot(turnOneAxis(rot0, axis, deg), k);
+            return { value: `${signed(deg, 1)}°` };
+          }
+          const rad = typed !== null ? (typed * Math.PI) / 180 : total;
+          writeRot(turnRoll(lens, rot0, rad, rot0, parentR), k);
+          return { value: `${signed(radToDeg(rad), 1)}°` };
+        }
+        const d = (p: { x: number; y: number }) => Math.hypot(p.x - centre.x, p.y - centre.y);
+        const [min, max] = range(OBJECT_KEYS.scale);
+        const next = typed !== null ? clampTo(s0 * typed, min, max) : dragScale(s0, Math.max(8, d(start)), d(mouse), min, max);
+        ed.setParams(nodeId, { [OBJECT_KEYS.scale]: roundTo(next, 3) }, k);
+        return { value: `x${Number((next / s0).toFixed(2))}`, axis: null };
+      },
+    };
+    keyStop.current = runKeyOp({
+      ed,
+      kind,
+      adapter,
+      start,
+      lock: { get: () => lockRef.current, set: setLock },
+      onInfo: setKeyInfo,
+      onEnd: () => { keyStop.current = null; },
+    });
+    return true;
+  };
+
   /** Common start of every handle drag: the drag is ours alone, and all its edits are one undo step. */
   const begin = (e: React.PointerEvent, onMove: (ev: PointerEvent) => void, wheel?: (factor: number) => void) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
@@ -246,11 +331,18 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
   const startMove = (e: React.PointerEvent) => {
     if (!lens || off.move) return;
     const st = { p0: posW, grab: frameOf(e), now: frameOf(e), cur: posW };
+    const only = lockRef.current; // the Axis button: the object slides along that one axis only
+    const [x0, y0] = [e.clientX, e.clientY];
     begin(
       e,
       (ev) => {
         st.now = frameOf(ev);
-        const p = dragMove(lens, st.p0, st.grab, st.now);
+        const p = only
+          ? (() => {
+              const v = moveAlongAxis(lens, st.p0, only, ev.clientX - x0, ev.clientY - y0, rect!.w, rect!.h);
+              return [st.p0[0] + AXIS_VEC[only][0] * v, st.p0[1] + AXIS_VEC[only][1] * v, st.p0[2] + AXIS_VEC[only][2] * v] as V3;
+            })()
+          : dragMove(lens, st.p0, st.grab, st.now);
         if (!p) return;
         st.cur = p;
         writePos(p, key('move'));
@@ -295,10 +387,15 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
     const o = root.current!.getBoundingClientRect();
     const at = (ev: { clientX: number; clientY: number }) => screenAngle(o.left + cx, o.top + cy, ev.clientX, ev.clientY);
     const st = { last: at(e), total: 0, near: rot };
+    const only = lockRef.current; // the Axis button: only this one angle changes
     begin(e, (ev) => {
       const a = at(ev);
       st.total += angleStep(st.last, a);
       st.last = a;
+      if (only) {
+        writeRot(turnOneAxis(rot, only, radToDeg(st.total) * turnSign(lens, only, parentR)), key('turn'));
+        return;
+      }
       st.near = turnRoll(lens, rot, st.total, st.near, parentR);
       writeRot(st.near, key('turn'));
     });
@@ -328,6 +425,17 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
         )
       ) : (
         <button className="rs-btn rs-btn--ghost" title={active.resetTitle} disabled={patchIsNoop(params, resetNow)} onClick={() => ed.setParams(nodeId, resetNow, key('reset'))}>Reset</button>
+      )}
+      {(mode === 'move' || mode === 'turn') && !off[mode] && (
+        <button
+          className="rs-btn rs-btn--ghost rs-giz__axisbtn"
+          data-axis={lock ?? 'any'}
+          title={lock ? `Locked to the ${lock.toUpperCase()} axis: ${mode === 'move' ? 'the object only slides along it' : 'the object only turns about it'}. Press to change.` : `${mode === 'move' ? 'Move' : 'Turn'} in any direction. Press to lock it to one axis (X, Y or Z).`}
+          aria-label={lock ? `Axis lock: ${lock.toUpperCase()}` : 'Axis lock: any'}
+          onClick={() => setLock(cycleLock(lock))}
+        >
+          {lock ? <b className={`rs-giz__ax rs-giz__ax--${lock}`}>{lock.toUpperCase()}</b> : (<><b className="rs-giz__ax rs-giz__ax--x">X</b><b className="rs-giz__ax rs-giz__ax--y">Y</b><b className="rs-giz__ax rs-giz__ax--z">Z</b></>)}
+        </button>
       )}
       {mode === 'pivot' && !off.pivot && (
         <button className="rs-btn rs-btn--ghost" title="Put the pivot back in the middle of the object. The object stays where it is." disabled={PIVOT_KEYS.every((k) => num(k) === 0)} onClick={() => ed.setObjectPose(nodeId, pivotChangePatch(params, [0, 0, 0]), key('pivot'))}>Center</button>
@@ -372,8 +480,29 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
   }
   const triad = axisTriad(lens, rot, parentR);
 
+  // the coloured line through the object: the axis a key operation is locked to, or the Axis button's lock while Move / Turn is up
+  const shownAxis: Axis | null = keyInfo ? keyInfo.axis : mode === 'move' || mode === 'turn' ? lock : null;
+  const axisDir = shownAxis && pr.visible ? axisScreenDir(lens, posW, shownAxis, rect.w, rect.h) : null;
+  const reachPx = Math.hypot(rect.bw, rect.bh);
+
   return (
-    <div ref={root} className={`rs-giz${busy ? ' is-busy' : ''}`} data-mode={mode} data-exact={isRectilinear(lens) ? 'yes' : 'no'}>
+    <div ref={root} className={`rs-giz${busy ? ' is-busy' : ''}${keyInfo ? ' is-modal' : ''}`} data-mode={mode} data-exact={isRectilinear(lens) ? 'yes' : 'no'}>
+      {shownAxis && pr.visible && (
+        <svg className="rs-giz__svg" width={rect.bw} height={rect.bh} viewBox={`0 0 ${rect.bw} ${rect.bh}`} pointerEvents="none" data-lock={shownAxis}>
+          <g className={`rs-giz__axis rs-giz__axis--${shownAxis}`} transform={`translate(${cx} ${cy})`}>
+            {axisDir ? (
+              <>
+                <line className="rs-giz__axisunder" x1={-axisDir[0] * reachPx} y1={-axisDir[1] * reachPx} x2={axisDir[0] * reachPx} y2={axisDir[1] * reachPx} />
+                <line x1={-axisDir[0] * reachPx} y1={-axisDir[1] * reachPx} x2={axisDir[0] * reachPx} y2={axisDir[1] * reachPx} />
+                <text x={axisDir[0] * (R + 24)} y={axisDir[1] * (R + 24) + 4} textAnchor="middle">{shownAxis.toUpperCase()}</text>
+              </>
+            ) : (
+              <text y={-R - 8} textAnchor="middle">{shownAxis.toUpperCase()} points at you</text>
+            )}
+          </g>
+        </svg>
+      )}
+      {keyInfo && <div className="rs-giz__keys rs-viewer__chip" role="status" data-nodrag>{hintText(keyInfo)}</div>}
       {outline && (
         <svg className="rs-giz__svg rs-giz__svg--quiet" width={rect.bw} height={rect.bh} viewBox={`0 0 ${rect.bw} ${rect.bh}`} pointerEvents="none">
           <circle className="rs-giz__pick rs-giz__pick--under" cx={outline.x} cy={outline.y} r={outline.r} />
@@ -408,8 +537,8 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
                 <circle className="rs-giz__line rs-giz__line--under" r={R + TOUCH / 2} />
                 <circle className="rs-giz__line rs-giz__line--ring" r={R + TOUCH / 2} />
               </g>
-              <g className="rs-giz__h rs-giz__h--ball" data-nodrag data-giz="ball" transform={`translate(${cx} ${cy})`} onPointerDown={(e) => startTrackball(e, R)} onDoubleClick={stop}>
-                <title>Drag to turn the object: the side facing you follows the pointer.</title>
+              <g className="rs-giz__h rs-giz__h--ball" data-nodrag data-giz="ball" transform={`translate(${cx} ${cy})`} onPointerDown={(e) => (lock ? startRoll(e, cx, cy) : startTrackball(e, R))} onDoubleClick={stop}>
+                <title>{lock ? `Drag round the object to turn it about the ${lock.toUpperCase()} axis only.` : 'Drag to turn the object: the side facing you follows the pointer.'}</title>
                 <circle className="rs-giz__hit" r={R} />
                 <circle className="rs-giz__line rs-giz__line--under" r={R} />
                 <circle className="rs-giz__line" r={R} />
