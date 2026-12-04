@@ -5,6 +5,7 @@ import { isDesktop } from '../../io/desktop';
 import { reloadInSafeMode } from '../safety';
 import { useApp } from '../store/context';
 import { ProjectTabs } from '../topbar/ProjectTabs';
+import { hideSupportLinks } from '../../io/android';
 import { checkNow, openSupportPage } from '../updateNotice';
 import { showTab } from './shellStore';
 import { copyText, perfStore, performanceReport, setPerfPanel } from '../viewer/PerfOverlay';
@@ -81,9 +82,9 @@ export function MoreSheet() {
         <Row icon="keyboard" label="Customize shortcuts…" onClick={() => ed.openDialog('keymap')} />
         <Row icon="help" label="About RSMPS…" onClick={() => ed.openDialog('about')} />
         <Row icon="bug" label="Report a bug" href={bugUrl} />
-        <Row icon="coffee" label="Support" href="https://ko-fi.com/ripscorpy" />
+        {!hideSupportLinks() && <Row icon="coffee" label="Support" href="https://ko-fi.com/ripscorpy" />}
         {isDesktop() && <Row icon="check" label="Check for updates…" onClick={() => void checkNow(ed)} />}
-        {isDesktop() && <Row icon="coffee" label="Support RSMPS…" hint="one-time or monthly" onClick={() => openSupportPage()} />}
+        {isDesktop() && !hideSupportLinks() && <Row icon="coffee" label="Support RSMPS…" hint="one-time or monthly" onClick={() => openSupportPage()} />}
       </Group>
       <Group title="Performance">
         <Row

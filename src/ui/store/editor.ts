@@ -2,6 +2,7 @@
  * The editor store: one document, selection, view and UI prefs, with undo/redo as a stack of
  * GraphDoc references (the pure helpers in engine/graph share structure, so this is cheap).
  */
+import { hideSupportLinks } from '../../io/android';
 import { setAllFor, setCameraFor, showInAr, walkAround } from '../../engine/lib/ar-setup';
 import { onePixelSizeFor, setPixelSizeSource } from '../../engine/lib/art-pixel';
 import { driveWires } from '../../engine/lib/physics/wiring';
@@ -2145,7 +2146,7 @@ export class Editor {
 
   /** Each trigger shows its prompt at most once EVER (flag set when shown), never in safe mode or over another prompt. */
   maybeSupport(kind: 'export' | 'close'): void {
-    if (/[?&]safe/.test(location.search) || this.state.supportPrompt || this.supportShown.has(kind)) return;
+    if (hideSupportLinks() || /[?&]safe/.test(location.search) || this.state.supportPrompt || this.supportShown.has(kind)) return;
     const key = 'rsmps.ui.support.' + kind;
     try {
       if (localStorage.getItem(key)) return;

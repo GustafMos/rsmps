@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import pkg from '../../../package.json';
+import { hideSupportLinks } from '../../io/android';
 import { FUND_URL } from '../../io/update-links';
 import { markSupportAsked } from '../../io/updates';
 import { useApp } from '../store/context';
@@ -9,10 +10,11 @@ import { Dialog } from './Dialog';
 export function ThanksDialog() {
   const { ed } = useApp();
   const [open, setOpen] = useState(true);
+  if (hideSupportLinks()) return null; // Google Play build: no outside payment or donation links
   const done = (openPage: boolean) => {
     markSupportAsked(localStorage, pkg.version);
     ed.openDialog(null);
-    if (openPage) window.open(FUND_URL, '_blank', 'noopener,noreferrer'); // the desktop shell sends this to the system browser
+    if (openPage && !hideSupportLinks()) window.open(FUND_URL, '_blank', 'noopener,noreferrer'); // the desktop shell sends this to the system browser
   };
   return (
     <Dialog
