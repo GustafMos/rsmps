@@ -13,6 +13,8 @@ export interface Env {
   /** optional secrets: Cloudflare TURN key (see README) */
   TURN_KEY_ID?: string;
   TURN_KEY_API_TOKEN?: string;
+  /** optional rate limiter for making rooms (wrangler.toml [[ratelimits]]) */
+  ROOM_LIMIT?: { limit(o: { key: string }): Promise<{ success: boolean }> };
 }
 
 const VERSION = '1';
@@ -49,6 +51,14 @@ async function iceServers(env: Env): Promise<unknown[]> {
 }
 
 async function createRoom(request: Request, env: Env): Promise<Response> {
+  if (env.ROOM_LIMIT) {
+    try {
+      const { success } = await env.ROOM_LIMIT.limit({ key: request.headers.get('cf-connecting-ip') ?? 'unknown' });
+      if (!success) return json({ error: 'too many rooms, try again in a minute' }, 429);
+    } catch {
+      /* the limiter is optional: never block on its failure */
+    }
+  }
   if (Number(request.headers.get('content-length') ?? 0) > MAX_BODY) return json({ error: 'too big' }, 413);
   const text = await request.text();
   if (text.length > MAX_BODY) return json({ error: 'too big' }, 413);

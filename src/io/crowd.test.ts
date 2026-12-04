@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { autoIndex, chooseRelay, drawnIds, eligible, gridCells, joinUrl, lookOf, normalizeRelay, pictureSize, placePicture, summaryLine, type CrowdLook, type CrowdPhoneInfo } from './crowd-compose';
+import { autoIndex, chooseRelay, drawnIds, eligible, gridCells, joinUrl, liveUnion, resolveAlias, roomsToClose, lookOf, normalizeRelay, pictureSize, placePicture, summaryLine, type CrowdLook, type CrowdPhoneInfo } from './crowd-compose';
 
 const look = (o: Partial<CrowdLook> = {}): CrowdLook => ({ show: 'grid', pick: '', every: 5, fit: 'fill', max: 9, ...o });
 const ph = (id: string, status: CrowdPhoneInfo['status'], connected = true): CrowdPhoneInfo => ({ id, status, connected });
@@ -112,5 +112,34 @@ describe('summary line', () => {
     expect(summaryLine({ ...z, waiting: 3, live: 2 })).toBe('3 phones waiting for you, 2 on screen');
     expect(summaryLine({ ...z, waiting: 1, approved: 2 })).toBe('1 phone waiting for you, 2 let in');
     expect(summaryLine({ ...z, room: '', norelay: true })).toMatch(/No relay/);
+  });
+});
+
+describe('live phones across several drawers', () => {
+  it('is the union of the drawers that drew lately', () => {
+    const d = [{ at: 1000, ids: ['b', 'a'] }, { at: 1500, ids: ['c'] }, { at: 100, ids: ['old'] }];
+    expect(liveUnion(d, 2200)).toEqual(['a', 'b', 'c']);
+    expect(liveUnion(d, 4000)).toEqual([]); // nothing drew for over 2 s: nobody is on screen
+    expect(liveUnion([], 0)).toEqual([]);
+  });
+});
+
+describe('a phone that came back', () => {
+  it('follows the links, and does not hang on a loop', () => {
+    expect(resolveAlias(new Map([['p1', 'p4'], ['p4', 'p7']]), 'p1')).toBe('p7');
+    expect(resolveAlias(new Map(), 'p1')).toBe('p1');
+    expect(resolveAlias(new Map([['a', 'b'], ['b', 'a']]), 'a')).toMatch(/^[ab]$/);
+  });
+});
+
+describe('closing rooms that no node uses', () => {
+  it('waits for the grace, keeps a room whose node came back', () => {
+    const since = new Map<string, number>();
+    const owned = ['r1', 'r2'];
+    expect(roomsToClose(owned, new Set(['r1']), since, 0, 10_000)).toEqual([]); // r2 unreferenced since 0
+    expect(roomsToClose(owned, new Set(['r1']), since, 9_999, 10_000)).toEqual([]);
+    expect(roomsToClose(owned, new Set(['r1', 'r2']), since, 9_999, 10_000)).toEqual([]); // Undo: back
+    expect(roomsToClose(owned, new Set(['r1']), since, 12_000, 10_000)).toEqual([]); // the clock started again
+    expect(roomsToClose(owned, new Set(['r1']), since, 22_000, 10_000)).toEqual(['r2']);
   });
 });

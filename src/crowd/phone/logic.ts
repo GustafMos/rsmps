@@ -1,5 +1,5 @@
 /** Pure logic of the phone page (no DOM, no network), so it can be tested. */
-import { CLOSE, QUALITY, ROOM_ALPHABET, ROOM_LEN, isRoomCode, parseMessage, type PhoneStatus, type RoomInfo, type Signal, type ToPhone } from '../protocol';
+import { CLOSE, QUALITY, ROOM_ALPHABET, ROOM_LEN, isClientId, isRoomCode, parseMessage, type PhoneStatus, type RoomInfo, type Signal, type ToPhone } from '../protocol';
 
 export const DEFAULT_TITLE = 'Share your camera live';
 export const INTRO = 'Your camera picture can be shown live on the screen here. No sound is sent. Nothing is shown until the organiser picks you, and you can stop any time.';
@@ -37,6 +37,18 @@ export function closeText(code: number): string | null {
   if (code === CLOSE.badKey || code === CLOSE.badMessage) return 'Something went wrong with this link. Scan the code on the screen again.';
   return null;
 }
+/** A new random id for this tab (16 hex characters), from a source of random bytes. */
+export function newClientId(randomBytes: (n: number) => Uint8Array): string {
+  let out = '';
+  for (const b of randomBytes(8)) out += b.toString(16).padStart(2, '0');
+  return out;
+}
+/** The id kept for this tab, or a new one when what was kept is not valid. */
+export const clientIdOr = (kept: string | null, randomBytes: (n: number) => Uint8Array): string => (isClientId(kept) ? kept : newClientId(randomBytes));
+
+/** After these codes "Join again" is pointless (the code is dead or the organiser sent this person away). */
+export const canJoinAgain = (code: number): boolean => closeText(code) === null;
+
 /** Close codes after which reconnecting is pointless. */
 export const isFinalClose = (code: number): boolean => closeText(code) !== null;
 
@@ -46,7 +58,7 @@ export type PhoneState =
   /** `operator`: whether the organiser is connected, learned from the socket that is open before Start (to read the title) */
   | { phase: 'intro'; operator?: boolean }
   | { phase: 'live'; status: PhoneStatus; operator: boolean; connected: boolean }
-  | { phase: 'stopped'; message: string };
+  | { phase: 'stopped'; message: string; /** show "Join again" */ again: boolean };
 
 export type PhoneEvent =
   | { type: 'start' }
@@ -78,12 +90,12 @@ export function reduce(state: PhoneState, ev: PhoneEvent): { state: PhoneState; 
     case 'start':
       return { state: { phase: 'live', status: 'waiting', operator: state.phase === 'intro' && state.operator === true, connected: false }, fx: none };
     case 'stop':
-      return { state: { phase: 'stopped', message: 'Stopped. Your camera is off.' }, fx: { teardown: true } };
+      return { state: { phase: 'stopped', message: 'Stopped. Your camera is off.', again: true }, fx: { teardown: true } };
     case 'socket-open':
       return { state: state.phase === 'live' ? { ...state, connected: true } : state, fx: none };
     case 'socket-close': {
       const final = closeText(ev.code);
-      if (final !== null) return { state: { phase: 'stopped', message: final }, fx: { teardown: true } };
+      if (final !== null) return { state: { phase: 'stopped', message: final, again: canJoinAgain(ev.code) }, fx: { teardown: true } };
       if (state.phase === 'stopped') return { state, fx: none };
       return { state: state.phase === 'live' ? { ...state, connected: false } : state, fx: { reconnect: true } };
     }

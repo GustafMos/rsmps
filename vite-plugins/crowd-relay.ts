@@ -10,7 +10,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Duplex } from 'node:stream';
 import type { Plugin } from 'vite';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { CLOSE, ROOM_IDLE_MS, isRoomCode } from '../src/crowd/protocol';
+import { AUTH_TIMEOUT_MS, CLOSE, ROOM_IDLE_MS, isRoomCode } from '../src/crowd/protocol';
 import { MAX_TITLE, Room, newKey, newRoomCode, type Peer } from '../src/crowd/room';
 
 const MAX_BODY = 2048;
@@ -113,8 +113,11 @@ export function crowdRelay(): Plugin {
         };
         const room = find(code);
         if (!room) return ws.close(CLOSE.unknownRoom, 'unknown room');
-        if (url.searchParams.get('role') === 'op') room.openOperator(url.searchParams.get('key') ?? '', peer, Date.now());
-        else room.openPhone(peer, Date.now());
+        if (url.searchParams.get('role') === 'op') {
+          room.awaitOperator(peer); // the key comes as the first message
+          const t = setTimeout(() => room.authTimeout(peer), AUTH_TIMEOUT_MS);
+          ws.on('close', () => clearTimeout(t));
+        } else room.openPhone(peer, Date.now());
         ws.on('message', (data, isBinary) => {
           if (isBinary) return ws.close(CLOSE.badMessage, 'bad message');
           room.message(peer, data.toString(), Date.now());

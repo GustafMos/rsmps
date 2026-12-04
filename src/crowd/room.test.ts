@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CLOSE, KEY_HEX_LEN, MAX_NAME, MAX_PHONES, ROOM_ALPHABET, ROOM_IDLE_MS, ROOM_LEN, isKey, isRoomCode } from './protocol';
-import { Room, newKey, newRoomCode, safeEqual, type Peer } from './room';
+import { CLOSE, RATE_BURST, KEY_HEX_LEN, MAX_NAME, MAX_PHONES, ROOM_ALPHABET, ROOM_IDLE_MS, ROOM_LEN, isKey, isRoomCode } from './protocol';
+import { Room, validSignal, newKey, newRoomCode, safeEqual, type Peer } from './room';
 
 class Fake implements Peer {
   got: any[] = [];
@@ -219,5 +219,117 @@ describe('Room', () => {
     expect(r2.info.title).toBe('T');
     const o = op(r2);
     expect(o.got[0].phones[0]).toEqual({ id: 'p1', name: 'Ann' });
+  });
+});
+
+describe('operator key as the first message', () => {
+  const key = 'a'.repeat(32);
+  it('opens after {t:auth, key}, and not before', () => {
+    const r = mk();
+    const o = new Fake();
+    r.awaitOperator(o);
+    expect(r.hasOperator()).toBe(false);
+    r.message(o, JSON.stringify({ t: 'auth', key }), 0);
+    expect(r.hasOperator()).toBe(true);
+    expect(o.got[0].t).toBe('welcome');
+  });
+  it('a wrong key, another first message or a late socket is closed', () => {
+    const r = mk();
+    const a = new Fake();
+    r.awaitOperator(a);
+    r.message(a, JSON.stringify({ t: 'auth', key: 'b'.repeat(32) }), 0);
+    expect(a.closed?.code).toBe(CLOSE.badKey);
+    const b = new Fake();
+    r.awaitOperator(b);
+    r.message(b, JSON.stringify({ t: 'close' }), 0);
+    expect(b.closed?.code).toBe(CLOSE.badKey);
+    expect(r.closed).toBe(false);
+    const c = new Fake();
+    r.awaitOperator(c);
+    r.authTimeout(c);
+    expect(c.closed?.code).toBe(CLOSE.badKey);
+  });
+  it('authTimeout leaves an authenticated operator alone', () => {
+    const r = mk();
+    const o = new Fake();
+    r.awaitOperator(o);
+    r.message(o, JSON.stringify({ t: 'auth', key }), 0);
+    r.authTimeout(o);
+    expect(o.closed).toBeNull();
+  });
+});
+
+describe('signal validation', () => {
+  it('accepts offers, answers and candidates, refuses the rest', () => {
+    expect(validSignal({ sdp: { type: 'offer', sdp: 'v=0' } })).toBe(true);
+    expect(validSignal({ candidate: null })).toBe(true);
+    expect(validSignal({ candidate: { candidate: 'x' } })).toBe(true);
+    expect(validSignal({ sdp: 'x' })).toBe(false);
+    expect(validSignal({ sdp: { type: 1, sdp: 'v' } })).toBe(false);
+    expect(validSignal({ candidate: 'x' })).toBe(false);
+    expect(validSignal({})).toBe(false);
+    expect(validSignal(null)).toBe(false);
+  });
+  it('the relay does not pass a bad signal on', () => {
+    const r = mk();
+    const o = op(r);
+    const p = new Fake();
+    const id = r.openPhone(p, 0)!;
+    o.got.length = 0;
+    r.message(p, JSON.stringify({ t: 'signal', data: { sdp: 'nope' } }), 0);
+    r.message(p, JSON.stringify({ t: 'signal', data: { candidate: 5 } }), 0);
+    expect(o.got).toEqual([]);
+    r.message(p, JSON.stringify({ t: 'signal', data: { candidate: null } }), 0);
+    expect(o.got).toEqual([{ from: id, t: 'signal', data: { candidate: null } }]);
+  });
+});
+
+describe('rate limit', () => {
+  it('drops messages over the burst, refills over time, closes a flood', () => {
+    const r = mk();
+    const o = op(r);
+    const p = new Fake();
+    r.openPhone(p, 0);
+    o.got.length = 0;
+    for (let i = 0; i < RATE_BURST + 10; i++) r.message(p, JSON.stringify({ t: 'bye' }), 0);
+    expect(o.got).toHaveLength(RATE_BURST);
+    expect(p.closed).toBeNull();
+    r.message(p, JSON.stringify({ t: 'bye' }), 1000); // a second later: 50 more tokens
+    expect(o.got).toHaveLength(RATE_BURST + 1);
+    for (let i = 0; i < 1000; i++) r.message(p, JSON.stringify({ t: 'bye' }), 1000);
+    expect(p.closed?.code).toBe(CLOSE.badMessage);
+  });
+});
+
+describe('client ids', () => {
+  const cid = '0123456789abcdef';
+  const helloC = (r: Room, p: Fake, client?: string) => r.message(p, JSON.stringify({ t: 'hello', name: 'Ann', camera: 'user', client }), 0);
+  it('forwards a valid client id and drops an invalid one', () => {
+    const r = mk();
+    const o = op(r);
+    const p = new Fake();
+    const id = r.openPhone(p, 0)!;
+    helloC(r, p, 'zz');
+    expect(o.last()).toEqual({ from: id, t: 'hello', name: 'Ann', camera: 'user' });
+    helloC(r, p, cid);
+    expect(o.last()).toMatchObject({ client: cid });
+  });
+  it('a removed client is refused again, also after the room is rebuilt', () => {
+    const r = mk();
+    const o = op(r);
+    const p = new Fake();
+    const id = r.openPhone(p, 0)!;
+    helloC(r, p, cid);
+    r.message(o, JSON.stringify({ t: 'kick', to: id }), 0);
+    expect(p.closed?.code).toBe(CLOSE.kicked);
+    for (const room of [r, new Room(r.state())]) {
+      const o2 = room === r ? o : op(room);
+      const q = new Fake();
+      room.openPhone(q, 0);
+      o2.got.length = 0;
+      helloC(room, q, cid);
+      expect(q.closed?.code).toBe(CLOSE.kicked);
+      expect(o2.got.some((m) => m.t === 'hello')).toBe(false);
+    }
   });
 });

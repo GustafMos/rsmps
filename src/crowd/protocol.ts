@@ -14,7 +14,8 @@
  *   GET  /j/<room>                                           -> the phone page (crowd.html), which reads the room from its path
  *   GET  /api/health                                         -> 200 {ok: true, version}
  * WebSocket:
- *   /api/rooms/<room>/ws?role=op&key=<key>    the operator (one at a time; a second operator socket replaces the first)
+ *   /api/rooms/<room>/ws?role=op              the operator (one at a time; a second operator socket replaces the first, and the first is closed with
+ *                                             CLOSE.kicked). Its first message must be {t:'auth', key} within AUTH_TIMEOUT_MS (keys stay out of URLs and logs).
  *   /api/rooms/<room>/ws?role=phone           an audience phone
  * The relay closes a socket with a CLOSE code below when the request is refused.
  */
@@ -28,6 +29,11 @@ export const KEY_HEX_LEN = 32;
 export const ROOM_IDLE_MS = 15 * 60_000;
 /** Phones connected to one room at most (waiting + approved + live). Further phones get CLOSE.full. */
 export const MAX_PHONES = 60;
+/** The operator must send {t:'auth', key} this soon after its socket opens, else the relay closes it with CLOSE.badKey. */
+export const AUTH_TIMEOUT_MS = 5000;
+/** Per socket: messages per second the relay accepts, and the burst size. Excess messages are dropped; sustained excess closes the socket. */
+export const RATE_PER_SEC = 50;
+export const RATE_BURST = 200;
 /** Biggest single message the relay accepts (SDP offers are a few KB). */
 export const MAX_MESSAGE_BYTES = 64 * 1024;
 /** Phone names are cut to this many characters. */
@@ -43,6 +49,8 @@ export const CLOSE = {
 } as const;
 
 export const isRoomCode = (s: string): boolean => s.length === ROOM_LEN && [...s].every((c) => ROOM_ALPHABET.includes(c));
+/** A phone page's random id for its tab (16 hex characters), the same after a reconnect or page reload. */
+export const isClientId = (s: unknown): s is string => typeof s === 'string' && /^[0-9a-f]{16}$/.test(s);
 export const isKey = (s: string): boolean => /^[0-9a-f]{32}$/.test(s);
 
 /** What the operator decided about a phone. The phone shows it to its owner. */
@@ -76,8 +84,11 @@ export type ToPhone =
 
 // ---- phone -> relay (forwarded to the operator with `from` added) ---------------------------------------------------------
 export type FromPhone =
-  /** after the person pressed Start (and again after a reconnect). `camera`: front ('user') or back ('environment') */
-  | { t: 'hello'; name: string; camera: 'user' | 'environment' | 'none' }
+  /**
+   * after the person pressed Start (and again after a reconnect). `camera`: front ('user') or back ('environment').
+   * `client`: the tab's random id, so that a phone that reconnects (new phone id) is recognised, and a removed person stays removed.
+   */
+  | { t: 'hello'; name: string; camera: 'user' | 'environment' | 'none'; client?: string }
   | { t: 'signal'; data: Signal }
   /** the person pressed Stop: the operator drops the picture at once (the socket is closed right after) */
   | { t: 'bye' };
@@ -93,9 +104,11 @@ export type ToOperator =
 
 // ---- operator -> relay ----------------------------------------------------------------------------------------------
 export type FromOperator =
+  /** the first message of an operator socket */
+  | { t: 'auth'; key: string }
   | { t: 'status'; to: string; status: PhoneStatus }
   | { t: 'signal'; to: string; data: Signal }
-  /** remove a phone from the room (its socket is closed with CLOSE.kicked; it may not rejoin with that page load) */
+  /** remove a phone from the room (its socket is closed with CLOSE.kicked; the room remembers its `client` id and refuses it again with CLOSE.kicked) */
   | { t: 'kick'; to: string }
   | { t: 'room'; info: RoomInfo }
   /** end the room for everyone */

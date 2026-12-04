@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CLOSE, QUALITY } from '../protocol';
-import { closeText, initialState, parseLocation, reconnectDelay, reduce, statusText, wsUrl, iceUrl, DEFAULT_TITLE, type PhoneState } from './logic';
+import { canJoinAgain, clientIdOr, closeText, initialState, newClientId, parseLocation, reconnectDelay, reduce, statusText, wsUrl, iceUrl, DEFAULT_TITLE, type PhoneState } from './logic';
 
 const ROOM = 'abcdefghjk';
 const msg = (o: object) => ({ type: 'message' as const, text: JSON.stringify(o) });
@@ -79,13 +79,30 @@ describe('reduce', () => {
   it('socket close: reconnect or final', () => {
     expect(reduce(live(), { type: 'socket-close', code: 1006 }).fx.reconnect).toBe(true);
     const k = reduce(live(), { type: 'socket-close', code: CLOSE.kicked });
-    expect(k.state).toEqual({ phase: 'stopped', message: 'The organiser removed you. Your camera is off.' });
+    expect(k.state).toEqual({ phase: 'stopped', message: 'The organiser removed you. Your camera is off.', again: false });
     expect(k.fx.teardown).toBe(true);
     expect(reduce(live(), { type: 'socket-close', code: CLOSE.unknownRoom }).state.phase).toBe('stopped');
   });
   it('stop', () => {
     const r = reduce(live(), { type: 'stop' });
-    expect(r.state).toEqual({ phase: 'stopped', message: 'Stopped. Your camera is off.' });
+    expect(r.state).toEqual({ phase: 'stopped', message: 'Stopped. Your camera is off.', again: true });
     expect(r.fx.teardown).toBe(true);
+  });
+});
+
+describe('client id and join again', () => {
+  const rnd = (n: number) => Uint8Array.from({ length: n }, (_, i) => i * 17 + 1);
+  it('makes 16 hex characters and keeps a valid kept one', () => {
+    expect(newClientId(rnd)).toMatch(/^[0-9a-f]{16}$/);
+    expect(clientIdOr('0123456789abcdef', rnd)).toBe('0123456789abcdef');
+    expect(clientIdOr('nope', rnd)).toBe(newClientId(rnd));
+    expect(clientIdOr(null, rnd)).toBe(newClientId(rnd));
+  });
+  it('join again is offered unless the code is dead or the person was removed', () => {
+    expect(canJoinAgain(CLOSE.kicked)).toBe(false);
+    expect(canJoinAgain(CLOSE.roomClosed)).toBe(false);
+    expect(canJoinAgain(1006)).toBe(true);
+    const live = reduce(initialState(), { type: 'start' }).state;
+    expect(reduce(live, { type: 'socket-close', code: CLOSE.full }).state).toMatchObject({ phase: 'stopped', again: false });
   });
 });

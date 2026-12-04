@@ -20,3 +20,13 @@ tag = "v1"
 new_sqlite_classes = ["CrowdRoom"]
 
 # Optional secrets for phones on mobile networks (see README): TURN_KEY_ID, TURN_KEY_API_TOKEN
+
+# Making rooms is limited per visitor address (about 10 a minute, counted per Cloudflare location). Needs Wrangler 4.36 or newer;
+# without this binding the Worker simply does not limit.
+[[ratelimits]]
+name = "ROOM_LIMIT"
+namespace_id = "1001"
+
+  [ratelimits.simple]
+  limit = 10
+  period = 60

@@ -174,6 +174,13 @@ check(true, 'a phone that pressed Stop disappears from the panel');
 await shot(phones[1], '14-phone-stopped');
 await shot(op, '06-desktop-after-remove');
 
+// 8b. a phone that reloads its page while it is on screen goes on by itself (same tab) and is shown again, without being let in again
+await phones[0].reload();
+await until(async () => /on screen now/i.test(await phones[0].locator('#bar').innerText()), 'the reloaded phone is on screen again without pressing Start', 30000);
+check(true, 'a phone that reloads its page starts again by itself and is back on screen');
+check(await panel.locator('.rs-crowd__phone').count() === 1, 'the panel lists it once (the old entry is gone)');
+await shot(phones[0], '15-phone-after-reload');
+
 // 9. the operator at phone size: the picture, then the phone list in the Inspector tab
 await resizeOperator(390, 844);
 await sleep(1200);
@@ -184,6 +191,14 @@ await shot(op, '07-phone-operator-viewer');
 await tab('Inspector').click();
 await sleep(800);
 await shot(op, '08-phone-operator-inspector');
+
+// 10. deleting the node closes its room: after the grace the phone page says the code has ended
+await resizeOperator(1440, 900);
+await op.evaluate((id) => { const { ed } = window.__rsmps; ed.select([id]); ed.deleteSelection(); }, nodeId);
+await until(async () => /has ended/i.test(await phones[0].locator('#stoppedMsg').innerText()), 'the phone page shows the room ended after the node was deleted', 40000);
+check(true, 'deleting the node closed the room (the phone page says the code has ended)');
+check(await phones[0].locator('#again').isHidden(), '"Join again" is hidden for an ended code');
+await shot(phones[0], '16-phone-room-ended');
 
 await browser.close();
 await electronApp.close();

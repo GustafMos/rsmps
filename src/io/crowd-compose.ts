@@ -181,3 +181,46 @@ export function summaryLine(s: { room: string; ended?: boolean; offline?: boolea
   else if (s.approved) parts.push(`${s.approved} let in`);
   return parts.join(', ');
 }
+
+/* ------------------------------------------ rooms: pure helpers ------------------------------------------ */
+
+/** A node that draws a room reports itself at least this often; one that has been silent longer is not "drawing" any more. */
+export const DRAW_TTL_MS = 2000;
+/** A room nothing refers to is closed after this long (Undo of a delete within it brings the node and its room back). */
+export const ROOM_GRACE_MS = 10_000;
+
+/** Phones that are on screen in any of the drawers that drew recently (sorted, no duplicates). */
+export function liveUnion(drawers: Iterable<{ at: number; ids: string[] }>, now: number, ttl = DRAW_TTL_MS): string[] {
+  const out = new Set<string>();
+  for (const d of drawers) if (now - d.at <= ttl) for (const id of d.ids) out.add(id);
+  return [...out].sort();
+}
+
+/** Follow "this phone came back as that one" links (a phone that reconnects gets a new id). Bounded, so a loop cannot hang. */
+export function resolveAlias(alias: ReadonlyMap<string, string>, id: string): string {
+  let cur = id;
+  for (let i = 0; i < 8; i++) {
+    const next = alias.get(cur);
+    if (next === undefined || next === cur) break;
+    cur = next;
+  }
+  return cur;
+}
+
+/**
+ * Which rooms to close: rooms the installer owns that no node refers to. `since` holds when each owned room was first seen unreferenced
+ * (the caller keeps it between calls). Returns the rooms to close now; rooms that are referenced again are removed from `since`.
+ */
+export function roomsToClose(owned: Iterable<string>, referenced: ReadonlySet<string>, since: Map<string, number>, now: number, grace = ROOM_GRACE_MS): string[] {
+  const out: string[] = [];
+  for (const room of owned) {
+    if (referenced.has(room)) {
+      since.delete(room);
+      continue;
+    }
+    const t = since.get(room);
+    if (t === undefined) since.set(room, now);
+    else if (now - t >= grace) out.push(room);
+  }
+  return out;
+}

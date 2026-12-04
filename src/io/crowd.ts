@@ -6,8 +6,9 @@
  * Nothing here reaches the screen before the operator approves a phone: only `approved` / `live` phones are ever drawn.
  */
 import { CLOSE, DEFAULT_RELAY, parseMessage, type FromOperator, type PhoneStatus, type Signal, type ToOperator } from '../crowd/protocol';
-import { CROWD_DEFAULTS, NO_RELAY_MESSAGE, chooseRelay, drawnIds, eligible, gridCells, joinUrl, lookOf, pictureSize, placePicture, summaryLine, type CrowdLook, type RelayChoice } from './crowd-compose';
+import { CROWD_DEFAULTS, NO_RELAY_MESSAGE, chooseRelay, drawnIds, eligible, gridCells, joinUrl, liveUnion, lookOf, pictureSize, placePicture, resolveAlias, summaryLine, type CrowdLook, type RelayChoice } from './crowd-compose';
 import { qrMatrix } from './qr';
+import { validSignal } from '../crowd/room';
 
 export type CrowdLinkState = 'connecting' | 'open' | 'offline' | 'ended';
 
@@ -64,7 +65,10 @@ export interface CrowdApi {
 
 const STORE = 'rsmps.crowd.';
 const BACKOFF = [1000, 2000, 4000, 8000, 15000];
-const ENDED_CODES: number[] = [CLOSE.unknownRoom, CLOSE.badKey, CLOSE.roomClosed];
+const ENDED_CODES: number[] = [CLOSE.unknownRoom, CLOSE.badKey, CLOSE.roomClosed, CLOSE.kicked];
+/** Phones remembered after they left (by client id), and "came back as" links, at most. */
+const MAX_REMEMBERED = 100;
+const MAX_PENDING = 50;
 
 interface Stored {
   relay: string;
@@ -87,6 +91,10 @@ interface PhoneRec {
   /** Candidates that arrived before the offer was applied. */
   pending: RTCIceCandidateInit[];
   chain: Promise<void>;
+  /** The phone page's id for its tab (same after a reconnect). */
+  client: string;
+  /** Dropped: a negotiation that is still running must stop and close its connection. */
+  dead: boolean;
 }
 
 interface RoomRec {
@@ -105,9 +113,18 @@ interface RoomRec {
   version: number;
   lastLive: string;
   closed: boolean;
+  /** What each drawer (a canvas of a node) drew last, and when: a phone is "live" while some drawer shows it. */
+  drawers: Map<unknown, { at: number; ids: string[] }>;
+  sweep: ReturnType<typeof setInterval> | null;
+  /** client id -> the phone id it has now */
+  clients: Map<string, string>;
+  /** phones that left (network blip): client id -> what they were, for the phone that comes back */
+  memory: Map<string, { status: PhoneStatus; name: string }>;
+  /** old phone id -> the id it came back as (the node's "picked phone" keeps showing the same person) */
+  alias: Map<string, string>;
 }
 
-const wsUrl = (relay: string, room: string, key: string): string => `${relay.replace(/^http/i, 'ws')}/api/rooms/${room}/ws?role=op&key=${key}`;
+const wsUrl = (relay: string, room: string): string => `${relay.replace(/^http/i, 'ws')}/api/rooms/${room}/ws?role=op`;
 
 export class CrowdService implements CrowdApi {
   private rooms = new Map<string, RoomRec>();
@@ -155,7 +172,8 @@ export class CrowdService implements CrowdApi {
     if (have && !have.closed) return true;
     const s = this.load(room);
     if (!s) return false;
-    const rec: RoomRec = { room, relay: s.relay, key: s.key, title: s.title, policy: s.policy, link: 'connecting', error: '', ws: null, attempt: 0, timer: null, phones: new Map(), iceServers: null, version: 0, lastLive: '', closed: false };
+    const rec: RoomRec = { room, relay: s.relay, key: s.key, title: s.title, policy: s.policy, link: 'connecting', error: '', ws: null, attempt: 0, timer: null, phones: new Map(), iceServers: null, version: 0, lastLive: '', closed: false, drawers: new Map(), sweep: null, clients: new Map(), memory: new Map(), alias: new Map() };
+    rec.sweep = setInterval(() => this.applyLive(rec), 1000);
     this.rooms.set(room, rec);
     this.connect(rec);
     this.bump(rec);
@@ -269,13 +287,13 @@ export class CrowdService implements CrowdApi {
     const h = canvas.height;
     const v = this.room(room);
     const phones = v?.phones ?? [];
+    const r = this.rooms.get(room);
+    if (r && look.pick) look = { ...look, pick: resolveAlias(r.alias, look.pick) };
     const ids = v ? drawnIds(look, phones, now) : [];
     // only the phones that are drawn are "on screen" (a node that is not wired or not shown does not call draw)
-    const sig = ids.join(',');
-    const r = this.rooms.get(room);
-    if (r && sig !== r.lastLive) {
-      r.lastLive = sig;
-      this.setLive(room, ids);
+    if (r) {
+      r.drawers.set(canvas, { at: Date.now(), ids });
+      this.applyLive(r);
     }
     if (!v || ids.length === 0) {
       this.drawJoin(ctx, w, h, v, eligible(phones).length > 0 && look.show !== 'qr');
@@ -291,6 +309,17 @@ export class CrowdService implements CrowdApi {
       const pl = placePicture(vid.videoWidth, vid.videoHeight, cells[i], look.fit);
       ctx.drawImage(vid, pl.sx, pl.sy, pl.sw, pl.sh, pl.dx, pl.dy, pl.dw, pl.dh);
     });
+  }
+
+  /** Phones drawn by any node that drew lately are live, the others go back to approved (a node that stopped drawing is not "on screen"). */
+  private applyLive(r: RoomRec): void {
+    const now = Date.now();
+    const ids = liveUnion(r.drawers.values(), now);
+    for (const [k, d] of r.drawers) if (now - d.at > 2000) r.drawers.delete(k);
+    const sig = ids.join(',');
+    if (sig === r.lastLive) return;
+    r.lastLive = sig;
+    this.setLive(r.room, ids);
   }
 
   /** The big join code (good on a big screen): QR on the left, the words on the right; stacked on a tall picture. */
@@ -355,12 +384,15 @@ export class CrowdService implements CrowdApi {
     if (r.closed) return;
     let ws: WebSocket;
     try {
-      ws = new WebSocket(wsUrl(r.relay, r.room, r.key));
+      ws = new WebSocket(wsUrl(r.relay, r.room));
     } catch {
       this.retry(r);
       return;
     }
     r.ws = ws;
+    ws.onopen = () => {
+      if (r.ws === ws) ws.send(JSON.stringify({ t: 'auth', key: r.key } satisfies FromOperator)); // the key is the first message, never part of the URL
+    };
     ws.onmessage = (ev) => {
       const m = typeof ev.data === 'string' ? parseMessage(ev.data) : null;
       if (m) this.onMessage(r, m as unknown as ToOperator);
@@ -369,13 +401,16 @@ export class CrowdService implements CrowdApi {
       if (r.ws !== ws || r.closed) return;
       r.ws = null;
       if (ENDED_CODES.includes(ev.code)) {
+        const elsewhere = ev.code === CLOSE.kicked; // the relay lets one operator in: a newer window took over, this one must not fight for it
         r.link = 'ended';
-        r.error = 'This room has ended. Make a new one.';
+        r.error = elsewhere ? 'This room is open in another window.' : 'This room has ended. Make a new one.';
         this.teardown(r);
-        try {
-          sessionStorage.removeItem(STORE + r.room);
-        } catch {
-          /* ignore */
+        if (!elsewhere) {
+          try {
+            sessionStorage.removeItem(STORE + r.room);
+          } catch {
+            /* ignore */
+          }
         }
         this.bump(r);
         return;
@@ -400,6 +435,9 @@ export class CrowdService implements CrowdApi {
     r.closed = true;
     if (r.timer) clearTimeout(r.timer);
     r.timer = null;
+    if (r.sweep) clearInterval(r.sweep);
+    r.sweep = null;
+    r.drawers.clear();
     const ws = r.ws;
     r.ws = null;
     try {
@@ -422,7 +460,7 @@ export class CrowdService implements CrowdApi {
       if (m.info && typeof m.info.title === 'string' && !r.title) r.title = m.info.title;
       else this.send(r, { t: 'room', info: { title: r.title } });
       const known = new Set(m.phones.map((p) => p.id));
-      for (const id of [...r.phones.keys()]) if (!known.has(id)) this.dropPhone(r, id);
+      for (const id of [...r.phones.keys()]) if (!known.has(id)) this.dropPhone(r, id, false, true);
       const saved = this.load(r.room)?.statuses ?? {};
       for (const p of m.phones) {
         const rec = this.ensurePhone(r, p.id);
@@ -440,17 +478,20 @@ export class CrowdService implements CrowdApi {
       this.setStatus(r, rec, r.policy === 'all' ? 'approved' : 'waiting');
       this.bump(r);
     } else if (m.t === 'left') {
-      this.dropPhone(r, m.id);
+      this.dropPhone(r, m.id, false, true);
     } else if (m.t === 'hello' && 'from' in m) {
-      const rec = this.ensurePhone(r, m.from);
+      const rec = r.phones.get(m.from); // phones are created by `joined` / `welcome` only
+      if (!rec) return;
       rec.name = (m.name || rec.name || 'Phone').slice(0, 24);
+      if (typeof m.client === 'string' && /^[0-9a-f]{16}$/.test(m.client)) this.recognise(r, rec, m.client);
       rec.started = true;
       this.send(r, { t: 'status', to: rec.id, status: rec.status }); // the phone shows it to its owner
       this.bump(r);
     } else if (m.t === 'bye' && 'from' in m) {
       this.dropPhone(r, m.from);
     } else if (m.t === 'signal' && 'from' in m) {
-      const rec = this.ensurePhone(r, m.from);
+      const rec = r.phones.get(m.from);
+      if (!rec || !rec.started || !validSignal(m.data)) return; // no signal from a phone that has not said hello
       rec.chain = rec.chain.then(() => this.onSignal(r, rec, m.data)).catch(() => undefined);
     }
   }
@@ -463,7 +504,7 @@ export class CrowdService implements CrowdApi {
     video.playsInline = true;
     video.autoplay = true;
     this.mount(video);
-    p = { id, name: 'Phone', status: 'waiting', video, pc: null, connected: false, started: false, pending: [], chain: Promise.resolve() };
+    p = { id, name: 'Phone', status: 'waiting', video, pc: null, connected: false, started: false, pending: [], chain: Promise.resolve(), client: '', dead: false };
     r.phones.set(id, p);
     return p;
   }
@@ -480,9 +521,33 @@ export class CrowdService implements CrowdApi {
     this.host.appendChild(video);
   }
 
-  private dropPhone(r: RoomRec, id: string, quiet = false): void {
+  /** A phone that reconnected after a network blip (same client id, new phone id) gets its place back: let in, name, and "One phone" picks. */
+  private recognise(r: RoomRec, rec: PhoneRec, client: string): void {
+    if (rec.client === client) return;
+    rec.client = client;
+    const prevId = r.clients.get(client);
+    r.clients.set(client, rec.id);
+    if (!prevId || prevId === rec.id) return;
+    const prev = r.phones.get(prevId);
+    const was = prev ? { status: prev.status, name: prev.name } : r.memory.get(client);
+    if (prev) this.dropPhone(r, prevId, true); // the relay has not noticed that its socket died yet
+    r.memory.delete(client);
+    r.alias.set(prevId, rec.id);
+    if (r.alias.size > MAX_REMEMBERED) r.alias.delete(r.alias.keys().next().value as string);
+    if (!was) return;
+    if (!rec.started && was.status !== 'waiting') this.setStatus(r, rec, was.status === 'live' ? 'approved' : was.status, true); // live again once a node draws it
+    r.lastLive = '\0'; // re-decide who is live
+  }
+
+  private dropPhone(r: RoomRec, id: string, quiet = false, remember = false): void {
     const p = r.phones.get(id);
     if (!p) return;
+    p.dead = true;
+    p.pending.length = 0;
+    if (remember && p.started && p.client) {
+      r.memory.set(p.client, { status: p.status, name: p.name });
+      if (r.memory.size > MAX_REMEMBERED) r.memory.delete(r.memory.keys().next().value as string);
+    }
     try {
       p.pc?.close();
     } catch {
@@ -511,11 +576,13 @@ export class CrowdService implements CrowdApi {
   private async onSignal(r: RoomRec, p: PhoneRec, data: Signal): Promise<void> {
     if ('candidate' in data) {
       if (p.pc?.remoteDescription && data.candidate) await p.pc.addIceCandidate(data.candidate).catch(() => undefined);
-      else if (data.candidate) p.pending.push(data.candidate);
+      else if (data.candidate && p.pending.length < MAX_PENDING) p.pending.push(data.candidate);
       return;
     }
     if (data.sdp.type !== 'offer') return;
+    p.pending.length = 0;
     if (!r.iceServers) r.iceServers = await this.fetchIce(r);
+    if (p.dead || r.closed) return; // dropped while the relay's ICE servers were being fetched
     try {
       p.pc?.close();
     } catch {
@@ -524,14 +591,29 @@ export class CrowdService implements CrowdApi {
     const pc = new RTCPeerConnection({ iceServers: r.iceServers });
     p.pc = pc;
     p.connected = false;
+    // after every await: stop (and close the connection) when the phone was dropped or a newer offer took over
+    const stale = (): boolean => {
+      if (p.dead || r.closed) {
+        try {
+          pc.close();
+        } catch {
+          /* ignore */
+        }
+        return true;
+      }
+      return p.pc !== pc;
+    };
     pc.ontrack = (ev) => {
+      if (p.dead) return;
       const stream = ev.streams[0] ?? new MediaStream([ev.track]);
       p.video.srcObject = stream;
       void p.video.play().catch(() => undefined);
       p.connected = true;
       this.bump(r);
     };
-    pc.onicecandidate = (ev) => this.send(r, { t: 'signal', to: p.id, data: { candidate: ev.candidate ? ev.candidate.toJSON() : null } });
+    pc.onicecandidate = (ev) => {
+      if (!p.dead) this.send(r, { t: 'signal', to: p.id, data: { candidate: ev.candidate ? ev.candidate.toJSON() : null } });
+    };
     pc.onconnectionstatechange = () => {
       const ok = pc.connectionState === 'connected';
       if (p.pc === pc && p.connected !== ok && (ok || pc.connectionState === 'failed' || pc.connectionState === 'closed' || pc.connectionState === 'disconnected')) {
@@ -540,9 +622,15 @@ export class CrowdService implements CrowdApi {
       }
     };
     await pc.setRemoteDescription(data.sdp);
-    for (const c of p.pending.splice(0)) await pc.addIceCandidate(c).catch(() => undefined);
+    if (stale()) return;
+    for (const c of p.pending.splice(0)) {
+      await pc.addIceCandidate(c).catch(() => undefined);
+      if (stale()) return;
+    }
     const answer = await pc.createAnswer();
+    if (stale()) return;
     await pc.setLocalDescription(answer);
+    if (stale()) return;
     this.send(r, { t: 'signal', to: p.id, data: { sdp: { type: 'answer', sdp: answer.sdp } } });
   }
 

@@ -3,10 +3,11 @@
  * nothing. Who is who (operator / phone id / name) is kept on each socket with serializeAttachment, and the room's own state
  * (key, title, counters) in storage, so the Room (src/crowd/room.ts) can be rebuilt after every wake-up.
  */
+import { AUTH_TIMEOUT_MS } from '../../src/crowd/protocol';
 import { Room, type Peer, type RoomState } from '../../src/crowd/room';
 import type { Env } from './worker';
 
-type Attachment = { role: 'op' } | { role: 'phone'; id: string; name: string };
+type Attachment = { role: 'op' } | { role: 'op-pending' } | { role: 'phone'; id: string; name: string; client?: string };
 
 export class CrowdRoom {
   private room: Room | null = null;
@@ -21,7 +22,8 @@ export class CrowdRoom {
         const a = ws.deserializeAttachment() as Attachment | null;
         if (!a) continue;
         if (a.role === 'op') room.restoreOperator(this.peer(ws));
-        else room.restorePhone(a.id, this.peer(ws), a.name);
+        else if (a.role === 'op-pending') this.awaitKey(room, this.peer(ws));
+        else room.restorePhone(a.id, this.peer(ws), a.name, a.client);
       }
       this.room = room;
     });
@@ -34,6 +36,12 @@ export class CrowdRoom {
       this.peers.set(ws, p);
     }
     return p;
+  }
+
+  /** An operator socket must send {t:'auth', key} soon: wait for it, then close the socket. */
+  private awaitKey(room: Room, peer: Peer): void {
+    room.awaitOperator(peer);
+    setTimeout(() => room.authTimeout(peer), AUTH_TIMEOUT_MS);
   }
 
   private async save(): Promise<void> {
@@ -69,9 +77,8 @@ export class CrowdRoom {
     if (!room || room.expired(now)) {
       peer.close(4404, 'unknown room');
     } else if (url.searchParams.get('role') === 'op') {
-      server.serializeAttachment({ role: 'op' } satisfies Attachment);
-      room.openOperator(url.searchParams.get('key') ?? '', peer, now);
-      await this.save();
+      server.serializeAttachment({ role: 'op-pending' } satisfies Attachment);
+      this.awaitKey(room, peer);
     } else {
       const id = room.openPhone(peer, now);
       if (id) {
@@ -90,12 +97,13 @@ export class CrowdRoom {
     const wasOperator = !room.idOf(peer);
     room.message(peer, message, Date.now());
     if (wasOperator) {
-      await this.save(); // room title / close
+      if (room.isOperator(peer)) ws.serializeAttachment({ role: 'op' } satisfies Attachment); // authenticated
+      await this.save(); // operator arrived / room title / close
       return;
     }
     const id = room.idOf(peer);
     const name = id === undefined ? undefined : room.phoneName(id);
-    if (id !== undefined && name !== undefined) ws.serializeAttachment({ role: 'phone', id, name } satisfies Attachment);
+    if (id !== undefined && name !== undefined) ws.serializeAttachment({ role: 'phone', id, name, client: room.phoneClient(id) } satisfies Attachment);
   }
 
   async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {

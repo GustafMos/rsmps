@@ -118,6 +118,7 @@ export function CrowdPanel({ node }: { node: NodeInstance }) {
       <div className="rs-caps">Audience phones</div>
       {err && <p className="rs-insp__warn" role="alert">{err}</p>}
       {!v && !err && <p className="rs-insp__hint">{busy ? 'Making the room…' : 'No room yet.'}</p>}
+      {v?.link === 'ended' && v.error && <p className="rs-insp__hint" role="status">{v.error}</p>}
       {(!v || v.link === 'ended') && (
         <div className="rs-insp__actions">
           <button className="rs-btn rs-btn--primary rs-crowd__big" disabled={busy} onClick={() => void make()}>{err ? 'Try again' : 'Make a new room'}</button>

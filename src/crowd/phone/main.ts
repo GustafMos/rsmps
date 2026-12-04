@@ -1,11 +1,21 @@
 /** The phone page: join a room, stream the camera to the organiser. Small and dependency-free (only ../protocol and ./logic). */
 import type { FromPhone, PhoneStatus, Signal } from '../protocol';
-import { DEFAULT_TITLE, INTRO, KEEP_OPEN, iceUrl, initialState, parseLocation, qualityParams, reconnectDelay, reduce, statusText, wsUrl, type PhoneEvent, type PhoneState } from './logic';
+import { DEFAULT_TITLE, INTRO, KEEP_OPEN, clientIdOr, iceUrl, initialState, parseLocation, qualityParams, reconnectDelay, reduce, statusText, wsUrl, type PhoneEvent, type PhoneState } from './logic';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const loc = parseLocation(window.location);
 const NAME_KEY = 'crowd.name';
 const CAM_KEY = 'crowd.camera';
+const CLIENT_KEY = 'crowd.client';
+const STARTED_KEY = 'crowd.started.' + loc.room;
+const randomBytes = (n: number) => crypto.getRandomValues(new Uint8Array(n));
+/** This tab's id: the organiser recognises the phone after a reconnect or a page reload, and a removed person stays removed. */
+let client = '';
+try {
+  client = clientIdOr(sessionStorage.getItem(CLIENT_KEY), randomBytes);
+  sessionStorage.setItem(CLIENT_KEY, client);
+} catch { client = clientIdOr(null, randomBytes); }
+const rememberStarted = (on: boolean) => { try { if (on) sessionStorage.setItem(STARTED_KEY, '1'); else sessionStorage.removeItem(STARTED_KEY); } catch { /* private mode */ } };
 
 let state: PhoneState = initialState();
 let ws: WebSocket | null = null;
@@ -29,8 +39,8 @@ function render() {
   if (state.phase === 'stopped') {
     show('stopped');
     $('stoppedMsg').textContent = state.message;
-    // "Join again" only makes sense when the code is still good
-    $('again').hidden = state.message.startsWith('This code') || state.message.startsWith('Something');
+    // "Join again" only makes sense when the code is still good and the person was not sent away
+    $('again').hidden = !state.again;
     return;
   }
   if (state.phase === 'intro') { show('intro'); return; }
@@ -83,7 +93,7 @@ function scheduleReconnect() {
 }
 
 function sendHello() {
-  send({ t: 'hello', name: ($('name') as HTMLInputElement).value.trim().slice(0, 24), camera: stream ? facing : 'none' });
+  send({ t: 'hello', name: ($('name') as HTMLInputElement).value.trim().slice(0, 24), camera: stream ? facing : 'none', client });
 }
 
 // ---- camera ----
@@ -178,6 +188,7 @@ async function start() {
     return;
   }
   started = true;
+  rememberStarted(true); // a reload of this page in this tab goes on by itself: the person already agreed
   dispatch({ type: 'start' });
   void getWake();
   if (ws && ws.readyState === WebSocket.OPEN) { dispatch({ type: 'socket-open' }); sendHello(); void startOffer(); }
@@ -207,6 +218,7 @@ async function switchCamera() {
 
 function teardown() {
   started = false;
+  rememberStarted(false);
   clearTimeout(timer);
   offerGen++;
   closePc();
@@ -268,7 +280,7 @@ async function boot() {
   $('switch').addEventListener('click', () => void switchCamera());
   $('again').addEventListener('click', joinAgain);
   if (!loc.room) {
-    state = { phase: 'stopped', message: 'This code has ended. Scan the code on the screen again.' };
+    state = { phase: 'stopped', message: 'This code has ended. Scan the code on the screen again.', again: false };
     render();
     return;
   }
@@ -282,5 +294,8 @@ async function boot() {
     if (r.ok) { const j = await r.json(); if (Array.isArray(j.iceServers) && j.iceServers.length) iceServers = j.iceServers; }
   } catch { /* keep the fallback */ }
   connect();
+  let again = false;
+  try { again = sessionStorage.getItem(STARTED_KEY) === '1'; } catch { /* ignore */ }
+  if (again && navigator.mediaDevices) void start(); // reloaded while sharing: pick up again
 }
 void boot();
