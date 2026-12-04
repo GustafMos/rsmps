@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { MAX_PANES, backToFront, dot, fitDistance, layoutCounts, layoutPanes, layoutRadius, len, mul, orbitCamera, paneFrame, sub, timing, type FrameFlow, type FrameLayout, type LayoutOptions } from '../../lib/frame-array';
+import { colorSources } from '../../lib/color-source';
 import { pullFrames } from '../../lib/fx-video';
 import { wander } from '../../lib/shake';
 import type { ImageValue, UniformValue } from '../../types';
@@ -17,10 +18,10 @@ import type { ImageValue, UniformValue } from '../../types';
 const PER_PASS = 4;
 
 /** `n` panes in this pass; `first` = nothing has been painted yet, start from the background. */
-function frameArrayWgsl(n: number, first: boolean): string {
+function frameArrayWgsl(n: number, first: boolean, csWgsl: string): string {
   let panes = '';
-  for (let j = 0; j < n; j++) panes += `  acc = paint(acc, t${j}, u.c${j}, u.r${j}, u.u${j}, u.m${j}, o, d0, dx, dy);\n`;
-  return /* wgsl */ `
+  for (let j = 0; j < n; j++) panes += `  acc = paint(acc, t${j}, u.c${j}, u.r${j}, u.u${j}, u.m${j}, o, d0, dx, dy, uv);\n`;
+  return csWgsl + /* wgsl */ `
 // Where a line of sight meets the pane, in pane coordinates (-1..1 both ways). z = 0 when it misses the pane's plane.
 fn meet(o: vec3f, d: vec3f, c: vec3f, r: vec3f, up: vec3f, nrm: vec3f) -> vec3f {
   let den = dot(d, nrm);
@@ -30,7 +31,7 @@ fn meet(o: vec3f, d: vec3f, c: vec3f, r: vec3f, up: vec3f, nrm: vec3f) -> vec3f 
   let h = o + d * t - c;
   return vec3f(dot(h, r), dot(h, up), 1.0);
 }
-fn paint(acc: vec4f, tex: texture_2d<f32>, c: vec3f, r: vec3f, up: vec3f, m: vec4f, o: vec3f, d0: vec3f, dx: vec3f, dy: vec3f) -> vec4f {
+fn paint(acc: vec4f, tex: texture_2d<f32>, c: vec3f, r: vec3f, up: vec3f, m: vec4f, o: vec3f, d0: vec3f, dx: vec3f, dy: vec3f, suv: vec2f) -> vec4f {
   if (m.x <= 0.0) { return acc; }
   let nrm = cross(r, up);
   let q0 = meet(o, d0, c, r, up, nrm);
@@ -64,7 +65,7 @@ fn paint(acc: vec4f, tex: texture_2d<f32>, c: vec3f, r: vec3f, up: vec3f, m: vec
   if (u.border.x > 0.0) {
     let band = (1.0 - abs(q0.xy) - u.border) / foot;
     let on = clamp(0.5 - min(band.x, band.y), 0.0, 1.0);
-    let bc = mix(u.borderColor, u.nowColor, m.z);
+    let bc = mix(borderColor_at(suv), nowColor_at(suv), m.z);
     s = mix(s, vec4f(bc.rgb * bc.a, bc.a), on);
   }
   let k = cover * m.x;
@@ -72,7 +73,7 @@ fn paint(acc: vec4f, tex: texture_2d<f32>, c: vec3f, r: vec3f, up: vec3f, m: vec
   return s * k + acc * (1.0 - s.a * k);
 }
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
-  var acc = ${first ? 'vec4f(u.bg.rgb * u.bg.a, u.bg.a)' : 'textureSampleLevel(acc0, smpNearest, uv, 0.0)'};
+  var acc = ${first ? 'vec4f(background_at(uv).rgb * background_at(uv).a, background_at(uv).a)' : 'textureSampleLevel(acc0, smpNearest, uv, 0.0)'};
   let o = u.camPos;
   // the line of sight through this pixel, and through the pixels to its right and below
   let d0 = u.camFwd + u.camRight * (uv.x * 2.0 - 1.0) + u.camUp * (1.0 - uv.y * 2.0);
@@ -133,10 +134,10 @@ export default defineNode({
     fade: { type: 'number', default: 0.3, min: 0, max: 1, step: 0.01, label: 'Fade with distance', hint: 'Panes far from the camera are fainter.', group: 'Look' },
     dim: { type: 'number', default: 0.3, min: 0, max: 1, step: 0.01, label: 'Dim other panes', hint: 'Darkens every pane except the one showing the present moment, so that one is the brightest.', group: 'Look' },
     border: { type: 'number', default: 0.012, min: 0, max: 0.1, step: 0.001, label: 'Border', hint: 'Width of the frame around each pane, as a share of its height.', group: 'Look' },
-    borderColor: { type: 'color', default: [0.85, 0.88, 0.95, 0.7], label: 'Border color', group: 'Look', visibleIf: (p) => (p.border as number) > 0 },
-    nowColor: { type: 'color', default: [1, 0.85, 0.3, 1], label: 'Present border', hint: 'Border of the pane showing the present moment.', group: 'Look', visibleIf: (p) => (p.border as number) > 0 },
+    borderColor: { type: 'color', default: [0.85, 0.88, 0.95, 0.7], label: 'Border color', perPixel: true, group: 'Look', visibleIf: (p) => (p.border as number) > 0 },
+    nowColor: { type: 'color', default: [1, 0.85, 0.3, 1], label: 'Present border', perPixel: true, hint: 'Border of the pane showing the present moment.', group: 'Look', visibleIf: (p) => (p.border as number) > 0 },
     blend: { type: 'enum', default: 'normal', options: [{ value: 'normal', label: 'Normal' }, { value: 'add', label: 'Add' }], label: 'Blend', hint: 'Add: panes are light on light, like projections on glass.', group: 'Look' },
-    background: { type: 'color', default: [0.03, 0.03, 0.05, 1], label: 'Background', hint: 'Lower its alpha to 0 to put the panes over another picture.', group: 'Look' },
+    background: { type: 'color', default: [0.03, 0.03, 0.05, 1], label: 'Background', perPixel: true, hint: 'Wire a picture to paint it pixel by pixel. Lower its alpha to 0 to put the panes over another picture.', group: 'Look' },
   },
   summary: (p) => `${LAYOUTS.find((l) => l.value === p.layout)?.label ?? p.layout} · ${FLOWS.find((f) => f.value === p.flow)?.label ?? p.flow}`,
   async render(ctx) {
@@ -192,6 +193,7 @@ export default defineNode({
     }
 
     const outAspect = src.width / Math.max(1, src.height);
+    const cs = colorSources(ctx, ['borderColor', 'nowColor', 'background']);
     const common: Record<string, UniformValue> = {
       camPos: cam.pos,
       camFwd: cam.forward,
@@ -199,16 +201,14 @@ export default defineNode({
       camUp: mul(cam.up, cam.tanHalf),
       // the border in pane coordinates, which run -1..1 across the width and across the height
       border: [(2 * p.border) / layout.aspect, 2 * p.border],
-      borderColor: p.borderColor,
-      nowColor: p.nowColor,
       additive: p.blend === 'add',
-      bg: p.background,
+      ...cs.uniforms,
     };
     let acc: ImageValue | null = null;
     for (let i = 0; i < shown.length; i += PER_PASS) {
       const group = shown.slice(i, i + PER_PASS);
       const uniforms: Record<string, UniformValue> = { ...common };
-      const textures: Record<string, ImageValue> = acc ? { acc0: acc } : {};
+      const textures: Record<string, ImageValue | null> = { ...cs.textures, ...(acc ? { acc0: acc } : {}) };
       group.forEach((g, j) => {
         const { right, up, center } = g.pane;
         const depth = far - near > 1e-6 ? (g.dist - near) / (far - near) : 0;
@@ -220,7 +220,7 @@ export default defineNode({
         uniforms[`m${j}`] = [p.opacity * g.pane.fade * (1 - p.fade * depth), 1 - p.dim * (1 - g.now), g.now, 0];
       });
       const prev: ImageValue | null = acc;
-      acc = ctx.gpu.pass({ label: 'frame-array', size: src, textures, uniforms, wgsl: frameArrayWgsl(group.length, !prev) });
+      acc = ctx.gpu.pass({ label: 'frame-array', size: src, textures, uniforms, wgsl: frameArrayWgsl(group.length, !prev, cs.wgsl) });
       if (prev) ctx.gpu.recycle(prev);
     }
     return { image: acc ?? src };

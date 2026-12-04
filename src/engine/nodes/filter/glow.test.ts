@@ -57,3 +57,15 @@ it('size scales with resolution (the halo covers the same part of the picture)',
   const diff = a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0) / a.length;
   expect(diff).toBeLessThan(6);
 });
+
+it('a picture wired into Glow color paints the halo pixel by pixel', async () => {
+  const t = await harness();
+  const src = t.fromFn(64, 64, (x, y) => (Math.hypot(x - 32, y - 32) < 20 ? [255, 255, 255, 255] : [0, 0, 0, 0]));
+  const pic = t.fromFn(64, 64, (x) => (x < 32 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+  const out = await t.run('glow', { from: 'shape', size: 6, colorFrom: 'pick' }, { image: src, color: pic });
+  const px = await t.pixels(out.image as never);
+  const l = px.at(9, 32);
+  const r = px.at(55, 32);
+  expect(l[0]).toBeGreaterThan(l[2] + 20);
+  expect(r[2]).toBeGreaterThan(r[0] + 20);
+});

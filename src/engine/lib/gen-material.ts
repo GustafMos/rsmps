@@ -307,3 +307,30 @@ export function materialRasterGroup(device: GPUDevice, layout: GPUBindGroupLayou
  * transparent). A solid material casts the full shadow.
  */
 export const materialShadowFactor = (m: MaterialValue | null | undefined): number => (m ? Math.min(1, Math.max(0, m.a[3] * (m.model === 'hologram' ? 0.5 : 1))) : 1);
+
+/**
+ * A picture wired into a 3D node's own color wraps the object exactly like the Material node's "Color map" (the model's UVs where it has
+ * them, triplanar where it has none). No Material wired: a plain matte material whose color map is the picture (base color white).
+ * A Material wired that has its own color map keeps it (the Material wins); one without gets the picture as its color map.
+ * No picture: the Material comes back untouched (null stays null).
+ */
+export function withPictureColor(mat: MaterialValue | null, picture: ImageValue | null | undefined): MaterialValue | null {
+  if (!picture) return mat;
+  if (mat) return mat.maps.colorMap ? mat : { ...mat, maps: { ...mat.maps, colorMap: picture } };
+  return {
+    kind: 'material',
+    model: 'lambert',
+    flags: { clay: false, triplanar: true, emission: false, rim: false, sky: false, envAmbient: false },
+    base: [1, 1, 1],
+    a: [0.35, 0, 0, 1],
+    b: [0, 0, 0, 0],
+    c: [0, 0, 0, 0],
+    d: [0.5, 0, 0, 0],
+    e: [3, 0.25, 10, 0],
+    f: [3, 0.12, 1, 0],
+    skyTop: [0.55, 0.7, 0.95],
+    skyHorizon: [0.85, 0.88, 0.92],
+    skyBottom: [0.25, 0.22, 0.2],
+    maps: { colorMap: picture, normalMap: null, roughnessMap: null, emissionMap: null, matcap: null, environment: null, background: null },
+  };
+}

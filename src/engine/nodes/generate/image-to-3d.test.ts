@@ -147,3 +147,18 @@ it('automatic silhouette grid keeps thin lettering on a big canvas, and still fo
   }
   expect(runs).toBe(8);
 });
+
+it('a picture wired into Wall color is shown on the walls', { timeout: 120_000 }, async () => {
+  const t = await H();
+  const art = t.solid(16, 16, [200, 200, 200, 255]);
+  const wall = t.fromFn(32, 32, (x) => (x < 16 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+  const px = await run({ ...front, sides: 'colour', mode: 'extrude', depth: 1.2, rotY: 60 }, { image: art as never, sideColor: wall as never });
+  let red = 0;
+  let blue = 0;
+  for (let i = 0; i < px.data.length; i += 4) {
+    if (px.data[i + 3] < 250) continue;
+    if (px.data[i] > px.data[i + 2] + 60) red++;
+    if (px.data[i + 2] > px.data[i] + 60) blue++;
+  }
+  expect(red + blue).toBeGreaterThan(50);
+});

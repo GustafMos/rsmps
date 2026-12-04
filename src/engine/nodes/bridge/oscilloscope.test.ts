@@ -43,6 +43,16 @@ describe('oscilloscope, sound side', () => {
 });
 
 describe('oscilloscope, picture side', () => {
+  it('a picture wired into Line color paints the line pixel by pixel', async () => {
+    const host = { signal: () => 0 } as unknown as Host;
+    const t = await harness([], host);
+    const pic = t.fromFn(64, 64, (x) => (x < 32 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+    const out = await t.run('oscilloscope', { glow: 0, thickness: 6 }, { size: t.solid(64, 64, [0, 0, 0, 255]), color: pic });
+    const px = await t.pixels(out.image as never);
+    expect(px.at(12, 32).slice(0, 3)).toEqual([255, 0, 0]);
+    expect(px.at(52, 32).slice(0, 3)).toEqual([0, 0, 255]);
+  });
+
   it('draws the line where the wave is and leaves the rest to the background', async () => {
     // a wave that is high on the left half and low on the right half
     const host = { signal: (_id: string, name: string) => (Number(name.slice(1)) < SCOPE_POINTS / 2 ? 0.8 : -0.8) } as unknown as Host;

@@ -48,4 +48,13 @@ describe('pad', () => {
     const out = (await t.run('pad', { left: 2, right: 0, top: 0, bottom: 0 }, { image: t.solid(8, 8, [1, 1, 1, 255], 2) })).image as { width: number };
     expect(out.width).toBe(12);
   });
+
+  it('a picture wired into Color paints the new area pixel by pixel', async () => {
+    const t = await harness();
+    const pic = t.fromFn(32, 8, (x) => (x < 16 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+    const out = await t.pixels((await t.run('pad', { left: 0, right: 0, top: 8, bottom: 0, fill: 'color' }, { image: t.solid(32, 8, [0, 255, 0, 255]), color: pic })).image as never);
+    expect(out.at(4, 2).slice(0, 3)).toEqual([255, 0, 0]);
+    expect(out.at(28, 2).slice(0, 3)).toEqual([0, 0, 255]);
+    expect(out.at(4, 12).slice(0, 3)).toEqual([0, 255, 0]);
+  });
 });

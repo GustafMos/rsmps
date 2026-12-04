@@ -191,3 +191,18 @@ describe('region-overlay', () => {
     expect(sum / 4096).toBeLessThan(8);
   });
 });
+
+describe('region-overlay picture color', () => {
+  it('a picture wired into Color paints the box pixel by pixel', async () => {
+    const t = await setup(ONE);
+    t.registry.register({ id: 'test-draw-rb', title: 'x', category: 'input', description: 'x', inputs: {}, outputs: { image: { type: 'image' } }, params: {}, render: () => ({ image: t.fromFn(64, 64, (x) => (x < 32 ? [255, 0, 0, 255] : [0, 0, 255, 255])) }) });
+    const g = new TestGraph(t, { width: 64, height: 64, lengthMode: 'absolute' });
+    const n = g.add('region-overlay', { style: 'box', lineWidth: 2, showLabel: false });
+    g.wire(g.add('test-draw-list'), 'regions', n, 'regions');
+    g.wire(g.add('test-draw-img'), 'image', n, 'image');
+    g.wire(g.add('test-draw-rb'), 'image', n, 'color');
+    const px = await t.pixels((await g.eval(n, 0)) as ImageValue);
+    expect(px.at(16, 32).slice(0, 3)).toEqual([255, 0, 0]);
+    expect(px.at(48, 32).slice(0, 3)).toEqual([0, 0, 255]);
+  });
+});

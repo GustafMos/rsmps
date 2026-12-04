@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
-import { EDGE_WGSL, premulColor } from '../../lib/util-wgsl';
+import { colorSources } from '../../lib/color-source';
+import { EDGE_WGSL } from '../../lib/util-wgsl';
 
 export default defineNode({
   id: 'pad',
@@ -38,7 +39,7 @@ export default defineNode({
       ],
       label: 'Fill with',
     },
-    color: { type: 'color', default: [0, 0, 0, 1], label: 'Color', visibleIf: (p) => p.fill === 'color' },
+    color: { type: 'color', default: [0, 0, 0, 1], label: 'Color', perPixel: true, hint: 'Wire a picture to paint the new area pixel by pixel.', visibleIf: (p) => p.fill === 'color' },
   },
   summary: (p) => (p.mode === 'aspect' ? `to ${p.ratioW}:${p.ratioH}` : `${p.left}/${p.top}/${p.right}/${p.bottom}`) + ` · ${p.fill}`,
   render(ctx) {
@@ -61,17 +62,20 @@ export default defineNode({
       h = src.height + oy + Math.round(p.bottom);
     }
     if (w === src.width && h === src.height) return { image: src };
+    const cs = colorSources(ctx, ['color']);
     const mode = p.fill === 'clamp' ? 1 : p.fill === 'wrap' ? 2 : p.fill === 'mirror' ? 3 : 0;
     const image = ctx.gpu.pass({
       label: 'pad',
       size: { width: w, height: h, unit: src.unit },
-      textures: { src },
-      uniforms: { off: [ox, oy], mode, col: p.fill === 'color' ? premulColor(p.color) : [0, 0, 0, 0] },
-      wgsl: /* wgsl */ `
+      textures: { src, ...cs.textures },
+      uniforms: { ...cs.uniforms, off: [ox, oy], mode, useCol: p.fill === 'color' },
+      wgsl: cs.wgsl + /* wgsl */ `
 ${EDGE_WGSL}
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let c = edgeFetch(src, vec2i(floor(px)) - vec2i(u.off), i32(u.mode));
-  return c + u.col * (1.0 - c.a);
+  var fill = vec4f(0.0);
+  if (u.useCol > 0.5) { let k = color_at(uv); fill = vec4f(k.rgb * k.a, k.a); }
+  return c + fill * (1.0 - c.a);
 }`,
     });
     return { image };

@@ -271,3 +271,32 @@ describe('palette-lock', () => {
     expect((await t.pixels(o.image as ImageValue)).at(3, 3)[3]).toBe(255);
   });
 });
+
+describe('pictures wired into color settings', () => {
+  const split = (t: Harness) => t.fromFn(64, 64, (x) => (x < 32 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+
+  it('pixel-outline: a picture wired into Color paints the outline pixel by pixel', async () => {
+    const t = await harness();
+    const src = t.fromFn(64, 64, (x, y) => (x >= 10 && x < 54 && y >= 20 && y < 44 ? [255, 255, 255, 255] : CLEAR));
+    const px = await t.pixels((await t.run('pixel-outline', { width: 1, colorMode: 'fixed' }, { image: src, color: split(t) })).image as ImageValue);
+    expect(px.at(9, 30).slice(0, 3)).toEqual([255, 0, 0]);
+    expect(px.at(54, 30).slice(0, 3)).toEqual([0, 0, 255]);
+  });
+
+  it('sprite-shadow: a picture wired into Color paints the shadow pixel by pixel', async () => {
+    const t = await harness();
+    const src = t.fromFn(64, 64, (x, y) => (x >= 4 && x < 24 && y < 10 || x >= 40 && x < 60 && y < 10 ? [255, 255, 255, 255] : CLEAR));
+    const out = await t.run('sprite-shadow', { mode: 'drop', offset: [0, 12], opacity: 1, pattern: 'solid' }, { image: src, color: split(t) });
+    const px = await t.pixels(out.image as ImageValue);
+    expect(px.at(10, 16).slice(0, 3)).toEqual([255, 0, 0]);
+    expect(px.at(50, 16).slice(0, 3)).toEqual([0, 0, 255]);
+  });
+
+  it('palette-lock: a picture wired into Marker color paints the marks pixel by pixel', async () => {
+    const t = await harness();
+    const out = await t.run('palette-lock', { mode: 'highlight' }, { image: t.solid(64, 64, [1, 2, 3, 255]), marker: split(t) });
+    const px = await t.pixels(out.image as ImageValue);
+    expect(px.at(5, 5).slice(0, 3)).toEqual([255, 0, 0]);
+    expect(px.at(60, 5).slice(0, 3)).toEqual([0, 0, 255]);
+  });
+});

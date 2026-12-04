@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { colorSources } from '../../lib/color-source';
 
 /**
  * EXEMPLAR — animated generator. Shows: optional size reference input, canvas fallback,
@@ -18,27 +19,28 @@ export default defineNode({
     octaves: { type: 'number', default: 4, min: 1, max: 8, integer: true, label: 'Detail' },
     evolution: { type: 'number', default: 0, min: 0, max: 16, step: 0.1, label: 'Evolution per loop', hint: '0 = still.' },
     seed: { type: 'number', default: 1, min: 0, max: 9999, integer: true, label: 'Seed' },
-    colorA: { type: 'color', default: [0, 0, 0, 1], label: 'Color A' },
-    colorB: { type: 'color', default: [1, 1, 1, 1], label: 'Color B' },
+    colorA: { type: 'color', default: [0, 0, 0, 1], label: 'Color A', perPixel: true },
+    colorB: { type: 'color', default: [1, 1, 1, 1], label: 'Color B', perPixel: true },
   },
   render(ctx) {
     const p = ctx.params;
     const size = ctx.in.size ?? ctx.canvas;
     const animated = p.evolution > 0;
     const phase = animated ? ctx.time.phase : 0; // touch the clock only when needed → stays cached when still
+    const cs = colorSources(ctx, ['colorA', 'colorB']);
     const image = ctx.gpu.pass({
       label: 'noise',
       size,
+      textures: cs.textures,
       uniforms: {
+        ...cs.uniforms,
         scale: Math.max(1, p.scale),
         octaves: p.octaves,
         phase,
         evolution: p.evolution,
         seed: p.seed,
-        a: p.colorA,
-        b: p.colorB,
       },
-      wgsl: /* wgsl */ `
+      wgsl: cs.wgsl + /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   var p = px / u.scale + vec2f(u.seed * 17.31, u.seed * 5.77);
   var sum = 0.0; var amp = 0.5; var norm = 0.0;
@@ -47,7 +49,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     norm += amp; amp *= 0.5; p = p * 2.0 + 19.19;
   }
   let t = sum / norm;
-  return premul(mix(u.a, u.b, t));
+  return premul(mix(colorA_at(uv), colorB_at(uv), t));
 }`,
     });
     return { image };

@@ -28,3 +28,16 @@ it('thickness scales with resolution', async () => {
   const t = await harness();
   expect(await resolutionDiff(t, 'edge-detect', { thickness: 1 }, scalable)).toBeLessThan(10);
 });
+
+it('a picture wired into Line color paints each line with the picture under it', async () => {
+  const t = await harness();
+  const src = t.fromFn(64, 32, (x) => (x >= 6 && x < 14) || (x >= 50 && x < 58) ? [255, 255, 255, 255] : [0, 0, 0, 255]);
+  const pic = t.fromFn(32, 32, (x) => (x < 16 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+  const px = await t.pixels((await t.run('edge-detect', { look: 'on-black', strength: 4 }, { image: src, color: pic })).image as never);
+  const left = px.at(6, 16);
+  const right = px.at(57, 16);
+  expect(left[0]).toBeGreaterThan(150);
+  expect(left[2]).toBeLessThan(40);
+  expect(right[2]).toBeGreaterThan(150);
+  expect(right[0]).toBeLessThan(40);
+});

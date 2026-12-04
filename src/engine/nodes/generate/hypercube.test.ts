@@ -98,3 +98,12 @@ describe('hypercube', () => {
     expect(sum / (64 * 48 * 3)).toBeLessThan(4);
   });
 });
+
+it('a picture wired into Background paints the background pixel by pixel', async () => {
+  const t = await harness();
+  const pic = t.fromFn(64, 64, (x) => (x < 32 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+  const out = await t.run('hypercube', { scale: 0.2 }, { size: t.solid(64, 64, [0, 0, 0, 255]), background: pic });
+  const px = await t.pixels(out.image as never);
+  expect(px.at(3, 32).slice(0, 3)).toEqual([255, 0, 0]);
+  expect(px.at(60, 32).slice(0, 3)).toEqual([0, 0, 255]);
+});

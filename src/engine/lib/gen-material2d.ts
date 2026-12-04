@@ -50,12 +50,23 @@ export function lightDir2d(angleDeg: number, heightDeg: number): [number, number
 }
 
 
+/** Which color settings read a wired picture, and the `colorSources` WGSL that defines `lightColor_at`, `fillColor_at` and `shadowColor_at`. */
+export interface Material2dColors {
+  wgsl: string;
+  key: boolean;
+  fill: boolean;
+}
+
 /** The Material 2D pass shader. `m` fixes the model and the wired pictures; `s` says which helper pictures exist. */
-export function material2dWgsl(m: MaterialValue, s: Material2dStructure): string {
+export function material2dWgsl(m: MaterialValue, s: Material2dStructure, colors: Material2dColors): string {
   const wire = m.model === 'wire';
+  // a wired picture: the light color is read per pixel (times the intensity); unwired it is the premultiplied uniform, exactly as before
+  const keyRgb = colors.key ? '(lightColor_at(uv).rgb * u.keyI)' : 'u.keyCol.rgb';
+  const fillRgb = colors.fill ? '(fillColor_at(uv).rgb * u.fillCol.a)' : 'u.fillCol.rgb';
   return /* wgsl */ `
 ${materialWgsl(m, { lightArgs: true })}
 ${surfaceWgsl(s)}
+${colors.wgsl}
 
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let c = textureSampleLevel(src, smp, uv, 0.0);
@@ -80,10 +91,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     // the light's own contribution (lit minus unlit) is tinted and scaled; the fill light adds a second one
     let away = normalize(vec3f(0.0, 0.001, 1.0));
     let amb = matShadeL(base, nW, rd, 1.0, 1.0, pl, nl, uv, away, u.ambient);
-    rgb = amb.rgb + (res.rgb - amb.rgb) * u.keyCol.rgb;
+    rgb = amb.rgb + (res.rgb - amb.rgb) * ${keyRgb};
     if (u.fillCol.a > 0.0) {
       let fl = matShadeL(base, nW, rd, 1.0, 1.0, pl, nl, uv, u.fillL, u.ambient);
-      rgb += (fl.rgb - amb.rgb) * u.fillCol.rgb;
+      rgb += (fl.rgb - amb.rgb) * ${fillRgb};
     }
   }
   var alpha = a0 * res.a;
@@ -100,8 +111,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       let o = u.shadowOff + vec2f(cos(ang), sin(ang)) * rr;
       sa += textureSampleLevel(src, smp, uv - o / u.size, 0.0).a;
     }
-    sa = sa / 12.0 * u.shadowAmt * u.shadowCol.a;
-    obj = obj + vec4f(u.shadowCol.rgb * sa, sa) * (1.0 - obj.a);
+    let shc = shadowColor_at(uv);
+    sa = sa / 12.0 * u.shadowAmt * shc.a;
+    obj = obj + vec4f(shc.rgb * sa, sa) * (1.0 - obj.a);
   }
   return obj;
 }

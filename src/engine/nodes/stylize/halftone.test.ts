@@ -32,3 +32,11 @@ it('dot size follows resolution', async () => {
   const t = await harness();
   expect(await resolutionDiff(t, 'halftone', { dotSize: 8 }, () => () => [128, 128, 128, 255])).toBeLessThan(25);
 });
+
+it('a picture wired into Paper colors the paper pixel by pixel', async () => {
+  const t = await harness();
+  const pic = t.fromFn(64, 64, (x) => (x < 32 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+  const px = await t.pixels((await t.run('halftone', { dotSize: 8 }, { image: t.solid(64, 64, [255, 255, 255, 255]), paper: pic })).image as never);
+  expect(px.at(3, 3).slice(0, 3)).toEqual([255, 0, 0]);
+  expect(px.at(60, 3).slice(0, 3)).toEqual([0, 0, 255]);
+});

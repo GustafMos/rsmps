@@ -19,3 +19,12 @@ it('keeps brightness when asked and preserves alpha', async () => {
   const clear = await t.pixels((await t.run('tint', {}, { image: t.solid(4, 4, [0, 0, 0, 0]) })).image as never);
   expect(clear.at(1, 1)[3]).toBe(0);
 });
+
+it('a picture wired into Color tints each pixel with the picture under it', async () => {
+  const t = await harness();
+  const pic = t.fromFn(32, 32, (x) => (x < 16 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+  const out = await t.run('tint', { amount: 1, preserveLuma: false }, { image: t.solid(32, 32, [128, 128, 128, 255]), color: pic });
+  const px = await t.pixels(out.image as never);
+  expect(px.at(4, 16).slice(0, 3)).toEqual([255, 0, 0]);
+  expect(px.at(28, 16).slice(0, 3)).toEqual([0, 0, 255]);
+});

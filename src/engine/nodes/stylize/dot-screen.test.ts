@@ -31,3 +31,11 @@ it('keeps transparency and the dot grid follows resolution', async () => {
   expect((await t.pixels((await t.run('dot-screen', {}, { image: t.solid(8, 8, [0, 0, 0, 0]) })).image as never)).at(2, 2)[3]).toBe(0);
   expect(await resolutionDiff(t, 'dot-screen', { spacing: 8 }, () => () => [200, 200, 200, 255])).toBeLessThan(25);
 });
+
+it('a picture wired into Screen colors the background pixel by pixel', async () => {
+  const t = await harness();
+  const pic = t.fromFn(64, 64, (x) => (x < 32 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+  const px = await t.pixels((await t.run('dot-screen', { glow: 0 }, { image: t.solid(64, 64, [0, 0, 0, 255]), background: pic })).image as never);
+  expect(px.at(2, 32)[0]).toBeGreaterThan(240);
+  expect(px.at(61, 32)[2]).toBeGreaterThan(240);
+});

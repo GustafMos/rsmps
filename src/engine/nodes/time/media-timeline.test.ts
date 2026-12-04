@@ -468,3 +468,14 @@ describe('media-timeline sound', () => {
     expect(pitchHz(r.left, SR, Math.round(1.2 * SR))).toBeGreaterThan(900); // the 1000 Hz wire, not the 440 Hz one
   });
 });
+
+describe('media-timeline background picture', () => {
+  it('a picture wired into Background is painted pixel by pixel', async () => {
+    const t = await harness();
+    const pic = t.fromFn(32, 32, (x) => (x < 16 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+    const out = await t.run('media-timeline', {}, { background: pic } as never, { project: { width: 32, height: 32, fps: 10, duration: 1, loop: true } });
+    const px = await t.pixels(out.image as never);
+    expect(px.at(4, 16).slice(0, 3)).toEqual([255, 0, 0]);
+    expect(px.at(28, 16).slice(0, 3)).toEqual([0, 0, 255]);
+  });
+});

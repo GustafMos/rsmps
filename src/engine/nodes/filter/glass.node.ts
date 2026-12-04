@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { wander } from '../../lib/shake';
+import { colorSources } from '../../lib/color-source';
 
 /**
  * Glass: a solid piece of glass held in front of the picture, drawn by following light through it.
@@ -204,7 +205,7 @@ fn shade(px: vec2f) -> vec4f {
   let r = unpremul(textureSampleLevel(src, smp, through(p, rd, n, u.ior - u.disp, aspect), 0.0));
   let g = unpremul(textureSampleLevel(src, smp, through(p, rd, n, u.ior, aspect), 0.0));
   let b = unpremul(textureSampleLevel(src, smp, through(p, rd, n, u.ior + u.disp, aspect), 0.0));
-  var col = vec3f(r.r, g.g, b.b) * u.tint.rgb;
+  var col = vec3f(r.r, g.g, b.b) * tint_at(uv).rgb;
   // mirror: more at grazing angles; it shows the picture as if it surrounded the glass
   let cosi = clamp(dot(-rd, n), 0.0, 1.0);
   let f0 = pow((u.ior - 1.0) / (u.ior + 1.0), 2.0);
@@ -271,7 +272,7 @@ export default defineNode({
     mirror: { type: 'number', default: 1, min: 0, max: 4, step: 0.01, label: 'Reflection', group: 'Glass' },
     glint: { type: 'number', default: 0.5, min: 0, max: 3, step: 0.01, label: 'Glint', group: 'Glass' },
     frost: { type: 'number', default: 0, min: 0, max: 1, step: 0.005, label: 'Frosted', group: 'Glass' },
-    tint: { type: 'color', default: [1, 1, 1, 1], label: 'Glass color', group: 'Glass' },
+    tint: { type: 'color', default: [1, 1, 1, 1], label: 'Glass color', group: 'Glass', perPixel: true },
     quality: {
       type: 'enum',
       default: 'smooth',
@@ -306,11 +307,13 @@ export default defineNode({
     const aspect = src.width / src.height;
     const pos = p.position as number[];
     const scale = Math.max(0.02, p.size);
+    const cs = colorSources(ctx, ['tint']);
     const image = ctx.gpu.pass({
       label: 'glass',
       size: src,
-      textures: { src },
+      textures: { src, ...cs.textures },
       uniforms: {
+        ...cs.uniforms,
         shape: GLASS_SHAPES[p.shape as string]?.id ?? 0,
         scale,
         pos: [(pos[0] - 0.5) * 2 * aspect + p.drift * 2 * w(4), -(pos[1] - 0.5) * 2 + p.drift * 2 * w(5), 0],
@@ -331,9 +334,8 @@ export default defineNode({
         mirror: p.mirror,
         glint: p.glint,
         frost: p.frost * 0.6,
-        tint: p.tint,
       },
-      wgsl: WGSL,
+      wgsl: cs.wgsl + WGSL,
     });
     return { image };
   },
