@@ -109,6 +109,15 @@ it('every bevelled shape still renders, and bevel 0 differs from bevel 0.3', asy
   }
 });
 
+it('plane: a flat square seen from above at an angle is solid in the middle and clear far outside', async () => {
+  for (const rotX of [50, -50]) {
+    const px = await draw({ shape: 'plane', rotX, rotY: 0 });
+    expect(alphaAt(px, 32, 32), `rotX ${rotX}`).toBe(255);
+    expect(alphaAt(px, 2, 2), `rotX ${rotX}`).toBe(0);
+    expect(alphaAt(px, 61, 61), `rotX ${rotX}`).toBe(0);
+  }
+});
+
 it('a picture wired into Color wraps the object: red on its left, blue on its right', async () => {
   const t = await H();
   const pic = t.fromFn(32, 32, (x) => (x < 16 ? [255, 0, 0, 255] : [0, 0, 255, 255]));

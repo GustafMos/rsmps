@@ -56,6 +56,7 @@ export function normalizeBodies(raw: unknown): BodySpec[] {
       bounce: num(o.bounce, 0.5, 0, 1.5),
       friction: num(o.friction, 0.6, 0, 5),
       kind,
+      ...(o.sinks === true ? { sinks: true } : {}),
     } satisfies BodySpec;
   });
 }
@@ -73,6 +74,10 @@ export class SimRun {
   readonly frames: Float64Array[] = [];
   /** the impact (how hard anything hit) during frame k */
   readonly impact: number[] = [];
+  /** per body: the frame it first touched the water, how fast, and where (undefined = not yet) */
+  private touch: ({ frame: number; speed: number; at: [number, number] } | undefined)[];
+  /** share of each body under water at frame k (same layout as `frames`, one number per body) */
+  private readonly wetFrames: Float32Array[] = [];
   private world: PhysWorld | null;
   private prevPushNow = 0;
   private chain: Promise<unknown> = Promise.resolve();
@@ -84,6 +89,7 @@ export class SimRun {
     backend: PhysBackend,
     private pushBody: number,
   ) {
+    this.touch = bodies.map(() => undefined);
     this.world = backend.create(bodies, spec);
     this.record(0);
   }
@@ -95,10 +101,14 @@ export class SimRun {
   private record(impact: number): void {
     const states = this.world ? this.world.read() : [];
     const f = new Float64Array(this.bodies.length * SLOT);
+    const wet = new Float32Array(this.bodies.length);
     states.forEach((s, i) => {
+      wet[i] = s.wet ?? 0;
+      if (s.entry && !this.touch[i]) this.touch[i] = { frame: this.frames.length, speed: s.entry.speed, at: s.entry.at };
       f.set([s.pos[0], s.pos[1], s.pos[2], s.quat[0], s.quat[1], s.quat[2], s.quat[3], s.asleep ? 1 : 0], i * SLOT);
     });
     this.frames.push(f);
+    this.wetFrames.push(wet);
     this.impact.push(impact);
   }
 
@@ -127,6 +137,19 @@ export class SimRun {
     if (!f || i < 0 || i >= this.bodies.length) return null;
     const o = i * SLOT;
     return { pos: [f[o], f[o + 1], f[o + 2]], rot: eulerFromQuat([f[o + 3], f[o + 4], f[o + 5], f[o + 6]]), asleep: f[o + 7] === 1 };
+  }
+
+  /** The splash of body `i` at frame `k`: seconds since it first touched the water (null before / never), 0..1 strength, and where. */
+  splash(k: number, i: number): { t: number | null; strength: number; at: [number, number] } {
+    const tc = this.touch[i];
+    const kk = Math.max(0, Math.min(this.frontier, k));
+    if (!tc || tc.frame > kk) return { t: null, strength: 0, at: [0, 0] };
+    return { t: (kk - tc.frame) / Math.max(1, this.spec.fps), strength: Math.min(1, Math.max(0.2, tc.speed / 9)), at: tc.at };
+  }
+
+  /** Share (0..1) of body `i` under water at frame `k`. */
+  wet(k: number, i: number): number {
+    return this.wetFrames[Math.max(0, Math.min(this.frontier, k))]?.[i] ?? 0;
   }
 
   /** How many falling (or moved) bodies are awake at frame `k`. */

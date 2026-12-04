@@ -1170,6 +1170,16 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
             sigs.push(`camera=${valueSig(cam, '')}`);
             if (tvPorts.has(motion.port)) tvPorts.add('camera');
           }
+          // The water travels the same way: a Physics node that got Water passes it on, with this body's splash, and a node that has a
+          // Water input of its own (not wired) draws itself in it.
+          const wat = mv.water;
+          const watDef = (def.inputs as Record<string, { type: string; multi?: boolean }>).water;
+          if (wat && typeof wat === 'object' && wat.kind === 'water' && watDef?.type === 'water' && !watDef.multi && !edges.some((e) => e.to.port === 'water')) {
+            const v = mv.splash ? { ...wat, splash: mv.splash } : wat;
+            inputs.water = v;
+            sigs.push(`water=${valueSig(v, '')}`);
+            if (tvPorts.has(motion.port)) tvPorts.add('water');
+          }
         }
       }
 

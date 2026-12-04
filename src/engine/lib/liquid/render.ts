@@ -1,0 +1,630 @@
+/**
+ * Liquid 3D rendering: screen-space liquid. The particles become a smooth surface in six small steps, all at a "work" size (the output
+ * scaled down to at most 1024 on the long side), then one shading pass at the output size.
+ *
+ *   1. DEPTH  (raster, a real pipeline, one instanced quad per particle): every particle is a sphere impostor. The fragment shader casts the
+ *             pixel's ray (the very same `makeRay` as 3D Object, so every camera type lines up) against the sphere and writes the distance
+ *             along the ray, with a depth buffer so that the nearest surface wins. rgba32float: t - base.
+ *   2. THICKNESS (raster, additive blend): the same quads add the length of the ray inside a slightly bigger soft sphere.
+ *   3. SMOOTH (compute, f32): a bilateral blur of the depth, two rounds of horizontal + vertical, with a width that follows the on-screen
+ *             size of a particle (so near and far liquid are smoothed alike) and a range term that keeps separate layers apart.
+ *             The coverage is blurred too: the silhouette becomes the 0.5 contour of it, which merges neighbouring balls into one blob.
+ *   4. NORMALS (compute): surface positions rebuilt from the smoothed depth along each pixel's ray, normal from the nearer neighbours.
+ *   5. SHADE  (full-screen pass at output size, WGSL like the other nodes): reflection of the sky (Fresnel), colour that deepens with the
+ *             thickness, sun glint, glow for lava. Premultiplied rgba on a transparent background.
+ *   6. DEPTH OUTPUT: the distance along the ray in the encoding of 3D Object (r = g = b = distance, a = 1 on the liquid).
+ *
+ * The blur steps are compute shaders because f32 matters: depth stored in half floats is too coarse for normals (see ENGINE.md GPU notes).
+ */
+import { cameraBasis } from '../gen-camera';
+import { cameraUniforms, FRAME_WGSL, RAY_WGSL } from '../gen-3d';
+import type { CameraValue, ImageValue, NodeGpu, UniformValue } from '../../types';
+
+export type Rgb = [number, number, number];
+
+export interface LiquidLook {
+  /** Colour of thin liquid and of what lights it (sRGB 0..1). */
+  color: Rgb;
+  /** Colour of thick liquid (sRGB 0..1). */
+  deep: Rgb;
+  /** Absorption: how quickly thickness turns the liquid from `color` to `deep` and opaque (per scene unit of thickness). */
+  density: number;
+  /** Opacity of the thinnest liquid (0..1). */
+  minOpacity: number;
+  /** Strength of the sky reflection (1 = water). */
+  reflect: number;
+  /** Strength of the sun glint. */
+  glint: number;
+  /** Sharpness of the glint (higher = a smaller, harder highlight). */
+  gloss: number;
+  /** Self-lit (lava): 0 = not. */
+  glow: number;
+}
+
+export const LIQUID_LOOKS: Record<string, LiquidLook> = {
+  water: { color: [0.32, 0.68, 0.9], deep: [0.03, 0.26, 0.5], density: 1.6, minOpacity: 0.5, reflect: 1.3, glint: 1, gloss: 260, glow: 0 },
+  honey: { color: [1.0, 0.7, 0.14], deep: [0.62, 0.26, 0.02], density: 3.5, minOpacity: 0.86, reflect: 0.7, glint: 1.1, gloss: 120, glow: 0 },
+  slime: { color: [0.55, 0.95, 0.25], deep: [0.1, 0.55, 0.1], density: 4, minOpacity: 0.92, reflect: 0.55, glint: 0.9, gloss: 70, glow: 0 },
+  lava: { color: [1.0, 0.5, 0.08], deep: [0.55, 0.06, 0.02], density: 5, minOpacity: 0.98, reflect: 0.08, glint: 0.2, gloss: 30, glow: 1 },
+  milk: { color: [0.97, 0.96, 0.92], deep: [0.8, 0.8, 0.78], density: 6, minOpacity: 0.96, reflect: 0.6, glint: 0.8, gloss: 150, glow: 0 },
+};
+
+const FRAME_BYTES = 128;
+/** Rounds of wide blur (each a horizontal and a vertical dispatch). */
+const ROUNDS = 3;
+
+/** The frame struct shared by every shader here: the camera as in object-3d, plus what a stage needs. */
+const FRAME_WGSL_STRUCT = /* wgsl */ `
+struct Frame {
+  camPos: vec3f, proj: f32,
+  camRight: vec3f, fovTan: f32,
+  camUp: vec3f, fovRad: f32,
+  camFwd: vec3f, orthoHalf: f32,
+  shift: vec2f, size: vec2f,
+  radius: f32, base: f32, far: f32, thickMul: f32,
+  pixK: f32, thickNorm: f32, first: f32, sigK: f32,
+  dir: vec2f, sigFix: f32, pad1: f32,
+};
+@group(0) @binding(0) var<uniform> u: Frame;
+const PI = 3.14159265358979;
+const TAU = 6.28318530717959;
+`;
+
+const RASTER_WGSL = /* wgsl */ `${FRAME_WGSL_STRUCT}
+@group(0) @binding(1) var<storage, read> P: array<vec4f>;
+${RAY_WGSL}
+
+struct VOut {
+  @builtin(position) pos: vec4f,
+  @location(0) @interpolate(flat) c: vec3f,
+};
+
+// the particle's centre and radius in normalised device coordinates (the inverse of makeRay), x = -2 when it is not visible
+fn projectSphere(c: vec3f, R: f32, ndc: ptr<function, vec2f>, rn: ptr<function, vec2f>) -> bool {
+  let v = c - u.camPos;
+  let x = dot(v, u.camRight);
+  let y = dot(v, u.camUp);
+  let z = dot(v, u.camFwd);
+  let L = max(length(v), 1e-5);
+  let short = min(u.size.x, u.size.y);
+  let k = vec2f(short / u.size.x, short / u.size.y);
+  let proj = i32(u.proj);
+  if (proj <= 2) {
+    var uf = vec2f(0.0);
+    var rr = 0.0;
+    if (proj == 0) {
+      uf = vec2f(x, y) / u.orthoHalf;
+      rr = R / u.orthoHalf;
+    } else if (proj == 1) {
+      if (z < 0.05) { return false; }
+      uf = vec2f(x, y) / (z * u.fovTan);
+      rr = R / (z * u.fovTan);
+    } else {
+      let th = acos(clamp(z / L, -1.0, 1.0));
+      let xy = vec2f(x, y);
+      let dl = length(xy);
+      uf = select(vec2f(0.0), xy / dl, dl > 1e-6) * th / (u.fovRad * 0.5);
+      rr = R / L / (u.fovRad * 0.5);
+      if (length(uf) > 1.0 + rr) { return false; }
+    }
+    *ndc = (uf + u.shift * 2.0) * k;
+    *rn = vec2f(rr) * k;
+    return true;
+  }
+  let lon = atan2(x, z);
+  var ff = vec2f(lon / PI, 0.0);
+  var rn2 = vec2f(R / L / PI, 0.0);
+  if (proj == 3) {
+    ff.y = asin(clamp(y / L, -1.0, 1.0)) / (PI * 0.5);
+    rn2.y = R / L / (PI * 0.5);
+  } else {
+    let hyp = max(length(vec2f(x, z)), 1e-5);
+    let tn = tan(clamp(u.fovRad * 0.5, 0.01, 1.5));
+    ff.y = (y / hyp) / tn;
+    rn2.y = R / hyp / tn;
+  }
+  *ndc = ff + u.shift * 2.0 * k;
+  *rn = rn2;
+  return true;
+}
+
+@vertex
+fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VOut {
+  var corners = array<vec2f, 6>(vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, 1.0));
+  var o: VOut;
+  let c = P[ii].xyz;
+  var ndc = vec2f(0.0);
+  var rn = vec2f(0.0);
+  if (!projectSphere(c, u.radius * u.thickMul, &ndc, &rn)) {
+    o.pos = vec4f(2.0, 2.0, 2.0, 1.0);
+    o.c = c;
+    return o;
+  }
+  let q = corners[vi];
+  o.pos = vec4f(ndc + q * (rn * 1.15 + vec2f(2.0) / u.size), 0.5, 1.0);
+  o.c = c;
+  return o;
+}
+
+fn pixelRay(px: vec2f, ro: ptr<function, vec3f>, rd: ptr<function, vec3f>) -> bool {
+  let short = min(u.size.x, u.size.y);
+  let cc = u.size * 0.5;
+  let p = vec2f(px.x - cc.x, -(px.y - cc.y));
+  let uf = p / (short * 0.5) - u.shift * 2.0;
+  let ff = vec2f(p.x / cc.x, p.y / cc.y) - vec2f(u.shift.x * 2.0 * short / u.size.x, u.shift.y * 2.0 * short / u.size.y);
+  return makeRay(uf, ff, ro, rd);
+}
+
+struct FOut {
+  @location(0) col: vec4f,
+  @builtin(frag_depth) depth: f32,
+};
+
+@fragment
+fn fsDepth(in: VOut) -> FOut {
+  var ro = vec3f(0.0);
+  var rd = vec3f(0.0, 0.0, 1.0);
+  var o: FOut;
+  if (!pixelRay(in.pos.xy, &ro, &rd)) { discard; }
+  let R = u.radius;
+  let oc = in.c - ro;
+  let tca = dot(oc, rd);
+  let d2 = dot(oc, oc) - tca * tca;
+  if (d2 >= R * R) { discard; }
+  let t = tca - sqrt(R * R - d2);
+  if (t < 0.001) { discard; }
+  o.col = vec4f(t - u.base, 0.0, 0.0, 1.0);
+  o.depth = clamp(t / u.far, 0.0, 1.0);
+  return o;
+}
+
+@fragment
+fn fsThick(in: VOut) -> @location(0) vec4f {
+  var ro = vec3f(0.0);
+  var rd = vec3f(0.0, 0.0, 1.0);
+  if (!pixelRay(in.pos.xy, &ro, &rd)) { discard; }
+  let R = u.radius * u.thickMul;
+  let oc = in.c - ro;
+  let tca = dot(oc, rd);
+  let d2 = dot(oc, oc) - tca * tca;
+  if (d2 >= R * R || tca < 0.0) { discard; }
+  let q = 1.0 - d2 / (R * R);
+  return vec4f(2.0 * R * q * sqrt(q) * u.thickNorm, 0.0, 0.0, 0.0);
+}
+`;
+
+/** Bilateral blur of the depth, one direction per dispatch. First dispatch reads the raster results (A depth, B thickness). */
+const BLUR_WGSL = /* wgsl */ `${FRAME_WGSL_STRUCT}
+@group(0) @binding(1) var A: texture_2d<f32>;
+@group(0) @binding(2) var B: texture_2d<f32>;
+@group(0) @binding(3) var O: texture_storage_2d<rgba32float, write>;
+${RAY_WGSL}
+${FRAME_WGSL}
+
+// (depth - base, thickness, has depth, coverage)
+fn tap(q: vec2i) -> vec4f {
+  if (u.first > 0.5) {
+    let d = textureLoad(A, q, 0);
+    let th = textureLoad(B, q, 0).r;
+    return vec4f(d.r, th, select(0.0, 1.0, d.a > 0.5), select(0.0, 1.0, d.a > 0.5));
+  }
+  return textureLoad(A, q, 0);
+}
+
+@compute @workgroup_size(8, 8)
+fn main(@builtin(global_invocation_id) gid: vec3u) {
+  let dims = vec2i(u.size);
+  if (i32(gid.x) >= dims.x || i32(gid.y) >= dims.y) { return; }
+  let p = vec2i(gid.xy);
+  let c = tap(p);
+  let t0 = u.base + select(0.0, c.x, c.z > 0.5);
+  let Rpx = u.radius / max(pixAt(max(t0, 0.01)), 1e-6);
+  let sigma = select(clamp(0.6 * Rpx * u.sigK, 1.2, 16.0), u.sigFix, u.sigFix > 0.0);
+  let step = max(1.0, round(sigma / 3.2));
+  let range = 1.2 * u.radius;
+  // the front-most depth around: the reference for taps when this pixel has none
+  var rf = c.x;
+  if (c.z < 0.5) {
+    rf = 1e9;
+    for (var i = -6; i <= 6; i++) {
+      let q = p + vec2i(u.dir * (f32(i) * step));
+      if (q.x < 0 || q.y < 0 || q.x >= dims.x || q.y >= dims.y) { continue; }
+      let s = tap(q);
+      if (s.z > 0.5) { rf = min(rf, s.x); }
+    }
+  }
+  var cov = 0.0;
+  var thk = 0.0;
+  var ws = 0.0;
+  var dsum = 0.0;
+  var wd = 0.0;
+  for (var i = -6; i <= 6; i++) {
+    let q = p + vec2i(u.dir * (f32(i) * step));
+    if (q.x < 0 || q.y < 0 || q.x >= dims.x || q.y >= dims.y) { continue; }
+    let s = tap(q);
+    let a = f32(i) * step / sigma;
+    let w = exp(-0.5 * a * a);
+    ws += w;
+    cov += w * s.w;
+    thk += w * s.y;
+    if (s.z > 0.5) {
+      let e = (s.x - rf) / range;
+      let wr = w * exp(-e * e);
+      dsum += wr * s.x;
+      wd += wr;
+    }
+  }
+  let has = wd > 1e-6;
+  textureStore(O, p, vec4f(select(0.0, dsum / max(wd, 1e-6), has), thk / max(ws, 1e-6), select(0.0, 1.0, has), cov / max(ws, 1e-6)));
+}
+`;
+
+/** Normals from the smoothed depth, and the resolve into half floats that the shading pass can sample with a filter. */
+const NORMAL_WGSL = /* wgsl */ `${FRAME_WGSL_STRUCT}
+@group(0) @binding(1) var S: texture_2d<f32>;
+@group(0) @binding(2) var N: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(3) var T: texture_storage_2d<rgba16float, write>;
+${RAY_WGSL}
+${FRAME_WGSL}
+
+fn okAt(q: vec2i) -> bool {
+  let dims = vec2i(u.size);
+  if (q.x < 0 || q.y < 0 || q.x >= dims.x || q.y >= dims.y) { return false; }
+  let s = textureLoad(S, q, 0);
+  return s.z > 0.5 && s.w > 0.3;
+}
+fn posAt(q: vec2i) -> vec3f {
+  var ro = vec3f(0.0);
+  var rd = vec3f(0.0, 0.0, 1.0);
+  _ = rayAt(vec2f(q) + vec2f(0.5), &ro, &rd);
+  return ro + rd * (u.base + textureLoad(S, q, 0).x);
+}
+
+@compute @workgroup_size(8, 8)
+fn main(@builtin(global_invocation_id) gid: vec3u) {
+  let dims = vec2i(u.size);
+  if (i32(gid.x) >= dims.x || i32(gid.y) >= dims.y) { return; }
+  let p = vec2i(gid.xy);
+  let s = textureLoad(S, p, 0);
+  let has = select(0.0, 1.0, s.z > 0.5);
+  textureStore(T, p, vec4f(s.x * has, s.y, has, s.w));
+  if (!okAt(p)) {
+    textureStore(N, p, vec4f(0.0));
+    return;
+  }
+  let pc = posAt(p);
+  var dx = vec3f(0.0);
+  var dy = vec3f(0.0);
+  let l = okAt(p - vec2i(1, 0));
+  let r = okAt(p + vec2i(1, 0));
+  let up = okAt(p - vec2i(0, 1));
+  let dn = okAt(p + vec2i(0, 1));
+  var pl = vec3f(0.0);
+  var pr = vec3f(0.0);
+  var pu = vec3f(0.0);
+  var pd = vec3f(0.0);
+  // a two pixel baseline: steadier than neighbouring pixels (and still the nearer side at an edge)
+  if (l) { pl = (pc - posAt(p - vec2i(1, 0))) * select(1.0, 0.5, okAt(p - vec2i(2, 0))) + select(vec3f(0.0), (pc - posAt(p - vec2i(2, 0))) * 0.25, okAt(p - vec2i(2, 0))); }
+  if (r) { pr = (posAt(p + vec2i(1, 0)) - pc) * select(1.0, 0.5, okAt(p + vec2i(2, 0))) + select(vec3f(0.0), (posAt(p + vec2i(2, 0)) - pc) * 0.25, okAt(p + vec2i(2, 0))); }
+  if (up) { pu = (pc - posAt(p - vec2i(0, 1))) * select(1.0, 0.5, okAt(p - vec2i(0, 2))) + select(vec3f(0.0), (pc - posAt(p - vec2i(0, 2))) * 0.25, okAt(p - vec2i(0, 2))); }
+  if (dn) { pd = (posAt(p + vec2i(0, 1)) - pc) * select(1.0, 0.5, okAt(p + vec2i(0, 2))) + select(vec3f(0.0), (posAt(p + vec2i(0, 2)) - pc) * 0.25, okAt(p + vec2i(0, 2))); }
+  if (l && r) { dx = select(pr, pl, dot(pl, pl) < dot(pr, pr)); } else if (r) { dx = pr; } else if (l) { dx = pl; }
+  if (up && dn) { dy = select(pd, pu, dot(pu, pu) < dot(pd, pd)); } else if (dn) { dy = pd; } else if (up) { dy = pu; }
+  var n = cross(dx, dy);
+  if (dot(n, n) < 1e-18) {
+    textureStore(N, p, vec4f(0.0));
+    return;
+  }
+  n = normalize(n);
+  var ro = vec3f(0.0);
+  var rd = vec3f(0.0, 0.0, 1.0);
+  _ = rayAt(vec2f(p) + vec2f(0.5), &ro, &rd);
+  if (dot(n, rd) > 0.0) { n = -n; }
+  textureStore(N, p, vec4f(n, 1.0));
+}
+`;
+
+interface Pipes {
+  layout: GPUBindGroupLayout;
+  depth: GPURenderPipeline;
+  thick: GPURenderPipeline;
+}
+const pipes = new WeakMap<GPUDevice, Pipes>();
+
+function getPipes(device: GPUDevice): Pipes {
+  let p = pipes.get(device);
+  if (p) return p;
+  const module = device.createShaderModule({ label: 'liquid-3d raster', code: RASTER_WGSL });
+  const layout = device.createBindGroupLayout({
+    entries: [
+      { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
+      { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
+    ],
+  });
+  const pl = device.createPipelineLayout({ bindGroupLayouts: [layout] });
+  const depth = device.createRenderPipeline({
+    label: 'liquid-3d depth',
+    layout: pl,
+    vertex: { module, entryPoint: 'vs' },
+    fragment: { module, entryPoint: 'fsDepth', targets: [{ format: 'rgba32float' }] },
+    primitive: { topology: 'triangle-list', cullMode: 'none' },
+    depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'less' },
+  });
+  const add: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one', operation: 'add' };
+  const thick = device.createRenderPipeline({
+    label: 'liquid-3d thickness',
+    layout: pl,
+    vertex: { module, entryPoint: 'vs' },
+    fragment: { module, entryPoint: 'fsThick', targets: [{ format: 'rgba16float', blend: { color: add, alpha: add } }] },
+    primitive: { topology: 'triangle-list', cullMode: 'none' },
+  });
+  p = { layout, depth, thick };
+  pipes.set(device, p);
+  return p;
+}
+
+export interface LiquidDraw {
+  /** Particle positions, x y z interleaved. */
+  positions: Float32Array;
+  /** Particle spacing at rest (render radius derives from it). */
+  spacing: number;
+  /** Centre of the scene, to keep the stored depth small. */
+  center: [number, number, number];
+  camera: CameraValue;
+  size: { width: number; height: number; unit: number };
+  look: LiquidLook;
+  /** Sun direction (world, unit). */
+  light: [number, number, number];
+  env: ImageValue | null;
+  skyTop: Rgb;
+  skyHorizon: Rgb;
+  /** Also make the depth output. */
+  wantDepth: boolean;
+}
+
+/** Render the liquid; returns the image (premultiplied, transparent background) and optionally the depth. */
+export function renderLiquid(gpu: NodeGpu, o: LiquidDraw): { image: ImageValue; depth: ImageValue | null } {
+  const device = gpu.device;
+  const { width: W, height: H, unit } = o.size;
+  const scale = Math.min(1, 1024 / Math.max(W, H));
+  const wW = Math.max(8, Math.round(W * scale));
+  const wH = Math.max(8, Math.round(H * scale));
+  const cam = o.camera;
+  const basis = cameraBasis(cam);
+  const R = o.spacing * 1.05;
+  const base = Math.hypot(basis.position[0] - o.center[0], basis.position[1] - o.center[1], basis.position[2] - o.center[2]);
+  const far = base + 60;
+  const thickMul = 1.35;
+  // thickness of the liquid a ray crosses ~ the sum of chords * this (the chords overlap about 4 pi R^3 / (3 d^3) times)
+  const thickNorm = (3 * o.spacing ** 3) / (4 * Math.PI * (R * thickMul) ** 3);
+  const n = Math.floor(o.positions.length / 3);
+
+  const frameData = (w: number, h: number, extra: Partial<{ first: number; dir: [number, number]; sigK: number; sigFix: number }> = {}) => {
+    const cu = cameraUniforms(cam, w, h) as Record<string, number | number[]>;
+    const f = new Float32Array(FRAME_BYTES / 4);
+    const camPos = cu.camPos as number[];
+    const right = cu.camRight as number[];
+    const up = cu.camUp as number[];
+    const fwd = cu.camFwd as number[];
+    const sh = cu.shift as number[];
+    f.set([camPos[0], camPos[1], camPos[2], cu.proj as number], 0);
+    f.set([right[0], right[1], right[2], cu.fovTan as number], 4);
+    f.set([up[0], up[1], up[2], cu.fovRad as number], 8);
+    f.set([fwd[0], fwd[1], fwd[2], cu.orthoHalf as number], 12);
+    f.set([sh[0], sh[1], w, h], 16);
+    f.set([R, base, far, thickMul], 20);
+    f.set([cu.pixK as number, thickNorm, extra.first ?? 0, extra.sigK ?? 1], 24);
+    f.set([extra.dir?.[0] ?? 0, extra.dir?.[1] ?? 0, extra.sigFix ?? 0, 0], 28);
+    return f;
+  };
+  const ubuf = (data: Float32Array): GPUBuffer => {
+    const b = gpu.scratch(data.byteLength, GPUBufferUsage.UNIFORM, 'liquid-3d frame');
+    device.queue.writeBuffer(b, 0, data as BufferSource);
+    return b;
+  };
+
+  const temp: GPUBuffer[] = [];
+  const texTemp: GPUTexture[] = [];
+  const depthTex = gpu.scratchTexture({ width: wW, height: wH, format: 'rgba32float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING, label: 'liquid depth' });
+  const zTex = gpu.scratchTexture({ width: wW, height: wH, format: 'depth32float', usage: GPUTextureUsage.RENDER_ATTACHMENT, label: 'liquid z' });
+  const thick = gpu.alloc(wW, wH, unit, 'rgba16float');
+  texTemp.push(depthTex, zTex);
+
+  // ---- 1 + 2: raster -----------------------------------------------------------------------------------------------------
+  const pp = getPipes(device);
+  const pbuf = gpu.scratch(Math.max(16, n * 16), GPUBufferUsage.STORAGE, 'liquid-3d particles');
+  temp.push(pbuf);
+  if (n > 0) {
+    const padded = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) padded.set([o.positions[i * 3], o.positions[i * 3 + 1], o.positions[i * 3 + 2], 0], i * 4);
+    device.queue.writeBuffer(pbuf, 0, padded as BufferSource);
+  }
+  const fbuf = ubuf(frameData(wW, wH));
+  temp.push(fbuf);
+  const bind = device.createBindGroup({
+    layout: pp.layout,
+    entries: [
+      { binding: 0, resource: { buffer: fbuf, size: FRAME_BYTES } },
+      { binding: 1, resource: { buffer: pbuf, size: Math.max(16, n * 16) } },
+    ],
+  });
+  const enc = device.createCommandEncoder({ label: 'liquid-3d' });
+  const r1 = enc.beginRenderPass({
+    colorAttachments: [{ view: gpu.view(depthTex), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }],
+    depthStencilAttachment: { view: gpu.view(zTex), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' },
+  });
+  if (n > 0) {
+    r1.setPipeline(pp.depth);
+    r1.setBindGroup(0, bind);
+    r1.draw(6, n);
+  }
+  r1.end();
+  const r2 = enc.beginRenderPass({ colorAttachments: [{ view: gpu.view(thick.texture), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }] });
+  if (n > 0) {
+    r2.setPipeline(pp.thick);
+    r2.setBindGroup(0, bind);
+    r2.draw(6, n);
+  }
+  r2.end();
+
+  // ---- 3: smooth (two rounds of H + V) -----------------------------------------------------------------------------------
+  const mkS = () => gpu.scratchTexture({ width: wW, height: wH, format: 'rgba32float', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING, label: 'liquid smooth' });
+  const s1 = mkS();
+  const s2 = mkS();
+  texTemp.push(s1, s2);
+  const blur = gpu.computePipeline('liquid-3d blur', BLUR_WGSL);
+  const groups = [Math.ceil(wW / 8), Math.ceil(wH / 8)] as const;
+  const dispatch = (pipe: GPUComputePipeline, entries: GPUBindGroupEntry[]) => {
+    const pass = enc.beginComputePass();
+    pass.setPipeline(pipe);
+    pass.setBindGroup(0, device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries }));
+    pass.dispatchWorkgroups(groups[0], groups[1]);
+    pass.end();
+  };
+  const blurStep = (src: GPUTexture, srcB: GPUTexture, dst: GPUTexture, dir: [number, number], first: boolean, sigFix = 0) => {
+    const b = ubuf(frameData(wW, wH, { first: first ? 1 : 0, dir, sigK: 0.8 / Math.sqrt(ROUNDS), sigFix }));
+    temp.push(b);
+    dispatch(blur, [
+      { binding: 0, resource: { buffer: b, size: FRAME_BYTES } },
+      { binding: 1, resource: gpu.view(src) },
+      { binding: 2, resource: gpu.view(srcB) },
+      { binding: 3, resource: gpu.view(dst) },
+    ]);
+  };
+  // a small blur first (a plain pre-filter, so that the wide blurs below do not alias the creases between spheres), then wide rounds
+  blurStep(depthTex, thick.texture, s1, [1, 0], true, 1.3);
+  blurStep(s1, thick.texture, s2, [0, 1], false, 1.3);
+  for (let i = 0; i < ROUNDS; i++) {
+    blurStep(s2, thick.texture, s1, [1, 0], false);
+    blurStep(s1, thick.texture, s2, [0, 1], false);
+  }
+
+  // ---- 4: normals + resolve ----------------------------------------------------------------------------------------------
+  const nImg = gpu.alloc(wW, wH, unit, 'rgba16float');
+  const tImg = gpu.alloc(wW, wH, unit, 'rgba16float');
+  const nPipe = gpu.computePipeline('liquid-3d normals', NORMAL_WGSL);
+  const nb = ubuf(frameData(wW, wH));
+  temp.push(nb);
+  dispatch(nPipe, [
+    { binding: 0, resource: { buffer: nb, size: FRAME_BYTES } },
+    { binding: 1, resource: gpu.view(s2) },
+    { binding: 2, resource: gpu.view(nImg.texture) },
+    { binding: 3, resource: gpu.view(tImg.texture) },
+  ]);
+  device.queue.submit([enc.finish()]);
+  for (const b of temp) gpu.releaseScratch(b);
+  for (const t of texTemp) gpu.releaseScratchTexture(t);
+
+  // ---- 5 + 6: shade and depth at the output size -------------------------------------------------------------------------
+  const out = { width: W, height: H, unit };
+  const camU = cameraUniforms(cam, W, H);
+  const common: Record<string, UniformValue> = {
+    ...camU,
+    base,
+    thickNorm: 1,
+  };
+  const look = o.look;
+  const envOn = !!o.env;
+  const textures: Record<string, ImageValue> = { T: tImg, N: nImg };
+  if (o.env) textures.envTex = o.env;
+  const shadeWgsl = /* wgsl */ `
+${RAY_WGSL}
+${FRAME_WGSL}
+fn skyAt(d: vec3f) -> vec3f {
+  ${
+    envOn
+      ? `let uv = vec2f(atan2(d.x, d.z) / TAU + 0.5, 0.5 - asin(clamp(d.y, -1.0, 1.0)) / PI);
+  return srgbToLinear(unpremul(textureSampleLevel(envTex, smp, uv, 0.0)).rgb);`
+      : `let top = srgbToLinear(u.skyT);
+  let hor = srgbToLinear(u.skyH);
+  var c = mix(hor, top, pow(clamp(d.y, 0.0, 1.0), 0.5));
+  let L = normalize(u.light);
+  let sd = max(dot(d, L), 0.0);
+  c += vec3f(1.0, 0.9, 0.7) * (pow(sd, 6.0) * 0.07 + pow(sd, 64.0) * 0.3 + smoothstep(0.9996, 0.9999, sd) * 6.0);
+  return c;`
+  }
+}
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let tt = textureSampleLevel(T, smp, uv, 0.0);
+  let alpha = smoothstep(0.36, 0.56, tt.a);
+  if (alpha <= 0.0 || tt.b <= 0.0) { return vec4f(0.0); }
+  let nn = textureSampleLevel(N, smp, uv, 0.0);
+  var ro = vec3f(0.0);
+  var rd = vec3f(0.0, 0.0, 1.0);
+  if (!rayAt(px, &ro, &rd)) { return vec4f(0.0); }
+  var n = nn.xyz / max(nn.w, 1e-3);
+  if (dot(n, n) < 0.25) { n = -rd; }
+  n = normalize(n);
+  let V = -rd;
+  let thk = max(tt.g, 0.0);
+  let L = normalize(u.light);
+  let cosv = clamp(dot(n, V), 0.0, 1.0);
+  let F = 0.04 + 0.96 * pow(1.0 - cosv, 4.0);
+  var r = reflect(rd, n);
+  r.y = abs(r.y);
+  let refl = skyAt(normalize(r)) * u.reflectK;
+  // colour: thin liquid is the light colour, thick liquid the deep colour; light wraps round the body
+  let col0 = srgbToLinear(u.colorA);
+  let col1 = srgbToLinear(u.colorB);
+  let absorb = 1.0 - exp(-thk * u.density);
+  var body = mix(col0, col1, absorb);
+  let wrap = clamp(0.55 + 0.45 * dot(n, L), 0.0, 1.0);
+  let sky = skyAt(normalize(vec3f(n.x, abs(n.y) * 0.6 + 0.4, n.z)));
+  body = body * (0.22 + 0.78 * wrap * wrap) + body * sky * 0.22;
+  var c = body * (1.0 - F * u.reflectK * 0.9) + refl * F;
+  if (u.glow > 0.5) {
+    var heat = mix(vec3f(0.62, 0.04, 0.01), vec3f(1.0, 0.4, 0.04), smoothstep(0.1, 0.75, cosv));
+    heat = mix(heat, vec3f(1.0, 0.78, 0.2), smoothstep(0.88, 1.0, cosv) * 0.8);
+    c = c * 0.2 + srgbToLinear(heat) * (0.9 + 0.7 * cosv);
+  }
+  let H = normalize(L + V);
+  let sp = pow(max(dot(n, H), 0.0), u.gloss) * u.glint;
+  c += vec3f(1.0, 0.96, 0.88) * sp * (1.0 + 2.0 * step(0.0, dot(n, L)));
+  var a = u.minOpacity + (1.0 - u.minOpacity) * absorb;
+  a = max(a, F * u.reflectK);
+  a = clamp(max(a, clamp(sp, 0.0, 1.0)), 0.0, 1.0) * alpha;
+  let o = linearToSrgb(clamp(c, vec3f(0.0), vec3f(4.0)));
+  return vec4f(clamp(o, vec3f(0.0), vec3f(1.0)) * a, a);
+}`;
+  const image = gpu.pass({
+    label: 'liquid-3d shade',
+    size: out,
+    textures,
+    uniforms: {
+      ...common,
+      colorA: look.color,
+      colorB: look.deep,
+      density: look.density,
+      minOpacity: look.minOpacity,
+      reflectK: look.reflect,
+      glint: look.glint,
+      gloss: look.gloss,
+      glow: look.glow,
+      light: o.light,
+      skyT: o.skyTop,
+      skyH: o.skyHorizon,
+    },
+    wgsl: shadeWgsl,
+  });
+  let depth: ImageValue | null = null;
+  if (o.wantDepth) {
+    depth = gpu.pass({
+      label: 'liquid-3d depth out',
+      size: out,
+      textures: { T: tImg },
+      uniforms: { ...common },
+      format: 'rgba16float',
+      wgsl: /* wgsl */ `
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let tt = textureSampleLevel(T, smp, uv, 0.0);
+  if (smoothstep(0.36, 0.56, tt.a) < 0.5 || tt.b <= 0.0) { return vec4f(0.0); }
+  let t = u.base + tt.r / max(tt.b, 1e-3);
+  return vec4f(t, t, t, 1.0);
+}`,
+    });
+  }
+  gpu.recycle(nImg);
+  gpu.recycle(tImg);
+  gpu.recycle(thick);
+  return { image, depth };
+}
