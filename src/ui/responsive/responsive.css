@@ -410,3 +410,19 @@ html[data-vp='phone'][data-orient='landscape'] .rs-gtb, html[data-vp='phone'][da
 html[data-vp='phone'][data-orient='landscape'] .rs-ptp { height: 48px; }
 html[data-vp='phone'][data-orient='landscape'] .rs-viewer__bar { height: 44px; }
 html[data-vp='phone'][data-orient='landscape'] .rs-viewer__bar .rs-viewer__chip { height: 40px; }
+
+/* Desktop / tablet "graph over picture": the viewer fills the centre, the graph panel floats on top with a translucent canvas.
+   The eye hides the nodes so touches reach the picture. Same idea as the phone's data-vmode='behind'. */
+.rs-center { position: relative; }
+.rs-center[data-over] > .rs-panel--viewer { padding-top: 28px; }
+.rs-center[data-over] > .rs-panel--viewer > .rs-panel__head { display: none; }
+.rs-center[data-over][data-nodes='on'] .rs-viewer__bar { display: none; }
+.rs-center[data-over] > .rs-panel--graph { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.rs-center[data-over] > .rs-panel--graph > .rs-panel__head { pointer-events: auto; background: color-mix(in srgb, var(--bg-2) 92%, transparent); }
+.rs-center[data-over] > .rs-panel--graph .rs-graph, .rs-center[data-over] > .rs-panel--graph .rs-gt-overlay, .rs-center[data-over] > .rs-panel--graph .rs-eye { pointer-events: auto; }
+.rs-center[data-over] > .rs-panel--graph > .rs-panel__body { background: transparent; }
+.rs-center[data-over] > .rs-panel--graph > :not(.rs-panel__head):not(.rs-panel__body):not(.rs-eye) { pointer-events: auto; }
+.rs-center[data-over] .rs-graph { background-color: color-mix(in srgb, var(--bg-0) 30%, transparent); background-image: none; }
+.rs-panel__head .rs-btn--icon.is-on { color: var(--accent-hi); }
+.rs-eye { position: absolute; right: var(--s-3); bottom: var(--s-3); z-index: 30; width: var(--touch, 40px); height: var(--touch, 40px); min-width: var(--touch, 40px); background: var(--bg-3); border: 1px solid var(--line-strong); box-shadow: var(--shadow-hard-sm); }
+.rs-eye.is-on { background: var(--accent); color: var(--text); }
