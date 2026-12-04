@@ -168,10 +168,21 @@ function PhoneBar() {
   const name = useEd((s) => s.graph.name);
   const canUndo = useEd((s) => s.canUndo);
   const canRedo = useEd((s) => s.canRedo);
+  const prompting = useEd((s) => s.namePrompt !== null && s.namePrompt === s.activeProject);
   return (
     <header className="rs-pbar">
       <img src={`${import.meta.env.BASE_URL}ripscorpy-mark.png`} alt="" width={28} height={28} />
-      <input className="rs-pbar__name" value={name} spellCheck={false} aria-label="Project name" onChange={(e) => ed.setName(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur(); }} />
+      <input
+        key={prompting ? 'naming' : 'name'}
+        className="rs-pbar__name"
+        value={name}
+        spellCheck={false}
+        aria-label="Project name"
+        placeholder={prompting ? 'Name it, or tap Skip' : 'Untitled'}
+        autoFocus={prompting}
+        onFocus={(e) => { if (prompting) e.currentTarget.select(); }}
+        onChange={(e) => ed.setName(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') { ed.dismissNamePrompt(); e.currentTarget.blur(); } }} />
+      {prompting && <button className="rs-btn rs-btn--ghost rs-pbar__skip" onClick={() => ed.dismissNamePrompt()}>Skip</button>}
       <button className="rs-btn rs-btn--icon rs-btn--ghost" disabled={!canUndo} onClick={() => ed.undo()} aria-label="Undo"><Icon name="undo" size={18} /></button>
       <button className="rs-btn rs-btn--icon rs-btn--ghost" disabled={!canRedo} onClick={() => ed.redo()} aria-label="Redo"><Icon name="redo" size={18} /></button>
       <button className="rs-btn rs-btn--primary rs-pbar__export" onClick={() => void ed.runExport([], ed.exportPrefs(ed.state.activeProject).items)} aria-label="Export enabled outputs"><Icon name="export" size={16} /> Export</button>
