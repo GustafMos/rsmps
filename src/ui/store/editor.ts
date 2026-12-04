@@ -4,6 +4,7 @@
  */
 import { hideSupportLinks } from '../../io/android';
 import { setAllFor, setCameraFor, showInAr, walkAround } from '../../engine/lib/ar-setup';
+import { cutWithShape } from '../../engine/lib/boolean-setup';
 import { onePixelSizeFor, setPixelSizeSource } from '../../engine/lib/art-pixel';
 import { driveWires } from '../../engine/lib/physics/wiring';
 import { PIVOT_KEYS, pivotChangePatch } from '../../engine/lib/gen-3d';
@@ -1277,6 +1278,36 @@ export class Editor {
     }
     this.setViewed(this.fullId(ids[0]));
     return arId;
+  }
+
+  /**
+   * "Cut with another shape" on a Shape or a 3D Object, ONE undo step: a second shape and a Combine Shapes (or 3D Boolean) node, wired, and
+   * what the first fed now comes from the combined node. The new shape is selected so it can be moved straight away; the viewer shows the cut.
+   * Returns the new shape's id (null on an error, which is a toast).
+   */
+  cutWithShape(id: string): string | null {
+    let made: { secondId: string; combineId: string; kind: '2d' | '3d' } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = cutWithShape(g, this.registry, id);
+        made = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    const m = made as { secondId: string; combineId: string; kind: '2d' | '3d' };
+    this.patch({ selection: [m.secondId], selectedFrame: null });
+    this.setViewed(this.fullId(m.combineId));
+    this.toast(
+      m.kind === '2d'
+        ? 'Added a circle that cuts the shape. Move it to change the cut. Combine Shapes can also Join or Keep overlap.'
+        : 'Added a sphere that cuts the object. Move it to change the cut. 3D Boolean can also Join or Keep overlap.',
+      'ok',
+    );
+    return m.secondId;
   }
 
   /** "Walk around" on a splat: a Walk Controls node wired between the object and its camera, real wires, ONE undo step. Returns the Walk node's id. */

@@ -1,5 +1,6 @@
 import { MenuPopup, type MenuItem } from '../components/Menu';
 import { canShowInAr } from '../../engine/lib/ar-setup';
+import { canCutWithShape } from '../../engine/lib/boolean-setup';
 import { canUseOnePixelSize } from '../../engine/lib/art-pixel';
 import { useApp, useEd } from '../store/context';
 import { setPin } from '../store/nodeView';
@@ -49,6 +50,7 @@ export function NodeContextMenu() {
           { sep: true } as MenuItem,
         ]
       : []),
+    ...(node && canCutWithShape(node) && !multi ? [{ label: 'Cut with another shape', onClick: () => ed.cutWithShape(node.id) }, { sep: true } as MenuItem] : []),
     ...(node?.type === 'sdf-3d' && !multi
       ? [
           { label: 'Convert to SDF Scene', onClick: () => ed.convertToSdfScene(node.id) },
