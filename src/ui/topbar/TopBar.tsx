@@ -10,6 +10,7 @@ import { useApp, useEd } from '../store/context';
 import { usePanelToggles } from '../responsive/TabletDrawer';
 import { reloadInSafeMode } from '../safety';
 import { isDesktop } from '../../io/desktop';
+import { hideSupportLinks } from '../../io/android';
 import { checkNow, openSupportPage } from '../updateNotice';
 import { addCurrent } from '../store/queue';
 import { openFeature } from '../store/features';
@@ -80,11 +81,11 @@ export function TopBar() {
     { label: 'Customize shortcuts…', onClick: () => ed.openDialog('keymap') },
     { label: 'About RSMPS…', onClick: () => ed.openDialog('about') },
     { label: 'Report a bug…', onClick: () => window.open(bugUrl, '_blank', 'noopener') }, // also in the menu: the top bar hides its link buttons on narrow windows
-    { label: 'Support (Ko-fi)…', onClick: () => window.open('https://ko-fi.com/ripscorpy', '_blank', 'noopener') },
+    ...(hideSupportLinks() ? [] : [{ label: 'Support (Ko-fi)…', onClick: () => window.open('https://ko-fi.com/ripscorpy', '_blank', 'noopener') }]),
     ...(isDesktop()
       ? [
           { label: 'Check for updates…', onClick: () => void checkNow(ed) },
-          { label: 'Support RSMPS…', onClick: () => openSupportPage() },
+          ...(hideSupportLinks() ? [] : [{ label: 'Support RSMPS…', onClick: () => openSupportPage() }]),
         ]
       : []),
   ];
@@ -139,7 +140,7 @@ export function TopBar() {
       <button className="rs-btn rs-btn--ghost rs-top__link" onClick={() => ed.openDialog('plugins')} title="Plugins" aria-label="Plugins"><Icon name="puzzle" /><span className="rs-top__label">Plugins</span></button>
       <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={() => ed.openDialog('shortcuts')} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"><Icon name="help" /></button>
       <div className="rs-top__sep" />
-      <a className="rs-btn rs-btn--ghost rs-top__link" href="https://ko-fi.com/ripscorpy" target="_blank" rel="noopener noreferrer" title="Buy me a coffee: it feeds two cats" aria-label="Support"><Icon name="coffee" /><span className="rs-top__label">Support</span></a>
+      {!hideSupportLinks() && <a className="rs-btn rs-btn--ghost rs-top__link" href="https://ko-fi.com/ripscorpy" target="_blank" rel="noopener noreferrer" title="Buy me a coffee: it feeds two cats" aria-label="Support"><Icon name="coffee" /><span className="rs-top__label">Support</span></a>}
       <a className="rs-btn rs-btn--ghost rs-top__link" href={bugUrl} target="_blank" rel="noopener noreferrer" title="Report a bug on GitHub (only app version, browser and GPU are pre-filled)" aria-label="Report a bug"><Icon name="bug" /><span className="rs-top__label">Report a bug</span></a>
       <div className="rs-top__sep" />
       <div className="rs-top__split">

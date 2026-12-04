@@ -1,4 +1,5 @@
 import pkg from '../../package.json';
+import { hideSupportLinks } from '../io/android';
 import { isDesktop } from '../io/desktop';
 import { downloadingText, pollSelfUpdate, readyText, restartAndInstall, selfUpdateState, startSelfUpdate, waitForDownload } from '../io/selfUpdate';
 import { FUND_URL } from '../io/update-links';
@@ -20,6 +21,7 @@ function open(url: string, store: boolean): void {
 
 /** File > Support RSMPS…: the support page in the system browser. */
 export function openSupportPage(): void {
+  if (hideSupportLinks()) return;
   window.open(FUND_URL, '_blank', 'noopener,noreferrer');
 }
 
@@ -77,7 +79,7 @@ export async function checkNow(ed: Editor): Promise<void> {
  * support page. Waits while another box is open.
  */
 export function startSupportPrompt(ed: Editor): () => void {
-  if (!isDesktop() || /[?&]safe/.test(location.search)) return () => undefined;
+  if (hideSupportLinks() || !isDesktop() || /[?&]safe/.test(location.search)) return () => undefined;
   let timer: ReturnType<typeof setTimeout>;
   let tries = 0;
   const attempt = () => {

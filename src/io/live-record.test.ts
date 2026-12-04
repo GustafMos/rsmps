@@ -48,11 +48,25 @@ describe('live recording helpers', () => {
     // two ticks 5 ms apart share a frame: the recorder skips the second
     expect(frameIndexAt(1.0, 30)).toBe(frameIndexAt(1.005, 30));
   });
-  it('picks a bitrate from the size, between 2 and 20 Mbps', () => {
-    expect(recordBitrate(320, 240, 15)).toBe(2_000_000);
-    expect(recordBitrate(1280, 720, 30)).toBe(Math.round(0.12 * 1280 * 720 * 30));
-    expect(recordBitrate(1920, 1080, 60)).toBe(14_929_920);
-    expect(recordBitrate(1920, 1920, 60)).toBe(20_000_000);
+  it('picks a bitrate from the size, between 2 and 20 Mbps (standard)', () => {
+    expect(recordBitrate(320, 240, 15, 'standard')).toBe(2_000_000);
+    expect(recordBitrate(1280, 720, 30, 'standard')).toBe(Math.round(0.12 * 1280 * 720 * 30));
+    expect(recordBitrate(1920, 1080, 60, 'standard')).toBe(Math.round(0.12 * 1920 * 1080 * 45));
+    expect(recordBitrate(3840, 2160, 60, 'standard')).toBe(20_000_000);
+  });
+  it('has three detail levels, high by default', () => {
+    expect(recordBitrate(1920, 1080, 30)).toBe(recordBitrate(1920, 1080, 30, 'high'));
+    expect(recordBitrate(1920, 1080, 30, 'high')).toBe(Math.round(0.25 * 1920 * 1080 * 30));
+    expect(recordBitrate(1920, 1080, 30, 'best')).toBe(Math.round(0.45 * 1920 * 1080 * 30));
+    expect(recordBitrate(320, 240, 15, 'high')).toBe(6_000_000);
+    expect(recordBitrate(320, 240, 15, 'best')).toBe(10_000_000);
+    expect(recordBitrate(3840, 2160, 60, 'high')).toBe(50_000_000);
+    expect(recordBitrate(3840, 2160, 60, 'best')).toBe(100_000_000);
+  });
+  it('counts frames above 30 fps at half', () => {
+    expect(recordBitrate(1920, 1080, 60, 'high')).toBe(Math.round(0.25 * 1920 * 1080 * 45));
+    expect(recordBitrate(1920, 1080, 60, 'high')).toBeLessThan(2 * recordBitrate(1920, 1080, 30, 'high'));
+    expect(recordBitrate(1920, 1080, 24, 'high')).toBe(Math.round(0.25 * 1920 * 1080 * 24));
   });
   it('keeps the frame rate between 5 and 60', () => {
     expect(clampFps(1)).toBe(5);
