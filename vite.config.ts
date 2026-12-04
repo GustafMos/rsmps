@@ -1,5 +1,5 @@
 /// <reference types="vitest/config" />
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig, type PluginOption } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -18,8 +18,26 @@ const ssl = lan && process.env.RSMPS_LAN_NOSSL !== '1';
 /** A real certificate (for example from `tailscale cert`): RSMPS_CERT / RSMPS_KEY are paths to PEM files. Replaces the self-signed one. */
 const realCert = lan && process.env.RSMPS_CERT && process.env.RSMPS_KEY ? { cert: readFileSync(process.env.RSMPS_CERT), key: readFileSync(process.env.RSMPS_KEY) } : null;
 
+/** Stamps every build into dist/sw.js so each release is a new service worker (it then replaces the old one and its saved files). */
+function stampServiceWorker(): PluginOption {
+  let outDir = 'dist';
+  return {
+    name: 'rsmps-stamp-sw',
+    apply: 'build',
+    configResolved(c) {
+      outDir = resolve(c.root, c.build.outDir);
+    },
+    closeBundle() {
+      const file = resolve(outDir, 'sw.js');
+      if (!existsSync(file)) return;
+      const version = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf8')).version as string;
+      writeFileSync(file, readFileSync(file, 'utf8').replace('__BUILD__', `${version}-${Date.now().toString(36)}`));
+    },
+  };
+}
+
 export default defineConfig(() => {
-  const plugins: PluginOption[] = [react(), phoneLink({ lan, https: ssl, tls: realCert, tailnetName: realCert ? process.env.RSMPS_TS_NAME : undefined }), crowdRelay(), ortFiles(__dirname)];
+  const plugins: PluginOption[] = [react(), phoneLink({ lan, https: ssl, tls: realCert, tailnetName: realCert ? process.env.RSMPS_TS_NAME : undefined }), crowdRelay(), ortFiles(__dirname), stampServiceWorker()];
   return {
     base: './',
     plugins,

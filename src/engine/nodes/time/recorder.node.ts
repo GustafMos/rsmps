@@ -43,7 +43,7 @@ export default defineNode({
     quality: {
       type: 'enum',
       default: 'auto',
-      label: 'Quality',
+      label: 'Recording mode',
       options: [
         { value: 'auto', label: 'Automatic' },
         { value: 'smooth', label: 'Smooth, effects after' },
@@ -73,6 +73,17 @@ export default defineNode({
         { value: '3840', label: 'Up to 3840 px' },
       ],
       hint: 'Longest side of the clip. As seen: the recording is what the viewer shows, so a low preview scale gives a soft clip: raise it for a sharp one. Smooth: the clip is rendered at full quality whatever the preview scale is.',
+    },
+    detail: {
+      type: 'enum',
+      default: 'high',
+      label: 'Picture quality',
+      options: [
+        { value: 'high', label: 'High (recommended)' },
+        { value: 'best', label: 'Best, bigger files' },
+        { value: 'standard', label: 'Smaller files' },
+      ],
+      hint: 'How much data the clip gets. It is picked from the clip size and frame rate for you. High keeps camera detail clean. Best is for grainy or busy pictures and fast motion; the files are about twice as big. Smaller files may look blocky. A recording stops by itself at 1.5 GB: at 1920 x 1080 that is roughly 13 minutes on High and roughly 7 minutes on Best.',
     },
     keepRaw: { type: 'bool', default: true, label: 'Keep raw clips', hint: 'Smooth recordings: the untouched camera clips stay in Media after the clip is rendered, so you can put them in a Media In and try other effects on the same take. Off: they are removed once the clip is made (they are always kept when rendering fails or is cancelled).' },
   },

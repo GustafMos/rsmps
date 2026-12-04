@@ -1,0 +1,138 @@
+# Build the Android app (Trusted Web Activity wrapper around the web app, see android/ and docs/ANDROID.md)
+# After a release is published on GitHub this builds a signed Play bundle (rsmps-<version>-play.aab) and a signed APK
+# (rsmps-<version>.apk), attaches both to the GitHub release of that version, and sends the APK to the itch.io channel "android".
+# Needs the secrets ANDROID_KEYSTORE_B64 (the keystore file, base64), ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and
+# ANDROID_KEY_PASSWORD; without them the job just says so and does nothing. The itch.io upload also needs BUTLER_API_KEY (as itch.yml).
+# The page defaults to ripscorpy/rsmps; set the repository variable ITCH_TARGET to use another one.
+# By hand: Actions > Build Android app > Run workflow (leave the version empty for the current one).
+name: Build Android app
+
+on:
+  workflow_run:
+    workflows: ["Release on version change", "Release"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to build (empty = the version in package.json)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write # attach files to the GitHub release
+
+concurrency:
+  group: android
+  cancel-in-progress: false
+
+jobs:
+  android:
+    name: Build and publish the Android app
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch'))
+    env:
+      ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+      ITCH_TARGET: ${{ vars.ITCH_TARGET || 'ripscorpy/rsmps' }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Notice when the signing key is missing
+        if: env.ANDROID_KEYSTORE_B64 == '' || env.ANDROID_KEYSTORE_PASSWORD == '' || env.ANDROID_KEY_ALIAS == '' || env.ANDROID_KEY_PASSWORD == ''
+        run: echo "::notice::ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS or ANDROID_KEY_PASSWORD not set; skipping the Android build. See docs/ANDROID.md."
+
+      - name: Check out the released commit
+        if: env.ANDROID_KEYSTORE_B64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != ''
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Work out the version
+        id: ver
+        if: env.ANDROID_KEYSTORE_B64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != ''
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          pkg=$(node -p "require('./package.json').version")
+          version="${INPUT_VERSION:-$pkg}"
+          if [ "$version" != "$pkg" ]; then
+            echo "::error::The checked-out code is version $pkg but $version was asked for. Run this workflow from the tag or branch of $version."
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+          echo "Building RSMPS $version for Android"
+
+      - uses: actions/setup-java@v4
+        if: steps.ver.outputs.ready == 'true'
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up the Android SDK
+        if: steps.ver.outputs.ready == 'true'
+        uses: android-actions/setup-android@v3
+
+      - name: Decode the signing key
+        if: steps.ver.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          echo "$ANDROID_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/rsmps.keystore"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/rsmps.keystore" >> "$GITHUB_ENV"
+
+      - name: Build the Google Play bundle (.aab)
+        if: steps.ver.outputs.ready == 'true'
+        working-directory: android
+        run: ./gradlew --no-daemon bundleRelease -PappFlavour=play
+
+      - name: Build the APK (.apk)
+        if: steps.ver.outputs.ready == 'true'
+        working-directory: android
+        run: ./gradlew --no-daemon assembleRelease -PappFlavour=apk
+
+      - name: Name the files
+        if: steps.ver.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p out/apk
+          cp android/app/build/outputs/bundle/release/app-release.aab "out/rsmps-${VERSION}-play.aab"
+          cp android/app/build/outputs/apk/release/app-release.apk "out/rsmps-${VERSION}.apk"
+          cp "out/rsmps-${VERSION}.apk" out/apk/
+          ls -l out out/apk
+
+      - name: Keep the files as a workflow download
+        if: steps.ver.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: rsmps-android-${{ env.VERSION }}
+          path: out/rsmps-*
+          if-no-files-found: error
+
+      - name: Attach the files to the GitHub release
+        if: steps.ver.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          if gh release view "v${VERSION}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "v${VERSION}" "out/rsmps-${VERSION}.apk" "out/rsmps-${VERSION}-play.aab" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            echo "::warning::No GitHub release v${VERSION} found; the files are only in this run's downloads."
+          fi
+
+      - name: Notice when the itch.io key is missing
+        if: steps.ver.outputs.ready == 'true' && env.BUTLER_API_KEY == ''
+        run: echo "::notice::BUTLER_API_KEY not set; skipping the itch.io upload of the APK."
+
+      - name: Push the APK to itch.io (channel android)
+        if: steps.ver.outputs.ready == 'true' && env.BUTLER_API_KEY != ''
+        run: |
+          set -euo pipefail
+          curl -fsSL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -o butler.zip -d butler-bin
+          chmod +x butler-bin/butler
+          butler-bin/butler push out/apk "$ITCH_TARGET:android" --userversion "$VERSION"

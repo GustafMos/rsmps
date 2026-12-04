@@ -8,11 +8,14 @@ import { RecorderController, formatRemaining, recordLabel, recorderSettings, rem
 
 describe('Recorder settings and button', () => {
   it('reads the node settings with defaults', () => {
-    expect(recorderSettings({}, false)).toEqual({ time: 'run', sound: true, download: true, maxSide: 1920, quality: 'seen', keepRaw: true });
-    expect(recorderSettings({ time: 'loop', sound: false, download: false, size: '1280', keepRaw: false }, false)).toEqual({ time: 'loop', sound: false, download: false, maxSide: 1280, quality: 'seen', keepRaw: false });
-    expect(recorderSettings({ time: 'x', size: '99999' }, false)).toEqual({ time: 'run', sound: true, download: true, maxSide: 1920, quality: 'seen', keepRaw: true });
+    expect(recorderSettings({}, false)).toEqual({ time: 'run', sound: true, download: true, maxSide: 1920, quality: 'seen', detail: 'high', keepRaw: true });
+    expect(recorderSettings({ time: 'loop', sound: false, download: false, size: '1280', keepRaw: false }, false)).toEqual({ time: 'loop', sound: false, download: false, maxSide: 1280, quality: 'seen', detail: 'high', keepRaw: false });
+    expect(recorderSettings({ time: 'x', size: '99999' }, false)).toEqual({ time: 'run', sound: true, download: true, maxSide: 1920, quality: 'seen', detail: 'high', keepRaw: true });
   });
   it('"Automatic" quality is the smooth way on a phone or tablet and the instant way on a computer; a choice is kept anywhere', () => {
+    expect(recorderSettings({ detail: 'best' }, false).detail).toBe('best');
+    expect(recorderSettings({ detail: 'standard' }, false).detail).toBe('standard');
+    expect(recorderSettings({ detail: 'x' }, false).detail).toBe('high');
     expect(recorderSettings({}, true).quality).toBe('smooth');
     expect(recorderSettings({ quality: 'auto' }, true).quality).toBe('smooth');
     expect(recorderSettings({ quality: 'auto' }, false).quality).toBe('seen');
@@ -30,6 +33,10 @@ describe('Recorder settings and button', () => {
   });
   it('a take is rendered in the frame of the active Output, as H.264, no larger than the clip size', () => {
     expect(takeOutputParams(null, { width: 1280, height: 720 }, 1920)).toMatchObject({ kind: 'video', codec: 'avc', scale: 1 });
+    expect(takeOutputParams(null, { width: 1920, height: 1080, fps: 30 }, 1920).bitrate).toBe(16);
+    expect(takeOutputParams(null, { width: 1920, height: 1080, fps: 30 }, 1920, 'best').bitrate).toBe(28);
+    expect(takeOutputParams(null, { width: 1920, height: 1080 }, 1920, 'standard').bitrate).toBe(12);
+    expect(takeOutputParams(null, { width: 1280, height: 720 }, 1920).bitrate).toBe(12);
     expect(takeOutputParams(null, { width: 1280, height: 720 }, 1920).frame).toBeUndefined(); // the project frame as it is
     expect(takeOutputParams(null, { width: 3840, height: 2160 }, 1920)).toMatchObject({ frame: 'custom', frameWidth: 1920, frameHeight: 1080 });
     expect(takeOutputParams({ frame: 'custom', frameWidth: 1080, frameHeight: 1920, pixelSize: 4, codec: 'prores', kind: 'sequence', name: 'x' }, { width: 1280, height: 720 }, 1280)).toMatchObject({ frame: 'custom', frameWidth: 720, frameHeight: 1280, pixelSize: 4, codec: 'avc', kind: 'video' });
@@ -91,7 +98,7 @@ function setup(opts: { audio?: boolean; canvas?: boolean; startError?: string; c
   const ctl = new RecorderController(ed, io, env, rec as unknown as LiveRecorder);
   return { ctl, log, toasts, added, timers, rec, started: () => started };
 }
-const RUN: RecorderSettings = { time: 'run', sound: true, download: true, maxSide: 1920, quality: 'seen', keepRaw: true };
+const RUN: RecorderSettings = { time: 'run', sound: true, download: true, maxSide: 1920, quality: 'seen', detail: 'high', keepRaw: true };
 const settle = () => new Promise((r) => setTimeout(r, 10));
 
 describe('recording a Recorder node', () => {

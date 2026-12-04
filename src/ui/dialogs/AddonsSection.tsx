@@ -115,7 +115,7 @@ export function AddonsSection() {
     <div className={`rs-dlg__sec rs-addons${supported ? '' : ' is-off'}`} aria-disabled={!supported}>
       <span className="rs-caps">Official add-ons</span>
       {!supported ? (
-        <p className="rs-dlg__note">Add-ons are available in the desktop app.</p>
+        <p className="rs-dlg__note">These add-ons (ProRes and HAP video export, 3D model training from scans, camera tracking, live streaming) need the RSMPS desktop app on a computer. They are not available in the web version or on a phone.</p>
       ) : list === null ? (
         <p className="rs-dlg__note">Loading…</p>
       ) : list.length === 0 ? (
