@@ -1,0 +1,98 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { setFaceCaptureService, type FaceCaptureOptions } from '../../lib/face-capture-bridge';
+import { FACE_EXPRESSIONS, FACE_MESH_POINTS } from '../../lib/face-capture';
+import { harness } from '../../testing';
+import { addNode, connect, createGraph } from '../../graph';
+import type { FacePerson, FaceValue } from '../../types';
+
+/** A face in the middle of the picture: a ring of mesh points around (0.5, 0.5) so the outline has something to draw. */
+function aFace(jaw = 0.4): FacePerson {
+  const points: [number, number][] = Array.from({ length: FACE_MESH_POINTS }, (_, i) => {
+    const a = (i / FACE_MESH_POINTS) * Math.PI * 2;
+    return [0.5 + 0.2 * Math.cos(a), 0.5 + 0.25 * Math.sin(a)];
+  });
+  const expressions = Object.fromEntries(FACE_EXPRESSIONS.map((n) => [n, 0])) as Record<string, number>;
+  expressions.jawOpen = jaw;
+  return { expressions, head: [0, 0, 0, 1], box: { x: 0.3, y: 0.25, w: 0.4, h: 0.5 }, points, score: 1 };
+}
+
+afterEach(() => setFaceCaptureService(null));
+
+describe('face-capture', () => {
+  it('outputs the faces the service finds and draws an outline on the picture', async () => {
+    const calls: { w: number; h: number; opts: FaceCaptureOptions; key: string }[] = [];
+    setFaceCaptureService({
+      open: async () => ({
+        provider: 'fake',
+        detect: async (_rgba, w, h, _t, key, opts) => {
+          calls.push({ w, h, opts, key });
+          return [aFace()];
+        },
+      }),
+    });
+    const t = await harness();
+    const out = await t.run('face-capture', { faces: 1, smoothing: 0, draw: true, strength: 1, minConfidence: 0.5 }, { image: t.solid(200, 100, [10, 10, 10, 255]) });
+    const face = out.face as FaceValue;
+    expect(face.kind).toBe('face');
+    expect(face.faces).toHaveLength(1);
+    expect(face.faces[0].expressions.jawOpen).toBe(0.4);
+    expect(calls[0].opts).toEqual({ max: 1, minConfidence: 0.5 });
+    const { data, width: W, height: H } = await t.pixels(out.image as never);
+    let bright = 0;
+    for (let i = 0; i < W * H; i++) if (Math.max(data[i * 4], data[i * 4 + 1], data[i * 4 + 2]) > 100) bright++;
+    expect(bright).toBeGreaterThan(0); // something was drawn
+    const corner = (0 * W + 0) * 4;
+    expect(Math.max(data[corner], data[corner + 1], data[corner + 2])).toBeLessThan(30);
+  });
+
+  it('Expression strength scales the weights and keeps them in 0..1', async () => {
+    setFaceCaptureService({ open: async () => ({ provider: 'fake', detect: async () => [aFace(0.4)] }) });
+    const t = await harness();
+    const strong = await t.run('face-capture', { smoothing: 0, strength: 2, draw: false }, { image: t.solid(64, 64, [10, 10, 10, 255]) });
+    expect((strong.face as FaceValue).faces[0].expressions.jawOpen).toBeCloseTo(0.8);
+    const stronger = await t.run('face-capture', { smoothing: 0, strength: 2.0, draw: false }, { image: t.solid(64, 64, [10, 10, 10, 255]) });
+    expect((stronger.face as FaceValue).faces[0].expressions.jawOpen).toBeLessThanOrEqual(1);
+    const off = await t.run('face-capture', { smoothing: 0, strength: 0, draw: false }, { image: t.solid(64, 64, [10, 10, 10, 255]) });
+    expect((off.face as FaceValue).faces[0].expressions.jawOpen).toBe(0);
+  });
+
+  it('with Draw face off the picture is left alone', async () => {
+    setFaceCaptureService({ open: async () => ({ provider: 'fake', detect: async () => [aFace()] }) });
+    const t = await harness();
+    const out = await t.run('face-capture', { faces: 1, smoothing: 0, draw: false, strength: 1, minConfidence: 0.5 }, { image: t.solid(64, 64, [10, 10, 10, 255]) });
+    expect((out.face as FaceValue).faces).toHaveLength(1);
+    const { data: px } = await t.pixels(out.image as never);
+    expect(Math.max(px[0], px[1], px[2])).toBeLessThan(30);
+  });
+
+  it('smooths with its own smoother (small jitter is calmed, Smoothing 0 leaves it)', async () => {
+    let n = 0;
+    setFaceCaptureService({ open: async () => ({ provider: 'fake', detect: async () => [aFace(n++ % 2 ? 0.6 : 0.4)] }) });
+    const t = await harness();
+    const swing = async (smoothing: number) => {
+      const seen: number[] = [];
+      let g = createGraph('t');
+      const src = addNode(g, t.registry, 'solid', { x: 0, y: 0 });
+      const fc = addNode(src.graph, t.registry, 'face-capture', { x: 0, y: 0 }, { smoothing, strength: 1, draw: false });
+      g = connect(fc.graph, t.registry, { node: src.node.id, port: 'image' }, { node: fc.node.id, port: 'image' });
+      for (let i = 0; i < 30; i++) {
+        const v = (await t.evalGraph(g, fc.node.id, { seconds: i / 30, port: 'face' })) as FaceValue;
+        seen.push(v.faces[0].expressions.jawOpen);
+      }
+      return Math.max(...seen.slice(15)) - Math.min(...seen.slice(15));
+    };
+    expect(await swing(0)).toBeCloseTo(0.2, 5);
+    expect(await swing(0.8)).toBeLessThan(0.12);
+  });
+
+  it('without the app (no service) outputs no faces and says why', async () => {
+    const t = await harness();
+    const out = await t.run('face-capture', {}, { image: t.solid(64, 64, [10, 10, 10, 255]) });
+    expect((out.face as FaceValue).faces).toEqual([]);
+    const def = t.registry.get('face-capture')!;
+    expect(def.summary!({ faces: 1 } as never, new Set(['image']))).toMatch(/only runs in the app/);
+    expect(def.summary!({ faces: 1 } as never, new Set())).toMatch(/Wire a video or camera/);
+    expect(def.guide?.steps.length).toBeGreaterThan(2);
+    expect(def.outputs.face.type).toBe('face');
+  });
+});

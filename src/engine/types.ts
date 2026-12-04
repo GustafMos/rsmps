@@ -14,7 +14,7 @@ import type { WaveParams } from './lib/water';
 /* Sockets and values                                                       */
 /* ----------------------------------------------------------------------- */
 
-export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body' | 'terrain';
+export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body' | 'face' | 'terrain';
 
 /**
  * A GPU image. RGBA8, sRGB-encoded, PREMULTIPLIED alpha, row 0 = top.
@@ -97,6 +97,35 @@ export interface BodyPerson {
 export interface BodyValue {
   kind: 'body';
   people: BodyPerson[];
+}
+
+/**
+ * One face as the Face Capture node found it in one frame (face motion capture).
+ */
+export interface FacePerson {
+  /**
+   * Expression weights 0..1 under the 52 standard blend shape names used by face trackers and avatar files
+   * (eyeBlinkLeft, jawOpen, mouthSmileRight, browInnerUp, ...; see FACE_EXPRESSIONS in src/engine/lib/face-capture.ts).
+   * "Left" is the PERSON's left. Missing names = 0.
+   */
+  expressions: Record<string, number>;
+  /**
+   * Head turn as a unit quaternion [x, y, z, w] in RSMPS scene axes (+x right in the picture, +y up, +z toward the camera).
+   * Identity = looking straight into the camera, upright.
+   */
+  head: [number, number, number, number];
+  /** Where the face is in the picture: box normalised 0..1 (x, y = top-left, y down). */
+  box: { x: number; y: number; w: number; h: number };
+  /** The face mesh points in the picture, normalised 0..1 (x right, y down). 478 points in the tracker's order (may be empty). */
+  points: [number, number][];
+  /** Overall confidence, 0..1. */
+  score: number;
+}
+
+/** Faces found in one frame (empty when no face is found). */
+export interface FaceValue {
+  kind: 'face';
+  faces: FacePerson[];
 }
 
 /** A virtual camera for 3D generator nodes. Each 3D object can take its own camera. */
@@ -331,6 +360,7 @@ export interface SocketValueMap {
   midi: MidiValue;
   body: BodyValue;
   terrain: TerrainValue;
+  face: FaceValue;
 }
 export type Value = SocketValueMap[SocketType];
 

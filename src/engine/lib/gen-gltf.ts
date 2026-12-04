@@ -7,10 +7,11 @@
  * diffuse, doubleSided, alphaMode). Skins (joints, inverse bind matrices, JOINTS_0 / WEIGHTS_0), the node hierarchy and
  * animation clips (translation / rotation / scale, LINEAR and STEP; CUBICSPLINE uses its value points) are read into the
  * optional `rig`, `skin` and `clips` of the result; `positions` stay the unposed mesh, so static rendering is unchanged.
- * Morph targets, cameras and lights are ignored and listed in `notes`.
+ * Morph targets (shape keys) of skinned meshes, their names, default weights and "weights" animation channels, and VRM expressions
+ * (1.0 and 0.x) made of them, are read into the optional `morph`; the 3D Character node drives them. Cameras and lights are ignored and listed in `notes`.
  * Rejected with a clear message: Draco / meshopt compression, external .bin / image files, non-2.0 versions.
  */
-import type { HumanoidMap, HumanoidSlot, ModelClip, ModelRig, ModelSkin, RigNode } from './character-rig';
+import type { HumanoidMap, HumanoidSlot, ModelClip, ModelExpression, ModelMorph, ModelMorphShape, ModelRig, ModelSkin, RigNode } from './character-rig';
 import { HUMANOID_SLOTS } from './character-rig';
 import {
   DEFAULT_MATERIAL,
@@ -201,6 +202,10 @@ interface RawPrim {
   skin: number;
   joints: Uint32Array | null;
   weights: Float32Array | null;
+  /** Morph targets of a skinned primitive: POSITION / NORMAL offsets per target, and the mesh they belong to. */
+  mesh: number;
+  targets: { pos: Float32Array | null; nrm: Float32Array | null }[];
+  targetNames: string[];
 }
 
 function triangulate(mode: number, idx: Uint32Array): Uint32Array {
@@ -346,6 +351,19 @@ export function parseGltf(buf: ArrayBuffer): ParsedModel {
             usedSkin = node.skin;
           }
         }
+        const targets: RawPrim['targets'] = [];
+        if (skinOf >= 0 && Array.isArray(p.targets)) {
+          for (const t of p.targets) {
+            const tp = t?.POSITION !== undefined ? reader.read(t.POSITION) : null;
+            const tn = t?.NORMAL !== undefined ? reader.read(t.NORMAL) : null;
+            targets.push({
+              pos: tp && tp.size === 3 && tp.count === pos.count ? (tp.data as Float32Array) : null,
+              nrm: tn && tn.size === 3 && tn.count === pos.count ? (tn.data as Float32Array) : null,
+            });
+          }
+        }
+        const nameList = (x: Json): string[] | null => (Array.isArray(x) && x.every((n) => typeof n === 'string') ? x : null);
+        const targetNames = nameList(p.extras?.targetNames) ?? nameList(mesh?.extras?.targetNames) ?? [];
         let colors: Float32Array | null = null;
         if (col) {
           colors = new Float32Array(pos.count * 4);
@@ -370,6 +388,9 @@ export function parseGltf(buf: ArrayBuffer): ParsedModel {
           skin: skinOf,
           joints: skinOf >= 0 ? (jn!.data as Uint32Array) : null,
           weights: skinOf >= 0 ? (wt!.data as Float32Array) : null,
+          mesh: node.mesh,
+          targets,
+          targetNames,
         });
       }
       const skinNote = 'Skinned meshes are shown in their rest pose (the 3D Character node poses them).';
@@ -412,6 +433,7 @@ export function parseGltf(buf: ArrayBuffer): ParsedModel {
   const weights = withBones ? new Float32Array(vertexCount * 4) : null;
   const rawPositions = withBones ? new Float32Array(vertexCount * 3) : null;
   const rawNormals = withBones ? new Float32Array(vertexCount * 3) : null;
+  const shapeAcc = new Map<string, { name: string; mesh: number; index: number; verts: number[]; dPos: number[]; dNrm: number[]; hasNrm: boolean }>();
   for (const p of prims) {
     const n = p.positions.length / 3;
     const nm = normalMatrix(p.world);
@@ -436,6 +458,28 @@ export function parseGltf(buf: ArrayBuffer): ParsedModel {
           }
         }
       }
+    }
+    if (withBones && p.skin >= 0) {
+      p.targets.forEach((t, ti) => {
+        if (!t.pos && !t.nrm) return;
+        const key = `${p.mesh}:${ti}`;
+        let a = shapeAcc.get(key);
+        if (!a) {
+          a = { name: p.targetNames[ti] ?? `Target ${ti + 1}`, mesh: p.mesh, index: ti, verts: [], dPos: [], dNrm: [], hasNrm: false };
+          shapeAcc.set(key, a);
+        }
+        if (t.nrm) a.hasNrm = true;
+        for (let i = 0; i < n; i++) {
+          const v = vo + i;
+          if (!skinned![v]) continue;
+          const dx = t.pos ? t.pos[i * 3] : 0, dy = t.pos ? t.pos[i * 3 + 1] : 0, dz = t.pos ? t.pos[i * 3 + 2] : 0;
+          const nx = t.nrm ? t.nrm[i * 3] : 0, ny = t.nrm ? t.nrm[i * 3 + 1] : 0, nz = t.nrm ? t.nrm[i * 3 + 2] : 0;
+          if (Math.abs(dx) + Math.abs(dy) + Math.abs(dz) + Math.abs(nx) + Math.abs(ny) + Math.abs(nz) < 1e-9) continue;
+          a.verts.push(v);
+          a.dPos.push(dx, dy, dz);
+          a.dNrm.push(nx, ny, nz);
+        }
+      });
     }
     const flip = det3(p.world) < 0;
     const m = p.world;
@@ -481,13 +525,27 @@ export function parseGltf(buf: ArrayBuffer): ParsedModel {
   let rig: ModelRig | undefined;
   let skin: ModelSkin | undefined;
   let clips: ModelClip[] | undefined;
+  let morph: ModelMorph | undefined;
   if (withBones) {
     rig = buildRig(json);
     const ibm = skinJson.inverseBindMatrices !== undefined ? reader.readMat4(skinJson.inverseBindMatrices) : new Float32Array(jointNodes.length * 16);
     if (skinJson.inverseBindMatrices === undefined) for (let j = 0; j < jointNodes.length; j++) ibm.set(IDENTITY, j * 16);
     if (ibm.length < jointNodes.length * 16) throw new ModelError('Broken glTF: a skin has fewer inverse bind matrices than joints.');
     skin = { joints: jointNodes, inverseBind: ibm, jointIndices: jointIndices!, weights: weights!, skinned: skinned!, rawPositions: rawPositions!, rawNormals: rawNormals! };
-    clips = readClips(json, reader, rig.nodes.length);
+    if (shapeAcc.size) {
+      const shapes: ModelMorphShape[] = [...shapeAcc.values()].map((a) => ({
+        name: a.name,
+        mesh: a.mesh,
+        index: a.index,
+        verts: Uint32Array.from(a.verts),
+        dPos: Float32Array.from(a.dPos),
+        dNrm: a.hasNrm ? Float32Array.from(a.dNrm) : null,
+        defaultWeight: Number(json.meshes?.[a.mesh]?.weights?.[a.index]) || 0,
+      }));
+      const shapeOf = new Map<string, number>(shapes.map((sh, i) => [`${sh.mesh}:${sh.index}`, i]));
+      morph = { shapes, expressions: readVrmExpressions(json, shapeOf) };
+    }
+    clips = readClips(json, reader, rig.nodes.length, morph);
     if (skinned!.some((v) => v === 0) && prims.some((p) => p.skin < 0)) notes.push('Parts of this model are not attached to bones and stay still.');
   } else if (json.skins?.length) {
     notes.push('The bones of this model could not be used (the mesh has no joint weights).');
@@ -508,6 +566,7 @@ export function parseGltf(buf: ArrayBuffer): ParsedModel {
     hasColors,
     notes,
     ...(rig ? { rig, skin, clips } : {}),
+    ...(morph ? { morph } : {}),
   };
 }
 
@@ -577,7 +636,7 @@ function readVrmHumanoid(json: Json, nodeCount: number): HumanoidMap | null {
 }
 
 /** Animation clips. CUBICSPLINE channels keep only their value points (the tangents are dropped), so they play as LINEAR. */
-function readClips(json: Json, reader: Reader, nodeCount: number): ModelClip[] {
+function readClips(json: Json, reader: Reader, nodeCount: number, morph?: ModelMorph): ModelClip[] {
   const out: ModelClip[] = [];
   (json.animations ?? []).forEach((a: Json, ai: number) => {
     const channels: ModelClip['channels'] = [];
@@ -586,11 +645,28 @@ function readClips(json: Json, reader: Reader, nodeCount: number): ModelClip[] {
       const path = ch.target?.path;
       const node = ch.target?.node;
       const sampler = a.samplers?.[ch.sampler];
-      if ((path !== 'translation' && path !== 'rotation' && path !== 'scale') || !Number.isInteger(node) || node < 0 || node >= nodeCount || !sampler) continue;
+      if ((path !== 'translation' && path !== 'rotation' && path !== 'scale' && path !== 'weights') || !Number.isInteger(node) || node < 0 || node >= nodeCount || !sampler) continue;
+      const cubic = sampler.interpolation === 'CUBICSPLINE';
+      if (path === 'weights') {
+        const mesh = json.nodes?.[node]?.mesh;
+        if (!morph || mesh === undefined) continue;
+        const inpW = reader.read(sampler.input);
+        const outW = reader.read(sampler.output);
+        const keysW = inpW.count;
+        const per = keysW > 0 ? Math.floor(outW.count * outW.size / (keysW * (cubic ? 3 : 1))) : 0;
+        if (per === 0) continue;
+        const shapes = Array.from({ length: per }, (_, i) => morph.shapes.findIndex((sh) => sh.mesh === mesh && sh.index === i));
+        if (shapes.every((i) => i < 0)) continue;
+        const valuesW = new Float32Array(keysW * per);
+        for (let k = 0; k < keysW; k++) for (let c = 0; c < per; c++) valuesW[k * per + c] = outW.data[(cubic ? k * 3 + 1 : k) * per + c] as number;
+        const timesW = Float32Array.from(inpW.data as ArrayLike<number>);
+        duration = Math.max(duration, timesW[keysW - 1]);
+        channels.push({ node, path, interpolation: sampler.interpolation === 'STEP' ? 'STEP' : 'LINEAR', times: timesW, values: valuesW, shapes });
+        continue;
+      }
       const inp = reader.read(sampler.input);
       const outp = reader.read(sampler.output);
       const size = path === 'rotation' ? 4 : 3;
-      const cubic = sampler.interpolation === 'CUBICSPLINE';
       const keys = inp.count;
       if (keys === 0 || outp.count < (cubic ? keys * 3 : keys)) continue;
       const values = new Float32Array(keys * size);
@@ -601,5 +677,51 @@ function readClips(json: Json, reader: Reader, nodeCount: number): ModelClip[] {
     }
     if (channels.length) out.push({ name: String(a.name ?? `Animation ${ai + 1}`), duration, channels });
   });
+  return out;
+}
+
+/** VRM 0.x preset names (lower case) -> the VRM 1.0 names. */
+const VRM0_PRESET: Record<string, string> = {
+  a: 'aa', i: 'ih', u: 'ou', e: 'ee', o: 'oh', blink: 'blink', blink_l: 'blinkLeft', blink_r: 'blinkRight',
+  joy: 'happy', angry: 'angry', sorrow: 'sad', fun: 'relaxed', lookup: 'lookUp', lookdown: 'lookDown', lookleft: 'lookLeft', lookright: 'lookRight', neutral: 'neutral',
+};
+
+/**
+ * VRM expressions as lists of morph binds. VRM 1.0: `VRMC_vrm.expressions.preset` and `.custom` (binds name a node, whose mesh is
+ * meant). VRM 0.x: `VRM.blendShapeMaster.blendShapeGroups` (binds name a mesh; weights are 0..100). Binds to a target that was not
+ * kept as a shape are dropped.
+ */
+function readVrmExpressions(json: Json, shapeOf: Map<string, number>): ModelExpression[] {
+  const out: ModelExpression[] = [];
+  const bindsOf = (list: unknown, byNode: boolean, scale: number): ModelExpression['binds'] => {
+    const binds: ModelExpression['binds'] = [];
+    if (!Array.isArray(list)) return binds;
+    for (const b of list) {
+      const mesh = byNode ? json.nodes?.[b?.node]?.mesh : b?.mesh;
+      const shape = shapeOf.get(`${mesh}:${b?.index}`);
+      const weight = (typeof b?.weight === 'number' ? b.weight : byNode ? 1 : 100) * scale;
+      if (shape !== undefined && weight > 0) binds.push({ shape, weight });
+    }
+    return binds;
+  };
+  const v1 = json.extensions?.VRMC_vrm?.expressions;
+  if (v1 && typeof v1 === 'object') {
+    for (const group of [v1.preset, v1.custom]) {
+      if (!group || typeof group !== 'object') continue;
+      for (const [name, e] of Object.entries(group as Record<string, Json>)) {
+        const binds = bindsOf(e?.morphTargetBinds, true, 1);
+        if (binds.length) out.push({ name, binds });
+      }
+    }
+  }
+  const v0 = json.extensions?.VRM?.blendShapeMaster?.blendShapeGroups;
+  if (Array.isArray(v0)) {
+    for (const g of v0) {
+      const preset = typeof g?.presetName === 'string' ? g.presetName.toLowerCase() : 'unknown';
+      const name = VRM0_PRESET[preset] ?? (typeof g?.name === 'string' ? g.name : '');
+      const binds = bindsOf(g?.binds, false, 0.01);
+      if (name && name !== 'neutral' && binds.length) out.push({ name, binds });
+    }
+  }
   return out;
 }

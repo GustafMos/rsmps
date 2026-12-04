@@ -66,6 +66,8 @@ function build(name: string, specs: Spec[], wires: string[], project: Partial<Pr
 }
 
 const OUT: Spec = { id: 'out', type: 'image-out' };
+/** Frame the 3D Character on the head and shoulders (built-in camera: bigger frame, moved so the head is in the middle). Tuned by eye in a real render. */
+const FRAME_HEAD = { scale: 3.4, y: 1.65 };
 
 const builtinModules = import.meta.glob('./presets/*.json', { eager: true, import: 'default' }) as Record<string, GraphDoc>;
 function builtin(stem: string): GraphDoc {
@@ -439,6 +441,24 @@ export const TEMPLATES: Template[] = [
         OUT,
       ],
       ['mtn.terrain>land.terrain', 'lake.water>land.water', 'land>out'],
+    ),
+  }),
+
+  make({
+    id: 'face-capture-avatar',
+    title: 'Face capture avatar',
+    group: '3D',
+    description: 'A 3D character copies your face: blinks, smiles, an open mouth and how you turn your head. Face the camera with light on your face and press play. Swap the Webcam for a video to capture from a clip.',
+    needs: 'camera',
+    graph: build(
+      'Face capture avatar',
+      [
+        { id: 'cam', type: 'camera-in', label: 'Your camera (or swap for a video)' },
+        { id: 'face', type: 'face-capture', params: { faces: 1, smoothing: 0.5, draw: true } },
+        { id: 'who', type: 'character-3d', params: FRAME_HEAD },
+        OUT,
+      ],
+      ['cam>face.image', 'face.face>who.face', 'who>out'],
     ),
   }),
 
