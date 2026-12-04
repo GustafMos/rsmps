@@ -1,0 +1,123 @@
+/**
+ * Crowd Cameras: audience phones join a "room" by scanning a QR code and stream their camera live to the operator's app.
+ *
+ * Three parts share this file (it is the contract between them, keep it dependency-free):
+ *  - the relay (crowd-relay/: a Cloudflare Worker + one Durable Object per room; vite-plugins/crowd-relay.ts is a local stand-in with the
+ *    same HTTP and WebSocket API, both built on src/crowd/room.ts), which only passes small JSON messages around and never sees video;
+ *  - the phone page (crowd.html, src/crowd/phone/*), which the QR code opens;
+ *  - the operator side in the app (src/io/crowd.ts + the Crowd Cameras node).
+ * Video goes phone -> operator with WebRTC (the phone offers, send-only video, no sound), through TURN when a direct path fails.
+ *
+ * HTTP API of a relay (base URL = the relay's origin, e.g. https://rsmps-crowd.example.workers.dev):
+ *   POST /api/rooms            body {title?: string}         -> 200 {room, key, expiresAt}   (makes a room; key = operator secret)
+ *   GET  /api/ice?room=<room>                                -> 200 {iceServers: RTCIceServer[]} (short-lived TURN credentials, or STUN only)
+ *   GET  /j/<room>                                           -> the phone page (crowd.html), which reads the room from its path
+ *   GET  /api/health                                         -> 200 {ok: true, version}
+ * WebSocket:
+ *   /api/rooms/<room>/ws?role=op&key=<key>    the operator (one at a time; a second operator socket replaces the first)
+ *   /api/rooms/<room>/ws?role=phone           an audience phone
+ * The relay closes a socket with a CLOSE code below when the request is refused.
+ */
+
+/** Room codes are short (they go into a QR code): 10 characters from an alphabet without look-alikes. */
+export const ROOM_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
+export const ROOM_LEN = 10;
+/** Operator key: 128 bits as 32 hex characters. */
+export const KEY_HEX_LEN = 32;
+/** A room with no operator connected is forgotten after this long (the operator may reload the page meanwhile). */
+export const ROOM_IDLE_MS = 15 * 60_000;
+/** Phones connected to one room at most (waiting + approved + live). Further phones get CLOSE.full. */
+export const MAX_PHONES = 60;
+/** Biggest single message the relay accepts (SDP offers are a few KB). */
+export const MAX_MESSAGE_BYTES = 64 * 1024;
+/** Phone names are cut to this many characters. */
+export const MAX_NAME = 24;
+
+export const CLOSE = {
+  unknownRoom: 4404,
+  badKey: 4401,
+  full: 4429,
+  kicked: 4403,
+  roomClosed: 4410,
+  badMessage: 4400,
+} as const;
+
+export const isRoomCode = (s: string): boolean => s.length === ROOM_LEN && [...s].every((c) => ROOM_ALPHABET.includes(c));
+export const isKey = (s: string): boolean => /^[0-9a-f]{32}$/.test(s);
+
+/** What the operator decided about a phone. The phone shows it to its owner. */
+export type PhoneStatus =
+  /** joined, the operator has not decided yet (the operator sees a small preview, nothing is on the screen) */
+  | 'waiting'
+  /** accepted: may be put on screen at any moment */
+  | 'approved'
+  /** on the screen right now (the phone sends its best picture and says "You're on screen") */
+  | 'live';
+
+/** Text the operator sets for the room, shown on the phone before the person presses Start. */
+export interface RoomInfo {
+  /** e.g. "Live at the Concert Hall". Empty = a neutral default on the phone. */
+  title: string;
+}
+
+/** WebRTC signalling payload, passed through untouched. */
+export type Signal = { sdp: RTCSessionDescriptionInit } | { candidate: RTCIceCandidateInit | null };
+
+// ---- relay -> phone ------------------------------------------------------------------------------------------------
+export type ToPhone =
+  /** first message after the socket opens: the phone's id in this room and the room text */
+  | { t: 'welcome'; id: string; room: RoomInfo; operator: boolean }
+  /** the operator connected / disconnected (the phone keeps its socket and waits) */
+  | { t: 'operator'; present: boolean }
+  /** from the operator: */
+  | { t: 'status'; status: PhoneStatus }
+  | { t: 'signal'; data: Signal }
+  | { t: 'room'; room: RoomInfo };
+
+// ---- phone -> relay (forwarded to the operator with `from` added) ---------------------------------------------------------
+export type FromPhone =
+  /** after the person pressed Start (and again after a reconnect). `camera`: front ('user') or back ('environment') */
+  | { t: 'hello'; name: string; camera: 'user' | 'environment' | 'none' }
+  | { t: 'signal'; data: Signal }
+  /** the person pressed Stop: the operator drops the picture at once (the socket is closed right after) */
+  | { t: 'bye' };
+
+// ---- relay -> operator ----------------------------------------------------------------------------------------------
+export type ToOperator =
+  /** first message: who is in the room now (also after an operator reconnect) */
+  | { t: 'welcome'; room: string; info: RoomInfo; expiresAt: number; phones: { id: string; name: string }[] }
+  | { t: 'joined'; id: string }
+  | { t: 'left'; id: string }
+  /** a phone's message, with the relay-assigned sender id */
+  | ({ from: string } & FromPhone);
+
+// ---- operator -> relay ----------------------------------------------------------------------------------------------
+export type FromOperator =
+  | { t: 'status'; to: string; status: PhoneStatus }
+  | { t: 'signal'; to: string; data: Signal }
+  /** remove a phone from the room (its socket is closed with CLOSE.kicked; it may not rejoin with that page load) */
+  | { t: 'kick'; to: string }
+  | { t: 'room'; info: RoomInfo }
+  /** end the room for everyone */
+  | { t: 'close' };
+
+/** Video sent by a phone, by status. `scale` = scaleResolutionDownBy of the 1280x720 capture. */
+export const QUALITY: Record<PhoneStatus, { maxBitrate: number; scale: number; maxFramerate: number }> = {
+  waiting: { maxBitrate: 150_000, scale: 4, maxFramerate: 10 },
+  approved: { maxBitrate: 350_000, scale: 2, maxFramerate: 20 },
+  live: { maxBitrate: 1_500_000, scale: 1, maxFramerate: 30 },
+};
+
+/** Parse a message from text; null when it is not JSON or not an object with a string `t`. */
+export function parseMessage(text: string): { t: string; [k: string]: unknown } | null {
+  if (text.length > MAX_MESSAGE_BYTES) return null;
+  try {
+    const v = JSON.parse(text);
+    return v && typeof v === 'object' && !Array.isArray(v) && typeof v.t === 'string' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Default relay of the hosted service (empty until it is deployed; the app then uses the local stand-in when the dev server has one). */
+export const DEFAULT_RELAY = (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_CROWD_RELAY ?? '';

@@ -1,0 +1,44 @@
+name: Deploy crowd relay
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'crowd-relay/**'
+      - 'src/crowd/**'
+      - 'crowd.html'
+      - 'vite.crowd.config.ts'
+  workflow_dispatch:
+
+concurrency:
+  group: crowd-relay
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - name: Check for the Cloudflare token
+        id: gate
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ]; then echo "go=true" >> "$GITHUB_OUTPUT"; else echo "No CLOUDFLARE_API_TOKEN secret: skipping the crowd relay deploy."; fi
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.go == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.gate.outputs.go == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.gate.outputs.go == 'true'
+        run: npm ci
+      - name: Build the phone page
+        if: steps.gate.outputs.go == 'true'
+        run: npx vite build --config vite.crowd.config.ts
+      - uses: cloudflare/wrangler-action@v3
+        if: steps.gate.outputs.go == 'true'
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          workingDirectory: crowd-relay
+          command: deploy

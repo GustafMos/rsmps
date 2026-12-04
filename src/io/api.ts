@@ -846,6 +846,8 @@ export interface Io {
   stream: StreamApi;
   /** Phone as a camera through a QR code (LAN mode only). */
   phone: PhoneApi;
+  /** Crowd Cameras: audience phones join a room by QR code and stream their camera (see crowd.ts). */
+  crowd: import('./crowd').CrowdApi;
   /** Motion sensors of the device the app runs on (see device-sensors.ts). Absent on implementations without them. */
   sensors?: DeviceSensorsApi;
   /** Record a live picture input into a clip in the Media library (the Record button on Webcam, Phone Camera and URL / Stream). */

@@ -138,7 +138,7 @@ const jsonEq = (a: unknown, b: unknown): boolean => {
 };
 
 /** A live source value (camera / URL / phone) that would make the app reach out. */
-const isLiveSource = (v: unknown): boolean => isObj(v) && (v.kind === 'url' || v.kind === 'phone' || v.kind === 'camera');
+const isLiveSource = (v: unknown): boolean => isObj(v) && (v.kind === 'url' || v.kind === 'phone' || v.kind === 'crowd' || v.kind === 'camera');
 
 /* ------------------------------------------------------------------------------------------------------------------------------ */
 /* Cleaning a graph                                                                                                               */

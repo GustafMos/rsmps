@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { defineConfig, type PluginOption } from 'vite';
 import react from '@vitejs/plugin-react';
 import { phoneLink } from './vite-plugins/phone-link';
+import { crowdRelay } from './vite-plugins/crowd-relay';
 import { ortFiles } from './vite-plugins/ort-files';
 
 /**
@@ -18,7 +19,7 @@ const ssl = lan && process.env.RSMPS_LAN_NOSSL !== '1';
 const realCert = lan && process.env.RSMPS_CERT && process.env.RSMPS_KEY ? { cert: readFileSync(process.env.RSMPS_CERT), key: readFileSync(process.env.RSMPS_KEY) } : null;
 
 export default defineConfig(() => {
-  const plugins: PluginOption[] = [react(), phoneLink({ lan, https: ssl, tls: realCert, tailnetName: realCert ? process.env.RSMPS_TS_NAME : undefined }), ortFiles(__dirname)];
+  const plugins: PluginOption[] = [react(), phoneLink({ lan, https: ssl, tls: realCert, tailnetName: realCert ? process.env.RSMPS_TS_NAME : undefined }), crowdRelay(), ortFiles(__dirname)];
   return {
     base: './',
     plugins,
@@ -32,7 +33,7 @@ export default defineConfig(() => {
       target: 'es2022',
       sourcemap: true,
       rollupOptions: {
-        input: { main: resolve(__dirname, 'index.html'), phone: resolve(__dirname, 'phone.html') },
+        input: { main: resolve(__dirname, 'index.html'), phone: resolve(__dirname, 'phone.html'), crowd: resolve(__dirname, 'crowd.html') },
       },
     },
     server: {
