@@ -5,7 +5,20 @@ import { materialKey, materialShadowFactor, materialTextures, materialUniforms, 
 import { DEFORM_PARAMS, deformAnimated, deformFeatures, deformGrow, deformUniforms, deformWgsl, deformStepScale, deformAny, type DeformP } from '../../lib/gen-deform';
 import { SPIN_AROUND_PARAM, spunRotation, rgba, rotationZYX } from '../../lib/gen-common';
 import { modelFilesSummary, modelNameSuffix, renderModel } from '../../lib/model-render';
-import type { CameraValue } from '../../types';
+import { sdfMove, sdfShape, sdfValue } from '../../lib/sdf-scene';
+import type { CameraValue, SdfShapeKind, Vec3 } from '../../types';
+
+/** The primitive as a solid for 3D Boolean: its shape kind and half sizes in the conventions of lib/sdf-prims.ts, matching mapObj below. */
+const SOLIDS: Record<string, { kind: SdfShapeKind; size: Vec3 }> = {
+  cube: { kind: 'box', size: [0.55, 0.55, 0.55] },
+  sphere: { kind: 'sphere', size: [0.95, 0, 0] },
+  cylinder: { kind: 'cylinder', size: [0.7, 0.7, 0] },
+  cone: { kind: 'cone', size: [0.8, 0.8, 0] },
+  torus: { kind: 'torus', size: [0.68, 0.28, 0] },
+  pyramid: { kind: 'pyramid', size: [1, 0, 0] },
+  capsule: { kind: 'capsule', size: [0.5, 0.45, 0] },
+  octahedron: { kind: 'octa', size: [1, 0, 0] },
+};
 
 /**
  * Support function of each primitive in its own frame (the furthest it reaches along a direction), for the lowest point of the rotated
@@ -42,16 +55,16 @@ export default defineNode({
     does: 'A lit 3D object with a transparent background. A camera only affects the objects wired to it, and you can use several cameras.',
     steps: [
       'Pick a shape (or your own model) and set its size and turn.',
-      'To cut a hole or add a bump, open Cut or join and choose Cut out or Join: a second solid appears. Move it with Second solid X, Y and Z (it follows the object as it turns). Built-in shapes only.',
       'To see it in your room, open its Camera section and press Show in AR: it adds a World AR Camera and wires this object to it.',
       'Then press Start AR (Android Chrome) and tap the floor to place it. Another object joins with its Camera dropdown: no wire to drag.',
+      'To cut a hole or join two objects, press Cut with another shape (adds a 3D Boolean).',
     ],
     seeAlso: ['world-ar', 'camera', 'physics'],
   },
-  keywords: ['cube', 'sphere', 'cylinder', 'cone', 'torus', 'donut', 'pyramid', 'capsule', 'octahedron', '3d', 'model', 'spin', 'rotate', 'raymarch', 'cel', 'toon', 'glb', 'gltf', 'obj', 'mesh', 'import', 'upload', 'custom', 'wavefront', 'low poly', 'displace 3d', 'morph', 'melt', 'wobble', 'deform', 'twist', 'bend', 'explode', 'depth', 'material', 'boolean', 'cut', 'subtract', 'hole', 'intersect', 'combine', 'csg', 'union', 'join'],
+  keywords: ['cube', 'sphere', 'cylinder', 'cone', 'torus', 'donut', 'pyramid', 'capsule', 'octahedron', '3d', 'model', 'spin', 'rotate', 'raymarch', 'cel', 'toon', 'glb', 'gltf', 'obj', 'mesh', 'import', 'upload', 'custom', 'wavefront', 'low poly', 'displace 3d', 'morph', 'melt', 'wobble', 'deform', 'twist', 'bend', 'explode', 'depth', 'material'],
   inputs: { size: { type: 'image', label: 'Size from' }, camera: { type: 'camera', label: 'Camera' }, displaceMap: { type: 'image', label: 'Displace map' }, material: { type: 'material', label: 'Material' } },
-  outputs: { image: { type: 'image', label: 'Image' }, depth: { type: 'image', label: 'Depth' } },
-  optionalOutputs: ['depth'],
+  outputs: { image: { type: 'image', label: 'Image' }, depth: { type: 'image', label: 'Depth' }, solid: { type: 'sdf', label: 'Solid' } },
+  optionalOutputs: ['depth', 'solid'],
   params: {
     shape: {
       type: 'enum',
@@ -134,45 +147,6 @@ export default defineNode({
     spinAround: SPIN_AROUND_PARAM,
     ...PIVOT_PARAMS,
     bevel: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Edge bevel', group: 'Object', hint: '0 = perfectly sharp edges and corners. About 0.07 gives the slightly soft edge older versions had; 1 rounds the shape right off. Applies to cube, cylinder, cone, pyramid and octahedron.', visibleIf: (p) => p.shape !== 'custom' },
-    combine: {
-      type: 'enum',
-      default: 'off',
-      label: 'Cut or join',
-      group: 'Cut or join',
-      hint: 'Built-in shapes only. Add a second solid: Join merges it in, Cut out takes it away from the object, Keep overlap keeps only where both meet.',
-      visibleIf: (p) => p.shape !== 'custom',
-      options: [
-        { value: 'off', label: 'Off' },
-        { value: 'join', label: 'Join' },
-        { value: 'cut', label: 'Cut out' },
-        { value: 'overlap', label: 'Keep overlap' },
-      ],
-    },
-    shape2: {
-      type: 'enum',
-      default: 'sphere',
-      label: 'Second solid',
-      group: 'Cut or join',
-      visibleIf: (p) => p.shape !== 'custom' && p.combine !== 'off',
-      options: [
-        { value: 'cube', label: 'Cube' },
-        { value: 'sphere', label: 'Sphere' },
-        { value: 'cylinder', label: 'Cylinder' },
-        { value: 'cone', label: 'Cone' },
-        { value: 'torus', label: 'Torus' },
-        { value: 'pyramid', label: 'Pyramid' },
-        { value: 'capsule', label: 'Capsule' },
-        { value: 'octahedron', label: 'Octahedron' },
-      ],
-    },
-    cutX: { type: 'number', default: 0.45, min: -3, max: 3, step: 0.01, scrubSpan: 4, label: 'Second solid X', group: 'Cut or join', hint: 'Moves with the object, so it keeps its place as the object turns.', visibleIf: (p) => p.shape !== 'custom' && p.combine !== 'off' },
-    cutY: { type: 'number', default: 0.45, min: -3, max: 3, step: 0.01, scrubSpan: 4, label: 'Second solid Y', group: 'Cut or join', hint: 'Up is positive.', visibleIf: (p) => p.shape !== 'custom' && p.combine !== 'off' },
-    cutZ: { type: 'number', default: -0.45, min: -3, max: 3, step: 0.01, scrubSpan: 4, label: 'Second solid Z', group: 'Cut or join', hint: 'Toward the camera is negative.', visibleIf: (p) => p.shape !== 'custom' && p.combine !== 'off' },
-    cutSize: { type: 'number', default: 0.6, min: 0.05, max: 3, step: 0.01, scrubSpan: 3, label: 'Second solid size', group: 'Cut or join', visibleIf: (p) => p.shape !== 'custom' && p.combine !== 'off' },
-    cutRotX: { type: 'number', default: 0, min: -360, max: 360, step: 1, scrubSpan: 360, unit: 'deg', label: 'Second solid turn X', group: 'Cut or join', visibleIf: (p) => p.shape !== 'custom' && p.combine !== 'off' },
-    cutRotY: { type: 'number', default: 0, min: -360, max: 360, step: 1, scrubSpan: 360, unit: 'deg', label: 'Second solid turn Y', group: 'Cut or join', visibleIf: (p) => p.shape !== 'custom' && p.combine !== 'off' },
-    cutRotZ: { type: 'number', default: 0, min: -360, max: 360, step: 1, scrubSpan: 360, unit: 'deg', label: 'Second solid turn Z', group: 'Cut or join', visibleIf: (p) => p.shape !== 'custom' && p.combine !== 'off' },
-    smooth: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Round the seam', group: 'Cut or join', hint: '0 = sharp seam; higher blends the two solids softly.', visibleIf: (p) => p.shape !== 'custom' && p.combine !== 'off' },
     lightAzimuth: { type: 'number', default: -35, min: -180, max: 180, step: 1, unit: 'deg', label: 'Light azimuth', hint: 'Left to right.', group: 'Lighting' },
     lightElevation: { type: 'number', default: 40, min: -90, max: 90, step: 1, unit: 'deg', label: 'Light height', group: 'Lighting' },
     ambient: { type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Ambient light', group: 'Lighting' },
@@ -197,7 +171,7 @@ export default defineNode({
       // Same renderer as the legacy 3D Model node (lib/model-render.ts): imported mesh, same camera and lighting params.
       // Deform runs in its vertex shader. The depth output is not produced for custom models (rasterised, no ray distance).
       // A wired Material is applied in the rasteriser's fragment stage (the model's own UVs when it has them, triplanar otherwise).
-      return { image: await renderModel(ctx, p, size, ctx.in.camera, null, hasDf ? { p: dp, map: feat.map ? ctx.in.displaceMap : null } : null, mat), depth: null };
+      return { image: await renderModel(ctx, p, size, ctx.in.camera, null, hasDf ? { p: dp, map: feat.map ? ctx.in.displaceMap : null } : null, mat), depth: null, solid: ctx.wants('solid') ? sdfValue(null) : null };
     }
     const spinning = p.spinX !== 0 || p.spinY !== 0 || p.spinZ !== 0;
     const phase = spinning || deformAnimated(dp) ? ctx.time.phase : 0;
@@ -213,27 +187,11 @@ export default defineNode({
     const basis = cameraBasis(cam);
     const ground = groundOn(p);
     // the lowest point of the rotated object: world y of its local point furthest along -y
-    const comb = p.combine === 'join' || p.combine === 'cut' || p.combine === 'overlap' ? (p.combine as string) : 'off';
-    const cutScale = Math.max(0.01, p.cutSize ?? 0.6);
-    const cutR = rotationZYX(p.cutRotX ?? 0, p.cutRotY ?? 0, p.cutRotZ ?? 0);
-    const cutOff = [p.cutX ?? 0.45, p.cutY ?? 0.45, p.cutZ ?? -0.45];
-    const smoothK = Math.max(0, p.smooth ?? 0) * 0.5;
-    // object-space reach of everything drawn (the tracer's bounding sphere); only Join can grow it
-    const reach = comb === 'join' ? Math.max(1.2, Math.hypot(cutOff[0], cutOff[1], cutOff[2]) + 1.2 * cutScale + smoothK) : 1.2;
-    const down = [-R[3], -R[4], -R[5]];
-    let support = supportOf(p.shape, down, p.bevel * 0.55);
-    if (comb === 'join') {
-      // direction "down" in the second solid's own frame
-      const d2 = [0, 1, 2].map((i) => cutR[i] * down[0] + cutR[3 + i] * down[1] + cutR[6 + i] * down[2]);
-      const own = cutOff[0] * down[0] + cutOff[1] * down[1] + cutOff[2] * down[2] + cutScale * supportOf(p.shape2 ?? 'sphere', d2, p.bevel * 0.55);
-      support = Math.max(support, own + smoothK * 0.25);
-    }
-    const lowest = ground ? pw[1] - Math.max(0.001, p.objectScale) * support : 0;
+    const lowest = ground ? pw[1] - Math.max(0.001, p.objectScale) * supportOf(p.shape, [-R[3], -R[4], -R[5]], p.bevel * 0.55) : 0;
     const uniforms = {
-      ...(ground ? groundUniforms(p, cam, { bottom: lowest, center: pw, radius: Math.max(0.001, p.objectScale) * (hasDf ? reach + deformGrow(dp) : comb === 'join' ? reach / 1.2 : 1), opacity: materialShadowFactor(mat) }) : {}),
+      ...(ground ? groundUniforms(p, cam, { bottom: lowest, center: pw, radius: Math.max(0.001, p.objectScale) * (hasDf ? 1.2 + deformGrow(dp) : 1), opacity: materialShadowFactor(mat) }) : {}),
       ...(mat ? materialUniforms(mat) : {}),
       ...(hasDf ? { ...deformUniforms(dp, phase), dfGrow: deformGrow(dp), dfStepK: (deformStepScale(dp) * 0.8) / 0.9 } : {}),
-      ...(comb !== 'off' ? { shape2: SHAPES[p.shape2 as keyof typeof SHAPES] ?? 1, cutPos: cutOff, cutScale, c0: [cutR[0], cutR[3], cutR[6]], c1: [cutR[1], cutR[4], cutR[7]], c2: [cutR[2], cutR[5], cutR[8]], smoothK, ...(comb === 'join' ? { reach } : {}) } : {}),
         shape: SHAPES[p.shape as keyof typeof SHAPES] ?? 0,
         proj: PROJECTION_ID[cam.projection] ?? 1,
         camPos: basis.position,
@@ -292,7 +250,8 @@ fn sdOcta(pin: vec3f, s: f32) -> f32 {
   return length(vec3f(q.x, q.y - s + k, q.z - k));
 }
 
-fn primDist(k: i32, p: vec3f) -> f32 {
+fn mapObj(p: vec3f) -> f32 {
+  let k = i32(u.shape);
   if (k == 0) { return sdBox(p, vec3f(0.55), min(u.bevel, 0.55)); }
   if (k == 1) { return length(p) - 0.95; }
   if (k == 2) {
@@ -311,19 +270,6 @@ fn primDist(k: i32, p: vec3f) -> f32 {
   let r = min(u.bevel, 0.5);
   return sdOcta(p, 1.0 - 1.7320508 * r) - r;
 }
-${comb === 'off' ? `fn mapObj(p: vec3f) -> f32 { return primDist(i32(u.shape), p); }` : `fn mapObj(p: vec3f) -> f32 {
-  let a = primDist(i32(u.shape), p);
-  let q = p - u.cutPos;
-  let b = primDist(i32(u.shape2), vec3f(dot(u.c0, q), dot(u.c1, q), dot(u.c2, q)) / u.cutScale) * u.cutScale;
-  let k = u.smoothK;
-  ${comb === 'join' ? `if (k <= 0.0) { return min(a, b); }
-  let h = max(k - abs(a - b), 0.0) / k;
-  return min(a, b) - h * h * k * 0.25;` : comb === 'cut' ? `if (k <= 0.0) { return max(a, -b); }
-  let h = max(k - abs(-b - a), 0.0) / k;
-  return max(a, -b) + h * h * k * 0.25;` : `if (k <= 0.0) { return max(a, b); }
-  let h = max(k - abs(a - b), 0.0) / k;
-  return max(a, b) + h * h * k * 0.25;`}
-}`}
 ${hasDf ? deformWgsl(feat) : ''}
 fn map(pw: vec3f) -> f32 {
   let q = pw - u.objPos;
@@ -344,7 +290,7 @@ var<private> gA: f32;` : ''}
 fn trace(ro: vec3f, rd: vec3f) -> f32 {
   // bounding sphere around the object: cheap reject, and a tight start/end for the march
   let bc = u.objPos - ro;
-  let br = ${hasDf ? `(${comb === 'join' ? 'u.reach' : '1.2'} + u.dfGrow) * u.objScale` : `${comb === 'join' ? 'u.reach' : '1.2'} * u.objScale`};
+  let br = ${hasDf ? '(1.2 + u.dfGrow) * u.objScale' : '1.2 * u.objScale'};
   let tca = dot(bc, rd);
   let d2 = dot(bc, bc) - tca * tca;
   if (d2 > br * br) { return -1.0; }
@@ -450,6 +396,14 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     const image = ctx.gpu.pass({ label: mat ? `object-3d ${materialKey(mat)}` : 'object-3d', size, uniforms, textures, wgsl });
     // depth: rgba16float, r = g = b = distance from the camera along the ray (scene units), a = 1 on a hit (see lib/gen-3d.ts)
     const depth = ctx.wants('depth') ? ctx.gpu.pass({ label: 'object-3d depth', size, uniforms, textures, wgsl: wgsl.slice(0, wgsl.indexOf('fn fx(uv: vec2f, px: vec2f)')) + depthFx, format: 'rgba16float' }) : null;
-    return { image, depth };
+    // Solid: the same primitive as a shape tree for 3D Boolean (position, spun rotation, scale and colour as drawn; bevel and deform are not part of it)
+    let solid = null;
+    if (ctx.wants('solid')) {
+      const sd = SOLIDS[p.shape];
+      const c = rgba(p.baseColor);
+      const shape = sd ? sdfShape(ctx.path, sd.kind, { size: sd.size, color: [c[0], c[1], c[2]] }) : null;
+      solid = sdfValue(shape ? sdfMove(`${ctx.path}/solid`, shape, { pos: pw, scale: Math.max(0.001, p.objectScale), matrix: [...R] }) : null);
+    }
+    return { image, depth, solid };
   },
 });

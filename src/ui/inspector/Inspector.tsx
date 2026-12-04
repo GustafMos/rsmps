@@ -44,6 +44,8 @@ import { FastCopyPanel } from './FastCopyPanel';
 import { RecorderPanel } from './RecorderPanel';
 import { StopMotionPanel } from './StopMotionPanel';
 import { SdfConvertPanel } from './SdfConvertPanel';
+import { CutPanel } from './CutPanel';
+import { canCutWithShape } from '../../engine/lib/boolean-setup';
 import { PhysicsPanel } from './PhysicsPanel';
 import { ObjectPhysics } from './ObjectPhysics';
 import { ObjectAr, RoomLightNote } from './ObjectAr';
@@ -270,6 +272,7 @@ function NodePanel({ id }: { id: string }) {
       {node.type === 'recorder' && <RecorderPanel fullId={fullId} params={node.params} />}
       {node.type === 'stop-motion' && <StopMotionPanel id={id} params={node.params} />}
       {node.type === 'sdf-3d' && <SdfConvertPanel id={id} />}
+      {canCutWithShape(node) && <CutPanel id={id} three={node.type === 'object-3d'} />}
       {node.type === 'physics' && <PhysicsPanel node={node} />}
       {def.playable && (
         <div className="rs-insp__sec">
