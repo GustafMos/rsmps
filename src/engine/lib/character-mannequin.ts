@@ -300,3 +300,11 @@ export function mannequin(): Mannequin {
   cached = { model, map };
   return cached;
 }
+
+/** The radius of every limb piece the mannequin is built with (average of its two ends, a flat piece counted at its mean depth), so a solid made from it matches the picture. */
+export function mannequinRadii(): Partial<Record<HumanoidSlot, number>> {
+  const at = new Map<HumanoidSlot, V3>(bones().map((d) => [d.slot, d.at]));
+  const out: Partial<Record<HumanoidSlot, number>> = {};
+  for (const s of segments(at)) out[s.bone] = ((s.rA + s.rB) / 2) * ((1 + s.depth) / 2);
+  return out;
+}
