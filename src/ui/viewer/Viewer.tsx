@@ -19,6 +19,7 @@ import { getLive } from '../store/live';
 import { recordLabel, recorderForViewer, recorderSettings } from '../store/recorder';
 import { countdown, stopMotionForSelection } from '../store/stopMotion';
 import { PaintOverlay } from './PaintOverlay';
+import { AiMaskOverlay } from './AiMaskOverlay';
 import { PerfOverlay, perfStore, setPerfPanel } from './PerfOverlay';
 import { PointsOverlay } from './PointsOverlay';
 import { XformGizmo } from './XformGizmo';
@@ -253,7 +254,7 @@ export function Viewer() {
         (ev, cancelled) => {
           box.current?.classList.remove('is-panning');
           // the pinch gestures speak through a synthetic pointer (id 90001): never a tap
-          if (cancelled || down.button !== 0 || down.id === 90001 || !sceneKey || paint || pointsNode) return;
+          if (cancelled || down.button !== 0 || down.id === 90001 || !sceneKey || paint || pointsNode || aiMask) return;
           if (!isTap(ev.timeStamp - down.t, Math.hypot(ev.clientX - down.x, ev.clientY - down.y))) return;
           const [x, y] = [ev.clientX, ev.clientY];
           tapTimer.current = window.setTimeout(() => { tapTimer.current = 0; tapAt(x, y); }, 280);
@@ -282,6 +283,7 @@ export function Viewer() {
   const nodeTitle = viewedNode ? nodeDisplayName(viewedNode, viewedDef, libraryAssetName(io.library)) : null;
   const catColor = viewedDef ? CATEGORIES[viewedDef.category]?.color : undefined;
   const paint = useEd((s) => (s.selection.length === 1 ? s.graph.nodes.find((n) => n.id === s.selection[0] && n.type === 'paint-mask') : undefined));
+  const aiMask = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && n.type === 'ai-mask') : undefined));
   // any selected node with a `points` json param and a `closed` bool gets the on-viewer path editor (detected by shape)
   const pointsNode = useEd((s) => {
     if (s.selection.length !== 1) return undefined;
@@ -486,7 +488,8 @@ export function Viewer() {
       <CompareStrip />
       {pointsNode && <PointsOverlay nodeId={pointsNode.id} stage={stage} />}
       {paint && <PaintOverlay nodeId={paint.id} stage={stage} />}
-      {showGizmo && gizmoId && gizmoDef && !paint && !pointsNode && <XformGizmo key={gizmoId} nodeId={gizmoId} def={gizmoDef} stage={stage} width={iw} height={ih} />}
+      {aiMask && <AiMaskOverlay key={aiMask.id} nodeId={aiMask.id} stage={stage} />}
+      {showGizmo && gizmoId && gizmoDef && !paint && !pointsNode && !aiMask && <XformGizmo key={gizmoId} nodeId={gizmoId} def={gizmoDef} stage={stage} width={iw} height={ih} />}
       <WalkDriver />
 
     </div>

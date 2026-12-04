@@ -352,6 +352,13 @@ export interface EnumParam<T extends string = string> extends ParamBase {
 export interface ColorParam extends ParamBase {
   type: 'color';
   default: ColorValue;
+  /**
+   * This node reads a wired picture pixel by pixel (through `ctx.colorMaps[key]`, usually via `colorSources` in `lib/color-source.ts`):
+   * each pixel of the result takes the color of the picture under it. Without it a picture wired into this color gives its AVERAGE color
+   * (the kernel does that for you, `ctx.params[key]` is then an ordinary color). With it and a wire carrying a picture,
+   * `ctx.params[key]` stays the node's own stored color and the picture arrives in `ctx.colorMaps[key]`.
+   */
+  perPixel?: boolean;
 }
 export interface StringParam extends ParamBase {
   type: 'string';
@@ -794,6 +801,11 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
   readonly params: ParamsOf<P>;
   /** Values on the input sockets at the current frame. */
   readonly in: InputsOf<I>;
+  /**
+   * For each color param declared `perPixel: true` that has a picture (or mask) wired into it: that picture (a mask arrives as an image).
+   * Keys without a wire are absent. Use `colorSources(ctx, keys)` from `lib/color-source.ts` instead of reading this directly.
+   */
+  readonly colorMaps: Record<string, ImageValue>;
   readonly gpu: NodeGpu;
   readonly time: TimeInfo;
   readonly canvas: CanvasInfo;

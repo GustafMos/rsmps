@@ -265,3 +265,19 @@ describe('look and cost', () => {
     void moments;
   });
 });
+
+describe('background picture', () => {
+  it('a picture wired into Background shows behind the splats pixel by pixel', T, async () => {
+    const t = await H();
+    const image = t.fromFn(IW, IH, () => [0, 0, 0, 0]);
+    const depth = t.fromFn(IW, IH, () => [0, 0, 0, 255]);
+    const bg = t.fromFn(64, 64, (x) => (x < 32 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+    const px = await render(t, { density: 48 }, { image, depth, background: bg } as never);
+    const l = px.at(10, 48);
+    const r = px.at(px.width - 10, 48);
+    expect(l[0]).toBeGreaterThan(200);
+    expect(l[2]).toBeLessThan(50);
+    expect(r[2]).toBeGreaterThan(200);
+    expect(r[0]).toBeLessThan(50);
+  });
+});

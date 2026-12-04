@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { colorSources, wiredColor } from '../../lib/color-source';
 
 /**
  * Removes the colour cast a keyed backdrop leaves on the subject (green/blue fringe, reflected light).
@@ -16,7 +17,7 @@ export default defineNode({
   outputs: { image: { type: 'image', label: 'Image' } },
   maskable: true,
   params: {
-    key: { type: 'color', default: [0.0, 0.7, 0.25, 1], label: 'Key color' },
+    key: { type: 'color', default: [0.0, 0.7, 0.25, 1], label: 'Key color', perPixel: true, hint: 'Wire a picture of the empty backdrop (a clean plate) to remove the cast pixel by pixel.' },
     amount: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Amount' },
     limit: {
       type: 'enum',
@@ -32,33 +33,32 @@ export default defineNode({
   summary: (p) => `${Math.round(p.amount * 100)}%`,
   render(ctx) {
     const p = ctx.params;
-    const k = [p.key[0], p.key[1], p.key[2]];
-    const lo = Math.min(...k);
-    const hi = Math.max(...k);
-    if (hi - lo < 0.02 || p.amount <= 0) return { image: ctx.in.image };
-    const ss = (e0: number, e1: number, x: number) => {
-      const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
-      return t * t * (3 - 2 * t);
-    };
-    // Channels where the key is strong count as "key channels"; weak ones (the blue in a typical green screen) are limiters.
-    const kw = k.map((v) => ss(0.45, 0.75, (v - lo) / (hi - lo)));
+    const cs = colorSources(ctx, ['key']);
+    if (p.amount <= 0) return { image: ctx.in.image };
+    if (!wiredColor(ctx, 'key') && Math.max(p.key[0], p.key[1], p.key[2]) - Math.min(p.key[0], p.key[1], p.key[2]) < 0.02) return { image: ctx.in.image };
     const image = ctx.gpu.pass({
       label: 'despill',
       size: ctx.in.image,
-      textures: { src: ctx.in.image },
-      uniforms: { kw, amount: p.amount, useMax: p.limit === 'max', keep: p.keepLuma },
-      wgsl: /* wgsl */ `
+      textures: { src: ctx.in.image, ...cs.textures },
+      uniforms: { ...cs.uniforms, amount: p.amount, useMax: p.limit === 'max', keep: p.keepLuma },
+      wgsl: cs.wgsl + /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let s = unpremul(textureSampleLevel(src, smpNearest, uv, 0.0));
+  // Channels where the key is strong count as "key channels"; weak ones (the blue in a typical green screen) are limiters.
+  let kc = key_at(uv).rgb;
+  let klo = min(kc.r, min(kc.g, kc.b));
+  let khi = max(kc.r, max(kc.g, kc.b));
+  if (khi - klo < 0.02) { return premul(s); }
+  let kw = smoothstep(vec3f(0.45), vec3f(0.75), (kc - vec3f(klo)) / (khi - klo));
   let x = s.rgb;
-  let inv = vec3f(1.0) - u.kw;
-  let keyAvg = dot(x, u.kw) / max(u.kw.x + u.kw.y + u.kw.z, 1e-4);
+  let inv = vec3f(1.0) - kw;
+  let keyAvg = dot(x, kw) / max(kw.x + kw.y + kw.z, 1e-4);
   let otherAvg = dot(x, inv) / max(inv.x + inv.y + inv.z, 1e-4);
   let otherMax = max(max(x.r * step(0.5, inv.x), x.g * step(0.5, inv.y)), x.b * step(0.5, inv.z));
   let useMx = u.useMax > 0.5;
   let other = select(otherAvg, otherMax, useMx);
   let spill = max(0.0, keyAvg - other);
-  var y = x - u.amount * spill * u.kw;
+  var y = x - u.amount * spill * kw;
   y += (luma(x) - luma(y)) * u.keep * u.amount;
   return premul(vec4f(clamp(y, vec3f(0.0), vec3f(1.0)), s.a));
 }`,

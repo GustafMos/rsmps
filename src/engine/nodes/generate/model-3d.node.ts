@@ -2,6 +2,7 @@ import { defineNode } from '../../define';
 import { SPIN_AROUND_PARAM } from '../../lib/gen-common';
 import { PIVOT_PARAMS } from '../../lib/gen-3d';
 import { modelFilesSummary, modelNameSuffix, renderModel } from '../../lib/model-render';
+import { withPictureColor } from '../../lib/gen-material';
 
 /**
  * 3D Model (legacy id, kept so saved graphs keep working). The same thing now lives in the 3D Object node: pick
@@ -58,7 +59,7 @@ export default defineNode({
         { value: 'override', label: 'One flat color' },
       ],
     },
-    baseColor: { type: 'color', default: [0.8, 0.8, 0.85, 1], label: 'Tint / color', group: 'Look', visibleIf: (p) => p.colorMode !== 'model' },
+    baseColor: { type: 'color', default: [0.8, 0.8, 0.85, 1], label: 'Tint / color', perPixel: true, group: 'Look', visibleIf: (p) => p.colorMode !== 'model' },
     nearestTexture: { type: 'bool', default: false, label: 'Crisp texture', group: 'Look', hint: 'Nearest-neighbor texture sampling, for pixel-art textures.' },
     backFaces: { type: 'bool', default: false, label: 'Show back faces', group: 'Look', hint: 'Draw both sides of every triangle, not only the ones the file marks double-sided.' },
     wireframe: { type: 'bool', default: false, label: 'Wireframe overlay', group: 'Look', hint: 'Limited to 300,000 triangles.' },
@@ -88,7 +89,9 @@ export default defineNode({
   titleSuffix: (p, { assetName }) => modelNameSuffix(p.model, assetName),
   summary: (p) => `${modelFilesSummary(p)} · ${p.shading}${p.cel ? ` · ${p.celSteps}-band cel` : ''}`,
   async render(ctx) {
-    const image = await renderModel(ctx, ctx.params, ctx.in.size ?? ctx.canvas, ctx.in.camera, ctx.in.texture);
+    const pic = ctx.params.colorMode === 'model' ? null : ctx.colorMaps?.baseColor;
+    const p = pic ? { ...ctx.params, baseColor: [1, 1, 1, ctx.params.baseColor[3] ?? 1] } : ctx.params;
+    const image = await renderModel(ctx, p, ctx.in.size ?? ctx.canvas, ctx.in.camera, ctx.in.texture, null, withPictureColor(null, pic));
     return { image };
   },
 });

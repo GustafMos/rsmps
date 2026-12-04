@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { gaussianBlur } from './blur.node';
+import { colorSources } from '../../lib/color-source';
 
 /**
  * Depth scan: effects that travel through the DEPTH of a picture instead of across its surface. It needs a depth map
@@ -63,7 +64,7 @@ export default defineNode({
     trail: { type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Afterglow', hint: 'How long the scene stays lit behind the wave, as a share of the distance between two waves.', visibleIf: (p) => p.style !== 'contours' },
     cells: { type: 'number', default: 40, min: 4, max: 300, step: 1, integer: true, label: 'Density', hint: 'Grid lines, dots or scanlines across the picture height.', visibleIf: (p) => p.style === 'grid' || p.style === 'dots' || p.style === 'lines' },
     push: { type: 'number', default: 0.06, min: -0.5, max: 0.5, step: 0.005, label: 'Depth push', hint: 'How far near parts push the grid, dots or lines aside, so the pattern wraps round the shapes.', visibleIf: (p) => p.style === 'grid' || p.style === 'dots' || p.style === 'lines' },
-    color: { type: 'color', default: [0.3, 1, 0.85, 1], label: 'Color' },
+    color: { type: 'color', default: [0.3, 1, 0.85, 1], label: 'Color', perPixel: true },
     rainbow: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Color by depth', hint: 'Shifts the colour with the distance: near and far get different hues.' },
     glow: { type: 'number', default: 0.6, min: 0, max: 3, step: 0.01, label: 'Glow' },
     intensity: { type: 'number', default: 1.2, min: 0, max: 4, step: 0.01, label: 'Brightness' },
@@ -80,11 +81,13 @@ export default defineNode({
     const sweep = Math.round(p.sweep);
     // the place of the wave, 0 = nearest .. 1 = farthest; it wraps, so a whole number of sweeps closes the loop
     const pos = sweep === 0 ? p.position : ctx.time.phase * sweep;
+    const cs = colorSources(ctx, ['color']);
     const image = ctx.gpu.pass({
       label: 'depth-scan',
       size: src,
-      textures: { src, depth },
+      textures: { src, depth, ...cs.textures },
       uniforms: {
+        ...cs.uniforms,
         style: STYLES[p.style as keyof typeof STYLES] ?? 0,
         show: SHOW[p.show as keyof typeof SHOW] ?? 0,
         pos,
@@ -95,13 +98,12 @@ export default defineNode({
         trail: p.trail,
         cells: p.cells,
         push: p.push,
-        color: p.color,
         rainbow: p.rainbow,
         glow: p.glow,
         gain: p.intensity,
         invert: p.invert,
       },
-      wgsl: /* wgsl */ `
+      wgsl: cs.wgsl + /* wgsl */ `
 fn nearAt(uv: vec2f) -> f32 {
   let d = luma(unpremul(textureSampleLevel(depth, smp, uv, 0.0)).rgb);
   return mix(d, 1.0 - d, u.invert);
@@ -163,7 +165,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   }
   light *= u.gain;
 
-  var tint = u.color.rgb;
+  var tint = color_at(uv).rgb;
   if (u.rainbow > 0.0) {
     var hsv = rgbToHsv(tint);
     hsv.x = fract(hsv.x + u.rainbow * far);

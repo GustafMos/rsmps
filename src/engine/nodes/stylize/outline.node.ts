@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { colorSources, wiredColor } from '../../lib/color-source';
 
 export default defineNode({
   id: 'outline',
@@ -11,7 +12,7 @@ export default defineNode({
   maskable: true,
   params: {
     thickness: { type: 'number', default: 2, min: 0, max: 60, step: 0.5, unit: 'px', label: 'Thickness' },
-    color: { type: 'color', default: [0, 0, 0, 1], label: 'Color' },
+    color: { type: 'color', default: [0, 0, 0, 1], label: 'Color', perPixel: true },
     position: {
       type: 'enum',
       default: 'outside',
@@ -27,21 +28,22 @@ export default defineNode({
   summary: (p) => `${p.thickness} px ${p.position}`,
   render(ctx) {
     const p = ctx.params;
-    if (p.thickness < 0.25 || p.color[3] <= 0) return { image: ctx.in.image };
+    if (p.thickness < 0.25 || p.color[3] <= 0 && !wiredColor(ctx, 'color')) return { image: ctx.in.image };
+    const cs = colorSources(ctx, ['color']);
     const half = p.position === 'center' ? p.thickness / 2 : p.thickness;
     const image = ctx.gpu.pass({
       label: 'outline',
       size: ctx.in.image,
-      textures: { src: ctx.in.image },
+      textures: { src: ctx.in.image, ...cs.textures },
       uniforms: {
         radius: half,
         steps: Math.max(1, Math.min(8, Math.ceil(half))),
-        color: p.color,
+        ...cs.uniforms,
         outer: p.position !== 'inside',
         inner: p.position !== 'outside',
         sharp: p.sharp,
       },
-      wgsl: /* wgsl */ `
+      wgsl: cs.wgsl + /* wgsl */ `
 // max (dilate) or min (erode) of alpha within the radius
 fn reach(uv: vec2f, wantMax: bool) -> f32 {
   var m = textureSampleLevel(src, smp, uv, 0.0).a;
@@ -63,14 +65,16 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   if (u.outer > 0.5) {
     cover = clamp(reach(uv, true) - s.a, 0.0, 1.0);
     if (u.sharp > 0.5) { cover = step(0.5, cover); }
-    let layer = vec4f(u.color.rgb * u.color.a, u.color.a) * cover;
+    let oc = color_at(uv);
+    let layer = vec4f(oc.rgb * oc.a, oc.a) * cover;
     out = s + layer * (1.0 - s.a);
   }
   if (u.inner > 0.5 && s.a > 0.0) {
     var ic = clamp(s.a - reach(uv, false), 0.0, 1.0);
     if (u.sharp > 0.5) { ic = step(0.5, ic); }
     let st = unpremul(out);
-    out = premul(vec4f(mix(st.rgb, u.color.rgb, ic * u.color.a), st.a));
+    let ic2 = color_at(uv);
+    out = premul(vec4f(mix(st.rgb, ic2.rgb, ic * ic2.a), st.a));
   }
   return out;
 }`,

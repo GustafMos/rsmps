@@ -269,6 +269,10 @@ models, a pinned version checked against known SHA-256 sums, run locally, nothin
 and stored with the project. Credit: "AdaIN style transfer, weights © Naoto Inoue, MIT; encoder from VGG-19 © Visual
 Geometry Group, University of Oxford".
 
+The **AI Mask** node (tap the thing you want to cut out) uses SlimSAM-77 (Apache-2.0, two files, 21 MB together) under the same
+rules: downloaded only when you press Download in the node's panel or in Plugins > AI models, run locally, nothing uploaded.
+Credit: "SlimSAM-77 © the SlimSAM authors (based on Segment Anything by Meta AI), Apache-2.0; ONNX export by Xenova".
+
 ## Command line
 
 Batch rendering without a browser, including formats browsers cannot encode (ProRes-compatible 4444 with alpha):
