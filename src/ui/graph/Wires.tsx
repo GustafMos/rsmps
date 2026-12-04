@@ -4,9 +4,13 @@ import { useSelector } from '../store/createStore';
 import { nodeViewStore } from '../store/nodeView';
 import { edgeEndpoints } from '../lib/geometry';
 import { layoutFor, wirePath, type NodeLayout } from '../lib/layout';
-import type { SocketType } from '../../engine/types';
+import { wireTypes } from '../lib/wireTypes';
 import { defOf } from '../../engine/group';
 import type { Rect } from './wireRoute';
+
+const KNOWN = new Set(['image', 'mask', 'palette', 'number', 'vector', 'motion', 'color', 'audio', 'midi', 'regions', 'camera', 'material', 'sdf']);
+const sockVar = (t: string) => `var(--sock-${KNOWN.has(t) ? t : 'unknown'})`;
+const mixStyle = (id: string) => ({ ['--wire-mix' as string]: `url(#${id})` });
 
 /**
  * Wires live in two SVGs inside the transformed layer, each 1x1 with visible overflow so it is never clipped. The main one sits
@@ -37,10 +41,11 @@ export const Wires = memo(function Wires() {
     return edges.flatMap((e) => {
       const ep = edgeEndpoints(graph, io.registry, e, undefined, layouts);
       if (!ep) return [];
-      const from = byId.get(e.from.node)!;
-      const type: SocketType = defOf(io.registry, from)?.outputs[e.from.port]?.type ?? 'image';
+      const t = wireTypes(io.registry, byId, e);
+      const type = t.out;
+      const mix = t.mixed ? { from: ep.from, to: ep.to, inType: t.in, id: `rs-wg-${e.id.replace(/[^A-Za-z0-9_-]/g, '_')}` } : null;
       const r = router?.route(e.id, ep.from, ep.to, e.from.node, e.to.node);
-      return [{ e, d: r ? r.d : wirePath(ep.from, ep.to), over: r?.kind === 'fallback', type }];
+      return [{ e, d: r ? r.d : wirePath(ep.from, ep.to), over: r?.kind === 'fallback', type, mix }];
     });
   }, [nodes, edges, io, viewVersion, graphCtl]);
 
@@ -49,7 +54,31 @@ export const Wires = memo(function Wires() {
   return (
     <>
       <svg className="rs-wires" width="1" height="1">
-        {items.map(({ e, d, type }) => {
+        {items.some((i) => i.mix) && (
+          <defs>
+            {items.map(({ e, type, mix }) =>
+              mix ? (
+                <linearGradient
+                  key={e.id}
+                  id={mix.id}
+                  gradientUnits="userSpaceOnUse"
+                  x1={mix.from.x}
+                  y1={mix.from.y}
+                  x2={mix.to.x}
+                  y2={mix.to.y}
+                  ref={(g) => {
+                    if (g) graphCtl.edgeGrads.set(e.id, g);
+                    else graphCtl.edgeGrads.delete(e.id);
+                  }}
+                >
+                  <stop offset="0" style={{ stopColor: sockVar(type) }} />
+                  <stop offset="1" style={{ stopColor: sockVar(mix.inType) }} />
+                </linearGradient>
+              ) : null,
+            )}
+          </defs>
+        )}
+        {items.map(({ e, d, type, mix }) => {
           const hot = sel.has(e.from.node) || sel.has(e.to.node);
           return (
             <g
@@ -61,16 +90,17 @@ export const Wires = memo(function Wires() {
               }}
             >
               <path className="rs-wire__hit" data-edge={e.id} d={d} />
-              <path className={`rs-wire rs-wire--${type}`} d={d} />
+              <path className={`rs-wire rs-wire--${type}${mix ? ' rs-wire--mix' : ''}`} style={mix ? mixStyle(mix.id) : undefined} d={d} />
             </g>
           );
         })}
       </svg>
       <svg className="rs-wires rs-wires--over" width="1" height="1">
-        {items.map(({ e, d, type, over }) => (
+        {items.map(({ e, d, type, over, mix }) => (
           <path
             key={e.id}
-            className={`rs-wire rs-wire--${type} is-over`}
+            className={`rs-wire rs-wire--${type}${mix ? ' rs-wire--mix' : ''} is-over`}
+            style={mix ? mixStyle(mix.id) : undefined}
             d={over ? d : undefined}
             ref={(p) => {
               const els = graphCtl.edgeEls.get(e.id);

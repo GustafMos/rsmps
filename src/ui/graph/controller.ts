@@ -25,6 +25,8 @@ export class GraphController {
   readonly frameEls = new Map<string, HTMLElement>();
   /** Per wire: [hit path, drawn path, the copy drawn above the nodes (only used when no clean route exists)]. */
   readonly edgeEls = new Map<string, SVGPathElement[]>();
+  /** The blend gradient of each wire whose two ends differ in type (kept in step with the path while dragging). */
+  readonly edgeGrads = new Map<string, SVGLinearGradientElement>();
   /** Routes wires around the nodes they are not connected to; `null` draws every wire as the plain curve. */
   readonly router: WireRouter | null = wiresGoAround() ? new WireRouter() : null;
   pointer = { x: 0, y: 0 };
