@@ -1196,6 +1196,27 @@ export class Editor {
   }
 
   /**
+   * Droste Spiral "Wobble the edges with a sound": add an Oscilloscope beside the node and wire its Wave into Edge wobble, ONE undo step.
+   * Nothing is wired into the Oscilloscope's sound: its own summary says it needs one. Returns the Oscilloscope's id (null when not possible).
+   */
+  addEdgeWobbleSetup(drosteId: string): string | null {
+    const node = this.level.nodes.find((n) => n.id === drosteId);
+    const def = this.registry.get('oscilloscope');
+    if (!node || node.type !== 'droste' || !def || !this.registry.get('droste')?.inputs.edge) return null;
+    if (this.level.edges.some((e) => e.to.node === drosteId && e.to.port === 'edge')) return null;
+    const outPort = def.outputs.wave ? 'wave' : (Object.entries(def.outputs).find(([, o]) => (o as { type: string }).type === 'image')?.[0] ?? 'image');
+    let id = '';
+    this.editLevel((g) => {
+      const added = addNode(g, this.registry, 'oscilloscope', { x: node.x - 300, y: node.y + 260 });
+      id = added.node.id;
+      return connect(added.graph, this.registry, { node: id, port: outPort }, { node: drosteId, port: 'edge' });
+    });
+    this.patch({ selection: [id], selectedFrame: null });
+    this.toast('Added an Oscilloscope and wired its Wave into Edge wobble. Wire a sound into the Oscilloscope to make the edges move.', 'ok');
+    return id;
+  }
+
+  /**
    * A "How to use" fix: add the node / wire the picture that fills an empty input of `nodeId`, as ONE undo step. The 'menu' kind opens the
    * Add menu with only the nodes that can fill the input (near `at`, in screen coordinates). Returns true when something was done.
    */
