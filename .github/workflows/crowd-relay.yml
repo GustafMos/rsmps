@@ -40,5 +40,13 @@ jobs:
         if: steps.gate.outputs.go == 'true'
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: crowd-relay
           command: deploy
+          # Optional TURN key (Cloudflare dashboard > Realtime > TURN). Empty values mean "STUN only" in the Worker.
+          secrets: |
+            TURN_KEY_ID
+            TURN_KEY_API_TOKEN
+        env:
+          TURN_KEY_ID: ${{ secrets.TURN_KEY_ID }}
+          TURN_KEY_API_TOKEN: ${{ secrets.TURN_KEY_API_TOKEN }}

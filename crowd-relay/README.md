@@ -37,6 +37,11 @@ Add a repository secret named `CLOUDFLARE_API_TOKEN` (Cloudflare dashboard > My 
 Workers" template). The workflow in `.github/workflows/crowd-relay.yml` then deploys on every push to main that changes the relay
 or the phone page. Without the secret it does nothing. You can also run it by hand from the Actions tab.
 
+Also add `CLOUDFLARE_ACCOUNT_ID` (shown on the right of the Workers overview page) and, for phones on mobile networks, `TURN_KEY_ID`
+and `TURN_KEY_API_TOKEN`: the workflow hands them to the Worker. Once it is deployed, set the repository variable `CROWD_RELAY_URL`
+to the Worker's address (`https://rsmps-crowd.<your-subdomain>.workers.dev`): the hosted app and the desktop builds then use this
+relay by themselves.
+
 ## Free plan limits (as of writing, check Cloudflare's pages for current numbers)
 
 - Workers: 100,000 requests per day. A phone joining costs one page load plus one connection, so thousands of phones a day are fine.
