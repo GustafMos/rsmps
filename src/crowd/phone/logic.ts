@@ -43,7 +43,8 @@ export const isFinalClose = (code: number): boolean => closeText(code) !== null;
 export const qualityParams = (s: PhoneStatus) => QUALITY[s];
 
 export type PhoneState =
-  | { phase: 'intro' }
+  /** `operator`: whether the organiser is connected, learned from the socket that is open before Start (to read the title) */
+  | { phase: 'intro'; operator?: boolean }
   | { phase: 'live'; status: PhoneStatus; operator: boolean; connected: boolean }
   | { phase: 'stopped'; message: string };
 
@@ -75,7 +76,7 @@ export function reduce(state: PhoneState, ev: PhoneEvent): { state: PhoneState; 
   const none: Effects = {};
   switch (ev.type) {
     case 'start':
-      return { state: { phase: 'live', status: 'waiting', operator: false, connected: false }, fx: none };
+      return { state: { phase: 'live', status: 'waiting', operator: state.phase === 'intro' && state.operator === true, connected: false }, fx: none };
     case 'stop':
       return { state: { phase: 'stopped', message: 'Stopped. Your camera is off.' }, fx: { teardown: true } };
     case 'socket-open':
@@ -91,9 +92,11 @@ export function reduce(state: PhoneState, ev: PhoneEvent): { state: PhoneState; 
       if (!m) return { state, fx: none };
       if (m.t === 'welcome') {
         const fx: Effects = { title: roomTitle(m.room), status: 'waiting' };
+        if (state.phase === 'intro') return { state: { ...state, operator: !!m.operator }, fx: { title: fx.title } };
         if (state.phase !== 'live') return { state, fx: { title: fx.title } };
         return { state: { ...state, status: 'waiting', operator: !!m.operator, connected: true }, fx };
       }
+      if (state.phase === 'intro' && m.t === 'operator') return { state: { ...state, operator: !!m.present }, fx: none };
       if (state.phase !== 'live') return { state, fx: none };
       if (m.t === 'operator') return { state: { ...state, operator: !!m.present }, fx: none };
       if (m.t === 'room') return { state, fx: { title: roomTitle(m.room) } };

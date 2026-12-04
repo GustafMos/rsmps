@@ -86,15 +86,10 @@ export function CrowdPanel({ node }: { node: NodeInstance }) {
     }
   };
 
-  // First use: the room is made the first time the node is selected (a new node is), and an old project's room is taken up again.
-  const tried = useRef('');
+  // The room is made when the node is added (store/crowdRooms.ts); here an old project's room is taken up again.
   useEffect(() => {
-    if (tried.current === `${node.id}|${room}`) return;
-    tried.current = `${node.id}|${room}`;
-    if (room && io.crowd.open(room)) return;
-    void make();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [node.id, room]);
+    if (room) io.crowd.open(room);
+  }, [io, room]);
   useEffect(() => {
     if (room) io.crowd.setPolicy(room, policy);
   }, [io, room, policy]);
@@ -105,7 +100,6 @@ export function CrowdPanel({ node }: { node: NodeInstance }) {
     if (!room) return;
     io.crowd.close(room);
     ed.setParams(node.id, { session: '', pick: '' });
-    tried.current = '';
   };
   const showNow = (id: string) => {
     io.crowd.approve(room, id);
@@ -131,18 +125,9 @@ export function CrowdPanel({ node }: { node: NodeInstance }) {
       )}
       {v && v.link !== 'ended' && (
         <>
-          <label className="rs-crowd__title">
-            <span className="rs-insp__hint">Title people see on their phone</span>
-            <input className="rs-input" type="text" maxLength={80} placeholder="e.g. Live at the Concert Hall" value={v.title} onChange={(e) => io.crowd.setTitle(room, e.target.value)} />
-          </label>
-          <div className="rs-insp__actions">
-            <button className="rs-btn rs-crowd__big" onClick={copy}>{copied ? 'Copied' : 'Copy link'}</button>
-            <button className="rs-btn rs-crowd__big" onClick={endRoom}>End room</button>
-          </div>
-          {v.link !== 'open' && <p className="rs-insp__hint" role="status">Reconnecting to the relay…</p>}
-          <p className="rs-insp__hint">The big QR code is in this node's Image: wire Image to the screen and let people scan it. Keep this page open while people are connected.</p>
           {waiting.length > 1 && <button className="rs-btn rs-btn--primary rs-crowd__big" onClick={() => io.crowd.approveAll(room)}>Let everyone in ({waiting.length})</button>}
-          {phones.length === 0 && <p className="rs-insp__hint">No phones yet. They appear here, with a small live picture, as soon as someone scans the code and presses Start.</p>}
+          {phones.length === 0 && <p className="rs-insp__hint">No phones yet. Each phone appears here, with a small live picture, once its owner presses Start.</p>}
+          {(v.lookers ?? 0) > 0 && <p className="rs-insp__hint" role="status">{v.lookers === 1 ? '1 person is looking at the join page.' : `${v.lookers} people are looking at the join page.`}</p>}
           <ul className="rs-crowd__list">
             {phones.map((p) => (
               <li key={p.id} className={`rs-crowd__phone is-${p.status}`}>
@@ -159,6 +144,16 @@ export function CrowdPanel({ node }: { node: NodeInstance }) {
               </li>
             ))}
           </ul>
+          <label className="rs-crowd__title">
+            <span className="rs-insp__hint">Title people see on their phone</span>
+            <input className="rs-input" type="text" maxLength={80} placeholder="e.g. Live at the Concert Hall" value={v.title} onChange={(e) => io.crowd.setTitle(room, e.target.value)} />
+          </label>
+          <div className="rs-insp__actions">
+            <button className="rs-btn rs-crowd__big" onClick={copy}>{copied ? 'Copied' : 'Copy link'}</button>
+            <button className="rs-btn rs-crowd__big" onClick={endRoom}>End room</button>
+          </div>
+          {v.link !== 'open' && <p className="rs-insp__hint" role="status">Reconnecting to the relay…</p>}
+          <p className="rs-insp__hint">The QR code is on the screen this node is wired to. Keep this page open while people are connected.</p>
         </>
       )}
     </div>

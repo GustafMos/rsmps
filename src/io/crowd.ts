@@ -29,7 +29,10 @@ export interface CrowdRoomView {
   link: CrowdLinkState;
   /** Plain words about a problem ('' = none). */
   error: string;
+  /** Only phones whose owner pressed Start. */
   phones: CrowdPhone[];
+  /** People who opened the join page but have not pressed Start yet. */
+  lookers: number;
   /** Changes whenever anything in the room changes. */
   version: number;
 }
@@ -79,6 +82,8 @@ interface PhoneRec {
   video: HTMLVideoElement;
   pc: RTCPeerConnection | null;
   connected: boolean;
+  /** The person pressed Start (sent hello). Until then the phone is not listed or counted. */
+  started: boolean;
   /** Candidates that arrived before the offer was applied. */
   pending: RTCIceCandidateInit[];
   chain: Promise<void>;
@@ -169,7 +174,8 @@ export class CrowdService implements CrowdApi {
       title: r.title,
       link: r.link,
       error: r.error,
-      phones: [...r.phones.values()].map((p) => ({ id: p.id, name: p.name, status: p.status, connected: p.connected, video: p.video })),
+      phones: [...r.phones.values()].filter((p) => p.started).map((p) => ({ id: p.id, name: p.name, status: p.status, connected: p.connected, video: p.video })),
+      lookers: [...r.phones.values()].filter((p) => !p.started).length,
       version: r.version,
     };
     this.view.set(room, { version: r.version, v });
@@ -199,7 +205,7 @@ export class CrowdService implements CrowdApi {
   approveAll(room: string): void {
     const r = this.rooms.get(room);
     if (!r) return;
-    for (const p of r.phones.values()) if (p.status === 'waiting') this.setStatus(r, p, 'approved');
+    for (const p of r.phones.values()) if (p.started && p.status === 'waiting') this.setStatus(r, p, 'approved');
   }
 
   kick(room: string, id: string): void {
@@ -318,7 +324,7 @@ export class CrowdService implements CrowdApi {
     const align = wide ? 'left' : 'center';
     this.fitText(ctx, 'Scan to share your camera', tx, ty, tw, big, '#fff', align, true);
     if (v.title) this.fitText(ctx, v.title, tx, ty + big * 1.5, tw, Math.round(big * 0.7), '#cfd0ff', align, false);
-    this.fitText(ctx, nobody ? 'Waiting for someone to be shown…' : v.joinUrl.replace(/^https?:\/\//, ''), tx, ty + big * (v.title ? 2.7 : 1.7), tw, Math.round(big * 0.4), '#889', align, false);
+    this.fitText(ctx, nobody ? 'Waiting for someone to be shown…' : v.joinUrl.replace(/^https?:\/\//, ''), tx, ty + big * (v.title ? 2.7 : 1.7), tw, Math.round(big * 0.5), '#99a', align, false);
   }
 
   private centerText(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, text: string, x: number, y: number, size: number, color: string): void {
@@ -421,6 +427,7 @@ export class CrowdService implements CrowdApi {
       for (const p of m.phones) {
         const rec = this.ensurePhone(r, p.id);
         rec.name = p.name || rec.name;
+        if (p.name) rec.started = true;
         const st = saved[p.id] ?? 'waiting';
         this.setStatus(r, rec, r.policy === 'all' && st === 'waiting' ? 'approved' : st, true);
       }
@@ -437,6 +444,7 @@ export class CrowdService implements CrowdApi {
     } else if (m.t === 'hello' && 'from' in m) {
       const rec = this.ensurePhone(r, m.from);
       rec.name = (m.name || rec.name || 'Phone').slice(0, 24);
+      rec.started = true;
       this.send(r, { t: 'status', to: rec.id, status: rec.status }); // the phone shows it to its owner
       this.bump(r);
     } else if (m.t === 'bye' && 'from' in m) {
@@ -455,7 +463,7 @@ export class CrowdService implements CrowdApi {
     video.playsInline = true;
     video.autoplay = true;
     this.mount(video);
-    p = { id, name: 'Phone', status: 'waiting', video, pc: null, connected: false, pending: [], chain: Promise.resolve() };
+    p = { id, name: 'Phone', status: 'waiting', video, pc: null, connected: false, started: false, pending: [], chain: Promise.resolve() };
     r.phones.set(id, p);
     return p;
   }

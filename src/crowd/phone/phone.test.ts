@@ -53,6 +53,12 @@ describe('reduce', () => {
     expect(r.fx.status).toBe('waiting');
     expect(reduce(initialState(), msg({ t: 'welcome', id: 'x', room: { title: '' }, operator: false })).fx.title).toBe(DEFAULT_TITLE);
   });
+  it('the organiser seen before Start is still there after Start', () => {
+    const before = reduce(initialState(), msg({ t: 'welcome', id: 'x', room: { title: '' }, operator: true })).state;
+    expect(reduce(before, { type: 'start' }).state).toMatchObject({ phase: 'live', operator: true });
+    const gone = reduce(before, msg({ t: 'operator', present: false })).state;
+    expect(reduce(gone, { type: 'start' }).state).toMatchObject({ operator: false });
+  });
   it('status live vibrates once and applies quality', () => {
     const a = reduce(live(), msg({ t: 'status', status: 'live' }));
     expect(a.fx).toEqual({ status: 'live', vibrate: true });
