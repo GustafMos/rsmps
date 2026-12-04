@@ -140,6 +140,8 @@ export interface UiPrefs {
   split: number;
   maximized: null | 'viewer' | 'graph';
   debug: boolean;
+  /** Inspector width in px on desktop (unset: 320), set by dragging its left edge. */
+  rightWidth?: number;
   /** Snap dragged nodes to an 8 px grid on drop (default on). */
   gridSnap?: boolean;
   /** Graph over picture (true) or side by side (false). Unset: over the picture on touch screens, side by side with a mouse. */

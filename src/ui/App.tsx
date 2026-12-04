@@ -34,6 +34,15 @@ import { useViewport } from './responsive/viewport';
 import { graphOverDefault } from './responsive/graphOver';
 import { usePanelToggles } from './responsive/TabletDrawer';
 
+const RIGHT_DEFAULT = 320;
+const RIGHT_MIN = 260;
+const RIGHT_MAX = 720;
+/** Inspector width limits: 260-720 px, and never more than 60% of the window so the centre keeps room. */
+function clampRight(w: number): number {
+  const max = Math.max(RIGHT_MIN, Math.min(RIGHT_MAX, Math.round(window.innerWidth * 0.6)));
+  return Math.round(Math.min(max, Math.max(RIGHT_MIN, w)));
+}
+
 export function App() {
   const { ed, io } = useApp();
   useShortcuts(useApp());
@@ -54,6 +63,26 @@ export function App() {
   const nodesHidden = over && !!prefs.nodesHidden && !timelineNode;
   const max = over ? null : prefs.maximized;
   const { toggleInspector } = usePanelToggles();
+  const rightRef = useRef<HTMLElement>(null);
+  const rightW = clampRight(prefs.rightWidth ?? RIGHT_DEFAULT);
+  const gripRight = (e: React.PointerEvent) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const start = rightW;
+    let w = start;
+    document.body.style.cursor = 'col-resize';
+    trackPointer(
+      e,
+      (ev) => {
+        w = clampRight(start - (ev.clientX - startX)); // the edge is on the left: dragging left widens
+        if (rightRef.current) rightRef.current.style.width = `${w}px`; // live, without re-rendering on every pixel
+      },
+      () => {
+        document.body.style.cursor = '';
+        ed.setPrefs({ rightWidth: w });
+      },
+    );
+  };
 
   useEffect(() => {
     // the open tab's own name (a scan tab has no graph name of its own, so the graph's "Untitled" must not leak into the title)
@@ -163,7 +192,29 @@ export function App() {
         </section>
         {(prefs.rightOpen || cls === 'tablet') && (
           <TabletDrawer side="right" title="Inspector">
-            <aside className="rs-right">
+            <aside ref={rightRef} className="rs-right" style={cls === 'desktop' ? { width: rightW } : undefined}>
+              {cls === 'desktop' && (
+                <div
+                  className="rs-right__grip"
+                  role="separator"
+                  aria-orientation="vertical"
+                  aria-label="Resize the inspector"
+                  aria-valuemin={RIGHT_MIN}
+                  aria-valuemax={RIGHT_MAX}
+                  aria-valuenow={rightW}
+                  tabIndex={0}
+                  title="Drag to resize (double-click to reset)"
+                  onPointerDown={gripRight}
+                  onDoubleClick={() => ed.setPrefs({ rightWidth: undefined })}
+                  onKeyDown={(e) => {
+                    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      ed.setPrefs({ rightWidth: clampRight(rightW + (e.key === 'ArrowLeft' ? 16 : -16)) });
+                    }
+                  }}
+                />
+              )}
               <div className="rs-panel__head">
                 <span className="rs-caps">Inspector</span>
                 <span className="rs-panel__spacer" />
