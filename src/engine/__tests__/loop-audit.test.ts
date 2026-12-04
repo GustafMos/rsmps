@@ -125,6 +125,7 @@ export const ROWS: Row[] = [
   { id: 'particles', note: 'snow cycles 3, 137 particles', params: { preset: 'snow', cycles: 3, count: 137, particleSize: 3 }, input: 'size', exact: true },
   { id: 'particles', note: 'sparks cycles 5', params: { preset: 'sparks', cycles: 5, count: 91, particleSize: 3 }, input: 'size', exact: true },
   { id: 'particles', note: 'fireflies cycles 7', params: { preset: 'fireflies', cycles: 7, count: 60, particleSize: 3 }, input: 'size', exact: true },
+  { id: 'water-surface', note: 'ocean speed 3, wind 70 (waves with whole cycles per loop)', params: { preset: 'storm', speed: 3, windDeg: 70 }, lengths: [24, 37], exact: true },
   { id: 'object-3d', note: 'spin Y 1 alone', params: { shape: 'cube', spinY: 1, cameraType: 'perspective' }, input: 'size', lengths: [24, 37], exact: true },
   { id: 'object-3d', note: 'spin X 3 + Z -2', params: { shape: 'cube', spinX: 3, spinZ: -2, cameraType: 'perspective' }, input: 'size', lengths: [24, 37], exact: true },
   { id: 'object-3d', note: 'deform noise cycles 3 alone', params: { shape: 'sphere', dNoise: 0.2, dNoiseCycles: 3 }, input: 'size', lengths: [24, 37], exact: true },
