@@ -2,7 +2,7 @@ import { defineNode } from '../../define';
 import { simpleCamera } from '../../lib/gen-camera';
 import { applyCameraLight, cameraUniforms, FRAME_WGSL, LIGHT_FROM_CAMERA_PARAM, RAY_WGSL } from '../../lib/gen-3d';
 import { WATER_PRESETS, WATER_WAVES_WGSL, waveUniforms, type WaterLook } from '../../lib/water';
-import type { CameraValue } from '../../types';
+import type { CameraValue, WaterValue } from '../../types';
 
 /**
  * Water Surface: a lake / ocean / pool in the 3D scene, seen through the same camera as 3D Object.
@@ -25,14 +25,14 @@ export default defineNode({
   title: 'Water Surface',
   category: 'generate',
   description:
-    'An ocean, lake or swimming pool with moving waves, foam, sky reflections and sun glints, placed in the 3D scene (y = -1 is where a default 3D Object sits). Add it and you see an animated ocean to the horizon. Pick a look in Look, or choose Custom to set the colors yourself.',
+    'An ocean, lake or swimming pool with moving waves, foam, sky reflections and sun glints, placed in the 3D scene (y = -1 is where a default 3D Object sits). Add it and you see an animated ocean to the horizon. Pick a look in Look, or choose Custom to set the colors yourself. To drop 3D objects into it, tick them under Things in the water: they splash in and float.',
   guide: {
     does: 'A moving water surface in your 3D scene: an endless ocean or a finite pool, with waves that loop exactly. It shows an ocean as soon as you add it, with nothing wired.',
     steps: [
       'Add it. You already see an animated ocean under a sky.',
       'Pick a Look: Ocean, Calm lake, Stormy sea, Swimming pool or Tropical lagoon. Choose Custom to set the colors and wave shape yourself.',
       'Use Wave height, Wind direction and Wave speed to taste. Turn off Sky behind to lay the water over other pictures.',
-      'To put things in it, layer a 3D Object over the water with a Stack or Merge node (objects floating in it come later).',
+      'To drop things in: add a 3D Object, then tick it under Things in the water. It falls, splashes, sinks a little and floats, rocking with the waves. This wires Physics and a Stack for you.',
     ],
     seeAlso: ['object-3d', 'physics', 'camera'],
   },
@@ -42,7 +42,7 @@ export default defineNode({
     environment: { type: 'image', label: 'Sky picture (360°)' },
     under: { type: 'image', label: 'Seen through the water' },
   },
-  outputs: { image: { type: 'image', label: 'Image' }, depth: { type: 'image', label: 'Depth' } },
+  outputs: { image: { type: 'image', label: 'Image' }, water: { type: 'water', label: 'Water' }, depth: { type: 'image', label: 'Depth' } },
   optionalOutputs: ['depth'],
   params: {
     preset: {
@@ -69,7 +69,7 @@ export default defineNode({
     foam: { type: 'number', default: OCEAN.foam, min: 0, max: 1, step: 0.01, label: 'Foam', group: 'Water color', hint: 'White foam on the wave crests.', visibleIf: custom },
     reflection: { type: 'number', default: OCEAN.reflection, min: 0, max: 2, step: 0.01, label: 'Reflection', group: 'Water color', hint: 'How much the sky shows in the water. It is always strongest at a low viewing angle.', visibleIf: custom },
     glint: { type: 'number', default: OCEAN.glint, min: 0, max: 2, step: 0.01, label: 'Sun glint', group: 'Water color', hint: 'Sparkle where the sun reflects in the waves.', visibleIf: custom },
-    skyBehind: { type: 'bool', default: true, label: 'Sky behind', group: 'Sky', hint: 'On: draws the sky above the horizon. Off: transparent above the water, so you can layer it over other pictures.' },
+    skyBehind: { type: 'bool', default: true, label: 'Sky behind', group: 'Sky', hint: 'On: draws the sky above the horizon (and pale paving around a finite pool). Off: transparent around the water, so you can layer it over other pictures.' },
     skyTop: { type: 'color', default: [...OCEAN.skyTop, 1], label: 'Sky top', group: 'Sky', hint: 'Also what the water reflects when no sky picture is wired.', visibleIf: custom },
     skyHorizon: { type: 'color', default: [...OCEAN.skyHorizon, 1], label: 'Sky horizon', group: 'Sky', visibleIf: custom },
     lightAzimuth: { type: 'number', default: 165, min: -180, max: 180, step: 1, unit: 'deg', label: 'Sun direction', group: 'Sun', hint: 'Left to right around you. 180 is straight ahead, so the sun glitters on the water in front of you.' },
@@ -243,7 +243,9 @@ fn waterColor(ro: vec3f, rd: vec3f, t: f32) -> vec3f {
   // sun glint
   let H = normalize(L - rd);
   let ex = mix(900.0, 70.0, smoothstep(4.0, 150.0, t));
-  let spec = pow(clamp(dot(n, H), 0.0, 1.0), ex) * (ex + 8.0) * 0.012 * smoothstep(-0.02, 0.1, L.y);
+  // (a soft knee: close up, a wave face that mirrors the sun would otherwise burn into a large white blotch)
+  let spec0 = pow(clamp(dot(n, H), 0.0, 1.0), ex) * (ex + 8.0) * 0.0035 * smoothstep(-0.02, 0.1, L.y);
+  let spec = spec0 / (1.0 + 0.8 * spec0);
   col += vec3f(1.0, 0.93, 0.8) * spec * u.glintAmt * (1.0 - smoothstep(60.0, 400.0, t));
 
   // foam on the crests, broken up by a moving pattern that loops with the waves
@@ -264,6 +266,27 @@ fn waterColor(ro: vec3f, rd: vec3f, t: f32) -> vec3f {
   return col;
 }
 
+// The ground around a finite pool (seen when Sky behind is on, so the picture has no see-through band between the pool and the horizon):
+// pale paving with a lighter edge along the pool, fading into the haze toward the horizon.
+fn deckAt(ro: vec3f, rd: vec3f) -> vec3f {
+  let tg = (u.lvl - ro.y) / min(rd.y, -1e-4);
+  let P = ro + rd * tg;
+  let g = fract(P.xz / 1.2);
+  let line = min(min(g.x, 1.0 - g.x), min(g.y, 1.0 - g.y));
+  let fp = pixAt(tg) / max(-rd.y, 0.03);
+  let grout = mix(smoothstep(0.0, 0.02, line), 1.0, smoothstep(0.02, 0.2, fp));
+  let q = abs(P.xz - u.center);
+  let out = max(q.x, q.y) - u.half;
+  let coping = smoothstep(0.0, 0.03, out) * (1.0 - smoothstep(0.22, 0.26, out));
+  let L = normalize(u.light);
+  let lit = 0.55 + 0.45 * clamp(L.y * 1.5 + 0.2, 0.0, 1.0);
+  var c = srgbToLinear(vec3f(0.82, 0.8, 0.76)) * (0.9 + 0.1 * hash21(floor(P.xz / 1.2))) * mix(0.8, 1.0, grout);
+  c = mix(c, srgbToLinear(vec3f(0.93, 0.92, 0.9)), coping);
+  c *= lit;
+  let hz = skyAt(normalize(vec3f(rd.x, abs(rd.y) * 0.5 + 0.002, rd.z)));
+  return mix(c, hz, 1.0 - exp(-tg * 0.025));
+}
+
 fn shade(px: vec2f) -> vec4f {
   let f = frameUV(px);
   var ro = vec3f(0.0);
@@ -279,6 +302,7 @@ fn shade(px: vec2f) -> vec4f {
   let t = trace(ro, rd);
   if (t < 0.0) {
     if (rd.y >= -1e-5 && u.sky > 0.5) { return vec4f(linearToSrgb(skyAt(rd)), 1.0); }
+    if (u.sky > 0.5 && u.finite > 0.5) { return vec4f(linearToSrgb(deckAt(ro, rd)), 1.0); }
     return vec4f(0.0);
   }
   gT = t;
@@ -288,6 +312,7 @@ fn shade(px: vec2f) -> vec4f {
   if (u.sky > 0.5 && u.finite < 0.5) {
     return vec4f(mix(linearToSrgb(skyAt(rd * vec3f(1.0, -1.0, 1.0))), col, a), 1.0);
   }
+  if (u.sky > 0.5 && u.finite > 0.5) { return vec4f(mix(linearToSrgb(deckAt(ro, rd)), col, a), 1.0); }
   return vec4f(col * a, a);
 }
 
@@ -310,6 +335,22 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     const image = ctx.gpu.pass({ label: 'water-surface', size, uniforms, textures, wgsl: src });
     // depth: rgba16float, r = g = b = distance from the camera along the ray (scene units), a = 1 on water: same as 3D Object's depth output
     const depth = ctx.wants('depth') ? ctx.gpu.pass({ label: 'water-surface depth', size, uniforms, textures, wgsl: src.slice(0, cut) + depthFx, format: 'rgba16float' }) : null;
-    return { image, depth };
+    // The water as data (the Physics node floats things on it, the 3D nodes it drives draw themselves in it)
+    const water: WaterValue = {
+      kind: 'water',
+      level: p.level,
+      waves: { height: look.height * p.waveHeight, size: look.size, choppy: look.choppy, windDeg: p.windDeg, speed: p.speed },
+      phase: animated ? ctx.time.phase : 0,
+      depth: p.depth,
+      endless: p.endless,
+      half: p.halfSize,
+      center: [p.moveX, p.moveZ],
+      deep: rgb3(look.deep),
+      shallow: rgb3(look.shallow),
+      clarity: look.clarity,
+      foam: look.foam,
+      foamColor: [0.93, 0.96, 0.98],
+    };
+    return { image, water, depth };
   },
 });

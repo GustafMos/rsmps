@@ -7,6 +7,7 @@
  * Everything outside this file talks to the `PhysBackend` interface (types.ts), so another engine could replace it.
  */
 import type * as RapierNS from '@dimforge/rapier3d-deterministic-compat';
+import { dip, waterPhase, waterPush } from './buoyancy';
 import { quatFromEuler, type Quat, type Vec3 } from './rotation';
 import type { BodySpec, BodyState, FrameInputs, PhysBackend, PhysWorld, PushCmd, WorldSpec } from './types';
 
@@ -49,6 +50,12 @@ class RapierWorld implements PhysWorld {
   private kinds: BodySpec['kind'][];
   private prevTarget: Vec3[];
   private impact = 0;
+  /** frames stepped so far (the water's clock) */
+  private frame = 0;
+  /** per body: -1 started in the water (never splashes), 0 dry so far, 1 has touched the surface */
+  private wetState: number[];
+  private entry: ({ speed: number; at: [number, number] } | null)[];
+  private wet: number[];
   private readonly g: Vec3;
 
   constructor(
@@ -60,6 +67,9 @@ class RapierWorld implements PhysWorld {
     this.world = new R.World({ x: spec.gravity[0], y: spec.gravity[1], z: spec.gravity[2] });
     this.kinds = specs.map((b) => b.kind);
     this.prevTarget = specs.map((b) => [...b.pos] as Vec3);
+    this.wetState = specs.map(() => 0);
+    this.entry = specs.map(() => null);
+    this.wet = specs.map(() => 0);
     const dt = (spec.timeScale / Math.max(1, spec.fps)) / Math.max(1, spec.substeps);
     this.world.timestep = dt;
     for (const b of specs) this.rb.push(this.addBody(b));
@@ -149,6 +159,7 @@ class RapierWorld implements PhysWorld {
       return m ? ([m[0], m[1], m[2]] as Vec3) : this.prevTarget[i];
     });
     const turn = this.rb.map((_, i) => (this.kinds[i] === 'kinematic' && inp.turn[i] ? (inp.turn[i] as Vec3) : null));
+    const dt = this.spec.timeScale / Math.max(1, this.spec.fps) / n;
     for (let s = 1; s <= n; s++) {
       const t = s / n;
       this.rb.forEach((b, i) => {
@@ -162,8 +173,10 @@ class RapierWorld implements PhysWorld {
           b.setNextKinematicRotation({ x: q[0], y: q[1], z: q[2], w: q[3] });
         }
       });
+      this.applyWater(this.frame + (s - 1) / n, dt);
       w.step();
     }
+    this.frame++;
     this.rb.forEach((_, i) => {
       const tg = target[i];
       if (tg) this.prevTarget[i] = tg;
@@ -180,11 +193,37 @@ class RapierWorld implements PhysWorld {
     this.impact = hit;
   }
 
-  read(): BodyState[] {
-    return this.rb.map((b) => {
+  /** Buoyancy, water drag and rocking for every falling body, once per substep (frame time `at`, in frames). */
+  private applyWater(at: number, dt: number): void {
+    const wat = this.spec.water;
+    if (!wat) return;
+    const phase = waterPhase(wat, at);
+    this.rb.forEach((b, i) => {
+      if (this.kinds[i] !== 'dynamic') return;
       const t = b.translation();
       const r = b.rotation();
-      return { pos: [t.x, t.y, t.z], quat: [r.x, r.y, r.z, r.w], asleep: b.isSleeping() };
+      const q: Quat = [r.x, r.y, r.z, r.w];
+      const d = dip(this.specs[i], [t.x, t.y, t.z], q, wat, phase);
+      this.wet[i] = d.frac;
+      const v = b.linvel();
+      if (this.wetState[i] === 0 && this.frame === 0 && at === 0 && d.frac > 0) this.wetState[i] = -1;
+      if (d.frac <= 0) return;
+      if (this.wetState[i] === 0) {
+        this.wetState[i] = 1;
+        this.entry[i] = { speed: Math.hypot(v.x, v.y, v.z), at: [t.x, t.z] };
+      }
+      const av = b.angvel();
+      const out = waterPush(this.specs[i], d, q, [v.x, v.y, v.z], [av.x, av.y, av.z], this.g, dt);
+      b.setLinvel({ x: out.v[0], y: out.v[1], z: out.v[2] }, true);
+      b.setAngvel({ x: out.av[0], y: out.av[1], z: out.av[2] }, true);
+    });
+  }
+
+  read(): BodyState[] {
+    return this.rb.map((b, i) => {
+      const t = b.translation();
+      const r = b.rotation();
+      return { pos: [t.x, t.y, t.z], quat: [r.x, r.y, r.z, r.w], asleep: b.isSleeping(), wet: this.wet[i], entry: this.wetState[i] === 1 ? this.entry[i] : null };
     });
   }
 

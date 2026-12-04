@@ -1,5 +1,6 @@
 /** Shared shapes of the physics node: what the user describes, and the small interface any engine behind it implements. */
 import type { Vec3 } from './rotation';
+import type { WaterSpec } from './buoyancy';
 
 export type BodyShape = 'sphere' | 'box' | 'capsule' | 'cylinder';
 export type BodyKind = 'dynamic' | 'fixed' | 'kinematic';
@@ -23,6 +24,8 @@ export interface BodySpec {
   bounce: number;
   friction: number;
   kind: BodyKind;
+  /** In water: heavier than the water, so it sinks (default: it floats). */
+  sinks?: boolean;
 }
 
 export interface WorldSpec {
@@ -42,6 +45,8 @@ export interface WorldSpec {
   timeScale: number;
   substeps: number;
   fps: number;
+  /** The Water wired into the node, if any (part of the run's signature). */
+  water?: WaterSpec;
 }
 
 /** Per-frame values that can change while the sim runs. They are recorded as the sim advances. */
@@ -61,6 +66,9 @@ export interface BodyState {
   pos: Vec3;
   quat: [number, number, number, number];
   asleep: boolean;
+  /** Share of the body under water (0 without water) and the speed it first touched the surface with (null = not yet). */
+  wet?: number;
+  entry?: { speed: number; at: [number, number] } | null;
 }
 
 /** One body's push: velocity change applied at once (`all` = every falling body, else the 0-based index). */

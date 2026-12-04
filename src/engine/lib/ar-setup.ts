@@ -26,7 +26,7 @@ export function hasCameraInput(node: NodeInstance | undefined, registry: Registr
 }
 
 /** A 3D object that can be shown in AR: has a Camera input and is not the Physics node itself. */
-export const canShowInAr = (node: NodeInstance | undefined, registry: Registry): boolean => !!node && node.type !== 'physics' && hasCameraInput(node, registry);
+export const canShowInAr = (node: NodeInstance | undefined, registry: Registry): boolean => !!node && node.type !== 'physics' && node.type !== 'water-surface' && hasCameraInput(node, registry);
 
 /** The camera nodes of a level: a `camera` output of the camera type and no camera input (World AR Camera, 3D Camera, AR Camera). */
 export function cameraNodes(g: GraphDoc, registry: Registry): NodeInstance[] {

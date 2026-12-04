@@ -5,7 +5,7 @@ import { MAX_RUN_FRAMES, getRun, normalizeBodies, runSignature } from '../../lib
 import type { FrameInputs, WorldSpec } from '../../lib/physics/types';
 import { MAX_BODIES } from '../../lib/physics/types';
 import type { Vec3 } from '../../lib/physics/rotation';
-import type { CameraValue, InputDef, MotionValue, OutputDef } from '../../types';
+import type { CameraValue, InputDef, MotionValue, OutputDef, WaterValue } from '../../types';
 
 /**
  * Physics: a small real-time physics world. Bodies (balls, boxes, capsules, cylinders) fall, bounce, slide and pile up on a floor, and
@@ -54,6 +54,7 @@ inputs.gravityVec = { type: 'vector', label: 'Gravity XYZ', visibleIf: advIn };
 inputs.push = { type: 'vector', label: 'Push', visibleIf: advIn };
 inputs.pushNow = { type: 'number', label: 'Push now', visibleIf: advIn };
 inputs.camera = { type: 'camera', label: 'AR camera' };
+inputs.water = { type: 'water', label: 'Water' };
 for (const i of slot(KIN_SLOTS)) {
   inputs[`move${i}`] = { type: 'vector', label: `Move body ${i}`, visibleIf: advIn };
   inputs[`turn${i}`] = { type: 'vector', label: `Turn body ${i}`, visibleIf: advIn };
@@ -68,7 +69,7 @@ export default defineNode({
   title: 'Physics',
   category: 'generate',
   description:
-    'Makes objects fall, bounce and pile up on a floor. The easy way: select a 3D object or an SDF shape and choose Falls under Physics in its settings. Each object gets one wire from this node. It starts again from the start pose every loop and gives the same result every time you scrub or export. In the AR view it runs on in real time instead, from the moment you place the objects.',
+    'Makes objects fall, bounce and pile up on a floor, or splash into water and float on it (wire a Water Surface into Water). The easy way: select a 3D object or an SDF shape and choose Falls under Physics in its settings. Each object gets one wire from this node. It starts again from the start pose every loop and gives the same result every time you scrub or export. In the AR view it runs on in real time instead, from the moment you place the objects.',
   keywords: ['physics', 'gravity', 'fall', 'bounce', 'collide', 'collision', 'rigid body', 'simulation', 'drop', 'ragdoll', 'jolt', 'rapier', 'floor', 'ar', 'pile', 'rolling'],
   guide: {
     does: 'Makes objects fall and bounce. Wire the World AR Camera into this node and they land on the real floor.',
@@ -76,8 +77,9 @@ export default defineNode({
       'Select a 3D object or SDF shape and choose Falls under Physics in its settings. That adds this node and wires it for you.',
       'In the AR view, wire the World AR Camera into the AR camera socket: the objects use the real floor and stand where you placed them.',
       'Press play. It starts again from the start pose every loop. In the AR view it keeps falling in real time: Restart physics in the AR view drops everything again, and raising the object drops it from that height onto the real floor.',
+      'To drop things in water: tick them in the Water Surface settings (Things in the water), or choose Drop into water in the object\'s Physics settings. That wires the water into this node: objects then splash in, sink a little, pop up and float, rocking with the waves. The floor moves to the bottom of the water.',
     ],
-    seeAlso: ['world-ar', 'object-3d'],
+    seeAlso: ['world-ar', 'object-3d', 'water-surface'],
   },
   inputs,
   outputs,
@@ -173,7 +175,10 @@ export default defineNode({
     // An old project (Floor "Old fixed height") whose camera knows the real floor uses it too: a fixed number would rise and fall with the
     // object's Height in the AR view, which is not where the real surface is.
     const real = typeof cam?.ground === 'number' && Number.isFinite(cam.ground) ? Math.round(cam.ground * 1000) / 1000 : null;
-    const floorAt = p.floor === 'auto' ? (real ?? -1) : p.floor === 'old' ? (real ?? p.floorHeight) : p.floorHeight;
+    // Water wired in: Automatic puts the floor at the bottom of the water
+    const wv = (ctx.in.water as WaterValue | null) ?? null;
+    const hasWater = !!wv && wv.kind === 'water' && Number.isFinite(wv.level);
+    const floorAt = p.floor === 'auto' ? (hasWater ? Math.round((wv!.level - wv!.depth) * 1000) / 1000 : (real ?? -1)) : p.floor === 'old' ? (real ?? p.floorHeight) : p.floorHeight;
     const world: WorldSpec = {
       gravity: [dir[0] * p.gravity, dir[1] * p.gravity, dir[2] * p.gravity],
       damping: p.drag,
@@ -188,6 +193,20 @@ export default defineNode({
       substeps: Math.max(1, Math.round(p.substeps)),
       fps,
     };
+    const frames = Math.max(1, Math.round(ctx.time.duration * fps));
+    if (hasWater) {
+      const r3 = (n: number) => Math.round(n * 1000) / 1000;
+      world.water = {
+        level: r3(wv!.level),
+        waves: { height: r3(wv!.waves.height), size: r3(wv!.waves.size), choppy: r3(wv!.waves.choppy), windDeg: r3(wv!.waves.windDeg), speed: wv!.waves.speed },
+        depth: r3(wv!.depth),
+        endless: wv!.endless,
+        half: r3(wv!.half),
+        center: [r3(wv!.center[0]), r3(wv!.center[1])],
+        loopFrames: frames,
+        startFrame: Math.round(p.startAt * fps),
+      };
+    }
     const wired = ['gravityVec', 'push', 'pushNow', ...slot(KIN_SLOTS).flatMap((i) => [`move${i}`, `turn${i}`]), ...slot(bodies.length).map(motionIn)].map((n) => `${n}=${ctx.inputSignature(n as never)}`).join('|');
     const sig = runSignature(bodies, world, `${wired}|${p.pushWho}`);
     const startFrame = Math.round(p.startAt * fps);
@@ -215,7 +234,7 @@ export default defineNode({
       move: slot(bodies.length).map((i) => asVec(asMotion((ctx.in as Record<string, unknown>)[motionIn(i)])?.pos) ?? (i <= KIN_SLOTS ? asVec((ctx.in as Record<string, unknown>)[`move${i}`]) : null)),
       turn: slot(bodies.length).map((i) => asVec(asMotion((ctx.in as Record<string, unknown>)[motionIn(i)])?.rot) ?? (i <= KIN_SLOTS ? asVec((ctx.in as Record<string, unknown>)[`turn${i}`]) : null)),
     } as FrameInputs);
-    const wiredNames = new Set(Object.keys(inputs).filter((n) => n !== 'camera' && ctx.inputSignature(n as never) !== ''));
+    const wiredNames = new Set(Object.keys(inputs).filter((n) => n !== 'camera' && n !== 'water' && ctx.inputSignature(n as never) !== ''));
     const inputsAt = async (j: number): Promise<FrameInputs> => {
       if (j === k && clock === null) return current();
       const at = { seconds: (startFrame + j) / fps };
@@ -235,7 +254,9 @@ export default defineNode({
     const out: Record<string, unknown> = {};
     for (const i of slot(MAX_BODIES)) {
       const b = i <= bodies.length ? run.body(at, i - 1) : null;
-      out[motionOut(i)] = b ? ({ kind: 'motion', pos: b.pos, rot: b.rot, ...(cam ? { camera: cam } : {}) } satisfies MotionValue) : null;
+      out[motionOut(i)] = b
+        ? ({ kind: 'motion', pos: b.pos, rot: b.rot, ...(cam ? { camera: cam } : {}), ...(hasWater ? { water: wv!, splash: run.splash(at, i - 1) } : {}) } satisfies MotionValue)
+        : null;
     }
     for (const i of slot(PHYSICS_SLOTS)) {
       const b = run.body(at, i - 1);

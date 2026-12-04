@@ -208,9 +208,9 @@ describe('the Physics node surface', () => {
     expect(shown(two, def.outputs as never)).toEqual(['motion1', 'motion2']);
     expect(shown({ bodies: [] }, def.outputs as never)).toEqual([]);
     expect(shown({ ...two, advOut: true }, def.outputs as never)).toEqual(expect.arrayContaining(['motion1', 'motion2', 'image', 'moving', 'hits', 'pos1', 'rot8', 'posExtra']));
-    // only the Camera input at rest, a Motion input only for a body moved by wires, the old sockets under Advanced inputs
-    expect(shown(two, def.inputs as never)).toEqual(['camera']);
-    expect(shown({ bodies: [{ shape: 'box' }, { shape: 'box', kind: 'kinematic' }] }, def.inputs as never)).toEqual(['drive2', 'camera']);
+    // only the Camera and Water inputs at rest, a Motion input only for a body moved by wires, the old sockets under Advanced inputs
+    expect(shown(two, def.inputs as never)).toEqual(['camera', 'water']);
+    expect(shown({ bodies: [{ shape: 'box' }, { shape: 'box', kind: 'kinematic' }] }, def.inputs as never)).toEqual(['drive2', 'camera', 'water']);
     expect(shown({ ...two, advIn: true }, def.inputs as never)).toEqual(expect.arrayContaining(['gravityVec', 'push', 'pushNow', 'camera', 'move1', 'turn4']));
   });
 

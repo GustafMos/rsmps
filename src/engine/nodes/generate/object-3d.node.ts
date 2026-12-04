@@ -5,6 +5,7 @@ import { withPictureColor, materialKey, materialShadowFactor, materialTextures, 
 import { DEFORM_PARAMS, deformAnimated, deformFeatures, deformGrow, deformUniforms, deformWgsl, deformStepScale, deformAny, type DeformP } from '../../lib/gen-deform';
 import { SPIN_AROUND_PARAM, spunRotation, rgba, rotationZYX } from '../../lib/gen-common';
 import { modelFilesSummary, modelNameSuffix, renderModel } from '../../lib/model-render';
+import { waterObjectUniforms, WATER_OBJECT_WGSL } from '../../lib/gen-water-object';
 import type { CameraValue } from '../../types';
 
 /**
@@ -49,7 +50,7 @@ export default defineNode({
     seeAlso: ['world-ar', 'camera', 'physics'],
   },
   keywords: ['cube', 'sphere', 'cylinder', 'cone', 'torus', 'donut', 'pyramid', 'capsule', 'octahedron', 'plane', 'floor', 'ground', 'quad', 'card', '3d', 'model', 'spin', 'rotate', 'raymarch', 'cel', 'toon', 'glb', 'gltf', 'obj', 'mesh', 'import', 'upload', 'custom', 'wavefront', 'low poly', 'displace 3d', 'morph', 'melt', 'wobble', 'deform', 'twist', 'bend', 'explode', 'depth', 'material'],
-  inputs: { size: { type: 'image', label: 'Size from' }, camera: { type: 'camera', label: 'Camera' }, displaceMap: { type: 'image', label: 'Displace map' }, material: { type: 'material', label: 'Material' } },
+  inputs: { size: { type: 'image', label: 'Size from' }, camera: { type: 'camera', label: 'Camera' }, displaceMap: { type: 'image', label: 'Displace map' }, material: { type: 'material', label: 'Material' }, water: { type: 'water', label: 'Water', visibleIf: () => false } },
   outputs: { image: { type: 'image', label: 'Image' }, depth: { type: 'image', label: 'Depth' } },
   optionalOutputs: ['depth'],
   params: {
@@ -174,12 +175,15 @@ export default defineNode({
     let cam: CameraValue | null = ctx.in.camera;
     if (!cam) cam = simpleCamera({ ortho: p.cameraType === 'orthographic', fovDeg: p.fov, frameSize: p.scale, x: p.x, y: p.y, width: size.width, height: size.height });
     const basis = cameraBasis(cam);
+    // Water carried by the Motion wire (a Physics node with Water wired in): this object draws itself in it
+    const water = ctx.in.water && ctx.in.water.kind === 'water' ? ctx.in.water : null;
     const ground = groundOn(p);
     // the lowest point of the rotated object: world y of its local point furthest along -y
     const lowest = ground ? pw[1] - Math.max(0.001, p.objectScale) * supportOf(p.shape, [-R[3], -R[4], -R[5]], p.bevel * 0.55) : 0;
     const uniforms = {
       ...(ground ? groundUniforms(p, cam, { bottom: lowest, center: pw, radius: Math.max(0.001, p.objectScale) * (hasDf ? 1.2 + deformGrow(dp) : p.shape === 'plane' ? 1.4 : 1), opacity: materialShadowFactor(mat) }) : {}),
       ...(mat ? materialUniforms(mat) : {}),
+      ...(water ? waterObjectUniforms(water) : {}),
       ...(hasDf ? { ...deformUniforms(dp, phase), dfGrow: deformGrow(dp), dfStepK: (deformStepScale(dp) * 0.8) / 0.9 } : {}),
         shape: SHAPES[p.shape as keyof typeof SHAPES] ?? 0,
         proj: PROJECTION_ID[cam.projection] ?? 1,
@@ -306,6 +310,7 @@ fn trace(ro: vec3f, rd: vec3f) -> f32 {
   return t;
 }
 
+${water ? WATER_OBJECT_WGSL.slice(0, WATER_OBJECT_WGSL.indexOf('// splash rings')) : ''}
 ${ground ? GROUND_WGSL + '\nvar<private> gGnd: f32;\n' : ''}
 fn shade(uf: vec2f, ff: vec2f) -> vec4f {
   var ro = vec3f(0.0);
@@ -331,8 +336,8 @@ ${mat ? `let q0 = pos - u.objPos;
   let nl = vec3f(dot(u.t0, n), dot(u.t1, n), dot(u.t2, n));
   let mc = matShade(vec3f(1.0), n, rd, 1.0, 1.0, pl, nl, gScr);
   gA = mc.a;
-  return vec4f(mc.rgb, 1.0);` : `let col = u.base.rgb * (u.ambient + (1.0 - u.ambient) * lit) + vec3f(u.spec * s);
-  return vec4f(clamp(col, vec3f(0.0), vec3f(1.0)), 1.0);`}
+  return vec4f(${water ? 'wTint(pos, mc.rgb)' : 'mc.rgb'}, 1.0);` : `let col = u.base.rgb * (u.ambient + (1.0 - u.ambient) * lit) + vec3f(u.spec * s);
+  return vec4f(${water ? 'wTint(pos, clamp(col, vec3f(0.0), vec3f(1.0)))' : 'clamp(col, vec3f(0.0), vec3f(1.0))'}, 1.0);`}
 }
 
 fn frameUV(px: vec2f) -> vec4f {
@@ -347,7 +352,7 @@ fn sampleAt(px: vec2f) -> vec4f {
   return shade(f.xy, f.zw);
 }
 
-fn fx(uv: vec2f, px: vec2f) -> vec4f {
+fn ${water ? 'objFx' : 'fx'}(uv: vec2f, px: vec2f) -> vec4f {
   // 4 rotated-grid samples per pixel: antialiased silhouette
   ${mat ? 'gScr = px / u.size; gA = 1.0;' : ''}
   let s0 = sampleAt(px + vec2f(-0.375, -0.125));
@@ -373,7 +378,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   }
   ${mat ? 'let a = cov * u.base.a * (a0 * s0.a + a1 * s1.a + a2 * s2.a + a3 * s3.a) / sum.a;' : 'let a = cov * u.base.a;'}
   return vec4f(col * a, ${ground ? 'min(a + gnd, 1.0)' : 'a'});
-}`;
+}
+${water ? WATER_OBJECT_WGSL.slice(WATER_OBJECT_WGSL.indexOf('// splash rings')) : ''}`;
     const depthFx = /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let f = frameUV(px);

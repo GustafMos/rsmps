@@ -8,6 +8,7 @@ import { onePixelSizeFor, setPixelSizeSource } from '../../engine/lib/art-pixel'
 import { driveWires } from '../../engine/lib/physics/wiring';
 import { PIVOT_KEYS, pivotChangePatch } from '../../engine/lib/gen-3d';
 import { drivenParams } from '../lib/xform3d';
+import { cutWater, dropIntoWater, takeOutOfWater } from '../../engine/lib/water-setup';
 import { addObjectTo, physicsOf, makePhysical, matchArFloor, wireArCamera, removeBodyAt, removeBodyOf, startHere, tidyWiring, updateBody } from '../../engine/lib/physics/objects';
 import type { BodySpec } from '../../engine/lib/physics/types';
 import { createStore, type Store } from './createStore';
@@ -1255,6 +1256,28 @@ export class Editor {
       this.toast(err instanceof Error ? err.message : 'Could not set up physics.', 'error');
     }
     return physId;
+  }
+
+  /**
+   * "Things in the water" / "Drop into water", ONE undo step: with a water id the object falls under Physics, the Water is wired into that
+   * Physics node, the object is lifted above the surface and layered over the water; with null it leaves physics (and the water).
+   */
+  setObjectWater(objIds: string | readonly string[], waterId: string | null): void {
+    const ids = typeof objIds === 'string' ? [objIds] : objIds;
+    try {
+      this.editLevel((g) => {
+        let next = g;
+        for (const id of ids) next = waterId ? dropIntoWater(next, this.registry, id, waterId) : takeOutOfWater(next, this.registry, id);
+        return next;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not drop that into the water.', 'error');
+    }
+  }
+
+  /** "Not in water" on an object that stays under Physics: the Water wire of its Physics node is cut, ONE undo step. */
+  cutObjectWater(objId: string): void {
+    this.editLevel((g) => cutWater(g, objId));
   }
 
   /**

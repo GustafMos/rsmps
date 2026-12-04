@@ -158,7 +158,7 @@ export function physicsOf(g: GraphDoc, objId: string): { phys: NodeInstance; ind
 const setBodies = (g: GraphDoc, physId: string, bodies: BodySpec[]): GraphDoc => setParam(g, physId, 'bodies', bodies);
 
 /** How far the body reaches down from its centre when it stands upright. */
-function halfHeight(spec: Pick<BodySpec, 'shape' | 'size'>): number {
+export function halfHeight(spec: Pick<BodySpec, 'shape' | 'size'>): number {
   if (spec.shape === 'box') return spec.size[1] / 2;
   if (spec.shape === 'sphere') return spec.size[0];
   return spec.size[1] / 2 + (spec.shape === 'capsule' ? spec.size[0] : 0);

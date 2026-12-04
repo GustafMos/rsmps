@@ -1,6 +1,7 @@
 import { MOTION_PORT } from '../../engine/define';
 import { canBePhysical, colliderFor, objectArTodo, physicsOf } from '../../engine/lib/physics/objects';
 import { normalizeBodies } from '../../engine/lib/physics/sim';
+import { waterNodes, waterOf } from '../../engine/lib/water-setup';
 import type { BodyShape } from '../../engine/lib/physics/types';
 import type { NodeInstance } from '../../engine/types';
 import { NumberField } from '../components/NumberField';
@@ -39,6 +40,9 @@ export function ObjectPhysics({ node }: { node: NodeInstance }) {
   const note = body && have ? colliderFor(node).note : null;
   const arTodo = have ? objectArTodo(level, ed.registry, node.id) : null;
   const physName = have ? nodeDisplayName(have.phys, ed.registry.get(have.phys.type)) : '';
+  const waters = waterNodes(level);
+  const inWater = have ? waterOf(level, node.id) : null;
+  const waterName = (n: NodeInstance) => nodeDisplayName(n, ed.registry.get(n.type));
   const set = (patch: Parameters<typeof ed.setBody>[2]) => {
     if (have) ed.setBody(have.phys.id, have.index, patch);
   };
@@ -52,6 +56,17 @@ export function ObjectPhysics({ node }: { node: NodeInstance }) {
           </button>
         ))}
       </div>
+      {waters.length > 0 && !otherDriver && (
+        <label className="rs-objphys__water">
+          <span>Drop into water</span>
+          <select data-drop-water aria-label="Drop into water" value={inWater?.id ?? ''} onChange={(e) => (e.target.value ? ed.setObjectWater(node.id, e.target.value) : ed.cutObjectWater(node.id))} title="It falls into that water, splashes and floats. This wires the water in for you.">
+            <option value="">Not in water</option>
+            {waters.map((w) => (
+              <option key={w.id} value={w.id}>{waterName(w)}</option>
+            ))}
+          </select>
+        </label>
+      )}
       {otherDriver && <p className="rs-insp__hint">Another node already drives this object's Motion, so physics cannot move it. Disconnect that wire first.</p>}
       {!have && !otherDriver && <p className="rs-insp__hint">Choose Falls to let it fall and land on a floor, or Stays put so that other things hit it. Everything is set up for you.</p>}
       {have && body && (
