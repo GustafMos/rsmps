@@ -45,9 +45,25 @@ export function frameIndexAt(elapsedSeconds: number, fps: number): number {
   return Math.max(0, Math.round(elapsedSeconds * fps));
 }
 
-/** Bitrate for a clip: about 0.12 bits per pixel per frame, between 2 and 20 Mbps. */
-export function recordBitrate(width: number, height: number, fps: number): number {
-  return Math.round(Math.min(20_000_000, Math.max(2_000_000, 0.12 * width * height * fps)));
+/** How much data a recording gets: 'standard' (smaller files), 'high' (clean camera detail), 'best' (busy pictures, fast motion; about twice the size of high). */
+export type RecordDetail = 'standard' | 'high' | 'best';
+
+/** Bits per pixel per frame and the Mbps range for each detail level. */
+const DETAIL: Record<RecordDetail, { bpp: number; min: number; max: number }> = {
+  standard: { bpp: 0.12, min: 2_000_000, max: 20_000_000 },
+  high: { bpp: 0.25, min: 6_000_000, max: 50_000_000 },
+  best: { bpp: 0.45, min: 10_000_000, max: 100_000_000 },
+};
+
+/**
+ * Bitrate (bits per second) for a clip of `width` x `height` at `fps`, from bits per pixel per frame (standard 0.12, high 0.25,
+ * best 0.45), kept inside a range per level (2-20, 6-50, 10-100 Mbps). Above 30 fps the extra frames count half, because
+ * neighbouring frames are alike and need less data: effFps = 30 + (fps - 30) / 2. Pure.
+ */
+export function recordBitrate(width: number, height: number, fps: number, detail: RecordDetail = 'high'): number {
+  const d = DETAIL[detail] ?? DETAIL.high;
+  const effFps = fps <= 30 ? fps : 30 + (fps - 30) * 0.5;
+  return Math.round(Math.min(d.max, Math.max(d.min, d.bpp * width * height * effFps)));
 }
 
 /** True when a recording must end (30 minutes or 1.5 GB, whichever comes first). */
@@ -124,6 +140,8 @@ export interface LiveRecorderOptions {
    * became. For a source whose pictures must stay matched to something else recorded with them (the AR view: one pose per frame).
    */
   manual?: boolean;
+  /** How much data the clip gets (default 'high'). */
+  detail?: RecordDetail;
 }
 
 interface Session {
@@ -133,6 +151,7 @@ interface Session {
   orient: () => { mirror: boolean; turns: number };
   audio: (() => MediaStreamTrack | null) | null;
   maxSide: number;
+  detail: RecordDetail;
   /** True when the clip got a sound track. */
   hasAudio: boolean;
   started: Date;
@@ -208,6 +227,7 @@ export class LiveRecorder {
       orient: opts.orient ?? (() => ({ mirror: false, turns: 0 })),
       audio: opts.audio ?? null,
       maxSide: opts.maxSide ?? MAX_SIDE,
+      detail: opts.detail ?? 'high',
       hasAudio: false,
       started: new Date(),
       timer: null,
@@ -390,7 +410,7 @@ export class LiveRecorder {
   private async setup(s: Session, srcW: number, srcH: number): Promise<void> {
     const { width, height } = recordSize(srcW, srcH, s.maxSide);
     const fps = s.fps;
-    const bitrate = recordBitrate(width, height, fps);
+    const bitrate = recordBitrate(width, height, fps, s.detail);
     const quality = new Quality({ bitrate });
     let chosen: { codec: VideoCodec; webm: boolean; realtime: boolean } | null = null;
     const tries: { codec: VideoCodec; webm: boolean; realtime: boolean }[] = [
