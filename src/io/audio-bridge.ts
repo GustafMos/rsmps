@@ -10,8 +10,12 @@ import * as audioModule from '../engine/audio';
 export interface AudioBridge {
   /** False when the audio engine could not be created. */
   readonly available: boolean;
-  /** True after start() succeeded (until stop()). */
+  /** True after start() succeeded (until stop()) AND the audio context is really running (the system may pause it). */
   readonly running: boolean;
+  /** True after start() succeeded (until stop()), even if the system has since paused the sound. `wasStarted && !running` = paused by the system. */
+  readonly wasStarted: boolean;
+  /** Call `listener` when the audio context starts or stops running. Returns an unsubscribe function. */
+  onStateChange(listener: () => void): () => void;
   hasSignals(graph: GraphDoc, registry: Registry): boolean;
   signal(nodeId: string, name: string): number;
   listDevices(kind: 'audio-input' | 'midi-input' | 'audio-output'): Promise<AudioDevice[]>;
@@ -67,7 +71,7 @@ export function createAudioBridge(): AudioBridge {
   } catch (err) {
     console.warn('Audio engine could not be created:', err);
   }
-  let running = false;
+  let started = false;
   const guard = <T>(fallback: T, fn: (e: AudioEngine) => T): T => {
     if (!engine) return fallback;
     try {
@@ -80,8 +84,12 @@ export function createAudioBridge(): AudioBridge {
   return {
     available: engine !== null,
     get running() {
-      return running;
+      return started && guard(false, (e) => e.isRunning());
     },
+    get wasStarted() {
+      return started;
+    },
+    onStateChange: (l) => guard(() => undefined, (e) => e.onStateChange(l)),
     hasExportAudio: (g, r) => (mod.hasExportAudio ? mod.hasExportAudio(g, r) : guard(false, (e) => e.hasAudio(g, r))),
     armRecording: (id, t) => guard(undefined, (e) => e.armRecording(id, t)),
     startRecording: () => guard(undefined, (e) => e.startRecording()),
@@ -126,14 +134,14 @@ export function createAudioBridge(): AudioBridge {
       if (!engine) return;
       try {
         await engine.start();
-        running = true;
+        started = true;
       } catch (err) {
         console.warn('Audio could not start:', err);
         throw err;
       }
     },
     stop: () => {
-      running = false;
+      started = false;
       guard(undefined, (e) => e.stop());
     },
     setTransport: (s) => guard(undefined, (e) => e.setTransport(s)),

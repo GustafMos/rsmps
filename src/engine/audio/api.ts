@@ -100,6 +100,13 @@ export interface AudioEngine {
   /** Create/resume the AudioContext. Must be called from a user gesture. Requests the microphone only if a mic node is in the graph. */
   start(): Promise<void>;
   stop(): void;
+  /**
+   * True only while the AudioContext is really running (state 'running'). After start() it can turn false when the system pauses the
+   * sound (iOS: tab in the background, a call, other app audio, screen lock; the context is then 'suspended' or 'interrupted').
+   */
+  isRunning(): boolean;
+  /** Call `listener` whenever the AudioContext changes state (running, suspended, interrupted, closed). Returns an unsubscribe function. */
+  onStateChange(listener: () => void): () => void;
   /** Keep file players and tempo-synced effects in step with the picture. Call on play, pause, seek and loop wrap. */
   setTransport(state: TransportState): void;
   setVolume(volume: number): void;

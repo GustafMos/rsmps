@@ -126,6 +126,8 @@ describe('playback benchmark (counts)', () => {
     };
     const audio = {
       running: false,
+      wasStarted: false,
+      onStateChange: () => () => undefined,
       setAssets() {},
       hasSignals: () => false,
       hasAudio: () => false,
