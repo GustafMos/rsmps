@@ -15,6 +15,7 @@ import {
   type AudioKernel,
   type AudioTime,
   type MidiEvent,
+  type OutlinePathData,
   type StereoBlock,
 } from './types';
 
@@ -145,6 +146,8 @@ export class AudioGraphRunner {
   private faults = 0;
   private micSlots = new Map<string, number>();
   private recNode: string | null = null;
+  /** Latest drawing per picture-to-sound node (kept here so a rebuilt graph still has it). */
+  private paths = new Map<string, OutlinePathData>();
 
   constructor(registry: Registry, options: RunnerOptions) {
     this.registry = registry;
@@ -248,6 +251,21 @@ export class AudioGraphRunner {
   recordingState(): RecordingState {
     const s = this.recNode ? (this.control(this.recNode, { type: 'state' }) as RecordingState | undefined) : undefined;
     return s ?? { armed: false, recording: false, phase: 'idle', seconds: 0, countIn: 0, level: [0, 0], nodeId: null, error: null };
+  }
+
+  /** Hand a node the latest drawing the picture side made for it (null = none). Between blocks only. Same object = nothing changes. */
+  setPath(nodeId: string, path: OutlinePathData | null): void {
+    if (path) this.paths.set(nodeId, path);
+    else this.paths.delete(nodeId);
+    const pn = this.nodes.get(nodeId);
+    if (pn) pn.io.path = path;
+  }
+
+  /** Ids of the running nodes that want drawings (`usesPath`). Export asks for each frame's drawing for these. */
+  pathNodeIds(): string[] {
+    const ids: string[] = [];
+    for (const pn of this.order) if (pn.kernel.usesPath) ids.push(pn.id);
+    return ids;
   }
 
   /** Queue a MIDI event for the next block. `nodeId` null = hardware device input (all device nodes see it). */
@@ -390,6 +408,7 @@ export class AudioGraphRunner {
       time: this.time,
       assets: this.assetApi,
       live: { mic: null, deviceMidi: this.deviceMidiBlock, uiMidi: [] },
+      path: kernel.usesPath ? (this.paths.get(id) ?? null) : undefined,
     };
     return {
       id,

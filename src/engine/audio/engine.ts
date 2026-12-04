@@ -11,7 +11,7 @@ import type { FromWorklet, ToWorklet } from './protocol';
 import { MAX_MICS, WORKLET_NAME } from './protocol';
 import { SlotAllocator } from './slots';
 import { audioAssetIds, hasAudioOutput, hasSignalTap } from './runner';
-import type { MidiEvent } from './types';
+import type { MidiEvent, OutlinePathData } from './types';
 // Vite bundles the worklet (and everything it imports) as its own module and returns its URL.
 // (`new URL('./worklet.ts', import.meta.url)` would copy the file unbundled in production builds.)
 import workletUrl from './worklet.ts?worker&url';
@@ -64,6 +64,8 @@ class WebAudioEngine implements AudioEngine {
   private recTap: MediaStreamAudioDestinationNode | null = null;
   private meters = new Map<string, [number, number]>();
   private signals = new Map<string, number>();
+  /** The drawing last sent to the worklet per picture-to-sound node (identity), so an unchanged drawing is not sent again. Re-sent when the worklet restarts. */
+  private pathsSent = new Map<string, OutlinePathData>();
   private recState: RecordingState = { armed: false, recording: false, phase: 'idle', seconds: 0, countIn: 0, level: [0, 0], nodeId: null, error: null };
   private pendingTake: ((take: RecordedTake | null) => void) | null = null;
   private disposed = false;
@@ -126,6 +128,7 @@ class WebAudioEngine implements AudioEngine {
     node.connect(master).connect(ctx.destination);
     this.node = node;
     this.master = master;
+    for (const [nodeId, path] of this.pathsSent) this.post({ type: 'path', nodeId, path });
     this.post({ type: 'transport', ...this.transport });
     this.attachAllStreams();
     if (this.graph) {
@@ -237,6 +240,13 @@ class WebAudioEngine implements AudioEngine {
 
   meter(nodeId: string): [number, number] | null {
     return this.meters.get(nodeId) ?? null;
+  }
+
+  setPath(nodeId: string, path: OutlinePathData | null): void {
+    if (this.pathsSent.get(nodeId) === path) return; // the same drawing again: nothing to send
+    if (path) this.pathsSent.set(nodeId, path);
+    else this.pathsSent.delete(nodeId);
+    this.post({ type: 'path', nodeId, path });
   }
 
   sendNote(nodeId: string, note: number, velocity: number, on: boolean): void {

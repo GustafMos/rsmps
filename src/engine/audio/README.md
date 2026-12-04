@@ -176,6 +176,20 @@ Goal: sing into the microphone and let the loudness (or pitch, or notes) move an
 For notes: Microphone.tap, Audio to MIDI, then `MIDI to Numbers` (`Note` for height, `Key down` for visibility) or
 `Note Pulse` for a bounce on every note.
 
+### The other way: picture to sound (Outlines to Sound)
+
+`outlines-to-sound` (category `audio-source`, file in `nodes/bridge/`) turns the outlines of a picture into a stereo sound: left = X, right = Y of a beam that
+walks the traced outlines, `speed` times a second. An XY oscilloscope (hardware, an app, or the Oscilloscope node) draws them; a moving picture moves on the scope.
+
+* Picture side: `render` shrinks the picture on the GPU, reads it back, traces it with `lib/outline-path.ts` and calls `Host.publishPath(nodeId, path, seconds)`. The node has
+  `pictureTap: true`, so the host evaluates it every frame (see docs/ENGINE.md, "Picture to sound").
+* Sound side: the kernel has `usesPath: true` and reads `io.path`. One full walk takes `sampleRate / speed` samples; drawn segments take time in proportion to their length, jumps
+  between strokes (and the closing step back to the start) are squeezed to at most 2 % of the walk in total, so the lines that connect strokes stay faint. A new path is taken
+  over only at the end of a walk. Fixed buffers (4096 points), no allocation in `process`. Silent while the transport is paused.
+* Export: `renderAudioOffline` takes `paths(nodeId, frameIndex)` and `fps`; the exporter makes them in a first pass over the frames (`Exporter.preparePaths`).
+* One-step setup: the inspector of a 3D Object, Shape and Text has "Draw on oscilloscope" (`engine/lib/scope-setup.ts`, `Editor.drawOnScope`): Outlines to Sound, an Oscilloscope and an
+  Audio Out, wired with real wires in one undo step. Template: "Draw a spinning cube on an oscilloscope".
+
 ## Devices, microphones and the playable keyboard
 
 * **Device dropdowns**: `microphone.device` and `midi-device.device` are `type: 'device'` params (value = device id,

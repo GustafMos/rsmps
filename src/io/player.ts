@@ -30,6 +30,7 @@ import { feedsFromLive, liveNodeIds, shootingIds, shootNodeIds, stampLive, stamp
 import type { MemoryState } from './memory';
 import { phoneAudioWired } from './phone-audio';
 import { needsInvalidate, type FrameEvent, type SignalRouter } from './signals';
+import { pictureTapIds, type PathRouter } from './picture-tap';
 import { conformImage, enlargeNearest } from './frame-gpu';
 import { effectiveConform, isCustomFrame, readFrameParams, resolveFrame, scaleSize, type ConformAnchor, type Size } from './frame';
 import { errorMessage, renderHash, totalFramesOf } from './util';
@@ -41,6 +42,8 @@ export interface PlayerDeps {
   audio: AudioBridge;
   library: Library;
   router: SignalRouter;
+  /** Picture to sound drawings (Outlines to Sound). Absent in tests that have no sound. */
+  paths?: PathRouter;
   memory?: { snapshot(): MemoryState; relieve(): void };
   /** Phone microphone routing: told about every graph so it can map pairing tokens to Phone Camera nodes. */
   phoneAudio?: { setGraph(graph: GraphDoc): void };
@@ -176,6 +179,11 @@ export class PlayerImpl implements Player {
   private liveGraph: GraphDoc | null = null;
   private hasLive = false;
   private liveTick = 0;
+  /** Picture taps (Outlines to Sound): nodes the player evaluates itself every frame so their sound follows the picture. */
+  private tapIds: string[] = [];
+  private tapErrors: ReadonlyMap<string, string> = EMPTY_ERRORS;
+  /** What the taps were last evaluated for: the document, the frame, the media version, the item. */
+  private tapDone: { graph: GraphDoc; frame: number; version: number; item: number; proxy: number } | null = null;
   /** Stop Motion nodes that show the live picture while paused (see live-stamp.ts), and whether one feeds the viewed node. */
   private shootIds = new Set<string>();
   private hasShoot = false;
@@ -283,6 +291,7 @@ export class PlayerImpl implements Player {
   /** Library content changed (asset removed or replaced): rendered frames may be stale. */
   invalidate(): void {
     this.keyDirty = true;
+    this.tapDone = null;
     this.kick();
   }
 
@@ -822,6 +831,7 @@ export class PlayerImpl implements Player {
       released = true;
       this.holds--;
       if (this.holds === 0) {
+        this.tapDone = null;
         this.dirty = true;
         this.kick();
       }
@@ -910,6 +920,7 @@ export class PlayerImpl implements Player {
     const { audio, registry } = this.deps;
     this.hasSig = audio.hasSignals(graph, registry);
     this.deps.router.fps = graph.project.fps;
+    this.setTaps(pictureTapIds(graph, registry), graph.project.fps);
     this.audioNeeded = this.hasSig || audio.hasAudio(graph, registry) || phoneAudioWired(graph);
     this.deps.phoneAudio?.setGraph(graph);
     // nodes the browser will ask the microphone for: Microphone nodes, and a Webcam whose sound is wired
@@ -919,6 +930,53 @@ export class PlayerImpl implements Player {
 
   private fps(): number {
     return this.view?.graph.project.fps ?? 24;
+  }
+
+  /** The picture taps of the graph now. One that is gone (or unwired) stops its sound. */
+  private setTaps(ids: string[], fps: number): void {
+    const paths = this.deps.paths;
+    if (paths) {
+      paths.fps = fps;
+      for (const old of this.tapIds) if (!ids.includes(old)) paths.forget(old);
+    }
+    if (ids.length !== this.tapIds.length || ids.some((id, i) => id !== this.tapIds[i])) this.tapDone = null;
+    this.tapIds = ids;
+    if (!ids.length) this.tapErrors = EMPTY_ERRORS;
+  }
+
+  /**
+   * Picture to sound: evaluate every picture tap for the frame on show, so its sound follows the picture (docs/ENGINE.md, "Picture to
+   * sound"). The tap is stamped like a live node, so it renders again on every call even when its picture came from the cache.
+   * Done once per (document, frame, media version) and only while nothing else owns the GPU.
+   */
+  private async runTaps(): Promise<void> {
+    const view = this.view;
+    const paths = this.deps.paths;
+    if (!view || !paths || this.tapIds.length === 0 || this.disposed || !this.ctx) return;
+    if (this.deps.router.exporting || paths.exporting || this.holds > 0) return;
+    const graph = this.graphOf(view);
+    const proxy = this.currentProxy();
+    const version = this.deps.library.version;
+    const done = this.tapDone;
+    if (done && done.graph === graph && done.frame === this.frame && done.version === version && done.item === view.item && done.proxy === proxy) return;
+    this.tapDone = { graph, frame: this.frame, version, item: view.item, proxy };
+    const spec = this.frameSpecFor(view);
+    const stamped = stampLive(graph, new Set(this.tapIds), ++this.liveTick);
+    const errors = new Map<string, string>();
+    for (const id of this.tapIds) {
+      let res: EvalResult | null = null;
+      try {
+        res = await this.deps.gate.evaluateHeld({ graph: stamped, node: id, port: 'audio', seconds: this.frame / graph.project.fps, item: view.item, itemCount: view.itemCount, proxy, canvas: spec.canvas, quality: 'preview' });
+        res.errors.forEach((v, k) => errors.set(k, v));
+      } catch (err) {
+        errors.set(id, errorMessage(err));
+      } finally {
+        if (res) this.deps.gate.drop(res);
+      }
+    }
+    const had = this.tapErrors.size > 0;
+    this.tapErrors = errors.size ? errors : EMPTY_ERRORS;
+    if (had || errors.size) this.markChanged();
   }
 
   private anchorClock(): void {
@@ -990,7 +1048,11 @@ export class PlayerImpl implements Player {
           this.cache.clear();
           this.dirty = true;
         }
-        const job = this.nextJob();
+        let job = this.nextJob();
+        if (!job) {
+          await this.runTaps(); // nothing more to show: now the picture taps (their sound follows this frame)
+          job = this.nextJob();
+        }
         if (!job) break;
         this.jobSince = performance.now();
         try {
@@ -1281,7 +1343,7 @@ export class PlayerImpl implements Player {
       proxy: this.shown ? this.shownProxy : this.currentProxy(),
       fullRes: this.fullReq ? (this.fullReq.done ? 'shown' : 'rendering') : 'off',
       cachedFrames: this.cache.frames,
-      errors: this.errors,
+      errors: this.tapErrors.size ? new Map([...this.errors, ...this.tapErrors]) : this.errors,
       timings: this.timings,
       imageSize: this.size,
       renderedSize: this.rendered,

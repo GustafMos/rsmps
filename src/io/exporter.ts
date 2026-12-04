@@ -39,7 +39,9 @@ import { choosePipeline, fileTimestamps, isReordered, sourceOptions, type Pipeli
 import { AUTO_FRAMES, probeBitrate } from './auto-bitrate';
 import { GpuWatch, scopeMessage } from './gpu-watch';
 import type { EvalResult } from '../engine/engine';
+import { pictureTapIds, type PathRouter } from './picture-tap';
 import { SILENT_TRACKS, type SignalRouter } from './signals';
+import { stampLive } from './live-stamp';
 import type { EvalGate } from './gate';
 import type { Library } from './library';
 import { imageExtension, resolvePattern, sanitizeFileName, sequencePattern, uniqueName, type NameTokens } from './naming';
@@ -69,6 +71,8 @@ export interface ExporterDeps {
   library: Library;
   audio: AudioBridge;
   router?: SignalRouter;
+  /** Picture to sound drawings (Outlines to Sound). Without it such nodes export silence. */
+  paths?: PathRouter;
   /** Pausing the player for the duration of an export keeps it from evaluating (and recycling textures) between frames. */
   player?: { hold(): () => void };
   watch?: GpuWatch;
@@ -149,6 +153,9 @@ interface Composed {
   drawable: { texture: GPUTexture; width: number; height: number };
   release(): void;
 }
+
+/** Makes every picture-tap evaluation of an export a new one for the engine's cache (see preparePaths). */
+let pathTick = 5_000_000;
 
 /** Cache budgets while an export runs (bytes of GPU texture memory). */
 const EXPORT_ENGINE_CACHE = 192 * 1024 * 1024;
@@ -305,6 +312,7 @@ export class ExporterImpl implements Exporter {
     }
     } finally {
       this.releaseConformed();
+      this.d.paths?.endExport();
       if (sigs) {
         sigs.endExport();
         await this.d.gate.clearEngine().catch(() => undefined); // drop frames rendered with export signals
@@ -451,7 +459,7 @@ export class ExporterImpl implements Exporter {
     const { audio, registry, library } = this.d;
     const graph = run.req.graph;
     const duration = totalFramesOf(graph.project) / graph.project.fps;
-    const rendered = await audio.renderOffline(graph, registry, (id) => library.assetAudio(id), { duration, loop: graph.project.loop, item: job.item });
+    const rendered = await audio.renderOffline(graph, registry, (id) => library.assetAudio(id), { duration, loop: graph.project.loop, item: job.item, ...this.pathOptions(run) });
     if (!rendered || !rendered.channels.length || !rendered.channels[0].length) throw new Error('There is no enabled Audio Out with sound wired to it.');
     // One pass of sound, repeated once per loop so it matches the picture of a looped video.
     const pcm = tileAudio(fitAudio(rendered, 0, duration, false), run.req.take ? 1 : loopsOf(graph.project));
@@ -525,7 +533,54 @@ export class ExporterImpl implements Exporter {
     return buffer ? new Blob([buffer], { type: format === 'm4a' ? 'audio/mp4' : 'audio/webm' }) : null;
   }
 
+  /**
+   * Picture to sound (Outlines to Sound): the sound of such a node depends on every picture of the video, but the sound is needed
+   * BEFORE the first frame is encoded (it is muxed as the frames go in), so the pictures are looked at first: every frame of one pass of
+   * the project is evaluated for each picture tap, the drawings are kept per frame (`PathRouter`), and `renderAudioOffline` then plays them.
+   * Costs one extra evaluation of what the tap's picture needs. Deterministic: same graph, same drawings, same sound.
+   */
+  private async preparePaths(job: Job, run: Run): Promise<void> {
+    const paths = this.d.paths;
+    paths?.endExport();
+    if (!paths || run.req.take) return;
+    const graph = run.req.graph;
+    const taps = pictureTapIds(graph, this.d.registry);
+    if (!taps.length || !this.d.audio.hasExportAudio(graph, this.d.registry)) return;
+    const fps = graph.project.fps;
+    const total = totalFramesOf(graph.project);
+    const withPicture = this.hasInput(job.out, 'image');
+    const fp = readFrameParams(job.out.params);
+    const target = resolveFrame(graph.project, fp);
+    const canvas = withPicture && isCustomFrame(graph.project, target) ? target : undefined;
+    paths.beginExport(fps);
+    run.progress(0, `${job.label}: looking at the pictures for the sound`);
+    for (let f = 0; f < total; f++) {
+      throwIfAborted(run.req.signal);
+      const stamped = stampLive(graph, new Set(taps), ++pathTick); // the tap renders again for every frame, even when its picture is cached
+      for (const id of taps) {
+        const res = await this.d.gate.evaluateHeld({ graph: stamped, node: id, port: 'audio', seconds: f / fps, item: job.item, itemCount: job.itemCount, proxy: withPicture ? 1 / fp.pixelSize : 1, canvas, quality: 'final' });
+        try {
+          const failed = [...res.errors.entries()].find(([node]) => node === id);
+          if (failed) throw new Error(failed[1]);
+        } finally {
+          this.d.gate.drop(res);
+        }
+      }
+      if (f % 8 === 0) {
+        run.progress(f / total, `${job.label}: looking at the pictures for the sound`);
+        await yieldToEventLoop();
+      }
+    }
+  }
+
+  /** Options that let `renderOffline` play the drawings `preparePaths` kept (none when there are none). */
+  private pathOptions(run: Run): { paths?: (nodeId: string, frameIndex: number) => ReturnType<PathRouter['lookup']>; fps?: number } {
+    const r = this.d.paths;
+    return r?.exporting ? { paths: (id, f) => r.lookup(id, f), fps: run.req.graph.project.fps } : {};
+  }
+
   private async exportJob(job: Job, run: Run): Promise<ExportedFile[]> {
+    await this.preparePaths(job, run);
     if (!this.hasInput(job.out, 'image')) return this.exportAudio(job, run);
     const graph = run.req.graph;
     let kind: Kind;
@@ -1408,7 +1463,7 @@ export class ExporterImpl implements Exporter {
       const audioNodes = graph.nodes.filter((n) => this.hasInput(n, 'audio') && registry.get(n.type)?.category === 'output');
       if (audioNodes.length > 0 && audioNodes.every((n) => n.bypass || n.params.enabled === false)) return null;
       if (audio.hasExportAudio(graph, registry)) {
-        const rendered = await audio.renderOffline(graph, registry, (id) => library.assetAudio(id), { duration, loop: graph.project.loop, item: job.item });
+        const rendered = await audio.renderOffline(graph, registry, (id) => library.assetAudio(id), { duration, loop: graph.project.loop, item: job.item, ...this.pathOptions(run) });
         // The offline renderer works in whole blocks: cut/pad to exactly the video's duration.
         if (rendered && rendered.channels.length && rendered.channels[0].length) return fitAudio(rendered, 0, duration, false);
       }

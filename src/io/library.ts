@@ -18,6 +18,7 @@ import {
 import type { PcmAudio } from '../engine/audio/api';
 import type { Gpu } from '../engine/gpu/gpu';
 import type { AssetInfo, LiveSource, TextSpec } from '../engine/types';
+import type { OutlinePathData } from '../engine/audio/types';
 import { LiveSources, type LiveRequest } from './live';
 import { ArCameraFeed, type ArCameraState } from './world-ar/camera-feed';
 import type { AssetProblem, FastCopyFormat, LibraryAsset, MediaLibrary } from './api';
@@ -27,6 +28,7 @@ import { HapPresenter, HapReader, type HapFramePlace } from './hap-video';
 import { pcmLayoutOf, readIsoPcm } from './iso-pcm';
 import { encodeWav } from './wav';
 import { idbAll, idbDelete, idbGet, idbPut } from './db';
+import type { PathRouter } from './picture-tap';
 import type { SignalRouter } from './signals';
 import { uploadExternal } from './upload';
 import { ElementPool, ElementVideo, aheadStep, codecLabel, snapTime, unsupportedHint, unsupportedMessage } from './video-element';
@@ -341,6 +343,8 @@ export class Library implements MediaLibrary {
   onInvalidate: (() => void) | null = null;
   /** Source of `Host.signal` (live audio or offline export tracks). Set by createIo. */
   signals: SignalRouter | null = null;
+  /** Destination of `Host.publishPath` (the picture to sound drawings). Set by createIo. */
+  paths: PathRouter | null = null;
 
   constructor(private gpu: Gpu) {
     this.live = new LiveSources(gpu);
@@ -357,6 +361,10 @@ export class Library implements MediaLibrary {
 
   signal(nodeId: string, name: string, seconds: number): number {
     return this.signals?.signal(nodeId, name, seconds) ?? 0;
+  }
+
+  publishPath(nodeId: string, path: OutlinePathData, seconds: number): void {
+    this.paths?.publish(nodeId, path, seconds);
   }
 
   assetInfo(assetId: string): AssetInfo | null {

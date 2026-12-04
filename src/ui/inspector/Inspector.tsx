@@ -47,6 +47,7 @@ import { SdfConvertPanel } from './SdfConvertPanel';
 import { PhysicsPanel } from './PhysicsPanel';
 import { ObjectPhysics } from './ObjectPhysics';
 import { ObjectAr, RoomLightNote } from './ObjectAr';
+import { ObjectScope } from './ObjectScope';
 import { WalkAroundButton, WalkPanel } from './WalkPanel';
 import { cameraSource, roomLightFor } from '../../engine/lib/ar-setup';
 import { CameraObjects } from './CameraObjects';
@@ -292,6 +293,7 @@ function NodePanel({ id }: { id: string }) {
       <ObjectPhysics node={node} />
       {node.type === 'walk-controls' && <WalkPanel node={node} />}
       <ObjectAr node={node} />
+      <ObjectScope node={node} />
       <TransformReset node={node} def={def} wired={wired} />
       <ParamGroups
         node={node}

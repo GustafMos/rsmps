@@ -7,7 +7,7 @@
  *
  * Read docs/ENGINE.md before adding a node.
  */
-import type { AudioKernel } from './audio/types';
+import type { AudioKernel, OutlinePathData } from './audio/types';
 
 /* ----------------------------------------------------------------------- */
 /* Sockets and values                                                       */
@@ -648,6 +648,12 @@ export interface Host {
    * Returns 0 when unknown.
    */
   signal?(nodeId: string, name: string, seconds: number): number;
+  /**
+   * The other way across the bridge: a picture-domain node hands the sound side a drawing made from the picture of this frame
+   * (Outlines to Sound). Live it goes to the audio engine; during an export the exporter keeps one drawing per frame (`seconds` says which)
+   * and the sound is rendered from them. Optional: a host without sound (tests, the command line) ignores it.
+   */
+  publishPath?(nodeId: string, path: OutlinePathData, seconds: number): void;
   /** Rasterise text to straight RGBA (browser canvas). Optional: missing in headless runs. */
   rasterizeText?(spec: TextSpec): { data: Uint8ClampedArray; width: number; height: number } | null;
   /**
@@ -1084,6 +1090,13 @@ export interface NodeDef<
   render?: (ctx: RenderCtx<P, I>) => OutputsOf<O> | Promise<OutputsOf<O>>;
   /** Stream-domain implementation (audio, MIDI). See src/engine/audio/types.ts. */
   audio?: AudioKernel;
+  /**
+   * A "picture tap": `render` looks at the picture of every frame and hands the result to the SOUND side (`Host.publishPath`), and its only
+   * outputs are sounds, so nothing in the picture graph ever asks for it. The host therefore evaluates it itself, for every frame it
+   * shows or exports, as long as it has a picture wired in and its sound is wired somewhere. It still only reads what is wired into it.
+   * See docs/ENGINE.md, "Picture to sound".
+   */
+  pictureTap?: boolean;
   /** One line shown on the node body, e.g. "Bayer 8×8 · 16 colours". */
   /** `wired` = names of this node's inputs and param sockets that currently have a wire (when the caller knows). `clock` = the project's loop switch, length and frame rate (when the caller knows). */
   summary?: (params: ParamsOf<P>, wired?: ReadonlySet<string>, clock?: LoopClockInfo) => string;

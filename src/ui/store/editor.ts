@@ -4,6 +4,7 @@
  */
 import { hideSupportLinks } from '../../io/android';
 import { setAllFor, setCameraFor, showInAr, walkAround } from '../../engine/lib/ar-setup';
+import { drawOnScope } from '../../engine/lib/scope-setup';
 import { onePixelSizeFor, setPixelSizeSource } from '../../engine/lib/art-pixel';
 import { driveWires } from '../../engine/lib/physics/wiring';
 import { PIVOT_KEYS, pivotChangePatch } from '../../engine/lib/gen-3d';
@@ -1266,6 +1267,30 @@ export class Editor {
     }
     this.setViewed(this.fullId(ids[0]));
     return arId;
+  }
+
+  /**
+   * "Draw on oscilloscope" on a 3D Object, Shape or Text: an Outlines to Sound node wired from its picture, an Oscilloscope and an Audio Out
+   * wired from that sound (real wires, placed to the right), ONE undo step. Selects the new node and shows the oscilloscope in the viewer.
+   * Returns the Outlines to Sound node's id.
+   */
+  drawOnScope(objId: string): string | null {
+    let out: { outlinesId: string; scopeId: string | null } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = drawOnScope(g, this.registry, objId);
+        out = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    const r = out as { outlinesId: string; scopeId: string | null } | null;
+    if (!r) return null;
+    this.select([r.outlinesId]);
+    if (r.scopeId) this.setViewed(this.fullId(r.scopeId));
+    return r.outlinesId;
   }
 
   /** "Walk around" on a splat: a Walk Controls node wired between the object and its camera, real wires, ONE undo step. Returns the Walk node's id. */

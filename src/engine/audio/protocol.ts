@@ -1,7 +1,7 @@
 /** Messages between the main-thread engine (engine.ts) and the AudioWorklet (worklet.ts). */
 import type { GraphDoc } from '../types';
 import type { RecordedTake, RecordingState } from './api';
-import type { MidiEvent } from './types';
+import type { MidiEvent, OutlinePathData } from './types';
 
 export type ToWorklet =
   | { type: 'graph'; doc: GraphDoc }
@@ -14,6 +14,8 @@ export type ToWorklet =
   | { type: 'arm'; nodeId: string; target: { track: string; kind: 'audio' | 'midi' } | null }
   | { type: 'recStart'; latency: number }
   | { type: 'recStop' }
+  /** The latest drawing of a picture-to-sound node (null = none). The arrays are copied by the message. */
+  | { type: 'path'; nodeId: string; path: OutlinePathData | null }
   | { type: 'note'; nodeId: string; note: number; velocity: number; on: boolean };
 
 export type FromWorklet =
