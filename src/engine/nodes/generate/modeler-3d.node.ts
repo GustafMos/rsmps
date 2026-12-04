@@ -96,10 +96,10 @@ export default defineNode({
   guide: {
     does: 'Build your own 3D shape: start from a cube, pick faces on the picture and pull them out, inset them or cut them up. Smooth rounds it off.',
     steps: [
-      'Tap faces in the picture to select them (tap again to unselect).',
-      'Use the buttons Move, Extrude, Inset, Cut into 4 and Delete, then drag to pull. On a computer the keys G, R, S and E do Move, Turn, Size and Extrude.',
-      'Turn Smooth up to round the shape off. Your edits are kept: set it back to 0 to see the blocky shape.',
-      'In the inspector, press Save as .glb or Save as .obj to use your shape in other programs, or pick another shape in Start from and press Start over.',
+      'Select the node. The picture shows its edges and points. Tap a face to pick it (tap again to unpick; tap an empty spot to pick nothing). Points, Edges and Faces at the top change what a tap picks.',
+      'With faces picked, drag the yellow arrow to pull them out, or press Extrude, Inset (a smaller face inside) or Cut into 4. Move drags what you picked anywhere on the picture (X, Y, Z lock the direction); Delete removes it; Start over begins again.',
+      'On a computer, hover the picture and use G (move), R (turn), S (size), E (extrude), I (inset), A (all), 1 2 3 (points, edges, faces), Delete and Tab. Type a number, Enter keeps it, Esc cancels. Move whole object (or Tab) shows the handles for the whole shape.',
+      'Turn Smooth up to round the shape off; your edits are kept. In the inspector, Save as .glb or Save as .obj (Smooth is saved into the file) lets you use the shape elsewhere.',
     ],
     seeAlso: ['object-3d', 'camera'],
   },

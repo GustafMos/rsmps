@@ -158,3 +158,46 @@
 .rs-mm__hint { left: 50%; top: var(--s-3); transform: translateX(-50%); color: var(--ok); border-color: var(--ok); white-space: nowrap; }
 .rs-mm__keep.is-on { background: var(--ok); border-color: var(--ok); color: #06210f; }
 .rs-mm__remove.is-on { background: var(--danger); border-color: var(--danger); color: #2a0509; }
+
+/* 3D Modeler: shaping the mesh on the picture (ModelerOverlay.tsx). The layer lets every touch through: only the bars, the arrow and the Move layer catch. */
+.rs-mdl { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+.rs-mdl__svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.rs-mdl__edge { stroke: rgba(255, 255, 255, 0.9); stroke-width: 1.2; stroke-linecap: round; pointer-events: none; }
+.rs-mdl__edge--under { stroke: #000; stroke-width: 3.2; opacity: 0.45; }
+.rs-mdl__edge.is-sel { stroke: var(--yellow); stroke-width: 2.6; }
+.rs-mdl__face { fill: rgba(255, 196, 0, 0.3); stroke: none; pointer-events: none; }
+.rs-mdl__dot { fill: #fff; stroke: #000; stroke-width: 1.5; pointer-events: none; }
+.rs-mdl__dot.is-sel { fill: var(--yellow); }
+.rs-mdl__pull { pointer-events: auto; cursor: grab; touch-action: none; }
+.rs-mdl.is-busy .rs-mdl__pull { cursor: grabbing; }
+.rs-mdl__hit { fill: transparent; pointer-events: all; }
+.rs-mdl__arrowunder { stroke: #000; stroke-width: 7; opacity: 0.55; stroke-linecap: round; pointer-events: none; }
+.rs-mdl__arrow { stroke: var(--yellow); stroke-width: 3.5; stroke-linecap: round; pointer-events: none; }
+.rs-mdl__tip { fill: var(--yellow); stroke: #000; stroke-width: 2; pointer-events: none; }
+.rs-mdl__tri { fill: #000; pointer-events: none; }
+.rs-mdl__drag { position: absolute; inset: 0; pointer-events: auto; touch-action: none; cursor: move; background: rgba(255, 196, 0, 0.04); }
+/* the top group (what to work on + the hint) and the bottom group (the slider while adjusting + the tools): plain columns, so nothing overlaps whatever wraps */
+.rs-mdl__head, .rs-mdl__foot { position: absolute; left: var(--s-2); display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: calc(100% - 2 * var(--s-2)); pointer-events: none; }
+.rs-mdl__head { top: var(--s-2); }
+.rs-mdl__foot { bottom: var(--s-2); }
+.rs-mdl__head > .rs-viewer__chip, .rs-mdl__foot > .rs-viewer__chip { position: static; }
+.rs-mdl__bar { pointer-events: auto; gap: 2px; padding: 2px; height: auto; flex-wrap: wrap; white-space: nowrap; max-width: 100%; }
+.rs-mdl__bar .rs-btn { height: 28px; padding: 0 var(--s-2); flex: none; }
+.rs-mdl__grp { display: flex; gap: 2px; flex: none; }
+.rs-mdl__top .rs-giz__sep { display: none; }
+.rs-mdl__hint, .rs-mdl__keys { height: auto; min-height: 28px; padding: 4px var(--s-3); white-space: normal; line-height: 1.35; pointer-events: none; color: var(--text); max-width: 100%; }
+.rs-mdl__slider { pointer-events: auto; padding: 0 var(--s-2); gap: var(--s-3); max-width: 100%; }
+.rs-mdl__slider label { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+.rs-mdl__slider input[type='range'] { width: 150px; min-width: 80px; touch-action: pan-y; }
+.rs-mdl__slider .rs-btn { height: 28px; flex: none; }
+.rs-mdl__back { left: var(--s-2); bottom: var(--s-2); pointer-events: auto; padding: 0 2px; }
+.rs-mdl__back .rs-btn { height: 28px; padding: 0 var(--s-3); }
+.rs-center[data-over][data-nodes='on'] .rs-mdl:not(.is-modal) { z-index: 1; }
+.rs-center[data-over][data-nodes='on'] .rs-mdl:not(.is-modal) .rs-viewer__chip { display: none; }
+.rs-center[data-over][data-nodes='on'] .rs-mdl__back { display: none; }
+@media (pointer: coarse) {
+  .rs-mdl__bar .rs-btn, .rs-mdl__back .rs-btn, .rs-mdl__slider .rs-btn { height: var(--touch, 44px); min-width: var(--touch, 44px); padding: 0 var(--s-3); }
+  .rs-mdl__back { height: calc(var(--touch, 44px) + 4px); }
+  .rs-mdl__slider { min-height: calc(var(--touch, 44px) + 4px); }
+  .rs-mdl__slider input[type='range'] { height: 32px; }
+}
