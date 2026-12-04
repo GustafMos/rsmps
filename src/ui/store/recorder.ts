@@ -18,7 +18,7 @@ import { MAX_TAKE_SOURCES, TAKE_OUTPUT_LABEL, buildTakeGraph, findLiveInputs, fi
 import type { GraphDoc } from '../../engine/types';
 import type { Io } from '../../io/api';
 import { readFrameParams, resolveFrame } from '../../io/frame';
-import { LiveRecorder, formatElapsed, streamFrameRate, takeFileName } from '../../io/live-record';
+import { LiveRecorder, formatElapsed, recordBitrate, streamFrameRate, takeFileName, type RecordDetail } from '../../io/live-record';
 import type { SignalCapture } from '../../io/signals';
 import { isHandheld } from '../lib/handheld';
 import type { Editor } from './editor';
@@ -54,6 +54,8 @@ export interface RecorderSettings {
   download: boolean;
   /** 'smooth': record the sources and render the effects afterwards. 'seen': record what the viewer shows. */
   quality: 'smooth' | 'seen';
+  /** How much data the clip gets: 'high' (default), 'best' (bigger files) or 'standard' (smaller files). */
+  detail: RecordDetail;
   /** Smooth takes: keep the raw clips in Media after the clip was rendered. */
   keepRaw: boolean;
 }
@@ -70,6 +72,7 @@ export function recorderSettings(params: Readonly<Record<string, unknown>>, hand
     download: params.download !== false,
     maxSide: side === 1280 || side === 3840 ? side : 1920,
     quality: params.quality === 'smooth' || params.quality === 'seen' ? params.quality : handheld ? 'smooth' : 'seen',
+    detail: params.detail === 'standard' || params.detail === 'best' ? params.detail : 'high',
     keepRaw: params.keepRaw !== false,
   };
 }
@@ -90,7 +93,7 @@ export function remainingSeconds(elapsedSeconds: number, fraction: number): numb
  * Params of the Output node a take is rendered through: the frame of the project's active Output (what the preview used), as an H.264
  * video, no larger than `maxSide` on its long side.
  */
-export function takeOutputParams(active: Readonly<Record<string, unknown>> | null, project: { width: number; height: number }, maxSide: number): Record<string, unknown> {
+export function takeOutputParams(active: Readonly<Record<string, unknown>> | null, project: { width: number; height: number; fps?: number }, maxSide: number, detail: RecordDetail = 'high'): Record<string, unknown> {
   const keep: Record<string, unknown> = {};
   for (const k of ['frame', 'orientation', 'frameWidth', 'frameHeight', 'pixelSize', 'conform', 'conformAnchor']) if (active && active[k] !== undefined) keep[k] = active[k];
   const size = resolveFrame(project, readFrameParams(keep));
@@ -100,7 +103,10 @@ export function takeOutputParams(active: Readonly<Record<string, unknown>> | nul
     const even = (v: number) => Math.max(2, Math.round((v * k) / 2) * 2);
     Object.assign(keep, { frame: 'custom', orientation: 'as-is', frameWidth: even(size.width), frameHeight: even(size.height) });
   }
-  return { ...keep, name: 'Recorder take', kind: 'video', videoFor: 'general', codec: 'avc', autoBitrate: true, allKeys: false, scale: 1, exportArtSize: false };
+  // Only the fallback for when the browser cannot measure what it can encode (autoBitrate): sized from the take, never below 12 Mbps.
+  const mbps = Math.max(12, recordBitrate(size.width, size.height, project.fps ?? 30, detail) / 1e6);
+  const bitrate = Math.ceil(mbps * 2) / 2;
+  return { ...keep, bitrate, name: 'Recorder take', kind: 'video', videoFor: 'general', codec: 'avc', autoBitrate: true, allKeys: false, scale: 1, exportArtSize: false };
 }
 
 /** True when something is wired into the Sound input of Recorder `nodeId` (a plain id, or the last part of a path id). */
@@ -284,6 +290,7 @@ export class RecorderController {
         fps,
         label: 'Recorder',
         maxSide: settings.maxSide,
+        detail: settings.detail,
         // A Recorder with sound wired into it records exactly that sound (the record bus); otherwise the sound that is playing.
         audio: plan !== 'none' ? () => (plan === 'wired' ? io.stream.recordStream() : io.stream.audioStream())?.getAudioTracks()[0] ?? null : undefined,
       });
@@ -394,6 +401,7 @@ export class RecorderController {
         rec.start(picture, {
           // the camera's own rate when the browser tells it, so no frame it delivers is lost; the project's otherwise
           fps: own ?? fps,
+          detail: settings.detail,
           label: `${liveTakeLabel(n.type)} raw${i ? ` ${i + 1}` : ''}`,
           // the clip holds the picture the way the node shows it (mirrored, turned), so the Media In that replaces it needs no Flip
           orient: () => n.orient,
@@ -571,7 +579,7 @@ export class RecorderController {
       const isOut = (n: { type: string }) => io.registry.get(n.type)?.category === 'output';
       const activeId = (ed.state as { activeOutput?: string | null }).activeOutput;
       const active = source.nodes.find((n) => n.id === activeId && isOut(n)) ?? source.nodes.find((n) => isOut(n) && n.type === 'image-out');
-      const output = takeOutputParams(active?.params ?? null, source.project, p.settings.maxSide);
+      const output = takeOutputParams(active?.params ?? null, source.project, p.settings.maxSide, p.settings.detail);
       const build = (passStart: number) => buildTakeGraph(source, p.nodeId, p.clips, { time: p.loopFrames ? 'loop' : 'run', passStart, output, motion: p.motion });
       const first = build(0);
       if (!first) throw new Error('the Recorder node is no longer in the project');
