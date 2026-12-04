@@ -169,3 +169,20 @@
 .rs-insp__pixpick { display: flex; align-items: center; gap: var(--s-2); grid-column: 1 / -1; font-size: var(--fs-sm); color: var(--text-dim); min-width: 0; }
 .rs-insp__pixpick span { flex: none; }
 .rs-insp__pixpick select { flex: 1; min-width: 0; min-height: var(--touch, 44px); background: var(--bg-1); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 4px 6px; }
+
+/* Crowd Cameras: the list of audience phones (wraps on a phone-sized screen, big tap targets) */
+.rs-crowd { display: flex; flex-direction: column; gap: var(--s-2); }
+.rs-crowd__title { display: flex; flex-direction: column; gap: var(--s-1); }
+.rs-crowd__big { min-height: 44px; }
+.rs-crowd__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
+.rs-crowd__phone { display: grid; grid-template-columns: 96px minmax(0, 1fr); grid-template-areas: 'thumb name' 'thumb btns'; align-content: start; gap: var(--s-1) var(--s-2); padding: var(--s-1); border: 1px solid var(--line); background: var(--bg-0); }
+.rs-crowd__phone.is-live { border-color: var(--ok); }
+.rs-crowd__phone.is-waiting { border-color: var(--yellow); }
+.rs-crowd__thumb { grid-area: thumb; width: 100%; aspect-ratio: 4 / 3; background: #000; display: block; }
+.rs-crowd__name { grid-area: name; display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); font-size: var(--fs-sm); min-width: 0; }
+.rs-crowd__name > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-crowd__badge { font-size: var(--fs-xs); color: var(--text-dim); white-space: nowrap; }
+.rs-crowd__badge.is-live { color: var(--ok); }
+.rs-crowd__badge.is-waiting { color: var(--yellow); }
+.rs-crowd__btns { grid-area: btns; display: flex; flex-wrap: wrap; gap: var(--s-1); }
+.rs-crowd__btns .rs-btn { flex: 1 1 auto; min-height: 40px; }

@@ -32,6 +32,7 @@ self.addEventListener('fetch', (event) => {
   if (req.headers.has('range')) return; // media seeking: let the network answer
   const path = url.href.slice(SCOPE.length).split(/[?#]/)[0];
   if (path === 'phone.html') return; // the phone-companion page is never cached
+  if (path === 'crowd.html' || path.startsWith('api/') || path.startsWith('j/')) return; // Crowd Cameras page and relay: always live
 
   if (req.mode === 'navigate') {
     event.respondWith(

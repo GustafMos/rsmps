@@ -11,6 +11,7 @@ import { createPlayerStore } from './store/playerStore';
 import { PENDING_KEY, type PendingEdit } from './watchdog';
 import { beginSafety, installSafety, pushView, safetyStore } from './safety';
 import { installProcesses } from './store/processes';
+import { installCrowdRooms } from './store/crowdRooms';
 import { installLiveRecord } from './store/liveRecord';
 import { installProjectMedia } from './store/projectMedia';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -108,6 +109,7 @@ export function Root() {
         if (import.meta.env.DEV || import.meta.env.VITE_RSMPS_QA) (window as unknown as { __rsmps?: unknown }).__rsmps = { io, ed, playerStore, graphCtl, graph: graphModule };
         const uninstall = installSafety(app);
         const uninstallProcesses = installProcesses(app);
+        const uninstallCrowdRooms = installCrowdRooms(app);
         const cancelUpdate = startUpdateCheck(ed);
         const cancelThanks = startSupportPrompt(ed);
         const uninstallLiveRecord = installLiveRecord(app);
@@ -119,6 +121,7 @@ export function Root() {
           cancelThanks();
           uninstall();
           uninstallProcesses();
+          uninstallCrowdRooms();
           unsubSafety();
           unsub();
           unreg();
