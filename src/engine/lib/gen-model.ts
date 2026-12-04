@@ -6,7 +6,7 @@
  * winding as seen on screen stays counter-clockwise, so indices are NOT swapped.
  */
 
-import type { ModelClip, ModelRig, ModelSkin } from './character-rig';
+import type { ModelClip, ModelMorph, ModelRig, ModelSkin } from './character-rig';
 
 export class ModelError extends Error {
   constructor(message: string) {
@@ -73,6 +73,8 @@ export interface ParsedModel {
   skin?: ModelSkin;
   /** The file's animation clips (empty or absent: none). */
   clips?: ModelClip[];
+  /** Face shapes (glTF morph targets) of the skinned meshes, and VRM expressions made of them. Absent when the file has none. */
+  morph?: ModelMorph;
 }
 
 export const DEFAULT_MATERIAL: ModelMaterial = {

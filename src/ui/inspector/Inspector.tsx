@@ -287,6 +287,13 @@ function NodePanel({ id }: { id: string }) {
           <p className="rs-insp__hint">Adds a 3D Character and wires Body pose into it, so it copies the person on screen.</p>
         </div>
       )}
+      {node.type === 'face-capture' && !!ed.registry.get('character-3d')?.inputs.face && (
+        <div className="rs-insp__sec" data-face-capture-setup>
+          <div className="rs-caps">3D character</div>
+          <button className="rs-btn" onClick={() => { if (ed.addFaceCharacterSetup(id)) frameGraph(app); }}>Move a 3D character's face with this</button>
+          <p className="rs-insp__hint">Adds a 3D Character and wires Face into it, so its face and head copy yours. If a character already copies a Body Pose from the same picture, it gets your face too.</p>
+        </div>
+      )}
       {node.type === 'world-ar' && <WorldArPanel node={node} fullId={fullId} />}
       {node.type === 'scan-3d' && <ScanPanel node={node} />}
       {node.type === 'marker-camera' && <MarkerCameraPanel node={node} />}
