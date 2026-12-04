@@ -311,6 +311,8 @@ export class Engine {
   private lite = new Map<string, LiteEntry>();
   /** `usesPrevious` nodes: "<structure>@<frame>" -> cache key of that frame's result (see RenderCtx.previous). Bounded. */
   private selfIndex = new Map<string, string>();
+  /** `keepsState` nodes: per node INSTANCE id, the last stored state and the one before it (see RenderCtx.lastState). Not evictable. */
+  private nodeStates = new Map<string, { cur: { frame: number; state: unknown }; prev: { frame: number; state: unknown } | null }>();
   static readonly SELF_INDEX_MAX = 512;
   /** Upper bound of CPU-only analysis results kept (see LiteEntry). */
   static readonly LITE_MAX = 6000;
@@ -380,6 +382,11 @@ export class Engine {
     }
     const root = req.graph;
     const project = root.project;
+    if (this.nodeStates.size) {
+      // forget the state of nodes that are no longer in the document (a group's inner nodes go with their group)
+      const here = new Set(root.nodes.map((n) => n.id));
+      for (const k of this.nodeStates.keys()) if (!here.has(k.split(PATH_SEP)[0])) this.nodeStates.delete(k);
+    }
     const proxy = clampProxy(req.proxy ?? 1);
     const frame = Math.max(0, Math.round((req.seconds ?? 0) * project.fps));
     const frame0 = req.canvas ?? project;
@@ -1271,6 +1278,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
         const hit = this.cache.get(fullKey(known));
         if (hit) {
           hit.lastUsed = this.tick;
+          if (def.keepsState && hit.outputs.state !== undefined) this.keepState(id, scope.frame, hit.outputs.state); // a served result is the new latest state too
           return { key: hit.key, outputs: hit.outputs, tv: hit.tv };
         }
         const restored = await this.promote(fullKey(known), id);
@@ -1315,6 +1323,15 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
           this.gpu.retain(v.texture);
           pulled.push(v.texture);
           return v;
+        },
+        lastState: () => {
+          if (!def.keepsState) return null;
+          used.time = true;
+          const e = this.nodeStates.get(id);
+          const f = Math.round(scope.frame);
+          if (!e) return null;
+          if (f > e.cur.frame) return e.cur;
+          return f === e.cur.frame ? e.prev : null; // the same frame again: the snapshot from before it, so it is never stepped twice
         },
         params,
         in: inputs,
@@ -1385,6 +1402,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
         }
         outputs = ((await def.render(ctx as never)) ?? {}) as Record<string, Value | null>;
         this.checkOutputs(def, outputs);
+        if (def.keepsState && outputs.state !== undefined) this.keepState(id, scope.frame, outputs.state);
         if (def.maskable) this.applyMask(def, inputs, outputs, params.mix as number);
         await this.gpu.checkErrors();
         for (const v of Object.values(outputs)) {
@@ -1504,6 +1522,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 
   private checkOutputs(def: AnyNodeDef, outputs: Record<string, Value | null>): void {
     for (const [name, v] of Object.entries(outputs)) {
+      if (name === 'state' && def.keepsState) continue; // `state`: see NodeDef.keepsState (any plain value, never wired)
       const odef = def.outputs[name] ?? (name === 'carry' && def.usesPrevious ? { type: 'image' as const } : undefined); // `carry`: see NodeDef.usesPrevious
       if (!odef) throw new Error(`render() returned unknown output "${name}"`);
       if (v === null || v === undefined) continue;
@@ -1561,6 +1580,21 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     const cur = this.pullAllow.get(node);
     const keep = cur && this.tick - cur.tick <= 60 ? Math.max(cur.n, want) : want;
     this.pullAllow.set(node, { n: keep, tick: this.tick });
+  }
+
+  /** Store what a `keepsState` node's result at `frame` kept (see RenderCtx.lastState): later frame = new latest, same frame = replaced, earlier = start over. */
+  private keepState(id: string, frame: number, state: unknown): void {
+    const f = Math.round(frame);
+    const e = this.nodeStates.get(id);
+    const next = { frame: f, state };
+    if (e && f === e.cur.frame) e.cur = next;
+    else if (e && f > e.cur.frame) this.nodeStates.set(id, { cur: next, prev: e.cur });
+    else this.nodeStates.set(id, { cur: next, prev: null });
+  }
+
+  /** Forget everything the `keepsState` nodes remember (the Game page's Stop button): every car starts from its start again. */
+  resetState(): void {
+    this.nodeStates.clear();
   }
 
   /** Drop every cached result without touching the GPU: used after a device loss, when all textures are already invalid. */
