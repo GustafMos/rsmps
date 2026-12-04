@@ -42,3 +42,14 @@ it('frame size follows resolution', async () => {
   const t = await harness();
   expect(await resolutionDiff(t, 'screen-frame', { margin: 20, labelTop: 'AB', labelBottom: 'CD' }, () => () => [30, 30, 30, 255])).toBeLessThan(40);
 });
+
+it('a picture wired into Line color paints the lines pixel by pixel', async () => {
+  const t = await harness();
+  const pic = t.fromFn(64, 64, (x) => (x < 32 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+  const out = await t.run('screen-frame', { labelTop: '', labelBottom: '', margin: 4, thickness: 3, edge: 'solid', glow: 0, cross: 'none', ticks: false, cornerLength: 0 }, { image: t.solid(64, 64, [0, 0, 0, 255]), color: pic });
+  const px = await t.pixels(out.image as never);
+  expect(px.at(10, 4)[0]).toBeGreaterThan(200);
+  expect(px.at(10, 4)[2]).toBeLessThan(40);
+  expect(px.at(54, 4)[2]).toBeGreaterThan(200);
+  expect(px.at(54, 4)[0]).toBeLessThan(40);
+});

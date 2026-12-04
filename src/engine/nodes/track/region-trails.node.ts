@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { colorSources } from '../../lib/color-source';
 import { centerOf, HUD_PALETTE, paletteColor, validRegions, type Box } from '../../lib/track-core';
 import { REGION_WGSL, regionTable } from '../../lib/track-gpu';
 import { wrapSeconds } from '../../lib/util-time';
@@ -44,7 +45,7 @@ export default defineNode({
     step: { type: 'number', default: 1, min: 1, max: 30, step: 1, integer: true, label: 'Sample spacing', hint: 'In frames.' },
     decay: { type: 'number', default: 0.88, min: 0.1, max: 1, step: 0.01, label: 'Fade per sample', hint: 'Each older sample is this much as strong as the one after it.' },
     lineWidth: { type: 'number', default: 4, min: 0.5, max: 100, step: 0.5, unit: 'px', label: 'Line width' },
-    color: { type: 'color', default: [1, 0.85, 0.25, 1], label: 'Color' },
+    color: { type: 'color', default: [1, 0.85, 0.25, 1], label: 'Color', perPixel: true, hint: 'Wire a picture to paint the trails pixel by pixel (when Color per id is off).' },
     perId: { type: 'bool', default: true, label: 'Color per id' },
     palette: { type: 'palette', default: HUD_PALETTE, label: 'Palette', visibleIf: (p) => p.perId === true },
     overlayOnly: { type: 'bool', default: false, label: 'Overlay only', hint: 'Transparent background.' },
@@ -76,7 +77,7 @@ export default defineNode({
       const taper = Math.max(0.25, 1 - k / (samples.length + 1));
       for (const r of samples[k].slice(0, perSample)) {
         const [cx, cy] = centerOf(r.box);
-        const fade = Math.pow(p.decay, k) * p.color[3];
+        const fade = Math.pow(p.decay, k);
         if (p.style === 'boxes') {
           boxes.push(r.box);
         } else if (p.style === 'dots') {
@@ -92,20 +93,27 @@ export default defineNode({
       }
     }
     const n = boxes.length;
+    const cs = colorSources(ctx, ['color']);
     const regs = regionTable(ctx.gpu, boxes, [colors, widths], MAX_ENTRIES);
     const image = ctx.gpu.pass({
       label: 'region-trails',
       size: img,
-      textures: { base: img, regs },
-      uniforms: { n, style: p.style === 'path' ? 0 : p.style === 'dots' ? 1 : 2, lw: p.lineWidth, only: p.overlayOnly },
-      wgsl: /* wgsl */ `
+      textures: { base: img, regs, ...cs.textures },
+      uniforms: { ...cs.uniforms, pid: p.perId, n, style: p.style === 'path' ? 0 : p.style === 'dots' ? 1 : 2, lw: p.lineWidth, only: p.overlayOnly },
+      wgsl: cs.wgsl + /* wgsl */ `
 ${REGION_WGSL}
+fn regColor(i: i32, uv: vec2f) -> vec4f {
+  let cc = regExtra(i, 0);
+  let c = color_at(uv);
+  return vec4f(select(c.rgb, cc.rgb, u.pid > 0.5), cc.a * c.a);
+}
+
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   var acc = vec4f(0.0);
   let count = i32(u.n);
   for (var i = 0; i < count; i++) {
     let b = regBox(i) * vec4f(u.size, u.size);
-    let cc = regExtra(i, 0);
+    let cc = regColor(i, uv);
     let hw = u.lw * 0.5 * regExtra(i, 1).x;
     var cv = 0.0;
     if (u.style < 1.5) {

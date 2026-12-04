@@ -12,8 +12,13 @@ export function inputsAccepting(def: AnyNodeDef, src: SocketType): string[] {
     if (d.type === src) exact.push(port);
     else if (canConnect(src, d.type)) loose.push(port);
   }
-  for (const s of paramSocketPorts(def)) if (s.type === src) loose.push(s.port);
-  return [...exact, ...loose];
+  const exactParams: string[] = [];
+  const looseParams: string[] = [];
+  for (const s of paramSocketPorts(def)) {
+    if (s.type === src) exactParams.push(s.port);
+    else if (canConnect(src, s.type)) looseParams.push(s.port);
+  }
+  return [...exact, ...loose, ...exactParams, ...looseParams];
 }
 
 /** Output ports of a definition that can feed an input of type `dst`, best match first. */

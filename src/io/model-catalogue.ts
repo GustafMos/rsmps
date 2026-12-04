@@ -12,9 +12,13 @@
  * The weights are the MIT-licensed ones of naoto0804/pytorch-AdaIN, exported to ONNX by axinc-ai/ailia-models and re-hosted on
  * Hugging Face (the repository's README states source and licence per file). The encoder is the first layers of VGG-19, whose original
  * weights the Visual Geometry Group published under CC BY 4.0, hence the extra credit in its attribution line.
+ *
+ * AI Mask is SlimSAM-77-uniform (Apache-2.0; a slimmed Segment Anything by Meta AI), two files (an encoder and a prompt encoder + mask decoder)
+ * from the ONNX export by Xenova on Hugging Face.
  */
 
 import { DEPTH_AI_MODEL } from '../engine/lib/depth-ai-bridge';
+import { AI_MASK_MODEL } from '../engine/lib/ai-mask-bridge';
 import { STYLE_AI_MODEL } from '../engine/lib/style-ai-bridge';
 
 export interface ModelEntry {
@@ -111,10 +115,53 @@ export const MODEL_CATALOGUE: readonly ModelEntry[] = [
     mean: [0, 0, 0],
     std: [1, 1, 1],
   },
+  {
+    id: AI_MASK_MODEL.encoder,
+    title: 'AI Mask, picture reader',
+    summary: 'Reads a picture once so the AI Mask node can answer every tap quickly. Used together with the mask maker.',
+    revision: AI_MASK_MODEL.revision,
+    file: 'onnx/vision_encoder_fp16.onnx',
+    url: `https://huggingface.co/Xenova/slimsam-77-uniform/resolve/${AI_MASK_MODEL.revision}/onnx/vision_encoder_fp16.onnx`,
+    bytes: 12170657,
+    sha256: '11aaeb49c75e7b3f4cbf8a32c2c819406520c6b3affb4068ff474b2240c8aa38',
+    sizeLabel: '12 MB',
+    host: 'huggingface.co',
+    license: { name: 'Apache-2.0', url: 'https://www.apache.org/licenses/LICENSE-2.0' },
+    attribution: 'SlimSAM-77 © the SlimSAM authors (based on Segment Anything by Meta AI), Apache-2.0; ONNX export by Xenova',
+    sourceUrl: 'https://huggingface.co/Xenova/slimsam-77-uniform',
+    homepage: 'https://github.com/czg1225/SlimSAM',
+    // The picture is scaled so its long side is 1024, normalised with the ImageNet statistics and padded to a 1024 square.
+    inputMultiple: 1,
+    mean: [0.485, 0.456, 0.406],
+    std: [0.229, 0.224, 0.225],
+  },
+  {
+    id: AI_MASK_MODEL.decoder,
+    title: 'AI Mask, mask maker',
+    summary: 'Turns the points you tap into a cutout. Used by the AI Mask node, together with the picture reader.',
+    revision: AI_MASK_MODEL.revision,
+    file: 'onnx/prompt_encoder_mask_decoder_fp16.onnx',
+    url: `https://huggingface.co/Xenova/slimsam-77-uniform/resolve/${AI_MASK_MODEL.revision}/onnx/prompt_encoder_mask_decoder_fp16.onnx`,
+    bytes: 8550118,
+    sha256: 'df24d49a6f1a5dc0dbbecd84ca0fff9f14c76e63b81fd35c2b92c1321b007f71',
+    sizeLabel: '9 MB',
+    host: 'huggingface.co',
+    license: { name: 'Apache-2.0', url: 'https://www.apache.org/licenses/LICENSE-2.0' },
+    attribution: 'SlimSAM-77 © the SlimSAM authors (based on Segment Anything by Meta AI), Apache-2.0; ONNX export by Xenova',
+    sourceUrl: 'https://huggingface.co/Xenova/slimsam-77-uniform',
+    homepage: 'https://github.com/czg1225/SlimSAM',
+    // The picture is scaled so its long side is 1024, normalised with the ImageNet statistics and padded to a 1024 square.
+    inputMultiple: 1,
+    mean: [0.485, 0.456, 0.406],
+    std: [0.229, 0.224, 0.225],
+  },
 ];
 
 /** Both files of the style transfer model, in download order. */
 export const STYLE_AI_MODEL_IDS: readonly string[] = [STYLE_AI_MODEL.encoder, STYLE_AI_MODEL.decoder];
+
+/** Both files of the AI Mask model, in download order. */
+export const AI_MASK_MODEL_IDS: readonly string[] = [AI_MASK_MODEL.encoder, AI_MASK_MODEL.decoder];
 
 export function modelEntry(id: string): ModelEntry | null {
   return MODEL_CATALOGUE.find((m) => m.id === id) ?? null;

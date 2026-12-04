@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { colorSources } from '../../lib/color-source';
 import { defineAudio } from '../../audio/types';
 import { dbToLin } from '../../audio/dsp';
 
@@ -104,14 +105,15 @@ export default defineNode({
     glow: { type: 'number', default: 0.6, min: 0, max: 2, step: 0.01, label: 'Glow' },
     glowSize: { type: 'number', default: 14, min: 1, max: 120, step: 1, unit: 'px', label: 'Glow size' },
     pixels: { type: 'number', default: 0, min: 0, max: 64, step: 1, unit: 'px', label: 'Pixel size', artPixel: true, hint: 'Above 0 the picture is drawn in blocks, like a small low-resolution screen. Wire Pixelate\'s Pixel size in, or pick it under Same pixel size as..., to line up with other pixel effects.' },
-    color: { type: 'color', default: [0.82, 0.88, 1, 1], label: 'Line color' },
-    glowColor: { type: 'color', default: [0.25, 0.45, 1, 1], label: 'Glow color' },
+    color: { type: 'color', default: [0.82, 0.88, 1, 1], label: 'Line color', perPixel: true },
+    glowColor: { type: 'color', default: [0.25, 0.45, 1, 1], label: 'Glow color', perPixel: true },
     background: {
       type: 'color',
       default: [0, 0, 0, 0],
       // Saved before the background became see-through: those scopes were drawn on black.
       absent: [0, 0, 0, 1],
       label: 'Background',
+      perPixel: true,
       hint: 'See-through by default, so the scope lies over whatever is behind it. Raise its alpha for a solid background.',
     },
   },
@@ -274,15 +276,14 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     const down = p.direction === 'down' && ['line', 'filled', 'mirror', 'dots', 'bars'].includes(style);
     const along = down ? size.height : size.width;
     const glowR = (p.glow > 0 ? p.glowSize * 3 : 0) + p.thickness + p.pixels;
+    const cs = colorSources(ctx, ['color', 'glowColor', 'background']);
     const base = {
       n: count,
       thick: Math.max(0.25, p.thickness / 2),
       glow: p.glow,
       glowSize: Math.max(0.5, p.glowSize),
       cell: p.pixels,
-      color: p.color,
-      glowColor: p.glowColor,
-      bg: p.background,
+      ...cs.uniforms,
     };
 
     if (isHistory(style)) {
@@ -309,9 +310,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
         image = gpu.pass({
           label: 'oscilloscope waterfall',
           size,
-          textures: { hist },
+          textures: { hist, ...cs.textures },
           uniforms: { ...base, rows, depthK: p.depth * 3, reach: Math.min(8, Math.ceil((glowR * 1.5) / Math.max(1, (size.width * 0.96 * 0.5) / (SCOPE_POINTS - 1))) + 1) },
-          wgsl: COMMON + WATERFALL,
+          wgsl: cs.wgsl + COMMON + WATERFALL,
         });
       } else {
         // the tunnel has many segments to test per pixel: draw its light at a smaller size and enlarge it (the glow is soft anyway)
@@ -321,7 +322,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
         const scene = gpu.pass({
           label: 'oscilloscope tunnel',
           size: small,
-          textures: { hist },
+          textures: { hist, ...cs.textures },
           uniforms: {
             ...base,
             thick: Math.max(0.25, (p.thickness / 2) * sc),
@@ -333,9 +334,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
             sn: Math.sin(turn),
             marg: (p.glow > 0 ? p.glowSize * 4.5 : 0) * sc + (p.thickness / 2) * sc + 1,
           },
-          wgsl: COMMON + TUNNEL,
+          wgsl: cs.wgsl + COMMON + TUNNEL,
         });
-        image = gpu.pass({ label: 'oscilloscope enlarge', size, textures: { scene }, uniforms: { cell: p.pixels, bg: p.background }, wgsl: ENLARGE });
+        image = gpu.pass({ label: 'oscilloscope enlarge', size, textures: { scene, ...cs.textures }, uniforms: { ...cs.uniforms, cell: p.pixels }, wgsl: cs.wgsl + ENLARGE });
         gpu.recycle(scene);
       }
       outputs.image = image;
@@ -356,7 +357,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     } else if (style === 'bars') wgsl = BARS;
     else if (style === 'spectrumRing') wgsl = PITCH_RING;
     else uniforms.style = style === 'filled' ? 1 : style === 'mirror' ? 2 : style === 'dots' ? 3 : 0;
-    outputs.image = gpu.pass({ label: `oscilloscope ${style === 'filled' || style === 'mirror' || style === 'dots' ? 'line' : style}`, size, textures: { wave }, uniforms, wgsl: COMMON + wgsl });
+    outputs.image = gpu.pass({ label: `oscilloscope ${style === 'filled' || style === 'mirror' || style === 'dots' ? 'line' : style}`, size, textures: { wave, ...cs.textures }, uniforms, wgsl: cs.wgsl + COMMON + wgsl });
     return outputs as never;
   },
 });
@@ -365,6 +366,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 
 /** Shared by every style: the distance to the drawing becomes a line, a glow, and the light over the background. */
 const COMMON = /* wgsl */ `
+// where in the output frame this pixel is: the per-pixel colors are read there
+var<private> g_uv: vec2f;
 fn segDist(p: vec2f, a: vec2f, b: vec2f) -> f32 {
   let ab = b - a;
   let h = clamp(dot(p - a, ab) / max(dot(ab, ab), 0.0001), 0.0, 1.0);
@@ -384,12 +387,12 @@ fn lh(d: f32, thick: f32, fillH: f32) -> vec2f {
 }
 // premultiplied light and its coverage
 fn lightOf(l: vec2f) -> vec4f {
-  let rgb = u.color.rgb * l.x + u.glowColor.rgb * l.y * (1.0 - l.x);
+  let rgb = color_at(g_uv).rgb * l.x + glowColor_at(g_uv).rgb * l.y * (1.0 - l.x);
   return vec4f(rgb, clamp(max(l.x, l.y), 0.0, 1.0));
 }
 fn compose(l: vec2f) -> vec4f {
   let li = lightOf(l);
-  let bg = premul(u.bg);
+  let bg = premul(background_at(g_uv));
   let rgb = min(bg.rgb * (1.0 - l.x) + li.rgb, vec3f(1.0));
   let a = clamp(bg.a + li.a * (1.0 - bg.a), 0.0, 1.0);
   return vec4f(min(rgb, vec3f(a)), a);
@@ -407,6 +410,7 @@ const LINES = WAVE_FNS + /* wgsl */ `
 // position of point i in pixels: along the screen, and up or down from the middle by its value
 fn pt(i: i32, sz: vec2f) -> vec2f { return vec2f(f32(i) / (u.n - 1.0) * sz.x, (0.5 - 0.46 * wv(i)) * sz.y); }
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  g_uv = uv;
   var q = qpos(px);
   var sz = u.size;
   if (u.down > 0.5) { q = q.yx; sz = sz.yx; }
@@ -447,6 +451,7 @@ fn rp(i: i32, c: vec2f, r0: f32, amp: f32) -> vec2f {
   return c + rad * vec2f(sin(th), -cos(th));
 }
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  g_uv = uv;
   let q = qpos(px);
   let c = u.size * 0.5;
   let m = min(u.size.x, u.size.y);
@@ -475,6 +480,7 @@ fn xp(i: i32, c: vec2f, s: f32) -> vec2f {
   return c + vec2f(t.r, -t.g) * s;
 }
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  g_uv = uv;
   let q = qpos(px);
   let c = u.size * 0.5;
   let s = 0.46 * min(u.size.x, u.size.y);
@@ -494,6 +500,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 /** Pitch bars: low pitches left, high right. */
 const BARS = /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  g_uv = uv;
   var q = qpos(px);
   var sz = u.size;
   if (u.down > 0.5) { q = q.yx; sz = sz.yx; q.y = sz.y - q.y; }
@@ -516,6 +523,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 /** The same bars standing round a circle. */
 const PITCH_RING = /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  g_uv = uv;
   let q = qpos(px);
   let c = u.size * 0.5;
   let m = min(u.size.x, u.size.y);
@@ -544,6 +552,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 const WATERFALL = /* wgsl */ `
 fn hv(i: i32, row: i32) -> f32 { return textureLoad(hist, vec2i(clamp(i, 0, 95), row), 0).r; }
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  g_uv = uv;
   let q = qpos(px);
   let sz = u.size;
   let rows = i32(u.rows);
@@ -588,6 +597,7 @@ fn proj(i: i32, row: i32, z0: f32, c: vec2f, m: f32) -> vec2f {
   return c + vec2f(xr, -t.g) * s * m;
 }
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  g_uv = uv;
   let q = px;
   let c = u.size * 0.5;
   let m = 0.30 * min(u.size.x, u.size.y);
@@ -617,7 +627,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   var q = px;
   if (u.cell >= 1.0) { q = (floor(px / u.cell) + 0.5) * u.cell; }
   var s = textureSampleLevel(scene, smp, q / u.size, 0.0);
-  let bg = premul(u.bg);
+  let bg = premul(background_at(uv));
   let rgb = min(bg.rgb * (1.0 - s.a) + s.rgb, vec3f(1.0));
   let a = clamp(s.a + bg.a * (1.0 - s.a), 0.0, 1.0);
   return vec4f(min(rgb, vec3f(a)), a);

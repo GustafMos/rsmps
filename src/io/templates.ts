@@ -201,14 +201,14 @@ export const TEMPLATES: Template[] = [
     graph: build(
       'Feedback tunnel',
       [
-        { id: 'bg', type: 'solid', params: { color: [0.02, 0.02, 0.05, 1] } },
+        { id: 'bg', type: 'color', params: { color: [0.02, 0.02, 0.05, 1] } },
         { id: 'star', type: 'shape', params: { kind: 'star', width: 0.28, height: 0.28, fill: [1, 0.55, 0.25, 1], rotation: 12 } },
         { id: 'comp', type: 'merge', params: { mode: 'normal' } },
         { id: 'fb', type: 'feedback', params: { decay: 0.93, zoom: 1.03, rotate: 2, hueShift: 8 } },
         { id: 'glow', type: 'bloom', params: { intensity: 0.7 } },
         OUT,
       ],
-      ['bg>comp.background', 'star>comp.foreground', 'comp>fb', 'fb>glow', 'glow>out'],
+      ['bg.color>comp.background', 'star>comp.foreground', 'comp>fb', 'fb>glow', 'glow>out'],
     ),
   }),
   make({
@@ -274,11 +274,11 @@ export const TEMPLATES: Template[] = [
       [
         { id: 'src', type: 'gradient', params: { kind: 'radial', scale: 1.1, palette: [[0.18, 0.4, 0.85], [0.9, 0.95, 1]] }, label: 'Replace with your picture' },
         { id: 'reveal', type: 'pixel-reveal', label: 'Pixel Reveal', params: { play: 'in', direction: 'tl' } },
-        { id: 'bg', type: 'solid', params: { color: [0.05, 0.06, 0.1, 1] }, label: 'Dark background' },
+        { id: 'bg', type: 'color', params: { color: [0.05, 0.06, 0.1, 1] }, label: 'Dark background' },
         { id: 'comp', type: 'merge', params: { mode: 'normal' } },
         OUT,
       ],
-      ['src>reveal', 'bg>comp.background', 'reveal>comp.foreground', 'comp>out'],
+      ['src>reveal', 'bg.color>comp.background', 'reveal>comp.foreground', 'comp>out'],
     ),
   }),
   make({
@@ -443,11 +443,11 @@ export const TEMPLATES: Template[] = [
         { id: 'tone', type: 'oscillator', params: { wave: 'triangle', frequency: 180 }, label: 'Replace with your sound' },
         { id: 'scope', type: 'oscilloscope', params: { background: [0, 0, 0, 0], gain: -10, window: 30, thickness: 3, glow: 0.8 } },
         { id: 'stack', type: 'infinite-zoom', params: { scale: 0.92, centre: [0.5, 0.465], levels: 16, delay: 2, fade: 0.05, hueStep: 4, dissolve: 0.05 } },
-        { id: 'bg', type: 'solid', params: { color: [0.01, 0.01, 0.03, 1] } },
+        { id: 'bg', type: 'color', params: { color: [0.01, 0.01, 0.03, 1] } },
         { id: 'comp', type: 'merge', params: { mode: 'normal' } },
         OUT,
       ],
-      ['tone.audio>scope.audio', 'scope>stack', 'bg>comp.background', 'stack>comp.foreground', 'comp>out'],
+      ['tone.audio>scope.audio', 'scope>stack', 'bg.color>comp.background', 'stack>comp.foreground', 'comp>out'],
     ),
   }),
 

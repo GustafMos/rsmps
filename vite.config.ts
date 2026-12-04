@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { defineConfig, type PluginOption } from 'vite';
 import react from '@vitejs/plugin-react';
 import { phoneLink } from './vite-plugins/phone-link';
+import { crowdRelay } from './vite-plugins/crowd-relay';
 import { ortFiles } from './vite-plugins/ort-files';
 
 /**
@@ -36,7 +37,7 @@ function stampServiceWorker(): PluginOption {
 }
 
 export default defineConfig(() => {
-  const plugins: PluginOption[] = [react(), phoneLink({ lan, https: ssl, tls: realCert, tailnetName: realCert ? process.env.RSMPS_TS_NAME : undefined }), ortFiles(__dirname), stampServiceWorker()];
+  const plugins: PluginOption[] = [react(), phoneLink({ lan, https: ssl, tls: realCert, tailnetName: realCert ? process.env.RSMPS_TS_NAME : undefined }), crowdRelay(), ortFiles(__dirname), stampServiceWorker()];
   return {
     base: './',
     plugins,
@@ -50,7 +51,7 @@ export default defineConfig(() => {
       target: 'es2022',
       sourcemap: true,
       rollupOptions: {
-        input: { main: resolve(__dirname, 'index.html'), phone: resolve(__dirname, 'phone.html') },
+        input: { main: resolve(__dirname, 'index.html'), phone: resolve(__dirname, 'phone.html'), crowd: resolve(__dirname, 'crowd.html') },
       },
     },
     server: {

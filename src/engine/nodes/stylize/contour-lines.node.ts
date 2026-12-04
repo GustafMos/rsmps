@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { colorSources } from '../../lib/color-source';
 import { gaussianBlur } from '../filter/blur.node';
 
 export default defineNode({
@@ -41,8 +42,8 @@ export default defineNode({
         { value: 'source', label: 'The picture' },
       ],
     },
-    lineColor: { type: 'color', default: [0.4, 1, 0.9, 1], label: 'Line color', group: 'Color', visibleIf: (p) => p.colorMode === 'fixed' },
-    background: { type: 'color', default: [0, 0, 0, 1], label: 'Background', group: 'Color' },
+    lineColor: { type: 'color', default: [0.4, 1, 0.9, 1], label: 'Line color', group: 'Color', perPixel: true, visibleIf: (p) => p.colorMode === 'fixed' },
+    background: { type: 'color', default: [0, 0, 0, 1], label: 'Background', group: 'Color', perPixel: true },
     imageAmount: { type: 'number', default: 0.2, min: 0, max: 1, step: 0.01, label: 'Show picture', group: 'Color' },
     seed: { type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', group: 'Wobble', visibleIf: (p) => (p.wobble as number) > 0 },
   },
@@ -78,10 +79,11 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 
     // 2. levels, lines, colour
     const fromSource = p.colorMode === 'source';
+    const cs = colorSources(ctx, ['lineColor', 'background']);
     const image = gpu.pass({
       label: 'contour-lines',
       size: src,
-      textures: { src, field },
+      textures: { src, field, ...cs.textures },
       uniforms: {
         count: p.count,
         half: p.thickness / 2,
@@ -91,12 +93,11 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
         wphase: phase,
         wevo: p.wobbleEvolution,
         seed: p.seed * 13.37,
-        color: p.lineColor,
-        bg: p.background,
+        ...cs.uniforms,
         under: p.imageAmount,
         subject,
       },
-      wgsl: /* wgsl */ `
+      wgsl: cs.wgsl + /* wgsl */ `
 fn level(uv: vec2f, px: vec2f) -> f32 {
   var q = uv;
   if (u.wob > 0.0) {
@@ -119,8 +120,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let dist = min(f, 1.0 - f) / rate;
   var cover = 1.0 - smoothstep(u.half - 0.5, u.half + 0.5, dist);
   cover = cover * smoothstep(0.0008, 0.004, rate);   // flat field: no lines
-  let base = mix(vec4f(u.bg.rgb * u.bg.a, u.bg.a), s, u.under);
-  ${fromSource ? 'let lc = unpremul(s).rgb; let la = cover * max(s.a, 0.0);' : 'let lc = u.color.rgb; let la = cover * u.color.a;'}
+  let bgc = background_at(uv);
+  let base = mix(vec4f(bgc.rgb * bgc.a, bgc.a), s, u.under);
+  ${fromSource ? 'let lc = unpremul(s).rgb; let la = cover * max(s.a, 0.0);' : 'let lcc = lineColor_at(uv); let lc = lcc.rgb; let la = cover * lcc.a;'}
   return vec4f(lc * la + base.rgb * (1.0 - la), la + base.a * (1.0 - la));
 }`,
     });

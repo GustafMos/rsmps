@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { gaussianBlur } from './blur.node';
+import { colorSources } from '../../lib/color-source';
 
 export default defineNode({
   id: 'line-art',
@@ -16,7 +17,7 @@ export default defineNode({
     sensitivity: { type: 'number', default: 0.45, min: 0, max: 1, step: 0.01, label: 'Sensitivity', group: 'Find lines', hint: 'Higher picks up fainter pencil.' },
     thicken: { type: 'number', default: 0, min: -8, max: 12, softMax: 6, step: 0.1, unit: 'px', label: 'Thicken / thin', group: 'Lines', hint: 'Positive grows the strokes, negative shrinks them.' },
     smooth: { type: 'number', default: 1, min: 0, max: 12, softMax: 5, step: 0.1, unit: 'px', label: 'Smooth jaggies', group: 'Lines' },
-    lineColor: { type: 'color', default: [0.05, 0.05, 0.08, 1], label: 'Line color', group: 'Output' },
+    lineColor: { type: 'color', default: [0.05, 0.05, 0.08, 1], label: 'Line color', group: 'Output', perPixel: true },
     mode: {
       type: 'enum',
       default: 'lines',
@@ -28,7 +29,7 @@ export default defineNode({
       ],
     },
     fillThreshold: { type: 'number', default: 0.18, min: 0.02, max: 0.8, step: 0.01, label: 'Fill threshold', hint: 'A color counts as fill above this.', group: 'Output', visibleIf: (p) => p.mode === 'fills' },
-    background: { type: 'color', default: [1, 1, 1, 1], label: 'Paper color', group: 'Output', hint: 'Set alpha to 0 for transparent paper.' },
+    background: { type: 'color', default: [1, 1, 1, 1], label: 'Paper color', group: 'Output', perPixel: true, hint: 'Set alpha to 0 for transparent paper.' },
   },
   summary: (p) => `${p.mode === 'fills' ? 'lines + fills' : 'lines'} · ${p.thicken >= 0 ? '+' : ''}${p.thicken} px`,
   render(ctx) {
@@ -96,18 +97,21 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     if (p.smooth >= 0.2) ink = gaussianBlur(gpu, ink, p.smooth);
 
     const fills = p.mode === 'fills';
+    const cs = colorSources(ctx, ['lineColor', 'background']);
     const image = gpu.pass({
       label: 'lineart',
       size: src,
-      textures: { src, ink },
-      uniforms: { smoothed: p.smooth >= 0.2, color: p.lineColor, bg: p.background, fillThr: p.fillThreshold },
-      wgsl: /* wgsl */ `
+      textures: { src, ink, ...cs.textures },
+      uniforms: { ...cs.uniforms, smoothed: p.smooth >= 0.2, fillThr: p.fillThreshold },
+      wgsl: cs.wgsl + /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let v = textureSampleLevel(ink, smp, uv, 0.0).r;
   var a = v;
   if (u.smoothed > 0.5) { a = smoothstep(0.28, 0.55, v); } else { a = step(0.5, v); }
   let s = textureSampleLevel(src, smpNearest, uv, 0.0);
-  var base = vec4f(u.bg.rgb * u.bg.a, u.bg.a);
+  let bgc = background_at(uv);
+  let lc = lineColor_at(uv);
+  var base = vec4f(bgc.rgb * bgc.a, bgc.a);
   ${
     fills
       ? `let sc = unpremul(s);
@@ -116,8 +120,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   base = vec4f(sc.rgb * fill + base.rgb * (1.0 - fill), fill + base.a * (1.0 - fill));`
       : ''
   }
-  let la = a * u.color.a;
-  return vec4f(u.color.rgb * la + base.rgb * (1.0 - la), la + base.a * (1.0 - la));
+  let la = a * lc.a;
+  return vec4f(lc.rgb * la + base.rgb * (1.0 - la), la + base.a * (1.0 - la));
 }`,
     });
     return { image };

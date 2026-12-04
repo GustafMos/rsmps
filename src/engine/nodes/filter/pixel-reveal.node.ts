@@ -1,5 +1,5 @@
 import { defineNode } from '../../define';
-import { rgba } from '../../lib/gen-common';
+import { colorSources } from '../../lib/color-source';
 import { snapNote, wholeCycles } from '../../lib/loop-snap';
 
 /**
@@ -195,7 +195,8 @@ fn blockColour(pp: vec2f, pa: vec2i, rs: vec2f, blk: Blk, x: f32) -> vec4f {
   let cell = pa / cs;
   let kind = u32(hb * 4.0) & 3u;
   let thr = bayer4(cell + vec2i(i32(hb * 13.0), i32(hb * 29.0)) + vec2i(2, 1));
-  var ink = select(u.inkDark, u.inkLight, patternPx(cell, kind));
+  let fuv = (pp + u.rect.xy) / u.size;
+  var ink = select(inkDark_at(fuv), inkLight_at(fuv), patternPx(cell, kind));
   ink = vec4f(ink.rgb * ink.a, ink.a);
   if (x < 0.5) {
     if (thr < x * 2.0) { return ink; }
@@ -285,9 +286,13 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   }
   if (u.dotsOn > 0.5) {
     let a = dotAlpha(px);
-    if (a > 0.0) { col = vec4f(u.dotCol.rgb * u.dotCol.a, u.dotCol.a) * a + col * (1.0 - a * u.dotCol.a); }
+    if (a > 0.0) {
+      let dc = dotColor_at(uv);
+      col = vec4f(dc.rgb * dc.a, dc.a) * a + col * (1.0 - a * dc.a);
+    }
   }
-  col = col + vec4f(u.bg.rgb * u.bg.a, u.bg.a) * (1.0 - col.a);
+  let bgc = bgColor_at(uv);
+  col = col + vec4f(bgc.rgb * bgc.a, bgc.a) * (1.0 - col.a);
   return col;
 }`;
 
@@ -366,12 +371,12 @@ export default defineNode({
       },
     },
     edgeWidth: { type: 'number', default: 1.5, min: 0.5, max: 20, softMax: 10, step: 0.5, label: 'Width', group: 'Edge', visibleIf: (p) => p.edgeStyle !== 'none', hint: 'How wide the half-dissolved band is, counted in blocks.' },
-    inkDark: { type: 'color', default: [0, 0, 0, 1], label: 'Dark check', group: 'Edge', visibleIf: (p) => p.edgeStyle === 'dither' },
-    inkLight: { type: 'color', default: [1, 1, 1, 1], label: 'Light check', group: 'Edge', visibleIf: (p) => p.edgeStyle === 'dither' },
+    inkDark: { type: 'color', default: [0, 0, 0, 1], label: 'Dark check', group: 'Edge', perPixel: true, visibleIf: (p) => p.edgeStyle === 'dither' },
+    inkLight: { type: 'color', default: [1, 1, 1, 1], label: 'Light check', group: 'Edge', perPixel: true, visibleIf: (p) => p.edgeStyle === 'dither' },
     dots: { type: 'bool', default: true, label: 'Dots', group: 'Dots', hint: 'Clusters of small square dots around the picture.' },
     dotAmount: { type: 'number', default: 0.8, min: 0, max: 1, step: 0.01, label: 'Dot amount', group: 'Dots', visibleIf: (p) => p.dots !== false },
     dotSize: { type: 'number', default: 1, min: 1, max: 4, step: 1, integer: true, label: 'Dot size', group: 'Dots', hint: 'Width of a dot in art pixels. Dots sit two dot widths apart.', visibleIf: (p) => p.dots !== false },
-    dotColor: { type: 'color', default: [1, 1, 1, 1], label: 'Dot color', group: 'Dots', visibleIf: (p) => p.dots !== false },
+    dotColor: { type: 'color', default: [1, 1, 1, 1], label: 'Dot color', group: 'Dots', perPixel: true, visibleIf: (p) => p.dots !== false },
     dotPast: { type: 'number', default: 28, min: 0, max: 300, softMax: 120, step: 1, unit: 'px', label: 'Past the edge', group: 'Dots', visibleIf: (p) => p.dots !== false, hint: 'How far outside the picture clusters may sit. Needs room: see Margin.' },
     margin: { type: 'number', default: 6, min: 0, max: 30, step: 0.5, unit: '%', label: 'Margin', group: 'Dots', visibleIf: (p) => p.dots !== false, hint: 'Shrinks the picture inside the frame so dots can sit outside it. Only used while Dots are on.' },
     keep: { type: 'bool', default: true, label: 'Keep at the end', group: 'Dots', visibleIf: (p) => p.dots !== false, hint: 'On: the dots stay when the picture is fully shown. Off: they go with the edge.' },
@@ -387,7 +392,7 @@ export default defineNode({
         { value: 'color', label: 'A color' },
       ],
     },
-    bgColor: { type: 'color', default: [0.04, 0.05, 0.09, 1], label: 'Color', group: 'Background', visibleIf: (p) => p.background === 'color' },
+    bgColor: { type: 'color', default: [0.04, 0.05, 0.09, 1], label: 'Color', group: 'Background', perPixel: true, visibleIf: (p) => p.background === 'color' },
   },
   summary: (p, wired, clock) => {
     const dir = dirLabel(p.direction);
@@ -419,11 +424,14 @@ export default defineNode({
     const style = p.edgeStyle === 'none' ? 0 : p.edgeStyle === 'dither' ? 1 : p.edgeStyle === 'fade' ? 2 : 3;
     const travel = dirIdx === 10 ? 1 : travelPx(p.direction, rw, rh);
     const band = style === 0 ? 1e-4 : dirIdx === 10 ? Math.min(0.6, p.edgeWidth * 0.12) : Math.max(0.01, (p.edgeWidth * block * ps) / Math.max(1, travel));
+    const bgOn = p.background === 'color';
+    const cs = colorSources(ctx, bgOn ? ['inkDark', 'inkLight', 'dotColor', 'bgColor'] : ['inkDark', 'inkLight', 'dotColor']);
     const image = ctx.gpu.pass({
       label: 'pixel-reveal',
       size: src,
-      textures: { src },
+      textures: { src, ...cs.textures },
       uniforms: {
+        ...cs.uniforms,
         amount,
         dir: dirIdx,
         block,
@@ -433,12 +441,9 @@ export default defineNode({
         seed: Math.round(p.seed),
         band,
         style,
-        inkDark: rgba(p.inkDark),
-        inkLight: rgba(p.inkLight),
         dotsOn,
         dotAmount: p.dotAmount,
         dotPx: Math.max(1, Math.round(p.dotSize)),
-        dotCol: rgba(p.dotColor),
         past: ctx.px(p.dotPast, src),
         keep: p.keep !== false,
         dotRand: dirIdx === 10,
@@ -447,9 +452,8 @@ export default defineNode({
         hatch: p.texture,
         hatchPer: Math.max(2, Math.round(h / 160)),
         exact: m === 0 && rw === w && rh === h,
-        bg: p.background === 'color' ? rgba(p.bgColor) : [0, 0, 0, 0],
       },
-      wgsl: WGSL,
+      wgsl: cs.wgsl + (bgOn ? '' : 'fn bgColor_at(uv: vec2f) -> vec4f { return vec4f(0.0); }\n') + WGSL,
     });
     return { image };
   },

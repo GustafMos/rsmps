@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { colorSources } from '../../lib/color-source';
 
 /**
  * Light leaks: light that gets to the film past the lens, through a bad seal of the camera back or when the roll is
@@ -51,8 +52,8 @@ export default defineNode({
     speed: { type: 'number', default: 3, min: 0, max: 24, step: 1, integer: true, label: 'Swells per loop', visibleIf: custom },
     count: { type: 'number', default: 3, min: 1, max: 4, step: 1, integer: true, label: 'Leaks', visibleIf: custom },
     duty: { type: 'number', default: 0.7, min: 0.05, max: 1, step: 0.01, label: 'Time visible', visibleIf: custom, hint: '1 = always there. Low values give short flashes.' },
-    core: { type: 'color', default: [1, 0.85, 0.5, 1], label: 'Core color', visibleIf: custom },
-    rim: { type: 'color', default: [1, 0.3, 0.05, 1], label: 'Outer color', visibleIf: custom },
+    core: { type: 'color', default: [1, 0.85, 0.5, 1], label: 'Core color', perPixel: true, visibleIf: custom },
+    rim: { type: 'color', default: [1, 0.3, 0.05, 1], label: 'Outer color', perPixel: true, visibleIf: custom },
     animated: { type: 'bool', default: true, label: 'Animated' },
     only: { type: 'bool', default: false, label: 'Leak only', hint: 'Shows the light without the picture.' },
     seed: { type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', hint: 'Another number, other leaks.' },
@@ -65,23 +66,24 @@ export default defineNode({
     const c = raw.core as number[];
     const r = raw.rim as number[];
     const look: LeakLook = LEAK_LOOKS[raw.look as string] ?? { label: 'Custom', amount: raw.amount, size: raw.size, speed: raw.speed, core: [c[0], c[1], c[2]], rim: [r[0], r[1], r[2]], count: raw.count, duty: raw.duty };
+    // a ready-made look has its own colors; only Custom reads the swatches (or a wired picture)
+    const cs = colorSources(raw.look === 'custom' || !LEAK_LOOKS[raw.look as string] ? ctx : { params: { core: [...look.core, 1], rim: [...look.rim, 1] }, colorMaps: {} }, ['core', 'rim']);
     const image = ctx.gpu.pass({
       label: 'light-leak',
       size: src,
-      textures: { src },
+      textures: { src, ...cs.textures },
       uniforms: {
         amount: look.amount * raw.strength,
         lsize: look.size,
         phase: raw.animated ? ctx.time.phase : 0.37,
         speed: Math.max(1, Math.round(look.speed)),
-        core: look.core,
-        rim: look.rim,
+        ...cs.uniforms,
         count: look.count,
         duty: look.duty,
         seed: raw.seed * 3.71,
         only: raw.only,
       },
-      wgsl: /* wgsl */ `
+      wgsl: cs.wgsl + /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let s = textureSampleLevel(src, smpNearest, uv, 0.0);
   let aspect = u.size.x / u.size.y;
@@ -106,7 +108,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     // swell and fade, a whole number of times per loop so the loop joins
     let wave = 0.5 + 0.5 * sin(u.phase * TAU * u.speed + hash21(vec2f(fi, 4.0)) * TAU);
     let on = smoothstep(1.0 - u.duty, min(1.0, 1.0 - u.duty + 0.35), wave);
-    let colour = mix(u.rim, u.core, fall * fall);
+    let colour = mix(rim_at(uv).rgb, core_at(uv).rgb, fall * fall);
     light += colour * fall * on;
   }
   light *= u.amount;

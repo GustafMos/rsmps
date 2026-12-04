@@ -80,3 +80,12 @@ it('animated cells loop exactly and move; motion 0 stays still', async () => {
   const still = await t.loopCheck('voronoi', { motion: 0 }, { size: t.solid(64, 64, [0, 0, 0, 255], 1) });
   expect(still.motion).toBe(0);
 });
+
+it('pictures wired into Cell color and Line color paint the cells pixel by pixel', async () => {
+  const t = await H();
+  const pic = t.fromFn(64, 64, (x) => (x < 32 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+  const out = await t.run('voronoi', { mode: 'crackle', scale: 32, lineWidth: 0 }, { colorA: pic, colorB: pic }, { project: { width: 64, height: 64, lengthMode: 'absolute' as const } });
+  const px = await t.pixels(out.image as never);
+  expect(px.at(8, 32).slice(0, 3)).toEqual([255, 0, 0]);
+  expect(px.at(56, 32).slice(0, 3)).toEqual([0, 0, 255]);
+});

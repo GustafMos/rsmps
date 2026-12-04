@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { colorSources } from '../../lib/color-source';
 import { HYPERCUBE_MOTIONS, hypercubeEdges, hypercubeFaces, hypercubePoints, loopExtent, planeCycles, quadToUnit, type HypercubePose, type Projected } from '../../lib/hypercube';
 import { wander } from '../../lib/shake';
 
@@ -58,8 +59,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let p = (px - 0.5 * u.size) / u.size.y;
   let aa = 1.0 / u.size.y;
   // straight colour and alpha, built up from the back
-  var rgb = u.bg.rgb;
-  var alpha = u.bg.a;
+  let bgc = background_at(uv);
+  var rgb = bgc.rgb;
+  var alpha = bgc.a;
   ${
     pic === 1
       ? `{
@@ -200,7 +202,7 @@ export default defineNode({
     color5: { type: 'color', default: [1, 0.78, 0.25, 1], label: '5th dimension', group: 'Color', visibleIf: (p) => p.colorBy === 'dimension' && dimOf(p) >= 5 },
     color6: { type: 'color', default: [0.45, 1, 0.5, 1], label: '6th dimension', group: 'Color', visibleIf: (p) => p.colorBy === 'dimension' && dimOf(p) >= 6 },
     hot: { type: 'number', default: 0.2, min: 0, max: 1, step: 0.01, label: 'White core', hint: 'How white the middle of each line is.', group: 'Color' },
-    background: { type: 'color', default: [0.02, 0.02, 0.05, 1], label: 'Background', hint: 'Lower its alpha to 0 to put the shape over another picture.', group: 'Color' },
+    background: { type: 'color', default: [0.02, 0.02, 0.05, 1], label: 'Background', perPixel: true, hint: 'Lower its alpha to 0 to put the shape over another picture.', group: 'Color' },
     picture: {
       type: 'enum',
       default: 'inner',
@@ -322,11 +324,13 @@ export default defineNode({
       }
     }
 
+    const cs = colorSources(ctx, ['background']);
     const image = ctx.gpu.pass({
       label: 'hypercube',
       size,
-      textures: pic && src ? { data: ctx.gpu.dataTexture(data, width, ROWS * 2), image: src } : { data: ctx.gpu.dataTexture(data, width, ROWS * 2) },
+      textures: { ...(pic && src ? { data: ctx.gpu.dataTexture(data, width, ROWS * 2), image: src } : { data: ctx.gpu.dataTexture(data, width, ROWS * 2) }), ...cs.textures },
       uniforms: {
+        ...cs.uniforms,
         nSeg: edges.length + dots,
         nFace: faces.length,
         nPic,
@@ -335,9 +339,8 @@ export default defineNode({
         glowSize: p.glowSize,
         hot: p.hot,
         picOpacity: p.pictureOpacity,
-        bg: p.background,
       },
-      wgsl: hypercubeWgsl(pic),
+      wgsl: cs.wgsl + hypercubeWgsl(pic),
     });
     return { image };
   },

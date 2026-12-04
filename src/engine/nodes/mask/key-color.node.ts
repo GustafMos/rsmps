@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { colorSources } from '../../lib/color-source';
 
 /**
  * Chroma key in OKLab. Output is a matte: 1 where the pixel is NOT the key colour (foreground), 0 where it matches.
@@ -13,7 +14,7 @@ export default defineNode({
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { mask: { type: 'mask', label: 'Matte' } },
   params: {
-    key: { type: 'color', default: [0.0, 0.7, 0.25, 1], label: 'Key color' },
+    key: { type: 'color', default: [0.0, 0.7, 0.25, 1], label: 'Key color', perPixel: true, hint: 'Wire a picture of the empty backdrop (a clean plate) to compare each pixel with the picture at the same spot.' },
     tolerance: { type: 'number', default: 0.16, min: 0, max: 1, step: 0.005, label: 'Tolerance', hint: 'Distance in OKLab that is fully keyed out.' },
     softness: { type: 'number', default: 0.1, min: 0, max: 1, step: 0.005, label: 'Softness', hint: 'Extra distance over which the matte fades in.' },
     lumaWeight: { type: 'number', default: 0.4, min: 0, max: 1, step: 0.01, label: 'Brightness weight', hint: 'Lower values key shadows and highlights of the color too.' },
@@ -22,16 +23,17 @@ export default defineNode({
   summary: (p) => `tol ${p.tolerance.toFixed(2)}`,
   render(ctx) {
     const p = ctx.params;
+    const cs = colorSources(ctx, ['key']);
     const mask = ctx.gpu.passMask({
       label: 'key-color',
       size: ctx.in.image,
-      textures: { src: ctx.in.image },
-      uniforms: { key: [p.key[0], p.key[1], p.key[2]], tol: p.tolerance, soft: Math.max(p.softness, 0.001), lw: p.lumaWeight, inv: p.invert },
-      wgsl: /* wgsl */ `
+      textures: { src: ctx.in.image, ...cs.textures },
+      uniforms: { ...cs.uniforms, tol: p.tolerance, soft: Math.max(p.softness, 0.001), lw: p.lumaWeight, inv: p.invert },
+      wgsl: cs.wgsl + /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let c = unpremul(textureSampleLevel(src, smpNearest, uv, 0.0));
   let a = srgbToOklab(c.rgb);
-  let k = srgbToOklab(u.key);
+  let k = srgbToOklab(key_at(uv).rgb);
   var d = a - k;
   d.x *= u.lw;
   let dist = length(d);

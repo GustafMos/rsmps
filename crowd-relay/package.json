@@ -1,0 +1,13 @@
+{
+  "name": "rsmps-crowd-relay",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Crowd Cameras relay: a small Cloudflare Worker that passes signalling messages between audience phones and the operator (it never sees video).",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

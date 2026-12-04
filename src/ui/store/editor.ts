@@ -37,6 +37,7 @@ import { inputType, outputType, upstream } from '../../engine/graph';
 import { createScanProject } from '../scan/session';
 import { buildLayeredScanGraph, guideRemovalStep } from '../scan/scanGraph';
 import { reconcileMediaEdits, type DescribeSource } from '../../engine/lib/media-edit-graph';
+import { isDefaultProjectName } from '../lib/projectName';
 import { clipMap } from '../../engine/lib/media-time';
 import { DEFAULT_CLIP_SECONDS } from '../../engine/lib/media-edit';
 import { applyTake, normalizeTimeline, type LoopRecordMode } from '../../engine/audio/timeline';
@@ -80,6 +81,7 @@ import { applyGuideFix, type GuideFix } from '../lib/guide';
 import { inSdfScene, isSdfSceneNode, newSdfScene, sdfPlacementProblem, SDF_SCENE_TYPE } from '../../engine/sdf-scene-group';
 import { processParamsPatch } from '../../engine/process';
 import type { AnyNodeDef } from '../../engine/types';
+import { withoutRoom } from './crowdRooms';
 
 /** A port name from the socket it was made from. */
 function portName(def: AnyNodeDef | undefined, port: string, dir: 'in' | 'out'): string {
@@ -140,8 +142,14 @@ export interface UiPrefs {
   split: number;
   maximized: null | 'viewer' | 'graph';
   debug: boolean;
+  /** Inspector width in px on desktop (unset: 320), set by dragging its left edge. */
+  rightWidth?: number;
   /** Snap dragged nodes to an 8 px grid on drop (default on). */
   gridSnap?: boolean;
+  /** Graph over picture (true) or side by side (false). Unset: over the picture on touch screens, side by side with a mouse. */
+  graphOver?: boolean;
+  /** In graph-over-picture mode: nodes hidden so only the picture shows (not remembered between sessions). */
+  nodesHidden?: boolean;
 }
 
 export interface EditorState {
@@ -174,6 +182,8 @@ export interface EditorState {
   activeProject: string | null;
   /** Name of the project being loaded (editing is blocked meanwhile). */
   switching: string | null;
+  /** Id of a just-created project that is offering its name field (skippable; cleared on rename, skip or tab switch). */
+  namePrompt: string | null;
   /** Socket picker for a dragged wire dropped on a node (or "drive a parameter"). */
   socketPicker: { node: string; from: { node: string; port: string; type: SocketType }; x: number; y: number } | null;
   /** One-time support prompt currently visible. */
@@ -206,7 +216,7 @@ function loadPrefs(): UiPrefs {
   const base: UiPrefs = { leftOpen: true, rightOpen: true, split: 0.46, maximized: null, debug: false };
   try {
     const raw = localStorage.getItem(PREFS_KEY);
-    if (raw) return { ...base, ...JSON.parse(raw), maximized: null };
+    if (raw) return { ...base, ...JSON.parse(raw), maximized: null, nodesHidden: false };
   } catch {
     /* storage unavailable */
   }
@@ -269,6 +279,7 @@ export class Editor {
       projects: [],
       activeProject: null,
       switching: null,
+      namePrompt: null,
       exportJob: null,
       scanStage: 1,
       timelineNode: null,
@@ -1542,7 +1553,7 @@ export class Editor {
       const id = uid('n');
       map.set(n.id, id);
       // a copy never shares a stored process result (bake, analysis) with the original: it starts unprocessed
-      return { ...withoutProcessResults(structuredClone(n), this.clearOf), id, x: Math.round(n.x + off.x), y: Math.round(n.y + off.y), frame: undefined };
+      return { ...withoutRoom(withoutProcessResults(structuredClone(n), this.clearOf)), id, x: Math.round(n.x + off.x), y: Math.round(n.y + off.y), frame: undefined };
     });
     const edges = clip.edges.map((e) => ({ id: uid('e'), from: { ...e.from, node: map.get(e.from.node)! }, to: { ...e.to, node: map.get(e.to.node)! } }));
     this.editLevel((g) => ({ ...g, nodes: [...g.nodes, ...nodes], edges: [...g.edges, ...edges] }));
@@ -1855,7 +1866,7 @@ export class Editor {
     const s = this.state;
     if (id === s.activeProject || s.switching) return;
     const target = s.projects.find((p) => p.id === id);
-    this.patch({ switching: target?.name ?? 'project', addMenu: null, contextMenu: null });
+    this.patch({ switching: target?.name ?? 'project', addMenu: null, contextMenu: null, namePrompt: null });
     try {
       await this.saveWithThumb();
       const g = await this.io.switchProject(id);
@@ -1891,7 +1902,7 @@ export class Editor {
       const g = (await this.io.switchProject(p.id)) ?? doc;
       this.skipSave = true;
       this.loadGraph(g);
-      this.patch({ activeProject: p.id, switching: null, mode: 'edit' });
+      this.patch({ activeProject: p.id, switching: null, mode: 'edit', namePrompt: isDefaultProjectName(doc.name) ? p.id : null });
       await this.refreshProjects();
     } catch (err) {
       this.patch({ switching: null });
@@ -2107,7 +2118,13 @@ export class Editor {
     }
   }
 
+  /** The "name it" offer on a new project was answered or skipped. */
+  dismissNamePrompt(): void {
+    if (this.state.namePrompt) this.patch({ namePrompt: null });
+  }
+
   async renameTab(id: string, name: string): Promise<void> {
+    if (this.state.namePrompt === id) this.patch({ namePrompt: null });
     const n = name.trim() || 'Untitled';
     const isScan = kindOf(this.state.projects.find((p) => p.id === id));
     if (id === this.state.activeProject && !isScan) this.setName(n);

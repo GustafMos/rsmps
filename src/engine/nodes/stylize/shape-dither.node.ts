@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { colorSources } from '../../lib/color-source';
 import type { ImageValue } from '../../types';
 import { DEFAULT_BANDS, SHAPE_IDS, STAMP_IDS, normalizeBands, shapeWords, stampsUsed } from './shape-dither-bands';
 
@@ -57,8 +58,8 @@ export default defineNode({
         { value: 'one', label: 'One color' },
       ],
     },
-    ink: { type: 'color', default: [1, 0.35, 0.55, 1], label: 'Shape color', visibleIf: (p) => p.colorMode === 'one' },
-    background: { type: 'color', default: [0.035, 0.03, 0.05, 1], label: 'Background', hint: 'Behind the shapes. Lower its alpha to see through.' },
+    ink: { type: 'color', default: [1, 0.35, 0.55, 1], label: 'Shape color', perPixel: true, visibleIf: (p) => p.colorMode === 'one' },
+    background: { type: 'color', default: [0.035, 0.03, 0.05, 1], label: 'Background', perPixel: true, hint: 'Behind the shapes. Lower its alpha to see through.' },
     bands: { type: 'json', default: DEFAULT_BANDS, label: 'Tones', visibleIf: () => false },
   },
   summary: (p, wired) => {
@@ -119,11 +120,13 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   return vec4f(lo, hi);
 }`,
     });
+    const cs = colorSources(ctx, ['ink', 'background']);
     const image = ctx.gpu.pass({
       label: 'shape-dither',
       size: ctx.in.image,
-      textures: { src: ctx.in.image, sA: T(0), sB: T(1), sC: T(2), sD: T(3), info },
+      textures: { src: ctx.in.image, sA: T(0), sB: T(1), sC: T(2), sD: T(3), info, ...cs.textures },
       uniforms: {
+        ...cs.uniforms,
         cell: Math.max(2, p.cell),
         sizePct: p.sizePct / 100,
         toneScale: p.toneScale,
@@ -134,14 +137,12 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
         feather: p.feather,
         invert: p.invert,
         oneColor: p.colorMode === 'one',
-        ink: p.ink,
-        bg: p.background,
         count: bands.length,
         has: stamps.map((s) => (s ? 1 : 0)) as [number, number, number, number],
         texAr: stamps.map((s) => (s ? s.width / s.height : 1)) as [number, number, number, number],
         ...bu,
       },
-      wgsl: /* wgsl */ `
+      wgsl: cs.wgsl + /* wgsl */ `
 fn bandAt(k: i32) -> vec4f {
   if (k == 0) { return u.b0; }
   if (k == 1) { return u.b1; }
@@ -279,11 +280,12 @@ fn cellHit(ij: vec2f, shift: f32, px: vec2f) -> vec4f {
     cov = cov * cov * (3.0 - 2.0 * cov);
   }
   var col = s.rgb;
-  if (u.oneColor > 0.5) { col = u.ink.rgb; }
+  if (u.oneColor > 0.5) { col = ink_at(px / u.size).rgb; }
   return vec4f(col, cov * s.a);
 }
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
-  var acc = vec4f(u.bg.rgb * u.bg.a, u.bg.a);
+  let bgc = background_at(uv);
+  var acc = vec4f(bgc.rgb * bgc.a, bgc.a);
   let j0 = floor(px.y / u.cell);
   for (var dj = -1; dj <= 1; dj++) {
     let j = j0 + f32(dj);

@@ -59,3 +59,20 @@ it('contours draw the chosen number of lines; every style renders opaque and cha
     expect(changed, style).toBeGreaterThan(5);
   }
 });
+
+it('a picture wired into Color paints each line with the picture under it', async () => {
+  const t = await harness();
+  const img = t.solid(64, 64, [0, 0, 0, 255]);
+  const depth = t.fromFn(64, 64, (x) => [x * 4, x * 4, x * 4, 255]);
+  const pic = t.fromFn(32, 32, (x) => (x < 16 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+  const px = await t.pixels((await t.run('depth-scan', { style: 'contours', show: 'only', count: 4, sweep: 0, glow: 0, smooth: 0 }, { image: img, depth, color: pic })).image as never);
+  const brightest = (x0: number, x1: number) => {
+    let best = px.at(x0, 32);
+    for (let x = x0; x < x1; x++) if (px.at(x, 32)[0] + px.at(x, 32)[2] > best[0] + best[2]) best = px.at(x, 32);
+    return best;
+  };
+  const l = brightest(0, 28);
+  const r = brightest(36, 64);
+  expect(l[0]).toBeGreaterThan(l[2] + 60);
+  expect(r[2]).toBeGreaterThan(r[0] + 60);
+});

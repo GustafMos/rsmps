@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import type { CameraValue } from '../../types';
+import { colorSources, wiredColor } from '../../lib/color-source';
 import { renderPictureSplats, type DepthEncoding, type DepthGuess } from '../../lib/splat-render';
 import { viewSetup } from '../../lib/splat-math';
 import { PIVOT_PARAMS } from '../../lib/gen-3d';
@@ -109,7 +110,7 @@ export default defineNode({
     spinZ: SPLAT_XFORM.spinZ,
     spinAround: SPLAT_XFORM.spinAround,
     ...PIVOT_PARAMS,
-    background: { type: 'color', default: [0, 0, 0, 0], label: 'Background', group: 'Output', hint: 'Color behind the splats. Fully transparent by default.' },
+    background: { type: 'color', default: [0, 0, 0, 0], label: 'Background', perPixel: true, group: 'Output', hint: 'Color behind the splats. Fully transparent by default. Wire a picture to paint it pixel by pixel.' },
   },
   summary: (p, wired) => `${p.density} wide · ${wired?.has('depth') ? (p.depthEncoding === 'scene' ? 'depth from 3D' : 'depth wired') : `No depth wired: showing a ${p.guess === 'flat' ? 'flat' : p.guess === 'bulge' ? 'center bulge' : p.guess === 'luminance' ? 'brightness' : 'brightness bulge'} guess. Add Depth from Picture.`}`,
   async render(ctx) {
@@ -126,6 +127,8 @@ export default defineNode({
     const viewCam = ctx.in.camera ?? captureCam;
     // the object's place (Move, Rotate, Object scale, Pivot) carries the view through its inverse: the picture's splats themselves stay where the capture put them
     const obj = viewIntoObject(viewSetup(viewCam, W, H), p, p.spinX !== 0 || p.spinY !== 0 || p.spinZ !== 0 ? ctx.time.phase : 0);
+    // a wired picture is laid behind the finished splats in one more pass (the renderer itself only takes one flat color)
+    const bgWired = wiredColor(ctx, 'background');
     const r = await renderPictureSplats({
       gpu: ctx.gpu,
       image: img,
@@ -145,7 +148,7 @@ export default defineNode({
       jitter: p.jitter,
       opacity: p.opacity,
       shape: p.splatShape as 'gaussian' | 'sharp' | 'square',
-      background: p.background,
+      background: bgWired ? [0, 0, 0, 0] : p.background,
       wantDepth: ctx.wants('depth'),
       antialias: false,
     });
@@ -163,6 +166,24 @@ export default defineNode({
       });
       ctx.gpu.recycle(raw);
     }
-    return { image: r.image, depth };
+    let image = r.image;
+    if (bgWired) {
+      const cs = colorSources(ctx, ['background']);
+      const front = image;
+      image = ctx.gpu.pass({
+        label: 'picture splats background',
+        size: front,
+        textures: { src: front, ...cs.textures },
+        uniforms: cs.uniforms,
+        wgsl: cs.wgsl + /* wgsl */ `
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let c = textureSampleLevel(src, smpNearest, uv, 0.0);
+  let b = background_at(uv);
+  return clamp(c + vec4f(b.rgb * b.a, b.a) * (1.0 - c.a), vec4f(0.0), vec4f(1.0));
+}`,
+      });
+      ctx.gpu.recycle(front);
+    }
+    return { image, depth };
   },
 });

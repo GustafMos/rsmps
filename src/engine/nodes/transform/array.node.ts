@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
-import { COPY_COMMON_WGSL, MAX_SLICES, rad, rgba4 } from '../../lib/copy-wgsl';
+import { colorSources } from '../../lib/color-source';
+import { COPY_COMMON_WGSL, MAX_SLICES, rad } from '../../lib/copy-wgsl';
 import { snapMultiple, snapNote, wholeCycles } from '../../lib/loop-snap';
 import { wrapSeconds } from '../../lib/util-time';
 import type { ImageValue } from '../../types';
@@ -105,7 +106,8 @@ fn evalCopy(p: vec2f, c0: vec2f, rot0: f32, s0v: f32, fl: vec2f, nc: f32, key: v
   var rgb = hueShift(t.rgb, u.hueStep * ncc);
   rgb = rgb * max(0.0, 1.0 + u.brightStep * ncc);
   let g = select(0.0, ncc / (total - 1.0), total > 1.0);
-  let grad = mix(u.tintA.rgb, u.tintB.rgb, saturate(g));
+  let tuv = p / max(u.size, vec2f(1.0));
+  let grad = mix(tintA_at(tuv).rgb, tintB_at(tuv).rgb, saturate(g));
   if (u.tintMode > 1.5) { rgb = grad; } else if (u.tintMode > 0.5) { rgb = rgb * grad; }
   let fadeK = select(1.0, pow(max(u.fade, 0.0), ncc), ncc > 0.0);
   let a = t.a * cov * fadeK;
@@ -295,8 +297,8 @@ export default defineNode({
       ],
       group: 'Color per copy',
     },
-    tintA: { type: 'color', default: [1, 0.3, 0.2, 1], label: 'First copy color', group: 'Color per copy', visibleIf: (p) => p.tintMode !== 'off' },
-    tintB: { type: 'color', default: [0.2, 0.5, 1, 1], label: 'Last copy color', group: 'Color per copy', visibleIf: (p) => p.tintMode !== 'off' },
+    tintA: { type: 'color', default: [1, 0.3, 0.2, 1], label: 'First copy color', perPixel: true, group: 'Color per copy', visibleIf: (p) => p.tintMode !== 'off' },
+    tintB: { type: 'color', default: [0.2, 0.5, 1, 1], label: 'Last copy color', perPixel: true, group: 'Color per copy', visibleIf: (p) => p.tintMode !== 'off' },
     sheetColumns: { type: 'number', default: 1, min: 1, max: 64, step: 1, integer: true, label: 'Sheet columns', hint: 'The input is a sheet of equal sprites: each copy shows one of them.', group: 'Sprite sheet' },
     sheetRows: { type: 'number', default: 1, min: 1, max: 64, step: 1, integer: true, label: 'Sprite sheet rows', group: 'Sprite sheet' },
     vary: {
@@ -395,7 +397,8 @@ export default defineNode({
 
     // Time slices: one pull per extra slice (never per copy).
     const timed = slices > 1;
-    const textures: Record<string, ImageValue> = { s0: src };
+    const cs = colorSources(ctx, ['tintA', 'tintB']);
+    const textures: Record<string, ImageValue | null> = { s0: src, ...cs.textures };
     if (timed) {
       const { fps, duration, loop, seconds } = ctx.time;
       const frames: ImageValue[] = [src];
@@ -450,14 +453,13 @@ export default defineNode({
         hueStep: p.hueStep / 360,
         brightStep: p.brightnessStep,
         tintMode,
-        tintA: rgba4(p.tintA),
-        tintB: rgba4(p.tintB),
+        ...cs.uniforms,
         fade: p.fade,
         total,
         slices,
         smoothTex: p.filter === 'smooth',
       },
-      wgsl: wgsl(timed),
+      wgsl: cs.wgsl + wgsl(timed),
     });
     return { image };
   },

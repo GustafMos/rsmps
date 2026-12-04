@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { colorSources } from '../../lib/color-source';
 
 /**
  * Escape-time fractals: for every pixel a number is squared and added to again and again, and the colour says how many
@@ -46,7 +47,7 @@ fn pal(t: f32) -> vec3f { return clamp(u.pa + u.pb * cos(TAU * (u.pc * t + u.pd)
 /** `trap` = the variant that reads a wired picture. */
 function fractalWgsl(trap: boolean): string {
   return /* wgsl */ `${CORE_WGSL}
-fn shade(p0: vec2f) -> vec4f {
+fn shade(p0: vec2f, uv: vec2f) -> vec4f {
   var z = p0;
   var c = p0;
   let kind = i32(u.kind);
@@ -95,7 +96,7 @@ fn shade(p0: vec2f) -> vec4f {
     let t = root + f32(i) * 0.02 * u.density + u.cycle;
     return vec4f(pal(t) * (1.0 - 0.75 * f32(i) / f32(n)), 1.0);
   }
-  if (!escaped) { return vec4f(u.inside.rgb, 1.0); }
+  if (!escaped) { return vec4f(inside_at(uv).rgb, 1.0); }
   // smooth count: no bands between one round and the next
   let nu = f32(i) + 1.0 - log2(max(log2(dot(z, z)) * 0.5, 1.0e-6)) / log2(max(u.power, 1.01));
   return vec4f(pal(nu * 0.03 * u.density + u.cycle), 1.0);
@@ -108,7 +109,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     let o = (vec2f(f32(j % ss), f32(j / ss)) + 0.5) / f32(ss) - 0.5;
     var p = ((px + o) / u.size - 0.5) * vec2f(aspect, 1.0) * u.span;
     p = vec2f(p.x * u.rot.x - p.y * u.rot.y, p.x * u.rot.y + p.y * u.rot.x) + u.center;
-    acc += shade(p);
+    acc += shade(p, uv);
   }
   let c = acc / f32(ss * ss);
   return vec4f(c.rgb * c.a, c.a);
@@ -136,7 +137,7 @@ export default defineNode({
     orbit: { type: 'number', default: 0.05, min: 0, max: 1, step: 0.005, label: 'Julia motion', hint: 'The Julia number circles by this much each loop, so the shape morphs.', visibleIf: isJulia },
     palette: { type: 'enum', default: 'psychedelic', options: Object.entries(FRACTAL_PALETTES).map(([value, v]) => ({ value, label: v.label })), label: 'Colors' },
     density: { type: 'number', default: 1, min: 0.05, max: 10, step: 0.01, label: 'Color bands', hint: 'How quickly the colours repeat going outward.' },
-    inside: { type: 'color', default: [0, 0, 0, 1], label: 'Inside color' },
+    inside: { type: 'color', default: [0, 0, 0, 1], label: 'Inside color', perPixel: true },
     cycle: { type: 'number', default: 1, min: -8, max: 8, step: 1, integer: true, label: 'Color cycles', hint: 'Times the colours run through per loop. 0 = still.' },
     spin: { type: 'number', default: 0, min: -8, max: 8, step: 1, integer: true, label: 'Spin', hint: 'Whole turns per loop.' },
     breathe: { type: 'number', default: 0, min: 0, max: 6, step: 0.05, label: 'Zoom breathing', hint: 'Zooms in by this many steps and back out again, once per loop.' },
@@ -154,11 +155,13 @@ export default defineNode({
     const a = (p.rotate * Math.PI) / 180 + ph * TAU * Math.round(p.spin);
     const jc = p.julia as number[];
     const trap = ctx.in.image;
+    const cs = colorSources(ctx, ['inside']);
     const image = ctx.gpu.pass({
       label: 'fractal',
       size: ctx.in.size ?? ctx.canvas,
-      textures: trap ? { trap } : {},
+      textures: { ...(trap ? { trap } : {}), ...cs.textures },
       uniforms: {
+        ...cs.uniforms,
         kind: kind.id,
         center: [kind.center[0] + (p.center as number[])[0], kind.center[1] + (p.center as number[])[1]],
         span: kind.span / Math.pow(2, zoom),
@@ -169,11 +172,10 @@ export default defineNode({
         pa: pal.a, pb: pal.b, pc: pal.c, pd: pal.d,
         density: p.density,
         cycle: ph * Math.round(p.cycle),
-        inside: p.inside,
         trapScale: p.trapScale,
         ss: p.smooth ? 2 : 1,
       },
-      wgsl: fractalWgsl(!!trap),
+      wgsl: cs.wgsl + fractalWgsl(!!trap),
     });
     return { image };
   },
