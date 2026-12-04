@@ -1,6 +1,6 @@
 import { MenuPopup, type MenuItem } from '../components/Menu';
 import { canShowInAr } from '../../engine/lib/ar-setup';
-import { canCutWithShape } from '../../engine/lib/boolean-setup';
+import { canCutWithShape, canMoveResult } from '../../engine/lib/boolean-setup';
 import { canUseOnePixelSize } from '../../engine/lib/art-pixel';
 import { useApp, useEd } from '../store/context';
 import { frameGraph } from '../graph/gestures';
@@ -51,6 +51,7 @@ export function NodeContextMenu() {
           { sep: true } as MenuItem,
         ]
       : []),
+    ...(node && canMoveResult(node) && !multi ? [{ label: 'Move / spin the result as one', onClick: () => ed.moveResultAsOne(node.id) }, { sep: true } as MenuItem] : []),
     ...(node && canCutWithShape(node) && !multi ? [{ label: 'Cut with another shape', onClick: () => ed.cutWithShape(node.id) }, { sep: true } as MenuItem] : []),
     ...(node?.type === 'sdf-3d' && !multi
       ? [
