@@ -13,20 +13,20 @@ import { cameraBasis, PROJECTION_ID, simpleCamera } from './gen-camera';
 import type { CameraValue, ImageValue, NodeGpu, ParamSchema, UniformValue } from '../types';
 
 export const LIGHT_PARAMS = {
-  lightAzimuth: { type: 'number', default: -35, min: -180, max: 180, step: 1, unit: 'deg', label: 'Light azimuth', hint: 'Left to right.', group: 'Lighting' },
-  lightElevation: { type: 'number', default: 40, min: -90, max: 90, step: 1, unit: 'deg', label: 'Light height', group: 'Lighting' },
-  ambient: { type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Ambient light', group: 'Lighting' },
-  specular: { type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Shininess', group: 'Lighting' },
-  gloss: { type: 'number', default: 32, min: 2, max: 256, step: 1, label: 'Highlight focus', group: 'Lighting' },
-  cel: { type: 'bool', default: false, label: 'Cel shading', group: 'Lighting', hint: 'Posterises the light into a few flat bands. Great for pixel art.' },
-  celSteps: { type: 'number', default: 3, min: 2, max: 8, step: 1, integer: true, label: 'Shading bands', group: 'Lighting', visibleIf: (p: Record<string, unknown>) => p.cel === true },
+  lightAzimuth: { type: 'number', default: -35, min: -180, max: 180, step: 1, unit: 'deg', label: 'Light azimuth', hint: 'Left to right.', advanced: true, group: 'Lighting' },
+  lightElevation: { type: 'number', default: 40, min: -90, max: 90, step: 1, unit: 'deg', label: 'Light height', advanced: true, group: 'Lighting' },
+  ambient: { type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Ambient light', advanced: true, group: 'Lighting' },
+  specular: { type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Shininess', advanced: true, group: 'Lighting' },
+  gloss: { type: 'number', default: 32, min: 2, max: 256, step: 1, label: 'Highlight focus', advanced: true, group: 'Lighting' },
+  cel: { type: 'bool', default: false, label: 'Cel shading', advanced: true, group: 'Lighting', hint: 'Posterises the light into a few flat bands. Great for pixel art.' },
+  celSteps: { type: 'number', default: 3, min: 2, max: 8, step: 1, integer: true, label: 'Shading bands', advanced: true, group: 'Lighting', visibleIf: (p: Record<string, unknown>) => p.cel === true },
 } satisfies ParamSchema;
 
 /** Extra shading of the raymarched members of the family (Image to 3D, SDF 3D). */
 export const SHADE_PARAMS = {
-  rim: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Rim light', group: 'Lighting', hint: 'Light on the edges facing away from the viewer (a cheap matcap look).' },
-  ao: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Ambient occlusion', group: 'Lighting', hint: 'Darkens creases and contact areas (5 extra distance reads per pixel).' },
-  shadows: { type: 'bool', default: false, label: 'Soft shadows', group: 'Lighting', hint: 'The object shadows itself. Costs about 20 extra steps per pixel.' },
+  rim: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Rim light', advanced: true, group: 'Lighting', hint: 'Light on the edges facing away from the viewer (a cheap matcap look).' },
+  ao: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Ambient occlusion', advanced: true, group: 'Lighting', hint: 'Darkens creases and contact areas (5 extra distance reads per pixel).' },
+  shadows: { type: 'bool', default: false, label: 'Soft shadows', advanced: true, group: 'Lighting', hint: 'The object shadows itself. Costs about 20 extra steps per pixel.' },
 } satisfies ParamSchema;
 
 export const QUALITY_PARAM = {
@@ -34,7 +34,7 @@ export const QUALITY_PARAM = {
     type: 'enum',
     default: 'normal',
     label: 'Quality',
-    group: 'Quality',
+    advanced: true, group: 'Quality',
     hint: 'Draft marches at half resolution (about 4x faster). High traces 4 rays per pixel. During playback at a reduced proxy the frame is already smaller.',
     options: [
       { value: 'draft', label: 'Draft' },
@@ -55,7 +55,7 @@ export const AA_PARAM = {
     default: 'edges',
     absent: 'edges',
     label: 'Anti-aliasing',
-    group: 'Quality',
+    advanced: true, group: 'Quality',
     hint: 'Smooths jagged edges and shimmering surface detail. Edges only is cheap and always on. 2x and 4x shade several rays per pixel (slower). 4x when paused or export keeps playback fast and gives clean stills and files.',
     options: [
       { value: 'off', label: 'Off' },
@@ -92,9 +92,9 @@ export function aaPlan(mode: string | undefined, quality: string, fullQuality: b
  * distance from the object, so there is no horizon.
  */
 export const GROUND_PARAMS = {
-  groundShadow: { type: 'bool', default: false, label: 'Ground shadow', group: 'Ground shadow', hint: 'The object casts a shadow on an invisible floor under it. Over a photo or the AR camera it darkens the real floor.' },
-  groundStrength: { type: 'number', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Shadow strength', group: 'Ground shadow', hint: '0 = no shadow, 1 = fully black.', visibleIf: (p: Record<string, unknown>) => p.groundShadow === true },
-  groundSoftness: { type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Shadow softness', group: 'Ground shadow', hint: 'Sharp to very soft edge.', visibleIf: (p: Record<string, unknown>) => p.groundShadow === true },
+  groundShadow: { type: 'bool', default: false, label: 'Ground shadow', advanced: true, group: 'Ground shadow', hint: 'The object casts a shadow on an invisible floor under it. Over a photo or the AR camera it darkens the real floor.' },
+  groundStrength: { type: 'number', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Shadow strength', advanced: true, group: 'Ground shadow', hint: '0 = no shadow, 1 = fully black.', visibleIf: (p: Record<string, unknown>) => p.groundShadow === true },
+  groundSoftness: { type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Shadow softness', advanced: true, group: 'Ground shadow', hint: 'Sharp to very soft edge.', visibleIf: (p: Record<string, unknown>) => p.groundShadow === true },
   groundHeight: {
     type: 'number',
     default: 0,
@@ -103,7 +103,7 @@ export const GROUND_PARAMS = {
     step: 0.01,
     scrubSpan: 4,
     label: 'Ground height',
-    group: 'Ground shadow',
+    advanced: true, group: 'Ground shadow',
     hint: '0 puts the floor at the lowest point of the object (in AR: on the surface you placed it on). Positive raises it, negative lowers it.',
     visibleIf: (p: Record<string, unknown>) => p.groundShadow === true,
   },
@@ -111,7 +111,7 @@ export const GROUND_PARAMS = {
 
 /** "Light from camera": a camera that knows the real light of a room (World AR Camera) can drive the light of the 3D node. */
 export const LIGHT_FROM_CAMERA_PARAM = {
-  lightFromCamera: { type: 'bool', default: true, label: 'Light from camera', group: 'Lighting', hint: 'When the wired camera knows the light of the room (the World AR Camera with "Match the room\'s light"), use it instead of the light below. No effect with other cameras.' },
+  lightFromCamera: { type: 'bool', default: true, label: 'Light from camera', advanced: true, group: 'Lighting', hint: 'When the wired camera knows the light of the room (the World AR Camera with "Match the room\'s light"), use it instead of the light below. No effect with other cameras.' },
 } satisfies ParamSchema;
 
 export interface GroundP {
@@ -204,26 +204,26 @@ export const XFORM_PARAMS = {
   posY: { type: 'number', default: 0, min: -20, max: 20, step: 0.01, scrubSpan: 8, label: 'Move Y', hint: 'Up is positive.', group: 'Object' },
   posZ: { type: 'number', default: 0, min: -20, max: 20, step: 0.01, scrubSpan: 8, label: 'Move Z', hint: 'Away from the camera is positive.', group: 'Object' },
   objectScale: { type: 'number', default: 1, min: 0.01, max: 20, step: 0.01, scrubSpan: 4, label: 'Object scale', group: 'Object' },
-  x: { type: 'number', default: 0.5, min: -0.5, max: 1.5, step: 0.005, unit: 'norm', label: 'Frame X', group: 'Built-in camera', hint: 'Ignored when a Camera is wired in.' },
-  y: { type: 'number', default: 0.5, min: -0.5, max: 1.5, step: 0.005, unit: 'norm', label: 'Frame Y', hint: 'Position in the frame (built-in camera only).', group: 'Built-in camera' },
-  scale: { type: 'number', default: 0.6, min: 0.02, max: 3, step: 0.005, unit: 'norm', label: 'Frame size', group: 'Built-in camera', hint: 'Fraction of the frame’s shorter side. Ignored when a Camera is wired in.' },
+  x: { type: 'number', default: 0.5, min: -0.5, max: 1.5, step: 0.005, unit: 'norm', label: 'Frame X', advanced: true, group: 'Built-in camera', hint: 'Ignored when a Camera is wired in.' },
+  y: { type: 'number', default: 0.5, min: -0.5, max: 1.5, step: 0.005, unit: 'norm', label: 'Frame Y', hint: 'Position in the frame (built-in camera only).', advanced: true, group: 'Built-in camera' },
+  scale: { type: 'number', default: 0.6, min: 0.02, max: 3, step: 0.005, unit: 'norm', label: 'Frame size', advanced: true, group: 'Built-in camera', hint: 'Fraction of the frame’s shorter side. Ignored when a Camera is wired in.' },
   cameraType: {
     type: 'enum',
     default: 'perspective',
     label: 'Built-in camera',
-    group: 'Built-in camera',
+    advanced: true, group: 'Built-in camera',
     options: [
       { value: 'perspective', label: 'Perspective' },
       { value: 'orthographic', label: 'Orthographic' },
     ],
   },
-  fov: { type: 'number', default: 30, min: 5, max: 90, step: 1, unit: 'deg', label: 'Perspective', group: 'Built-in camera', hint: 'Higher = camera closer, stronger perspective.', visibleIf: (p: Record<string, unknown>) => p.cameraType === 'perspective' },
+  fov: { type: 'number', default: 30, min: 5, max: 90, step: 1, unit: 'deg', label: 'Perspective', advanced: true, group: 'Built-in camera', hint: 'Higher = camera closer, stronger perspective.', visibleIf: (p: Record<string, unknown>) => p.cameraType === 'perspective' },
   rotX: { type: 'number', default: 25, min: -360, max: 360, step: 1, scrubSpan: 360, unit: 'deg', label: 'Rotate X', hint: 'Tilt.', group: 'Rotation' },
   rotY: { type: 'number', default: 35, min: -360, max: 360, step: 1, scrubSpan: 360, unit: 'deg', label: 'Rotate Y', hint: 'Turn.', group: 'Rotation' },
   rotZ: { type: 'number', default: 0, min: -360, max: 360, step: 1, scrubSpan: 360, unit: 'deg', label: 'Rotate Z', hint: 'Roll.', group: 'Rotation' },
-  spinX: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin X', group: 'Rotation', hint: 'Whole turns per loop, so it loops exactly.' },
+  spinX: { advanced: true, type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin X', group: 'Rotation', hint: 'Whole turns per loop, so it loops exactly.' },
   spinY: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin Y', group: 'Rotation', hint: 'Whole turns per loop, so it loops exactly.' },
-  spinZ: { type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin Z', group: 'Rotation', hint: 'Whole turns per loop, so it loops exactly.' },
+  spinZ: { advanced: true, type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin Z', group: 'Rotation', hint: 'Whole turns per loop, so it loops exactly.' },
   spinAround: SPIN_AROUND_PARAM,
 } satisfies ParamSchema;
 
@@ -238,9 +238,9 @@ export const PIVOT_GROUP = 'Pivot numbers';
  * Only 3D Object, Gaussian Splat, Splat from Video and Picture to Splats (and the legacy 3D Model) read it; the SDF nodes and Image to 3D do not.
  */
 export const PIVOT_PARAMS = {
-  pivotX: { type: 'number', default: 0, min: -20, max: 20, step: 0.01, scrubSpan: 8, label: 'Pivot X', group: PIVOT_GROUP, hint: 'The point the object turns and resizes around, measured from its middle (before scale). 0, 0, 0 = the middle. Changing it here moves Move X / Y / Z too, so the object stays where it is.' },
-  pivotY: { type: 'number', default: 0, min: -20, max: 20, step: 0.01, scrubSpan: 8, label: 'Pivot Y', group: PIVOT_GROUP, hint: 'Up is positive. A standing object turns on its feet with the pivot at its lowest point.' },
-  pivotZ: { type: 'number', default: 0, min: -20, max: 20, step: 0.01, scrubSpan: 8, label: 'Pivot Z', group: PIVOT_GROUP },
+  pivotX: { advanced: true, type: 'number', default: 0, min: -20, max: 20, step: 0.01, scrubSpan: 8, label: 'Pivot X', group: PIVOT_GROUP, hint: 'The point the object turns and resizes around, measured from its middle (before scale). 0, 0, 0 = the middle. Changing it here moves Move X / Y / Z too, so the object stays where it is.' },
+  pivotY: { advanced: true, type: 'number', default: 0, min: -20, max: 20, step: 0.01, scrubSpan: 8, label: 'Pivot Y', group: PIVOT_GROUP, hint: 'Up is positive. A standing object turns on its feet with the pivot at its lowest point.' },
+  pivotZ: { advanced: true, type: 'number', default: 0, min: -20, max: 20, step: 0.01, scrubSpan: 8, label: 'Pivot Z', group: PIVOT_GROUP },
 } satisfies ParamSchema;
 
 export const PIVOT_KEYS = ['pivotX', 'pivotY', 'pivotZ'] as const;

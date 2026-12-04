@@ -56,7 +56,7 @@ export default defineNode({
   optionalOutputs: ['depth'],
   params: {
     file: { type: 'assets', default: [], accept: 'splat', label: 'Splat file', hint: 'A .ply (standard 3D Gaussian Splatting, binary) or .splat file. With several files, each batch item uses its own. Nothing chosen = an empty frame.' },
-    autoFit: { type: 'bool', default: true, label: 'Fit to view', group: 'Object', hint: 'Center the scene and scale it (ignoring stray floaters) to fill the same space as the 3D Object shapes. Off = the file’s own units.' },
+    autoFit: { advanced: true, type: 'bool', default: true, label: 'Fit to view', group: 'Object', hint: 'Center the scene and scale it (ignoring stray floaters) to fill the same space as the 3D Object shapes. Off = the file’s own units.' },
     orientation: {
       type: 'enum',
       default: 'auto',

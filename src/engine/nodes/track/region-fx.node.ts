@@ -198,7 +198,10 @@ function slotParams(): Record<string, ParamDef> {
   EFFECTS.forEach((L, k) => {
     const prev = k > 0 ? `fx${EFFECTS[k - 1]}` : null;
     const shown = (p: Record<string, unknown>) => (prev === null ? true : p[prev] !== 'off' || (p[`fx${L}`] !== undefined && p[`fx${L}`] !== 'off'));
+    // effects C and D are the extra slots: shown with the Advanced settings box
+    const adv = k >= 2 ? { advanced: true } : {};
     out[`fx${L}`] = {
+      ...adv,
       type: 'enum',
       default: k === 0 ? 'pixelate' : 'off',
       absent: 'wire',
@@ -209,6 +212,7 @@ function slotParams(): Record<string, ParamDef> {
       visibleIf: shown,
     } as ParamDef;
     out[`amt${L}`] = {
+      ...adv,
       type: 'number',
       default: 1,
       min: 0,
@@ -219,6 +223,7 @@ function slotParams(): Record<string, ParamDef> {
       visibleIf: (p) => shown(p) && !!BUILTIN_ID[String(p[`fx${L}`])],
     } as ParamDef;
     out[`col${L}`] = {
+      ...adv,
       type: 'color',
       default: [1, 0.45, 0.15, 1],
       label: `${L} color`,
@@ -279,7 +284,7 @@ export default defineNode({
   outputs: { image: { type: 'image', label: 'Image' }, mask: { type: 'mask', label: 'Area' } },
   params: {
     ...slotParams(),
-    give: {
+    give: { advanced: true,
       type: 'enum',
       default: 'all',
       options: GIVE,
@@ -288,13 +293,13 @@ export default defineNode({
       hint: 'How regions are shared out between the effects that are in use. Effects that are not in use are skipped.',
       visibleIf: (p) => p.fxB !== 'off' || p.fxC !== 'off' || p.fxD !== 'off',
     },
-    labelsA: { type: 'string', default: '', label: 'Effect A gets', hint: LABEL_HINT, visibleIf: byLabel },
-    labelsB: { type: 'string', default: '', label: 'Effect B gets', hint: LABEL_HINT, visibleIf: byLabel },
-    labelsC: { type: 'string', default: '', label: 'Effect C gets', hint: LABEL_HINT, visibleIf: byLabel },
-    labelsD: { type: 'string', default: '', label: 'Effect D gets', hint: LABEL_HINT, visibleIf: byLabel },
-    seed: { type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', visibleIf: (p) => p.give === 'random' },
+    labelsA: { advanced: true, type: 'string', default: '', label: 'Effect A gets', hint: LABEL_HINT, visibleIf: byLabel },
+    labelsB: { advanced: true, type: 'string', default: '', label: 'Effect B gets', hint: LABEL_HINT, visibleIf: byLabel },
+    labelsC: { advanced: true, type: 'string', default: '', label: 'Effect C gets', hint: LABEL_HINT, visibleIf: byLabel },
+    labelsD: { advanced: true, type: 'string', default: '', label: 'Effect D gets', hint: LABEL_HINT, visibleIf: byLabel },
+    seed: { advanced: true, type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', visibleIf: (p) => p.give === 'random' },
     shape: { type: 'enum', default: 'rect', options: SHAPES, label: 'Shape' },
-    roundness: { type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Roundness', visibleIf: (p) => p.shape === 'rounded' },
+    roundness: { advanced: true, type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Roundness', visibleIf: (p) => p.shape === 'rounded' },
     grow: { type: 'number', default: 0, min: -90, max: 300, step: 1, label: 'Grow', hint: 'Makes every region bigger (or smaller when negative), in percent of its own size on each side.' },
     feather: { type: 'number', default: 0, min: 0, max: 300, step: 0.5, unit: 'px', label: 'Feather', hint: 'Softens the edge, centered on the box edge.' },
     invert: { type: 'bool', default: false, label: 'Invert', hint: 'The effect shows everywhere EXCEPT inside the regions. Only Effect A (or the first one in use) is used.' },

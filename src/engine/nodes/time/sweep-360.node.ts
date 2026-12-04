@@ -135,8 +135,8 @@ export default defineNode({
       hint: 'What unpainted areas show. Blurred fill: a very soft, low resolution blur of what is painted so far.',
     },
     clear: { type: 'number', default: 0, min: 0, max: 1, step: 1, label: 'Clear', hint: 'Wipes the canvas on every frame while this is above 0. Wire a tap or a button here, or set 1 and back to 0.' },
-    mirror: { type: 'bool', default: false, label: 'Mirror picture', hint: 'Flips the camera picture left to right before painting. Turn on for the selfie camera.' },
-    height: {
+    mirror: { advanced: true, type: 'bool', default: false, label: 'Mirror picture', hint: 'Flips the camera picture left to right before painting. Turn on for the selfie camera.' },
+    height: { advanced: true,
       type: 'enum',
       default: '1024',
       options: [
@@ -160,9 +160,9 @@ export default defineNode({
       hint: 'Follow phone looks at the canvas the way the phone points, with a wider view, so the live picture is seen surrounded by what was painted before.',
     },
     zoom: { type: 'number', default: 1, min: 0.25, max: 4, step: 0.01, label: 'Planet zoom', visibleIf: outputIs('planet') },
-    lookTurn: { type: 'number', default: 0, min: -180, max: 180, step: 0.5, unit: 'deg', label: 'Look turn', hint: 'Which way the look-around camera faces, left and right.', visibleIf: outputIs('look') },
-    lookTilt: { type: 'number', default: 0, min: -90, max: 90, step: 0.5, unit: 'deg', label: 'Look tilt', hint: 'Which way it faces, up and down.', visibleIf: outputIs('look') },
-    lookView: { type: 'number', default: 110, min: 20, max: 150, step: 0.5, unit: 'deg', label: 'Look view angle', hint: 'How wide the look-around view sees. For Follow phone use more than View angle to see the surroundings.', visibleIf: outputIs('look', 'follow') },
+    lookTurn: { advanced: true, type: 'number', default: 0, min: -180, max: 180, step: 0.5, unit: 'deg', label: 'Look turn', hint: 'Which way the look-around camera faces, left and right.', visibleIf: outputIs('look') },
+    lookTilt: { advanced: true, type: 'number', default: 0, min: -90, max: 90, step: 0.5, unit: 'deg', label: 'Look tilt', hint: 'Which way it faces, up and down.', visibleIf: outputIs('look') },
+    lookView: { advanced: true, type: 'number', default: 110, min: 20, max: 150, step: 0.5, unit: 'deg', label: 'Look view angle', hint: 'How wide the look-around view sees. For Follow phone use more than View angle to see the surroundings.', visibleIf: outputIs('look', 'follow') },
   },
   summary: (p) => `${p.view}° · ${p.paint} · ${p.output}`,
   render(ctx) {

@@ -16,7 +16,7 @@ export default defineNode({
     animate: { type: 'bool', default: false, label: 'Animate', hint: 'Off = one frozen pattern. On = the pattern changes every N frames and loops with the project.' },
     amount: { type: 'number', default: 0.4, min: 0, max: 1, step: 0.01, label: 'Amount', group: 'Dropouts / specks', hint: 'Density. 0 = none.' },
     ...SPECK_PARAMS,
-    speckBand: { ...SPECK_PARAMS.speckBand, default: 'uniform' },
+    speckBand: { advanced: true, ...SPECK_PARAMS.speckBand, default: 'uniform' },
   },
   summary: (p) => `${p.speckShape} ${Math.round(p.amount * 100)}%`,
   render(ctx) {

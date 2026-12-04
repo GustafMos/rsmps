@@ -6,6 +6,7 @@ import { layerRowIndex } from './layerRows';
 import { paramBundle, paramBundles, paramMotion, paramSocketPorts, paramSocketType, type ParamBundle } from '../../engine/define';
 import { paletteInputPort } from './sockets';
 import { defOf } from '../../engine/group';
+import { isAdvancedParam } from '../../engine/lib/advanced';
 import { nodeViewStore } from '../store/nodeView';
 import type { AnyNodeDef, Edge, GraphDoc, InputSchema, NodeInstance, OutputSchema, ParamDef, SocketType } from '../../engine/types';
 
@@ -195,9 +196,11 @@ export function layoutNode(node: NodeInstance, def: AnyNodeDef | undefined, miss
   }
 
   if (def) {
-    const params = visibleParams(def, node.params).filter(([k]) => !(kindRow && k === 'kind'));
-    const pinnedSet = new Set(view.pinned ?? def.defaultPins ?? params.slice(0, MAX_PARAM_ROWS).map(([k]) => k));
     const wiredSet = new Set(view.wired);
+    // an advanced setting has no row on the node while the Advanced settings box is unticked, unless it is wired or pinned
+    const pinnedExplicit = new Set(view.pinned ?? def.defaultPins ?? []);
+    const params = visibleParams(def, node.params).filter(([k, p]) => !(kindRow && k === 'kind') && (node.showAdvanced || !isAdvancedParam(p) || wiredSet.has(k) || pinnedExplicit.has(k)));
+    const pinnedSet = new Set(view.pinned ?? def.defaultPins ?? params.slice(0, MAX_PARAM_ROWS).map(([k]) => k));
     const shown = params.filter(([k]) => view.expanded || pinnedSet.has(k) || wiredSet.has(k));
     const hidden = params.filter(([k]) => !shown.some(([s]) => s === k));
     // Bundle sockets (one vector wire for an X / Y / Z group) take a row of their own right above their members, but only
@@ -354,7 +357,7 @@ export function wiredIoOf(def: AnyNodeDef, nodeId: string, edges: Edge[]): strin
 /** Params currently pinned on the node body (explicit pins, else the default first rows). */
 export function effectivePins(def: AnyNodeDef, node: NodeInstance): string[] {
   const pins = nodeViewStore.get().pins[node.id];
-  return pins ?? (def.defaultPins ? [...def.defaultPins] : visibleParams(def, node.params).slice(0, MAX_PARAM_ROWS).map(([k]) => k));
+  return pins ?? (def.defaultPins ? [...def.defaultPins] : visibleParams(def, node.params).filter(([, p]) => node.showAdvanced || !isAdvancedParam(p)).slice(0, MAX_PARAM_ROWS).map(([k]) => k));
 }
 
 /** Wire count per multi input port. */

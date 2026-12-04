@@ -12,6 +12,7 @@
  * Contract: docs/ENGINE.md, Pending rules ("Group nodes", "Repeat groups", "Bake a group").
  */
 import { isInputPort, type Registry } from './define';
+import { isAdvancedParam } from './lib/advanced';
 import { SDF_RENDER_ID, SDF_SCENE_PARAMS } from './lib/sdf-scene-params';
 import { stableStringify } from './lib/stable-json';
 import {
@@ -211,6 +212,8 @@ function cleanParamDef(def: ParamDef, label: string): ParamDef {
 export function snapshotParamDef(def: ParamDef): ParamDef {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(def)) if (typeof v !== 'function' && k !== 'group') out[k] = structuredClone(v);
+  // the group heading is dropped above, so a setting that was "Advanced" by its heading keeps that as the flag
+  if (isAdvancedParam(def)) out.advanced = true;
   return out as unknown as ParamDef;
 }
 

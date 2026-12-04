@@ -1,3 +1,4 @@
+import { markAdvanced } from '../../lib/advanced';
 import { defineNode } from '../../define';
 import { isScanData, normalizeScan, scanModeOf, type ScanData } from '../../lib/scan-data';
 import { roomCoverageOf } from '../../lib/scan-room';
@@ -76,7 +77,7 @@ export default defineNode({
         { value: 'high', label: 'High' },
       ],
     },
-    refine: {
+    refine: { advanced: true,
       type: 'enum',
       default: 'auto',
       label: 'Refine cameras',
@@ -88,9 +89,10 @@ export default defineNode({
         { value: 'off', label: 'Off' },
       ],
     },
-    autoFit: { type: 'bool', default: true, label: 'Fit to view', group: 'Object', hint: 'Center the 3D scene and scale it (ignoring stray floaters) to fill the same space as the 3D Object shapes. Off = the units COLMAP chose.' },
+    autoFit: { advanced: true, type: 'bool', default: true, label: 'Fit to view', group: 'Object', hint: 'Center the 3D scene and scale it (ignoring stray floaters) to fill the same space as the 3D Object shapes. Off = the units COLMAP chose.' },
     ...SPLAT_XFORM,
     ...SPLAT_LOOK_PARAMS,
+    ...markAdvanced(SPLAT_LOOK_PARAMS, ['splatSize']),
     // trained scenes carry their sky and background as many faint splats: Gaussian Splat's 0.02 cut punched holes in them
     minOpacity: { ...SPLAT_LOOK_PARAMS.minOpacity, default: 0 },
   },

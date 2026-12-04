@@ -1,3 +1,4 @@
+import { markAdvanced } from '../../lib/advanced';
 import { defineNode } from '../../define';
 import { isScanData, normalizeScan, scanModeOf } from '../../lib/scan-data';
 import { clearSplatFrame, SPLAT_LOOK_PARAMS, SPLAT_XFORM, type SplatSceneParams } from '../../lib/splat-scene';
@@ -47,9 +48,9 @@ export default defineNode({
     scan: { type: 'json', default: null, label: 'Scan', visibleIf: () => false },
     refine: { type: 'bool', default: false, label: 'Refine cameras', group: 'Source', hint: 'Only with a 3D Scan: also correct small errors in the phone\'s saved camera positions before training. Slower; try it when the result looks doubled or soft.', visibleIf: (p) => isScanData(p.scan) },
     frames: { type: 'number', default: 80, min: 10, max: 300, step: 1, integer: true, label: 'Frames', group: 'Source', hint: 'How many frames of the clip to use. They are spread along the camera movement (a stretch where the camera stands still gives none) and the sharpest frame of each stretch is taken.' },
-    maxSide: { type: 'number', default: 1280, min: 480, max: 2560, step: 16, integer: true, label: 'Max side', group: 'Source', hint: 'Frames are made at most this many pixels on their long side before solving and training.' },
-    rangeStart: { type: 'number', default: 0, min: 0, max: 3600, step: 0.1, unit: 's', label: 'Use from', group: 'Source', hint: 'Start of the part of the clip to use.' },
-    rangeEnd: { type: 'number', default: 0, min: 0, max: 3600, step: 0.1, unit: 's', label: 'Use until', group: 'Source', hint: 'End of the part of the clip to use. 0 = to the end.' },
+    maxSide: { advanced: true, type: 'number', default: 1280, min: 480, max: 2560, step: 16, integer: true, label: 'Max side', group: 'Source', hint: 'Frames are made at most this many pixels on their long side before solving and training.' },
+    rangeStart: { advanced: true, type: 'number', default: 0, min: 0, max: 3600, step: 0.1, unit: 's', label: 'Use from', group: 'Source', hint: 'Start of the part of the clip to use.' },
+    rangeEnd: { advanced: true, type: 'number', default: 0, min: 0, max: 3600, step: 0.1, unit: 's', label: 'Use until', group: 'Source', hint: 'End of the part of the clip to use. 0 = to the end.' },
     trainQuality: {
       type: 'enum',
       default: 'normal',
@@ -62,7 +63,7 @@ export default defineNode({
         { value: 'high', label: 'High' },
       ],
     },
-    matcher: {
+    matcher: { advanced: true,
       type: 'enum',
       default: 'auto',
       label: 'Matcher',
@@ -74,7 +75,7 @@ export default defineNode({
         { value: 'exhaustive', label: 'Exhaustive' },
       ],
     },
-    solver: {
+    solver: { advanced: true,
       type: 'enum',
       default: 'auto',
       label: 'Camera solver',
@@ -86,10 +87,11 @@ export default defineNode({
         { value: 'global', label: 'Global' },
       ],
     },
-    keepPoses: { type: 'bool', default: true, label: 'Keep poses', group: 'Reconstruction', hint: 'Keep the solved cameras (in the app data folder, the last 3 frame sets) so training again with another quality skips the camera solving.' },
-    autoFit: { type: 'bool', default: true, label: 'Fit to view', group: 'Object', hint: 'Center the scene and scale it (ignoring stray floaters) to fill the same space as the 3D Object shapes. Off = the units COLMAP chose.' },
+    keepPoses: { advanced: true, type: 'bool', default: true, label: 'Keep poses', group: 'Reconstruction', hint: 'Keep the solved cameras (in the app data folder, the last 3 frame sets) so training again with another quality skips the camera solving.' },
+    autoFit: { advanced: true, type: 'bool', default: true, label: 'Fit to view', group: 'Object', hint: 'Center the scene and scale it (ignoring stray floaters) to fill the same space as the 3D Object shapes. Off = the units COLMAP chose.' },
     ...SPLAT_XFORM,
     ...SPLAT_LOOK_PARAMS,
+    ...markAdvanced(SPLAT_LOOK_PARAMS, ['splatSize', 'renderStyle']),
     // trained scenes carry their sky and background as many faint splats: Gaussian Splat's 0.02 cut punched holes in them (stage 0: 21.2 -> 24.4 dB)
     minOpacity: { ...SPLAT_LOOK_PARAMS.minOpacity, default: 0 },
   },
