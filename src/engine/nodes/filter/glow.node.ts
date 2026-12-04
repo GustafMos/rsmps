@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import type { ImageValue, NodeGpu } from '../../types';
+import { colorSources } from '../../lib/color-source';
 import { gaussianBlur } from './blur.node';
 
 const BLOCK = 16;
@@ -88,7 +89,7 @@ export default defineNode({
         { value: 'pick', label: 'One color' },
       ],
     },
-    color: { type: 'color', default: [0.35, 0.85, 1, 1], label: 'Glow color', visibleIf: (p) => p.colorFrom === 'pick' },
+    color: { type: 'color', default: [0.35, 0.85, 1, 1], label: 'Glow color', perPixel: true, visibleIf: (p) => p.colorFrom === 'pick' },
   },
   summary: (p) => {
     const what = p.from === 'shape' ? 'around the shape' : p.from === 'edges' ? 'along edges' : p.from === 'whole' ? 'whole picture' : 'automatic';
@@ -100,14 +101,15 @@ export default defineNode({
     const src = ctx.in.image;
     const from = p.from === 'shape' ? 0 : p.from === 'edges' ? 1 : p.from === 'whole' ? 2 : -1;
     const info = from < 0 ? minAlpha(ctx.gpu, src) : src; // `info` is only read when auto
-    const common = { mode: from, pick: p.colorFrom === 'pick' ? 1 : 0, tint: p.color };
+    const common = { mode: from, pick: p.colorFrom === 'pick' ? 1 : 0 };
+    const cs = colorSources(ctx, ['color']);
     const emit = ctx.gpu.pass({
       label: 'glow-emit',
       size: src,
       format: 'rgba16float',
-      textures: { src, info },
-      uniforms: { ...common, d: Math.max(1, src.unit) },
-      wgsl: /* wgsl */ `${MODE_WGSL}
+      textures: { src, info, ...cs.textures },
+      uniforms: { ...common, ...cs.uniforms, d: Math.max(1, src.unit) },
+      wgsl: cs.wgsl + /* wgsl */ `${MODE_WGSL}
 fn lumaAt(uv: vec2f, o: vec2f) -> vec2f {
   let s = textureSampleLevel(src, smp, uv + o / vec2f(textureDimensions(src)), 0.0);
   return vec2f(luma(s.rgb), s.a);
@@ -124,12 +126,12 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     let gx = (tr + 2.0 * r + br) - (tl + 2.0 * l + bl);
     let gy = (bl + 2.0 * b + br) - (tl + 2.0 * t + tr);
     let e = min(length(vec2f(length(vec2f(gx.x, gy.x)), length(vec2f(gx.y, gy.y)))) * 3.0, 3.0);
-    let c = select(unpremul(s).rgb, u.tint.rgb, u.pick > 0.5);
+    let c = select(unpremul(s).rgb, color_at(uv).rgb, u.pick > 0.5);
     k = vec4f(c * e, e);
     if (u.pick < 0.5 && s.a < 0.001) { k = vec4f(0.0, 0.0, 0.0, e); }
   } else if (u.pick > 0.5) {
     let w = select(s.a, luma(s.rgb), mode == 2);
-    k = vec4f(u.tint.rgb * w, w);
+    k = vec4f(color_at(uv).rgb * w, w);
   } else {
     k = s;
   }
