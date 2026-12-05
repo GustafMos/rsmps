@@ -1,5 +1,5 @@
 /** Pure logic of the phone page (no DOM, no network), so it can be tested. */
-import { CLOSE, QUALITY, ROOM_ALPHABET, ROOM_LEN, isClientId, isRoomCode, parseMessage, type PhoneStatus, type RoomInfo, type Signal, type ToPhone } from '../protocol';
+import { CLOSE, QUALITY, ROOM_ALPHABET, ROOM_LEN, isClientId, isRoomCode, parseMessage, type PhoneStatus, type RoomInfo, type Signal, type ToPhone } from '../shared/protocol';
 
 export const DEFAULT_TITLE = 'Share your camera live';
 export const INTRO = 'Your camera picture can be shown live on the screen here. No sound is sent. Nothing is shown until the organiser picks you, and you can stop any time.';

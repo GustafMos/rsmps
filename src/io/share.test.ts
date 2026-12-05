@@ -49,6 +49,18 @@ function graph(extra: Partial<GraphDoc> = {}): GraphDoc {
 
 const info = (id: string) => (id === 'asset-1' ? { name: 'holiday.mp4', kind: 'video' } : undefined);
 
+describe('share: crowd cameras', () => {
+  it('never carries the room, the picked phone or the sender relay', () => {
+    const g = graph({ nodes: [{ id: 'c', type: 'crowd-cameras', x: 0, y: 0, params: { session: 'abcd', pick: 'p1', relay: 'https://mine.workers.dev', show: 'grid' } }], edges: [] });
+    const { text } = shareFileText(g, registry);
+    expect(text).not.toContain('mine.workers.dev');
+    const { graph: back } = parseShareText(text, registry);
+    expect(back.nodes[0].params.relay ?? '').toBe('');
+    expect(back.nodes[0].params.session ?? '').toBe('');
+    expect(back.nodes[0].params.show).toBe('grid');
+  });
+});
+
 describe('share: file', () => {
   it('removes media, keeps the look, reports placeholders', () => {
     const { text, report } = shareFileText(graph(), registry, { assetInfo: info });

@@ -4,7 +4,7 @@
  *
  * Privacy rule that everything here follows: a phone that is still `waiting` (not approved by the operator) is NEVER drawn.
  */
-import type { PhoneStatus } from '../crowd/protocol';
+import type { PhoneStatus } from '../../crowd-relay/shared/protocol';
 
 export type CrowdShow = 'qr' | 'one' | 'grid' | 'auto';
 export type CrowdFit = 'fill' | 'fit';
@@ -19,6 +19,8 @@ export interface CrowdLook {
   fit: CrowdFit;
   /** Most phones drawn in the grid. */
   max: number;
+  /** The node's own relay address (only used to say what is missing while there is no room). */
+  relay?: string;
 }
 
 /** The part of a phone the picture decisions need. `order` grows with join time (newest = biggest). */
@@ -138,7 +140,7 @@ export function pictureSize(maxSide: number): { width: number; height: number } 
 export interface RelayChoice {
   base: string;
   /** Where the choice came from, for the inspector. */
-  from: 'node' | 'default' | 'page';
+  from: 'node' | 'page';
 }
 
 export function normalizeRelay(s: string): string {
@@ -147,18 +149,46 @@ export function normalizeRelay(s: string): string {
   return /^https?:\/\//i.test(t) ? t : `https://${t}`;
 }
 
-/** The relay to use: the node's own address, else the hosted one, else this page's own origin when it answers /api/health. null = none. */
-export function chooseRelay(opts: { param: string; defaultRelay: string; origin: string; originHasRelay: boolean }): RelayChoice | null {
+/** The relay to use: the node's own address, else this page's own origin when it answers /api/health (the dev server). null = none. There is no shared relay. */
+export function chooseRelay(opts: { param: string; origin: string; originHasRelay: boolean }): RelayChoice | null {
   const own = normalizeRelay(opts.param);
   if (own) return { base: own, from: 'node' };
-  const def = normalizeRelay(opts.defaultRelay);
-  if (def) return { base: def, from: 'default' };
   if (opts.originHasRelay && opts.origin) return { base: opts.origin.replace(/\/+$/, ''), from: 'page' };
   return null;
 }
 
-export const NO_RELAY_MESSAGE =
-  'No relay: Crowd Cameras needs a small relay service that passes the phones\' connections along. Open this app from the dev server (it has one built in) or type the address of a hosted relay under Advanced > Relay address. See crowd-relay/README.md.';
+/** Local addresses may use plain http (the dev server, a relay on the home network). */
+const isLocalHost = (h: string): boolean => h === 'localhost' || h.endsWith('.local') || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h) || h === '[::1]';
+
+/** What the person pasted, turned into a relay address (just the site part), or the reason in plain words why it cannot be one. */
+export function parseRelayAddress(input: string): { ok: true; base: string } | { ok: false; why: string } {
+  const t = input.trim();
+  if (!t) return { ok: false, why: 'Paste the address first. It ends in .workers.dev.' };
+  if (/\s/.test(t)) return { ok: false, why: 'That has spaces in it. Paste just the address, for example https://rsmps-crowd.yourname.workers.dev' };
+  let u: URL;
+  try {
+    u = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(t) ? t : `https://${t}`);
+  } catch {
+    return { ok: false, why: 'That does not look like an address. It should look like https://rsmps-crowd.yourname.workers.dev' };
+  }
+  if (u.protocol === 'http:' && !isLocalHost(u.hostname)) return { ok: false, why: 'The address starts with http://. Use https:// instead: change the start of the address.' };
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return { ok: false, why: 'The address should start with https://' };
+  if (!u.hostname.includes('.') && !isLocalHost(u.hostname)) return { ok: false, why: 'That does not look like an address. It should end in .workers.dev' };
+  return { ok: true, base: u.origin };
+}
+
+/**
+ * What a node with no room should say. 'making' = a room is being made; 'setup' = there is no relay at all, the one-time setup is needed;
+ * 'make' = the node points at an address this app does not know, so nothing is contacted until the person presses "Make a new room".
+ * `standIn`: does this page's own address answer as a relay (the dev server)? null = not asked yet.
+ */
+export function relayHint(opts: { param: string; remembered: string; origin: string; standIn: boolean | null }): 'making' | 'setup' | 'make' {
+  const own = normalizeRelay(opts.param);
+  if (!own) return opts.standIn === false ? (opts.remembered ? 'make' : 'setup') : 'making';
+  return own === normalizeRelay(opts.remembered) || (opts.origin !== '' && own === opts.origin.replace(/\/+$/, '')) ? 'making' : 'make';
+}
+
+export const NO_RELAY_MESSAGE = 'No relay yet. Follow the two setup steps in this panel: it is free and takes about a minute.';
 
 export function joinUrl(relay: string, room: string): string {
   return `${relay.replace(/\/+$/, '')}/j/${room}`;
@@ -167,8 +197,9 @@ export function joinUrl(relay: string, room: string): string {
 /* ------------------------------------------ words -------------------------------------------- */
 
 /** The line on the node: what is going on, in plain words. */
-export function summaryLine(s: { room: string; ended?: boolean; offline?: boolean; waiting: number; approved: number; live: number; norelay?: boolean }): string {
-  if (s.norelay) return 'No relay: see Advanced';
+export function summaryLine(s: { room: string; ended?: boolean; offline?: boolean; waiting: number; approved: number; live: number; norelay?: boolean; needsRoom?: boolean }): string {
+  if (!s.room && s.norelay) return 'Needs your relay: one-time setup in the inspector';
+  if (!s.room && s.needsRoom) return 'Needs a new room: select this node';
   if (!s.room) return 'making the room…';
   if (s.ended) return 'room ended: make a new one';
   if (s.offline) return 'reconnecting…';

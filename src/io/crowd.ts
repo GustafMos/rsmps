@@ -1,14 +1,14 @@
 /**
  * Crowd Cameras, operator side: makes a room on a relay, keeps the operator WebSocket, answers each audience phone's WebRTC offer
  * (receive-only), keeps one hidden <video> per phone and draws the picture the Crowd Cameras node shows.
- * The wire format is src/crowd/protocol.ts. Pure decisions (who is drawn, layout, relay choice) live in crowd-compose.ts.
+ * The wire format is crowd-relay/shared/protocol.ts. Pure decisions (who is drawn, layout, relay choice) live in crowd-compose.ts.
  *
  * Nothing here reaches the screen before the operator approves a phone: only `approved` / `live` phones are ever drawn.
  */
-import { CLOSE, DEFAULT_RELAY, parseMessage, type FromOperator, type PhoneStatus, type Signal, type ToOperator } from '../crowd/protocol';
-import { CROWD_DEFAULTS, NO_RELAY_MESSAGE, chooseRelay, drawnIds, eligible, gridCells, joinUrl, liveUnion, lookOf, pictureSize, placePicture, resolveAlias, summaryLine, type CrowdLook, type RelayChoice } from './crowd-compose';
+import { CLOSE, parseMessage, type FromOperator, type PhoneStatus, type Signal, type ToOperator } from '../../crowd-relay/shared/protocol';
+import { CROWD_DEFAULTS, NO_RELAY_MESSAGE, chooseRelay, drawnIds, eligible, gridCells, joinUrl, liveUnion, lookOf, normalizeRelay, parseRelayAddress, pictureSize, placePicture, relayHint, resolveAlias, summaryLine, type CrowdLook, type RelayChoice } from './crowd-compose';
 import { qrMatrix } from './qr';
-import { validSignal } from '../crowd/room';
+import { validSignal } from '../../crowd-relay/shared/room';
 
 export type CrowdLinkState = 'connecting' | 'open' | 'offline' | 'ended';
 
@@ -57,13 +57,22 @@ export interface CrowdApi {
   close(room: string): void;
   /** Draw the picture of a node into `canvas` (sized by the caller). Also tells the phones which of them are on screen. */
   draw(room: string, look: CrowdLook, canvas: HTMLCanvasElement | OffscreenCanvas, now: number): void;
-  /** One-line state for the node face. */
-  summary(room: string, hasRelay?: boolean): string;
-  /** The relay a node would use now (for the explanation of "No relay"). */
+  /** One-line state for the node face. `relay` is the node's own relay address (to say "needs your relay" when there is no room). */
+  summary(room: string, relay?: string): string;
+  /** What a node without a room is waiting for: 'making' (a room is being made), 'setup' (no relay at all), 'make' (an address this app does not know yet). */
+  hint(relay: string): 'making' | 'setup' | 'make';
+  /** The relay a node would use now (this page's own stand-in, or the node's address; there is no shared one). */
   pickRelay(param: string): Promise<RelayChoice | null>;
+  /** The relay address this person set up (remembered in this browser/app), or ''. */
+  remembered(): string;
+  /** Check what was typed: is it a relay that answers? On success it is remembered and returned. */
+  connectRelay(input: string): Promise<{ ok: true; base: string } | { ok: false; why: string }>;
+  /** Forget the remembered relay. */
+  forgetRelay(): void;
 }
 
 const STORE = 'rsmps.crowd.';
+const RELAY_KEY = 'rsmps.crowd.relay';
 const BACKOFF = [1000, 2000, 4000, 8000, 15000];
 const ENDED_CODES: number[] = [CLOSE.unknownRoom, CLOSE.badKey, CLOSE.roomClosed, CLOSE.kicked];
 /** Phones remembered after they left (by client id), and "came back as" links, at most. */
@@ -135,10 +144,17 @@ export class CrowdService implements CrowdApi {
 
   /* ------------------------------------------ relay + rooms ------------------------------------------ */
 
+  /** Does this page's own address answer as a relay (the dev server)? null = not asked yet. */
+  private standIn: boolean | null = null;
+
+  private origin(): string {
+    return typeof location !== 'undefined' && /^https?:$/.test(location.protocol) ? location.origin : '';
+  }
+
   async pickRelay(param: string): Promise<RelayChoice | null> {
-    const origin = typeof location !== 'undefined' && /^https?:$/.test(location.protocol) ? location.origin : '';
+    const origin = this.origin();
     let originHasRelay = false;
-    if (!param.trim() && !DEFAULT_RELAY && origin) {
+    if (!param.trim() && origin) {
       try {
         const res = await fetch('/api/health', { cache: 'no-store' });
         const j = res.ok ? ((await res.json()) as { ok?: boolean }) : null;
@@ -146,8 +162,58 @@ export class CrowdService implements CrowdApi {
       } catch {
         originHasRelay = false;
       }
+      if (this.standIn !== originHasRelay) {
+        this.standIn = originHasRelay;
+        this.notify();
+      }
     }
-    return chooseRelay({ param, defaultRelay: DEFAULT_RELAY, origin, originHasRelay });
+    return chooseRelay({ param, origin, originHasRelay });
+  }
+
+  remembered(): string {
+    try {
+      return normalizeRelay(localStorage.getItem(RELAY_KEY) ?? '');
+    } catch {
+      return '';
+    }
+  }
+
+  forgetRelay(): void {
+    try {
+      localStorage.removeItem(RELAY_KEY);
+    } catch {
+      /* private mode */
+    }
+    this.notify();
+  }
+
+  async connectRelay(input: string): Promise<{ ok: true; base: string } | { ok: false; why: string }> {
+    const a = parseRelayAddress(input);
+    if (!a.ok) return a;
+    let res: Response;
+    try {
+      res = await fetch(`${a.base}/api/health`, { cache: 'no-store' });
+    } catch {
+      return { ok: false, why: `Could not reach ${a.base}. Check the address for typos and that you are online. A new relay can take a minute to start: wait a little and press Connect again.` };
+    }
+    let j: { ok?: boolean } | null = null;
+    try {
+      j = res.ok ? ((await res.json()) as { ok?: boolean }) : null;
+    } catch {
+      j = null;
+    }
+    if (j?.ok !== true) return { ok: false, why: `${a.base} answers, but it is not your relay (it did not say it is a Crowd Cameras relay). Copy the address Cloudflare shows after Deploy.` };
+    try {
+      localStorage.setItem(RELAY_KEY, a.base);
+    } catch {
+      /* private mode: the node still keeps the address in its own Relay address */
+    }
+    this.notify();
+    return { ok: true, base: a.base };
+  }
+
+  hint(relay: string): 'making' | 'setup' | 'make' {
+    return relayHint({ param: relay, remembered: this.remembered(), origin: this.origin(), standIn: this.standIn });
   }
 
   async create(opts: { relay?: string; title?: string } = {}): Promise<string> {
@@ -205,10 +271,11 @@ export class CrowdService implements CrowdApi {
     return () => this.listeners.delete(fn);
   }
 
-  summary(room: string, hasRelay = true): string {
+  summary(room: string, relay = ''): string {
+    const h = this.hint(relay);
     const v = this.room(room);
     const count = (st: PhoneStatus) => v?.phones.filter((p) => p.status === st).length ?? 0;
-    return summaryLine({ room: v ? room : '', norelay: !hasRelay && !v, ended: v?.link === 'ended', offline: v?.link === 'offline' || v?.link === 'connecting', waiting: count('waiting'), approved: count('approved'), live: count('live') });
+    return summaryLine({ room: v ? room : '', norelay: h === 'setup' && !v, needsRoom: h === 'make' && !v, ended: v?.link === 'ended', offline: v?.link === 'offline' || v?.link === 'connecting', waiting: count('waiting'), approved: count('approved'), live: count('live') });
   }
 
   /* ------------------------------------------- operator actions ------------------------------------------- */
@@ -296,7 +363,7 @@ export class CrowdService implements CrowdApi {
       this.applyLive(r);
     }
     if (!v || ids.length === 0) {
-      this.drawJoin(ctx, w, h, v, eligible(phones).length > 0 && look.show !== 'qr');
+      this.drawJoin(ctx, w, h, v, eligible(phones).length > 0 && look.show !== 'qr', room ? undefined : look.relay ?? '');
       return;
     }
     ctx.fillStyle = '#000';
@@ -323,11 +390,20 @@ export class CrowdService implements CrowdApi {
   }
 
   /** The big join code (good on a big screen): QR on the left, the words on the right; stacked on a tall picture. */
-  private drawJoin(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, w: number, h: number, v: CrowdRoomView | null, nobody: boolean): void {
+  private drawJoin(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, w: number, h: number, v: CrowdRoomView | null, nobody: boolean, relay?: string): void {
     ctx.fillStyle = '#0b0b10';
     ctx.fillRect(0, 0, w, h);
     if (!v) {
-      this.centerText(ctx, 'Making the room…', w / 2, h / 2, Math.round(h * 0.06), '#aab');
+      const hint = relay === undefined ? 'making' : this.hint(relay);
+      if (hint === 'making') {
+        this.centerText(ctx, 'Making the room…', w / 2, h / 2, Math.round(h * 0.06), '#aab');
+      } else {
+        const big = Math.round(Math.min(h * 0.09, w * 0.06));
+        const maxW = w * 0.86;
+        this.fitText(ctx, hint === 'setup' ? 'Set up your relay first' : 'Make a new room first', w / 2, h * 0.38, maxW, big, '#fff', 'center', true);
+        this.fitText(ctx, hint === 'setup' ? '(one time, free): select this node' : 'Select this node and press Make a new room', w / 2, h * 0.38 + big * 1.4, maxW, Math.round(big * 0.7), '#cfd0ff', 'center', false);
+        this.fitText(ctx, hint === 'setup' ? 'Press Deploy to Cloudflare, then paste the address it shows' : 'This node points at a relay this app does not know yet', w / 2, h * 0.38 + big * 2.5, maxW, Math.round(big * 0.5), '#99a', 'center', false);
+      }
       return;
     }
     let m = this.qrCache.get(v.joinUrl);

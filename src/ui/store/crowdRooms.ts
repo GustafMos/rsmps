@@ -74,11 +74,16 @@ export function installCrowdRooms(app: Pick<AppCtx, 'ed' | 'io'>): () => void {
       tried.add(key);
       if (session && io.crowd.open(session)) continue;
       const policy = n.params.policy === 'all' ? 'all' : 'ask';
-      // A shared or imported project never makes a room by itself at an address somebody else typed: the panel offers "Make a new room".
-      if (String(n.params.relay ?? '').trim()) continue;
+      // A shared or imported project never makes a room by itself at an address somebody else typed: only this person's own relay
+      // (the one they set up) or this page's own stand-in (dev server) is used; the panel offers "Make a new room" for anything else.
+      const own = String(n.params.relay ?? '').trim();
+      const mine = io.crowd.remembered();
+      if (io.crowd.hint(own || mine) === 'make') continue;
       const myEpoch = epoch;
+      // the remembered address is written into the node's own, visible "Relay address" (never read behind its back)
+      const relay = own || mine;
       io.crowd
-        .create({ relay: '' })
+        .create({ relay })
         .then((room) => {
           const stillThere = myEpoch === epoch && crowdNodes(ed.state.graph.nodes).some((x) => x.id === n.id);
           owned.add(room);
@@ -88,7 +93,7 @@ export function installCrowdRooms(app: Pick<AppCtx, 'ed' | 'io'>): () => void {
           }
           io.crowd.setPolicy(room, policy);
           tried.add(`${n.id}|${room}`);
-          ed.setParams(n.id, { session: room, pick: '' });
+          ed.setParams(n.id, { session: room, pick: '', ...(relay && !own ? { relay } : {}) });
         })
         .catch(() => undefined); // the inspector panel shows the reason and a "Try again" button
     }
