@@ -6,8 +6,20 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ### Changed
 - **Crowd Cameras: you set up your own relay, once, free.** There is no shared relay any more. The first time you add a Crowd Cameras node its picture says "Set up your relay first (one time, free): select this node", and the inspector shows two steps: press **Deploy to Cloudflare** (a free Cloudflare account; wait about a minute), then paste the address it shows (ends in .workers.dev) and press **Connect**. The app checks it, remembers it for every Crowd Cameras node you add later (it is written into the node's visible **Relay address**), and makes the room. **Change relay** redoes it. Projects you share never carry your relay or room. The relay's folder (`crowd-relay/`) is now fully self-contained so the button can deploy it. `npm run dev` still has a built-in relay that needs no setup.
+## [0.74.1] - 2026-12-05
 
 ### Added
+- **Screen Capture node.** Brings your screen or one app window in as a live picture. **URL / Stream** also plays live .m3u8 streams.
+
+### Changed
+- **Go live sends the Output.** The stream always shows your Output, never the node you are looking at. The viewer is your private preview while you are live: click any node to look at it, and nothing goes on air. A small red **ON AIR** badge in the viewer tells you whether you are looking at the picture that is on air. (If the viewer is not showing the Output, the app draws the Output a second time in the background for the stream, so a heavy project works a bit harder.)
+
+## [0.74.0] - 2026-12-05
+
+### Added
+- **Go live to several places at once.** In Go live, press **+ Add another place** to stream to Twitch, YouTube, TikTok and any other RTMP address at the same time (up to 4). TikTok gets a vertical picture cut from the middle; each place shows whether it is live, and one failing does not stop the others. TikTok gives its Server URL and Stream key in LIVE Producer to accounts that can stream that way.
+- **Live mode for streaming.** On by default in Go live: time keeps running instead of looping, so animations carry on.
+- **Microphone in the stream.** Pick a microphone in Go live: your voice goes into the stream only, so there is no echo.
 - **Games saved to a file open as games again.** A game saved with File > Save (or shared as a file or link) now opens with its Play button when you open it, so a game from a friend or a tutorial can be played. Ordinary projects are unchanged and old files open as before.
 - **Animal Pose node (cats, dogs and other four-legged animals).** Wire a video, camera or photo in and it finds each animal and draws its skeleton: eyes, nose, neck, tail root and every leg down to the paws. The **Animals** output works with all the region nodes (Region Overlay, Trails, Crop, Track...). **Animals** picks cats only, dogs only or all four-legged animals. The skeleton model is our own, trained on the AP-10K photo set (CC BY 4.0) on top of DINOv2 (Apache-2.0); the training script is in `scripts/animal-pose/`. Runs on your device; nothing is uploaded.
 - **Cape and Cloth nodes.** **Cape** puts a cape on a 3D Character: press **Add a cape** on the character and the cape hangs from the shoulders, moves with the body and flutters in the wind, without going through the body, legs or arms (**Cape picture**, **Length**, **Width**, **Fabric**, **Wind**, **Gusts**, **Quality**). **Cloth** drops a square sheet that drapes over a ball (straight away, nothing to wire), over any 3D Models you wire into **Drape over**, or hangs as a curtain or tent (**Hold by**). Both work with **Put in a 3D Scene**. New templates: **Flag in the wind** and **Caped hero**. A 3D Character's 3D Model now also carries its body shape for nodes like these. See [docs/CLOTH.md](docs/CLOTH.md).
@@ -40,6 +52,7 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 - **Room scans match every pair of photos** (up to 300) so turning all the way round closes the loop; object scans are unchanged.
 
 ### Fixed
+- **Streams had no sound** when audio was not turned on before pressing Go live. Go live now turns sound on by itself, and sound that starts later still joins the stream.
 - **Smoother video playback.** Playing a video no longer stutters at a few pictures a second while the timecode runs on: the video reader decoded the next frame before the one on screen and then had to jump back and decode again, nearly every frame. Videos the browser plays itself (some phone formats) no longer jump back and forth while playing, and a frame is no longer shown one frame late.
 
 ## [0.73.0] - 2026-12-02

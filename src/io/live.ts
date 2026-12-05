@@ -20,8 +20,9 @@ import { DEFAULT_TURNS, FIRST_FRAME_MS, GRAB_FRAME_MS, MAIN_DWELL_MS, ONE_AT_A_T
 import { CameraLog, constraintsText, errorText } from './camera-log';
 import pkg from '../../package.json';
 import { pictureSize } from './crowd-compose';
+import { SCREEN_LIVE_ONLY, SCREEN_NOT_CHOSEN, SCREEN_STOPPED } from '../engine/lib/live-source';
 
-type UrlMode = 'auto' | 'image' | 'mjpeg' | 'video';
+type UrlMode = 'auto' | 'image' | 'mjpeg' | 'video' | 'hls';
 export type LiveRequest = LiveSource & { freeze?: boolean };
 
 /** What the phone link offers `LiveSources` (see phone.ts). */
@@ -36,6 +37,12 @@ export interface CrowdProvider {
   open(room: string): boolean;
   room(room: string): unknown;
   draw(room: string, look: import('./crowd-compose').CrowdLook, canvas: HTMLCanvasElement, now: number): void;
+}
+
+/** What Screen Capture offers `LiveSources` (see screen-capture.ts): the kept capture of an id, and a way to ask it for a frame rate. */
+export interface ScreenProvider {
+  source(id: string): { video: HTMLVideoElement; state: 'live' | 'stopped' } | null;
+  tune(id: string, frameRate: number | undefined, cap?: number): void;
 }
 
 export const CROWD_MESSAGE = 'The Crowd Cameras room is not open in this page. Select the Crowd Cameras node to make a room.';
@@ -94,17 +101,22 @@ export const IDLE_CLOSE_MS = 5000;
 export function sourceKey(s: LiveRequest): string {
   if (s.kind === 'phone') return `phone|${s.session}`;
   if (s.kind === 'crowd') return `crowd|${s.room}|${s.show}|${s.pick}|${s.every}|${s.fit}|${s.max ?? 0}|${s.room ? '' : (s.relay ?? '')}`;
+  if (s.kind === 'screen') return `screen|${s.id}`;
   if (s.kind === 'camera') return `camera|${s.deviceId}|${s.width ?? 0}x${s.height ?? 0}|${s.facing ?? ''}`;
   return `url|${s.url}|${s.mode ?? 'auto'}|${s.mode === 'image' ? (s.refresh ?? 0) : 0}`;
 }
 
+/** A live HLS playlist: the path ends in .m3u8 (a query string or #fragment may follow). */
+const HLS_EXT = /\.m3u8(\?|#|$)/i;
 const VIDEO_EXT = /\.(mp4|m4v|webm|mov|ogv|ogg)(\?|#|$)/i;
 
 /** How to read a URL: a video element for video files, otherwise an <img> (it also plays MJPEG natively). */
-export function classifyUrl(url: string, mode: UrlMode | undefined): 'image' | 'mjpeg' | 'video' {
+export function classifyUrl(url: string, mode: UrlMode | undefined): 'image' | 'mjpeg' | 'video' | 'hls' {
+  if (mode === 'hls') return 'hls';
   if (mode === 'video') return 'video';
   if (mode === 'image') return 'image';
   if (mode === 'mjpeg') return 'mjpeg';
+  if (HLS_EXT.test(url)) return 'hls';
   return VIDEO_EXT.test(url) ? 'video' : 'mjpeg'; // 'auto': an <img> handles stills and MJPEG alike
 }
 
@@ -131,6 +143,34 @@ export function hostOf(url: string): string {
 
 export function corsMessage(url: string): string {
   return `The server at ${hostOf(url)} does not allow other sites to read its picture (CORS). It must send an "Access-Control-Allow-Origin" header (a phone camera app often has a setting for this).`;
+}
+
+const WEB_PAGE_SITES: Array<[RegExp, string]> = [
+  [/(^|\.)twitch\.tv$/, 'Twitch'],
+  [/(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/, 'YouTube'],
+  [/(^|\.)kick\.com$/, 'Kick'],
+  [/(^|\.)(facebook\.com|fb\.watch)$/, 'Facebook'],
+  [/(^|\.)instagram\.com$/, 'Instagram'],
+  [/(^|\.)tiktok\.com$/, 'TikTok'],
+];
+
+/** Links that can never work as a picture source (a streaming site's web page, rtsp:// or rtmp://): a plain-words reason, else null. */
+export function unsupportedUrlMessage(url: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(url.trim());
+  } catch {
+    return null;
+  }
+  if (u.protocol === 'rtsp:' || u.protocol === 'rtmp:') {
+    return `Browsers cannot open ${u.protocol}// addresses (or ${u.protocol === 'rtsp:' ? 'rtmp' : 'rtsp'}://). Many IP cameras also offer an MJPEG or snapshot address in their settings: use that, or a converter that turns RTSP into a .m3u8 live stream.`;
+  }
+  const host = u.hostname.toLowerCase();
+  const site = WEB_PAGE_SITES.find(([re]) => re.test(host));
+  if (site) {
+    return `This is a web page, not a stream address. ${site[1]} does not give out a direct stream address that other apps may read. To show it, play it in a browser window and use the Screen Capture node on that window.`;
+  }
+  return null;
 }
 
 /** Why an <img>/<video> failed to load, in plain words. */
@@ -180,6 +220,8 @@ export const CAMERA_BLOCKED = 'Camera permission was denied. Select the Webcam n
 
 interface Entry {
   key: string;
+  /** Stops what a source runs on its own (an hls.js player). */
+  dispose?: () => void;
   req: LiveRequest;
   el: HTMLVideoElement | HTMLImageElement;
   phoneVersion: number;
@@ -247,6 +289,8 @@ export class LiveSources {
   phone: PhoneProvider | null = null;
   /** Set by createIo: the Crowd Cameras service. */
   crowd: CrowdProvider | null = null;
+  /** Set by createIo: the kept screen captures. */
+  screen: ScreenProvider | null = null;
   private crowdCanvases = new Map<string, HTMLCanvasElement>();
   /**
    * Set when the camera was refused. While set, cameras are not opened again on their own: every retry would be another
@@ -341,6 +385,10 @@ export class LiveSources {
     // taking turns and not the open camera right now: the picture it gave last (none before its first visit)
     if (req.kind === 'camera' && e.turn && e.turnIdle) return e.held;
     if (req.kind === 'crowd') return this.crowdFrame(e, req, maxSide);
+    if (req.kind === 'screen') {
+      const live = await this.screenFrame(e, req, maxSide);
+      return hold?.held ? ((await this.snapshot(e, maxSide, hold.at)) ?? live) : live;
+    }
     if (req.kind === 'phone') {
       const live = await this.phoneFrame(e, req.session, maxSide, !!req.freeze);
       return hold?.held ? ((await this.snapshot(e, maxSide, hold.at)) ?? live) : live;
@@ -396,6 +444,10 @@ export class LiveSources {
 
   private pictureOf(e: Entry): CanvasImageSource | null {
     if (e.req.kind === 'crowd') return this.crowdCanvases.get(e.key) ?? null;
+    if (e.req.kind === 'screen') {
+      const v = this.screen?.source(e.req.id);
+      return v && v.state === 'live' && v.video.readyState >= 2 && v.video.videoWidth > 0 && v.video.videoHeight > 0 ? v.video : null;
+    }
     if (e.req.kind === 'phone') {
       const src = this.phone?.source(e.req.session) ?? null;
       if (!src) return null;
@@ -572,7 +624,7 @@ export class LiveSources {
 
   private open(key: string, req: LiveRequest): Entry {
     const base = { key, req, phoneVersion: -1, stream: null, track: null, caps: null, initial: {}, texture: null, frame: null, error: null, lastUsed: performance.now(), fresh: true, lastTime: -1, uploadedBucket: '', heldAt: null, heldTexture: null, held: null, refreshTimer: null, rvfc: 0, closed: false, seq: ++this.seqCounter, opened: false, deviceId: '', mutedAt: 0, lastFrameAt: performance.now(), lastSeenTime: -1, stalledAt: 0, trackEnded: false, recStage: 0, recAt: 0, restarting: false, reduced: null, original: null, turn: false, turnIdle: false, turns: (req.kind === 'camera' && req.turns) || DEFAULT_TURNS, maxSide: 0, lastGoodAt: 0, backoffUntil: 0, fails: 0, asked: false, failWhy: '', failDetail: '' } as const;
-    if (req.kind === 'phone' || req.kind === 'crowd') {
+    if (req.kind === 'phone' || req.kind === 'crowd' || req.kind === 'screen') {
       const e: Entry = { ...base, el: document.createElement('video'), isVideo: false, ready: Promise.resolve() };
       return e;
     }
@@ -584,7 +636,10 @@ export class LiveSources {
       e.ready = this.openCamera(e, video, req);
       return e;
     }
+    const bad = unsupportedUrlMessage(req.url);
+    if (bad) return { ...base, el: document.createElement('img'), isVideo: false, ready: Promise.resolve(), error: new Error(bad) };
     const type = classifyUrl(req.url, req.mode);
+    if (type === 'hls') return this.openHls(base, req);
     if (type === 'video') {
       const video = document.createElement('video');
       video.crossOrigin = 'anonymous';
@@ -645,6 +700,85 @@ export class LiveSources {
     video.muted = true;
     video.playsInline = true;
     return video;
+  }
+
+  /** A live HLS stream (.m3u8): native where the browser plays it (Safari, iOS), otherwise hls.js, loaded only now. Muted, at the live edge. */
+  private openHls(base: Omit<Entry, 'el' | 'isVideo' | 'ready'>, req: Extract<LiveRequest, { kind: 'url' }>): Entry {
+    const video = document.createElement('video');
+    video.crossOrigin = 'anonymous';
+    video.muted = true;
+    video.playsInline = true;
+    const e: Entry = { ...base, el: video, isVideo: true, ready: Promise.resolve() };
+    const fail = () => {
+      e.error = new Error(loadFailureMessage(req.url, location.protocol, location.origin));
+    };
+    e.ready = new Promise<void>((resolve) => {
+      let done = false;
+      const started = () => {
+        if (done) return;
+        done = true;
+        void video.play().catch(() => undefined);
+        this.watchFrames(e, video);
+        resolve();
+      };
+      video.onloadeddata = started;
+      if (video.canPlayType('application/vnd.apple.mpegurl')) {
+        video.onerror = () => {
+          fail();
+          resolve();
+        };
+        video.src = req.url;
+        return;
+      }
+      void import('hls.js')
+        .then(({ default: Hls }) => {
+          if (e.closed) return;
+          if (!Hls.isSupported()) {
+            e.error = new Error('This browser cannot play live streams (.m3u8).');
+            resolve();
+            return;
+          }
+          const hls = new Hls({ lowLatencyMode: true, liveDurationInfinity: true });
+          let tries = 0;
+          let timer: ReturnType<typeof setTimeout> | null = null;
+          e.dispose = () => {
+            if (timer) clearTimeout(timer);
+            hls.destroy();
+          };
+          const later = (fn: () => void) => {
+            // back-off: 1 s, 2 s, 4 s … up to 15 s between tries
+            const ms = Math.min(15000, 1000 * 2 ** Math.min(tries++, 4));
+            if (timer) clearTimeout(timer);
+            timer = setTimeout(() => {
+              if (!e.closed) fn();
+            }, ms);
+          };
+          hls.on(Hls.Events.FRAG_LOADED, () => {
+            tries = 0;
+            e.error = null;
+          });
+          hls.on(Hls.Events.ERROR, (_ev, data) => {
+            if (e.closed || !data.fatal) return;
+            if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+              later(() => hls.recoverMediaError());
+            } else if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+              if (!done) fail(); // never started: say why, and keep trying in the background
+              if (!done) resolve();
+              later(() => hls.startLoad());
+            } else {
+              fail();
+              resolve();
+            }
+          });
+          hls.loadSource(req.url);
+          hls.attachMedia(video);
+        })
+        .catch(() => {
+          e.error = new Error('The live stream player could not be loaded. Check your connection and try again.');
+          resolve();
+        });
+    });
+    return e;
   }
 
   private async gum(video: MediaTrackConstraints | boolean): Promise<MediaStream> {
@@ -1674,6 +1808,23 @@ export class LiveSources {
     return e.frame;
   }
 
+  /** The kept screen capture, uploaded like a camera frame. Throws a sentence while there is nothing to show. */
+  private async screenFrame(e: Entry, req: Extract<LiveRequest, { kind: 'screen' }>, maxSide: number): Promise<LiveFrame | null> {
+    if (!this.screen) throw new Error(SCREEN_LIVE_ONLY);
+    const src = this.screen.source(req.id);
+    // a capture id that is saved in the project but not open in this session: the page cannot start it by itself
+    if (!src) throw new Error(`${SCREEN_NOT_CHOSEN} After a restart RSMPS must ask again.`);
+    if (src.state === 'stopped') throw new Error(SCREEN_STOPPED);
+    this.screen.tune(req.id, req.frameRate, req.capRate);
+    if (req.freeze && e.frame) return e.frame;
+    if (src.video.readyState < 2 || !src.video.videoWidth) return e.frame; // the first picture is on its way
+    // the entry reads the kept video like any other video (the playhead says when there is a new picture)
+    if (e.el !== src.video) e.fresh = true;
+    e.el = src.video;
+    e.isVideo = true;
+    return this.upload(e, maxSide);
+  }
+
   /** The phone's video (WebRTC) or its latest JPEG frame, uploaded like the camera path. */
   private async phoneFrame(e: Entry, token: string, maxSide: number, freeze: boolean): Promise<LiveFrame | null> {
     const src = this.phone?.source(token) ?? null;
@@ -1721,8 +1872,11 @@ export class LiveSources {
     e.closed = true;
     this.entries.delete(e.key);
     if (e.refreshTimer) clearInterval(e.refreshTimer);
+    e.dispose?.();
     e.stream?.getTracks().forEach((t) => t.stop());
-    if (e.el instanceof HTMLVideoElement) {
+    if (e.req.kind === 'screen') {
+      /* the capture belongs to the page and outlives this entry: its video and stream are not touched */
+    } else if (e.el instanceof HTMLVideoElement) {
       e.el.pause();
       e.el.srcObject = null;
       e.el.removeAttribute('src');

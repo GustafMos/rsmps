@@ -129,6 +129,14 @@ export interface Player {
    * the primary selected node and the project is paused.
    */
   setView(view: { graph: GraphDoc; node: string | null; port?: string; item: number; itemCount: number; activeOutput?: string | null; selection?: readonly string[] }): void;
+  /**
+   * Program feed: while on, the active Output is also drawn into a canvas of its own, whatever the viewer shows (a private preview).
+   * Streaming and the Output window take their picture from `programCanvas()`. Costs one extra render of the Output per frame when the
+   * viewer shows something else.
+   */
+  setProgramFeed(on: boolean): void;
+  /** The program canvas while the feed is on, else null. */
+  programCanvas(): HTMLCanvasElement | null;
   play(): void;
   pause(): void;
   toggle(): void;
@@ -861,6 +869,8 @@ export interface Io {
   sensors?: DeviceSensorsApi;
   /** Record a live picture input into a clip in the Media library (the Record button on Webcam, Phone Camera and URL / Stream). */
   liveRecorder: LiveRecordApi;
+  /** Screen Capture: the kept captures of screens, windows and tabs (see screen-capture.ts). Absent on implementations without a browser. */
+  screen?: import('./screen-capture').ScreenCaptures;
   /** The World AR view (WebXR on an Android phone; experimental). Absent on implementations without a browser. See world-ar/controller.ts. */
   worldAr?: import('./world-ar/controller').WorldArApi;
   /** Live input as a take: what the Recorder node needs to record the sources and render the effects afterwards. */

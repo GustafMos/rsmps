@@ -18,6 +18,7 @@ import { driveWires } from '../../engine/lib/physics/wiring';
 import { PIVOT_KEYS, pivotChangePatch } from '../../engine/lib/gen-3d';
 import { drivenParams } from '../lib/xform3d';
 import { cutWater, dropIntoWater, putInWater, setSinks, takeOutOfWater } from '../../engine/lib/water-setup';
+import { putInLiquid, takeOutOfLiquid, type LiquidMode } from '../../engine/lib/liquid-setup';
 import { addObjectTo, physicsOf, makePhysical, matchArFloor, wireArCamera, removeBodyAt, removeBodyOf, startHere, tidyWiring, updateBody } from '../../engine/lib/physics/objects';
 import type { BodySpec } from '../../engine/lib/physics/types';
 import { createStore, type Store } from './createStore';
@@ -1405,6 +1406,29 @@ export class Editor {
     } catch (err) {
       this.toast(err instanceof Error ? err.message : 'Could not drop that into the water.', 'error');
     }
+  }
+
+  /**
+   * "Put in liquid" on a 3D object, ONE undo step: 'floats' / 'sinks' make a floating thing in a Liquid 3D and wire its Motion into the object,
+   * 'around' wires the object's 3D Model into the liquid's Things in the liquid, 'off' takes it out. `liquidId` picks which Liquid 3D (none: the only
+   * one, or a new one is added). Returns the Liquid 3D's id (null for 'off' or on an error).
+   */
+  setObjectLiquid(objId: string, mode: 'off' | LiquidMode, liquidId: string | null = null): string | null {
+    let id: string | null = null;
+    let notes: string[] = [];
+    try {
+      this.editLevel((g) => {
+        if (mode === 'off') return takeOutOfLiquid(g, objId);
+        const r = putInLiquid(g, this.registry, objId, mode, liquidId);
+        id = r.liquidId;
+        notes = r.notes;
+        return r.graph;
+      });
+      if (notes.length) this.toast(notes.join(' '), 'ok');
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not put that in the liquid.', 'error');
+    }
+    return id;
   }
 
   /** "Put in water" on one 3D Object, ONE undo step: adds a Water Surface when the level has none, then wires it exactly like the tick list. */

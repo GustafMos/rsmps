@@ -19,6 +19,7 @@ import {
 import { modelerWorldMatrix, type ModelerParams } from '../../engine/nodes/generate/modeler-3d.node';
 import { trackPointer } from '../lib/drag';
 import { cameraOf } from '../lib/xform3d';
+import { effectiveCamera, useOrbitCam } from './orbitStore';
 import { useApp, useEd } from '../store/context';
 import { onKeyOpRequest, type KeyOpKind } from './gizmoBus';
 import { angleStep, dragMove, lensOf, projectPoint, screenAngle, type Lens } from './gizmoMath';
@@ -184,7 +185,9 @@ export function ModelerOverlay({ nodeId, def, stage, width, height }: { nodeId: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [camFrom, graph]);
   const camPending = !!camEdge && cam?.edge !== camFrom;
-  const lens: Lens | null = useMemo(() => (camPending ? null : lensOf(cameraOf(params, camEdge ? (cam?.value ?? null) : null, width, height), width, height)), [params, cam, camEdge, camPending, width, height]);
+  // Orbit view: the picture is drawn with the work camera, so points, edges and picks use it too
+  const orbitCam = useOrbitCam();
+  const lens: Lens | null = useMemo(() => (camPending ? null : lensOf(effectiveCamera(cameraOf(params, camEdge ? (cam?.value ?? null) : null, width, height), orbitCam), width, height)), [params, cam, camEdge, camPending, width, height, orbitCam]);
   const M = useMemo(() => modelerWorldMatrix(params as unknown as ModelerParams, 0), [params]);
 
   const view = useMemo(() => {

@@ -283,13 +283,21 @@ export function parseExportFinish(raw: unknown): ExportFinishReply {
 
 /* ---------------------------------------------- go live ----------------------------------------------- */
 
-export interface LiveStartRequest {
-  /** 'twitch' | 'youtube' | 'custom'. */
+/** One place to stream to. */
+export interface LiveDestinationRequest {
+  /** 'twitch' | 'youtube' | 'tiktok' | 'custom'. */
   service: string;
   /** The stream key (a known service), or the last part of a custom address. Never stored by the app unless the user asks. */
   key: string;
-  /** Custom only: rtmp:// or rtmps:// address. */
+  /** TikTok and custom: rtmp:// or rtmps:// address. */
   url?: string;
+  /** 'same' = the picture as it is; 'vertical' = a 9:16 picture cut from its middle. */
+  shape?: 'same' | 'vertical';
+}
+
+export interface LiveStartRequest {
+  /** Where to send it, up to 4. One FFmpeg encodes once per shape. */
+  destinations: LiveDestinationRequest[];
   width: number;
   height: number;
   fps: number;
@@ -311,6 +319,8 @@ export interface LiveStatus {
   /** 1 = keeping up; below 1 the computer or the connection is too slow. */
   speed: number;
   error: string | null;
+  /** How each place is doing (no keys in it). */
+  destinations: { label: string; ok: boolean; error: string | null }[];
 }
 
 export interface LiveInfo {
@@ -325,7 +335,7 @@ export interface LiveInfo {
 function parseLiveStatus(v: unknown): LiveStatus | null {
   if (!v || typeof v !== 'object') return null;
   const o = obj(v);
-  return { id: str(o.id), live: o.live === true, seconds: num(o.seconds), wallSeconds: num(o.wallSeconds), fps: num(o.fps), kbps: num(o.kbps), speed: num(o.speed), error: typeof o.error === 'string' ? o.error : null };
+  return { id: str(o.id), live: o.live === true, seconds: num(o.seconds), wallSeconds: num(o.wallSeconds), fps: num(o.fps), kbps: num(o.kbps), speed: num(o.speed), error: typeof o.error === 'string' ? o.error : null, destinations: Array.isArray(o.destinations) ? o.destinations.map((d) => ({ label: str(obj(d).label), ok: obj(d).ok !== false, error: typeof obj(d).error === 'string' ? (obj(d).error as string) : null })) : [] };
 }
 
 export function parseLiveInfo(v: unknown): LiveInfo {

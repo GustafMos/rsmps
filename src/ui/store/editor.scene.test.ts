@@ -56,6 +56,20 @@ describe('Put in a 3D Scene', () => {
     expect(ed.level.edges).toHaveLength(2);
   });
 
+  it('works for a Liquid 3D: its 3D Model goes into the scene and the picture moves over', () => {
+    const ed = setup({
+      nodes: [
+        { id: 'l', type: 'liquid-3d', x: 0, y: 0, params: {} },
+        { id: 'out', type: 'image-out', x: 400, y: 0, params: {} },
+      ],
+      edges: [{ id: 'e1', from: { node: 'l', port: 'image' }, to: { node: 'out', port: 'image' } }],
+    });
+    const id = ed.putInScene('l')!;
+    expect(id).toBeTruthy();
+    expect(has(ed.level, 'l', 'model', id, 'models')).toBe(true);
+    expect(has(ed.level, id, 'image', 'out', 'image')).toBe(true);
+  });
+
   it('a second model joins the scene that is already there, and pressing it again changes nothing', () => {
     const ed = setup({
       nodes: [

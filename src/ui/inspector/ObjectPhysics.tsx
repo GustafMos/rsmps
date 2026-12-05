@@ -2,6 +2,7 @@ import { MOTION_PORT } from '../../engine/define';
 import { canBePhysical, colliderFor, objectArTodo, physicsOf } from '../../engine/lib/physics/objects';
 import { normalizeBodies } from '../../engine/lib/physics/sim';
 import { waterNodes, waterOf } from '../../engine/lib/water-setup';
+import { liquidOf } from '../../engine/lib/liquid-setup';
 import type { BodyShape } from '../../engine/lib/physics/types';
 import type { NodeInstance } from '../../engine/types';
 import { NumberField } from '../components/NumberField';
@@ -32,6 +33,7 @@ export function ObjectPhysics({ node }: { node: NodeInstance }) {
   if (!canBePhysical(node, ed.registry)) return null;
   const have = physicsOf(level, node.id);
   const body = have ? normalizeBodies(have.phys.params.bodies)[have.index] : undefined;
+  const inLiquid = !have && liquidOf(level, node.id)?.mode !== undefined && liquidOf(level, node.id)!.mode !== 'around';
   const otherDriver = !have && level.edges.some((e) => e.to.node === node.id && e.to.port === MOTION_PORT);
   const mode = !have || !body ? 'off' : body.kind === 'fixed' ? 'fixed' : 'falls';
   const pick = (m: 'off' | 'falls' | 'fixed') => {
@@ -99,8 +101,9 @@ export function ObjectPhysics({ node }: { node: NodeInstance }) {
           </select>
         </label>
       )}
-      {otherDriver && <p className="rs-insp__hint">Another node already drives this object's Motion, so physics cannot move it. Disconnect that wire first.</p>}
-      {!have && !otherDriver && <p className="rs-insp__hint">Choose Falls to let it fall and land on a floor, or Stays put so that other things hit it. Everything is set up for you.</p>}
+      {inLiquid && <p className="rs-insp__hint">A liquid moves this object now (see Put in liquid below). Choose Not in liquid there to use Physics instead.</p>}
+      {otherDriver && !inLiquid && <p className="rs-insp__hint">Another node already drives this object's Motion, so physics cannot move it. Disconnect that wire first.</p>}
+      {!have && !otherDriver && !inLiquid && <p className="rs-insp__hint">Choose Falls to let it fall and land on a floor, or Stays put so that other things hit it. Everything is set up for you.</p>}
       {have && body && (
         <>
           <p className="rs-insp__hint">

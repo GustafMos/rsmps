@@ -167,6 +167,26 @@ export interface ModelPart {
    * Surface) gives each copy ONE variant, picked at random. No number on any part = the whole model is one object.
    */
   variant?: number;
+  /**
+   * Optional lighter copies of `mesh` (same look, fewer triangles), ordered from the heavier to the lightest: `lod[0]` is about a third
+   * of the triangles, `lod[1]` about a tenth. Same model space, bounds roughly the same, same material and placement. A node that
+   * places many copies (Scatter on Terrain) may draw a far-away copy with one of them and then leaves `lod` off its output parts.
+   * A node that changes `mesh` itself must not carry `lod` over (it would no longer match).
+   */
+  lod?: ParsedModel[];
+  /**
+   * A Liquid 3D's liquid, carried as particles (the part's `mesh` is empty: there are no triangles). The 3D Scene draws it with the liquid
+   * renderer, hidden behind models in front of it. `matrix` is its placement (only the move is used). Every other node ignores such a part.
+   */
+  liquid?: {
+    /** Particle centres, x y z interleaved, in the liquid's own space (never mutate). */
+    positions: Float32Array;
+    /** Particle spacing at rest. */
+    spacing: number;
+    look: import('./lib/liquid/render').LiquidLook;
+    /** Box the liquid lives in (model space), for framing a built-in camera. */
+    box: { min: [number, number, number]; max: [number, number, number] };
+  };
 }
 
 /** The shape of a posed character's body (see `ModelPart.body`). "Left" and "right" are the character's own. */
@@ -1105,9 +1125,11 @@ export interface CameraControls {
 /** A live picture source for `Host.liveFrame`. */
 export type LiveSource =
   | { kind: 'camera'; deviceId: string; width?: number; height?: number; facing?: 'user' | 'environment'; controls?: CameraControls; turns?: { clash: 'turns' | 'always' | 'stop'; role: 'auto' | 'main' | 'visited'; every: number; settle: number } }
-  | { kind: 'url'; url: string; mode?: 'auto' | 'image' | 'mjpeg' | 'video'; refresh?: number }
+  | { kind: 'url'; url: string; mode?: 'auto' | 'image' | 'mjpeg' | 'video' | 'hls'; refresh?: number }
   /** A phone streaming its camera through the LAN phone link (QR code). `session` is the pairing token. */
   | { kind: 'phone'; session: string }
+  /** A screen, window or tab the user chose with Screen Capture. `id` names the kept stream (the node's `captureId`); the rest is asked of the stream, not part of its identity. */
+  | { kind: 'screen'; id: string; frameRate?: number; capRate?: number; cursor?: 'always' | 'never' }
   /** Crowd Cameras: the picture made from the audience phones of a room (see io/crowd.ts). `pick` = phone id for show 'one'; `max` = most phones in the grid. */
   | { kind: 'crowd'; room: string; show: 'qr' | 'one' | 'grid' | 'auto'; pick: string; every: number; fit: 'fill' | 'fit'; max?: number; relay?: string };
 

@@ -18,6 +18,10 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { startSupportPrompt, startUpdateCheck } from './updateNotice';
 import { NoWebGpu } from './responsive/NoWebGpu';
 import { sdfViewFallback } from './lib/sdf-view';
+import { orbitStore, turnOrbit } from './viewer/orbitStore';
+import { readGoingOut } from './viewer/goingOut';
+import { getLive } from './store/live';
+import { withWorkCamera } from './viewer/orbitView';
 
 /** A param edit whose render never finished last time (page reloaded within seconds): offer to revert it. */
 function offerRecovery(ed: Editor): void {
@@ -62,13 +66,25 @@ export function Root() {
         let lastActive: string | null | undefined;
         let lastPaused: boolean | null = null;
         let lastSel: readonly string[] | null = null;
+        let lastOrbit: unknown = null;
+        let lastOut: unknown = null;
+        const live = getLive({ io, ed });
         let lastSaved: GraphDoc | null = null;
         let lastThumb = Date.now();
         const sync = () => {
           const s = ed.state;
           const active = resolveActiveOutput(s, io.registry);
           const paused = safetyStore.get().paused;
-          if (s.graph === lastGraph && s.viewedNodeId === lastView && s.item === lastItem && active === lastActive && paused === lastPaused && s.selection === lastSel) return;
+          let orbit = orbitStore.get();
+          const out = readGoingOut(live);
+          // the picture is going out (Output window, stream, recording): Orbit view is not allowed, the audience sees the scene camera
+          if (out && orbit.on) {
+            turnOrbit(false);
+            orbit = orbitStore.get();
+          }
+          if (s.graph === lastGraph && s.viewedNodeId === lastView && s.item === lastItem && active === lastActive && paused === lastPaused && s.selection === lastSel && orbit === lastOrbit && out === lastOut) return;
+          lastOrbit = orbit;
+          lastOut = out;
           lastSel = s.selection;
           lastActive = active;
           lastPaused = paused;
@@ -78,7 +94,10 @@ export function Root() {
           lastGraph = s.graph;
           lastView = s.viewedNodeId;
           lastItem = s.item;
-          pushView(io.player, { graph: s.graph, node: sdfViewFallback(s.graph, s.viewedNodeId, io.registry) ?? s.viewedNodeId, item: s.item, itemCount: batchCount(s.graph, io.registry), activeOutput: active, selection: s.selection }, paused);
+          const shown = sdfViewFallback(s.graph, s.viewedNodeId, io.registry) ?? s.viewedNodeId;
+          // Orbit view: the PLAYER'S copy of the graph looks through the work camera; the document, export and saved file keep the real one
+          const forPlayer = orbit.on && !out ? withWorkCamera(s.graph, shown, orbit.cam, io.registry) : s.graph;
+          pushView(io.player, { graph: forPlayer, node: shown, item: s.item, itemCount: batchCount(s.graph, io.registry), activeOutput: active, selection: s.selection }, paused);
           void graphChanged;
           if (edited && s.activeProject && !s.switching) {
             if (ed.skipSave) ed.skipSave = false;
@@ -95,6 +114,8 @@ export function Root() {
         };
         const unsub = ed.store.subscribe(sync);
         const unsubSafety = safetyStore.subscribe(sync);
+        const unsubOrbit = orbitStore.subscribe(sync);
+        const unsubOut = [live.output.store, live.stream.store, live.recorder.store].map((st) => st.subscribe(sync));
         const unreg = io.registry.subscribe(() => {
           lastGraph = null; // plugin installed/removed: re-evaluate
           sync();
@@ -106,7 +127,7 @@ export function Root() {
 
         const app: AppCtx = { io, ed, playerStore, graphCtl };
         // Screenshot / QA scripts (scripts/screenshots) drive the editor through this handle; present only in dev and in a build made with VITE_RSMPS_QA=1.
-        if (import.meta.env.DEV || import.meta.env.VITE_RSMPS_QA) (window as unknown as { __rsmps?: unknown }).__rsmps = { io, ed, playerStore, graphCtl, graph: graphModule };
+        if (import.meta.env.DEV || import.meta.env.VITE_RSMPS_QA) (window as unknown as { __rsmps?: unknown }).__rsmps = { io, ed, playerStore, graphCtl, graph: graphModule, orbit: orbitStore };
         const uninstall = installSafety(app);
         const uninstallProcesses = installProcesses(app);
         const uninstallCrowdRooms = installCrowdRooms(app);
@@ -125,6 +146,8 @@ export function Root() {
           uninstallProcesses();
           uninstallCrowdRooms();
           unsubSafety();
+          unsubOrbit();
+          unsubOut.forEach((u) => u());
           unsub();
           unreg();
         };

@@ -232,3 +232,30 @@
   .rs-scl__bar .rs-btn { height: var(--touch, 44px); min-width: var(--touch, 44px); padding: 0 var(--s-3); }
   .rs-scl__brush { height: var(--touch, 44px); }
 }
+
+.rs-viewer__onair { font-size: var(--fs-xs); font-weight: 700; padding: 1px var(--s-2); border-radius: 999px; background: #e5484d; color: #fff; white-space: nowrap; }
+/* Orbit view: the button, and the bar while it is on (top right; below the Record buttons when there are any) */
+.rs-orbit { height: auto; right: var(--s-2); top: var(--s-2); z-index: 7; display: flex; align-items: center; gap: var(--s-1); max-width: calc(100% - 2 * var(--s-2)); padding: 2px; flex-wrap: wrap; justify-content: flex-end; }
+.rs-viewer__recbar ~ .rs-orbit { top: 48px; }
+.rs-orbit .rs-btn { height: 26px; padding: 0 var(--s-2); white-space: nowrap; }
+.rs-orbit__label { display: inline-flex; align-items: center; gap: var(--s-1); padding: 0 var(--s-2); color: var(--text); white-space: nowrap; }
+.rs-orbit[data-on] { border-color: var(--accent, #58c4dd); }
+.rs-orbit__short { display: none; }
+/* beside the move / turn / size bar at the top left: leave it room */
+@container (min-width: 641px) {
+  .rs-orbit { max-width: calc(100% - 340px); }
+}
+@container (min-width: 641px) and (max-width: 1100px) {
+  .rs-orbit__label { flex: 1 1 100%; }
+}
+/* a phone: the short words, along the bottom edge where the fingers are */
+@container (max-width: 640px) {
+  .rs-orbit__long { display: none; }
+  .rs-orbit__short { display: inline; }
+  .rs-orbit { top: auto; bottom: var(--s-2); right: var(--s-2); flex-wrap: nowrap; }
+  .rs-orbit[data-on] { left: var(--s-2); justify-content: space-between; }
+  .rs-viewer__recbar ~ .rs-orbit { top: auto; }
+}
+@media (pointer: coarse) {
+  .rs-orbit .rs-btn { height: var(--touch, 44px); padding: 0 var(--s-3); }
+}

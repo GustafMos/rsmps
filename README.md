@@ -61,9 +61,9 @@ Footage and scans by the author.
 - **Live and reactive.** Beat Detect and "React to sound" on any number setting, MIDI learn on any setting, and an interface-free Output window for a projector.
 - **Color grading and new looks.** White Balance, Lift Gamma Gain, Curves (including Hue vs Sat), Exposure, LUT, HSL Qualifier and a Scope; Subtitles, Digital Glitch, Analog Video, Infinite Zoom, Array, Kaleidoscope, Feedback, Material 2D and Normal Map.
 - **3D and splats.** SDF 3D, Image to 3D, 3D Array, Materials, Gaussian Splat files, Picture to Splats, AI Depth (optional model, never downloaded by itself) and Splat from Video (desktop app, optional add-ons).
-- **More than 220 nodes** in 16 families, each one file under `src/engine/nodes/`: Input, Output, Generate, Color, Filter,
-  Stylize, Pixel Art, Transform, Composite, Mask, Detect & Track, Time, Math & Utility, Audio Source, Audio Effects,
-  Synth & MIDI.
+- **More than 380 nodes** in 22 families, each one file under `src/engine/nodes/`: Input, Output, Generate, Color, Filter,
+  Stylize, Pixel Art, Transform, Composite, Mask, Detect & Track, Time, Math & Utility, Audio Source, SDF Modelling,
+  Audio Effects, Synth & MIDI, Terrain, Curves & Paths, Fire, Smoke & Water, Game, Environment.
 
 ![The add-node menu open over a small graph, listing the node categories and the Pixel Art nodes](docs/screenshots/05-add-menu.png)
 
@@ -107,6 +107,38 @@ panoramic and cylindrical), plus gradients, noise, patterns, shapes, particles a
 number parameter; the curve editor edits keyframes, splines and bezier handles.
 
 ![Two 3D objects with different cameras merged over a gradient, an Animate node spinning one and a Keyframes node tilting the other, with the curve editor open](docs/screenshots/02-generate.png)
+
+### Characters, motion capture and animals
+
+Add a **3D Character** and a grey mannequin shows up at once; use your own .glb or .vrm file if you like. **Body Pose** and **Face Capture** follow a person in a webcam or video, and the character moves like them. The **Animation** and **Walk and Run** nodes give ready-made human moves from a free CC0 library. **Animal Pose** finds cats, dogs and other four-legged animals and draws their skeleton. See [docs/MOCAP.md](docs/MOCAP.md) and [docs/CHARACTERS.md](docs/CHARACTERS.md).
+
+### Physics, ragdolls and cloth
+
+The **Physics** node lets objects fall, bump and stack (powered by Rapier). A **Ragdoll** lets a character go limp and fall at a moment you choose. **Flag**, **Cape** and **Cloth drape** are cloth that moves the same way every time you play or export. See [docs/CLOTH.md](docs/CLOTH.md).
+
+### Nature and worlds
+
+The Terrain family makes landscapes. The Environment family adds Tree, Rock, Clouds, Grass, Flowers, Rivers, Cliffs and Land Colors, and **Scatter on Terrain** spreads them over the ground. The **Sky** node comes with built-in skies (CC0, from Poly Haven).
+
+### Fire, smoke, fog and water
+
+**Smoke & Fire 3D** and **Explosion 3D** draw real-time fire, smoke, steam and blasts. **Fog** fills a scene with mist. **Liquid 3D** pours water on the graphics card, and objects can float or sink in it. See [docs/FIRE_SMOKE.md](docs/FIRE_SMOKE.md).
+
+### Curves and paths
+
+Draw a path, then send things along it: **Follow Path** moves an object, **Path Camera** flies a camera, and you can make a tube, copies or text along a path. A path can also be turned into a polygon mask.
+
+### Games
+
+The Game family has nodes for making a small game inside the graph, and the start screen has game templates such as Walk the hills, Burrow and Swarm Night. Press Play to try it, and export it as a playable web game (a .zip you can put on itch.io or any web server). See [docs/GAME_ASSETS.md](docs/GAME_ASSETS.md) for sprites and tiles.
+
+### Live shows and streaming
+
+**Go live** streams your picture to several places at once (Twitch, YouTube, TikTok and other addresses), with a vertical picture option and your microphone. **Live mode** keeps time running so animations carry on. **Webcam**, **URL / Stream** and **Phone Camera** bring live pictures in. **Crowd Cameras** turns audience phones into live cameras through a QR code; it needs a small free relay that you put online once on your own Cloudflare account (see [crowd-relay/README.md](crowd-relay/README.md) and [docs/LIVE_INPUT.md](docs/LIVE_INPUT.md)).
+
+### AI assistants (MCP)
+
+Tell an AI assistant what look you want and it builds the graph for you and hands back a link. See [docs/MCP.md](docs/MCP.md).
 
 ### Audio and MIDI in the same graph
 
@@ -297,7 +329,18 @@ The showcase renders above were made this way.
 | [docs/MCP.md](docs/MCP.md) | Tell an AI assistant what look you want and get a link that opens the finished graph |
 | [docs/FORMATS.md](docs/FORMATS.md) | Every output format: what it is good for, what writes it, sizes to expect |
 | [docs/PRINT_AND_SCAN.md](docs/PRINT_AND_SCAN.md) | Printing frame sheets and scanning them back |
-| [docs/LIVE_INPUT.md](docs/LIVE_INPUT.md) | Webcam, URL / Stream and phone inputs |
+| [docs/LIVE_INPUT.md](docs/LIVE_INPUT.md) | Webcam, URL / Stream, phone inputs and Crowd Cameras |
+| [docs/ANDROID.md](docs/ANDROID.md) | RSMPS on Android: the installable app and the Android build |
+| [docs/CAMERA_TRACK.md](docs/CAMERA_TRACK.md) | Track Camera: follow the camera of a clip so a 3D object stays put in the shot |
+| [docs/CHARACTERS.md](docs/CHARACTERS.md) | 3D Character: a character with bones that moves like a person, plus ragdolls |
+| [docs/CLOTH.md](docs/CLOTH.md) | Cloth and the Flag, Cape and Cloth nodes |
+| [docs/FIRE_SMOKE.md](docs/FIRE_SMOKE.md) | Fire, smoke and explosions in 3D |
+| [docs/GAME_ASSETS.md](docs/GAME_ASSETS.md) | Game assets: sprites, sheets, tiles and palettes |
+| [docs/MOCAP.md](docs/MOCAP.md) | Motion capture from a camera or video with Body Pose |
+| [docs/MODELS_3D.md](docs/MODELS_3D.md) | Putting several 3D models in one picture with a 3D Scene |
+| [docs/RECIPES.md](docs/RECIPES.md) | Ready-made looks and how they are built |
+| [docs/SPLATS.md](docs/SPLATS.md) | Splat from Video: turn a clip into a 3D scene you can fly through |
+| [crowd-relay/README.md](crowd-relay/README.md) | The small relay that lets audience phones find your app (Crowd Cameras) |
 | [src/engine/audio/README.md](src/engine/audio/README.md) | Audio and MIDI nodes, and driving pictures with sound |
 
 ## Layout
@@ -307,6 +350,10 @@ src/engine/   the engine: node contract, evaluator, GPU helpers, all nodes, audi
 src/io/       media library, playback, export, plugins, project files, print/scan
 src/ui/       the React interface (generated from node definitions)
 src/cli/      headless renderer
+src/mcp/      the MCP server that lets AI assistants build graphs
+src/play/     the player for games exported as web games
+crowd-relay/  the small Cloudflare relay for Crowd Cameras
+android/      the Android app (a wrapper around the web app)
 desktop/      the Electron shell
 scripts/screenshots/   regenerates the pictures in this README
 ```
@@ -352,8 +399,9 @@ The capture uses only generated content, `test-assets/` and the author's base pi
   and background share colors, and occasional id swaps when tracked objects cross.
 - The phone link needs the desktop app or `npm run dev:lan`; the hosted page cannot run it.
 - Error-diffusion dithers fall back to an ordered pattern on very large images.
-- The desktop builds are unsigned and do not update themselves; the macOS and Linux builds come from CI and have had less
+- The desktop builds are unsigned. The installed Windows app and the Linux AppImage update themselves; the Mac and other builds only tell you a new version exists. The macOS and Linux builds come from CI and have had less
   testing than the Windows one.
+- Physics, cloth, liquid, fire and smoke, characters and animal features are new. They have mostly been checked in automated tests, not yet widely on real phones and graphics cards.
 
 ## Credits
 
@@ -367,6 +415,12 @@ Special thanks to:
 - **Vanilagy** — [Mediabunny](https://mediabunny.dev) (MPL-2.0), browser media I/O.
 - **Björn Ottosson** — [OKLab](https://bottosson.github.io/posts/oklab/) (MIT).
 - **MaxK1920** — [stardetect](https://github.com/MaxK1920/stardetect), the inspiration for the Detect & Track nodes (no code is shared; RSMPS uses its own classical detectors).
+- **Daniel Greenheck** — [ez-tree](https://github.com/dgreenheck/ez-tree) (MIT), the Tree node's growing.
+- **Quaternius** — Universal Animation Library (CC0), the ready-made human moves.
+- **Poly Haven** — [skies](https://polyhaven.com) (CC0).
+- **Dimforge** — [Rapier](https://rapier.rs) (Apache-2.0), the physics engine.
+- **Google MediaPipe** — Apache-2.0 models for Body Pose, Face Capture, Person Mask and the Animal Pose finder.
+- **GGBotNet** — the Pixeloid font (OFL).
 - The pixel-art community behind the PICO-8, Sweetie 16, Endesga 32, DawnBringer 16 and Game Boy palettes.
 
 **Not affiliated.** RSMPS is an independent project. It is not affiliated with, sponsored by or endorsed by Blackmagic Design, the Blender Foundation, Adobe, Ableton, Apple, or any other company, product or creator mentioned here. DaVinci Resolve, Fusion, Blender, Adobe Color, Ableton Live, ProRes, Resolume, DXV, DNxHR and CineForm are trademarks of their respective owners. They are named only to describe what inspired this tool or what it works with. Adobe Color inspired Palette Studio; Blender's shader nodes and DaVinci Resolve's Fusion page inspired the node workflow.
@@ -383,4 +437,4 @@ If you want to support me and my projects, help me fund tasty anti-allergenic fo
 
 ## License
 
-MIT. See [LICENSE](LICENSE). Third-party dependencies retain their licenses; Mediabunny is MPL-2.0 and is used unmodified as a dependency.
+MIT. See [LICENSE](LICENSE). Third-party dependencies retain their licenses; Mediabunny is MPL-2.0 and is used unmodified as a dependency. Fonts, models and data shipped with the app keep their own licences; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

@@ -2,7 +2,7 @@ import { defineNode } from '../../define';
 import { applyCameraLight, LIGHT_FROM_CAMERA_PARAM, LIGHT_PARAMS } from '../../lib/gen-3d';
 import { renderModelParts } from '../../lib/model-render';
 import { modelValue } from '../../lib/model-value';
-import { copiesOf, placeCopies, placeholderTree, plantsOf, type MaskGrid } from '../../lib/environment/scatter-terrain';
+import { copiesOf, detailLevels, placeCopies, placeholderTree, plantsOf, type DetailMode, type DetailView, type MaskGrid } from '../../lib/environment/scatter-terrain';
 import { buildTerrainMesh, IDENTITY_4, landOf, readTerrainGrid } from '../../lib/environment/terrain-mesh';
 import { TERRAIN_LOOKS, terrainCamera } from '../../lib/terrain-render';
 import type { MaskValue, ModelPart, NodeGpu } from '../../types';
@@ -43,6 +43,7 @@ export default defineNode({
       'Wire a terrain into Terrain. A forest of simple trees appears on the land at once.',
       'Wire a Tree or Rock node into 3D Models to plant that instead. Wire several and every copy picks one of them (a Tree with Variants plants all its kinds).',
       'Amount is how many, Seed makes another forest, Spacing keeps them apart. Wire a mask (Height Mask, Slope Mask) into Where to grow them only on the white parts.',
+      'Many trees? Detail far away (in Advanced settings) draws a lighter tree where they are small or many, so it stays fast. Balanced looks almost the same; Full draws every leaf.',
       'Wire the 3D Model output into Terrain 3D\'s 3D Models to see them in the landscape. Keep Land height the same as Terrain 3D\'s Height.',
     ],
     needs: [{ input: 'terrain', hint: 'The land to plant on: Mountains, Hills or any black Terrain node.' }],
@@ -69,6 +70,19 @@ export default defineNode({
     spacing: { type: 'number', default: 0.25, min: 0, max: 5, step: 0.01, scrubSpan: 1, label: 'Spacing', hint: 'The least distance between two copies, in scene units. 0 lets them touch.' },
     lean: { type: 'number', default: 0.2, min: 0, max: 1, step: 0.01, label: 'Lean with slope', hint: '0 = always upright. 1 = tips to follow the ground (good for rocks).' },
     height: { type: 'number', default: 1.5, min: 0, max: 20, step: 0.01, scrubSpan: 6, label: 'Land height', hint: 'Keep it equal to Terrain 3D\'s Height (default 1.5), or the copies float above or sink into the land.' },
+    detailFar: {
+      type: 'enum',
+      default: 'balanced',
+      label: 'Detail far away',
+      advanced: true,
+      group: 'Where',
+      hint: 'Trees (from a Tree node) that are small in the picture, or many in number, are drawn with a lighter version that looks nearly the same. Full always draws every leaf (slow with many trees). Fast goes lighter sooner.',
+      options: [
+        { value: 'full', label: 'Full' },
+        { value: 'balanced', label: 'Balanced' },
+        { value: 'fast', label: 'Fast' },
+      ],
+    },
     maxSlope: { type: 'number', default: 45, min: 0, max: 90, step: 1, unit: 'deg', label: 'Not steeper than', advanced: true, group: 'Where', hint: 'Keeps copies off cliffs: no copy stands on ground steeper than this.' },
     sink: { type: 'number', default: 0.02, min: -1, max: 2, step: 0.005, scrubSpan: 0.5, label: 'Sink into ground', advanced: true, group: 'Where', hint: 'How far the foot of every copy goes below the surface, so none float on a slope.' },
     colorVar: { type: 'number', default: 0.15, min: 0, max: 1, step: 0.01, label: 'Colour variety', advanced: true, group: 'Where', hint: 'Every copy gets a slightly different shade, so a forest is not one green.' },
@@ -100,7 +114,11 @@ export default defineNode({
     const plants = plantsOf(sources.map((parts) => ({ parts })));
     const reference = Math.max(1e-6, ...plants.map((q) => q.height));
     const { placements } = placeCopies(grid, land, mask, plants, { count: p.count, seed: p.seed, size: p.scale / reference, sizeVar: p.sizeVar, randomTurn: p.randomTurn, spacing: p.spacing, lean: p.lean, maxSlope: p.maxSlope, sink: p.sink, colorVar: p.colorVar });
-    const copies = copiesOf(placements, plants, p.lean, p.colorVar);
+    // a camera that can be measured tells how big a copy is in the picture; without one the number of copies decides
+    const cam0 = ctx.in.camera;
+    const view: DetailView | null = cam0 && (cam0.projection === 'perspective' || cam0.projection === 'orthographic') ? { projection: cam0.projection, position: cam0.position, fov: cam0.fov, orthoSize: cam0.orthoSize, pixelsHigh: size.height } : null;
+    const levels = detailLevels((p.detailFar ?? 'balanced') as DetailMode, placements, plants, view);
+    const copies = copiesOf(placements, plants, p.lean, p.colorVar, levels);
     let image = null;
     if (ctx.wants('image')) {
       const mesh = buildTerrainMesh(grid, land, { detail: 128, look: p.look, picture: false, sink: (land.width / 128) * 0.3 });

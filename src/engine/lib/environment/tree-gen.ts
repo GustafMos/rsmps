@@ -321,6 +321,12 @@ export interface TreeGeometry {
   /** Highest point of the whole tree before it is scaled to metres. */
   top: number;
   triangles: number;
+  /** Where every branch starts in `bark`: its branch level, its first vertex and its first index (branches follow each other). For the lighter versions. */
+  branches: { level: number; v0: number; i0: number }[];
+  /** The first vertex of every leaf (one or two cards) in `leaves`, ascending. */
+  leafStarts: Uint32Array;
+  /** Branch layers the tree was grown with. */
+  levels: number;
 }
 
 /** Grow one tree. Deterministic: the same shape gives the same tree. */
@@ -332,6 +338,8 @@ export function growTree(shape: TreeShape): TreeGeometry {
   const bv: number[] = [], bn: number[] = [], bu: number[] = [], bc: number[] = [], bi: number[] = [];
   const lv: number[] = [], ln: number[] = [], lu: number[] = [], li: number[] = [], lj: number[] = [], lf: number[] = [], lp: number[] = [];
   let cardCount = 0;
+  const branchInfo: { level: number; v0: number; i0: number }[] = [];
+  const leafStarts: number[] = [];
 
   // keep the number of leaf cards inside the budget by thinning the leaves of every branch the same
   let leafBranches = 1;
@@ -347,6 +355,7 @@ export function growTree(shape: TreeShape): TreeGeometry {
   const generateLeaf = (origin: V3, orientation: V3): void => {
     const size = o.leaves.size * (1 + rng.random(o.leaves.sizeVariance, -o.leaves.sizeVariance));
     const W = size, L = size;
+    leafStarts.push(lv.length / 3);
     const jit = hash01(cardCount * 31 + shape.seed * 977);
     const phase = hash01(cardCount * 17 + 5 + shape.seed * 131) * Math.PI * 2;
     const Ro = quatToMat(quatFromEuler(orientation));
@@ -457,6 +466,7 @@ export function growTree(shape: TreeShape): TreeGeometry {
 
   const generateBranch = (branch: Branch): void => {
     const indexOffset = bv.length / 3;
+    branchInfo.push({ level: branch.level, v0: indexOffset, i0: bi.length });
     const shadeBase = 0.84 + 0.16 * (o.levels > 0 ? Math.min(1, branch.level / o.levels) : 0);
     const shade = Math.min(1, shadeBase + (hash01(branchNo * 13 + shape.seed) - 0.5) * 0.12);
     branchNo++;
@@ -552,7 +562,7 @@ export function growTree(shape: TreeShape): TreeGeometry {
   let top = 0;
   for (let i = 1; i < bark.positions.length; i += 3) if (bark.positions[i] > top) top = bark.positions[i];
   if (leaves) for (let i = 1; i < leaves.positions.length; i += 3) if (leaves.positions[i] > top) top = leaves.positions[i];
-  return { shape, bark, leaves, top: top > 0 ? top : 1, triangles: bark.indices.length / 3 + (leaves ? leaves.indices.length / 3 : 0) };
+  return { shape, bark, leaves, top: top > 0 ? top : 1, triangles: bark.indices.length / 3 + (leaves ? leaves.indices.length / 3 : 0), branches: branchInfo, leafStarts: Uint32Array.from(leafStarts), levels: o.levels };
 }
 
 function normalize3(v: V3): V3 {
@@ -792,6 +802,156 @@ export function windPositions(still: Float32Array, kind: 'bark' | 'leaves', g: T
 /** A mesh with new positions (same everything else); `bounds` stays the still tree's so a scene's camera does not shake. */
 export function withPositions(mesh: ParsedModel, positions: Float32Array, liveKey: string): ParsedModel {
   return { ...mesh, positions, liveKey };
+}
+
+
+// ---------------------------------------------------------------- lighter versions (for copies far away)
+
+/** One lighter version of a grown tree: its meshes, and a geometry whose per-vertex wind arrays match the lighter leaf mesh. */
+export interface TreeLod {
+  bark: ParsedModel;
+  leaves: ParsedModel | null;
+  /** Pass this as `g` to `windPositions` for `leaves` (and for `bark`, where it is unused). */
+  wind: TreeGeometry;
+}
+
+interface LodRecipe {
+  /** Keep every n-th leaf. */
+  leafEvery: number;
+  /** The kept leaves grow by this factor around their middle, so the crown keeps its fullness. */
+  grow: number;
+  /** A leaf shape of 6 corners becomes a 4 corner diamond (half the triangles). */
+  diamond: boolean;
+  /** The finest branch layer kept (0 = trunk only). */
+  maxLevel: (levels: number) => number;
+}
+
+/** [medium (about a third of the triangles), far (about a tenth)] */
+const LOD_RECIPES: LodRecipe[] = [
+  { leafEvery: 3, grow: 1.45, diamond: false, maxLevel: (l) => (l >= 2 ? l - 1 : l) },
+  { leafEvery: 7, grow: 2.2, diamond: true, maxLevel: (l) => Math.max(0, Math.min(1, l - 1)) },
+];
+
+function barkLod(g: TreeGeometry, bark: ParsedModel, maxLevel: number): ParsedModel {
+  const br = g.branches;
+  const nv = bark.vertexCount;
+  const ni = bark.indices.length;
+  const remap = new Int32Array(nv).fill(-1);
+  let outV = 0, outI = 0;
+  for (let b = 0; b < br.length; b++) {
+    if (br[b].level > maxLevel) continue;
+    const v1 = b + 1 < br.length ? br[b + 1].v0 : nv;
+    const i1 = b + 1 < br.length ? br[b + 1].i0 : ni;
+    for (let v = br[b].v0; v < v1; v++) remap[v] = outV++;
+    outI += i1 - br[b].i0;
+  }
+  const positions = new Float32Array(outV * 3), normals = new Float32Array(outV * 3), uvs = new Float32Array(outV * 2), colors = new Uint8Array(outV * 4);
+  for (let v = 0; v < nv; v++) {
+    const o = remap[v];
+    if (o < 0) continue;
+    positions.set(bark.positions.subarray(v * 3, v * 3 + 3), o * 3);
+    normals.set(bark.normals.subarray(v * 3, v * 3 + 3), o * 3);
+    uvs.set(bark.uvs.subarray(v * 2, v * 2 + 2), o * 2);
+    colors.set(bark.colors.subarray(v * 4, v * 4 + 4), o * 4);
+  }
+  const indices = new Uint32Array(outI);
+  let w = 0;
+  for (let b = 0; b < br.length; b++) {
+    if (br[b].level > maxLevel) continue;
+    const i1 = b + 1 < br.length ? br[b + 1].i0 : ni;
+    for (let i = br[b].i0; i < i1; i++) indices[w++] = remap[bark.indices[i]];
+  }
+  return modelOf(positions, normals, uvs, colors, indices, bark.materials[0]);
+}
+
+function leavesLod(g: TreeGeometry, leaves: ParsedModel, r: LodRecipe): { mesh: ParsedModel; src: Uint32Array } {
+  const starts = g.leafStarts;
+  const nLeaf = starts.length;
+  const nv = leaves.vertexCount;
+  const preset = TREE_PRESETS[g.shape.kind].leaves;
+  const diamond = r.diamond && !g.shape.cards && !preset.needles && g.shape.detail !== 'low';
+  const leafOf = (v: number): number => {
+    let lo = 0, hi = nLeaf - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (starts[mid] <= v) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo;
+  };
+  const end = (l: number): number => (l + 1 < nLeaf ? starts[l + 1] : nv);
+  const src: number[] = [];
+  const remap = new Int32Array(nv).fill(-1);
+  const pos: number[] = [];
+  const idx: number[] = [];
+  for (let l = 0; l < nLeaf; l += r.leafEvery) {
+    const a = starts[l], e = end(l);
+    // the middle of the leaf, to grow it around
+    let cx = 0, cy = 0, cz = 0;
+    for (let v = a; v < e; v++) {
+      cx += leaves.positions[v * 3];
+      cy += leaves.positions[v * 3 + 1];
+      cz += leaves.positions[v * 3 + 2];
+    }
+    const k = 1 / Math.max(1, e - a);
+    cx *= k; cy *= k; cz *= k;
+    const take = (v: number): number => {
+      if (remap[v] >= 0) return remap[v];
+      const o = src.length;
+      remap[v] = o;
+      src.push(v);
+      pos.push(cx + (leaves.positions[v * 3] - cx) * r.grow, cy + (leaves.positions[v * 3 + 1] - cy) * r.grow, cz + (leaves.positions[v * 3 + 2] - cz) * r.grow);
+      return o;
+    };
+    if (diamond) {
+      // a leaf is two cards of 6 corners (0 foot, 1-2 widest, 3-4 narrower, 5 tip): keep the foot, the widest pair and the tip
+      for (let c = a; c + 6 <= e; c += 6) idx.push(take(c), take(c + 1), take(c + 2), take(c + 1), take(c + 5), take(c + 2));
+    } else {
+      for (let v = a; v < e; v++) take(v);
+    }
+  }
+  if (!diamond) {
+    // the triangles of the kept leaves (they follow the leaves in order)
+    for (let i = 0; i < leaves.indices.length; i += 3) {
+      const l = leafOf(leaves.indices[i]);
+      if (l % r.leafEvery !== 0) continue;
+      idx.push(remap[leaves.indices[i]], remap[leaves.indices[i + 1]], remap[leaves.indices[i + 2]]);
+    }
+  }
+  const n = src.length;
+  const normals = new Float32Array(n * 3), uvs = new Float32Array(n * 2), colors = new Uint8Array(n * 4);
+  for (let o = 0; o < n; o++) {
+    const v = src[o];
+    normals.set(leaves.normals.subarray(v * 3, v * 3 + 3), o * 3);
+    uvs.set(leaves.uvs.subarray(v * 2, v * 2 + 2), o * 2);
+    colors.set(leaves.colors.subarray(v * 4, v * 4 + 4), o * 4);
+  }
+  return { mesh: modelOf(Float32Array.from(pos), normals, uvs, colors, Uint32Array.from(idx), leaves.materials[0]), src: Uint32Array.from(src) };
+}
+
+const lodCache = new WeakMap<TreeMeshes, TreeLod[]>();
+
+/**
+ * The lighter versions of a tree's meshes, medium first then far, made once and kept with the meshes. Same colours, same material, the
+ * crown keeps its size: fewer leaves (bigger), no thinnest twigs.
+ */
+export function getTreeLods(g: TreeGeometry, m: TreeMeshes): TreeLod[] {
+  const hit = lodCache.get(m);
+  if (hit) return hit;
+  const out = LOD_RECIPES.map((r): TreeLod => {
+    const bark = barkLod(g, m.bark, r.maxLevel(g.levels));
+    if (!m.leaves || !g.leaves || !g.leafStarts.length) return { bark, leaves: null, wind: g };
+    const { mesh, src } = leavesLod(g, m.leaves, r);
+    const pick3 = (a: Float32Array, k: number): Float32Array => {
+      const o = new Float32Array(src.length * k);
+      for (let i = 0; i < src.length; i++) for (let j = 0; j < k; j++) o[i * k + j] = a[src[i] * k + j];
+      return o;
+    };
+    const wind: TreeGeometry = { ...g, leaves: { ...g.leaves, normals: pick3(g.leaves.normals, 3), free: pick3(g.leaves.free, 1), phase: pick3(g.leaves.phase, 1) } };
+    return { bark, leaves: mesh, wind };
+  });
+  lodCache.set(m, out);
+  return out;
 }
 
 // ---------------------------------------------------------------- caches (pure functions of their key)

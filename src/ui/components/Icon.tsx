@@ -71,6 +71,7 @@ const PATHS = {
   sortDown: 'M8 3v10 M4 9l4 4 4-4',
   camera: 'M1.5 5h3l1.2-2h4.6l1.2 2h3v8.5h-13z M8 6.8a2.4 2.4 0 1 0 0 4.8 2.4 2.4 0 0 0 0-4.8z',
   /** A group node (nodes bundled into one). */
+  orbit: 'M8 5.8a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4z M1.5 8c0-2.2 2.9-4 6.5-4s6.5 1.8 6.5 4-2.9 4-6.5 4 M12.2 10.2l2.3.1-.5 2.3',
   stack: 'M2 5.5l6-3 6 3-6 3z M2 8.5l6 3 6-3 M2 11.25l6 3 6-3',
 } as const;
 

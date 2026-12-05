@@ -42,6 +42,7 @@ import { WorldArPanel } from './WorldArPanel';
 import { ScanPanel } from './ScanPanel';
 import { MarkerCameraPanel } from './MarkerCameraPanel';
 import { LiveRecordPanel } from './LiveRecordPanel';
+import { ScreenPanel } from './ScreenPanel';
 import { CameraPermissionPanel } from './CameraPermissionPanel';
 import { CameraControlsPanel } from './CameraControlsPanel';
 import { FastCopyPanel } from './FastCopyPanel';
@@ -60,6 +61,7 @@ import { RagdollPanel } from './RagdollPanel';
 import { ragdollOf } from '../../engine/lib/ragdoll/setup';
 import { animationOf } from '../../engine/lib/anim-setup';
 import { ObjectPhysics } from './ObjectPhysics';
+import { ObjectLiquid } from './ObjectLiquid';
 import { ObjectAr, RoomLightNote } from './ObjectAr';
 import { ObjectScope } from './ObjectScope';
 import { WalkAroundButton, WalkPanel } from './WalkPanel';
@@ -247,6 +249,7 @@ function NodePanel({ id }: { id: string }) {
         ))}
         {def.cpu && <p className="rs-insp__warn">Heavy CPU node: may be slow on large images.</p>}
       </div>
+      {node.type === 'screen-in' && <ScreenPanel node={node} />}
       {node.type === MEDIA_TIMELINE_ID && (
         <div className="rs-insp__sec">
           <div className="rs-caps">Edit</div>
@@ -421,6 +424,7 @@ function NodePanel({ id }: { id: string }) {
         </div>
       ))}
       <ObjectPhysics node={node} />
+      <ObjectLiquid node={node} />
       {node.type === 'walk-controls' && <WalkPanel node={node} />}
       <ObjectAr node={node} />
       <ObjectScope node={node} />

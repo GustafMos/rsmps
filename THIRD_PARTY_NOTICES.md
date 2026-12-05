@@ -1,12 +1,13 @@
 # Third-party notices
 
-PixelArtify Studio's own source is MIT licensed (see `LICENSE`). The project depends on the following packages and external programs. Their licenses apply to their respective code and binaries.
+RSMPS's own source is MIT licensed (see `LICENSE`). The project depends on the following packages and external programs. Their licenses apply to their respective code and binaries.
 
 ## Runtime dependencies
 
 | Package | Version | License | Project |
 | --- | --- | --- | --- |
 | mediabunny | ^1.65.2 | MPL-2.0 | <https://github.com/Vanilagy/mediabunny> |
+| hls.js | ^1.7.4 | Apache-2.0 | <https://github.com/video-dev/hls.js> |
 | react | ^19.1.0 | MIT | <https://github.com/facebook/react> |
 | react-dom | ^19.1.0 | MIT | <https://github.com/facebook/react> |
 | fflate | ^0.8.2 | MIT | <https://github.com/101arrowz/fflate> |
@@ -14,12 +15,17 @@ PixelArtify Studio's own source is MIT licensed (see `LICENSE`). The project dep
 | onnxruntime-web | 1.31.1 | MIT | <https://github.com/microsoft/onnxruntime> |
 | @dimforge/rapier3d-deterministic-compat | ^0.21.0 | Apache-2.0 | <https://github.com/dimforge/rapier.js> |
 | @mediapipe/tasks-vision | 1.3.0 | Apache-2.0 | <https://github.com/google-ai-edge/mediapipe> |
+| @modelcontextprotocol/sdk | ^1.32.2 | MIT | <https://github.com/modelcontextprotocol/typescript-sdk> |
+| zod | ^4.6.7 | MIT | <https://github.com/colinhacks/zod> |
+| electron-updater | ^6.8.11 | MIT | <https://github.com/electron-userland/electron-builder> |
 
 `sharp` bundles libvips, which is LGPL-2.1-or-later. See the sharp and libvips distributions for their notices and source links.
 
+The desktop app is built on **Electron** ^45.3.2 (MIT, <https://github.com/electron/electron>), which bundles Chromium and ships `LICENSES.chromium.html` with the app.
+
 ### Mediabunny (MPL-2.0)
 
-Mediabunny is used unmodified as a dependency. Its source is available at the link above. MPL-2.0 is file-level copyleft: it does not relicense PixelArtify Studio's own files. If you modify Mediabunny files and distribute them, you must make those modified files available under MPL-2.0.
+Mediabunny is used unmodified as a dependency. Its source is available at the link above. MPL-2.0 is file-level copyleft: it does not relicense RSMPS's own files. If you modify Mediabunny files and distribute them, you must make those modified files available under MPL-2.0.
 
 ### ONNX Runtime Web (MIT)
 
@@ -78,6 +84,60 @@ Animal pose model (`animal-pose-vits14-int8.onnx`): trained by the RSMPS project
 
 The 43 moves of the Animation and Walk and Run nodes (walk, jog, sprint, jump, crouch, sit, punch, sword, spell, swim, dance and more) are the animations of the Quaternius Universal Animation Library, "Models by @Quaternius", released under CC0 1.0 (<https://creativecommons.org/publicdomain/zero/1.0/>). No attribution is required; it is given here as a courtesy. RSMPS ships only body-point positions sampled from the animations (`scripts/animations/convert.ts`), not the original model or its mannequin. The data is read when a move is first used and nothing is uploaded.
 
+## Bundled font
+
+| Font | License | Source |
+| --- | --- | --- |
+| Pixeloid Sans (`public/fonts/PixeloidSans-Bold.ttf`), Copyright © 2020-2023 GGBotNet, Reserved Font Name "Pixeloid" | SIL Open Font License 1.1 (full text in `public/fonts/Pixeloid-License.txt`, next to the font) | <https://ggbot.net/fonts/> |
+
+The interface (`src/ui/tokens.css`) and the game player use this font.
+
+## Ported code
+
+The Tree node's branch-growing algorithm is ported to TypeScript from **ez-tree** 1.1.0 by Daniel Greenheck (MIT, <https://github.com/dgreenheck/ez-tree>). ez-tree's bark and leaf textures are not used. The full MIT text is also kept in the header of `src/engine/lib/environment/tree-gen.ts`.
+
+```
+MIT License
+
+Copyright (c) 2024 Daniel Greenheck
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+```
+
+## Built-in skies
+
+| File (`public/skies/`) | License | Source |
+| --- | --- | --- |
+| blouberg_sunrise_2_1k.hdr | CC0 | <https://polyhaven.com/a/blouberg_sunrise_2> |
+| moonless_golf_1k.hdr | CC0 | <https://polyhaven.com/a/moonless_golf> |
+| pedestrian_overpass_1k.hdr | CC0 | <https://polyhaven.com/a/pedestrian_overpass> |
+| quarry_01_1k.hdr | CC0 | <https://polyhaven.com/a/quarry_01> |
+| spruit_sunrise_1k.hdr | CC0 | <https://polyhaven.com/a/spruit_sunrise> |
+| venice_sunset_1k.hdr | CC0 | <https://polyhaven.com/a/venice_sunset> |
+
+These six 1k HDRIs are by Poly Haven (<https://polyhaven.com>), released as CC0 (public domain). They are used by the Sky node.
+
+## Android
+
+The Android app is a thin wrapper made with Google's Bubblewrap. It uses **Android Browser Helper** 2.8.0 (Apache-2.0, <https://github.com/GoogleChrome/android-browser-helper>).
+
 ## Optional AI models (not included, downloaded only on request)
 
 | Model | License | Source |
@@ -109,7 +169,7 @@ Neither program is part of RSMPS or bundled with it. They are downloaded from th
 | @ffmpeg-installer/win32-x64 | platform binary | GPLv3 | <https://ffmpeg.org/> |
 | @ffmpeg-installer/darwin-x64 / linux-x64 etc. | platform binary | see package | <https://ffmpeg.org/> |
 
-The optional ffmpeg binary is a **separate executable** invoked via `child_process.spawn`; it is not linked into or combined with PixelArtify Studio's MIT code. Some platform builds (including the Windows build) are GPLv3. If you redistribute a package that includes these binaries, comply with the GPL: include the license text and provide the corresponding source, or remove the optional dependency and use a system ffmpeg (`FFMPEG_PATH`).
+The optional ffmpeg binary is a **separate executable** invoked via `child_process.spawn`; it is not linked into or combined with RSMPS's MIT code. Some platform builds (including the Windows build) are GPLv3. If you redistribute a package that includes these binaries, comply with the GPL: include the license text and provide the corresponding source, or remove the optional dependency and use a system ffmpeg (`FFMPEG_PATH`).
 
 The browser studio does **not** require ffmpeg; it uses WebCodecs through Mediabunny.
 
@@ -126,6 +186,16 @@ The browser studio does **not** require ffmpeg; it uses WebCodecs through Mediab
 | vite | MIT |
 | vitest | MIT |
 | esbuild | MIT |
+| electron | MIT |
+| electron-builder | MIT |
+| ws | MIT |
+| @types/ws | MIT |
+| selfsigned | MIT |
+| jsqr | Apache-2.0 |
+| webgpu (headless WebGPU for tests) | MIT |
+| @webgpu/types | BSD-3-Clause |
+
+The Crowd Cameras relay (`crowd-relay/`) has one development dependency, wrangler (MIT OR Apache-2.0), the tool that puts the relay on the user's own Cloudflare account.
 
 ## Runtime environment
 
@@ -134,6 +204,6 @@ The browser studio does **not** require ffmpeg; it uses WebCodecs through Mediab
 
 ## Attribution in the app
 
-The About dialog in PixelArtify Studio and `CREDITS.md` link to the principal inspirations: pixel-mosaic, Ditherista/libdither, Mediabunny, OKLab and the dithering/colour-science literature.
+The About dialog in RSMPS and `CREDITS.md` list the inspirations. The desktop app ships a `THIRD_PARTY_LICENSES.txt`, built from the production dependencies plus this file.
 
 If you believe something is missing or incorrectly attributed, please open an issue.
