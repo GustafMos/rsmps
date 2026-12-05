@@ -6,7 +6,9 @@ import { PRELUDE } from '../gpu/prelude';
 import { deformUniforms, type DeformFeat, type DeformP, deformFeatures } from './gen-deform';
 import { materialKey, materialRasterData, materialRasterGroup, materialRasterLayout, materialRasterWgsl, MATERIAL_RASTER_BYTES } from './gen-material';
 import { cameraUniforms, FRAME_WGSL, groundUniforms, pivotedPos, RAY_WGSL, type GroundP } from './gen-3d';
-import type { CameraValue, Host, ImageValue, MaterialValue, ModelPart, NodeGpu, TimeInfo } from '../types';
+import { skyToDisplay } from './sky';
+import { renderLiquid } from './liquid/render';
+import type { CameraValue, Host, ImageValue, MaterialValue, ModelPart, NodeGpu, SkyValue, TimeInfo } from '../types';
 
 /**
  * 3D Model: renders an imported glTF (.glb / self-contained .gltf) or .obj mesh with the same camera system and lighting
@@ -81,13 +83,36 @@ interface Pipelines {
   frameLayout: GPUBindGroupLayout;
   matLayout: GPUBindGroupLayout;
   white: GPUTexture;
+  /** The Sky uniform of "no sky" (everything zero, `q.x` = 0). */
+  noSky: GPUBuffer;
+  /** Shadows off: a zero ShadowU, a 1x1 depth map and the comparison sampler (the frame layout always has them). */
+  noShadow: GPUBuffer;
+  dummyDepth: GPUTexture;
+  shadowSampler: GPUSampler;
+  /** Depth-only pipeline of the sun's shadow map. */
+  shadow: GPURenderPipeline;
   nearest: GPUSampler;
   linear: GPUSampler;
 }
 const pipelines = new WeakMap<GPUDevice, Promise<Pipelines>>();
 
+/** Bytes of the Sky uniform: nine vec4 of harmonics, then two vec4. */
+const SKY_BYTES = 176;
+/** Bytes of the ShadowU uniform: five vec4. */
+const SHADOW_BYTES = 80;
+/** Side of the sun's shadow map. */
+const SHADOW_MAP = 2048;
 const MAX_MSAA_BYTES = 700 * 1024 * 1024;
 const MAX_WIRE_TRIANGLES = 300_000;
+
+/** Filmic tone map + the sRGB curve (linear HDR in, display 0..1 out); the same curve is in lib/sky.ts `skyToDisplay`. Needs PRELUDE. */
+const TONE_WGSL = /* wgsl */ `
+fn skyToDisplay(c: vec3f) -> vec3f {
+  let x = max(c, vec3f(0.0));
+  let t = clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), vec3f(0.0), vec3f(1.0));
+  return select(1.055 * pow(t, vec3f(1.0 / 2.4)) - 0.055, t * 12.92, t <= vec3f(0.0031308));
+}
+`;
 
 const SHADER = /* wgsl */ `
 ${PRELUDE}
@@ -113,11 +138,51 @@ struct Frame {
   dfFlags: vec4f,   // bit set of the compiled-in features (0 = no deform at all)
   objc: vec4f,      // object centre in the world (xyz) and object scale (w): the object-space frame of materials
 };
+// One entry per drawn copy of a mesh (GPU instancing): the part's own matrices, tint and shading. A single model is a list of one.
+// info: colour mode (0 model, 1 tint, 2 override), shading (0 smooth, 1 flat, 2 unlit), 0, 0
+struct Inst { model: mat4x4f, rot: mat4x4f, tint: vec4f, info: vec4f };
+@group(0) @binding(9) var<storage, read> insts: array<Inst>;
 struct Mat { color: vec4f, info: vec4f };  // info: alphaMode (0 opaque, 1 cutout), cutoff, hasTexture, has UV coordinates
 @group(0) @binding(0) var<uniform> fr: Frame;
 @group(0) @binding(1) var smpNearest: sampler;
 @group(0) @binding(2) var smpLinear: sampler;
 @group(0) @binding(3) var dmap: texture_2d<f32>;
+// The Sky wire (lib/sky.ts): nine light colours for soft light from all round, a panorama with a mip chain for reflections.
+// sk.p = strength, cos(turn), sin(turn), mips - 1;  sk.q = on (0 / 1), reflectivity at a straight look, roughness 0..1, how much of the node's own light is added.
+struct SkyU { sh: array<vec4f, 9>, p: vec4f, q: vec4f };
+@group(0) @binding(4) var<uniform> sk: SkyU;
+@group(0) @binding(5) var skyTex: texture_2d<f32>;
+// Real cast shadows (3D Scene "Shadows"): the sun's depth map and the orthographic light camera that made it.
+// pos = light camera position (w = on), right / up / fwd = its axes (w = half size, near, far), p = softness 0..1, map size in texels.
+struct ShadowU { pos: vec4f, right: vec4f, up: vec4f, fwd: vec4f, p: vec4f };
+@group(0) @binding(6) var<uniform> shd: ShadowU;
+@group(0) @binding(7) var shadowTex: texture_depth_2d;
+@group(0) @binding(8) var smpCmp: sampler_comparison;
+// 1 = in the light, 0 = in shadow: a soft (PCF) lookup with a bias that grows with the slope and the blur, so no acne and little peter-panning.
+fn shadowVis(wp: vec3f, n: vec3f, L: vec3f, frag: vec2f) -> f32 {
+  if (shd.pos.w < 0.5) { return 1.0; }
+  let half = shd.right.w; let near = shd.up.w; let far = shd.fwd.w;
+  let size = shd.p.y;
+  let texel = 2.0 * half / size;
+  let ndl = clamp(dot(n, L), 0.0, 1.0);
+  let rt = 1.5 + 14.0 * shd.p.x;
+  let q = wp + n * texel * (1.5 + 2.0 * (1.0 - ndl));
+  let d = q - shd.pos.xyz;
+  let uv = vec2f(dot(d, shd.right.xyz) / half * 0.5 + 0.5, 0.5 - dot(d, shd.up.xyz) / half * 0.5);
+  let range = max(far - near, 1e-5);
+  let tanT = min(sqrt(max(1.0 - ndl * ndl, 0.0)) / max(ndl, 0.15), 3.0);
+  let z = (dot(d, shd.fwd.xyz) - near) / range - texel * (1.0 + rt * tanT) / range;
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0 || z > 1.0) { return 1.0; }
+  let ign = fract(52.9829189 * fract(dot(frag, vec2f(0.06711056, 0.00583715))));
+  var sum = 0.0;
+  for (var k = 0; k < 24; k++) {
+    let fk = f32(k) + 0.5;
+    let r = sqrt(fk / 24.0) * rt / size;
+    let th = fk * 2.399963 + ign * 6.2831853;
+    sum += textureSampleCompareLevel(shadowTex, smpCmp, uv + vec2f(cos(th), sin(th)) * r, z);
+  }
+  return sum / 24.0;
+}
 @group(1) @binding(0) var<uniform> mt: Mat;
 @group(1) @binding(1) var baseTex: texture_2d<f32>;
 
@@ -128,6 +193,7 @@ struct VOut {
   @location(1) wnrm: vec3f,
   @location(2) uv: vec2f,
   @location(3) col: vec4f,
+  @location(4) @interpolate(flat) inst: u32,
 };
 
 fn project(wp: vec3f) -> vec4f {
@@ -210,7 +276,7 @@ fn dfLocal(p0: vec3f, n: vec3f) -> vec3f {
   }
   return q;
 }
-fn deformVertex(pos: vec3f, nrm: vec3f, wp: ptr<function, vec3f>, wn: ptr<function, vec3f>) {
+fn deformVertex(pos: vec3f, nrm: vec3f, rot: mat4x4f, wp: ptr<function, vec3f>, wn: ptr<function, vec3f>) {
   let p0 = (pos - fr.dfFit.xyz) * fr.dfFit.w;
   let n = normalize(nrm);
   let q = dfLocal(p0, n);
@@ -222,15 +288,17 @@ fn deformVertex(pos: vec3f, nrm: vec3f, wp: ptr<function, vec3f>, wn: ptr<functi
   let e = 0.02;
   var nn = normalize(cross(dfLocal(p0 + t1 * e, n) - q, dfLocal(p0 + t2 * e, n) - q));
   if (dot(nn, n) < 0.0) { nn = -nn; }
-  *wp = fr.dfOrg.xyz + (fr.rot * vec4f(q * fr.dfOrg.w, 0.0)).xyz;
-  *wn = normalize((fr.rot * vec4f(nn, 0.0)).xyz);
+  *wp = fr.dfOrg.xyz + (rot * vec4f(q * fr.dfOrg.w, 0.0)).xyz;
+  *wn = normalize((rot * vec4f(nn, 0.0)).xyz);
 }
 
-fn transform(i: VIn) -> VOut {
+fn transform(i: VIn, ii: u32) -> VOut {
   var o: VOut;
-  var wp = (fr.model * vec4f(i.pos, 1.0)).xyz;
-  var wn = normalize((fr.rot * vec4f(i.nrm, 0.0)).xyz);
-  if (fr.dfFlags.x > 0.5) { deformVertex(i.pos, i.nrm, &wp, &wn); }
+  let ins = insts[ii];
+  var wp = (ins.model * vec4f(i.pos, 1.0)).xyz;
+  var wn = normalize((ins.rot * vec4f(i.nrm, 0.0)).xyz);
+  if (fr.dfFlags.x > 0.5) { deformVertex(i.pos, i.nrm, ins.rot, &wp, &wn); }
+  o.inst = ii;
   o.wpos = wp;
   o.wnrm = wn;
   o.uv = i.uv;
@@ -242,12 +310,28 @@ fn transform(i: VIn) -> VOut {
   }
   return o;
 }
-@vertex fn vs(i: VIn) -> VOut { return transform(i); }
-@vertex fn vsWire(i: VIn) -> VOut {
-  var o = transform(i);
+@vertex fn vs(i: VIn, @builtin(instance_index) ii: u32) -> VOut { return transform(i, ii); }
+@vertex fn vsWire(i: VIn, @builtin(instance_index) ii: u32) -> VOut {
+  var o = transform(i, ii);
   o.clip.z = o.clip.z - fr.depth.z * o.clip.w;
   return o;
 }
+
+${TONE_WGSL}
+fn skyRot(d: vec3f) -> vec3f { return vec3f(d.x * sk.p.y - d.z * sk.p.z, d.y, d.z * sk.p.y + d.x * sk.p.z); }
+fn skyAt(d: vec3f, lod: f32) -> vec3f {
+  let r = skyRot(d);
+  let uv = vec2f(atan2(r.x, r.z) / TAU + 0.5, 0.5 - asin(clamp(r.y, -1.0, 1.0)) / PI);
+  return textureSampleLevel(skyTex, smpLinear, uv, lod).rgb * sk.p.x;
+}
+fn skyLight(n0: vec3f) -> vec3f {
+  let n = skyRot(n0);
+  return max(sk.sh[0].rgb * 0.282095 + sk.sh[1].rgb * (0.488603 * n.y) + sk.sh[2].rgb * (0.488603 * n.z) + sk.sh[3].rgb * (0.488603 * n.x)
+    + sk.sh[4].rgb * (1.092548 * n.x * n.y) + sk.sh[5].rgb * (1.092548 * n.y * n.z) + sk.sh[6].rgb * (0.315392 * (3.0 * n.z * n.z - 1.0))
+    + sk.sh[7].rgb * (1.092548 * n.x * n.z) + sk.sh[8].rgb * (0.546274 * (n.x * n.x - n.y * n.y)), vec3f(0.0)) * sk.p.x;
+}
+// What a Material sees of the sky: shown colours (already tone mapped), sharper for a shiny surface, blurrier for a rough one.
+fn skyEnvM(rough: f32, dir: vec3f) -> vec3f { return skyToDisplay(skyAt(dir, sqrt(rough) * sk.p.w * 0.8)); }
 
 fn toonLit(diff: f32) -> f32 {
   let st = fr.shade.z;
@@ -256,6 +340,8 @@ fn toonLit(diff: f32) -> f32 {
 }
 
 @fragment fn fs(i: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+  let ins = insts[i.inst];
+  let dpx = dpdx(i.wpos); let dpy = dpdy(i.wpos); // before any branch on the instance: derivatives need uniform control flow
   var base = mt.color * i.col;
   if (mt.info.z > 0.5) {
     var t = textureSampleLevel(baseTex, smpLinear, i.uv, 0.0);
@@ -264,20 +350,20 @@ fn toonLit(diff: f32) -> f32 {
     if (t.a > 0.00001) { rgb = t.rgb / t.a; }
     base = base * vec4f(rgb, t.a);
   }
-  let mode = i32(fr.opts.x);
-  if (mode == 1) { base = base * fr.tint; }
-  if (mode == 2) { base = vec4f(fr.tint.rgb, base.a * fr.tint.a); }
+  let mode = i32(ins.info.x);
+  if (mode == 1) { base = base * ins.tint; }
+  if (mode == 2) { base = vec4f(ins.tint.rgb, base.a * ins.tint.a); }
   if (mt.info.x > 0.5 && base.a < mt.info.y) { discard; }
   // opaque and cut-out materials are fully opaque; a tint / override colour may add transparency
-  base.a = select(1.0, fr.tint.a, mode != 0);
+  base.a = select(1.0, ins.tint.a, mode != 0);
   var col = base.rgb;
-  let shading = i32(fr.shade.w);
+  let shading = i32(ins.info.y);
   if (shading != 2) {
     var V = normalize(fr.camPos.xyz - i.wpos);
     if (i32(fr.camPos.w) == 0) { V = -fr.camFwd.xyz; }
     var n = normalize(i.wnrm);
     if (shading == 1) {
-      n = normalize(cross(dpdx(i.wpos), dpdy(i.wpos)));
+      n = normalize(cross(dpx, dpy));
       if (dot(n, V) < 0.0) { n = -n; }
     } else if (!front) {
       n = -n;
@@ -287,8 +373,18 @@ fn toonLit(diff: f32) -> f32 {
     let H = normalize(L + V);
     var s = pow(max(dot(n, H), 0.0), fr.shade.y) * select(1.0, 0.0, diff <= 0.0);
     if (fr.shade.z > 1.5) { s = step(0.55, s); }
-    let lit = toonLit(diff);
+    let vis = shadowVis(i.wpos, n, L, i.clip.xy);
+    let lit = toonLit(diff) * vis;
+    s = s * vis;
     col = base.rgb * (fr.light.w + (1.0 - fr.light.w) * lit) + vec3f(fr.shade.x * s);
+    if (sk.q.x > 0.5) {
+      // lit by the wired Sky: soft light from all round + the node's own light as an extra sun + a reflection of the sky, then a filmic tone map
+      let ndv = clamp(dot(n, V), 0.0, 1.0);
+      let F = sk.q.y + (1.0 - sk.q.y) * pow(1.0 - ndv, 5.0);
+      let refl = skyAt(reflect(-V, n), sk.q.z * sk.p.w * 0.8) * F;
+      let lin = srgbToLinear(base.rgb) * (skyLight(n) + vec3f(sk.q.w * (1.0 - fr.light.w) * lit)) + refl;
+      col = skyToDisplay(lin);
+    }
   }
   col = clamp(col, vec3f(0.0), vec3f(1.0));
   return vec4f(col * base.a, base.a);
@@ -310,6 +406,12 @@ function getPipelines(device: GPUDevice, gpu: NodeGpu): Promise<Pipelines> {
           { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
           { binding: 2, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
           { binding: 3, visibility: GPUShaderStage.VERTEX, texture: { sampleType: 'float' } },
+          { binding: 4, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
+          { binding: 5, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+          { binding: 6, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
+          { binding: 7, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'depth' } },
+          { binding: 8, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'comparison' } },
+          { binding: 9, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
         ],
       });
       const matLayout = device.createBindGroupLayout({
@@ -344,7 +446,24 @@ function getPipelines(device: GPUDevice, gpu: NodeGpu): Promise<Pipelines> {
       // Lives as long as the pipelines (one per device); created through the Gpu so it is counted.
       const white = gpu.scratchTexture({ width: 1, height: 1, format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST, label: 'model-3d white' });
       device.queue.writeTexture({ texture: white }, new Uint8Array([255, 255, 255, 255]), { bytesPerRow: 4 }, [1, 1]);
+      const noSky = device.createBuffer({ label: 'model-3d no sky', size: SKY_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      device.queue.writeBuffer(noSky, 0, new Float32Array(SKY_BYTES / 4));
+      const noShadow = device.createBuffer({ label: 'model-3d no shadow', size: SHADOW_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      device.queue.writeBuffer(noShadow, 0, new Float32Array(SHADOW_BYTES / 4));
+      const dummyDepth = gpu.scratchTexture({ width: 1, height: 1, format: 'depth32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT, label: 'model-3d no shadow map' });
+      const shadow = device.createRenderPipeline({
+        label: 'model-3d shadow map',
+        layout: device.createPipelineLayout({ bindGroupLayouts: [frameLayout] }),
+        vertex: { module, entryPoint: 'vs', buffers },
+        primitive: { topology: 'triangle-list', frontFace: 'ccw', cullMode: 'none' },
+        depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'less' },
+      });
       return {
+        noSky,
+        noShadow,
+        dummyDepth,
+        shadow,
+        shadowSampler: device.createSampler({ compare: 'less-equal', magFilter: 'linear', minFilter: 'linear' }),
         cull: make('back', false),
         both: make('none', false),
         wire: make('none', true),
@@ -364,6 +483,8 @@ function getPipelines(device: GPUDevice, gpu: NodeGpu): Promise<Pipelines> {
 /** Fragment stage of a model with a Material: the base colour / texture logic of `fs`, then the family's `matShade` (lib/gen-material.ts). */
 const FS_MATERIAL = /* wgsl */ `
 @fragment fn fsMat(i: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+  let ins = insts[i.inst];
+  let dpx = dpdx(i.wpos); let dpy = dpdy(i.wpos); // before any branch on the instance: derivatives need uniform control flow
   var base = mt.color * i.col;
   if (mt.info.z > 0.5) {
     var t = textureSampleLevel(baseTex, smpLinear, i.uv, 0.0);
@@ -372,37 +493,43 @@ const FS_MATERIAL = /* wgsl */ `
     if (t.a > 0.00001) { rgb = t.rgb / t.a; }
     base = base * vec4f(rgb, t.a);
   }
-  let mode = i32(fr.opts.x);
-  if (mode == 1) { base = base * fr.tint; }
-  if (mode == 2) { base = vec4f(fr.tint.rgb, base.a * fr.tint.a); }
+  let mode = i32(ins.info.x);
+  if (mode == 1) { base = base * ins.tint; }
+  if (mode == 2) { base = vec4f(ins.tint.rgb, base.a * ins.tint.a); }
   if (mt.info.x > 0.5 && base.a < mt.info.y) { discard; }
-  base.a = select(1.0, fr.tint.a, mode != 0);
+  base.a = select(1.0, ins.tint.a, mode != 0);
   var V = normalize(fr.camPos.xyz - i.wpos);
   if (i32(fr.camPos.w) == 0) { V = -fr.camFwd.xyz; }
   var n = normalize(i.wnrm);
-  if (i32(fr.shade.w) == 1) {
-    n = normalize(cross(dpdx(i.wpos), dpdy(i.wpos)));
+  if (i32(ins.info.y) == 1) {
+    n = normalize(cross(dpx, dpy));
     if (dot(n, V) < 0.0) { n = -n; }
   } else if (!front) {
     n = -n;
   }
-  let t0 = fr.rot[0].xyz; let t1 = fr.rot[1].xyz; let t2 = fr.rot[2].xyz;
+  let t0 = ins.rot[0].xyz; let t1 = ins.rot[1].xyz; let t2 = ins.rot[2].xyz;
   let wl = (i.wpos - fr.objc.xyz) / max(fr.objc.w, 1e-4);
   let pl = vec3f(dot(t0, wl), dot(t1, wl), dot(t2, wl));
   let nl = vec3f(dot(t0, n), dot(t1, n), dot(t2, n));
   gMeshUv = vec3f(i.uv.x * 2.0 - 1.0, 1.0 - i.uv.y * 2.0, mt.info.w);
-  let dp1 = dpdx(i.wpos); let dp2 = dpdy(i.wpos); let du1 = dpdx(i.uv); let du2 = dpdy(i.uv);
+  let dp1 = dpx; let dp2 = dpy; let du1 = dpdx(i.uv); let du2 = dpdy(i.uv);
   let r1 = cross(dp2, n); let r2 = cross(n, dp1);
   let tt = r1 * du1.x + r2 * du2.x;
   let bb = -(r1 * du1.y + r2 * du2.y);
   gMeshT = select(vec3f(0.0), tt / length(tt), length(tt) > 1e-12);
   gMeshB = select(vec3f(0.0), bb / length(bb), length(bb) > 1e-12);
   matSetup(fr.camRight.xyz, fr.camUp.xyz, fr.camFwd.xyz, t0, t1, t2);
-  let s = matShade(base.rgb, n, -V, 1.0, 1.0, pl, nl, i.clip.xy / mb.v[11].zw);
+  let s = matShade(base.rgb, n, -V, 1.0, shadowVis(i.wpos, n, normalize(fr.light.xyz), i.clip.xy), pl, nl, i.clip.xy / mb.v[11].zw);
   let a = clamp(base.a * s.a, 0.0, 1.0);
   return vec4f(clamp(s.rgb, vec3f(0.0), vec3f(1.0)) * a, a);
 }
 `;
+
+/** The Material shader with its environment replaced by the wired Sky (so shiny materials reflect it, rough ones show it blurred). */
+function skyMaterialWgsl(wgsl: string): string {
+  // the soft light of the sky replaces the flat ambient of lambert, plastic / metal and toon
+  return wgsl.replace(/fn matEnvAt\(dir: vec3f\) -> vec3f \{[\s\S]*?\n\}/, '').replaceAll('amb * ao * vec3f(1.0)', 'ao * skyToDisplay(skyLight(n))').replaceAll('matEnvAt(', 'skyEnvM(rough, ');
+}
 
 interface MaterialPipes {
   cull: GPURenderPipeline;
@@ -415,10 +542,10 @@ const MAX_MATERIAL_PIPES = 12;
 export const modelMaterialDebug = { pipelines: 0 };
 
 /** One pipeline pair per material STRUCTURE (model + wired pictures + flags): every slider is a uniform, so moving one compiles nothing. */
-function getMaterialPipelines(device: GPUDevice, m: MaterialValue, base: Pipelines): Promise<MaterialPipes> {
+function getMaterialPipelines(device: GPUDevice, m: MaterialValue, base: Pipelines, sky = false): Promise<MaterialPipes> {
   let byKey = materialPipes.get(device);
   if (!byKey) materialPipes.set(device, (byKey = new Map()));
-  const key = materialKey(m);
+  const key = materialKey(m) + (sky ? '|sky' : '');
   let p = byKey.get(key);
   if (p) {
     byKey.delete(key); // refresh LRU position
@@ -427,7 +554,7 @@ function getMaterialPipelines(device: GPUDevice, m: MaterialValue, base: Pipelin
   }
   p = (async () => {
     modelMaterialDebug.pipelines++;
-    const module = device.createShaderModule({ label: 'model-3d material ' + key, code: SHADER + materialRasterWgsl(m, 2, true) + FS_MATERIAL });
+    const module = device.createShaderModule({ label: 'model-3d material ' + key, code: SHADER + (sky ? skyMaterialWgsl(materialRasterWgsl(m, 2, true)) : materialRasterWgsl(m, 2, true)) + FS_MATERIAL });
     const info = await module.getCompilationInfo();
     const errors = info.messages.filter((e) => e.type === 'error');
     if (errors.length) throw new Error('model-3d material shader failed to compile: ' + errors.map((e) => 'line ' + e.lineNum + ': ' + e.message).join('; '));
@@ -816,6 +943,26 @@ function frameArray(f: {
   ]);
 }
 
+const IDENTITY16 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+/** One `Inst` of the shader: model matrix, rotation matrix, tint, then (colour mode, shading, 0, 0). */
+const INST_FLOATS = 40;
+const INST_BYTES = INST_FLOATS * 4;
+function writeInstance(dst: Float32Array, at: number, modelM: number[], rotM: number[], tint: number[], mode: number, shading: number): void {
+  dst.set(modelM, at);
+  dst.set(rotM, at + 16);
+  dst.set(tint, at + 32);
+  dst[at + 36] = mode;
+  dst[at + 37] = shading;
+}
+/** Parts of one mesh, Material and shading that are drawn together with one instanced draw per triangle group. */
+interface SceneGroup {
+  q: ModelPart;
+  shading: 'smooth' | 'flat' | 'unlit';
+  members: ModelPart[];
+}
+/** Tests: `maxPerBuffer` caps instances per storage buffer (to exercise the chunking without 800k copies). */
+export const modelInstanceDebug = { maxPerBuffer: Infinity };
+
 /** The 24 floats appended to the frame uniform: deform state (all zero = no deform, the vertex shader takes its original path). */
 function deformFrame(deform: { p: DeformP; map: ImageValue | null } | null, p: ModelRenderParams, fit: number, c: number[], ctx: ModelRenderCtx): number[] {
   if (!deform) return new Array(24).fill(0);
@@ -918,6 +1065,10 @@ export async function renderModel(
   const groundWanted = p.groundShadow === true && !lightView;
   const frameBuf = gpu.scratch(frame.byteLength, GPUBufferUsage.UNIFORM, 'model-3d frame');
   device.queue.writeBuffer(frameBuf, 0, frame);
+  const instBuf = gpu.scratch(INST_BYTES, GPUBufferUsage.STORAGE, 'model-3d instance');
+  const inst = new Float32Array(INST_FLOATS);
+  writeInstance(inst, 0, modelM, rotM, rgba(p.baseColor), mode, { smooth: 0, flat: 1, unlit: 2 }[p.shading as 'smooth'] ?? 0);
+  device.queue.writeBuffer(instBuf, 0, inst);
   const frameBind = device.createBindGroup({
     layout: pl.frameLayout,
     entries: [
@@ -925,9 +1076,15 @@ export async function renderModel(
       { binding: 1, resource: pl.nearest },
       { binding: 2, resource: pl.linear },
       { binding: 3, resource: gpu.view(deform?.map?.texture ?? pl.white) },
+      { binding: 4, resource: { buffer: pl.noSky, size: SKY_BYTES } },
+      { binding: 5, resource: gpu.view(pl.white) },
+      { binding: 6, resource: { buffer: pl.noShadow, size: SHADOW_BYTES } },
+      { binding: 7, resource: gpu.view(pl.dummyDepth) },
+      { binding: 8, resource: pl.shadowSampler },
+      { binding: 9, resource: { buffer: instBuf, size: INST_BYTES } },
     ],
   });
-  const temp: GPUBuffer[] = [frameBuf];
+  const temp: GPUBuffer[] = [frameBuf, instBuf];
   const matBinds: GPUBindGroup[] = [];
   const mp = material ? await getMaterialPipelines(device, material, pl) : null;
   let materialBind: GPUBindGroup | null = null;
@@ -939,7 +1096,8 @@ export async function renderModel(
   }
   for (const mat of model.materials) {
     let tex: GPUTexture | null = textureOverride ? textureOverride.texture : null;
-    if (!tex && mat.texture && ctx.host.decodeImageBytes) {
+    if (!tex && mat.texture?.image) tex = mat.texture.image.texture;
+    else if (!tex && mat.texture && ctx.host.decodeImageBytes) {
       // the host caches decoded textures per ArrayBuffer object (stable slice kept in the parsed model)
       tex = (await ctx.host.decodeImageBytes(mat.texture.data, mat.texture.mime))?.texture ?? null;
     }
@@ -1075,6 +1233,95 @@ function rotationOf(m: number[]): number[] {
   return out;
 }
 
+/** What the 3D Scene can add to a draw of its parts. */
+export interface PartsOptions {
+  /** A wired Sky: models are lit and reflect it. */
+  sky?: SkyValue | null;
+  /** Draw the sky as the background (only with `sky`). */
+  skyBehind?: boolean;
+  /** Also make the depth picture (see `depth` in the result). */
+  wantDepth?: boolean;
+  /** Internal: the light's view for a ground shadow. */
+  lightView?: boolean;
+  /** Real cast shadows from the light: every part shadows every part (and itself). */
+  shadows?: boolean;
+  /** Blur of those shadow edges, 0..1. */
+  shadowSoftness?: number;
+}
+
+const DEPTH_FS = /* wgsl */ `
+@fragment fn fsDepth(i: VOut) -> @location(0) vec4f {
+  var a = mt.color.a * i.col.a;
+  if (mt.info.z > 0.5) { a = a * textureSampleLevel(baseTex, smpLinear, i.uv, 0.0).a; }
+  if (mt.info.x > 0.5 && a < mt.info.y) { discard; }
+  var d = length(i.wpos - fr.camPos.xyz);
+  if (i32(fr.camPos.w) == 0) { d = dot(i.wpos - fr.camPos.xyz, fr.camFwd.xyz); }
+  return vec4f(d, d, d, 1.0);
+}
+`;
+
+interface DepthPipes {
+  cull: GPURenderPipeline;
+  both: GPURenderPipeline;
+}
+const depthPipes = new WeakMap<GPUDevice, Promise<DepthPipes>>();
+
+/** Pipelines that write the distance from the camera (see "Depth encoding" in docs/ENGINE.md): no anti-aliasing, one value per pixel. */
+function getDepthPipelines(device: GPUDevice, base: Pipelines): Promise<DepthPipes> {
+  let p = depthPipes.get(device);
+  if (!p) {
+    p = (async () => {
+      const module = device.createShaderModule({ label: 'model-3d depth', code: SHADER + DEPTH_FS });
+      const info = await module.getCompilationInfo();
+      const errors = info.messages.filter((m) => m.type === 'error');
+      if (errors.length) throw new Error(`model-3d depth shader failed to compile: ${errors.map((e) => `line ${e.lineNum}: ${e.message}`).join('; ')}`);
+      const layout = device.createPipelineLayout({ bindGroupLayouts: [base.frameLayout, base.matLayout] });
+      const buffers: GPUVertexBufferLayout[] = [
+        {
+          arrayStride: 36,
+          attributes: [
+            { shaderLocation: 0, offset: 0, format: 'float32x3' },
+            { shaderLocation: 1, offset: 12, format: 'float32x3' },
+            { shaderLocation: 2, offset: 24, format: 'float32x2' },
+            { shaderLocation: 3, offset: 32, format: 'unorm8x4' },
+          ],
+        },
+      ];
+      const make = (cull: GPUCullMode) =>
+        device.createRenderPipeline({
+          label: 'model-3d depth ' + cull,
+          layout,
+          vertex: { module, entryPoint: 'vs', buffers },
+          fragment: { module, entryPoint: 'fsDepth', targets: [{ format: 'rgba16float' }] },
+          primitive: { topology: 'triangle-list', frontFace: 'ccw', cullMode: cull },
+          depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less-equal' },
+        });
+      return { cull: make('back'), both: make('none') };
+    })();
+    depthPipes.set(device, p);
+    p.catch(() => depthPipes.delete(device));
+  }
+  return p;
+}
+
+/** The sky drawn behind the picture (premultiplied), through the same camera. Consumes `image`. */
+const SKY_BACKGROUND_WGSL = /* wgsl */ `
+${RAY_WGSL}
+${FRAME_WGSL}
+${TONE_WGSL}
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let base = textureSampleLevel(src, smp, uv, 0.0);
+  if (base.a >= 0.999) { return base; }
+  var ro = vec3f(0.0);
+  var rd = vec3f(0.0, 0.0, 1.0);
+  if (!rayAt(px, &ro, &rd)) { return base; }
+  let r = vec3f(rd.x * u.sCos - rd.z * u.sSin, rd.y, rd.z * u.sCos + rd.x * u.sSin);
+  let suv = vec2f(atan2(r.x, r.z) / TAU + 0.5, 0.5 - asin(clamp(r.y, -1.0, 1.0)) / PI);
+  let c = skyToDisplay(textureSampleLevel(sky, smp, suv, 0.0).rgb * u.sStr);
+  return base + vec4f(c, 1.0) * (1.0 - base.a);
+}
+`;
+
 /**
  * Draw several meshes of a 3D Model wire (the 3D Scene node) into ONE picture. Every part is drawn with the shader and
  * pipelines of `renderModel`, into one shared multisampled depth buffer, so parts hide each other correctly.
@@ -1082,28 +1329,38 @@ function rotationOf(m: number[]): number[] {
  * Without a wired camera the built-in camera frames ALL parts (centre and size of their joint bounding sphere), so a first
  * scene is in view without touching a setting. A part whose mesh has `liveKey` (a posed character) keeps one GPU buffer that is
  * rewritten when its mesh object changes; every other mesh is uploaded once per mesh object (LRU, shared with `renderModel`).
- * LIMITS: no Material, wireframe or deform per part; a part's own scale must be uniform (normals use its rotation only).
+ * A part with a `material` is drawn with that Material's own shader (same code path as `renderModel`).
+ * A wired sky (`opts.sky`): models are lit by it (nine soft-light colours) and reflect it (the panorama's mip chain: shiny = sharp,
+ * rough = blurred), their own light stays as an extra sun, the colours are tone mapped; `skyBehind` then draws it as the background.
+ * The depth picture (`opts.wantDepth`) is a second, non-multisampled pass: rgba16float, r = g = b = distance from the camera, a = 1 on a hit.
+ * LIMITS: no wireframe or deform per part; a part's own scale must be uniform (normals use its rotation only).
  */
-export async function renderModelParts(
+export async function renderModelPartsFull(
   ctx: ModelRenderCtx,
   p: PartsDrawParams,
   size: { width: number; height: number; unit?: number },
   camera: CameraValue | null,
   allParts: readonly ModelPart[],
-  /** Internal: the light's view for a ground shadow. */
-  lightView = false,
-): Promise<ImageValue> {
+  opts: PartsOptions = {},
+): Promise<{ image: ImageValue; depth: ImageValue | null }> {
+  const { sky = null, lightView = false } = opts;
   const out = ctx.gpu.alloc(size.width, size.height, size.unit ?? 1);
   const gpu = ctx.gpu;
   const device = gpu.device;
   const W = out.width;
   const H = out.height;
-  const parts = allParts.filter((q) => q.mesh.triangleCount > 0 && q.matrix.length === 16);
-  if (!parts.length) {
+  const parts = allParts.filter((q) => q.mesh.triangleCount > 0 && q.matrix.length === 16 && !q.liquid);
+  // liquids (a Liquid 3D's part) are drawn after the models, over them, by the liquid renderer (not in the light's view of a ground shadow)
+  const liquids = lightView ? [] : allParts.filter((q) => q.liquid && q.matrix.length === 16);
+  const wantDepth = opts.wantDepth === true;
+  const clearImage = (img: ImageValue) => {
     const enc = device.createCommandEncoder();
-    enc.beginRenderPass({ colorAttachments: [{ view: gpu.view(out.texture), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }] }).end();
+    enc.beginRenderPass({ colorAttachments: [{ view: gpu.view(img.texture), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }] }).end();
     device.queue.submit([enc.finish()]);
-    return out;
+    return img;
+  };
+  if (!parts.length && !liquids.length) {
+    return { image: clearImage(out), depth: wantDepth ? clearImage(gpu.alloc(W, H, size.unit ?? 1, 'rgba16float')) : null };
   }
   if (W > device.limits.maxTextureDimension2D || H > device.limits.maxTextureDimension2D || W * H * 4 * 8 > MAX_MSAA_BYTES) {
     throw new Error(`The output (${W}x${H}) is too large to render a 3D scene with anti-aliasing. Use a smaller frame.`);
@@ -1112,8 +1369,8 @@ export async function renderModelParts(
   // joint bounding sphere of all parts
   const lo = [Infinity, Infinity, Infinity];
   const hi = [-Infinity, -Infinity, -Infinity];
-  for (const q of parts) {
-    const b = partBox(q);
+  for (const q of [...parts, ...liquids]) {
+    const b = q.liquid ? partBox({ ...q, mesh: { ...q.mesh, bounds: q.liquid.box } }) : partBox(q);
     for (let r = 0; r < 3; r++) {
       lo[r] = Math.min(lo[r], b.min[r]);
       hi[r] = Math.max(hi[r], b.max[r]);
@@ -1146,22 +1403,50 @@ export async function renderModelParts(
   const el = (p.lightElevation * Math.PI) / 180;
   const light = [Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)];
 
+  // GPU instancing: parts that share one mesh object, one Material and one shading are ONE group, drawn with one drawIndexed per
+  // triangle group of the mesh; each copy's matrices and tint ride in a storage buffer entry (see `Inst` in the shader). A part of a
+  // live (posed) mesh is never merged (its vertices are rewritten per frame under a shared key). Nothing blends (no alpha blend state),
+  // so merging cannot change an order that matters; only exactly coplanar surfaces of different parts may swap which one wins a tie.
+  const sceneGroups: SceneGroup[] = [];
+  {
+    const byMesh = new Map<object, Map<unknown, Map<string, SceneGroup>>>();
+    for (const q of parts) {
+      const shading = q.shading ?? 'smooth';
+      let grp: SceneGroup | undefined;
+      if (!q.mesh.liveKey) {
+        let byMat = byMesh.get(q.mesh);
+        if (!byMat) byMesh.set(q.mesh, (byMat = new Map()));
+        const mk = q.material ?? null;
+        let byShade = byMat.get(mk);
+        if (!byShade) byMat.set(mk, (byShade = new Map()));
+        grp = byShade.get(shading);
+        if (!grp) byShade.set(shading, (grp = { q, shading, members: [] }));
+      } else {
+        grp = { q, shading, members: [] };
+      }
+      if (!grp.members.length) sceneGroups.push(grp);
+      grp.members.push(q);
+    }
+  }
   const pl = await getPipelines(device, gpu);
-  // textures of every material of every part (decoded once per file by the host)
+  const dp = wantDepth || liquids.length ? await getDepthPipelines(device, pl) : null;
+  // pipelines of every group's Material (one per material structure)
+  const matPipes = await Promise.all(sceneGroups.map((g) => (g.q.material && !g.q.material.pictureOnly ? getMaterialPipelines(device, g.q.material, pl, !!sky) : null)));
+  // textures of every material of every group's mesh (decoded once per file by the host)
   const textures: (GPUTexture | null)[][] = [];
-  for (const q of parts) {
+  for (const { q } of sceneGroups) {
     const row: (GPUTexture | null)[] = [];
     // a part that carries a Material with a Color map (the Flag with a wired picture or video) is drawn with that picture on every material of its mesh
-    const picture = q.material?.maps.colorMap?.texture ?? null;
+    const picture = q.material?.pictureOnly ? (q.material.maps.colorMap?.texture ?? null) : null;
     for (const mat of q.mesh.materials) {
       if (picture) row.push(picture);
-      else row.push(mat.texture && ctx.host.decodeImageBytes ? ((await ctx.host.decodeImageBytes(mat.texture.data, mat.texture.mime))?.texture ?? null) : null);
+      else row.push(mat.texture?.image ? mat.texture.image.texture : mat.texture && ctx.host.decodeImageBytes ? ((await ctx.host.decodeImageBytes(mat.texture.data, mat.texture.mime))?.texture ?? null) : null);
     }
     textures.push(row);
   }
 
   // ---- from here on nothing awaits: upload, write, encode and submit in one run, so nobody can free or rewrite what the pass uses ----
-  const keys = parts.map((q) => {
+  const keys = sceneGroups.map(({ q }) => {
     if (!q.mesh.liveKey) return q.mesh as object;
     let k = liveKeys.get(q.mesh.liveKey);
     if (!k) liveKeys.set(q.mesh.liveKey, (k = {}));
@@ -1170,35 +1455,110 @@ export async function renderModelParts(
   framePins = new Set(keys);
   const uploaded: CachedModel[] = [];
   try {
-    parts.forEach((q, i) => uploaded.push(uploadModel(gpu, keys[i], q.mesh, false, !!q.mesh.liveKey)));
+    sceneGroups.forEach((g, i) => uploaded.push(uploadModel(gpu, keys[i], g.q.mesh, false, !!g.q.mesh.liveKey)));
   } finally {
     framePins = null;
   }
   const temp: GPUBuffer[] = [];
-  const draws = parts.map((q, i) => {
-    const g = uploaded[i];
-    if (q.mesh.liveKey && g.written !== q.mesh) writeLiveVertices(device, g, q.mesh);
-    const tint = q.tint ?? { mode: 'model' as const, color: [1, 1, 1, 1] as [number, number, number, number] };
-    const frame = frameArray({
-      modelM: q.matrix, rotM: rotationOf(q.matrix), basis, cam: cam!, W, H, near, far,
-      light, ambient: p.ambient, specular: p.specular, gloss: p.gloss, celBands: p.cel ? Math.max(2, Math.round(p.celSteps)) : 0,
-      shading: { smooth: 0, flat: 1, unlit: 2 }[q.shading ?? 'smooth'],
-      tint: rgba(tint.color), mode: { model: 0, tint: 1, override: 2 }[tint.mode], nearest: false, wireColor: [0, 0, 0, 0],
-      deform: new Array(24).fill(0),
-      objc: [centerW[0], centerW[1], centerW[2], 1],
+  // the Sky uniform (one for the whole scene)
+  let skyBuf: GPUBuffer = pl.noSky;
+  if (sky) {
+    const f = new Float32Array(SKY_BYTES / 4);
+    for (let k = 0; k < 9; k++) f.set([sky.sh[k * 3], sky.sh[k * 3 + 1], sky.sh[k * 3 + 2], 0], k * 4);
+    const rough = Math.sqrt(2 / (Math.max(2, p.gloss) + 2));
+    f.set([sky.strength, Math.cos(sky.turn), Math.sin(sky.turn), sky.mips - 1], 36);
+    f.set([1, 0.04 + 0.12 * Math.min(1, Math.max(0, p.specular)), Math.min(1, rough), 0.7], 40);
+    skyBuf = gpu.scratch(SKY_BYTES, GPUBufferUsage.UNIFORM, 'model-3d sky');
+    device.queue.writeBuffer(skyBuf, 0, f);
+    temp.push(skyBuf);
+  }
+  // with a sky, a Material gets the sky's overall brightness as its ambient light
+  let skyAmbient = p.ambient;
+  if (sky) {
+    const avg = (sky.sh[0] + sky.sh[1] + sky.sh[2]) / 3 * 0.282095 * 3.5449 * sky.strength;
+    skyAmbient = Math.min(0.75, Math.max(0.3, skyToDisplay(avg) * 0.9));
+  }
+  // the sun's shadow map: an orthographic camera looking along the light, fitted to the box of all parts
+  const shadowsOn = opts.shadows === true && !lightView && light[1] > -0.999;
+  let shadowCam: CameraValue | null = null;
+  let shadowTex: GPUTexture | null = null;
+  let shadowU: GPUBuffer = pl.noShadow;
+  let shadowRange = { near: 0, far: 1 };
+  if (shadowsOn) {
+    const c0: CameraValue = { kind: 'camera', projection: 'orthographic', fov: 40, orthoSize: 1, position: [centerW[0] + light[0], centerW[1] + light[1], centerW[2] + light[2]], target: centerW as [number, number, number], roll: 0, shift: [0, 0] };
+    const lb = cameraBasis(c0);
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const x of [lo[0], hi[0]]) for (const y of [lo[1], hi[1]]) for (const z of [lo[2], hi[2]]) {
+      const d = [x - centerW[0], y - centerW[1], z - centerW[2]];
+      const dot = (a: number[]) => d[0] * a[0] + d[1] * a[1] + d[2] * a[2];
+      x0 = Math.min(x0, dot(lb.right)); x1 = Math.max(x1, dot(lb.right));
+      y0 = Math.min(y0, dot(lb.up)); y1 = Math.max(y1, dot(lb.up));
+      z0 = Math.min(z0, dot(lb.forward)); z1 = Math.max(z1, dot(lb.forward));
+    }
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    const half = Math.max(x1 - x0, y1 - y0, 1e-3) / 2 * 1.04;
+    // the camera sits one unit on the light side of the nearest point and looks away from the light
+    const eye = centerW.map((c, r) => c + lb.right[r] * cx + lb.up[r] * cy + lb.forward[r] * (z0 - 1)) as [number, number, number];
+    shadowCam = { ...c0, orthoSize: half * 2, position: eye, target: eye.map((e, r) => e + lb.forward[r]) as [number, number, number] };
+    const pad = 0.02 * radiusW + 1e-3;
+    shadowRange = { near: 1 - pad, far: 1 + (z1 - z0) + 0.05 * radiusW + pad };
+    shadowTex = gpu.scratchTexture({ width: SHADOW_MAP, height: SHADOW_MAP, format: 'depth32float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING, label: 'model-3d shadow map' });
+    const sb = cameraBasis(shadowCam);
+    shadowU = gpu.scratch(SHADOW_BYTES, GPUBufferUsage.UNIFORM, 'model-3d shadow');
+    device.queue.writeBuffer(shadowU, 0, new Float32Array([
+      ...eye, 1,
+      ...sb.right, half,
+      ...sb.up, shadowRange.near,
+      ...sb.forward, shadowRange.far,
+      Math.min(1, Math.max(0, opts.shadowSoftness ?? 0.5)), SHADOW_MAP, 0, 0,
+    ]));
+    temp.push(shadowU);
+  }
+  // one frame uniform for the whole scene (camera, light, shadow); everything that differs per part lives in the instance buffer
+  const frame = frameArray({
+    modelM: IDENTITY16, rotM: IDENTITY16, basis, cam: cam!, W, H, near, far,
+    light, ambient: p.ambient, specular: p.specular, gloss: p.gloss, celBands: p.cel ? Math.max(2, Math.round(p.celSteps)) : 0,
+    shading: 0, tint: [1, 1, 1, 1], mode: 0, nearest: false, wireColor: [0, 0, 0, 0],
+    deform: new Array(24).fill(0),
+    objc: [centerW[0], centerW[1], centerW[2], 1],
+  });
+  const frameBuf = gpu.scratch(frame.byteLength, GPUBufferUsage.UNIFORM, 'model-3d scene frame');
+  device.queue.writeBuffer(frameBuf, 0, frame);
+  temp.push(frameBuf);
+  // the same scene seen by the light (its map is not bound: a map cannot be read while it is drawn into)
+  let shadowFrameBuf: GPUBuffer | null = null;
+  if (shadowCam) {
+    const sf = frameArray({
+      modelM: IDENTITY16, rotM: IDENTITY16, basis: cameraBasis(shadowCam), cam: shadowCam, W: SHADOW_MAP, H: SHADOW_MAP, near: shadowRange.near, far: shadowRange.far,
+      light, ambient: 0, specular: 0, gloss: 1, celBands: 0, shading: 0, tint: [1, 1, 1, 1], mode: 0, nearest: false, wireColor: [0, 0, 0, 0],
+      deform: new Array(24).fill(0), objc: [centerW[0], centerW[1], centerW[2], 1],
     });
-    const frameBuf = gpu.scratch(frame.byteLength, GPUBufferUsage.UNIFORM, 'model-3d scene frame');
-    device.queue.writeBuffer(frameBuf, 0, frame);
-    temp.push(frameBuf);
-    const frameBind = device.createBindGroup({
+    shadowFrameBuf = gpu.scratch(sf.byteLength, GPUBufferUsage.UNIFORM, 'model-3d shadow frame');
+    device.queue.writeBuffer(shadowFrameBuf, 0, sf);
+    temp.push(shadowFrameBuf);
+  }
+  const frameBindFor = (uniform: GPUBuffer, instances: GPUBuffer, instBytes: number, shadowPass: boolean): GPUBindGroup =>
+    device.createBindGroup({
       layout: pl.frameLayout,
       entries: [
-        { binding: 0, resource: { buffer: frameBuf, size: frame.byteLength } },
+        { binding: 0, resource: { buffer: uniform, size: frame.byteLength } },
         { binding: 1, resource: pl.nearest },
         { binding: 2, resource: pl.linear },
         { binding: 3, resource: gpu.view(pl.white) },
+        { binding: 4, resource: { buffer: shadowPass ? pl.noSky : skyBuf, size: SKY_BYTES } },
+        { binding: 5, resource: gpu.view(!shadowPass && sky ? sky.texture : pl.white) },
+        { binding: 6, resource: { buffer: shadowPass ? pl.noShadow : shadowU, size: SHADOW_BYTES } },
+        { binding: 7, resource: gpu.view(!shadowPass && shadowTex ? shadowTex : pl.dummyDepth) },
+        { binding: 8, resource: pl.shadowSampler },
+        { binding: 9, resource: { buffer: instances, size: instBytes } },
       ],
     });
+
+  // per group: its mesh upload, material binds and Material bind (shared by all copies)
+  const groupRes = sceneGroups.map((grp, i) => {
+    const q = grp.q;
+    const g = uploaded[i];
+    if (q.mesh.liveKey && g.written !== q.mesh) writeLiveVertices(device, g, q.mesh);
     const matBinds = q.mesh.materials.map((mat, mi) => {
       const tex = textures[i][mi];
       const ub = gpu.scratch(32, GPUBufferUsage.UNIFORM, 'model-3d scene material');
@@ -1212,35 +1572,183 @@ export async function renderModelParts(
         ],
       });
     });
-    return { q, g, frameBind, matBinds };
+    // the part's own Material (its pictures + numbers), drawn by the Material shader
+    const mp = matPipes[i];
+    let materialBind: GPUBindGroup | null = null;
+    if (q.material && !q.material.pictureOnly && mp) {
+      const mbuf = gpu.scratch(MATERIAL_RASTER_BYTES, GPUBufferUsage.UNIFORM, 'model-3d scene material frame');
+      device.queue.writeBuffer(mbuf, 0, materialRasterData(q.material, { light, ambient: skyAmbient, cel: p.cel, steps: p.celSteps, width: W, height: H }));
+      temp.push(mbuf);
+      materialBind = materialRasterGroup(device, mp.layout, q.material, mbuf, pl.linear, (t) => gpu.view(t));
+    }
+    return { q, g, matBinds, mp, materialBind };
   });
+
+  // instance buffers: every copy of every group in order, split into buffers the device can bind
+  const perBuffer = Math.max(1, Math.min(modelInstanceDebug.maxPerBuffer, Math.floor(Math.min(device.limits.maxStorageBufferBindingSize, device.limits.maxBufferSize) / INST_BYTES)));
+  interface Chunk { list: ModelPart[]; draws: { gi: number; first: number; count: number }[]; frameBind: GPUBindGroup; shadowBind: GPUBindGroup | null }
+  const chunks: Chunk[] = [];
+  {
+    type Open = { list: ModelPart[]; draws: { gi: number; first: number; count: number }[] };
+    const open: Open[] = [];
+    let cur: Open | null = null;
+    sceneGroups.forEach((grp, gi) => {
+      let at = 0;
+      while (at < grp.members.length) {
+        const c: Open = cur && cur.list.length < perBuffer ? cur : { list: [], draws: [] };
+        if (c !== cur) open.push((cur = c));
+        const take = Math.min(perBuffer - c.list.length, grp.members.length - at);
+        c.draws.push({ gi, first: c.list.length, count: take });
+        for (let k = 0; k < take; k++) c.list.push(grp.members[at + k]);
+        at += take;
+      }
+    });
+    for (const c of open) {
+      const bytes = c.list.length * INST_BYTES;
+      const data = new Float32Array(c.list.length * INST_FLOATS);
+      c.list.forEach((q, k) => {
+        const tint = q.tint ?? { mode: 'model' as const, color: [1, 1, 1, 1] as [number, number, number, number] };
+        writeInstance(data, k * INST_FLOATS, q.matrix, rotationOf(q.matrix), rgba(tint.color), { model: 0, tint: 1, override: 2 }[tint.mode], { smooth: 0, flat: 1, unlit: 2 }[q.shading ?? 'smooth']);
+      });
+      const ibuf = gpu.scratch(bytes, GPUBufferUsage.STORAGE, 'model-3d instances');
+      device.queue.writeBuffer(ibuf, 0, data);
+      temp.push(ibuf);
+      chunks.push({ list: c.list, draws: c.draws, frameBind: frameBindFor(frameBuf, ibuf, bytes, false), shadowBind: shadowFrameBuf ? frameBindFor(shadowFrameBuf, ibuf, bytes, true) : null });
+    }
+  }
 
   const msaa = gpu.scratchTexture({ width: W, height: H, format: 'rgba8unorm', sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT, label: 'model-3d msaa' });
   const depth = gpu.scratchTexture({ width: W, height: H, format: 'depth24plus', sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT, label: 'model-3d depth' });
   const enc = device.createCommandEncoder({ label: 'model-3d scene' });
+  if (shadowTex) {
+    const sp = enc.beginRenderPass({
+      colorAttachments: [],
+      depthStencilAttachment: { view: gpu.view(shadowTex), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' },
+    });
+    sp.setPipeline(pl.shadow);
+    for (const c of chunks) {
+      sp.setBindGroup(0, c.shadowBind!);
+      for (const d of c.draws) {
+        const r = groupRes[d.gi];
+        sp.setVertexBuffer(0, r.g.vertex);
+        sp.setIndexBuffer(r.g.index, 'uint32');
+        for (const grp of r.q.mesh.groups) sp.drawIndexed(grp.count, d.count, grp.start, 0, d.first);
+      }
+    }
+    sp.end();
+  }
   const rp = enc.beginRenderPass({
     colorAttachments: [{ view: gpu.view(msaa), resolveTarget: gpu.view(out.texture), loadOp: 'clear', storeOp: 'discard', clearValue: [0, 0, 0, 0] }],
     depthStencilAttachment: { view: gpu.view(depth), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' },
   });
-  for (const d of draws) {
-    rp.setBindGroup(0, d.frameBind);
-    rp.setVertexBuffer(0, d.g.vertex);
-    rp.setIndexBuffer(d.g.index, 'uint32');
-    for (const grp of d.q.mesh.groups) {
-      rp.setPipeline(d.q.mesh.materials[grp.material].doubleSided ? pl.both : pl.cull);
-      rp.setBindGroup(1, d.matBinds[grp.material]);
-      rp.drawIndexed(grp.count, 1, grp.start);
+  for (const c of chunks) {
+    rp.setBindGroup(0, c.frameBind);
+    for (const d of c.draws) {
+      const r = groupRes[d.gi];
+      rp.setVertexBuffer(0, r.g.vertex);
+      rp.setIndexBuffer(r.g.index, 'uint32');
+      for (const grp of r.q.mesh.groups) {
+        const dbl = r.q.mesh.materials[grp.material].doubleSided;
+        rp.setPipeline(r.mp ? (dbl ? r.mp.both : r.mp.cull) : dbl ? pl.both : pl.cull);
+        rp.setBindGroup(1, r.matBinds[grp.material]);
+        if (r.materialBind) rp.setBindGroup(2, r.materialBind);
+        rp.drawIndexed(grp.count, d.count, grp.start, 0, d.first);
+      }
     }
   }
   rp.end();
+  let depthOut: ImageValue | null = null;
+  let depthTex: GPUTexture | null = null;
+  if (dp) {
+    depthOut = gpu.alloc(W, H, size.unit ?? 1, 'rgba16float');
+    depthTex = gpu.scratchTexture({ width: W, height: H, format: 'depth24plus', usage: GPUTextureUsage.RENDER_ATTACHMENT, label: 'model-3d depth pass' });
+    const dpass = enc.beginRenderPass({
+      colorAttachments: [{ view: gpu.view(depthOut.texture), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }],
+      depthStencilAttachment: { view: gpu.view(depthTex), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' },
+    });
+    for (const c of chunks) {
+      dpass.setBindGroup(0, c.frameBind);
+      for (const d of c.draws) {
+        const r = groupRes[d.gi];
+        dpass.setVertexBuffer(0, r.g.vertex);
+        dpass.setIndexBuffer(r.g.index, 'uint32');
+        for (const grp of r.q.mesh.groups) {
+          dpass.setPipeline(r.q.mesh.materials[grp.material].doubleSided ? dp.both : dp.cull);
+          dpass.setBindGroup(1, r.matBinds[grp.material]);
+          dpass.drawIndexed(grp.count, d.count, grp.start, 0, d.first);
+        }
+      }
+    }
+    dpass.end();
+  }
   device.queue.submit([enc.finish()]);
   gpu.releaseScratchTexture(msaa);
   gpu.releaseScratchTexture(depth);
+  if (depthTex) gpu.releaseScratchTexture(depthTex);
+  if (shadowTex) gpu.releaseScratchTexture(shadowTex);
   for (const b of temp) gpu.releaseScratch(b);
 
+  let image = out;
+  if (liquids.length) {
+    // every liquid is laid over the picture so far and hidden where a model (or an earlier liquid) is nearer
+    let sceneDepth = depthOut!;
+    for (const q of liquids) {
+      const l = q.liquid!;
+      const box = l.box;
+      const r = renderLiquid(gpu, {
+        positions: l.positions,
+        spacing: l.spacing,
+        center: [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2],
+        offset: [q.matrix[12], q.matrix[13], q.matrix[14]],
+        camera: cam,
+        size: { width: W, height: H, unit: size.unit ?? 1 },
+        look: l.look,
+        light: light as [number, number, number],
+        env: null,
+        sky,
+        skyTop: [0.16, 0.4, 0.88],
+        skyHorizon: [0.92, 0.96, 1],
+        wantDepth: true,
+        scene: { image, depth: sceneDepth },
+      });
+      gpu.recycle(image);
+      gpu.recycle(sceneDepth);
+      image = r.image;
+      sceneDepth = r.depth!;
+    }
+    depthOut = sceneDepth;
+    if (!wantDepth) {
+      gpu.recycle(depthOut);
+      depthOut = null;
+    }
+  }
   if (p.groundShadow === true && !lightView) {
     const bottom = lo[1];
-    return addGroundShadow(ctx, p, { width: W, height: H, unit: size.unit }, out, cam, { bottom, center: centerW, radius: radiusW, light }, (lightCam, side) => renderModelParts(ctx, { ...p, groundShadow: false }, { width: side, height: side, unit: 1 }, lightCam, parts, true), null);
+    image = await addGroundShadow(ctx, p, { width: W, height: H, unit: size.unit }, image, cam, { bottom, center: centerW, radius: radiusW, light }, async (lightCam, side) => (await renderModelPartsFull(ctx, { ...p, groundShadow: false }, { width: side, height: side, unit: 1 }, lightCam, parts, { lightView: true })).image, null);
   }
-  return out;
+  if (sky && opts.skyBehind) {
+    const src = image;
+    image = gpu.pass({
+      label: 'model-3d sky background',
+      size: { width: W, height: H, unit: size.unit },
+      uniforms: { ...cameraUniforms(cam, W, H), sStr: sky.strength, sCos: Math.cos(sky.turn), sSin: Math.sin(sky.turn) },
+      textures: { src, sky: { texture: sky.texture } },
+      wgsl: SKY_BACKGROUND_WGSL,
+    });
+    gpu.recycle(src);
+  }
+  return { image, depth: depthOut };
+}
+
+/** `renderModelPartsFull` without the extras: the picture only. */
+export async function renderModelParts(
+  ctx: ModelRenderCtx,
+  p: PartsDrawParams,
+  size: { width: number; height: number; unit?: number },
+  camera: CameraValue | null,
+  allParts: readonly ModelPart[],
+  /** Internal: the light's view for a ground shadow. */
+  lightView = false,
+): Promise<ImageValue> {
+  return (await renderModelPartsFull(ctx, p, size, camera, allParts, { lightView })).image;
 }

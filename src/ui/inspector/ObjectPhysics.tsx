@@ -2,6 +2,7 @@ import { MOTION_PORT } from '../../engine/define';
 import { canBePhysical, colliderFor, objectArTodo, physicsOf } from '../../engine/lib/physics/objects';
 import { normalizeBodies } from '../../engine/lib/physics/sim';
 import { waterNodes, waterOf } from '../../engine/lib/water-setup';
+import { liquidOf } from '../../engine/lib/liquid-setup';
 import type { BodyShape } from '../../engine/lib/physics/types';
 import type { NodeInstance } from '../../engine/types';
 import { NumberField } from '../components/NumberField';
@@ -32,6 +33,7 @@ export function ObjectPhysics({ node }: { node: NodeInstance }) {
   if (!canBePhysical(node, ed.registry)) return null;
   const have = physicsOf(level, node.id);
   const body = have ? normalizeBodies(have.phys.params.bodies)[have.index] : undefined;
+  const inLiquid = !have && liquidOf(level, node.id)?.mode !== undefined && liquidOf(level, node.id)!.mode !== 'around';
   const otherDriver = !have && level.edges.some((e) => e.to.node === node.id && e.to.port === MOTION_PORT);
   const mode = !have || !body ? 'off' : body.kind === 'fixed' ? 'fixed' : 'falls';
   const pick = (m: 'off' | 'falls' | 'fixed') => {
@@ -46,8 +48,40 @@ export function ObjectPhysics({ node }: { node: NodeInstance }) {
   const set = (patch: Parameters<typeof ed.setBody>[2]) => {
     if (have) ed.setBody(have.phys.id, have.index, patch);
   };
+  const canWater = !otherDriver && node.type === 'object-3d' && !!ed.registry.get('water-surface');
   return (
     <div className="rs-insp__sec rs-objphys" data-object-physics>
+      {canWater && (
+        <div className="rs-objphys__putwater" data-put-in-water-box>
+          <div className="rs-caps">Water</div>
+          {!inWater ? (
+            <>
+              <button className="rs-btn rs-btn--primary" data-put-in-water title="Adds a Water Surface if there is none, and drops this object in: it splashes and floats. Everything is wired for you." onClick={() => ed.putObjectInWater(node.id)}>
+                Put in water
+              </button>
+              <p className="rs-insp__hint">One tap: adds water if you have none, and drops this object in. Press play to see the splash.</p>
+            </>
+          ) : (
+            <>
+              <label className="rs-objphys__water">
+                <span>In the water it</span>
+                <select data-object-sinks-top aria-label="Floats or sinks" value={body?.sinks ? 'sinks' : 'floats'} onChange={(e) => ed.setObjectSinks(node.id, e.target.value === 'sinks')} title="Floats stays on top of the water. Sinks goes down to the bottom.">
+                  <option value="floats">Floats</option>
+                  <option value="sinks">Sinks</option>
+                </select>
+              </label>
+              <div className="rs-insp__actions">
+                <button className="rs-btn" data-take-out-of-water title="Takes this object out of the water (and out of physics)." onClick={() => ed.setObjectWater(node.id, null)}>
+                  Take out of water
+                </button>
+                <button className="rs-btn" data-open-water onClick={() => ed.select([inWater.id])} title="Select the water to change its waves and look.">
+                  Open the water
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
       <div className="rs-caps">Physics</div>
       <div className="rs-objphys__seg" role="radiogroup" aria-label="Physics for this object">
         {MODES.map((m) => (
@@ -67,8 +101,9 @@ export function ObjectPhysics({ node }: { node: NodeInstance }) {
           </select>
         </label>
       )}
-      {otherDriver && <p className="rs-insp__hint">Another node already drives this object's Motion, so physics cannot move it. Disconnect that wire first.</p>}
-      {!have && !otherDriver && <p className="rs-insp__hint">Choose Falls to let it fall and land on a floor, or Stays put so that other things hit it. Everything is set up for you.</p>}
+      {inLiquid && <p className="rs-insp__hint">A liquid moves this object now (see Put in liquid below). Choose Not in liquid there to use Physics instead.</p>}
+      {otherDriver && !inLiquid && <p className="rs-insp__hint">Another node already drives this object's Motion, so physics cannot move it. Disconnect that wire first.</p>}
+      {!have && !otherDriver && !inLiquid && <p className="rs-insp__hint">Choose Falls to let it fall and land on a floor, or Stays put so that other things hit it. Everything is set up for you.</p>}
       {have && body && (
         <>
           <p className="rs-insp__hint">

@@ -2,6 +2,7 @@ import { Icon } from '../components/Icon';
 import { NumberField } from '../components/NumberField';
 import { CheckField, SelectField, TextField } from '../components/fields';
 import { useApp, useEd } from '../store/context';
+import { isGameTab } from '../store/editor';
 import './inspector.css';
 
 const SIZES = [
@@ -19,6 +20,7 @@ export function ProjectSettingsPanel() {
   const { ed } = useApp();
   const p = useEd((s) => s.graph.project);
   const name = useEd((s) => s.graph.name);
+  const onGame = useEd((s) => isGameTab(s));
   const sizeKey = `${p.width}x${p.height}`;
   return (
     <div className="rs-insp__scroll">
@@ -60,6 +62,17 @@ export function ProjectSettingsPanel() {
             ? `Relative: a blur of 10px means 10px on an image ${p.referenceSide}px tall and scales with other sizes, so mixed-resolution batches look the same.`
             : 'Absolute: 1px is always exactly one texel of the image, which suits native pixel-art work.'}
         </p>
+      </div>
+      <div className="rs-insp__sec">
+        <div className="rs-caps">Game nodes</div>
+        <CheckField value={onGame || !!p.showGameNodes} disabled={onGame} onChange={(v) => ed.setProject({ showGameNodes: v || undefined })} label="Show game nodes in the Add menu" />
+        <p className="rs-insp__hint">{onGame ? 'This is a game page, so game nodes (Pickups, Drive, Lap Counter...) are always in its Add menu.' : 'Turn on to find Pickups, Drive, Lap Counter and the other game-only nodes in the Add menu. Game pages always have them.'}</p>
+        {onGame && (
+          <>
+            <CheckField value={!!p.fillScreen} onChange={(v) => ed.setProject({ fillScreen: v || undefined })} label="Fill the screen while playing" />
+            <p className="rs-insp__hint">Off: the whole picture is shown, with bars if the screen is a different shape. On: the picture is cropped at its edges to cover the whole screen.</p>
+          </>
+        )}
       </div>
     </div>
   );

@@ -7,13 +7,18 @@ import { setAllFor, setCameraFor, showInAr, walkAround } from '../../engine/lib/
 import { drawOnScope } from '../../engine/lib/scope-setup';
 import { cutWithShape, moveResult3d } from '../../engine/lib/boolean-setup';
 import { putInScene } from '../../engine/lib/scene-setup';
+import { plantTrees } from '../../engine/lib/environment/plant-setup';
+import { colorLand } from '../../engine/lib/terrain-land-colors-setup';
 import { addCape } from '../../engine/lib/cape-setup';
+import { moveAlongPath, pointCameraAt, addFromPath, type PathUse } from '../../engine/lib/path-setup';
 import { makeRagdoll } from '../../engine/lib/ragdoll/setup';
+import { addAnimation } from '../../engine/lib/anim-setup';
 import { onePixelSizeFor, setPixelSizeSource } from '../../engine/lib/art-pixel';
 import { driveWires } from '../../engine/lib/physics/wiring';
 import { PIVOT_KEYS, pivotChangePatch } from '../../engine/lib/gen-3d';
 import { drivenParams } from '../lib/xform3d';
-import { cutWater, dropIntoWater, takeOutOfWater } from '../../engine/lib/water-setup';
+import { cutWater, dropIntoWater, putInWater, setSinks, takeOutOfWater } from '../../engine/lib/water-setup';
+import { putInLiquid, takeOutOfLiquid, type LiquidMode } from '../../engine/lib/liquid-setup';
 import { addObjectTo, physicsOf, makePhysical, matchArFloor, wireArCamera, removeBodyAt, removeBodyOf, startHere, tidyWiring, updateBody } from '../../engine/lib/physics/objects';
 import type { BodySpec } from '../../engine/lib/physics/types';
 import { createStore, type Store } from './createStore';
@@ -73,6 +78,7 @@ import {
   nodeAtPath,
   PATH_SEP,
   removeBoundaryPort,
+  retypeVariants,
   renameGroupPort,
   ungroupNode,
   unexposeParam,
@@ -89,6 +95,8 @@ import { inSdfScene, isSdfSceneNode, newSdfScene, sdfPlacementProblem, SDF_SCENE
 import { processParamsPatch } from '../../engine/process';
 import type { AnyNodeDef } from '../../engine/types';
 import { withoutRoom } from './crowdRooms';
+import { buildWebGameZip } from '../../io/web-game';
+import { download } from '../palette/formats';
 
 /** A port name from the socket it was made from. */
 function portName(def: AnyNodeDef | undefined, port: string, dir: 'in' | 'out'): string {
@@ -242,6 +250,13 @@ export function getRecent(): string[] {
 /** True for a scan tab (kind comes from the newer project storage). */
 function kindOf(p: object | undefined | null): boolean {
   return (p as { kind?: string } | undefined)?.kind === 'scan';
+}
+
+/** The graph without the file-level `kind` mark (a tab's kind is kept in the session, never in the stored graph). */
+function withoutKind(g: GraphDoc): GraphDoc {
+  const { kind: _kind, ...rest } = g;
+  void _kind;
+  return rest;
 }
 
 /** True when the open tab is a game (its bar has Play game / Stop instead of the timeline controls). */
@@ -829,10 +844,20 @@ export class Editor {
         return false;
       };
       if (link) {
+        // a node that retypes by a setting (From last frame): when its default type does not fit the wire, switch it to one that does
+        let cdef: AnyNodeDef = def;
+        if (def.retypeBy) {
+          const fits = (d: AnyNodeDef) => (link.side === 'out' ? inputsAccepting(d, link.type).length > 0 : outputsFeeding(d, link.type).length > 0);
+          const v = retypeVariants(def).find((x) => fits(x.def));
+          if (v && v.value !== 'number' && !fits(def)) {
+            next = { ...next, nodes: next.nodes.map((n) => (n.id === node.id ? { ...n, params: { ...n.params, [def.retypeBy!]: v.value } } : n)) };
+            cdef = v.def;
+          }
+        }
         if (link.side === 'out') {
-          for (const port of inputsAccepting(def, link.type)) if (tryConnect({ node: link.node, port: link.port }, { node: node.id, port })) break;
+          for (const port of inputsAccepting(cdef, link.type)) if (tryConnect({ node: link.node, port: link.port }, { node: node.id, port })) break;
         } else {
-          for (const port of outputsFeeding(def, link.type)) if (tryConnect({ node: node.id, port }, { node: link.node, port: link.port })) break;
+          for (const port of outputsFeeding(cdef, link.type)) if (tryConnect({ node: node.id, port }, { node: link.node, port: link.port })) break;
         }
       } else if (this.state.selection.length === 1) {
         const src = next.nodes.find((n) => n.id === this.state.selection[0]);
@@ -1342,7 +1367,7 @@ export class Editor {
   fixInput(nodeId: string, input: string, fix: GuideFix, at?: { clientX: number; clientY: number }): boolean {
     if (fix.kind === 'menu') {
       const n = this.level.nodes.find((x) => x.id === nodeId);
-      const type = n && this.registry.get(n.type)?.inputs[input]?.type;
+      const type = n && defOf(this.registry, n)?.inputs[input]?.type;
       if (!n || !type) return false;
       this.openAddMenu({ clientX: at?.clientX ?? 200, clientY: at?.clientY ?? 200, world: { x: n.x - 300, y: n.y }, link: { side: 'in', node: nodeId, port: input, type } });
       return true;
@@ -1400,6 +1425,40 @@ export class Editor {
       });
     } catch (err) {
       this.toast(err instanceof Error ? err.message : 'Could not drop that into the water.', 'error');
+    }
+  }
+
+  /**
+   * "Put in liquid" on a 3D object, ONE undo step: 'floats' / 'sinks' make a floating thing in a Liquid 3D and wire its Motion into the object,
+   * 'around' wires the object's 3D Model into the liquid's Things in the liquid, 'off' takes it out. `liquidId` picks which Liquid 3D (none: the only
+   * one, or a new one is added). Returns the Liquid 3D's id (null for 'off' or on an error).
+   */
+  setObjectLiquid(objId: string, mode: 'off' | LiquidMode, liquidId: string | null = null): string | null {
+    let id: string | null = null;
+    let notes: string[] = [];
+    try {
+      this.editLevel((g) => {
+        if (mode === 'off') return takeOutOfLiquid(g, objId);
+        const r = putInLiquid(g, this.registry, objId, mode, liquidId);
+        id = r.liquidId;
+        notes = r.notes;
+        return r.graph;
+      });
+      if (notes.length) this.toast(notes.join(' '), 'ok');
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not put that in the liquid.', 'error');
+    }
+    return id;
+  }
+
+  /** "Put in water" on one 3D Object, ONE undo step: adds a Water Surface when the level has none, then wires it exactly like the tick list. */
+  putObjectInWater(objId: string): boolean {
+    try {
+      this.editLevel((g) => putInWater(g, this.registry, objId));
+      return true;
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not put that in water.', 'error');
+      return false;
     }
   }
 
@@ -1531,6 +1590,49 @@ export class Editor {
   }
 
   /**
+   * "Plant trees" on a Terrain 3D, ONE undo step: a Tree (5 variants) and a Scatter on Terrain are added and wired into the land's 3D Models.
+   * Returns the Scatter's id (null on an error, which is a toast).
+   */
+  plantTrees(id: string): string | null {
+    let made: { scatterId: string; created: boolean } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = plantTrees(g, this.registry, id);
+        made = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    const m = made as { scatterId: string; created: boolean };
+    this.patch({ selection: [m.scatterId], selectedFrame: null });
+    this.toast(m.created ? 'Planted trees on the land. Change Amount, Seed or Spacing on the Scatter to change the forest.' : 'This land already has trees.', 'ok');
+    return m.scatterId;
+  }
+
+  /** "Color the land" on a Terrain 3D, ONE undo step: a Land Colors fed by the same terrain is wired into Colors from above. Returns its id (null on an error, which is a toast). */
+  colorLand(id: string): string | null {
+    let made: { colorsId: string; created: boolean } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = colorLand(g, this.registry, id);
+        made = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    const m = made as { colorsId: string; created: boolean };
+    this.patch({ selection: [m.colorsId], selectedFrame: null });
+    this.toast(m.created ? 'Colored the land. Pick a Look on Land Colors, or move the Snow line.' : 'This land already has Land Colors.', 'ok');
+    return m.colorsId;
+  }
+
+  /**
    * "Add a cape" on a 3D Character, ONE undo step: a Cape is added and wired to the character's 3D Model (a 3D Scene that the character feeds gets
    * the caped character instead), and the Cape is selected and viewed. Returns the Cape's id (null on an error, which is a toast).
    */
@@ -1555,6 +1657,76 @@ export class Editor {
   }
 
   /**
+   * "Move along a path" on a 3D Object or 3D Character, ONE undo step: a 3D Path (circle) and a Follow Path are added and wired into the
+   * object's Motion input, and the Follow Path is selected. Returns its id (null on an error, which is a toast).
+   */
+  moveAlongPath(id: string): string | null {
+    let made: { followId: string; created: boolean } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = moveAlongPath(g, this.registry, id);
+        made = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    const m = made as { followId: string; created: boolean };
+    this.patch({ selection: [m.followId], selectedFrame: null });
+    this.toast(m.created ? 'Added a 3D Path and Follow Path. Press play: the object rides the path. Pick another shape on the 3D Path.' : 'This object already follows a path.', 'ok');
+    return m.followId;
+  }
+
+  /**
+   * "Point the camera at this" on a 3D Object, ONE undo step: wires the object's Motion source into the Look at of its camera (adding a 3D Camera
+   * when it has none), or, when nothing moves the object, sets the camera's look-at numbers to where it is. Returns the camera's id (null on an error).
+   */
+  pointCameraAt(id: string): string | null {
+    let made: { cameraId: string; created: boolean; moving: boolean } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = pointCameraAt(g, this.registry, id);
+        made = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    const m = made as { cameraId: string; created: boolean; moving: boolean };
+    this.patch({ selection: [m.cameraId], selectedFrame: null });
+    this.toast(!m.created ? 'The camera already looks at this.' : m.moving ? 'The camera now follows this object. Press play to watch it.' : "It doesn't move, so the camera just points at where it is now.", 'ok');
+    return m.cameraId;
+  }
+
+  /**
+   * "Use this path" on a Draw Path, ONE undo step: adds a Polygon Mask ('mask'), a Text On Path ('text') or a 3D Path lifting it plus a Tube Along Path
+   * ('tube') and wires the drawn path into it. The new node is selected. Returns its id (null on an error, which is a toast).
+   */
+  addFromPath(id: string, use: PathUse): string | null {
+    let made: { nodeId: string; created: boolean } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = addFromPath(g, this.registry, id, use);
+        made = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    const m = made as { nodeId: string; created: boolean };
+    this.patch({ selection: [m.nodeId], selectedFrame: null });
+    const words = { mask: 'Added a Polygon Mask wired to your path. Wire its Mask output into a node that takes a mask.', text: 'Added Text On Path. Wire its Image output over your picture, then type your words.', tube: 'Added a 3D Path and a Tube Along Path. The tube shows as a picture; wire a number into How much to draw it on.' }[use];
+    this.toast(m.created ? words : 'That is already set up: selected it.', 'ok');
+    return m.nodeId;
+  }
+
+  /**
    * "Make it a ragdoll" on a 3D Character, ONE undo step: a Ragdoll node is added next to it and wired into its Ragdoll input (or, when one is
    * already wired, that one is selected). Returns the Ragdoll node's id (null on an error, which is a toast).
    */
@@ -1575,6 +1747,29 @@ export class Editor {
     this.patch({ selection: [m.ragdollId], selectedFrame: null });
     if (m.created) this.toast('Added a Ragdoll and wired it into this character. Set Start at, then press play.', 'ok');
     return m.ragdollId;
+  }
+
+  /**
+   * "Add an animation" on a 3D Character, ONE undo step: an Animation node is added next to it and wired into its Body pose input (or, when one
+   * is already wired, that one is selected). Returns the Animation node's id (null on an error, which is a toast).
+   */
+  addAnimation(id: string): string | null {
+    let made: { animationId: string; created: boolean } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = addAnimation(g, this.registry, id);
+        made = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    const m = made as { animationId: string; created: boolean };
+    this.patch({ selection: [m.animationId], selectedFrame: null });
+    if (m.created) this.toast('Added an Animation and wired it into this character. Pick the move in "Move", then press play.', 'ok');
+    return m.animationId;
   }
 
   /** "Walk around" on a splat: a Walk Controls node wired between the object and its camera, real wires, ONE undo step. Returns the Walk node's id. */
@@ -1651,6 +1846,11 @@ export class Editor {
   /** Change settings of one Physics body (Bounciness, Grip, Weight, shape, size, start pose...) as one edit that coalesces while typing. */
   setBody(physId: string, index: number, patch: Partial<BodySpec>): void {
     this.editLevel((g) => updateBody(g, physId, index, patch), `body:${physId}:${index}:${Object.keys(patch).join(',')}`);
+  }
+
+  /** "Floats / Sinks" of one object in water: one undo step. */
+  setObjectSinks(objId: string, sinks: boolean): void {
+    this.editLevel((g) => setSinks(g, objId, sinks));
   }
 
   /** Physics panel: add an existing object to this Physics node. */
@@ -2169,8 +2369,10 @@ export class Editor {
   }
 
   /** New tab (starter graph, or the given document) and switch to it. */
-  async newProjectTab(graph?: GraphDoc, kind: 'graph' | 'game' = 'graph'): Promise<void> {
+  async newProjectTab(graph?: GraphDoc, kind?: 'graph' | 'game'): Promise<void> {
     if (this.state.switching) return;
+    kind ??= graph?.kind === 'game' ? 'game' : 'graph'; // a game file opens as a game tab
+    if (graph?.kind) graph = withoutKind(graph); // the tab's own kind lives in the session meta, not in the stored graph
     this.patch({ switching: graph?.name ?? 'new project' });
     try {
       await this.saveWithThumb();
@@ -2425,11 +2627,30 @@ export class Editor {
     await this.io.projects.reorderOpen(ids);
   }
 
+  /** Export the open game as a playable web game (.zip with an index.html). Resolves to a plain-words problem, or null when the file was handed to the browser. */
+  async exportWebGame(): Promise<string | null> {
+    if (!isGameTab(this.state)) return 'Open a game to export it as a web game.';
+    const g = this.state.graph;
+    const title = g.name || 'My game';
+    try {
+      const { zip, missing } = await buildWebGameZip(g, this.registry, this.io.library, title, document.baseURI);
+      const file = `${title.trim().replace(/[^\w\- ]+/g, '').replace(/\s+/g, '-').toLowerCase() || 'game'}-web.zip`;
+      download(file, zip, 'application/zip');
+      const mb = (zip.size / 1048576).toFixed(1);
+      this.toast(missing.length ? `Web game saved (${mb} MB), but ${missing.length} picture or sound file${missing.length === 1 ? ' was' : 's were'} missing from Media and left out.` : `Web game saved (${mb} MB). Upload it to itch.io as an HTML5 game, or unzip it onto any web server.`, missing.length ? 'info' : 'ok');
+      return null;
+    } catch (err) {
+      const m = err instanceof Error ? err.message : String(err);
+      this.toast(m, 'error');
+      return m;
+    }
+  }
+
   /** Write the active project to a file; the tab's dirty dot clears when that succeeds. */
   async saveFile(): Promise<void> {
     const id = this.state.activeProject;
     try {
-      await this.io.projects.saveToFile(this.state.graph);
+      await this.io.projects.saveToFile(isGameTab(this.state) ? { ...withoutKind(this.state.graph), kind: 'game' } : withoutKind(this.state.graph));
       if (id) {
         await this.io.projects.markSaved(id);
         this.patch({ projects: this.state.projects.map((p) => (p.id === id ? { ...p, dirty: false } : p)) });

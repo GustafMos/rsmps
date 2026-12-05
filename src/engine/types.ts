@@ -15,7 +15,7 @@ import type { WaveParams } from './lib/water';
 /* Sockets and values                                                       */
 /* ----------------------------------------------------------------------- */
 
-export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'ragdoll' | 'animal';
+export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'blocks' | 'crowd' | 'ragdoll' | 'path' | 'sky' | 'animal';
 
 /**
  * A GPU image. RGBA8, sRGB-encoded, PREMULTIPLIED alpha, row 0 = top.
@@ -98,6 +98,12 @@ export interface BodyPerson {
   visibility: number[];
   /** Overall confidence that this is a person, 0..1. */
   score: number;
+  /**
+   * Optional. Metres the hips sit above (+) or below (-) their standing height, for a person about 1.83 m tall (the Animation moves set
+   * it: a crouch, a kneel, a roll, the dip before a jump). A 3D Character moves its whole body by it, scaled to its own size.
+   * Missing = 0, and the Body Pose (camera) node leaves it missing, so a camera person is placed as before.
+   */
+  hipsLift?: number;
 }
 
 /** Body poses found in one frame (empty when nobody is found). */
@@ -179,6 +185,32 @@ export interface ModelPart {
    * part's own `matrix`, for the pose of this frame; set only when the 3D Character's 3D Model output is wanted.
    */
   body?: ModelBody;
+  /**
+   * Optional variant number. A model that carries several versions of one thing (a Tree with Variants: 5 holds five trees grown from
+   * different seeds) numbers its parts: parts with the same number form one whole object. A node that places copies (Scatter on
+   * Surface) gives each copy ONE variant, picked at random. No number on any part = the whole model is one object.
+   */
+  variant?: number;
+  /**
+   * Optional lighter copies of `mesh` (same look, fewer triangles), ordered from the heavier to the lightest: `lod[0]` is about a third
+   * of the triangles, `lod[1]` about a tenth. Same model space, bounds roughly the same, same material and placement. A node that
+   * places many copies (Scatter on Terrain) may draw a far-away copy with one of them and then leaves `lod` off its output parts.
+   * A node that changes `mesh` itself must not carry `lod` over (it would no longer match).
+   */
+  lod?: ParsedModel[];
+  /**
+   * A Liquid 3D's liquid, carried as particles (the part's `mesh` is empty: there are no triangles). The 3D Scene draws it with the liquid
+   * renderer, hidden behind models in front of it. `matrix` is its placement (only the move is used). Every other node ignores such a part.
+   */
+  liquid?: {
+    /** Particle centres, x y z interleaved, in the liquid's own space (never mutate). */
+    positions: Float32Array;
+    /** Particle spacing at rest. */
+    spacing: number;
+    look: import('./lib/liquid/render').LiquidLook;
+    /** Box the liquid lives in (model space), for framing a built-in camera. */
+    box: { min: [number, number, number]; max: [number, number, number] };
+  };
 }
 
 /** The shape of a posed character's body (see `ModelPart.body`). "Left" and "right" are the character's own. */
@@ -194,6 +226,29 @@ export interface ModelBody {
   front: Vec3;
   /** Neck to the soles of the feet, the same in every pose (a character's size). */
   height: number;
+}
+
+/**
+ * A Sky wire: a 360 degree picture of light (an equirectangular panorama) that lights and reflects in 3D nodes that take it.
+ * `texture` is rgba16float, LINEAR (not sRGB), with a full mip chain (level n is a blurrier copy, used for rough surfaces);
+ * u = atan2(x, z) / 2pi + 0.5 and v = 0.5 - asin(y) / pi for a direction (x, y, z) with y up. It is made once per picture
+ * and cached (lib/sky.ts), so `key` names the picture, and `strength` / `turn` are plain numbers that never rebuild it.
+ */
+export interface SkyValue {
+  kind: 'sky';
+  texture: GPUTexture;
+  width: number;
+  height: number;
+  /** Brightness multiplier (1 = as the picture). */
+  strength: number;
+  /** Turn of the sky around the vertical axis, radians. */
+  turn: number;
+  /** Which picture this is (a built-in sky's name, or the identity of the wired picture). */
+  key: string;
+  /** Second-order spherical harmonics of the picture's light (9 linear rgb triples, strength 1, turn 0): the soft light from all around. */
+  sh: number[];
+  /** Number of mip levels of `texture`. */
+  mips: number;
 }
 
 /** A 3D Model wire: one or more meshes travelling as real 3D (not a picture, not a math Solid). Empty `parts` = nothing. */
@@ -219,6 +274,39 @@ export interface TrackValue {
   look?: { road: number[]; curbA: number[]; curbB: number[]; line: number[]; startLine: boolean };
   /** Identifies the settings that made this road, so a drawn mesh can be kept between frames. */
   key?: string;
+}
+
+/**
+ * A block world for 2D dig-and-build games (Block World makes it; Platformer collides with it; Draw Blocks draws it). A grid of cells,
+ * row 0 at the BOTTOM, `cells[y * w + x]` is a block id (0 = air). Pure helpers live in lib/block-world.ts.
+ */
+export interface BlocksValue {
+  kind: 'blocks';
+  w: number;
+  h: number;
+  cells: Uint8Array;
+  /** Per column: the row of the top solid block the world was made with (before any digging). */
+  surface: number[];
+  /** Per block id: straight sRGB rgba, for the drawing node. */
+  colors: number[][];
+  /** Identifies this exact picture of the world (the seed and how many changes were made): equal keys mean equal cells. */
+  key: string;
+}
+
+/**
+ * A crowd for top-down survival games: a list of things with a place (Horde's enemies, Auto Attack's hits and shots, Gem Drops' gems).
+ * Parallel arrays, all of length `n`. `v` is the thing's own number (enemy health left as a share 0..1, damage of a hit, size of a gem), `k` its kind,
+ * `id` stays the same for the same enemy from frame to frame. `key` names this exact list (cheap to compare, see lib/horde.ts).
+ */
+export interface CrowdValue {
+  kind: 'crowd';
+  n: number;
+  x: number[];
+  y: number[];
+  v: number[];
+  k: number[];
+  id: number[];
+  key: string;
 }
 
 /** The parts of a body a ragdoll can be hit on. "left" and "right" are the CHARACTER's own sides. */
@@ -296,8 +384,10 @@ export interface CameraValue {
  */
 export interface MaterialValue {
   kind: 'material';
-  /** Shading model: lambert (matte, clay), pbr (plastic, metal), glass, toon, emissive, hologram, matcap, wire. */
-  model: 'lambert' | 'pbr' | 'glass' | 'toon' | 'emissive' | 'hologram' | 'matcap' | 'wire';
+  /** Shading model: lambert (matte, clay), soft (food, skin, wax), pbr (plastic, metal), glass, toon, emissive, hologram, matcap, wire. */
+  model: 'lambert' | 'soft' | 'pbr' | 'glass' | 'toon' | 'emissive' | 'hologram' | 'matcap' | 'wire';
+  /** Set only by withPictureColor(null, picture): no Material was wired, the part just carries a picture. 3D Scene draws it with its plain shading and the picture as texture. */
+  pictureOnly?: true;
   /** Structure flags that select the generated shader. */
   flags: { clay: boolean; triplanar: boolean; emission: boolean; rim: boolean; sky: boolean; envAmbient: boolean };
   base: [number, number, number];
@@ -340,6 +430,10 @@ export interface MotionValue {
   water?: WaterValue;
   /** Set on a body that fell into the water: seconds since it first touched the surface (null before) and how hard it hit (0..1), where it hit (x, z). */
   splash?: WaterSplash;
+  /** How fast it moves, scene units per second (x, up, z). Set by movers that know it (Walker); read by Walk and Run to pick idle/walk/run. */
+  vel?: [number, number, number];
+  /** false while it is in the air (jumping or falling); undefined = unknown (treated as on the ground). */
+  grounded?: boolean;
 }
 
 /** A splash: when a body first touched the water, how hard, and where. */
@@ -350,6 +444,8 @@ export interface WaterSplash {
   strength: number;
   /** Where the body first touched the surface (scene x, z). */
   at: [number, number];
+  /** The body sinks (leaves a trail of bubbles). */
+  sinks?: boolean;
 }
 
 /**
@@ -469,6 +565,24 @@ export interface MidiValue {
   bus: unknown;
 }
 
+/**
+ * A curve in space: what Draw Path makes and the 3D path nodes follow. `pts` are dense samples EVENLY SPACED BY ARC LENGTH, in scene units
+ * (so t 0..1 by distance is a plain index lookup: see lib/path.ts). A path drawn on the picture lies on the ground, 4 units across:
+ * x = (u - 0.5) * 4, y = 0, z = (v - 0.5) * 4 (u right, v down, both 0..1). See docs/ENGINE.md "Path wire".
+ */
+export interface PathValue {
+  kind: 'path';
+  /** Dense samples, evenly spaced by arc length, scene units. A closed path does not repeat its first sample at the end. */
+  pts: Vec3[];
+  closed: boolean;
+  /** Total length in scene units (a closed path includes the way back to the first sample). */
+  length: number;
+  /** The same samples in picture coordinates 0..1 (x right, y down). Present when the path was drawn on the picture. */
+  frame?: [number, number][];
+  /** Identity for caches, when the producer has one. */
+  key?: string;
+}
+
 export interface SocketValueMap {
   image: ImageValue;
   mask: MaskValue;
@@ -489,7 +603,11 @@ export interface SocketValueMap {
   face: FaceValue;
   model: ModelValue;
   track: TrackValue;
+  blocks: BlocksValue;
+  crowd: CrowdValue;
   ragdoll: RagdollValue;
+  path: PathValue;
+  sky: SkyValue;
   animal: AnimalValue;
 }
 export type Value = SocketValueMap[SocketType];
@@ -598,7 +716,7 @@ export interface BoolParam extends ParamBase {
 export interface EnumParam<T extends string = string> extends ParamBase {
   type: 'enum';
   default: T;
-  options: readonly { value: T; label: string }[];
+  options: readonly { value: T; label: string; /** Menu heading: the dropdown lists the options under it. */ group?: string }[];
   /** A plain one-line explanation (with an example) of each option, shown under the dropdown for the option that is picked. */
   optionHints?: Readonly<Partial<Record<T, string>>>;
 }
@@ -756,6 +874,10 @@ export const CATEGORIES = {
   'audio-fx': { title: 'Audio Effects', color: '#20a39e' },
   synth: { title: 'Synth & MIDI', color: '#ff9f1c' },
   terrain: { title: 'Terrain', color: '#111111' },
+  curve: { title: 'Curves & Paths', color: '#7b6cff' },
+  elements: { title: 'Fire, Smoke & Water', color: '#ff7849' },
+  game: { title: 'Game', color: '#c8ff00' },
+  environment: { title: 'Environment', color: '#5fae57' },
 } as const;
 export type Category = keyof typeof CATEGORIES;
 
@@ -1028,9 +1150,11 @@ export interface CameraControls {
 /** A live picture source for `Host.liveFrame`. */
 export type LiveSource =
   | { kind: 'camera'; deviceId: string; width?: number; height?: number; facing?: 'user' | 'environment'; controls?: CameraControls; turns?: { clash: 'turns' | 'always' | 'stop'; role: 'auto' | 'main' | 'visited'; every: number; settle: number } }
-  | { kind: 'url'; url: string; mode?: 'auto' | 'image' | 'mjpeg' | 'video'; refresh?: number }
+  | { kind: 'url'; url: string; mode?: 'auto' | 'image' | 'mjpeg' | 'video' | 'hls'; refresh?: number }
   /** A phone streaming its camera through the LAN phone link (QR code). `session` is the pairing token. */
   | { kind: 'phone'; session: string }
+  /** A screen, window or tab the user chose with Screen Capture. `id` names the kept stream (the node's `captureId`); the rest is asked of the stream, not part of its identity. */
+  | { kind: 'screen'; id: string; frameRate?: number; capRate?: number; cursor?: 'always' | 'never' }
   /** Crowd Cameras: the picture made from the audience phones of a room (see io/crowd.ts). `pick` = phone id for show 'one'; `max` = most phones in the grid. */
   | { kind: 'crowd'; room: string; show: 'qr' | 'one' | 'grid' | 'auto'; pick: string; every: number; fit: 'fill' | 'fit'; max?: number };
 
@@ -1424,11 +1548,29 @@ export interface NodeDef<
    */
   keepsState?: boolean;
   /**
+   * A feedback node (From last frame): the wire INTO it is not a dependency of this frame, so a loop through it is allowed (the engine skips it
+   * when ordering and detecting cycles, and the editor accepts the wire). The node's `render` sees no inputs and outputs what the engine
+   * stored for it from the previous frame (`ctx.lastState()`): after each evaluation the engine pulls the wired input and keeps it as the node's
+   * state. Needs `keepsState`. See "Feedback nodes" under Pending rules in docs/ENGINE.md.
+   */
+  feedback?: boolean;
+  /**
+   * Name of an `enum` param whose option values are socket types: every `number` socket this node declares takes the chosen type
+   * (resolved by `defOf`). One node for number, vector and motion instead of one per type.
+   */
+  retypeBy?: string;
+  /**
    * With `usesPrevious`: the only params that identify the chain of previous frames. Changing any OTHER param keeps the history (the node
    * still gets `ctx.previous()`), instead of starting over. For a node whose history is live state that no later evaluation can rebuild
    * (Sweep 360: toggling Paint to Paused must not wipe the canvas). Absent: every param belongs to the chain, as for Feedback.
    */
   previousKey?: string[];
+  /**
+   * What the result REALLY depends on, when that is less than the raw params: given the resolved params (wired values included), return
+   * the values that go into the cache key instead of them. Score Text keys by the finished words, so a number that changes without
+   * changing the words (a timer in whole seconds) is still a cache hit and the text is not drawn again. Must be pure and cheap.
+   */
+  keyParams?: (params: Record<string, unknown>) => Record<string, unknown>;
   /** Keep the node working in saved graphs but leave it out of the add menu (it was folded into another node). */
   hidden?: boolean;
   /**
@@ -1483,6 +1625,10 @@ export interface ProjectSettings {
   referenceSide: number;
   /** How many times the timeline plays in an exported video or sound file (whole number, 1..100; absent = 1). Changes no picture. */
   loops?: number;
+  /** Show the game nodes (Pickups, Drive, Lap Counter...) in the Add menu on ordinary tabs. Game tabs always show them. Absent = off. */
+  showGameNodes?: boolean;
+  /** While a game plays: crop the picture to fill the screen instead of showing it whole with bars. Absent = off (the whole picture). */
+  fillScreen?: boolean;
 }
 
 export interface NodeInstance {
@@ -1541,6 +1687,8 @@ export interface GraphDoc {
   media?: MediaOrg;
   /** MIDI learn: controls bound to parameters (see lib/midi-map.ts). Carried through load and save; the engine never reads it. */
   midiMap?: import('./lib/midi-map').MidiMap;
+  /** Present only for games: the file opens as a game tab with a Play button. Absent = an ordinary project. */
+  kind?: 'game';
 }
 
 export const DEFAULT_PROJECT: ProjectSettings = {

@@ -137,7 +137,7 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
   return (
     <div
       ref={el}
-      className={`rs-node${isGroup ? ' rs-node--group' : ''}${boundary ? ' rs-node--boundary' : ''}${selected ? ' is-selected' : ''}${viewed ? ' is-viewed' : ''}${node.bypass ? ' is-bypassed' : ''}${def?.category === 'terrain' ? ' rs-node--terrain' : ''}${missing ? ' rs-node--missing' : ''}${error ? ' has-error' : ''}${node.collapsed ? ' is-collapsed' : ''}${exportOff ? ' is-notexported' : ''}${frozen ? ' is-frozen' : ''}${processing ? ' is-processing' : ''}`}
+      className={`rs-node${isGroup ? ' rs-node--group' : ''}${boundary ? ' rs-node--boundary' : ''}${selected ? ' is-selected' : ''}${viewed ? ' is-viewed' : ''}${node.bypass ? ' is-bypassed' : ''}${def?.category === 'terrain' ? ' rs-node--terrain' : ''}${def?.category === 'game' ? ' rs-node--game' : ''}${missing ? ' rs-node--missing' : ''}${error ? ' has-error' : ''}${node.collapsed ? ' is-collapsed' : ''}${exportOff ? ' is-notexported' : ''}${frozen ? ' is-frozen' : ''}${processing ? ' is-processing' : ''}`}
       data-node-id={node.id}
       title={frozen ? 'Frozen: everything after this node is baked, so it is not calculated any more' : undefined}
       style={{ transform: `translate(${node.x}px, ${node.y}px)`, width: layout.width, height: layout.height, ['--cat' as string]: catColor(def) }}

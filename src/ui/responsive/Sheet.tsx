@@ -8,11 +8,11 @@ import { useOverlay } from '../lib/overlay';
  * the screen (`--vv-top` / `--vv-h` from keyboardAvoid.ts), so a search field in it is never under the on-screen keyboard.
  * Not for desktop: those places keep their popovers.
  */
-export function Sheet({ title, onClose, children, footer, tall = false }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; tall?: boolean }) {
+export function Sheet({ title, onClose, children, footer, tall = false, className = '' }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; tall?: boolean; className?: string }) {
   useOverlay(onClose, true);
   return createPortal(
     <div className="rs-sheet__scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`rs-sheet${tall ? ' rs-sheet--tall' : ''}`} role="dialog" aria-modal="true" aria-label={title} data-sheet>
+      <div className={`rs-sheet${tall ? ' rs-sheet--tall' : ''}${className ? ` ${className}` : ''}`} role="dialog" aria-modal="true" aria-label={title} data-sheet>
         <header className="rs-sheet__head">
           <span className="rs-sheet__grab" aria-hidden="true" />
           <span className="rs-sheet__title">{title}</span>

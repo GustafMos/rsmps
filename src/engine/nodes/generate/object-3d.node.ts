@@ -62,6 +62,7 @@ export default defineNode({
       'Pick a shape (or your own model) and set its size and turn.',
       'To see it in your room, open its Camera section and press Show in AR: it adds a World AR Camera and wires this object to it.',
       'Then press Start AR (Android Chrome) and tap the floor to place it. Another object joins with its Camera dropdown: no wire to drag.',
+      'To float it on water, press Put in water in its Water section: it adds a Water Surface if you have none, and it splashes in and floats (or sinks, your choice).',
       'To cut a hole or join two objects, press Cut with another shape (adds a 3D Boolean).',
       'To put it in one scene with other models (they hide behind each other correctly), press Put in a 3D Scene. The 3D Model output carries the real shape; Edge bevel is not part of it.',
     ],
@@ -184,7 +185,7 @@ export default defineNode({
       if (ctx.wants('model')) {
         // The loaded file, placed exactly as the picture places it (Fit to view, Move, scale, rotation, spin, pivot).
         const file = p.model.length ? await loadParsedModel(ctx.host, p.model[ctx.item.index % p.model.length]) : null;
-        model = modelValue(file ? [modelPart(file.model, p, ctx.time)] : []);
+        model = modelValue(file ? [modelPart(file.model, p, ctx.time, mat)] : []);
       }
       return { image, depth: null, solid: ctx.wants('solid') ? sdfValue(null) : null, model };
     }
@@ -431,7 +432,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     let model = null;
     if (ctx.wants('model')) {
       const mesh = primitiveMesh(p.shape);
-      model = modelValue(mesh ? [modelPart(mesh, { ...p, autoFit: false, objectScale: Math.max(0.001, p.objectScale), colorMode: 'override', shading: 'smooth' }, ctx.time)] : []);
+      model = modelValue(mesh ? [modelPart(mesh, { ...p, autoFit: false, objectScale: Math.max(0.001, p.objectScale), colorMode: 'override', shading: 'smooth', ...(mat ? { baseColor: [1, 1, 1, rgba(p.baseColor)[3]] } : {}) }, ctx.time, mat)] : []);
     }
     return { image, depth, solid, model };
   },

@@ -1,5 +1,5 @@
 import { defOf } from '../../engine/group';
-import { waterRows } from '../../engine/lib/water-setup';
+import { sinksOf, waterRows } from '../../engine/lib/water-setup';
 import type { NodeInstance } from '../../engine/types';
 import { nodeDisplayName } from '../lib/nodeTitle';
 import { useApp, useEd } from '../store/context';
@@ -32,12 +32,16 @@ export function WaterObjects({ node }: { node: NodeInstance }) {
             </button>
           </div>
           <ul className="rs-objar__list" aria-label="Things in the water">
-            <li className="rs-objar__head rs-objar__head--one" aria-hidden="true"><span>Object</span><span>In the water</span></li>
+            <li className="rs-objar__head rs-objar__head--one" aria-hidden="true"><span>Object</span><span>Floats / sinks</span><span>In water</span></li>
             {rows.map((r) => {
               const n = level.nodes.find((x) => x.id === r.id)!;
               return (
                 <li key={r.id} className="rs-objar__item rs-objar__item--one" data-water-row={r.id} data-state={r.state}>
                   <button className="rs-objar__name" onClick={() => ed.select([r.id])} title="Select this object">{nameOf(n)}</button>
+                  <select className="rs-objar__fs" data-water-sinks={r.id} aria-label={`${nameOf(n)} floats or sinks`} disabled={r.state !== 'yes'} value={sinksOf(level, r.id) ? 'sinks' : 'floats'} onChange={(e) => ed.setObjectSinks(r.id, e.target.value === 'sinks')} title="Floats stays on top of the water. Sinks goes down to the bottom.">
+                    <option value="floats">Floats</option>
+                    <option value="sinks">Sinks</option>
+                  </select>
                   <input type="checkbox" role="switch" aria-label={`${nameOf(n)} is in the water`} data-water-tick={r.id} checked={r.state === 'yes'} onChange={(e) => ed.setObjectWater(r.id, e.target.checked ? node.id : null)} />
                   {r.state === 'other' && (
                     <button className="rs-objar__note rs-objar__switch" data-water-switch={r.id} onClick={() => ed.setObjectWater(r.id, node.id)} title="Move this object into this water instead">

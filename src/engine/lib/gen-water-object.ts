@@ -10,11 +10,15 @@ import { WATER_WAVES_WGSL, waveUniforms } from './water';
 
 /** How long the splash rings last (seconds). */
 export const SPLASH_LIFE = 2.2;
+/** How long droplets and bubbles can still be drawn (seconds). */
+export const SPLASH_FX_LIFE = 4.0;
+/** How long the droplets of the crown fly before they are gone (seconds). */
+export const DROPLET_LIFE = 1.6;
 
 /** The uniforms of the water code. `age`: seconds since the splash (null = none). */
 export function waterObjectUniforms(w: WaterValue): Record<string, UniformValue> {
   const sp = w.splash;
-  const live = sp && sp.t !== null && sp.t >= 0 && sp.t < SPLASH_LIFE;
+  const live = sp && sp.t !== null && sp.t >= 0 && sp.t < SPLASH_FX_LIFE;
   return {
     ...waveUniforms(w.waves),
     phase: w.waves.speed > 0 ? w.phase : 0,
@@ -27,6 +31,7 @@ export function waterObjectUniforms(w: WaterValue): Record<string, UniformValue>
     wFoamC: [...w.foamColor],
     wClar: w.clarity,
     wFoam: w.foam,
+    wSink: live && sp!.sinks ? 1 : 0,
     wSplash: live ? [sp!.at[0], sp!.at[1], sp!.t!, sp!.strength] : [0, 0, -1, 0],
   };
 }
@@ -91,14 +96,104 @@ fn ringAt(ro: vec3f, rd: vec3f) -> vec4f {
     ring = max(ring, exp(-pow((d - rk) / wd, 2.0)) * amp * smoothstep(0.1, 0.35, rk) / (1.0 + 0.25 * rk));
   }
   // the first moment: a burst of foam where it hit
-  let br = 0.35 + 0.5 * str;
+  let br = 0.45 + 0.6 * str;
   let nz = 0.55 + 0.45 * hash21(floor(P.xz * 22.0 + floor(age * 12.0)));
-  let burst = (1.0 - smoothstep(0.0, 0.55, age)) * (1.0 - smoothstep(br * 0.4, br, d)) * nz;
-  let a = clamp(max(ring * 1.2, burst) * (env * 1.6 + 0.15 * burst), 0.0, 0.92);
+  let burst = (1.0 - smoothstep(0.0, 0.9, age)) * (1.0 - smoothstep(br * 0.4, br, d)) * (0.55 + 0.45 * nz);
+  let a = clamp(max(ring * 1.2, burst) * (env * 1.6 + 0.5 * burst), 0.0, 0.92);
   return vec4f(mix(u.wFoamC, u.wShallow, 0.18), a);
 }
 
-// the object's own picture with the rings laid over the water around it
+// a crown of droplets thrown up and out that fall back: each flies on its own arc, a pure function of the age, strength and spot
+var<private> gDropT: f32;
+fn dropAt(ro: vec3f, rd: vec3f) -> vec4f {
+  gDropT = 1e9;
+  let age = u.wSplash.z;
+  if (age < 0.0 || age > ${DROPLET_LIFE.toFixed(1)}) { return vec4f(0.0); }
+  let str = u.wSplash.w;
+  let c = u.wSplash.xy;
+  let s = clamp(u.objScale, 0.25, 3.0);
+  var best = 1e9;
+  var col = vec4f(0.0);
+  for (var j = 0; j < 18; j++) {
+    let fj = f32(j);
+    let h1 = hash21(vec2f(fj, 1.7));
+    let h2 = hash21(vec2f(fj, 5.3));
+    let h3 = hash21(vec2f(fj, 9.1));
+    let ang = TAU * (fj + h1 * 0.8) / 18.0;
+    let hv = (0.3 + 1.0 * h2) * (0.5 + 0.9 * str) * (0.5 + s);
+    let vy = (1.9 + 2.3 * h3) * (0.45 + 0.75 * str) * (0.6 + 0.6 * s);
+    let ring = 0.95 * s;
+    let xz = c + vec2f(cos(ang), sin(ang)) * (ring + hv * age);
+    let y = wSurf(xz) + 0.05 + vy * age - 4.9 * age * age;
+    if (y < wSurf(xz) + 0.01 && age > 0.12) { continue; }
+    let r = (0.02 + 0.026 * h1) * (0.6 + 0.6 * str) * (0.5 + s);
+    let p = vec3f(xz.x, y, xz.y);
+    let oc = ro - p;
+    let b = dot(oc, rd);
+    let d2 = b * b - (dot(oc, oc) - r * r);
+    if (d2 <= 0.0) { continue; }
+    let t = -b - sqrt(d2);
+    if (t <= 0.0 || t >= best) { continue; }
+    best = t;
+    let n = normalize(ro + rd * t - p);
+    let lit = 0.88 + 0.12 * dot(n, normalize(vec3f(0.4, 0.8, 0.3)));
+    let rim = pow(1.0 - abs(dot(n, rd)), 2.0);
+    let glint = pow(max(dot(n, normalize(vec3f(0.4, 0.8, 0.3))), 0.0), 16.0);
+    let base = mix(vec3f(1.0), u.wShallow, 0.3 + 0.3 * (1.0 - rim));
+    col = vec4f(min(base * lit + vec3f(glint), vec3f(1.0)), (0.7 + 0.25 * rim) * (1.0 - smoothstep(1.1, ${DROPLET_LIFE.toFixed(1)}, age)));
+  }
+  if (best < 1e8) { gDropT = best; }
+  return col;
+}
+
+// bubbles of a sinking object: small rings of light rising from it to the surface, for a few seconds after it went in
+var<private> gBubT: f32;
+fn bubbleAt(ro: vec3f, rd: vec3f) -> vec4f {
+  gBubT = 1e9;
+  let age = u.wSplash.z;
+  if (u.wSink < 0.5 || age < 0.0 || age > ${SPLASH_FX_LIFE.toFixed(1)}) { return vec4f(0.0); }
+  let s = clamp(u.objScale, 0.25, 3.0);
+  let top = wSurf(u.objPos.xz);
+  let low = u.objPos.y;
+  if (low >= top - 0.05) { return vec4f(0.0); }
+  var best = 1e9;
+  var col = vec4f(0.0);
+  for (var j = 0; j < 14; j++) {
+    let fj = f32(j);
+    let h1 = hash21(vec2f(fj, 2.9));
+    let h2 = hash21(vec2f(fj, 7.7));
+    let h3 = hash21(vec2f(fj, 3.3));
+    let cyc = fract(age * (0.35 + 0.3 * h2) + h1);
+    let y = mix(low + 0.9 * s, top, cyc);
+    let w = 0.8 * s * (0.3 + h3);
+    let xz = u.objPos.xz + vec2f(cos(fj * 2.4 + cyc * 5.0 * h3), sin(fj * 1.7 + cyc * 4.0)) * w;
+    let r = (0.03 + 0.04 * h3) * (0.5 + s);
+    let p = vec3f(xz.x, y, xz.y);
+    let oc = ro - p;
+    let b = dot(oc, rd);
+    let d2 = b * b - (dot(oc, oc) - r * r);
+    if (d2 <= 0.0) { continue; }
+    let t = -b - sqrt(d2);
+    if (t <= 0.0 || t >= best) { continue; }
+    best = t;
+    let n = normalize(ro + rd * t - p);
+    let rim = pow(1.0 - abs(dot(n, rd)), 1.5);
+    let glint = pow(max(dot(n, normalize(vec3f(0.4, 0.8, 0.3))), 0.0), 12.0);
+    let fade = (1.0 - smoothstep(3.0, ${SPLASH_FX_LIFE.toFixed(1)}, age)) * smoothstep(0.0, 0.1, cyc) * (1.0 - smoothstep(0.9, 1.0, cyc));
+    col = vec4f(mix(u.wShallow, vec3f(1.0), 0.5 + 0.5 * glint), clamp(0.25 + 0.55 * rim + glint, 0.0, 0.85) * fade);
+  }
+  if (best < 1e8) { gBubT = best; }
+  return col;
+}
+
+fn lay(base: vec4f, l: vec4f, tl: f32, to: f32) -> vec4f {
+  if (l.a <= 0.002) { return base; }
+  let lp = vec4f(l.rgb * l.a, l.a);
+  if (to < 0.0 || tl < to) { return lp + base * (1.0 - l.a); }
+  return base + lp * (1.0 - base.a);
+}
+
+// the object's own picture with the rings, droplets and bubbles laid over the water around it
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let o = objFx(uv, px);
   if (u.wSplash.z < 0.0) { return o; }
@@ -106,11 +201,14 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   var ro = vec3f(0.0);
   var rd = vec3f(0.0, 0.0, 1.0);
   if (!makeRay(f.xy, f.zw, &ro, &rd)) { return o; }
-  let r = ringAt(ro, rd);
-  if (r.a <= 0.002) { return o; }
   let to = trace(ro, rd);
-  let rp = vec4f(r.rgb * r.a, r.a);
-  if (to < 0.0 || gRingT < to) { return rp + o * (1.0 - r.a); }
-  return o + rp * (1.0 - o.a);
+  var out = o;
+  let r = ringAt(ro, rd);
+  out = lay(out, r, gRingT, to);
+  let dr = dropAt(ro, rd);
+  out = lay(out, dr, gDropT, to);
+  let bu = bubbleAt(ro, rd);
+  out = lay(out, bu, gBubT, to);
+  return out;
 }
 `;

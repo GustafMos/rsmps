@@ -1,46 +1,55 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useApp, useEd } from '../store/context';
+import { polyline, validPoints as valid, type Corners } from '../../engine/lib/path';
 
 type Pt = [number, number];
 
-function valid(raw: unknown): Pt[] {
-  if (!Array.isArray(raw)) return [];
-  return raw.filter((p): p is Pt => Array.isArray(p) && p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1])).map((p) => [p[0], p[1]]);
+/** The outline the node uses: straight segments (sharp) or a Catmull-Rom spline (smooth), as an SVG path. */
+function outline(pts: Pt[], closed: boolean, corners: Corners, W: number, H: number): string {
+  if (pts.length < 2) return '';
+  const line = polyline(pts, closed, corners, 12);
+  const d = line.map((p, i) => `${i ? 'L' : 'M'}${(p[0] * W).toFixed(1)} ${(p[1] * H).toFixed(1)}`).join('');
+  return closed ? `${d}Z` : d;
 }
 
-/** Catmull-Rom through the points (closed paths wrap): the same shape the node travels along. */
-function splinePath(pts: Pt[], closed: boolean, W: number, H: number): string {
+/** Where a new point goes: before the first, after the last, or into the nearest segment, so the order stays natural while the shape grows. */
+export function insertIndex(pts: Pt[], p: Pt, closed: boolean): number {
   const n = pts.length;
-  if (n < 2) return '';
-  const segs = closed ? n : n - 1;
-  const at = (k: number): Pt => {
-    if (closed) return pts[((k % n) + n) % n];
-    if (k < 0) return [2 * pts[0][0] - pts[1][0], 2 * pts[0][1] - pts[1][1]];
-    if (k >= n) return [2 * pts[n - 1][0] - pts[n - 2][0], 2 * pts[n - 1][1] - pts[n - 2][1]];
-    return pts[k];
+  if (n < 3) return n; // still being built: each tap adds to the end
+  const segDist = (a: Pt, b: Pt) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const l2 = dx * dx + dy * dy;
+    const t = l2 > 0 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)) : 0;
+    return Math.hypot(p[0] - (a[0] + dx * t), p[1] - (a[1] + dy * t));
   };
-  const cr = (a: number, b: number, c: number, d: number, s: number) => 0.5 * (2 * b + (-a + c) * s + (2 * a - 5 * b + 4 * c - d) * s * s + (-a + 3 * b - 3 * c + d) * s * s * s);
-  let d = '';
-  for (let i = 0; i < segs; i++) {
-    for (let j = 0; j <= 12; j++) {
-      const s = j / 12;
-      const p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2);
-      const x = cr(p0[0], p1[0], p2[0], p3[0], s) * W;
-      const y = cr(p0[1], p1[1], p2[1], p3[1], s) * H;
-      d += `${d ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`;
-    }
+  let best = n; // append
+  let bd = Infinity;
+  if (!closed) {
+    bd = Math.hypot(p[0] - pts[n - 1][0], p[1] - pts[n - 1][1]);
+    const dh = Math.hypot(p[0] - pts[0][0], p[1] - pts[0][1]);
+    if (dh < bd) { bd = dh; best = 0; }
   }
-  return d;
+  const segs = closed ? n : n - 1;
+  for (let i = 0; i < segs; i++) {
+    const d = segDist(pts[i], pts[(i + 1) % n]);
+    if (d < bd) { bd = d; best = i + 1; }
+  }
+  return best;
 }
 
 /**
- * Point editor for any node with a `points` json param (a list of [x, y] in 0..1 frame coordinates) and a `closed`
- * bool, detected by shape. Drag points, click to add, Delete removes the selected point.
+ * Point editor for any node with a `points` json param (a list of [x, y] in 0..1 frame coordinates), detected by shape.
+ * Optional params: `closed` (bool; a node without it is always a closed shape) and `corners` ('sharp' | 'smooth', default smooth).
+ * Tap the picture to place points one by one (the first taps append in order), drag a point to move it, tap point 1 to close the loop,
+ * Delete or the Remove button takes the selected point away.
  */
 export function PointsOverlay({ nodeId, stage }: { nodeId: string; stage: RefObject<HTMLDivElement | null> }) {
   const { ed } = useApp();
   const raw = useEd((s) => s.graph.nodes.find((n) => n.id === nodeId)?.params.points);
-  const closed = useEd((s) => !!s.graph.nodes.find((n) => n.id === nodeId)?.params.closed);
+  const hasClosed = useEd((s) => typeof s.graph.nodes.find((n) => n.id === nodeId)?.params.closed === 'boolean');
+  const closedParam = useEd((s) => !!s.graph.nodes.find((n) => n.id === nodeId)?.params.closed);
+  const corners = useEd((s) => (s.graph.nodes.find((n) => n.id === nodeId)?.params.corners === 'sharp' ? 'sharp' : 'smooth')) as Corners;
+  const closed = hasClosed ? closedParam : true;
   const pts = valid(raw);
   const ptsRef = useRef(pts);
   ptsRef.current = pts;
@@ -66,7 +75,7 @@ export function PointsOverlay({ nodeId, stage }: { nodeId: string; stage: RefObj
     const key = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT') return;
-      if ((e.key === 'Delete' || e.key === 'Backspace') && sel !== null && ptsRef.current.length > 1) {
+      if ((e.key === 'Delete' || e.key === 'Backspace') && sel !== null && ptsRef.current.length > 0) {
         e.preventDefault();
         e.stopImmediatePropagation();
         write(ptsRef.current.filter((_, i) => i !== sel));
@@ -90,8 +99,15 @@ export function PointsOverlay({ nodeId, stage }: { nodeId: string; stage: RefObj
     const el = e.currentTarget as Element;
     el.setPointerCapture(e.pointerId);
     ed.beginHold();
-    const mv = (ev: PointerEvent) => write(ptsRef.current.map((p, k) => (k === i ? norm(ev.clientX, ev.clientY) : p)));
+    const [x0, y0] = [e.clientX, e.clientY];
+    let moved = false;
+    const mv = (ev: PointerEvent) => {
+      if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 4) moved = true;
+      if (moved) write(ptsRef.current.map((p, k) => (k === i ? norm(ev.clientX, ev.clientY) : p)));
+    };
     const up = () => {
+      // a tap (no drag) on point 1 of an open shape joins its end back to the start
+      if (!moved && i === 0 && hasClosed && !closed && ptsRef.current.length >= 3) ed.setParam(nodeId, 'closed', true);
       el.removeEventListener('pointermove', mv as EventListener);
       el.removeEventListener('pointerup', up);
       ed.endHold();
@@ -102,28 +118,37 @@ export function PointsOverlay({ nodeId, stage }: { nodeId: string; stage: RefObj
   const add = (e: React.PointerEvent) => {
     e.stopPropagation();
     const p = norm(e.clientX, e.clientY);
-    // insert after the nearest segment start so the path order stays natural
-    let best = ptsRef.current.length - 1;
-    let bd = Infinity;
-    ptsRef.current.forEach((q, i) => {
-      const d = Math.hypot(q[0] - p[0], q[1] - p[1]);
-      if (d < bd) {
-        bd = d;
-        best = i;
-      }
-    });
+    const at = insertIndex(ptsRef.current, p, closed);
     const next = [...ptsRef.current];
-    next.splice(best + 1, 0, p);
+    next.splice(at, 0, p);
     write(next);
-    setSel(best + 1);
+    setSel(at);
   };
+  const removeSel = () => {
+    if (sel === null) return;
+    write(ptsRef.current.filter((_, i) => i !== sel));
+    setSel(null);
+  };
+
+  const d = outline(pts, closed, corners, rect.w, rect.h);
+  const n = pts.length;
+  const building = !closed || n < 3;
+  const hint = n === 0
+    ? 'Tap the picture to place points'
+    : n < 3
+      ? `Tap to add the next point (${n} of 3 or more)`
+      : hasClosed && !closed
+        ? 'Tap to add points · tap point 1 to close the loop'
+        : 'Tap to add a point · drag a point to move it';
 
   return (
     <div ref={root} className="rs-pts">
-      <svg className="rs-pts__svg" style={{ left: rect.l, top: rect.t, width: rect.w, height: rect.h }} viewBox={`0 0 ${rect.w} ${rect.h}`}>
+      <svg className="rs-pts__svg" style={{ touchAction: 'none', left: rect.l, top: rect.t, width: rect.w, height: rect.h }} viewBox={`0 0 ${rect.w} ${rect.h}`}>
         <rect width={rect.w} height={rect.h} fill="transparent" onPointerDown={add} style={{ cursor: 'copy' }} />
-        <path d={splinePath(pts, closed, rect.w, rect.h)} fill="none" stroke="#000" strokeWidth={4} opacity={0.6} pointerEvents="none" />
-        <path d={splinePath(pts, closed, rect.w, rect.h)} fill="none" stroke="#ffd24a" strokeWidth={2} pointerEvents="none" />
+        {closed && n >= 3 && <path d={d} fill="#ffd24a" opacity={0.12} pointerEvents="none" />}
+        <path d={d} fill="none" stroke="#000" strokeWidth={4} opacity={0.6} pointerEvents="none" />
+        <path d={d} fill="none" stroke="#ffd24a" strokeWidth={2} pointerEvents="none" />
+        {building && !closed && hasClosed && n >= 3 && <circle cx={pts[0][0] * rect.w} cy={pts[0][1] * rect.h} r={15} fill="none" stroke="#fff" strokeWidth={2} strokeDasharray="4 3" pointerEvents="none" />}
         {pts.map((p, i) => (
           <g key={i} transform={`translate(${p[0] * rect.w} ${p[1] * rect.h})`} onPointerDown={(e) => drag(i, e)} style={{ cursor: 'grab' }}>
             <circle r={9} fill={i === sel ? '#fff' : '#ffd24a'} stroke="#000" strokeWidth={2} />
@@ -131,7 +156,13 @@ export function PointsOverlay({ nodeId, stage }: { nodeId: string; stage: RefObj
           </g>
         ))}
       </svg>
-      <div className="rs-pts__hint rs-viewer__chip">Motion path: click adds a point · drag moves · Del removes</div>
+      <div className="rs-pts__hint rs-viewer__chip">{hint}</div>
+      {n > 0 && (
+        <div className="rs-pts__tools">
+          {sel !== null && sel < n && <button className="rs-btn rs-btn--ghost" onClick={removeSel}>Remove point {sel + 1}</button>}
+          <button className="rs-btn rs-btn--ghost" onClick={() => { write([]); setSel(null); }}>Start over</button>
+        </div>
+      )}
     </div>
   );
 }

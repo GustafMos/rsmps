@@ -62,6 +62,7 @@ export function fitModel(parts: readonly ModelPart[], cardWidth: number): { fits
   const lo = [Infinity, Infinity, Infinity];
   const hi = [-Infinity, -Infinity, -Infinity];
   for (const p of parts) {
+    if (p.mesh.triangleCount === 0) continue;
     const { min, max } = p.mesh.bounds;
     for (let k = 0; k < 8; k++) {
       const v = apply(p.matrix, k & 1 ? max[0] : min[0], k & 2 ? max[1] : min[1], k & 4 ? max[2] : min[2]);

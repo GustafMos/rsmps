@@ -18,6 +18,7 @@ cpSync(join(root, 'dist'), join(stage, 'web'), { recursive: true, filter: (p) =>
 cpSync(join(root, 'desktop', 'main.mjs'), join(stage, 'main.mjs'));
 cpSync(join(root, 'desktop', 'backups.mjs'), join(stage, 'backups.mjs')); // imported by main.mjs
 cpSync(join(root, 'desktop', 'crash.mjs'), join(stage, 'crash.mjs'));
+cpSync(join(root, 'desktop', 'capture.mjs'), join(stage, 'capture.mjs')); // Screen Capture helpers, imported by main.mjs
 cpSync(join(root, 'desktop', 'build', 'phone-server.mjs'), join(stage, 'phone-server.mjs'));
 cpSync(join(root, 'desktop', 'build', 'addons.mjs'), join(stage, 'addons.mjs')); // add-on manager, FFmpeg export and the splat-train pipeline (bundled)
 cpSync(join(root, 'desktop', 'build', 'updater.mjs'), join(stage, 'updater.mjs')); // self-update (electron-updater bundled in)

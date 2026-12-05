@@ -42,6 +42,7 @@ import { WorldArPanel } from './WorldArPanel';
 import { ScanPanel } from './ScanPanel';
 import { MarkerCameraPanel } from './MarkerCameraPanel';
 import { LiveRecordPanel } from './LiveRecordPanel';
+import { ScreenPanel } from './ScreenPanel';
 import { CameraPermissionPanel } from './CameraPermissionPanel';
 import { CameraControlsPanel } from './CameraControlsPanel';
 import { FastCopyPanel } from './FastCopyPanel';
@@ -51,11 +52,16 @@ import { SdfConvertPanel } from './SdfConvertPanel';
 import { CutPanel, MoveResultPanel } from './CutPanel';
 import { canCutWithShape, canMoveResult } from '../../engine/lib/boolean-setup';
 import { canPutInScene, sceneOf } from '../../engine/lib/scene-setup';
+import { canPlantTrees, scatterOf } from '../../engine/lib/environment/plant-setup';
+import { landColorsOf } from '../../engine/lib/terrain-land-colors-setup';
 import { canAddCape, capeOf } from '../../engine/lib/cape-setup';
+import { canMoveAlongPath, canAddFromPath, followOf, madeFromPath, cameraLooksAt, MOTION_PORT } from '../../engine/lib/path-setup';
 import { PhysicsPanel } from './PhysicsPanel';
 import { RagdollPanel } from './RagdollPanel';
 import { ragdollOf } from '../../engine/lib/ragdoll/setup';
+import { animationOf } from '../../engine/lib/anim-setup';
 import { ObjectPhysics } from './ObjectPhysics';
+import { ObjectLiquid } from './ObjectLiquid';
 import { ObjectAr, RoomLightNote } from './ObjectAr';
 import { ObjectScope } from './ObjectScope';
 import { WalkAroundButton, WalkPanel } from './WalkPanel';
@@ -69,6 +75,7 @@ import { ProjectSettingsPanel } from './ProjectSettings';
 import { BakePanel } from './BakePanel';
 import { DatamoshPanel } from './DatamoshPanel';
 import { ModelerPanel } from './ModelerPanel';
+import { SculptPanel } from './SculptPanel';
 import { ShapeDitherPanel } from './ShapeDitherPanel';
 import { StabilizePanel } from './StabilizePanel';
 import { ProcessPanel } from './ProcessPanel';
@@ -242,6 +249,7 @@ function NodePanel({ id }: { id: string }) {
         ))}
         {def.cpu && <p className="rs-insp__warn">Heavy CPU node: may be slow on large images.</p>}
       </div>
+      {node.type === 'screen-in' && <ScreenPanel node={node} />}
       {node.type === MEDIA_TIMELINE_ID && (
         <div className="rs-insp__sec">
           <div className="rs-caps">Edit</div>
@@ -273,6 +281,7 @@ function NodePanel({ id }: { id: string }) {
       {node.type === 'shape-dither' && <ShapeDitherPanel node={node} wired={new Set(wired.keys())} />}
       {isSplatExportNode(node.type) && <SplatExportPanel node={node} />}
       {node.type === 'modeler-3d' && <ModelerPanel node={node} />}
+      {node.type === 'sculpt-3d' && <SculptPanel node={node} />}
       {hasSessionParam(def) && !missing.length && node.params.device !== 'this' && <PhonePanel node={node} link={node.type === 'phone-link'} />}
       {node.type === CROWD_NODE && !missing.length && <CrowdPanel node={node} />}
       {(node.type === 'phone-motion' || node.type === 'phone-link' || node.type === 'ar-camera') && !missing.length && <PhoneMotionPanel node={node} />}
@@ -327,6 +336,53 @@ function NodePanel({ id }: { id: string }) {
           <p className="rs-insp__hint">Puts a cape on this character: it hangs from the shoulders, moves with the body and flutters in the wind. Adds a Cape and wires this character into it.</p>
         </div>
       )}
+      {canMoveAlongPath(node) && !!ed.registry.get('follow-path') && (
+        <div className="rs-insp__sec" data-path-panel>
+          <div className="rs-caps">Path</div>
+          <button className="rs-btn" data-move-along-path onClick={() => { if (ed.moveAlongPath(id)) frameGraph(app); }}>
+            {followOf(ed.level, id) ? 'Show its path' : 'Move along a path'}
+          </button>
+          <p className="rs-insp__hint">Makes this travel round a circle, facing where it goes. Adds a 3D Path and a Follow Path and wires them in; change the shape on the 3D Path.</p>
+        </div>
+      )}
+      {node.type === 'object-3d' && !!ed.registry.get('camera') && (
+        <div className="rs-insp__sec" data-look-panel>
+          <div className="rs-caps">Camera</div>
+          <button className="rs-btn" data-point-camera onClick={() => { if (ed.pointCameraAt(id)) frameGraph(app); }}>
+            {cameraLooksAt(ed.level, id) ? 'Show its camera' : 'Point the camera at this'}
+          </button>
+          <p className="rs-insp__hint">{ed.level.edges.some((e) => e.to.node === id && e.to.port === MOTION_PORT) ? 'The camera keeps this object in the middle as it moves. Wires what moves it into the camera\'s Look at, and adds a 3D Camera if it has none.' : "This object doesn't move, so the camera just points at where it is now. (Wire a Motion into it first to make the camera follow.)"}</p>
+        </div>
+      )}
+      {canAddFromPath(node) && !!ed.registry.get('polygon-mask') && (
+        <div className="rs-insp__sec" data-use-path>
+          <div className="rs-caps">Use this path</div>
+          <div className="rs-insp__actions">
+            <button className="rs-btn" data-use-path-mask onClick={() => { if (ed.addFromPath(id, 'mask')) frameGraph(app); }}>{madeFromPath(ed.level, id, 'mask') ? 'Show the mask' : 'Make a mask'}</button>
+            <button className="rs-btn" data-use-path-text onClick={() => { if (ed.addFromPath(id, 'text')) frameGraph(app); }}>{madeFromPath(ed.level, id, 'text') ? 'Show the text' : 'Put text on it'}</button>
+            <button className="rs-btn" data-use-path-tube onClick={() => { if (ed.addFromPath(id, 'tube')) frameGraph(app); }}>{madeFromPath(ed.level, id, 'tube') ? 'Show the tube' : 'Make a tube'}</button>
+          </div>
+          <p className="rs-insp__hint">Each button adds the next node and wires your path into it. A mask cuts out the shape you drew; text follows the line; a tube gives it real 3D thickness.</p>
+          </div>
+        )}
+      {canPlantTrees(node) && !!ed.registry.get('scatter-terrain') && (
+        <div className="rs-insp__sec" data-plant-panel>
+          <div className="rs-caps">Trees</div>
+          <button className="rs-btn" data-plant-trees onClick={() => { if (ed.plantTrees(id)) frameGraph(app); }}>
+            {scatterOf(ed.level, id) ? 'Show its trees' : 'Plant trees'}
+          </button>
+          <p className="rs-insp__hint">Grows a forest on this land. Adds a Tree and a Scatter on Terrain and wires them into 3D Models. Change Amount or Seed on the Scatter.</p>
+        </div>
+      )}
+      {canPlantTrees(node) && !!ed.registry.get('land-colors') && (
+        <div className="rs-insp__sec" data-land-colors-panel>
+          <div className="rs-caps">Colors</div>
+          <button className="rs-btn" data-color-land onClick={() => { if (ed.colorLand(id)) frameGraph(app); }}>
+            {landColorsOf(ed.level, id) ? 'Show its colors' : 'Color the land'}
+          </button>
+          <p className="rs-insp__hint">Paints sand, grass, forest, rock and snow by height and steepness. Adds Land Colors and wires it into Colors from above.</p>
+        </div>
+      )}
       {canPutInScene(node) && !!ed.registry.get('scene-3d') && (
         <div className="rs-insp__sec" data-scene-panel>
           <div className="rs-caps">3D Scene</div>
@@ -334,6 +390,15 @@ function NodePanel({ id }: { id: string }) {
             {sceneOf(ed.level, id) ? 'Show its 3D Scene' : 'Put in a 3D Scene'}
           </button>
           <p className="rs-insp__hint">Draws this model together with other 3D models in one picture, so they hide behind each other. Adds a 3D Scene and wires this model into it.</p>
+        </div>
+      )}
+      {node.type === 'character-3d' && !!ed.registry.get('animation') && (
+        <div className="rs-insp__sec" data-animation-panel>
+          <div className="rs-caps">Animation</div>
+          <button className="rs-btn" data-add-animation onClick={() => { if (ed.addAnimation(id)) frameGraph(app); }}>
+            {animationOf(ed.level, id) ? 'Show its Animation' : 'Add an animation'}
+          </button>
+          <p className="rs-insp__hint">Makes this character walk, run, jump, wave or dance with no camera. Adds an Animation node and wires it in.</p>
         </div>
       )}
       {node.type === 'character-3d' && !!ed.registry.get('ragdoll') && (
@@ -366,6 +431,7 @@ function NodePanel({ id }: { id: string }) {
         </div>
       ))}
       <ObjectPhysics node={node} />
+      <ObjectLiquid node={node} />
       {node.type === 'walk-controls' && <WalkPanel node={node} />}
       <ObjectAr node={node} />
       <ObjectScope node={node} />

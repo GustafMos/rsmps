@@ -4,7 +4,7 @@ import { formatScore } from '../../lib/pickups';
 export default defineNode({
   id: 'score-text',
   title: 'Score Text',
-  category: 'generate',
+  category: 'game',
   description:
     'Shows numbers from your game as words on the screen, like "Lap 2 / 3   Stars 7". Write {a}, {b} and {c} in the text where the numbers should go, and wire numbers into A, B and C. Needs the app to draw fonts (empty in headless runs).',
   guide: {
@@ -40,6 +40,8 @@ export default defineNode({
     },
     shadow: { type: 'bool', default: true, label: 'Outline and shadow', hint: 'A dark edge so the words can be read over busy pictures.' },
   },
+  // The words are what get drawn: a number that changes without changing the words (a timer shown in whole seconds) is a cache hit.
+  keyParams: (p) => ({ ...p, a: 0, b: 0, c: 0, text: formatScore(String(p.text), { a: Number(p.a), b: Number(p.b), c: Number(p.c) }) }),
   summary: (p) => {
     const first = p.text.split('\n')[0] ?? '';
     return `“${first.length > 30 ? `${first.slice(0, 30)}…` : first}” · ${p.position.replace('-', ' ')}`;
@@ -78,6 +80,8 @@ fn cov(q: vec2f) -> f32 {
 }
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let q = px - u.origin;
+  // the picture of the words has room for the edge and the shadow: outside it there is nothing (a full-size pass would do 70 samples per pixel for nothing)
+  if (q.x < 0.0 || q.y < 0.0 || q.x > u.tsize.x || q.y > u.tsize.y) { return vec4f(0.0); }
   var g = vec4f(0.0);
   if (q.x >= 0.0 && q.y >= 0.0 && q.x <= u.tsize.x && q.y <= u.tsize.y) { g = textureSampleLevel(tx, smp, q / u.tsize, 0.0); }
   let ta = g.a * u.col.a;

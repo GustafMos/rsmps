@@ -8,7 +8,7 @@ import { defineNode } from '../../define';
  *   steer   -1 (left) .. 1 (right)       arrow keys / A D / gamepad stick / on-screen stick
  *   gas     -1 (reverse, brake) .. 1     arrow keys / W S / gamepad triggers / on-screen stick
  *   stickX  -1 .. 1, stickY -1 .. 1      a free stick (stickY up is positive)
- *   a, b    0 or 1                       two buttons (space / shift, gamepad A / B, on-screen buttons)
+ *   a, b, c 0 or 1                       three buttons (space / shift / Z, gamepad A / B / X, on-screen buttons)
  * The node is live (hidden `liveTick` param, see io/live-stamp.ts), so it reads again on every frame.
  */
 const advOut = (p: Record<string, unknown>): boolean => p.advOut === true;
@@ -16,7 +16,7 @@ const advOut = (p: Record<string, unknown>): boolean => p.advOut === true;
 export default defineNode({
   id: 'game-controller',
   title: 'Controller',
-  category: 'input',
+  category: 'game',
   description:
     'What the player presses, as numbers. Arrow keys or W A S D steer and speed up, a gamepad works too, and on a phone an on-screen stick and buttons appear while the game plays. All numbers are 0 when the game is not playing.',
   guide: {
@@ -24,7 +24,7 @@ export default defineNode({
     steps: [
       'Wire Steer and Gas into a Drive node (or any number setting).',
       'Open the Game page and press Play.',
-      'Use the arrow keys or W A S D, a gamepad, or the on-screen stick on a phone. Turn on Advanced outputs for a free stick and two buttons.',
+      'Use the arrow keys or W A S D, a gamepad, or the on-screen stick on a phone. Turn on Advanced outputs for a free stick and three buttons.',
     ],
     seeAlso: ['drive', 'walk-controls'],
   },
@@ -36,10 +36,11 @@ export default defineNode({
     stick: { type: 'vector', label: 'Stick', hint: 'A free stick: x is left to right, y is down to up, z is 0.', visibleIf: advOut },
     a: { type: 'number', label: 'Button A', hint: '1 while pressed (space bar).', visibleIf: advOut },
     b: { type: 'number', label: 'Button B', hint: '1 while pressed (shift).', visibleIf: advOut },
+    c: { type: 'number', label: 'Button C', hint: '1 while pressed (Z key, gamepad X).', visibleIf: advOut },
   },
   params: {
     liveTick: { type: 'string', default: '', label: 'Live tick', visibleIf: () => false },
-    advOut: { type: 'bool', default: false, label: 'Advanced outputs', group: 'Advanced', hint: 'Shows the free Stick and the two buttons A and B.' },
+    advOut: { type: 'bool', default: false, label: 'Advanced outputs', group: 'Advanced', hint: 'Shows the free Stick and the three buttons A, B and C.' },
   },
   summary: (p) => `arrows or W A S D, gamepad, on-screen stick on a phone${p.advOut ? ' · with stick and buttons' : ''}`,
   render(ctx) {
@@ -53,6 +54,7 @@ export default defineNode({
       stick: [read('stickX'), read('stickY'), 0],
       a: read('a'),
       b: read('b'),
+      c: read('c'),
     };
   },
 });

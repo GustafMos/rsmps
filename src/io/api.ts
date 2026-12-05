@@ -17,6 +17,8 @@ export type FastCopyFormat = 'h264' | 'hap' | 'hap_q' | 'hap_alpha';
 
 /** The user's media. Implements the engine `Host`, persists files in IndexedDB so a reload keeps them. */
 export interface MediaLibrary extends Host {
+  /** A stored asset as it is held (info, file, image-sequence stills), for packing a game's media. Null when unknown. */
+  assetRecord(assetId: string): { info: AssetInfo; blob: Blob; frames?: Blob[] } | null;
   /** Assets for the media panel. Working assets owned by a scan project are hidden unless `includeHidden`. */
   add(files: File[]): Promise<AssetInfo[]>;
   /**
@@ -127,6 +129,14 @@ export interface Player {
    * the primary selected node and the project is paused.
    */
   setView(view: { graph: GraphDoc; node: string | null; port?: string; item: number; itemCount: number; activeOutput?: string | null; selection?: readonly string[] }): void;
+  /**
+   * Program feed: while on, the active Output is also drawn into a canvas of its own, whatever the viewer shows (a private preview).
+   * Streaming and the Output window take their picture from `programCanvas()`. Costs one extra render of the Output per frame when the
+   * viewer shows something else.
+   */
+  setProgramFeed(on: boolean): void;
+  /** The program canvas while the feed is on, else null. */
+  programCanvas(): HTMLCanvasElement | null;
   play(): void;
   pause(): void;
   toggle(): void;
@@ -157,6 +167,9 @@ export interface Player {
    * off, so effects keep evolving instead of repeating every loop. Off returns the playhead inside the project.
    */
   setRunOn(on: boolean): void;
+  /** Game play: show each frame straight on the screen (no frame cache, no readbacks, no quality governor, as fine as the screen can show). */
+  setLean(on: boolean): void;
+  getLean(): boolean;
   /** Whether run on is on now. */
   getRunOn(): boolean;
   /**
@@ -856,6 +869,8 @@ export interface Io {
   sensors?: DeviceSensorsApi;
   /** Record a live picture input into a clip in the Media library (the Record button on Webcam, Phone Camera and URL / Stream). */
   liveRecorder: LiveRecordApi;
+  /** Screen Capture: the kept captures of screens, windows and tabs (see screen-capture.ts). Absent on implementations without a browser. */
+  screen?: import('./screen-capture').ScreenCaptures;
   /** The World AR view (WebXR on an Android phone; experimental). Absent on implementations without a browser. See world-ar/controller.ts. */
   worldAr?: import('./world-ar/controller').WorldArApi;
   /** Live input as a take: what the Recorder node needs to record the sources and render the effects afterwards. */

@@ -130,6 +130,19 @@ fn matUV(q: vec2f) -> vec2f { return q * u.mD.x + vec2f(0.5) + u.mD.yz; }`);
   if (u.cel > 0.5) { lit = min(floor(diff2 * u.steps), u.steps - 1.0) / (u.steps - 1.0); }
   col = alb * (u.ambient * ao * ${ambCol} + (1.0 - u.ambient) * lit);`;
       break;
+    case 'soft':
+      // Cheap subsurface fake. mC.rgb = glow-through colour, mE.x = softness (how far light wraps round), mE.y = shine.
+      model = `let sw = clamp(u.mE.x, 0.0, 1.0) * 0.9 + 0.05;
+  let wd = clamp((dot(n, L) + sw) / (1.0 + sw), 0.0, 1.0) * mix(1.0, sh, 0.75);
+  let wdc = wd * wd * (3.0 - 2.0 * wd);
+  let band = 4.0 * wdc * (1.0 - wdc);
+  let sc = mix(alb, u.mC.rgb * mix(vec3f(1.0), alb, 0.35), clamp(band * (0.3 + 0.7 * sw), 0.0, 1.0));
+  let tr = pow(clamp(dot(V, -normalize(L + n * 0.4)), 0.0, 1.0), 3.0) * (0.25 + 0.75 * (1.0 - ndv)) * (0.3 + 0.7 * sw) * mix(1.0, sh, 0.5);
+  let H = normalize(L + V);
+  let shn = clamp(u.mE.y, 0.0, 1.0);
+  let spw = pow(max(dot(n, H), 0.0), mix(6.0, 48.0, shn)) * shn * 0.35 * select(0.0, 1.0, dot(n, L) > 0.0) * sh;
+  col = sc * (u.ambient * ao * ${ambCol} + (1.0 - u.ambient) * wdc) + u.mC.rgb * tr * 0.9 + vec3f(spw);`;
+      break;
     case 'pbr':
       model = `${banded}
   let H = normalize(L + V);
@@ -319,6 +332,7 @@ export function withPictureColor(mat: MaterialValue | null, picture: ImageValue 
   if (mat) return mat.maps.colorMap ? mat : { ...mat, maps: { ...mat.maps, colorMap: picture } };
   return {
     kind: 'material',
+    pictureOnly: true,
     model: 'lambert',
     flags: { clay: false, triplanar: true, emission: false, rim: false, sky: false, envAmbient: false },
     base: [1, 1, 1],

@@ -3,7 +3,7 @@ import { applyCameraLight } from '../../lib/gen-3d';
 import { loadParsedModel, modelNameSuffix, renderModel, type LiveModel, type ModelRenderParams } from '../../lib/model-render';
 import { mannequin, mannequinRadii } from '../../lib/character-mannequin';
 import { findHumanoid, type HumanoidFind } from '../../lib/humanoid-bones';
-import { restFacing, retarget } from '../../lib/character-retarget';
+import { HIPS_LIFT_REF_HEIGHT, restFacing, retarget } from '../../lib/character-retarget';
 import { driveFace } from '../../lib/character-face';
 import { applyPose, newSkeleton, resetPose, sampleClip, worldMatrices, type Skeleton } from '../../lib/character-skin';
 import { characterBody, characterSolid, solidRigOf } from '../../lib/character-solid';
@@ -60,6 +60,7 @@ export default defineNode({
       'To use your own character, pick a rigged .glb or .vrm file in "Character".',
       '3D Model: the real posed body (with the face shapes) as one 3D Model wire. Press Put in a 3D Scene to draw it together with other models.',
       'Solid: a rounded stand-in of the body that follows the pose, for 3D Boolean and other solid nodes.',
+      'Motion: wire a Walker\'s Motion into "Motion" and the character stands where the Walker is, feet on the ground, facing the way it walks. It replaces Move and Turn.',
       'Raise your right hand: with "Mirror" on (like a selfie), the hand on the same side of the screen goes up.',
     ],
     seeAlso: ['object-3d', 'camera'],
@@ -70,6 +71,7 @@ export default defineNode({
     ragdoll: { type: 'ragdoll', label: 'Ragdoll' },
     camera: { type: 'camera', label: 'Camera' },
     size: { type: 'image', label: 'Size from' },
+    motion: { type: 'motion', label: 'Motion', hint: 'Where the character stands and which way it faces, for example from a Walker. Its feet stand on that spot, and it replaces Move and Turn.' },
   },
   outputs: { image: { type: 'image', label: 'Image' }, solid: { type: 'sdf', label: 'Solid' }, model: { type: 'model', label: '3D Model' } },
   optionalOutputs: ['solid', 'model'],
@@ -124,13 +126,14 @@ export default defineNode({
     },
     fov: { type: 'number', default: 30, min: 5, max: 90, step: 1, unit: 'deg', label: 'Perspective', advanced: true, group: 'Built-in camera', visibleIf: (p) => p.cameraType === 'perspective' },
     x: { type: 'number', default: 0.5, min: -0.5, max: 1.5, step: 0.005, unit: 'norm', label: 'Frame X', advanced: true, group: 'Built-in camera', hint: 'Ignored when a Camera is wired in.' },
-    y: { type: 'number', default: 0.5, min: -0.5, max: 1.5, step: 0.005, unit: 'norm', label: 'Frame Y', advanced: true, group: 'Built-in camera', hint: 'Position in the frame (built-in camera only).' },
-    scale: { type: 'number', default: 0.85, min: 0.02, max: 3, step: 0.005, unit: 'norm', label: 'Frame size', advanced: true, group: 'Built-in camera', hint: 'Fraction of the frame’s shorter side. Ignored when a Camera is wired in.' },
+    y: { type: 'number', default: 0.5, min: -0.5, max: 2, step: 0.005, unit: 'norm', label: 'Frame Y', advanced: true, group: 'Built-in camera', hint: 'Position in the frame (built-in camera only).' },
+    scale: { type: 'number', default: 0.85, min: 0.02, max: 4, step: 0.005, unit: 'norm', label: 'Frame size', advanced: true, group: 'Built-in camera', hint: 'Fraction of the frame’s shorter side. Ignored when a Camera is wired in.' },
   },
   titleSuffix: (p, { assetName }) => modelNameSuffix(p.character, assetName),
   summary: (p, wired) => {
     const who = p.character.length ? 'Your character' : 'Mannequin';
     const body = wired?.has('pose'), face = wired?.has('face');
+    if (wired?.has('motion') && !body && !face) return `${who} · placed by a Walker or other Motion`;
     if (body && face) return `${who} · copying the body and the face`;
     if (body) return `${who} · copying the body pose`;
     if (face) return `${who} · copying the face (the body stays still)`;
@@ -150,13 +153,33 @@ export default defineNode({
     const playing = !pose && !faceIn && p.playAnimation && clips.length > 0 && sk !== null;
     if (pose && (!sk || !r.humanoid)) throw new Error(NO_BONES);
 
+    // A wired Motion replaces Move and Turn (like a 3D Object's Motion): the feet stand on its position and the character faces its heading
+    // (heading 0 walks away from the default camera, so the character, who faces the camera at rest, turns round).
+    const mo = ctx.in.motion ?? null;
+    const moScale = mo && typeof mo.scale === 'number' && Number.isFinite(mo.scale) ? mo.scale : p.objectScale;
+    let place = { x: p.posX, y: p.posY, z: p.posZ, turn: p.rotY };
+    if (mo) {
+      const { min, max } = model.bounds;
+      const radius = 0.5 * Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) || 1;
+      const fit = Math.max(0.001, (0.95 / radius) * moScale); // the same scale the picture is drawn with
+      const num = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n) ? n : 0);
+      place = { x: num(mo.pos?.[0]), y: num(mo.pos?.[1]) + fit * ((min[1] + max[1]) / 2 - min[1]), z: num(mo.pos?.[2]), turn: num(mo.rot?.[1]) + 180 };
+    }
+    // The body pose's hips lift (a crouch, a roll, the dip before a jump) moves the whole character down or up, scaled to its own size.
+    // It is part of the placement, so the picture, the Solid, the 3D Model and the Ragdoll all agree on it.
+    const lifted = pose ? (pose.people[Math.min(4, Math.max(1, Math.round(p.person))) - 1]?.hipsLift ?? 0) : 0;
+    if (Number.isFinite(lifted) && lifted !== 0) {
+      const { min, max } = model.bounds;
+      const radius = 0.5 * Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) || 1;
+      place.y += lifted * ((max[1] - min[1]) / HIPS_LIFT_REF_HEIGHT) * (0.95 / radius) * moScale;
+    }
     const base: ModelRenderParams = {
       model: p.character,
       autoFit: true,
-      posX: p.posX, posY: p.posY, posZ: p.posZ,
-      objectScale: p.objectScale,
+      posX: place.x, posY: place.y, posZ: place.z,
+      objectScale: moScale,
       rotX: 0,
-      rotY: p.rotY + (r.facesAway && !pose ? 180 : 0),
+      rotY: place.turn + (r.facesAway && !pose ? 180 : 0),
       rotZ: 0,
       spinX: 0, spinY: 0, spinZ: 0,
       shading: p.shading,
@@ -187,7 +210,7 @@ export default defineNode({
         rig: model.rig ?? null,
         map: r.humanoid?.slots ?? null,
         sr: sk ? sr : null,
-        place: characterPlacement(base, p.objectScale, model),
+        place: characterPlacement(base, moScale, model),
         poseSig: `${ctx.inputSignature('pose')}|${p.person}|${p.mirror}|${p.playAnimation}|${p.clip}|${playing}|${ctx.inputSignature('face')}`,
         ground: typeof ctx.in.camera?.ground === 'number' && Number.isFinite(ctx.in.camera.ground) ? ctx.in.camera.ground : null,
         async sample(frame) {
@@ -251,7 +274,7 @@ export default defineNode({
         root = characterSolid(`${ctx.path}/solid`, r.humanoid.slots, sk.world, sr, {
           pos: pivotedPos(base, R) as [number, number, number],
           R: [...R],
-          scale: Math.max(0.001, (0.95 / radius) * p.objectScale),
+          scale: Math.max(0.001, (0.95 / radius) * moScale),
           centre: [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2],
         }, [col[0], col[1], col[2]]);
       }

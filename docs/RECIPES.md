@@ -226,7 +226,7 @@ The desktop app can stream its output, with the sound, straight to a streaming s
    YouTube Studio: Go live > Stream). "Other (RTMP)" takes the address of any service or server that accepts RTMP.
 4. Pick a size and press **Go live**. The button turns into a red **LIVE** clock; click it for the state of the stream or to end it.
 
-What is streamed is what the viewer shows, fitted into the chosen size with black bars where the shape differs, so press play and
+What is streamed is the Output (the viewer is only your private preview), fitted into the chosen size with black bars where the shape differs, so press play and
 keep the app window visible (a minimised window stops drawing). The stream key is used only by FFmpeg on your computer and is
 stored only if you tick "Remember the key". If the dialog says the computer is not keeping up, choose a smaller size or a lower
 bitrate. The web version cannot go live: a web page is not allowed to open the kind of connection streaming services use.
@@ -624,6 +624,7 @@ shell loop or a scheduled task (see docs/CLI.md).
 **File > Share this look...** saves the graph without media as a small `.rsmps.json` file, or copies a link. The link holds the whole look after the `#` (compressed), so it is never sent to a
 server; above about 8 kB it warns, and a look too large for a link is offered as a file. Whoever opens it sees a confirmation (node types, "contains a custom shader", plugins it needs) and gets
 a new tab with empty media slots labeled "Drop ... here". Media is never included; plugins are never installed for you.
+A game saved to a file opens again as a game, with its Play button.
 
 ## Stop-motion
 

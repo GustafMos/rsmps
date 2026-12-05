@@ -12,6 +12,17 @@ A 3D Object, a 3D Character and a 3D Modeler each draw their own picture. To see
 
 The light is set on the 3D Scene and lights every model the same. Ground shadow is there too.
 
+## Looking around while you work (Orbit view)
+
+Any picture drawn by 3D nodes can be looked at from other sides without touching your project.
+
+1. Press **Orbit view** at the top right of the viewer (or just hold the middle mouse button and drag on the picture).
+2. Turn around with a middle-drag (or Alt + drag on a laptop). Shift + middle-drag slides the view. The wheel zooms (Ctrl + wheel still zooms the picture itself). On a phone: one finger turns, two fingers pinch to zoom and slide together.
+3. The bar at the top says the final picture still uses the scene camera: exports, the Render queue and the saved project never see this view. **Back to scene camera** leaves Orbit view.
+4. Like the angle? **Use as scene camera** (**Keep this view** on a phone) puts it into the nodes in one undo step: it moves the 3D Camera wired into your objects, or adds one 3D Camera and wires it into all of them. A camera of another kind (Path Camera, tracked camera) is left alone, and the message says so.
+
+Inside, the viewer shows a copy of the graph in which a hidden Work Camera node sits in front of each 3D node's Camera input (`src/ui/viewer/orbitView.ts`); only wires change what a node draws. The handles and the 3D Modeler's points use the same view while it is on.
+
 ## Wires
 
 Each model node has a **3D Model** output (it shows when you use it). It carries the real shape, not a picture. A 3D Scene's **3D Models** input takes as many as you like (+ add model).

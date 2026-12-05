@@ -1,6 +1,6 @@
 # Credits & references
 
-PixelArtify Studio is an original MIT-licensed implementation. It was inspired by, and references algorithms and data from, the following projects and papers. No source code from the projects below is copied into this repository; where an implementation is derived from an algorithm, the algorithm is cited here and in the source header.
+RSMPS is an original MIT-licensed implementation. It was inspired by, and references algorithms and data from, the following projects and papers. No source code from the projects below is copied into this repository; where an implementation is derived from an algorithm, the algorithm is cited here and in the source header.
 
 ## Core inspiration
 
@@ -8,13 +8,13 @@ PixelArtify Studio is an original MIT-licensed implementation. It was inspired b
 
 - Repository: <https://github.com/yogthos/pixel-mosaic>
 - License: MIT
-- Used for: the idea of edge-aware pixelation that aligns sampling windows with image edges, Sobel + non-maximum suppression edge maps, percentile thresholding, and edge-aware colour blending. PixelArtify's sampler, canonical working resolution, offset-field smoothing and layer pipeline are independently implemented and extended.
+- Used for: the idea of edge-aware pixelation that aligns sampling windows with image edges, Sobel + non-maximum suppression edge maps, percentile thresholding, and edge-aware colour blending. RSMPS's sampler, canonical working resolution, offset-field smoothing and layer pipeline are independently implemented and extended.
 
 ### Ditherista / libdither — Robert Kist
 
 - Ditherista: <https://github.com/robertkist/ditherista> (MIT)
 - libdither: <https://github.com/robertkist/libdither> (BSD-style; includes kdtree and uthash notices)
-- Used for: the breadth and naming of the dither/quantization method catalog, palette import/export workflows and UI inspiration. All dithering code in PixelArtify Studio is original TypeScript. The catalog includes standard algorithms from the papers listed below.
+- Used for: the breadth and naming of the dither/quantization method catalog, palette import/export workflows and UI inspiration. All dithering code in RSMPS is original TypeScript. The catalog includes standard algorithms from the papers listed below.
 
 ### Mediabunny — Vanilagy
 
@@ -22,6 +22,12 @@ PixelArtify Studio is an original MIT-licensed implementation. It was inspired b
 - Repository: <https://github.com/Vanilagy/mediabunny>
 - License: MPL-2.0
 - Used as an unmodified dependency for MP4/WebM demuxing, WebCodecs video decoding and muxing/encoding. See `THIRD_PARTY_NOTICES.md`.
+
+### hls.js — video-dev
+
+- Repository: <https://github.com/video-dev/hls.js>
+- License: Apache-2.0
+- Used as an unmodified dependency, loaded only when needed, to play live .m3u8 streams in the URL / Stream node. See `THIRD_PARTY_NOTICES.md`.
 
 ## Colour science
 
@@ -41,7 +47,13 @@ PixelArtify Studio is an original MIT-licensed implementation. It was inspired b
 
 ## Simulation
 
-- **Small Steps in Physics Simulation** — Miles Macklin, Kier Storey, Michelle Lu, Pierre Terdiman, Nuttapong Chentanez, Stefan Jeschke, Matthias Müller (SCA 2019), and **XPBD: Position-Based Simulation of Compliant Constrained Dynamics** — Macklin, Müller, Chentanez (2016). The method behind the Flag node's cloth (`src/engine/lib/cloth/`); the code is an original TypeScript implementation.
+- **Small Steps in Physics Simulation** — Miles Macklin, Kier Storey, Michelle Lu, Pierre Terdiman, Nuttapong Chentanez, Stefan Jeschke, Matthias Müller (SCA 2019), and **XPBD: Position-Based Simulation of Compliant Constrained Dynamics** — Macklin, Müller, Chentanez (2016). The method behind the cloth nodes (Flag, Cape and Cloth drape; code in `src/engine/lib/cloth/`); the code is an original TypeScript implementation.
+- **Position Based Fluids** — Miles Macklin and Matthias Müller (SIGGRAPH 2013). The method behind the Liquid 3D node (`src/engine/lib/liquid/sim.ts`); the code is an original implementation.
+- **Rapier** physics engine — Dimforge, Apache-2.0, <https://rapier.rs>. It powers the Physics, ragdoll and floating-object features, used unmodified as the npm package `@dimforge/rapier3d-deterministic-compat`.
+
+## Procedural nature
+
+- **ez-tree** 1.1.0 — Daniel Greenheck, MIT License, <https://github.com/dgreenheck/ez-tree>. The Tree node's branch-growing algorithm is ported to TypeScript from ez-tree. The MIT notice is kept in `src/engine/lib/environment/tree-gen.ts`. The bark and leaf textures of ez-tree are not used.
 
 ## Dithering
 
@@ -70,7 +82,7 @@ PixelArtify Studio is an original MIT-licensed implementation. It was inspired b
 
 ## UI & tooling
 
-- **Adobe Color** — inspiration for the colour wheel, harmony rules and contrast panel. PixelArtify Studio is not affiliated with Adobe.
+- **Adobe Color** — inspiration for the colour wheel, harmony rules and contrast panel. RSMPS is not affiliated with Adobe.
 - **React**, **React DOM**, **Vite**, **TypeScript**, **Vitest**, **tsx**, **esbuild**, **fflate**, **sharp**, **ffmpeg** — see `THIRD_PARTY_NOTICES.md`.
 - **ONNX Runtime Web** (MIT) and **Depth Anything V2 Small** (Apache-2.0, © the Depth Anything authors; an optional download, never bundled) — they power the AI Depth node. See `THIRD_PARTY_NOTICES.md`.
 - **YuNet face detector** (MIT, © 2020 Shiqi Yu, from the OpenCV Zoo; a 230 KB file that ships with the app) — it powers the Detect Faces node, on the same ONNX Runtime Web. See `THIRD_PARTY_NOTICES.md`.
@@ -81,10 +93,20 @@ PixelArtify Studio is an original MIT-licensed implementation. It was inspired b
 - **Animal pose model** (trained by the RSMPS project on the **AP-10K** dataset, © the AP-10K authors, CC BY 4.0, <https://github.com/AlexTheBad/AP-10K>, from **DINOv2** ViT-S/14, © Meta Platforms, Inc. and affiliates, Apache-2.0) — it finds the 17 body points of the animal in the Animal Pose node. We changed the data into a trained model; no dataset images are included. See `THIRD_PARTY_NOTICES.md`.
 - **AdaIN style transfer** (MIT, weights © Naoto Inoue, method by Xun Huang and Serge Belongie; encoder from VGG-19 © Visual Geometry Group, University of Oxford; an optional download, never bundled) — it powers the AI Style Transfer node, on the same ONNX Runtime Web.
 - **SlimSAM-77** (Apache-2.0, © the SlimSAM authors, based on Segment Anything by Meta AI; ONNX export by Xenova; an optional download, never bundled) — it powers the AI Mask node, on the same ONNX Runtime Web.
+- **Universal Animation Library** (Standard) by **Quaternius** (CC0 1.0, public domain; <https://opengameart.org/content/universal-animation-library>) — the ready-made human moves (walk, jog, sprint, jump, crouch, sit, punch, dance and more) of the Animation and Walk and Run nodes. The animations were converted into body-point data (`public/animations/`, made by `scripts/animations/convert.ts`); the original file is not part of this repository. See `THIRD_PARTY_NOTICES.md`.
 - All icons are original inline SVG drawn for this project.
-- Fonts: system UI fonts only; no web fonts are loaded.
+- **Pixeloid Sans** (`public/fonts/PixeloidSans-Bold.ttf`) — Copyright © 2020-2023 GGBotNet (<https://ggbot.net/fonts/>), Reserved Font Name "Pixeloid", SIL Open Font License 1.1. The full license is in `public/fonts/Pixeloid-License.txt`. The interface (`src/ui/tokens.css`) and the game player use it. No other fonts are bundled; no web fonts are loaded.
+- **Model Context Protocol TypeScript SDK** (MIT, © 2024 Anthropic, PBC) and **Zod** (MIT, © 2025 Colin McDonnell) power the MCP server (`src/mcp`, `docs/MCP.md`) that lets AI assistants build graphs.
+- **Electron** (MIT, © Electron contributors / GitHub Inc.) and **electron-updater** (MIT) make the desktop app and its self-update. Electron ships Chromium's own license file with the app.
+- **ws** (MIT) and **selfsigned** (MIT) run the desktop phone link. **jsQR** (Apache-2.0) is used in tests only.
+- **Android Browser Helper** 2.8.0 (Apache-2.0, Google) is used by the Android app, a thin wrapper made with Google's **Bubblewrap**. See `android/README.md` and `docs/ANDROID.md`.
+- **Wrangler** (MIT OR Apache-2.0, a development tool only) deploys the Crowd Cameras relay in `crowd-relay/`. The relay is a small Cloudflare Worker that each user puts on their own Cloudflare account; RSMPS runs no shared server.
 - Test images and videos are procedurally generated by `scripts/make-test-images.mjs` and ffmpeg’s `testsrc2` filter. No third-party photography is included.
 
 ## Asset licenses
 
 The MIT license in `LICENSE` covers the source code in this repository. Palette values are factual colour data; the palette names and authors are credited above. Trademarks remain the property of their owners.
+
+## Built-in skies (HDRIs)
+
+- **Poly Haven** — <https://polyhaven.com>, CC0 (public domain). The Sky node's built-in skies (Venice sunset, Quarry, Spruit sunrise, Blouberg sunrise, Moonless golf, Pedestrian overpass) are Poly Haven HDRIs, bundled in `public/skies/`. Thanks to Poly Haven and its photographers.

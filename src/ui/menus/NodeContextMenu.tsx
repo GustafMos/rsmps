@@ -1,9 +1,14 @@
 import { ragdollOf } from '../../engine/lib/ragdoll/setup';
+import { animationOf } from '../../engine/lib/anim-setup';
 import { MenuPopup, type MenuItem } from '../components/Menu';
 import { canShowInAr } from '../../engine/lib/ar-setup';
 import { canCutWithShape, canMoveResult } from '../../engine/lib/boolean-setup';
 import { canPutInScene } from '../../engine/lib/scene-setup';
+import { canPlantTrees } from '../../engine/lib/environment/plant-setup';
+import { canBePhysical } from '../../engine/lib/physics/objects';
+import { waterOf } from '../../engine/lib/water-setup';
 import { canAddCape } from '../../engine/lib/cape-setup';
+import { canMoveAlongPath, canAddFromPath } from '../../engine/lib/path-setup';
 import { canUseOnePixelSize } from '../../engine/lib/art-pixel';
 import { useApp, useEd } from '../store/context';
 import { frameGraph } from '../graph/gestures';
@@ -54,9 +59,22 @@ export function NodeContextMenu() {
           { sep: true } as MenuItem,
         ]
       : []),
+    ...(node && canMoveAlongPath(node) && !multi && ed.registry.get('follow-path') ? [{ label: 'Move along a path', onClick: () => { if (ed.moveAlongPath(node.id)) frameGraph(app); } } as MenuItem] : []),
+    ...(node && node.type === 'object-3d' && !multi && ed.registry.get('camera') ? [{ label: 'Point the camera at this', onClick: () => { if (ed.pointCameraAt(node.id)) frameGraph(app); } } as MenuItem] : []),
+    ...(node && canAddFromPath(node) && !multi && ed.registry.get('polygon-mask')
+      ? [
+          { label: 'Make a mask from it', onClick: () => { if (ed.addFromPath(node.id, 'mask')) frameGraph(app); } } as MenuItem,
+          { label: 'Put text on it', onClick: () => { if (ed.addFromPath(node.id, 'text')) frameGraph(app); } } as MenuItem,
+          { label: 'Make a tube', onClick: () => { if (ed.addFromPath(node.id, 'tube')) frameGraph(app); } } as MenuItem,
+          { sep: true } as MenuItem,
+        ]
+      : []),
+    ...(node && canPlantTrees(node) && !multi && ed.registry.get('scatter-terrain') ? [{ label: 'Plant trees', onClick: () => { if (ed.plantTrees(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && canAddCape(node) && !multi && ed.registry.get('cape') ? [{ label: 'Add a cape', onClick: () => { if (ed.addCape(node.id)) frameGraph(app); } } as MenuItem] : []),
+    ...(node?.type === 'object-3d' && !multi && canBePhysical(node, ed.registry) && ed.registry.get('water-surface') ? [{ label: waterOf(ed.level, node.id) ? 'Take out of water' : 'Put in water', onClick: () => { if (waterOf(ed.level, node.id)) ed.setObjectWater(node.id, null); else if (ed.putObjectInWater(node.id)) frameGraph(app); } }, { sep: true } as MenuItem] : []),
     ...(node && canMoveResult(node) && !multi ? [{ label: 'Move / spin the result as one', onClick: () => ed.moveResultAsOne(node.id) }, { sep: true } as MenuItem] : []),
     ...(node && canPutInScene(node) && !multi && ed.registry.get('scene-3d') ? [{ label: 'Put in a 3D Scene', onClick: () => { if (ed.putInScene(node.id)) frameGraph(app); } }, { sep: true } as MenuItem] : []),
+    ...(node?.type === 'character-3d' && !multi && ed.registry.get('animation') ? [{ label: animationOf(ed.level, node.id) ? 'Show its Animation' : 'Add an animation', onClick: () => { if (ed.addAnimation(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node?.type === 'character-3d' && !multi && ed.registry.get('ragdoll') ? [{ label: ragdollOf(ed.level, node.id) ? 'Show its Ragdoll' : 'Make it a ragdoll', onClick: () => { if (ed.makeRagdoll(node.id)) frameGraph(app); } }, { sep: true } as MenuItem] : []),
     ...(node && canCutWithShape(node) && !multi ? [{ label: 'Cut with another shape', onClick: () => ed.cutWithShape(node.id) }, { sep: true } as MenuItem] : []),
     ...(node?.type === 'sdf-3d' && !multi

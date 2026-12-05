@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { Dialog } from '../dialogs/Dialog';
 import { SHARE_FILE_EXT, SHARE_LIMITS, ShareError, encodeShareLink, parseShareText, shareFileText, shareSummary, withoutShareHash } from '../../io/share';
+import { isGameTab } from '../store/editor';
 import { useApp } from '../store/context';
 import { featureStore, openFeature, setIncoming } from '../store/features';
 import { useSelector } from '../store/createStore';
@@ -59,8 +60,8 @@ export async function importSharedFile(app: ReturnType<typeof useApp>): Promise<
   if (!file) return;
   try {
     if (file.size > SHARE_LIMITS.maxJsonChars) throw new ShareError(`"${file.name}" is too large to import as a shared look.`, 'too-large');
-    const { graph, report } = parseShareText(await file.text(), app.io.registry);
-    setIncoming({ graph, report, source: 'file' });
+    const { graph, report, kind } = parseShareText(await file.text(), app.io.registry);
+    setIncoming({ graph, report, kind, source: 'file' });
   } catch (err) {
     setIncoming({ source: 'file', error: err instanceof Error ? err.message : String(err) });
   }
@@ -80,18 +81,19 @@ export function ShareDialog() {
     };
   }, [io]);
   const graph = ed.state.graph;
+  const isGame = isGameTab(ed.state);
   const link = useMemo(() => {
     try {
-      return { ok: encodeShareLink(graph, io.registry, { assetInfo }) };
+      return { ok: encodeShareLink(graph, io.registry, { assetInfo, ...(isGame ? { kind: 'game' as const } : {}) }) };
     } catch (err) {
       return { error: err instanceof Error ? err.message : String(err) };
     }
-  }, [graph, io, assetInfo]);
+  }, [graph, io, assetInfo, isGame]);
   const report = link.ok?.report;
 
   const saveFile = () => {
     try {
-      const { text } = shareFileText(graph, io.registry, { assetInfo });
+      const { text } = shareFileText(graph, io.registry, { assetInfo, ...(isGame ? { kind: 'game' as const } : {}) });
       downloadText(`${safeName(graph.name)}${SHARE_FILE_EXT}`, text);
       ed.toast('Saved a copy without your media.', 'ok');
     } catch (err) {
@@ -178,7 +180,7 @@ export function IncomingShareDialog() {
       footer={
         <>
           <button className="rs-btn" onClick={done}>Cancel</button>
-          <button className="rs-btn rs-btn--primary" onClick={() => { done(); void ed.newProjectTab(graph); }}>Open in a new tab</button>
+          <button className="rs-btn rs-btn--primary" onClick={() => { done(); void ed.newProjectTab(graph, incoming.kind === 'game' ? 'game' : 'graph'); }}>Open in a new tab</button>
         </>
       }
     >

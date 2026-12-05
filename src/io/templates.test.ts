@@ -23,7 +23,7 @@ function testSource(holder: { image: ImageValue | null }) {
 describe('templates (table driven)', () => {
   it('there are 10 to 18 templates with unique ids and titles, in known groups, each with a description', () => {
     expect(TEMPLATES.length).toBeGreaterThanOrEqual(10);
-    expect(TEMPLATES.length).toBeLessThanOrEqual(45);
+    expect(TEMPLATES.length).toBeLessThanOrEqual(55);
     expect(new Set(TEMPLATES.map((t) => t.id)).size).toBe(TEMPLATES.length);
     expect(new Set(TEMPLATES.map((t) => t.title)).size).toBe(TEMPLATES.length);
     for (const t of TEMPLATES) {
@@ -50,10 +50,10 @@ describe('templates (table driven)', () => {
 
       if (t.needs) {
         // empty Media In: evaluates without an error (and without a picture)
-        if (t.needs !== 'camera') await expect(h.evalGraph(g, out.id, { seconds: 0 })).resolves.toBeDefined(); // a Webcam says so when there is none
+        if (t.needs !== 'camera' && t.needs !== 'screen') await expect(h.evalGraph(g, out.id, { seconds: 0 })).resolves.toBeDefined(); // a Webcam says so when there is none
         if (t.needs !== 'sound') {
           holder.image = h.fromFn(160, 90, (x, y) => (Math.abs(x - 80) < 30 && y > 15 ? [200, 150, 120, 255] : [30 + y, 40, 60, 255]), 0.5);
-          const run = { ...g, project: { ...g.project, width: 160, height: 90 }, nodes: g.nodes.map((n) => (n.type === 'media-in' || n.type === 'camera-in' ? { ...n, type: 'template-test-source' } : n)) };
+          const run = { ...g, project: { ...g.project, width: 160, height: 90 }, nodes: g.nodes.map((n) => (n.type === 'media-in' || n.type === 'camera-in' || n.type === 'screen-in' ? { ...n, type: 'template-test-source' } : n)) };
           const img = (await h.evalGraph(run, out.id, { seconds: 0 })) as ImageValue | null;
           expect(img, 'renders with media').toBeTruthy();
         }

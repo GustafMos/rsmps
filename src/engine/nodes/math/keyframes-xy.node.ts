@@ -1,31 +1,11 @@
 import { defineNode } from '../../define';
 import { evalCurve, presetLinear } from '../../lib/util-curve';
 import { LOOP_MODES } from './keyframes.node';
+import { splineAt } from '../../lib/path';
 
 type Pt = [number, number];
 
-/** Catmull-Rom through the points, `t` 0..1 across the whole path (closed paths wrap). */
-function pathAt(points: Pt[], t: number, closed: boolean): Pt {
-  const n = points.length;
-  if (n === 0) return [0, 0];
-  if (n === 1) return points[0];
-  const segs = closed ? n : n - 1;
-  const x = closed ? (t - Math.floor(t)) * segs : Math.min(1, Math.max(0, t)) * segs;
-  const i = Math.min(segs - 1, Math.floor(x));
-  const s = x - i;
-  const at = (k: number): Pt => {
-    if (closed) return points[((k % n) + n) % n];
-    if (k < 0) return [2 * points[0][0] - points[1][0], 2 * points[0][1] - points[1][1]]; // reflect: straight ends
-    if (k >= n) return [2 * points[n - 1][0] - points[n - 2][0], 2 * points[n - 1][1] - points[n - 2][1]];
-    return points[k];
-  };
-  const p0 = at(i - 1);
-  const p1 = at(i);
-  const p2 = at(i + 1);
-  const p3 = at(i + 2);
-  const cr = (a: number, b: number, c: number, d: number) => 0.5 * (2 * b + (-a + c) * s + (2 * a - 5 * b + 4 * c - d) * s * s + (-a + 3 * b - 3 * c + d) * s * s * s);
-  return [cr(p0[0], p1[0], p2[0], p3[0]), cr(p0[1], p1[1], p2[1], p3[1])];
-}
+const pathAt = (points: Pt[], t: number, closed: boolean): Pt => splineAt(points, t, closed);
 
 function validPoints(raw: unknown): Pt[] {
   if (!Array.isArray(raw)) return [];

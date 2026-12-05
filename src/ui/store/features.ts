@@ -4,7 +4,7 @@
  */
 import { createStore } from './createStore';
 import type { GraphDoc } from '../../engine/types';
-import type { ShareReport } from '../../io/share';
+import type { ShareKind, ShareReport } from '../../io/share';
 
 export type FeatureDialog = 'share' | 'queue' | 'templates' | 'stopmotion' | 'golive' | 'newgame' | null;
 
@@ -12,6 +12,8 @@ export interface IncomingShare {
   /** A decoded and sanitized shared graph waiting for the user's yes. */
   graph?: GraphDoc;
   report?: ShareReport;
+  /** 'game': open it as a game tab with a Play button. */
+  kind?: ShareKind;
   /** Where it came from. */
   source: 'link' | 'file';
   error?: string;

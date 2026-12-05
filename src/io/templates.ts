@@ -9,13 +9,14 @@ import { DEFAULT_PROJECT, type Edge, type GraphDoc, type NodeInstance, type Proj
 export const TEMPLATE_GROUPS = ['Pixel art', 'Video art', '3D', 'Paper & scan', 'Audio-reactive', 'Color', 'Film', 'Captions', 'Games'] as const;
 export type TemplateGroup = (typeof TEMPLATE_GROUPS)[number];
 
-export type TemplateNeeds = 'clip' | 'image' | 'sound' | 'photos' | 'camera';
+export type TemplateNeeds = 'clip' | 'image' | 'sound' | 'photos' | 'camera' | 'screen';
 export const NEEDS_TEXT: Record<TemplateNeeds, string> = {
   clip: 'Needs a clip: drop yours on the Media In node',
   image: 'Needs a picture: drop yours on the Media In node',
   sound: 'Needs a clip with sound',
   photos: 'Made for photos of drawings',
   camera: 'Needs a camera: allow it when asked',
+  screen: 'Needs a screen to share: pick it when asked',
 };
 
 export interface Template {
@@ -36,6 +37,8 @@ interface Spec {
   type: string;
   params?: Record<string, unknown>;
   label?: string;
+  /** Fixed spot [x, y] instead of the automatic one (for graphs with tall nodes). */
+  at?: [number, number];
 }
 
 const PROJECT: ProjectSettings = { ...DEFAULT_PROJECT, width: 1280, height: 720, fps: 24, duration: 4, loop: true };
@@ -62,9 +65,14 @@ function build(name: string, specs: Spec[], wires: string[], project: Partial<Pr
     const d = dep(s.id);
     const l = lane.get(d) ?? 0;
     lane.set(d, l + 1);
-    return { id: s.id, type: s.type, x: d * 260, y: l * 170, params: s.params ?? {}, ...(s.label ? { label: s.label } : {}) };
+    return { id: s.id, type: s.type, x: s.at ? s.at[0] : d * 260, y: s.at ? s.at[1] : l * 170, params: s.params ?? {}, ...(s.label ? { label: s.label } : {}) };
   });
   return { schema: 'rsmps/graph', version: 2, name, project: { ...PROJECT, ...project }, nodes, edges };
+}
+
+/** Move nodes of a built graph to chosen places (x, y) so tall nodes do not overlap. */
+function placed(g: GraphDoc, at: Record<string, [number, number]>): GraphDoc {
+  return { ...g, nodes: g.nodes.map((n) => (at[n.id] ? { ...n, x: at[n.id][0], y: at[n.id][1] } : n)) };
 }
 
 const OUT: Spec = { id: 'out', type: 'image-out' };
@@ -98,13 +106,14 @@ export function starterGameGraph(name = 'My racing game'): GraphDoc {
     name,
     [
       { id: 'ctl', type: 'game-controller', label: 'Controller' },
-      { id: 'drive', type: 'drive', label: 'Drive', params: { advOut: true, height: -0.5, topSpeed: 12, acceleration: 10, grip: 0.7, stopAfterLaps: 3 } },
+      { id: 'drive', type: 'drive', label: 'Drive', params: { advOut: true, height: -0.5, topSpeed: 12, acceleration: 10, grip: 0.7, stopAfterLaps: 0 } },
       { id: 'cam', type: 'camera', label: 'Chase camera', params: { rig: 'orbit', elevation: 32, distance: 6, fov: 55, lightOn: true } },
       { id: 'car', type: 'object-3d', label: 'Car', params: { shape: 'cube', objectScale: 0.5, baseColor: [1, 0.15, 0.55, 1], bevel: 0.2, specular: 0.8 } },
       { id: 'tex', type: 'pattern', label: 'Floor pattern', params: { kind: 'checker', cellSize: 11, colorA: [0.25, 0.05, 0.55, 1], colorB: [0.1, 0.95, 0.85, 1] } },
       { id: 'road', type: 'race-track', label: 'Race track', params: { shape: 'oval', size: 18 } },
       { id: 'roadView', type: 'track-view', label: 'Draw track' },
       { id: 'laps', type: 'lap-counter', label: 'Lap counter', params: { laps: 3 } },
+      { id: 'stopLate', type: 'last-frame', label: 'Stop when finished', params: { kind: 'number' } },
       { id: 'gems', type: 'pickups', label: 'Things to collect', params: { count: 14, shape: 'gem' } },
       { id: 'score', type: 'score-text', label: 'Score', params: { b: 3, fontSize: 56 } },
       { id: 'floor', type: 'object-3d', label: 'Floor', params: { shape: 'plane', objectScale: 150, posY: -1, rotX: 0, rotY: 0, rotZ: 0 } },
@@ -132,6 +141,8 @@ export function starterGameGraph(name = 'My racing game'): GraphDoc {
       'road.track>drive.track',
       'road.track>laps.track',
       'drive.motion>laps.motion',
+      'laps.finished>stopLate.value',
+      'stopLate.value>drive.stop',
       'ground>withRoad.background',
       'roadView>withRoad.foreground',
       'road.track>gems.track',
@@ -161,13 +172,14 @@ export function trippyKartGraph(): GraphDoc {
     'Trippy Kart',
     [
       { id: 'ctl', type: 'game-controller', label: 'Controller' },
-      { id: 'drive', type: 'drive', label: 'Drive', params: { advOut: true, height: -0.5, topSpeed: 13, acceleration: 11, grip: 0.65, stopAfterLaps: 3 } },
+      { id: 'drive', type: 'drive', label: 'Drive', params: { advOut: true, height: -0.5, topSpeed: 13, acceleration: 11, grip: 0.65, stopAfterLaps: 0 } },
       { id: 'cam', type: 'camera', label: 'Chase camera', params: { rig: 'orbit', elevation: 30, distance: 6.5, fov: 60, lightOn: true } },
       { id: 'car', type: 'object-3d', label: 'Car', params: { shape: 'cube', objectScale: 0.5, baseColor: [1, 0.9, 0.1, 1], bevel: 0.25, specular: 1 } },
       { id: 'tex', type: 'pattern', label: 'Floor pattern', params: { kind: 'checker', cellSize: 12, colorA: [0.12, 0.02, 0.35, 1], colorB: [0.02, 0.35, 0.45, 1] } },
       { id: 'road', type: 'race-track', label: 'Race track', params: { shape: 'twisty', seed: 7, size: 20, roadWidth: 3.8, road: [0.06, 0.02, 0.2, 1], curbA: [1, 0.1, 0.75, 1], curbB: [0.55, 1, 0.1, 1], lineColor: [0.4, 0.95, 1, 1] } },
       { id: 'roadView', type: 'track-view', label: 'Draw track' },
       { id: 'laps', type: 'lap-counter', label: 'Lap counter', params: { laps: 3 } },
+      { id: 'stopLate', type: 'last-frame', label: 'Stop when finished', params: { kind: 'number' } },
       { id: 'gems', type: 'pickups', label: 'Rainbow gems', params: { count: 16, shape: 'gem', size: 1.6, comesBack: 6 } },
       { id: 'gemGlow', type: 'glow', label: 'Gem glow', params: { from: 'shape', size: 22, strength: 2.2 } },
       { id: 'score', type: 'score-text', label: 'Score', params: { text: 'Lap {a} / {b}   Gems {c}', b: 3, fontSize: 56, color: [1, 1, 1, 1] } },
@@ -201,6 +213,8 @@ export function trippyKartGraph(): GraphDoc {
       'road.track>drive.track',
       'road.track>laps.track',
       'drive.motion>laps.motion',
+      'laps.finished>stopLate.value',
+      'stopLate.value>drive.stop',
       'ground>withRoad.background',
       'roadView>withRoad.foreground',
       'road.track>gems.track',
@@ -220,6 +234,169 @@ export function trippyKartGraph(): GraphDoc {
       'done>hud2.foreground',
       'laps.finished>hud2.opacity',
       'hud2>out',
+    ],
+    { width: 1280, height: 720, fps: 60, duration: 10, loop: false },
+  );
+}
+
+/**
+ * "Burrow": a side-view dig-and-build game. Walk the hills, jump, dig down into caves for glowing crystals and build steps back up.
+ * Controller -> Platformer (walk, jump, look) on the Block World's blocks; the Platformer's Aim goes through a From last frame (the Platformer
+ * needs the blocks, the world needs the aim: the one-frame delay is what lets that loop close) into Dig at / Build at; Draw Blocks shows it.
+ */
+export function burrowGraph(): GraphDoc {
+  return build(
+    'Burrow',
+    [
+      { id: 'ctl', type: 'game-controller', label: 'Controller', params: { advOut: true } },
+      { id: 'hero', type: 'platformer', label: 'Character' },
+      { id: 'aimLate', type: 'last-frame', label: 'Aim, one frame late', params: { kind: 'vector' } },
+      { id: 'world', type: 'block-world', label: 'Block world' },
+      { id: 'view', type: 'blocks-view', label: 'Draw blocks' },
+      { id: 'sky', type: 'gradient', label: 'Sky', params: { angle: 90, colors: [[0.98, 0.62, 0.45], [0.55, 0.3, 0.7], [0.14, 0.1, 0.4]] } },
+      { id: 'score', type: 'score-text', label: 'Crystal count', params: { text: 'Crystals {a}', fontSize: 52, color: [0.3, 1, 0.9, 1] } },
+      { id: 'hint', type: 'score-text', label: 'How to play', params: { text: 'Arrows or stick: walk   Space / A: jump\nShift / B: dig   Z / C: build\nHold down, then dig, to dig below you', fontSize: 28, position: 'bottom-left' } },
+      { id: 'scene', type: 'merge', label: 'World over the sky' },
+      { id: 'hud', type: 'merge', label: 'Add the count' },
+      { id: 'hud2', type: 'merge', label: 'Add the help' },
+      OUT,
+    ],
+    [
+      'ctl.steer>hero.move',
+      'ctl.a>hero.jump',
+      'ctl.gas>hero.look',
+      'world.blocks>hero.blocks',
+      'hero.aim>aimLate.value',
+      'aimLate.value>world.digAt',
+      'aimLate.value>world.buildAt',
+      'ctl.b>world.dig',
+      'ctl.c>world.build',
+      'world.blocks>view.blocks',
+      'hero.position>view.player',
+      'hero.aim>view.aim',
+      'sky>scene.background',
+      'view>scene.foreground',
+      'world.collected>score.a',
+      'scene>hud.background',
+      'score>hud.foreground',
+      'hud>hud2.background',
+      'hint>hud2.foreground',
+      'hud2>out',
+    ],
+    { width: 1280, height: 720, fps: 60, duration: 10, loop: false },
+  );
+}
+
+/**
+ * "Swarm Night": a top-down survive-the-horde game. Walk around a dark glowing field; waves of enemies close in from every side, your weapon
+ * attacks by itself, fallen enemies drop gems that make you stronger. Controller -> Walker -> Horde -> Health; the Auto Attack's Hits go back to
+ * the Horde through a From last frame (Crowd), and Health's Dead goes through a From last frame (Number) to stop the hero, the swarm and the timer.
+ */
+export function swarmNightGraph(): GraphDoc {
+  return build(
+    'Swarm Night',
+    [
+      { id: 'ctl', type: 'game-controller', label: 'Controller' },
+      { id: 'hero', type: 'arena-walker', label: 'Hero' },
+      { id: 'horde', type: 'horde', label: 'Swarm' },
+      { id: 'atk', type: 'auto-attack', label: 'Weapon' },
+      { id: 'hitsLate', type: 'last-frame', label: 'Hits, one frame late', params: { kind: 'crowd' } },
+      { id: 'gems', type: 'gem-drops', label: 'Gems' },
+      { id: 'health', type: 'health', label: 'Health' },
+      { id: 'deadLate', type: 'last-frame', label: 'Game over, one frame late', params: { kind: 'number' } },
+      { id: 'timer', type: 'game-timer', label: 'Survival time' },
+      { id: 'view', type: 'arena-view', label: 'Draw field' },
+      { id: 'score', type: 'score-text', label: 'Score', params: { text: 'Wave {a}   Defeated {b}   Gems {c}', fontSize: 36, color: [0.75, 1, 0.95, 1] } },
+      { id: 'clock', type: 'score-text', label: 'Time', params: { text: '{a} s', fontSize: 36, position: 'top-right', color: [1, 0.9, 0.45, 1] } },
+      { id: 'hint', type: 'score-text', label: 'How to play', params: { text: 'Walk: arrows, W A S D or the stick\nYour weapon fires by itself. Grab the gems!', fontSize: 26, position: 'bottom-left', color: [0.85, 0.8, 1, 0.9] } },
+      { id: 'over', type: 'score-text', label: 'Game over message', params: { text: 'Game over\nYou lasted {a} seconds', fontSize: 56, position: 'top-center', color: [1, 0.45, 0.65, 1] } },
+      { id: 'hud', type: 'merge', label: 'Add the score' },
+      { id: 'hud2', type: 'merge', label: 'Add the time' },
+      { id: 'hud3', type: 'merge', label: 'Add the help' },
+      { id: 'hud4', type: 'merge', label: 'Show Game over when dead', params: { opacity: 0 } },
+      OUT,
+    ],
+    [
+      'ctl.steer>hero.x',
+      'ctl.gas>hero.y',
+      'hero.position>horde.target',
+      'hero.position>atk.from',
+      'hero.position>gems.hero',
+      'hero.position>view.hero',
+      'horde.enemies>atk.enemies',
+      'atk.hits>hitsLate.value',
+      'hitsLate.value>horde.hits',
+      'horde.enemies>view.enemies',
+      'atk.shots>view.weapon',
+      'horde.fallen>gems.fallen',
+      'gems.gems>view.gems',
+      'gems.collected>atk.power',
+      'horde.touching>health.damage',
+      'health.left>view.health',
+      'health.dead>deadLate.value',
+      'deadLate.value>hero.slow',
+      'deadLate.value>horde.pause',
+      'deadLate.value>timer.stop',
+      'horde.wave>score.a',
+      'horde.defeated>score.b',
+      'gems.collected>score.c',
+      'timer.seconds>clock.a',
+      'timer.seconds>over.a',
+      'view>hud.background',
+      'score>hud.foreground',
+      'hud>hud2.background',
+      'clock>hud2.foreground',
+      'hud2>hud3.background',
+      'hint>hud3.foreground',
+      'hud3>hud4.background',
+      'over>hud4.foreground',
+      'health.dead>hud4.opacity',
+      'hud4>out',
+    ],
+    { width: 1280, height: 720, fps: 60, duration: 10, loop: false },
+  );
+}
+
+/**
+ * "Walk the hills": a third-person walk. A mannequin walks over generated hills with the camera behind it. Arrow keys or W A S D walk and turn,
+ * Shift runs, Space jumps; on a phone the on-screen stick walks. Every connection is a visible wire: the Walker gets the same terrain Terrain 3D draws
+ * (and the same Land width and height numbers), the character gets the Walker's Motion and a walking pose, the camera follows the Walker.
+ */
+export function walkTerrainGraph(): GraphDoc {
+  return build(
+    'Walk the hills',
+    [
+      { id: 'ctl', type: 'game-controller', label: 'Controller', params: { advOut: true } },
+      { id: 'land', type: 'terrain-hills', label: 'The land', params: { seed: 12, detail: '512' } },
+      { id: 'walker', type: 'walker', label: 'Walker', params: { advOut: true, landWidth: 80, landHeight: 9, walkSpeed: 1.6, runSpeed: 4.5, jumpHeight: 1 } },
+      { id: 'walk', type: 'walk-run', label: 'Walking pose', params: { walkSpeed: 1.6, runSpeed: 4.5 } },
+      { id: 'who', type: 'character-3d', label: 'Character' },
+      { id: 'cam', type: 'camera', label: 'Chase camera', params: { rig: 'orbit', elevation: 20, distance: 5.5, fov: 55, lightOn: true } },
+      { id: 'view', type: 'terrain-3d', label: 'Draw the land', params: { width: 80, height: 9, look: 'natural', haze: 0.3 } },
+      { id: 'help', type: 'score-text', label: 'How to play', params: { text: 'Arrows or WASD to walk, Space to jump, Shift to run', fontSize: 34, position: 'bottom-center', color: [1, 1, 1, 1] } },
+      { id: 'scene', type: 'merge', label: 'Add the character' },
+      { id: 'hud', type: 'merge', label: 'Add the help text' },
+      OUT,
+    ],
+    [
+      'ctl.steer>walker.turn',
+      'ctl.gas>walker.forward',
+      'ctl.a>walker.jump',
+      'ctl.b>walker.run',
+      'land.terrain>walker.terrain',
+      'land.terrain>view.terrain',
+      'walker.motion>walk.motion',
+      'walk.body>who.pose',
+      'walker.motion>who.motion',
+      'walker.position>cam.target@xyz',
+      'walker.chase>cam.azimuth',
+      'cam.camera>who.camera',
+      'cam.camera>view.camera',
+      'view>scene.background',
+      'who>scene.foreground',
+      'scene>hud.background',
+      'help>hud.foreground',
+      'hud>out',
     ],
     { width: 1280, height: 720, fps: 60, duration: 10, loop: false },
   );
@@ -514,6 +691,72 @@ export const TEMPLATES: Template[] = [
 
   /* ------------------------------------------ 3D ------------------------------------------ */
   make({
+    id: 'donut-sprinkles',
+    title: 'Donut with sprinkles',
+    group: '3D',
+    description: 'A lumpy dough ring with pink icing, sprinkles on top, a plate, soft studio light and a blurred background. Change the colors and counts.',
+    graph: build(
+      'Donut with sprinkles',
+      [
+        { id: 'doughMat', type: 'material', at: [0, -440], label: 'Dough material', params: { model: 'soft', baseColor: [0.66, 0.42, 0.19, 1], softGlow: [0.75, 0.4, 0.14, 1], softness: 0.5 } },
+        { id: 'dough', type: 'object-3d', at: [0, 0], label: 'Donut', params: { shape: 'torus', rotX: 0, rotY: 0, rotZ: 0, objectScale: 1 } },
+        { id: 'lump', type: 'lumpy-3d', at: [290, 0], label: 'Hand-made dough', params: { amount: 0.04, size: 0.3 } },
+        { id: 'iceMat', type: 'material', at: [580, -440], label: 'Icing material', params: { model: 'plastic', baseColor: [0.95, 0.45, 0.65, 1], roughness: 0.25 } },
+        { id: 'ice', type: 'coating', at: [580, 0], label: 'Pink icing', params: { color: [0.95, 0.45, 0.65, 1], howFar: 0.32, drips: 0.3 } },
+        { id: 'sprinkles', type: 'scatter-surface', at: [870, 0], label: 'Sprinkles', params: { count: 450, onlyOnTop: 0.75, size: 1 } },
+        { id: 'plateMat', type: 'material', at: [0, 540], label: 'Table material', params: { model: 'plastic', baseColor: [0.74, 0.58, 0.42, 1], roughness: 0.6 } },
+        { id: 'plate', type: 'object-3d', at: [290, 540], label: 'Table', params: { shape: 'plane', rotX: 0, rotY: 0, rotZ: 0, objectScale: 5, posY: -0.31 } },
+        { id: 'sky', type: 'sky', at: [1160, -440], params: { sky: 'studio' } },
+        { id: 'cam', type: 'camera', at: [1160, 540], label: 'Camera', params: { rig: 'orbit', elevation: 36, azimuth: 0, distance: 3.7, fov: 40 } },
+        { id: 'scene', type: 'scene-3d', at: [1160, 0], label: 'Donut scene', params: { shadows: true, shadowSoftness: 0.45, groundShadow: false, lightAzimuth: -125, lightElevation: 40, ambient: 0.1 } },
+        { id: 'depth', type: 'depth-convert', at: [1450, 0], label: 'Depth for blur', params: { near: 2.5, far: 7 } },
+        { id: 'blur', type: 'lens-blur', at: [1740, 0], label: 'Depth of field', params: { radius: 12, focus: 0.72, range: 0.12, highlightGain: 0, highlightThreshold: 1 } },
+        { ...OUT, at: [2030, 0] },
+      ],
+      [
+        'doughMat.material>dough.material',
+        'dough.model>lump.model',
+        'iceMat.material>ice.material',
+        'lump.model>ice.model',
+        'ice.model>sprinkles.surface',
+        'plateMat.material>plate.material',
+        'lump.model>scene.models',
+        'ice.model>scene.models',
+        'sprinkles.model>scene.models',
+        'plate.model>scene.models',
+        'sky.sky>scene.sky',
+        'cam.camera>scene.camera',
+        'scene.depth>depth.depth',
+        'scene.image>blur.image',
+        'depth.depth>blur.depth',
+        'blur>out',
+      ],
+      { width: 1280, height: 720, loop: false },
+    ),
+  }),
+
+  make({
+    id: 'liquid-in-a-scene',
+    title: 'Liquid in a scene',
+    group: '3D',
+    description: 'Water pours onto a floor next to a ball, with a sky and a camera, all drawn together in one 3D Scene. Move the Camera to look around, or change the Liquid look and Position.',
+    graph: build(
+      'Liquid in a scene',
+      [
+        { id: 'floor', type: 'object-3d', at: [0, 0], label: 'Floor', params: { shape: 'plane', rotX: 0, rotY: 0, rotZ: 0, objectScale: 6, posY: -1, colorMode: 'override', baseColor: [0.32, 0.46, 0.34, 1] } },
+        { id: 'ball', type: 'object-3d', at: [0, 400], label: 'Ball', params: { shape: 'sphere', rotX: 0, rotY: 0, rotZ: 0, objectScale: 0.7, posX: 2.2, posY: -0.3, colorMode: 'override', baseColor: [0.9, 0.35, 0.3, 1] } },
+        { id: 'liq', type: 'liquid-3d', at: [0, -400], label: 'Water', params: { look: 'water', start: 'pour', quality: 'phone', startAt: 0.2 } },
+        { id: 'sky', type: 'sky', at: [300, -440], params: { sky: 'studio' } },
+        { id: 'cam', type: 'camera', at: [300, 540], label: 'Camera', params: { rig: 'orbit', elevation: 24, azimuth: -18, distance: 6.5, fov: 40, targetY: -0.5 } },
+        { id: 'scene', type: 'scene-3d', at: [600, 0], label: 'Scene', params: { lightAzimuth: -125, lightElevation: 40, skyBehind: true } },
+        { ...OUT, at: [900, 0] },
+      ],
+      ['floor.model>scene.models', 'ball.model>scene.models', 'liq.model>scene.models', 'sky.sky>scene.sky', 'cam.camera>scene.camera', 'scene>out'],
+      { width: 1280, height: 720, duration: 6, loop: false },
+    ),
+  }),
+
+  make({
     id: 'lit-logo',
     title: 'Lit 2D logo',
     group: '3D',
@@ -548,6 +791,52 @@ export const TEMPLATES: Template[] = [
   }),
 
   make({
+    id: 'things-floating',
+    title: 'Things floating in water',
+    group: '3D',
+    description: 'A box of water with a cube that floats and a ball that sinks. Press play. Select the cube or the ball and open Put in liquid to change what it does.',
+    graph: build(
+      'Things floating in water',
+      [
+        {
+          id: 'liq',
+          type: 'liquid-3d',
+          label: 'Water',
+          params: {
+            look: 'water',
+            start: 'dam',
+            amount: 2,
+            quality: 'phone',
+            floaters: [
+              { shape: 'box', size: [0.7, 0.7, 0.7], pos: [-0.45, 0.9, 0], rot: [0, 30, 0], heavy: 'floats' },
+              { shape: 'sphere', size: [0.3, 1, 1], pos: [0.45, 1.2, 0.1], rot: [0, 0, 0], heavy: 'sinks' },
+            ],
+          },
+        },
+        { id: 'cam', type: 'camera', params: { projection: 'perspective', fov: 38, elevation: 22, distance: 4.8, targetY: -0.15, rig: 'orbit' } },
+        { id: 'bg', type: 'solid', params: { color: [0.82, 0.88, 0.94, 1] }, label: 'Background' },
+        { id: 'cube', type: 'object-3d', label: 'Floating cube', params: { shape: 'cube', objectScale: 0.37, posX: -0.45, posY: 0.9, posZ: 0, rotY: 30, baseColor: [0.95, 0.5, 0.3, 1] } },
+        { id: 'ball', type: 'object-3d', label: 'Sinking ball', params: { shape: 'sphere', objectScale: 0.32, posX: 0.45, posY: 1.2, posZ: 0.1, baseColor: [0.35, 0.6, 0.95, 1] } },
+        { id: 'stack', type: 'stack' },
+        OUT,
+      ],
+      [
+        'cam.camera>liq.camera',
+        'cam.camera>cube.camera',
+        'cam.camera>ball.camera',
+        'liq.motion1>cube.xform@motion',
+        'liq.motion2>ball.xform@motion',
+        'bg>stack.images',
+        'cube>stack.images',
+        'ball>stack.images',
+        'liq>stack.images',
+        'stack>out',
+      ],
+      { width: 960, height: 720, duration: 4, loop: true },
+    ),
+  }),
+
+  make({
     id: 'marker-object',
     title: 'An object standing on a marker',
     group: '3D',
@@ -562,6 +851,25 @@ export const TEMPLATES: Template[] = [
         OUT,
       ],
       ['cam>track', 'track.camera>obj.camera', 'track.picture>obj.size', 'track.picture>comp.background', 'obj>comp.foreground', 'comp>out'],
+    ),
+  }),
+
+  make({
+    id: 'picture-in-picture',
+    title: 'Picture in picture',
+    group: 'Video art',
+    description: 'Your screen or a window fills the picture and your webcam sits small in the bottom corner, like a streamer. Select Screen Capture and press Choose what to capture. Move or resize the webcam in the Transform node.',
+    needs: 'screen',
+    graph: build(
+      'Picture in picture',
+      [
+        { id: 'screen', type: 'screen-in', label: 'What you show (press Choose what to capture)' },
+        { id: 'cam', type: 'camera-in', label: 'Your camera' },
+        { id: 'small', type: 'transform', params: { scale: 0.26, translate: [0.355, 0.33] }, label: 'Make the webcam small' },
+        { id: 'both', type: 'merge', label: 'Webcam on top of the screen' },
+        OUT,
+      ],
+      ['screen>both.background', 'cam>small.image', 'small>both.foreground', 'both>out'],
     ),
   }),
 
@@ -634,6 +942,118 @@ export const TEMPLATES: Template[] = [
       ],
       ['hero.model>cape.character', 'cape>out'],
       { duration: 8, loop: false },
+    ),
+  }),
+
+  make({
+    id: 'cube-riding-a-loop',
+    title: 'Cube riding a loop',
+    group: '3D',
+    description: 'A cube rides round a loop and turns to face where it is going. Change the shape on 3D Path (oval, figure eight, spiral...), or wire a path from Draw Path instead.',
+    graph: placed(
+      build(
+        'Cube riding a loop',
+        [
+          { id: 'path', type: 'path-3d', label: 'The route (pick a shape)', params: { shape: 'circle', size: 4 } },
+          { id: 'ride', type: 'follow-path', label: 'Rides the route' },
+          { id: 'view', type: 'camera', label: 'Camera', params: { rig: 'orbit', distance: 7, elevation: 35 } },
+          { id: 'cube', type: 'object-3d', label: 'Cube', params: { shape: 'cube', objectScale: 0.7 } },
+          OUT,
+        ],
+        ['path.path>ride.path', 'ride.motion>cube.xform@motion', 'view.camera>cube.camera', 'cube>out'],
+        { duration: 6, loop: true },
+      ),
+      { path: [0, 0], ride: [300, 0], view: [300, 260], cube: [620, 60], out: [900, 60] },
+    ),
+  }),
+
+  make({
+    id: 'fly-through-camera',
+    title: 'Fly-through camera',
+    group: '3D',
+    description: 'A camera flies down a straight route past some 3D objects, looking ahead as it goes, and comes back. Change the route on 3D Path, or the objects in each 3D Object.',
+    graph: placed(
+      build(
+        'Fly-through camera',
+        [
+          { id: 'path', type: 'path-3d', label: 'The camera route (pick a shape)', params: { shape: 'line', size: 10, height: 0 } },
+          { id: 'cam', type: 'path-camera', label: 'Flies along the route', params: { height: 0.4, fov: 60 } },
+          { id: 'a', type: 'object-3d', label: 'Cube', params: { shape: 'cube', posX: -3, posZ: 1.5, objectScale: 0.7, baseColor: [0.95, 0.5, 0.3, 1] } },
+          { id: 'b', type: 'object-3d', label: 'Cone', params: { shape: 'cone', posX: 0.5, posZ: -1.5, objectScale: 0.8, baseColor: [0.35, 0.8, 0.5, 1] } },
+          { id: 'c', type: 'object-3d', label: 'Sphere', params: { shape: 'sphere', posX: 3.5, posZ: 1.5, objectScale: 0.7 } },
+          { id: 'scene', type: 'scene-3d', label: 'All together' },
+          OUT,
+        ],
+        ['path.path>cam.path', 'a.model>scene.models', 'b.model>scene.models', 'c.model>scene.models', 'cam.camera>scene.camera', 'scene>out'],
+        { duration: 8, loop: true },
+      ),
+      { path: [0, 0], cam: [300, 0], a: [300, 220], b: [300, 440], c: [300, 660], scene: [620, 220], out: [900, 220] },
+    ),
+  }),
+
+  make({
+    id: 'neon-tube-drawing-on',
+    title: 'Neon tube drawing on',
+    group: '3D',
+    description: 'A glowing neon tube draws itself along a spiral, over and over. Change the shape on 3D Path, the thickness and color on Tube Along Path, or draw your own path.',
+    graph: placed(
+      build(
+        'Neon tube drawing on',
+        [
+          { id: 'path', type: 'path-3d', label: 'The route (pick a shape)', params: { shape: 'spiral', size: 3, height: 3, turns: 3 } },
+          { id: 'grow', type: 'animate', label: 'How much is drawn (0 to 1)', params: { wave: 'saw-up', from: 0, to: 1, cycles: 1 } },
+          { id: 'tube', type: 'tube-path', label: 'The neon tube', params: { radius: 0.09, flat: true, color: [0.15, 0.9, 1, 1], viewElevation: 18 } },
+          { id: 'glow', type: 'glow', label: 'Neon glow' },
+          { id: 'night', type: 'solid', label: 'Night', params: { color: [0.02, 0.02, 0.06, 1] } },
+          { id: 'over', type: 'merge', label: 'Tube over the night' },
+          OUT,
+        ],
+        ['path.path>tube.path', 'grow.value>tube.grow', 'tube>glow', 'glow>over.foreground', 'night>over.background', 'over>out'],
+        { duration: 5, loop: true },
+      ),
+      { path: [0, 0], grow: [0, 280], tube: [300, 80], glow: [580, 80], night: [580, 300], over: [860, 120], out: [1120, 120] },
+    ),
+  }),
+
+  make({
+    id: 'floating-objects',
+    title: 'Floating objects',
+    group: '3D',
+    description: 'A lake with a ball that floats and a box that sinks. Both fall in with a splash. Press play. To add your own, select a 3D Object and press Put in water.',
+    graph: build(
+      'Floating objects',
+      [
+        { id: 'cam', type: 'camera', label: 'Camera', params: { projection: 'perspective', rig: 'orbit', fov: 40, elevation: 10, distance: 8, targetY: -0.1 } },
+        { id: 'lake', type: 'water-surface', label: 'Water', params: { preset: 'lake' } },
+        { id: 'ball', type: 'object-3d', label: 'Floating ball', params: { shape: 'sphere', objectScale: 0.5, posX: -1.4, posY: 0, baseColor: [1, 0.45, 0.2, 1] } },
+        { id: 'box', type: 'object-3d', label: 'Sinking box', params: { shape: 'cube', objectScale: 0.5, posX: 1.4, posY: 0, baseColor: [0.3, 0.5, 1, 1] } },
+        {
+          id: 'phys',
+          type: 'physics',
+          label: 'Physics',
+          params: {
+            bodies: [
+              { shape: 'sphere', size: [0.475, 1, 1], pos: [-1.4, 0.875, 0], rot: [25, 35, 0], vel: [0, 0, 0], spin: [0, 0, 0], mass: 1, bounce: 0.5, friction: 0.6, kind: 'dynamic' },
+              { shape: 'box', size: [0.95, 0.95, 0.95], pos: [1.4, 0.875, 0], rot: [25, 35, 0], vel: [0, 0, 0], spin: [0, 0, 0], mass: 1, bounce: 0.5, friction: 0.6, kind: 'dynamic', sinks: true },
+            ],
+          },
+        },
+        { id: 'stack', type: 'stack', label: 'Water and objects' },
+        OUT,
+      ],
+      [
+        'cam.camera>lake.camera',
+        'cam.camera>ball.camera',
+        'cam.camera>box.camera',
+        'lake.water>phys.water',
+        'phys.motion1>ball.xform@motion',
+        'phys.motion2>box.xform@motion',
+        'lake.image>stack.images',
+        'ball.image>stack.images',
+        'box.image>stack.images',
+        'stack>out',
+      ],
+      { duration: 6, loop: false },
     ),
   }),
 
@@ -923,8 +1343,35 @@ export const TEMPLATES: Template[] = [
     group: 'Games',
     kind: 'game',
     description: 'A neon kart race: drive the twisty road, grab the rainbow gems and finish 3 laps.',
-    requires: ['game-controller', 'drive', 'race-track', 'track-view', 'lap-counter', 'pickups', 'score-text', 'color-cycle', 'glow', 'chromatic-aberration'],
+    requires: ['game-controller', 'drive', 'race-track', 'track-view', 'lap-counter', 'last-frame', 'pickups', 'score-text', 'color-cycle', 'glow', 'chromatic-aberration'],
     graph: trippyKartGraph(),
+  },
+  {
+    id: 'burrow',
+    title: 'Burrow',
+    group: 'Games',
+    kind: 'game',
+    description: 'A dig-and-build side view: walk the hills, dig down into caves for glowing crystals, and build steps back up.',
+    requires: ['game-controller', 'platformer', 'last-frame', 'block-world', 'blocks-view', 'gradient', 'score-text'],
+    graph: burrowGraph(),
+  },
+  {
+    id: 'swarm-night',
+    title: 'Swarm Night',
+    group: 'Games',
+    kind: 'game',
+    description: 'Survive the swarm: walk a dark glowing field while waves of enemies close in, your weapon fires by itself, and gems you collect make you stronger.',
+    requires: ['game-controller', 'arena-walker', 'horde', 'auto-attack', 'last-frame', 'gem-drops', 'health', 'game-timer', 'arena-view', 'score-text'],
+    graph: swarmNightGraph(),
+  },
+  {
+    id: 'walk-the-hills',
+    title: 'Walk the hills',
+    group: 'Games',
+    kind: 'game',
+    description: 'Walk a person over hills with the camera behind them. Arrow keys or the on-screen stick walk, Shift runs, Space jumps.',
+    requires: ['game-controller', 'terrain-hills', 'walker', 'walk-run', 'character-3d', 'camera', 'terrain-3d', 'score-text'],
+    graph: walkTerrainGraph(),
   },
 ];
 

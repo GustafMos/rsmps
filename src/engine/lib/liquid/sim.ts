@@ -16,6 +16,8 @@
  * Runs live in a small module level store keyed by everything the simulation depends on (like lib/physics/sim.ts).
  */
 
+import { ACC, BODY0, BODY_V4, CONTACT_PULL, EMPTY_SET, MAX_FLOATERS, PACK_V4, SETTLED, accumulateLevel, contactVelocity, initBodies, packColliders, pushOut, stepBodies, type BodyWorld, type ColliderSet, type FloaterSpec, type PackCounts } from './colliders';
+
 export type LiquidStart = 'pour' | 'drop' | 'dam';
 export type LiquidContainer = 'box' | 'open' | 'none';
 
@@ -40,19 +42,25 @@ export interface LiquidSpec {
   /** 0..1 how much the liquid sticks together. */
   cohesion: number;
   fps: number;
+  /** Which solver made the run: part of the cache key so processor and graphics card runs never mix. Left out = processor. */
+  device?: 'cpu' | 'gpu';
+  /** Things that float or sink in the liquid (left out when there are none, so older projects keep their cache key). */
+  floaters?: FloaterSpec[];
+  /** Names the node whose wired things this run is simulated with (left out when nothing is wired). */
+  feed?: string;
 }
 
 /** Frames kept per run are limited by memory: this many bytes of positions per run. */
 const RUN_BYTES = 48e6;
-const MAX_FRAMES = 4000;
+export const MAX_FRAMES = 4000;
 const MAX_RUNS = 3;
 const GRID = 1 << 13;
-const MAXN = 44;
+export const MAXN = 44;
 /** No particle moves faster than this (units per second): a safety net, a pour from 2 units falls at about 6. */
-const VMAX = 14;
+export const VMAX = 14;
 
 const fract = (x: number) => x - Math.floor(x);
-const hash = (n: number) => fract(Math.sin(n * 127.1 + 311.7) * 43758.5453);
+export const hash = (n: number) => fract(Math.sin(n * 127.1 + 311.7) * 43758.5453);
 
 export class LiquidWorld {
   readonly cap: number;
@@ -90,6 +98,18 @@ export class LiquidWorld {
   private stream: [number, number][] = [];
   private streamSpeed = 2.6;
   steps = 0;
+  /** Solid things this frame and the one before (the node's wired things), and the packed copy of them for the substep. */
+  private readonly col = new Float32Array(PACK_V4 * 4);
+  private readonly counts: PackCounts = { boxes: 0, caps: 0, bodies: 0 };
+  private readonly bod: Float32Array;
+  private readonly acc = new Int32Array(MAX_FLOATERS * ACC);
+  private readonly bodyWorld: BodyWorld;
+  private readonly cmargin: number;
+  private readonly tmp = new Float64Array(3);
+  private active = false;
+  private prevSet: ColliderSet | null = null;
+  private curSet: ColliderSet = EMPTY_SET;
+  readonly nFloaters: number;
 
   constructor(readonly spec: LiquidSpec) {
     const n = Math.max(64, Math.round(spec.count));
@@ -123,6 +143,13 @@ export class LiquidWorld {
       this.hi = [60, 1e4, 60];
     }
     this.seed();
+    this.nFloaters = Math.min(MAX_FLOATERS, spec.floaters?.length ?? 0);
+    this.cmargin = this.d * 0.75;
+    if (this.nFloaters) this.col.set(initBodies(spec.floaters!), BODY0 * 4);
+    this.bod = this.col.subarray(BODY0 * 4);
+    this.counts.bodies = this.nFloaters;
+    const box = spec.container === 'box';
+    this.bodyWorld = { dt: this.dt, g: spec.gravity, h: this.h, d: this.d, floor: spec.container === 'none' ? -1e4 : spec.floor, x0: box ? -spec.boxW / 2 : -1e4, x1: box ? spec.boxW / 2 : 1e4, z0: box ? -spec.boxD / 2 : -1e4, z1: box ? spec.boxD / 2 : 1e4 };
   }
 
   private W(r2: number): number {
@@ -203,13 +230,38 @@ export class LiquidWorld {
     else if (this.py[i] > hi[1]) this.py[i] = hi[1];
     if (this.pz[i] < lo[2]) this.pz[i] = lo[2];
     else if (this.pz[i] > hi[2]) this.pz[i] = hi[2];
+    if (this.active && pushOut(this.col, this.counts, this.cmargin, this.px[i], this.py[i], this.pz[i], this.tmp)) {
+      this.px[i] = this.tmp[0];
+      this.py[i] = this.tmp[1];
+      this.pz[i] = this.tmp[2];
+      // (the pushed particle may have left the container: back in, the thing then pushes along the wall)
+      if (this.px[i] < lo[0]) this.px[i] = lo[0];
+      else if (this.px[i] > hi[0]) this.px[i] = hi[0];
+      if (this.py[i] < lo[1]) this.py[i] = lo[1];
+      else if (this.py[i] > hi[1]) this.py[i] = hi[1];
+      if (this.pz[i] < lo[2]) this.pz[i] = lo[2];
+      else if (this.pz[i] > hi[2]) this.pz[i] = hi[2];
+    }
   }
 
-  /** One project frame. */
-  step(): void {
+  /** One project frame. `prev` and `cur` are the solid things at the frame before and at this frame (none: nothing in the way). */
+  step(prev: ColliderSet | null = null, cur: ColliderSet | null = null): void {
     const dt = this.dt;
-    for (let s = 0; s < this.substeps; s++) this.substep(dt);
+    this.prevSet = prev;
+    this.curSet = cur ?? EMPTY_SET;
+    for (let s = 0; s < this.substeps; s++) {
+      const [nb, nc] = packColliders(this.prevSet, this.curSet, (s + 1) / this.substeps, dt * this.substeps, this.col);
+      this.counts.boxes = nb;
+      this.counts.caps = nc;
+      this.active = nb + nc + this.nFloaters > 0;
+      this.substep(dt);
+    }
     this.steps++;
+  }
+
+  /** The floaters' state (8 vec4 per body, see colliders.ts), for the poses of a frame and for checkpoints. */
+  bodiesState(): Float32Array {
+    return Float32Array.from(this.bod.subarray(0, MAX_FLOATERS * BODY_V4 * 4));
   }
 
   private substep(dt: number): void {
@@ -327,6 +379,12 @@ export class LiquidWorld {
         vy[i] *= k;
         vz[i] *= k;
       }
+      // a particle touching a solid thing takes some of its velocity (a moving paddle drags the liquid along)
+      if (this.active && contactVelocity(this.col, this.counts, this.cmargin, px[i], py[i], pz[i], this.tmp)) {
+        vx[i] += (this.tmp[0] - vx[i]) * CONTACT_PULL;
+        vy[i] += (this.tmp[1] - vy[i]) * CONTACT_PULL;
+        vz[i] += (this.tmp[2] - vz[i]) * CONTACT_PULL;
+      }
     }
     const c = 0.015 + 0.85 * visc;
     for (let i = 0; i < n; i++) {
@@ -361,6 +419,14 @@ export class LiquidWorld {
       x[i] = px[i];
       y[i] = py[i];
       z[i] = pz[i];
+    }
+    // floaters: what the settled particles near each one say about the surface and the flow, then the bodies move
+    if (this.nFloaters) {
+      this.acc.fill(0);
+      for (let i = 0; i < n; i++) {
+        if (nOff[i + 1] - nOff[i] >= SETTLED) accumulateLevel(this.bod, this.nFloaters, this.acc, h, x[i], y[i], z[i], vx[i], vy[i], vz[i]);
+      }
+      stepBodies(this.bod, this.nFloaters, this.acc, this.bodyWorld);
     }
   }
 
@@ -442,9 +508,18 @@ export class LiquidWorld {
   }
 }
 
+/** Where a run asks for the solid things of a frame it has to simulate (the node fills it in before it asks for the frame). */
+export interface ColliderFeed {
+  get(frame: number): ColliderSet | undefined;
+}
+
 /** One cached simulation: the positions of every frame. */
-export class LiquidRun {
+export class LiquidRun implements LiquidRunLike {
   readonly frames: Float32Array[] = [];
+  /** floaters' state of each frame (empty arrays when there are none) */
+  private readonly poses: Float32Array[] = [];
+  /** the solid things each simulated frame was made with */
+  private readonly sets = new Map<number, ColliderSet>();
   private world: LiquidWorld | null;
   private chain: Promise<unknown> = Promise.resolve();
   lastUse = 0;
@@ -457,6 +532,7 @@ export class LiquidRun {
     this.world = new LiquidWorld(spec);
     this.maxFrames = Math.max(60, Math.min(MAX_FRAMES, Math.floor(RUN_BYTES / (spec.count * 12))));
     this.frames.push(this.world.snapshot());
+    this.poses.push(this.world.nFloaters ? this.world.bodiesState() : EMPTY_POSE);
   }
 
   get frontier(): number {
@@ -469,17 +545,43 @@ export class LiquidRun {
     return this.world?.d ?? Math.cbrt(this.spec.volume / this.spec.count);
   }
 
+  /** What the solid things of frame `frame` were when it was simulated (undefined: not known). */
+  setSig(frame: number): string | undefined {
+    return this.sets.get(frame)?.sig;
+  }
+
+  /** The frames from `frame` on are no longer right (the wired things changed): forget them, simulate again from `frame - 1`. */
+  invalidateFrom(frame: number): void {
+    const f = Math.max(1, Math.floor(frame));
+    if (f > this.frontier) {
+      for (const k of [...this.sets.keys()]) if (k >= f) this.sets.delete(k);
+      return;
+    }
+    this.frames.length = f;
+    this.poses.length = f;
+    for (const k of [...this.sets.keys()]) if (k >= f) this.sets.delete(k);
+    // the processor's world cannot step back: start it again and replay the frames that are still right
+    this.world = new LiquidWorld(this.spec);
+    for (let j = 1; j < f; j++) this.world.step(this.sets.get(j - 1) ?? null, this.sets.get(j) ?? null);
+  }
+
   /** Make frame `frame` available, stepping forward from the last simulated frame; yields to the browser now and then. */
-  ensure(frame: number): Promise<number> {
+  ensure(frame: number, feed?: ColliderFeed): Promise<number> {
     const want = Math.max(0, Math.min(this.maxFrames - 1, Math.floor(frame)));
     const job = this.chain.then(async () => {
       let t0 = now();
       while (this.frontier < want && this.world) {
+        const f = this.frontier + 1;
+        const prev = this.sets.get(f - 1) ?? feed?.get(f - 1) ?? null;
+        const cur = feed?.get(f) ?? null;
+        if (prev && !this.sets.has(f - 1)) this.sets.set(f - 1, prev);
+        if (cur) this.sets.set(f, cur);
         const a = now();
-        this.world.step();
+        this.world.step(prev, cur);
         this.stepMs += now() - a;
         this.stepCount++;
         this.frames.push(this.world.snapshot());
+        this.poses.push(this.world.nFloaters ? this.world.bodiesState() : EMPTY_POSE);
         if (now() - t0 > 14 && this.frontier < want) {
           await new Promise((r) => setTimeout(r, 0));
           t0 = now();
@@ -495,29 +597,75 @@ export class LiquidRun {
     return this.frames[Math.max(0, Math.min(this.frontier, Math.floor(k)))];
   }
 
+  /** The floaters' state at frame `frame` (8 vec4 per body), or null when there are none. */
+  bodies(frame: number): Float32Array | null {
+    return this.world?.nFloaters || this.spec.floaters?.length ? this.poses[Math.max(0, Math.min(this.frontier, Math.floor(frame)))] : null;
+  }
+
+  /** Frame `frame` (as far as it can be simulated): steps forward when needed. */
+  async get(frame: number, feed?: ColliderFeed): Promise<Float32Array> {
+    const got = await this.ensure(frame, feed);
+    return this.at(got);
+  }
+
+  dispose(): void {}
+
   /** The live world (tests). */
   get live(): LiquidWorld | null {
     return this.world;
   }
 }
 
+const EMPTY_POSE = new Float32Array(0);
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
-const runs = new Map<string, LiquidRun>();
+/** What the node needs of a run, whichever solver made it. */
+export interface LiquidRunLike {
+  readonly spec: LiquidSpec;
+  lastUse: number;
+  readonly spacing: number;
+  /** Positions (x y z interleaved) of frame `frame`, simulating forward (or back to a checkpoint and forward) when needed. `feed` brings the solid things of the frames to simulate. */
+  get(frame: number, feed?: ColliderFeed): Promise<Float32Array>;
+  /** How far the run has been simulated. */
+  readonly frontier: number;
+  /** The solid things of a simulated frame, by their signature (undefined: not simulated). */
+  setSig(frame: number): string | undefined;
+  /** Forget every frame from `frame` on (the wired things changed there). */
+  invalidateFrom(frame: number): void;
+  /** The floaters' state at a frame that was just asked for (8 vec4 per body; null: there are none). */
+  bodies(frame: number): Float32Array | null;
+  dispose(): void;
+  /** The device object a graphics card run was built on (a new device means a new run). */
+  readonly owner?: object;
+}
+
+const runs = new Map<string, LiquidRunLike>();
 let useClock = 0;
 
 export const liquidSignature = (spec: LiquidSpec): string => JSON.stringify(spec);
 
-export function getLiquidRun(spec: LiquidSpec): LiquidRun {
+export function getLiquidRun(spec: LiquidSpec): LiquidRun;
+export function getLiquidRun(spec: LiquidSpec, makeGpu?: () => LiquidRunLike, owner?: object): LiquidRunLike;
+/** The run for this spec. A `device: 'gpu'` spec needs `makeGpu` (and `owner`, the device it is built on) to create its run. */
+export function getLiquidRun(spec: LiquidSpec, makeGpu?: () => LiquidRunLike, owner?: object): LiquidRunLike {
   const key = liquidSignature(spec);
   let r = runs.get(key);
+  if (r && r.owner !== owner && spec.device === 'gpu') {
+    r.dispose();
+    runs.delete(key);
+    r = undefined;
+  }
   if (!r) {
-    r = new LiquidRun(spec);
+    if (spec.device === 'gpu') {
+      if (!makeGpu) throw new Error('liquid: no graphics card solver given');
+      r = makeGpu();
+    } else r = new LiquidRun(spec);
     runs.set(key, r);
     while (runs.size > MAX_RUNS) {
-      let oldest: [string, LiquidRun] | null = null;
+      let oldest: [string, LiquidRunLike] | null = null;
       for (const e of runs) if (e[1] !== r && (!oldest || e[1].lastUse < oldest[1].lastUse)) oldest = e;
       if (!oldest) break;
+      oldest[1].dispose();
       runs.delete(oldest[0]);
     }
   }
@@ -526,5 +674,6 @@ export function getLiquidRun(spec: LiquidSpec): LiquidRun {
 }
 
 export function clearLiquidRuns(): void {
+  for (const r of runs.values()) r.dispose();
   runs.clear();
 }

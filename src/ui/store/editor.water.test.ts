@@ -120,4 +120,69 @@ describe('Things in the water: one step, real wires', () => {
     expect(ed.level.edges.some((e) => e.from.node === s.id && e.to.node === out)).toBe(true);
     expect(ed.level.edges.some((e) => e.from.node === w && e.to.node === out)).toBe(false);
   });
+
+  it('Floats / Sinks writes the body\'s sinks field in ONE undo step', () => {
+    const ed = setup();
+    const w = ed.addNodeAt('water-surface', { x: 0, y: 0 })!;
+    const o = ed.addNodeAt('object-3d', { x: 0, y: 300 })!;
+    ed.setObjectWater(o, w);
+    const phys = ofType(ed, 'physics')[0].id;
+    const sinks = () => normalizeBodies(ed.level.nodes.find((n) => n.id === phys)!.params.bodies)[0].sinks;
+    expect(sinks()).toBeUndefined();
+    ed.setObjectSinks(o, true);
+    expect(sinks()).toBe(true);
+    ed.undo();
+    expect(sinks()).toBeUndefined();
+    ed.redo();
+    ed.setObjectSinks(o, false);
+    expect(sinks()).toBeUndefined();
+  });
+});
+
+describe('Put in water: one tap on the object', () => {
+  it('adds a Water Surface when there is none and wires everything, in ONE undo step; Floats/Sinks and Take out work', () => {
+    const ed = setup();
+    const o = ed.addNodeAt('object-3d', { x: 0, y: 0 })!;
+    ed.setParams(o, { shape: 'sphere' });
+    expect(ofType(ed, 'water-surface')).toHaveLength(0);
+    expect(ed.putObjectInWater(o)).toBe(true);
+    const w = ofType(ed, 'water-surface');
+    expect(w).toHaveLength(1);
+    expect(waterOf(ed.level, o)?.id).toBe(w[0].id);
+    expect(ofType(ed, 'physics')).toHaveLength(1);
+    expect(ofType(ed, 'stack')).toHaveLength(1);
+    ed.undo();
+    expect(ofType(ed, 'water-surface')).toHaveLength(0);
+    expect(ofType(ed, 'physics')).toHaveLength(0);
+    ed.redo();
+    ed.setObjectSinks(o, true);
+    expect(normalizeBodies(ofType(ed, 'physics')[0].params.bodies)[0].sinks).toBe(true);
+    ed.setObjectWater(o, null);
+    expect(waterOf(ed.level, o)).toBeNull();
+  });
+
+  it('reuses the water that exists', () => {
+    const ed = setup();
+    const w = ed.addNodeAt('water-surface', { x: 0, y: 0 })!;
+    const a = ed.addNodeAt('object-3d', { x: 0, y: 300 })!;
+    const b = ed.addNodeAt('object-3d', { x: 0, y: 600 })!;
+    ed.putObjectInWater(a);
+    ed.putObjectInWater(b);
+    expect(ofType(ed, 'water-surface')).toHaveLength(1);
+    expect(waterOf(ed.level, a)?.id).toBe(w);
+    expect(waterOf(ed.level, b)?.id).toBe(w);
+  });
+
+  it('the Floating objects template loads, is valid, and has a floating ball and a sinking box in the water', async () => {
+    const { TEMPLATES, templateGraph } = await import('../../io/templates');
+    const { validateGraph } = await import('../../engine/graph');
+    const t = TEMPLATES.find((x) => x.id === 'floating-objects')!;
+    for (const id of t.requires) expect(registry.get(id), id).toBeTruthy();
+    const g = templateGraph(t);
+    expect(validateGraph(g, registry)).toEqual([]);
+    expect(waterOf(g, 'ball')?.id).toBe('lake');
+    expect(waterOf(g, 'box')?.id).toBe('lake');
+    const bodies = normalizeBodies(g.nodes.find((n) => n.id === 'phys')!.params.bodies);
+    expect(bodies.map((b) => !!b.sinks)).toEqual([false, true]);
+  });
 });

@@ -8,6 +8,7 @@ import { sdfRay } from '../../engine/lib/sdf-eval';
 import { SDF_SCENE_PARAMS, SDF_RENDER_ID } from '../../engine/lib/sdf-scene-params';
 import { rayAt, lensOf, type Lens, type V3 } from './gizmoMath';
 import { cameraOf } from '../lib/xform3d';
+import { effectiveCamera } from './orbitStore';
 import type { Io } from '../../io/api';
 import type { CameraValue, GraphDoc, SdfNode, SdfValue } from '../../engine/types';
 
@@ -43,7 +44,8 @@ export async function loadSdfView(io: Pick<Io, 'evaluate'>, graph: GraphDoc, sce
     const cam = (await io.evaluate(graph, [...parentPath, edge.from.node].join('/'), { port: edge.from.port, seconds: o.seconds, item: o.item, proxy: 0.1 })) as { kind?: string } | null;
     if (cam && cam.kind === 'camera') wired = cam as CameraValue;
   }
-  const camera = cameraOf(params(graph, scene), wired, o.width, o.height);
+  // Orbit view on: the picture is drawn with the work camera (the scene's own tree does not depend on the camera)
+  const camera = effectiveCamera(cameraOf(params(graph, scene), wired, o.width, o.height));
   return { scene: [...scene], root: value.root, picture: value.picture, camera };
 }
 

@@ -54,7 +54,9 @@
 .rs-objar__head { min-height: 0; font-size: var(--fs-xs); color: var(--text-dim); }
 .rs-objar__head span:not(:first-child), .rs-objar__item > :not(:first-child) { justify-self: center; }
 .rs-objar__item { border-top: 1px solid var(--line); }
-.rs-objar__head--one, .rs-objar__item--one { grid-template-columns: 1fr 84px; }
+.rs-objar__head--one, .rs-objar__item--one { grid-template-columns: minmax(0, 1fr) 92px 64px; }
+.rs-objar__fs { min-height: 36px; background: var(--bg-1); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 2px 4px; width: 100%; }
+.rs-objar__fs:disabled { opacity: 0.4; }
 .rs-objar__item--one .rs-objar__note { grid-column: 1 / -1; justify-self: start; }
 .rs-objar__name { background: none; border: 0; color: var(--text); text-align: left; padding: 0; cursor: pointer; font: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: var(--touch, 44px); }
 .rs-objar__na { color: var(--text-dim); }
@@ -63,3 +65,6 @@
 .rs-objar__note { grid-column: 1 / -1; font-size: var(--fs-xs); color: var(--text-dim); text-align: left; justify-self: start !important; }
 .rs-objar__switch { background: none; border: 0; padding: 0 0 var(--s-1); cursor: pointer; text-decoration: underline; min-height: 28px; font: inherit; font-size: var(--fs-xs); color: var(--accent); }
 .rs-objar__pick { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm, 13px); } .rs-objar__pick select { flex: 1; min-height: var(--touch, 44px); background: var(--bg-1); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 4px 6px; }
+
+.rs-objphys__seg--grid { display: grid; grid-template-columns: 1fr 1fr; }
+.rs-objphys__seg--grid .rs-btn { border-radius: 0; }

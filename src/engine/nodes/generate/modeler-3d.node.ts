@@ -189,7 +189,7 @@ export default defineNode({
     const draw: ModelDrawParams = { ...p, autoFit: false, shading: 'smooth', colorMode: 'override', nearestTexture: false, backFaces: false, baseColor: pic ? [1, 1, 1, p.baseColor[3] ?? 1] : p.baseColor };
     const image = await renderModelData(ctx, draw, size, ctx.in.camera, src, null, null, mat);
     // 3D Model: the same mesh (Smooth applied), placed as the picture places it (literal coordinates, no fitting)
-    const model = ctx.wants('model') ? modelValue(src.model.triangleCount ? [modelPart(src.model, draw, ctx.time)] : []) : null;
+    const model = ctx.wants('model') ? modelValue(src.model.triangleCount ? [modelPart(src.model, draw, ctx.time, mat)] : []) : null;
     return { image, model };
   },
 });
