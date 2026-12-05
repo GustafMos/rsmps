@@ -17,6 +17,7 @@ import type { Registry } from '../../engine/define';
 import { canConnect, paramBundle, paramSocketType } from '../../engine/define';
 import { defaultParams } from '../../engine/engine';
 import type { AnyNodeDef, Edge, GraphDoc, ParamDef } from '../../engine/types';
+import { defOf } from '../../engine/group';
 
 /** How a family member takes its layers: separate ports in slot order, or one multi port whose wire order is the slot order. */
 export type LayerSpec = { ports: readonly string[] } | { multi: string };
@@ -117,7 +118,7 @@ export function convertNode(graph: GraphDoc, registry: Registry, nodeId: string,
   // everything else going in: same name, and the new input must accept the wire
   for (const e of inEdges) {
     if (oldLayerPorts.has(e.to.port)) continue;
-    const fromType = registry.get(graph.nodes.find((n) => n.id === e.from.node)?.type ?? '')?.outputs[e.from.port]?.type;
+    const fromType = defOf(registry, graph.nodes.find((n) => n.id === e.from.node))?.outputs[e.from.port]?.type;
     const input = newDef.inputs[e.to.port];
     const socket = !input && e.to.port in newDef.params && e.to.port in oldDef.params && newDef.params[e.to.port].type === oldDef.params[e.to.port].type ? paramSocketType(newDef, e.to.port) : null;
     // a bundle socket (one vector wire for an X / Y / Z group) follows when the new type has the same group

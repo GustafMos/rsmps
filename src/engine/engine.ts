@@ -150,17 +150,22 @@ interface Scope {
 }
 
 /** Node and inbound-wire maps of a graph, built once per graph object (the cache-hit path then does no O(nodes) work to start). */
-const indexMemo = new WeakMap<GraphDoc, { nodes: Map<string, NodeInstance>; inbound: Map<string, Edge[]> }>();
-function graphIndex(graph: GraphDoc): { nodes: Map<string, NodeInstance>; inbound: Map<string, Edge[]> } {
+const indexMemo = new WeakMap<GraphDoc, { nodes: Map<string, NodeInstance>; inbound: Map<string, Edge[]>; feedbackIn: Map<string, Edge[]> }>();
+function graphIndex(graph: GraphDoc, registry: Registry): { nodes: Map<string, NodeInstance>; inbound: Map<string, Edge[]>; feedbackIn: Map<string, Edge[]> } {
   const hit = indexMemo.get(graph);
   if (hit) return hit;
+  const nodes = new Map(graph.nodes.map((n) => [n.id, n]));
   const inbound = new Map<string, Edge[]>();
+  // A wire into a feedback node (NodeDef.feedback) is not a dependency of this frame: it is kept apart, so ordering, signatures and cycle
+  // detection never see it. The engine reads it after the frame (see `captureFeedback`).
+  const feedbackIn = new Map<string, Edge[]>();
   for (const e of graph.edges) {
-    const list = inbound.get(e.to.node);
+    const map = defOf(registry, nodes.get(e.to.node))?.feedback ? feedbackIn : inbound;
+    const list = map.get(e.to.node);
     if (list) list.push(e);
-    else inbound.set(e.to.node, [e]);
+    else map.set(e.to.node, [e]);
   }
-  const idx = { nodes: new Map(graph.nodes.map((n) => [n.id, n])), inbound };
+  const idx = { nodes, inbound, feedbackIn };
   indexMemo.set(graph, idx);
   return idx;
 }
@@ -234,6 +239,10 @@ function valueSig(v: Value | Value[] | null, sourceKey: string): string {
     const { picture, ...rest } = v as SdfValue;
     return `s:${stableStringify(rest)}${picture ? `|${sourceKey}` : ''}`;
   }
+  // a block world is a big grid: its key names it (the seed and the number of changes), no need to read the cells
+  if (!Array.isArray(v) && (v as { kind?: string }).kind === 'blocks') return `b:${(v as { key?: string }).key}`;
+  // a crowd is lists of numbers: its key names this exact list
+  if (!Array.isArray(v) && (v as { kind?: string }).kind === 'crowd') return `c:${(v as { key?: string }).key}`;
   if (Array.isArray(v) && v.length && isTextured(v[0])) return sourceKey;
   if (isTextured(v)) return sourceKey;
   return stableStringify(v);
@@ -381,6 +390,7 @@ export class Engine {
         return { value: entry.outputs[fast.port] ?? null, errors: new Map(), timings: new Map() };
       }
     }
+    this.feedbackRan.clear();
     const root = req.graph;
     const project = root.project;
     if (this.nodeStates.size) {
@@ -393,8 +403,9 @@ export class Engine {
     const frame0 = req.canvas ?? project;
     const { width: cw, height: ch } = proxySize(frame0, proxy);
     const fullCanvas = { width: Math.max(1, Math.round(frame0.width)), height: Math.max(1, Math.round(frame0.height)) };
+    this.rootFrame = frame;
     const makeScope = (graph: GraphDoc): Scope => {
-      const idx = graphIndex(graph);
+      const idx = graphIndex(graph, this.registry);
       const scope: Scope = {
         graph,
         nodes: idx.nodes,
@@ -443,6 +454,7 @@ export class Engine {
           }
           counts.set(d.path, n);
         }
+        this.feedbackRan.clear(); // pre-rounds only measure counts: their feedback nodes are not part of the frame
         sc.errors.forEach((v, k) => pre.errors.set(k, v));
         sc.timings.forEach((v, k) => pre.timings.set(k, (pre.timings.get(k) ?? 0) + v));
         view = flattenGraph(root, { opaque, counts: new Map(counts) });
@@ -462,11 +474,13 @@ export class Engine {
     scope.rootPort = target?.port ?? (node ? (defOf(this.registry, node)?.previewOutput ?? Object.keys(defOf(this.registry, node)?.outputs ?? {})[0]) : undefined);
     let value: Value | null = null;
     if (!node) {
+      this.feedbackRan.clear();
       // A group output with nothing wired to it inside is simply empty.
       if (!target || target.node !== '') scope.errors.set(req.node, 'Node not found');
     } else {
       const def = defOf(this.registry, node);
       const result = await this.evalNode(node.id, scope);
+      await this.captureFeedback(scope);
       if (def && result) {
         const port = target?.port ?? def.previewOutput ?? Object.keys(def.outputs)[0];
         value = port ? (result.outputs[port] ?? null) : null;
@@ -620,7 +634,7 @@ export class Engine {
   }
 
   private miniScope(graph: GraphDoc, canvas?: { width: number; height: number }): Scope {
-    const idx = graphIndex(graph);
+    const idx = graphIndex(graph, this.registry);
     const frame0 = canvas ?? graph.project;
     const fullCanvas = { width: Math.max(1, Math.round(frame0.width)), height: Math.max(1, Math.round(frame0.height)) };
     return { graph, nodes: idx.nodes, inbound: idx.inbound, canvas: fullCanvas, fullCanvas, sigMemo: new Map(), fullSigMemo: new Map(), root: graph } as unknown as Scope;
@@ -1405,6 +1419,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
         outputs = ((await def.render(ctx as never)) ?? {}) as Record<string, Value | null>;
         this.checkOutputs(def, outputs);
         if (def.keepsState && outputs.state !== undefined) this.keepState(id, scope.frame, outputs.state);
+        if (def.feedback) this.feedbackRan.set(id, scope);
         if (def.maskable) this.applyMask(def, inputs, outputs, params.mix as number);
         await this.gpu.checkErrors();
         for (const v of Object.values(outputs)) {
@@ -1583,6 +1598,34 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     const cur = this.pullAllow.get(node);
     const keep = cur && this.tick - cur.tick <= 60 ? Math.max(cur.n, want) : want;
     this.pullAllow.set(node, { n: keep, tick: this.tick });
+  }
+
+  /** Feedback nodes rendered during the running evaluation, with the scope they ran in. */
+  private feedbackRan = new Map<string, Scope>();
+  /** The frame the running evaluation was asked for: feedback nodes rendered at any other frame (Echo, time offset) are not captured. */
+  private rootFrame = 0;
+
+  /**
+   * After a frame: for each feedback node that rendered in it, read the value on its (otherwise ignored) input at this frame and keep it as the
+   * node's state, tagged with the frame. The next frame's `lastState()` then hands it back; the same frame again replaces it, so nothing advances twice.
+   */
+  private async captureFeedback(scope: Scope): Promise<void> {
+    const ran = [...this.feedbackRan];
+    this.feedbackRan.clear();
+    for (const [id, sc] of ran) {
+      if (Math.round(sc.frame) !== this.rootFrame) continue; // a time-shifted sub-scope: keeping its state would reset the node
+      let value: Value | null = null;
+      const edge = (graphIndex(sc.graph, this.registry).feedbackIn.get(id) ?? [])[0];
+      const def = defOf(this.registry, sc.nodes.get(id));
+      if (edge) {
+        const up = await this.evalNode(edge.from.node, sc, true);
+        if (!up) continue; // error / abort / paused: the previous value survives
+        const fromType = defOf(this.registry, sc.nodes.get(edge.from.node))?.outputs[edge.from.port]?.type;
+        const want = def?.inputs.value?.type;
+        if (fromType && want && canConnect(fromType, want)) value = up?.outputs[edge.from.port] ?? null;
+      }
+      this.keepState(id, sc.frame, value);
+    }
   }
 
   /** Store what a `keepsState` node's result at `frame` kept (see RenderCtx.lastState): later frame = new latest, same frame = replaced, earlier = start over. */

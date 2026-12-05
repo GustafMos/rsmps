@@ -124,7 +124,7 @@ export function stepCar(c: CarState, s: DriveSettings, rawDt: number, track?: Tr
 export default defineNode({
   id: 'drive',
   title: 'Drive',
-  category: 'input',
+  category: 'game',
   keepsState: true,
   description:
     'Drives a car on the ground. Wire Steer and Gas from a Controller, wire Motion into your car\'s 3D Object, then press Play on the Game page. The car speeds up, slides in the corners and turns only while it moves.',
@@ -154,7 +154,7 @@ export default defineNode({
     grip: { type: 'number', default: 0.8, min: 0, max: 1, step: 0.01, label: 'Grip', hint: '1 keeps the car on rails. Lower slides and drifts in the corners.' },
     offRoadSlow: { type: 'number', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Grass slows', hint: 'With a Track wired: how much driving on the grass slows the car. 0 = not at all, 1 = nearly stops.' },
     stop: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Stop', hint: 'At 1 the car brakes to a halt and ignores Gas and Steer. Wire a Lap Counter\'s Finished here to stop it when the race is over.' },
-    stopAfterLaps: { type: 'number', default: 0, min: 0, max: 99, step: 1, integer: true, label: 'Stop after laps', hint: 'With a Track wired: after this many laps the car brakes to a halt. 0 = never. (A wire from the Lap Counter back into this node would be a loop, so Drive counts the laps itself. Use the same number as the Lap Counter.)' },
+    stopAfterLaps: { type: 'number', default: 0, min: 0, max: 99, step: 1, integer: true, label: 'Stop after laps', hint: 'With a Track wired: after this many laps the car brakes to a halt. 0 = never. (Older games use this. Better: wire a Lap Counter\'s Finished through a From last frame node into Stop, so the number of laps is set in one place.)' },
     startX: { type: 'number', default: 0, min: -1000, max: 1000, step: 0.1, label: 'Start left-right', group: 'Start' },
     startZ: { type: 'number', default: 0, min: -1000, max: 1000, step: 0.1, label: 'Start forward', group: 'Start', hint: 'Away from the camera is positive.' },
     startHeading: { type: 'number', default: 0, min: -360, max: 360, step: 1, unit: 'deg', label: 'Start direction', group: 'Start', hint: '0 drives away from the camera. Positive turns right.' },

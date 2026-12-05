@@ -43,6 +43,8 @@
 .rs-wire--face { stroke: var(--sock-face); }
 .rs-wire--model { stroke: var(--sock-model); }
 .rs-wire--track { stroke: var(--sock-track); }
+.rs-wire--blocks { stroke: var(--sock-blocks); }
+.rs-wire--crowd { stroke: var(--sock-crowd); }
 /* a wire between two different socket types blends from the output colour to the input colour (gradient set inline) */
 .rs-wire--mix { stroke: var(--wire-mix); }
 .rs-wire.is-insert { stroke: var(--select); stroke-width: 4; opacity: 1; }
