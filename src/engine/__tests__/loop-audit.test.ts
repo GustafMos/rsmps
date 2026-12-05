@@ -317,6 +317,7 @@ export const OUT_OF_SCOPE: Record<string, string> = {
   'scan-3d': 'plays the stored photos of a scan as a slideshow spread over the project loop (index = floor(phase * count), so it wraps by construction; needs asset frames the audit host does not have); an empty scan is a still picture (nodes/input/scan-3d.test.ts)',
   'stop-motion': 'plays stored shots from Media (needs asset frames the audit host does not have); it wraps on its own length by construction, and with Set project length the project loops on it (nodes/input/stop-motion.test.ts). The live Shoot view is live input by design',
   freeze: 'constant moment: nothing to loop',
+  repeat: 'a time wrapper with its own loop length: upstream sees that length as the project length (ctx.pull duration); nodes/time/repeat.test.ts',
   cache: 'serves a bake of whatever it was fed',
   'datamosh-real': 'serves a stored mosh of whatever it was fed; a decoded video stream has a first frame, so its loop seam is a key frame by nature',
   stabilize: 'serves a stored analysis of whatever it was fed and reads the clock only to pick the frame of that track; with Loop on the smoothing wraps round the loop, so the correction at the last frame continues into the first (lib/stabilize.test.ts)',

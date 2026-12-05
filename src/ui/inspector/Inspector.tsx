@@ -51,7 +51,7 @@ import { ViewerFaderPanel } from './ViewerFaderPanel';
 import { StopMotionPanel } from './StopMotionPanel';
 import { SdfConvertPanel } from './SdfConvertPanel';
 import { CutPanel, MoveResultPanel } from './CutPanel';
-import { canCutWithShape, canMoveResult } from '../../engine/lib/boolean-setup';
+import { canCutWithShape, canGiveOwnLoop, canMoveResult } from '../../engine/lib/boolean-setup';
 import { canPutInScene, sceneOf } from '../../engine/lib/scene-setup';
 import { canPlantTrees, scatterOf } from '../../engine/lib/environment/plant-setup';
 import { landColorsOf } from '../../engine/lib/terrain-land-colors-setup';
@@ -329,6 +329,15 @@ function NodePanel({ id }: { id: string }) {
       {node.type === 'sdf-3d' && <SdfConvertPanel id={id} />}
       {canCutWithShape(node) && <CutPanel id={id} three={node.type === 'object-3d'} />}
       {canMoveResult(node) && <MoveResultPanel id={id} />}
+      {canGiveOwnLoop(ed.registry, node) && (
+        <div className="rs-insp__sec" data-own-loop-panel>
+          <div className="rs-caps">Own loop</div>
+          <button className="rs-btn" data-give-own-loop title="Adds a Repeat node after this one, wired for you." onClick={() => ed.giveOwnLoop(id)}>
+            Give it its own loop
+          </button>
+          <p className="rs-insp__hint">Adds a Repeat after this, so it loops at its own length and speed instead of the project's.</p>
+        </div>
+      )}
       {canAddCape(node) && !!ed.registry.get('cape') && (
         <div className="rs-insp__sec" data-cape-panel>
           <div className="rs-caps">Cape</div>

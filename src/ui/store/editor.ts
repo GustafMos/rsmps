@@ -5,7 +5,7 @@
 import { hideSupportLinks } from '../../io/android';
 import { setAllFor, setCameraFor, showInAr, walkAround } from '../../engine/lib/ar-setup';
 import { drawOnScope } from '../../engine/lib/scope-setup';
-import { cutWithShape, moveResult3d } from '../../engine/lib/boolean-setup';
+import { cutWithShape, giveOwnLoop, moveResult3d } from '../../engine/lib/boolean-setup';
 import { putInScene } from '../../engine/lib/scene-setup';
 import { plantTrees } from '../../engine/lib/environment/plant-setup';
 import { colorLand } from '../../engine/lib/terrain-land-colors-setup';
@@ -1561,6 +1561,26 @@ export class Editor {
     this.patch({ selection: [made], selectedFrame: null });
     this.setViewed(this.fullId(made));
     this.toast('Added Transform 3D after the result. Move, turn, scale or spin it as one piece.', 'ok');
+    return made;
+  }
+
+  /** "Give it its own loop": a Repeat wired right after this node, ONE undo step. Returns the Repeat's id. */
+  giveOwnLoop(nodeId: string): string | null {
+    let made: string | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = giveOwnLoop(g, this.registry, nodeId);
+        made = r.repeatId;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    this.patch({ selection: [made], selectedFrame: null });
+    this.setViewed(this.fullId(made));
+    this.toast('Added a Repeat after it. Set its loop length and speed.', 'ok');
     return made;
   }
 
