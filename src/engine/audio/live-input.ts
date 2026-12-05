@@ -26,7 +26,8 @@ export const liveInputKernel = defineAudio({
     const g0 = st.g;
     const thr = dbToLin(io.params.gateThreshold);
     const gate = io.params.gate as boolean;
-    const [tl, tr] = io.out.tap;
+    // `tap` exists only on the nodes that have that output (Webcam, Phone Camera); Screen Capture and Web Page have just `audio`
+    const tap = io.out.tap as [Float32Array, Float32Array] | undefined;
     const [ol, or] = io.out.audio;
     for (let i = 0; i < n; i++) {
       const g = g0 + ((target - g0) * (i + 1)) / n;
@@ -40,8 +41,10 @@ export const liveInputKernel = defineAudio({
         l *= st.open;
         r *= st.open;
       }
-      tl[i] = l;
-      tr[i] = r;
+      if (tap) {
+        tap[0][i] = l;
+        tap[1][i] = r;
+      }
       ol[i] = l;
       or[i] = r;
     }
