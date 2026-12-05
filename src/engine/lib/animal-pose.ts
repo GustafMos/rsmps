@@ -28,7 +28,7 @@ export const ANIMAL_BONES: readonly (readonly [number, number])[] = [
 export const ANIMAL_BONE_GROUP: readonly number[] = [0, 0, 0, 0, 1, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3];
 
 /** Animal classes of the finder (COCO names) that the node keeps. */
-export const ANIMAL_CLASSES = ['cat', 'dog', 'horse', 'sheep', 'cow', 'elephant', 'bear', 'zebra', 'giraffe'] as const;
+const ANIMAL_CLASSES = ['cat', 'dog', 'horse', 'sheep', 'cow', 'elephant', 'bear', 'zebra', 'giraffe'] as const;
 
 export function keepClass(name: string, kind: AnimalKind): boolean {
   const n = name.toLowerCase();

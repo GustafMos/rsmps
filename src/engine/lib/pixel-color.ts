@@ -10,11 +10,6 @@ export function hexToRgb(hex: string): Rgb {
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 }
 
-export function rgbToHex(c: Rgb): string {
-  const h = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, '0');
-  return `#${h(c[0])}${h(c[1])}${h(c[2])}`;
-}
-
 export function srgbToLinear(v: number): number {
   return v <= 0.04045 ? v / 12.92 : Math.pow((Math.max(v, 0) + 0.055) / 1.055, 2.4);
 }
@@ -64,19 +59,4 @@ export function spaceWeights(space: DitherSpace): Rgb {
   if (space === 'oklab') return [1, 1.6, 1.6];
   if (space === 'linear') return [0.3, 0.59, 0.11];
   return [0.3, 0.59, 0.11];
-}
-
-export function nearestIndex(c: Rgb, paletteInSpace: Rgb[], space: DitherSpace): number {
-  const w = spaceWeights(space);
-  let best = 0;
-  let bestD = Infinity;
-  for (let i = 0; i < paletteInSpace.length; i++) {
-    const p = paletteInSpace[i];
-    const d = w[0] * (c[0] - p[0]) ** 2 + w[1] * (c[1] - p[1]) ** 2 + w[2] * (c[2] - p[2]) ** 2;
-    if (d < bestD) {
-      bestD = d;
-      best = i;
-    }
-  }
-  return best;
 }

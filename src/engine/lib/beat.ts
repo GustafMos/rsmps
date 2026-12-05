@@ -459,7 +459,7 @@ export const BAND_REL = 0.4;
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
 
 /** Ellis (2007) dynamic-programming beat tracker. `env` is the onset envelope at hop rate; returns beat frames. */
-export function trackBeatsDP(env: Float32Array, periodFrames: number, tightness = 80): number[] {
+function trackBeatsDP(env: Float32Array, periodFrames: number, tightness = 80): number[] {
   const n = env.length;
   if (n < periodFrames * 2) return [];
   let mean = 0;
