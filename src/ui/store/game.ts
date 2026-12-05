@@ -20,6 +20,7 @@ export function startGame(io: Io, project: string | null = null): string | null 
   io.engine.resetState();
   runOnBefore = io.player.getRunOn();
   io.player.setRunOn(true);
+  io.player.setLean(true);
   io.player.seek(0);
   gameStore.set({ playing: true, project });
   io.player.play();
@@ -32,6 +33,7 @@ export function stopGame(io: Io): void {
   gameStore.set({ playing: false, project: null });
   clearGameControls();
   io.player.pause();
+  io.player.setLean(false);
   io.player.setRunOn(runOnBefore);
   io.player.seek(0);
   io.engine.resetState();

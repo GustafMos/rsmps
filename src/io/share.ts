@@ -332,6 +332,7 @@ class Cleaner {
       if (n > 1) out.loops = n;
     }
     if (p.showGameNodes === true) out.showGameNodes = true;
+    if (p.fillScreen === true) out.fillScreen = true;
     return out;
   }
 }

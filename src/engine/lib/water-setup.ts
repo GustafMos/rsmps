@@ -12,7 +12,7 @@ import type { Registry } from '../define';
 import { defOf } from '../group';
 import { addNode, connect, disconnect, setParam } from '../graph';
 import type { Edge, GraphDoc, NodeInstance } from '../types';
-import { canBePhysical, halfHeight, makePhysical, physicsOf, removeBodyOf } from './physics/objects';
+import { canBePhysical, halfHeight, makePhysical, physicsOf, removeBodyOf, updateBody } from './physics/objects';
 import { normalizeBodies } from './physics/sim';
 
 export const WATER_TYPE = 'water-surface';
@@ -154,3 +154,37 @@ export function takeOutOfWater(g: GraphDoc, registry: Registry, objId: string): 
   return next;
 }
 
+
+/** Does this object sink (true) or float (false) in water? Read from its body's `sinks` field. */
+export function sinksOf(g: GraphDoc, objId: string): boolean {
+  const have = physicsOf(g, objId);
+  return !!have && normalizeBodies(have.phys.params.bodies)[have.index]?.sinks === true;
+}
+
+/** "Floats / Sinks" for one object: writes the `sinks` field of its body (one graph change, so one undo step). */
+export function setSinks(g: GraphDoc, objId: string, sinks: boolean): GraphDoc {
+  const have = physicsOf(g, objId);
+  return have ? updateBody(g, have.phys.id, have.index, { sinks }) : g;
+}
+
+/** The water an object would be put in by "Put in water": the one it is in, else the first Water Surface of the level, else none yet. */
+export function waterToUse(g: GraphDoc, objId: string): NodeInstance | null {
+  return waterOf(g, objId) ?? waterNodes(g)[0] ?? null;
+}
+
+/**
+ * "Put in water": the same wiring as the tick list, plus a Water Surface when the level has none (made beside the object, so it is
+ * visible and can be deleted or moved like any node). Returns the new graph. One graph change, so one undo step.
+ */
+export function putInWater(g: GraphDoc, registry: Registry, objId: string): GraphDoc {
+  const obj = g.nodes.find((n) => n.id === objId);
+  if (!obj || !canBePhysical(obj, registry)) throw new Error('That object cannot be put in water.');
+  let next = g;
+  let water = waterToUse(next, objId);
+  if (!water) {
+    const made = addNode(next, registry, WATER_TYPE, { x: obj.x - 300, y: obj.y + 200 }, {});
+    next = made.graph;
+    water = made.node;
+  }
+  return dropIntoWater(next, registry, objId, water.id);
+}

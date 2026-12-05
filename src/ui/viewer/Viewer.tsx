@@ -62,6 +62,11 @@ export function Viewer() {
   const [bg, setBg] = useState<Bg>('checker');
   const imageSize = usePlayer((s) => s.imageSize);
   const gamePlaying = useGamePlaying();
+  const fillScreen = useEd((s) => !!s.graph.project.fillScreen);
+  const gamePlayRef = useRef(false);
+  const fillRef = useRef(false);
+  gamePlayRef.current = gamePlaying;
+  fillRef.current = fillScreen;
   const fps = usePlayer((s) => s.fps);
   const proxy = usePlayer((s) => s.proxyPct);
   const pixelSize = usePlayer((s) => s.pixelSize);
@@ -104,8 +109,10 @@ export function Viewer() {
     const s = stage.current;
     if (!b || !s) return;
     if (v.fit) {
-      let z = Math.min((b.clientWidth - 32) / iw, (b.clientHeight - 32) / ih);
-      if (snapRef.current && z >= 1) z = Math.floor(z); // whole-pixel zoom keeps pixels even squares
+      // playing a game: the picture uses the whole window (no frame around it), whole or cropped to cover it
+      const margin = gamePlayRef.current ? 0 : 32;
+      let z = gamePlayRef.current && fillRef.current ? Math.max(b.clientWidth / iw, b.clientHeight / ih) : Math.min((b.clientWidth - margin) / iw, (b.clientHeight - margin) / ih);
+      if (snapRef.current && z >= 1 && !gamePlayRef.current) z = Math.floor(z); // whole-pixel zoom keeps pixels even squares
       v.zoom = Math.max(0.02, Math.min(z, 32));
       v.x = (b.clientWidth - iw * v.zoom) / 2;
       v.y = (b.clientHeight - ih * v.zoom) / 2;
@@ -114,7 +121,7 @@ export function Viewer() {
     const k = backing.current;
     if (k) Object.assign(k.style, { left: `${v.x}px`, top: `${v.y}px`, width: `${iw * v.zoom}px`, height: `${ih * v.zoom}px` });
     // nearest-neighbour only when enlarging; shrinking with it aliases fine detail into fake chunky pixels
-    if (canvas.current) canvas.current.style.imageRendering = v.zoom >= 1 ? 'pixelated' : 'auto';
+    if (canvas.current) canvas.current.style.imageRendering = v.zoom >= 1 && !gamePlayRef.current ? 'pixelated' : 'auto';
     const pct = Math.round(v.zoom * 100);
     setZoomPct((p) => (p === pct ? p : pct));
     // tell the player how big the picture really is on the screen: playback does not render finer than that
@@ -130,11 +137,15 @@ export function Viewer() {
   }, [io]);
 
   useEffect(() => {
+    if (gamePlaying && !view.current.fit) {
+      view.current.fit = true;
+      setFit(true);
+    }
     apply();
     const ro = new ResizeObserver(apply);
     if (box.current) ro.observe(box.current);
     return () => ro.disconnect();
-  }, [apply]);
+  }, [apply, gamePlaying, fillScreen]);
 
   const setFitMode = (on: boolean) => {
     view.current.fit = on;
