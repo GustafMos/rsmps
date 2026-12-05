@@ -49,8 +49,12 @@ export interface LayersRow {
   topFirst?: boolean;
   firstNote?: string;
   addLabel?: string;
+  /** the input's name: a title row above the wires when there are some, or the text of the empty drop row ("+ Things to scatter") */
+  label?: string;
 }
 export const LAYER_H = 24;
+/** Height of a multi input's block on the node: a title row (only once something is wired), the wires, then the drop row. */
+export const layersHeight = (count: number): number => (count > 0 ? count + 2 : 1) * LAYER_H;
 /** Image and mask stacks are listed top layer first, like a layer panel; other types keep wire order. */
 export const isLayerType = (t: SocketType) => t === 'image' || t === 'mask';
 export interface HintRow {
@@ -177,9 +181,11 @@ export function layoutNode(node: NodeInstance, def: AnyNodeDef | undefined, miss
     rows.push({ kind: 'family', y });
     y += ROW_H + 2;
   }
-  const n = Math.max(inputs.length, outputs.length);
+  // a multi input is not an io row: its name sits on its own block below (title + wires + drop row), next to its sockets
+  const ioInputs = inputs.filter((i) => !i.multi);
+  const n = Math.max(ioInputs.length, outputs.length);
   for (let i = 0; i < n; i++) {
-    const row: IoRow = { kind: 'io', y, input: inputs[i], output: outputs[i] };
+    const row: IoRow = { kind: 'io', y, input: ioInputs[i], output: outputs[i] };
     if (row.input && !row.input.multi) sockets[`in:${row.input.port}`] = { x: 0, y: y + ROW_H / 2 };
     if (row.output) sockets[`out:${row.output.port}`] = { x: NODE_W, y: y + ROW_H / 2 };
     rows.push(row);
@@ -189,11 +195,12 @@ export function layoutNode(node: NodeInstance, def: AnyNodeDef | undefined, miss
   for (const i of inputs) {
     if (!i.multi) continue;
     const n = counts[i.port] ?? 0;
-    rows.push({ kind: 'layers', y, port: i.port, type: i.type, count: n, topFirst: i.topFirst, firstNote: i.firstNote, addLabel: i.addLabel });
-    const lead = i.topFirst ? LAYER_H : 0; // top-first lists put the drop row above the top layer
+    rows.push({ kind: 'layers', y, port: i.port, type: i.type, count: n, topFirst: i.topFirst, firstNote: i.firstNote, addLabel: i.addLabel, label: i.label });
+    const head = n > 0 ? LAYER_H : 0; // the title row, once something is wired
+    const lead = head + (i.topFirst ? LAYER_H : 0); // top-first lists put the drop row above the top layer
     for (let k = 0; k < n; k++) sockets[`in:${i.port}#${k}`] = { x: 0, y: y + lead + layerRowIndex(k, n, !!i.topFirst) * LAYER_H + LAYER_H / 2 };
-    sockets[`in:${i.port}`] = { x: 0, y: i.topFirst ? y + LAYER_H / 2 : y + n * LAYER_H + LAYER_H / 2 };
-    y += (n + 1) * LAYER_H;
+    sockets[`in:${i.port}`] = { x: 0, y: i.topFirst ? y + head + LAYER_H / 2 : y + head + n * LAYER_H + LAYER_H / 2 };
+    y += layersHeight(n);
   }
 
   if (def) {
