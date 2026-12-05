@@ -20,7 +20,7 @@ export default defineNode({
       { input: 'fallen', hint: 'Wire the Horde\'s Fallen.' },
       { input: 'hero', hint: 'Wire the Walker\'s Position: who picks them up.' },
     ],
-    seeAlso: ['horde', 'walker', 'auto-attack', 'arena-view'],
+    seeAlso: ['horde', 'arena-walker', 'auto-attack', 'arena-view'],
   },
   keywords: ['gems', 'drops', 'loot', 'collect', 'pickup', 'xp', 'experience', 'game', 'survivor'],
   inputs: {

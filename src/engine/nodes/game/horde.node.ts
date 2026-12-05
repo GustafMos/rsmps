@@ -20,7 +20,7 @@ export default defineNode({
       'Wire the Auto Attack\'s Hits through a From last frame (Crowd) into Hits, so your weapon can hurt them.',
     ],
     needs: [{ input: 'target', hint: 'Wire the Walker\'s Position: who they chase.' }],
-    seeAlso: ['walker', 'auto-attack', 'health', 'gem-drops', 'arena-view', 'last-frame'],
+    seeAlso: ['arena-walker', 'auto-attack', 'health', 'gem-drops', 'arena-view', 'last-frame'],
   },
   keywords: ['horde', 'enemies', 'swarm', 'waves', 'zombies', 'monsters', 'survive', 'game', 'spawn', 'crowd', 'chase'],
   inputs: {

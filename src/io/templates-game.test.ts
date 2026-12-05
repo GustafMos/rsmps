@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Registry } from '../engine/define';
 import { registerBuiltins } from '../engine/nodes';
 import { connectError, validateGraph } from '../engine/graph';
-import { TEMPLATES, TEMPLATE_GROUPS, burrowGraph, starterGameGraph, swarmNightGraph, templateGraph, trippyKartGraph } from './templates';
+import { TEMPLATES, TEMPLATE_GROUPS, burrowGraph, starterGameGraph, swarmNightGraph, templateGraph, trippyKartGraph, walkTerrainGraph } from './templates';
 import { combineControls, controlsFromKeys, controlsFromPad, controlsFromStick, readGameControl, setGameControls, clearGameControls } from './game-input';
 
 describe('starter game graph', () => {
@@ -44,7 +44,7 @@ describe('Trippy Kart template', () => {
     expect(t.kind).toBe('game');
     expect(t.group).toBe('Games');
     expect(TEMPLATE_GROUPS).toContain('Games');
-    expect(TEMPLATES.filter((x) => x.id !== 'trippy-kart' && x.id !== 'burrow' && x.id !== 'swarm-night').every((x) => x.kind === undefined)).toBe(true);
+    expect(TEMPLATES.filter((x) => !['trippy-kart', 'burrow', 'swarm-night', 'walk-the-hills'].includes(x.id)).every((x) => x.kind === undefined)).toBe(true);
     for (const id of t.requires) expect(registry.get(id), id).toBeTruthy();
   });
   it('uses real nodes with valid wires, 3 laps, 16 gems and a Finished message wired to Finished', () => {
@@ -56,6 +56,44 @@ describe('Trippy Kart template', () => {
     expect(g.edges.some((e) => e.from.node === 'laps' && e.from.port === 'finished' && e.to.node === 'hud2' && e.to.port === 'opacity')).toBe(true);
     expect(g.edges.some((e) => e.from.node === 'road' && e.from.port === 'track' && e.to.node === 'drive')).toBe(true);
     expect(trippyKartGraph()).not.toBe(trippyKartGraph());
+  });
+});
+
+describe('Walk the hills template', () => {
+  const registry = new Registry();
+  registerBuiltins(registry);
+  const t = TEMPLATES.find((x) => x.id === 'walk-the-hills')!;
+  const g = templateGraph(t);
+  const wired = (a: string, ap: string, b: string, bp: string) => g.edges.some((e) => e.from.node === a && e.from.port === ap && e.to.node === b && e.to.port === bp);
+  it('is a Games template that opens as a game tab', () => {
+    expect(t.kind).toBe('game');
+    expect(t.group).toBe('Games');
+    for (const id of t.requires) expect(registry.get(id), id).toBeTruthy();
+  });
+  it('wires the controller to the Walker, the Walker to the character, the camera and the terrain drawing', () => {
+    for (const n of g.nodes) expect(registry.get(n.type), n.type).toBeTruthy();
+    expect(validateGraph(g, registry)).toEqual([]);
+    expect(g.project.fps).toBe(60);
+    expect(wired('ctl', 'steer', 'walker', 'turn')).toBe(true);
+    expect(wired('ctl', 'gas', 'walker', 'forward')).toBe(true);
+    expect(wired('ctl', 'a', 'walker', 'jump')).toBe(true);
+    expect(wired('ctl', 'b', 'walker', 'run')).toBe(true);
+    expect(wired('land', 'terrain', 'walker', 'terrain')).toBe(true);
+    expect(wired('land', 'terrain', 'view', 'terrain')).toBe(true);
+    expect(wired('walker', 'motion', 'who', 'motion')).toBe(true);
+    expect(wired('walker', 'motion', 'walk', 'motion')).toBe(true);
+    expect(wired('walk', 'body', 'who', 'pose')).toBe(true);
+    expect(wired('walker', 'position', 'cam', 'target@xyz')).toBe(true);
+    expect(wired('walker', 'chase', 'cam', 'azimuth')).toBe(true);
+    expect(wired('cam', 'camera', 'who', 'camera')).toBe(true);
+    expect(wired('cam', 'camera', 'view', 'camera')).toBe(true);
+  });
+  it('gives the Walker the same land size as Terrain 3D draws', () => {
+    const w = g.nodes.find((n) => n.id === 'walker')!.params!;
+    const v = g.nodes.find((n) => n.id === 'view')!.params!;
+    expect(w.landWidth).toBe(v.width);
+    expect(w.landHeight).toBe(v.height);
+    expect(walkTerrainGraph()).not.toBe(walkTerrainGraph());
   });
 });
 
@@ -194,7 +232,7 @@ describe('game node family', () => {
   const registry = new Registry();
   registerBuiltins(registry);
   it('every game node is in the game category, ids unchanged, and the template graphs still validate', () => {
-    for (const id of ['game-controller', 'drive', 'lap-counter', 'race-track', 'track-view', 'pickups', 'score-text', 'platformer', 'block-world', 'blocks-view', 'last-frame', 'walker', 'horde', 'auto-attack', 'health', 'gem-drops', 'game-timer', 'arena-view']) {
+    for (const id of ['game-controller', 'drive', 'lap-counter', 'race-track', 'track-view', 'pickups', 'score-text', 'platformer', 'block-world', 'blocks-view', 'last-frame', 'arena-walker', 'horde', 'auto-attack', 'health', 'gem-drops', 'game-timer', 'arena-view']) {
       expect(registry.get(id)?.category, id).toBe('game');
     }
     for (const g of [starterGameGraph(), trippyKartGraph(), burrowGraph(), swarmNightGraph()]) expect(validateGraph(g, registry)).toEqual([]);

@@ -23,7 +23,7 @@ export default defineNode({
       { input: 'from', hint: 'Wire the Walker\'s Position: where it attacks from.' },
       { input: 'enemies', hint: 'Wire the Horde\'s Enemies: who it attacks.' },
     ],
-    seeAlso: ['horde', 'walker', 'arena-view', 'gem-drops', 'last-frame'],
+    seeAlso: ['horde', 'arena-walker', 'arena-view', 'gem-drops', 'last-frame'],
   },
   keywords: ['weapon', 'attack', 'auto', 'blades', 'shots', 'pulse', 'damage', 'game', 'survivor', 'fire'],
   inputs: {

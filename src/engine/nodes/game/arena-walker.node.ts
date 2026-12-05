@@ -6,8 +6,8 @@ import { startWalker, stepWalker, type WalkerState } from '../../lib/horde';
  * Position is (x, y, arena size): the third number tells Draw Arena where the edge is, so the edge is drawn without a second wire.
  */
 export default defineNode({
-  id: 'walker',
-  title: 'Walker',
+  id: 'arena-walker',
+  title: 'Arena Walker',
   category: 'game',
   keepsState: true,
   description:

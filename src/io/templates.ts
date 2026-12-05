@@ -289,7 +289,7 @@ export function swarmNightGraph(): GraphDoc {
     'Swarm Night',
     [
       { id: 'ctl', type: 'game-controller', label: 'Controller' },
-      { id: 'hero', type: 'walker', label: 'Hero' },
+      { id: 'hero', type: 'arena-walker', label: 'Hero' },
       { id: 'horde', type: 'horde', label: 'Swarm' },
       { id: 'atk', type: 'auto-attack', label: 'Weapon' },
       { id: 'hitsLate', type: 'last-frame', label: 'Hits, one frame late', params: { kind: 'crowd' } },
@@ -344,6 +344,51 @@ export function swarmNightGraph(): GraphDoc {
       'over>hud4.foreground',
       'health.dead>hud4.opacity',
       'hud4>out',
+    ],
+    { width: 1280, height: 720, fps: 60, duration: 10, loop: false },
+  );
+}
+
+/**
+ * "Walk the hills": a third-person walk. A mannequin walks over generated hills with the camera behind it. Arrow keys or W A S D walk and turn,
+ * Shift runs, Space jumps; on a phone the on-screen stick walks. Every connection is a visible wire: the Walker gets the same terrain Terrain 3D draws
+ * (and the same Land width and height numbers), the character gets the Walker's Motion and a walking pose, the camera follows the Walker.
+ */
+export function walkTerrainGraph(): GraphDoc {
+  return build(
+    'Walk the hills',
+    [
+      { id: 'ctl', type: 'game-controller', label: 'Controller', params: { advOut: true } },
+      { id: 'land', type: 'terrain-hills', label: 'The land', params: { seed: 12, detail: '512' } },
+      { id: 'walker', type: 'walker', label: 'Walker', params: { advOut: true, landWidth: 80, landHeight: 9, walkSpeed: 1.6, runSpeed: 4.5, jumpHeight: 1 } },
+      { id: 'walk', type: 'walk-run', label: 'Walking pose', params: { walkSpeed: 1.6, runSpeed: 4.5 } },
+      { id: 'who', type: 'character-3d', label: 'Character' },
+      { id: 'cam', type: 'camera', label: 'Chase camera', params: { rig: 'orbit', elevation: 20, distance: 5.5, fov: 55, lightOn: true } },
+      { id: 'view', type: 'terrain-3d', label: 'Draw the land', params: { width: 80, height: 9, look: 'natural', haze: 0.3 } },
+      { id: 'help', type: 'score-text', label: 'How to play', params: { text: 'Arrows or WASD to walk, Space to jump, Shift to run', fontSize: 34, position: 'bottom-center', color: [1, 1, 1, 1] } },
+      { id: 'scene', type: 'merge', label: 'Add the character' },
+      { id: 'hud', type: 'merge', label: 'Add the help text' },
+      OUT,
+    ],
+    [
+      'ctl.steer>walker.turn',
+      'ctl.gas>walker.forward',
+      'ctl.a>walker.jump',
+      'ctl.b>walker.run',
+      'land.terrain>walker.terrain',
+      'land.terrain>view.terrain',
+      'walker.motion>walk.motion',
+      'walk.body>who.pose',
+      'walker.motion>who.motion',
+      'walker.position>cam.target@xyz',
+      'walker.chase>cam.azimuth',
+      'cam.camera>who.camera',
+      'cam.camera>view.camera',
+      'view>scene.background',
+      'who>scene.foreground',
+      'scene>hud.background',
+      'help>hud.foreground',
+      'hud>out',
     ],
     { width: 1280, height: 720, fps: 60, duration: 10, loop: false },
   );
@@ -1047,8 +1092,17 @@ export const TEMPLATES: Template[] = [
     group: 'Games',
     kind: 'game',
     description: 'Survive the swarm: walk a dark glowing field while waves of enemies close in, your weapon fires by itself, and gems you collect make you stronger.',
-    requires: ['game-controller', 'walker', 'horde', 'auto-attack', 'last-frame', 'gem-drops', 'health', 'game-timer', 'arena-view', 'score-text'],
+    requires: ['game-controller', 'arena-walker', 'horde', 'auto-attack', 'last-frame', 'gem-drops', 'health', 'game-timer', 'arena-view', 'score-text'],
     graph: swarmNightGraph(),
+  },
+  {
+    id: 'walk-the-hills',
+    title: 'Walk the hills',
+    group: 'Games',
+    kind: 'game',
+    description: 'Walk a person over hills with the camera behind them. Arrow keys or the on-screen stick walk, Shift runs, Space jumps.',
+    requires: ['game-controller', 'terrain-hills', 'walker', 'walk-run', 'character-3d', 'camera', 'terrain-3d', 'score-text'],
+    graph: walkTerrainGraph(),
   },
 ];
 

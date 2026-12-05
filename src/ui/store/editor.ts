@@ -9,6 +9,7 @@ import { cutWithShape, moveResult3d } from '../../engine/lib/boolean-setup';
 import { putInScene } from '../../engine/lib/scene-setup';
 import { addCape } from '../../engine/lib/cape-setup';
 import { makeRagdoll } from '../../engine/lib/ragdoll/setup';
+import { addAnimation } from '../../engine/lib/anim-setup';
 import { onePixelSizeFor, setPixelSizeSource } from '../../engine/lib/art-pixel';
 import { driveWires } from '../../engine/lib/physics/wiring';
 import { PIVOT_KEYS, pivotChangePatch } from '../../engine/lib/gen-3d';
@@ -243,6 +244,13 @@ export function getRecent(): string[] {
 /** True for a scan tab (kind comes from the newer project storage). */
 function kindOf(p: object | undefined | null): boolean {
   return (p as { kind?: string } | undefined)?.kind === 'scan';
+}
+
+/** The graph without the file-level `kind` mark (a tab's kind is kept in the session, never in the stored graph). */
+function withoutKind(g: GraphDoc): GraphDoc {
+  const { kind: _kind, ...rest } = g;
+  void _kind;
+  return rest;
 }
 
 /** True when the open tab is a game (its bar has Play game / Stop instead of the timeline controls). */
@@ -1568,6 +1576,29 @@ export class Editor {
     return m.ragdollId;
   }
 
+  /**
+   * "Add an animation" on a 3D Character, ONE undo step: an Animation node is added next to it and wired into its Body pose input (or, when one
+   * is already wired, that one is selected). Returns the Animation node's id (null on an error, which is a toast).
+   */
+  addAnimation(id: string): string | null {
+    let made: { animationId: string; created: boolean } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = addAnimation(g, this.registry, id);
+        made = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    const m = made as { animationId: string; created: boolean };
+    this.patch({ selection: [m.animationId], selectedFrame: null });
+    if (m.created) this.toast('Added an Animation and wired it into this character. Pick the move in "Move", then press play.', 'ok');
+    return m.animationId;
+  }
+
   /** "Walk around" on a splat: a Walk Controls node wired between the object and its camera, real wires, ONE undo step. Returns the Walk node's id. */
   walkAround(objId: string): string | null {
     let id: string | null = null;
@@ -2160,8 +2191,10 @@ export class Editor {
   }
 
   /** New tab (starter graph, or the given document) and switch to it. */
-  async newProjectTab(graph?: GraphDoc, kind: 'graph' | 'game' = 'graph'): Promise<void> {
+  async newProjectTab(graph?: GraphDoc, kind?: 'graph' | 'game'): Promise<void> {
     if (this.state.switching) return;
+    kind ??= graph?.kind === 'game' ? 'game' : 'graph'; // a game file opens as a game tab
+    if (graph?.kind) graph = withoutKind(graph); // the tab's own kind lives in the session meta, not in the stored graph
     this.patch({ switching: graph?.name ?? 'new project' });
     try {
       await this.saveWithThumb();
@@ -2420,7 +2453,7 @@ export class Editor {
   async saveFile(): Promise<void> {
     const id = this.state.activeProject;
     try {
-      await this.io.projects.saveToFile(this.state.graph);
+      await this.io.projects.saveToFile(isGameTab(this.state) ? { ...withoutKind(this.state.graph), kind: 'game' } : withoutKind(this.state.graph));
       if (id) {
         await this.io.projects.markSaved(id);
         this.patch({ projects: this.state.projects.map((p) => (p.id === id ? { ...p, dirty: false } : p)) });

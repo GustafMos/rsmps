@@ -17,7 +17,7 @@ export default defineNode({
       'Wire Dead through a From last frame into the Walker\'s Slow down and the Horde\'s Freeze, and show a "Game over" text with it.',
     ],
     needs: [{ input: 'damage', hint: 'Wire the Horde\'s Touching: the more enemies touch, the faster it drains.' }],
-    seeAlso: ['horde', 'walker', 'game-timer', 'last-frame'],
+    seeAlso: ['horde', 'arena-walker', 'game-timer', 'last-frame'],
   },
   keywords: ['health', 'hp', 'life', 'lives', 'damage', 'dead', 'game over', 'game', 'bar'],
   inputs: {

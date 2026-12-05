@@ -98,6 +98,12 @@ export interface BodyPerson {
   visibility: number[];
   /** Overall confidence that this is a person, 0..1. */
   score: number;
+  /**
+   * Optional. Metres the hips sit above (+) or below (-) their standing height, for a person about 1.83 m tall (the Animation moves set
+   * it: a crouch, a kneel, a roll, the dip before a jump). A 3D Character moves its whole body by it, scaled to its own size.
+   * Missing = 0, and the Body Pose (camera) node leaves it missing, so a camera person is placed as before.
+   */
+  hipsLift?: number;
 }
 
 /** Body poses found in one frame (empty when nobody is found). */
@@ -349,6 +355,10 @@ export interface MotionValue {
   water?: WaterValue;
   /** Set on a body that fell into the water: seconds since it first touched the surface (null before) and how hard it hit (0..1), where it hit (x, z). */
   splash?: WaterSplash;
+  /** How fast it moves, scene units per second (x, up, z). Set by movers that know it (Walker); read by Walk and Run to pick idle/walk/run. */
+  vel?: [number, number, number];
+  /** false while it is in the air (jumping or falling); undefined = unknown (treated as on the ground). */
+  grounded?: boolean;
 }
 
 /** A splash: when a body first touched the water, how hard, and where. */
@@ -608,7 +618,7 @@ export interface BoolParam extends ParamBase {
 export interface EnumParam<T extends string = string> extends ParamBase {
   type: 'enum';
   default: T;
-  options: readonly { value: T; label: string }[];
+  options: readonly { value: T; label: string; /** Menu heading: the dropdown lists the options under it. */ group?: string }[];
   /** A plain one-line explanation (with an example) of each option, shown under the dropdown for the option that is picked. */
   optionHints?: Readonly<Partial<Record<T, string>>>;
 }
@@ -1566,6 +1576,8 @@ export interface GraphDoc {
   media?: MediaOrg;
   /** MIDI learn: controls bound to parameters (see lib/midi-map.ts). Carried through load and save; the engine never reads it. */
   midiMap?: import('./lib/midi-map').MidiMap;
+  /** Present only for games: the file opens as a game tab with a Play button. Absent = an ordinary project. */
+  kind?: 'game';
 }
 
 export const DEFAULT_PROJECT: ProjectSettings = {

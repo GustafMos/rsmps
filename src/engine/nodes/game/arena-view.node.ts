@@ -38,7 +38,7 @@ export default defineNode({
       'Merge a Score Text over it for the numbers. Raise Zoom to see more of the field.',
     ],
     needs: [{ input: 'hero', hint: 'Wire the Walker\'s Position: the picture follows it.' }],
-    seeAlso: ['walker', 'horde', 'auto-attack', 'gem-drops', 'health'],
+    seeAlso: ['arena-walker', 'horde', 'auto-attack', 'gem-drops', 'health'],
   },
   keywords: ['arena', 'draw', 'view', 'top', 'down', 'survivor', 'horde', 'game', 'camera', 'enemies', 'neon'],
   inputs: {
