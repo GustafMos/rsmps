@@ -11,11 +11,14 @@
 import { BODY_POSE_MODEL, setBodyPoseService, type BodyPoseEngine, type BodyPoseService } from '../engine/lib/body-pose-bridge';
 import { convertPerson, type RawLandmark } from '../engine/lib/body-pose';
 import { sha256Hex } from './face-detect';
+import { createWorkerLandmarker } from './mediapipe-proxy';
+
+type PoseResult = { landmarks: RawLandmark[][]; worldLandmarks: RawLandmark[][] };
 
 /** The slice of the pose landmarker that we use (tests pass a fake). */
 export interface LandmarkerLike {
   setOptions(o: { runningMode?: 'IMAGE' | 'VIDEO'; numPoses?: number }): Promise<void> | void;
-  detectForVideo(image: ImageData, timestampMs: number): { landmarks: RawLandmark[][]; worldLandmarks: RawLandmark[][] };
+  detectForVideo(image: ImageData, timestampMs: number): PoseResult | Promise<PoseResult>; // a promise when it runs in a worker
   close(): void;
 }
 
@@ -46,7 +49,8 @@ async function defaultLoadModel(): Promise<Uint8Array> {
   return new Uint8Array(await res.arrayBuffer());
 }
 
-async function defaultCreate(a: CreateArgs): Promise<LandmarkerLike> {
+/** The landmarker on the page's own thread (where there is no worker, or the worker could not start). */
+async function createOnPage(a: CreateArgs): Promise<LandmarkerLike> {
   const { FilesetResolver, PoseLandmarker } = await import('@mediapipe/tasks-vision');
   const fileset = await FilesetResolver.forVisionTasks(new URL('mediapipe', base()).href); // the package adds the slash
   return (await PoseLandmarker.createFromOptions(fileset, {
@@ -54,6 +58,18 @@ async function defaultCreate(a: CreateArgs): Promise<LandmarkerLike> {
     runningMode: 'VIDEO',
     numPoses: a.numPoses,
   })) as unknown as LandmarkerLike;
+}
+
+/**
+ * Default: in a Web Worker, so finding people never holds up the page. When the worker cannot start (or, for the graphics card, cannot get WebGL
+ * there) the same landmarker runs on the page's own thread, as before.
+ */
+async function defaultCreate(a: CreateArgs): Promise<LandmarkerLike> {
+  try {
+    return (await createWorkerLandmarker({ task: 'pose', model: a.model, delegate: a.delegate, count: a.numPoses, wasmBase: new URL('mediapipe', base()).href })) as unknown as LandmarkerLike;
+  } catch {
+    return createOnPage(a);
+  }
 }
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e)).split('\n')[0].slice(0, 300);
@@ -129,9 +145,9 @@ export function createBodyPoseRuntime(opts: BodyPoseRuntimeOptions = {}): BodyPo
         lastTime = timeMs;
         const data = new Uint8ClampedArray(rgba.buffer as ArrayBuffer, rgba.byteOffset, width * height * 4);
         const frame = typeof ImageData !== 'undefined' ? new ImageData(data, width, height) : ({ data, width, height } as ImageData);
-        let res: ReturnType<LandmarkerLike['detectForVideo']>;
+        let res: PoseResult;
         try {
-          res = live.lm.detectForVideo(frame, stamp);
+          res = await live.lm.detectForVideo(frame, stamp);
         } catch (e) {
           if (live.provider !== 'gpu') throw e;
           // The graphics card path failed while running: carry on with the processor.
@@ -145,7 +161,7 @@ export function createBodyPoseRuntime(opts: BodyPoseRuntimeOptions = {}): BodyPo
           provider = 'cpu';
           loading = Promise.resolve(live);
           stamp += 33;
-          res = lm.detectForVideo(frame, stamp);
+          res = await lm.detectForVideo(frame, stamp);
         }
         touch();
         const people = res.landmarks.map((lm, i) => convertPerson(lm, res.worldLandmarks[i] ?? []));

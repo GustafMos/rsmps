@@ -125,10 +125,10 @@ export interface Harness {
     type: string,
     params?: Record<string, unknown>,
     inputs?: Record<string, HarnessInput>,
-    opts?: { seconds?: number; project?: Partial<ProjectSettings>; item?: number; itemCount?: number; proxy?: number },
+    opts?: { seconds?: number; project?: Partial<ProjectSettings>; item?: number; itemCount?: number; proxy?: number; quality?: 'preview' | 'final' },
   ): Promise<Record<string, Value | null>>;
   /** Evaluate a prepared graph at a node. */
-  evalGraph(graph: GraphDoc, node: string, opts?: { seconds?: number; port?: string; proxy?: number }): Promise<Value | null>;
+  evalGraph(graph: GraphDoc, node: string, opts?: { seconds?: number; port?: string; proxy?: number; quality?: 'preview' | 'final' }): Promise<Value | null>;
   pixels(image: ImageValue | MaskValue | null | undefined): Promise<Pixels>;
   /** Mean absolute difference per channel (0..255) between two images of the same size. */
   diff(a: ImageValue | MaskValue, b: ImageValue | MaskValue): Promise<number>;
@@ -215,7 +215,7 @@ export async function harness(extraDefs: AnyNodeDef[] = [], host: Host = nullHos
     const outputs: Record<string, Value | null> = {};
     const ports = Object.keys(def.outputs);
     for (const port of ports) {
-      const r = await engine.evaluate({ graph, node: added.node.id, port, seconds: opts.seconds, item: opts.item, itemCount: opts.itemCount, proxy: opts.proxy });
+      const r = await engine.evaluate({ graph, node: added.node.id, port, seconds: opts.seconds, item: opts.item, itemCount: opts.itemCount, proxy: opts.proxy, quality: opts.quality });
       const err = r.errors.get(added.node.id);
       if (err) throw new Error(`${type}: ${err}`);
       outputs[port] = r.value;
@@ -266,7 +266,7 @@ export async function harness(extraDefs: AnyNodeDef[] = [], host: Host = nullHos
     },
     run,
     evalGraph: async (graph, node, opts = {}) => {
-      const r = await engine.evaluate({ graph, node, port: opts.port, seconds: opts.seconds, proxy: opts.proxy });
+      const r = await engine.evaluate({ graph, node, port: opts.port, seconds: opts.seconds, proxy: opts.proxy, quality: opts.quality });
       if (r.errors.size) throw new Error([...r.errors.entries()].map(([k, v]) => `${k}: ${v}`).join('; '));
       return r.value;
     },
