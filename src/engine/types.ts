@@ -15,7 +15,7 @@ import type { WaveParams } from './lib/water';
 /* Sockets and values                                                       */
 /* ----------------------------------------------------------------------- */
 
-export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'ragdoll';
+export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'ragdoll' | 'sky';
 
 /**
  * A GPU image. RGBA8, sRGB-encoded, PREMULTIPLIED alpha, row 0 = top.
@@ -184,6 +184,29 @@ export interface ModelBody {
   height: number;
 }
 
+/**
+ * A Sky wire: a 360 degree picture of light (an equirectangular panorama) that lights and reflects in 3D nodes that take it.
+ * `texture` is rgba16float, LINEAR (not sRGB), with a full mip chain (level n is a blurrier copy, used for rough surfaces);
+ * u = atan2(x, z) / 2pi + 0.5 and v = 0.5 - asin(y) / pi for a direction (x, y, z) with y up. It is made once per picture
+ * and cached (lib/sky.ts), so `key` names the picture, and `strength` / `turn` are plain numbers that never rebuild it.
+ */
+export interface SkyValue {
+  kind: 'sky';
+  texture: GPUTexture;
+  width: number;
+  height: number;
+  /** Brightness multiplier (1 = as the picture). */
+  strength: number;
+  /** Turn of the sky around the vertical axis, radians. */
+  turn: number;
+  /** Which picture this is (a built-in sky's name, or the identity of the wired picture). */
+  key: string;
+  /** Second-order spherical harmonics of the picture's light (9 linear rgb triples, strength 1, turn 0): the soft light from all around. */
+  sh: number[];
+  /** Number of mip levels of `texture`. */
+  mips: number;
+}
+
 /** A 3D Model wire: one or more meshes travelling as real 3D (not a picture, not a math Solid). Empty `parts` = nothing. */
 export interface ModelValue {
   kind: 'model';
@@ -284,8 +307,10 @@ export interface CameraValue {
  */
 export interface MaterialValue {
   kind: 'material';
-  /** Shading model: lambert (matte, clay), pbr (plastic, metal), glass, toon, emissive, hologram, matcap, wire. */
-  model: 'lambert' | 'pbr' | 'glass' | 'toon' | 'emissive' | 'hologram' | 'matcap' | 'wire';
+  /** Shading model: lambert (matte, clay), soft (food, skin, wax), pbr (plastic, metal), glass, toon, emissive, hologram, matcap, wire. */
+  model: 'lambert' | 'soft' | 'pbr' | 'glass' | 'toon' | 'emissive' | 'hologram' | 'matcap' | 'wire';
+  /** Set only by withPictureColor(null, picture): no Material was wired, the part just carries a picture. 3D Scene draws it with its plain shading and the picture as texture. */
+  pictureOnly?: true;
   /** Structure flags that select the generated shader. */
   flags: { clay: boolean; triplanar: boolean; emission: boolean; rim: boolean; sky: boolean; envAmbient: boolean };
   base: [number, number, number];
@@ -484,6 +509,7 @@ export interface SocketValueMap {
   model: ModelValue;
   track: TrackValue;
   ragdoll: RagdollValue;
+  sky: SkyValue;
 }
 export type Value = SocketValueMap[SocketType];
 

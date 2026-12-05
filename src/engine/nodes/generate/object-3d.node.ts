@@ -184,7 +184,7 @@ export default defineNode({
       if (ctx.wants('model')) {
         // The loaded file, placed exactly as the picture places it (Fit to view, Move, scale, rotation, spin, pivot).
         const file = p.model.length ? await loadParsedModel(ctx.host, p.model[ctx.item.index % p.model.length]) : null;
-        model = modelValue(file ? [modelPart(file.model, p, ctx.time)] : []);
+        model = modelValue(file ? [modelPart(file.model, p, ctx.time, mat)] : []);
       }
       return { image, depth: null, solid: ctx.wants('solid') ? sdfValue(null) : null, model };
     }
@@ -431,7 +431,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     let model = null;
     if (ctx.wants('model')) {
       const mesh = primitiveMesh(p.shape);
-      model = modelValue(mesh ? [modelPart(mesh, { ...p, autoFit: false, objectScale: Math.max(0.001, p.objectScale), colorMode: 'override', shading: 'smooth' }, ctx.time)] : []);
+      model = modelValue(mesh ? [modelPart(mesh, { ...p, autoFit: false, objectScale: Math.max(0.001, p.objectScale), colorMode: 'override', shading: 'smooth', ...(mat ? { baseColor: [1, 1, 1, rgba(p.baseColor)[3]] } : {}) }, ctx.time, mat)] : []);
     }
     return { image, depth, solid, model };
   },

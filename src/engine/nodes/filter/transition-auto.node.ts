@@ -21,7 +21,7 @@ export default defineNode({
   maskable: true,
   params: {
     ...transitionParams,
-    ...markAdvanced(transitionParams, ['seed', 'center', 'edgeColor', 'lumaFrom', 'invert', 'fit']),
+    ...markAdvanced(transitionParams, ['seed', 'center', 'lumaFrom', 'invert', 'fit']),
     start: { type: 'number', default: 0.25, min: 0, max: 1, step: 0.005, unit: 'norm', label: 'Starts at', group: 'Timing', hint: 'Position in the loop where the change begins. Before this you see A.' },
     duration: { type: 'number', default: 0.25, min: 0.005, max: 1, step: 0.005, unit: 'norm', label: 'Takes', group: 'Timing', hint: 'Share of the loop the change lasts.' },
     ease: { type: 'enum', default: 'smooth', label: 'Easing', group: 'Timing', options: [{ value: 'linear', label: 'Even' }, { value: 'smooth', label: 'Smooth' }, { value: 'in', label: 'Slow start' }, { value: 'out', label: 'Slow end' }] },

@@ -1,7 +1,7 @@
 import { rgba } from './gen-common';
 import type { ParsedModel } from './gen-model';
 import { modelPlacement, type ModelPlaceParams } from './model-render';
-import type { ModelPart, ModelValue, TimeInfo } from '../types';
+import type { MaterialValue, ModelPart, ModelValue, TimeInfo } from '../types';
 
 /**
  * The 3D Model wire (docs/ENGINE.md "3D Model wire"): builders for nodes that output a `model`.
@@ -17,12 +17,12 @@ export interface ModelPartParams extends ModelPlaceParams {
 }
 
 /** One part: `mesh` placed as the node's params place it. `time` is only read when the node spins. */
-export function modelPart(mesh: ParsedModel, p: ModelPartParams, time: Pick<TimeInfo, 'phase'>): ModelPart {
+export function modelPart(mesh: ParsedModel, p: ModelPartParams, time: Pick<TimeInfo, 'phase'>, material?: MaterialValue | null): ModelPart {
   const place = modelPlacement(mesh.bounds, p, time);
   const mode = p.colorMode === 'tint' || p.colorMode === 'override' ? p.colorMode : 'model';
   const shading = p.shading === 'flat' || p.shading === 'unlit' ? p.shading : 'smooth';
   const c = rgba(p.baseColor ?? [1, 1, 1, 1]);
-  return { mesh, matrix: place.modelM, shading, tint: { mode, color: [c[0], c[1], c[2], c[3]] } };
+  return { mesh, matrix: place.modelM, shading, tint: { mode, color: [c[0], c[1], c[2], c[3]] }, ...(material ? { material } : {}) };
 }
 
 /** A 3D Model wire value (no parts = nothing to draw). */
