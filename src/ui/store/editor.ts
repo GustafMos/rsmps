@@ -9,6 +9,7 @@ import { cutWithShape, moveResult3d } from '../../engine/lib/boolean-setup';
 import { putInScene } from '../../engine/lib/scene-setup';
 import { addCape } from '../../engine/lib/cape-setup';
 import { makeRagdoll } from '../../engine/lib/ragdoll/setup';
+import { addAnimation } from '../../engine/lib/anim-setup';
 import { onePixelSizeFor, setPixelSizeSource } from '../../engine/lib/art-pixel';
 import { driveWires } from '../../engine/lib/physics/wiring';
 import { PIVOT_KEYS, pivotChangePatch } from '../../engine/lib/gen-3d';
@@ -1555,6 +1556,29 @@ export class Editor {
     this.patch({ selection: [m.ragdollId], selectedFrame: null });
     if (m.created) this.toast('Added a Ragdoll and wired it into this character. Set Start at, then press play.', 'ok');
     return m.ragdollId;
+  }
+
+  /**
+   * "Add an animation" on a 3D Character, ONE undo step: an Animation node is added next to it and wired into its Body pose input (or, when one
+   * is already wired, that one is selected). Returns the Animation node's id (null on an error, which is a toast).
+   */
+  addAnimation(id: string): string | null {
+    let made: { animationId: string; created: boolean } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = addAnimation(g, this.registry, id);
+        made = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    const m = made as { animationId: string; created: boolean };
+    this.patch({ selection: [m.animationId], selectedFrame: null });
+    if (m.created) this.toast('Added an Animation and wired it into this character. Pick the move in "Move", then press play.', 'ok');
+    return m.animationId;
   }
 
   /** "Walk around" on a splat: a Walk Controls node wired between the object and its camera, real wires, ONE undo step. Returns the Walk node's id. */

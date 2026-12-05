@@ -55,6 +55,7 @@ import { canAddCape, capeOf } from '../../engine/lib/cape-setup';
 import { PhysicsPanel } from './PhysicsPanel';
 import { RagdollPanel } from './RagdollPanel';
 import { ragdollOf } from '../../engine/lib/ragdoll/setup';
+import { animationOf } from '../../engine/lib/anim-setup';
 import { ObjectPhysics } from './ObjectPhysics';
 import { ObjectAr, RoomLightNote } from './ObjectAr';
 import { ObjectScope } from './ObjectScope';
@@ -327,6 +328,15 @@ function NodePanel({ id }: { id: string }) {
             {sceneOf(ed.level, id) ? 'Show its 3D Scene' : 'Put in a 3D Scene'}
           </button>
           <p className="rs-insp__hint">Draws this model together with other 3D models in one picture, so they hide behind each other. Adds a 3D Scene and wires this model into it.</p>
+        </div>
+      )}
+      {node.type === 'character-3d' && !!ed.registry.get('animation') && (
+        <div className="rs-insp__sec" data-animation-panel>
+          <div className="rs-caps">Animation</div>
+          <button className="rs-btn" data-add-animation onClick={() => { if (ed.addAnimation(id)) frameGraph(app); }}>
+            {animationOf(ed.level, id) ? 'Show its Animation' : 'Add an animation'}
+          </button>
+          <p className="rs-insp__hint">Makes this character walk, run, jump, wave or dance with no camera. Adds an Animation node and wires it in.</p>
         </div>
       )}
       {node.type === 'character-3d' && !!ed.registry.get('ragdoll') && (
