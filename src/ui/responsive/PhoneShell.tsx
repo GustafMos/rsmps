@@ -115,7 +115,7 @@ export function PhoneShell() {
               </section>
             )}
             {pane === 'media' && (
-              <section className="rs-pshell__pane rs-pshell__pane--media"><Sidebar fill /></section>
+              <section className="rs-pshell__pane rs-pshell__pane--media"><Sidebar fill outputs /></section>
             )}
             {pane === 'more' && <section className="rs-pshell__pane"><MoreSheet /></section>}
           </div>
