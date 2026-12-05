@@ -127,9 +127,10 @@ describe('liquid-3d picture', () => {
 
   it('a wired camera changes the picture', async () => {
     const t = await H();
-    const a = (await t.run('liquid-3d', {}, {}, { project: proj, seconds: 1.5 })).image;
-    const b = (await t.run('liquid-3d', {}, { camera: { node: 'camera', params: { elevation: 60, distance: 8 } } }, { project: proj, seconds: 1.5 })).image;
-    expect(await t.diff(a as never, b as never)).toBeGreaterThan(2);
+    // read the first picture before the second run: a run may reuse the texture of the one before it
+    const a = Uint8ClampedArray.from((await t.pixels((await t.run('liquid-3d', {}, {}, { project: proj, seconds: 1.5 })).image as never)).data);
+    const b = (await t.pixels((await t.run('liquid-3d', {}, { camera: { node: 'camera', params: { elevation: 60, distance: 8 } } }, { project: proj, seconds: 1.5 })).image as never)).data;
+    expect(a.reduce((n, v, i) => n + Math.abs(v - b[i]), 0)).toBeGreaterThan(2000);
   });
 
   it('the depth output is where the liquid is, as distance along the ray', async () => {
@@ -156,4 +157,20 @@ describe('liquid-3d picture', () => {
     const b = (await t.run('liquid-3d', {}, {}, { project: p, seconds: 2.8 })).image;
     expect(await t.diff(a as never, b as never)).toBe(0);
   });
+});
+
+describe('liquid-3d: things in the liquid', () => {
+  it('a floating thing gets a Motion output that moves with the liquid, and the summary says so', async () => {
+    const t = await H();
+    const floaters = [{ shape: 'box', size: [0.5, 0.5, 0.5], pos: [0, 0.8, 0], rot: [0, 0, 0], heavy: 'floats' }, { shape: 'sphere', size: [0.2, 1, 1], pos: [0.3, 0.8, 0], rot: [0, 0, 0], heavy: 'sinks' }];
+    const out = await t.run('liquid-3d', { start: 'dam', amount: 2, floaters }, {}, { project: proj, seconds: 1 });
+    const a = out.motion1 as unknown as { kind: string; pos: number[]; rot: number[] };
+    expect(a.kind).toBe('motion');
+    expect(a.pos[1]).toBeLessThan(0.8);
+    expect(out.motion2).toBeTruthy();
+    expect(out.motion3).toBeFalsy();
+    const liquid = (await import('./liquid-3d.node')).default;
+    const sum = liquid.summary!({ ...Object.fromEntries(Object.entries(liquid.params).map(([k, v]) => [k, (v as { default: unknown }).default])), floaters } as never, new Set(['things']));
+    expect(sum).toContain('1 floating, 1 sinking, things in the way');
+  }, 120000);
 });

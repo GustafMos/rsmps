@@ -12,6 +12,7 @@ import { useApp, useEd, usePlayer } from '../store/context';
 import { sdfPictureScene } from '../lib/sdf-view';
 import { chainOf, IDENTITY_FRAME, modHint, reachOf, toLocal, toWorld, composeFrames, frameOfPlace } from './sdfHandles';
 import { loadSdfView, type SdfView } from './sdfView';
+import { effectiveCamera, useOrbitCam } from './orbitStore';
 import {
   angleStep,
   axisTriad,
@@ -188,10 +189,12 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
   const frame = chain?.frame ?? IDENTITY_FRAME;
 
   const camPending = !!camEdge && cam?.edge !== camFrom;
+  // Orbit view: the picture is drawn with the work camera, so the handles are placed with it too
+  const orbitCam = useOrbitCam();
   const lens: Lens | null = useMemo(() => {
-    if (isSdf) return sdfView && sdfView !== 'none' && chain ? lensOf(sdfView.camera, width, height) : null;
-    return camPending ? null : lensOf(cameraOf(params, camEdge ? (cam?.value ?? null) : null, width, height), width, height);
-  }, [isSdf, sdfView, chain, params, cam, camEdge, camPending, width, height]);
+    if (isSdf) return sdfView && sdfView !== 'none' && chain ? lensOf(effectiveCamera(sdfView.camera, orbitCam), width, height) : null;
+    return camPending ? null : lensOf(effectiveCamera(cameraOf(params, camEdge ? (cam?.value ?? null) : null, width, height), orbitCam), width, height);
+  }, [isSdf, sdfView, chain, params, cam, camEdge, camPending, width, height, orbitCam]);
 
   // Alt + wheel over a handle (or the wheel while the object is held): push away / pull closer. Caught before the viewer's own zoom.
   const live = useRef<{ depth: (f: number) => void } | null>(null);
