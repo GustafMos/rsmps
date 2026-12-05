@@ -62,6 +62,7 @@ export default defineNode({
       'Pick a shape (or your own model) and set its size and turn.',
       'To see it in your room, open its Camera section and press Show in AR: it adds a World AR Camera and wires this object to it.',
       'Then press Start AR (Android Chrome) and tap the floor to place it. Another object joins with its Camera dropdown: no wire to drag.',
+      'To float it on water, press Put in water in its Water section: it adds a Water Surface if you have none, and it splashes in and floats (or sinks, your choice).',
       'To cut a hole or join two objects, press Cut with another shape (adds a 3D Boolean).',
       'To put it in one scene with other models (they hide behind each other correctly), press Put in a 3D Scene. The 3D Model output carries the real shape; Edge bevel is not part of it.',
     ],

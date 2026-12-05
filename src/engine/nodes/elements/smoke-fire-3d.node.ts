@@ -1,0 +1,160 @@
+import { defineNode } from '../../define';
+import { applyCameraLight } from '../../lib/gen-3d';
+import { FIRE_LOOK_NAMES, GAS_QUALITY, defaultGasCamera, fireGeo, fireLook, fireSpec, qualityOf, type FireParams } from '../../lib/gas/looks';
+import { cacheEstimate, cachedField, gasFrame, liveField, runGasCache } from '../../lib/gas/node-run';
+import { renderGas } from '../../lib/gas/render';
+import { gasSignature } from '../../lib/gas/sim';
+import type { ImageValue } from '../../types';
+
+/**
+ * Smoke & Fire 3D: real-time 3D fire, smoke and steam. A 3D grid gas simulation on the GPU (lib/gas/sim.ts: heat makes the gas rise, swirls
+ * roll up, burning fuel makes flame and smoke) ray-marched through the same camera as 3D Object and Liquid 3D (lib/gas/render.ts), so it lines
+ * up with them in a Stack. With nothing wired it is a small campfire on the floor (y = -1, where a default 3D Object stands).
+ *
+ * Time: frame k = the simulation stepped k times (a campfire has already been burning for a moment when frame 0 shows). Playing forward continues
+ * from the kept state, scrubbing back builds again from empty; with Loop on it starts again every loop. "Cache simulation" (Process mode)
+ * simulates the whole project once and stores the 8-bit grid of every frame, so playback is smooth and the camera can still move.
+ */
+
+const FLOOR = -1;
+const isCustom = (p: Record<string, unknown>) => p.look === 'custom';
+const hasGlow = (p: Record<string, unknown>) => p.look === 'campfire' || p.look === 'torch' || (p.look === 'custom' && (p.customFlame as number) > 0.02);
+
+export default defineNode({
+  id: 'smoke-fire-3d',
+  title: 'Smoke & Fire 3D',
+  category: 'elements',
+  description:
+    'Real-time 3D fire, smoke and steam. Add it and a small campfire burns on the floor, with smoke rising from it. Pick a Look (Campfire, Torch, Smoke column, Steam, Chimney smoke), blow wind through it, move the fire, make it bigger. Seen through the same Camera as 3D Objects, so it lines up with them in a Stack. Heavy scenes can be cached so they play smoothly.',
+  guide: {
+    does: 'Fire and smoke that really flows: flames flicker and lick upward, smoke billows, rises and drifts in the wind. It shows a campfire as soon as you add it, with nothing wired.',
+    steps: [
+      'Add it. A small campfire already burns on the floor (y = -1, where a default 3D Object stands).',
+      'Pick a Look: Campfire, Torch, Smoke column, Steam or Chimney smoke. Size makes it bigger or smaller. Amount is how much fuel it burns.',
+      'Wind strength blows it sideways; Wind direction says where to (0 = to the right, 90 = away from the camera). Source X and Source Z move where it burns.',
+      'To see it from another angle, wire a Camera into Camera. To put it behind or in front of 3D Objects, put them in a Stack and give them the same Camera. In the Advanced settings, a switch makes a new socket appear: wire a 3D Object\'s Depth into it and objects in front cover the smoke.',
+      'Quality sets how finely the air is simulated. Phone-friendly is light enough to play in real time. Normal and High are finer but slower.',
+      'It is calculated live, one step per frame: it starts empty-handed at the start of the project and starts again every loop. For a heavy scene press "Cache simulation" in the panel: it calculates every frame once and stores them, then set Simulation to Use cache for smooth playback and scrubbing. The camera can still move. If you change the fire after caching, the cache is out of date: it shows live again until you press the button again.',
+      'Any finished result can also be baked into a picture sequence with the Cache / Bake node.',
+    ],
+    seeAlso: ['explosion-3d', 'liquid-3d', 'fog-3d', 'object-3d', 'cache'],
+  },
+  keywords: ['fire', 'smoke', 'steam', 'flame', 'campfire', 'torch', 'bonfire', 'chimney', 'burn', 'burning', 'fume', 'simulation', 'volumetric', 'vapor', 'candle', '3d', 'fluid'],
+  inputs: {
+    camera: { type: 'camera', label: 'Camera' },
+    sizeFrom: { type: 'image', label: 'Size from' },
+    hide: { type: 'image', label: 'Hide behind (Depth)', visibleIf: (p) => p.hideBehind === true },
+  },
+  outputs: { image: { type: 'image', label: 'Image' }, depth: { type: 'image', label: 'Depth' } },
+  optionalOutputs: ['depth'],
+  defaultPins: ['look', 'amount'],
+  params: {
+    look: {
+      type: 'enum',
+      default: 'campfire',
+      label: 'Look',
+      hint: 'What is burning. Campfire is a wide flame with a little smoke. Torch is a thin tall flame. Smoke column is dark smoke with no flame. Steam is white and light. Chimney smoke is grey and narrow. Custom lets you choose the flame, smoke and size yourself.',
+      options: (Object.keys(FIRE_LOOK_NAMES) as (keyof typeof FIRE_LOOK_NAMES)[]).map((value) => ({ value, label: FIRE_LOOK_NAMES[value] })),
+    },
+    size: { type: 'number', default: 1, min: 0.2, max: 5, softMax: 3, step: 0.01, label: 'Size', hint: 'How big the whole fire is. 1 is a small campfire next to a default 3D Object.' },
+    amount: { type: 'number', default: 1, min: 0.2, max: 2, step: 0.01, label: 'Amount', hint: 'How much it burns or smokes. Higher is a bigger, fiercer fire and thicker smoke. Lower is a small flame.' },
+    windStrength: { type: 'number', default: 0, min: 0, max: 4, softMax: 2, step: 0.01, label: 'Wind', group: 'Wind', hint: 'How hard the wind blows it sideways. 0 is still air.' },
+    windDirection: { type: 'number', default: 0, min: -180, max: 180, step: 1, unit: 'deg', label: 'Wind direction', group: 'Wind', hint: '0 blows to the right, 90 away from the camera, 180 to the left, -90 toward the camera.', visibleIf: (p) => (p.windStrength as number) > 0 },
+    sourceX: { type: 'number', default: 0, min: -4, max: 4, step: 0.01, scrubSpan: 4, label: 'Source X', group: 'Where', hint: 'Where it burns: left and right. 0 is the middle.' },
+    sourceZ: { type: 'number', default: 0, min: -4, max: 4, step: 0.01, scrubSpan: 4, label: 'Source Z', group: 'Where', hint: 'Where it burns: toward or away from the camera (away is positive).' },
+    quality: {
+      type: 'enum',
+      default: 'phone',
+      label: 'Quality',
+      group: 'Quality',
+      hint: 'How finely the air is calculated. Phone-friendly (about 40 cells across) plays in real time on a phone. Normal (64) and High (96) look finer and swirlier but are slower to calculate.',
+      options: (['phone', 'normal', 'high'] as const).map((value) => ({ value, label: GAS_QUALITY[value].name })),
+    },
+    simulation: {
+      type: 'enum',
+      default: 'live',
+      label: 'Simulation',
+      group: 'Quality',
+      hint: 'Live calculates the fire as you play, one step per frame. Use cache plays back a stored calculation (press Cache simulation in the panel first): smooth even for heavy scenes, and the camera can still move. If the fire has changed since, it shows live again until you cache again.',
+      options: [
+        { value: 'live', label: 'Live' },
+        { value: 'cache', label: 'Use cache' },
+      ],
+    },
+    rise: { advanced: true, type: 'number', default: 1, min: 0, max: 3, step: 0.01, label: 'Rise', group: 'Fire', hint: 'How strongly hot air lifts the flames and smoke. Lower is a lazy flame, higher is a roaring one.' },
+    swirl: { advanced: true, type: 'number', default: 1, min: 0, max: 3, step: 0.01, label: 'Swirl', group: 'Fire', hint: 'How much it twists and flickers. 0 is smooth and calm.' },
+    coolDown: { advanced: true, type: 'number', default: 1, min: 0.3, max: 3, step: 0.01, label: 'Cool-down', group: 'Fire', hint: 'How fast the flame cools and goes out as it rises. Higher is a short flame, lower is a tall one.', visibleIf: hasGlow },
+    smokeDarkness: { advanced: true, type: 'number', default: 1, min: 0, max: 2, step: 0.01, label: 'Smoke darkness', group: 'Fire', hint: 'How dark and thick the smoke looks. 0 is pale and thin, 2 is black and heavy.' },
+    flameColor: {
+      advanced: true,
+      type: 'enum',
+      default: 'natural',
+      label: 'Flame color',
+      group: 'Fire',
+      hint: 'The color of the flame: natural orange, blue gas flame, green or purple.',
+      visibleIf: hasGlow,
+      options: [
+        { value: 'natural', label: 'Natural' },
+        { value: 'blue', label: 'Blue' },
+        { value: 'green', label: 'Green' },
+        { value: 'purple', label: 'Purple' },
+      ],
+    },
+    boxHeight: { advanced: true, type: 'number', default: 3, min: 1, max: 6, step: 0.01, label: 'Box height', group: 'Box', hint: 'How tall the invisible box the fire lives in is (at Size 1). Smoke fades out at the top. Taller boxes use more cells.' },
+    alreadyBurning: { advanced: true, type: 'bool', default: true, label: 'Already burning at start', group: 'Box', hint: 'On: the fire has been burning for a moment when the project starts, so the first picture already shows flames and smoke. Off: it starts from nothing.' },
+    customFlame: { type: 'number', default: 1, min: 0, max: 2, step: 0.01, label: 'Flame', group: 'Custom look', hint: 'How much flame. 0 is smoke only.', visibleIf: isCustom },
+    customSmoke: { type: 'number', default: 0.5, min: 0, max: 2, step: 0.01, label: 'Smoke', group: 'Custom look', hint: 'How much smoke comes off it.', visibleIf: isCustom },
+    customSourceSize: { advanced: true, type: 'number', default: 0.4, min: 0.1, max: 1.5, step: 0.01, label: 'Width', group: 'Custom look', hint: 'How wide the burning spot is, in scene units.', visibleIf: isCustom },
+    customSmokeColor: { advanced: true, type: 'color', default: [0.2, 0.19, 0.18, 1], label: 'Smoke color', group: 'Custom look', hint: 'The color of the smoke.', visibleIf: isCustom },
+    hideBehind: { advanced: true, type: 'bool', default: false, label: 'Hide behind objects', group: 'Layering', hint: 'Show a socket where you wire the Depth of a 3D Object (made with the same Camera). Objects in front then cover the smoke and fire.' },
+    lightAzimuth: { type: 'number', default: -35, min: -180, max: 180, step: 1, unit: 'deg', label: 'Light azimuth', advanced: true, group: 'Lighting', hint: 'Left to right.' },
+    lightElevation: { type: 'number', default: 40, min: -90, max: 90, step: 1, unit: 'deg', label: 'Light height', advanced: true, group: 'Lighting' },
+    lightFromCamera: { type: 'bool', default: true, label: 'Light from camera', advanced: true, group: 'Lighting', hint: 'When the wired camera knows the light of the room (the World AR Camera), use it instead of the light above.' },
+    ambient: { type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Ambient light', advanced: true, group: 'Lighting', visibleIf: () => false },
+  },
+  process: {
+    title: 'Cache simulation',
+    description: 'Calculate the fire for every frame of the project once and store it. Set Simulation to Use cache to play it back smoothly. The camera can still move.',
+    standIn: 'preview',
+    required: 'never',
+    gpu: true,
+    signature: (p) => gasSignature(fireSpec(p as unknown as FireParams, fireGeo(p as unknown as FireParams, FLOOR), 30)),
+    estimate: (p, project) => cacheEstimate(fireSpec(p as unknown as FireParams, fireGeo(p as unknown as FireParams, FLOOR), project.fps), Math.max(1, Math.round(project.duration * project.fps))),
+    async run(job) {
+      const p = job.params as unknown as FireParams;
+      return runGasCache(job, fireSpec(p, fireGeo(p, FLOOR), job.fps));
+    },
+  },
+  summary: (p) => `${FIRE_LOOK_NAMES[p.look as keyof typeof FIRE_LOOK_NAMES] ?? 'Campfire'} · ${GAS_QUALITY[qualityOf(p.quality)].name} · ${p.simulation === 'cache' ? 'cached (live if out of date)' : 'live'}`,
+  async render(ctx) {
+    const p = applyCameraLight(ctx.params as typeof ctx.params & { ambient: number }, ctx.in.camera);
+    const fp = p as unknown as FireParams;
+    const size = ctx.in.sizeFrom ?? ctx.canvas;
+    const fps = ctx.time.fps;
+    const geo = fireGeo(fp, FLOOR);
+    const spec = fireSpec(fp, geo, fps);
+    const frame = gasFrame(ctx.time);
+    let field = p.simulation === 'cache' && ctx.process ? await cachedField(ctx.gpu, ctx.process, spec, frame) : null;
+    field ??= await liveField(ctx.gpu, spec, frame);
+    const az = (p.lightAzimuth * Math.PI) / 180;
+    const el = (p.lightElevation * Math.PI) / 180;
+    const { image, depth } = renderGas(ctx.gpu, {
+      field: field.buffer,
+      nx: geo.nx,
+      ny: geo.ny,
+      nz: geo.nz,
+      lo: geo.lo,
+      hi: geo.hi,
+      camera: ctx.in.camera ?? defaultGasCamera(size.width, size.height),
+      size: { width: size.width, height: size.height, unit: size.unit ?? 1 },
+      light: [Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)],
+      time: frame / fps,
+      look: fireLook(fp),
+      hide: p.hideBehind ? ((ctx.in.hide as ImageValue | null) ?? null) : null,
+      wantDepth: ctx.wants('depth'),
+      maxSteps: geo.nx > 64 ? 150 : 110,
+    });
+    field.release();
+    return { image, depth } as never;
+  },
+});

@@ -5,6 +5,8 @@ import { canShowInAr } from '../../engine/lib/ar-setup';
 import { canCutWithShape, canMoveResult } from '../../engine/lib/boolean-setup';
 import { canPutInScene } from '../../engine/lib/scene-setup';
 import { canPlantTrees } from '../../engine/lib/environment/plant-setup';
+import { canBePhysical } from '../../engine/lib/physics/objects';
+import { waterOf } from '../../engine/lib/water-setup';
 import { canAddCape } from '../../engine/lib/cape-setup';
 import { canUseOnePixelSize } from '../../engine/lib/art-pixel';
 import { useApp, useEd } from '../store/context';
@@ -58,6 +60,7 @@ export function NodeContextMenu() {
       : []),
     ...(node && canPlantTrees(node) && !multi && ed.registry.get('scatter-terrain') ? [{ label: 'Plant trees', onClick: () => { if (ed.plantTrees(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && canAddCape(node) && !multi && ed.registry.get('cape') ? [{ label: 'Add a cape', onClick: () => { if (ed.addCape(node.id)) frameGraph(app); } } as MenuItem] : []),
+    ...(node?.type === 'object-3d' && !multi && canBePhysical(node, ed.registry) && ed.registry.get('water-surface') ? [{ label: waterOf(ed.level, node.id) ? 'Take out of water' : 'Put in water', onClick: () => { if (waterOf(ed.level, node.id)) ed.setObjectWater(node.id, null); else if (ed.putObjectInWater(node.id)) frameGraph(app); } }, { sep: true } as MenuItem] : []),
     ...(node && canMoveResult(node) && !multi ? [{ label: 'Move / spin the result as one', onClick: () => ed.moveResultAsOne(node.id) }, { sep: true } as MenuItem] : []),
     ...(node && canPutInScene(node) && !multi && ed.registry.get('scene-3d') ? [{ label: 'Put in a 3D Scene', onClick: () => { if (ed.putInScene(node.id)) frameGraph(app); } }, { sep: true } as MenuItem] : []),
     ...(node?.type === 'character-3d' && !multi && ed.registry.get('animation') ? [{ label: animationOf(ed.level, node.id) ? 'Show its Animation' : 'Add an animation', onClick: () => { if (ed.addAnimation(node.id)) frameGraph(app); } } as MenuItem] : []),

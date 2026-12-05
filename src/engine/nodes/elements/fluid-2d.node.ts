@@ -118,7 +118,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 export default defineNode({
   id: 'fluid-2d',
   title: 'Fluid 2D',
-  category: 'generate',
+  category: 'elements',
   description:
     'A real fluid simulation: smoke that rises and curls, ink spreading in water, flames, swirling paint. Add it and soft smoke rises from the bottom middle on a transparent background. Wire any picture (text, a shape, a video, a 3D object) into Paint with and the fluid pours off its shapes in its colors. Loops seamlessly.',
   guide: {

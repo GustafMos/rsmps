@@ -140,11 +140,11 @@ export class SimRun {
   }
 
   /** The splash of body `i` at frame `k`: seconds since it first touched the water (null before / never), 0..1 strength, and where. */
-  splash(k: number, i: number): { t: number | null; strength: number; at: [number, number] } {
+  splash(k: number, i: number): { t: number | null; strength: number; at: [number, number]; sinks?: boolean } {
     const tc = this.touch[i];
     const kk = Math.max(0, Math.min(this.frontier, k));
     if (!tc || tc.frame > kk) return { t: null, strength: 0, at: [0, 0] };
-    return { t: (kk - tc.frame) / Math.max(1, this.spec.fps), strength: Math.min(1, Math.max(0.2, tc.speed / 9)), at: tc.at };
+    return { t: (kk - tc.frame) / Math.max(1, this.spec.fps), strength: Math.min(1, Math.max(0.2, tc.speed / 9)), at: tc.at, ...(this.bodies[i]?.sinks ? { sinks: true } : {}) };
   }
 
   /** Share (0..1) of body `i` under water at frame `k`. */
