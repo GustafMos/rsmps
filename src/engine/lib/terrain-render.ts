@@ -43,14 +43,14 @@ export const TERRAIN_LOOKS: Record<string, TerrainLook> = {
 };
 
 /** The built-in camera of Terrain 3D (used when no camera is wired): a three-quarter view of the whole tile, from the -z side by default. */
-export function terrainCamera(o: { cx: number; cz: number; baseY: number; heightScale: number; width: number; turn: number; tilt: number; zoom: number; aspect?: number }): CameraValue {
+export function terrainCamera(o: { cx: number; cz: number; baseY: number; heightScale: number; width: number; turn: number; tilt: number; zoom: number; aspect?: number; shift?: [number, number] }): CameraValue {
   const fov = 32;
   const target: [number, number, number] = [o.cx, o.baseY + o.heightScale * 0.3, o.cz];
   // fit the turned tile (up to its diagonal, ~0.72 x width from the centre) in the narrower of the two picture directions
   const half = Math.tan((fov * Math.PI) / 360);
   const narrow = Math.min(half, half * (o.aspect ?? 16 / 9));
-  const dist = (0.68 * o.width) / narrow / Math.max(0.05, o.zoom);
-  return { kind: 'camera', projection: 'perspective', fov, orthoSize: 2, position: orbitPosition(target, dist, o.turn, o.tilt), target, roll: 0, shift: [0, 0] };
+  const dist = (0.64 * o.width) / narrow / Math.max(0.05, o.zoom);
+  return { kind: 'camera', projection: 'perspective', fov, orthoSize: 2, position: orbitPosition(target, dist, o.turn, o.tilt), target, roll: 0, shift: o.shift ?? [0, 0] };
 }
 
 export interface TerrainShaderOpts {

@@ -1,5 +1,5 @@
 import { defineNode } from '../../define';
-import { TERRAIN_DETAIL_PARAM, TERRAIN_OUTPUTS, TERRAIN_PREVIEW, terrainPass, terrainSize, terrainTex, withPreview } from '../../lib/terrain';
+import { TERRAIN_DETAIL_PARAM, TERRAIN_OUTPUTS, TERRAIN_PREVIEW, blurTerrain, terrainPass, terrainSize, withPreview } from '../../lib/terrain';
 
 /** Picture to Terrain: brightness becomes height, so any picture, painting or height map image becomes land. */
 export default defineNode({
@@ -60,32 +60,8 @@ fn height(uv: vec2f, px: vec2f) -> f32 {
   return select(h, 1.0 - h, u.invert > 0.5);
 }`,
     });
-    // smoothing in float precision, two directions, so 8-bit steps become ramps
-    const radius = (p.smooth as number) * size / 48;
-    if (radius > 0.3) {
-      for (const dir of [[1, 0], [0, 1]] as const) {
-        const prev = terrain;
-        terrain = terrainPass(ctx, {
-          label: 'picture-to-terrain-smooth',
-          size,
-          textures: { src: terrainTex(prev) },
-          uniforms: { step: [dir[0] / size, dir[1] / size], radius },
-          wgsl: /* wgsl */ `
-fn height(uv: vec2f, px: vec2f) -> f32 {
-  let n = 12;
-  var sum = 0.0; var wsum = 0.0;
-  for (var i = -n; i <= n; i++) {
-    let x = f32(i) / f32(n) * u.radius * 2.0;
-    let w = exp(-0.5 * (x / max(u.radius, 0.001)) * (x / max(u.radius, 0.001)));
-    sum += textureSampleLevel(src, smp, uv + u.step * x, 0.0).r * w;
-    wsum += w;
-  }
-  return sum / wsum;
-}`,
-        });
-        if (prev !== terrain) ctx.gpu.recycle(prev);
-      }
-    }
+    // smoothing in float precision, so 8-bit steps become ramps
+    terrain = blurTerrain(ctx, terrain, ((p.smooth as number) * size) / 48);
     return withPreview(ctx, terrain);
   },
 });

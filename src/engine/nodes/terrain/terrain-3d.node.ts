@@ -34,6 +34,7 @@ export default defineNode({
   keywords: ['terrain', 'landscape', 'mountain', 'mountains', 'land', 'hills', 'valley', 'height map', 'heightmap', 'relief', 'map', 'world', 'island', 'snow', 'rock', 'grass', 'sun', 'shadow', 'haze', 'sky', '3d', 'view', 'render', 'desert', 'volcano', 'clay', 'lake', 'water'],
   inputs: {
     terrain: { type: 'terrain', label: 'Terrain', required: true },
+    size: { type: 'image', label: 'Size from' },
     camera: { type: 'camera', label: 'Camera' },
     material: { type: 'material', label: 'Material' },
     colors: { type: 'image', label: 'Colors from above' },
@@ -41,7 +42,7 @@ export default defineNode({
   },
   outputs: { image: { type: 'image', label: 'Image' }, depth: { type: 'image', label: 'Depth' } },
   optionalOutputs: ['depth'],
-  defaultPins: ['look'],
+  defaultPins: ['look', 'zoom'],
   params: {
     look: { type: 'enum', default: 'natural', label: 'Look', hint: 'How the land is coloured: by height (valleys, hills, peaks) and by steepness (steep = rock). Clay is plain grey, good for judging shapes. A wired Material or Colors picture replaces it.', options: LOOK_OPTIONS },
     width: { type: 'number', default: 6, min: 0.5, max: 100, step: 0.05, scrubSpan: 20, label: 'Width', group: 'Place', hint: 'How wide the square of land is, in scene units (a default 3D Object is about 2 wide).' },
@@ -51,7 +52,9 @@ export default defineNode({
     moveZ: { type: 'number', default: 0, min: -50, max: 50, step: 0.01, scrubSpan: 10, label: 'Move Z', group: 'Place', hint: 'Away from the camera is positive.' },
     turn: { type: 'number', default: 30, min: -180, max: 180, step: 1, scrubSpan: 360, unit: 'deg', label: 'Turn', group: 'View', hint: 'Walk around the land. 0 looks from the front. Used only when no Camera is wired.' },
     tilt: { type: 'number', default: 35, min: 3, max: 89, step: 1, scrubSpan: 90, unit: 'deg', label: 'Tilt', group: 'View', hint: 'How high you look from. 3 is level with the ground, 89 is straight down. Used only when no Camera is wired.' },
-    zoom: { type: 'number', default: 1, min: 0.3, max: 4, step: 0.01, scrubSpan: 3, label: 'Zoom', group: 'View', hint: '1 shows the whole land. Bigger comes closer. Used only when no Camera is wired.' },
+    zoom: { type: 'number', default: 1, min: 0.3, max: 6, step: 0.01, scrubSpan: 3, label: 'Size in picture', group: 'In the picture', hint: 'How big the land is in the picture. 1 fits the whole land; bigger fills more of the picture. Used only when no Camera is wired.' },
+    pictureX: { type: 'number', default: 0, min: -2, max: 2, step: 0.01, scrubSpan: 2, label: 'Left / right', group: 'In the picture', hint: 'Slides the land across the picture. Positive moves it right.' },
+    pictureY: { type: 'number', default: 0, min: -2, max: 2, step: 0.01, scrubSpan: 2, label: 'Up / down', group: 'In the picture', hint: 'Slides the land up or down in the picture. Positive moves it up.' },
     spin: { type: 'number', default: 0, min: -4, max: 4, step: 1, integer: true, unit: 'cycles', label: 'Spin', group: 'View', hint: 'Whole turns around the land per loop. 0 = still. Used only when no Camera is wired.' },
     lightAzimuth: { type: 'number', default: -50, min: -180, max: 180, step: 1, unit: 'deg', label: 'Sun direction', group: 'Sun', hint: 'Left to right around you. 0 = sun behind you, 180 = sun in front (the land is backlit).' },
     lightElevation: { type: 'number', default: 35, min: 1, max: 90, step: 1, unit: 'deg', label: 'Sun height', group: 'Sun', hint: 'Low sun = long shadows.' },
@@ -80,7 +83,8 @@ export default defineNode({
   async render(ctx) {
     const terr = ctx.in.terrain;
     const p = applyCameraLight({ ...ctx.params, ambient: 0.3 }, ctx.in.camera);
-    const size = ctx.canvas;
+    // the picture is as big as a wired picture (like 3D Object), else the project canvas
+    const size = ctx.in.size ?? ctx.canvas;
     checkFrame(ctx.gpu, size.width, size.height);
     const look = TERRAIN_LOOKS[p.look] ?? TERRAIN_LOOKS.natural;
     const width = Math.max(0.01, p.width);
@@ -89,7 +93,7 @@ export default defineNode({
     const thick = Math.max(0.05, 0.06 * width);
     const phase = p.spin !== 0 && !ctx.in.camera ? ctx.time.phase : 0;
     const cam =
-      ctx.in.camera ?? terrainCamera({ cx: p.moveX, cz: p.moveZ, baseY, heightScale: hs, width, turn: p.turn + 360 * p.spin * phase, tilt: p.tilt, zoom: p.zoom, aspect: size.width / Math.max(1, size.height) });
+      ctx.in.camera ?? terrainCamera({ cx: p.moveX, cz: p.moveZ, baseY, heightScale: hs, width, turn: p.turn + 360 * p.spin * phase, tilt: p.tilt, zoom: p.zoom, aspect: size.width / Math.max(1, size.height), shift: [p.pictureX * 0.5, p.pictureY * 0.5] });
     const az = (p.lightAzimuth * Math.PI) / 180;
     const el = (p.lightElevation * Math.PI) / 180;
     const water = ctx.in.water && ctx.in.water.kind === 'water' ? ctx.in.water : null;
