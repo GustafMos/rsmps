@@ -6,7 +6,7 @@ import { useEffect } from 'react';
 import { ShareError, decodeShareLink, readShareHash } from '../io/share';
 import { QueueBadge, QueueDialog } from './queue/QueueDialog';
 import { IncomingShareDialog, ShareDialog } from './share/ShareDialogs';
-import { StartScreen, TemplatesDialog } from './start/StartScreen';
+import { NewGameDialog, StartScreen, TemplatesDialog } from './start/StartScreen';
 import { StopMotionDialog } from './stopmotion/StopMotionDialog';
 import { GoLiveDialog } from './stream/GoLiveDialog';
 import { useApp } from './store/context';
@@ -46,6 +46,7 @@ export function FeatureHost() {
       {dialog === 'share' && <ShareDialog />}
       {dialog === 'queue' && <QueueDialog />}
       {dialog === 'templates' && <TemplatesDialog />}
+      {dialog === 'newgame' && <NewGameDialog />}
       {dialog === 'stopmotion' && <StopMotionDialog />}
       {dialog === 'golive' && <GoLiveDialog />}
       <IncomingShareDialog />

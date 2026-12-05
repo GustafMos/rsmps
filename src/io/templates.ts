@@ -72,7 +72,25 @@ const OUT: Spec = { id: 'out', type: 'image-out' };
 const FRAME_HEAD = { scale: 3.4, y: 1.65 };
 
 /**
- * What a new game tab starts with: a pink box car you drive with the arrow keys (or an on-screen stick), a camera that follows it from
+ * "Empty game": a blank sky with one line of help on the screen, and a Controller waiting to be wired. The first step is on the page itself.
+ */
+export function emptyGameGraph(name = 'My game'): GraphDoc {
+  return build(
+    name,
+    [
+      { id: 'ctl', type: 'game-controller', label: 'Controller' },
+      { id: 'sky', type: 'gradient', label: 'Backdrop', params: { angle: 90, colors: [[0.08, 0.06, 0.2], [0.35, 0.2, 0.55]] } },
+      { id: 'hint', type: 'score-text', label: 'Hint (delete me)', params: { text: 'Add nodes to build your game.\nStart with the Controller.', fontSize: 44 } },
+      { id: 'hud', type: 'merge', label: 'Add the hint' },
+      OUT,
+    ],
+    ['sky>hud.background', 'hint>hud.foreground', 'hud>out'],
+    { width: 1280, height: 720, fps: 60, duration: 10, loop: false },
+  );
+}
+
+/**
+ * What the "Simple car" game starts with: a pink box car you drive with the arrow keys (or an on-screen stick), a camera that follows it from
  * behind, and a checkered floor. Controller -> Drive -> the car's Motion; Drive also tells the camera where the car is and which way it faces.
  */
 export function starterGameGraph(name = 'My racing game'): GraphDoc {
@@ -80,7 +98,7 @@ export function starterGameGraph(name = 'My racing game'): GraphDoc {
     name,
     [
       { id: 'ctl', type: 'game-controller', label: 'Controller' },
-      { id: 'drive', type: 'drive', label: 'Drive', params: { advOut: true, height: -0.5, topSpeed: 12, acceleration: 10, grip: 0.7 } },
+      { id: 'drive', type: 'drive', label: 'Drive', params: { advOut: true, height: -0.5, topSpeed: 12, acceleration: 10, grip: 0.7, stopAfterLaps: 3 } },
       { id: 'cam', type: 'camera', label: 'Chase camera', params: { rig: 'orbit', elevation: 32, distance: 6, fov: 55, lightOn: true } },
       { id: 'car', type: 'object-3d', label: 'Car', params: { shape: 'cube', objectScale: 0.5, baseColor: [1, 0.15, 0.55, 1], bevel: 0.2, specular: 0.8 } },
       { id: 'tex', type: 'pattern', label: 'Floor pattern', params: { kind: 'checker', cellSize: 11, colorA: [0.25, 0.05, 0.55, 1], colorB: [0.1, 0.95, 0.85, 1] } },
@@ -143,7 +161,7 @@ export function trippyKartGraph(): GraphDoc {
     'Trippy Kart',
     [
       { id: 'ctl', type: 'game-controller', label: 'Controller' },
-      { id: 'drive', type: 'drive', label: 'Drive', params: { advOut: true, height: -0.5, topSpeed: 13, acceleration: 11, grip: 0.65 } },
+      { id: 'drive', type: 'drive', label: 'Drive', params: { advOut: true, height: -0.5, topSpeed: 13, acceleration: 11, grip: 0.65, stopAfterLaps: 3 } },
       { id: 'cam', type: 'camera', label: 'Chase camera', params: { rig: 'orbit', elevation: 30, distance: 6.5, fov: 60, lightOn: true } },
       { id: 'car', type: 'object-3d', label: 'Car', params: { shape: 'cube', objectScale: 0.5, baseColor: [1, 0.9, 0.1, 1], bevel: 0.25, specular: 1 } },
       { id: 'tex', type: 'pattern', label: 'Floor pattern', params: { kind: 'checker', cellSize: 12, colorA: [0.12, 0.02, 0.35, 1], colorB: [0.02, 0.35, 0.45, 1] } },
