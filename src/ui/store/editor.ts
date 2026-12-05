@@ -15,7 +15,7 @@ import { onePixelSizeFor, setPixelSizeSource } from '../../engine/lib/art-pixel'
 import { driveWires } from '../../engine/lib/physics/wiring';
 import { PIVOT_KEYS, pivotChangePatch } from '../../engine/lib/gen-3d';
 import { drivenParams } from '../lib/xform3d';
-import { cutWater, dropIntoWater, takeOutOfWater } from '../../engine/lib/water-setup';
+import { cutWater, dropIntoWater, setSinks, takeOutOfWater } from '../../engine/lib/water-setup';
 import { addObjectTo, physicsOf, makePhysical, matchArFloor, wireArCamera, removeBodyAt, removeBodyOf, startHere, tidyWiring, updateBody } from '../../engine/lib/physics/objects';
 import type { BodySpec } from '../../engine/lib/physics/types';
 import { createStore, type Store } from './createStore';
@@ -1686,6 +1686,11 @@ export class Editor {
   /** Change settings of one Physics body (Bounciness, Grip, Weight, shape, size, start pose...) as one edit that coalesces while typing. */
   setBody(physId: string, index: number, patch: Partial<BodySpec>): void {
     this.editLevel((g) => updateBody(g, physId, index, patch), `body:${physId}:${index}:${Object.keys(patch).join(',')}`);
+  }
+
+  /** "Floats / Sinks" of one object in water: one undo step. */
+  setObjectSinks(objId: string, sinks: boolean): void {
+    this.editLevel((g) => setSinks(g, objId, sinks));
   }
 
   /** Physics panel: add an existing object to this Physics node. */

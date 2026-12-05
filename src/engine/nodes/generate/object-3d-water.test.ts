@@ -90,3 +90,17 @@ it('Physics carries the water to the object: a falling ball ends up under the li
   const c = meanAt(px, bot);
   expect(c[2]).toBeGreaterThan(c[0]);
 });
+
+it('splash droplets and bubbles are live a few frames after the impact and gone later (a pure function of the touch time)', async () => {
+  const { waterObjectUniforms, SPLASH_FX_LIFE, DROPLET_LIFE } = await import('../../lib/gen-water-object');
+  const base = { kind: 'water', waves: { height: 0.3, size: 7, choppy: 0.5, windDeg: 0, speed: 1 }, phase: 0, level: -1, endless: true, half: 6, center: [0, 0], deep: [0, 0, 1], shallow: [0, 1, 1], foamColor: [1, 1, 1], clarity: 0.5, foam: 0.5 } as unknown as WaterValue;
+  const at = (t: number | null, sinks = true) => waterObjectUniforms({ ...base, splash: { t, strength: 0.8, at: [0, 0], sinks } });
+  expect((at(0.2).wSplash as number[])[2]).toBeCloseTo(0.2);
+  expect(at(0.2).wSink).toBe(1);
+  expect(DROPLET_LIFE).toBeLessThan(SPLASH_FX_LIFE);
+  expect((at(SPLASH_FX_LIFE + 0.1).wSplash as number[])[2]).toBe(-1);
+  expect(at(0.2, false).wSink).toBe(0);
+  expect((at(null).wSplash as number[])[2]).toBe(-1);
+  // same inputs, same numbers (scrubbing and export match)
+  expect(at(0.5)).toEqual(at(0.5));
+});

@@ -367,6 +367,8 @@ export interface WaterSplash {
   strength: number;
   /** Where the body first touched the surface (scene x, z). */
   at: [number, number];
+  /** The body sinks (leaves a trail of bubbles). */
+  sinks?: boolean;
 }
 
 /**
@@ -773,6 +775,7 @@ export const CATEGORIES = {
   'audio-fx': { title: 'Audio Effects', color: '#20a39e' },
   synth: { title: 'Synth & MIDI', color: '#ff9f1c' },
   terrain: { title: 'Terrain', color: '#111111' },
+  elements: { title: 'Fire, Smoke & Water', color: '#ff7849' },
   environment: { title: 'Environment', color: '#5fae57' },
 } as const;
 export type Category = keyof typeof CATEGORIES;

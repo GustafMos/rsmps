@@ -36,7 +36,7 @@ const rgb3 = (c: unknown): Rgb => [(c as number[])[0], (c as number[])[1], (c as
 export default defineNode({
   id: 'liquid-3d',
   title: 'Liquid 3D',
-  category: 'generate',
+  category: 'elements',
   description:
     'A small 3D liquid that pours, splashes and settles: water, honey, slime, lava or milk, drawn as one smooth glossy surface. Add it and water pours from above into an invisible box standing on the floor. Pick a Look, or choose a different Start (drop a blob, dam break). Seen through the same Camera as 3D Objects, so it lines up with them in a Stack. It starts again from the start every loop.',
   guide: {

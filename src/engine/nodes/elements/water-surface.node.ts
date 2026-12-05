@@ -23,7 +23,7 @@ const PRESET_NAMES: Record<string, string> = { ocean: 'Ocean', lake: 'Calm lake'
 export default defineNode({
   id: 'water-surface',
   title: 'Water Surface',
-  category: 'generate',
+  category: 'elements',
   description:
     'An ocean, lake or swimming pool with moving waves, foam, sky reflections and sun glints, placed in the 3D scene (y = -1 is where a default 3D Object sits). Add it and you see an animated ocean to the horizon. Pick a look in Look, or choose Custom to set the colors yourself. To drop 3D objects into it, tick them under Things in the water: they splash in and float.',
   guide: {

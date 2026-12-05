@@ -67,6 +67,15 @@ export function ObjectPhysics({ node }: { node: NodeInstance }) {
           </select>
         </label>
       )}
+      {inWater && !otherDriver && (
+        <label className="rs-objphys__water">
+          <span>In water it</span>
+          <select data-object-sinks aria-label="Floats or sinks" value={body?.sinks ? 'sinks' : 'floats'} onChange={(e) => ed.setObjectSinks(node.id, e.target.value === 'sinks')} title="Floats stays on top of the water. Sinks goes down to the bottom.">
+            <option value="floats">Floats</option>
+            <option value="sinks">Sinks</option>
+          </select>
+        </label>
+      )}
       {otherDriver && <p className="rs-insp__hint">Another node already drives this object's Motion, so physics cannot move it. Disconnect that wire first.</p>}
       {!have && !otherDriver && <p className="rs-insp__hint">Choose Falls to let it fall and land on a floor, or Stays put so that other things hit it. Everything is set up for you.</p>}
       {have && body && (

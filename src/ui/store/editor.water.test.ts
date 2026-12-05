@@ -120,4 +120,21 @@ describe('Things in the water: one step, real wires', () => {
     expect(ed.level.edges.some((e) => e.from.node === s.id && e.to.node === out)).toBe(true);
     expect(ed.level.edges.some((e) => e.from.node === w && e.to.node === out)).toBe(false);
   });
+
+  it('Floats / Sinks writes the body\'s sinks field in ONE undo step', () => {
+    const ed = setup();
+    const w = ed.addNodeAt('water-surface', { x: 0, y: 0 })!;
+    const o = ed.addNodeAt('object-3d', { x: 0, y: 300 })!;
+    ed.setObjectWater(o, w);
+    const phys = ofType(ed, 'physics')[0].id;
+    const sinks = () => normalizeBodies(ed.level.nodes.find((n) => n.id === phys)!.params.bodies)[0].sinks;
+    expect(sinks()).toBeUndefined();
+    ed.setObjectSinks(o, true);
+    expect(sinks()).toBe(true);
+    ed.undo();
+    expect(sinks()).toBeUndefined();
+    ed.redo();
+    ed.setObjectSinks(o, false);
+    expect(sinks()).toBeUndefined();
+  });
 });

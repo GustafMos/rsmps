@@ -12,7 +12,7 @@ import type { Registry } from '../define';
 import { defOf } from '../group';
 import { addNode, connect, disconnect, setParam } from '../graph';
 import type { Edge, GraphDoc, NodeInstance } from '../types';
-import { canBePhysical, halfHeight, makePhysical, physicsOf, removeBodyOf } from './physics/objects';
+import { canBePhysical, halfHeight, makePhysical, physicsOf, removeBodyOf, updateBody } from './physics/objects';
 import { normalizeBodies } from './physics/sim';
 
 export const WATER_TYPE = 'water-surface';
@@ -154,3 +154,15 @@ export function takeOutOfWater(g: GraphDoc, registry: Registry, objId: string): 
   return next;
 }
 
+
+/** Does this object sink (true) or float (false) in water? Read from its body's `sinks` field. */
+export function sinksOf(g: GraphDoc, objId: string): boolean {
+  const have = physicsOf(g, objId);
+  return !!have && normalizeBodies(have.phys.params.bodies)[have.index]?.sinks === true;
+}
+
+/** "Floats / Sinks" for one object: writes the `sinks` field of its body (one graph change, so one undo step). */
+export function setSinks(g: GraphDoc, objId: string, sinks: boolean): GraphDoc {
+  const have = physicsOf(g, objId);
+  return have ? updateBody(g, have.phys.id, have.index, { sinks }) : g;
+}
