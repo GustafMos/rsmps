@@ -8,7 +8,7 @@ import { turnSettingsOf } from '../../io/camera-turns';
 export type LiveSourceRequest = LiveSource & { freeze?: boolean };
 
 /** Node types that have a live picture (and so a Record button). */
-export const LIVE_PICTURE_TYPES = ['camera-in', 'phone-camera', 'url-in'] as const;
+export const LIVE_PICTURE_TYPES = ['camera-in', 'phone-camera', 'url-in', 'screen-in'] as const;
 export type LivePictureType = (typeof LIVE_PICTURE_TYPES)[number];
 
 export function isLivePictureType(type: string): type is LivePictureType {
@@ -87,11 +87,61 @@ export function urlSource(p: Params): LiveSourceRequest | null {
   return { kind: 'url', url, mode: p.kind as 'auto' | 'image' | 'mjpeg' | 'video' | undefined, refresh: p.refresh as number | undefined };
 }
 
+export const SCREEN_NOT_CHOSEN = 'Press Choose what to capture in its settings.';
+export const SCREEN_STOPPED = 'Sharing stopped. Press Choose what to capture to start again.';
+export const SCREEN_LIVE_ONLY = 'Screen capture works in the live preview only. Press Record to save it as a clip first.';
+
+/** Frame rates Screen Capture offers (besides Auto and Match project). */
+export const SCREEN_FRAME_RATES = [15, 30, 60] as const;
+
+/**
+ * Screen Capture: the frame rate to ask the capture for, or undefined to let the browser decide. Match project (the default) asks for the
+ * project's rate. When the picture is RSMPS itself (`mirrors`) the rate never goes above the project's, so the picture-in-picture tunnel cannot run away.
+ */
+export function screenFrameRate(p: Params, projectFps: number, mirrors = false): number | undefined {
+  const fps = Math.max(1, Math.round(projectFps || 0)) || 30;
+  const rate = String(p.frameRate ?? 'project');
+  let want: number | undefined;
+  if (rate === 'project') want = fps;
+  else if (rate !== 'auto' && Number.isFinite(Number(rate))) want = Number(rate);
+  if (mirrors) want = Math.min(want ?? fps, fps);
+  return want;
+}
+
+/** Screen Capture: null until the user chose something (the hidden `captureId` is made by the Choose button). */
+export function screenSource(p: Params, projectFps = 30): LiveSourceRequest | null {
+  const id = String(p.captureId ?? '');
+  if (!id) return null;
+  const frameRate = screenFrameRate(p, projectFps);
+  const capRate = Math.max(1, Math.round(projectFps || 0)) || 30;
+  return { kind: 'screen', id, ...(frameRate ? { frameRate } : {}), capRate, cursor: p.cursor === 'never' ? 'never' : 'always', freeze: !!p.freeze };
+}
+
+/** Screen Capture crop: the fraction cut from each side, each 0 to 0.49 (so something always remains). */
+export function screenCrop(p: Params): { left: number; top: number; right: number; bottom: number } {
+  const f = (v: unknown) => {
+    const n = Number(v ?? 0);
+    return Number.isFinite(n) ? Math.min(0.49, Math.max(0, n)) : 0;
+  };
+  return { left: f(p.cropLeft), top: f(p.cropTop), right: f(p.cropRight), bottom: f(p.cropBottom) };
+}
+
+/** The part of a picture that stays after the crop, in texels (at least 1 x 1). */
+export function screenCropRect(width: number, height: number, p: Params): { x: number; y: number; width: number; height: number; cropped: boolean } {
+  const c = screenCrop(p);
+  const x = Math.round(c.left * width);
+  const y = Math.round(c.top * height);
+  const w = Math.max(1, Math.round(width - x - c.right * width));
+  const h = Math.max(1, Math.round(height - y - c.bottom * height));
+  return { x, y, width: w, height: h, cropped: c.left + c.top + c.right + c.bottom > 0 };
+}
+
 /** The source of a live picture node (params with defaults applied), or null when it is not set up yet or is another node type. */
 export function liveSourceOfNode(type: string, p: Params): LiveSourceRequest | null {
   if (type === 'camera-in') return cameraSource(p);
   if (type === 'phone-camera') return phoneSource(p);
   if (type === 'url-in') return urlSource(p);
+  if (type === 'screen-in') return screenSource(p);
   return null;
 }
 
@@ -108,5 +158,5 @@ export function liveOrientOfNode(type: string, p: Params): { mirror: boolean; tu
 
 /** First word of a recorded clip's name. */
 export function liveTakeLabel(type: string): string {
-  return type === 'camera-in' ? 'Webcam' : type === 'phone-camera' ? 'Phone' : 'Stream';
+  return type === 'camera-in' ? 'Webcam' : type === 'phone-camera' ? 'Phone' : type === 'screen-in' ? 'Screen' : 'Stream';
 }

@@ -35,6 +35,8 @@ import { PhoneLink } from './phone';
 import { CrowdService } from './crowd';
 import { DeviceSensors, THIS_DEVICE } from './device-sensors';
 import { PhoneAudioRouter } from './phone-audio';
+import { ScreenCaptures } from './screen-capture';
+import { ScreenAudioRouter, screenCaptureIds } from './screen-audio';
 import { RecordingController } from './recording';
 import { PathRouter } from './picture-tap';
 import { SignalRouter } from './signals';
@@ -92,7 +94,19 @@ export const createIo: CreateIo = async () => {
   // Late-bound: the governor needs the player, the player reports the governor's numbers.
   let governor!: MemoryGovernor;
   const phoneAudio = new PhoneAudioRouter((id, stream) => audio.setLiveStream(id, stream));
-  const player = new PlayerImpl({ gpu, gate, registry, audio, library, router, paths, phoneAudio, memory: { snapshot: () => governor.snapshot(), relieve: () => void governor.freeMemory() } });
+  // Screen Capture: the kept captures, and their sound into the audio engine; a capture whose node is gone is stopped
+  const screens = new ScreenCaptures();
+  const screenAudio = new ScreenAudioRouter((id, stream) => audio.setLiveStream(id, stream), (captureId) => screens.source(captureId)?.stream ?? null);
+  screens.subscribe(() => screenAudio.refresh());
+  library.live.screen = screens;
+  const graphAudio = {
+    setGraph(g: import('../engine/types').GraphDoc) {
+      phoneAudio.setGraph(g);
+      screens.keepOnly(screenCaptureIds(g));
+      screenAudio.setGraph(g);
+    },
+  };
+  const player = new PlayerImpl({ gpu, gate, registry, audio, library, router, paths, phoneAudio: graphAudio, memory: { snapshot: () => governor.snapshot(), relieve: () => void governor.freeMemory() } });
   library.liveNow = () => player.nowSeconds();
   router.onExportEnd = () => player.invalidate();
   library.subscribe(() => player.invalidate());
@@ -289,6 +303,7 @@ export const createIo: CreateIo = async () => {
     crowd,
     sensors,
     liveRecorder,
+    screen: screens,
     // nothing is asked of the browser until its `open()` is called from a button press
     worldAr: new WorldArController({ gpu, gate, registry, add: (files) => library.add(files), holdPlayer: () => player.hold(), suspendCameras: (on) => library.setCamerasSuspended(on), cameraFeed: library.arCamera }),
     take: {

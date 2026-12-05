@@ -42,6 +42,7 @@ import { WorldArPanel } from './WorldArPanel';
 import { ScanPanel } from './ScanPanel';
 import { MarkerCameraPanel } from './MarkerCameraPanel';
 import { LiveRecordPanel } from './LiveRecordPanel';
+import { ScreenPanel } from './ScreenPanel';
 import { CameraPermissionPanel } from './CameraPermissionPanel';
 import { CameraControlsPanel } from './CameraControlsPanel';
 import { FastCopyPanel } from './FastCopyPanel';
@@ -245,6 +246,7 @@ function NodePanel({ id }: { id: string }) {
         ))}
         {def.cpu && <p className="rs-insp__warn">Heavy CPU node: may be slow on large images.</p>}
       </div>
+      {node.type === 'screen-in' && <ScreenPanel node={node} />}
       {node.type === MEDIA_TIMELINE_ID && (
         <div className="rs-insp__sec">
           <div className="rs-caps">Edit</div>

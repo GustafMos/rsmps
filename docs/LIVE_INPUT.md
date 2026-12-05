@@ -36,6 +36,32 @@ appear in the list only after that. The stream opens when the first frame is req
 using the same camera and resolution, and is closed about 5 seconds after nothing asks for it (and when you switch
 project). Camera access needs a secure page: `https://` or `http://localhost`.
 
+## Screen Capture
+
+`screen-in` brings a live picture of a screen, an app window, a browser tab or RSMPS itself into the graph, for a picture-in-picture look while streaming (see the "Picture in picture" template: Screen Capture behind, Webcam small on top).
+
+**First use.** Add the node: its picture is dark and its summary says "nothing chosen yet". Select it and press **Choose what to capture** (the big button at the top of its settings). That is the only required step.
+
+**Why a button.** A page may not start a screen capture by itself, and may not silently reopen it. So the capture is kept while the node exists (it is *not* closed after 5 seconds like a webcam), the node's hidden `captureId` names it, and when the user presses the browser's "Stop sharing" the node says "Sharing stopped. Press Choose what to capture to start again." After a restart the stream is gone: the node says so, and the button asks again. `sourceName` remembers what was captured last time ("Window: OBS") for the summary only.
+
+**Web.** The button calls `getDisplayMedia` (the browser's own picker for screen / window / tab) with `frameRate`, `cursor`, `audio` (Include sound), `systemAudio: 'include'` when sound is on, `surfaceSwitching: 'include'` and `selfBrowserSurface: 'exclude'`. **Capture this RSMPS tab** (Chrome and Edge only; hidden elsewhere) uses `preferCurrentTab`. Phones and tablets have no `getDisplayMedia`: the settings say "Screen capture needs a computer" and nothing else happens.
+
+**Desktop app.** The renderer has no preload, so it talks to the main process with fetch (`desktop/main.mjs`, helpers in `desktop/capture.mjs`):
+
+1. `GET app://rsmps/__rsmps/capture/sources` lists the screens and windows (`desktopCapturer.getSources`, 320 x 180 thumbnails) plus RSMPS's own window (`win.getMediaSourceId()`, flagged `self`). The in-app picker shows "This app", then "Screens", then "Windows", each with a picture.
+2. `POST .../capture/choose {id, audio}` stores the one pending choice (30 seconds, used once).
+3. The page calls `getDisplayMedia`; `session.setDisplayMediaRequestHandler` answers with exactly that source, only for the main window of the app and only when a choice is pending (otherwise the request is refused). `audio: 'loopback'` is given on Windows only, when sound was asked for. On macOS and Linux the desktop app shares no computer sound; the settings say so.
+
+The `display-capture` permission is allowed for the app's own origin only.
+
+**Sound.** With **Include sound** on and the **Sound** output wired, the capture's audio track is fed to the audio engine like a webcam's microphone (`src/io/screen-audio.ts`, through `setLiveStream`). Tick Include sound *before* pressing Choose: the browser asks for sound at that moment. Firefox shares no sound.
+
+**Picture inside a picture.** Capturing RSMPS itself (desktop "This RSMPS window", the current tab, or the whole screen RSMPS is on) makes a tunnel of pictures inside pictures, like facing mirrors. That is allowed. The settings show a note about **Crop** and **Freeze**, and the capture's frame rate is never higher than the project's.
+
+**Exports and headless runs** have no screen: the node says "Screen capture works in the live preview only. Press Record to save it as a clip first." The Record button in its settings saves the picture (without crop, and without sound) as a clip in Media.
+
+Settings: Include sound, Frame rate (Match project by default), Freeze; advanced: Mouse pointer (Show or Hide, where the browser supports it) and Crop left / top / right / bottom (a fraction, 0 to 0.49).
+
 ## Stop-motion capture
 
 File > Stop-motion capture... opens a camera panel for frame-by-frame animation. Start the camera, press **Capture** (or Space / Enter; browsers do not hand volume keys to web pages, so

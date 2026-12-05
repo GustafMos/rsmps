@@ -20,6 +20,7 @@ import { DEFAULT_TURNS, FIRST_FRAME_MS, GRAB_FRAME_MS, MAIN_DWELL_MS, ONE_AT_A_T
 import { CameraLog, constraintsText, errorText } from './camera-log';
 import pkg from '../../package.json';
 import { pictureSize } from './crowd-compose';
+import { SCREEN_LIVE_ONLY, SCREEN_NOT_CHOSEN, SCREEN_STOPPED } from '../engine/lib/live-source';
 
 type UrlMode = 'auto' | 'image' | 'mjpeg' | 'video';
 export type LiveRequest = LiveSource & { freeze?: boolean };
@@ -36,6 +37,12 @@ export interface CrowdProvider {
   open(room: string): boolean;
   room(room: string): unknown;
   draw(room: string, look: import('./crowd-compose').CrowdLook, canvas: HTMLCanvasElement, now: number): void;
+}
+
+/** What Screen Capture offers `LiveSources` (see screen-capture.ts): the kept capture of an id, and a way to ask it for a frame rate. */
+export interface ScreenProvider {
+  source(id: string): { video: HTMLVideoElement; state: 'live' | 'stopped' } | null;
+  tune(id: string, frameRate: number | undefined, cap?: number): void;
 }
 
 export const CROWD_MESSAGE = 'The Crowd Cameras room is not open in this page. Select the Crowd Cameras node to make a room.';
@@ -94,6 +101,7 @@ export const IDLE_CLOSE_MS = 5000;
 export function sourceKey(s: LiveRequest): string {
   if (s.kind === 'phone') return `phone|${s.session}`;
   if (s.kind === 'crowd') return `crowd|${s.room}|${s.show}|${s.pick}|${s.every}|${s.fit}|${s.max ?? 0}`;
+  if (s.kind === 'screen') return `screen|${s.id}`;
   if (s.kind === 'camera') return `camera|${s.deviceId}|${s.width ?? 0}x${s.height ?? 0}|${s.facing ?? ''}`;
   return `url|${s.url}|${s.mode ?? 'auto'}|${s.mode === 'image' ? (s.refresh ?? 0) : 0}`;
 }
@@ -247,6 +255,8 @@ export class LiveSources {
   phone: PhoneProvider | null = null;
   /** Set by createIo: the Crowd Cameras service. */
   crowd: CrowdProvider | null = null;
+  /** Set by createIo: the kept screen captures. */
+  screen: ScreenProvider | null = null;
   private crowdCanvases = new Map<string, HTMLCanvasElement>();
   /**
    * Set when the camera was refused. While set, cameras are not opened again on their own: every retry would be another
@@ -341,6 +351,10 @@ export class LiveSources {
     // taking turns and not the open camera right now: the picture it gave last (none before its first visit)
     if (req.kind === 'camera' && e.turn && e.turnIdle) return e.held;
     if (req.kind === 'crowd') return this.crowdFrame(e, req, maxSide);
+    if (req.kind === 'screen') {
+      const live = await this.screenFrame(e, req, maxSide);
+      return hold?.held ? ((await this.snapshot(e, maxSide, hold.at)) ?? live) : live;
+    }
     if (req.kind === 'phone') {
       const live = await this.phoneFrame(e, req.session, maxSide, !!req.freeze);
       return hold?.held ? ((await this.snapshot(e, maxSide, hold.at)) ?? live) : live;
@@ -396,6 +410,10 @@ export class LiveSources {
 
   private pictureOf(e: Entry): CanvasImageSource | null {
     if (e.req.kind === 'crowd') return this.crowdCanvases.get(e.key) ?? null;
+    if (e.req.kind === 'screen') {
+      const v = this.screen?.source(e.req.id);
+      return v && v.state === 'live' && v.video.readyState >= 2 && v.video.videoWidth > 0 && v.video.videoHeight > 0 ? v.video : null;
+    }
     if (e.req.kind === 'phone') {
       const src = this.phone?.source(e.req.session) ?? null;
       if (!src) return null;
@@ -572,7 +590,7 @@ export class LiveSources {
 
   private open(key: string, req: LiveRequest): Entry {
     const base = { key, req, phoneVersion: -1, stream: null, track: null, caps: null, initial: {}, texture: null, frame: null, error: null, lastUsed: performance.now(), fresh: true, lastTime: -1, uploadedBucket: '', heldAt: null, heldTexture: null, held: null, refreshTimer: null, rvfc: 0, closed: false, seq: ++this.seqCounter, opened: false, deviceId: '', mutedAt: 0, lastFrameAt: performance.now(), lastSeenTime: -1, stalledAt: 0, trackEnded: false, recStage: 0, recAt: 0, restarting: false, reduced: null, original: null, turn: false, turnIdle: false, turns: (req.kind === 'camera' && req.turns) || DEFAULT_TURNS, maxSide: 0, lastGoodAt: 0, backoffUntil: 0, fails: 0, asked: false, failWhy: '', failDetail: '' } as const;
-    if (req.kind === 'phone' || req.kind === 'crowd') {
+    if (req.kind === 'phone' || req.kind === 'crowd' || req.kind === 'screen') {
       const e: Entry = { ...base, el: document.createElement('video'), isVideo: false, ready: Promise.resolve() };
       return e;
     }
@@ -1674,6 +1692,23 @@ export class LiveSources {
     return e.frame;
   }
 
+  /** The kept screen capture, uploaded like a camera frame. Throws a sentence while there is nothing to show. */
+  private async screenFrame(e: Entry, req: Extract<LiveRequest, { kind: 'screen' }>, maxSide: number): Promise<LiveFrame | null> {
+    if (!this.screen) throw new Error(SCREEN_LIVE_ONLY);
+    const src = this.screen.source(req.id);
+    // a capture id that is saved in the project but not open in this session: the page cannot start it by itself
+    if (!src) throw new Error(`${SCREEN_NOT_CHOSEN} After a restart RSMPS must ask again.`);
+    if (src.state === 'stopped') throw new Error(SCREEN_STOPPED);
+    this.screen.tune(req.id, req.frameRate, req.capRate);
+    if (req.freeze && e.frame) return e.frame;
+    if (src.video.readyState < 2 || !src.video.videoWidth) return e.frame; // the first picture is on its way
+    // the entry reads the kept video like any other video (the playhead says when there is a new picture)
+    if (e.el !== src.video) e.fresh = true;
+    e.el = src.video;
+    e.isVideo = true;
+    return this.upload(e, maxSide);
+  }
+
   /** The phone's video (WebRTC) or its latest JPEG frame, uploaded like the camera path. */
   private async phoneFrame(e: Entry, token: string, maxSide: number, freeze: boolean): Promise<LiveFrame | null> {
     const src = this.phone?.source(token) ?? null;
@@ -1722,7 +1757,9 @@ export class LiveSources {
     this.entries.delete(e.key);
     if (e.refreshTimer) clearInterval(e.refreshTimer);
     e.stream?.getTracks().forEach((t) => t.stop());
-    if (e.el instanceof HTMLVideoElement) {
+    if (e.req.kind === 'screen') {
+      /* the capture belongs to the page and outlives this entry: its video and stream are not touched */
+    } else if (e.el instanceof HTMLVideoElement) {
       e.el.pause();
       e.el.srcObject = null;
       e.el.removeAttribute('src');
