@@ -6,6 +6,7 @@ import { canCutWithShape, canMoveResult } from '../../engine/lib/boolean-setup';
 import { canPutInScene } from '../../engine/lib/scene-setup';
 import { canPlantTrees } from '../../engine/lib/environment/plant-setup';
 import { canAddCape } from '../../engine/lib/cape-setup';
+import { canMoveAlongPath, canAddFromPath } from '../../engine/lib/path-setup';
 import { canUseOnePixelSize } from '../../engine/lib/art-pixel';
 import { useApp, useEd } from '../store/context';
 import { frameGraph } from '../graph/gestures';
@@ -53,6 +54,15 @@ export function NodeContextMenu() {
       ? [
           { label: 'Hide from node', onClick: () => setPin(node.id, req.paramKey!, false, effectivePins(def, node)) },
           ...(path.length && !boundary ? [{ label: 'Expose on group', icon: 'stack' as const, onClick: () => ed.exposeParam(node.id, req.paramKey!) }] : []),
+          { sep: true } as MenuItem,
+        ]
+      : []),
+    ...(node && canMoveAlongPath(node) && !multi && ed.registry.get('follow-path') ? [{ label: 'Move along a path', onClick: () => { if (ed.moveAlongPath(node.id)) frameGraph(app); } } as MenuItem] : []),
+    ...(node && canAddFromPath(node) && !multi && ed.registry.get('polygon-mask')
+      ? [
+          { label: 'Make a mask from it', onClick: () => { if (ed.addFromPath(node.id, 'mask')) frameGraph(app); } } as MenuItem,
+          { label: 'Put text on it', onClick: () => { if (ed.addFromPath(node.id, 'text')) frameGraph(app); } } as MenuItem,
+          { label: 'Make a tube', onClick: () => { if (ed.addFromPath(node.id, 'tube')) frameGraph(app); } } as MenuItem,
           { sep: true } as MenuItem,
         ]
       : []),

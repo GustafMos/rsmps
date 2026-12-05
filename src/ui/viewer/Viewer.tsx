@@ -290,13 +290,13 @@ export function Viewer() {
   const catColor = viewedDef ? CATEGORIES[viewedDef.category]?.color : undefined;
   const paint = useEd((s) => (s.selection.length === 1 ? s.graph.nodes.find((n) => n.id === s.selection[0] && n.type === 'paint-mask') : undefined));
   const aiMask = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && n.type === 'ai-mask') : undefined));
-  // any selected node with a `points` json param and a `closed` bool gets the on-viewer path editor (detected by shape)
+  // any selected node with a `points` json param and a `closed` bool (or a `corners` choice) gets the on-viewer path editor (detected by shape)
   const pointsNode = useEd((s) => {
     if (s.selection.length !== 1) return undefined;
     const n = s.graph.nodes.find((x) => x.id === s.selection[0]);
     const d = n && io.registry.get(n.type);
     const ps = d?.params as Record<string, { type: string }> | undefined;
-    return n && ps?.points?.type === 'json' && ps?.closed?.type === 'bool' && n.params.mode !== 'curves' ? n : undefined;
+    return n && ps?.points?.type === 'json' && (ps?.closed?.type === 'bool' || ps?.corners?.type === 'enum') && n.params.mode !== 'curves' ? n : undefined;
   });
   // a node of the 3D family gets move / turn / size handles on the picture (which node: see gizmoTarget.ts)
   const gizmoId = useEd((s) => gizmoTarget(s.level, s.selection, s.viewedNodeId, s.path, io.registry, s.graph));
@@ -502,7 +502,7 @@ export function Viewer() {
         </div>
       )}
       <CompareStrip />
-      {pointsNode && <PointsOverlay nodeId={pointsNode.id} stage={stage} />}
+      {pointsNode && <PointsOverlay key={pointsNode.id} nodeId={pointsNode.id} stage={stage} />}
       {paint && <PaintOverlay nodeId={paint.id} stage={stage} />}
       {aiMask && <AiMaskOverlay key={aiMask.id} nodeId={aiMask.id} stage={stage} />}
       {modelerEdit && modelerId && gizmoDef && <ModelerOverlay key={modelerId} nodeId={modelerId} def={gizmoDef} stage={stage} width={iw} height={ih} />}
