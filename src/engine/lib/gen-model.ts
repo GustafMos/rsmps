@@ -66,6 +66,8 @@ export interface ParsedModel {
   hasColors: boolean;
   /** Things that were present but ignored (animations, skins ...). */
   notes: string[];
+  /** A live model (see LiveModel) that changes its vertex colors every frame too: they are rewritten with the positions. */
+  liveColors?: boolean;
   /** Optional line list (vertex index pairs) the edge overlay draws instead of the triangle edges (the 3D Modeler shows polygon edges). */
   wireIndices?: Uint32Array;
   /** Bones of a rigged file (glTF skin), when it has one. Absent for static models. */

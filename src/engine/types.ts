@@ -14,7 +14,7 @@ import type { WaveParams } from './lib/water';
 /* Sockets and values                                                       */
 /* ----------------------------------------------------------------------- */
 
-export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body' | 'face' | 'terrain';
+export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body' | 'face' | 'terrain' | 'track';
 
 /**
  * A GPU image. RGBA8, sRGB-encoded, PREMULTIPLIED alpha, row 0 = top.
@@ -126,6 +126,25 @@ export interface FacePerson {
 export interface FaceValue {
   kind: 'face';
   faces: FacePerson[];
+}
+
+/**
+ * A closed racing road, for nodes that need to know where it is (Drive, Lap Counter). The centre line is `points.length` points
+ * in world x / z, evenly spaced along the road; the last one joins the first. Point 0 is the start line and the road runs from it
+ * toward point 1. Pure helpers live in lib/track.ts.
+ */
+export interface TrackValue {
+  kind: 'track';
+  /** Centre line [x, z], closed (the last point is NOT repeated). */
+  points: [number, number][];
+  /** Road width in scene units. */
+  width: number;
+  /** Total length of the centre line. */
+  length: number;
+  /** How the road looks (a Draw Track node draws it from this): straight sRGB colors and whether there is a checkered start line. */
+  look?: { road: number[]; curbA: number[]; curbB: number[]; line: number[]; startLine: boolean };
+  /** Identifies the settings that made this road, so a drawn mesh can be kept between frames. */
+  key?: string;
 }
 
 /** A virtual camera for 3D generator nodes. Each 3D object can take its own camera. */
@@ -361,6 +380,7 @@ export interface SocketValueMap {
   body: BodyValue;
   terrain: TerrainValue;
   face: FaceValue;
+  track: TrackValue;
 }
 export type Value = SocketValueMap[SocketType];
 
