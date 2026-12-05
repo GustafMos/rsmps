@@ -62,6 +62,8 @@ Pose landmarker and `@mediapipe/tasks-vision` 1.3.0: Copyright Google LLC, Apach
 
 Face landmarker (`face_landmarker.task`, float16, 3,758,596 bytes, SHA-256 `64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff`): Copyright Google LLC, Apache License 2.0 (MediaPipe face landmarker model card; <https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task>). It ships with RSMPS (`models/`, from `public/models/`) and is loaded only when a Face Capture node is used, with the same `@mediapipe/tasks-vision` package and WebAssembly as above (one copy, shared). It runs on your own computer and nothing is uploaded. Used by the Face Capture node. The file is checked against the SHA-256 above when it is loaded.
 
+Selfie segmenter (`selfie_segmenter.tflite`, float16, 249,537 bytes, SHA-256 `191ac9529ae506ee0beefa6b2c945a172dab9d07d1e802a290a4e4038226658b`): Copyright Google LLC, Apache License 2.0 (MediaPipe image segmenter model card, <https://ai.google.dev/edge/mediapipe/solutions/vision/image_segmenter>; <https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite>). It ships with RSMPS (`models/`, from `public/models/`) and is loaded only when a Person Mask node is used, with the same `@mediapipe/tasks-vision` package and WebAssembly as above (one copy, shared). It runs on your own computer and nothing is uploaded. Used by the Person Mask node. The file is checked against the SHA-256 above when it is loaded.
+
 ## Optional AI models (not included, downloaded only on request)
 
 | Model | License | Source |

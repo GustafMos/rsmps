@@ -1,0 +1,61 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { PERSON_MASK_MODEL } from '../engine/lib/person-mask-bridge';
+import { createPersonMaskRuntime, type MaskLike, type SegmenterLike } from './person-mask';
+import { sha256Hex } from './face-detect';
+
+const file = new URL(`../../public/models/${PERSON_MASK_MODEL.file}`, import.meta.url);
+const realModel = async () => new Uint8Array(readFileSync(file));
+
+const mask = (v: number, log: string[]): MaskLike => ({ width: 2, height: 2, getAsFloat32Array: () => new Float32Array(4).fill(v), close: () => { log.push('mask-close'); } });
+
+describe('person mask runtime', () => {
+  it('the shipped model file is the pinned one', async () => {
+    const b = await realModel();
+    expect(b.length).toBe(PERSON_MASK_MODEL.bytes);
+    expect(await sha256Hex(b)).toBe(PERSON_MASK_MODEL.sha256);
+  });
+
+  it('refuses a model file with another hash, and does not create the segmenter', async () => {
+    let made = false;
+    const rt = createPersonMaskRuntime({ loadModel: async () => new Uint8Array([1, 2]), create: async () => { made = true; return {} as SegmenterLike; } });
+    await expect(rt.open()).rejects.toThrow(/not the expected/);
+    expect(made).toBe(false);
+  });
+
+  it('loads nothing until a node opens it', () => {
+    let loaded = false;
+    createPersonMaskRuntime({ loadModel: async () => { loaded = true; return new Uint8Array(); } });
+    expect(loaded).toBe(false);
+  });
+
+  it('prefers the graphics card, falls back to the processor, takes the person mask (last of two), frees masks and keeps timestamps rising', async () => {
+    const log: string[] = [];
+    const delegates: string[] = [];
+    const rt = createPersonMaskRuntime({
+      loadModel: realModel,
+      idleMs: 0,
+      create: async (a) => {
+        delegates.push(a.delegate);
+        if (a.delegate === 'GPU') throw new Error('no gpu');
+        return {
+          segmentForVideo: (_i, t) => { log.push(`t:${t}`); return { confidenceMasks: [mask(0.1, log), mask(0.9, log)], close: () => { log.push('res-close'); } }; },
+          close: () => { log.push('close'); },
+        };
+      },
+    });
+    const engine = await rt.open();
+    expect(delegates).toEqual(['GPU', 'CPU']);
+    const rgba = new Uint8ClampedArray(8 * 8 * 4);
+    const a = await engine.segment(rgba, 8, 8, 0, 'n1');
+    expect(a.width).toBe(2);
+    expect(a.data[0]).toBeCloseTo(0.9);
+    await engine.segment(rgba, 8, 8, 10, 'n1'); // time went back: the timestamp still rises
+    const stamps = log.filter((l) => l.startsWith('t:')).map((l) => Number(l.slice(2)));
+    expect(stamps[1]).toBeGreaterThan(stamps[0]);
+    expect(log.filter((l) => l === 'mask-close')).toHaveLength(4);
+    expect(log.filter((l) => l === 'res-close')).toHaveLength(2);
+    await rt.dispose();
+    expect(log).toContain('close');
+  });
+});
