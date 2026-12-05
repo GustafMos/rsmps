@@ -601,7 +601,7 @@ export function buildReadme(r: ReadmeInfo): string {
       L.push(
         'In Unreal (Landscape > Import from File, Heightmap file, .r16 or .png):',
         `  Scale X and Y: ${nice((tw * 100) / (p.px - 1))}   (centimetres between two points)`,
-        `  Scale Z: ${nice((hm * 100) / 512 * 100)} (percent)   (this makes the highest point ${hm} m above the lowest)`,
+        `  Scale Z: ${nice((hm * 100) / 512)}   (at Scale Z 100 the full height map spans 512 m; this makes the highest point ${hm} m above the lowest)`,
         '  The size is one that Unreal accepts as it is.',
         ''
       );
