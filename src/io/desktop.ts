@@ -204,6 +204,50 @@ export function parseLanInfo(raw: unknown): LanInfo {
   };
 }
 
+/* ---- app Settings page: phone link options and the built-in AI assistant (MCP) server ---- */
+
+/** Options of the desktop phone link server (desktop/phone/service.mjs settings). */
+export interface PhoneSettings {
+  /** Use this computer's Tailscale certificate (trusted https on the tailnet name) when Tailscale is running. */
+  tailscale: boolean;
+  /** 'ask' = ask before opening the network port the first time; 'allow' = do not ask. */
+  consent: 'ask' | 'allow';
+}
+
+export type McpState = 'off' | 'starting' | 'on' | 'error';
+
+/** The desktop app's built-in MCP server (Streamable HTTP on 127.0.0.1 only), for AI assistants on this computer. */
+export interface McpInfo {
+  /** False when this desktop build has no MCP server module. */
+  available: boolean;
+  state: McpState;
+  /** The port it listens on (or will listen on). */
+  port: number;
+  /** http://127.0.0.1:<port>/mcp while on, else ''. */
+  url: string;
+  /** Start it whenever the app starts. */
+  autoStart: boolean;
+  error?: string;
+}
+
+export function parsePhoneSettings(raw: unknown): PhoneSettings {
+  const o = obj(raw);
+  return { tailscale: o.tailscale === true, consent: o.consent === 'allow' ? 'allow' : 'ask' };
+}
+
+export function parseMcpInfo(raw: unknown): McpInfo {
+  const o = obj(raw);
+  const state = (['off', 'starting', 'on', 'error'] as const).find((s) => s === o.state) ?? 'off';
+  return {
+    available: o.available === true,
+    state,
+    port: typeof o.port === 'number' && Number.isInteger(o.port) ? o.port : 0,
+    url: state === 'on' ? str(o.url) : '',
+    autoStart: o.autoStart === true,
+    ...(typeof o.error === 'string' && o.error ? { error: o.error } : {}),
+  };
+}
+
 /** `${ws}/__rsmps/phone-ws?role=desktop&token=…` for the desktop side of a pairing. */
 export function phoneSocketUrl(ws: string, token: string): string {
   return `${ws.replace(/\/+$/, '')}/__rsmps/phone-ws?role=desktop&token=${encodeURIComponent(token)}`;
@@ -453,6 +497,29 @@ export class DesktopClient implements FfmpegExportClient {
   }
   async lanStop(): Promise<LanInfo> {
     return parseLanInfo(await this.ok('lan-stop', { method: 'POST' }));
+  }
+
+  /* phone link options (Settings page) */
+  async phoneSettings(): Promise<PhoneSettings> {
+    return parsePhoneSettings(await this.ok('lan-settings'));
+  }
+  async setPhoneSettings(patch: Partial<PhoneSettings>): Promise<PhoneSettings> {
+    return parsePhoneSettings(await this.ok('lan-settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(patch) }));
+  }
+
+  /* built-in AI assistant (MCP) server (Settings page) */
+  async mcpInfo(): Promise<McpInfo> {
+    return parseMcpInfo(await this.ok('mcp'));
+  }
+  async mcpStart(): Promise<McpInfo> {
+    return parseMcpInfo(await this.ok('mcp/start', { method: 'POST' }, 'The assistant connection could not start.'));
+  }
+  async mcpStop(): Promise<McpInfo> {
+    return parseMcpInfo(await this.ok('mcp/stop', { method: 'POST' }));
+  }
+  /** Change the port (takes effect on the next start; a running server restarts on it) or the start-with-the-app choice. */
+  async mcpSettings(patch: { port?: number; autoStart?: boolean }): Promise<McpInfo> {
+    return parseMcpInfo(await this.ok('mcp/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(patch) }));
   }
 
   /* add-ons */

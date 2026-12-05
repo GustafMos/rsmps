@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
+import type { Io } from '../../io/api';
+import { createStore, useSelector } from '../store/createStore';
 import { useApp } from '../store/context';
 
-const KEY = 'rsmps.ui.audioOutput';
+export const AUDIO_OUTPUT_KEY = 'rsmps.ui.audioOutput';
+const KEY = AUDIO_OUTPUT_KEY;
 const read = (): string => {
   try {
     return localStorage.getItem(KEY) ?? '';
@@ -9,6 +12,20 @@ const read = (): string => {
     return '';
   }
 };
+
+/** The chosen output, shared by this select and the Settings page so both always show the same choice. */
+export const audioOutputStore = createStore<string>(read());
+
+/** Choose where the sound plays: remembered, and applied now. False when the browser refused the device. */
+export async function chooseAudioOutput(io: Io, id: string): Promise<boolean> {
+  audioOutputStore.set(id);
+  try {
+    localStorage.setItem(KEY, id);
+  } catch {
+    /* private window: the choice lasts until reload */
+  }
+  return io.devices.setAudioOutput(id);
+}
 
 /** What to show for a stored device that is not in the list right now (unplugged, or names not readable yet). */
 export function outputOptions(devices: readonly { id: string; label: string }[], chosen: string): { id: string; label: string }[] {
@@ -24,7 +41,7 @@ export function outputOptions(devices: readonly { id: string; label: string }[],
 export function AudioOutputSelect() {
   const { io, ed } = useApp();
   const [devices, setDevices] = useState<{ id: string; label: string }[]>([]);
-  const [chosen, setChosen] = useState(read);
+  const chosen = useSelector(audioOutputStore, (v) => v);
   const can = io.devices.canChooseAudioOutput();
 
   useEffect(() => {
@@ -42,13 +59,7 @@ export function AudioOutputSelect() {
 
   if (!can) return null;
   const pick = async (id: string) => {
-    setChosen(id);
-    try {
-      localStorage.setItem(KEY, id);
-    } catch {
-      /* private window: the choice lasts until reload */
-    }
-    const ok = await io.devices.setAudioOutput(id);
+    const ok = await chooseAudioOutput(io, id);
     if (!ok) ed.toast('Could not play to that device. The sound stays on the system default.', 'error');
   };
   return (

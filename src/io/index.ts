@@ -332,6 +332,8 @@ export const createIo: CreateIo = async () => {
     devices: {
       list: (kind) => (kind === 'video-input' ? listVideoInputs() : audio.listDevices(kind)),
       setAudioOutput: (id) => audio.setOutputDevice(id),
+      setDefaultMicrophone: (id) => audio.setDefaultInput?.(id),
+      setDefaultCamera: (id) => library.live.setDefaultCamera(id),
       canChooseAudioOutput: () => audio.canChooseOutput(),
       cameraPermission: () => cameraPermission(),
       askCamera: () => library.live.askCamera(),

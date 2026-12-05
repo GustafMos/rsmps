@@ -43,7 +43,7 @@ export function generate() {
 
 // src/io/templates.ts reads the preset JSON files with Vite's import.meta.glob, which esbuild does not know. For the bundle that one line
 // is swapped for static imports of the same files (the MCP server lists the ready-made looks). Vite and Vitest keep the glob.
-const globPlugin = {
+export const globPlugin = {
   name: 'preset-glob',
   setup(b) {
     b.onLoad({ filter: /src[\\/]io[\\/]templates\.ts$/ }, (args) => {

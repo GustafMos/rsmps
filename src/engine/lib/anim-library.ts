@@ -363,16 +363,8 @@ async function defaultSource(file: string): Promise<ArrayBuffer> {
   throw failure instanceof Error ? failure : new Error('The moves could not be loaded.');
 }
 
-let source: AnimDataSource = defaultSource;
+const source: AnimDataSource = defaultSource;
 let dataFile: Promise<DataFile> | null = null;
-/** For tests and special hosts: read the data file from somewhere else. Forgets what was loaded. */
-export function setAnimDataSource(s: AnimDataSource | null): void {
-  source = s ?? defaultSource;
-  dataFile = null;
-  cache.clear();
-  done.clear();
-}
-
 function loadData(): Promise<DataFile> {
   if (!dataFile) {
     dataFile = Promise.all([source(DATA_JSON), source(DATA_BIN)]).then(([j, b]) => {

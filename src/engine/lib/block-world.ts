@@ -39,7 +39,7 @@ export const DEFAULT_LOOK: WorldLook = {
 };
 
 /** The block colors in id order (index 0 is air, unused). */
-export const lookColors = (l: WorldLook): number[][] => [[0, 0, 0, 0], l.grass, l.dirt, l.stone, l.crystal, l.built, l.bedrock, l.back];
+const lookColors = (l: WorldLook): number[][] => [[0, 0, 0, 0], l.grass, l.dirt, l.stone, l.crystal, l.built, l.bedrock, l.back];
 
 /** A small deterministic random in 0..1 for a pair of whole numbers. */
 export function hash2(seed: number, x: number, y: number): number {
@@ -137,7 +137,7 @@ export function makeWorld(seed: number, opt: WorldOptions = { caves: 0.5, crysta
 export type Edits = Record<string, number>;
 export const cellKey = (x: number, y: number): string => `${x},${y}`;
 
-export const inWorld = (b: { w: number; h: number }, x: number, y: number): boolean => x >= 0 && y >= 0 && x < b.w && y < b.h;
+const inWorld = (b: { w: number; h: number }, x: number, y: number): boolean => x >= 0 && y >= 0 && x < b.w && y < b.h;
 
 const looks = new Map<string, number[][]>();
 /** The last few pictures of the world: the same settings and number of changes are the same picture, so it is made once. */

@@ -57,6 +57,9 @@ export function MoreSheet() {
 
   return (
     <div className="rs-more" data-pane-scroll>
+      <Group title="App">
+        <Row icon="gear" label="Settings" hint="look, sound, new projects" onClick={() => ed.openDialog('settings')} />
+      </Group>
       <Group title="Projects">
         <div className="rs-more__tabs"><ProjectTabs /></div>
         <Row icon="plus" label="New project (new tab)" onClick={() => void ed.newProjectTab()} />

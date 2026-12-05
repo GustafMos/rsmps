@@ -53,7 +53,7 @@ function baseTime(b: number[], j: number): number {
 }
 
 /** Time of beat `j` of the nudged grid. */
-export function beatTime(a: BeatAnalysis, g: GridParams, j: number, regT: number): number {
+function beatTime(a: BeatAnalysis, g: GridParams, j: number, regT: number): number {
   if (regT > 0) {
     const anchor = a.beats.length ? a.beats[0] : 0;
     return anchor + j * regT + g.offset;
