@@ -4,6 +4,11 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## Unreleased
 
+## [0.74.2] - 2026-12-05
+
+### Fixed
+- **Desktop app: microphone and camera were refused.** The app's own permission check misread its address, so a microphone or camera request was turned down before Windows or macOS was asked. The Microphone node now asks for the microphone and lists your microphones.
+
 ## [0.74.1] - 2026-12-05
 
 ### Added
