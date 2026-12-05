@@ -2,7 +2,11 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
-## Unreleased
+## [0.74.6] - 2026-12-05
+
+### Fixed
+- **The stream always shows your Output, whatever node you select.** Selecting another node to preview it no longer turns the stream black. The virtual camera and the Output window also always show your Output now, not the node you are looking at.
+- **Wiring the Web Page node's Sound no longer silences everything.** As soon as the page's sound arrived, a mistake in the Web Page (and Screen Capture) sound made the whole mix go quiet. Their sound now plays, and if one sound node ever fails again, only that node goes quiet: everything else keeps playing.
 
 ## [0.74.5] - 2026-12-05
 

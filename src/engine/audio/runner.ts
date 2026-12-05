@@ -558,11 +558,19 @@ export class AudioGraphRunner {
         }
       }
 
+      let threw = false;
       if (pn.bypass) this.bypass(pn, frames);
-      else pn.kernel.process(pn.state, io);
+      else {
+        // Containment: a kernel that throws goes silent for this block; every other node keeps playing.
+        try {
+          pn.kernel.process(pn.state, io);
+        } catch {
+          threw = true;
+        }
+      }
 
       // Containment: a misbehaving kernel must not poison the whole mix.
-      let acc = 0;
+      let acc = threw ? NaN : 0;
       for (let k = 0; k < pn.outBufs.length; k++) {
         const l = pn.outBufs[k][0];
         const r = pn.outBufs[k][1];

@@ -7,8 +7,8 @@
  * "copy": a 2D canvas in the popup that the main window draws into every animation frame with drawImage (no extra latency, but it costs a
  * frame copy and needs the main window to stay visible, not minimised).
  *
- * WHAT IS SHOWN: whatever the player renders, so the playback proxy (preview scale) applies; stop playback and press Full res, or lower the
- * proxy, for the sharpest picture. Overlays of the viewer (compare, magnifier, grid) are separate elements and never appear.
+ * WHAT IS SHOWN: the active Output (the program feed), whatever the viewer shows, the same picture that goes to a stream. Without a
+ * player (tests, old hosts) it falls back to the viewer's canvas. Overlays of the viewer (compare, magnifier, grid) are separate elements and never appear.
  */
 import { createStore, type Store } from './createStore';
 
@@ -69,6 +69,12 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#ddd;font:1
 <div id="hint">F or double-click: full screen &nbsp; B: blackout &nbsp; Space: freeze &nbsp; 1 fit &nbsp; 2 fill &nbsp; 3 pixels 1:1</div></body></html>`;
 }
 
+/** What the window needs from the player: the program feed (the active Output in a canvas of its own). */
+export interface OutputHost {
+  setProgramFeed(on: boolean, who?: string): void;
+  programCanvas(): HTMLCanvasElement | null;
+}
+
 export class OutputController {
   readonly store: Store<OutputUi> = createStore<OutputUi>({ open: false, blackout: false, freeze: false, method: null, opts: loadOpts() });
   private win: Window | null = null;
@@ -78,11 +84,14 @@ export class OutputController {
   private checkTimer = 0;
   private cleanup: (() => void) | null = null;
 
-  constructor(private notify: (msg: string, kind: 'ok' | 'info' | 'error') => void) {}
+  constructor(
+    private notify: (msg: string, kind: 'ok' | 'info' | 'error') => void,
+    private host: OutputHost | null = null,
+  ) {}
 
-  /** The player's canvas in the viewer. */
+  /** The program feed (the active Output), or the player's canvas in the viewer when there is none. */
   private findCanvas(): HTMLCanvasElement | null {
-    return document.querySelector<HTMLCanvasElement>('canvas.rs-viewer__canvas');
+    return this.host?.programCanvas() ?? document.querySelector<HTMLCanvasElement>('canvas.rs-viewer__canvas');
   }
 
   isOpen(): boolean {
@@ -119,6 +128,7 @@ export class OutputController {
     this.store.set((s) => ({ ...s, open: true, blackout: false, freeze: false }));
     this.wire(w);
     this.applyOpts();
+    this.host?.setProgramFeed(true, 'window');
     this.attachSource();
     this.raf = requestAnimationFrame(this.tick);
     const onUnload = () => this.close();
@@ -133,6 +143,7 @@ export class OutputController {
     clearTimeout(this.checkTimer);
     this.cleanup?.();
     this.cleanup = null;
+    if (this.win) this.host?.setProgramFeed(false, 'window');
     const w = this.win;
     this.win = null;
     this.src = null;
