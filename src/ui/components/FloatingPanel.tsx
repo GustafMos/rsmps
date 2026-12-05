@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useOwnerDoc, useOwnerWin } from '../lib/ownerDoc';
 import { isTopOverlay, useOverlay } from '../lib/overlay';
 import { Icon } from './Icon';
 import './floating.css';
@@ -26,9 +27,9 @@ function load(id: string, session?: boolean): Partial<Rect> | null {
 }
 
 /** Keep the panel fully reachable inside the window. */
-function clampRect(r: Rect, minW: number, minH: number): Rect {
-  const W = window.innerWidth;
-  const H = window.innerHeight;
+function clampRect(r: Rect, minW: number, minH: number, win: Window = window): Rect {
+  const W = win.innerWidth;
+  const H = win.innerHeight;
   const w = Math.min(Math.max(minW, r.w), W - 8);
   const h = Math.min(Math.max(minH, r.h), H - 8);
   return { ...r, w, h, x: Math.min(Math.max(4, r.x), W - w - 4), y: Math.min(Math.max(4, r.y), H - (r.min ? 36 : h) - 4) };
@@ -68,19 +69,21 @@ export function FloatingPanel({
   /** Esc handler (defaults to onClose). */
   onEscape?: () => void;
 }) {
+  const doc = useOwnerDoc();
+  const win = useOwnerWin();
   const [rect, setRect] = useState<Rect>(() => {
     const saved = load(id, session);
     const w = compact ? defaultSize.w : saved?.w ?? defaultSize.w;
     const h = compact ? defaultSize.h : saved?.h ?? defaultSize.h;
-    let ax = window.innerWidth - w - 24;
+    let ax = win.innerWidth - w - 24;
     let ay = 64;
     if (anchor) {
       const a = anchor.getBoundingClientRect();
       ax = a.left;
       ay = a.bottom + 6;
-      if (ay + h > window.innerHeight - 8) ay = Math.max(8, a.top - h - 6);
+      if (ay + h > win.innerHeight - 8) ay = Math.max(8, a.top - h - 6);
     }
-    return clampRect({ x: saved?.x ?? ax, y: saved?.y ?? ay, w, h, min: !!saved?.min, dock: compact ? false : !!saved?.dock }, minSize.w, minSize.h);
+    return clampRect({ x: saved?.x ?? ax, y: saved?.y ?? ay, w, h, min: !!saved?.min, dock: compact ? false : !!saved?.dock }, minSize.w, minSize.h, win);
   });
   const ref = useRef<HTMLDivElement>(null);
   const token = useOverlay();
@@ -89,7 +92,7 @@ export function FloatingPanel({
 
   const update = useCallback(
     (patch: Partial<Rect>, persist = true) => {
-      const next = clampRect({ ...rectRef.current, ...patch }, minSize.w, minSize.h);
+      const next = clampRect({ ...rectRef.current, ...patch }, minSize.w, minSize.h, win);
       rectRef.current = next;
       setRect(next);
       if (persist) {
@@ -100,14 +103,14 @@ export function FloatingPanel({
         }
       }
     },
-    [id, session, minSize.w, minSize.h],
+    [id, session, minSize.w, minSize.h, win],
   );
 
   useEffect(() => {
     const onResize = () => update({}, false);
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, [update]);
+    win.addEventListener('resize', onResize);
+    return () => win.removeEventListener('resize', onResize);
+  }, [update, win]);
   useLayoutEffect(() => {
     ref.current?.focus({ preventScroll: true });
     // anchored and never moved by the user: place by the REAL height (auto-height panels), below the anchor else above, never over it
@@ -115,7 +118,7 @@ export function FloatingPanel({
       const a = anchor.getBoundingClientRect();
       const h = ref.current.getBoundingClientRect().height;
       let y = a.bottom + 6;
-      if (y + h > window.innerHeight - 8) y = a.top - h - 6 >= 8 ? a.top - h - 6 : Math.max(8, window.innerHeight - h - 8);
+      if (y + h > win.innerHeight - 8) y = a.top - h - 6 >= 8 ? a.top - h - 6 : Math.max(8, win.innerHeight - h - 8);
       update({ y }, false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -156,19 +159,19 @@ export function FloatingPanel({
       update({ x, y, w, h, dock: false }, false);
     };
     const up = () => {
-      window.removeEventListener('pointermove', mv);
-      window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', up);
+      win.removeEventListener('pointermove', mv);
+      win.removeEventListener('pointerup', up);
+      win.removeEventListener('pointercancel', up);
       if (moved) update({}); // persist only a real drag: a plain header click must not pin the position
     };
-    window.addEventListener('pointermove', mv);
-    window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', up);
+    win.addEventListener('pointermove', mv);
+    win.addEventListener('pointerup', up);
+    win.addEventListener('pointercancel', up);
   };
 
   const docked = rect.dock && !rect.min;
   const style = docked
-    ? { right: 0, top: 'var(--bar-h)', bottom: 0, width: Math.min(rect.w, window.innerWidth - 8), height: 'auto' }
+    ? { right: 0, top: 'var(--bar-h)', bottom: 0, width: Math.min(rect.w, win.innerWidth - 8), height: 'auto' }
     : { left: rect.x, top: rect.y, width: rect.w, height: rect.min || compact ? 'auto' : rect.h };
 
   return createPortal(
@@ -209,6 +212,6 @@ export function FloatingPanel({
         </>
       )}
     </div>,
-    document.body,
+    doc.body,
   );
 }

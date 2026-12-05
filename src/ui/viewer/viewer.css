@@ -259,3 +259,21 @@
 @media (pointer: coarse) {
   .rs-orbit .rs-btn { height: var(--touch, 44px); padding: 0 var(--s-3); }
 }
+
+/* Faders on the viewer: a strip along the bottom edge */
+.rs-vfaders { position: absolute; left: var(--s-2); right: var(--s-2); bottom: var(--s-2); z-index: 8; display: flex; flex-wrap: wrap; gap: var(--s-2); justify-content: center; pointer-events: none; }
+.rs-vfader { pointer-events: auto; flex: 1 1 240px; max-width: 480px; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: var(--s-1) var(--s-3); background: color-mix(in srgb, var(--bg-2) 90%, transparent); border: 1px solid var(--line-strong); border-radius: var(--r); box-shadow: var(--shadow-hard-sm); }
+.rs-vfader__top { display: flex; align-items: center; gap: var(--s-2); min-width: 0; font-size: var(--fs-xs); }
+.rs-vfader__label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim, var(--text)); }
+.rs-vfader__val { flex: none; color: var(--text); }
+.rs-vfader__x { flex: none; width: 24px; height: 24px; display: grid; place-items: center; padding: 0; background: transparent; border: 0; color: var(--text-dim, var(--text)); font-size: 18px; line-height: 1; cursor: pointer; border-radius: var(--r); }
+.rs-vfader__x:hover { background: var(--bg-3); color: var(--text); }
+.rs-vfader__range { width: 100%; height: 44px; margin: 0; touch-action: none; cursor: pointer; accent-color: var(--accent, #58c4dd); }
+.rs-vfader__range:disabled { opacity: 0.45; cursor: default; }
+.rs-vfader[data-wired] .rs-vfader__val { color: var(--yellow); }
+@media (pointer: coarse) { .rs-vfader__x { width: var(--touch, 44px); height: 32px; } }
+/* Stop Motion buttons and the orbit chip share the bottom edge: lift them above the faders */
+.rs-vfaders ~ .rs-viewer__sm { bottom: 84px; }
+@container (max-width: 640px) {
+  .rs-vfaders ~ .rs-orbit { bottom: 84px; }
+}

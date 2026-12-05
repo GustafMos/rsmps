@@ -149,9 +149,13 @@ interface Scope {
   root?: GraphDoc;
   /** Static node results seen in this evaluation (memo key, cache key): kept for the per-node fast path once the evaluation ended without errors. Shared with sub-scopes. */
   staticNew?: [string, string][];
+  /** Scopes made by `ctx.pull(input, { duration, loop })` (another project length / loop setting seen upstream), by `duration|loop`. Each such scope has its own. */
+  clocks?: Map<string, Scope>;
 }
 
 /** Node and inbound-wire maps of a graph, built once per graph object (the cache-hit path then does no O(nodes) work to start). */
+/** Documents with another project length / loop setting, by original document then `duration|loop` (`scopeClock`). */
+const clockGraphs = new WeakMap<GraphDoc, Map<string, GraphDoc>>();
 const indexMemo = new WeakMap<GraphDoc, { nodes: Map<string, NodeInstance>; inbound: Map<string, Edge[]>; feedbackIn: Map<string, Edge[]> }>();
 function graphIndex(graph: GraphDoc, registry: Registry): { nodes: Map<string, NodeInstance>; inbound: Map<string, Edge[]>; feedbackIn: Map<string, Edge[]> } {
   const hit = indexMemo.get(graph);
@@ -818,6 +822,32 @@ export class Engine {
     return made;
   }
 
+  /**
+   * The scope of this evaluation as if the project had another length / loop setting (`ctx.pull(input, { duration, loop })`): what a Repeat node
+   * wants upstream to see. Own memo (results depend on it); the derived document is cached per (document, duration, loop) so it is one object.
+   */
+  private scopeClock(scope: Scope, duration: number, loop: boolean): Scope {
+    const p = scope.graph.project;
+    const d = Math.max(1 / Math.max(1, p.fps), duration);
+    if (d === p.duration && loop === p.loop) return scope;
+    const key = `${d}|${loop}`;
+    const known = scope.clocks?.get(key);
+    if (known) return known;
+    let byClock = clockGraphs.get(scope.graph);
+    if (!byClock) clockGraphs.set(scope.graph, (byClock = new Map()));
+    let graph = byClock.get(key);
+    if (!graph) {
+      graph = { ...scope.graph, project: { ...p, duration: d, loop } };
+      byClock.set(key, graph);
+      indexMemo.set(graph, graphIndex(scope.graph, this.registry));
+    }
+    const made: Scope = { ...scope, graph, memo: new Map(), sigMemo: new Map(), fullSigMemo: new Map(), staticNew: undefined, clocks: new Map(), proxies: new Map() };
+    made.proxies.set(made.proxy, made);
+    if (!scope.clocks) scope.clocks = new Map();
+    scope.clocks.set(key, made);
+    return made;
+  }
+
   /** Texels per unit pixel for an image of this size. */
   unitFor(graph: GraphDoc, width: number, height: number, proxy: number): number {
     const p = graph.project;
@@ -1406,7 +1436,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
           const edge = edges.find((e) => e.to.port === input);
           return edge ? `${edge.from.port}:${this.structSig(edge.from.node, scope, new Set(), true)}` : '';
         },
-        pull: async (input: string, at?: { seconds?: number; wire?: number; proxy?: number; fractional?: boolean }) => {
+        pull: async (input: string, at?: { seconds?: number; wire?: number; proxy?: number; fractional?: boolean; duration?: number; loop?: boolean }) => {
           const edge = edges.filter((e) => e.to.port === input)[at?.wire ?? 0];
           if (!edge) return null;
           // No `at` = current frame. That only makes this node time-dependent when what it pulled varies with time: a static
@@ -1415,7 +1445,11 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
           const timed = at?.seconds !== undefined;
           const exact = (timed ? at!.seconds! : scope.seconds) * project.fps;
           const frame = Math.max(0, at?.fractional ? Math.round(exact * 1000) / 1000 : Math.round(exact));
-          const base = at?.proxy === undefined ? scope : this.scopeAt(scope, at.proxy);
+          let base = at?.proxy === undefined ? scope : this.scopeAt(scope, at.proxy);
+          if (at?.duration !== undefined || at?.loop !== undefined) {
+            base = this.scopeClock(base, at.duration ?? base.graph.project.duration, at.loop ?? base.graph.project.loop);
+            used.time = true;
+          }
           const sub: Scope = { ...base, frame, seconds: frame / project.fps };
           if (frame !== scope.frame) this.widenAllowance(edge.from.node, Math.abs(scope.frame - frame) + 1);
           const pulledType = defOf(this.registry, scope.nodes.get(edge.from.node))?.outputs[edge.from.port]?.type;

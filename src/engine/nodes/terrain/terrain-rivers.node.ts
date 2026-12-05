@@ -83,6 +83,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     const blur = Math.max(1, Math.round(widthCells * 0.8 * (src.size / lines.size)));
     const terrain = depth <= 0 ? src : terrainPass(ctx, {
       label: 'terrain-rivers-carve',
+      from: src,
       size: src.size,
       terrains: { src },
       textures: { field: { texture: field.texture } },

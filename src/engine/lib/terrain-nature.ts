@@ -149,6 +149,7 @@ function run(gpu: SimGpu, src: TerrainValue, o: RunOptions): SimResult {
   device.queue.submit([enc.finish()]);
   for (const buf of [uni, a, b, f, v]) gpu.releaseScratch(buf);
   const terrain: TerrainValue = { kind: 'terrain', texture: out, size: n, region: src.region };
+  if (src.place) terrain.place = src.place;
   if (o.maskNames) return { terrain, masks: { texture: maskImg.texture, names: o.maskNames } };
   gpu.recycle(maskImg);
   return { terrain };

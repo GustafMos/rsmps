@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { setPanelOpen } from '../store/panels';
 import type { AssetInfo } from '../../engine/types';
 import type { ScanPageState, ScanProgressHooks, ScanResult } from '../../io/api';
 import { Icon } from '../components/Icon';
@@ -201,7 +202,7 @@ export function ScanView() {
     if (!id) return ed.toast('No output node supports printing.', 'error');
     ed.setParam(id, 'kind', 'print');
     ed.select([id]);
-    ed.setPrefs({ rightOpen: true });
+    setPanelOpen('inspector', true);
     ed.setMode('edit');
   };
 

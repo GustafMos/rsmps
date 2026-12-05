@@ -11,7 +11,7 @@ import { wrapDeg } from './drive.node';
  * The ground is the terrain's height map, read back from the GPU once (at most 256 texels a side) and kept until the terrain changes. It is placed
  * exactly like Terrain 3D draws it, so the Land size settings must be the same numbers as in Terrain 3D (the defaults are Terrain 3D's defaults).
  */
-const GROUND_SIZE = 256;
+const GROUND_SIZE = 512;
 
 interface WalkerState extends WalkState {
   /** The ground read from the terrain, with what it was read for (terrain signature and Land size settings). */
@@ -29,16 +29,16 @@ export default defineNode({
     does: 'Moves a person around: forward and back, turning, running and jumping. With a terrain wired in, the feet follow the hills. It remembers where the person is while the game plays.',
     steps: [
       'Wire a Controller\'s Steer into Turn and Gas into Walk. For jumping and running, turn on Advanced outputs on the Controller and wire Button A into Jump and Button B into Run.',
-      'Wire Terrain from a Mountains or Hills node into this node, and wire the same terrain into a Terrain 3D node. Set Land width and Land height here to the same numbers as Width and Height in Terrain 3D.',
+      'Wire Hills or Mountains into a Place the land node, then wire that node into both Terrain 3D and this node. The person walks on exactly what Terrain 3D draws, also after you add terrain edits in front of Place the land. (A plain terrain wired straight in works too, but then Land width and height below must be typed by hand.)',
       'Wire this node\'s Motion into a 3D Character\'s Motion socket.',
       'To follow the person with a Camera, turn on Advanced outputs, then wire Position into the Camera\'s Look-at and Chase angle into its Angle around.',
       'Open the Game page and press Play. Up or W walks, left and right turn, Shift runs, Space jumps.',
     ],
-    seeAlso: ['game-controller', 'character-3d', 'terrain-3d', 'camera'],
+    seeAlso: ['game-controller', 'character-3d', 'terrain-place', 'terrain-3d', 'camera'],
   },
   keywords: ['walk', 'walker', 'person', 'character', 'run', 'jump', 'game', 'motion', 'controller', 'terrain', 'hills', 'explore', 'third person', 'platform'],
   inputs: {
-    terrain: { type: 'terrain', label: 'Terrain', hint: 'A Mountains or Hills terrain. The person walks on it and climbs its hills. Without it the ground is flat.' },
+    terrain: { type: 'terrain', label: 'Land', hint: 'Wire Place the land here (the same one that goes into Terrain 3D): the person walks on exactly the ground that is drawn, however the terrain was edited. A plain terrain also works (then set Land width and height below by hand). Without it the ground is flat.' },
   },
   outputs: {
     motion: { type: 'motion', label: 'Motion', hint: 'Where the person stands and which way they face. Wire it into a 3D Character\'s Motion socket.' },
@@ -54,11 +54,11 @@ export default defineNode({
     runSpeed: { type: 'number', default: 4.5, min: 0.1, max: 30, softMax: 10, step: 0.05, label: 'Run speed' },
     jumpHeight: { type: 'number', default: 1, min: 0, max: 10, step: 0.05, label: 'Jump height', hint: 'How high a jump goes, in scene units.' },
     turnSpeed: { type: 'number', default: 140, min: 10, max: 720, step: 1, unit: 'deg', label: 'Turn speed', hint: 'Degrees per second at full left or right.' },
-    landWidth: { type: 'number', default: 6, min: 0.5, max: 100, step: 0.05, scrubSpan: 20, label: 'Land width', group: 'Match Terrain 3D', hint: 'The same number as Width in the Terrain 3D that draws this land. The person stays inside this square.' },
-    landHeight: { type: 'number', default: 1.5, min: 0, max: 20, step: 0.01, scrubSpan: 6, label: 'Land height', group: 'Match Terrain 3D', hint: 'The same number as Height in Terrain 3D: how tall the mountains are.' },
-    landX: { type: 'number', default: 0, min: -50, max: 50, step: 0.01, label: 'Land Move X', group: 'Match Terrain 3D', advanced: true, hint: 'The same as Move X in Terrain 3D.' },
+    landWidth: { type: 'number', default: 6, min: 0.5, max: 1000, softMax: 100, step: 0.05, scrubSpan: 20, label: 'Land width', group: 'Match Terrain 3D', advanced: true, hint: 'Only used when a plain terrain (not one that went through Place the land) is wired. The same number as Width in Terrain 3D. The person stays inside this square.' },
+    landHeight: { type: 'number', default: 1.5, min: 0, max: 200, softMax: 20, advanced: true, step: 0.01, scrubSpan: 6, label: 'Land height', group: 'Match Terrain 3D', hint: 'Only used with a plain terrain. The same number as Height in Terrain 3D: how tall the mountains are.' },
+    landX: { type: 'number', default: 0, min: -500, max: 500, step: 0.01, label: 'Land Move X', group: 'Match Terrain 3D', advanced: true, hint: 'The same as Move X in Terrain 3D.' },
     landY: { type: 'number', default: 0, min: -20, max: 20, step: 0.01, label: 'Land Move Y', group: 'Match Terrain 3D', advanced: true, hint: 'The same as Move Y in Terrain 3D.' },
-    landZ: { type: 'number', default: 0, min: -50, max: 50, step: 0.01, label: 'Land Move Z', group: 'Match Terrain 3D', advanced: true, hint: 'The same as Move Z in Terrain 3D.' },
+    landZ: { type: 'number', default: 0, min: -500, max: 500, step: 0.01, label: 'Land Move Z', group: 'Match Terrain 3D', advanced: true, hint: 'The same as Move Z in Terrain 3D.' },
     startX: { type: 'number', default: 0, min: -1000, max: 1000, step: 0.1, label: 'Start left-right', group: 'Start' },
     startZ: { type: 'number', default: 0, min: -1000, max: 1000, step: 0.1, label: 'Start forward', group: 'Start', hint: 'Away from the camera is positive.' },
     startHeading: { type: 'number', default: 0, min: -360, max: 360, step: 1, unit: 'deg', label: 'Start direction', group: 'Start', hint: '0 walks away from the camera. Positive turns right.' },
@@ -75,7 +75,9 @@ export default defineNode({
     const last = ctx.lastState<WalkerState>();
     // The ground: read back once, then reused for every frame until the terrain or the Land size settings change.
     let ground: { key: string; g: Ground } | undefined = last?.state.ground;
-    const key = terr ? `${ctx.inputSignature('terrain')}|${p.landWidth}|${p.landHeight}|${p.landX}|${p.landY}|${p.landZ}` : 'flat';
+    // Placement: what Terrain 3D drew (carried on the wire), else the hand-typed Match Terrain 3D settings (old projects, plain terrains).
+    const place = terr?.place ?? { width: p.landWidth, height: p.landHeight, moveX: p.landX, moveY: p.landY, moveZ: p.landZ };
+    const key = terr ? `${ctx.inputSignature('terrain')}|${place.width}|${place.height}|${place.moveX}|${place.moveY}|${place.moveZ}` : 'flat';
     if (!ground || ground.key !== key) {
       if (!terr) ground = { key, g: FLAT_GROUND };
       else {
@@ -96,7 +98,7 @@ export default defineNode({
         const raw = await ctx.gpu.read(packed, true);
         const hs = new Float32Array(n * n);
         for (let i = 0; i < hs.length; i++) hs[i] = ((raw[i * 4] * 256 + raw[i * 4 + 1]) / 65535) * 1.9 - 0.3;
-        ground = { key, g: groundFromHeights(hs, n, { width: p.landWidth, height: p.landHeight, moveX: p.landX, moveY: p.landY, moveZ: p.landZ }) };
+        ground = { key, g: groundFromHeights(hs, n, place) };
       }
     }
     const g = ground.g;

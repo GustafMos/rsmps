@@ -17,6 +17,7 @@
  */
 
 import { ACC, BODY0, BODY_V4, CONTACT_PULL, EMPTY_SET, MAX_FLOATERS, PACK_V4, SETTLED, accumulateLevel, contactVelocity, initBodies, packColliders, pushOut, stepBodies, type BodyWorld, type ColliderSet, type FloaterSpec, type PackCounts } from './colliders';
+import { fract } from '../num';
 
 export type LiquidStart = 'pour' | 'drop' | 'dam';
 export type LiquidContainer = 'box' | 'open' | 'none';
@@ -59,7 +60,6 @@ export const MAXN = 44;
 /** No particle moves faster than this (units per second): a safety net, a pour from 2 units falls at about 6. */
 export const VMAX = 14;
 
-const fract = (x: number) => x - Math.floor(x);
 export const hash = (n: number) => fract(Math.sin(n * 127.1 + 311.7) * 43758.5453);
 
 export class LiquidWorld {

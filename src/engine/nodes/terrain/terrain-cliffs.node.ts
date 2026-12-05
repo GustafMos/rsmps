@@ -41,6 +41,7 @@ export default defineNode({
     const common = { texel: 1 / src.size, ext: 1 / regionOf(src).extent, lo: from, soft: cliffSoftness(from) };
     const terrain = terrainPass(ctx, {
       label: 'terrain-cliffs',
+      from: src,
       size: src.size,
       terrains: { src },
       reach: 2,

@@ -134,6 +134,7 @@ export function simulateSeamless(gpu: WindowGpu, input: TerrainValue, request: S
   }
   if (!acc) throw new Error('simulateSeamless: the request touches no window');
   const terrain: TerrainValue = { kind: 'terrain', texture: acc.texture, size: request.size, region: request.region };
+  if (input.place) terrain.place = input.place;
   const masks: PackedMasks | undefined = maskAcc && maskNames ? { texture: maskAcc.texture, names: maskNames } : undefined;
   return { terrain, masks };
 }

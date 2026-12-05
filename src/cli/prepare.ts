@@ -5,6 +5,7 @@ import { setParam, withEffectiveDuration } from '../engine/graph';
 import { DEFAULT_PROJECT, type GraphDoc, type NodeInstance, type ParamDef } from '../engine/types';
 import { expandInputs } from './media';
 import { parseMidiMap } from '../engine/lib/midi-map';
+import { parseFaders } from '../engine/lib/viewer-faders';
 
 /** Parse and normalise a graph document (same rules as the app's project loader, without its browser imports). */
 export function parseGraph(raw: unknown): GraphDoc {
@@ -23,6 +24,7 @@ export function parseGraph(raw: unknown): GraphDoc {
     frames: Array.isArray(doc.frames) ? doc.frames : [],
     ...(doc.media && typeof doc.media === 'object' && Array.isArray(doc.media.bins) ? { media: doc.media } : {}),
     ...(parseMidiMap(doc.midiMap)?.mappings.length ? { midiMap: parseMidiMap(doc.midiMap)! } : {}),
+    ...(parseFaders(doc.faders).length ? { faders: parseFaders(doc.faders) } : {}),
   };
 }
 

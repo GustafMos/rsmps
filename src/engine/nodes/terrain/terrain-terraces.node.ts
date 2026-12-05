@@ -31,6 +31,7 @@ export default defineNode({
     const src = ctx.in.terrain;
     const terrain = terrainPass(ctx, {
       label: 'terrain-terraces',
+      from: src,
       size: src.size,
       terrains: { src },
       uniforms: { steps: Math.max(1, p.steps as number), sharp: p.sharpness as number },

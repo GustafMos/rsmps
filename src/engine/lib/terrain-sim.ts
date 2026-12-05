@@ -333,6 +333,7 @@ function simulate(gpu: SimGpu, src: TerrainValue, uniforms: number[], plan: (ste
   device.queue.submit([enc.finish()]);
   for (const buf of [uni, a, b, f, v]) gpu.releaseScratch(buf);
   const terrain: TerrainValue = { kind: 'terrain', texture: out, size: n, region: src.region };
+  if (src.place) terrain.place = src.place;
   if (maskNames) return { terrain, masks: { texture: maskImg.texture, names: maskNames } };
   gpu.recycle(maskImg);
   return { terrain };

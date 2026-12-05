@@ -48,6 +48,7 @@ export default defineNode({
     const mask = ctx.in.mask;
     const terrain = terrainPass(ctx, {
       label: 'terrain-combine',
+      from: base,
       size: base.size,
       terrains: { a: base, b: add },
       textures: { m: mask },

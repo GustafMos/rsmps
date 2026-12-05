@@ -10,6 +10,7 @@ import { simpleCamera } from '../gen-camera';
 import type { CameraValue } from '../../types';
 import { GAS_DMAX, GAS_TMAX, type GasBurst, type GasSpec } from './sim';
 import { FLAME_COLORS, type GasLook, type GasSpark, type Rgb } from './render';
+import { clamp } from '../num';
 
 export type GasQuality = 'phone' | 'normal' | 'high';
 export const GAS_QUALITY: Record<GasQuality, { n: number; iters: number; name: string }> = {
@@ -40,7 +41,6 @@ export function gasGeo(quality: GasQuality, width: number, height: number, floor
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const rgb3 = (c: unknown): Rgb => [(c as number[])[0], (c as number[])[1], (c as number[])[2]];
-const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
 /** The camera used when none is wired: the same framing as Liquid 3D. */
 export const defaultGasCamera = (w: number, h: number): CameraValue => simpleCamera({ ortho: false, fovDeg: 30, frameSize: 0.6, x: 0.5, y: 0.5, width: w, height: h });

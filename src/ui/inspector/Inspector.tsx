@@ -47,10 +47,11 @@ import { CameraPermissionPanel } from './CameraPermissionPanel';
 import { CameraControlsPanel } from './CameraControlsPanel';
 import { FastCopyPanel } from './FastCopyPanel';
 import { RecorderPanel } from './RecorderPanel';
+import { ViewerFaderPanel } from './ViewerFaderPanel';
 import { StopMotionPanel } from './StopMotionPanel';
 import { SdfConvertPanel } from './SdfConvertPanel';
 import { CutPanel, MoveResultPanel } from './CutPanel';
-import { canCutWithShape, canMoveResult } from '../../engine/lib/boolean-setup';
+import { canCutWithShape, canGiveOwnLoop, canMoveResult } from '../../engine/lib/boolean-setup';
 import { canPutInScene, sceneOf } from '../../engine/lib/scene-setup';
 import { canPlantTrees, scatterOf } from '../../engine/lib/environment/plant-setup';
 import { landColorsOf } from '../../engine/lib/terrain-land-colors-setup';
@@ -303,6 +304,13 @@ function NodePanel({ id }: { id: string }) {
           <p className="rs-insp__hint">Adds a 3D Character and wires Body pose into it, so it copies the person on screen.</p>
         </div>
       )}
+      {node.type === 'animal-pose' && !!ed.registry.get('animal-3d') && (
+        <div className="rs-insp__sec" data-animal-pose-setup>
+          <div className="rs-caps">3D animal</div>
+          <button className="rs-btn" onClick={() => { if (ed.addAnimalSetup(id)) frameGraph(app); }}>Make a 3D animal</button>
+          <p className="rs-insp__hint">Adds a 3D Animal and wires Animal pose into it, so a 3D cat or dog copies the real animal like a puppet.</p>
+        </div>
+      )}
       {node.type === 'face-capture' && !!ed.registry.get('character-3d')?.inputs.face && (
         <div className="rs-insp__sec" data-face-capture-setup>
           <div className="rs-caps">3D character</div>
@@ -317,11 +325,28 @@ function NodePanel({ id }: { id: string }) {
       {node.type === 'camera-in' && !missing.length && <CameraControlsPanel node={node} wired={new Set(wired.keys())} />}
       {node.type === 'media-in' && <FastCopyPanel node={node} />}
       {isLivePictureType(node.type) && !missing.length && <LiveRecordPanel fullId={fullId} />}
+      {node.type === 'transition' && <ViewerFaderPanel id={id} param="progress" what="the fade" />}
+      {node.type === 'switch' && (
+        <div className="rs-insp__sec" data-fade-setup>
+          <div className="rs-caps">Fade between pictures</div>
+          <button className="rs-btn" onClick={() => ed.fadeBetweenSources(id)}>Fade between sources with a fader</button>
+          <p className="rs-insp__hint">Adds a Morph / Transition that fades from the first picture to the second, wires it where this Switch sent its picture, and puts a fader for it on the viewer. This Switch stays, no longer wired to anything.</p>
+        </div>
+      )}
       {node.type === 'recorder' && <RecorderPanel fullId={fullId} params={node.params} />}
       {node.type === 'stop-motion' && <StopMotionPanel id={id} params={node.params} />}
       {node.type === 'sdf-3d' && <SdfConvertPanel id={id} />}
       {canCutWithShape(node) && <CutPanel id={id} three={node.type === 'object-3d'} />}
       {canMoveResult(node) && <MoveResultPanel id={id} />}
+      {canGiveOwnLoop(ed.registry, node) && (
+        <div className="rs-insp__sec" data-own-loop-panel>
+          <div className="rs-caps">Own loop</div>
+          <button className="rs-btn" data-give-own-loop title="Adds a Repeat node after this one, wired for you." onClick={() => ed.giveOwnLoop(id)}>
+            Give it its own loop
+          </button>
+          <p className="rs-insp__hint">Adds a Repeat after this, so it loops at its own length and speed instead of the project's.</p>
+        </div>
+      )}
       {canAddCape(node) && !!ed.registry.get('cape') && (
         <div className="rs-insp__sec" data-cape-panel>
           <div className="rs-caps">Cape</div>

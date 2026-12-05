@@ -32,6 +32,18 @@ const smoke = flag('smoke-test') || smokePhone || smokeAddons;
 // A dev server URL is honoured only when running unpackaged (npm run desktop:dev).
 const devUrl = !app.isPackaged ? (option('dev-url') ?? process.env.RSMPS_DEV_URL) : undefined;
 const appOrigin = devUrl ? new URL(devUrl).origin : ORIGIN;
+/**
+ * The origin of an address as "scheme://host". Node's URL gives "null" as the origin of a non-web scheme like app://rsmps, which made
+ * every check against appOrigin fail: microphone and camera requests from the app's own page were refused before Windows was asked.
+ */
+function originOf(raw) {
+  try {
+    const u = new URL(raw);
+    return u.origin && u.origin !== 'null' ? u.origin : `${u.protocol}//${u.host}`;
+  } catch {
+    return '';
+  }
+}
 
 // Chromium switches. Windows (D3D12) and macOS (Metal) need none: WebGPU ships enabled in Chromium.
 // Linux: WebGPU runs on Vulkan, which Chromium keeps behind flags on many setups, so enable it explicitly.
@@ -620,15 +632,10 @@ function installSessionPolicies(ses) {
   // Camera + microphone ("media") and MIDI for the app's own origin only. Everything else is denied.
   const allowed = new Set(['media', 'midi', 'display-capture']);
   ses.setPermissionRequestHandler((wc, permission, callback, details) => {
-    let origin = '';
-    try {
-      origin = new URL(details.requestingUrl).origin;
-    } catch {
-      /* leave empty */
-    }
+    const origin = originOf(details.requestingUrl);
     callback(allowed.has(permission) && origin === appOrigin && wc === win?.webContents);
   });
-  ses.setPermissionCheckHandler((_wc, permission, requestingOrigin) => allowed.has(permission) && requestingOrigin === appOrigin);
+  ses.setPermissionCheckHandler((_wc, permission, requestingOrigin) => allowed.has(permission) && (requestingOrigin === appOrigin || originOf(requestingOrigin) === appOrigin));
   ses.setDevicePermissionHandler(() => false);
   // Screen Capture: getDisplayMedia is answered with the one source the page chose in its own picker (capture/choose), and only
   // for the app's main window. With no choice pending the request is refused, so nothing can start a capture silently.
@@ -685,17 +692,20 @@ app.on('web-contents-created', (_e, contents) => {
     if (frameName === 'rsmps-output' && (url === 'about:blank' || url === '') && contents === win?.webContents) {
       return { action: 'allow', overrideBrowserWindowOptions: outputWindowOptions(String(features ?? '')) };
     }
+    // A side panel popped out of the main window (Media, Inspector or Outputs): the app's own blank popup, opened by the main window only.
+    if (/^rsmps-panel-(media|inspector|outputs)$/.test(String(frameName)) && (url === 'about:blank' || url === '') && contents === win?.webContents) {
+      return { action: 'allow', overrideBrowserWindowOptions: panelWindowOptions(frameName, String(features ?? '')) };
+    }
     openExternalSafe(url);
     return { action: 'deny' };
   });
+  contents.on('did-create-window', (child, details) => {
+    if (!/^rsmps-panel-/.test(String(details.frameName))) return;
+    panelWindows.add(child);
+    child.on('closed', () => panelWindows.delete(child));
+  });
   contents.on('will-navigate', (e, url) => {
-    let origin = '';
-    try {
-      origin = new URL(url).origin;
-    } catch {
-      /* fall through: blocked */
-    }
-    if (origin === appOrigin) return; // reloads
+    if (originOf(url) === appOrigin) return; // reloads
     e.preventDefault();
     openExternalSafe(url);
   });
@@ -724,6 +734,48 @@ function outputWindowOptions(features) {
     title: 'RSMPS Output',
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
   };
+}
+
+/** Pop-out panel windows that are open; they close with the main window. */
+const panelWindows = new Set();
+const PANEL_TITLES = { media: 'Media', inspector: 'Inspector', outputs: 'Outputs' };
+
+/** An ordinary resizable window for a popped-out panel. Size and place come from the features string (`width=..,left=..`) when given. */
+function panelWindowOptions(frameName, features) {
+  const num = (k) => {
+    const m = new RegExp(`(?:^|,)\\s*${k}=(-?\\d+)`).exec(features);
+    return m ? Number(m[1]) : undefined;
+  };
+  const w = Math.max(240, Math.min(2400, num('width') ?? 380));
+  const h = Math.max(160, Math.min(2000, num('height') ?? 640));
+  const opts = {
+    width: w,
+    height: h,
+    minWidth: 240,
+    minHeight: 160,
+    autoHideMenuBar: true,
+    backgroundColor: '#0d0f14',
+    title: `RSMPS – ${PANEL_TITLES[frameName.replace('rsmps-panel-', '')] ?? 'Panel'}`,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
+  };
+  let x = num('left');
+  let y = num('top');
+  if (x === undefined || y === undefined) {
+    // beside the main window, on its display
+    const b = win && !win.isDestroyed() ? win.getBounds() : screen.getPrimaryDisplay().workArea;
+    x = b.x + Math.max(40, b.width - w - 60);
+    y = b.y + 90;
+  }
+  // only where a display shows it (a remembered spot on a screen that has gone must not hide the panel)
+  const seen = screen.getAllDisplays().some((d) => {
+    const a = d.workArea;
+    return x + 80 > a.x && x < a.x + a.width - 80 && y + 40 > a.y && y < a.y + a.height - 40;
+  });
+  if (seen) {
+    opts.x = x;
+    opts.y = y;
+  }
+  return opts;
 }
 
 const statePath = () => join(app.getPath('userData'), 'window-state.json');
@@ -800,6 +852,7 @@ function createWindow() {
   });
   win.on('closed', () => {
     win = null;
+    for (const w of [...panelWindows]) if (!w.isDestroyed()) w.close();
   });
   if (!smoke) trackState(win);
   void win.loadURL(devUrl ?? `${ORIGIN}/index.html`);

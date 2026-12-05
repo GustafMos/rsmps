@@ -62,7 +62,7 @@ export interface PackedGame {
 
 /** The graph without what only the editor uses (media bins, MIDI bindings), so game.json stays small and private. */
 export function playGraph(graph: GraphDoc): GraphDoc {
-  const { media: _media, midiMap: _midi, ...rest } = graph;
+  const { media: _media, midiMap: _midi, faders: _faders, ...rest } = graph;
   return rest as GraphDoc;
 }
 

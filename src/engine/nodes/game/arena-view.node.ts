@@ -1,6 +1,7 @@
 import { defineNode } from '../../define';
 import { capDt } from '../../lib/horde';
 import type { CrowdValue } from '../../types';
+import { clamp } from '../../lib/num';
 
 interface ViewState {
   px: number;
@@ -16,7 +17,6 @@ const CELL = 2; // world steps per grid cell
 const SLOTS = 8; // things kept per cell
 const TRAIL_MAX = 14;
 const FX_W = 64;
-const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 
 /**
  * Draw Arena: the whole top-down picture, centred on the hero: a dark glowing ground, the enemies, gems, the weapon and the hero.

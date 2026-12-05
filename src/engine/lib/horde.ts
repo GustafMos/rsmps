@@ -1,4 +1,5 @@
 import type { CrowdValue } from '../types';
+import { clamp } from './num';
 
 /**
  * The top-down survival game ("Last Light"): pure steps for Walker, Horde, Auto Attack, Health, Gem Drops and the Game Timer.
@@ -8,7 +9,6 @@ import type { CrowdValue } from '../types';
 
 const MAX_DT = 0.05;
 export const capDt = (seconds: number): number => Math.max(0, Math.min(MAX_DT, Number.isFinite(seconds) ? seconds : 0));
-const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 
 /* ----------------------------------------------------------------------- */
 /* Crowd value                                                              */

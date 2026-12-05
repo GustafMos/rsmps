@@ -133,6 +133,8 @@ export interface TerrainPassOptions {
   terrains?: Record<string, TerrainValue>;
   /** Neighbourhood modifiers: how many texels (at the size being made) the pass reads around a texel. A remake then makes the input over a window grown by it and crops. */
   reach?: number | ((size: number, region: TerrainRegion) => number);
+  /** The terrain this one is made from: its `place` (where Terrain 3D's Land output drew it) is kept. Default: the first of `terrains`. */
+  from?: TerrainValue;
 }
 
 /**
@@ -148,6 +150,8 @@ export function terrainPass(ctx: Ctx, o: TerrainPassOptions): TerrainValue {
   const own = o.region ?? (o.terrains ? regionOf(Object.values(o.terrains)[0]) : DEFAULT_REGION);
   const terrain = makePass(gpu, o, own, own, o.size, true);
   terrain.region = own;
+  const place = (o.from ?? (o.terrains ? Object.values(o.terrains)[0] : undefined))?.place;
+  if (place) terrain.place = place;
   terrain.remake = (region, size) => {
     const t = makeOver(gpu, o, own, region, size);
     t.region = region;
@@ -237,6 +241,7 @@ export function resampleTerrain(ctx: Ctx, t: TerrainValue, size: number): Terrai
   if (t.size === size) return t;
   return terrainPass(ctx, {
     label: 'terrain-resample',
+    from: t,
     size,
     terrains: { src: t },
     wgsl: 'fn height(uv: vec2f, px: vec2f) -> f32 { return th(textureSampleLevel(src, smp, uv, 0.0)); }',
@@ -338,6 +343,7 @@ export function blurTerrain(ctx: Ctx, t: TerrainValue, radius: number): TerrainV
     const prev = out;
     out = terrainPass(ctx, {
       label: 'terrain-blur',
+      from: t,
       size: t.size,
       terrains: { src: prev },
       reach: (size, region) => Math.ceil(2 * px(size, region)) + 1,
