@@ -20,6 +20,7 @@ import type {
   ImageValue,
   MaskValue,
   MaterialValue,
+  SkyValue,
   ModelValue,
   MotionValue,
   SdfValue,
@@ -239,6 +240,11 @@ function texturesOf(v: unknown): GPUTexture[] {
 function valueSig(v: Value | Value[] | null, sourceKey: string): string {
   if (v === null) return 'null';
   if (!Array.isArray(v) && (v as { kind?: string }).kind === 'material') return `m:${sourceKey}`;
+  // a sky is its picture's name plus two plain numbers (the GPU texture and the harmonics follow from the name)
+  if (!Array.isArray(v) && (v as { kind?: string }).kind === 'sky') {
+    const k = v as SkyValue;
+    return `k:${k.key}|${k.strength}|${k.turn}`;
+  }
   // a model with a picture on a part: the picture changes (a video) without the numbers changing, so the producing node's key is the identity
   // (likewise a part whose mesh is rewritten every frame, `liveKey`: its numbers are not worth hashing, and the producing node's key changes whenever they do)
   if (!Array.isArray(v) && (v as { kind?: string }).kind === 'model' && (v as ModelValue).parts.some((q) => q.material?.maps.colorMap || q.mesh.liveKey)) return `md:${sourceKey}`;

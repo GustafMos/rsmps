@@ -1,0 +1,47 @@
+import { expect, it } from 'vitest';
+import { createGraph } from '../../graph';
+import { harness } from '../../testing';
+import type { Edge, GraphDoc, ImageValue, NodeInstance } from '../../types';
+import scene from './scene-3d.node';
+
+const T = { timeout: 180_000 };
+let shared: ReturnType<typeof harness> | null = null;
+const H = () => (shared ??= harness());
+const base = createGraph('t');
+const proj = { ...base.project, width: 120, height: 120, loop: false };
+const node = (id: string, type: string, params: Record<string, unknown> = {}): NodeInstance => ({ id, type, x: 0, y: 0, params });
+const wire = (n: number, from: string, fp: string, to: string, tp: string): Edge => ({ id: `e${n}`, from: { node: from, port: fp }, to: { node: to, port: tp } });
+
+// a big floor, a cube floating above it, the sun straight above (a little tilted) and a camera looking down at the floor
+const floor = node('f', 'object-3d', { shape: 'plane', objectScale: 4, rotX: 0, colorMode: 'override', baseColor: [1, 1, 1, 1], posY: -1 });
+const cube = node('c', 'object-3d', { shape: 'cube', objectScale: 0.6, posY: 0.2, colorMode: 'override', baseColor: [1, 1, 1, 1] });
+const cam = node('k', 'camera', { rig: 'orbit', projection: 'orthographic', orthoSize: 6, elevation: 89, azimuth: 0, distance: 10, targetY: -1 });
+const doc = (sceneParams: Record<string, unknown>): GraphDoc => ({
+  ...base,
+  project: proj,
+  nodes: [floor, cube, cam, node('s', 'scene-3d', { lightElevation: 50, lightAzimuth: 90, ambient: 0.2, ...sceneParams })],
+  edges: [wire(1, 'f', 'model', 's', 'models'), wire(2, 'c', 'model', 's', 'models'), wire(3, 'k', 'camera', 's', 'camera')],
+});
+async function px(g: GraphDoc) {
+  const t = await H();
+  return t.pixels((await t.evalGraph(g, 's', { port: 'image' })) as ImageValue);
+}
+
+it('Shadows is an off-by-default switch with a softness next to it', () => {
+  expect(scene.params.shadows).toMatchObject({ type: 'bool', default: false });
+  expect(scene.params.shadowSoftness).toMatchObject({ advanced: true });
+});
+
+it('with Shadows on, a cube above the floor darkens the floor under it; with Shadows off it does not', async () => {
+  const off = await px(doc({ shadows: false }));
+  const on = await px(doc({ shadows: true }));
+  const lum = (p: { at: (x: number, y: number) => number[] }, x: number, y: number) => p.at(x, y)[0] + p.at(x, y)[1] + p.at(x, y)[2];
+  // far corner of the floor stays lit either way
+  const corner = lum(on, 10, 10);
+  expect(corner).toBeGreaterThan(300);
+  expect(Math.abs(lum(off, 10, 10) - corner)).toBeLessThan(15);
+  expect(on.at(10, 10)[3]).toBe(255);
+  // the sun is low on one side, so the shadow lands beside the cube, on the floor (not hidden under it)
+  expect(lum(off, 39, 62)).toBeGreaterThan(300);
+  expect(lum(on, 39, 62)).toBeLessThan(lum(off, 39, 62) * 0.6);
+}, T.timeout);

@@ -25,6 +25,7 @@ import { PointsOverlay } from './PointsOverlay';
 import { XformGizmo } from './XformGizmo';
 import { ModelerObjectChip, ModelerOverlay } from './ModelerOverlay';
 import { useModelerMode } from './modelerUi';
+import { SculptOverlay } from './SculptOverlay';
 import { KeyOp2D } from './KeyOp2D';
 import { WalkDriver } from './WalkDriver';
 import { GameDriver } from './GameDriver';
@@ -319,6 +320,10 @@ export function Viewer() {
   const modelerEditRef = useRef(false);
   const modelerEdit = showGizmo && !!modelerId && modelerMode === 'edit' && !paint && !pointsNode && !aiMask;
   modelerEditRef.current = modelerEdit;
+  // Sculpt 3D: dragging on the picture shapes the clay, while the node is the only one selected and its picture is the one in the viewer
+  const sculptNode = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && n.type === 'sculpt-3d' && !n.bypass) : undefined));
+  const sculptId = sculptNode && viewedNode && viewedNode.id === sculptNode.id && !paint && !pointsNode && !aiMask && !walkingId && !!imageSize ? sculptNode.id : null;
+  const sculptDef = sculptNode ? io.registry.get(sculptNode.type) : undefined;
   const emptyMsg = !hasNodes
     ? 'The graph is empty. Add nodes with Shift+A in the graph below.'
     : !viewedNode
@@ -505,9 +510,10 @@ export function Viewer() {
       {pointsNode && <PointsOverlay key={pointsNode.id} nodeId={pointsNode.id} stage={stage} />}
       {paint && <PaintOverlay nodeId={paint.id} stage={stage} />}
       {aiMask && <AiMaskOverlay key={aiMask.id} nodeId={aiMask.id} stage={stage} />}
+      {sculptId && sculptDef && <SculptOverlay key={sculptId} nodeId={sculptId} def={sculptDef} stage={stage} width={iw} height={ih} />}
       {modelerEdit && modelerId && gizmoDef && <ModelerOverlay key={modelerId} nodeId={modelerId} def={gizmoDef} stage={stage} width={iw} height={ih} />}
       {showGizmo && !!modelerId && modelerMode === 'object' && !paint && !pointsNode && !aiMask && <ModelerObjectChip nodeId={modelerId} />}
-      {showGizmo && gizmoId && gizmoDef && !paint && !pointsNode && !aiMask && !modelerEdit && <XformGizmo key={gizmoId} nodeId={gizmoId} def={gizmoDef} stage={stage} width={iw} height={ih} />}
+      {showGizmo && gizmoId && gizmoDef && !paint && !pointsNode && !aiMask && !modelerEdit && !sculptId && <XformGizmo key={gizmoId} nodeId={gizmoId} def={gizmoDef} stage={stage} width={iw} height={ih} />}
       {keys2d && keys2dDef && !paint && !pointsNode && !aiMask && <KeyOp2D key={keys2d.id} nodeId={keys2d.id} def={keys2dDef} stage={stage} width={iw} height={ih} />}
       <WalkDriver />
       <GameDriver />

@@ -45,6 +45,7 @@
 .rs-wire--track { stroke: var(--sock-track); }
 .rs-wire--ragdoll { stroke: var(--sock-ragdoll); }
 .rs-wire--path { stroke: var(--sock-path); }
+.rs-wire--sky { stroke: var(--sock-sky); }
 /* a wire between two different socket types blends from the output colour to the input colour (gradient set inline) */
 .rs-wire--mix { stroke: var(--wire-mix); }
 .rs-wire.is-insert { stroke: var(--select); stroke-width: 4; opacity: 1; }

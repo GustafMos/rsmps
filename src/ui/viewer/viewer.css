@@ -206,3 +206,29 @@
   .rs-mdl__slider { min-height: calc(var(--touch, 44px) + 4px); }
   .rs-mdl__slider input[type='range'] { height: 32px; }
 }
+
+/* Sculpt 3D: dragging on the picture shapes the clay (SculptOverlay.tsx). The pad catches one-finger drags; the bars sit above it. */
+.rs-scl { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+.rs-scl__pad { position: absolute; inset: 0; pointer-events: auto; touch-action: none; cursor: crosshair; }
+.rs-scl[data-mode='view'] .rs-scl__pad { cursor: grab; }
+.rs-scl.is-busy .rs-scl__pad { cursor: grabbing; }
+.rs-scl__svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.rs-scl__ring-under { fill: none; stroke: #000; stroke-width: 3.5; opacity: 0.45; }
+.rs-scl__ring { fill: rgba(255, 196, 0, 0.08); stroke: var(--yellow, #ffc400); stroke-width: 1.8; }
+.rs-scl__ring.is-down { fill: rgba(255, 196, 0, 0.18); }
+.rs-scl__dot { fill: #fff; stroke: #000; stroke-width: 1; }
+.rs-scl__head { position: absolute; left: var(--s-2); display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: calc(100% - 2 * var(--s-2)); pointer-events: none; }
+.rs-scl__head { top: var(--s-2); }
+
+.rs-scl__head > .rs-viewer__chip { position: static; }
+.rs-scl__bar { pointer-events: auto; gap: 2px; padding: 2px; height: auto; flex-wrap: wrap; white-space: nowrap; max-width: 100%; align-items: center; }
+.rs-scl__bar .rs-btn { height: 28px; padding: 0 var(--s-2); flex: none; }
+.rs-scl__grp { display: flex; gap: 2px; flex: none; }
+.rs-scl__brush { height: 28px; max-width: 150px; background: var(--panel-2, #1b1b1b); color: var(--text); border: 1px solid var(--border, #333); border-radius: 6px; padding: 0 var(--s-2); }
+.rs-scl__hint { height: auto; min-height: 28px; padding: 4px var(--s-3); white-space: normal; line-height: 1.35; pointer-events: none; color: var(--text); max-width: 100%; }
+.rs-center[data-over][data-nodes='on'] .rs-scl { z-index: 1; }
+.rs-center[data-over][data-nodes='on'] .rs-scl .rs-viewer__chip { display: none; }
+@media (pointer: coarse) {
+  .rs-scl__bar .rs-btn { height: var(--touch, 44px); min-width: var(--touch, 44px); padding: 0 var(--s-3); }
+  .rs-scl__brush { height: var(--touch, 44px); }
+}

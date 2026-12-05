@@ -111,6 +111,7 @@
 .rs-sock--track { --sc: var(--sock-track); }
 .rs-sock--ragdoll { --sc: var(--sock-ragdoll); }
 .rs-sock--path { --sc: var(--sock-path); }
+.rs-sock--sky { --sc: var(--sock-sky); }
 .rs-sock[data-dim] { opacity: 0.18; filter: grayscale(1); pointer-events: auto; }
 .rs-sock[data-ok] { transform: scale(1.5); box-shadow: 0 0 0 2px var(--select); }
 .rs-sock[data-bad] { box-shadow: 0 0 0 2px var(--danger); }

@@ -71,3 +71,21 @@ describe('every big node has a short main list', () => {
     });
   }
 });
+
+describe('settings that visibly change the picture by default stay findable', () => {
+  // The owner found Pixel Reveal's 6% Margin (it shrank the picture) hidden behind Advanced settings. A hidden setting must have a
+  // neutral default, or be in the main list when its default visibly changes the result.
+  it('Pixel Reveal: no margin by default, mosaic and crosshatch in the main list, old projects keep 6%', () => {
+    const r = new Registry();
+    registerBuiltins(r);
+    const p = r.get('pixel-reveal')!.params as Record<string, ParamDef>;
+    expect((p.margin as { default: number }).default).toBe(0);
+    expect((p.margin as { absent?: unknown }).absent).toBe(6);
+    for (const k of ['margin', 'mosaic', 'texture']) expect(isAdvancedParam(p[k])).toBe(false);
+  });
+  it('timed Transition shows its edge color', () => {
+    const r = new Registry();
+    registerBuiltins(r);
+    expect(isAdvancedParam((r.get('transition-auto')!.params as Record<string, ParamDef>).edgeColor)).toBe(false);
+  });
+});
