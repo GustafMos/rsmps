@@ -63,6 +63,16 @@ does not fit), the assistant is told every problem at once and fixes it before g
 
 You can also ask it to save a `.rsmps.json` file on your computer; open it with **Open** in the app.
 
+## Games
+
+Ask for a game ("make a small kart game with a Play button") and the assistant builds it as a game: the link opens
+a game tab with a **Play** button instead of a plain graph. The ready-made games show up in the list of looks.
+
+## Settings you do not see at first
+
+Some effects hide their finer settings until you tick **Advanced settings** on the node. If the assistant changes
+one of them, it ticks that box for you, so you can see exactly what was changed.
+
 ## What the assistant can do
 
 | Tool | What it is for |
@@ -93,3 +103,13 @@ If you run the app yourself (`npm run dev`), use `--app-url http://localhost:517
 transport, in stateless mode: every request is independent, so you can put several copies behind a load balancer.
 Use `--host 0.0.0.0` to listen on all addresses. It never writes files (`save_to` is ignored) and has no
 sign-in of its own: put it behind your own HTTPS proxy and access control before exposing it to the internet.
+
+## For people who add things to the app
+
+The server keeps up by itself. A test (`src/mcp/coverage.test.ts`) runs every node and every template through the
+assistant's tools, so:
+
+- New nodes and templates appear automatically. If one cannot be described, built or shared, the test fails.
+- A new wire type or media kind needs one line of plain words in `src/mcp/tools.ts` (`SOCKET_WORDS` or
+  `ACCEPT_WORDS`), or the type check fails.
+- A new setting type must be handled in `checkParam` and `describeParam`, or the type check fails.

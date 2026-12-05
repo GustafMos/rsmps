@@ -2,7 +2,8 @@ import { defineNode } from '../../define';
 import { simpleCamera } from '../../lib/gen-camera';
 import { applyCameraLight } from '../../lib/gen-3d';
 import { renderLiquid, LIQUID_LOOKS, type LiquidLook, type Rgb } from '../../lib/liquid/render';
-import { getLiquidRun, type LiquidContainer, type LiquidSpec, type LiquidStart } from '../../lib/liquid/sim';
+import { CPU_MAX_PARTICLES, canRunLiquidOnGpu, liquidGpuStatus, makeLiquidGpuRun } from '../../lib/liquid/gpu-sim';
+import { getLiquidRun, type LiquidContainer, type LiquidRunLike, type LiquidSpec, type LiquidStart } from '../../lib/liquid/sim';
 import type { CameraValue } from '../../types';
 
 /**
@@ -24,9 +25,8 @@ const FEEL: Record<Exclude<Look, 'custom'>, { visc: number; cohesion: number }> 
   lava: { visc: 0.65, cohesion: 0.2 },
   milk: { visc: 0.05, cohesion: 0.1 },
 };
-const COUNT = { phone: 1500, normal: 4000, high: 8000 } as const;
+const COUNT = { phone: 1500, normal: 4000, high: 8000, veryHigh: 30000, ultra: 100000 } as const;
 type Quality = keyof typeof COUNT;
-const QUALITY_NAMES: Record<Quality, string> = { phone: '1.5k', normal: '4k', high: '8k' };
 
 const isCustom = (p: Record<string, unknown>) => p.look === 'custom';
 const isBox = (p: Record<string, unknown>) => p.container === 'box';
@@ -40,11 +40,11 @@ export default defineNode({
   description:
     'A small 3D liquid that pours, splashes and settles: water, honey, slime, lava or milk, drawn as one smooth glossy surface. Add it and water pours from above into an invisible box standing on the floor. Pick a Look, or choose a different Start (drop a blob, dam break). Seen through the same Camera as 3D Objects, so it lines up with them in a Stack. It starts again from the start every loop.',
   guide: {
-    does: 'A real liquid simulation in 3D: it pours, splashes and settles into a pool, and looks like glossy water (or honey, slime, lava, milk). It shows water pouring as soon as you add it, with nothing wired.',
+    does: 'A real liquid simulation in 3D, calculated on the graphics card: it pours, splashes and settles into a pool, and looks like glossy water (or honey, slime, lava, milk). It shows water pouring as soon as you add it, with nothing wired.',
     steps: [
       'Add it. Water already pours from above into an invisible box that stands on the floor (y = -1, where a default 3D Object stands).',
       'Pick a Look: Water, Honey, Slime, Lava or Milk. Pick a Start: Pour from above, Drop a blob, or Dam break (a block of liquid let go at one side).',
-      'Amount is how much liquid there is. Container sets what holds it: a box (with a width and depth), just the open floor, or nothing. Quality sets how many particles it uses: Phone-friendly is light enough to play in real time.',
+      'Amount is how much liquid there is. Container sets what holds it: a box (with a width and depth), just the open floor, or nothing. Quality sets how many particles it uses: Phone-friendly is light enough to play in real time, Very high and Ultra are very smooth. Calculate on chooses the graphics card (fast, the default) or the processor (slower, works everywhere).',
       'To see it from another angle, wire a Camera into Camera. To layer it with 3D Objects or a Water Surface, put them in a Stack and give them the same Camera. Wire a 360 sky picture into Sky picture to change what it reflects.',
       'A liquid cannot loop: with Loop on it starts again from the start every loop (just like Physics). Start at delays the pour to a later second.',
     ],
@@ -104,11 +104,24 @@ export default defineNode({
       default: 'phone',
       label: 'Quality',
       group: 'Quality',
-      hint: 'How many particles the liquid has. Phone-friendly (about 1,500) plays in real time on a phone. Normal (about 4,000) and High (about 8,000) look smoother and finer but are slower to calculate.',
+      hint: 'How many particles the liquid has. Phone-friendly (about 1,500) plays in real time on a phone. Normal (about 4,000) and High (about 8,000) look smoother and finer but are slower to calculate. Very high (about 30,000) and Ultra (about 100,000) are very smooth but need the graphics card: on the processor they use 8,000.',
       options: [
         { value: 'phone', label: 'Phone-friendly' },
         { value: 'normal', label: 'Normal' },
         { value: 'high', label: 'High' },
+        { value: 'veryHigh', label: 'Very high' },
+        { value: 'ultra', label: 'Ultra' },
+      ],
+    },
+    device: {
+      type: 'enum',
+      default: 'gpu',
+      label: 'Calculate on',
+      group: 'Quality',
+      hint: 'Where the liquid is worked out. The graphics card is much faster and is needed for Very high and Ultra. If the graphics card cannot do it, the processor is used automatically, which is slower and uses at most about 8,000 particles. The picture looks the same either way.',
+      options: [
+        { value: 'gpu', label: 'Graphics card (fast)' },
+        { value: 'cpu', label: 'Processor (slower, works everywhere)' },
       ],
     },
     color: { type: 'color', default: [0.3, 0.7, 0.92, 1], label: 'Color', group: 'Custom look', hint: 'The color of the liquid.', visibleIf: isCustom },
@@ -120,7 +133,14 @@ export default defineNode({
     lightFromCamera: { type: 'bool', default: true, label: 'Light from camera', advanced: true, group: 'Lighting', hint: 'When the wired camera knows the light of the room (the World AR Camera), use it instead of the light above.' },
     ambient: { type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Ambient light', advanced: true, group: 'Lighting', visibleIf: () => false },
   },
-  summary: (p) => `${LOOK_NAMES[p.look as Look] ?? 'Water'} · ${QUALITY_NAMES[p.quality as Quality] ?? '1.5k'} particles`,
+  summary: (p) => {
+    const q = (COUNT[p.quality as Quality] ? p.quality : 'phone') as Quality;
+    const gpu = p.device !== 'cpu' && !liquidGpuStatus.unavailable;
+    const count = gpu ? COUNT[q] : Math.min(COUNT[q], CPU_MAX_PARTICLES);
+    const k = `${count / 1000}k`;
+    const where = p.device === 'cpu' ? 'processor' : liquidGpuStatus.unavailable ? 'processor (graphics card not available)' : 'graphics card';
+    return `${LOOK_NAMES[p.look as Look] ?? 'Water'} · ${k} particles · ${where}`;
+  },
   async render(ctx) {
     const p = applyCameraLight(ctx.params as typeof ctx.params & { ambient: number }, ctx.in.camera);
     const size = ctx.in.size ?? ctx.canvas;
@@ -150,8 +170,13 @@ export default defineNode({
     }
 
     const r3 = (n: number) => Math.round(n * 1000) / 1000;
+    // graphics card or processor: the card is the default; when it cannot run this many particles the processor takes over (capped)
+    const wantGpu = p.device !== 'cpu';
+    const gpuCount = COUNT[key];
+    const useGpu = wantGpu && !liquidGpuStatus.unavailable && canRunLiquidOnGpu(ctx.gpu, gpuCount);
     const spec: LiquidSpec = {
-      count: COUNT[key],
+      device: useGpu ? 'gpu' : 'cpu',
+      count: useGpu ? gpuCount : Math.min(gpuCount, CPU_MAX_PARTICLES),
       start: p.start as LiquidStart,
       volume: r3(2.4 * (p.amount as number)),
       pour: [r3(p.pourX as number), r3(p.pourZ as number)],
@@ -170,14 +195,42 @@ export default defineNode({
     const total = Math.max(1, Math.round(ctx.time.duration * fps));
     const frame = ctx.time.loop ? ((ctx.time.frame % total) + total) % total : ctx.time.frame;
     const k = Math.max(0, frame - Math.round((p.startAt as number) * fps));
-    const run = getLiquidRun(spec);
-    await run.ensure(k);
+    let run: LiquidRunLike | null = null;
+    if (spec.device === 'gpu') {
+      try {
+        run = getLiquidRun(spec, () => {
+          const r = makeLiquidGpuRun(spec, ctx.gpu);
+          if (!r) throw new Error('liquid: graphics card run not available');
+          return r;
+        }, ctx.gpu.device);
+      } catch {
+        liquidGpuStatus.unavailable = true;
+        run = null;
+      }
+    }
+    if (!run) {
+      spec.device = 'cpu';
+      spec.count = Math.min(spec.count, CPU_MAX_PARTICLES);
+      run = getLiquidRun(spec);
+    }
+    let positions: Float32Array;
+    try {
+      positions = await run.get(k);
+    } catch (e) {
+      if (spec.device !== 'gpu') throw e;
+      // the graphics card failed mid-run (for example it was reset): carry on with the processor
+      liquidGpuStatus.unavailable = true;
+      spec.device = 'cpu';
+      spec.count = Math.min(spec.count, CPU_MAX_PARTICLES);
+      run = getLiquidRun(spec);
+      positions = await run.get(k);
+    }
 
     const cam: CameraValue = ctx.in.camera ?? simpleCamera({ ortho: false, fovDeg: 30, frameSize: 0.6, x: 0.5, y: 0.5, width: size.width, height: size.height });
     const az = ((p.lightAzimuth as number) * Math.PI) / 180;
     const el = ((p.lightElevation as number) * Math.PI) / 180;
     const { image, depth } = renderLiquid(ctx.gpu, {
-      positions: run.at(k),
+      positions,
       spacing: run.spacing,
       center: [0, spec.floor + 0.6, 0],
       camera: cam,

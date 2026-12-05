@@ -40,19 +40,21 @@ export interface LiquidSpec {
   /** 0..1 how much the liquid sticks together. */
   cohesion: number;
   fps: number;
+  /** Which solver made the run: part of the cache key so processor and graphics card runs never mix. Left out = processor. */
+  device?: 'cpu' | 'gpu';
 }
 
 /** Frames kept per run are limited by memory: this many bytes of positions per run. */
 const RUN_BYTES = 48e6;
-const MAX_FRAMES = 4000;
+export const MAX_FRAMES = 4000;
 const MAX_RUNS = 3;
 const GRID = 1 << 13;
-const MAXN = 44;
+export const MAXN = 44;
 /** No particle moves faster than this (units per second): a safety net, a pour from 2 units falls at about 6. */
-const VMAX = 14;
+export const VMAX = 14;
 
 const fract = (x: number) => x - Math.floor(x);
-const hash = (n: number) => fract(Math.sin(n * 127.1 + 311.7) * 43758.5453);
+export const hash = (n: number) => fract(Math.sin(n * 127.1 + 311.7) * 43758.5453);
 
 export class LiquidWorld {
   readonly cap: number;
@@ -443,7 +445,7 @@ export class LiquidWorld {
 }
 
 /** One cached simulation: the positions of every frame. */
-export class LiquidRun {
+export class LiquidRun implements LiquidRunLike {
   readonly frames: Float32Array[] = [];
   private world: LiquidWorld | null;
   private chain: Promise<unknown> = Promise.resolve();
@@ -495,6 +497,14 @@ export class LiquidRun {
     return this.frames[Math.max(0, Math.min(this.frontier, Math.floor(k)))];
   }
 
+  /** Frame `frame` (as far as it can be simulated): steps forward when needed. */
+  async get(frame: number): Promise<Float32Array> {
+    const got = await this.ensure(frame);
+    return this.at(got);
+  }
+
+  dispose(): void {}
+
   /** The live world (tests). */
   get live(): LiquidWorld | null {
     return this.world;
@@ -503,21 +513,45 @@ export class LiquidRun {
 
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
-const runs = new Map<string, LiquidRun>();
+/** What the node needs of a run, whichever solver made it. */
+export interface LiquidRunLike {
+  readonly spec: LiquidSpec;
+  lastUse: number;
+  readonly spacing: number;
+  /** Positions (x y z interleaved) of frame `frame`, simulating forward (or back to a checkpoint and forward) when needed. */
+  get(frame: number): Promise<Float32Array>;
+  dispose(): void;
+  /** The device object a graphics card run was built on (a new device means a new run). */
+  readonly owner?: object;
+}
+
+const runs = new Map<string, LiquidRunLike>();
 let useClock = 0;
 
 export const liquidSignature = (spec: LiquidSpec): string => JSON.stringify(spec);
 
-export function getLiquidRun(spec: LiquidSpec): LiquidRun {
+export function getLiquidRun(spec: LiquidSpec): LiquidRun;
+export function getLiquidRun(spec: LiquidSpec, makeGpu?: () => LiquidRunLike, owner?: object): LiquidRunLike;
+/** The run for this spec. A `device: 'gpu'` spec needs `makeGpu` (and `owner`, the device it is built on) to create its run. */
+export function getLiquidRun(spec: LiquidSpec, makeGpu?: () => LiquidRunLike, owner?: object): LiquidRunLike {
   const key = liquidSignature(spec);
   let r = runs.get(key);
+  if (r && r.owner !== owner && spec.device === 'gpu') {
+    r.dispose();
+    runs.delete(key);
+    r = undefined;
+  }
   if (!r) {
-    r = new LiquidRun(spec);
+    if (spec.device === 'gpu') {
+      if (!makeGpu) throw new Error('liquid: no graphics card solver given');
+      r = makeGpu();
+    } else r = new LiquidRun(spec);
     runs.set(key, r);
     while (runs.size > MAX_RUNS) {
-      let oldest: [string, LiquidRun] | null = null;
+      let oldest: [string, LiquidRunLike] | null = null;
       for (const e of runs) if (e[1] !== r && (!oldest || e[1].lastUse < oldest[1].lastUse)) oldest = e;
       if (!oldest) break;
+      oldest[1].dispose();
       runs.delete(oldest[0]);
     }
   }
@@ -526,5 +560,6 @@ export function getLiquidRun(spec: LiquidSpec): LiquidRun {
 }
 
 export function clearLiquidRuns(): void {
+  for (const r of runs.values()) r.dispose();
   runs.clear();
 }

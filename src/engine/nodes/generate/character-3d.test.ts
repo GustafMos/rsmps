@@ -130,3 +130,48 @@ it('gives a Solid of the mannequin (17 capsules) and an empty one for a file wit
   files.set('strip', skinnedStripGlb());
   expect(count(await t.evalGraph(doc({ character: ['strip'] }), 'c', { port: 'solid' }))).toBe(0);
 });
+
+it('a wired Motion stands the character with its feet at the motion position (and replaces Move and Turn)', async () => {
+  const t = await H();
+  const feet = async (params: Record<string, unknown>, motion?: unknown) => {
+    const out = await t.run('character-3d', { ...BASE, ...params }, (motion ? { motion } : {}) as never, { project });
+    const part = (out.model as { parts: { mesh: { positions: Float32Array | number[] }; matrix: number[] }[] }).parts[0];
+    const m = part.matrix;
+    let lo = Infinity, hi = -Infinity, sx = 0, sz = 0, n = 0;
+    for (let i = 0; i < part.mesh.positions.length; i += 3) {
+      const [x, y, z] = [part.mesh.positions[i], part.mesh.positions[i + 1], part.mesh.positions[i + 2]];
+      const wy = m[1] * x + m[5] * y + m[9] * z + m[13];
+      lo = Math.min(lo, wy);
+      hi = Math.max(hi, wy);
+      sx += m[0] * x + m[4] * y + m[8] * z + m[12];
+      sz += m[2] * x + m[6] * y + m[10] * z + m[14];
+      n++;
+    }
+    return { lo, hi, cx: sx / n, cz: sz / n };
+  };
+  const mo = (pos: number[], rot = [0, 0, 0]) => ({ kind: 'motion', pos, rot });
+  const a = await feet({ posX: 5, rotY: 40 }, mo([2, -1.5, 3]));
+  expect(a.lo).toBeCloseTo(-1.5, 2); // feet on the motion's position
+  expect(a.hi - a.lo).toBeGreaterThan(1);
+  expect(a.cx).toBeCloseTo(2, 0); // Move X (5) is replaced, not added
+  expect(a.cz).toBeCloseTo(3, 0);
+  const b = await feet({}, mo([0, 4, 0]));
+  expect(b.lo).toBeCloseTo(4, 2);
+  const plain = await feet({});
+  expect(plain.lo).not.toBeCloseTo(0, 1); // without Motion the character is centred on its Move, not stood on it
+});
+
+it('a body pose with a hips lift moves the whole character down (and up), by its own size; no lift changes nothing', async () => {
+  const low = { ...standing(), hipsLift: -0.5 };
+  const high = { ...standing(), hipsLift: 0.3 };
+  const none = await render({ mirror: false }, { pose: body(standing()) });
+  const zero = await render({ mirror: false }, { pose: body({ ...standing(), hipsLift: 0 }) });
+  const down = await render({ mirror: false }, { pose: body(low) });
+  const up = await render({ mirror: false }, { pose: body(high) });
+  expect(zero.data).toEqual(none.data);
+  const a = box(none), d = box(down), u = box(up);
+  expect(d.maxY).toBeGreaterThan(a.maxY + 8); // the feet end lower in the picture (y grows downward)
+  expect(d.minY).toBeGreaterThan(a.minY + 8);
+  expect(u.minY).toBeLessThan(a.minY - 4);
+  expect(Math.abs((d.maxY - d.minY) - (a.maxY - a.minY))).toBeLessThan(3); // the same size, only moved
+});

@@ -65,8 +65,14 @@ export interface Region {
    * Optional landmarks in normalised frame coordinates. Detect Faces fills five, always in this order:
    * 0 = eye on the image's left, 1 = eye on the image's right, 2 = nose tip, 3 = mouth corner on the image's left,
    * 4 = mouth corner on the image's right. Nodes that move or copy regions must carry them along.
+   * Animal Pose fills seventeen (the AP-10K order): 0 left eye, 1 right eye, 2 nose, 3 neck, 4 root of tail, 5 left shoulder,
+   * 6 left elbow, 7 left front paw, 8 right shoulder, 9 right elbow, 10 right front paw, 11 left hip, 12 left knee, 13 left back paw,
+   * 14 right hip, 15 right knee, 16 right back paw ("left" is the ANIMAL's left). See ANIMAL_POINTS in src/engine/lib/animal-pose.ts.
+   * Points are always all there; a point the model is unsure of is still a best guess (see `pointScores`).
    */
   points?: [number, number][];
+  /** Optional, one per point of `points` (Animal Pose): how sure the model is of that point, 0..1. Nodes that copy regions may drop it. */
+  pointScores?: number[];
 }
 
 /** Detected regions of the current frame. Turn them into a mask to drive any maskable effect. */
@@ -92,6 +98,12 @@ export interface BodyPerson {
   visibility: number[];
   /** Overall confidence that this is a person, 0..1. */
   score: number;
+  /**
+   * Optional. Metres the hips sit above (+) or below (-) their standing height, for a person about 1.83 m tall (the Animation moves set
+   * it: a crouch, a kneel, a roll, the dip before a jump). A 3D Character moves its whole body by it, scaled to its own size.
+   * Missing = 0, and the Body Pose (camera) node leaves it missing, so a camera person is placed as before.
+   */
+  hipsLift?: number;
 }
 
 /** Body poses found in one frame (empty when nobody is found). */
@@ -149,6 +161,12 @@ export interface ModelPart {
    * part's own `matrix`, for the pose of this frame; set only when the 3D Character's 3D Model output is wanted.
    */
   body?: ModelBody;
+  /**
+   * Optional variant number. A model that carries several versions of one thing (a Tree with Variants: 5 holds five trees grown from
+   * different seeds) numbers its parts: parts with the same number form one whole object. A node that places copies (Scatter on
+   * Surface) gives each copy ONE variant, picked at random. No number on any part = the whole model is one object.
+   */
+  variant?: number;
 }
 
 /** The shape of a posed character's body (see `ModelPart.body`). "Left" and "right" are the character's own. */
@@ -310,6 +328,10 @@ export interface MotionValue {
   water?: WaterValue;
   /** Set on a body that fell into the water: seconds since it first touched the surface (null before) and how hard it hit (0..1), where it hit (x, z). */
   splash?: WaterSplash;
+  /** How fast it moves, scene units per second (x, up, z). Set by movers that know it (Walker); read by Walk and Run to pick idle/walk/run. */
+  vel?: [number, number, number];
+  /** false while it is in the air (jumping or falling); undefined = unknown (treated as on the ground). */
+  grounded?: boolean;
 }
 
 /** A splash: when a body first touched the water, how hard, and where. */
@@ -569,7 +591,7 @@ export interface BoolParam extends ParamBase {
 export interface EnumParam<T extends string = string> extends ParamBase {
   type: 'enum';
   default: T;
-  options: readonly { value: T; label: string }[];
+  options: readonly { value: T; label: string; /** Menu heading: the dropdown lists the options under it. */ group?: string }[];
   /** A plain one-line explanation (with an example) of each option, shown under the dropdown for the option that is picked. */
   optionHints?: Readonly<Partial<Record<T, string>>>;
 }
@@ -728,6 +750,7 @@ export const CATEGORIES = {
   synth: { title: 'Synth & MIDI', color: '#ff9f1c' },
   terrain: { title: 'Terrain', color: '#111111' },
   elements: { title: 'Fire, Smoke & Water', color: '#ff7849' },
+  environment: { title: 'Environment', color: '#5fae57' },
 } as const;
 export type Category = keyof typeof CATEGORIES;
 
@@ -1513,6 +1536,8 @@ export interface GraphDoc {
   media?: MediaOrg;
   /** MIDI learn: controls bound to parameters (see lib/midi-map.ts). Carried through load and save; the engine never reads it. */
   midiMap?: import('./lib/midi-map').MidiMap;
+  /** Present only for games: the file opens as a game tab with a Play button. Absent = an ordinary project. */
+  kind?: 'game';
 }
 
 export const DEFAULT_PROJECT: ProjectSettings = {
