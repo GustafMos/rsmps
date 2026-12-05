@@ -243,7 +243,7 @@ export function walkTerrainGraph(): GraphDoc {
       { id: 'who', type: 'character-3d', label: 'Character' },
       { id: 'cam', type: 'camera', label: 'Chase camera', params: { rig: 'orbit', elevation: 20, distance: 5.5, fov: 55, lightOn: true } },
       { id: 'view', type: 'terrain-3d', label: 'Draw the land', params: { width: 80, height: 9, look: 'natural', haze: 0.3 } },
-      { id: 'help', type: 'score-text', label: 'How to play', params: { text: 'Arrows or WASD to walk, Space to jump, Shift to run', fontSize: 34, position: 'bottom-center', color: [1, 1, 1, 1] } },
+      { id: 'help', type: 'score-text', label: 'How to play', params: { text: 'Arrows or WASD to walk, Space to jump, Shift to run', fontSize: 34, position: 'top-left', color: [1, 1, 1, 1] } },
       { id: 'scene', type: 'merge', label: 'Add the character' },
       { id: 'hud', type: 'merge', label: 'Add the help text' },
       OUT,
