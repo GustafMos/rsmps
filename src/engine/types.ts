@@ -553,6 +553,8 @@ export interface TerrainValue {
   texture: GPUTexture;
   /** Texels per side (width = height). */
   size: number;
+  /** Set only by Terrain 3D's Land output: where (and how tall) it draws exactly these heights, so a Walker can stand on what is drawn. */
+  place?: { width: number; height: number; moveX: number; moveY: number; moveZ: number };
 }
 
 /** Audio and MIDI values live in the stream domain; see src/engine/audio/types.ts. */
