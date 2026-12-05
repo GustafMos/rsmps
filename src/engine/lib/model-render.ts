@@ -1144,8 +1144,11 @@ export async function renderModelParts(
   const textures: (GPUTexture | null)[][] = [];
   for (const q of parts) {
     const row: (GPUTexture | null)[] = [];
+    // a part that carries a Material with a Color map (the Flag with a wired picture or video) is drawn with that picture on every material of its mesh
+    const picture = q.material?.maps.colorMap?.texture ?? null;
     for (const mat of q.mesh.materials) {
-      row.push(mat.texture && ctx.host.decodeImageBytes ? ((await ctx.host.decodeImageBytes(mat.texture.data, mat.texture.mime))?.texture ?? null) : null);
+      if (picture) row.push(picture);
+      else row.push(mat.texture && ctx.host.decodeImageBytes ? ((await ctx.host.decodeImageBytes(mat.texture.data, mat.texture.mime))?.texture ?? null) : null);
     }
     textures.push(row);
   }

@@ -20,6 +20,7 @@ import type {
   ImageValue,
   MaskValue,
   MaterialValue,
+  ModelValue,
   MotionValue,
   SdfValue,
   NodeGpu,
@@ -223,12 +224,23 @@ function texturesOf(v: unknown): GPUTexture[] {
     const pic = (v as SdfValue).picture;
     return pic ? [pic.texture] : [];
   }
+  // a 3D Model whose parts carry a picture (a Flag with a wired picture or video): the picture lives as long as the model value
+  if (v && typeof v === 'object' && (v as { kind?: string }).kind === 'model') {
+    const out: GPUTexture[] = [];
+    for (const part of (v as ModelValue).parts) {
+      const pic = part.material?.maps.colorMap;
+      if (pic && !out.includes(pic.texture)) out.push(pic.texture);
+    }
+    return out;
+  }
   return [];
 }
 
 function valueSig(v: Value | Value[] | null, sourceKey: string): string {
   if (v === null) return 'null';
   if (!Array.isArray(v) && (v as { kind?: string }).kind === 'material') return `m:${sourceKey}`;
+  // a model with a picture on a part: the picture changes (a video) without the numbers changing, so the producing node's key is the identity
+  if (!Array.isArray(v) && (v as { kind?: string }).kind === 'model' && (v as ModelValue).parts.some((q) => q.material?.maps.colorMap)) return `md:${sourceKey}`;
   // an SDF scene is plain numbers (resolved per frame) plus at most one picture: the numbers are the identity, the picture is the producing node's key
   if (!Array.isArray(v) && (v as { kind?: string }).kind === 'sdf') {
     const { picture, ...rest } = v as SdfValue;
