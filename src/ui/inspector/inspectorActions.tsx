@@ -16,6 +16,7 @@ import { animationOf } from '../../engine/lib/anim-setup';
 import { ObjectPhysics, canShowObjectPhysics } from './ObjectPhysics';
 import { ObjectLiquid, canShowObjectLiquid } from './ObjectLiquid';
 import { ObjectAr, canShowObjectAr } from './ObjectAr';
+import { looksLikeWebPage } from '../../engine/lib/live-source';
 import { ObjectScope, canShowObjectScope } from './ObjectScope';
 
 /** The pages of a node's inspector. Settings is always there; the others show only when they have something for the node. */
@@ -98,6 +99,16 @@ function SwitchFade({ id, ed }: ActionCtx) {
       <div className="rs-caps">Fade between pictures</div>
       <button className="rs-btn" onClick={() => ed.fadeBetweenSources(id)}>Fade between sources with a fader</button>
       <p className="rs-insp__hint">Adds a Morph / Transition that fades from the first picture to the second, wires it where this Switch sent its picture, and puts a fader for it on the viewer. This Switch stays, no longer wired to anything.</p>
+    </div>
+  );
+}
+
+function UseWebPage({ id, ed }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-use-webpage>
+      <div className="rs-caps">This is a web page</div>
+      <button className="rs-btn rs-btn--primary" data-use-webpage-button onClick={() => ed.swapUrlForWebPage(id)}>Use a Web Page node instead</button>
+      <p className="rs-insp__hint">This address is a web page (an overlay or alert), not a picture or video. This turns the node into a Web Page node with the same address, and keeps what its Image is wired to. Works in the desktop app.</p>
     </div>
   );
 }
@@ -250,6 +261,7 @@ export const INSPECTOR_ACTIONS: InspectorAction[] = [
   { id: 'switch-fade', page: 'add', section: 'Use it for', applies: ({ node }) => node.type === 'switch', Panel: SwitchFade },
   { id: 'plant-trees', page: 'add', section: 'Land', applies: ({ ed, node }) => canPlantTrees(node) && has(ed, 'scatter-terrain'), Panel: PlantTrees },
   { id: 'color-land', page: 'add', section: 'Land', applies: ({ ed, node }) => canPlantTrees(node) && has(ed, 'land-colors'), Panel: ColorLand },
+  { id: 'use-webpage', page: 'add', section: 'Use it for', applies: ({ ed, node }) => node.type === 'url-in' && has(ed, 'webpage-in') && looksLikeWebPage(String(node.params.url ?? '')), Panel: UseWebPage },
   { id: 'object-physics', page: 'physics', section: 'Physics', applies: ({ ed, node }) => canShowObjectPhysics(node, ed.registry), Panel: ({ node }) => <ObjectPhysics node={node} /> },
   { id: 'object-liquid', page: 'physics', section: 'Put in liquid', applies: ({ ed, node }) => canShowObjectLiquid(node, ed.registry), Panel: ({ node }) => <ObjectLiquid node={node} /> },
 ];

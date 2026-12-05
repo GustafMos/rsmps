@@ -876,6 +876,26 @@ export const TEMPLATES: Template[] = [
   }),
 
   make({
+    id: 'stream-alerts',
+    title: 'Stream alerts over your camera',
+    group: 'Video art',
+    description: 'Your webcam with a stream alerts overlay on top, and the alert sounds sent to the Audio Output. Paste your overlay link into URL on Web Page. Desktop app only.',
+    needs: 'camera',
+    requires: ['webpage-in'],
+    graph: build(
+      'Stream alerts over your camera',
+      [
+        { id: 'cam', type: 'camera-in', label: 'Your camera' },
+        { id: 'page', type: 'webpage-in', label: 'Paste your overlay link into URL' },
+        { id: 'both', type: 'merge', label: 'Alerts on top of your camera' },
+        OUT,
+        { id: 'sound', type: 'audio-out', label: 'Alert sounds go here' },
+      ],
+      ['cam>both.background', 'page.image>both.foreground', 'both>out', 'page.audio>sound.audio'],
+    ),
+  }),
+
+  make({
     id: 'camera-mocap',
     title: 'Camera motion capture',
     group: '3D',

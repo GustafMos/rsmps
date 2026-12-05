@@ -902,6 +902,8 @@ export interface Io {
   liveRecorder: LiveRecordApi;
   /** Screen Capture: the kept captures of screens, windows and tabs (see screen-capture.ts). Absent on implementations without a browser. */
   screen?: import('./screen-capture').ScreenCaptures;
+  /** Web Page nodes (desktop app only; absent in the browser). See webpage.ts. */
+  webpage?: import('./webpage').WebPages;
   /** The World AR view (WebXR on an Android phone; experimental). Absent on implementations without a browser. See world-ar/controller.ts. */
   worldAr?: import('./world-ar/controller').WorldArApi;
   /** Live input as a take: what the Recorder node needs to record the sources and render the effects afterwards. */

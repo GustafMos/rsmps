@@ -1236,6 +1236,19 @@ export class Editor {
     return true;
   }
 
+  /**
+   * "Use a Web Page node instead" on URL / Stream: the node becomes a Web Page with the same address, in place. Its Image wires stay where they
+   * are (both have an Image output), so whatever the picture fed keeps working. ONE undo step.
+   */
+  swapUrlForWebPage(id: string): boolean {
+    const node = this.level.nodes.find((n) => n.id === id);
+    if (!node || node.type !== 'url-in' || !this.registry.get('webpage-in')) return false;
+    const url = String(node.params.url ?? '').trim();
+    this.commitLevel({ ...this.level, nodes: this.level.nodes.map((n) => (n.id === id ? { ...n, type: 'webpage-in', params: url ? { url } : {} } : n)) });
+    this.toast('Now a Web Page node. It works in the desktop app.', 'info');
+    return true;
+  }
+
   /** "Type" dropdown / "Convert to…": turn a node into another member of its family in place. One undo step. */
   convertNodeType(id: string, newType: string): boolean {
     const res = convertNode(this.level, this.registry, id, newType);

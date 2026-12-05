@@ -19,6 +19,7 @@ cpSync(join(root, 'desktop', 'main.mjs'), join(stage, 'main.mjs'));
 cpSync(join(root, 'desktop', 'backups.mjs'), join(stage, 'backups.mjs')); // imported by main.mjs
 cpSync(join(root, 'desktop', 'crash.mjs'), join(stage, 'crash.mjs'));
 cpSync(join(root, 'desktop', 'capture.mjs'), join(stage, 'capture.mjs')); // Screen Capture helpers, imported by main.mjs
+cpSync(join(root, 'desktop', 'webpage.mjs'), join(stage, 'webpage.mjs')); // Web Page node helpers, imported by main.mjs
 cpSync(join(root, 'desktop', 'build', 'phone-server.mjs'), join(stage, 'phone-server.mjs'));
 cpSync(join(root, 'desktop', 'build', 'mcp-server.mjs'), join(stage, 'mcp-server.mjs')); // built-in MCP server for AI assistants (bundled)
 cpSync(join(root, 'desktop', 'build', 'addons.mjs'), join(stage, 'addons.mjs')); // add-on manager, FFmpeg export and the splat-train pipeline (bundled)

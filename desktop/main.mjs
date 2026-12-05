@@ -12,6 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createBackupMirror, MAX_BODY as BACKUP_MAX_BODY } from './backups.mjs';
 import { createPending, loopbackFor, requestFromApp, toSourceList, validChoice } from './capture.mjs';
 import { UNRESPONSIVE_DIALOG, onChildGone, onRendererGone, withSafeParam } from './crash.mjs';
+import { createWebPages, validId, validOpen } from './webpage.mjs';
 import { canSelfUpdate, initialState } from './updater-support.mjs';
 
 const SCHEME = 'app';
@@ -200,6 +201,7 @@ async function handleInternal(request, rel, url) {
   if (rel === '/__rsmps/live' || rel.startsWith('/__rsmps/live/')) return handleLive(request, rel, url);
   if (rel === '/__rsmps/vcam' || rel.startsWith('/__rsmps/vcam/')) return handleVcam(request, rel);
   if (rel === '/__rsmps/capture/sources' || rel === '/__rsmps/capture/choose') return handleCapture(request, rel);
+  if (rel === '/__rsmps/webpage/open' || rel === '/__rsmps/webpage/reload' || rel === '/__rsmps/webpage/close' || rel === '/__rsmps/webpage/frame' || rel === '/__rsmps/webpage/state') return handleWebPage(request, rel, url);
   if (rel === '/__rsmps/hap-convert' || rel.startsWith('/__rsmps/hap-convert/')) return handleHapConvert(request, rel, url);
   return new Response('Not found', { status: 404 });
 }
@@ -234,6 +236,69 @@ async function handleCapture(request, rel) {
   if (!choice) return json({ error: 'Not a screen or window.' }, 400);
   capturePending.set(choice);
   return json({ ok: true });
+}
+
+// ---- Web Page node (desktop/webpage.mjs) ------------------------------------------------------------------------------------
+
+/** The pages' own session: in memory only (nothing is kept between runs), and it is allowed nothing. */
+const WEBPAGE_PARTITION = 'webpage';
+let webpageSessionReady = false;
+function webpageSession() {
+  const ses = session.fromPartition(WEBPAGE_PARTITION);
+  if (!webpageSessionReady) {
+    webpageSessionReady = true;
+    // Nothing is allowed, except 'display-capture': Chromium asks the page's session for it when the app takes the page's sound (tab capture).
+    // A page cannot use it for itself: its own getDisplayMedia is answered with nothing below.
+    ses.setPermissionRequestHandler((_wc, permission, callback) => callback(permission === 'display-capture'));
+    ses.setPermissionCheckHandler(() => false);
+    ses.setDevicePermissionHandler(() => false);
+    ses.setDisplayMediaRequestHandler((_request, callback) => callback({}), { useSystemPicker: false });
+    ses.on('will-download', (e) => e.preventDefault());
+  }
+  return ses;
+}
+const isWebPageContents = (contents) => contents.session === session.fromPartition(WEBPAGE_PARTITION);
+
+const webpages = createWebPages({
+  BrowserWindow,
+  getSession: webpageSession,
+  getMain: () => (win && !win.isDestroyed() ? win.webContents : null),
+  log: (...a) => console.warn('[webpage]', ...a),
+});
+
+/**
+ * POST webpage/open {id, url, width, height, fps, transparent, css, zoom} -> {ok, mediaSourceId} (creates the page, or changes it; a new address loads it),
+ * POST webpage/reload {id}, POST webpage/close {id},
+ * GET webpage/frame?id=&since= -> 204 (nothing newer) or the raw picture (BGRA, premultiplied) with x-width, x-height, x-version,
+ * GET webpage/state?id= -> {open, state: loading|ready|error|closed, error, title, version}.
+ */
+async function handleWebPage(request, rel, url) {
+  const op = rel.slice('/__rsmps/webpage/'.length);
+  if (op === 'frame' || op === 'state') {
+    if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 });
+    const id = validId(url.searchParams.get('id'));
+    if (!id) return json({ error: 'Not a page.' }, 400);
+    if (op === 'state') return json(webpages.state(id));
+    const since = Number(url.searchParams.get('since') ?? -1);
+    const f = webpages.frame(id, Number.isFinite(since) ? since : -1);
+    if (!f) return new Response(null, { status: 204 });
+    return new Response(f.data, { headers: { 'content-type': 'application/octet-stream', 'x-width': String(f.width), 'x-height': String(f.height), 'x-version': String(f.version), 'cache-control': 'no-store' } });
+  }
+  if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+  let body = null;
+  try {
+    body = await request.json();
+  } catch {
+    /* refused below */
+  }
+  if (op === 'open') {
+    const opts = validOpen(body);
+    if (!opts) return json({ ok: false, error: 'That is not a web address (it must start with http:// or https://).' }, 400);
+    return json(webpages.open(opts));
+  }
+  const id = validId(body?.id);
+  if (!id) return json({ error: 'Not a page.' }, 400);
+  return json({ ok: op === 'reload' ? webpages.reload(id) : webpages.close(id) });
 }
 
 // ---- self-update (desktop/updater.mjs): installed Windows app and Linux AppImage only ---------------------------------------
@@ -793,6 +858,15 @@ app.on('certificate-error', (event, wc, url, _error, certificate, callback) => {
 
 app.on('web-contents-created', (_e, contents) => {
   contents.on('will-attach-webview', (e) => e.preventDefault());
+  // A Web Page node's hidden window: it may browse the web (http and https) like a browser tab, but it opens no windows and never
+  // hands anything to the system browser.
+  if (isWebPageContents(contents)) {
+    contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    contents.on('will-navigate', (e, target) => {
+      if (!/^https?:/i.test(target)) e.preventDefault();
+    });
+    return;
+  }
   contents.setWindowOpenHandler(({ url, frameName, features }) => {
     // The output window (performance mode): the app's own blank popup, opened by the main window only. Nothing else may open a window.
     if (frameName === 'rsmps-output' && (url === 'about:blank' || url === '') && contents === win?.webContents) {
@@ -957,6 +1031,7 @@ function createWindow() {
     win.show();
   });
   win.on('closed', () => {
+    webpages.closeAll(); // the hidden page windows must not keep the app alive
     win = null;
     for (const w of [...panelWindows]) if (!w.isDestroyed()) w.close();
   });
@@ -1214,6 +1289,7 @@ if (gotLock) {
     win.focus();
   });
   app.on('before-quit', () => {
+    webpages.closeAll();
     void phone?.stop();
     void mcp?.stop();
     void addons?.exporter.disposeAll();

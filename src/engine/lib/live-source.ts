@@ -91,6 +91,12 @@ export const SCREEN_NOT_CHOSEN = 'Press Choose what to capture in its settings.'
 export const SCREEN_STOPPED = 'Sharing stopped. Press Choose what to capture to start again.';
 export const SCREEN_LIVE_ONLY = 'Screen capture works in the live preview only. Press Record to save it as a clip first.';
 
+export const WEBPAGE_NODE = 'webpage-in';
+export const WEBPAGE_DESKTOP_ONLY = 'Web pages work in the RSMPS desktop app. In the browser version, open the page in its own tab and use Screen Capture.';
+export const WEBPAGE_LIVE_ONLY = 'A web page works in the live preview only. It cannot be exported.';
+/** The sizes the Web Page node offers besides Match project (the custom size is in its advanced settings). */
+export const WEBPAGE_SIZES: Record<string, { width: number; height: number }> = { '1280x720': { width: 1280, height: 720 }, '1920x1080': { width: 1920, height: 1080 } };
+
 /** Frame rates Screen Capture offers (besides Auto and Match project). */
 export const SCREEN_FRAME_RATES = [15, 30, 60] as const;
 
@@ -159,4 +165,95 @@ export function liveOrientOfNode(type: string, p: Params): { mirror: boolean; tu
 /** First word of a recorded clip's name. */
 export function liveTakeLabel(type: string): string {
   return type === 'camera-in' ? 'Webcam' : type === 'phone-camera' ? 'Phone' : type === 'screen-in' ? 'Screen' : 'Stream';
+}
+
+/** Web Page: the address as typed, or '' when there is none or it is not a web address. */
+export function webpageAddress(p: Params): string {
+  const raw = String(p.url ?? '').trim();
+  if (!raw) return '';
+  const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : `https://${raw}`;
+  try {
+    const u = new URL(withScheme);
+    return (u.protocol === 'http:' || u.protocol === 'https:') && u.hostname ? u.toString() : '';
+  } catch {
+    return '';
+  }
+}
+
+/** Web Page: the size of the page window in pixels. Match project uses the project's picture size. */
+export function webpageSize(p: Params, project: { width: number; height: number }): { width: number; height: number } {
+  const size = String(p.size ?? 'project');
+  const clamp = (v: unknown, lo: number, hi: number, fb: number) => {
+    const n = Math.round(Number(v));
+    return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : fb;
+  };
+  if (size === 'custom') return { width: clamp(p.width, 16, 3840, 1280), height: clamp(p.height, 16, 2160, 720) };
+  const fixed = WEBPAGE_SIZES[size];
+  if (fixed) return fixed;
+  return { width: clamp(project.width, 16, 3840, 1280), height: clamp(project.height, 16, 2160, 720) };
+}
+
+/** Web Page: what the desktop app is asked for, or null while there is no address. `id` is the node's id. */
+export function webpageSource(id: string, p: Params, project: { width: number; height: number }): LiveSourceRequest | null {
+  const url = webpageAddress(p);
+  if (!url) return null;
+  const fps = Math.max(1, Math.min(60, Math.round(Number(p.frameRate ?? 30)) || 30));
+  const zoom = Number(p.zoom ?? 1);
+  return { kind: 'webpage', id, url, ...webpageSize(p, project), fps, transparent: p.transparent !== false, css: String(p.css ?? ''), zoom: Number.isFinite(zoom) && zoom > 0 ? Math.min(5, Math.max(0.25, zoom)) : 1, freeze: !!p.freeze };
+}
+
+/** Short text for the summary line: host and a short path. */
+export function webpageShort(url: string): string {
+  try {
+    const u = new URL(url);
+    const path = u.pathname.replace(/\/+$/, '');
+    const text = u.host.replace(/^www\./, '') + path;
+    return text.length > 36 ? `${text.slice(0, 35)}…` : text;
+  } catch {
+    return url.slice(0, 36);
+  }
+}
+
+/** The words URL / Stream gives when an address is a web page (an overlay, a widget), not a picture or a video. */
+export const WEB_PAGE_ADDRESS_MESSAGE = 'This address is a web page, not a picture or video. Use the Web Page node (desktop app) for overlays and alerts.';
+
+/** Sites whose links are overlay or alert pages: [host test, path test]. */
+const OVERLAY_SITES: Array<[RegExp, RegExp]> = [
+  [/(^|\.)ko-fi\.com$/, /^\/(streamalerts|widgets?|overlay)/i],
+  [/(^|\.)streamlabs\.com$/, /./],
+  [/(^|\.)streamelements\.com$/, /./],
+  [/(^|\.)tipeeestream\.com$/, /./],
+  [/(^|\.)streamloots\.com$/, /./],
+];
+
+const MEDIA_PATH = /\.(jpe?g|png|gif|webp|bmp|avif|svg|mjpe?g|mp4|m4v|webm|mov|ogv|ogg|m3u8|mpd|ts)$/i;
+const CAMERA_WORDS = /(mjpe?g|stream|video|snapshot|shot|cam|image|picture|live|feed|still)/i;
+
+/** True for the address of a known overlay or alert page (Ko-fi stream alerts, Streamlabs, StreamElements...). */
+export function isOverlayAddress(url: string): boolean {
+  try {
+    const u = new URL(url.trim());
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+    const host = u.hostname.toLowerCase();
+    return OVERLAY_SITES.some(([h, path]) => h.test(host) && path.test(u.pathname));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * True when an address looks like a web page and not a picture, stream or video: a known overlay site, or an https address on the internet
+ * (not a camera on the home network) whose path has no media file ending and does not talk about a stream or picture.
+ */
+export function looksLikeWebPage(url: string): boolean {
+  if (isOverlayAddress(url)) return true;
+  try {
+    const u = new URL(url.trim());
+    if (u.protocol !== 'https:') return false;
+    const host = u.hostname.toLowerCase();
+    if (host === 'localhost' || /^[\d.]+$/.test(host) || host.startsWith('[') || host.endsWith('.local')) return false;
+    return !MEDIA_PATH.test(u.pathname) && !CAMERA_WORDS.test(u.pathname + u.search);
+  } catch {
+    return false;
+  }
 }
