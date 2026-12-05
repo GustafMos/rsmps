@@ -102,6 +102,13 @@ function BodySettings({ index, body, update, startHere }: { index: number; body:
         <span>Weight</span>
         <Num label={`Weight of object ${n}`} value={body.mass} step={0.1} min={0.001} onChange={(mass) => update({ mass: Math.max(0.001, mass) })} />
       </div>
+      <div className="rs-phys__row rs-phys__row--one">
+        <span>In water</span>
+        <select aria-label={`Object ${n} floats or sinks`} data-body-sinks value={body.sinks ? 'sinks' : 'floats'} onChange={(e) => update({ sinks: e.target.value === 'sinks' })} title="Only matters when a water is wired in. Floats stays on top, Sinks goes to the bottom.">
+          <option value="floats">Floats</option>
+          <option value="sinks">Sinks</option>
+        </select>
+      </div>
       {startHere && (
         <button className="rs-btn" onClick={startHere} title="Use where the object is now (its Move and Rotate) as the place it starts.">
           Start here

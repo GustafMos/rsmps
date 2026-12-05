@@ -33,7 +33,7 @@ export default defineNode({
   inputs: {
     models: { type: 'model', multi: true, label: '3D Models', addLabel: '+ add model' },
     camera: { type: 'camera', label: 'Camera' },
-    sky: { type: 'sky', label: 'Sky' },
+    sky: { type: 'sky', label: 'Sky light' },
     size: { type: 'image', label: 'Size from' },
   },
   outputs: { image: { type: 'image', label: 'Image' }, depth: { type: 'image', label: 'Depth' } },
