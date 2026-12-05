@@ -157,6 +157,9 @@ export interface Player {
    * off, so effects keep evolving instead of repeating every loop. Off returns the playhead inside the project.
    */
   setRunOn(on: boolean): void;
+  /** Game play: show each frame straight on the screen (no frame cache, no readbacks, no quality governor, as fine as the screen can show). */
+  setLean(on: boolean): void;
+  getLean(): boolean;
   /** Whether run on is on now. */
   getRunOn(): boolean;
   /**

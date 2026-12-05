@@ -1495,6 +1495,12 @@ export interface NodeDef<
    * (Sweep 360: toggling Paint to Paused must not wipe the canvas). Absent: every param belongs to the chain, as for Feedback.
    */
   previousKey?: string[];
+  /**
+   * What the result REALLY depends on, when that is less than the raw params: given the resolved params (wired values included), return
+   * the values that go into the cache key instead of them. Score Text keys by the finished words, so a number that changes without
+   * changing the words (a timer in whole seconds) is still a cache hit and the text is not drawn again. Must be pure and cheap.
+   */
+  keyParams?: (params: Record<string, unknown>) => Record<string, unknown>;
   /** Keep the node working in saved graphs but leave it out of the add menu (it was folded into another node). */
   hidden?: boolean;
   /**
@@ -1551,6 +1557,8 @@ export interface ProjectSettings {
   loops?: number;
   /** Show the game nodes (Pickups, Drive, Lap Counter...) in the Add menu on ordinary tabs. Game tabs always show them. Absent = off. */
   showGameNodes?: boolean;
+  /** While a game plays: crop the picture to fill the screen instead of showing it whole with bars. Absent = off (the whole picture). */
+  fillScreen?: boolean;
 }
 
 export interface NodeInstance {
