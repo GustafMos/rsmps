@@ -58,6 +58,7 @@ export function NodeContextMenu() {
         ]
       : []),
     ...(node && canMoveAlongPath(node) && !multi && ed.registry.get('follow-path') ? [{ label: 'Move along a path', onClick: () => { if (ed.moveAlongPath(node.id)) frameGraph(app); } } as MenuItem] : []),
+    ...(node && node.type === 'object-3d' && !multi && ed.registry.get('camera') ? [{ label: 'Point the camera at this', onClick: () => { if (ed.pointCameraAt(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && canAddFromPath(node) && !multi && ed.registry.get('polygon-mask')
       ? [
           { label: 'Make a mask from it', onClick: () => { if (ed.addFromPath(node.id, 'mask')) frameGraph(app); } } as MenuItem,

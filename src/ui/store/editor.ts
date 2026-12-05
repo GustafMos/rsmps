@@ -9,7 +9,7 @@ import { cutWithShape, moveResult3d } from '../../engine/lib/boolean-setup';
 import { putInScene } from '../../engine/lib/scene-setup';
 import { plantTrees } from '../../engine/lib/environment/plant-setup';
 import { addCape } from '../../engine/lib/cape-setup';
-import { moveAlongPath, addFromPath, type PathUse } from '../../engine/lib/path-setup';
+import { moveAlongPath, pointCameraAt, addFromPath, type PathUse } from '../../engine/lib/path-setup';
 import { makeRagdoll } from '../../engine/lib/ragdoll/setup';
 import { addAnimation } from '../../engine/lib/anim-setup';
 import { onePixelSizeFor, setPixelSizeSource } from '../../engine/lib/art-pixel';
@@ -1599,6 +1599,29 @@ export class Editor {
     this.patch({ selection: [m.followId], selectedFrame: null });
     this.toast(m.created ? 'Added a 3D Path and Follow Path. Press play: the object rides the path. Pick another shape on the 3D Path.' : 'This object already follows a path.', 'ok');
     return m.followId;
+  }
+
+  /**
+   * "Point the camera at this" on a 3D Object, ONE undo step: wires the object's Motion source into the Look at of its camera (adding a 3D Camera
+   * when it has none), or, when nothing moves the object, sets the camera's look-at numbers to where it is. Returns the camera's id (null on an error).
+   */
+  pointCameraAt(id: string): string | null {
+    let made: { cameraId: string; created: boolean; moving: boolean } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = pointCameraAt(g, this.registry, id);
+        made = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    const m = made as { cameraId: string; created: boolean; moving: boolean };
+    this.patch({ selection: [m.cameraId], selectedFrame: null });
+    this.toast(!m.created ? 'The camera already looks at this.' : m.moving ? 'The camera now follows this object. Press play to watch it.' : "It doesn't move, so the camera just points at where it is now.", 'ok');
+    return m.cameraId;
   }
 
   /**

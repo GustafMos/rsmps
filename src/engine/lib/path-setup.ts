@@ -34,6 +34,60 @@ export function moveAlongPath(g: GraphDoc, registry: Registry, id: string): { gr
   return { graph: next, followId: follow.node.id, pathId: path.node.id, created: true };
 }
 
+/* ------------------------------------------------------------------ "Point the camera at this" on a 3D Object */
+
+/** The camera node wired into this object's Camera input (null when none). */
+export function cameraOf(g: GraphDoc, id: string): string | null {
+  return g.edges.find((x) => x.to.node === id && x.to.port === 'camera')?.from.node ?? null;
+}
+
+/** The Motion wire into this object's Motion input (the one that moves it), or null. */
+const motionEdge = (g: GraphDoc, id: string) => g.edges.find((x) => x.to.node === id && x.to.port === MOTION_PORT) ?? null;
+
+/** Is this object's camera already looking at its Motion (so a second press has nothing to add)? */
+export function cameraLooksAt(g: GraphDoc, id: string): boolean {
+  const cam = cameraOf(g, id);
+  const m = motionEdge(g, id);
+  if (!cam || !m) return false;
+  return g.edges.some((e) => e.to.node === cam && e.to.port === 'lookAt' && e.from.node === m.from.node && e.from.port === m.from.port);
+}
+
+/**
+ * "Point the camera at this" on a 3D Object. The object's Motion source (Physics, Follow Path, Walker...) is wired into the Look at input
+ * of the camera wired into the object (a 3D Camera is added and wired in when there is none). With nothing moving the object, the camera's
+ * look-at numbers are set to the object's Move X/Y/Z once. Real wires only; one undo step in the editor. A second press adds nothing.
+ */
+export function pointCameraAt(g: GraphDoc, registry: Registry, id: string): { graph: GraphDoc; cameraId: string; created: boolean; moving: boolean } {
+  const node = g.nodes.find((n) => n.id === id);
+  if (!node || node.type !== 'object-3d') throw new Error('Select a 3D Object to point the camera at.');
+  const m = motionEdge(g, id);
+  let next = g;
+  let camId = cameraOf(g, id);
+  let created = false;
+  if (camId) {
+    const t = g.nodes.find((n) => n.id === camId)?.type;
+    if (t !== 'camera' && t !== 'path-camera') throw new Error('The camera wired into this object is not a 3D Camera or Path Camera, so it cannot look at an object. Wire a 3D Camera in instead.');
+  } else {
+    const cam = addNode(next, registry, 'camera', { x: node.x - SHIFT, y: node.y + 260 }, { distance: 6 });
+    next = connect(cam.graph, registry, { node: cam.node.id, port: 'camera' }, { node: id, port: 'camera' });
+    camId = cam.node.id;
+    created = true;
+  }
+  const camNode = next.nodes.find((n) => n.id === camId)!;
+  if (m) {
+    if (cameraLooksAt(next, id)) return { graph: next, cameraId: camId, created: false, moving: true };
+    if (next.edges.some((e) => e.to.node === camId && e.to.port === 'lookAt')) return { graph: next, cameraId: camId, created, moving: true };
+    next = connect(next, registry, m.from, { node: camId, port: 'lookAt' });
+    return { graph: next, cameraId: camId, created: true, moving: true };
+  }
+  const at = { x: Number(node.params.posX ?? 0), y: Number(node.params.posY ?? 0), z: Number(node.params.posZ ?? 0) };
+  const params = camNode.type === 'camera' ? { targetX: at.x, targetY: at.y, targetZ: at.z } : { look: 'point', lookX: at.x, lookY: at.y, lookZ: at.z };
+  const same = Object.entries(params).every(([k, v]) => camNode.params[k] === v);
+  if (same && !created) return { graph: next, cameraId: camId, created: false, moving: false };
+  next = { ...next, nodes: next.nodes.map((n) => (n.id === camId ? { ...n, params: { ...n.params, ...params } } : n)) };
+  return { graph: next, cameraId: camId, created: true, moving: false };
+}
+
 /* ------------------------------------------------------------------ "Use this path" on a Draw Path */
 
 export type PathUse = 'mask' | 'text' | 'tube';

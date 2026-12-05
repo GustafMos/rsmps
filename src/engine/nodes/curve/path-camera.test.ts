@@ -49,4 +49,10 @@ describe('path-camera', () => {
     const b = await cam({ laps: 3 }, ring, 4 - 1e-9);
     a.position.forEach((v, i) => expect(b.position[i]).toBeCloseTo(v, 2));
   });
+
+  it('a wired Look at overrides Looks and aims at the object', async () => {
+    const t = await harness();
+    const c = (await t.run('path-camera', { look: 'point', lookX: 1 }, { path: ring as never, lookAt: { kind: 'motion', pos: [0, 2, 1], rot: [0, 0, 0] } as never }, { seconds: 1, project })).camera as unknown as CameraValue;
+    expect(c.target).toEqual([0, 2, 1]);
+  });
 });

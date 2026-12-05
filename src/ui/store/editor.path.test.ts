@@ -118,3 +118,40 @@ describe('Use this path (on a Draw Path)', () => {
     expect(other.level.nodes).toHaveLength(1);
   });
 });
+
+describe('Point the camera at this', () => {
+  it('wires the same Motion source into a new 3D Camera that is wired into the object, in one undo step, and a second press adds nothing', () => {
+    const ed = setup({ nodes: [{ id: 'd', type: 'drive', x: 0, y: 0, params: {} }, { id: 'o', type: 'object-3d', x: 800, y: 0, params: {} }], edges: [{ id: 'e', from: { node: 'd', port: 'motion' }, to: { node: 'o', port: 'xform@motion' } }] });
+    const c = ed.pointCameraAt('o')!;
+    const g = ed.level;
+    expect(g.nodes.find((n) => n.id === c)!.type).toBe('camera');
+    expect(has(g, c, 'camera', 'o', 'camera')).toBe(true);
+    expect(has(g, 'd', 'motion', c, 'lookAt')).toBe(true);
+    expect(validateGraph(g, registry)).toEqual([]);
+    expect(ed.pointCameraAt('o')).toBe(c);
+    expect(ed.level.nodes).toHaveLength(3);
+    expect(ed.level.edges).toHaveLength(3);
+    ed.undo();
+    expect(ed.level.nodes).toHaveLength(2);
+    expect(ed.level.edges).toHaveLength(1);
+  });
+  it('uses the camera already wired into the object', () => {
+    const ed = setup({
+      nodes: [{ id: 'd', type: 'drive', x: 0, y: 0, params: {} }, { id: 'c', type: 'camera', x: 0, y: 300, params: {} }, { id: 'o', type: 'object-3d', x: 800, y: 0, params: {} }],
+      edges: [{ id: 'e', from: { node: 'd', port: 'motion' }, to: { node: 'o', port: 'xform@motion' } }, { id: 'e2', from: { node: 'c', port: 'camera' }, to: { node: 'o', port: 'camera' } }],
+    });
+    expect(ed.pointCameraAt('o')).toBe('c');
+    expect(has(ed.level, 'd', 'motion', 'c', 'lookAt')).toBe(true);
+    expect(ed.level.nodes).toHaveLength(3);
+  });
+  it('an object nothing moves: sets the camera look-at numbers once', () => {
+    const ed = setup({ nodes: [{ id: 'o', type: 'object-3d', x: 800, y: 0, params: { posX: 1, posY: 2, posZ: 3 } }], edges: [] });
+    const c = ed.pointCameraAt('o')!;
+    const cam = ed.level.nodes.find((n) => n.id === c)!;
+    expect([cam.params.targetX, cam.params.targetY, cam.params.targetZ]).toEqual([1, 2, 3]);
+    expect(ed.level.edges.some((e) => e.to.port === 'lookAt')).toBe(false);
+    const n = ed.level.nodes.length;
+    ed.pointCameraAt('o');
+    expect(ed.level.nodes).toHaveLength(n);
+  });
+});

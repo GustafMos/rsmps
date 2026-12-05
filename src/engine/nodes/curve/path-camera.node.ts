@@ -1,7 +1,7 @@
 import { defineNode } from '../../define';
 import { pathPointAt, pathTangentAt } from '../../lib/path';
 import { pathDirection, pathProgress, type OpenMode } from '../../lib/path-follow';
-import type { CameraValue, PathValue, Vec3 } from '../../types';
+import type { CameraValue, MotionValue, PathValue, Vec3 } from '../../types';
 
 /** The point the camera looks at: a little further along the path, or (open path, at its end) straight ahead. */
 export function lookAhead(path: PathValue, t: number, pos: Vec3, dir: 1 | -1 = 1): Vec3 {
@@ -28,11 +28,12 @@ export default defineNode({
       'Wire a Path into Path (a 3D Path with Circle gives a camera that orbits).',
       'Wire the Camera output into the Camera socket of each 3D Object you want to see from it.',
       'Choose where it looks: ahead along the path, or at a point (set Look at to the middle of your objects).',
+      'To keep the camera on a moving object, wire the same Motion that moves it into Look at, or press "Point the camera at this" on the object.',
       'Laps is how many times it goes round per loop; Height lifts the camera above the path.',
     ],
     seeAlso: ['path-3d', 'follow-path', 'camera'],
   },
-  inputs: { path: { type: 'path', label: 'Path', required: true } },
+  inputs: { path: { type: 'path', label: 'Path', required: true }, lookAt: { type: 'motion', label: 'Look at' } },
   outputs: { camera: { type: 'camera', label: 'Camera' } },
   params: {
     look: {
@@ -64,7 +65,7 @@ export default defineNode({
   },
   summary: (p, wired) => {
     if (!wired?.has('path')) return 'Wire a path into Path';
-    return `${p.laps > 0 ? `${p.laps} lap${p.laps === 1 ? '' : 's'} per loop` : 'standing still'} · looks ${p.look === 'point' ? 'at a point' : 'ahead'}`;
+    return `${p.laps > 0 ? `${p.laps} lap${p.laps === 1 ? '' : 's'} per loop` : 'standing still'} · looks ${wired.has('lookAt') ? 'at a wired object' : p.look === 'point' ? 'at a point' : 'ahead'}`;
   },
   render(ctx) {
     const path = ctx.in.path as PathValue | null;
@@ -76,7 +77,9 @@ export default defineNode({
       const t = pathProgress(ctx.time.phase, o);
       const at = pathPointAt(path, t);
       position = [at[0], at[1] + p.height, at[2]];
-      if (p.look === 'point') target = [p.lookX, p.lookY, p.lookZ];
+      const look = ctx.in.lookAt as MotionValue | null | undefined;
+      if (look) target = [look.pos[0], look.pos[1], look.pos[2]];
+      else if (p.look === 'point') target = [p.lookX, p.lookY, p.lookZ];
       else {
         const f = lookAhead(path, t, at, pathDirection(ctx.time.phase, o)); // looks level with the camera: the height lifts both
         target = [f[0], f[1] + p.height, f[2]];

@@ -53,7 +53,7 @@ import { canCutWithShape, canMoveResult } from '../../engine/lib/boolean-setup';
 import { canPutInScene, sceneOf } from '../../engine/lib/scene-setup';
 import { canPlantTrees, scatterOf } from '../../engine/lib/environment/plant-setup';
 import { canAddCape, capeOf } from '../../engine/lib/cape-setup';
-import { canMoveAlongPath, canAddFromPath, followOf, madeFromPath } from '../../engine/lib/path-setup';
+import { canMoveAlongPath, canAddFromPath, followOf, madeFromPath, cameraLooksAt, MOTION_PORT } from '../../engine/lib/path-setup';
 import { PhysicsPanel } from './PhysicsPanel';
 import { RagdollPanel } from './RagdollPanel';
 import { ragdollOf } from '../../engine/lib/ragdoll/setup';
@@ -332,6 +332,15 @@ function NodePanel({ id }: { id: string }) {
             {followOf(ed.level, id) ? 'Show its path' : 'Move along a path'}
           </button>
           <p className="rs-insp__hint">Makes this travel round a circle, facing where it goes. Adds a 3D Path and a Follow Path and wires them in; change the shape on the 3D Path.</p>
+        </div>
+      )}
+      {node.type === 'object-3d' && !!ed.registry.get('camera') && (
+        <div className="rs-insp__sec" data-look-panel>
+          <div className="rs-caps">Camera</div>
+          <button className="rs-btn" data-point-camera onClick={() => { if (ed.pointCameraAt(id)) frameGraph(app); }}>
+            {cameraLooksAt(ed.level, id) ? 'Show its camera' : 'Point the camera at this'}
+          </button>
+          <p className="rs-insp__hint">{ed.level.edges.some((e) => e.to.node === id && e.to.port === MOTION_PORT) ? 'The camera keeps this object in the middle as it moves. Wires what moves it into the camera\'s Look at, and adds a 3D Camera if it has none.' : "This object doesn't move, so the camera just points at where it is now. (Wire a Motion into it first to make the camera follow.)"}</p>
         </div>
       )}
       {canAddFromPath(node) && !!ed.registry.get('polygon-mask') && (

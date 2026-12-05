@@ -1,6 +1,6 @@
 import { defineNode } from '../../define';
 import { orbitPosition, type V3 } from '../../lib/gen-camera';
-import type { CameraValue } from '../../types';
+import type { CameraValue, MotionValue } from '../../types';
 
 const TAU = Math.PI * 2;
 
@@ -11,7 +11,16 @@ export default defineNode({
   description:
     'A virtual 3D camera for 3D Object nodes (not the live webcam; see Webcam). Pick a lens (flat, perspective, fisheye, 360° panorama, cylinder), a viewpoint and optional looping camera motion. Wire it into any number of 3D objects, or give each object its own: a camera only affects the objects wired to it, so you can use as many cameras as you like. It can also set the light of its objects.',
   keywords: ['lens', 'view', 'panorama', 'panoramic', 'fisheye', 'isometric', 'orthographic', 'perspective', 'orbit', 'dolly', '360', 'equirectangular', '3d', 'virtual camera', 'camera'],
-  inputs: {},
+  guide: {
+    does: 'A virtual camera for 3D Objects. Pick a lens and a viewpoint, wire its Camera output into a 3D Object, and that object is seen through it.',
+    steps: [
+      'Wire the Camera output into the Camera socket of each 3D Object you want to see through it.',
+      'Pick a Lens and a Viewpoint (Orbit lets you set the angle and distance).',
+      'To keep the camera on a moving object, wire the same Motion that moves it into Look at, or press "Point the camera at this" on the object.',
+    ],
+    seeAlso: ['object-3d', 'physics', 'path-camera'],
+  },
+  inputs: { lookAt: { type: 'motion', label: 'Look at' } },
   outputs: { camera: { type: 'camera', label: 'Camera' } },
   params: {
     projection: {
@@ -86,6 +95,7 @@ export default defineNode({
     targetX: { advanced: true, type: 'number', default: 0, min: -60, max: 60, step: 0.05, label: 'Look-at X', group: 'Free viewpoint' },
     targetY: { advanced: true, type: 'number', default: 0, min: -60, max: 60, step: 0.05, label: 'Look-at Y', group: 'Free viewpoint' },
     targetZ: { advanced: true, type: 'number', default: 0, min: -60, max: 60, step: 0.05, label: 'Look-at Z', group: 'Free viewpoint' },
+    follow: { advanced: true, type: 'bool', default: false, label: 'Move with it', group: 'Free viewpoint', hint: 'Only with a Motion wired into Look at, on the Free viewpoint: the camera keeps its Position as an offset from the object and travels with it. Off = the camera stays put and only turns to look.', visibleIf: (p) => p.rig === 'free' },
     roll: { advanced: true, type: 'number', default: 0, min: -360, max: 360, step: 1, unit: 'deg', label: 'Roll', hint: 'Tilt the horizon.' },
     shiftX: { advanced: true, type: 'number', default: 0, min: -2, max: 2, step: 0.01, label: 'Lens shift X', hint: 'Slides the picture sideways without changing perspective (fraction of the shorter side).' },
     lightOn: { advanced: true, type: 'bool', default: false, label: 'Light for objects', group: 'Light', hint: 'Sets the light of every 3D object wired to this camera (an object can opt out with its "Light from camera"). Several cameras can each light their own objects.' },
@@ -94,7 +104,7 @@ export default defineNode({
     lightAmbient: { advanced: true, type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Ambient light', group: 'Light', hint: 'How much of the light comes from everywhere.', visibleIf: (p) => p.lightOn === true },
     shiftY: { advanced: true, type: 'number', default: 0, min: -2, max: 2, step: 0.01, label: 'Lens shift Y', hint: 'Slides the picture up or down without changing perspective.' },
   },
-  summary: (p) => `${p.projection} · ${p.rig}${p.motion !== 'none' ? ` · ${p.motion} ×${p.cycles}` : ''}`,
+  summary: (p, wired) => `${p.projection} · ${p.rig}${wired?.has('lookAt') ? ' · looking at a wired object' : ''}${p.motion !== 'none' ? ` · ${p.motion} ×${p.cycles}` : ''}`,
   render(ctx) {
     const p = ctx.params;
     let projection: CameraValue['projection'];
@@ -152,10 +162,12 @@ export default defineNode({
       else if (p.motion === 'roll') roll += 360 * p.cycles * phase;
     }
 
-    const target: V3 = [p.targetX, p.targetY, p.targetZ];
+    const look = ctx.in.lookAt as MotionValue | null | undefined;
+    const target: V3 = look ? [look.pos[0], look.pos[1], look.pos[2]] : [p.targetX, p.targetY, p.targetZ];
     let position: V3;
     if (rig === 'free') {
       position = [p.posX, p.posY, p.posZ];
+      if (look && p.follow === true) position = [position[0] + target[0], position[1] + target[1], position[2] + target[2]];
       if (moving) {
         // free rig: motion works around the look-at point, keeping the starting distance
         const off: V3 = [position[0] - target[0], position[1] - target[1], position[2] - target[2]];
