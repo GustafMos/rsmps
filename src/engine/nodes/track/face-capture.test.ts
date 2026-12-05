@@ -95,4 +95,46 @@ describe('face-capture', () => {
     expect(def.guide?.steps.length).toBeGreaterThan(2);
     expect(def.outputs.face.type).toBe('face');
   });
+
+  it('Face drawing is only the lines: transparent away from the face, coloured on the lines, no picture underneath', async () => {
+    setFaceCaptureService({ open: async () => ({ provider: 'fake', detect: async () => [aFace()] }) });
+    const t = await harness();
+    const run = (extra: Record<string, unknown>) =>
+      t.run('face-capture', { faces: 1, smoothing: 0, draw: true, strength: 1, minConfidence: 0.5, ...extra }, { image: t.solid(200, 200, [200, 40, 40, 255]) });
+    const out = await run({ lineColor: [1, 0, 1, 1] });
+    const d = await t.pixels(out.drawing as never);
+    expect([d.width, d.height]).toEqual([200, 200]);
+    expect(d.at(2, 2)[3]).toBe(0); // away from the face: nothing, not the red picture
+    // the ring passes through (140, 100): the line is there, magenta, and mostly opaque
+    // (white dots sit on some points; look at line pixels only)
+    const line = (img: typeof d) => {
+      let best = [0, 0, 0, 0];
+      for (let y = 20; y < 180; y++) for (let x = 20; x < 180; x++) { const px = img.at(x, y); if (px[3] > best[3] && !(px[0] > 250 && px[1] > 250 && px[2] > 250) && px[3] > 150) best = px; }
+      return best;
+    };
+    const best = line(d);
+    expect(best[3]).toBeGreaterThan(150);
+    expect(best[1]).toBeLessThan(best[0] / 2); // magenta, not cyan: green is low
+    expect(best[0]).toBeGreaterThan(100);
+    // the outlined picture is unchanged in kind: still opaque with the red picture
+    const pic = await t.pixels(out.image as never);
+    expect(pic.at(2, 2)[3]).toBe(255);
+    // default colour is the cyan outline
+    const def = await t.pixels((await run({})).drawing as never);
+    const c = line(def);
+    expect(c[1]).toBeGreaterThan(c[0]);
+  });
+
+  it('Soft lines widens the fade of the line edge', async () => {
+    setFaceCaptureService({ open: async () => ({ provider: 'fake', detect: async () => [aFace()] }) });
+    const t = await harness();
+    const area = async (lineSoftness: number) => {
+      const o = await t.run('face-capture', { smoothing: 0, draw: true, lineSoftness }, { image: t.solid(200, 200, [0, 0, 0, 255]) });
+      const d = await t.pixels(o.drawing as never);
+      let n = 0;
+      for (let i = 3; i < d.data.length; i += 4) if (d.data[i] > 0) n++;
+      return n;
+    };
+    expect(await area(1)).toBeGreaterThan(await area(0));
+  });
 });

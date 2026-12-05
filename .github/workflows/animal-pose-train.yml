@@ -1,0 +1,89 @@
+name: animal-pose-train
+
+# Trains our own animal keypoint model (AP-10K + frozen DINOv2 ViT-S/14) on a free CPU runner.
+# See scripts/animal-pose/README.md. Result: artifact "animal-pose-model" (ONNX fp32 + fp16, model card, eval table).
+
+on:
+  workflow_dispatch:
+    inputs:
+      budget_minutes:
+        description: "Total wall-clock budget for all stages (job limit is 360 min)"
+        default: "300"
+      dataset_url:
+        description: "Optional direct URL of ap-10k.zip (used instead of Google Drive if gdown is blocked)"
+        default: ""
+  push:
+    branches: ["claude/**"]
+    paths:
+      - "scripts/animal-pose/**"
+      - ".github/workflows/animal-pose-train.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: animal-pose-train-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      BUDGET_MINUTES: ${{ github.event.inputs.budget_minutes || '300' }}
+      DATASET_URL: ${{ github.event.inputs.dataset_url || '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: scripts/animal-pose/requirements.txt
+
+      - name: Free disk space (cached crops + features need ~10 GB)
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h /
+
+      - name: Install CPU torch, then the pinned requirements
+        run: |
+          python -m pip install --upgrade pip
+          pip install --index-url https://download.pytorch.org/whl/cpu torch==2.15.0 torchvision==0.29.2
+          pip install -r scripts/animal-pose/requirements.txt
+
+      - name: Cache AP-10K download
+        uses: actions/cache@v4
+        with:
+          path: scripts/animal-pose/work/ap-10k.zip
+          key: ap10k-zip-v1
+
+      - name: Cache DINOv2 weights
+        uses: actions/cache@v4
+        with:
+          path: scripts/animal-pose/work/torch_hub
+          key: dinov2-vits14-weights-v1
+
+      - name: Train (prepare, features, train, eval, export)
+        run: |
+          python scripts/animal-pose/train.py --stage all \
+            --budget-minutes "$BUDGET_MINUTES" --keep-zip \
+            ${DATASET_URL:+--dataset-url "$DATASET_URL"}
+
+      - name: Show eval table
+        if: always()
+        run: |
+          cat scripts/animal-pose/out/eval_table.md >> "$GITHUB_STEP_SUMMARY" || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: animal-pose-model
+          retention-days: 30
+          if-no-files-found: warn
+          path: |
+            scripts/animal-pose/out/*.onnx
+            scripts/animal-pose/out/model_card.md
+            scripts/animal-pose/out/eval_table.md
+            scripts/animal-pose/out/eval.json
+            scripts/animal-pose/out/verify.json

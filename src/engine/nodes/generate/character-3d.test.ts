@@ -1,8 +1,10 @@
 import { expect, it } from 'vitest';
+import { createGraph } from '../../graph';
+import { sdfCount } from '../../lib/sdf-scene';
 import { skinnedStripGlb } from '../../lib/character-testutil';
 import { BODY } from '../../lib/character-retarget';
 import { harness } from '../../testing';
-import type { BodyPerson, BodyValue, Host } from '../../types';
+import type { BodyPerson, BodyValue, Host, SdfValue } from '../../types';
 
 const files = new Map<string, ArrayBuffer>();
 const host: Host = {
@@ -117,4 +119,14 @@ it('a wired Face Capture moves the mannequin face; without it nothing changes, a
   // no face found: the face goes back to rest
   const lost = await render(close, { face: { kind: 'face', faces: [] } });
   expect(diff(neutral.data, lost.data)).toBeLessThan(5);
+});
+
+it('gives a Solid of the mannequin (17 capsules) and an empty one for a file without bones', async () => {
+  const t = await H();
+  const g = { ...createGraph('t'), project: { ...createGraph('t').project, width: 96, height: 128 } };
+  const doc = (params: Record<string, unknown>) => ({ ...g, nodes: [{ id: 'c', type: 'character-3d', x: 0, y: 0, params }], edges: [] });
+  const count = (v: unknown) => sdfCount((v as SdfValue).root).shapes;
+  expect(count(await t.evalGraph(doc({}), 'c', { port: 'solid' }))).toBe(17);
+  files.set('strip', skinnedStripGlb());
+  expect(count(await t.evalGraph(doc({ character: ['strip'] }), 'c', { port: 'solid' }))).toBe(0);
 });

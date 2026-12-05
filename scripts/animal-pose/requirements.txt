@@ -1,0 +1,14 @@
+# Pinned for the animal-pose training pipeline (scripts/animal-pose/train.py).
+# CPU torch: install it first from the CPU index (CI does this), e.g.
+#   pip install --index-url https://download.pytorch.org/whl/cpu torch==2.15.0 torchvision==0.29.2
+# Then:  pip install -r scripts/animal-pose/requirements.txt
+# (On a GPU PC just `pip install -r requirements.txt`; PyPI's torch wheel includes CUDA.)
+torch==2.15.0
+torchvision==0.29.2
+numpy==2.5.5
+pillow==13.0.0
+onnx==1.23.2
+onnxscript==0.7.2
+onnxruntime==1.32.0
+onnxconverter-common==1.16.0
+gdown==6.5.2
