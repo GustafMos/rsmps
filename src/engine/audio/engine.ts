@@ -47,6 +47,7 @@ class WebAudioEngine implements AudioEngine {
   private ctx: AudioContext | null = null;
   private node: AudioWorkletNode | null = null;
   private master: GainNode | null = null;
+  private program: GainNode | null = null;
   /**
    * One live microphone per microphone node (up to MAX_MICS): node i's source feeds worklet INPUT i, and the runner is
    * told which node reads which input ('micSlots'). Each node has its own MediaStream, so nodes can use different
@@ -131,7 +132,7 @@ class WebAudioEngine implements AudioEngine {
     this.ctx = ctx;
     ctx.addEventListener('statechange', () => this.stateListeners.forEach((l) => l()));
     await ctx.audioWorklet.addModule(workletUrl);
-    const node = new AudioWorkletNode(ctx, WORKLET_NAME, { numberOfInputs: MAX_MICS, numberOfOutputs: 2, outputChannelCount: [2, 2] });
+    const node = new AudioWorkletNode(ctx, WORKLET_NAME, { numberOfInputs: MAX_MICS, numberOfOutputs: 3, outputChannelCount: [2, 2, 2] });
     node.port.onmessage = (e: MessageEvent<FromWorklet>) => {
       const m = e.data;
       if (m.type === 'meters') {
@@ -150,9 +151,15 @@ class WebAudioEngine implements AudioEngine {
     if (this.sinkId) await this.applySink(ctx).catch(() => false);
     const master = ctx.createGain();
     master.gain.value = this.volume;
-    node.connect(master).connect(ctx.destination);
+    node.connect(master, 0).connect(ctx.destination);
+    // The program mix (everything wired to Audio Output, every microphone included) feeds the stream at the same level as
+    // the speakers' volume setting, like it always did; it is only connected to something once a stream is asked for.
+    const program = ctx.createGain();
+    program.gain.value = this.volume;
+    node.connect(program, 2);
     this.node = node;
     this.master = master;
+    this.program = program;
     for (const [nodeId, path] of this.pathsSent) this.post({ type: 'path', nodeId, path });
     this.post({ type: 'transport', ...this.transport });
     this.attachAllStreams();
@@ -178,6 +185,7 @@ class WebAudioEngine implements AudioEngine {
   setVolume(volume: number): void {
     this.volume = Math.max(0, volume);
     if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.01);
+    if (this.program && this.ctx) this.program.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.01);
   }
 
   /**
@@ -194,10 +202,10 @@ class WebAudioEngine implements AudioEngine {
   }
 
   outputStream(): MediaStream | null {
-    if (!this.ctx || !this.master) return null;
+    if (!this.ctx || !this.program) return null;
     if (!this.tap) {
       this.tap = this.ctx.createMediaStreamDestination();
-      this.master.connect(this.tap);
+      this.program.connect(this.tap);
     }
     return this.tap.stream;
   }

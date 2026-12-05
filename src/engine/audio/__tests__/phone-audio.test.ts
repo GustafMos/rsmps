@@ -25,6 +25,13 @@ function rig(phoneParams: Record<string, unknown> = {}) {
   r.setTransport({ playing: true, seconds: 0, duration: 5, loop: false });
   return r;
 }
+function speakerRig() {
+  const r = new AudioGraphRunner(audioRegistry(), { sampleRate: SR, fadeOnRebuild: false, speakerMix: true });
+  r.setGraph(makeGraph({ nodes: [{ id: 'ph', type: 'phone-camera' }, { id: 'out', type: 'audio-out', params: { limiter: false } }], edges: ['ph.audio -> out.audio'] }, { duration: 5, loop: false }));
+  r.setTransport({ playing: true, seconds: 0, duration: 5, loop: false });
+  r.setMicSlots({ ph: 3 });
+  return r;
+}
 /** Feed `x` through the phone slot (worklet input 3) and return what reaches the Audio Out. */
 function feed(r: AudioGraphRunner, x: Float32Array): Float32Array {
   const out = new Float32Array(x.length);
@@ -39,10 +46,12 @@ function feed(r: AudioGraphRunner, x: Float32Array): Float32Array {
 describe('Phone Camera as a microphone', () => {
   const tone = sine(440, SR, SR, 0.25);
 
-  it('tap is always live; the audio output follows "Hear the phone" (off by default)', () => {
+  it('tap is always live; the program mix always carries the phone, the speakers mix follows "Hear the phone"', () => {
     const r = rig();
     r.setMicSlots({ ph: 3 });
-    const heard = feed(r, tone);
+    expect(peak(feed(r, tone))).toBeGreaterThan(0.2); // program mix: always there
+    expect(r.needsSpeakerMix()).toBe(true);
+    const heard = feed(speakerRig(), tone);
     expect(peak(heard)).toBe(0); // monitor off: nothing reaches the speakers
     expect(r.signal('lv', 'level')).toBeGreaterThan(0.6); // but the tap feeds analysis
     const on = rig({ monitor: true });

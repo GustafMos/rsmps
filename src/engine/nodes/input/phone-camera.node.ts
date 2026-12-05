@@ -42,7 +42,7 @@ export default defineNode({
       ],
     },
     gain: { type: 'number', default: 0, min: -40, max: 40, step: 0.1, unit: 'db', label: 'Input gain', group: 'Sound' },
-    monitor: { type: 'bool', default: false, label: 'Hear the phone', group: 'Sound', hint: 'Off by default: a phone near the speakers feeds back. Use headphones.' },
+    monitor: { type: 'bool', default: false, label: 'Hear the phone', group: 'Sound', hint: 'Play the phone\'s sound on your speakers too. Off: it still goes to the Audio Output, the stream and recordings, you just don\'t hear it (a phone near the speakers feeds back).' },
     gate: { type: 'bool', default: false, label: 'Noise gate', group: 'Sound' },
     gateThreshold: { type: 'number', default: -50, min: -90, max: -10, step: 0.5, unit: 'db', label: 'Gate level', group: 'Sound', visibleIf: (p) => !!p.gate },
     latencyMs: { type: 'number', default: 150, min: 0, max: 1000, step: 1, label: 'Link delay ms', group: 'Sound', hint: 'How late the phone sound arrives (WiFi + WebRTC, typically 100-300 ms). A Timeline recording this sound moves the take earlier by this much so it lines up.' },

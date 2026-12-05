@@ -4,6 +4,9 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## Unreleased
 
+### Changed
+- **Microphones work without hearing yourself.** The Microphone's sound always goes through your effects to the Audio Output, the stream and recordings. **Hear it** only decides whether it also plays on your speakers. The Go live microphone picker is gone: wire a Microphone to the Audio Output instead.
+
 ## [0.74.4] - 2026-12-05
 
 ### Added

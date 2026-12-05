@@ -117,7 +117,7 @@ export default defineNode({
     cameraExtra: { advanced: true, type: 'string', default: '', label: 'Camera extras', visibleIf: () => false },
     micDevice: { advanced: true, type: 'device', device: 'audio-input', default: '', label: 'Microphone', group: 'Sound', hint: 'The microphone for this camera\'s sound. It is opened (and asked permission for) only once one of the sound outputs is wired.' },
     gain: { advanced: true, type: 'number', default: 0, min: -40, max: 40, step: 0.1, unit: 'db', label: 'Input gain', group: 'Sound' },
-    monitor: { advanced: true, type: 'bool', default: false, label: 'Hear myself', group: 'Sound', hint: 'Off by default: with speakers, hearing yourself causes feedback. Off, the Sound output is silent and the Silent tap still carries the microphone: wire the tap into a Recorder or an effect.' },
+    monitor: { advanced: true, type: 'bool', default: false, label: 'Hear it', group: 'Sound', hint: 'Play the camera\'s microphone on your speakers too. Off: it still goes through your effects to the Audio Output, the stream and recordings, you just don\'t hear it (no echo).' },
     gate: { advanced: true, type: 'bool', default: false, label: 'Noise gate', group: 'Sound' },
     gateThreshold: { advanced: true, type: 'number', default: -50, min: -90, max: -10, step: 0.5, unit: 'db', label: 'Gate level', group: 'Sound', visibleIf: (p) => !!p.gate },
     liveTick: { type: 'string', default: '', label: 'Live tick', visibleIf: () => false },

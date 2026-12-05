@@ -35,7 +35,7 @@ const OUTPUTS = {
   ...withAdv(MOTION_NUMBERS),
   padTap: { ...padTapOut, label: 'Pad tap (1 for a moment)', visibleIf: adv },
   ...withAdv(MOTION_VECTOR_OUTPUTS),
-  audio: { type: 'audio', label: 'Sound', hint: 'The phone\'s microphone. Heard only with "Hear the phone" on.', visibleIf: adv },
+  audio: { type: 'audio', label: 'Sound', hint: 'The phone\'s microphone. On your speakers only with "Hear the phone" on; always in the stream and recordings.', visibleIf: adv },
   tap: { type: 'audio', label: 'Silent tap (always live)', hint: 'The phone\'s microphone, not played to the speakers: for Audio to MIDI, Sound to Numbers or a Timeline.', visibleIf: adv },
 } as const;
 
@@ -128,7 +128,7 @@ export default defineNode({
       visibleIf: (p) => adv(p) || p.device === 'this',
     },
     gain: { advanced: true, type: 'number', default: 0, min: -40, max: 40, step: 0.1, unit: 'db', label: 'Input gain', group: 'Sound', visibleIf: adv },
-    monitor: { advanced: true, type: 'bool', default: false, label: 'Hear the phone', group: 'Sound', hint: 'Off by default: a phone near the speakers feeds back. Use headphones.', visibleIf: adv },
+    monitor: { advanced: true, type: 'bool', default: false, label: 'Hear the phone', group: 'Sound', hint: 'Play the phone\'s sound on your speakers too. Off: it still goes to the Audio Output, the stream and recordings, you just don\'t hear it (a phone near the speakers feeds back).', visibleIf: adv },
     gate: { advanced: true, type: 'bool', default: false, label: 'Noise gate', group: 'Sound', visibleIf: adv },
     gateThreshold: { advanced: true, type: 'number', default: -50, min: -90, max: -10, step: 0.5, unit: 'db', label: 'Gate level', group: 'Sound', visibleIf: (p) => adv(p) && !!p.gate },
     latencyMs: { advanced: true, type: 'number', default: 150, min: 0, max: 1000, step: 1, label: 'Link delay ms', group: 'Sound', hint: 'How late the phone sound arrives (Wi-Fi + WebRTC, typically 100-300 ms). A Timeline recording this sound moves the take earlier by this much so it lines up.', visibleIf: adv },

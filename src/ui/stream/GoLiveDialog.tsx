@@ -6,7 +6,6 @@ import { liveWarnings } from '../../engine/lib/work-mode';
 import { useSelector } from '../store/createStore';
 import { openFeature } from '../store/features';
 import { getLive } from '../store/live';
-import type { AudioDevice } from '../../engine/audio/api';
 import { STREAM_QUALITIES, loadStreamSettings, qualityOf, saveStreamSettings, streamClock, MAX_DESTINATIONS, SERVICE_LABELS, defaultShape, destinationMissing, destinationsReady, needsAddress, newDestination, type StreamDestination, type StreamService, type StreamSettings } from '../store/stream';
 
 const HELP: Record<StreamService, string> = {
@@ -25,7 +24,6 @@ export function GoLiveDialog() {
   const ui = useSelector(stream.store, (s) => s);
   const [settings, setSettings] = useState<StreamSettings>(() => loadStreamSettings());
   const [ffmpeg, setFfmpeg] = useState<boolean | null>(null);
-  const [mics, setMics] = useState<AudioDevice[]>([]);
   const close = () => openFeature(null);
   const set = (patch: Partial<StreamSettings>) => setSettings((s) => ({ ...s, ...patch }));
   const q = qualityOf(settings.quality);
@@ -45,17 +43,6 @@ export function GoLiveDialog() {
     void io.stream.info().then((i) => alive && setFfmpeg(i.available), () => alive && setFfmpeg(false));
     return () => {
       alive = false;
-    };
-  }, [io]);
-
-  useEffect(() => {
-    let alive = true;
-    const load = () => void io.devices.list('audio-input').then((l) => alive && setMics(l), () => undefined);
-    load();
-    const off = io.devices.onChanged(load);
-    return () => {
-      alive = false;
-      off();
     };
   }, [io]);
 
@@ -175,16 +162,11 @@ export function GoLiveDialog() {
               <input className="rs-input" style={{ width: 90 }} type="number" min={200} max={51000} step={100} aria-label="Video bitrate in kilobits per second" value={settings.kbps || q.kbps} onChange={(e) => set({ kbps: Math.max(0, Math.round(Number(e.target.value) || 0)) })} />
               kbit/s
             </label>
-            <p className="rs-dlg__note">The picture is fitted into {q.width} × {q.height} with black bars where it has another shape.{anyVertical ? ' Vertical places get the middle of it, cut to 9:16 with no bars.' : ''} Sound from your project is included automatically.</p>
+            <p className="rs-dlg__note">The picture is fitted into {q.width} × {q.height} with black bars where it has another shape.{anyVertical ? ' Vertical places get the middle of it, cut to 9:16 with no bars.' : ''}</p>
           </div>
           <div className="rs-dlg__sec">
             <span className="rs-caps">Sound</span>
-            <select className="rs-select" aria-label="Microphone in the stream" value={settings.mic} onChange={(e) => set({ mic: e.target.value })}>
-              <option value="">Microphone in the stream: None</option>
-              <option value="default">Microphone in the stream: System default</option>
-              {mics.filter((d) => d.id && d.id !== 'default').map((d) => <option key={d.id} value={d.id}>Microphone in the stream: {d.label || 'Microphone'}</option>)}
-            </select>
-            <p className="rs-dlg__note">Your voice goes into the stream only. You won&apos;t hear yourself, so there is no echo.</p>
+            <p className="rs-dlg__note">Everything wired to your Audio Output goes into the stream. Add a Microphone node and wire it there; tick Hear it only if you want it on your speakers.</p>
             <CheckField value={settings.live} onChange={(v) => set({ live: v })} label="Live: keep time running (no looping)" />
             <p className="rs-dlg__note">Animations carry on from where they are instead of starting over. Cameras and microphones are always live.</p>
           </div>
