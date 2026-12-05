@@ -5,7 +5,7 @@
 import { hideSupportLinks } from '../../io/android';
 import { setAllFor, setCameraFor, showInAr, walkAround } from '../../engine/lib/ar-setup';
 import { drawOnScope } from '../../engine/lib/scope-setup';
-import { cutWithShape } from '../../engine/lib/boolean-setup';
+import { cutWithShape, moveResult3d } from '../../engine/lib/boolean-setup';
 import { putInScene } from '../../engine/lib/scene-setup';
 import { onePixelSizeFor, setPixelSizeSource } from '../../engine/lib/art-pixel';
 import { driveWires } from '../../engine/lib/physics/wiring';
@@ -1460,6 +1460,28 @@ export class Editor {
       'ok',
     );
     return m.secondId;
+  }
+
+  /**
+   * "Move / spin the result as one" on a 3D Boolean: a Transform 3D wired from its Solid, viewed, in ONE undo step. Returns the new node's id.
+   */
+  moveResultAsOne(boolId: string): string | null {
+    let made: string | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = moveResult3d(g, this.registry, boolId);
+        made = r.transformId;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    this.patch({ selection: [made], selectedFrame: null });
+    this.setViewed(this.fullId(made));
+    this.toast('Added Transform 3D after the result. Move, turn, scale or spin it as one piece.', 'ok');
+    return made;
   }
 
   /**

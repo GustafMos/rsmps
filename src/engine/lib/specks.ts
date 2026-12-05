@@ -33,7 +33,7 @@ const G = 'Dropouts / specks';
 /** Parameter definitions shared by every node that draws specks. The node adds its own amount param (key differs). */
 export const SPECK_PARAMS = {
   speckShape: { type: 'enum', default: 'streak', options: SPECK_SHAPES, label: 'Shape', group: G, hint: 'Streak = horizontal dropout with a decaying tail. Scratch = long vertical hair, like film.' },
-  speckBurst: { type: 'number', default: 0.55, min: 0, max: 1, step: 0.01, label: 'Burstiness', group: G, hint: '0 = evenly scattered. 1 = a few clusters and bad frames, empty elsewhere.' },
+  speckBurst: { advanced: true, type: 'number', default: 0.55, min: 0, max: 1, step: 0.01, label: 'Burstiness', group: G, hint: '0 = evenly scattered. 1 = a few clusters and bad frames, empty elsewhere.' },
   speckBand: {
     type: 'enum',
     default: 'rolling',
@@ -46,14 +46,14 @@ export const SPECK_PARAMS = {
     group: G,
     hint: 'Real dropouts concentrate in bands instead of covering the picture evenly.',
   },
-  speckBandPos: { type: 'number', default: 0.7, min: 0, max: 1, step: 0.01, unit: 'norm', label: 'Band position', group: G, visibleIf: (p) => p.speckBand === 'rolling' },
-  speckBandWidth: { type: 'number', default: 0.22, min: 0.03, max: 0.5, step: 0.01, unit: 'norm', label: 'Band width', group: G, visibleIf: (p) => p.speckBand !== 'uniform' },
-  speckBandCycles: { type: 'number', default: 1, min: -8, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Band rolls', group: G, hint: 'Needs Animate. 0 = the band stands still.', visibleIf: (p) => p.speckBand === 'rolling' },
-  speckLenMin: { type: 'number', default: 10, min: 1, max: 400, softMax: 200, step: 0.5, unit: 'px', label: 'Length min', group: G, hint: 'Lengths are long-tailed: most specks are near the minimum, a few reach the maximum.' },
+  speckBandPos: { advanced: true, type: 'number', default: 0.7, min: 0, max: 1, step: 0.01, unit: 'norm', label: 'Band position', group: G, visibleIf: (p) => p.speckBand === 'rolling' },
+  speckBandWidth: { advanced: true, type: 'number', default: 0.22, min: 0.03, max: 0.5, step: 0.01, unit: 'norm', label: 'Band width', group: G, visibleIf: (p) => p.speckBand !== 'uniform' },
+  speckBandCycles: { advanced: true, type: 'number', default: 1, min: -8, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Band rolls', group: G, hint: 'Needs Animate. 0 = the band stands still.', visibleIf: (p) => p.speckBand === 'rolling' },
+  speckLenMin: { advanced: true, type: 'number', default: 10, min: 1, max: 400, softMax: 200, step: 0.5, unit: 'px', label: 'Length min', group: G, hint: 'Lengths are long-tailed: most specks are near the minimum, a few reach the maximum.' },
   speckLenMax: { type: 'number', default: 260, min: 1, max: 1500, softMax: 600, step: 1, unit: 'px', label: 'Length max', group: G },
   speckThickness: { type: 'number', default: 1.5, min: 0.25, max: 6, step: 0.05, label: 'Thickness', group: G, hint: 'A scan line is 2 pixels at the project size. Dots grow in every direction.' },
-  speckTail: { type: 'number', default: 0.3, min: 0, max: 1, step: 0.01, label: 'Tail falloff', group: G, hint: 'Streak only. 0 = the tail fades slowly over its whole length, 1 = the head is a bright dot with a short fade.', visibleIf: (p) => p.speckShape === 'streak' },
-  speckSoft: { type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Softness', group: G, hint: '0 = hard pixel edges.' },
+  speckTail: { advanced: true, type: 'number', default: 0.3, min: 0, max: 1, step: 0.01, label: 'Tail falloff', group: G, hint: 'Streak only. 0 = the tail fades slowly over its whole length, 1 = the head is a bright dot with a short fade.', visibleIf: (p) => p.speckShape === 'streak' },
+  speckSoft: { advanced: true, type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Softness', group: G, hint: '0 = hard pixel edges.' },
   speckColorMode: {
     type: 'enum',
     default: 'picture',
@@ -68,9 +68,9 @@ export const SPECK_PARAMS = {
     group: G,
   },
   speckColor: { type: 'color', default: [1, 0.95, 0.85, 1], label: 'Color', group: G, visibleIf: (p) => p.speckColorMode === 'custom' || p.speckColorMode === 'random' },
-  speckColor2: { type: 'color', default: [0.55, 0.8, 1, 1], label: 'Second color', group: G, visibleIf: (p) => p.speckColorMode === 'random' },
-  speckBrightness: { type: 'number', default: 0.8, min: 0, max: 1, step: 0.01, label: 'Brightening', group: G, hint: 'How far the picture color is pushed to white.', visibleIf: (p) => p.speckColorMode === 'picture' },
-  speckDark: { type: 'number', default: 0.1, min: 0, max: 1, step: 0.01, label: 'Dark share', group: G, hint: 'Fraction of specks that drop to black instead (From the picture / White only).', visibleIf: (p) => p.speckColorMode === 'picture' || p.speckColorMode === 'white' },
+  speckColor2: { advanced: true, type: 'color', default: [0.55, 0.8, 1, 1], label: 'Second color', group: G, visibleIf: (p) => p.speckColorMode === 'random' },
+  speckBrightness: { advanced: true, type: 'number', default: 0.8, min: 0, max: 1, step: 0.01, label: 'Brightening', group: G, hint: 'How far the picture color is pushed to white.', visibleIf: (p) => p.speckColorMode === 'picture' },
+  speckDark: { advanced: true, type: 'number', default: 0.1, min: 0, max: 1, step: 0.01, label: 'Dark share', group: G, hint: 'Fraction of specks that drop to black instead (From the picture / White only).', visibleIf: (p) => p.speckColorMode === 'picture' || p.speckColorMode === 'white' },
   speckAlpha: { type: 'number', default: 0.95, min: 0, max: 1, step: 0.01, label: 'Opacity', group: G },
   speckBlend: {
     type: 'enum',
@@ -83,11 +83,11 @@ export const SPECK_PARAMS = {
     label: 'Blend',
     group: G,
   },
-  speckChroma: { type: 'number', default: 0.7, min: 0, max: 1, step: 0.01, label: 'Color loss', group: G, hint: 'How much of the picture color under a speck is lost.' },
-  speckFlicker: { type: 'number', default: 2, min: 0, max: 24, step: 1, integer: true, unit: 'cycles', label: 'Change every N', group: G, hint: 'Needs Animate. 0 = one fixed pattern.' },
-  speckDriftX: { type: 'number', default: 0, min: -8, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Drift X', group: G, hint: 'Whole picture widths per loop. Combine with 0 flicker for specks that travel.' },
-  speckDriftY: { type: 'number', default: 0, min: -8, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Drift Y', group: G },
-  speckSeed: { type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Specks seed', group: G },
+  speckChroma: { advanced: true, type: 'number', default: 0.7, min: 0, max: 1, step: 0.01, label: 'Color loss', group: G, hint: 'How much of the picture color under a speck is lost.' },
+  speckFlicker: { advanced: true, type: 'number', default: 2, min: 0, max: 24, step: 1, integer: true, unit: 'cycles', label: 'Change every N', group: G, hint: 'Needs Animate. 0 = one fixed pattern.' },
+  speckDriftX: { advanced: true, type: 'number', default: 0, min: -8, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Drift X', group: G, hint: 'Whole picture widths per loop. Combine with 0 flicker for specks that travel.' },
+  speckDriftY: { advanced: true, type: 'number', default: 0, min: -8, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Drift Y', group: G },
+  speckSeed: { advanced: true, type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Specks seed', group: G },
 } satisfies Record<string, ParamDef>;
 
 export type SpeckParamValues = {

@@ -600,6 +600,7 @@ Real 3D travelling through the graph: not a picture and not the math `Solid` (`s
   one) automatically gets ONE input `xform@motion` ("Motion", derived by `paramMotion` in `define.ts`, no per-node declaration) that drives those params together. Precedence per
   component: a wire on the single param wins over a vector bundle wire (`pos@xyz`, `rot@xyz`), which wins over the Motion wire (the kernel applies the Motion wire last and skips
   every component another wire owns, even one carrying nothing). The Physics node has one `motion<N>` output per body and one `drive<N>` input per body moved by wires.
+- **Advanced settings.** A param with `advanced: true` (or `group: 'Advanced'`) shows in the inspector only when the node's "Advanced settings" box is ticked (`NodeInstance.showAdvanced`, saved with the project, undone like any node edit, off by default); a hidden setting keeps its stored value and works as before, and a wired or pinned one is always shown. The box's label counts the advanced settings that are not at their default. Helpers: `isAdvancedParam`, `hasAdvanced`, `changedAdvanced`, `markAdvanced` in `lib/advanced.ts`; a set shared by several nodes is tagged where it is defined, and `markAdvanced` flags a few of its settings for one node only. `snapshotParamDef` keeps the flag for exposed group settings. Keep a node's main list to about 6 to 10 settings (what or which, size, colour, the main amount, the main animation) and never hide a setting the node's guide steps tell the user to set or one in `defaultPins`; `lib/advanced.test.ts` checks both for the nodes that used to have 15 or more settings. **New single-purpose nodes normally need no advanced settings at all** (the owner's rule): give each node one job, split extra jobs into their own node, and use the box only where a node really has rarely needed fine controls.
 - **Sockets that hide while unused.** `InputDef.visibleIf` / `OutputDef.visibleIf` (params -> boolean) hide a socket row on the node body until a wire is on it (the wire stays
   and works); `NodeDef.portLabel` gives a row a settings-dependent label, `NodeDef.previewOutput` is the output shown when the node is viewed without naming one, and
   `NodeDef.defaultPins` the settings shown on the node body before the user pins any (`[]` = a bare node).
@@ -651,3 +652,20 @@ Real 3D travelling through the graph: not a picture and not the math `Solid` (`s
     (distances mirror `lib/sdf-prims.ts`), `sdfRay` sphere-traces the camera ray and names the shape with the smallest |distance| in its own frame; `planTap` decides what the tap does (inside: select the shape; outside: first
     tap selects the scene, a tap while it is selected goes in; a nested or wired-in scene selects its node instead of diving). Tests: `lib/sdf-eval.test.ts`, `ui/viewer/sdf-handles-gpu.test.ts` (handle vs rendered centroid,
     drag vs rendered shift, CPU hit distance vs the GPU depth picture), `ui/viewer/sdf-select.test.ts`.
+
+
+## 3D shape tools (Solid in, Solid out)
+
+A 3D shape travels on the `sdf` socket (labelled Solid). One-job nodes in `src/engine/nodes/shape3d/`, category `generate`, so they are allowed on the main graph and inside SDF Scenes:
+
+| Node | Does |
+| --- | --- |
+| Transform 3D | Move, Rotate, Scale, Spin (whole turns per loop; the clock is read only when spinning) |
+| Twist 3D / Bend 3D | Amount (degrees per unit) and Axis |
+| Mirror 3D | Mirror X / Y / Z |
+| Repeat 3D | Copies and Spacing on X / Y / Z |
+| Round 3D | Rounding |
+| Hollow 3D | Wall thickness |
+| Bumpy 3D | Amount, Bump size, Animate (whole cycles) |
+
+Each has outputs `solid` (first) and `image` (drawn with the default look of 3D Boolean, only when wanted: `optionalOutputs`), and inputs `solid`, `camera`, `material`, `size`. Shared parts live in `lib/shape3d-tool.ts`. The chain: 3D Object (Solid) -> 3D Boolean -> Transform 3D, so a boolean result is moved or animated as one piece (the 3D Boolean inspector has a button that adds the Transform 3D: `moveResult3d` in `lib/boolean-setup.ts`). SDF Modify is `hidden` (still loads and renders in old projects).

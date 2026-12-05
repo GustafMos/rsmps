@@ -459,6 +459,8 @@ export type ParamUnit = 'px' | 'norm' | 'deg' | '%' | 's' | 'hz' | 'db' | 'st' |
 
 interface ParamBase {
   label?: string;
+  /** Shown only when the node's Advanced settings box is ticked. Presentation only. */
+  advanced?: boolean;
   /** Collapsible inspector section. */
   group?: string;
   /** Hide the control unless this returns true. */
@@ -1407,6 +1409,8 @@ export interface NodeInstance {
   collapsed?: boolean;
   /** Id of a frame (visual grouping box) this node sits in. */
   frame?: string;
+  /** The node's Advanced settings box is ticked: its advanced settings show in the inspector. Presentation only. */
+  showAdvanced?: boolean;
 }
 
 export interface Edge {

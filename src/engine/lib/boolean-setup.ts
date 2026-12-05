@@ -104,3 +104,26 @@ export function cutWithShape(g: GraphDoc, registry: Registry, id: string): { gra
   if (n?.type === 'object-3d') return { ...cutObject3d(g, registry, id), kind: '3d' };
   throw new Error('Select a Shape or a 3D Object to cut.');
 }
+
+/** Can this node's Solid be moved as one piece? A 3D Boolean (its cut / joined result). */
+export const canMoveResult = (node: NodeInstance | undefined): boolean => node?.type === 'boolean-3d';
+
+/**
+ * "Move / spin the result as one": a Transform 3D takes the 3D Boolean's Solid by a real wire, and whatever the Solid fed before now
+ * comes from the Transform 3D. It gets the Boolean's camera, material and size by real wires, so the picture looks the same.
+ */
+export function moveResult3d(g: GraphDoc, registry: Registry, boolId: string): { graph: GraphDoc; transformId: string } {
+  const first = g.nodes.find((n) => n.id === boolId);
+  if (!first || !canMoveResult(first)) throw new Error('Select a 3D Boolean first.');
+  let next = shiftDownstream(g, boolId, new Set());
+  const t = addNode(next, registry, 'transform-3d', { x: first.x + SHIFT, y: first.y }, {});
+  next = t.graph;
+  const id = t.node.id;
+  next = moveOutgoing(next, boolId, 'sdf', id, 'solid', new Set([id]));
+  next = connect(next, registry, { node: boolId, port: 'sdf' }, { node: id, port: 'solid' });
+  for (const port of ['camera', 'material', 'size']) {
+    const w = g.edges.find((e) => e.to.node === boolId && e.to.port === port);
+    if (w) next = connect(next, registry, w.from, { node: id, port });
+  }
+  return { graph: next, transformId: id };
+}

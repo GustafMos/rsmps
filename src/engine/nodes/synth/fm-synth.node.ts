@@ -40,10 +40,10 @@ for (let n = 1; n <= 4; n++) {
   const d = PRESETS.epiano;
   opParams[`ratio${n}`] = { type: 'number', default: d[`ratio${n}`] as number, min: 0.25, max: 16, step: 0.01, label: 'Pitch ratio', group: g };
   opParams[`level${n}`] = { type: 'number', default: d[`level${n}`] as number, min: 0, max: 1, step: 0.01, label: 'Level', hint: n <= 1 ? 'Output level.' : 'Strength of modulation.', group: g };
-  opParams[`attack${n}`] = { type: 'number', default: d[`attack${n}`] as number, min: 0, max: 3000, step: 1, label: 'Attack ms', group: g };
-  opParams[`decay${n}`] = { type: 'number', default: d[`decay${n}`] as number, min: 0.01, max: 10, step: 0.01, unit: 's', label: 'Decay', group: g };
-  opParams[`sustain${n}`] = { type: 'number', default: d[`sustain${n}`] as number, min: 0, max: 1, step: 0.01, label: 'Sustain', group: g };
-  opParams[`release${n}`] = { type: 'number', default: d[`release${n}`] as number, min: 0.01, max: 10, step: 0.01, unit: 's', label: 'Release', group: g };
+  opParams[`attack${n}`] = { advanced: true, type: 'number', default: d[`attack${n}`] as number, min: 0, max: 3000, step: 1, label: 'Attack ms', group: g };
+  opParams[`decay${n}`] = { advanced: true, type: 'number', default: d[`decay${n}`] as number, min: 0.01, max: 10, step: 0.01, unit: 's', label: 'Decay', group: g };
+  opParams[`sustain${n}`] = { advanced: true, type: 'number', default: d[`sustain${n}`] as number, min: 0, max: 1, step: 0.01, label: 'Sustain', group: g };
+  opParams[`release${n}`] = { advanced: true, type: 'number', default: d[`release${n}`] as number, min: 0.01, max: 10, step: 0.01, unit: 's', label: 'Release', group: g };
 }
 
 /** Four-operator FM synthesiser with six algorithms and per-operator envelopes. */
@@ -60,8 +60,8 @@ export default defineNode({
     algorithm: { type: 'enum', default: 'twin', label: 'Algorithm', options: ALG_KEYS.map((k) => ({ value: k, label: ALGS[k].label })) },
     feedback: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Op 4 feedback' },
     ...opParams,
-    velocity: { type: 'number', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Velocity', group: 'Playing' },
-    voices: { type: 'number', default: 8, min: 1, max: MAXV, softMax: 8, step: 1, integer: true, label: 'Notes at once', group: 'Playing' },
+    velocity: { advanced: true, type: 'number', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Velocity', group: 'Playing' },
+    voices: { advanced: true, type: 'number', default: 8, min: 1, max: MAXV, softMax: 8, step: 1, integer: true, label: 'Notes at once', group: 'Playing' },
     gain: { type: 'number', default: -10, min: -60, max: 6, step: 0.1, unit: 'db', label: 'Volume', group: 'Playing' },
   },
   summary: (p) => (p.preset !== 'custom' ? String(p.preset) : `algorithm ${p.algorithm}`),

@@ -276,6 +276,8 @@ export const ROWS: Row[] = [
 
 /** Nodes that animate or read the clock but cannot or need not auto-loop here. */
 export const OUT_OF_SCOPE: Record<string, string> = {
+  'bumpy-3d': 'its output is a Solid (a scene description) and a picture of it drawn with the default look; the bumps turn a whole number of cycles per loop (wholeCycles x phase), the same maths as the old SDF Modify Displace, covered by nodes/sdf/sdf-scene.test.ts and nodes/shape3d/shape3d.test.ts',
+  'transform-3d': 'its output is a Solid (a scene description) and a picture of it; Spin X/Y/Z are whole turns per loop (integer settings x phase), nodes/shape3d/shape3d.test.ts checks 90 degrees at a quarter loop and the identity at a full loop',
   'sdf-modify': 'its output is a scene description, not a picture, so loopCheck cannot measure it; Displace by noise turns a whole number of cycles per loop (wholeCycles x phase) and nodes/sdf/sdf-scene.test.ts renders frame 0, half a loop and frame N and compares them exactly',
   physics: 'a stateful simulation: it cannot continue across the loop point and still be the same every time it is played, scrubbed or exported, so it starts again from the start pose at frame 0 of every loop (frame N is exactly frame 0: lib/physics/sim.test.ts and nodes/generate/physics.test.ts); its outputs are vectors and numbers, which loopCheck cannot measure as a picture',
   'phone-motion': 'live sensor input (and a recorded take with its own loop blend)',

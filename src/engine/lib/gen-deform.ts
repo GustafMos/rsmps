@@ -16,30 +16,30 @@
 import type { ParamSchema, UniformValue } from '../types';
 
 export const DEFORM_PARAMS = {
-  dNoise: { type: 'number', default: 0, min: -1, max: 1, step: 0.005, label: 'Noise displace', group: 'Deform', hint: 'Pushes the surface in and out with 3D noise. Deform amounts are in scene units.' },
-  dNoiseScale: { type: 'number', default: 1.5, min: 0.1, max: 10, step: 0.05, softMax: 6, label: 'Noise scale', group: 'Deform', visibleIf: (p: Record<string, unknown>) => p.dNoise !== 0 },
-  dNoiseCycles: { type: 'number', default: 0, min: 0, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Noise cycles', group: 'Deform', hint: '0 = still. Whole cycles per loop, so it loops exactly.', visibleIf: (p: Record<string, unknown>) => p.dNoise !== 0 },
-  dMap: { type: 'number', default: 0, min: -1, max: 1, step: 0.005, label: 'Displace map', group: 'Deform', hint: 'Wire a picture into Displace map: bright pushes out, dark pulls in.' },
+  dNoise: { type: 'number', default: 0, min: -1, max: 1, step: 0.005, label: 'Noise displace', advanced: true, group: 'Deform', hint: 'Pushes the surface in and out with 3D noise. Deform amounts are in scene units.' },
+  dNoiseScale: { type: 'number', default: 1.5, min: 0.1, max: 10, step: 0.05, softMax: 6, label: 'Noise scale', advanced: true, group: 'Deform', visibleIf: (p: Record<string, unknown>) => p.dNoise !== 0 },
+  dNoiseCycles: { type: 'number', default: 0, min: 0, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Noise cycles', advanced: true, group: 'Deform', hint: '0 = still. Whole cycles per loop, so it loops exactly.', visibleIf: (p: Record<string, unknown>) => p.dNoise !== 0 },
+  dMap: { type: 'number', default: 0, min: -1, max: 1, step: 0.005, label: 'Displace map', advanced: true, group: 'Deform', hint: 'Wire a picture into Displace map: bright pushes out, dark pulls in.' },
   dMapMode: {
     type: 'enum',
     default: 'triplanar',
     label: 'Picture mapping',
-    group: 'Deform',
+    advanced: true, group: 'Deform',
     visibleIf: (p: Record<string, unknown>) => p.dMap !== 0,
     options: [
       { value: 'triplanar', label: 'Triplanar' },
       { value: 'cylindrical', label: 'Cylindrical' },
     ],
   },
-  dInflate: { type: 'number', default: 0, min: -1, max: 1, step: 0.005, label: 'Inflate', group: 'Deform', hint: 'Grows or shrinks the whole surface.' },
-  dTwist: { type: 'number', default: 0, min: -720, max: 720, step: 1, unit: 'deg', label: 'Twist', hint: 'Degrees per unit of height.', group: 'Deform' },
-  dBend: { type: 'number', default: 0, min: -2, max: 2, step: 0.01, label: 'Bend', group: 'Deform', hint: 'Curls the object around the Z axis.' },
-  dTaper: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Taper', group: 'Deform', hint: 'Narrower at the top (positive) or at the bottom (negative).' },
-  dMorph: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Morph to sphere', group: 'Deform' },
-  dMelt: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Melt', hint: 'Sags downward.', group: 'Deform' },
-  dExplode: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Explode', group: 'Deform', hint: 'Splits the object into blocks that move apart.' },
-  dExplodeCycles: { type: 'number', default: 0, min: 0, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Explode cycles', group: 'Deform', hint: '0 = the amount above stays. 1 or more = it swells from 0 to the amount and back each cycle.', visibleIf: (p: Record<string, unknown>) => p.dExplode !== 0 },
-  dLowFi: { type: 'number', default: 0, min: 0, max: 64, step: 1, softMax: 48, label: 'Low-fi snap', group: 'Deform', hint: 'Snaps the geometry to a coarse grid, like early 3D consoles. 0 = off. Models also get the classic screen-space wobble.' },
+  dInflate: { type: 'number', default: 0, min: -1, max: 1, step: 0.005, label: 'Inflate', advanced: true, group: 'Deform', hint: 'Grows or shrinks the whole surface.' },
+  dTwist: { type: 'number', default: 0, min: -720, max: 720, step: 1, unit: 'deg', label: 'Twist', hint: 'Degrees per unit of height.', advanced: true, group: 'Deform' },
+  dBend: { type: 'number', default: 0, min: -2, max: 2, step: 0.01, label: 'Bend', advanced: true, group: 'Deform', hint: 'Curls the object around the Z axis.' },
+  dTaper: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Taper', advanced: true, group: 'Deform', hint: 'Narrower at the top (positive) or at the bottom (negative).' },
+  dMorph: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Morph to sphere', advanced: true, group: 'Deform' },
+  dMelt: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Melt', hint: 'Sags downward.', advanced: true, group: 'Deform' },
+  dExplode: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Explode', advanced: true, group: 'Deform', hint: 'Splits the object into blocks that move apart.' },
+  dExplodeCycles: { type: 'number', default: 0, min: 0, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Explode cycles', advanced: true, group: 'Deform', hint: '0 = the amount above stays. 1 or more = it swells from 0 to the amount and back each cycle.', visibleIf: (p: Record<string, unknown>) => p.dExplode !== 0 },
+  dLowFi: { type: 'number', default: 0, min: 0, max: 64, step: 1, softMax: 48, label: 'Low-fi snap', advanced: true, group: 'Deform', hint: 'Snaps the geometry to a coarse grid, like early 3D consoles. 0 = off. Models also get the classic screen-space wobble.' },
 } satisfies ParamSchema;
 
 export interface DeformP {
