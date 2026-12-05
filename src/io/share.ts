@@ -331,6 +331,7 @@ class Cleaner {
       const n = Math.round(clamp(p.loops, 1, 100, 1));
       if (n > 1) out.loops = n;
     }
+    if (p.showGameNodes === true) out.showGameNodes = true;
     return out;
   }
 }

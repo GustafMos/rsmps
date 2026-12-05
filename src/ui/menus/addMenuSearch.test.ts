@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fold, scoreNode, showSdfSearchHint } from './addMenuSearch';
+import { addableHere, fold, scoreNode, showSdfSearchHint } from './addMenuSearch';
 
 const def = (id: string, title: string, description = 'does a thing', keywords: string[] = []) => ({ id, title, description, keywords });
 const rank = (defs: ReturnType<typeof def>[], q: string) => {
@@ -46,4 +46,16 @@ describe('SDF search hint', () => {
     expect(showSdfSearchHint(0, 1, true)).toBe(false);
     expect(showSdfSearchHint(0, 0, false)).toBe(false);
   });
+});
+
+describe('game nodes in the Add menu', () => {
+  const pickups = { category: 'game' as const };
+  const blur = { category: 'filter' as const };
+  it('hides game nodes on a normal tab', () => {
+    expect(addableHere(pickups, false, { showGameNodes: false })).toBe(false);
+    expect(addableHere(pickups, false, {})).toBe(false);
+    expect(addableHere(blur, false, {})).toBe(true);
+  });
+  it('shows them on a game tab', () => expect(addableHere(pickups, true, {})).toBe(true));
+  it('shows them when the project setting is on', () => expect(addableHere(pickups, false, { showGameNodes: true })).toBe(true));
 });
