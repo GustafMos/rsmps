@@ -16,6 +16,12 @@ const SIZES = [
   { value: 'custom', label: 'Custom' },
 ];
 
+const WORK_MODES: { value: '' | 'live' | 'render'; label: string }[] = [
+  { value: 'render', label: 'Making a file' },
+  { value: 'live', label: 'Live (stream, show, VJ)' },
+  { value: '', label: 'Both' },
+];
+
 export function ProjectSettingsPanel() {
   const { ed } = useApp();
   const p = useEd((s) => s.graph.project);
@@ -27,6 +33,15 @@ export function ProjectSettingsPanel() {
       <div className="rs-insp__sec">
         <div className="rs-caps">Project</div>
         <TextField large value={name} onChange={(v) => ed.setName(v)} placeholder="Untitled" />
+      </div>
+      <div className="rs-insp__sec">
+        <div className="rs-caps">How you'll use this project</div>
+        <div className="rs-dlg__seg rs-insp__stack" role="group" aria-label="How you'll use this project">
+          {WORK_MODES.map((m) => (
+            <button key={m.label} className={`rs-btn${(p.workMode ?? '') === m.value ? ' is-on' : ''}`} onClick={() => ed.setProject({ workMode: m.value || undefined })}>{m.label}</button>
+          ))}
+        </div>
+        <p className="rs-insp__hint">Live: nodes that will not keep up live show a warning. Making a file: nodes show what the final High quality render will raise them to. Both: no extra notes.</p>
       </div>
       <div className="rs-insp__sec">
         <div className="rs-caps">Canvas</div>

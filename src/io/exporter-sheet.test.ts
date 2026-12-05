@@ -51,4 +51,18 @@ describe('app exporter: sprite sheets', () => {
     const m = await sharp(Buffer.from(await files[0].blob.arrayBuffer())).metadata();
     expect([m.width, m.height]).toEqual([5 * 32, 24]);
   });
+
+  it('a Proxy render is half size inside but the file keeps the full output size', async () => {
+    const { exporter, req } = await setup({ sheetLayout: 'row', sheetMeta: 'aseprite' });
+    const run = (r: ExportRequest) => (exporter as unknown as { run(r: ExportRequest): Promise<{ name: string; blob: Blob }[]> }).run(r);
+    const files = await run({ ...req, renderQuality: 'proxy' });
+    const desc = parseSheetJson(await files.find((f) => f.name === 'sheet.json')!.blob.text());
+    expect(desc.frames.every((f) => f.srcW === 32 && f.srcH === 24)).toBe(true);
+    const m = await sharp(Buffer.from(await files.find((f) => f.name === 'sheet.png')!.blob.arrayBuffer())).metadata();
+    expect([m.width, m.height]).toEqual([5 * 32, 24]);
+    // High quality changes nothing here (no heavy nodes) and never touches the request's graph.
+    const before = JSON.stringify(req.graph);
+    await run({ ...req, renderQuality: 'high' });
+    expect(JSON.stringify(req.graph)).toBe(before);
+  });
 });

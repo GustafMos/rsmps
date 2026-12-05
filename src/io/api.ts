@@ -245,6 +245,12 @@ export interface ExportRequest {
   runProcesses?: boolean;
   /** Called with each finished process so the app can write the result into its node (the export itself uses it either way). */
   onProcessResult?: (nodeId: string, result: ProcessResult) => void;
+  /**
+   * Render quality. Absent = as today (current settings, full size). 'high' = the best settings of every heavy node (`NodeDef.heavy.best`)
+   * for THIS render only: a copy of the graph is rendered and nothing is written back to the project. 'proxy' = half resolution inside with
+   * the current settings and caches (the file still has the full output size): a fast check of timing.
+   */
+  renderQuality?: 'proxy' | 'high';
   /** Render a recorded take instead of the project from start to end (the Recorder's "effects after" way). Videos only. */
   take?: ExportTake;
 }

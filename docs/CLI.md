@@ -61,6 +61,7 @@ one batch item per file, in natural order (`a2` before `a10`). Put them before t
 | `--kind <image\|sequence\|spritesheet\|video\|print>` | force the export kind of every output |
 | `--codec <name>` | video codec, implies `--kind video` (below) |
 | `--quality <0.1-1>`, `--bitrate <Mbps>` | still quality (webp/jpeg), lossy video bitrate |
+| `--render-quality <proxy\|high>` | **high (default)**: heavy nodes (Liquid 3D, Smoke & Fire 3D, cloth, Lens Blur...) use their best detail for this render only; the graph file is never changed. **proxy**: the settings as saved. The CLI always writes full-size files. `--quality proxy` / `--quality high` mean the same. |
 | `--plugin <file.js>` | load node definitions (default/named exports; objects or arrays); repeatable |
 | `--quiet`, `--json`, `--dry-run` | no progress / JSON lines / list what would be written |
 

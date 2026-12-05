@@ -7,6 +7,8 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 ## [0.74.4] - 2026-12-05
 
 ### Added
+- **Render quality: Proxy or High quality.** The Export dialog has a new **Render quality** choice. **High quality** renders with the best settings of heavy nodes (Liquid 3D, Smoke & Fire 3D, cloth, Lens Blur...) for that render only and lists what it raises; your project is not changed. **Proxy (fast check)** renders at half size inside and still writes the full size. The command line has `--render-quality proxy|high`.
+- **How you'll use this project.** In Project settings pick **Making a file**, **Live (stream, show, VJ)** or **Both**. In a Live project, nodes that will not keep up live show a warning on the node and in the inspector, and Go live lists them.
 - **Keep going.** A switch next to Loop in the bar at the bottom: time keeps running and never starts over, so a Repeat with Keep running really keeps running, while other Repeats loop on their own.
 - **Oscilloscope: tilt the 3D waterfall.** In 3D waterfall style, Tilt changes how high you look down on it and Turn looks at it from the side. Both start at 0, the old look.
 - **Use RSMPS in other apps (desktop app).** Press **Camera & mic** next to Go live: your Output becomes a camera called **RSMPS Camera** and a microphone that Zoom, Discord, OBS and browsers can pick. Both start switched off and nothing is installed until you ask. Windows sets the camera up with one permission prompt; Linux needs a free virtual camera add-on (the steps are shown); Mac has no camera yet. For the microphone, Windows and Mac need a free virtual audio cable (VB-CABLE or BlackHole); Linux needs nothing. Go live and the camera can run at the same time.

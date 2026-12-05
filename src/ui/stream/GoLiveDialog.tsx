@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { CheckField } from '../components/fields';
 import { Dialog } from '../dialogs/Dialog';
-import { useApp } from '../store/context';
+import { useApp, useEd } from '../store/context';
+import { liveWarnings } from '../../engine/lib/work-mode';
 import { useSelector } from '../store/createStore';
 import { openFeature } from '../store/features';
 import { getLive } from '../store/live';
@@ -36,6 +37,8 @@ export function GoLiveDialog() {
     });
   const removeDest = (id: string) => setSettings((s) => (s.destinations.length <= 1 ? s : { ...s, destinations: s.destinations.filter((d) => d.id !== id) }));
   const busy = ui.phase !== 'idle';
+  const graph = useEd((s) => s.graph);
+  const stutter = liveWarnings(graph, io.registry, (id) => io.processes.status(graph, id));
 
   useEffect(() => {
     let alive = true;
@@ -122,6 +125,15 @@ export function GoLiveDialog() {
         </div>
       ) : (
         <>
+          {stutter.length > 0 && (
+            <div className="rs-dlg__sec" role="note">
+              <span className="rs-caps">These may stutter live:</span>
+              <ul className="rs-dlg__note" style={{ margin: 0, paddingLeft: 18 }}>
+                {stutter.slice(0, 6).map((w) => <li key={w.nodeId}><strong>{w.title}</strong>: {w.text}</li>)}
+                {stutter.length > 6 && <li>and {stutter.length - 6} more</li>}
+              </ul>
+            </div>
+          )}
           <div className="rs-dlg__sec">
             <span className="rs-caps">Where to</span>
             {settings.destinations.map((d) => {

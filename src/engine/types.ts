@@ -1627,6 +1627,16 @@ export interface NodeDef<
    * `render` shows a stand-in (`ctx.process`). See docs/ENGINE.md (Pending rules, "Process mode") and src/io/processes.ts.
    */
   process?: ProcessDef<P>;
+  /**
+   * Heavy nodes: how this node behaves in a High quality render and in a Live project. Both are pure functions of the node's resolved
+   * params (they see nothing else). See docs/ENGINE.md (Pending rules, "Heavy nodes") and `engine/lib/work-mode.ts`.
+   */
+  heavy?: {
+    /** High quality render: the params to change so this node uses its best detail (e.g. `{ quality: 'ultra' }`). Only detail, never the design or look. Absent or `{}` = nothing to raise. Applied to a COPY of the graph for the render; the project never changes. */
+    best?(params: ParamsOf<P>): Partial<Record<string, unknown>>;
+    /** Live projects: a short plain sentence when this node, set like this, will not keep up live; null when fine. `cached` = its process result (bake) exists and is current. */
+    liveWarning?(params: ParamsOf<P>, info: { cached: boolean }): string | null;
+  };
 }
 
 /** Type-erased definition as stored in the registry. */
@@ -1661,6 +1671,11 @@ export interface ProjectSettings {
   showGameNodes?: boolean;
   /** While a game plays: crop the picture to fill the screen instead of showing it whole with bars. Absent = off (the whole picture). */
   fillScreen?: boolean;
+  /**
+   * What the project is for. 'render' = making a file (nodes show what the final High quality render raises them to);
+   * 'live' = stream, show, VJ (nodes that will not keep up live show a warning). Absent = both / not sure: behaves as before.
+   */
+  workMode?: 'live' | 'render';
 }
 
 export interface NodeInstance {

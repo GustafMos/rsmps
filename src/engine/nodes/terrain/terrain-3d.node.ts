@@ -78,6 +78,9 @@ export default defineNode({
       ],
     },
   },
+  heavy: {
+    best: () => ({ quality: 'high' }),
+  },
   summary: (p, wired) => {
     if (wired && !wired.has('terrain')) return 'Wire a terrain in to see the land';
     const look = TERRAIN_LOOKS[p.look as string]?.label ?? 'Natural';

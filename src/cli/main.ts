@@ -56,6 +56,8 @@ Options (render)
   --kind <image|sequence|spritesheet|video|print>   force the export kind of every output
   --codec <name>             video codec (implies --kind video): ${CODEC_NAMES}
   --quality <0.1-1>          still image quality (webp/jpeg)
+  --render-quality <proxy|high>  high (default): heavy nodes (liquid, smoke, cloth...) use their best settings for this render only;
+                             proxy: the settings as saved. (--quality proxy / --quality high mean the same)
   --bitrate <Mbps>           lossy video bitrate
   Formats the app writes itself (HAP, Motion JPEG, PNG and uncompressed MOV, GIF, APNG, QOI, TIFF, TGA, BMP, ICO, PPM, OpenEXR, Radiance HDR, WAV, AIFF, FLAC)
   need no FFmpeg. Their options are Output params: --set Out.hapQuality=better  --set Out.hapSnappy=false  --set Out.gifDither=floyd ...
@@ -96,6 +98,7 @@ const RENDER_SPEC: Record<string, OptionSpec> = {
   kind: { value: true },
   codec: { value: true },
   quality: { value: true },
+  'render-quality': { value: true },
   bitrate: { value: true },
   plugin: { value: true, repeat: true },
   quiet: { alias: 'q' },
@@ -355,7 +358,11 @@ async function cmdRender(argv: string[]): Promise<number> {
   if (Object.keys(outputParams).length) ov.outputParams = outputParams;
   const reportFormat = one(p, 'report');
   if (reportFormat !== undefined && reportFormat !== 'json' && reportFormat !== 'text') throw new Error('--report expects json or text.');
-  ov.quality = numberOpt(p, 'quality', 0.1);
+  const qRaw = one(p, 'quality');
+  const rqRaw = one(p, 'render-quality') ?? (qRaw === 'proxy' || qRaw === 'high' ? qRaw : undefined);
+  if (rqRaw !== undefined && rqRaw !== 'proxy' && rqRaw !== 'high') throw new Error('--render-quality expects proxy or high.');
+  const renderQuality: 'proxy' | 'high' = rqRaw ?? 'high';
+  if (qRaw !== 'proxy' && qRaw !== 'high') ov.quality = numberOpt(p, 'quality', 0.1);
   ov.bitrate = numberOpt(p, 'bitrate', 0.1);
 
   const outDir = resolve(one(p, 'out') ?? 'out');
@@ -388,6 +395,7 @@ async function cmdRender(argv: string[]): Promise<number> {
     reporter: rep,
     report: reportFormat as 'json' | 'text' | undefined,
     processes: p.flags.has('process') ? 'run' : 'fail',
+    renderQuality,
   });
 
   if (dry) {

@@ -149,6 +149,10 @@ export default defineNode({
     lightFromCamera: { type: 'bool', default: true, label: 'Light from camera', advanced: true, group: 'Lighting', hint: 'When the wired camera knows the light of the room (the World AR Camera), use it instead of the light above.' },
     ambient: { type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Ambient light', advanced: true, group: 'Lighting', visibleIf: () => false },
   },
+  heavy: {
+    best: () => ({ quality: 'ultra' }),
+    liveWarning: (p) => (p.quality === 'veryHigh' || p.quality === 'ultra' ? 'This many particles may stutter live. Pick Phone-friendly or Normal.' : null),
+  },
   summary: (p, wired) => {
     const q = (COUNT[p.quality as Quality] ? p.quality : 'phone') as Quality;
     const gpu = p.device !== 'cpu' && !liquidGpuStatus.unavailable;
