@@ -4,7 +4,6 @@ import { Dialog } from '../dialogs/Dialog';
 import { useApp } from '../store/context';
 import { useSelector } from '../store/createStore';
 import { openFeature } from '../store/features';
-import type { AudioDevice } from '../../engine/audio/api';
 import { CAMERA_SIZES, CAMERA_TEXT, V4L2_COMMANDS, cableAdvice, cameraNotice, getVirtualOut, loadVirtualOutSettings, micPickHint, onLabel, saveVirtualOutSettings, type VirtualOutSettings } from '../store/virtualOut';
 
 const note = { margin: 0 } as const;
@@ -16,7 +15,6 @@ export function VirtualOutDialog() {
   const vo = getVirtualOut(app);
   const ui = useSelector(vo.store, (s) => s);
   const [settings, setSettings] = useState<VirtualOutSettings>(() => loadVirtualOutSettings());
-  const [mics, setMics] = useState<AudioDevice[]>([]);
   const [copied, setCopied] = useState(false);
   const close = () => openFeature(null);
   const platform = ui.status?.platform ?? '';
@@ -32,14 +30,6 @@ export function VirtualOutDialog() {
     const off = io.devices.onChanged(() => void vo.refresh());
     return off;
   }, [io, vo]);
-
-  useEffect(() => {
-    let alive = true;
-    void io.devices.list('audio-input').then((l) => alive && setMics(l), () => undefined);
-    return () => {
-      alive = false;
-    };
-  }, [io]);
 
   const notice = cameraNotice(ui.status);
   const camOn = ui.camera !== 'off';
@@ -148,17 +138,7 @@ export function VirtualOutDialog() {
           </select>
         )}
         {ui.micError && <p className="rs-dlg__note" role="alert" style={note}>{ui.micError}</p>}
-        <details>
-          <summary className="rs-dlg__note" style={{ cursor: 'pointer' }}>More</summary>
-          <div className="rs-dlg__sec" style={{ marginTop: 8 }}>
-            <select className="rs-select" aria-label="Also send my microphone" value={settings.extraMic} onChange={(e) => change({ extraMic: e.target.value })}>
-              <option value="">Also send my microphone: no</option>
-              <option value="default">Also send my microphone: System default</option>
-              {mics.filter((d) => d.id && d.id !== 'default').map((d) => <option key={d.id} value={d.id}>Also send my microphone: {d.label || 'Microphone'}</option>)}
-            </select>
-            <p className="rs-dlg__note" style={note}>Your voice is mixed in with the sound. Takes effect the next time you switch the microphone on.</p>
-          </div>
-        </details>
+        <p className="rs-dlg__note" style={note}>This sends the sound your Output plays. To add your voice, wire a Microphone node into your Output on the node graph.</p>
       </div>
     </Dialog>
   );
