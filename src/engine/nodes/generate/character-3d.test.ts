@@ -93,3 +93,28 @@ it('says so when a posed character has no bones it recognises', async () => {
   files.set('strip', skinnedStripGlb());
   await expect(render({ character: ['strip'] }, { pose: body(standing()) })).rejects.toThrow(/no bones RSMPS recognises/);
 });
+
+it('a wired Face Capture moves the mannequin face; without it nothing changes, and the body stays at rest', async () => {
+  const close = { colorMode: 'model', shading: 'unlit', scale: 2.4, y: 1.05 }; // frame the head
+  const face = (expressions: Record<string, number>, head: [number, number, number, number] = [0, 0, 0, 1]) => ({
+    kind: 'face' as const,
+    faces: [{ expressions, head, box: { x: 0, y: 0, w: 1, h: 1 }, points: [], score: 1 }],
+  });
+  const diff = (a: Uint8ClampedArray, b: Uint8ClampedArray) => {
+    let n = 0;
+    for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 40) n++;
+    return n;
+  };
+  const none = await render(close);
+  const neutral = await render(close, { face: face({}) });
+  const open = await render(close, { face: face({ jawOpen: 1 }) });
+  const blink = await render(close, { face: face({ eyeBlinkLeft: 1 }) });
+  const turned = await render(close, { face: face({}, [0, Math.sin(0.4), 0, Math.cos(0.4)]) });
+  expect(diff(none.data, neutral.data)).toBeLessThan(5);
+  expect(diff(neutral.data, open.data)).toBeGreaterThan(3);
+  expect(diff(neutral.data, blink.data)).toBeGreaterThan(3);
+  expect(diff(neutral.data, turned.data)).toBeGreaterThan(20);
+  // no face found: the face goes back to rest
+  const lost = await render(close, { face: { kind: 'face', faces: [] } });
+  expect(diff(neutral.data, lost.data)).toBeLessThan(5);
+});

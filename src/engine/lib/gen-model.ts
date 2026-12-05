@@ -6,7 +6,7 @@
  * winding as seen on screen stays counter-clockwise, so indices are NOT swapped.
  */
 
-import type { ModelClip, ModelRig, ModelSkin } from './character-rig';
+import type { ModelClip, ModelMorph, ModelRig, ModelSkin } from './character-rig';
 
 export class ModelError extends Error {
   constructor(message: string) {
@@ -66,11 +66,15 @@ export interface ParsedModel {
   hasColors: boolean;
   /** Things that were present but ignored (animations, skins ...). */
   notes: string[];
+  /** Optional line list (vertex index pairs) the edge overlay draws instead of the triangle edges (the 3D Modeler shows polygon edges). */
+  wireIndices?: Uint32Array;
   /** Bones of a rigged file (glTF skin), when it has one. Absent for static models. */
   rig?: ModelRig;
   skin?: ModelSkin;
   /** The file's animation clips (empty or absent: none). */
   clips?: ModelClip[];
+  /** Face shapes (glTF morph targets) of the skinned meshes, and VRM expressions made of them. Absent when the file has none. */
+  morph?: ModelMorph;
 }
 
 export const DEFAULT_MATERIAL: ModelMaterial = {

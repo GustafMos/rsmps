@@ -4,6 +4,7 @@ import { loadParsedModel, modelNameSuffix, renderModel, type LiveModel, type Mod
 import { mannequin } from '../../lib/character-mannequin';
 import { findHumanoid, type HumanoidFind } from '../../lib/humanoid-bones';
 import { restFacing, retarget } from '../../lib/character-retarget';
+import { driveFace } from '../../lib/character-face';
 import { applyPose, newSkeleton, resetPose, sampleClip, type Skeleton } from '../../lib/character-skin';
 import type { ParsedModel } from '../../lib/gen-model';
 
@@ -39,13 +40,14 @@ export default defineNode({
   title: '3D Character',
   category: 'generate',
   description:
-    'A 3D character with bones that copies the movement of a body found in a camera or a video. Starts as a plain mannequin; choose your own rigged .glb or .vrm file to use another character. Without a Body Pose it plays the animation inside the file, if there is one.',
-  keywords: ['character', 'mocap', 'motion capture', 'avatar', 'rig', 'bones', 'skeleton', 'puppet', 'mannequin', 'body', 'pose', 'animation', 'vrm', 'glb', 'mixamo', 'skin', 'humanoid', '3d'],
+    'A 3D character with bones that copies the movement of a body found in a camera or a video, and the face of a Face Capture (eyes, mouth, brows, head turn). Starts as a plain mannequin with a simple face; choose your own rigged .glb or .vrm file to use another character. Without a Body Pose or Face Capture it plays the animation inside the file, if there is one.',
+  keywords: ['character', 'mocap', 'motion capture', 'avatar', 'rig', 'bones', 'skeleton', 'puppet', 'mannequin', 'body', 'pose', 'animation', 'vrm', 'glb', 'mixamo', 'skin', 'humanoid', '3d', 'face', 'facial', 'vtuber', 'blend shape', 'shape keys', 'morph', 'expression', 'lip sync'],
   guide: {
     does: 'Shows a 3D character and makes it move the way a person moves in front of a camera or in a video.',
     steps: [
       'Add this node: a grey mannequin appears straight away.',
       'Wire a Body Pose into "Body pose". Give that Body Pose your camera or a video, and the mannequin copies you.',
+      'Wire a Face Capture into "Face" to make the face copy yours: blinking, mouth, smile and head turn. It works best with avatar files that have face shapes, such as most .vrm avatars. The mannequin has a simple face already.',
       'To use your own character, pick a rigged .glb or .vrm file in "Character".',
       'Raise your right hand: with "Mirror" on (like a selfie), the hand on the same side of the screen goes up.',
     ],
@@ -53,6 +55,7 @@ export default defineNode({
   },
   inputs: {
     pose: { type: 'body', label: 'Body pose' },
+    face: { type: 'face', label: 'Face' },
     camera: { type: 'camera', label: 'Camera' },
     size: { type: 'image', label: 'Size from' },
   },
@@ -60,8 +63,9 @@ export default defineNode({
   defaultPins: [],
   params: {
     character: { type: 'assets', default: [], accept: 'model', label: 'Character', hint: 'A rigged .glb or .vrm file. Empty = the built-in mannequin.' },
-    mirror: { type: 'bool', default: true, label: 'Mirror', hint: 'Like a selfie. On: raise your right hand and the character raises the hand on the same side of the screen. Off: the character copies you as someone looking at you would see you.' },
+    mirror: { type: 'bool', default: true, label: 'Mirror', hint: 'Like a selfie. On: raise your right hand (or wink your right eye) and the character does it on the same side of the screen. Off: the character copies you as someone looking at you would see you.' },
     person: { type: 'number', default: 1, min: 1, max: 4, step: 1, integer: true, label: 'Person', group: 'Body', hint: 'Which of the people found in the picture the character copies.' },
+    faceNumber: { type: 'number', default: 1, min: 1, max: 4, step: 1, integer: true, label: 'Which face', group: 'Face', hint: 'Which of the faces found in the picture the character copies.' },
     playAnimation: { type: 'bool', default: true, label: 'Play animation', group: 'Animation', visibleIf: (p) => (p.character as string[]).length > 0, hint: 'When no Body Pose is wired and the file has animations, play one of them over and over. A wired Body Pose always wins.' },
     clip: { type: 'number', default: 1, min: 1, max: 64, step: 1, integer: true, label: 'Animation number', group: 'Animation', visibleIf: (p) => (p.character as string[]).length > 0 && p.playAnimation === true, hint: 'Which animation of the file to play (1 = the first).' },
     posX: { type: 'number', default: 0, min: -20, max: 20, step: 0.01, scrubSpan: 8, label: 'Move X', group: 'Place', hint: 'Scene units.' },
@@ -113,7 +117,11 @@ export default defineNode({
   titleSuffix: (p, { assetName }) => modelNameSuffix(p.character, assetName),
   summary: (p, wired) => {
     const who = p.character.length ? 'Your character' : 'Mannequin';
-    return wired?.has('pose') ? `${who} · copying the body pose` : `${who} · wire a Body Pose`;
+    const body = wired?.has('pose'), face = wired?.has('face');
+    if (body && face) return `${who} · copying the body and the face`;
+    if (body) return `${who} · copying the body pose`;
+    if (face) return `${who} · copying the face (the body stays still)`;
+    return `${who} · wire a Body Pose or a Face Capture`;
   },
   async render(ctx) {
     const p = applyCameraLight(ctx.params, ctx.in.camera);
@@ -125,7 +133,8 @@ export default defineNode({
     const pose = ctx.in.pose ?? null;
     const sk = r.skeleton;
     const clips = model.clips ?? [];
-    const playing = !pose && p.playAnimation && clips.length > 0 && sk !== null;
+    const faceIn = ctx.in.face ?? null;
+    const playing = !pose && !faceIn && p.playAnimation && clips.length > 0 && sk !== null;
     if (pose && (!sk || !r.humanoid)) throw new Error(NO_BONES);
 
     const base: ModelRenderParams = {
@@ -161,15 +170,16 @@ export default defineNode({
 
     const seconds = playing ? ctx.time.seconds : 0; // the clock is read only when something animates, so a still character stays cached
     const person = pose ? (pose.people[Math.min(4, Math.max(1, Math.round(p.person))) - 1] ?? null) : null;
+    const face = faceIn ? (faceIn.faces[Math.min(4, Math.max(1, Math.round(p.faceNumber))) - 1] ?? null) : null;
     const live: LiveModel = {
       key: r.key,
       model: sk.posed,
       prepare() {
+        resetPose(model.rig!, sk.pose, model.morph);
         if (person && r.humanoid) retarget(model.rig!, r.humanoid.slots, person, { mirror: p.mirror }, sk.pose);
-        else if (playing) {
-          resetPose(model.rig!, sk.pose);
-          sampleClip(clips[Math.min(clips.length, Math.max(1, Math.round(p.clip))) - 1], seconds, true, sk.pose);
-        } else resetPose(model.rig!, sk.pose);
+        else if (playing) sampleClip(clips[Math.min(clips.length, Math.max(1, Math.round(p.clip))) - 1], seconds, true, sk.pose);
+        // a face nobody can see goes back to rest, like a body part nobody can see
+        if (face) driveFace(model.rig!, r.humanoid?.slots ?? null, model.morph, face, { mirror: p.mirror, hasBodyPose: !!pose, facesAway: r.facesAway }, sk.pose);
         applyPose(sk);
       },
     };

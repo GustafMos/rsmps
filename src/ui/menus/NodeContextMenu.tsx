@@ -111,6 +111,9 @@ export function NodeContextMenu() {
     ...(!multi && node?.type === 'body-pose' && !boundary && ed.registry.get('character-3d')
       ? [{ sep: true } as MenuItem, { label: 'Move a 3D character with this', onClick: () => { if (ed.addBodyCharacterSetup(node.id)) frameGraph(app); } } as MenuItem]
       : []),
+    ...(!multi && node?.type === 'face-capture' && !boundary && ed.registry.get('character-3d')?.inputs.face
+      ? [{ sep: true } as MenuItem, { label: "Move a 3D character's face with this", onClick: () => { if (ed.addFaceCharacterSetup(node.id)) frameGraph(app); } } as MenuItem]
+      : []),
     ...(!multi && node && !boundary && !isGroup && regionsSetupAvailable(ed.level, ed.registry, node.id)
       ? [
           { sep: true } as MenuItem,

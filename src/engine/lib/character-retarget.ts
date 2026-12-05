@@ -160,6 +160,11 @@ function restOf(rig: ModelRig): Rest {
   return r;
 }
 
+/** The world rotation of a node in the file's rest pose. */
+export function restRotation(rig: ModelRig, node: number): Quat {
+  return restOf(rig).rot[node] ?? IDENT;
+}
+
 /** Which way the character faces at rest, as a unit vector (+z for most files, -z for VRM 0.x). */
 export function restFacing(rig: ModelRig, map: HumanoidMap): V3 {
   const f = restFrames(rig, map);

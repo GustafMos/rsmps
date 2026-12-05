@@ -61,7 +61,7 @@ function classify(raw: string): { side: Side; key: string; num: number } | null 
   return { side, key, num };
 }
 
-type Kind = 'hips' | 'spine' | 'chest' | 'upperchest' | 'neck' | 'head' | 'shoulder' | 'upperarm' | 'lowerarm' | 'hand' | 'upperleg' | 'lowerleg' | 'leg' | 'arm' | 'foot' | 'toes';
+type Kind = 'hips' | 'spine' | 'chest' | 'upperchest' | 'neck' | 'head' | 'shoulder' | 'upperarm' | 'lowerarm' | 'hand' | 'upperleg' | 'lowerleg' | 'leg' | 'arm' | 'foot' | 'toes' | 'eye';
 
 function kindOf(key: string): Kind | null {
   switch (key) {
@@ -81,6 +81,7 @@ function kindOf(key: string): Kind | null {
     case 'leg': return 'leg';
     case 'foot': case 'ankle': return 'foot';
     case 'toe': case 'toes': case 'toebase': case 'ball': return 'toes';
+    case 'eye': case 'eyeball': return 'eye';
     default: return null;
   }
 }
@@ -154,6 +155,7 @@ export function findHumanoid(rig: ModelRig): HumanoidFind | null {
     set(`${S}LowerLeg` as HumanoidSlot, shin ?? (thigh !== undefined ? bare : undefined));
     set(`${S}Foot` as HumanoidSlot, pick(`${side}:foot`));
     set(`${S}Toes` as HumanoidSlot, pick(`${side}:toes`));
+    set(`${S}Eye` as HumanoidSlot, pick(`${side}:eye`));
   }
   // A bone must not be used for two slots, and a limb must run downward through the hierarchy (upper before lower).
   const used = new Set<number>();
