@@ -1,6 +1,6 @@
 import { defineNode } from '../../define';
-import { resampleTerrain } from '../../lib/terrain';
-import { FLAT_GROUND, groundFromHeights, halfBits, startWalker, stepWalker, type Ground, type WalkState } from '../../lib/walker-math';
+import { terrainTex } from '../../lib/terrain';
+import { FLAT_GROUND, groundFromHeights, startWalker, stepWalker, type Ground, type WalkState } from '../../lib/walker-math';
 import type { MotionValue } from '../../types';
 import { wrapDeg } from './drive.node';
 
@@ -79,11 +79,23 @@ export default defineNode({
     if (!ground || ground.key !== key) {
       if (!terr) ground = { key, g: FLAT_GROUND };
       else {
-        const small = resampleTerrain(ctx, terr, Math.min(GROUND_SIZE, terr.size));
-        const raw = await ctx.gpu.readFloat({ texture: small.texture, width: small.size, height: small.size });
-        const hs = new Float32Array(small.size * small.size);
-        for (let i = 0; i < hs.length; i++) hs[i] = halfBits(raw[i * 4]);
-        ground = { key, g: groundFromHeights(hs, small.size, { width: p.landWidth, height: p.landHeight, moveX: p.landX, moveY: p.landY, moveZ: p.landZ }) };
+        // The height (-0.3..1.6, as Terrain 3D clamps it) is packed into two 8-bit channels, so an ordinary 8-bit read-back keeps 16 bits of it.
+        const n = Math.min(GROUND_SIZE, terr.size);
+        const packed = ctx.gpu.pass({
+          label: 'walker ground',
+          size: { width: n, height: n, unit: 1 },
+          textures: { src: terrainTex(terr) },
+          wgsl: `fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let t = clamp((textureSampleLevel(src, smp, uv, 0.0).r + 0.3) / 1.9, 0.0, 1.0);
+  let v = floor(t * 65535.0 + 0.5);
+  let hi = floor(v / 256.0);
+  return vec4f(hi / 255.0, (v - hi * 256.0) / 255.0, 0.0, 1.0);
+}`,
+        });
+        const raw = await ctx.gpu.read(packed, true);
+        const hs = new Float32Array(n * n);
+        for (let i = 0; i < hs.length; i++) hs[i] = ((raw[i * 4] * 256 + raw[i * 4 + 1]) / 65535) * 1.9 - 0.3;
+        ground = { key, g: groundFromHeights(hs, n, { width: p.landWidth, height: p.landHeight, moveX: p.landX, moveY: p.landY, moveZ: p.landZ }) };
       }
     }
     const g = ground.g;

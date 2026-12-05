@@ -59,16 +59,6 @@ export function groundFromHeights(heights: Float32Array, size: number, land: Lan
   };
 }
 
-/** Half-float bits to a number. */
-export function halfBits(h: number): number {
-  const s = h & 0x8000 ? -1 : 1;
-  const e = (h >> 10) & 0x1f;
-  const f = h & 0x3ff;
-  if (e === 0) return s * 2 ** -14 * (f / 1024);
-  if (e === 31) return f ? NaN : s * Infinity;
-  return s * 2 ** (e - 15) * (1 + f / 1024);
-}
-
 export interface WalkState {
   x: number;
   y: number;
