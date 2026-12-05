@@ -1,2 +1,8 @@
 # False positive: an actions/cache key name in the animal-pose training workflow, not a secret.
 61c8c1a6db3abcdd52ef177b79a2aa553cc4232c:.github/workflows/animal-pose-train.yml:generic-api-key:65
+# False positives: made-up stream keys in Go live tests (commit 56dbc80), replaced with plainer ones in the next commit.
+56dbc80a0602dc26283aa21c55f8c96fe8b1aafc:desktop/addons/live.test.mjs:generic-api-key:112
+56dbc80a0602dc26283aa21c55f8c96fe8b1aafc:desktop/addons/live.test.mjs:generic-api-key:117
+56dbc80a0602dc26283aa21c55f8c96fe8b1aafc:desktop/addons/live.test.mjs:generic-api-key:121
+56dbc80a0602dc26283aa21c55f8c96fe8b1aafc:src/ui/store/stream.test.ts:generic-api-key:159
+56dbc80a0602dc26283aa21c55f8c96fe8b1aafc:src/ui/store/stream.test.ts:generic-api-key:169
