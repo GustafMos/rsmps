@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { AnyNodeDef } from '../../engine/types';
 import { sculptKey, sculptLive } from '../../engine/nodes/mesh3d/sculpt-3d.node';
 import { DAB_SPACING, rayHit, validStrokes, type Stroke, type V3 } from '../../engine/lib/sculpt';
+import { orbitStore, setOrbitCam } from './orbitStore';
+import { orbitBy } from './orbitView';
 import { trackPointer } from '../lib/drag';
 import { useApp, useEd } from '../store/context';
 import { lensOf, rayAt, screenRadius } from './gizmoMath';
@@ -205,6 +207,16 @@ export function SculptOverlay({ nodeId, def, stage }: { nodeId: string; def: Any
     const k0 = Number(prm.viewTilt);
     const x0 = e.clientX, y0 = e.clientY;
     const key = `sculpt:view:${Date.now()}`;
+    // Orbit view is on: turning means moving the viewer's work camera, not the node's own View turn / View tilt (which the picture ignores then)
+    const work = orbitStore.get().on ? orbitStore.get().cam : null;
+    if (work) {
+      trackPointer(
+        e,
+        (ev) => setOrbitCam(orbitBy(work, -(ev.clientX - x0) * 0.35, (ev.clientY - y0) * 0.35)),
+        () => undefined,
+      );
+      return;
+    }
     ed.beginHold();
     setBusy(true);
     trackPointer(

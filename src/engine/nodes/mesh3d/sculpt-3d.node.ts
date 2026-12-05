@@ -135,7 +135,8 @@ export default defineNode({
     needs: [{ input: 'model', hint: 'Wire a 3D Model in.' }],
     seeAlso: ['smooth-3d', 'lumpy-3d', 'modeler-3d', 'object-3d'],
   },
-  inputs: MODEL_TOOL_INPUTS,
+  // The camera is optional and stays off the node face until it is wired (Orbit view, or a 3D Camera): with none, the built-in View turn / View tilt camera is used
+  inputs: { ...MODEL_TOOL_INPUTS, camera: { type: 'camera', label: 'Camera', visibleIf: () => false, hint: 'A 3D Camera to look at the clay through. Leave it empty to use View turn / View tilt.' } },
   outputs: MODEL_TOOL_OUTPUTS,
   optionalOutputs: ['image'],
   previewOutput: 'image',
@@ -199,7 +200,8 @@ export default defineNode({
     const detail = Math.min(3, Math.max(0, Math.round(p.detail)));
     const box = worldBox(parts.map((q) => ({ bounds: q.mesh.bounds, matrix: q.matrix })));
     const space = spaceOf(box);
-    const camera = sculptCamera(box, p.viewTurn, p.viewTilt, ctx.canvas.width, ctx.canvas.height);
+    // a wired camera wins; the camera actually used is what sculptLive publishes, so brush picking matches the picture
+    const camera = ctx.in.camera ?? sculptCamera(box, p.viewTurn, p.viewTilt, ctx.canvas.width, ctx.canvas.height);
     let out: ModelPart[] = [];
     if (parts.length) {
       const e = entryFor(ctx.path, parts, detail, space);

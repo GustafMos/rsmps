@@ -18,7 +18,9 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { startSupportPrompt, startUpdateCheck } from './updateNotice';
 import { NoWebGpu } from './responsive/NoWebGpu';
 import { sdfViewFallback } from './lib/sdf-view';
-import { orbitStore } from './viewer/orbitStore';
+import { orbitStore, turnOrbit } from './viewer/orbitStore';
+import { readGoingOut } from './viewer/goingOut';
+import { getLive } from './store/live';
 import { withWorkCamera } from './viewer/orbitView';
 
 /** A param edit whose render never finished last time (page reloaded within seconds): offer to revert it. */
@@ -65,15 +67,24 @@ export function Root() {
         let lastPaused: boolean | null = null;
         let lastSel: readonly string[] | null = null;
         let lastOrbit: unknown = null;
+        let lastOut: unknown = null;
+        const live = getLive({ io, ed });
         let lastSaved: GraphDoc | null = null;
         let lastThumb = Date.now();
         const sync = () => {
           const s = ed.state;
           const active = resolveActiveOutput(s, io.registry);
           const paused = safetyStore.get().paused;
-          const orbit = orbitStore.get();
-          if (s.graph === lastGraph && s.viewedNodeId === lastView && s.item === lastItem && active === lastActive && paused === lastPaused && s.selection === lastSel && orbit === lastOrbit) return;
+          let orbit = orbitStore.get();
+          const out = readGoingOut(live);
+          // the picture is going out (Output window, stream, recording): Orbit view is not allowed, the audience sees the scene camera
+          if (out && orbit.on) {
+            turnOrbit(false);
+            orbit = orbitStore.get();
+          }
+          if (s.graph === lastGraph && s.viewedNodeId === lastView && s.item === lastItem && active === lastActive && paused === lastPaused && s.selection === lastSel && orbit === lastOrbit && out === lastOut) return;
           lastOrbit = orbit;
+          lastOut = out;
           lastSel = s.selection;
           lastActive = active;
           lastPaused = paused;
@@ -85,7 +96,7 @@ export function Root() {
           lastItem = s.item;
           const shown = sdfViewFallback(s.graph, s.viewedNodeId, io.registry) ?? s.viewedNodeId;
           // Orbit view: the PLAYER'S copy of the graph looks through the work camera; the document, export and saved file keep the real one
-          const forPlayer = orbit.on ? withWorkCamera(s.graph, shown, orbit.cam, io.registry) : s.graph;
+          const forPlayer = orbit.on && !out ? withWorkCamera(s.graph, shown, orbit.cam, io.registry) : s.graph;
           pushView(io.player, { graph: forPlayer, node: shown, item: s.item, itemCount: batchCount(s.graph, io.registry), activeOutput: active, selection: s.selection }, paused);
           void graphChanged;
           if (edited && s.activeProject && !s.switching) {
@@ -104,6 +115,7 @@ export function Root() {
         const unsub = ed.store.subscribe(sync);
         const unsubSafety = safetyStore.subscribe(sync);
         const unsubOrbit = orbitStore.subscribe(sync);
+        const unsubOut = [live.output.store, live.stream.store, live.recorder.store].map((st) => st.subscribe(sync));
         const unreg = io.registry.subscribe(() => {
           lastGraph = null; // plugin installed/removed: re-evaluate
           sync();
@@ -135,6 +147,7 @@ export function Root() {
           uninstallCrowdRooms();
           unsubSafety();
           unsubOrbit();
+          unsubOut.forEach((u) => u());
           unsub();
           unreg();
         };

@@ -36,6 +36,7 @@ import { gizmoTarget } from './gizmoTarget';
 import { orbitStore, setOrbitCam, turnOrbit } from './orbitStore';
 import { isOrbitable, orbitBy, panBy, zoomBy } from './orbitView';
 import { beginOrbitView, keepOrbitView } from './orbitSetup';
+import { orbitBlockedReason, useGoingOut } from './goingOut';
 import { FrameControl, useFrameMenuItems } from './FrameControl';
 import { Loupe } from './Loupe';
 import { CompareBar, CompareOverlay, CompareStrip, useCompareMenus } from './CompareUi'; // snapshots + A/B compare
@@ -82,8 +83,10 @@ export function Viewer() {
   // Orbit view: look around a 3D picture without changing the scene's camera (see orbitView.ts)
   const orbitOn = useSelector(orbitStore, (s) => s.on);
   const orbitable = useEd((s) => isOrbitable(s.graph, sdfViewFallback(s.graph, s.viewedNodeId, io.registry) ?? s.viewedNodeId, io.registry));
+  // the picture leaves the app (Output window, stream, recording): no Orbit view, the old 2D pan and zoom apply
+  const goingOut = useGoingOut(live);
   const orbitRef = useRef({ on: false, orbitable: false });
-  orbitRef.current = { on: orbitOn, orbitable };
+  orbitRef.current = { on: orbitOn && !goingOut, orbitable: orbitable && !goingOut };
   // the viewed node may be inside a group (its id is then a path: group/inner)
   const viewedNode = useEd((s) => (s.viewedNodeId ? (nodeAtPath(s.graph, s.viewedNodeId) ?? undefined) : undefined));
   const canFull = !!viewedNode && !renderPaused;
@@ -572,8 +575,9 @@ export function Viewer() {
           ) : (
             <button
               className="rs-btn rs-btn--ghost"
+              disabled={!!goingOut}
               onClick={() => void beginOrbitView(io, ed, iw, ih)}
-              title="Orbit view: look around the 3D scene without changing the final camera. Middle-drag to turn, Shift + middle-drag to slide, wheel to zoom. On a phone: one finger turns, two fingers zoom and slide."
+              title={goingOut ? orbitBlockedReason(goingOut) : "Orbit view: look around the 3D scene without changing the final camera. Middle-drag to turn, Shift + middle-drag to slide, wheel to zoom. On a phone: one finger turns, two fingers zoom and slide."}
             >
               <Icon name="orbit" /> Orbit view
             </button>

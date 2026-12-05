@@ -1,6 +1,9 @@
 /**
  * Orbit view, the parts that talk to the editor: where a fresh view starts, and "Use as scene camera" (real nodes, one undo step).
  */
+import { sculptKey, sculptLive } from '../../engine/nodes/mesh3d/sculpt-3d.node';
+import { getLive } from '../store/live';
+import { readGoingOut } from './goingOut';
 import { defaultParams } from '../../engine/engine';
 import { defOf } from '../../engine/group';
 import type { CameraValue } from '../../engine/types';
@@ -28,8 +31,15 @@ export async function sceneCameraNow(io: Io, ed: Editor, width: number, height: 
       const v = await loadSdfView(io, s.graph, scene, { seconds, item: s.item, width, height });
       if (v && finite(v.camera)) return v.camera;
     }
-    const id = gizmoTarget(s.level, s.selection, s.viewedNodeId, s.path, io.registry, s.graph) ?? overriddenNodes(s.graph, s.viewedNodeId, io.registry).find((o) => o.path.join('/') === s.path.join('/'))?.id;
+    const viewedSculpt = s.level.nodes.find((n) => n.type === 'sculpt-3d' && s.viewedNodeId === [...s.path, n.id].join('/'))?.id;
+    const id = viewedSculpt ?? gizmoTarget(s.level, s.selection, s.viewedNodeId, s.path, io.registry, s.graph) ?? overriddenNodes(s.graph, s.viewedNodeId, io.registry).find((o) => o.path.join('/') === s.path.join('/'))?.id;
     const node = id ? s.level.nodes.find((n) => n.id === id) : undefined;
+    // Sculpt 3D draws with its own camera and publishes it: start from exactly that so the picture does not jump
+    if (node?.type === 'sculpt-3d') {
+      const wired = s.level.edges.some((e) => e.to.node === node.id && e.to.port === 'camera');
+      const L = wired ? undefined : sculptLive.get(sculptKey(s.path, node.id));
+      if (L && finite(L.camera)) return L.camera;
+    }
     const def = node && defOf(io.registry, node);
     if (node && def) {
       const params = { ...defaultParams(def), ...node.params };
@@ -50,7 +60,7 @@ export async function sceneCameraNow(io: Io, ed: Editor, width: number, height: 
 
 /** Turn Orbit view on from where the scene looks now. */
 export async function beginOrbitView(io: Io, ed: Editor, width: number, height: number): Promise<void> {
-  if (orbitStore.get().on) return;
+  if (orbitStore.get().on || readGoingOut(getLive({ io, ed }))) return;
   const cam = await sceneCameraNow(io, ed, width, height);
   orbitStore.set({ on: true, cam: { ...orbitStore.get().cam, ...cam, kind: 'camera' } });
 }

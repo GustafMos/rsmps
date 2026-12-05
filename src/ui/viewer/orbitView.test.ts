@@ -159,3 +159,21 @@ describe('Use as scene camera', () => {
     expect(r.message).toContain('another kind of camera');
   });
 });
+
+describe('Sculpt 3D in Orbit view', () => {
+  it('gets the work camera on its (optional) camera input, shared like the other 3D nodes', () => {
+    const g = doc([node('m', 'object-3d'), node('s', 'sculpt-3d')], [edge('e1', 'm', 'model', 's', 'model')]);
+    expect(overriddenNodes(g, 's', registry).map((o) => o.id)).toContain('s');
+    const w = withWorkCamera(g, 's', cam, registry);
+    const wire = w.edges.find((e) => e.to.node === 's' && e.to.port === 'camera')!;
+    expect(w.nodes.find((n) => n.id === wire.from.node)?.type).toBe('work-camera');
+    expect(isOrbitable(g, 's', registry)).toBe(true);
+  });
+  it('goes in front of a camera already wired to it', () => {
+    const g = doc([node('m', 'object-3d'), node('s', 'sculpt-3d'), node('c', 'camera')], [edge('e1', 'm', 'model', 's', 'model'), edge('e2', 'c', 'camera', 's', 'camera')]);
+    const w = withWorkCamera(g, 's', cam, registry);
+    const mid = w.edges.find((e) => e.to.node === 's' && e.to.port === 'camera')!.from.node;
+    expect(w.nodes.find((n) => n.id === mid)?.type).toBe('work-camera');
+    expect(w.edges.find((e) => e.to.node === mid)?.from.node).toBe('c');
+  });
+});
