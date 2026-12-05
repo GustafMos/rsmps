@@ -232,6 +232,7 @@ export class PlayerImpl implements Player {
 
   /** Program feed (what a stream or the Output window sends): the Output rendered into a canvas of its own, whatever the viewer shows. */
   private programOn = false;
+  private programHolders = new Set<string>();
   private programCanvas_: HTMLCanvasElement | null = null;
   private programCtx: GPUCanvasContext | null = null;
   private programDirty = true;
@@ -663,7 +664,11 @@ export class PlayerImpl implements Player {
     }
   }
 
-  setProgramFeed(on: boolean): void {
+  setProgramFeed(on: boolean, who = 'stream'): void {
+    // Several users (Go live, the camera for other apps) share one feed: it stays on while any of them wants it.
+    if (on) this.programHolders.add(who);
+    else this.programHolders.delete(who);
+    on = this.programHolders.size > 0;
     if (on === this.programOn || this.disposed) return;
     this.programOn = on;
     this.programDirty = true;

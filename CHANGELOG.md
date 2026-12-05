@@ -4,6 +4,9 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## Unreleased
 
+### Added
+- **Use RSMPS in other apps (desktop app).** Press **Camera & mic** next to Go live: your Output becomes a camera called **RSMPS Camera** and a microphone that Zoom, Discord, OBS and browsers can pick. Both start switched off and nothing is installed until you ask. Windows sets the camera up with one permission prompt; Linux needs a free virtual camera add-on (the steps are shown); Mac has no camera yet. For the microphone, Windows and Mac need a free virtual audio cable (VB-CABLE or BlackHole); Linux needs nothing. Go live and the camera can run at the same time.
+
 ## [0.74.1] - 2026-12-05
 
 ### Added

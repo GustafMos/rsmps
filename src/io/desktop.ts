@@ -345,6 +345,25 @@ export function parseLiveInfo(v: unknown): LiveInfo {
 }
 
 /** Last part of a path of either flavour (for the file name shown after a native save). */
+/* --------------------------------------- use in other apps (camera) ------------------------------------ */
+
+export type VirtualCameraState = 'ready' | 'needs-setup' | 'needs-loopback' | 'needs-ffmpeg' | 'unsupported';
+export interface VirtualOutStatus {
+  platform: string;
+  camera: VirtualCameraState;
+  /** Linux: the loopback camera device, e.g. /dev/video4. */
+  device: string | null;
+  cameraRunning: boolean;
+  micRunning: boolean;
+  error: string | null;
+}
+
+export function parseVirtualOutStatus(v: unknown): VirtualOutStatus {
+  const o = obj(v);
+  const states: VirtualCameraState[] = ['ready', 'needs-setup', 'needs-loopback', 'needs-ffmpeg', 'unsupported'];
+  return { platform: str(o.platform), camera: states.includes(o.camera as VirtualCameraState) ? (o.camera as VirtualCameraState) : 'unsupported', device: typeof o.device === 'string' ? o.device : null, cameraRunning: o.cameraRunning === true, micRunning: o.micRunning === true, error: typeof o.error === 'string' ? o.error : null };
+}
+
 /* ------------------------------------------- fast copy as HAP ------------------------------------------ */
 
 /** The kinds of HAP the desktop app's FFmpeg writes: plain, better colour (larger), with transparency (larger). */
@@ -462,6 +481,25 @@ export class DesktopClient implements FfmpegExportClient {
   }
   async liveStop(id?: string): Promise<LiveInfo> {
     return parseLiveInfo(await this.ok(`live/stop${id ? `?id=${encodeURIComponent(id)}` : ''}`, { method: 'POST' }));
+  }
+
+  /* Use in other apps (desktop/addons/virtual-out.mjs) */
+  async vcamStatus(): Promise<VirtualOutStatus> {
+    return parseVirtualOutStatus(await this.ok('vcam/status'));
+  }
+  async vcamPost(action: 'setup' | 'remove' | 'camera-stop', fallback: string): Promise<VirtualOutStatus> {
+    return parseVirtualOutStatus(await this.ok(`vcam/${action}`, { method: 'POST' }, fallback));
+  }
+  async vcamCameraStart(size: { width: number; height: number; fps: number }): Promise<VirtualOutStatus> {
+    return parseVirtualOutStatus(await this.ok('vcam/camera-start', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(size) }, 'The camera could not start.'));
+  }
+  /** One RGBA picture. Resolves false when the camera had not caught up and dropped it. Throws with the reason when the camera is off. */
+  async vcamFrame(bytes: ArrayBuffer | ArrayBufferView): Promise<boolean> {
+    const o = obj(await this.ok('vcam/frame', { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: bytes as BodyInit }, 'The camera stopped.'));
+    return o.accepted === true;
+  }
+  async vcamMic(on: boolean): Promise<void> {
+    await this.ok(`vcam/${on ? 'mic-start' : 'mic-stop'}`, { method: 'POST' }, 'The virtual microphone could not be set up.');
   }
 
   /* Fast copy as HAP (desktop/addons/hap-convert.mjs) */

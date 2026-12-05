@@ -317,6 +317,18 @@ export const createIo: CreateIo = async () => {
       audioStream: () => (audio.running ? audio.outputStream() : null),
       recordStream: () => (audio.running ? audio.recordStream() : null),
     },
+    virtualOut: {
+      supported: !!desktop,
+      status: () => (desktop ? desktop.vcamStatus() : Promise.reject(new Error('This needs the desktop app.'))),
+      setup: () => (desktop ? desktop.vcamPost('setup', 'The RSMPS Camera could not be set up.') : Promise.reject(new Error('This needs the desktop app.'))),
+      remove: () => (desktop ? desktop.vcamPost('remove', 'The RSMPS Camera could not be removed.') : Promise.reject(new Error('This needs the desktop app.'))),
+      cameraStart: (size) => (desktop ? desktop.vcamCameraStart(size) : Promise.reject(new Error('This needs the desktop app.'))),
+      cameraStop: () => (desktop ? desktop.vcamPost('camera-stop', 'The camera could not be stopped.') : Promise.reject(new Error('This needs the desktop app.'))),
+      frame: (bytes) => (desktop ? desktop.vcamFrame(bytes) : Promise.reject(new Error('This needs the desktop app.'))),
+      micStart: () => (desktop ? desktop.vcamMic(true) : Promise.resolve()),
+      micStop: () => (desktop ? desktop.vcamMic(false) : Promise.resolve()),
+      audioStream: () => (audio.running ? audio.outputStream() : null),
+    },
     devices: {
       list: (kind) => (kind === 'video-input' ? listVideoInputs() : audio.listDevices(kind)),
       setAudioOutput: (id) => audio.setOutputDevice(id),

@@ -9,6 +9,7 @@ import { IncomingShareDialog, ShareDialog } from './share/ShareDialogs';
 import { NewGameDialog, StartScreen, TemplatesDialog } from './start/StartScreen';
 import { StopMotionDialog } from './stopmotion/StopMotionDialog';
 import { GoLiveDialog } from './stream/GoLiveDialog';
+import { VirtualOutDialog } from './virtual-out/VirtualOutDialog';
 import { useApp } from './store/context';
 import { featureStore, setIncoming } from './store/features';
 import { useSelector } from './store/createStore';
@@ -49,6 +50,7 @@ export function FeatureHost() {
       {dialog === 'newgame' && <NewGameDialog />}
       {dialog === 'stopmotion' && <StopMotionDialog />}
       {dialog === 'golive' && <GoLiveDialog />}
+      {dialog === 'vcam' && <VirtualOutDialog />}
       <IncomingShareDialog />
       <StartScreen />
       <QueueBadge />

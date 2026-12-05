@@ -132,9 +132,9 @@ export interface Player {
   /**
    * Program feed: while on, the active Output is also drawn into a canvas of its own, whatever the viewer shows (a private preview).
    * Streaming and the Output window take their picture from `programCanvas()`. Costs one extra render of the Output per frame when the
-   * viewer shows something else.
+   * viewer shows something else. Counted by holder: it stays on while any `who` (default 'stream' = Go live) wants it.
    */
-  setProgramFeed(on: boolean): void;
+  setProgramFeed(on: boolean, who?: string): void;
   /** The program canvas while the feed is on, else null. */
   programCanvas(): HTMLCanvasElement | null;
   play(): void;
@@ -454,6 +454,26 @@ export interface StreamApi {
   audioStream(): MediaStream | null;
   /** Only the sound wired into Recorder nodes, as a live stream (null when no sound is running). What a Recorder with sound wired in records. */
   recordStream(): MediaStream | null;
+}
+
+/** The main-process half of "Use in other apps" (desktop/addons/virtual-out.mjs): the Output as a camera, and the microphone helper on Linux. */
+export interface VirtualOutApi {
+  /** False in the web version. */
+  readonly supported: boolean;
+  status(): Promise<import('./desktop').VirtualOutStatus>;
+  /** Windows: register the RSMPS Camera (Windows asks for permission). */
+  setup(): Promise<import('./desktop').VirtualOutStatus>;
+  /** Windows: remove the RSMPS Camera from this computer. */
+  remove(): Promise<import('./desktop').VirtualOutStatus>;
+  cameraStart(size: { width: number; height: number; fps: number }): Promise<import('./desktop').VirtualOutStatus>;
+  cameraStop(): Promise<import('./desktop').VirtualOutStatus>;
+  /** One picture, RGBA, width x height x 4 bytes. Resolves false when it was dropped because the camera had not caught up. */
+  frame(bytes: ArrayBuffer | ArrayBufferView): Promise<boolean>;
+  /** Linux: make or remove the virtual microphone. Nothing happens elsewhere. */
+  micStart(): Promise<void>;
+  micStop(): Promise<void>;
+  /** The engine's sound as a live stream (null when no sound is running). */
+  audioStream(): MediaStream | null;
 }
 
 export interface DeviceApi {
@@ -861,6 +881,8 @@ export interface Io {
   devices: DeviceApi;
   /** Go live: send the output to a streaming service through the desktop app's FFmpeg. `supported` is false in the web version. */
   stream: StreamApi;
+  /** Use in other apps: the Output as a camera and a microphone for video calls and streaming programs. `supported` is false in the web version. */
+  virtualOut: VirtualOutApi;
   /** Phone as a camera through a QR code (LAN mode only). */
   phone: PhoneApi;
   /** Crowd Cameras: audience phones join a room by QR code and stream their camera (see crowd.ts). */
