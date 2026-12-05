@@ -47,7 +47,7 @@ function liveFor(track: TrackValue): LiveModel {
     hasColors: true,
     notes: [],
   };
-  b = { key: {}, model, prepare() {} };
+  b = { key: {}, model };
   built.set(key, b);
   while (built.size > 6) built.delete(built.keys().next().value as string);
   return b;
