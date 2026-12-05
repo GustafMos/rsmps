@@ -3,7 +3,7 @@ import { applyCameraLight } from '../../lib/gen-3d';
 import { loadParsedModel, modelNameSuffix, renderModel, type LiveModel, type ModelRenderParams } from '../../lib/model-render';
 import { mannequin, mannequinRadii } from '../../lib/character-mannequin';
 import { findHumanoid, type HumanoidFind } from '../../lib/humanoid-bones';
-import { restFacing, retarget } from '../../lib/character-retarget';
+import { HIPS_LIFT_REF_HEIGHT, restFacing, retarget } from '../../lib/character-retarget';
 import { driveFace } from '../../lib/character-face';
 import { applyPose, newSkeleton, resetPose, sampleClip, worldMatrices, type Skeleton } from '../../lib/character-skin';
 import { characterBody, characterSolid, solidRigOf } from '../../lib/character-solid';
@@ -164,6 +164,14 @@ export default defineNode({
       const fit = Math.max(0.001, (0.95 / radius) * moScale); // the same scale the picture is drawn with
       const num = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n) ? n : 0);
       place = { x: num(mo.pos?.[0]), y: num(mo.pos?.[1]) + fit * ((min[1] + max[1]) / 2 - min[1]), z: num(mo.pos?.[2]), turn: num(mo.rot?.[1]) + 180 };
+    }
+    // The body pose's hips lift (a crouch, a roll, the dip before a jump) moves the whole character down or up, scaled to its own size.
+    // It is part of the placement, so the picture, the Solid, the 3D Model and the Ragdoll all agree on it.
+    const lifted = pose ? (pose.people[Math.min(4, Math.max(1, Math.round(p.person))) - 1]?.hipsLift ?? 0) : 0;
+    if (Number.isFinite(lifted) && lifted !== 0) {
+      const { min, max } = model.bounds;
+      const radius = 0.5 * Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) || 1;
+      place.y += lifted * ((max[1] - min[1]) / HIPS_LIFT_REF_HEIGHT) * (0.95 / radius) * moScale;
     }
     const base: ModelRenderParams = {
       model: p.character,

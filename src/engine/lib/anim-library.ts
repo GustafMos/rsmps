@@ -1,7 +1,13 @@
 /**
- * Ready-made human moves (idle, walk, run, jump ...) as BODY POSE data: 33 BlazePose points per frame, in metres, hip-centred, RSMPS
- * axes (+x right, +y up, +z toward the camera). That is exactly what the Body Pose (camera mocap) node outputs, so a move plugs into a
- * 3D Character's "Body pose" input and the existing retargeting (lib/character-retarget.ts) turns it into bone rotations for any rig.
+ * Ready-made human moves (stand, walk, jog, jump, punch, sit, dance ...) as BODY POSE data: 33 BlazePose points per frame, in metres,
+ * hip-centred, RSMPS axes (+x right, +y up, +z toward the camera). That is exactly what the Body Pose (camera mocap) node outputs, so a
+ * move plugs into a 3D Character's "Body pose" input and the existing retargeting (lib/character-retarget.ts) turns it into bone
+ * rotations for any rig.
+ *
+ * WHERE THE MOVES COME FROM. The Quaternius "Universal Animation Library" (Standard), CC0 1.0, converted by scripts/animations/convert.ts
+ * into `public/animations/quaternius-ual.json` (the index) and `quaternius-ual.bin` (Int16 millimetres, FRAME_VALUES values per frame:
+ * 33 points x xyz, then the hips lift). `CLIP_SOURCES` below is the one list of moves (the converter reads it too). Only "Wave hello"
+ * is still made here from joint angles (the library has no wave).
  *
  * ORIENTATION / MIRROR. 3D Character defaults to Mirror ON (like a selfie): the character's LEFT limbs read the picture's RIGHT-hand
  * landmarks with x negated (see `bodyPoints`). The moves are therefore STORED the way a person facing the camera would be filmed: a
@@ -10,13 +16,10 @@
  * left and right are swapped. `toStored` is the one place that does the conversion; every move is authored in the character's own
  * frame (faces +z, its left at +x).
  *
- * The points are hip-CENTRED, so a body pose carries no height: a crouch shows in the bent legs, the jump height belongs to whatever
- * moves the character (a Walker's Motion).
- *
- * ADDING REAL CLIPS LATER (not built yet). A converted pack (e.g. CC0 Quaternius moves) would be two files under public/animations/:
- * `library.json` (an index: [{ id, name, group, loop, fps, frames, offset }]) and `library.bin` (all clips' frames*33*3 float32 values,
- * little endian, one after another; `offset` counts floats). `loadExternalClip` below is the stub for that path; `CLIP_LIST` would
- * gain the index entries. The public API (`CLIP_LIST`, `loadClip`, `samplePerson`, `mixPeople`) stays the same.
+ * HEIGHT. The points are hip-CENTRED, so they carry no height by themselves. Each frame of a converted move also has `hipsLift`: how
+ * many metres the hips are above (+) or below (-) their height in the rig's rest pose. 3D Character moves the whole body by it, so a
+ * crouch, a kneel, a roll or the dip before a jump really lowers the body. The jump height itself belongs to whatever moves the
+ * character (a Walker's Motion).
  */
 import type { BodyPerson } from '../types';
 
@@ -32,6 +35,8 @@ export interface AnimClip {
   points: Float32Array;
   /** Optional frames * 33 values, 0..1. Missing = every point is fully visible. */
   visibility?: Float32Array;
+  /** Optional frames values: metres the hips are above their rest height (see the file comment). Missing = 0. */
+  lift?: Float32Array;
 }
 
 export interface ClipInfo {
@@ -197,47 +202,9 @@ export function figureToStored(edit: (f: Figure) => void): V3[] {
   return toStored(figurePoints(f));
 }
 
-// ---- curves ----------------------------------------------------------------------------------------------------------
+// ---- the one procedural move: waving ----------------------------------------------------------------------------------
 
-type Key = [number, number];
-/** Smooth curve through (position, value) keys (Catmull-Rom). `period` makes it wrap round (keys must cover 0..period). */
-function curve(keys: Key[], period?: number): (x: number) => number {
-  const n = keys.length;
-  return (x0) => {
-    let x = x0;
-    if (period) x = ((x % period) + period) % period;
-    let i = 0;
-    if (period) {
-      while (i < n - 1 && keys[i + 1][0] <= x) i++;
-    } else {
-      if (x <= keys[0][0]) return keys[0][1];
-      if (x >= keys[n - 1][0]) return keys[n - 1][1];
-      while (keys[i + 1][0] <= x) i++;
-    }
-    const at = (j: number): Key => {
-      if (period) {
-        const w = ((j % (n - 1)) + (n - 1)) % (n - 1);
-        const turns = Math.floor(j / (n - 1));
-        return [keys[w][0] + turns * period, keys[w][1]];
-      }
-      return keys[Math.min(n - 1, Math.max(0, j))];
-    };
-    const p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2);
-    const span = p2[0] - p1[0] || 1;
-    const t = (x - p1[0]) / span;
-    const m1 = ((p2[1] - p0[1]) / ((p2[0] - p0[0]) || 1)) * span;
-    const m2 = ((p3[1] - p1[1]) / ((p3[0] - p1[0]) || 1)) * span;
-    const t2 = t * t, t3 = t2 * t;
-    return (2 * t3 - 3 * t2 + 1) * p1[1] + (t3 - 2 * t2 + t) * m1 + (-2 * t3 + 3 * t2) * p2[1] + (t3 - t2) * m2;
-  };
-}
-const deg = (keys: Key[], period?: number) => {
-  const c = curve(keys, period);
-  return (x: number) => c(x) * D;
-};
-
-// ---- the built-in moves ------------------------------------------------------------------------------------------------
-
+/** Figure -> baked clip; only "Wave hello" is still made this way. */
 interface Recipe {
   name: string;
   group: string;
@@ -246,48 +213,6 @@ interface Recipe {
   seconds: number;
   pose(t: number): Figure;
 }
-
-/** Gait cycles: phase 0 = the LEFT heel touches down. Values are for the left leg; the right leg is half a cycle later. */
-function gait(o: {
-  hip: Key[]; knee: Key[]; foot: Key[];
-  arm: number; elbow: [number, number]; lean: number; yaw: number; twist: number; armOut: number; roll: number;
-}): (phase: number) => Figure {
-  const hip = deg(o.hip, 1), knee = deg(o.knee, 1), foot = deg(o.foot, 1);
-  return (ph) => {
-    const f = neutral();
-    for (const [side, p] of [[f.L, ph], [f.R, ph + 0.5]] as [Side, number][]) {
-      side.hip = hip(p);
-      side.hipOut = 0.04;
-      side.knee = knee(p);
-      side.foot = foot(p);
-      // the arm opposite to the leg: it goes back while the same-side leg is forward
-      const swing = -Math.cos(TAU * p);
-      side.arm = o.arm * D * swing + 0.05;
-      side.armOut = o.armOut * D;
-      side.elbow = (o.elbow[0] + (o.elbow[1] - o.elbow[0]) * (0.5 + 0.5 * swing)) * D;
-    }
-    f.pelvisYaw = -o.yaw * D * Math.cos(TAU * ph);
-    f.twist = o.twist * D * Math.cos(TAU * ph);
-    f.pelvisRoll = o.roll * D * Math.sin(TAU * ph * 2) * 0.5;
-    f.lean = o.lean * D + 0.01 * Math.sin(TAU * 2 * ph);
-    f.headYaw = -(f.pelvisYaw + f.twist) * 0.8;
-    f.headPitch = -o.lean * D * 0.7;
-    return f;
-  };
-}
-
-const walkPose = gait({
-  hip: [[0, 26], [0.2, 15], [0.4, 0], [0.6, -17], [0.75, 4], [0.9, 22], [1, 26]],
-  knee: [[0, 5], [0.1, 17], [0.25, 8], [0.45, 7], [0.6, 36], [0.72, 62], [0.85, 36], [0.95, 9], [1, 5]],
-  foot: [[0, 10], [0.1, -11], [0.4, -11], [0.55, -38], [0.65, -28], [0.8, -6], [0.95, 8], [1, 10]],
-  arm: 24, elbow: [14, 34], lean: 3, yaw: 5, twist: 5, armOut: 7, roll: 2,
-});
-const runPose = gait({
-  hip: [[0, 36], [0.15, 14], [0.35, -20], [0.55, 6], [0.72, 46], [0.88, 52], [1, 36]],
-  knee: [[0, 16], [0.1, 40], [0.22, 26], [0.35, 20], [0.55, 100], [0.7, 108], [0.86, 70], [0.95, 32], [1, 16]],
-  foot: [[0, 0], [0.1, -14], [0.3, -14], [0.4, -42], [0.55, -32], [0.8, -14], [1, 0]],
-  arm: 46, elbow: [78, 108], lean: 11, yaw: 8, twist: 10, armOut: 4, roll: 3,
-});
 
 const idlePose = (t: number): Figure => {
   const f = neutral();
@@ -310,48 +235,6 @@ const idlePose = (t: number): Figure => {
   return f;
 };
 
-const jumpAngles = {
-  // time (s) -> angles (degrees). Crouch, launch, tuck in the air, land and absorb, stand up.
-  hip: deg([[0, 4], [0.1, 40], [0.26, 60], [0.36, 6], [0.5, 32], [0.62, 36], [0.74, 14], [0.84, 52], [0.96, 22], [1.1, 4]]),
-  knee: deg([[0, 8], [0.1, 70], [0.26, 100], [0.36, 8], [0.5, 54], [0.62, 62], [0.74, 12], [0.84, 88], [0.96, 36], [1.1, 8]]),
-  foot: deg([[0, -11], [0.26, 0], [0.36, -48], [0.55, -34], [0.74, -22], [0.84, -4], [1.1, -11]]),
-  lean: deg([[0, 1], [0.26, 26], [0.36, 4], [0.55, 12], [0.74, 4], [0.84, 24], [1.1, 1]]),
-  // arms: swing back as the legs bend, throw up, drop out to the sides in the air, down again
-  arm: deg([[0, 2], [0.12, -30], [0.26, -48], [0.38, 160], [0.55, 110], [0.74, 70], [0.84, 6], [0.96, 20], [1.1, 2]]),
-  armOut: deg([[0, 11], [0.26, 6], [0.38, 14], [0.55, 52], [0.74, 38], [0.84, 14], [1.1, 11]]),
-  elbow: deg([[0, 12], [0.26, 16], [0.4, 8], [0.55, 26], [0.84, 20], [1.1, 12]]),
-};
-const jumpPose = (t: number): Figure => {
-  const f = neutral();
-  const J = jumpAngles;
-  f.L.hip = J.hip(t); f.R.hip = J.hip(t) * 0.92;
-  f.L.knee = J.knee(t); f.R.knee = J.knee(t) * 0.94;
-  f.L.foot = J.foot(t); f.R.foot = J.foot(t);
-  f.L.hipOut = 0.08; f.R.hipOut = 0.08;
-  f.lean = J.lean(t);
-  f.headPitch = -J.lean(t) * 0.8;
-  for (const s of [f.L, f.R]) {
-    s.arm = J.arm(t); s.armOut = J.armOut(t); s.elbow = J.elbow(t);
-  }
-  return f;
-};
-
-const fallPose = (t: number): Figure => {
-  const f = neutral();
-  const w = Math.sin((TAU * t) / 1.2);
-  f.lean = 6 * D + 3 * D * w;
-  f.pelvisRoll = 2 * D * w;
-  f.headPitch = -8 * D;
-  f.L.hip = (34 + 8 * w) * D; f.R.hip = (6 - 8 * w) * D;
-  f.L.knee = (46 - 6 * w) * D; f.R.knee = (30 + 6 * w) * D;
-  f.L.foot = -0.7; f.R.foot = -0.6;
-  f.L.hipOut = 0.1; f.R.hipOut = 0.14;
-  f.L.arm = (150 + 10 * w) * D; f.R.arm = (140 - 10 * w) * D;
-  f.L.armOut = (40 + 6 * w) * D; f.R.armOut = (46 - 6 * w) * D;
-  f.L.elbow = (28 + 8 * w) * D; f.R.elbow = (34 - 8 * w) * D;
-  return f;
-};
-
 const wavePose = (t: number): Figure => {
   const f = idlePose(t);
   const c = Math.sin(TAU * 2 * t); // two waves a second
@@ -366,45 +249,141 @@ const wavePose = (t: number): Figure => {
   return f;
 };
 
-const dancePose = (t: number): Figure => {
-  const f = neutral();
-  const beat = TAU * t; // one sway a second, a knee bend every half second (120 bpm); the whole dance repeats every 2 s
-  const bounce = 0.5 - 0.5 * Math.cos(beat * 2);
-  const sway = Math.sin(beat);
-  f.pelvisRoll = 6 * D * sway;
-  f.pelvisYaw = 10 * D * sway;
-  f.twist = -14 * D * sway;
-  f.side = -7 * D * sway;
-  f.lean = (4 + 3 * bounce) * D;
-  f.headYaw = 10 * D * sway;
-  f.headPitch = (3 - 6 * bounce) * D;
-  f.L.knee = (14 + 26 * bounce + 8 * Math.max(0, sway)) * D;
-  f.R.knee = (14 + 26 * bounce + 8 * Math.max(0, -sway)) * D;
-  f.L.hip = (8 * bounce + 8 * Math.max(0, sway)) * D;
-  f.R.hip = (8 * bounce + 8 * Math.max(0, -sway)) * D;
-  f.L.hipOut = 0.09 + 0.05 * sway; f.R.hipOut = 0.09 - 0.05 * sway;
-  // arms pump up and down in turn, elbows bent
-  f.L.arm = (80 + 62 * Math.sin(beat + 0.4)) * D;
-  f.R.arm = (80 - 62 * Math.sin(beat + 0.4)) * D;
-  f.L.armOut = (34 + 10 * Math.cos(beat * 2)) * D;
-  f.R.armOut = (34 + 10 * Math.cos(beat * 2)) * D;
-  f.L.elbow = (70 + 24 * Math.cos(beat + 0.4)) * D;
-  f.R.elbow = (70 - 24 * Math.cos(beat + 0.4)) * D;
-  return f;
-};
 
 const RECIPES: Record<string, Recipe> = {
-  idle: { name: 'Stand still', group: 'Standing', loop: true, seconds: 4, pose: idlePose },
-  walk: { name: 'Walk', group: 'Moving', loop: true, seconds: 1.1, pose: (t) => walkPose(t / 1.1) },
-  run: { name: 'Run', group: 'Moving', loop: true, seconds: 0.72, pose: (t) => runPose(t / 0.72) },
-  jump: { name: 'Jump', group: 'In the air', loop: false, seconds: 1.1, pose: jumpPose },
-  fall: { name: 'Fall', group: 'In the air', loop: true, seconds: 1.2, pose: fallPose },
-  wave: { name: 'Wave hello', group: 'Gestures', loop: true, seconds: 2, pose: wavePose },
-  dance: { name: 'Dance', group: 'Gestures', loop: true, seconds: 2, pose: dancePose },
+  wave: { name: 'Wave hello', group: 'Fun', loop: true, seconds: 2, pose: wavePose },
 };
 
-/** Every move the library has, in menu order (built-in ones now; a converted pack would add its entries here). */
-export const CLIP_LIST: ClipInfo[] = Object.entries(RECIPES).map(([id, r]) => ({ id, name: r.name, group: r.group, loop: r.loop }));
+// ---- the list of moves --------------------------------------------------------------------------------------------------
+
+export interface ClipSource {
+  /** The id saved in graphs. Keep ids stable: renaming one breaks saved graphs that use it. */
+  id: string;
+  /** The animation's name inside the Quaternius file (null: made here). */
+  source: string | null;
+  name: string;
+  group: string;
+  loop: boolean;
+}
+const move = (id: string, source: string | null, name: string, group: string, loop = true): ClipSource => ({ id, source, name, group, loop });
+
+/**
+ * Every move the library has, in menu order. The ids 'idle', 'walk', 'run' (a jog), 'jump', 'fall' (in the air), 'dance' and 'wave'
+ * are the ones graphs saved with the first, hand-made library already use; 'jump' is the take-off and 'fall' the in-the-air loop.
+ * (Quaternius' Roll_RM and Sword_Attack_RM are the same moves as Roll and Sword_Attack once the body is hip-centred, so they are not listed.)
+ */
+export const CLIP_SOURCES: ClipSource[] = [
+  move('idle', 'Idle_Loop', 'Stand still', 'Stand'),
+  move('idle-talking', 'Idle_Talking_Loop', 'Stand and talk', 'Stand'),
+  move('torch', 'Idle_Torch_Loop', 'Hold a torch', 'Stand'),
+  move('crouch-idle', 'Crouch_Idle_Loop', 'Crouch', 'Stand'),
+  move('walk', 'Walk_Loop', 'Walk', 'Move'),
+  move('walk-formal', 'Walk_Formal_Loop', 'Formal walk', 'Move'),
+  move('run', 'Jog_Fwd_Loop', 'Jog', 'Move'),
+  move('sprint', 'Sprint_Loop', 'Sprint', 'Move'),
+  move('crouch-walk', 'Crouch_Fwd_Loop', 'Crouch walk', 'Move'),
+  move('swim', 'Swim_Fwd_Loop', 'Swim', 'Move'),
+  move('swim-idle', 'Swim_Idle_Loop', 'Float in water', 'Move'),
+  move('jump', 'Jump_Start', 'Jump: take off', 'Jump', false),
+  move('fall', 'Jump_Loop', 'Jump: in the air', 'Jump'),
+  move('jump-land', 'Jump_Land', 'Jump: landing', 'Jump', false),
+  move('roll', 'Roll', 'Roll', 'Jump', false),
+  move('punch-jab', 'Punch_Jab', 'Punch: jab', 'Fight', false),
+  move('punch-cross', 'Punch_Cross', 'Punch: cross', 'Fight', false),
+  move('punch-ready', 'Punch_Enter', 'Get ready to punch', 'Fight', false),
+  move('sword-idle', 'Sword_Idle', 'Hold a sword', 'Fight'),
+  move('sword-attack', 'Sword_Attack', 'Sword attack', 'Fight', false),
+  move('spell-ready', 'Spell_Simple_Enter', 'Spell: raise hand', 'Fight', false),
+  move('spell-idle', 'Spell_Simple_Idle_Loop', 'Spell: hold', 'Fight'),
+  move('spell-cast', 'Spell_Simple_Shoot', 'Spell: cast', 'Fight', false),
+  move('spell-end', 'Spell_Simple_Exit', 'Spell: lower hand', 'Fight', false),
+  move('pistol-idle', 'Pistol_Idle_Loop', 'Hold a pistol', 'Fight'),
+  move('pistol-aim-up', 'Pistol_Aim_Up', 'Aim pistol up', 'Fight', false),
+  move('pistol-aim', 'Pistol_Aim_Neutral', 'Aim pistol ahead', 'Fight', false),
+  move('pistol-aim-down', 'Pistol_Aim_Down', 'Aim pistol down', 'Fight', false),
+  move('pistol-shoot', 'Pistol_Shoot', 'Shoot pistol', 'Fight', false),
+  move('pistol-reload', 'Pistol_Reload', 'Reload pistol', 'Fight', false),
+  move('sit-down', 'Sitting_Enter', 'Sit down', 'Sit', false),
+  move('sit-idle', 'Sitting_Idle_Loop', 'Sit', 'Sit'),
+  move('sit-talking', 'Sitting_Talking_Loop', 'Sit and talk', 'Sit'),
+  move('sit-up', 'Sitting_Exit', 'Stand up from sitting', 'Sit', false),
+  move('pick-up', 'PickUp_Table', 'Pick up from a table', 'Actions', false),
+  move('push', 'Push_Loop', 'Push', 'Actions'),
+  move('interact', 'Interact', 'Press or open', 'Actions', false),
+  move('fixing', 'Fixing_Kneeling', 'Fix something, kneeling', 'Actions', false),
+  move('driving', 'Driving_Loop', 'Drive', 'Actions'),
+  move('hit-chest', 'Hit_Chest', 'Hit in the chest', 'Reactions', false),
+  move('hit-head', 'Hit_Head', 'Hit in the head', 'Reactions', false),
+  move('death', 'Death01', 'Fall down', 'Reactions', false),
+  move('dance', 'Dance_Loop', 'Dance', 'Fun'),
+  move('wave', null, RECIPES.wave.name, RECIPES.wave.group, true),
+];
+
+export const CLIP_LIST: ClipInfo[] = CLIP_SOURCES.map((c) => ({ id: c.id, name: c.name, group: c.group, loop: c.loop }));
+
+// ---- the data file -------------------------------------------------------------------------------------------------------
+
+/** Values per frame in the data file: 33 points x (x, y, z), then the hips lift. */
+export const FRAME_VALUES = POINTS * 3 + 1;
+/** The data file stores whole millimetres. */
+export const DATA_UNIT_PER_METRE = 1000;
+const DATA_JSON = 'animations/quaternius-ual.json';
+const DATA_BIN = 'animations/quaternius-ual.bin';
+
+interface DataIndex {
+  clips: { id: string; loop: boolean; fps: number; frames: number; offset: number }[];
+}
+interface DataFile {
+  index: DataIndex;
+  values: Int16Array;
+}
+
+/** Where the data file's bytes come from. The default reads them next to the page (browser, desktop and phone apps) or from public/ (tests). */
+export type AnimDataSource = (file: string) => Promise<ArrayBuffer>;
+
+async function defaultSource(file: string): Promise<ArrayBuffer> {
+  const base = typeof document !== 'undefined' ? document.baseURI : typeof self !== 'undefined' && self.location ? self.location.href : null;
+  let failure: unknown = null;
+  if (base && /^(https?|file|app|capacitor|tauri):/.test(base)) {
+    try {
+      const res = await fetch(new URL(file, base).href);
+      if (res.ok) return await res.arrayBuffer();
+      failure = new Error(`The moves could not be loaded (${res.status}).`);
+    } catch (e) {
+      failure = e;
+    }
+  }
+  if (typeof process !== 'undefined' && process.versions?.node) {
+    // Node (tests, the command line): read the file from public/. The specifier is built at run time so browser builds never see it.
+    const fs = 'node:fs/promises';
+    const { readFile } = (await import(/* @vite-ignore */ fs)) as typeof import('node:fs/promises');
+    const buf = await readFile(new URL(`../../../public/${file}`, import.meta.url));
+    return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
+  }
+  throw failure instanceof Error ? failure : new Error('The moves could not be loaded.');
+}
+
+let source: AnimDataSource = defaultSource;
+let dataFile: Promise<DataFile> | null = null;
+/** For tests and special hosts: read the data file from somewhere else. Forgets what was loaded. */
+export function setAnimDataSource(s: AnimDataSource | null): void {
+  source = s ?? defaultSource;
+  dataFile = null;
+  cache.clear();
+  done.clear();
+}
+
+function loadData(): Promise<DataFile> {
+  if (!dataFile) {
+    dataFile = Promise.all([source(DATA_JSON), source(DATA_BIN)]).then(([j, b]) => {
+      const index = JSON.parse(new TextDecoder().decode(j)) as DataIndex;
+      // the Int16 view needs an even byte offset and length, which a whole file always has
+      return { index, values: new Int16Array(b, 0, Math.floor(b.byteLength / 2)) };
+    });
+    dataFile.catch(() => (dataFile = null));
+  }
+  return dataFile;
+}
 
 // ---- clips ---------------------------------------------------------------------------------------------------------------
 
@@ -421,27 +400,37 @@ function bake(id: string, r: Recipe): AnimClip {
 const cache = new Map<string, Promise<AnimClip>>();
 const done = new Map<string, AnimClip>();
 
-/**
- * STUB for the converted pack (see the file comment): fetch `animations/library.json` and `animations/library.bin` once, slice the
- * clip out of the binary, return it. Not built; there is no data file yet.
- */
-async function loadExternalClip(id: string): Promise<AnimClip> {
-  throw new Error(`There is no move called "${id}" in the library.`);
+/** One move out of the data file: slice its frames, turn millimetres into metres. */
+async function loadExternalClip(id: string, info: ClipInfo): Promise<AnimClip> {
+  const { index, values } = await loadData();
+  const e = index.clips.find((c) => c.id === id);
+  if (!e) throw new Error(`The move "${info.name}" is missing from the moves file.`);
+  const points = new Float32Array(e.frames * POINTS * 3);
+  const lift = new Float32Array(e.frames);
+  const k = 1 / DATA_UNIT_PER_METRE;
+  for (let f = 0; f < e.frames; f++) {
+    const o = e.offset + f * FRAME_VALUES;
+    for (let i = 0; i < POINTS * 3; i++) points[f * POINTS * 3 + i] = values[o + i] * k;
+    lift[f] = values[o + POINTS * 3] * k;
+  }
+  return { id, name: info.name, group: info.group, loop: e.loop, fps: e.fps, frames: e.frames, points, lift };
 }
 
-/** One move by id (made once, then kept). Rejects for an id that is not in the library. */
+/** One move by id (loaded once, then kept). Rejects for an id that is not in the library. */
 export function loadClip(id: string): Promise<AnimClip> {
   let p = cache.get(id);
   if (!p) {
+    const info = CLIP_LIST.find((c) => c.id === id);
+    if (!info) return Promise.reject(new Error(`There is no move called "${id}" in the library.`));
     const r = RECIPES[id];
-    p = r ? Promise.resolve(bake(id, r)) : loadExternalClip(id);
+    p = r ? Promise.resolve(bake(id, r)) : loadExternalClip(id, info);
     cache.set(id, p);
     p.then((c) => done.set(id, c), () => cache.delete(id));
   }
   return p;
 }
 
-/** The move when it is already made (every built-in move is, after its first use), else null. */
+/** The move when it is already loaded (the hand-made wave always is), else null. */
 export function clipNow(id: string): AnimClip | null {
   if (!done.has(id) && RECIPES[id]) done.set(id, bake(id, RECIPES[id]));
   return done.get(id) ?? null;
@@ -449,6 +438,24 @@ export function clipNow(id: string): AnimClip | null {
 
 /** How long one play of the move lasts, in seconds. */
 export const clipSeconds = (c: AnimClip): number => (c.loop ? c.frames : Math.max(1, c.frames - 1)) / c.fps;
+
+/**
+ * Where in a looping walk or run cycle (0..1) the character's LEFT foot is furthest forward. Walk, jog and sprint start their cycles at
+ * different places; Walk and Run uses this to keep the same foot forward when it changes from one to the other.
+ */
+export function stridePhase(c: AnimClip): number {
+  const known = stride.get(c);
+  if (known !== undefined) return known;
+  // stored points are mirror-ready: the character's left ankle is stored as point 28
+  let best = 0, bestZ = -Infinity;
+  for (let f = 0; f < c.frames; f++) {
+    const z = c.points[(f * POINTS + 28) * 3 + 2];
+    if (z > bestZ) { bestZ = z; best = f; }
+  }
+  stride.set(c, best / c.frames);
+  return best / c.frames;
+}
+const stride = new WeakMap<AnimClip, number>();
 
 // ---- playing ---------------------------------------------------------------------------------------------------------------
 
@@ -488,7 +495,9 @@ export function samplePerson(clip: AnimClip, seconds: number, opts: { loop?: boo
     const va = clip.visibility ? clip.visibility[i0 * POINTS + i] : 1, vb = clip.visibility ? clip.visibility[i1 * POINTS + i] : 1;
     visibility.push(va + (vb - va) * f);
   }
-  return { world, image, visibility, score: 1 };
+  const person: BodyPerson = { world, image, visibility, score: 1 };
+  if (clip.lift) person.hipsLift = clip.lift[i0] + (clip.lift[i1] - clip.lift[i0]) * f;
+  return person;
 }
 
 /** Blend two people: t = 0 is `a`, 1 is `b`. */
@@ -496,7 +505,9 @@ export function mixPeople(a: BodyPerson, b: BodyPerson, t: number): BodyPerson {
   const k = Math.min(1, Math.max(0, t));
   if (k === 0) return a;
   if (k === 1) return b;
+  const lift = a.hipsLift === undefined && b.hipsLift === undefined ? undefined : (a.hipsLift ?? 0) + ((b.hipsLift ?? 0) - (a.hipsLift ?? 0)) * k;
   return {
+    ...(lift === undefined ? {} : { hipsLift: lift }),
     world: a.world.map((p, i) => [p[0] + (b.world[i][0] - p[0]) * k, p[1] + (b.world[i][1] - p[1]) * k, p[2] + (b.world[i][2] - p[2]) * k] as [number, number, number]),
     image: a.image.map((p, i) => [p[0] + (b.image[i][0] - p[0]) * k, p[1] + (b.image[i][1] - p[1]) * k] as [number, number]),
     visibility: a.visibility.map((v, i) => v + (b.visibility[i] - v) * k),

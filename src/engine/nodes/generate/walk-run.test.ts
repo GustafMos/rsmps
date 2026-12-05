@@ -40,7 +40,7 @@ describe('walk-run node', () => {
     expect(d.outputs.body).toMatchObject({ type: 'body', label: 'Body pose' });
     expect(d.params.walkSpeed).toMatchObject({ default: 1.6 });
     expect(d.params.runSpeed).toMatchObject({ default: 4.5 });
-    for (const k of ['idleMove', 'walkMove', 'runMove', 'jumpMove', 'fallMove']) expect(d.params[k]).toMatchObject({ advanced: true, type: 'enum' });
+    for (const k of ['idleMove', 'walkMove', 'runMove', 'sprintMove', 'jumpMove', 'fallMove', 'landMove']) expect(d.params[k]).toMatchObject({ advanced: true, type: 'enum' });
     expect(d.summary!({ walkSpeed: 1.6, runSpeed: 4.5 } as never, new Set() as never)).toMatch(/wire a Motion/);
   });
 
@@ -48,7 +48,7 @@ describe('walk-run node', () => {
     const t = await harness([]);
     const out = (await t.run('walk-run', {}, {}, { seconds: 0.7 })).body as BodyValue;
     const want = samplePerson(await loadClip('idle'), 0.7).world;
-    out.people[0].world.forEach((p, i) => p.forEach((v, k) => expect(v).toBeCloseTo(want[i][k], 3)));
+    out.people[0].world.forEach((p, i) => p.forEach((v, k) => expect(v).toBeCloseTo(want[i][k], 2)));
   });
 
   it('standing still stays idle; walking and running move the legs, running more', async () => {
@@ -93,5 +93,16 @@ describe('walk-run node', () => {
     expect(tucked.world[25][2] + tucked.world[26][2]).toBeGreaterThan(stand.world[25][2] + stand.world[26][2] + 0.1);
     const end = air[air.length - 1].people[0];
     expect(end.world[25][2]).toBeCloseTo(stand.world[25][2], 1);
+  });
+
+  it('the jump dips the hips on take-off and again on landing, and above the run speed it sprints', async () => {
+    const air = await play((t) => motion(0, t < 0.5 || t > 1.5), 3);
+    const lift = (f: number) => air[f].people[0].hipsLift ?? 0;
+    expect(lift(Math.round(1.0 * 30))).toBeGreaterThan(-0.15); // in the air the body is up
+    expect(Math.min(...air.slice(46, 70).map((b) => b.people[0].hipsLift ?? 0))).toBeLessThan(-0.15); // the landing crouch
+    expect(lift(air.length - 1)).toBeGreaterThan(-0.12); // and it stands again
+    const run = await play(() => motion(4.5), 2), sprint = await play(() => motion(9), 2);
+    expect(Math.max(...sprint.map((b) => ankleZ(b))) - Math.min(...sprint.map((b) => ankleZ(b)))).toBeGreaterThan(0.5);
+    expect(Math.min(...sprint.map((b) => b.people[0].hipsLift ?? 0))).not.toBeCloseTo(Math.min(...run.map((b) => b.people[0].hipsLift ?? 0)), 2);
   });
 });

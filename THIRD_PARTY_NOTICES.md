@@ -64,6 +64,14 @@ Face landmarker (`face_landmarker.task`, float16, 3,758,596 bytes, SHA-256 `6418
 
 Selfie segmenter (`selfie_segmenter.tflite`, float16, 249,537 bytes, SHA-256 `191ac9529ae506ee0beefa6b2c945a172dab9d07d1e802a290a4e4038226658b`): Copyright Google LLC, Apache License 2.0 (MediaPipe image segmenter model card, <https://ai.google.dev/edge/mediapipe/solutions/vision/image_segmenter>; <https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite>). It ships with RSMPS (`models/`, from `public/models/`) and is loaded only when a Person Mask node is used, with the same `@mediapipe/tasks-vision` package and WebAssembly as above (one copy, shared). It runs on your own computer and nothing is uploaded. Used by the Person Mask node. The file is checked against the SHA-256 above when it is loaded.
 
+## Bundled animation data
+
+| Data | License | Source |
+| --- | --- | --- |
+| Universal Animation Library (Standard), by Quaternius, converted to `public/animations/quaternius-ual.bin` and `quaternius-ual.json` (about 0.4 MB) | CC0 1.0 Universal (public domain dedication) | <https://opengameart.org/content/universal-animation-library> |
+
+The 43 moves of the Animation and Walk and Run nodes (walk, jog, sprint, jump, crouch, sit, punch, sword, spell, swim, dance and more) are the animations of the Quaternius Universal Animation Library, "Models by @Quaternius", released under CC0 1.0 (<https://creativecommons.org/publicdomain/zero/1.0/>). No attribution is required; it is given here as a courtesy. RSMPS ships only body-point positions sampled from the animations (`scripts/animations/convert.ts`), not the original model or its mannequin. The data is read when a move is first used and nothing is uploaded.
+
 ## Optional AI models (not included, downloaded only on request)
 
 | Model | License | Source |

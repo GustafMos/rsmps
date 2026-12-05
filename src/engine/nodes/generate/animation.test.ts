@@ -29,7 +29,7 @@ describe('animation node', () => {
     const a = await body({ move: 'walk' }, 1);
     const half = await body({ move: 'walk', speed: 2 }, 0.5);
     expect(half.people[0].world[27][2]).toBeCloseTo(a.people[0].world[27][2], 3);
-    const later = await body({ move: 'walk' }, 1 + 11); // eleven cycles later (frame times snap to the project frame rate)
+    const later = await body({ move: 'walk' }, 1 + 4 * (40 / 30)); // four cycles later (the walk is 40 frames long; frame times snap to the project frame rate)
     expect(Math.abs(later.people[0].world[27][2] - a.people[0].world[27][2])).toBeLessThan(0.08);
   });
 

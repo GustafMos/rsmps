@@ -14,6 +14,9 @@ import { resetPose, worldMatrices, type Pose, type Quat } from './character-skin
 
 export type V3 = [number, number, number];
 
+/** The height (metres) of the person `BodyPerson.hipsLift` is measured on: the Quaternius figure the Animation moves come from. */
+export const HIPS_LIFT_REF_HEIGHT = 1.83;
+
 export const BODY = { nose: 0, leftEar: 7, rightEar: 8, leftShoulder: 11, rightShoulder: 12, leftElbow: 13, rightElbow: 14, leftWrist: 15, rightWrist: 16, leftPinky: 17, rightPinky: 18, leftIndex: 19, rightIndex: 20, leftHip: 23, rightHip: 24, leftKnee: 25, rightKnee: 26, leftAnkle: 27, rightAnkle: 28, leftFootIndex: 31, rightFootIndex: 32 } as const;
 
 // ---- small vector / quaternion helpers ----------------------------------------------------------------------------

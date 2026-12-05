@@ -160,3 +160,18 @@ it('a wired Motion stands the character with its feet at the motion position (an
   const plain = await feet({});
   expect(plain.lo).not.toBeCloseTo(0, 1); // without Motion the character is centred on its Move, not stood on it
 });
+
+it('a body pose with a hips lift moves the whole character down (and up), by its own size; no lift changes nothing', async () => {
+  const low = { ...standing(), hipsLift: -0.5 };
+  const high = { ...standing(), hipsLift: 0.3 };
+  const none = await render({ mirror: false }, { pose: body(standing()) });
+  const zero = await render({ mirror: false }, { pose: body({ ...standing(), hipsLift: 0 }) });
+  const down = await render({ mirror: false }, { pose: body(low) });
+  const up = await render({ mirror: false }, { pose: body(high) });
+  expect(zero.data).toEqual(none.data);
+  const a = box(none), d = box(down), u = box(up);
+  expect(d.maxY).toBeGreaterThan(a.maxY + 8); // the feet end lower in the picture (y grows downward)
+  expect(d.minY).toBeGreaterThan(a.minY + 8);
+  expect(u.minY).toBeLessThan(a.minY - 4);
+  expect(Math.abs((d.maxY - d.minY) - (a.maxY - a.minY))).toBeLessThan(3); // the same size, only moved
+});

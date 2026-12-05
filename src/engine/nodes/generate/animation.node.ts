@@ -1,22 +1,22 @@
 import { defineNode } from '../../define';
 import { CLIP_LIST, bodyOf, loadClip, samplePerson } from '../../lib/anim-library';
 
-const MOVES = CLIP_LIST.map((c) => ({ value: c.id, label: c.name }));
+const MOVES = CLIP_LIST.map((c) => ({ value: c.id, label: c.name, group: c.group }));
 
 export default defineNode({
   id: 'animation',
   title: 'Animation',
   category: 'generate',
   description:
-    'Plays one ready-made human move (stand still, walk, run, jump, fall, wave, dance) as a Body pose. Wire it into a 3D Character\'s Body pose and the character does the move. Works with the mannequin and with your own .glb or .vrm character.',
-  keywords: ['animation', 'animate', 'walk', 'run', 'idle', 'jump', 'fall', 'wave', 'dance', 'move', 'mocap', 'character', 'mannequin', 'library', 'preset', 'cycle', 'loop', 'body'],
+    'Plays one ready-made human move (stand, walk, jog, sprint, jump, crouch, sit, punch, dance and about forty more) as a Body pose. Wire it into a 3D Character\'s Body pose and the character does the move. Works with the mannequin and with your own .glb or .vrm character.',
+  keywords: ['animation', 'animate', 'walk', 'run', 'jog', 'sprint', 'idle', 'jump', 'fall', 'crouch', 'sit', 'punch', 'sword', 'swim', 'roll', 'death', 'wave', 'dance', 'move', 'mocap', 'character', 'mannequin', 'library', 'preset', 'cycle', 'loop', 'body'],
   guide: {
     does: 'Gives a 3D Character a ready-made move to play, with no camera or video needed.',
     steps: [
       'Add this node, then wire its "Body pose" into a 3D Character\'s "Body pose". (Or right-click the 3D Character and choose "Add an animation": it does the wire for you.)',
-      'Pick the move in "Move": walk, run, jump, wave and more.',
+      'Pick the move in "Move": walk, jog, sprint, jump, sit, punch, dance and more. They are listed in groups.',
       '"Speed" plays it faster or slower. "Start at" waits that many seconds before the move begins.',
-      'Walk, run, stand and dance repeat over and over. Jump plays once and then holds its last pose.',
+      'Walk, jog, stand, sit and dance repeat over and over. Jump, punch, sit down and similar moves play once and then hold their last pose. Crouching, sitting and rolling lower the whole body by themselves.',
       'Leave "Mirror" on in the 3D Character (it is on by default): then the moves use the character\'s own left and right.',
       'To pick the move from how something moves (stand, walk or run by speed), use Walk and Run instead.',
     ],
