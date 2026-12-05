@@ -5,8 +5,14 @@ import { createAnimalPoseRuntime, skeletonFor, type DetectorLike } from './anima
 import { sha256Hex } from './face-detect';
 
 const detectorFile = new URL(`../../public/models/${ANIMAL_DETECTOR_MODEL.file}`, import.meta.url);
+const poseFile = new URL(`../../public/models/${ANIMAL_POSE_MODEL.file}`, import.meta.url);
 
 describe('animal pose runtime', () => {
+  it('the shipped skeleton file is the pinned one', async () => {
+    const b = new Uint8Array(readFileSync(poseFile));
+    expect(b.length).toBe(ANIMAL_POSE_MODEL.bytes);
+    expect(await sha256Hex(b)).toBe(ANIMAL_POSE_MODEL.sha256);
+  });
   it('the shipped finder file is the pinned one', async () => {
     const b = new Uint8Array(readFileSync(detectorFile));
     expect(b.length).toBe(ANIMAL_DETECTOR_MODEL.bytes);
@@ -50,7 +56,7 @@ describe('animal pose runtime', () => {
     };
     const rt = createAnimalPoseRuntime({
       loadOrt: async () => fakeOrt as never,
-      loadModel: async (f) => (f === ANIMAL_DETECTOR_MODEL.file ? real : new Uint8Array([9])),
+      loadModel: async (f) => (f === ANIMAL_DETECTOR_MODEL.file ? real : new Uint8Array(readFileSync(poseFile))),
       createDetector: async () => detector,
       idleMs: 0,
     });

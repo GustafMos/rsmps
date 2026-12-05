@@ -113,8 +113,7 @@ export function createAnimalPoseRuntime(opts: AnimalPoseRuntimeOptions = {}): An
       const det = await loadModel(ANIMAL_DETECTOR_MODEL.file);
       if ((await sha256Hex(det)) !== ANIMAL_DETECTOR_MODEL.sha256) throw new Error('The animal finder model file is not the expected one.');
       const pose = await loadModel(ANIMAL_POSE_MODEL.file);
-      // TODO(animal-pose): the check is skipped while the constant is empty; fill ANIMAL_POSE_MODEL.sha256 when the trained file is committed.
-      if (ANIMAL_POSE_MODEL.sha256 && (await sha256Hex(pose)) !== ANIMAL_POSE_MODEL.sha256) throw new Error('The animal skeleton model file is not the expected one.');
+      if ((await sha256Hex(pose)) !== ANIMAL_POSE_MODEL.sha256) throw new Error('The animal skeleton model file is not the expected one.');
       const ort = await loadOrt();
       const session = await ort.InferenceSession.create(pose, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
       const detector = await createDetector(det);

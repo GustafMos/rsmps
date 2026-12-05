@@ -14,10 +14,9 @@
 export const ANIMAL_POSE_MODEL = {
   id: 'animal-pose-vits14-int8',
   file: 'animal-pose-vits14-int8.onnx',
-  // TODO(animal-pose): fill sha256 and bytes when the trained file is committed to public/models/ (the train workflow prints both in
-  // model_card.md). While `sha256` is empty the app skips the check.
-  sha256: '',
-  bytes: 0,
+  // From training run 47463210622 (scripts/animal-pose/published/), 8-bit copy made by the animal-pose-publish workflow.
+  sha256: '63e70ac5f6be6d6f1cdfe04f20213d61d6506c52f09ff7bbb3985328eab128b8',
+  bytes: 23992116,
   license: 'MIT for our training code; weights trained on AP-10K (CC BY 4.0) from DINOv2 (Apache-2.0)',
   /** Model input side and heatmap side, in pixels. */
   input: 224,
