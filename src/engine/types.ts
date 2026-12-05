@@ -1662,6 +1662,8 @@ export interface GraphDoc {
   media?: MediaOrg;
   /** MIDI learn: controls bound to parameters (see lib/midi-map.ts). Carried through load and save; the engine never reads it. */
   midiMap?: import('./lib/midi-map').MidiMap;
+  /** Number settings shown as faders on the viewer (lib/viewer-faders.ts). A shortcut to a setting; the engine never reads it. */
+  faders?: import('./lib/viewer-faders').ViewerFader[];
   /** Present only for games: the file opens as a game tab with a Play button. Absent = an ordinary project. */
   kind?: 'game';
 }

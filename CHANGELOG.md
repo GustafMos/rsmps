@@ -4,6 +4,9 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## Unreleased
 
+### Added
+- **Faders on the viewer.** Right-click (or long-press) any number setting and choose Show as a fader on the viewer: a slider for it appears along the bottom of the viewer, so you can move it while streaming without opening the inspector. The fader is saved with the project; the x removes it. The Morph / Transition node has a Fader on the viewer button, and the Switch node has Fade between sources with a fader, which adds a Crossfade between its first two pictures in one step.
+
 ## [0.74.2] - 2026-12-05
 
 ### Fixed

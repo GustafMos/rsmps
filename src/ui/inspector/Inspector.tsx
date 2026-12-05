@@ -47,6 +47,7 @@ import { CameraPermissionPanel } from './CameraPermissionPanel';
 import { CameraControlsPanel } from './CameraControlsPanel';
 import { FastCopyPanel } from './FastCopyPanel';
 import { RecorderPanel } from './RecorderPanel';
+import { ViewerFaderPanel } from './ViewerFaderPanel';
 import { StopMotionPanel } from './StopMotionPanel';
 import { SdfConvertPanel } from './SdfConvertPanel';
 import { CutPanel, MoveResultPanel } from './CutPanel';
@@ -315,6 +316,14 @@ function NodePanel({ id }: { id: string }) {
       {node.type === 'camera-in' && !missing.length && <CameraControlsPanel node={node} wired={new Set(wired.keys())} />}
       {node.type === 'media-in' && <FastCopyPanel node={node} />}
       {isLivePictureType(node.type) && !missing.length && <LiveRecordPanel fullId={fullId} />}
+      {node.type === 'transition' && <ViewerFaderPanel id={id} param="progress" what="the fade" />}
+      {node.type === 'switch' && (
+        <div className="rs-insp__sec" data-fade-setup>
+          <div className="rs-caps">Fade between pictures</div>
+          <button className="rs-btn" onClick={() => ed.fadeBetweenSources(id)}>Fade between sources with a fader</button>
+          <p className="rs-insp__hint">Adds a Morph / Transition that fades from the first picture to the second, wires it where this Switch sent its picture, and puts a fader for it on the viewer. This Switch stays, no longer wired to anything.</p>
+        </div>
+      )}
       {node.type === 'recorder' && <RecorderPanel fullId={fullId} params={node.params} />}
       {node.type === 'stop-motion' && <StopMotionPanel id={id} params={node.params} />}
       {node.type === 'sdf-3d' && <SdfConvertPanel id={id} />}

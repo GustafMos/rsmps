@@ -23,6 +23,7 @@ import { addObjectTo, physicsOf, makePhysical, matchArFloor, wireArCamera, remov
 import type { BodySpec } from '../../engine/lib/physics/types';
 import { createStore, type Store } from './createStore';
 import { withProcessResult } from '../../engine/process';
+import { fadeBetweenSources } from '../../engine/lib/viewer-faders';
 import {
   addNode,
   batchCount,
@@ -897,6 +898,24 @@ export class Editor {
     if (!id) return null;
     this.toast('Audio Output added and wired: this is the sound you hear and the sound that is exported.', 'info');
     return id;
+  }
+
+  /**
+   * "Fade between sources with a fader" on a Switch: one undo step (see lib/viewer-faders.ts). Returns the new Transition's id, or null.
+   */
+  fadeBetweenSources(switchId: string): string | null {
+    const made = fadeBetweenSources(this.level, this.registry, switchId, this.state.graph);
+    if (!made) {
+      this.toast('Wire at least two pictures into the Switch first.', 'info');
+      return null;
+    }
+    const path = this.state.path;
+    const base = path.length ? withLevel(this.state.graph, path, made.level) : made.level;
+    const doc: GraphDoc = { ...base };
+    if (made.root.faders) doc.faders = made.root.faders;
+    this.commit(doc);
+    this.toast('Added a Morph / Transition between the first two pictures. Drag the fader along the bottom of the viewer to fade. The Switch is still there, no longer wired to anything.', 'ok');
+    return made.node;
   }
 
   /**
