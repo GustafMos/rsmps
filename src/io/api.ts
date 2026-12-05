@@ -129,6 +129,14 @@ export interface Player {
    * the primary selected node and the project is paused.
    */
   setView(view: { graph: GraphDoc; node: string | null; port?: string; item: number; itemCount: number; activeOutput?: string | null; selection?: readonly string[] }): void;
+  /**
+   * Program feed: while on, the active Output is also drawn into a canvas of its own, whatever the viewer shows (a private preview).
+   * Streaming and the Output window take their picture from `programCanvas()`. Costs one extra render of the Output per frame when the
+   * viewer shows something else.
+   */
+  setProgramFeed(on: boolean): void;
+  /** The program canvas while the feed is on, else null. */
+  programCanvas(): HTMLCanvasElement | null;
   play(): void;
   pause(): void;
   toggle(): void;

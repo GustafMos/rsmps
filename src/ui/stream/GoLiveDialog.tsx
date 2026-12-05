@@ -118,7 +118,7 @@ export function GoLiveDialog() {
             <p className="rs-dlg__note" role="alert">The computer or the connection is not keeping up: viewers will see stutter. End the stream and pick a smaller size or a lower bitrate.</p>
           )}
           {ui.liveMode && <p className="rs-dlg__note">Live mode: time keeps running, no looping.</p>}
-          <p className="rs-dlg__note">The stream shows what the viewer shows. Keep this window visible: a minimised window stops drawing.</p>
+          <p className="rs-dlg__note">On air: the Output. The viewer is your private preview: look at any node without it going live. Keep this window visible: a minimised window stops drawing.</p>
         </div>
       ) : (
         <>

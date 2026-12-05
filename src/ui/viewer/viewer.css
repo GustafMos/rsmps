@@ -233,6 +233,7 @@
   .rs-scl__brush { height: var(--touch, 44px); }
 }
 
+.rs-viewer__onair { font-size: var(--fs-xs); font-weight: 700; padding: 1px var(--s-2); border-radius: 999px; background: #e5484d; color: #fff; white-space: nowrap; }
 /* Orbit view: the button, and the bar while it is on (top right; below the Record buttons when there are any) */
 .rs-orbit { height: auto; right: var(--s-2); top: var(--s-2); z-index: 7; display: flex; align-items: center; gap: var(--s-1); max-width: calc(100% - 2 * var(--s-2)); padding: 2px; flex-wrap: wrap; justify-content: flex-end; }
 .rs-viewer__recbar ~ .rs-orbit { top: 48px; }
