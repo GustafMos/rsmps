@@ -4,8 +4,6 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## Unreleased
 
-## [0.74.6] - 2026-12-05
-
 ### Fixed
 - **Wiring the Web Page node's Sound no longer silences everything.** As soon as the page's sound arrived, a mistake in the Web Page (and Screen Capture) sound made the whole mix go quiet. Their sound now plays, and if one sound node ever fails again, only that node goes quiet: everything else keeps playing.
 
