@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Registry } from '../engine/define';
 import { registerBuiltins } from '../engine/nodes';
 import { validateGraph } from '../engine/graph';
-import { starterGameGraph } from './templates';
+import { TEMPLATES, TEMPLATE_GROUPS, starterGameGraph, templateGraph, trippyKartGraph } from './templates';
 import { combineControls, controlsFromKeys, controlsFromPad, controlsFromStick, readGameControl, setGameControls, clearGameControls } from './game-input';
 
 describe('starter game graph', () => {
@@ -28,6 +28,31 @@ describe('starter game graph', () => {
     expect(g.nodes.find((n) => n.id === 'score')?.params?.b).toBe(g.nodes.find((n) => n.id === 'laps')?.params?.laps);
     expect(g.edges.some((e) => e.from.node === 'score' && e.to.node === 'hud' && e.to.port === 'foreground')).toBe(true);
     expect(g.edges.some((e) => e.from.node === 'drive' && e.to.node === 'car' && e.to.port === 'xform@motion')).toBe(true);
+  });
+});
+
+describe('Trippy Kart template', () => {
+  const registry = new Registry();
+  registerBuiltins(registry);
+  const t = TEMPLATES.find((x) => x.id === 'trippy-kart')!;
+  const g = templateGraph(t);
+  it('is a Games template that opens as a game tab', () => {
+    expect(t.title).toBe('Trippy Kart');
+    expect(t.kind).toBe('game');
+    expect(t.group).toBe('Games');
+    expect(TEMPLATE_GROUPS).toContain('Games');
+    expect(TEMPLATES.filter((x) => x.id !== 'trippy-kart').every((x) => x.kind === undefined)).toBe(true);
+    for (const id of t.requires) expect(registry.get(id), id).toBeTruthy();
+  });
+  it('uses real nodes with valid wires, 3 laps, 16 gems and a Finished message wired to Finished', () => {
+    for (const n of g.nodes) expect(registry.get(n.type), n.type).toBeTruthy();
+    expect(validateGraph(g, registry)).toEqual([]);
+    expect(g.nodes.find((n) => n.id === 'laps')?.params?.laps).toBe(3);
+    expect(g.nodes.find((n) => n.id === 'score')?.params?.b).toBe(3);
+    expect(g.nodes.find((n) => n.id === 'gems')?.params?.count).toBe(16);
+    expect(g.edges.some((e) => e.from.node === 'laps' && e.from.port === 'finished' && e.to.node === 'hud2' && e.to.port === 'opacity')).toBe(true);
+    expect(g.edges.some((e) => e.from.node === 'road' && e.from.port === 'track' && e.to.node === 'drive')).toBe(true);
+    expect(trippyKartGraph()).not.toBe(trippyKartGraph());
   });
 });
 

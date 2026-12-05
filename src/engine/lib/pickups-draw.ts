@@ -73,7 +73,8 @@ export function pickupsModel(look: PickupLook): LiveModel {
     const spin = t * 2.2 + i * 1.7;
     const cs = Math.cos(spin);
     const sn = Math.sin(spin);
-    const y = FLOOR_Y + look.size * 0.5 + 0.3 + Math.sin(t * 2.4 + i * 0.9) * 0.12;
+    // hovers just above the road, about car height, with a gentle bob
+    const y = FLOOR_Y + 0.15 + look.size * 0.3 + Math.sin(t * 2.4 + i * 0.9) * 0.08;
     const tilt = look.shape === 'ring' ? 1 : 0; // a ring stands up and spins like a coin
     for (const tri of tris) {
       const pts = tri.map(([px, py, pz]) => {

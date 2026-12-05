@@ -17,6 +17,7 @@ export default defineNode({
     ],
     seeAlso: ['track-view', 'drive', 'lap-counter'],
   },
+  optionalOutputs: ['image'],
   keywords: ['race', 'track', 'road', 'circuit', 'kart', 'racing', 'game', 'lap', 'curb', 'start line', 'oval', 'course'],
   inputs: { camera: { type: 'camera', label: 'Camera', hint: 'A fixed camera for the picture. A camera that follows the car cannot be wired here (it would wait for the car, which waits for the road): use a Draw Track node for that.' } },
   outputs: {
@@ -50,6 +51,7 @@ export default defineNode({
     const p = ctx.params;
     const look = { road: [...p.road], curbA: [...p.curbA], curbB: [...p.curbB], line: [...p.lineColor], startLine: p.startLine };
     const track = { ...buildTrack(p.shape, p.seed, p.size, p.roadWidth), look, key: JSON.stringify([p.shape, p.seed, p.size, p.roadWidth, look]) };
-    return { image: await drawTrack(ctx, track, ctx.in.camera), track };
+    // the road picture is only drawn when something uses it (a game wires just Track and lets Draw Track do the drawing)
+    return { image: ctx.wants('image') ? await drawTrack(ctx, track, ctx.in.camera) : null, track };
   },
 });

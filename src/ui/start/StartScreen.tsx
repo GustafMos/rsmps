@@ -31,7 +31,7 @@ export async function openTemplate(app: ReturnType<typeof useApp>, t: Template):
   const { ed, io } = app;
   const before = ed.state.activeProject;
   const blank = !!before && isBlankGraph(ed.state.graph, io.registry);
-  await ed.newProjectTab(templateGraph(t));
+  await ed.newProjectTab(templateGraph(t), t.kind === 'game' ? 'game' : 'graph');
   if (blank && before && ed.state.activeProject !== before) await ed.closeTab(before).catch(() => undefined);
 }
 
@@ -47,7 +47,7 @@ export async function startBare(app: ReturnType<typeof useApp>): Promise<void> {
 }
 
 /** The icon a template's group shows on its tile while there is no picture (yet). */
-const GROUP_ICON: Record<string, IconName> = { Film: 'video', 'Pixel art': 'grid', 'Video art': 'video', '3D': 'cube', 'Paper & scan': 'image', 'Audio-reactive': 'audio', Color: 'palette', Captions: 'file' };
+const GROUP_ICON: Record<string, IconName> = { Film: 'video', 'Pixel art': 'grid', 'Video art': 'video', '3D': 'cube', 'Paper & scan': 'image', 'Audio-reactive': 'audio', Color: 'palette', Captions: 'file', Games: 'keyboard' };
 
 function Tile({ t, onOpen }: { t: Template; onOpen: () => void }) {
   const app = useApp();
