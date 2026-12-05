@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Registry } from '../engine/define';
 import { registerBuiltins } from '../engine/nodes';
 import { connectError, validateGraph } from '../engine/graph';
-import { TEMPLATES, TEMPLATE_GROUPS, burrowGraph, starterGameGraph, templateGraph, trippyKartGraph } from './templates';
+import { TEMPLATES, TEMPLATE_GROUPS, burrowGraph, starterGameGraph, swarmNightGraph, templateGraph, trippyKartGraph } from './templates';
 import { combineControls, controlsFromKeys, controlsFromPad, controlsFromStick, readGameControl, setGameControls, clearGameControls } from './game-input';
 
 describe('starter game graph', () => {
@@ -44,7 +44,7 @@ describe('Trippy Kart template', () => {
     expect(t.kind).toBe('game');
     expect(t.group).toBe('Games');
     expect(TEMPLATE_GROUPS).toContain('Games');
-    expect(TEMPLATES.filter((x) => x.id !== 'trippy-kart' && x.id !== 'burrow').every((x) => x.kind === undefined)).toBe(true);
+    expect(TEMPLATES.filter((x) => x.id !== 'trippy-kart' && x.id !== 'burrow' && x.id !== 'swarm-night').every((x) => x.kind === undefined)).toBe(true);
     for (const id of t.requires) expect(registry.get(id), id).toBeTruthy();
   });
   it('uses real nodes with valid wires, 3 laps, 16 gems and a Finished message wired to Finished', () => {
@@ -135,13 +135,52 @@ describe('Burrow template', () => {
   });
 });
 
+describe('Swarm Night template', () => {
+  const registry = new Registry();
+  registerBuiltins(registry);
+  const t = TEMPLATES.find((x) => x.id === 'swarm-night')!;
+  const g = templateGraph(t);
+  const wired = (a: string, ap: string, b: string, bp: string) => g.edges.some((e) => e.from.node === a && e.from.port === ap && e.to.node === b && e.to.port === bp);
+  it('is a Games template that opens as a game tab, with real nodes and valid wires at 60 fps', () => {
+    expect(t.kind).toBe('game');
+    expect(t.group).toBe('Games');
+    for (const id of t.requires) expect(registry.get(id), id).toBeTruthy();
+    for (const n of g.nodes) expect(registry.get(n.type), n.type).toBeTruthy();
+    expect(validateGraph(g, registry)).toEqual([]);
+    expect(g.project.fps).toBe(60);
+    expect(g.project.loop).toBe(false);
+  });
+  it('wires the hero, the swarm, the weapon (through From last frame as a Crowd), health and game over', () => {
+    expect(wired('ctl', 'steer', 'hero', 'x')).toBe(true);
+    expect(wired('ctl', 'gas', 'hero', 'y')).toBe(true);
+    for (const to of [['horde', 'target'], ['atk', 'from'], ['gems', 'hero'], ['view', 'hero']]) expect(wired('hero', 'position', to[0], to[1])).toBe(true);
+    expect(wired('horde', 'enemies', 'atk', 'enemies')).toBe(true);
+    expect(wired('atk', 'hits', 'hitsLate', 'value')).toBe(true);
+    expect(wired('hitsLate', 'value', 'horde', 'hits')).toBe(true);
+    expect(g.nodes.find((n) => n.id === 'hitsLate')?.params?.kind).toBe('crowd');
+    expect(wired('horde', 'touching', 'health', 'damage')).toBe(true);
+    expect(wired('health', 'dead', 'deadLate', 'value')).toBe(true);
+    for (const to of [['hero', 'slow'], ['horde', 'pause'], ['timer', 'stop']]) expect(wired('deadLate', 'value', to[0], to[1])).toBe(true);
+    expect(wired('health', 'dead', 'hud4', 'opacity')).toBe(true);
+    expect(wired('horde', 'fallen', 'gems', 'fallen')).toBe(true);
+    expect(wired('gems', 'collected', 'atk', 'power')).toBe(true);
+    expect(g.nodes.find((n) => n.id === 'score')?.params?.text).toBe('Wave {a}   Defeated {b}   Gems {c}');
+    expect(swarmNightGraph()).not.toBe(swarmNightGraph());
+  });
+  it('the weapon loop needs the From last frame: wiring Hits straight into the Horde is refused', () => {
+    expect(connectError(g, registry, { node: 'atk', port: 'hits' }, { node: 'horde', port: 'hits' })).toBe('That would create a loop');
+    expect(connectError(g, registry, { node: 'atk', port: 'hits' }, { node: 'hitsLate', port: 'value' })).toBeNull();
+    expect(connectError(g, registry, { node: 'horde', port: 'enemies' }, { node: 'hero', port: 'slow' })).not.toBeNull(); // a crowd is not a number
+  });
+});
+
 describe('game node family', () => {
   const registry = new Registry();
   registerBuiltins(registry);
   it('every game node is in the game category, ids unchanged, and the template graphs still validate', () => {
-    for (const id of ['game-controller', 'drive', 'lap-counter', 'race-track', 'track-view', 'pickups', 'score-text', 'platformer', 'block-world', 'blocks-view', 'last-frame']) {
+    for (const id of ['game-controller', 'drive', 'lap-counter', 'race-track', 'track-view', 'pickups', 'score-text', 'platformer', 'block-world', 'blocks-view', 'last-frame', 'walker', 'horde', 'auto-attack', 'health', 'gem-drops', 'game-timer', 'arena-view']) {
       expect(registry.get(id)?.category, id).toBe('game');
     }
-    for (const g of [starterGameGraph(), trippyKartGraph(), burrowGraph()]) expect(validateGraph(g, registry)).toEqual([]);
+    for (const g of [starterGameGraph(), trippyKartGraph(), burrowGraph(), swarmNightGraph()]) expect(validateGraph(g, registry)).toEqual([]);
   });
 });

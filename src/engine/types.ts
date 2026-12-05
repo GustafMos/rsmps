@@ -14,7 +14,7 @@ import type { WaveParams } from './lib/water';
 /* Sockets and values                                                       */
 /* ----------------------------------------------------------------------- */
 
-export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body' | 'face' | 'terrain' | 'track' | 'blocks';
+export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body' | 'face' | 'terrain' | 'track' | 'blocks' | 'crowd';
 
 /**
  * A GPU image. RGBA8, sRGB-encoded, PREMULTIPLIED alpha, row 0 = top.
@@ -161,6 +161,22 @@ export interface BlocksValue {
   /** Per block id: straight sRGB rgba, for the drawing node. */
   colors: number[][];
   /** Identifies this exact picture of the world (the seed and how many changes were made): equal keys mean equal cells. */
+  key: string;
+}
+
+/**
+ * A crowd for top-down survival games: a list of things with a place (Horde's enemies, Auto Attack's hits and shots, Gem Drops' gems).
+ * Parallel arrays, all of length `n`. `v` is the thing's own number (enemy health left as a share 0..1, damage of a hit, size of a gem), `k` its kind,
+ * `id` stays the same for the same enemy from frame to frame. `key` names this exact list (cheap to compare, see lib/horde.ts).
+ */
+export interface CrowdValue {
+  kind: 'crowd';
+  n: number;
+  x: number[];
+  y: number[];
+  v: number[];
+  k: number[];
+  id: number[];
   key: string;
 }
 
@@ -399,6 +415,7 @@ export interface SocketValueMap {
   face: FaceValue;
   track: TrackValue;
   blocks: BlocksValue;
+  crowd: CrowdValue;
 }
 export type Value = SocketValueMap[SocketType];
 

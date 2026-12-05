@@ -111,6 +111,7 @@
 .rs-sock--face { --sc: var(--sock-face); }
 .rs-sock--track { --sc: var(--sock-track); }
 .rs-sock--blocks { --sc: var(--sock-blocks); }
+.rs-sock--crowd { --sc: var(--sock-crowd); }
 .rs-sock[data-dim] { opacity: 0.18; filter: grayscale(1); pointer-events: auto; }
 .rs-sock[data-ok] { transform: scale(1.5); box-shadow: 0 0 0 2px var(--select); }
 .rs-sock[data-bad] { box-shadow: 0 0 0 2px var(--danger); }

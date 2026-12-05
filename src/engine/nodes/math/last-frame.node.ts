@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
-import type { MotionValue, Value, VectorValue } from '../../types';
+import { emptyCrowd } from '../../lib/horde';
+import type { CrowdValue, MotionValue, Value, VectorValue } from '../../types';
 
 /**
  * From last frame: gives back what was wired into it one frame later, so something can affect what came before it (a loop that would
@@ -21,7 +22,7 @@ export default defineNode({
     steps: [
       'Wire the value you want to feed back (for example a Lap Counter\'s Finished) into Value.',
       'Wire this node\'s Value into the place it should affect (for example a Drive\'s Stop). That wire may close a loop: this node makes it allowed.',
-      'Pick what kind of value it is (Number, Position or Motion). Set the Start value for the very first frame.',
+      'Pick what kind of value it is (Number, Position, Motion or Crowd). Set the Start value for the very first frame.',
     ],
     needs: [{ input: 'value', hint: 'Wire in the value to hand back a frame later.' }],
     seeAlso: ['lap-counter', 'drive'],
@@ -38,11 +39,12 @@ export default defineNode({
       type: 'enum',
       default: 'number',
       label: 'Kind of value',
-      hint: 'What you wire through: a number, a position (3 numbers) or a motion (a position and turn, from Drive or Physics).',
+      hint: 'What you wire through: a number, a position (3 numbers), a motion (a position and turn, from Drive or Physics) or a crowd (enemies or hits of a swarm game).',
       options: [
         { value: 'number', label: 'Number' },
         { value: 'vector', label: 'Position (3 numbers)' },
         { value: 'motion', label: 'Motion' },
+        { value: 'crowd', label: 'Crowd (enemies, hits)' },
       ],
     },
     start: { type: 'number', default: 0, min: -1e6, max: 1e6, step: 0.1, label: 'Start value', hint: 'What comes out on the first frame, after Stop, and after going back in time. (A Motion starts at the origin, facing forward.)' },
@@ -56,6 +58,8 @@ export default defineNode({
     let value: Value;
     if (kind === 'motion') {
       value = (kept as MotionValue | null) ?? ({ kind: 'motion', pos: [0, 0, 0], rot: [0, 0, 0] } as MotionValue);
+    } else if (kind === 'crowd') {
+      value = (kept as CrowdValue | null) ?? emptyCrowd();
     } else if (kind === 'vector') {
       value = (kept as VectorValue | null) ?? ([s, s, s] as VectorValue);
     } else {

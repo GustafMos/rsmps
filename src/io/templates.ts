@@ -279,6 +279,76 @@ export function burrowGraph(): GraphDoc {
   );
 }
 
+/**
+ * "Swarm Night": a top-down survive-the-horde game. Walk around a dark glowing field; waves of enemies close in from every side, your weapon
+ * attacks by itself, fallen enemies drop gems that make you stronger. Controller -> Walker -> Horde -> Health; the Auto Attack's Hits go back to
+ * the Horde through a From last frame (Crowd), and Health's Dead goes through a From last frame (Number) to stop the hero, the swarm and the timer.
+ */
+export function swarmNightGraph(): GraphDoc {
+  return build(
+    'Swarm Night',
+    [
+      { id: 'ctl', type: 'game-controller', label: 'Controller' },
+      { id: 'hero', type: 'walker', label: 'Hero' },
+      { id: 'horde', type: 'horde', label: 'Swarm' },
+      { id: 'atk', type: 'auto-attack', label: 'Weapon' },
+      { id: 'hitsLate', type: 'last-frame', label: 'Hits, one frame late', params: { kind: 'crowd' } },
+      { id: 'gems', type: 'gem-drops', label: 'Gems' },
+      { id: 'health', type: 'health', label: 'Health' },
+      { id: 'deadLate', type: 'last-frame', label: 'Game over, one frame late', params: { kind: 'number' } },
+      { id: 'timer', type: 'game-timer', label: 'Survival time' },
+      { id: 'view', type: 'arena-view', label: 'Draw field' },
+      { id: 'score', type: 'score-text', label: 'Score', params: { text: 'Wave {a}   Defeated {b}   Gems {c}', fontSize: 36, color: [0.75, 1, 0.95, 1] } },
+      { id: 'clock', type: 'score-text', label: 'Time', params: { text: '{a} s', fontSize: 36, position: 'top-right', color: [1, 0.9, 0.45, 1] } },
+      { id: 'hint', type: 'score-text', label: 'How to play', params: { text: 'Walk: arrows, W A S D or the stick\nYour weapon fires by itself. Grab the gems!', fontSize: 26, position: 'bottom-left', color: [0.85, 0.8, 1, 0.9] } },
+      { id: 'over', type: 'score-text', label: 'Game over message', params: { text: 'Game over\nYou lasted {a} seconds', fontSize: 56, position: 'top-center', color: [1, 0.45, 0.65, 1] } },
+      { id: 'hud', type: 'merge', label: 'Add the score' },
+      { id: 'hud2', type: 'merge', label: 'Add the time' },
+      { id: 'hud3', type: 'merge', label: 'Add the help' },
+      { id: 'hud4', type: 'merge', label: 'Show Game over when dead', params: { opacity: 0 } },
+      OUT,
+    ],
+    [
+      'ctl.steer>hero.x',
+      'ctl.gas>hero.y',
+      'hero.position>horde.target',
+      'hero.position>atk.from',
+      'hero.position>gems.hero',
+      'hero.position>view.hero',
+      'horde.enemies>atk.enemies',
+      'atk.hits>hitsLate.value',
+      'hitsLate.value>horde.hits',
+      'horde.enemies>view.enemies',
+      'atk.shots>view.weapon',
+      'horde.fallen>gems.fallen',
+      'gems.gems>view.gems',
+      'gems.collected>atk.power',
+      'horde.touching>health.damage',
+      'health.left>view.health',
+      'health.dead>deadLate.value',
+      'deadLate.value>hero.slow',
+      'deadLate.value>horde.pause',
+      'deadLate.value>timer.stop',
+      'horde.wave>score.a',
+      'horde.defeated>score.b',
+      'gems.collected>score.c',
+      'timer.seconds>clock.a',
+      'timer.seconds>over.a',
+      'view>hud.background',
+      'score>hud.foreground',
+      'hud>hud2.background',
+      'clock>hud2.foreground',
+      'hud2>hud3.background',
+      'hint>hud3.foreground',
+      'hud3>hud4.background',
+      'over>hud4.foreground',
+      'health.dead>hud4.opacity',
+      'hud4>out',
+    ],
+    { width: 1280, height: 720, fps: 60, duration: 10, loop: false },
+  );
+}
+
 const builtinModules = import.meta.glob('./presets/*.json', { eager: true, import: 'default' }) as Record<string, GraphDoc>;
 function builtin(stem: string): GraphDoc {
   const g = builtinModules[`./presets/${stem}.json`];
@@ -917,6 +987,15 @@ export const TEMPLATES: Template[] = [
     description: 'A dig-and-build side view: walk the hills, dig down into caves for glowing crystals, and build steps back up.',
     requires: ['game-controller', 'platformer', 'last-frame', 'block-world', 'blocks-view', 'gradient', 'score-text'],
     graph: burrowGraph(),
+  },
+  {
+    id: 'swarm-night',
+    title: 'Swarm Night',
+    group: 'Games',
+    kind: 'game',
+    description: 'Survive the swarm: walk a dark glowing field while waves of enemies close in, your weapon fires by itself, and gems you collect make you stronger.',
+    requires: ['game-controller', 'walker', 'horde', 'auto-attack', 'last-frame', 'gem-drops', 'health', 'game-timer', 'arena-view', 'score-text'],
+    graph: swarmNightGraph(),
   },
 ];
 
