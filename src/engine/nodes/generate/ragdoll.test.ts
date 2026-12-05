@@ -100,4 +100,24 @@ describe('ragdoll preview picture', () => {
     expect(head.y).toBeLessThan(foot.y);
     expect(head.n).toBeGreaterThan(10);
   });
+
+  it('keeps one stable start when Start at is keyed over time', async () => {
+    const v = (f: number) => Math.max(1, 3 - 0.1 * f); // 3 s falling to 1 s at frame 20
+    const at = async (frame: number) => {
+      const { ctx } = ctxOf({}, frame, undefined, 'k/ragdoll');
+      const c = ctx as unknown as Record<string, unknown>;
+      c.in = { startAt: v(frame) };
+      c.inputSignature = (n: string) => (n === 'startAt' ? 'keyed' : '');
+      c.pull = async (_n: string, a: { seconds: number }) => v(Math.round(a.seconds * 10));
+      return (await def.render(c)).ragdoll;
+    };
+    expect((await at(5)).startAt).toBe(Infinity);
+    const a = await at(15);
+    const b = await at(16);
+    const c = await at(30);
+    expect(a.startAt).toBeCloseTo(1.5, 5);
+    expect(b.startAt).toBe(a.startAt);
+    expect(c.startAt).toBeCloseTo(1.5, 5); // first frame f with 3 - 0.1 f <= f / 10 is f = 15
+    expect((await at(31)).startAt).toBe(c.startAt);
+  });
 });

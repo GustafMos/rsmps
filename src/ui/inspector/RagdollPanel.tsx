@@ -85,6 +85,9 @@ export function RagdollPanel({ node }: { node: NodeInstance }) {
     const [ux, uy] = flat > 0.02 ? [dir[0] / flat, dir[1] / flat] : [-1, 0];
     set({ hitDir: z === 0 || flat > 0.02 ? [r3(ux * f), r3(uy * f), z] : [0, 0, z < 0 ? -1 : 1] });
   };
+  // the invisible hit circle is at least 44 px across on screen (the figure is 1.6 units wide)
+  const figW = svg.current?.getBoundingClientRect().width || 0;
+  const grabR = figW > 0 ? Math.max(0.13, 22 / (figW / 1.6)) : 0.2;
   const straight = flat < 0.05;
   const tx = straight ? hx - ARROW : hx - (dir[0] / flat) * ARROW;
   const ty = straight ? hy : hy - (dir[1] / flat) * ARROW;
@@ -120,7 +123,7 @@ export function RagdollPanel({ node }: { node: NodeInstance }) {
         <circle
           cx={tx}
           cy={-ty}
-          r={0.13}
+          r={grabR}
           className="rs-ragpick__grab"
           data-ragdoll-handle
           onPointerDown={(e) => { drag.current = true; e.currentTarget.setPointerCapture(e.pointerId); e.stopPropagation(); aim(e); }}

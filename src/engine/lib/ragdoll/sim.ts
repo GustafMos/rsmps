@@ -262,7 +262,7 @@ interface StoredRun {
   lastUse: number;
 }
 const runs = new Map<string, StoredRun>();
-const MAX_RUNS = 4;
+const MAX_RUNS = 8;
 let useClock = 0;
 let started = 0;
 

@@ -188,7 +188,7 @@ export default defineNode({
         map: r.humanoid?.slots ?? null,
         sr: sk ? sr : null,
         place: characterPlacement(base, p.objectScale, model),
-        poseSig: `${ctx.inputSignature('pose')}|${p.person}|${p.mirror}|${p.playAnimation}|${p.clip}`,
+        poseSig: `${ctx.inputSignature('pose')}|${p.person}|${p.mirror}|${p.playAnimation}|${p.clip}|${playing}|${ctx.inputSignature('face')}`,
         ground: typeof ctx.in.camera?.ground === 'number' && Number.isFinite(ctx.in.camera.ground) ? ctx.in.camera.ground : null,
         async sample(frame) {
           const q = newPose(model.rig!, model.morph);

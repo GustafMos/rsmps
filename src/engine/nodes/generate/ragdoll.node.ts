@@ -84,6 +84,25 @@ export default defineNode({
     const fps = ctx.time.fps;
     let startAt = p.startAt;
     let startNow = false;
+    // "Start at" keyed or wired changes every frame, which would rebuild the physics every frame: find the first frame it was reached instead
+    const startSig = (ctx.inputSignature as (n: string) => string)('startAt');
+    if (startSig !== '') {
+      const frame = Math.max(0, ctx.time.frame);
+      const key = `${ctx.path}|at|${startSig}|${fps}`;
+      let s = scans.get(key);
+      if (!s) {
+        s = { upto: -1, found: null };
+        scans.set(key, s);
+        if (scans.size > 40) scans.delete(scans.keys().next().value as string);
+      }
+      for (let f = s.upto + 1; s.found === null && f <= Math.min(frame, SCAN_LIMIT); f++) {
+        const live = (ctx.in as Record<string, unknown>).startAt;
+        const v = f === frame && typeof live === 'number' ? live : await (ctx.pull as (n: string, at: { seconds: number }) => Promise<unknown>)('startAt', { seconds: f / fps });
+        s.upto = f;
+        if (typeof v === 'number' && v <= f / fps) s.found = f;
+      }
+      startAt = s.found !== null && s.found <= frame ? s.found / fps : Infinity;
+    }
     if (ctx.inputSignature('startNow') !== '') {
       startNow = true;
       const frame = Math.max(0, ctx.time.frame);
