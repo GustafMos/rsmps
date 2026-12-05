@@ -16,7 +16,7 @@ export default defineNode({
   category: 'time',
   description: 'Gives what you wire into it its own loop: its own length and speed, whatever the length of the project. Or never starts over at all.',
   keywords: ['loop', 'own loop', 'cycle', 'speed', 'music', 'independent', 'keep running', 'endless'],
-  inputs: { image: { type: 'image', required: true, label: 'Image' } },
+  inputs: { image: { type: 'image', required: true, lazy: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {
     length: { type: 'number', default: 4, min: 0.1, max: 3600, step: 0.1, unit: 's', label: 'Loop length', hint: 'How many seconds until it starts over.' },

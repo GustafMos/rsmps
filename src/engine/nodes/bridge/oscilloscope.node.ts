@@ -100,6 +100,8 @@ export default defineNode({
     direction: { advanced: true, type: 'enum', default: 'across', options: [{ value: 'across', label: 'Left to right' }, { value: 'down', label: 'Top to bottom' }], label: 'Direction', visibleIf: (p) => ['line', 'filled', 'mirror', 'dots', 'bars'].includes(String(p.style ?? 'line')) },
     depth: { type: 'number', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Depth', hint: 'How far into the distance the past moments reach.', visibleIf: (p) => isHistory(p.style) },
     history: { type: 'number', default: 16, min: 4, max: MAX_HISTORY, step: 1, integer: true, label: 'Trail length', hint: 'How many past moments stay visible, one per frame. The tunnel keeps at most 24.', visibleIf: (p) => isHistory(p.style) },
+    tilt: { type: 'number', default: 0, min: -40, max: 40, step: 1, unit: 'deg', label: 'Tilt', hint: 'How high you look down on the waterfall. 0 is the usual view; higher spreads the lines out, lower squeezes them flat.', visibleIf: (p) => p.style === 'waterfall' },
+    side: { type: 'number', default: 0, min: -40, max: 40, step: 1, unit: 'deg', label: 'Turn', hint: 'Looks at the waterfall from the side: the far lines slide left (negative) or right (positive).', visibleIf: (p) => p.style === 'waterfall' },
     turn: { advanced: true, type: 'number', default: 20, min: -180, max: 180, step: 1, unit: 'deg', label: 'Turn speed', hint: 'Degrees per second the tunnel slowly turns.', visibleIf: (p) => p.style === 'xyDepth' },
     thickness: { type: 'number', default: 3, min: 0.5, max: 40, step: 0.5, unit: 'px', label: 'Thickness' },
     glow: { type: 'number', default: 0.6, min: 0, max: 2, step: 0.01, label: 'Glow' },
@@ -311,7 +313,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
           label: 'oscilloscope waterfall',
           size,
           textures: { hist, ...cs.textures },
-          uniforms: { ...base, rows, depthK: p.depth * 3, reach: Math.min(8, Math.ceil((glowR * 1.5) / Math.max(1, (size.width * 0.96 * 0.5) / (SCOPE_POINTS - 1))) + 1) },
+          uniforms: { ...base, rows, depthK: p.depth * 3, spread: Math.max(0.05, 1 + p.tilt / 45), slide: p.side / 45, reach: Math.min(8, Math.ceil((glowR * 1.5) / Math.max(1, (size.width * 0.96 * 0.5) / (SCOPE_POINTS - 1))) + 1) },
           wgsl: cs.wgsl + COMMON + WATERFALL,
         });
       } else {
@@ -564,18 +566,19 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     let t = f32(a) / last;
     let s = 1.0 / (1.0 + u.depthK * t);
     let k = (s - sFar) / max(1.0 - sFar, 0.0001);
-    let yb = mix(0.40, 0.86, k) * sz.y;
+    let yb = (0.63 + (mix(0.40, 0.86, k) - 0.63) * u.spread) * sz.y;
+    let cx = 0.5 * sz.x + u.slide * (1.0 - k) * 0.3 * sz.x;
     let amp = 0.30 * sz.y * s;
     let span = 0.96 * sz.x * s;
-    let fi = (q.x - 0.5 * sz.x) / span * (u.n - 1.0) + 0.5 * (u.n - 1.0);
+    let fi = (q.x - cx) / span * (u.n - 1.0) + 0.5 * (u.n - 1.0);
     if (fi < -1.0 - f32(r) || fi > u.n + f32(r)) { continue; }
     let i0 = i32(floor(fi));
     var d = 1.0e9;
     for (var j = -r; j <= r; j++) {
       let i = i0 + j;
       if (i < 0 || i >= i32(u.n) - 1) { continue; }
-      let ax = 0.5 * sz.x + (f32(i) / (u.n - 1.0) - 0.5) * span;
-      let bx = 0.5 * sz.x + (f32(i + 1) / (u.n - 1.0) - 0.5) * span;
+      let ax = cx + (f32(i) / (u.n - 1.0) - 0.5) * span;
+      let bx = cx + (f32(i + 1) / (u.n - 1.0) - 0.5) * span;
       d = min(d, segDist(q, vec2f(ax, yb - amp * hv(i, a)), vec2f(bx, yb - amp * hv(i + 1, a))));
     }
     let bright = 1.0 - 0.8 * t;

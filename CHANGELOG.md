@@ -4,6 +4,12 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## Unreleased
 
+### Fixed
+- **Repeat with Keep running** no longer freezes nodes that build on earlier frames (the Oscilloscope's 3D waterfall showed one line repeated). Repeat also no longer draws what is wired into it a second time per frame.
+
+### Added
+- **Oscilloscope: tilt the 3D waterfall.** In 3D waterfall style, Tilt changes how high you look down on it and Turn looks at it from the side. Both start at 0, the old look.
+
 ## [0.74.4] - 2026-12-05
 
 ### Fixed
