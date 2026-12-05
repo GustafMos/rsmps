@@ -16,7 +16,7 @@ export default defineNode({
   category: 'time',
   description: 'Gives what you wire into it its own loop: its own length and speed, whatever the length of the project. Or never starts over at all.',
   keywords: ['loop', 'own loop', 'cycle', 'speed', 'music', 'independent', 'keep running', 'endless'],
-  inputs: { image: { type: 'image', required: true, label: 'Image' } },
+  inputs: { image: { type: 'image', required: true, lazy: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {
     length: { type: 'number', default: 4, min: 0.1, max: 3600, step: 0.1, unit: 's', label: 'Loop length', hint: 'How many seconds until it starts over.' },
@@ -34,6 +34,7 @@ export default defineNode({
       'Wire anything that moves into Image.',
       'Set Loop length: it starts over every that many seconds. Speed changes how fast it moves without changing the loop length.',
       'Use one Repeat for each thing you want to loop on its own. Tick Keep running for things that should never start over.',
+      "To keep running past the project's end, turn on Keep going in the bar at the bottom (or go live).",
       'Music: set the project Length to the length of the song (or go live, where time keeps running) and put the looping pictures through Repeat.',
     ],
     needs: [{ input: 'image', hint: 'The animation to repeat.' }],

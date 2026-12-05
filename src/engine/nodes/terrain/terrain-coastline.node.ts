@@ -1,5 +1,5 @@
 import { defineNode } from '../../define';
-import { TERRAIN_OUTPUTS } from '../../lib/terrain';
+import { TERRAIN_OUTPUTS, terrainSeamlessWarning } from '../../lib/terrain';
 import { TERRAIN_BASE_Y } from '../../lib/terrain-render';
 import { COAST_MASKS, coastTerrain, natureMask, naturePreview } from '../../lib/terrain-nature';
 import { SEAMLESS_PARAM, SEAMLESS_STEP, natureSim } from '../../lib/terrain-nature-node';
@@ -10,7 +10,6 @@ const showMasks = (p: Record<string, unknown>) => p.__advanced === true;
 
 /**
  * Coastline: a sea level; waves wear the land next to the water into gentle beaches and, where the land is high, into cliffs; the sea floor goes smooth.
- * LIVE-HEAVY: about 80 GPU passes at Medium (distance spreading and smoothing), 4 to 9 times that with Seamless edges.
  */
 export default defineNode({
   id: 'terrain-coastline',
@@ -50,6 +49,10 @@ export default defineNode({
     height3d: { type: 'number', default: 1.5, min: 0.01, max: 20, step: 0.01, label: 'Terrain 3D Height', advanced: true, hint: 'The Height you use in Terrain 3D (default 1.5). Only used to place the sea at the right level there.' },
     moveY3d: { type: 'number', default: 0, min: -20, max: 20, step: 0.01, label: 'Terrain 3D Move Y', advanced: true, hint: 'The Move Y you use in Terrain 3D (default 0). Only used to place the sea at the right level there.' },
     ...SEAMLESS_PARAM,
+  },
+  heavy: {
+    // No detail setting to raise: its size comes from the terrain wired in.
+    liveWarning: (p) => terrainSeamlessWarning(p),
   },
   summary: (p, wired) => (wired && !wired.has('terrain') ? 'Wire a terrain in to give it a coast' : `Sea at ${Math.round((p.sea as number) * 100)}% height · beach ${p.beach}${p.seamless ? ' · seamless edges' : ''}`),
   render(ctx) {

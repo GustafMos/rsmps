@@ -1,5 +1,5 @@
 import { defineNode } from '../../define';
-import { TERRAIN_DETAIL_PARAM, TERRAIN_MOVE_PARAMS, TERRAIN_OUTPUTS, TERRAIN_PREVIEW, TERRAIN_SEED_PARAM, terrainPass, terrainSizeOn, withPreview } from '../../lib/terrain';
+import { TERRAIN_DETAIL_PARAM, TERRAIN_HEAVY, TERRAIN_MOVE_PARAMS, TERRAIN_OUTPUTS, TERRAIN_PREVIEW, TERRAIN_SEED_PARAM, terrainPass, terrainSizeOn, withPreview } from '../../lib/terrain';
 import { seedOffset } from '../../lib/terrain-seed';
 
 /** Dunes: wind-blown sand ridges, gentle on the windward side and steep on the sheltered side. */
@@ -30,6 +30,7 @@ export default defineNode({
     ...TERRAIN_MOVE_PARAMS,
     ...TERRAIN_DETAIL_PARAM,
   },
+  heavy: TERRAIN_HEAVY,
   summary: (p) => `Dunes · wind ${p.windDeg}° · seed ${p.seed}`,
   render(ctx) {
     const p = ctx.params;

@@ -161,4 +161,19 @@ describe('oscilloscope, transparent default, wave output and new styles', () => 
     const out = await t.run('oscilloscope', { style: 'waterfall', history: 8 }, { size: t.solid(96, 64, [0, 0, 0, 255]) });
     expect(out.image).toBeTruthy();
   });
+
+  it('tilts and turns the 3D waterfall, and the default leaves it as it was', async () => {
+    const t = await harness([], host(wavy));
+    const draw = async (extra: Record<string, unknown>) => {
+      const out = (await t.run('oscilloscope', { style: 'waterfall', ...extra }, { size: t.solid(96, 64, [0, 0, 0, 255]) })).image;
+      const px = await t.pixels(out as never);
+      const a: number[] = [];
+      for (let y = 0; y < 64; y++) for (let x = 0; x < 96; x++) a.push(px.at(x, y)[3]);
+      return a.join(',');
+    };
+    const base = await draw({});
+    expect(await draw({ tilt: 0, side: 0 })).toBe(base);
+    expect(await draw({ tilt: 25 })).not.toBe(base);
+    expect(await draw({ side: 25 })).not.toBe(base);
+  });
 });

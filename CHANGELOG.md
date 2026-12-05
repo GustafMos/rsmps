@@ -4,17 +4,25 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## Unreleased
 
+## [0.74.4] - 2026-12-05
+
 ### Added
 - **Web Page node: stream alert overlays inside RSMPS (desktop app).** Add **Web Page**, paste your overlay link (for example the animated stream alerts page from your tipping site) into URL, and it shows as a live picture. A page with a see-through background stays see-through, so wire **Image** into a Merge over your Webcam. Wire **Sound** to an Audio Output and the alert sounds go on the stream; the page makes no sound on the computer outside RSMPS. Settings: Size (Match project, 1280 x 720, 1920 x 1080, or Custom), Frame rate, **Reload page**, Freeze, and under Advanced Custom CSS, Zoom, Transparent and Sound level. A new template, **Stream alerts over your camera**, sets it all up. In the browser version the node says plainly that web pages need the desktop app. To test an alert, use the "send test alert" button on the site that made the overlay.
 - **URL / Stream tells you when an address is a web page.** An overlay or alert link no longer gives a confusing CORS message: it says "This address is a web page, not a picture or video. Use the Web Page node (desktop app) for overlays and alerts." and, in the node's **Do more** page, a button **Use a Web Page node instead** turns the node into a Web Page with the same address, keeping what its Image is wired to.
 - **Render quality: Proxy or High quality.** The Export dialog has a new **Render quality** choice. **High quality** renders with the best settings of heavy nodes (Liquid 3D, Smoke & Fire 3D, cloth, Lens Blur...) for that render only and lists what it raises; your project is not changed. **Proxy (fast check)** renders at half size inside and still writes the full size. The command line has `--render-quality proxy|high`.
 - **How you'll use this project.** In Project settings pick **Making a file**, **Live (stream, show, VJ)** or **Both**. In a Live project, nodes that will not keep up live show a warning on the node and in the inspector, and Go live lists them.
+- **Keep going.** A switch next to Loop in the bar at the bottom: time keeps running and never starts over, so a Repeat with Keep running really keeps running, while other Repeats loop on their own.
+- **Oscilloscope: tilt the 3D waterfall.** In 3D waterfall style, Tilt changes how high you look down on it and Turn looks at it from the side. Both start at 0, the old look.
 - **Use RSMPS in other apps (desktop app).** Press **Camera & mic** next to Go live: your Output becomes a camera called **RSMPS Camera** and a microphone that Zoom, Discord, OBS and browsers can pick. Both start switched off and nothing is installed until you ask. Windows sets the camera up with one permission prompt; Linux needs a free virtual camera add-on (the steps are shown); Mac has no camera yet. For the microphone, Windows and Mac need a free virtual audio cable (VB-CABLE or BlackHole); Linux needs nothing. Go live and the camera can run at the same time.
-
 - **Settings.** A gear at the top (More > Settings on a phone, or Ctrl+,) opens the app's settings, kept apart from each project's own Project settings: start screen, theme (Dark, Black, Dim), accent colour, text size, wire style, default microphone, sound output and camera, the Output window, the size, frame rate and length new projects start with, preview quality and memory limits, the graphics card, Go live defaults, the phone link options, and in the desktop app one switch that lets AI assistants on this computer use RSMPS.
 
 ### Changed
 - **Crowd Cameras: you set up your own relay, once, free.** There is no shared relay any more. The first time you add a Crowd Cameras node its picture says "Set up your relay first (one time, free): select this node", and the inspector shows two steps: press **Deploy to Cloudflare** (a free Cloudflare account; wait about a minute), then paste the address it shows (ends in .workers.dev) and press **Connect**. The app checks it, remembers it for every Crowd Cameras node you add later (it is written into the node's visible **Relay address**), and makes the room. **Change relay** redoes it. Projects you share never carry your relay or room. The relay's folder (`crowd-relay/`) is now fully self-contained so the button can deploy it. `npm run dev` still has a built-in relay that needs no setup.
+
+### Fixed
+- **Repeat with Keep running** no longer freezes nodes that build on earlier frames (the Oscilloscope's 3D waterfall showed one line repeated). Repeat also no longer draws what is wired into it a second time per frame.
+- **Go live stutter.** The stream no longer draws the Output twice: when the viewer shows the Output, the stream reuses its picture, and while you preview another node the stream gets its frame first, at the stream's own size.
+- **Screen Capture: choosing a screen or window works.** The app refused the capture after you picked one ("nothing was chosen").
 
 ## [0.74.3] - 2026-12-05
 

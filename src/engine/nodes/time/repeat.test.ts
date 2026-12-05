@@ -31,6 +31,24 @@ const lens = defineNode({
     return { image: ctx.gpu.pass({ size: { width: 4, height: 4 }, uniforms: { v }, wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return vec4f(u.v, u.v, u.v, 1.0); }' }) };
   },
 });
+/** Builds on the frame before it (like the Oscilloscope's 3D waterfall, Feedback, Motion Smear): brightness = the previous frame's + 0.05. */
+const accum = defineNode({
+  id: 'rep-accum',
+  title: 'rep-accum',
+  category: 'input',
+  description: 'test: brightness grows by 0.05 per frame, from the previous frame',
+  inputs: {},
+  outputs: { image: { type: 'image' } },
+  params: {},
+  usesPrevious: true,
+  async render(ctx) {
+    void ctx.time.seconds;
+    const prev = ctx.previous();
+    const size = { width: 4, height: 4 };
+    if (!prev) return { image: ctx.gpu.pass({ size, format: 'rgba16float', wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return vec4f(0.05, 0.05, 0.05, 1.0); }' }) };
+    return { image: ctx.gpu.pass({ size, format: 'rgba16float', textures: { prev }, wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { let v = textureLoad(prev, vec2i(1, 1), 0).r + 0.05; return vec4f(v, v, v, 1.0); }' }) };
+  },
+});
 const px = (v: number) => Math.round(255 * v);
 const near = (a: number, b: number) => expect(Math.abs(a - b)).toBeLessThanOrEqual(1);
 
@@ -71,5 +89,19 @@ describe('repeat', () => {
     near(await sampleAt(t, k.graph, k.node, 0.5), px(0.9)); // upstream sees "not looping"
     const p = sourceChain(t, 'rep-len', 'retime', {}); // no Repeat: unchanged, project's own 2 s
     near(await sampleAt(t, p.graph, p.node, 0.5), px(0.2));
+  });
+
+  it('Keep running does not stop a node that builds on earlier frames (waterfall, feedback...)', async () => {
+    const run = async (type?: string) => {
+      const t = await harness([accum]);
+      const c = sourceChain(t, 'rep-accum', type ?? 'retime', type ? { keepRunning: true } : {}, { loop: false, duration: 10 });
+      const out: number[] = [];
+      for (let f = 0; f < 5; f++) out.push(await sampleAt(t, c.graph, c.node, f / 10));
+      return out;
+    };
+    const plain = await run();
+    const kept = await run('repeat');
+    expect(plain[4]).toBeGreaterThan(plain[0] + 40);
+    expect(kept).toEqual(plain);
   });
 });

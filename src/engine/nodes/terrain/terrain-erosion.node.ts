@@ -1,5 +1,5 @@
 import { defineNode } from '../../define';
-import { TERRAIN_OUTPUTS, TERRAIN_PREVIEW, regionOf, withPreview } from '../../lib/terrain';
+import { TERRAIN_OUTPUTS, terrainSeamlessWarning, TERRAIN_PREVIEW, regionOf, withPreview } from '../../lib/terrain';
 import { EROSION_MASKS, erodeTerrainMasks, maxSimSide, type PackedMasks } from '../../lib/terrain-sim';
 import { simulateOver } from '../../lib/terrain-windows';
 import type { MaskValue, TerrainValue } from '../../types';
@@ -53,7 +53,7 @@ export default defineNode({
   },
   heavy: {
     // No detail setting to raise: its size comes from the terrain wired in. Long erosion is slow to recalculate when edited.
-    liveWarning: (p) => ((p.time as number) > 0.8 ? 'Long erosion is slow to recalculate. Leave it alone while live, or lower Time.' : null),
+    liveWarning: (p) => ((p.time as number) > 0.8 ? 'Long erosion is slow to recalculate. Lower Time while live.' : terrainSeamlessWarning(p)),
   },
   summary: (p, wired) => (wired && !wired.has('terrain') ? 'Wire a terrain in to wear it down' : `Erosion · time ${p.time} · strength ${p.strength}${p.seamless ? ' · seamless edges' : ''}`),
   render(ctx) {

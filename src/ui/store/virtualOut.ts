@@ -106,7 +106,7 @@ export interface VirtualOutSettings {
   size: string;
   /** Output device for the microphone: '' = pick a virtual cable automatically. */
   micDevice: string;
-  /** "Also send my microphone": '' = none, 'default' or a device id. */
+  /** Unused: the extra microphone option was removed (all sound comes from the node graph). Kept so old saved settings still load. */
   extraMic: string;
 }
 export const DEFAULT_VIRTUAL_OUT_SETTINGS: VirtualOutSettings = { size: '720p30', micDevice: '', extraMic: '' };
@@ -561,14 +561,6 @@ export class VirtualOutController {
           if (engineIn) off?.();
         });
         this.micStops.push(() => off?.());
-      }
-      if (this.settings.extraMic !== '') {
-        try {
-          this.micStream = await this.env.openMic(this.settings.extraMic);
-          mix.add(this.micStream);
-        } catch {
-          this.toast('Your microphone could not be opened, so it is left out. Check that it is plugged in and allowed.', 'info');
-        }
       }
       const sink = this.env.sink(mix.stream);
       if (!sink) {
