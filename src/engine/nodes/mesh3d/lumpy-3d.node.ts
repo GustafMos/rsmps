@@ -56,7 +56,7 @@ export default defineNode({
       const key = `${p.amount}|${p.size}|${p.seed}|${p.detail}|${theta}`;
       const made = cache.get(part.mesh, key, () => lumpModel(part.mesh, { amount: p.amount, size: p.size, seed: p.seed, octaves: p.detail, theta }));
       const mesh: ParsedModel = p.loops !== 0 && p.amount !== 0 && made !== part.mesh ? (made.liveKey ? made : { ...made, liveKey: `lumpy|${ctx.path}|${meshId(part.mesh)}` }) : made;
-      return { ...part, mesh };
+      return { ...part, mesh, lod: undefined };
     });
     return (async () => ({ model: modelValue(parts), image: ctx.wants('image') ? await drawModelParts(ctx, parts) : null }))();
   },

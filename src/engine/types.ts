@@ -168,6 +168,13 @@ export interface ModelPart {
    */
   variant?: number;
   /**
+   * Optional lighter copies of `mesh` (same look, fewer triangles), ordered from the heavier to the lightest: `lod[0]` is about a third
+   * of the triangles, `lod[1]` about a tenth. Same model space, bounds roughly the same, same material and placement. A node that
+   * places many copies (Scatter on Terrain) may draw a far-away copy with one of them and then leaves `lod` off its output parts.
+   * A node that changes `mesh` itself must not carry `lod` over (it would no longer match).
+   */
+  lod?: ParsedModel[];
+  /**
    * A Liquid 3D's liquid, carried as particles (the part's `mesh` is empty: there are no triangles). The 3D Scene draws it with the liquid
    * renderer, hidden behind models in front of it. `matrix` is its placement (only the move is used). Every other node ignores such a part.
    */

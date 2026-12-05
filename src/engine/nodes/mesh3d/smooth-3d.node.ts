@@ -54,7 +54,7 @@ export default defineNode({
   async render(ctx) {
     const parts: ModelPart[] = partsOf(ctx.in.model).map((part) => {
       const r = cache.get(part.mesh, String(ctx.params.levels), () => subdivideModel(part.mesh, ctx.params.levels));
-      return { ...part, mesh: r.model, shading: ctx.params.shading === 'flat' ? 'flat' : 'smooth' };
+      return { ...part, mesh: r.model, lod: undefined, shading: ctx.params.shading === 'flat' ? 'flat' : 'smooth' };
     });
     const image = ctx.wants('image') ? await drawModelParts(ctx, parts) : null;
     return { model: modelValue(parts), image };

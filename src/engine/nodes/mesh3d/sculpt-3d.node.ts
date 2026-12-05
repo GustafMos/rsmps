@@ -208,7 +208,7 @@ export default defineNode({
       sync(e, strokes, space);
       if (!e.outs) e.outs = e.scs.map((sc, i) => sc.toModel(`sculpt|${ctx.path}|${i}|${detail}|${meshId(parts[i].mesh)}`));
       const outs = e.outs;
-      out = parts.map((q, i) => ({ ...q, mesh: outs[i] }));
+      out = parts.map((q, i) => ({ ...q, mesh: outs[i], lod: undefined }));
       sculptLive.set(ctx.path, { camera, width: ctx.canvas.width, height: ctx.canvas.height, space, parts: out.map((q) => ({ mesh: q.mesh, matrix: q.matrix })) });
     } else sculptLive.delete(ctx.path);
     return (async () => ({ model: modelValue(out), image: ctx.wants('image') ? await drawModelParts(ctx, out, camera) : null }))();
