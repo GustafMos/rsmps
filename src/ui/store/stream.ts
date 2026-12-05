@@ -230,7 +230,7 @@ export interface StreamHost {
   setRunOn(on: boolean): void;
   play(): void;
   /** The program feed: the Output drawn into a canvas of its own, so the stream never shows what the viewer previews. */
-  setProgramFeed(on: boolean): void;
+  setProgramFeed(on: boolean, who?: string, maxSide?: number): void;
   programCanvas(): HTMLCanvasElement | null;
 }
 
@@ -365,7 +365,7 @@ export class StreamController {
     };
     this.store.set(() => ({ ...IDLE, phase: 'starting' }));
     const type = recorderType((t) => this.env.isTypeSupported(t));
-    this.host?.setProgramFeed(true);
+    this.host?.setProgramFeed(true, 'stream', Math.max(q.width, q.height));
     const source = (): HTMLCanvasElement | null => this.host?.programCanvas() ?? this.env.findCanvas();
     const canvas = source();
     if (!type) return fail('This version of the app cannot record its output for streaming.');
@@ -522,7 +522,7 @@ export class StreamController {
     this.mix = null;
     if (this.runOnBefore !== null) this.host?.setRunOn(this.runOnBefore);
     this.runOnBefore = null;
-    this.host?.setProgramFeed(false);
+    this.host?.setProgramFeed(false, 'stream');
     this.rec = null;
     this.queue.length = 0;
     this.queued = 0;

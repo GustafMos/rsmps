@@ -132,10 +132,12 @@ export interface Player {
   /**
    * Program feed: while on, the active Output is also drawn into a canvas of its own, whatever the viewer shows (a private preview).
    * Streaming and the Output window take their picture from `programCanvas()`. Costs one extra render of the Output per frame when the
-   * viewer shows something else. Counted by holder: it stays on while any `who` (default 'stream' = Go live) wants it.
+   * viewer shows something else; when the viewer shows the Output, `programCanvas()` is null and nothing extra is drawn (use the viewer's
+   * canvas). Counted by holder: it stays on while any `who` (default 'stream' = Go live) wants it. `maxSide`: longest side to render at
+   * (default 1920; the last holder to turn it on sets it).
    */
-  setProgramFeed(on: boolean, who?: string): void;
-  /** The program canvas while the feed is on, else null. */
+  setProgramFeed(on: boolean, who?: string, maxSide?: number): void;
+  /** The program canvas while the feed is on and the viewer shows something else than the Output, else null. */
   programCanvas(): HTMLCanvasElement | null;
   play(): void;
   pause(): void;

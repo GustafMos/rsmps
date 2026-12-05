@@ -91,7 +91,7 @@ body { overflow-x: hidden; -webkit-tap-highlight-color: transparent; }
   .rs-tp__head::before { left: -6px; width: 14px; }
   .rs-mem { height: var(--touch); }
   .rs-rec__btn { height: var(--touch); }
-  .rs-tp__loop { height: var(--touch); }
+  .rs-tp__loop, .rs-tp__keep { height: var(--touch); }
 
   /* viewer bar */
   .rs-viewer__bar { height: 52px; }
