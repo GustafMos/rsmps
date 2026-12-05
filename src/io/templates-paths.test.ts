@@ -31,4 +31,15 @@ describe('path templates', () => {
     for (const o of ['a', 'b', 'c']) expect(wired(g, o, 'model', 'scene', 'models')).toBe(true);
     expect(wired(g, 'scene', 'image', 'out', 'image')).toBe(true);
   });
+
+  it('Neon tube drawing on: a 3D Path spiral into a Tube Along Path whose How much is driven by Animate, glowing over a dark ground', () => {
+    const t = TEMPLATES.find((x) => x.id === 'neon-tube-drawing-on')!;
+    for (const id of t.requires) expect(registry.get(id), id).toBeTruthy();
+    const g = templateGraph(t);
+    expect(validateGraph(g, registry)).toEqual([]);
+    expect(wired(g, 'path', 'path', 'tube', 'path')).toBe(true);
+    expect(wired(g, 'grow', 'value', 'tube', 'grow')).toBe(true);
+    expect(wired(g, 'over', 'image', 'out', 'image')).toBe(true);
+    expect(g.project.loop).toBe(true);
+  });
 });

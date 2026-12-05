@@ -671,6 +671,30 @@ export const TEMPLATES: Template[] = [
   }),
 
   make({
+    id: 'neon-tube-drawing-on',
+    title: 'Neon tube drawing on',
+    group: '3D',
+    description: 'A glowing neon tube draws itself along a spiral, over and over. Change the shape on 3D Path, the thickness and color on Tube Along Path, or draw your own path.',
+    graph: placed(
+      build(
+        'Neon tube drawing on',
+        [
+          { id: 'path', type: 'path-3d', label: 'The route (pick a shape)', params: { shape: 'spiral', size: 3, height: 3, turns: 3 } },
+          { id: 'grow', type: 'animate', label: 'How much is drawn (0 to 1)', params: { wave: 'saw-up', from: 0, to: 1, cycles: 1 } },
+          { id: 'tube', type: 'tube-path', label: 'The neon tube', params: { radius: 0.09, flat: true, color: [0.15, 0.9, 1, 1], viewElevation: 18 } },
+          { id: 'glow', type: 'glow', label: 'Neon glow' },
+          { id: 'night', type: 'solid', label: 'Night', params: { color: [0.02, 0.02, 0.06, 1] } },
+          { id: 'over', type: 'merge', label: 'Tube over the night' },
+          OUT,
+        ],
+        ['path.path>tube.path', 'grow.value>tube.grow', 'tube>glow', 'glow>over.foreground', 'night>over.background', 'over>out'],
+        { duration: 5, loop: true },
+      ),
+      { path: [0, 0], grow: [0, 280], tube: [300, 80], glow: [580, 80], night: [580, 300], over: [860, 120], out: [1120, 120] },
+    ),
+  }),
+
+  make({
     id: 'ragdoll-fall',
     title: 'Ragdoll fall',
     group: '3D',

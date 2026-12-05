@@ -8,7 +8,7 @@ import { drawOnScope } from '../../engine/lib/scope-setup';
 import { cutWithShape, moveResult3d } from '../../engine/lib/boolean-setup';
 import { putInScene } from '../../engine/lib/scene-setup';
 import { addCape } from '../../engine/lib/cape-setup';
-import { moveAlongPath } from '../../engine/lib/path-setup';
+import { moveAlongPath, addFromPath, type PathUse } from '../../engine/lib/path-setup';
 import { makeRagdoll } from '../../engine/lib/ragdoll/setup';
 import { onePixelSizeFor, setPixelSizeSource } from '../../engine/lib/art-pixel';
 import { driveWires } from '../../engine/lib/physics/wiring';
@@ -1556,6 +1556,30 @@ export class Editor {
     this.patch({ selection: [m.followId], selectedFrame: null });
     this.toast(m.created ? 'Added a 3D Path and Follow Path. Press play: the object rides the path. Pick another shape on the 3D Path.' : 'This object already follows a path.', 'ok');
     return m.followId;
+  }
+
+  /**
+   * "Use this path" on a Draw Path, ONE undo step: adds a Polygon Mask ('mask'), a Text On Path ('text') or a 3D Path lifting it plus a Tube Along Path
+   * ('tube') and wires the drawn path into it. The new node is selected. Returns its id (null on an error, which is a toast).
+   */
+  addFromPath(id: string, use: PathUse): string | null {
+    let made: { nodeId: string; created: boolean } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = addFromPath(g, this.registry, id, use);
+        made = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    const m = made as { nodeId: string; created: boolean };
+    this.patch({ selection: [m.nodeId], selectedFrame: null });
+    const words = { mask: 'Added a Polygon Mask wired to your path. Wire its Mask output into a node that takes a mask.', text: 'Added Text On Path. Wire its Image output over your picture, then type your words.', tube: 'Added a 3D Path and a Tube Along Path. The tube shows as a picture; wire a number into How much to draw it on.' }[use];
+    this.toast(m.created ? words : 'That is already set up: selected it.', 'ok');
+    return m.nodeId;
   }
 
   /**

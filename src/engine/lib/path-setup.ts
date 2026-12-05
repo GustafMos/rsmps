@@ -33,3 +33,53 @@ export function moveAlongPath(g: GraphDoc, registry: Registry, id: string): { gr
   next = connect(next, registry, { node: follow.node.id, port: 'motion' }, { node: id, port: MOTION_PORT });
   return { graph: next, followId: follow.node.id, pathId: path.node.id, created: true };
 }
+
+/* ------------------------------------------------------------------ "Use this path" on a Draw Path */
+
+export type PathUse = 'mask' | 'text' | 'tube';
+
+export const canAddFromPath = (node: NodeInstance | undefined): boolean => !!node && node.type === 'draw-path';
+
+const USES: Record<PathUse, { type: string; port: string }> = {
+  mask: { type: 'polygon-mask', port: 'path' },
+  text: { type: 'text-path', port: 'path' },
+  tube: { type: 'tube-path', port: 'path' },
+};
+
+/** The node of this kind that already takes this path (through the 3D Path for a tube), or null. */
+export function madeFromPath(g: GraphDoc, id: string, use: PathUse): string | null {
+  const types = new Map(g.nodes.map((n) => [n.id, n.type]));
+  const fromHere = (from: string) => g.edges.filter((e) => e.from.node === from && e.from.port === 'path').map((e) => e.to.node);
+  if (use === 'tube') {
+    for (const lift of fromHere(id)) if (types.get(lift) === 'path-3d') for (const t of fromHere(lift)) if (types.get(t) === 'tube-path') return t;
+    return null;
+  }
+  return fromHere(id).find((n) => types.get(n) === USES[use].type) ?? null;
+}
+
+/**
+ * "Make a mask from it" / "Put text on it" / "Make a tube" on a Draw Path: adds the follow-up node to its right and wires the path in.
+ * A tube goes through a 3D Path (which lifts the drawn path into 3D, as drawn) first. Real wires only; one undo step in the editor.
+ * Pressing it again selects what was made before instead of adding another.
+ */
+export function addFromPath(g: GraphDoc, registry: Registry, id: string, use: PathUse): { graph: GraphDoc; nodeId: string; created: boolean } {
+  const node = g.nodes.find((n) => n.id === id);
+  if (!node || !canAddFromPath(node)) throw new Error('Select a Draw Path first.');
+  const already = madeFromPath(g, id, use);
+  if (already) return { graph: g, nodeId: already, created: false };
+  const taken = g.edges.filter((e) => e.from.node === id && e.from.port === 'path').length;
+  const y = node.y + taken * 300;
+  let next = g;
+  let source = id;
+  let x = node.x + SHIFT;
+  if (use === 'tube') {
+    // the drawn path is 4 units across on the ground: Size 4 keeps it as drawn
+    const lift = addNode(next, registry, 'path-3d', { x, y }, { size: 4 });
+    next = connect(lift.graph, registry, { node: id, port: 'path' }, { node: lift.node.id, port: 'path' });
+    source = lift.node.id;
+    x += SHIFT;
+  }
+  const made = addNode(next, registry, USES[use].type, { x, y });
+  next = connect(made.graph, registry, { node: source, port: 'path' }, { node: made.node.id, port: USES[use].port });
+  return { graph: next, nodeId: made.node.id, created: true };
+}

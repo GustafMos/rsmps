@@ -66,3 +66,55 @@ describe('Move along a path', () => {
     expect(busy.level.nodes).toHaveLength(2);
   });
 });
+
+describe('Use this path (on a Draw Path)', () => {
+  const draw = () => setup({ nodes: [{ id: 'd', type: 'draw-path', x: 100, y: 100, params: {} }], edges: [] });
+
+  it('Make a mask: adds a Polygon Mask wired to the path, selects it, one undo step', () => {
+    const ed = draw();
+    const id = ed.addFromPath('d', 'mask')!;
+    const g = ed.level;
+    expect(g.nodes.find((n) => n.id === id)!.type).toBe('polygon-mask');
+    expect(has(g, 'd', 'path', id, 'path')).toBe(true);
+    expect(validateGraph(g, registry)).toEqual([]);
+    expect(ed.state.selection).toEqual([id]);
+    expect(g.nodes.find((n) => n.id === id)!.x).toBeGreaterThan(100);
+    ed.undo();
+    expect(ed.level.nodes).toHaveLength(1);
+    expect(ed.level.edges).toHaveLength(0);
+  });
+
+  it('Put text on it: a Text On Path with the path wired in', () => {
+    const ed = draw();
+    const id = ed.addFromPath('d', 'text')!;
+    expect(ed.level.nodes.find((n) => n.id === id)!.type).toBe('text-path');
+    expect(has(ed.level, 'd', 'path', id, 'path')).toBe(true);
+  });
+
+  it('Make a tube: a 3D Path lifts the drawn path (Size 4 keeps it as drawn) and a Tube Along Path follows it, in one undo step', () => {
+    const ed = draw();
+    const id = ed.addFromPath('d', 'tube')!;
+    const g = ed.level;
+    expect(g.nodes).toHaveLength(3);
+    const lift = g.nodes.find((n) => n.type === 'path-3d')!;
+    expect(lift.params.size).toBe(4);
+    expect(has(g, 'd', 'path', lift.id, 'path')).toBe(true);
+    expect(has(g, lift.id, 'path', id, 'path')).toBe(true);
+    expect(validateGraph(g, registry)).toEqual([]);
+    ed.undo();
+    expect(ed.level.nodes).toHaveLength(1);
+  });
+
+  it('pressing again selects what is there instead of adding another; each use stacks below the last; other nodes are not offered it', () => {
+    const ed = draw();
+    const a = ed.addFromPath('d', 'mask')!;
+    expect(ed.addFromPath('d', 'mask')).toBe(a);
+    expect(ed.level.nodes).toHaveLength(2);
+    const b = ed.addFromPath('d', 'text')!;
+    expect(ed.level.nodes.find((n) => n.id === b)!.y).toBeGreaterThan(ed.level.nodes.find((n) => n.id === a)!.y);
+    expect(ed.addFromPath('d', 'tube')).not.toBeNull();
+    const other = setup({ nodes: [{ id: 'o', type: 'object-3d', x: 0, y: 0, params: {} }], edges: [] });
+    expect(other.addFromPath('o', 'mask')).toBeNull();
+    expect(other.level.nodes).toHaveLength(1);
+  });
+});
