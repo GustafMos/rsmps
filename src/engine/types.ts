@@ -1184,6 +1184,8 @@ export type LiveSource =
   | { kind: 'phone'; session: string }
   /** A screen, window or tab the user chose with Screen Capture. `id` names the kept stream (the node's `captureId`); the rest is asked of the stream, not part of its identity. */
   | { kind: 'screen'; id: string; frameRate?: number; capRate?: number; cursor?: 'always' | 'never' }
+  /** A web page drawn by the desktop app (Web Page node). `id` is the node's id (one hidden window per node); the rest is what the page is asked to be. */
+  | { kind: 'webpage'; id: string; url: string; width: number; height: number; fps: number; transparent: boolean; css: string; zoom: number }
   /** Crowd Cameras: the picture made from the audience phones of a room (see io/crowd.ts). `pick` = phone id for show 'one'; `max` = most phones in the grid. */
   | { kind: 'crowd'; room: string; show: 'qr' | 'one' | 'grid' | 'auto'; pick: string; every: number; fit: 'fill' | 'fit'; max?: number; relay?: string };
 

@@ -62,6 +62,16 @@ The `display-capture` permission is allowed for the app's own origin only.
 
 Settings: Include sound, Frame rate (Match project by default), Freeze; advanced: Mouse pointer (Show or Hide, where the browser supports it) and Crop left / top / right / bottom (a fraction, 0 to 0.49).
 
+## Web Page (desktop app)
+
+A web page as a live picture with its sound, made for stream alert overlays (an animated page with a see-through background that plays alert sounds). A normal web page cannot draw another site, so this works in the **desktop app only**; in the browser version the node says so and suggests Screen Capture on a tab.
+
+1. Add **Web Page** and paste the overlay link into **URL**. Size defaults to Match project; Frame rate defaults to 30.
+2. Wire **Image** into a **Merge** with your Webcam below it. Wire **Sound** to an **Audio Output**.
+3. **Reload page** loads it again. Freeze holds the picture. Advanced: Custom CSS (added to the page every time it loads), Zoom, Transparent (on by default), Sound level and Hear it, custom width and height.
+
+How it works: the desktop app (`desktop/webpage.mjs`, routes `app://rsmps/__rsmps/webpage/{open,reload,close,frame,state}`) draws each page in a hidden browser window of its own (`offscreen`, transparent, its own in-memory session with no permissions, only http and https addresses, at most 8 pages, sizes up to 3840 x 2160). The window is muted on the speakers; the app takes its sound with tab capture (`getMediaSourceId` + `getUserMedia`) and feeds it to the node's Sound output like the Webcam's microphone, so all sound stays on the graph. The page side is `src/io/webpage.ts`: one request at a time, newest picture only (BGRA, premultiplied), converted to RGBA and uploaded to a texture by `LiveSources`. A page is closed about 4 seconds after the node stops asking (and by the app after 10 seconds, and on quit). Live preview only: a Web Page cannot be exported or recorded. Several Web Page nodes are allowed; each has its own window and only affects what it is wired to.
+
 ## Stop-motion capture
 
 File > Stop-motion capture... opens a camera panel for frame-by-frame animation. Start the camera, press **Capture** (or Space / Enter; browsers do not hand volume keys to web pages, so

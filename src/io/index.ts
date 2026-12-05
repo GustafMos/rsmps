@@ -38,6 +38,7 @@ import { DeviceSensors, THIS_DEVICE } from './device-sensors';
 import { PhoneAudioRouter } from './phone-audio';
 import { ScreenCaptures } from './screen-capture';
 import { ScreenAudioRouter, screenCaptureIds } from './screen-audio';
+import { WebPageAudioRouter, WebPages } from './webpage';
 import { RecordingController } from './recording';
 import { PathRouter } from './picture-tap';
 import { SignalRouter } from './signals';
@@ -88,11 +89,20 @@ export const createIo: CreateIo = async () => {
   const screenAudio = new ScreenAudioRouter((id, stream) => audio.setLiveStream(id, stream), (captureId) => screens.source(captureId)?.stream ?? null);
   screens.subscribe(() => screenAudio.refresh());
   library.live.screen = screens;
+  // Web Page nodes (desktop app only): the pages the app draws off screen, and their sound into the audio engine
+  const webPages = isDesktop() ? new WebPages() : null;
+  const webPageAudio = webPages ? new WebPageAudioRouter((id, stream) => audio.setLiveStream(id, stream), webPages) : null;
+  if (webPages) {
+    library.live.webpage = webPages;
+    webPages.subscribe(() => webPageAudio?.refresh());
+    window.addEventListener('pagehide', () => webPages.closeAll());
+  }
   const graphAudio = {
     setGraph(g: import('../engine/types').GraphDoc) {
       phoneAudio.setGraph(g);
       screens.keepOnly(screenCaptureIds(g));
       screenAudio.setGraph(g);
+      webPageAudio?.setGraph(g);
     },
   };
   const player = new PlayerImpl({ gpu, gate, registry, audio, library, router, paths, phoneAudio: graphAudio, memory: { snapshot: () => governor.snapshot(), relieve: () => void governor.freeMemory() } });
@@ -293,6 +303,7 @@ export const createIo: CreateIo = async () => {
     sensors,
     liveRecorder,
     screen: screens,
+    ...(webPages ? { webpage: webPages } : {}),
     // nothing is asked of the browser until its `open()` is called from a button press
     worldAr: new WorldArController({ gpu, gate, registry, add: (files) => library.add(files), holdPlayer: () => player.hold(), suspendCameras: (on) => library.setCamerasSuspended(on), cameraFeed: library.arCamera }),
     take: {
