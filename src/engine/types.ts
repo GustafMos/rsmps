@@ -65,8 +65,14 @@ export interface Region {
    * Optional landmarks in normalised frame coordinates. Detect Faces fills five, always in this order:
    * 0 = eye on the image's left, 1 = eye on the image's right, 2 = nose tip, 3 = mouth corner on the image's left,
    * 4 = mouth corner on the image's right. Nodes that move or copy regions must carry them along.
+   * Animal Pose fills seventeen (the AP-10K order): 0 left eye, 1 right eye, 2 nose, 3 neck, 4 root of tail, 5 left shoulder,
+   * 6 left elbow, 7 left front paw, 8 right shoulder, 9 right elbow, 10 right front paw, 11 left hip, 12 left knee, 13 left back paw,
+   * 14 right hip, 15 right knee, 16 right back paw ("left" is the ANIMAL's left). See ANIMAL_POINTS in src/engine/lib/animal-pose.ts.
+   * Points are always all there; a point the model is unsure of is still a best guess (see `pointScores`).
    */
   points?: [number, number][];
+  /** Optional, one per point of `points` (Animal Pose): how sure the model is of that point, 0..1. Nodes that copy regions may drop it. */
+  pointScores?: number[];
 }
 
 /** Detected regions of the current frame. Turn them into a mask to drive any maskable effect. */
