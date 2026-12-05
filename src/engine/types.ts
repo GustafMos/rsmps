@@ -15,7 +15,7 @@ import type { WaveParams } from './lib/water';
 /* Sockets and values                                                       */
 /* ----------------------------------------------------------------------- */
 
-export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'ragdoll';
+export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'ragdoll' | 'animal';
 
 /**
  * A GPU image. RGBA8, sRGB-encoded, PREMULTIPLIED alpha, row 0 = top.
@@ -104,6 +104,30 @@ export interface BodyPerson {
 export interface BodyValue {
   kind: 'body';
   people: BodyPerson[];
+}
+
+/**
+ * One animal's pose, as the Animal Pose node found it in one frame. 17 points in AP-10K order (0 left eye, 1 right eye, 2 nose, 3 neck,
+ * 4 tail root, 5 left shoulder, 6 left elbow, 7 left front paw, 8 right shoulder, 9 right elbow, 10 right front paw, 11 left hip,
+ * 12 left knee, 13 left back paw, 14 right hip, 15 right knee, 16 right back paw; "left" is the ANIMAL's left).
+ */
+export interface AnimalOne {
+  /** The points in the picture, normalised 0..1 (x right, y DOWN). Length 17. */
+  points: [number, number][];
+  /** How sure the finder is of each point, 0..1. Length 17. */
+  scores: number[];
+  /** The animal's box, normalised: [x0, y0, x1, y1]. */
+  box: [number, number, number, number];
+  /** Overall confidence that this is an animal, 0..1. */
+  score: number;
+  /** Picture width / height, so angles can be measured true (the points are normalised on both axes). */
+  aspect: number;
+}
+
+/** Animal poses found in one frame (empty when no animal is found). */
+export interface AnimalValue {
+  kind: 'animal';
+  animals: AnimalOne[];
 }
 
 /**
@@ -466,6 +490,7 @@ export interface SocketValueMap {
   model: ModelValue;
   track: TrackValue;
   ragdoll: RagdollValue;
+  animal: AnimalValue;
 }
 export type Value = SocketValueMap[SocketType];
 
