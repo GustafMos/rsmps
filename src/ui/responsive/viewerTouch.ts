@@ -66,7 +66,8 @@ export function installViewerTouch(box: HTMLElement): () => void {
       e.stopPropagation();
       return;
     }
-    tap = { x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId };
+    // a finger on the sculpt layer is shaping clay: never a tap (a quick double dab must not toggle Fit)
+    tap = (e.target as HTMLElement).closest('[data-sculpt]') ? null : { x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId };
   };
 
   const move = (e: PointerEvent) => {

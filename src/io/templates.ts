@@ -36,6 +36,8 @@ interface Spec {
   type: string;
   params?: Record<string, unknown>;
   label?: string;
+  /** Fixed spot [x, y] instead of the automatic one (for graphs with tall nodes). */
+  at?: [number, number];
 }
 
 const PROJECT: ProjectSettings = { ...DEFAULT_PROJECT, width: 1280, height: 720, fps: 24, duration: 4, loop: true };
@@ -62,7 +64,7 @@ function build(name: string, specs: Spec[], wires: string[], project: Partial<Pr
     const d = dep(s.id);
     const l = lane.get(d) ?? 0;
     lane.set(d, l + 1);
-    return { id: s.id, type: s.type, x: d * 260, y: l * 170, params: s.params ?? {}, ...(s.label ? { label: s.label } : {}) };
+    return { id: s.id, type: s.type, x: s.at ? s.at[0] : d * 260, y: s.at ? s.at[1] : l * 170, params: s.params ?? {}, ...(s.label ? { label: s.label } : {}) };
   });
   return { schema: 'rsmps/graph', version: 2, name, project: { ...PROJECT, ...project }, nodes, edges };
 }
@@ -558,6 +560,51 @@ export const TEMPLATES: Template[] = [
   }),
 
   /* ------------------------------------------ 3D ------------------------------------------ */
+  make({
+    id: 'donut-sprinkles',
+    title: 'Donut with sprinkles',
+    group: '3D',
+    description: 'A lumpy dough ring with pink icing, sprinkles on top, a plate, soft studio light and a blurred background. Change the colors and counts.',
+    graph: build(
+      'Donut with sprinkles',
+      [
+        { id: 'doughMat', type: 'material', at: [0, -440], label: 'Dough material', params: { model: 'soft', baseColor: [0.66, 0.42, 0.19, 1], softGlow: [0.75, 0.4, 0.14, 1], softness: 0.5 } },
+        { id: 'dough', type: 'object-3d', at: [0, 0], label: 'Donut', params: { shape: 'torus', rotX: 0, rotY: 0, rotZ: 0, objectScale: 1 } },
+        { id: 'lump', type: 'lumpy-3d', at: [290, 0], label: 'Hand-made dough', params: { amount: 0.04, size: 0.3 } },
+        { id: 'iceMat', type: 'material', at: [580, -440], label: 'Icing material', params: { model: 'plastic', baseColor: [0.95, 0.45, 0.65, 1], roughness: 0.25 } },
+        { id: 'ice', type: 'coating', at: [580, 0], label: 'Pink icing', params: { color: [0.95, 0.45, 0.65, 1], howFar: 0.32, drips: 0.3 } },
+        { id: 'sprinkles', type: 'scatter-surface', at: [870, 0], label: 'Sprinkles', params: { count: 450, onlyOnTop: 0.75, size: 1 } },
+        { id: 'plateMat', type: 'material', at: [0, 540], label: 'Table material', params: { model: 'plastic', baseColor: [0.74, 0.58, 0.42, 1], roughness: 0.6 } },
+        { id: 'plate', type: 'object-3d', at: [290, 540], label: 'Table', params: { shape: 'plane', rotX: 0, rotY: 0, rotZ: 0, objectScale: 5, posY: -0.31 } },
+        { id: 'sky', type: 'sky', at: [1160, -440], params: { sky: 'studio' } },
+        { id: 'cam', type: 'camera', at: [1160, 540], label: 'Camera', params: { rig: 'orbit', elevation: 36, azimuth: 0, distance: 3.7, fov: 40 } },
+        { id: 'scene', type: 'scene-3d', at: [1160, 0], label: 'Donut scene', params: { shadows: true, shadowSoftness: 0.45, groundShadow: false, lightAzimuth: -125, lightElevation: 40, ambient: 0.1 } },
+        { id: 'depth', type: 'depth-convert', at: [1450, 0], label: 'Depth for blur', params: { near: 2.5, far: 7 } },
+        { id: 'blur', type: 'lens-blur', at: [1740, 0], label: 'Depth of field', params: { radius: 12, focus: 0.72, range: 0.12, highlightGain: 0, highlightThreshold: 1 } },
+        { ...OUT, at: [2030, 0] },
+      ],
+      [
+        'doughMat.material>dough.material',
+        'dough.model>lump.model',
+        'iceMat.material>ice.material',
+        'lump.model>ice.model',
+        'ice.model>sprinkles.surface',
+        'plateMat.material>plate.material',
+        'lump.model>scene.models',
+        'ice.model>scene.models',
+        'sprinkles.model>scene.models',
+        'plate.model>scene.models',
+        'sky.sky>scene.sky',
+        'cam.camera>scene.camera',
+        'scene.depth>depth.depth',
+        'scene.image>blur.image',
+        'depth.depth>blur.depth',
+        'blur>out',
+      ],
+      { width: 1280, height: 720, loop: false },
+    ),
+  }),
+
   make({
     id: 'lit-logo',
     title: 'Lit 2D logo',
