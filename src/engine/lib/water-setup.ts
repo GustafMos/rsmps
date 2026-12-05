@@ -166,3 +166,25 @@ export function setSinks(g: GraphDoc, objId: string, sinks: boolean): GraphDoc {
   const have = physicsOf(g, objId);
   return have ? updateBody(g, have.phys.id, have.index, { sinks }) : g;
 }
+
+/** The water an object would be put in by "Put in water": the one it is in, else the first Water Surface of the level, else none yet. */
+export function waterToUse(g: GraphDoc, objId: string): NodeInstance | null {
+  return waterOf(g, objId) ?? waterNodes(g)[0] ?? null;
+}
+
+/**
+ * "Put in water": the same wiring as the tick list, plus a Water Surface when the level has none (made beside the object, so it is
+ * visible and can be deleted or moved like any node). Returns the new graph. One graph change, so one undo step.
+ */
+export function putInWater(g: GraphDoc, registry: Registry, objId: string): GraphDoc {
+  const obj = g.nodes.find((n) => n.id === objId);
+  if (!obj || !canBePhysical(obj, registry)) throw new Error('That object cannot be put in water.');
+  let next = g;
+  let water = waterToUse(next, objId);
+  if (!water) {
+    const made = addNode(next, registry, WATER_TYPE, { x: obj.x - 300, y: obj.y + 200 }, {});
+    next = made.graph;
+    water = made.node;
+  }
+  return dropIntoWater(next, registry, objId, water.id);
+}

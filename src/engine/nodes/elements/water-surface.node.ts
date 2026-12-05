@@ -32,7 +32,7 @@ export default defineNode({
       'Add it. You already see an animated ocean under a sky.',
       'Pick a Look: Ocean, Calm lake, Stormy sea, Swimming pool or Tropical lagoon. Choose Custom to set the colors and wave shape yourself.',
       'Use Wave height, Wind direction and Wave speed to taste. Turn off Sky behind to lay the water over other pictures.',
-      'To drop things in: add a 3D Object, then tick it under Things in the water. It falls, splashes, sinks a little and floats, rocking with the waves. This wires Physics and a Stack for you.',
+      'To drop things in: select a 3D Object and press Put in water in its Water section (or tick it under Things in the water here). It falls, splashes, sinks a little and floats, rocking with the waves. This wires Physics and a Stack for you.',
     ],
     seeAlso: ['object-3d', 'physics', 'camera'],
   },
