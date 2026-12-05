@@ -4,12 +4,13 @@
 // `base: './'` build, ES module workers, AudioWorklets and `import.meta` URLs behave exactly as on the web.
 // Everything runs offline; there is no server. Security: sandboxed renderer, context isolation, no Node in the page,
 // no preload script, strict navigation and permission policies.
-import { app, BrowserWindow, Menu, net, protocol, screen, session, shell, dialog, clipboard } from 'electron';
+import { app, BrowserWindow, Menu, net, protocol, screen, session, shell, dialog, clipboard, desktopCapturer } from 'electron';
 import { readFileSync, writeFileSync, mkdirSync, statSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createBackupMirror, MAX_BODY as BACKUP_MAX_BODY } from './backups.mjs';
+import { createPending, loopbackFor, toSourceList, validChoice } from './capture.mjs';
 import { UNRESPONSIVE_DIALOG, onChildGone, onRendererGone, withSafeParam } from './crash.mjs';
 import { canSelfUpdate, initialState } from './updater-support.mjs';
 
@@ -167,8 +168,41 @@ async function handleInternal(request, rel, url) {
   if (rel === '/__rsmps/splat-train' || rel.startsWith('/__rsmps/splat-train/')) return handleSplatTrain(request, rel, url);
   if (rel === '/__rsmps/camera-track' || rel.startsWith('/__rsmps/camera-track/')) return handleCameraTrack(request, rel, url);
   if (rel === '/__rsmps/live' || rel.startsWith('/__rsmps/live/')) return handleLive(request, rel, url);
+  if (rel === '/__rsmps/capture/sources' || rel === '/__rsmps/capture/choose') return handleCapture(request, rel);
   if (rel === '/__rsmps/hap-convert' || rel.startsWith('/__rsmps/hap-convert/')) return handleHapConvert(request, rel, url);
   return new Response('Not found', { status: 404 });
+}
+
+// ---- Screen Capture (desktop/capture.mjs) -----------------------------------------------------------------------------------
+
+const capturePending = createPending();
+
+/**
+ * GET capture/sources: the screens and windows (with a small picture each) for the in-app picker; RSMPS's own window is flagged `self`.
+ * POST capture/choose {id, audio}: remembers the choice for the one `getDisplayMedia` call that follows (see installSessionPolicies).
+ */
+async function handleCapture(request, rel) {
+  if (rel === '/__rsmps/capture/sources') {
+    if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 });
+    try {
+      const raw = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 320, height: 180 }, fetchWindowIcons: false });
+      const selfId = win && !win.isDestroyed() ? win.getMediaSourceId() : '';
+      return json({ sources: toSourceList(raw, selfId), soundSupported: process.platform === 'win32' });
+    } catch (err) {
+      return json({ error: String(err?.message ?? err) }, 500); // e.g. macOS screen-recording permission not given
+    }
+  }
+  if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+  let body = null;
+  try {
+    body = await request.json();
+  } catch {
+    /* refused below */
+  }
+  const choice = validChoice(body);
+  if (!choice) return json({ error: 'Not a screen or window.' }, 400);
+  capturePending.set(choice);
+  return json({ ok: true });
 }
 
 // ---- self-update (desktop/updater.mjs): installed Windows app and Linux AppImage only ---------------------------------------
@@ -584,7 +618,7 @@ function openExternalSafe(raw) {
 
 function installSessionPolicies(ses) {
   // Camera + microphone ("media") and MIDI for the app's own origin only. Everything else is denied.
-  const allowed = new Set(['media', 'midi']);
+  const allowed = new Set(['media', 'midi', 'display-capture']);
   ses.setPermissionRequestHandler((wc, permission, callback, details) => {
     let origin = '';
     try {
@@ -596,6 +630,37 @@ function installSessionPolicies(ses) {
   });
   ses.setPermissionCheckHandler((_wc, permission, requestingOrigin) => allowed.has(permission) && requestingOrigin === appOrigin);
   ses.setDevicePermissionHandler(() => false);
+  // Screen Capture: getDisplayMedia is answered with the one source the page chose in its own picker (capture/choose), and only
+  // for the app's main window. With no choice pending the request is refused, so nothing can start a capture silently.
+  ses.setDisplayMediaRequestHandler(
+    (request, callback) => {
+      void (async () => {
+        const refuse = () => {
+          try {
+            callback({});
+          } catch {
+            /* already answered */
+          }
+        };
+        try {
+          const main = win && !win.isDestroyed() ? win.webContents.mainFrame : null;
+          const fromApp = !!main && !!request.frame && request.frame.processId === main.processId && request.frame.routingId === main.routingId && request.securityOrigin === appOrigin;
+          const choice = capturePending.take(); // taken (and so used up) even when refused
+          if (!fromApp || !choice) return refuse();
+          // the chosen source as the system lists it; RSMPS's own window is not always listed, so its id alone (the form Electron accepts) is used then
+          const all = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 0, height: 0 }, fetchWindowIcons: false });
+          const ownId = win && !win.isDestroyed() ? win.getMediaSourceId() : '';
+          const source = all.find((s) => s.id === choice.id) ?? (choice.id === ownId ? { id: ownId, name: 'RSMPS' } : null);
+          if (!source) return refuse();
+          const loopback = loopbackFor(process.platform, choice.audio && request.audioRequested);
+          callback(loopback ? { video: source, audio: loopback } : { video: source });
+        } catch {
+          refuse();
+        }
+      })();
+    },
+    { useSystemPicker: false },
+  );
 }
 
 // The renderer's own WebSocket to the phone server (wss://127.0.0.1:<port>) uses a self-signed certificate. Trust exactly
