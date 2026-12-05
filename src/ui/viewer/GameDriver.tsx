@@ -1,17 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { clearGameControls, combineControls, controlsFromKeys, controlsFromPad, controlsFromStick, setGameControls, type GameControls } from '../../io/game-input';
+import { controlsFromStick } from '../../io/game-input';
+import { GameKeys } from '../../io/game-keys';
 import { isGameTab } from '../store/editor';
 import { useApp, useEd } from '../store/context';
 import { stopGame, useGamePlaying, useGameProject } from '../store/game';
 import '../transport/game.css';
 
 const STICK_RADIUS = 56;
-const KEY_ALIASES: Record<string, string> = { ' ': 'space', spacebar: 'space' };
-const keyName = (e: KeyboardEvent): string => {
-  const k = e.key.toLowerCase();
-  return KEY_ALIASES[k] ?? k;
-};
-const GAME_KEYS = new Set(['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd', 'space', 'enter', 'shift', 'x', 'z', 'c']);
 const coarse = (): boolean => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
 /**
@@ -34,75 +29,32 @@ export function GameDriver() {
 function Playing() {
   const { io } = useApp();
   const [touch] = useState(coarse);
-  const held = useRef(new Set<string>());
-  const stick = useRef<Partial<GameControls>>({});
-  const buttons = useRef({ a: 0, b: 0, c: 0 });
   const [thumb, setThumb] = useState({ x: 0, y: 0 });
   const [pressed, setPressed] = useState({ a: false, b: false, c: false });
 
+  const keys = useRef<GameKeys | null>(null);
   useEffect(() => {
-    const typing = (e: KeyboardEvent): boolean => {
-      const t = e.target as HTMLElement | null;
-      return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
-    };
-    const down = (e: KeyboardEvent) => {
-      if (typing(e)) return;
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        stopGame(io);
-        return;
-      }
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const k = keyName(e);
-      if (!GAME_KEYS.has(k)) return;
-      held.current.add(k);
-      e.preventDefault();
-      e.stopImmediatePropagation(); // Space must not toggle the timeline, arrows must not step frames
-    };
-    const up = (e: KeyboardEvent) => held.current.delete(keyName(e));
-    const clear = () => {
-      held.current.clear();
-      stick.current = {};
-      buttons.current = { a: 0, b: 0, c: 0 };
-    };
-    window.addEventListener('keydown', down, true);
-    window.addEventListener('keyup', up, true);
-    window.addEventListener('blur', clear);
-    document.addEventListener('visibilitychange', clear);
-    let raf = 0;
-    const frame = () => {
-      raf = requestAnimationFrame(frame);
-      const pads = typeof navigator.getGamepads === 'function' ? navigator.getGamepads() : [];
-      const pad = Array.from(pads).find((p) => p && p.connected) ?? null;
-      setGameControls(combineControls([controlsFromKeys(held.current), controlsFromPad(pad), stick.current, buttons.current]));
-    };
-    raf = requestAnimationFrame(frame);
-    return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener('keydown', down, true);
-      window.removeEventListener('keyup', up, true);
-      window.removeEventListener('blur', clear);
-      document.removeEventListener('visibilitychange', clear);
-      clearGameControls();
-    };
+    const k = new GameKeys({ onEscape: () => stopGame(io) });
+    keys.current = k;
+    k.start();
+    return () => k.stop();
   }, [io]);
 
   const onStick = (e: React.PointerEvent<HTMLDivElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     const dx = e.clientX - (r.left + r.width / 2);
     const dy = e.clientY - (r.top + r.height / 2);
-    stick.current = controlsFromStick(dx, dy, STICK_RADIUS);
+    keys.current?.setStick(controlsFromStick(dx, dy, STICK_RADIUS));
     const m = Math.hypot(dx, dy);
     const k = m > STICK_RADIUS ? STICK_RADIUS / m : 1;
     setThumb({ x: dx * k, y: dy * k });
   };
   const release = () => {
-    stick.current = {};
+    keys.current?.setStick({});
     setThumb({ x: 0, y: 0 });
   };
   const hold = (name: 'a' | 'b' | 'c', on: boolean) => {
-    buttons.current[name] = on ? 1 : 0;
+    keys.current?.setButton(name, on);
     setPressed((p) => ({ ...p, [name]: on }));
   };
   const btn = (name: 'a' | 'b' | 'c') => (

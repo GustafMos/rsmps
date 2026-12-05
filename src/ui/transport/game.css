@@ -30,3 +30,4 @@
   .rs-game[data-touch="on"] .rs-game__btns { gap: var(--s-2); right: calc(var(--s-3) + env(safe-area-inset-right, 0px)); }
   .rs-game__btn { width: 58px; height: 58px; min-height: 58px; font-size: 19px; }
 }
+.rs-gbar__export { display: inline-flex; align-items: center; gap: var(--s-2); min-height: 44px; flex: none; }

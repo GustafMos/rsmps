@@ -7,6 +7,7 @@ import { phoneLink } from './vite-plugins/phone-link';
 import { crowdRelay } from './vite-plugins/crowd-relay';
 import { ortFiles } from './vite-plugins/ort-files';
 import { mediapipeFiles } from './vite-plugins/mediapipe-files';
+import { playManifest } from './vite-plugins/play-manifest';
 
 /**
  * RSMPS_LAN=1 (npm run dev:lan): enable the phone link (scan a QR code to use a phone as a camera). The app itself stays on
@@ -38,7 +39,7 @@ function stampServiceWorker(): PluginOption {
 }
 
 export default defineConfig(() => {
-  const plugins: PluginOption[] = [react(), phoneLink({ lan, https: ssl, tls: realCert, tailnetName: realCert ? process.env.RSMPS_TS_NAME : undefined }), crowdRelay(), ortFiles(__dirname), mediapipeFiles(__dirname), stampServiceWorker()];
+  const plugins: PluginOption[] = [react(), phoneLink({ lan, https: ssl, tls: realCert, tailnetName: realCert ? process.env.RSMPS_TS_NAME : undefined }), crowdRelay(), ortFiles(__dirname), mediapipeFiles(__dirname), stampServiceWorker(), playManifest()];
   return {
     base: './',
     plugins,
@@ -52,7 +53,7 @@ export default defineConfig(() => {
       target: 'es2022',
       sourcemap: true,
       rollupOptions: {
-        input: { main: resolve(__dirname, 'index.html'), phone: resolve(__dirname, 'phone.html'), crowd: resolve(__dirname, 'crowd.html') },
+        input: { main: resolve(__dirname, 'index.html'), phone: resolve(__dirname, 'phone.html'), crowd: resolve(__dirname, 'crowd.html'), play: resolve(__dirname, 'play.html') },
       },
     },
     server: {
