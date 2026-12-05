@@ -7,6 +7,7 @@ import { deformUniforms, type DeformFeat, type DeformP, deformFeatures } from '.
 import { materialKey, materialRasterData, materialRasterGroup, materialRasterLayout, materialRasterWgsl, MATERIAL_RASTER_BYTES } from './gen-material';
 import { cameraUniforms, FRAME_WGSL, groundUniforms, pivotedPos, RAY_WGSL, type GroundP } from './gen-3d';
 import { skyToDisplay } from './sky';
+import { renderLiquid } from './liquid/render';
 import type { CameraValue, Host, ImageValue, MaterialValue, ModelPart, NodeGpu, SkyValue, TimeInfo } from '../types';
 
 /**
@@ -1311,7 +1312,9 @@ export async function renderModelPartsFull(
   const device = gpu.device;
   const W = out.width;
   const H = out.height;
-  const parts = allParts.filter((q) => q.mesh.triangleCount > 0 && q.matrix.length === 16);
+  const parts = allParts.filter((q) => q.mesh.triangleCount > 0 && q.matrix.length === 16 && !q.liquid);
+  // liquids (a Liquid 3D's part) are drawn after the models, over them, by the liquid renderer (not in the light's view of a ground shadow)
+  const liquids = lightView ? [] : allParts.filter((q) => q.liquid && q.matrix.length === 16);
   const wantDepth = opts.wantDepth === true;
   const clearImage = (img: ImageValue) => {
     const enc = device.createCommandEncoder();
@@ -1319,7 +1322,7 @@ export async function renderModelPartsFull(
     device.queue.submit([enc.finish()]);
     return img;
   };
-  if (!parts.length) {
+  if (!parts.length && !liquids.length) {
     return { image: clearImage(out), depth: wantDepth ? clearImage(gpu.alloc(W, H, size.unit ?? 1, 'rgba16float')) : null };
   }
   if (W > device.limits.maxTextureDimension2D || H > device.limits.maxTextureDimension2D || W * H * 4 * 8 > MAX_MSAA_BYTES) {
@@ -1329,8 +1332,8 @@ export async function renderModelPartsFull(
   // joint bounding sphere of all parts
   const lo = [Infinity, Infinity, Infinity];
   const hi = [-Infinity, -Infinity, -Infinity];
-  for (const q of parts) {
-    const b = partBox(q);
+  for (const q of [...parts, ...liquids]) {
+    const b = q.liquid ? partBox({ ...q, mesh: { ...q.mesh, bounds: q.liquid.box } }) : partBox(q);
     for (let r = 0; r < 3; r++) {
       lo[r] = Math.min(lo[r], b.min[r]);
       hi[r] = Math.max(hi[r], b.max[r]);
@@ -1364,7 +1367,7 @@ export async function renderModelPartsFull(
   const light = [Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)];
 
   const pl = await getPipelines(device, gpu);
-  const dp = wantDepth ? await getDepthPipelines(device, pl) : null;
+  const dp = wantDepth || liquids.length ? await getDepthPipelines(device, pl) : null;
   // pipelines of every part's Material (one per material structure)
   const matPipes = await Promise.all(parts.map((q) => (q.material && !q.material.pictureOnly ? getMaterialPipelines(device, q.material, pl, !!sky) : null)));
   // textures of every material of every part (decoded once per file by the host)
@@ -1592,6 +1595,39 @@ export async function renderModelPartsFull(
   for (const b of temp) gpu.releaseScratch(b);
 
   let image = out;
+  if (liquids.length) {
+    // every liquid is laid over the picture so far and hidden where a model (or an earlier liquid) is nearer
+    let sceneDepth = depthOut!;
+    for (const q of liquids) {
+      const l = q.liquid!;
+      const box = l.box;
+      const r = renderLiquid(gpu, {
+        positions: l.positions,
+        spacing: l.spacing,
+        center: [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2],
+        offset: [q.matrix[12], q.matrix[13], q.matrix[14]],
+        camera: cam,
+        size: { width: W, height: H, unit: size.unit ?? 1 },
+        look: l.look,
+        light: light as [number, number, number],
+        env: null,
+        sky,
+        skyTop: [0.16, 0.4, 0.88],
+        skyHorizon: [0.92, 0.96, 1],
+        wantDepth: true,
+        scene: { image, depth: sceneDepth },
+      });
+      gpu.recycle(image);
+      gpu.recycle(sceneDepth);
+      image = r.image;
+      sceneDepth = r.depth!;
+    }
+    depthOut = sceneDepth;
+    if (!wantDepth) {
+      gpu.recycle(depthOut);
+      depthOut = null;
+    }
+  }
   if (p.groundShadow === true && !lightView) {
     const bottom = lo[1];
     image = await addGroundShadow(ctx, p, { width: W, height: H, unit: size.unit }, image, cam, { bottom, center: centerW, radius: radiusW, light }, async (lightCam, side) => (await renderModelPartsFull(ctx, { ...p, groundShadow: false }, { width: side, height: side, unit: 1 }, lightCam, parts, { lightView: true })).image, null);

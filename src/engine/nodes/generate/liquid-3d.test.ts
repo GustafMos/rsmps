@@ -127,9 +127,10 @@ describe('liquid-3d picture', () => {
 
   it('a wired camera changes the picture', async () => {
     const t = await H();
-    const a = (await t.run('liquid-3d', {}, {}, { project: proj, seconds: 1.5 })).image;
-    const b = (await t.run('liquid-3d', {}, { camera: { node: 'camera', params: { elevation: 60, distance: 8 } } }, { project: proj, seconds: 1.5 })).image;
-    expect(await t.diff(a as never, b as never)).toBeGreaterThan(2);
+    // read the first picture before the second run: a run may reuse the texture of the one before it
+    const a = Uint8ClampedArray.from((await t.pixels((await t.run('liquid-3d', {}, {}, { project: proj, seconds: 1.5 })).image as never)).data);
+    const b = (await t.pixels((await t.run('liquid-3d', {}, { camera: { node: 'camera', params: { elevation: 60, distance: 8 } } }, { project: proj, seconds: 1.5 })).image as never)).data;
+    expect(a.reduce((n, v, i) => n + Math.abs(v - b[i]), 0)).toBeGreaterThan(2000);
   });
 
   it('the depth output is where the liquid is, as distance along the ray', async () => {

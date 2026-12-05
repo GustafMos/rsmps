@@ -27,3 +27,16 @@ export function modelPart(mesh: ParsedModel, p: ModelPartParams, time: Pick<Time
 
 /** A 3D Model wire value (no parts = nothing to draw). */
 export const modelValue = (parts: ModelPart[]): ModelValue => ({ kind: 'model', parts });
+
+/** A mesh with no triangles: what a part that carries something else (a liquid) holds in `mesh`. */
+export function emptyMesh(): ParsedModel {
+  return {
+    positions: new Float32Array(0), normals: new Float32Array(0), uvs: new Float32Array(0), colors: new Uint8Array(0), indices: new Uint32Array(0),
+    groups: [], materials: [], bounds: { min: [0, 0, 0], max: [0, 0, 0] }, vertexCount: 0, triangleCount: 0, hasUVs: false, hasColors: false, notes: [],
+  };
+}
+
+/** A part that is a liquid (see `ModelPart.liquid`), placed by a move. */
+export function liquidPart(liquid: NonNullable<ModelPart['liquid']>, move: [number, number, number]): ModelPart {
+  return { mesh: emptyMesh(), matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, move[0], move[1], move[2], 1], liquid };
+}
