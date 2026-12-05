@@ -32,8 +32,8 @@ export default defineNode({
   previewOutput: 'preview',
   defaultPins: ['amount', 'width', 'depth'],
   params: {
-    amount: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Amount of rivers', hint: 'Low: a few big rivers. High: many small streams as well.' },
-    width: { type: 'number', default: 0.4, min: 0, max: 1, step: 0.01, label: 'River width', hint: 'How wide the rivers are. The biggest rivers are wider than the small streams.' },
+    amount: { type: 'number', default: 0.42, min: 0, max: 1, step: 0.01, label: 'Amount of rivers', hint: 'Low: one or two big rivers. High: many streams feeding them.' },
+    width: { type: 'number', default: 0.65, min: 0, max: 1, step: 0.01, label: 'River width', hint: 'How wide the rivers are. The biggest rivers are wider than the small streams.' },
     depth: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Depth', hint: 'How deep the river beds are cut. 0 = the land is not changed.' },
     meander: { type: 'number', default: 0.3, min: 0, max: 1, step: 0.01, label: 'Meander', hint: 'How much the rivers wind on flat ground. 0 = straight down the steepest way.' },
     seed: { type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', hint: 'Another number gives a different winding of the rivers.' },
@@ -43,9 +43,9 @@ export default defineNode({
     const p = ctx.params;
     const src = ctx.in.terrain;
     const amount = p.amount as number;
-    const lines = riverLines(ctx.gpu, src, { threshold: 1500 * Math.pow(30 / 1500, amount), meander: p.meander as number, seed: p.seed as number });
-    const widthCells = 1.5 + 6.5 * (p.width as number);
-    const reach = Math.min(14, Math.ceil(widthCells * 1.5) + 1);
+    const lines = riverLines(ctx.gpu, src, { threshold: 9000 * Math.pow(150 / 9000, amount), meander: p.meander as number, seed: p.seed as number });
+    const widthCells = 1.5 + 5.5 * (p.width as number);
+    const reach = Math.min(16, Math.ceil(widthCells * 1.6) + 1);
     const field = ctx.gpu.pass({
       label: 'terrain-rivers-field',
       size: { width: src.size, height: src.size, unit: 1 },
@@ -69,19 +69,37 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       let hw = u.hw * (0.35 + 0.65 * s);
       water = max(water, 1.0 - smoothstep(hw * 0.6, hw, d));
       wet = max(wet, (1.0 - smoothstep(hw, hw * 3.0, d)) * (0.5 + 0.5 * s));
-      carve = max(carve, (0.3 + 0.7 * s) * (1.0 - smoothstep(0.0, hw * 2.2, d)));
+      // a wide smooth valley: depth and width both grow with the river size (s is a log of the flow)
+      let vw = hw * 2.6;
+      let t = clamp(1.0 - d / vw, 0.0, 1.0);
+      carve = max(carve, (0.25 + 0.75 * s * s) * t * t * (3.0 - 2.0 * t));
     }
   }
   return vec4f(water, wet, carve, 1.0);
 }`,
     });
-    const depth = 0.12 * (p.depth as number);
+    const depth = 0.16 * (p.depth as number);
+    // soft banks: the carve is blurred (a round kernel a few cells wide) before it is cut
+    const blur = Math.max(1, Math.round(widthCells * 0.8 * (src.size / lines.size)));
     const terrain = depth <= 0 ? src : terrainPass(ctx, {
       label: 'terrain-rivers-carve',
       size: src.size,
       textures: { src: terrainTex(src), field: { texture: field.texture } },
-      uniforms: { depth },
-      wgsl: 'fn height(uv: vec2f, px: vec2f) -> f32 { return textureSampleLevel(src, smp, uv, 0.0).r - u.depth * textureSampleLevel(field, smp, uv, 0.0).b; }',
+      uniforms: { depth, rad: blur },
+      wgsl: /* wgsl */ `
+fn height(uv: vec2f, px: vec2f) -> f32 {
+  let dim = vec2f(textureDimensions(field));
+  var sum = 0.0; var wsum = 0.0;
+  for (var j = -3; j <= 3; j++) {
+    for (var i = -3; i <= 3; i++) {
+      let o = vec2f(f32(i), f32(j)) / 3.0;
+      let w = exp(-dot(o, o) * 2.0);
+      sum += w * textureSampleLevel(field, smp, uv + o * u.rad / dim, 0.0).b;
+      wsum += w;
+    }
+  }
+  return textureSampleLevel(src, smp, uv, 0.0).r - u.depth * sum / wsum;
+}`,
     });
     const out: Record<string, unknown> = { terrain };
     if (ctx.wants('preview')) out.preview = terrainPreview(ctx, terrain);
