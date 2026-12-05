@@ -50,9 +50,3 @@ fn edgeSample(tex: texture_2d<f32>, s: vec2f, mode: i32, linear: bool) -> vec4f 
   return edgeNearest(tex, s, mode);
 }
 `;
-
-/** Straight sRGB colour → premultiplied components for a uniform. */
-export function premulColor(c: readonly number[]): [number, number, number, number] {
-  const a = c[3] ?? 1;
-  return [c[0] * a, c[1] * a, c[2] * a, a];
-}

@@ -136,11 +136,6 @@ export interface WavefrontOptions {
   snap: number;
 }
 
-export function wavefrontWaves(width: number, height: number, algorithm: string): number {
-  const kernel = DIFFUSION_KERNELS[algorithm] ?? DIFFUSION_KERNELS['floyd-steinberg'];
-  return width + wavefrontSkew(kernel) * (height - 1);
-}
-
 export function diffuseWavefront(gpu: NodeGpu, src: ImageValue, palette: Rgb[], opts: WavefrontOptions): ImageValue {
   const device = gpu.device;
   const n = palette.length;
