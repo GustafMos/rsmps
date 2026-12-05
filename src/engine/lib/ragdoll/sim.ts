@@ -16,6 +16,8 @@ type Rapier = typeof RapierNS;
 
 export const MAX_RAGDOLL_FRAMES = 6000;
 const SUBSTEPS = 2;
+const SPRING_FADE = 0.5;
+const MIN_MASS_SHARE = 0.04;
 const SLOT = 7; // px py pz qx qy qz qw
 
 export interface SimSettings {
@@ -45,19 +47,30 @@ export class RagdollSim {
   private inertia: number[] = [];
   private k: number;
   private dt: number;
+  /** Seconds simulated so far. */
+  private t = 0;
 
   constructor(private R: Rapier, private m: RagModel, private s: SimSettings) {
     const floppy = Math.min(1, Math.max(0, s.floppy));
     this.k = 1 - floppy;
-    this.world = new R.World({ x: 0, y: -s.gravity, z: 0 });
+    // Gravity is for a person about 1.7 tall; a character drawn 12 units tall (or 0.2) falls like a person that size would.
+    const ys = m.bodies.flatMap((b) => [b.a[1] + b.r, b.a[1] - b.r, b.b[1] + b.r, b.b[1] - b.r]);
+    const height = Math.max(...ys) - Math.min(...ys);
+    const sizeScale = Math.min(50, Math.max(0.05, height / 1.7));
+    this.world = new R.World({ x: 0, y: -s.gravity * sizeScale, z: 0 });
     this.dt = 1 / Math.max(1, s.fps) / SUBSTEPS;
     this.world.timestep = this.dt;
     this.world.integrationParameters.numSolverIterations = 10;
     this.world.integrationParameters.numInternalPgsIterations = 2;
     const FLOOR_BIT = 1 << 15;
     const allBits = m.bodies.reduce((a, b) => a | b.bit, 0);
+    // Hands and feet weigh almost nothing next to the arm or leg they hang from; a joint solver with such a mass ratio lets them
+    // snap and whip, so every piece weighs at least a small share of the whole.
+    const vol = (b: RagModel['bodies'][number]) => Math.PI * b.r * b.r * (2 * b.half + (4 / 3) * b.r);
+    const totalVol = m.bodies.reduce((a, b) => a + vol(b), 0);
     for (let i = 0; i < m.bodies.length; i++) {
       const b = m.bodies[i];
+      const density = Math.max(1, (MIN_MASS_SHARE * totalVol) / vol(b));
       const desc = R.RigidBodyDesc.dynamic()
         .setTranslation(b.centre[0], b.centre[1], b.centre[2])
         .setRotation({ x: b.q[0], y: b.q[1], z: b.q[2], w: b.q[3] })
@@ -65,11 +78,11 @@ export class RagdollSim {
         .setAngvel({ x: b.angvel[0], y: b.angvel[1], z: b.angvel[2] })
         .setCcdEnabled(true)
         .setLinearDamping(0.05)
-        .setAngularDamping(0.4 + 1.6 * this.k);
+        .setAngularDamping(1.5 + 1.6 * this.k);
       const body = this.world.createRigidBody(desc);
       const filter = (m.floorY === null ? 0 : FLOOR_BIT) | m.collide[i];
       const cd = R.ColliderDesc.capsule(Math.max(1e-4, b.half), b.r)
-        .setDensity(1)
+        .setDensity(density)
         .setRestitution(s.bounce)
         .setFriction(s.friction)
         .setCollisionGroups((((b.bit << 16) | filter) >>> 0) as never);
@@ -136,9 +149,10 @@ export class RagdollSim {
     this.rb[p.body].applyImpulseAtPoint({ x: J[0], y: J[1], z: J[2] }, { x: p.at[0], y: p.at[1], z: p.at[2] }, true);
   }
 
+  /** The turn of the BONE the piece drives (not of the capsule, whose axes differ by the piece's K): rel0 and relRest are bone turns. */
   private quat(i: number): Quat {
     const r = this.rb[i].rotation();
-    return [r.x, r.y, r.z, r.w];
+    return qMul([r.x, r.y, r.z, r.w], this.m.bodies[i].K);
   }
 
   /** Springs toward the start pose and soft limits, as torques between the two pieces of every joint. */
@@ -152,22 +166,24 @@ export class RagdollSim {
       const Ieff = 1 / (1 / this.inertia[j.parent] + 1 / this.inertia[j.child]);
       let alpha: V3 = [0, 0, 0];
       // a spring toward the pose it started in
-      const w0 = 22 * this.k;
-      if (this.k > 0.001) {
+      // (it lets go over the first half second, so the body sags instead of holding its standing pose)
+      const fade = Math.max(0, 1 - this.t / SPRING_FADE);
+      const w0 = 22 * this.k * Math.sqrt(fade);
+      if (this.k > 0.001 && fade > 0.001) {
         const e = angleAxis(qMul(rel, qConj(j.rel0)));
         const axis = qRot(qp, e.axis);
         const spring = mul(axis, -w0 * w0 * e.angle);
         alpha = add(alpha, add(spring, mul(wrel, -2 * w0)));
       }
       // a bit of friction in every joint, however limp
-      alpha = add(alpha, mul(wrel, -1.2));
+      alpha = add(alpha, mul(wrel, -4));
       // a ball joint stops at its cone
       if (!j.hinge) {
         const e = angleAxis(qMul(rel, qConj(j.relRest)));
         const lim = Math.max(j.cone, angleAxis(qMul(j.rel0, qConj(j.relRest))).angle + 0.2);
         if (e.angle > lim) {
           const axis = qRot(qp, e.axis);
-          const wl = 50;
+          const wl = 18;
           const out = Math.max(0, dot(wrel, axis));
           alpha = add(alpha, add(mul(axis, -wl * wl * (e.angle - lim)), mul(axis, -2 * wl * out)));
         }
@@ -198,6 +214,7 @@ export class RagdollSim {
       for (let s = 0; s < SUBSTEPS; s++) {
         this.applyJointTorques();
         this.world.step();
+        this.t += this.dt;
       }
       this.record();
     }

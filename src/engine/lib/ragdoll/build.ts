@@ -347,6 +347,8 @@ export function buildRagdoll(a: BuildArgs): RagModel | null {
   for (let i = 0; i < bodies.length; i++)
     for (let k = i + 1; k < bodies.length; k++) {
       if (jointed.has(`${i}-${k}`) || jointed.has(`${k}-${i}`)) continue;
+      // hands are tiny and light: touching the body would only spin them, so they meet the floor and nothing else
+      if (bodies[i].id.endsWith('Hand') || bodies[k].id.endsWith('Hand')) continue;
       const gap = segDist(bodies[i].a, bodies[i].b, bodies[k].a, bodies[k].b) - bodies[i].r - bodies[k].r;
       if (gap < 0) continue;
       collide[i] |= bodies[k].bit;
