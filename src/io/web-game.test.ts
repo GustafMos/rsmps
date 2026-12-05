@@ -10,7 +10,7 @@ import { loadGame } from '../play/runtime';
 import { EvalGate } from './gate';
 import { Library } from './library';
 import { PlayerImpl } from './player';
-import { fetchRuntime, gameOutputId, packGame, parseGameFile, zipGame, type AssetSource } from './web-game';
+import { fetchRuntime, gameOutputId, packGame, parseGameFile, publicFilesFor, webGameLiveNodes, zipGame, type AssetSource } from './web-game';
 import { burrowGraph, swarmNightGraph } from './templates';
 
 const registry = new Registry();
@@ -58,7 +58,7 @@ describe('web game packing', () => {
 
   it('the zip has index.html, game.json and media at relative paths, and game.json reads back', async () => {
     const packed = await packGame(withMedia(['a1']), registry, lib({ a1: { name: 'k.png', data: bytes(5, 6) } }), 'Kart');
-    const zip = zipGame(packed.game, packed.media, { 'index.html': new TextEncoder().encode('<html></html>'), 'assets/play.js': bytes(1) });
+    const zip = new Uint8Array(await (await zipGame(packed.game, packed.media, { 'index.html': new TextEncoder().encode('<html></html>'), 'assets/play.js': bytes(1) })).arrayBuffer());
     const files = unzipSync(zip);
     expect(Object.keys(files).sort()).toEqual(['assets/play.js', 'game.json', 'index.html', 'media/a1.png']);
     expect(Object.keys(files).every((f) => !f.startsWith('/') && !f.includes('..'))).toBe(true);
@@ -66,6 +66,34 @@ describe('web game packing', () => {
     expect(back.title).toBe('Kart');
     expect(back.output).toBe(packed.game.output);
     expect(back.graph.nodes.length).toBe(packed.game.graph.nodes.length);
+  });
+
+  it('lists the public files the graph needs: a built-in sky, the animation library, the font', () => {
+    const g = burrowGraph();
+    expect(publicFilesFor(g)).toEqual(['fonts/PixeloidSans-Bold.ttf']);
+    g.nodes.push({ id: 's1', type: 'sky', params: { sky: 'sunset' }, position: { x: 0, y: 0 } } as never, { id: 'w1', type: 'walk-run', params: {}, position: { x: 0, y: 0 } } as never, { id: 'c1', type: 'camera-in', params: {}, position: { x: 0, y: 0 } } as never);
+    expect(publicFilesFor(g).sort()).toEqual(['animations/quaternius-ual.bin', 'animations/quaternius-ual.json', 'fonts/PixeloidSans-Bold.ttf', 'skies/venice_sunset_1k.hdr']);
+    expect(webGameLiveNodes(g, registry)).toHaveLength(1);
+  });
+
+  it('game.json drops the editor-only media bins and MIDI bindings', async () => {
+    const g = burrowGraph();
+    g.media = { bins: [], assign: {} };
+    g.midiMap = {} as never;
+    const packed = await packGame(g, registry, lib({}), 'x');
+    expect('media' in packed.game.graph).toBe(false);
+    expect('midiMap' in packed.game.graph).toBe(false);
+  });
+
+  it('fetchRuntime also fetches the extra public files, and tells offline from a missing manifest', async () => {
+    const served: Record<string, string> = { 'play-manifest.json': JSON.stringify({ entry: 'play.html', files: ['play.html'] }), 'play.html': '<html>', 'skies/a.hdr': 'h' };
+    const fake = (async (url: string) => {
+      const key = new URL(url).pathname.replace('/app/', '');
+      return key in served ? new Response(served[key]) : new Response('no', { status: 404 });
+    }) as unknown as typeof fetch;
+    expect(Object.keys(await fetchRuntime('http://x/app/', fake, ['skies/a.hdr'])).sort()).toEqual(['index.html', 'skies/a.hdr']);
+    const offline = (async () => { throw new TypeError('Failed to fetch'); }) as unknown as typeof fetch;
+    await expect(fetchRuntime('http://x/app/', offline)).rejects.toThrow(/online/);
   });
 
   it('fetchRuntime reads the manifest (play.html becomes index.html) and explains a dev copy plainly', async () => {
@@ -96,7 +124,7 @@ describe('web game runtime (headless)', () => {
   it('loads a packed game from its files and renders frame 0 of a template', async () => {
     const graph = swarmNightGraph();
     const packed = await packGame(graph, registry, lib({}), 'Swarm Night');
-    const files = unzipSync(zipGame(packed.game, packed.media, {}));
+    const files = unzipSync(new Uint8Array(await (await zipGame(packed.game, packed.media, {})).arrayBuffer()));
     const fetcher = (async (url: string) => {
       const path = new URL(url).pathname.replace(/^\/game\//, '');
       return files[path] ? new Response(files[path] as BlobPart) : new Response('no', { status: 404 });

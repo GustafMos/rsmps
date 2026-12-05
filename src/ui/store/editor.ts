@@ -2483,10 +2483,8 @@ export class Editor {
     try {
       const { zip, missing } = await buildWebGameZip(g, this.registry, this.io.library, title, document.baseURI);
       const file = `${title.trim().replace(/[^\w\- ]+/g, '').replace(/\s+/g, '-').toLowerCase() || 'game'}-web.zip`;
-      const bytes = new Uint8Array(zip.byteLength);
-      bytes.set(zip);
-      download(file, new Blob([bytes], { type: 'application/zip' }), 'application/zip');
-      const mb = (zip.byteLength / 1048576).toFixed(1);
+      download(file, zip, 'application/zip');
+      const mb = (zip.size / 1048576).toFixed(1);
       this.toast(missing.length ? `Web game saved (${mb} MB), but ${missing.length} picture or sound file${missing.length === 1 ? ' was' : 's were'} missing from Media and left out.` : `Web game saved (${mb} MB). Upload it to itch.io as an HTML5 game, or unzip it onto any web server.`, missing.length ? 'info' : 'ok');
       return null;
     } catch (err) {

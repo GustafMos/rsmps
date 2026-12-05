@@ -56,6 +56,13 @@ function wireTouch(): void {
     keys.setStick({});
     thumb.style.transform = '';
   };
+  // Losing focus clears the held keys (GameKeys); the on-screen pad must look released too.
+  const resetPad = () => {
+    release();
+    for (const b of Array.from(document.querySelectorAll<HTMLButtonElement>('#btns button'))) b.classList.remove('on');
+  };
+  window.addEventListener('blur', resetPad);
+  document.addEventListener('visibilitychange', resetPad);
   stick.addEventListener('pointerdown', (e) => { stick.setPointerCapture(e.pointerId); move(e); });
   stick.addEventListener('pointermove', (e) => { if (e.buttons || e.pointerType === 'touch') move(e); });
   stick.addEventListener('pointerup', release);
@@ -95,6 +102,7 @@ async function main(): Promise<void> {
   }
   wireTouch();
   try {
+    await document.fonts?.load("700 16px 'Pixeloid'").catch(() => undefined); // the Text node's own font, before the first picture
     rt = await startRuntime(canvas, location.href);
   } catch (err) {
     const m = err instanceof Error ? err.message : String(err);

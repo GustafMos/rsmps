@@ -9,6 +9,7 @@ import { KIND_SHORT, describeOutput, hasKind, kindOptions } from '../lib/outputI
 import { describeExportSound } from '../lib/exportSound';
 import { needsFfmpeg } from '../../io/export-codecs';
 import { loopsOf } from '../../io/util';
+import { webGameLiveNodes } from '../../io/web-game';
 import { ffmpegInstalled, useAddons } from './AddonsSection';
 import { Dialog } from './Dialog';
 
@@ -39,6 +40,7 @@ export function ExportDialog() {
   const exportsVideo = pictureOuts.some((o) => o.params.kind === 'video') || (pictureOuts.some((o) => String(o.params.kind ?? 'auto') === 'auto') && (sound.kind !== 'none' || sound.unheard));
 
   const isGame = useEd((s) => isGameTab(s));
+  const liveNodes = isGame ? webGameLiveNodes(graph, io.registry) : [];
   const [webBusy, setWebBusy] = useState(false);
   const [webNote, setWebNote] = useState<string | null>(null);
   const exportWeb = async () => {
@@ -71,7 +73,8 @@ export function ExportDialog() {
       {isGame && (
         <div className="rs-dlg__sec">
           <span className="rs-caps">Web game</span>
-          <p className="rs-dlg__note">Packs this game into one .zip that anyone can play in a browser: upload it to itch.io as an HTML5 game, or put the unzipped folder on any web site. Only the pictures and sounds the game uses go in.</p>
+          <p className="rs-dlg__note">Packs this game into one .zip that anyone can play in a browser: upload it to itch.io as an HTML5 game, or put the unzipped folder on any web site. Only the pictures and sounds the game uses go in. Fonts installed on your own computer are not included.</p>
+          {liveNodes.length > 0 && <p className="rs-dlg__note" role="note">Heads up: {liveNodes.join(', ')} need a camera, microphone, web address or AI model, so they will not work in the exported game.</p>}
           <div className="rs-dlg__row">
             <button className="rs-btn rs-btn--primary" onClick={() => void exportWeb()} disabled={webBusy}>{webBusy ? 'Packing the game…' : 'Web game (.zip)'}</button>
           </div>

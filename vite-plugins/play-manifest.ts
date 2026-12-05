@@ -29,11 +29,14 @@ export function playManifest(entryName = "play"): PluginOption {
           byBase.set(base(f), [...(byBase.get(base(f)) ?? []), f]);
         const seen = new Set<string>([page.fileName]);
         const queue: string[] = [entry.fileName];
-        const scanText = (text: string) => {
-          for (const m of text.matchAll(
-            /[A-Za-z0-9_.-]+\.(?:js|mjs|css|wasm)/g,
-          )) {
-            for (const f of byBase.get(m[0]) ?? [])
+        // Only explicit file references count: `new URL("file", import.meta.url)` (workers, worklets, WebAssembly, `?url` files) and
+        // `url(file)` in a stylesheet. Chunk imports (static and dynamic) are followed through the bundle's own import lists.
+        const scanText = (text: string, css: boolean) => {
+          const re = css
+            ? /url\(\s*["']?([^"')\s]+)["']?\s*\)/g
+            : /new\s+URL\(\s*["'`]([^"'`]+)["'`]\s*,\s*import\.meta\.url/g;
+          for (const m of text.matchAll(re)) {
+            for (const f of byBase.get(base(m[1]!.split(/[?#]/)[0]!)) ?? [])
               if (f.startsWith("assets/") && !seen.has(f)) queue.push(f);
           }
         };
@@ -53,9 +56,9 @@ export function playManifest(entryName = "play"): PluginOption {
                 };
               }
             ).viteMetadata;
-            if (meta) queue.push(...meta.importedCss, ...meta.importedAssets);
-            scanText(item.code);
-          } else if (/\.(css|js)$/.test(f)) scanText(String(item.source));
+            if (meta) queue.push(...meta.importedCss); // other assets are followed only through an explicit `new URL(...)` in the code
+            scanText(item.code, false);
+          } else if (/\.css$/.test(f)) scanText(String(item.source), true);
         }
         const files = [...seen].filter(
           (f) => f in bundle && !f.endsWith(".map"),
