@@ -281,6 +281,10 @@ export const ROWS: Row[] = [
 
 /** Nodes that animate or read the clock but cannot or need not auto-loop here. */
 export const OUT_OF_SCOPE: Record<string, string> = {
+  'follow-path': 'its output is a Motion wire (a position and rotation), not a picture; progress = fract(start + whole laps x phase) (or an eased there-and-back on open paths), so it closes exactly: lib/path-follow.test.ts and nodes/curve/follow-path.test.ts compare frame 0 and the end of the loop',
+  'copies-path': 'needs a Path and a 3D Model wired in, which this table cannot give it; the copies slide by whole laps x phase (a lap = once round the path), so the loop closes exactly: nodes/curve/copies-path.test.ts compares the end of the loop with its start and with half way',
+  'text-path': 'needs a Path wired in and the app\'s font drawing; the text slides by whole laps x phase (on a line it goes there and back), so the loop closes exactly: lib/path-text.test.ts and nodes/curve/text-path.test.ts compare the start and the end of the loop',
+  'path-camera': 'its output is a Camera wire, not a picture; it uses the same progress maths as follow-path (whole laps x phase), nodes/curve/path-camera.test.ts compares the start and the end of the loop',
   'bumpy-3d': 'its output is a Solid (a scene description) and a picture of it drawn with the default look; the bumps turn a whole number of cycles per loop (wholeCycles x phase), the same maths as the old SDF Modify Displace, covered by nodes/sdf/sdf-scene.test.ts and nodes/shape3d/shape3d.test.ts',
   'transform-3d': 'its output is a Solid (a scene description) and a picture of it; Spin X/Y/Z are whole turns per loop (integer settings x phase), nodes/shape3d/shape3d.test.ts checks 90 degrees at a quarter loop and the identity at a full loop',
   'sdf-modify': 'its output is a scene description, not a picture, so loopCheck cannot measure it; Displace by noise turns a whole number of cycles per loop (wholeCycles x phase) and nodes/sdf/sdf-scene.test.ts renders frame 0, half a loop and frame N and compares them exactly',

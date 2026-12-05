@@ -15,7 +15,7 @@ import type { WaveParams } from './lib/water';
 /* Sockets and values                                                       */
 /* ----------------------------------------------------------------------- */
 
-export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'blocks' | 'crowd' | 'ragdoll' | 'sky';
+export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'blocks' | 'crowd' | 'ragdoll' | 'path' | 'sky';
 
 /**
  * A GPU image. RGBA8, sRGB-encoded, PREMULTIPLIED alpha, row 0 = top.
@@ -174,6 +174,19 @@ export interface ModelPart {
    * A node that changes `mesh` itself must not carry `lod` over (it would no longer match).
    */
   lod?: ParsedModel[];
+  /**
+   * A Liquid 3D's liquid, carried as particles (the part's `mesh` is empty: there are no triangles). The 3D Scene draws it with the liquid
+   * renderer, hidden behind models in front of it. `matrix` is its placement (only the move is used). Every other node ignores such a part.
+   */
+  liquid?: {
+    /** Particle centres, x y z interleaved, in the liquid's own space (never mutate). */
+    positions: Float32Array;
+    /** Particle spacing at rest. */
+    spacing: number;
+    look: import('./lib/liquid/render').LiquidLook;
+    /** Box the liquid lives in (model space), for framing a built-in camera. */
+    box: { min: [number, number, number]; max: [number, number, number] };
+  };
 }
 
 /** The shape of a posed character's body (see `ModelPart.body`). "Left" and "right" are the character's own. */
@@ -528,6 +541,24 @@ export interface MidiValue {
   bus: unknown;
 }
 
+/**
+ * A curve in space: what Draw Path makes and the 3D path nodes follow. `pts` are dense samples EVENLY SPACED BY ARC LENGTH, in scene units
+ * (so t 0..1 by distance is a plain index lookup: see lib/path.ts). A path drawn on the picture lies on the ground, 4 units across:
+ * x = (u - 0.5) * 4, y = 0, z = (v - 0.5) * 4 (u right, v down, both 0..1). See docs/ENGINE.md "Path wire".
+ */
+export interface PathValue {
+  kind: 'path';
+  /** Dense samples, evenly spaced by arc length, scene units. A closed path does not repeat its first sample at the end. */
+  pts: Vec3[];
+  closed: boolean;
+  /** Total length in scene units (a closed path includes the way back to the first sample). */
+  length: number;
+  /** The same samples in picture coordinates 0..1 (x right, y down). Present when the path was drawn on the picture. */
+  frame?: [number, number][];
+  /** Identity for caches, when the producer has one. */
+  key?: string;
+}
+
 export interface SocketValueMap {
   image: ImageValue;
   mask: MaskValue;
@@ -551,6 +582,7 @@ export interface SocketValueMap {
   blocks: BlocksValue;
   crowd: CrowdValue;
   ragdoll: RagdollValue;
+  path: PathValue;
   sky: SkyValue;
 }
 export type Value = SocketValueMap[SocketType];
@@ -817,6 +849,7 @@ export const CATEGORIES = {
   'audio-fx': { title: 'Audio Effects', color: '#20a39e' },
   synth: { title: 'Synth & MIDI', color: '#ff9f1c' },
   terrain: { title: 'Terrain', color: '#111111' },
+  curve: { title: 'Curves & Paths', color: '#7b6cff' },
   elements: { title: 'Fire, Smoke & Water', color: '#ff7849' },
   game: { title: 'Game', color: '#c8ff00' },
   environment: { title: 'Environment', color: '#5fae57' },

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { afterAll, describe, expect, it } from 'vitest';
-import { LiveError, createLiveService, explainFailure, liveArgs, liveTarget, parseProgress, redact } from './live.mjs';
+import { LiveError, createLiveService, explainFailure, liveArgs, teeEscape, verticalSize, noteDestination, liveTarget, parseProgress, redact } from './live.mjs';
 
 const KEY = 'live_123456789_AbCdEfGhIjKlMnOpQrStUv';
 
@@ -54,6 +54,75 @@ describe('FFmpeg arguments', () => {
     const hw = liveArgs({ ...base, encoder: 'h264_nvenc', fps: 60 }).join(' ');
     expect(hw).toContain('-c:v h264_nvenc -g 120');
     expect(hw).not.toContain('x264-params');
+  });
+});
+
+describe('several places', () => {
+  const base = { width: 1280, height: 720, fps: 30, videoKbps: 4500, audioKbps: 160, hasAudio: true, encoder: 'libx264' };
+  it('one place is a plain FLV output; two of the same shape share one encode through tee', () => {
+    const one = liveArgs({ ...base, targets: [{ url: 'rtmp://h/a/k', shape: 'same' }] });
+    expect(one.slice(-3)).toEqual(['-f', 'flv', 'rtmp://h/a/k']);
+    expect(one).not.toContain('-filter_complex');
+    const two = liveArgs({ ...base, targets: [{ url: 'rtmp://h/a/k1', shape: 'same' }, { url: 'rtmp://g/b/k2', shape: 'same' }] });
+    expect(two.filter((x) => x === '-c:v')).toHaveLength(1);
+    expect(two.slice(-3)).toEqual(['-f', 'tee', '[f=flv:onfail=ignore]rtmp\\://h/a/k1|[f=flv:onfail=ignore]rtmp\\://g/b/k2'.replace(/\\:/g, ':')]);
+  });
+  it('same + vertical = two encodes: the fitted picture and a 9:16 cut of the middle', () => {
+    const a = liveArgs({ ...base, targets: [{ url: 'rtmp://h/a/k1', shape: 'same' }, { url: 'rtmp://t/x/k2', shape: 'vertical' }, { url: 'rtmp://t2/x/k3', shape: 'vertical' }] });
+    const text = a.join(' ');
+    expect(a).toContain('-filter_complex');
+    expect(text).toContain('split=2[s0][s1]');
+    expect(text).toContain('[s0]scale=1280:720:force_original_aspect_ratio=decrease');
+    expect(text).toMatch(/\[s1\]crop='min\(iw,trunc\(ih\*9\/16\/2\)\*2\)':ih,scale=720:1280/);
+    expect(a.filter((x) => x === '-c:v')).toHaveLength(2);
+    expect(a.filter((x) => x === '-b:v')).toHaveLength(2);
+    expect(text).toContain('-map [o0] -map 0:a:0');
+    expect(text).toContain('-f flv rtmp://h/a/k1');
+    expect(text).toContain('-f tee [f=flv:onfail=ignore]rtmp://t/x/k2|[f=flv:onfail=ignore]rtmp://t2/x/k3');
+    expect(liveArgs({ ...base, targets: [{ url: 'rtmp://t/x/k', shape: 'vertical' }] }).join(' ')).toContain('[0:v:0]fps=30[s0];[s0]crop=');
+  });
+  it('vertical sizes follow the height and stop at 1080 x 1920', () => {
+    expect(verticalSize(1280, 720)).toEqual({ width: 720, height: 1280 });
+    expect(verticalSize(1920, 1080)).toEqual({ width: 1080, height: 1920 });
+    expect(verticalSize(3840, 2160)).toEqual({ width: 1080, height: 1920 });
+    expect(verticalSize(720, 1280)).toEqual({ width: 720, height: 1280 });
+  });
+  it('tee escaping: | [ ] quotes, backslashes and spaces cannot break out of the address', () => {
+    expect(teeEscape("rtmp://h/a/k|[f=x]evil")).toBe('rtmp://h/a/k\\|\\[f=x\\]evil');
+    expect(teeEscape("a'b\\c d")).toBe("a\\'b\\\\c\\ d");
+    const a = liveArgs({ ...base, targets: [{ url: 'rtmp://h/a/k|x', shape: 'same' }, { url: 'rtmp://g/b/k2', shape: 'same' }] });
+    expect(a.at(-1)).toBe('[f=flv:onfail=ignore]rtmp://h/a/k\\|x|[f=flv:onfail=ignore]rtmp://g/b/k2');
+  });
+  it('TikTok takes an address and a key like a custom one; keys are hidden everywhere', async () => {
+    expect(liveTarget({ service: 'tiktok', url: 'rtmps://push.tiktok.example:443/game/', key: 'tiktokkey99' }).url).toBe('rtmps://push.tiktok.example:443/game/tiktokkey99');
+    expect(() => liveTarget({ service: 'tiktok', key: 'tiktokkey99' })).toThrow(/rtmp/);
+    const { service, procs, calls } = svc();
+    const r = await service.start({ ...START, service: undefined, key: undefined, destinations: [{ service: 'twitch', key: KEY, shape: 'same' }, { service: 'tiktok', url: 'rtmps://push.tiktok.example:443/game/', key: 'tiktokkey99', shape: 'vertical' }] });
+    expect(calls[0].args.join(' ')).toContain('tiktokkey99'); // FFmpeg gets it
+    procs[0].stderr.write(`[tee @ 0x1] Slave '[f=flv:onfail=ignore]rtmps://push.tiktok.example:443/game/tiktokkey99': error opening: Connection refused\n[tee @ 0x1] Slave muxer #0 failed: Connection refused, continuing with 0/1 slaves.\n`);
+    await new Promise((res) => setTimeout(res, 10));
+    const st = service.status();
+    expect(st.current.destinations).toEqual([{ label: 'Twitch', ok: true, error: null }, { label: 'TikTok', ok: false, error: 'could not connect' }]);
+    expect(JSON.stringify(st)).not.toContain('tiktokkey99');
+    expect(JSON.stringify(st)).not.toContain(KEY);
+    await service.stop(r.id);
+  });
+  it('a failing place is named while the others carry on; when none is left the stream ends with the reasons', async () => {
+    const { service, procs } = svc();
+    await service.start({ ...START, destinations: [{ service: 'twitch', key: KEY }, { service: 'youtube', key: 'ytkeyyyykeyyy' }] });
+    procs[0].stderr.write(`[tee @ 0x1] Slave '[f=flv:onfail=ignore]rtmps://live.twitch.tv:443/app/${KEY}': error opening: Server error\n`);
+    await new Promise((res) => setTimeout(res, 10));
+    expect(service.status().current.destinations.map((d) => d.ok)).toEqual([false, true]);
+    expect(service.status().current.destinations[0].error).toMatch(/key/);
+    procs[0].stderr.write(`[tee @ 0x1] Slave '[f=flv:onfail=ignore]rtmps://a.rtmps.youtube.com:443/live2/ytkeyyyykeyyy': error opening: Connection refused\n`);
+    await new Promise((res) => setTimeout(res, 10));
+    expect(service.status().current).toBeNull();
+    expect(service.status().last.error).toMatch(/None of the places.*Twitch.*YouTube/);
+    expect(JSON.stringify(service.status())).not.toContain('ytkeyyyykeyyy');
+  });
+  it('at most four places', async () => {
+    const { service } = svc();
+    await expect(service.start({ ...START, destinations: Array.from({ length: 5 }, () => ({ service: 'twitch', key: KEY })) })).rejects.toThrow(/Up to 4/);
   });
 });
 

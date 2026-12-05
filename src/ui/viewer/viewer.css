@@ -70,7 +70,9 @@
 
 .rs-pts { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
 .rs-pts__svg { position: absolute; pointer-events: auto; overflow: visible; }
-.rs-pts__hint { left: 50%; bottom: var(--s-3); transform: translateX(-50%); color: var(--yellow); border-color: var(--yellow); background: #2a2208; }
+.rs-pts__tools { position: absolute; right: var(--s-2); top: var(--s-2); display: flex; gap: var(--s-2); pointer-events: auto; }
+.rs-pts__tools .rs-btn { background: var(--bg-2); border: 1px solid var(--line-strong); min-height: 32px; }
+.rs-pts__hint { max-width: calc(100% - 2 * var(--s-3)); white-space: normal; text-align: center; left: 50%; bottom: var(--s-3); transform: translateX(-50%); color: var(--yellow); border-color: var(--yellow); background: #2a2208; }
 
 .rs-viewer { container-type: inline-size; }
 

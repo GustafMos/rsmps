@@ -65,3 +65,6 @@
 .rs-objar__note { grid-column: 1 / -1; font-size: var(--fs-xs); color: var(--text-dim); text-align: left; justify-self: start !important; }
 .rs-objar__switch { background: none; border: 0; padding: 0 0 var(--s-1); cursor: pointer; text-decoration: underline; min-height: 28px; font: inherit; font-size: var(--fs-xs); color: var(--accent); }
 .rs-objar__pick { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm, 13px); } .rs-objar__pick select { flex: 1; min-height: var(--touch, 44px); background: var(--bg-1); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 4px 6px; }
+
+.rs-objphys__seg--grid { display: grid; grid-template-columns: 1fr 1fr; }
+.rs-objphys__seg--grid .rs-btn { border-radius: 0; }

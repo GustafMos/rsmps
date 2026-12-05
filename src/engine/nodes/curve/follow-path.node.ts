@@ -1,0 +1,58 @@
+import { defineNode } from '../../define';
+import { pathDirection, pathProgress, poseOnPath, type OpenMode } from '../../lib/path-follow';
+import type { MotionValue, PathValue } from '../../types';
+
+/** Rides a Path: gives where something is on it (and which way it faces) as one Motion wire for a 3D Object or 3D Character. */
+export default defineNode({
+  id: 'follow-path',
+  title: 'Follow Path',
+  category: 'curve',
+  description: 'Makes a 3D object travel along a Path and turn to face the way it is going. Wire a Path in, then wire the Motion out into a 3D Object or 3D Character.',
+  keywords: ['path', 'follow', 'along', 'track', 'rail', 'orbit', 'motion path', 'curve', 'spline', 'move along', 'trajectory', 'loop', 'lap', 'patrol', 'fly', 'ride'],
+  guide: {
+    does: 'Moves something along a Path, over and over, and turns it to face where it is heading. The result is a Motion wire.',
+    steps: [
+      'Wire a Path into Path (from Draw Path or 3D Path).',
+      'Wire the Motion output into the Motion socket of a 3D Object or 3D Character. It now rides the path.',
+      'Laps is how many times it goes round per loop. Turn off Face forward to keep it upright and not turning.',
+      'On a path with two ends it goes there and back (or choose "Once"). "Starts at" slides where on the path it begins.',
+    ],
+    seeAlso: ['path-3d', 'draw-path', 'path-camera'],
+  },
+  inputs: { path: { type: 'path', label: 'Path', required: true } },
+  outputs: {
+    motion: { type: 'motion', label: 'Motion' },
+    position: { type: 'vector', label: 'Position', visibleIf: () => false },
+    progress: { type: 'number', label: 'How far along (0 to 1)', visibleIf: () => false },
+  },
+  params: {
+    laps: { type: 'number', default: 1, min: 0, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Laps per loop', hint: 'Whole trips per loop, so the loop closes exactly. On a path with two ends, one trip is there and back.' },
+    mode: {
+      type: 'enum',
+      default: 'bounce',
+      options: [
+        { value: 'bounce', label: 'There and back' },
+        { value: 'once', label: 'Once, then jump back' },
+      ],
+      label: 'At the ends',
+      hint: 'Closed loops just keep going round. An open path can go there and back, or run once from start to end.',
+    },
+    start: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Starts at', hint: 'Where on the path it begins: 0 = the start, 1 = the end.' },
+    face: { type: 'bool', default: true, label: 'Face forward', hint: 'Turns the object to point along the path (also up and down on climbs).' },
+    bank: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Lean into turns', hint: '0 = stays level, 1 = leans like a bike on a bend.', advanced: true, visibleIf: (p) => p.face === true },
+  },
+  summary: (p, wired) => {
+    if (!wired?.has('path')) return 'Wire a path into Path';
+    return `${p.laps > 0 ? `${p.laps} lap${p.laps === 1 ? '' : 's'} per loop` : 'standing still'}${p.face ? ' · faces ahead' : ''}${p.bank > 0 ? ' · leans' : ''}`;
+  },
+  render(ctx) {
+    const path = ctx.in.path as PathValue | null;
+    if (!path || path.pts.length === 0) return { motion: { kind: 'motion', pos: [0, 0, 0], rot: [0, 0, 0] } satisfies MotionValue, position: [0, 0, 0], progress: 0 };
+    const p = ctx.params;
+    const o = { closed: path.closed, laps: p.laps, start: p.start, mode: p.mode as OpenMode };
+    const t = pathProgress(ctx.time.phase, o);
+    const pose = poseOnPath(path, t, p.face, p.bank, pathDirection(ctx.time.phase, o));
+    const motion: MotionValue = { kind: 'motion', pos: pose.pos, rot: pose.rot };
+    return { motion, position: pose.pos, progress: t };
+  },
+});

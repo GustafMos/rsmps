@@ -54,11 +54,13 @@ import { canPutInScene, sceneOf } from '../../engine/lib/scene-setup';
 import { canPlantTrees, scatterOf } from '../../engine/lib/environment/plant-setup';
 import { landColorsOf } from '../../engine/lib/terrain-land-colors-setup';
 import { canAddCape, capeOf } from '../../engine/lib/cape-setup';
+import { canMoveAlongPath, canAddFromPath, followOf, madeFromPath, cameraLooksAt, MOTION_PORT } from '../../engine/lib/path-setup';
 import { PhysicsPanel } from './PhysicsPanel';
 import { RagdollPanel } from './RagdollPanel';
 import { ragdollOf } from '../../engine/lib/ragdoll/setup';
 import { animationOf } from '../../engine/lib/anim-setup';
 import { ObjectPhysics } from './ObjectPhysics';
+import { ObjectLiquid } from './ObjectLiquid';
 import { ObjectAr, RoomLightNote } from './ObjectAr';
 import { ObjectScope } from './ObjectScope';
 import { WalkAroundButton, WalkPanel } from './WalkPanel';
@@ -325,6 +327,35 @@ function NodePanel({ id }: { id: string }) {
           <p className="rs-insp__hint">Puts a cape on this character: it hangs from the shoulders, moves with the body and flutters in the wind. Adds a Cape and wires this character into it.</p>
         </div>
       )}
+      {canMoveAlongPath(node) && !!ed.registry.get('follow-path') && (
+        <div className="rs-insp__sec" data-path-panel>
+          <div className="rs-caps">Path</div>
+          <button className="rs-btn" data-move-along-path onClick={() => { if (ed.moveAlongPath(id)) frameGraph(app); }}>
+            {followOf(ed.level, id) ? 'Show its path' : 'Move along a path'}
+          </button>
+          <p className="rs-insp__hint">Makes this travel round a circle, facing where it goes. Adds a 3D Path and a Follow Path and wires them in; change the shape on the 3D Path.</p>
+        </div>
+      )}
+      {node.type === 'object-3d' && !!ed.registry.get('camera') && (
+        <div className="rs-insp__sec" data-look-panel>
+          <div className="rs-caps">Camera</div>
+          <button className="rs-btn" data-point-camera onClick={() => { if (ed.pointCameraAt(id)) frameGraph(app); }}>
+            {cameraLooksAt(ed.level, id) ? 'Show its camera' : 'Point the camera at this'}
+          </button>
+          <p className="rs-insp__hint">{ed.level.edges.some((e) => e.to.node === id && e.to.port === MOTION_PORT) ? 'The camera keeps this object in the middle as it moves. Wires what moves it into the camera\'s Look at, and adds a 3D Camera if it has none.' : "This object doesn't move, so the camera just points at where it is now. (Wire a Motion into it first to make the camera follow.)"}</p>
+        </div>
+      )}
+      {canAddFromPath(node) && !!ed.registry.get('polygon-mask') && (
+        <div className="rs-insp__sec" data-use-path>
+          <div className="rs-caps">Use this path</div>
+          <div className="rs-insp__actions">
+            <button className="rs-btn" data-use-path-mask onClick={() => { if (ed.addFromPath(id, 'mask')) frameGraph(app); }}>{madeFromPath(ed.level, id, 'mask') ? 'Show the mask' : 'Make a mask'}</button>
+            <button className="rs-btn" data-use-path-text onClick={() => { if (ed.addFromPath(id, 'text')) frameGraph(app); }}>{madeFromPath(ed.level, id, 'text') ? 'Show the text' : 'Put text on it'}</button>
+            <button className="rs-btn" data-use-path-tube onClick={() => { if (ed.addFromPath(id, 'tube')) frameGraph(app); }}>{madeFromPath(ed.level, id, 'tube') ? 'Show the tube' : 'Make a tube'}</button>
+          </div>
+          <p className="rs-insp__hint">Each button adds the next node and wires your path into it. A mask cuts out the shape you drew; text follows the line; a tube gives it real 3D thickness.</p>
+          </div>
+        )}
       {canPlantTrees(node) && !!ed.registry.get('scatter-terrain') && (
         <div className="rs-insp__sec" data-plant-panel>
           <div className="rs-caps">Trees</div>
@@ -391,6 +422,7 @@ function NodePanel({ id }: { id: string }) {
         </div>
       ))}
       <ObjectPhysics node={node} />
+      <ObjectLiquid node={node} />
       {node.type === 'walk-controls' && <WalkPanel node={node} />}
       <ObjectAr node={node} />
       <ObjectScope node={node} />

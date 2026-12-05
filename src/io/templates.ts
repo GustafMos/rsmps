@@ -69,6 +69,11 @@ function build(name: string, specs: Spec[], wires: string[], project: Partial<Pr
   return { schema: 'rsmps/graph', version: 2, name, project: { ...PROJECT, ...project }, nodes, edges };
 }
 
+/** Move nodes of a built graph to chosen places (x, y) so tall nodes do not overlap. */
+function placed(g: GraphDoc, at: Record<string, [number, number]>): GraphDoc {
+  return { ...g, nodes: g.nodes.map((n) => (at[n.id] ? { ...n, x: at[n.id][0], y: at[n.id][1] } : n)) };
+}
+
 const OUT: Spec = { id: 'out', type: 'image-out' };
 /** Frame the 3D Character on the head and shoulders (built-in camera: bigger frame, moved so the head is in the middle). Tuned by eye in a real render. */
 const FRAME_HEAD = { scale: 3.4, y: 1.65 };
@@ -730,6 +735,27 @@ export const TEMPLATES: Template[] = [
   }),
 
   make({
+    id: 'liquid-in-a-scene',
+    title: 'Liquid in a scene',
+    group: '3D',
+    description: 'Water pours onto a floor next to a ball, with a sky and a camera, all drawn together in one 3D Scene. Move the Camera to look around, or change the Liquid look and Position.',
+    graph: build(
+      'Liquid in a scene',
+      [
+        { id: 'floor', type: 'object-3d', at: [0, 0], label: 'Floor', params: { shape: 'plane', rotX: 0, rotY: 0, rotZ: 0, objectScale: 6, posY: -1, colorMode: 'override', baseColor: [0.32, 0.46, 0.34, 1] } },
+        { id: 'ball', type: 'object-3d', at: [0, 400], label: 'Ball', params: { shape: 'sphere', rotX: 0, rotY: 0, rotZ: 0, objectScale: 0.7, posX: 2.2, posY: -0.3, colorMode: 'override', baseColor: [0.9, 0.35, 0.3, 1] } },
+        { id: 'liq', type: 'liquid-3d', at: [0, -400], label: 'Water', params: { look: 'water', start: 'pour', quality: 'phone', startAt: 0.2 } },
+        { id: 'sky', type: 'sky', at: [300, -440], params: { sky: 'studio' } },
+        { id: 'cam', type: 'camera', at: [300, 540], label: 'Camera', params: { rig: 'orbit', elevation: 24, azimuth: -18, distance: 6.5, fov: 40, targetY: -0.5 } },
+        { id: 'scene', type: 'scene-3d', at: [600, 0], label: 'Scene', params: { lightAzimuth: -125, lightElevation: 40, skyBehind: true } },
+        { ...OUT, at: [900, 0] },
+      ],
+      ['floor.model>scene.models', 'ball.model>scene.models', 'liq.model>scene.models', 'sky.sky>scene.sky', 'cam.camera>scene.camera', 'scene>out'],
+      { width: 1280, height: 720, duration: 6, loop: false },
+    ),
+  }),
+
+  make({
     id: 'lit-logo',
     title: 'Lit 2D logo',
     group: '3D',
@@ -761,6 +787,52 @@ export const TEMPLATES: Template[] = [
       nodes: [fallingShapesScene({ x: 0, y: 0 }), { id: 'out', type: 'image-out', x: 300, y: 0, params: {} }],
       edges: [{ id: 'e1', from: { node: 'scene', port: 'image' }, to: { node: 'out', port: 'image' } }],
     },
+  }),
+
+  make({
+    id: 'things-floating',
+    title: 'Things floating in water',
+    group: '3D',
+    description: 'A box of water with a cube that floats and a ball that sinks. Press play. Select the cube or the ball and open Put in liquid to change what it does.',
+    graph: build(
+      'Things floating in water',
+      [
+        {
+          id: 'liq',
+          type: 'liquid-3d',
+          label: 'Water',
+          params: {
+            look: 'water',
+            start: 'dam',
+            amount: 2,
+            quality: 'phone',
+            floaters: [
+              { shape: 'box', size: [0.7, 0.7, 0.7], pos: [-0.45, 0.9, 0], rot: [0, 30, 0], heavy: 'floats' },
+              { shape: 'sphere', size: [0.3, 1, 1], pos: [0.45, 1.2, 0.1], rot: [0, 0, 0], heavy: 'sinks' },
+            ],
+          },
+        },
+        { id: 'cam', type: 'camera', params: { projection: 'perspective', fov: 38, elevation: 22, distance: 4.8, targetY: -0.15, rig: 'orbit' } },
+        { id: 'bg', type: 'solid', params: { color: [0.82, 0.88, 0.94, 1] }, label: 'Background' },
+        { id: 'cube', type: 'object-3d', label: 'Floating cube', params: { shape: 'cube', objectScale: 0.37, posX: -0.45, posY: 0.9, posZ: 0, rotY: 30, baseColor: [0.95, 0.5, 0.3, 1] } },
+        { id: 'ball', type: 'object-3d', label: 'Sinking ball', params: { shape: 'sphere', objectScale: 0.32, posX: 0.45, posY: 1.2, posZ: 0.1, baseColor: [0.35, 0.6, 0.95, 1] } },
+        { id: 'stack', type: 'stack' },
+        OUT,
+      ],
+      [
+        'cam.camera>liq.camera',
+        'cam.camera>cube.camera',
+        'cam.camera>ball.camera',
+        'liq.motion1>cube.xform@motion',
+        'liq.motion2>ball.xform@motion',
+        'bg>stack.images',
+        'cube>stack.images',
+        'ball>stack.images',
+        'liq>stack.images',
+        'stack>out',
+      ],
+      { width: 960, height: 720, duration: 4, loop: true },
+    ),
   }),
 
   make({
@@ -832,6 +904,76 @@ export const TEMPLATES: Template[] = [
       ],
       ['hero.model>cape.character', 'cape>out'],
       { duration: 8, loop: false },
+    ),
+  }),
+
+  make({
+    id: 'cube-riding-a-loop',
+    title: 'Cube riding a loop',
+    group: '3D',
+    description: 'A cube rides round a loop and turns to face where it is going. Change the shape on 3D Path (oval, figure eight, spiral...), or wire a path from Draw Path instead.',
+    graph: placed(
+      build(
+        'Cube riding a loop',
+        [
+          { id: 'path', type: 'path-3d', label: 'The route (pick a shape)', params: { shape: 'circle', size: 4 } },
+          { id: 'ride', type: 'follow-path', label: 'Rides the route' },
+          { id: 'view', type: 'camera', label: 'Camera', params: { rig: 'orbit', distance: 7, elevation: 35 } },
+          { id: 'cube', type: 'object-3d', label: 'Cube', params: { shape: 'cube', objectScale: 0.7 } },
+          OUT,
+        ],
+        ['path.path>ride.path', 'ride.motion>cube.xform@motion', 'view.camera>cube.camera', 'cube>out'],
+        { duration: 6, loop: true },
+      ),
+      { path: [0, 0], ride: [300, 0], view: [300, 260], cube: [620, 60], out: [900, 60] },
+    ),
+  }),
+
+  make({
+    id: 'fly-through-camera',
+    title: 'Fly-through camera',
+    group: '3D',
+    description: 'A camera flies down a straight route past some 3D objects, looking ahead as it goes, and comes back. Change the route on 3D Path, or the objects in each 3D Object.',
+    graph: placed(
+      build(
+        'Fly-through camera',
+        [
+          { id: 'path', type: 'path-3d', label: 'The camera route (pick a shape)', params: { shape: 'line', size: 10, height: 0 } },
+          { id: 'cam', type: 'path-camera', label: 'Flies along the route', params: { height: 0.4, fov: 60 } },
+          { id: 'a', type: 'object-3d', label: 'Cube', params: { shape: 'cube', posX: -3, posZ: 1.5, objectScale: 0.7, baseColor: [0.95, 0.5, 0.3, 1] } },
+          { id: 'b', type: 'object-3d', label: 'Cone', params: { shape: 'cone', posX: 0.5, posZ: -1.5, objectScale: 0.8, baseColor: [0.35, 0.8, 0.5, 1] } },
+          { id: 'c', type: 'object-3d', label: 'Sphere', params: { shape: 'sphere', posX: 3.5, posZ: 1.5, objectScale: 0.7 } },
+          { id: 'scene', type: 'scene-3d', label: 'All together' },
+          OUT,
+        ],
+        ['path.path>cam.path', 'a.model>scene.models', 'b.model>scene.models', 'c.model>scene.models', 'cam.camera>scene.camera', 'scene>out'],
+        { duration: 8, loop: true },
+      ),
+      { path: [0, 0], cam: [300, 0], a: [300, 220], b: [300, 440], c: [300, 660], scene: [620, 220], out: [900, 220] },
+    ),
+  }),
+
+  make({
+    id: 'neon-tube-drawing-on',
+    title: 'Neon tube drawing on',
+    group: '3D',
+    description: 'A glowing neon tube draws itself along a spiral, over and over. Change the shape on 3D Path, the thickness and color on Tube Along Path, or draw your own path.',
+    graph: placed(
+      build(
+        'Neon tube drawing on',
+        [
+          { id: 'path', type: 'path-3d', label: 'The route (pick a shape)', params: { shape: 'spiral', size: 3, height: 3, turns: 3 } },
+          { id: 'grow', type: 'animate', label: 'How much is drawn (0 to 1)', params: { wave: 'saw-up', from: 0, to: 1, cycles: 1 } },
+          { id: 'tube', type: 'tube-path', label: 'The neon tube', params: { radius: 0.09, flat: true, color: [0.15, 0.9, 1, 1], viewElevation: 18 } },
+          { id: 'glow', type: 'glow', label: 'Neon glow' },
+          { id: 'night', type: 'solid', label: 'Night', params: { color: [0.02, 0.02, 0.06, 1] } },
+          { id: 'over', type: 'merge', label: 'Tube over the night' },
+          OUT,
+        ],
+        ['path.path>tube.path', 'grow.value>tube.grow', 'tube>glow', 'glow>over.foreground', 'night>over.background', 'over>out'],
+        { duration: 5, loop: true },
+      ),
+      { path: [0, 0], grow: [0, 280], tube: [300, 80], glow: [580, 80], night: [580, 300], over: [860, 120], out: [1120, 120] },
     ),
   }),
 
