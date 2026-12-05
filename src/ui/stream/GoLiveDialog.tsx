@@ -5,6 +5,7 @@ import { useApp } from '../store/context';
 import { useSelector } from '../store/createStore';
 import { openFeature } from '../store/features';
 import { getLive } from '../store/live';
+import type { AudioDevice } from '../../engine/audio/api';
 import { STREAM_QUALITIES, loadStreamSettings, qualityOf, saveStreamSettings, streamClock, type StreamService, type StreamSettings } from '../store/stream';
 
 const SERVICES: { id: StreamService; label: string; keyHelp: string }[] = [
@@ -21,6 +22,7 @@ export function GoLiveDialog() {
   const ui = useSelector(stream.store, (s) => s);
   const [settings, setSettings] = useState<StreamSettings>(() => loadStreamSettings());
   const [ffmpeg, setFfmpeg] = useState<boolean | null>(null);
+  const [mics, setMics] = useState<AudioDevice[]>([]);
   const close = () => openFeature(null);
   const set = (patch: Partial<StreamSettings>) => setSettings((s) => ({ ...s, ...patch }));
   const q = qualityOf(settings.quality);
@@ -35,8 +37,28 @@ export function GoLiveDialog() {
     };
   }, [io]);
 
+  useEffect(() => {
+    let alive = true;
+    const load = () => void io.devices.list('audio-input').then((l) => alive && setMics(l), () => undefined);
+    load();
+    const off = io.devices.onChanged(load);
+    return () => {
+      alive = false;
+      off();
+    };
+  }, [io]);
+
   const go = async () => {
     saveStreamSettings(settings);
+    // Sound first, still inside the click (browsers only start audio from a click): a wire from a sound to an Audio Output if
+    // there is none, then the audio engine. The stream then always has its sound.
+    try {
+      ed.ensureAudioOutput();
+    } catch {
+      /* nothing to wire: the stream still goes out, and picks up sound when it starts */
+    }
+    const audioOn = io.player.enableAudio().catch(() => ed.toast('The sound could not be started. The stream goes out without project sound for now.', 'info'));
+    await audioOn;
     await stream.start(settings);
   };
   const ready = ffmpeg === true && (settings.service === 'custom' ? settings.url.trim().length > 0 : settings.key.trim().length > 0);
@@ -78,6 +100,7 @@ export function GoLiveDialog() {
           {(ui.behind || (ui.speed > 0 && ui.speed < 0.9)) && (
             <p className="rs-dlg__note" role="alert">The computer or the connection is not keeping up: viewers will see stutter. End the stream and pick a smaller size or a lower bitrate.</p>
           )}
+          {ui.liveMode && <p className="rs-dlg__note">Live mode: time keeps running, no looping.</p>}
           <p className="rs-dlg__note">The stream shows what the viewer shows. Keep this window visible: a minimised window stops drawing.</p>
         </div>
       ) : (
@@ -106,7 +129,18 @@ export function GoLiveDialog() {
               <input className="rs-input" style={{ width: 90 }} type="number" min={200} max={51000} step={100} aria-label="Video bitrate in kilobits per second" value={settings.kbps || q.kbps} onChange={(e) => set({ kbps: Math.max(0, Math.round(Number(e.target.value) || 0)) })} />
               kbit/s
             </label>
-            <p className="rs-dlg__note">The picture is fitted into {q.width} × {q.height} with black bars where it has another shape. Sound is included when audio is on (Enable audio).</p>
+            <p className="rs-dlg__note">The picture is fitted into {q.width} × {q.height} with black bars where it has another shape. Sound from your project is included automatically.</p>
+          </div>
+          <div className="rs-dlg__sec">
+            <span className="rs-caps">Sound</span>
+            <select className="rs-select" aria-label="Microphone in the stream" value={settings.mic} onChange={(e) => set({ mic: e.target.value })}>
+              <option value="">Microphone in the stream: None</option>
+              <option value="default">Microphone in the stream: System default</option>
+              {mics.filter((d) => d.id && d.id !== 'default').map((d) => <option key={d.id} value={d.id}>Microphone in the stream: {d.label || 'Microphone'}</option>)}
+            </select>
+            <p className="rs-dlg__note">Your voice goes into the stream only. You won&apos;t hear yourself, so there is no echo.</p>
+            <CheckField value={settings.live} onChange={(v) => set({ live: v })} label="Live: keep time running (no looping)" />
+            <p className="rs-dlg__note">Animations carry on from where they are instead of starting over. Cameras and microphones are always live.</p>
           </div>
           {ui.error && <p className="rs-dlg__note" role="alert">Last stream: {ui.error}</p>}
         </>

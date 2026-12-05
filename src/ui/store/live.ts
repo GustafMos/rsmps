@@ -40,7 +40,7 @@ export class Live {
   ) {
     this.midi = new MidiController(ed, io);
     this.output = new OutputController((m, k) => ed.toast(m, k));
-    this.stream = new StreamController(io.stream, (m, k) => ed.toast(m, k));
+    this.stream = new StreamController(io.stream, (m, k) => ed.toast(m, k), undefined, io.player);
     this.recorder = new RecorderController(ed, io);
     this.stopMotion = new StopMotionController(ed, io);
     this.worldArVideo = new WorldArVideoController(ed, io, () => (this.recorder.store.get().phase === 'idle' ? null : 'A recording is in progress. Try again when it has finished.'));

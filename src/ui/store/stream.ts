@@ -43,9 +43,13 @@ export interface StreamSettings {
   /** Video bitrate, kbit/s. 0 = the quality's suggestion. */
   kbps: number;
   remember: boolean;
+  /** Microphone for the stream only (never played to the speakers): '' = none, 'default' = the system default, or a device id. */
+  mic: string;
+  /** Live mode: time keeps running instead of looping while streaming. */
+  live: boolean;
 }
 
-export const DEFAULT_STREAM_SETTINGS: StreamSettings = { service: 'twitch', key: '', url: '', quality: '720p30', kbps: 0, remember: false };
+export const DEFAULT_STREAM_SETTINGS: StreamSettings = { service: 'twitch', key: '', url: '', quality: '720p30', kbps: 0, remember: false, mic: 'default', live: true };
 const KEY = 'rsmps.stream.settings';
 
 type Store2 = Pick<Storage, 'getItem' | 'setItem'>;
@@ -64,6 +68,8 @@ export function loadStreamSettings(store: Store2 | undefined = typeof localStora
         quality: STREAM_QUALITIES.some((q) => q.id === o.quality) ? (o.quality as string) : DEFAULT_STREAM_SETTINGS.quality,
         kbps: typeof o.kbps === 'number' && o.kbps >= 0 && o.kbps <= 51000 ? Math.round(o.kbps) : 0,
         remember,
+        mic: typeof o.mic === 'string' && o.mic.length <= 500 ? o.mic : DEFAULT_STREAM_SETTINGS.mic,
+        live: typeof o.live === 'boolean' ? o.live : DEFAULT_STREAM_SETTINGS.live,
       };
     }
   } catch {
@@ -120,9 +126,11 @@ export interface StreamUi {
   /** Why the last stream ended, when it was not stopped by the user. */
   error: string | null;
   service: StreamService | null;
+  /** Live mode is on: time keeps running, no looping. */
+  liveMode: boolean;
 }
 
-const IDLE: StreamUi = { phase: 'idle', seconds: 0, kbps: 0, fps: 0, speed: 0, behind: false, error: null, service: null };
+const IDLE: StreamUi = { phase: 'idle', seconds: 0, kbps: 0, fps: 0, speed: 0, behind: false, error: null, service: null, liveMode: false };
 const PIECE_MS = 250;
 /** More than this waiting to be sent means the encoder or the connection is not keeping up. */
 const BEHIND_BYTES = 6 * 1024 * 1024;
@@ -146,6 +154,26 @@ export interface StreamEnv {
   isTypeSupported(type: string): boolean;
   mediaStream(tracks: MediaStreamTrack[]): MediaStream;
   every(ms: number, fn: () => void): () => void;
+  /** The stream's own sound mix (one audio track that always exists). Null where the browser has no Web Audio. */
+  createMix(): StreamMix | null;
+  /** Open a microphone ('default' = the system default, else a device id). Rejects when it cannot be opened. */
+  openMic(deviceId: string): Promise<MediaStream>;
+}
+
+/** Where the engine's sound and the microphone are mixed for the stream. Never connected to the speakers. */
+export interface StreamMix {
+  /** The mixed sound: one audio track. */
+  readonly stream: MediaStream;
+  /** Add a source to the mix. Returns false when it has no audio track. */
+  add(source: MediaStream): boolean;
+  close(): void;
+}
+
+/** What the controller needs from the player for Live mode. */
+export interface StreamHost {
+  getRunOn(): boolean;
+  setRunOn(on: boolean): void;
+  play(): void;
 }
 
 export const browserStreamEnv: StreamEnv = {
@@ -212,6 +240,29 @@ export const browserStreamEnv: StreamEnv = {
     const t = window.setInterval(fn, ms);
     return () => window.clearInterval(t);
   },
+  createMix() {
+    const Ctx = typeof AudioContext !== 'undefined' ? AudioContext : undefined;
+    if (!Ctx) return null;
+    const ctx = new Ctx();
+    void ctx.resume().catch(() => undefined);
+    const dest = ctx.createMediaStreamDestination();
+    return {
+      stream: dest.stream,
+      add(source) {
+        if (source.getAudioTracks().length === 0) return false;
+        ctx.createMediaStreamSource(source).connect(dest);
+        return true;
+      },
+      close() {
+        dest.stream.getTracks().forEach((t) => t.stop());
+        void ctx.close().catch(() => undefined);
+      },
+    };
+  },
+  openMic: (deviceId) =>
+    navigator.mediaDevices.getUserMedia({
+      audio: { deviceId: deviceId === 'default' ? undefined : { exact: deviceId }, echoCancellation: false, noiseSuppression: true, autoGainControl: true },
+    }),
 };
 
 export class StreamController {
@@ -223,11 +274,16 @@ export class StreamController {
   private queued = 0;
   private pumping: Promise<void> | null = null;
   private stops: (() => void)[] = [];
+  private mix: StreamMix | null = null;
+  private micStream: MediaStream | null = null;
+  /** Live mode: the run-on state to put back, or null when Live mode is not on. */
+  private runOnBefore: boolean | null = null;
 
   constructor(
     private api: StreamApi,
     private toast: (message: string, kind: 'info' | 'error' | 'ok') => void,
     private env: StreamEnv = browserStreamEnv,
+    private host: StreamHost | null = null,
   ) {}
 
   get supported(): boolean {
@@ -265,7 +321,27 @@ export class StreamController {
       () => stage.dispose(),
     );
     this.videoTracks = video.getVideoTracks();
-    const audioTracks = this.api.audioStream()?.getAudioTracks() ?? [];
+    // The stream's own mix: the engine's sound (now or whenever it starts) and the microphone, so there is always a sound track.
+    const mix = this.env.createMix();
+    this.mix = mix;
+    let engineIn: MediaStream | null = null;
+    const connectEngine = (): void => {
+      if (!mix || engineIn) return;
+      const src = this.api.audioStream();
+      if (src && mix.add(src)) engineIn = src;
+    };
+    connectEngine();
+    let micIn = false;
+    if (mix && settings.mic !== '') {
+      try {
+        const mic = await this.env.openMic(settings.mic);
+        this.micStream = mic;
+        micIn = mix.add(mic);
+      } catch {
+        this.toast('The microphone could not be opened, so the stream goes out without it. Check that it is plugged in and allowed.', 'info');
+      }
+    }
+    const audioTracks = mix ? mix.stream.getAudioTracks() : (this.api.audioStream()?.getAudioTracks() ?? []);
     try {
       const started = await this.api.start({ service: settings.service, key: settings.key.trim(), url: settings.url.trim(), width: q.width, height: q.height, fps: q.fps, videoKbps: settings.kbps > 0 ? settings.kbps : q.kbps, hasAudio: audioTracks.length > 0 });
       this.id = started.id;
@@ -288,9 +364,19 @@ export class StreamController {
       void this.api.stop(this.id).catch(() => undefined);
       return fail(`The output could not be recorded for streaming (${err instanceof Error ? err.message : String(err)}).`);
     }
-    this.stops.push(this.env.every(1000, () => void this.poll()));
-    this.store.set((s) => ({ ...s, phase: 'live' }));
-    if (!audioTracks.length) this.toast('Live without sound: there is no sound running. Press Enable audio and go live again to include it.', 'info');
+    this.stops.push(
+      this.env.every(1000, () => {
+        connectEngine(); // sound turned on after going live still reaches the stream
+        void this.poll();
+      }),
+    );
+    if (settings.live && this.host) {
+      this.runOnBefore = this.host.getRunOn();
+      this.host.setRunOn(true);
+      this.host.play();
+    }
+    this.store.set((s) => ({ ...s, phase: 'live', liveMode: this.runOnBefore !== null }));
+    if (!engineIn && !micIn) this.toast('Live, but no sound is coming in yet. Play a sound in your project or pick a microphone: it joins the stream as soon as it is there.', 'info');
     return true;
   }
 
@@ -368,6 +454,12 @@ export class StreamController {
   private cleanup(): void {
     for (const off of this.stops.splice(0)) off();
     for (const t of this.videoTracks.splice(0)) t.stop(); // the picture capture only: the sound stream belongs to the audio engine
+    for (const t of this.micStream?.getTracks() ?? []) t.stop();
+    this.micStream = null;
+    this.mix?.close();
+    this.mix = null;
+    if (this.runOnBefore !== null) this.host?.setRunOn(this.runOnBefore);
+    this.runOnBefore = null;
     this.rec = null;
     this.queue.length = 0;
     this.queued = 0;

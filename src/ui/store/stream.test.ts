@@ -17,6 +17,13 @@ describe('stream settings', () => {
     saveStreamSettings({ ...DEFAULT_STREAM_SETTINGS, key: 'live_secret_key', remember: true }, store);
     expect(loadStreamSettings(store)).toMatchObject({ key: 'live_secret_key', remember: true });
   });
+  it('mic and live are stored, and settings from before them get the defaults', () => {
+    const store = memory();
+    saveStreamSettings({ ...DEFAULT_STREAM_SETTINGS, mic: 'dev1', live: false }, store);
+    expect(loadStreamSettings(store)).toMatchObject({ mic: 'dev1', live: false });
+    store.setItem('rsmps.stream.settings', '{"service":"youtube","quality":"720p60"}');
+    expect(loadStreamSettings(store)).toMatchObject({ service: 'youtube', mic: 'default', live: true });
+  });
   it('damaged or missing settings fall back to the defaults', () => {
     expect(loadStreamSettings(memory())).toEqual(DEFAULT_STREAM_SETTINGS);
     const store = memory();
@@ -56,7 +63,7 @@ class FakeRecorder {
     this.ondataavailable?.({ data: new Blob([text]) });
   }
 }
-function setup(opts: { audio?: boolean; startError?: string; canvas?: boolean; type?: boolean } = {}) {
+function setup(opts: { micError?: boolean; engineLater?: boolean; audio?: boolean; startError?: string; canvas?: boolean; type?: boolean } = {}) {
   const sent: string[] = [];
   const toasts: string[] = [];
   const recorders: FakeRecorder[] = [];
@@ -79,10 +86,20 @@ function setup(opts: { audio?: boolean; startError?: string; canvas?: boolean; t
       stopped.push(String(id));
       return { available: true, services: [], current: null, last: null };
     },
-    audioStream: () => (opts.audio === false ? null : ({ getAudioTracks: () => [{ kind: 'audio', stop: () => stopped.push('AUDIO TRACK STOPPED') }] } as unknown as MediaStream)),
+    audioStream: () => (opts.audio === false || (opts.engineLater && !engineOn) ? null : ({ getAudioTracks: () => [{ kind: 'audio', stop: () => stopped.push('AUDIO TRACK STOPPED') }] } as unknown as MediaStream)),
     recordStream: () => null,
   };
   const timers: (() => void)[] = [];
+  let engineOn = false;
+  const mixAdds: unknown[] = [];
+  const mixClosed = vi.fn();
+  const micTrack = { stop: vi.fn() };
+  const openMic = vi.fn(async (_id: string) => {
+    if (opts.micError) throw new Error('denied');
+    return { getAudioTracks: () => [{ kind: 'audio' }], getTracks: () => [micTrack] } as unknown as MediaStream;
+  });
+  const runOn = { value: false, calls: [] as boolean[], plays: 0 };
+  const host = { getRunOn: () => runOn.value, setRunOn: (v: boolean) => { runOn.value = v; runOn.calls.push(v); }, play: () => { runOn.plays++; } };
   const videoTrack = { kind: 'video', stop: vi.fn() };
   const env: StreamEnv = {
     findCanvas: () => (opts.canvas === false ? null : ({ width: 640, height: 360 } as HTMLCanvasElement)),
@@ -95,13 +112,19 @@ function setup(opts: { audio?: boolean; startError?: string; canvas?: boolean; t
     },
     isTypeSupported: (t) => opts.type !== false && t.includes('vp8'),
     mediaStream: (tracks) => ({ tracks }) as unknown as MediaStream,
+    createMix: () => ({
+      stream: { getAudioTracks: () => [{ kind: 'audio' }] } as unknown as MediaStream,
+      add: (src) => (mixAdds.push(src), src.getAudioTracks().length > 0),
+      close: mixClosed,
+    }),
+    openMic,
     every: (_ms, fn) => {
       timers.push(fn);
       return () => void timers.splice(timers.indexOf(fn), 1);
     },
   };
-  const ctl = new StreamController(api, (m) => toasts.push(m), env);
-  return { ctl, api, sent, toasts, recorders, stopped, timers, videoTrack, failChunks: (m: string) => (chunkError = m), setStatus: (s: typeof status) => (status = s) };
+  const ctl = new StreamController(api, (m) => toasts.push(m), env, host);
+  return { engineOn: () => (engineOn = true), mixAdds, mixClosed, micTrack, openMic, runOn, ctl, api, sent, toasts, recorders, stopped, timers, videoTrack, failChunks: (m: string) => (chunkError = m), setStatus: (s: typeof status) => (status = s) };
 }
 const SETTINGS: StreamSettings = { ...DEFAULT_STREAM_SETTINGS, key: ' live_key_12345 ' };
 const tick = (ms = 20) => new Promise((r) => setTimeout(r, ms));
@@ -149,11 +172,50 @@ describe('going live', () => {
     expect(refused.recorders).toHaveLength(0);
     expect(refused.videoTrack.stop).toHaveBeenCalled();
   });
-  it('without sound it still goes live and says so', async () => {
+  it('always sends a sound track; with no engine sound and no mic it says so', async () => {
     const t = setup({ audio: false });
-    expect(await t.ctl.start(SETTINGS)).toBe(true);
-    expect(t.api.start).toHaveBeenCalledWith(expect.objectContaining({ hasAudio: false }));
-    expect(t.toasts.join(' ')).toMatch(/without sound/);
+    expect(await t.ctl.start({ ...SETTINGS, mic: '' })).toBe(true);
+    expect(t.api.start).toHaveBeenCalledWith(expect.objectContaining({ hasAudio: true }));
+    expect(t.toasts.join(' ')).toMatch(/no sound is coming in/);
+  });
+  it('sound that starts after going live is connected', async () => {
+    const t = setup({ engineLater: true });
+    await t.ctl.start({ ...SETTINGS, mic: '' });
+    expect(t.mixAdds).toHaveLength(0);
+    await Promise.all(t.timers.map((fn) => fn()));
+    expect(t.mixAdds).toHaveLength(0);
+    t.engineOn();
+    await Promise.all(t.timers.map((fn) => fn()));
+    await Promise.all(t.timers.map((fn) => fn()));
+    expect(t.mixAdds).toHaveLength(1); // connected once
+  });
+  it('microphone: none does not ask, default does, a failure does not stop the stream', async () => {
+    const none = setup();
+    await none.ctl.start({ ...SETTINGS, mic: '' });
+    expect(none.openMic).not.toHaveBeenCalled();
+    const def = setup();
+    await def.ctl.start({ ...SETTINGS, mic: 'default' });
+    expect(def.openMic).toHaveBeenCalledWith('default');
+    expect(def.mixAdds).toHaveLength(2); // engine + mic
+    await def.ctl.stop();
+    expect(def.micTrack.stop).toHaveBeenCalled();
+    expect(def.mixClosed).toHaveBeenCalled();
+    const bad = setup({ micError: true });
+    expect(await bad.ctl.start({ ...SETTINGS, mic: 'abc' })).toBe(true);
+    expect(bad.toasts.join(' ')).toMatch(/microphone could not be opened/);
+  });
+  it('live mode keeps time running and puts the old setting back', async () => {
+    const t = setup();
+    t.runOn.value = false;
+    await t.ctl.start({ ...SETTINGS, live: true });
+    expect(t.runOn.value).toBe(true);
+    expect(t.runOn.plays).toBe(1);
+    expect(t.ctl.store.get().liveMode).toBe(true);
+    await t.ctl.stop();
+    expect(t.runOn.value).toBe(false);
+    const off = setup();
+    await off.ctl.start({ ...SETTINGS, live: false });
+    expect(off.runOn.calls).toEqual([]);
   });
   it('when FFmpeg or the connection dies the stream ends with the reason', async () => {
     const t = setup();
