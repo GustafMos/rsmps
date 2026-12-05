@@ -315,6 +315,8 @@ where cache nodes go to bake a whole group.
   (`captureFeedback`) pulls the node's input at this frame and stores it with `keepState`, so the next frame reads it; the same frame again replaces it (nothing advances twice), going back
   or `resetState()` gives null (the node's start value), skipped frames use the latest value. `retypeBy` (an enum param naming a socket type) lets one node carry number, vector or motion.
   Loops that do not pass through a feedback node are still refused. Test: `__tests__/last-frame.test.ts`.
+- **`blocks` socket (Burrow, the dig-and-build template).** Block World (`keepsState`) makes a `BlocksValue` (grid of block ids, row 0 at the bottom, plus `key`); only the player's edits are kept as state on top of the seed's generated world (`lib/block-world.ts`). Platformer (`lib/platformer.ts`) collides with it; Draw Blocks draws it and the character. The engine's `valueSig` uses the value's `key`, never the cells. The loop (Platformer needs blocks, Block World needs the aim) is closed with a From last frame set to Position. The Controller has a third button C (Z key, gamepad X, on-screen C).
+
 - **Pictures and colors are interchangeable.** `canConnect` allows `image -> color`, `mask -> color` and `color -> image`. (1) A color PARAM declared `perPixel: true`
   reads a wired picture pixel by pixel: the engine puts it in `ctx.colorMaps[key]` (a mask arrives as an image) and `ctx.params[key]` stays the node's own swatch. Use `colorSources(ctx, keys)`
   from `lib/color-source.ts`: spread its `uniforms`/`textures` into `ctx.gpu.pass` and prepend its `wgsl`; the shader then calls `<key>_at(uv)` (straight sRGB rgba) where it used `u.<key>`. The picture is stretched

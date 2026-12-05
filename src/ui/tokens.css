@@ -53,6 +53,7 @@
   --terrain-edge: #cdb98f;
   --sock-face: #b6e83f;
   --sock-track: #ff7a3d;
+  --sock-blocks: #b5873a;
   --sock-unknown: #8b9099; /* any socket type the UI has no colour for */
 
   /* spacing (4px scale) */

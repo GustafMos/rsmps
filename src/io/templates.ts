@@ -231,6 +231,54 @@ export function trippyKartGraph(): GraphDoc {
   );
 }
 
+/**
+ * "Burrow": a side-view dig-and-build game. Walk the hills, jump, dig down into caves for glowing crystals and build steps back up.
+ * Controller -> Platformer (walk, jump, look) on the Block World's blocks; the Platformer's Aim goes through a From last frame (the Platformer
+ * needs the blocks, the world needs the aim: the one-frame delay is what lets that loop close) into Dig at / Build at; Draw Blocks shows it.
+ */
+export function burrowGraph(): GraphDoc {
+  return build(
+    'Burrow',
+    [
+      { id: 'ctl', type: 'game-controller', label: 'Controller', params: { advOut: true } },
+      { id: 'hero', type: 'platformer', label: 'Character' },
+      { id: 'aimLate', type: 'last-frame', label: 'Aim, one frame late', params: { kind: 'vector' } },
+      { id: 'world', type: 'block-world', label: 'Block world' },
+      { id: 'view', type: 'blocks-view', label: 'Draw blocks' },
+      { id: 'sky', type: 'gradient', label: 'Sky', params: { angle: 90, colors: [[0.98, 0.62, 0.45], [0.55, 0.3, 0.7], [0.14, 0.1, 0.4]] } },
+      { id: 'score', type: 'score-text', label: 'Crystal count', params: { text: 'Crystals {a}', fontSize: 52, color: [0.3, 1, 0.9, 1] } },
+      { id: 'hint', type: 'score-text', label: 'How to play', params: { text: 'Arrows or stick: walk   Space / A: jump\nShift / B: dig   Z / C: build\nHold down, then dig, to dig below you', fontSize: 28, position: 'bottom-left' } },
+      { id: 'scene', type: 'merge', label: 'World over the sky' },
+      { id: 'hud', type: 'merge', label: 'Add the count' },
+      { id: 'hud2', type: 'merge', label: 'Add the help' },
+      OUT,
+    ],
+    [
+      'ctl.steer>hero.move',
+      'ctl.a>hero.jump',
+      'ctl.gas>hero.look',
+      'world.blocks>hero.blocks',
+      'hero.aim>aimLate.value',
+      'aimLate.value>world.digAt',
+      'aimLate.value>world.buildAt',
+      'ctl.b>world.dig',
+      'ctl.c>world.build',
+      'world.blocks>view.blocks',
+      'hero.position>view.player',
+      'hero.aim>view.aim',
+      'sky>scene.background',
+      'view>scene.foreground',
+      'world.collected>score.a',
+      'scene>hud.background',
+      'score>hud.foreground',
+      'hud>hud2.background',
+      'hint>hud2.foreground',
+      'hud2>out',
+    ],
+    { width: 1280, height: 720, fps: 60, duration: 10, loop: false },
+  );
+}
+
 const builtinModules = import.meta.glob('./presets/*.json', { eager: true, import: 'default' }) as Record<string, GraphDoc>;
 function builtin(stem: string): GraphDoc {
   const g = builtinModules[`./presets/${stem}.json`];
@@ -860,6 +908,15 @@ export const TEMPLATES: Template[] = [
     description: 'A neon kart race: drive the twisty road, grab the rainbow gems and finish 3 laps.',
     requires: ['game-controller', 'drive', 'race-track', 'track-view', 'lap-counter', 'last-frame', 'pickups', 'score-text', 'color-cycle', 'glow', 'chromatic-aberration'],
     graph: trippyKartGraph(),
+  },
+  {
+    id: 'burrow',
+    title: 'Burrow',
+    group: 'Games',
+    kind: 'game',
+    description: 'A dig-and-build side view: walk the hills, dig down into caves for glowing crystals, and build steps back up.',
+    requires: ['game-controller', 'platformer', 'last-frame', 'block-world', 'blocks-view', 'gradient', 'score-text'],
+    graph: burrowGraph(),
   },
 ];
 

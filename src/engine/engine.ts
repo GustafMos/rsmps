@@ -239,6 +239,8 @@ function valueSig(v: Value | Value[] | null, sourceKey: string): string {
     const { picture, ...rest } = v as SdfValue;
     return `s:${stableStringify(rest)}${picture ? `|${sourceKey}` : ''}`;
   }
+  // a block world is a big grid: its key names it (the seed and the number of changes), no need to read the cells
+  if (!Array.isArray(v) && (v as { kind?: string }).kind === 'blocks') return `b:${(v as { key?: string }).key}`;
   if (Array.isArray(v) && v.length && isTextured(v[0])) return sourceKey;
   if (isTextured(v)) return sourceKey;
   return stableStringify(v);

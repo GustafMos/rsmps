@@ -18,7 +18,15 @@
 .rs-game[data-touch="on"] .rs-game__help { display: none; }
 .rs-game[data-touch="on"] .rs-game__stick { display: block; position: absolute; left: calc(var(--s-5) + env(safe-area-inset-left, 0px)); bottom: calc(var(--s-5) + env(safe-area-inset-bottom, 0px)); width: 150px; height: 150px; border-radius: 50%; background: #0008; border: 3px solid var(--accent-hi); touch-action: none; pointer-events: auto; }
 .rs-game__thumb { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; background: var(--accent); border: 3px solid var(--accent-hi); pointer-events: none; }
-.rs-game[data-touch="on"] .rs-game__btns { display: flex; gap: var(--s-4); position: absolute; right: calc(var(--s-5) + env(safe-area-inset-right, 0px)); bottom: calc(var(--s-5) + env(safe-area-inset-bottom, 0px)); pointer-events: auto; }
+.rs-game[data-touch="on"] .rs-game__btns { display: flex; gap: var(--s-3); position: absolute; right: calc(var(--s-5) + env(safe-area-inset-right, 0px)); bottom: calc(var(--s-5) + env(safe-area-inset-bottom, 0px)); pointer-events: auto; }
 .rs-game__btn { width: 68px; height: 68px; min-height: 68px; border-radius: 50%; justify-content: center; font-weight: 800; font-size: 22px; background: #0008; border: 3px solid var(--accent-hi); color: #fff; touch-action: none; }
 .rs-game__btn.is-on { background: var(--accent); color: var(--accent-text); }
 .rs-viewer-wrap[data-gameplay="on"] .rs-viewer__chip, .rs-viewer-wrap[data-gameplay="on"] .rs-viewer__recbar { display: none; }
+
+/* three buttons and the stick must fit side by side on a narrow phone */
+@media (max-width: 480px) {
+  .rs-game[data-touch="on"] .rs-game__stick { width: 118px; height: 118px; left: calc(var(--s-3) + env(safe-area-inset-left, 0px)); }
+  .rs-game__thumb { width: 52px; height: 52px; margin: -26px 0 0 -26px; }
+  .rs-game[data-touch="on"] .rs-game__btns { gap: var(--s-2); right: calc(var(--s-3) + env(safe-area-inset-right, 0px)); }
+  .rs-game__btn { width: 58px; height: 58px; min-height: 58px; font-size: 19px; }
+}

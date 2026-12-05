@@ -14,7 +14,7 @@ import type { WaveParams } from './lib/water';
 /* Sockets and values                                                       */
 /* ----------------------------------------------------------------------- */
 
-export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body' | 'face' | 'terrain' | 'track';
+export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body' | 'face' | 'terrain' | 'track' | 'blocks';
 
 /**
  * A GPU image. RGBA8, sRGB-encoded, PREMULTIPLIED alpha, row 0 = top.
@@ -145,6 +145,23 @@ export interface TrackValue {
   look?: { road: number[]; curbA: number[]; curbB: number[]; line: number[]; startLine: boolean };
   /** Identifies the settings that made this road, so a drawn mesh can be kept between frames. */
   key?: string;
+}
+
+/**
+ * A block world for 2D dig-and-build games (Block World makes it; Platformer collides with it; Draw Blocks draws it). A grid of cells,
+ * row 0 at the BOTTOM, `cells[y * w + x]` is a block id (0 = air). Pure helpers live in lib/block-world.ts.
+ */
+export interface BlocksValue {
+  kind: 'blocks';
+  w: number;
+  h: number;
+  cells: Uint8Array;
+  /** Per column: the row of the top solid block the world was made with (before any digging). */
+  surface: number[];
+  /** Per block id: straight sRGB rgba, for the drawing node. */
+  colors: number[][];
+  /** Identifies this exact picture of the world (the seed and how many changes were made): equal keys mean equal cells. */
+  key: string;
 }
 
 /** A virtual camera for 3D generator nodes. Each 3D object can take its own camera. */
@@ -381,6 +398,7 @@ export interface SocketValueMap {
   terrain: TerrainValue;
   face: FaceValue;
   track: TrackValue;
+  blocks: BlocksValue;
 }
 export type Value = SocketValueMap[SocketType];
 

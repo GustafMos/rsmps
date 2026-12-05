@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Registry } from '../engine/define';
 import { registerBuiltins } from '../engine/nodes';
-import { validateGraph } from '../engine/graph';
-import { TEMPLATES, TEMPLATE_GROUPS, starterGameGraph, templateGraph, trippyKartGraph } from './templates';
+import { connectError, validateGraph } from '../engine/graph';
+import { TEMPLATES, TEMPLATE_GROUPS, burrowGraph, starterGameGraph, templateGraph, trippyKartGraph } from './templates';
 import { combineControls, controlsFromKeys, controlsFromPad, controlsFromStick, readGameControl, setGameControls, clearGameControls } from './game-input';
 
 describe('starter game graph', () => {
@@ -44,7 +44,7 @@ describe('Trippy Kart template', () => {
     expect(t.kind).toBe('game');
     expect(t.group).toBe('Games');
     expect(TEMPLATE_GROUPS).toContain('Games');
-    expect(TEMPLATES.filter((x) => x.id !== 'trippy-kart').every((x) => x.kind === undefined)).toBe(true);
+    expect(TEMPLATES.filter((x) => x.id !== 'trippy-kart' && x.id !== 'burrow').every((x) => x.kind === undefined)).toBe(true);
     for (const id of t.requires) expect(registry.get(id), id).toBeTruthy();
   });
   it('uses real nodes with valid wires, 3 laps, 16 gems and a Finished message wired to Finished', () => {
@@ -77,10 +77,10 @@ describe('game input', () => {
     expect(controlsFromStick(0, 25, 50).gas).toBe(-0.5);
   });
   it('combining: largest magnitude wins, any button counts', () => {
-    expect(combineControls([{ steer: 0.3, gas: -1 }, { steer: -0.8, gas: 0.5 }, { a: 1 }])).toMatchObject({ steer: -0.8, gas: -1, a: 1, b: 0 });
+    expect(combineControls([{ steer: 0.3, gas: -1 }, { steer: -0.8, gas: 0.5 }, { a: 1 }])).toMatchObject({ steer: -0.8, gas: -1, a: 1, b: 0, c: 0 });
   });
   it('reads 0 for every name when not playing', () => {
-    setGameControls({ steer: 1, gas: 1, stickX: 0, stickY: 0, a: 1, b: 0 });
+    setGameControls({ steer: 1, gas: 1, stickX: 0, stickY: 0, a: 1, b: 0, c: 0 });
     expect(readGameControl('steer')).toBe(1);
     clearGameControls();
     expect(readGameControl('steer')).toBe(0);
@@ -97,5 +97,40 @@ describe('empty game graph', () => {
     expect(validateGraph(g, registry)).toEqual([]);
     expect(g.nodes.some((n) => n.type === 'game-controller')).toBe(true);
     expect(g.nodes.find((n) => n.type === 'score-text')?.params?.text).toContain('Controller');
+  });
+});
+
+describe('Burrow template', () => {
+  const registry = new Registry();
+  registerBuiltins(registry);
+  const t = TEMPLATES.find((x) => x.id === 'burrow')!;
+  const g = templateGraph(t);
+  const wired = (a: string, ap: string, b: string, bp: string) => g.edges.some((e) => e.from.node === a && e.from.port === ap && e.to.node === b && e.to.port === bp);
+  it('is a Games template that opens as a game tab, with real nodes and valid wires at 60 fps', () => {
+    expect(t.kind).toBe('game');
+    expect(t.group).toBe('Games');
+    for (const id of t.requires) expect(registry.get(id), id).toBeTruthy();
+    for (const n of g.nodes) expect(registry.get(n.type), n.type).toBeTruthy();
+    expect(validateGraph(g, registry)).toEqual([]);
+    expect(g.project.fps).toBe(60);
+    expect(g.project.loop).toBe(false);
+  });
+  it('wires the controls, closes the dig loop through From last frame and draws the world', () => {
+    expect(wired('ctl', 'steer', 'hero', 'move')).toBe(true);
+    expect(wired('ctl', 'a', 'hero', 'jump')).toBe(true);
+    expect(wired('ctl', 'b', 'world', 'dig')).toBe(true);
+    expect(wired('ctl', 'c', 'world', 'build')).toBe(true);
+    expect(wired('world', 'blocks', 'hero', 'blocks')).toBe(true);
+    expect(wired('hero', 'aim', 'aimLate', 'value')).toBe(true);
+    expect(wired('aimLate', 'value', 'world', 'digAt')).toBe(true);
+    expect(wired('aimLate', 'value', 'world', 'buildAt')).toBe(true);
+    expect(g.nodes.find((n) => n.id === 'aimLate')?.params?.kind).toBe('vector');
+    expect(wired('hero', 'position', 'view', 'player')).toBe(true);
+    expect(wired('world', 'collected', 'score', 'a')).toBe(true);
+    expect(burrowGraph()).not.toBe(burrowGraph());
+  });
+  it('a From last frame set to Position accepts a vector wire in the editor check', () => {
+    expect(connectError(g, registry, { node: 'hero', port: 'aim' }, { node: 'aimLate', port: 'value' })).toBeNull();
+    expect(connectError(g, registry, { node: 'world', port: 'blocks' }, { node: 'aimLate', port: 'value' })).not.toBeNull();
   });
 });
