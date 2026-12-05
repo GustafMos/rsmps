@@ -232,6 +232,7 @@ export class PlayerImpl implements Player {
 
   /** Program feed (what a stream or the Output window sends): the Output rendered into a canvas of its own, whatever the viewer shows. */
   private programOn = false;
+  private programMaxSide = PROGRAM_MAX_SIDE;
   private programCanvas_: HTMLCanvasElement | null = null;
   private programCtx: GPUCanvasContext | null = null;
   private programDirty = true;
@@ -341,6 +342,7 @@ export class PlayerImpl implements Player {
     if (!changed) return;
     this.keyDirty = true;
     this.updateLive(view);
+    if (this.programOn && this.programShared(prev) !== this.programShared(this.view)) this.programDirty = true;
     if (prev && !sameIds(prev.selection, view.selection)) this.dirty = true; // a Stop Motion may switch between its picture and its animation
     const p = view.graph.project;
     const total = totalFramesOf(p);
@@ -663,8 +665,17 @@ export class PlayerImpl implements Player {
     }
   }
 
-  setProgramFeed(on: boolean): void {
-    if (on === this.programOn || this.disposed) return;
+  setProgramFeed(on: boolean, maxSide: number = PROGRAM_MAX_SIDE): void {
+    if (this.disposed) return;
+    const side = Math.max(16, Math.round(maxSide) || PROGRAM_MAX_SIDE);
+    if (on && this.programOn && side !== this.programMaxSide) {
+      this.programMaxSide = side;
+      this.programDirty = true;
+      this.kick();
+      return;
+    }
+    if (on === this.programOn) return;
+    this.programMaxSide = side;
     this.programOn = on;
     this.programDirty = true;
     this.programDone = null;
@@ -687,8 +698,15 @@ export class PlayerImpl implements Player {
     }
   }
 
+  /** Null while the viewer shows the Output itself (the stream reuses the viewer's picture, nothing is drawn twice). */
   programCanvas(): HTMLCanvasElement | null {
-    return this.programOn ? this.programCanvas_ : null;
+    if (!this.programOn || this.programShared()) return null;
+    return this.programCanvas_;
+  }
+
+  /** The viewer shows the program node itself (not one of its other outputs). */
+  private programShared(view: View | null = this.view): boolean {
+    return !!view && !view.port && view.node !== null && view.node === this.programNodeId(view);
   }
 
   private stopProgram(): void {
@@ -717,7 +735,7 @@ export class PlayerImpl implements Player {
   /** Keep rendering the program feed at the project fps while a live picture (camera) feeds it and nothing is playing. */
   private updateProgramLive(view: View): void {
     const id = this.programNodeId(view);
-    this.programLive = this.programOn && feedsFromLive(view.graph, id, this.liveIds);
+    this.programLive = this.programOn && !this.programShared(view) && feedsFromLive(view.graph, id, this.liveIds);
     if (this.programTimer && (!this.programLive || this.liveFps !== view.graph.project.fps)) {
       clearInterval(this.programTimer);
       this.programTimer = null;
@@ -749,13 +767,14 @@ export class PlayerImpl implements Player {
   }
 
   /**
-   * Render the Output into the program canvas. When the viewer already shows the Output at full size, `show` copies that picture and
-   * this does nothing. Otherwise the Output is evaluated here (the engine reuses every node it shares with the viewed branch), at most
-   * 1920 px on the long side.
+   * Render the Output into the program canvas. When the viewer shows the Output, this does nothing (the stream uses the viewer's
+   * canvas). Otherwise the Output is evaluated here (the engine reuses every node it shares with the viewed branch), at most
+   * `programMaxSide` px on the long side.
    */
   private async runProgram(): Promise<void> {
     const view = this.view;
     if (!this.programOn || !view || !this.programCtx || this.disposed || this.lostMessage) return;
+    if (this.programShared(view)) return;
     if (this.deps.router.exporting || this.holds > 0) return;
     const id = this.programNodeId(view);
     if (!id) return;
@@ -768,7 +787,7 @@ export class PlayerImpl implements Player {
     const frame = this.frame;
     const spec = this.frameSpecFor(view, id);
     const full = spec.conform?.size ?? spec.canvas ?? { width: graph.project.width, height: graph.project.height };
-    const proxy = spec.pixelSize ? 1 / spec.pixelSize : Math.min(1, PROGRAM_MAX_SIDE / Math.max(1, full.width, full.height));
+    const proxy = spec.pixelSize ? 1 / spec.pixelSize : Math.min(1, this.programMaxSide / Math.max(1, full.width, full.height));
     let res: EvalResult | null = null;
     try {
       res = await this.deps.gate.evaluateHeld({
@@ -1295,6 +1314,7 @@ export class PlayerImpl implements Player {
         } finally {
           this.jobSince = null;
         }
+        if (this.programOn) await this.runProgram(); // while the viewer works, the stream must not starve (no-op when up to date)
       }
     } finally {
       this.running = false;
@@ -1464,11 +1484,6 @@ export class PlayerImpl implements Player {
       this.updateCeiling();
     }
     if (!this.present(image)) return;
-    if (this.programOn && sizeProxy >= 0.999 && !job.final && this.view && job.node === this.programNodeId(this.view) && !job.port && !this.programLive && !this.liveSignals()) {
-      // the viewer shows the Output at full size: the program feed is the same picture
-      this.presentProgram(image);
-      this.programDone = { graph: job.graph, frame: job.frame, version: this.deps.library.version, item: job.item, node: job.node };
-    }
     this.setShown(image);
     this.shownKey = job.key;
     this.shownFrame = job.frame;

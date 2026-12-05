@@ -93,7 +93,7 @@ class FakeRecorder {
     this.ondataavailable?.({ data: new Blob([text]) });
   }
 }
-function setup(opts: { micError?: boolean; engineLater?: boolean; audio?: boolean; startError?: string; canvas?: boolean; type?: boolean } = {}) {
+function setup(opts: { micError?: boolean; engineLater?: boolean; audio?: boolean; startError?: string; canvas?: boolean; type?: boolean; viewerShowsOutput?: boolean } = {}) {
   const sent: string[] = [];
   const toasts: string[] = [];
   const recorders: FakeRecorder[] = [];
@@ -128,9 +128,9 @@ function setup(opts: { micError?: boolean; engineLater?: boolean; audio?: boolea
     if (opts.micError) throw new Error('denied');
     return { getAudioTracks: () => [{ kind: 'audio' }], getTracks: () => [micTrack] } as unknown as MediaStream;
   });
-  const program = { attached: [] as HTMLCanvasElement[], calls: [] as boolean[], canvas: { width: 1920, height: 1080 } as HTMLCanvasElement };
+  const program = { attached: [] as HTMLCanvasElement[], calls: [] as boolean[], sides: [] as (number | undefined)[], canvas: { width: 1920, height: 1080 } as HTMLCanvasElement };
   const runOn = { value: false, calls: [] as boolean[], plays: 0 };
-  const host = { getRunOn: () => runOn.value, setRunOn: (v: boolean) => { runOn.value = v; runOn.calls.push(v); }, play: () => { runOn.plays++; }, setProgramFeed: (on: boolean) => { program.calls.push(on); }, programCanvas: () => (opts.canvas !== false && program.calls[program.calls.length - 1] ? program.canvas : null) };
+  const host = { getRunOn: () => runOn.value, setRunOn: (v: boolean) => { runOn.value = v; runOn.calls.push(v); }, play: () => { runOn.plays++; }, setProgramFeed: (on: boolean, maxSide?: number) => { program.calls.push(on); program.sides.push(maxSide); }, programCanvas: () => (opts.canvas !== false && !opts.viewerShowsOutput && program.calls[program.calls.length - 1] ? program.canvas : null) };
   const videoTrack = { kind: 'video', stop: vi.fn() };
   const env: StreamEnv = {
     findCanvas: () => (opts.canvas === false ? null : ({ width: 640, height: 360 } as HTMLCanvasElement)),
@@ -170,8 +170,16 @@ describe('what goes on air', () => {
     expect(t.program.calls).toEqual([true]);
     expect(t.program.attached.length).toBeGreaterThan(0);
     expect(t.program.attached.every((c) => c === t.program.canvas)).toBe(true);
+    expect(t.program.sides).toEqual([1280]); // the feed is rendered at the stream's own size (720p30)
     await t.ctl.stop();
     expect(t.program.calls).toEqual([true, false]);
+  });
+  it('uses the viewer canvas when the host has no program canvas (the viewer shows the Output)', async () => {
+    const t = setup({ viewerShowsOutput: true });
+    expect(await t.ctl.start(SETTINGS)).toBe(true);
+    expect(t.program.attached.length).toBeGreaterThan(0);
+    expect(t.program.attached.every((c) => c !== t.program.canvas)).toBe(true);
+    await t.ctl.stop();
   });
 });
 
