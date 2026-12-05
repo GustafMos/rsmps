@@ -29,7 +29,7 @@ export default defineNode({
     speed: { type: 'number', default: 1, min: 0.1, max: 4, step: 0.05, label: 'Speed', hint: '1 is the normal speed. 2 is twice as fast.' },
     startAt: { type: 'number', default: 0, min: 0, max: 600, step: 0.1, unit: 's', label: 'Start at', hint: 'Seconds to wait before the move begins. Until then the first pose is held.' },
   },
-  defaultPins: [],
+  defaultPins: ['move'],
   summary: (p) => {
     const c = CLIP_LIST.find((x) => x.id === p.move);
     if (!c) return 'Pick a move';
