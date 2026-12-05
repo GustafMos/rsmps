@@ -4,6 +4,8 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## Unreleased
 
+## [0.74.1] - 2026-12-05
+
 ### Changed
 - **Go live sends the Output.** The stream always shows your Output, never the node you are looking at. The viewer is your private preview while you are live: click any node to look at it, and nothing goes on air. A small red **ON AIR** badge in the viewer tells you whether you are looking at the picture that is on air. (If the viewer is not showing the Output, the app draws the Output a second time in the background for the stream, so a heavy project works a bit harder.)
 
