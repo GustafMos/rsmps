@@ -176,6 +176,7 @@ export const SOCKET_WORDS: Record<SocketType, string> = {
   terrain: 'a landscape height map',
   track: 'a closed race road (its center line and width)',
   ragdoll: 'when a 3D character goes limp and how hard it is knocked',
+  sky: 'a 360 degree picture of light that lights 3D models from all around (and can show behind them)',
 };
 
 const stem = (w: string): string => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w);
