@@ -4,7 +4,9 @@ import { applyCameraLight, GROUND_PARAMS, GROUND_WGSL, groundOn, groundUniforms,
 import { withPictureColor, materialKey, materialShadowFactor, materialTextures, materialUniforms, materialWgsl } from '../../lib/gen-material';
 import { DEFORM_PARAMS, deformAnimated, deformFeatures, deformGrow, deformUniforms, deformWgsl, deformStepScale, deformAny, type DeformP } from '../../lib/gen-deform';
 import { SPIN_AROUND_PARAM, spunRotation, rgba, rotationZYX } from '../../lib/gen-common';
-import { modelFilesSummary, modelNameSuffix, renderModel } from '../../lib/model-render';
+import { loadParsedModel, modelFilesSummary, modelNameSuffix, renderModel } from '../../lib/model-render';
+import { modelPart, modelValue } from '../../lib/model-value';
+import { primitiveMesh } from '../../lib/primitive-mesh';
 import { sdfMove, sdfShape, sdfValue } from '../../lib/sdf-scene';
 import { waterObjectUniforms, WATER_OBJECT_WGSL } from '../../lib/gen-water-object';
 import type { CameraValue, SdfShapeKind, Vec3 } from '../../types';
@@ -61,13 +63,14 @@ export default defineNode({
       'To see it in your room, open its Camera section and press Show in AR: it adds a World AR Camera and wires this object to it.',
       'Then press Start AR (Android Chrome) and tap the floor to place it. Another object joins with its Camera dropdown: no wire to drag.',
       'To cut a hole or join two objects, press Cut with another shape (adds a 3D Boolean).',
+      'To put it in one scene with other models (they hide behind each other correctly), press Put in a 3D Scene. The 3D Model output carries the real shape; Edge bevel is not part of it.',
     ],
     seeAlso: ['world-ar', 'camera', 'physics', 'boolean-3d', 'transform-3d'],
   },
   keywords: ['cube', 'sphere', 'cylinder', 'cone', 'torus', 'donut', 'pyramid', 'capsule', 'octahedron', 'plane', 'floor', 'ground', 'quad', 'card', '3d', 'model', 'spin', 'rotate', 'raymarch', 'cel', 'toon', 'glb', 'gltf', 'obj', 'mesh', 'import', 'upload', 'custom', 'wavefront', 'low poly', 'displace 3d', 'morph', 'melt', 'wobble', 'deform', 'twist', 'bend', 'explode', 'depth', 'material'],
   inputs: { size: { type: 'image', label: 'Size from' }, camera: { type: 'camera', label: 'Camera' }, displaceMap: { type: 'image', label: 'Displace map' }, material: { type: 'material', label: 'Material' }, water: { type: 'water', label: 'Water', visibleIf: () => false } },
-  outputs: { image: { type: 'image', label: 'Image' }, depth: { type: 'image', label: 'Depth' }, solid: { type: 'sdf', label: 'Solid' } },
-  optionalOutputs: ['depth', 'solid'],
+  outputs: { image: { type: 'image', label: 'Image' }, depth: { type: 'image', label: 'Depth' }, solid: { type: 'sdf', label: 'Solid' }, model: { type: 'model', label: '3D Model' } },
+  optionalOutputs: ['depth', 'solid', 'model'],
   params: {
     shape: {
       type: 'enum',
@@ -176,7 +179,14 @@ export default defineNode({
       // Same renderer as the legacy 3D Model node (lib/model-render.ts): imported mesh, same camera and lighting params.
       // Deform runs in its vertex shader. The depth output is not produced for custom models (rasterised, no ray distance).
       // A wired Material is applied in the rasteriser's fragment stage (the model's own UVs when it has them, triplanar otherwise).
-      return { image: await renderModel(ctx, pic ? { ...p, baseColor: [1, 1, 1, p.baseColor[3] ?? 1] } : p, size, ctx.in.camera, null, hasDf ? { p: dp, map: feat.map ? ctx.in.displaceMap : null } : null, mat), depth: null, solid: ctx.wants('solid') ? sdfValue(null) : null };
+      const image = await renderModel(ctx, pic ? { ...p, baseColor: [1, 1, 1, p.baseColor[3] ?? 1] } : p, size, ctx.in.camera, null, hasDf ? { p: dp, map: feat.map ? ctx.in.displaceMap : null } : null, mat);
+      let model = null;
+      if (ctx.wants('model')) {
+        // The loaded file, placed exactly as the picture places it (Fit to view, Move, scale, rotation, spin, pivot).
+        const file = p.model.length ? await loadParsedModel(ctx.host, p.model[ctx.item.index % p.model.length]) : null;
+        model = modelValue(file ? [modelPart(file.model, p, ctx.time)] : []);
+      }
+      return { image, depth: null, solid: ctx.wants('solid') ? sdfValue(null) : null, model };
     }
     const spinning = p.spinX !== 0 || p.spinY !== 0 || p.spinZ !== 0;
     const phase = spinning || deformAnimated(dp) ? ctx.time.phase : 0;
@@ -417,6 +427,12 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       const shape = sd ? sdfShape(ctx.path, sd.kind, { size: sd.size, color: [c[0], c[1], c[2]] }) : null;
       solid = sdfValue(shape ? sdfMove(`${ctx.path}/solid`, shape, { pos: pw, scale: Math.max(0.001, p.objectScale), matrix: [...R] }) : null);
     }
-    return { image, depth, solid };
+    // 3D Model: the primitive as a real mesh, placed as drawn above (Edge bevel and Deform are not part of the mesh)
+    let model = null;
+    if (ctx.wants('model')) {
+      const mesh = primitiveMesh(p.shape);
+      model = modelValue(mesh ? [modelPart(mesh, { ...p, autoFit: false, objectScale: Math.max(0.001, p.objectScale), colorMode: 'override', shading: 'smooth' }, ctx.time)] : []);
+    }
+    return { image, depth, solid, model };
   },
 });

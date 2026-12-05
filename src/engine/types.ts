@@ -1,3 +1,4 @@
+import type { ParsedModel } from './lib/gen-model';
 /**
  * RSMPS engine v2 — the contract.
  *
@@ -14,7 +15,7 @@ import type { WaveParams } from './lib/water';
 /* Sockets and values                                                       */
 /* ----------------------------------------------------------------------- */
 
-export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body' | 'face' | 'terrain' | 'track';
+export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track';
 
 /**
  * A GPU image. RGBA8, sRGB-encoded, PREMULTIPLIED alpha, row 0 = top.
@@ -126,6 +127,29 @@ export interface FacePerson {
 export interface FaceValue {
   kind: 'face';
   faces: FacePerson[];
+}
+
+/**
+ * One mesh in a 3D Model wire: real triangles, as loaded or built, plus where it stands in the scene.
+ * Values are immutable once output: a node that changes vertices (a posed character) outputs a NEW `mesh` object.
+ */
+export interface ModelPart {
+  /** Triangles, normals, uvs, colours, materials (and textures) in the model's own space. Never mutate it. */
+  mesh: ParsedModel;
+  /** Model -> scene transform, column-major 4x4 (16 numbers), in the scene units the 3D nodes share. */
+  matrix: number[];
+  /** Optional Material wire the part was drawn with (null = the file's own materials). */
+  material?: MaterialValue | null;
+  /** How the part was shaded by its source node; renderers may honour it. */
+  shading?: 'smooth' | 'flat' | 'unlit';
+  /** Optional colour multiply (straight sRGB rgba) and mode, matching the source node's Color param. */
+  tint?: { mode: 'model' | 'tint' | 'override'; color: [number, number, number, number] };
+}
+
+/** A 3D Model wire: one or more meshes travelling as real 3D (not a picture, not a math Solid). Empty `parts` = nothing. */
+export interface ModelValue {
+  kind: 'model';
+  parts: ModelPart[];
 }
 
 /**
@@ -380,6 +404,7 @@ export interface SocketValueMap {
   body: BodyValue;
   terrain: TerrainValue;
   face: FaceValue;
+  model: ModelValue;
   track: TrackValue;
 }
 export type Value = SocketValueMap[SocketType];

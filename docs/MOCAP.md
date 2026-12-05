@@ -52,8 +52,9 @@ The node outputs a `body` wire (`BodyValue` in `src/engine/types.ts`): per perso
 ## Tips
 
 - Face the camera, with the light on your face (a window or lamp in front of you, not behind). Keep the whole face in the picture.
-- Shaky? Raise **Smoothing**. Blinks or quick moves arrive late? Lower it.
-- **Expression strength** (under Advanced) makes every expression bigger or smaller; use more if the character's face looks too calm.
+- Shaky? Raise **Steady tracking**. Blinks or quick moves arrive late? Lower it.
+- **Face drawing** is a second picture output (it appears when you wire it): only the face lines on a see-through background, no picture underneath. **Line color**, **Line width** and **Soft lines** (under Drawing) change the lines on both the outlined picture and Face drawing.
+- **Strength** (under Expressions) makes every expression bigger or smaller; use more if the character's face looks too calm.
 - More than one face? Raise **Faces**.
 
 ## Limits

@@ -6,7 +6,8 @@ import { rad, rgba4 } from '../../lib/copy-wgsl';
 import { PRELUDE } from '../../gpu/prelude';
 import { LIGHT_PARAMS, lightVector } from '../../lib/gen-3d';
 import { materialKey, materialRasterData, materialRasterGroup, materialRasterLayout, materialRasterWgsl, MATERIAL_RASTER_BYTES } from '../../lib/gen-material';
-import type { CameraValue, MaterialValue, NodeGpu } from '../../types';
+import { beginMeshFrame, fitModel, meshBuffers, modelCopyBudget, modelTriangles, MODEL_TRIANGLE_BUDGET } from '../../lib/array-3d-mesh';
+import type { CameraValue, Host, MaterialValue, ModelValue, NodeGpu } from '../../types';
 
 /**
  * 3D Array: the input picture as textured cards instanced in 3D, one instanced draw call.
@@ -37,7 +38,7 @@ export function array3dLoop(p: { layout: string; travel: number; countZ: number;
 const MAX_MSAA_BYTES = 700 * 1024 * 1024;
 const LAYOUT = { grid: 0, tunnel: 1, ring: 2, helix: 3 } as const;
 
-const shader = (m: MaterialValue | null): string => /* wgsl */ `
+const COMMON_HEAD = /* wgsl */ `
 ${PRELUDE}
 ${GEN_HASH_WGSL}
 struct Fr {
@@ -51,13 +52,13 @@ struct Fr {
   tintA: vec4f, tintB: vec4f, fogC: vec4f,
   fog: vec4f, // start, end, enabled, crisp
   p6: vec4f,  // total cards, 0, 0, 0
+  p7: vec4f,  // light xyz (towards the light), ambient
+  p8: vec4f,  // cel, cel steps, 0, 0
 };
 @group(0) @binding(0) var<uniform> fr: Fr;
-@group(0) @binding(1) var tex: texture_2d<f32>;
-@group(0) @binding(2) var smpL: sampler;
-@group(0) @binding(3) var smpN: sampler;
-${m ? materialRasterWgsl(m, 1, false) : ''}
+`;
 
+const COMMON_FN = /* wgsl */ `
 fn pmodf(a: f32, b: f32) -> f32 { return a - b * floor(a / b); }
 fn pmodi(a: i32, b: i32) -> i32 { let m = max(b, 1); return ((a % m) + m) % m; }
 
@@ -97,28 +98,12 @@ fn project(wp: vec3f) -> vec4f {
   return vec4f(lon / PI + sx * sw, ny + sy * sh, z, 1.0);
 }
 
-struct VOut {
-  @builtin(position) clip: vec4f,
-  @location(0) uv: vec2f,
-  @location(1) @interpolate(flat) cardInfo: vec4f,   // card index (colour), depth position 0..1, 0, 0
-  @location(2) @interpolate(flat) sheet: vec4f,  // sheet offset xy, scale zw
-  @location(3) dist: f32,
-  @location(4) wpos: vec3f,
-  @location(5) @interpolate(flat) rgt: vec3f,
-  @location(6) @interpolate(flat) upv: vec3f,
-};
+struct Place { pos: vec3f, rgt: vec3f, upv: vec3f, zn: f32, cidx: f32, cell: vec4f };
 
-@vertex fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VOut {
-  let sub = max(i32(fr.depth.z + 0.5), 1);
-  let q = i32(vi) / 6;
-  let corner = i32(vi) % 6;
-  var kx = array<f32, 6>(0.0, 1.0, 0.0, 1.0, 1.0, 0.0);
-  var ky = array<f32, 6>(0.0, 0.0, 1.0, 0.0, 1.0, 1.0);
-  let uvq = (vec2f(f32(q % sub), f32(q / sub)) + vec2f(kx[corner], ky[corner])) / f32(sub);
-
+// Where copy number ii sits: the layout maths shared by the picture cards and the 3D models.
+fn place(i: i32) -> Place {
   let lay = i32(fr.p0.x + 0.5);
   let cxn = i32(fr.p0.y + 0.5); let cyn = i32(fr.p0.z + 0.5); let czn = i32(fr.p0.w + 0.5);
-  let i = i32(ii);
   let sp = fr.p1.xyz;
   let R = fr.p2.y;
   var pos = vec3f(0.0); var rgt = vec3f(1.0, 0.0, 0.0); var upv = vec3f(0.0, 1.0, 0.0);
@@ -153,6 +138,63 @@ struct VOut {
     rgt = vec3f(cos(a), 0.0, sin(a)); upv = vec3f(0.0, 1.0, 0.0);
     zn = s / f32(czn);
   }
+  // colour index of the copy; with a looping travel it moves toward the index of the slot the copy ends the loop in (no pop at the wrap)
+  var cidx = f32(select(i, iz, lay == 3));
+  if (fr.p6.w > 0.5 && lay != 2) {
+    let stride = select(select(cxn, cxn * cyn, lay == 0), 1, lay == 3);
+    let tz = pmodi(iz - i32(round(fr.p6.y)), czn);
+    cidx = mix(cidx, cidx + f32((tz - iz) * stride), smoothstep(0.6667, 1.0, fr.p6.z));
+  }
+  var o: Place;
+  o.pos = pos; o.rgt = rgt; o.upv = upv; o.zn = zn; o.cidx = cidx; o.cell = vec4f(0.0);
+  return o;
+}
+
+// Hue / brightness steps and the colour gradient, by copy number or by depth.
+fn variation(rgb0: vec3f, cardIdx: f32, zn: f32, count: f32) -> vec3f {
+  let n = select(cardIdx, zn * 1024.0, fr.p5.w > 0.5);
+  var rgb = rgb0;
+  if (fr.p5.x != 0.0) { var h = rgbToHsv(rgb); h.x = fract(h.x + fr.p5.x * n); rgb = hsvToRgb(h); }
+  rgb = rgb * max(0.0, 1.0 + fr.p5.y * n);
+  let g = select(saturate(cardIdx / max(count - 1.0, 1.0)), zn, fr.p5.w > 0.5);
+  let grad = mix(fr.tintA.rgb, fr.tintB.rgb, g);
+  if (fr.p5.z > 1.5) { rgb = grad; } else if (fr.p5.z > 0.5) { rgb = rgb * grad; }
+  return rgb;
+}
+`;
+
+const shader = (m: MaterialValue | null): string => /* wgsl */ `
+${COMMON_HEAD}
+@group(0) @binding(1) var tex: texture_2d<f32>;
+@group(0) @binding(2) var smpL: sampler;
+@group(0) @binding(3) var smpN: sampler;
+${m ? materialRasterWgsl(m, 1, false) : ''}
+${COMMON_FN}
+
+struct VOut {
+  @builtin(position) clip: vec4f,
+  @location(0) uv: vec2f,
+  @location(1) @interpolate(flat) cardInfo: vec4f,   // card index (colour), depth position 0..1, 0, 0
+  @location(2) @interpolate(flat) sheet: vec4f,  // sheet offset xy, scale zw
+  @location(3) dist: f32,
+  @location(4) wpos: vec3f,
+  @location(5) @interpolate(flat) rgt: vec3f,
+  @location(6) @interpolate(flat) upv: vec3f,
+};
+
+@vertex fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VOut {
+  let sub = max(i32(fr.depth.z + 0.5), 1);
+  let q = i32(vi) / 6;
+  let corner = i32(vi) % 6;
+  var kx = array<f32, 6>(0.0, 1.0, 0.0, 1.0, 1.0, 0.0);
+  var ky = array<f32, 6>(0.0, 0.0, 1.0, 0.0, 1.0, 1.0);
+  let uvq = (vec2f(f32(q % sub), f32(q / sub)) + vec2f(kx[corner], ky[corner])) / f32(sub);
+
+  let lay = i32(fr.p0.x + 0.5);
+  let cxn = i32(fr.p0.y + 0.5); let cyn = i32(fr.p0.z + 0.5); let czn = i32(fr.p0.w + 0.5);
+  let i = i32(ii);
+  let pl = place(i);
+  let pos = pl.pos; let rgt = pl.rgt; let upv = pl.upv; let zn = pl.zn;
   // sprite sheet
   let sc = fr.p4.x; let sr = fr.p4.y;
   let nsheet = i32(sc * sr + 0.5);
@@ -170,13 +212,7 @@ struct VOut {
   var o: VOut;
   o.clip = project(wp);
   o.uv = uvq;
-  // colour index of the card; with a looping travel it moves toward the index of the slot the card ends the loop in (no pop at the wrap)
-  var cidx = f32(select(i, iz, lay == 3));
-  if (fr.p6.w > 0.5 && lay != 2) {
-    let stride = select(select(cxn, cxn * cyn, lay == 0), 1, lay == 3);
-    let tz = pmodi(iz - i32(round(fr.p6.y)), czn);
-    cidx = mix(cidx, cidx + f32((tz - iz) * stride), smoothstep(0.6667, 1.0, fr.p6.z));
-  }
+  let cidx = pl.cidx;
   o.cardInfo = vec4f(cidx, zn, 0.0, 0.0);
   o.sheet = sheet;
   o.dist = length(wp - fr.camPos.xyz);
@@ -208,13 +244,8 @@ struct FOut { @location(0) color: vec4f, @builtin(sample_mask) mask: u32 };
   out.color = vec4f(0.0);
   if (!front && fr.p3.w < 0.5) { discard; }
   let c = unpremul(t);
-  let n = select(i.cardInfo.x, i.cardInfo.y * 1024.0, fr.p5.w > 0.5);  // colour position: card index, or depth
-  var rgb = c.rgb;
-  if (fr.p5.x != 0.0) { var h = rgbToHsv(rgb); h.x = fract(h.x + fr.p5.x * n); rgb = hsvToRgb(h); }
-  rgb = rgb * max(0.0, 1.0 + fr.p5.y * n);
-  let g = select(saturate(i.cardInfo.x / max(fr.p6.x - 1.0, 1.0)), i.cardInfo.y, fr.p5.w > 0.5);
-  let grad = mix(fr.tintA.rgb, fr.tintB.rgb, g);
-  if (fr.p5.z > 1.5) { rgb = grad; } else if (fr.p5.z > 0.5) { rgb = rgb * grad; }
+  let rgb0 = variation(c.rgb, i.cardInfo.x, i.cardInfo.y, fr.p6.x);
+  var rgb = rgb0;
   var a = c.a;
 ${m ? `
   {
@@ -242,10 +273,117 @@ ${m ? `
 }
 `;
 
+/** The 3D model path: one instanced indexed draw per mesh group. Placement comes from `place()`, the same maths as the cards. */
+const modelShader = (m: MaterialValue | null): string => /* wgsl */ `
+${COMMON_HEAD}
+@group(0) @binding(1) var smpL: sampler;
+@group(0) @binding(2) var smpN: sampler;
+struct Pt {
+  m0: vec4f, m1: vec4f, m2: vec4f, m3: vec4f,   // model -> copy space (columns)
+  n0: vec4f, n1: vec4f, n2: vec4f,              // normal matrix (columns)
+  tint: vec4f,                                  // part tint rgba
+  flags: vec4f,                                 // tint mode (0 none, 1 multiply, 2 override), unlit, 0, 0
+  color: vec4f,                                 // material base colour
+  info: vec4f,                                  // masked, cutoff, has texture, has uvs
+};
+@group(1) @binding(0) var<uniform> pt: Pt;
+@group(1) @binding(1) var baseTex: texture_2d<f32>;
+${m ? materialRasterWgsl(m, 2, true) : ''}
+${COMMON_FN}
+
+struct VIn {
+  @location(0) pos: vec3f, @location(1) nrm: vec3f, @location(2) uv: vec2f, @location(3) col: vec4f,
+};
+struct VOut {
+  @builtin(position) clip: vec4f,
+  @location(0) uv: vec2f,
+  @location(1) @interpolate(flat) cardInfo: vec4f,
+  @location(2) col: vec4f,
+  @location(3) dist: f32,
+  @location(4) wpos: vec3f,
+  @location(5) wnrm: vec3f,
+  @location(6) lpos: vec3f,
+  @location(7) @interpolate(flat) rgt: vec3f,
+  @location(8) @interpolate(flat) upv: vec3f,
+};
+
+@vertex fn vs(v: VIn, @builtin(instance_index) ii: u32) -> VOut {
+  let pl = place(i32(ii));
+  let fwd = cross(pl.rgt, pl.upv);
+  let lp = pt.m0.xyz * v.pos.x + pt.m1.xyz * v.pos.y + pt.m2.xyz * v.pos.z + pt.m3.xyz;
+  let ln = pt.n0.xyz * v.nrm.x + pt.n1.xyz * v.nrm.y + pt.n2.xyz * v.nrm.z;
+  let wp = pl.pos + pl.rgt * lp.x + pl.upv * lp.y + fwd * lp.z;
+  var o: VOut;
+  o.clip = project(wp);
+  o.uv = v.uv;
+  o.cardInfo = vec4f(pl.cidx, pl.zn, 0.0, 0.0);
+  o.col = v.col;
+  o.dist = length(wp - fr.camPos.xyz);
+  o.wpos = wp;
+  o.wnrm = pl.rgt * ln.x + pl.upv * ln.y + fwd * ln.z;
+  o.lpos = lp / max(fr.p1.w, 1e-4) * 2.0;
+  o.rgt = pl.rgt;
+  o.upv = pl.upv;
+  return o;
+}
+
+@fragment fn fs(i: VOut) -> @location(0) vec4f {
+  var base = pt.color * i.col;
+  if (pt.info.z > 0.5) {
+    var t = textureSampleLevel(baseTex, smpL, i.uv, 0.0);
+    if (fr.fog.w > 0.5) { t = textureSampleLevel(baseTex, smpN, i.uv, 0.0); }
+    var tr = vec3f(0.0);
+    if (t.a > 0.00001) { tr = t.rgb / t.a; }
+    base = base * vec4f(tr, t.a);
+  }
+  let mode = i32(pt.flags.x + 0.5);
+  if (mode == 1) { base = base * pt.tint; }
+  if (mode == 2) { base = vec4f(pt.tint.rgb, base.a * pt.tint.a); }
+  if (pt.info.x > 0.5 && base.a < pt.info.y) { discard; }
+  var rgb = variation(base.rgb, i.cardInfo.x, i.cardInfo.y, fr.p6.x);
+  var a = 1.0;
+  var V = normalize(fr.camPos.xyz - i.wpos);
+  if (i32(fr.camPos.w) == 0) { V = -fr.camFwd.xyz; }
+  var n = normalize(i.wnrm);
+  if (dot(n, V) < 0.0) { n = -n; }
+${m ? `
+  {
+    let fw = cross(i.rgt, i.upv);
+    matSetup(fr.camRight.xyz, fr.camUp.xyz, fr.camFwd.xyz, i.rgt, i.upv, fw);
+    gMeshUv = vec3f(i.uv.x * 2.0 - 1.0, 1.0 - i.uv.y * 2.0, pt.info.w);
+    let dp1 = dpdx(i.wpos); let dp2 = dpdy(i.wpos); let du1 = dpdx(i.uv); let du2 = dpdy(i.uv);
+    let r1 = cross(dp2, n); let r2 = cross(n, dp1);
+    let tt = r1 * du1.x + r2 * du2.x;
+    let bb = -(r1 * du1.y + r2 * du2.y);
+    gMeshT = select(vec3f(0.0), tt / length(tt), length(tt) > 1e-12);
+    gMeshB = select(vec3f(0.0), bb / length(bb), length(bb) > 1e-12);
+    let nl = vec3f(dot(i.rgt, n), dot(i.upv, n), dot(fw, n));
+    let ms = matShade(rgb, n, -V, 1.0, 1.0, i.lpos, nl, i.clip.xy / mb.v[11].zw);
+    rgb = ms.rgb;
+    a = a * ms.a;
+  }` : `
+  if (pt.flags.y < 0.5) {
+    var d = max(dot(n, fr.p7.xyz), 0.0);
+    if (fr.p8.x > 0.5) { let st = max(fr.p8.y, 2.0); d = floor(d * st + 0.5) / st; }
+    rgb = rgb * (fr.p7.w + (1.0 - fr.p7.w) * d);
+  }`}
+  if (fr.fog.z > 0.5) {
+    let f = saturate((i.dist - fr.fog.x) / max(fr.fog.y - fr.fog.x, 0.0001));
+    rgb = mix(rgb, fr.fogC.rgb, f);
+    a = a * mix(1.0, fr.fogC.a, f);
+  }
+  let dither = fract(dot(i.clip.xy, vec2f(0.7548776662, 0.56984029)));
+  if (i32(floor(a * 4.0 + dither)) <= 0) { discard; }
+  return vec4f(clamp(rgb, vec3f(0.0), vec3f(1.0)), 1.0);
+}
+`;
+
 interface Pipe {
   pipeline: GPURenderPipeline;
   layout: GPUBindGroupLayout;
   matLayout: GPUBindGroupLayout | null;
+  /** Model path only: per mesh group uniform + texture. */
+  partLayout: GPUBindGroupLayout | null;
   linear: GPUSampler;
   nearest: GPUSampler;
   groups: WeakMap<GPUBuffer, WeakMap<GPUTexture, GPUBindGroup>>;
@@ -256,31 +394,65 @@ const MAX_PIPES = 12;
 export const array3dDebug = { pipelines: 0 };
 
 /** One pipeline per material STRUCTURE (none = the unlit cards); every number is a uniform. */
-function getPipe(device: GPUDevice, m: MaterialValue | null): Promise<Pipe> {
+function getPipe(device: GPUDevice, m: MaterialValue | null, model: boolean): Promise<Pipe> {
   let byKey = pipes.get(device);
   if (!byKey) pipes.set(device, (byKey = new Map()));
-  const key = m ? materialKey(m) : 'none';
+  const key = (model ? 'model|' : '') + (m ? materialKey(m) : 'none');
   let p = byKey.get(key);
   if (!p) {
     array3dDebug.pipelines++;
     p = (async () => {
-      const module = device.createShaderModule({ label: 'array-3d', code: shader(m) });
+      const module = device.createShaderModule({ label: 'array-3d', code: model ? modelShader(m) : shader(m) });
       const info = await module.getCompilationInfo();
       const errors = info.messages.filter((m) => m.type === 'error');
       if (errors.length) throw new Error(`array-3d shader failed to compile: ${errors.map((e) => `line ${e.lineNum}: ${e.message}`).join('; ')}`);
+      const V_F = GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT;
       const layout = device.createBindGroupLayout({
-        entries: [
-          { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
-          { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
-          { binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
-          { binding: 3, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
-        ],
+        entries: model
+          ? [
+              { binding: 0, visibility: V_F, buffer: { type: 'uniform' } },
+              { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
+              { binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
+            ]
+          : [
+              { binding: 0, visibility: V_F, buffer: { type: 'uniform' } },
+              { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+              { binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
+              { binding: 3, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
+            ],
       });
+      const partLayout = model
+        ? device.createBindGroupLayout({
+            entries: [
+              { binding: 0, visibility: V_F, buffer: { type: 'uniform' } },
+              { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+            ],
+          })
+        : null;
       const matLayout = m ? materialRasterLayout(device, m) : null;
+      const layouts = [layout, ...(partLayout ? [partLayout] : []), ...(matLayout ? [matLayout] : [])];
       const pipeline = device.createRenderPipeline({
-        label: 'array-3d',
-        layout: device.createPipelineLayout({ bindGroupLayouts: matLayout ? [layout, matLayout] : [layout] }),
-        vertex: { module, entryPoint: 'vs' },
+        label: model ? 'array-3d model' : 'array-3d',
+        layout: device.createPipelineLayout({ bindGroupLayouts: layouts }),
+        vertex: {
+          module,
+          entryPoint: 'vs',
+          ...(model
+            ? {
+                buffers: [
+                  {
+                    arrayStride: 36,
+                    attributes: [
+                      { shaderLocation: 0, offset: 0, format: 'float32x3' as GPUVertexFormat },
+                      { shaderLocation: 1, offset: 12, format: 'float32x3' as GPUVertexFormat },
+                      { shaderLocation: 2, offset: 24, format: 'float32x2' as GPUVertexFormat },
+                      { shaderLocation: 3, offset: 32, format: 'unorm8x4' as GPUVertexFormat },
+                    ],
+                  },
+                ],
+              }
+            : {}),
+        },
         fragment: { module, entryPoint: 'fs', targets: [{ format: 'rgba8unorm' }] },
         primitive: { topology: 'triangle-list', cullMode: 'none' },
         depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less-equal' },
@@ -290,6 +462,7 @@ function getPipe(device: GPUDevice, m: MaterialValue | null): Promise<Pipe> {
         pipeline,
         layout,
         matLayout,
+        partLayout,
         linear: device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' }),
         nearest: device.createSampler({ magFilter: 'nearest', minFilter: 'nearest', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' }),
         groups: new WeakMap(),
@@ -324,14 +497,135 @@ function defaultCamera(layout: keyof typeof LAYOUT, o: { cx: number; cy: number;
   return { ...base, projection: 'perspective', fov, position: [0, d * 0.15, -d], target: [0, 0, 0] };
 }
 
+interface ModelDraw {
+  ctx: { host: Host };
+  gpu: NodeGpu;
+  device: GPUDevice;
+  data: Float32Array<ArrayBuffer>;
+  mat: MaterialValue | null;
+  model: ModelValue;
+  W: number;
+  H: number;
+  unit: number;
+  cardW: number;
+  total: number;
+  p: { cel: boolean; celSteps: number; ambient: number; lightAzimuth: number; lightElevation: number };
+}
+
+/** Copies of a real 3D model: one instanced indexed draw per mesh group, placement from instance_index (no per-copy buffer). */
+async function renderModelCopies(d: ModelDraw) {
+  const { gpu, device, data, mat, model, W, H, total } = d;
+  const pipe = await getPipe(device, mat, true);
+  const pl = pipe.partLayout!;
+  const image = gpu.alloc(W, H, d.unit);
+  const temp: GPUBuffer[] = [];
+  const ubo = gpu.scratch(data.byteLength, GPUBufferUsage.UNIFORM, 'array-3d frame');
+  device.queue.writeBuffer(ubo, 0, data);
+  temp.push(ubo);
+  const frameGroup = device.createBindGroup({
+    layout: pipe.layout,
+    entries: [
+      { binding: 0, resource: { buffer: ubo, size: data.byteLength } },
+      { binding: 1, resource: pipe.linear },
+      { binding: 2, resource: pipe.nearest },
+    ],
+  });
+  const { fits } = fitModel(model.parts, d.cardW);
+  // A white texel for untextured groups: a tiny 1x1 from the pass pool is not needed; the shader skips the texture (info.z = 0) but the slot needs a view.
+  const white = gpu.alloc(1, 1, 1);
+  const draws: { vertex: GPUBuffer; index: GPUBuffer; group: GPUBindGroup; start: number; count: number }[] = [];
+  beginMeshFrame();
+  const cacheOk = model.parts.length <= 4;
+  try {
+    for (let pi = 0; pi < model.parts.length; pi++) {
+      const part = model.parts[pi];
+      const mesh = part.mesh;
+      if (mesh.triangleCount === 0) continue;
+      const bufs = meshBuffers(gpu, mesh, temp, cacheOk);
+      const tintMode = part.tint ? (part.tint.mode === 'tint' ? 1 : part.tint.mode === 'override' ? 2 : 0) : 0;
+      const tint = part.tint?.color ?? [1, 1, 1, 1];
+      for (const g of mesh.groups) {
+        if (g.count === 0) continue;
+        const m = mesh.materials[g.material] ?? mesh.materials[0];
+        let tex: GPUTexture | null = null;
+        if (m?.texture && d.ctx.host.decodeImageBytes) tex = (await d.ctx.host.decodeImageBytes(m.texture.data, m.texture.mime))?.texture ?? null;
+        const base = m?.baseColor ?? [1, 1, 1, 1];
+        const pu = gpu.scratch(176, GPUBufferUsage.UNIFORM, 'array-3d part');
+        const f = fits[pi];
+        device.queue.writeBuffer(
+          pu,
+          0,
+          new Float32Array([
+            ...f.matrix,
+            ...f.normal,
+            tint[0], tint[1], tint[2], tint[3],
+            tintMode, part.shading === 'unlit' ? 1 : 0, 0, 0,
+            base[0], base[1], base[2], base[3],
+            m && m.alphaMode !== 'opaque' ? 1 : 0, m?.alphaCutoff ?? 0.5, tex ? 1 : 0, mesh.hasUVs ? 1 : 0,
+          ]),
+        );
+        temp.push(pu);
+        const group = device.createBindGroup({
+          layout: pl,
+          entries: [
+            { binding: 0, resource: { buffer: pu, size: 176 } },
+            { binding: 1, resource: gpu.view(tex ?? white.texture) },
+          ],
+        });
+        draws.push({ vertex: bufs.vertex, index: bufs.index, group, start: g.start, count: g.count });
+      }
+    }
+    const msaa = gpu.scratchTexture({ width: W, height: H, format: 'rgba8unorm', sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT, label: 'array-3d msaa' });
+    const depth = gpu.scratchTexture({ width: W, height: H, format: 'depth24plus', sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT, label: 'array-3d depth' });
+    const enc = device.createCommandEncoder({ label: 'array-3d model' });
+    const rp = enc.beginRenderPass({
+      colorAttachments: [{ view: gpu.view(msaa), resolveTarget: gpu.view(image.texture), loadOp: 'clear', storeOp: 'discard', clearValue: [0, 0, 0, 0] }],
+      depthStencilAttachment: { view: gpu.view(depth), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' },
+    });
+    rp.setPipeline(pipe.pipeline);
+    rp.setBindGroup(0, frameGroup);
+    if (mat && pipe.matLayout) {
+      const mbuf = gpu.scratch(MATERIAL_RASTER_BYTES, GPUBufferUsage.UNIFORM, 'array-3d material frame');
+      device.queue.writeBuffer(mbuf, 0, materialRasterData(mat, { light: lightVector(d.p), ambient: d.p.ambient, cel: d.p.cel, steps: d.p.celSteps, width: W, height: H }));
+      rp.setBindGroup(2, materialRasterGroup(device, pipe.matLayout, mat, mbuf, pipe.linear, (t) => gpu.view(t)));
+      temp.push(mbuf);
+    }
+    for (const dr of draws) {
+      rp.setBindGroup(1, dr.group);
+      rp.setVertexBuffer(0, dr.vertex);
+      rp.setIndexBuffer(dr.index, 'uint32');
+      rp.drawIndexed(dr.count, total, dr.start, 0, 0);
+    }
+    rp.end();
+    device.queue.submit([enc.finish()]);
+    gpu.releaseScratchTexture(msaa);
+    gpu.releaseScratchTexture(depth);
+  } finally {
+    for (const b of temp) gpu.releaseScratch(b);
+    gpu.recycle(white);
+  }
+  return image;
+}
+
 export default defineNode({
   id: 'array-3d',
   title: '3D Array',
   category: 'generate',
   description:
-    'Your picture as cards in 3D space: a grid, a tunnel of rings receding away, a carousel ring or a helix. Cards can stream towards the camera forever (they wrap round), fade into fog, and change hue or color from card to card. Uses the same Camera node as 3D Object. One draw call, up to 20,000 cards.',
+    'Many copies of a real 3D model (wire a 3D Model from 3D Object, 3D Character or 3D Modeler), or of a flat picture (cheaper), laid out as a grid, a tunnel of rings receding away, a carousel ring or a helix. Copies can stream towards the camera forever (they wrap round), fade into fog, and change hue or color from copy to copy. Uses the same Camera node as 3D Object. One draw call per part of the model, up to 20,000 copies.',
+  guide: {
+    does: 'Makes many copies of a 3D model (or of a flat picture) and places them in a grid, tunnel, ring or spiral.',
+    steps: [
+      'Wire a 3D Model into 3D Model (the 3D Model output of a 3D Object, 3D Character or 3D Modeler) to copy real 3D. Or wire a picture into Picture for flat cards, which is much cheaper.',
+      'Pick a layout, then set how many copies and how far apart (Count and Spacing). Card size is how big each copy is.',
+      'Optional: wire a Camera to look around, a Material to change the look, and use Travel or Turn to make the copies move and loop.',
+      'If both a 3D Model and a Picture are wired, the 3D Model is used.',
+    ],
+    needs: [],
+    seeAlso: ['object-3d', 'character-3d', 'modeler-3d'],
+  },
   keywords: ['instances', 'cloner', 'cards', 'depth', 'tunnel', 'parallax', '3d grid', '3d array', 'array', 'duplicate', 'carousel', 'helix', 'ring', 'fly through', 'infinite', 'wall of images', 'billboards'],
-  inputs: { image: { type: 'image', required: true, label: 'Picture' }, camera: { type: 'camera', label: 'Camera' }, material: { type: 'material', label: 'Material' } },
+  inputs: { model: { type: 'model', label: '3D Model' }, image: { type: 'image', label: 'Picture' }, camera: { type: 'camera', label: 'Camera' }, material: { type: 'material', label: 'Material' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {
     layout: {
@@ -360,7 +654,7 @@ export default defineNode({
     spacingX: { type: 'number', default: 1.2, min: 0.01, max: 50, step: 0.01, label: 'Spacing X', visibleIf: (p) => p.layout === 'grid' },
     spacingY: { type: 'number', default: 1.2, min: 0.01, max: 50, step: 0.01, label: 'Spacing Y', hint: 'Grid and ring: between rows. Helix: rise per card.', visibleIf: (p) => p.layout === 'grid' || p.layout === 'ring' || p.layout === 'helix' },
     spacingZ: { type: 'number', default: 1.5, min: 0.01, max: 50, step: 0.01, label: 'Spacing Z', visibleIf: (p) => p.layout === 'grid' || p.layout === 'tunnel' },
-    cardWidth: { type: 'number', default: 1, min: 0.01, max: 50, step: 0.01, label: 'Card width', hint: 'Scene units. The height follows the picture’s proportions.' },
+    cardWidth: { type: 'number', default: 1, min: 0.01, max: 50, step: 0.01, label: 'Card / model size', hint: 'Scene units. A picture card is this wide (the height follows the picture). A 3D model copy is this big along its longest side.' },
     radius: { type: 'number', default: 2, min: 0, max: 100, step: 0.05, label: 'Radius', visibleIf: (p) => p.layout !== 'grid' },
     stepRotate: { advanced: true, type: 'number', default: 12, min: -360, max: 360, step: 0.5, unit: 'deg', label: 'Turn per step', hint: 'Tunnel: each ring is turned this much more than the one before. Helix: angle between cards.', visibleIf: (p) => p.layout === 'tunnel' || p.layout === 'helix' },
     cardRoll: { advanced: true, type: 'number', default: 0, min: -360, max: 360, step: 0.5, unit: 'deg', label: 'Card roll per step', hint: 'Each deeper card is rolled this much about the view axis.', visibleIf: (p) => p.layout === 'grid' || p.layout === 'tunnel' },
@@ -417,23 +711,30 @@ export default defineNode({
     cel: LIGHT_PARAMS.cel,
     celSteps: LIGHT_PARAMS.celSteps,
   },
-  summary: (p, _wired, clock) => {
+  summary: (p, wired, clock) => {
     const n = p.layout === 'grid' ? p.countX * p.countY * p.countZ : p.layout === 'tunnel' ? p.countX * p.countZ : p.layout === 'ring' ? p.countX * p.countY : p.countZ;
     const a = array3dLoop(p, !!clock?.loop);
-    return `${p.layout} · ${n} cards${a.travel ? ` · travel ${a.travel}/loop` : ''}${a.notes.length ? ` · ${a.notes.join(', ')}` : ''}`;
+    const hasModel = !!wired?.has('model');
+    const what = hasModel ? `${n} 3D copies${wired?.has('image') ? ' (the 3D Model is used, not the picture)' : ''}` : wired?.has('image') ? `${n} cards` : 'wire a 3D Model or a Picture';
+    const heavy = hasModel && n > 100 ? ` · heavy models get fewer copies (${MODEL_TRIANGLE_BUDGET / 1_000_000} million triangles in all)` : '';
+    return `${p.layout} · ${what}${heavy}${a.travel ? ` · travel ${a.travel}/loop` : ''}${a.notes.length ? ` · ${a.notes.join(', ')}` : ''}`;
   },
   async render(ctx) {
     const p = ctx.params;
     const src = ctx.in.image;
-    const out = p.outputSize === 'input' ? src : ctx.canvas;
+    const modelIn = ctx.in.model && ctx.in.model.parts.some((q) => q.mesh.triangleCount > 0) ? ctx.in.model : null;
+    if (!modelIn && !src) throw new Error('3D Array: wire a 3D Model (real 3D copies) or a Picture (flat cards) into it.');
+    const out = p.outputSize === 'input' && src ? src : ctx.canvas;
     const layout = p.layout as keyof typeof LAYOUT;
     const cx = Math.max(1, Math.round(p.countX));
     const cy = Math.max(1, Math.round(p.countY));
     const cz = Math.max(1, Math.round(p.countZ));
-    const total = layout === 'grid' ? cx * cy * cz : layout === 'tunnel' ? cx * cz : layout === 'ring' ? cx * cy : cz;
-    if (total > MAX_CARDS) {
-      throw new Error(`3D Array: ${total.toLocaleString('en-US')} cards is more than the ${MAX_CARDS.toLocaleString('en-US')} limit. Lower the counts (now ${layout === 'grid' ? `${cx} × ${cy} × ${cz}` : layout === 'tunnel' ? `${cx} × ${cz}` : layout === 'ring' ? `${cx} × ${cy}` : `${cz}`}).`);
+    const requested = layout === 'grid' ? cx * cy * cz : layout === 'tunnel' ? cx * cz : layout === 'ring' ? cx * cy : cz;
+    if (requested > MAX_CARDS) {
+      throw new Error(`3D Array: ${requested.toLocaleString('en-US')} cards is more than the ${MAX_CARDS.toLocaleString('en-US')} limit. Lower the counts (now ${layout === 'grid' ? `${cx} × ${cy} × ${cz}` : layout === 'tunnel' ? `${cx} × ${cz}` : layout === 'ring' ? `${cx} × ${cy}` : `${cz}`}).`);
     }
+    // heavy models: fewer copies (the summary line names the budget)
+    const total = modelIn ? modelCopyBudget(modelTriangles(modelIn), requested).copies : requested;
     const device = ctx.gpu.device;
     const gpu: NodeGpu = ctx.gpu;
     const W = Math.round(out.width);
@@ -443,7 +744,7 @@ export default defineNode({
     }
     const sheetC = Math.max(1, Math.round(p.sheetColumns));
     const sheetR = Math.max(1, Math.round(p.sheetRows));
-    const cellAspect = (src.height / sheetR) / (src.width / sheetC);
+    const cellAspect = src ? (src.height / sheetR) / (src.width / sheetC) : 1;
     const cardW = p.cardWidth;
     const cardH = cardW * cellAspect;
     const moving = p.travel !== 0 || p.orbit !== 0;
@@ -469,7 +770,7 @@ export default defineNode({
     const reach = ext * 1.1;
     const near = cam.projection === 'perspective' ? Math.max(dist - reach, dist * 0.002, 0.02) : exotic ? Math.max(dist - reach, 0) : dist - reach;
     const far = Math.max(dist + reach, near + 1e-3);
-    const sub = exotic ? Math.max(1, Math.min(12, Math.floor(Math.sqrt(200_000 / total)))) : 1;
+    const sub = modelIn ? 1 : exotic ? Math.max(1, Math.min(12, Math.floor(Math.sqrt(200_000 / total)))) : 1;
     const short = Math.min(W, H);
     const tintMode = p.tintMode === 'fill' ? 2 : p.tintMode === 'multiply' ? 1 : 0;
     const fc = rgba4(p.fogColor);
@@ -490,11 +791,15 @@ export default defineNode({
       ...rgba4(p.tintB),
       ...fc,
       p.fogStart, Math.max(p.fogEnd, p.fogStart + 0.01), p.fog ? 1 : 0, p.crisp ? 1 : 0,
-      total, al.travel, phase, al.blend ? 1 : 0,
+      requested, al.travel, phase, al.blend ? 1 : 0,
+      ...lightVector(p), p.ambient,
+      p.cel ? 1 : 0, p.celSteps, 0, 0,
     ]);
 
     const mat = ctx.in.material;
-    const pipe = await getPipe(device, mat);
+    if (modelIn) return { image: await renderModelCopies({ ctx, gpu, device, data, mat, model: modelIn, W, H, unit: out.unit ?? 1, cardW, total, p }) };
+    if (!src) throw new Error('3D Array: wire a Picture.');
+    const pipe = await getPipe(device, mat, false);
     const image = gpu.alloc(W, H, out.unit ?? 1);
     const ubo = gpu.scratch(data.byteLength, GPUBufferUsage.UNIFORM, 'array-3d frame');
     device.queue.writeBuffer(ubo, 0, data);

@@ -6,6 +6,7 @@ import { hideSupportLinks } from '../../io/android';
 import { setAllFor, setCameraFor, showInAr, walkAround } from '../../engine/lib/ar-setup';
 import { drawOnScope } from '../../engine/lib/scope-setup';
 import { cutWithShape, moveResult3d } from '../../engine/lib/boolean-setup';
+import { putInScene } from '../../engine/lib/scene-setup';
 import { onePixelSizeFor, setPixelSizeSource } from '../../engine/lib/art-pixel';
 import { driveWires } from '../../engine/lib/physics/wiring';
 import { PIVOT_KEYS, pivotChangePatch } from '../../engine/lib/gen-3d';
@@ -1473,6 +1474,30 @@ export class Editor {
     this.setViewed(this.fullId(made));
     this.toast('Added Transform 3D after the result. Move, turn, scale or spin it as one piece.', 'ok');
     return made;
+  }
+
+  /**
+   * "Put in a 3D Scene" on a 3D Object, 3D Character or 3D Modeler, ONE undo step: its 3D Model output is wired into a 3D Scene (a new one,
+   * or the one already there) and what its picture fed now comes from the scene. Returns the scene's id (null on an error, which is a toast).
+   */
+  putInScene(id: string): string | null {
+    let made: { sceneId: string; created: boolean } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = putInScene(g, this.registry, id);
+        made = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    const m = made as { sceneId: string; created: boolean };
+    this.patch({ selection: [m.sceneId], selectedFrame: null });
+    this.setViewed(this.fullId(m.sceneId));
+    this.toast(m.created ? 'Added a 3D Scene and wired this model into it. Put more models in it to draw them together.' : 'Wired this model into the 3D Scene.', 'ok');
+    return m.sceneId;
   }
 
   /** "Walk around" on a splat: a Walk Controls node wired between the object and its camera, real wires, ONE undo step. Returns the Walk node's id. */

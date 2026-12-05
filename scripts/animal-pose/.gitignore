@@ -1,0 +1,6 @@
+# Large generated artefacts (dataset, caches, checkpoints, exported models). Never commit the dataset.
+work/
+work-synthetic/
+out/
+out-synthetic/
+__pycache__/

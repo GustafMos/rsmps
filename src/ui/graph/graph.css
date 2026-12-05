@@ -41,6 +41,7 @@
 .rs-wire--terrain { stroke: var(--sock-terrain); opacity: 1; filter: drop-shadow(0 0 0.8px var(--terrain-edge)) drop-shadow(0 0 0.6px var(--terrain-edge)); }
 .rs-wire--body { stroke: var(--sock-body); }
 .rs-wire--face { stroke: var(--sock-face); }
+.rs-wire--model { stroke: var(--sock-model); }
 .rs-wire--track { stroke: var(--sock-track); }
 /* a wire between two different socket types blends from the output colour to the input colour (gradient set inline) */
 .rs-wire--mix { stroke: var(--wire-mix); }
