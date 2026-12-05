@@ -99,6 +99,7 @@ import type { AnyNodeDef } from '../../engine/types';
 import { withoutRoom } from './crowdRooms';
 import { buildWebGameZip } from '../../io/web-game';
 import { download } from '../palette/formats';
+import { applyNewProjectDefaults } from '../settings/prefs';
 
 /** A port name from the socket it was made from. */
 function portName(def: AnyNodeDef | undefined, port: string, dir: 'in' | 'out'): string {
@@ -107,7 +108,7 @@ function portName(def: AnyNodeDef | undefined, port: string, dir: 'in' | 'out'):
   return d?.label ?? port;
 }
 
-export type DialogId = 'export' | 'blankSheets' | 'backups' | 'about' | 'plugins' | 'presets' | 'savePreset' | 'saveNode' | 'shortcuts' | 'keymap' | 'palette' | 'thanks' | null;
+export type DialogId = 'export' | 'blankSheets' | 'backups' | 'about' | 'plugins' | 'presets' | 'savePreset' | 'saveNode' | 'shortcuts' | 'keymap' | 'palette' | 'thanks' | 'settings' | null;
 
 /** A question shown in the app's own dialog (`Editor.ask`), never a browser `confirm`. */
 export interface ConfirmRequest {
@@ -387,6 +388,7 @@ export class Editor {
 
   private makeStarterGraph(name: string): GraphDoc {
     let g = createGraph(name);
+    g = { ...g, project: applyNewProjectDefaults(g.project) }; // Settings: what a brand-new project starts with (never an opened file or a template)
     const src = sourceDefFor(this.registry, 'image');
     const out = this.registry.list().find((d) => d.category === 'output' && Object.values(d.inputs as InputSchema).some((i) => i.type === 'image'));
     if (src && out) {

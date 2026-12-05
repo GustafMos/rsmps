@@ -1003,6 +1003,9 @@ export interface NodeGpu {
   /** Tracked buffer that the node owns for a long time (vertex/index data of a model). Free it with `destroyBuffer`. */
   createBuffer(desc: GPUBufferDescriptor, category?: string): GPUBuffer;
   destroyBuffer(buffer: GPUBuffer): void;
+  /** Tracked texture outside the pool that the node owns for a long time. Free it with `destroyTexture`. */
+  createTexture(desc: GPUTextureDescriptor, category?: string): GPUTexture;
+  destroyTexture(texture: GPUTexture): void;
 }
 
 /**

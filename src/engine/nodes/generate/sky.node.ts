@@ -68,7 +68,7 @@ export default defineNode({
       const choice = SKY_CHOICES.find((c) => c.id === p.sky) ?? SKY_CHOICES[0];
       data = await skyData(choice.id, () => loadBuiltInSky(choice));
     }
-    const sky = skyValue(device, data, p.brightness, p.turn);
+    const sky = skyValue(ctx.gpu, data, p.brightness, p.turn);
     let image = null;
     if (ctx.wants('image')) {
       const pv = skyPreviewBytes(data, p.brightness, sky.turn);

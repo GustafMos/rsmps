@@ -334,6 +334,8 @@ export class PhoneLink implements PhoneApi, PhoneProvider {
     s.timers = [];
     s.pc?.close();
     s.pc = null;
+    s.bitmap?.close();
+    s.bitmap = null;
     this.emitStream(s, null);
     if (closeSocket && s.ws.readyState <= WebSocket.OPEN) s.ws.close();
   }
@@ -371,6 +373,7 @@ export class PhoneLink implements PhoneApi, PhoneProvider {
     s.pc = null;
     s.jpeg = false;
     s.video.srcObject = null;
+    s.bitmap?.close();
     s.bitmap = null;
     this.emitStream(s, null);
   }

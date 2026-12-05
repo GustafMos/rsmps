@@ -7,6 +7,19 @@ wired-up graph is there, ready for you to drop your clip into and tweak.
 Nothing is uploaded. The link carries the graph itself (never your media), and every wire in it is a real, visible
 wire you can follow, move or delete.
 
+## Desktop app: one switch
+
+In the RSMPS desktop app there is nothing to install.
+
+1. Open **Settings** (the gear at the top).
+2. Find **AI assistant** and turn on **Let AI assistants use RSMPS**.
+3. For Claude Code, paste this into a terminal once:
+
+   `claude mcp add --transport http rsmps http://127.0.0.1:47832/mcp`
+
+It only works on this computer, and only while RSMPS is open and the switch is on. The setup below still works for
+other cases, for example when you do not use the desktop app.
+
 ## Set it up (once)
 
 You need [Node.js](https://nodejs.org) 20 or newer and a copy of this repository (the folder with `package.json`).

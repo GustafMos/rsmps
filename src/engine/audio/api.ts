@@ -130,6 +130,8 @@ export interface AudioEngine {
    * output (Android, Safari, Firefox without the setting) or refuses the device; the default device keeps playing then.
    */
   setOutputDevice(id: string): Promise<boolean>;
+  /** The microphone that Microphone nodes left on "System default" use ('' = the system default). Optional: older implementations lack it. */
+  setDefaultInput?(id: string): void;
   /** True when this browser can play to a chosen output device. */
   canChooseOutput(): boolean;
   /**

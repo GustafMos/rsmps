@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PENDING_MS, createPending, loopbackFor, toSourceList, validChoice } from './capture.mjs';
+import { PENDING_MS, createPending, loopbackFor, toSourceList, validChoice, requestFromApp } from './capture.mjs';
 
 const thumb = (data) => ({ isEmpty: () => !data, toDataURL: () => data });
 
@@ -57,5 +57,19 @@ describe('desktop screen capture helpers', () => {
     expect(loopbackFor('win32', false)).toBeUndefined();
     expect(loopbackFor('darwin', true)).toBeUndefined();
     expect(loopbackFor('linux', true)).toBeUndefined();
+  });
+
+  it('takes requests from the app window even when Chromium fills the fields differently', () => {
+    const main = { processId: 4, routingId: 1 };
+    const app = 'app://rsmps';
+    expect(requestFromApp({ frame: { processId: 4, routingId: 1, url: 'app://rsmps/index.html' }, securityOrigin: 'app://rsmps' }, main, app)).toBe(true);
+    expect(requestFromApp({ frame: { processId: 4, routingId: 1, url: 'app://rsmps/index.html' }, securityOrigin: 'app://rsmps/' }, main, app)).toBe(true);
+    expect(requestFromApp({ frame: { processId: 4, routingId: 1 }, securityOrigin: '' }, main, app)).toBe(true);
+    expect(requestFromApp({ frame: { processId: 4, routingId: 7, top: { processId: 4, routingId: 1 }, url: 'app://rsmps/x' } }, main, app)).toBe(true);
+    expect(requestFromApp({ frame: null, securityOrigin: 'app://rsmps' }, main, app)).toBe(true);
+    expect(requestFromApp({ frame: { processId: 9, routingId: 1, url: 'app://rsmps/' }, securityOrigin: 'app://rsmps' }, main, app)).toBe(false);
+    expect(requestFromApp({ frame: { processId: 4, routingId: 1, url: 'https://evil.example/' }, securityOrigin: 'https://evil.example' }, main, app)).toBe(false);
+    expect(requestFromApp({ frame: null, securityOrigin: '' }, main, app)).toBe(false);
+    expect(requestFromApp({ frame: { processId: 4, routingId: 1 } }, null, app)).toBe(false);
   });
 });

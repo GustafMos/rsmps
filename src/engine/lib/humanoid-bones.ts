@@ -168,9 +168,3 @@ export function findHumanoid(rig: ModelRig): HumanoidFind | null {
   if (!hasRequired(slots)) return null;
   return { slots, source: 'names' };
 }
-
-/** Is this node a descendant of `ancestor`? */
-export function isBelow(rig: ModelRig, node: number, ancestor: number): boolean {
-  for (let p = rig.nodes[node].parent, d = 0; p >= 0 && d < 512; p = rig.nodes[p].parent, d++) if (p === ancestor) return true;
-  return false;
-}

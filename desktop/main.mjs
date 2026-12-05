@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createBackupMirror, MAX_BODY as BACKUP_MAX_BODY } from './backups.mjs';
-import { createPending, loopbackFor, toSourceList, validChoice } from './capture.mjs';
+import { createPending, loopbackFor, requestFromApp, toSourceList, validChoice } from './capture.mjs';
 import { UNRESPONSIVE_DIALOG, onChildGone, onRendererGone, withSafeParam } from './crash.mjs';
 import { canSelfUpdate, initialState } from './updater-support.mjs';
 
@@ -173,6 +173,24 @@ async function handleInternal(request, rel, url) {
     if (!phone) return json(unavailableInfo());
     return json(rel.endsWith('start') ? await phoneStart() : await phone.stop());
   }
+  if (rel === '/__rsmps/lan-settings') {
+    if (request.method === 'GET') return json(phone ? { tailscale: phone.settings.tailscale, consent: phone.settings.consent } : { tailscale: false, consent: 'ask' });
+    if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+    if (!phone) return json({ error: 'The phone link is not available in this build.' }, 503);
+    let body = null;
+    try {
+      body = await request.json();
+    } catch {
+      /* treated as an empty patch */
+    }
+    const patch = {};
+    if (typeof body?.tailscale === 'boolean') patch.tailscale = body.tailscale;
+    if (body?.consent === 'ask' || body?.consent === 'allow') patch.consent = body.consent;
+    phone.setSettings(patch);
+    buildMenu();
+    return json({ tailscale: phone.settings.tailscale, consent: phone.settings.consent });
+  }
+  if (rel === '/__rsmps/mcp' || rel.startsWith('/__rsmps/mcp/')) return handleMcp(request, rel);
   if (rel === '/__rsmps/update' || rel.startsWith('/__rsmps/update/')) return handleUpdate(request, rel);
   if (rel === '/__rsmps/backups' || rel.startsWith('/__rsmps/backups/')) return handleBackups(request, rel, url);
   if (rel === '/__rsmps/addons' || rel.startsWith('/__rsmps/addons/')) return handleAddons(request, rel);
@@ -287,6 +305,49 @@ async function loadPhone() {
     console.warn('Phone link unavailable:', err?.message ?? err);
     return null;
   }
+}
+
+// ---- built-in MCP server for AI assistants (desktop/mcp/) -----------------------------------------------------------------
+
+/** @type {null | ReturnType<typeof import('./mcp/index.mjs').createMcpService>} */
+let mcp = null;
+/** The bundle is large (the whole node list), so it loads in the background after start-up; the routes wait for it. */
+let mcpLoading = null;
+
+async function loadMcp() {
+  const file = app.isPackaged ? join(app.getAppPath(), 'mcp-server.mjs') : join(dirname(fileURLToPath(import.meta.url)), 'build', 'mcp-server.mjs');
+  try {
+    const mod = await import(pathToFileURL(file).toString());
+    mcp = mod.createMcpService({ userData: app.getPath('userData') });
+    if (mcp.settings.autoStart && !smoke) void mcp.start();
+  } catch (err) {
+    mcp = null; // the app still works; only the assistant connection is off
+    console.warn('MCP server unavailable:', err?.message ?? err);
+  }
+}
+
+async function handleMcp(request, rel) {
+  await (mcpLoading ??= loadMcp());
+  const none = { available: false, state: 'off', port: 0, url: '', autoStart: false };
+  if (rel === '/__rsmps/mcp') return request.method === 'GET' ? json(mcp ? mcp.info() : none) : new Response('Method not allowed', { status: 405 });
+  if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+  if (!mcp) return json({ error: 'The assistant connection is not available in this build.' }, 400);
+  try {
+    if (rel === '/__rsmps/mcp/start') return json(await mcp.start());
+    if (rel === '/__rsmps/mcp/stop') return json(await mcp.stop());
+    if (rel === '/__rsmps/mcp/settings') {
+      let body = null;
+      try {
+        body = await request.json();
+      } catch {
+        /* empty patch */
+      }
+      return json(await mcp.setSettings({ port: body?.port, autoStart: body?.autoStart }));
+    }
+  } catch (err) {
+    return json({ error: String(err?.message ?? err) }, 400);
+  }
+  return new Response('Not found', { status: 404 });
 }
 
 // ---- official add-ons and ffmpeg export (desktop/addons/) ---------------------------------------------------------------------
@@ -651,14 +712,20 @@ function installSessionPolicies(ses) {
         };
         try {
           const main = win && !win.isDestroyed() ? win.webContents.mainFrame : null;
-          const fromApp = !!main && !!request.frame && request.frame.processId === main.processId && request.frame.routingId === main.routingId && request.securityOrigin === appOrigin;
+          const fromApp = requestFromApp(request, main, appOrigin);
           const choice = capturePending.take(); // taken (and so used up) even when refused
-          if (!fromApp || !choice) return refuse();
+          if (!fromApp || !choice) {
+            console.warn('[capture] refused:', !fromApp ? `not from the app window (origin ${request.securityOrigin}, frame ${request.frame?.url ?? 'none'})` : 'no choice pending');
+            return refuse();
+          }
           // the chosen source as the system lists it; RSMPS's own window is not always listed, so its id alone (the form Electron accepts) is used then
           const all = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 0, height: 0 }, fetchWindowIcons: false });
           const ownId = win && !win.isDestroyed() ? win.getMediaSourceId() : '';
           const source = all.find((s) => s.id === choice.id) ?? (choice.id === ownId ? { id: ownId, name: 'RSMPS' } : null);
-          if (!source) return refuse();
+          if (!source) {
+            console.warn('[capture] refused: the chosen source is gone', choice.id);
+            return refuse();
+          }
           const loopback = loopbackFor(process.platform, choice.audio && request.audioRequested);
           callback(loopback ? { video: source, audio: loopback } : { video: source });
         } catch {
@@ -1104,6 +1171,7 @@ if (gotLock) {
   });
   app.on('before-quit', () => {
     void phone?.stop();
+    void mcp?.stop();
     void addons?.exporter.disposeAll();
     addons?.live?.dispose(); // never leave an FFmpeg streaming after the app is gone
     addons?.hapConvert?.disposeAll(); // nor one converting, nor its work folders
@@ -1122,6 +1190,7 @@ if (gotLock) {
     app.setAboutPanelOptions({ applicationName: 'RSMPS', applicationVersion: app.getVersion(), copyright: 'MIT licence', website: HOMEPAGE });
     const phoneMod = devUrl ? null : await loadPhone();
     if (smokePhone && phone) phone.setSettings({ consent: 'allow' });
+    mcpLoading = loadMcp(); // not awaited: start-up does not wait for it
     if (!devUrl) await loadAddons();
     await loadUpdater();
     if (!devUrl) registerAppProtocol();
