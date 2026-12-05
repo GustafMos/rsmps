@@ -1,4 +1,5 @@
 import { ragdollOf } from '../../engine/lib/ragdoll/setup';
+import { animationOf } from '../../engine/lib/anim-setup';
 import { MenuPopup, type MenuItem } from '../components/Menu';
 import { canShowInAr } from '../../engine/lib/ar-setup';
 import { canCutWithShape, canMoveResult } from '../../engine/lib/boolean-setup';
@@ -57,6 +58,7 @@ export function NodeContextMenu() {
     ...(node && canAddCape(node) && !multi && ed.registry.get('cape') ? [{ label: 'Add a cape', onClick: () => { if (ed.addCape(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && canMoveResult(node) && !multi ? [{ label: 'Move / spin the result as one', onClick: () => ed.moveResultAsOne(node.id) }, { sep: true } as MenuItem] : []),
     ...(node && canPutInScene(node) && !multi && ed.registry.get('scene-3d') ? [{ label: 'Put in a 3D Scene', onClick: () => { if (ed.putInScene(node.id)) frameGraph(app); } }, { sep: true } as MenuItem] : []),
+    ...(node?.type === 'character-3d' && !multi && ed.registry.get('animation') ? [{ label: animationOf(ed.level, node.id) ? 'Show its Animation' : 'Add an animation', onClick: () => { if (ed.addAnimation(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node?.type === 'character-3d' && !multi && ed.registry.get('ragdoll') ? [{ label: ragdollOf(ed.level, node.id) ? 'Show its Ragdoll' : 'Make it a ragdoll', onClick: () => { if (ed.makeRagdoll(node.id)) frameGraph(app); } }, { sep: true } as MenuItem] : []),
     ...(node && canCutWithShape(node) && !multi ? [{ label: 'Cut with another shape', onClick: () => ed.cutWithShape(node.id) }, { sep: true } as MenuItem] : []),
     ...(node?.type === 'sdf-3d' && !multi
