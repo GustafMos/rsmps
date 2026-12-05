@@ -4,7 +4,7 @@
  * editor runs it as one undo step.
  */
 import type { Registry } from '../define';
-import { addNode, connect } from '../graph';
+import { addNode, connect, disconnect, upstream } from '../graph';
 import type { GraphDoc, NodeInstance } from '../types';
 
 const SHIFT = 320;
@@ -77,6 +77,18 @@ export function pointCameraAt(g: GraphDoc, registry: Registry, id: string): { gr
   if (m) {
     if (cameraLooksAt(next, id)) return { graph: next, cameraId: camId, created: false, moving: true };
     if (next.edges.some((e) => e.to.node === camId && e.to.port === 'lookAt')) return { graph: next, cameraId: camId, created, moving: true };
+    // A Water Surface that draws through this camera and also hands its water to the Physics that moves the object would make a loop
+    // (camera -> water -> physics -> camera). Give Physics its own copy of the water (same settings, no camera): the original keeps drawing.
+    if (upstream(next, m.from.node).has(camId)) {
+      const wire = next.edges.find((e) => e.to.node === m.from.node && e.to.port === 'water');
+      const water = wire && next.nodes.find((n) => n.id === wire.from.node && n.type === 'water-surface');
+      if (wire && water && upstream(next, water.id).has(camId)) {
+        const copy = addNode(next, registry, 'water-surface', { x: water.x, y: water.y + 420 }, water.params);
+        next = disconnect(copy.graph, wire.id);
+        next = { ...next, nodes: next.nodes.map((n) => (n.id === copy.node.id ? { ...n, label: 'Water for the physics' } : n)) };
+        next = connect(next, registry, { node: copy.node.id, port: 'water' }, { node: m.from.node, port: 'water' });
+      }
+    }
     next = connect(next, registry, m.from, { node: camId, port: 'lookAt' });
     return { graph: next, cameraId: camId, created: true, moving: true };
   }

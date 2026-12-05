@@ -154,4 +154,16 @@ describe('Point the camera at this', () => {
     ed.pointCameraAt('o');
     expect(ed.level.nodes).toHaveLength(n);
   });
+  it('water that draws through the camera and feeds the physics gets a copy for the physics, so there is no loop', () => {
+    const ed = setup({ nodes: [{ id: 'w', type: 'water-surface', x: 0, y: 0, params: {} }, { id: 'o', type: 'object-3d', x: 800, y: 0, params: {} }], edges: [] });
+    ed.setObjectWater('o', 'w');
+    const before = ed.level.nodes.length;
+    const c = ed.pointCameraAt('o')!;
+    const g = ed.level;
+    expect(c).toBeTruthy();
+    expect(g.nodes.filter((n) => n.type === 'water-surface')).toHaveLength(2);
+    expect(g.nodes).toHaveLength(before + 1);
+    expect(validateGraph(g, registry)).toEqual([]);
+    expect(g.edges.some((e) => e.to.port === 'lookAt' && e.to.node === c)).toBe(true);
+  });
 });
