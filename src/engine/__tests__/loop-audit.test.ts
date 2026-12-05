@@ -285,6 +285,7 @@ export const OUT_OF_SCOPE: Record<string, string> = {
   physics: 'a stateful simulation: it cannot continue across the loop point and still be the same every time it is played, scrubbed or exported, so it starts again from the start pose at frame 0 of every loop (frame N is exactly frame 0: lib/physics/sim.test.ts and nodes/generate/physics.test.ts); its outputs are vectors and numbers, which loopCheck cannot measure as a picture',
   animation: 'plays a library move by the project clock: a repeating move repeats on its own length (nodes/generate/animation.test.ts), it is not tied to the project loop length',
   'walk-run': 'follows the speed of the Motion wired into it (live game input) and keeps its stride between frames; without a Motion it plays the standing move (nodes/generate/walk-run.test.ts)',
+  walker: 'a game mover: follows live Controller input and keeps its position between frames (keepsState), like Drive; nodes/input/walker.test.ts',
   'phone-motion': 'live sensor input (and a recorded take with its own loop blend)',
   'phone-camera': 'live phone camera',
   'phone-link': 'live phone link: camera picture, movement and microphone from one linked phone (a recorded movement take has its own loop blend)',
