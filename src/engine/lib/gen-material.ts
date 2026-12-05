@@ -332,6 +332,7 @@ export function withPictureColor(mat: MaterialValue | null, picture: ImageValue 
   if (mat) return mat.maps.colorMap ? mat : { ...mat, maps: { ...mat.maps, colorMap: picture } };
   return {
     kind: 'material',
+    pictureOnly: true,
     model: 'lambert',
     flags: { clay: false, triplanar: true, emission: false, rim: false, sky: false, envAmbient: false },
     base: [1, 1, 1],

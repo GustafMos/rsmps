@@ -8,7 +8,7 @@ import type { HumanoidMap, HumanoidSlot } from './character-rig';
 import type { ParsedModel } from './gen-model';
 import { newPose, worldMatrices } from './character-skin';
 import { sdfCombine, sdfMove, sdfShape } from './sdf-scene';
-import type { SdfNode, Vec3 } from '../types';
+import type { ModelBody, SdfNode, Vec3 } from '../types';
 
 type V3 = [number, number, number];
 
@@ -202,4 +202,43 @@ export function characterSolid(id: string, map: HumanoidMap, world: Float32Array
   radii.sort((x, y) => x - y);
   const body = sdfCombine(`${id}/body`, 'union', parts, 0.6 * radii[radii.length >> 1]);
   return sdfMove(id, body, { pos: place.pos, scale: place.scale, matrix: place.R });
+}
+
+/**
+ * The body of the posed character for nodes that dress or drape it (`ModelPart.body`), in SCENE units: the capsules of `characterSolid`
+ * (the same pieces and radii), the neck, shoulders and hips, the way the chest faces and the character's height. `matrix` is the part's own
+ * model -> scene matrix (column-major 4x4, uniform scale), so a point goes exactly where the drawn mesh goes: the skinned mesh is mirrored
+ * in z (like `characterSolid`), then placed. Null when the bones for the neck, shoulders or hips are missing.
+ */
+export function characterBody(map: HumanoidMap, world: Float32Array, rig: SolidRig, matrix: readonly number[]): ModelBody | null {
+  const m = matrix;
+  const scale = Math.hypot(m[0], m[1], m[2]) || 1;
+  const place = (p: V3): V3 => {
+    const x = p[0], y = p[1], z = -p[2];
+    return [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]];
+  };
+  const dir = (d: V3): V3 => norm([m[0] * d[0] + m[4] * d[1] - m[8] * d[2], m[1] * d[0] + m[5] * d[1] - m[9] * d[2], m[2] * d[0] + m[6] * d[1] - m[10] * d[2]]);
+  const pt = (s: HumanoidSlot): V3 | null => (map[s] === undefined ? null : pointOf(world, map[s]!));
+  const neck = pt('neck') ?? pt('upperChest') ?? pt('chest');
+  const left = pt('leftUpperArm'), right = pt('rightUpperArm'), hips = pt('hips');
+  if (!neck || !left || !right || !hips) return null;
+  const pieces = piecesOf(map, world, rig);
+  const capsules: ModelBody['capsules'] = [];
+  const lengthOf = new Map<HumanoidSlot, number>();
+  for (const p of pieces) {
+    const r = rig.radii[p.slot];
+    if (!r) continue;
+    capsules.push({ a: place(p.a), b: place(p.b), radius: r * scale });
+    lengthOf.set(p.slot, len(sub(p.b, p.a)));
+  }
+  if (!capsules.length) return null;
+  const up = norm(sub(neck, hips));
+  // the character faces +z in the file (left arm on +x): front = (left - right) x up
+  const front = dir(cross(sub(left, right), up));
+  const sum = (slots: HumanoidSlot[]) => slots.reduce((t, s) => t + (lengthOf.get(s) ?? 0), 0);
+  const legHip = pt('leftUpperLeg') ?? pt('rightUpperLeg') ?? hips;
+  const foot = (rig.radii.leftFoot ?? rig.radii.rightFoot ?? 0) * 1.5;
+  const legs = sum(['leftUpperLeg', 'leftLowerLeg']) || sum(['rightUpperLeg', 'rightLowerLeg']);
+  const height = (len(sub(neck, hips)) + len(sub(hips, legHip)) + legs + foot) * scale;
+  return { capsules, neck: place(neck), leftShoulder: place(left), rightShoulder: place(right), hips: place(hips), front, height };
 }

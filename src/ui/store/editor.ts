@@ -7,6 +7,7 @@ import { setAllFor, setCameraFor, showInAr, walkAround } from '../../engine/lib/
 import { drawOnScope } from '../../engine/lib/scope-setup';
 import { cutWithShape, moveResult3d } from '../../engine/lib/boolean-setup';
 import { putInScene } from '../../engine/lib/scene-setup';
+import { addCape } from '../../engine/lib/cape-setup';
 import { makeRagdoll } from '../../engine/lib/ragdoll/setup';
 import { onePixelSizeFor, setPixelSizeSource } from '../../engine/lib/art-pixel';
 import { driveWires } from '../../engine/lib/physics/wiring';
@@ -241,6 +242,13 @@ export function getRecent(): string[] {
 /** True for a scan tab (kind comes from the newer project storage). */
 function kindOf(p: object | undefined | null): boolean {
   return (p as { kind?: string } | undefined)?.kind === 'scan';
+}
+
+/** The graph without the file-level `kind` mark (a tab's kind is kept in the session, never in the stored graph). */
+function withoutKind(g: GraphDoc): GraphDoc {
+  const { kind: _kind, ...rest } = g;
+  void _kind;
+  return rest;
 }
 
 /** True when the open tab is a game (its bar has Play game / Stop instead of the timeline controls). */
@@ -1510,6 +1518,30 @@ export class Editor {
   }
 
   /**
+   * "Add a cape" on a 3D Character, ONE undo step: a Cape is added and wired to the character's 3D Model (a 3D Scene that the character feeds gets
+   * the caped character instead), and the Cape is selected and viewed. Returns the Cape's id (null on an error, which is a toast).
+   */
+  addCape(id: string): string | null {
+    let made: { capeId: string; created: boolean } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = addCape(g, this.registry, id);
+        made = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    const m = made as { capeId: string; created: boolean };
+    this.patch({ selection: [m.capeId], selectedFrame: null });
+    this.setViewed(this.fullId(m.capeId));
+    this.toast(m.created ? 'Added a cape and wired the character into it. Press play to watch it move; wire a picture into Cape picture to print it.' : 'This character already has a cape.', 'ok');
+    return m.capeId;
+  }
+
+  /**
    * "Make it a ragdoll" on a 3D Character, ONE undo step: a Ragdoll node is added next to it and wired into its Ragdoll input (or, when one is
    * already wired, that one is selected). Returns the Ragdoll node's id (null on an error, which is a toast).
    */
@@ -2124,8 +2156,10 @@ export class Editor {
   }
 
   /** New tab (starter graph, or the given document) and switch to it. */
-  async newProjectTab(graph?: GraphDoc, kind: 'graph' | 'game' = 'graph'): Promise<void> {
+  async newProjectTab(graph?: GraphDoc, kind?: 'graph' | 'game'): Promise<void> {
     if (this.state.switching) return;
+    kind ??= graph?.kind === 'game' ? 'game' : 'graph'; // a game file opens as a game tab
+    if (graph?.kind) graph = withoutKind(graph); // the tab's own kind lives in the session meta, not in the stored graph
     this.patch({ switching: graph?.name ?? 'new project' });
     try {
       await this.saveWithThumb();
@@ -2384,7 +2418,7 @@ export class Editor {
   async saveFile(): Promise<void> {
     const id = this.state.activeProject;
     try {
-      await this.io.projects.saveToFile(this.state.graph);
+      await this.io.projects.saveToFile(isGameTab(this.state) ? { ...withoutKind(this.state.graph), kind: 'game' } : withoutKind(this.state.graph));
       if (id) {
         await this.io.projects.markSaved(id);
         this.patch({ projects: this.state.projects.map((p) => (p.id === id ? { ...p, dirty: false } : p)) });

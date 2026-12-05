@@ -105,10 +105,11 @@ export interface MissingPorts {
 
 const cache = new WeakMap<NodeInstance, { def: AnyNodeDef | undefined; missing: string; collapsed: boolean; hint: boolean; counts: string; layout: NodeLayout }>();
 
-export function visibleParams(def: AnyNodeDef, params: Record<string, unknown>): [string, ParamDef][] {
+export function visibleParams(def: AnyNodeDef, params: Record<string, unknown>, wiredInputs?: ReadonlySet<string>): [string, ParamDef][] {
   const out: [string, ParamDef][] = [];
   for (const [key, p] of Object.entries(def.params as Record<string, ParamDef>)) {
     if (p.type === 'json' || key === 'liveTick' || (key === 'session' && p.type === 'string')) continue;
+    if (p.hideWhenWired && wiredInputs?.has(p.hideWhenWired)) continue;
     try {
       if (p.visibleIf && !p.visibleIf(params)) continue;
     } catch {
@@ -199,7 +200,7 @@ export function layoutNode(node: NodeInstance, def: AnyNodeDef | undefined, miss
     const wiredSet = new Set(view.wired);
     // an advanced setting has no row on the node while the Advanced settings box is unticked, unless it is wired or pinned
     const pinnedExplicit = new Set(view.pinned ?? def.defaultPins ?? []);
-    const params = visibleParams(def, node.params).filter(([k, p]) => !(kindRow && k === 'kind') && (node.showAdvanced || !isAdvancedParam(p) || wiredSet.has(k) || pinnedExplicit.has(k)));
+    const params = visibleParams(def, node.params, new Set(Object.keys(counts).filter((k) => counts[k] > 0))).filter(([k, p]) => !(kindRow && k === 'kind') && (node.showAdvanced || !isAdvancedParam(p) || wiredSet.has(k) || pinnedExplicit.has(k)));
     const pinnedSet = new Set(view.pinned ?? def.defaultPins ?? params.slice(0, MAX_PARAM_ROWS).map(([k]) => k));
     const shown = params.filter(([k]) => view.expanded || pinnedSet.has(k) || wiredSet.has(k));
     const hidden = params.filter(([k]) => !shown.some(([s]) => s === k));

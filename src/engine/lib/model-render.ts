@@ -1163,6 +1163,9 @@ export interface PartsDrawParams extends GroundP {
   x: number;
   y: number;
   scale: number;
+  /** Built-in camera only: how far around the models it looks from (0 = the front, 180 = from behind) and how far above. */
+  viewAzimuth?: number;
+  viewElevation?: number;
 }
 
 /** World-space box of a part: its mesh bounds through its matrix (column-major). */
@@ -1339,9 +1342,13 @@ export async function renderModelPartsFull(
   let cam = camera;
   if (!cam) {
     const unit = simpleCamera({ ortho: p.cameraType === 'orthographic', fovDeg: p.fov, frameSize: p.scale, x: p.x, y: p.y, width: W, height: H });
+    const az = ((p.viewAzimuth ?? 0) * Math.PI) / 180;
+    const el = ((p.viewElevation ?? 0) * Math.PI) / 180;
+    const dd = -unit.position[2]; // the camera sits this far in front of the models (-z)
+    const pos: [number, number, number] = [dd * Math.cos(el) * Math.sin(az), dd * Math.sin(el), -dd * Math.cos(el) * Math.cos(az)];
     cam = {
       ...unit,
-      position: [centerW[0] + unit.position[0] * radiusW, centerW[1] + unit.position[1] * radiusW, centerW[2] + unit.position[2] * radiusW],
+      position: [centerW[0] + pos[0] * radiusW, centerW[1] + pos[1] * radiusW, centerW[2] + pos[2] * radiusW],
       target: [...centerW] as [number, number, number],
       orthoSize: unit.orthoSize * radiusW,
     };
@@ -1359,13 +1366,16 @@ export async function renderModelPartsFull(
   const pl = await getPipelines(device, gpu);
   const dp = wantDepth ? await getDepthPipelines(device, pl) : null;
   // pipelines of every part's Material (one per material structure)
-  const matPipes = await Promise.all(parts.map((q) => (q.material ? getMaterialPipelines(device, q.material, pl, !!sky) : null)));
+  const matPipes = await Promise.all(parts.map((q) => (q.material && !q.material.pictureOnly ? getMaterialPipelines(device, q.material, pl, !!sky) : null)));
   // textures of every material of every part (decoded once per file by the host)
   const textures: (GPUTexture | null)[][] = [];
   for (const q of parts) {
     const row: (GPUTexture | null)[] = [];
+    // a part that carries a Material with a Color map (the Flag with a wired picture or video) is drawn with that picture on every material of its mesh
+    const picture = q.material?.pictureOnly ? (q.material.maps.colorMap?.texture ?? null) : null;
     for (const mat of q.mesh.materials) {
-      row.push(mat.texture?.image ? mat.texture.image.texture : mat.texture && ctx.host.decodeImageBytes ? ((await ctx.host.decodeImageBytes(mat.texture.data, mat.texture.mime))?.texture ?? null) : null);
+      if (picture) row.push(picture);
+      else row.push(mat.texture?.image ? mat.texture.image.texture : mat.texture && ctx.host.decodeImageBytes ? ((await ctx.host.decodeImageBytes(mat.texture.data, mat.texture.mime))?.texture ?? null) : null);
     }
     textures.push(row);
   }
@@ -1510,7 +1520,7 @@ export async function renderModelPartsFull(
     // the part's own Material (its pictures + numbers), drawn by the Material shader
     const mp = matPipes[i];
     let materialBind: GPUBindGroup | null = null;
-    if (q.material && mp) {
+    if (q.material && !q.material.pictureOnly && mp) {
       const mbuf = gpu.scratch(MATERIAL_RASTER_BYTES, GPUBufferUsage.UNIFORM, 'model-3d scene material frame');
       device.queue.writeBuffer(mbuf, 0, materialRasterData(q.material, { light, ambient: skyAmbient, cel: p.cel, steps: p.celSteps, width: W, height: H }));
       temp.push(mbuf);

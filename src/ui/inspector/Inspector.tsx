@@ -51,6 +51,7 @@ import { SdfConvertPanel } from './SdfConvertPanel';
 import { CutPanel, MoveResultPanel } from './CutPanel';
 import { canCutWithShape, canMoveResult } from '../../engine/lib/boolean-setup';
 import { canPutInScene, sceneOf } from '../../engine/lib/scene-setup';
+import { canAddCape, capeOf } from '../../engine/lib/cape-setup';
 import { PhysicsPanel } from './PhysicsPanel';
 import { RagdollPanel } from './RagdollPanel';
 import { ragdollOf } from '../../engine/lib/ragdoll/setup';
@@ -312,6 +313,15 @@ function NodePanel({ id }: { id: string }) {
       {node.type === 'sdf-3d' && <SdfConvertPanel id={id} />}
       {canCutWithShape(node) && <CutPanel id={id} three={node.type === 'object-3d'} />}
       {canMoveResult(node) && <MoveResultPanel id={id} />}
+      {canAddCape(node) && !!ed.registry.get('cape') && (
+        <div className="rs-insp__sec" data-cape-panel>
+          <div className="rs-caps">Cape</div>
+          <button className="rs-btn" data-add-cape onClick={() => { if (ed.addCape(id)) frameGraph(app); }}>
+            {capeOf(ed.level, id) ? 'Show its cape' : 'Add a cape'}
+          </button>
+          <p className="rs-insp__hint">Puts a cape on this character: it hangs from the shoulders, moves with the body and flutters in the wind. Adds a Cape and wires this character into it.</p>
+        </div>
+      )}
       {canPutInScene(node) && !!ed.registry.get('scene-3d') && (
         <div className="rs-insp__sec" data-scene-panel>
           <div className="rs-caps">3D Scene</div>
@@ -484,10 +494,12 @@ function ParamGroups({
   // the room light (from the AR camera) is in control of the light: the node's own light settings are overridden, said and greyed out
   const room = roomLightFor(level, ed.registry, node.id) === 'on';
   const roomAr = cameraSource(level, ed.registry, node.id).camera?.type === 'world-ar';
+  const wiredKey = [...wired.keys()].sort().join(',');
+  const wiredIn = useMemo(() => new Set(wiredKey ? wiredKey.split(',') : []), [wiredKey]);
   const groups = useMemo(() => {
     const out: { name: string; items: [string, ParamDef][] }[] = [];
     const kindMap = hasKind(def) ? KIND_GROUPS[String(node.params.kind ?? 'auto')] : undefined;
-    for (const [key, p] of visibleParams(def, node.params)) {
+    for (const [key, p] of visibleParams(def, node.params, wiredIn)) {
       if (hasKind(def) && key === 'kind') continue; // shown as the picker at the top
       // advanced settings stay hidden (keeping their values) until the box is ticked; a wired or pinned one is always shown
       if (!node.showAdvanced && isAdvancedParam(p) && !wired.has(key) && !pinned.includes(key)) continue;
@@ -508,7 +520,7 @@ function ParamGroups({
       g.items.push([key, p]);
     }
     return out;
-  }, [def, node.params, node.showAdvanced, wired, pinned]);
+  }, [def, node.params, node.showAdvanced, wired, pinned, wiredIn]);
 
   const bundles = useMemo(() => paramBundles(def), [def]);
   // the Motion socket behaves like a bundle for the display: it drives Move and Rotate, and shows "from <node>" on each of them

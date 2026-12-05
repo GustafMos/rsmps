@@ -68,3 +68,31 @@ The node outputs a `body` wire (`BodyValue` in `src/engine/types.ts`): per perso
 The node outputs a `face` wire (`FaceValue` in `src/engine/types.ts`): per face 52 expression weights under the standard blend shape names (`FACE_EXPRESSIONS` in `src/engine/lib/face-capture.ts`; "Left" is the PERSON's left), the head turn as a quaternion in scene axes (identity = looking into the camera, upright), a box and the 478 mesh points. The finder is Google's face landmarker (Apache-2.0) run with `@mediapipe/tasks-vision` (blend shapes and the facial transformation matrix enabled); see `src/engine/lib/face-capture-bridge.ts`, `src/io/face-capture.ts` and THIRD_PARTY_NOTICES.md. The WebAssembly is the same files Body Pose uses.
 
 Checked on real photos (the tracker's own test portraits): a face looking straight at the camera gives a head close to identity (about 3 degrees off); a portrait turned 90 degrees clockwise gives a rotation of -90 degrees about +z (+z toward the camera), so roll matches the contract; a nose pointing to the picture's right gives a positive turn about +y. Painting one eye shut on a photo raised `eyeBlinkRight` when the eye on the picture's LEFT was closed and `eyeBlinkLeft` for the eye on the picture's right, so the names follow the person (the person's right eye is on the picture's left in an unmirrored camera frame). The tracker's matrix is already in the contract's axes (x right, y up, z toward the camera); only its scale is removed.
+
+# Animals (Animal Pose)
+
+**Animal Pose** finds a cat, a dog or another four-legged animal in a video, your live camera or a picture and draws its skeleton: eyes, nose, neck, root of the tail, and each leg to the paw. It runs on your own computer and works offline.
+
+## Quick start
+
+1. Add an **Animal Pose** node (Track) and wire a video, a camera or a picture into **Video or camera**. The skeleton appears on the animal. If there is none, the node says "No animal found in this frame".
+2. Under **Animals** choose "Cats only", "Dogs only" or "All four-legged" (also horses, cows, sheep, bears, elephants, zebras and giraffes). **How many** follows up to four animals.
+3. Wire **Animals** into **Region Overlay**, **Trails**, **Track** or **Crop** to draw on the animal, follow its movement or cut it out. The 17 points ride along as the region's points (see below).
+4. For only the lines on a see-through background use the **Animal drawing** output. **Line color**, **Line width** and **Soft lines** (group Drawing) change how they look.
+
+If it shakes, raise **Steady tracking**; if it lags behind quick moves, lower it.
+
+## Limits
+
+- 2D only: you get positions in the picture, not in the room. No 3D and no depth.
+- It works best when the animal is seen from the side and fills a good part of the picture. From straight in front or behind, legs hide each other.
+- Fur hides the joints, so elbows and knees are guesses. Points the model is unsure of are drawn fainter.
+- Small or very far animals get a rough skeleton. Animals that curl up or are mostly hidden may get no box at all.
+- The first run loads two small models (about 4.6 MB for the finder plus the skeleton model, included with the app, no download).
+- The command line app cannot run the finder: Animal Pose then outputs no animals.
+
+## For developers
+
+The node outputs a `regions` wire: one `Region` per animal with `box`, `label` ('cat', 'dog', 'horse', ...), `score` and 17 `points` in AP-10K order (`ANIMAL_POINTS` in `src/engine/lib/animal-pose.ts`; "left" is the ANIMAL's left), plus the optional `pointScores` (heatmap peak, 0..1). All 17 points are always present. Two models run in the app (`src/io/animal-pose.ts`, seam `src/engine/lib/animal-pose-bridge.ts`): Google's EfficientDet-Lite0 (Apache-2.0) through `@mediapipe/tasks-vision` finds the box, then our own model (`scripts/animal-pose/`) through onnxruntime-web reads the crop (box padded 25 % to a square, grey fill, 224 x 224, ImageNet mean and std; heatmaps 17 x 56 x 56, argmax with a quarter-cell nudge). The same smoothing and the same per-node-path module memory exception to rule 9 as Body Pose apply (One Euro per animal, reset when time jumps back).
+
+Credits: the skeleton model was trained on **AP-10K** (CC BY 4.0, <https://github.com/AlexTheBad/AP-10K>) from **DINOv2** (Apache-2.0); the finder is **EfficientDet-Lite0** (Apache-2.0). See THIRD_PARTY_NOTICES.md and CREDITS.md.

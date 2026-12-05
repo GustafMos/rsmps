@@ -624,6 +624,7 @@ shell loop or a scheduled task (see docs/CLI.md).
 **File > Share this look...** saves the graph without media as a small `.rsmps.json` file, or copies a link. The link holds the whole look after the `#` (compressed), so it is never sent to a
 server; above about 8 kB it warns, and a look too large for a link is offered as a file. Whoever opens it sees a confirmation (node types, "contains a custom shader", plugins it needs) and gets
 a new tab with empty media slots labeled "Drop ... here". Media is never included; plugins are never installed for you.
+A game saved to a file opens again as a game, with its Play button.
 
 ## Stop-motion
 
