@@ -15,7 +15,7 @@ import type { WaveParams } from './lib/water';
 /* Sockets and values                                                       */
 /* ----------------------------------------------------------------------- */
 
-export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body' | 'face' | 'model';
+export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain';
 
 /**
  * A GPU image. RGBA8, sRGB-encoded, PREMULTIPLIED alpha, row 0 = top.
@@ -340,6 +340,23 @@ export interface SdfValue {
   picture?: ImageValue | null;
 }
 
+/**
+ * A landscape as a height map (made by the Terrain nodes: Mountains, Hills, Erosion, ...; drawn in 3D by Terrain 3D). Pure data on one wire:
+ * a square GPU texture whose texels are evenly spaced over one square tile of land.
+ *  - `texture`: rgba16float, `size` x `size`. `.r` = height: 0 = the lowest ground a generator makes, 1 = its tallest peak at default
+ *    settings (values may go somewhat below 0 or above 1 after combining). `.g`, `.b`, `.a` are not used yet: write 0, ignore on read.
+ *  - Row 0 is the FAR edge of the tile (north, away from a default camera), column 0 the left (west) edge, like a top-down picture.
+ *  - The tile has no size in scene units of its own: Terrain 3D decides how wide and how tall it is drawn. Generators place their features
+ *    in tile coordinates (0..1), so a terrain looks the same at every resolution; nodes with two terrains resample to the first one's size.
+ * Helpers (resampling, the shaded preview, noise): lib/terrain.ts.
+ */
+export interface TerrainValue {
+  kind: 'terrain';
+  texture: GPUTexture;
+  /** Texels per side (width = height). */
+  size: number;
+}
+
 /** Audio and MIDI values live in the stream domain; see src/engine/audio/types.ts. */
 export interface AudioValue {
   kind: 'audio';
@@ -366,6 +383,7 @@ export interface SocketValueMap {
   water: WaterValue;
   midi: MidiValue;
   body: BodyValue;
+  terrain: TerrainValue;
   face: FaceValue;
   model: ModelValue;
 }
@@ -628,6 +646,7 @@ export const CATEGORIES = {
   sdf: { title: 'SDF Modelling', color: '#7ad0b5' },
   'audio-fx': { title: 'Audio Effects', color: '#20a39e' },
   synth: { title: 'Synth & MIDI', color: '#ff9f1c' },
+  terrain: { title: 'Terrain', color: '#111111' },
 } as const;
 export type Category = keyof typeof CATEGORIES;
 
@@ -998,6 +1017,13 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
    * recursion that is not an output. null when the previous frame has none.
    */
   previous(opts?: { wrap?: boolean; carry?: boolean }): ImageValue | null;
+  /**
+   * Only for `keepsState` nodes (null for any other). What this node returned under the reserved output `state` the last time it ran at an
+   * EARLIER frame, with that frame: `dt = (ctx.time.frame - last.frame) / ctx.time.fps` (skipped frames integrate correctly). Asking for the
+   * same frame again (a preview re-render) gives the state from before that frame, so nothing is stepped twice. null when nothing was kept,
+   * after `Engine.resetState()`, or when time went back (scrub, restart): start from the initial values. Reading it makes the node time-dependent.
+   */
+  lastState<T = unknown>(): { state: T; frame: number } | null;
   /** Process mode: only present on nodes whose definition has `process`. See `ProcessView`. */
   readonly process?: ProcessView;
 }
@@ -1227,7 +1253,7 @@ export interface NodeDef<
   outputs: O;
   params: P;
   /** Frame-domain implementation (images, masks, palettes, numbers). */
-  render?: (ctx: RenderCtx<P, I>) => OutputsOf<O> | Promise<OutputsOf<O>>;
+  render?: (ctx: RenderCtx<P, I>) => (OutputsOf<O> & { state?: unknown }) | Promise<OutputsOf<O> & { state?: unknown }>;
   /** Stream-domain implementation (audio, MIDI). See src/engine/audio/types.ts. */
   audio?: AudioKernel;
   /**
@@ -1282,6 +1308,12 @@ export interface NodeDef<
    * Not combinable with `maskable` (the cached output would already be mixed).
    */
   usesPrevious?: boolean;
+  /**
+   * The node remembers values between frames (a car's position): `render` may return an extra reserved `state` (any plain JSON-like value,
+   * not in `outputs`, never wired or shown) and read it back with `ctx.lastState()`. The engine keeps it per node instance, outside the
+   * result cache. See "Game state" under Pending rules in docs/ENGINE.md.
+   */
+  keepsState?: boolean;
   /**
    * With `usesPrevious`: the only params that identify the chain of previous frames. Changing any OTHER param keeps the history (the node
    * still gets `ctx.previous()`), instead of starting over. For a node whose history is live state that no later evaluation can rebuild

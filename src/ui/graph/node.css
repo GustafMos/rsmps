@@ -101,6 +101,11 @@
 .rs-sock--sdf { --sc: var(--sock-sdf); }
 .rs-sock--water { --sc: var(--sock-water); }
 .rs-sock--body { --sc: var(--sock-body); }
+.rs-sock--terrain { --sc: var(--sock-terrain); box-shadow: 0 0 0 1.5px var(--terrain-edge); }
+
+/* The Terrain family: a black title bar with a pale sand title (the body stays like every other node) */
+.rs-node--terrain > .rs-node__head { background: #000; box-shadow: inset 0 -2px 0 var(--terrain-edge); }
+.rs-node--terrain .rs-node__title { color: #eadfc4; }
 .rs-sock--face { --sc: var(--sock-face); }
 .rs-sock--model { --sc: var(--sock-model); }
 .rs-sock[data-dim] { opacity: 0.18; filter: grayscale(1); pointer-events: auto; }

@@ -11,7 +11,7 @@
  */
 import type { GraphDoc } from '../engine/types';
 
-export type ProjectKind = 'graph' | 'scan';
+export type ProjectKind = 'graph' | 'scan' | 'game';
 
 /** Stored form of a scan session (photos live under their own keys). */
 export interface ScanSessionLike {
@@ -23,7 +23,7 @@ export interface ScanSessionLike {
 }
 
 export interface OpenProject {
-  /** 'graph' (a node graph) or 'scan' (a print-and-scan session). Old stored projects are graphs. */
+  /** 'graph' (a node graph), 'scan' (a print-and-scan session) or 'game' (a node graph with a Play button). Old stored projects are graphs. */
   kind: ProjectKind;
   id: string;
   name: string;
@@ -177,7 +177,7 @@ export class ProjectSession {
     if (thumbnail) {
       await this.kv.put(THUMB(id), thumbnail);
     }
-    if ((meta.kind ?? 'graph') === 'graph') meta.name = graph.name || meta.name; // a scan tab keeps its own name
+    if (meta.kind !== 'scan') meta.name = graph.name || meta.name; // a scan tab keeps its own name
     meta.updatedAt = this.now();
     meta.dirty = true;
     await this.persist();
@@ -191,12 +191,12 @@ export class ProjectSession {
   }
 
   /** Add a project (becomes active). `name` overrides the graph's name. */
-  async createProject(graph: GraphDoc, name?: string): Promise<OpenProject> {
+  async createProject(graph: GraphDoc, name?: string, kind: ProjectKind = 'graph'): Promise<OpenProject> {
     const rec = await this.load();
     const id = this.newId();
     const doc = name ? { ...graph, name } : graph;
     await this.kv.put(GRAPH(id), doc);
-    const meta: Meta = { id, name: doc.name || 'Untitled', updatedAt: this.now() };
+    const meta: Meta = { ...(kind === 'game' ? { kind } : {}), id, name: doc.name || 'Untitled', updatedAt: this.now() };
     rec.open.push(meta);
     rec.activeId = id;
     await this.persist();
@@ -281,7 +281,7 @@ export class ProjectSession {
     if (!meta || !clean) return;
     meta.name = clean;
     meta.updatedAt = this.now();
-    if ((meta.kind ?? 'graph') === 'graph') {
+    if (meta.kind !== 'scan') {
       const body = await this.kv.get<GraphDoc>(GRAPH(id));
       if (body) await this.kv.put(GRAPH(id), { ...body, name: clean });
     }
@@ -315,7 +315,7 @@ export class ProjectSession {
     await this.kv.put(GRAPH(copyId), { ...structuredClone(body), name });
     const thumb = await this.kv.get<Blob>(THUMB(id));
     if (thumb) await this.kv.put(THUMB(copyId), thumb);
-    const meta: Meta = { id: copyId, name, updatedAt: this.now() };
+    const meta: Meta = { ...(src.kind === 'game' ? { kind: 'game' as const } : {}), id: copyId, name, updatedAt: this.now() };
     rec.open.splice(rec.open.indexOf(src) + 1, 0, meta);
     await this.persist();
     return this.toOpen(meta);

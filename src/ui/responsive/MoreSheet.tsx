@@ -59,6 +59,7 @@ export function MoreSheet() {
       <Group title="Projects">
         <div className="rs-more__tabs"><ProjectTabs /></div>
         <Row icon="plus" label="New project (new tab)" onClick={() => void ed.newProjectTab()} />
+        <Row icon="keyboard" label="New game (drive a car)" onClick={() => void ed.newGameTab().then(() => showTab('view'))} />
         <Row icon="image" label="New scan (photos of printed sheets)" onClick={() => void ed.newScanTab()} />
         <Row icon="open" label="Open file in a new tab…" onClick={() => ed.openFileTab()} />
         <Row icon="save" label="Save…" onClick={() => ed.saveFile()} />

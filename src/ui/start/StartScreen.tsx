@@ -142,6 +142,7 @@ function Actions() {
   return (
     <div className="rs-start__actions">
       <button className="rs-btn rs-btn--primary" onClick={() => void ed.openFileTab()}><Icon name="open" /> Open file…</button>
+      <button className="rs-btn" onClick={() => void ed.newGameTab()}><Icon name="keyboard" /> New game</button>
       <button className="rs-btn" onClick={() => void ed.newScanTab()}><Icon name="image" /> New scan</button>
       <button className="rs-btn" onClick={() => ed.openDialog('blankSheets')}><Icon name="file" /> Print blank sheets</button>
       <button className="rs-btn" onClick={() => void importSharedFile(app)}><Icon name="copy" /> Open a shared look…</button>

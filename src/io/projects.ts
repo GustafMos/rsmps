@@ -66,7 +66,7 @@ export class ProjectStoreImpl implements ProjectStore {
   lastOpenProblems: { nodeId?: string; message: string }[] = [];
 
   /** Called when a project is dropped for good (see ProjectSession.onPurge). */
-  set onPurge(fn: ((id: string, kind: "graph" | "scan") => void) | null) {
+  set onPurge(fn: ((id: string, kind: "graph" | "scan" | "game") => void) | null) {
     this.session.onPurge = fn;
   }
 
@@ -105,9 +105,9 @@ export class ProjectStoreImpl implements ProjectStore {
   markSaved(id: string): Promise<void> {
     return this.session.markSaved(id);
   }
-  async createProject(graph: GraphDoc, name?: string): Promise<OpenProject> {
+  async createProject(graph: GraphDoc, name?: string, kind: 'graph' | 'game' = 'graph'): Promise<OpenProject> {
     await this.flush();
-    return this.session.createProject(graph, name);
+    return this.session.createProject(graph, name, kind);
   }
   async closeProject(id: string): Promise<string | null> {
     await this.flush(); // keep the latest edits in the recently-closed copy

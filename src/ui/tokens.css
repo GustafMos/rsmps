@@ -49,6 +49,8 @@
   --sock-sdf: #7ad0b5;
   --sock-water: #3fb4e8;
   --sock-body: #ffd23f;
+  --sock-terrain: #0a0a0a; /* black, drawn with a pale sand edge so it shows on the dark canvas */
+  --terrain-edge: #cdb98f;
   --sock-face: #b6e83f;
   --sock-model: #d05cff;
   --sock-unknown: #8b9099; /* any socket type the UI has no colour for */
