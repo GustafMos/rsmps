@@ -1,5 +1,5 @@
 /** The phone page: join a room, stream the camera to the organiser. Small and dependency-free (only ../protocol and ./logic). */
-import type { FromPhone, PhoneStatus, Signal } from '../protocol';
+import type { FromPhone, PhoneStatus, Signal } from '../shared/protocol';
 import { DEFAULT_TITLE, INTRO, KEEP_OPEN, clientIdOr, iceUrl, initialState, parseLocation, qualityParams, reconnectDelay, reduce, statusText, wsUrl, type PhoneEvent, type PhoneState } from './logic';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;

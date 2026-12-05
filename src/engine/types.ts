@@ -1158,7 +1158,7 @@ export type LiveSource =
   /** A screen, window or tab the user chose with Screen Capture. `id` names the kept stream (the node's `captureId`); the rest is asked of the stream, not part of its identity. */
   | { kind: 'screen'; id: string; frameRate?: number; capRate?: number; cursor?: 'always' | 'never' }
   /** Crowd Cameras: the picture made from the audience phones of a room (see io/crowd.ts). `pick` = phone id for show 'one'; `max` = most phones in the grid. */
-  | { kind: 'crowd'; room: string; show: 'qr' | 'one' | 'grid' | 'auto'; pick: string; every: number; fit: 'fill' | 'fit'; max?: number };
+  | { kind: 'crowd'; room: string; show: 'qr' | 'one' | 'grid' | 'auto'; pick: string; every: number; fit: 'fill' | 'fit'; max?: number; relay?: string };
 
 export interface AssetInfo {
   id: string;

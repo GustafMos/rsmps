@@ -15,14 +15,70 @@ export function useCrowdRoom(room: string): CrowdRoomView | null {
   );
 }
 
+export const DEPLOY_URL = 'https://deploy.workers.cloudflare.com/?url=https://github.com/GustafMos/rsmps/tree/main/crowd-relay';
+
+/** The one-time relay setup: step 1 deploy, step 2 paste the address. Used when a node has no relay, and by "Change relay". */
+function RelaySetup({ node, onDone, onCancel }: { node: NodeInstance; onDone: () => void; onCancel?: () => void }) {
+  const { ed, io } = useApp();
+  const [text, setText] = useState('');
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const connect = async () => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await io.crowd.connectRelay(text);
+      if (!r.ok) {
+        setMsg({ ok: false, text: r.why });
+        return;
+      }
+      // a new relay: the node's old room (on the old relay) is ended, and a room is made on the new one; address and room in one undo step
+      const old = String(node.params.session ?? '');
+      let session = '';
+      try {
+        session = await io.crowd.create({ relay: r.base });
+      } catch (e) {
+        setMsg({ ok: false, text: `The relay answered, but making a room failed: ${e instanceof Error ? e.message : String(e)}` });
+        ed.setParams(node.id, { relay: r.base });
+        return;
+      }
+      if (old) io.crowd.close(old);
+      io.crowd.setPolicy(session, node.params.policy === 'all' ? 'all' : 'ask');
+      ed.setParams(node.id, { relay: r.base, session, pick: '' });
+      setMsg({ ok: true, text: 'Connected. Your relay works, and the QR code is ready on the screen.' });
+      onDone();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="rs-crowd__setup" data-testid="crowd-setup">
+      <div className="rs-crowd__step"><b>1.</b> Make your own relay (one time, free)</div>
+      <a className="rs-btn rs-btn--primary rs-crowd__big rs-crowd__deploy" href={DEPLOY_URL} target="_blank" rel="noopener noreferrer">Deploy to Cloudflare</a>
+      <p className="rs-insp__hint">Free Cloudflare account. Press Deploy, wait about a minute, and copy the address it shows (ends in .workers.dev).</p>
+      <div className="rs-crowd__step"><b>2.</b> Paste your relay address</div>
+      <input className="rs-input" type="url" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="https://rsmps-crowd.yourname.workers.dev" aria-label="Paste your relay address" value={text} onChange={(e) => { setText(e.target.value); setMsg(null); }} onKeyDown={(e) => { if (e.key === 'Enter') void connect(); }} />
+      <div className="rs-insp__actions">
+        <button className="rs-btn rs-btn--primary rs-crowd__big" disabled={busy} onClick={() => void connect()}>{busy ? 'Checking…' : 'Connect'}</button>
+        {onCancel && <button className="rs-btn rs-crowd__big" onClick={onCancel}>Cancel</button>}
+      </div>
+      {msg && <p className={msg.ok ? 'rs-insp__hint' : 'rs-insp__warn'} role={msg.ok ? 'status' : 'alert'}>{msg.text}</p>}
+    </div>
+  );
+}
+
 const BADGE: Record<string, string> = { waiting: 'Waiting', approved: 'Let in', live: 'On screen' };
 
 /** The node's summary line (replaces the plain summary, like the phone chip). */
 export function CrowdChip({ node }: { node: NodeInstance }) {
   const { io } = useApp();
   const room = String(node.params.session ?? '');
+  const relay = String(node.params.relay ?? '');
   const v = useCrowdRoom(room);
-  const text = io.crowd.summary(room);
+  const text = useSyncExternalStore(
+    (fn) => io.crowd.subscribe(fn),
+    () => io.crowd.summary(room, relay),
+  );
   const waiting = v?.phones.some((p) => p.status === 'waiting');
   const tone = v?.link === 'ended' ? ' is-bad' : waiting ? ' is-wait' : v?.phones.some((p) => p.status === 'live') ? ' is-ok' : '';
   return (
@@ -69,16 +125,22 @@ export function CrowdPanel({ node }: { node: NodeInstance }) {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [changing, setChanging] = useState(false);
   const relay = String(node.params.relay ?? '');
+  const hint = useSyncExternalStore(
+    (fn) => io.crowd.subscribe(fn),
+    () => io.crowd.hint(relay),
+  );
   const policy = node.params.policy === 'all' ? 'all' : 'ask';
 
   const make = async () => {
     setBusy(true);
     setErr('');
     try {
-      const r = await io.crowd.create({ relay });
+      const use = relay || io.crowd.remembered(); // the person's own relay goes into the node's visible Relay address
+      const r = await io.crowd.create({ relay: use });
       io.crowd.setPolicy(r, policy);
-      ed.setParams(node.id, { session: r, pick: '' });
+      ed.setParams(node.id, { session: r, pick: '', ...(use && !relay ? { relay: use } : {}) });
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
@@ -116,10 +178,11 @@ export function CrowdPanel({ node }: { node: NodeInstance }) {
   return (
     <div className="rs-insp__sec rs-crowd">
       <div className="rs-caps">Audience phones</div>
-      {err && <p className="rs-insp__warn" role="alert">{err}</p>}
-      {!v && !err && <p className="rs-insp__hint">{busy ? 'Making the room…' : 'No room yet.'}</p>}
+      {(changing || (!v && hint === 'setup')) && <RelaySetup node={node} onDone={() => { setChanging(false); setErr(''); }} onCancel={changing ? () => setChanging(false) : undefined} />}
+      {err && !(!v && hint === 'setup') && <p className="rs-insp__warn" role="alert">{err}</p>}
+      {!v && !err && hint !== 'setup' && <p className="rs-insp__hint">{busy ? 'Making the room…' : hint === 'make' ? 'This node points at a relay this app has not used yet. Press the button to make a room there.' : 'No room yet.'}</p>}
       {v?.link === 'ended' && v.error && <p className="rs-insp__hint" role="status">{v.error}</p>}
-      {(!v || v.link === 'ended') && (
+      {(!v || v.link === 'ended') && !changing && !(!v && hint === 'setup') && (
         <div className="rs-insp__actions">
           <button className="rs-btn rs-btn--primary rs-crowd__big" disabled={busy} onClick={() => void make()}>{err ? 'Try again' : 'Make a new room'}</button>
         </div>
@@ -157,6 +220,7 @@ export function CrowdPanel({ node }: { node: NodeInstance }) {
           <p className="rs-insp__hint">The QR code is on the screen this node is wired to. Keep this page open while people are connected.</p>
         </>
       )}
+      {!changing && (v || hint !== 'setup') && <button className="rs-crowd__link" onClick={() => setChanging(true)}>Change relay</button>}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CLOSE, QUALITY } from '../protocol';
+import { CLOSE, QUALITY } from '../shared/protocol';
 import { canJoinAgain, clientIdOr, closeText, initialState, newClientId, parseLocation, reconnectDelay, reduce, statusText, wsUrl, iceUrl, DEFAULT_TITLE, type PhoneState } from './logic';
 
 const ROOM = 'abcdefghjk';

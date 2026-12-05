@@ -4,10 +4,24 @@
   "version": "1.0.0",
   "description": "Crowd Cameras relay: a small Cloudflare Worker that passes signalling messages between audience phones and the operator (it never sees video).",
   "scripts": {
-    "dev": "wrangler dev",
-    "deploy": "wrangler deploy"
+    "dev": "npm run build && wrangler dev",
+    "build": "node scripts/build-phone.mjs",
+    "deploy": "npm run build && wrangler deploy",
+    "typecheck": "tsc --noEmit -p ."
   },
   "devDependencies": {
-    "wrangler": "^4.0.0"
+    "esbuild": "^0.25.0",
+    "typescript": "^5.6.0",
+    "wrangler": "^4.36.0"
+  },
+  "cloudflare": {
+    "bindings": {
+      "TURN_KEY_ID": {
+        "description": "**Optional: leave empty to skip.** Helps phones on mobile data connect. Without it some of those phones may not manage to send their picture. To get it: Cloudflare dashboard > Realtime > TURN Server > Create, then copy the *Key ID*. You can add it later."
+      },
+      "TURN_KEY_API_TOKEN": {
+        "description": "**Optional: leave empty to skip** (fill in together with the Key ID). The *API token* shown when you create the TURN key in Cloudflare dashboard > Realtime > TURN Server > Create."
+      }
+    }
   }
 }

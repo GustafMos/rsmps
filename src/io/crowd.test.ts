@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { autoIndex, chooseRelay, drawnIds, eligible, gridCells, joinUrl, liveUnion, resolveAlias, roomsToClose, lookOf, normalizeRelay, pictureSize, placePicture, summaryLine, type CrowdLook, type CrowdPhoneInfo } from './crowd-compose';
+import { autoIndex, chooseRelay, parseRelayAddress, relayHint, drawnIds, eligible, gridCells, joinUrl, liveUnion, resolveAlias, roomsToClose, lookOf, normalizeRelay, pictureSize, placePicture, summaryLine, type CrowdLook, type CrowdPhoneInfo } from './crowd-compose';
 
 const look = (o: Partial<CrowdLook> = {}): CrowdLook => ({ show: 'grid', pick: '', every: 5, fit: 'fill', max: 9, ...o });
 const ph = (id: string, status: CrowdPhoneInfo['status'], connected = true): CrowdPhoneInfo => ({ id, status, connected });
@@ -92,16 +92,44 @@ describe('picture size and look', () => {
 });
 
 describe('relay choice', () => {
-  const base = { param: '', defaultRelay: '', origin: 'http://localhost:5173', originHasRelay: false };
-  it('the node address wins', () => expect(chooseRelay({ ...base, param: 'relay.example.com/', defaultRelay: 'https://d.example', originHasRelay: true })).toEqual({ base: 'https://relay.example.com', from: 'node' }));
-  it('then the hosted default', () => expect(chooseRelay({ ...base, defaultRelay: 'https://d.example/' })).toEqual({ base: 'https://d.example', from: 'default' }));
+  const base = { param: '', origin: 'http://localhost:5173', originHasRelay: false };
+  it('the node address wins', () => expect(chooseRelay({ ...base, param: 'relay.example.com/', originHasRelay: true })).toEqual({ base: 'https://relay.example.com', from: 'node' }));
   it('then this page, only when it answers /api/health', () => {
     expect(chooseRelay({ ...base, originHasRelay: true })).toEqual({ base: 'http://localhost:5173', from: 'page' });
-    expect(chooseRelay(base)).toBeNull();
+    expect(chooseRelay(base)).toBeNull(); // there is no shared relay
   });
   it('urls', () => {
     expect(normalizeRelay('  ')).toBe('');
     expect(joinUrl('https://x.dev/', 'abc')).toBe('https://x.dev/j/abc');
+  });
+});
+
+describe('relay address typed by a person', () => {
+  it('keeps just the site part', () => {
+    expect(parseRelayAddress(' https://rsmps-crowd.me.workers.dev/api/health ')).toEqual({ ok: true, base: 'https://rsmps-crowd.me.workers.dev' });
+    expect(parseRelayAddress('rsmps-crowd.me.workers.dev/')).toEqual({ ok: true, base: 'https://rsmps-crowd.me.workers.dev' });
+  });
+  it('explains what is wrong', () => {
+    expect(parseRelayAddress('')).toMatchObject({ ok: false, why: expect.stringMatching(/Paste/) });
+    expect(parseRelayAddress('http://rsmps-crowd.me.workers.dev')).toMatchObject({ ok: false, why: expect.stringMatching(/https/) });
+    expect(parseRelayAddress('two words')).toMatchObject({ ok: false });
+    expect(parseRelayAddress('nodots')).toMatchObject({ ok: false });
+  });
+  it('allows plain http on the home network', () => expect(parseRelayAddress('http://192.168.1.5:8787')).toEqual({ ok: true, base: 'http://192.168.1.5:8787' }));
+});
+
+describe('what a node without a room waits for', () => {
+  const o = { remembered: '', origin: 'http://localhost:5173', standIn: null as boolean | null };
+  it('asks for the one-time setup only when nothing can make a room', () => {
+    expect(relayHint({ ...o, param: '' })).toBe('making');
+    expect(relayHint({ ...o, param: '', standIn: true })).toBe('making');
+    expect(relayHint({ ...o, param: '', standIn: false })).toBe('setup');
+    expect(relayHint({ ...o, param: '', standIn: false, remembered: 'https://a.workers.dev' })).toBe('make');
+  });
+  it('makes a room by itself only at the remembered address or this page', () => {
+    expect(relayHint({ ...o, param: 'a.workers.dev/', remembered: 'https://a.workers.dev' })).toBe('making');
+    expect(relayHint({ ...o, param: 'http://localhost:5173' })).toBe('making');
+    expect(relayHint({ ...o, param: 'https://stranger.example', remembered: 'https://a.workers.dev' })).toBe('make');
   });
 });
 
@@ -111,7 +139,7 @@ describe('summary line', () => {
     expect(summaryLine(z)).toBe('No phones yet: show the QR code');
     expect(summaryLine({ ...z, waiting: 3, live: 2 })).toBe('3 phones waiting for you, 2 on screen');
     expect(summaryLine({ ...z, waiting: 1, approved: 2 })).toBe('1 phone waiting for you, 2 let in');
-    expect(summaryLine({ ...z, room: '', norelay: true })).toMatch(/No relay/);
+    expect(summaryLine({ ...z, room: '', norelay: true })).toMatch(/Needs your relay/);
   });
 });
 
