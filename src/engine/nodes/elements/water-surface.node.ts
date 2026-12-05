@@ -23,7 +23,7 @@ const PRESET_NAMES: Record<string, string> = { ocean: 'Ocean', lake: 'Calm lake'
 export default defineNode({
   id: 'water-surface',
   title: 'Water Surface',
-  category: 'generate',
+  category: 'elements',
   description:
     'An ocean, lake or swimming pool with moving waves, foam, sky reflections and sun glints, placed in the 3D scene (y = -1 is where a default 3D Object sits). Add it and you see an animated ocean to the horizon. Pick a look in Look, or choose Custom to set the colors yourself. To drop 3D objects into it, tick them under Things in the water: they splash in and float.',
   guide: {
@@ -32,7 +32,7 @@ export default defineNode({
       'Add it. You already see an animated ocean under a sky.',
       'Pick a Look: Ocean, Calm lake, Stormy sea, Swimming pool or Tropical lagoon. Choose Custom to set the colors and wave shape yourself.',
       'Use Wave height, Wind direction and Wave speed to taste. Turn off Sky behind to lay the water over other pictures.',
-      'To drop things in: add a 3D Object, then tick it under Things in the water. It falls, splashes, sinks a little and floats, rocking with the waves. This wires Physics and a Stack for you.',
+      'To drop things in: select a 3D Object and press Put in water in its Water section (or tick it under Things in the water here). It falls, splashes, sinks a little and floats, rocking with the waves. This wires Physics and a Stack for you.',
     ],
     seeAlso: ['object-3d', 'physics', 'camera'],
   },

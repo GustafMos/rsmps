@@ -106,4 +106,16 @@ describe('water: buoyancy', () => {
     await r.ensure(180, () => noInputs(1));
     expect(r.body(180, 0)!.pos[1]).toBeLessThan(-2.3);
   });
+
+  it('a body that sinks ends resting near the floor of the water, below the surface; a floater stays at the top', async () => {
+    const r = run([body({ pos: [0, 2, 0], sinks: true, size: [0.5, 1, 1] }), body({ pos: [3, 2, 0], size: [0.5, 1, 1] })], world());
+    await r.ensure(300, () => noInputs(2));
+    const sunk = r.body(300, 0)!.pos[1];
+    // floor at -5, a ball of radius 0.5 rests at about -4.5
+    expect(sunk).toBeLessThan(-4);
+    expect(sunk).toBeGreaterThan(-5);
+    expect(r.body(300, 1)!.pos[1]).toBeGreaterThan(-1.5);
+    expect(r.splash(300, 0).sinks).toBe(true);
+    expect(r.splash(300, 1).sinks).toBeUndefined();
+  });
 });
