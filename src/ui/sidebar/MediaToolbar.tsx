@@ -1,7 +1,8 @@
 import type { RefObject } from 'react';
 import { Icon } from '../components/Icon';
 import { GROUPS, SORT_LABELS, type SortKey, type TypeGroup, type ViewMode } from '../lib/mediaFilter';
-import { setMedia, toggleMediaPanel, useMedia } from '../store/media';
+import { setMedia, useMedia } from '../store/media';
+import { PanelHeader } from '../panels/PanelHeader';
 
 const VIEWS: { id: ViewMode; label: string; tip: string }[] = [
   { id: 'bins', label: 'Bins', tip: 'Your own folders' },
@@ -27,16 +28,18 @@ export function MediaToolbar({ total, libraryTotal, counts, unused, busy, onImpo
   const m = useMedia((s) => s);
   return (
     <>
-      <header className="rs-side__head" title="Files are shared by all project tabs. This project shows the ones that belong to the project you have open.">
-        <span className="rs-caps">Media</span>
-        <span className="rs-side__count rs-num">{total}</span>
-        <button className="rs-btn rs-btn--icon rs-btn--ghost" title="Import files" aria-label="Import files" onClick={onImport} disabled={busy}>
-          <Icon name="plus" />
-        </button>
-        <button className="rs-btn rs-btn--icon rs-btn--ghost" title="Collapse the media panel to the side (the media button in the top bar brings it back)" aria-label="Collapse media panel" onClick={toggleMediaPanel}>
-          <Icon name="chevLeft" />
-        </button>
-      </header>
+      <PanelHeader
+        id="media"
+        extraInWindow
+        extra={
+          <>
+            <span className="rs-side__count rs-num" title="Files that are shown here">{total}</span>
+            <button className="rs-btn rs-btn--icon rs-btn--ghost" title="Import files from this computer" aria-label="Import files" onClick={onImport} disabled={busy}>
+              <Icon name="plus" size={14} />
+            </button>
+          </>
+        }
+      />
       <div className="rs-media__tools">
         <div className="rs-media__seg rs-media__scope" role="group" aria-label="Which files to show">
           <button className={m.scope === 'project' ? 'is-on' : ''} aria-pressed={m.scope === 'project'} title="Only the files of the project you have open" onClick={() => setMedia({ scope: 'project' })}>
