@@ -78,8 +78,8 @@ export default defineNode({
     const res = coated(src, { howFar: p.howFar, thickness: p.thickness, wavy: p.wavy, drips: p.drips, seed: p.seed, roundness: p.roundness, detail: p.detail });
     const parts: ModelPart[] = [];
     if (res.mesh) {
-      const c = rgba(p.color);
       const mat = ctx.in.material ?? null;
+      const c = mat ? ([1, 1, 1, 1] as [number, number, number, number]) : rgba(p.color); // a wired Material brings its own color
       const ck = `${c.join(',')}`;
       let part = partCache.get(res);
       if (!part || part.ck !== ck || part.mat !== mat) {
