@@ -17,9 +17,10 @@ export interface GameControls {
   /** 0 or 1. */
   a: number;
   b: number;
+  c: number;
 }
 
-export const NO_CONTROLS: Readonly<GameControls> = Object.freeze({ steer: 0, gas: 0, stickX: 0, stickY: 0, a: 0, b: 0 });
+export const NO_CONTROLS: Readonly<GameControls> = Object.freeze({ steer: 0, gas: 0, stickX: 0, stickY: 0, a: 0, b: 0, c: 0 });
 export const CONTROL_NAMES = Object.keys(NO_CONTROLS) as (keyof GameControls)[];
 
 const clamp1 = (v: number): number => (Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0);
@@ -29,7 +30,7 @@ export function controlsFromKeys(held: ReadonlySet<string>): GameControls {
   const has = (...k: string[]) => k.some((x) => held.has(x));
   const steer = (has('arrowright', 'd') ? 1 : 0) - (has('arrowleft', 'a') ? 1 : 0);
   const gas = (has('arrowup', 'w') ? 1 : 0) - (has('arrowdown', 's') ? 1 : 0);
-  return { steer, gas, stickX: steer, stickY: gas, a: has('space', ' ', 'enter') ? 1 : 0, b: has('shift', 'x') ? 1 : 0 };
+  return { steer, gas, stickX: steer, stickY: gas, a: has('space', ' ', 'enter') ? 1 : 0, b: has('shift', 'x') ? 1 : 0, c: has('z', 'c') ? 1 : 0 };
 }
 
 /** The parts of a Gamepad this needs (standard mapping). */
@@ -56,7 +57,7 @@ export function controlsFromPad(pad: PadLike | null | undefined): GameControls {
   const stickGas = Math.abs(dpadY) > Math.abs(sy) ? dpadY : sy;
   const triggerGas = btn(7) - btn(6);
   const gas = Math.abs(triggerGas) > Math.abs(stickGas) ? triggerGas : btn(0) > Math.abs(stickGas) ? btn(0) : stickGas;
-  return { steer: clamp1(steer), gas: clamp1(gas), stickX: clamp1(steer), stickY: clamp1(stickGas), a: btn(0) > 0.5 ? 1 : 0, b: btn(1) > 0.5 ? 1 : 0 };
+  return { steer: clamp1(steer), gas: clamp1(gas), stickX: clamp1(steer), stickY: clamp1(stickGas), a: btn(0) > 0.5 ? 1 : 0, b: btn(1) > 0.5 ? 1 : 0, c: btn(2) > 0.5 ? 1 : 0 };
 }
 
 /** Several sources at once: for each number the one with the largest magnitude wins (buttons: any pressed). */
@@ -66,7 +67,7 @@ export function combineControls(sources: readonly Partial<GameControls>[]): Game
     for (const k of CONTROL_NAMES) {
       const v = s[k];
       if (typeof v !== 'number' || !Number.isFinite(v)) continue;
-      if (Math.abs(v) > Math.abs(out[k])) out[k] = k === 'a' || k === 'b' ? (v > 0.5 ? 1 : 0) : clamp1(v);
+      if (Math.abs(v) > Math.abs(out[k])) out[k] = k === 'a' || k === 'b' || k === 'c' ? (v > 0.5 ? 1 : 0) : clamp1(v);
     }
   }
   return out;
