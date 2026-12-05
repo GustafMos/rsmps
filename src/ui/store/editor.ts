@@ -7,6 +7,7 @@ import { setAllFor, setCameraFor, showInAr, walkAround } from '../../engine/lib/
 import { drawOnScope } from '../../engine/lib/scope-setup';
 import { cutWithShape } from '../../engine/lib/boolean-setup';
 import { putInScene } from '../../engine/lib/scene-setup';
+import { makeRagdoll } from '../../engine/lib/ragdoll/setup';
 import { onePixelSizeFor, setPixelSizeSource } from '../../engine/lib/art-pixel';
 import { driveWires } from '../../engine/lib/physics/wiring';
 import { PIVOT_KEYS, pivotChangePatch } from '../../engine/lib/gen-3d';
@@ -1476,6 +1477,29 @@ export class Editor {
     this.setViewed(this.fullId(m.sceneId));
     this.toast(m.created ? 'Added a 3D Scene and wired this model into it. Put more models in it to draw them together.' : 'Wired this model into the 3D Scene.', 'ok');
     return m.sceneId;
+  }
+
+  /**
+   * "Make it a ragdoll" on a 3D Character, ONE undo step: a Ragdoll node is added next to it and wired into its Ragdoll input (or, when one is
+   * already wired, that one is selected). Returns the Ragdoll node's id (null on an error, which is a toast).
+   */
+  makeRagdoll(id: string): string | null {
+    let made: { ragdollId: string; created: boolean } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = makeRagdoll(g, this.registry, id);
+        made = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    const m = made as { ragdollId: string; created: boolean };
+    this.patch({ selection: [m.ragdollId], selectedFrame: null });
+    if (m.created) this.toast('Added a Ragdoll and wired it into this character. Set Start at, then press play.', 'ok');
+    return m.ragdollId;
   }
 
   /** "Walk around" on a splat: a Walk Controls node wired between the object and its camera, real wires, ONE undo step. Returns the Walk node's id. */
