@@ -127,3 +127,25 @@ export function moveResult3d(g: GraphDoc, registry: Registry, boolId: string): {
   }
   return { graph: next, transformId: id };
 }
+
+/** Can this node be given a loop of its own? It makes a picture, and is not a Repeat itself. */
+export function canGiveOwnLoop(registry: Registry, node: NodeInstance | undefined): boolean {
+  if (!node || node.type === 'repeat' || !registry.get('repeat')) return false;
+  const def = defOf(registry, node);
+  return def?.outputs?.image?.type === 'image';
+}
+
+/**
+ * "Give it its own loop": a Repeat takes the node's picture by a real wire, and whatever the picture fed before now comes from the Repeat.
+ */
+export function giveOwnLoop(g: GraphDoc, registry: Registry, nodeId: string): { graph: GraphDoc; repeatId: string } {
+  const first = g.nodes.find((n) => n.id === nodeId);
+  if (!first || !canGiveOwnLoop(registry, first)) throw new Error('Select something that makes a picture first.');
+  let next = shiftDownstream(g, nodeId, new Set());
+  const r = addNode(next, registry, 'repeat', { x: first.x + SHIFT, y: first.y }, { length: Math.max(0.1, g.project.duration) });
+  next = r.graph;
+  const id = r.node.id;
+  next = moveOutgoing(next, nodeId, 'image', id, 'image', new Set([id]));
+  next = connect(next, registry, { node: nodeId, port: 'image' }, { node: id, port: 'image' });
+  return { graph: next, repeatId: id };
+}

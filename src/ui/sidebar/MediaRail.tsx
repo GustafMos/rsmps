@@ -3,6 +3,7 @@ import { Icon } from '../components/Icon';
 import { GROUPS, countByGroup, type TypeFilter } from '../lib/mediaFilter';
 import { useApp, useEd } from '../store/context';
 import { openMediaOn, toggleMediaPanel } from '../store/media';
+import { setPanelOpen } from '../store/panels';
 import { GROUP_ICON } from './MediaThumb';
 import { useMediaItems } from './useMediaData';
 
@@ -30,7 +31,7 @@ export function MediaRail({ busy, onImport }: { busy: boolean; onImport: () => v
         <RailButton key={g.id} icon={GROUP_ICON[g.id]} label={g.label} count={counts[g.id]} onClick={() => open(g.id)} />
       ))}
       <div className="rs-rail__spacer" />
-      <RailButton icon="export" label="Outputs" count={outputs} onClick={toggleMediaPanel} />
+      <RailButton icon="export" label="Outputs" count={outputs} onClick={() => setPanelOpen('outputs', true)} />
     </div>
   );
 }

@@ -25,11 +25,10 @@ export default defineNode({
   guide: {
     does: 'Writes your text along a curve: each letter turns to follow the line. It draws on a transparent picture, ready to put over your footage.',
     steps: [
-      'Wire a Path into Path (from Draw Path: draw a curve on the picture first). The text appears along it.',
+      'Wire a Path into Path (from Draw Path: draw a curve on the picture first). The text appears along it. Wire the Image output over your picture, for instance into a Merge, to see it there.',
       'Type your words in Text, pick a Font and a Size, and choose a Color. Spacing opens or closes the gaps between letters.',
       'Pick Above, Centered or Below the line. The letters read in the direction the path was drawn: draw it the other way round to flip the text.',
       'Slide moves the text along the path. Laps per loop makes it scroll round by itself (on a closed loop it keeps going round).',
-      'Wire the Image output over your picture, for instance into a Merge, to see the text on it.',
     ],
     needs: [{ input: 'path', hint: 'Wire a path into Path (from Draw Path).' }],
     seeAlso: ['draw-path', 'text', 'merge'],

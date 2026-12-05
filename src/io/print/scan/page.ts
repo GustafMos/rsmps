@@ -20,6 +20,7 @@ import { finderTemplate, markTemplate, matchTemplate } from './refine';
 import { photoPixelsPerMm, rectify } from './rectify';
 import { decodeStrip, decodeStripGrid, placeStrip } from './strip';
 import { findPlusPeaks, inferLattice, trackLattice, type Peak } from './lattice';
+import { clamp } from '../../../engine/lib/num';
 
 export interface PageScanOptions {
   manual?: ScanManualInput;
@@ -57,7 +58,6 @@ export interface PageScan {
   quality: number;
 }
 
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 const PAPER_TRIES: { paper: PaperId; landscape: boolean }[] = PAPER_CODES.flatMap((paper) => [
   { paper, landscape: false },

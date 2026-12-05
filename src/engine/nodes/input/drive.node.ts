@@ -2,6 +2,7 @@ import { defineNode } from '../../define';
 import { nearestOnTrack, startPose, wallDistance } from '../../lib/track';
 import { stepLaps, type LapState } from './lap-counter.node';
 import type { MotionValue, TrackValue } from '../../types';
+import { clamp } from '../../lib/num';
 
 /**
  * Drive: car handling on a flat floor, optionally on a Race Track (grass slows, a soft wall around the road). Keeps its own pose and speed between frames (`keepsState`), so it only makes sense while the
@@ -43,7 +44,6 @@ export function wrapDeg(d: number): number {
   return m === -180 ? 180 : m;
 }
 
-const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 const MAX_DT = 0.1;
 
 /** One step of `dt` seconds (capped at 0.1). Pure. */

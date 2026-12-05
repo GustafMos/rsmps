@@ -7,6 +7,12 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 ### Added
 - **Use RSMPS in other apps (desktop app).** Press **Camera & mic** next to Go live: your Output becomes a camera called **RSMPS Camera** and a microphone that Zoom, Discord, OBS and browsers can pick. Both start switched off and nothing is installed until you ask. Windows sets the camera up with one permission prompt; Linux needs a free virtual camera add-on (the steps are shown); Mac has no camera yet. For the microphone, Windows and Mac need a free virtual audio cable (VB-CABLE or BlackHole); Linux needs nothing. Go live and the camera can run at the same time.
 
+## [0.74.3] - 2026-12-05
+
+### Added
+- **Repeat node: each thing its own loop.** Wire anything that moves into Repeat and set its Loop length and Speed: it repeats on its own, whatever the length of the project, and changing the speed no longer changes the loop length. Use one Repeat for each thing, so different things loop at different lengths. Tick Keep running for things that should never start over. Select a node and press Give it its own loop to add one in a single step. Music tip: set the project Length to the length of the song (or go live, where time keeps running) and put the looping pictures through Repeat, so the music plays all the way through while the pictures loop. Projects without a Repeat behave exactly as before.
+- **Faders on the viewer.** Right-click (or long-press) any number setting and choose Show as a fader on the viewer: a slider for it appears along the bottom of the viewer, so you can move it while streaming without opening the inspector. The fader is saved with the project; the x removes it. The Morph / Transition node has a Fader on the viewer button, and the Switch node has Fade between sources with a fader, which adds a Crossfade between its first two pictures in one step.
+
 ## [0.74.2] - 2026-12-05
 
 ### Fixed

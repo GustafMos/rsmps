@@ -21,12 +21,12 @@
  */
 import { evalCurve } from './util-curve';
 import type { CurveValue } from '../types';
+import { clamp } from './num';
 
 export type V3 = [number, number, number];
 /** 3x3 matrix, row-major. */
 export type M3 = [number, number, number, number, number, number, number, number, number];
 
-const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const smoothstep = (e0: number, e1: number, x: number) => {
   const t = clamp((x - e0) / (e1 - e0), 0, 1);
