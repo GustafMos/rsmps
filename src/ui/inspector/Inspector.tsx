@@ -82,6 +82,7 @@ import { StabilizePanel } from './StabilizePanel';
 import { ProcessPanel } from './ProcessPanel';
 import { SplatTrainPanel } from './SplatTrainPanel';
 import { TrackCameraPanel } from './TrackCameraPanel';
+import { ExportTerrainPanel } from './ExportTerrainPanel';
 import { SplatExportPanel } from './SplatExportPanel';
 import { isSplatExportNode } from '../store/splatExport';
 import { DepthAiPanel } from './DepthAiPanel';
@@ -281,6 +282,7 @@ function NodePanel({ id }: { id: string }) {
       {node.type === GROUP_TYPE ? <GroupPanel node={node} /> : node.type === 'cache' ? <BakePanel node={node} /> : node.type === 'depth-ai' ? <DepthAiPanel node={node} /> : node.type === 'ai-mask' ? <AiMaskPanel node={node} /> : node.type === 'splat-train' ? <SplatTrainPanel node={node} /> : node.type === 'datamosh-real' ? <DatamoshPanel node={node} /> : node.type === 'stabilize' ? <StabilizePanel node={node} /> : node.type === 'track-camera' ? <TrackCameraPanel node={node} /> : node.type === 'style-transfer-ai' ? <StyleAiPanel node={node} /> : def.process && node.type !== 'scan-3d' ? <ProcessPanel node={node} /> : null}
       {node.type === 'shape-dither' && <ShapeDitherPanel node={node} wired={new Set(wired.keys())} />}
       {isSplatExportNode(node.type) && <SplatExportPanel node={node} />}
+      {node.type === 'terrain-export' && <ExportTerrainPanel node={node} />}
       {node.type === 'modeler-3d' && <ModelerPanel node={node} />}
       {node.type === 'sculpt-3d' && <SculptPanel node={node} />}
       {hasSessionParam(def) && !missing.length && node.params.device !== 'this' && <PhonePanel node={node} link={node.type === 'phone-link'} />}

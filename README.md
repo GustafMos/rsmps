@@ -285,7 +285,7 @@ Gaussian splat scene and gives back the original camera move. It runs two separa
 COLMAP (BSD-3-Clause, finds the cameras) and Brush (Apache-2.0, trains the splats). They are large (130 to 415 MB downloads),
 not code-signed on Windows, and never included or downloaded by themselves: install them in Plugins > Official add-ons
 (pinned versions checked against a SHA-256) or locate copies you already have. Nothing is uploaded. See
-[docs/SPLATS.md](docs/SPLATS.md) for what footage works.
+[docs/SPLATS.md](docs/SPLATS.md) for what footage works. Track Camera (desktop app) also uses the optional COLMAP add-on; see [docs/CAMERA_TRACK.md](docs/CAMERA_TRACK.md).
 
 **Optional AI model (browser and desktop).** The **AI Depth** node makes real depth maps with Depth Anything V2 Small
 (Apache-2.0, 50 MB). The model is not part of RSMPS and is never downloaded by itself: Plugins > AI models has a Download
@@ -423,7 +423,7 @@ Special thanks to:
 - **GGBotNet** — the Pixeloid font (OFL).
 - The pixel-art community behind the PICO-8, Sweetie 16, Endesga 32, DawnBringer 16 and Game Boy palettes.
 
-**Not affiliated.** RSMPS is an independent project. It is not affiliated with, sponsored by or endorsed by Blackmagic Design, the Blender Foundation, Adobe, Ableton, Apple, or any other company, product or creator mentioned here. DaVinci Resolve, Fusion, Blender, Adobe Color, Ableton Live, ProRes, Resolume, DXV, DNxHR and CineForm are trademarks of their respective owners. They are named only to describe what inspired this tool or what it works with. Adobe Color inspired Palette Studio; Blender's shader nodes and DaVinci Resolve's Fusion page inspired the node workflow.
+**Not affiliated.** RSMPS is an independent project. It is not affiliated with, sponsored by or endorsed by Blackmagic Design, the Blender Foundation, Adobe, Ableton, Apple, Sony, ARRI, Panasonic, Samsung, Kodak, the Academy of Motion Picture Arts and Sciences, Vidvox, or any other company, product or creator mentioned here. DaVinci Resolve, Fusion, Blender, Adobe Color, Ableton Live, ProRes, Resolume, DXV, DNxHR, CineForm, S-Log3, LogC, V-Log, Samsung Log, Cineon, DaVinci Intermediate, ACES and HAP are trademarks of their respective owners. They are named only to describe what inspired this tool or what it works with. Adobe Color inspired Palette Studio; Blender's shader nodes and DaVinci Resolve's Fusion page inspired the node workflow.
 
 ---
 

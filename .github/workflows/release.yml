@@ -80,9 +80,6 @@ jobs:
       # No GPU tests here: the runners have no GPU. The GPU suite runs in ci.yml.
       - run: npm run typecheck
       - run: npm run build
-        env:
-          # address of the hosted Crowd Cameras relay (repo variable, set once the relay is deployed)
-          VITE_CROWD_RELAY: ${{ vars.CROWD_RELAY_URL }}
       - name: Package (unsigned)
         if: env.HAS_SIGNING != 'true'
         shell: bash

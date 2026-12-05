@@ -1,5 +1,5 @@
 import { defineNode } from '../../define';
-import { TERRAIN_OUTPUTS, terrainPass, terrainPreview, terrainTex } from '../../lib/terrain';
+import { TERRAIN_OUTPUTS, TERRAIN_SPLIT_WGSL, regionOf, terrainPass, terrainPreview, terrainTex } from '../../lib/terrain';
 import { CLIFF_WEIGHT_WGSL, cliffSoftness } from '../../lib/terrain-cliffs';
 
 /** Cliffs: steep slopes become sheer rock walls with horizontal layers of rock and little ledges. */
@@ -38,19 +38,20 @@ export default defineNode({
     const p = ctx.params;
     const src = ctx.in.terrain;
     const from = p.from as number;
-    const common = { texel: 1 / src.size, lo: from, soft: cliffSoftness(from) };
+    const common = { texel: 1 / src.size, ext: 1 / regionOf(src).extent, lo: from, soft: cliffSoftness(from) };
     const terrain = terrainPass(ctx, {
       label: 'terrain-cliffs',
       from: src,
       size: src.size,
-      textures: { src: terrainTex(src) },
-      uniforms: { ...common, layers: Math.max(2, p.layers as number), flat: p.ledge as number, rough: p.roughness as number, seed: (p.seed as number) * 7.31 },
+      terrains: { src },
+      reach: 2,
+      uniforms: (size, region) => ({ ...common, texel: 1 / size, ext: 1 / region.extent, layers: Math.max(2, p.layers as number), flat: p.ledge as number, rough: p.roughness as number, seed: (p.seed as number) * 7.31 }),
       wgsl: `${CLIFF_WEIGHT_WGSL}
 fn height(uv: vec2f, px: vec2f) -> f32 {
-  let h = textureSampleLevel(src, smp, uv, 0.0).r;
+  let h = th(textureSampleLevel(src, smp, uv, 0.0));
   let c = cliffWeight(uv);
   if (c <= 0.0) { return h; }
-  let q = uv * 6.0 + vec2f(u.seed, u.seed * 0.37);
+  let q = tworld(uv) * 6.0 + vec2f(u.seed, u.seed * 0.37);
   // uneven layers: the cut levels wander up and down by up to a layer
   let n = u.rough * (0.9 * tnoise(q) + 0.4 * tnoise(q * 3.1 + 11.0)) ;
   let x = h * u.layers + n;
@@ -59,7 +60,7 @@ fn height(uv: vec2f, px: vec2f) -> f32 {
   let t = smoothstep(1.0 - wall, 1.0, f);
   let strata = (floor(x) + t - n) / u.layers;
   // ragged walls and a slight tilt of each ledge back into the rock
-  let rag = u.rough * 0.012 * tnoise(uv * 90.0 + vec2f(u.seed, 3.0)) * (1.0 - u.flat * 0.5);
+  let rag = u.rough * 0.012 * tnoise(tworld(uv) * 90.0 + vec2f(u.seed, 3.0)) * (1.0 - u.flat * 0.5);
   return mix(h, strata + rag * c, c);
 }`,
     });
@@ -71,7 +72,7 @@ fn height(uv: vec2f, px: vec2f) -> f32 {
         size: { width: src.size, height: src.size, unit: 1 },
         textures: { src: terrainTex(src) },
         uniforms: common,
-        wgsl: `${CLIFF_WEIGHT_WGSL}
+        wgsl: `${TERRAIN_SPLIT_WGSL}${CLIFF_WEIGHT_WGSL}
 fn fx(uv: vec2f, px: vec2f) -> vec4f { return vec4f(vec3f(cliffWeight(uv)), 1.0); }`,
       });
     }
