@@ -137,6 +137,10 @@ struct Frame {
   dfFlags: vec4f,   // bit set of the compiled-in features (0 = no deform at all)
   objc: vec4f,      // object centre in the world (xyz) and object scale (w): the object-space frame of materials
 };
+// One entry per drawn copy of a mesh (GPU instancing): the part's own matrices, tint and shading. A single model is a list of one.
+// info: colour mode (0 model, 1 tint, 2 override), shading (0 smooth, 1 flat, 2 unlit), 0, 0
+struct Inst { model: mat4x4f, rot: mat4x4f, tint: vec4f, info: vec4f };
+@group(0) @binding(9) var<storage, read> insts: array<Inst>;
 struct Mat { color: vec4f, info: vec4f };  // info: alphaMode (0 opaque, 1 cutout), cutoff, hasTexture, has UV coordinates
 @group(0) @binding(0) var<uniform> fr: Frame;
 @group(0) @binding(1) var smpNearest: sampler;
@@ -188,6 +192,7 @@ struct VOut {
   @location(1) wnrm: vec3f,
   @location(2) uv: vec2f,
   @location(3) col: vec4f,
+  @location(4) @interpolate(flat) inst: u32,
 };
 
 fn project(wp: vec3f) -> vec4f {
@@ -270,7 +275,7 @@ fn dfLocal(p0: vec3f, n: vec3f) -> vec3f {
   }
   return q;
 }
-fn deformVertex(pos: vec3f, nrm: vec3f, wp: ptr<function, vec3f>, wn: ptr<function, vec3f>) {
+fn deformVertex(pos: vec3f, nrm: vec3f, rot: mat4x4f, wp: ptr<function, vec3f>, wn: ptr<function, vec3f>) {
   let p0 = (pos - fr.dfFit.xyz) * fr.dfFit.w;
   let n = normalize(nrm);
   let q = dfLocal(p0, n);
@@ -282,15 +287,17 @@ fn deformVertex(pos: vec3f, nrm: vec3f, wp: ptr<function, vec3f>, wn: ptr<functi
   let e = 0.02;
   var nn = normalize(cross(dfLocal(p0 + t1 * e, n) - q, dfLocal(p0 + t2 * e, n) - q));
   if (dot(nn, n) < 0.0) { nn = -nn; }
-  *wp = fr.dfOrg.xyz + (fr.rot * vec4f(q * fr.dfOrg.w, 0.0)).xyz;
-  *wn = normalize((fr.rot * vec4f(nn, 0.0)).xyz);
+  *wp = fr.dfOrg.xyz + (rot * vec4f(q * fr.dfOrg.w, 0.0)).xyz;
+  *wn = normalize((rot * vec4f(nn, 0.0)).xyz);
 }
 
-fn transform(i: VIn) -> VOut {
+fn transform(i: VIn, ii: u32) -> VOut {
   var o: VOut;
-  var wp = (fr.model * vec4f(i.pos, 1.0)).xyz;
-  var wn = normalize((fr.rot * vec4f(i.nrm, 0.0)).xyz);
-  if (fr.dfFlags.x > 0.5) { deformVertex(i.pos, i.nrm, &wp, &wn); }
+  let ins = insts[ii];
+  var wp = (ins.model * vec4f(i.pos, 1.0)).xyz;
+  var wn = normalize((ins.rot * vec4f(i.nrm, 0.0)).xyz);
+  if (fr.dfFlags.x > 0.5) { deformVertex(i.pos, i.nrm, ins.rot, &wp, &wn); }
+  o.inst = ii;
   o.wpos = wp;
   o.wnrm = wn;
   o.uv = i.uv;
@@ -302,9 +309,9 @@ fn transform(i: VIn) -> VOut {
   }
   return o;
 }
-@vertex fn vs(i: VIn) -> VOut { return transform(i); }
-@vertex fn vsWire(i: VIn) -> VOut {
-  var o = transform(i);
+@vertex fn vs(i: VIn, @builtin(instance_index) ii: u32) -> VOut { return transform(i, ii); }
+@vertex fn vsWire(i: VIn, @builtin(instance_index) ii: u32) -> VOut {
+  var o = transform(i, ii);
   o.clip.z = o.clip.z - fr.depth.z * o.clip.w;
   return o;
 }
@@ -332,6 +339,8 @@ fn toonLit(diff: f32) -> f32 {
 }
 
 @fragment fn fs(i: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+  let ins = insts[i.inst];
+  let dpx = dpdx(i.wpos); let dpy = dpdy(i.wpos); // before any branch on the instance: derivatives need uniform control flow
   var base = mt.color * i.col;
   if (mt.info.z > 0.5) {
     var t = textureSampleLevel(baseTex, smpLinear, i.uv, 0.0);
@@ -340,20 +349,20 @@ fn toonLit(diff: f32) -> f32 {
     if (t.a > 0.00001) { rgb = t.rgb / t.a; }
     base = base * vec4f(rgb, t.a);
   }
-  let mode = i32(fr.opts.x);
-  if (mode == 1) { base = base * fr.tint; }
-  if (mode == 2) { base = vec4f(fr.tint.rgb, base.a * fr.tint.a); }
+  let mode = i32(ins.info.x);
+  if (mode == 1) { base = base * ins.tint; }
+  if (mode == 2) { base = vec4f(ins.tint.rgb, base.a * ins.tint.a); }
   if (mt.info.x > 0.5 && base.a < mt.info.y) { discard; }
   // opaque and cut-out materials are fully opaque; a tint / override colour may add transparency
-  base.a = select(1.0, fr.tint.a, mode != 0);
+  base.a = select(1.0, ins.tint.a, mode != 0);
   var col = base.rgb;
-  let shading = i32(fr.shade.w);
+  let shading = i32(ins.info.y);
   if (shading != 2) {
     var V = normalize(fr.camPos.xyz - i.wpos);
     if (i32(fr.camPos.w) == 0) { V = -fr.camFwd.xyz; }
     var n = normalize(i.wnrm);
     if (shading == 1) {
-      n = normalize(cross(dpdx(i.wpos), dpdy(i.wpos)));
+      n = normalize(cross(dpx, dpy));
       if (dot(n, V) < 0.0) { n = -n; }
     } else if (!front) {
       n = -n;
@@ -401,6 +410,7 @@ function getPipelines(device: GPUDevice, gpu: NodeGpu): Promise<Pipelines> {
           { binding: 6, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
           { binding: 7, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'depth' } },
           { binding: 8, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'comparison' } },
+          { binding: 9, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
         ],
       });
       const matLayout = device.createBindGroupLayout({
@@ -472,6 +482,8 @@ function getPipelines(device: GPUDevice, gpu: NodeGpu): Promise<Pipelines> {
 /** Fragment stage of a model with a Material: the base colour / texture logic of `fs`, then the family's `matShade` (lib/gen-material.ts). */
 const FS_MATERIAL = /* wgsl */ `
 @fragment fn fsMat(i: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+  let ins = insts[i.inst];
+  let dpx = dpdx(i.wpos); let dpy = dpdy(i.wpos); // before any branch on the instance: derivatives need uniform control flow
   var base = mt.color * i.col;
   if (mt.info.z > 0.5) {
     var t = textureSampleLevel(baseTex, smpLinear, i.uv, 0.0);
@@ -480,26 +492,26 @@ const FS_MATERIAL = /* wgsl */ `
     if (t.a > 0.00001) { rgb = t.rgb / t.a; }
     base = base * vec4f(rgb, t.a);
   }
-  let mode = i32(fr.opts.x);
-  if (mode == 1) { base = base * fr.tint; }
-  if (mode == 2) { base = vec4f(fr.tint.rgb, base.a * fr.tint.a); }
+  let mode = i32(ins.info.x);
+  if (mode == 1) { base = base * ins.tint; }
+  if (mode == 2) { base = vec4f(ins.tint.rgb, base.a * ins.tint.a); }
   if (mt.info.x > 0.5 && base.a < mt.info.y) { discard; }
-  base.a = select(1.0, fr.tint.a, mode != 0);
+  base.a = select(1.0, ins.tint.a, mode != 0);
   var V = normalize(fr.camPos.xyz - i.wpos);
   if (i32(fr.camPos.w) == 0) { V = -fr.camFwd.xyz; }
   var n = normalize(i.wnrm);
-  if (i32(fr.shade.w) == 1) {
-    n = normalize(cross(dpdx(i.wpos), dpdy(i.wpos)));
+  if (i32(ins.info.y) == 1) {
+    n = normalize(cross(dpx, dpy));
     if (dot(n, V) < 0.0) { n = -n; }
   } else if (!front) {
     n = -n;
   }
-  let t0 = fr.rot[0].xyz; let t1 = fr.rot[1].xyz; let t2 = fr.rot[2].xyz;
+  let t0 = ins.rot[0].xyz; let t1 = ins.rot[1].xyz; let t2 = ins.rot[2].xyz;
   let wl = (i.wpos - fr.objc.xyz) / max(fr.objc.w, 1e-4);
   let pl = vec3f(dot(t0, wl), dot(t1, wl), dot(t2, wl));
   let nl = vec3f(dot(t0, n), dot(t1, n), dot(t2, n));
   gMeshUv = vec3f(i.uv.x * 2.0 - 1.0, 1.0 - i.uv.y * 2.0, mt.info.w);
-  let dp1 = dpdx(i.wpos); let dp2 = dpdy(i.wpos); let du1 = dpdx(i.uv); let du2 = dpdy(i.uv);
+  let dp1 = dpx; let dp2 = dpy; let du1 = dpdx(i.uv); let du2 = dpdy(i.uv);
   let r1 = cross(dp2, n); let r2 = cross(n, dp1);
   let tt = r1 * du1.x + r2 * du2.x;
   let bb = -(r1 * du1.y + r2 * du2.y);
@@ -930,6 +942,26 @@ function frameArray(f: {
   ]);
 }
 
+const IDENTITY16 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+/** One `Inst` of the shader: model matrix, rotation matrix, tint, then (colour mode, shading, 0, 0). */
+const INST_FLOATS = 40;
+const INST_BYTES = INST_FLOATS * 4;
+function writeInstance(dst: Float32Array, at: number, modelM: number[], rotM: number[], tint: number[], mode: number, shading: number): void {
+  dst.set(modelM, at);
+  dst.set(rotM, at + 16);
+  dst.set(tint, at + 32);
+  dst[at + 36] = mode;
+  dst[at + 37] = shading;
+}
+/** Parts of one mesh, Material and shading that are drawn together with one instanced draw per triangle group. */
+interface SceneGroup {
+  q: ModelPart;
+  shading: 'smooth' | 'flat' | 'unlit';
+  members: ModelPart[];
+}
+/** Tests: `maxPerBuffer` caps instances per storage buffer (to exercise the chunking without 800k copies). */
+export const modelInstanceDebug = { maxPerBuffer: Infinity };
+
 /** The 24 floats appended to the frame uniform: deform state (all zero = no deform, the vertex shader takes its original path). */
 function deformFrame(deform: { p: DeformP; map: ImageValue | null } | null, p: ModelRenderParams, fit: number, c: number[], ctx: ModelRenderCtx): number[] {
   if (!deform) return new Array(24).fill(0);
@@ -1032,6 +1064,10 @@ export async function renderModel(
   const groundWanted = p.groundShadow === true && !lightView;
   const frameBuf = gpu.scratch(frame.byteLength, GPUBufferUsage.UNIFORM, 'model-3d frame');
   device.queue.writeBuffer(frameBuf, 0, frame);
+  const instBuf = gpu.scratch(INST_BYTES, GPUBufferUsage.STORAGE, 'model-3d instance');
+  const inst = new Float32Array(INST_FLOATS);
+  writeInstance(inst, 0, modelM, rotM, rgba(p.baseColor), mode, { smooth: 0, flat: 1, unlit: 2 }[p.shading as 'smooth'] ?? 0);
+  device.queue.writeBuffer(instBuf, 0, inst);
   const frameBind = device.createBindGroup({
     layout: pl.frameLayout,
     entries: [
@@ -1044,9 +1080,10 @@ export async function renderModel(
       { binding: 6, resource: { buffer: pl.noShadow, size: SHADOW_BYTES } },
       { binding: 7, resource: gpu.view(pl.dummyDepth) },
       { binding: 8, resource: pl.shadowSampler },
+      { binding: 9, resource: { buffer: instBuf, size: INST_BYTES } },
     ],
   });
-  const temp: GPUBuffer[] = [frameBuf];
+  const temp: GPUBuffer[] = [frameBuf, instBuf];
   const matBinds: GPUBindGroup[] = [];
   const mp = material ? await getMaterialPipelines(device, material, pl) : null;
   let materialBind: GPUBindGroup | null = null;
@@ -1363,13 +1400,38 @@ export async function renderModelPartsFull(
   const el = (p.lightElevation * Math.PI) / 180;
   const light = [Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)];
 
+  // GPU instancing: parts that share one mesh object, one Material and one shading are ONE group, drawn with one drawIndexed per
+  // triangle group of the mesh; each copy's matrices and tint ride in a storage buffer entry (see `Inst` in the shader). A part of a
+  // live (posed) mesh is never merged (its vertices are rewritten per frame under a shared key). Nothing blends (no alpha blend state),
+  // so merging cannot change an order that matters; only exactly coplanar surfaces of different parts may swap which one wins a tie.
+  const sceneGroups: SceneGroup[] = [];
+  {
+    const byMesh = new Map<object, Map<unknown, Map<string, SceneGroup>>>();
+    for (const q of parts) {
+      const shading = q.shading ?? 'smooth';
+      let grp: SceneGroup | undefined;
+      if (!q.mesh.liveKey) {
+        let byMat = byMesh.get(q.mesh);
+        if (!byMat) byMesh.set(q.mesh, (byMat = new Map()));
+        const mk = q.material ?? null;
+        let byShade = byMat.get(mk);
+        if (!byShade) byMat.set(mk, (byShade = new Map()));
+        grp = byShade.get(shading);
+        if (!grp) byShade.set(shading, (grp = { q, shading, members: [] }));
+      } else {
+        grp = { q, shading, members: [] };
+      }
+      if (!grp.members.length) sceneGroups.push(grp);
+      grp.members.push(q);
+    }
+  }
   const pl = await getPipelines(device, gpu);
   const dp = wantDepth ? await getDepthPipelines(device, pl) : null;
-  // pipelines of every part's Material (one per material structure)
-  const matPipes = await Promise.all(parts.map((q) => (q.material && !q.material.pictureOnly ? getMaterialPipelines(device, q.material, pl, !!sky) : null)));
-  // textures of every material of every part (decoded once per file by the host)
+  // pipelines of every group's Material (one per material structure)
+  const matPipes = await Promise.all(sceneGroups.map((g) => (g.q.material && !g.q.material.pictureOnly ? getMaterialPipelines(device, g.q.material, pl, !!sky) : null)));
+  // textures of every material of every group's mesh (decoded once per file by the host)
   const textures: (GPUTexture | null)[][] = [];
-  for (const q of parts) {
+  for (const { q } of sceneGroups) {
     const row: (GPUTexture | null)[] = [];
     // a part that carries a Material with a Color map (the Flag with a wired picture or video) is drawn with that picture on every material of its mesh
     const picture = q.material?.pictureOnly ? (q.material.maps.colorMap?.texture ?? null) : null;
@@ -1381,7 +1443,7 @@ export async function renderModelPartsFull(
   }
 
   // ---- from here on nothing awaits: upload, write, encode and submit in one run, so nobody can free or rewrite what the pass uses ----
-  const keys = parts.map((q) => {
+  const keys = sceneGroups.map(({ q }) => {
     if (!q.mesh.liveKey) return q.mesh as object;
     let k = liveKeys.get(q.mesh.liveKey);
     if (!k) liveKeys.set(q.mesh.liveKey, (k = {}));
@@ -1390,7 +1452,7 @@ export async function renderModelPartsFull(
   framePins = new Set(keys);
   const uploaded: CachedModel[] = [];
   try {
-    parts.forEach((q, i) => uploaded.push(uploadModel(gpu, keys[i], q.mesh, false, !!q.mesh.liveKey)));
+    sceneGroups.forEach((g, i) => uploaded.push(uploadModel(gpu, keys[i], g.q.mesh, false, !!g.q.mesh.liveKey)));
   } finally {
     framePins = null;
   }
@@ -1449,61 +1511,51 @@ export async function renderModelPartsFull(
     ]));
     temp.push(shadowU);
   }
-  const draws = parts.map((q, i) => {
-    const g = uploaded[i];
-    if (q.mesh.liveKey && g.written !== q.mesh) writeLiveVertices(device, g, q.mesh);
-    const tint = q.tint ?? { mode: 'model' as const, color: [1, 1, 1, 1] as [number, number, number, number] };
-    const frame = frameArray({
-      modelM: q.matrix, rotM: rotationOf(q.matrix), basis, cam: cam!, W, H, near, far,
-      light, ambient: p.ambient, specular: p.specular, gloss: p.gloss, celBands: p.cel ? Math.max(2, Math.round(p.celSteps)) : 0,
-      shading: { smooth: 0, flat: 1, unlit: 2 }[q.shading ?? 'smooth'],
-      tint: rgba(tint.color), mode: { model: 0, tint: 1, override: 2 }[tint.mode], nearest: false, wireColor: [0, 0, 0, 0],
-      deform: new Array(24).fill(0),
-      objc: [centerW[0], centerW[1], centerW[2], 1],
+  // one frame uniform for the whole scene (camera, light, shadow); everything that differs per part lives in the instance buffer
+  const frame = frameArray({
+    modelM: IDENTITY16, rotM: IDENTITY16, basis, cam: cam!, W, H, near, far,
+    light, ambient: p.ambient, specular: p.specular, gloss: p.gloss, celBands: p.cel ? Math.max(2, Math.round(p.celSteps)) : 0,
+    shading: 0, tint: [1, 1, 1, 1], mode: 0, nearest: false, wireColor: [0, 0, 0, 0],
+    deform: new Array(24).fill(0),
+    objc: [centerW[0], centerW[1], centerW[2], 1],
+  });
+  const frameBuf = gpu.scratch(frame.byteLength, GPUBufferUsage.UNIFORM, 'model-3d scene frame');
+  device.queue.writeBuffer(frameBuf, 0, frame);
+  temp.push(frameBuf);
+  // the same scene seen by the light (its map is not bound: a map cannot be read while it is drawn into)
+  let shadowFrameBuf: GPUBuffer | null = null;
+  if (shadowCam) {
+    const sf = frameArray({
+      modelM: IDENTITY16, rotM: IDENTITY16, basis: cameraBasis(shadowCam), cam: shadowCam, W: SHADOW_MAP, H: SHADOW_MAP, near: shadowRange.near, far: shadowRange.far,
+      light, ambient: 0, specular: 0, gloss: 1, celBands: 0, shading: 0, tint: [1, 1, 1, 1], mode: 0, nearest: false, wireColor: [0, 0, 0, 0],
+      deform: new Array(24).fill(0), objc: [centerW[0], centerW[1], centerW[2], 1],
     });
-    const frameBuf = gpu.scratch(frame.byteLength, GPUBufferUsage.UNIFORM, 'model-3d scene frame');
-    device.queue.writeBuffer(frameBuf, 0, frame);
-    temp.push(frameBuf);
-    const frameBind = device.createBindGroup({
+    shadowFrameBuf = gpu.scratch(sf.byteLength, GPUBufferUsage.UNIFORM, 'model-3d shadow frame');
+    device.queue.writeBuffer(shadowFrameBuf, 0, sf);
+    temp.push(shadowFrameBuf);
+  }
+  const frameBindFor = (uniform: GPUBuffer, instances: GPUBuffer, instBytes: number, shadowPass: boolean): GPUBindGroup =>
+    device.createBindGroup({
       layout: pl.frameLayout,
       entries: [
-        { binding: 0, resource: { buffer: frameBuf, size: frame.byteLength } },
+        { binding: 0, resource: { buffer: uniform, size: frame.byteLength } },
         { binding: 1, resource: pl.nearest },
         { binding: 2, resource: pl.linear },
         { binding: 3, resource: gpu.view(pl.white) },
-        { binding: 4, resource: { buffer: skyBuf, size: SKY_BYTES } },
-        { binding: 5, resource: gpu.view(sky ? sky.texture : pl.white) },
-        { binding: 6, resource: { buffer: shadowU, size: SHADOW_BYTES } },
-        { binding: 7, resource: gpu.view(shadowTex ?? pl.dummyDepth) },
+        { binding: 4, resource: { buffer: shadowPass ? pl.noSky : skyBuf, size: SKY_BYTES } },
+        { binding: 5, resource: gpu.view(!shadowPass && sky ? sky.texture : pl.white) },
+        { binding: 6, resource: { buffer: shadowPass ? pl.noShadow : shadowU, size: SHADOW_BYTES } },
+        { binding: 7, resource: gpu.view(!shadowPass && shadowTex ? shadowTex : pl.dummyDepth) },
         { binding: 8, resource: pl.shadowSampler },
+        { binding: 9, resource: { buffer: instances, size: instBytes } },
       ],
     });
-    // the same part seen by the light (its map is not bound: a map cannot be read while it is drawn into)
-    let shadowBind: GPUBindGroup | null = null;
-    if (shadowCam) {
-      const sf = frameArray({
-        modelM: q.matrix, rotM: rotationOf(q.matrix), basis: cameraBasis(shadowCam), cam: shadowCam, W: SHADOW_MAP, H: SHADOW_MAP, near: shadowRange.near, far: shadowRange.far,
-        light, ambient: 0, specular: 0, gloss: 1, celBands: 0, shading: 0, tint: [1, 1, 1, 1], mode: 0, nearest: false, wireColor: [0, 0, 0, 0],
-        deform: new Array(24).fill(0), objc: [centerW[0], centerW[1], centerW[2], 1],
-      });
-      const sbuf = gpu.scratch(sf.byteLength, GPUBufferUsage.UNIFORM, 'model-3d shadow frame');
-      device.queue.writeBuffer(sbuf, 0, sf);
-      temp.push(sbuf);
-      shadowBind = device.createBindGroup({
-        layout: pl.frameLayout,
-        entries: [
-          { binding: 0, resource: { buffer: sbuf, size: sf.byteLength } },
-          { binding: 1, resource: pl.nearest },
-          { binding: 2, resource: pl.linear },
-          { binding: 3, resource: gpu.view(pl.white) },
-          { binding: 4, resource: { buffer: pl.noSky, size: SKY_BYTES } },
-          { binding: 5, resource: gpu.view(pl.white) },
-          { binding: 6, resource: { buffer: pl.noShadow, size: SHADOW_BYTES } },
-          { binding: 7, resource: gpu.view(pl.dummyDepth) },
-          { binding: 8, resource: pl.shadowSampler },
-        ],
-      });
-    }
+
+  // per group: its mesh upload, material binds and Material bind (shared by all copies)
+  const groupRes = sceneGroups.map((grp, i) => {
+    const q = grp.q;
+    const g = uploaded[i];
+    if (q.mesh.liveKey && g.written !== q.mesh) writeLiveVertices(device, g, q.mesh);
     const matBinds = q.mesh.materials.map((mat, mi) => {
       const tex = textures[i][mi];
       const ub = gpu.scratch(32, GPUBufferUsage.UNIFORM, 'model-3d scene material');
@@ -1526,8 +1578,41 @@ export async function renderModelPartsFull(
       temp.push(mbuf);
       materialBind = materialRasterGroup(device, mp.layout, q.material, mbuf, pl.linear, (t) => gpu.view(t));
     }
-    return { q, g, frameBind, shadowBind, matBinds, mp, materialBind };
+    return { q, g, matBinds, mp, materialBind };
   });
+
+  // instance buffers: every copy of every group in order, split into buffers the device can bind
+  const perBuffer = Math.max(1, Math.min(modelInstanceDebug.maxPerBuffer, Math.floor(Math.min(device.limits.maxStorageBufferBindingSize, device.limits.maxBufferSize) / INST_BYTES)));
+  interface Chunk { list: ModelPart[]; draws: { gi: number; first: number; count: number }[]; frameBind: GPUBindGroup; shadowBind: GPUBindGroup | null }
+  const chunks: Chunk[] = [];
+  {
+    type Open = { list: ModelPart[]; draws: { gi: number; first: number; count: number }[] };
+    const open: Open[] = [];
+    let cur: Open | null = null;
+    sceneGroups.forEach((grp, gi) => {
+      let at = 0;
+      while (at < grp.members.length) {
+        const c: Open = cur && cur.list.length < perBuffer ? cur : { list: [], draws: [] };
+        if (c !== cur) open.push((cur = c));
+        const take = Math.min(perBuffer - c.list.length, grp.members.length - at);
+        c.draws.push({ gi, first: c.list.length, count: take });
+        for (let k = 0; k < take; k++) c.list.push(grp.members[at + k]);
+        at += take;
+      }
+    });
+    for (const c of open) {
+      const bytes = c.list.length * INST_BYTES;
+      const data = new Float32Array(c.list.length * INST_FLOATS);
+      c.list.forEach((q, k) => {
+        const tint = q.tint ?? { mode: 'model' as const, color: [1, 1, 1, 1] as [number, number, number, number] };
+        writeInstance(data, k * INST_FLOATS, q.matrix, rotationOf(q.matrix), rgba(tint.color), { model: 0, tint: 1, override: 2 }[tint.mode], { smooth: 0, flat: 1, unlit: 2 }[q.shading ?? 'smooth']);
+      });
+      const ibuf = gpu.scratch(bytes, GPUBufferUsage.STORAGE, 'model-3d instances');
+      device.queue.writeBuffer(ibuf, 0, data);
+      temp.push(ibuf);
+      chunks.push({ list: c.list, draws: c.draws, frameBind: frameBindFor(frameBuf, ibuf, bytes, false), shadowBind: shadowFrameBuf ? frameBindFor(shadowFrameBuf, ibuf, bytes, true) : null });
+    }
+  }
 
   const msaa = gpu.scratchTexture({ width: W, height: H, format: 'rgba8unorm', sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT, label: 'model-3d msaa' });
   const depth = gpu.scratchTexture({ width: W, height: H, format: 'depth24plus', sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT, label: 'model-3d depth' });
@@ -1538,11 +1623,14 @@ export async function renderModelPartsFull(
       depthStencilAttachment: { view: gpu.view(shadowTex), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' },
     });
     sp.setPipeline(pl.shadow);
-    for (const d of draws) {
-      sp.setBindGroup(0, d.shadowBind!);
-      sp.setVertexBuffer(0, d.g.vertex);
-      sp.setIndexBuffer(d.g.index, 'uint32');
-      for (const grp of d.q.mesh.groups) sp.drawIndexed(grp.count, 1, grp.start);
+    for (const c of chunks) {
+      sp.setBindGroup(0, c.shadowBind!);
+      for (const d of c.draws) {
+        const r = groupRes[d.gi];
+        sp.setVertexBuffer(0, r.g.vertex);
+        sp.setIndexBuffer(r.g.index, 'uint32');
+        for (const grp of r.q.mesh.groups) sp.drawIndexed(grp.count, d.count, grp.start, 0, d.first);
+      }
     }
     sp.end();
   }
@@ -1550,16 +1638,19 @@ export async function renderModelPartsFull(
     colorAttachments: [{ view: gpu.view(msaa), resolveTarget: gpu.view(out.texture), loadOp: 'clear', storeOp: 'discard', clearValue: [0, 0, 0, 0] }],
     depthStencilAttachment: { view: gpu.view(depth), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' },
   });
-  for (const d of draws) {
-    rp.setBindGroup(0, d.frameBind);
-    rp.setVertexBuffer(0, d.g.vertex);
-    rp.setIndexBuffer(d.g.index, 'uint32');
-    for (const grp of d.q.mesh.groups) {
-      const dbl = d.q.mesh.materials[grp.material].doubleSided;
-      rp.setPipeline(d.mp ? (dbl ? d.mp.both : d.mp.cull) : dbl ? pl.both : pl.cull);
-      rp.setBindGroup(1, d.matBinds[grp.material]);
-      if (d.materialBind) rp.setBindGroup(2, d.materialBind);
-      rp.drawIndexed(grp.count, 1, grp.start);
+  for (const c of chunks) {
+    rp.setBindGroup(0, c.frameBind);
+    for (const d of c.draws) {
+      const r = groupRes[d.gi];
+      rp.setVertexBuffer(0, r.g.vertex);
+      rp.setIndexBuffer(r.g.index, 'uint32');
+      for (const grp of r.q.mesh.groups) {
+        const dbl = r.q.mesh.materials[grp.material].doubleSided;
+        rp.setPipeline(r.mp ? (dbl ? r.mp.both : r.mp.cull) : dbl ? pl.both : pl.cull);
+        rp.setBindGroup(1, r.matBinds[grp.material]);
+        if (r.materialBind) rp.setBindGroup(2, r.materialBind);
+        rp.drawIndexed(grp.count, d.count, grp.start, 0, d.first);
+      }
     }
   }
   rp.end();
@@ -1572,14 +1663,17 @@ export async function renderModelPartsFull(
       colorAttachments: [{ view: gpu.view(depthOut.texture), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }],
       depthStencilAttachment: { view: gpu.view(depthTex), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' },
     });
-    for (const d of draws) {
-      dpass.setBindGroup(0, d.frameBind);
-      dpass.setVertexBuffer(0, d.g.vertex);
-      dpass.setIndexBuffer(d.g.index, 'uint32');
-      for (const grp of d.q.mesh.groups) {
-        dpass.setPipeline(d.q.mesh.materials[grp.material].doubleSided ? dp.both : dp.cull);
-        dpass.setBindGroup(1, d.matBinds[grp.material]);
-        dpass.drawIndexed(grp.count, 1, grp.start);
+    for (const c of chunks) {
+      dpass.setBindGroup(0, c.frameBind);
+      for (const d of c.draws) {
+        const r = groupRes[d.gi];
+        dpass.setVertexBuffer(0, r.g.vertex);
+        dpass.setIndexBuffer(r.g.index, 'uint32');
+        for (const grp of r.q.mesh.groups) {
+          dpass.setPipeline(r.q.mesh.materials[grp.material].doubleSided ? dp.both : dp.cull);
+          dpass.setBindGroup(1, r.matBinds[grp.material]);
+          dpass.drawIndexed(grp.count, d.count, grp.start, 0, d.first);
+        }
       }
     }
     dpass.end();
