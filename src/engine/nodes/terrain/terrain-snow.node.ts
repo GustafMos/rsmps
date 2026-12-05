@@ -1,5 +1,5 @@
 import { defineNode } from '../../define';
-import { TERRAIN_OUTPUTS } from '../../lib/terrain';
+import { TERRAIN_OUTPUTS, terrainSeamlessWarning } from '../../lib/terrain';
 import { SNOW_MASKS, naturePreview, natureMask, snowTerrain, stepsFor } from '../../lib/terrain-nature';
 import { SEAMLESS_PARAM, SEAMLESS_STEP, natureSim } from '../../lib/terrain-nature-node';
 
@@ -7,7 +7,6 @@ import { SEAMLESS_PARAM, SEAMLESS_STEP, natureSim } from '../../lib/terrain-natu
 
 /**
  * Snow: snow falls above a line, more on flat ground and on the side away from the sun, slides off slopes too steep to hold it and gathers in hollows.
- * LIVE-HEAVY: an iterative simulation (about 100 GPU passes at Medium, 4 to 9 times that with Seamless edges).
  */
 export default defineNode({
   id: 'terrain-snow',
@@ -44,6 +43,10 @@ export default defineNode({
     flat: { type: 'number', default: 0.7, min: 0, max: 1, step: 0.01, label: 'Flat ground', advanced: true, hint: '0 = the same snow everywhere, 1 = flat ground gets much more than slopes.' },
     shade: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Shaded side', advanced: true, hint: '0 = the sun makes no difference, 1 = the side away from the sun gets much more snow.' },
     ...SEAMLESS_PARAM,
+  },
+  heavy: {
+    // No detail setting to raise: its size comes from the terrain wired in.
+    liveWarning: (p) => terrainSeamlessWarning(p),
   },
   summary: (p, wired) => (wired && !wired.has('terrain') ? 'Wire a terrain in to cover it with snow' : `Snow above ${Math.round((p.line as number) * 100)}% height · depth ${p.depth}${p.seamless ? ' · seamless edges' : ''}`),
   render(ctx) {

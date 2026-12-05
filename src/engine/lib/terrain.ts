@@ -81,6 +81,18 @@ export const TERRAIN_DETAIL_PARAM = {
   },
 } satisfies ParamSchema;
 
+/**
+ * `heavy` for a generator with TERRAIN_DETAIL_PARAM: a High quality render uses Ultra (4096), never less than the project has
+ * (a Huge land stays Huge). Detail only makes the same land sharper; it never changes the design. Generators are one GPU pass, so no live warning.
+ */
+export const TERRAIN_HEAVY = {
+  best: (p: { detail?: unknown }): { detail?: string } => (terrainSize(p.detail) < 4096 ? { detail: '4096' } : {}),
+};
+
+/** Live warning of a terrain simulation (it runs again on every edit): Seamless edges cost about 4 to 9 times more. Null when off. */
+export const terrainSeamlessWarning = (p: { seamless?: unknown }): string | null =>
+  p.seamless === true ? 'Seamless edges make this several times slower. Turn them off while live.' : null;
+
 /** Texels per side for a Detail setting. */
 export const terrainSize = (detail: unknown): number => {
   const n = Number(detail);

@@ -1,5 +1,5 @@
 import { defineNode } from '../../define';
-import { TERRAIN_DETAIL_PARAM, TERRAIN_MOVE_PARAMS, TERRAIN_OUTPUTS, TERRAIN_PREVIEW, TERRAIN_SEED_PARAM, terrainLayers, terrainPass, terrainSizeOn, withPreview } from '../../lib/terrain';
+import { TERRAIN_DETAIL_PARAM, TERRAIN_HEAVY, TERRAIN_MOVE_PARAMS, TERRAIN_OUTPUTS, TERRAIN_PREVIEW, TERRAIN_SEED_PARAM, terrainLayers, terrainPass, terrainSizeOn, withPreview } from '../../lib/terrain';
 import { seedOffset } from '../../lib/terrain-seed';
 
 /** Hills: soft rolling land. */
@@ -30,6 +30,7 @@ export default defineNode({
     ...TERRAIN_MOVE_PARAMS,
     ...TERRAIN_DETAIL_PARAM,
   },
+  heavy: TERRAIN_HEAVY,
   summary: (p) => `Hills · seed ${p.seed} · ${p.detail} px`,
   render(ctx) {
     const p = ctx.params;
