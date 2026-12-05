@@ -68,6 +68,7 @@ import { ProjectSettingsPanel } from './ProjectSettings';
 import { BakePanel } from './BakePanel';
 import { DatamoshPanel } from './DatamoshPanel';
 import { ModelerPanel } from './ModelerPanel';
+import { SculptPanel } from './SculptPanel';
 import { ShapeDitherPanel } from './ShapeDitherPanel';
 import { StabilizePanel } from './StabilizePanel';
 import { ProcessPanel } from './ProcessPanel';
@@ -272,6 +273,7 @@ function NodePanel({ id }: { id: string }) {
       {node.type === 'shape-dither' && <ShapeDitherPanel node={node} wired={new Set(wired.keys())} />}
       {isSplatExportNode(node.type) && <SplatExportPanel node={node} />}
       {node.type === 'modeler-3d' && <ModelerPanel node={node} />}
+      {node.type === 'sculpt-3d' && <SculptPanel node={node} />}
       {hasSessionParam(def) && !missing.length && node.params.device !== 'this' && <PhonePanel node={node} link={node.type === 'phone-link'} />}
       {node.type === CROWD_NODE && !missing.length && <CrowdPanel node={node} />}
       {(node.type === 'phone-motion' || node.type === 'phone-link' || node.type === 'ar-camera') && !missing.length && <PhoneMotionPanel node={node} />}
