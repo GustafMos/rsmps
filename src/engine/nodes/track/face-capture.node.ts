@@ -1,35 +1,17 @@
 import { defineNode } from '../../define';
+import { createLiveTracker, type LiveTracker } from '../../lib/live-detect';
+import { readGrid } from '../../lib/track-grid';
 import { FACE_CAPTURE_MESSAGES, FACE_CAPTURE_MODEL, getFaceCaptureService } from '../../lib/face-capture-bridge';
 import { FACE_DOTS, FACE_LINES, FACE_MESH_POINTS, createFaceSmoother, scaleExpressions, type FaceSmoother } from '../../lib/face-capture';
-import type { FacePerson, FaceValue, ImageValue, NodeGpu } from '../../types';
+import type { FacePerson, FaceValue, NodeGpu } from '../../types';
 
-/** Area-average the picture down to the size the face model looks at (long side `FACE_CAPTURE_MODEL.long`; never enlarged). */
-function shrinkForModel(gpu: NodeGpu, src: ImageValue): ImageValue {
-  const k = Math.min(1, FACE_CAPTURE_MODEL.long / Math.max(src.width, src.height));
-  if (k >= 1) return src;
-  const size = { width: Math.max(8, Math.round(src.width * k)), height: Math.max(8, Math.round(src.height * k)) };
-  const foot = Math.max(src.width / size.width, src.height / size.height);
-  return gpu.pass({
-    label: 'face-capture-grid',
-    size: { ...size, unit: 1 },
-    textures: { src },
-    uniforms: { taps: Math.min(8, Math.max(1, Math.ceil(foot))) },
-    wgsl: /* wgsl */ `
-fn fx(uv: vec2f, px: vec2f) -> vec4f {
-  let dims = vec2f(textureDimensions(src));
-  let foot = dims / u.size;
-  let n = i32(u.taps);
-  var acc = vec4f(0.0);
-  for (var j = 0; j < n; j++) {
-    for (var i = 0; i < n; i++) {
-      let o = (vec2f(f32(i), f32(j)) + 0.5) / u.taps - 0.5;
-      acc += textureSampleLevel(src, smp, uv + o * foot / dims, 0.0);
-    }
-  }
-  return acc / (u.taps * u.taps);
-}`,
-  });
-}
+/** One finder job at a time per node: live frames never wait for it (see lib/live-detect.ts). Reset when the service changes. */
+const trackers = new WeakMap<object, LiveTracker<FacePerson[]>>();
+const trackerFor = (service: object): LiveTracker<FacePerson[]> => {
+  let t = trackers.get(service);
+  if (!t) trackers.set(service, (t = createLiveTracker<FacePerson[]>()));
+  return t;
+};
 
 /** One smoother per node (keyed by its path): the node is a function of the frame, the smoother only remembers the last frame it saw. */
 const smoothers = new Map<string, FaceSmoother>();
@@ -112,10 +94,17 @@ export default defineNode({
     let faces: FacePerson[] = [];
     const service = getFaceCaptureService();
     if (service) {
-      const grid = shrinkForModel(ctx.gpu, img);
-      const rgba = await ctx.gpu.read(grid, true);
-      const engine = await service.open(); // a readable error here shows on the node
-      faces = await engine.detect(rgba, grid.width, grid.height, ctx.time.seconds * 1000, key, { max: p.faces, minConfidence: p.minConfidence });
+      const timeMs = ctx.time.seconds * 1000;
+      faces = await trackerFor(service).run(key, {
+        timeMs,
+        exact: ctx.quality === 'final',
+        job: async () => {
+          // The picture is shrunk and its read-back started right here, before anything is awaited: the frame may end while the finder works.
+          const grid = readGrid({ gpu: ctx.gpu, src: img, long: FACE_CAPTURE_MODEL.long, label: 'face-capture-grid', user: key, seconds: ctx.time.seconds });
+          const [rgba, engine] = await Promise.all([grid.rgba, service.open()]); // a readable error here shows on the node
+          return engine.detect(rgba, grid.width, grid.height, timeMs, key, { max: p.faces, minConfidence: p.minConfidence });
+        },
+      });
     }
     faces = smootherFor(key)
       .apply(faces, ctx.time.seconds, p.smoothing)

@@ -92,6 +92,8 @@ export interface FrameSample {
   drawMs: number;
   /** Time spent waiting for the graphics card to finish (ms), 0 when not waited for. */
   gpuWaitMs: number;
+  /** Time the evaluation spent waiting for picture data to come back from the graphics card (ms). */
+  readbackMs?: number;
   /** Per-node CPU time of that evaluation, by node id. Only nodes that actually ran are in it. */
   nodes?: ReadonlyMap<string, number>;
   /** Served from the saved frames (no effects ran). */
@@ -111,6 +113,7 @@ export interface PerfWindow {
   decodeAvg: number;
   drawAvg: number;
   gpuWaitAvg: number;
+  readbackAvg: number;
   cachedShare: number;
   /** Average per-node time over the frames that evaluated the graph (a node that did not run counts as 0 in its frame). */
   slowest: SlowNode[];
@@ -167,6 +170,7 @@ export class PerfAggregator {
       decodeAvg: average(evaluated.map((s) => s.decodeMs)),
       drawAvg: average(w.map((s) => s.drawMs)),
       gpuWaitAvg: average(evaluated.map((s) => s.gpuWaitMs)),
+      readbackAvg: average(evaluated.map((s) => s.readbackMs ?? 0)),
       cachedShare: w.length === 0 ? 0 : (w.length - evaluated.length) / w.length,
       slowest: nodeAvg.slice(0, top),
       nodeAvg,

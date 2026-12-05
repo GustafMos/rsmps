@@ -2,6 +2,19 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.74.7] - 2026-12-05
+
+### Added
+- **Speed panel: see what makes your project slow.** In the viewer's **…** menu, choose **Speed…** (or tap the "Rendering…" chip). It shows how many pictures per second you really get against your project's speed, the 5 slowest effects (tap one to jump to it in the graph), and one plain sentence about what holds it back. Turn on **Include graphics card time** to count the graphics card's work too (playback gets a little slower while it is on).
+- **Node times are coloured.** The ms on each node is now amber when it costs 2 ms or more, and red on the slowest node.
+
+### Changed
+- **Body Pose and Face Capture no longer slow down live playback.** Their AI now runs in the background, away from the picture. While playing, the picture never waits for it: they use the newest result and the smoothing keeps the motion fluid (the tracking trails the camera by a few frames). When both get the same camera, the picture is copied off the graphics card only once. Exports still wait for each frame's own result, so files are exact.
+- **Image to 3D is about a quarter cheaper per frame**, with the same look.
+
+### Fixed
+- **Node times were wrong for some nodes.** Render Scale, Repeat and other nodes that ask for their input themselves showed the time of everything before them, so the "slowest node" hint pointed at the wrong node. Each node now shows only its own time.
+
 ## [0.74.6] - 2026-12-05
 
 ### Fixed

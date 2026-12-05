@@ -215,6 +215,7 @@ export class PlayerImpl implements Player {
 
   /** Performance panel (off by default): nothing below is measured while it is off. */
   private perfOn = false;
+  private measureGpuOn = false;
   private agg = new PerfAggregator();
   private lastPerfFrame = -1;
   private lastDrawMs = 0;
@@ -548,6 +549,14 @@ export class PlayerImpl implements Player {
     this.saveBase = { captured: this.cacheStats.captured, captureMs: this.cacheStats.captureMs };
   }
 
+  /** Speed panel's "Include graphics card time": every node's timing then includes its graphics-card work (a little slower). */
+  setMeasureGpu(on: boolean): void {
+    if (on === this.measureGpuOn) return;
+    this.measureGpuOn = on;
+    this.deps.gate.setMeasureGpu(on);
+    this.agg.clear();
+  }
+
   perfSnapshot(): PerfSnapshot | null {
     if (!this.perfOn) return null;
     const now = performance.now();
@@ -575,7 +584,7 @@ export class PlayerImpl implements Player {
       saving: { saved, msEach: saved > 0 ? (this.cacheStats.captureMs - this.saveBase.captureMs) / saved : 0 },
       gpuName,
       deviceMemoryGB: (navigator as unknown as { deviceMemory?: number }).deviceMemory ?? null,
-      gpuTimeMeasured: false,
+      gpuTimeMeasured: this.measureGpuOn,
     };
   }
 
@@ -1424,6 +1433,7 @@ export class PlayerImpl implements Player {
     }
     const started = performance.now();
     const decodeBefore = this.perfOn ? perf.decode.waitMs : 0;
+    const readBefore = this.perfOn ? this.deps.gate.readWaitMs : 0;
     let res: EvalResult;
     try {
       res = await this.deps.gate.evaluateHeld({
@@ -1447,6 +1457,7 @@ export class PlayerImpl implements Player {
     this.timings = res.timings;
     const evalMs = this.perfOn ? performance.now() - started : 0;
     const decodeMs = this.perfOn ? Math.min(evalMs, perf.decode.waitMs - decodeBefore) : 0;
+    const readbackMs = this.perfOn ? Math.min(evalMs, this.deps.gate.readWaitMs - readBefore) : 0;
     let gpuWaitMs = 0;
     try {
     const stale = this.keyDirty || job.key !== this.key;
@@ -1482,7 +1493,7 @@ export class PlayerImpl implements Player {
         const budget = 1000 / job.graph.project.fps;
         this.ctl.report(performance.now() - started, budget, performance.now());
       }
-      if (this.perfOn && this.playing && !job.final) this.notePerf(job, { evalMs, decodeMs, gpuWaitMs, nodes: res.timings, cached: false });
+      if (this.perfOn && this.playing && !job.final) this.notePerf(job, { evalMs, decodeMs, gpuWaitMs, readbackMs, nodes: res.timings, cached: false });
     } else if (!stale) {
       if (job.final) this.fullReq = null;
       this.clearOutput();
@@ -1520,7 +1531,7 @@ export class PlayerImpl implements Player {
   }
 
   /** One frame was shown while playing: add it to the readout and count the frames the clock passed over. */
-  private notePerf(job: Job, m: { evalMs: number; decodeMs: number; gpuWaitMs: number; nodes?: ReadonlyMap<string, number>; cached: boolean }): void {
+  private notePerf(job: Job, m: { evalMs: number; decodeMs: number; gpuWaitMs: number; readbackMs?: number; nodes?: ReadonlyMap<string, number>; cached: boolean }): void {
     if (!this.playing) return;
     const n = this.totalFrames;
     if (this.lastPerfFrame >= 0 && n > 0) {
@@ -1533,7 +1544,7 @@ export class PlayerImpl implements Player {
       this.agg.cachedShown++;
       if (Math.abs(this.shownProxy - job.proxy) > 1e-6) this.agg.cachedWrongSize++;
     }
-    this.agg.add({ at: performance.now(), evalMs: m.evalMs, decodeMs: m.decodeMs, drawMs: this.lastDrawMs, gpuWaitMs: m.gpuWaitMs, nodes: m.nodes, cached: m.cached });
+    this.agg.add({ at: performance.now(), evalMs: m.evalMs, decodeMs: m.decodeMs, drawMs: this.lastDrawMs, gpuWaitMs: m.gpuWaitMs, readbackMs: m.readbackMs, nodes: m.nodes, cached: m.cached });
   }
 
   private setShown(img: Shown | null): void {

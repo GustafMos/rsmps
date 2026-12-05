@@ -65,4 +65,28 @@ describe('face capture runtime', () => {
     await rt.dispose();
     expect(log).toContain('close');
   });
+
+  it('works with a landmarker that answers later (in a worker)', async () => {
+    const rt = createFaceCaptureRuntime({
+      loadModel: realModel,
+      idleMs: 0,
+      create: async () => ({
+        setOptions: async () => undefined,
+        detectForVideo: async (): Promise<RawFaceResult> => {
+          await new Promise((r) => setTimeout(r, 5));
+          return {
+            faceLandmarks: [Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.25, z: 0 }))],
+            faceBlendshapes: [{ categories: [{ categoryName: 'jawOpen', score: 0.7 }] }],
+            facialTransformationMatrixes: [{ data: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -30, 1] }],
+          };
+        },
+        close: () => undefined,
+      }),
+    });
+    const engine = await rt.open();
+    const faces = await engine.detect(new Uint8ClampedArray(8 * 8 * 4), 8, 8, 0, 'n', { max: 1, minConfidence: 0.5 });
+    expect(faces).toHaveLength(1);
+    expect(faces[0].expressions.jawOpen).toBeCloseTo(0.7);
+    await rt.dispose();
+  });
 });

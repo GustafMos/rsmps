@@ -72,7 +72,7 @@ describe('report', () => {
   const snapshot: PerfSnapshot = {
     playing: true,
     projectFps: 30,
-    window: { frames: 40, shownPerSecond: 20, evalAvg: 31.2, evalP95: 55, decodeAvg: 12.4, drawAvg: 1.1, gpuWaitAvg: 9, cachedShare: 0.25, slowest: [{ id: 'm1', ms: 14 }], nodeAvg: [{ id: 'm1', ms: 14 }, { id: 'r1', ms: 3.2 }] },
+    window: { frames: 40, shownPerSecond: 20, evalAvg: 31.2, evalP95: 55, decodeAvg: 12.4, drawAvg: 1.1, gpuWaitAvg: 9, readbackAvg: 0, cachedShare: 0.25, slowest: [{ id: 'm1', ms: 14 }], nodeAvg: [{ id: 'm1', ms: 14 }, { id: 'r1', ms: 3.2 }] },
     skipped: 87,
     rendered: { width: 540, height: 960 },
     full: { width: 1080, height: 1920 },

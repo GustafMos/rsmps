@@ -2,9 +2,9 @@ import { defineNode } from '../../define';
 import { spunRotation, rgba, rotationZYX } from '../../lib/gen-common';
 import { BOX_BOUNDS_WGSL, build3dShader, cameraUniforms, checkFrame, isSpinning, LIGHT_PARAMS, lightVector, marchUniforms, QUALITY_PARAM, resolveCamera, run3d, SHADE_PARAMS, XFORM_PARAMS, type LightP, type XformP } from '../../lib/gen-3d';
 import { DEFORM_PARAMS, deformAnimated, deformFeatures, deformGrow, deformKey, deformStepScale, deformUniforms, deformWgsl, type DeformP } from '../../lib/gen-deform';
-import { gridFor, occupancy, profileMask, SDF2D_WGSL, signedField } from '../../lib/gen-sdf2d';
+import { gridFor, occupancy, profileMask, SDF2D_WGSL, signedField, signedFieldOfImage } from '../../lib/gen-sdf2d';
 import { materialKey, materialTextures, materialUniforms, materialWgsl } from '../../lib/gen-material';
-import type { ColorValue } from '../../types';
+import type { ColorValue, ImageValue } from '../../types';
 
 interface P extends XformP, LightP, DeformP {
   mode: 'extrude' | 'lathe';
@@ -127,13 +127,24 @@ export default defineNode({
 
     // --- silhouette field (cached by the engine with the node result) ---------------------------------
     const grid = gridFor(img, p.resolution);
-    let occ = occupancy(ctx.gpu, img, grid, { threshold: Math.max(0.001, p.alphaThreshold), fromBrightness: false, nearest: blocky });
-    if (lathe) {
-      const prof = profileMask(ctx.gpu, occ);
-      ctx.gpu.recycle(occ);
-      occ = prof;
+    const threshold = Math.max(0.001, p.alphaThreshold);
+    // The distance field only has to be exact near the edge (as far as the bevel reaches); farther out it is a lower bound that the
+    // march only uses for big steps. A deformed object samples it all over, so it keeps the full field.
+    const gridCell = (2 * (img.width / Math.max(img.width, img.height))) / grid.gw;
+    const fieldReach = feat && Object.values(feat).some((v) => v) ? undefined : Math.ceil(p.bevel / gridCell) + 64;
+    let occ: ImageValue | null = null;
+    let fld: ImageValue;
+    if (fieldReach !== undefined && !blocky && !lathe) {
+      fld = signedFieldOfImage(ctx.gpu, img, grid, threshold, fieldReach);
+    } else {
+      occ = occupancy(ctx.gpu, img, grid, { threshold, fromBrightness: false, nearest: blocky });
+      if (lathe) {
+        const prof = profileMask(ctx.gpu, occ);
+        ctx.gpu.recycle(occ);
+        occ = prof;
+      }
+      fld = signedField(ctx.gpu, occ, !blocky, lathe ? undefined : fieldReach);
     }
-    const fld = signedField(ctx.gpu, occ, !blocky);
 
     // --- transform / camera / light ----------------------------------------------------------------
     const phase = isSpinning(p) || deformAnimated(p) ? ctx.time.phase : 0;
@@ -299,7 +310,7 @@ fn surf(pw: vec3f, nw: vec3f, rd: vec3f) -> vec3f {
       wantDepth: ctx.wants('depth'),
     });
     ctx.gpu.recycle(fld);
-    ctx.gpu.recycle(occ);
+    if (occ) ctx.gpu.recycle(occ);
     return { image: out.image, depth: out.depth };
   },
 });

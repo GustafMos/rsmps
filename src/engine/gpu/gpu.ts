@@ -203,6 +203,8 @@ export class Gpu {
   private ledger = new Map<object, { cat: string; bytes: number }>();
   private total = 0;
   private totalPeak = 0;
+  /** Total time (ms) spent waiting inside readbacks (mapAsync) since the page loaded: the player diffs it per frame to tell "waiting for the graphics card". */
+  readWaitMs = 0;
   private counters = {
     buffersCreated: 0,
     texturesCreated: 0,
@@ -1071,7 +1073,12 @@ ${VERTEX}`;
       this.release(texture);
     }
     try {
-      await buffer.mapAsync(GPUMapMode.READ, 0, bytesPerRow * height);
+      const waitFrom = performance.now();
+      try {
+        await buffer.mapAsync(GPUMapMode.READ, 0, bytesPerRow * height);
+      } finally {
+        this.readWaitMs += performance.now() - waitFrom;
+      }
       const mapped = new Uint8Array(buffer.getMappedRange(0, bytesPerRow * height));
       const out = new Uint8ClampedArray(width * height * 4);
       if (bytesPerRow === width * 4) out.set(mapped.subarray(0, width * height * 4));
@@ -1111,7 +1118,12 @@ ${VERTEX}`;
       this.release(texture);
     }
     try {
-      await buffer.mapAsync(GPUMapMode.READ, 0, bytesPerRow * height);
+      const waitFrom = performance.now();
+      try {
+        await buffer.mapAsync(GPUMapMode.READ, 0, bytesPerRow * height);
+      } finally {
+        this.readWaitMs += performance.now() - waitFrom;
+      }
       const mapped = new Uint16Array(buffer.getMappedRange(0, bytesPerRow * height));
       const out = new Uint16Array(width * height * 4);
       const rowHalves = bytesPerRow / 2;

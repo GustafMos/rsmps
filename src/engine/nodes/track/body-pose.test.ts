@@ -1,7 +1,10 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setBodyPoseService, type BodyPoseOptions } from '../../lib/body-pose-bridge';
 import { BODY_POINT_COUNT } from '../../lib/body-pose';
 import { harness } from '../../testing';
+import { addNode, connect, createGraph } from '../../graph';
+import { setFaceCaptureService } from '../../lib/face-capture-bridge';
+import { clearGridShare } from '../../lib/track-grid';
 import type { BodyPerson, BodyValue } from '../../types';
 
 /** A stick person standing in the middle of the picture, head at the top, feet at the bottom. */
@@ -18,7 +21,13 @@ function standing(cx = 0.5): BodyPerson {
   return { world: image.map(() => [0, 0, 0] as [number, number, number]), image, visibility: Array(BODY_POINT_COUNT).fill(1), score: 0.9 };
 }
 
-afterEach(() => setBodyPoseService(null));
+afterEach(() => {
+  setBodyPoseService(null);
+  setFaceCaptureService(null);
+  clearGridShare();
+});
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe('body-pose', () => {
   it('outputs the people the service finds and draws a stick figure on the picture', async () => {
@@ -66,5 +75,67 @@ describe('body-pose', () => {
     const def = t.registry.get('body-pose')!;
     expect(def.summary!({ people: 1 } as never, new Set(['image']))).toMatch(/only runs in the app/);
     expect(def.summary!({ people: 1 } as never, new Set())).toMatch(/Wire a video or camera/);
+  });
+
+  /** A graph: solid -> body-pose, and the same solid -> face-capture. */
+  async function bothGraph(t: Awaited<ReturnType<typeof harness>>) {
+    let g = createGraph('t');
+    const src = addNode(g, t.registry, 'solid', { x: 0, y: 0 });
+    const body = addNode(src.graph, t.registry, 'body-pose', { x: 0, y: 0 }, { smoothing: 0, draw: false });
+    const face = addNode(body.graph, t.registry, 'face-capture', { x: 0, y: 0 }, { smoothing: 0, draw: false });
+    g = connect(face.graph, t.registry, { node: src.node.id, port: 'image' }, { node: body.node.id, port: 'image' });
+    g = connect(g, t.registry, { node: src.node.id, port: 'image' }, { node: face.node.id, port: 'image' });
+    return { g, body: body.node.id, face: face.node.id };
+  }
+
+  it('live frames do not wait for a slow finder; they show the newest finished result; final waits for its own', async () => {
+    let calls = 0;
+    let release: (() => void) | null = null;
+    const gate = new Promise<void>((r) => (release = r));
+    setBodyPoseService({
+      open: async () => ({
+        provider: 'fake',
+        detect: async () => {
+          calls++;
+          if (calls > 1) await gate; // the first one answers at once, the rest are slow
+          return [standing(calls === 1 ? 0.3 : 0.7)];
+        },
+      }),
+    });
+    const t = await harness();
+    const { g, body } = await bothGraph(t);
+    const x = async (seconds: number, quality?: 'preview' | 'final') =>
+      ((await t.evalGraph(g, body, { seconds, port: 'body', quality })) as BodyValue).people[0].image[0][0];
+    expect(await x(0)).toBeCloseTo(0.3); // first frame: nothing to show yet, waits for its own result
+    await sleep(20);
+    // frame 2 starts a slow job and returns the previous result at once; frame 3 finds the finder busy and starts nothing
+    const started = Date.now();
+    expect(await x(0.03)).toBeCloseTo(0.3);
+    expect(await x(0.06)).toBeCloseTo(0.3);
+    expect(Date.now() - started).toBeLessThan(1500);
+    await sleep(100);
+    expect(calls).toBe(2);
+    // a final-quality frame (export) waits for the finder, then for its own picture
+    let done = false;
+    const fin = x(0.09, 'final').then((v) => ((done = true), v));
+    await sleep(100);
+    expect(done).toBe(false);
+    release!();
+    expect(await fin).toBeCloseTo(0.7);
+    expect(calls).toBe(3);
+  });
+
+  it('Body Pose and Face Capture on the same picture read it back once', async () => {
+    setBodyPoseService({ open: async () => ({ provider: 'fake', detect: async () => [standing()] }) });
+    setFaceCaptureService({ open: async () => ({ provider: 'fake', detect: async () => [] }) });
+    const t = await harness();
+    const read = vi.spyOn(t.gpu, 'read');
+    const { g, body, face } = await bothGraph(t);
+    await t.evalGraph(g, body, { seconds: 0, port: 'body', quality: 'final' });
+    await t.evalGraph(g, face, { seconds: 0, port: 'face', quality: 'final' });
+    expect(read).toHaveBeenCalledTimes(1);
+    // the next frame is a new picture: read again
+    await t.evalGraph(g, body, { seconds: 0.5, port: 'body', quality: 'final' });
+    expect(read).toHaveBeenCalledTimes(2);
   });
 });

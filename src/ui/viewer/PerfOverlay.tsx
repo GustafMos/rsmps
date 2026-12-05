@@ -10,10 +10,16 @@ type App = ReturnType<typeof useApp>;
 /** Performance readout: off by default, never saved with the project. */
 export const perfStore = createStore<{ on: boolean }>({ on: false });
 
+let speedOpen = (): boolean => false;
+/** SpeedPanel tells this file how to ask whether it is open (keeps the player measuring while either panel is up). */
+export function bindSpeedOpen(fn: () => boolean): void {
+  speedOpen = fn;
+}
+
 /** Turn the readout on or off. The player only measures while it is on, whichever tab is showing. */
 export function setPerfPanel(io: App['io'], on: boolean): void {
   perfStore.set({ on });
-  io.player.setPerf(on);
+  io.player.setPerf(on || speedOpen());
 }
 
 function nameResolver(app: App): (id: string) => string {

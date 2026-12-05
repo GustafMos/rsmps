@@ -107,9 +107,145 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   return vec4f(sum / wsum, 0.0, 0.0, 1.0);
 }`;
 
-/** Signed distance field (cells) of an occupancy picture. `smooth` blurs the lattice out of the zero contour (curved outlines). Recycles its temporaries. */
-export function signedField(gpu: NodeGpu, occ: ImageValue, smooth = false): ImageValue {
+/*
+ * Limited-reach field (`reach` of signedField): the jump flood starts at a smaller step and the distance is clamped to `2 * k0 - 1` cells (a
+ * clamped value is still a valid "at least this far" bound for the march), so a 1024-cell grid needs 7 flood passes instead of 10. The blur is
+ * split into two passes of 5 reads (its weights are separable) and the first of them also computes the final distance: 2 passes less.
+ */
+const FINAL_SHARED = /* wgsl */ `${OCC_AT}
+fn fieldCell(c0: vec2i) -> f32 {
+  let dims = vec2i(textureDimensions(occ));
+  let c = clamp(c0, vec2i(0), dims - 1);
+  let s = textureLoad(prev, c, 0);
+  var d = u.cap;
+  if (s.z > 0.5) { d = min(distance(vec2f(c), s.xy), u.cap); }
+  return (d + 0.5) * select(1.0, -1.0, occAt(occ, c, dims));
+}`;
+const FINAL_BLUR_H = /* wgsl */ `${FINAL_SHARED}
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let c = vec2i(floor(px));
+  var sum = 0.0;
+  var wsum = 0.0;
+  for (var dx = -2; dx <= 2; dx++) {
+    let w = 3.0 - abs(f32(dx)) * 0.9;
+    sum += fieldCell(c + vec2i(dx, 0)) * w;
+    wsum += w;
+  }
+  return vec4f(sum / wsum, 0.0, 0.0, 1.0);
+}`;
+const BLUR_V = /* wgsl */ `
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let dims = vec2i(textureDimensions(src));
+  let c = vec2i(floor(px));
+  var sum = 0.0;
+  var wsum = 0.0;
+  for (var dy = -2; dy <= 2; dy++) {
+    let w = 3.0 - abs(f32(dy)) * 0.9;
+    sum += textureLoad(src, clamp(c + vec2i(0, dy), vec2i(0), dims - 1), 0).r * w;
+    wsum += w;
+  }
+  return vec4f(sum / wsum, 0.0, 0.0, 1.0);
+}`;
+const FINAL_CAPPED = /* wgsl */ `${FINAL_SHARED}
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  return vec4f(fieldCell(vec2i(floor(px))), 0.0, 0.0, 1.0);
+}`;
+
+/** Flood seeds straight from the picture (the occupancy pass folded in): z = 1 on edge cells, w = the cell is occupied (carried through the steps). */
+const JFA_INIT_SRC = /* wgsl */ `
+fn occHere(c: vec2i, dims: vec2i) -> bool {
+  if (c.x < 0 || c.y < 0 || c.x >= dims.x || c.y >= dims.y) { return false; }
+  return textureSampleLevel(src, smp, (vec2f(c) + 0.5) / vec2f(dims), 0.0).a > u.thr;
+}
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let dims = vec2i(u.size);
+  let c = vec2i(floor(px));
+  let me = occHere(c, dims);
+  let w = select(0.0, 1.0, me);
+  let edge = occHere(c + vec2i(1, 0), dims) != me || occHere(c - vec2i(1, 0), dims) != me || occHere(c + vec2i(0, 1), dims) != me || occHere(c - vec2i(0, 1), dims) != me;
+  if (edge) { return vec4f(f32(c.x), f32(c.y), 1.0, w); }
+  return vec4f(-1.0, -1.0, 0.0, w);
+}`;
+
+const JFA_STEP_W = /* wgsl */ `
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let dims = vec2i(textureDimensions(prev));
+  let c = vec2i(floor(px));
+  let k = i32(u.k);
+  var best = vec4f(-1.0, -1.0, 0.0, 0.0);
+  var bd = 1e12;
+  for (var dy = -1; dy <= 1; dy++) {
+    for (var dx = -1; dx <= 1; dx++) {
+      let q = c + vec2i(dx, dy) * k;
+      if (q.x < 0 || q.y < 0 || q.x >= dims.x || q.y >= dims.y) { continue; }
+      let s = textureLoad(prev, q, 0);
+      if (s.z > 0.5) {
+        let d = distance(vec2f(c), s.xy);
+        if (d < bd) { bd = d; best = s; }
+      }
+    }
+  }
+  best.w = textureLoad(prev, c, 0).w;
+  return best;
+}`;
+
+const FINAL_BLUR_H_W = FINAL_BLUR_H.replace(FINAL_SHARED, FINAL_SHARED.replace('occAt(occ, c, dims)', 's.w > 0.5').replace('let dims = vec2i(textureDimensions(occ));', 'let dims = vec2i(textureDimensions(prev));'));
+
+/**
+ * Smooth signed field of a picture's alpha silhouette with a limited reach, in the fewest passes: the occupancy pass is folded into the flood
+ * start. Same field as `signedField(occupancy(...), true, reach)`. Not for blocky silhouettes (they also read the occupancy picture).
+ */
+export function signedFieldOfImage(gpu: NodeGpu, image: ImageValue, grid: Grid, threshold: number, reach: number): ImageValue {
+  const size = { width: grid.gw, height: grid.gh };
+  const [k0, cap] = floodStart(size, reach);
+  let cur = gpu.pass({ label: 'sdf2d jfa init', size, textures: { src: image }, uniforms: { thr: threshold }, wgsl: JFA_INIT_SRC, format: 'rgba16float' });
+  for (let k = k0; k >= 1; k = Math.floor(k / 2)) {
+    const prev = cur;
+    cur = gpu.pass({ label: 'sdf2d jfa step', size, textures: { prev }, uniforms: { k }, wgsl: JFA_STEP_W, format: 'rgba16float' });
+    gpu.recycle(prev);
+  }
+  const h = gpu.pass({ label: 'sdf2d field blur x', size, textures: { prev: cur }, uniforms: { cap }, wgsl: FINAL_BLUR_H_W, format: 'rgba16float' });
+  gpu.recycle(cur);
+  const v = gpu.pass({ label: 'sdf2d blur y', size, textures: { src: h }, wgsl: BLUR_V, format: 'rgba16float' });
+  gpu.recycle(h);
+  return v;
+}
+
+/** First flood step and distance clamp (cells) for a reach. */
+function floodStart(size: { width: number; height: number }, reach: number): [number, number] {
+  let kFull = 1;
+  while (kFull * 2 < Math.max(size.width, size.height)) kFull *= 2;
+  let k = 1;
+  while (k * 2 < Math.max(1, reach) + 1) k *= 2;
+  k = Math.min(k, kFull);
+  return [k, 2 * k - 1];
+}
+
+/**
+ * Signed distance field (cells) of an occupancy picture. `smooth` blurs the lattice out of the zero contour (curved outlines). Recycles its temporaries.
+ * `reach` (cells, optional) says how far from the edge the field must stay exact: beyond it the value is only a lower bound. Omitted = exact everywhere.
+ */
+export function signedField(gpu: NodeGpu, occ: ImageValue, smooth = false, reach?: number): ImageValue {
   const size = { width: occ.width, height: occ.height };
+  if (reach !== undefined) {
+    let [k, cap] = floodStart(size, reach);
+    let cur = gpu.pass({ label: 'sdf2d jfa init', size, textures: { occ }, wgsl: JFA_INIT, format: 'rgba16float' });
+    for (; k >= 1; k = Math.floor(k / 2)) {
+      const prev = cur;
+      cur = gpu.pass({ label: 'sdf2d jfa step', size, textures: { prev }, uniforms: { k }, wgsl: JFA_STEP, format: 'rgba16float' });
+      gpu.recycle(prev);
+    }
+    if (!smooth) {
+      const out = gpu.pass({ label: 'sdf2d field', size, textures: { prev: cur, occ }, uniforms: { cap }, wgsl: FINAL_CAPPED, format: 'rgba16float' });
+      gpu.recycle(cur);
+      return out;
+    }
+    const h = gpu.pass({ label: 'sdf2d field blur x', size, textures: { prev: cur, occ }, uniforms: { cap }, wgsl: FINAL_BLUR_H, format: 'rgba16float' });
+    gpu.recycle(cur);
+    const v = gpu.pass({ label: 'sdf2d blur y', size, textures: { src: h }, wgsl: BLUR_V, format: 'rgba16float' });
+    gpu.recycle(h);
+    return v;
+  }
   let cur = gpu.pass({ label: 'sdf2d jfa init', size, textures: { occ }, wgsl: JFA_INIT, format: 'rgba16float' });
   let k = 1;
   while (k * 2 < Math.max(size.width, size.height)) k *= 2;

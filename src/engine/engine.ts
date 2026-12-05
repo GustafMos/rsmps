@@ -344,6 +344,8 @@ export function resolveNodeParams(def: AnyNodeDef, params: Record<string, unknow
 }
 
 export class Engine {
+  /** Measure mode (the Speed panel's "Include graphics card time"): each node waits for the graphics card after rendering so its timing includes its GPU work. Slows frames a little. */
+  measureGpu = false;
   readonly gpu: Gpu;
   readonly registry: Registry;
   host: Host;
@@ -1383,6 +1385,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
         get count() { used.item = true; return scope.itemCount; },
       };
       const started = performance.now();
+      // Time spent inside nested node renders (ctx.pull), counted once even when several pulls overlap: a node's time is its own, not its upstream's.
+      let pullActive = 0;
+      let pullFrom = 0;
+      let pullMs = 0;
       const pulled: GPUTexture[] = [];
       let selfBase: string | null = null;
       const selfBaseOf = () =>
@@ -1453,7 +1459,13 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
           const sub: Scope = { ...base, frame, seconds: frame / project.fps };
           if (frame !== scope.frame) this.widenAllowance(edge.from.node, Math.abs(scope.frame - frame) + 1);
           const pulledType = defOf(this.registry, scope.nodes.get(edge.from.node))?.outputs[edge.from.port]?.type;
-          const up = await this.evalNode(edge.from.node, sub, !!pulledType && !isTextureSocket(pulledType));
+          if (pullActive++ === 0) pullFrom = performance.now();
+          let up: NodeResult | null;
+          try {
+            up = await this.evalNode(edge.from.node, sub, !!pulledType && !isTextureSocket(pulledType));
+          } finally {
+            if (--pullActive === 0) pullMs += performance.now() - pullFrom;
+          }
           if (up?.tv) tvPorts.add(input);
           if (!timed && up?.tv) used.time = true;
           const v = up?.outputs[edge.from.port] ?? null;
@@ -1489,6 +1501,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
         if (def.feedback) this.feedbackRan.set(id, scope);
         if (def.maskable) this.applyMask(def, inputs, outputs, params.mix as number);
         await this.gpu.checkErrors();
+        if (this.measureGpu) await this.gpu.device.queue.onSubmittedWorkDone().catch(() => undefined);
         for (const v of Object.values(outputs)) {
           for (const tex of texturesOf(v)) {
             if (!retained.has(tex)) {
@@ -1501,7 +1514,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
         pulled.forEach((t) => this.gpu.release(t));
         this.gpu.end();
       }
-      const renderMs = performance.now() - started;
+      const renderMs = Math.max(0, performance.now() - started - pullMs);
       scope.timings.set(id, (scope.timings.get(id) ?? 0) + renderMs);
 
       // 7. Store.

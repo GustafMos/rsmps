@@ -76,7 +76,7 @@ describe('face-capture', () => {
       const fc = addNode(src.graph, t.registry, 'face-capture', { x: 0, y: 0 }, { smoothing, strength: 1, draw: false });
       g = connect(fc.graph, t.registry, { node: src.node.id, port: 'image' }, { node: fc.node.id, port: 'image' });
       for (let i = 0; i < 30; i++) {
-        const v = (await t.evalGraph(g, fc.node.id, { seconds: i / 30, port: 'face' })) as FaceValue;
+        const v = (await t.evalGraph(g, fc.node.id, { seconds: i / 30, port: 'face', quality: 'final' })) as FaceValue;
         seen.push(v.faces[0].expressions.jawOpen);
       }
       return Math.max(...seen.slice(15)) - Math.min(...seen.slice(15));
@@ -136,5 +136,41 @@ describe('face-capture', () => {
       return n;
     };
     expect(await area(1)).toBeGreaterThan(await area(0));
+  });
+
+  it('live frames do not wait for a slow finder; final quality waits for its own result', async () => {
+    let calls = 0;
+    let release: (() => void) | null = null;
+    const gate = new Promise<void>((r) => (release = r));
+    setFaceCaptureService({
+      open: async () => ({
+        provider: 'fake',
+        detect: async () => {
+          calls++;
+          if (calls > 1) await gate;
+          return [aFace(calls === 1 ? 0.2 : 0.9)];
+        },
+      }),
+    });
+    const t = await harness();
+    let g = createGraph('t');
+    const src = addNode(g, t.registry, 'solid', { x: 0, y: 0 });
+    const fc = addNode(src.graph, t.registry, 'face-capture', { x: 0, y: 0 }, { smoothing: 0, draw: false });
+    g = connect(fc.graph, t.registry, { node: src.node.id, port: 'image' }, { node: fc.node.id, port: 'image' });
+    const jaw = async (seconds: number, quality?: 'preview' | 'final') =>
+      ((await t.evalGraph(g, fc.node.id, { seconds, port: 'face', quality })) as FaceValue).faces[0].expressions.jawOpen;
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    expect(await jaw(0)).toBeCloseTo(0.2);
+    await sleep(20);
+    expect(await jaw(0.03)).toBeCloseTo(0.2); // returns at once with the last result while the slow job runs
+    expect(await jaw(0.06)).toBeCloseTo(0.2);
+    await sleep(100);
+    expect(calls).toBe(2);
+    let done = false;
+    const fin = jaw(0.09, 'final').then((v) => ((done = true), v));
+    await sleep(100);
+    expect(done).toBe(false);
+    release!();
+    expect(await fin).toBeCloseTo(0.9);
   });
 });

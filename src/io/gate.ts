@@ -37,6 +37,16 @@ export class EvalGate {
     if (v && typeof v === 'object' && 'texture' in v) this.engine.gpu.release(v.texture);
   }
 
+  /** Measure mode: every node waits for the graphics card after it renders, so its time includes its GPU work (slows the frame a little). */
+  setMeasureGpu(on: boolean): void {
+    this.engine.measureGpu = on;
+  }
+
+  /** Total ms spent waiting in graphics-card readbacks so far. */
+  get readWaitMs(): number {
+    return this.engine.gpu.readWaitMs;
+  }
+
   /** Set the engine's result-cache budget (bytes of texture memory); returns the previous one. */
   setCacheBudget(bytes: number): number {
     const prev = this.engine.cacheBudget;
