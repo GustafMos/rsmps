@@ -62,7 +62,7 @@ export function SpeedPanel() {
       </div>
       <div className="rs-speed__big rs-num" data-speed-fps>{headline}</div>
       {sub && <div className="rs-speed__sub">{sub}</div>}
-      {snap && <p className="rs-speed__say" data-speed-say>{speedSentence(snap, nameOf, rows[0])}</p>}
+      {snap && <p className="rs-speed__say" data-speed-say>{speedSentence(snap, nameOf, rows[0], { measuring: gpu, nodeSum: playingAvg ? snap!.window.nodeAvg.reduce((a, n) => a + n.ms, 0) : undefined })}</p>}
       <div className="rs-speed__title">{playingAvg ? 'Slowest effects (average per picture)' : 'Slowest effects (last picture)'}</div>
       {rows.length === 0 ? (
         <div className="rs-speed__sub">Nothing has been drawn yet.</div>

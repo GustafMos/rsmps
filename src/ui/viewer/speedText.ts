@@ -23,7 +23,7 @@ export function rollUp(times: Iterable<readonly [string, number]>): { id: string
 }
 
 /** One plain sentence about what limits the speed. */
-export function speedSentence(s: PerfSnapshot, nameOf: (id: string) => string, top?: { id: string; ms: number }): string {
+export function speedSentence(s: PerfSnapshot, nameOf: (id: string) => string, top?: { id: string; ms: number }, opts?: { measuring?: boolean; nodeSum?: number }): string {
   const w = s.window;
   const fps = Math.round(s.projectFps);
   if (!s.playing || w.frames === 0) return 'Press play to measure the speed while it runs.';
@@ -34,6 +34,10 @@ export function speedSentence(s: PerfSnapshot, nameOf: (id: string) => string, t
   const waiting = w.readbackAvg + w.gpuWaitAvg;
   if (w.evalAvg > 0 && waiting > w.evalAvg * 0.4 && waiting > 6) {
     return 'A lot of each picture is spent waiting for the graphics card. Fewer or lighter effects, or a smaller picture, will help.';
+  }
+  // The effects' own times explain little of the picture time: the rest is graphics card work that only shows with the switch on.
+  if (!opts?.measuring && opts?.nodeSum !== undefined && reached > 0 && opts.nodeSum < (1000 / reached) * 0.3) {
+    return 'The effects take little time to set up; most of each picture is graphics card work. Turn on "Include graphics card time" below to see which effect is slow.';
   }
   return top ? `Slowest part: ${nameOf(top.id)} (${top.ms < 10 ? top.ms.toFixed(1) : Math.round(top.ms)} ms each picture).` : 'It cannot keep up with the project speed.';
 }
