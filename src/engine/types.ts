@@ -269,8 +269,8 @@ export interface CameraValue {
  */
 export interface MaterialValue {
   kind: 'material';
-  /** Shading model: lambert (matte, clay), pbr (plastic, metal), glass, toon, emissive, hologram, matcap, wire. */
-  model: 'lambert' | 'pbr' | 'glass' | 'toon' | 'emissive' | 'hologram' | 'matcap' | 'wire';
+  /** Shading model: lambert (matte, clay), soft (food, skin, wax), pbr (plastic, metal), glass, toon, emissive, hologram, matcap, wire. */
+  model: 'lambert' | 'soft' | 'pbr' | 'glass' | 'toon' | 'emissive' | 'hologram' | 'matcap' | 'wire';
   /** Structure flags that select the generated shader. */
   flags: { clay: boolean; triplanar: boolean; emission: boolean; rim: boolean; sky: boolean; envAmbient: boolean };
   base: [number, number, number];
