@@ -149,6 +149,12 @@ export interface ModelPart {
    * part's own `matrix`, for the pose of this frame; set only when the 3D Character's 3D Model output is wanted.
    */
   body?: ModelBody;
+  /**
+   * Optional variant number. A model that carries several versions of one thing (a Tree with Variants: 5 holds five trees grown from
+   * different seeds) numbers its parts: parts with the same number form one whole object. A node that places copies (Scatter on
+   * Surface) gives each copy ONE variant, picked at random. No number on any part = the whole model is one object.
+   */
+  variant?: number;
 }
 
 /** The shape of a posed character's body (see `ModelPart.body`). "Left" and "right" are the character's own. */
@@ -725,6 +731,7 @@ export const CATEGORIES = {
   'audio-fx': { title: 'Audio Effects', color: '#20a39e' },
   synth: { title: 'Synth & MIDI', color: '#ff9f1c' },
   terrain: { title: 'Terrain', color: '#111111' },
+  environment: { title: 'Environment', color: '#5fae57' },
 } as const;
 export type Category = keyof typeof CATEGORIES;
 
