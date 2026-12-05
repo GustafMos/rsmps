@@ -725,6 +725,7 @@ export const CATEGORIES = {
   'audio-fx': { title: 'Audio Effects', color: '#20a39e' },
   synth: { title: 'Synth & MIDI', color: '#ff9f1c' },
   terrain: { title: 'Terrain', color: '#111111' },
+  elements: { title: 'Fire, Smoke & Water', color: '#ff7849' },
 } as const;
 export type Category = keyof typeof CATEGORIES;
 
