@@ -66,6 +66,7 @@ export function MoreSheet() {
         <Row icon="keyboard" label="New game…" onClick={() => openFeature('newgame')} />
         <Row icon="stack" label="New from template…" onClick={() => openFeature('templates')} />
         <Row icon="image" label="New scan (photos of printed sheets)" onClick={() => void ed.newScanTab()} />
+        {isDesktop() && <Row icon="camera" label="Camera & mic for other apps…" hint="Zoom, Discord, OBS" onClick={() => openFeature('vcam')} />}
         <Row icon="open" label="Open file in a new tab…" onClick={() => ed.openFileTab()} />
         <Row icon="save" label="Save…" onClick={() => ed.saveFile()} />
       </Group>

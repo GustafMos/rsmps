@@ -207,6 +207,15 @@ The Crowd Cameras relay (`crowd-relay/`) has one development dependency, wrangle
 
 Build and publishing tools: CI downloads itch.io's butler to upload builds; it is not shipped. The Python scripts that train the animal pose model (`scripts/animal-pose/requirements.txt`: PyTorch, torchvision, NumPy, Pillow, ONNX, onnxscript, ONNX Runtime, onnxconverter-common, gdown) are for development only. Nothing from them ships except the trained model.
 
+## Windows virtual camera (desktop app, Windows only)
+
+The "RSMPS Camera" virtual webcam is built from the following, compiled in the release workflow and shipped as `rsmps-camera.dll` and `rsmps-camera.exe`:
+
+- **softcam** by tshino, MIT licence, https://github.com/tshino/softcam (a DirectShow virtual camera library). Copyright (c) 2020 tshino. Pinned to one commit; RSMPS changes only its device name and CLSID.
+- **DirectShow BaseClasses** (Microsoft Windows SDK sample, MIT licence), included in softcam. Copyright (c) Microsoft Corporation.
+
+The MIT licence text is the same as in LICENSE of this repository, with the holders named above.
+
 ## Runtime environment
 
 - Node.js is licensed under the MIT license and additional notices.
