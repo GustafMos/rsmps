@@ -46,3 +46,7 @@
 .rs-tp__live { color: #fff; background: #c8102e; border-color: #c8102e; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rs-tp__live:hover { background: #a50d26; }
 .rs-tp__livedot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #fff; margin-right: 6px; }
+
+.rs-tp__keep { gap: var(--s-2); height: 32px; padding: 0 var(--s-3); font-family: var(--font-pixel); letter-spacing: 0.06em; font-size: var(--fs-sm); white-space: nowrap; }
+.rs-tp__keep.is-on { background: var(--yellow); border-color: #ffe08a; color: #1a1400; box-shadow: 0 2px 0 #8a6b0a; }
+.rs-tp__loop.is-na { opacity: 0.45; }

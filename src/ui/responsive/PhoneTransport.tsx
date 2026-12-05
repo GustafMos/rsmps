@@ -3,7 +3,7 @@ import { effectiveDuration } from '../../engine/graph';
 import type { InputSchema, OutputSchema } from '../../engine/types';
 import { Icon } from '../components/Icon';
 import { NumberField } from '../components/NumberField';
-import { SelectField } from '../components/fields';
+import { CheckField, SelectField } from '../components/fields';
 import { MemoryMeter } from '../transport/MemoryMeter';
 import { ProcessesButton } from '../transport/ProcessesButton';
 import { RenderPause } from '../transport/RenderPause';
@@ -24,6 +24,7 @@ export function PhoneTransport() {
   const { io, ed } = useApp();
   const playing = usePlayer((s) => s.playing);
   const loop = useEd((s) => s.graph.project.loop);
+  const keepGoing = useEd((s) => !!s.graph.project.keepGoing);
   const [more, setMore] = useState(false);
   return (
     <footer className="rs-ptp">
@@ -32,7 +33,7 @@ export function PhoneTransport() {
       </button>
       <Readout />
       <Scrubber />
-      <button className={`rs-btn rs-btn--icon${loop ? ' rs-ptp__loop is-on' : ' rs-ptp__loop'}`} onClick={() => ed.setProject({ loop: !loop })} role="switch" aria-checked={loop} aria-label="Loop" title="Loop: every animated node repeats exactly over the duration">
+      <button className={`rs-btn rs-btn--icon${loop ? ' rs-ptp__loop is-on' : ' rs-ptp__loop'}${keepGoing ? ' is-na' : ''}`} onClick={() => ed.setProject({ loop: !loop })} role="switch" aria-checked={loop} aria-label="Loop" title="Loop: every animated node repeats exactly over the duration">
         <Icon name="loop" size={18} />
       </button>
       <button className="rs-btn rs-btn--icon" onClick={() => setMore(true)} aria-label="More playback settings" aria-haspopup="dialog">
@@ -57,6 +58,10 @@ function TransportSheet({ onClose }: { onClose: () => void }) {
         <NumberField label="Length" value={project.duration} min={0.1} max={600} step={0.1} unit="s" defaultValue={4} disabled={lengthSet} title={lengthSet ? 'The length follows the Media Timeline' : undefined} onChange={(v) => ed.setProject({ duration: v })} />
         <NumberField label="Frames" value={Math.max(1, Math.round(project.duration * project.fps))} min={1} max={600 * project.fps} integer defaultValue={4 * project.fps} disabled={lengthSet} title={lengthSet ? 'The length follows the Media Timeline' : 'The same length, counted in frames'} onChange={(v) => ed.setProject({ duration: v / project.fps })} />
         <NumberField label="Loops" value={project.loops ?? 1} min={1} max={100} integer unit="cycles" defaultValue={1} title="How many times the timeline plays in an exported video or sound file" onChange={(v) => ed.setProject({ loops: v })} />
+      </div>
+      <div className="rs-sheet__row">
+        <span className="rs-sheet__lbl">Keep going</span>
+        <CheckField value={!!project.keepGoing} onChange={(v) => ed.setProject({ keepGoing: v })} label={project.keepGoing ? 'On: time never starts over' : 'Off'} />
       </div>
       <div className="rs-sheet__row">
         <span className="rs-sheet__lbl">Preview scale</span>

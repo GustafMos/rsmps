@@ -40,7 +40,7 @@ export function Transport() {
         </button>
         <button className="rs-btn rs-btn--icon" onClick={() => io.player.step(1)} title="Next frame (→)"><Icon name="stepFwd" /></button>
         <button
-          className={`rs-btn rs-tp__loop${project.loop ? ' is-on' : ''}`}
+          className={`rs-btn rs-tp__loop${project.loop && !project.keepGoing ? ' is-on' : ''}${project.keepGoing ? ' is-na' : ''}`}
           onClick={() => ed.setProject({ loop: !project.loop })}
           role="switch"
           aria-checked={project.loop}
@@ -49,6 +49,16 @@ export function Transport() {
           <Icon name="loop" />
           <span>LOOP</span>
           <span className="rs-tp__loopstate">{project.loop ? 'ON' : 'OFF'}</span>
+        </button>
+        <button
+          className={`rs-btn rs-tp__keep${project.keepGoing ? ' is-on' : ''}`}
+          onClick={() => ed.setProject({ keepGoing: !project.keepGoing })}
+          role="switch"
+          aria-checked={!!project.keepGoing}
+          title="Time keeps running and never starts over. Things inside a Repeat node still loop on their own. Exports still use Length × Loops."
+        >
+          <span>KEEP GOING</span>
+          <span className="rs-tp__loopstate">{project.keepGoing ? 'ON' : 'OFF'}</span>
         </button>
         <RenderPause />
       </div>

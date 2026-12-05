@@ -346,9 +346,9 @@ export class PlayerImpl implements Player {
     if (prev && !sameIds(prev.selection, view.selection)) this.dirty = true; // a Stop Motion may switch between its picture and its animation
     const p = view.graph.project;
     const total = totalFramesOf(p);
-    const timeChanged = !prev || prev.graph.project.fps !== p.fps || prev.graph.project.duration !== p.duration || prev.graph.project.loop !== p.loop;
+    const timeChanged = !prev || prev.graph.project.fps !== p.fps || prev.graph.project.duration !== p.duration || prev.graph.project.loop !== p.loop || !!prev.graph.project.keepGoing !== !!p.keepGoing;
     this.totalFrames = total;
-    if (this.frame >= total && !this.runOn) this.frame = total - 1;
+    if (this.frame >= total && !this.runsOn()) this.frame = prev?.graph.project.keepGoing ? this.frame % total : total - 1;
     if (this.playing && timeChanged) this.anchorClock();
     if (view.graph !== this.audioGraph) {
       this.audioGraph = view.graph;
@@ -369,7 +369,7 @@ export class PlayerImpl implements Player {
 
   play(): void {
     if (this.playing || !this.view) return;
-    if (!this.runOn && !this.view.graph.project.loop && this.frame >= this.totalFrames - 1) this.frame = 0;
+    if (!this.runsOn() && !this.view.graph.project.loop && this.frame >= this.totalFrames - 1) this.frame = 0;
     this.signalEvent('play');
     if (this.audioNeeded && !this.deps.audio.running) this.deps.audio.start().then(() => this.markChanged(), () => undefined);
     this.playing = true;
@@ -458,6 +458,11 @@ export class PlayerImpl implements Player {
     return this.runOn;
   }
 
+  /** Time runs on: asked for by the caller (live, recording, games) or by the project's Keep going switch. */
+  private runsOn(): boolean {
+    return this.runOn || !!this.view?.graph.project.keepGoing;
+  }
+
   setRunOn(on: boolean): void {
     if (on === this.runOn) return;
     this.runOn = on;
@@ -474,7 +479,7 @@ export class PlayerImpl implements Player {
 
   /** The graph a frame is rendered from: the view's, with Loop off while running on. */
   private graphOf(view: { graph: GraphDoc }): GraphDoc {
-    if (!this.runOn || !view.graph.project.loop) return view.graph;
+    if (!(this.runOn || view.graph.project.keepGoing) || !view.graph.project.loop) return view.graph;
     if (this.runOnSrc !== view.graph) {
       this.runOnSrc = view.graph;
       this.runOnGraph = { ...view.graph, project: { ...view.graph.project, loop: false } };
@@ -1242,14 +1247,14 @@ export class PlayerImpl implements Player {
     const p = this.view?.graph.project;
     if (!p) return;
     // running on: the sound does not wrap at the project length either
-    this.deps.audio.setTransport({ playing: this.playing, seconds: this.frame / p.fps, duration: this.runOn ? 1e7 : p.duration, loop: this.runOn ? false : p.loop, item: this.view?.item ?? 0 });
+    this.deps.audio.setTransport({ playing: this.playing, seconds: this.frame / p.fps, duration: this.runsOn() ? 1e7 : p.duration, loop: this.runsOn() ? false : p.loop, item: this.view?.item ?? 0 });
   }
 
   private tick = (now: number): void => {
     if (!this.playing || this.disposed) return;
     const p = this.view?.graph.project;
     if (p) {
-      const r = this.runOn
+      const r = this.runsOn()
         ? { frame: this.clockStartFrame + Math.floor((Math.max(0, now - this.clockStartMs) * p.fps) / 1000), cycle: 0, ended: false }
         : frameAtTime(this.clockStartFrame, now - this.clockStartMs, p.fps, this.totalFrames, p.loop);
       const wrapped = r.cycle !== this.lastCycle;

@@ -4,11 +4,12 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## Unreleased
 
+### Added
+- **Keep going.** A switch next to Loop in the bar at the bottom: time keeps running and never starts over, so a Repeat with Keep running really keeps running, while other Repeats loop on their own.
+- **Oscilloscope: tilt the 3D waterfall.** In 3D waterfall style, Tilt changes how high you look down on it and Turn looks at it from the side. Both start at 0, the old look.
+
 ### Fixed
 - **Repeat with Keep running** no longer freezes nodes that build on earlier frames (the Oscilloscope's 3D waterfall showed one line repeated). Repeat also no longer draws what is wired into it a second time per frame.
-
-### Added
-- **Oscilloscope: tilt the 3D waterfall.** In 3D waterfall style, Tilt changes how high you look down on it and Turn looks at it from the side. Both start at 0, the old look.
 
 ## [0.74.4] - 2026-12-05
 

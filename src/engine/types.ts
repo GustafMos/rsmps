@@ -1643,6 +1643,8 @@ export interface ProjectSettings {
   duration: number;
   /** One-click looping: every built-in animator repeats exactly over `duration`. */
   loop: boolean;
+  /** Time keeps running and never starts over (like going live), so a Repeat with Keep running really keeps running. Exports still use Length x Loops. Absent = off. */
+  keepGoing?: boolean;
   /**
    * 'relative' (default): 1 unit pixel = 1 texel on an image whose short side is `referenceSide`.
    *   Effects scale with the media, so mixed-resolution batches match.

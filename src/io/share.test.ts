@@ -138,6 +138,13 @@ describe('share: file', () => {
     expect(out.nodes.map((n) => n.id)).toEqual(['src', 'vig', 'out']);
     expect(out.edges).toHaveLength(2);
   });
+
+  it('keeps the Keep going switch, and an old project stays off', () => {
+    const g = graph();
+    expect(parseShared(JSON.parse(JSON.stringify(g)), registry).graph.project.keepGoing).toBeUndefined();
+    g.project.keepGoing = true;
+    expect(parseShared(JSON.parse(JSON.stringify(g)), registry).graph.project.keepGoing).toBe(true);
+  });
 });
 
 describe('share: malicious keys', () => {
