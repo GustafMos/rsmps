@@ -1301,6 +1301,26 @@ export class Editor {
   }
 
   /**
+   * Animal Pose "Make a 3D animal": add a 3D Animal beside the node, wire Animal pose into its Animal pose socket and view it, as ONE
+   * undo step. Returns the animal's id (null when the 3D Animal node is not available).
+   */
+  addAnimalSetup(poseId: string): string | null {
+    const node = this.level.nodes.find((n) => n.id === poseId);
+    const def = this.registry.get('animal-3d');
+    if (!node || node.type !== 'animal-pose' || !def?.inputs.animal) return null;
+    let id = '';
+    this.editLevel((g) => {
+      const added = addNode(g, this.registry, 'animal-3d', { x: node.x + 340, y: node.y });
+      id = added.node.id;
+      return connect(added.graph, this.registry, { node: poseId, port: 'animal' }, { node: id, port: 'animal' });
+    });
+    this.patch({ selection: [id], selectedFrame: null });
+    this.setViewed(this.fullId(id));
+    this.toast('Added a 3D Animal and wired Animal pose into it. Press play: the 3D animal copies the real one.', 'ok');
+    return id;
+  }
+
+  /**
    * Face Capture "Move a 3D character's face with this", ONE undo step. When a 3D Character is already wired from a Body Pose that looks at
    * the same picture, Face Capture is wired into that character's Face socket (so one character gets body and face). Otherwise a 3D
    * Character is added beside the node and wired. Returns the character's id (null when the character node has no Face socket).
