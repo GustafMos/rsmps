@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useOwnerDoc, useOwnerWin } from '../lib/ownerDoc';
 import { createPortal } from 'react-dom';
 import type { ColorValue } from '../../engine/types';
 import { hexOf } from '../lib/drag';
@@ -13,29 +14,31 @@ import './fields.css';
 export function Popover({ anchor, onClose, children, width = 240 }: { anchor: HTMLElement | null; onClose: () => void; children: ReactNode; width?: number }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ x: number; y: number }>({ x: -999, y: -999 });
+  const doc = useOwnerDoc();
+  const win = useOwnerWin();
   useLayoutEffect(() => {
     if (!anchor || !ref.current) return;
     const a = anchor.getBoundingClientRect();
     const r = ref.current.getBoundingClientRect();
     let x = a.left;
     let y = a.bottom + 4;
-    if (x + r.width > window.innerWidth - 8) x = window.innerWidth - r.width - 8;
-    if (y + r.height > window.innerHeight - 8) y = Math.max(8, a.top - r.height - 4);
+    if (x + r.width > win.innerWidth - 8) x = win.innerWidth - r.width - 8;
+    if (y + r.height > win.innerHeight - 8) y = Math.max(8, a.top - r.height - 4);
     setPos({ x: Math.max(8, x), y });
   }, [anchor]);
   useEffect(() => {
     const down = (e: PointerEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node) && !anchor?.contains(e.target as Node)) onClose();
     };
-    window.addEventListener('pointerdown', down, true);
-    return () => window.removeEventListener('pointerdown', down, true);
-  }, [anchor, onClose]);
+    win.addEventListener('pointerdown', down, true);
+    return () => win.removeEventListener('pointerdown', down, true);
+  }, [anchor, onClose, win]);
   useOverlay(onClose);
   return createPortal(
     <div ref={ref} className="rs-pop" style={{ left: pos.x, top: pos.y, width }} data-nodrag>
       {children}
     </div>,
-    document.body,
+    doc.body,
   );
 }
 

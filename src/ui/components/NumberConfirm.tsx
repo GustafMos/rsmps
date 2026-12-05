@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useOwnerDoc, useOwnerWin } from '../lib/ownerDoc';
 import { createPortal } from 'react-dom';
 
 /** "Fields the user said not to ask about again" (this session only). */
@@ -19,6 +20,8 @@ export function NumberConfirm({ anchor, value, label, softMax, askKey, format, o
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ x: -999, y: -999 });
   const [dontAsk, setDontAsk] = useState(false);
+  const doc = useOwnerDoc();
+  const win = useOwnerWin();
   const use = (v: number) => {
     if (dontAsk) quiet.add(askKey);
     onUse(v);
@@ -28,8 +31,8 @@ export function NumberConfirm({ anchor, value, label, softMax, askKey, format, o
     const a = anchor.getBoundingClientRect();
     const r = ref.current.getBoundingClientRect();
     setPos({
-      x: Math.max(8, Math.min(a.left, window.innerWidth - r.width - 8)),
-      y: a.bottom + 4 + r.height > window.innerHeight - 8 ? Math.max(8, a.top - r.height - 4) : a.bottom + 4,
+      x: Math.max(8, Math.min(a.left, win.innerWidth - r.width - 8)),
+      y: a.bottom + 4 + r.height > win.innerHeight - 8 ? Math.max(8, a.top - r.height - 4) : a.bottom + 4,
     });
   }, [anchor]);
   useEffect(() => {
@@ -37,9 +40,9 @@ export function NumberConfirm({ anchor, value, label, softMax, askKey, format, o
     const down = (e: PointerEvent) => {
       if (!ref.current?.contains(e.target as Node)) onCancel();
     };
-    window.addEventListener('pointerdown', down, true);
-    return () => window.removeEventListener('pointerdown', down, true);
-  }, [onCancel]);
+    win.addEventListener('pointerdown', down, true);
+    return () => win.removeEventListener('pointerdown', down, true);
+  }, [onCancel, win]);
   return createPortal(
     <div
       ref={ref}
@@ -72,6 +75,6 @@ export function NumberConfirm({ anchor, value, label, softMax, askKey, format, o
         <button className="rs-btn" onClick={onCancel}>Cancel</button>
       </div>
     </div>,
-    document.body,
+    doc.body,
   );
 }

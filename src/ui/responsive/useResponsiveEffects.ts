@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { setPanelOpen } from '../store/panels';
 import { installGraphTouch } from '../graph-touch/graphTouch';
 import { compactOnFirstOpen, frameLegible } from '../graph-touch/phoneGraph';
 import { useApp, useEd } from '../store/context';
@@ -67,7 +68,7 @@ export function useResponsiveEffects(): void {
       ed.select([id]);
       if (vp.cls === 'phone') showTab('inspector');
       else if (vp.cls === 'tablet') dispatchShell({ type: 'panel', side: 'right', op: 'open' });
-      else ed.setPrefs({ rightOpen: true });
+      else setPanelOpen('inspector', true);
     };
     const attempt = () => {
       if (ctl.root) stop = installGraphTouch(app, { selectMode: () => shellStore.get().selectMode, onFocusNode: focusNode });

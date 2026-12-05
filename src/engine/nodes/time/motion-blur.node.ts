@@ -70,8 +70,8 @@ export default defineNode({
       label: 'How',
       options: [
         { value: 'auto', label: 'Automatic' },
-        { value: 'exact', label: 'In-between moments (animation)' },
-        { value: 'vectors', label: 'Measured motion (video)' },
+        { value: 'exact', label: 'In-between moments' },
+        { value: 'vectors', label: 'Measured motion' },
       ],
       hint: 'Animation made in this project can be sampled between frames. Video footage cannot, so its motion is measured instead. Automatic checks which one fits.',
     },

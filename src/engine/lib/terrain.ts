@@ -67,7 +67,7 @@ export const TERRAIN_PREVIEW = { optionalOutputs: ['preview'], previewOutput: 'p
  * One fragment pass that makes a terrain. `wgsl` defines `fn height(uv: vec2f, px: vec2f) -> f32`; the prelude, TERRAIN_NOISE_WGSL and
  * the given textures / uniforms are available as in ctx.gpu.pass.
  */
-export function terrainPass(ctx: Ctx, o: { label: string; size: number; wgsl: string; textures?: PassTextures; uniforms?: Record<string, UniformValue> }): TerrainValue {
+export function terrainPass(ctx: Ctx, o: { label: string; size: number; wgsl: string; textures?: PassTextures; uniforms?: Record<string, UniformValue>; from?: TerrainValue }): TerrainValue {
   const img = ctx.gpu.pass({
     label: o.label,
     size: { width: o.size, height: o.size, unit: 1 },
@@ -78,7 +78,9 @@ export function terrainPass(ctx: Ctx, o: { label: string; size: number; wgsl: st
 ${o.wgsl}
 fn fx(uv: vec2f, px: vec2f) -> vec4f { return vec4f(height(uv, px), 0.0, 0.0, 0.0); }`,
   });
-  return { kind: 'terrain', texture: img.texture, size: o.size };
+  const out: TerrainValue = { kind: 'terrain', texture: img.texture, size: o.size };
+  if (o.from?.place) out.place = o.from.place;
+  return out;
 }
 
 /** The terrain as a pass texture. */
@@ -89,6 +91,7 @@ export function resampleTerrain(ctx: Ctx, t: TerrainValue, size: number): Terrai
   if (t.size === size) return t;
   return terrainPass(ctx, {
     label: 'terrain-resample',
+    from: t,
     size,
     textures: { src: terrainTex(t) },
     wgsl: 'fn height(uv: vec2f, px: vec2f) -> f32 { return textureSampleLevel(src, smp, uv, 0.0).r; }',
@@ -185,6 +188,7 @@ export function blurTerrain(ctx: Ctx, t: TerrainValue, radius: number): TerrainV
     const prev = out;
     out = terrainPass(ctx, {
       label: 'terrain-blur',
+      from: t,
       size: t.size,
       textures: { src: terrainTex(prev) },
       uniforms: { step: [dir[0] / t.size, dir[1] / t.size], radius },

@@ -1,7 +1,7 @@
 import { defineNode } from '../../define';
 import { ANIMAL_POSE_MESSAGES, getAnimalPoseService, type AnimalFound } from '../../lib/animal-pose-bridge';
 import { ANIMAL_BONES, ANIMAL_BONE_GROUP, ANIMAL_POINT_COUNT, animalToRegion, createAnimalSmoother, type AnimalSmoother } from '../../lib/animal-pose';
-import type { ImageValue, NodeGpu, Region } from '../../types';
+import type { AnimalValue, ImageValue, NodeGpu, Region } from '../../types';
 
 /** Longest side of the picture handed to the finders (the skeleton model needs enough pixels on a small animal). */
 const LONG = 1280;
@@ -85,13 +85,15 @@ export default defineNode({
       'Wire a video, a camera or a picture into Video or camera. A skeleton appears on the animal.',
       'If it jumps about, raise Steady tracking. If it lags behind quick moves, lower it.',
       'To draw on the animal, follow it or cut it out, wire Animals into Region Overlay, Trails, Track or Crop.',
+      'Wire Animal pose into a 3D Animal to make a 3D animal copy the moves.',
       'For only the lines on a see-through background, use the Animal drawing output. Line color, Line width and Soft lines under Drawing change how they look.',
     ],
     needs: [{ input: 'image', hint: 'The video, live camera or picture to look for animals in.' }],
-    seeAlso: ['body-pose', 'region-overlay', 'trails', 'track', 'camera-in'],
+    seeAlso: ['animal-3d', 'body-pose', 'region-overlay', 'trails', 'track', 'camera-in'],
   },
   inputs: { image: { type: 'image', required: true, label: 'Video or camera' } },
   outputs: {
+    animal: { type: 'animal', label: 'Animal pose' },
     regions: { type: 'regions', label: 'Animals' },
     image: { type: 'image', label: 'Picture with skeleton' },
     drawing: { type: 'image', label: 'Animal drawing' },
@@ -137,10 +139,22 @@ export default defineNode({
     const followed = smootherFor(key).apply(found, ctx.time.seconds, p.smoothing);
     const items: Region[] = followed.map((f) => animalToRegion(f.animal, f.id));
     const regions = { kind: 'regions' as const, items };
+    // The same animals (same smoothing) as one pose wire for a 3D Animal; the points are normalised, so `aspect` lets angles be measured true.
+    const aspect = img.width / Math.max(1, img.height);
+    const animal: AnimalValue = {
+      kind: 'animal',
+      animals: followed.map((f) => ({
+        points: f.animal.points.map((q) => [q[0], q[1]] as [number, number]),
+        scores: [...f.animal.pointScores],
+        box: [...f.animal.box] as [number, number, number, number],
+        score: f.animal.score,
+        aspect,
+      })),
+    };
 
     const wantDrawing = ctx.wants('drawing');
     const showLines = p.draw && items.length > 0;
-    if (!showLines && !wantDrawing) return { regions, image: img };
+    if (!showLines && !wantDrawing) return { animal, regions, image: img };
     const table = pointTable(ctx.gpu, items);
     const m = Math.min(img.width, img.height);
     const soft = p.lineSoftness;
@@ -194,7 +208,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 }`,
       });
     const image = showLines ? pass(true) : img;
-    if (wantDrawing) return { regions, image, drawing: pass(false) };
-    return { regions, image };
+    if (wantDrawing) return { animal, regions, image, drawing: pass(false) };
+    return { animal, regions, image };
   },
 });

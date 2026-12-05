@@ -7,6 +7,7 @@
  * All of this is pure (no DOM, no clock of its own) and unit-tested with rendered sheets.
  */
 import { adaptiveBinarize, findFinders, rankQuads, type Finder } from '../io/print/scan/finder';
+import { clamp } from '../engine/lib/num';
 
 /** The long side of the frame the check runs on. Finder modules are about 3 px wide at this size when the sheet fills the view. */
 export const CHECK_SIDE = 720;
@@ -22,7 +23,6 @@ export interface CheckResult {
   module: number | null;
 }
 
-const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
 /** Check one greyscale frame (width x height, row-major). */
 export function checkFrame(gray: Uint8Array, w: number, h: number): CheckResult {

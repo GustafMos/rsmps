@@ -48,7 +48,7 @@
   --sock-material: #ff9ad5;
   --sock-sdf: #7ad0b5;
   --sock-water: #3fb4e8;
-  --sock-body: #ffd23f;
+  --sock-body: #f2e8d5; /* bone white, so a pose wire never looks like a picture wire */
   --sock-terrain: #0a0a0a; /* black, drawn with a pale sand edge so it shows on the dark canvas */
   --terrain-edge: #cdb98f;
   --sock-face: #b6e83f;
@@ -59,6 +59,7 @@
   --sock-ragdoll: #e8504a;
   --sock-path: #7b6cff;
   --sock-sky: #5ec8f2;
+  --sock-animal: #b07a4a; /* fur brown */
   --sock-unknown: #8b9099; /* any socket type the UI has no colour for */
 
   /* spacing (4px scale) */

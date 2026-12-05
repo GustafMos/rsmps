@@ -73,7 +73,7 @@ export default defineNode({
       options: [
         { value: 'ball', label: 'Ball' },
         { value: 'box', label: 'Box' },
-        { value: 'none', label: 'Nothing (the ground)' },
+        { value: 'none', label: 'The ground' },
       ],
     },
     sheetSize: { type: 'number', default: 2, min: 0.5, max: 8, step: 0.05, label: 'Size', hint: 'How wide the square sheet is. The ball is 1 wide, a 3D Object is about 2 wide.' },
@@ -83,7 +83,7 @@ export default defineNode({
       label: 'Hold by',
       hint: 'None: it falls freely. Top edge or Top corners: it hangs like a curtain. Four corners: it is held like a tent or a hammock.',
       options: [
-        { value: 'none', label: 'None (falls freely)' },
+        { value: 'none', label: 'None' },
         { value: 'corners', label: 'Top corners' },
         { value: 'edge', label: 'Top edge' },
         { value: 'four', label: 'Four corners' },

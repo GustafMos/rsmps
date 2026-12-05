@@ -80,7 +80,7 @@ export default defineNode({
       default: 'high',
       label: 'Picture quality',
       options: [
-        { value: 'high', label: 'High (recommended)' },
+        { value: 'high', label: 'High' },
         { value: 'best', label: 'Best, bigger files' },
         { value: 'standard', label: 'Smaller files' },
       ],

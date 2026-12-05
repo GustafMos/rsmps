@@ -5,7 +5,13 @@ on:
     branches: [main]
   pull_request:
 
+# A newer push to the same pull request cancels the run that is still going; runs on main always finish.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  # The required check: types, the web build and the CLI build. Takes about two minutes.
   check:
     runs-on: ubuntu-latest
     steps:
@@ -14,14 +20,29 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      # Node tests render on the GPU through headless WebGPU; the runner has none, so use Mesa's software Vulkan.
-      - run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libvulkan1
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
       - run: npm run build:cli
-      # Node tests render on the GPU. On hosted runners that means Mesa's software Vulkan, which has not been
-      # proven to work with headless WebGPU yet, so this step reports but does not fail the build.
+
+  # Node tests render on the GPU through headless WebGPU. Hosted runners have no GPU, so they use Mesa's software
+  # Vulkan, which is slow (about 28 minutes on one runner). The suite is split over four runners that work side by side.
+  # Software Vulkan has not been proven to give the same pictures as a real GPU, so these jobs report but do not fail.
+  tests:
+    name: tests (${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libvulkan1
+      - run: npm ci
       - name: Tests (GPU through software Vulkan, informational)
-        run: npm test
+        run: npm test -- --shard=${{ matrix.shard }}/4
         continue-on-error: true

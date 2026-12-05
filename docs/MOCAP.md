@@ -91,8 +91,21 @@ If it shakes, raise **Steady tracking**; if it lags behind quick moves, lower it
 - The first run loads two small models (about 4.6 MB for the finder plus the skeleton model, included with the app, no download).
 - The command line app cannot run the finder: Animal Pose then outputs no animals.
 
+## Make a 3D animal copy it (3D Animal)
+
+**3D Animal** (Generate) is a 3D cat or dog with bones, made inside the app. Add it and a ginger cat walks on the spot straight away, so you see something before you wire anything.
+
+1. On an **Animal Pose** press **Make a 3D animal** (or right-click it). A 3D Animal is added and **Animal pose** is wired into it. Or wire it yourself: **Animal pose** (brown wire) from an Animal Pose into the **Animal pose** socket of a 3D Animal.
+2. Press play. The 3D animal copies the real one: which way it looks, how its body leans, each leg and its head.
+3. Pick **Cat** or **Dog** under **Animal** and change **Color**. **Which animal** picks one when several are found.
+4. **3D Model** puts it in a 3D Scene with other models, like the 3D Character.
+
+A template, **Cat copies a cat**, wires it all. It copies the pose as the camera sees it, like a puppet from the side: a picture is flat, so how far things are from the camera is guessed. It works best with the animal seen from the side. A leg or the head the finder is not sure of rests in a neutral pose instead of guessing, and the animal always stands on the floor.
+
 ## For developers
 
 The node outputs a `regions` wire: one `Region` per animal with `box`, `label` ('cat', 'dog', 'horse', ...), `score` and 17 `points` in AP-10K order (`ANIMAL_POINTS` in `src/engine/lib/animal-pose.ts`; "left" is the ANIMAL's left), plus the optional `pointScores` (heatmap peak, 0..1). All 17 points are always present. Two models run in the app (`src/io/animal-pose.ts`, seam `src/engine/lib/animal-pose-bridge.ts`): Google's EfficientDet-Lite0 (Apache-2.0) through `@mediapipe/tasks-vision` finds the box, then our own model (`scripts/animal-pose/`) through onnxruntime-web reads the crop (box padded 25 % to a square, grey fill, 224 x 224, ImageNet mean and std; heatmaps 17 x 56 x 56, argmax with a quarter-cell nudge). The same smoothing and the same per-node-path module memory exception to rule 9 as Body Pose apply (One Euro per animal, reset when time jumps back).
+
+The node also outputs an `animal` wire (`AnimalValue` in types.ts: per animal `points` (17, normalised, y down), `scores`, `box`, `score` and the picture's `aspect`), from the same smoothed result. `animal-3d` (nodes/generate) copies it as a side-view puppet: `lib/animal-retarget.ts` reads the angles (facing from nose vs tail root, body lean from tail root to neck, upper and lower leg bone angles in the side plane with `aspect` un-squashing the picture, head tilt from neck to nose, head turn from eye spacing; points under 0.3 leave their bone at rest) and poses the built-in cat or dog of `lib/animal-mannequin.ts` (rounded capsules skinned to a small bone tree, drawn through the `LiveModel` path like the 3D Character). Nothing is remembered between frames; with nothing wired it walks a whole number of steps per project loop.
 
 Credits: the skeleton model was trained on **AP-10K** (CC BY 4.0, <https://github.com/AlexTheBad/AP-10K>) from **DINOv2** (Apache-2.0); the finder is **EfficientDet-Lite0** (Apache-2.0). See THIRD_PARTY_NOTICES.md and CREDITS.md.

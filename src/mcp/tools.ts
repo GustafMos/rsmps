@@ -180,6 +180,7 @@ export const SOCKET_WORDS: Record<SocketType, string> = {
   blocks: 'a 2D block world you can dig and build in',
   crowd: 'a crowd of moving things, such as enemies (their places and health)',
   sky: 'a sky and its light',
+  animal: 'animal poses found in the picture (where the head, legs and tail are), for a 3D Animal to copy',
 };
 
 const stem = (w: string): string => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w);

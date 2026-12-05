@@ -2,11 +2,13 @@ import { useEffect, useRef } from 'react';
 import { Icon } from './components/Icon';
 import { DialogHost, ExportBar, SupportCard, Toasts } from './dialogs/Overlays';
 import { GraphView } from './graph/GraphView';
-import { Inspector } from './inspector/Inspector';
 import { AddMenu } from './menus/AddMenu';
 import { NodeContextMenu } from './menus/NodeContextMenu';
 import { SocketPicker } from './menus/SocketPicker';
 import { Sidebar } from './sidebar/Sidebar';
+import { PanelColumn } from './panels/PanelColumn';
+import { PopoutHost } from './panels/PopoutHost';
+import { TabletInspector } from './panels/TabletInspector';
 import { useApp, useEd } from './store/context';
 import { TopBar } from './topbar/TopBar';
 import { ProjectTabs } from './topbar/ProjectTabs';
@@ -34,16 +36,6 @@ import { useViewport } from './responsive/viewport';
 import { isGameTab } from './store/editor';
 import { GameBar } from './transport/GameBar';
 import { graphOverDefault } from './responsive/graphOver';
-import { usePanelToggles } from './responsive/TabletDrawer';
-
-const RIGHT_DEFAULT = 320;
-const RIGHT_MIN = 260;
-const RIGHT_MAX = 720;
-/** Inspector width limits: 260-720 px, and never more than 60% of the window so the centre keeps room. */
-function clampRight(w: number): number {
-  const max = Math.max(RIGHT_MIN, Math.min(RIGHT_MAX, Math.round(window.innerWidth * 0.6)));
-  return Math.round(Math.min(max, Math.max(RIGHT_MIN, w)));
-}
 
 export function App() {
   const { ed, io } = useApp();
@@ -65,28 +57,6 @@ export function App() {
   const over = graphOverDefault(prefs.graphOver, vp.coarse);
   const nodesHidden = over && !!prefs.nodesHidden && !timelineNode;
   const max = over ? null : prefs.maximized;
-  const { toggleInspector } = usePanelToggles();
-  const rightRef = useRef<HTMLElement>(null);
-  const rightW = clampRight(prefs.rightWidth ?? RIGHT_DEFAULT);
-  const gripRight = (e: React.PointerEvent) => {
-    e.preventDefault();
-    const startX = e.clientX;
-    const start = rightW;
-    let w = start;
-    document.body.style.cursor = 'col-resize';
-    trackPointer(
-      e,
-      (ev) => {
-        w = clampRight(start - (ev.clientX - startX)); // the edge is on the left: dragging left widens
-        if (rightRef.current) rightRef.current.style.width = `${w}px`; // live, without re-rendering on every pixel
-      },
-      () => {
-        document.body.style.cursor = '';
-        ed.setPrefs({ rightWidth: w });
-      },
-    );
-  };
-
   useEffect(() => {
     // the open tab's own name (a scan tab has no graph name of its own, so the graph's "Untitled" must not leak into the title)
     const set = () => {
@@ -161,7 +131,7 @@ export function App() {
       {cls !== 'phone' && mode === 'scan' && scanStage === 2 && <ScanQuickSettings />}
       {cls === 'phone' ? null : mode === 'scan' && scanStage === 1 ? <ScanView /> : (
       <div className="rs-main">
-        <TabletDrawer side="left" title="Media"><Sidebar fill={cls === 'tablet'} /></TabletDrawer>
+        {cls === 'desktop' ? <PanelColumn side="left" /> : <TabletDrawer side="left" title="Media"><Sidebar fill /></TabletDrawer>}
         <section className="rs-center" ref={center} data-over={over ? 'on' : undefined} data-nodes={nodesHidden ? 'off' : 'on'}>
           {max !== 'graph' && (
             <div className="rs-panel rs-panel--viewer" ref={viewerPanel} style={over || max === 'viewer' ? { flex: 1 } : { flex: `0 0 ${prefs.split * 100}%` }}>
@@ -193,43 +163,11 @@ export function App() {
             </div>
           )}
         </section>
-        {(prefs.rightOpen || cls === 'tablet') && (
-          <TabletDrawer side="right" title="Inspector">
-            <aside ref={rightRef} className="rs-right" style={cls === 'desktop' ? { width: rightW } : undefined}>
-              {cls === 'desktop' && (
-                <div
-                  className="rs-right__grip"
-                  role="separator"
-                  aria-orientation="vertical"
-                  aria-label="Resize the inspector"
-                  aria-valuemin={RIGHT_MIN}
-                  aria-valuemax={RIGHT_MAX}
-                  aria-valuenow={rightW}
-                  tabIndex={0}
-                  title="Drag to resize (double-click to reset)"
-                  onPointerDown={gripRight}
-                  onDoubleClick={() => ed.setPrefs({ rightWidth: undefined })}
-                  onKeyDown={(e) => {
-                    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      ed.setPrefs({ rightWidth: clampRight(rightW + (e.key === 'ArrowLeft' ? 16 : -16)) });
-                    }
-                  }}
-                />
-              )}
-              <div className="rs-panel__head">
-                <span className="rs-caps">Inspector</span>
-                <span className="rs-panel__spacer" />
-                {cls === 'desktop' && <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={toggleInspector} aria-label="Close the inspector" title="Close the inspector (the inspector button in the top bar brings it back)"><Icon name="close" size={14} /></button>}
-              </div>
-              <Inspector />
-            </aside>
-          </TabletDrawer>
-        )}
+        {cls === 'desktop' ? <PanelColumn side="right" /> : <TabletDrawer side="right" title="Inspector"><TabletInspector /></TabletDrawer>}
       </div>
       )}
       {cls !== 'phone' && (mode === 'edit' || scanStage === 2) && (isGame ? <GameBar /> : <Transport />)}
+      {cls === 'desktop' && <PopoutHost />}
       <AddMenu />
       <NodeContextMenu />
       <DialogHost />

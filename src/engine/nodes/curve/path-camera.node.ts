@@ -25,11 +25,10 @@ export default defineNode({
   guide: {
     does: 'A virtual camera that travels along a Path. Wire its Camera output into a 3D Object, and that object is seen from the moving camera.',
     steps: [
-      'Wire a Path into Path (a 3D Path with Circle gives a camera that orbits).',
+      'Wire a Path into Path (a 3D Path with Circle gives a camera that orbits). Laps is how many times it goes round per loop; Height lifts the camera above the path.',
       'Wire the Camera output into the Camera socket of each 3D Object you want to see from it.',
       'Choose where it looks: ahead along the path, or at a point (set Look at to the middle of your objects).',
       'To keep the camera on a moving object, wire the same Motion that moves it into Look at, or press "Point the camera at this" on the object.',
-      'Laps is how many times it goes round per loop; Height lifts the camera above the path.',
     ],
     seeAlso: ['path-3d', 'follow-path', 'camera'],
   },

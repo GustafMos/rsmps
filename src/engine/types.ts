@@ -15,7 +15,7 @@ import type { WaveParams } from './lib/water';
 /* Sockets and values                                                       */
 /* ----------------------------------------------------------------------- */
 
-export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'blocks' | 'crowd' | 'ragdoll' | 'path' | 'sky';
+export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'blocks' | 'crowd' | 'ragdoll' | 'path' | 'sky' | 'animal';
 
 /**
  * A GPU image. RGBA8, sRGB-encoded, PREMULTIPLIED alpha, row 0 = top.
@@ -110,6 +110,30 @@ export interface BodyPerson {
 export interface BodyValue {
   kind: 'body';
   people: BodyPerson[];
+}
+
+/**
+ * One animal's pose, as the Animal Pose node found it in one frame. 17 points in AP-10K order (0 left eye, 1 right eye, 2 nose, 3 neck,
+ * 4 tail root, 5 left shoulder, 6 left elbow, 7 left front paw, 8 right shoulder, 9 right elbow, 10 right front paw, 11 left hip,
+ * 12 left knee, 13 left back paw, 14 right hip, 15 right knee, 16 right back paw; "left" is the ANIMAL's left).
+ */
+export interface AnimalOne {
+  /** The points in the picture, normalised 0..1 (x right, y DOWN). Length 17. */
+  points: [number, number][];
+  /** How sure the finder is of each point, 0..1. Length 17. */
+  scores: number[];
+  /** The animal's box, normalised: [x0, y0, x1, y1]. */
+  box: [number, number, number, number];
+  /** Overall confidence that this is an animal, 0..1. */
+  score: number;
+  /** Picture width / height, so angles can be measured true (the points are normalised on both axes). */
+  aspect: number;
+}
+
+/** Animal poses found in one frame (empty when no animal is found). */
+export interface AnimalValue {
+  kind: 'animal';
+  animals: AnimalOne[];
 }
 
 /**
@@ -529,6 +553,8 @@ export interface TerrainValue {
   texture: GPUTexture;
   /** Texels per side (width = height). */
   size: number;
+  /** Set only by Terrain 3D's Land output: where (and how tall) it draws exactly these heights, so a Walker can stand on what is drawn. */
+  place?: { width: number; height: number; moveX: number; moveY: number; moveZ: number };
 }
 
 /** Audio and MIDI values live in the stream domain; see src/engine/audio/types.ts. */
@@ -584,6 +610,7 @@ export interface SocketValueMap {
   ragdoll: RagdollValue;
   path: PathValue;
   sky: SkyValue;
+  animal: AnimalValue;
 }
 export type Value = SocketValueMap[SocketType];
 
@@ -1188,9 +1215,10 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
    * For temporal nodes (echo, retime, loop cross-fade) and run-once analysis on a fixed frame.
    * `wire` picks one wire of a `multi` input (0 = the first, in wire order; default 0): a lazy multi input is how an editing
    * node evaluates only the sources it actually shows. The result is only valid during this render call.
+   * `duration` / `loop`: what everything upstream sees as the project length and loop setting (`time.duration`, `time.phase`, `time.loop`), for a node that gives its input a loop of its own (Repeat). Default: the project's own.
    * `fractional`: keep sub-frame time (for motion blur); default rounds to the nearest frame. Upstream nodes still see a whole `time.frame`, but `time.seconds` and `time.phase` are fractional, so animation moves smoothly between frames.
    */
-  pull<K extends keyof I>(input: K, at?: { seconds?: number; wire?: number; proxy?: number; fractional?: boolean }): Promise<SocketValueMap[I[K]['type']] | null>;
+  pull<K extends keyof I>(input: K, at?: { seconds?: number; wire?: number; proxy?: number; fractional?: boolean; duration?: number; loop?: boolean }): Promise<SocketValueMap[I[K]['type']] | null>;
   /**
    * The project canvas (width, height, unit) as it is at an absolute proxy factor (1 = full resolution), using the engine's own rounding.
    * With `pull(input, { proxy })`: `proxy` evaluates the input as if the whole evaluation ran at that factor (sources decode that small, lengths
@@ -1677,6 +1705,8 @@ export interface GraphDoc {
   media?: MediaOrg;
   /** MIDI learn: controls bound to parameters (see lib/midi-map.ts). Carried through load and save; the engine never reads it. */
   midiMap?: import('./lib/midi-map').MidiMap;
+  /** Number settings shown as faders on the viewer (lib/viewer-faders.ts). A shortcut to a setting; the engine never reads it. */
+  faders?: import('./lib/viewer-faders').ViewerFader[];
   /** Present only for games: the file opens as a game tab with a Play button. Absent = an ordinary project. */
   kind?: 'game';
 }

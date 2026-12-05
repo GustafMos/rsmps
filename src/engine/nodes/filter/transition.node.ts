@@ -14,6 +14,19 @@ export default defineNode({
     map: { type: 'image', label: 'Map (optional)' },
   },
   outputs: { image: { type: 'image', label: 'Image' } },
+  guide: {
+    does: 'Fades or morphs from picture A to picture B. Move Progress to change how far it has gone.',
+    steps: [
+      'Wire the first picture into A and the second into B.',
+      'Pick a Style, for example Crossfade for a plain fade.',
+      'Press Fader on the viewer, then drag the fader along the bottom of the viewer to fade while you watch or stream.',
+    ],
+    needs: [
+      { input: 'a', hint: 'Wire the picture you fade from into A.' },
+      { input: 'b', hint: 'Wire the picture you fade to into B.' },
+    ],
+    seeAlso: ['switch'],
+  },
   maskable: true,
   params: {
     ...transitionParams,

@@ -4,6 +4,7 @@
  */
 import { pathPointAt, pathTangentAt } from './path';
 import type { PathValue, Vec3 } from '../types';
+import { fract } from './num';
 
 export interface CopyOptions {
   count: number;
@@ -19,7 +20,6 @@ export interface CopyOptions {
 
 export const MAX_COPIES = 300;
 
-const fract = (x: number) => x - Math.floor(x);
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (a: Vec3): Vec3 => {
   const l = Math.hypot(a[0], a[1], a[2]);

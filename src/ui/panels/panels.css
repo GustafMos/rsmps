@@ -1,0 +1,42 @@
+/* ---- side panels: the columns they stack in, the line between them, the shared header, the pop-out window ---- */
+.rs-col { position: relative; display: flex; flex-direction: column; flex: none; min-height: 0; min-width: 0; background: var(--bg-1); }
+.rs-col.rs-left { z-index: 1; border-right: 1px solid var(--line-strong); }
+.rs-col.rs-right { border-left: 1px solid var(--line-strong); }
+.rs-col > .rs-left__grip, .rs-col > .rs-right__grip { z-index: 4; }
+.rs-col > .rs-left__grip:focus-visible, .rs-col > .rs-right__grip:focus-visible { outline: none; background: var(--accent-lo); box-shadow: inset 0 0 0 1px var(--accent-hi); }
+
+.rs-pnl__item { flex: 1 1 0; min-height: 96px; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+.rs-pnl { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; background: var(--bg-1); }
+.rs-pnl > .rs-side { flex: 1; height: auto; min-height: 0; }
+.rs-pnl > .rs-insp { flex: 1; height: auto; }
+.rs-pnl__outputs { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.rs-side.is-drop { box-shadow: inset 0 0 0 2px var(--accent-hi); }
+
+.rs-pnl__divider { flex: none; height: 6px; position: relative; cursor: row-resize; touch-action: none; background: var(--bg-2); border-top: 1px solid var(--line-strong); border-bottom: 1px solid var(--line-strong); transition: background var(--anim) ease-out; }
+.rs-pnl__divider::after { content: ''; position: absolute; left: 50%; top: 1px; width: 32px; height: 2px; margin-left: -16px; background: var(--bg-5); }
+.rs-pnl__divider:hover, .rs-pnl__divider:active { background: var(--accent-lo); }
+.rs-pnl__divider:hover::after, .rs-pnl__divider:active::after { background: var(--accent-hi); }
+.rs-pnl__divider:focus-visible { outline: none; background: var(--accent-lo); box-shadow: inset 0 0 0 1px var(--accent-hi); }
+@media (pointer: coarse) { .rs-pnl__divider { height: 14px; } .rs-pnl__divider::after { top: 5px; width: 48px; height: 3px; margin-left: -24px; } }
+
+/* the one header every side panel has: it matches the Viewer and Node graph headers */
+.rs-pnl__head .rs-caps { flex: none; white-space: nowrap; }
+.rs-pnl__head .rs-side__count { margin-right: var(--s-1); }
+.rs-pnl__head .rs-btn--icon { color: var(--text-dim); }
+.rs-pnl__head .rs-btn--icon:hover:not(:disabled) { color: var(--text); }
+.rs-pnl__head--plain { border-top: 0; }
+
+.rs-side__bar { flex: none; padding: var(--s-1) var(--s-2); border-bottom: 1px solid var(--line); }
+.rs-side__exportall { width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); }
+
+/* tablet: the inspector drawer with the outputs list stacked below it */
+.rs-right--tablet { display: flex; flex-direction: column; }
+.rs-right__insp { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.rs-right__insp > .rs-insp { flex: 1; height: auto; }
+
+/* a panel in its own window */
+.rs-popout { display: flex; flex-direction: column; height: 100%; background: var(--bg-1); color: var(--text); }
+.rs-popout__head { flex: none; }
+.rs-popout__back { height: 22px; padding: 0 var(--s-2); font-size: var(--fs-xs); display: inline-flex; align-items: center; gap: var(--s-1); }
+.rs-popout__body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.rs-popout__body > .rs-pnl { flex: 1; }
