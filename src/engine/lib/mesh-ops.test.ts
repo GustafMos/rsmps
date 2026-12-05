@@ -98,6 +98,20 @@ describe('nodes', () => {
     const r = (await lumpy.render!(ctx({ amount: 0, size: 0.3, seed: 1, loops: 0, detail: 2 }, src))) as { model: { parts: { mesh: ParsedModel }[] } };
     expect(Array.from(r.model.parts[0].mesh.positions)).toEqual(Array.from(src.parts[0].mesh.positions));
   });
+  it('lumpy and smooth keep normals pointing out of the shape (engine winding)', () => {
+    const outward = (m: ParsedModel) => {
+      let bad = 0;
+      for (let i = 0; i < m.positions.length; i += 3) {
+        const r = Math.hypot(m.positions[i], m.positions[i + 2]) || 1;
+        const ox = m.positions[i] - (m.positions[i] / r) * 0.68, oy = m.positions[i + 1], oz = m.positions[i + 2] - (m.positions[i + 2] / r) * 0.68;
+        if (ox * m.normals[i] + oy * m.normals[i + 1] + oz * m.normals[i + 2] < 0) bad++;
+      }
+      return bad;
+    };
+    expect(outward(torus())).toBe(0);
+    expect(outward(lumpModel(torus(), { amount: 0.04, size: 0.3, seed: 1, octaves: 3, theta: 0 }))).toBe(0);
+    expect(outward(subdivideModel(torus(), 1).model)).toBe(0);
+  });
   it('say what is missing', () => {
     expect(smooth.summary!({ levels: 1, shading: 'smooth' }, new Set())).toBe('Wire a 3D Model in');
     expect(lumpy.summary!({ amount: 0.12, size: 0.3, seed: 1, loops: 0, detail: 2 }, new Set(['model']))).toBe('Lumpy');

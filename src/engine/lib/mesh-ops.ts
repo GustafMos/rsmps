@@ -56,6 +56,13 @@ export function weldedNormals(indices: ArrayLike<number>, wid: ArrayLike<number>
   return out;
 }
 
+/** Outward normals for engine meshes: the engine's front faces wind opposite to the right-hand rule (see primitive-mesh), so the plain cross product points INTO the shape. */
+function outwardNormals(indices: ArrayLike<number>, wid: ArrayLike<number>, wpos: ArrayLike<number>, count: number): Float32Array {
+  const n = weldedNormals(indices, wid, wpos, count);
+  for (let i = 0; i < n.length; i++) n[i] = -n[i];
+  return n;
+}
+
 function boundsOf(p: Float32Array): ParsedModel['bounds'] {
   const min: [number, number, number] = [Infinity, Infinity, Infinity];
   const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
@@ -225,7 +232,7 @@ export function subdivideModel(m: ParsedModel, steps: number, maxTriangles = MAX
   let done = 0;
   while (done < steps && triCount(L) * 4 <= maxTriangles) { L = loopStep(L); done++; }
   const { indices, groups } = packed(L.groups);
-  const wn = weldedNormals(indices, L.wid, L.wpos, L.wcount);
+  const wn = outwardNormals(indices, L.wid, L.wpos, L.wcount);
   const normals = new Float32Array(L.pos.length);
   for (let i = 0; i < L.wid.length; i++) for (let k = 0; k < 3; k++) normals[i * 3 + k] = wn[L.wid[i] * 3 + k];
   const model = rebuilt(m, { positions: L.pos, normals, uvs: L.uv, colors: L.col, indices, groups }, []);
@@ -307,7 +314,7 @@ function lumpBase(m: ParsedModel): LumpBase {
     const bb = m.bounds;
     b = {
       w,
-      normals: weldedNormals(m.indices, w.ids, w.pos, w.count),
+      normals: outwardNormals(m.indices, w.ids, w.pos, w.count),
       centre: [0, 1, 2].map((k) => (bb.min[k] + bb.max[k]) / 2),
       diag: Math.hypot(bb.max[0] - bb.min[0], bb.max[1] - bb.min[1], bb.max[2] - bb.min[2]) || 1,
     };
@@ -332,7 +339,7 @@ export function lumpModel(m: ParsedModel, o: LumpOptions): ParsedModel {
     const d = reach * n;
     for (let k = 0; k < 3; k++) moved[i * 3 + k] = w.pos[i * 3 + k] + normals[i * 3 + k] * d;
   }
-  const wn = weldedNormals(m.indices, w.ids, moved, w.count);
+  const wn = outwardNormals(m.indices, w.ids, moved, w.count);
   const positions = new Float32Array(m.positions.length);
   const nrm = new Float32Array(m.positions.length);
   for (let i = 0; i < w.ids.length; i++) {
