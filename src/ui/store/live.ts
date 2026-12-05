@@ -10,6 +10,7 @@ import { StreamController } from './stream';
 import { RecorderController } from './recorder';
 import { StopMotionController } from './stopMotion';
 import { WorldArVideoController } from './worldArVideo';
+import { addFader, hasFader, removeFader, removeFaderOf } from '../../engine/lib/viewer-faders';
 import { REACT_FEATURES, reactPatch, reactionOf, soundSources, stopReacting, type ReactFeature, type SoundSource } from './react';
 
 export interface LiveUi {
@@ -63,6 +64,19 @@ export class Live {
 
   stopReacting(node: string, param: string): void {
     this.ed.editLevel((g) => stopReacting(g, this.io.registry, node, param));
+  }
+
+  /** Show a number setting as a fader on the viewer (or take it off again). One undo step. */
+  showFader(node: string, param: string, on = true): void {
+    this.ed.edit((g) => (on ? addFader(g, node, param) : removeFaderOf(g, node, param)));
+  }
+
+  removeFader(id: string): void {
+    this.ed.edit((g) => removeFader(g, id));
+  }
+
+  hasFader(node: string, param: string): boolean {
+    return hasFader(this.ed.state.graph, node, param);
   }
 
   isReacting(node: string, param: string): boolean {
