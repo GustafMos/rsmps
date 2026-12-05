@@ -229,6 +229,9 @@ export interface StreamHost {
   getRunOn(): boolean;
   setRunOn(on: boolean): void;
   play(): void;
+  /** The program feed: the Output drawn into a canvas of its own, so the stream never shows what the viewer previews. */
+  setProgramFeed(on: boolean): void;
+  programCanvas(): HTMLCanvasElement | null;
 }
 
 export const browserStreamEnv: StreamEnv = {
@@ -362,7 +365,9 @@ export class StreamController {
     };
     this.store.set(() => ({ ...IDLE, phase: 'starting' }));
     const type = recorderType((t) => this.env.isTypeSupported(t));
-    const canvas = this.env.findCanvas();
+    this.host?.setProgramFeed(true);
+    const source = (): HTMLCanvasElement | null => this.host?.programCanvas() ?? this.env.findCanvas();
+    const canvas = source();
     if (!type) return fail('This version of the app cannot record its output for streaming.');
     if (!canvas) return fail('There is no picture to stream yet: open a project with an Output first.');
     const stage = this.env.createStage(q.width, q.height);
@@ -372,7 +377,7 @@ export class StreamController {
     stage.draw();
     this.stops.push(
       this.env.every(1000 / q.fps, () => {
-        stage.attach(this.env.findCanvas() ?? canvas); // the viewer may get a new canvas (layout change): follow it
+        stage.attach(source() ?? canvas);
         stage.draw();
       }),
       () => stage.dispose(),
@@ -517,6 +522,7 @@ export class StreamController {
     this.mix = null;
     if (this.runOnBefore !== null) this.host?.setRunOn(this.runOnBefore);
     this.runOnBefore = null;
+    this.host?.setProgramFeed(false);
     this.rec = null;
     this.queue.length = 0;
     this.queued = 0;

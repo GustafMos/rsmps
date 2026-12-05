@@ -14,6 +14,7 @@ import { inSdfScene } from '../../engine/sdf-scene-group';
 import { planTap, sdfPictureScene } from '../lib/sdf-view';
 import { loadSdfView, pickShapeAt } from './sdfView';
 import { useApp, useEd, usePlayer } from '../store/context';
+import { resolveActiveOutput } from '../store/editor';
 import { safetyStore } from '../safety';
 import { getLive } from '../store/live';
 import { recordLabel, recorderForViewer, recorderSettings } from '../store/recorder';
@@ -46,6 +47,8 @@ export function Viewer() {
   const { io, ed, graphCtl } = useApp();
   const live = getLive({ io, ed });
   const outOpen = useSelector(live.output.store, (s) => s.open);
+  const onAir = useSelector(live.stream.store, (s) => s.phase !== 'idle');
+  const programId = useEd((s) => resolveActiveOutput(s, io.registry));
   const box = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const backing = useRef<HTMLDivElement>(null); // transparency checker: screen-space, so its squares keep one on-screen size at any zoom
@@ -390,6 +393,14 @@ export function Viewer() {
           <>
             <span className="rs-viewer__dot" style={{ background: catColor }} />
             <span className="rs-viewer__name">{nodeTitle}</span>
+            {onAir && (
+              <span
+                className="rs-viewer__onair"
+                title={viewedNode?.id === programId ? 'The stream shows this picture.' : 'The stream sends the Output. What you see here is your private preview: it is not on air.'}
+              >
+                ON AIR{viewedNode?.id === programId ? '' : ': Output'}
+              </span>
+            )}
             {imageSize && <span className="rs-num">{imageSize.width}×{imageSize.height}</span>}
             <span className="rs-num" title="Measured frames per second">{playing ? `${fps} fps` : 'paused'}</span>
             <span

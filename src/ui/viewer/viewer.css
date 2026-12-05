@@ -232,3 +232,5 @@
   .rs-scl__bar .rs-btn { height: var(--touch, 44px); min-width: var(--touch, 44px); padding: 0 var(--s-3); }
   .rs-scl__brush { height: var(--touch, 44px); }
 }
+
+.rs-viewer__onair { font-size: var(--fs-xs); font-weight: 700; padding: 1px var(--s-2); border-radius: 999px; background: #e5484d; color: #fff; white-space: nowrap; }

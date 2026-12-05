@@ -96,6 +96,8 @@ type Shown = { texture: GPUTexture; width: number; height: number };
 const CACHE_BYTES = 256 * 1024 * 1024;
 /** Out-of-memory errors tolerated per frame before the error is shown. */
 const OOM_RETRIES = 3;
+/** Longest side of the program feed (the stream), in pixels. */
+const PROGRAM_MAX_SIDE = 1920;
 const FPS_RING = 256;
 /** Frames kept waiting for the RAM cache while playing (each holds one texture of the viewed size). */
 const CAPTURE_QUEUE = 4;
@@ -226,6 +228,15 @@ export class PlayerImpl implements Player {
   private notifyQueued = false;
   private audioGraph: GraphDoc | null = null;
   private snapshotPresenter: OffscreenPresenter | null = null;
+
+  /** Program feed (what a stream or the Output window sends): the Output rendered into a canvas of its own, whatever the viewer shows. */
+  private programOn = false;
+  private programCanvas_: HTMLCanvasElement | null = null;
+  private programCtx: GPUCanvasContext | null = null;
+  private programDirty = true;
+  private programLive = false;
+  private programTimer: ReturnType<typeof setInterval> | null = null;
+  private programDone: { graph: GraphDoc; frame: number; version: number; item: number; node: string } | null = null;
 
   constructor(private deps: PlayerDeps) {
     this.gpu = deps.gpu;
@@ -651,6 +662,147 @@ export class PlayerImpl implements Player {
     }
   }
 
+  setProgramFeed(on: boolean): void {
+    if (on === this.programOn || this.disposed) return;
+    this.programOn = on;
+    this.programDirty = true;
+    this.programDone = null;
+    if (on) {
+      const canvas = document.createElement('canvas');
+      // Not part of the page layout, but in the document so the browser keeps presenting (and capturing) it.
+      canvas.setAttribute('aria-hidden', 'true');
+      canvas.style.cssText = 'position:fixed;left:-99999px;top:0;width:16px;height:16px;opacity:0;pointer-events:none';
+      document.body.appendChild(canvas);
+      const ctx = canvas.getContext('webgpu') as unknown as GPUCanvasContext | null;
+      if (ctx) {
+        ctx.configure({ device: this.gpu.device, format: navigator.gpu.getPreferredCanvasFormat(), alphaMode: 'premultiplied', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+      }
+      this.programCanvas_ = canvas;
+      this.programCtx = ctx;
+      if (this.view) this.updateProgramLive(this.view);
+      this.kick();
+    } else {
+      this.stopProgram();
+    }
+  }
+
+  programCanvas(): HTMLCanvasElement | null {
+    return this.programOn ? this.programCanvas_ : null;
+  }
+
+  private stopProgram(): void {
+    this.programOn = false;
+    if (this.programTimer) clearInterval(this.programTimer);
+    this.programTimer = null;
+    this.programLive = false;
+    try {
+      this.programCtx?.unconfigure();
+    } catch {
+      /* ignore */
+    }
+    this.programCtx = null;
+    this.programCanvas_?.remove();
+    this.programCanvas_ = null;
+    this.programDone = null;
+  }
+
+  /** The node the program feed shows: the active Output, or (no Output in the project) what the viewer shows. */
+  private programNodeId(view: View): string | null {
+    const a = view.activeOutput;
+    if (a && view.graph.nodes.some((n) => n.id === a && this.deps.registry.get(n.type)?.category === 'output')) return a;
+    return view.node;
+  }
+
+  /** Keep rendering the program feed at the project fps while a live picture (camera) feeds it and nothing is playing. */
+  private updateProgramLive(view: View): void {
+    const id = this.programNodeId(view);
+    this.programLive = this.programOn && feedsFromLive(view.graph, id, this.liveIds);
+    if (this.programTimer && (!this.programLive || this.liveFps !== view.graph.project.fps)) {
+      clearInterval(this.programTimer);
+      this.programTimer = null;
+    }
+    if (this.programLive && !this.programTimer) {
+      const fps = view.graph.project.fps;
+      this.liveFps = this.liveFps || fps;
+      this.programTimer = setInterval(() => {
+        if (this.playing || this.disposed) return;
+        this.programDirty = true;
+        this.kick();
+      }, Math.max(16, 1000 / fps));
+    }
+  }
+
+  private presentProgram(img: Shown): void {
+    const canvas = this.programCanvas_;
+    const ctx = this.programCtx;
+    if (!canvas || !ctx) return;
+    try {
+      if (canvas.width !== img.width || canvas.height !== img.height) {
+        canvas.width = img.width;
+        canvas.height = img.height;
+      }
+      this.gpu.blit(img, ctx.getCurrentTexture(), true);
+    } catch {
+      /* the program canvas is lost: the next frame tries again */
+    }
+  }
+
+  /**
+   * Render the Output into the program canvas. When the viewer already shows the Output at full size, `show` copies that picture and
+   * this does nothing. Otherwise the Output is evaluated here (the engine reuses every node it shares with the viewed branch), at most
+   * 1920 px on the long side.
+   */
+  private async runProgram(): Promise<void> {
+    const view = this.view;
+    if (!this.programOn || !view || !this.programCtx || this.disposed || this.lostMessage) return;
+    if (this.deps.router.exporting || this.holds > 0) return;
+    const id = this.programNodeId(view);
+    if (!id) return;
+    const graph = this.graphOf(view);
+    const version = this.deps.library.version;
+    const live = this.programLive || this.liveSignals();
+    const d = this.programDone;
+    if (!live && !this.programDirty && d && d.graph === graph && d.frame === this.frame && d.version === version && d.item === view.item && d.node === id) return;
+    this.programDirty = false;
+    const frame = this.frame;
+    const spec = this.frameSpecFor(view, id);
+    const full = spec.conform?.size ?? spec.canvas ?? { width: graph.project.width, height: graph.project.height };
+    const proxy = spec.pixelSize ? 1 / spec.pixelSize : Math.min(1, PROGRAM_MAX_SIDE / Math.max(1, full.width, full.height));
+    let res: EvalResult | null = null;
+    try {
+      res = await this.deps.gate.evaluateHeld({
+        graph: this.stampShoot(live && this.liveIds.size ? stampLive(graph, this.liveIds, ++this.liveTick) : graph),
+        node: id,
+        seconds: frame / graph.project.fps,
+        item: view.item,
+        itemCount: view.itemCount,
+        proxy,
+        canvas: spec.canvas,
+        quality: 'preview',
+      });
+      const v = res.value;
+      if (!isTextured(v) || !this.programOn) return;
+      const image: Shown = this.gpu.scoped(() => {
+        let out: ImageValue | MaskValue = v;
+        const cf = spec.conform;
+        if (cf) out = conformImage(this.gpu, v, scaleSize(cf.size, proxy), cf.mode, cf.anchor);
+        if (spec.pixelSize) out = enlargeNearest(this.gpu, out, spec.pixelSize);
+        this.gpu.retain(out.texture);
+        return { texture: out.texture, width: out.width, height: out.height };
+      });
+      try {
+        this.presentProgram(image);
+      } finally {
+        this.gpu.release(image.texture);
+      }
+      if (this.view && this.graphOf(this.view) === graph) this.programDone = { graph, frame, version, item: view.item, node: id };
+    } catch {
+      /* the Output could not be drawn this time: the viewer reports errors for what it shows */
+    } finally {
+      if (res) this.deps.gate.drop(res);
+    }
+  }
+
   setVolume(volume: number): void {
     this.deps.audio.setVolume(Math.min(1, Math.max(0, volume)));
   }
@@ -675,6 +827,7 @@ export class PlayerImpl implements Player {
     this.cache.clear();
     this.dropCapture();
     this.setShown(null);
+    this.stopProgram();
     this.freeRestoreTexture();
     this.listeners.clear();
     this.deps.audio.stop();
@@ -693,9 +846,9 @@ export class PlayerImpl implements Player {
    * Frame to render the viewed node in. An Output node uses its own frame and conforms to it; any other node
    * uses the frame of the active output (no conform) so previews match what that output will export.
    */
-  private frameSpecFor(view: View): FrameSpec {
+  private frameSpecFor(view: View, nodeId: string | null = view.node): FrameSpec {
     const nodes = view.graph.nodes;
-    const viewed = nodes.find((n) => n.id === view.node);
+    const viewed = nodes.find((n) => n.id === nodeId);
     const isOutput = !!viewed && this.deps.registry.get(viewed.type)?.category === 'output';
     const source = isOutput ? viewed : view.activeOutput ? nodes.find((n) => n.id === view.activeOutput && this.deps.registry.get(n.type)?.category === 'output') : undefined;
     if (!source) return {};
@@ -892,6 +1045,7 @@ export class PlayerImpl implements Player {
         this.kick();
       }, Math.max(16, 1000 / fps));
     }
+    if (this.programOn) this.updateProgramLive(view);
   }
 
   private holds = 0;
@@ -1130,6 +1284,7 @@ export class PlayerImpl implements Player {
         let job = this.nextJob();
         if (!job) {
           await this.runTaps(); // nothing more to show: now the picture taps (their sound follows this frame)
+          await this.runProgram(); // and the program feed (the Output), which the viewer does not have to be showing
           job = this.nextJob();
         }
         if (!job) break;
@@ -1308,6 +1463,11 @@ export class PlayerImpl implements Player {
       this.updateCeiling();
     }
     if (!this.present(image)) return;
+    if (this.programOn && sizeProxy >= 0.999 && !job.final && this.view && job.node === this.programNodeId(this.view) && !job.port && !this.programLive && !this.liveSignals()) {
+      // the viewer shows the Output at full size: the program feed is the same picture
+      this.presentProgram(image);
+      this.programDone = { graph: job.graph, frame: job.frame, version: this.deps.library.version, item: job.item, node: job.node };
+    }
     this.setShown(image);
     this.shownKey = job.key;
     this.shownFrame = job.frame;
