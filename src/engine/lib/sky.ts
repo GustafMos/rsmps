@@ -277,8 +277,8 @@ const textures = new WeakMap<GPUDevice, Map<string, GPUTexture>>();
 
 /**
  * The GPU side: an rgba16float texture with the whole mip chain, uploaded once per device and key. These textures are not pooled
- * (a sky value may live in the engine's cache for a long time), so a few skies at most are kept (least recently used out first)
- * and an evicted one is destroyed once the work already submitted has finished. Created through the Gpu so it is counted in gpu.stats().
+ * (a sky value may live in the engine's cache for a long time), so they are never destroyed by us; a few skies at most are kept
+ * (least recently used out first). Created through the Gpu so it is counted in gpu.stats().
  */
 export function skyTexture(gpu: NodeGpu, d: SkyData): GPUTexture {
   const device = gpu.device;
@@ -305,9 +305,7 @@ export function skyTexture(gpu: NodeGpu, d: SkyData): GPUTexture {
   byKey.set(d.key, tex);
   while (byKey.size > 12) {
     const oldKey = byKey.keys().next().value as string;
-    const old = byKey.get(oldKey)!;
-    byKey.delete(oldKey);
-    void device.queue.onSubmittedWorkDone().then(() => gpu.destroyTexture(old), () => gpu.destroyTexture(old));
+    byKey.delete(oldKey); // not destroyed: a sky value in the engine's cache may still use it; the browser frees it once unreferenced
   }
   return tex;
 }

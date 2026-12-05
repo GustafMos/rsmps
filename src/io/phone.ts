@@ -316,10 +316,7 @@ export class PhoneLink implements PhoneApi, PhoneProvider {
     if (state === 'disconnected' && !s.detail.startsWith('The computer') && s.detail === 'Video connected') s.detail = 'The phone disconnected. Open the link on it again.';
     if (state === 'expired' || state === 'disconnected') this.teardown(s, state === 'expired');
     this.emit(s);
-    if (state === 'expired') {
-      if (this.sessions.get(s.token) === s) this.sessions.delete(s.token); // torn down above: nothing reads it again
-      this.stopIfIdle();
-    }
+    if (state === 'expired') this.stopIfIdle();
   }
 
   private emit(s: Session): void {
