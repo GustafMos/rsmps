@@ -40,7 +40,7 @@ describe('editor: SDF placement rule', () => {
     // the menu lists only the SDF Scene of the category
     const sdfDefs = registry.list().filter((d) => d.category === 'sdf' && !d.hidden);
     expect(sdfDefs.filter((d) => !isSdfOnlyDef(d)).map((d) => d.id)).toEqual(['sdf-scene']);
-    expect(sdfDefs.filter((d) => isSdfOnlyDef(d)).map((d) => d.id).sort()).toEqual(['sdf-combine', 'sdf-modify', 'sdf-shape', 'sdf-transform']);
+    expect(sdfDefs.filter((d) => isSdfOnlyDef(d)).map((d) => d.id).sort()).toEqual(['sdf-combine', 'sdf-shape', 'sdf-transform']);
   });
 
   it('a new SDF Scene is pre-filled with one sphere wired to the scene output, and opens nothing', () => {

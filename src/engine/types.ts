@@ -15,7 +15,7 @@ import type { WaveParams } from './lib/water';
 /* Sockets and values                                                       */
 /* ----------------------------------------------------------------------- */
 
-export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'blocks' | 'crowd';
+export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'blocks' | 'crowd' | 'ragdoll';
 
 /**
  * A GPU image. RGBA8, sRGB-encoded, PREMULTIPLIED alpha, row 0 = top.
@@ -65,8 +65,14 @@ export interface Region {
    * Optional landmarks in normalised frame coordinates. Detect Faces fills five, always in this order:
    * 0 = eye on the image's left, 1 = eye on the image's right, 2 = nose tip, 3 = mouth corner on the image's left,
    * 4 = mouth corner on the image's right. Nodes that move or copy regions must carry them along.
+   * Animal Pose fills seventeen (the AP-10K order): 0 left eye, 1 right eye, 2 nose, 3 neck, 4 root of tail, 5 left shoulder,
+   * 6 left elbow, 7 left front paw, 8 right shoulder, 9 right elbow, 10 right front paw, 11 left hip, 12 left knee, 13 left back paw,
+   * 14 right hip, 15 right knee, 16 right back paw ("left" is the ANIMAL's left). See ANIMAL_POINTS in src/engine/lib/animal-pose.ts.
+   * Points are always all there; a point the model is unsure of is still a best guess (see `pointScores`).
    */
   points?: [number, number][];
+  /** Optional, one per point of `points` (Animal Pose): how sure the model is of that point, 0..1. Nodes that copy regions may drop it. */
+  pointScores?: number[];
 }
 
 /** Detected regions of the current frame. Turn them into a mask to drive any maskable effect. */
@@ -144,6 +150,26 @@ export interface ModelPart {
   shading?: 'smooth' | 'flat' | 'unlit';
   /** Optional colour multiply (straight sRGB rgba) and mode, matching the source node's Color param. */
   tint?: { mode: 'model' | 'tint' | 'override'; color: [number, number, number, number] };
+  /**
+   * Optional body info of a posed 3D Character, for nodes that dress or drape it (Cape, Cloth). Everything is in SCENE units, after the
+   * part's own `matrix`, for the pose of this frame; set only when the 3D Character's 3D Model output is wanted.
+   */
+  body?: ModelBody;
+}
+
+/** The shape of a posed character's body (see `ModelPart.body`). "Left" and "right" are the character's own. */
+export interface ModelBody {
+  /** One capsule (a segment `a` to `b` swollen by `radius`) per bone piece: hips, spine, chest, neck, head, arms, hands, legs, feet. */
+  capsules: { a: Vec3; b: Vec3; radius: number }[];
+  /** Base of the neck, the shoulder joints and the hips. */
+  neck: Vec3;
+  leftShoulder: Vec3;
+  rightShoulder: Vec3;
+  hips: Vec3;
+  /** Unit vector: the way the chest faces. */
+  front: Vec3;
+  /** Neck to the soles of the feet, the same in every pose (a character's size). */
+  height: number;
 }
 
 /** A 3D Model wire: one or more meshes travelling as real 3D (not a picture, not a math Solid). Empty `parts` = nothing. */
@@ -202,6 +228,39 @@ export interface CrowdValue {
   k: number[];
   id: number[];
   key: string;
+}
+
+/** The parts of a body a ragdoll can be hit on. "left" and "right" are the CHARACTER's own sides. */
+export type RagdollPart =
+  | 'head' | 'chest' | 'belly' | 'hips'
+  | 'leftShoulder' | 'rightShoulder' | 'leftArm' | 'rightArm' | 'leftHand' | 'rightHand'
+  | 'leftLeg' | 'rightLeg' | 'leftKnee' | 'rightKnee' | 'leftFoot' | 'rightFoot';
+
+/**
+ * What a Ragdoll node tells a 3D Character: when it goes limp and how it is knocked. A character that has one wired is not
+ * influenced at all before `startAt`; from then on a physics ragdoll built from its own bones takes over (lib/ragdoll/).
+ */
+export interface RagdollValue {
+  kind: 'ragdoll';
+  /** Project seconds at which the character goes limp (Infinity = not yet / never). Before it the value has no influence. */
+  startAt: number;
+  /** True when `startAt` was found by the Start now input going above 0 (informational). */
+  startNow: boolean;
+  /**
+   * An optional knock at the start. `dir` is the direction the body part is pushed, in the CHARACTER's own frame:
+   * +x = the character's left side, +y = up, +z = the way the character faces. [0, 0, -1] pushes it backward.
+   * `strength` is the speed change in scene units per second (6 = a hard shove, 20 = a bullet-like knock).
+   */
+  hit: null | { part: RagdollPart; dir: [number, number, number]; strength: number };
+  /** 0 = joints resist and spring back toward the start pose, 1 = fully limp. */
+  floppy: number;
+  /** 'feet' = the floor is where the standing character's feet are (or the wired camera's ground); 'custom' = floorHeight; 'off' = none. */
+  floor: 'feet' | 'custom' | 'off';
+  floorHeight: number;
+  /** Scene units per second squared. */
+  gravity: number;
+  bounce: number;
+  friction: number;
 }
 
 /** A virtual camera for 3D generator nodes. Each 3D object can take its own camera. */
@@ -441,6 +500,7 @@ export interface SocketValueMap {
   track: TrackValue;
   blocks: BlocksValue;
   crowd: CrowdValue;
+  ragdoll: RagdollValue;
 }
 export type Value = SocketValueMap[SocketType];
 
@@ -494,10 +554,14 @@ export type ParamUnit = 'px' | 'norm' | 'deg' | '%' | 's' | 'hz' | 'db' | 'st' |
 
 interface ParamBase {
   label?: string;
+  /** Shown only when the node's Advanced settings box is ticked. Presentation only. */
+  advanced?: boolean;
   /** Collapsible inspector section. */
   group?: string;
   /** Hide the control unless this returns true. */
   visibleIf?: (params: Record<string, unknown>) => boolean;
+  /** Hide the control while this input has a wire (a setting that stands in for what the wire would bring, e.g. the Cloth's "Shape underneath"). Presentation only. */
+  hideWhenWired?: string;
   hint?: string;
   /**
    * The value for a node that has NO value stored for this param, where that must differ from `default`. A new node gets every
@@ -1457,6 +1521,8 @@ export interface NodeInstance {
   collapsed?: boolean;
   /** Id of a frame (visual grouping box) this node sits in. */
   frame?: string;
+  /** The node's Advanced settings box is ticked: its advanced settings show in the inspector. Presentation only. */
+  showAdvanced?: boolean;
 }
 
 export interface Edge {

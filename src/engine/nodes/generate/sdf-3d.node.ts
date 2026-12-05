@@ -52,6 +52,7 @@ for (let i = 1; i <= SLOTS; i++) {
   };
   if (i > 1) {
     slotParams[`op${i}`] = {
+      advanced: true,
       type: 'enum',
       default: 'union',
       label: 'Combine', hint: 'How this shape combines with the shapes before it.',
@@ -63,18 +64,18 @@ for (let i = 1; i <= SLOTS; i++) {
         { value: 'intersect', label: 'Intersect' },
       ],
     };
-    slotParams[`smooth${i}`] = { type: 'number', default: d.sm, min: 0, max: 3, step: 0.01, label: 'Smoothness', group: g, hint: 'Blend radius with the shapes before. Colors blend too. Scaled by Gooeyness.', visibleIf: on };
+    slotParams[`smooth${i}`] = { advanced: true, type: 'number', default: d.sm, min: 0, max: 3, step: 0.01, label: 'Smoothness', group: g, hint: 'Blend radius with the shapes before. Colors blend too. Scaled by Gooeyness.', visibleIf: on };
   }
-  slotParams[`x${i}`] = { type: 'number', default: d.x, min: -10, max: 10, step: 0.01, label: 'Position X', group: g, visibleIf: on };
-  slotParams[`y${i}`] = { type: 'number', default: 0, min: -10, max: 10, step: 0.01, label: 'Position Y', group: g, visibleIf: on };
-  slotParams[`z${i}`] = { type: 'number', default: 0, min: -10, max: 10, step: 0.01, label: 'Position Z', group: g, visibleIf: on };
-  slotParams[`rx${i}`] = { type: 'number', default: 0, min: -360, max: 360, step: 1, unit: 'deg', label: 'Rotate X', group: g, visibleIf: (p) => on(p) && p[`shape${i}`] !== 'sphere' };
-  slotParams[`ry${i}`] = { type: 'number', default: 0, min: -360, max: 360, step: 1, unit: 'deg', label: 'Rotate Y', group: g, visibleIf: (p) => on(p) && p[`shape${i}`] !== 'sphere' };
-  slotParams[`rz${i}`] = { type: 'number', default: 0, min: -360, max: 360, step: 1, unit: 'deg', label: 'Rotate Z', group: g, visibleIf: (p) => on(p) && p[`shape${i}`] !== 'sphere' };
-  slotParams[`size${i}`] = { type: 'number', default: d.size, min: 0.01, max: 10, step: 0.01, label: 'Size', group: g, hint: 'Radius (sphere, torus ring, capsule, cylinder, cone), half width (box), half long side (picture).', visibleIf: (p) => on(p) && p[`shape${i}`] !== 'plane' };
-  slotParams[`sizeB${i}`] = { type: 'number', default: 0.5, min: 0.01, max: 10, step: 0.01, label: 'Size B', group: g, hint: 'Half height (box, cylinder, cone, capsule), tube radius (torus), half depth (picture).', visibleIf: (p) => ['box', 'rbox', 'torus', 'capsule', 'cylinder', 'cone', 'image2d'].includes(p[`shape${i}`] as string) };
-  slotParams[`sizeC${i}`] = { type: 'number', default: 0.5, min: 0.01, max: 10, step: 0.01, label: 'Size C', group: g, hint: 'Half depth (box).', visibleIf: (p) => p[`shape${i}`] === 'box' || p[`shape${i}`] === 'rbox' };
-  slotParams[`color${i}`] = { type: 'color', default: d.col, label: 'Color', perPixel: true, hint: 'Wire a picture to wrap it around the whole object like a Material color map (several pictures: the first one is used, and the other shapes\' colors multiply it). A Material that has its own Color map wins.', group: g, visibleIf: on };
+  slotParams[`x${i}`] = { advanced: true, type: 'number', default: d.x, min: -10, max: 10, step: 0.01, label: 'Position X', group: g, visibleIf: on };
+  slotParams[`y${i}`] = { advanced: true, type: 'number', default: 0, min: -10, max: 10, step: 0.01, label: 'Position Y', group: g, visibleIf: on };
+  slotParams[`z${i}`] = { advanced: true, type: 'number', default: 0, min: -10, max: 10, step: 0.01, label: 'Position Z', group: g, visibleIf: on };
+  slotParams[`rx${i}`] = { advanced: true, type: 'number', default: 0, min: -360, max: 360, step: 1, unit: 'deg', label: 'Rotate X', group: g, visibleIf: (p) => on(p) && p[`shape${i}`] !== 'sphere' };
+  slotParams[`ry${i}`] = { advanced: true, type: 'number', default: 0, min: -360, max: 360, step: 1, unit: 'deg', label: 'Rotate Y', group: g, visibleIf: (p) => on(p) && p[`shape${i}`] !== 'sphere' };
+  slotParams[`rz${i}`] = { advanced: true, type: 'number', default: 0, min: -360, max: 360, step: 1, unit: 'deg', label: 'Rotate Z', group: g, visibleIf: (p) => on(p) && p[`shape${i}`] !== 'sphere' };
+  slotParams[`size${i}`] = { advanced: true, type: 'number', default: d.size, min: 0.01, max: 10, step: 0.01, label: 'Size', group: g, hint: 'Radius (sphere, torus ring, capsule, cylinder, cone), half width (box), half long side (picture).', visibleIf: (p) => on(p) && p[`shape${i}`] !== 'plane' };
+  slotParams[`sizeB${i}`] = { advanced: true, type: 'number', default: 0.5, min: 0.01, max: 10, step: 0.01, label: 'Size B', group: g, hint: 'Half height (box, cylinder, cone, capsule), tube radius (torus), half depth (picture).', visibleIf: (p) => ['box', 'rbox', 'torus', 'capsule', 'cylinder', 'cone', 'image2d'].includes(p[`shape${i}`] as string) };
+  slotParams[`sizeC${i}`] = { advanced: true, type: 'number', default: 0.5, min: 0.01, max: 10, step: 0.01, label: 'Size C', group: g, hint: 'Half depth (box).', visibleIf: (p) => p[`shape${i}`] === 'box' || p[`shape${i}`] === 'rbox' };
+  slotParams[`color${i}`] = { advanced: true, type: 'color', default: d.col, label: 'Color', perPixel: true, hint: 'Wire a picture to wrap it around the whole object like a Material color map (several pictures: the first one is used, and the other shapes\' colors multiply it). A Material that has its own Color map wins.', group: g, visibleIf: on };
 }
 
 interface Slot {
@@ -133,19 +134,19 @@ export default defineNode({
   optionalOutputs: ['depth'],
   params: {
     ...slotParams,
-    gooey: { type: 'number', default: 1, min: 0, max: 4, step: 0.01, label: 'Gooeyness', group: 'Blend', hint: 'Scales every smooth blend at once: 0 = hard edges, 1 = as set, higher = more liquid.' },
-    morph: { type: 'bool', default: false, label: 'Morph 1 to 2', group: 'Blend', hint: 'Shapes 1 and 2 become the two ends of a morph instead of two parts.' },
-    morphAmount: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.005, label: 'Morph amount', hint: 'A to B.', group: 'Blend', visibleIf: (p) => p.morph === true },
-    shell: { type: 'number', default: 0, min: 0, max: 1, step: 0.005, label: 'Shell thickness', group: 'Space', hint: 'Hollows the scene into a thin skin of this thickness. 0 = solid.' },
-    repeatX: { type: 'bool', default: false, label: 'Repeat along X', group: 'Space', hint: 'Endless copies. Works while the camera moves through them.' },
-    repeatY: { type: 'bool', default: false, label: 'Repeat along Y', group: 'Space' },
-    repeatZ: { type: 'bool', default: false, label: 'Repeat along Z', group: 'Space' },
-    repeatSpacing: { type: 'number', default: 3, min: 0.3, max: 30, step: 0.05, label: 'Repeat spacing', group: 'Space', visibleIf: (p) => p.repeatX === true || p.repeatY === true || p.repeatZ === true },
-    mirrorX: { type: 'bool', default: false, label: 'Mirror X', group: 'Space' },
-    mirrorY: { type: 'bool', default: false, label: 'Mirror Y', group: 'Space' },
-    mirrorZ: { type: 'bool', default: false, label: 'Mirror Z', group: 'Space' },
-    fold: { type: 'number', default: 0, min: 0, max: 16, step: 1, integer: true, label: 'Kaleidoscope', group: 'Space', hint: '0 or 1 = off. N copies around the vertical axis.' },
-    shape2dFrom: {
+    gooey: { advanced: true, type: 'number', default: 1, min: 0, max: 4, step: 0.01, label: 'Gooeyness', group: 'Blend', hint: 'Scales every smooth blend at once: 0 = hard edges, 1 = as set, higher = more liquid.' },
+    morph: { advanced: true, type: 'bool', default: false, label: 'Morph 1 to 2', group: 'Blend', hint: 'Shapes 1 and 2 become the two ends of a morph instead of two parts.' },
+    morphAmount: { advanced: true, type: 'number', default: 0.5, min: 0, max: 1, step: 0.005, label: 'Morph amount', hint: 'A to B.', group: 'Blend', visibleIf: (p) => p.morph === true },
+    shell: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.005, label: 'Shell thickness', group: 'Space', hint: 'Hollows the scene into a thin skin of this thickness. 0 = solid.' },
+    repeatX: { advanced: true, type: 'bool', default: false, label: 'Repeat along X', group: 'Space', hint: 'Endless copies. Works while the camera moves through them.' },
+    repeatY: { advanced: true, type: 'bool', default: false, label: 'Repeat along Y', group: 'Space' },
+    repeatZ: { advanced: true, type: 'bool', default: false, label: 'Repeat along Z', group: 'Space' },
+    repeatSpacing: { advanced: true, type: 'number', default: 3, min: 0.3, max: 30, step: 0.05, label: 'Repeat spacing', group: 'Space', visibleIf: (p) => p.repeatX === true || p.repeatY === true || p.repeatZ === true },
+    mirrorX: { advanced: true, type: 'bool', default: false, label: 'Mirror X', group: 'Space' },
+    mirrorY: { advanced: true, type: 'bool', default: false, label: 'Mirror Y', group: 'Space' },
+    mirrorZ: { advanced: true, type: 'bool', default: false, label: 'Mirror Z', group: 'Space' },
+    fold: { advanced: true, type: 'number', default: 0, min: 0, max: 16, step: 1, integer: true, label: 'Kaleidoscope', group: 'Space', hint: '0 or 1 = off. N copies around the vertical axis.' },
+    shape2dFrom: { advanced: true,
       type: 'enum',
       default: 'alpha',
       label: '2D shape from',
@@ -156,9 +157,9 @@ export default defineNode({
         { value: 'brightness', label: 'Brightness' },
       ],
     },
-    shape2dThreshold: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: '2D shape threshold', group: '2D shape input' },
-    textureScale: { type: 'number', default: 0.5, min: 0.05, max: 8, step: 0.01, label: 'Texture scale', group: 'Texture', hint: 'Wire a Texture picture: it is mapped from three sides (triplanar).' },
-    textureMix: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Texture amount', group: 'Texture' },
+    shape2dThreshold: { advanced: true, type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: '2D shape threshold', group: '2D shape input' },
+    textureScale: { advanced: true, type: 'number', default: 0.5, min: 0.05, max: 8, step: 0.01, label: 'Texture scale', group: 'Texture', hint: 'Wire a Texture picture: it is mapped from three sides (triplanar).' },
+    textureMix: { advanced: true, type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Texture amount', group: 'Texture' },
     ...XFORM_PARAMS,
     ...LIGHT_PARAMS,
     ...LIGHT_FROM_CAMERA_PARAM,

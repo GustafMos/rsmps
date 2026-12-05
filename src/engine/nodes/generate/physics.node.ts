@@ -133,10 +133,10 @@ export default defineNode({
     },
     floorHeight: { type: 'number', default: -1, min: -50, max: 50, step: 0.01, scrubSpan: 8, label: 'Floor height', group: 'World', visibleIf: (p) => p.floor === 'custom' || p.floor === 'old', hint: 'Up is positive. The default -1 is the bottom of a default 3D Object (2 units tall) and the surface the World AR Camera stands objects on.' },
     floorBounce: { type: 'number', default: 0.3, min: 0, max: 1.5, step: 0.01, label: 'Floor bounce', group: 'World', hint: 'How much the floor and walls bounce things back. It is averaged with each body\'s own Bounciness.' },
-    floorGrip: { type: 'number', default: 0.6, min: 0, max: 5, step: 0.01, label: 'Floor grip', group: 'World', hint: 'Friction of the floor and walls. 0 is ice.' },
+    floorGrip: { advanced: true, type: 'number', default: 0.6, min: 0, max: 5, step: 0.01, label: 'Floor grip', group: 'World', hint: 'Friction of the floor and walls. 0 is ice.' },
     walls: { type: 'bool', default: false, label: 'Walls', group: 'World', hint: 'Four walls around the floor so things stay in a box.' },
-    roomWidth: { type: 'number', default: 8, min: 0.5, max: 100, step: 0.1, label: 'Room width', group: 'World', visibleIf: (p) => p.walls === true },
-    roomDepth: { type: 'number', default: 8, min: 0.5, max: 100, step: 0.1, label: 'Room depth', group: 'World', visibleIf: (p) => p.walls === true },
+    roomWidth: { advanced: true, type: 'number', default: 8, min: 0.5, max: 100, step: 0.1, label: 'Room width', group: 'World', visibleIf: (p) => p.walls === true },
+    roomDepth: { advanced: true, type: 'number', default: 8, min: 0.5, max: 100, step: 0.1, label: 'Room depth', group: 'World', visibleIf: (p) => p.walls === true },
     timeScale: { type: 'number', default: 1, min: 0.05, max: 4, step: 0.05, label: 'Speed', group: 'World', hint: '1 is real time. 0.25 is slow motion.' },
     substeps: { type: 'number', default: 1, min: 1, max: 8, step: 1, integer: true, label: 'Substeps', group: 'Advanced', hint: 'Smaller steps inside each frame: steadier stacks and fast bodies, a little slower.' },
     startAt: {

@@ -83,3 +83,29 @@ describe('Put in a 3D Scene', () => {
     expect(ed.level.nodes).toHaveLength(1);
   });
 });
+
+describe('Make it a ragdoll', () => {
+  const has = (g: GraphDoc, f: string, fp: string, t: string, tp: string) => g.edges.some((e) => e.from.node === f && e.from.port === fp && e.to.node === t && e.to.port === tp);
+
+  it('adds a Ragdoll left of the character, wires it in, in one undo step; asking again selects the same one', () => {
+    const ed = setup({ nodes: [{ id: 'c', type: 'character-3d', x: 400, y: 100, params: {} }], edges: [] });
+    const id = ed.makeRagdoll('c')!;
+    let g = ed.level;
+    const r = g.nodes.find((n) => n.id === id)!;
+    expect(r.type).toBe('ragdoll');
+    expect(r.x).toBeLessThan(400);
+    expect(has(g, id, 'ragdoll', 'c', 'ragdoll')).toBe(true);
+    expect(ed.state.selection).toEqual([id]);
+    expect(ed.makeRagdoll('c')).toBe(id);
+    expect(ed.level.nodes.filter((n) => n.type === 'ragdoll')).toHaveLength(1);
+    ed.undo();
+    g = ed.level;
+    expect(g.nodes.some((n) => n.type === 'ragdoll')).toBe(false);
+    expect(g.edges).toHaveLength(0);
+  });
+  it('refuses a node that is not a 3D Character', () => {
+    const ed = setup({ nodes: [{ id: 'o', type: 'object-3d', x: 0, y: 0, params: {} }], edges: [] });
+    expect(ed.makeRagdoll('o')).toBeNull();
+    expect(ed.level.nodes).toHaveLength(1);
+  });
+});

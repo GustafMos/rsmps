@@ -12,11 +12,8 @@ on:
       dataset_url:
         description: "Optional direct URL of ap-10k.zip (used instead of Google Drive if gdown is blocked)"
         default: ""
-  push:
-    branches: ["claude/**"]
-    paths:
-      - "scripts/animal-pose/**"
-      - ".github/workflows/animal-pose-train.yml"
+
+# Only started by hand (Actions tab, "Run workflow"): a push trigger also fired on every branch that merged main.
 
 permissions:
   contents: read

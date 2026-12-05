@@ -6,12 +6,15 @@ import { findHumanoid, type HumanoidFind } from '../../lib/humanoid-bones';
 import { restFacing, retarget } from '../../lib/character-retarget';
 import { driveFace } from '../../lib/character-face';
 import { applyPose, newSkeleton, resetPose, sampleClip, worldMatrices, type Skeleton } from '../../lib/character-skin';
-import { characterSolid, solidRigOf } from '../../lib/character-solid';
+import { characterBody, characterSolid, solidRigOf } from '../../lib/character-solid';
 import { sdfValue } from '../../lib/sdf-scene';
 import { modelPart, modelValue } from '../../lib/model-value';
 import { pivotedPos } from '../../lib/gen-3d';
 import { rgba, spunRotation } from '../../lib/gen-common';
 import type { ParsedModel } from '../../lib/gen-model';
+import { ragdollPose, type RagdollFrame } from '../../lib/ragdoll';
+import { characterPlacement } from '../../lib/ragdoll/placement';
+import { newPose } from '../../lib/character-skin';
 
 /** What is worked out once per model (a pure function of the model): its humanoid bones, its GPU key, its reusable posing arrays. */
 interface Rigged {
@@ -53,6 +56,7 @@ export default defineNode({
       'Add this node: a grey mannequin appears straight away.',
       'Wire a Body Pose into "Body pose". Give that Body Pose your camera or a video, and the mannequin copies you.',
       'Wire a Face Capture into "Face" to make the face copy yours: blinking, mouth, smile and head turn. It works best with avatar files that have face shapes, such as most .vrm avatars. The mannequin has a simple face already.',
+      'Ragdoll: wire a Ragdoll node into "Ragdoll" and from its start time the character goes limp and falls with real physics, from the pose it had. Before that nothing changes.',
       'To use your own character, pick a rigged .glb or .vrm file in "Character".',
       '3D Model: the real posed body (with the face shapes) as one 3D Model wire. Press Put in a 3D Scene to draw it together with other models.',
       'Solid: a rounded stand-in of the body that follows the pose, for 3D Boolean and other solid nodes.',
@@ -63,6 +67,7 @@ export default defineNode({
   inputs: {
     pose: { type: 'body', label: 'Body pose' },
     face: { type: 'face', label: 'Face' },
+    ragdoll: { type: 'ragdoll', label: 'Ragdoll' },
     camera: { type: 'camera', label: 'Camera' },
     size: { type: 'image', label: 'Size from' },
   },
@@ -81,7 +86,7 @@ export default defineNode({
     posZ: { type: 'number', default: 0, min: -20, max: 20, step: 0.01, scrubSpan: 8, label: 'Move Z', group: 'Place', hint: 'Away from the camera is positive.' },
     objectScale: { type: 'number', default: 1, min: 0.01, max: 20, step: 0.01, scrubSpan: 4, label: 'Size', group: 'Place' },
     rotY: { type: 'number', default: 0, min: -360, max: 360, step: 1, scrubSpan: 360, unit: 'deg', label: 'Turn', group: 'Place', hint: 'Turn the character around. The body pose already turns it, this adds to that.' },
-    shading: {
+    shading: { advanced: true,
       type: 'enum',
       default: 'smooth',
       label: 'Shading',
@@ -92,7 +97,7 @@ export default defineNode({
         { value: 'unlit', label: 'Unlit' },
       ],
     },
-    colorMode: {
+    colorMode: { advanced: true,
       type: 'enum',
       default: 'model',
       label: 'Color',
@@ -104,23 +109,23 @@ export default defineNode({
       ],
     },
     baseColor: { type: 'color', default: [0.35, 0.6, 0.95, 1], label: 'Tint / color', group: 'Look', visibleIf: (p) => p.colorMode !== 'model' },
-    lightAzimuth: { type: 'number', default: -35, min: -180, max: 180, step: 1, unit: 'deg', label: 'Light azimuth', hint: 'Left to right. A wired Camera brings its own light.', group: 'Lighting' },
-    lightElevation: { type: 'number', default: 40, min: -90, max: 90, step: 1, unit: 'deg', label: 'Light height', group: 'Lighting' },
-    ambient: { type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Ambient light', group: 'Lighting' },
+    lightAzimuth: { type: 'number', default: -35, min: -180, max: 180, step: 1, unit: 'deg', label: 'Light azimuth', hint: 'Left to right. A wired Camera brings its own light.', advanced: true, group: 'Lighting' },
+    lightElevation: { type: 'number', default: 40, min: -90, max: 90, step: 1, unit: 'deg', label: 'Light height', advanced: true, group: 'Lighting' },
+    ambient: { type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Ambient light', advanced: true, group: 'Lighting' },
     cameraType: {
       type: 'enum',
       default: 'perspective',
       label: 'Built-in camera',
-      group: 'Built-in camera',
+      advanced: true, group: 'Built-in camera',
       options: [
         { value: 'perspective', label: 'Perspective' },
         { value: 'orthographic', label: 'Orthographic' },
       ],
     },
-    fov: { type: 'number', default: 30, min: 5, max: 90, step: 1, unit: 'deg', label: 'Perspective', group: 'Built-in camera', visibleIf: (p) => p.cameraType === 'perspective' },
-    x: { type: 'number', default: 0.5, min: -0.5, max: 1.5, step: 0.005, unit: 'norm', label: 'Frame X', group: 'Built-in camera', hint: 'Ignored when a Camera is wired in.' },
-    y: { type: 'number', default: 0.5, min: -0.5, max: 1.5, step: 0.005, unit: 'norm', label: 'Frame Y', group: 'Built-in camera', hint: 'Position in the frame (built-in camera only).' },
-    scale: { type: 'number', default: 0.85, min: 0.02, max: 3, step: 0.005, unit: 'norm', label: 'Frame size', group: 'Built-in camera', hint: 'Fraction of the frame’s shorter side. Ignored when a Camera is wired in.' },
+    fov: { type: 'number', default: 30, min: 5, max: 90, step: 1, unit: 'deg', label: 'Perspective', advanced: true, group: 'Built-in camera', visibleIf: (p) => p.cameraType === 'perspective' },
+    x: { type: 'number', default: 0.5, min: -0.5, max: 1.5, step: 0.005, unit: 'norm', label: 'Frame X', advanced: true, group: 'Built-in camera', hint: 'Ignored when a Camera is wired in.' },
+    y: { type: 'number', default: 0.5, min: -0.5, max: 1.5, step: 0.005, unit: 'norm', label: 'Frame Y', advanced: true, group: 'Built-in camera', hint: 'Position in the frame (built-in camera only).' },
+    scale: { type: 'number', default: 0.85, min: 0.02, max: 3, step: 0.005, unit: 'norm', label: 'Frame size', advanced: true, group: 'Built-in camera', hint: 'Fraction of the frame’s shorter side. Ignored when a Camera is wired in.' },
   },
   titleSuffix: (p, { assetName }) => modelNameSuffix(p.character, assetName),
   summary: (p, wired) => {
@@ -171,7 +176,33 @@ export default defineNode({
       cel: false,
       celSteps: 3,
     };
+    // The ragdoll takes over from the pose the character had (the file's animation, or the Body Pose) at its start time.
+    const ragdollNow = (rv: NonNullable<typeof ctx.in.ragdoll>) => {
+      const sr = r.humanoid ? solidRigOf(model, r.humanoid.slots, own ? undefined : mannequinRadii()) : null;
+      const at = (frame: number) => Math.max(0, frame) / ctx.time.fps;
+      return ragdollPose({
+        ragdoll: rv,
+        time: ctx.time,
+        model,
+        rig: model.rig ?? null,
+        map: r.humanoid?.slots ?? null,
+        sr: sk ? sr : null,
+        place: characterPlacement(base, p.objectScale, model),
+        poseSig: `${ctx.inputSignature('pose')}|${p.person}|${p.mirror}|${p.playAnimation}|${p.clip}|${playing}|${ctx.inputSignature('face')}`,
+        ground: typeof ctx.in.camera?.ground === 'number' && Number.isFinite(ctx.in.camera.ground) ? ctx.in.camera.ground : null,
+        async sample(frame) {
+          const q = newPose(model.rig!, model.morph);
+          if (pose && r.humanoid) {
+            const bv = await ctx.pull('pose', { seconds: at(frame) });
+            const who = bv?.people[Math.min(4, Math.max(1, Math.round(p.person))) - 1];
+            if (who) retarget(model.rig!, r.humanoid.slots, who, { mirror: p.mirror }, q);
+          } else if (playing) sampleClip(clips[Math.min(clips.length, Math.max(1, Math.round(p.clip))) - 1], at(frame), true, q);
+          return q;
+        },
+      });
+    };
     if (!sk) {
+      if (ctx.in.ragdoll) await ragdollNow(ctx.in.ragdoll); // says what is missing once it would start
       // A file without bones is simply drawn where it stands (and has no Solid: there are no bones to build it on).
       return {
         image: await renderModel(ctx, base, size, ctx.in.camera, null),
@@ -183,12 +214,16 @@ export default defineNode({
     const seconds = playing ? ctx.time.seconds : 0; // the clock is read only when something animates, so a still character stays cached
     const person = pose ? (pose.people[Math.min(4, Math.max(1, Math.round(p.person))) - 1] ?? null) : null;
     const face = faceIn ? (faceIn.faces[Math.min(4, Math.max(1, Math.round(p.faceNumber))) - 1] ?? null) : null;
+    // A wired Ragdoll has no influence before its start time (rd stays null): everything below is then exactly as without it.
+    const ragdollIn = ctx.in.ragdoll ?? null;
+    const rd: RagdollFrame | null = ragdollIn ? await ragdollNow(ragdollIn) : null;
     const settle = () => {
       resetPose(model.rig!, sk.pose, model.morph);
         if (person && r.humanoid) retarget(model.rig!, r.humanoid.slots, person, { mirror: p.mirror }, sk.pose);
         else if (playing) sampleClip(clips[Math.min(clips.length, Math.max(1, Math.round(p.clip))) - 1], seconds, true, sk.pose);
         // a face nobody can see goes back to rest, like a body part nobody can see
         if (face) driveFace(model.rig!, r.humanoid?.slots ?? null, model.morph, face, { mirror: p.mirror, hasBodyPose: !!pose, facesAway: r.facesAway }, sk.pose);
+        if (rd && r.humanoid) rd.apply(sk.pose);
     };
     const live: LiveModel = {
       key: r.key,
@@ -230,7 +265,11 @@ export default defineNode({
       applyPose(sk);
       const { rig: _r, skin: _s, clips: _c, morph: _m, ...rest } = sk.posed;
       const mesh: ParsedModel = { ...rest, positions: sk.posed.positions.slice(), normals: sk.posed.normals.slice(), liveKey: ctx.path };
-      modelOut = modelValue([modelPart(mesh, base, ctx.time)]);
+      const part = modelPart(mesh, base, ctx.time);
+      // the body of this pose for nodes that dress or drape it (Cape, Cloth): the same pieces as the Solid, placed with the part's own matrix
+      const sr = r.humanoid ? solidRigOf(model, r.humanoid.slots, own ? undefined : mannequinRadii()) : null;
+      const body = sr && r.humanoid ? characterBody(r.humanoid.slots, sk.world, sr, part.matrix) : null;
+      modelOut = modelValue([body ? { ...part, body } : part]);
     }
     return { image, solid, model: modelOut };
   },
