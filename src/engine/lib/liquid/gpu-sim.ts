@@ -18,7 +18,8 @@
  * whole state (positions, velocities, emitter) is kept in memory. A frame that left the window is rebuilt from the nearest earlier
  * checkpoint by simulating forward again (deterministic, so the same numbers), instead of storing every frame like the CPU run.
  */
-import { MAX_FRAMES, MAXN, VMAX, hash, type LiquidRunLike, type LiquidSpec } from './sim';
+import { MAX_FRAMES, MAXN, VMAX, hash, type ColliderFeed, type LiquidRunLike, type LiquidSpec } from './sim';
+import { ACC, BODY0, BODY_V4, BODY_FLOATS, BOX_V4, CAP0, CAP_V4, CONTACT_PULL, EMPTY_SET, MAX_FLOATERS, PACK_V4, SETTLED, Y_FIX, Y_OFF, V_FIX, initBodies, packColliders, type BodyWorld, type ColliderSet } from './colliders';
 
 /** What the solver needs of the app's GPU class (the node's `ctx.gpu` has all of it). */
 export interface LiquidGpu {
@@ -36,7 +37,7 @@ export const CPU_MAX_PARTICLES = 8000;
 
 const WG = 64;
 const BLOCK = 1024; // cells per scan block (64 threads x 16 cells)
-const U_FLOATS = 24;
+const U_FLOATS = 36;
 
 /** Hash grid size: a power of two of at least 2 x the particle count (and 8192), so cells stay small. */
 export const gridFor = (count: number): number => {
@@ -61,7 +62,8 @@ export function canRunLiquidOnGpu(gpu: Pick<LiquidGpu, 'device'> | null | undefi
 const DECL: Record<string, string> = {
   u: `struct U { n: f32, mask: f32, h: f32, h2: f32, c6: f32, cs: f32, rho0: f32, coh: f32,
   eps: f32, dt: f32, damp: f32, g: f32, cap: f32, xc: f32, invh: f32, vmax: f32,
-  lox: f32, loy: f32, loz: f32, invdt: f32, hix: f32, hiy: f32, hiz: f32, grid: f32 };
+  lox: f32, loy: f32, loz: f32, invdt: f32, hix: f32, hiy: f32, hiz: f32, grid: f32,
+  nbox: f32, ncap: f32, nbod: f32, cm: f32, bfloor: f32, bx0: f32, bx1: f32, bz0: f32, bz1: f32, d: f32, pad1: f32, pad2: f32 };
 @group(0) @binding(0) var<uniform> u: U;`,
   pos: '@group(0) @binding(1) var<storage, read_write> pos: array<vec4f>;',
   pp: '@group(0) @binding(2) var<storage, read_write> pp: array<vec4f>;',
@@ -75,8 +77,14 @@ const DECL: Record<string, string> = {
   nl: '@group(0) @binding(10) var<storage, read_write> nl: array<u32>;',
   nc: '@group(0) @binding(11) var<storage, read_write> nc: array<u32>;',
   blk: '@group(0) @binding(12) var<storage, read_write> blk: array<u32>;',
+  col: '@group(0) @binding(13) var<storage, read_write> col: array<vec4f>;',
+  bacc: '@group(0) @binding(14) var<storage, read_write> bacc: array<atomic<i32>>;',
 };
-const BIND: Record<string, number> = { u: 0, pos: 1, pp: 2, vel: 3, dlt: 4, lam: 5, cell: 6, cnt: 7, start: 8, sorted: 9, nl: 10, nc: 11, blk: 12 };
+const BIND: Record<string, number> = { u: 0, pos: 1, pp: 2, vel: 3, dlt: 4, lam: 5, cell: 6, cnt: 7, start: 8, sorted: 9, nl: 10, nc: 11, blk: 12, col: 13, bacc: 14 };
+
+const SAMPLES = 5;
+const DRAG = 4;
+const SPIN_DRAG = 3;
 
 const COMMON = /* wgsl */ `
 const MAXN: u32 = ${MAXN}u;
@@ -90,6 +98,102 @@ fn cellHash(c: vec3i) -> u32 {
 fn cellOf(p: vec3f) -> vec3i { return vec3i(floor(p * u.invh)); }
 `;
 
+
+const COLFNS = /* wgsl */ `
+const CAP0: u32 = ${CAP0}u;
+const BODY0: u32 = ${BODY0}u;
+struct Hit { sd: f32, n: vec3f, v: vec3f };
+fn sgn(v: f32) -> f32 { return select(-1.0, 1.0, v >= 0.0); }
+// distance to a box of hs sizes \`hs\` (local coordinates l) and the way out, in local axes
+fn boxSd(l: vec3f, hs: vec3f) -> vec4f {
+  let d = abs(l) - hs;
+  let o = max(d, vec3f(0.0));
+  let od = length(o);
+  var n = vec3f(0.0);
+  var sd = od;
+  if (od > 1e-6) {
+    n = (o / od) * vec3f(sgn(l.x), sgn(l.y), sgn(l.z));
+  } else {
+    sd = max(d.x, max(d.y, d.z));
+    if (d.x >= d.y && d.x >= d.z) { n = vec3f(sgn(l.x), 0.0, 0.0); }
+    else if (d.y >= d.z) { n = vec3f(0.0, sgn(l.y), 0.0); }
+    else { n = vec3f(0.0, 0.0, sgn(l.z)); }
+  }
+  return vec4f(n, sd);
+}
+fn boxHit(o: u32, p: vec3f) -> Hit {
+  let ax = col[o + 2u].xyz;
+  let ay = col[o + 3u].xyz;
+  let az = col[o + 4u].xyz;
+  let q = p - col[o].xyz;
+  let r = boxSd(vec3f(dot(q, ax), dot(q, ay), dot(q, az)), col[o + 1u].xyz);
+  var h: Hit;
+  h.sd = r.w;
+  h.n = ax * r.x + ay * r.y + az * r.z;
+  h.v = col[o + 5u].xyz + cross(col[o + 6u].xyz, q);
+  return h;
+}
+fn capHit(o: u32, p: vec3f) -> Hit {
+  let a = col[o].xyz;
+  let b = col[o + 1u].xyz - a;
+  let len2 = dot(b, b);
+  var t = 0.0;
+  if (len2 > 1e-12) { t = clamp(dot(p - a, b) / len2, 0.0, 1.0); }
+  let dv = p - (a + b * t);
+  let dl = length(dv);
+  var h: Hit;
+  h.sd = dl - col[o].w;
+  h.n = vec3f(0.0, 1.0, 0.0);
+  if (dl > 1e-6) { h.n = dv / dl; }
+  h.v = mix(col[o + 2u].xyz, col[o + 3u].xyz, t);
+  return h;
+}
+fn bodyHit(o: u32, p: vec3f) -> Hit {
+  let q = p - col[o].xyz;
+  var h: Hit;
+  h.v = col[o + 2u].xyz + cross(col[o + 3u].xyz, q);
+  if (col[o].w > 0.5) {
+    let dl = length(q);
+    h.sd = dl - col[o + 4u].x;
+    h.n = vec3f(0.0, 1.0, 0.0);
+    if (dl > 1e-6) { h.n = q / dl; }
+    return h;
+  }
+  let a = col[o + 1u];
+  let m0 = 1.0 - 2.0 * (a.y * a.y + a.z * a.z);
+  let m1 = 2.0 * (a.x * a.y - a.z * a.w);
+  let m2 = 2.0 * (a.x * a.z + a.y * a.w);
+  let m3 = 2.0 * (a.x * a.y + a.z * a.w);
+  let m4 = 1.0 - 2.0 * (a.x * a.x + a.z * a.z);
+  let m5 = 2.0 * (a.y * a.z - a.x * a.w);
+  let m6 = 2.0 * (a.x * a.z - a.y * a.w);
+  let m7 = 2.0 * (a.y * a.z + a.x * a.w);
+  let m8 = 1.0 - 2.0 * (a.x * a.x + a.y * a.y);
+  let l = vec3f(q.x * m0 + q.y * m3 + q.z * m6, q.x * m1 + q.y * m4 + q.z * m7, q.x * m2 + q.y * m5 + q.z * m8);
+  let r = boxSd(l, col[o + 4u].xyz);
+  h.sd = r.w;
+  h.n = vec3f(m0 * r.x + m1 * r.y + m2 * r.z, m3 * r.x + m4 * r.y + m5 * r.z, m6 * r.x + m7 * r.y + m8 * r.z);
+  return h;
+}
+fn pushOut(p0: vec3f) -> vec3f {
+  var p = p0;
+  for (var i = 0u; i < u32(u.nbox); i++) { let h = boxHit(i * ${BOX_V4}u, p); if (h.sd < u.cm) { p += h.n * (u.cm - h.sd); } }
+  for (var i = 0u; i < u32(u.ncap); i++) { let h = capHit(CAP0 + i * ${CAP_V4}u, p); if (h.sd < u.cm) { p += h.n * (u.cm - h.sd); } }
+  for (var i = 0u; i < u32(u.nbod); i++) { let h = bodyHit(BODY0 + i * ${BODY_V4}u, p); if (h.sd < u.cm) { p += h.n * (u.cm - h.sd); } }
+  return p;
+}
+// velocity of the nearest collider within 1.5 margins of p (w = 1 when there is one)
+fn contactVel(p: vec3f) -> vec4f {
+  var best = u.cm * 1.5;
+  var r = vec4f(0.0);
+  for (var i = 0u; i < u32(u.nbox); i++) { let h = boxHit(i * ${BOX_V4}u, p); if (h.sd < best) { best = h.sd; r = vec4f(h.v, 1.0); } }
+  for (var i = 0u; i < u32(u.ncap); i++) { let h = capHit(CAP0 + i * ${CAP_V4}u, p); if (h.sd < best) { best = h.sd; r = vec4f(h.v, 1.0); } }
+  for (var i = 0u; i < u32(u.nbod); i++) { let h = bodyHit(BODY0 + i * ${BODY_V4}u, p); if (h.sd < best) { best = h.sd; r = vec4f(h.v, 1.0); } }
+  return r;
+}
+fn anyCol() -> bool { return u.nbox + u.ncap + u.nbod > 0.0; }
+`;
+
 interface KernelDef {
   needs: string[];
   body: string;
@@ -97,7 +201,7 @@ interface KernelDef {
 
 const KERNELS: Record<string, KernelDef> = {
   predict: {
-    needs: ['u', 'pos', 'pp', 'vel', 'cell', 'cnt'],
+    needs: ['u', 'pos', 'pp', 'vel', 'cell', 'cnt', 'col'],
     body: `
 @compute @workgroup_size(${WG}) fn main(@builtin(global_invocation_id) g: vec3u) {
   let i = g.x;
@@ -106,7 +210,8 @@ const KERNELS: Record<string, KernelDef> = {
   v.y -= u.g * u.dt;
   v *= u.damp;
   vel[i] = vec4f(v, 0.0);
-  let p = clampP(pos[i].xyz + v * u.dt);
+  var p = clampP(pos[i].xyz + v * u.dt);
+  if (anyCol()) { p = clampP(pushOut(p)); }
   pp[i] = vec4f(p, 0.0);
   let c = cellHash(cellOf(p));
   cell[i] = c;
@@ -285,7 +390,7 @@ var<workgroup> ws: array<u32, ${WG}>;
 }`,
   },
   apply: {
-    needs: ['u', 'pp', 'dlt'],
+    needs: ['u', 'pp', 'dlt', 'col'],
     body: `
 @compute @workgroup_size(${WG}) fn main(@builtin(global_invocation_id) g: vec3u) {
   let i = g.x;
@@ -293,11 +398,13 @@ var<workgroup> ws: array<u32, ${WG}>;
   var e = dlt[i].xyz * 0.7;
   let l = length(e);
   if (l > u.cap) { e *= u.cap / l; }
-  pp[i] = vec4f(clampP(pp[i].xyz + e), 0.0);
+  var p = clampP(pp[i].xyz + e);
+  if (anyCol()) { p = clampP(pushOut(p)); }
+  pp[i] = vec4f(p, 0.0);
 }`,
   },
   velocity: {
-    needs: ['u', 'pos', 'pp', 'vel'],
+    needs: ['u', 'pos', 'pp', 'vel', 'col'],
     body: `
 @compute @workgroup_size(${WG}) fn main(@builtin(global_invocation_id) g: vec3u) {
   let i = g.x;
@@ -305,6 +412,10 @@ var<workgroup> ws: array<u32, ${WG}>;
   var v = (pp[i].xyz - pos[i].xyz) * u.invdt;
   let sp2 = dot(v, v);
   if (sp2 > u.vmax * u.vmax) { v *= u.vmax / sqrt(sp2); }
+  if (anyCol()) {
+    let cv = contactVel(pp[i].xyz);
+    if (cv.w > 0.5) { v += (cv.xyz - v) * ${CONTACT_PULL}; }
+  }
   vel[i] = vec4f(v, 0.0);
 }`,
   },
@@ -334,6 +445,150 @@ var<workgroup> ws: array<u32, ${WG}>;
   dlt[i] = vec4f(s * f, 0.0);
 }`,
   },
+  // floaters: every settled particle near a body tells it the surface level and the flow (integer sums: the order does not matter)
+  bodyLevel: {
+    needs: ['u', 'pos', 'vel', 'nc', 'col', 'bacc'],
+    body: `
+@compute @workgroup_size(${WG}) fn main(@builtin(global_invocation_id) g: vec3u) {
+  let i = g.x;
+  if (i >= u32(u.n)) { return; }
+  if (nc[i] < ${SETTLED}u) { return; }
+  let p = pos[i].xyz;
+  let v = vel[i].xyz;
+  for (var b = 0u; b < u32(u.nbod); b++) {
+    let o = BODY0 + b * ${BODY_V4}u;
+    let dx = p.x - col[o].x;
+    let dz = p.z - col[o].z;
+    let r = col[o + 5u].x + 1.5 * u.h;
+    if (dx * dx + dz * dz >= r * r) { continue; }
+    let a = b * ${ACC}u;
+    atomicMax(&bacc[a], i32((p.y + ${Y_OFF}.0) * ${Y_FIX}.0));
+    atomicAdd(&bacc[a + 1u], i32(v.x * ${V_FIX}.0));
+    atomicAdd(&bacc[a + 2u], i32(v.y * ${V_FIX}.0));
+    atomicAdd(&bacc[a + 3u], i32(v.z * ${V_FIX}.0));
+    atomicAdd(&bacc[a + 4u], 1);
+  }
+}`,
+  },
+  // one thread: gravity, buoyancy, drag, floor and walls for every floater (the same maths as colliders.ts stepBodies)
+  bodyStep: {
+    needs: ['u', 'col', 'bacc'],
+    body: `
+@compute @workgroup_size(1) fn main() {
+  let dt = u.dt;
+  let g = u.g;
+  for (var b = 0u; b < u32(u.nbod); b++) {
+    let o = BODY0 + b * ${BODY_V4}u;
+    let ao = b * ${ACC}u;
+    let ball = col[o].w > 0.5;
+    let q = col[o + 1u];
+    let m0 = 1.0 - 2.0 * (q.y * q.y + q.z * q.z);
+    let m1 = 2.0 * (q.x * q.y - q.z * q.w);
+    let m2 = 2.0 * (q.x * q.z + q.y * q.w);
+    let m3 = 2.0 * (q.x * q.y + q.z * q.w);
+    let m4 = 1.0 - 2.0 * (q.x * q.x + q.z * q.z);
+    let m5 = 2.0 * (q.y * q.z - q.x * q.w);
+    let m6 = 2.0 * (q.x * q.z - q.y * q.w);
+    let m7 = 2.0 * (q.y * q.z + q.x * q.w);
+    let m8 = 1.0 - 2.0 * (q.x * q.x + q.y * q.y);
+    let ratio = col[o + 3u].w;
+    let hs = col[o + 4u].xyz;
+    let vol = col[o + 4u].w;
+    let invK = col[o + 6u].xyz;
+    var p = col[o].xyz;
+    var v = col[o + 2u].xyz;
+    var w = col[o + 3u].xyz;
+    let ymax = atomicLoad(&bacc[ao]);
+    let has = ymax > 0;
+    var level = -1e9;
+    if (has) { level = f32(ymax) / ${Y_FIX}.0 - ${Y_OFF}.0 - 0.5 * u.d; }
+    let cnt = atomicLoad(&bacc[ao + 4u]);
+    var lv = vec3f(0.0);
+    if (cnt > 0) { lv = vec3f(f32(atomicLoad(&bacc[ao + 1u])), f32(atomicLoad(&bacc[ao + 2u])), f32(atomicLoad(&bacc[ao + 3u]))) / ${V_FIX}.0 / f32(cnt); }
+    for (var k = 0u; k < ${ACC}u; k++) { atomicStore(&bacc[ao + k], 0); }
+    var inside = 0.0;
+    for (var i = 0; i < ${SAMPLES}; i++) { for (var j = 0; j < ${SAMPLES}; j++) { for (var k = 0; k < ${SAMPLES}; k++) {
+      let l = (vec3f(f32(i), f32(j), f32(k)) + 0.5) / ${SAMPLES}.0 * 2.0 - 1.0;
+      let lp = l * hs;
+      if (!ball || dot(lp, lp) <= hs.x * hs.x) { inside += 1.0; }
+    } } }
+    let vs = vol / max(1.0, inside);
+    var fy = 0.0;
+    var tx = 0.0;
+    var tz = 0.0;
+    var wet = 0.0;
+    for (var i = 0; i < ${SAMPLES}; i++) { for (var j = 0; j < ${SAMPLES}; j++) { for (var k = 0; k < ${SAMPLES}; k++) {
+      let l = (vec3f(f32(i), f32(j), f32(k)) + 0.5) / ${SAMPLES}.0 * 2.0 - 1.0;
+      let lp = l * hs;
+      if (ball && dot(lp, lp) > hs.x * hs.x) { continue; }
+      let rx = m0 * lp.x + m1 * lp.y + m2 * lp.z;
+      let ry = m3 * lp.x + m4 * lp.y + m5 * lp.z;
+      let rz = m6 * lp.x + m7 * lp.y + m8 * lp.z;
+      let s = clamp((level - (p.y + ry)) / u.h + 0.5, 0.0, 1.0);
+      let f = g * vs * s;
+      fy += f;
+      tx += -rz * f;
+      tz += rx * f;
+      wet += s;
+    } } }
+    let sfrac = wet / max(1.0, inside);
+    let mass = ratio * vol;
+    let tl = vec3f(m0 * tx + m6 * tz, m1 * tx + m7 * tz, m2 * tx + m8 * tz);
+    let al = vec3f(tl.x * invK.x, tl.y * invK.y, tl.z * invK.z) / mass;
+    let ax = m0 * al.x + m1 * al.y + m2 * al.z;
+    let ay = m3 * al.x + m4 * al.y + m5 * al.z;
+    let az = m6 * al.x + m7 * al.y + m8 * al.z;
+    let kd = 0.05 + ${DRAG} * sfrac;
+    v.y += (-g + fy / mass) * dt;
+    v = (v + kd * dt * lv * sfrac) / (1.0 + kd * dt);
+    let ka = 0.05 + ${SPIN_DRAG} * sfrac;
+    w = (w + vec3f(ax, ay, az) * dt) / (1.0 + ka * dt);
+    p += v * dt;
+    var ex = hs.x;
+    var ey = hs.x;
+    var ez = hs.x;
+    if (!ball) {
+      ex = abs(m0) * hs.x + abs(m1) * hs.y + abs(m2) * hs.z;
+      ey = abs(m3) * hs.x + abs(m4) * hs.y + abs(m5) * hs.z;
+      ez = abs(m6) * hs.x + abs(m7) * hs.y + abs(m8) * hs.z;
+    }
+    var touching = false;
+    if (p.y - ey < u.bfloor) {
+      p.y = u.bfloor + ey;
+      if (v.y < 0.0) { v.y = 0.0; }
+      let f = 1.0 / (1.0 + 6.0 * dt);
+      v.x *= f;
+      v.z *= f;
+      w *= f;
+      touching = true;
+    }
+    if (p.x - ex < u.bx0) { p.x = u.bx0 + ex; if (v.x < 0.0) { v.x = 0.0; } }
+    else if (p.x + ex > u.bx1) { p.x = u.bx1 - ex; if (v.x > 0.0) { v.x = 0.0; } }
+    if (p.z - ez < u.bz0) { p.z = u.bz0 + ez; if (v.z < 0.0) { v.z = 0.0; } }
+    else if (p.z + ez > u.bz1) { p.z = u.bz1 - ez; if (v.z > 0.0) { v.z = 0.0; } }
+    if (touching && !ball) {
+      let ups = vec3f(m3, m4, m5);
+      var best = 0u;
+      if (abs(ups.y) > abs(ups.x)) { best = 1u; }
+      if (abs(ups.z) > abs(ups[best])) { best = 2u; }
+      let sg = select(-1.0, 1.0, ups[best] >= 0.0);
+      let axw = vec3f(vec3f(m0, m1, m2)[best], vec3f(m3, m4, m5)[best], vec3f(m6, m7, m8)[best]) * sg;
+      w += cross(axw, vec3f(0.0, 1.0, 0.0)) * 30.0 * dt;
+    }
+    let hx = 0.5 * dt;
+    var nq = vec4f(
+      q.x + hx * (w.x * q.w + w.y * q.z - w.z * q.y),
+      q.y + hx * (w.y * q.w + w.z * q.x - w.x * q.z),
+      q.z + hx * (w.z * q.w + w.x * q.y - w.y * q.x),
+      q.w + hx * (-w.x * q.x - w.y * q.y - w.z * q.z));
+    nq = nq / max(1e-12, length(nq));
+    col[o] = vec4f(p, col[o].w);
+    col[o + 1u] = nq;
+    col[o + 2u] = vec4f(v, 0.0);
+    col[o + 3u] = vec4f(w, ratio);
+  }
+}`,
+  },
   finish: {
     needs: ['u', 'pos', 'pp', 'vel', 'dlt'],
     body: `
@@ -347,7 +602,7 @@ var<workgroup> ws: array<u32, ${WG}>;
 };
 
 type KernelName = keyof typeof KERNELS;
-const kernelCode = (k: KernelName) => KERNELS[k].needs.map((n) => DECL[n]).join('\n') + (KERNELS[k].needs.includes('u') ? COMMON : '') + KERNELS[k].body;
+const kernelCode = (k: KernelName) => KERNELS[k].needs.map((n) => DECL[n]).join('\n') + (KERNELS[k].needs.includes('u') ? COMMON : '') + (KERNELS[k].needs.includes('col') ? COLFNS : '') + KERNELS[k].body;
 
 /* ---- the world ------------------------------------------------------------------------------------------------------------ */
 
@@ -359,6 +614,8 @@ export interface LiquidGpuState {
   steps: number;
   /** pos x y z, vel x y z for each particle */
   data: Float32Array;
+  /** the floaters (8 vec4 each), when there are any */
+  bodies?: Float32Array<ArrayBuffer>;
 }
 
 export class LiquidGpuWorld {
@@ -386,6 +643,14 @@ export class LiquidGpuWorld {
   private readonly pipes = new Map<string, GPUComputePipeline>();
   private readonly groups = new Map<string, GPUBindGroup>();
   private stage: GPUBuffer | null = null;
+  private bodyStage: GPUBuffer | null = null;
+  /** floaters' state after each frame of the last `stepFrames` (8 vec4 per body) */
+  lastBodies: Float32Array[] = [];
+  readonly nFloaters: number;
+  private readonly colHost = new Float32Array(PACK_V4 * 4);
+  private nbox = 0;
+  private ncap = 0;
+  private readonly bodyWorld: BodyWorld;
   private readonly uni = new Float32Array(U_FLOATS);
   private readonly device: GPUDevice;
   // particles waiting to be written into the card's buffers (emission and the seed)
@@ -440,13 +705,19 @@ export class LiquidGpuWorld {
     mk('nl', n * MAXN * 4);
     mk('nc', n * 4);
     mk('blk', (this.grid / BLOCK) * 4);
+    mk('col', PACK_V4 * 16);
+    mk('bacc', MAX_FLOATERS * ACC * 4);
+    this.nFloaters = Math.min(MAX_FLOATERS, spec.floaters?.length ?? 0);
+    if (this.nFloaters) this.device.queue.writeBuffer(this.bufs.col, BODY0 * 16, initBodies(spec.floaters!));
+    const boxed = spec.container === 'box';
+    this.bodyWorld = { dt: this.dt, g: spec.gravity, h: this.h, d: this.d, floor: spec.container === 'none' ? -1e4 : spec.floor, x0: boxed ? -spec.boxW / 2 : -1e4, x1: boxed ? spec.boxW / 2 : 1e4, z0: boxed ? -spec.boxD / 2 : -1e4, z1: boxed ? spec.boxD / 2 : 1e4 };
     this.seed();
     this.flush();
     const seed = new Float32Array(this.na * 3);
     const sd = new Float32Array(this.na * 6);
     this.seedPositions = seed;
     // the flushed pending data is gone: rebuild the seed copy from what `seed()` recorded
-    this.seedState = { na: this.na, emitAcc: 0, emitted: 0, steps: 0, data: sd };
+    this.seedState = { na: this.na, emitAcc: 0, emitted: 0, steps: 0, data: sd, ...(this.nFloaters ? { bodies: initBodies(spec.floaters!) } : {}) };
     this.fillSeed(seed, sd);
   }
 
@@ -569,10 +840,18 @@ export class LiquidGpuWorld {
     uni.set([n, this.grid - 1, h, h * h, this.c6, this.cs, this.rho0, Math.min(0.3, spec.cohesion * 0.3)], 0);
     uni.set([0.08 / (h * h), this.dt, Math.exp(-(0.05 + 3 * visc * visc) * this.dt), spec.gravity, 0.4 * this.d, 0.015 + 0.85 * visc, 1 / h, VMAX], 8);
     uni.set([this.lo[0], this.lo[1], this.lo[2], 1 / this.dt, this.hi[0], this.hi[1], this.hi[2], this.grid], 16);
+    const bw = this.bodyWorld;
+    uni.set([this.nbox, this.ncap, this.nFloaters, this.d * 0.75, bw.floor, bw.x0, bw.x1, bw.z0, bw.z1, this.d, 0, 0], 24);
     this.device.queue.writeBuffer(this.bufs.u, 0, uni);
   }
 
-  private substep(): void {
+  private substep(s: number, prev: ColliderSet | null, cur: ColliderSet): void {
+    const [nb, nc] = packColliders(prev, cur, (s + 1) / this.substeps, this.dt * this.substeps, this.colHost);
+    const had = this.nbox + this.ncap > 0;
+    this.nbox = nb;
+    this.ncap = nc;
+    // (only the boxes and capsules are written from here; the floaters' block belongs to the card)
+    if (nb + nc > 0 || had) this.device.queue.writeBuffer(this.bufs.col, 0, this.colHost.buffer, 0, BODY0 * 16);
     this.emit(this.dt);
     this.flush();
     const n = this.na;
@@ -603,13 +882,17 @@ export class LiquidGpuWorld {
     run('velocity', nWg);
     run('xsph', nWg);
     run('finish', nWg);
+    if (this.nFloaters) {
+      run('bodyLevel', nWg);
+      run('bodyStep', 1);
+    }
     pass.end();
     this.device.queue.submit([enc.finish()]);
   }
 
   /** One project frame (the work is queued on the card; nothing is read back). */
-  step(): void {
-    for (let s = 0; s < this.substeps; s++) this.substep();
+  step(prev: ColliderSet | null = null, cur: ColliderSet = EMPTY_SET): void {
+    for (let s = 0; s < this.substeps; s++) this.substep(s, prev, cur);
     this.steps++;
   }
 
@@ -618,18 +901,27 @@ export class LiquidGpuWorld {
   }
 
   /** Step `count` (at most `batch`) frames and return the positions after each of them (x y z interleaved), with a single readback. */
-  async stepFrames(count: number): Promise<Float32Array[]> {
+  async stepFrames(count: number, setOf?: (frame: number) => ColliderSet | undefined): Promise<Float32Array[]> {
     const k = Math.max(1, Math.min(this.batch, count));
     const stage = this.stageBuffer();
     const counts: number[] = [];
+    const nf = this.nFloaters;
+    const bstage = nf ? this.bodyStageBuffer() : null;
     for (let f = 0; f < k; f++) {
-      this.step();
+      this.step(setOf?.(this.steps) ?? null, setOf?.(this.steps + 1) ?? EMPTY_SET);
       const enc = this.device.createCommandEncoder({ label: 'liquid-gpu copy' });
       if (this.na > 0) enc.copyBufferToBuffer(this.bufs.pos, 0, stage, f * this.cap * 16, this.na * 16);
+      if (bstage) enc.copyBufferToBuffer(this.bufs.col, BODY0 * 16, bstage, f * BODY_FLOATS * 4, BODY_FLOATS * 4);
       this.device.queue.submit([enc.finish()]);
       counts.push(this.na);
     }
     const bytes = Math.max(16, (k - 1) * this.cap * 16 + counts[k - 1] * 16);
+    if (bstage) {
+      await bstage.mapAsync(GPUMapMode.READ, 0, k * BODY_FLOATS * 4);
+      const bm = new Float32Array(bstage.getMappedRange(0, k * BODY_FLOATS * 4));
+      this.lastBodies = Array.from({ length: k }, (_, f) => bm.slice(f * BODY_FLOATS, (f + 1) * BODY_FLOATS));
+      bstage.unmap();
+    }
     await stage.mapAsync(GPUMapMode.READ, 0, bytes);
     const mapped = new Float32Array(stage.getMappedRange(0, bytes));
     const out = counts.map((na, f) => {
@@ -644,6 +936,10 @@ export class LiquidGpuWorld {
     });
     stage.unmap();
     return out;
+  }
+
+  private bodyStageBuffer(): GPUBuffer {
+    return (this.bodyStage ??= this.gpu.createBuffer({ label: 'liquid-gpu body readback', size: Math.max(16, this.batch * BODY_FLOATS * 4), usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }, 'readback-buffer'));
   }
 
   /** Positions of the active particles now, x y z interleaved. */
@@ -691,7 +987,17 @@ export class LiquidGpuWorld {
       }
       stage.unmap();
     }
-    return { na, emitAcc: this.emitAcc, emitted: this.emitted, steps: this.steps, data };
+    let bodies: Float32Array<ArrayBuffer> | undefined;
+    if (this.nFloaters) {
+      const bs = this.bodyStageBuffer();
+      const enc = this.device.createCommandEncoder();
+      enc.copyBufferToBuffer(this.bufs.col, BODY0 * 16, bs, 0, BODY_FLOATS * 4);
+      this.device.queue.submit([enc.finish()]);
+      await bs.mapAsync(GPUMapMode.READ, 0, BODY_FLOATS * 4);
+      bodies = new Float32Array(bs.getMappedRange(0, BODY_FLOATS * 4)).slice();
+      bs.unmap();
+    }
+    return { na, emitAcc: this.emitAcc, emitted: this.emitted, steps: this.steps, data, ...(bodies ? { bodies } : {}) };
   }
 
   /** Go back to a checkpoint: the next `step` continues exactly as it did the first time. */
@@ -708,6 +1014,7 @@ export class LiquidGpuWorld {
       this.device.queue.writeBuffer(this.bufs.pos, 0, pos);
       this.device.queue.writeBuffer(this.bufs.vel, 0, vel);
     }
+    if (this.nFloaters) this.device.queue.writeBuffer(this.bufs.col, BODY0 * 16, s.bodies ?? initBodies(this.spec.floaters!));
     this.na = s.na;
     this.emitAcc = s.emitAcc;
     this.emitted = s.emitted;
@@ -724,8 +1031,10 @@ export class LiquidGpuWorld {
   dispose(): void {
     for (const b of this.all) this.gpu.destroyBuffer(b);
     if (this.stage) this.gpu.destroyBuffer(this.stage);
+    if (this.bodyStage) this.gpu.destroyBuffer(this.bodyStage);
     this.all.length = 0;
     this.stage = null;
+    this.bodyStage = null;
     this.groups.clear();
   }
 }
@@ -742,6 +1051,8 @@ const now = () => (typeof performance !== 'undefined' ? performance.now() : Date
 export class LiquidGpuRun implements LiquidRunLike {
   private world: LiquidGpuWorld;
   private readonly frames = new Map<number, Float32Array>();
+  private readonly poses = new Map<number, Float32Array>();
+  private readonly sets = new Map<number, ColliderSet>();
   private readonly checkpoints = new Map<number, LiquidGpuState>();
   private cur = 0;
   private stride = 1;
@@ -761,7 +1072,42 @@ export class LiquidGpuRun implements LiquidRunLike {
     this.world = new LiquidGpuWorld(spec, gpu);
     this.windowFrames = Math.max(24, Math.min(MAX_FRAMES, Math.floor(WINDOW_BYTES / (this.world.cap * 12))));
     this.frames.set(0, this.world.seedPositions);
-    this.checkpoints.set(0, this.world.initialState());
+    const init = this.world.initialState();
+    this.checkpoints.set(0, init);
+    if (init.bodies) this.poses.set(0, init.bodies);
+  }
+
+  setSig(frame: number): string | undefined {
+    return this.sets.get(frame)?.sig;
+  }
+
+  bodies(frame: number): Float32Array | null {
+    if (!this.world.nFloaters) return null;
+    return this.poses.get(Math.max(0, Math.min(MAX_FRAMES - 1, Math.floor(frame)))) ?? null;
+  }
+
+  /** The frames from `frame` on are no longer right (the wired things changed): forget them; the next ask simulates again from the nearest earlier checkpoint. */
+  invalidateFrom(frame: number): void {
+    const f = Math.max(1, Math.floor(frame));
+    for (const k of [...this.sets.keys()]) if (k >= f) this.sets.delete(k);
+    if (this.cur < f) return;
+    for (const k of [...this.checkpoints.keys()]) if (k >= f) this.checkpoints.delete(k);
+    this.rewind(f - 1);
+  }
+
+  /** Back to the nearest checkpoint at or before `want`. */
+  private rewind(want: number): void {
+    let at = 0;
+    for (const k of this.checkpoints.keys()) if (k <= want && k > at) at = k;
+    const cp = this.checkpoints.get(at)!;
+    this.world.restore(cp);
+    this.cur = at;
+    this.frames.clear();
+    this.poses.clear();
+    const p = new Float32Array(cp.na * 3);
+    for (let i = 0; i < cp.na; i++) for (let c = 0; c < 3; c++) p[i * 3 + c] = cp.data[i * 6 + c];
+    this.frames.set(at, p);
+    if (cp.bodies) this.poses.set(at, cp.bodies);
   }
 
   get frontier(): number {
@@ -785,9 +1131,9 @@ export class LiquidGpuRun implements LiquidRunLike {
   }
 
   /** Frame `frame` (clamped to the run's limit): from memory, or simulated forward, or rebuilt from the nearest earlier checkpoint. */
-  get(frame: number): Promise<Float32Array> {
+  get(frame: number, feed?: ColliderFeed): Promise<Float32Array> {
     const want = Math.max(0, Math.min(MAX_FRAMES - 1, Math.floor(frame)));
-    const job = this.chain.then(() => this.advance(want));
+    const job = this.chain.then(() => this.advance(want, feed));
     this.chain = job.catch(() => undefined);
     return job;
   }
@@ -801,36 +1147,37 @@ export class LiquidGpuRun implements LiquidRunLike {
   dispose(): void {
     this.world.dispose();
     this.frames.clear();
+    this.poses.clear();
     this.checkpoints.clear();
   }
 
-  private async advance(want: number): Promise<Float32Array> {
+  private async advance(want: number, feed?: ColliderFeed): Promise<Float32Array> {
     const hit = this.frames.get(want);
     if (hit) return hit;
-    if (want < this.cur) {
-      // left the window: restart from the nearest checkpoint at or before it
-      let at = 0;
-      for (const k of this.checkpoints.keys()) if (k <= want && k > at) at = k;
-      const cp = this.checkpoints.get(at)!;
-      this.world.restore(cp);
-      this.cur = at;
-      this.frames.clear();
-      const p = new Float32Array(cp.na * 3);
-      for (let i = 0; i < cp.na; i++) for (let c = 0; c < 3; c++) p[i * 3 + c] = cp.data[i * 6 + c];
-      this.frames.set(at, p);
-    }
+    // left the window: restart from the nearest checkpoint at or before it
+    if (want < this.cur) this.rewind(want);
     const every = CHECKPOINT_EVERY * this.stride;
     while (this.cur < want) {
       const toCheckpoint = (Math.floor(this.cur / every) + 1) * every - this.cur;
       const count = Math.min(this.world.batch, want - this.cur, toCheckpoint);
       const t0 = now();
-      const snaps = await this.world.stepFrames(count);
+      // the solid things of the frames about to be stepped (remembered, so a rebuild from a checkpoint uses the same ones)
+      for (let f = this.cur; f <= this.cur + count; f++) {
+        if (this.sets.has(f)) continue;
+        const set = feed?.get(f);
+        if (set) this.sets.set(f, set);
+      }
+      const snaps = await this.world.stepFrames(count, (f) => this.sets.get(f));
       this.stepMs += now() - t0;
       this.stepCount += snaps.length;
-      for (const s of snaps) this.frames.set(++this.cur, s);
+      snaps.forEach((s, i) => {
+        this.frames.set(++this.cur, s);
+        if (this.world.nFloaters) this.poses.set(this.cur, this.world.lastBodies[i]);
+      });
       for (const k of this.frames.keys()) {
         if (k >= this.cur - this.windowFrames + 1) break;
         this.frames.delete(k);
+        this.poses.delete(k);
       }
       const ev = CHECKPOINT_EVERY * this.stride;
       if (this.cur % ev === 0 && !this.checkpoints.has(this.cur)) {

@@ -1,0 +1,592 @@
+/**
+ * Things in the liquid: what the Liquid 3D solvers (sim.ts on the processor, gpu-sim.ts on the graphics card) share about solid things.
+ *
+ * Two kinds, both described in plain numbers so that both solvers read the SAME packed array (`PACK_V4` vec4s, see `packColliders`):
+ *   - OBSTACLES: oriented boxes and capsules taken from the 3D Models wired into "Things in the liquid" (`collidersFromModels`). They move
+ *     only by what is wired (frame by frame, see `ColliderSet`); the liquid flows around them and a moving one pushes the liquid.
+ *   - FLOATERS: rigid bodies (a box or a ball) that live inside the liquid step: gravity, buoyancy and drag from the liquid around them,
+ *     the floor and walls. The `floaters` setting of the node lists them, each has a Motion output that moves the object it belongs to.
+ *
+ * Packed layout (vec4 = 4 floats), the same on the card:
+ *   boxes   MAX_BOXES x 7: [centre,0] [half sizes,0] [axis x,0] [axis y,0] [axis z,0] [velocity,0] [spin (rad/s),0]
+ *   caps    MAX_CAPS  x 4: [a, radius] [b,0] [velocity of a,0] [velocity of b,0]
+ *   bodies  MAX_FLOATERS x 8: see `BODY` below (written by the body step, read by the particles)
+ *
+ * Particles are pushed out of a collider to its surface plus a small margin; a particle in contact takes a share of the collider's
+ * velocity. The buoyancy of a floater is the volume of it below the liquid's surface (the highest settled particle near it), the
+ * drag is toward the liquid's average velocity there. Integer fixed-point sums make the order of the particles irrelevant, so a
+ * run is the same every time.
+ */
+import type { ModelPart, ModelValue } from '../../types';
+import { matrixFromQuat, quatFromEuler, type Quat, type Vec3 } from '../physics/rotation';
+
+export const MAX_BOXES = 32;
+export const MAX_CAPS = 32;
+export const MAX_FLOATERS = 8;
+export const BOX_V4 = 7;
+export const CAP_V4 = 4;
+export const BODY_V4 = 8;
+export const CAP0 = MAX_BOXES * BOX_V4;
+export const BODY0 = CAP0 + MAX_CAPS * CAP_V4;
+export const PACK_V4 = BODY0 + MAX_FLOATERS * BODY_V4;
+/** floats of the body block */
+export const BODY_FLOATS = MAX_FLOATERS * BODY_V4 * 4;
+/** Density of a floating / sinking thing relative to the liquid. */
+export const FLOAT_RATIO = 0.5;
+export const SINK_RATIO = 2.5;
+/** Body accumulator slots per body: highest settled particle, summed velocity (x y z), particle count. */
+export const ACC = 8;
+export const Y_OFF = 1000;
+export const Y_FIX = 1024;
+export const V_FIX = 256;
+/** A particle counts for the surface level and the flow only with at least this many neighbours (spray is left out). */
+export const SETTLED = 12;
+
+export interface BoxCollider {
+  c: Vec3;
+  ax: Vec3;
+  ay: Vec3;
+  az: Vec3;
+  half: Vec3;
+}
+export interface CapsuleCollider {
+  a: Vec3;
+  b: Vec3;
+  r: number;
+}
+/** The solid things at one frame. `sig` names them (to tell whether a simulated frame is still valid); `ignored` counts what did not fit. */
+export interface ColliderSet {
+  boxes: BoxCollider[];
+  caps: CapsuleCollider[];
+  sig: string;
+  ignored: number;
+}
+export const EMPTY_SET: ColliderSet = { boxes: [], caps: [], sig: '', ignored: 0 };
+
+/* ---- from models --------------------------------------------------------------------------------------------------------- */
+
+const r4 = (n: number) => Math.round(n * 1e4) / 1e4;
+
+/** FNV-1a over rounded numbers: a short name for a set. */
+function sigOf(boxes: BoxCollider[], caps: CapsuleCollider[]): string {
+  let h = 2166136261;
+  const mix = (n: number) => {
+    const v = Math.round(n * 1e3) | 0;
+    h = Math.imul(h ^ (v & 0xffff), 16777619);
+    h = Math.imul(h ^ (v >>> 16), 16777619);
+  };
+  for (const b of boxes) [...b.c, ...b.ax, ...b.ay, ...b.az, ...b.half].forEach(mix);
+  h = Math.imul(h ^ 0x9e37, 16777619);
+  for (const c of caps) [...c.a, ...c.b, c.r].forEach(mix);
+  return `${boxes.length}.${caps.length}.${(h >>> 0).toString(36)}`;
+}
+
+/** The box of a part: its mesh's bounding box carried by the part's matrix (column-major; only the scale and turn of it are used). */
+function boxOfPart(part: ModelPart): BoxCollider | null {
+  const m = part.matrix;
+  const bb = part.mesh?.bounds;
+  if (!m || m.length < 16 || !bb) return null;
+  const col = (i: number): Vec3 => [m[i * 4], m[i * 4 + 1], m[i * 4 + 2]];
+  const len = (v: Vec3) => Math.hypot(v[0], v[1], v[2]);
+  const cx = col(0);
+  const cy = col(1);
+  const cz = col(2);
+  const [sx, sy, sz] = [len(cx), len(cy), len(cz)];
+  if (!(sx > 1e-9 && sy > 1e-9 && sz > 1e-9)) return null;
+  const mid: Vec3 = [(bb.min[0] + bb.max[0]) / 2, (bb.min[1] + bb.max[1]) / 2, (bb.min[2] + bb.max[2]) / 2];
+  const hl: Vec3 = [(bb.max[0] - bb.min[0]) / 2, (bb.max[1] - bb.min[1]) / 2, (bb.max[2] - bb.min[2]) / 2];
+  const c: Vec3 = [m[0] * mid[0] + m[4] * mid[1] + m[8] * mid[2] + m[12], m[1] * mid[0] + m[5] * mid[1] + m[9] * mid[2] + m[13], m[2] * mid[0] + m[6] * mid[1] + m[10] * mid[2] + m[14]];
+  const nrm = (v: Vec3, s: number): Vec3 => [v[0] / s, v[1] / s, v[2] / s];
+  const half: Vec3 = [Math.max(0.005, hl[0] * sx), Math.max(0.005, hl[1] * sy), Math.max(0.005, hl[2] * sz)];
+  const out: BoxCollider = { c, ax: nrm(cx, sx), ay: nrm(cy, sy), az: nrm(cz, sz), half };
+  return [...c, ...half].every(Number.isFinite) ? out : null;
+}
+
+/**
+ * The colliders of the models wired in: a box per part (a posed 3D Character's parts give their body capsules instead). At most
+ * MAX_BOXES boxes and MAX_CAPS capsules are used; `ignored` says how many parts did not fit.
+ */
+export function collidersFromModels(models: readonly (ModelValue | null | undefined)[]): ColliderSet {
+  const boxes: BoxCollider[] = [];
+  const caps: CapsuleCollider[] = [];
+  let ignored = 0;
+  for (const model of models) {
+    if (!model || model.kind !== 'model') continue;
+    for (const part of model.parts) {
+      if (part.body) {
+        for (const c of part.body.capsules) {
+          if (caps.length >= MAX_CAPS) ignored++;
+          else caps.push({ a: [c.a[0], c.a[1], c.a[2]], b: [c.b[0], c.b[1], c.b[2]], r: Math.max(0.005, c.radius) });
+        }
+        continue;
+      }
+      const b = boxOfPart(part);
+      if (!b) continue;
+      if (boxes.length >= MAX_BOXES) ignored++;
+      else boxes.push(b);
+    }
+  }
+  return { boxes, caps, sig: boxes.length || caps.length ? sigOf(boxes, caps) : '', ignored };
+}
+
+/* ---- packing for a substep ------------------------------------------------------------------------------------------------ */
+
+const lerp3 = (a: Vec3, b: Vec3, t: number): Vec3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const sub3 = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const norm = (a: Vec3): Vec3 => {
+  const l = Math.hypot(a[0], a[1], a[2]) || 1;
+  return [a[0] / l, a[1] / l, a[2] / l];
+};
+
+/**
+ * Write the colliders for the substep that ends `t` (0..1) of the way from the frame `prev` to the frame `cur`, into `out` (the packed
+ * array; only the box and capsule blocks are written). Returns [boxes, capsules]. The velocity is the frame's motion per second, so a
+ * thing that moves pushes the liquid; with no earlier frame (or a different number of things) it does not move.
+ */
+export function packColliders(prev: ColliderSet | null, cur: ColliderSet, t: number, frameSeconds: number, out: Float32Array): [number, number] {
+  const inv = 1 / Math.max(1e-6, frameSeconds);
+  const matched = prev && prev.boxes.length === cur.boxes.length && prev.caps.length === cur.caps.length ? prev : null;
+  for (let i = 0; i < cur.boxes.length; i++) {
+    const b1 = cur.boxes[i];
+    const b0 = matched ? matched.boxes[i] : b1;
+    const c = lerp3(b0.c, b1.c, t);
+    // axes: a blend of the two frames' axes, made square again (a frame's turn is small)
+    const ax = norm(lerp3(b0.ax, b1.ax, t));
+    let ay = lerp3(b0.ay, b1.ay, t);
+    ay = norm(sub3(ay, [ax[0] * dot(ay, ax), ax[1] * dot(ay, ax), ax[2] * dot(ay, ax)]));
+    let az = cross(ax, ay);
+    if (dot(az, lerp3(b0.az, b1.az, t)) < 0) az = [-az[0], -az[1], -az[2]];
+    const v = matched ? ([(b1.c[0] - b0.c[0]) * inv, (b1.c[1] - b0.c[1]) * inv, (b1.c[2] - b0.c[2]) * inv] as Vec3) : ([0, 0, 0] as Vec3);
+    // spin from how the axes moved: w = 1/2 * sum(a x da/dt)
+    const w: Vec3 = [0, 0, 0];
+    if (matched) {
+      for (const [a0, a1] of [[b0.ax, b1.ax], [b0.ay, b1.ay], [b0.az, b1.az]] as [Vec3, Vec3][]) {
+        const k = cross(a1, [(a1[0] - a0[0]) * inv, (a1[1] - a0[1]) * inv, (a1[2] - a0[2]) * inv]);
+        w[0] += 0.5 * k[0];
+        w[1] += 0.5 * k[1];
+        w[2] += 0.5 * k[2];
+      }
+    }
+    const o = i * BOX_V4 * 4;
+    out.set([...c, 0, ...b1.half, 0, ...ax, 0, ...ay, 0, ...az, 0, ...v, 0, ...w, 0], o);
+  }
+  for (let i = 0; i < cur.caps.length; i++) {
+    const c1 = cur.caps[i];
+    const c0 = matched ? matched.caps[i] : c1;
+    const a = lerp3(c0.a, c1.a, t);
+    const b = lerp3(c0.b, c1.b, t);
+    const va: Vec3 = matched ? [(c1.a[0] - c0.a[0]) * inv, (c1.a[1] - c0.a[1]) * inv, (c1.a[2] - c0.a[2]) * inv] : [0, 0, 0];
+    const vb: Vec3 = matched ? [(c1.b[0] - c0.b[0]) * inv, (c1.b[1] - c0.b[1]) * inv, (c1.b[2] - c0.b[2]) * inv] : [0, 0, 0];
+    out.set([...a, c1.r, ...b, 0, ...va, 0, ...vb, 0], (CAP0 + i * CAP_V4) * 4);
+  }
+  return [cur.boxes.length, cur.caps.length];
+}
+
+/* ---- floaters ------------------------------------------------------------------------------------------------------------ */
+
+export interface FloaterSpec {
+  shape: 'box' | 'sphere';
+  /** Like Physics: a ball is [radius], a box is its full [width, height, depth]. */
+  size: [number, number, number];
+  pos: Vec3;
+  /** Degrees, the 3D nodes' convention. */
+  rot: Vec3;
+  heavy: 'floats' | 'sinks';
+}
+
+const finite = (v: unknown, d: number, lo: number, hi: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
+const vec = (v: unknown, d: Vec3): Vec3 => (Array.isArray(v) && v.length >= 3 ? [finite(v[0], d[0], -1e4, 1e4), finite(v[1], d[1], -1e4, 1e4), finite(v[2], d[2], -1e4, 1e4)] : d);
+
+/** The stored `floaters` setting made safe: at most MAX_FLOATERS, every number in range. */
+export function normalizeFloaters(v: unknown): FloaterSpec[] {
+  if (!Array.isArray(v)) return [];
+  return v.slice(0, MAX_FLOATERS).map((raw) => {
+    const o = (raw ?? {}) as Record<string, unknown>;
+    const shape = o.shape === 'sphere' ? 'sphere' : 'box';
+    const sz = Array.isArray(o.size) ? o.size : [];
+    return {
+      shape,
+      size: shape === 'sphere' ? [finite(sz[0], 0.3, 0.02, 20), 1, 1] : [finite(sz[0], 0.6, 0.02, 20), finite(sz[1], 0.6, 0.02, 20), finite(sz[2], 0.6, 0.02, 20)],
+      pos: vec(o.pos, [0, 0, 0]),
+      rot: vec(o.rot, [0, 0, 0]),
+      heavy: o.heavy === 'sinks' ? 'sinks' : 'floats',
+    } satisfies FloaterSpec;
+  });
+}
+
+/** Body block layout (vec4 each): 0 [pos, shape 0 box / 1 ball] 1 [quat] 2 [velocity] 3 [spin rad/s, density ratio] 4 [half sizes, volume] 5 [reach in xz] 6 [1/inertia per mass x y z]. */
+export function initBodies(floaters: readonly FloaterSpec[]): Float32Array<ArrayBuffer> {
+  const out = new Float32Array(BODY_FLOATS);
+  floaters.slice(0, MAX_FLOATERS).forEach((f, i) => {
+    const o = i * BODY_V4 * 4;
+    const q = quatFromEuler(f.rot[0], f.rot[1], f.rot[2]);
+    const ball = f.shape === 'sphere';
+    const half: Vec3 = ball ? [f.size[0], f.size[0], f.size[0]] : [f.size[0] / 2, f.size[1] / 2, f.size[2] / 2];
+    const vol = ball ? (4 / 3) * Math.PI * half[0] ** 3 : 8 * half[0] * half[1] * half[2];
+    const reach = ball ? half[0] : Math.hypot(half[0], half[2]);
+    const k: Vec3 = ball ? [0.4 * half[0] ** 2, 0.4 * half[0] ** 2, 0.4 * half[0] ** 2] : [(half[1] ** 2 + half[2] ** 2) / 3, (half[0] ** 2 + half[2] ** 2) / 3, (half[0] ** 2 + half[1] ** 2) / 3];
+    out.set([...f.pos, ball ? 1 : 0, q[0], q[1], q[2], q[3], 0, 0, 0, 0, 0, 0, 0, f.heavy === 'sinks' ? SINK_RATIO : FLOAT_RATIO, ...half, vol, reach, 0, 0, 0, 1 / k[0], 1 / k[1], 1 / k[2], 0], o);
+  });
+  return out;
+}
+
+/** World constants the body step needs. */
+export interface BodyWorld {
+  dt: number;
+  g: number;
+  /** kernel radius of the liquid and particle spacing */
+  h: number;
+  d: number;
+  floor: number;
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+}
+
+/** Drag toward the liquid (per second, scaled by how much of the thing is under), and the same for spinning. */
+const DRAG = 4;
+const SPIN_DRAG = 3;
+const SAMPLES = 5;
+
+/**
+ * One substep of the rigid bodies, in place (mirrored line by line in gpu-sim.ts's `bodyStep` kernel). `acc` holds what the particles
+ * measured near each body this substep (fixed-point sums); it is cleared here.
+ */
+export function stepBodies(bod: Float32Array, n: number, acc: Int32Array, w: BodyWorld): void {
+  const { dt, g } = w;
+  for (let b = 0; b < n; b++) {
+    const o = b * BODY_V4 * 4;
+    const ao = b * ACC;
+    const ball = bod[o + 3] > 0.5;
+    const q: Quat = [bod[o + 4], bod[o + 5], bod[o + 6], bod[o + 7]];
+    const m = matrixFromQuat(q); // row-major; the columns are the local axes
+    const ratio = bod[o + 15];
+    const half: Vec3 = [bod[o + 16], bod[o + 17], bod[o + 18]];
+    const vol = bod[o + 19];
+    const invK: Vec3 = [bod[o + 24], bod[o + 25], bod[o + 26]];
+    let px = bod[o];
+    let py = bod[o + 1];
+    let pz = bod[o + 2];
+    let vx = bod[o + 8];
+    let vy = bod[o + 9];
+    let vz = bod[o + 10];
+    let wx = bod[o + 12];
+    let wy = bod[o + 13];
+    let wz = bod[o + 14];
+    const has = acc[ao] > 0;
+    const level = has ? acc[ao] / Y_FIX - Y_OFF - 0.5 * w.d : -1e9;
+    const cnt = acc[ao + 4];
+    const lv: Vec3 = cnt > 0 ? [acc[ao + 1] / V_FIX / cnt, acc[ao + 2] / V_FIX / cnt, acc[ao + 3] / V_FIX / cnt] : [0, 0, 0];
+    acc.fill(0, ao, ao + ACC);
+    // how much of it is under the surface, and the turn that makes
+    let inside = 0;
+    for (let i = 0; i < SAMPLES; i++) for (let j = 0; j < SAMPLES; j++) for (let k = 0; k < SAMPLES; k++) {
+      const l = [((i + 0.5) / SAMPLES * 2 - 1) * half[0], ((j + 0.5) / SAMPLES * 2 - 1) * half[1], ((k + 0.5) / SAMPLES * 2 - 1) * half[2]];
+      if (!ball || l[0] * l[0] + l[1] * l[1] + l[2] * l[2] <= half[0] * half[0]) inside++;
+    }
+    const vs = vol / Math.max(1, inside);
+    let fy = 0;
+    let tx = 0;
+    let tz = 0;
+    let wet = 0;
+    for (let i = 0; i < SAMPLES; i++) for (let j = 0; j < SAMPLES; j++) for (let k = 0; k < SAMPLES; k++) {
+      const l = [((i + 0.5) / SAMPLES * 2 - 1) * half[0], ((j + 0.5) / SAMPLES * 2 - 1) * half[1], ((k + 0.5) / SAMPLES * 2 - 1) * half[2]];
+      if (ball && l[0] * l[0] + l[1] * l[1] + l[2] * l[2] > half[0] * half[0]) continue;
+      const rx = m[0] * l[0] + m[1] * l[1] + m[2] * l[2];
+      const ry = m[3] * l[0] + m[4] * l[1] + m[5] * l[2];
+      const rz = m[6] * l[0] + m[7] * l[1] + m[8] * l[2];
+      const s = Math.min(1, Math.max(0, (level - (py + ry)) / w.h + 0.5));
+      const f = g * vs * s;
+      fy += f;
+      tx += -rz * f;
+      tz += rx * f;
+      wet += s;
+    }
+    const sfrac = wet / Math.max(1, inside);
+    const mass = ratio * vol;
+    // the turn: torque in the body's own frame, divided by its inertia, back to the world
+    const tl = [m[0] * tx + m[3] * 0 + m[6] * tz, m[1] * tx + m[4] * 0 + m[7] * tz, m[2] * tx + m[5] * 0 + m[8] * tz];
+    const al = [tl[0] * invK[0] / mass, tl[1] * invK[1] / mass, tl[2] * invK[2] / mass];
+    const ax = m[0] * al[0] + m[1] * al[1] + m[2] * al[2];
+    const ay = m[3] * al[0] + m[4] * al[1] + m[5] * al[2];
+    const az = m[6] * al[0] + m[7] * al[1] + m[8] * al[2];
+    const kd = 0.05 + DRAG * sfrac;
+    vy += (-g + fy / mass) * dt;
+    vx = (vx + kd * dt * lv[0] * sfrac) / (1 + kd * dt);
+    vy = (vy + kd * dt * lv[1] * sfrac) / (1 + kd * dt);
+    vz = (vz + kd * dt * lv[2] * sfrac) / (1 + kd * dt);
+    const ka = 0.05 + SPIN_DRAG * sfrac;
+    wx = (wx + ax * dt) / (1 + ka * dt);
+    wy = (wy + ay * dt) / (1 + ka * dt);
+    wz = (wz + az * dt) / (1 + ka * dt);
+    px += vx * dt;
+    py += vy * dt;
+    pz += vz * dt;
+    // reach of the body along x, y, z (its support in each direction)
+    const ex = ball ? half[0] : Math.abs(m[0]) * half[0] + Math.abs(m[1]) * half[1] + Math.abs(m[2]) * half[2];
+    const ey = ball ? half[0] : Math.abs(m[3]) * half[0] + Math.abs(m[4]) * half[1] + Math.abs(m[5]) * half[2];
+    const ez = ball ? half[0] : Math.abs(m[6]) * half[0] + Math.abs(m[7]) * half[1] + Math.abs(m[8]) * half[2];
+    let touching = false;
+    if (py - ey < w.floor) {
+      py = w.floor + ey;
+      if (vy < 0) vy = 0;
+      const f = 1 / (1 + 6 * dt);
+      vx *= f;
+      vz *= f;
+      wx *= f;
+      wy *= f;
+      wz *= f;
+      touching = true;
+    }
+    if (px - ex < w.x0) {
+      px = w.x0 + ex;
+      if (vx < 0) vx = 0;
+    } else if (px + ex > w.x1) {
+      px = w.x1 - ex;
+      if (vx > 0) vx = 0;
+    }
+    if (pz - ez < w.z0) {
+      pz = w.z0 + ez;
+      if (vz < 0) vz = 0;
+    } else if (pz + ez > w.z1) {
+      pz = w.z1 - ez;
+      if (vz > 0) vz = 0;
+    }
+    // a box lying on the floor settles flat: its axis closest to up is turned up
+    if (touching && !ball) {
+      const ups = [m[3], m[4], m[5]];
+      let best = 0;
+      for (let a = 1; a < 3; a++) if (Math.abs(ups[a]) > Math.abs(ups[best])) best = a;
+      const sgn = ups[best] >= 0 ? 1 : -1;
+      const axw: Vec3 = [m[best] * sgn, m[3 + best] * sgn, m[6 + best] * sgn];
+      const c = cross(axw, [0, 1, 0]);
+      wx += c[0] * 30 * dt;
+      wy += c[1] * 30 * dt;
+      wz += c[2] * 30 * dt;
+    }
+    // turn: q += 1/2 dt (w, 0) q
+    const hx = 0.5 * dt;
+    const nq: Quat = [
+      q[0] + hx * (wx * q[3] + wy * q[2] - wz * q[1]),
+      q[1] + hx * (wy * q[3] + wz * q[0] - wx * q[2]),
+      q[2] + hx * (wz * q[3] + wx * q[1] - wy * q[0]),
+      q[3] + hx * (-wx * q[0] - wy * q[1] - wz * q[2]),
+    ];
+    const nl = Math.hypot(nq[0], nq[1], nq[2], nq[3]) || 1;
+    bod.set([px, py, pz, ball ? 1 : 0, nq[0] / nl, nq[1] / nl, nq[2] / nl, nq[3] / nl, vx, vy, vz, 0, wx, wy, wz], o);
+  }
+}
+
+/* ---- particles meet colliders (the processor's version; the card's is the same maths in WGSL) -------------------------------- */
+
+/** What a particle at p finds at one collider: the distance to its surface (negative inside), the way out, and the collider's velocity there. */
+export interface Hit {
+  sd: number;
+  nx: number;
+  ny: number;
+  nz: number;
+  vx: number;
+  vy: number;
+  vz: number;
+}
+const sgn = (v: number) => (v >= 0 ? 1 : -1);
+
+function boxHit(col: Float32Array, o: number, x: number, y: number, z: number, h: Hit): void {
+  const qx = x - col[o];
+  const qy = y - col[o + 1];
+  const qz = z - col[o + 2];
+  const l0 = qx * col[o + 8] + qy * col[o + 9] + qz * col[o + 10];
+  const l1 = qx * col[o + 12] + qy * col[o + 13] + qz * col[o + 14];
+  const l2 = qx * col[o + 16] + qy * col[o + 17] + qz * col[o + 18];
+  const d0 = Math.abs(l0) - col[o + 4];
+  const d1 = Math.abs(l1) - col[o + 5];
+  const d2 = Math.abs(l2) - col[o + 6];
+  const o0 = Math.max(d0, 0);
+  const o1 = Math.max(d1, 0);
+  const o2 = Math.max(d2, 0);
+  const od = Math.hypot(o0, o1, o2);
+  let n0 = 0;
+  let n1 = 0;
+  let n2 = 0;
+  if (od > 1e-6) {
+    h.sd = od;
+    n0 = (o0 / od) * sgn(l0);
+    n1 = (o1 / od) * sgn(l1);
+    n2 = (o2 / od) * sgn(l2);
+  } else {
+    h.sd = Math.max(d0, d1, d2);
+    if (d0 >= d1 && d0 >= d2) n0 = sgn(l0);
+    else if (d1 >= d2) n1 = sgn(l1);
+    else n2 = sgn(l2);
+  }
+  h.nx = col[o + 8] * n0 + col[o + 12] * n1 + col[o + 16] * n2;
+  h.ny = col[o + 9] * n0 + col[o + 13] * n1 + col[o + 17] * n2;
+  h.nz = col[o + 10] * n0 + col[o + 14] * n1 + col[o + 18] * n2;
+  // velocity of the box at the particle: v + w x (p - c)
+  h.vx = col[o + 20] + col[o + 25] * qz - col[o + 26] * qy;
+  h.vy = col[o + 21] + col[o + 26] * qx - col[o + 24] * qz;
+  h.vz = col[o + 22] + col[o + 24] * qy - col[o + 25] * qx;
+}
+
+function capHit(col: Float32Array, o: number, x: number, y: number, z: number, h: Hit): void {
+  const ax = col[o];
+  const ay = col[o + 1];
+  const az = col[o + 2];
+  const bx = col[o + 4] - ax;
+  const by = col[o + 5] - ay;
+  const bz = col[o + 6] - az;
+  const len2 = bx * bx + by * by + bz * bz;
+  const t = len2 > 1e-12 ? Math.min(1, Math.max(0, ((x - ax) * bx + (y - ay) * by + (z - az) * bz) / len2)) : 0;
+  const dx = x - (ax + bx * t);
+  const dy = y - (ay + by * t);
+  const dz = z - (az + bz * t);
+  const dl = Math.hypot(dx, dy, dz);
+  h.sd = dl - col[o + 3];
+  if (dl > 1e-6) {
+    h.nx = dx / dl;
+    h.ny = dy / dl;
+    h.nz = dz / dl;
+  } else {
+    h.nx = 0;
+    h.ny = 1;
+    h.nz = 0;
+  }
+  h.vx = col[o + 8] + (col[o + 12] - col[o + 8]) * t;
+  h.vy = col[o + 9] + (col[o + 13] - col[o + 9]) * t;
+  h.vz = col[o + 10] + (col[o + 14] - col[o + 10]) * t;
+}
+
+function bodyHit(col: Float32Array, o: number, x: number, y: number, z: number, h: Hit): void {
+  const qx = x - col[o];
+  const qy = y - col[o + 1];
+  const qz = z - col[o + 2];
+  const wx = col[o + 12];
+  const wy = col[o + 13];
+  const wz = col[o + 14];
+  h.vx = col[o + 8] + wy * qz - wz * qy;
+  h.vy = col[o + 9] + wz * qx - wx * qz;
+  h.vz = col[o + 10] + wx * qy - wy * qx;
+  if (col[o + 3] > 0.5) {
+    const dl = Math.hypot(qx, qy, qz);
+    h.sd = dl - col[o + 16];
+    if (dl > 1e-6) {
+      h.nx = qx / dl;
+      h.ny = qy / dl;
+      h.nz = qz / dl;
+    } else {
+      h.nx = 0;
+      h.ny = 1;
+      h.nz = 0;
+    }
+    return;
+  }
+  const m = matrixFromQuat([col[o + 4], col[o + 5], col[o + 6], col[o + 7]]);
+  const l0 = qx * m[0] + qy * m[3] + qz * m[6];
+  const l1 = qx * m[1] + qy * m[4] + qz * m[7];
+  const l2 = qx * m[2] + qy * m[5] + qz * m[8];
+  const d0 = Math.abs(l0) - col[o + 16];
+  const d1 = Math.abs(l1) - col[o + 17];
+  const d2 = Math.abs(l2) - col[o + 18];
+  const o0 = Math.max(d0, 0);
+  const o1 = Math.max(d1, 0);
+  const o2 = Math.max(d2, 0);
+  const od = Math.hypot(o0, o1, o2);
+  let n0 = 0;
+  let n1 = 0;
+  let n2 = 0;
+  if (od > 1e-6) {
+    h.sd = od;
+    n0 = (o0 / od) * sgn(l0);
+    n1 = (o1 / od) * sgn(l1);
+    n2 = (o2 / od) * sgn(l2);
+  } else {
+    h.sd = Math.max(d0, d1, d2);
+    if (d0 >= d1 && d0 >= d2) n0 = sgn(l0);
+    else if (d1 >= d2) n1 = sgn(l1);
+    else n2 = sgn(l2);
+  }
+  h.nx = m[0] * n0 + m[1] * n1 + m[2] * n2;
+  h.ny = m[3] * n0 + m[4] * n1 + m[5] * n2;
+  h.nz = m[6] * n0 + m[7] * n1 + m[8] * n2;
+}
+
+const hit: Hit = { sd: 0, nx: 0, ny: 0, nz: 0, vx: 0, vy: 0, vz: 0 };
+
+/** Counts of what is in the packed array right now. */
+export interface PackCounts {
+  boxes: number;
+  caps: number;
+  bodies: number;
+}
+
+/** Push (x, y, z) out of every collider to its surface plus `margin`; the result is written to `out`. Returns true when anything moved it. */
+export function pushOut(col: Float32Array, n: PackCounts, margin: number, x: number, y: number, z: number, out: Float64Array): boolean {
+  let moved = false;
+  const go = (f: (col: Float32Array, o: number, x: number, y: number, z: number, h: Hit) => void, o: number) => {
+    f(col, o, x, y, z, hit);
+    if (hit.sd < margin) {
+      const k = margin - hit.sd;
+      x += hit.nx * k;
+      y += hit.ny * k;
+      z += hit.nz * k;
+      moved = true;
+    }
+  };
+  for (let i = 0; i < n.boxes; i++) go(boxHit, i * BOX_V4 * 4);
+  for (let i = 0; i < n.caps; i++) go(capHit, (CAP0 + i * CAP_V4) * 4);
+  for (let i = 0; i < n.bodies; i++) go(bodyHit, (BODY0 + i * BODY_V4) * 4);
+  out[0] = x;
+  out[1] = y;
+  out[2] = z;
+  return moved;
+}
+
+/** The velocity of the collider a particle at (x, y, z) touches (within 1.5 margins of its surface; the nearest one), or null. */
+export function contactVelocity(col: Float32Array, n: PackCounts, margin: number, x: number, y: number, z: number, out: Float64Array): boolean {
+  let best = margin * 1.5;
+  let found = false;
+  const go = (f: (col: Float32Array, o: number, x: number, y: number, z: number, h: Hit) => void, o: number) => {
+    f(col, o, x, y, z, hit);
+    if (hit.sd < best) {
+      best = hit.sd;
+      out[0] = hit.vx;
+      out[1] = hit.vy;
+      out[2] = hit.vz;
+      found = true;
+    }
+  };
+  for (let i = 0; i < n.boxes; i++) go(boxHit, i * BOX_V4 * 4);
+  for (let i = 0; i < n.caps; i++) go(capHit, (CAP0 + i * CAP_V4) * 4);
+  for (let i = 0; i < n.bodies; i++) go(bodyHit, (BODY0 + i * BODY_V4) * 4);
+  return found;
+}
+
+/** Share of a contact particle's velocity that becomes the collider's (per substep). */
+export const CONTACT_PULL = 0.3;
+
+/** Add what a settled particle at (x, y, z) tells each body near it: the surface level and the flow (fixed-point sums). */
+export function accumulateLevel(bod: Float32Array, nb: number, acc: Int32Array, h: number, x: number, y: number, z: number, vx: number, vy: number, vz: number): void {
+  for (let b = 0; b < nb; b++) {
+    const o = b * BODY_V4 * 4;
+    const dx = x - bod[o];
+    const dz = z - bod[o + 2];
+    const r = bod[o + 20] + 1.5 * h;
+    if (dx * dx + dz * dz >= r * r) continue;
+    const a = b * ACC;
+    const yf = Math.trunc((y + Y_OFF) * Y_FIX);
+    if (yf > acc[a]) acc[a] = yf;
+    acc[a + 1] += Math.trunc(vx * V_FIX);
+    acc[a + 2] += Math.trunc(vy * V_FIX);
+    acc[a + 3] += Math.trunc(vz * V_FIX);
+    acc[a + 4] += 1;
+  }
+}
+
+/** A body's pose as the Motion wire wants it: scene position and the 3D nodes' Euler angles (degrees). */
+export function bodyPose(bod: Float32Array, i: number): { pos: Vec3; quat: Quat } {
+  const o = i * BODY_V4 * 4;
+  return { pos: [r4(bod[o]), r4(bod[o + 1]), r4(bod[o + 2])], quat: [bod[o + 4], bod[o + 5], bod[o + 6], bod[o + 7]] };
+}
