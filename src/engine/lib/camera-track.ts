@@ -20,6 +20,7 @@ import type { CameraValue } from '../types';
 import type { V3 } from './gen-camera';
 import { cameraAt, cameraFromAxes, det3, mulMV, pathKeyOf, poseOf, sceneFrame, toTool, type CameraPath, type ColmapCamera, type ColmapImage, type PathKey } from './colmap';
 import { jacobi3, rotationBetween, type Mat3 } from './splat-cloud';
+import { mulberry32 as rng } from './prng';
 
 /** The camera height above the floor the first guess gives (scene units). Nothing in a clip says how big the room is. */
 export const AUTO_CAMERA_HEIGHT = 1.5;
@@ -100,18 +101,6 @@ export const frameIndexOf = (name: string): number => {
 };
 /** Name of sent frame `i`. */
 export const trackFrameName = (i: number) => `frame_${String(i).padStart(5, '0')}.jpg`;
-
-/** Deterministic pseudo-random numbers (mulberry32): the same clip always gives the same floor. */
-function rng(seed: number) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 export interface FloorFit {
   /** Unit normal (pointing up, within `MAX_TILT` degrees of +y) and the plane n.p = d. */
