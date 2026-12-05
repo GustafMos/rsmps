@@ -139,7 +139,7 @@ export function layoutNode(node: NodeInstance, def: AnyNodeDef | undefined, miss
     const shown = (dir: 'in' | 'out', port: string, d: { visibleIf?: (p: Record<string, unknown>) => boolean }): boolean => {
       if (!d.visibleIf || wiredIo.has(`${dir}:${port}`)) return true;
       try {
-        return d.visibleIf(node.params);
+        return d.visibleIf(node.showAdvanced ? { ...node.params, __advanced: true } : node.params);
       } catch {
         return true;
       }

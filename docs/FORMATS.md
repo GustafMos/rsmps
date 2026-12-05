@@ -45,6 +45,20 @@ The Output's Image format list is used for stills and for each frame of an image
 
 OpenEXR and Radiance HDR are written **linear**: the engine works in display (sRGB) encoding, so the curve is removed before the file is written, as compositing programs expect. They keep values above 1.0, but only a graph that produces such values (a bright glow, an exposure boost) has any; every other picture is 8-bit data in a bigger container. Formats without transparency (JPEG, BMP, PPM, HDR) place the picture over black.
 
+## Terrain files (Export Terrain)
+
+The Export Terrain node saves the land as one **.zip** with a `readme.txt` that gives the real height range and the numbers to type into the other program. Each tile is its own file; tiles share their edge row of points so they join exactly.
+
+| File | Notes |
+| --- | --- |
+| **16-bit PNG** (`.png`) | grayscale, 65,536 height steps from the lowest point (black) to the highest (white), the same range for every tile. Colour type 0, bit depth 16 |
+| **RAW 16-bit** (`.r16`) | the same steps as little-endian unsigned 16-bit numbers, row 0 = north edge, no header. What Unreal and Unity import |
+| **32-bit EXR** (`.exr`) | one float channel (`Y`), no compression, the height in metres above the lowest point |
+| **.glb** / **.obj** | a mesh of the height grid with UVs and normals, triangles facing up. Y up and metres, except For Unreal (Z up, centimetres). The colour picture becomes the texture (embedded in .glb; `.mtl` and a PNG next to the .obj). At most 4 million triangles in all: above that the model is made simpler and says so |
+| `_colors.png`, `_splat.png` | the wired Colors picture (RGB) and Splat Map (RGBA: red grass, green rock, blue snow, alpha sand or wet) |
+
+Sizes per file: Unreal 1009, 2017, 4033, 8129; Unity 1025, 2049, 4097, 8193; other programs 1024, 2048, 4096, 8192 (a device that cannot make a texture that big uses the next size down). The whole export is limited to about 1.6 GB (one download) and 4 GB per .zip.
+
 ## Sound files
 
 The Audio Output's "Sound file" setting chooses the file made when it is exported on its own (a video gets its sound inside the video file). **WAV** (16-bit, 24-bit or 32-bit float), **AIFF** (16 or 24-bit) and **FLAC** (lossless, about half the size of WAV) are written by the app. **AAC** (M4A) and **Opus** (WebM) come from the browser where it can encode them. **MP3**, **Opus** and **Vorbis** (OGG) and **ALAC** need FFmpeg. If a format cannot be written, a 32-bit float WAV is written instead and the export notes say so.

@@ -78,7 +78,8 @@ var<private> gEmis: vec3f;
 
 fn tileUV(xz: vec2f) -> vec2f { return vec2f((xz.x - u.cx) / u.wid + 0.5, 0.5 - (xz.y - u.cz) / u.wid); }
 fn rawH(xz: vec2f) -> f32 {
-  return clamp(textureSampleLevel(terr, smp, clamp(tileUV(xz), vec2f(0.0), vec2f(1.0)), 0.0).r, -0.3, 1.6);
+  let s = textureSampleLevel(terr, smp, clamp(tileUV(xz), vec2f(0.0), vec2f(1.0)), 0.0);
+  return clamp(s.r + s.g, -0.3, 1.6);
 }
 fn H(xz: vec2f) -> f32 { return u.baseY + rawH(xz) * u.hs; }
 

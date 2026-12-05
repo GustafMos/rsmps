@@ -21,6 +21,7 @@ import { processSelection } from '../store/processes';
 import { bindingsOf } from '../keymap';
 import { familyMembers } from '../lib/convert';
 import { isSplatExportNode, saveSplatFile, splatExportBlocker } from '../store/splatExport';
+import { saveTerrainFiles, terrainExportBlocker, TERRAIN_EXPORT_TYPE } from '../store/terrainExport';
 import { saveTrackFile, trackBlocker, TRACK_CAMERA_TYPE } from '../store/cameraTrack';
 import { REGIONS_SETUPS, regionsSetupAvailable } from '../lib/regions-setup';
 
@@ -92,6 +93,12 @@ export function NodeContextMenu() {
             disabled: !!splatExportBlocker(app, node),
             onClick: () => void saveSplatFile(app, node, { type: 'ply', apply: true }, () => {}, new AbortController().signal),
           },
+          { sep: true } as MenuItem,
+        ]
+      : []),
+    ...(node?.type === TERRAIN_EXPORT_TYPE && !multi
+      ? [
+          { label: 'Save files (.zip)', icon: 'save' as const, disabled: !!terrainExportBlocker(app, node), onClick: () => void saveTerrainFiles(app, node, () => {}, new AbortController().signal) },
           { sep: true } as MenuItem,
         ]
       : []),

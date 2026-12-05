@@ -1,5 +1,5 @@
 import { defineNode } from '../../define';
-import { terrainTex } from '../../lib/terrain';
+import { TERRAIN_SPLIT_WGSL, terrainTex } from '../../lib/terrain';
 
 /** Height Map Picture: the terrain as a black-and-white picture, to save or to use in other programs. */
 export default defineNode({
@@ -31,11 +31,13 @@ export default defineNode({
     const image = ctx.gpu.pass({
       label: 'terrain-height-map',
       size: { width: src.size, height: src.size, unit: 1 },
+      // half-float picture, so a 16-bit export keeps the precision of the split height
+      format: 'rgba16float',
       textures: { src: terrainTex(src) },
       uniforms: { lo: p.low as number, hi: p.high as number },
-      wgsl: /* wgsl */ `
+      wgsl: /* wgsl */ `${TERRAIN_SPLIT_WGSL}
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
-  let h = textureSampleLevel(src, smpNearest, uv, 0.0).r;
+  let h = th(textureSampleLevel(src, smpNearest, uv, 0.0));
   let v = clamp((h - u.lo) / max(u.hi - u.lo, 0.0001), 0.0, 1.0);
   return vec4f(vec3f(v), 1.0);
 }`,

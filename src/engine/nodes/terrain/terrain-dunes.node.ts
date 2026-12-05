@@ -1,5 +1,5 @@
 import { defineNode } from '../../define';
-import { TERRAIN_DETAIL_PARAM, TERRAIN_MOVE_PARAMS, TERRAIN_OUTPUTS, TERRAIN_PREVIEW, TERRAIN_SEED_PARAM, terrainPass, terrainSize, withPreview } from '../../lib/terrain';
+import { TERRAIN_DETAIL_PARAM, TERRAIN_MOVE_PARAMS, TERRAIN_OUTPUTS, TERRAIN_PREVIEW, TERRAIN_SEED_PARAM, terrainPass, terrainSizeOn, withPreview } from '../../lib/terrain';
 import { seedOffset } from '../../lib/terrain-seed';
 
 /** Dunes: wind-blown sand ridges, gentle on the windward side and steep on the sheltered side. */
@@ -33,17 +33,17 @@ export default defineNode({
   summary: (p) => `Dunes · wind ${p.windDeg}° · seed ${p.seed}`,
   render(ctx) {
     const p = ctx.params;
-    const size = terrainSize(p.detail);
+    const size = terrainSizeOn(ctx.gpu, p.detail);
     const a = ((p.windDeg as number) * Math.PI) / 180;
     const terrain = terrainPass(ctx, {
       label: 'terrain-dunes',
       size,
+      region: { x: p.moveX as number, y: p.moveY as number, extent: 1 },
       uniforms: {
         scale: 5 / Math.max(0.05, p.duneSize as number),
         dir: [Math.sin(a), Math.cos(a)],
         wobble: p.wobble as number,
         seed: seedOffset(p.seed),
-        pan: [p.moveX as number, p.moveY as number],
       },
       wgsl: /* wgsl */ `
 fn duneProfile(s: f32) -> f32 {
@@ -54,7 +54,7 @@ fn duneProfile(s: f32) -> f32 {
   return min(up, down) * 1.0;
 }
 fn height(uv: vec2f, px: vec2f) -> f32 {
-  let p = (uv + u.pan) * u.scale;
+  let p = tworld(uv) * u.scale;
   let q = p + u.seed;
   // along the wind (row 0 is far: the wind from the far side blows toward +y)
   let along = dot(p, u.dir);

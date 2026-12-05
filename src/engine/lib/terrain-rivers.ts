@@ -10,6 +10,7 @@
  * Heights are in CELL units (a terrain height of 1 is grid / 4 cells), the same convention as terrain-sim.ts.
  */
 import type { TerrainValue } from '../types';
+import { TERRAIN_SPLIT_WGSL } from './terrain';
 
 interface RiverGpu {
   readonly device: GPUDevice;
@@ -55,7 +56,7 @@ fn vnoise(p: vec2f) -> f32 {
 const HELPERS = /* wgsl */ `
 fn ground(x: i32, y: i32) -> f32 {
   let c = clamp(vec2i(i32((f32(x) + 0.5) * u.f), i32((f32(y) + 0.5) * u.f)), vec2i(0), vec2i(textureDimensions(terr)) - 1);
-  return textureLoad(terr, c, 0).r * u.scale;
+  return th(textureLoad(terr, c, 0)) * u.scale;
 }
 // how much the ground rises and falls within 6 cells: 0 on flat land
 fn range6(x: i32, y: i32) -> f32 {
@@ -79,7 +80,7 @@ const K_INIT = /* wgsl */ `
   if (!inside(x, y)) { return; }
   let p = vec2f(f32(x), f32(y));
   let src = vec2i(i32((f32(x) + 0.5) * u.f), i32((f32(y) + 0.5) * u.f));
-  var h = textureLoad(terr, src, 0).r * u.scale;
+  var h = th(textureLoad(terr, src, 0)) * u.scale;
   // the wobble only matters where there is some relief: dead flat land stays dead flat (no water runs there)
   h += u.meander * 4.0 * relief(x, y) * (vnoise(p / 22.0) + 0.5 * vnoise(p / 9.0 + 7.0));
   let i = idx(x, y);
@@ -168,7 +169,7 @@ export function riverLines(gpu: RiverGpu, src: TerrainValue, s: RiverSettings): 
   const pipes = new Map<string, GPUComputePipeline>();
   const pipe = (k: string, code: string) => {
     let p = pipes.get(k);
-    if (!p) pipes.set(k, (p = gpu.computePipeline(`terrain-rivers-${k}`, HEADER + HELPERS + code)));
+    if (!p) pipes.set(k, (p = gpu.computePipeline(`terrain-rivers-${k}`, TERRAIN_SPLIT_WGSL + HEADER + HELPERS + code)));
     return p;
   };
   const groups = new Map<string, GPUBindGroup>();

@@ -1094,6 +1094,25 @@ export const TEMPLATES: Template[] = [
   }),
 
   make({
+    id: 'mountain-coast',
+    title: 'Ice-age mountains by the sea',
+    group: '3D',
+    description: 'Mountains carved by glaciers, with snow on the heights, a sandy coast and a sea. Change the Seed on Mountains for another land, or move Sea level and Snow line.',
+    graph: build(
+      'Ice-age mountains by the sea',
+      [
+        { id: 'mtn', type: 'terrain-mountains', params: { seed: 2 } },
+        { id: 'ice', type: 'terrain-glacier' },
+        { id: 'snow', type: 'terrain-snow' },
+        { id: 'coast', type: 'terrain-coastline', params: { sea: 0.5 } },
+        { id: 'land', type: 'terrain-3d', params: { spin: 1 } },
+        OUT,
+      ],
+      ['mtn.terrain>ice.terrain', 'ice.terrain>snow.terrain', 'snow.terrain>coast.terrain', 'coast.terrain>land.terrain', 'coast.water>land.water', 'land>out'],
+    ),
+  }),
+
+  make({
     id: 'face-capture-avatar',
     title: 'Face capture avatar',
     group: '3D',

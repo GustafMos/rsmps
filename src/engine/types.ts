@@ -546,6 +546,12 @@ export interface SdfValue {
  *  - Row 0 is the FAR edge of the tile (north, away from a default camera), column 0 the left (west) edge, like a top-down picture.
  *  - The tile has no size in scene units of its own: Terrain 3D decides how wide and how tall it is drawn. Generators place their features
  *    in tile coordinates (0..1), so a terrain looks the same at every resolution; nodes with two terrains resample to the first one's size.
+ *  - HEIGHT PRECISION: the height is stored split over two channels so the texture holds about 22 bits: `.r` = the height rounded to half
+ *    float, `.g` = the remainder (h - r). The full height is `r + g` (WGSL: `th(sample)`; write with `tsplit(h)`; both in lib/terrain.ts).
+ *    Readers that only use `.r` still work (half precision). `.b` and `.a` stay 0.
+ *  - REGION: the land is a field over endless WORLD coordinates (1 unit = one default tile); the texture is a view of one square window of it
+ *    (`region`, default {0,0,1}). Generators evaluate world coordinates, so Move X = 1 gives the neighbouring chunk and the two meet exactly.
+ *  - `remake` makes the same land over ANY window at ANY resolution (see its doc).
  * Helpers (resampling, the shaded preview, noise): lib/terrain.ts.
  */
 export interface TerrainValue {
@@ -553,8 +559,26 @@ export interface TerrainValue {
   texture: GPUTexture;
   /** Texels per side (width = height). */
   size: number;
+  /** The window of the world this texture shows. Absent = {x: 0, y: 0, extent: 1}. */
+  region?: TerrainRegion;
+  /**
+   * Makes the same land over another window at another resolution, by re-running this node's own GPU passes on its inputs' `remake`.
+   * Texel i of the result sits at world x + (i + 0.5) / size * extent (row 0 = y = the far edge). It captures only the long-lived gpu
+   * handle (never the render ctx), the node's params and the inputs' values. OWNERSHIP: the result is a new texture acquired from the
+   * gpu pool in the CALLER's current temp scope; the caller frees it with `gpu.recycle({ texture })` as soon as it is done (or wraps the
+   * work in `gpu.scoped()` and retains what it keeps). Never recycled by this node. Absent on terrains from nodes that cannot
+   * re-make themselves: callers then resample `texture` (lib/terrain.ts `remakeTerrain` does this).
+   */
+  remake?: (region: TerrainRegion, size: number) => TerrainValue;
   /** Set only by Terrain 3D's Land output: where (and how tall) it draws exactly these heights, so a Walker can stand on what is drawn. */
   place?: { width: number; height: number; moveX: number; moveY: number; moveZ: number };
+}
+
+/** A square window of the world, in world units (1 = one default tile). x runs right, y toward the viewer; row 0 of a texture is the far edge (y). */
+export interface TerrainRegion {
+  x: number;
+  y: number;
+  extent: number;
 }
 
 /** Audio and MIDI values live in the stream domain; see src/engine/audio/types.ts. */
