@@ -1,0 +1,200 @@
+import { defineNode } from '../../define';
+import { ANIMAL_POSE_MESSAGES, getAnimalPoseService, type AnimalFound } from '../../lib/animal-pose-bridge';
+import { ANIMAL_BONES, ANIMAL_BONE_GROUP, ANIMAL_POINT_COUNT, animalToRegion, createAnimalSmoother, type AnimalSmoother } from '../../lib/animal-pose';
+import type { ImageValue, NodeGpu, Region } from '../../types';
+
+/** Longest side of the picture handed to the finders (the skeleton model needs enough pixels on a small animal). */
+const LONG = 1280;
+
+function shrinkForModel(gpu: NodeGpu, src: ImageValue): ImageValue {
+  const k = Math.min(1, LONG / Math.max(src.width, src.height));
+  if (k >= 1) return src;
+  const size = { width: Math.max(8, Math.round(src.width * k)), height: Math.max(8, Math.round(src.height * k)) };
+  const foot = Math.max(src.width / size.width, src.height / size.height);
+  return gpu.pass({
+    label: 'animal-pose-grid',
+    size: { ...size, unit: 1 },
+    textures: { src },
+    uniforms: { taps: Math.min(8, Math.max(1, Math.ceil(foot))) },
+    wgsl: /* wgsl */ `
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let dims = vec2f(textureDimensions(src));
+  let foot = dims / u.size;
+  let n = i32(u.taps);
+  var acc = vec4f(0.0);
+  for (var j = 0; j < n; j++) {
+    for (var i = 0; i < n; i++) {
+      let o = (vec2f(f32(i), f32(j)) + 0.5) / u.taps - 0.5;
+      acc += textureSampleLevel(src, smp, uv + o * foot / dims, 0.0);
+    }
+  }
+  return acc / (u.taps * u.taps);
+}`,
+  });
+}
+
+/** One smoother per node (keyed by its path); the node is a function of the frame, the smoother only remembers the last frame it saw. */
+const smoothers = new Map<string, AnimalSmoother>();
+const smootherFor = (key: string): AnimalSmoother => {
+  let s = smoothers.get(key);
+  if (!s) {
+    if (smoothers.size > 64) smoothers.delete(smoothers.keys().next().value as string);
+    s = createAnimalSmoother();
+    smoothers.set(key, s);
+  }
+  return s;
+};
+
+
+/** Animals as a small data texture: one column per point, one row per animal; texel = (x, y, point confidence, 0). */
+function pointTable(gpu: NodeGpu, animals: Region[]) {
+  const rows = Math.max(1, animals.length);
+  const data = new Float32Array(ANIMAL_POINT_COUNT * rows * 4);
+  animals.forEach((a, r) => {
+    for (let i = 0; i < ANIMAL_POINT_COUNT; i++) {
+      const o = (r * ANIMAL_POINT_COUNT + i) * 4;
+      data[o] = a.points?.[i]?.[0] ?? 0;
+      data[o + 1] = a.points?.[i]?.[1] ?? 0;
+      data[o + 2] = a.pointScores?.[i] ?? 1;
+    }
+  });
+  return gpu.dataTexture(data, ANIMAL_POINT_COUNT, rows);
+}
+
+/** Colours of the limb groups: head, spine, front legs, back legs. The "line color" param tints them all toward itself (see the shader). */
+const GROUPS = [
+  [1.0, 0.82, 0.25],
+  [0.4, 0.95, 0.9],
+  [0.55, 0.6, 1.0],
+  [1.0, 0.4, 0.75],
+];
+
+export default defineNode({
+  id: 'animal-pose',
+  title: 'Animal Pose',
+  category: 'track',
+  description:
+    'Finds cats, dogs and other four-legged animals in a video, live camera or picture, and draws their skeleton: eyes, nose, neck, tail, and each leg to the paw. Wire Animals into Region Overlay, Trails or Track to draw, follow or crop the animal.',
+  keywords: ['animal', 'cat', 'dog', 'pet', 'horse', 'pose', 'skeleton', 'paws', 'legs', 'tail', 'tracking', 'track movement', 'mocap', 'motion capture', 'camera', 'kitten', 'puppy', 'bones', 'stick figure'],
+  previewOutput: 'image',
+  optionalOutputs: ['drawing'],
+  defaultPins: ['animal', 'smoothing'],
+  guide: {
+    does: 'Finds a cat, a dog or another four-legged animal in a video, your live camera or a picture and shows its skeleton: eyes, nose, neck, tail and every leg down to the paws. It works best when you see the animal from the side.',
+    steps: [
+      'Wire a video, a camera or a picture into Video or camera. A skeleton appears on the animal.',
+      'If it jumps about, raise Steady tracking. If it lags behind quick moves, lower it.',
+      'To draw on the animal, follow it or cut it out, wire Animals into Region Overlay, Trails, Track or Crop.',
+      'For only the lines on a see-through background, use the Animal drawing output. Line color, Line width and Soft lines under Drawing change how they look.',
+    ],
+    needs: [{ input: 'image', hint: 'The video, live camera or picture to look for animals in.' }],
+    seeAlso: ['body-pose', 'region-overlay', 'trails', 'track', 'camera-in'],
+  },
+  inputs: { image: { type: 'image', required: true, label: 'Video or camera' } },
+  outputs: {
+    regions: { type: 'regions', label: 'Animals' },
+    image: { type: 'image', label: 'Picture with skeleton' },
+    drawing: { type: 'image', label: 'Animal drawing' },
+  },
+  params: {
+    animal: {
+      type: 'enum',
+      default: 'all',
+      options: [
+        { value: 'all', label: 'All four-legged' },
+        { value: 'cat', label: 'Cats only' },
+        { value: 'dog', label: 'Dogs only' },
+      ],
+      label: 'Animals',
+      hint: 'Which animals to look for. "All four-legged" also finds horses, cows, sheep, bears, elephants, zebras and giraffes.',
+    },
+    count: { type: 'number', default: 1, min: 1, max: 4, step: 1, integer: true, label: 'How many', hint: 'How many animals to follow at once.' },
+    smoothing: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Steady tracking', hint: 'Higher takes out the shaking but follows quick moves a little later. 0 is off.' },
+    draw: { type: 'bool', default: true, label: 'Draw skeleton', hint: 'Shows the skeleton on the picture. Turn off to see the plain picture; the Animals output is the same either way.' },
+    lineColor: { type: 'color', default: [1, 1, 1, 1], label: 'Line color', group: 'Drawing', hint: 'Tints the skeleton lines. White keeps the colors: head yellow, back teal, front legs blue, back legs pink.' },
+    lineWidth: { type: 'number', default: 1, min: 0.25, max: 4, step: 0.05, label: 'Line width', group: 'Drawing', hint: 'How thick the skeleton lines are. 1 is normal.' },
+    lineSoftness: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Soft lines', group: 'Drawing', hint: 'Makes the edges of the lines soft and blurry. 0 is crisp. This is only how the lines look; it does not change the tracking.' },
+    minConfidence: { type: 'number', default: 0.4, min: 0, max: 1, step: 0.01, label: 'Min confidence', group: 'Advanced', hint: 'How sure the finder must be that it sees an animal. Raise it if it finds animals that are not there; lower it if it misses real ones.' },
+  },
+  summary: (p, wired) => {
+    if (wired && !wired.has('image')) return 'Wire a video or camera into Video or camera';
+    if (!getAnimalPoseService()) return ANIMAL_POSE_MESSAGES.noRuntime;
+    const what = p.animal === 'cat' ? 'cat' : p.animal === 'dog' ? 'dog' : 'animal';
+    return `Looks for ${p.count === 1 ? `one ${what}` : `up to ${p.count} ${what}s`}`;
+  },
+  async render(ctx) {
+    const p = ctx.params;
+    const img = ctx.in.image;
+    const key = ctx.path;
+    let found: AnimalFound[] = [];
+    const service = getAnimalPoseService();
+    if (service) {
+      const grid = shrinkForModel(ctx.gpu, img);
+      const rgba = await ctx.gpu.read(grid, true);
+      const engine = await service.open(); // a readable error here shows on the node
+      found = await engine.detect(rgba, grid.width, grid.height, ctx.time.seconds * 1000, key, { kind: p.animal, max: p.count, minConfidence: p.minConfidence });
+    }
+    const followed = smootherFor(key).apply(found, ctx.time.seconds, p.smoothing);
+    const items: Region[] = followed.map((f) => animalToRegion(f.animal, f.id));
+    const regions = { kind: 'regions' as const, items };
+
+    const wantDrawing = ctx.wants('drawing');
+    const showLines = p.draw && items.length > 0;
+    if (!showLines && !wantDrawing) return { regions, image: img };
+    const table = pointTable(ctx.gpu, items);
+    const m = Math.min(img.width, img.height);
+    const soft = p.lineSoftness;
+    const pass = (withPicture: boolean) =>
+      ctx.gpu.pass({
+        label: withPicture ? 'animal-pose-preview' : 'animal-pose-drawing',
+        size: img,
+        textures: { base: img, pts: table },
+        uniforms: {
+          n: items.length,
+          lw: Math.max(2, m * 0.006) * p.lineWidth,
+          dotR: Math.max(3, m * 0.01) * Math.max(1, p.lineWidth),
+          feather: 1 + soft * Math.max(2, m * 0.006) * p.lineWidth * 1.5,
+          withPicture: withPicture ? 1 : 0,
+          tint: [p.lineColor[0], p.lineColor[1], p.lineColor[2]],
+          alpha: p.lineColor[3],
+        },
+        wgsl: /* wgsl */ `
+const NB = ${ANIMAL_BONES.length};
+const BONES = array<vec2i, ${ANIMAL_BONES.length}>(${ANIMAL_BONES.map(([a, b]) => `vec2i(${a}, ${b})`).join(', ')});
+const GRP = array<i32, ${ANIMAL_BONES.length}>(${ANIMAL_BONE_GROUP.join(', ')});
+const COL = array<vec3f, 4>(${GROUPS.map((c) => `vec3f(${c[0]}, ${c[1]}, ${c[2]})`).join(', ')});
+fn over(top: vec4f, bottom: vec4f) -> vec4f { return top + bottom * (1.0 - top.a); }
+fn covSoft(d: f32) -> f32 { return clamp(0.5 - d / u.feather, 0.0, 1.0); }
+fn segd(p: vec2f, a: vec2f, b: vec2f) -> f32 {
+  let ab = b - a;
+  let t = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
+  return length(p - (a + ab * t));
+}
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  var ov = vec4f(0.0);
+  let count = i32(u.n);
+  for (var i = 0; i < count; i++) {
+    for (var k = 0; k < NB; k++) {
+      let ta = textureLoad(pts, vec2i(BONES[k].x, i), 0);
+      let tb = textureLoad(pts, vec2i(BONES[k].y, i), 0);
+      let v = clamp(min(ta.z, tb.z), 0.0, 1.0);
+      let d = segd(px, ta.xy * u.size, tb.xy * u.size);
+      if (u.withPicture > 0.5) { ov = over(vec4f(0.0, 0.0, 0.0, 0.5 * covSoft(d - u.lw * 0.5 - 1.5)), ov); }
+      let a = covSoft(d - u.lw * 0.5) * (0.3 + 0.7 * v) * u.alpha;
+      ov = over(vec4f(COL[GRP[k]] * u.tint * a, a), ov);
+    }
+    for (var k = 0; k < ${ANIMAL_POINT_COUNT}; k++) {
+      let t = textureLoad(pts, vec2i(k, i), 0);
+      let a = covSoft(length(px - t.xy * u.size) - u.dotR) * (0.3 + 0.7 * clamp(t.z, 0.0, 1.0)) * u.alpha;
+      ov = over(vec4f(a, a, a, a), ov);
+    }
+  }
+  if (u.withPicture > 0.5) { return over(ov, textureSampleLevel(base, smpNearest, uv, 0.0)); }
+  return ov;
+}`,
+      });
+    const image = showLines ? pass(true) : img;
+    if (wantDrawing) return { regions, image, drawing: pass(false) };
+    return { regions, image };
+  },
+});

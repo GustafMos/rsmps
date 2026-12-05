@@ -244,6 +244,13 @@ function kindOf(p: object | undefined | null): boolean {
   return (p as { kind?: string } | undefined)?.kind === 'scan';
 }
 
+/** The graph without the file-level `kind` mark (a tab's kind is kept in the session, never in the stored graph). */
+function withoutKind(g: GraphDoc): GraphDoc {
+  const { kind: _kind, ...rest } = g;
+  void _kind;
+  return rest;
+}
+
 /** True when the open tab is a game (its bar has Play game / Stop instead of the timeline controls). */
 export function isGameTab(s: Pick<EditorState, 'projects' | 'activeProject'>): boolean {
   return (s.projects.find((p) => p.id === s.activeProject) as { kind?: string } | undefined)?.kind === 'game';
@@ -2149,8 +2156,10 @@ export class Editor {
   }
 
   /** New tab (starter graph, or the given document) and switch to it. */
-  async newProjectTab(graph?: GraphDoc, kind: 'graph' | 'game' = 'graph'): Promise<void> {
+  async newProjectTab(graph?: GraphDoc, kind?: 'graph' | 'game'): Promise<void> {
     if (this.state.switching) return;
+    kind ??= graph?.kind === 'game' ? 'game' : 'graph'; // a game file opens as a game tab
+    if (graph?.kind) graph = withoutKind(graph); // the tab's own kind lives in the session meta, not in the stored graph
     this.patch({ switching: graph?.name ?? 'new project' });
     try {
       await this.saveWithThumb();
@@ -2409,7 +2418,7 @@ export class Editor {
   async saveFile(): Promise<void> {
     const id = this.state.activeProject;
     try {
-      await this.io.projects.saveToFile(this.state.graph);
+      await this.io.projects.saveToFile(isGameTab(this.state) ? { ...withoutKind(this.state.graph), kind: 'game' } : withoutKind(this.state.graph));
       if (id) {
         await this.io.projects.markSaved(id);
         this.patch({ projects: this.state.projects.map((p) => (p.id === id ? { ...p, dirty: false } : p)) });

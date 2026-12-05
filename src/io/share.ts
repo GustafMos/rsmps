@@ -403,7 +403,7 @@ function clean(raw: unknown, registry: Reg, opts: CleanOptions, sending: boolean
     }
   }
   const report = c.finish();
-  const kind = sending ? readKind(opts.kind) : readKind(raw.kind);
+  const kind = readKind(sending ? (opts.kind ?? raw.kind) : raw.kind); // a game file's own mark (GraphDoc.kind) travels too
   const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 80) : 'Shared look';
   const doc: SharedDoc = {
     schema: 'rsmps/graph',
@@ -445,9 +445,9 @@ export function parseShareText(text: string, registry: Reg): { graph: GraphDoc; 
 /** Sanitize already-parsed data (a file or a decoded link). */
 export function parseShared(raw: unknown, registry: Reg): { graph: GraphDoc; report: ShareReport; kind?: ShareKind } {
   const { doc, report } = clean(raw, registry, {}, false);
-  const { share: _share, kind, ...graph } = doc;
+  const { share: _share, ...graph } = doc;
   void _share;
-  return { graph, report, ...(kind ? { kind } : {}) };
+  return { graph, report, ...(doc.kind ? { kind: doc.kind } : {}) };
 }
 
 /* ------------------------------------------------------------------------------------------------------------------------------ */
