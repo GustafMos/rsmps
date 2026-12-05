@@ -287,6 +287,7 @@ export const OUT_OF_SCOPE: Record<string, string> = {
   'marker-camera': 'follows a marker in the picture it is given (a live camera or a clip): its motion is the footage\'s, there is nothing to loop',
   'world-ar': 'live AR view on the phone (camera follows the phone in the room, a recorded take has its own loop blend); outside an AR session it is a still camera; its Picture output is the live camera (AR camera frame, or the back camera)',
   'camera-in': 'live webcam',
+  'animal-pose': 'follows the animal in the footage it is given (a live camera or a clip): its motion is the footage\'s, there is nothing to loop',
   'url-in': 'live stream',
   'audio-level': 'live audio level',
   oscilloscope: 'live audio wave',
