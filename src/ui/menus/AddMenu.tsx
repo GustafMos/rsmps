@@ -5,14 +5,14 @@ import { NODE_W } from '../lib/layout';
 import { REGIONS_SETUPS, regionsSetupAvailable, setupsForMenu } from '../lib/regions-setup';
 import { missingCapabilities } from '../lib/requirements';
 import { inputsAccepting, outputsFeeding } from '../lib/sockets';
-import { getRecent } from '../store/editor';
+import { getRecent, isGameTab } from '../store/editor';
 import { NODE_PREFIX, bindingsOf, eventToBinding, owners, setBindings, useKeymapVersion } from '../keymap';
 import { allCommandIds, commandLabel, nodeCommandId } from '../shortcuts';
 import { useApp, useDefs, useEd } from '../store/context';
 import { groupDefOf } from '../../engine/group';
 import { isSdfOnlyDef, SDF_HINT } from '../../engine/sdf-scene-group';
 import type { NodePreset } from '../../io/node-presets';
-import { fold, scoreNode as score, showSdfSearchHint } from './addMenuSearch';
+import { addableHere, fold, scoreNode as score, showSdfSearchHint } from './addMenuSearch';
 import './menus.css';
 
 /** While searching, region setups sit after this many node results (so the best node stays first and the setups stay on screen). */
@@ -51,15 +51,19 @@ function AddMenuInner() {
 
   // SDF nodes only go inside an SDF Scene: elsewhere the menu shows just the SDF Scene and says why
   const inScene = ed.inSdfScene();
+  // game nodes are only listed on a game tab, or when the project's "Show game nodes" setting is on
+  const onGame = useEd((s) => isGameTab(s));
+  const gameProject = useEd((s) => s.graph.project);
   const allowed = useMemo(
     () =>
       defs.filter((d) => {
         if (d.hidden) return false;
         if (!inScene && isSdfOnlyDef(d)) return false;
+        if (!addableHere(d, onGame, gameProject)) return false;
         if (!link) return true;
         return link.side === 'out' ? inputsAccepting(d, link.type).length > 0 : outputsFeeding(d, link.type).length > 0;
       }),
-    [defs, link, inScene],
+    [defs, link, inScene, onGame, gameProject],
   );
 
   const groups: Group[] = useMemo(() => {

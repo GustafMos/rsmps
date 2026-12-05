@@ -134,3 +134,14 @@ describe('Burrow template', () => {
     expect(connectError(g, registry, { node: 'world', port: 'blocks' }, { node: 'aimLate', port: 'value' })).not.toBeNull();
   });
 });
+
+describe('game node family', () => {
+  const registry = new Registry();
+  registerBuiltins(registry);
+  it('every game node is in the game category, ids unchanged, and the template graphs still validate', () => {
+    for (const id of ['game-controller', 'drive', 'lap-counter', 'race-track', 'track-view', 'pickups', 'score-text', 'platformer', 'block-world', 'blocks-view', 'last-frame']) {
+      expect(registry.get(id)?.category, id).toBe('game');
+    }
+    for (const g of [starterGameGraph(), trippyKartGraph(), burrowGraph()]) expect(validateGraph(g, registry)).toEqual([]);
+  });
+});

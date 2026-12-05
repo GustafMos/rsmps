@@ -35,3 +35,9 @@ export function scoreNode(def: Searchable, tokens: string[]): number {
 
 /** While searching, the "add an SDF Scene first" hint shows only when nothing else matched but an SDF-only node did. */
 export const showSdfSearchHint = (resultsCount: number, setupsCount: number, sdfMatches: boolean) => resultsCount === 0 && setupsCount === 0 && sdfMatches;
+
+/** Game nodes (category `game`) are only ADDED on a game tab or when the project's "Show game nodes in the Add menu" setting is on. Existing ones always load and render. */
+export const isGameDef = (d: Pick<AnyNodeDef, 'category'> | undefined | null): boolean => d?.category === 'game';
+export const gameNodesAddable = (onGameTab: boolean, project: { showGameNodes?: boolean } | undefined): boolean => onGameTab || !!project?.showGameNodes;
+/** The Add menu's rule in one place: keep a definition unless it is a game node and game nodes are not addable here. */
+export const addableHere = (d: Pick<AnyNodeDef, 'category'>, onGameTab: boolean, project: { showGameNodes?: boolean } | undefined): boolean => !isGameDef(d) || gameNodesAddable(onGameTab, project);

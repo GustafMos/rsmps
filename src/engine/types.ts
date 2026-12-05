@@ -660,6 +660,7 @@ export const CATEGORIES = {
   'audio-fx': { title: 'Audio Effects', color: '#20a39e' },
   synth: { title: 'Synth & MIDI', color: '#ff9f1c' },
   terrain: { title: 'Terrain', color: '#111111' },
+  game: { title: 'Game', color: '#c8ff00' },
 } as const;
 export type Category = keyof typeof CATEGORIES;
 
@@ -1399,6 +1400,8 @@ export interface ProjectSettings {
   referenceSide: number;
   /** How many times the timeline plays in an exported video or sound file (whole number, 1..100; absent = 1). Changes no picture. */
   loops?: number;
+  /** Show the game nodes (Pickups, Drive, Lap Counter...) in the Add menu on ordinary tabs. Game tabs always show them. Absent = off. */
+  showGameNodes?: boolean;
 }
 
 export interface NodeInstance {

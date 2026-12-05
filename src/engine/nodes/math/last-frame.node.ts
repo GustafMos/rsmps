@@ -10,7 +10,7 @@ import type { MotionValue, Value, VectorValue } from '../../types';
 export default defineNode({
   id: 'last-frame',
   title: 'From last frame',
-  category: 'math',
+  category: 'game',
   keepsState: true,
   feedback: true,
   retypeBy: 'kind',
