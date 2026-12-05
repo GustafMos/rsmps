@@ -150,6 +150,26 @@ export interface ModelPart {
   shading?: 'smooth' | 'flat' | 'unlit';
   /** Optional colour multiply (straight sRGB rgba) and mode, matching the source node's Color param. */
   tint?: { mode: 'model' | 'tint' | 'override'; color: [number, number, number, number] };
+  /**
+   * Optional body info of a posed 3D Character, for nodes that dress or drape it (Cape, Cloth). Everything is in SCENE units, after the
+   * part's own `matrix`, for the pose of this frame; set only when the 3D Character's 3D Model output is wanted.
+   */
+  body?: ModelBody;
+}
+
+/** The shape of a posed character's body (see `ModelPart.body`). "Left" and "right" are the character's own. */
+export interface ModelBody {
+  /** One capsule (a segment `a` to `b` swollen by `radius`) per bone piece: hips, spine, chest, neck, head, arms, hands, legs, feet. */
+  capsules: { a: Vec3; b: Vec3; radius: number }[];
+  /** Base of the neck, the shoulder joints and the hips. */
+  neck: Vec3;
+  leftShoulder: Vec3;
+  rightShoulder: Vec3;
+  hips: Vec3;
+  /** Unit vector: the way the chest faces. */
+  front: Vec3;
+  /** Neck to the soles of the feet, the same in every pose (a character's size). */
+  height: number;
 }
 
 /** A 3D Model wire: one or more meshes travelling as real 3D (not a picture, not a math Solid). Empty `parts` = nothing. */
@@ -505,6 +525,8 @@ interface ParamBase {
   group?: string;
   /** Hide the control unless this returns true. */
   visibleIf?: (params: Record<string, unknown>) => boolean;
+  /** Hide the control while this input has a wire (a setting that stands in for what the wire would bring, e.g. the Cloth's "Shape underneath"). Presentation only. */
+  hideWhenWired?: string;
   hint?: string;
   /**
    * The value for a node that has NO value stored for this param, where that must differ from `default`. A new node gets every
