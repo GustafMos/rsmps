@@ -22,7 +22,7 @@ import pkg from '../../package.json';
 import { pictureSize } from './crowd-compose';
 import { SCREEN_LIVE_ONLY, SCREEN_NOT_CHOSEN, SCREEN_STOPPED } from '../engine/lib/live-source';
 
-type UrlMode = 'auto' | 'image' | 'mjpeg' | 'video';
+type UrlMode = 'auto' | 'image' | 'mjpeg' | 'video' | 'hls';
 export type LiveRequest = LiveSource & { freeze?: boolean };
 
 /** What the phone link offers `LiveSources` (see phone.ts). */
@@ -106,13 +106,17 @@ export function sourceKey(s: LiveRequest): string {
   return `url|${s.url}|${s.mode ?? 'auto'}|${s.mode === 'image' ? (s.refresh ?? 0) : 0}`;
 }
 
+/** A live HLS playlist: the path ends in .m3u8 (a query string or #fragment may follow). */
+const HLS_EXT = /\.m3u8(\?|#|$)/i;
 const VIDEO_EXT = /\.(mp4|m4v|webm|mov|ogv|ogg)(\?|#|$)/i;
 
 /** How to read a URL: a video element for video files, otherwise an <img> (it also plays MJPEG natively). */
-export function classifyUrl(url: string, mode: UrlMode | undefined): 'image' | 'mjpeg' | 'video' {
+export function classifyUrl(url: string, mode: UrlMode | undefined): 'image' | 'mjpeg' | 'video' | 'hls' {
+  if (mode === 'hls') return 'hls';
   if (mode === 'video') return 'video';
   if (mode === 'image') return 'image';
   if (mode === 'mjpeg') return 'mjpeg';
+  if (HLS_EXT.test(url)) return 'hls';
   return VIDEO_EXT.test(url) ? 'video' : 'mjpeg'; // 'auto': an <img> handles stills and MJPEG alike
 }
 
@@ -139,6 +143,34 @@ export function hostOf(url: string): string {
 
 export function corsMessage(url: string): string {
   return `The server at ${hostOf(url)} does not allow other sites to read its picture (CORS). It must send an "Access-Control-Allow-Origin" header (a phone camera app often has a setting for this).`;
+}
+
+const WEB_PAGE_SITES: Array<[RegExp, string]> = [
+  [/(^|\.)twitch\.tv$/, 'Twitch'],
+  [/(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/, 'YouTube'],
+  [/(^|\.)kick\.com$/, 'Kick'],
+  [/(^|\.)(facebook\.com|fb\.watch)$/, 'Facebook'],
+  [/(^|\.)instagram\.com$/, 'Instagram'],
+  [/(^|\.)tiktok\.com$/, 'TikTok'],
+];
+
+/** Links that can never work as a picture source (a streaming site's web page, rtsp:// or rtmp://): a plain-words reason, else null. */
+export function unsupportedUrlMessage(url: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(url.trim());
+  } catch {
+    return null;
+  }
+  if (u.protocol === 'rtsp:' || u.protocol === 'rtmp:') {
+    return `Browsers cannot open ${u.protocol}// addresses (or ${u.protocol === 'rtsp:' ? 'rtmp' : 'rtsp'}://). Many IP cameras also offer an MJPEG or snapshot address in their settings: use that, or a converter that turns RTSP into a .m3u8 live stream.`;
+  }
+  const host = u.hostname.toLowerCase();
+  const site = WEB_PAGE_SITES.find(([re]) => re.test(host));
+  if (site) {
+    return `This is a web page, not a stream address. ${site[1]} does not give out a direct stream address that other apps may read. To show it, play it in a browser window and use the Screen Capture node on that window.`;
+  }
+  return null;
 }
 
 /** Why an <img>/<video> failed to load, in plain words. */
@@ -188,6 +220,8 @@ export const CAMERA_BLOCKED = 'Camera permission was denied. Select the Webcam n
 
 interface Entry {
   key: string;
+  /** Stops what a source runs on its own (an hls.js player). */
+  dispose?: () => void;
   req: LiveRequest;
   el: HTMLVideoElement | HTMLImageElement;
   phoneVersion: number;
@@ -602,7 +636,10 @@ export class LiveSources {
       e.ready = this.openCamera(e, video, req);
       return e;
     }
+    const bad = unsupportedUrlMessage(req.url);
+    if (bad) return { ...base, el: document.createElement('img'), isVideo: false, ready: Promise.resolve(), error: new Error(bad) };
     const type = classifyUrl(req.url, req.mode);
+    if (type === 'hls') return this.openHls(base, req);
     if (type === 'video') {
       const video = document.createElement('video');
       video.crossOrigin = 'anonymous';
@@ -663,6 +700,85 @@ export class LiveSources {
     video.muted = true;
     video.playsInline = true;
     return video;
+  }
+
+  /** A live HLS stream (.m3u8): native where the browser plays it (Safari, iOS), otherwise hls.js, loaded only now. Muted, at the live edge. */
+  private openHls(base: Omit<Entry, 'el' | 'isVideo' | 'ready'>, req: Extract<LiveRequest, { kind: 'url' }>): Entry {
+    const video = document.createElement('video');
+    video.crossOrigin = 'anonymous';
+    video.muted = true;
+    video.playsInline = true;
+    const e: Entry = { ...base, el: video, isVideo: true, ready: Promise.resolve() };
+    const fail = () => {
+      e.error = new Error(loadFailureMessage(req.url, location.protocol, location.origin));
+    };
+    e.ready = new Promise<void>((resolve) => {
+      let done = false;
+      const started = () => {
+        if (done) return;
+        done = true;
+        void video.play().catch(() => undefined);
+        this.watchFrames(e, video);
+        resolve();
+      };
+      video.onloadeddata = started;
+      if (video.canPlayType('application/vnd.apple.mpegurl')) {
+        video.onerror = () => {
+          fail();
+          resolve();
+        };
+        video.src = req.url;
+        return;
+      }
+      void import('hls.js')
+        .then(({ default: Hls }) => {
+          if (e.closed) return;
+          if (!Hls.isSupported()) {
+            e.error = new Error('This browser cannot play live streams (.m3u8).');
+            resolve();
+            return;
+          }
+          const hls = new Hls({ lowLatencyMode: true, liveDurationInfinity: true });
+          let tries = 0;
+          let timer: ReturnType<typeof setTimeout> | null = null;
+          e.dispose = () => {
+            if (timer) clearTimeout(timer);
+            hls.destroy();
+          };
+          const later = (fn: () => void) => {
+            // back-off: 1 s, 2 s, 4 s … up to 15 s between tries
+            const ms = Math.min(15000, 1000 * 2 ** Math.min(tries++, 4));
+            if (timer) clearTimeout(timer);
+            timer = setTimeout(() => {
+              if (!e.closed) fn();
+            }, ms);
+          };
+          hls.on(Hls.Events.FRAG_LOADED, () => {
+            tries = 0;
+            e.error = null;
+          });
+          hls.on(Hls.Events.ERROR, (_ev, data) => {
+            if (e.closed || !data.fatal) return;
+            if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+              later(() => hls.recoverMediaError());
+            } else if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+              if (!done) fail(); // never started: say why, and keep trying in the background
+              if (!done) resolve();
+              later(() => hls.startLoad());
+            } else {
+              fail();
+              resolve();
+            }
+          });
+          hls.loadSource(req.url);
+          hls.attachMedia(video);
+        })
+        .catch(() => {
+          e.error = new Error('The live stream player could not be loaded. Check your connection and try again.');
+          resolve();
+        });
+    });
+    return e;
   }
 
   private async gum(video: MediaTrackConstraints | boolean): Promise<MediaStream> {
@@ -1756,6 +1872,7 @@ export class LiveSources {
     e.closed = true;
     this.entries.delete(e.key);
     if (e.refreshTimer) clearInterval(e.refreshTimer);
+    e.dispose?.();
     e.stream?.getTracks().forEach((t) => t.stop());
     if (e.req.kind === 'screen') {
       /* the capture belongs to the page and outlives this entry: its video and stream are not touched */

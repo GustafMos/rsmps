@@ -1085,7 +1085,7 @@ export interface CameraControls {
 /** A live picture source for `Host.liveFrame`. */
 export type LiveSource =
   | { kind: 'camera'; deviceId: string; width?: number; height?: number; facing?: 'user' | 'environment'; controls?: CameraControls; turns?: { clash: 'turns' | 'always' | 'stop'; role: 'auto' | 'main' | 'visited'; every: number; settle: number } }
-  | { kind: 'url'; url: string; mode?: 'auto' | 'image' | 'mjpeg' | 'video'; refresh?: number }
+  | { kind: 'url'; url: string; mode?: 'auto' | 'image' | 'mjpeg' | 'video' | 'hls'; refresh?: number }
   /** A phone streaming its camera through the LAN phone link (QR code). `session` is the pairing token. */
   | { kind: 'phone'; session: string }
   /** A screen, window or tab the user chose with Screen Capture. `id` names the kept stream (the node's `captureId`); the rest is asked of the stream, not part of its identity. */

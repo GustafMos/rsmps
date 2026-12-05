@@ -81,7 +81,12 @@ Where the browser has ImageCapture the still is the camera's full-resolution pho
 | Picture, refreshed | a still or an IP-camera "snapshot" URL | re-fetched every N seconds (cache-busted with `_rsmps=`) |
 | MJPEG stream | `multipart/x-mixed-replace`, what most phone "IP webcam" apps serve | an `<img>` the browser keeps updating |
 | Video file | `.mp4` / `.webm` … that the browser can play | a muted, looping `<video>` |
-| Auto | video extensions mean video file, anything else is read like an MJPEG stream (stills work too) | |
+| Live stream (.m3u8) | an HLS live stream | muted `<video>` at the live edge, via hls.js (loaded only when used) or the browser's own HLS; retries with back-off |
+| Auto | `.m3u8` means live stream, video extensions mean video file, anything else is read like an MJPEG stream (stills work too) | |
+
+Links that cannot work get a plain message (`unsupportedUrlMessage`, src/io/live.ts): Twitch, YouTube, Kick, Facebook,
+Instagram and TikTok pages ("use the Screen Capture node on that window"), and `rtsp://` / `rtmp://` addresses.
+HLS streams need CORS headers like everything else here.
 
 ### What browsers allow (this is the part that usually goes wrong)
 

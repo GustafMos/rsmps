@@ -23,6 +23,12 @@ PixelArtify Studio is an original MIT-licensed implementation. It was inspired b
 - License: MPL-2.0
 - Used as an unmodified dependency for MP4/WebM demuxing, WebCodecs video decoding and muxing/encoding. See `THIRD_PARTY_NOTICES.md`.
 
+### hls.js — video-dev
+
+- Repository: <https://github.com/video-dev/hls.js>
+- License: Apache-2.0
+- Used as an unmodified dependency, loaded only when needed, to play live .m3u8 streams in the URL / Stream node. See `THIRD_PARTY_NOTICES.md`.
+
 ## Colour science
 
 - **OKLab** — Björn Ottosson, “A perceptual color space for image processing”, MIT. <https://bottosson.github.io/posts/oklab/>

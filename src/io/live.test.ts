@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Registry } from '../engine/define';
 import { addNode, connect, createGraph } from '../engine/graph';
 import { registerBuiltins } from '../engine/nodes';
-import { LiveSources, IDLE_CLOSE_MS, classifyUrl, corsMessage, hostOf, isIdle, loadFailureMessage, sourceKey, targetSize } from './live';
+import { LiveSources, IDLE_CLOSE_MS, classifyUrl, corsMessage, hostOf, isIdle, loadFailureMessage, sourceKey, targetSize, unsupportedUrlMessage } from './live';
 import { feedsFromLive, liveNodeIds, stampLive } from './live-stamp';
 
 describe('live source helpers', () => {
@@ -12,6 +12,26 @@ describe('live source helpers', () => {
     expect(classifyUrl('http://a/video', 'auto')).toBe('mjpeg');
     expect(classifyUrl('http://a/shot.jpg', 'image')).toBe('image');
     expect(classifyUrl('http://a/x', 'video')).toBe('video');
+    expect(classifyUrl('https://a/live/index.m3u8', 'auto')).toBe('hls');
+    expect(classifyUrl('https://a/live/index.M3U8?token=1', undefined)).toBe('hls');
+    expect(classifyUrl('https://a/x', 'hls')).toBe('hls');
+    expect(classifyUrl('https://a/x.m3u8', 'image')).toBe('image');
+  });
+  it('explains links that cannot work', () => {
+    expect(unsupportedUrlMessage('https://www.twitch.tv/somebody')).toBe(
+      'This is a web page, not a stream address. Twitch does not give out a direct stream address that other apps may read. To show it, play it in a browser window and use the Screen Capture node on that window.',
+    );
+    expect(unsupportedUrlMessage('https://youtu.be/abc')).toContain('YouTube does not give out');
+    expect(unsupportedUrlMessage('https://m.youtube.com/watch?v=1')).toContain('YouTube');
+    expect(unsupportedUrlMessage('https://kick.com/x')).toContain('Kick');
+    expect(unsupportedUrlMessage('https://www.facebook.com/x')).toContain('Facebook');
+    expect(unsupportedUrlMessage('https://instagram.com/x')).toContain('Instagram');
+    expect(unsupportedUrlMessage('https://www.tiktok.com/@x')).toContain('TikTok');
+    expect(unsupportedUrlMessage('rtsp://192.168.1.5/stream')).toContain('Browsers cannot open rtsp:// addresses (or rtmp://)');
+    expect(unsupportedUrlMessage('rtmp://a/b')).toContain('Browsers cannot open rtmp://');
+    expect(unsupportedUrlMessage('https://nottwitch.tv.example.com/a.m3u8')).toBeNull();
+    expect(unsupportedUrlMessage('https://example.com/a.m3u8')).toBeNull();
+    expect(unsupportedUrlMessage('not a url')).toBeNull();
   });
   it('shares one stream per source regardless of freeze', () => {
     const a = sourceKey({ kind: 'camera', deviceId: 'd', width: 640, height: 480 });

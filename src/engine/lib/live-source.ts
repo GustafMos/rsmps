@@ -84,7 +84,7 @@ export function phoneSource(p: Params): LiveSourceRequest | null {
 export function urlSource(p: Params): LiveSourceRequest | null {
   const url = String(p.url ?? '').trim();
   if (!url) return null;
-  return { kind: 'url', url, mode: p.kind as 'auto' | 'image' | 'mjpeg' | 'video' | undefined, refresh: p.refresh as number | undefined };
+  return { kind: 'url', url, mode: p.kind as 'auto' | 'image' | 'mjpeg' | 'video' | 'hls' | undefined, refresh: p.refresh as number | undefined };
 }
 
 export const SCREEN_NOT_CHOSEN = 'Press Choose what to capture in its settings.';
