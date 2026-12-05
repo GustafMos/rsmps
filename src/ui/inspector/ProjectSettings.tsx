@@ -67,6 +67,12 @@ export function ProjectSettingsPanel() {
         <div className="rs-caps">Game nodes</div>
         <CheckField value={onGame || !!p.showGameNodes} disabled={onGame} onChange={(v) => ed.setProject({ showGameNodes: v || undefined })} label="Show game nodes in the Add menu" />
         <p className="rs-insp__hint">{onGame ? 'This is a game page, so game nodes (Pickups, Drive, Lap Counter...) are always in its Add menu.' : 'Turn on to find Pickups, Drive, Lap Counter and the other game-only nodes in the Add menu. Game pages always have them.'}</p>
+        {onGame && (
+          <>
+            <CheckField value={!!p.fillScreen} onChange={(v) => ed.setProject({ fillScreen: v || undefined })} label="Fill the screen while playing" />
+            <p className="rs-insp__hint">Off: the whole picture is shown, with bars if the screen is a different shape. On: the picture is cropped at its edges to cover the whole screen.</p>
+          </>
+        )}
       </div>
     </div>
   );
