@@ -41,7 +41,7 @@ it('explains itself in plain words', () => {
   expect(cape.summary!({ wind: 1 } as never, new Set())).toBe('Wire a 3D Character in');
   expect(cape.summary!({ wind: 0 } as never, new Set(['character', 'color']))).toBe('Cape on the character · hanging still · your picture');
   expect(Object.values(cape.params).filter((q) => !(q as { group?: string }).group).length).toBeLessThanOrEqual(10);
-  expect(cape.params.wind).toMatchObject({ default: 1.5 }); // a little wind by default so it moves on a still mannequin
+  expect(cape.params.wind).toMatchObject({ default: 1 }); // a little wind by default so it moves on a still mannequin
 });
 
 it('3D Character puts the body on the wire (scene units, matching the drawn mesh) only when its 3D Model is wanted', async () => {
@@ -91,7 +91,7 @@ it('is the caped character in one wire: the character parts plus a live double s
   expect(cloth.positions.every(Number.isFinite)).toBe(true);
   expect((await modelAt(caped(), 2)).parts[1].mesh).not.toBe(cloth);
   const t = await H();
-  const img = (await t.evalGraph(caped({}, { rotY: 180 }), 'cape', { seconds: 1, port: 'image' })) as ImageValue; // seen from behind
+  const img = (await t.evalGraph(caped(), 'cape', { seconds: 1, port: 'image' })) as ImageValue; // the built-in camera looks from behind
   const px = await t.pixels(img);
   let red = 0;
   for (let i = 0; i < px.width * px.height; i++) if (px.data[i * 4 + 3] > 200 && px.data[i * 4] > 120 && px.data[i * 4 + 1] < 60) red++;
@@ -187,4 +187,27 @@ it('quality sets the cost: the mannequin cape steps within the budget at every q
     if (process.env.PERF_LOG) appendFileSync(process.env.PERF_LOG, `${q}: ${ms.toFixed(2)} ms\n`);
     expect(ms, report.join('; ')).toBeLessThan(budget * 3);
   }
+});
+
+it('defaults: top pinned across both shoulders, wider than the shoulders, to about the knees, wind from the front, built-in camera looks from behind', async () => {
+  expect(cape.params.view).toMatchObject({ default: 'behind', group: 'Built-in camera' });
+  expect(cape.params.windDir).toMatchObject({ default: 15 });
+  expect(cape.params.length.default).toBeGreaterThanOrEqual(0.7);
+  const t = await H();
+  const g = caped();
+  const body = ((await t.evalGraph(doc([node('c', 'character-3d')], []), 'c', { seconds: 0, port: 'model' })) as ModelValue).parts[0].body!;
+  const layout = capeLayout(body, { width: cape.params.width.default, length: cape.params.length.default, fabric: 'cotton', quality: 'normal', fps: 24 });
+  const pins = capePins(body, layout);
+  const xs = Array.from({ length: pins.length / 3 }, (_, k) => pins[k * 3]);
+  const span = Math.max(...xs) - Math.min(...xs);
+  const shoulders = Math.abs(body.leftShoulder[0] - body.rightShoulder[0]);
+  expect(span).toBeGreaterThan(shoulders * 0.85);
+  expect(span).toBeLessThanOrEqual(shoulders * 1.4); // shoulder to shoulder, a little beyond the joints (the shoulders have thickness)
+  const P = capePositions(await modelAt(g, 1.5));
+  const nx = layout.settings.nx;
+  const rowWidth = (r: number) => { const a = (r * nx) * 3, b = (r * nx + nx - 1) * 3; return Math.hypot(P[a] - P[b], P[a + 1] - P[b + 1], P[a + 2] - P[b + 2]); };
+  expect(rowWidth(layout.settings.ny - 1)).toBeGreaterThan(shoulders * 0.8); // still as wide as the shoulders at the bottom (it is cut wider than the shoulders)
+  expect(cape.params.width.default).toBeGreaterThan(2);
+  const hang = body.leftShoulder[1] - Math.min(...Array.from({ length: P.length / 3 }, (_, i) => P[i * 3 + 1]));
+  expect(hang / body.height).toBeGreaterThan(0.5);
 });

@@ -72,7 +72,7 @@ export function capeLayout(body: ModelBody, spec: CapeSpec): CapeLayout {
   const cellW = W / (nx - 1);
   const xs: number[] = [];
   for (let i = 0; i < nx; i++) xs.push((i - (nx - 1) / 2) * cellW);
-  let pinCols = xs.map((x, i) => (Math.abs(x) <= (S / 2) * 0.96 ? i : -1)).filter((i) => i >= 0);
+  let pinCols = xs.map((x, i) => (Math.abs(x) <= (S / 2) * 1.25 ? i : -1)).filter((i) => i >= 0);
   if (pinCols.length < 3) pinCols = [Math.floor((nx - 1) / 2) - 1, Math.floor((nx - 1) / 2), Math.ceil((nx - 1) / 2) + 1].filter((i, k, a) => i >= 0 && i < nx && a.indexOf(i) === k);
   settings.pins = pinCols.map((i) => particleIndex(nx, i, 0));
   return { settings, xs, cellV: H / (settings.ny - 1), pinCols };

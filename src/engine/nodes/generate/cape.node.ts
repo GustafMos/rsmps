@@ -24,6 +24,12 @@ import type { ModelBody, ModelPart } from '../../types';
 const WIND_WORDS = (w: number): string =>
   w <= 0 ? 'hanging still' : w <= 2 ? 'moving in a light breeze' : w <= 5 ? 'flapping in the wind' : w <= 8 ? 'streaming in a strong wind' : 'whipping in a gale';
 
+const VIEWS: Record<string, { viewAzimuth: number; viewElevation: number }> = {
+  behind: { viewAzimuth: 150, viewElevation: 14 },
+  front: { viewAzimuth: 0, viewElevation: 0 },
+  side: { viewAzimuth: 90, viewElevation: 0 },
+};
+
 const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 const NEEDS_CHARACTER = 'Wire a 3D Character\'s 3D Model in. The cape needs a character to hang on: a 3D Object has no body.';
 
@@ -63,8 +69,8 @@ export default defineNode({
       perPixel: true,
       hint: 'Wire any picture or video to show it on the cape. Without one the cape is this plain colour.',
     },
-    length: { type: 'number', default: 0.6, min: 0.15, max: 1.1, step: 0.01, label: 'Length', hint: 'How far down the back it hangs. 1 = all the way to the feet.' },
-    width: { type: 'number', default: 1.7, min: 0.5, max: 3, step: 0.01, label: 'Width', hint: '1 = as wide as the shoulders. Wider = the cape spreads out and folds at the sides.' },
+    length: { type: 'number', default: 0.75, min: 0.15, max: 1.1, step: 0.01, label: 'Length', hint: 'How far down the back it hangs. 1 = all the way to the feet.' },
+    width: { type: 'number', default: 2.4, min: 0.5, max: 3, step: 0.01, label: 'Width', hint: '1 = as wide as the shoulders. Wider = the cape spreads out and folds at the sides.' },
     fabric: {
       type: 'enum',
       default: 'cotton',
@@ -77,8 +83,8 @@ export default defineNode({
         { value: 'heavy', label: 'Heavy' },
       ],
     },
-    wind: { type: 'number', default: 1.5, min: 0, max: 10, step: 0.1, label: 'Wind', hint: '0 = still air: the cape hangs straight. A little wind keeps it moving even when the character stands still.' },
-    windDir: { type: 'number', default: 80, min: -180, max: 180, step: 1, scrubSpan: 360, unit: 'deg', label: 'Wind direction', hint: 'Which way the wind comes from, around the character. 0 = from the front (the cape streams out behind), 80 = from its left side (the cape shows beside it from the front), 180 = from behind, -90 = from its right.' },
+    wind: { type: 'number', default: 1.0, min: 0, max: 10, step: 0.1, label: 'Wind', hint: '0 = still air: the cape hangs straight. A little wind keeps it moving even when the character stands still.' },
+    windDir: { type: 'number', default: 15, min: -180, max: 180, step: 1, scrubSpan: 360, unit: 'deg', label: 'Wind direction', hint: 'Which way the wind comes from, around the character. 0 = from the front (the cape streams out behind), 80 = from its left side (the cape shows beside it from the front), 180 = from behind, -90 = from its right.' },
     gusts: { type: 'number', default: 0.3, min: 0, max: 1, step: 0.01, label: 'Gusts', hint: '0 = steady wind. Higher = the wind swells and drops and the cape ripples more.' },
     quality: {
       type: 'enum',
@@ -104,6 +110,18 @@ export default defineNode({
         { value: 'orthographic', label: 'Orthographic' },
       ],
     },
+    view: {
+      type: 'enum',
+      default: 'behind',
+      label: 'View from',
+      group: 'Built-in camera',
+      hint: 'Which side the built-in camera looks from. Behind at an angle shows the whole cape. Ignored when a Camera is wired in.',
+      options: [
+        { value: 'behind', label: 'Behind at an angle' },
+        { value: 'front', label: 'Front' },
+        { value: 'side', label: 'Side' },
+      ],
+    },
     fov: { type: 'number', default: 30, min: 5, max: 90, step: 1, unit: 'deg', label: 'Perspective', group: 'Built-in camera', visibleIf: (p) => p.cameraType === 'perspective' },
     x: { type: 'number', default: 0.5, min: -0.5, max: 1.5, step: 0.005, unit: 'norm', label: 'Frame X', group: 'Built-in camera', hint: 'Ignored when a Camera is wired in.' },
     y: { type: 'number', default: 0.5, min: -0.5, max: 1.5, step: 0.005, unit: 'norm', label: 'Frame Y', group: 'Built-in camera', hint: 'Position in the frame (built-in camera only).' },
@@ -112,7 +130,10 @@ export default defineNode({
   summary: (p, wired) =>
     wired?.has('character') ? `Cape on the character · ${WIND_WORDS(p.wind)} · ${wired?.has('color') ? 'your picture' : 'plain colour'}` : 'Wire a 3D Character in',
   async render(ctx) {
-    const p = applyCameraLight(ctx.params, ctx.in.camera);
+    const lit = applyCameraLight(ctx.params, ctx.in.camera);
+    // the built-in camera moves around the character: the light goes with it, so the side we look at is lit
+    const v = ctx.in.camera ? null : VIEWS[ctx.params.view as string] ?? VIEWS.behind;
+    const p = v ? { ...lit, ...v, lightAzimuth: lit.lightAzimuth - v.viewAzimuth } : lit;
     const size = ctx.in.size ?? ctx.canvas;
     const wired = ctx.in.character && ctx.in.character.kind === 'model' ? ctx.in.character : null;
     if (!wired) {
