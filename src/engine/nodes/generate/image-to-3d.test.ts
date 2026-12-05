@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { harness } from '../../testing';
 import { sheet, writePng, type Img } from '../../lib/gen-3d-testutil';
-import { gridFor } from '../../lib/gen-sdf2d';
+import { gridFor, occupancy, signedField, signedFieldOfImage } from '../../lib/gen-sdf2d';
 
 let shared: ReturnType<typeof harness> | null = null;
 const H = () => (shared ??= harness());
@@ -161,4 +161,70 @@ it('a picture wired into Wall color is shown on the walls', { timeout: 120_000 }
     if (px.data[i + 2] > px.data[i] + 60) blue++;
   }
   expect(red + blue).toBeGreaterThan(50);
+});
+
+// --- speed work: the limited-reach distance field must give the same picture as the full one --------------------------------------
+const half = (h: number) => {
+  const e = (h >> 10) & 31;
+  const m = h & 1023;
+  const sg = h & 0x8000 ? -1 : 1;
+  return e === 0 ? sg * m * 2 ** -24 : sg * (1 + m / 1024) * 2 ** (e - 15);
+};
+
+it('the limited-reach field equals the full field near the edge and never overshoots far from it', { timeout: 120_000 }, async () => {
+  const t = await H();
+  const W = 240;
+  const Hh = 135;
+  const ring = t.fromFn(W, Hh, (x, y) => {
+    const r = Math.hypot(x - W / 2, (y - Hh / 2) * 1.2);
+    return r < 60 && r > 25 ? [9, 9, 9, 255] : [0, 0, 0, 0];
+  });
+  const grid = gridFor(ring, 0);
+  const occ = occupancy(t.gpu as never, ring, grid, { threshold: 0.5, fromBrightness: false, nearest: false });
+  const full = await t.gpu.readFloat(signedField(t.gpu as never, occ, true));
+  const lim = await t.gpu.readFloat(signedField(t.gpu as never, occ, true, 64));
+  const one = await t.gpu.readFloat(signedFieldOfImage(t.gpu as never, ring, grid, 0.5, 64));
+  let worstNear = 0;
+  let worstOne = 0;
+  for (let i = 0; i < W * Hh; i++) {
+    const a = half(full[i * 4]);
+    const b = half(lim[i * 4]);
+    worstOne = Math.max(worstOne, Math.abs(b - half(one[i * 4])));
+    if (Math.abs(a) < 63) worstNear = Math.max(worstNear, Math.abs(a - b));
+    else expect(Math.abs(b)).toBeLessThanOrEqual(Math.abs(a) + 0.15); // far away: never larger than the full field (beyond half-float rounding)
+  }
+  expect(worstNear).toBeLessThan(0.1);
+  expect(worstOne).toBeLessThan(0.01); // folding the occupancy pass in changes nothing
+});
+
+// Sample points (x, y, r, g, b, a) of pictures rendered before the field was made cheaper.
+const GOLDEN: Record<string, number[][]> = {"default-logo":[[242,100,191,159,159,8],[253,104,108,212,199,255],[243,107,255,209,55,255],[258,109,175,214,107,255],[264,111,242,216,147,255],[262,113,227,216,177,255],[252,115,129,213,200,255],[233,117,176,208,216,255],[210,119,155,204,229,255],[249,120,111,212,29,255],[216,122,241,205,37,255],[250,123,129,213,78,255],[209,125,166,204,84,255],[241,126,54,70,75,255],[270,127,17,70,42,255],[223,129,19,70,43,255],[259,130,239,217,193,255],[216,132,26,205,208,255],[258,133,236,217,239,255],[214,135,13,205,224,255],[256,136,224,216,33,255],[212,138,251,205,57,255],[252,139,192,215,77,255],[205,141,177,204,107,255],[236,142,35,211,122,255],[264,143,8,70,33,255],[216,145,73,206,171,255],[245,146,138,214,182,255],[275,147,13,70,14,255],[233,149,23,210,229,255],[267,150,3,70,47,255],[232,152,21,210,24,255],[270,153,3,70,48,255],[244,155,151,214,64,255],[226,157,222,209,101,255],[218,159,141,207,137,255],[220,161,51,70,47,255],[234,163,7,70,47,255],[225,166,32,64,32,8],[242,170,60,53,53,34]],"bevel":[[238,103,146,170,182,21],[253,106,96,199,31,255],[230,109,114,207,73,255],[231,111,132,207,109,255],[223,113,44,206,135,255],[261,114,225,222,197,255],[239,116,159,145,128,255],[272,117,114,96,63,255],[242,119,116,95,95,255],[270,120,17,144,156,255],[231,122,44,76,91,255],[255,123,180,215,82,255],[209,125,156,194,76,255],[231,126,32,70,6,255],[259,127,231,216,147,255],[216,129,58,243,196,255],[259,130,238,217,193,255],[218,132,73,222,217,255],[265,133,49,201,214,255],[224,135,22,82,83,255],[271,136,17,70,76,255],[227,138,23,81,88,255],[271,139,16,70,88,255],[227,141,35,93,11,255],[265,142,13,117,42,255],[220,144,113,208,153,255],[241,145,95,213,167,255],[262,146,2,113,74,255],[214,148,59,206,219,255],[237,149,64,212,228,255],[262,150,88,70,60,255],[223,152,174,208,27,255],[251,153,129,141,107,255],[221,155,143,189,61,255],[255,156,69,70,2,255],[237,158,48,151,65,255],[228,160,156,137,80,255],[231,162,119,95,61,255],[247,164,35,70,34,255],[242,168,9,68,43,30]],"relief":[[226,91,131,143,168,255],[234,96,114,91,116,255],[243,99,54,94,37,255],[228,102,69,90,17,255],[250,104,125,130,124,255],[206,107,73,64,56,255],[212,109,3,86,73,255],[210,111,112,90,94,255],[202,113,55,54,5,255],[262,114,45,127,160,255],[245,116,55,211,210,255],[223,118,35,123,135,255],[197,120,43,45,35,255],[247,121,114,105,105,255],[212,123,138,111,56,255],[260,124,7,120,93,255],[222,126,77,138,98,255],[267,127,23,112,81,255],[227,129,22,70,30,255],[270,130,17,70,55,255],[228,132,20,70,39,255],[274,133,17,70,51,255],[233,135,21,70,35,255],[279,136,17,70,42,255],[240,138,57,66,55,255],[202,140,21,141,149,255],[249,141,82,75,60,255],[216,143,57,144,118,255],[265,144,8,70,34,255],[236,146,36,53,1,255],[211,148,120,117,64,255],[264,149,2,70,52,255],[245,151,64,70,8,255],[233,153,36,70,30,255],[229,155,24,70,40,255],[234,157,29,70,37,255],[251,159,56,70,16,255],[229,162,85,70,49,255],[235,165,0,70,48,255],[242,170,70,62,54,33]]};
+
+it('pictures are unchanged by the faster field (sample points from before the change)', { timeout: 120_000 }, async () => {
+  const t = await H();
+  const W = 480;
+  const Hh = 270;
+  const logo = t.fromFn(W, Hh, (x, y) => {
+    const r = Math.hypot(x - W / 2, (y - Hh / 2) * 1.2);
+    return r < 120 && r > 50 ? [(x * 3) & 255, 200, (y * 5) & 255, 255] : [0, 0, 0, 0];
+  });
+  const bump = t.fromFn(W, Hh, (x, y) => {
+    const v = Math.max(0, 1 - Math.abs(Math.hypot(x - W / 2, y - Hh / 2) - 90) / 30) * 255;
+    return [v, v, v, 255];
+  });
+  const base = { rotX: 25, rotY: 35, scale: 0.6, cameraType: 'perspective', fov: 30, depth: 0.3 };
+  const cases: [string, Record<string, unknown>, Record<string, never>][] = [
+    ['default-logo', base, { image: logo as never }],
+    ['bevel', { ...base, bevel: 0.08 }, { image: logo as never }],
+    ['relief', { ...base, relief: 0.3 }, { image: logo as never, depthMap: bump as never }],
+  ];
+  for (const [name, params, inputs] of cases) {
+    const px = await run(params, inputs, { width: W, height: Hh });
+    let bad = 0;
+    for (const [x, y, ...want] of GOLDEN[name]) {
+      const got = at(px, x, y);
+      if (got.some((v, i) => Math.abs(v - want[i]) > 6)) bad++;
+    }
+    expect(bad, name).toBeLessThanOrEqual(2); // a couple of edge pixels may differ
+  }
 });
