@@ -309,6 +309,12 @@ where cache nodes go to bake a whole group.
   Asking again for the same frame (a preview re-render) returns the state from BEFORE that frame, so nothing is stepped twice. Time going back (scrub, restart) returns null: start from
   the initial values. `Engine.resetState()` forgets all of it (Stop). Reading it makes the node time-dependent. The state is not part of the cache key, so the rule is: same inputs in the
   same frame order give the same result. No module-level state in the node file (see Drive in `nodes/input/drive.node.ts`; test in `__tests__/keeps-state.test.ts`).
+- **Feedback nodes (`feedback: true`, From last frame).** A loop of wires is a cycle and refused, but games need loops (the horde hurts the player who moves the horde; the finish line stops the car).
+  A node with `feedback: true` (needs `keepsState`) is the one place a loop may pass: `graphIndex` keeps the wires INTO it out of `inbound` (so ordering, signatures and the "Cycle in graph"
+  check never see them), and `connectError` ignores them when looking for a loop. Its `render` sees no inputs and outputs `ctx.lastState()`. After the root evaluation the engine
+  (`captureFeedback`) pulls the node's input at this frame and stores it with `keepState`, so the next frame reads it; the same frame again replaces it (nothing advances twice), going back
+  or `resetState()` gives null (the node's start value), skipped frames use the latest value. `retypeBy` (an enum param naming a socket type) lets one node carry number, vector or motion.
+  Loops that do not pass through a feedback node are still refused. Test: `__tests__/last-frame.test.ts`.
 - **Pictures and colors are interchangeable.** `canConnect` allows `image -> color`, `mask -> color` and `color -> image`. (1) A color PARAM declared `perPixel: true`
   reads a wired picture pixel by pixel: the engine puts it in `ctx.colorMaps[key]` (a mask arrives as an image) and `ctx.params[key]` stays the node's own swatch. Use `colorSources(ctx, keys)`
   from `lib/color-source.ts`: spread its `uniforms`/`textures` into `ctx.gpu.pass` and prepend its `wgsl`; the shader then calls `<key>_at(uv)` (straight sRGB rgba) where it used `u.<key>`. The picture is stretched

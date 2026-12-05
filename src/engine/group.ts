@@ -281,7 +281,24 @@ export function defOf(registry: Pick<Registry, 'get'>, node: Pick<NodeInstance, 
   if (!node) return undefined;
   if (node.type === GROUP_TYPE) return groupDefOf(node);
   if (node.type === GROUP_INPUT_TYPE || node.type === GROUP_OUTPUT_TYPE) return boundaryDefOf(node);
-  return registry.get(node.type);
+  const def = registry.get(node.type);
+  return def?.retypeBy ? retyped(def, String(node.params[def.retypeBy] ?? '')) : def;
+}
+
+const retypeMemo = new WeakMap<AnyNodeDef, Map<string, AnyNodeDef>>();
+/** `NodeDef.retypeBy`: the definition with every `number` socket switched to `type` (unknown type = as declared). */
+function retyped(def: AnyNodeDef, type: string): AnyNodeDef {
+  const allowed = (def.params[def.retypeBy!] as { options?: readonly { value: string }[] } | undefined)?.options;
+  if (type === 'number' || !allowed?.some((o) => o.value === type)) return def;
+  let m = retypeMemo.get(def);
+  if (!m) retypeMemo.set(def, (m = new Map()));
+  let r = m.get(type);
+  if (!r) {
+    const swap = (o: Record<string, { type: string }>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v.type === 'number' ? { ...v, type } : v]));
+    r = { ...def, inputs: swap(def.inputs as never), outputs: swap(def.outputs as never) } as unknown as AnyNodeDef;
+    m.set(type, r);
+  }
+  return r;
 }
 
 /** Registered placeholders so documents with groups validate and load; the real definition of a node comes from `defOf`. */

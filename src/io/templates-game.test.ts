@@ -18,6 +18,9 @@ describe('starter game graph', () => {
     expect(wired('road', 'track', 'drive', 'track')).toBe(true);
     expect(wired('road', 'track', 'laps', 'track')).toBe(true);
     expect(wired('drive', 'motion', 'laps', 'motion')).toBe(true);
+    expect(wired('laps', 'finished', 'stopLate', 'value')).toBe(true);
+    expect(wired('stopLate', 'value', 'drive', 'stop')).toBe(true);
+    expect(g.nodes.find((n) => n.id === 'drive')?.params?.stopAfterLaps).toBe(0);
     expect(wired('road', 'track', 'roadView', 'track')).toBe(true);
     expect(wired('cam', 'camera', 'roadView', 'camera')).toBe(true);
     expect(wired('road', 'track', 'gems', 'track')).toBe(true);

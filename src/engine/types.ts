@@ -1310,6 +1310,18 @@ export interface NodeDef<
    */
   keepsState?: boolean;
   /**
+   * A feedback node (From last frame): the wire INTO it is not a dependency of this frame, so a loop through it is allowed (the engine skips it
+   * when ordering and detecting cycles, and the editor accepts the wire). The node's `render` sees no inputs and outputs what the engine
+   * stored for it from the previous frame (`ctx.lastState()`): after each evaluation the engine pulls the wired input and keeps it as the node's
+   * state. Needs `keepsState`. See "Feedback nodes" under Pending rules in docs/ENGINE.md.
+   */
+  feedback?: boolean;
+  /**
+   * Name of an `enum` param whose option values are socket types: every `number` socket this node declares takes the chosen type
+   * (resolved by `defOf`). One node for number, vector and motion instead of one per type.
+   */
+  retypeBy?: string;
+  /**
    * With `usesPrevious`: the only params that identify the chain of previous frames. Changing any OTHER param keeps the history (the node
    * still gets `ctx.previous()`), instead of starting over. For a node whose history is live state that no later evaluation can rebuild
    * (Sweep 360: toggling Paint to Paused must not wipe the canvas). Absent: every param belongs to the chain, as for Feedback.
