@@ -54,6 +54,8 @@
   --sock-face: #b6e83f;
   --sock-model: #d05cff;
   --sock-track: #ff7a3d;
+  --sock-blocks: #b5873a;
+  --sock-crowd: #ff3d9a;
   --sock-ragdoll: #e8504a;
   --sock-sky: #5ec8f2;
   --sock-unknown: #8b9099; /* any socket type the UI has no colour for */

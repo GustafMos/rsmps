@@ -11,7 +11,7 @@ const keyName = (e: KeyboardEvent): string => {
   const k = e.key.toLowerCase();
   return KEY_ALIASES[k] ?? k;
 };
-const GAME_KEYS = new Set(['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd', 'space', 'enter', 'shift', 'x']);
+const GAME_KEYS = new Set(['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd', 'space', 'enter', 'shift', 'x', 'z', 'c']);
 const coarse = (): boolean => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
 /**
@@ -36,9 +36,9 @@ function Playing() {
   const [touch] = useState(coarse);
   const held = useRef(new Set<string>());
   const stick = useRef<Partial<GameControls>>({});
-  const buttons = useRef({ a: 0, b: 0 });
+  const buttons = useRef({ a: 0, b: 0, c: 0 });
   const [thumb, setThumb] = useState({ x: 0, y: 0 });
-  const [pressed, setPressed] = useState({ a: false, b: false });
+  const [pressed, setPressed] = useState({ a: false, b: false, c: false });
 
   useEffect(() => {
     const typing = (e: KeyboardEvent): boolean => {
@@ -64,7 +64,7 @@ function Playing() {
     const clear = () => {
       held.current.clear();
       stick.current = {};
-      buttons.current = { a: 0, b: 0 };
+      buttons.current = { a: 0, b: 0, c: 0 };
     };
     window.addEventListener('keydown', down, true);
     window.addEventListener('keyup', up, true);
@@ -101,11 +101,11 @@ function Playing() {
     stick.current = {};
     setThumb({ x: 0, y: 0 });
   };
-  const hold = (name: 'a' | 'b', on: boolean) => {
+  const hold = (name: 'a' | 'b' | 'c', on: boolean) => {
     buttons.current[name] = on ? 1 : 0;
     setPressed((p) => ({ ...p, [name]: on }));
   };
-  const btn = (name: 'a' | 'b') => (
+  const btn = (name: 'a' | 'b' | 'c') => (
     <button
       className={`rs-btn rs-game__btn${pressed[name] ? ' is-on' : ''}`}
       aria-label={`Button ${name.toUpperCase()}`}
@@ -120,7 +120,7 @@ function Playing() {
   return (
     <div className="rs-game" data-touch={touch ? 'on' : 'off'} data-nodrag>
       <button className="rs-btn rs-game__stop" onClick={() => stopGame(io)} aria-label="Stop the game">Stop</button>
-      <p className="rs-game__help">Arrow keys or W A S D to drive · Esc to stop</p>
+      <p className="rs-game__help">Arrow keys or W A S D to move · Space, Shift, Z buttons A, B, C · Esc to stop</p>
       <div
         className="rs-game__stick"
         role="presentation"
@@ -131,7 +131,7 @@ function Playing() {
       >
         <div className="rs-game__thumb" style={{ transform: `translate(${thumb.x}px, ${thumb.y}px)` }} />
       </div>
-      <div className="rs-game__btns">{btn('b')}{btn('a')}</div>
+      <div className="rs-game__btns">{btn('c')}{btn('b')}{btn('a')}</div>
     </div>
   );
 }
