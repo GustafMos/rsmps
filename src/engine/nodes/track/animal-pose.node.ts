@@ -45,8 +45,6 @@ const smootherFor = (key: string): AnimalSmoother => {
   return s;
 };
 
-/** What the last frame found (display only: the summary line says "No animal found in this frame"). */
-let lastCount = -1;
 
 /** Animals as a small data texture: one column per point, one row per animal; texel = (x, y, point confidence, 0). */
 function pointTable(gpu: NodeGpu, animals: Region[]) {
@@ -121,7 +119,6 @@ export default defineNode({
   summary: (p, wired) => {
     if (wired && !wired.has('image')) return 'Wire a video or camera into Video or camera';
     if (!getAnimalPoseService()) return ANIMAL_POSE_MESSAGES.noRuntime;
-    if (lastCount === 0) return ANIMAL_POSE_MESSAGES.none;
     const what = p.animal === 'cat' ? 'cat' : p.animal === 'dog' ? 'dog' : 'animal';
     return `Looks for ${p.count === 1 ? `one ${what}` : `up to ${p.count} ${what}s`}`;
   },
@@ -139,7 +136,6 @@ export default defineNode({
     }
     const followed = smootherFor(key).apply(found, ctx.time.seconds, p.smoothing);
     const items: Region[] = followed.map((f) => animalToRegion(f.animal, f.id));
-    lastCount = service ? items.length : -1;
     const regions = { kind: 'regions' as const, items };
 
     const wantDrawing = ctx.wants('drawing');

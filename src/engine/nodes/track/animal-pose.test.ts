@@ -62,14 +62,14 @@ describe('animal-pose', () => {
     expect(Math.max(data[0], data[1], data[2])).toBeLessThan(30);
   });
 
-  it('says so when no animal is found, and when there is no finder', async () => {
+  it('outputs no animals when none is found, and says when there is no finder', async () => {
     setAnimalPoseService(null);
     expect(node.summary!({ animal: 'all', count: 1 } as never, new Set(['image']))).toMatch(/only runs in the app/);
     setAnimalPoseService({ open: async () => ({ provider: 'fake', detect: async () => [] }) });
     const t = await harness();
     const out = await t.run('animal-pose', { animal: 'all', count: 1, smoothing: 0, draw: true, minConfidence: 0.4 }, { image: t.solid(32, 32, [10, 10, 10, 255]) });
     expect((out.regions as RegionsValue).items).toHaveLength(0);
-    expect(node.summary!({ animal: 'all', count: 1 } as never, new Set(['image']))).toBe('No animal found in this frame');
+    expect(node.summary!({ animal: 'all', count: 1 } as never, new Set(['image']))).toBe('Looks for one animal');
   });
 
   it('with no service outputs no animals', async () => {
