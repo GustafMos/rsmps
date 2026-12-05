@@ -32,10 +32,10 @@ describe('microphone', () => {
     expect(peak(r.out.audio[0])).toBe(0);
     expect(peak(r.out.tap[0])).toBe(0);
   });
-  it('passes the mic to the tap always and to Audio only when monitoring; applies gain', () => {
+  it('passes the mic to both Audio and the tap whatever Hear it says; applies gain', () => {
     const mic = sine(440, 9600, SR, 0.25);
     const q = runKernel(getDef('microphone'), { params: { gain: 6.0206, monitor: false }, mic, frames: 9600 });
-    expect(peak(q.out.audio[0])).toBe(0);
+    expect(peak(q.out.audio[0], 4800)).toBeCloseTo(0.5, 2);
     expect(peak(q.out.tap[0], 4800)).toBeCloseTo(0.5, 2);
     const m = runKernel(getDef('microphone'), { params: { gain: 0, monitor: true }, mic, frames: 9600 });
     expect(peak(m.out.audio[0], 4800)).toBeCloseTo(0.25, 2);

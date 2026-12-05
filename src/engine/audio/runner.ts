@@ -26,6 +26,8 @@ export interface RunnerOptions {
   fadeOnRebuild?: boolean;
   /** Export mode: audio-out nodes that are switched off (`enabled` false) or bypassed are not rendered. */
   exportOnly?: boolean;
+  /** This runner makes the SPEAKERS mix: live inputs with Hear it off are fed silence. Default false (the program mix). */
+  speakerMix?: boolean;
 }
 
 export interface TransportUpdate {
@@ -146,6 +148,8 @@ export class AudioGraphRunner {
   private faults = 0;
   private micSlots = new Map<string, number>();
   private recNode: string | null = null;
+  /** The speakers pass of a two-mix host: live inputs with `monitor` off are fed silence (see `needsSpeakerMix`). */
+  private speakerMix: boolean;
   /** Latest drawing per picture-to-sound node (kept here so a rebuilt graph still has it). */
   private paths = new Map<string, OutlinePathData>();
 
@@ -155,7 +159,30 @@ export class AudioGraphRunner {
     this.blockSize = options.blockSize ?? BLOCK_SIZE;
     this.fadeOnRebuild = options.fadeOnRebuild ?? true;
     this.exportOnly = options.exportOnly ?? false;
+    this.speakerMix = options.speakerMix ?? false;
     this.fadeTotal = Math.max(1, Math.round(this.sampleRate * 0.01));
+  }
+
+  /**
+   * True when a running live input (microphone ...) has Hear it off. Then the speakers need their own pass of the graph
+   * (a second runner made with `speakerMix: true`) so that source is left out of what you hear but stays in the program mix.
+   */
+  needsSpeakerMix(): boolean {
+    for (const pn of this.order) if (pn.kernel.liveInput && !pn.params.monitor) return true;
+    return false;
+  }
+
+  /** Copy the clock of another runner (the speakers pass follows the program pass exactly). */
+  followTime(o: AudioGraphRunner): void {
+    const a = this.time;
+    const b = o.time;
+    a.sample = b.sample;
+    a.seconds = b.seconds;
+    a.bpm = b.bpm;
+    a.playing = b.playing;
+    a.loop = b.loop;
+    a.duration = b.duration;
+    a.item = b.item;
   }
 
   /** Number of kernels currently running (upstream of an output). */
@@ -468,7 +495,7 @@ export class AudioGraphRunner {
       const io = pn.io;
       io.frames = frames;
       const slot = this.micSlots.size ? this.micSlots.get(pn.id) : undefined;
-      io.live.mic = slot === undefined ? mic : (slotMics?.[slot] ?? null);
+      io.live.mic = this.speakerMix && pn.kernel.liveInput && !pn.params.monitor ? null : slot === undefined ? mic : (slotMics?.[slot] ?? null);
       io.live.uiMidi.length = 0;
       for (let i = 0; i < pn.uiPending.length; i++) io.live.uiMidi.push(pn.uiPending[i]);
       pn.uiPending.length = 0;

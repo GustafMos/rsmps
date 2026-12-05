@@ -93,7 +93,7 @@ class FakeRecorder {
     this.ondataavailable?.({ data: new Blob([text]) });
   }
 }
-function setup(opts: { micError?: boolean; engineLater?: boolean; audio?: boolean; startError?: string; canvas?: boolean; type?: boolean; viewerShowsOutput?: boolean } = {}) {
+function setup(opts: { engineLater?: boolean; audio?: boolean; startError?: string; canvas?: boolean; type?: boolean; viewerShowsOutput?: boolean } = {}) {
   const sent: string[] = [];
   const toasts: string[] = [];
   const recorders: FakeRecorder[] = [];
@@ -123,11 +123,6 @@ function setup(opts: { micError?: boolean; engineLater?: boolean; audio?: boolea
   let engineOn = false;
   const mixAdds: unknown[] = [];
   const mixClosed = vi.fn();
-  const micTrack = { stop: vi.fn() };
-  const openMic = vi.fn(async (_id: string) => {
-    if (opts.micError) throw new Error('denied');
-    return { getAudioTracks: () => [{ kind: 'audio' }], getTracks: () => [micTrack] } as unknown as MediaStream;
-  });
   const program = { attached: [] as HTMLCanvasElement[], calls: [] as boolean[], sides: [] as (number | undefined)[], canvas: { width: 1920, height: 1080 } as HTMLCanvasElement };
   const runOn = { value: false, calls: [] as boolean[], plays: 0 };
   const host = { getRunOn: () => runOn.value, setRunOn: (v: boolean) => { runOn.value = v; runOn.calls.push(v); }, play: () => { runOn.plays++; }, setProgramFeed: (on: boolean, _who?: string, maxSide?: number) => { program.calls.push(on); program.sides.push(maxSide); }, programCanvas: () => (opts.canvas !== false && !opts.viewerShowsOutput && program.calls[program.calls.length - 1] ? program.canvas : null) };
@@ -148,14 +143,13 @@ function setup(opts: { micError?: boolean; engineLater?: boolean; audio?: boolea
       add: (src) => (mixAdds.push(src), src.getAudioTracks().length > 0),
       close: mixClosed,
     }),
-    openMic,
     every: (_ms, fn) => {
       timers.push(fn);
       return () => void timers.splice(timers.indexOf(fn), 1);
     },
   };
   const ctl = new StreamController(api, (m) => toasts.push(m), env, host);
-  return { program, engineOn: () => (engineOn = true), mixAdds, mixClosed, micTrack, openMic, runOn, ctl, api, sent, toasts, recorders, stopped, timers, videoTrack, failChunks: (m: string) => (chunkError = m), setStatus: (s: typeof status) => (status = s) };
+  return { program, engineOn: () => (engineOn = true), mixAdds, mixClosed, runOn, ctl, api, sent, toasts, recorders, stopped, timers, videoTrack, failChunks: (m: string) => (chunkError = m), setStatus: (s: typeof status) => (status = s) };
 }
 const SETTINGS: StreamSettings = { ...DEFAULT_STREAM_SETTINGS, destinations: [withKey(' livekeyyy11111 ')] };
 const tick = (ms = 20) => new Promise((r) => setTimeout(r, ms));
@@ -243,20 +237,12 @@ describe('going live', () => {
     await Promise.all(t.timers.map((fn) => fn()));
     expect(t.mixAdds).toHaveLength(1); // connected once
   });
-  it('microphone: none does not ask, default does, a failure does not stop the stream', async () => {
-    const none = setup();
-    await none.ctl.start({ ...SETTINGS, mic: '' });
-    expect(none.openMic).not.toHaveBeenCalled();
-    const def = setup();
-    await def.ctl.start({ ...SETTINGS, mic: 'default' });
-    expect(def.openMic).toHaveBeenCalledWith('default');
-    expect(def.mixAdds).toHaveLength(2); // engine + mic
-    await def.ctl.stop();
-    expect(def.micTrack.stop).toHaveBeenCalled();
-    expect(def.mixClosed).toHaveBeenCalled();
-    const bad = setup({ micError: true });
-    expect(await bad.ctl.start({ ...SETTINGS, mic: 'abc' })).toBe(true);
-    expect(bad.toasts.join(' ')).toMatch(/microphone could not be opened/);
+  it('a microphone stored in old settings is ignored: sound comes only from the engine mix', async () => {
+    const t = setup();
+    expect(await t.ctl.start({ ...SETTINGS, mic: 'default' })).toBe(true);
+    expect(t.mixAdds).toHaveLength(1); // the engine's program mix only
+    await t.ctl.stop();
+    expect(t.mixClosed).toHaveBeenCalled();
   });
   it('live mode keeps time running and puts the old setting back', async () => {
     const t = setup();

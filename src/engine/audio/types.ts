@@ -160,6 +160,11 @@ export interface AudioKernel<S = any> { // eslint-disable-line @typescript-eslin
    */
   recordTap?: boolean;
   /**
+   * The node is a live source (microphone, phone, screen sound). Its `monitor` param only decides whether it is also
+   * heard on the speakers: the sound always reaches the program mix (stream, recordings). See `AudioGraphRunner.speakerMix`.
+   */
+  liveInput?: boolean;
+  /**
    * The node receives drawings from the picture side in `io.path` (see `OutlinePathData`). Such a node also counts as a source that
    * makes the host evaluate the picture side for it (`NodeDef.pictureTap`).
    */

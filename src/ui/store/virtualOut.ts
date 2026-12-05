@@ -269,7 +269,10 @@ export const browserVirtualOutEnv: VirtualOutEnv = {
   findCanvas: () => browserStreamEnv.findCanvas(),
   every: (ms, fn) => browserStreamEnv.every(ms, fn),
   createMix: () => browserStreamEnv.createMix(),
-  openMic: (id) => browserStreamEnv.openMic(id),
+  openMic: (id) =>
+    navigator.mediaDevices.getUserMedia({
+      audio: { deviceId: id === 'default' ? undefined : { exact: id }, echoCancellation: false, noiseSuppression: true, autoGainControl: true },
+    }),
   sink(stream) {
     const el = document.createElement('audio');
     el.srcObject = stream;

@@ -113,7 +113,7 @@ and the runner sums the wires before the kernel sees them. A Volume & Pan node p
 
 ## Microphone to MIDI to synth
 
-`microphone` has two outputs: `audio` (audible only when "Hear myself" is on, avoids feedback) and `tap` (always live).
+`microphone` has two outputs: `audio` (always carries the mic; "Hear it" only decides whether it is also on the speakers, see the two mixes in worklet.ts) and `tap` (same signal, kept for old projects).
 Wire `tap` to `audio-to-midi`, its `midi` to a `synth` (optionally through `midi-transpose` / `chord` / `arpeggiator`),
 and the synth to `audio-out`. `audio-to-midi` is a monophonic McLeod pitch tracker (NSDF on a window sized from the
 lowest note, 10 ms hop) with a level gate, clarity threshold (Sensitivity), optional scale snap and optional pitch-bend
@@ -163,7 +163,7 @@ Goal: sing into the microphone and let the loudness (or pitch, or notes) move an
 
 ### Worked example: sing to move a cube up and down
 
-1. Add **Microphone** (turn on nothing else; leave "Hear myself" off) and **Sound to Numbers**.
+1. Add **Microphone** (turn on nothing else; leave "Hear it" off) and **Sound to Numbers**.
 2. Wire `Microphone.Silent tap` into `Sound to Numbers.Sound`.
 3. Set Sound to Numbers: Quietest -50 dB, Loudest -10 dB, From `-1`, To `1` (the cube's vertical range), Rise 15 ms,
    Fall 200 ms.

@@ -4,11 +4,18 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## Unreleased
 
-## [0.74.4] - 2026-12-05
+## [0.74.5] - 2026-12-05
 
 ### Added
 - **Web Page node: stream alert overlays inside RSMPS (desktop app).** Add **Web Page**, paste your overlay link (for example the animated stream alerts page from your tipping site) into URL, and it shows as a live picture. A page with a see-through background stays see-through, so wire **Image** into a Merge over your Webcam. Wire **Sound** to an Audio Output and the alert sounds go on the stream; the page makes no sound on the computer outside RSMPS. Settings: Size (Match project, 1280 x 720, 1920 x 1080, or Custom), Frame rate, **Reload page**, Freeze, and under Advanced Custom CSS, Zoom, Transparent and Sound level. A new template, **Stream alerts over your camera**, sets it all up. In the browser version the node says plainly that web pages need the desktop app. To test an alert, use the "send test alert" button on the site that made the overlay.
 - **URL / Stream tells you when an address is a web page.** An overlay or alert link no longer gives a confusing CORS message: it says "This address is a web page, not a picture or video. Use the Web Page node (desktop app) for overlays and alerts." and, in the node's **Do more** page, a button **Use a Web Page node instead** turns the node into a Web Page with the same address, keeping what its Image is wired to.
+
+### Changed
+- **Microphones work without hearing yourself.** The Microphone's sound always goes through your effects to the Audio Output, the stream and recordings. **Hear it** only decides whether it also plays on your speakers. The Go live microphone picker is gone: wire a Microphone to the Audio Output instead.
+
+## [0.74.4] - 2026-12-05
+
+### Added
 - **Render quality: Proxy or High quality.** The Export dialog has a new **Render quality** choice. **High quality** renders with the best settings of heavy nodes (Liquid 3D, Smoke & Fire 3D, cloth, Lens Blur...) for that render only and lists what it raises; your project is not changed. **Proxy (fast check)** renders at half size inside and still writes the full size. The command line has `--render-quality proxy|high`.
 - **How you'll use this project.** In Project settings pick **Making a file**, **Live (stream, show, VJ)** or **Both**. In a Live project, nodes that will not keep up live show a warning on the node and in the inspector, and Go live lists them.
 - **Keep going.** A switch next to Loop in the bar at the bottom: time keeps running and never starts over, so a Repeat with Keep running really keeps running, while other Repeats loop on their own.

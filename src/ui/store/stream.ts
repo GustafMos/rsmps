@@ -79,6 +79,7 @@ export interface StreamSettings {
   kbps: number;
   remember: boolean;
   /** Microphone for the stream only (never played to the speakers): '' = none, 'default' = the system default, or a device id. */
+  /** Old projects stored a microphone here. Kept so stored settings still parse; ignored (microphones are nodes now). */
   mic: string;
   /** Live mode: time keeps running instead of looping while streaming. */
   live: boolean;
@@ -211,8 +212,6 @@ export interface StreamEnv {
   every(ms: number, fn: () => void): () => void;
   /** The stream's own sound mix (one audio track that always exists). Null where the browser has no Web Audio. */
   createMix(): StreamMix | null;
-  /** Open a microphone ('default' = the system default, else a device id). Rejects when it cannot be opened. */
-  openMic(deviceId: string): Promise<MediaStream>;
 }
 
 /** Where the engine's sound and the microphone are mixed for the stream. Never connected to the speakers. */
@@ -317,10 +316,6 @@ export const browserStreamEnv: StreamEnv = {
       },
     };
   },
-  openMic: (deviceId) =>
-    navigator.mediaDevices.getUserMedia({
-      audio: { deviceId: deviceId === 'default' ? undefined : { exact: deviceId }, echoCancellation: false, noiseSuppression: true, autoGainControl: true },
-    }),
 };
 
 export class StreamController {
@@ -333,7 +328,6 @@ export class StreamController {
   private pumping: Promise<void> | null = null;
   private stops: (() => void)[] = [];
   private mix: StreamMix | null = null;
-  private micStream: MediaStream | null = null;
   /** Live mode: the run-on state to put back, or null when Live mode is not on. */
   private runOnBefore: boolean | null = null;
 
@@ -383,7 +377,7 @@ export class StreamController {
       () => stage.dispose(),
     );
     this.videoTracks = video.getVideoTracks();
-    // The stream's own mix: the engine's sound (now or whenever it starts) and the microphone, so there is always a sound track.
+    // The stream's own mix: the engine's program sound (everything wired to Audio Output, microphones included), now or whenever it starts, so there is always a sound track.
     const mix = this.env.createMix();
     this.mix = mix;
     let engineIn: MediaStream | null = null;
@@ -393,16 +387,6 @@ export class StreamController {
       if (src && mix.add(src)) engineIn = src;
     };
     connectEngine();
-    let micIn = false;
-    if (mix && settings.mic !== '') {
-      try {
-        const mic = await this.env.openMic(settings.mic);
-        this.micStream = mic;
-        micIn = mix.add(mic);
-      } catch {
-        this.toast('The microphone could not be opened, so the stream goes out without it. Check that it is plugged in and allowed.', 'info');
-      }
-    }
     const audioTracks = mix ? mix.stream.getAudioTracks() : (this.api.audioStream()?.getAudioTracks() ?? []);
     try {
       const started = await this.api.start({ destinations: on.map((d) => ({ service: d.service, key: d.key.trim(), url: d.url.trim(), shape: d.shape })), width: q.width, height: q.height, fps: q.fps, videoKbps: settings.kbps > 0 ? settings.kbps : q.kbps, hasAudio: audioTracks.length > 0 });
@@ -438,7 +422,7 @@ export class StreamController {
       this.host.play();
     }
     this.store.set((s) => ({ ...s, phase: 'live', destinations: on.map((d) => ({ label: SERVICE_LABELS[d.service], ok: true, error: null })), liveMode: this.runOnBefore !== null }));
-    if (!engineIn && !micIn) this.toast('Live, but no sound is coming in yet. Play a sound in your project or pick a microphone: it joins the stream as soon as it is there.', 'info');
+    if (!engineIn) this.toast('Live, but no sound is coming in yet. Wire a Microphone or a sound to your Audio Output: it joins the stream as soon as it is there.', 'info');
     return true;
   }
 
@@ -516,8 +500,6 @@ export class StreamController {
   private cleanup(): void {
     for (const off of this.stops.splice(0)) off();
     for (const t of this.videoTracks.splice(0)) t.stop(); // the picture capture only: the sound stream belongs to the audio engine
-    for (const t of this.micStream?.getTracks() ?? []) t.stop();
-    this.micStream = null;
     this.mix?.close();
     this.mix = null;
     if (this.runOnBefore !== null) this.host?.setRunOn(this.runOnBefore);
