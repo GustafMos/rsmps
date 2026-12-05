@@ -176,3 +176,33 @@ fn twarp(p: vec2f, amount: f32) -> vec2f {
   return p + amount * vec2f(tlayers(p * 0.5 + vec2f(5.2, 1.3), 3, 0.5), tlayers(p * 0.5 + vec2f(1.7, 9.2), 3, 0.5));
 }
 `;
+
+/** Soft blur of a terrain in float precision (two passes), `radius` in texels of the terrain. Returns the terrain itself for radius ~0. */
+export function blurTerrain(ctx: Ctx, t: TerrainValue, radius: number): TerrainValue {
+  if (radius <= 0.3) return t;
+  let out = t;
+  for (const dir of [[1, 0], [0, 1]] as const) {
+    const prev = out;
+    out = terrainPass(ctx, {
+      label: 'terrain-blur',
+      size: t.size,
+      textures: { src: terrainTex(prev) },
+      uniforms: { step: [dir[0] / t.size, dir[1] / t.size], radius },
+      wgsl: /* wgsl */ `
+fn height(uv: vec2f, px: vec2f) -> f32 {
+  let n = 12;
+  var sum = 0.0; var wsum = 0.0;
+  for (var i = -n; i <= n; i++) {
+    let x = f32(i) / f32(n) * u.radius * 2.0;
+    let k = x / max(u.radius, 0.001);
+    let w = exp(-0.5 * k * k);
+    sum += textureSampleLevel(src, smp, clamp(uv + u.step * x, vec2f(0.0), vec2f(1.0)), 0.0).r * w;
+    wsum += w;
+  }
+  return sum / wsum;
+}`,
+    });
+    if (prev !== t) ctx.gpu.recycle({ texture: prev.texture });
+  }
+  return out;
+}
