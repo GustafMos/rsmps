@@ -709,10 +709,13 @@ export class PlayerImpl implements Player {
     }
   }
 
-  /** Null while the viewer shows the Output itself (the stream reuses the viewer's picture, nothing is drawn twice). */
+  /**
+   * Always the same canvas while the feed is on, whatever the viewer shows. While the viewer shows the Output, its picture is copied in
+   * (a GPU copy, nothing is drawn twice); otherwise the Output is rendered into it. One steady canvas matters: a capture started on a
+   * canvas only gets a picture when that canvas draws again, so swapping canvases left the stream black until something changed.
+   */
   programCanvas(): HTMLCanvasElement | null {
-    if (!this.programOn || this.programShared()) return null;
-    return this.programCanvas_;
+    return this.programOn ? this.programCanvas_ : null;
   }
 
   /** The viewer shows the program node itself (not one of its other outputs). */
@@ -785,7 +788,14 @@ export class PlayerImpl implements Player {
   private async runProgram(): Promise<void> {
     const view = this.view;
     if (!this.programOn || !view || !this.programCtx || this.disposed || this.lostMessage) return;
-    if (this.programShared(view)) return;
+    if (this.programShared(view)) {
+      // the viewer shows the Output: its picture is copied in by show(); after a switch, copy what is on screen now
+      if (this.programDirty && this.shown) {
+        this.programDirty = false;
+        this.presentProgram(this.shown);
+      }
+      return;
+    }
     if (this.deps.router.exporting || this.holds > 0) return;
     const id = this.programNodeId(view);
     if (!id) return;
@@ -1495,6 +1505,10 @@ export class PlayerImpl implements Player {
       this.updateCeiling();
     }
     if (!this.present(image)) return;
+    if (this.programOn && !job.port && this.view && this.programShared(this.view) && job.node === this.view.node) {
+      this.presentProgram(image); // the viewer shows the Output: the program feed is the same picture (a GPU copy)
+      this.programDirty = false;
+    }
     this.setShown(image);
     this.shownKey = job.key;
     this.shownFrame = job.frame;

@@ -40,7 +40,7 @@ export class Live {
     readonly io: Io,
   ) {
     this.midi = new MidiController(ed, io);
-    this.output = new OutputController((m, k) => ed.toast(m, k));
+    this.output = new OutputController((m, k) => ed.toast(m, k), io.player);
     this.stream = new StreamController(io.stream, (m, k) => ed.toast(m, k), undefined, io.player);
     this.recorder = new RecorderController(ed, io);
     this.stopMotion = new StopMotionController(ed, io);
