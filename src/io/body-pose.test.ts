@@ -64,4 +64,30 @@ describe('body pose runtime', () => {
     await rt.dispose();
     expect(log).toContain('close');
   });
+
+  it('works with a landmarker that answers later (in a worker), and keeps timestamps rising', async () => {
+    const stamps: number[] = [];
+    const rt = createBodyPoseRuntime({
+      loadModel: realModel,
+      idleMs: 0,
+      create: async () => ({
+        setOptions: async () => undefined,
+        detectForVideo: async (_i, t) => {
+          await new Promise((r) => setTimeout(r, 5));
+          stamps.push(t);
+          const pt = { x: 0.5, y: 0.25, z: 0.1, visibility: 0.9 };
+          return { landmarks: [Array(BODY_POINT_COUNT).fill(pt)], worldLandmarks: [Array(BODY_POINT_COUNT).fill(pt)] };
+        },
+        close: () => undefined,
+      }),
+    });
+    const engine = await rt.open();
+    const rgba = new Uint8ClampedArray(8 * 8 * 4);
+    const opts = { max: 1, minConfidence: 0.5 };
+    const [a, b] = await Promise.all([engine.detect(rgba, 8, 8, 0, 'n', opts), engine.detect(rgba, 8, 8, 33, 'n', opts)]);
+    expect(a).toHaveLength(1);
+    expect(b).toHaveLength(1);
+    expect(stamps[1]).toBeGreaterThan(stamps[0]);
+    await rt.dispose();
+  });
 });
