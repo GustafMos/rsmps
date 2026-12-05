@@ -40,6 +40,12 @@ extraResources:
 
 win:
   icon: ../desktop/build/icon.ico
+  # The virtual camera (rsmps-camera.exe + rsmps-camera.dll), built on Windows by desktop/native/camera/build.ps1 (the Release
+  # workflow runs it before packaging). If that folder was not built, electron-builder warns and skips it: the app then has no
+  # virtual camera, nothing else changes.
+  extraResources:
+    - from: ../desktop/native/camera/out
+      to: camera
   target:
     - { target: nsis, arch: [x64] }
     - { target: zip, arch: [x64] } # portable: unzip and run RSMPS.exe

@@ -233,6 +233,7 @@ export class PlayerImpl implements Player {
   /** Program feed (what a stream or the Output window sends): the Output rendered into a canvas of its own, whatever the viewer shows. */
   private programOn = false;
   private programMaxSide = PROGRAM_MAX_SIDE;
+  private programHolders = new Set<string>();
   private programCanvas_: HTMLCanvasElement | null = null;
   private programCtx: GPUCanvasContext | null = null;
   private programDirty = true;
@@ -670,8 +671,11 @@ export class PlayerImpl implements Player {
     }
   }
 
-  setProgramFeed(on: boolean, maxSide: number = PROGRAM_MAX_SIDE): void {
+  setProgramFeed(on: boolean, who = 'stream', maxSide: number = PROGRAM_MAX_SIDE): void {
     if (this.disposed) return;
+    // Several users (Go live, the camera for other apps) share one feed: it stays on while any of them wants it.
+    if (on) this.programHolders.add(who);
+    else this.programHolders.delete(who);
     const side = Math.max(16, Math.round(maxSide) || PROGRAM_MAX_SIDE);
     if (on && this.programOn && side !== this.programMaxSide) {
       this.programMaxSide = side;
@@ -679,8 +683,9 @@ export class PlayerImpl implements Player {
       this.kick();
       return;
     }
+    on = this.programHolders.size > 0;
     if (on === this.programOn) return;
-    this.programMaxSide = side;
+    if (on) this.programMaxSide = side;
     this.programOn = on;
     this.programDirty = true;
     this.programDone = null;

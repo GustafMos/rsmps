@@ -130,7 +130,7 @@ function setup(opts: { micError?: boolean; engineLater?: boolean; audio?: boolea
   });
   const program = { attached: [] as HTMLCanvasElement[], calls: [] as boolean[], sides: [] as (number | undefined)[], canvas: { width: 1920, height: 1080 } as HTMLCanvasElement };
   const runOn = { value: false, calls: [] as boolean[], plays: 0 };
-  const host = { getRunOn: () => runOn.value, setRunOn: (v: boolean) => { runOn.value = v; runOn.calls.push(v); }, play: () => { runOn.plays++; }, setProgramFeed: (on: boolean, maxSide?: number) => { program.calls.push(on); program.sides.push(maxSide); }, programCanvas: () => (opts.canvas !== false && !opts.viewerShowsOutput && program.calls[program.calls.length - 1] ? program.canvas : null) };
+  const host = { getRunOn: () => runOn.value, setRunOn: (v: boolean) => { runOn.value = v; runOn.calls.push(v); }, play: () => { runOn.plays++; }, setProgramFeed: (on: boolean, _who?: string, maxSide?: number) => { program.calls.push(on); program.sides.push(maxSide); }, programCanvas: () => (opts.canvas !== false && !opts.viewerShowsOutput && program.calls[program.calls.length - 1] ? program.canvas : null) };
   const videoTrack = { kind: 'video', stop: vi.fn() };
   const env: StreamEnv = {
     findCanvas: () => (opts.canvas === false ? null : ({ width: 640, height: 360 } as HTMLCanvasElement)),

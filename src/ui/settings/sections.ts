@@ -12,6 +12,7 @@ import { PerformanceSection } from './sections/PerformanceSection';
 import { PhoneNetworkSection, hasPhoneNetworkRows } from './sections/PhoneNetworkSection';
 import { StreamingSection } from './sections/StreamingSection';
 import { VideoSection } from './sections/VideoSection';
+import { VirtualOutSection } from './sections/VirtualOutSection';
 
 export interface SettingsSection {
   /** Stable name, also what `openSettings(ed, id)` takes. */
@@ -37,6 +38,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   { id: 'new-projects', title: 'New projects', icon: 'plus', component: NewProjectsSection },
   { id: 'performance', title: 'Performance', icon: 'monitor', component: PerformanceSection },
   { id: 'streaming', title: 'Going live', icon: 'video', component: StreamingSection, show: () => isDesktop() },
+  { id: 'virtual', title: 'Virtual camera & mic', icon: 'camera', component: VirtualOutSection, show: () => isDesktop() },
   { id: 'phone', title: 'Phone & network', icon: 'plug', component: PhoneNetworkSection, show: (app) => isDesktop() || hasPhoneNetworkRows(app) },
   { id: 'ai', title: 'AI assistant', icon: 'cube', component: AiSection },
   { id: 'keyboard', title: 'Keyboard & add-ons', icon: 'keyboard', component: KeyboardSection },

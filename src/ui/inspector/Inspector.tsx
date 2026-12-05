@@ -32,7 +32,6 @@ import { paletteInputPort } from '../lib/sockets';
 import { visibleParams } from '../lib/layout';
 import { changedAdvanced, hasAdvanced, isAdvancedParam } from '../../engine/lib/advanced';
 import { useApp, useDef, useEd, usePlayer } from '../store/context';
-import { frameGraph } from '../graph/gestures';
 import { bakeSelection } from '../store/bake';
 import { AssetsEditor, CodeEditor, JsonEditor, PaletteEditor } from './editors';
 import { CopyCode, PhonePanel, hasSessionParam } from './PhonePanel';
@@ -49,22 +48,9 @@ import { FastCopyPanel } from './FastCopyPanel';
 import { RecorderPanel } from './RecorderPanel';
 import { ViewerFaderPanel } from './ViewerFaderPanel';
 import { StopMotionPanel } from './StopMotionPanel';
-import { SdfConvertPanel } from './SdfConvertPanel';
-import { CutPanel, MoveResultPanel } from './CutPanel';
-import { canCutWithShape, canGiveOwnLoop, canMoveResult } from '../../engine/lib/boolean-setup';
-import { canPutInScene, sceneOf } from '../../engine/lib/scene-setup';
-import { canPlantTrees, scatterOf } from '../../engine/lib/environment/plant-setup';
-import { landColorsOf } from '../../engine/lib/terrain-land-colors-setup';
-import { canAddCape, capeOf } from '../../engine/lib/cape-setup';
-import { canMoveAlongPath, canAddFromPath, followOf, madeFromPath, cameraLooksAt, MOTION_PORT } from '../../engine/lib/path-setup';
 import { PhysicsPanel } from './PhysicsPanel';
 import { RagdollPanel } from './RagdollPanel';
-import { ragdollOf } from '../../engine/lib/ragdoll/setup';
-import { animationOf } from '../../engine/lib/anim-setup';
-import { ObjectPhysics } from './ObjectPhysics';
-import { ObjectLiquid } from './ObjectLiquid';
-import { ObjectAr, RoomLightNote } from './ObjectAr';
-import { ObjectScope } from './ObjectScope';
+import { RoomLightNote } from './ObjectAr';
 import { WalkAroundButton, WalkPanel } from './WalkPanel';
 import { cameraSource, roomLightFor } from '../../engine/lib/ar-setup';
 import { CameraObjects } from './CameraObjects';
@@ -95,6 +81,8 @@ import { PIVOT_GROUP, PIVOT_KEYS, pivotChangePatch } from '../../engine/lib/gen-
 import { bottomPivotY, hasKnownBottom } from '../lib/pivotBounds';
 import { requestGizmoMode } from '../viewer/gizmoBus';
 import { GuidePanel } from './GuidePanel';
+import { actionsFor, type ActionCtx } from './inspectorActions';
+import { InspectorPages } from './inspectorTabs';
 import './inspector.css';
 
 /** Messages that only say what to set up first (nothing is broken): shown as a note, not as an error. */
@@ -213,6 +201,8 @@ function NodePanel({ id }: { id: string }) {
   const wired = new Map(edges.filter((e) => e.to.node === id).map((e) => [e.to.port, e] as const));
   const pins = useSelector(nodeViewStore, (s) => s.pins[id]);
   const pinned = pins ?? effectivePins(def, node);
+  const ctx: ActionCtx = { node, def, id, fullId, wired, ed, app };
+  const actions = actionsFor(ctx);
   return (
     <div className="rs-insp__scroll">
       <div className="rs-insp__sec">
@@ -251,6 +241,7 @@ function NodePanel({ id }: { id: string }) {
         ))}
         {def.cpu && <p className="rs-insp__warn">Heavy CPU node: may be slow on large images.</p>}
       </div>
+      <InspectorPages ctx={ctx} actions={actions} settings={<>
       {node.type === 'screen-in' && <ScreenPanel node={node} />}
       {node.type === MEDIA_TIMELINE_ID && (
         <div className="rs-insp__sec">
@@ -290,34 +281,6 @@ function NodePanel({ id }: { id: string }) {
       {(node.type === 'phone-motion' || node.type === 'phone-link' || node.type === 'ar-camera') && !missing.length && <PhoneMotionPanel node={node} />}
       {node.type === 'camera' && <CameraObjects node={node} title="Objects of this camera" empty="No 3D objects yet. Add a 3D Object and tick it here: a camera only affects the objects wired to it." />}
       {node.type === 'water-surface' && <WaterObjects node={node} />}
-      {node.type === 'droste' && !wired.has('edge') && (
-        <div className="rs-insp__sec">
-          <div className="rs-caps">Edge wobble</div>
-          <button className="rs-btn" onClick={() => { if (ed.addEdgeWobbleSetup(id)) frameGraph(app); }}>Wobble the edges with a sound</button>
-          <p className="rs-insp__hint">Adds an Oscilloscope and wires its Wave into Edge wobble. Then wire a sound into the Oscilloscope and the edge of every copy moves with it.</p>
-        </div>
-      )}
-      {node.type === 'body-pose' && !!ed.registry.get('character-3d') && (
-        <div className="rs-insp__sec" data-body-pose-setup>
-          <div className="rs-caps">3D character</div>
-          <button className="rs-btn" onClick={() => { if (ed.addBodyCharacterSetup(id)) frameGraph(app); }}>Move a 3D character with this</button>
-          <p className="rs-insp__hint">Adds a 3D Character and wires Body pose into it, so it copies the person on screen.</p>
-        </div>
-      )}
-      {node.type === 'animal-pose' && !!ed.registry.get('animal-3d') && (
-        <div className="rs-insp__sec" data-animal-pose-setup>
-          <div className="rs-caps">3D animal</div>
-          <button className="rs-btn" onClick={() => { if (ed.addAnimalSetup(id)) frameGraph(app); }}>Make a 3D animal</button>
-          <p className="rs-insp__hint">Adds a 3D Animal and wires Animal pose into it, so a 3D cat or dog copies the real animal like a puppet.</p>
-        </div>
-      )}
-      {node.type === 'face-capture' && !!ed.registry.get('character-3d')?.inputs.face && (
-        <div className="rs-insp__sec" data-face-capture-setup>
-          <div className="rs-caps">3D character</div>
-          <button className="rs-btn" onClick={() => { if (ed.addFaceCharacterSetup(id)) frameGraph(app); }}>Move a 3D character's face with this</button>
-          <p className="rs-insp__hint">Adds a 3D Character and wires Face into it, so its face and head copy yours. If a character already copies a Body Pose from the same picture, it gets your face too.</p>
-        </div>
-      )}
       {node.type === 'world-ar' && <WorldArPanel node={node} fullId={fullId} />}
       {node.type === 'scan-3d' && <ScanPanel node={node} />}
       {node.type === 'marker-camera' && <MarkerCameraPanel node={node} />}
@@ -326,110 +289,8 @@ function NodePanel({ id }: { id: string }) {
       {node.type === 'media-in' && <FastCopyPanel node={node} />}
       {isLivePictureType(node.type) && !missing.length && <LiveRecordPanel fullId={fullId} />}
       {node.type === 'transition' && <ViewerFaderPanel id={id} param="progress" what="the fade" />}
-      {node.type === 'switch' && (
-        <div className="rs-insp__sec" data-fade-setup>
-          <div className="rs-caps">Fade between pictures</div>
-          <button className="rs-btn" onClick={() => ed.fadeBetweenSources(id)}>Fade between sources with a fader</button>
-          <p className="rs-insp__hint">Adds a Morph / Transition that fades from the first picture to the second, wires it where this Switch sent its picture, and puts a fader for it on the viewer. This Switch stays, no longer wired to anything.</p>
-        </div>
-      )}
       {node.type === 'recorder' && <RecorderPanel fullId={fullId} params={node.params} />}
       {node.type === 'stop-motion' && <StopMotionPanel id={id} params={node.params} />}
-      {node.type === 'sdf-3d' && <SdfConvertPanel id={id} />}
-      {canCutWithShape(node) && <CutPanel id={id} three={node.type === 'object-3d'} />}
-      {canMoveResult(node) && <MoveResultPanel id={id} />}
-      {canGiveOwnLoop(ed.registry, node) && (
-        <div className="rs-insp__sec" data-own-loop-panel>
-          <div className="rs-caps">Own loop</div>
-          <button className="rs-btn" data-give-own-loop title="Adds a Repeat node after this one, wired for you." onClick={() => ed.giveOwnLoop(id)}>
-            Give it its own loop
-          </button>
-          <p className="rs-insp__hint">Adds a Repeat after this, so it loops at its own length and speed instead of the project's.</p>
-        </div>
-      )}
-      {canAddCape(node) && !!ed.registry.get('cape') && (
-        <div className="rs-insp__sec" data-cape-panel>
-          <div className="rs-caps">Cape</div>
-          <button className="rs-btn" data-add-cape onClick={() => { if (ed.addCape(id)) frameGraph(app); }}>
-            {capeOf(ed.level, id) ? 'Show its cape' : 'Add a cape'}
-          </button>
-          <p className="rs-insp__hint">Puts a cape on this character: it hangs from the shoulders, moves with the body and flutters in the wind. Adds a Cape and wires this character into it.</p>
-        </div>
-      )}
-      {canMoveAlongPath(node) && !!ed.registry.get('follow-path') && (
-        <div className="rs-insp__sec" data-path-panel>
-          <div className="rs-caps">Path</div>
-          <button className="rs-btn" data-move-along-path onClick={() => { if (ed.moveAlongPath(id)) frameGraph(app); }}>
-            {followOf(ed.level, id) ? 'Show its path' : 'Move along a path'}
-          </button>
-          <p className="rs-insp__hint">Makes this travel round a circle, facing where it goes. Adds a 3D Path and a Follow Path and wires them in; change the shape on the 3D Path.</p>
-        </div>
-      )}
-      {node.type === 'object-3d' && !!ed.registry.get('camera') && (
-        <div className="rs-insp__sec" data-look-panel>
-          <div className="rs-caps">Camera</div>
-          <button className="rs-btn" data-point-camera onClick={() => { if (ed.pointCameraAt(id)) frameGraph(app); }}>
-            {cameraLooksAt(ed.level, id) ? 'Show its camera' : 'Point the camera at this'}
-          </button>
-          <p className="rs-insp__hint">{ed.level.edges.some((e) => e.to.node === id && e.to.port === MOTION_PORT) ? 'The camera keeps this object in the middle as it moves. Wires what moves it into the camera\'s Look at, and adds a 3D Camera if it has none.' : "This object doesn't move, so the camera just points at where it is now. (Wire a Motion into it first to make the camera follow.)"}</p>
-        </div>
-      )}
-      {canAddFromPath(node) && !!ed.registry.get('polygon-mask') && (
-        <div className="rs-insp__sec" data-use-path>
-          <div className="rs-caps">Use this path</div>
-          <div className="rs-insp__actions">
-            <button className="rs-btn" data-use-path-mask onClick={() => { if (ed.addFromPath(id, 'mask')) frameGraph(app); }}>{madeFromPath(ed.level, id, 'mask') ? 'Show the mask' : 'Make a mask'}</button>
-            <button className="rs-btn" data-use-path-text onClick={() => { if (ed.addFromPath(id, 'text')) frameGraph(app); }}>{madeFromPath(ed.level, id, 'text') ? 'Show the text' : 'Put text on it'}</button>
-            <button className="rs-btn" data-use-path-tube onClick={() => { if (ed.addFromPath(id, 'tube')) frameGraph(app); }}>{madeFromPath(ed.level, id, 'tube') ? 'Show the tube' : 'Make a tube'}</button>
-          </div>
-          <p className="rs-insp__hint">Each button adds the next node and wires your path into it. A mask cuts out the shape you drew; text follows the line; a tube gives it real 3D thickness.</p>
-          </div>
-        )}
-      {canPlantTrees(node) && !!ed.registry.get('scatter-terrain') && (
-        <div className="rs-insp__sec" data-plant-panel>
-          <div className="rs-caps">Trees</div>
-          <button className="rs-btn" data-plant-trees onClick={() => { if (ed.plantTrees(id)) frameGraph(app); }}>
-            {scatterOf(ed.level, id) ? 'Show its trees' : 'Plant trees'}
-          </button>
-          <p className="rs-insp__hint">Grows a forest on this land. Adds a Tree and a Scatter on Terrain and wires them into 3D Models. Change Amount or Seed on the Scatter.</p>
-        </div>
-      )}
-      {canPlantTrees(node) && !!ed.registry.get('land-colors') && (
-        <div className="rs-insp__sec" data-land-colors-panel>
-          <div className="rs-caps">Colors</div>
-          <button className="rs-btn" data-color-land onClick={() => { if (ed.colorLand(id)) frameGraph(app); }}>
-            {landColorsOf(ed.level, id) ? 'Show its colors' : 'Color the land'}
-          </button>
-          <p className="rs-insp__hint">Paints sand, grass, forest, rock and snow by height and steepness. Adds Land Colors and wires it into Colors from above.</p>
-        </div>
-      )}
-      {canPutInScene(node) && !!ed.registry.get('scene-3d') && (
-        <div className="rs-insp__sec" data-scene-panel>
-          <div className="rs-caps">3D Scene</div>
-          <button className="rs-btn" data-put-in-scene onClick={() => { if (ed.putInScene(id)) frameGraph(app); }}>
-            {sceneOf(ed.level, id) ? 'Show its 3D Scene' : 'Put in a 3D Scene'}
-          </button>
-          <p className="rs-insp__hint">Draws this model together with other 3D models in one picture, so they hide behind each other. Adds a 3D Scene and wires this model into it.</p>
-        </div>
-      )}
-      {node.type === 'character-3d' && !!ed.registry.get('animation') && (
-        <div className="rs-insp__sec" data-animation-panel>
-          <div className="rs-caps">Animation</div>
-          <button className="rs-btn" data-add-animation onClick={() => { if (ed.addAnimation(id)) frameGraph(app); }}>
-            {animationOf(ed.level, id) ? 'Show its Animation' : 'Add an animation'}
-          </button>
-          <p className="rs-insp__hint">Makes this character walk, run, jump, wave or dance with no camera. Adds an Animation node and wires it in.</p>
-        </div>
-      )}
-      {node.type === 'character-3d' && !!ed.registry.get('ragdoll') && (
-        <div className="rs-insp__sec" data-ragdoll-panel>
-          <div className="rs-caps">Ragdoll</div>
-          <button className="rs-btn" data-make-ragdoll onClick={() => { if (ed.makeRagdoll(id)) frameGraph(app); }}>
-            {ragdollOf(ed.level, id) ? 'Show its Ragdoll' : 'Make it a ragdoll'}
-          </button>
-          <p className="rs-insp__hint">Lets this character go limp and fall at a moment you choose, even a hit by a bullet. Adds a Ragdoll node and wires it in.</p>
-        </div>
-      )}
       {node.type === 'ragdoll' && <RagdollPanel node={node} />}
       {node.type === 'physics' && <PhysicsPanel node={node} />}
       {def.playable && (
@@ -450,11 +311,7 @@ function NodePanel({ id }: { id: string }) {
           <LayerList nodeId={id} port={port} type={d.type} variant="inspector" topFirst={d.order === 'top-first'} firstNote={d.firstNote} addLabel={d.addLabel} />
         </div>
       ))}
-      <ObjectPhysics node={node} />
-      <ObjectLiquid node={node} />
       {node.type === 'walk-controls' && <WalkPanel node={node} />}
-      <ObjectAr node={node} />
-      <ObjectScope node={node} />
       <TransformReset node={node} def={def} wired={wired} />
       <ParamGroups
         node={node}
@@ -472,6 +329,7 @@ function NodePanel({ id }: { id: string }) {
           if (e) ed.disconnect(e.id);
         }}
       />
+      </>} />
     </div>
   );
 }
@@ -559,6 +417,9 @@ function canResetParam(p: ParamDef): boolean {
   return p.type !== 'assets' && p.type !== 'json' && !(p.type === 'string' && (p.kind === 'code' || p.multiline));
 }
 
+/** What the user opened or shut by hand, per `${node.type}:${group}`: kept while another node is selected. */
+const FOLD_MEMORY = new Map<string, boolean>();
+
 /** The light settings the room light overrides while it is in control. */
 const OVERRIDDEN = ['lightAzimuth', 'lightElevation', 'ambient'];
 
@@ -579,7 +440,7 @@ function ParamGroups({
   label: (port: string) => string;
   onDisconnect: (port: string) => void;
 }) {
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const [, bump] = useState(0);
   const { ed } = useApp();
   const level = useEd((s) => s.level);
   // the room light (from the AR camera) is in control of the light: the node's own light settings are overridden, said and greyed out
@@ -632,13 +493,19 @@ function ParamGroups({
     const slot = /^Shape (\d+)$/.exec(name);
     return slot ? node.params[`shape${slot[1]}`] === 'off' : true;
   };
-  const isClosed = (name: string): boolean => collapsed[name] ?? autoClosed(name);
+  // a big settings page (more than 14 rows in 3 or more named groups) starts with every named group but the first folded
+  const rows = groups.reduce((n, g) => n + g.items.length, 0);
+  const named = groups.filter((g) => g.name);
+  const longPage = rows > 14 && named.length >= 3;
+  const startsFolded = (name: string): boolean => longPage && name !== named[0].name;
+  const foldKey = (name: string) => `${node.type}:${name}`;
+  const isClosed = (name: string): boolean => FOLD_MEMORY.get(foldKey(name)) ?? (autoClosed(name) || startsFolded(name));
   return (
     <>
       {groups.map((g) => (
         <div key={g.name} className="rs-insp__sec">
           {g.name && (
-            <button className="rs-insp__group" aria-expanded={!isClosed(g.name)} onClick={() => setCollapsed((c) => ({ ...c, [g.name]: !(c[g.name] ?? autoClosed(g.name)) }))}>
+            <button className="rs-insp__group" aria-expanded={!isClosed(g.name)} onClick={() => { FOLD_MEMORY.set(foldKey(g.name), !isClosed(g.name)); bump((n) => n + 1); }}>
               <Icon name={isClosed(g.name) ? 'chevronRight' : 'chevronDown'} size={12} />
               <span className="rs-caps">{g.name}</span>
             </button>
