@@ -1,10 +1,10 @@
 /**
  * One Durable Object per room. Uses the WebSocket Hibernation API: sockets stay open while the object sleeps, so an idle room costs
  * nothing. Who is who (operator / phone id / name) is kept on each socket with serializeAttachment, and the room's own state
- * (key, title, counters) in storage, so the Room (src/crowd/room.ts) can be rebuilt after every wake-up.
+ * (key, title, counters) in storage, so the Room (shared/room.ts) can be rebuilt after every wake-up.
  */
-import { AUTH_TIMEOUT_MS } from '../../src/crowd/protocol';
-import { Room, type Peer, type RoomState } from '../../src/crowd/room';
+import { AUTH_TIMEOUT_MS } from '../shared/protocol';
+import { Room, type Peer, type RoomState } from '../shared/room';
 import type { Env } from './worker';
 
 type Attachment = { role: 'op' } | { role: 'op-pending' } | { role: 'phone'; id: string; name: string; client?: string };

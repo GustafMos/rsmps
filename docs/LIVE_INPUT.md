@@ -98,6 +98,7 @@ For a concert or party: the audience sends you their phone cameras, and you choo
 
 **How to use it**
 
+0. **First time only (about two minutes, free):** add a **Crowd Cameras** node and select it. Its picture says "Set up your relay first". In the inspector press **Deploy to Cloudflare** (a free Cloudflare account; wait about a minute), copy the address it shows (ends in .workers.dev), paste it under **Paste your relay address** and press **Connect**. The app checks it and says plainly if something is wrong (not reachable, not your relay, `http://` instead of `https://`). It remembers the address for every Crowd Cameras node you add later. **Change relay** (bottom of the panel) redoes this.
 1. Add a **Crowd Cameras** node (Input) and wire its **Image** to the screen (an Output node, or the Output window). It shows a big QR code straight away, with "Scan to share your camera" and the title of the room.
 2. Select the node and, if you like, type a title ("Live at the Concert Hall"): people see it on their phone before they press Start. **Copy link** gives the same address as the QR code.
 3. People scan the code, press Start and allow their camera. Each phone appears in the node's list with a small live picture and a name.
@@ -117,7 +118,7 @@ For a concert or party: the audience sends you their phone cameras, and you choo
 - Keep this page open while people are connected. If you reload it, the same room is taken up again and the QR code stays valid (until the browser tab is closed or the room is idle for 15 minutes).
 - Exports and headless runs cannot use it ("Record it first").
 
-**Relay.** The phones and the app meet through a small relay service. In `npm run dev` the dev server has one built in (nothing to set up). For a real event use a hosted relay: type its address under **More options > Relay address**, or build the app with it set. See [crowd-relay/README.md](../crowd-relay/README.md).
+**Relay.** The phones and the app meet through a small relay service that you run yourself, in your own free Cloudflare account (there is no shared one, so nobody else's event can use up yours and nobody else sees your rooms). The setup above creates it with one button; the files are in [crowd-relay/](../crowd-relay/README.md), which also explains the optional helper for phones on mobile data and the free-plan limits. The address is stored in the node's own **Relay address** (More options), so a node only uses what is set on it. A project you share does not carry your relay or room; whoever opens it sets up their own. In `npm run dev` the dev server has a relay built in (nothing to set up).
 
 ## Phone as a camera (QR)
 

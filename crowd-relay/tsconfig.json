@@ -9,5 +9,6 @@
     "noEmit": true,
     "types": []
   },
-  "include": ["src", "../src/crowd/protocol.ts", "../src/crowd/room.ts"]
+  "include": ["src", "shared", "phone"],
+  "exclude": ["**/*.test.ts"]
 }

@@ -4,6 +4,9 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## Unreleased
 
+### Changed
+- **Crowd Cameras: you set up your own relay, once, free.** There is no shared relay any more. The first time you add a Crowd Cameras node its picture says "Set up your relay first (one time, free): select this node", and the inspector shows two steps: press **Deploy to Cloudflare** (a free Cloudflare account; wait about a minute), then paste the address it shows (ends in .workers.dev) and press **Connect**. The app checks it, remembers it for every Crowd Cameras node you add later (it is written into the node's visible **Relay address**), and makes the room. **Change relay** redoes it. Projects you share never carry your relay or room. The relay's folder (`crowd-relay/`) is now fully self-contained so the button can deploy it. `npm run dev` still has a built-in relay that needs no setup.
+
 ### Added
 - **Games saved to a file open as games again.** A game saved with File > Save (or shared as a file or link) now opens with its Play button when you open it, so a game from a friend or a tutorial can be played. Ordinary projects are unchanged and old files open as before.
 - **Animal Pose node (cats, dogs and other four-legged animals).** Wire a video, camera or photo in and it finds each animal and draws its skeleton: eyes, nose, neck, tail root and every leg down to the paws. The **Animals** output works with all the region nodes (Region Overlay, Trails, Crop, Track...). **Animals** picks cats only, dogs only or all four-legged animals. The skeleton model is our own, trained on the AP-10K photo set (CC BY 4.0) on top of DINOv2 (Apache-2.0); the training script is in `scripts/animal-pose/`. Runs on your device; nothing is uploaded.

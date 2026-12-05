@@ -238,10 +238,11 @@ class Cleaner {
         if (this.opts.compact && jsonEq(v, p.default)) continue;
         params[key] = v;
       }
-      // A room (and its operator key) belongs to one person: a shared or imported Crowd Cameras node starts without one.
+      // A room (and its operator key) belongs to one person: a shared or imported Crowd Cameras node starts without one, and without the sender's relay.
       if (type === 'crowd-cameras') {
         delete params.session;
         delete params.pick;
+        delete params.relay; // an address somebody else typed is never contacted by itself
       }
     } else {
       // Unknown type (plugin): keep the data as is (copied safely) so the sender's graph can be inspected; it is listed as needing a plugin.

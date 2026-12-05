@@ -3,8 +3,8 @@
  *
  * Three parts share this file (it is the contract between them, keep it dependency-free):
  *  - the relay (crowd-relay/: a Cloudflare Worker + one Durable Object per room; vite-plugins/crowd-relay.ts is a local stand-in with the
- *    same HTTP and WebSocket API, both built on src/crowd/room.ts), which only passes small JSON messages around and never sees video;
- *  - the phone page (crowd.html, src/crowd/phone/*), which the QR code opens;
+ *    same HTTP and WebSocket API, both built on crowd-relay/shared/room.ts), which only passes small JSON messages around and never sees video;
+ *  - the phone page (crowd-relay/phone/), which the QR code opens;
  *  - the operator side in the app (src/io/crowd.ts + the Crowd Cameras node).
  * Video goes phone -> operator with WebRTC (the phone offers, send-only video, no sound), through TURN when a direct path fails.
  *
@@ -131,6 +131,3 @@ export function parseMessage(text: string): { t: string; [k: string]: unknown } 
     return null;
   }
 }
-
-/** Default relay of the hosted service (empty until it is deployed; the app then uses the local stand-in when the dev server has one). */
-export const DEFAULT_RELAY = (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_CROWD_RELAY ?? '';
