@@ -49,6 +49,7 @@ import { StopMotionPanel } from './StopMotionPanel';
 import { SdfConvertPanel } from './SdfConvertPanel';
 import { CutPanel } from './CutPanel';
 import { canCutWithShape } from '../../engine/lib/boolean-setup';
+import { canPutInScene, sceneOf } from '../../engine/lib/scene-setup';
 import { PhysicsPanel } from './PhysicsPanel';
 import { ObjectPhysics } from './ObjectPhysics';
 import { ObjectAr, RoomLightNote } from './ObjectAr';
@@ -305,6 +306,15 @@ function NodePanel({ id }: { id: string }) {
       {node.type === 'stop-motion' && <StopMotionPanel id={id} params={node.params} />}
       {node.type === 'sdf-3d' && <SdfConvertPanel id={id} />}
       {canCutWithShape(node) && <CutPanel id={id} three={node.type === 'object-3d'} />}
+      {canPutInScene(node) && !!ed.registry.get('scene-3d') && (
+        <div className="rs-insp__sec" data-scene-panel>
+          <div className="rs-caps">3D Scene</div>
+          <button className="rs-btn" data-put-in-scene onClick={() => { if (ed.putInScene(id)) frameGraph(app); }}>
+            {sceneOf(ed.level, id) ? 'Show its 3D Scene' : 'Put in a 3D Scene'}
+          </button>
+          <p className="rs-insp__hint">Draws this model together with other 3D models in one picture, so they hide behind each other. Adds a 3D Scene and wires this model into it.</p>
+        </div>
+      )}
       {node.type === 'physics' && <PhysicsPanel node={node} />}
       {def.playable && (
         <div className="rs-insp__sec">

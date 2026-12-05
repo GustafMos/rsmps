@@ -8,6 +8,7 @@ import { driveFace } from '../../lib/character-face';
 import { applyPose, newSkeleton, resetPose, sampleClip, worldMatrices, type Skeleton } from '../../lib/character-skin';
 import { characterSolid, solidRigOf } from '../../lib/character-solid';
 import { sdfValue } from '../../lib/sdf-scene';
+import { modelPart, modelValue } from '../../lib/model-value';
 import { pivotedPos } from '../../lib/gen-3d';
 import { rgba, spunRotation } from '../../lib/gen-common';
 import type { ParsedModel } from '../../lib/gen-model';
@@ -53,6 +54,7 @@ export default defineNode({
       'Wire a Body Pose into "Body pose". Give that Body Pose your camera or a video, and the mannequin copies you.',
       'Wire a Face Capture into "Face" to make the face copy yours: blinking, mouth, smile and head turn. It works best with avatar files that have face shapes, such as most .vrm avatars. The mannequin has a simple face already.',
       'To use your own character, pick a rigged .glb or .vrm file in "Character".',
+      '3D Model: the real posed body (with the face shapes) as one 3D Model wire. Press Put in a 3D Scene to draw it together with other models.',
       'Solid: a rounded stand-in of the body that follows the pose, for 3D Boolean and other solid nodes.',
       'Raise your right hand: with "Mirror" on (like a selfie), the hand on the same side of the screen goes up.',
     ],
@@ -64,8 +66,8 @@ export default defineNode({
     camera: { type: 'camera', label: 'Camera' },
     size: { type: 'image', label: 'Size from' },
   },
-  outputs: { image: { type: 'image', label: 'Image' }, solid: { type: 'sdf', label: 'Solid' } },
-  optionalOutputs: ['solid'],
+  outputs: { image: { type: 'image', label: 'Image' }, solid: { type: 'sdf', label: 'Solid' }, model: { type: 'model', label: '3D Model' } },
+  optionalOutputs: ['solid', 'model'],
   defaultPins: [],
   params: {
     character: { type: 'assets', default: [], accept: 'model', label: 'Character', hint: 'A rigged .glb or .vrm file. Empty = the built-in mannequin.' },
@@ -171,7 +173,11 @@ export default defineNode({
     };
     if (!sk) {
       // A file without bones is simply drawn where it stands (and has no Solid: there are no bones to build it on).
-      return { image: await renderModel(ctx, base, size, ctx.in.camera, null), solid: ctx.wants('solid') ? sdfValue(null) : null };
+      return {
+        image: await renderModel(ctx, base, size, ctx.in.camera, null),
+        solid: ctx.wants('solid') ? sdfValue(null) : null,
+        model: ctx.wants('model') ? modelValue([modelPart(model, base, ctx.time)]) : null,
+      };
     }
 
     const seconds = playing ? ctx.time.seconds : 0; // the clock is read only when something animates, so a still character stays cached
@@ -216,6 +222,16 @@ export default defineNode({
       }
       solid = sdfValue(root);
     }
-    return { image, solid };
+    let modelOut = null;
+    if (ctx.wants('model')) {
+      // The posed body of THIS frame, copied into new arrays (a model value never changes after it is output). Everything that does not
+      // move with the pose (triangles, uvs, colours, materials) is shared. `liveKey` lets a renderer reuse one GPU buffer for it.
+      settle();
+      applyPose(sk);
+      const { rig: _r, skin: _s, clips: _c, morph: _m, ...rest } = sk.posed;
+      const mesh: ParsedModel = { ...rest, positions: sk.posed.positions.slice(), normals: sk.posed.normals.slice(), liveKey: ctx.path };
+      modelOut = modelValue([modelPart(mesh, base, ctx.time)]);
+    }
+    return { image, solid, model: modelOut };
   },
 });

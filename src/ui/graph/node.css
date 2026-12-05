@@ -102,6 +102,7 @@
 .rs-sock--water { --sc: var(--sock-water); }
 .rs-sock--body { --sc: var(--sock-body); }
 .rs-sock--face { --sc: var(--sock-face); }
+.rs-sock--model { --sc: var(--sock-model); }
 .rs-sock[data-dim] { opacity: 0.18; filter: grayscale(1); pointer-events: auto; }
 .rs-sock[data-ok] { transform: scale(1.5); box-shadow: 0 0 0 2px var(--select); }
 .rs-sock[data-bad] { box-shadow: 0 0 0 2px var(--danger); }

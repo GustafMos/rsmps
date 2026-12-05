@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { seamRatio } from '../../lib/copy-testutil';
 import { harness } from '../../testing';
-import type { CameraValue } from '../../types';
+import { cachedMeshCount, fitModel, modelCopyBudget } from '../../lib/array-3d-mesh';
+import type { ParsedModel } from '../../lib/gen-model';
+import type { CameraValue, ModelValue } from '../../types';
 
 const project = { width: 64, height: 64 };
 const RED: [number, number, number, number] = [255, 0, 0, 255];
@@ -142,5 +144,120 @@ describe('array-3d', () => {
     expect(submits).toBe(2); // one command buffer (one render pass, one instanced draw) per render
     expect(pipelines).toBe(0);
     expect(modules).toBe(0);
+  });
+});
+
+/* ---------------------------------------------------------------- 3D models */
+
+const cube = (): ParsedModel => {
+  // unit cube centred on the origin: 6 faces, 4 vertices each, outward normals
+  const faces: [number[], number[]][] = [
+    [[0, 0, -1], [1, 0, 0]], [[0, 0, 1], [-1, 0, 0]], [[1, 0, 0], [0, 0, 1]], [[-1, 0, 0], [0, 0, -1]], [[0, 1, 0], [1, 0, 0]], [[0, -1, 0], [1, 0, 0]],
+  ];
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const indices: number[] = [];
+  faces.forEach(([n, u], f) => {
+    const v = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]];
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) positions.push(...[0, 1, 2].map((k) => n[k] * 0.5 + u[k] * a * 0.5 + v[k] * b * 0.5)), normals.push(...n);
+    const o = f * 4;
+    indices.push(o, o + 1, o + 2, o, o + 2, o + 3);
+  });
+  const vertexCount = 24;
+  return {
+    positions: new Float32Array(positions), normals: new Float32Array(normals), uvs: new Float32Array(vertexCount * 2), colors: new Uint8Array(vertexCount * 4).fill(255),
+    indices: new Uint32Array(indices), groups: [{ start: 0, count: 36, material: 0 }],
+    materials: [{ baseColor: [1, 0.2, 0.2, 1], doubleSided: true, alphaMode: 'opaque', alphaCutoff: 0.5, texture: null }],
+    bounds: { min: [-0.5, -0.5, -0.5], max: [0.5, 0.5, 0.5] }, vertexCount, triangleCount: 12, hasUVs: false, hasColors: false, notes: [],
+  };
+};
+const I4 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+const modelOf = (mesh = cube()): ModelValue => ({ kind: 'model', parts: [{ mesh, matrix: I4 }] });
+const coverage = (px: { data: Uint8ClampedArray }) => {
+  let n = 0;
+  for (let i = 3; i < px.data.length; i += 4) if (px.data[i] > 0) n++;
+  return n;
+};
+
+describe('array-3d with a 3D model', () => {
+  it('copies a real model: lit cube in the middle, empty corners; no picture needed', async () => {
+    const t = await harness();
+    const px = await run(t, { countX: 1, countY: 1, countZ: 1, cardWidth: 1.4 }, { model: modelOf() });
+    const c = px.at(32, 32);
+    expect(c[3]).toBe(255);
+    expect(c[0]).toBeGreaterThan(c[1] + 40); // red cube, lit
+    expect(px.at(2, 2)[3]).toBe(0);
+  });
+
+  it('makes many copies on every layout', async () => {
+    const t = await harness();
+    const one = coverage(await run(t, { countX: 1, countY: 1, countZ: 1 }, { model: modelOf() }));
+    const grid = coverage(await run(t, { countX: 3, countY: 3, countZ: 1, spacingX: 1.2, spacingY: 1.2 }, { model: modelOf() }));
+    expect(grid).toBeGreaterThan(one);
+    for (const layout of ['tunnel', 'ring', 'helix']) {
+      const n = coverage(await run(t, { layout, countX: 6, countY: 2, countZ: 6 }, { model: modelOf() }));
+      expect(n, layout).toBeGreaterThan(60);
+    }
+  });
+
+  it('depth buffer: the nearer copy hides the one behind it, whatever the draw order', async () => {
+    const t = await harness();
+    const params = { countX: 1, countY: 1, countZ: 2, spacingZ: 1.5, cardWidth: 1.4, tintMode: 'fill', tintA: [0, 1, 0, 1], tintB: [0, 0, 1, 1] };
+    const px = await run(t, params, { model: modelOf() });
+    expect(px.at(32, 32)).toEqual([0, 255, 0, 255].map((v, i) => (i === 1 ? px.at(32, 32)[1] : v)));
+    expect(px.at(32, 32)[1]).toBeGreaterThan(100); // near copy is green; the blue far one is hidden
+    expect(px.at(32, 32)[2]).toBeLessThan(10);
+  });
+
+  it('the model wins over a wired picture, and the picture path is untouched without a model', async () => {
+    const t = await harness();
+    const img = t.solid(8, 8, RED);
+    const both = await run(t, { countX: 1, countY: 1, countZ: 1 }, { model: modelOf(), image: img });
+    const modelOnly = await run(t, { countX: 1, countY: 1, countZ: 1 }, { model: modelOf() });
+    expect(Array.from(both.data)).toEqual(Array.from(modelOnly.data));
+    const pic = await run(t, { countX: 1, countY: 1, countZ: 1 }, { image: img });
+    expect(pic.at(32, 32)).toEqual(RED);
+  });
+
+  it('says what is missing when nothing is wired, and the summary names the model', async () => {
+    const t = await harness();
+    await expect(run(t, {}, {})).rejects.toThrow(/3D Model/);
+    const def = (await import('./array-3d.node')).default;
+    expect(def.summary!({ ...Object.fromEntries(Object.entries(def.params).map(([k, v]) => [k, (v as { default: unknown }).default])) } as never, new Set(['model', 'image']))).toMatch(/3D Model is used/);
+  });
+
+  it('loops with a model: the wrap step is no bigger than any other step', async () => {
+    const t = await harness();
+    const m = modelOf();
+    const a = await seamRatio(t, 'array-3d', { countX: 1, countY: 1, countZ: 5, spacingZ: 1.5, travel: 2, cardWidth: 1.2, hueStep: 20, tintMode: 'multiply' }, { model: m } as never, 12, { width: 48, height: 48 });
+    expect(a.motion).toBeGreaterThan(0.3);
+    expect(a.wrap).toBeLessThan(a.max * 1.5 + 0.5);
+    const r = await seamRatio(t, 'array-3d', { layout: 'ring', countX: 6, countY: 1, orbit: 1 }, { model: m } as never, 12, { width: 48, height: 48 });
+    expect(r.motion).toBeGreaterThan(0.3);
+    expect(r.wrap).toBeLessThan(r.max * 1.5 + 0.5);
+  });
+
+  it('keeps a still model on the GPU but never caches a model that changes every frame', async () => {
+    const t = await harness();
+    const still = modelOf();
+    for (let i = 0; i < 3; i++) await run(t, { countX: 1, countY: 1, countZ: 1 }, { model: still });
+    const kept = cachedMeshCount();
+    expect(kept).toBeGreaterThanOrEqual(1);
+    for (let i = 0; i < 12; i++) await run(t, { countX: 1, countY: 1, countZ: 1 }, { model: modelOf() });
+    expect(cachedMeshCount()).toBe(kept);
+  });
+
+  it('lowers the copy count for heavy models and says why', () => {
+    expect(modelCopyBudget(1000, 100)).toEqual({ copies: 100, note: '' });
+    const b = modelCopyBudget(2_000_000, 100);
+    expect(b.copies).toBe(10);
+    expect(b.note).toMatch(/only 10 of 100 copies/);
+    expect(modelCopyBudget(50_000_000, 5).copies).toBe(1);
+  });
+
+  it('fits a model into one card size, centred', () => {
+    const { fits } = fitModel([{ mesh: { ...cube(), bounds: { min: [0, 0, 0], max: [2, 4, 1] } }, matrix: I4 }], 1);
+    expect(fits[0].matrix[0]).toBeCloseTo(0.25);
+    expect(fits[0].matrix[13]).toBeCloseTo(-0.5);
   });
 });

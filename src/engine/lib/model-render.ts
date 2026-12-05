@@ -6,7 +6,7 @@ import { PRELUDE } from '../gpu/prelude';
 import { deformUniforms, type DeformFeat, type DeformP, deformFeatures } from './gen-deform';
 import { materialKey, materialRasterData, materialRasterGroup, materialRasterLayout, materialRasterWgsl, MATERIAL_RASTER_BYTES } from './gen-material';
 import { cameraUniforms, FRAME_WGSL, groundUniforms, pivotedPos, RAY_WGSL, type GroundP } from './gen-3d';
-import type { CameraValue, Host, ImageValue, MaterialValue, NodeGpu, TimeInfo } from '../types';
+import type { CameraValue, Host, ImageValue, MaterialValue, ModelPart, NodeGpu, TimeInfo } from '../types';
 
 /**
  * 3D Model: renders an imported glTF (.glb / self-contained .gltf) or .obj mesh with the same camera system and lighting
@@ -44,10 +44,16 @@ interface CachedModel extends GpuModel {
   bytes: number;
   /** Live (per-frame deformed) models only: the interleaved vertex data, kept so a frame rewrites positions and normals in place. */
   staging?: Float32Array;
+  /** Live models: the mesh whose positions and normals the buffer holds now (skips the write when the same mesh is drawn twice). */
+  written?: ParsedModel;
 }
 /** Keyed by the file's ArrayBuffer, or by the key object of a live model (a posed character: its vertices change every frame). */
 const gpuData = new Map<object, CachedModel>();
 const MAX_GPU_MODELS = 3;
+/** Models the multi-part draw (`renderModelParts`) is using right now: never trimmed while its uploads run (they are all used by one submit). */
+let framePins: Set<object> | null = null;
+/** One key object per `ParsedModel.liveKey` (a posed character of the 3D Scene): its GPU buffers live under it and are rewritten every frame. */
+const liveKeys = new Map<string, object>();
 const MAX_GPU_MODEL_BYTES = 384 * 1024 * 1024;
 
 function destroyModel(m: CachedModel): void {
@@ -58,9 +64,10 @@ function destroyModel(m: CachedModel): void {
 function trimModels(keep: object | null): void {
   let total = 0;
   for (const m of gpuData.values()) total += m.bytes;
+  const limit = Math.max(MAX_GPU_MODELS, framePins?.size ?? 0);
   for (const [k, m] of [...gpuData]) {
-    if (gpuData.size <= MAX_GPU_MODELS && total <= MAX_GPU_MODEL_BYTES) break;
-    if (k === keep) continue;
+    if (gpuData.size <= limit && total <= MAX_GPU_MODEL_BYTES) break;
+    if (k === keep || framePins?.has(k)) continue;
     total -= m.bytes;
     destroyModel(m);
     gpuData.delete(k);
@@ -467,6 +474,12 @@ function uploadModel(gpu: NodeGpu, key: object, m: ParsedModel, wantWire: boolea
     gpuData.delete(key);
     g = undefined;
   }
+  if (g && live && g.staging && g.staging.length !== m.vertexCount * 9) {
+    // a live key now names a model of another size (another file was chosen): start over
+    destroyModel(g);
+    gpuData.delete(key);
+    g = undefined;
+  }
   if (g) {
     gpuData.delete(key); // refresh LRU position
     gpuData.set(key, g);
@@ -498,7 +511,7 @@ function uploadModel(gpu: NodeGpu, key: object, m: ParsedModel, wantWire: boolea
     const index = gpu.createBuffer({ label: 'model-3d indices', size: Math.max(16, iBytes), usage: GPUBufferUsage.INDEX, mappedAtCreation: true }, 'index-buffer');
     new Uint32Array(index.getMappedRange()).set(m.indices);
     index.unmap();
-    g = { vertex, index, wire: null, wireCount: 0, device, gpu, bytes: vBytes + iBytes, ...(staging ? { staging } : {}) };
+    g = { vertex, index, wire: null, wireCount: 0, device, gpu, bytes: vBytes + iBytes, ...(staging ? { staging, written: m } : {}) };
     gpuData.set(key, g);
     trimModels(key);
   }
@@ -528,6 +541,7 @@ function uploadModel(gpu: NodeGpu, key: object, m: ParsedModel, wantWire: boolea
 function writeLiveVertices(device: GPUDevice, g: CachedModel, m: ParsedModel): void {
   const f = g.staging;
   if (!f) return;
+  g.written = m;
   for (let i = 0, n = m.vertexCount; i < n; i++) {
     const o = i * 9;
     f[o] = m.positions[i * 3];
@@ -577,8 +591,74 @@ function mat4(m: number[][]): number[] {
   return o;
 }
 
+/** The params that place a model (see `modelPlacement`). */
+export interface ModelPlaceParams {
+  autoFit: boolean;
+  posX: number;
+  posY: number;
+  posZ: number;
+  objectScale: number;
+  rotX: number;
+  rotY: number;
+  rotZ: number;
+  spinX: number;
+  spinY: number;
+  spinZ: number;
+  spinAround?: unknown;
+  pivotX?: number;
+  pivotY?: number;
+  pivotZ?: number;
+}
+
+/** Where one model stands in the scene: everything `renderModel` (and the 3D Model wire) needs to place it. */
+export interface ModelPlacement {
+  /** Rotation, row-major 3x3 (spin applied). */
+  R: ArrayLike<number>;
+  /** Where the middle of the object is (Move X/Y/Z with the pivot applied). */
+  pe: number[];
+  /** Centre of the file's box and half its diagonal. */
+  bc: number[];
+  radius: number;
+  /** Fit-to-view scale (1 when Fit to view is off) and the centre that is moved to the origin first. */
+  fit: number;
+  c: number[];
+  /** Rows of [R * scale] and the translation: world = rows * point + t. */
+  rows: number[][];
+  t: number[];
+  /** Model -> scene, column-major 4x4. */
+  modelM: number[];
+  /** Rotation only, column-major 4x4. */
+  rotM: number[];
+  centerW: number[];
+  radiusW: number;
+}
+
+/**
+ * The ONE place that decides how a model file is placed in the scene: world = T(pos) * R * S(s) * T(-c) (Fit to view scales the
+ * model's half diagonal to 0.95 and centres it; Move X/Y/Z, Object scale, rotation, spin and pivot as in the node). `renderModel`
+ * draws with it and the 3D Model wire (lib/model-value.ts) carries it, so a wired model lines up with the node's own picture.
+ */
+export function modelPlacement(bounds: ParsedModel['bounds'], p: ModelPlaceParams, time: Pick<TimeInfo, 'phase'>): ModelPlacement {
+  const spinning = p.spinX !== 0 || p.spinY !== 0 || p.spinZ !== 0;
+  const phase = spinning ? time.phase : 0;
+  const R = spunRotation(p, phase);
+  const pe = pivotedPos(p, R);
+  const { min, max } = bounds;
+  const bc = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
+  const radius = 0.5 * Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) || 1;
+  const fit = p.autoFit ? 0.95 / radius : 1;
+  const s = fit * p.objectScale;
+  const c = p.autoFit ? bc : [0, 0, 0];
+  const rows = [0, 1, 2].map((r) => [R[r * 3] * s, R[r * 3 + 1] * s, R[r * 3 + 2] * s]);
+  const t = [0, 1, 2].map((r) => pe[r] - (rows[r][0] * c[0] + rows[r][1] * c[1] + rows[r][2] * c[2]));
+  const modelM = mat4([[...rows[0], t[0]], [...rows[1], t[1]], [...rows[2], t[2]], [0, 0, 0, 1]]);
+  const rotM = mat4([[R[0], R[1], R[2], 0], [R[3], R[4], R[5], 0], [R[6], R[7], R[8], 0], [0, 0, 0, 1]]);
+  const centerW = [0, 1, 2].map((r) => pe[r] + rows[r][0] * (bc[0] - c[0]) + rows[r][1] * (bc[1] - c[1]) + rows[r][2] * (bc[2] - c[2]));
+  return { R, pe: [...pe], bc, radius, fit, c, rows, t, modelM, rotM, centerW, radiusW: radius * s };
+}
+
 /** The params both `object-3d` (shape "Custom model…") and the legacy `model-3d` node feed to `renderModel`. */
-export interface ModelRenderParams extends GroundP {
+export interface ModelRenderParams extends GroundP, ModelPlaceParams {
   model: string[];
   autoFit: boolean;
   posX: number;
@@ -667,7 +747,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 /** Add the ground shadow to the finished picture of a model (consumes `image`). */
 async function addGroundShadow(
   ctx: ModelRenderCtx,
-  p: ModelRenderParams,
+  p: GroundP,
   size: { width: number; height: number; unit?: number },
   image: ImageValue,
   cam: CameraValue,
@@ -705,6 +785,33 @@ async function addGroundShadow(
   ctx.gpu.recycle(sh);
   ctx.gpu.recycle(image);
   return out;
+}
+
+/** The numbers of the `Frame` uniform of the model shader (one per drawn model: matrices, camera, light, shading, tint, deform). */
+function frameArray(f: {
+  modelM: number[]; rotM: number[]; basis: ReturnType<typeof cameraBasis>; cam: CameraValue; W: number; H: number; near: number; far: number;
+  light: number[]; ambient: number; specular: number; gloss: number; celBands: number; shading: number;
+  tint: number[]; mode: number; nearest: boolean; wireColor: number[]; deform: number[]; objc: number[];
+}): Float32Array<ArrayBuffer> {
+  const { basis, cam, W, H } = f;
+  const short = Math.min(W, H);
+  return new Float32Array([
+    ...f.modelM,
+    ...f.rotM,
+    ...basis.position, PROJECTION_ID[cam.projection] ?? 1,
+    ...basis.right, Math.tan((Math.min(cam.projection === 'fisheye' ? 359 : 179, Math.max(1, cam.fov)) * Math.PI) / 360),
+    ...basis.up, (Math.min(360, Math.max(1, cam.fov)) * Math.PI) / 180,
+    ...basis.forward, Math.max(0.001, cam.orthoSize) / 2,
+    short / W, short / H, cam.shift[0] * 2, cam.shift[1] * 2,
+    f.near, f.far, 0.0004, 0,
+    ...f.light, f.ambient,
+    f.specular, f.gloss, f.celBands, f.shading,
+    ...f.tint,
+    f.mode, f.nearest ? 1 : 0, 0, 0,
+    ...f.wireColor,
+    ...f.deform,
+    ...f.objc,
+  ]);
 }
 
 /** The 24 floats appended to the frame uniform: deform state (all zero = no deform, the vertex shader takes its original path). */
@@ -777,23 +884,8 @@ export async function renderModel(
   }
 
   // --- transforms -----------------------------------------------------
-  const spinning = p.spinX !== 0 || p.spinY !== 0 || p.spinZ !== 0;
-  const phase = spinning ? ctx.time.phase : 0;
-  const R = spunRotation(p, phase);
-  const pe = pivotedPos(p, R);
+  const { R, pe, bc, radius, fit, c, rows, t, modelM, rotM, centerW, radiusW } = modelPlacement(model.bounds, p, ctx.time);
   const { min, max } = model.bounds;
-  const bc = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
-  const radius = 0.5 * Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) || 1;
-  const fit = p.autoFit ? 0.95 / radius : 1;
-  const s = fit * p.objectScale;
-  const c = p.autoFit ? bc : [0, 0, 0];
-  // world = T(pos) * R * S(s) * T(-c)
-  const rows = [0, 1, 2].map((r) => [R[r * 3] * s, R[r * 3 + 1] * s, R[r * 3 + 2] * s]);
-  const t = [0, 1, 2].map((r) => pe[r] - (rows[r][0] * c[0] + rows[r][1] * c[1] + rows[r][2] * c[2]));
-  const modelM = mat4([[...rows[0], t[0]], [...rows[1], t[1]], [...rows[2], t[2]], [0, 0, 0, 1]]);
-  const rotM = mat4([[R[0], R[1], R[2], 0], [R[3], R[4], R[5], 0], [R[6], R[7], R[8], 0], [0, 0, 0, 1]]);
-  const centerW = [0, 1, 2].map((r) => pe[r] + rows[r][0] * (bc[0] - c[0]) + rows[r][1] * (bc[1] - c[1]) + rows[r][2] * (bc[2] - c[2]));
-  const radiusW = radius * s;
 
   // --- camera ---------------------------------------------------------
   const cam = camera ?? simpleCamera({ ortho: p.cameraType === 'orthographic', fovDeg: p.fov, frameSize: p.scale, x: p.x, y: p.y, width: W, height: H });
@@ -808,23 +900,14 @@ export async function renderModel(
   const el = (p.lightElevation * Math.PI) / 180;
   const light = [Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)];
   const mode = { model: 0, tint: 1, override: 2 }[p.colorMode as 'model'] ?? 0;
-  const frame = new Float32Array([
-    ...modelM,
-    ...rotM,
-    ...basis.position, PROJECTION_ID[cam.projection] ?? 1,
-    ...basis.right, Math.tan((Math.min(cam.projection === 'fisheye' ? 359 : 179, Math.max(1, cam.fov)) * Math.PI) / 360),
-    ...basis.up, (Math.min(360, Math.max(1, cam.fov)) * Math.PI) / 180,
-    ...basis.forward, Math.max(0.001, cam.orthoSize) / 2,
-    short / W, short / H, cam.shift[0] * 2, cam.shift[1] * 2,
-    near, far, 0.0004, 0,
-    ...light, p.ambient,
-    p.specular, p.gloss, p.cel ? Math.max(2, Math.round(p.celSteps)) : 0, { smooth: 0, flat: 1, unlit: 2 }[p.shading as 'smooth'] ?? 0,
-    ...rgba(p.baseColor),
-    mode, p.nearestTexture ? 1 : 0, 0, 0,
-    ...rgba(p.wireColor),
-    ...deformFrame(deform, { ...p, posX: pe[0], posY: pe[1], posZ: pe[2] }, fit, c, ctx),
-    pe[0], pe[1], pe[2], p.objectScale,
-  ]);
+  const frame = frameArray({
+    modelM, rotM, basis, cam, W, H, near, far,
+    light, ambient: p.ambient, specular: p.specular, gloss: p.gloss, celBands: p.cel ? Math.max(2, Math.round(p.celSteps)) : 0,
+    shading: { smooth: 0, flat: 1, unlit: 2 }[p.shading as 'smooth'] ?? 0,
+    tint: rgba(p.baseColor), mode, nearest: p.nearestTexture, wireColor: rgba(p.wireColor),
+    deform: deformFrame(deform, { ...p, posX: pe[0], posY: pe[1], posZ: pe[2] }, fit, c, ctx),
+    objc: [pe[0], pe[1], pe[2], p.objectScale],
+  });
 
   // --- GPU resources ----------------------------------------------------
   const gpu = ctx.gpu;
@@ -942,4 +1025,210 @@ export function renderModelData(
 ): Promise<ImageValue> {
   if (!src.model.triangleCount) return renderModel(ctx, { ...p, model: [] }, size, camera, null); // nothing to draw: a clear frame
   return renderModel(ctx, { ...p, model: [] }, size, camera, textureOverride, deform, material, false, { key: src.key, model: src.model });
+}
+
+/** What the 3D Scene draws with besides the parts: light, and the built-in camera (used when no Camera is wired). */
+export interface PartsDrawParams extends GroundP {
+  lightAzimuth: number;
+  lightElevation: number;
+  ambient: number;
+  specular: number;
+  gloss: number;
+  cel: boolean;
+  celSteps: number;
+  cameraType: string;
+  fov: number;
+  x: number;
+  y: number;
+  scale: number;
+}
+
+/** World-space box of a part: its mesh bounds through its matrix (column-major). */
+function partBox(part: ModelPart): { min: number[]; max: number[] } {
+  const m = part.matrix;
+  const { min, max } = part.mesh.bounds;
+  const lo = [Infinity, Infinity, Infinity];
+  const hi = [-Infinity, -Infinity, -Infinity];
+  for (const x of [min[0], max[0]]) for (const y of [min[1], max[1]]) for (const z of [min[2], max[2]]) {
+    for (let r = 0; r < 3; r++) {
+      const w = m[r] * x + m[4 + r] * y + m[8 + r] * z + m[12 + r];
+      lo[r] = Math.min(lo[r], w);
+      hi[r] = Math.max(hi[r], w);
+    }
+  }
+  return { min: lo, max: hi };
+}
+
+/** The rotation part of a part's matrix as its own 4x4 (columns divided by their length: the matrix may carry a uniform scale). */
+function rotationOf(m: number[]): number[] {
+  const out = new Array<number>(16).fill(0);
+  for (let c = 0; c < 3; c++) {
+    const l = Math.hypot(m[c * 4], m[c * 4 + 1], m[c * 4 + 2]) || 1;
+    for (let r = 0; r < 3; r++) out[c * 4 + r] = m[c * 4 + r] / l;
+  }
+  out[15] = 1;
+  return out;
+}
+
+/**
+ * Draw several meshes of a 3D Model wire (the 3D Scene node) into ONE picture. Every part is drawn with the shader and
+ * pipelines of `renderModel`, into one shared multisampled depth buffer, so parts hide each other correctly.
+ *
+ * Without a wired camera the built-in camera frames ALL parts (centre and size of their joint bounding sphere), so a first
+ * scene is in view without touching a setting. A part whose mesh has `liveKey` (a posed character) keeps one GPU buffer that is
+ * rewritten when its mesh object changes; every other mesh is uploaded once per mesh object (LRU, shared with `renderModel`).
+ * LIMITS: no Material, wireframe or deform per part; a part's own scale must be uniform (normals use its rotation only).
+ */
+export async function renderModelParts(
+  ctx: ModelRenderCtx,
+  p: PartsDrawParams,
+  size: { width: number; height: number; unit?: number },
+  camera: CameraValue | null,
+  allParts: readonly ModelPart[],
+  /** Internal: the light's view for a ground shadow. */
+  lightView = false,
+): Promise<ImageValue> {
+  const out = ctx.gpu.alloc(size.width, size.height, size.unit ?? 1);
+  const gpu = ctx.gpu;
+  const device = gpu.device;
+  const W = out.width;
+  const H = out.height;
+  const parts = allParts.filter((q) => q.mesh.triangleCount > 0 && q.matrix.length === 16);
+  if (!parts.length) {
+    const enc = device.createCommandEncoder();
+    enc.beginRenderPass({ colorAttachments: [{ view: gpu.view(out.texture), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }] }).end();
+    device.queue.submit([enc.finish()]);
+    return out;
+  }
+  if (W > device.limits.maxTextureDimension2D || H > device.limits.maxTextureDimension2D || W * H * 4 * 8 > MAX_MSAA_BYTES) {
+    throw new Error(`The output (${W}x${H}) is too large to render a 3D scene with anti-aliasing. Use a smaller frame.`);
+  }
+
+  // joint bounding sphere of all parts
+  const lo = [Infinity, Infinity, Infinity];
+  const hi = [-Infinity, -Infinity, -Infinity];
+  for (const q of parts) {
+    const b = partBox(q);
+    for (let r = 0; r < 3; r++) {
+      lo[r] = Math.min(lo[r], b.min[r]);
+      hi[r] = Math.max(hi[r], b.max[r]);
+    }
+  }
+  const centerW = [0, 1, 2].map((r) => (lo[r] + hi[r]) / 2);
+  const radiusW = 0.5 * Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) || 1;
+
+  let cam = camera;
+  if (!cam) {
+    const unit = simpleCamera({ ortho: p.cameraType === 'orthographic', fovDeg: p.fov, frameSize: p.scale, x: p.x, y: p.y, width: W, height: H });
+    cam = {
+      ...unit,
+      position: [centerW[0] + unit.position[0] * radiusW, centerW[1] + unit.position[1] * radiusW, centerW[2] + unit.position[2] * radiusW],
+      target: [...centerW] as [number, number, number],
+      orthoSize: unit.orthoSize * radiusW,
+    };
+  }
+  const basis = cameraBasis(cam);
+  const dist = Math.hypot(basis.position[0] - centerW[0], basis.position[1] - centerW[1], basis.position[2] - centerW[2]);
+  const reach = radiusW * 1.15;
+  const exotic = cam.projection !== 'perspective' && cam.projection !== 'orthographic';
+  const near = cam.projection === 'perspective' ? Math.max(dist - reach, dist * 0.002, 1e-4) : exotic ? Math.max(dist - reach, 0) : dist - reach;
+  const far = Math.max(dist + reach, near + 1e-3);
+  const az = (p.lightAzimuth * Math.PI) / 180;
+  const el = (p.lightElevation * Math.PI) / 180;
+  const light = [Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)];
+
+  const pl = await getPipelines(device, gpu);
+  // textures of every material of every part (decoded once per file by the host)
+  const textures: (GPUTexture | null)[][] = [];
+  for (const q of parts) {
+    const row: (GPUTexture | null)[] = [];
+    for (const mat of q.mesh.materials) {
+      row.push(mat.texture && ctx.host.decodeImageBytes ? ((await ctx.host.decodeImageBytes(mat.texture.data, mat.texture.mime))?.texture ?? null) : null);
+    }
+    textures.push(row);
+  }
+
+  // ---- from here on nothing awaits: upload, write, encode and submit in one run, so nobody can free or rewrite what the pass uses ----
+  const keys = parts.map((q) => {
+    if (!q.mesh.liveKey) return q.mesh as object;
+    let k = liveKeys.get(q.mesh.liveKey);
+    if (!k) liveKeys.set(q.mesh.liveKey, (k = {}));
+    return k;
+  });
+  framePins = new Set(keys);
+  const uploaded: CachedModel[] = [];
+  try {
+    parts.forEach((q, i) => uploaded.push(uploadModel(gpu, keys[i], q.mesh, false, !!q.mesh.liveKey)));
+  } finally {
+    framePins = null;
+  }
+  const temp: GPUBuffer[] = [];
+  const draws = parts.map((q, i) => {
+    const g = uploaded[i];
+    if (q.mesh.liveKey && g.written !== q.mesh) writeLiveVertices(device, g, q.mesh);
+    const tint = q.tint ?? { mode: 'model' as const, color: [1, 1, 1, 1] as [number, number, number, number] };
+    const frame = frameArray({
+      modelM: q.matrix, rotM: rotationOf(q.matrix), basis, cam: cam!, W, H, near, far,
+      light, ambient: p.ambient, specular: p.specular, gloss: p.gloss, celBands: p.cel ? Math.max(2, Math.round(p.celSteps)) : 0,
+      shading: { smooth: 0, flat: 1, unlit: 2 }[q.shading ?? 'smooth'],
+      tint: rgba(tint.color), mode: { model: 0, tint: 1, override: 2 }[tint.mode], nearest: false, wireColor: [0, 0, 0, 0],
+      deform: new Array(24).fill(0),
+      objc: [centerW[0], centerW[1], centerW[2], 1],
+    });
+    const frameBuf = gpu.scratch(frame.byteLength, GPUBufferUsage.UNIFORM, 'model-3d scene frame');
+    device.queue.writeBuffer(frameBuf, 0, frame);
+    temp.push(frameBuf);
+    const frameBind = device.createBindGroup({
+      layout: pl.frameLayout,
+      entries: [
+        { binding: 0, resource: { buffer: frameBuf, size: frame.byteLength } },
+        { binding: 1, resource: pl.nearest },
+        { binding: 2, resource: pl.linear },
+        { binding: 3, resource: gpu.view(pl.white) },
+      ],
+    });
+    const matBinds = q.mesh.materials.map((mat, mi) => {
+      const tex = textures[i][mi];
+      const ub = gpu.scratch(32, GPUBufferUsage.UNIFORM, 'model-3d scene material');
+      device.queue.writeBuffer(ub, 0, new Float32Array([...mat.baseColor, mat.alphaMode === 'opaque' ? 0 : 1, mat.alphaCutoff, tex ? 1 : 0, q.mesh.hasUVs ? 1 : 0]));
+      temp.push(ub);
+      return device.createBindGroup({
+        layout: pl.matLayout,
+        entries: [
+          { binding: 0, resource: { buffer: ub, size: 32 } },
+          { binding: 1, resource: gpu.view(tex ?? pl.white) },
+        ],
+      });
+    });
+    return { q, g, frameBind, matBinds };
+  });
+
+  const msaa = gpu.scratchTexture({ width: W, height: H, format: 'rgba8unorm', sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT, label: 'model-3d msaa' });
+  const depth = gpu.scratchTexture({ width: W, height: H, format: 'depth24plus', sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT, label: 'model-3d depth' });
+  const enc = device.createCommandEncoder({ label: 'model-3d scene' });
+  const rp = enc.beginRenderPass({
+    colorAttachments: [{ view: gpu.view(msaa), resolveTarget: gpu.view(out.texture), loadOp: 'clear', storeOp: 'discard', clearValue: [0, 0, 0, 0] }],
+    depthStencilAttachment: { view: gpu.view(depth), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' },
+  });
+  for (const d of draws) {
+    rp.setBindGroup(0, d.frameBind);
+    rp.setVertexBuffer(0, d.g.vertex);
+    rp.setIndexBuffer(d.g.index, 'uint32');
+    for (const grp of d.q.mesh.groups) {
+      rp.setPipeline(d.q.mesh.materials[grp.material].doubleSided ? pl.both : pl.cull);
+      rp.setBindGroup(1, d.matBinds[grp.material]);
+      rp.drawIndexed(grp.count, 1, grp.start);
+    }
+  }
+  rp.end();
+  device.queue.submit([enc.finish()]);
+  gpu.releaseScratchTexture(msaa);
+  gpu.releaseScratchTexture(depth);
+  for (const b of temp) gpu.releaseScratch(b);
+
+  if (p.groundShadow === true && !lightView) {
+    const bottom = lo[1];
+    return addGroundShadow(ctx, p, { width: W, height: H, unit: size.unit }, out, cam, { bottom, center: centerW, radius: radiusW, light }, (lightCam, side) => renderModelParts(ctx, { ...p, groundShadow: false }, { width: side, height: side, unit: 1 }, lightCam, parts, true), null);
+  }
+  return out;
 }

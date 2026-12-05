@@ -5,6 +5,7 @@ import { applyCameraLight, GROUND_PARAMS, LIGHT_FROM_CAMERA_PARAM, PIVOT_PARAMS,
 import { withPictureColor } from '../../lib/gen-material';
 import type { ParsedModel } from '../../lib/gen-model';
 import { startMesh, toParsedModel, validMesh, type EditMesh } from '../../lib/mesh-edit';
+import { modelPart, modelValue } from '../../lib/model-value';
 import { renderModelData, type ModelDrawParams } from '../../lib/model-render';
 import type { CameraValue } from '../../types';
 
@@ -99,13 +100,14 @@ export default defineNode({
       'Select the node. The picture shows its edges and points. Tap a face to pick it (tap again to unpick; tap an empty spot to pick nothing). Points, Edges and Faces at the top change what a tap picks.',
       'With faces picked, drag the yellow arrow to pull them out, or press Extrude, Inset (a smaller face inside) or Cut into 4. Move drags what you picked anywhere on the picture (X, Y, Z lock the direction); Delete removes it; Start over begins again.',
       'On a computer, hover the picture and use G (move), R (turn), S (size), E (extrude), I (inset), A (all), 1 2 3 (points, edges, faces), Delete and Tab. Type a number, Enter keeps it, Esc cancels. Move whole object (or Tab) shows the handles for the whole shape.',
-      'Turn Smooth up to round the shape off; your edits are kept. In the inspector, Save as .glb or Save as .obj (Smooth is saved into the file) lets you use the shape elsewhere.',
+      'Turn Smooth up to round the shape off; your edits are kept. In the inspector, Save as .glb or Save as .obj (Smooth is saved into the file) lets you use the shape elsewhere. Its 3D Model output (or Put in a 3D Scene) lets it share a picture with other models.',
     ],
     seeAlso: ['object-3d', 'camera'],
   },
   keywords: ['model', 'modeling', 'modelling', 'mesh', 'polygon', 'low poly', 'extrude', 'inset', 'subdivide', 'vertex', 'face', 'edge', 'box modeling', '3d', 'sculpt', 'glb', 'obj', 'cube'],
   inputs: { size: { type: 'image', label: 'Size from' }, camera: { type: 'camera', label: 'Camera' }, material: { type: 'material', label: 'Material' } },
-  outputs: { image: { type: 'image', label: 'Image' } },
+  outputs: { image: { type: 'image', label: 'Image' }, model: { type: 'model', label: '3D Model' } },
+  optionalOutputs: ['model'],
   params: {
     mesh: { type: 'json', default: startMesh('cube'), label: 'Shape', visibleIf: () => false },
     startShape: {
@@ -185,6 +187,9 @@ export default defineNode({
     const mat = withPictureColor(ctx.in.material, pic);
     // vertex normals do the shading (flat shapes have their own vertices per face); the Color param colours the whole mesh
     const draw: ModelDrawParams = { ...p, autoFit: false, shading: 'smooth', colorMode: 'override', nearestTexture: false, backFaces: false, baseColor: pic ? [1, 1, 1, p.baseColor[3] ?? 1] : p.baseColor };
-    return { image: await renderModelData(ctx, draw, size, ctx.in.camera, src, null, null, mat) };
+    const image = await renderModelData(ctx, draw, size, ctx.in.camera, src, null, null, mat);
+    // 3D Model: the same mesh (Smooth applied), placed as the picture places it (literal coordinates, no fitting)
+    const model = ctx.wants('model') ? modelValue(src.model.triangleCount ? [modelPart(src.model, draw, ctx.time)] : []) : null;
+    return { image, model };
   },
 });

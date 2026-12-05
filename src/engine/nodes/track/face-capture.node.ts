@@ -63,13 +63,6 @@ function pointTable(gpu: NodeGpu, faces: FacePerson[]) {
   return gpu.dataTexture(data, W, rows);
 }
 
-const FACE_COLORS = [
-  [0.4, 0.95, 0.9],
-  [1.0, 0.82, 0.25],
-  [1.0, 0.45, 0.75],
-  [0.6, 0.65, 1.0],
-];
-
 export default defineNode({
   id: 'face-capture',
   title: 'Face Capture',
@@ -78,12 +71,13 @@ export default defineNode({
     'Finds a face in a video or live camera and tells the nodes after it how it moves: blinks, smiles, an open mouth, raised brows, and how the head turns. Wire Face into a 3D Character to make its face move like yours. The node shows the picture with a light outline on the face.',
   keywords: ['face', 'facial', 'mocap', 'motion capture', 'capture', 'expression', 'expressions', 'emotion', 'blink', 'mouth', 'smile', 'head', 'head turn', 'vtuber', 'avatar', 'puppet', 'character', 'tracking', 'camera', 'webcam', 'blend shapes', 'markerless'],
   previewOutput: 'image',
+  optionalOutputs: ['drawing'],
   defaultPins: ['smoothing', 'draw'],
   guide: {
-    does: 'Finds a face in a video or your live camera and follows how it moves: blinks, smiles, mouth, brows, eyes and head turn. The node shows the picture with a light outline on the face.',
+    does: 'Finds a face in a video or your live camera and follows how it moves: blinks, smiles, mouth, brows, eyes and head turn. The node shows the picture with a light outline on the face. For the lines alone on a see-through background, use the Face drawing output; Line color, Line width and Soft lines under Drawing change how they look.',
     steps: [
       'Wire a video or a camera into Video or camera. An outline appears on the face. Face the camera with light on your face.',
-      'If it shakes, raise Smoothing. If it follows blinks or quick moves too late, lower it.',
+      'If it shakes, raise Steady tracking. If it follows blinks or quick moves too late, lower it.',
       'Press "Move a 3D character\'s face with this" to add a 3D Character that copies your face, or wire Face into the Face socket of a 3D Character yourself.',
       'More than one face in the picture? Raise Faces.',
     ],
@@ -94,12 +88,16 @@ export default defineNode({
   outputs: {
     face: { type: 'face', label: 'Face' },
     image: { type: 'image', label: 'Picture with face outline' },
+    drawing: { type: 'image', label: 'Face drawing' },
   },
   params: {
     faces: { type: 'number', default: 1, min: 1, max: 4, step: 1, integer: true, label: 'Faces', hint: 'How many faces to follow at once.' },
-    smoothing: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Smoothing', hint: 'Higher takes out the shaking but follows quick moves and blinks a little later. 0 is off.' },
+    smoothing: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Steady tracking', hint: 'Higher takes out the shaking but follows quick moves and blinks a little later. 0 is off.' },
     draw: { type: 'bool', default: true, label: 'Draw face', hint: 'Shows the outline on the picture. Turn off to see the plain picture; the Face output is the same either way.' },
-    strength: { type: 'number', default: 1, min: 0, max: 2, step: 0.01, label: 'Expression strength', group: 'Advanced', hint: 'Makes every expression bigger (above 1) or smaller (below 1). Use more if the character\'s face looks too calm.' },
+    lineColor: { type: 'color', default: [0.4, 0.95, 0.9, 1], label: 'Line color', group: 'Drawing', hint: 'The color of the face lines, on the picture and in the Face drawing output.' },
+    lineWidth: { type: 'number', default: 1, min: 0.25, max: 4, step: 0.05, label: 'Line width', group: 'Drawing', hint: 'How thick the face lines are. 1 is normal.' },
+    lineSoftness: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Soft lines', group: 'Drawing', hint: 'Makes the edges of the lines soft and blurry. 0 is crisp. This is only how the lines look; it does not change the tracking.' },
+    strength: { type: 'number', default: 1, min: 0, max: 2, step: 0.01, label: 'Strength', group: 'Expressions', hint: 'Makes every expression bigger (above 1) or smaller (below 1). Use more if the character\'s face looks too calm.' },
     minConfidence: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Min confidence', group: 'Advanced', hint: 'How sure the finder must be that it sees a face. Raise it if it finds faces that are not there; lower it if it misses real ones.' },
   },
   summary: (p, wired) => {
@@ -124,22 +122,34 @@ export default defineNode({
       .map((f) => ({ ...f, expressions: scaleExpressions(f.expressions, p.strength) }));
     const face: FaceValue = { kind: 'face', faces };
 
-    if (!p.draw || faces.length === 0) return { face, image: img };
+    const wantDrawing = ctx.wants('drawing');
+    const showLines = p.draw && faces.length > 0;
+    if (!showLines && !wantDrawing) return { face, image: img };
     const table = pointTable(ctx.gpu, faces);
     const m = Math.min(img.width, img.height);
-    const image = ctx.gpu.pass({
-      label: 'face-capture-preview',
-      size: img,
-      textures: { base: img, pts: table },
-      uniforms: { n: faces.length, lw: Math.max(1.5, m * 0.004), dotR: Math.max(2.5, m * 0.007) },
-      wgsl: /* wgsl */ `
+    const soft = p.lineSoftness;
+    const pass = (withPicture: boolean) =>
+      ctx.gpu.pass({
+        label: withPicture ? 'face-capture-preview' : 'face-capture-drawing',
+        size: img,
+        textures: { base: img, pts: table },
+        uniforms: {
+          n: faces.length,
+          lw: Math.max(1.5, m * 0.004) * p.lineWidth,
+          dotR: Math.max(2.5, m * 0.007) * Math.max(1, p.lineWidth),
+          feather: 1 + soft * Math.max(1.5, m * 0.004) * p.lineWidth * 1.5,
+          withPicture: withPicture ? 1 : 0,
+          col: [p.lineColor[0], p.lineColor[1], p.lineColor[2]],
+          alpha: p.lineColor[3],
+        },
+        wgsl: /* wgsl */ `
 const NL = ${FACE_LINES.length};
 const LINES = array<vec2i, ${FACE_LINES.length}>(${FACE_LINES.map(([a, b]) => `vec2i(${a}, ${b})`).join(', ')});
 const ND = ${FACE_DOTS.length};
 const DOTS = array<i32, ${FACE_DOTS.length}>(${FACE_DOTS.join(', ')});
-const COL = array<vec3f, 4>(${FACE_COLORS.map((c) => `vec3f(${c[0]}, ${c[1]}, ${c[2]})`).join(', ')});
 fn over(top: vec4f, bottom: vec4f) -> vec4f { return top + bottom * (1.0 - top.a); }
 fn cov(d: f32) -> f32 { return clamp(0.5 - d, 0.0, 1.0); }
+fn covSoft(d: f32) -> f32 { return clamp(0.5 - d / u.feather, 0.0, 1.0); }
 fn segd(p: vec2f, a: vec2f, b: vec2f) -> f32 {
   let ab = b - a;
   let t = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
@@ -151,26 +161,28 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   for (var i = 0; i < count; i++) {
     let lo = textureLoad(pts, vec2i(${FACE_MESH_POINTS}, i), 0).xy * u.size;
     let hi = textureLoad(pts, vec2i(${FACE_MESH_POINTS + 1}, i), 0).xy * u.size;
-    let pad = u.lw * 4.0;
+    let pad = u.lw * 4.0 + u.feather * 2.0;
     if (px.x < lo.x - pad || px.x > hi.x + pad || px.y < lo.y - pad || px.y > hi.y + pad) { continue; }
-    let col = COL[i % 4];
     for (var k = 0; k < NL; k++) {
       let ta = textureLoad(pts, vec2i(LINES[k].x, i), 0);
       let tb = textureLoad(pts, vec2i(LINES[k].y, i), 0);
       let d = segd(px, ta.xy * u.size, tb.xy * u.size);
-      ov = over(vec4f(0.0, 0.0, 0.0, 0.35 * cov(d - u.lw * 0.5 - 1.5)), ov);
-      let a = cov(d - u.lw * 0.5) * 0.9;
-      ov = over(vec4f(col * a, a), ov);
+      if (u.withPicture > 0.5) { ov = over(vec4f(0.0, 0.0, 0.0, 0.35 * covSoft(d - u.lw * 0.5 - 1.5)), ov); }
+      let a = covSoft(d - u.lw * 0.5) * 0.9 * u.alpha;
+      ov = over(vec4f(u.col * a, a), ov);
     }
     for (var k = 0; k < ND; k++) {
       let t = textureLoad(pts, vec2i(DOTS[k], i), 0);
-      let a = cov(length(px - t.xy * u.size) - u.dotR);
+      let a = covSoft(length(px - t.xy * u.size) - u.dotR);
       ov = over(vec4f(1.0, 1.0, 1.0, 1.0) * a, ov);
     }
   }
-  return over(ov, textureSampleLevel(base, smpNearest, uv, 0.0));
+  if (u.withPicture > 0.5) { return over(ov, textureSampleLevel(base, smpNearest, uv, 0.0)); }
+  return ov;
 }`,
-    });
+      });
+    const image = showLines ? pass(true) : img;
+    if (wantDrawing) return { face, image, drawing: pass(false) };
     return { face, image };
   },
 });

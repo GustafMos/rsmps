@@ -75,6 +75,11 @@ export interface ParsedModel {
   clips?: ModelClip[];
   /** Face shapes (glTF morph targets) of the skinned meshes, and VRM expressions made of them. Absent when the file has none. */
   morph?: ModelMorph;
+  /**
+   * Set only on meshes whose vertices change every frame (a posed character) and are output as a NEW mesh object each frame:
+   * names the source (its node path), so a renderer keeps ONE GPU buffer for it and rewrites it, instead of making a new buffer per frame.
+   */
+  liveKey?: string;
 }
 
 export const DEFAULT_MATERIAL: ModelMaterial = {

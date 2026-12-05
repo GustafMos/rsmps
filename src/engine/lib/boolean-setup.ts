@@ -19,7 +19,7 @@ export function canCutWithShape(node: NodeInstance | undefined): boolean {
 }
 
 /** Ids of the nodes that take what `id` makes, directly or further down. */
-function downstreamOf(g: GraphDoc, id: string): Set<string> {
+export function downstreamOf(g: GraphDoc, id: string): Set<string> {
   const seen = new Set<string>();
   const todo = [id];
   while (todo.length) {
@@ -31,14 +31,14 @@ function downstreamOf(g: GraphDoc, id: string): Set<string> {
 }
 
 /** Move every wire that left `fromNode`'s `fromPort` so it leaves `toNode`'s `toPort` instead (same target sockets). */
-function moveOutgoing(g: GraphDoc, fromNode: string, fromPort: string, toNode: string, toPort: string, skip: ReadonlySet<string>): GraphDoc {
+export function moveOutgoing(g: GraphDoc, fromNode: string, fromPort: string, toNode: string, toPort: string, skip: ReadonlySet<string>): GraphDoc {
   return {
     ...g,
     edges: g.edges.map((e): Edge => (e.from.node === fromNode && e.from.port === fromPort && !skip.has(e.to.node) ? { ...e, from: { node: toNode, port: toPort } } : e)),
   };
 }
 
-function shiftDownstream(g: GraphDoc, id: string, keep: ReadonlySet<string>): GraphDoc {
+export function shiftDownstream(g: GraphDoc, id: string, keep: ReadonlySet<string>): GraphDoc {
   const down = downstreamOf(g, id);
   return { ...g, nodes: g.nodes.map((n) => (down.has(n.id) && !keep.has(n.id) ? { ...n, x: n.x + SHIFT } : n)) };
 }
