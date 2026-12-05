@@ -10,7 +10,7 @@ const CHOICES: { id: 'off' | LiquidMode; label: string; title: string }[] = [
   { id: 'off', label: 'Not in liquid', title: 'The liquid ignores this object.' },
   { id: 'floats', label: 'Floats', title: 'It sits on the liquid and bobs with it.' },
   { id: 'sinks', label: 'Sinks', title: 'It drops through the liquid to the bottom.' },
-  { id: 'around', label: 'Flows around', title: 'The object stays where it is and the liquid goes around it.' },
+  { id: 'around', label: 'Liquid flows around it', title: 'The object stays where it is and the liquid goes around it.' },
 ];
 
 /**
@@ -34,7 +34,7 @@ export function ObjectLiquid({ node }: { node: NodeInstance }) {
   return (
     <div className="rs-insp__sec rs-objphys" data-object-liquid>
       <div className="rs-caps">Put in liquid</div>
-      <div className="rs-objphys__seg" role="radiogroup" aria-label="Put in liquid">
+      <div className="rs-objphys__seg rs-objphys__seg--grid" role="radiogroup" aria-label="Put in liquid">
         {CHOICES.filter((c) => c.id !== 'around' || around).map((c) => (
           <button key={c.id} role="radio" aria-checked={mode === c.id} className={`rs-btn${mode === c.id ? ' is-on' : ''}`} data-liquid-mode={c.id} title={c.title} disabled={otherDriver && (c.id === 'floats' || c.id === 'sinks')} onClick={() => pick(c.id)}>
             {c.label}
