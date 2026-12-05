@@ -4,6 +4,9 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## Unreleased
 
+### Added
+- **Settings.** A gear at the top (More > Settings on a phone, or Ctrl+,) opens the app's settings, kept apart from each project's own Project settings: start screen, theme (Dark, Black, Dim), accent colour, text size, wire style, default microphone, sound output and camera, the Output window, the size, frame rate and length new projects start with, preview quality and memory limits, the graphics card, Go live defaults, the phone link options, and in the desktop app one switch that lets AI assistants on this computer use RSMPS.
+
 ## [0.74.2] - 2026-12-05
 
 ### Fixed
