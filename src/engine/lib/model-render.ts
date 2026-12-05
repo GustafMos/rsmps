@@ -73,6 +73,7 @@ function trimModels(keep: object | null): void {
     total -= m.bytes;
     destroyModel(m);
     gpuData.delete(k);
+    for (const [lk, obj] of liveKeys) if (obj === k) liveKeys.delete(lk);
   }
 }
 
@@ -446,9 +447,9 @@ function getPipelines(device: GPUDevice, gpu: NodeGpu): Promise<Pipelines> {
       // Lives as long as the pipelines (one per device); created through the Gpu so it is counted.
       const white = gpu.scratchTexture({ width: 1, height: 1, format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST, label: 'model-3d white' });
       device.queue.writeTexture({ texture: white }, new Uint8Array([255, 255, 255, 255]), { bytesPerRow: 4 }, [1, 1]);
-      const noSky = device.createBuffer({ label: 'model-3d no sky', size: SKY_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      const noSky = gpu.createBuffer({ label: 'model-3d no sky', size: SKY_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }, 'uniform-buffer');
       device.queue.writeBuffer(noSky, 0, new Float32Array(SKY_BYTES / 4));
-      const noShadow = device.createBuffer({ label: 'model-3d no shadow', size: SHADOW_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      const noShadow = gpu.createBuffer({ label: 'model-3d no shadow', size: SHADOW_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }, 'uniform-buffer');
       device.queue.writeBuffer(noShadow, 0, new Float32Array(SHADOW_BYTES / 4));
       const dummyDepth = gpu.scratchTexture({ width: 1, height: 1, format: 'depth32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT, label: 'model-3d no shadow map' });
       const shadow = device.createRenderPipeline({
