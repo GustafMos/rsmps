@@ -73,7 +73,12 @@ export interface ShareReport {
   hasShader: boolean;
 }
 
+/** What kind of project a shared look opens as. Only 'game' is stored (a plain look has no kind). */
+export type ShareKind = 'game';
+const readKind = (v: unknown): ShareKind | undefined => (v === 'game' ? 'game' : undefined);
+
 export interface SharedDoc extends GraphDoc {
+  kind?: ShareKind;
   share?: { v: number; placeholders: SharePlaceholder[] };
 }
 
@@ -149,6 +154,8 @@ export interface CleanOptions {
   compact?: boolean;
   /** Names of media by asset id (for placeholders when SENDING). */
   assetInfo?: (id: string) => { name: string; kind: string } | undefined;
+  /** When SENDING: the project is a game (it opens with a Play button). */
+  kind?: ShareKind;
 }
 
 type Reg = Pick<Registry, 'get'>;
@@ -396,6 +403,7 @@ function clean(raw: unknown, registry: Reg, opts: CleanOptions, sending: boolean
     }
   }
   const report = c.finish();
+  const kind = sending ? readKind(opts.kind) : readKind(raw.kind);
   const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 80) : 'Shared look';
   const doc: SharedDoc = {
     schema: 'rsmps/graph',
@@ -405,6 +413,7 @@ function clean(raw: unknown, registry: Reg, opts: CleanOptions, sending: boolean
     nodes,
     edges,
     ...(frames.length ? { frames } : {}),
+    ...(kind ? { kind } : {}),
     ...(placeholders.length ? { share: { v: SHARE_VERSION, placeholders } } : {}),
   };
   return { doc, report };
@@ -421,7 +430,7 @@ export function shareFileText(graph: GraphDoc, registry: Reg, opts: CleanOptions
 }
 
 /** Parse + sanitize the text of a share file (or any `.rsmps.json`). Never executes anything. */
-export function parseShareText(text: string, registry: Reg): { graph: GraphDoc; report: ShareReport } {
+export function parseShareText(text: string, registry: Reg): { graph: GraphDoc; report: ShareReport; kind?: ShareKind } {
   if (typeof text !== 'string') throw new ShareError('This is not a shared graph.');
   if (text.length > SHARE_LIMITS.maxJsonChars) throw new ShareError(`This file is too large to import as a shared look (${Math.round(text.length / 1024)} KB).`, 'too-large');
   let raw: unknown;
@@ -434,11 +443,11 @@ export function parseShareText(text: string, registry: Reg): { graph: GraphDoc; 
 }
 
 /** Sanitize already-parsed data (a file or a decoded link). */
-export function parseShared(raw: unknown, registry: Reg): { graph: GraphDoc; report: ShareReport } {
+export function parseShared(raw: unknown, registry: Reg): { graph: GraphDoc; report: ShareReport; kind?: ShareKind } {
   const { doc, report } = clean(raw, registry, {}, false);
-  const { share: _share, ...graph } = doc;
+  const { share: _share, kind, ...graph } = doc;
   void _share;
-  return { graph, report };
+  return { graph, report, ...(kind ? { kind } : {}) };
 }
 
 /* ------------------------------------------------------------------------------------------------------------------------------ */
@@ -531,7 +540,7 @@ export function readShareHash(hash: string): string | null {
 }
 
 /** Decode and sanitize a payload. Throws ShareError with a readable message. */
-export function decodeShareLink(payload: string, registry: Reg): { graph: GraphDoc; report: ShareReport } {
+export function decodeShareLink(payload: string, registry: Reg): { graph: GraphDoc; report: ShareReport; kind?: ShareKind } {
   if (!payload) throw new ShareError('The link has no data.', 'empty');
   if (payload.length > SHARE_LIMITS.maxFragmentChars * 2) throw new ShareError('The link is too large.', 'too-large');
   const bytes = fromBase64Url(payload);
