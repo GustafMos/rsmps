@@ -39,6 +39,10 @@ PixelArtify Studio is an original MIT-licensed implementation. It was inspired b
 - **Gortler et al. (1996)** — push–pull pyramid reconstruction, the basis for the inpainting initialization.
 - **Telea (2004)** and **Bertalmio et al. (2000)** — directional and diffusion inpainting inspiration.
 
+## Simulation
+
+- **Small Steps in Physics Simulation** — Miles Macklin, Kier Storey, Michelle Lu, Pierre Terdiman, Nuttapong Chentanez, Stefan Jeschke, Matthias Müller (SCA 2019), and **XPBD: Position-Based Simulation of Compliant Constrained Dynamics** — Macklin, Müller, Chentanez (2016). The method behind the Flag node's cloth (`src/engine/lib/cloth/`); the code is an original TypeScript implementation.
+
 ## Dithering
 
 - **Bayer (1973)** — ordered dithering matrices.

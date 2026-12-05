@@ -11,7 +11,7 @@ import type { GraphDoc, NodeInstance } from '../types';
 
 const SHIFT = 320;
 /** Node types that have a 3D Model output. */
-const MODEL_TYPES: readonly string[] = ['object-3d', 'character-3d', 'modeler-3d'];
+const MODEL_TYPES: readonly string[] = ['object-3d', 'character-3d', 'modeler-3d', 'flag'];
 /** Light and camera look settings the scene takes from the first node that is put in it (the scene lights every model the same). */
 const LOOK_KEYS = ['cameraType', 'fov', 'lightAzimuth', 'lightElevation', 'ambient', 'specular', 'gloss', 'cel', 'celSteps', 'lightFromCamera', 'groundShadow', 'groundStrength', 'groundSoftness', 'groundHeight'];
 
@@ -25,7 +25,7 @@ export function sceneOf(g: GraphDoc, id: string): string | null {
 
 export function putInScene(g: GraphDoc, registry: Registry, id: string): { graph: GraphDoc; sceneId: string; created: boolean } {
   const node = g.nodes.find((n) => n.id === id);
-  if (!node || !canPutInScene(node)) throw new Error('Select a 3D Object, 3D Character or 3D Modeler to put in a scene.');
+  if (!node || !canPutInScene(node)) throw new Error('Select a 3D Object, 3D Character, 3D Modeler or Flag to put in a scene.');
   const already = sceneOf(g, id);
   if (already) return { graph: g, sceneId: already, created: false };
   // another 3D Scene on this level takes the model (the last one added); otherwise a new one is made
