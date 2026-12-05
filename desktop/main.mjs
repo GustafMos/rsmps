@@ -32,6 +32,18 @@ const smoke = flag('smoke-test') || smokePhone || smokeAddons;
 // A dev server URL is honoured only when running unpackaged (npm run desktop:dev).
 const devUrl = !app.isPackaged ? (option('dev-url') ?? process.env.RSMPS_DEV_URL) : undefined;
 const appOrigin = devUrl ? new URL(devUrl).origin : ORIGIN;
+/**
+ * The origin of an address as "scheme://host". Node's URL gives "null" as the origin of a non-web scheme like app://rsmps, which made
+ * every check against appOrigin fail: microphone and camera requests from the app's own page were refused before Windows was asked.
+ */
+function originOf(raw) {
+  try {
+    const u = new URL(raw);
+    return u.origin && u.origin !== 'null' ? u.origin : `${u.protocol}//${u.host}`;
+  } catch {
+    return '';
+  }
+}
 
 // Chromium switches. Windows (D3D12) and macOS (Metal) need none: WebGPU ships enabled in Chromium.
 // Linux: WebGPU runs on Vulkan, which Chromium keeps behind flags on many setups, so enable it explicitly.
@@ -659,15 +671,10 @@ function installSessionPolicies(ses) {
   // Camera + microphone ("media") and MIDI for the app's own origin only. Everything else is denied.
   const allowed = new Set(['media', 'midi', 'display-capture']);
   ses.setPermissionRequestHandler((wc, permission, callback, details) => {
-    let origin = '';
-    try {
-      origin = new URL(details.requestingUrl).origin;
-    } catch {
-      /* leave empty */
-    }
+    const origin = originOf(details.requestingUrl);
     callback(allowed.has(permission) && origin === appOrigin && wc === win?.webContents);
   });
-  ses.setPermissionCheckHandler((_wc, permission, requestingOrigin) => allowed.has(permission) && requestingOrigin === appOrigin);
+  ses.setPermissionCheckHandler((_wc, permission, requestingOrigin) => allowed.has(permission) && (requestingOrigin === appOrigin || originOf(requestingOrigin) === appOrigin));
   ses.setDevicePermissionHandler(() => false);
   // Screen Capture: getDisplayMedia is answered with the one source the page chose in its own picker (capture/choose), and only
   // for the app's main window. With no choice pending the request is refused, so nothing can start a capture silently.
@@ -728,13 +735,7 @@ app.on('web-contents-created', (_e, contents) => {
     return { action: 'deny' };
   });
   contents.on('will-navigate', (e, url) => {
-    let origin = '';
-    try {
-      origin = new URL(url).origin;
-    } catch {
-      /* fall through: blocked */
-    }
-    if (origin === appOrigin) return; // reloads
+    if (originOf(url) === appOrigin) return; // reloads
     e.preventDefault();
     openExternalSafe(url);
   });

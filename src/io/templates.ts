@@ -892,6 +892,24 @@ export const TEMPLATES: Template[] = [
   }),
 
   make({
+    id: 'cat-copies-a-cat',
+    title: 'Cat copies a cat',
+    group: '3D',
+    description: 'A 3D cat copies the moves of a real cat or dog. Drop your own cat video or photo on the Media In node.',
+    needs: 'clip',
+    graph: build(
+      'Cat copies a cat',
+      [
+        { id: 'pic', type: 'media-in', label: 'Drop your cat video or photo here' },
+        { id: 'real', type: 'animal-pose', params: { count: 1, smoothing: 0.5, draw: true } },
+        { id: 'toy', type: 'animal-3d' },
+        OUT,
+      ],
+      ['pic>real.image', 'real.animal>toy.animal', 'toy>out'],
+    ),
+  }),
+
+  make({
     id: 'flag-in-the-wind',
     title: 'Flag in the wind',
     group: '3D',

@@ -7,9 +7,16 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 ### Added
 - **Use RSMPS in other apps (desktop app).** Press **Camera & mic** next to Go live: your Output becomes a camera called **RSMPS Camera** and a microphone that Zoom, Discord, OBS and browsers can pick. Both start switched off and nothing is installed until you ask. Windows sets the camera up with one permission prompt; Linux needs a free virtual camera add-on (the steps are shown); Mac has no camera yet. For the microphone, Windows and Mac need a free virtual audio cable (VB-CABLE or BlackHole); Linux needs nothing. Go live and the camera can run at the same time.
 
+## [0.74.2] - 2026-12-05
+
+### Fixed
+- **Desktop app: microphone and camera were refused.** The app's own permission check misread its address, so a microphone or camera request was turned down before Windows or macOS was asked. The Microphone node now asks for the microphone and lists your microphones.
+
 ## [0.74.1] - 2026-12-05
 
 ### Added
+- **3D Animal node (a 3D cat or dog that copies a real one).** Add it and a ginger cat walks on the spot straight away. On an **Animal Pose** press **Make a 3D animal** (or wire the new brown **Animal pose** output into the 3D Animal) and the 3D animal copies the real cat or dog like a puppet seen from the side: which way it looks, how its body leans, every leg and its head. Pick **Cat** or **Dog**, change its **Color**, choose **Which animal** when several are found. It has a **3D Model** output for the 3D Scene. New template **Cat copies a cat**. The built-in animal is made inside the app. See [docs/MOCAP.md](docs/MOCAP.md).
+- **Wire colours.** The Body pose wire is now bone white instead of yellow, so it no longer looks like a picture wire. The new Animal pose wire is fur brown.
 - **Screen Capture node.** Brings your screen or one app window in as a live picture. **URL / Stream** also plays live .m3u8 streams.
 
 ### Changed

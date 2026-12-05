@@ -301,6 +301,13 @@ function NodePanel({ id }: { id: string }) {
           <p className="rs-insp__hint">Adds a 3D Character and wires Body pose into it, so it copies the person on screen.</p>
         </div>
       )}
+      {node.type === 'animal-pose' && !!ed.registry.get('animal-3d') && (
+        <div className="rs-insp__sec" data-animal-pose-setup>
+          <div className="rs-caps">3D animal</div>
+          <button className="rs-btn" onClick={() => { if (ed.addAnimalSetup(id)) frameGraph(app); }}>Make a 3D animal</button>
+          <p className="rs-insp__hint">Adds a 3D Animal and wires Animal pose into it, so a 3D cat or dog copies the real animal like a puppet.</p>
+        </div>
+      )}
       {node.type === 'face-capture' && !!ed.registry.get('character-3d')?.inputs.face && (
         <div className="rs-insp__sec" data-face-capture-setup>
           <div className="rs-caps">3D character</div>

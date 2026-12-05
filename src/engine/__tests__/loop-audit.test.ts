@@ -128,6 +128,7 @@ export const ROWS: Row[] = [
   { id: 'particles', note: 'sparks cycles 5', params: { preset: 'sparks', cycles: 5, count: 91, particleSize: 3 }, input: 'size', exact: true },
   { id: 'particles', note: 'fireflies cycles 7', params: { preset: 'fireflies', cycles: 7, count: 60, particleSize: 3 }, input: 'size', exact: true },
   { id: 'water-surface', note: 'ocean speed 3, wind 70 (waves with whole cycles per loop)', params: { preset: 'storm', speed: 3, windDeg: 70 }, lengths: [24, 37], exact: true },
+  { id: 'animal-3d', note: 'walks on the spot by itself (whole steps per loop)', params: { shading: 'unlit' }, input: 'size', lengths: [24, 37], exact: true },
   { id: 'terrain-3d', note: 'spin 1 around the land (no camera wired)', params: { spin: 1, quality: 'draft' }, input: 'none', lengths: [24, 37], exact: true, extra: (t) => { const img = t.fromFn(32, 32, (x, y) => [Math.round(Math.max(0, 1 - Math.hypot(x - 16, y - 16) / 14) * 255), 0, 0, 255]); return { terrain: { kind: 'terrain', texture: img.texture, size: 32 } }; } },
   { id: 'object-3d', note: 'spin Y 1 alone', params: { shape: 'cube', spinY: 1, cameraType: 'perspective' }, input: 'size', lengths: [24, 37], exact: true },
   { id: 'object-3d', note: 'spin X 3 + Z -2', params: { shape: 'cube', spinX: 3, spinZ: -2, cameraType: 'perspective' }, input: 'size', lengths: [24, 37], exact: true },

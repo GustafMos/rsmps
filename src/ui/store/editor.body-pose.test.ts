@@ -46,3 +46,19 @@ describe('Body Pose "Move a 3D character with this"', () => {
     expect(ed.addBodyCharacterSetup(b.node.id)).toBeNull();
   });
 });
+
+describe('Animal Pose "Make a 3D animal"', () => {
+  it('adds a 3D Animal and wires Animal pose into it, in one undo step', () => {
+    const ed = new Editor(io);
+    const a = addNode(createGraph('t'), registry, 'animal-pose', { x: 100, y: 100 });
+    ed.loadGraph(a.graph);
+    const id = ed.addAnimalSetup(a.node.id)!;
+    expect(id).toBeTruthy();
+    expect(ed.state.graph.nodes.find((n) => n.id === id)!.type).toBe('animal-3d');
+    expect(ed.state.graph.edges).toHaveLength(1);
+    expect(ed.state.graph.edges[0]).toMatchObject({ from: { node: a.node.id, port: 'animal' }, to: { node: id, port: 'animal' } });
+    ed.undo();
+    expect(ed.state.graph.nodes.map((n) => n.type)).toEqual(['animal-pose']);
+    expect(ed.state.graph.edges).toHaveLength(0);
+  });
+});
