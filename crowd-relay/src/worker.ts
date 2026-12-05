@@ -1,9 +1,9 @@
 /**
  * Crowd Cameras relay (Cloudflare Worker). Passes small signalling messages between audience phones and the operator; never sees video.
- * The API is described in ../../src/crowd/protocol.ts. One Durable Object (CrowdRoom, see room-object.ts) holds each room.
+ * The API is described in ../shared/protocol.ts. One Durable Object (CrowdRoom, see room-object.ts) holds each room.
  */
-import { ROOM_IDLE_MS, isRoomCode } from '../../src/crowd/protocol';
-import { MAX_TITLE, newKey, newRoomCode } from '../../src/crowd/room';
+import { ROOM_IDLE_MS, isRoomCode } from '../shared/protocol';
+import { MAX_TITLE, newKey, newRoomCode } from '../shared/room';
 
 export { CrowdRoom } from './room-object';
 

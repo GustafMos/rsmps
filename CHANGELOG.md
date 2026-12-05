@@ -8,6 +8,9 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 - **Render quality: Proxy or High quality.** The Export dialog has a new **Render quality** choice. **High quality** renders with the best settings of heavy nodes (Liquid 3D, Smoke & Fire 3D, cloth, Lens Blur...) for that render only and lists what it raises; your project is not changed. **Proxy (fast check)** renders at half size inside and still writes the full size. The command line has `--render-quality proxy|high`.
 - **How you'll use this project.** In Project settings pick **Making a file**, **Live (stream, show, VJ)** or **Both**. In a Live project, nodes that will not keep up live show a warning on the node and in the inspector, and Go live lists them.
 
+### Changed
+- **Crowd Cameras: you set up your own relay, once, free.** There is no shared relay any more. The first time you add a Crowd Cameras node its picture says "Set up your relay first (one time, free): select this node", and the inspector shows two steps: press **Deploy to Cloudflare** (a free Cloudflare account; wait about a minute), then paste the address it shows (ends in .workers.dev) and press **Connect**. The app checks it, remembers it for every Crowd Cameras node you add later (it is written into the node's visible **Relay address**), and makes the room. **Change relay** redoes it. Projects you share never carry your relay or room. The relay's folder (`crowd-relay/`) is now fully self-contained so the button can deploy it. `npm run dev` still has a built-in relay that needs no setup.
+
 ## [0.74.3] - 2026-12-05
 
 ### Added

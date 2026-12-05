@@ -1,5 +1,5 @@
 import { defineNode } from '../../define';
-import { terrainTex } from '../../lib/terrain';
+import { TERRAIN_SPLIT_WGSL, terrainTex } from '../../lib/terrain';
 
 /** Slope Mask: white where the land is steep (cliffs, rock faces) or flat (meadows, plateaus). */
 export default defineNode({
@@ -35,8 +35,8 @@ export default defineNode({
       size: { width: src.size, height: src.size, unit: 1 },
       textures: { src: terrainTex(src) },
       uniforms: { lo: p.from as number, hi: p.to as number, soft: Math.max(0.05, p.softness as number), texel: 1 / src.size },
-      wgsl: /* wgsl */ `
-fn hgt(uv: vec2f) -> f32 { return textureSampleLevel(src, smp, uv, 0.0).r; }
+      wgsl: /* wgsl */ `${TERRAIN_SPLIT_WGSL}
+fn hgt(uv: vec2f) -> f32 { return th(textureSampleLevel(src, smp, uv, 0.0)); }
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let e = u.texel;
   // the steepness Terrain 3D shows at its default Width and Height: a rise of 1 over the whole tile is a slope of 0.25

@@ -1,5 +1,5 @@
 import { defineNode } from '../../define';
-import { TERRAIN_DETAIL_PARAM, TERRAIN_MOVE_PARAMS, TERRAIN_OUTPUTS, TERRAIN_PREVIEW, TERRAIN_SEED_PARAM, terrainLayers, terrainPass, terrainSize, withPreview } from '../../lib/terrain';
+import { TERRAIN_DETAIL_PARAM, TERRAIN_MOVE_PARAMS, TERRAIN_OUTPUTS, TERRAIN_PREVIEW, TERRAIN_SEED_PARAM, terrainLayers, terrainPass, terrainSizeOn, withPreview } from '../../lib/terrain';
 import { seedOffset } from '../../lib/terrain-seed';
 
 /** Mountains: a range of sharp-ridged peaks with valleys between them. */
@@ -35,22 +35,22 @@ export default defineNode({
   summary: (p) => `Mountains · seed ${p.seed} · ${p.detail} px`,
   render(ctx) {
     const p = ctx.params;
-    const size = terrainSize(p.detail);
+    const size = terrainSizeOn(ctx.gpu, p.detail);
     const terrain = terrainPass(ctx, {
       label: 'terrain-mountains',
       size,
-      uniforms: {
+      region: { x: p.moveX as number, y: p.moveY as number, extent: 1 },
+      uniforms: (sz) => ({
         scale: 2.2 / Math.max(0.05, p.mountainSize as number),
         sharp: 1 + 2 * (p.ridges as number),
         rough: p.roughness as number,
         bend: 0.9 * (p.bend as number),
         seed: seedOffset(p.seed),
-        pan: [p.moveX as number, p.moveY as number],
-        layers: terrainLayers(size),
-      },
+        layers: terrainLayers(sz),
+      }),
       wgsl: /* wgsl */ `
 fn height(uv: vec2f, px: vec2f) -> f32 {
-  let p0 = (uv + u.pan) * u.scale + u.seed;
+  let p0 = tworld(uv) * u.scale + u.seed;
   let p = twarp(p0, u.bend);
   let layers = i32(u.layers);
   // the broad mass of the range: where it is high and where the wide valleys are

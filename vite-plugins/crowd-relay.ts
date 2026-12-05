@@ -10,8 +10,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Duplex } from 'node:stream';
 import type { Plugin } from 'vite';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { AUTH_TIMEOUT_MS, CLOSE, ROOM_IDLE_MS, isRoomCode } from '../src/crowd/protocol';
-import { MAX_TITLE, Room, newKey, newRoomCode, type Peer } from '../src/crowd/room';
+import { AUTH_TIMEOUT_MS, CLOSE, ROOM_IDLE_MS, isRoomCode } from '../crowd-relay/shared/protocol';
+import { MAX_TITLE, Room, newKey, newRoomCode, type Peer } from '../crowd-relay/shared/room';
 
 const MAX_BODY = 2048;
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '86400' };
@@ -63,7 +63,7 @@ export function crowdRelay(): Plugin {
         if (!path.startsWith('/api/') && !path.startsWith('/j/')) return next();
         try {
           if (path.startsWith('/j/')) {
-            const html = await readFile(resolve(server.config.root, 'crowd.html'), 'utf8');
+            const html = await readFile(resolve(server.config.root, 'crowd-relay/phone/index.html'), 'utf8');
             const out = await server.transformIndexHtml('/crowd.html', html, req.originalUrl);
             res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
             res.end(out);

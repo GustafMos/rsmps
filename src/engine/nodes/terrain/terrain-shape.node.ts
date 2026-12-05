@@ -1,5 +1,5 @@
 import { defineNode } from '../../define';
-import { TERRAIN_DETAIL_PARAM, TERRAIN_OUTPUTS, TERRAIN_PREVIEW, terrainPass, terrainSize, withPreview } from '../../lib/terrain';
+import { TERRAIN_DETAIL_PARAM, TERRAIN_OUTPUTS, TERRAIN_PREVIEW, terrainPass, terrainSizeOn, withPreview } from '../../lib/terrain';
 
 const SHAPES: Record<string, string> = {
   mountain: 'Mountain',
@@ -43,7 +43,7 @@ export default defineNode({
   summary: (p) => `${SHAPES[p.shape as string] ?? 'Shape'} · size ${p.shapeSize}`,
   render(ctx) {
     const p = ctx.params;
-    const size = terrainSize(p.detail);
+    const size = terrainSizeOn(ctx.gpu, p.detail);
     const terrain = terrainPass(ctx, {
       label: 'terrain-shape',
       size,
@@ -65,7 +65,8 @@ fn cone(x: f32, soft: f32) -> f32 {
   return pow(t, mix(0.9, 2.2, soft)) * smoothstep(0.0, 0.25, t + 0.05 * soft);
 }
 fn height(uv: vec2f, px: vec2f) -> f32 {
-  let d = length(uv - u.pos) / u.radius;
+  let w = tworld(uv);
+  let d = length(w - u.pos) / u.radius;
   let k = i32(u.kind);
   let s = u.soft;
   if (k == 0) { return cone(d, s) * 0.95 + 0.05; }
@@ -86,11 +87,11 @@ fn height(uv: vec2f, px: vec2f) -> f32 {
   }
   if (k == 4) { return 0.05 + edge(d, s * 0.6) * 0.6; }
   if (k == 5) {
-    let x = abs(uv.x - u.pos.x) / u.radius;
+    let x = abs(w.x - u.pos.x) / u.radius;
     return 0.05 + (1.0 - edge(x, s)) * 0.7;
   }
   // ramp: low at the near edge, rising to the far edge, across the shape's size
-  let y = clamp((u.pos.y + u.radius - uv.y) / (2.0 * u.radius), 0.0, 1.0);
+  let y = clamp((u.pos.y + u.radius - w.y) / (2.0 * u.radius), 0.0, 1.0);
   let r = mix(y, y * y * (3.0 - 2.0 * y), s);
   return 0.05 + r * 0.8;
 }`,

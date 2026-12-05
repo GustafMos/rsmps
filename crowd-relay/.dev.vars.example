@@ -1,0 +1,5 @@
+# Optional. Helps audience phones on mobile data connect to your app (a Cloudflare TURN key).
+# Leave both empty to skip: the relay still works, but some phones on mobile data may not connect.
+# Get them at: Cloudflare dashboard > Realtime > TURN Server > Create.
+TURN_KEY_ID=
+TURN_KEY_API_TOKEN=

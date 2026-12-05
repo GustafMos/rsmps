@@ -60,7 +60,8 @@ function hashBytes(b: Uint8Array): string {
 const HEIGHT_PACK_WGSL = /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let ij = floor(uv * u.n);
-  let h = textureSampleLevel(src, smp, clamp(ij / (u.n - 1.0), vec2f(0.0), vec2f(1.0)), 0.0).r;
+  let s = textureSampleLevel(src, smp, clamp(ij / (u.n - 1.0), vec2f(0.0), vec2f(1.0)), 0.0);
+  let h = s.r + s.g;
   let v = round(clamp((h + 0.5) / 2.5, 0.0, 1.0) * 65535.0);
   let hi = floor(v / 256.0);
   return vec4f(hi / 255.0, (v - hi * 256.0) / 255.0, 0.0, 1.0);

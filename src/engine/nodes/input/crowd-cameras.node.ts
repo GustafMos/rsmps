@@ -24,11 +24,12 @@ export default defineNode({
   title: 'Crowd Cameras',
   category: 'input',
   description:
-    'Let the audience send you their phone cameras. People scan a QR code (shown by this node on the big screen), their phone camera comes into the app live, and you choose which phone, or a grid, goes on screen. Nothing is shown before you let a phone in. Needs a relay (built into the dev server, or a hosted one).',
+    'Let the audience send you their phone cameras. People scan a QR code (shown by this node on the big screen), their phone camera comes into the app live, and you choose which phone, or a grid, goes on screen. Nothing is shown before you let a phone in. Needs your own free relay (one-time setup in the inspector; the dev server has one built in).',
   keywords: ['crowd', 'audience', 'phones', 'camera', 'qr', 'live', 'concert', 'stream', 'guests', 'webrtc', 'multi', 'cams', 'grid', 'share'],
   guide: {
     does: 'Shows a big QR code for the audience, then puts the phones you let in on screen: one, a grid, or switching by itself.',
     steps: [
+      'First time only: select this node and follow the two setup steps (press Deploy to Cloudflare, wait about a minute, paste the address it shows, press Connect). It is free and you do it once.',
       'Wire Image to the screen (or an Output node). It shows the big QR code right away: people scan it with their phone camera and press Start.',
       'Select this node: every phone that joins appears in a list with a small live preview. Press Let in for the ones you want. Nothing reaches the screen before you do.',
       'Press Show now on a phone to put it on screen, or set Show to Grid of phones or Switch automatically. Press Remove to send someone away.',
@@ -64,13 +65,13 @@ export default defineNode({
       visibleIf: adv,
     },
     maxShown: { type: 'number', default: 9, min: 1, max: 30, step: 1, integer: true, label: 'Most phones shown', hint: 'The grid shows at most this many phones. A laptop copes with about 12 to 16.', group: 'Advanced', visibleIf: adv },
-    relay: { type: 'string', default: '', label: 'Relay address', hint: 'Leave empty to use the built-in relay. A hosted relay looks like https://rsmps-crowd.example.workers.dev', group: 'Advanced', visibleIf: adv },
+    relay: { type: 'string', default: '', label: 'Relay address', hint: 'Your relay (set up once, free). Filled in for you when you connect it. Looks like https://rsmps-crowd.yourname.workers.dev', group: 'Advanced', visibleIf: adv },
     session: { type: 'string', default: '', label: 'Room', visibleIf: () => false },
     pick: { type: 'string', default: '', label: 'Picked phone', visibleIf: () => false },
     liveTick: { type: 'string', default: '', label: 'Live tick', visibleIf: () => false },
   },
   summary: (p) => {
-    if (!p.session) return 'making the room…';
+    if (!p.session) return 'making the room…'; // the inspector shows the live state (setup needed, room being made); this line is the plain fallback
     const l = lookOf(p);
     return l.show === 'qr' ? 'showing the QR code' : l.show === 'one' ? 'one phone' : l.show === 'grid' ? 'grid of phones' : `switching every ${l.every} s`;
   },
@@ -80,14 +81,10 @@ export default defineNode({
     const host = ctx.host;
     if (!host.liveFrame) throw new Error('Crowd Cameras needs the live app with phones connected (not exports or headless runs). Record it first.');
     const room = String(p.session ?? '');
-    if (!room) {
-      const width = Math.max(1, Math.round(ctx.canvas.width));
-      const height = Math.max(1, Math.round(ctx.canvas.height));
-      return { image: ctx.gpu.pass({ label: 'crowd-waiting', size: { width, height, unit: ctx.unitFor(width, height) }, wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return vec4f(0.04, 0.04, 0.06, 1.0); }' }) };
-    }
+    // No room yet: the picture says what is missing (the relay, or a new room), by itself, from this node's own params.
     const l = lookOf(p);
     const maxSide = ctx.proxy < 1 ? Math.ceil(Math.max(ctx.canvas.width, ctx.canvas.height)) : 0;
-    const frame = await host.liveFrame({ kind: 'crowd', room, show: l.show, pick: l.pick, every: l.every, fit: l.fit, max: l.max }, maxSide, ctx.time.seconds);
+    const frame = await host.liveFrame({ kind: 'crowd', room, relay: String(p.relay ?? ''), show: l.show, pick: l.pick, every: l.every, fit: l.fit, max: l.max }, maxSide, ctx.time.seconds);
     if (!frame) throw new Error('Waiting for the first picture…');
     return { image: { kind: 'image', texture: frame.texture, width: frame.width, height: frame.height, unit: ctx.unitFor(frame.width, frame.height) } };
   },

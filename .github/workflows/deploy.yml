@@ -25,9 +25,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-        env:
-          # address of the hosted Crowd Cameras relay (repo variable, set once the relay is deployed)
-          VITE_CROWD_RELAY: ${{ vars.CROWD_RELAY_URL }}
       - uses: actions/configure-pages@v5
         with:
           enablement: true

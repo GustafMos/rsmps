@@ -19,6 +19,8 @@ RSMPS's own source is MIT licensed (see `LICENSE`). The project depends on the f
 | zod | ^4.6.7 | MIT | <https://github.com/colinhacks/zod> |
 | electron-updater | ^6.8.11 | MIT | <https://github.com/electron-userland/electron-builder> |
 
+Copyright holders of the packages above that need them named: react and react-dom, Copyright (c) Meta Platforms, Inc. and affiliates; fflate, Copyright (c) 2026 Arjun Barrett; hls.js, Copyright (c) 2017 Dailymotion (Apache-2.0); electron-updater, Copyright (c) 2015 Loopline Systems. The other packages' notices are in their own distributions.
+
 `sharp` bundles libvips, which is LGPL-2.1-or-later. See the sharp and libvips distributions for their notices and source links.
 
 The desktop app is built on **Electron** ^45.3.2 (MIT, <https://github.com/electron/electron>), which bundles Chromium and ships `LICENSES.chromium.html` with the app.
@@ -152,14 +154,18 @@ AdaIN style transfer (Xun Huang and Serge Belongie, "Arbitrary Style Transfer in
 
 SlimSAM-77 © the SlimSAM authors (based on Segment Anything by Meta AI), Apache-2.0; ONNX export by Xenova (<https://github.com/czg1225/SlimSAM>). Used by the AI Mask node; the two files are not part of RSMPS, are never bundled and are never downloaded unless you press Download (in the node's panel or in Plugins > AI models). They run on your own computer and nothing is uploaded.
 
-## Optional add-on programs for Splat from Video (desktop app)
+## Optional add-on programs for Splat from Video and Track Camera (desktop app)
 
 | Program | Version | License | Project |
 | --- | --- | --- | --- |
 | COLMAP (Windows no-CUDA, Windows CUDA, macOS arm64 builds) | 4.2.1 | BSD-3-Clause; the release archives also contain third-party libraries under their own licences (Qt LGPL-3.0, Boost, Ceres, OpenImageIO, ONNX Runtime; NVIDIA CUDA runtime in the CUDA build) | <https://colmap.github.io/license.html> |
 | Brush | 0.3.0 | Apache-2.0 | <https://github.com/ArthurBrussee/brush> |
 
-Neither program is part of RSMPS or bundled with it. They are downloaded from their GitHub releases only when the user presses Install in Plugins > Official add-ons (pinned URL, size and SHA-256; the licence is shown first), or the user locates a copy they already have. They run as **separate executables** started with argument arrays (`child_process.spawn`, no shell); nothing is linked into RSMPS's MIT code. Not used, for licence reasons: the INRIA 3DGS reference code (non-commercial), OpenSplat (AGPL), gsplat (needs Python / PyTorch), VGGT / MASt3R (gated or non-commercial weights).
+Neither program is part of RSMPS or bundled with it. They are downloaded from their GitHub releases only when the user presses Install in Plugins > Official add-ons (pinned URL, size and SHA-256; the licence is shown first), or the user locates a copy they already have. They run as **separate executables** started with argument arrays (`child_process.spawn`, no shell); nothing is linked into RSMPS's MIT code. Track Camera uses COLMAP only (no Brush). Not used, for licence reasons: the INRIA 3DGS reference code (non-commercial), OpenSplat (AGPL), gsplat (needs Python / PyTorch), VGGT / MASt3R (gated or non-commercial weights).
+
+## Optional add-on program for video export (desktop app)
+
+On Windows the FFmpeg add-on can download Gyan Doshi's FFmpeg "essentials" build 9.0.2 (<https://github.com/GyanD/codexffmpeg>), GPL-3.0-or-later (it includes GPL libraries such as x264 and x265). It is downloaded only when the user asks, checked against a pinned SHA-256, and never bundled. RSMPS runs it as a separate executable for the FFmpeg export formats, HAP conversion and Go live streaming. On other systems the user installs or locates their own FFmpeg.
 
 ## Optional dependency (CLI video)
 
@@ -195,7 +201,11 @@ The browser studio does **not** require ffmpeg; it uses WebCodecs through Mediab
 | webgpu (headless WebGPU for tests) | MIT |
 | @webgpu/types | BSD-3-Clause |
 
-The Crowd Cameras relay (`crowd-relay/`) has one development dependency, wrangler (MIT OR Apache-2.0), the tool that puts the relay on the user's own Cloudflare account.
+Copyright holders: ws, Copyright (c) 2011 Einar Otto Stangvik, (c) 2013 Arnout Kazemier and contributors, (c) 2016 Luigi Pinca and contributors; selfsigned, Copyright (c) 2013 José F. Romaniello.
+
+The Crowd Cameras relay (`crowd-relay/`) has one development dependency, wrangler (MIT OR Apache-2.0), the tool that puts the relay on the user's own Cloudflare account. The relay runs on the user's own Cloudflare Workers account and can optionally use Cloudflare's TURN service (`crowd-relay/src/worker.ts`). These are services, not code shipped with RSMPS.
+
+Build and publishing tools: CI downloads itch.io's butler to upload builds; it is not shipped. The Python scripts that train the animal pose model (`scripts/animal-pose/requirements.txt`: PyTorch, torchvision, NumPy, Pillow, ONNX, onnxscript, ONNX Runtime, onnxconverter-common, gdown) are for development only. Nothing from them ships except the trained model.
 
 ## Runtime environment
 

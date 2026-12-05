@@ -4,13 +4,13 @@
  * The slope measure is the same as Slope Mask, so a Cliff mask matches what Slope Mask would show.
  */
 
-/** WGSL: `cliffWeight(src, uv)` 0..1 from the slope of the land at uv; needs uniforms `texel`, `from`, `soft`. */
+/** WGSL: `cliffWeight(uv)` 0..1 from the slope of the land at uv; needs `th` (TERRAIN_SPLIT_WGSL, which terrainPass already includes) and uniforms `texel` (1 / texels per side), `ext` (1 / window extent in world units), `lo`, `soft`. */
 export const CLIFF_WEIGHT_WGSL = /* wgsl */ `
 fn cliffWeight(uv: vec2f) -> f32 {
   let e = u.texel;
   // a rise of 1 over the whole tile is a slope of 0.25 at Terrain 3D's default size
-  let gx = (textureSampleLevel(src, smp, uv + vec2f(e, 0.0), 0.0).r - textureSampleLevel(src, smp, uv - vec2f(e, 0.0), 0.0).r) / (2.0 * e) * 0.25;
-  let gy = (textureSampleLevel(src, smp, uv + vec2f(0.0, e), 0.0).r - textureSampleLevel(src, smp, uv - vec2f(0.0, e), 0.0).r) / (2.0 * e) * 0.25;
+  let gx = (th(textureSampleLevel(src, smp, uv + vec2f(e, 0.0), 0.0)) - th(textureSampleLevel(src, smp, uv - vec2f(e, 0.0), 0.0))) / (2.0 * e) * 0.25 * u.ext;
+  let gy = (th(textureSampleLevel(src, smp, uv + vec2f(0.0, e), 0.0)) - th(textureSampleLevel(src, smp, uv - vec2f(0.0, e), 0.0))) / (2.0 * e) * 0.25 * u.ext;
   let deg = degrees(atan(length(vec2f(gx, gy))));
   return smoothstep(u.lo - u.soft, u.lo + u.soft, deg);
 }`;

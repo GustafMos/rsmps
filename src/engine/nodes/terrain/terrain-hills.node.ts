@@ -1,5 +1,5 @@
 import { defineNode } from '../../define';
-import { TERRAIN_DETAIL_PARAM, TERRAIN_MOVE_PARAMS, TERRAIN_OUTPUTS, TERRAIN_PREVIEW, TERRAIN_SEED_PARAM, terrainLayers, terrainPass, terrainSize, withPreview } from '../../lib/terrain';
+import { TERRAIN_DETAIL_PARAM, TERRAIN_MOVE_PARAMS, TERRAIN_OUTPUTS, TERRAIN_PREVIEW, TERRAIN_SEED_PARAM, terrainLayers, terrainPass, terrainSizeOn, withPreview } from '../../lib/terrain';
 import { seedOffset } from '../../lib/terrain-seed';
 
 /** Hills: soft rolling land. */
@@ -33,20 +33,20 @@ export default defineNode({
   summary: (p) => `Hills · seed ${p.seed} · ${p.detail} px`,
   render(ctx) {
     const p = ctx.params;
-    const size = terrainSize(p.detail);
+    const size = terrainSizeOn(ctx.gpu, p.detail);
     const terrain = terrainPass(ctx, {
       label: 'terrain-hills',
       size,
-      uniforms: {
+      region: { x: p.moveX as number, y: p.moveY as number, extent: 1 },
+      uniforms: (sz) => ({
         scale: 3 / Math.max(0.05, p.hillSize as number),
         gain: 0.25 + 0.3 * (p.roughness as number),
         seed: seedOffset(p.seed),
-        pan: [p.moveX as number, p.moveY as number],
-        layers: terrainLayers(size),
-      },
+        layers: terrainLayers(sz),
+      }),
       wgsl: /* wgsl */ `
 fn height(uv: vec2f, px: vec2f) -> f32 {
-  let p = twarp((uv + u.pan) * u.scale + u.seed, 0.25);
+  let p = twarp(tworld(uv) * u.scale + u.seed, 0.25);
   let n = tlayers(p, i32(u.layers), u.gain);
   // a soft S-curve keeps the tops round and the dips gentle
   let k = clamp(n * 0.9 + 0.5, 0.0, 1.0);

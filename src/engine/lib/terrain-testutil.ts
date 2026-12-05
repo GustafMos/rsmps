@@ -20,7 +20,7 @@ export interface Heights {
   mean: number;
 }
 
-/** The heights of a terrain (`.r`), with min / max / mean. */
+/** The heights of a terrain (`.r + .g`), with min / max / mean. */
 export async function readHeights(t: Harness, v: TerrainValue): Promise<Heights> {
   const raw = await t.gpu.readFloat({ texture: v.texture, width: v.size, height: v.size });
   const n = v.size;
@@ -29,7 +29,7 @@ export async function readHeights(t: Harness, v: TerrainValue): Promise<Heights>
   let max = -Infinity;
   let sum = 0;
   for (let i = 0; i < n * n; i++) {
-    const h = halfToFloat(raw[i * 4]);
+    const h = halfToFloat(raw[i * 4]) + halfToFloat(raw[i * 4 + 1]);
     hs[i] = h;
     min = Math.min(min, h);
     max = Math.max(max, h);

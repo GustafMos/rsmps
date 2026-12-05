@@ -1,5 +1,5 @@
 import { defineNode } from '../../define';
-import { TERRAIN_DETAIL_PARAM, TERRAIN_OUTPUTS, TERRAIN_PREVIEW, blurTerrain, terrainPass, terrainSize, withPreview } from '../../lib/terrain';
+import { TERRAIN_DETAIL_PARAM, TERRAIN_OUTPUTS, TERRAIN_PREVIEW, blurTerrain, terrainPass, terrainSizeOn, withPreview } from '../../lib/terrain';
 
 /** Picture to Terrain: brightness becomes height, so any picture, painting or height map image becomes land. */
 export default defineNode({
@@ -40,7 +40,7 @@ export default defineNode({
   summary: (p, wired) => (wired && !wired.has('picture') ? 'Wire a picture in: bright = high' : `From picture${p.invert ? ' · inverted' : ''}`),
   render(ctx) {
     const p = ctx.params;
-    const size = terrainSize(p.detail);
+    const size = terrainSizeOn(ctx.gpu, p.detail);
     const pic = ctx.in.picture;
     const aspect = pic.width / Math.max(1, pic.height);
     // the square part of the picture that is used, as a uv rectangle
@@ -53,7 +53,8 @@ export default defineNode({
       uniforms: { span, invert: p.invert === true },
       wgsl: /* wgsl */ `
 fn height(uv: vec2f, px: vec2f) -> f32 {
-  let q = vec2f(0.5) + (uv - vec2f(0.5)) * u.span;
+  // the picture covers this node's own window; outside it the edge pixels continue (clamped sampler)
+  let q = vec2f(0.5) + (fuv(uv) - vec2f(0.5)) * u.span;
   let c = unpremul(textureSampleLevel(pic, smp, q, 0.0));
   let v = luma(srgbToLinear(c.rgb));
   let h = pow(clamp(v, 0.0, 1.0), 1.0 / 2.2) * c.a;

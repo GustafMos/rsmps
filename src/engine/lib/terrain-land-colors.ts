@@ -91,7 +91,7 @@ export function landUniforms(s: LandSettings): Record<string, number> {
 export function landShader(layerFns: string, river: boolean): string {
   return /* wgsl */ `
 ${layerFns}
-fn hgt(uv: vec2f) -> f32 { return textureSampleLevel(src, smp, uv, 0.0).r; }
+fn hgt(uv: vec2f) -> f32 { let s = textureSampleLevel(src, smp, uv, 0.0); return s.r + s.g; }
 fn riverAt(uv: vec2f) -> f32 { ${river ? 'return textureSampleLevel(river, smp, uv, 0.0).r;' : 'return 0.0;'} }
 fn layer(c: vec4f, a: f32, base: vec3f) -> vec3f { return mix(base, c.rgb, clamp(a, 0.0, 1.0)); }
 fn fx(uv: vec2f, px: vec2f) -> vec4f {

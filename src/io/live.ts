@@ -100,7 +100,7 @@ export const IDLE_CLOSE_MS = 5000;
 /** Stable key of a source: what identifies one shared stream (freeze does not). */
 export function sourceKey(s: LiveRequest): string {
   if (s.kind === 'phone') return `phone|${s.session}`;
-  if (s.kind === 'crowd') return `crowd|${s.room}|${s.show}|${s.pick}|${s.every}|${s.fit}|${s.max ?? 0}`;
+  if (s.kind === 'crowd') return `crowd|${s.room}|${s.show}|${s.pick}|${s.every}|${s.fit}|${s.max ?? 0}|${s.room ? '' : (s.relay ?? '')}`;
   if (s.kind === 'screen') return `screen|${s.id}`;
   if (s.kind === 'camera') return `camera|${s.deviceId}|${s.width ?? 0}x${s.height ?? 0}|${s.facing ?? ''}`;
   return `url|${s.url}|${s.mode ?? 'auto'}|${s.mode === 'image' ? (s.refresh ?? 0) : 0}`;
@@ -1786,7 +1786,7 @@ export class LiveSources {
   /** The Crowd Cameras picture: drawn into a canvas (QR code or approved phones) and uploaded like a camera frame. */
   private async crowdFrame(e: Entry, req: Extract<LiveRequest, { kind: 'crowd' }>, maxSide: number): Promise<LiveFrame | null> {
     if (!this.crowd) throw new Error('Crowd Cameras is not available here (exports and headless runs). Record it first.');
-    if (!this.crowd.room(req.room) && !this.crowd.open(req.room)) throw new Error(CROWD_MESSAGE);
+    if (req.room && !this.crowd.room(req.room) && !this.crowd.open(req.room)) throw new Error(CROWD_MESSAGE);
     const { width, height } = pictureSize(maxSide);
     let canvas = this.crowdCanvases.get(e.key);
     if (!canvas) {
@@ -1797,7 +1797,7 @@ export class LiveSources {
       canvas.width = width;
       canvas.height = height;
     }
-    this.crowd.draw(req.room, { show: req.show, pick: req.pick, every: req.every, fit: req.fit, max: req.max ?? 9 }, canvas, performance.now() / 1000);
+    this.crowd.draw(req.room, { show: req.show, pick: req.pick, every: req.every, fit: req.fit, max: req.max ?? 9, relay: req.relay }, canvas, performance.now() / 1000);
     if (!e.texture || e.texture.width !== width || e.texture.height !== height) {
       if (e.texture) this.gpu.release(e.texture);
       e.texture = this.gpu.acquire(width, height, 'rgba8unorm');

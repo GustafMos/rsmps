@@ -8,6 +8,7 @@
  * The result is written straight into a new rgba16float terrain texture. Same input and settings = same result (no randomness).
  */
 import type { TerrainValue } from '../types';
+import { TERRAIN_SPLIT_WGSL } from './terrain';
 
 interface SimGpu {
   readonly device: GPUDevice;
@@ -16,16 +17,35 @@ interface SimGpu {
   releaseScratch(buffer: GPUBuffer): void;
   view(texture: GPUTexture): GPUTextureView;
   computePipeline(label: string, code: string, entryPoint?: string): GPUComputePipeline;
+  recycle(image: { texture: GPUTexture }): void;
+}
+
+/** Masks a simulation makes, packed one per channel of one rgba16float texture (`names[0]` in r, ... values 0..1, a = 1). */
+export interface PackedMasks {
+  texture: GPUTexture;
+  names: string[];
+}
+/** What one run of a simulation makes. */
+export interface SimResult {
+  terrain: TerrainValue;
+  masks?: PackedMasks;
+}
+
+/** The largest square (cells per side) one run can hold: four f32 vec4 buffers must each fit a storage binding. 2048 on a default device. */
+export function maxSimSide(gpu: { device: GPUDevice }): number {
+  const bytes = Math.min(gpu.device.limits.maxStorageBufferBindingSize, gpu.device.limits.maxBufferSize);
+  return Math.min(2048, 2 ** Math.floor(Math.log2(Math.sqrt(bytes / 16))));
 }
 
 /* Uniforms: one block shared by every kernel. */
-const U_FLOATS = 16;
-const HEADER = /* wgsl */ `
+const U_FLOATS = 20;
+const HEADER = /* wgsl */ `${TERRAIN_SPLIT_WGSL}
 struct U {
   n: f32, scale: f32, dt: f32, rain: f32,
   capacity: f32, erode: f32, deposit: f32, evaporate: f32,
   pipe: f32, talus: f32, slide: f32, minTilt: f32,
   depthLimit: f32, pad0: f32, pad1: f32, pad2: f32,
+  kFlow: f32, kWear: f32, kDeposit: f32, masks: f32,
 };
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var terr: texture_2d<f32>;
@@ -34,11 +54,12 @@ struct U {
 @group(0) @binding(4) var<storage, read_write> fl: array<vec4f>;
 @group(0) @binding(5) var<storage, read_write> ve: array<vec4f>;
 @group(0) @binding(6) var outTex: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(7) var maskTex: texture_storage_2d<rgba16float, write>;
 
 fn touch() {
   // every kernel declares the same bindings so one bind group layout fits all of them
   var k = arrayLength(&stA) + arrayLength(&stB) + arrayLength(&fl) + arrayLength(&ve);
-  k += textureDimensions(terr).x + textureDimensions(outTex).x;
+  k += textureDimensions(terr).x + textureDimensions(outTex).x + textureDimensions(maskTex).x;
   if (k == 0u) { stA[0] = vec4f(u.n); }
 }
 fn N() -> i32 { return i32(u.n); }
@@ -51,7 +72,7 @@ const K_INIT = /* wgsl */ `
   touch();
   let x = i32(g.x); let y = i32(g.y);
   if (!inside(x, y)) { return; }
-  let h = textureLoad(terr, vec2i(x, y), 0).r * u.scale;
+  let h = th(textureLoad(terr, vec2i(x, y), 0)) * u.scale;
   let i = idx(x, y);
   stA[i] = vec4f(h, 0.0, 0.0, 0.0);
   fl[i] = vec4f(0.0);
@@ -110,15 +131,18 @@ fn fin(x: i32, y: i32, k: i32) -> f32 {
   let depthK = clamp(w / u.depthLimit, 0.0, 1.0);
   let cap = u.capacity * tilt * length(v) * depthK;
   var h = c.x; var s = c.z;
+  // the three masks (Flow, Wear, Deposit) are summed over the rounds inside this kernel: .z / .w of the speed, .w of the state
+  var wear = 0.0; var dep = 0.0;
   if (cap > s) {
     let d = min(u.erode * (cap - s), 0.05);
-    h -= d; s += d;
+    h -= d; s += d; wear = d;
   } else {
     let d = u.deposit * (s - cap);
-    h += d; s -= d;
+    h += d; s -= d; dep = d;
   }
-  stB[i] = vec4f(h, w, s, 0.0);
-  ve[i] = vec4f(v, 0.0, 0.0);
+  stB[i] = vec4f(h, w, s, c.w + dep);
+  let prev = ve[i];
+  ve[i] = vec4f(v, prev.z + length(v) * w, prev.w + wear);
 }`;
 
 /* Erosion step 3: the soil in the water travels with it (read where it came from), and some water evaporates. Reads stA, writes stB. */
@@ -142,7 +166,7 @@ fn sed(p: vec2f) -> f32 {
   let mean = 0.25 * (stA[idx(x - 1, y)].x + stA[idx(x + 1, y)].x + stA[idx(x, y - 1)].x + stA[idx(x, y + 1)].x);
   let dev = c.x - mean;
   let h = c.x - sign(dev) * max(0.0, abs(dev) - u.talus) * u.slide;
-  stB[i] = vec4f(h, c.y * (1.0 - u.evaporate * u.dt), s, 0.0);
+  stB[i] = vec4f(h, c.y * (1.0 - u.evaporate * u.dt), s, c.w);
 }`;
 
 /* Crumbling step 1: how much ground slides from this cell to each of its eight neighbours (orthogonal in fl, diagonal in ve). */
@@ -191,10 +215,37 @@ const K_FINISH = /* wgsl */ `
   touch();
   let x = i32(g.x); let y = i32(g.y);
   if (!inside(x, y)) { return; }
-  let c = stA[idx(x, y)];
+  let i = idx(x, y);
+  let c = stA[i];
   // soil still in the water settles where it is
-  textureStore(outTex, vec2i(x, y), vec4f((c.x + c.z) / u.scale, 0.0, 0.0, 0.0));
+  textureStore(outTex, vec2i(x, y), vec4f(tsplit((c.x + c.z) / u.scale), 0.0, 0.0));
+  if (u.masks > 0.5) {
+    // squash the sums to 0..1 (no extra pass to find the largest): 1 - exp(-k * sum)
+    let m = ve[i];
+    textureStore(maskTex, vec2i(x, y), vec4f(1.0 - exp(-u.kFlow * m.z), 1.0 - exp(-u.kWear * m.w), 1.0 - exp(-u.kDeposit * c.w), 1.0));
+  }
 }`;
+
+export interface ErosionSettings {
+  /** Erosion rounds (each moves water about one cell). */
+  steps: number;
+  /** Rain per round (cell units). */
+  rain: number;
+  /** How much soil fast water can carry. */
+  capacity: number;
+  /** How quickly water picks soil up / puts it down. */
+  erode: number;
+  deposit: number;
+  evaporate: number;
+}
+
+export interface CrumbleSettings {
+  steps: number;
+  /** Steepest slope that stays, as rise over run. */
+  slope: number;
+  /** Share of the excess that moves per round, 0..1. */
+  slide: number;
+}
 
 export interface ErosionSettings {
   /** Erosion rounds (each moves water about one cell). */
@@ -221,8 +272,9 @@ type Kernel = 'init' | 'flux' | 'water' | 'carry' | 'slide' | 'settle' | 'finish
 const CODE: Record<Kernel, string> = { init: K_INIT, flux: K_FLUX, water: K_WATER, carry: K_CARRY, slide: K_SLIDE, settle: K_SETTLE, finish: K_FINISH };
 
 /** Runs a list of kernels over the terrain and returns the new terrain. `plan` gets `step(kernel, swap)`; swap = read stB, write stA. */
-function simulate(gpu: SimGpu, src: TerrainValue, uniforms: number[], plan: (step: (k: Kernel, swapped: boolean) => void) => { swapped: boolean }): TerrainValue {
+function simulate(gpu: SimGpu, src: TerrainValue, uniforms: number[], plan: (step: (k: Kernel, swapped: boolean) => void) => { swapped: boolean }, maskNames?: string[]): SimResult {
   const n = src.size;
+  if (n > maxSimSide(gpu)) throw new Error(`terrain simulation: ${n} cells per side is more than one run can hold (use the window grid: lib/terrain-windows.ts)`);
   const device = gpu.device;
   const cells = n * n * 16;
   const usage = GPUBufferUsage.STORAGE;
@@ -232,8 +284,11 @@ function simulate(gpu: SimGpu, src: TerrainValue, uniforms: number[], plan: (ste
   const f = gpu.scratch(cells, usage, 'terrain-sim-flow');
   const v = gpu.scratch(cells, usage, 'terrain-sim-vel');
   const out = gpu.alloc(n, n, 1, 'rgba16float').texture;
+  // the masks are only written when asked for: otherwise the kernel's mask binding is a 1 x 1 texture that is never written
+  const maskImg = gpu.alloc(maskNames ? n : 1, maskNames ? n : 1, 1, 'rgba16float');
   const data = new Float32Array(U_FLOATS);
   data.set(uniforms.slice(0, U_FLOATS));
+  data[19] = maskNames ? 1 : 0;
   device.queue.writeBuffer(uni, 0, data);
   const pipes = new Map<Kernel, GPUComputePipeline>();
   const pipe = (k: Kernel) => {
@@ -256,6 +311,7 @@ function simulate(gpu: SimGpu, src: TerrainValue, uniforms: number[], plan: (ste
           { binding: 4, resource: { buffer: f, size: cells } },
           { binding: 5, resource: { buffer: v, size: cells } },
           { binding: 6, resource: gpu.view(out) },
+          { binding: 7, resource: gpu.view(maskImg.texture) },
         ],
       });
       groups.set(key, g);
@@ -276,17 +332,32 @@ function simulate(gpu: SimGpu, src: TerrainValue, uniforms: number[], plan: (ste
   pass.end();
   device.queue.submit([enc.finish()]);
   for (const buf of [uni, a, b, f, v]) gpu.releaseScratch(buf);
-  return src.place ? { kind: 'terrain', texture: out, size: n, place: src.place } : { kind: 'terrain', texture: out, size: n };
+  const terrain: TerrainValue = { kind: 'terrain', texture: out, size: n, region: src.region };
+  if (src.place) terrain.place = src.place;
+  if (maskNames) return { terrain, masks: { texture: maskImg.texture, names: maskNames } };
+  gpu.recycle(maskImg);
+  return { terrain };
 }
 
 /** Cell units per terrain height unit: a height of 1 is n / 4 cells. */
 const heightScale = (n: number) => n / 4;
 
-/** Rain erosion: gullies, river valleys and soft fans of soil at their feet. */
-export function erodeTerrain(gpu: SimGpu, src: TerrainValue, s: ErosionSettings): TerrainValue {
-  if (s.steps <= 0) return src;
+/** The masks a rain erosion run can make, in channel order. */
+export const EROSION_MASKS = ['flow', 'wear', 'deposit'];
+
+/**
+ * Rain erosion: gullies, river valleys and soft fans of soil at their feet. With `masks` it also returns Flow (where water ran), Wear (where
+ * soil was taken away) and Deposit (where it piled up), 0..1, summed inside the same kernels (no extra pass). Needs src.size <= maxSimSide.
+ */
+export function erodeTerrainMasks(gpu: SimGpu, src: TerrainValue, s: ErosionSettings, masks: boolean): SimResult {
+  if (s.steps <= 0) return { terrain: src };
   const n = src.size;
-  return simulate(gpu, src, [n, heightScale(n), 0.25, s.rain, s.capacity, s.erode, s.deposit, s.evaporate, 1, 0.35, 0.5, 0.04, 0.2, 0, 0, 0], (step) => {
+  // Squash constants: a cell where water ran / soil moved all the time ends near 1, dry or untouched ground near 0. They are per round, so a longer run does not wash everything out.
+  const steps = s.steps;
+  const kFlow = 2 / steps;
+  const kWear = 2.5 / Math.sqrt(steps);
+  const kDeposit = 30 / Math.sqrt(steps);
+  return simulate(gpu, src, [n, heightScale(n), 0.25, s.rain, s.capacity, s.erode, s.deposit, s.evaporate, 1, 0.35, 0.5, 0.04, 0.2, 0, 0, 0, kFlow, kWear, kDeposit, 0], (step) => {
     // the state lives in A between rounds: flux (A), water (A -> B), carry (B -> A)
     for (let i = 0; i < s.steps; i++) {
       step('flux', false);
@@ -294,20 +365,25 @@ export function erodeTerrain(gpu: SimGpu, src: TerrainValue, s: ErosionSettings)
       step('carry', true);
     }
     return { swapped: false };
-  });
+  }, masks ? EROSION_MASKS : undefined);
 }
 
-/** Crumbling: slopes steeper than `slope` slide down into scree until they are no steeper. */
+/** Rain erosion without masks (see `erodeTerrainMasks`). */
+export function erodeTerrain(gpu: SimGpu, src: TerrainValue, s: ErosionSettings): TerrainValue {
+  return erodeTerrainMasks(gpu, src, s, false).terrain;
+}
+
+/** Crumbling: slopes steeper than `slope` slide down into scree until they are no steeper. Needs src.size <= maxSimSide. */
 export function crumbleTerrain(gpu: SimGpu, src: TerrainValue, s: CrumbleSettings): TerrainValue {
   if (s.steps <= 0) return src;
   const n = src.size;
   let swapped = false;
-  return simulate(gpu, src, [n, heightScale(n), 1, 0, 0, 0, 0, 0, 0, s.slope, s.slide, 0, 1, 0, 0, 0], (step) => {
+  return simulate(gpu, src, [n, heightScale(n), 1, 0, 0, 0, 0, 0, 0, s.slope, s.slide, 0, 1, 0, 0, 0, 0, 0, 0, 0], (step) => {
     for (let i = 0; i < s.steps; i++) {
       step('slide', swapped);
       step('settle', swapped);
       swapped = !swapped;
     }
     return { swapped };
-  });
+  }).terrain;
 }

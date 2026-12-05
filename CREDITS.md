@@ -35,6 +35,11 @@ RSMPS is an original MIT-licensed implementation. It was inspired by, and refere
 - **WCAG 2.1 contrast ratio** — W3C. <https://www.w3.org/TR/WCAG21/#contrast-minimum>
 - **Machado et al. (2009)** colour-vision-deficiency simulation matrices.
 - **HSL / sRGB / linear RGB** conversions follow the standard IEC 61966-2-1 definitions.
+- **Colour spaces**: ITU-R BT.709 (Rec.709 luma and primaries), ITU-R BT.2020, and SMPTE EG 432-1 (Display P3). The conversion matrices are derived from the published chromaticities.
+- **Chromatic adaptation**: Bradford (Lam 1985) and CAT16 (Li et al. 2017).
+- **Illuminant colour**: Planckian locus approximation (Kim et al. 2002) and the CIE daylight locus.
+- **Camera log curves**: implemented from the vendors' published documents: Cineon (Kodak), S-Log3 (Sony technical summary), ARRI LogC3 (ARRI white paper), V-Log (Panasonic V-Log/V-Gamut reference), ACEScct (Academy S-2016-001), DaVinci Intermediate (Blackmagic Design white paper) and Samsung Log (Samsung Log White Paper, 2025). Only the published formulas are used; no vendor code or LUT files are included.
+- **Tone curves**: John Hable's filmic tone curve (GDC 2010), used by Exposure, and extended Reinhard tone mapping.
 
 ## Image processing
 
@@ -44,12 +49,23 @@ RSMPS is an original MIT-licensed implementation. It was inspired by, and refere
 - **Sobel** edge operator; **Canny-style non-maximum suppression** and percentile thresholding.
 - **Gortler et al. (1996)** — push–pull pyramid reconstruction, the basis for the inpainting initialization.
 - **Telea (2004)** and **Bertalmio et al. (2000)** — directional and diffusion inpainting inspiration.
+- **Scale2x / Scale3x**: Andrea Mazzoleni's published pixel-art rules (AdvMAME), after Eric Johnston's EPX; used by the upscale node. The implementation is original, from the published rules.
+- **Zhang and Suen** thinning and **Ramer–Douglas–Peucker** line simplification: used to turn edges into drawable lines (`src/engine/lib/outline-path.ts`).
+- **Otsu (1979)** thresholding: used when reading printed scan strips (`src/io/print/scan/strip.ts`).
+- **Miangoleh et al. (CVPR 2021)**: "Boosting Monocular Depth Estimation Models to High-Resolution via Content-Adaptive Multi-Resolution Merging". The idea behind AI Depth's tiled detail pass, in a much simpler form (a fixed grid and a linear blend).
+- **Chen and Schmidt (2016)**: "Fast Patch-based Style Transfer of Arbitrary Style"; the style swap in the AI Style Transfer node.
 
 ## Simulation
 
 - **Small Steps in Physics Simulation** — Miles Macklin, Kier Storey, Michelle Lu, Pierre Terdiman, Nuttapong Chentanez, Stefan Jeschke, Matthias Müller (SCA 2019), and **XPBD: Position-Based Simulation of Compliant Constrained Dynamics** — Macklin, Müller, Chentanez (2016). The method behind the cloth nodes (Flag, Cape and Cloth drape; code in `src/engine/lib/cloth/`); the code is an original TypeScript implementation.
 - **Position Based Fluids** — Miles Macklin and Matthias Müller (SIGGRAPH 2013). The method behind the Liquid 3D node (`src/engine/lib/liquid/sim.ts`); the code is an original implementation.
 - **Rapier** physics engine — Dimforge, Apache-2.0, <https://rapier.rs>. It powers the Physics, ragdoll and floating-object features, used unmodified as the npm package `@dimforge/rapier3d-deterministic-compat`.
+
+## 3D from video and camera tracking
+
+- **COLMAP**: Johannes L. Schönberger and contributors, ETH Zurich and UNC Chapel Hill, BSD-3-Clause. <https://colmap.github.io>, <https://github.com/colmap/colmap>. An optional desktop add-on that finds the camera of every frame. Splat from Video and Track Camera (`desktop/addons/camera-track.mjs`) both use it. It is never bundled: it is downloaded from its official GitHub release only when you press Install, and checked against a pinned SHA-256 (`desktop/addons/catalogue.json`). The release archives contain third-party libraries under their own licences; the CUDA build includes NVIDIA CUDA runtime libraries. See `THIRD_PARTY_NOTICES.md`. Papers: Schönberger and Frahm, "Structure-from-Motion Revisited" (CVPR 2016); Schönberger, Zheng, Pollefeys and Frahm, "Pixelwise View Selection for Unstructured Multi-View Stereo" (ECCV 2016).
+- **Brush**: Arthur Brussee, Apache-2.0, <https://github.com/ArthurBrussee/brush>. An optional desktop add-on that trains the Gaussian splats for Splat from Video. Not bundled.
+- **Umeyama (1991)**: "Least-squares estimation of transformation parameters between two point patterns"; the similarity alignment used to compare solved cameras with known ones (`src/engine/lib/colmap.ts`).
 
 ## Procedural nature
 
@@ -63,11 +79,34 @@ RSMPS is an original MIT-licensed implementation. It was inspired by, and refere
 - **Stucki (1981)** — error diffusion.
 - **Burkes (1988)** — two-row error diffusion.
 - **Sierra (1989)** — Sierra, Two-row Sierra and Sierra Lite kernels.
+- **Stevenson & Arce (1985)**: hexagonal-grid error diffusion kernel.
 - **Bill Atkinson / Apple** — Atkinson dithering.
 - **Shiau & Fan (1997)** — Shiau–Fan kernel.
 - **Ulichney (1993)** — “The void-and-cluster method for dither array generation”; the 64×64 blue-noise matrix is generated by `scripts/generate-blue-noise.mjs`.
 - **Riemersma (1998)** — “An optimum dispersed-dot dither matrix”; Hilbert-curve error diffusion.
 - **Joel Yliluoma (2009)** — “Arbitrary-palette positional dithering”; the palette-blend mode is a simplified original implementation inspired by the article. <https://bisqwit.iki.fi/story/howto/dither/jy/>
+
+## Audio, motion and video
+
+- **Ellis (2007)**: "Beat Tracking by Dynamic Programming"; the beat tracker (`src/engine/lib/beat.ts`).
+- **Karplus and Strong (1983)**: plucked-string synthesis; the Plucked String node.
+- **One Euro filter**: Casiez, Roussel and Vogel (CHI 2012); smooths motion in Body Pose and in recorded motion (`src/engine/lib/motion-math.ts`).
+- **J.M.P. van Waveren**, "Real-Time DXT Compression" (2006), and the YCoCg-DXT5 method (van Waveren and Castaño, 2007; the one cited by the HAP specification): the block compressors behind HAP export (`src/io/encoders/dxt.ts`). The S3TC patents have expired.
+
+## File formats written from public specifications
+
+RSMPS writes these files with its own code, written from the public specifications. No code from the reference libraries is copied.
+
+- **HAP**: Vidvox, specification under BSD-2-Clause (`src/io/encoders/hap.ts`). HAP is a name used by its owner; this project is not affiliated with Vidvox.
+- **FLAC**: Xiph.Org; royalty-free, specification published under CC BY.
+- **Snappy**: Google's published format description (used inside HAP).
+- **QOI**: qoiformat.org; MIT-licensed reference, free to implement.
+- **TIFF**: Adobe's open specification (1992). TIFF is a trademark of its owner.
+- **APNG**: the Animated PNG specification (an extension of PNG, an open W3C / ISO standard).
+- **AIFF**: Apple's Audio Interchange File Format 1.3 specification.
+- **OpenEXR**: the Academy Software Foundation's openly documented file layout (the library itself is BSD-3-Clause and is not used).
+- **Radiance HDR**: Greg Ward's format, published with the Radiance source.
+- **GIF89a**, **TGA**, **BMP**, **PPM / PAM** and **ICO**: public format specifications. The LZW patents behind GIF have expired.
 
 ## Palettes
 

@@ -2,10 +2,10 @@ name = "rsmps-crowd"
 main = "src/worker.ts"
 compatibility_date = "2025-09-01"
 
-# The phone page (built with: npx vite build --config vite.crowd.config.ts, from the repo root).
+# The phone page (built into ./public by "npm run build").
 # The Worker answers /api/* and /j/* itself; everything else (the page's scripts and styles) is served straight from this folder.
 [assets]
-directory = "../dist-crowd"
+directory = "./public"
 binding = "ASSETS"
 run_worker_first = ["/api/*", "/j/*"]
 html_handling = "none"
