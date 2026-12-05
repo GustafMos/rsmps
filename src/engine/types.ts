@@ -320,6 +320,8 @@ export interface WaterSplash {
   strength: number;
   /** Where the body first touched the surface (scene x, z). */
   at: [number, number];
+  /** The body sinks (leaves a trail of bubbles). */
+  sinks?: boolean;
 }
 
 /**

@@ -1,0 +1,401 @@
+/**
+ * Gas rendering: the box of smoke and fire is ray-marched through the node's camera (the same `makeRay` / `cameraUniforms` as 3D Object and
+ * Liquid 3D, so it lines up with them in a Stack). One compute pass at a work size (at most `maxSide` on the long side), then a bilinear
+ * upscale to the output size.
+ *
+ * Per ray: enter and leave the box (optionally stopping at a wired Depth, "Hide behind"), take steps; at each step read density and
+ * temperature (trilinear), displace the sample point by a little animated noise (that is what turns a blobby 40-cell grid into flames and
+ * billows), add light from hot gas (black body: dark red, orange, yellow, white; a tint for blue / green / purple flames) and shade smoke
+ * (ambient + sun with a short self-shadow march toward the light). Front-to-back compositing. The output is premultiplied on a clear background.
+ * The optional Depth is the distance along the ray to where the gas becomes half opaque (r = g = b = distance, a = 1), like 3D Object.
+ */
+import { cameraBasis } from '../gen-camera';
+import { cameraUniforms, FRAME_WGSL, RAY_WGSL } from '../gen-3d';
+import type { CameraValue, ImageValue, NodeGpu } from '../../types';
+import { GAS_DMAX, GAS_TMAX } from './sim';
+
+export type Rgb = [number, number, number];
+
+export interface GasLook {
+  /** Smoke colour when lit (0..1 sRGB). */
+  smoke: Rgb;
+  /** Opacity of smoke per world unit per unit of density. */
+  sigma: number;
+  /** Brightness of glowing gas and how much it also blocks the view. */
+  flameGain: number;
+  fireSigma: number;
+  /** Amount of noise detail (0 = none). */
+  detail: number;
+  /** Sky light on the smoke (0..1) and exposure. */
+  ambient: number;
+  exposure: number;
+  /** Flame colours: cool, mid, hot, white-hot (sRGB 0..1). */
+  flame: [Rgb, Rgb, Rgb, Rgb];
+}
+
+export const FLAME_COLORS: Record<string, [Rgb, Rgb, Rgb, Rgb]> = {
+  natural: [[0.75, 0.07, 0.01], [1.0, 0.36, 0.04], [1.0, 0.72, 0.2], [1.0, 0.93, 0.75]],
+  blue: [[0.03, 0.08, 0.6], [0.12, 0.35, 1.0], [0.45, 0.72, 1.0], [0.85, 0.93, 1.0]],
+  green: [[0.02, 0.4, 0.08], [0.1, 0.8, 0.2], [0.55, 1.0, 0.45], [0.92, 1.0, 0.85]],
+  purple: [[0.35, 0.03, 0.55], [0.6, 0.12, 0.95], [0.85, 0.5, 1.0], [0.97, 0.85, 1.0]],
+};
+
+export interface GasSpark {
+  /** World position, radius (world units) and brightness (0..1). */
+  x: number;
+  y: number;
+  z: number;
+  r: number;
+  b: number;
+}
+
+export interface GasDraw {
+  /** The field buffer: vec4f (density, temperature, fuel, burn) per cell. */
+  field: GPUBuffer;
+  nx: number;
+  ny: number;
+  nz: number;
+  /** World corners of the box. */
+  lo: [number, number, number];
+  hi: [number, number, number];
+  camera: CameraValue;
+  size: { width: number; height: number; unit: number };
+  light: [number, number, number];
+  /** Seconds, for the noise. */
+  time: number;
+  look: GasLook;
+  /** A Depth picture (3D Object's encoding): gas behind it is hidden. */
+  hide: ImageValue | null;
+  wantDepth: boolean;
+  /** Hot specks (at most 48). */
+  sparks?: GasSpark[];
+  /** Longest side of the work image. */
+  maxSide?: number;
+  /** Steps along a ray at most. */
+  maxSteps?: number;
+}
+
+const FRAME_FLOATS = 456;
+const MAX_SPARKS = 48;
+
+export const GAS_WGSL = /* wgsl */ `
+struct F {
+  camPos: vec3f, proj: f32,
+  camRight: vec3f, fovTan: f32,
+  camUp: vec3f, fovRad: f32,
+  camFwd: vec3f, orthoHalf: f32,
+  shift: vec2f, size: vec2f,
+  lo: vec3f, maxSteps: f32,
+  hi: vec3f, lightSteps: f32,
+  dims: vec3f, time: f32,
+  light: vec3f, ambient: f32,
+  smoke: vec3f, sigma: f32,
+  flameGain: f32, fireSigma: f32, detail: f32, exposure: f32,
+  fA: vec4f, fB: vec4f, fC: vec4f, fD: vec4f,
+  hide: vec4f,      // hasHide, wantDepth, hideW, hideH
+  sparkInfo: vec4f, // count
+  pixK: f32, pad0: f32, pad1: f32, pad2: f32,
+  sparks: array<vec4f, ${MAX_SPARKS * 2}>,
+};
+@group(0) @binding(0) var<uniform> u: F;
+@group(0) @binding(1) var vol: texture_3d<f32>;
+@group(0) @binding(5) var volSmp: sampler;
+@group(0) @binding(2) var outImg: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(3) var outDepth: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(4) var hideTex: texture_2d<f32>;
+const PI = 3.14159265358979;
+const DMAX = ${GAS_DMAX.toFixed(1)};
+const TMAX = ${GAS_TMAX.toFixed(1)};
+${RAY_WGSL}
+${FRAME_WGSL}
+
+fn srgbLin(c: vec3f) -> vec3f { return pow(max(c, vec3f(0.0)), vec3f(2.2)); }
+fn linSrgb(c: vec3f) -> vec3f { return pow(max(c, vec3f(0.0)), vec3f(1.0 / 2.2)); }
+
+// the field is a 3D texture (the hardware sampler does the trilinear blend: eight buffer reads per step in a loop made the software GPU
+// compiler hang). Outside the box the clamped edge is zero (the outer shell of cells is kept clean) except the floor, which clamps to the first row.
+fn field(g: vec3f) -> vec2f {
+  return textureSampleLevel(vol, volSmp, (g + vec3f(0.5)) / u.dims, 0.0).xy;
+}
+fn hash3(p: vec3i) -> f32 {
+  var h = u32(p.x) * 374761393u + u32(p.y) * 668265263u + u32(p.z) * 2147483647u;
+  h = (h ^ (h >> 13u)) * 1274126177u;
+  h = h ^ (h >> 16u);
+  return f32(h & 16777215u) / 16777216.0;
+}
+fn vnoise(p: vec3f) -> f32 {
+  let i = vec3i(floor(p));
+  let f = fract(p);
+  let s = f * f * (3.0 - 2.0 * f);
+  let a = mix(mix(hash3(i), hash3(i + vec3i(1, 0, 0)), s.x), mix(hash3(i + vec3i(0, 1, 0)), hash3(i + vec3i(1, 1, 0)), s.x), s.y);
+  let b = mix(mix(hash3(i + vec3i(0, 0, 1)), hash3(i + vec3i(1, 0, 1)), s.x), mix(hash3(i + vec3i(0, 1, 1)), hash3(i + vec3i(1, 1, 1)), s.x), s.y);
+  return mix(a, b, s.z);
+}
+fn fbm(p: vec3f) -> f32 { return vnoise(p) * 0.7 + vnoise(p * 2.07 + vec3f(5.2, 1.3, 7.1)) * 0.3; }
+
+fn flameColor(x: f32) -> vec3f {
+  var c = mix(srgbLin(u.fA.rgb), srgbLin(u.fB.rgb), smoothstep(0.0, 0.4, x));
+  c = mix(c, srgbLin(u.fC.rgb), smoothstep(0.3, 0.75, x));
+  c = mix(c, srgbLin(u.fD.rgb), smoothstep(0.7, 1.0, x));
+  return c;
+}
+
+fn boxHit(ro: vec3f, rd: vec3f) -> vec2f {
+  let inv = 1.0 / select(rd, vec3f(1e-6), abs(rd) < vec3f(1e-6));
+  let a = (u.lo - ro) * inv;
+  let b = (u.hi - ro) * inv;
+  let tn = max(max(min(a.x, b.x), min(a.y, b.y)), min(a.z, b.z));
+  let tf = min(min(max(a.x, b.x), max(a.y, b.y)), max(a.z, b.z));
+  return vec2f(max(tn, 0.0), tf);
+}
+
+@compute @workgroup_size(8, 8)
+fn main(@builtin(global_invocation_id) gid: vec3u) {
+  if (gid.x >= u32(u.size.x) || gid.y >= u32(u.size.y)) { return; }
+  let px = vec2f(gid.xy) + vec2f(0.5);
+  var ro = vec3f(0.0);
+  var rd = vec3f(0.0, 0.0, 1.0);
+  var rgb = vec3f(0.0);
+  var alpha = 0.0;
+  var depthT = 0.0;
+  var depthDone = false;
+  if (rayAt(px, &ro, &rd)) {
+    var hit = boxHit(ro, rd);
+    var hideT = 1e9;
+    if (u.hide.x > 0.5) {
+      let hp = vec2i(vec2f(gid.xy) / u.size * u.hide.zw);
+      let d = textureLoad(hideTex, clamp(hp, vec2i(0), vec2i(u.hide.zw) - vec2i(1)), 0);
+      if (d.a > 0.5) { hideT = d.r; }
+    }
+    hit.y = min(hit.y, hideT);
+    if (hit.y > hit.x) {
+      let cell = (u.hi - u.lo) / u.dims;
+      let cmin = min(cell.x, min(cell.y, cell.z));
+      let n = clamp(ceil((hit.y - hit.x) / (cmin * 0.75)), 4.0, u.maxSteps);
+      let ds = (hit.y - hit.x) / n;
+      let jit = hash3(vec3i(vec2i(gid.xy), 7));
+      var Tr = 1.0;
+      let L = normalize(u.light);
+      let invCell = 1.0 / cell;
+      let tScale = 2.2 / 0.9;
+      for (var i = 0; i < i32(n); i++) {
+        let t = hit.x + (f32(i) + jit) * ds;
+        let wp = ro + rd * t;
+        var g = (wp - u.lo) * invCell - vec3f(0.5);
+        // a little noise moves the point we look at: wisps in flames, billows in smoke
+        var dis = vec3f(0.0);
+        if (u.detail > 0.0) {
+          let np = g * 0.55 + vec3f(0.0, -u.time * 2.4, 0.0);
+          dis = (vec3f(vnoise(np), vnoise(np + vec3f(17.0, 3.0, 9.0)), vnoise(np + vec3f(5.0, 31.0, 13.0))) - vec3f(0.5)) * (u.detail * 2.4);
+        }
+        let fv = field(g + dis);
+        var dens = fv.x;
+        var temp = fv.y;
+        if (dens < 0.004 && temp < 0.02) { continue; }
+        // fade near the open sides and top so the box edge never shows
+        let e = min(min(g.x, u.dims.x - 1.0 - g.x), min(min(g.z, u.dims.z - 1.0 - g.z), u.dims.y - 1.0 - g.y));
+        let edge = smoothstep(0.0, 7.0, e);
+        dens *= edge;
+        temp *= edge;
+        if (u.detail > 0.0) {
+          let nn = fbm(g * 0.9 + vec3f(0.0, -u.time * 1.6, 0.0));
+          dens = dens * (0.55 + 0.9 * nn);
+          temp = temp * (0.72 + 0.56 * nn);
+        }
+        let x = clamp((temp - 0.28) / 1.25, 0.0, 1.0);
+        let fire = x * x * (3.0 - 2.0 * x);
+        let sigS = dens * u.sigma * (1.0 - 0.7 * fire);
+        let emit = flameColor(x) * (pow(x, 1.4) * u.flameGain);
+        let sigF = fire * u.fireSigma;
+        let sig = sigS + sigF;
+        if (sig < 1e-4 && dot(emit, emit) < 1e-6) { continue; }
+        // smoke light: sun through the smoke between here and the light, plus the sky
+        var lit = u.ambient;
+        if (sigS > 0.002) {
+          var acc = 0.0;
+          for (var k = 1; k <= 4; k++) {
+            let lp = g + (L * invCell) * (f32(k) * 2.6 * cmin);
+            acc += field(lp).x * 0.7;
+          }
+          let shadow = exp(-acc * u.sigma * 2.6 * cmin);
+          lit = u.ambient + (1.0 - u.ambient) * shadow;
+        }
+        let glow = flameColor(clamp(temp / 1.5, 0.0, 1.0)) * (smoothstep(0.25, 0.8, temp) * 0.5);
+        let smokeC = srgbLin(u.smoke) * (lit * 1.25) + glow * 0.5 * clamp(dens, 0.0, 1.0);
+        let src = smokeC * sigS + emit;
+        let a = 1.0 - exp(-sig * ds);
+        let fac = select(ds, a / sig, sig > 1e-5);
+        rgb += Tr * src * fac;
+        let before = alpha;
+        Tr *= exp(-sig * ds);
+        alpha = 1.0 - Tr;
+        if (!depthDone && alpha > 0.5) {
+          depthT = t;
+          depthDone = true;
+        }
+        if (Tr < 0.01) { break; }
+      }
+      // sparks: small hot specks, additive, behind nothing (drawn over the gas, they are bright)
+      let ns = i32(u.sparkInfo.x);
+      for (var s = 0; s < ns; s++) {
+        let sp = u.sparks[s * 2];
+        let rel = sp.xyz - ro;
+        let tt = dot(rel, rd);
+        if (tt < 0.0 || tt > hideT) { continue; }
+        let perp = length(rel - rd * tt);
+        let rr = sp.w;
+        let fall = exp(-(perp * perp) / (rr * rr));
+        let col = flameColor(clamp(u.sparks[s * 2 + 1].x, 0.0, 1.0)) * (u.sparks[s * 2 + 1].y * fall * 2.5);
+        rgb += col * Tr;
+        alpha = max(alpha, clamp(fall * u.sparks[s * 2 + 1].y, 0.0, 1.0));
+      }
+    }
+  }
+  // premultiplied display colour: glow that is brighter than the gas is opaque is also made visible through alpha
+  let lum = dot(rgb, vec3f(0.3, 0.55, 0.15));
+  let aE = 1.0 - exp(-lum * 1.4);
+  let aOut = clamp(1.0 - (1.0 - alpha) * (1.0 - aE), 0.0, 1.0);
+  var outc = vec4f(0.0);
+  if (aOut > 0.0005) {
+    var c = rgb / aOut * u.exposure;
+    c = c / (1.0 + c * 0.18);
+    outc = vec4f(clamp(linSrgb(c), vec3f(0.0), vec3f(1.0)) * aOut, aOut);
+  }
+  textureStore(outImg, vec2i(gid.xy), outc);
+  if (u.hide.y > 0.5) {
+    textureStore(outDepth, vec2i(gid.xy), select(vec4f(0.0), vec4f(depthT, depthT, depthT, 1.0), depthDone));
+  }
+}
+`;
+
+const TO_VOLUME_WGSL = /* wgsl */ `
+@group(0) @binding(0) var<storage, read> S: array<vec4f>;
+@group(0) @binding(1) var vol: texture_storage_3d<rgba16float, write>;
+@group(0) @binding(2) var<uniform> dims: vec4u;
+@compute @workgroup_size(4, 4, 4)
+fn main(@builtin(global_invocation_id) gid: vec3u) {
+  if (gid.x >= dims.x || gid.y >= dims.y || gid.z >= dims.z) { return; }
+  let s = S[gid.x + dims.x * (gid.y + dims.y * gid.z)];
+  textureStore(vol, gid, vec4f(s.x, s.y, 0.0, 0.0));
+}
+`;
+
+const volumes = new WeakMap<GPUDevice, { key: string; texture: GPUTexture; view: GPUTextureView; sampler: GPUSampler }>();
+
+/** One reusable 3D texture per device (its size follows the box); queue order makes reuse between renders safe. */
+function volumeFor(device: GPUDevice, nx: number, ny: number, nz: number) {
+  const key = `${nx}x${ny}x${nz}`;
+  let v = volumes.get(device);
+  if (!v || v.key !== key) {
+    v?.texture.destroy();
+    const texture = device.createTexture({ label: 'gas volume', size: [nx, ny, nz], dimension: '3d', format: 'rgba16float', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
+    const sampler = v?.sampler ?? device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', addressModeW: 'clamp-to-edge' });
+    v = { key, texture, view: texture.createView({ dimension: '3d' }), sampler };
+    volumes.set(device, v);
+  }
+  return v;
+}
+
+const UP_WGSL = 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return textureSampleLevel(T, smp, uv, 0.0); }';
+
+/** Draw the gas; returns the image (premultiplied, clear background) and optionally the depth. */
+export function renderGas(gpu: NodeGpu, o: GasDraw): { image: ImageValue; depth: ImageValue | null } {
+  const device = gpu.device;
+  const { width: W, height: H, unit } = o.size;
+  const scale = Math.min(1, (o.maxSide ?? 800) / Math.max(W, H));
+  const wW = Math.max(8, Math.round(W * scale));
+  const wH = Math.max(8, Math.round(H * scale));
+  const cam = o.camera;
+  const cu = cameraUniforms(cam, wW, wH) as Record<string, number | number[]>;
+  const f = new Float32Array(FRAME_FLOATS);
+  const v3 = (k: string) => cu[k] as number[];
+  f.set([...v3('camPos'), cu.proj as number], 0);
+  f.set([...v3('camRight'), cu.fovTan as number], 4);
+  f.set([...v3('camUp'), cu.fovRad as number], 8);
+  f.set([...v3('camFwd'), cu.orthoHalf as number], 12);
+  f.set([...(cu.shift as number[]), wW, wH], 16);
+  f.set([...o.lo, o.maxSteps ?? 120], 20);
+  f.set([...o.hi, 4], 24);
+  f.set([o.nx, o.ny, o.nz, o.time], 28);
+  f.set([...o.light, o.look.ambient], 32);
+  f.set([...o.look.smoke, o.look.sigma], 36);
+  f.set([o.look.flameGain, o.look.fireSigma, o.look.detail, o.look.exposure], 40);
+  o.look.flame.forEach((c, i) => f.set([...c, 0], 44 + i * 4));
+  const hide = o.hide;
+  f.set([hide ? 1 : 0, o.wantDepth ? 1 : 0, hide ? hide.width : 1, hide ? hide.height : 1], 60);
+  const sparks = (o.sparks ?? []).slice(0, MAX_SPARKS);
+  f.set([sparks.length, 0, 0, 0], 64);
+  f.set([cu.pixK as number, 0, 0, 0], 68);
+  // sparks start at float 72: the struct above has 17 vec4 before them
+  sparks.forEach((s, i) => {
+    f.set([s.x, s.y, s.z, s.r], 72 + i * 8);
+    f.set([0.62 + s.b * 0.38, s.b, 0, 0], 72 + i * 8 + 4);
+  });
+
+  const ub = gpu.scratch(f.byteLength, GPUBufferUsage.UNIFORM, 'gas frame');
+  device.queue.writeBuffer(ub, 0, f as BufferSource);
+  const img = gpu.alloc(wW, wH, unit, 'rgba16float');
+  const depthImg = o.wantDepth ? gpu.alloc(wW, wH, unit, 'rgba16float') : gpu.alloc(1, 1, unit, 'rgba16float');
+  const dummy = hide ?? gpu.alloc(1, 1, unit, 'rgba16float');
+  const pipe = gpu.computePipeline("gas render", GAS_WGSL);
+
+  const enc = device.createCommandEncoder({ label: 'gas render' });
+  const vol = volumeFor(device, o.nx, o.ny, o.nz);
+  const dimsBuf = gpu.scratch(16, GPUBufferUsage.UNIFORM, 'gas dims');
+  device.queue.writeBuffer(dimsBuf, 0, new Uint32Array([o.nx, o.ny, o.nz, 0]));
+  const conv = gpu.computePipeline('gas to volume', TO_VOLUME_WGSL);
+  const cpass = enc.beginComputePass();
+  cpass.setPipeline(conv);
+  cpass.setBindGroup(
+    0,
+    device.createBindGroup({
+      layout: conv.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: { buffer: o.field } },
+        { binding: 1, resource: vol.view },
+        { binding: 2, resource: { buffer: dimsBuf, size: 16 } },
+      ],
+    }),
+  );
+  cpass.dispatchWorkgroups(Math.ceil(o.nx / 4), Math.ceil(o.ny / 4), Math.ceil(o.nz / 4));
+  cpass.end();
+  const pass = enc.beginComputePass();
+  pass.setPipeline(pipe);
+  pass.setBindGroup(
+    0,
+    device.createBindGroup({
+      layout: pipe.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: { buffer: ub, size: f.byteLength } },
+        { binding: 1, resource: vol.view },
+        { binding: 5, resource: vol.sampler },
+        { binding: 2, resource: gpu.view(img.texture) },
+        { binding: 3, resource: gpu.view(depthImg.texture) },
+        { binding: 4, resource: gpu.view(dummy.texture) },
+      ],
+    }),
+  );
+  pass.dispatchWorkgroups(Math.ceil(wW / 8), Math.ceil(wH / 8));
+  pass.end();
+  device.queue.submit([enc.finish()]);
+  gpu.releaseScratch(ub);
+  gpu.releaseScratch(dimsBuf);
+
+  const out = { width: W, height: H, unit };
+  let image = img;
+  let depth: ImageValue | null = o.wantDepth ? depthImg : null;
+  if (scale < 1) {
+    image = gpu.pass({ label: 'gas upscale', size: out, textures: { T: img }, wgsl: UP_WGSL });
+    gpu.recycle(img);
+    if (depth) {
+      const d2 = gpu.pass({ label: 'gas depth upscale', size: out, textures: { T: depth }, format: 'rgba16float', wgsl: UP_WGSL });
+      gpu.recycle(depth);
+      depth = d2;
+    }
+  }
+  if (!o.wantDepth) gpu.recycle(depthImg);
+  if (!hide) gpu.recycle(dummy as ImageValue);
+  return { image, depth };
+}
+
+export { cameraBasis };
