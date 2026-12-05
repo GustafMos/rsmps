@@ -177,6 +177,17 @@ describe('Walker on Place the land', () => {
       expect(await feet(land, x, z, 'a')).toBeCloseTo(-1.5 + 1 + Math.min(1.6, Math.max(-0.3, h)) * 6, 1);
     }
   });
+  it('keeps the placement through edits placed after Place the land (terraces), and the Walker uses it', async () => {
+    const t = await H();
+    const ramp = await rampTerrain();
+    const place = { width: 100, height: 10, moveX: 4, moveY: 0, moveZ: 2 };
+    const land = await draw(ramp, place);
+    const edited = (await t.run('terrain-terraces', { steps: 4, sharpness: 1 }, { terrain: land } as never, { project: { width: 32, height: 32 } })).terrain as TerrainValue;
+    expect(edited.place).toEqual(land.place);
+    expect(edited.place).toEqual(place);
+    const ref = await draw((await t.run('terrain-terraces', { steps: 4, sharpness: 1 }, { terrain: ramp } as never, { project: { width: 32, height: 32 } })).terrain as TerrainValue, place);
+    for (const [x, z] of [[4, 2], [10, -15], [-20, 20]]) expect(await feet(edited, x, z, 'k1')).toBeCloseTo(await feet(ref, x, z, 'k2'), 3);
+  });
   it('follows an edit placed before Terrain 3D (terraces) and a changed Width, with nothing typed into the Walker', async () => {
     const t = await H();
     const ramp = await rampTerrain();
