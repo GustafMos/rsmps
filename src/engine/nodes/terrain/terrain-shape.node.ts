@@ -1,5 +1,5 @@
 import { defineNode } from '../../define';
-import { TERRAIN_DETAIL_PARAM, TERRAIN_OUTPUTS, TERRAIN_PREVIEW, terrainPass, terrainSizeOn, withPreview } from '../../lib/terrain';
+import { TERRAIN_DETAIL_PARAM, TERRAIN_HEAVY, TERRAIN_OUTPUTS, TERRAIN_PREVIEW, terrainPass, terrainSizeOn, withPreview } from '../../lib/terrain';
 
 const SHAPES: Record<string, string> = {
   mountain: 'Mountain',
@@ -40,6 +40,7 @@ export default defineNode({
     softness: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Softness', hint: '0 = steep sides, 1 = gentle slopes.' },
     ...TERRAIN_DETAIL_PARAM,
   },
+  heavy: TERRAIN_HEAVY,
   summary: (p) => `${SHAPES[p.shape as string] ?? 'Shape'} · size ${p.shapeSize}`,
   render(ctx) {
     const p = ctx.params;

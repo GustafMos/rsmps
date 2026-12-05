@@ -1,11 +1,10 @@
 import { defineNode } from '../../define';
-import { TERRAIN_OUTPUTS } from '../../lib/terrain';
+import { TERRAIN_OUTPUTS, terrainSeamlessWarning } from '../../lib/terrain';
 import { GLACIER_MASKS, glacierTerrain, natureMask, naturePreview, stepsFor } from '../../lib/terrain-nature';
 import { SEAMLESS_PARAM, SEAMLESS_STEP, natureSim } from '../../lib/terrain-nature-node';
 
 /**
  * Glacier: ice builds up above a line, flows downhill and grinds the land into U-shaped valleys with smooth floors.
- * LIVE-HEAVY: an iterative simulation (about 300 GPU passes at Medium, 4 to 9 times that with Seamless edges).
  */
 export default defineNode({
   id: 'terrain-glacier',
@@ -39,6 +38,10 @@ export default defineNode({
     growth: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Ice growth', advanced: true, hint: 'How fast new ice builds up. More makes thicker, longer glaciers.' },
     keepIce: { type: 'bool', default: false, advanced: true, label: 'Keep the ice', hint: 'Off: the land is returned without the ice, so you see the valleys it carved. On: the ice stays on the land as a white-blue bulge.' },
     ...SEAMLESS_PARAM,
+  },
+  heavy: {
+    // No detail setting to raise: its size comes from the terrain wired in.
+    liveWarning: (p) => terrainSeamlessWarning(p),
   },
   summary: (p, wired) => (wired && !wired.has('terrain') ? 'Wire a terrain in to carve glaciers into it' : `Ice above ${Math.round((p.line as number) * 100)}% height · grinding ${p.grind}${p.seamless ? ' · seamless edges' : ''}`),
   render(ctx) {

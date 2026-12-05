@@ -1,5 +1,5 @@
 import { defineNode } from '../../define';
-import { TERRAIN_DETAIL_PARAM, TERRAIN_OUTPUTS, TERRAIN_PREVIEW, blurTerrain, terrainPass, terrainSizeOn, withPreview } from '../../lib/terrain';
+import { TERRAIN_DETAIL_PARAM, TERRAIN_HEAVY, TERRAIN_OUTPUTS, TERRAIN_PREVIEW, blurTerrain, terrainPass, terrainSizeOn, withPreview } from '../../lib/terrain';
 
 /** Picture to Terrain: brightness becomes height, so any picture, painting or height map image becomes land. */
 export default defineNode({
@@ -37,6 +37,7 @@ export default defineNode({
     smooth: { type: 'number', default: 0.2, min: 0, max: 1, step: 0.01, label: 'Smooth', hint: 'Softens the land so the steps and grain of the picture do not show as stairs.' },
     ...TERRAIN_DETAIL_PARAM,
   },
+  heavy: TERRAIN_HEAVY,
   summary: (p, wired) => (wired && !wired.has('picture') ? 'Wire a picture in: bright = high' : `From picture${p.invert ? ' · inverted' : ''}`),
   render(ctx) {
     const p = ctx.params;

@@ -68,6 +68,9 @@ export default defineNode({
     ...LIGHT_PARAMS,
     ...LIGHT_FROM_CAMERA_PARAM,
   },
+  heavy: {
+    best: () => ({ detail: '512' }),
+  },
   summary: (p, wired) => {
     if (wired && !wired.has('terrain')) return 'Wire a terrain in to make the model';
     const d = Number(p.detail);

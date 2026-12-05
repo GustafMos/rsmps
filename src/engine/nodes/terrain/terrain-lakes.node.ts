@@ -1,5 +1,5 @@
 import { defineNode } from '../../define';
-import { TERRAIN_OUTPUTS } from '../../lib/terrain';
+import { TERRAIN_OUTPUTS, terrainSeamlessWarning } from '../../lib/terrain';
 import { LAKE_MASKS, lakesTerrain, natureMask, naturePreview } from '../../lib/terrain-nature';
 import { SEAMLESS_PARAM, SEAMLESS_STEP, natureSim } from '../../lib/terrain-nature-node';
 
@@ -7,7 +7,6 @@ const showSurface = (p: Record<string, unknown>) => p.__advanced === true;
 
 /**
  * Lakes: every hollow fills with water up to the lowest point of its rim.
- * LIVE-HEAVY: about 100 GPU passes of one thread per row (a few milliseconds at Medium), 4 to 9 times that with Seamless edges; at Very high and above it takes noticeably longer.
  */
 export default defineNode({
   id: 'terrain-lakes',
@@ -42,6 +41,10 @@ export default defineNode({
     fill: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Fill amount', hint: '1 = every lake is full to the lowest point of its rim. Lower leaves the lakes part empty.' },
     rounds: { type: 'number', default: 12, min: 4, max: 40, step: 1, integer: true, label: 'Quality', advanced: true, hint: 'How many passes the filling makes over the land. Raise it if a lake looks cut off or tilted; 12 is enough for most land.' },
     ...SEAMLESS_PARAM,
+  },
+  heavy: {
+    // No detail setting to raise: its size comes from the terrain wired in.
+    liveWarning: (p) => terrainSeamlessWarning(p),
   },
   summary: (p, wired) => (wired && !wired.has('terrain') ? 'Wire a terrain in to fill its hollows' : `Lakes · smallest ${p.smallest} · filled ${Math.round((p.fill as number) * 100)}%${p.seamless ? ' · seamless edges' : ''}`),
   render(ctx) {
