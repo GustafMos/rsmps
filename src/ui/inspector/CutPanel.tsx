@@ -15,3 +15,19 @@ export function CutPanel({ id, three }: { id: string; three: boolean }) {
     </div>
   );
 }
+
+/** 3D Boolean: one button that adds a Transform 3D after the result, so it can be moved, turned or spun as one piece. */
+export function MoveResultPanel({ id }: { id: string }) {
+  const { ed } = useApp();
+  return (
+    <div className="rs-insp__sec" data-move-result-panel>
+      <div className="rs-caps">Move the result</div>
+      <div className="rs-insp__actions">
+        <button className="rs-btn" data-move-result title="Adds a Transform 3D node after this one, wired for you." onClick={() => ed.moveResultAsOne(id)}>
+          Move / spin the result as one
+        </button>
+      </div>
+      <p className="rs-insp__hint">Adds a Transform 3D after the cut, so the whole result moves, turns or spins together.</p>
+    </div>
+  );
+}

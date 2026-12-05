@@ -1,0 +1,13 @@
+.rs-ragpick__fig { width: 100%; max-width: 210px; align-self: center; background: var(--bg-1); border: 1px solid var(--line); border-radius: 8px; touch-action: pan-y; cursor: crosshair; user-select: none; }
+.rs-ragpick__floor { stroke: var(--line-strong); stroke-width: 0.012; }
+.rs-ragpick__body { stroke: #8f9bb0; stroke-linecap: round; }
+.rs-ragpick__spot { fill: #cfd6e4; opacity: 0.6; }
+.rs-ragpick__arrow { stroke: #eb4034; stroke-width: 0.03; stroke-linecap: round; }
+.rs-ragpick__head { fill: #eb4034; }
+.rs-ragpick__dot { fill: #eb4034; stroke: #fff; stroke-width: 0.012; }
+.rs-ragpick__grab { fill: transparent; cursor: grab; touch-action: none; }
+.rs-ragpick__tail { fill: #fff; stroke: #eb4034; stroke-width: 0.025; }
+.rs-ragpick__label { text-align: center; font-size: var(--fs-sm, 13px); color: var(--text-dim); }
+.rs-ragpick .rs-objphys__seg { display: flex; border: 1px solid var(--line-strong); border-radius: 6px; overflow: hidden; }
+.rs-ragpick .rs-objphys__seg .rs-btn { flex: 1; border: 0; border-radius: 0; justify-content: center; min-height: 44px; padding: 0 4px; font-size: var(--fs-sm, 13px); }
+.rs-ragpick .rs-objphys__seg .rs-btn.is-on { background: var(--accent); color: #fff; }

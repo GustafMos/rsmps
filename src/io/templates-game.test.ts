@@ -85,6 +85,22 @@ describe('game input', () => {
   });
 });
 
+describe('Ragdoll fall template', () => {
+  const registry = new Registry();
+  registerBuiltins(registry);
+  const t = TEMPLATES.find((x) => x.id === 'ragdoll-fall')!;
+  it('is wired Ragdoll -> 3D Character -> Output with a left shoulder hit at 1 s', () => {
+    const g = templateGraph(t);
+    expect(t.group).toBe('3D');
+    for (const n of g.nodes) expect(registry.get(n.type), n.type).toBeTruthy();
+    expect(validateGraph(g, registry)).toEqual([]);
+    expect(g.edges.some((e) => e.from.node === 'fall' && e.from.port === 'ragdoll' && e.to.node === 'who' && e.to.port === 'ragdoll')).toBe(true);
+    expect(g.edges.some((e) => e.from.node === 'who' && e.to.node === 'out')).toBe(true);
+    const p = g.nodes.find((n) => n.id === 'fall')!.params;
+    expect(p).toMatchObject({ startAt: 1, hitOn: true, hitPart: 'leftShoulder' });
+  });
+});
+
 describe('empty game graph', () => {
   it('is valid, with a Controller and a hint on screen', async () => {
     const { emptyGameGraph } = await import('./templates');

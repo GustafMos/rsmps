@@ -91,6 +91,7 @@ export const SPIN_AROUND_PARAM = {
     { value: 'scene', label: "The scene's axes" },
   ],
   label: 'Spin around',
+  advanced: true,
   group: 'Rotation',
   hint: "Own axes: the object spins about itself however it is tilted, like a tilted record turning on its spindle. Scene's axes: it spins about the upright and level directions of the scene, so a tilted object wobbles round.",
 } as const;

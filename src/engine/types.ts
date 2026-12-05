@@ -15,7 +15,7 @@ import type { WaveParams } from './lib/water';
 /* Sockets and values                                                       */
 /* ----------------------------------------------------------------------- */
 
-export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track';
+export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'ragdoll';
 
 /**
  * A GPU image. RGBA8, sRGB-encoded, PREMULTIPLIED alpha, row 0 = top.
@@ -189,6 +189,39 @@ export interface TrackValue {
   look?: { road: number[]; curbA: number[]; curbB: number[]; line: number[]; startLine: boolean };
   /** Identifies the settings that made this road, so a drawn mesh can be kept between frames. */
   key?: string;
+}
+
+/** The parts of a body a ragdoll can be hit on. "left" and "right" are the CHARACTER's own sides. */
+export type RagdollPart =
+  | 'head' | 'chest' | 'belly' | 'hips'
+  | 'leftShoulder' | 'rightShoulder' | 'leftArm' | 'rightArm' | 'leftHand' | 'rightHand'
+  | 'leftLeg' | 'rightLeg' | 'leftKnee' | 'rightKnee' | 'leftFoot' | 'rightFoot';
+
+/**
+ * What a Ragdoll node tells a 3D Character: when it goes limp and how it is knocked. A character that has one wired is not
+ * influenced at all before `startAt`; from then on a physics ragdoll built from its own bones takes over (lib/ragdoll/).
+ */
+export interface RagdollValue {
+  kind: 'ragdoll';
+  /** Project seconds at which the character goes limp (Infinity = not yet / never). Before it the value has no influence. */
+  startAt: number;
+  /** True when `startAt` was found by the Start now input going above 0 (informational). */
+  startNow: boolean;
+  /**
+   * An optional knock at the start. `dir` is the direction the body part is pushed, in the CHARACTER's own frame:
+   * +x = the character's left side, +y = up, +z = the way the character faces. [0, 0, -1] pushes it backward.
+   * `strength` is the speed change in scene units per second (6 = a hard shove, 20 = a bullet-like knock).
+   */
+  hit: null | { part: RagdollPart; dir: [number, number, number]; strength: number };
+  /** 0 = joints resist and spring back toward the start pose, 1 = fully limp. */
+  floppy: number;
+  /** 'feet' = the floor is where the standing character's feet are (or the wired camera's ground); 'custom' = floorHeight; 'off' = none. */
+  floor: 'feet' | 'custom' | 'off';
+  floorHeight: number;
+  /** Scene units per second squared. */
+  gravity: number;
+  bounce: number;
+  friction: number;
 }
 
 /** A virtual camera for 3D generator nodes. Each 3D object can take its own camera. */
@@ -426,6 +459,7 @@ export interface SocketValueMap {
   face: FaceValue;
   model: ModelValue;
   track: TrackValue;
+  ragdoll: RagdollValue;
 }
 export type Value = SocketValueMap[SocketType];
 
@@ -479,6 +513,8 @@ export type ParamUnit = 'px' | 'norm' | 'deg' | '%' | 's' | 'hz' | 'db' | 'st' |
 
 interface ParamBase {
   label?: string;
+  /** Shown only when the node's Advanced settings box is ticked. Presentation only. */
+  advanced?: boolean;
   /** Collapsible inspector section. */
   group?: string;
   /** Hide the control unless this returns true. */
@@ -1429,6 +1465,8 @@ export interface NodeInstance {
   collapsed?: boolean;
   /** Id of a frame (visual grouping box) this node sits in. */
   frame?: string;
+  /** The node's Advanced settings box is ticked: its advanced settings show in the inspector. Presentation only. */
+  showAdvanced?: boolean;
 }
 
 export interface Edge {

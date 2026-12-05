@@ -259,6 +259,7 @@ class Cleaner {
     if (raw.bypass === true) out.bypass = true;
     if (typeof raw.label === 'string' && raw.label) out.label = raw.label.slice(0, 80);
     if (raw.collapsed === true) out.collapsed = true;
+    if (raw.showAdvanced === true) out.showAdvanced = true;
     if (top && typeof raw.frame === 'string' && safeId(raw.frame)) out.frame = raw.frame;
     if (top) {
       this.report.nodeCount++;

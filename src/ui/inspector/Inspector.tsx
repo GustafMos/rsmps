@@ -30,6 +30,7 @@ import { FontField } from '../components/FontField';
 import { CurveField } from '../components/CurveField';
 import { paletteInputPort } from '../lib/sockets';
 import { visibleParams } from '../lib/layout';
+import { changedAdvanced, hasAdvanced, isAdvancedParam } from '../../engine/lib/advanced';
 import { useApp, useDef, useEd, usePlayer } from '../store/context';
 import { frameGraph } from '../graph/gestures';
 import { bakeSelection } from '../store/bake';
@@ -47,11 +48,13 @@ import { FastCopyPanel } from './FastCopyPanel';
 import { RecorderPanel } from './RecorderPanel';
 import { StopMotionPanel } from './StopMotionPanel';
 import { SdfConvertPanel } from './SdfConvertPanel';
-import { CutPanel } from './CutPanel';
-import { canCutWithShape } from '../../engine/lib/boolean-setup';
+import { CutPanel, MoveResultPanel } from './CutPanel';
+import { canCutWithShape, canMoveResult } from '../../engine/lib/boolean-setup';
 import { canPutInScene, sceneOf } from '../../engine/lib/scene-setup';
 import { canAddCape, capeOf } from '../../engine/lib/cape-setup';
 import { PhysicsPanel } from './PhysicsPanel';
+import { RagdollPanel } from './RagdollPanel';
+import { ragdollOf } from '../../engine/lib/ragdoll/setup';
 import { ObjectPhysics } from './ObjectPhysics';
 import { ObjectAr, RoomLightNote } from './ObjectAr';
 import { ObjectScope } from './ObjectScope';
@@ -307,6 +310,7 @@ function NodePanel({ id }: { id: string }) {
       {node.type === 'stop-motion' && <StopMotionPanel id={id} params={node.params} />}
       {node.type === 'sdf-3d' && <SdfConvertPanel id={id} />}
       {canCutWithShape(node) && <CutPanel id={id} three={node.type === 'object-3d'} />}
+      {canMoveResult(node) && <MoveResultPanel id={id} />}
       {canAddCape(node) && !!ed.registry.get('cape') && (
         <div className="rs-insp__sec" data-cape-panel>
           <div className="rs-caps">Cape</div>
@@ -325,6 +329,16 @@ function NodePanel({ id }: { id: string }) {
           <p className="rs-insp__hint">Draws this model together with other 3D models in one picture, so they hide behind each other. Adds a 3D Scene and wires this model into it.</p>
         </div>
       )}
+      {node.type === 'character-3d' && !!ed.registry.get('ragdoll') && (
+        <div className="rs-insp__sec" data-ragdoll-panel>
+          <div className="rs-caps">Ragdoll</div>
+          <button className="rs-btn" data-make-ragdoll onClick={() => { if (ed.makeRagdoll(id)) frameGraph(app); }}>
+            {ragdollOf(ed.level, id) ? 'Show its Ragdoll' : 'Make it a ragdoll'}
+          </button>
+          <p className="rs-insp__hint">Lets this character go limp and fall at a moment you choose, even a hit by a bullet. Adds a Ragdoll node and wires it in.</p>
+        </div>
+      )}
+      {node.type === 'ragdoll' && <RagdollPanel node={node} />}
       {node.type === 'physics' && <PhysicsPanel node={node} />}
       {def.playable && (
         <div className="rs-insp__sec">
@@ -485,6 +499,8 @@ function ParamGroups({
     const kindMap = hasKind(def) ? KIND_GROUPS[String(node.params.kind ?? 'auto')] : undefined;
     for (const [key, p] of visibleParams(def, node.params, wiredIn)) {
       if (hasKind(def) && key === 'kind') continue; // shown as the picker at the top
+      // advanced settings stay hidden (keeping their values) until the box is ticked; a wired or pinned one is always shown
+      if (!node.showAdvanced && isAdvancedParam(p) && !wired.has(key) && !pinned.includes(key)) continue;
       if (kindMap && p.group && !kindMap.includes(p.group)) continue;
       const name = p.group ?? '';
       let g = out.find((x) => x.name === name);
@@ -494,13 +510,15 @@ function ParamGroups({
     // jsons are skipped by visibleParams; show them last so the user can see their state
     for (const [key, p] of Object.entries(def.params as Record<string, ParamDef>)) {
       if (p.type !== 'json') continue;
+      if (node.type === 'ragdoll' && key === 'hitDir') continue; // the picture on the Ragdoll panel sets it
       try { if (p.visibleIf && !p.visibleIf(node.params)) continue; } catch { /* keep it */ }
+      if (!node.showAdvanced && isAdvancedParam(p) && !wired.has(key) && !pinned.includes(key)) continue;
       let g = out.find((x) => x.name === (p.group ?? ''));
       if (!g) out.push((g = { name: p.group ?? '', items: [] }));
       g.items.push([key, p]);
     }
     return out;
-  }, [def, node.params, wiredIn]);
+  }, [def, node.params, node.showAdvanced, wired, pinned, wiredIn]);
 
   const bundles = useMemo(() => paramBundles(def), [def]);
   // the Motion socket behaves like a bundle for the display: it drives Move and Rotate, and shows "from <node>" on each of them
@@ -508,7 +526,9 @@ function ParamGroups({
     const m = paramMotion(def);
     return m ? { port: m.port, stem: '', label: m.label, members: [...m.pos, ...m.rot] } : null;
   }, [def]);
-  if (!groups.length) return <div className="rs-insp__sec"><p className="rs-insp__hint">This node has no parameters.</p></div>;
+  const advanced = hasAdvanced(def);
+  const changed = advanced ? changedAdvanced(def, node.params).length : 0;
+  if (!groups.length && !advanced) return <div className="rs-insp__sec"><p className="rs-insp__hint">This node has no parameters.</p></div>;
   // A node with a very long inspector (SDF 3D has about a hundred settings) starts with its groups closed, except the shape slots that are switched on.
   const big = groups.reduce((n, g) => n + g.items.length, 0) > 60;
   const autoClosed = (name: string): boolean => {
@@ -547,6 +567,17 @@ function ParamGroups({
             })}
         </div>
       ))}
+      {advanced && (
+        <div className="rs-insp__sec rs-insp__advanced" data-advanced-box={node.id}>
+          <CheckField
+            value={!!node.showAdvanced}
+            onChange={(v) => ed.setNode(node.id, { showAdvanced: v ? true : undefined })}
+            label={changed ? `Advanced settings · ${changed} changed` : 'Advanced settings'}
+            title="Show the rarely needed settings of this node. They keep their values while hidden."
+          />
+          {!node.showAdvanced && <p className="rs-insp__hint">{changed ? 'Some hidden settings are not at their usual value.' : 'More settings for fine control.'}</p>}
+        </div>
+      )}
     </>
   );
 }

@@ -8,7 +8,7 @@ import { wireTypes } from '../lib/wireTypes';
 import { defOf } from '../../engine/group';
 import type { Rect } from './wireRoute';
 
-const KNOWN = new Set(['image', 'mask', 'palette', 'number', 'vector', 'motion', 'color', 'audio', 'midi', 'regions', 'camera', 'material', 'sdf', 'water', 'body', 'face', 'model', 'terrain', 'track']);
+const KNOWN = new Set(['image', 'mask', 'palette', 'number', 'vector', 'motion', 'color', 'audio', 'midi', 'regions', 'camera', 'material', 'sdf', 'water', 'body', 'face', 'model', 'terrain', 'track', 'ragdoll']);
 const sockVar = (t: string) => `var(--sock-${KNOWN.has(t) ? t : 'unknown'})`;
 const mixStyle = (id: string) => ({ ['--wire-mix' as string]: `url(#${id})` });
 

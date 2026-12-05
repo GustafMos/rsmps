@@ -216,7 +216,7 @@ export default defineNode({
       ],
       group: 'Color',
     },
-    filter: {
+    filter: { advanced: true,
       type: 'enum',
       default: 'smooth',
       label: 'Enlarging',
@@ -227,9 +227,9 @@ export default defineNode({
       ],
       group: 'Depth',
     },
-    palette: { type: 'palette', default: [[1, 0.3, 0.2], [0.2, 0.55, 1]], label: 'Level colors', hint: 'Level 1 takes the first color, level 2 the second, and so on, round and round.', group: 'Color', visibleIf: (p) => p.recolor !== 'off' },
-    attached: { type: 'bool', default: true, label: 'Colors attached', hint: 'On: a copy keeps its color as it grows. With Loop on the colors are closed for you, whatever the levels per loop and the palette length (see Close colors). Off: colors belong to the depth on screen, so they flow and always loop.', group: 'Color', visibleIf: (p) => p.recolor !== 'off' || p.hueStep !== 0 },
-    colorLoop: {
+    palette: { advanced: true, type: 'palette', default: [[1, 0.3, 0.2], [0.2, 0.55, 1]], label: 'Level colors', hint: 'Level 1 takes the first color, level 2 the second, and so on, round and round.', group: 'Color', visibleIf: (p) => p.recolor !== 'off' },
+    attached: { advanced: true, type: 'bool', default: true, label: 'Colors attached', hint: 'On: a copy keeps its color as it grows. With Loop on the colors are closed for you, whatever the levels per loop and the palette length (see Close colors). Off: colors belong to the depth on screen, so they flow and always loop.', group: 'Color', visibleIf: (p) => p.recolor !== 'off' || p.hueStep !== 0 },
+    colorLoop: { advanced: true,
       type: 'enum',
       default: 'drift',
       label: 'Close colors',
@@ -242,7 +242,7 @@ export default defineNode({
       group: 'Color',
       visibleIf: (p) => p.attached === true && (p.recolor !== 'off' || p.hueStep !== 0),
     },
-    hueStep: { type: 'number', default: 0, min: -180, max: 180, step: 0.5, unit: 'deg', label: 'Hue step', hint: 'Hue shift per level.', group: 'Color' },
+    hueStep: { advanced: true, type: 'number', default: 0, min: -180, max: 180, step: 0.5, unit: 'deg', label: 'Hue step', hint: 'Hue shift per level.', group: 'Color' },
   },
   summary: (p, _wired, clock) => {
     const z = zoomLoop(p, clock);

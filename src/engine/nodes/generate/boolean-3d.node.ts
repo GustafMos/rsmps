@@ -31,13 +31,14 @@ export default defineNode({
       'Wire a 3D Object\'s Solid into Object (turn Solid on in that object\'s outputs).',
       'Wire the shape to cut with into Cut with / join (its Solid output).',
       'Pick Cut out, Join or Keep overlap. Raise Round the seam to soften where they meet.',
+      'To move, turn or spin the whole result as one piece, press Move / spin the result as one (adds a Transform 3D).',
       'The light and camera of the result are set on this node: wire a Camera into it here, not into the objects.',
     ],
     needs: [
       { input: 'a', hint: 'Wire a 3D Object\'s Solid into Object.' },
       { input: 'b', hint: 'Optional: the shape to cut with or join. Without it the object is just drawn as it is.' },
     ],
-    seeAlso: ['object-3d', 'sdf-scene', 'combine-shapes'],
+    seeAlso: ['object-3d', 'transform-3d', 'twist-3d', 'sdf-scene', 'combine-shapes'],
   },
   inputs: {
     a: { type: 'sdf', required: true, label: 'Object' },
