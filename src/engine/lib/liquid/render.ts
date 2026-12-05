@@ -18,7 +18,7 @@
  */
 import { cameraBasis } from '../gen-camera';
 import { cameraUniforms, FRAME_WGSL, RAY_WGSL } from '../gen-3d';
-import type { CameraValue, ImageValue, NodeGpu, UniformValue } from '../../types';
+import type { CameraValue, ImageValue, NodeGpu, SkyValue, UniformValue } from '../../types';
 
 export type Rgb = [number, number, number];
 
@@ -380,6 +380,16 @@ export interface LiquidDraw {
   skyHorizon: Rgb;
   /** Also make the depth output. */
   wantDepth: boolean;
+  /** Where the liquid stands: added to every particle at draw time (a placement, so moving it never restarts the simulation). */
+  offset?: [number, number, number];
+  /** A wired Sky (a 3D Scene's): the liquid reflects and is lit by it instead of `env` / the plain sky colours. */
+  sky?: SkyValue | null;
+  /**
+   * Draw into a 3D Scene: the liquid is laid OVER `image` (the scene so far), hidden where `depth` (the scene's distance picture, rgba16float,
+   * r = distance, a = 1 on a hit) is nearer. Both are left as they are (the caller recycles them). The result image is the combined picture
+   * and the depth output (always made) is the nearer of the scene and the liquid.
+   */
+  scene?: { image: ImageValue; depth: ImageValue };
 }
 
 /** Render the liquid; returns the image (premultiplied, transparent background) and optionally the depth. */
@@ -392,7 +402,9 @@ export function renderLiquid(gpu: NodeGpu, o: LiquidDraw): { image: ImageValue; 
   const cam = o.camera;
   const basis = cameraBasis(cam);
   const R = o.spacing * 1.05;
-  const base = Math.hypot(basis.position[0] - o.center[0], basis.position[1] - o.center[1], basis.position[2] - o.center[2]);
+  const off = o.offset ?? [0, 0, 0];
+  const center: [number, number, number] = [o.center[0] + off[0], o.center[1] + off[1], o.center[2] + off[2]];
+  const base = Math.hypot(basis.position[0] - center[0], basis.position[1] - center[1], basis.position[2] - center[2]);
   const far = base + 60;
   const thickMul = 1.35;
   // thickness of the liquid a ray crosses ~ the sum of chords * this (the chords overlap about 4 pi R^3 / (3 d^3) times)
@@ -437,9 +449,9 @@ export function renderLiquid(gpu: NodeGpu, o: LiquidDraw): { image: ImageValue; 
   if (n > 0) {
     const padded = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) {
-      padded[i * 4] = o.positions[i * 3];
-      padded[i * 4 + 1] = o.positions[i * 3 + 1];
-      padded[i * 4 + 2] = o.positions[i * 3 + 2];
+      padded[i * 4] = o.positions[i * 3] + off[0];
+      padded[i * 4 + 1] = o.positions[i * 3 + 1] + off[1];
+      padded[i * 4 + 2] = o.positions[i * 3 + 2] + off[2];
     }
     device.queue.writeBuffer(pbuf, 0, padded as BufferSource);
   }
@@ -530,13 +542,27 @@ export function renderLiquid(gpu: NodeGpu, o: LiquidDraw): { image: ImageValue; 
   const look = o.look;
   const envOn = !!o.env;
   const textures: Record<string, ImageValue> = { T: tImg, N: nImg };
-  if (o.env) textures.envTex = o.env;
+  const sky = o.sky ?? null;
+  const sc = o.scene ?? null;
+  if (sky) textures.envTex = { texture: sky.texture } as ImageValue;
+  else if (o.env) textures.envTex = o.env;
+  if (sc) {
+    textures.B = sc.image;
+    textures.S = sc.depth;
+  }
+  const bias = 0.01 + 0.3 * o.spacing;
+  const skyU: Record<string, UniformValue> = sky ? { sStr: sky.strength, sCos: Math.cos(sky.turn), sSin: Math.sin(sky.turn), sMax: Math.max(0, sky.mips - 1) } : {};
   const shadeWgsl = /* wgsl */ `
 ${RAY_WGSL}
 ${FRAME_WGSL}
-fn skyAt(d: vec3f) -> vec3f {
+fn skyAt(d: vec3f, lod: f32) -> vec3f {
   ${
-    envOn
+    sky
+      ? `let r = vec3f(d.x * u.sCos - d.z * u.sSin, d.y, d.z * u.sCos + d.x * u.sSin);
+  let suv = vec2f(atan2(r.x, r.z) / TAU + 0.5, 0.5 - asin(clamp(r.y, -1.0, 1.0)) / PI);
+  let x = max(textureSampleLevel(envTex, smp, suv, min(lod, u.sMax)).rgb * u.sStr, vec3f(0.0));
+  return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), vec3f(0.0), vec3f(1.0));`
+      : envOn
       ? `let uv = vec2f(atan2(d.x, d.z) / TAU + 0.5, 0.5 - asin(clamp(d.y, -1.0, 1.0)) / PI);
   return srgbToLinear(unpremul(textureSampleLevel(envTex, smp, uv, 0.0)).rgb);`
       : `let top = srgbToLinear(u.skyT);
@@ -548,7 +574,7 @@ fn skyAt(d: vec3f) -> vec3f {
   return c;`
   }
 }
-fn fx(uv: vec2f, px: vec2f) -> vec4f {
+fn liquidFx(uv: vec2f, px: vec2f) -> vec4f {
   let tt = textureSampleLevel(T, smp, uv, 0.0);
   let alpha = smoothstep(0.36, 0.56, tt.a);
   if (alpha <= 0.0 || tt.b <= 0.0) { return vec4f(0.0); }
@@ -566,15 +592,15 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let F = 0.04 + 0.96 * pow(1.0 - cosv, 4.0);
   var r = reflect(rd, n);
   r.y = abs(r.y);
-  let refl = skyAt(normalize(r)) * u.reflectK;
+  let refl = skyAt(normalize(r), 0.0) * u.reflectK;
   // colour: thin liquid is the light colour, thick liquid the deep colour; light wraps round the body
   let col0 = srgbToLinear(u.colorA);
   let col1 = srgbToLinear(u.colorB);
   let absorb = 1.0 - exp(-thk * u.density);
   var body = mix(col0, col1, absorb);
   let wrap = clamp(0.55 + 0.45 * dot(n, L), 0.0, 1.0);
-  let sky = skyAt(normalize(vec3f(n.x, abs(n.y) * 0.6 + 0.4, n.z)));
-  body = body * (0.22 + 0.78 * wrap * wrap) + body * sky * 0.22;
+  let skyL = skyAt(normalize(vec3f(n.x, abs(n.y) * 0.6 + 0.4, n.z)), 5.0);
+  body = body * (0.22 + 0.78 * wrap * wrap) + body * skyL * 0.22;
   var c = body * (1.0 - F * u.reflectK * 0.9) + refl * F;
   if (u.glow > 0.5) {
     var heat = mix(vec3f(0.62, 0.04, 0.01), vec3f(1.0, 0.4, 0.04), smoothstep(0.1, 0.75, cosv));
@@ -589,6 +615,19 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   a = clamp(max(a, clamp(sp, 0.0, 1.0)), 0.0, 1.0) * alpha;
   let o = linearToSrgb(clamp(c, vec3f(0.0), vec3f(4.0)));
   return vec4f(clamp(o, vec3f(0.0), vec3f(1.0)) * a, a);
+}
+${
+  sc
+    ? `fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let tt = textureSampleLevel(T, smp, uv, 0.0);
+  let bg = textureLoad(B, vec2i(px), 0);
+  let sd = textureLoad(S, vec2i(px), 0);
+  let t = u.base + tt.r / max(tt.b, 1e-3);
+  var l = liquidFx(uv, px);
+  if (sd.a > 0.5 && t > sd.r + u.bias) { l = vec4f(0.0); }
+  return l + bg * (1.0 - l.a);
+}`
+    : `fn fx(uv: vec2f, px: vec2f) -> vec4f { return liquidFx(uv, px); }`
 }`;
   const image = gpu.pass({
     label: 'liquid-3d shade',
@@ -607,22 +646,26 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       light: o.light,
       skyT: o.skyTop,
       skyH: o.skyHorizon,
+      bias,
+      ...skyU,
     },
     wgsl: shadeWgsl,
   });
   let depth: ImageValue | null = null;
-  if (o.wantDepth) {
+  if (o.wantDepth || sc) {
     depth = gpu.pass({
-      label: 'liquid-3d depth out',
+      label: sc ? 'liquid-3d depth out (scene)' : 'liquid-3d depth out',
       size: out,
-      textures: { T: tImg },
-      uniforms: { ...common },
+      textures: sc ? { T: tImg, S: sc.depth } : { T: tImg },
+      uniforms: { ...common, bias },
       format: 'rgba16float',
       wgsl: /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let tt = textureSampleLevel(T, smp, uv, 0.0);
-  if (smoothstep(0.36, 0.56, tt.a) < 0.5 || tt.b <= 0.0) { return vec4f(0.0); }
+  ${sc ? 'let sd = textureLoad(S, vec2i(px), 0);' : ''}
+  if (smoothstep(0.36, 0.56, tt.a) < 0.5 || tt.b <= 0.0) { return ${sc ? 'sd' : 'vec4f(0.0)'}; }
   let t = u.base + tt.r / max(tt.b, 1e-3);
+  ${sc ? 'if (sd.a > 0.5 && t > sd.r + u.bias) { return sd; }' : ''}
   return vec4f(t, t, t, 1.0);
 }`,
     });
