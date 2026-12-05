@@ -240,7 +240,8 @@ function valueSig(v: Value | Value[] | null, sourceKey: string): string {
   if (v === null) return 'null';
   if (!Array.isArray(v) && (v as { kind?: string }).kind === 'material') return `m:${sourceKey}`;
   // a model with a picture on a part: the picture changes (a video) without the numbers changing, so the producing node's key is the identity
-  if (!Array.isArray(v) && (v as { kind?: string }).kind === 'model' && (v as ModelValue).parts.some((q) => q.material?.maps.colorMap)) return `md:${sourceKey}`;
+  // (likewise a part whose mesh is rewritten every frame, `liveKey`: its numbers are not worth hashing, and the producing node's key changes whenever they do)
+  if (!Array.isArray(v) && (v as { kind?: string }).kind === 'model' && (v as ModelValue).parts.some((q) => q.material?.maps.colorMap || q.mesh.liveKey)) return `md:${sourceKey}`;
   // an SDF scene is plain numbers (resolved per frame) plus at most one picture: the numbers are the identity, the picture is the producing node's key
   if (!Array.isArray(v) && (v as { kind?: string }).kind === 'sdf') {
     const { picture, ...rest } = v as SdfValue;

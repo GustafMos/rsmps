@@ -88,3 +88,19 @@ describe('flag mesh', () => {
     expect(Math.hypot(...l.bounds.max.map((v, i) => v - l.bounds.min[i]))).toBeCloseTo(1.9, 0);
   });
 });
+
+describe('failed inputs', () => {
+  it('a first pull that throws leaves the run able to start over, with the same frames as a clean run', async () => {
+    const { l, sig, run } = setup();
+    const clean = getClothRun(sig, run);
+    await clean.ensure(8, () => flagFrame(l));
+    const want = Array.from(clean.positions(8)!);
+    clearClothRuns();
+    const r = getClothRun(sig, run);
+    let fail = true;
+    await expect(r.ensure(8, (k) => { if (fail) { fail = false; throw new Error('cancelled'); } return flagFrame(l); })).rejects.toThrow('cancelled');
+    expect(r.frames.length).toBe(0);
+    await r.ensure(8, () => flagFrame(l));
+    expect(Array.from(r.positions(8)!)).toEqual(want);
+  });
+});

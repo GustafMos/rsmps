@@ -174,7 +174,7 @@ export default defineNode({
     // the things under the cloth in simulated frame j: this frame's come in as inputs, other frames are asked for at their own time (only when they move)
     const moves = wired && ctx.inputVaries('models');
     const partsAt = async (j: number): Promise<ModelPart[]> => {
-      if (j === frame || !moves) return wires.flatMap((m) => (m && m.kind === 'model' ? m.parts : []));
+      if (j === ctx.time.frame || !moves) return wires.flatMap((m) => (m && m.kind === 'model' ? m.parts : []));
       const at = await Promise.all(wires.map((_, w) => ctx.pull('models', { seconds: j / fps, wire: w })));
       return at.flatMap((m) => (m && m.kind === 'model' ? m.parts : []));
     };

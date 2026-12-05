@@ -7,6 +7,7 @@
  * Memory: positions of every frame are kept as Float32 (3 numbers per particle) up to a byte budget per run; past the budget the
  * run holds its last frame. Runs are shared by signature and the least recently used are dropped.
  */
+import { QUALITY } from './presets';
 import { Cloth } from './solver';
 import type { ClothFrame, ClothSettings } from './types';
 
@@ -14,7 +15,12 @@ import type { ClothFrame, ClothSettings } from './types';
 export const MAX_RUN_FRAMES = 12000;
 /** Bytes of positions kept per run. */
 export const RUN_BYTES = 48 * 1024 * 1024;
+/** The same for the Phone quality (recognised by its step count), which has less memory to spare. */
+export const RUN_BYTES_PHONE = 16 * 1024 * 1024;
+/** Bytes all runs together may reserve (their per-run caps added up); the least recently used runs are dropped past it. */
+export const TOTAL_RUN_BYTES = 96 * 1024 * 1024;
 const MAX_RUNS = 4;
+const runBytes = (s: ClothSettings): number => (s.substeps <= QUALITY.phone.substeps ? RUN_BYTES_PHONE : RUN_BYTES);
 
 export interface ClothRunSetup {
   settings: ClothSettings;
@@ -36,7 +42,12 @@ export class ClothRun {
 
   constructor(private readonly setup: ClothRunSetup) {
     this.cloth = new Cloth(setup.settings);
-    this.maxFrames = Math.max(2, Math.min(MAX_RUN_FRAMES, Math.floor(RUN_BYTES / (this.cloth.count * 12))));
+    this.maxFrames = Math.max(2, Math.min(MAX_RUN_FRAMES, Math.floor(runBytes(setup.settings) / (this.cloth.count * 12))));
+  }
+
+  /** The most memory this run may hold. */
+  get reservedBytes(): number {
+    return this.maxFrames * this.cloth.count * 12;
   }
 
   get frontier(): number {
@@ -54,11 +65,11 @@ export class ClothRun {
     const want = Math.max(0, Math.min(this.maxFrames - 1, Math.floor(frame)));
     const job = this.chain.then(async () => {
       if (!this.started) {
-        this.started = true;
         const f0 = await inputsAt(0);
         this.cloth.reset(typeof this.setup.start === 'function' ? this.setup.start(f0) : this.setup.start, f0.pins ?? null);
         for (let i = 0; i < (this.setup.warmup ?? 0); i++) this.cloth.step(f0);
         this.record();
+        this.started = true; // only once frame 0 exists: a failed or cancelled first pull leaves the run to start over
       }
       while (this.frontier < want) {
         this.cloth.step(await inputsAt(this.frontier + 1));
@@ -92,7 +103,8 @@ export function getClothRun(signature: string, setup: ClothRunSetup): ClothRun {
     r = new ClothRun(setup);
     started++;
     runs.set(signature, r);
-    while (runs.size > MAX_RUNS) {
+    const total = () => { let t = 0; for (const e of runs.values()) t += e.reservedBytes; return t; };
+    while (runs.size > MAX_RUNS || (runs.size > 1 && total() > TOTAL_RUN_BYTES)) {
       let oldest: [string, ClothRun] | null = null;
       for (const e of runs) if (e[1] !== r && (!oldest || e[1].lastUse < oldest[1].lastUse)) oldest = e;
       if (!oldest) break;

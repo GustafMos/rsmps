@@ -144,26 +144,28 @@ export default defineNode({
 
     const fps = Math.max(1, ctx.time.fps);
     const spec: CapeSpec = { width: p.width, length: p.length, fabric: fabricOf(p.fabric), quality: qualityOf(p.quality), fps };
-        const layout = capeLayout(body, spec);
-
     const total = Math.max(1, Math.round(ctx.time.duration * fps));
     const frame = ctx.time.loop ? ((ctx.time.frame % total) + total) % total : ctx.time.frame;
+    // the character of simulated frame j: this render's comes in as the input, others are asked for at their own time (only when it moves)
+    const moves = ctx.inputVaries('character');
+    const bodyAt = async (j: number, fallback: ModelBody): Promise<ModelBody> =>
+      j === ctx.time.frame || !moves ? body : bodyOf(await ctx.pull('character', { seconds: j / fps })) ?? fallback;
+    // the layout comes from frame 0's body, so the pose of later frames cannot restart the run
+    const body0 = await bodyAt(0, body);
+    const layout = capeLayout(body0, spec);
     let first: ModelBody | null = null;
     const sig = clothSignature(layout.settings, JSON.stringify([p.wind, p.windDir, p.gusts]), ctx.inputSignature('character'));
-    const run = getClothRun(sig, { settings: layout.settings, start: () => capeStart(first ?? body, layout), warmup: 50 });
+    const run = getClothRun(sig, { settings: layout.settings, start: () => capeStart(first ?? body0, layout), warmup: 50 });
 
-    // the character of simulated frame j: this frame's comes in as the input, others are asked for at their own time (only when it moves)
-    const moves = ctx.inputVaries('character');
-    let last = body;
+    let last = body0;
     const inputsAt = async (j: number): Promise<ClothFrame> => {
-      let b: ModelBody | null = body;
-      if (j !== frame && moves) b = bodyOf(await ctx.pull('character', { seconds: j / fps })) ?? last;
-      last = b!;
+      const b = j === 0 ? body0 : await bodyAt(j, last);
+      last = b;
       if (j === 0) {
         first = b;
-        run.memo.wind = capeWind(b!, p.wind, p.windDir, p.gusts);
+        run.memo.wind = capeWind(b, p.wind, p.windDir, p.gusts);
       }
-      return { pins: capePins(b!, layout), wind: run.memo.wind as ClothWind, colliders: capeColliders(b!) };
+      return { pins: capePins(b, layout), wind: run.memo.wind as ClothWind, colliders: capeColliders(b) };
     };
     const at = await run.ensure(frame, inputsAt);
     const positions = run.positions(at);
