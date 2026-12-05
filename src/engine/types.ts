@@ -167,6 +167,13 @@ export interface ModelPart {
    * Surface) gives each copy ONE variant, picked at random. No number on any part = the whole model is one object.
    */
   variant?: number;
+  /**
+   * Optional lighter copies of `mesh` (same look, fewer triangles), ordered from the heavier to the lightest: `lod[0]` is about a third
+   * of the triangles, `lod[1]` about a tenth. Same model space, bounds roughly the same, same material and placement. A node that
+   * places many copies (Scatter on Terrain) may draw a far-away copy with one of them and then leaves `lod` off its output parts.
+   * A node that changes `mesh` itself must not carry `lod` over (it would no longer match).
+   */
+  lod?: ParsedModel[];
 }
 
 /** The shape of a posed character's body (see `ModelPart.body`). "Left" and "right" are the character's own. */

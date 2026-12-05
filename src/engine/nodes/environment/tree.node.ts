@@ -4,7 +4,8 @@ import { withPictureColor } from '../../lib/gen-material';
 import { rgba } from '../../lib/gen-common';
 import { renderModelParts } from '../../lib/model-render';
 import { modelPart, modelValue, type ModelPartParams } from '../../lib/model-value';
-import { getTreeGeometry, getTreeMeshes, hash01, kindColors, NO_TWEAKS, STILL_TIME, windClock, windPositions, withPositions, type TreeDetail, type TreeKind, type TreeShape, type TreeTweaks } from '../../lib/environment/tree-gen';
+import { getTreeGeometry, getTreeLods, getTreeMeshes, hash01, kindColors, NO_TWEAKS, STILL_TIME, windClock, windPositions, withPositions, type TreeDetail, type TreeGeometry, type TreeKind, type TreeShape, type TreeTweaks } from '../../lib/environment/tree-gen';
+import type { ParsedModel } from '../../lib/gen-model';
 import type { ModelPart } from '../../types';
 
 /**
@@ -212,6 +213,13 @@ export default defineNode({
       }
       const parts: ModelPart[] = [{ ...modelPart(barkMesh, place, ctx.time), material: barkMat, variant: i }];
       if (leafMesh) parts.push({ ...modelPart(leafMesh, place, ctx.time), material: leafMat, variant: i });
+      if (wantModel) {
+        // lighter versions for a node that plants many copies (Scatter on Terrain); they sway like the full one
+        const lods = getTreeLods(g, m);
+        const swayed = (mesh: ParsedModel, kind: 'bark' | 'leaves', wg: TreeGeometry, key: string): ParsedModel => (p.wind > 0 ? withPositions(mesh, windPositions(mesh.positions, kind, wg, m.scale, height, p.wind, clock), key) : mesh);
+        parts[0].lod = lods.map((l, k) => swayed(l.bark, 'bark', l.wind, `${ctx.path}:${i}:bark:lod${k}`));
+        if (leafMesh && parts[1]) parts[1].lod = lods.map((l, k) => (l.leaves ? swayed(l.leaves, 'leaves', l.wind, `${ctx.path}:${i}:leaves:lod${k}`) : leafMesh!));
+      }
       all.push(...parts);
       if (forPicture) shown.push(...parts);
     }

@@ -267,14 +267,63 @@ export function placementMatrix(pl: Placement, plant: Plant, lean: number): Mat 
   return [A[0] * sc, A[3] * sc, A[6] * sc, 0, A[1] * sc, A[4] * sc, A[7] * sc, 0, A[2] * sc, A[5] * sc, A[8] * sc, 0, t[0], t[1], t[2], 1];
 }
 
-/** The model parts of every placement: the SAME mesh objects as the sources (cheap to keep and to draw), only the matrix differs. */
-export function copiesOf(placements: readonly Placement[], plants: readonly Plant[], lean: number, colorVar: number): ModelPart[] {
+export type DetailMode = 'full' | 'balanced' | 'fast';
+
+/** How the copies are drawn: 0 = the full model, 1 = the lighter version, 2 = the lightest. */
+export type DetailLevel = 0 | 1 | 2;
+
+/** The camera facts that decide how big a copy is on screen: where it is, how it sees, and the height of the picture in pixels. */
+export interface DetailView {
+  projection: 'orthographic' | 'perspective';
+  position: readonly [number, number, number];
+  fov: number;
+  orthoSize: number;
+  pixelsHigh: number;
+}
+
+/** Thresholds per mode: a copy taller than `full` pixels keeps all its detail, taller than `medium` gets the lighter one; and the same by copy count. */
+const DETAIL_RULES: Record<Exclude<DetailMode, 'full'>, { full: number; medium: number; fullCount: number; mediumCount: number }> = {
+  balanced: { full: 120, medium: 35, fullCount: 20, mediumCount: 150 },
+  fast: { full: 250, medium: 70, fullCount: 8, mediumCount: 60 },
+};
+
+/**
+ * Which version every copy is drawn with. With a camera that can be measured (perspective or orthographic) it goes by how tall the copy is
+ * in the picture; otherwise by how many copies there are. Deterministic: the same forest and camera give the same answer.
+ */
+export function detailLevels(mode: DetailMode, placements: readonly Placement[], plants: readonly Plant[], view?: DetailView | null): DetailLevel[] {
+  if (mode === 'full') return placements.map(() => 0);
+  const r = DETAIL_RULES[mode] ?? DETAIL_RULES.balanced;
+  if (!view || !(view.pixelsHigh > 0)) {
+    const level: DetailLevel = placements.length <= r.fullCount ? 0 : placements.length <= r.mediumCount ? 1 : 2;
+    return placements.map(() => level);
+  }
+  return placements.map((pl) => {
+    const h = plants[pl.plant].height * pl.scale;
+    let px: number;
+    if (view.projection === 'orthographic') px = (h / Math.max(1e-6, view.orthoSize)) * view.pixelsHigh;
+    else {
+      const d = Math.hypot(pl.x - view.position[0], pl.y - view.position[1], pl.z - view.position[2]);
+      px = (h / Math.max(1e-6, 2 * d * Math.tan((Math.min(179, Math.max(1, view.fov)) * Math.PI) / 360))) * view.pixelsHigh;
+    }
+    return px > r.full ? 0 : px > r.medium ? 1 : 2;
+  });
+}
+
+/**
+ * The model parts of every placement: the SAME mesh objects as the sources (cheap to keep and to draw), only the matrix differs.
+ * `levels` (see `detailLevels`) picks a lighter `lod` mesh of a part that has one; copies with the same version share the mesh, so
+ * drawing still groups them. The output parts carry no `lod`.
+ */
+export function copiesOf(placements: readonly Placement[], plants: readonly Plant[], lean: number, colorVar: number, levels?: readonly DetailLevel[]): ModelPart[] {
   const out: ModelPart[] = [];
-  for (const pl of placements) {
+  placements.forEach((pl, n) => {
     const plant = plants[pl.plant];
     const M = placementMatrix(pl, plant, lean);
+    const level = levels?.[n] ?? 0;
     for (const q of plant.parts) {
-      const part: ModelPart = { mesh: q.mesh, matrix: mulMat(M, q.matrix) };
+      const mesh = level > 0 && q.lod?.length ? q.lod[Math.min(level, q.lod.length) - 1] : q.mesh;
+      const part: ModelPart = { mesh, matrix: mulMat(M, q.matrix) };
       if (q.material !== undefined) part.material = q.material;
       if (q.shading) part.shading = q.shading;
       let tint = q.tint;
@@ -285,7 +334,7 @@ export function copiesOf(placements: readonly Placement[], plants: readonly Plan
       if (tint) part.tint = tint;
       out.push(part);
     }
-  }
+  });
   return out;
 }
 
