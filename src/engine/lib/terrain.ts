@@ -69,14 +69,14 @@ export const TERRAIN_DETAIL_PARAM = {
     default: '512',
     label: 'Detail',
     group: 'Quality',
-    hint: 'How finely the land is made. More detail gives sharper small rocks and gullies but is slower. On a phone, Low or Medium. Ultra and Huge need a lot of graphics memory and time (Huge: minutes, about 1 GB); a device that cannot hold them makes the largest size it can.',
+    hint: 'How finely the land is made. More detail gives sharper small rocks and gullies but is slower. On a phone, Low or Medium. Ultra (4096) and Huge (8192) need a lot of graphics memory and time (Huge: minutes, about 1 GB); a device that cannot hold them makes the largest size it can.',
     options: [
       { value: '256', label: 'Low' },
       { value: '512', label: 'Medium' },
       { value: '1024', label: 'High' },
       { value: '2048', label: 'Very high' },
-      { value: '4096', label: 'Ultra (4096)' },
-      { value: '8192', label: 'Huge (8192)' },
+      { value: '4096', label: 'Ultra' },
+      { value: '8192', label: 'Huge' },
     ],
   },
 } satisfies ParamSchema;

@@ -38,9 +38,9 @@ export default defineNode({
   inputs: { terrain: { type: 'terrain', required: true, label: 'Terrain' } },
   outputs: {
     ...TERRAIN_OUTPUTS,
-    flow: { type: 'mask', label: 'Flow (where water ran)', visibleIf: showMasks },
-    wear: { type: 'mask', label: 'Wear (soil taken away)', visibleIf: showMasks },
-    deposit: { type: 'mask', label: 'Deposit (soil piled up)', visibleIf: showMasks },
+    flow: { type: 'mask', label: 'Flow', visibleIf: showMasks },
+    wear: { type: 'mask', label: 'Wear', visibleIf: showMasks },
+    deposit: { type: 'mask', label: 'Deposit', visibleIf: showMasks },
   },
   optionalOutputs: ['preview', 'flow', 'wear', 'deposit'],
   previewOutput: 'preview',
