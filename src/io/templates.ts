@@ -785,6 +785,52 @@ export const TEMPLATES: Template[] = [
   }),
 
   make({
+    id: 'things-floating',
+    title: 'Things floating in water',
+    group: '3D',
+    description: 'A box of water with a cube that floats and a ball that sinks. Press play. Select the cube or the ball and open Put in liquid to change what it does.',
+    graph: build(
+      'Things floating in water',
+      [
+        {
+          id: 'liq',
+          type: 'liquid-3d',
+          label: 'Water',
+          params: {
+            look: 'water',
+            start: 'dam',
+            amount: 2,
+            quality: 'phone',
+            floaters: [
+              { shape: 'box', size: [0.7, 0.7, 0.7], pos: [-0.45, 0.9, 0], rot: [0, 30, 0], heavy: 'floats' },
+              { shape: 'sphere', size: [0.3, 1, 1], pos: [0.45, 1.2, 0.1], rot: [0, 0, 0], heavy: 'sinks' },
+            ],
+          },
+        },
+        { id: 'cam', type: 'camera', params: { projection: 'perspective', fov: 38, elevation: 22, distance: 4.8, targetY: -0.15, rig: 'orbit' } },
+        { id: 'bg', type: 'solid', params: { color: [0.82, 0.88, 0.94, 1] }, label: 'Background' },
+        { id: 'cube', type: 'object-3d', label: 'Floating cube', params: { shape: 'cube', objectScale: 0.37, posX: -0.45, posY: 0.9, posZ: 0, rotY: 30, baseColor: [0.95, 0.5, 0.3, 1] } },
+        { id: 'ball', type: 'object-3d', label: 'Sinking ball', params: { shape: 'sphere', objectScale: 0.32, posX: 0.45, posY: 1.2, posZ: 0.1, baseColor: [0.35, 0.6, 0.95, 1] } },
+        { id: 'stack', type: 'stack' },
+        OUT,
+      ],
+      [
+        'cam.camera>liq.camera',
+        'cam.camera>cube.camera',
+        'cam.camera>ball.camera',
+        'liq.motion1>cube.xform@motion',
+        'liq.motion2>ball.xform@motion',
+        'bg>stack.images',
+        'cube>stack.images',
+        'ball>stack.images',
+        'liq>stack.images',
+        'stack>out',
+      ],
+      { width: 960, height: 720, duration: 4, loop: true },
+    ),
+  }),
+
+  make({
     id: 'marker-object',
     title: 'An object standing on a marker',
     group: '3D',

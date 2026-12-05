@@ -5,7 +5,10 @@ import { renderLiquid, LIQUID_LOOKS, type LiquidLook, type Rgb } from '../../lib
 import { CPU_MAX_PARTICLES, canRunLiquidOnGpu, liquidGpuStatus, makeLiquidGpuRun } from '../../lib/liquid/gpu-sim';
 import { getLiquidRun, type LiquidContainer, type LiquidRunLike, type LiquidSpec, type LiquidStart } from '../../lib/liquid/sim';
 import { liquidPart, modelValue } from '../../lib/model-value';
-import type { CameraValue } from '../../types';
+import { collidersFromModels, shiftColliders, MAX_FLOATERS, normalizeFloaters, BODY_V4 } from '../../lib/liquid/colliders';
+import { prepareFeed } from '../../lib/liquid/feed';
+import { eulerFromQuat } from '../../lib/physics/rotation';
+import type { CameraValue, ModelValue, MotionValue, OutputDef } from '../../types';
 
 /**
  * Liquid 3D: a small 3D particle liquid (water, honey, slime, lava, milk) that pours, splashes and settles, drawn as one smooth surface.
@@ -32,6 +35,11 @@ type Quality = keyof typeof COUNT;
 const isCustom = (p: Record<string, unknown>) => p.look === 'custom';
 const isBox = (p: Record<string, unknown>) => p.container === 'box';
 const isBlobOrPour = (p: Record<string, unknown>) => p.start !== 'dam';
+const floaterCount = (p: Record<string, unknown>): number => normalizeFloaters(p.floaters).length;
+/** The Motion output of floater `i` (1-based): it moves the object that floats or sinks. */
+export const floaterPort = (i: number): string => `motion${i}`;
+const motionOutputs: Record<string, OutputDef> = {};
+for (let i = 1; i <= MAX_FLOATERS; i++) motionOutputs[floaterPort(i)] = { type: 'motion', label: `Thing ${i}`, visibleIf: (p) => floaterCount(p) >= i };
 const rgb3 = (c: unknown): Rgb => [(c as number[])[0], (c as number[])[1], (c as number[])[2]];
 
 export default defineNode({
@@ -48,17 +56,19 @@ export default defineNode({
       'Amount is how much liquid there is. Container sets what holds it: a box (with a width and depth), just the open floor, or nothing. Quality sets how many particles it uses: Phone-friendly is light enough to play in real time, Very high and Ultra are very smooth. Calculate on chooses the graphics card (fast, the default) or the processor (slower, works everywhere).',
       'To see it from another angle, wire a Camera into Camera. To layer it with 3D Objects or a Water Surface, put them in a Stack and give them the same Camera. Wire a 360 sky picture into Sky picture to change what it reflects.',
       'To pour it into a real scene with a floor, trees, a sky and other objects, press Put in a 3D Scene. It adds a 3D Scene and wires the liquid in. The scene draws it with its own Camera, Sky and light, hides it behind things in front of it and lets it hide things behind it. Use Position X, Y and Z (Place in a scene) to move it: the box of the liquid goes where you put it. To make a bowl or pool, put a 3D Object or terrain in the same scene and move the liquid to sit above it.',
+      'To make a 3D Object float or sink in it: select the object and, under Put in liquid, choose Floats or Sinks. Choose Liquid flows around it to make the liquid go around an object that stays where it is (or that you move yourself): that wires the object\'s 3D Model into Things in the liquid. A posed 3D Character works too. At most 32 boxes and 32 capsules are used; any more parts are left out.',
       'A liquid cannot loop: with Loop on it starts again from the start every loop (just like Physics). Start at delays the pour to a later second.',
     ],
-    seeAlso: ['water-surface', 'physics', 'object-3d', 'fluid-2d'],
+    seeAlso: ['object-3d', 'water-surface', 'physics', 'fluid-2d'],
   },
   keywords: ['liquid', 'fluid', 'water', 'pour', 'splash', 'honey', 'slime', 'lava', 'milk', 'simulation', '3d', 'sph', 'particles', 'drip', 'spill', 'flood', 'dam break', 'goo'],
   inputs: {
     camera: { type: 'camera', label: 'Camera' },
     environment: { type: 'image', label: 'Sky picture (360°)' },
     size: { type: 'image', label: 'Size from' },
+    things: { type: 'model', label: 'Things in the liquid', multi: true, addLabel: '+ add thing' },
   },
-  outputs: { image: { type: 'image', label: 'Image' }, depth: { type: 'image', label: 'Depth' }, model: { type: 'model', label: '3D Model' } },
+  outputs: { image: { type: 'image', label: 'Image' }, depth: { type: 'image', label: 'Depth' }, model: { type: 'model', label: '3D Model' }, ...motionOutputs },
   optionalOutputs: ['depth', 'model'],
   defaultPins: ['look', 'start'],
   params: {
@@ -133,18 +143,22 @@ export default defineNode({
     thickness: { advanced: true, type: 'number', default: 0.2, min: 0, max: 1, step: 0.01, label: 'Thickness', group: 'Custom look', hint: 'How thick and syrupy it is. 0 is thin like water, 1 is thick like honey.', visibleIf: isCustom },
     glossiness: { advanced: true, type: 'number', default: 0.8, min: 0, max: 1, step: 0.01, label: 'Glossiness', group: 'Custom look', hint: 'How shiny it is: the sky reflection and the little sun glints.', visibleIf: isCustom },
     clarity: { advanced: true, type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Clarity', group: 'Custom look', hint: '1 is clear like water, 0 is solid color like paint.', visibleIf: isCustom },
+    floaters: { type: 'json', default: [], label: 'Floating things', visibleIf: () => false },
     lightAzimuth: { type: 'number', default: -35, min: -180, max: 180, step: 1, unit: 'deg', label: 'Light azimuth', advanced: true, group: 'Lighting', hint: 'Left to right.' },
     lightElevation: { type: 'number', default: 40, min: -90, max: 90, step: 1, unit: 'deg', label: 'Light height', advanced: true, group: 'Lighting' },
     lightFromCamera: { type: 'bool', default: true, label: 'Light from camera', advanced: true, group: 'Lighting', hint: 'When the wired camera knows the light of the room (the World AR Camera), use it instead of the light above.' },
     ambient: { type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Ambient light', advanced: true, group: 'Lighting', visibleIf: () => false },
   },
-  summary: (p) => {
+  summary: (p, wired) => {
     const q = (COUNT[p.quality as Quality] ? p.quality : 'phone') as Quality;
     const gpu = p.device !== 'cpu' && !liquidGpuStatus.unavailable;
     const count = gpu ? COUNT[q] : Math.min(COUNT[q], CPU_MAX_PARTICLES);
     const k = `${count / 1000}k`;
     const where = p.device === 'cpu' ? 'processor' : liquidGpuStatus.unavailable ? 'processor (graphics card not available)' : 'graphics card';
-    return `${LOOK_NAMES[p.look as Look] ?? 'Water'} · ${k} particles · ${where}`;
+    const fl = normalizeFloaters(p.floaters);
+    const heavy = fl.filter((f) => f.heavy === 'sinks').length;
+    const bits = [fl.length - heavy ? `${fl.length - heavy} floating` : '', heavy ? `${heavy} sinking` : '', wired?.has('things') ? 'things in the way' : ''].filter(Boolean);
+    return `${LOOK_NAMES[p.look as Look] ?? 'Water'} · ${k} particles · ${where}${bits.length ? ` · ${bits.join(', ')}` : ''}`;
   },
   async render(ctx) {
     const p = applyCameraLight(ctx.params as typeof ctx.params & { ambient: number }, ctx.in.camera);
@@ -195,11 +209,35 @@ export default defineNode({
       cohesion: r3(feel.cohesion),
       fps,
     };
+    const floaters = normalizeFloaters(p.floaters);
+    if (floaters.length) spec.floaters = floaters;
+    const thingsWired = ctx.inputSignature('things') !== '';
+    // two Liquid 3D nodes that look the same but have different things wired must not share a run
+    if (thingsWired) spec.feed = ctx.path;
 
     // time: the liquid starts at "Start at"; with Loop on it starts again from there every loop
     const total = Math.max(1, Math.round(ctx.time.duration * fps));
     const frame = ctx.time.loop ? ((ctx.time.frame % total) + total) % total : ctx.time.frame;
     const k = Math.max(0, frame - Math.round((p.startAt as number) * fps));
+    // the solid things wired in: now, and at another frame of the run (asked for at that time)
+    const place: [number, number, number] = [(p.posX as number) || 0, (p.posY as number) || 0, (p.posZ as number) || 0];
+    const currentSet = shiftColliders(collidersFromModels((ctx.in.things as ModelValue[] | undefined) ?? []), place);
+    const wires = ((ctx.in.things as ModelValue[] | undefined) ?? []).length;
+    const startFrame = Math.round((p.startAt as number) * fps);
+    const feedFor = (r: LiquidRunLike) =>
+      thingsWired
+        ? prepareFeed(r, k, {
+            varies: ctx.inputVaries('things'),
+            current: currentSet,
+            currentFrame: k,
+            at: async (f) => {
+              const at = { seconds: (startFrame + f) / fps };
+              const models: (ModelValue | null)[] = [];
+              for (let w = 0; w < wires; w++) models.push((await ctx.pull('things', { ...at, wire: w })) as ModelValue | null);
+              return shiftColliders(collidersFromModels(models), place);
+            },
+          })
+        : Promise.resolve(undefined);
     let run: LiquidRunLike | null = null;
     if (spec.device === 'gpu') {
       try {
@@ -220,7 +258,7 @@ export default defineNode({
     }
     let positions: Float32Array;
     try {
-      positions = await run.get(k);
+      positions = await run.get(k, await feedFor(run));
     } catch (e) {
       if (spec.device !== 'gpu') throw e;
       // the graphics card failed mid-run (for example it was reset): carry on with the processor
@@ -228,11 +266,20 @@ export default defineNode({
       spec.device = 'cpu';
       spec.count = Math.min(spec.count, CPU_MAX_PARTICLES);
       run = getLiquidRun(spec);
-      positions = await run.get(k);
+      positions = await run.get(k, await feedFor(run));
     }
+    // where each floating thing is now: the Motion wire of the object it belongs to
+    const out: Record<string, unknown> = {};
+    const bodies = floaters.length ? run.bodies(k) : null;
+    floaters.forEach((_, i) => {
+      const o = i * BODY_V4 * 4;
+      const b = bodies && bodies.length > o + 7 ? bodies : null;
+      out[floaterPort(i + 1)] = b
+        ? ({ kind: 'motion', pos: [r3(b[o] + place[0]), r3(b[o + 1] + place[1]), r3(b[o + 2] + place[2])], rot: eulerFromQuat([b[o + 4], b[o + 5], b[o + 6], b[o + 7]]).map(r3), ...(ctx.in.camera ? { camera: ctx.in.camera } : {}) } as MotionValue)
+        : null;
+    });
 
     const cam: CameraValue = ctx.in.camera ?? simpleCamera({ ortho: false, fovDeg: 30, frameSize: 0.6, x: 0.5, y: 0.5, width: size.width, height: size.height });
-    const place: [number, number, number] = [p.posX as number, p.posY as number, p.posZ as number];
     const az = ((p.lightAzimuth as number) * Math.PI) / 180;
     const el = ((p.lightElevation as number) * Math.PI) / 180;
     const { image, depth } = renderLiquid(ctx.gpu, {
@@ -255,6 +302,6 @@ export default defineNode({
       const d = spec.container === 'box' ? spec.boxD / 2 : 2;
       model = modelValue([liquidPart({ positions, spacing: run.spacing, look, box: { min: [-w, spec.floor, -d], max: [w, spec.floor + 1.5, d] } }, place)]);
     }
-    return { image, depth, model } as never;
+    return { image, depth, model, ...out } as never;
   },
 });
