@@ -131,3 +131,66 @@ describe('Walker node', () => {
     expect((out.motion as MotionValue).pos).toEqual([0, 0, 0]);
   });
 });
+
+describe('Walker on Place the land', () => {
+  async function rampTerrain(): Promise<TerrainValue> {
+    const t = await H();
+    const size = 256;
+    const img = t.gpu.pass({ label: 'land ramp', size: { width: size, height: size, unit: 1 }, format: 'rgba16float', wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return vec4f(1.0 - uv.y, 0.0, 0.0, 0.0); }' });
+    t.gpu.retain(img.texture);
+    return { kind: 'terrain', texture: img.texture, size };
+  }
+  const defaults = Object.fromEntries(Object.entries(walker.params).map(([k, d]) => [k, (d as { default: unknown }).default]));
+  /** The Walker's feet height at (x, z) when it starts there on the given wire (one frame, no walking). */
+  async function feet(land: TerrainValue, x: number, z: number, sig: string): Promise<number> {
+    const t = await H();
+    const out = (await (walker.render as never as (c: unknown) => Promise<{ motion: MotionValue }>)({
+      params: { ...defaults, startX: x, startZ: z },
+      in: { terrain: land },
+      gpu: t.gpu,
+      inputSignature: () => sig,
+      lastState: () => null,
+      time: { frame: 0, fps: 60, seconds: 0 },
+    })) as { motion: MotionValue };
+    return out.motion.pos[1];
+  }
+  const draw = async (terrain: TerrainValue, params: Record<string, unknown>) => {
+    const t = await H();
+    const out = await t.run('terrain-place', params, { terrain } as never, { project: { width: 32, height: 32 } });
+    return out.terrain as TerrainValue;
+  };
+
+  it('carries the placement, Terrain 3D draws exactly there, and the Walker stands on the drawn height at several points', async () => {
+    const ramp = await rampTerrain();
+    const place = { width: 40, height: 6, moveX: 3, moveY: 1, moveZ: -2 };
+    const land = await draw(ramp, { width: 40, height: 6, moveX: 3, moveY: 1, moveZ: -2 });
+    expect(land.place).toEqual(place);
+    // Terrain 3D given the placed land draws the same picture as one given the plain terrain with the same numbers typed in
+    const t = await H();
+    const a = await t.pixels((await t.run('terrain-3d', { quality: 'draft', ...place }, { terrain: ramp } as never, { project: { width: 48, height: 48 } })).image as never);
+    const b = await t.pixels((await t.run('terrain-3d', { quality: 'draft' }, { terrain: land } as never, { project: { width: 48, height: 48 } })).image as never);
+    expect(Array.from(b.data)).toEqual(Array.from(a.data));
+    for (const [dx, dz] of [[0, 0], [5, 10], [-8, -12], [12, 15]]) {
+      const x = 3 + dx;
+      const z = -2 + dz;
+      const h = 1 - (0.5 - dz / 40); // ramp rises toward +z
+      expect(await feet(land, x, z, 'a')).toBeCloseTo(-1.5 + 1 + Math.min(1.6, Math.max(-0.3, h)) * 6, 1);
+    }
+  });
+  it('follows an edit placed before Terrain 3D (terraces) and a changed Width, with nothing typed into the Walker', async () => {
+    const t = await H();
+    const ramp = await rampTerrain();
+    const steps = (await t.run('terrain-terraces', { steps: 4, sharpness: 1 }, { terrain: ramp } as never, { project: { width: 32, height: 32 } })).terrain as TerrainValue;
+    const land = await draw(steps, { width: 100, height: 10 });
+    const smooth = await draw(ramp, { width: 100, height: 10 });
+    // on a ledge the terraced ground is flat while the plain ramp keeps climbing
+    const a = await feet(land, 0, -20, 'e1');
+    const b = await feet(land, 0, -15, 'e1');
+    expect(Math.abs(a - b)).toBeLessThan(0.05);
+    expect(await feet(smooth, 0, -15, 's1')).toBeGreaterThan((await feet(smooth, 0, -20, 's1')) + 0.4);
+    // a wider land with the same terrain: the same hill is drawn wider, the Walker's ground at the same uv matches
+    const wide = await draw(ramp, { width: 200, height: 10 });
+    expect(await feet(wide, 0, 0, 'w1')).toBeCloseTo(await feet(smooth, 0, 0, 's2'), 1);
+    expect(await feet(wide, 0, 60, 'w1')).toBeCloseTo(await feet(smooth, 0, 30, 's2'), 1);
+  });
+});
