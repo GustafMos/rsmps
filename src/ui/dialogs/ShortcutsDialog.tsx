@@ -14,6 +14,7 @@ const MOUSE: [string, string][] = [
   ['Double-click wire', 'Add reroute (if available)'],
   ['Drag node over a wire', 'Insert it on the wire'],
   ['Viewer: wheel / drag / F / 1', 'Zoom / pan / fit / 100%'],
+  ['Viewer, 3D picture: middle-drag / Alt+drag', 'Orbit view: turn around the scene (Shift: slide, wheel: zoom)'],
   ['Paint mask: [ ] and X', 'Brush size / paint-erase'],
 ];
 

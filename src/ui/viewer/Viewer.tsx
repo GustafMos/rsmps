@@ -9,9 +9,10 @@ import { Icon } from '../components/Icon';
 import { MenuPopup, type MenuItem } from '../components/Menu';
 import { missingCapabilities } from '../lib/requirements';
 import { trackPointer } from '../lib/drag';
+import type { CameraValue } from '../../engine/types';
 import { isTap } from '../graph-touch/pure';
 import { inSdfScene } from '../../engine/sdf-scene-group';
-import { planTap, sdfPictureScene } from '../lib/sdf-view';
+import { planTap, sdfPictureScene, sdfViewFallback } from '../lib/sdf-view';
 import { loadSdfView, pickShapeAt } from './sdfView';
 import { useApp, useEd, usePlayer } from '../store/context';
 import { safetyStore } from '../safety';
@@ -32,6 +33,9 @@ import { GameDriver } from './GameDriver';
 import { useGamePlaying } from '../store/game';
 import { useWalkingId } from '../store/walk';
 import { gizmoTarget } from './gizmoTarget';
+import { orbitStore, setOrbitCam, turnOrbit } from './orbitStore';
+import { isOrbitable, orbitBy, panBy, zoomBy } from './orbitView';
+import { beginOrbitView, keepOrbitView } from './orbitSetup';
 import { FrameControl, useFrameMenuItems } from './FrameControl';
 import { Loupe } from './Loupe';
 import { CompareBar, CompareOverlay, CompareStrip, useCompareMenus } from './CompareUi'; // snapshots + A/B compare
@@ -75,6 +79,11 @@ export function Viewer() {
   const playing = usePlayer((s) => s.playing);
   const errors = usePlayer((s) => s.errors);
   const viewedId = useEd((s) => s.viewedNodeId);
+  // Orbit view: look around a 3D picture without changing the scene's camera (see orbitView.ts)
+  const orbitOn = useSelector(orbitStore, (s) => s.on);
+  const orbitable = useEd((s) => isOrbitable(s.graph, sdfViewFallback(s.graph, s.viewedNodeId, io.registry) ?? s.viewedNodeId, io.registry));
+  const orbitRef = useRef({ on: false, orbitable: false });
+  orbitRef.current = { on: orbitOn, orbitable };
   // the viewed node may be inside a group (its id is then a path: group/inner)
   const viewedNode = useEd((s) => (s.viewedNodeId ? (nodeAtPath(s.graph, s.viewedNodeId) ?? undefined) : undefined));
   const canFull = !!viewedNode && !renderPaused;
@@ -170,6 +179,11 @@ export function Viewer() {
     const el = box.current!;
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
+      // Orbit view: the wheel (and a pinch) moves the camera closer or away; Ctrl + wheel still zooms the picture itself
+      if (orbitRef.current.on && orbitRef.current.orbitable && !e.ctrlKey) {
+        setOrbitCam(zoomBy(orbitStore.get().cam, Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015))));
+        return;
+      }
       zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015)));
     };
     el.addEventListener('wheel', wheel, { passive: false });
@@ -239,10 +253,68 @@ export function Viewer() {
       .catch(() => undefined);
   };
 
+  /** Drag the work camera: `orbit` turns around its target, `pan` slides it. Starts Orbit view first when it is off (the drag then catches up). */
+  const camDrag = (e: { clientX: number; clientY: number; timeStamp: number; pointerId: number; button: number }, mode: 'orbit' | 'pan') => {
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    let base: CameraValue | null = orbitStore.get().on ? orbitStore.get().cam : null;
+    let at = { x: x0, y: y0 };
+    const put = () => {
+      if (!base) return;
+      const dx = at.x - x0;
+      const dy = at.y - y0;
+      setOrbitCam(mode === 'orbit' ? orbitBy(base, -dx * 0.35, dy * 0.35) : panBy(base, dx, dy, Math.max(1, Math.min(iw, ih) * view.current.zoom)));
+    };
+    if (!base) void beginOrbitView(io, ed, iw, ih).then(() => { base = orbitStore.get().cam; put(); });
+    box.current?.classList.add('is-panning');
+    trackPointer(
+      e,
+      (ev) => { at = { x: ev.clientX, y: ev.clientY }; put(); },
+      (ev, cancelled) => {
+        box.current?.classList.remove('is-panning');
+        // a finger that did not move is a tap, as ever
+        if (cancelled || mode !== 'orbit' || e.button !== 0 || e.pointerId === 90001 || !sceneKey || paint || pointsNode || aiMask || modelerEditRef.current) return;
+        if (!isTap(ev.timeStamp - e.timeStamp, Math.hypot(ev.clientX - x0, ev.clientY - y0))) return;
+        const [x, y] = [ev.clientX, ev.clientY];
+        tapTimer.current = window.setTimeout(() => { tapTimer.current = 0; tapAt(x, y); }, 280);
+      },
+    );
+  };
+  const camDragRef = useRef(camDrag);
+  camDragRef.current = camDrag;
+
+  // Middle-drag turns (Shift: slides) a 3D picture, Alt + drag too (laptops): caught before the overlays, which never use these buttons
+  useEffect(() => {
+    const el = box.current!;
+    const down = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse' || !orbitRef.current.orbitable) return;
+      const middle = e.button === 1;
+      if (!middle && !(e.button === 0 && e.altKey)) return;
+      // the middle button always turns (also over a handle); Alt + left leaves the handles to themselves
+      if ((e.target as HTMLElement).closest(middle ? 'button, input, select, textarea, a, .rs-viewer__chip' : 'button, input, select, textarea, a, .rs-viewer__chip, [data-giz]')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (tapTimer.current) { window.clearTimeout(tapTimer.current); tapTimer.current = 0; }
+      camDragRef.current(e, e.shiftKey ? 'pan' : 'orbit');
+    };
+    const noAutoscroll = (e: MouseEvent) => { if (e.button === 1 && orbitRef.current.orbitable) e.preventDefault(); };
+    el.addEventListener('pointerdown', down, true);
+    el.addEventListener('mousedown', noAutoscroll, true);
+    return () => {
+      el.removeEventListener('pointerdown', down, true);
+      el.removeEventListener('mousedown', noAutoscroll, true);
+    };
+  }, []);
+
   const onPointerDown = (e: React.PointerEvent) => {
     if ((e.target as HTMLElement).closest('[data-nodrag]')) return;
     // a second tap in quick succession is the double-tap (Fit): the first one does not pick
     if (tapTimer.current) { window.clearTimeout(tapTimer.current); tapTimer.current = 0; }
+    // Orbit view on: a finger (or pen) drag turns the camera; two fingers (the synthetic pointer of responsive/viewerTouch.ts) slide it
+    if (orbitRef.current.on && orbitRef.current.orbitable && e.button === 0 && (e.pointerId === 90001 || e.pointerType !== 'mouse')) {
+      camDrag(e.nativeEvent, e.pointerId === 90001 ? 'pan' : 'orbit');
+      return;
+    }
     if (e.button === 1 || e.button === 0) {
       const v = view.current;
       const down = { x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId, button: e.button };
@@ -324,6 +396,16 @@ export function Viewer() {
   const sculptNode = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && n.type === 'sculpt-3d' && !n.bypass) : undefined));
   const sculptId = sculptNode && viewedNode && viewedNode.id === sculptNode.id && !paint && !pointsNode && !aiMask && !walkingId && !!imageSize ? sculptNode.id : null;
   const sculptDef = sculptNode ? io.registry.get(sculptNode.type) : undefined;
+  // Orbit view goes off by itself when the picture is not 3D (nothing to look around)
+  useEffect(() => {
+    if (orbitOn && !orbitable) turnOrbit(false);
+  }, [orbitOn, orbitable]);
+  useEffect(() => {
+    if (!orbitOn) return;
+    let seen = true;
+    try { seen = !!localStorage.getItem('rsmps.ui.orbitHint'); if (!seen) localStorage.setItem('rsmps.ui.orbitHint', '1'); } catch { /* storage unavailable */ }
+    if (!seen) ed.toast('Orbit view: hold the middle mouse button and drag to turn around, Shift + middle-drag to slide, wheel to zoom. On a phone: one finger turns, two fingers zoom and slide. The final picture keeps the scene camera.', 'info');
+  }, [orbitOn, ed]);
   const emptyMsg = !hasNodes
     ? 'The graph is empty. Add nodes with Shift+A in the graph below.'
     : !viewedNode
@@ -473,6 +555,31 @@ export function Viewer() {
       <PerfOverlay />
       <ViewerRecordButton />
       <ViewerStopMotionButtons />
+      {orbitable && !walkingId && !gamePlaying && (orbitOn || !!imageSize) && (
+        <div className="rs-orbit rs-viewer__chip" data-nodrag data-on={orbitOn ? 'true' : undefined} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+          {orbitOn ? (
+            <>
+              <span className="rs-orbit__label" title="You are looking around the 3D scene. The final picture and the export still use the scene's own camera.">
+                <Icon name="orbit" size={14} /> <b>Orbit view</b><span className="rs-orbit__long"> – the final picture still uses the scene camera</span>
+              </span>
+              <button className="rs-btn rs-btn--ghost" onClick={() => turnOrbit(false)} title="Leave Orbit view and go back to the scene's own camera">
+                <span className="rs-orbit__long">Back to scene camera</span><span className="rs-orbit__short">Scene camera</span>
+              </button>
+              <button className="rs-btn rs-btn--primary" onClick={() => keepOrbitView(io, ed)} title="Make this view the scene's camera: adds a 3D Camera node (or moves the one that is wired in)">
+                <span className="rs-orbit__long">Use as scene camera</span><span className="rs-orbit__short">Keep this view</span>
+              </button>
+            </>
+          ) : (
+            <button
+              className="rs-btn rs-btn--ghost"
+              onClick={() => void beginOrbitView(io, ed, iw, ih)}
+              title="Orbit view: look around the 3D scene without changing the final camera. Middle-drag to turn, Shift + middle-drag to slide, wheel to zoom. On a phone: one finger turns, two fingers zoom and slide."
+            >
+              <Icon name="orbit" /> Orbit view
+            </button>
+          )}
+        </div>
+      )}
 
       {emptyMsg && (
         <div className="rs-viewer__empty">
@@ -500,7 +607,7 @@ export function Viewer() {
         </div>
       )}
       <Loupe active={loupe > 0 || zHeld} scale={loupe === 1 ? 1 : 2} box={box} stage={stage} />
-      {showHint && !gamePlaying && !modelerEdit && (
+      {showHint && !gamePlaying && !modelerEdit && !orbitOn && (
         <div className="rs-viewer__scaled rs-viewer__chip" role="status" data-nodrag>
           Preview is scaled down to {zoomPct}%: press <span className="rs-kbd">1</span> for actual pixels
           <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={() => { setHintOff(true); try { localStorage.setItem('rsmps.ui.zoomHint', '9'); } catch { /* ignore */ } }} title="Do not show again"><Icon name="close" size={12} /></button>
