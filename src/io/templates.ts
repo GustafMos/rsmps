@@ -533,7 +533,7 @@ export const TEMPLATES: Template[] = [
         { id: 'plate', type: 'object-3d', at: [290, 540], label: 'Table', params: { shape: 'plane', rotX: 0, rotY: 0, rotZ: 0, objectScale: 5, posY: -0.31 } },
         { id: 'sky', type: 'sky', at: [1160, -440], params: { sky: 'studio' } },
         { id: 'cam', type: 'camera', at: [1160, 540], label: 'Camera', params: { rig: 'orbit', elevation: 36, azimuth: 0, distance: 3.7, fov: 40 } },
-        { id: 'scene', type: 'scene-3d', at: [1160, 0], label: 'Donut scene', params: { groundShadow: true, groundHeight: -0.29, groundStrength: 1, groundSoftness: 0.35 } },
+        { id: 'scene', type: 'scene-3d', at: [1160, 0], label: 'Donut scene', params: { shadows: true, shadowSoftness: 0.45, groundShadow: false, lightAzimuth: -125, lightElevation: 40, ambient: 0.1 } },
         { id: 'depth', type: 'depth-convert', at: [1450, 0], label: 'Depth for blur', params: { near: 2.5, far: 7 } },
         { id: 'blur', type: 'lens-blur', at: [1740, 0], label: 'Depth of field', params: { radius: 12, focus: 0.72, range: 0.12, highlightGain: 0, highlightThreshold: 1 } },
         { ...OUT, at: [2030, 0] },

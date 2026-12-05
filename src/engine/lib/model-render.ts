@@ -84,6 +84,12 @@ interface Pipelines {
   white: GPUTexture;
   /** The Sky uniform of "no sky" (everything zero, `q.x` = 0). */
   noSky: GPUBuffer;
+  /** Shadows off: a zero ShadowU, a 1x1 depth map and the comparison sampler (the frame layout always has them). */
+  noShadow: GPUBuffer;
+  dummyDepth: GPUTexture;
+  shadowSampler: GPUSampler;
+  /** Depth-only pipeline of the sun's shadow map. */
+  shadow: GPURenderPipeline;
   nearest: GPUSampler;
   linear: GPUSampler;
 }
@@ -91,6 +97,10 @@ const pipelines = new WeakMap<GPUDevice, Promise<Pipelines>>();
 
 /** Bytes of the Sky uniform: nine vec4 of harmonics, then two vec4. */
 const SKY_BYTES = 176;
+/** Bytes of the ShadowU uniform: five vec4. */
+const SHADOW_BYTES = 80;
+/** Side of the sun's shadow map. */
+const SHADOW_MAP = 2048;
 const MAX_MSAA_BYTES = 700 * 1024 * 1024;
 const MAX_WIRE_TRIANGLES = 300_000;
 
@@ -137,6 +147,37 @@ struct Mat { color: vec4f, info: vec4f };  // info: alphaMode (0 opaque, 1 cutou
 struct SkyU { sh: array<vec4f, 9>, p: vec4f, q: vec4f };
 @group(0) @binding(4) var<uniform> sk: SkyU;
 @group(0) @binding(5) var skyTex: texture_2d<f32>;
+// Real cast shadows (3D Scene "Shadows"): the sun's depth map and the orthographic light camera that made it.
+// pos = light camera position (w = on), right / up / fwd = its axes (w = half size, near, far), p = softness 0..1, map size in texels.
+struct ShadowU { pos: vec4f, right: vec4f, up: vec4f, fwd: vec4f, p: vec4f };
+@group(0) @binding(6) var<uniform> shd: ShadowU;
+@group(0) @binding(7) var shadowTex: texture_depth_2d;
+@group(0) @binding(8) var smpCmp: sampler_comparison;
+// 1 = in the light, 0 = in shadow: a soft (PCF) lookup with a bias that grows with the slope and the blur, so no acne and little peter-panning.
+fn shadowVis(wp: vec3f, n: vec3f, L: vec3f, frag: vec2f) -> f32 {
+  if (shd.pos.w < 0.5) { return 1.0; }
+  let half = shd.right.w; let near = shd.up.w; let far = shd.fwd.w;
+  let size = shd.p.y;
+  let texel = 2.0 * half / size;
+  let ndl = clamp(dot(n, L), 0.0, 1.0);
+  let rt = 1.5 + 14.0 * shd.p.x;
+  let q = wp + n * texel * (1.5 + 2.0 * (1.0 - ndl));
+  let d = q - shd.pos.xyz;
+  let uv = vec2f(dot(d, shd.right.xyz) / half * 0.5 + 0.5, 0.5 - dot(d, shd.up.xyz) / half * 0.5);
+  let range = max(far - near, 1e-5);
+  let tanT = min(sqrt(max(1.0 - ndl * ndl, 0.0)) / max(ndl, 0.15), 3.0);
+  let z = (dot(d, shd.fwd.xyz) - near) / range - texel * (1.0 + rt * tanT) / range;
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0 || z > 1.0) { return 1.0; }
+  let ign = fract(52.9829189 * fract(dot(frag, vec2f(0.06711056, 0.00583715))));
+  var sum = 0.0;
+  for (var k = 0; k < 24; k++) {
+    let fk = f32(k) + 0.5;
+    let r = sqrt(fk / 24.0) * rt / size;
+    let th = fk * 2.399963 + ign * 6.2831853;
+    sum += textureSampleCompareLevel(shadowTex, smpCmp, uv + vec2f(cos(th), sin(th)) * r, z);
+  }
+  return sum / 24.0;
+}
 @group(1) @binding(0) var<uniform> mt: Mat;
 @group(1) @binding(1) var baseTex: texture_2d<f32>;
 
@@ -322,7 +363,9 @@ fn toonLit(diff: f32) -> f32 {
     let H = normalize(L + V);
     var s = pow(max(dot(n, H), 0.0), fr.shade.y) * select(1.0, 0.0, diff <= 0.0);
     if (fr.shade.z > 1.5) { s = step(0.55, s); }
-    let lit = toonLit(diff);
+    let vis = shadowVis(i.wpos, n, L, i.clip.xy);
+    let lit = toonLit(diff) * vis;
+    s = s * vis;
     col = base.rgb * (fr.light.w + (1.0 - fr.light.w) * lit) + vec3f(fr.shade.x * s);
     if (sk.q.x > 0.5) {
       // lit by the wired Sky: soft light from all round + the node's own light as an extra sun + a reflection of the sky, then a filmic tone map
@@ -355,6 +398,9 @@ function getPipelines(device: GPUDevice, gpu: NodeGpu): Promise<Pipelines> {
           { binding: 3, visibility: GPUShaderStage.VERTEX, texture: { sampleType: 'float' } },
           { binding: 4, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
           { binding: 5, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+          { binding: 6, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
+          { binding: 7, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'depth' } },
+          { binding: 8, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'comparison' } },
         ],
       });
       const matLayout = device.createBindGroupLayout({
@@ -391,8 +437,22 @@ function getPipelines(device: GPUDevice, gpu: NodeGpu): Promise<Pipelines> {
       device.queue.writeTexture({ texture: white }, new Uint8Array([255, 255, 255, 255]), { bytesPerRow: 4 }, [1, 1]);
       const noSky = device.createBuffer({ label: 'model-3d no sky', size: SKY_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
       device.queue.writeBuffer(noSky, 0, new Float32Array(SKY_BYTES / 4));
+      const noShadow = device.createBuffer({ label: 'model-3d no shadow', size: SHADOW_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      device.queue.writeBuffer(noShadow, 0, new Float32Array(SHADOW_BYTES / 4));
+      const dummyDepth = gpu.scratchTexture({ width: 1, height: 1, format: 'depth32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT, label: 'model-3d no shadow map' });
+      const shadow = device.createRenderPipeline({
+        label: 'model-3d shadow map',
+        layout: device.createPipelineLayout({ bindGroupLayouts: [frameLayout] }),
+        vertex: { module, entryPoint: 'vs', buffers },
+        primitive: { topology: 'triangle-list', frontFace: 'ccw', cullMode: 'none' },
+        depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'less' },
+      });
       return {
         noSky,
+        noShadow,
+        dummyDepth,
+        shadow,
+        shadowSampler: device.createSampler({ compare: 'less-equal', magFilter: 'linear', minFilter: 'linear' }),
         cull: make('back', false),
         both: make('none', false),
         wire: make('none', true),
@@ -446,7 +506,7 @@ const FS_MATERIAL = /* wgsl */ `
   gMeshT = select(vec3f(0.0), tt / length(tt), length(tt) > 1e-12);
   gMeshB = select(vec3f(0.0), bb / length(bb), length(bb) > 1e-12);
   matSetup(fr.camRight.xyz, fr.camUp.xyz, fr.camFwd.xyz, t0, t1, t2);
-  let s = matShade(base.rgb, n, -V, 1.0, 1.0, pl, nl, i.clip.xy / mb.v[11].zw);
+  let s = matShade(base.rgb, n, -V, 1.0, shadowVis(i.wpos, n, normalize(fr.light.xyz), i.clip.xy), pl, nl, i.clip.xy / mb.v[11].zw);
   let a = clamp(base.a * s.a, 0.0, 1.0);
   return vec4f(clamp(s.rgb, vec3f(0.0), vec3f(1.0)) * a, a);
 }
@@ -981,6 +1041,9 @@ export async function renderModel(
       { binding: 3, resource: gpu.view(deform?.map?.texture ?? pl.white) },
       { binding: 4, resource: { buffer: pl.noSky, size: SKY_BYTES } },
       { binding: 5, resource: gpu.view(pl.white) },
+      { binding: 6, resource: { buffer: pl.noShadow, size: SHADOW_BYTES } },
+      { binding: 7, resource: gpu.view(pl.dummyDepth) },
+      { binding: 8, resource: pl.shadowSampler },
     ],
   });
   const temp: GPUBuffer[] = [frameBuf];
@@ -1139,6 +1202,10 @@ export interface PartsOptions {
   wantDepth?: boolean;
   /** Internal: the light's view for a ground shadow. */
   lightView?: boolean;
+  /** Real cast shadows from the light: every part shadows every part (and itself). */
+  shadows?: boolean;
+  /** Blur of those shadow edges, 0..1. */
+  shadowSoftness?: number;
 }
 
 const DEPTH_FS = /* wgsl */ `
@@ -1336,6 +1403,42 @@ export async function renderModelPartsFull(
     const avg = (sky.sh[0] + sky.sh[1] + sky.sh[2]) / 3 * 0.282095 * 3.5449 * sky.strength;
     skyAmbient = Math.min(0.75, Math.max(0.3, skyToDisplay(avg) * 0.9));
   }
+  // the sun's shadow map: an orthographic camera looking along the light, fitted to the box of all parts
+  const shadowsOn = opts.shadows === true && !lightView && light[1] > -0.999;
+  let shadowCam: CameraValue | null = null;
+  let shadowTex: GPUTexture | null = null;
+  let shadowU: GPUBuffer = pl.noShadow;
+  let shadowRange = { near: 0, far: 1 };
+  if (shadowsOn) {
+    const c0: CameraValue = { kind: 'camera', projection: 'orthographic', fov: 40, orthoSize: 1, position: [centerW[0] + light[0], centerW[1] + light[1], centerW[2] + light[2]], target: centerW as [number, number, number], roll: 0, shift: [0, 0] };
+    const lb = cameraBasis(c0);
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const x of [lo[0], hi[0]]) for (const y of [lo[1], hi[1]]) for (const z of [lo[2], hi[2]]) {
+      const d = [x - centerW[0], y - centerW[1], z - centerW[2]];
+      const dot = (a: number[]) => d[0] * a[0] + d[1] * a[1] + d[2] * a[2];
+      x0 = Math.min(x0, dot(lb.right)); x1 = Math.max(x1, dot(lb.right));
+      y0 = Math.min(y0, dot(lb.up)); y1 = Math.max(y1, dot(lb.up));
+      z0 = Math.min(z0, dot(lb.forward)); z1 = Math.max(z1, dot(lb.forward));
+    }
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    const half = Math.max(x1 - x0, y1 - y0, 1e-3) / 2 * 1.04;
+    // the camera sits one unit on the light side of the nearest point and looks away from the light
+    const eye = centerW.map((c, r) => c + lb.right[r] * cx + lb.up[r] * cy + lb.forward[r] * (z0 - 1)) as [number, number, number];
+    shadowCam = { ...c0, orthoSize: half * 2, position: eye, target: eye.map((e, r) => e + lb.forward[r]) as [number, number, number] };
+    const pad = 0.02 * radiusW + 1e-3;
+    shadowRange = { near: 1 - pad, far: 1 + (z1 - z0) + 0.05 * radiusW + pad };
+    shadowTex = gpu.scratchTexture({ width: SHADOW_MAP, height: SHADOW_MAP, format: 'depth32float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING, label: 'model-3d shadow map' });
+    const sb = cameraBasis(shadowCam);
+    shadowU = gpu.scratch(SHADOW_BYTES, GPUBufferUsage.UNIFORM, 'model-3d shadow');
+    device.queue.writeBuffer(shadowU, 0, new Float32Array([
+      ...eye, 1,
+      ...sb.right, half,
+      ...sb.up, shadowRange.near,
+      ...sb.forward, shadowRange.far,
+      Math.min(1, Math.max(0, opts.shadowSoftness ?? 0.5)), SHADOW_MAP, 0, 0,
+    ]));
+    temp.push(shadowU);
+  }
   const draws = parts.map((q, i) => {
     const g = uploaded[i];
     if (q.mesh.liveKey && g.written !== q.mesh) writeLiveVertices(device, g, q.mesh);
@@ -1360,8 +1463,37 @@ export async function renderModelPartsFull(
         { binding: 3, resource: gpu.view(pl.white) },
         { binding: 4, resource: { buffer: skyBuf, size: SKY_BYTES } },
         { binding: 5, resource: gpu.view(sky ? sky.texture : pl.white) },
+        { binding: 6, resource: { buffer: shadowU, size: SHADOW_BYTES } },
+        { binding: 7, resource: gpu.view(shadowTex ?? pl.dummyDepth) },
+        { binding: 8, resource: pl.shadowSampler },
       ],
     });
+    // the same part seen by the light (its map is not bound: a map cannot be read while it is drawn into)
+    let shadowBind: GPUBindGroup | null = null;
+    if (shadowCam) {
+      const sf = frameArray({
+        modelM: q.matrix, rotM: rotationOf(q.matrix), basis: cameraBasis(shadowCam), cam: shadowCam, W: SHADOW_MAP, H: SHADOW_MAP, near: shadowRange.near, far: shadowRange.far,
+        light, ambient: 0, specular: 0, gloss: 1, celBands: 0, shading: 0, tint: [1, 1, 1, 1], mode: 0, nearest: false, wireColor: [0, 0, 0, 0],
+        deform: new Array(24).fill(0), objc: [centerW[0], centerW[1], centerW[2], 1],
+      });
+      const sbuf = gpu.scratch(sf.byteLength, GPUBufferUsage.UNIFORM, 'model-3d shadow frame');
+      device.queue.writeBuffer(sbuf, 0, sf);
+      temp.push(sbuf);
+      shadowBind = device.createBindGroup({
+        layout: pl.frameLayout,
+        entries: [
+          { binding: 0, resource: { buffer: sbuf, size: sf.byteLength } },
+          { binding: 1, resource: pl.nearest },
+          { binding: 2, resource: pl.linear },
+          { binding: 3, resource: gpu.view(pl.white) },
+          { binding: 4, resource: { buffer: pl.noSky, size: SKY_BYTES } },
+          { binding: 5, resource: gpu.view(pl.white) },
+          { binding: 6, resource: { buffer: pl.noShadow, size: SHADOW_BYTES } },
+          { binding: 7, resource: gpu.view(pl.dummyDepth) },
+          { binding: 8, resource: pl.shadowSampler },
+        ],
+      });
+    }
     const matBinds = q.mesh.materials.map((mat, mi) => {
       const tex = textures[i][mi];
       const ub = gpu.scratch(32, GPUBufferUsage.UNIFORM, 'model-3d scene material');
@@ -1384,12 +1516,26 @@ export async function renderModelPartsFull(
       temp.push(mbuf);
       materialBind = materialRasterGroup(device, mp.layout, q.material, mbuf, pl.linear, (t) => gpu.view(t));
     }
-    return { q, g, frameBind, matBinds, mp, materialBind };
+    return { q, g, frameBind, shadowBind, matBinds, mp, materialBind };
   });
 
   const msaa = gpu.scratchTexture({ width: W, height: H, format: 'rgba8unorm', sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT, label: 'model-3d msaa' });
   const depth = gpu.scratchTexture({ width: W, height: H, format: 'depth24plus', sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT, label: 'model-3d depth' });
   const enc = device.createCommandEncoder({ label: 'model-3d scene' });
+  if (shadowTex) {
+    const sp = enc.beginRenderPass({
+      colorAttachments: [],
+      depthStencilAttachment: { view: gpu.view(shadowTex), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' },
+    });
+    sp.setPipeline(pl.shadow);
+    for (const d of draws) {
+      sp.setBindGroup(0, d.shadowBind!);
+      sp.setVertexBuffer(0, d.g.vertex);
+      sp.setIndexBuffer(d.g.index, 'uint32');
+      for (const grp of d.q.mesh.groups) sp.drawIndexed(grp.count, 1, grp.start);
+    }
+    sp.end();
+  }
   const rp = enc.beginRenderPass({
     colorAttachments: [{ view: gpu.view(msaa), resolveTarget: gpu.view(out.texture), loadOp: 'clear', storeOp: 'discard', clearValue: [0, 0, 0, 0] }],
     depthStencilAttachment: { view: gpu.view(depth), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' },
@@ -1432,6 +1578,7 @@ export async function renderModelPartsFull(
   gpu.releaseScratchTexture(msaa);
   gpu.releaseScratchTexture(depth);
   if (depthTex) gpu.releaseScratchTexture(depthTex);
+  if (shadowTex) gpu.releaseScratchTexture(shadowTex);
   for (const b of temp) gpu.releaseScratch(b);
 
   let image = out;
