@@ -1,5 +1,6 @@
 import { canDrawOnScope, outlinesOf } from '../../engine/lib/scope-setup';
 import type { NodeInstance } from '../../engine/types';
+import type { Registry } from '../../engine/define';
 import { useApp, useEd } from '../store/context';
 import './physics.css';
 
@@ -7,10 +8,12 @@ import './physics.css';
  * "Oscilloscope" section in the inspector of a 3D Object, Shape and Text: one button that wires the object's outlines to a sound, an
  * Oscilloscope and an Audio Out (real wires, one undo step). Like Show in AR it is an action panel, not a setting of the node.
  */
+export const canShowObjectScope = (node: NodeInstance, registry: Registry): boolean => canDrawOnScope(node, registry);
+
 export function ObjectScope({ node }: { node: NodeInstance }) {
   const { ed } = useApp();
   const level = useEd((s) => s.level);
-  if (!canDrawOnScope(node, ed.registry)) return null;
+  if (!canShowObjectScope(node, ed.registry)) return null;
   const have = outlinesOf(level, node.id);
   return (
     <div className="rs-insp__sec rs-objphys" data-object-scope>

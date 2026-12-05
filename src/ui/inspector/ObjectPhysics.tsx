@@ -5,6 +5,7 @@ import { waterNodes, waterOf } from '../../engine/lib/water-setup';
 import { liquidOf } from '../../engine/lib/liquid-setup';
 import type { BodyShape } from '../../engine/lib/physics/types';
 import type { NodeInstance } from '../../engine/types';
+import type { Registry } from '../../engine/define';
 import { NumberField } from '../components/NumberField';
 import { nodeDisplayName } from '../lib/nodeTitle';
 import { useApp, useEd } from '../store/context';
@@ -27,10 +28,12 @@ const SHAPES: { value: BodyShape; label: string }[] = [
  * "Physics" section in the inspector of every node physics can move (the ones with the standard Move / Rotate settings).
  * One choice sets everything up: the Physics node, a body shaped like this object, and ONE wire (see lib/physics/objects.ts).
  */
+export const canShowObjectPhysics = (node: NodeInstance, registry: Registry): boolean => canBePhysical(node, registry);
+
 export function ObjectPhysics({ node }: { node: NodeInstance }) {
   const { ed } = useApp();
   const level = useEd((s) => s.level);
-  if (!canBePhysical(node, ed.registry)) return null;
+  if (!canShowObjectPhysics(node, ed.registry)) return null;
   const have = physicsOf(level, node.id);
   const body = have ? normalizeBodies(have.phys.params.bodies)[have.index] : undefined;
   const inLiquid = !have && liquidOf(level, node.id)?.mode !== undefined && liquidOf(level, node.id)!.mode !== 'around';

@@ -1,0 +1,293 @@
+import type { ComponentType } from 'react';
+import type { AnyNodeDef, NodeInstance } from '../../engine/types';
+import type { Editor } from '../store/editor';
+import type { AppCtx } from '../store/context';
+import { frameGraph } from '../graph/gestures';
+import { SdfConvertPanel } from './SdfConvertPanel';
+import { CutPanel, MoveResultPanel } from './CutPanel';
+import { canCutWithShape, canGiveOwnLoop, canMoveResult } from '../../engine/lib/boolean-setup';
+import { canPutInScene, sceneOf } from '../../engine/lib/scene-setup';
+import { canPlantTrees, scatterOf } from '../../engine/lib/environment/plant-setup';
+import { landColorsOf } from '../../engine/lib/terrain-land-colors-setup';
+import { canAddCape, capeOf } from '../../engine/lib/cape-setup';
+import { canMoveAlongPath, canAddFromPath, followOf, madeFromPath, cameraLooksAt, MOTION_PORT } from '../../engine/lib/path-setup';
+import { ragdollOf } from '../../engine/lib/ragdoll/setup';
+import { animationOf } from '../../engine/lib/anim-setup';
+import { ObjectPhysics, canShowObjectPhysics } from './ObjectPhysics';
+import { ObjectLiquid, canShowObjectLiquid } from './ObjectLiquid';
+import { ObjectAr, canShowObjectAr } from './ObjectAr';
+import { ObjectScope, canShowObjectScope } from './ObjectScope';
+
+/** The pages of a node's inspector. Settings is always there; the others show only when they have something for the node. */
+export type InspectorPage = 'settings' | 'add' | 'physics';
+
+/** What every helper gets: the node it is for and the editor. */
+export interface ActionCtx {
+  node: NodeInstance;
+  def: AnyNodeDef;
+  /** the node id at the shown level */
+  id: string;
+  /** the node id as the viewer and the errors know it (the full path inside a group) */
+  fullId: string;
+  /** the wires going into this node, by input port */
+  wired: ReadonlyMap<string, unknown>;
+  ed: Editor;
+  app: AppCtx;
+}
+
+/** One one-step setup: it adds and wires nodes for the user. A new helper is one more entry in INSPECTOR_ACTIONS. */
+export interface InspectorAction {
+  /** stable; also the data-insp-action attribute of its wrapper */
+  id: string;
+  page: Exclude<InspectorPage, 'settings'>;
+  /** short plain-words heading the helper is grouped under in its page */
+  section: string;
+  /** pure and cheap: should the helper be offered for this node? */
+  applies: (ctx: ActionCtx) => boolean;
+  Panel: ComponentType<ActionCtx>;
+}
+
+/** The headings, in the order they appear in a page. */
+export const SECTION_ORDER = ['Shape', 'Movement', 'Camera and scene', 'Use it for', 'Land', 'Physics', 'Put in liquid'];
+
+const has = (ed: Editor, type: string) => !!ed.registry.get(type);
+
+function Wobble({ id, ed, app }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec">
+      <div className="rs-caps">Edge wobble</div>
+      <button className="rs-btn" onClick={() => { if (ed.addEdgeWobbleSetup(id)) frameGraph(app); }}>Wobble the edges with a sound</button>
+      <p className="rs-insp__hint">Adds an Oscilloscope and wires its Wave into Edge wobble. Then wire a sound into the Oscilloscope and the edge of every copy moves with it.</p>
+    </div>
+  );
+}
+
+function BodyCharacter({ id, ed, app }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-body-pose-setup>
+      <div className="rs-caps">3D character</div>
+      <button className="rs-btn" onClick={() => { if (ed.addBodyCharacterSetup(id)) frameGraph(app); }}>Move a 3D character with this</button>
+      <p className="rs-insp__hint">Adds a 3D Character and wires Body pose into it, so it copies the person on screen.</p>
+    </div>
+  );
+}
+
+function AnimalSetup({ id, ed, app }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-animal-pose-setup>
+      <div className="rs-caps">3D animal</div>
+      <button className="rs-btn" onClick={() => { if (ed.addAnimalSetup(id)) frameGraph(app); }}>Make a 3D animal</button>
+      <p className="rs-insp__hint">Adds a 3D Animal and wires Animal pose into it, so a 3D cat or dog copies the real animal like a puppet.</p>
+    </div>
+  );
+}
+
+function FaceCharacter({ id, ed, app }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-face-capture-setup>
+      <div className="rs-caps">3D character</div>
+      <button className="rs-btn" onClick={() => { if (ed.addFaceCharacterSetup(id)) frameGraph(app); }}>Move a 3D character's face with this</button>
+      <p className="rs-insp__hint">Adds a 3D Character and wires Face into it, so its face and head copy yours. If a character already copies a Body Pose from the same picture, it gets your face too.</p>
+    </div>
+  );
+}
+
+function SwitchFade({ id, ed }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-fade-setup>
+      <div className="rs-caps">Fade between pictures</div>
+      <button className="rs-btn" onClick={() => ed.fadeBetweenSources(id)}>Fade between sources with a fader</button>
+      <p className="rs-insp__hint">Adds a Morph / Transition that fades from the first picture to the second, wires it where this Switch sent its picture, and puts a fader for it on the viewer. This Switch stays, no longer wired to anything.</p>
+    </div>
+  );
+}
+
+function CutAction({ id, node }: ActionCtx) {
+  return <CutPanel id={id} three={node.type === 'object-3d'} />;
+}
+
+function OwnLoop({ id, ed }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-own-loop-panel>
+      <div className="rs-caps">Own loop</div>
+      <button className="rs-btn" data-give-own-loop title="Adds a Repeat node after this one, wired for you." onClick={() => ed.giveOwnLoop(id)}>
+        Give it its own loop
+      </button>
+      <p className="rs-insp__hint">Adds a Repeat after this, so it loops at its own length and speed instead of the project's.</p>
+    </div>
+  );
+}
+
+function Cape({ id, ed, app }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-cape-panel>
+      <div className="rs-caps">Cape</div>
+      <button className="rs-btn" data-add-cape onClick={() => { if (ed.addCape(id)) frameGraph(app); }}>
+        {capeOf(ed.level, id) ? 'Show its cape' : 'Add a cape'}
+      </button>
+      <p className="rs-insp__hint">Puts a cape on this character: it hangs from the shoulders, moves with the body and flutters in the wind. Adds a Cape and wires this character into it.</p>
+    </div>
+  );
+}
+
+function AlongPath({ id, ed, app }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-path-panel>
+      <div className="rs-caps">Path</div>
+      <button className="rs-btn" data-move-along-path onClick={() => { if (ed.moveAlongPath(id)) frameGraph(app); }}>
+        {followOf(ed.level, id) ? 'Show its path' : 'Move along a path'}
+      </button>
+      <p className="rs-insp__hint">Makes this travel round a circle, facing where it goes. Adds a 3D Path and a Follow Path and wires them in; change the shape on the 3D Path.</p>
+    </div>
+  );
+}
+
+function PointCamera({ id, ed, app }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-look-panel>
+      <div className="rs-caps">Camera</div>
+      <button className="rs-btn" data-point-camera onClick={() => { if (ed.pointCameraAt(id)) frameGraph(app); }}>
+        {cameraLooksAt(ed.level, id) ? 'Show its camera' : 'Point the camera at this'}
+      </button>
+      <p className="rs-insp__hint">{ed.level.edges.some((e) => e.to.node === id && e.to.port === MOTION_PORT) ? 'The camera keeps this object in the middle as it moves. Wires what moves it into the camera\'s Look at, and adds a 3D Camera if it has none.' : "This object doesn't move, so the camera just points at where it is now. (Wire a Motion into it first to make the camera follow.)"}</p>
+    </div>
+  );
+}
+
+function UsePath({ id, ed, app }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-use-path>
+      <div className="rs-caps">Use this path</div>
+      <div className="rs-insp__actions">
+        <button className="rs-btn" data-use-path-mask onClick={() => { if (ed.addFromPath(id, 'mask')) frameGraph(app); }}>{madeFromPath(ed.level, id, 'mask') ? 'Show the mask' : 'Make a mask'}</button>
+        <button className="rs-btn" data-use-path-text onClick={() => { if (ed.addFromPath(id, 'text')) frameGraph(app); }}>{madeFromPath(ed.level, id, 'text') ? 'Show the text' : 'Put text on it'}</button>
+        <button className="rs-btn" data-use-path-tube onClick={() => { if (ed.addFromPath(id, 'tube')) frameGraph(app); }}>{madeFromPath(ed.level, id, 'tube') ? 'Show the tube' : 'Make a tube'}</button>
+      </div>
+      <p className="rs-insp__hint">Each button adds the next node and wires your path into it. A mask cuts out the shape you drew; text follows the line; a tube gives it real 3D thickness.</p>
+    </div>
+  );
+}
+
+function PlantTrees({ id, ed, app }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-plant-panel>
+      <div className="rs-caps">Trees</div>
+      <button className="rs-btn" data-plant-trees onClick={() => { if (ed.plantTrees(id)) frameGraph(app); }}>
+        {scatterOf(ed.level, id) ? 'Show its trees' : 'Plant trees'}
+      </button>
+      <p className="rs-insp__hint">Grows a forest on this land. Adds a Tree and a Scatter on Terrain and wires them into 3D Models. Change Amount or Seed on the Scatter.</p>
+    </div>
+  );
+}
+
+function ColorLand({ id, ed, app }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-land-colors-panel>
+      <div className="rs-caps">Colors</div>
+      <button className="rs-btn" data-color-land onClick={() => { if (ed.colorLand(id)) frameGraph(app); }}>
+        {landColorsOf(ed.level, id) ? 'Show its colors' : 'Color the land'}
+      </button>
+      <p className="rs-insp__hint">Paints sand, grass, forest, rock and snow by height and steepness. Adds Land Colors and wires it into Colors from above.</p>
+    </div>
+  );
+}
+
+function InScene({ id, ed, app }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-scene-panel>
+      <div className="rs-caps">3D Scene</div>
+      <button className="rs-btn" data-put-in-scene onClick={() => { if (ed.putInScene(id)) frameGraph(app); }}>
+        {sceneOf(ed.level, id) ? 'Show its 3D Scene' : 'Put in a 3D Scene'}
+      </button>
+      <p className="rs-insp__hint">Draws this model together with other 3D models in one picture, so they hide behind each other. Adds a 3D Scene and wires this model into it.</p>
+    </div>
+  );
+}
+
+function AddAnimation({ id, ed, app }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-animation-panel>
+      <div className="rs-caps">Animation</div>
+      <button className="rs-btn" data-add-animation onClick={() => { if (ed.addAnimation(id)) frameGraph(app); }}>
+        {animationOf(ed.level, id) ? 'Show its Animation' : 'Add an animation'}
+      </button>
+      <p className="rs-insp__hint">Makes this character walk, run, jump, wave or dance with no camera. Adds an Animation node and wires it in.</p>
+    </div>
+  );
+}
+
+function MakeRagdoll({ id, ed, app }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-ragdoll-panel>
+      <div className="rs-caps">Ragdoll</div>
+      <button className="rs-btn" data-make-ragdoll onClick={() => { if (ed.makeRagdoll(id)) frameGraph(app); }}>
+        {ragdollOf(ed.level, id) ? 'Show its Ragdoll' : 'Make it a ragdoll'}
+      </button>
+      <p className="rs-insp__hint">Lets this character go limp and fall at a moment you choose, even a hit by a bullet. Adds a Ragdoll node and wires it in.</p>
+    </div>
+  );
+}
+
+/** Every one-step setup of the inspector. To add one, add an entry here: the tab bar, the count and the page follow. */
+export const INSPECTOR_ACTIONS: InspectorAction[] = [
+  { id: 'cut', page: 'add', section: 'Shape', applies: ({ node }) => canCutWithShape(node), Panel: CutAction },
+  { id: 'move-result', page: 'add', section: 'Shape', applies: ({ node }) => canMoveResult(node), Panel: ({ id }) => <MoveResultPanel id={id} /> },
+  { id: 'sdf-convert', page: 'add', section: 'Shape', applies: ({ node }) => node.type === 'sdf-3d', Panel: ({ id }) => <SdfConvertPanel id={id} /> },
+  { id: 'own-loop', page: 'add', section: 'Movement', applies: ({ ed, node }) => canGiveOwnLoop(ed.registry, node), Panel: OwnLoop },
+  { id: 'along-path', page: 'add', section: 'Movement', applies: ({ ed, node }) => canMoveAlongPath(node) && has(ed, 'follow-path'), Panel: AlongPath },
+  { id: 'animation', page: 'add', section: 'Movement', applies: ({ ed, node }) => node.type === 'character-3d' && has(ed, 'animation'), Panel: AddAnimation },
+  { id: 'ragdoll', page: 'add', section: 'Movement', applies: ({ ed, node }) => node.type === 'character-3d' && has(ed, 'ragdoll'), Panel: MakeRagdoll },
+  { id: 'cape', page: 'add', section: 'Movement', applies: ({ ed, node }) => canAddCape(node) && has(ed, 'cape'), Panel: Cape },
+  { id: 'point-camera', page: 'add', section: 'Camera and scene', applies: ({ ed, node }) => node.type === 'object-3d' && has(ed, 'camera'), Panel: PointCamera },
+  { id: 'object-ar', page: 'add', section: 'Camera and scene', applies: ({ ed, node }) => canShowObjectAr(node, ed.registry), Panel: ({ node }) => <ObjectAr node={node} /> },
+  { id: 'in-scene', page: 'add', section: 'Camera and scene', applies: ({ ed, node }) => canPutInScene(node) && has(ed, 'scene-3d'), Panel: InScene },
+  { id: 'scope', page: 'add', section: 'Camera and scene', applies: ({ ed, node }) => canShowObjectScope(node, ed.registry), Panel: ({ node }) => <ObjectScope node={node} /> },
+  { id: 'body-character', page: 'add', section: 'Use it for', applies: ({ ed, node }) => node.type === 'body-pose' && has(ed, 'character-3d'), Panel: BodyCharacter },
+  { id: 'animal-pose', page: 'add', section: 'Use it for', applies: ({ ed, node }) => node.type === 'animal-pose' && has(ed, 'animal-3d'), Panel: AnimalSetup },
+  { id: 'face-character', page: 'add', section: 'Use it for', applies: ({ ed, node }) => node.type === 'face-capture' && !!ed.registry.get('character-3d')?.inputs.face, Panel: FaceCharacter },
+  { id: 'use-path', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canAddFromPath(node) && has(ed, 'polygon-mask'), Panel: UsePath },
+  { id: 'droste-wobble', page: 'add', section: 'Use it for', applies: ({ node, wired }) => node.type === 'droste' && !wired.has('edge'), Panel: Wobble },
+  { id: 'switch-fade', page: 'add', section: 'Use it for', applies: ({ node }) => node.type === 'switch', Panel: SwitchFade },
+  { id: 'plant-trees', page: 'add', section: 'Land', applies: ({ ed, node }) => canPlantTrees(node) && has(ed, 'scatter-terrain'), Panel: PlantTrees },
+  { id: 'color-land', page: 'add', section: 'Land', applies: ({ ed, node }) => canPlantTrees(node) && has(ed, 'land-colors'), Panel: ColorLand },
+  { id: 'object-physics', page: 'physics', section: 'Physics', applies: ({ ed, node }) => canShowObjectPhysics(node, ed.registry), Panel: ({ node }) => <ObjectPhysics node={node} /> },
+  { id: 'object-liquid', page: 'physics', section: 'Put in liquid', applies: ({ ed, node }) => canShowObjectLiquid(node, ed.registry), Panel: ({ node }) => <ObjectLiquid node={node} /> },
+];
+
+/** The helpers that apply to this node, in list order. */
+export function actionsFor(ctx: ActionCtx): InspectorAction[] {
+  return INSPECTOR_ACTIONS.filter((a) => {
+    try { return a.applies(ctx); } catch { return false; }
+  });
+}
+
+/** The applying helpers of one page, grouped by section heading (SECTION_ORDER first, then any new heading in list order). */
+export function sectionsOf(actions: InspectorAction[], page: InspectorPage): { section: string; actions: InspectorAction[] }[] {
+  const out: { section: string; actions: InspectorAction[] }[] = [];
+  for (const a of actions) {
+    if (a.page !== page) continue;
+    let s = out.find((x) => x.section === a.section);
+    if (!s) out.push((s = { section: a.section, actions: [] }));
+    s.actions.push(a);
+  }
+  const rank = (s: string) => { const i = SECTION_ORDER.indexOf(s); return i < 0 ? SECTION_ORDER.length : i; };
+  return out.map((s, i) => ({ s, i })).sort((a, b) => rank(a.s.section) - rank(b.s.section) || a.i - b.i).map((x) => x.s);
+}
+
+/** One page of helpers: each section heading once, then its helpers. */
+export function ActionsPage({ ctx, actions, page }: { ctx: ActionCtx; actions: InspectorAction[]; page: Exclude<InspectorPage, 'settings'> }) {
+  return (
+    <div className="rs-insp__page" data-insp-page={page}>
+      {sectionsOf(actions, page).map((s) => (
+        <div key={s.section} className="rs-insp__acts" data-insp-section={s.section}>
+          <div className="rs-caps rs-insp__acthead">{s.section}</div>
+          {s.actions.map((a) => (
+            <div key={a.id} className="rs-insp__act" data-insp-action={a.id}>
+              <a.Panel {...ctx} />
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
