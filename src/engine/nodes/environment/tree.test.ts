@@ -109,3 +109,25 @@ it('Height scales the tree', async () => {
   const m = (await run({ height: 12 })).model as ModelValue;
   expect(Math.max(...m.parts.map((q) => q.mesh.bounds.max[1]))).toBeGreaterThan(11);
 });
+
+it("with Wind 0 the tree does not read the clock: it renders once over many frames, with wind every frame", async () => {
+  const { addNode, createGraph } = await import('../../graph');
+  const { RenderTally } = await import('../../testing');
+  const t = await H();
+  const frames = async (params: Record<string, unknown>, port: string) => {
+    let g = createGraph('t');
+    g.project = { ...g.project, ...project };
+    const n = addNode(g, t.registry, 'tree', { x: 0, y: 0 }, params);
+    g = n.graph;
+    const tally = new RenderTally();
+    let value: unknown = null;
+    for (const s of [0, 0.5, 1, 1.5]) {
+      const r = await t.engine.evaluate({ graph: g, node: n.node.id, seconds: s, port });
+      tally.add(r);
+      value = r.value;
+    }
+    return { count: tally.get(n.node.id), value };
+  };
+  expect((await frames({ wind: 0 }, 'model')).count).toBe(1);
+  expect((await frames({ wind: 5 }, 'model')).count).toBe(4);
+});

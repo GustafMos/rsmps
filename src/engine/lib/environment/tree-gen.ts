@@ -739,6 +739,9 @@ export interface WindClock {
   angle(hz: number): number;
 }
 
+/** A clock that is never read (wind 0): lets a node build its clock without touching `ctx.time`. */
+export const STILL_TIME = { seconds: 0, phase: 0, loop: false, duration: 0 };
+
 export function windClock(time: { seconds: number; phase: number; loop: boolean; duration: number }): WindClock {
   return {
     angle: (hz) => {

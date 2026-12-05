@@ -1,3 +1,4 @@
+import { STILL_TIME } from '../../lib/environment/tree-gen';
 import { defineNode } from '../../define';
 import { applyCameraLight, GROUND_PARAMS, LIGHT_FROM_CAMERA_PARAM, LIGHT_PARAMS } from '../../lib/gen-3d';
 import { withPictureColor } from '../../lib/gen-material';
@@ -46,7 +47,7 @@ export default defineNode({
     size: { type: 'image', label: 'Size from' },
   },
   outputs: { image: { type: 'image', label: 'Image' }, model: { type: 'model', label: '3D Model' } },
-  optionalOutputs: ['model'],
+  optionalOutputs: ['image', 'model'],
   defaultPins: ['kind', 'wind'],
   params: {
     kind: {
@@ -133,7 +134,7 @@ export default defineNode({
       autoFit: false, posX: 0, posY: 0, posZ: 0, objectScale: 1, rotX: 0, rotY: 0, rotZ: 0, spinX: 0, spinY: 0, spinZ: 0, shading: 'smooth', colorMode: 'model',
     };
     const wantModel = ctx.wants('model');
-    const clock = windClock({ seconds: ctx.time.seconds, phase: ctx.time.phase, loop: ctx.time.loop, duration: ctx.time.duration });
+    const clock = windClock(p.wind > 0 ? { seconds: ctx.time.seconds, phase: ctx.time.phase, loop: ctx.time.loop, duration: ctx.time.duration } : STILL_TIME); // the clock is read only when there is wind, so a still plant stays cached
     const mat = withPictureColor(null, pic);
     const all: ModelPart[] = [];
     const shown: ModelPart[] = [];
@@ -159,7 +160,7 @@ export default defineNode({
         return { ...q, matrix: m };
       });
     }
-    const image = await renderModelParts(ctx, p, size, ctx.in.camera, picture);
+    const image = !ctx.wants('image') ? null : await renderModelParts(ctx, p, size, ctx.in.camera, picture);
     return { image, model: wantModel ? modelValue(all) : null };
   },
 });
