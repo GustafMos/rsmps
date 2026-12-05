@@ -8,6 +8,11 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 - **Render quality: Proxy or High quality.** The Export dialog has a new **Render quality** choice. **High quality** renders with the best settings of heavy nodes (Liquid 3D, Smoke & Fire 3D, cloth, Lens Blur...) for that render only and lists what it raises; your project is not changed. **Proxy (fast check)** renders at half size inside and still writes the full size. The command line has `--render-quality proxy|high`.
 - **How you'll use this project.** In Project settings pick **Making a file**, **Live (stream, show, VJ)** or **Both**. In a Live project, nodes that will not keep up live show a warning on the node and in the inspector, and Go live lists them.
 
+## [0.74.2] - 2026-12-05
+
+### Fixed
+- **Desktop app: microphone and camera were refused.** The app's own permission check misread its address, so a microphone or camera request was turned down before Windows or macOS was asked. The Microphone node now asks for the microphone and lists your microphones.
+
 ## [0.74.1] - 2026-12-05
 
 ### Added
