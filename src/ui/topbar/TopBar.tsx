@@ -65,6 +65,7 @@ export function TopBar() {
     { sep: true },
     { label: 'Project settings', onClick: () => { ed.select([]); openInspector(); } },
     { label: 'Backups…', onClick: () => ed.openDialog('backups') },
+    { label: 'Settings…', icon: 'gear', onClick: () => ed.openDialog('settings'), shortcut: 'Ctrl+,' },
     { label: 'Reload in safe mode (rendering paused)', onClick: () => reloadInSafeMode(app) },
     { label: 'Palette Studio…', onClick: () => { ed.studioTarget = null; ed.openDialog('palette'); } },
     { label: 'Plugins…', onClick: () => ed.openDialog('plugins') },
@@ -139,6 +140,7 @@ export function TopBar() {
       <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={save} title="Save (Ctrl+S)" aria-label="Save"><Icon name="save" /></button>
       <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={() => { ed.studioTarget = null; ed.openDialog('palette'); }} title="Palette Studio: build palettes from color harmonies or images" aria-label="Palettes"><Icon name="palette" /></button>
       <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={() => ed.openDialog('plugins')} title="Plugins" aria-label="Plugins"><Icon name="puzzle" /></button>
+      <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={() => ed.openDialog('settings')} title="Settings (Ctrl+,)" aria-label="Settings"><Icon name="gear" /></button>
       <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={() => ed.openDialog('shortcuts')} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"><Icon name="help" /></button>
       <div className="rs-top__sep" />
       {!hideSupportLinks() && <a className="rs-btn rs-top__link rs-top__support" href="https://ko-fi.com/ripscorpy" target="_blank" rel="noopener noreferrer" title="Buy me a coffee: it feeds two cats" aria-label="Support"><Icon name="coffee" /><span className="rs-top__label">Support</span></a>}

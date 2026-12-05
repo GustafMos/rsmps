@@ -463,6 +463,9 @@ export interface DeviceApi {
    * programs as a microphone. False when this browser cannot choose an output or the device refuses.
    */
   setAudioOutput(id: string): Promise<boolean>;
+  /** The app's default microphone and camera (Settings page): used by nodes left on "System default" / "Automatic". '' = no default. Optional on implementations without them. */
+  setDefaultMicrophone?(id: string): void;
+  setDefaultCamera?(id: string): void;
   /** True when this browser can play to a chosen output device (desktop Chrome and Edge, the desktop app). */
   canChooseAudioOutput(): boolean;
   /** Returns an unsubscribe function. */

@@ -13,6 +13,7 @@ import { BackupsDialog } from './BackupsDialog';
 import { ThanksDialog } from './ThanksDialog';
 import { AboutDialog } from './AboutDialog';
 import { BlankSheetsDialog } from '../scan/BlankSheetsDialog';
+import { SettingsDialog } from '../settings/SettingsDialog';
 import { ConfirmHost, SaveNodeDialog } from './GroupDialogs';
 
 export function DialogHost() {
@@ -49,6 +50,8 @@ function DialogSwitch() {
       return <AboutDialog />;
     case 'thanks':
       return <ThanksDialog />;
+    case 'settings':
+      return <SettingsDialog />;
     case 'blankSheets':
       return <BlankSheetsDialog />;
     default:

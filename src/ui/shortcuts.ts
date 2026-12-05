@@ -191,6 +191,7 @@ export const COMMANDS: Command[] = [
   { id: 'view.mediaPanel', label: 'Toggle the media panel (open / fold to the side rail)', group: 'View', defaults: ['Alt+M'], run: () => toggleMediaPanel() },
   { id: 'view.mediaSearch', label: 'Focus the media search', group: 'View', defaults: ['Ctrl+Shift+F'], run: () => focusMediaSearch() },
   { id: 'view.shortcuts', label: 'Show the shortcut cheat-sheet', group: 'View', defaults: ['?'], run: (c) => c.app.ed.openDialog('shortcuts') },
+  { id: 'view.settings', label: 'Open the Settings page', group: 'View', defaults: ['Ctrl+,'], run: (c) => c.app.ed.openDialog('settings') },
   { id: 'view.keymap', label: 'Edit keyboard shortcuts', group: 'View', defaults: [], run: (c) => c.app.ed.openDialog('keymap') },
   { id: 'view.palette', label: 'Palette Studio', group: 'View', defaults: [], run: ({ app }) => { app.ed.studioTarget = null; app.ed.openDialog('palette'); } },
 

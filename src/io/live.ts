@@ -817,9 +817,16 @@ export class LiveSources {
     return [...head, ...this.log.lines(now)].join('\n');
   }
 
+  private defaultCamera = '';
+  /** The app-wide camera for camera nodes left on "Automatic" and not asking for a side ('' = automatic). Set by the UI; applies to cameras opened from now on. */
+  setDefaultCamera(id: string): void {
+    this.defaultCamera = id;
+  }
+
   private primaryConstraints(e: Entry, req: Extract<LiveRequest, { kind: 'camera' }>): MediaTrackConstraints {
     const constraints: MediaTrackConstraints = {};
-    if (req.deviceId) constraints.deviceId = { exact: req.deviceId };
+    const device = req.deviceId || (!req.facing ? this.defaultCamera : '');
+    if (device) constraints.deviceId = { exact: device };
     if (req.width) constraints.width = { ideal: req.width };
     if (req.height) constraints.height = { ideal: req.height };
     if (req.facing) constraints.facingMode = req.facing;

@@ -27,6 +27,16 @@ const readPref = (): boolean => {
     return true;
   }
 };
+/** The same choice for the Settings page: whether the start screen shows while a project is blank. Read when the start screen is next shown. */
+export const readStartScreenPref = readPref;
+export function saveStartScreenPref(on: boolean): void {
+  try {
+    if (on) localStorage.removeItem(PREF_KEY);
+    else localStorage.setItem(PREF_KEY, 'off');
+  } catch {
+    /* lasts for this session */
+  }
+}
 
 /** Open a template in a new tab; a project that is still blank is closed afterwards so a fresh start does not leave an empty tab behind. */
 export async function openTemplate(app: ReturnType<typeof useApp>, t: Template): Promise<void> {

@@ -23,6 +23,8 @@ export interface AudioBridge {
   /** Play through this output device ('' = system default). False when the browser cannot or the device refuses. Never throws. */
   setOutputDevice(id: string): Promise<boolean>;
   canChooseOutput(): boolean;
+  /** The microphone that Microphone nodes left on "System default" use ('' = the system default). */
+  setDefaultInput(id: string): void;
   /** The sound mix as a live stream (null until audio runs), for streaming it with the picture. */
   outputStream(): MediaStream | null;
   /** Only the sound wired into Recorder nodes, as a live stream (null until audio runs). */
@@ -121,6 +123,7 @@ export function createAudioBridge(): AudioBridge {
       }
     },
     canChooseOutput: () => guard(false, (e) => e.canChooseOutput()),
+    setDefaultInput: (id) => guard(undefined, (e) => e.setDefaultInput?.(id)),
     outputStream: () => guard(null, (e) => e.outputStream()),
     recordStream: () => guard(null, (e) => e.recordStream()),
     onDevicesChanged: (l) => guard(() => undefined, (e) => e.onDevicesChanged(l)),
