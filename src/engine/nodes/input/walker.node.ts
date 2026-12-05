@@ -86,7 +86,8 @@ export default defineNode({
           size: { width: n, height: n, unit: 1 },
           textures: { src: terrainTex(terr) },
           wgsl: `fn fx(uv: vec2f, px: vec2f) -> vec4f {
-  let t = clamp((textureSampleLevel(src, smp, uv, 0.0).r + 0.3) / 1.9, 0.0, 1.0);
+  let s = textureSampleLevel(src, smp, uv, 0.0);
+  let t = clamp((s.r + s.g + 0.3) / 1.9, 0.0, 1.0);
   let v = floor(t * 65535.0 + 0.5);
   let hi = floor(v / 256.0);
   return vec4f(hi / 255.0, (v - hi * 256.0) / 255.0, 0.0, 1.0);

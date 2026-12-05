@@ -1,5 +1,5 @@
 import { defineNode } from '../../define';
-import { terrainTex } from '../../lib/terrain';
+import { TERRAIN_SPLIT_WGSL, terrainTex } from '../../lib/terrain';
 
 /** Height Mask: white where the land is between two heights (the snowy tops, the valley floors...). */
 export default defineNode({
@@ -35,9 +35,9 @@ export default defineNode({
       size: { width: src.size, height: src.size, unit: 1 },
       textures: { src: terrainTex(src) },
       uniforms: { lo: p.from as number, hi: p.to as number, soft: Math.max(0.0005, p.softness as number) },
-      wgsl: /* wgsl */ `
+      wgsl: /* wgsl */ `${TERRAIN_SPLIT_WGSL}
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
-  let h = textureSampleLevel(src, smpNearest, uv, 0.0).r;
+  let h = th(textureSampleLevel(src, smpNearest, uv, 0.0));
   let m = smoothstep(u.lo - u.soft, u.lo + u.soft, h) * (1.0 - smoothstep(u.hi - u.soft, u.hi + u.soft, h));
   return vec4f(vec3f(m), 1.0);
 }`,

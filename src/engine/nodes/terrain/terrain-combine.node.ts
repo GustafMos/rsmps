@@ -1,5 +1,5 @@
 import { defineNode } from '../../define';
-import { TERRAIN_OUTPUTS, TERRAIN_PREVIEW, resampleTerrain, terrainPass, terrainTex, withPreview } from '../../lib/terrain';
+import { TERRAIN_OUTPUTS, TERRAIN_PREVIEW, resampleTerrain, terrainPass, withPreview } from '../../lib/terrain';
 
 const MODES: Record<string, string> = { add: 'Add on top', max: 'Highest wins', min: 'Lowest wins', blend: 'Blend', subtract: 'Dig out', multiply: 'Multiply' };
 const MODE_ID: Record<string, number> = { add: 0, max: 1, min: 2, blend: 3, subtract: 4, multiply: 5 };
@@ -49,13 +49,14 @@ export default defineNode({
     const terrain = terrainPass(ctx, {
       label: 'terrain-combine',
       size: base.size,
-      textures: { a: terrainTex(base), b: terrainTex(add), m: mask },
+      terrains: { a: base, b: add },
+      textures: { m: mask },
       uniforms: { mode: MODE_ID[p.mode as string] ?? 0, amount: p.amount as number },
       wgsl: /* wgsl */ `
 fn height(uv: vec2f, px: vec2f) -> f32 {
-  let ha = textureSampleLevel(a, smpNearest, uv, 0.0).r;
-  let hb = textureSampleLevel(b, smpNearest, uv, 0.0).r;
-  ${mask ? 'let k = u.amount * textureSampleLevel(m, smp, uv, 0.0).r;' : 'let k = u.amount;'}
+  let ha = th(textureSampleLevel(a, smpNearest, uv, 0.0));
+  let hb = th(textureSampleLevel(b, smpNearest, uv, 0.0));
+  ${mask ? 'let k = u.amount * textureSampleLevel(m, smp, fuv(uv), 0.0).r;' : 'let k = u.amount;'}
   let mode = i32(u.mode);
   var h = ha + hb * k;
   if (mode == 1) { h = mix(ha, max(ha, hb), clamp(k, 0.0, 1.0)); }

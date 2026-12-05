@@ -1,5 +1,5 @@
 import { defineNode } from '../../define';
-import { TERRAIN_OUTPUTS, TERRAIN_PREVIEW, terrainPass, terrainTex, withPreview } from '../../lib/terrain';
+import { TERRAIN_OUTPUTS, TERRAIN_PREVIEW, terrainPass, withPreview } from '../../lib/terrain';
 
 /** Terraces: cuts the slopes into flat steps, like rice terraces or layered rock. */
 export default defineNode({
@@ -32,11 +32,11 @@ export default defineNode({
     const terrain = terrainPass(ctx, {
       label: 'terrain-terraces',
       size: src.size,
-      textures: { src: terrainTex(src) },
+      terrains: { src },
       uniforms: { steps: Math.max(1, p.steps as number), sharp: p.sharpness as number },
       wgsl: /* wgsl */ `
 fn height(uv: vec2f, px: vec2f) -> f32 {
-  let h = textureSampleLevel(src, smpNearest, uv, 0.0).r;
+  let h = th(textureSampleLevel(src, smpNearest, uv, 0.0));
   let x = h * u.steps;
   let f = fract(x);
   // each step: flat ledge, then a wall up to the next one (the wall gets narrower as sharpness grows)

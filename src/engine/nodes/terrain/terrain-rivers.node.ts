@@ -84,7 +84,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     const terrain = depth <= 0 ? src : terrainPass(ctx, {
       label: 'terrain-rivers-carve',
       size: src.size,
-      textures: { src: terrainTex(src), field: { texture: field.texture } },
+      terrains: { src },
+      textures: { field: { texture: field.texture } },
       uniforms: { depth, rad: blur },
       wgsl: /* wgsl */ `
 fn height(uv: vec2f, px: vec2f) -> f32 {
@@ -94,11 +95,11 @@ fn height(uv: vec2f, px: vec2f) -> f32 {
     for (var i = -3; i <= 3; i++) {
       let o = vec2f(f32(i), f32(j)) / 3.0;
       let w = exp(-dot(o, o) * 2.0);
-      sum += w * textureSampleLevel(field, smp, uv + o * u.rad / dim, 0.0).b;
+      sum += w * textureSampleLevel(field, smp, fuv(uv) + o * u.rad / dim, 0.0).b;
       wsum += w;
     }
   }
-  return textureSampleLevel(src, smp, uv, 0.0).r - u.depth * sum / wsum;
+  return th(textureSampleLevel(src, smp, uv, 0.0)) - u.depth * sum / wsum;
 }`,
     });
     const out: Record<string, unknown> = { terrain };

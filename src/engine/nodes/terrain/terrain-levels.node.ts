@@ -1,5 +1,5 @@
 import { defineNode } from '../../define';
-import { TERRAIN_OUTPUTS, TERRAIN_PREVIEW, terrainPass, terrainTex, withPreview } from '../../lib/terrain';
+import { TERRAIN_OUTPUTS, TERRAIN_PREVIEW, terrainPass, withPreview } from '../../lib/terrain';
 
 /** Terrain Levels: taller or flatter land, raised or lowered, with flattened valleys or cut-off peaks. */
 export default defineNode({
@@ -36,11 +36,11 @@ export default defineNode({
     const terrain = terrainPass(ctx, {
       label: 'terrain-levels',
       size: src.size,
-      textures: { src: terrainTex(src) },
+      terrains: { src },
       uniforms: { k: p.heightScale as number, raise: p.raise as number, lo: p.floor as number, hi: p.ceiling as number, inv: p.invert === true },
       wgsl: /* wgsl */ `
 fn height(uv: vec2f, px: vec2f) -> f32 {
-  var h = textureSampleLevel(src, smpNearest, uv, 0.0).r;
+  var h = th(textureSampleLevel(src, smpNearest, uv, 0.0));
   if (u.inv > 0.5) { h = 1.0 - h; }
   // soft clamps so the edge of a filled valley or a cut peak is not a hard crease
   let lo = u.lo; let hi = max(u.hi, u.lo + 0.001);
