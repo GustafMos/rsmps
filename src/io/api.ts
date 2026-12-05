@@ -17,6 +17,8 @@ export type FastCopyFormat = 'h264' | 'hap' | 'hap_q' | 'hap_alpha';
 
 /** The user's media. Implements the engine `Host`, persists files in IndexedDB so a reload keeps them. */
 export interface MediaLibrary extends Host {
+  /** A stored asset as it is held (info, file, image-sequence stills), for packing a game's media. Null when unknown. */
+  assetRecord(assetId: string): { info: AssetInfo; blob: Blob; frames?: Blob[] } | null;
   /** Assets for the media panel. Working assets owned by a scan project are hidden unless `includeHidden`. */
   add(files: File[]): Promise<AssetInfo[]>;
   /**

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#000000" />
+    <title>Game</title>
+    <link rel="icon" href="data:," />
+    <style>
+      @font-face { font-family: 'Pixeloid'; src: url('./fonts/PixeloidSans-Bold.ttf') format('truetype'); font-weight: 700; font-display: block; }
+      :root { color-scheme: dark; }
+      html, body { margin: 0; height: 100%; background: #000; overflow: hidden; overscroll-behavior: none; }
+      body { font: 16px system-ui, sans-serif; color: #fff; -webkit-user-select: none; user-select: none; touch-action: none; }
+      #box { position: fixed; inset: 0; overflow: hidden; }
+      #stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+      #screen { display: block; }
+      #cover { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px; text-align: center; background: #000a; cursor: pointer; }
+      #cover[hidden] { display: none; }
+      #cover h1 { margin: 0; font-size: clamp(26px, 6vw, 48px); text-shadow: 0 2px 12px #000; }
+      #cover p { margin: 0; max-width: 34em; line-height: 1.4; text-shadow: 0 1px 6px #000; }
+      #go { font: inherit; font-size: 22px; font-weight: 700; padding: 16px 36px; border-radius: 14px; border: 3px solid #ffd54a; background: #ffd54a; color: #1b1400; cursor: pointer; }
+      #go[disabled] { opacity: .6; cursor: default; }
+      #help { font-size: 14px; color: #ddd; }
+      #msg { color: #ffb4a8; }
+      #pad { position: fixed; inset: 0; z-index: 5; pointer-events: none; display: none; }
+      body[data-touch="on"][data-playing="on"] #pad { display: block; }
+      #stick { position: absolute; left: calc(18px + env(safe-area-inset-left, 0px)); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); width: 130px; height: 130px; border-radius: 50%; background: #0008; border: 3px solid #ffd54a; pointer-events: auto; touch-action: none; }
+      #thumb { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; background: #ffd54a; pointer-events: none; }
+      #btns { position: absolute; right: calc(14px + env(safe-area-inset-right, 0px)); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 10px; pointer-events: auto; }
+      #btns button { width: 62px; height: 62px; border-radius: 50%; border: 3px solid #ffd54a; background: #0008; color: #fff; font: 800 20px system-ui, sans-serif; touch-action: none; }
+      #btns button.on { background: #ffd54a; color: #1b1400; }
+    </style>
+  </head>
+  <body>
+    <div id="box"><div id="stage"><canvas id="screen"></canvas></div></div>
+    <div id="pad" aria-label="Touch controls">
+      <div id="stick" role="presentation"><div id="thumb"></div></div>
+      <div id="btns"><button type="button" data-b="c" aria-label="Button C">C</button><button type="button" data-b="b" aria-label="Button B">B</button><button type="button" data-b="a" aria-label="Button A">A</button></div>
+    </div>
+    <div id="cover">
+      <h1 id="title">Game</h1>
+      <button id="go" type="button" disabled>Loading…</button>
+      <p id="help">Arrow keys or W A S D to move. Space, Shift and Z are buttons A, B and C. A gamepad works too. F for full screen.</p>
+      <p id="msg" role="alert"></p>
+    </div>
+    <script type="module" src="/src/play/main.ts"></script>
+  </body>
+</html>

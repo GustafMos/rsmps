@@ -8,6 +8,7 @@ import { Gpu, createBrowserDevice } from '../engine/gpu/gpu';
 import { batchCount } from '../engine/graph';
 import { registerBuiltins } from '../engine/nodes';
 import type { Io, CreateIo } from './api';
+import { assetIdsOf } from './asset-ids';
 import { createAudioBridge } from './audio-bridge';
 import { ExporterImpl } from './exporter';
 import { AddonsImpl } from './addons';
@@ -50,19 +51,7 @@ import { installAiMaskAi } from './ai-mask-ai';
 import { installDatamosh } from './datamosh-codec';
 import { installStyleAi } from './style-ai';
 
-/** Every asset id referenced by an `assets` param anywhere in the graph. */
-export function assetIdsOf(graph: import('../engine/types').GraphDoc, registry: Registry): Set<string> {
-  const ids = new Set<string>();
-  for (const n of graph.nodes) {
-    const def = registry.get(n.type);
-    if (!def) continue;
-    for (const [key, p] of Object.entries(def.params)) {
-      const v = n.params[key];
-      if ((p as { type: string }).type === 'assets' && Array.isArray(v)) for (const x of v) if (typeof x === 'string') ids.add(x);
-    }
-  }
-  return ids;
-}
+export { assetIdsOf };
 
 export const createIo: CreateIo = async () => {
   const device = await createBrowserDevice();
