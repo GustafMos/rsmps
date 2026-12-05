@@ -3,7 +3,8 @@ import { bugReportUrl } from '../lib/bugReport';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { OpenProject } from '../../io/api';
-import { NEEDS_TEXT, availableTemplates, isBlankGraph, templateGraph, templateGroups, type Template } from '../../io/templates';
+import type { GraphDoc } from '../../engine/types';
+import { NEEDS_TEXT, availableTemplates, emptyGameGraph, starterGameGraph, isBlankGraph, templateGraph, templateGroups, type Template } from '../../io/templates';
 import { Icon } from '../components/Icon';
 import { Dialog } from '../dialogs/Dialog';
 import { useSelector } from '../store/createStore';
@@ -13,6 +14,7 @@ import { importSharedFile } from '../share/ShareDialogs';
 import { safetyStore } from '../safety';
 import type { IconName } from '../components/Icon';
 import { templateThumb } from './thumbs';
+import { showTab } from '../responsive/shellStore';
 import scanExample1 from '../../../docs/screenshots/scan-example-1.webp';
 import scanExample2 from '../../../docs/screenshots/scan-example-2.webp';
 import './start.css';
@@ -142,11 +144,40 @@ function Actions() {
   return (
     <div className="rs-start__actions">
       <button className="rs-btn rs-btn--primary" onClick={() => void ed.openFileTab()}><Icon name="open" /> Open file…</button>
-      <button className="rs-btn" onClick={() => void ed.newGameTab()}><Icon name="keyboard" /> New game</button>
+      <button className="rs-btn" onClick={() => openFeature('newgame')}><Icon name="keyboard" /> New game</button>
       <button className="rs-btn" onClick={() => void ed.newScanTab()}><Icon name="image" /> New scan</button>
       <button className="rs-btn" onClick={() => ed.openDialog('blankSheets')}><Icon name="file" /> Print blank sheets</button>
       <button className="rs-btn" onClick={() => void importSharedFile(app)}><Icon name="copy" /> Open a shared look…</button>
     </div>
+  );
+}
+
+/** New game: what to start from. Nothing is created until a card is picked. */
+export function NewGameDialog() {
+  const app = useApp();
+  const close = () => openFeature(null);
+  const games = availableTemplates(app.io.registry).filter((t) => t.kind === 'game');
+  const start = (graph: GraphDoc) => {
+    close();
+    void app.ed.newProjectTab(graph, 'game').then(() => showTab('view'));
+  };
+  const cards: { key: string; title: string; desc: string; make: () => GraphDoc }[] = [
+    { key: 'empty', title: 'Empty game', desc: 'Start from nothing. A controller and a short hint on screen; you add the rest.', make: () => emptyGameGraph() },
+    { key: 'car', title: 'Simple car', desc: 'A pink car you drive on an oval road. Collect gems and race 3 laps.', make: () => starterGameGraph() },
+    ...games.map((t) => ({ key: t.id, title: t.title, desc: t.description, make: () => templateGraph(t) })),
+  ];
+  return (
+    <Dialog title="Start a new game" onClose={close} width={620} footer={<button className="rs-btn" onClick={close}>Cancel</button>}>
+      <div className="rs-newgame">
+        {cards.map((c) => (
+          <button key={c.key} className="rs-newgame__card" onClick={() => start(c.make())}>
+            <Icon name="keyboard" size={24} />
+            <span className="rs-newgame__title">{c.title}</span>
+            <span className="rs-newgame__desc">{c.desc}</span>
+          </button>
+        ))}
+      </div>
+    </Dialog>
   );
 }
 
