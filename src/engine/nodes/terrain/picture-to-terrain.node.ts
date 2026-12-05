@@ -1,5 +1,5 @@
 import { defineNode } from '../../define';
-import { TERRAIN_DETAIL_PARAM, TERRAIN_OUTPUTS, TERRAIN_PREVIEW, blurTerrain, terrainPass, terrainSize, terrainTex, withPreview } from '../../lib/terrain';
+import { TERRAIN_DETAIL_PARAM, TERRAIN_OUTPUTS, TERRAIN_PREVIEW, blurTerrain, terrainPass, terrainSize, withPreview } from '../../lib/terrain';
 
 /** Picture to Terrain: brightness becomes height, so any picture, painting or height map image becomes land. */
 export default defineNode({
