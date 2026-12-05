@@ -76,6 +76,7 @@ import {
   nodeAtPath,
   PATH_SEP,
   removeBoundaryPort,
+  retypeVariants,
   renameGroupPort,
   ungroupNode,
   unexposeParam,
@@ -839,10 +840,20 @@ export class Editor {
         return false;
       };
       if (link) {
+        // a node that retypes by a setting (From last frame): when its default type does not fit the wire, switch it to one that does
+        let cdef: AnyNodeDef = def;
+        if (def.retypeBy) {
+          const fits = (d: AnyNodeDef) => (link.side === 'out' ? inputsAccepting(d, link.type).length > 0 : outputsFeeding(d, link.type).length > 0);
+          const v = retypeVariants(def).find((x) => fits(x.def));
+          if (v && v.value !== 'number' && !fits(def)) {
+            next = { ...next, nodes: next.nodes.map((n) => (n.id === node.id ? { ...n, params: { ...n.params, [def.retypeBy!]: v.value } } : n)) };
+            cdef = v.def;
+          }
+        }
         if (link.side === 'out') {
-          for (const port of inputsAccepting(def, link.type)) if (tryConnect({ node: link.node, port: link.port }, { node: node.id, port })) break;
+          for (const port of inputsAccepting(cdef, link.type)) if (tryConnect({ node: link.node, port: link.port }, { node: node.id, port })) break;
         } else {
-          for (const port of outputsFeeding(def, link.type)) if (tryConnect({ node: node.id, port }, { node: link.node, port: link.port })) break;
+          for (const port of outputsFeeding(cdef, link.type)) if (tryConnect({ node: node.id, port }, { node: link.node, port: link.port })) break;
         }
       } else if (this.state.selection.length === 1) {
         const src = next.nodes.find((n) => n.id === this.state.selection[0]);
@@ -1332,7 +1343,7 @@ export class Editor {
   fixInput(nodeId: string, input: string, fix: GuideFix, at?: { clientX: number; clientY: number }): boolean {
     if (fix.kind === 'menu') {
       const n = this.level.nodes.find((x) => x.id === nodeId);
-      const type = n && this.registry.get(n.type)?.inputs[input]?.type;
+      const type = n && defOf(this.registry, n)?.inputs[input]?.type;
       if (!n || !type) return false;
       this.openAddMenu({ clientX: at?.clientX ?? 200, clientY: at?.clientY ?? 200, world: { x: n.x - 300, y: n.y }, link: { side: 'in', node: nodeId, port: input, type } });
       return true;

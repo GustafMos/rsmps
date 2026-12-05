@@ -43,6 +43,8 @@
 .rs-wire--face { stroke: var(--sock-face); }
 .rs-wire--model { stroke: var(--sock-model); }
 .rs-wire--track { stroke: var(--sock-track); }
+.rs-wire--blocks { stroke: var(--sock-blocks); }
+.rs-wire--crowd { stroke: var(--sock-crowd); }
 .rs-wire--ragdoll { stroke: var(--sock-ragdoll); }
 .rs-wire--path { stroke: var(--sock-path); }
 .rs-wire--sky { stroke: var(--sock-sky); }

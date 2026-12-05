@@ -17,7 +17,7 @@ export function GameBar({ compact = false }: { compact?: boolean }) {
         <span>{playing ? 'Stop' : 'Play game'}</span>
       </button>
       <span className="rs-gbar__hint">
-        {note ? note : compact ? 'Drive with the on-screen stick.' : 'Drive with the arrow keys or W A S D. Space and Shift are the two buttons. A gamepad works too.'}
+        {note ? note : compact ? 'Use the on-screen stick and buttons.' : 'Move with the arrow keys or W A S D. Space, Shift and Z are buttons A, B and C. A gamepad works too.'}
       </span>
     </footer>
   );

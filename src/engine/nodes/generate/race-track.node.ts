@@ -5,7 +5,7 @@ import { drawTrack } from '../../lib/track-draw';
 export default defineNode({
   id: 'race-track',
   title: 'Race Track',
-  category: 'generate',
+  category: 'game',
   description:
     'A closed racing road with colorful curbs and a checkered start line, drawn on the floor. On its own it shows the track from above. Wire its Track into Drive and Lap Counter so the car stays on the road and laps are counted, and into a Draw Track node to see it from your game camera.',
   guide: {
