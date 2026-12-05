@@ -405,6 +405,7 @@ function clean(raw: unknown, registry: Reg, opts: CleanOptions, sending: boolean
     nodes,
     edges,
     ...(frames.length ? { frames } : {}),
+    ...(raw.kind === 'game' ? { kind: 'game' as const } : {}),
     ...(placeholders.length ? { share: { v: SHARE_VERSION, placeholders } } : {}),
   };
   return { doc, report };
