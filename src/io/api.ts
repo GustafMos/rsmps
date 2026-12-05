@@ -157,6 +157,8 @@ export interface Player {
    * off, so effects keep evolving instead of repeating every loop. Off returns the playhead inside the project.
    */
   setRunOn(on: boolean): void;
+  /** Whether run on is on now. */
+  getRunOn(): boolean;
   /**
    * "Full-resolution frame": render the CURRENT frame once at final quality and proxy 1 (the Output's pixel-size grid when it has one),
    * whatever the playback proxy or a forced proxy says, and keep it on screen until the frame, the graph or the view changes or playback
@@ -326,7 +328,7 @@ export interface OpenProject {
    * (`loadProject(id)` returns it, or null before it has one; `saveProject(id, graph)` saves it). Stored projects
    * without a kind are graphs.
    */
-  kind: 'graph' | 'scan';
+  kind: 'graph' | 'scan' | 'game';
   id: string;
   name: string;
   /** ms since epoch of the last edit. */
@@ -359,7 +361,7 @@ export interface ProjectStore {
   /** The stored session of a scan project (an empty one if nothing was saved yet), or null for a graph project. */
   loadScanSession(id: string): Promise<ScanSession | null>;
   /** Add a project as a new last tab and make it active. */
-  createProject(graph: GraphDoc, name?: string): Promise<OpenProject>;
+  createProject(graph: GraphDoc, name?: string, kind?: 'graph' | 'game'): Promise<OpenProject>;
   /** Remove from the tabs. Keeps the graph in the last 10 closed projects. Returns the id that should become active. */
   closeProject(id: string): Promise<string | null>;
   listClosed(): Promise<OpenProject[]>;

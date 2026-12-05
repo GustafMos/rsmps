@@ -38,6 +38,7 @@ import { autoLayout, needsLayout } from '../lib/autolayout';
 import { pushBelow, separateMoved } from '../lib/separate';
 import { inputType, outputType, upstream } from '../../engine/graph';
 import { createScanProject } from '../scan/session';
+import { starterGameGraph } from '../../io/templates';
 import { buildLayeredScanGraph, guideRemovalStep } from '../scan/scanGraph';
 import { reconcileMediaEdits, type DescribeSource } from '../../engine/lib/media-edit-graph';
 import { isDefaultProjectName } from '../lib/projectName';
@@ -238,6 +239,11 @@ export function getRecent(): string[] {
 /** True for a scan tab (kind comes from the newer project storage). */
 function kindOf(p: object | undefined | null): boolean {
   return (p as { kind?: string } | undefined)?.kind === 'scan';
+}
+
+/** True when the open tab is a game (its bar has Play game / Stop instead of the timeline controls). */
+export function isGameTab(s: Pick<EditorState, 'projects' | 'activeProject'>): boolean {
+  return (s.projects.find((p) => p.id === s.activeProject) as { kind?: string } | undefined)?.kind === 'game';
 }
 
 export function resolveActiveOutput(s: EditorState, registry: Registry): string | null {
@@ -2061,13 +2067,13 @@ export class Editor {
   }
 
   /** New tab (starter graph, or the given document) and switch to it. */
-  async newProjectTab(graph?: GraphDoc): Promise<void> {
+  async newProjectTab(graph?: GraphDoc, kind: 'graph' | 'game' = 'graph'): Promise<void> {
     if (this.state.switching) return;
     this.patch({ switching: graph?.name ?? 'new project' });
     try {
       await this.saveWithThumb();
       const doc = graph ?? this.makeStarterGraph('Untitled');
-      const p = await this.io.projects.createProject(doc, doc.name);
+      const p = await this.io.projects.createProject(doc, doc.name, kind);
       const g = (await this.io.switchProject(p.id)) ?? doc;
       this.skipSave = true;
       this.loadGraph(g);
@@ -2077,6 +2083,11 @@ export class Editor {
       this.patch({ switching: null });
       this.toast(`Could not create the tab: ${err instanceof Error ? err.message : String(err)}`, 'error');
     }
+  }
+
+  /** A game is an ordinary graph tab with a Play button (kind 'game'); it starts with a car you can drive. */
+  async newGameTab(): Promise<void> {
+    await this.newProjectTab(starterGameGraph(), 'game');
   }
 
   /** A scan is a tab of its own kind (needs the newer project storage). */

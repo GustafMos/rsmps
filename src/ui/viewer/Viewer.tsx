@@ -27,6 +27,8 @@ import { ModelerObjectChip, ModelerOverlay } from './ModelerOverlay';
 import { useModelerMode } from './modelerUi';
 import { KeyOp2D } from './KeyOp2D';
 import { WalkDriver } from './WalkDriver';
+import { GameDriver } from './GameDriver';
+import { useGamePlaying } from '../store/game';
 import { useWalkingId } from '../store/walk';
 import { gizmoTarget } from './gizmoTarget';
 import { FrameControl, useFrameMenuItems } from './FrameControl';
@@ -58,6 +60,7 @@ export function Viewer() {
   const hintCounted = useRef(false);
   const [bg, setBg] = useState<Bg>('checker');
   const imageSize = usePlayer((s) => s.imageSize);
+  const gamePlaying = useGamePlaying();
   const fps = usePlayer((s) => s.fps);
   const proxy = usePlayer((s) => s.proxyPct);
   const pixelSize = usePlayer((s) => s.pixelSize);
@@ -364,7 +367,7 @@ export function Viewer() {
   useEffect(() => () => viewerMore.set({ items: [] }), []);
 
   return (
-    <div className="rs-viewer-wrap" data-panel="viewer">
+    <div className="rs-viewer-wrap" data-panel="viewer" data-gameplay={gamePlaying ? 'on' : undefined}>
     <div ref={bar} className="rs-viewer__bar" data-fold={level}>
       <div className="rs-viewer__info rs-viewer__chip" data-nodrag>
         {nodeTitle ? (
@@ -492,7 +495,7 @@ export function Viewer() {
         </div>
       )}
       <Loupe active={loupe > 0 || zHeld} scale={loupe === 1 ? 1 : 2} box={box} stage={stage} />
-      {showHint && !modelerEdit && (
+      {showHint && !gamePlaying && !modelerEdit && (
         <div className="rs-viewer__scaled rs-viewer__chip" role="status" data-nodrag>
           Preview is scaled down to {zoomPct}%: press <span className="rs-kbd">1</span> for actual pixels
           <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={() => { setHintOff(true); try { localStorage.setItem('rsmps.ui.zoomHint', '9'); } catch { /* ignore */ } }} title="Do not show again"><Icon name="close" size={12} /></button>
@@ -507,6 +510,7 @@ export function Viewer() {
       {showGizmo && gizmoId && gizmoDef && !paint && !pointsNode && !aiMask && !modelerEdit && <XformGizmo key={gizmoId} nodeId={gizmoId} def={gizmoDef} stage={stage} width={iw} height={ih} />}
       {keys2d && keys2dDef && !paint && !pointsNode && !aiMask && <KeyOp2D key={keys2d.id} nodeId={keys2d.id} def={keys2dDef} stage={stage} width={iw} height={ih} />}
       <WalkDriver />
+      <GameDriver />
 
     </div>
     </div>

@@ -1,0 +1,24 @@
+/* The game bar (replaces the transport on a game tab) */
+.rs-gbar { display: flex; align-items: center; gap: var(--s-4); min-height: 56px; padding: 0 var(--s-3); background: var(--bg-2); border-top: 1px solid var(--line-strong); flex: none; }
+.rs-gbar__play { display: inline-flex; align-items: center; gap: var(--s-2); min-height: 44px; padding: 0 var(--s-5); font-size: var(--fs-md, 15px); font-weight: 700; background: var(--accent); color: var(--accent-text); border-color: var(--accent-hi); }
+.rs-gbar__hint { color: var(--text-dim); font-size: var(--fs-sm); }
+.rs-gbar--compact { min-height: 52px; gap: var(--s-3); }
+.rs-gbar--compact .rs-gbar__play { flex: none; }
+.rs-gbar--compact .rs-gbar__hint { font-size: var(--fs-xs); }
+.rs-tab__kind--game { display: inline-grid; place-items: center; }
+
+/* The play view: the picture fills the window; Stop and the touch controls sit on top */
+.rs-viewer-wrap[data-gameplay="on"] { position: fixed; inset: 0; z-index: 400; width: auto; height: auto; background: #000; display: block; }
+.rs-viewer-wrap[data-gameplay="on"] > .rs-viewer__bar { display: none; }
+.rs-viewer-wrap[data-gameplay="on"] .rs-viewer { position: absolute; inset: 0; width: 100%; height: 100%; background: #000; }
+.rs-game { position: fixed; inset: 0; z-index: 410; pointer-events: none; touch-action: none; user-select: none; -webkit-user-select: none; }
+.rs-game__stop { position: absolute; top: calc(var(--s-3) + env(safe-area-inset-top, 0px)); right: var(--s-3); pointer-events: auto; min-height: 44px; padding: 0 var(--s-4); display: inline-flex; align-items: center; gap: var(--s-2); font-weight: 700; }
+.rs-game__help { position: absolute; left: 50%; transform: translateX(-50%); bottom: var(--s-3); margin: 0; padding: 2px var(--s-3); font-size: var(--fs-xs); color: #fff; background: #000a; border-radius: 4px; }
+.rs-game__stick, .rs-game__btns { display: none; }
+.rs-game[data-touch="on"] .rs-game__help { display: none; }
+.rs-game[data-touch="on"] .rs-game__stick { display: block; position: absolute; left: calc(var(--s-5) + env(safe-area-inset-left, 0px)); bottom: calc(var(--s-5) + env(safe-area-inset-bottom, 0px)); width: 150px; height: 150px; border-radius: 50%; background: #0008; border: 3px solid var(--accent-hi); touch-action: none; pointer-events: auto; }
+.rs-game__thumb { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; background: var(--accent); border: 3px solid var(--accent-hi); pointer-events: none; }
+.rs-game[data-touch="on"] .rs-game__btns { display: flex; gap: var(--s-4); position: absolute; right: calc(var(--s-5) + env(safe-area-inset-right, 0px)); bottom: calc(var(--s-5) + env(safe-area-inset-bottom, 0px)); pointer-events: auto; }
+.rs-game__btn { width: 68px; height: 68px; min-height: 68px; border-radius: 50%; justify-content: center; font-weight: 800; font-size: 22px; background: #0008; border: 3px solid var(--accent-hi); color: #fff; touch-action: none; }
+.rs-game__btn.is-on { background: var(--accent); color: var(--accent-text); }
+.rs-viewer-wrap[data-gameplay="on"] .rs-viewer__chip, .rs-viewer-wrap[data-gameplay="on"] .rs-viewer__recbar { display: none; }

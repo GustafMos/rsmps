@@ -31,6 +31,8 @@ import { TabletDrawer } from './responsive/TabletDrawer';
 import { GraphTouchChip, SelectToggle } from './responsive/GraphToolbar';
 import { useResponsiveEffects } from './responsive/useResponsiveEffects';
 import { useViewport } from './responsive/viewport';
+import { isGameTab } from './store/editor';
+import { GameBar } from './transport/GameBar';
 import { graphOverDefault } from './responsive/graphOver';
 import { usePanelToggles } from './responsive/TabletDrawer';
 
@@ -53,6 +55,7 @@ export function App() {
   const cls = vp.cls;
   const prefs = useEd((s) => s.prefs);
   const mode = useEd((s) => s.mode);
+  const isGame = useEd((s) => isGameTab(s));
   const timelineNode = useEd((s) => s.timelineNode);
   const timelineIsMedia = useEd((s) => s.graph.nodes.find((n) => n.id === s.timelineNode)?.type === MEDIA_TIMELINE_ID);
   const scanStage = useEd((s) => s.scanStage);
@@ -226,7 +229,7 @@ export function App() {
         )}
       </div>
       )}
-      {cls !== 'phone' && (mode === 'edit' || scanStage === 2) && <Transport />}
+      {cls !== 'phone' && (mode === 'edit' || scanStage === 2) && (isGame ? <GameBar /> : <Transport />)}
       <AddMenu />
       <NodeContextMenu />
       <DialogHost />

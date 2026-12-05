@@ -320,6 +320,7 @@ export const OUT_OF_SCOPE: Record<string, string> = {
   'model-3d': 'needs a model asset: spin is phase x whole cycles (3D family, checked through object-3d / sdf-3d rows; its own test uses loopCheck)',
   'splat-3d': 'needs a splat asset: spin is phase x whole cycles (its own test uses loopCheck)',
   'depth-ai': 'owned by the AI-depth work: temporal smoothing pulls neighbouring frames (not touched here)',
+  'person-mask': 'live person finder with no clock of its own: it only looks at the picture it is given (like Body Pose, its model tracks frame to frame; the picture decides)',
   'ai-mask': 'serves the stored tracked cutout of the frame (the subject follows the footage): the clock only picks the frame',
   'render-scale': 'pulls at another resolution, not another time',
   'sweep-360': 'live sensor input: paints the camera into a canvas that keeps its history from frame to frame (live phone sweep; with Loop on the first frame continues from the last, so it never resets by itself)',
