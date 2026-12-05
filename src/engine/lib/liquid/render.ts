@@ -436,7 +436,11 @@ export function renderLiquid(gpu: NodeGpu, o: LiquidDraw): { image: ImageValue; 
   temp.push(pbuf);
   if (n > 0) {
     const padded = new Float32Array(n * 4);
-    for (let i = 0; i < n; i++) padded.set([o.positions[i * 3], o.positions[i * 3 + 1], o.positions[i * 3 + 2], 0], i * 4);
+    for (let i = 0; i < n; i++) {
+      padded[i * 4] = o.positions[i * 3];
+      padded[i * 4 + 1] = o.positions[i * 3 + 1];
+      padded[i * 4 + 2] = o.positions[i * 3 + 2];
+    }
     device.queue.writeBuffer(pbuf, 0, padded as BufferSource);
   }
   const fbuf = ubuf(frameData(wW, wH));
