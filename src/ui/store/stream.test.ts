@@ -1,28 +1,58 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StreamApi } from '../../io/api';
-import { DEFAULT_STREAM_SETTINGS, StreamController, fitInside, loadStreamSettings, qualityOf, recorderType, saveStreamSettings, streamClock, type StreamEnv, type StreamSettings } from './stream';
+import { DEFAULT_STREAM_SETTINGS, StreamController, fitInside, loadStreamSettings, qualityOf, recorderType, saveStreamSettings, streamClock, destinationMissing, destinationsReady, type StreamDestination, type StreamEnv, type StreamSettings } from './stream';
 
 const memory = () => {
   const m = new Map<string, string>();
   return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), raw: m };
 };
 
+const withKey = (key: string, patch: Partial<StreamDestination> = {}): StreamDestination => ({ ...DEFAULT_STREAM_SETTINGS.destinations[0], key, ...patch });
+
 describe('stream settings', () => {
+  it('one old-style place (service, key, address) becomes the list; keys only with remember', () => {
+    const store = memory();
+    store.setItem('rsmps.stream.settings', '{"service":"custom","url":"rtmp://h/app","key":"oldkey123","remember":true}');
+    expect(loadStreamSettings(store).destinations).toEqual([{ id: 'd0', service: 'custom', key: 'oldkey123', url: 'rtmp://h/app', on: true, shape: 'same' }]);
+    store.setItem('rsmps.stream.settings', '{"service":"tiktok","url":"rtmps://x/y/","key":"oldkey123"}');
+    expect(loadStreamSettings(store).destinations[0]).toMatchObject({ service: 'tiktok', key: '', url: 'rtmps://x/y/', shape: 'vertical' });
+  });
+  it('several places are kept, at most four, and no key is written without remember', () => {
+    const store = memory();
+    const list = [withKey('k1aaaaaaaa'), withKey('k2bbbbbbbb', { id: 'd1', service: 'tiktok', url: 'rtmps://t/x/', shape: 'vertical' }), ...['d2', 'd3', 'd4'].map((id) => withKey('k', { id }))];
+    saveStreamSettings({ ...DEFAULT_STREAM_SETTINGS, destinations: list }, store);
+    expect([...store.raw.values()].join('')).not.toContain('k1aaaaaaaa');
+    saveStreamSettings({ ...DEFAULT_STREAM_SETTINGS, destinations: list, remember: true }, store);
+    const back = loadStreamSettings(store).destinations;
+    expect(back).toHaveLength(4);
+    expect(back[1]).toMatchObject({ service: 'tiktok', key: 'k2bbbbbbbb', shape: 'vertical' });
+  });
+  it('ready needs one place on, and everything a place on asks for', () => {
+    const t = withKey('abc');
+    expect(destinationsReady([t])).toBe(true);
+    expect(destinationsReady([withKey('')])).toBe(false);
+    expect(destinationsReady([withKey('abc', { on: false })])).toBe(false);
+    expect(destinationsReady([t, withKey('x', { service: 'tiktok', url: '' })])).toBe(false);
+    expect(destinationsReady([t, withKey('x', { service: 'tiktok', url: 'rtmps://a/b/', shape: 'vertical' })])).toBe(true);
+    expect(destinationsReady([t, withKey('', { service: 'tiktok', on: false })])).toBe(true);
+    expect(destinationsReady([withKey('', { service: 'custom', url: 'rtmp://h/a' })])).toBe(true);
+    expect(destinationMissing(withKey('', { service: 'tiktok', url: '' }))).toMatch(/Server URL/);
+  });
   it('the stream key is stored only with "remember"', () => {
     const store = memory();
-    saveStreamSettings({ ...DEFAULT_STREAM_SETTINGS, key: 'live_secret_key', quality: '1080p60', kbps: 6000 }, store);
+    saveStreamSettings({ ...DEFAULT_STREAM_SETTINGS, destinations: [withKey('live_secret_key')], quality: '1080p60', kbps: 6000 }, store);
     expect([...store.raw.values()].join('')).not.toContain('live_secret_key');
-    expect(loadStreamSettings(store)).toMatchObject({ key: '', quality: '1080p60', kbps: 6000, remember: false });
-    saveStreamSettings({ ...DEFAULT_STREAM_SETTINGS, key: 'live_secret_key', remember: true }, store);
-    expect(loadStreamSettings(store)).toMatchObject({ key: 'live_secret_key', remember: true });
+    expect(loadStreamSettings(store)).toMatchObject({ destinations: [{ service: 'twitch', key: '' }], quality: '1080p60', kbps: 6000, remember: false });
+    saveStreamSettings({ ...DEFAULT_STREAM_SETTINGS, destinations: [withKey('live_secret_key')], remember: true }, store);
+    expect(loadStreamSettings(store)).toMatchObject({ destinations: [{ key: 'live_secret_key' }], remember: true });
   });
   it('mic and live are stored, and settings from before them get the defaults', () => {
     const store = memory();
     saveStreamSettings({ ...DEFAULT_STREAM_SETTINGS, mic: 'dev1', live: false }, store);
     expect(loadStreamSettings(store)).toMatchObject({ mic: 'dev1', live: false });
     store.setItem('rsmps.stream.settings', '{"service":"youtube","quality":"720p60"}');
-    expect(loadStreamSettings(store)).toMatchObject({ service: 'youtube', mic: 'default', live: true });
+    expect(loadStreamSettings(store)).toMatchObject({ destinations: [{ service: 'youtube', shape: 'same', on: true }], mic: 'default', live: true });
   });
   it('damaged or missing settings fall back to the defaults', () => {
     expect(loadStreamSettings(memory())).toEqual(DEFAULT_STREAM_SETTINGS);
@@ -126,7 +156,7 @@ function setup(opts: { micError?: boolean; engineLater?: boolean; audio?: boolea
   const ctl = new StreamController(api, (m) => toasts.push(m), env, host);
   return { engineOn: () => (engineOn = true), mixAdds, mixClosed, micTrack, openMic, runOn, ctl, api, sent, toasts, recorders, stopped, timers, videoTrack, failChunks: (m: string) => (chunkError = m), setStatus: (s: typeof status) => (status = s) };
 }
-const SETTINGS: StreamSettings = { ...DEFAULT_STREAM_SETTINGS, key: ' live_key_12345 ' };
+const SETTINGS: StreamSettings = { ...DEFAULT_STREAM_SETTINGS, destinations: [withKey(' live_key_12345 ')] };
 const tick = (ms = 20) => new Promise((r) => setTimeout(r, ms));
 
 describe('going live', () => {
@@ -136,8 +166,8 @@ describe('going live', () => {
   it('starts FFmpeg with the settings, then sends the recorded pieces in order', async () => {
     const t = setup();
     expect(await t.ctl.start(SETTINGS)).toBe(true);
-    expect(t.api.start).toHaveBeenCalledWith({ service: 'twitch', key: 'live_key_12345', url: '', width: 1280, height: 720, fps: 30, videoKbps: 3000, hasAudio: true });
-    expect(t.ctl.store.get()).toMatchObject({ phase: 'live', service: 'twitch', error: null });
+    expect(t.api.start).toHaveBeenCalledWith({ destinations: [{ service: 'twitch', key: 'live_key_12345', url: '', shape: 'same' }], width: 1280, height: 720, fps: 30, videoKbps: 3000, hasAudio: true });
+    expect(t.ctl.store.get()).toMatchObject({ phase: 'live', destinations: [{ label: 'Twitch', ok: true, error: null }], error: null });
     expect(t.recorders[0].options.mimeType).toBe('video/webm;codecs=vp8,opus');
     for (const p of ['a', 'b', 'c', 'd']) t.recorders[0].emit(p);
     await tick(40);

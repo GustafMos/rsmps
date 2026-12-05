@@ -12,7 +12,45 @@
 import type { StreamApi } from '../../io/api';
 import { createStore, type Store } from './createStore';
 
-export type StreamService = 'twitch' | 'youtube' | 'custom';
+export type StreamService = 'twitch' | 'youtube' | 'tiktok' | 'custom';
+export type StreamShape = 'same' | 'vertical';
+
+/** One place to stream to. */
+export interface StreamDestination {
+  id: string;
+  service: StreamService;
+  /** Stream key. Kept on this computer only when `remember` is on. */
+  key: string;
+  /** TikTok and custom: rtmp:// or rtmps:// address (the Server URL). */
+  url: string;
+  on: boolean;
+  /** 'same' = the picture as it is; 'vertical' = a 9:16 picture cut from the middle of it (TikTok). */
+  shape: StreamShape;
+}
+
+export const MAX_DESTINATIONS = 4;
+/** TikTok and "other" need the address as well as the key. */
+export const needsAddress = (service: StreamService): boolean => service === 'tiktok' || service === 'custom';
+export const defaultShape = (service: StreamService): StreamShape => (service === 'tiktok' ? 'vertical' : 'same');
+export const SERVICE_LABELS: Record<StreamService, string> = { twitch: 'Twitch', youtube: 'YouTube', tiktok: 'TikTok', custom: 'Other (RTMP)' };
+
+let nextId = 1;
+export function newDestination(service: StreamService = 'twitch'): StreamDestination {
+  return { id: `d${Date.now().toString(36)}${nextId++}`, service, key: '', url: '', on: true, shape: defaultShape(service) };
+}
+
+/** What a place still needs before it can be used, in plain words; null when it is ready. Only places that are switched on count. */
+export function destinationMissing(d: StreamDestination): string | null {
+  if (needsAddress(d.service) && !d.url.trim()) return d.service === 'tiktok' ? 'Paste the Server URL from TikTok.' : 'Paste the stream address.';
+  if (d.service !== 'custom' && !d.key.trim()) return `Paste the ${SERVICE_LABELS[d.service]} stream key.`;
+  return null;
+}
+
+/** Ready to go live: at least one place is on, and every place that is on has what it needs. */
+export function destinationsReady(list: readonly StreamDestination[]): boolean {
+  const on = list.filter((d) => d.on);
+  return on.length > 0 && on.every((d) => destinationMissing(d) === null);
+}
 
 export interface StreamQuality {
   id: string;
@@ -34,11 +72,8 @@ export const STREAM_QUALITIES: readonly StreamQuality[] = [
 ];
 
 export interface StreamSettings {
-  service: StreamService;
-  /** Stream key. Kept on this computer only when `remember` is on. */
-  key: string;
-  /** Custom service: rtmp:// or rtmps:// address. */
-  url: string;
+  /** Where to send the stream, 1 to MAX_DESTINATIONS. Keys are kept on this computer only when `remember` is on. */
+  destinations: StreamDestination[];
   quality: string;
   /** Video bitrate, kbit/s. 0 = the quality's suggestion. */
   kbps: number;
@@ -49,7 +84,7 @@ export interface StreamSettings {
   live: boolean;
 }
 
-export const DEFAULT_STREAM_SETTINGS: StreamSettings = { service: 'twitch', key: '', url: '', quality: '720p30', kbps: 0, remember: false, mic: 'default', live: true };
+export const DEFAULT_STREAM_SETTINGS: StreamSettings = { destinations: [{ id: 'd0', service: 'twitch', key: '', url: '', on: true, shape: 'same' }], quality: '720p30', kbps: 0, remember: false, mic: 'default', live: true };
 const KEY = 'rsmps.stream.settings';
 
 type Store2 = Pick<Storage, 'getItem' | 'setItem'>;
@@ -62,9 +97,7 @@ export function loadStreamSettings(store: Store2 | undefined = typeof localStora
       const o = raw as Partial<StreamSettings>;
       const remember = o.remember === true;
       return {
-        service: o.service === 'youtube' || o.service === 'custom' ? o.service : 'twitch',
-        key: remember && typeof o.key === 'string' ? o.key : '',
-        url: typeof o.url === 'string' ? o.url : '',
+        destinations: loadDestinations(raw as Record<string, unknown>, remember),
         quality: STREAM_QUALITIES.some((q) => q.id === o.quality) ? (o.quality as string) : DEFAULT_STREAM_SETTINGS.quality,
         kbps: typeof o.kbps === 'number' && o.kbps >= 0 && o.kbps <= 51000 ? Math.round(o.kbps) : 0,
         remember,
@@ -78,10 +111,31 @@ export function loadStreamSettings(store: Store2 | undefined = typeof localStora
   return { ...DEFAULT_STREAM_SETTINGS };
 }
 
+const SERVICES: readonly StreamService[] = ['twitch', 'youtube', 'tiktok', 'custom'];
+const asService = (v: unknown): StreamService => (SERVICES.includes(v as StreamService) ? (v as StreamService) : 'twitch');
+
+/** The list of places from stored settings. Settings from before the list (one service, key and address) become one place. */
+function loadDestinations(o: Record<string, unknown>, remember: boolean): StreamDestination[] {
+  const take = (v: unknown, i: number): StreamDestination => {
+    const d = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+    const service = asService(d.service);
+    return {
+      id: typeof d.id === 'string' && d.id ? d.id.slice(0, 40) : `d${i}`,
+      service,
+      key: remember && typeof d.key === 'string' ? d.key : '',
+      url: typeof d.url === 'string' ? d.url.slice(0, 500) : '',
+      on: d.on !== false,
+      shape: needsAddress(service) ? (d.shape === 'same' || d.shape === 'vertical' ? d.shape : defaultShape(service)) : 'same',
+    };
+  };
+  const list = Array.isArray(o.destinations) ? o.destinations.slice(0, MAX_DESTINATIONS).map(take) : [];
+  return list.length ? list : [take({ service: o.service, key: o.key, url: o.url }, 0)];
+}
+
 /** Store the settings; the stream key only with "remember" (it is as good as a password to the channel). */
 export function saveStreamSettings(s: StreamSettings, store: Store2 | undefined = typeof localStorage !== 'undefined' ? localStorage : undefined): void {
   try {
-    store?.setItem(KEY, JSON.stringify({ ...s, key: s.remember ? s.key : '' }));
+    store?.setItem(KEY, JSON.stringify({ ...s, destinations: s.destinations.map((d) => ({ ...d, key: s.remember ? d.key : '' })) }));
   } catch {
     /* private window */
   }
@@ -125,12 +179,13 @@ export interface StreamUi {
   behind: boolean;
   /** Why the last stream ended, when it was not stopped by the user. */
   error: string | null;
-  service: StreamService | null;
+  /** The places being streamed to, with how each is doing. */
+  destinations: { label: string; ok: boolean; error: string | null }[];
   /** Live mode is on: time keeps running, no looping. */
   liveMode: boolean;
 }
 
-const IDLE: StreamUi = { phase: 'idle', seconds: 0, kbps: 0, fps: 0, speed: 0, behind: false, error: null, service: null, liveMode: false };
+const IDLE: StreamUi = { phase: 'idle', seconds: 0, kbps: 0, fps: 0, speed: 0, behind: false, error: null, destinations: [], liveMode: false };
 const PIECE_MS = 250;
 /** More than this waiting to be sent means the encoder or the connection is not keeping up. */
 const BEHIND_BYTES = 6 * 1024 * 1024;
@@ -297,13 +352,15 @@ export class StreamController {
   async start(settings: StreamSettings): Promise<boolean> {
     if (this.live) return false;
     const q = qualityOf(settings.quality);
+    const on = settings.destinations.filter((d) => d.on);
+    if (!on.length) return false;
     const fail = (message: string): false => {
       this.cleanup();
       this.store.set(() => ({ ...IDLE, error: message }));
       this.toast(message, 'error');
       return false;
     };
-    this.store.set(() => ({ ...IDLE, phase: 'starting', service: settings.service }));
+    this.store.set(() => ({ ...IDLE, phase: 'starting' }));
     const type = recorderType((t) => this.env.isTypeSupported(t));
     const canvas = this.env.findCanvas();
     if (!type) return fail('This version of the app cannot record its output for streaming.');
@@ -343,7 +400,7 @@ export class StreamController {
     }
     const audioTracks = mix ? mix.stream.getAudioTracks() : (this.api.audioStream()?.getAudioTracks() ?? []);
     try {
-      const started = await this.api.start({ service: settings.service, key: settings.key.trim(), url: settings.url.trim(), width: q.width, height: q.height, fps: q.fps, videoKbps: settings.kbps > 0 ? settings.kbps : q.kbps, hasAudio: audioTracks.length > 0 });
+      const started = await this.api.start({ destinations: on.map((d) => ({ service: d.service, key: d.key.trim(), url: d.url.trim(), shape: d.shape })), width: q.width, height: q.height, fps: q.fps, videoKbps: settings.kbps > 0 ? settings.kbps : q.kbps, hasAudio: audioTracks.length > 0 });
       this.id = started.id;
     } catch (err) {
       return fail(err instanceof Error ? err.message : String(err));
@@ -375,7 +432,7 @@ export class StreamController {
       this.host.setRunOn(true);
       this.host.play();
     }
-    this.store.set((s) => ({ ...s, phase: 'live', liveMode: this.runOnBefore !== null }));
+    this.store.set((s) => ({ ...s, phase: 'live', destinations: on.map((d) => ({ label: SERVICE_LABELS[d.service], ok: true, error: null })), liveMode: this.runOnBefore !== null }));
     if (!engineIn && !micIn) this.toast('Live, but no sound is coming in yet. Play a sound in your project or pick a microphone: it joins the stream as soon as it is there.', 'info');
     return true;
   }
@@ -413,7 +470,7 @@ export class StreamController {
     try {
       const info = await this.api.info();
       const cur = info.current && info.current.id === this.id ? info.current : null;
-      if (cur) this.store.set((s) => (s.phase === 'live' ? { ...s, seconds: Math.max(cur.seconds, cur.wallSeconds), kbps: cur.kbps, fps: cur.fps, speed: cur.speed } : s));
+      if (cur) this.store.set((s) => (s.phase === 'live' ? { ...s, destinations: cur.destinations, seconds: Math.max(cur.seconds, cur.wallSeconds), kbps: cur.kbps, fps: cur.fps, speed: cur.speed } : s));
       else if (this.store.get().phase === 'live') await this.end(info.last && info.last.id === this.id && info.last.error ? info.last.error : 'The stream ended.');
     } catch {
       /* a missed status is not the end of the stream */
