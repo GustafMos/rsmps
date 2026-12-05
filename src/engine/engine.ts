@@ -242,6 +242,19 @@ function texturesOf(v: unknown): GPUTexture[] {
   return [];
 }
 
+/** A mesh's identity for cache keys, worked out once per mesh object (meshes are never mutated; a Scatter's copies all share a few). */
+const meshSigs = new WeakMap<object, string>();
+function modelSig(m: ModelValue): string {
+  return m.parts
+    .map((q) => {
+      let ms = meshSigs.get(q.mesh);
+      if (ms === undefined) meshSigs.set(q.mesh, (ms = hash(stableStringify(q.mesh))));
+      const { mesh: _mesh, ...rest } = q;
+      return `${ms}${stableStringify(rest)}`;
+    })
+    .join(';');
+}
+
 function valueSig(v: Value | Value[] | null, sourceKey: string): string {
   if (v === null) return 'null';
   if (!Array.isArray(v) && (v as { kind?: string }).kind === 'material') return `m:${sourceKey}`;
@@ -264,6 +277,7 @@ function valueSig(v: Value | Value[] | null, sourceKey: string): string {
   if (!Array.isArray(v) && (v as { kind?: string }).kind === 'crowd') return `c:${(v as { key?: string }).key}`;
   if (Array.isArray(v) && v.length && isTextured(v[0])) return sourceKey;
   if (isTextured(v)) return sourceKey;
+  if (!Array.isArray(v) && (v as { kind?: string }).kind === 'model') return `M${modelSig(v as ModelValue)}`;
   return stableStringify(v);
 }
 
