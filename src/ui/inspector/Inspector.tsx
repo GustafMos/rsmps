@@ -10,6 +10,7 @@ import { paramBundles, paramMotion, paramSocketType, type ParamBundle } from '..
 import { outputType } from '../../engine/graph';
 import { bundleAxes } from '../lib/compat';
 import { useSelector } from '../store/createStore';
+import { useWorkModeNote } from '../lib/workModeNote';
 import { nodeViewStore, setPin } from '../store/nodeView';
 import { effectivePins } from '../lib/layout';
 import { isLayerType } from '../lib/layout';
@@ -208,6 +209,7 @@ function NodePanel({ id }: { id: string }) {
   const cat = CATEGORIES[def.category];
   const palPort = paletteInputPort(def);
   const project = useEd((s) => s.graph.project);
+  const workNote = useWorkModeNote(node, def, fullId);
   const wired = new Map(edges.filter((e) => e.to.node === id).map((e) => [e.to.port, e] as const));
   const pins = useSelector(nodeViewStore, (s) => s.pins[id]);
   const pinned = pins ?? effectivePins(def, node);
@@ -247,6 +249,8 @@ function NodePanel({ id }: { id: string }) {
             {m.command && <CopyCode text={m.command} />}
           </div>
         ))}
+        {workNote?.kind === 'live' && <p className="rs-insp__livewarn" role="note"><Icon name="warn" size={14} /> {workNote.text}</p>}
+        {workNote?.kind === 'best' && <p className="rs-insp__hint" role="note">{workNote.text}</p>}
         {def.cpu && <p className="rs-insp__warn">Heavy CPU node: may be slow on large images.</p>}
       </div>
       {node.type === 'screen-in' && <ScreenPanel node={node} />}

@@ -688,6 +688,19 @@ A curve in space, the base of the "Curves & Paths" family (category `curve`, col
     tap selects the scene, a tap while it is selected goes in; a nested or wired-in scene selects its node instead of diving). Tests: `lib/sdf-eval.test.ts`, `ui/viewer/sdf-handles-gpu.test.ts` (handle vs rendered centroid,
     drag vs rendered shift, CPU hit distance vs the GPU depth picture), `ui/viewer/sdf-select.test.ts`.
 
+- **Heavy nodes: best settings and live warnings (`NodeDef.heavy`)** (kernel: `types.ts`; pure lib: `lib/work-mode.ts`). Two project-level ideas need to know which nodes are heavy: a **High quality render** (Export dialog, `ExportRequest.renderQuality: 'high'`, CLI `--render-quality high`) and a **Live project** (`ProjectSettings.workMode: 'live'`, "How you'll use this project"). A node takes part by declaring, next to `process`:
+  ```ts
+  heavy: {
+    best: () => ({ quality: 'ultra' }),                       // params to change so the node uses its best DETAIL (never its look)
+    liveWarning: (p, { cached }) => p.quality === 'ultra' ? 'Too many particles to keep up live. Pick Phone-friendly.' : null,
+  },
+  ```
+  - `best(params)` gets the resolved params (defaults filled in) and returns a partial patch. `bestQualityGraph(graph, registry)` merges it into a COPY of the graph (skips bypassed nodes, goes into groups) and lists each change in plain words from the enum labels ("Quality: Phone-friendly → Ultra"). The exporter renders that copy; process results made for it are NOT written back (`onProcessResult` is dropped), so the project's params never change. Only raise detail (particle / grid / sample counts, quality enums, "use the cache" off); do not touch anything that changes the design. A param that a process signature depends on makes that result stale for the render: that is correct (a low-quality cache must not be served in a High quality render).
+  - `liveWarning(params, { cached })` is shown on the node face and in the inspector only when the project is set to Live, and in the Go live dialog ("These may stutter live"). One short plain sentence, or null. `cached` = the node's process result exists and is current. Warn only for a real reason.
+  - `liveWarnings(graph, registry, statusOf)` also applies ONE generic rule to every node with `process` whose `required` is not 'never': when its result is not done, "Needs “<process.title>” finished first to run live." (`statusOf` = `Engine.processStatus`, as for `pendingProcesses`.) A node's own `liveWarning` wins over the generic sentence.
+  - In a project set to "Making a file" the inspector says "Final High quality render uses: Quality Ultra." (`bestNote`).
+  - Nothing here is implicit: a node still only sees what is wired into it; `heavy` only changes the params of the export copy and some text. A new heavy node (a terrain with an erosion detail, a bigger simulation) just adds `heavy`; no change anywhere else. Test it with `lib/work-mode.test.ts` as the model.
+
 
 ## 3D shape tools (Solid in, Solid out)
 

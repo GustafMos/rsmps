@@ -1,3 +1,4 @@
+import { bestQualityGraph } from '../../engine/lib/work-mode';
 import { batchCount, enabledOutputs, outputNodes } from '../../engine/graph';
 import { CheckField } from '../components/fields';
 import { NumberField } from '../components/NumberField';
@@ -51,6 +52,9 @@ export function ExportDialog() {
     if (problem) setWebNote(problem);
     else ed.openDialog(null);
   };
+
+  const quality = prefs.renderQuality;
+  const bestChanges = quality === 'high' ? bestQualityGraph(graph, io.registry).changes : [];
 
   const start = () => {
     ed.openDialog(null);
@@ -138,6 +142,25 @@ export function ExportDialog() {
               )}
             </div>
           )}
+          <div className="rs-dlg__sec">
+            <span className="rs-caps">Render quality</span>
+            <div className="rs-dlg__seg">
+              <button className={`rs-btn${quality === 'proxy' ? ' is-on' : ''}`} onClick={() => ed.setExportPrefs(projectId, { renderQuality: 'proxy' })}>Proxy (fast check)</button>
+              <button className={`rs-btn${quality === 'high' ? ' is-on' : ''}`} onClick={() => ed.setExportPrefs(projectId, { renderQuality: 'high' })}>High quality</button>
+            </div>
+            {quality === 'proxy' ? (
+              <p className="rs-dlg__note">Half resolution inside, uses your caches and current settings. Good for checking timing. The file still has the full size.</p>
+            ) : bestChanges.length === 0 ? (
+              <p className="rs-dlg__note">Everything is already at its best settings.</p>
+            ) : (
+              <>
+                <p className="rs-dlg__note">For this render only, nothing in your project changes:</p>
+                <ul className="rs-exp__changes">
+                  {bestChanges.map((c) => <li key={c.nodeId}><strong>{c.title}</strong>: {c.text}</li>)}
+                </ul>
+              </>
+            )}
+          </div>
           <div className="rs-dlg__sec">
             <span className="rs-caps">What to render</span>
             <div className="rs-dlg__seg">

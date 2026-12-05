@@ -169,6 +169,9 @@ export default defineNode({
     ...AA_PARAM,
     ...DEFORM_PARAMS,
   },
+  heavy: {
+    best: () => ({ quality: 'high' }),
+  },
   summary: (p) => {
     const n = Array.from({ length: SLOTS }, (_, i) => (p as Record<string, unknown>)[`shape${i + 1}`]).filter((t) => t && t !== 'off').length;
     return `${n} shape${n === 1 ? '' : 's'}${p.cel ? ' · cel' : ''}`;

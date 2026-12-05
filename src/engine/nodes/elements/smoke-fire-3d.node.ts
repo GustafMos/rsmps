@@ -125,6 +125,13 @@ export default defineNode({
       return runGasCache(job, fireSpec(p, fireGeo(p, FLOOR), job.fps));
     },
   },
+  heavy: {
+    best: () => ({ quality: 'high', simulation: 'live' }),
+    liveWarning: (p, { cached }) => {
+      if (p.simulation === 'cache') return cached ? null : 'Set to use the cache, but it is not cached yet. Press Cache simulation, or pick Phone-friendly.';
+      return p.quality === 'phone' ? null : 'Smoke and fire is calculated live at this quality and may stutter. Cache it (Cache simulation) or pick Phone-friendly.';
+    },
+  },
   summary: (p) => `${FIRE_LOOK_NAMES[p.look as keyof typeof FIRE_LOOK_NAMES] ?? 'Campfire'} · ${GAS_QUALITY[qualityOf(p.quality)].name} · ${p.simulation === 'cache' ? 'cached (live if out of date)' : 'live'}`,
   async render(ctx) {
     const p = applyCameraLight(ctx.params as typeof ctx.params & { ambient: number }, ctx.in.camera);

@@ -59,6 +59,7 @@ import { browserSinkEnv, openOutputSink, type OpenedSink } from './sinks';
 import type { EncodeSession } from './encoders';
 import { missingEncoderMessage } from './ffmpeg-encoders';
 import { isVideoPreset, resolveVideoPreset } from '../engine/lib/video-presets';
+import { bestQualityGraph } from '../engine/lib/work-mode';
 import { savedEntry, streamToFfmpeg } from './export-ffmpeg';
 import type { ProcessApi } from './api';
 import { ProcessPendingError } from './processes';
@@ -176,7 +177,8 @@ export class ExporterImpl implements Exporter {
 
   /* -------------------------------------------------------------------------------------------- */
 
-  async run(req0: ExportRequest): Promise<ExportedFile[]> {
+  async run(req00: ExportRequest): Promise<ExportedFile[]> {
+    const req0 = this.withRenderQuality(req00);
     const req = await this.processGate(req0);
     // Video frames must be frame-exact while exporting (the browser-player fallback may not use real-time playback).
     this.d.library.exact = true;
@@ -205,6 +207,39 @@ export class ExporterImpl implements Exporter {
       this.presenters.clear();
       unhold?.();
     }
+  }
+
+  /**
+   * High quality render: every heavy node at its best settings, on a COPY of the graph. Process results made for that copy are not
+   * reported to the app (`onProcessResult` is dropped), so the project's own nodes and params never change.
+   */
+  private withRenderQuality(req: ExportRequest): ExportRequest {
+    if (req.renderQuality !== 'high') return req;
+    const best = (g: GraphDoc) => bestQualityGraph(g, this.d.registry).graph;
+    const take = req.take;
+    const seen = new WeakMap<GraphDoc, GraphDoc>();
+    return {
+      ...req,
+      graph: best(req.graph),
+      onProcessResult: undefined,
+      take: take
+        ? {
+            ...take,
+            at: (frame: number) => {
+              const a = take.at(frame);
+              if (!a.graph) return a;
+              let g = seen.get(a.graph);
+              if (!g) seen.set(a.graph, (g = best(a.graph)));
+              return { ...a, graph: g };
+            },
+          }
+        : undefined,
+    };
+  }
+
+  /** The engine proxy factor of a render: 0.5 for a Proxy render (the output file is still conformed to the full size), else 1. */
+  private proxyScale(req: ExportRequest): number {
+    return req.renderQuality === 'proxy' ? 0.5 : 1;
   }
 
   /**
@@ -558,7 +593,7 @@ export class ExporterImpl implements Exporter {
       throwIfAborted(run.req.signal);
       const stamped = stampLive(graph, new Set(taps), ++pathTick); // the tap renders again for every frame, even when its picture is cached
       for (const id of taps) {
-        const res = await this.d.gate.evaluateHeld({ graph: stamped, node: id, port: 'audio', seconds: f / fps, item: job.item, itemCount: job.itemCount, proxy: withPicture ? 1 / fp.pixelSize : 1, canvas, quality: 'final' });
+        const res = await this.d.gate.evaluateHeld({ graph: stamped, node: id, port: 'audio', seconds: f / fps, item: job.item, itemCount: job.itemCount, proxy: withPicture ? this.proxyScale(run.req) / fp.pixelSize : 1, canvas, quality: 'final' });
         try {
           const failed = [...res.errors.entries()].find(([node]) => node === id);
           if (failed) throw new Error(failed[1]);
@@ -689,7 +724,7 @@ export class ExporterImpl implements Exporter {
         seconds: at ? at.seconds : wrapFrame(frame, totalFramesOf(graph.project)) / graph.project.fps,
         item: job.item,
         itemCount: job.itemCount,
-        proxy: 1 / fp.pixelSize,
+        proxy: this.proxyScale(run.req) / fp.pixelSize,
         quality: 'final',
       });
       await gpu.checkErrors(); // shader compile errors of this frame
@@ -704,7 +739,9 @@ export class ExporterImpl implements Exporter {
       const art = pixelPlan(target, fp.pixelSize).art;
       const keep: PassFormat | undefined = job.keepFloat && img.texture.format === 'rgba16float' ? 'rgba16float' : undefined;
       const out = gpu.scoped(() => {
-        const conformed = conformImage(gpu, img, fp.pixelSize > 1 ? art : target, effectiveConform(fp), fp.conformAnchor, keep);
+        // A Proxy render is half size inside: always scale it back up to the full output size, whatever the conform setting says.
+        const mode = this.proxyScale(run.req) < 1 && effectiveConform(fp) === 'none' ? 'stretch' : effectiveConform(fp);
+        const conformed = conformImage(gpu, img, fp.pixelSize > 1 ? art : target, mode, fp.conformAnchor, keep);
         const final = job.artMode ? conformed : enlargeNearest(gpu, conformed, fp.pixelSize, keep);
         if (final !== img) gpu.retain(final.texture);
         return final;

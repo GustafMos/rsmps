@@ -180,6 +180,10 @@ export default defineNode({
     shading: { advanced: true, type: 'number', default: 1, min: 0, max: 2, step: 0.01, label: 'Light and shade', group: 'Custom look', hint: 'Soft shading that makes smoke look puffy. 0 is flat.', visibleIf: isCustom },
     flame: { advanced: true, type: 'bool', default: false, label: 'Flame colors', group: 'Custom look', hint: 'Show the heat as a flame (white, yellow, orange, red) instead of colored smoke.', visibleIf: isCustom },
   },
+  heavy: {
+    best: () => ({ quality: 'high' }),
+    liveWarning: (p) => (p.quality === 'high' ? 'High quality fluid may stutter live. Pick Phone-friendly or Normal.' : null),
+  },
   summary: (p) => `${LOOK_NAMES[p.look as Look] ?? 'Smoke'} · ${p.quality === 'phone' ? 'phone-friendly' : p.quality}`,
   async render(ctx) {
     const p = ctx.params;

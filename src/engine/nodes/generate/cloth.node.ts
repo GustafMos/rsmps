@@ -133,6 +133,10 @@ export default defineNode({
     y: { type: 'number', default: 0.5, min: -0.5, max: 1.5, step: 0.005, unit: 'norm', label: 'Frame Y', group: 'Built-in camera', hint: 'Position in the frame (built-in camera only).' },
     scale: { type: 'number', default: 0.9, min: 0.02, max: 3, step: 0.005, unit: 'norm', label: 'Frame size', group: 'Built-in camera', hint: 'Fraction of the frame\'s shorter side. Ignored when a Camera is wired in.' },
   },
+  heavy: {
+    best: () => ({ quality: 'high' }),
+    liveWarning: (p) => (p.quality === 'high' ? 'High quality cloth is slow to calculate and may stutter live. Pick Phone or Normal.' : null),
+  },
   summary: (p, wired) => {
     const under = wired?.has('models') ? 'the wired models' : SHAPE_WORDS[p.shape] ?? 'a ball';
     return `Cloth ${HOLD_WORDS[p.hold] ?? HOLD_WORDS.none} over ${under} · ${WIND_WORDS(p.wind)}${wired?.has('color') ? ' · your picture' : ''}`;

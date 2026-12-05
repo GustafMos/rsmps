@@ -4,6 +4,7 @@
  */
 import { hideSupportLinks } from '../../io/android';
 import { setAllFor, setCameraFor, showInAr, walkAround } from '../../engine/lib/ar-setup';
+import { bestQualityGraph } from '../../engine/lib/work-mode';
 import { drawOnScope } from '../../engine/lib/scope-setup';
 import { cutWithShape, moveResult3d } from '../../engine/lib/boolean-setup';
 import { putInScene } from '../../engine/lib/scene-setup';
@@ -2682,15 +2683,15 @@ export class Editor {
     if (this.state.supportPrompt) this.patch({ supportPrompt: null });
   }
 
-  exportPrefs(projectId: string | null): { items: 'current' | 'all'; zip: boolean } {
+  exportPrefs(projectId: string | null): { items: 'current' | 'all'; zip: boolean; renderQuality: 'proxy' | 'high' } {
     try {
       const all = JSON.parse(localStorage.getItem('rsmps.ui.exportPrefs') ?? '{}');
-      return { items: 'current', zip: true, ...(all[projectId ?? ''] ?? {}) };
+      return { items: 'current', zip: true, renderQuality: 'high', ...(all[projectId ?? ''] ?? {}) };
     } catch {
-      return { items: 'current', zip: true };
+      return { items: 'current', zip: true, renderQuality: 'high' };
     }
   }
-  setExportPrefs(projectId: string | null, p: Partial<{ items: 'current' | 'all'; zip: boolean }>): void {
+  setExportPrefs(projectId: string | null, p: Partial<{ items: 'current' | 'all'; zip: boolean; renderQuality: 'proxy' | 'high' }>): void {
     try {
       const all = JSON.parse(localStorage.getItem('rsmps.ui.exportPrefs') ?? '{}');
       all[projectId ?? ''] = { ...this.exportPrefs(projectId), ...p };
@@ -2703,11 +2704,12 @@ export class Editor {
 
   /** Render and download. `outputs: []` means every enabled output. No dialog: progress is a floating bar. */
   async runExport(outputs: string[], items: 'current' | 'all', zip?: boolean, audioFormat?: 'wav' | 'm4a' | 'webm'): Promise<void> {
-    await this.runExportGraph(this.state.graph, outputs, items, this.state.item, zip ?? this.exportPrefs(this.state.activeProject).zip, audioFormat);
+    const prefs = this.exportPrefs(this.state.activeProject);
+    await this.runExportGraph(this.state.graph, outputs, items, this.state.item, zip ?? prefs.zip, audioFormat, prefs.renderQuality);
   }
 
   /** Export any graph (e.g. a throwaway one) through the floating progress bar. Resolves true on success. */
-  async runExportGraph(graph: GraphDoc, outputs: string[], items: 'current' | 'all', item: number, zip: boolean, audioFormat?: 'wav' | 'm4a' | 'webm'): Promise<boolean> {
+  async runExportGraph(graph: GraphDoc, outputs: string[], items: 'current' | 'all', item: number, zip: boolean, audioFormat?: 'wav' | 'm4a' | 'webm', renderQuality?: 'proxy' | 'high'): Promise<boolean> {
     if (this.exportAbort) {
       this.toast('An export is already running.', 'info');
       return false;
@@ -2719,7 +2721,8 @@ export class Editor {
     const s = { graph, item };
     // Process mode: an export must never silently contain a stand-in (a placeholder card, an unanalysed Track...).
     let runProcesses = false;
-    const pending = this.io.processes.pending(graph, outputs);
+    // A High quality render runs on a copy with the best settings: what it needs to run first is judged on that copy.
+    const pending = this.io.processes.pending(renderQuality === 'high' ? bestQualityGraph(graph, this.registry).graph : graph, outputs);
     if (pending.length) {
       // the app's own dialog (Esc or a click outside = no), not the browser's confirm
       const ok = await this.ask({
@@ -2746,6 +2749,7 @@ export class Editor {
         item: s.item,
         zip,
         ...(audioFormat ? { audioFormat } : {}),
+        ...(renderQuality ? { renderQuality } : {}),
         signal: ac.signal,
         runProcesses,
         // Results go into the nodes too (one undo step each), so the next export does not run them again. Throwaway graphs are not edited.

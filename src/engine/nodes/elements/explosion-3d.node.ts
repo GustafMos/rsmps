@@ -104,6 +104,13 @@ export default defineNode({
       return runGasCache(job, blastSpec(p, blastGeo(p, FLOOR), job.fps));
     },
   },
+  heavy: {
+    best: () => ({ quality: 'high', simulation: 'live' }),
+    liveWarning: (p, { cached }) => {
+      if (p.simulation === 'cache') return cached ? null : 'Set to use the cache, but it is not cached yet. Press Cache simulation, or pick Phone-friendly.';
+      return p.quality === 'phone' ? null : 'The explosion is calculated live at this quality and may stutter. Cache it (Cache simulation) or pick Phone-friendly.';
+    },
+  },
   summary: (p) => `${BLAST_LOOK_NAMES[p.look as keyof typeof BLAST_LOOK_NAMES] ?? 'Fireball'} · goes off at ${Math.round((p.goOffAt as number) * 100) / 100} s · ${GAS_QUALITY[qualityOf(p.quality)].name} · ${p.simulation === 'cache' ? 'cached (live if out of date)' : 'live'}`,
   async render(ctx) {
     const p = applyCameraLight(ctx.params as typeof ctx.params & { ambient: number }, ctx.in.camera);

@@ -127,6 +127,10 @@ export default defineNode({
     y: { type: 'number', default: 0.5, min: -0.5, max: 1.5, step: 0.005, unit: 'norm', label: 'Frame Y', group: 'Built-in camera', hint: 'Position in the frame (built-in camera only).' },
     scale: { type: 'number', default: 0.85, min: 0.02, max: 3, step: 0.005, unit: 'norm', label: 'Frame size', group: 'Built-in camera', hint: 'Fraction of the frame\'s shorter side. Ignored when a Camera is wired in.' },
   },
+  heavy: {
+    best: () => ({ quality: 'high' }),
+    liveWarning: (p) => (p.quality === 'high' ? 'High quality cloth is slow to calculate and may stutter live. Pick Phone or Normal.' : null),
+  },
   summary: (p, wired) =>
     wired?.has('character') ? `Cape on the character · ${WIND_WORDS(p.wind)} · ${wired?.has('color') ? 'your picture' : 'plain colour'}` : 'Wire a 3D Character in',
   async render(ctx) {

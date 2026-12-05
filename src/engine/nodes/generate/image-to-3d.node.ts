@@ -106,6 +106,9 @@ export default defineNode({
     ...QUALITY_PARAM,
     ...DEFORM_PARAMS,
   },
+  heavy: {
+    best: () => ({ quality: 'high' }),
+  },
   summary: (p) => `${p.mode === 'lathe' ? 'lathe' : `extrude ${p.depth}`} · ${p.sides}${p.cel ? ' · cel' : ''}`,
   render(ctx) {
     const p = ctx.params as unknown as P;

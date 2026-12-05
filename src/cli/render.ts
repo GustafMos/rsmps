@@ -33,6 +33,7 @@ import { beginOwnVideo, encodeAudioOwn, frameModeOf, hapFormatOf } from '../io/o
 import { fileTimestamps, isReordered } from '../io/encode-order';
 import { readFileSync } from 'node:fs';
 import { NodeHost } from './host';
+import { bestQualityGraph } from '../engine/lib/work-mode';
 import { pendingProcesses } from '../engine/process';
 import { EvalGate } from '../io/gate';
 import { MemoryProcessLibrary, ProcessRuntime, pendingMessage } from '../io/processes';
@@ -87,6 +88,11 @@ export interface RenderOptions {
    * 'fail' (default) stops with the list; 'run' runs them first, in memory, for this render only (`--process`).
    */
   processes?: 'fail' | 'run';
+  /**
+   * Render quality (`--render-quality`). 'high': every heavy node at its best settings (`NodeDef.heavy.best`) for this render only.
+   * 'proxy' or absent: the settings as saved. The headless render always writes full-size files, so proxy only means "no raising".
+   */
+  renderQuality?: 'proxy' | 'high';
 }
 
 export interface PlannedFile {
@@ -196,6 +202,11 @@ export async function renderGraphBatch(opts: RenderOptions): Promise<RenderSumma
   const { registry } = opts;
   const ov = opts.overrides ?? {};
   let graph = opts.graph;
+  if (opts.renderQuality === 'high') {
+    const best = bestQualityGraph(graph, registry);
+    graph = best.graph;
+    for (const c of best.changes) rep.info(`High quality: ${c.title}: ${c.text}`);
+  }
   const summary: RenderSummary = { items: 0, jobs: 0, files: [], errors: [], skipped: [], plan: [], seconds: 0, report: [] };
 
   const { nodes: outs } = selectOutputs(graph, registry, opts.outputs);

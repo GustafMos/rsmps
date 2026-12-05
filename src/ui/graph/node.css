@@ -155,6 +155,9 @@
 .rs-nodekind { display: flex; align-items: center; gap: var(--s-2); width: 100%; padding: 0 var(--s-1); color: var(--accent-hi); }
 .rs-nodekind .rs-select { height: 24px; font-weight: 600; }
 .rs-node__errtext { position: absolute; left: 0; right: 0; top: 100%; margin-top: 3px; padding: 3px var(--s-2); background: var(--danger-bg); border: 1px solid var(--danger); color: var(--text); font-size: var(--fs-xs); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; pointer-events: none; z-index: 3; }
+/* Live project: this node will not keep up live (plain sentence under the node, same place as an error). */
+.rs-node__warntext { position: absolute; left: 0; right: 0; top: 100%; margin-top: 3px; padding: 3px var(--s-2); background: #f5c5421f; border: 1px solid #f5c54299; color: var(--text); font-size: var(--fs-xs); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; pointer-events: none; z-index: 3; }
+.rs-node.has-livewarn { box-shadow: 0 0 0 1px var(--yellow); }
 /* inputs: filled = a wire is connected, hollow = free */
 .rs-sock--in:not(.is-wired) { background: var(--bg-2); }
 .rs-node__req { flex: none; display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 var(--s-1); margin-right: 2px; font-size: var(--fs-xs); color: var(--yellow); background: #f5c5421f; border: 1px solid #f5c54266; border-radius: var(--r); white-space: nowrap; cursor: default; }
