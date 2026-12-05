@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clearTreeCaches, getTreeGeometry, getTreeMeshes, growTree, NO_TWEAKS, TREE_KINDS, TreeRng, treeMeshes, windClock, windPositions, type TreeKind, type TreeShape } from './tree-gen';
+import { clearTreeCaches, DEFAULT_BARK_COLOR, DEFAULT_LEAF_COLOR, getTreeGeometry, kindColors, getTreeMeshes, growTree, NO_TWEAKS, TREE_KINDS, TreeRng, treeMeshes, windClock, windPositions, type TreeKind, type TreeShape } from './tree-gen';
 
 const shape = (kind: TreeKind = 'oak', seed = 1, extra: Partial<TreeShape> = {}): TreeShape => ({ kind, seed, tweaks: NO_TWEAKS, detail: 'normal', cards: false, ...extra });
 const look = { barkColor: [0.4, 0.3, 0.2, 1], leafColor: [0.3, 0.6, 0.2, 1], leafPicture: false, variation: 0.3, variant: 0, height: 6 };
@@ -81,6 +81,26 @@ describe('tree generator', () => {
     const hi = growTree(shape('oak', 1, { detail: 'high' })).triangles;
     expect(lo).toBeLessThan(mid);
     expect(mid).toBeLessThan(hi);
+  });
+
+  it('Pine leaves are needle fans, not the leaf polygons Oak uses', () => {
+    const pine = growTree(shape('pine')).leaves!, oak = growTree(shape('oak')).leaves!;
+    expect(pine.indices.length / 3 % 5).toBe(0); // 5 single-triangle needles per card
+    expect(oak.positions.length / 3 % 6).toBe(0); // 6-vertex leaf polygons
+    expect(pine.positions.length / pine.indices.length).not.toBeCloseTo(oak.positions.length / oak.indices.length, 2);
+  });
+
+  it('a colour left at the default becomes the kind\'s own; a colour the user changed is kept; Oak keeps the defaults', () => {
+    const d = kindColors('pine', DEFAULT_LEAF_COLOR, DEFAULT_BARK_COLOR);
+    expect(same(d.leaf, DEFAULT_LEAF_COLOR)).toBe(false);
+    expect(same(d.bark, DEFAULT_BARK_COLOR)).toBe(false);
+    expect(d.leaf[2]).toBeGreaterThan(d.leaf[0]); // blue-green
+    const mine = kindColors('pine', [1, 0, 0, 1], [0, 0, 1, 1]);
+    expect(same(mine.leaf, [1, 0, 0, 1])).toBe(true);
+    expect(same(mine.bark, [0, 0, 1, 1])).toBe(true);
+    const oak = kindColors('oak', DEFAULT_LEAF_COLOR, DEFAULT_BARK_COLOR);
+    expect(same(oak.leaf, DEFAULT_LEAF_COLOR) && same(oak.bark, DEFAULT_BARK_COLOR)).toBe(true);
+    expect(same(kindColors('birch', DEFAULT_LEAF_COLOR, DEFAULT_BARK_COLOR).bark, DEFAULT_BARK_COLOR)).toBe(false);
   });
 
   it('leaf pictures use rectangular cards with the picture mapped over each', () => {

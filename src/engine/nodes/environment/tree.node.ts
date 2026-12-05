@@ -4,7 +4,7 @@ import { withPictureColor } from '../../lib/gen-material';
 import { rgba } from '../../lib/gen-common';
 import { renderModelParts } from '../../lib/model-render';
 import { modelPart, modelValue, type ModelPartParams } from '../../lib/model-value';
-import { getTreeGeometry, getTreeMeshes, hash01, NO_TWEAKS, windClock, windPositions, withPositions, type TreeDetail, type TreeKind, type TreeShape, type TreeTweaks } from '../../lib/environment/tree-gen';
+import { getTreeGeometry, getTreeMeshes, hash01, kindColors, NO_TWEAKS, windClock, windPositions, withPositions, type TreeDetail, type TreeKind, type TreeShape, type TreeTweaks } from '../../lib/environment/tree-gen';
 import type { ModelPart } from '../../types';
 
 /**
@@ -77,14 +77,14 @@ export default defineNode({
       default: [0.28, 0.55, 0.18, 1],
       label: 'Leaf color',
       perPixel: true,
-      hint: 'Wire a picture with see-through edges to use it as the leaf. Without one the leaves are small leaf shapes in this colour.',
+      hint: 'Wire a picture with see-through edges to use it as the leaf. Without one the leaves are small leaf shapes (needles for Pine) in this colour. Each Kind picks its own colours until you set one.',
     },
     barkColor: {
       type: 'color',
       default: [0.52, 0.38, 0.26, 1],
       label: 'Bark color',
       perPixel: true,
-      hint: 'Wire a picture to wrap it around the trunk and the branches. Without one the bark is this plain colour.',
+      hint: 'Wire a picture to wrap it around the trunk and the branches. Without one the bark is this plain colour. Each Kind picks its own colours until you set one.',
     },
     leafAmount: { type: 'number', default: 1, min: 0, max: 2, step: 0.05, label: 'Leaves', hint: '0 = no leaves, 1 = a normal amount, 2 = very full.' },
     wind: { type: 'number', default: 0, min: 0, max: 10, step: 0.1, label: 'Wind', hint: '0 = the tree stands still. Higher: the branches sway and the leaves flutter.' },
@@ -169,8 +169,9 @@ export default defineNode({
       branchLength: p.branchLength,
       trunkThickness: p.trunkThickness,
     };
-    const bark = rgba(p.barkColor);
-    const leaf = rgba(p.leafColor);
+    const kc = kindColors(p.kind as TreeKind, p.leafColor, p.barkColor);
+    const bark = rgba(kc.bark);
+    const leaf = rgba(kc.leaf);
     const place: ModelPartParams & { autoFit: false } = {
       autoFit: false,
       posX: p.posX, posY: p.posY, posZ: p.posZ,

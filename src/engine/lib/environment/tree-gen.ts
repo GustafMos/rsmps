@@ -177,7 +177,7 @@ export interface TreeOptions {
   start: number[];
   taper: number[];
   twist: number[];
-  leaves: { angle: number; count: number; start: number; size: number; sizeVariance: number; double: boolean; width: number };
+  leaves: { angle: number; count: number; start: number; size: number; sizeVariance: number; double: boolean; width: number; /** Thin spiky needles in a small fan (conifers) instead of a leaf-shaped polygon. */ needles?: boolean };
   /** Added to the user's seed so every kind has its own family of shapes. */
   seed: number;
 }
@@ -193,16 +193,16 @@ export const TREE_PRESETS: Record<TreeKind, TreeOptions> = {
   pine: {
     type: 'evergreen', levels: 1, seed: 13977,
     angle: [0, 110, 16, 60], children: [82, 3, 5], forceStrength: -0.003,
-    gnarliness: [0.05, 0.08, 0, 0], length: [50, 23.87, 14.08, 1], radius: [1.05, 0.36, 0.7, 0.7],
+    gnarliness: [0.015, 0.08, 0, 0], length: [50, 23.87, 14.08, 1], radius: [1.05, 0.36, 0.7, 0.7],
     sections: [12, 10, 8, 6], segments: [8, 6, 4, 3], start: [0, 0.27, 0.14, 0.3], taper: [0.7, 0.7, 0.7, 0.7], twist: [0, 0, 0, 0],
-    leaves: { angle: 39, count: 30, start: 0.09, size: 1.9, sizeVariance: 0.2, double: true, width: 0.7 },
+    leaves: { angle: 39, count: 30, start: 0.09, size: 2.3, sizeVariance: 0.2, double: true, width: 0.7, needles: true },
   },
   birch: {
     type: 'deciduous', levels: 2, seed: 18020,
     angle: [0, 75, 32, 7], children: [10, 3, 3], forceStrength: 0.0148,
     gnarliness: [0.05, 0.12, 0.12, 0.02], length: [50, 6.07, 11.19, 1], radius: [0.72, 0.41, 0.7, 0.7],
     sections: [12, 10, 8, 6], segments: [8, 6, 4, 3], start: [0, 0.59, 0.35, 0], taper: [0.37, 0.13, 0.7, 0.7], twist: [0, 0, 0, 0],
-    leaves: { angle: 30, count: 11, start: 0.124, size: 2.5, sizeVariance: 0.7, double: true, width: 0.8 },
+    leaves: { angle: 30, count: 26, start: 0.124, size: 1.7, sizeVariance: 0.5, double: true, width: 1.0 },
   },
   ash: {
     type: 'deciduous', levels: 3, seed: 36330,
@@ -216,7 +216,7 @@ export const TREE_PRESETS: Record<TreeKind, TreeOptions> = {
     angle: [0, 21.5, 62.6, 60], children: [7, 3, 2], forceStrength: -0.02,
     gnarliness: [0.11, 0.09, 0.05, 0.09], length: [0.1, 15.3, 5.59, 4.6], radius: [0.58, 0.95, 0.76, 0.7],
     sections: [6, 6, 10, 10], segments: [4, 4, 4, 3], start: [0, 0.53, 0.33, 0], taper: [0.7, 0.7, 0.7, 0.7], twist: [0.3, -0.07, 0, 0],
-    leaves: { angle: 55, count: 12, start: 0, size: 2.45, sizeVariance: 0.717, double: true, width: 0.8 },
+    leaves: { angle: 55, count: 20, start: 0, size: 1.5, sizeVariance: 0.5, double: true, width: 0.9 },
   },
   // winter: the oak without leaves
   bare: {
@@ -373,6 +373,19 @@ export function growTree(shape: TreeShape): TreeGeometry {
         put(0.5, 0, 0, 1, 1);
         put(0.5, 1, 0, 1, 0);
         li.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      } else if (o.leaves.needles) {
+        // a fan of thin needles (3 in Low, 5 otherwise) fanning out from the foot of the card
+        const nn = shape.detail === 'low' ? 3 : 5;
+        for (let k = 0; k < nn; k++) {
+          const a = (k / (nn - 1) - 0.5) * 1.3;
+          const len = k % 2 === 0 ? 1 : 0.8;
+          const b = lv.length / 3;
+          const dx = Math.sin(a), dy = Math.cos(a);
+          put(-0.07 * dy, 0.07 * dx, 0, 0, 1);
+          put(0.07 * dy, -0.07 * dx, 0, 1, 1);
+          put(dx * 0.75 * len, dy * len, 0, 0.5, 0);
+          li.push(b, b + 2, b + 1);
+        }
       } else if (shape.detail === 'low') {
         const w = o.leaves.width;
         put(0, 0, 0, 0.5, 1);
@@ -463,7 +476,9 @@ export function growTree(shape: TreeShape): TreeGeometry {
       const v = i % 2 === 0 ? 0 : 1;
       // slightly darker toward the foot of the trunk
       const ring = branch.level === 0 ? shade * (0.88 + 0.12 * Math.min(1, origin[1] / Math.max(1, o.length[0]) * 2)) : shade;
-      const c8 = Math.round(Math.max(0, Math.min(1, ring)) * 255);
+      // birch: a few dark horizontal marks on the trunk and the thick branches
+      const mark = shape.kind === 'birch' && branch.level <= 1 && i > 0 && i < branch.sectionCount && hash01(branchNo * 53 + i * 7 + shape.seed * 13) < (branch.level === 0 ? 0.55 : 0.2) ? 0.28 : 1;
+      const c8 = Math.round(Math.max(0, Math.min(1, ring * mark)) * 255);
       for (let j = 0; j <= branch.segmentCount; j++) {
         const jj = j % branch.segmentCount;
         const angle = (2 * Math.PI * jj) / branch.segmentCount;
@@ -573,6 +588,26 @@ function hslToRgb([h, s, l]: RGB): RGB {
     return p;
   };
   return [f(h + 1 / 3), f(h), f(h - 1 / 3)];
+}
+
+/** The colours the Tree node has as defaults (a colour left exactly at these is replaced by the kind's own). */
+export const DEFAULT_LEAF_COLOR: readonly number[] = [0.28, 0.55, 0.18, 1];
+export const DEFAULT_BARK_COLOR: readonly number[] = [0.52, 0.38, 0.26, 1];
+const KIND_COLORS: Partial<Record<TreeKind, { leaf?: readonly number[]; bark?: readonly number[] }>> = {
+  pine: { leaf: [0.09, 0.28, 0.2, 1], bark: [0.42, 0.22, 0.15, 1] },
+  birch: { leaf: [0.6, 0.74, 0.24, 1], bark: [0.97, 0.95, 0.9, 1] },
+  ash: { leaf: [0.34, 0.52, 0.24, 1], bark: [0.46, 0.44, 0.41, 1] },
+  bush: { leaf: [0.16, 0.5, 0.14, 1] },
+  bare: { bark: [0.4, 0.34, 0.3, 1] },
+};
+const sameColor = (a: readonly number[], b: readonly number[]): boolean => a.length === b.length && a.every((v, i) => v === b[i]);
+/** The leaf and bark colour to grow with: the user's own if they changed it, otherwise the kind's own (oak keeps the defaults). */
+export function kindColors(kind: TreeKind, leaf: readonly number[], bark: readonly number[]): { leaf: readonly number[]; bark: readonly number[] } {
+  const k = KIND_COLORS[kind] ?? {};
+  return {
+    leaf: sameColor(leaf, DEFAULT_LEAF_COLOR) && k.leaf ? k.leaf : leaf,
+    bark: sameColor(bark, DEFAULT_BARK_COLOR) && k.bark ? k.bark : bark,
+  };
 }
 
 export interface TreeLook {
