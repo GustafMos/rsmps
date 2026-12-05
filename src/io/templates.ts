@@ -737,11 +737,11 @@ export const TEMPLATES: Template[] = [
     graph: build(
       'Liquid in a scene',
       [
-        { id: 'floor', type: 'object-3d', at: [0, 0], label: 'Floor', params: { shape: 'plane', rotX: 0, rotY: 0, rotZ: 0, objectScale: 6, posY: -1, colorMode: 'override', baseColor: [0.72, 0.66, 0.55, 1] } },
+        { id: 'floor', type: 'object-3d', at: [0, 0], label: 'Floor', params: { shape: 'plane', rotX: 0, rotY: 0, rotZ: 0, objectScale: 6, posY: -1, colorMode: 'override', baseColor: [0.32, 0.46, 0.34, 1] } },
         { id: 'ball', type: 'object-3d', at: [0, 400], label: 'Ball', params: { shape: 'sphere', rotX: 0, rotY: 0, rotZ: 0, objectScale: 0.7, posX: 2.2, posY: -0.3, colorMode: 'override', baseColor: [0.9, 0.35, 0.3, 1] } },
         { id: 'liq', type: 'liquid-3d', at: [0, -400], label: 'Water', params: { look: 'water', start: 'pour', quality: 'phone', startAt: 0.2 } },
         { id: 'sky', type: 'sky', at: [300, -440], params: { sky: 'studio' } },
-        { id: 'cam', type: 'camera', at: [300, 540], label: 'Camera', params: { rig: 'orbit', elevation: 24, azimuth: -18, distance: 9, fov: 40, targetY: -0.4 } },
+        { id: 'cam', type: 'camera', at: [300, 540], label: 'Camera', params: { rig: 'orbit', elevation: 24, azimuth: -18, distance: 6.5, fov: 40, targetY: -0.5 } },
         { id: 'scene', type: 'scene-3d', at: [600, 0], label: 'Scene', params: { lightAzimuth: -125, lightElevation: 40, skyBehind: true } },
         { ...OUT, at: [900, 0] },
       ],
