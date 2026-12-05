@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { nearestOnTrack, startPose, wallDistance } from '../../lib/track';
+import { stepLaps, type LapState } from './lap-counter.node';
 import type { MotionValue, TrackValue } from '../../types';
 
 /**
@@ -11,12 +12,14 @@ import type { MotionValue, TrackValue } from '../../types';
 export interface CarState {
   x: number;
   z: number;
-  /** Degrees, not wrapped. */
+  /** Degrees, kept in (-180, 180]. */
   heading: number;
   vx: number;
   vz: number;
   /** Where on the road the car was last frame (a Race Track is wired): a hint that keeps a figure eight's crossing from confusing it. */
   seg?: number;
+  /** Lap progress, kept only when "Stop after laps" is on. */
+  lap?: LapState;
 }
 
 export interface DriveSettings {
@@ -30,6 +33,14 @@ export interface DriveSettings {
   reverseSpeed: number;
   /** 0..1: how much the grass off the road slows the car (only with a track). */
   offRoadSlow?: number;
+  /** 0..1: at 1 the car brakes to a halt and ignores gas and steer. */
+  stop?: number;
+}
+
+/** Wraps degrees into (-180, 180]. */
+export function wrapDeg(d: number): number {
+  const m = ((((d + 180) % 360) + 360) % 360) - 180; // [-180, 180)
+  return m === -180 ? 180 : m;
 }
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
@@ -38,8 +49,9 @@ const MAX_DT = 0.1;
 /** One step of `dt` seconds (capped at 0.1). Pure. */
 export function stepCar(c: CarState, s: DriveSettings, rawDt: number, track?: TrackValue | null): CarState {
   const dt = clamp(rawDt, 0, MAX_DT);
-  const steer = clamp(s.steer, -1, 1);
-  const gas = clamp(s.gas, -1, 1);
+  const stop = clamp(s.stop ?? 0, 0, 1);
+  const steer = clamp(s.steer, -1, 1) * (1 - stop);
+  const gas = clamp(s.gas, -1, 1) * (1 - stop);
   const top = Math.max(0.01, s.topSpeed);
   let h = (c.heading * Math.PI) / 180;
   let fx = Math.sin(h);
@@ -48,6 +60,14 @@ export function stepCar(c: CarState, s: DriveSettings, rawDt: number, track?: Tr
   let vf = c.vx * fx + c.vz * fz;
   let sx = c.vx - vf * fx;
   let sz = c.vz - vf * fz;
+  if (stop > 0) {
+    // the brake: speed along the nose and the sideways slide both go to zero
+    const b = s.braking * stop * dt;
+    vf = vf > 0 ? Math.max(0, vf - b) : Math.min(0, vf + b);
+    const k = Math.max(0, 1 - Math.min(1, 6 * stop * dt));
+    sx *= k;
+    sz *= k;
+  }
   if (gas > 0) vf = Math.min(top, vf + gas * s.acceleration * dt);
   else if (gas < 0) vf = vf > 0 ? Math.max(0, vf - -gas * s.braking * dt) : Math.max(-Math.abs(s.reverseSpeed), vf - -gas * s.acceleration * dt);
   else {
@@ -61,8 +81,11 @@ export function stepCar(c: CarState, s: DriveSettings, rawDt: number, track?: Tr
     const grassTop = top * (1 - 0.8 * clamp(s.offRoadSlow ?? 0.6, 0, 1));
     if (vf > grassTop) vf -= (vf - grassTop) * Math.min(1, 4 * dt);
   }
-  // turning needs speed: none when standing still, backwards when reversing
-  const heading = c.heading + steer * s.turning * dt * clamp(vf / (top * 0.3), -1, 1);
+  // turning needs speed: none when standing still. It flips (backwards steering) only while the player really reverses, not on a tiny
+  // negative speed left by a wall push or a bump.
+  let turnScale = clamp(vf / (top * 0.3), -1, 1);
+  if (turnScale < 0 && !(gas < 0 && vf < -0.3)) turnScale = 0;
+  const heading = wrapDeg(c.heading + steer * s.turning * dt * turnScale);
   h = (heading * Math.PI) / 180;
   fx = Math.sin(h);
   fz = Math.cos(h);
@@ -130,6 +153,8 @@ export default defineNode({
     turning: { type: 'number', default: 120, min: 5, max: 360, step: 1, unit: 'deg', label: 'Turning', hint: 'Degrees per second at full steer and good speed.' },
     grip: { type: 'number', default: 0.8, min: 0, max: 1, step: 0.01, label: 'Grip', hint: '1 keeps the car on rails. Lower slides and drifts in the corners.' },
     offRoadSlow: { type: 'number', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Grass slows', hint: 'With a Track wired: how much driving on the grass slows the car. 0 = not at all, 1 = nearly stops.' },
+    stop: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Stop', hint: 'At 1 the car brakes to a halt and ignores Gas and Steer. Wire a Lap Counter\'s Finished here to stop it when the race is over.' },
+    stopAfterLaps: { type: 'number', default: 0, min: 0, max: 99, step: 1, integer: true, label: 'Stop after laps', hint: 'With a Track wired: after this many laps the car brakes to a halt. 0 = never. (A wire from the Lap Counter back into this node would be a loop, so Drive counts the laps itself. Use the same number as the Lap Counter.)' },
     startX: { type: 'number', default: 0, min: -1000, max: 1000, step: 0.1, label: 'Start left-right', group: 'Start' },
     startZ: { type: 'number', default: 0, min: -1000, max: 1000, step: 0.1, label: 'Start forward', group: 'Start', hint: 'Away from the camera is positive.' },
     startHeading: { type: 'number', default: 0, min: -360, max: 360, step: 1, unit: 'deg', label: 'Start direction', group: 'Start', hint: '0 drives away from the camera. Positive turns right.' },
@@ -147,12 +172,17 @@ export default defineNode({
     const p = ctx.params;
     const last = ctx.lastState<CarState>();
     const track = ctx.in.track ?? null;
-    let start: CarState = { x: p.startX, z: p.startZ, heading: p.startHeading, vx: 0, vz: 0 };
-    if (track && p.startOnTrack && p.startX === 0 && p.startZ === 0 && p.startHeading === 0) start = { ...startPose(track), vx: 0, vz: 0, seg: 0 };
+    let start: CarState = { x: p.startX, z: p.startZ, heading: wrapDeg(p.startHeading), vx: 0, vz: 0 };
+    if (track && p.startOnTrack && p.startX === 0 && p.startZ === 0 && p.startHeading === 0) start = { ...startPose(track), heading: wrapDeg(startPose(track).heading), vx: 0, vz: 0, seg: 0 };
     const dt = last ? (ctx.time.frame - last.frame) / ctx.time.fps : 0;
-    const car = last ? stepCar(last.state, p, dt, track) : start;
+    const counting = !!track && p.stopAfterLaps > 0;
+    const raceOver = counting && (last?.state.lap?.lapsDone ?? 0) >= p.stopAfterLaps;
+    const stepped = last ? stepCar(last.state, raceOver ? { ...p, stop: 1 } : p, dt, track) : start;
+    const car: CarState = counting && track ? { ...stepped, lap: stepLaps(last?.state.lap ?? null, track, stepped.x, stepped.z, ctx.time.seconds) } : stepped;
     const pos: [number, number, number] = [car.x, p.height, car.z];
     const motion: MotionValue = { kind: 'motion', pos, rot: [0, car.heading, 0] };
-    return { motion, speed: Math.hypot(car.vx, car.vz), position: pos, chase: -car.heading, state: car };
+    // the chase angle is wrapped too: the Camera's Angle around only goes -360..360, and -180 and 180 are the same view
+    const chase = wrapDeg(-car.heading);
+    return { motion, speed: Math.hypot(car.vx, car.vz), position: pos, chase, state: car };
   },
 });

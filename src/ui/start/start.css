@@ -37,3 +37,10 @@
 .rs-start__bigtitle { font-size: var(--fs-lg); font-weight: 700; align-self: end; }
 .rs-start__bigdesc { color: var(--text-dim); font-size: var(--fs-sm); align-self: start; }
 .rs-start__big--main .rs-start__bigdesc { color: var(--text); opacity: 0.85; }
+
+.rs-newgame { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--s-3); }
+.rs-newgame__card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); min-height: 112px; padding: var(--s-3); text-align: left; background: var(--bg-2); border: 1px solid var(--line-strong); color: var(--text); cursor: pointer; font: inherit; }
+.rs-newgame__card:hover, .rs-newgame__card:focus-visible { border-color: var(--text-dim); background: var(--bg-3); }
+.rs-newgame__title { font-weight: 700; font-size: 1.05em; }
+.rs-newgame__desc { color: var(--text-dim); }
+@media (max-width: 600px) { .rs-newgame { grid-template-columns: 1fr; } .rs-newgame__card { min-height: 64px; } }

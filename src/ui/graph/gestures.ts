@@ -301,13 +301,14 @@ export function createGestures(app: AppCtx) {
       if (d !== 'out') return 'Drop on an output socket';
       return wireError(g, reg, { node: n, port: p }, { node: fixed.node, port: fixed.port });
     };
-    /** Dropping an output on another output always makes a NEW node joining them (image/mask -> Stack Layers, audio -> Mixer, sdf -> SDF Combine). */
+    /** Dropping an output on another output always makes a NEW node joining them (image/mask -> Stack Layers, audio -> Mixer, sdf -> SDF Combine, terrain -> Combine Terrains). */
     const mergeTarget = (el: HTMLElement): boolean => {
       if (fixed.side !== 'out' || detached || el.dataset.dir !== 'out' || el.dataset.node === fixed.node) return false;
       const t = el.dataset.type as SocketType;
       const vis = (x: SocketType) => x === 'image' || x === 'mask';
       if (vis(fixed.type) && vis(t)) return !!reg.get('stack');
       if (fixed.type === 'sdf' && t === 'sdf') return !!reg.get('sdf-combine');
+      if (fixed.type === 'terrain' && t === 'terrain') return !!reg.get('terrain-combine');
       return fixed.type === 'audio' && t === 'audio' && !!reg.get('mixer');
     };
     for (const s of sockets) if (errorFor(s) && !mergeTarget(s)) s.dataset.dim = '1';
@@ -381,7 +382,7 @@ export function createGestures(app: AppCtx) {
         }
         mergeTo?.removeAttribute('data-merge');
         mergeTo = found?.merge ? found.el : null;
-        if (mergeTo) mergeTo.dataset.merge = fixed.type === 'audio' ? 'mix' : fixed.type === 'sdf' ? 'combine' : 'stack';
+        if (mergeTo) mergeTo.dataset.merge = fixed.type === 'audio' ? 'mix' : fixed.type === 'sdf' || fixed.type === 'terrain' ? 'combine' : 'stack';
         target = found && !found.err ? found.el : null;
         if (found?.el && !found.merge) {
           if (found.err) found.el.dataset.bad = '1';
