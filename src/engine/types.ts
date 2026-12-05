@@ -15,7 +15,7 @@ import type { WaveParams } from './lib/water';
 /* Sockets and values                                                       */
 /* ----------------------------------------------------------------------- */
 
-export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'ragdoll' | 'sky';
+export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'blocks' | 'crowd' | 'ragdoll' | 'sky';
 
 /**
  * A GPU image. RGBA8, sRGB-encoded, PREMULTIPLIED alpha, row 0 = top.
@@ -230,6 +230,39 @@ export interface TrackValue {
   look?: { road: number[]; curbA: number[]; curbB: number[]; line: number[]; startLine: boolean };
   /** Identifies the settings that made this road, so a drawn mesh can be kept between frames. */
   key?: string;
+}
+
+/**
+ * A block world for 2D dig-and-build games (Block World makes it; Platformer collides with it; Draw Blocks draws it). A grid of cells,
+ * row 0 at the BOTTOM, `cells[y * w + x]` is a block id (0 = air). Pure helpers live in lib/block-world.ts.
+ */
+export interface BlocksValue {
+  kind: 'blocks';
+  w: number;
+  h: number;
+  cells: Uint8Array;
+  /** Per column: the row of the top solid block the world was made with (before any digging). */
+  surface: number[];
+  /** Per block id: straight sRGB rgba, for the drawing node. */
+  colors: number[][];
+  /** Identifies this exact picture of the world (the seed and how many changes were made): equal keys mean equal cells. */
+  key: string;
+}
+
+/**
+ * A crowd for top-down survival games: a list of things with a place (Horde's enemies, Auto Attack's hits and shots, Gem Drops' gems).
+ * Parallel arrays, all of length `n`. `v` is the thing's own number (enemy health left as a share 0..1, damage of a hit, size of a gem), `k` its kind,
+ * `id` stays the same for the same enemy from frame to frame. `key` names this exact list (cheap to compare, see lib/horde.ts).
+ */
+export interface CrowdValue {
+  kind: 'crowd';
+  n: number;
+  x: number[];
+  y: number[];
+  v: number[];
+  k: number[];
+  id: number[];
+  key: string;
 }
 
 /** The parts of a body a ragdoll can be hit on. "left" and "right" are the CHARACTER's own sides. */
@@ -508,6 +541,8 @@ export interface SocketValueMap {
   face: FaceValue;
   model: ModelValue;
   track: TrackValue;
+  blocks: BlocksValue;
+  crowd: CrowdValue;
   ragdoll: RagdollValue;
   sky: SkyValue;
 }
@@ -776,6 +811,7 @@ export const CATEGORIES = {
   synth: { title: 'Synth & MIDI', color: '#ff9f1c' },
   terrain: { title: 'Terrain', color: '#111111' },
   elements: { title: 'Fire, Smoke & Water', color: '#ff7849' },
+  game: { title: 'Game', color: '#c8ff00' },
   environment: { title: 'Environment', color: '#5fae57' },
 } as const;
 export type Category = keyof typeof CATEGORIES;
@@ -1445,6 +1481,18 @@ export interface NodeDef<
    */
   keepsState?: boolean;
   /**
+   * A feedback node (From last frame): the wire INTO it is not a dependency of this frame, so a loop through it is allowed (the engine skips it
+   * when ordering and detecting cycles, and the editor accepts the wire). The node's `render` sees no inputs and outputs what the engine
+   * stored for it from the previous frame (`ctx.lastState()`): after each evaluation the engine pulls the wired input and keeps it as the node's
+   * state. Needs `keepsState`. See "Feedback nodes" under Pending rules in docs/ENGINE.md.
+   */
+  feedback?: boolean;
+  /**
+   * Name of an `enum` param whose option values are socket types: every `number` socket this node declares takes the chosen type
+   * (resolved by `defOf`). One node for number, vector and motion instead of one per type.
+   */
+  retypeBy?: string;
+  /**
    * With `usesPrevious`: the only params that identify the chain of previous frames. Changing any OTHER param keeps the history (the node
    * still gets `ctx.previous()`), instead of starting over. For a node whose history is live state that no later evaluation can rebuild
    * (Sweep 360: toggling Paint to Paused must not wipe the canvas). Absent: every param belongs to the chain, as for Feedback.
@@ -1504,6 +1552,8 @@ export interface ProjectSettings {
   referenceSide: number;
   /** How many times the timeline plays in an exported video or sound file (whole number, 1..100; absent = 1). Changes no picture. */
   loops?: number;
+  /** Show the game nodes (Pickups, Drive, Lap Counter...) in the Add menu on ordinary tabs. Game tabs always show them. Absent = off. */
+  showGameNodes?: boolean;
 }
 
 export interface NodeInstance {
