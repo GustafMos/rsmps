@@ -528,6 +528,7 @@ function uploadModel(gpu: NodeGpu, key: object, m: ParsedModel, wantWire: boolea
 function writeLiveVertices(device: GPUDevice, g: CachedModel, m: ParsedModel): void {
   const f = g.staging;
   if (!f) return;
+  const u = new Uint32Array(f.buffer, f.byteOffset, f.length);
   for (let i = 0, n = m.vertexCount; i < n; i++) {
     const o = i * 9;
     f[o] = m.positions[i * 3];
@@ -536,6 +537,7 @@ function writeLiveVertices(device: GPUDevice, g: CachedModel, m: ParsedModel): v
     f[o + 3] = m.normals[i * 3];
     f[o + 4] = m.normals[i * 3 + 1];
     f[o + 5] = m.normals[i * 3 + 2];
+    if (m.liveColors) u[o + 8] = (m.colors[i * 4] | (m.colors[i * 4 + 1] << 8) | (m.colors[i * 4 + 2] << 16) | (m.colors[i * 4 + 3] << 24)) >>> 0;
   }
   device.queue.writeBuffer(g.vertex, 0, f.buffer, f.byteOffset, f.byteLength);
 }

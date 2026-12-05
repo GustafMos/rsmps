@@ -1,8 +1,9 @@
 import { defineNode } from '../../define';
-import type { MotionValue } from '../../types';
+import { nearestOnTrack, startPose, wallDistance } from '../../lib/track';
+import type { MotionValue, TrackValue } from '../../types';
 
 /**
- * Drive: car handling on a flat floor. Keeps its own pose and speed between frames (`keepsState`), so it only makes sense while the
+ * Drive: car handling on a flat floor, optionally on a Race Track (grass slows, a soft wall around the road). Keeps its own pose and speed between frames (`keepsState`), so it only makes sense while the
  * Game page plays (or the player runs on); scrubbing back or Stop starts the car at its start again.
  * Axes: heading 0 drives away from the default camera (+z); a positive heading turns toward +x, which is the right of the screen.
  * Degrees everywhere, like the 3D nodes' rotation.
@@ -14,6 +15,8 @@ export interface CarState {
   heading: number;
   vx: number;
   vz: number;
+  /** Where on the road the car was last frame (a Race Track is wired): a hint that keeps a figure eight's crossing from confusing it. */
+  seg?: number;
 }
 
 export interface DriveSettings {
@@ -25,13 +28,15 @@ export interface DriveSettings {
   grip: number;
   braking: number;
   reverseSpeed: number;
+  /** 0..1: how much the grass off the road slows the car (only with a track). */
+  offRoadSlow?: number;
 }
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 const MAX_DT = 0.1;
 
 /** One step of `dt` seconds (capped at 0.1). Pure. */
-export function stepCar(c: CarState, s: DriveSettings, rawDt: number): CarState {
+export function stepCar(c: CarState, s: DriveSettings, rawDt: number, track?: TrackValue | null): CarState {
   const dt = clamp(rawDt, 0, MAX_DT);
   const steer = clamp(s.steer, -1, 1);
   const gas = clamp(s.gas, -1, 1);
@@ -50,6 +55,12 @@ export function stepCar(c: CarState, s: DriveSettings, rawDt: number): CarState 
     vf = vf > 0 ? Math.max(0, vf - drag) : Math.min(0, vf + drag);
   }
   vf = clamp(vf, -Math.abs(s.reverseSpeed), top);
+  // grass: the top speed drops, and a car that is faster than that sheds the difference quickly
+  const before = track ? nearestOnTrack(track, c.x, c.z, c.seg) : null;
+  if (before && before.dist > track!.width / 2) {
+    const grassTop = top * (1 - 0.8 * clamp(s.offRoadSlow ?? 0.6, 0, 1));
+    if (vf > grassTop) vf -= (vf - grassTop) * Math.min(1, 4 * dt);
+  }
   // turning needs speed: none when standing still, backwards when reversing
   const heading = c.heading + steer * s.turning * dt * clamp(vf / (top * 0.3), -1, 1);
   h = (heading * Math.PI) / 180;
@@ -61,7 +72,30 @@ export function stepCar(c: CarState, s: DriveSettings, rawDt: number): CarState 
   const oldFz = Math.cos((c.heading * Math.PI) / 180);
   const vx = fx * vf * (1 - keep) + (oldFx * vf + sx) * keep;
   const vz = fz * vf * (1 - keep) + (oldFz * vf + sz) * keep;
-  return { x: c.x + vx * dt, z: c.z + vz * dt, heading, vx, vz };
+  const out: CarState = { x: c.x + vx * dt, z: c.z + vz * dt, heading, vx, vz };
+  if (!track) return out;
+  // soft wall around the road: the car is put back at the wall, loses its outward speed and some more
+  const now = nearestOnTrack(track, out.x, out.z, before?.seg);
+  const limit = wallDistance(track);
+  if (now.dist > limit) {
+    const nx = (out.x - now.x) / now.dist;
+    const nz = (out.z - now.z) / now.dist;
+    out.x = now.x + nx * limit;
+    out.z = now.z + nz * limit;
+    const vn = out.vx * nx + out.vz * nz;
+    if (vn > 0) {
+      // the outward speed is lost (with a little bounce) and the car loses up to a third of its speed in a hard hit; sliding along the wall only scrapes
+      out.vx -= vn * nx * 1.3;
+      out.vz -= vn * nz * 1.3;
+      const hit = 1 - 0.35 * clamp(vn / Math.max(0.01, top), 0, 1);
+      out.vx *= hit;
+      out.vz *= hit;
+    }
+    out.vx *= 0.99;
+    out.vz *= 0.99;
+  }
+  out.seg = now.seg;
+  return out;
 }
 
 export default defineNode({
@@ -81,7 +115,7 @@ export default defineNode({
     seeAlso: ['game-controller', 'object-3d'],
   },
   keywords: ['car', 'drive', 'vehicle', 'racing', 'steer', 'drift', 'game', 'motion', 'arcade', 'kart'],
-  inputs: {},
+  inputs: { track: { type: 'track', label: 'Track', hint: 'A Race Track\'s Track. The car slows on the grass off the road, cannot leave a margin around it, and starts on the start line.' } },
   outputs: {
     motion: { type: 'motion', label: 'Motion', hint: 'Where the car is and which way it faces. Wire it into a 3D Object\'s Motion socket.' },
     speed: { type: 'number', label: 'Speed', hint: 'How fast the car goes, in units per second.', visibleIf: (p) => p.advOut === true },
@@ -95,24 +129,28 @@ export default defineNode({
     acceleration: { type: 'number', default: 10, min: 0.5, max: 100, softMax: 40, step: 0.1, label: 'Acceleration', hint: 'How quickly the car speeds up.' },
     turning: { type: 'number', default: 120, min: 5, max: 360, step: 1, unit: 'deg', label: 'Turning', hint: 'Degrees per second at full steer and good speed.' },
     grip: { type: 'number', default: 0.8, min: 0, max: 1, step: 0.01, label: 'Grip', hint: '1 keeps the car on rails. Lower slides and drifts in the corners.' },
+    offRoadSlow: { type: 'number', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Grass slows', hint: 'With a Track wired: how much driving on the grass slows the car. 0 = not at all, 1 = nearly stops.' },
     startX: { type: 'number', default: 0, min: -1000, max: 1000, step: 0.1, label: 'Start left-right', group: 'Start' },
     startZ: { type: 'number', default: 0, min: -1000, max: 1000, step: 0.1, label: 'Start forward', group: 'Start', hint: 'Away from the camera is positive.' },
     startHeading: { type: 'number', default: 0, min: -360, max: 360, step: 1, unit: 'deg', label: 'Start direction', group: 'Start', hint: '0 drives away from the camera. Positive turns right.' },
     braking: { type: 'number', default: 25, min: 0.5, max: 200, step: 0.5, label: 'Braking', group: 'Advanced settings', hint: 'How hard the brake slows the car.' },
     reverseSpeed: { type: 'number', default: 5, min: 0, max: 50, step: 0.1, label: 'Reverse speed', group: 'Advanced settings' },
     height: { type: 'number', default: 0, min: -50, max: 50, step: 0.01, label: 'Height', group: 'Advanced settings', hint: 'Up is positive. 0 puts a default 3D Object on the default floor (which is at -1). For a car scaled to 0.5, use -0.5.' },
+    startOnTrack: { type: 'bool', default: true, label: 'Start on line', group: 'Advanced settings', hint: 'With a Track wired and the Start settings left at 0: the car starts on the start line, facing along the road.' },
     advOut: { type: 'bool', default: false, label: 'Advanced outputs', group: 'Advanced settings', hint: 'Shows Speed, Position and Chase angle on the node.' },
   },
   summary: (p, wired) => {
     const miss = ['steer', 'gas'].filter((k) => !wired?.has(k));
-    return miss.length ? `not driven yet: wire ${miss.join(' and ')} from a Controller` : `top speed ${p.topSpeed}, grip ${p.grip}`;
+    return miss.length ? `not driven yet: wire ${miss.join(' and ')} from a Controller` : `top speed ${p.topSpeed}, grip ${p.grip}${wired?.has('track') ? ' · stays on the road' : ''}`;
   },
   render(ctx) {
     const p = ctx.params;
     const last = ctx.lastState<CarState>();
-    const start: CarState = { x: p.startX, z: p.startZ, heading: p.startHeading, vx: 0, vz: 0 };
+    const track = ctx.in.track ?? null;
+    let start: CarState = { x: p.startX, z: p.startZ, heading: p.startHeading, vx: 0, vz: 0 };
+    if (track && p.startOnTrack && p.startX === 0 && p.startZ === 0 && p.startHeading === 0) start = { ...startPose(track), vx: 0, vz: 0, seg: 0 };
     const dt = last ? (ctx.time.frame - last.frame) / ctx.time.fps : 0;
-    const car = last ? stepCar(last.state, p, dt) : start;
+    const car = last ? stepCar(last.state, p, dt, track) : start;
     const pos: [number, number, number] = [car.x, p.height, car.z];
     const motion: MotionValue = { kind: 'motion', pos, rot: [0, car.heading, 0] };
     return { motion, speed: Math.hypot(car.vx, car.vz), position: pos, chase: -car.heading, state: car };
