@@ -14,6 +14,7 @@ import { errorMessage, uniqueId } from './util';
 import { BackupStore, type BackupInfo } from './backups';
 import { mirrorBackup } from './desktop-backups';
 import { parseMidiMap } from '../engine/lib/midi-map';
+import { parseFaders } from '../engine/lib/viewer-faders';
 
 const AUTOSAVE_DELAY_MS = 400;
 const FILE_TYPES = [{ description: 'RSMPS project', accept: { 'application/json': ['.rsmps.json', '.json'] } }];
@@ -46,6 +47,7 @@ export function parseGraph(raw: unknown): GraphDoc {
     ...(doc.kind === 'game' ? { kind: 'game' as const } : {}),
     ...(doc.media && typeof doc.media === 'object' && Array.isArray(doc.media.bins) ? { media: doc.media } : {}),
     ...(parseMidiMap(doc.midiMap)?.mappings.length ? { midiMap: parseMidiMap(doc.midiMap)! } : {}),
+    ...(parseFaders(doc.faders).length ? { faders: parseFaders(doc.faders) } : {}),
   };
 }
 

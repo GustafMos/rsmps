@@ -3,6 +3,7 @@
  * how the user's taps become model points, and how the cutout of one frame becomes the hints for the next. No GPU, no model.
  */
 import type { PromptPoint } from './ai-mask-bridge';
+import { smoothstep } from './num';
 
 export interface UserPoint extends PromptPoint {
   /** The frame the point was placed on (absent = 0). */
@@ -104,10 +105,6 @@ export function pickBest(scores: ArrayLike<number>, count = 3): number {
   return best;
 }
 
-const smoothstep = (a: number, b: number, x: number) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
 
 /**
  * The decoder's 256 x 256 logits (they cover the padded 1024 square, so the picture is the top-left `rW/4 x rH/4` part) to a mask of

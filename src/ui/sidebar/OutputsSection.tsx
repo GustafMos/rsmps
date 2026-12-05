@@ -5,11 +5,13 @@ import { MenuPopup, type MenuItem } from '../components/Menu';
 import { frameSize, hasFrameParams } from '../viewer/FrameControl';
 import { CATEGORIES } from '../../engine/types';
 import { Icon } from '../components/Icon';
+import { PanelHeader } from '../panels/PanelHeader';
 import { useApp, useDefs, useEd, usePlayer } from '../store/context';
 import { shallowArrayEqual } from '../store/createStore';
 import { resolveActiveOutput } from '../store/editor';
 
-export function OutputsSection() {
+/** The Outputs list. `stacked`: inside a column or window frame (fills it); otherwise a section under the media panel (phone). */
+export function OutputsSection({ stacked = false }: { stacked?: boolean } = {}) {
   const { ed, io } = useApp();
   useDefs();
   const ids = useEd((s) => outputNodes(s.graph, io.registry).map((n) => n.id), shallowArrayEqual);
@@ -27,14 +29,13 @@ export function OutputsSection() {
   };
   const errors = usePlayer((s) => s.errors);
   return (
-    <section className="rs-side__sec rs-side__outputs">
-      <header className="rs-side__head">
-        <span className="rs-caps">Outputs</span>
-        <span className="rs-side__count rs-num">{ids.length}</span>
-        <button className="rs-btn rs-btn--ghost" onClick={() => void ed.runExport([], ed.exportPrefs(ed.state.activeProject).items)} disabled={enabledCount === 0} title="Export every output that is ticked">
-          Export enabled ({enabledCount})
+    <section className={stacked ? 'rs-pnl__outputs' : 'rs-side__sec rs-side__outputs'}>
+      <PanelHeader id="outputs" extra={<span className="rs-side__count rs-num" title="How many Output nodes your project has">{ids.length}</span>} />
+      <div className="rs-side__bar">
+        <button className="rs-btn rs-side__exportall" onClick={() => void ed.runExport([], ed.exportPrefs(ed.state.activeProject).items)} disabled={enabledCount === 0} title="Export every output that has its box ticked">
+          <Icon name="export" size={14} /> Export enabled ({enabledCount})
         </button>
-      </header>
+      </div>
       <div className="rs-side__list">
         {ids.length === 0 ? (
           <div className="rs-empty">Add an Output node to export your result.</div>

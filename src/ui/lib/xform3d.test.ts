@@ -56,6 +56,7 @@ describe('which nodes place something in 3D', () => {
       'sdf-render': 'object', // the hidden Scene Output: its settings are what the SDF Scene node shows and what the handles move from outside
       'sdf-shape': 'object',
       'sdf-transform': 'object',
+      'boolean-3d': 'object', // 3D Boolean: places its shapes like a 3D Object
       glass: 'pose',
       hypercube: 'pose',
     });

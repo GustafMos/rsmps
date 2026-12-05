@@ -12,6 +12,7 @@ import type { AppCtx } from './context';
 import { DEFAULT_WIDTH, MAX_WIDTH, MEDIA_KEY, MIN_WIDTH, PERSISTED, RAIL_WIDTH, clampWidth, loadMediaUi, type MediaUi } from '../lib/mediaPrefs';
 import { createBin, normalizeOrg, pruneOrg } from '../lib/mediaOrg';
 import type { TypeFilter } from '../lib/mediaFilter';
+import { setPanelOpen, togglePanel } from './panels';
 
 export { RAIL_WIDTH, MIN_WIDTH, MAX_WIDTH, DEFAULT_WIDTH, clampWidth, loadMediaUi, type MediaUi };
 
@@ -37,16 +38,18 @@ export function useMedia<T>(selector: (s: MediaUi) => T, isEqual?: (a: T, b: T) 
 
 /** Top bar button, shortcut, rail and header chevron all do this. */
 export function toggleMediaPanel(): void {
-  setMedia({ collapsed: !mediaStore.get().collapsed });
+  togglePanel('media');
 }
 
 /** Open the panel on a type (a rail icon was clicked). */
 export function openMediaOn(type: TypeFilter): void {
-  setMedia({ collapsed: false, type });
+  setPanelOpen('media', true);
+  setMedia({ type });
 }
 
 export function focusMediaSearch(): void {
-  setMedia({ collapsed: false, searchFocus: true });
+  setPanelOpen('media', true);
+  setMedia({ searchFocus: true });
 }
 
 export function toggleSection(id: string): void {

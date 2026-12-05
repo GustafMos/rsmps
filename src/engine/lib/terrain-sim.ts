@@ -276,7 +276,7 @@ function simulate(gpu: SimGpu, src: TerrainValue, uniforms: number[], plan: (ste
   pass.end();
   device.queue.submit([enc.finish()]);
   for (const buf of [uni, a, b, f, v]) gpu.releaseScratch(buf);
-  return { kind: 'terrain', texture: out, size: n };
+  return src.place ? { kind: 'terrain', texture: out, size: n, place: src.place } : { kind: 'terrain', texture: out, size: n };
 }
 
 /** Cell units per terrain height unit: a height of 1 is n / 4 cells. */

@@ -43,6 +43,7 @@ import {
 } from './modelerPick';
 import { setModelerMode, useModelerMode } from './modelerUi';
 import { AXIS_VEC, hintText, signed, type Axis, type OpInfo } from './xformKeys';
+import { clamp } from '../../engine/lib/num';
 
 /** Finger-sized: how far (px) from a point or an edge a tap still counts. A mouse is more exact. */
 const TOUCH_TOL = 26;
@@ -84,7 +85,6 @@ const NOUN: Record<SelMode, string> = { point: 'a point', edge: 'an edge', face:
 
 let opCounter = 0;
 const opKey = () => `mesh:${++opCounter}`;
-const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const round = (n: number) => Number(n.toFixed(4));
 
 /** The small "Edit shape" button shown while the whole-object handles are up (the way back). */

@@ -109,6 +109,10 @@ function ParamMenu({ live, x, y, node, param, onClose }: { live: Live; x: number
     if (def.type === 'number') items.push({ label: 'Record automation', onClick: () => live.midi.startRecording(mapped[0].id) });
   }
   items.push({ label: 'MIDI mappings…', onClick: () => live.midi.store.set((s) => ({ ...s, dialog: true })) });
+  if (def.type === 'number' && def.min !== undefined && def.max !== undefined) {
+    const shown = live.hasFader(node, param);
+    items.push({ sep: true }, { label: shown ? '✓ Shown as a fader on the viewer (remove)' : 'Show as a fader on the viewer', onClick: () => live.showFader(node, param, !shown) });
+  }
   if (def.type === 'number') {
     items.push({ sep: true }, { head: reacting ? 'Reacts to sound: change' : 'React to sound' });
     for (const f of REACT_FEATURES) items.push({ label: `${reacting?.feature === f.id ? '✓ ' : ''}${f.label}`, onClick: () => live.react(node, param, f.id), disabled: wired && !reacting });

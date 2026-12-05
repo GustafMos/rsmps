@@ -1,7 +1,6 @@
 import { type ReactNode } from 'react';
 import { Icon } from '../components/Icon';
-import { toggleMediaPanel, useMedia } from '../store/media';
-import { useApp, useEd } from '../store/context';
+import { setPanelOpen, togglePanel, usePanels } from '../store/panels';
 import { dispatchShell, useShell } from './shellStore';
 import type { Side } from './shellState';
 import { useViewportClass } from './viewport';
@@ -38,14 +37,13 @@ export function TabletDrawer({ side, title, children }: { side: Side; title: str
 }
 
 /**
- * What the two panel buttons in the top bar do and show. Desktop: exactly what they always did (fold the media panel to its rail,
- * hide the inspector). Tablet: open / close the drawers.
+ * What the two panel buttons in the top bar do and show. Desktop: exactly what they always did (open or close the media panel, which folds to its rail,
+ * and the inspector). Tablet: open / close the drawers.
  */
 export function usePanelToggles() {
-  const { ed } = useApp();
   const cls = useViewportClass();
-  const mediaCollapsed = useMedia((s) => s.collapsed);
-  const rightOpen = useEd((s) => s.prefs.rightOpen);
+  const mediaOpenDesktop = usePanels((s) => s.panels.media.open);
+  const rightOpen = usePanels((s) => s.panels.inspector.open);
   const left = useShell((s) => s.pinned.left || s.open.left);
   const right = useShell((s) => s.pinned.right || s.open.right);
   if (cls === 'tablet') {
@@ -58,10 +56,10 @@ export function usePanelToggles() {
     };
   }
   return {
-    mediaOpen: !mediaCollapsed,
+    mediaOpen: mediaOpenDesktop,
     inspectorOpen: rightOpen,
-    toggleMedia: toggleMediaPanel,
-    toggleInspector: () => ed.setPrefs({ rightOpen: !rightOpen }),
-    openInspector: () => ed.setPrefs({ rightOpen: true }),
+    toggleMedia: () => togglePanel('media'),
+    toggleInspector: () => togglePanel('inspector'),
+    openInspector: () => setPanelOpen('inspector', true),
   };
 }

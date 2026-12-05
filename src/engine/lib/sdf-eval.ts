@@ -9,10 +9,9 @@
 import { rotationZYX } from './gen-common';
 import { repeatAxes, sdfStepScale } from './sdf-scene';
 import type { ImageValue, SdfModNode, SdfNode, SdfShapeNode, Vec3 } from '../types';
+import { clamp, fract } from './num';
 
 const len = (v: Vec3) => Math.hypot(v[0], v[1], v[2]);
-const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
-const fract = (x: number) => x - Math.floor(x);
 
 /* ------------------------------------------------------------------------------------------------------------------------------ */
 /* Shapes (mirror SD_FUNCS in lib/sdf-prims.ts; q = point in the shape's own frame, s = half sizes)                                */

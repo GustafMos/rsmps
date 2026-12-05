@@ -15,7 +15,7 @@ export function abortAllTracking(): void {
  * the browser sends no pointerup in those cases. A new gesture for the same pointer ends a stale one first.
  */
 export function trackPointer(
-  start: { pointerId: number },
+  start: { pointerId: number; target?: EventTarget | null },
   onMove: (e: PointerEvent) => void,
   onUp: (e: PointerEvent, cancelled: boolean) => void,
 ): () => void {
@@ -25,6 +25,9 @@ export function trackPointer(
       old.abort();
     }
   }
+  // the window the gesture started in: a popped-out panel is another window, and its pointer events never reach this one
+  const t = start.target as Node | null | undefined;
+  const win: Window = (t && 'ownerDocument' in t && t.ownerDocument?.defaultView) || (t as Document | undefined)?.defaultView || window;
   let last: PointerEvent | null = null;
   let done = false;
   const move = (e: PointerEvent) => {
@@ -47,15 +50,15 @@ export function trackPointer(
     abort: () => finish(last ?? new PointerEvent('pointercancel', { pointerId: start.pointerId }), true),
   };
   function cleanup() {
-    window.removeEventListener('pointermove', move);
-    window.removeEventListener('pointerup', up);
-    window.removeEventListener('pointercancel', up);
+    win.removeEventListener('pointermove', move);
+    win.removeEventListener('pointerup', up);
+    win.removeEventListener('pointercancel', up);
     sessions.delete(session);
   }
   sessions.add(session);
-  window.addEventListener('pointermove', move);
-  window.addEventListener('pointerup', up);
-  window.addEventListener('pointercancel', up);
+  win.addEventListener('pointermove', move);
+  win.addEventListener('pointerup', up);
+  win.addEventListener('pointercancel', up);
   return () => {
     done = true;
     cleanup();

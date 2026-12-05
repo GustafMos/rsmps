@@ -7,6 +7,12 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 ### Changed
 - **Crowd Cameras: you set up your own relay, once, free.** There is no shared relay any more. The first time you add a Crowd Cameras node its picture says "Set up your relay first (one time, free): select this node", and the inspector shows two steps: press **Deploy to Cloudflare** (a free Cloudflare account; wait about a minute), then paste the address it shows (ends in .workers.dev) and press **Connect**. The app checks it, remembers it for every Crowd Cameras node you add later (it is written into the node's visible **Relay address**), and makes the room. **Change relay** redoes it. Projects you share never carry your relay or room. The relay's folder (`crowd-relay/`) is now fully self-contained so the button can deploy it. `npm run dev` still has a built-in relay that needs no setup.
 
+## [0.74.3] - 2026-12-05
+
+### Added
+- **Repeat node: each thing its own loop.** Wire anything that moves into Repeat and set its Loop length and Speed: it repeats on its own, whatever the length of the project, and changing the speed no longer changes the loop length. Use one Repeat for each thing, so different things loop at different lengths. Tick Keep running for things that should never start over. Select a node and press Give it its own loop to add one in a single step. Music tip: set the project Length to the length of the song (or go live, where time keeps running) and put the looping pictures through Repeat, so the music plays all the way through while the pictures loop. Projects without a Repeat behave exactly as before.
+- **Faders on the viewer.** Right-click (or long-press) any number setting and choose Show as a fader on the viewer: a slider for it appears along the bottom of the viewer, so you can move it while streaming without opening the inspector. The fader is saved with the project; the x removes it. The Morph / Transition node has a Fader on the viewer button, and the Switch node has Fade between sources with a fader, which adds a Crossfade between its first two pictures in one step.
+
 ## [0.74.2] - 2026-12-05
 
 ### Fixed
@@ -15,6 +21,8 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 ## [0.74.1] - 2026-12-05
 
 ### Added
+- **3D Animal node (a 3D cat or dog that copies a real one).** Add it and a ginger cat walks on the spot straight away. On an **Animal Pose** press **Make a 3D animal** (or wire the new brown **Animal pose** output into the 3D Animal) and the 3D animal copies the real cat or dog like a puppet seen from the side: which way it looks, how its body leans, every leg and its head. Pick **Cat** or **Dog**, change its **Color**, choose **Which animal** when several are found. It has a **3D Model** output for the 3D Scene. New template **Cat copies a cat**. The built-in animal is made inside the app. See [docs/MOCAP.md](docs/MOCAP.md).
+- **Wire colours.** The Body pose wire is now bone white instead of yellow, so it no longer looks like a picture wire. The new Animal pose wire is fur brown.
 - **Screen Capture node.** Brings your screen or one app window in as a live picture. **URL / Stream** also plays live .m3u8 streams.
 
 ### Changed
