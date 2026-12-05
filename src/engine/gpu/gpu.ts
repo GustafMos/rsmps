@@ -1254,6 +1254,8 @@ ${VERTEX}`,
       computePipeline: (l, c, e) => this.computePipeline(l, c, e),
       createBuffer: (d, c) => this.createBuffer(d, c),
       destroyBuffer: (b) => this.destroyBuffer(b),
+      createTexture: (d, c) => this.createTexture(d, c),
+      destroyTexture: (t) => this.destroyTexture(t),
     };
   }
 }
@@ -1305,12 +1307,18 @@ export async function requestDeviceWithExtras(adapter: { features: { has(name: s
   }
 }
 
+let powerPreference: 'high-performance' | 'low-power' = 'high-performance';
+/** Which graphics card the browser device asks for. Set by the UI before the device is created (the Settings page); the default is the fastest card. */
+export function setGpuPowerPreference(p: 'high-performance' | 'low-power'): void {
+  powerPreference = p;
+}
+
 /** Browser device. Throws a readable error when WebGPU is missing. */
 export async function createBrowserDevice(): Promise<GPUDevice> {
   if (typeof navigator === 'undefined' || !navigator.gpu) {
     throw new Error('WebGPU is not available in this browser. Use a current Chrome, Edge, Firefox or Safari.');
   }
-  const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+  const adapter = await navigator.gpu.requestAdapter({ powerPreference });
   if (!adapter) throw new Error('No WebGPU adapter found.');
   return requestDeviceWithExtras(adapter);
 }
@@ -1326,4 +1334,9 @@ export async function createHeadlessDevice(): Promise<GPUDevice> {
   const adapter = await instance.requestAdapter({ powerPreference: 'high-performance' });
   if (!adapter) throw new Error('No WebGPU adapter found.');
   return requestDeviceWithExtras(adapter);
+}
+
+/** An allocator that is not counted in `stats()`: for tests and stand-alone use of a lib that normally gets the Gpu's counted one. */
+export function uncountedAlloc(device: GPUDevice): { create(d: GPUBufferDescriptor): GPUBuffer; destroy(b: GPUBuffer): void } {
+  return { create: (d) => device.createBuffer(d), destroy: (b) => b.destroy() };
 }

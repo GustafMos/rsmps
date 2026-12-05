@@ -4,7 +4,7 @@
  * file is the other direction (room to scene) plus the little bits of ray maths the picking needs.
  */
 import { qConj, rotate, type Vec3 } from './motion-math';
-import { flipZ, placementQuat, sceneToWorld, type Placement, type SceneFit } from './xr-math';
+import { flipZ, placementQuat, type Placement, type SceneFit } from './xr-math';
 
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -24,7 +24,7 @@ export function worldToScene(point: Vec3, pl: Placement, fit: SceneFit): Vec3 {
 }
 
 /** A direction of the room as a direction of the scene (unit length). */
-export function worldDirToScene(dir: Vec3, pl: Placement): Vec3 {
+function worldDirToScene(dir: Vec3, pl: Placement): Vec3 {
   return norm(flipZ(rotate(qConj(placementQuat(pl)), dir)));
 }
 
@@ -40,9 +40,6 @@ export function worldRayToScene(ray: { origin: Vec3; dir: Vec3 }, pl: Placement,
   return { origin: worldToScene(ray.origin, pl, fit), dir: worldDirToScene(ray.dir, pl) };
 }
 
-/** Where a scene point is in the room (same as `sceneToWorld`, re-exported so callers of this file need one import). */
-export const sceneToRoom = sceneToWorld;
-
 /** Distance along a ray (unit direction) to the first point of a sphere it touches, or null when it misses (or the sphere is behind). */
 export function raySphere(origin: Vec3, dir: Vec3, centre: Vec3, radius: number): number | null {
   const oc = sub(origin, centre);
@@ -55,21 +52,4 @@ export function raySphere(origin: Vec3, dir: Vec3, centre: Vec3, radius: number)
   const t1 = -b + s;
   if (t1 < 0) return null;
   return Math.max(0, t0);
-}
-
-/**
- * The sphere a ray enters first (the nearest along the ray). Generous spheres overlap, and then the one in front wins.
- */
-export function pickSphere<T extends { centre: Vec3; radius: number }>(origin: Vec3, dir: Vec3, items: readonly T[]): T | null {
-  let best: T | null = null;
-  let bestT = Infinity;
-  for (const it of items) {
-    const t = raySphere(origin, dir, it.centre, it.radius);
-    if (t === null) continue;
-    if (t < bestT) {
-      bestT = t;
-      best = it;
-    }
-  }
-  return best;
 }

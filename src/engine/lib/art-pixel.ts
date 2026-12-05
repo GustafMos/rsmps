@@ -23,7 +23,7 @@ export function artPixelParams(def: AnyNodeDef | undefined): string[] {
 }
 
 /** Settings the node needs for its pixel size param to apply (a mode, a switch). */
-export function artPixelSettings(def: AnyNodeDef, key: string): Record<string, unknown> {
+function artPixelSettings(def: AnyNodeDef, key: string): Record<string, unknown> {
   const f = (def.params[key] as { artPixel?: boolean | { set: Record<string, unknown> } } | undefined)?.artPixel;
   return f && typeof f === 'object' ? f.set : {};
 }
@@ -50,7 +50,7 @@ export function pixelSizeSources(g: GraphDoc, registry: Registry, nodeId: string
  * The number a giver shows for itself, used as the starting value of a wired setting so "Own value" keeps what the user was looking at.
  * Null when the giver has no fixed number of its own (Pixelate with a size in art pixels across).
  */
-export function nominalPixelSize(node: NodeInstance): number | null {
+function nominalPixelSize(node: NodeInstance): number | null {
   if (node.type === 'pixelate') return node.params.mode === 'block-size' && typeof node.params.blockSize === 'number' ? node.params.blockSize : null;
   if (node.type === 'mosaic') return typeof node.params.block === 'number' ? node.params.block : null;
   return null;

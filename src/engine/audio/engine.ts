@@ -461,8 +461,15 @@ class WebAudioEngine implements AudioEngine {
     this.publishSlots();
   }
 
-  /** getUserMedia with an exact device; falls back to the system default (with a warning) if that device is gone. */
+  private defaultInput = '';
+  /** The app-wide microphone for Microphone nodes left on "System default" ('' = the system default). Set by the UI; applies to microphones opened from now on. */
+  setDefaultInput(id: string): void {
+    this.defaultInput = id;
+  }
+
+  /** getUserMedia with an exact device; falls back to the system default (with a warning) if that device is gone. A node left on "System default" uses the app's default microphone. */
   private async openMic(device: string, opts: MediaTrackConstraints): Promise<MediaStream | null> {
+    device = device || this.defaultInput;
     try {
       return await navigator.mediaDevices.getUserMedia({ audio: device ? { ...opts, deviceId: { exact: device } } : { ...opts } });
     } catch (err) {

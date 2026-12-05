@@ -1,3 +1,4 @@
+import { uncountedAlloc } from '../../gpu/gpu';
 /**
  * Gas: a 3D grid fluid on the GPU (compute shaders) for fire, smoke, steam and explosions.
  *
@@ -416,7 +417,7 @@ export class GasSolver {
     this.device = device;
     this.spec = spec;
     this.cells = spec.nx * spec.ny * spec.nz;
-    this.alloc = alloc ?? { create: (d) => device.createBuffer(d), destroy: (b) => b.destroy() };
+    this.alloc = alloc ?? uncountedAlloc(device);
     const st = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST;
     const mk = (bytes: number, label: string) => this.alloc.create({ size: Math.max(16, bytes), usage: st, label });
     const v4 = this.cells * 16;
@@ -533,43 +534,49 @@ export class GasSolver {
   async readPacked(): Promise<Uint8Array> {
     const bytes = this.cells * 4;
     const out = this.alloc.create({ size: Math.max(16, bytes), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC, label: 'gas pack' });
-    const stage = this.device.createBuffer({ size: Math.max(16, bytes), usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST, label: 'gas pack read' });
-    const enc = this.device.createCommandEncoder({ label: 'gas pack' });
-    const pass = enc.beginComputePass();
-    pass.setPipeline(pipelineFor(this.device, 'pack'));
-    pass.setBindGroup(0, this.device.createBindGroup({
-      layout: pipelineFor(this.device, 'pack').getBindGroupLayout(0),
-      entries: [{ binding: 0, resource: { buffer: this.uni } }, { binding: 1, resource: { buffer: this.field } }, { binding: 2, resource: { buffer: out } }],
-    }));
-    pass.dispatchWorkgroups(Math.ceil(this.spec.nx / 4), Math.ceil(this.spec.ny / 4), Math.ceil(this.spec.nz / 4));
-    pass.end();
-    enc.copyBufferToBuffer(out, 0, stage, 0, bytes);
-    this.device.queue.submit([enc.finish()]);
-    await stage.mapAsync(GPUMapMode.READ);
-    const words = new Uint32Array(stage.getMappedRange().slice(0, bytes));
-    stage.unmap();
-    stage.destroy();
-    this.alloc.destroy(out);
-    const res = new Uint8Array(this.cells * 2);
-    for (let i = 0; i < this.cells; i++) {
-      res[i * 2] = words[i] & 255;
-      res[i * 2 + 1] = (words[i] >> 8) & 255;
+    const stage = this.alloc.create({ size: Math.max(16, bytes), usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST, label: 'gas pack read' });
+    try {
+      const enc = this.device.createCommandEncoder({ label: 'gas pack' });
+      const pass = enc.beginComputePass();
+      pass.setPipeline(pipelineFor(this.device, 'pack'));
+      pass.setBindGroup(0, this.device.createBindGroup({
+        layout: pipelineFor(this.device, 'pack').getBindGroupLayout(0),
+        entries: [{ binding: 0, resource: { buffer: this.uni } }, { binding: 1, resource: { buffer: this.field } }, { binding: 2, resource: { buffer: out } }],
+      }));
+      pass.dispatchWorkgroups(Math.ceil(this.spec.nx / 4), Math.ceil(this.spec.ny / 4), Math.ceil(this.spec.nz / 4));
+      pass.end();
+      enc.copyBufferToBuffer(out, 0, stage, 0, bytes);
+      this.device.queue.submit([enc.finish()]);
+      await stage.mapAsync(GPUMapMode.READ);
+      const words = new Uint32Array(stage.getMappedRange().slice(0, bytes));
+      stage.unmap();
+      const res = new Uint8Array(this.cells * 2);
+      for (let i = 0; i < this.cells; i++) {
+        res[i * 2] = words[i] & 255;
+        res[i * 2 + 1] = (words[i] >> 8) & 255;
+      }
+      return res;
+    } finally {
+      this.alloc.destroy(stage);
+      this.alloc.destroy(out);
     }
-    return res;
   }
 
   /** The current field as floats (density, temperature, fuel, burn) per cell. Slow: for tests and debugging. */
   async readFields(): Promise<Float32Array> {
     const bytes = this.cells * 16;
-    const stage = this.device.createBuffer({ size: Math.max(16, bytes), usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST, label: 'gas read' });
-    const enc = this.device.createCommandEncoder({ label: 'gas read' });
-    enc.copyBufferToBuffer(this.field, 0, stage, 0, bytes);
-    this.device.queue.submit([enc.finish()]);
-    await stage.mapAsync(GPUMapMode.READ);
-    const out = new Float32Array(stage.getMappedRange().slice(0, bytes));
-    stage.unmap();
-    stage.destroy();
-    return out;
+    const stage = this.alloc.create({ size: Math.max(16, bytes), usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST, label: 'gas read' });
+    try {
+      const enc = this.device.createCommandEncoder({ label: 'gas read' });
+      enc.copyBufferToBuffer(this.field, 0, stage, 0, bytes);
+      this.device.queue.submit([enc.finish()]);
+      await stage.mapAsync(GPUMapMode.READ);
+      const out = new Float32Array(stage.getMappedRange().slice(0, bytes));
+      stage.unmap();
+      return out;
+    } finally {
+      this.alloc.destroy(stage);
+    }
   }
 
   dispose(): void {
@@ -637,7 +644,14 @@ export function getGasRun(device: GPUDevice, spec: GasSpec, alloc?: GasAlloc): G
   return r;
 }
 
+const clearHooks: ((device: GPUDevice) => void)[] = [];
+/** Let another gas module free its per-device resources whenever the runs of that device are cleared. */
+export function onGasRunsCleared(fn: (device: GPUDevice) => void): void {
+  clearHooks.push(fn);
+}
+
 export function clearGasRuns(device: GPUDevice): void {
+  for (const fn of clearHooks) fn(device);
   const m = runs.get(device);
   if (!m) return;
   for (const r of m.values()) r.solver.dispose();

@@ -65,3 +65,29 @@ export function toSourceList(sources, selfId) {
 export function loopbackFor(platform, wantSound) {
   return wantSound && platform === 'win32' ? 'loopback' : undefined;
 }
+
+/** "scheme://host" of an address; Node's URL says "null" for app://rsmps, so that case is built by hand. */
+function originOfUrl(raw) {
+  try {
+    const u = new URL(raw);
+    return u.origin && u.origin !== 'null' ? u.origin : `${u.protocol}//${u.host}`;
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Whether a getDisplayMedia request comes from the app's own window. Chromium does not always fill every field the same way (the
+ * security origin of a custom scheme may come with a trailing slash, the frame may be a child frame or missing), and a strict check
+ * refused the app's own requests (0.74.3: "Nothing was chosen" after picking). The real gate is the pending choice, which only the
+ * app's own page can set; this check only keeps out a frame that is clearly someone else's.
+ */
+export function requestFromApp(request, mainFrame, appOrigin) {
+  if (!mainFrame || !request) return false;
+  const frame = request.frame ?? null;
+  const top = frame ? (frame.top ?? frame) : null;
+  if (top && (top.processId !== mainFrame.processId || top.routingId !== mainFrame.routingId)) return false;
+  const origins = [request.securityOrigin, frame?.url, frame?.origin].filter((o) => typeof o === 'string' && o && o !== 'null');
+  if (origins.length === 0) return !!top; // nothing to compare: the frame itself is the main window's
+  return origins.some((o) => o === appOrigin || originOfUrl(o) === appOrigin);
+}

@@ -678,11 +678,6 @@ export function hslCurveTable(curves: CurveValue[]): Float32Array {
     return out;
   });
 }
-/** True when the curve is a straight line from (0,0) to (1,1). */
-export function isIdentityCurve(c: CurveValue): boolean {
-  for (let i = 0; i <= 16; i++) if (Math.abs(evalCurve(c, i / 16) - i / 16) > 1e-4) return false;
-  return true;
-}
 /** True when the curve is flat at 0.5 (the neutral of the hue / sat / lum curves). */
 export function isNeutralCurve(c: CurveValue): boolean {
   for (let i = 0; i <= 32; i++) if (Math.abs(evalCurve(c, i / 32, { loop: true }) - CURVE_NEUTRAL) > 1e-4) return false;

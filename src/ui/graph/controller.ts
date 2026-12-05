@@ -1,11 +1,21 @@
 import { WireRouter } from './wireRoute';
 
 /** Wires go around nodes unless it has been switched off (`localStorage['rsmps.ui.plainWires'] = '1'`, a safety valve). */
-function wiresGoAround(): boolean {
+export function wiresGoAround(): boolean {
   try {
     return localStorage.getItem('rsmps.ui.plainWires') !== '1';
   } catch {
     return true;
+  }
+}
+
+/** Remember the wire style (the Settings page). Same key as the safety valve above. */
+export function saveWiresGoAround(on: boolean): void {
+  try {
+    if (on) localStorage.removeItem('rsmps.ui.plainWires');
+    else localStorage.setItem('rsmps.ui.plainWires', '1');
+  } catch {
+    /* lasts for this session only */
   }
 }
 
@@ -27,8 +37,12 @@ export class GraphController {
   readonly edgeEls = new Map<string, SVGPathElement[]>();
   /** The blend gradient of each wire whose two ends differ in type (kept in step with the path while dragging). */
   readonly edgeGrads = new Map<string, SVGLinearGradientElement>();
+  /** Switch wire routing on or off now (the caller redraws the wires). */
+  setRouting(on: boolean): void {
+    this.router = on ? (this.router ?? new WireRouter()) : null;
+  }
   /** Routes wires around the nodes they are not connected to; `null` draws every wire as the plain curve. */
-  readonly router: WireRouter | null = wiresGoAround() ? new WireRouter() : null;
+  router: WireRouter | null = wiresGoAround() ? new WireRouter() : null;
   pointer = { x: 0, y: 0 };
   /** An output clicked (not dragged): the next click on another output merges the two. */
   pendingOut: { node: string; port: string } | null = null;

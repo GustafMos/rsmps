@@ -1,7 +1,7 @@
 import type { AnyNodeDef, ParamDef } from '../types';
 
 /** The group heading that also marks a setting as advanced (older nodes used it before the flag existed). */
-export const ADVANCED_GROUP = 'Advanced';
+const ADVANCED_GROUP = 'Advanced';
 
 /** A setting that shows only when the node's "Advanced settings" box is ticked. */
 export function isAdvancedParam(def: Pick<ParamDef, 'advanced' | 'group'> | undefined): boolean {

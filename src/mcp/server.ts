@@ -201,10 +201,19 @@ function reply(res: ServerResponse, status: number, message: string): void {
 }
 
 /** Stateless Streamable HTTP: a fresh server and transport per request, nothing kept between requests. POST /mcp. */
-export async function startHttp(port: number, opts: ServerOptions, host = '127.0.0.1'): Promise<import('node:http').Server> {
+export async function startHttp(
+  port: number,
+  opts: ServerOptions,
+  host = '127.0.0.1',
+  /** Return a reason to refuse a request with 403 (the desktop app checks Host and Origin here), or null to let it through. */
+  filter?: (req: IncomingMessage) => string | null,
+  quiet = false,
+): Promise<import('node:http').Server> {
   const registry = createRegistry();
   const http = createServer((req, res) => {
     void (async () => {
+      const refused = filter?.(req);
+      if (refused) return reply(res, 403, refused);
       const path = (req.url ?? '/').split('?')[0];
       if (path !== '/mcp' && path !== '/') return reply(res, 404, 'Use POST /mcp');
       if (req.method !== 'POST') return reply(res, 405, 'Method not allowed: this server is stateless, use POST');
@@ -227,7 +236,7 @@ export async function startHttp(port: number, opts: ServerOptions, host = '127.0
     http.once('error', fail);
     http.listen(port, host, () => ok());
   });
-  console.error(`rsmps MCP server running at http://${host}:${port}/mcp (links open ${opts.appUrl})`);
+  if (!quiet) console.error(`rsmps MCP server running at http://${host}:${port}/mcp (links open ${opts.appUrl})`);
   return http;
 }
 

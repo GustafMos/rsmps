@@ -238,12 +238,6 @@ export function applyMessage(m: MidiMapping, st: MapState, msg: MidiMsg, current
   return null;
 }
 
-/** Control sweeps an enum directly (a knob picks an option): used when the mapping is an absolute CC and mode is 'toggle' is not wanted. */
-export function enumAt(options: string[], x: number): string {
-  const i = Math.min(options.length - 1, Math.floor(clamp01(x) * options.length));
-  return options[Math.max(0, i)];
-}
-
 /* ---------------------------------------------------------------- storage */
 
 const KINDS = ['cc', 'note', 'bend'];

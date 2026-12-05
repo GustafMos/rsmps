@@ -1,0 +1,26 @@
+/* Themes: only variable overrides of tokens.css. "Dark" (today's look) has no data-theme attribute. */
+:root[data-theme='black'] {
+  color-scheme: dark;
+  --bg-0: #000000;
+  --bg-1: #000000;
+  --bg-2: #07080a;
+  --bg-3: #0f1013;
+  --bg-4: #181a1e;
+  --bg-5: #23262b;
+  --line: #1c1e22;
+  --line-strong: #30333a;
+}
+:root[data-theme='dim'] {
+  color-scheme: dark;
+  --bg-0: #1c1e23;
+  --bg-1: #24272d;
+  --bg-2: #2c3037;
+  --bg-3: #353a42;
+  --bg-4: #40454e;
+  --bg-5: #4c525c;
+  --line: #3b4048;
+  --line-strong: #525863;
+  --text: #f4f5f7;
+  --text-dim: #c3c8d0;
+  --text-faint: #a2a8b3;
+}
