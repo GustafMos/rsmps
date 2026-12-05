@@ -1119,12 +1119,13 @@ export class Editor {
     const ta = outputType(this.level, this.registry, held.node, held.port);
     const tb = outputType(this.level, this.registry, base.node, base.port);
     const visual = (t: SocketType | null) => t === 'image' || t === 'mask';
-    return held.node !== base.node && ((visual(ta) && visual(tb)) || (ta === 'audio' && tb === 'audio') || (ta === 'sdf' && tb === 'sdf'));
+    return held.node !== base.node && ((visual(ta) && visual(tb)) || (ta === 'audio' && tb === 'audio') || (ta === 'sdf' && tb === 'sdf') || (ta === 'terrain' && tb === 'terrain'));
   }
 
   /**
    * Two outputs joined: the one you HELD goes on top, the one you dropped ONTO is the base (bottom).
-   * Images/masks make a Stack Layers node (base first wire, held second), audio makes a Mixer, SDF shapes make an SDF Combine (same order; only inside an SDF Scene).
+   * Images/masks make a Stack Layers node (base first wire, held second), audio makes a Mixer, SDF shapes make an SDF Combine (same order; only inside an SDF Scene),
+   * terrains make a Combine Terrains (base into Base, held into Add).
    * Always a NEW node, even when the base is itself a Stack / Mixer / Combine (they nest, so each step keeps its own settings). Adding to an existing
    * node is `addToNode`. One undo step. Returns false when the pair is not mergeable.
    */
@@ -1133,7 +1134,7 @@ export class Editor {
     const ta = outputType(g0, this.registry, held.node, held.port);
     const tb = outputType(g0, this.registry, base.node, base.port);
     const visual = (t: SocketType | null) => t === 'image' || t === 'mask';
-    const kind = visual(ta) && visual(tb) ? 'stack' : ta === 'audio' && tb === 'audio' ? 'mixer' : ta === 'sdf' && tb === 'sdf' ? 'sdf-combine' : null;
+    const kind = visual(ta) && visual(tb) ? 'stack' : ta === 'audio' && tb === 'audio' ? 'mixer' : ta === 'sdf' && tb === 'sdf' ? 'sdf-combine' : ta === 'terrain' && tb === 'terrain' ? 'terrain-combine' : null;
     const def = kind ? this.registry.get(kind) : undefined;
     if (!kind || !def || held.node === base.node) {
       if (kind && !def) this.toast(`The "${kind}" node type is not available.`, 'error');
@@ -1161,9 +1162,16 @@ export class Editor {
       const ins = def.inputs as Record<string, { type: string; multi?: boolean }>;
       const keys = Object.keys(ins);
       const to = (port: string) => ({ node: newId, port });
-      const multi = keys.find((k) => ins[k].multi) ?? keys[0];
-      next = connect(next, this.registry, base, to(multi));
-      next = connect(next, this.registry, held, to(multi));
+      const multi = keys.find((k) => ins[k].multi);
+      if (multi) {
+        next = connect(next, this.registry, base, to(multi));
+        next = connect(next, this.registry, held, to(multi));
+      } else {
+        // two separate sockets of the dragged type (Combine Terrains: Base, Add): the base goes in the first, the held output in the second
+        const [first, second] = keys.filter((k) => ins[k].type === ta);
+        next = connect(next, this.registry, base, to(first));
+        if (second) next = connect(next, this.registry, held, to(second));
+      }
       if (viewed === base.node || viewed === held.node) viewMerge = true;
       // like chain insertion: the Merge is spliced into the chain. Every wire leaving EITHER joined output that the Merge can feed
       // follows the Merge (dropping a fresh node onto a wired one, or the other way round, both mean "insert it there"). Wires that
