@@ -584,6 +584,23 @@ export const TEMPLATES: Template[] = [
   }),
 
   make({
+    id: 'ragdoll-fall',
+    title: 'Ragdoll fall',
+    group: '3D',
+    description: 'The built-in mannequin is hit in the left shoulder from the front one second in, goes limp and falls. Change Start at, or drag the red dot and arrow on the Ragdoll node. Press play.',
+    graph: build(
+      'Ragdoll fall',
+      [
+        { id: 'fall', type: 'ragdoll', label: 'Ragdoll', params: { startAt: 1, hitOn: true, hitPart: 'leftShoulder', hitDir: [0, 0, -1], hitStrength: 12 } },
+        { id: 'who', type: 'character-3d' },
+        OUT,
+      ],
+      ['fall.ragdoll>who.ragdoll', 'who>out'],
+      { duration: 4, loop: false },
+    ),
+  }),
+
+  make({
     id: 'mountain-landscape',
     title: 'Mountain landscape with lakes',
     group: '3D',

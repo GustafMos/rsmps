@@ -23,6 +23,17 @@ Your own character shows a face when its file has **face shapes** (also called s
 
 The head turn goes to the neck (40 %) and the head. A file with no face shapes still turns its head. A file's own shapes also play from its animation clips.
 
+## Ragdolls (going limp and falling)
+
+A **Ragdoll** node makes the character go limp at a moment you choose and fall to the floor with real physics. No setup in a 3D tool: the ragdoll is built from the character's own bones. Before its start time it does nothing at all, so the file's animation (or your Body Pose) plays exactly as before; then the character collapses from the pose and the speed it had at that moment.
+
+1. Add a **Ragdoll** node and wire its **Ragdoll** output into the **Ragdoll** socket of the 3D Character.
+2. Set **Start at** (seconds). You can put a key on it. Press play: the character goes limp then and falls. Without a hit it just drops.
+3. To knock it, turn on **Hit**: pick **Hit where** (head, chest, left shoulder, right knee ...; left and right are the character's own sides), the push direction and **Strength** (6 is a hard shove, 20 a bullet). The picture on the Ragdoll node shows the red dot and the arrow.
+4. **Floppiness** low keeps the joints stiff, high lets everything flop. **Advanced settings** has the floor (by default under the standing character's feet, or the ground of a wired Camera), gravity, bounce, friction and a **Start now** socket: the ragdoll starts at the first frame that number goes above 0 (for example the Hits output of a Physics node).
+
+Works with the mannequin and any file that has the bones above (it needs a hips, both arms and both legs; spine, neck, head, hands and feet are used when present). Elbows and knees bend only the natural way (0 to 150 degrees); other joints turn within a soft limit. Fingers, toes and eyes keep the pose they had when it started, and face shapes keep working. Every loop starts again from the start pose, and scrubbing or exporting always gives the same frames.
+
 ## Which files work
 
 - Rigged humanoids saved as **.glb**, self-contained **.gltf** or **.vrm** (a VRM is a .glb with a list of bones).
@@ -54,3 +65,4 @@ The character's rest pose can be a T pose or an A pose. Every bone is turned fro
 - `character-skin.ts` `applyMorphs`: face shapes are added to the unposed vertices on the processor BEFORE skinning (only shapes with a weight cost anything). `gen-gltf.ts` reads them into `ParsedModel.morph` (sparse offsets, names from `extras.targetNames`, default weights, VRM expression binds, "weights" animation channels).
 - `character-mannequin.ts`: the built-in character, with a face (second dark material, shapes `eyeBlinkLeft/Right`, `jawOpen`, `mouthSmileLeft/Right`).
 - `model-render.ts` `renderModel(..., live)`: a `LiveModel` has its own GPU key, and `prepare()` writes the posed vertices right before submit, so characters never share a half-written buffer.
+- `lib/ragdoll/` (the Ragdoll node is only data, `RagdollValue` in `types.ts`): `frames.ts` is the one map between glTF space and scene space (the same maths as the Solid); `build.ts` makes capsules, joints and the start state (pose at the start frame and one frame earlier give every piece its speed) from the bones and `solidRigOf` radii; `sim.ts` runs Rapier (deterministic build) with a per-frame cache like `lib/physics/sim.ts`; `index.ts` `ragdollPose` is the single call from the 3D Character and `applyRagdoll` writes the bones. Rapier 0.21 has real limits only on hinges (elbows, knees); ball joints get soft spring limits and springs toward the start pose (the more, the less floppy) applied as torques each step. Hit directions are in the character's own frame: +x its left, +y up, +z the way it faces.

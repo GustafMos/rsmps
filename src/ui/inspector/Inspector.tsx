@@ -52,6 +52,8 @@ import { CutPanel, MoveResultPanel } from './CutPanel';
 import { canCutWithShape, canMoveResult } from '../../engine/lib/boolean-setup';
 import { canPutInScene, sceneOf } from '../../engine/lib/scene-setup';
 import { PhysicsPanel } from './PhysicsPanel';
+import { RagdollPanel } from './RagdollPanel';
+import { ragdollOf } from '../../engine/lib/ragdoll/setup';
 import { ObjectPhysics } from './ObjectPhysics';
 import { ObjectAr, RoomLightNote } from './ObjectAr';
 import { ObjectScope } from './ObjectScope';
@@ -317,6 +319,16 @@ function NodePanel({ id }: { id: string }) {
           <p className="rs-insp__hint">Draws this model together with other 3D models in one picture, so they hide behind each other. Adds a 3D Scene and wires this model into it.</p>
         </div>
       )}
+      {node.type === 'character-3d' && !!ed.registry.get('ragdoll') && (
+        <div className="rs-insp__sec" data-ragdoll-panel>
+          <div className="rs-caps">Ragdoll</div>
+          <button className="rs-btn" data-make-ragdoll onClick={() => { if (ed.makeRagdoll(id)) frameGraph(app); }}>
+            {ragdollOf(ed.level, id) ? 'Show its Ragdoll' : 'Make it a ragdoll'}
+          </button>
+          <p className="rs-insp__hint">Lets this character go limp and fall at a moment you choose, even a hit by a bullet. Adds a Ragdoll node and wires it in.</p>
+        </div>
+      )}
+      {node.type === 'ragdoll' && <RagdollPanel node={node} />}
       {node.type === 'physics' && <PhysicsPanel node={node} />}
       {def.playable && (
         <div className="rs-insp__sec">
@@ -486,6 +498,7 @@ function ParamGroups({
     // jsons are skipped by visibleParams; show them last so the user can see their state
     for (const [key, p] of Object.entries(def.params as Record<string, ParamDef>)) {
       if (p.type !== 'json') continue;
+      if (node.type === 'ragdoll' && key === 'hitDir') continue; // the picture on the Ragdoll panel sets it
       try { if (p.visibleIf && !p.visibleIf(node.params)) continue; } catch { /* keep it */ }
       if (!node.showAdvanced && isAdvancedParam(p) && !wired.has(key) && !pinned.includes(key)) continue;
       let g = out.find((x) => x.name === (p.group ?? ''));
