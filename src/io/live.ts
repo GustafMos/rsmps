@@ -20,7 +20,8 @@ import { DEFAULT_TURNS, FIRST_FRAME_MS, GRAB_FRAME_MS, MAIN_DWELL_MS, ONE_AT_A_T
 import { CameraLog, constraintsText, errorText } from './camera-log';
 import pkg from '../../package.json';
 import { pictureSize } from './crowd-compose';
-import { SCREEN_LIVE_ONLY, SCREEN_NOT_CHOSEN, SCREEN_STOPPED } from '../engine/lib/live-source';
+import { WEB_PAGE_ADDRESS_MESSAGE, isOverlayAddress, looksLikeWebPage, SCREEN_LIVE_ONLY, SCREEN_NOT_CHOSEN, SCREEN_STOPPED, WEBPAGE_DESKTOP_ONLY } from '../engine/lib/live-source';
+import { bgraToRgba, type WebPageProvider } from './webpage';
 
 type UrlMode = 'auto' | 'image' | 'mjpeg' | 'video' | 'hls';
 export type LiveRequest = LiveSource & { freeze?: boolean };
@@ -102,6 +103,7 @@ export function sourceKey(s: LiveRequest): string {
   if (s.kind === 'phone') return `phone|${s.session}`;
   if (s.kind === 'crowd') return `crowd|${s.room}|${s.show}|${s.pick}|${s.every}|${s.fit}|${s.max ?? 0}|${s.room ? '' : (s.relay ?? '')}`;
   if (s.kind === 'screen') return `screen|${s.id}`;
+  if (s.kind === 'webpage') return `webpage|${s.id}`;
   if (s.kind === 'camera') return `camera|${s.deviceId}|${s.width ?? 0}x${s.height ?? 0}|${s.facing ?? ''}`;
   return `url|${s.url}|${s.mode ?? 'auto'}|${s.mode === 'image' ? (s.refresh ?? 0) : 0}`;
 }
@@ -165,6 +167,7 @@ export function unsupportedUrlMessage(url: string): string | null {
   if (u.protocol === 'rtsp:' || u.protocol === 'rtmp:') {
     return `Browsers cannot open ${u.protocol}// addresses (or ${u.protocol === 'rtsp:' ? 'rtmp' : 'rtsp'}://). Many IP cameras also offer an MJPEG or snapshot address in their settings: use that, or a converter that turns RTSP into a .m3u8 live stream.`;
   }
+  if (isOverlayAddress(url)) return WEB_PAGE_ADDRESS_MESSAGE;
   const host = u.hostname.toLowerCase();
   const site = WEB_PAGE_SITES.find(([re]) => re.test(host));
   if (site) {
@@ -181,6 +184,7 @@ export function loadFailureMessage(url: string, pageProtocol: string, pageOrigin
   } catch {
     return `"${url}" is not a valid address.`;
   }
+  if (looksLikeWebPage(url)) return WEB_PAGE_ADDRESS_MESSAGE;
   const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '[::1]';
   if (pageProtocol === 'https:' && u.protocol === 'http:' && !local) {
     return `The browser blocks ${u.host} because this page is https and the address is http (mixed content). Use an https address, or open the app over http on the same network.`;
@@ -291,6 +295,8 @@ export class LiveSources {
   crowd: CrowdProvider | null = null;
   /** Set by createIo: the kept screen captures. */
   screen: ScreenProvider | null = null;
+  /** Set by createIo in the desktop app: the pages the desktop app draws (Web Page node). */
+  webpage: WebPageProvider | null = null;
   private crowdCanvases = new Map<string, HTMLCanvasElement>();
   /**
    * Set when the camera was refused. While set, cameras are not opened again on their own: every retry would be another
@@ -389,6 +395,7 @@ export class LiveSources {
       const live = await this.screenFrame(e, req, maxSide);
       return hold?.held ? ((await this.snapshot(e, maxSide, hold.at)) ?? live) : live;
     }
+    if (req.kind === 'webpage') return this.webpageFrame(e, req);
     if (req.kind === 'phone') {
       const live = await this.phoneFrame(e, req.session, maxSide, !!req.freeze);
       return hold?.held ? ((await this.snapshot(e, maxSide, hold.at)) ?? live) : live;
@@ -444,6 +451,7 @@ export class LiveSources {
 
   private pictureOf(e: Entry): CanvasImageSource | null {
     if (e.req.kind === 'crowd') return this.crowdCanvases.get(e.key) ?? null;
+    if (e.req.kind === 'webpage') return null; // no element holds a page's picture (it is only a texture): no recording of it
     if (e.req.kind === 'screen') {
       const v = this.screen?.source(e.req.id);
       return v && v.state === 'live' && v.video.readyState >= 2 && v.video.videoWidth > 0 && v.video.videoHeight > 0 ? v.video : null;
@@ -624,7 +632,7 @@ export class LiveSources {
 
   private open(key: string, req: LiveRequest): Entry {
     const base = { key, req, phoneVersion: -1, stream: null, track: null, caps: null, initial: {}, texture: null, frame: null, error: null, lastUsed: performance.now(), fresh: true, lastTime: -1, uploadedBucket: '', heldAt: null, heldTexture: null, held: null, refreshTimer: null, rvfc: 0, closed: false, seq: ++this.seqCounter, opened: false, deviceId: '', mutedAt: 0, lastFrameAt: performance.now(), lastSeenTime: -1, stalledAt: 0, trackEnded: false, recStage: 0, recAt: 0, restarting: false, reduced: null, original: null, turn: false, turnIdle: false, turns: (req.kind === 'camera' && req.turns) || DEFAULT_TURNS, maxSide: 0, lastGoodAt: 0, backoffUntil: 0, fails: 0, asked: false, failWhy: '', failDetail: '' } as const;
-    if (req.kind === 'phone' || req.kind === 'crowd' || req.kind === 'screen') {
+    if (req.kind === 'phone' || req.kind === 'crowd' || req.kind === 'screen' || req.kind === 'webpage') {
       const e: Entry = { ...base, el: document.createElement('video'), isVideo: false, ready: Promise.resolve() };
       return e;
     }
@@ -1832,6 +1840,32 @@ export class LiveSources {
     return this.upload(e, maxSide);
   }
 
+  /**
+   * The Web Page node's picture: the desktop app's latest picture of the page (BGRA, premultiplied), uploaded as RGBA when it is newer than
+   * the one on the GPU. Throws a sentence when the page cannot be shown; null while the first picture is on its way.
+   */
+  private async webpageFrame(e: Entry, req: Extract<LiveRequest, { kind: 'webpage' }>): Promise<LiveFrame | null> {
+    if (!this.webpage) throw new Error(WEBPAGE_DESKTOP_ONLY);
+    const view = this.webpage.ask(req);
+    if (view.error && !e.frame) throw new Error(`Could not open the page: ${view.error}`);
+    if (req.freeze && e.frame) return e.frame;
+    const pic = view.picture;
+    if (!pic) return e.frame;
+    if (e.frame && pic.version === e.phoneVersion && e.frame.width === pic.width && e.frame.height === pic.height) return e.frame;
+    if (!e.texture || e.texture.width !== pic.width || e.texture.height !== pic.height) {
+      if (e.texture) this.gpu.release(e.texture);
+      e.texture = this.gpu.acquire(pic.width, pic.height, 'rgba8unorm');
+      this.gpu.retain(e.texture);
+      e.frame = { texture: e.texture, width: pic.width, height: pic.height };
+    }
+    const rgba = bgraToRgba(pic.data, this.pageScratch ?? undefined);
+    this.pageScratch = rgba;
+    this.gpu.device.queue.writeTexture({ texture: e.texture }, rgba as GPUAllowSharedBufferSource, { bytesPerRow: pic.width * 4, rowsPerImage: pic.height }, [pic.width, pic.height]);
+    e.phoneVersion = pic.version;
+    return e.frame;
+  }
+  private pageScratch: Uint8Array | null = null;
+
   /** The phone's video (WebRTC) or its latest JPEG frame, uploaded like the camera path. */
   private async phoneFrame(e: Entry, token: string, maxSide: number, freeze: boolean): Promise<LiveFrame | null> {
     const src = this.phone?.source(token) ?? null;
@@ -1881,7 +1915,9 @@ export class LiveSources {
     if (e.refreshTimer) clearInterval(e.refreshTimer);
     e.dispose?.();
     e.stream?.getTracks().forEach((t) => t.stop());
-    if (e.req.kind === 'screen') {
+    if (e.req.kind === 'webpage') {
+      /* the page's window is closed by the page manager when nothing asks for it any more */
+    } else if (e.req.kind === 'screen') {
       /* the capture belongs to the page and outlives this entry: its video and stream are not touched */
     } else if (e.el instanceof HTMLVideoElement) {
       e.el.pause();

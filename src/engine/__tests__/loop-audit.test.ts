@@ -310,6 +310,7 @@ export const OUT_OF_SCOPE: Record<string, string> = {
   'animal-pose': 'follows the animal in the footage it is given (a live camera or a clip): its motion is the footage\'s, there is nothing to loop',
   'url-in': 'live stream',
   'screen-in': 'live screen, window or tab capture',
+  'webpage-in': 'live web page drawn by the desktop app (alert overlays), with its sound',
   'audio-level': 'live audio level',
   oscilloscope: 'live audio wave',
   'midi-trigger': 'live MIDI',

@@ -43,6 +43,7 @@ import { ScanPanel } from './ScanPanel';
 import { MarkerCameraPanel } from './MarkerCameraPanel';
 import { LiveRecordPanel } from './LiveRecordPanel';
 import { ScreenPanel } from './ScreenPanel';
+import { WebPagePanel } from './WebPagePanel';
 import { CameraPermissionPanel } from './CameraPermissionPanel';
 import { CameraControlsPanel } from './CameraControlsPanel';
 import { FastCopyPanel } from './FastCopyPanel';
@@ -247,6 +248,7 @@ function NodePanel({ id }: { id: string }) {
       </div>
       <InspectorPages ctx={ctx} actions={actions} settings={<>
       {node.type === 'screen-in' && <ScreenPanel node={node} />}
+      {node.type === 'webpage-in' && <WebPagePanel node={node} />}
       {node.type === MEDIA_TIMELINE_ID && (
         <div className="rs-insp__sec">
           <div className="rs-caps">Edit</div>
