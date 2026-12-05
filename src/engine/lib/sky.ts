@@ -1,5 +1,5 @@
 import { parseHdr } from './hdr';
-import type { SkyValue } from '../types';
+import type { NodeGpu, SkyValue } from '../types';
 
 /**
  * Skies: the light of a 360 degree picture, for the Sky node and the 3D Scene (docs/ENGINE.md "Sky wire").
@@ -277,35 +277,46 @@ const textures = new WeakMap<GPUDevice, Map<string, GPUTexture>>();
 
 /**
  * The GPU side: an rgba16float texture with the whole mip chain, uploaded once per device and key. These textures are not pooled
- * (a sky value may live in the engine's cache for a long time), so they are never destroyed by us; a few skies at most are kept.
+ * (a sky value may live in the engine's cache for a long time), so a few skies at most are kept (least recently used out first)
+ * and an evicted one is destroyed once the work already submitted has finished. Created through the Gpu so it is counted in gpu.stats().
  */
-export function skyTexture(device: GPUDevice, d: SkyData): GPUTexture {
+export function skyTexture(gpu: NodeGpu, d: SkyData): GPUTexture {
+  const device = gpu.device;
   let byKey = textures.get(device);
   if (!byKey) textures.set(device, (byKey = new Map()));
   const have = byKey.get(d.key);
-  if (have) return have;
-  const tex = device.createTexture({
+  if (have) {
+    byKey.delete(d.key);
+    byKey.set(d.key, have);
+    return have;
+  }
+  const tex = gpu.createTexture({
     label: `sky ${d.key}`,
     size: [d.width, d.height],
     format: 'rgba16float',
     mipLevelCount: d.levels.length,
     usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
-  });
+  }, 'sky-texture');
   d.levels.forEach((l, mip) => {
     const half = new Uint16Array(l.width * l.height * 4);
     for (let i = 0; i < half.length; i++) half[i] = toHalf(l.data[i]);
     device.queue.writeTexture({ texture: tex, mipLevel: mip }, half, { bytesPerRow: l.width * 8 }, [l.width, l.height]);
   });
   byKey.set(d.key, tex);
-  while (byKey.size > 12) byKey.delete(byKey.keys().next().value as string);
+  while (byKey.size > 12) {
+    const oldKey = byKey.keys().next().value as string;
+    const old = byKey.get(oldKey)!;
+    byKey.delete(oldKey);
+    void device.queue.onSubmittedWorkDone().then(() => gpu.destroyTexture(old), () => gpu.destroyTexture(old));
+  }
   return tex;
 }
 
 /** The wire value of a built sky. */
-export function skyValue(device: GPUDevice, d: SkyData, strength: number, turnDegrees: number): SkyValue {
+export function skyValue(gpu: NodeGpu, d: SkyData, strength: number, turnDegrees: number): SkyValue {
   return {
     kind: 'sky',
-    texture: skyTexture(device, d),
+    texture: skyTexture(gpu, d),
     width: d.width,
     height: d.height,
     strength,

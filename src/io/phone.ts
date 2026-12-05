@@ -316,7 +316,10 @@ export class PhoneLink implements PhoneApi, PhoneProvider {
     if (state === 'disconnected' && !s.detail.startsWith('The computer') && s.detail === 'Video connected') s.detail = 'The phone disconnected. Open the link on it again.';
     if (state === 'expired' || state === 'disconnected') this.teardown(s, state === 'expired');
     this.emit(s);
-    if (state === 'expired') this.stopIfIdle();
+    if (state === 'expired') {
+      if (this.sessions.get(s.token) === s) this.sessions.delete(s.token); // torn down above: nothing reads it again
+      this.stopIfIdle();
+    }
   }
 
   private emit(s: Session): void {
@@ -334,6 +337,8 @@ export class PhoneLink implements PhoneApi, PhoneProvider {
     s.timers = [];
     s.pc?.close();
     s.pc = null;
+    s.bitmap?.close();
+    s.bitmap = null;
     this.emitStream(s, null);
     if (closeSocket && s.ws.readyState <= WebSocket.OPEN) s.ws.close();
   }
@@ -371,6 +376,7 @@ export class PhoneLink implements PhoneApi, PhoneProvider {
     s.pc = null;
     s.jpeg = false;
     s.video.srcObject = null;
+    s.bitmap?.close();
     s.bitmap = null;
     this.emitStream(s, null);
   }

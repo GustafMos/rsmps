@@ -1254,6 +1254,8 @@ ${VERTEX}`,
       computePipeline: (l, c, e) => this.computePipeline(l, c, e),
       createBuffer: (d, c) => this.createBuffer(d, c),
       destroyBuffer: (b) => this.destroyBuffer(b),
+      createTexture: (d, c) => this.createTexture(d, c),
+      destroyTexture: (t) => this.destroyTexture(t),
     };
   }
 }
@@ -1326,4 +1328,9 @@ export async function createHeadlessDevice(): Promise<GPUDevice> {
   const adapter = await instance.requestAdapter({ powerPreference: 'high-performance' });
   if (!adapter) throw new Error('No WebGPU adapter found.');
   return requestDeviceWithExtras(adapter);
+}
+
+/** An allocator that is not counted in `stats()`: for tests and stand-alone use of a lib that normally gets the Gpu's counted one. */
+export function uncountedAlloc(device: GPUDevice): { create(d: GPUBufferDescriptor): GPUBuffer; destroy(b: GPUBuffer): void } {
+  return { create: (d) => device.createBuffer(d), destroy: (b) => b.destroy() };
 }

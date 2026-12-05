@@ -12,7 +12,7 @@
 import { cameraBasis } from '../gen-camera';
 import { cameraUniforms, FRAME_WGSL, RAY_WGSL } from '../gen-3d';
 import type { CameraValue, ImageValue, NodeGpu } from '../../types';
-import { GAS_DMAX, GAS_TMAX } from './sim';
+import { GAS_DMAX, GAS_TMAX, onGasRunsCleared } from './sim';
 
 export type Rgb = [number, number, number];
 
@@ -280,21 +280,30 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
 }
 `;
 
-const volumes = new WeakMap<GPUDevice, { key: string; texture: GPUTexture; view: GPUTextureView; sampler: GPUSampler }>();
+const volumes = new WeakMap<GPUDevice, { gpu: NodeGpu; key: string; texture: GPUTexture; view: GPUTextureView; sampler: GPUSampler }>();
 
 /** One reusable 3D texture per device (its size follows the box); queue order makes reuse between renders safe. */
-function volumeFor(device: GPUDevice, nx: number, ny: number, nz: number) {
+function volumeFor(gpu: NodeGpu, nx: number, ny: number, nz: number) {
+  const device = gpu.device;
   const key = `${nx}x${ny}x${nz}`;
   let v = volumes.get(device);
   if (!v || v.key !== key) {
-    v?.texture.destroy();
-    const texture = device.createTexture({ label: 'gas volume', size: [nx, ny, nz], dimension: '3d', format: 'rgba16float', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
+    if (v) v.gpu.destroyTexture(v.texture);
+    const texture = gpu.createTexture({ label: 'gas volume', size: [nx, ny, nz], dimension: '3d', format: 'rgba16float', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING }, 'gas-volume');
     const sampler = v?.sampler ?? device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', addressModeW: 'clamp-to-edge' });
-    v = { key, texture, view: texture.createView({ dimension: '3d' }), sampler };
+    v = { gpu, key, texture, view: texture.createView({ dimension: '3d' }), sampler };
     volumes.set(device, v);
   }
   return v;
 }
+
+// Gas runs are cleared (device change, project close): free the volume with them (its sampler goes with the device).
+onGasRunsCleared((device) => {
+  const v = volumes.get(device);
+  if (!v) return;
+  v.gpu.destroyTexture(v.texture);
+  volumes.delete(device);
+});
 
 const UP_WGSL = 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return textureSampleLevel(T, smp, uv, 0.0); }';
 
@@ -340,7 +349,7 @@ export function renderGas(gpu: NodeGpu, o: GasDraw): { image: ImageValue; depth:
   const pipe = gpu.computePipeline("gas render", GAS_WGSL);
 
   const enc = device.createCommandEncoder({ label: 'gas render' });
-  const vol = volumeFor(device, o.nx, o.ny, o.nz);
+  const vol = volumeFor(gpu, o.nx, o.ny, o.nz);
   const dimsBuf = gpu.scratch(16, GPUBufferUsage.UNIFORM, 'gas dims');
   device.queue.writeBuffer(dimsBuf, 0, new Uint32Array([o.nx, o.ny, o.nz, 0]));
   const conv = gpu.computePipeline('gas to volume', TO_VOLUME_WGSL);
