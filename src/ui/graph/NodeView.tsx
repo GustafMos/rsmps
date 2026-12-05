@@ -20,6 +20,7 @@ import { RangeField } from '../components/RangeField';
 import { LayerList } from './LayerList';
 import { FamilySelect } from '../components/FamilySelect';
 import { missingCapabilities } from '../lib/requirements';
+import { useWorkModeNote } from '../lib/workModeNote';
 import { PhoneChip, hasSessionParam } from '../inspector/PhonePanel';
 import { CROWD_NODE, CrowdChip } from '../inspector/CrowdPanel';
 import { frameSize, hasFrameParams } from '../viewer/FrameControl';
@@ -62,6 +63,8 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
   const rawError = usePlayer((s) => s.errors.get(fullId));
   const { io } = useApp();
   const missingReq = useMemo(() => missingCapabilities(io, def), [io, def]);
+  const workNote = useWorkModeNote(node, def, fullId);
+  const liveWarn = workNote?.kind === 'live' ? workNote.text : '';
   // one clear message instead of the raw engine error when the app cannot run this node here
   const error = missingReq.length ? (rawError ? missingReq[0].explanation : undefined) : rawError;
   const wired = useMemo(() => new Set(wiredSig ? wiredSig.split(',') : []), [wiredSig]);
@@ -137,7 +140,7 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
   return (
     <div
       ref={el}
-      className={`rs-node${isGroup ? ' rs-node--group' : ''}${boundary ? ' rs-node--boundary' : ''}${selected ? ' is-selected' : ''}${viewed ? ' is-viewed' : ''}${node.bypass ? ' is-bypassed' : ''}${def?.category === 'terrain' ? ' rs-node--terrain' : ''}${def?.category === 'game' ? ' rs-node--game' : ''}${missing ? ' rs-node--missing' : ''}${error ? ' has-error' : ''}${node.collapsed ? ' is-collapsed' : ''}${exportOff ? ' is-notexported' : ''}${frozen ? ' is-frozen' : ''}${processing ? ' is-processing' : ''}`}
+      className={`rs-node${isGroup ? ' rs-node--group' : ''}${boundary ? ' rs-node--boundary' : ''}${selected ? ' is-selected' : ''}${viewed ? ' is-viewed' : ''}${node.bypass ? ' is-bypassed' : ''}${def?.category === 'terrain' ? ' rs-node--terrain' : ''}${def?.category === 'game' ? ' rs-node--game' : ''}${missing ? ' rs-node--missing' : ''}${error ? ' has-error' : ''}${liveWarn ? ' has-livewarn' : ''}${node.collapsed ? ' is-collapsed' : ''}${exportOff ? ' is-notexported' : ''}${frozen ? ' is-frozen' : ''}${processing ? ' is-processing' : ''}`}
       data-node-id={node.id}
       title={frozen ? 'Frozen: everything after this node is baked, so it is not calculated any more' : undefined}
       style={{ transform: `translate(${node.x}px, ${node.y}px)`, width: layout.width, height: layout.height, ['--cat' as string]: catColor(def) }}
@@ -248,6 +251,7 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
         </div>
       )}
       {error && !node.collapsed && <div className="rs-node__errtext" role="alert" title={error}>{error}</div>}
+      {liveWarn && !error && !node.collapsed && <div className="rs-node__warntext" role="note" title={liveWarn}>{liveWarn}</div>}
       {boundary && (
         <div className="rs-row rs-row--io rs-node__newport" style={{ top: layout.height + 2, height: ROW_H }} title={node.type === GROUP_INPUT_TYPE ? 'Drag a wire from an inner input here to add a group input' : 'Drag a wire from an inner output here to add a group output'}>
           {node.type === GROUP_INPUT_TYPE ? (

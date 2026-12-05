@@ -48,6 +48,10 @@ export default defineNode({
     focus: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Focus depth', group: 'Depth map', hint: 'Depth value (0..1) that stays sharp. Only used when a depth image is wired.' },
     range: { type: 'number', default: 0.1, min: 0, max: 0.95, step: 0.01, label: 'In-focus range', group: 'Depth map', hint: 'Depth band around the focus that stays fully sharp.' },
   },
+  heavy: {
+    best: () => ({ quality: 'high' }),
+    liveWarning: (p) => (p.quality === 'high' ? 'High quality Lens Blur may stutter live. Pick Normal or Draft.' : null),
+  },
   summary: (p) => `${p.radius} px ${p.shape}`,
   render(ctx) {
     const p = ctx.params;

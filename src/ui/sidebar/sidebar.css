@@ -28,6 +28,8 @@
 .rs-exp__row > :first-child { flex: 1; min-width: 0; }
 .rs-exp__info { color: var(--text-faint); font-size: var(--fs-xs); white-space: nowrap; }
 .rs-exp__loops { width: 180px; max-width: 100%; }
+.rs-exp__changes { margin: 0; padding-left: 18px; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.rs-exp__changes li { margin: 2px 0; }
 .rs-expbar { position: fixed; left: var(--s-4); bottom: 68px; z-index: 1300; width: 320px; padding: var(--s-3); background: var(--bg-2); border: 1px solid var(--accent-hi); box-shadow: var(--shadow-hard); display: flex; flex-direction: column; gap: var(--s-2); font-size: var(--fs-sm); }
 .rs-expbar .rs-dlg__bar > div { transition: none; }
 

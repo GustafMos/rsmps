@@ -97,6 +97,8 @@
 .rs-insp__req { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-2); background: #f5c5421a; border: 1px solid #f5c54266; border-radius: var(--r); }
 .rs-insp__req p { margin: 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--text); }
 .rs-insp__reqhead { display: flex; align-items: center; gap: var(--s-2); color: var(--yellow); }
+.rs-insp__livewarn { display: flex; align-items: flex-start; gap: var(--s-2); margin: 0; padding: var(--s-2); font-size: var(--fs-sm); line-height: 1.5; color: var(--text); background: #f5c5421a; border: 1px solid #f5c54266; border-radius: var(--r); }
+.rs-insp__livewarn svg { flex: none; margin-top: 3px; color: var(--yellow); }
 .rs-phone__addr { display: flex; flex-direction: column; gap: var(--s-1); }
 .rs-phone__steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--text-faint); }
 .rs-phone__steps li { display: flex; align-items: center; gap: var(--s-2); }
@@ -203,6 +205,9 @@
 .rs-screenpick__none { color: var(--text-faint); font-size: var(--fs-xs); }
 .rs-screenpick__name { font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (min-width: 700px) { .rs-sheet--pick { max-width: 760px; margin: 0 auto; } .rs-sheet__scrim:has(.rs-sheet--pick) { align-items: center; } .rs-sheet--pick { max-height: 80%; height: auto; } }
+/* Choices that read as a short list (long labels do not fit side by side in the narrow inspector). */
+.rs-insp__stack { flex-direction: column; }
+.rs-insp__stack .rs-btn { flex: none; width: 100%; justify-content: flex-start; text-align: left; }
 
 /* Pages of a node's inspector: a tab bar that stays at the top while the page scrolls (shown only when the node has more than one page). */
 .rs-insp__tabs { position: sticky; top: 0; z-index: 5; display: flex; background: var(--bg-1); border-bottom: 1px solid var(--line-strong); --insp-tabs-h: 36px; }

@@ -77,6 +77,10 @@ export default defineNode({
       options: (Object.keys(QUALITY_NAMES) as FogQuality[]).map((value) => ({ value, label: QUALITY_NAMES[value] })),
     },
   },
+  heavy: {
+    best: () => ({ quality: 'high' }),
+    liveWarning: (p) => (p.quality === 'high' ? 'High quality fog may stutter live. Pick Phone-friendly or Normal.' : null),
+  },
   summary: (p, wired) => {
     const look = LOOK_NAMES[p.look as string] ?? 'Morning mist';
     if ((p.density as number) <= 0) return `${look} · density 0: no fog`;

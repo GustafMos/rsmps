@@ -51,6 +51,10 @@ export default defineNode({
     rain: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Rain', hint: 'Little rain: fine gullies on the slopes. Lots of rain: big river valleys.' },
     seamless: { type: 'bool', default: false, advanced: true, label: 'Seamless edges', hint: 'Turn on when this land sits next to another chunk (Move X 1, Move Y 1 ...): the erosion then carries across the edge with no seam. Takes about 4 to 9 times longer. Very big lands do it automatically.' },
   },
+  heavy: {
+    // No detail setting to raise: its size comes from the terrain wired in. Long erosion is slow to recalculate when edited.
+    liveWarning: (p) => ((p.time as number) > 0.8 ? 'Long erosion is slow to recalculate. Leave it alone while live, or lower Time.' : null),
+  },
   summary: (p, wired) => (wired && !wired.has('terrain') ? 'Wire a terrain in to wear it down' : `Erosion · time ${p.time} · strength ${p.strength}${p.seamless ? ' · seamless edges' : ''}`),
   render(ctx) {
     const p = ctx.params;
