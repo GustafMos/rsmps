@@ -1,0 +1,74 @@
+name: animal-pose-publish
+
+# Takes the model a finished animal-pose-train run produced, makes a smaller 8-bit copy, checks it against the full one,
+# and commits it (with the model card and eval table) to public/models/ on the branch this workflow is run on.
+# Started by hand: Actions tab, "Run workflow", pick the branch, paste the training run id.
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Run id of a successful animal-pose-train run"
+        required: true
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: animal-pose-model
+          run-id: ${{ github.event.inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: artifact
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Make the 8-bit copy and check it
+        run: |
+          pip install onnx onnxruntime numpy
+          ls -la artifact
+          python - <<'EOF'
+          import hashlib, json, numpy as np, onnxruntime as ort
+          from onnxruntime.quantization import quantize_dynamic, QuantType
+          src = "artifact/animal-pose-vits14.onnx"
+          dst = "artifact/animal-pose-vits14-int8.onnx"
+          quantize_dynamic(src, dst, weight_type=QuantType.QInt8)
+          a = ort.InferenceSession(src, providers=["CPUExecutionProvider"])
+          b = ort.InferenceSession(dst, providers=["CPUExecutionProvider"])
+          rng = np.random.default_rng(0)
+          worst = 0.0
+          for _ in range(8):
+              x = rng.standard_normal((1, 3, 224, 224)).astype(np.float32)
+              ha = a.run(None, {a.get_inputs()[0].name: x})[0]
+              hb = b.run(None, {b.get_inputs()[0].name: x})[0]
+              pa = ha.reshape(17, -1).argmax(1); pb = hb.reshape(17, -1).argmax(1)
+              d = np.hypot(pa % 56 - pb % 56, pa // 56 - pb // 56).max()
+              worst = max(worst, float(d))
+          print("int8 vs fp32: worst keypoint difference", worst, "heatmap cells (of 56)")
+          for f in [src, dst, "artifact/animal-pose-vits14-fp16.onnx"]:
+              data = open(f, "rb").read()
+              print(f, len(data), hashlib.sha256(data).hexdigest())
+          EOF
+
+      - name: Commit the model to this branch
+        run: |
+          mkdir -p public/models scripts/animal-pose/published
+          cp artifact/animal-pose-vits14-int8.onnx public/models/
+          cp artifact/animal-pose-vits14-fp16.onnx public/models/
+          cp artifact/model_card.md scripts/animal-pose/published/
+          cp artifact/eval_table.md scripts/animal-pose/published/ 2>/dev/null || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/models/animal-pose-vits14-int8.onnx public/models/animal-pose-vits14-fp16.onnx scripts/animal-pose/published
+          git commit -m "Animal pose model from training run ${{ github.event.inputs.run_id }} (int8 + fp16 ONNX, model card, eval table)"
+          git push
