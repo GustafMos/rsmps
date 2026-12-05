@@ -310,6 +310,10 @@ export interface MotionValue {
   water?: WaterValue;
   /** Set on a body that fell into the water: seconds since it first touched the surface (null before) and how hard it hit (0..1), where it hit (x, z). */
   splash?: WaterSplash;
+  /** How fast it moves, scene units per second (x, up, z). Set by movers that know it (Walker); read by Walk and Run to pick idle/walk/run. */
+  vel?: [number, number, number];
+  /** false while it is in the air (jumping or falling); undefined = unknown (treated as on the ground). */
+  grounded?: boolean;
 }
 
 /** A splash: when a body first touched the water, how hard, and where. */
