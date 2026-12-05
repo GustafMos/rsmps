@@ -8,6 +8,7 @@ import { drawOnScope } from '../../engine/lib/scope-setup';
 import { cutWithShape, moveResult3d } from '../../engine/lib/boolean-setup';
 import { putInScene } from '../../engine/lib/scene-setup';
 import { plantTrees } from '../../engine/lib/environment/plant-setup';
+import { colorLand } from '../../engine/lib/terrain-land-colors-setup';
 import { addCape } from '../../engine/lib/cape-setup';
 import { makeRagdoll } from '../../engine/lib/ragdoll/setup';
 import { addAnimation } from '../../engine/lib/anim-setup';
@@ -1564,6 +1565,26 @@ export class Editor {
     this.patch({ selection: [m.scatterId], selectedFrame: null });
     this.toast(m.created ? 'Planted trees on the land. Change Amount, Seed or Spacing on the Scatter to change the forest.' : 'This land already has trees.', 'ok');
     return m.scatterId;
+  }
+
+  /** "Color the land" on a Terrain 3D, ONE undo step: a Land Colors fed by the same terrain is wired into Colors from above. Returns its id (null on an error, which is a toast). */
+  colorLand(id: string): string | null {
+    let made: { colorsId: string; created: boolean } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = colorLand(g, this.registry, id);
+        made = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    const m = made as { colorsId: string; created: boolean };
+    this.patch({ selection: [m.colorsId], selectedFrame: null });
+    this.toast(m.created ? 'Colored the land. Pick a Look on Land Colors, or move the Snow line.' : 'This land already has Land Colors.', 'ok');
+    return m.colorsId;
   }
 
   /**

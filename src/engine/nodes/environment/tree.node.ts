@@ -4,7 +4,7 @@ import { withPictureColor } from '../../lib/gen-material';
 import { rgba } from '../../lib/gen-common';
 import { renderModelParts } from '../../lib/model-render';
 import { modelPart, modelValue, type ModelPartParams } from '../../lib/model-value';
-import { getTreeGeometry, getTreeMeshes, hash01, kindColors, NO_TWEAKS, windClock, windPositions, withPositions, type TreeDetail, type TreeKind, type TreeShape, type TreeTweaks } from '../../lib/environment/tree-gen';
+import { getTreeGeometry, getTreeMeshes, hash01, kindColors, NO_TWEAKS, STILL_TIME, windClock, windPositions, withPositions, type TreeDetail, type TreeKind, type TreeShape, type TreeTweaks } from '../../lib/environment/tree-gen';
 import type { ModelPart } from '../../types';
 
 /**
@@ -53,7 +53,7 @@ export default defineNode({
     size: { type: 'image', label: 'Size from' },
   },
   outputs: { image: { type: 'image', label: 'Image' }, model: { type: 'model', label: '3D Model' } },
-  optionalOutputs: ['model'],
+  optionalOutputs: ['image', 'model'],
   defaultPins: ['kind', 'wind'],
   params: {
     kind: {
@@ -182,7 +182,7 @@ export default defineNode({
       colorMode: 'model',
     };
     const wantModel = ctx.wants('model');
-    const clock = windClock({ seconds: ctx.time.seconds, phase: ctx.time.phase, loop: ctx.time.loop, duration: ctx.time.duration });
+    const clock = windClock(p.wind > 0 ? { seconds: ctx.time.seconds, phase: ctx.time.phase, loop: ctx.time.loop, duration: ctx.time.duration } : STILL_TIME); // the clock is read only when there is wind, so a still plant stays cached
     const barkMat = withPictureColor(null, barkPic);
     const leafMat = withPictureColor(null, leafPic);
 
@@ -231,7 +231,7 @@ export default defineNode({
     }
     // a row of trees needs a wider frame
     const framed = rows > 1 ? { ...p, scale: p.scale / (1 + 0.45 * (rows - 1)) } : p;
-    const image = await renderModelParts(ctx, framed, size, ctx.in.camera, picture);
+    const image = !ctx.wants('image') ? null : await renderModelParts(ctx, framed, size, ctx.in.camera, picture);
     return { image, model: wantModel ? modelValue(all) : null };
   },
 });

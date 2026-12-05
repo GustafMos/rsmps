@@ -316,7 +316,30 @@ export function sprinkleThing(): Thing {
 
 /** Merge the parts of a wired model into one Thing (world space of the wire), baking material and tint colours into vertex colours. */
 export function thingFromModel(model: ModelValue): Thing | null {
+  return thingFromParts(model.parts);
+}
+
+/**
+ * The things one wired model offers: one per variant number (parts without a number go into every variant), or a single thing when no
+ * part carries a number. Each Thing is measured from its own parts, so a copy's base sits on the surface whatever its variant.
+ */
+export function thingsFromModel(model: ModelValue): Thing[] {
   const parts = model.parts.filter((p) => p.mesh.triangleCount > 0);
+  const numbered = [...new Set(parts.map((p) => p.variant).filter((v): v is number => typeof v === 'number'))].sort((a, b) => a - b);
+  if (!numbered.length) {
+    const t = thingFromParts(parts);
+    return t ? [t] : [];
+  }
+  const out: Thing[] = [];
+  for (const k of numbered) {
+    const t = thingFromParts(parts.filter((p) => p.variant === undefined || p.variant === null || p.variant === k));
+    if (t) out.push(t);
+  }
+  return out;
+}
+
+function thingFromParts(all: readonly ModelPart[]): Thing | null {
+  const parts = all.filter((p) => p.mesh.triangleCount > 0);
   if (!parts.length) return null;
   let nv = 0, ni = 0;
   for (const p of parts) {
@@ -378,12 +401,18 @@ function frame(long: number, up: number, wl: V3, wu: V3): number[] {
   return [cols[0][0], cols[0][1], cols[0][2], cols[1][0], cols[1][1], cols[1][2], cols[2][0], cols[2][1], cols[2][2]];
 }
 
-export function scatterOnSurface(surface: SurfaceTris, thing: Thing, palette: PaletteValue | null, p: ScatterParams): ScatterResult {
-  const L = thing.extent[thing.longAxis] || 1;
+/**
+ * `things` is one Thing, or a list of wires, each a list of variants. Every copy picks one wire at random, then one variant of it
+ * (seeded, from its own random stream, so a single thing gives exactly the same result as before).
+ */
+export function scatterOnSurface(surface: SurfaceTris, things: Thing | readonly (readonly Thing[])[], palette: PaletteValue | null, p: ScatterParams): ScatterResult {
+  const wires: readonly (readonly Thing[])[] = Array.isArray(things) ? (things as readonly (readonly Thing[])[]).filter((w) => w.length) : [[things as Thing]];
+  if (!wires.length) return { model: null, placed: 0, cappedByTriangles: false, noRoom: false };
+  const all = wires.flat();
   const sSize = surfaceSize(surface);
-  const baseScale = (sSize / 25 / L) * p.size; // longest side of a copy = a 25th of the surface * Size
-  const copyLen = L * baseScale;
-  const trisPer = thing.indices.length / 3;
+  const scaleOf = (t: Thing) => (sSize / 25 / (t.extent[t.longAxis] || 1)) * p.size; // longest side of a copy = a 25th of the surface * Size
+  const copyLen = Math.max(...all.map((t) => (t.extent[t.longAxis] || 1) * scaleOf(t)));
+  const trisPer = Math.max(...all.map((t) => t.indices.length / 3));
   let want = Math.max(0, Math.min(MAX_SCATTER_COPIES, Math.round(p.count)));
   const cap = Math.max(1, Math.floor(MAX_SCATTER_TRIANGLES / Math.max(1, trisPer)));
   const cappedByTriangles = want > cap;
@@ -392,15 +421,31 @@ export function scatterOnSurface(surface: SurfaceTris, thing: Thing, palette: Pa
   const noRoom = pts.length < want;
   if (!pts.length) return { model: null, placed: 0, cappedByTriangles, noRoom };
 
-  const nv = thing.positions.length / 3;
-  const positions = new Float32Array(pts.length * nv * 3), normals = new Float32Array(pts.length * nv * 3), colors = new Uint8Array(pts.length * nv * 4);
-  const indices = new Uint32Array(pts.length * thing.indices.length);
+  // which thing each copy is (own random stream; nothing is drawn when there is only one choice)
+  const pick = mulberry32(p.seed * 15485863 + 3);
+  const chosen: Thing[] = pts.map(() => {
+    if (all.length === 1) return all[0];
+    const w = wires[Math.min(wires.length - 1, Math.floor(pick() * wires.length))];
+    return w[Math.min(w.length - 1, Math.floor(pick() * w.length))];
+  });
+  let totV = 0, totI = 0;
+  for (const t of chosen) {
+    totV += t.positions.length / 3;
+    totI += t.indices.length;
+  }
+  const positions = new Float32Array(totV * 3), normals = new Float32Array(totV * 3), colors = new Uint8Array(totV * 4);
+  const indices = new Uint32Array(totI);
+  let vo = 0, io = 0;
   const rnd = mulberry32(p.seed * 104729 + 7);
-  const useColors = palette && palette.colors.length ? palette.colors : thing.builtIn ? SPRINKLE_COLORS : null;
   const lieStand = p.lie !== 'any';
   const jitter = Math.max(0, p.turnVariety);
 
   for (let c = 0; c < pts.length; c++) {
+    const thing = chosen[c];
+    const nv = thing.positions.length / 3;
+    const useColors = palette && palette.colors.length ? palette.colors : thing.builtIn ? SPRINKLE_COLORS : null;
+    const baseScale = scaleOf(thing);
+    const copyLenC = (thing.extent[thing.longAxis] || 1) * baseScale;
     const { p: P } = pts[c];
     let n = pts[c].n;
     // fixed number of random draws per copy, so changing one setting does not reshuffle the others
@@ -435,14 +480,13 @@ export function scatterOnSurface(surface: SurfaceTris, thing: Thing, palette: Pa
     const R = frame(thing.longAxis, thing.upAxis, wl, wu);
     // rest on the surface: lift by half the copy's height along the normal (centre on the surface when turned any way), minus Sink
     const half = (p.lie === 'flat' ? thing.extent[thing.upAxis] : p.lie === 'stand' ? thing.extent[thing.longAxis] : 0) * s * 0.5;
-    const lift = half - p.sink * copyLen;
+    const lift = half - p.sink * copyLenC;
     const base: V3 = [P[0] + n[0] * lift, P[1] + n[1] * lift, P[2] + n[2] * lift];
     let col: number[] | null = null;
     if (useColors) {
       const pc = useColors[Math.min(useColors.length - 1, Math.floor(rColor * useColors.length))];
       col = [to255(pc[0]), to255(pc[1]), to255(pc[2])];
     }
-    const vo = c * nv;
     for (let v = 0; v < nv; v++) {
       const x = (thing.positions[v * 3] - thing.center[0]) * s;
       const y = (thing.positions[v * 3 + 1] - thing.center[1]) * s;
@@ -469,7 +513,9 @@ export function scatterOnSurface(surface: SurfaceTris, thing: Thing, palette: Pa
         colors[co + 3] = thing.colors[v * 4 + 3];
       }
     }
-    for (let k = 0; k < thing.indices.length; k++) indices[c * thing.indices.length + k] = thing.indices[k] + vo;
+    for (let k = 0; k < thing.indices.length; k++) indices[io + k] = thing.indices[k] + vo;
+    vo += nv;
+    io += thing.indices.length;
   }
   return { model: buildModel(positions, normals, colors, indices), placed: pts.length, cappedByTriangles, noRoom };
 }
