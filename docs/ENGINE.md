@@ -295,6 +295,22 @@ Real 3D travelling through the graph: not a picture and not the math `Solid` (`s
 - **3D Scene** (`scene-3d`) takes any number of models (`models`, multi), an optional Camera and "Size from", and the light. `renderModelParts` draws every part with the pipelines of `renderModel` into one shared multisampled depth buffer, so parts hide each other correctly in any wiring order. Without a Camera the built-in camera frames the joint bounding sphere of all parts. GPU rules: meshes are uploaded once per mesh object into the same LRU as `renderModel` (all parts of one scene are pinned while its uploads run); `liveKey` meshes use one reused buffer per key; uniforms are pooled scratch buffers and the MSAA / depth textures are pooled scratch textures. Limits: no depth output, no Material / wireframe / Deform per part, part scale must be uniform.
 - **One-step setup**: "Put in a 3D Scene" (`lib/scene-setup.ts`, `Editor.putInScene`, one undo step) adds a 3D Scene or uses the one already on the level, wires the model in and moves the node's picture wire to the scene. "Add a cape" on a 3D Character (`lib/cape-setup.ts`, `Editor.addCape`, one undo step) adds a Cape, wires the character's 3D Model into it and, when that model already fed a 3D Scene, sends it through the Cape instead. Everything is a real wire: a scene only draws what is wired into it.
 
+## Path wire (`path`, "Path")
+
+A curve in space, the base of the "Curves & Paths" family (category `curve`, color `#7b6cff`). Draw Path makes one; Polygon Mask can take one instead of its own points. It connects only to `path` sockets. The value is `PathValue` (types.ts):
+
+```ts
+{ kind: 'path'; pts: Vec3[]; closed: boolean; length: number; frame?: [number, number][]; key?: string }
+```
+
+- `pts`: dense samples (256 by default), **evenly spaced by arc length**, in scene units. A closed path does not repeat its first sample at the end. So "t 0..1 by distance" is a plain index lookup (`pathPointAt`), and a follower moves at constant speed.
+- `length`: total length in scene units (a closed path includes the way back to the start).
+- `frame`: the same samples in picture coordinates 0..1 (x right, y down). Present only when the path was drawn on the picture.
+- **Picture to scene convention**: a path drawn on the picture lies on the ground, 4 units across: `x = (u - 0.5) * 4`, `y = 0`, `z = (v - 0.5) * 4` (`frameToScene` / `sceneToFrame` in `lib/path.ts`). The picture's aspect ratio is not applied.
+- `lib/path.ts` is the pure helper library (`buildPath`, `pathFromFrame`, `resampleEven`, `pathPointAt`, `pathTangentAt`, `pathFrameAt`, `splineAt` = the Catmull-Rom the Motion Path node uses). `corners: 'sharp' | 'smooth'` picks straight sides or a Catmull-Rom spline; closed paths wrap.
+- The on-picture editor (`PointsOverlay`) works on any node with a `points` json param plus a `closed` bool or a `corners` enum: tap to place points one by one (the first three append in order), tap point 1 to close the loop, drag to move, Delete / "Remove point" to take one away. A node with `corners` but no `closed` param is always a closed shape (Polygon Mask).
+- GPU drawing of a polyline (distance and inside test) is shared in `lib/path-gpu.ts`.
+
 ## Editing nodes (Media Timeline)
 
 29. **Evaluate only what is shown.** A node that picks among several picture sources (an editor, a switcher) declares the input

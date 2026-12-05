@@ -15,7 +15,7 @@ import type { WaveParams } from './lib/water';
 /* Sockets and values                                                       */
 /* ----------------------------------------------------------------------- */
 
-export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'ragdoll';
+export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'ragdoll' | 'path';
 
 /**
  * A GPU image. RGBA8, sRGB-encoded, PREMULTIPLIED alpha, row 0 = top.
@@ -439,6 +439,24 @@ export interface MidiValue {
   bus: unknown;
 }
 
+/**
+ * A curve in space: what Draw Path makes and the 3D path nodes follow. `pts` are dense samples EVENLY SPACED BY ARC LENGTH, in scene units
+ * (so t 0..1 by distance is a plain index lookup: see lib/path.ts). A path drawn on the picture lies on the ground, 4 units across:
+ * x = (u - 0.5) * 4, y = 0, z = (v - 0.5) * 4 (u right, v down, both 0..1). See docs/ENGINE.md "Path wire".
+ */
+export interface PathValue {
+  kind: 'path';
+  /** Dense samples, evenly spaced by arc length, scene units. A closed path does not repeat its first sample at the end. */
+  pts: Vec3[];
+  closed: boolean;
+  /** Total length in scene units (a closed path includes the way back to the first sample). */
+  length: number;
+  /** The same samples in picture coordinates 0..1 (x right, y down). Present when the path was drawn on the picture. */
+  frame?: [number, number][];
+  /** Identity for caches, when the producer has one. */
+  key?: string;
+}
+
 export interface SocketValueMap {
   image: ImageValue;
   mask: MaskValue;
@@ -460,6 +478,7 @@ export interface SocketValueMap {
   model: ModelValue;
   track: TrackValue;
   ragdoll: RagdollValue;
+  path: PathValue;
 }
 export type Value = SocketValueMap[SocketType];
 
@@ -725,6 +744,7 @@ export const CATEGORIES = {
   'audio-fx': { title: 'Audio Effects', color: '#20a39e' },
   synth: { title: 'Synth & MIDI', color: '#ff9f1c' },
   terrain: { title: 'Terrain', color: '#111111' },
+  curve: { title: 'Curves & Paths', color: '#7b6cff' },
 } as const;
 export type Category = keyof typeof CATEGORIES;
 
