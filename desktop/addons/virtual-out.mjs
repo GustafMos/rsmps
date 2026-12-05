@@ -6,7 +6,7 @@
 //   microphone is made with `pactl` and removed again when it is switched off or the app quits.
 //
 // Nothing is installed, registered or started until the page asks. All process starting is injected, so this is testable.
-import { spawn as nodeSpawn, execFile as nodeExecFile } from 'node:child_process';
+import { spawn as nodeSpawn, execFile as nodeExecFile, execFileSync as nodeExecFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 
 export class VirtualOutError extends Error {
@@ -64,10 +64,11 @@ export function elevateCommand(exe, arg) {
  *   spawn?: typeof nodeSpawn,
  *   execFile?: (file: string, args: string[], opts?: object) => Promise<{ code: number, stdout: string, stderr: string }>,
  *   fs?: { existsSync: (p: string) => boolean, readFileSync: (p: string, enc: string) => string, readdirSync: (p: string) => string[] },
+ *   execFileSync?: (file: string, args: string[], opts?: object) => unknown,
  *   readyTimeoutMs?: number,
  * }} cfg
  */
-export function createVirtualOutService({ platform = process.platform, exe = null, binary = async () => null, spawn = nodeSpawn, execFile = runFile, fs = { existsSync, readFileSync, readdirSync }, readyTimeoutMs = 6000 } = {}) {
+export function createVirtualOutService({ platform = process.platform, exe = null, binary = async () => null, spawn = nodeSpawn, execFile = runFile, fs = { existsSync, readFileSync, readdirSync }, execFileSync = nodeExecFileSync, readyTimeoutMs = 6000 } = {}) {
   /** @type {null | { proc: import('node:child_process').ChildProcess, size: typeof CAMERA_SIZES[number], busy: boolean, ended: boolean, frames: number, dropped: number, error: string | null }} */
   let cam = null;
   /** Module numbers made by us for the Linux virtual microphone (null = not running). */
@@ -177,6 +178,7 @@ export function createVirtualOutService({ platform = process.platform, exe = nul
   function end(c, error) {
     if (c.ended) return;
     c.ended = true;
+    c.proc.stdin?.removeAllListeners('drain');
     if (error && !c.error) c.error = error;
     if (cam === c) {
       cam = null;
@@ -241,6 +243,7 @@ export function createVirtualOutService({ platform = process.platform, exe = nul
   async function micStart() {
     if (platform !== 'linux') return { supported: false, running: false };
     if (mic) return { supported: true, running: true };
+    await unloadLeftovers();
     const load = async (args) => {
       const r = await execFile('pactl', ['load-module', ...args]);
       const id = Number(r.stdout.trim());
@@ -259,6 +262,18 @@ export function createVirtualOutService({ platform = process.platform, exe = nul
     return { supported: true, running: true };
   }
 
+  /** Modules a crashed earlier run left behind (our two names only), newest first. */
+  async function unloadLeftovers() {
+    const r = await execFile('pactl', ['list', 'short', 'modules']);
+    if (r.code !== 0) return;
+    const ids = [];
+    for (const line of r.stdout.split('\n')) {
+      const [id, , args = ''] = line.split('\t');
+      if (/^\d+$/.test(id ?? '') && (new RegExp(`(^|\\s)sink_name=${SINK}(\\s|$)`).test(args) || new RegExp(`(^|\\s)source_name=${SOURCE}(\\s|$)`).test(args))) ids.push(Number(id));
+    }
+    for (const id of ids.sort((a, b) => b - a)) await execFile('pactl', ['unload-module', String(id)]);
+  }
+
   async function micStop() {
     const ids = mic;
     mic = null;
@@ -275,7 +290,7 @@ export function createVirtualOutService({ platform = process.platform, exe = nul
     frame,
     micStart,
     micStop,
-    /** App quit: leave nothing running. The pactl modules are unloaded synchronously enough by firing and forgetting. */
+    /** The page went away or the app quits: leave nothing running. Safe to call twice; the service works again afterwards. */
     dispose() {
       const c = cam;
       cam = null;
@@ -287,7 +302,17 @@ export function createVirtualOutService({ platform = process.platform, exe = nul
           /* gone */
         }
       }
-      void micStop().catch(() => undefined);
+      const ids = mic;
+      mic = null;
+      if (ids) {
+        for (const id of [...ids].reverse()) {
+          try {
+            execFileSync('pactl', ['unload-module', String(id)], { timeout: 2000, stdio: 'ignore' });
+          } catch {
+            /* already gone */
+          }
+        }
+      }
     },
   };
 }

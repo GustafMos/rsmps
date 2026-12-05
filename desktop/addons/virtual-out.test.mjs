@@ -124,10 +124,51 @@ describe('Linux camera and microphone', () => {
   it('makes the virtual microphone and removes it again, newest first', async () => {
     const { svc, calls } = make({});
     expect((await svc.micStart()).running).toBe(true);
+    expect(calls[0]).toEqual(['pactl', 'list', 'short', 'modules']);
+    calls.shift();
     expect(calls[0]).toEqual(['pactl', 'load-module', 'module-null-sink', 'sink_name=rsmps_mic', 'sink_properties=device.description=RSMPS-Microphone-Out']);
     expect(calls[1].slice(0, 4)).toEqual(['pactl', 'load-module', 'module-remap-source', 'master=rsmps_mic.monitor']);
     await svc.micStop();
     expect(calls.slice(2)).toEqual([['pactl', 'unload-module', '42'], ['pactl', 'unload-module', '41']]);
+  });
+  it('removes microphone modules a crashed run left behind, and only ours', async () => {
+    const calls = [];
+    const listing = ['12\tmodule-null-sink\tsink_name=rsmps_mic sink_properties=device.description=RSMPS-Microphone-Out', '13\tmodule-remap-source\tmaster=rsmps_mic.monitor source_name=rsmps_microphone', '14\tmodule-null-sink\tsink_name=other_sink', ''].join('\n');
+    const svc = createVirtualOutService({ platform: 'linux', fs: fsWith({}), execFile: async (f, a) => { calls.push(a.join(' ')); return a[0] === 'list' ? ok(listing) : a[0] === 'load-module' ? ok('50\n') : ok(); } });
+    await svc.micStart();
+    expect(calls.filter((c) => c.startsWith('unload-module'))).toEqual(['unload-module 13', 'unload-module 12']);
+    expect(calls.findIndex((c) => c.startsWith('load-module'))).toBeGreaterThan(calls.indexOf('unload-module 12'));
+  });
+  it('dispose unloads the microphone at once, twice is safe, and the camera starts again afterwards', async () => {
+    const sync = [];
+    let id = 70;
+    const procs = [];
+    const svc = createVirtualOutService({
+      platform: 'linux', fs: fsWith({ video4: 'Dummy video device' }), binary: async () => '/f', readyTimeoutMs: 50,
+      spawn: () => { const p = fakeProc({ ready: false }); procs.push(p); return p; },
+      execFile: async (f, a) => (a[0] === 'load-module' ? ok(`${++id}\n`) : ok()),
+      execFileSync: (f, a, o) => { sync.push([...a, o.timeout]); },
+    });
+    await svc.micStart();
+    await svc.cameraStart({ width: 640, height: 480, fps: 30 });
+    svc.dispose();
+    svc.dispose();
+    expect(sync).toEqual([['unload-module', '72', 2000], ['unload-module', '71', 2000]]);
+    expect((await svc.status()).micRunning).toBe(false);
+    await svc.cameraStart({ width: 640, height: 480, fps: 30 });
+    expect(procs.length).toBe(2);
+    await svc.cameraStop();
+  });
+  it('frame after the helper exits is a 410 and nothing is kept', async () => {
+    const procs = [];
+    const svc = createVirtualOutService({ platform: 'linux', fs: fsWith({ video4: 'Dummy video device' }), binary: async () => '/f', readyTimeoutMs: 50, spawn: () => { const p = fakeProc({ ready: false }); procs.push(p); return p; }, execFile: async () => ok() });
+    await svc.cameraStart({ width: 640, height: 480, fps: 30 });
+    procs[0].emit('close', 1);
+    let err;
+    try { svc.frame(Buffer.alloc(640 * 480 * 4)); } catch (e) { err = e; }
+    expect(err.status).toBe(410);
+    expect((await svc.status()).cameraRunning).toBe(false);
+    expect(procs[0].stdin.listenerCount('drain')).toBe(0);
   });
   it('undoes the first module when the second fails', async () => {
     const calls = [];

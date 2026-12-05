@@ -74,14 +74,15 @@ export const V4L2_COMMANDS = 'sudo apt install v4l2loopback-dkms\nsudo modprobe 
 
 export interface CableAdvice {
   text: string;
+  /** The main button: goes to the official download page. We never bundle the cable. */
   linkLabel: string;
   url: string;
 }
 
 /** What to do when no virtual cable is found. Null on Linux, where the app makes the microphone itself. */
 export function cableAdvice(platform: string): CableAdvice | null {
-  if (platform === 'win32') return { text: 'Windows needs a free virtual audio cable for this. Install VB-CABLE from vb-audio.com, then press Check again. In your other app, pick CABLE Output as the microphone.', linkLabel: 'Open vb-audio.com', url: 'https://vb-audio.com/Cable/' };
-  if (platform === 'darwin') return { text: 'Your Mac needs a free virtual audio cable for this. Install BlackHole from existential.audio/blackhole, then press Check again. In your other app, pick BlackHole 2ch as the microphone.', linkLabel: 'Open the BlackHole page', url: 'https://existential.audio/blackhole/' };
+  if (platform === 'win32') return { text: 'Windows needs a free virtual audio cable for this. Download VB-CABLE, run its installer (it may ask you to restart the computer), and RSMPS finds it by itself. In your other app, pick CABLE Output as the microphone.', linkLabel: 'Download VB-CABLE (free)', url: 'https://vb-audio.com/Cable/' };
+  if (platform === 'darwin') return { text: 'Your Mac needs a free virtual audio cable for this. Download BlackHole, run its installer, and RSMPS finds it by itself. In your other app, pick BlackHole 2ch as the microphone.', linkLabel: 'Download BlackHole (free)', url: 'https://existential.audio/blackhole/' };
   return null;
 }
 
@@ -184,13 +185,86 @@ export interface VirtualOutEnv {
   createMix(): StreamMix | null;
   openMic(deviceId: string): Promise<MediaStream>;
   sink(stream: MediaStream): SoundSink | null;
+  /** Call `fn` when sound devices come or go, or the window comes back into focus. Returns the way to stop listening. */
+  onDevicesChange(fn: () => void): () => void;
+}
+
+/** The camera's own picture: a canvas made for reading pixels every frame (so the graphics card is not stalled), removed when done. */
+function createCameraStage(width: number, height: number): StreamStage | null {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+  if (!ctx) return null;
+  let src: HTMLCanvasElement | null = null;
+  let video: HTMLVideoElement | null = null;
+  const drop = () => {
+    for (const t of (video?.srcObject as MediaStream | null)?.getTracks() ?? []) t.stop();
+    if (video) {
+      video.pause();
+      video.srcObject = null;
+      video.remove();
+    }
+    video = null;
+  };
+  return {
+    canvas,
+    attach(next) {
+      if (next === src) return;
+      drop();
+      src = next;
+      try {
+        const stream = (next as HTMLCanvasElement & { captureStream?: () => MediaStream }).captureStream?.();
+        if (stream) {
+          video = document.createElement('video');
+          video.muted = true;
+          video.playsInline = true;
+          video.srcObject = stream;
+          void video.play().catch(() => undefined);
+        }
+      } catch {
+        video = null;
+      }
+    },
+    draw() {
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, width, height);
+      const fromVideo = !!video && video.videoWidth > 0 && video.videoHeight > 0;
+      const pic: HTMLVideoElement | HTMLCanvasElement | null = fromVideo ? video : src;
+      const pw = fromVideo ? video!.videoWidth : (src?.width ?? 0);
+      const ph = fromVideo ? video!.videoHeight : (src?.height ?? 0);
+      if (!pic || !(pw > 0) || !(ph > 0)) return;
+      const r = letterbox(pw, ph, width, height);
+      try {
+        ctx.drawImage(pic, r.x, r.y, r.w, r.h);
+      } catch {
+        /* the player's canvas is being replaced: keep the black frame */
+      }
+    },
+    dispose() {
+      drop();
+      src = null;
+      canvas.remove();
+      canvas.width = 0;
+      canvas.height = 0;
+    },
+  };
 }
 
 export const browserVirtualOutEnv: VirtualOutEnv = {
-  createStage: (w, h) => browserStreamEnv.createStage(w, h),
+  createStage: createCameraStage,
   readPixels(stage) {
     const ctx = stage.canvas.getContext('2d');
     return ctx ? ctx.getImageData(0, 0, stage.canvas.width, stage.canvas.height).data : null;
+  },
+  onDevicesChange(fn) {
+    const md = typeof navigator !== 'undefined' ? navigator.mediaDevices : undefined;
+    md?.addEventListener?.('devicechange', fn);
+    window.addEventListener('focus', fn);
+    return () => {
+      md?.removeEventListener?.('devicechange', fn);
+      window.removeEventListener('focus', fn);
+    };
   },
   findCanvas: () => browserStreamEnv.findCanvas(),
   every: (ms, fn) => browserStreamEnv.every(ms, fn),
@@ -229,6 +303,8 @@ export class VirtualOutController {
   readonly store: Store<VirtualOutUi> = createStore<VirtualOutUi>({ ...IDLE });
   private stops: (() => void)[] = [];
   private micStops: (() => void)[] = [];
+  private micBusy = false;
+  private watching: (() => void) | null = null;
   private inFlight = false;
   private stage: StreamStage | null = null;
   private mix: StreamMix | null = null;
@@ -312,6 +388,24 @@ export class VirtualOutController {
     } catch (err) {
       this.store.set((s) => ({ ...s, busy: null, cameraError: plain(err) }));
     }
+  }
+
+  /** While the microphone waits for a cable: look again whenever devices change or the window is focused, so it starts by itself. */
+  private watchDevices(on: boolean): void {
+    if (!on) {
+      this.watching?.();
+      this.watching = null;
+      return;
+    }
+    if (this.watching) return;
+    let busy = false;
+    this.watching = this.env.onDevicesChange(() => {
+      if (busy || this.store.get().mic !== 'waiting') return;
+      busy = true;
+      void this.checkAgain().finally(() => {
+        busy = false;
+      });
+    });
   }
 
   /** "Check again" after installing something (Linux camera, or a cable): look again, and carry on if the camera was waiting. */
@@ -403,9 +497,11 @@ export class VirtualOutController {
     if (!on) return this.stopMic();
     if (this.store.get().mic !== 'off') return;
     this.store.set((s) => ({ ...s, mic: 'waiting', micError: null }));
+    this.watchDevices(true);
     try {
       await this.api.micStart(); // Linux: makes the virtual microphone; nothing elsewhere
     } catch (err) {
+      this.watchDevices(false);
       this.store.set((s) => ({ ...s, mic: 'off', micError: plain(err) }));
       return;
     }
@@ -421,6 +517,16 @@ export class VirtualOutController {
 
   /** Find the output (waiting a moment for a new virtual microphone to show up), then play into it. */
   private async startMic(): Promise<void> {
+    if (this.store.get().mic === 'off' || this.micBusy) return;
+    this.micBusy = true;
+    try {
+      await this.startMicNow();
+    } finally {
+      this.micBusy = false;
+    }
+  }
+
+  private async startMicNow(): Promise<void> {
     if (this.store.get().mic === 'off') return;
     let target = await this.chooseTarget();
     for (let i = 0; i < 6 && !target && this.api.supported && this.store.get().status?.platform === 'linux' && this.store.get().mic !== 'off'; i++) {
@@ -446,7 +552,16 @@ export class VirtualOutController {
         if (src && mix.add(src)) engineIn = src;
       };
       connectEngine();
-      this.micStops.push(this.env.every(1000, connectEngine)); // sound that starts later still reaches the microphone
+      // Sound that starts later still reaches the microphone: look every second until it has joined, then stop looking.
+      // (If the engine restarts later with a new stream, switch the microphone off and on again.)
+      if (!engineIn) {
+        let off: (() => void) | null = null;
+        off = this.env.every(1000, () => {
+          connectEngine();
+          if (engineIn) off?.();
+        });
+        this.micStops.push(() => off?.());
+      }
       if (this.settings.extraMic !== '') {
         try {
           this.micStream = await this.env.openMic(this.settings.extraMic);
@@ -490,6 +605,7 @@ export class VirtualOutController {
   }
 
   private async stopMic(): Promise<void> {
+    this.watchDevices(false);
     for (const off of this.micStops.splice(0)) off();
     this.sink?.close();
     this.sink = null;

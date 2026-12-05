@@ -136,8 +136,8 @@ export function VirtualOutDialog() {
           <>
             <p className="rs-dlg__note" style={note}>{advice.text}</p>
             <div className="rs-dlg__row">
-              <button className="rs-btn" onClick={() => window.open(advice.url, '_blank', 'noopener')}>{advice.linkLabel}</button>
-              <button className="rs-btn rs-btn--primary" onClick={() => void vo.checkAgain()}>Check again</button>
+              <button className="rs-btn rs-btn--primary" onClick={() => window.open(advice.url, '_blank', 'noopener')}>{advice.linkLabel}</button>
+              <button className="rs-btn rs-btn--ghost" style={{ fontSize: 'var(--fs-sm)' }} onClick={() => void vo.checkAgain()}>Check again</button>
             </div>
           </>
         )}

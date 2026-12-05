@@ -840,6 +840,11 @@ function createWindow() {
   win.on('closed', () => {
     win = null;
   });
+  // A reload or a crashed page cannot switch the camera helper or the Linux microphone off any more: do it here.
+  win.webContents.on('render-process-gone', () => addons?.vcam?.dispose());
+  win.webContents.on('did-start-navigation', (e, _url, inPlace, isMainFrame) => {
+    if ((e?.isMainFrame ?? isMainFrame) && !(e?.isSameDocument ?? inPlace)) addons?.vcam?.dispose();
+  });
   if (!smoke) trackState(win);
   void win.loadURL(devUrl ?? `${ORIGIN}/index.html`);
   if (!smoke) watchHealth(win);
