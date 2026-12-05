@@ -9,7 +9,7 @@ import { getRecent, isGameTab } from '../store/editor';
 import { NODE_PREFIX, bindingsOf, eventToBinding, owners, setBindings, useKeymapVersion } from '../keymap';
 import { allCommandIds, commandLabel, nodeCommandId } from '../shortcuts';
 import { useApp, useDefs, useEd } from '../store/context';
-import { groupDefOf } from '../../engine/group';
+import { groupDefOf, retypeVariants } from '../../engine/group';
 import { isSdfOnlyDef, SDF_HINT } from '../../engine/sdf-scene-group';
 import type { NodePreset } from '../../io/node-presets';
 import { addableHere, fold, scoreNode as score, showSdfSearchHint } from './addMenuSearch';
@@ -61,7 +61,7 @@ function AddMenuInner() {
         if (!inScene && isSdfOnlyDef(d)) return false;
         if (!addableHere(d, onGame, gameProject)) return false;
         if (!link) return true;
-        return link.side === 'out' ? inputsAccepting(d, link.type).length > 0 : outputsFeeding(d, link.type).length > 0;
+        return retypeVariants(d).some((v) => (link.side === 'out' ? inputsAccepting(v.def, link.type).length > 0 : outputsFeeding(v.def, link.type).length > 0));
       }),
     [defs, link, inScene, onGame, gameProject],
   );

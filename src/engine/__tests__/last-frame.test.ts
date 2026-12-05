@@ -51,6 +51,18 @@ describe('From last frame', () => {
     expect(await at(4)).toBe(4);
   });
 
+  it('a time-shifted pull of the loop (delay) does not reset the counter', async () => {
+    const { t, at, graph, mathId } = await setup();
+    const d = addNode(graph, t.registry, 'delay-value', { x: 400, y: 0 }, { amount: 2, units: 'frames', loopAware: false });
+    const g2 = connect(d.graph, t.registry, { node: mathId, port: 'value' }, { node: d.node.id, port: 'value' });
+    for (let f = 1; f <= 5; f++) {
+      await t.engine.evaluate({ graph: g2, node: d.node.id, port: 'value', seconds: f / FPS });
+      const r = await t.engine.evaluate({ graph: g2, node: mathId, port: 'value', seconds: f / FPS });
+      expect(r.value).toBe(f);
+    }
+    void at;
+  });
+
   it('skipped frames use the latest stored value', async () => {
     const { at } = await setup();
     await at(1);

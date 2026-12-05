@@ -150,7 +150,7 @@ export default defineNode({
     }
     const gridTex = ctx.gpu.dataTexture(grid, nx * SLOTS, ny);
     const fxTex = ctx.gpu.dataTexture(fx, FX_W, 1);
-    const hasHealth = ctx.in.health !== undefined;
+    const hasHealth = ctx.in.health != null;
     const left = clamp(ctx.in.health ?? 1, 0, 1);
 
     const image = ctx.gpu.pass({

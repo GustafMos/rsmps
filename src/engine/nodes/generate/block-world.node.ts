@@ -63,7 +63,7 @@ export default defineNode({
       build: ctx.in.build ?? 0,
       seconds: ctx.time.seconds,
     });
-    const blocks = applyEdits(base, st.edits, st.version, `${p.seed}|${p.caves}|${p.crystals}`, look);
+    const blocks = applyEdits(base, st.edits, st.version, `${p.seed}|${p.caves}|${p.crystals}`, look, st.sum);
     return { blocks, collected: st.collected, state: st };
   },
 });

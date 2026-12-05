@@ -390,6 +390,7 @@ export class Engine {
         return { value: entry.outputs[fast.port] ?? null, errors: new Map(), timings: new Map() };
       }
     }
+    this.feedbackRan.clear();
     const root = req.graph;
     const project = root.project;
     if (this.nodeStates.size) {
@@ -402,6 +403,7 @@ export class Engine {
     const frame0 = req.canvas ?? project;
     const { width: cw, height: ch } = proxySize(frame0, proxy);
     const fullCanvas = { width: Math.max(1, Math.round(frame0.width)), height: Math.max(1, Math.round(frame0.height)) };
+    this.rootFrame = frame;
     const makeScope = (graph: GraphDoc): Scope => {
       const idx = graphIndex(graph, this.registry);
       const scope: Scope = {
@@ -452,6 +454,7 @@ export class Engine {
           }
           counts.set(d.path, n);
         }
+        this.feedbackRan.clear(); // pre-rounds only measure counts: their feedback nodes are not part of the frame
         sc.errors.forEach((v, k) => pre.errors.set(k, v));
         sc.timings.forEach((v, k) => pre.timings.set(k, (pre.timings.get(k) ?? 0) + v));
         view = flattenGraph(root, { opaque, counts: new Map(counts) });
@@ -471,6 +474,7 @@ export class Engine {
     scope.rootPort = target?.port ?? (node ? (defOf(this.registry, node)?.previewOutput ?? Object.keys(defOf(this.registry, node)?.outputs ?? {})[0]) : undefined);
     let value: Value | null = null;
     if (!node) {
+      this.feedbackRan.clear();
       // A group output with nothing wired to it inside is simply empty.
       if (!target || target.node !== '') scope.errors.set(req.node, 'Node not found');
     } else {
@@ -1598,6 +1602,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 
   /** Feedback nodes rendered during the running evaluation, with the scope they ran in. */
   private feedbackRan = new Map<string, Scope>();
+  /** The frame the running evaluation was asked for: feedback nodes rendered at any other frame (Echo, time offset) are not captured. */
+  private rootFrame = 0;
 
   /**
    * After a frame: for each feedback node that rendered in it, read the value on its (otherwise ignored) input at this frame and keep it as the
@@ -1607,11 +1613,13 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     const ran = [...this.feedbackRan];
     this.feedbackRan.clear();
     for (const [id, sc] of ran) {
+      if (Math.round(sc.frame) !== this.rootFrame) continue; // a time-shifted sub-scope: keeping its state would reset the node
       let value: Value | null = null;
       const edge = (graphIndex(sc.graph, this.registry).feedbackIn.get(id) ?? [])[0];
       const def = defOf(this.registry, sc.nodes.get(id));
       if (edge) {
         const up = await this.evalNode(edge.from.node, sc, true);
+        if (!up) continue; // error / abort / paused: the previous value survives
         const fromType = defOf(this.registry, sc.nodes.get(edge.from.node))?.outputs[edge.from.port]?.type;
         const want = def?.inputs.value?.type;
         if (fromType && want && canConnect(fromType, want)) value = up?.outputs[edge.from.port] ?? null;

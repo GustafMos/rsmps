@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { AIR } from '../../lib/block-world';
+import type { BlocksValue } from '../../types';
 
 interface ViewState {
   cx: number;
@@ -20,6 +21,28 @@ const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.m
  * Draw Blocks: the part of a Block World around the character, with the character and a frame on the block a dig or build would hit.
  * The camera follows the character smoothly. The sky is see-through: put a Gradient behind it with a Merge.
  */
+const cellDataCache = new Map<string, Float32Array>();
+/** Per cell: red = block id / 16 (in 1/255 steps), green = open sky. Cached per world key (a few worlds at most). */
+function cellData(g: BlocksValue): Float32Array {
+  const hit = g.key ? cellDataCache.get(g.key) : undefined;
+  if (hit && hit.length === g.w * g.h * 4) return hit;
+  const data = new Float32Array(g.w * g.h * 4);
+  for (let y = 0; y < g.h; y++) {
+    for (let x = 0; x < g.w; x++) {
+      const id = g.cells[y * g.w + x];
+      const i = (y * g.w + x) * 4;
+      data[i] = (id * 16) / 255;
+      data[i + 1] = id === AIR && y < g.surface[x] ? 1 : 0;
+      data[i + 3] = 1;
+    }
+  }
+  if (g.key) {
+    cellDataCache.set(g.key, data);
+    while (cellDataCache.size > 3) cellDataCache.delete(cellDataCache.keys().next().value as string);
+  }
+  return data;
+}
+
 export default defineNode({
   id: 'blocks-view',
   title: 'Draw Blocks',
@@ -90,17 +113,8 @@ export default defineNode({
     const camX = g.w <= p.zoom ? g.w / 2 : clamp(st.cx, halfW, g.w - halfW);
     const camY = g.h <= halfH * 2 ? g.h / 2 : clamp(st.cy, halfH - 1, g.h - halfH);
 
-    const data = new Uint8ClampedArray(g.w * g.h * 4);
-    for (let y = 0; y < g.h; y++) {
-      for (let x = 0; x < g.w; x++) {
-        const id = g.cells[y * g.w + x];
-        const i = (y * g.w + x) * 4;
-        data[i] = id * 16;
-        data[i + 1] = id === AIR && y < g.surface[x] ? 255 : 0;
-        data[i + 3] = 255;
-      }
-    }
-    const tex = ctx.gpu.upload(data, g.w, g.h, 1, false);
+    // The world picture only changes when the world does: the data is built once per world key, and the GPU keeps the texture by its content.
+    const tex = ctx.gpu.dataTexture(cellData(g), g.w, g.h);
     const col = (i: number): number[] => g.colors[i] ?? [1, 0, 1, 1];
     const avgSurface = g.surface.reduce((a, b) => a + b, 0) / Math.max(1, g.surface.length);
     const stretch = clamp(st.vy * 0.018, -0.16, 0.22);

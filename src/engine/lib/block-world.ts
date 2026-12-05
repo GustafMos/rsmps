@@ -144,9 +144,9 @@ const looks = new Map<string, number[][]>();
 const pictures = new Map<string, BlocksValue>();
 
 /** The whole world a frame sees: the generated one with the edits laid on top. `version` counts the edits made (it names this picture). */
-export function applyEdits(base: BaseWorld, edits: Edits, version: number, seedKey: string, look: WorldLook): BlocksValue {
-  const lk0 = JSON.stringify(look);
-  const ck = `${seedKey}|${lk0}|${version}`;
+export function applyEdits(base: BaseWorld, edits: Edits, version: number, seedKey: string, look: WorldLook, sum = 0): BlocksValue {
+  const lk = JSON.stringify(look);
+  const ck = `${seedKey}|${lk}|${version}|${sum}`;
   const hit = pictures.get(ck);
   if (hit && hit.w === base.w && hit.h === base.h) return hit;
   const cells = base.cells.slice();
@@ -156,7 +156,6 @@ export function applyEdits(base: BaseWorld, edits: Edits, version: number, seedK
     const y = Number(k.slice(i + 1));
     if (inWorld(base, x, y)) cells[y * base.w + x] = edits[k];
   }
-  const lk = JSON.stringify(look);
   let colors = looks.get(lk);
   if (!colors) {
     colors = lookColors(look);
@@ -176,6 +175,8 @@ export interface WorldState {
   edits: Edits;
   /** How many edits were ever made (names the picture of the world). */
   version: number;
+  /** A running checksum of the edits (with `version`, it identifies them: two different histories do not share a picture). */
+  sum: number;
   collected: number;
   /** The second the last dig or build happened (they repeat while the button is held). */
   lastAct: number;
@@ -192,28 +193,30 @@ export interface WorldStep {
 }
 
 /** Dig or build, if a button is held and the pause since the last one is over. Returns a new state (the old one is not changed). */
+const editSum = (sum: number, x: number, y: number, id: number): number => (Math.imul(sum ^ (x * 73856093) ^ (y * 19349663) ^ (id * 83492791), 16777619) >>> 0);
+
 export function stepWorld(prev: WorldState | null, base: BaseWorld, s: WorldStep): WorldState {
-  const st: WorldState = prev ? { ...prev, edits: { ...prev.edits } } : { edits: {}, version: 0, collected: 0, lastAct: -1e9 };
-  if (st.lastAct > s.seconds) st.lastAct = -1e9; // time went back
-  if (s.seconds - st.lastAct < REPEAT_SECONDS) return st;
-  const now = (x: number, y: number): number => st.edits[cellKey(x, y)] ?? blockAt(base, x, y);
+  const was: WorldState = prev ?? { edits: {}, version: 0, sum: 0, collected: 0, lastAct: -1e9 };
+  const lastAct = was.lastAct > s.seconds ? -1e9 : was.lastAct; // time went back
+  if (s.seconds - lastAct < REPEAT_SECONDS || (s.dig <= 0.5 && s.build <= 0.5)) return lastAct === was.lastAct ? was : { ...was, lastAct };
+  const now = (x: number, y: number): number => was.edits[cellKey(x, y)] ?? blockAt(base, x, y);
   const cell = (v: readonly number[] | null | undefined): [number, number] | null => (v && Number.isFinite(v[0]) && Number.isFinite(v[1]) ? [Math.floor(v[0]), Math.floor(v[1])] : null);
   const d = s.dig > 0.5 ? cell(s.digAt) : null;
   if (d && inWorld(base, d[0], d[1])) {
     const id = now(d[0], d[1]);
     if (id !== AIR && id !== BEDROCK) {
-      st.edits[cellKey(d[0], d[1])] = AIR;
-      st.version++;
-      st.lastAct = s.seconds;
-      if (id === CRYSTAL) st.collected++;
-      return st;
+      return {
+        edits: { ...was.edits, [cellKey(d[0], d[1])]: AIR },
+        version: was.version + 1,
+        sum: editSum(was.sum, d[0], d[1], AIR),
+        collected: was.collected + (id === CRYSTAL ? 1 : 0),
+        lastAct: s.seconds,
+      };
     }
   }
   const b = s.build > 0.5 ? cell(s.buildAt) : null;
   if (b && inWorld(base, b[0], b[1]) && now(b[0], b[1]) === AIR) {
-    st.edits[cellKey(b[0], b[1])] = BUILT;
-    st.version++;
-    st.lastAct = s.seconds;
+    return { edits: { ...was.edits, [cellKey(b[0], b[1])]: BUILT }, version: was.version + 1, sum: editSum(was.sum, b[0], b[1], BUILT), collected: was.collected, lastAct: s.seconds };
   }
-  return st;
+  return lastAct === was.lastAct ? was : { ...was, lastAct };
 }

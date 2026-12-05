@@ -285,6 +285,13 @@ export function defOf(registry: Pick<Registry, 'get'>, node: Pick<NodeInstance, 
   return def?.retypeBy ? retyped(def, String(node.params[def.retypeBy] ?? '')) : def;
 }
 
+/** Every concrete definition a `retypeBy` node can take, with the value of its enum that makes it (the as-declared one first). */
+export function retypeVariants(def: AnyNodeDef): { value: string; def: AnyNodeDef }[] {
+  if (!def.retypeBy) return [{ value: '', def }];
+  const options = (def.params[def.retypeBy] as { options?: readonly { value: string }[] } | undefined)?.options ?? [];
+  return [{ value: 'number', def }, ...options.filter((o) => o.value !== 'number').map((o) => ({ value: o.value, def: retyped(def, o.value) }))];
+}
+
 const retypeMemo = new WeakMap<AnyNodeDef, Map<string, AnyNodeDef>>();
 /** `NodeDef.retypeBy`: the definition with every `number` socket switched to `type` (unknown type = as declared). */
 function retyped(def: AnyNodeDef, type: string): AnyNodeDef {
