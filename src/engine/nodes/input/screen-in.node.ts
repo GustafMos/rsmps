@@ -61,7 +61,7 @@ export default defineNode({
     cropRight: { advanced: true, type: 'number', default: 0, min: 0, max: 0.49, step: 0.005, label: 'Crop right', group: 'Crop' },
     cropBottom: { advanced: true, type: 'number', default: 0, min: 0, max: 0.49, step: 0.005, label: 'Crop bottom', group: 'Crop' },
     gain: { advanced: true, type: 'number', default: 0, min: -40, max: 40, step: 0.1, unit: 'db', label: 'Sound level', group: 'Sound' },
-    monitor: { advanced: true, type: 'bool', default: true, label: 'Hear it', group: 'Sound', hint: 'On: the Sound output is audible. Off: it is silent.' },
+    monitor: { advanced: true, type: 'bool', default: true, label: 'Hear it', group: 'Sound', hint: 'On: the Sound output is audible. Off: it is silent. When the sound of the whole computer is shared, it also contains what RSMPS itself plays, so it echoes: share one tab\'s sound instead, or turn this off.' },
     gate: { type: 'bool', default: false, label: 'Noise gate', visibleIf: () => false },
     gateThreshold: { type: 'number', default: -50, min: -90, max: -10, step: 0.5, unit: 'db', label: 'Gate level', visibleIf: () => false },
     captureId: { type: 'string', default: '', label: 'Capture', visibleIf: () => false },
