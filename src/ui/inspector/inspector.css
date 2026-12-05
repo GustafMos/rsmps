@@ -203,3 +203,24 @@
 .rs-screenpick__none { color: var(--text-faint); font-size: var(--fs-xs); }
 .rs-screenpick__name { font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (min-width: 700px) { .rs-sheet--pick { max-width: 760px; margin: 0 auto; } .rs-sheet__scrim:has(.rs-sheet--pick) { align-items: center; } .rs-sheet--pick { max-height: 80%; height: auto; } }
+
+/* Pages of a node's inspector: a tab bar that stays at the top while the page scrolls (shown only when the node has more than one page). */
+.rs-insp__tabs { position: sticky; top: 0; z-index: 5; display: flex; background: var(--bg-1); border-bottom: 1px solid var(--line-strong); --insp-tabs-h: 36px; }
+.rs-insp__tab { flex: 1 1 0; min-width: 0; height: 36px; display: flex; align-items: center; justify-content: center; gap: var(--s-1); padding: 0 var(--s-2); background: transparent; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; color: var(--text-dim); font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.rs-insp__tab:hover { color: var(--text); background: var(--bg-2); }
+.rs-insp__tab.is-on { color: var(--text); border-bottom-color: var(--accent-hi); background: var(--bg-2); }
+.rs-insp__tab:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: -2px; }
+.rs-insp__tabcount { min-width: 16px; height: 16px; padding: 0 4px; display: inline-grid; place-items: center; border-radius: 8px; background: var(--bg-4); color: var(--text-dim); font-size: var(--fs-xs); font-weight: 500; line-height: 1; }
+.rs-insp__tab.is-on .rs-insp__tabcount { background: var(--accent-lo); color: var(--text); }
+@media (pointer: coarse) { .rs-insp__tabs { --insp-tabs-h: 44px; } .rs-insp__tab { height: 44px; font-size: var(--fs-sm); } }
+/* a folded group header sticks just under the tab bar, not behind it */
+.rs-insp__tabs ~ * .rs-insp__group, .rs-insp__tabs ~ .rs-insp__group { top: var(--insp-tabs-h, 0); }
+
+/* helper pages (Do more, Physics): each heading once, then its helpers without a second title */
+.rs-insp__acthead { padding: var(--s-2) var(--s-3) 0; background: var(--bg-0); border-bottom: 1px solid var(--line); height: 26px; display: flex; align-items: center; padding-bottom: 0; color: var(--text-dim); }
+.rs-insp__act > .rs-insp__sec > .rs-caps { display: none; }
+.rs-insp__act > .rs-insp__sec { border-bottom: 1px solid var(--line); }
+.rs-insp__act > .rs-insp__sec .rs-btn { min-height: 32px; }
+@media (pointer: coarse) { .rs-insp__act > .rs-insp__sec .rs-btn { min-height: 44px; } }
+/* helper buttons on the Do more / Physics pages share one width, so the page reads as a tidy list */
+.rs-insp__act .rs-insp__actions > .rs-btn { flex: 1 1 auto; }

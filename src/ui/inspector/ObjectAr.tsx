@@ -1,6 +1,7 @@
 import { cameraNodes, cameraSource, canShowInAr, hasCameraInput, roomLightFor, WORLD_AR_ID } from '../../engine/lib/ar-setup';
 import { defOf } from '../../engine/group';
 import type { NodeInstance } from '../../engine/types';
+import type { Registry } from '../../engine/define';
 import { nodeDisplayName } from '../lib/nodeTitle';
 import { useApp, useEd } from '../store/context';
 import { openWorldAr } from '../store/worldAr';
@@ -23,6 +24,9 @@ const BUILT_IN = '';
  * "Camera" section in the inspector of every 3D object: which camera it looks through (a dropdown that makes or moves the real wire),
  * and "Show in AR", which sets a World AR Camera up for it in one tap. Nothing is wired by dragging.
  */
+export const canShowObjectAr = (node: NodeInstance, registry: Registry): boolean =>
+  canShowInAr(node, registry) || (node.type === 'water-surface' && hasCameraInput(node, registry));
+
 export function ObjectAr({ node }: { node: NodeInstance }) {
   const app = useApp();
   const { ed } = app;
@@ -33,7 +37,7 @@ export function ObjectAr({ node }: { node: NodeInstance }) {
   const support = useWorldArSupport();
   // Water Surface has a camera of its own to pick, but nothing to place in a room: no AR button for it
   const noAr = node.type === 'water-surface';
-  if (!canShowInAr(node, ed.registry) && !(noAr && hasCameraInput(node, ed.registry))) return null;
+  if (!canShowObjectAr(node, ed.registry)) return null;
   const cams = cameraNodes(level, ed.registry);
   const nameOf = (n: NodeInstance) => nodeDisplayName(n, defOf(ed.registry, n));
   const src = cameraSource(level, ed.registry, node.id);
