@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createBackupMirror, MAX_BODY as BACKUP_MAX_BODY } from './backups.mjs';
-import { createPending, loopbackFor, toSourceList, validChoice } from './capture.mjs';
+import { createPending, loopbackFor, requestFromApp, toSourceList, validChoice } from './capture.mjs';
 import { UNRESPONSIVE_DIALOG, onChildGone, onRendererGone, withSafeParam } from './crash.mjs';
 import { canSelfUpdate, initialState } from './updater-support.mjs';
 
@@ -651,14 +651,20 @@ function installSessionPolicies(ses) {
         };
         try {
           const main = win && !win.isDestroyed() ? win.webContents.mainFrame : null;
-          const fromApp = !!main && !!request.frame && request.frame.processId === main.processId && request.frame.routingId === main.routingId && request.securityOrigin === appOrigin;
+          const fromApp = requestFromApp(request, main, appOrigin);
           const choice = capturePending.take(); // taken (and so used up) even when refused
-          if (!fromApp || !choice) return refuse();
+          if (!fromApp || !choice) {
+            console.warn('[capture] refused:', !fromApp ? `not from the app window (origin ${request.securityOrigin}, frame ${request.frame?.url ?? 'none'})` : 'no choice pending');
+            return refuse();
+          }
           // the chosen source as the system lists it; RSMPS's own window is not always listed, so its id alone (the form Electron accepts) is used then
           const all = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 0, height: 0 }, fetchWindowIcons: false });
           const ownId = win && !win.isDestroyed() ? win.getMediaSourceId() : '';
           const source = all.find((s) => s.id === choice.id) ?? (choice.id === ownId ? { id: ownId, name: 'RSMPS' } : null);
-          if (!source) return refuse();
+          if (!source) {
+            console.warn('[capture] refused: the chosen source is gone', choice.id);
+            return refuse();
+          }
           const loopback = loopbackFor(process.platform, choice.audio && request.audioRequested);
           callback(loopback ? { video: source, audio: loopback } : { video: source });
         } catch {

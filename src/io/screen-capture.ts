@@ -288,6 +288,8 @@ export class ScreenCaptures {
       return { ok: true, info };
     } catch (err) {
       const f = chooseFailure(err);
+      // desktop app: the pick was already made in RSMPS's own list, so a refusal here is the app's, not the user's
+      if (env.desktop && f.cancelled) return { ok: false, message: 'The app could not start capturing that. Press Choose what to capture and pick it again; if it keeps happening, restart RSMPS.' };
       return { ok: false, message: f.message, cancelled: f.cancelled };
     }
   }
