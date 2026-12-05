@@ -173,7 +173,7 @@ export default defineNode({
     // graphics card or processor: the card is the default; when it cannot run this many particles the processor takes over (capped)
     const wantGpu = p.device !== 'cpu';
     const gpuCount = COUNT[key];
-    const useGpu = wantGpu && canRunLiquidOnGpu(ctx.gpu, gpuCount);
+    const useGpu = wantGpu && !liquidGpuStatus.unavailable && canRunLiquidOnGpu(ctx.gpu, gpuCount);
     const spec: LiquidSpec = {
       device: useGpu ? 'gpu' : 'cpu',
       count: useGpu ? gpuCount : Math.min(gpuCount, CPU_MAX_PARTICLES),
@@ -213,7 +213,18 @@ export default defineNode({
       spec.count = Math.min(spec.count, CPU_MAX_PARTICLES);
       run = getLiquidRun(spec);
     }
-    const positions = await run.get(k);
+    let positions: Float32Array;
+    try {
+      positions = await run.get(k);
+    } catch (e) {
+      if (spec.device !== 'gpu') throw e;
+      // the graphics card failed mid-run (for example it was reset): carry on with the processor
+      liquidGpuStatus.unavailable = true;
+      spec.device = 'cpu';
+      spec.count = Math.min(spec.count, CPU_MAX_PARTICLES);
+      run = getLiquidRun(spec);
+      positions = await run.get(k);
+    }
 
     const cam: CameraValue = ctx.in.camera ?? simpleCamera({ ortho: false, fovDeg: 30, frameSize: 0.6, x: 0.5, y: 0.5, width: size.width, height: size.height });
     const az = ((p.lightAzimuth as number) * Math.PI) / 180;
