@@ -58,6 +58,7 @@ import { RagdollPanel } from './RagdollPanel';
 import { ragdollOf } from '../../engine/lib/ragdoll/setup';
 import { animationOf } from '../../engine/lib/anim-setup';
 import { ObjectPhysics } from './ObjectPhysics';
+import { ObjectLiquid } from './ObjectLiquid';
 import { ObjectAr, RoomLightNote } from './ObjectAr';
 import { ObjectScope } from './ObjectScope';
 import { WalkAroundButton, WalkPanel } from './WalkPanel';
@@ -381,6 +382,7 @@ function NodePanel({ id }: { id: string }) {
         </div>
       ))}
       <ObjectPhysics node={node} />
+      <ObjectLiquid node={node} />
       {node.type === 'walk-controls' && <WalkPanel node={node} />}
       <ObjectAr node={node} />
       <ObjectScope node={node} />
