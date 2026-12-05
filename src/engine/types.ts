@@ -167,6 +167,19 @@ export interface ModelPart {
    * Surface) gives each copy ONE variant, picked at random. No number on any part = the whole model is one object.
    */
   variant?: number;
+  /**
+   * A Liquid 3D's liquid, carried as particles (the part's `mesh` is empty: there are no triangles). The 3D Scene draws it with the liquid
+   * renderer, hidden behind models in front of it. `matrix` is its placement (only the move is used). Every other node ignores such a part.
+   */
+  liquid?: {
+    /** Particle centres, x y z interleaved, in the liquid's own space (never mutate). */
+    positions: Float32Array;
+    /** Particle spacing at rest. */
+    spacing: number;
+    look: import('./lib/liquid/render').LiquidLook;
+    /** Box the liquid lives in (model space), for framing a built-in camera. */
+    box: { min: [number, number, number]; max: [number, number, number] };
+  };
 }
 
 /** The shape of a posed character's body (see `ModelPart.body`). "Left" and "right" are the character's own. */

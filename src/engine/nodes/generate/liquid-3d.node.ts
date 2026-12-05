@@ -4,6 +4,7 @@ import { applyCameraLight } from '../../lib/gen-3d';
 import { renderLiquid, LIQUID_LOOKS, type LiquidLook, type Rgb } from '../../lib/liquid/render';
 import { CPU_MAX_PARTICLES, canRunLiquidOnGpu, liquidGpuStatus, makeLiquidGpuRun } from '../../lib/liquid/gpu-sim';
 import { getLiquidRun, type LiquidContainer, type LiquidRunLike, type LiquidSpec, type LiquidStart } from '../../lib/liquid/sim';
+import { liquidPart, modelValue } from '../../lib/model-value';
 import type { CameraValue } from '../../types';
 
 /**
@@ -46,6 +47,7 @@ export default defineNode({
       'Pick a Look: Water, Honey, Slime, Lava or Milk. Pick a Start: Pour from above, Drop a blob, or Dam break (a block of liquid let go at one side).',
       'Amount is how much liquid there is. Container sets what holds it: a box (with a width and depth), just the open floor, or nothing. Quality sets how many particles it uses: Phone-friendly is light enough to play in real time, Very high and Ultra are very smooth. Calculate on chooses the graphics card (fast, the default) or the processor (slower, works everywhere).',
       'To see it from another angle, wire a Camera into Camera. To layer it with 3D Objects or a Water Surface, put them in a Stack and give them the same Camera. Wire a 360 sky picture into Sky picture to change what it reflects.',
+      'To pour it into a real scene with a floor, trees, a sky and other objects, press Put in a 3D Scene. It adds a 3D Scene and wires the liquid in. The scene draws it with its own Camera, Sky and light, hides it behind things in front of it and lets it hide things behind it. Use Position X, Y and Z (Place in a scene) to move it: the box of the liquid goes where you put it. To make a bowl or pool, put a 3D Object or terrain in the same scene and move the liquid to sit above it.',
       'A liquid cannot loop: with Loop on it starts again from the start every loop (just like Physics). Start at delays the pour to a later second.',
     ],
     seeAlso: ['water-surface', 'physics', 'object-3d', 'fluid-2d'],
@@ -56,8 +58,8 @@ export default defineNode({
     environment: { type: 'image', label: 'Sky picture (360°)' },
     size: { type: 'image', label: 'Size from' },
   },
-  outputs: { image: { type: 'image', label: 'Image' }, depth: { type: 'image', label: 'Depth' } },
-  optionalOutputs: ['depth'],
+  outputs: { image: { type: 'image', label: 'Image' }, depth: { type: 'image', label: 'Depth' }, model: { type: 'model', label: '3D Model' } },
+  optionalOutputs: ['depth', 'model'],
   defaultPins: ['look', 'start'],
   params: {
     look: {
@@ -97,6 +99,9 @@ export default defineNode({
     boxWidth: { advanced: true, type: 'number', default: 2, min: 0.5, max: 8, step: 0.01, scrubSpan: 4, label: 'Box width', group: 'Container', hint: 'Left to right. The default 3D Object is about 2 wide.', visibleIf: isBox },
     boxDepth: { advanced: true, type: 'number', default: 2, min: 0.5, max: 8, step: 0.01, scrubSpan: 4, label: 'Box depth', group: 'Container', hint: 'Toward and away from the camera.', visibleIf: isBox },
     floorHeight: { advanced: true, type: 'number', default: -1, min: -50, max: 50, step: 0.01, scrubSpan: 8, label: 'Floor height', group: 'Container', hint: 'Up is positive. The default -1 is the bottom of a default 3D Object.', visibleIf: (p) => p.container !== 'none' },
+    posX: { type: 'number', default: 0, min: -100, max: 100, softMax: 10, step: 0.01, scrubSpan: 8, label: 'Position X', group: 'Place in a scene', hint: 'Moves the whole liquid and its box: left and right. 0 keeps it where it is on its own. Moving it does not restart the liquid.' },
+    posY: { type: 'number', default: 0, min: -100, max: 100, softMax: 10, step: 0.01, scrubSpan: 8, label: 'Position Y', group: 'Place in a scene', hint: 'Moves the whole liquid and its box: up is positive. The box floor starts at the Floor height; raise this to stand it on a table or hill.' },
+    posZ: { type: 'number', default: 0, min: -100, max: 100, softMax: 10, step: 0.01, scrubSpan: 8, label: 'Position Z', group: 'Place in a scene', hint: 'Moves the whole liquid and its box: toward or away from the camera (away is positive).' },
     gravity: { advanced: true, type: 'number', default: 9.81, min: 0, max: 60, softMax: 30, step: 0.01, label: 'Gravity', group: 'Physics', hint: 'How strongly the liquid falls. Lower is slow motion, 0 floats.' },
     startAt: { type: 'number', default: 0, min: 0, max: 600, softMax: 20, step: 0.01, unit: 's', label: 'Start at', group: 'Physics', hint: 'When the liquid is let go, in seconds. Before this a blob or block waits where it starts. A liquid cannot carry on across the loop point, so every loop starts again from here.' },
     quality: {
@@ -227,12 +232,14 @@ export default defineNode({
     }
 
     const cam: CameraValue = ctx.in.camera ?? simpleCamera({ ortho: false, fovDeg: 30, frameSize: 0.6, x: 0.5, y: 0.5, width: size.width, height: size.height });
+    const place: [number, number, number] = [p.posX as number, p.posY as number, p.posZ as number];
     const az = ((p.lightAzimuth as number) * Math.PI) / 180;
     const el = ((p.lightElevation as number) * Math.PI) / 180;
     const { image, depth } = renderLiquid(ctx.gpu, {
       positions,
       spacing: run.spacing,
       center: [0, spec.floor + 0.6, 0],
+      offset: place,
       camera: cam,
       size: { width: size.width, height: size.height, unit: size.unit ?? 1 },
       look,
@@ -242,6 +249,12 @@ export default defineNode({
       skyHorizon: [0.92, 0.96, 1],
       wantDepth: ctx.wants('depth'),
     });
-    return { image, depth } as never;
+    let model = null;
+    if (ctx.wants('model')) {
+      const w = spec.container === 'box' ? spec.boxW / 2 : 2;
+      const d = spec.container === 'box' ? spec.boxD / 2 : 2;
+      model = modelValue([liquidPart({ positions, spacing: run.spacing, look, box: { min: [-w, spec.floor, -d], max: [w, spec.floor + 1.5, d] } }, place)]);
+    }
+    return { image, depth, model } as never;
   },
 });
