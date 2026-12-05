@@ -18,8 +18,8 @@ const MAX_RUNS = 4;
 
 export interface ClothRunSetup {
   settings: ClothSettings;
-  /** Where the cloth starts (3 per particle). */
-  start: ArrayLike<number>;
+  /** Where the cloth starts (3 per particle), or a function of the inputs of frame 0 (a cape starts from the body it hangs on). */
+  start: ArrayLike<number> | ((first: ClothFrame) => ArrayLike<number>);
   /** Frames stepped (with the inputs of frame 0) BEFORE frame 0 is recorded: lets a flag start already flying, a cape already hanging. */
   warmup?: number;
 }
@@ -29,6 +29,8 @@ export class ClothRun {
   readonly cloth: Cloth;
   readonly maxFrames: number;
   lastUse = 0;
+  /** What a node worked out from frame 0 and needs again on later frames (the run outlives the render that started it). */
+  readonly memo: Record<string, unknown> = {};
   private started = false;
   private chain: Promise<unknown> = Promise.resolve();
 
@@ -54,7 +56,7 @@ export class ClothRun {
       if (!this.started) {
         this.started = true;
         const f0 = await inputsAt(0);
-        this.cloth.reset(this.setup.start, f0.pins ?? null);
+        this.cloth.reset(typeof this.setup.start === 'function' ? this.setup.start(f0) : this.setup.start, f0.pins ?? null);
         for (let i = 0; i < (this.setup.warmup ?? 0); i++) this.cloth.step(f0);
         this.record();
       }

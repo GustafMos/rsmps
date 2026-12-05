@@ -1,0 +1,190 @@
+import { appendFileSync } from 'node:fs';
+import { beforeEach, expect, it } from 'vitest';
+import { createGraph } from '../../graph';
+import { clearClothRuns } from '../../lib/cloth/run';
+import { Cloth } from '../../lib/cloth/solver';
+import { capeColliders, capeLayout, capePins, capeStart, capeWind } from '../../lib/cloth/cape';
+import { capsuleDistance } from '../../lib/cloth/vec';
+import { harness } from '../../testing';
+import type { Edge, GraphDoc, ImageValue, ModelBody, ModelValue, NodeInstance } from '../../types';
+import cape from './cape.node';
+
+let shared: ReturnType<typeof harness> | null = null;
+const H = () => (shared ??= harness());
+const project = { width: 160, height: 200, fps: 24, duration: 6, loop: false };
+const base = createGraph('t');
+const doc = (nodes: NodeInstance[], edges: Edge[]): GraphDoc => ({ ...base, project: { ...base.project, ...project }, nodes, edges });
+const node = (id: string, type: string, params: Record<string, unknown> = {}): NodeInstance => ({ id, type, x: 0, y: 0, params });
+const wire = (n: number, from: string, fp: string, to: string, tp: string): Edge => ({ id: `e${n}`, from: { node: from, port: fp }, to: { node: to, port: tp } });
+const caped = (capeParams: Record<string, unknown> = {}, charParams: Record<string, unknown> = {}) =>
+  doc([node('c', 'character-3d', charParams), node('cape', 'cape', capeParams)], [wire(1, 'c', 'model', 'cape', 'character')]);
+
+beforeEach(() => clearClothRuns());
+
+async function modelAt(g: GraphDoc, seconds: number): Promise<ModelValue> {
+  const t = await H();
+  return (await t.evalGraph(g, 'cape', { seconds, port: 'model' })) as ModelValue;
+}
+const capePositions = (m: ModelValue) => Array.from(m.parts[m.parts.length - 1].mesh.positions);
+
+it('explains itself in plain words', () => {
+  expect(cape.title).toBe('Cape');
+  expect(cape.category).toBe('generate');
+  expect(cape.inputs.character).toMatchObject({ type: 'model', label: 'Character' });
+  expect(cape.params.color).toMatchObject({ perPixel: true, label: 'Cape picture' });
+  expect(cape.guide!.steps[0]).toMatch(/Add a cape/);
+  expect(cape.guide!.needs![0].hint).toMatch(/3D Character/);
+  expect(cape.guide!.seeAlso).toEqual(expect.arrayContaining(['character-3d', 'scene-3d', 'flag', 'cloth']));
+  expect(cape.keywords).toEqual(expect.arrayContaining(['cape', 'cloak', 'cloth', 'fabric', 'superhero', 'wind']));
+  const texts = JSON.stringify([cape.description, cape.guide, Object.values(cape.params).map((q) => [(q as { label?: string }).label, (q as { hint?: string }).hint])]);
+  expect(texts).not.toMatch(/xpbd|constraint|compliance|collider|capsule/i);
+  expect(cape.summary!({ wind: 1 } as never, new Set())).toBe('Wire a 3D Character in');
+  expect(cape.summary!({ wind: 0 } as never, new Set(['character', 'color']))).toBe('Cape on the character · hanging still · your picture');
+  expect(Object.values(cape.params).filter((q) => !(q as { group?: string }).group).length).toBeLessThanOrEqual(10);
+  expect(cape.params.wind).toMatchObject({ default: 1.5 }); // a little wind by default so it moves on a still mannequin
+});
+
+it('3D Character puts the body on the wire (scene units, matching the drawn mesh) only when its 3D Model is wanted', async () => {
+  const t = await H();
+  const g = doc([node('c', 'character-3d')], []);
+  const m = (await t.evalGraph(g, 'c', { seconds: 0, port: 'model' })) as ModelValue;
+  const part = m.parts[0];
+  const body = part.body as ModelBody;
+  expect(body.capsules.length).toBeGreaterThanOrEqual(14);
+  expect(body.height).toBeGreaterThan(1);
+  expect(body.front[2]).toBeLessThan(-0.9); // the mannequin faces the camera (-z)
+  expect(body.leftShoulder[0]).toBeGreaterThan(body.rightShoulder[0]);
+  // every vertex of the drawn mesh is close to the capsules: the same mirror and placement as the picture (max 6 cm outside, a mirrored z would be far off)
+  const M = part.matrix, P = part.mesh.positions;
+  let worst = -Infinity;
+  for (let v = 0; v < part.mesh.vertexCount; v++) {
+    const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2];
+    const w: [number, number, number] = [M[0] * x + M[4] * y + M[8] * z + M[12], M[1] * x + M[5] * y + M[9] * z + M[13], M[2] * x + M[6] * y + M[10] * z + M[14]];
+    worst = Math.max(worst, Math.min(...body.capsules.map((c) => capsuleDistance(w, c.a, c.b, c.radius))));
+  }
+  expect(worst).toBeLessThan(0.06);
+  // turning the character turns the body with it (Turn 180: it faces away)
+  const turned = (await t.evalGraph(doc([node('c', 'character-3d', { rotY: 180 })], []), 'c', { seconds: 0, port: 'model' })) as ModelValue;
+  expect(turned.parts[0].body!.front[2]).toBeGreaterThan(0.9);
+  // not wanted: the picture alone builds no body (nothing leaves the model socket)
+  const img = (await t.evalGraph(g, 'c', { seconds: 0, port: 'image' })) as ImageValue;
+  expect(img.width).toBeGreaterThan(0);
+});
+
+it('Cape with nothing wired draws nothing and says what it needs; a model without a body says so', async () => {
+  const t = await H();
+  const empty = await t.run('cape', {}, {}, { project });
+  expect((empty.image as ImageValue).width).toBeGreaterThan(0);
+  expect((empty.model as ModelValue | null)?.parts ?? []).toHaveLength(0);
+  const g = doc([node('o', 'object-3d', { shape: 'cube' }), node('cape', 'cape')], [wire(1, 'o', 'model', 'cape', 'character')]);
+  await expect(t.evalGraph(g, 'cape', { seconds: 0, port: 'model' })).rejects.toThrow(/3D Character's 3D Model/);
+});
+
+it('is the caped character in one wire: the character parts plus a live double sided cape', async () => {
+  const m = await modelAt(caped(), 1);
+  expect(m.parts).toHaveLength(2);
+  expect(m.parts[0].body).toBeTruthy();
+  const cloth = m.parts[1].mesh;
+  expect(cloth.liveKey).toBeTruthy();
+  expect(cloth.liveKey).not.toBe(m.parts[0].mesh.liveKey);
+  expect(cloth.materials[0].doubleSided).toBe(true);
+  expect(cloth.positions.every(Number.isFinite)).toBe(true);
+  expect((await modelAt(caped(), 2)).parts[1].mesh).not.toBe(cloth);
+  const t = await H();
+  const img = (await t.evalGraph(caped({}, { rotY: 180 }), 'cape', { seconds: 1, port: 'image' })) as ImageValue; // seen from behind
+  const px = await t.pixels(img);
+  let red = 0;
+  for (let i = 0; i < px.width * px.height; i++) if (px.data[i * 4 + 3] > 200 && px.data[i * 4] > 120 && px.data[i * 4 + 1] < 60) red++;
+  expect(red, 'the cape is in the picture').toBeGreaterThan(150);
+});
+
+it('is deterministic: scrubbing, jumping ahead and a cold start give the same cape', async () => {
+  const g = caped();
+  const a = capePositions(await modelAt(g, 1)).join();
+  await modelAt(g, 3);
+  expect(capePositions(await modelAt(g, 1)).join()).toBe(a);
+  clearClothRuns();
+  expect(capePositions(await modelAt(g, 1)).join()).toBe(a);
+});
+
+it('hangs behind the back and never goes through the body, legs or arms (still air and a strong wind)', async () => {
+  for (const wind of [0, 6]) {
+    clearClothRuns();
+    const g = caped({ wind, fabric: wind ? 'cotton' : 'silk' });
+    for (const s of [0, 1.5, 3]) {
+      const m = await modelAt(g, s);
+      const body = m.parts[0].body!;
+      const P = capePositions(m);
+      let worst = Infinity, behind = 0, n = 0;
+      for (let i = 0; i < P.length; i += 3) {
+        const p: [number, number, number] = [P[i], P[i + 1], P[i + 2]];
+        for (const c of body.capsules) worst = Math.min(worst, capsuleDistance(p, c.a, c.b, c.radius));
+        behind += (p[0] - body.hips[0]) * body.front[0] + (p[1] - body.hips[1]) * body.front[1] + (p[2] - body.hips[2]) * body.front[2] < 0 ? 1 : 0;
+        n++;
+      }
+      expect(worst, `wind ${wind} t ${s}: nothing inside a body piece`).toBeGreaterThan(-0.01);
+      expect(behind / n, `wind ${wind} t ${s}: behind the back`).toBeGreaterThan(0.97);
+    }
+  }
+});
+
+it('follows a moving character: the top row stays on the shoulders and still clears the body (the character is fetched at other frames)', async () => {
+  const g = doc(
+    [node('time', 'time'), node('c', 'character-3d'), node('cape', 'cape', { wind: 2 })],
+    [wire(1, 'time', 'seconds', 'c', 'posX'), wire(2, 'c', 'model', 'cape', 'character')],
+  );
+  const m = await modelAt(g, 2);
+  const body = m.parts[0].body!;
+  const P = capePositions(m);
+  const nx = Math.round(Math.sqrt(P.length / 3));
+  let top = 0, cnt = 0;
+  for (let i = 0; i < 12; i++) { top += P[i * 3]; cnt++; }
+  expect(Math.abs(top / cnt - body.neck[0]), 'top row is over the shoulders').toBeLessThan(0.4);
+  expect(body.neck[0]).toBeGreaterThan(0.5); // it really moved
+  let worst = Infinity;
+  for (let i = 0; i < P.length; i += 3) for (const c of body.capsules) worst = Math.min(worst, capsuleDistance([P[i], P[i + 1], P[i + 2]], c.a, c.b, c.radius));
+  expect(worst).toBeGreaterThan(-0.01);
+  expect(nx).toBeGreaterThan(5);
+});
+
+it('a picture wired into Cape picture rides on the cape part (Material Color map) and the cape is plain white-based', async () => {
+  const t = await H();
+  const src = t.source(t.checker(32, 32, 8));
+  const g = doc([node('c', 'character-3d'), node('cape', 'cape'), node('pic', src)], [wire(1, 'c', 'model', 'cape', 'character'), wire(2, 'pic', 'out', 'cape', 'color')]);
+  const m = (await t.evalGraph(g, 'cape', { seconds: 0.5, port: 'model' })) as ModelValue;
+  const part = m.parts[1];
+  expect(part.material?.maps.colorMap).toBeTruthy();
+  expect(part.mesh.materials[0].baseColor.slice(0, 3)).toEqual([1, 1, 1]);
+  expect(m.parts[0].material ?? null).toBeNull();
+});
+
+it('quality sets the cost: the mannequin cape steps within the budget at every quality', () => {
+  const body: ModelBody = {
+    capsules: [
+      { a: [0, 0.05, 0], b: [0, 0.16, 0], radius: 0.1 }, { a: [0, 0.16, 0], b: [0, 0.3, 0], radius: 0.1 }, { a: [0, 0.3, 0], b: [0, 0.53, 0], radius: 0.11 },
+      { a: [0, 0.53, 0], b: [0, 0.6, 0], radius: 0.04 }, { a: [0, 0.75, 0], b: [0, 0.75, 0], radius: 0.09 },
+      ...[-1, 1].flatMap((s) => [
+        { a: [0.18 * s, 0.47, 0], b: [0.28 * s, 0.22, 0], radius: 0.044 }, { a: [0.28 * s, 0.22, 0], b: [0.37 * s, 0, 0], radius: 0.035 }, { a: [0.37 * s, 0, 0], b: [0.4 * s, -0.08, 0], radius: 0.02 },
+        { a: [0.08 * s, 0.02, 0], b: [0.08 * s, -0.37, 0], radius: 0.063 }, { a: [0.08 * s, -0.37, 0], b: [0.08 * s, -0.76, 0], radius: 0.044 }, { a: [0.08 * s, -0.76, 0], b: [0.08 * s, -0.81, -0.1], radius: 0.035 },
+      ]),
+    ] as ModelBody['capsules'],
+    neck: [0, 0.53, 0], leftShoulder: [0.18, 0.47, 0], rightShoulder: [-0.18, 0.47, 0], hips: [0, 0.05, 0], front: [0, 0, -1], height: 1.4,
+  };
+  expect(body.capsules).toHaveLength(17);
+  const report: string[] = [];
+  for (const [q, budget] of [['phone', 2], ['normal', 4], ['high', 12]] as const) {
+    const layout = capeLayout(body, { width: 1.5, length: 0.6, fabric: 'cotton', quality: q, fps: 24 });
+    const cloth = new Cloth(layout.settings);
+    const frame = { pins: capePins(body, layout), wind: capeWind(body, 1, 0, 0.3), colliders: capeColliders(body) };
+    cloth.reset(capeStart(body, layout), frame.pins);
+    for (let i = 0; i < 20; i++) cloth.step(frame);
+    const t0 = performance.now();
+    const N = 120;
+    for (let i = 0; i < N; i++) cloth.step(frame);
+    const ms = (performance.now() - t0) / N;
+    report.push(`${q}: ${ms.toFixed(2)} ms/frame (${layout.settings.nx}x${layout.settings.ny})`);
+    // generous (CI machines are slow and noisy): the goal for Normal is under about 4 ms on a desktop
+    if (process.env.PERF_LOG) appendFileSync(process.env.PERF_LOG, `${q}: ${ms.toFixed(2)} ms\n`);
+    expect(ms, report.join('; ')).toBeLessThan(budget * 3);
+  }
+});

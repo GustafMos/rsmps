@@ -7,6 +7,7 @@ import { setAllFor, setCameraFor, showInAr, walkAround } from '../../engine/lib/
 import { drawOnScope } from '../../engine/lib/scope-setup';
 import { cutWithShape } from '../../engine/lib/boolean-setup';
 import { putInScene } from '../../engine/lib/scene-setup';
+import { addCape } from '../../engine/lib/cape-setup';
 import { onePixelSizeFor, setPixelSizeSource } from '../../engine/lib/art-pixel';
 import { driveWires } from '../../engine/lib/physics/wiring';
 import { PIVOT_KEYS, pivotChangePatch } from '../../engine/lib/gen-3d';
@@ -1476,6 +1477,30 @@ export class Editor {
     this.setViewed(this.fullId(m.sceneId));
     this.toast(m.created ? 'Added a 3D Scene and wired this model into it. Put more models in it to draw them together.' : 'Wired this model into the 3D Scene.', 'ok');
     return m.sceneId;
+  }
+
+  /**
+   * "Add a cape" on a 3D Character, ONE undo step: a Cape is added and wired to the character's 3D Model (a 3D Scene that the character feeds gets
+   * the caped character instead), and the Cape is selected and viewed. Returns the Cape's id (null on an error, which is a toast).
+   */
+  addCape(id: string): string | null {
+    let made: { capeId: string; created: boolean } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = addCape(g, this.registry, id);
+        made = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    const m = made as { capeId: string; created: boolean };
+    this.patch({ selection: [m.capeId], selectedFrame: null });
+    this.setViewed(this.fullId(m.capeId));
+    this.toast(m.created ? 'Added a cape and wired the character into it. Press play to watch it move; wire a picture into Cape picture to print it.' : 'This character already has a cape.', 'ok');
+    return m.capeId;
   }
 
   /** "Walk around" on a splat: a Walk Controls node wired between the object and its camera, real wires, ONE undo step. Returns the Walk node's id. */

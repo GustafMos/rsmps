@@ -566,6 +566,42 @@ export const TEMPLATES: Template[] = [
   }),
 
   make({
+    id: 'flag-in-the-wind',
+    title: 'Flag in the wind',
+    group: '3D',
+    description: 'A flag on a pole waves in the wind with your picture on it. Swap the gradient and text for your own picture or video.',
+    graph: build(
+      'Flag in the wind',
+      [
+        { id: 'sky', type: 'gradient', params: { angle: 0 }, label: 'Your picture here' },
+        { id: 'txt', type: 'text', params: { text: 'HELLO', fontSize: 260, weight: 900, color: [1, 1, 1, 1] } },
+        { id: 'art', type: 'merge', label: 'Picture on the flag' },
+        { id: 'flag', type: 'flag', params: { wind: 4, width: 2.2 } },
+        OUT,
+      ],
+      ['sky>art.background', 'txt>art.foreground', 'art>flag.color', 'flag>out'],
+      { duration: 8, loop: false },
+    ),
+  }),
+
+  make({
+    id: 'caped-hero',
+    title: 'Caped hero',
+    group: '3D',
+    description: 'A 3D mannequin with a cape that hangs from its shoulders and flutters in the wind. Wire a Body Pose in to make the hero move.',
+    graph: build(
+      'Caped hero',
+      [
+        { id: 'hero', type: 'character-3d', label: 'Hero (wire a Body Pose in to move it)' },
+        { id: 'cape', type: 'cape', params: { wind: 2.5, gusts: 0.4, color: [0.78, 0.08, 0.16, 1] } },
+        OUT,
+      ],
+      ['hero.model>cape.character', 'cape>out'],
+      { duration: 8, loop: false },
+    ),
+  }),
+
+  make({
     id: 'mountain-landscape',
     title: 'Mountain landscape with lakes',
     group: '3D',
