@@ -156,7 +156,7 @@ function setup(opts: { micError?: boolean; engineLater?: boolean; audio?: boolea
   const ctl = new StreamController(api, (m) => toasts.push(m), env, host);
   return { engineOn: () => (engineOn = true), mixAdds, mixClosed, micTrack, openMic, runOn, ctl, api, sent, toasts, recorders, stopped, timers, videoTrack, failChunks: (m: string) => (chunkError = m), setStatus: (s: typeof status) => (status = s) };
 }
-const SETTINGS: StreamSettings = { ...DEFAULT_STREAM_SETTINGS, destinations: [withKey(' live_key_12345 ')] };
+const SETTINGS: StreamSettings = { ...DEFAULT_STREAM_SETTINGS, destinations: [withKey(' livekeyyy11111 ')] };
 const tick = (ms = 20) => new Promise((r) => setTimeout(r, ms));
 
 describe('going live', () => {
@@ -166,7 +166,7 @@ describe('going live', () => {
   it('starts FFmpeg with the settings, then sends the recorded pieces in order', async () => {
     const t = setup();
     expect(await t.ctl.start(SETTINGS)).toBe(true);
-    expect(t.api.start).toHaveBeenCalledWith({ destinations: [{ service: 'twitch', key: 'live_key_12345', url: '', shape: 'same' }], width: 1280, height: 720, fps: 30, videoKbps: 3000, hasAudio: true });
+    expect(t.api.start).toHaveBeenCalledWith({ destinations: [{ service: 'twitch', key: 'livekeyyy11111', url: '', shape: 'same' }], width: 1280, height: 720, fps: 30, videoKbps: 3000, hasAudio: true });
     expect(t.ctl.store.get()).toMatchObject({ phase: 'live', destinations: [{ label: 'Twitch', ok: true, error: null }], error: null });
     expect(t.recorders[0].options.mimeType).toBe('video/webm;codecs=vp8,opus');
     for (const p of ['a', 'b', 'c', 'd']) t.recorders[0].emit(p);

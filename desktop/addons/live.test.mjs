@@ -109,16 +109,16 @@ describe('several places', () => {
   });
   it('a failing place is named while the others carry on; when none is left the stream ends with the reasons', async () => {
     const { service, procs } = svc();
-    await service.start({ ...START, destinations: [{ service: 'twitch', key: KEY }, { service: 'youtube', key: 'yt-key-abcdefgh' }] });
+    await service.start({ ...START, destinations: [{ service: 'twitch', key: KEY }, { service: 'youtube', key: 'ytkeyyyykeyyy' }] });
     procs[0].stderr.write(`[tee @ 0x1] Slave '[f=flv:onfail=ignore]rtmps://live.twitch.tv:443/app/${KEY}': error opening: Server error\n`);
     await new Promise((res) => setTimeout(res, 10));
     expect(service.status().current.destinations.map((d) => d.ok)).toEqual([false, true]);
     expect(service.status().current.destinations[0].error).toMatch(/key/);
-    procs[0].stderr.write(`[tee @ 0x1] Slave '[f=flv:onfail=ignore]rtmps://a.rtmps.youtube.com:443/live2/yt-key-abcdefgh': error opening: Connection refused\n`);
+    procs[0].stderr.write(`[tee @ 0x1] Slave '[f=flv:onfail=ignore]rtmps://a.rtmps.youtube.com:443/live2/ytkeyyyykeyyy': error opening: Connection refused\n`);
     await new Promise((res) => setTimeout(res, 10));
     expect(service.status().current).toBeNull();
     expect(service.status().last.error).toMatch(/None of the places.*Twitch.*YouTube/);
-    expect(JSON.stringify(service.status())).not.toContain('yt-key-abcdefgh');
+    expect(JSON.stringify(service.status())).not.toContain('ytkeyyyykeyyy');
   });
   it('at most four places', async () => {
     const { service } = svc();
