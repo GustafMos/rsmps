@@ -24,6 +24,7 @@ import { ViewerFaders } from './ViewerFaders';
 import { PaintOverlay } from './PaintOverlay';
 import { AiMaskOverlay } from './AiMaskOverlay';
 import { PerfOverlay, perfStore, setPerfPanel } from './PerfOverlay';
+import { SpeedPanel, setSpeedPanel, speedStore } from './SpeedPanel';
 import { PointsOverlay } from './PointsOverlay';
 import { XformGizmo } from './XformGizmo';
 import { ModelerObjectChip, ModelerOverlay } from './ModelerOverlay';
@@ -445,7 +446,7 @@ export function Viewer() {
   const openOutput = (x: number, y: number) => live.ui.set((s) => ({ ...s, outputMenu: { x, y } }));
   const perfOn = useSelector(perfStore, (st) => st.on);
   // First in the list, so it is reachable on a phone where this menu is long: the Performance readout (off by default)
-  const moreItems: MenuItem[] = [{ label: `${perfOn ? '✓ ' : ''}Performance readout`, onClick: () => setPerfPanel(io, !perfOn) }];
+  const moreItems: MenuItem[] = [{ label: 'Speed…', onClick: () => setSpeedPanel(io, !speedStore.get().open) }, { label: `${perfOn ? '✓ ' : ''}Performance readout`, onClick: () => setPerfPanel(io, !perfOn) }];
   if (level >= 5) {
     moreItems.push(
       { head: 'Render' },
@@ -579,6 +580,7 @@ export function Viewer() {
         <CompareOverlay stage={stage} box={box} />
       </div>
       <PerfOverlay />
+      <SpeedPanel />
       <ViewerFaders />
       <ViewerRecordButton />
       <ViewerStopMotionButtons />
@@ -630,7 +632,7 @@ export function Viewer() {
       )}
 
       {rendering && (
-        <div className="rs-viewer__rendering rs-viewer__chip" role="status" data-nodrag>
+        <div className="rs-viewer__rendering rs-viewer__chip" role="status" data-nodrag onClick={() => setSpeedPanel(io, true)} title="Tap to see what is slow" style={{ cursor: 'pointer' }}>
           <span className="rs-ps__dot" /> Rendering…{slowest ? ` (${slowest})` : ''}
         </div>
       )}

@@ -277,3 +277,19 @@
 @container (max-width: 640px) {
   .rs-vfaders ~ .rs-orbit { bottom: 84px; }
 }
+
+/* Speed panel (what is slow) */
+.rs-speed { position: absolute; left: var(--s-2); top: var(--s-2); z-index: 6; width: min(320px, calc(100% - 2 * var(--s-2))); max-height: 80%; overflow: auto; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); border-radius: 10px; background: rgba(8, 10, 14, 0.92); border: 1px solid var(--border, #333); color: var(--text, #eee); font-size: var(--fs-sm); }
+.rs-speed__head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
+.rs-speed__big { font-size: 20px; font-weight: 600; }
+.rs-speed__sub { color: var(--text-dim); font-size: var(--fs-xs); }
+.rs-speed__say { margin: 0; line-height: 1.4; }
+.rs-speed__title { color: var(--text-dim); font-size: var(--fs-xs); text-transform: none; margin-top: var(--s-1); }
+.rs-speed__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.rs-speed__row { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: var(--s-2); min-height: 40px; padding: 0 var(--s-2); border: 0; border-radius: 6px; background: rgba(255, 255, 255, 0.05); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.rs-speed__row:hover { background: rgba(255, 255, 255, 0.1); }
+.rs-speed__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-speed__ms--warm { color: var(--yellow); }
+.rs-speed__ms--hot { color: var(--danger); font-weight: 600; }
+.rs-speed__switch { display: flex; align-items: center; gap: var(--s-2); min-height: 40px; cursor: pointer; }
+.rs-speed__switch input { width: 20px; height: 20px; }

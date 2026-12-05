@@ -155,6 +155,8 @@ export interface Player {
   setViewerTarget(target: { cssWidth: number; cssHeight: number; dpr: number } | null): void;
   /** The Performance panel: while on, playback is measured (see perf.ts); off, nothing is timed. */
   setPerf(on: boolean): void;
+  /** Speed panel: make every node wait for the graphics card so its timing includes it. */
+  setMeasureGpu(on: boolean): void;
   /** What the Performance panel shows, or null while it is off. */
   perfSnapshot(): PerfSnapshot | null;
   /**

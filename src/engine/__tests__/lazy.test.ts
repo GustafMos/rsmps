@@ -43,3 +43,41 @@ it('lazy inputs: analysis on a fixed frame runs once, not per frame, and re-runs
   await t.engine.evaluate({ graph: g, node: b.node.id, seconds: 1 });
   expect(analysed).toBe(2);
 });
+
+it('timings are exclusive: a node that pulls a slow upstream is not charged for it', async () => {
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const t = await harness([
+    defineNode({
+      id: 'slow-source',
+      title: 's',
+      category: 'math',
+      description: 'd',
+      inputs: {},
+      outputs: { v: { type: 'number' } },
+      params: {},
+      async render() {
+        await sleep(60);
+        return { v: 1 };
+      },
+    }),
+    defineNode({
+      id: 'quick-puller',
+      title: 'q',
+      category: 'math',
+      description: 'd',
+      inputs: { src: { type: 'number', required: true, lazy: true } },
+      outputs: { v: { type: 'number' } },
+      params: {},
+      async render(ctx) {
+        return { v: (await ctx.pull('src')) ?? -1 };
+      },
+    }),
+  ]);
+  let g = createGraph();
+  const a = addNode(g, t.registry, 'slow-source');
+  const b = addNode(a.graph, t.registry, 'quick-puller');
+  g = connect(b.graph, t.registry, { node: a.node.id, port: 'v' }, { node: b.node.id, port: 'src' });
+  const r = await t.engine.evaluate({ graph: g, node: b.node.id, seconds: 0 });
+  expect(r.timings.get(a.node.id)!).toBeGreaterThanOrEqual(55);
+  expect(r.timings.get(b.node.id)!).toBeLessThan(30);
+});

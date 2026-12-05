@@ -27,6 +27,7 @@ import { frameSize, hasFrameParams } from '../viewer/FrameControl';
 import { useKeyboardTarget } from '../playKeys';
 import { layersHeight, inboundSignature, multiCounts, wiredIoOf, layoutNode, parsePortSignature, portSignature, HEAD_H, ROW_H, SUMMARY_H, type ParamRow, type Row , isParamPort } from '../lib/layout';
 import { useApp, useDef, useEd, usePlayer } from '../store/context';
+import { speedTone } from '../viewer/speedText';
 import { useSelector } from '../store/createStore';
 import { nodeViewStore, toggleExpanded } from '../store/nodeView';
 import { bakeStatusOf } from '../lib/bake';
@@ -299,7 +300,18 @@ function NodeTiming({ id, group }: { id: string; group?: boolean }) {
     });
     return sum === undefined ? undefined : Math.round(sum * 10) / 10;
   });
-  return t === undefined ? null : <span className="rs-node__ms rs-num">{t}ms</span>;
+  // red for the node that costs most right now (when it is not trivial), amber for other slow ones
+  const top = usePlayer((s) => {
+    let best = '';
+    let ms = 0;
+    s.timings.forEach((v, k) => {
+      if (v > ms) { ms = v; best = k; }
+    });
+    return best === id || (!!group && best.startsWith(id + PATH_SEP));
+  });
+  if (t === undefined) return null;
+  const tone = speedTone(t, top);
+  return <span className={`rs-node__ms rs-num${tone === 'ok' ? '' : ` rs-node__ms--${tone}`}`}>{t}ms</span>;
 }
 
 function Meter({ id }: { id: string }) {
