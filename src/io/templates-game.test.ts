@@ -78,8 +78,10 @@ describe('Walk the hills template', () => {
     expect(wired('ctl', 'gas', 'walker', 'forward')).toBe(true);
     expect(wired('ctl', 'a', 'walker', 'jump')).toBe(true);
     expect(wired('ctl', 'b', 'walker', 'run')).toBe(true);
-    expect(wired('land', 'terrain', 'walker', 'terrain')).toBe(true);
-    expect(wired('land', 'terrain', 'view', 'terrain')).toBe(true);
+    expect(wired('land', 'terrain', 'place', 'terrain')).toBe(true);
+    expect(wired('place', 'terrain', 'walker', 'terrain')).toBe(true);
+    expect(wired('place', 'terrain', 'view', 'terrain')).toBe(true);
+    expect(wired('land', 'terrain', 'walker', 'terrain')).toBe(false);
     expect(wired('walker', 'motion', 'who', 'motion')).toBe(true);
     expect(wired('walker', 'motion', 'walk', 'motion')).toBe(true);
     expect(wired('walk', 'body', 'who', 'pose')).toBe(true);
@@ -88,11 +90,11 @@ describe('Walk the hills template', () => {
     expect(wired('cam', 'camera', 'who', 'camera')).toBe(true);
     expect(wired('cam', 'camera', 'view', 'camera')).toBe(true);
   });
-  it('gives the Walker the same land size as Terrain 3D draws', () => {
+  it('is a big world: the Walker reads the land from what Terrain 3D draws, with no hand-typed size', () => {
     const w = g.nodes.find((n) => n.id === 'walker')!.params!;
-    const v = g.nodes.find((n) => n.id === 'view')!.params!;
-    expect(w.landWidth).toBe(v.width);
-    expect(w.landHeight).toBe(v.height);
+    const v = g.nodes.find((n) => n.id === 'place')!.params!;
+    expect(w.landWidth).toBeUndefined();
+    expect(v.width as number).toBeGreaterThanOrEqual(200);
     expect(walkTerrainGraph()).not.toBe(walkTerrainGraph());
   });
 });

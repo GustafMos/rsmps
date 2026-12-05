@@ -115,7 +115,7 @@ export const REPEAT_BLENDS = [
   { value: 'difference', label: 'Difference' },
 ] as const;
 
-const SOCKETS: readonly SocketType[] = ['image', 'mask', 'palette', 'number', 'color', 'vector', 'motion', 'regions', 'camera', 'material', 'sdf', 'water', 'body', 'face', 'model', 'terrain', 'track', 'blocks', 'crowd', 'ragdoll', 'path', 'sky', 'audio', 'midi'];
+const SOCKETS: readonly SocketType[] = ['image', 'mask', 'palette', 'number', 'color', 'vector', 'motion', 'regions', 'camera', 'material', 'sdf', 'water', 'body', 'face', 'model', 'terrain', 'track', 'blocks', 'crowd', 'ragdoll', 'path', 'sky', 'audio', 'midi', 'animal'];
 
 export const isGroupNode = (n: { type: string } | undefined | null): boolean => !!n && n.type === GROUP_TYPE;
 export const isBoundaryNode = (n: { type: string } | undefined | null): boolean => !!n && (n.type === GROUP_INPUT_TYPE || n.type === GROUP_OUTPUT_TYPE);

@@ -35,6 +35,7 @@ export default defineNode({
     const src = ctx.in.terrain;
     const terrain = terrainPass(ctx, {
       label: 'terrain-levels',
+      from: src,
       size: src.size,
       textures: { src: terrainTex(src) },
       uniforms: { k: p.heightScale as number, raise: p.raise as number, lo: p.floor as number, hi: p.ceiling as number, inv: p.invert === true },

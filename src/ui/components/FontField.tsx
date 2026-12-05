@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './Icon';
 import './fonts.css';
+import { useOwnerDoc, useOwnerWin } from '../lib/ownerDoc';
 
 /** Fonts that ship with the app (public/fonts, registered with @font-face in tokens.css). */
 const BUNDLED = ['Pixeloid'];
@@ -90,6 +91,8 @@ function FontMenu({ x, y, w, value, anchor, onPick, onClose }: { x: number; y: n
   /** The browser refused to list installed fonts (permission denied / no gesture): show the common-font probe instead. */
   const [denied, setDenied] = useState(false);
   const [pos, setPos] = useState({ x, y });
+  const doc = useOwnerDoc();
+  const win = useOwnerWin();
   const ref = useRef<HTMLDivElement>(null);
   // dev-only switch to exercise the fallback probe in a browser that has queryLocalFonts (localStorage 'rsmps.dev.probeFonts' = '1'; off by default)
   const forceProbe = import.meta.env.DEV && (() => { try { return localStorage.getItem('rsmps.dev.probeFonts') === '1'; } catch { return false; } })();
@@ -116,15 +119,15 @@ function FontMenu({ x, y, w, value, anchor, onPick, onClose }: { x: number; y: n
   useEffect(() => setActive(0), [q]);
   useEffect(() => {
     const r = ref.current?.getBoundingClientRect();
-    if (r) setPos({ x: Math.max(8, Math.min(x, window.innerWidth - r.width - 8)), y: Math.max(8, Math.min(y, window.innerHeight - r.height - 8)) });
+    if (r) setPos({ x: Math.max(8, Math.min(x, win.innerWidth - r.width - 8)), y: Math.max(8, Math.min(y, win.innerHeight - r.height - 8)) });
   }, [x, y, local]);
   useEffect(() => {
     const down = (e: PointerEvent) => {
       if (!ref.current?.contains(e.target as Node) && !anchor.current?.contains(e.target as Node)) onClose();
     };
-    window.addEventListener('pointerdown', down, true);
-    return () => window.removeEventListener('pointerdown', down, true);
-  }, [onClose, anchor]);
+    win.addEventListener('pointerdown', down, true);
+    return () => win.removeEventListener('pointerdown', down, true);
+  }, [onClose, anchor, win]);
   useEffect(() => {
     ref.current?.querySelector<HTMLElement>('[data-active="1"]')?.scrollIntoView({ block: 'nearest' });
   }, [active]);
@@ -195,6 +198,6 @@ function FontMenu({ x, y, w, value, anchor, onPick, onClose }: { x: number; y: n
       )}
       {canLocal && denied && <div className="rs-fontmenu__note">The browser did not allow listing your fonts, so common ones are shown. Any font name can still be typed.</div>}
     </div>,
-    document.body,
+    doc.body,
   );
 }

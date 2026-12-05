@@ -13,6 +13,7 @@ import {
   formatProjectId,
   projectIdFromString,
 } from './format';
+import { clamp } from '../../engine/lib/num';
 
 export interface PrintOptions {
   paper?: PaperId;
@@ -123,7 +124,6 @@ export function mmToPx(mm: number, dpi: number): number {
   return (mm * dpi) / 25.4;
 }
 
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 export function markHalfFor(gutterMm: number): number {
   return Math.max(0.8, Math.min(2.0, gutterMm / 2 - 0.3));

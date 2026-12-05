@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { saveWiresGoAround, wiresGoAround } from '../../graph/controller';
+import { resetPanelLayout } from '../../store/panels';
 import { useApp } from '../../store/context';
 import { nodeViewStore } from '../../store/nodeView';
 import { ACCENTS, THEMES, UI_SIZES, resetAppSettings, setAppSettings, useAppSettings } from '../prefs';
@@ -38,6 +39,9 @@ export function AppearanceSection() {
       </Row>
       <Row label="Wires" hint="Curved wires steer around the nodes in their way. Straight ones go the short way.">
         <Choice label="Wires" value={around ? 'around' : 'plain'} options={[{ id: 'around', label: 'Curved' }, { id: 'plain', label: 'Straight' }]} onChange={(v) => setWires(v === 'around')} />
+      </Row>
+      <Row label="Panel layout" hint="Puts every panel back in its usual place and brings popped-out panels home.">
+        <button type="button" className="rs-btn" onClick={() => resetPanelLayout()}>Reset panel layout</button>
       </Row>
     </Section>
   );

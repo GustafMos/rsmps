@@ -11,6 +11,7 @@
 import type { CurveKey, CurveValue } from '../types';
 import { ease } from './util-ease';
 import { waveValue } from './util-wave';
+import { clamp } from './num';
 
 export type CurveInterp = CurveKey['interp'];
 
@@ -24,7 +25,6 @@ export interface CurveOpts {
 /** Smallest time gap kept between two keys when editing. */
 export const MIN_KEY_GAP = 1e-4;
 
-const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 const fin = (x: unknown, fallback: number) => (typeof x === 'number' && Number.isFinite(x) ? x : fallback);
 const mod1 = (x: number) => x - Math.floor(x);
 

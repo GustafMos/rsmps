@@ -5,7 +5,7 @@
 import { hideSupportLinks } from '../../io/android';
 import { setAllFor, setCameraFor, showInAr, walkAround } from '../../engine/lib/ar-setup';
 import { drawOnScope } from '../../engine/lib/scope-setup';
-import { cutWithShape, moveResult3d } from '../../engine/lib/boolean-setup';
+import { cutWithShape, giveOwnLoop, moveResult3d } from '../../engine/lib/boolean-setup';
 import { putInScene } from '../../engine/lib/scene-setup';
 import { plantTrees } from '../../engine/lib/environment/plant-setup';
 import { colorLand } from '../../engine/lib/terrain-land-colors-setup';
@@ -23,6 +23,7 @@ import { addObjectTo, physicsOf, makePhysical, matchArFloor, wireArCamera, remov
 import type { BodySpec } from '../../engine/lib/physics/types';
 import { createStore, type Store } from './createStore';
 import { withProcessResult } from '../../engine/process';
+import { fadeBetweenSources } from '../../engine/lib/viewer-faders';
 import {
   addNode,
   batchCount,
@@ -902,6 +903,24 @@ export class Editor {
   }
 
   /**
+   * "Fade between sources with a fader" on a Switch: one undo step (see lib/viewer-faders.ts). Returns the new Transition's id, or null.
+   */
+  fadeBetweenSources(switchId: string): string | null {
+    const made = fadeBetweenSources(this.level, this.registry, switchId, this.state.graph);
+    if (!made) {
+      this.toast('Wire at least two pictures into the Switch first.', 'info');
+      return null;
+    }
+    const path = this.state.path;
+    const base = path.length ? withLevel(this.state.graph, path, made.level) : made.level;
+    const doc: GraphDoc = { ...base };
+    if (made.root.faders) doc.faders = made.root.faders;
+    this.commit(doc);
+    this.toast('Added a Morph / Transition between the first two pictures. Drag the fader along the bottom of the viewer to fade. The Switch is still there, no longer wired to anything.', 'ok');
+    return made.node;
+  }
+
+  /**
    * Insert a freshly added node into the chain after `srcId`: wire the source's first output into the new node's
    * first compatible input, then re-route every wire that left that output so it comes from the new node instead
    * (when the types fit), keeping layer order on multi inputs. Downstream nodes are pushed right when needed.
@@ -1303,6 +1322,26 @@ export class Editor {
   }
 
   /**
+   * Animal Pose "Make a 3D animal": add a 3D Animal beside the node, wire Animal pose into its Animal pose socket and view it, as ONE
+   * undo step. Returns the animal's id (null when the 3D Animal node is not available).
+   */
+  addAnimalSetup(poseId: string): string | null {
+    const node = this.level.nodes.find((n) => n.id === poseId);
+    const def = this.registry.get('animal-3d');
+    if (!node || node.type !== 'animal-pose' || !def?.inputs.animal) return null;
+    let id = '';
+    this.editLevel((g) => {
+      const added = addNode(g, this.registry, 'animal-3d', { x: node.x + 340, y: node.y });
+      id = added.node.id;
+      return connect(added.graph, this.registry, { node: poseId, port: 'animal' }, { node: id, port: 'animal' });
+    });
+    this.patch({ selection: [id], selectedFrame: null });
+    this.setViewed(this.fullId(id));
+    this.toast('Added a 3D Animal and wired Animal pose into it. Press play: the 3D animal copies the real one.', 'ok');
+    return id;
+  }
+
+  /**
    * Face Capture "Move a 3D character's face with this", ONE undo step. When a 3D Character is already wired from a Body Pose that looks at
    * the same picture, Face Capture is wired into that character's Face socket (so one character gets body and face). Otherwise a 3D
    * Character is added beside the node and wired. Returns the character's id (null when the character node has no Face socket).
@@ -1544,6 +1583,26 @@ export class Editor {
     this.patch({ selection: [made], selectedFrame: null });
     this.setViewed(this.fullId(made));
     this.toast('Added Transform 3D after the result. Move, turn, scale or spin it as one piece.', 'ok');
+    return made;
+  }
+
+  /** "Give it its own loop": a Repeat wired right after this node, ONE undo step. Returns the Repeat's id. */
+  giveOwnLoop(nodeId: string): string | null {
+    let made: string | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = giveOwnLoop(g, this.registry, nodeId);
+        made = r.repeatId;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    this.patch({ selection: [made], selectedFrame: null });
+    this.setViewed(this.fullId(made));
+    this.toast('Added a Repeat after it. Set its loop length and speed.', 'ok');
     return made;
   }
 

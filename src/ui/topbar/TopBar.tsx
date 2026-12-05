@@ -1,4 +1,5 @@
 import { bugReportUrl } from '../lib/bugReport';
+import { PanelsMenu } from '../panels/PanelsMenu';
 import { BETA } from '../aboutCopy';
 import { Icon } from '../components/Icon';
 import { MenuButton, type MenuItem } from '../components/Menu';
@@ -133,8 +134,9 @@ export function TopBar() {
         onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur(); }}
       />
       <div className="rs-top__spacer" />
-      <button className={`rs-btn rs-btn--icon rs-btn--ghost${mediaOpen ? ' is-on' : ''}`} onClick={toggleMedia} title="Toggle media panel: open it, or fold it to a slim rail" aria-label="Toggle media panel"><Icon name="folder" /></button>
-      <button className={`rs-btn rs-btn--icon rs-btn--ghost${rightOpen ? ' is-on' : ''}`} onClick={toggleInspector} title="Toggle inspector" aria-label="Toggle inspector"><Icon name="menu" /></button>
+      <button className={`rs-btn rs-btn--icon rs-btn--ghost${mediaOpen ? ' is-on' : ''}`} onClick={toggleMedia} title="Show or hide the Media panel (hidden, it folds to a slim strip)" aria-label="Toggle media panel"><Icon name="folder" /></button>
+      <button className={`rs-btn rs-btn--icon rs-btn--ghost${rightOpen ? ' is-on' : ''}`} onClick={toggleInspector} title="Show or hide the Inspector" aria-label="Toggle inspector"><Icon name="menu" /></button>
+      <PanelsMenu />
       <div className="rs-top__sep" />
       <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={open} title="Open file in a new tab (Ctrl+O)" aria-label="Open"><Icon name="open" /></button>
       <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={save} title="Save (Ctrl+S)" aria-label="Save"><Icon name="save" /></button>

@@ -753,8 +753,17 @@ app.on('web-contents-created', (_e, contents) => {
     if (frameName === 'rsmps-output' && (url === 'about:blank' || url === '') && contents === win?.webContents) {
       return { action: 'allow', overrideBrowserWindowOptions: outputWindowOptions(String(features ?? '')) };
     }
+    // A side panel popped out of the main window (Media, Inspector or Outputs): the app's own blank popup, opened by the main window only.
+    if (/^rsmps-panel-(media|inspector|outputs)$/.test(String(frameName)) && (url === 'about:blank' || url === '') && contents === win?.webContents) {
+      return { action: 'allow', overrideBrowserWindowOptions: panelWindowOptions(frameName, String(features ?? '')) };
+    }
     openExternalSafe(url);
     return { action: 'deny' };
+  });
+  contents.on('did-create-window', (child, details) => {
+    if (!/^rsmps-panel-/.test(String(details.frameName))) return;
+    panelWindows.add(child);
+    child.on('closed', () => panelWindows.delete(child));
   });
   contents.on('will-navigate', (e, url) => {
     if (originOf(url) === appOrigin) return; // reloads
@@ -786,6 +795,48 @@ function outputWindowOptions(features) {
     title: 'RSMPS Output',
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
   };
+}
+
+/** Pop-out panel windows that are open; they close with the main window. */
+const panelWindows = new Set();
+const PANEL_TITLES = { media: 'Media', inspector: 'Inspector', outputs: 'Outputs' };
+
+/** An ordinary resizable window for a popped-out panel. Size and place come from the features string (`width=..,left=..`) when given. */
+function panelWindowOptions(frameName, features) {
+  const num = (k) => {
+    const m = new RegExp(`(?:^|,)\\s*${k}=(-?\\d+)`).exec(features);
+    return m ? Number(m[1]) : undefined;
+  };
+  const w = Math.max(240, Math.min(2400, num('width') ?? 380));
+  const h = Math.max(160, Math.min(2000, num('height') ?? 640));
+  const opts = {
+    width: w,
+    height: h,
+    minWidth: 240,
+    minHeight: 160,
+    autoHideMenuBar: true,
+    backgroundColor: '#0d0f14',
+    title: `RSMPS – ${PANEL_TITLES[frameName.replace('rsmps-panel-', '')] ?? 'Panel'}`,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
+  };
+  let x = num('left');
+  let y = num('top');
+  if (x === undefined || y === undefined) {
+    // beside the main window, on its display
+    const b = win && !win.isDestroyed() ? win.getBounds() : screen.getPrimaryDisplay().workArea;
+    x = b.x + Math.max(40, b.width - w - 60);
+    y = b.y + 90;
+  }
+  // only where a display shows it (a remembered spot on a screen that has gone must not hide the panel)
+  const seen = screen.getAllDisplays().some((d) => {
+    const a = d.workArea;
+    return x + 80 > a.x && x < a.x + a.width - 80 && y + 40 > a.y && y < a.y + a.height - 40;
+  });
+  if (seen) {
+    opts.x = x;
+    opts.y = y;
+  }
+  return opts;
 }
 
 const statePath = () => join(app.getPath('userData'), 'window-state.json');
@@ -862,6 +913,7 @@ function createWindow() {
   });
   win.on('closed', () => {
     win = null;
+    for (const w of [...panelWindows]) if (!w.isDestroyed()) w.close();
   });
   if (!smoke) trackState(win);
   void win.loadURL(devUrl ?? `${ORIGIN}/index.html`);

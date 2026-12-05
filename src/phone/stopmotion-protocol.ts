@@ -21,6 +21,7 @@
  */
 import { FrameTransfer } from '../io/stopmotion';
 import { base64ToBytes, bytesToBase64, crc32, crcHex } from './scan-protocol';
+import { clamp } from '../engine/lib/num';
 
 export const SM_PREFIX = 'sm-';
 export const CHUNK_BYTES = 48 * 1024;
@@ -36,7 +37,6 @@ export const STILL_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
 export const isSmType = (t: unknown): t is string => typeof t === 'string' && t.startsWith(SM_PREFIX);
 
 const isInt = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
-const clamp = (n: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, n));
 const num = (v: unknown, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const isSid = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9]{4,40}$/.test(v);
 

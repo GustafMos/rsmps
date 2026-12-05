@@ -20,6 +20,7 @@ import { safetyStore } from '../safety';
 import { getLive } from '../store/live';
 import { recordLabel, recorderForViewer, recorderSettings } from '../store/recorder';
 import { countdown, stopMotionForSelection } from '../store/stopMotion';
+import { ViewerFaders } from './ViewerFaders';
 import { PaintOverlay } from './PaintOverlay';
 import { AiMaskOverlay } from './AiMaskOverlay';
 import { PerfOverlay, perfStore, setPerfPanel } from './PerfOverlay';
@@ -578,6 +579,7 @@ export function Viewer() {
         <CompareOverlay stage={stage} box={box} />
       </div>
       <PerfOverlay />
+      <ViewerFaders />
       <ViewerRecordButton />
       <ViewerStopMotionButtons />
       {orbitable && !walkingId && !gamePlaying && (orbitOn || !!imageSize) && (

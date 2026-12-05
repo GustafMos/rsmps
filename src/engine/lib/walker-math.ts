@@ -4,6 +4,7 @@
  * Degrees for angles, like the 3D nodes.
  */
 import { wrapDeg } from '../nodes/input/drive.node';
+import { clamp } from './num';
 
 /** The ground under the walker: a height at every x, z, and how far a person may walk from the middle. */
 export interface Ground {
@@ -99,7 +100,6 @@ const SLOPE_STOP = 1.7;
 const STEP_DOWN = 0.45;
 /** How close to the edge of the land a person may come. */
 const EDGE_MARGIN = 0.5;
-const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 
 /** The person standing at (x, z), turned `heading`, on the ground. */
 export function startWalker(g: Ground, x: number, z: number, heading: number): WalkState {
