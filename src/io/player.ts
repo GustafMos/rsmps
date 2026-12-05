@@ -435,6 +435,10 @@ export class PlayerImpl implements Player {
    * evaluated with Loop off, so nothing snaps back to the start: motion that follows the clock keeps going and stepped randomness
    * keeps finding new values. Turning it off brings the playhead back inside the project.
    */
+  getRunOn(): boolean {
+    return this.runOn;
+  }
+
   setRunOn(on: boolean): void {
     if (on === this.runOn) return;
     this.runOn = on;

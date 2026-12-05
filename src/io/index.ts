@@ -38,6 +38,7 @@ import { PhoneAudioRouter } from './phone-audio';
 import { RecordingController } from './recording';
 import { PathRouter } from './picture-tap';
 import { SignalRouter } from './signals';
+import { readGameControl } from './game-input';
 import { ScanImpl } from './scan';
 import { installDepthAi } from './depth-ai';
 import { installFaceDetect } from './face-detect';
@@ -79,6 +80,7 @@ export const createIo: CreateIo = async () => {
   const audio = createAudioBridge();
   const router = new SignalRouter();
   router.live = (id, name) => audio.signal(id, name);
+  router.game = readGameControl;
   library.signals = router;
   // Picture to sound: drawings published by Outlines to Sound go to the audio engine (and are kept per frame during an export)
   const paths = new PathRouter();
@@ -182,7 +184,7 @@ export const createIo: CreateIo = async () => {
     return def?.process && n.type !== 'group' ? processParamsPatch(def, null) : null;
   });
   void nodePresets.restore();
-  const purgeOwned = (id: string, kind: 'graph' | 'scan') => {
+  const purgeOwned = (id: string, kind: 'graph' | 'scan' | 'game') => {
     processes.cancelAll(id); // jobs of a project that is gone
     if (kind === 'scan') void library.removeOwned(id);
     // Baked regions of a closed project go with it.

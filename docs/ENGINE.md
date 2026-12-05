@@ -303,6 +303,12 @@ where cache nodes go to bake a whole group.
 
 ## Pending rules (to be numbered)
 
+- **Game state = `keepsState` + `ctx.lastState()`.** For the Game page's unlooped run (`Player.setRunOn(true)`): a node with `keepsState: true` may return a reserved
+  `state` (any plain JSON-like value, not in `outputs`, never wired) and read the last one with `ctx.lastState()` (`{ state, frame }`, or null). The kernel keeps it per node
+  INSTANCE id in `Engine.nodeStates`, never in the evictable cache. The node computes `dt = (frame - last.frame) / fps` itself, so skipped frames integrate correctly (cap dt in the node).
+  Asking again for the same frame (a preview re-render) returns the state from BEFORE that frame, so nothing is stepped twice. Time going back (scrub, restart) returns null: start from
+  the initial values. `Engine.resetState()` forgets all of it (Stop). Reading it makes the node time-dependent. The state is not part of the cache key, so the rule is: same inputs in the
+  same frame order give the same result. No module-level state in the node file (see Drive in `nodes/input/drive.node.ts`; test in `__tests__/keeps-state.test.ts`).
 - **Pictures and colors are interchangeable.** `canConnect` allows `image -> color`, `mask -> color` and `color -> image`. (1) A color PARAM declared `perPixel: true`
   reads a wired picture pixel by pixel: the engine puts it in `ctx.colorMaps[key]` (a mask arrives as an image) and `ctx.params[key]` stays the node's own swatch. Use `colorSources(ctx, keys)`
   from `lib/color-source.ts`: spread its `uniforms`/`textures` into `ctx.gpu.pass` and prepend its `wgsl`; the shader then calls `<key>_at(uv)` (straight sRGB rgba) where it used `u.<key>`. The picture is stretched

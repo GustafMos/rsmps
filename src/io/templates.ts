@@ -69,6 +69,44 @@ const OUT: Spec = { id: 'out', type: 'image-out' };
 /** Frame the 3D Character on the head and shoulders (built-in camera: bigger frame, moved so the head is in the middle). Tuned by eye in a real render. */
 const FRAME_HEAD = { scale: 3.4, y: 1.65 };
 
+/**
+ * What a new game tab starts with: a pink box car you drive with the arrow keys (or an on-screen stick), a camera that follows it from
+ * behind, and a checkered floor. Controller -> Drive -> the car's Motion; Drive also tells the camera where the car is and which way it faces.
+ */
+export function starterGameGraph(name = 'My racing game'): GraphDoc {
+  return build(
+    name,
+    [
+      { id: 'ctl', type: 'game-controller', label: 'Controller' },
+      { id: 'drive', type: 'drive', label: 'Drive', params: { advOut: true, height: -0.5, topSpeed: 9, acceleration: 8, grip: 0.7, startZ: -14 } },
+      { id: 'cam', type: 'camera', label: 'Chase camera', params: { rig: 'orbit', elevation: 32, distance: 6, fov: 55, lightOn: true } },
+      { id: 'car', type: 'object-3d', label: 'Car', params: { shape: 'cube', objectScale: 0.5, baseColor: [1, 0.15, 0.55, 1], bevel: 0.2, specular: 0.8 } },
+      { id: 'tex', type: 'pattern', label: 'Floor pattern', params: { kind: 'checker', cellSize: 80, colorA: [0.25, 0.05, 0.55, 1], colorB: [0.1, 0.95, 0.85, 1] } },
+      { id: 'floor', type: 'object-3d', label: 'Floor', params: { shape: 'plane', objectScale: 20, posY: -1, rotX: 0, rotY: 0, rotZ: 0 } },
+      { id: 'sky', type: 'gradient', label: 'Sky', params: { angle: 90 } },
+      { id: 'ground', type: 'merge', label: 'Sky and floor' },
+      { id: 'scene', type: 'merge', label: 'Add the car' },
+      OUT,
+    ],
+    [
+      'ctl.steer>drive.steer',
+      'ctl.gas>drive.gas',
+      'drive.motion>car.xform@motion',
+      'drive.position>cam.target@xyz',
+      'drive.chase>cam.azimuth',
+      'cam.camera>car.camera',
+      'cam.camera>floor.camera',
+      'tex>floor.baseColor',
+      'sky>ground.background',
+      'floor>ground.foreground',
+      'ground>scene.background',
+      'car>scene.foreground',
+      'scene>out',
+    ],
+    { width: 1280, height: 720, fps: 60, duration: 10, loop: false },
+  );
+}
+
 const builtinModules = import.meta.glob('./presets/*.json', { eager: true, import: 'default' }) as Record<string, GraphDoc>;
 function builtin(stem: string): GraphDoc {
   const g = builtinModules[`./presets/${stem}.json`];
