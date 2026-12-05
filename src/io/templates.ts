@@ -836,6 +836,48 @@ export const TEMPLATES: Template[] = [
   }),
 
   make({
+    id: 'floating-objects',
+    title: 'Floating objects',
+    group: '3D',
+    description: 'A lake with a ball that floats and a box that sinks. Both fall in with a splash. Press play. To add your own, select a 3D Object and press Put in water.',
+    graph: build(
+      'Floating objects',
+      [
+        { id: 'cam', type: 'camera', label: 'Camera', params: { projection: 'perspective', rig: 'orbit', fov: 40, elevation: 10, distance: 8, targetY: -0.1 } },
+        { id: 'lake', type: 'water-surface', label: 'Water', params: { preset: 'lake' } },
+        { id: 'ball', type: 'object-3d', label: 'Floating ball', params: { shape: 'sphere', objectScale: 0.5, posX: -1.4, posY: 0, baseColor: [1, 0.45, 0.2, 1] } },
+        { id: 'box', type: 'object-3d', label: 'Sinking box', params: { shape: 'cube', objectScale: 0.5, posX: 1.4, posY: 0, baseColor: [0.3, 0.5, 1, 1] } },
+        {
+          id: 'phys',
+          type: 'physics',
+          label: 'Physics',
+          params: {
+            bodies: [
+              { shape: 'sphere', size: [0.475, 1, 1], pos: [-1.4, 0.875, 0], rot: [25, 35, 0], vel: [0, 0, 0], spin: [0, 0, 0], mass: 1, bounce: 0.5, friction: 0.6, kind: 'dynamic' },
+              { shape: 'box', size: [0.95, 0.95, 0.95], pos: [1.4, 0.875, 0], rot: [25, 35, 0], vel: [0, 0, 0], spin: [0, 0, 0], mass: 1, bounce: 0.5, friction: 0.6, kind: 'dynamic', sinks: true },
+            ],
+          },
+        },
+        { id: 'stack', type: 'stack', label: 'Water and objects' },
+        OUT,
+      ],
+      [
+        'cam.camera>lake.camera',
+        'cam.camera>ball.camera',
+        'cam.camera>box.camera',
+        'lake.water>phys.water',
+        'phys.motion1>ball.xform@motion',
+        'phys.motion2>box.xform@motion',
+        'lake.image>stack.images',
+        'ball.image>stack.images',
+        'box.image>stack.images',
+        'stack>out',
+      ],
+      { duration: 6, loop: false },
+    ),
+  }),
+
+  make({
     id: 'ragdoll-fall',
     title: 'Ragdoll fall',
     group: '3D',

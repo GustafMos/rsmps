@@ -16,7 +16,7 @@ export default defineNode({
     roughnessMap: { type: 'image', label: 'Roughness map' },
     emissionMap: { type: 'image', label: 'Emission map' },
     matcap: { type: 'image', label: 'Matcap' },
-    environment: { type: 'image', label: 'Environment (360°)' },
+    environment: { type: 'image', label: 'Sky picture (360°)' },
     background: { type: 'image', label: 'Background (for glass)' },
   },
   outputs: { material: { type: 'material', label: 'Material' } },
@@ -28,7 +28,7 @@ export default defineNode({
       options: [
         { value: 'matte', label: 'Matte' },
         { value: 'clay', label: 'Clay' },
-        { value: 'soft', label: 'Soft (food, skin, wax)' },
+        { value: 'soft', label: 'Soft' },
         { value: 'plastic', label: 'Plastic' },
         { value: 'metal', label: 'Metal' },
         { value: 'pbr', label: 'Custom' },
@@ -77,7 +77,7 @@ export default defineNode({
     does: 'Gives a 3D object a surface look: matte, plastic, metal, glass and more. "Soft" is for food, skin, wax, candles, soap and jelly: light seems to soak in and glow through the thin parts.',
     steps: [
       'Wire the Material output into the Material input of a 3D Object (or 3D Array, SDF 3D, Image to 3D).',
-      'Pick a look in Material. For dough, skin or wax pick Soft (food, skin, wax).',
+      'Pick a look in Material. For food, skin, wax or candles pick Soft.',
       'Set Color to the surface color, and Glow-through color to the warmer color the light turns inside (orange for dough, red for skin).',
       'Drag Softness up for a waxier glow. Wire a Sky into the 3D Scene to light it from all round.',
     ],

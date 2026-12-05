@@ -16,7 +16,7 @@ import { onePixelSizeFor, setPixelSizeSource } from '../../engine/lib/art-pixel'
 import { driveWires } from '../../engine/lib/physics/wiring';
 import { PIVOT_KEYS, pivotChangePatch } from '../../engine/lib/gen-3d';
 import { drivenParams } from '../lib/xform3d';
-import { cutWater, dropIntoWater, takeOutOfWater } from '../../engine/lib/water-setup';
+import { cutWater, dropIntoWater, putInWater, setSinks, takeOutOfWater } from '../../engine/lib/water-setup';
 import { addObjectTo, physicsOf, makePhysical, matchArFloor, wireArCamera, removeBodyAt, removeBodyOf, startHere, tidyWiring, updateBody } from '../../engine/lib/physics/objects';
 import type { BodySpec } from '../../engine/lib/physics/types';
 import { createStore, type Store } from './createStore';
@@ -1404,6 +1404,17 @@ export class Editor {
     }
   }
 
+  /** "Put in water" on one 3D Object, ONE undo step: adds a Water Surface when the level has none, then wires it exactly like the tick list. */
+  putObjectInWater(objId: string): boolean {
+    try {
+      this.editLevel((g) => putInWater(g, this.registry, objId));
+      return true;
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not put that in water.', 'error');
+      return false;
+    }
+  }
+
   /** "Not in water" on an object that stays under Physics: the Water wire of its Physics node is cut, ONE undo step. */
   cutObjectWater(objId: string): void {
     this.editLevel((g) => cutWater(g, objId));
@@ -1718,6 +1729,11 @@ export class Editor {
   /** Change settings of one Physics body (Bounciness, Grip, Weight, shape, size, start pose...) as one edit that coalesces while typing. */
   setBody(physId: string, index: number, patch: Partial<BodySpec>): void {
     this.editLevel((g) => updateBody(g, physId, index, patch), `body:${physId}:${index}:${Object.keys(patch).join(',')}`);
+  }
+
+  /** "Floats / Sinks" of one object in water: one undo step. */
+  setObjectSinks(objId: string, sinks: boolean): void {
+    this.editLevel((g) => setSinks(g, objId, sinks));
   }
 
   /** Physics panel: add an existing object to this Physics node. */

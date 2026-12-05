@@ -1,0 +1,140 @@
+import { defineNode } from '../../define';
+import { applyCameraLight } from '../../lib/gen-3d';
+import { BLAST_LOOK_NAMES, GAS_QUALITY, blastGeo, blastLook, blastSparks, blastSpec, defaultGasCamera, qualityOf, type BlastParams } from '../../lib/gas/looks';
+import { cacheEstimate, cachedField, gasFrame, liveField, runGasCache } from '../../lib/gas/node-run';
+import { renderGas } from '../../lib/gas/render';
+import { gasSignature } from '../../lib/gas/sim';
+import type { ImageValue } from '../../types';
+
+/**
+ * Explosion 3D: a real-time 3D explosion. At "Go off at" a burst of hot fuel is thrown into the same gas simulation as Smoke & Fire 3D
+ * (lib/gas): the fireball expands (burning gas expands the air), rises, cools and turns into a rolling dark smoke cloud that fades.
+ * Optional sparks are drawn into the same picture. Same camera maths as 3D Object, so it lines up in a Stack. Before Go off at the box is
+ * empty. Time, Loop and "Cache simulation" work exactly as in Smoke & Fire 3D.
+ */
+
+const FLOOR = -1;
+const isCustom = (p: Record<string, unknown>) => p.look === 'custom';
+
+export default defineNode({
+  id: 'explosion-3d',
+  title: 'Explosion 3D',
+  category: 'elements',
+  description:
+    'A real-time 3D explosion: a fireball bursts out, rises and turns into a rolling cloud of dark smoke that fades. Add it and a fireball goes off half a second in. Pick a Look (Fireball, Smoky blast, Dust burst), how big and how powerful, and when it goes off. Seen through the same Camera as 3D Objects, so it lines up with them in a Stack.',
+  guide: {
+    does: 'An explosion that really flows: a flash and fireball, then a billowing smoke cloud that rolls up and fades, with sparks flying out. It plays as soon as you add it, with nothing wired.',
+    steps: [
+      'Add it. A fireball goes off half a second in, above the floor (y = -1, where a default 3D Object stands). Before that the picture is empty.',
+      'Pick a Look: Fireball (bright flame and dark smoke), Smoky blast (mostly smoke) or Dust burst (a cloud of dust, no fire).',
+      'Go off at is the second it explodes. Size makes it bigger. Power makes it fiercer and faster. Position X, Y and Z move where it goes off.',
+      'To see it from another angle, wire a Camera into Camera. To put it with 3D Objects, put them in a Stack and give them the same Camera.',
+      'The Advanced settings hold how long the smoke lingers, how strongly the cloud rises and swirls, how bright the first flash is, and how many sparks fly out. One more switch there makes a socket appear: wire a 3D Object\'s Depth into it and objects in front cover the cloud.',
+      'It is calculated live, one step per frame, and starts again every loop. For a heavy scene press "Cache simulation" in the panel, then set Simulation to Use cache: playback and scrubbing are smooth and the camera can still move. If you change the explosion after caching, it shows live until you cache again.',
+      'Any finished result can also be baked into a picture sequence with the Cache / Bake node.',
+    ],
+    seeAlso: ['smoke-fire-3d', 'liquid-3d', 'object-3d', 'cache'],
+  },
+  keywords: ['explosion', 'explode', 'blast', 'fireball', 'bomb', 'boom', 'detonation', 'mushroom cloud', 'dust', 'smoke', 'fire', 'burst', 'debris', 'sparks', 'simulation', '3d', 'vfx'],
+  inputs: {
+    camera: { type: 'camera', label: 'Camera' },
+    sizeFrom: { type: 'image', label: 'Size from' },
+    hide: { type: 'image', label: 'Hide behind (Depth)', visibleIf: (p) => p.hideBehind === true },
+  },
+  outputs: { image: { type: 'image', label: 'Image' }, depth: { type: 'image', label: 'Depth' } },
+  optionalOutputs: ['depth'],
+  defaultPins: ['look', 'goOffAt'],
+  params: {
+    look: {
+      type: 'enum',
+      default: 'fireball',
+      label: 'Look',
+      hint: 'What kind of blast. Fireball is bright flame and dark smoke. Smoky blast is mostly thick dark smoke. Dust burst is a cloud of dust with no fire. Custom lets you choose.',
+      options: (Object.keys(BLAST_LOOK_NAMES) as (keyof typeof BLAST_LOOK_NAMES)[]).map((value) => ({ value, label: BLAST_LOOK_NAMES[value] })),
+    },
+    size: { type: 'number', default: 1, min: 0.2, max: 4, softMax: 3, step: 0.01, label: 'Size', hint: 'How big the explosion is. 1 fills the view next to a default 3D Object.' },
+    power: { type: 'number', default: 1, min: 0.3, max: 2, step: 0.01, label: 'Power', hint: 'How violent it is: a fiercer, faster, bigger fireball. Lower is a small puff.' },
+    goOffAt: { type: 'number', default: 0.5, min: 0, max: 600, softMax: 10, step: 0.01, unit: 's', label: 'Go off at', hint: 'The second the explosion goes off. Before it the picture is empty. With Loop on it goes off again every loop.' },
+    positionX: { type: 'number', default: 0, min: -4, max: 4, step: 0.01, scrubSpan: 4, label: 'Position X', group: 'Where', hint: 'Where it goes off: left and right. 0 is the middle.' },
+    positionY: { type: 'number', default: -0.4, min: -1, max: 4, step: 0.01, scrubSpan: 4, label: 'Position Y', group: 'Where', hint: 'How high it goes off. -1 is the floor, where a default 3D Object stands.' },
+    positionZ: { type: 'number', default: 0, min: -4, max: 4, step: 0.01, scrubSpan: 4, label: 'Position Z', group: 'Where', hint: 'Toward or away from the camera (away is positive).' },
+    quality: {
+      type: 'enum',
+      default: 'phone',
+      label: 'Quality',
+      group: 'Quality',
+      hint: 'How finely the air is calculated. Phone-friendly (about 40 cells across) plays in real time on a phone. Normal (64) and High (96) look finer and swirlier but are slower to calculate.',
+      options: (['phone', 'normal', 'high'] as const).map((value) => ({ value, label: GAS_QUALITY[value].name })),
+    },
+    simulation: {
+      type: 'enum',
+      default: 'live',
+      label: 'Simulation',
+      group: 'Quality',
+      hint: 'Live calculates the explosion as you play, one step per frame. Use cache plays back a stored calculation (press Cache simulation in the panel first): smooth even for heavy scenes, and the camera can still move. If the explosion has changed since, it shows live again until you cache again.',
+      options: [
+        { value: 'live', label: 'Live' },
+        { value: 'cache', label: 'Use cache' },
+      ],
+    },
+    smokeLinger: { advanced: true, type: 'number', default: 1, min: 0.2, max: 4, step: 0.01, label: 'Smoke linger', group: 'Blast', hint: 'How long the smoke cloud hangs around before it fades. Higher stays longer.' },
+    rise: { advanced: true, type: 'number', default: 1, min: 0, max: 3, step: 0.01, label: 'Rise', group: 'Blast', hint: 'How strongly the hot cloud lifts. Higher gives a taller mushroom.' },
+    swirl: { advanced: true, type: 'number', default: 1, min: 0, max: 3, step: 0.01, label: 'Swirl', group: 'Blast', hint: 'How much the cloud rolls and billows. 0 is smooth.' },
+    flash: { advanced: true, type: 'number', default: 1, min: 0, max: 3, step: 0.01, label: 'Flash brightness', group: 'Blast', hint: 'How bright the flash is in the first moment. 0 is no flash.' },
+    sparks: { advanced: true, type: 'number', default: 1, min: 0, max: 1.2, step: 0.01, label: 'Sparks', group: 'Blast', hint: 'Hot specks that fly out and fall. 0 is none.', visibleIf: (p) => p.look !== 'dust' },
+    customFire: { type: 'number', default: 1, min: 0, max: 2, step: 0.01, label: 'Fire', group: 'Custom look', hint: 'How much flame. 0 is smoke only.', visibleIf: isCustom },
+    customSmoke: { type: 'number', default: 1, min: 0, max: 2, step: 0.01, label: 'Smoke', group: 'Custom look', hint: 'How much smoke.', visibleIf: isCustom },
+    customSmokeColor: { advanced: true, type: 'color', default: [0.12, 0.115, 0.11, 1], label: 'Smoke color', group: 'Custom look', hint: 'The color of the smoke.', visibleIf: isCustom },
+    hideBehind: { advanced: true, type: 'bool', default: false, label: 'Hide behind objects', group: 'Layering', hint: 'Show a socket where you wire the Depth of a 3D Object (made with the same Camera). Objects in front then cover the explosion.' },
+    lightAzimuth: { type: 'number', default: -35, min: -180, max: 180, step: 1, unit: 'deg', label: 'Light azimuth', advanced: true, group: 'Lighting', hint: 'Left to right.' },
+    lightElevation: { type: 'number', default: 40, min: -90, max: 90, step: 1, unit: 'deg', label: 'Light height', advanced: true, group: 'Lighting' },
+    lightFromCamera: { type: 'bool', default: true, label: 'Light from camera', advanced: true, group: 'Lighting', hint: 'When the wired camera knows the light of the room (the World AR Camera), use it instead of the light above.' },
+    ambient: { type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Ambient light', advanced: true, group: 'Lighting', visibleIf: () => false },
+  },
+  process: {
+    title: 'Cache simulation',
+    description: 'Calculate the explosion for every frame of the project once and store it. Set Simulation to Use cache to play it back smoothly. The camera can still move.',
+    standIn: 'preview',
+    required: 'never',
+    gpu: true,
+    signature: (p) => gasSignature(blastSpec(p as unknown as BlastParams, blastGeo(p as unknown as BlastParams, FLOOR), 30)),
+    estimate: (p, project) => cacheEstimate(blastSpec(p as unknown as BlastParams, blastGeo(p as unknown as BlastParams, FLOOR), project.fps), Math.max(1, Math.round(project.duration * project.fps))),
+    async run(job) {
+      const p = job.params as unknown as BlastParams;
+      return runGasCache(job, blastSpec(p, blastGeo(p, FLOOR), job.fps));
+    },
+  },
+  summary: (p) => `${BLAST_LOOK_NAMES[p.look as keyof typeof BLAST_LOOK_NAMES] ?? 'Fireball'} · goes off at ${Math.round((p.goOffAt as number) * 100) / 100} s · ${GAS_QUALITY[qualityOf(p.quality)].name} · ${p.simulation === 'cache' ? 'cached (live if out of date)' : 'live'}`,
+  async render(ctx) {
+    const p = applyCameraLight(ctx.params as typeof ctx.params & { ambient: number }, ctx.in.camera);
+    const bp = p as unknown as BlastParams;
+    const size = ctx.in.sizeFrom ?? ctx.canvas;
+    const fps = ctx.time.fps;
+    const geo = blastGeo(bp, FLOOR);
+    const spec = blastSpec(bp, geo, fps);
+    const frame = gasFrame(ctx.time);
+    let field = p.simulation === 'cache' && ctx.process ? await cachedField(ctx.gpu, ctx.process, spec, frame) : null;
+    field ??= await liveField(ctx.gpu, spec, frame);
+    const az = (p.lightAzimuth * Math.PI) / 180;
+    const el = (p.lightElevation * Math.PI) / 180;
+    const { image, depth } = renderGas(ctx.gpu, {
+      field: field.buffer,
+      nx: geo.nx,
+      ny: geo.ny,
+      nz: geo.nz,
+      lo: geo.lo,
+      hi: geo.hi,
+      camera: ctx.in.camera ?? defaultGasCamera(size.width, size.height),
+      size: { width: size.width, height: size.height, unit: size.unit ?? 1 },
+      light: [Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)],
+      time: frame / fps,
+      look: blastLook(bp, frame, fps),
+      hide: p.hideBehind ? ((ctx.in.hide as ImageValue | null) ?? null) : null,
+      wantDepth: ctx.wants('depth'),
+      sparks: blastSparks(bp, frame, fps, FLOOR),
+      maxSteps: geo.nx > 64 ? 150 : 110,
+    });
+    field.release();
+    return { image, depth } as never;
+  },
+});

@@ -131,6 +131,11 @@ export class PlayerImpl implements Player {
   private runOn = false;
   private runOnSrc: GraphDoc | null = null;
   private runOnGraph: GraphDoc | null = null;
+  /**
+   * Lean play (a game plays): the frame goes straight to the screen. No RAM frame cache (no packing, no readback), no auto-quality
+   * governor, no waiting for the GPU after every frame; the preview is as fine as the screen can show (never blurrier than the screen).
+   */
+  private lean = false;
   private proxyMode: 'auto' | number = 'auto';
   /** A live edit is going on (walking through a scene): preview at reduced resolution, then one full-quality render when it ends. */
   private interactiveOn = false;
@@ -461,6 +466,23 @@ export class PlayerImpl implements Player {
       this.runOnGraph = { ...view.graph, project: { ...view.graph.project, loop: false } };
     }
     return this.runOnGraph!;
+  }
+
+  /** Game play: see `lean`. Off again on Stop: the cache and the governor work as before, and the frame on show is rendered again. */
+  setLean(on: boolean): void {
+    if (on === this.lean) return;
+    this.lean = on;
+    if (on) {
+      for (const c of this.pendingCaptures) this.gpu.release(c.texture);
+      this.pendingCaptures = [];
+    } else this.ctl.warmup();
+    this.dirty = true;
+    this.kick();
+    this.markChanged();
+  }
+
+  getLean(): boolean {
+    return this.lean;
   }
 
   setInteractive(on: boolean): void {
@@ -1124,6 +1146,11 @@ export class PlayerImpl implements Player {
   }
 
   private currentProxy(): number {
+    if (this.lean && this.playing) {
+      // as fine as the screen shows (rounded UP to a level, so never blurrier), never more than the picture itself; no governor
+      const full = this.size ?? this.view?.graph.project;
+      return Math.min(full ? playbackProxyCap(this.viewerTarget, full) : 1, this.proxyCap);
+    }
     if (this.proxyMode !== 'auto') return Math.min(this.proxyMode, this.proxyCap);
     if (this.interactiveOn) return Math.min(INTERACTIVE_PROXY, this.playing ? this.ctl.proxy : 1, this.proxyCap);
     return Math.min(this.playing ? this.ctl.proxy : 1, this.proxyCap);
@@ -1182,7 +1209,7 @@ export class PlayerImpl implements Player {
     this.settledKey = job.key;
     this.settledFrame = job.frame;
     this.settledProxy = job.proxy;
-    const live = this.liveSignals() || this.hasLive || (this.hasShoot && !this.playing);
+    const live = this.liveSignals() || this.hasLive || (this.hasShoot && !this.playing) || (this.lean && this.playing);
     this.cache.setPlayhead(this.frame, this.totalFrames, this.playing);
     const cached = live || job.final ? undefined : this.playing ? this.cache.get(job.frame, job.proxy, job.proxy) : this.cache.get(job.frame, job.proxy);
     if (cached) {
@@ -1250,7 +1277,7 @@ export class PlayerImpl implements Player {
       } finally {
         this.gpu.release(image.texture);
       }
-      if (this.playing && this.proxyMode === 'auto' && !job.frameSpec.pixelSize) {
+      if (this.playing && !this.lean && this.proxyMode === 'auto' && !job.frameSpec.pixelSize) {
         // Wait for the GPU so the measurement is real and the queue cannot run away.
         const waitFrom = this.perfOn ? performance.now() : 0;
         await this.gpu.device.queue.onSubmittedWorkDone().catch(() => undefined);
