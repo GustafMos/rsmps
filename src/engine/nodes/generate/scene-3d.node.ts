@@ -1,6 +1,6 @@
 import { defineNode } from '../../define';
 import { applyCameraLight, GROUND_PARAMS, LIGHT_FROM_CAMERA_PARAM, LIGHT_PARAMS } from '../../lib/gen-3d';
-import { renderModelParts } from '../../lib/model-render';
+import { renderModelPartsFull } from '../../lib/model-render';
 import type { ModelPart } from '../../types';
 
 /**
@@ -8,7 +8,10 @@ import type { ModelPart } from '../../types';
  * with one shared depth buffer, so they hide behind each other correctly. It only knows what is wired into it: each part carries
  * its own place (see lib/model-value.ts), the camera and the light come from this node (or a wired Camera). Without a Camera the
  * built-in one frames all parts, so a first scene is in view without touching a setting.
- * LIMITS: no depth output yet; Material, wireframe and Deform of the source nodes are not carried by the wire.
+ * Each part is drawn with the Material it was made with (the 3D Model wire carries it). A wired Sky lights and reflects in the models and,
+ * with "Sky behind", is drawn as the background. The `depth` output is the same picture as 3D Object's depth (distance from the camera),
+ * so Lens Blur gives depth of field.
+ * LIMITS: wireframe and Deform of the source nodes are not carried by the wire.
  */
 export default defineNode({
   id: 'scene-3d',
@@ -21,18 +24,20 @@ export default defineNode({
     steps: [
       'On a 3D Object, 3D Character or 3D Modeler, press Put in a 3D Scene. It adds this node and wires the model in for you. (By hand: turn on the 3D Model output of that node and wire it into 3D Models.)',
       'Add more models with + add model, or press Put in a 3D Scene on another node. Each keeps its own place, size and turn: move it on its own node.',
-      'Wire a Camera into Camera to look from somewhere else. Without one, the picture frames all the models for you.',
-      'Set the light here. It lights every model in the scene the same.',
+      'Wire a Camera into Camera to look from somewhere else. Without one, the picture frames all the models for you. Wire a Sky into Sky to light the models from all around and give shiny ones something to reflect.',
+      'Set the light here. It lights every model in the scene the same (with a Sky it acts as an extra sun). Wire the Depth output into Lens Blur for depth of field.',
     ],
     needs: [{ input: 'models', hint: 'Wire the 3D Model output of a 3D Object, 3D Character or 3D Modeler in.' }],
-    seeAlso: ['object-3d', 'character-3d', 'modeler-3d', 'camera'],
+    seeAlso: ['sky', 'object-3d', 'character-3d', 'modeler-3d', 'camera', 'lens-blur'],
   },
   inputs: {
     models: { type: 'model', multi: true, label: '3D Models', addLabel: '+ add model' },
     camera: { type: 'camera', label: 'Camera' },
+    sky: { type: 'sky', label: 'Sky' },
     size: { type: 'image', label: 'Size from' },
   },
-  outputs: { image: { type: 'image', label: 'Image' } },
+  outputs: { image: { type: 'image', label: 'Image' }, depth: { type: 'image', label: 'Depth' } },
+  optionalOutputs: ['depth'],
   params: {
     x: { type: 'number', default: 0.5, min: -0.5, max: 1.5, step: 0.005, unit: 'norm', label: 'Frame X', group: 'Built-in camera', hint: 'Ignored when a Camera is wired in.' },
     y: { type: 'number', default: 0.5, min: -0.5, max: 1.5, step: 0.005, unit: 'norm', label: 'Frame Y', hint: 'Position in the frame (built-in camera only).', group: 'Built-in camera' },
@@ -48,15 +53,18 @@ export default defineNode({
       ],
     },
     fov: { type: 'number', default: 30, min: 5, max: 90, step: 1, unit: 'deg', label: 'Perspective', group: 'Built-in camera', hint: 'Higher = camera closer, stronger perspective.', visibleIf: (p) => p.cameraType === 'perspective' },
+    skyBehind: { type: 'bool', default: true, label: 'Sky behind', hint: 'Only used when a Sky is wired in: shows it as the background. Turn off to keep the background see-through.', group: 'Sky' },
     ...LIGHT_PARAMS,
     ...LIGHT_FROM_CAMERA_PARAM,
     ...GROUND_PARAMS,
   },
-  summary: (p, wired) => (wired?.has('models') ? `Drawing the wired models together${p.groundShadow ? ' · ground shadow' : ''}` : 'Wire 3D Models in'),
+  summary: (p, wired) => (wired?.has('models') ? `Drawing the wired models together${wired.has('sky') ? ' · lit by the Sky' : ''}${p.groundShadow ? ' · ground shadow' : ''}` : 'Wire 3D Models in'),
   async render(ctx) {
     const p = applyCameraLight(ctx.params, ctx.in.camera);
     const size = ctx.in.size ?? ctx.canvas;
     const parts: ModelPart[] = (ctx.in.models ?? []).flatMap((m) => (m && m.kind === 'model' ? m.parts : []));
-    return { image: await renderModelParts(ctx, p, size, ctx.in.camera, parts) };
+    const sky = ctx.in.sky ?? null;
+    const r = await renderModelPartsFull(ctx, p, size, ctx.in.camera, parts, { sky, skyBehind: !!sky && p.skyBehind !== false, wantDepth: ctx.wants('depth') });
+    return { image: r.image, depth: r.depth };
   },
 });

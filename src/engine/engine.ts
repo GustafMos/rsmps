@@ -20,6 +20,7 @@ import type {
   ImageValue,
   MaskValue,
   MaterialValue,
+  SkyValue,
   MotionValue,
   SdfValue,
   NodeGpu,
@@ -229,6 +230,11 @@ function texturesOf(v: unknown): GPUTexture[] {
 function valueSig(v: Value | Value[] | null, sourceKey: string): string {
   if (v === null) return 'null';
   if (!Array.isArray(v) && (v as { kind?: string }).kind === 'material') return `m:${sourceKey}`;
+  // a sky is its picture's name plus two plain numbers (the GPU texture and the harmonics follow from the name)
+  if (!Array.isArray(v) && (v as { kind?: string }).kind === 'sky') {
+    const k = v as SkyValue;
+    return `k:${k.key}|${k.strength}|${k.turn}`;
+  }
   // an SDF scene is plain numbers (resolved per frame) plus at most one picture: the numbers are the identity, the picture is the producing node's key
   if (!Array.isArray(v) && (v as { kind?: string }).kind === 'sdf') {
     const { picture, ...rest } = v as SdfValue;
