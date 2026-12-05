@@ -51,6 +51,7 @@ import { SdfConvertPanel } from './SdfConvertPanel';
 import { CutPanel, MoveResultPanel } from './CutPanel';
 import { canCutWithShape, canMoveResult } from '../../engine/lib/boolean-setup';
 import { canPutInScene, sceneOf } from '../../engine/lib/scene-setup';
+import { canPlantTrees, scatterOf } from '../../engine/lib/environment/plant-setup';
 import { canAddCape, capeOf } from '../../engine/lib/cape-setup';
 import { PhysicsPanel } from './PhysicsPanel';
 import { RagdollPanel } from './RagdollPanel';
@@ -70,6 +71,7 @@ import { ProjectSettingsPanel } from './ProjectSettings';
 import { BakePanel } from './BakePanel';
 import { DatamoshPanel } from './DatamoshPanel';
 import { ModelerPanel } from './ModelerPanel';
+import { SculptPanel } from './SculptPanel';
 import { ShapeDitherPanel } from './ShapeDitherPanel';
 import { StabilizePanel } from './StabilizePanel';
 import { ProcessPanel } from './ProcessPanel';
@@ -274,6 +276,7 @@ function NodePanel({ id }: { id: string }) {
       {node.type === 'shape-dither' && <ShapeDitherPanel node={node} wired={new Set(wired.keys())} />}
       {isSplatExportNode(node.type) && <SplatExportPanel node={node} />}
       {node.type === 'modeler-3d' && <ModelerPanel node={node} />}
+      {node.type === 'sculpt-3d' && <SculptPanel node={node} />}
       {hasSessionParam(def) && !missing.length && node.params.device !== 'this' && <PhonePanel node={node} link={node.type === 'phone-link'} />}
       {node.type === CROWD_NODE && !missing.length && <CrowdPanel node={node} />}
       {(node.type === 'phone-motion' || node.type === 'phone-link' || node.type === 'ar-camera') && !missing.length && <PhoneMotionPanel node={node} />}
@@ -319,6 +322,15 @@ function NodePanel({ id }: { id: string }) {
             {capeOf(ed.level, id) ? 'Show its cape' : 'Add a cape'}
           </button>
           <p className="rs-insp__hint">Puts a cape on this character: it hangs from the shoulders, moves with the body and flutters in the wind. Adds a Cape and wires this character into it.</p>
+        </div>
+      )}
+      {canPlantTrees(node) && !!ed.registry.get('scatter-terrain') && (
+        <div className="rs-insp__sec" data-plant-panel>
+          <div className="rs-caps">Trees</div>
+          <button className="rs-btn" data-plant-trees onClick={() => { if (ed.plantTrees(id)) frameGraph(app); }}>
+            {scatterOf(ed.level, id) ? 'Show its trees' : 'Plant trees'}
+          </button>
+          <p className="rs-insp__hint">Grows a forest on this land. Adds a Tree and a Scatter on Terrain and wires them into 3D Models. Change Amount or Seed on the Scatter.</p>
         </div>
       )}
       {canPutInScene(node) && !!ed.registry.get('scene-3d') && (

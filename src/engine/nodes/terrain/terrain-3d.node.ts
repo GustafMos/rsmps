@@ -1,8 +1,9 @@
 import { defineNode } from '../../define';
 import { applyCameraLight, cameraUniforms, checkFrame, LIGHT_FROM_CAMERA_PARAM, run3d } from '../../lib/gen-3d';
 import { materialKey, materialTextures, materialUniforms } from '../../lib/gen-material';
-import { TERRAIN_LOOKS, terrainCamera, terrainShader } from '../../lib/terrain-render';
+import { TERRAIN_BASE_Y, TERRAIN_LOOKS, terrainCamera, terrainShader } from '../../lib/terrain-render';
 import { waveUniforms } from '../../lib/water';
+import { drawModelsInLand } from '../../lib/environment/terrain-models';
 
 /**
  * Terrain 3D: draws a terrain (the black Terrain nodes) as land in the 3D scene. It reads only its inputs and its settings.
@@ -12,7 +13,7 @@ import { waveUniforms } from '../../lib/water';
  * Without a Camera wired, View (Turn, Tilt, Zoom, Spin) frames the whole tile.
  */
 const LOOK_OPTIONS = Object.entries(TERRAIN_LOOKS).map(([value, l]) => ({ value, label: l.label }));
-const BASE_Y = -1.5;
+const BASE_Y = TERRAIN_BASE_Y;
 const rgb3 = (c: readonly number[]): [number, number, number] => [c[0], c[1], c[2]];
 
 export default defineNode({
@@ -28,8 +29,9 @@ export default defineNode({
       'Pick a Look: Natural, Desert, Snowy, Volcanic, or Clay for a plain grey model. Height makes the mountains taller or flatter.',
       'Turn, Tilt and Zoom walk around the land. Wire a Camera instead to look from your own viewpoint.',
       'For lakes, wire a Water Surface into Water. To paint the land yourself, wire a top-down picture into Colors from above.',
+      'To stand trees or rocks on the land, wire the 3D Model output of Scatter on Terrain (or any 3D Model) into 3D Models. They are hidden behind hills and lit by the same sun.',
     ],
-    seeAlso: ['water-surface', 'camera', 'object-3d', 'material'],
+    seeAlso: ['scatter-terrain', 'water-surface', 'camera', 'object-3d', 'material'],
   },
   keywords: ['terrain', 'landscape', 'mountain', 'mountains', 'land', 'hills', 'valley', 'height map', 'heightmap', 'relief', 'map', 'world', 'island', 'snow', 'rock', 'grass', 'sun', 'shadow', 'haze', 'sky', '3d', 'view', 'render', 'desert', 'volcano', 'clay', 'lake', 'water'],
   inputs: {
@@ -39,6 +41,7 @@ export default defineNode({
     material: { type: 'material', label: 'Material' },
     colors: { type: 'image', label: 'Colors from above' },
     water: { type: 'water', label: 'Water' },
+    models: { type: 'model', label: '3D Models', multi: true, addLabel: '+ add models' },
   },
   outputs: { image: { type: 'image', label: 'Image' }, depth: { type: 'image', label: 'Depth' } },
   optionalOutputs: ['depth'],
@@ -78,7 +81,7 @@ export default defineNode({
   summary: (p, wired) => {
     if (wired && !wired.has('terrain')) return 'Wire a terrain in to see the land';
     const look = TERRAIN_LOOKS[p.look as string]?.label ?? 'Natural';
-    return `${look} · ${wired?.has('camera') ? 'your camera' : p.spin ? 'turning' : `turn ${p.turn}°`}${wired?.has('water') ? ' · with water' : ''}`;
+    return `${look} · ${wired?.has('camera') ? 'your camera' : p.spin ? 'turning' : `turn ${p.turn}°`}${wired?.has('water') ? ' · with water' : ''}${wired?.has('models') ? ' · with models' : ''}`;
   },
   async render(ctx) {
     const terr = ctx.in.terrain;
@@ -149,7 +152,23 @@ export default defineNode({
     const textures = { terr: { texture: terr.texture }, colorsTex: colors, ...(mat ? materialTextures(mat) : {}) };
     const wgsl = terrainShader({ water: !!water, colors: !!colors, material: mat });
     const label = `terrain-3d${water ? ' water' : ''}${colors ? ' colors' : ''} ${materialKey(mat)}`;
-    const { image, depth } = run3d(ctx.gpu, { wgsl, uniforms, textures, size, quality: q, label, wantDepth: ctx.wants('depth') });
-    return { image, depth };
+    const run = run3d(ctx.gpu, { wgsl, uniforms, textures, size, quality: q, label, wantDepth: ctx.wants('depth') });
+    let image = run.image;
+    // 3D Models wired in: they stand in the land, hidden behind hills (nothing wired = nothing changes above)
+    const parts = (ctx.in.models ?? []).flatMap((m) => (m && m.kind === 'model' ? m.parts : []));
+    if (parts.length) {
+      image = await drawModelsInLand(ctx, {
+        parts,
+        land: run.image,
+        place: { width, height: hs, moveX: p.moveX, moveY: p.moveY, moveZ: p.moveZ },
+        terrain: terr,
+        camera: cam,
+        size,
+        waterLevel: water ? water.level : null,
+        light: { lightAzimuth: p.lightAzimuth, lightElevation: p.lightElevation, ambient: p.ambient },
+        detail: q === 'draft' ? 160 : q === 'high' ? 448 : 288,
+      });
+    }
+    return { image, depth: run.depth };
   },
 });

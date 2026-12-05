@@ -14,6 +14,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { z } from 'zod';
 import type { Registry } from '../engine/define';
 import { createRegistry } from '../cli/nodes';
+import pkg from '../../package.json';
 import {
   DEFAULT_APP_URL,
   buildGraph,
@@ -36,7 +37,9 @@ How to work
 2. Never invent node types or setting names. Search with find_nodes, then read describe_node for the sockets and settings of every node you use. Settings have limits; stay inside them.
 3. Keep graphs small and readable: usually 3 to 10 nodes in one left-to-right chain. Give nodes short, meaningful ids ("vhs_look", "glow", "out"); they become the names the person sees. Wire as "from_id.output -> to_id.input", for example "src.image -> vhs.image".
 4. Every graph needs a Media In node (type "media-in") unless it makes its own picture, and an Output node (type "image-out") that the last effect is wired into. Wires are the only connections: nothing is connected unless you wire it.
-5. Call build_graph. If it returns problems, fix ALL of them and call it again. Use edit_graph for later changes and check_graph to test a graph without changing it.
+5. Wires only join the same type: an output goes into an input of the same wire type. describe_node says in plain words what each wire carries ("means"). Settings marked advanced are fine to set; the server ticks the node's Advanced settings box so the person can see them.
+6. Besides pictures and video there are 3D, sound and game graphs. A sound graph ends in an audio output node instead of an image one. For a game pass kind "game": it opens with a Play button (list_looks shows the game looks).
+7. Call build_graph. If it returns problems, fix ALL of them and call it again. Use edit_graph for later changes and check_graph to test a graph without changing it.
 
 What to tell the person afterwards (plain words, no jargon: say "effect" not "node type", "setting" not "parameter")
 - Give them the link and say it opens in the RSMPS app in a new tab after one confirmation.
@@ -50,9 +53,18 @@ const nodeShape = z.object({
   label: z.string().optional().describe('Name shown on the node (defaults to a readable form of the id).'),
 });
 const projectShape = z
-  .object({ width: z.number().optional(), height: z.number().optional(), fps: z.number().optional(), duration: z.number().optional().describe('seconds'), loop: z.boolean().optional() })
+  .object({
+    width: z.number().optional(),
+    height: z.number().optional(),
+    fps: z.number().optional(),
+    duration: z.number().optional().describe('seconds'),
+    loop: z.boolean().optional(),
+    lengthMode: z.enum(['relative', 'absolute']).optional().describe('"absolute" = sizes in real pixels (pixel art); "relative" (default) = sizes scale with the picture'),
+    loops: z.number().optional().describe('How many times the clip plays, 1 to 100'),
+  })
   .optional()
   .describe('Canvas size and clip length. Defaults: 1920x1080, 24 fps, 4 seconds, loop.');
+const kindShape = z.enum(['game']).optional().describe('Make it a game: opens with a Play button');
 const wiresShape = z.array(z.string()).describe('Wires like "src.image -> vhs.image" (from_id.output -> to_id.input).');
 const graphInput = z.union([z.string(), z.record(z.string(), z.unknown())]).describe('A link made by this server (or the app), a #g= payload, the text of a .rsmps.json file, or a spec {nodes, wires}.');
 
@@ -68,7 +80,7 @@ const asTool = (v: Record<string, unknown> | { error: string }) => ('error' in v
 
 export function createMcpServer(registry: Registry, opts: ServerOptions): McpServer {
   const ctx: ToolCtx = { registry, appUrl: opts.appUrl };
-  const server = new McpServer({ name: 'rsmps', version: '0.73.0' }, { instructions: SERVER_INSTRUCTIONS });
+  const server = new McpServer({ name: 'rsmps', version: pkg.version }, { instructions: SERVER_INSTRUCTIONS });
 
   const finish = async (res: BuildResult, saveTo?: string) => {
     if (!res.ok) return text(formatResult(res), true);
@@ -117,7 +129,7 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
     {
       description:
         'Check a graph and, if it is fine, return a link that opens it in the RSMPS app. All problems are reported at once and no link is made until there are none. Returns the link, what each node does, which media the person must add, warnings and the spec.',
-      inputSchema: { name: z.string().optional().describe('Name of the look'), project: projectShape, nodes: z.array(nodeShape), wires: wiresShape, ...saveTo },
+      inputSchema: { name: z.string().optional().describe('Name of the look'), kind: kindShape, project: projectShape, nodes: z.array(nodeShape), wires: wiresShape, ...saveTo },
     },
     async (a) => finish(buildGraph(ctx, a), (a as { save_to?: string }).save_to),
   );
@@ -135,6 +147,7 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
           add_wires: z.array(z.string()).optional(),
           remove_wires: z.array(z.string()).optional(),
           name: z.string().optional(),
+          kind: kindShape,
           project: projectShape,
         }),
         ...saveTo,

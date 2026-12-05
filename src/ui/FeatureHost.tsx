@@ -26,8 +26,8 @@ function useShareLinks(): void {
       }
       if (payload === null) return;
       try {
-        const { graph, report } = decodeShareLink(payload, io.registry);
-        setIncoming({ graph, report, source: 'link' });
+        const { graph, report, kind } = decodeShareLink(payload, io.registry);
+        setIncoming({ graph, report, kind, source: 'link' });
       } catch (err) {
         setIncoming({ source: 'link', error: err instanceof ShareError || err instanceof Error ? err.message : 'The link could not be read.' });
       }

@@ -208,3 +208,25 @@ it('a picture wired into the Material Color wraps the object like the Color map 
   const both = await run({ baseColor: pic as never, colorMap: other as never });
   expect(both.maps.colorMap).toBe(other);
 });
+
+it('soft look compiles in the SDF and model-raster paths, glows warmer than matte, and sliders never compile', T, async () => {
+  const t = await H();
+  const lit = (px: Img) => {
+    let r = 0, g = 0, b = 0, n = 0;
+    for (let i = 0; i < px.data.length; i += 4) if (px.data[i + 3] > 250) { r += px.data[i]; g += px.data[i + 1]; b += px.data[i + 2]; n++; }
+    return [r / n, g / n, b / n];
+  };
+  const col = [0.9, 0.75, 0.55, 1];
+  const matte = await withMaterial('object-3d', front, { model: 'matte', baseColor: col });
+  const soft = await withMaterial('object-3d', front, { model: 'soft', baseColor: col, softGlow: [1, 0.35, 0.1, 1] });
+  expect(sha(soft)).not.toBe(sha(matte));
+  const [mr, , mb] = lit(matte);
+  const [sr, , sb] = lit(soft);
+  expect(sr / sb).toBeGreaterThan(mr / mb); // warmer (more red against blue) than matte of the same colour
+  // SDF raymarch path
+  const sdf = await withMaterial('sdf-3d', { shape: 'sphere' }, { model: 'soft', baseColor: col }).catch((e) => { throw e; });
+  expect(sdf.data.some((v, i) => i % 4 === 3 && v > 250)).toBe(true);
+  const before = t.gpu.stats().objects.pipelinesCreated;
+  for (const v of [0.1, 0.5, 0.9]) await withMaterial('object-3d', front, { model: 'soft', baseColor: col, softness: v, softShine: v, softGlow: [1, v, 0.1, 1] });
+  expect(t.gpu.stats().objects.pipelinesCreated - before).toBeLessThanOrEqual(1);
+});

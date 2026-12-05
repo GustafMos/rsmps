@@ -89,3 +89,7 @@ PixelArtify Studio is an original MIT-licensed implementation. It was inspired b
 ## Asset licenses
 
 The MIT license in `LICENSE` covers the source code in this repository. Palette values are factual colour data; the palette names and authors are credited above. Trademarks remain the property of their owners.
+
+## Built-in skies (HDRIs)
+
+- **Poly Haven** — <https://polyhaven.com>, CC0 (public domain). The Sky node's built-in skies (Venice sunset, Quarry, Spruit sunrise, Blouberg sunrise, Moonless golf, Pedestrian overpass) are Poly Haven HDRIs, bundled in `public/skies/`. Thanks to Poly Haven and its photographers.

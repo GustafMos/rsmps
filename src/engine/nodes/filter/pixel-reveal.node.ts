@@ -378,10 +378,10 @@ export default defineNode({
     dotSize: { advanced: true, type: 'number', default: 1, min: 1, max: 4, step: 1, integer: true, label: 'Dot size', group: 'Dots', hint: 'Width of a dot in art pixels. Dots sit two dot widths apart.', visibleIf: (p) => p.dots !== false },
     dotColor: { advanced: true, type: 'color', default: [1, 1, 1, 1], label: 'Dot color', group: 'Dots', perPixel: true, visibleIf: (p) => p.dots !== false },
     dotPast: { advanced: true, type: 'number', default: 28, min: 0, max: 300, softMax: 120, step: 1, unit: 'px', label: 'Past the edge', group: 'Dots', visibleIf: (p) => p.dots !== false, hint: 'How far outside the picture clusters may sit. Needs room: see Margin.' },
-    margin: { advanced: true, type: 'number', default: 6, min: 0, max: 30, step: 0.5, unit: '%', label: 'Margin', group: 'Dots', visibleIf: (p) => p.dots !== false, hint: 'Shrinks the picture inside the frame so dots can sit outside it. Only used while Dots are on.' },
+    margin: { type: 'number', default: 0, absent: 6, min: 0, max: 30, step: 0.5, unit: '%', label: 'Margin', group: 'Dots', visibleIf: (p) => p.dots !== false, hint: 'Shrinks the picture inside the frame so dots can sit outside it. Only used while Dots are on.' },
     keep: { advanced: true, type: 'bool', default: true, label: 'Keep at the end', group: 'Dots', visibleIf: (p) => p.dots !== false, hint: 'On: the dots stay when the picture is fully shown. Off: they go with the edge.' },
-    mosaic: { advanced: true, type: 'number', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Mosaic', group: 'Look', hint: '0 = the plain picture. Higher = the shown picture is averaged inside each art pixel.' },
-    texture: { advanced: true, type: 'number', default: 0.3, min: 0, max: 1, step: 0.01, label: 'Crosshatch', group: 'Look', hint: 'Fine diagonal lines over the picture. 0 = none.' },
+    mosaic: { type: 'number', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Mosaic', group: 'Look', hint: '0 = the plain picture. Higher = the shown picture is averaged inside each art pixel.' },
+    texture: { type: 'number', default: 0.3, min: 0, max: 1, step: 0.01, label: 'Crosshatch', group: 'Look', hint: 'Fine diagonal lines over the picture. 0 = none.' },
     background: {
       type: 'enum',
       default: 'transparent',

@@ -7,6 +7,7 @@ import { setAllFor, setCameraFor, showInAr, walkAround } from '../../engine/lib/
 import { drawOnScope } from '../../engine/lib/scope-setup';
 import { cutWithShape, moveResult3d } from '../../engine/lib/boolean-setup';
 import { putInScene } from '../../engine/lib/scene-setup';
+import { plantTrees } from '../../engine/lib/environment/plant-setup';
 import { addCape } from '../../engine/lib/cape-setup';
 import { makeRagdoll } from '../../engine/lib/ragdoll/setup';
 import { addAnimation } from '../../engine/lib/anim-setup';
@@ -1527,6 +1528,29 @@ export class Editor {
     this.setViewed(this.fullId(m.sceneId));
     this.toast(m.created ? 'Added a 3D Scene and wired this model into it. Put more models in it to draw them together.' : 'Wired this model into the 3D Scene.', 'ok');
     return m.sceneId;
+  }
+
+  /**
+   * "Plant trees" on a Terrain 3D, ONE undo step: a Tree (5 variants) and a Scatter on Terrain are added and wired into the land's 3D Models.
+   * Returns the Scatter's id (null on an error, which is a toast).
+   */
+  plantTrees(id: string): string | null {
+    let made: { scatterId: string; created: boolean } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = plantTrees(g, this.registry, id);
+        made = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    const m = made as { scatterId: string; created: boolean };
+    this.patch({ selection: [m.scatterId], selectedFrame: null });
+    this.toast(m.created ? 'Planted trees on the land. Change Amount, Seed or Spacing on the Scatter to change the forest.' : 'This land already has trees.', 'ok');
+    return m.scatterId;
   }
 
   /**

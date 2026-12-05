@@ -187,6 +187,21 @@ describe('share: link', () => {
     expect(report.nodeCount).toBe(3);
   });
 
+  it('carries a game kind through a link and a file; nothing else is accepted', () => {
+    expect(decodeShareLink(encodeShareLink(graph(), registry).payload, registry).kind).toBeUndefined();
+    const game = encodeShareLink(graph(), registry, { kind: 'game' });
+    expect(decodeShareLink(game.payload, registry).kind).toBe('game');
+    const file = shareFileText(graph(), registry, { kind: 'game' }).text;
+    expect(JSON.parse(file).kind).toBe('game');
+    expect(parseShareText(file, registry).kind).toBe('game');
+    for (const bogus of ['Game', 'scan', 1, true, {}]) {
+      const raw = { ...JSON.parse(file), kind: bogus };
+      expect(parseShared(raw, registry).kind).toBeUndefined();
+    }
+    // an untouched plain graph never gets a kind written
+    expect(JSON.parse(shareFileText(graph(), registry).text).kind).toBeUndefined();
+  });
+
   it('compact links drop default params (smaller than the file)', () => {
     const g = graph();
     const link = encodeShareLink(g, registry);
