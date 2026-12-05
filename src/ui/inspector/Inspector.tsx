@@ -51,11 +51,13 @@ import { SdfConvertPanel } from './SdfConvertPanel';
 import { CutPanel, MoveResultPanel } from './CutPanel';
 import { canCutWithShape, canMoveResult } from '../../engine/lib/boolean-setup';
 import { canPutInScene, sceneOf } from '../../engine/lib/scene-setup';
+import { canPlantTrees, scatterOf } from '../../engine/lib/environment/plant-setup';
 import { canAddCape, capeOf } from '../../engine/lib/cape-setup';
 import { canMoveAlongPath, canAddFromPath, followOf, madeFromPath } from '../../engine/lib/path-setup';
 import { PhysicsPanel } from './PhysicsPanel';
 import { RagdollPanel } from './RagdollPanel';
 import { ragdollOf } from '../../engine/lib/ragdoll/setup';
+import { animationOf } from '../../engine/lib/anim-setup';
 import { ObjectPhysics } from './ObjectPhysics';
 import { ObjectAr, RoomLightNote } from './ObjectAr';
 import { ObjectScope } from './ObjectScope';
@@ -339,6 +341,15 @@ function NodePanel({ id }: { id: string }) {
             <button className="rs-btn" data-use-path-tube onClick={() => { if (ed.addFromPath(id, 'tube')) frameGraph(app); }}>{madeFromPath(ed.level, id, 'tube') ? 'Show the tube' : 'Make a tube'}</button>
           </div>
           <p className="rs-insp__hint">Each button adds the next node and wires your path into it. A mask cuts out the shape you drew; text follows the line; a tube gives it real 3D thickness.</p>
+          </div>
+        )}
+      {canPlantTrees(node) && !!ed.registry.get('scatter-terrain') && (
+        <div className="rs-insp__sec" data-plant-panel>
+          <div className="rs-caps">Trees</div>
+          <button className="rs-btn" data-plant-trees onClick={() => { if (ed.plantTrees(id)) frameGraph(app); }}>
+            {scatterOf(ed.level, id) ? 'Show its trees' : 'Plant trees'}
+          </button>
+          <p className="rs-insp__hint">Grows a forest on this land. Adds a Tree and a Scatter on Terrain and wires them into 3D Models. Change Amount or Seed on the Scatter.</p>
         </div>
       )}
       {canPutInScene(node) && !!ed.registry.get('scene-3d') && (
@@ -348,6 +359,15 @@ function NodePanel({ id }: { id: string }) {
             {sceneOf(ed.level, id) ? 'Show its 3D Scene' : 'Put in a 3D Scene'}
           </button>
           <p className="rs-insp__hint">Draws this model together with other 3D models in one picture, so they hide behind each other. Adds a 3D Scene and wires this model into it.</p>
+        </div>
+      )}
+      {node.type === 'character-3d' && !!ed.registry.get('animation') && (
+        <div className="rs-insp__sec" data-animation-panel>
+          <div className="rs-caps">Animation</div>
+          <button className="rs-btn" data-add-animation onClick={() => { if (ed.addAnimation(id)) frameGraph(app); }}>
+            {animationOf(ed.level, id) ? 'Show its Animation' : 'Add an animation'}
+          </button>
+          <p className="rs-insp__hint">Makes this character walk, run, jump, wave or dance with no camera. Adds an Animation node and wires it in.</p>
         </div>
       )}
       {node.type === 'character-3d' && !!ed.registry.get('ragdoll') && (

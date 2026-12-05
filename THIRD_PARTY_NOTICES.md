@@ -70,6 +70,14 @@ EfficientDet-Lite0 (`efficientdet_lite0.tflite`, int8, 4,602,795 bytes, SHA-256 
 
 Animal pose model (`animal-pose-vits14-int8.onnx`): trained by the RSMPS project (`scripts/animal-pose/`) to find 17 body points on a cropped animal. It was trained on the AP-10K dataset, Copyright the AP-10K authors (Hang Yu, Yufei Xu, Jing Zhang, Wei Zhao, Ziyu Guan, Dacheng Tao, "AP-10K: A Benchmark for Animal Pose Estimation in the Wild", NeurIPS 2021 Datasets and Benchmarks), licensed CC BY 4.0 (<https://creativecommons.org/licenses/by/4.0/>, <https://github.com/AlexTheBad/AP-10K>); the dataset's images are not included, only a model trained on them; changes were made (the model learned from the annotations). Its backbone is DINOv2 ViT-S/14, Copyright Meta Platforms, Inc. and affiliates, Apache License 2.0 (<https://github.com/facebookresearch/dinov2>), whose weights are embedded in the file. It ships with RSMPS (`models/`) and is loaded only when an Animal Pose node is used, with onnxruntime-web (MIT). It runs on your own computer and nothing is uploaded. Used by the Animal Pose node.
 
+## Bundled animation data
+
+| Data | License | Source |
+| --- | --- | --- |
+| Universal Animation Library (Standard), by Quaternius, converted to `public/animations/quaternius-ual.bin` and `quaternius-ual.json` (about 0.4 MB) | CC0 1.0 Universal (public domain dedication) | <https://opengameart.org/content/universal-animation-library> |
+
+The 43 moves of the Animation and Walk and Run nodes (walk, jog, sprint, jump, crouch, sit, punch, sword, spell, swim, dance and more) are the animations of the Quaternius Universal Animation Library, "Models by @Quaternius", released under CC0 1.0 (<https://creativecommons.org/publicdomain/zero/1.0/>). No attribution is required; it is given here as a courtesy. RSMPS ships only body-point positions sampled from the animations (`scripts/animations/convert.ts`), not the original model or its mannequin. The data is read when a move is first used and nothing is uploaded.
+
 ## Optional AI models (not included, downloaded only on request)
 
 | Model | License | Source |

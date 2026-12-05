@@ -14,8 +14,8 @@ import { paramSocketPorts } from '../engine/define';
 import { defaultParams } from '../engine/engine';
 import { connectError, createGraph } from '../engine/graph';
 import { GROUP_TYPE } from '../engine/group';
-import { DEFAULT_PROJECT, type AnyNodeDef, type Edge, type InputDef, type OutputDef, type GraphDoc, type NodeInstance, type ParamDef, type ProjectSettings } from '../engine/types';
-import { decodeShareLink, encodeShareLink, parseShareText, parseShared, readShareHash, shareFileText, ShareError } from '../io/share';
+import { DEFAULT_PROJECT, type AnyNodeDef, type AssetsParam, type Edge, type InputDef, type OutputDef, type GraphDoc, type NodeInstance, type ParamDef, type ProjectSettings, type SocketType } from '../engine/types';
+import { decodeShareLink, encodeShareLink, parseShareText, parseShared, readShareHash, shareFileText, ShareError, type ShareKind } from '../io/share';
 import { NEEDS_TEXT, TEMPLATES, availableTemplates, templateGraph, type Template } from '../io/templates';
 
 export const DEFAULT_APP_URL = 'https://gustafmos.github.io/rsmps/';
@@ -37,10 +37,16 @@ export interface SpecProject {
   fps?: number;
   duration?: number;
   loop?: boolean;
+  /** 'absolute' = lengths in real pixels (pixel-art work); 'relative' (default) = lengths scale with the picture size. */
+  lengthMode?: 'relative' | 'absolute';
+  /** How many times the clip plays (1 to 100). */
+  loops?: number;
 }
 /** The compact graph format the AI reads and writes. */
 export interface Spec {
   name?: string;
+  /** 'game': opens with a Play button. */
+  kind?: ShareKind;
   project?: SpecProject;
   nodes: SpecNode[];
   wires: string[];
@@ -148,6 +154,31 @@ const allDefs = (registry: Registry): AnyNodeDef[] => registry.list();
 /* find_nodes / describe_node                                                                                                     */
 /* ------------------------------------------------------------------------------------------------------------------------------ */
 
+/** One line in plain words for each kind of wire. A full Record: adding a wire type without words fails typecheck. */
+export const SOCKET_WORDS: Record<SocketType, string> = {
+  image: 'a picture (one frame of a picture or video)',
+  mask: 'a black and white picture that says where an effect applies (white = yes)',
+  palette: 'a list of colors',
+  number: 'a single number',
+  color: 'one color',
+  vector: 'three numbers (x, y, z), such as a position or a direction in 3D',
+  motion: 'where a 3D object is and how it is turned (position, rotation, size)',
+  regions: 'areas found in the picture (such as faces or objects), each with a box',
+  camera: 'a 3D camera: the point of view, field of view and what it carries with it',
+  material: 'what the surface of a 3D object looks like (color, shine, texture)',
+  sdf: 'a solid 3D shape made from math (it can be combined and carved)',
+  water: 'a water surface: its level, waves and tint',
+  audio: 'sound',
+  midi: 'musical notes (MIDI)',
+  body: 'body poses found in the picture (where the head, arms and legs are)',
+  face: 'faces found in the picture, with their expressions',
+  model: 'a real 3D model made of meshes',
+  terrain: 'a landscape height map',
+  track: 'a closed race road (its center line and width)',
+  ragdoll: 'when a 3D character goes limp and how hard it is knocked',
+  path: 'a curve or route through space (drawn on the picture or a 3D path) that things can follow',
+};
+
 const stem = (w: string): string => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w);
 
 export interface FoundNode {
@@ -157,7 +188,7 @@ export interface FoundNode {
   description: string;
 }
 
-export function findNodes(ctx: ToolCtx, args: { query: string; category?: string; limit?: number }): { results: FoundNode[]; note?: string } | { error: string } {
+export function findNodes(ctx: ToolCtx, args: { query: string; category?: string; limit?: number }): { results: FoundNode[]; note?: string; wire_types?: string[] } | { error: string } {
   const words = args.query.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map(stem);
   const defs = allDefs(ctx.registry).filter((d) => !d.hidden);
   const cats = [...new Set(defs.map((d) => d.category))].sort();
@@ -168,7 +199,8 @@ export function findNodes(ctx: ToolCtx, args: { query: string; category?: string
     pool = defs.filter((d) => d.category === c);
   }
   if (!words.length) {
-    return { results: pool.slice(0, args.limit ?? 15).map(brief), note: `Give a few words to search for. Categories: ${cats.join(', ')}.` };
+    const wire_types = Object.entries(SOCKET_WORDS).map(([t, w]) => `${t}: ${w}`);
+    return { results: pool.slice(0, args.limit ?? 15).map(brief), note: `Give a few words to search for. Categories: ${cats.join(', ')}. Wires only join the same type (an output of type X goes into an input of type X).`, wire_types };
   }
   const scored = pool.map((d) => {
     const id = d.id.toLowerCase();
@@ -198,23 +230,59 @@ export function findNodes(ctx: ToolCtx, args: { query: string; category?: string
 
 const brief = (d: AnyNodeDef): FoundNode => ({ type: d.id, title: d.title, category: d.category, description: clip(d.description, 160) });
 
+const CURVE_FORMAT = '{"keys": [{"t": 0, "v": 0, "interp": "smooth"}, {"t": 1, "v": 1, "interp": "linear"}]}: t is the position in the loop (0..1), v the value, interp is linear, hold, smooth or bezier (bezier may add "in" and "out" handles as [dt, dv]). At least one key.';
+
 function describeParam(key: string, p: ParamDef, socket: string | undefined): Record<string, unknown> {
   const out: Record<string, unknown> = { type: p.type };
   if (p.label) out.label = p.label;
-  if (p.type === 'assets') {
-    out.note = 'The person drops media in the app; this cannot be set here.';
-    return out;
+  if (p.advanced) out.advanced = true;
+  if (p.group) out.group = p.group;
+  switch (p.type) {
+    case 'number':
+      out.default = p.default;
+      if (p.min !== undefined) out.min = p.min;
+      if (p.max !== undefined) out.max = p.max;
+      if (p.integer) out.integer = true;
+      if (p.unit) out.unit = p.unit;
+      break;
+    case 'vec2':
+      out.default = p.default;
+      if (p.min !== undefined) out.min = p.min;
+      if (p.max !== undefined) out.max = p.max;
+      if (p.unit) out.unit = p.unit;
+      break;
+    case 'bool':
+    case 'string':
+    case 'device':
+      out.default = p.default;
+      break;
+    case 'enum':
+      out.default = p.default;
+      out.options = p.options.map((o) => (o.label && o.label !== o.value ? `${o.value} (${o.label})` : o.value));
+      break;
+    case 'color':
+      out.default = p.default;
+      out.format = '[r, g, b, a] each 0..1, or a "#rrggbb" string';
+      break;
+    case 'palette':
+      out.default = p.default;
+      out.format = 'list of [r, g, b] (0..1) or "#rrggbb" strings';
+      break;
+    case 'assets':
+      out.note = 'The person drops media in the app; this cannot be set here.';
+      return out;
+    case 'curve':
+      out.format = CURVE_FORMAT;
+      if (p.min !== undefined) out.min = p.min;
+      if (p.max !== undefined) out.max = p.max;
+      break;
+    case 'json':
+      break;
+    default: {
+      const _never: never = p;
+      void _never;
+    }
   }
-  if (p.type !== 'curve' && p.type !== 'json') out.default = p.default;
-  if (p.type === 'number' || p.type === 'vec2') {
-    if (p.min !== undefined) out.min = p.min;
-    if (p.max !== undefined) out.max = p.max;
-    if (p.type === 'number' && p.integer) out.integer = true;
-    if (p.unit) out.unit = p.unit;
-  }
-  if (p.type === 'enum') out.options = p.options.map((o) => (o.label && o.label !== o.value ? `${o.value} (${o.label})` : o.value));
-  if (p.type === 'color') out.format = '[r, g, b, a] each 0..1, or a "#rrggbb" string';
-  if (p.type === 'palette') out.format = 'list of [r, g, b] (0..1) or "#rrggbb" strings';
   if (p.hint) out.hint = clip(p.hint, 140);
   if (socket) out.can_be_wired = `${socket} (use "${key}" as the port name)`;
   return out;
@@ -232,11 +300,14 @@ export function describeNode(ctx: ToolCtx, args: { type: string }): Record<strin
     category: def.category,
     description: def.description,
     inputs: Object.fromEntries(
-      Object.entries(def.inputs as Record<string, InputDef>).map(([k, v]) => [k, { type: v.type, ...(v.required ? { required: true } : {}), ...(v.multi ? { several_wires: true } : {}), ...(v.label && v.label !== k ? { label: v.label } : {}) }]),
+      Object.entries(def.inputs as Record<string, InputDef>).map(([k, v]) => [k, { type: v.type, means: SOCKET_WORDS[v.type], ...(v.required ? { required: true } : {}), ...(v.multi ? { several_wires: true } : {}), ...(v.label && v.label !== k ? { label: v.label } : {}) }]),
     ),
-    outputs: Object.fromEntries(Object.entries(def.outputs as Record<string, OutputDef>).map(([k, v]) => [k, { type: v.type, ...(v.label && v.label !== k ? { label: v.label } : {}) }])),
+    outputs: Object.fromEntries(Object.entries(def.outputs as Record<string, OutputDef>).map(([k, v]) => [k, { type: v.type, means: SOCKET_WORDS[v.type], ...(v.label && v.label !== k ? { label: v.label } : {}) }])),
     params,
   };
+  if (Object.values(def.params as Record<string, ParamDef>).some((p) => p.advanced)) {
+    out.note = 'Settings marked advanced are hidden in the app until the node\'s Advanced settings box is ticked; the server ticks it for you when you set one.';
+  }
   if (def.guide) {
     out.how_to_use = {
       does: def.guide.does,
@@ -255,14 +326,26 @@ export function describeNode(ctx: ToolCtx, args: { type: string }): Record<strin
 /** Looks this server can work with: those whose nodes all exist, and that hold no group node (groups cannot be written in a spec). */
 const usableLooks = (registry: Registry): Template[] => availableTemplates(registry).filter((t) => !t.graph.nodes.some((n) => n.type === GROUP_TYPE));
 
-export function listLooks(ctx: ToolCtx): { looks: { id: string; title: string; group: string; needs: string; description: string }[] } {
+export function listLooks(ctx: ToolCtx): {
+  looks: { id: string; title: string; group: string; needs: string; description: string; kind?: 'game' }[];
+  not_available_here: { id: string; title: string; why: string }[];
+} {
+  const usable = usableLooks(ctx.registry);
+  const ok = new Set(usable.map((t) => t.id));
+  const have = new Set(availableTemplates(ctx.registry).map((t) => t.id));
   return {
-    looks: usableLooks(ctx.registry).map((t) => ({
+    looks: usable.map((t) => ({
       id: t.id,
       title: t.title,
       group: t.group,
       needs: t.needs ? NEEDS_TEXT[t.needs] : 'Needs no media',
       description: t.description,
+      ...(t.kind === 'game' ? { kind: 'game' as const } : {}),
+    })),
+    not_available_here: TEMPLATES.filter((t) => !ok.has(t.id)).map((t) => ({
+      id: t.id,
+      title: t.title,
+      why: have.has(t.id) ? 'It uses a group node, which cannot be written here. Open it from the app\'s Templates instead.' : 'It needs effects this app does not have.',
     })),
   };
 }
@@ -271,7 +354,7 @@ export function getLook(ctx: ToolCtx, args: { id: string }): { id: string; title
   const list = usableLooks(ctx.registry);
   const t: Template | undefined = list.find((x) => x.id === args.id) ?? list.find((x) => norm(x.title) === norm(args.id));
   if (!t) return { error: `There is no look "${args.id}".${didYouMean(args.id, list.flatMap((x) => [x.id, x.title]))} Use list_looks to see them all.` };
-  return { id: t.id, title: t.title, description: t.description, needs: t.needs ? NEEDS_TEXT[t.needs] : 'Needs no media', spec: graphToSpec(templateGraph(t), ctx.registry) };
+  return { id: t.id, title: t.title, description: t.description, needs: t.needs ? NEEDS_TEXT[t.needs] : 'Needs no media', spec: graphToSpec(templateGraph(t), ctx.registry, t.kind === 'game' ? 'game' : undefined) };
 }
 
 /* ------------------------------------------------------------------------------------------------------------------------------ */
@@ -281,7 +364,7 @@ export function getLook(ctx: ToolCtx, args: { id: string }): { id: string; title
 const jsonEq = (a: unknown, b: unknown): boolean => fmt(a) === fmt(b);
 
 /** The compact spec of a graph: non-default settings only, readable ids, labels only when they say something. */
-export function graphToSpec(graph: GraphDoc, registry: Registry): Spec {
+export function graphToSpec(graph: GraphDoc, registry: Registry, kind?: ShareKind): Spec {
   const used = new Set<string>();
   const ids = new Map<string, string>();
   const readable = (n: NodeInstance): { id: string; renamed: boolean } => {
@@ -313,7 +396,7 @@ export function graphToSpec(graph: GraphDoc, registry: Registry): Spec {
     return sn;
   });
   const wires = graph.edges.map((e) => `${ids.get(e.from.node) ?? e.from.node}.${e.from.port} -> ${ids.get(e.to.node) ?? e.to.node}.${e.to.port}`);
-  const spec: Spec = { name: graph.name, nodes, wires };
+  const spec: Spec = { name: graph.name, ...(kind === 'game' ? { kind } : {}), nodes, wires };
   const project: SpecProject = {};
   const p = graph.project;
   if (p) {
@@ -322,6 +405,8 @@ export function graphToSpec(graph: GraphDoc, registry: Registry): Spec {
     if (p.fps !== DEFAULT_PROJECT.fps) project.fps = p.fps;
     if (p.duration !== DEFAULT_PROJECT.duration) project.duration = p.duration;
     if (p.loop !== DEFAULT_PROJECT.loop) project.loop = p.loop;
+    if (p.lengthMode && p.lengthMode !== DEFAULT_PROJECT.lengthMode) project.lengthMode = p.lengthMode;
+    if (p.loops !== undefined && p.loops > 1) project.loops = p.loops;
   }
   if (Object.keys(project).length) spec.project = project;
   return spec;
@@ -331,7 +416,10 @@ export function graphToSpec(graph: GraphDoc, registry: Registry): Spec {
 export function parseGraphInput(input: unknown, registry: Registry): { spec: Spec } | { error: string } {
   try {
     if (isObj(input)) {
-      if (input.schema === 'rsmps/graph') return { spec: graphToSpec(parseShared(input, registry).graph, registry) };
+      if (input.schema === 'rsmps/graph') {
+        const r = parseShared(input, registry);
+        return { spec: graphToSpec(r.graph, registry, r.kind) };
+      }
       return asSpec(input);
     }
     if (typeof input !== 'string' || !input.trim()) return { error: 'Give the graph as a link, a #g= payload, the text of a .rsmps.json file, or a spec ({nodes, wires}).' };
@@ -343,7 +431,10 @@ export function parseGraphInput(input: unknown, registry: Registry): { spec: Spe
       } catch {
         return { error: 'The graph text is not valid JSON.' };
       }
-      if (isObj(raw) && raw.schema === 'rsmps/graph') return { spec: graphToSpec(parseShareText(text, registry).graph, registry) };
+      if (isObj(raw) && raw.schema === 'rsmps/graph') {
+        const r = parseShareText(text, registry);
+        return { spec: graphToSpec(r.graph, registry, r.kind) };
+      }
       return asSpec(raw);
     }
     const hashAt = text.indexOf('#');
@@ -352,7 +443,8 @@ export function parseGraphInput(input: unknown, registry: Registry): { spec: Spe
     else if (text.startsWith('g=')) payload = text.slice(2);
     else if (/^[A-Za-z0-9_-]{16,}$/.test(text)) payload = text;
     if (!payload) return { error: 'That is not a link made by RSMPS (it has no #g= part).' };
-    return { spec: graphToSpec(decodeShareLink(payload, registry).graph, registry) };
+    const r = decodeShareLink(payload, registry);
+    return { spec: graphToSpec(r.graph, registry, r.kind) };
   } catch (err) {
     if (err instanceof ShareError) return { error: err.message };
     return { error: err instanceof Error ? err.message : String(err) };
@@ -430,9 +522,33 @@ function checkParam(p: ParamDef, v: unknown, warn: (m: string) => void): { value
       return { error: 'media cannot be set here: the person drops their own file on the node in the app' };
     case 'device':
       return { error: 'a device (camera, microphone) is chosen in the app' };
-    default:
+    case 'curve':
+      return checkCurve(v);
+    case 'json':
       return { value: structuredClone(v) };
+    default: {
+      const _never: never = p;
+      return _never;
+    }
   }
+}
+
+const CURVE_INTERPS = ['linear', 'hold', 'smooth', 'bezier'];
+
+function checkCurve(v: unknown): { value: unknown } | { error: string } {
+  const hint = 'a curve looks like {"keys": [{"t": 0, "v": 0, "interp": "smooth"}, {"t": 1, "v": 1, "interp": "linear"}]}';
+  if (!isObj(v) || !Array.isArray(v.keys) || v.keys.length === 0) return { error: `${hint} (at least one key)` };
+  const pair = (x: unknown): boolean => Array.isArray(x) && x.length === 2 && x.every((n) => typeof n === 'number' && Number.isFinite(n));
+  const keys: Record<string, unknown>[] = [];
+  for (const [i, k] of v.keys.entries()) {
+    if (!isObj(k)) return { error: `key ${i + 1} must be an object; ${hint}` };
+    if (typeof k.t !== 'number' || !Number.isFinite(k.t) || k.t < 0 || k.t > 1) return { error: `key ${i + 1}: "t" must be a number from 0 to 1` };
+    if (typeof k.v !== 'number' || !Number.isFinite(k.v)) return { error: `key ${i + 1}: "v" must be a number` };
+    if (typeof k.interp !== 'string' || !CURVE_INTERPS.includes(k.interp)) return { error: `key ${i + 1}: "interp" must be one of ${CURVE_INTERPS.join(', ')}` };
+    for (const h of ['in', 'out']) if (k[h] !== undefined && !pair(k[h])) return { error: `key ${i + 1}: "${h}" must be two numbers like [0.1, 0]` };
+    keys.push({ t: k.t, v: k.v, interp: k.interp, ...(k.in !== undefined ? { in: k.in } : {}), ...(k.out !== undefined ? { out: k.out } : {}) });
+  }
+  return { value: { keys } };
 }
 
 interface ParsedWire {
@@ -471,12 +587,18 @@ function checkProject(p: unknown, errors: string[]): Partial<ProjectSettings> {
     if (k === 'loop') {
       if (typeof p.loop === 'boolean') out.loop = p.loop;
       else errors.push('project.loop must be true or false.');
+    } else if (k === 'lengthMode') {
+      if (p.lengthMode === 'relative' || p.lengthMode === 'absolute') out.lengthMode = p.lengthMode;
+      else errors.push('project.lengthMode must be "relative" (lengths scale with the picture) or "absolute" (real pixels, for pixel art).');
+    } else if (k === 'loops') {
+      if (typeof p.loops === 'number' && Number.isInteger(p.loops) && p.loops >= 1 && p.loops <= 100) out.loops = p.loops;
+      else errors.push('project.loops must be a whole number from 1 to 100.');
     } else if ((CLOCK_KEYS as readonly string[]).includes(k)) {
       const v = p[k];
       const [lo, hi] = ranges[k];
       if (typeof v !== 'number' || !Number.isFinite(v) || v < lo || v > hi) errors.push(`project.${k} must be a number from ${lo} to ${hi}.`);
       else (out as Record<string, number>)[k] = k === 'width' || k === 'height' ? Math.round(v) : v;
-    } else errors.push(`project has no setting "${k}". Allowed: width, height, fps, duration, loop.`);
+    } else errors.push(`project has no setting "${k}". Allowed: width, height, fps, duration, loop, lengthMode, loops.`);
   }
   return out;
 }
@@ -539,7 +661,8 @@ export function layout(graph: GraphDoc, registry: Registry): GraphDoc {
 /* compile: spec -> checked graph -> link                                                                                         */
 /* ------------------------------------------------------------------------------------------------------------------------------ */
 
-const ACCEPT_WORDS: Record<string, string> = {
+/** Plain words for each kind of media a node can take. A full Record: a new media kind without words fails typecheck. */
+export const ACCEPT_WORDS: Record<AssetsParam['accept'], string> = {
   'image-video': 'a picture or video clip',
   audio: 'a sound file',
   midi: 'a MIDI file',
@@ -574,6 +697,8 @@ export function compile(ctx: ToolCtx, spec: Spec): BuildResult {
   const errors: string[] = [];
   const warnings: string[] = [];
   if (!isObj(spec) || !Array.isArray(spec.nodes)) return { ok: false, errors: ['The graph needs a "nodes" list.'], warnings };
+  if (spec.kind !== undefined && spec.kind !== 'game') return { ok: false, errors: ['"kind" can only be "game" (leave it out for a normal graph).'], warnings };
+  const kind: ShareKind | undefined = spec.kind === 'game' ? 'game' : undefined;
   const wires = spec.wires === undefined ? [] : spec.wires;
   if (!Array.isArray(wires)) return { ok: false, errors: ['"wires" must be a list of texts like "blur.image -> out.image".'], warnings };
   if (spec.nodes.length === 0) return { ok: false, errors: ['The graph has no nodes. Add at least a Media In (or a generator) and an Output node.'], warnings };
@@ -615,6 +740,7 @@ export function compile(ctx: ToolCtx, spec: Spec): BuildResult {
     }
     defs.set(raw.id, def);
     const params: Record<string, unknown> = defaultParams(def);
+    let touchedAdvanced = false;
     if (raw.params !== undefined && !isObj(raw.params)) errors.push(`${at}: "params" must be an object of setting names and values.`);
     else {
       const names = Object.keys(def.params);
@@ -626,13 +752,17 @@ export function compile(ctx: ToolCtx, spec: Spec): BuildResult {
         }
         const r = checkParam(p, v, (m) => warnings.push(`${at} setting "${k}" ${m}.`));
         if ('error' in r) errors.push(`${at} setting "${k}": ${r.error}.`);
-        else params[k] = r.value;
+        else {
+          params[k] = r.value;
+          if (p.advanced && !jsonEq(r.value, p.default)) touchedAdvanced = true;
+        }
       }
     }
     const node: NodeInstance = { id: raw.id, type: raw.type, x: 0, y: 0, params };
     const label = typeof raw.label === 'string' && raw.label.trim() ? raw.label.trim().slice(0, 60) : autoLabel(raw.id, def);
     if (raw.label !== undefined && typeof raw.label !== 'string') errors.push(`${at}: "label" must be text.`);
     if (label) node.label = label;
+    if (touchedAdvanced) node.showAdvanced = true; // the person can see what was changed
     nodes.push(node);
   });
 
@@ -744,7 +874,7 @@ export function compile(ctx: ToolCtx, spec: Spec): BuildResult {
   let link: string;
   let chars: number;
   try {
-    const enc = encodeShareLink(graph, registry);
+    const enc = encodeShareLink(graph, registry, kind ? { kind } : {});
     chars = enc.chars;
     if (enc.size === 'too-large') return { ok: false, errors: [`The graph is too big for a link (${enc.chars} characters). Remove some nodes, or use save_to to write a file instead.`], warnings };
     if (enc.size === 'warn') warnings.push('The link is long; some chat apps may cut it. The graph is also returned as a spec you can send again.');
@@ -764,15 +894,15 @@ export function compile(ctx: ToolCtx, spec: Spec): BuildResult {
     return { id: n.id, type: n.type, summary: summarize(def, n.params, wireSummaryNames(graph, n.id)) };
   });
 
-  return { ok: true, name: graph.name, link, link_chars: chars, nodes: summaries, media_to_drop: media, warnings, spec: graphToSpec(graph, registry), graph };
+  return { ok: true, name: graph.name, link, link_chars: chars, nodes: summaries, media_to_drop: media, warnings, spec: graphToSpec(graph, registry, kind), graph };
 }
 
 /* ------------------------------------------------------------------------------------------------------------------------------ */
 /* build_graph / edit_graph / check_graph                                                                                         */
 /* ------------------------------------------------------------------------------------------------------------------------------ */
 
-export function buildGraph(ctx: ToolCtx, args: { name?: string; project?: SpecProject; nodes: SpecNode[]; wires?: string[] }): BuildResult {
-  return compile(ctx, { name: args.name, project: args.project, nodes: args.nodes, wires: args.wires ?? [] });
+export function buildGraph(ctx: ToolCtx, args: { name?: string; kind?: ShareKind; project?: SpecProject; nodes: SpecNode[]; wires?: string[] }): BuildResult {
+  return compile(ctx, { name: args.name, ...(args.kind ? { kind: args.kind } : {}), project: args.project, nodes: args.nodes, wires: args.wires ?? [] });
 }
 
 export interface Changes {
@@ -784,6 +914,7 @@ export interface Changes {
   remove_wires?: string[];
   set_label?: Record<string, string>;
   name?: string;
+  kind?: ShareKind;
   project?: SpecProject;
 }
 
@@ -851,6 +982,7 @@ export function applyChanges(spec: Spec, changes: Changes, registry: Registry): 
   void registry;
   const out: Spec = { ...spec, nodes, wires };
   if (changes.name) out.name = changes.name;
+  if (changes.kind) out.kind = changes.kind;
   if (changes.project) out.project = { ...(spec.project ?? {}), ...changes.project };
   return { spec: out, errors };
 }
@@ -873,7 +1005,7 @@ export function checkGraph(ctx: ToolCtx, args: { graph: unknown }): BuildResult 
 
 /** The text of a `.rsmps.json` file for a finished build (for `save_to`). */
 export function fileTextOf(result: BuildSuccess, registry: Registry): string {
-  return shareFileText(result.graph, registry).text;
+  return shareFileText(result.graph, registry, result.spec.kind === 'game' ? { kind: 'game' } : {}).text;
 }
 
 /** Text the AI reads after a build/edit/check. */

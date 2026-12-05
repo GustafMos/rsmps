@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createRegistry } from '../cli/nodes';
 import { decodeShareLink, readShareHash } from '../io/share';
-import { buildGraph, checkGraph, describeNode, editGraph, findNodes, formatResult, getLook, graphToSpec, listLooks, type BuildSuccess, type ToolCtx } from './tools';
+import { buildGraph, checkGraph, compile, describeNode, editGraph, findNodes, formatResult, getLook, graphToSpec, listLooks, type BuildSuccess, type ToolCtx } from './tools';
 
 const registry = createRegistry();
 const ctx: ToolCtx = { registry, appUrl: 'https://example.test/app/' };
@@ -193,5 +193,80 @@ describe('edit_graph / check_graph', () => {
     const again = ok(checkGraph(ctx, { graph: first.link }));
     expect(again.spec).toEqual(first.spec);
     expect(graphToSpec(first.graph, registry).nodes.map((n) => n.id)).toEqual(['clip', 'tape', 'glow', 'out']);
+  });
+});
+
+describe('games, advanced settings, curves and project settings', () => {
+  const linkKind = (link: string) => decodeShareLink(readShareHash(link.slice(link.indexOf('#')))!, registry).kind;
+  it('keeps kind "game" from build_graph through the link to check_graph and edit_graph', () => {
+    const r = ok(buildGraph(ctx, { ...VHS, kind: 'game' }));
+    expect(r.spec.kind).toBe('game');
+    expect(linkKind(r.link)).toBe('game');
+    const c = ok(checkGraph(ctx, { graph: r.link }));
+    expect(c.spec.kind).toBe('game');
+    expect(linkKind(c.link)).toBe('game');
+    const e = ok(editGraph(ctx, { graph: r.link, changes: { set_label: { tape: 'Old tape' } } }));
+    expect(linkKind(e.link)).toBe('game');
+    expect(linkKind(ok(buildGraph(ctx, VHS)).link)).toBeUndefined();
+    expect(buildGraph(ctx, { ...VHS, kind: 'scan' as never }).ok).toBe(false);
+  });
+  it('shows game looks as games', () => {
+    const game = listLooks(ctx).looks.find((l) => l.kind === 'game');
+    expect(game).toBeDefined();
+    const look = getLook(ctx, { id: game!.id });
+    expect('spec' in look && look.spec.kind).toBe('game');
+  });
+  it('lists looks that cannot be used here instead of hiding them', () => {
+    expect(listLooks(ctx).not_available_here.map((x) => x.id)).toContain('falling-shapes');
+  });
+  it('marks advanced settings and ticks the box when one is changed', () => {
+    const d = describeNode(ctx, { type: 'character-3d' }) as Record<string, any>;
+    expect(d.params.scale.advanced).toBe(true);
+    expect(d.params.scale.group).toBe('Built-in camera');
+    expect(d.note).toMatch(/Advanced settings/);
+    const r = ok(buildGraph(ctx, { nodes: [{ id: 'c', type: 'character-3d', params: { scale: 3.4 } }, { id: 'out', type: 'image-out' }], wires: ['c.image -> out.image'] }));
+    expect(r.graph.nodes.find((n) => n.id === 'c')!.showAdvanced).toBe(true);
+    const plain = ok(buildGraph(ctx, { nodes: [{ id: 'c', type: 'character-3d', params: { scale: 0.85 } }, { id: 'out', type: 'image-out' }], wires: ['c.image -> out.image'] }));
+    expect(plain.graph.nodes.find((n) => n.id === 'c')!.showAdvanced).toBeUndefined();
+  });
+  it('describes every input and output in plain words', () => {
+    const d = describeNode(ctx, { type: 'blur' }) as Record<string, any>;
+    expect(d.inputs.image.means).toMatch(/picture/);
+    expect(d.outputs.image.means).toMatch(/picture/);
+    const f = findNodes(ctx, { query: '' });
+    expect('wire_types' in f && f.wire_types!.length).toBeGreaterThan(10);
+  });
+  it('checks curves', () => {
+    const curveNode = registry.list().find((n) => Object.values(n.params).some((p) => (p as { type: string }).type === 'curve'))!;
+    const key = Object.entries(curveNode.params).find(([, p]) => (p as { type: string }).type === 'curve')![0];
+    const build = (v: unknown) => compile(ctx, { nodes: [{ id: 'x', type: curveNode.id, params: { [key]: v } }], wires: [] });
+    const errs = (v: unknown) => (build(v).ok ? [] : (build(v) as { errors: string[] }).errors.filter((e) => e.includes(`"${key}"`)));
+    expect(errs({ keys: [{ t: 0, v: 0, interp: 'smooth' }, { t: 1, v: 1, interp: 'bezier', out: [0.1, 0] }] })).toEqual([]);
+    expect(errs({ keys: [] }).length).toBe(1);
+    expect(errs('nope').length).toBe(1);
+    expect(errs({ keys: [{ t: 2, v: 0, interp: 'linear' }] }).join()).toMatch(/0 to 1/);
+    expect(errs({ keys: [{ t: 0, v: 0, interp: 'wobble' }] }).join()).toMatch(/interp/);
+    expect((describeNode(ctx, { type: curveNode.id }) as Record<string, any>).params[key].format).toMatch(/keys/);
+  });
+  it('accepts lengthMode and loops and gives them back', () => {
+    const r = ok(buildGraph(ctx, { ...VHS, project: { lengthMode: 'absolute', loops: 3 } }));
+    expect(r.graph.project.lengthMode).toBe('absolute');
+    expect(r.graph.project.loops).toBe(3);
+    expect(r.spec.project).toMatchObject({ lengthMode: 'absolute', loops: 3 });
+    const again = ok(checkGraph(ctx, { graph: r.link }));
+    expect(again.spec.project).toMatchObject({ lengthMode: 'absolute', loops: 3 });
+    expect(buildGraph(ctx, { ...VHS, project: { loops: 0 } }).ok).toBe(false);
+    expect(buildGraph(ctx, { ...VHS, project: { loops: 2.5 } }).ok).toBe(false);
+    expect(buildGraph(ctx, { ...VHS, project: { lengthMode: 'big' as never } }).ok).toBe(false);
+  });
+  it('face-capture-avatar can be rebuilt (its frame values are in range)', () => {
+    expect(listLooks(ctx).looks.map((l) => l.id)).toContain('face-capture-avatar');
+  });
+  it('reports the same version as package.json', async () => {
+    const { createMcpServer } = await import('./server');
+    const pkg = (await import('../../package.json')).default;
+    const s = createMcpServer(registry, { appUrl: 'https://example.test/', allowFiles: false });
+    const v = (s.server as unknown as { _serverInfo: { version: string } })._serverInfo.version;
+    expect(v).toBe(pkg.version);
   });
 });
