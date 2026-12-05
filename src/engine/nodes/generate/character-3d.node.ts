@@ -6,7 +6,7 @@ import { findHumanoid, type HumanoidFind } from '../../lib/humanoid-bones';
 import { restFacing, retarget } from '../../lib/character-retarget';
 import { driveFace } from '../../lib/character-face';
 import { applyPose, newSkeleton, resetPose, sampleClip, worldMatrices, type Skeleton } from '../../lib/character-skin';
-import { characterSolid, solidRigOf } from '../../lib/character-solid';
+import { characterBody, characterSolid, solidRigOf } from '../../lib/character-solid';
 import { sdfValue } from '../../lib/sdf-scene';
 import { modelPart, modelValue } from '../../lib/model-value';
 import { pivotedPos } from '../../lib/gen-3d';
@@ -265,7 +265,11 @@ export default defineNode({
       applyPose(sk);
       const { rig: _r, skin: _s, clips: _c, morph: _m, ...rest } = sk.posed;
       const mesh: ParsedModel = { ...rest, positions: sk.posed.positions.slice(), normals: sk.posed.normals.slice(), liveKey: ctx.path };
-      modelOut = modelValue([modelPart(mesh, base, ctx.time)]);
+      const part = modelPart(mesh, base, ctx.time);
+      // the body of this pose for nodes that dress or drape it (Cape, Cloth): the same pieces as the Solid, placed with the part's own matrix
+      const sr = r.humanoid ? solidRigOf(model, r.humanoid.slots, own ? undefined : mannequinRadii()) : null;
+      const body = sr && r.humanoid ? characterBody(r.humanoid.slots, sk.world, sr, part.matrix) : null;
+      modelOut = modelValue([body ? { ...part, body } : part]);
     }
     return { image, solid, model: modelOut };
   },

@@ -1043,6 +1043,9 @@ export interface PartsDrawParams extends GroundP {
   x: number;
   y: number;
   scale: number;
+  /** Built-in camera only: how far around the models it looks from (0 = the front, 180 = from behind) and how far above. */
+  viewAzimuth?: number;
+  viewElevation?: number;
 }
 
 /** World-space box of a part: its mesh bounds through its matrix (column-major). */
@@ -1122,9 +1125,13 @@ export async function renderModelParts(
   let cam = camera;
   if (!cam) {
     const unit = simpleCamera({ ortho: p.cameraType === 'orthographic', fovDeg: p.fov, frameSize: p.scale, x: p.x, y: p.y, width: W, height: H });
+    const az = ((p.viewAzimuth ?? 0) * Math.PI) / 180;
+    const el = ((p.viewElevation ?? 0) * Math.PI) / 180;
+    const dd = -unit.position[2]; // the camera sits this far in front of the models (-z)
+    const pos: [number, number, number] = [dd * Math.cos(el) * Math.sin(az), dd * Math.sin(el), -dd * Math.cos(el) * Math.cos(az)];
     cam = {
       ...unit,
-      position: [centerW[0] + unit.position[0] * radiusW, centerW[1] + unit.position[1] * radiusW, centerW[2] + unit.position[2] * radiusW],
+      position: [centerW[0] + pos[0] * radiusW, centerW[1] + pos[1] * radiusW, centerW[2] + pos[2] * radiusW],
       target: [...centerW] as [number, number, number],
       orthoSize: unit.orthoSize * radiusW,
     };
@@ -1144,8 +1151,11 @@ export async function renderModelParts(
   const textures: (GPUTexture | null)[][] = [];
   for (const q of parts) {
     const row: (GPUTexture | null)[] = [];
+    // a part that carries a Material with a Color map (the Flag with a wired picture or video) is drawn with that picture on every material of its mesh
+    const picture = q.material?.maps.colorMap?.texture ?? null;
     for (const mat of q.mesh.materials) {
-      row.push(mat.texture && ctx.host.decodeImageBytes ? ((await ctx.host.decodeImageBytes(mat.texture.data, mat.texture.mime))?.texture ?? null) : null);
+      if (picture) row.push(picture);
+      else row.push(mat.texture && ctx.host.decodeImageBytes ? ((await ctx.host.decodeImageBytes(mat.texture.data, mat.texture.mime))?.texture ?? null) : null);
     }
     textures.push(row);
   }

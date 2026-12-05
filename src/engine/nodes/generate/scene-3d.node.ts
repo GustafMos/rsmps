@@ -19,7 +19,7 @@ export default defineNode({
   guide: {
     does: 'Draws several 3D models together, in one picture, as real 3D: a model in front hides the one behind it.',
     steps: [
-      'On a 3D Object, 3D Character or 3D Modeler, press Put in a 3D Scene. It adds this node and wires the model in for you. (By hand: turn on the 3D Model output of that node and wire it into 3D Models.)',
+      'On a 3D Object, 3D Character, 3D Modeler, Flag, Cape or Cloth, press Put in a 3D Scene. It adds this node and wires the model in for you. (By hand: turn on the 3D Model output of that node and wire it into 3D Models.)',
       'Add more models with + add model, or press Put in a 3D Scene on another node. Each keeps its own place, size and turn: move it on its own node.',
       'Wire a Camera into Camera to look from somewhere else. Without one, the picture frames all the models for you.',
       'Set the light here. It lights every model in the scene the same.',
