@@ -14,6 +14,7 @@
 import { rotate, type Quat, type Vec3 } from './motion-math';
 import type { DepthMap, ScanSurface, SurfaceKind } from './scan-data';
 import type { Lens, XrPose } from './xr-math';
+import { mulberry32 } from './prng';
 
 /** Points are thinned to one per voxel of this size (metres). */
 export const VOXEL = 0.1;
@@ -37,17 +38,6 @@ const WALL_MAX = 10;
 
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
-/** A tiny seeded random generator (the same cloud always gives the same surfaces). */
-function mulberry32(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 /** Points thinned to one per voxel, plus where the phone has been. */
 export class SurfacePoints {

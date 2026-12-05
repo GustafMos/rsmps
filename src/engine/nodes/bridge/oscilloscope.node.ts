@@ -87,7 +87,7 @@ export default defineNode({
         { value: 'dots', label: 'Dots' },
         { value: 'ring', label: 'Ring' },
         { value: 'xy', label: 'Stereo XY' },
-        { value: 'bars', label: 'Bars (pitch)' },
+        { value: 'bars', label: 'Bars' },
         { value: 'spectrumRing', label: 'Pitch ring' },
         { value: 'waterfall', label: '3D waterfall' },
         { value: 'xyDepth', label: '3D stereo tunnel' },

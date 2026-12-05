@@ -5,11 +5,11 @@
 import type { PathValue, Vec3 } from '../types';
 import { pathPointAt, pathTangentAt } from './path';
 import { objectRotation, quatFromLook } from './motion-math';
+import { fract } from './num';
 
 export type OpenMode = 'bounce' | 'once';
 
 /** The wrapped fraction of x (0..1). */
-const fract = (x: number) => x - Math.floor(x);
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 
 /**

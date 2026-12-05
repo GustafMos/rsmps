@@ -4,6 +4,7 @@
  * transfer state for a full-resolution still that arrives in chunks (a phone on a tripod sending to the computer). No DOM, no camera.
  */
 import { expandTimeline, resolveHolds, totalFrames } from './print/holds';
+import { clamp } from '../engine/lib/num';
 
 export const MAX_FRAMES = 2000;
 
@@ -21,7 +22,6 @@ export interface SmStrip {
 
 export const emptyStrip = (shootOn = 1): SmStrip => ({ frames: [], shootOn: Math.min(3, Math.max(1, Math.round(shootOn))) });
 
-const clamp = (n: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, n));
 
 /** Add a frame after `after` (an id) or at the end. Refuses beyond MAX_FRAMES. */
 export function addFrame(s: SmStrip, id: string, after?: string): SmStrip {

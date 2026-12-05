@@ -42,9 +42,9 @@ export default defineNode({
       hint: 'What you wire through: a number, a position (3 numbers), a motion (a position and turn, from Drive or Physics) or a crowd (enemies or hits of a swarm game).',
       options: [
         { value: 'number', label: 'Number' },
-        { value: 'vector', label: 'Position (3 numbers)' },
+        { value: 'vector', label: 'Position' },
         { value: 'motion', label: 'Motion' },
-        { value: 'crowd', label: 'Crowd (enemies, hits)' },
+        { value: 'crowd', label: 'Crowd' },
       ],
     },
     start: { type: 'number', default: 0, min: -1e6, max: 1e6, step: 0.1, label: 'Start value', hint: 'What comes out on the first frame, after Stop, and after going back in time. (A Motion starts at the origin, facing forward.)' },

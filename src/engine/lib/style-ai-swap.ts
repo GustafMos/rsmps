@@ -23,6 +23,8 @@
  */
 import { STYLE_AI_MODEL, type StyleEngine } from './style-ai-bridge';
 import { addTile, colourBy, featureStats, joinFrame, mirror, mixStats, packTile, styleStages, toRgba, whitenMix, type StyleStats, type StyleTile } from './style-ai-math';
+import { clamp } from './num';
+import { mulberry32 } from './prng';
 
 const TILE = STYLE_AI_MODEL.tile;
 const STRIDE = STYLE_AI_MODEL.stride;
@@ -32,17 +34,7 @@ const CHANNELS = STYLE_AI_MODEL.channels;
 /** How many numbers a cell is compared by. A multiple of 4 (the comparison loop takes four at a time). */
 export const MATCH_DIMS = 32;
 
-/** A small repeatable random number generator (mulberry32): the same seed gives the same painting on every computer. */
-export function seeded(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+export const seeded = mulberry32;
 
 /* ------------------------------------------------------------------------------------------------------------------ */
 /* Where the material comes from                                                                                       */
@@ -360,7 +352,6 @@ export const STYLE_LOOKS = {
   hallucination: { material: 1, pieces: 0.8, push: 1.25, passes: 2, crawl: 0.45 },
 } as const satisfies Record<string, StyleLook>;
 
-const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const smooth = (a: number, b: number, v: number) => {
   const k = clamp((v - a) / (b - a), 0, 1);
   return k * k * (3 - 2 * k);

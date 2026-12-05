@@ -1,6 +1,7 @@
 import { defineNode } from '../../define';
 import { AIR } from '../../lib/block-world';
 import type { BlocksValue } from '../../types';
+import { clamp } from '../../lib/num';
 
 interface ViewState {
   cx: number;
@@ -15,7 +16,6 @@ interface ViewState {
   dir: 1 | -1;
 }
 
-const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 
 /**
  * Draw Blocks: the part of a Block World around the character, with the character and a frame on the block a dig or build would hit.

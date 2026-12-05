@@ -1,5 +1,7 @@
 import { computeBounds, DEFAULT_MATERIAL, type ParsedModel } from './gen-model';
 import type { ModelPart, ModelValue, PaletteValue } from '../types';
+import { smoothstep } from './num';
+import { mulberry32 } from './prng';
 
 /**
  * Scatter on Surface: many copies of a small thing placed on the SURFACE of a 3D model. Pure CPU, deterministic by seed.
@@ -41,16 +43,7 @@ export const SPRINKLE_COLORS: [number, number, number][] = [
   [1, 0.6, 0.2], // orange
 ];
 
-export function mulberry32(seed: number): () => number {
-  let a = (seed | 0) >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+export { mulberry32 } from './prng';
 
 /** World-space triangle soup of a surface. */
 export interface SurfaceTris {
@@ -144,10 +137,6 @@ export interface SurfacePoint {
   n: V3;
 }
 
-const smoothstep = (a: number, b: number, x: number): number => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
 
 /** Chance (0..1) that a point whose normal has up part `ny` is kept. 0 = everywhere; 1 = only where the surface faces straight up. */
 export function topWeight(onlyOnTop: number, ny: number): number {

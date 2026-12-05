@@ -1,3 +1,4 @@
+import { fract } from './num';
 /**
  * WATER: the wave height field of the Water Surface node, in TypeScript and WGSL from ONE table so the two always agree.
  * A later PR (floating and submerging objects in Physics) reads the surface with `waterHeight(x, z, phase, waves)` (height ABOVE
@@ -47,7 +48,6 @@ export const waveCycles = (speed: number, i: number): number => (speed <= 0 ? 0 
 const profilePower = (choppy: number) => 1 + 2.5 * Math.min(1, Math.max(0, choppy));
 /** Mean of cos^(2p)(th/2), so the profile is centred (Gamma-function ratio, accurate to 0.5%). */
 const profileMean = (p: number) => 1 / Math.sqrt(Math.PI * (p + 0.25));
-const fract = (x: number) => x - Math.floor(x);
 
 /** (height, d height / dx, d height / dz) of the water at (x, z) relative to the level. `footprint` = world size of a pixel there (0 = full detail). */
 export function waveAt(x: number, z: number, phase: number, w: WaveParams, footprint = 0): [number, number, number] {

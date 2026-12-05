@@ -47,8 +47,8 @@ export default defineNode({
     roughness: { type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Roughness', group: 'Surface', visibleIf: (p) => ['plastic', 'metal', 'pbr', 'glass'].includes(p.model as string) },
     metallic: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Metallic', group: 'Surface', hint: '0 = plastic or paint, 1 = bare metal that mirrors its surroundings in its own color.', visibleIf: (p) => p.model === 'pbr' },
     // Plastic and Metal keep their own Metallic so that switching between them still gives a plastic (0) or a metal (1) look.
-    plasticMetallic: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Metallic', group: 'Surface', hint: '0 = plastic. Drag up to make it more and more like metal.', visibleIf: (p) => p.model === 'plastic' },
-    metalMetallic: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Metallic', group: 'Surface', hint: '1 = bare metal. Drag down for painted or coated metal.', visibleIf: (p) => p.model === 'metal' },
+    plasticMetallic: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Metal look', group: 'Surface', hint: '0 = plastic. Drag up to make it more and more like metal.', visibleIf: (p) => p.model === 'plastic' },
+    metalMetallic: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Metalness', group: 'Surface', hint: '1 = bare metal. Drag down for painted or coated metal.', visibleIf: (p) => p.model === 'metal' },
     specular: { advanced: true, type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Specular', group: 'Surface', visibleIf: (p) => ['plastic', 'metal', 'pbr', 'glass', 'toon'].includes(p.model as string) },
     opacity: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Opacity', group: 'Surface', hint: 'Glass: 1 = the most opaque glass; the edges are always more opaque.' },
     emissionColor: { advanced: true, type: 'color', default: [1, 0.8, 0.4, 1], label: 'Emission color', group: 'Glow' },

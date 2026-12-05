@@ -12,6 +12,7 @@
  *    terms apply to the picture's own width and height. No lens distortion is modelled (the picture is as the phone hands it over).
  */
 import { qConj, qNorm, rotate, type Quat, type Vec3 } from './motion-math';
+import { clamp } from './num';
 
 export const SCAN_VERSION = 1 as const;
 /** The longer side of a stored still never exceeds this (and a still is never scaled up). */
@@ -102,7 +103,6 @@ export const emptyScan = (): ScanData => ({ v: SCAN_VERSION, units: 'm', target:
 export const scanModeOf = (scan: Pick<ScanData, 'mode'> | null | undefined): ScanMode => (scan?.mode === 'room' ? 'room' : 'object');
 
 const num = (v: unknown, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : d);
-const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 const vec3 = (v: unknown): Vec3 | null => (Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === 'number' && Number.isFinite(x)) ? [v[0], v[1], v[2]] : null);
 const unitVec = (v: Vec3): Vec3 => {
   const l = Math.hypot(v[0], v[1], v[2]);
