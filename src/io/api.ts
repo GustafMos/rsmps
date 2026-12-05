@@ -861,6 +861,8 @@ export interface Io {
   sensors?: DeviceSensorsApi;
   /** Record a live picture input into a clip in the Media library (the Record button on Webcam, Phone Camera and URL / Stream). */
   liveRecorder: LiveRecordApi;
+  /** Screen Capture: the kept captures of screens, windows and tabs (see screen-capture.ts). Absent on implementations without a browser. */
+  screen?: import('./screen-capture').ScreenCaptures;
   /** The World AR view (WebXR on an Android phone; experimental). Absent on implementations without a browser. See world-ar/controller.ts. */
   worldAr?: import('./world-ar/controller').WorldArApi;
   /** Live input as a take: what the Recorder node needs to record the sources and render the effects afterwards. */

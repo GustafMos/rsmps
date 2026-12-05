@@ -11,12 +11,22 @@ export default defineNode({
   title: 'URL / Stream',
   category: 'input',
   description:
-    'Picture from a web address: a snapshot URL refreshed every few seconds, an MJPEG stream (e.g. a phone "IP webcam" app) or a video file. The server must allow other sites to read it (CORS headers), and on an https page the address must be https. Live preview only.',
-  keywords: ['url', 'stream', 'mjpeg', 'ip camera', 'phone', 'network', 'http', 'webcam'],
+    'Picture from a web address: a snapshot URL refreshed every few seconds, an MJPEG stream (e.g. a phone "IP webcam" app), a live stream ending in .m3u8 or a video file. Twitch, YouTube and similar web pages do not work here: use Screen Capture for those. The server must allow other sites to read it (CORS headers), and on an https page the address must be https. Live preview only.',
+  keywords: ['url', 'stream', 'mjpeg', 'ip camera', 'phone', 'network', 'http', 'webcam', 'hls', 'm3u8', 'live stream', 'twitch', 'youtube', 'rtsp', 'rtmp', 'kick'],
+  guide: {
+    does: 'Shows a picture from a web address: a camera snapshot, a phone camera app, a live stream ending in .m3u8, or a video file.',
+    steps: [
+      'Paste the address into URL. Type stays on Auto, which picks the right kind from the address.',
+      'If the picture does not show, read the message on the node: the website must allow other sites to read it (CORS), and on an https page the address must be https too.',
+      'Twitch, YouTube, Kick, Facebook, Instagram and TikTok links are web pages, not stream addresses. Play them in a browser window and use the Screen Capture node on that window.',
+      'rtsp:// camera addresses do not work in a browser. Use the camera\'s MJPEG or snapshot address, or a converter that makes a .m3u8 live stream.',
+    ],
+    seeAlso: ['screen-in', 'camera-in'],
+  },
   inputs: {},
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {
-    url: { type: 'string', default: '', label: 'URL', hint: 'http(s)://…  Needs CORS headers (Access-Control-Allow-Origin).' },
+    url: { type: 'string', default: '', label: 'URL', hint: 'http(s)://…  A picture, MJPEG, a live .m3u8 stream or a video file. The server must allow other sites (CORS). Twitch / YouTube pages do not work: use Screen Capture.' },
     kind: {
       type: 'enum',
       default: 'auto',
@@ -26,6 +36,7 @@ export default defineNode({
         { value: 'image', label: 'Picture, refreshed' },
         { value: 'mjpeg', label: 'MJPEG stream' },
         { value: 'video', label: 'Video file' },
+        { value: 'hls', label: 'Live .m3u8 stream' },
       ],
     },
     refresh: {

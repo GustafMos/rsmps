@@ -7,6 +7,7 @@ PixelArtify Studio's own source is MIT licensed (see `LICENSE`). The project dep
 | Package | Version | License | Project |
 | --- | --- | --- | --- |
 | mediabunny | ^1.65.2 | MPL-2.0 | <https://github.com/Vanilagy/mediabunny> |
+| hls.js | ^1.7.4 | Apache-2.0 | <https://github.com/video-dev/hls.js> |
 | react | ^19.1.0 | MIT | <https://github.com/facebook/react> |
 | react-dom | ^19.1.0 | MIT | <https://github.com/facebook/react> |
 | fflate | ^0.8.2 | MIT | <https://github.com/101arrowz/fflate> |

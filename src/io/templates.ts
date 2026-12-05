@@ -9,13 +9,14 @@ import { DEFAULT_PROJECT, type Edge, type GraphDoc, type NodeInstance, type Proj
 export const TEMPLATE_GROUPS = ['Pixel art', 'Video art', '3D', 'Paper & scan', 'Audio-reactive', 'Color', 'Film', 'Captions', 'Games'] as const;
 export type TemplateGroup = (typeof TEMPLATE_GROUPS)[number];
 
-export type TemplateNeeds = 'clip' | 'image' | 'sound' | 'photos' | 'camera';
+export type TemplateNeeds = 'clip' | 'image' | 'sound' | 'photos' | 'camera' | 'screen';
 export const NEEDS_TEXT: Record<TemplateNeeds, string> = {
   clip: 'Needs a clip: drop yours on the Media In node',
   image: 'Needs a picture: drop yours on the Media In node',
   sound: 'Needs a clip with sound',
   photos: 'Made for photos of drawings',
   camera: 'Needs a camera: allow it when asked',
+  screen: 'Needs a screen to share: pick it when asked',
 };
 
 export interface Template {
@@ -850,6 +851,25 @@ export const TEMPLATES: Template[] = [
         OUT,
       ],
       ['cam>track', 'track.camera>obj.camera', 'track.picture>obj.size', 'track.picture>comp.background', 'obj>comp.foreground', 'comp>out'],
+    ),
+  }),
+
+  make({
+    id: 'picture-in-picture',
+    title: 'Picture in picture',
+    group: 'Video art',
+    description: 'Your screen or a window fills the picture and your webcam sits small in the bottom corner, like a streamer. Select Screen Capture and press Choose what to capture. Move or resize the webcam in the Transform node.',
+    needs: 'screen',
+    graph: build(
+      'Picture in picture',
+      [
+        { id: 'screen', type: 'screen-in', label: 'What you show (press Choose what to capture)' },
+        { id: 'cam', type: 'camera-in', label: 'Your camera' },
+        { id: 'small', type: 'transform', params: { scale: 0.26, translate: [0.355, 0.33] }, label: 'Make the webcam small' },
+        { id: 'both', type: 'merge', label: 'Webcam on top of the screen' },
+        OUT,
+      ],
+      ['screen>both.background', 'cam>small.image', 'small>both.foreground', 'both>out'],
     ),
   }),
 

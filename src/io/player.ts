@@ -30,6 +30,7 @@ import { upstream } from '../engine/graph';
 import { feedsFromLive, liveNodeIds, shootingIds, shootNodeIds, stampLive, stampShoot, withoutIdleStopMotionInputs } from './live-stamp';
 import type { MemoryState } from './memory';
 import { phoneAudioWired } from './phone-audio';
+import { screenAudioWired } from './screen-audio';
 import { needsInvalidate, type FrameEvent, type SignalRouter } from './signals';
 import { pictureTapIds, type PathRouter } from './picture-tap';
 import { conformImage, enlargeNearest } from './frame-gpu';
@@ -1000,7 +1001,7 @@ export class PlayerImpl implements Player {
     this.hasSig = audio.hasSignals(graph, registry);
     this.deps.router.fps = graph.project.fps;
     this.setTaps(pictureTapIds(graph, registry), graph.project.fps);
-    this.audioNeeded = this.hasSig || audio.hasAudio(graph, registry) || phoneAudioWired(graph);
+    this.audioNeeded = this.hasSig || audio.hasAudio(graph, registry) || phoneAudioWired(graph) || screenAudioWired(graph);
     this.deps.phoneAudio?.setGraph(graph);
     // nodes the browser will ask the microphone for: Microphone nodes, and a Webcam whose sound is wired
     const camHeard = (id: string) => graph.edges.some((e) => e.from.node === id && (e.from.port === 'audio' || e.from.port === 'tap'));
