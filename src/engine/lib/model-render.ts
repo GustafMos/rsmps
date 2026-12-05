@@ -995,7 +995,8 @@ export async function renderModel(
   }
   for (const mat of model.materials) {
     let tex: GPUTexture | null = textureOverride ? textureOverride.texture : null;
-    if (!tex && mat.texture && ctx.host.decodeImageBytes) {
+    if (!tex && mat.texture?.image) tex = mat.texture.image.texture;
+    else if (!tex && mat.texture && ctx.host.decodeImageBytes) {
       // the host caches decoded textures per ArrayBuffer object (stable slice kept in the parsed model)
       tex = (await ctx.host.decodeImageBytes(mat.texture.data, mat.texture.mime))?.texture ?? null;
     }
@@ -1297,7 +1298,7 @@ export async function renderModelPartsFull(
   for (const q of parts) {
     const row: (GPUTexture | null)[] = [];
     for (const mat of q.mesh.materials) {
-      row.push(mat.texture && ctx.host.decodeImageBytes ? ((await ctx.host.decodeImageBytes(mat.texture.data, mat.texture.mime))?.texture ?? null) : null);
+      row.push(mat.texture?.image ? mat.texture.image.texture : mat.texture && ctx.host.decodeImageBytes ? ((await ctx.host.decodeImageBytes(mat.texture.data, mat.texture.mime))?.texture ?? null) : null);
     }
     textures.push(row);
   }
