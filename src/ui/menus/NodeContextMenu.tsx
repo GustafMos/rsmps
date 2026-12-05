@@ -4,6 +4,7 @@ import { canShowInAr } from '../../engine/lib/ar-setup';
 import { canCutWithShape, canMoveResult } from '../../engine/lib/boolean-setup';
 import { canPutInScene } from '../../engine/lib/scene-setup';
 import { canAddCape } from '../../engine/lib/cape-setup';
+import { canMoveAlongPath } from '../../engine/lib/path-setup';
 import { canUseOnePixelSize } from '../../engine/lib/art-pixel';
 import { useApp, useEd } from '../store/context';
 import { frameGraph } from '../graph/gestures';
@@ -54,6 +55,7 @@ export function NodeContextMenu() {
           { sep: true } as MenuItem,
         ]
       : []),
+    ...(node && canMoveAlongPath(node) && !multi && ed.registry.get('follow-path') ? [{ label: 'Move along a path', onClick: () => { if (ed.moveAlongPath(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && canAddCape(node) && !multi && ed.registry.get('cape') ? [{ label: 'Add a cape', onClick: () => { if (ed.addCape(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && canMoveResult(node) && !multi ? [{ label: 'Move / spin the result as one', onClick: () => ed.moveResultAsOne(node.id) }, { sep: true } as MenuItem] : []),
     ...(node && canPutInScene(node) && !multi && ed.registry.get('scene-3d') ? [{ label: 'Put in a 3D Scene', onClick: () => { if (ed.putInScene(node.id)) frameGraph(app); } }, { sep: true } as MenuItem] : []),

@@ -67,6 +67,11 @@ function build(name: string, specs: Spec[], wires: string[], project: Partial<Pr
   return { schema: 'rsmps/graph', version: 2, name, project: { ...PROJECT, ...project }, nodes, edges };
 }
 
+/** Move nodes of a built graph to chosen places (x, y) so tall nodes do not overlap. */
+function placed(g: GraphDoc, at: Record<string, [number, number]>): GraphDoc {
+  return { ...g, nodes: g.nodes.map((n) => (at[n.id] ? { ...n, x: at[n.id][0], y: at[n.id][1] } : n)) };
+}
+
 const OUT: Spec = { id: 'out', type: 'image-out' };
 /** Frame the 3D Character on the head and shoulders (built-in camera: bigger frame, moved so the head is in the middle). Tuned by eye in a real render. */
 const FRAME_HEAD = { scale: 3.4, y: 1.65 };
@@ -616,6 +621,52 @@ export const TEMPLATES: Template[] = [
       ],
       ['hero.model>cape.character', 'cape>out'],
       { duration: 8, loop: false },
+    ),
+  }),
+
+  make({
+    id: 'cube-riding-a-loop',
+    title: 'Cube riding a loop',
+    group: '3D',
+    description: 'A cube rides round a loop and turns to face where it is going. Change the shape on 3D Path (oval, figure eight, spiral...), or wire a path from Draw Path instead.',
+    graph: placed(
+      build(
+        'Cube riding a loop',
+        [
+          { id: 'path', type: 'path-3d', label: 'The route (pick a shape)', params: { shape: 'circle', size: 4 } },
+          { id: 'ride', type: 'follow-path', label: 'Rides the route' },
+          { id: 'view', type: 'camera', label: 'Camera', params: { rig: 'orbit', distance: 7, elevation: 35 } },
+          { id: 'cube', type: 'object-3d', label: 'Cube', params: { shape: 'cube', objectScale: 0.7 } },
+          OUT,
+        ],
+        ['path.path>ride.path', 'ride.motion>cube.xform@motion', 'view.camera>cube.camera', 'cube>out'],
+        { duration: 6, loop: true },
+      ),
+      { path: [0, 0], ride: [300, 0], view: [300, 260], cube: [620, 60], out: [900, 60] },
+    ),
+  }),
+
+  make({
+    id: 'fly-through-camera',
+    title: 'Fly-through camera',
+    group: '3D',
+    description: 'A camera flies down a straight route past some 3D objects, looking ahead as it goes, and comes back. Change the route on 3D Path, or the objects in each 3D Object.',
+    graph: placed(
+      build(
+        'Fly-through camera',
+        [
+          { id: 'path', type: 'path-3d', label: 'The camera route (pick a shape)', params: { shape: 'line', size: 10, height: 0 } },
+          { id: 'cam', type: 'path-camera', label: 'Flies along the route', params: { height: 0.4, fov: 60 } },
+          { id: 'a', type: 'object-3d', label: 'Cube', params: { shape: 'cube', posX: -3, posZ: 1.5, objectScale: 0.7, baseColor: [0.95, 0.5, 0.3, 1] } },
+          { id: 'b', type: 'object-3d', label: 'Cone', params: { shape: 'cone', posX: 0.5, posZ: -1.5, objectScale: 0.8, baseColor: [0.35, 0.8, 0.5, 1] } },
+          { id: 'c', type: 'object-3d', label: 'Sphere', params: { shape: 'sphere', posX: 3.5, posZ: 1.5, objectScale: 0.7 } },
+          { id: 'scene', type: 'scene-3d', label: 'All together' },
+          OUT,
+        ],
+        ['path.path>cam.path', 'a.model>scene.models', 'b.model>scene.models', 'c.model>scene.models', 'cam.camera>scene.camera', 'scene>out'],
+        { duration: 8, loop: true },
+      ),
+      { path: [0, 0], cam: [300, 0], a: [300, 220], b: [300, 440], c: [300, 660], scene: [620, 220], out: [900, 220] },
     ),
   }),
 

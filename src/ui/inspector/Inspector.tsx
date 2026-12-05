@@ -52,6 +52,7 @@ import { CutPanel, MoveResultPanel } from './CutPanel';
 import { canCutWithShape, canMoveResult } from '../../engine/lib/boolean-setup';
 import { canPutInScene, sceneOf } from '../../engine/lib/scene-setup';
 import { canAddCape, capeOf } from '../../engine/lib/cape-setup';
+import { canMoveAlongPath, followOf } from '../../engine/lib/path-setup';
 import { PhysicsPanel } from './PhysicsPanel';
 import { RagdollPanel } from './RagdollPanel';
 import { ragdollOf } from '../../engine/lib/ragdoll/setup';
@@ -318,6 +319,15 @@ function NodePanel({ id }: { id: string }) {
             {capeOf(ed.level, id) ? 'Show its cape' : 'Add a cape'}
           </button>
           <p className="rs-insp__hint">Puts a cape on this character: it hangs from the shoulders, moves with the body and flutters in the wind. Adds a Cape and wires this character into it.</p>
+        </div>
+      )}
+      {canMoveAlongPath(node) && !!ed.registry.get('follow-path') && (
+        <div className="rs-insp__sec" data-path-panel>
+          <div className="rs-caps">Path</div>
+          <button className="rs-btn" data-move-along-path onClick={() => { if (ed.moveAlongPath(id)) frameGraph(app); }}>
+            {followOf(ed.level, id) ? 'Show its path' : 'Move along a path'}
+          </button>
+          <p className="rs-insp__hint">Makes this travel round a circle, facing where it goes. Adds a 3D Path and a Follow Path and wires them in; change the shape on the 3D Path.</p>
         </div>
       )}
       {canPutInScene(node) && !!ed.registry.get('scene-3d') && (
