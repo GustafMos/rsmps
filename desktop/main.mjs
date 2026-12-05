@@ -198,6 +198,7 @@ async function handleInternal(request, rel, url) {
   if (rel === '/__rsmps/splat-train' || rel.startsWith('/__rsmps/splat-train/')) return handleSplatTrain(request, rel, url);
   if (rel === '/__rsmps/camera-track' || rel.startsWith('/__rsmps/camera-track/')) return handleCameraTrack(request, rel, url);
   if (rel === '/__rsmps/live' || rel.startsWith('/__rsmps/live/')) return handleLive(request, rel, url);
+  if (rel === '/__rsmps/vcam' || rel.startsWith('/__rsmps/vcam/')) return handleVcam(request, rel);
   if (rel === '/__rsmps/capture/sources' || rel === '/__rsmps/capture/choose') return handleCapture(request, rel);
   if (rel === '/__rsmps/hap-convert' || rel.startsWith('/__rsmps/hap-convert/')) return handleHapConvert(request, rel, url);
   return new Response('Not found', { status: 404 });
@@ -403,7 +404,9 @@ async function loadAddons() {
     const live = mod.createLiveService({ binary: () => mgr.binary('ffmpeg') });
     // Fast copy as HAP: a clip from Media re-encoded by FFmpeg and handed back to the page (desktop/addons/hap-convert.mjs)
     const hapConvert = mod.createHapConvertService({ tmpRoot: join(tmpdir(), 'rsmps-hap-convert'), binary: () => mgr.binary('ffmpeg') });
-    addons = { mgr, exporter, live, hapConvert, mod, splat, cameraTrack, prep, bad, badCatalogue: bad && mod.parseCatalogue(bad.catalogue, { allowLocalHttp: true }), platformKey };
+    // Use in other apps: the Output as a camera and a microphone (desktop/addons/virtual-out.mjs). Nothing starts until the page asks.
+    const vcam = mod.createVirtualOutService({ platform: process.platform, exe: app.isPackaged ? join(process.resourcesPath, 'camera', 'rsmps-camera.exe') : null, binary: () => mgr.binary('ffmpeg') });
+    addons = { mgr, exporter, live, vcam, hapConvert, mod, splat, cameraTrack, prep, bad, badCatalogue: bad && mod.parseCatalogue(bad.catalogue, { allowLocalHttp: true }), platformKey };
     return addons;
   } catch (err) {
     addons = null;
@@ -558,6 +561,42 @@ async function handleLive(request, rel, url) {
     return new Response('Not found', { status: 404 });
   } catch (err) {
     if (err instanceof mod.LiveError) return json({ error: err.message }, err.status);
+    return json({ error: String(err?.message ?? err) }, 500);
+  }
+}
+
+// ---- Use in other apps (desktop/addons/virtual-out.mjs) ---------------------------------------------------------------------
+
+/**
+ * Same origin checks as every /__rsmps endpoint (handleInternal).
+ *   GET  vcam/status        { platform, camera, device, cameraRunning, micRunning, error }
+ *   POST vcam/setup         register the Windows camera (asks Windows for permission)
+ *   POST vcam/remove        unregister it
+ *   POST vcam/camera-start  { width, height, fps } from the fixed list
+ *   POST vcam/camera-stop
+ *   POST vcam/frame         one picture, raw RGBA, width x height x 4 bytes -> { accepted }
+ *   POST vcam/mic-start / vcam/mic-stop   Linux only: the virtual microphone
+ */
+async function handleVcam(request, rel) {
+  if (!addons) return json({ error: 'Add-ons are not available in this build.' }, 503);
+  const { vcam, mod } = addons;
+  try {
+    const action = rel.split('/')[3] ?? '';
+    if (action === 'status') {
+      if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 });
+      return json(await vcam.status());
+    }
+    if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+    if (action === 'setup') return json(await vcam.setup());
+    if (action === 'remove') return json(await vcam.remove());
+    if (action === 'camera-start') return json(await vcam.cameraStart(await readJson(request)));
+    if (action === 'camera-stop') return json(await vcam.cameraStop());
+    if (action === 'frame') return json({ accepted: vcam.frame(await readBody(request)) });
+    if (action === 'mic-start') return json(await vcam.micStart());
+    if (action === 'mic-stop') return json(await vcam.micStop());
+    return new Response('Not found', { status: 404 });
+  } catch (err) {
+    if (err instanceof mod.VirtualOutError) return json({ error: err.message }, err.status);
     return json({ error: String(err?.message ?? err) }, 500);
   }
 }
@@ -921,6 +960,11 @@ function createWindow() {
     win = null;
     for (const w of [...panelWindows]) if (!w.isDestroyed()) w.close();
   });
+  // A reload or a crashed page cannot switch the camera helper or the Linux microphone off any more: do it here.
+  win.webContents.on('render-process-gone', () => addons?.vcam?.dispose());
+  win.webContents.on('did-start-navigation', (e, _url, inPlace, isMainFrame) => {
+    if ((e?.isMainFrame ?? isMainFrame) && !(e?.isSameDocument ?? inPlace)) addons?.vcam?.dispose();
+  });
   if (!smoke) trackState(win);
   void win.loadURL(devUrl ?? `${ORIGIN}/index.html`);
   if (!smoke) watchHealth(win);
@@ -1174,6 +1218,7 @@ if (gotLock) {
     void mcp?.stop();
     void addons?.exporter.disposeAll();
     addons?.live?.dispose(); // never leave an FFmpeg streaming after the app is gone
+    addons?.vcam?.dispose(); // nor the camera helper, nor the virtual microphone
     addons?.hapConvert?.disposeAll(); // nor one converting, nor its work folders
     void addons?.splat?.disposeAll(); // kills a running COLMAP / Brush and deletes its work folder
     void addons?.cameraTrack?.disposeAll(); // kills a running COLMAP and deletes its work folder

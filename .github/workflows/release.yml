@@ -44,6 +44,39 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Windows only: build the "RSMPS Camera" virtual webcam (softcam) and prove it works before it is packaged.
+      - name: Build the virtual camera
+        if: matrix.name == 'windows'
+        shell: pwsh
+        run: ./desktop/native/camera/build.ps1
+      - name: Smoke test the virtual camera
+        if: matrix.name == 'windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = (Resolve-Path ./desktop/native/camera/out/rsmps-camera.exe).Path
+          function Cam([string[]]$a) { $o = & $exe @a; if ($LASTEXITCODE -ne 0) { throw "rsmps-camera $a failed ($LASTEXITCODE)" }; ($o -join '').Trim() }
+          if ((Cam 'status') -ne 'not-registered') { throw 'expected not-registered before register' }
+          try {
+            Cam 'register' | Out-Null
+            if ((Cam 'status') -ne 'registered') { throw 'expected registered after register' }
+            $psi = [Diagnostics.ProcessStartInfo]::new($exe, 'send 64 48 10')
+            $psi.RedirectStandardInput = $true
+            $psi.RedirectStandardOutput = $true
+            $psi.UseShellExecute = $false
+            $p = [Diagnostics.Process]::Start($psi)
+            $line = $p.StandardOutput.ReadLine()
+            if ($line -ne 'ready') { throw "expected 'ready', got '$line'" }
+            $frame = [byte[]]::new(64 * 48 * 4)
+            for ($i = 0; $i -lt $frame.Length; $i++) { $frame[$i] = ($i * 7) % 256 }
+            for ($n = 0; $n -lt 5; $n++) { $p.StandardInput.BaseStream.Write($frame, 0, $frame.Length) }
+            $p.StandardInput.Close()
+            if (-not $p.WaitForExit(20000)) { $p.Kill(); throw 'send did not exit on stdin EOF' }
+            if ($p.ExitCode -ne 0) { throw "send exited with $($p.ExitCode)" }
+          } finally {
+            & $exe unregister
+          }
+          if ((Cam 'status') -ne 'not-registered') { throw 'expected not-registered after unregister' }
       # No GPU tests here: the runners have no GPU. The GPU suite runs in ci.yml.
       - run: npm run typecheck
       - run: npm run build

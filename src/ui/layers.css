@@ -16,3 +16,5 @@
 .rs-layers--big .rs-layer { height: 30px; cursor: grab; border: 1px solid var(--line); margin-bottom: 2px; padding-left: var(--s-2); }
 .rs-layers--big .rs-layer__btns { display: flex; }
 .rs-layers--big .rs-layer__hint { padding: var(--s-2); }
+
+.rs-layer--title { background: transparent; border: none; color: var(--text-dim, inherit); padding-left: 12px; }

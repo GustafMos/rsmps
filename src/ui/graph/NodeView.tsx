@@ -25,7 +25,7 @@ import { PhoneChip, hasSessionParam } from '../inspector/PhonePanel';
 import { CROWD_NODE, CrowdChip } from '../inspector/CrowdPanel';
 import { frameSize, hasFrameParams } from '../viewer/FrameControl';
 import { useKeyboardTarget } from '../playKeys';
-import { LAYER_H, inboundSignature, multiCounts, wiredIoOf, layoutNode, parsePortSignature, portSignature, HEAD_H, ROW_H, SUMMARY_H, type ParamRow, type Row , isParamPort } from '../lib/layout';
+import { layersHeight, inboundSignature, multiCounts, wiredIoOf, layoutNode, parsePortSignature, portSignature, HEAD_H, ROW_H, SUMMARY_H, type ParamRow, type Row , isParamPort } from '../lib/layout';
 import { useApp, useDef, useEd, usePlayer } from '../store/context';
 import { useSelector } from '../store/createStore';
 import { nodeViewStore, toggleExpanded } from '../store/nodeView';
@@ -369,8 +369,8 @@ function RowView({ row, node, wired }: { row: Row; node: NodeInstance; wired: Se
   }
   if (row.kind === 'layers') {
     return (
-      <div className="rs-row rs-row--layers" style={{ top: row.y, height: (row.count + 1) * LAYER_H }}>
-        <LayerList nodeId={node.id} port={row.port} type={row.type} variant="node" topFirst={row.topFirst} firstNote={row.firstNote} addLabel={row.addLabel} />
+      <div className="rs-row rs-row--layers" style={{ top: row.y, height: layersHeight(row.count) }}>
+        <LayerList nodeId={node.id} port={row.port} type={row.type} variant="node" topFirst={row.topFirst} firstNote={row.firstNote} addLabel={row.addLabel} title={row.label} />
       </div>
     );
   }

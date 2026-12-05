@@ -39,3 +39,11 @@ FunctionEnd
     FileClose $0
   ${EndIf}
 !macroend
+
+; Uninstall: remove the "RSMPS Camera" virtual camera registration (best effort; needs admin, so it asks via UAC and any
+; failure or a declined prompt is ignored). Only if the camera was shipped in this install.
+!macro customUnInstall
+  ${If} ${FileExists} "$INSTDIR\resources\camera\rsmps-camera.exe"
+    ExecShellWait "runas" "$INSTDIR\resources\camera\rsmps-camera.exe" "unregister" SW_HIDE
+  ${EndIf}
+!macroend

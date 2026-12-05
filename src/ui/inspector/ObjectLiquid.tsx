@@ -2,6 +2,7 @@ import { MOTION_PORT } from '../../engine/define';
 import { canBePutInLiquid, hasModelOutput, liquidNodes, liquidOf, type LiquidMode } from '../../engine/lib/liquid-setup';
 import { physicsOf } from '../../engine/lib/physics/objects';
 import type { NodeInstance } from '../../engine/types';
+import type { Registry } from '../../engine/define';
 import { nodeDisplayName } from '../lib/nodeTitle';
 import { useApp, useEd } from '../store/context';
 import './physics.css';
@@ -17,10 +18,12 @@ const CHOICES: { id: 'off' | LiquidMode; label: string; title: string }[] = [
  * "Put in liquid" in the inspector of every object a liquid can work with: one choice makes the wires (a floating thing in the
  * Liquid 3D and its Motion wire into this object, or this object's 3D Model into the liquid), in one undo step.
  */
+export const canShowObjectLiquid = (node: NodeInstance, registry: Registry): boolean => canBePutInLiquid(node, registry);
+
 export function ObjectLiquid({ node }: { node: NodeInstance }) {
   const { ed } = useApp();
   const level = useEd((s) => s.level);
-  if (!canBePutInLiquid(node, ed.registry)) return null;
+  if (!canShowObjectLiquid(node, ed.registry)) return null;
   const have = liquidOf(level, node.id);
   const liquids = liquidNodes(level);
   const name = (n: NodeInstance) => nodeDisplayName(n, ed.registry.get(n.type));

@@ -13,6 +13,7 @@ import { RecordButton } from '../timeline/RecordButton';
 import { RenderPause } from './RenderPause';
 import { AudioOutputSelect } from './AudioOutputSelect';
 import { GoLiveButton } from '../stream/GoLiveDialog';
+import { VirtualOutButton } from '../virtual-out/VirtualOutDialog';
 import '../palette/studio.css';
 import './transport.css';
 
@@ -105,6 +106,7 @@ export function Transport() {
         )}
       </div>
       <GoLiveButton />
+      <VirtualOutButton />
       <ProcessesButton />
       <MemoryMeter />
     </footer>
