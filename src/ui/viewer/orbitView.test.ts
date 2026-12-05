@@ -78,7 +78,7 @@ describe('withWorkCamera', () => {
 
 describe('the Work Camera node', () => {
   it('replaces the view fields and keeps what else the incoming camera carries', () => {
-    const base = { ...(camera.render!({ params: { ...Object.fromEntries(Object.entries(camera.params).map(([k, p]) => [k, (p as { default: unknown }).default])), lightOn: true }, time: { phase: 0 } } as never) as { camera: CameraValue }).camera };
+    const base = { ...(camera.render!({ params: { ...Object.fromEntries(Object.entries(camera.params).map(([k, p]) => [k, (p as { default: unknown }).default])), lightOn: true }, in: {}, time: { phase: 0 } } as never) as { camera: CameraValue }).camera };
     expect(base.light).toBeTruthy();
     const out = (workCamera.render!({ params: { view: cam }, in: { camera: base } } as never) as unknown as { camera: CameraValue }).camera;
     expect(out.position).toEqual(cam.position);
@@ -127,7 +127,7 @@ describe('Use as scene camera', () => {
   };
   const render = (params: Record<string, unknown>): CameraValue => {
     const all = Object.fromEntries(Object.entries(camera.params).map(([k, p]) => [k, (p as { default: unknown }).default]));
-    return (camera.render!({ params: { ...all, ...params }, time: { phase: 0 } } as never) as { camera: CameraValue }).camera;
+    return (camera.render!({ params: { ...all, ...params }, in: {}, time: { phase: 0 } } as never) as { camera: CameraValue }).camera;
   };
 
   it('a 3D Camera with the produced settings gives the same camera (perspective and orthographic)', () => {

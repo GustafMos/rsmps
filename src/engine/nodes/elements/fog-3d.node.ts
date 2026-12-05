@@ -60,7 +60,7 @@ export default defineNode({
     patchiness: { advanced: true, type: 'number', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Patchiness', group: 'Custom look', hint: '0 is even fog, 1 is clumps of fog with gaps between.', visibleIf: isCustom },
     detail: { advanced: true, type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Detail', group: 'Custom look', hint: 'How much fine wispy texture the patches have.', visibleIf: isCustom },
     shafts: { advanced: true, type: 'number', default: 0.6, min: 0, max: 2, step: 0.01, label: 'Light shafts', group: 'Custom look', hint: 'The glow and light rays you see when you look toward the light. 0 is none.', visibleIf: isCustom },
-    shaftsExtra: { advanced: true, type: 'number', default: 1, min: 0, max: 3, step: 0.01, label: 'Light shafts strength', group: 'Light', hint: 'Makes the light glow stronger or weaker than the look has it. 0 turns it off.', visibleIf: (p) => p.look !== 'custom' },
+    shaftsExtra: { advanced: true, type: 'number', default: 1, min: 0, max: 3, step: 0.01, label: 'Shaft strength', group: 'Light', hint: 'Makes the light glow stronger or weaker than the look has it. 0 turns it off.', visibleIf: (p) => p.look !== 'custom' },
     lightAzimuth: { advanced: true, type: 'number', default: 160, min: -180, max: 180, step: 1, unit: 'deg', label: 'Light direction', group: 'Light', hint: 'Which way the light shines from, left to right around you. 0 is from behind the camera, 180 is from far behind the scene (so you look into it).' },
     lightElevation: { advanced: true, type: 'number', default: 22, min: -90, max: 90, step: 1, unit: 'deg', label: 'Light height', group: 'Light', hint: 'How high the light is. Low is like a sunrise.' },
     ...LIGHT_FROM_CAMERA_PARAM,

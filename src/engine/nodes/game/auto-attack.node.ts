@@ -41,8 +41,8 @@ export default defineNode({
       default: 'blades',
       label: 'Weapon style',
       options: [
-        { value: 'blades', label: 'Spinning blades around you' },
-        { value: 'shots', label: 'Shots at the nearest enemies' },
+        { value: 'blades', label: 'Spinning blades' },
+        { value: 'shots', label: 'Shots at enemies' },
         { value: 'pulse', label: 'Pulse ring' },
       ],
     },

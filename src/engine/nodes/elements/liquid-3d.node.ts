@@ -91,8 +91,8 @@ export default defineNode({
       ],
     },
     amount: { type: 'number', default: 1, min: 0.2, max: 3, step: 0.01, label: 'Amount', hint: 'How much liquid there is. 1 fills the default box about a quarter full. The same number of particles is spread over more or less liquid, so it stays smooth.' },
-    pourX: { type: 'number', default: 0, min: -10, max: 10, step: 0.01, scrubSpan: 4, label: 'Pour X', group: 'Pour', hint: 'Where the stream or blob is: left and right. 0 is the middle of the box.', visibleIf: isBlobOrPour },
-    pourZ: { type: 'number', default: 0, min: -10, max: 10, step: 0.01, scrubSpan: 4, label: 'Pour Z', group: 'Pour', hint: 'Where the stream or blob is: toward or away from the camera (away is positive).', visibleIf: isBlobOrPour },
+    pourX: { advanced: true, type: 'number', default: 0, min: -10, max: 10, step: 0.01, scrubSpan: 4, label: 'Pour X', group: 'Pour', hint: 'Where the stream or blob is: left and right. 0 is the middle of the box.', visibleIf: isBlobOrPour },
+    pourZ: { advanced: true, type: 'number', default: 0, min: -10, max: 10, step: 0.01, scrubSpan: 4, label: 'Pour Z', group: 'Pour', hint: 'Where the stream or blob is: toward or away from the camera (away is positive).', visibleIf: isBlobOrPour },
     pourHeight: { advanced: true, type: 'number', default: 2, min: 0.3, max: 10, softMax: 5, step: 0.01, scrubSpan: 4, label: 'Height', group: 'Pour', hint: 'How high above the floor the stream starts, or the blob hangs.', visibleIf: isBlobOrPour },
     container: {
       type: 'enum',
@@ -135,8 +135,8 @@ export default defineNode({
       group: 'Quality',
       hint: 'Where the liquid is worked out. The graphics card is much faster and is needed for Very high and Ultra. If the graphics card cannot do it, the processor is used automatically, which is slower and uses at most about 8,000 particles. The picture looks the same either way.',
       options: [
-        { value: 'gpu', label: 'Graphics card (fast)' },
-        { value: 'cpu', label: 'Processor (slower, works everywhere)' },
+        { value: 'gpu', label: 'Graphics card' },
+        { value: 'cpu', label: 'Processor' },
       ],
     },
     color: { type: 'color', default: [0.3, 0.7, 0.92, 1], label: 'Color', group: 'Custom look', hint: 'The color of the liquid.', visibleIf: isCustom },
