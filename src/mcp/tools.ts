@@ -176,6 +176,7 @@ export const SOCKET_WORDS: Record<SocketType, string> = {
   terrain: 'a landscape height map',
   track: 'a closed race road (its center line and width)',
   ragdoll: 'when a 3D character goes limp and how hard it is knocked',
+  path: 'a curve or route through space (drawn on the picture or a 3D path) that things can follow',
   blocks: 'a 2D block world you can dig and build in',
   crowd: 'a crowd of moving things, such as enemies (their places and health)',
   sky: 'a sky and its light',

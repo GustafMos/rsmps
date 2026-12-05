@@ -64,3 +64,31 @@ it('every motion loops exactly and moves', async () => {
   // no motion = static at any time
   close((await cam({ motion: 'none' }, 0)).position, (await cam({ motion: 'none' }, 1.3)).position);
 });
+
+const motion = (pos: [number, number, number]) => ({ kind: 'motion', pos, rot: [0, 0, 0] });
+async function camLook(params: Record<string, unknown>, pos: [number, number, number]) {
+  const t = await H();
+  return (await t.run('camera', params, { lookAt: motion(pos) as never }, { seconds: 0, project })).camera as CameraValue;
+}
+
+it('Look at wired: the target is the object and an orbit camera follows it, keeping its distance and angle', async () => {
+  const base = await cam({ rig: 'orbit', distance: 5, azimuth: 30, elevation: 10 });
+  const c = await camLook({ rig: 'orbit', distance: 5, azimuth: 30, elevation: 10 }, [2, 1, -3]);
+  expect(c.target).toEqual([2, 1, -3]);
+  close(c.position, [base.position[0] + 2, base.position[1] + 1, base.position[2] - 3]);
+  for (const rig of ['front', 'side', 'top', 'threeQuarter']) expect((await camLook({ rig }, [1, 2, 3])).target).toEqual([1, 2, 3]);
+});
+
+it('Look at wired, free rig: keeps its Position and turns; "Move with it" keeps the offset', async () => {
+  const still = await camLook({ rig: 'free', posX: 1, posY: 2, posZ: -3 }, [5, 0, 0]);
+  expect(still.position).toEqual([1, 2, -3]);
+  expect(still.target).toEqual([5, 0, 0]);
+  const follow = await camLook({ rig: 'free', posX: 1, posY: 2, posZ: -3, follow: true }, [5, 0, 0]);
+  close(follow.position, [6, 2, -3]);
+});
+
+it('nothing wired: unchanged', async () => {
+  const c = await cam({ rig: 'free', targetX: 1, follow: true });
+  expect(c.target).toEqual([1, 0, 0]);
+  expect(c.position).toEqual([0, 1, -4.5]);
+});

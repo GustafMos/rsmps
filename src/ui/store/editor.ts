@@ -10,6 +10,7 @@ import { putInScene } from '../../engine/lib/scene-setup';
 import { plantTrees } from '../../engine/lib/environment/plant-setup';
 import { colorLand } from '../../engine/lib/terrain-land-colors-setup';
 import { addCape } from '../../engine/lib/cape-setup';
+import { moveAlongPath, pointCameraAt, addFromPath, type PathUse } from '../../engine/lib/path-setup';
 import { makeRagdoll } from '../../engine/lib/ragdoll/setup';
 import { addAnimation } from '../../engine/lib/anim-setup';
 import { onePixelSizeFor, setPixelSizeSource } from '../../engine/lib/art-pixel';
@@ -1609,6 +1610,76 @@ export class Editor {
     this.setViewed(this.fullId(m.capeId));
     this.toast(m.created ? 'Added a cape and wired the character into it. Press play to watch it move; wire a picture into Cape picture to print it.' : 'This character already has a cape.', 'ok');
     return m.capeId;
+  }
+
+  /**
+   * "Move along a path" on a 3D Object or 3D Character, ONE undo step: a 3D Path (circle) and a Follow Path are added and wired into the
+   * object's Motion input, and the Follow Path is selected. Returns its id (null on an error, which is a toast).
+   */
+  moveAlongPath(id: string): string | null {
+    let made: { followId: string; created: boolean } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = moveAlongPath(g, this.registry, id);
+        made = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    const m = made as { followId: string; created: boolean };
+    this.patch({ selection: [m.followId], selectedFrame: null });
+    this.toast(m.created ? 'Added a 3D Path and Follow Path. Press play: the object rides the path. Pick another shape on the 3D Path.' : 'This object already follows a path.', 'ok');
+    return m.followId;
+  }
+
+  /**
+   * "Point the camera at this" on a 3D Object, ONE undo step: wires the object's Motion source into the Look at of its camera (adding a 3D Camera
+   * when it has none), or, when nothing moves the object, sets the camera's look-at numbers to where it is. Returns the camera's id (null on an error).
+   */
+  pointCameraAt(id: string): string | null {
+    let made: { cameraId: string; created: boolean; moving: boolean } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = pointCameraAt(g, this.registry, id);
+        made = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    const m = made as { cameraId: string; created: boolean; moving: boolean };
+    this.patch({ selection: [m.cameraId], selectedFrame: null });
+    this.toast(!m.created ? 'The camera already looks at this.' : m.moving ? 'The camera now follows this object. Press play to watch it.' : "It doesn't move, so the camera just points at where it is now.", 'ok');
+    return m.cameraId;
+  }
+
+  /**
+   * "Use this path" on a Draw Path, ONE undo step: adds a Polygon Mask ('mask'), a Text On Path ('text') or a 3D Path lifting it plus a Tube Along Path
+   * ('tube') and wires the drawn path into it. The new node is selected. Returns its id (null on an error, which is a toast).
+   */
+  addFromPath(id: string, use: PathUse): string | null {
+    let made: { nodeId: string; created: boolean } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = addFromPath(g, this.registry, id, use);
+        made = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    const m = made as { nodeId: string; created: boolean };
+    this.patch({ selection: [m.nodeId], selectedFrame: null });
+    const words = { mask: 'Added a Polygon Mask wired to your path. Wire its Mask output into a node that takes a mask.', text: 'Added Text On Path. Wire its Image output over your picture, then type your words.', tube: 'Added a 3D Path and a Tube Along Path. The tube shows as a picture; wire a number into How much to draw it on.' }[use];
+    this.toast(m.created ? words : 'That is already set up: selected it.', 'ok');
+    return m.nodeId;
   }
 
   /**
