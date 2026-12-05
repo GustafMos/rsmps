@@ -6,7 +6,7 @@
 import { fallingShapesScene } from './templates-physics';
 import { DEFAULT_PROJECT, type Edge, type GraphDoc, type NodeInstance, type ProjectSettings } from '../engine/types';
 
-export const TEMPLATE_GROUPS = ['Pixel art', 'Video art', '3D', 'Paper & scan', 'Audio-reactive', 'Color', 'Film', 'Captions'] as const;
+export const TEMPLATE_GROUPS = ['Pixel art', 'Video art', '3D', 'Paper & scan', 'Audio-reactive', 'Color', 'Film', 'Captions', 'Games'] as const;
 export type TemplateGroup = (typeof TEMPLATE_GROUPS)[number];
 
 export type TemplateNeeds = 'clip' | 'image' | 'sound' | 'photos' | 'camera';
@@ -24,6 +24,8 @@ export interface Template {
   group: TemplateGroup;
   description: string;
   needs?: TemplateNeeds;
+  /** 'game': opens as a game tab (with a Play button) instead of an ordinary project tab. */
+  kind?: 'game';
   /** Node ids the template needs to exist in the registry (a missing one hides the template instead of breaking it). */
   requires: string[];
   graph: GraphDoc;
@@ -78,14 +80,22 @@ export function starterGameGraph(name = 'My racing game'): GraphDoc {
     name,
     [
       { id: 'ctl', type: 'game-controller', label: 'Controller' },
-      { id: 'drive', type: 'drive', label: 'Drive', params: { advOut: true, height: -0.5, topSpeed: 9, acceleration: 8, grip: 0.7, startZ: -14 } },
+      { id: 'drive', type: 'drive', label: 'Drive', params: { advOut: true, height: -0.5, topSpeed: 12, acceleration: 10, grip: 0.7 } },
       { id: 'cam', type: 'camera', label: 'Chase camera', params: { rig: 'orbit', elevation: 32, distance: 6, fov: 55, lightOn: true } },
       { id: 'car', type: 'object-3d', label: 'Car', params: { shape: 'cube', objectScale: 0.5, baseColor: [1, 0.15, 0.55, 1], bevel: 0.2, specular: 0.8 } },
-      { id: 'tex', type: 'pattern', label: 'Floor pattern', params: { kind: 'checker', cellSize: 80, colorA: [0.25, 0.05, 0.55, 1], colorB: [0.1, 0.95, 0.85, 1] } },
-      { id: 'floor', type: 'object-3d', label: 'Floor', params: { shape: 'plane', objectScale: 20, posY: -1, rotX: 0, rotY: 0, rotZ: 0 } },
+      { id: 'tex', type: 'pattern', label: 'Floor pattern', params: { kind: 'checker', cellSize: 11, colorA: [0.25, 0.05, 0.55, 1], colorB: [0.1, 0.95, 0.85, 1] } },
+      { id: 'road', type: 'race-track', label: 'Race track', params: { shape: 'oval', size: 18 } },
+      { id: 'roadView', type: 'track-view', label: 'Draw track' },
+      { id: 'laps', type: 'lap-counter', label: 'Lap counter', params: { laps: 3 } },
+      { id: 'gems', type: 'pickups', label: 'Things to collect', params: { count: 14, shape: 'gem' } },
+      { id: 'score', type: 'score-text', label: 'Score', params: { b: 3, fontSize: 56 } },
+      { id: 'floor', type: 'object-3d', label: 'Floor', params: { shape: 'plane', objectScale: 150, posY: -1, rotX: 0, rotY: 0, rotZ: 0 } },
       { id: 'sky', type: 'gradient', label: 'Sky', params: { angle: 90 } },
       { id: 'ground', type: 'merge', label: 'Sky and floor' },
+      { id: 'withRoad', type: 'merge', label: 'Add the road' },
+      { id: 'withGems', type: 'merge', label: 'Add the pickups' },
       { id: 'scene', type: 'merge', label: 'Add the car' },
+      { id: 'hud', type: 'merge', label: 'Add the score' },
       OUT,
     ],
     [
@@ -99,9 +109,99 @@ export function starterGameGraph(name = 'My racing game'): GraphDoc {
       'tex>floor.baseColor',
       'sky>ground.background',
       'floor>ground.foreground',
-      'ground>scene.background',
+      'road.track>roadView.track',
+      'cam.camera>roadView.camera',
+      'road.track>drive.track',
+      'road.track>laps.track',
+      'drive.motion>laps.motion',
+      'ground>withRoad.background',
+      'roadView>withRoad.foreground',
+      'road.track>gems.track',
+      'drive.motion>gems.motion',
+      'cam.camera>gems.camera',
+      'withRoad>withGems.background',
+      'gems.image>withGems.foreground',
+      'withGems>scene.background',
       'car>scene.foreground',
-      'scene>out',
+      'laps.lap>score.a',
+      'gems.collected>score.c',
+      'scene>hud.background',
+      'score>hud.foreground',
+      'hud>out',
+    ],
+    { width: 1280, height: 720, fps: 60, duration: 10, loop: false },
+  );
+}
+
+/**
+ * "Trippy Kart": the starter game, turned up. A twisty road with wild colors, 16 rainbow gems that glow, a sky whose colors flow by
+ * themselves, a little color split at the edges, and a "Finished!" message that fades in (its opacity is wired to the Lap Counter's Finished).
+ * Everything is a visible wire, like the starter.
+ */
+export function trippyKartGraph(): GraphDoc {
+  return build(
+    'Trippy Kart',
+    [
+      { id: 'ctl', type: 'game-controller', label: 'Controller' },
+      { id: 'drive', type: 'drive', label: 'Drive', params: { advOut: true, height: -0.5, topSpeed: 13, acceleration: 11, grip: 0.65 } },
+      { id: 'cam', type: 'camera', label: 'Chase camera', params: { rig: 'orbit', elevation: 30, distance: 6.5, fov: 60, lightOn: true } },
+      { id: 'car', type: 'object-3d', label: 'Car', params: { shape: 'cube', objectScale: 0.5, baseColor: [1, 0.9, 0.1, 1], bevel: 0.25, specular: 1 } },
+      { id: 'tex', type: 'pattern', label: 'Floor pattern', params: { kind: 'checker', cellSize: 12, colorA: [0.12, 0.02, 0.35, 1], colorB: [0.02, 0.35, 0.45, 1] } },
+      { id: 'road', type: 'race-track', label: 'Race track', params: { shape: 'twisty', seed: 7, size: 20, roadWidth: 3.8, road: [0.06, 0.02, 0.2, 1], curbA: [1, 0.1, 0.75, 1], curbB: [0.55, 1, 0.1, 1], lineColor: [0.4, 0.95, 1, 1] } },
+      { id: 'roadView', type: 'track-view', label: 'Draw track' },
+      { id: 'laps', type: 'lap-counter', label: 'Lap counter', params: { laps: 3 } },
+      { id: 'gems', type: 'pickups', label: 'Rainbow gems', params: { count: 16, shape: 'gem', size: 1.6, comesBack: 6 } },
+      { id: 'gemGlow', type: 'glow', label: 'Gem glow', params: { from: 'shape', size: 22, strength: 2.2 } },
+      { id: 'score', type: 'score-text', label: 'Score', params: { text: 'Lap {a} / {b}   Gems {c}', b: 3, fontSize: 56, color: [1, 1, 1, 1] } },
+      { id: 'done', type: 'score-text', label: 'Finished message', params: { text: 'Finished!', fontSize: 150, position: 'top-center', color: [1, 0.95, 0.3, 1] } },
+      { id: 'floor', type: 'object-3d', label: 'Floor', params: { shape: 'plane', objectScale: 150, posY: -1, rotX: 0, rotY: 0, rotZ: 0 } },
+      { id: 'sky', type: 'gradient', label: 'Sky', params: { angle: 90, colors: [[0.05, 0.0, 0.3], [0.9, 0.1, 0.7], [1, 0.75, 0.2]] } },
+      { id: 'skyFlow', type: 'color-cycle', label: 'Flowing sky colors', params: { look: 'rainbow', source: 'brightness', bands: 2, speed: 2, hard: false } },
+      { id: 'ground', type: 'merge', label: 'Sky and floor' },
+      { id: 'withRoad', type: 'merge', label: 'Add the road' },
+      { id: 'withGems', type: 'merge', label: 'Add the gems' },
+      { id: 'scene', type: 'merge', label: 'Add the car' },
+      { id: 'fringe', type: 'chromatic-aberration', label: 'Color split', params: { amount: 5, radial: true } },
+      { id: 'hud', type: 'merge', label: 'Add the score' },
+      { id: 'hud2', type: 'merge', label: 'Show Finished when done', params: { opacity: 0 } },
+      OUT,
+    ],
+    [
+      'ctl.steer>drive.steer',
+      'ctl.gas>drive.gas',
+      'drive.motion>car.xform@motion',
+      'drive.position>cam.target@xyz',
+      'drive.chase>cam.azimuth',
+      'cam.camera>car.camera',
+      'cam.camera>floor.camera',
+      'tex>floor.baseColor',
+      'sky>skyFlow',
+      'skyFlow>ground.background',
+      'floor>ground.foreground',
+      'road.track>roadView.track',
+      'cam.camera>roadView.camera',
+      'road.track>drive.track',
+      'road.track>laps.track',
+      'drive.motion>laps.motion',
+      'ground>withRoad.background',
+      'roadView>withRoad.foreground',
+      'road.track>gems.track',
+      'drive.motion>gems.motion',
+      'cam.camera>gems.camera',
+      'gems.image>gemGlow',
+      'withRoad>withGems.background',
+      'gemGlow>withGems.foreground',
+      'withGems>scene.background',
+      'car>scene.foreground',
+      'scene>fringe',
+      'laps.lap>score.a',
+      'gems.collected>score.c',
+      'fringe>hud.background',
+      'score>hud.foreground',
+      'hud>hud2.background',
+      'done>hud2.foreground',
+      'laps.finished>hud2.opacity',
+      'hud2>out',
     ],
     { width: 1280, height: 720, fps: 60, duration: 10, loop: false },
   );
@@ -728,6 +828,15 @@ export const TEMPLATES: Template[] = [
       { width: 720, height: 1280 },
     ),
   }),
+  {
+    id: 'trippy-kart',
+    title: 'Trippy Kart',
+    group: 'Games',
+    kind: 'game',
+    description: 'A neon kart race: drive the twisty road, grab the rainbow gems and finish 3 laps.',
+    requires: ['game-controller', 'drive', 'race-track', 'track-view', 'lap-counter', 'pickups', 'score-text', 'color-cycle', 'glow', 'chromatic-aberration'],
+    graph: trippyKartGraph(),
+  },
 ];
 
 export const templateGroups = (list: readonly Template[] = TEMPLATES): { group: TemplateGroup; items: Template[] }[] =>
