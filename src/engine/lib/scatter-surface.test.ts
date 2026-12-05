@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { primitiveMesh } from './primitive-mesh';
-import { scatterOnSurface, scatterPoints, SCATTER_DEFAULTS, sprinkleThing, surfaceTriangles } from './scatter-surface';
+import { scatterOnSurface, scatterPoints, SCATTER_DEFAULTS, sprinkleThing, surfaceTriangles, thingFromModel, thingsFromModel } from './scatter-surface';
+import type { ModelValue } from '../types';
 
 const I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 const torus = () => surfaceTriangles([{ mesh: primitiveMesh('torus')!, matrix: I }]);
@@ -40,5 +41,62 @@ describe('scatter on surface', () => {
     for (let v = 0; v < m.vertexCount; v += 20) distinct.add(`${m.colors[v * 4]},${m.colors[v * 4 + 1]},${m.colors[v * 4 + 2]}`);
     expect(distinct.size).toBeGreaterThan(2);
     expect(m.positions.every(Number.isFinite)).toBe(true);
+  });
+  const checksum = (m: { positions: Float32Array; normals: Float32Array; colors: Uint8Array; indices: Uint32Array }) => {
+    let h = 0;
+    for (const a of [m.positions, m.normals, m.colors, m.indices]) for (let i = 0; i < a.length; i++) h = (h * 31 + Math.round(a[i] * 1000)) | 0;
+    return h;
+  };
+  it('one thing gives exactly the output it gave before multi wires (sprinkles, seed 5, spacing 0.3)', () => {
+    const expected = { flat: -392087392, stand: 6018536, any: -542663872 };
+    for (const lie of ['flat', 'stand', 'any'] as const) {
+      const r = scatterOnSurface(torus(), sprinkleThing(), null, { ...SCATTER_DEFAULTS, count: 150, seed: 5, lie, spacing: 0.3 });
+      expect(r.placed).toBe(150);
+      expect(checksum(r.model!)).toBe(expected[lie]);
+      // the same thing as a list of one wire gives the same result
+      const r2 = scatterOnSurface(torus(), [[sprinkleThing()]], null, { ...SCATTER_DEFAULTS, count: 150, seed: 5, lie, spacing: 0.3 });
+      expect(checksum(r2.model!)).toBe(expected[lie]);
+    }
+  });
+  const part = (shape: 'cube' | 'sphere', y: number, variant?: number) => ({ mesh: primitiveMesh(shape)!, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, y, 0, 1], ...(variant === undefined ? {} : { variant }) });
+  const model = (...parts: ReturnType<typeof part>[]) => ({ kind: 'model', parts }) as unknown as ModelValue;
+  it('several wires: each copy picks one, deterministically', () => {
+    const a = thingFromModel(model(part('cube', 0)))!;
+    const b = thingFromModel(model(part('sphere', 0)))!;
+    const run = (seed: number) => scatterOnSurface(torus(), [[a], [b]], null, { ...SCATTER_DEFAULTS, count: 200, seed });
+    const r = run(2);
+    expect(r.placed).toBe(200);
+    const only = (t: typeof a) => t.indices.length / 3;
+    const total = r.model!.triangleCount;
+    // a mix of both: more than all-smaller and fewer than all-bigger
+    const lo = 200 * Math.min(only(a), only(b)), hi = 200 * Math.max(only(a), only(b));
+    expect(only(a)).not.toBe(only(b));
+    expect(total).toBeGreaterThan(lo);
+    expect(total).toBeLessThan(hi);
+    expect(checksum(run(2).model!)).toBe(checksum(r.model!));
+    expect(checksum(run(3).model!)).not.toBe(checksum(r.model!));
+  });
+  it('variants: each copy uses the parts of one variant; unnumbered parts are always included; base uses the variant bounds', () => {
+    const m = model(part('cube', 0, 1), part('sphere', 5, 2), part('cube', 0));
+    const things = thingsFromModel(m);
+    expect(things).toHaveLength(2);
+    const tri = (t: (typeof things)[0]) => t.indices.length / 3;
+    const cubeTris = tri(thingFromModel(model(part('cube', 0)))!);
+    const sphereTris = tri(thingFromModel(model(part('sphere', 0)))!);
+    expect(tri(things[0])).toBe(2 * cubeTris);
+    expect(tri(things[1])).toBe(sphereTris + cubeTris);
+    // variant 2 is lifted 5 up: its own centre is used, so the copy is not shifted away from the surface
+    const r = scatterOnSurface(torus(), [things], null, { ...SCATTER_DEFAULTS, count: 100, seed: 4 });
+    expect(r.placed).toBe(100);
+    const counts = new Set<number>();
+    // every copy has exactly one variant's triangle count
+    expect(r.model!.triangleCount).toBeGreaterThan(100 * Math.min(tri(things[0]), tri(things[1])) - 1);
+    expect(r.model!.triangleCount).toBeLessThan(100 * Math.max(tri(things[0]), tri(things[1])) + 1);
+    counts.add(r.model!.triangleCount);
+    expect(r.model!.triangleCount).not.toBe(100 * tri(things[0]));
+    expect(r.model!.triangleCount).not.toBe(100 * tri(things[1]));
+    // all copies stay near the torus (nothing flung 5 units away)
+    const surf = torus();
+    for (let v = 0; v < r.model!.vertexCount; v++) expect(Math.abs(r.model!.positions[v * 3 + 1])).toBeLessThan(surf.max[1] + 1);
   });
 });

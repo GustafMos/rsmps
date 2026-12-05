@@ -1,7 +1,7 @@
 import { defineNode } from '../../define';
 import { renderModelParts } from '../../lib/model-render';
 import { modelValue } from '../../lib/model-value';
-import { MAX_SCATTER_COPIES, scatterOnSurface, sprinkleThing, surfaceTriangles, thingFromModel, type Lie, type ScatterParams, type SurfaceTris, type Thing } from '../../lib/scatter-surface';
+import { MAX_SCATTER_COPIES, scatterOnSurface, sprinkleThing, surfaceTriangles, thingsFromModel, type Lie, type ScatterParams, type SurfaceTris, type Thing } from '../../lib/scatter-surface';
 import type { ModelPart, ModelValue, PaletteValue } from '../../types';
 
 /**
@@ -10,7 +10,7 @@ import type { ModelPart, ModelValue, PaletteValue } from '../../types';
  * the surface) and a picture of the surface plus the copies. Results are cached by (surface, thing, palette, settings).
  */
 interface Cached {
-  thing: ModelValue | null;
+  thing: readonly ModelValue[];
   palette: PaletteValue | null;
   key: string;
   part: ModelPart | null;
@@ -19,21 +19,22 @@ interface Cached {
 }
 const cache = new WeakMap<ModelValue, Cached>();
 const tris = new WeakMap<ModelValue, SurfaceTris>();
-const things = new WeakMap<ModelValue, Thing | null>();
+const things = new WeakMap<ModelValue, Thing[]>();
 let sprinkle: Thing | null = null;
 
 const SIM = { lightAzimuth: -35, lightElevation: 40, ambient: 0.35, specular: 0.35, gloss: 32, cel: false, celSteps: 3, cameraType: 'perspective', fov: 30, x: 0.5, y: 0.5, scale: 0.8 };
 
-function build(surface: ModelValue, thingIn: ModelValue | null, palette: PaletteValue | null, sp: ScatterParams): Cached {
+function build(surface: ModelValue, thingIn: readonly ModelValue[], palette: PaletteValue | null, sp: ScatterParams): Cached {
   const key = JSON.stringify(sp);
   const hit = cache.get(surface);
-  if (hit && hit.key === key && hit.thing === thingIn && hit.palette === palette) return hit;
+  if (hit && hit.key === key && hit.thing.length === thingIn.length && hit.thing.every((m, i) => m === thingIn[i]) && hit.palette === palette) return hit;
   let st = tris.get(surface);
   if (!st) tris.set(surface, (st = surfaceTriangles(surface.parts)));
-  let thing: Thing | null;
-  if (thingIn) {
-    if (!things.has(thingIn)) things.set(thingIn, thingFromModel(thingIn));
-    thing = things.get(thingIn) ?? null;
+  let thing: Thing | Thing[][] | null;
+  if (thingIn.length) {
+    for (const m of thingIn) if (!things.has(m)) things.set(m, thingsFromModel(m));
+    const wires = thingIn.map((m) => things.get(m) ?? []).filter((w) => w.length);
+    thing = wires.length ? wires : null;
   } else thing = sprinkle ??= sprinkleThing();
   let out: Cached = { thing: thingIn, palette, key, part: null, placed: 0, note: '' };
   if (thing && st.count > 0) {
@@ -56,13 +57,14 @@ export default defineNode({
   id: 'scatter-surface',
   title: 'Scatter on Surface',
   category: 'generate',
-  description: 'Puts many copies of a small 3D object onto the surface of a 3D model: sprinkles on icing, pebbles on a rock, flowers on a hill. Without your own object it scatters tiny colorful sprinkles.',
+  description: 'Puts many copies of a small 3D object onto the surface of a 3D model: sprinkles on icing, pebbles on a rock, flowers on a hill. Wire several objects to mix them, or a Tree with Variants for different trees. Without your own object it scatters tiny colorful sprinkles.',
   keywords: ['scatter', 'sprinkles', 'surface', 'instances', 'distribute', 'populate', 'copies', 'grass', 'pebbles', 'donut'],
   guide: {
     does: 'Covers the surface of a 3D model with many small copies of a thing, like sprinkles on a donut.',
     steps: [
       'Wire the 3D Model output of your model (for example a 3D Object) into Surface.',
-      'Optional: wire your own small 3D object into Thing to scatter. Without one you get colorful sprinkles. Wire a Palette into Colors to pick the colors.',
+      'Optional: wire your own small 3D object into Things to scatter. Without one you get colorful sprinkles. Wire a Palette into Colors to pick the colors.',
+      'Wire several things to mix them (for example trees and rocks): each copy picks one at random. A Tree with Variants gives a different tree on each copy.',
       'Wire this node\'s 3D Model output into the same 3D Scene as the surface, so both are drawn together.',
       'Change How many, Size, Lie flat / Stand up, and Only on top (1 = only the upward facing parts). Seed gives a different random layout.',
     ],
@@ -71,7 +73,7 @@ export default defineNode({
   },
   inputs: {
     surface: { type: 'model', required: true, label: 'Surface' },
-    thing: { type: 'model', label: 'Thing to scatter' },
+    thing: { type: 'model', label: 'Things to scatter', multi: true, addLabel: '+ add thing' },
     colors: { type: 'palette', label: 'Colors' },
     camera: { type: 'camera', label: 'Camera' },
   },
@@ -108,7 +110,7 @@ export default defineNode({
     const surface: ModelValue = ctx.in.surface;
     const p = ctx.params;
     const sp: ScatterParams = { count: p.count, size: p.size, sizeVariety: p.sizeVariety, lie: p.lie as Lie, onlyOnTop: p.onlyOnTop, spacing: p.spacing, seed: p.seed, sink: p.sink, turnVariety: p.turnVariety };
-    const r = build(surface, ctx.in.thing ?? null, ctx.in.colors ?? null, sp);
+    const r = build(surface, (ctx.in.thing ?? []).filter((m) => m && m.kind === 'model'), ctx.in.colors ?? null, sp);
     const model = modelValue(r.part ? [r.part] : []);
     const image = ctx.wants('image')
       ? await renderModelParts(ctx, SIM, ctx.canvas, ctx.in.camera ?? null, [...surface.parts, ...model.parts])

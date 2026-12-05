@@ -582,6 +582,23 @@ export class Library implements MediaLibrary {
     for (const a of [...this.infos.values()]) if ((a as LibraryAsset).owner === owner) await this.remove(a.id);
   }
 
+  /** A stored asset exactly as it is held (info, file, and the stills of an image sequence), for packing a project's media. Null when unknown. */
+  assetRecord(assetId: string): { info: AssetInfo; blob: Blob; frames?: Blob[] } | null {
+    const info = this.infos.get(assetId);
+    const blob = this.blobs.get(assetId);
+    if (!info || !blob) return null;
+    const frames = this.sequences.get(assetId);
+    return { info, blob, ...(frames?.length ? { frames } : {}) };
+  }
+
+  /** Put an asset in under the id it already has, without saving it (the exported web game loads its media this way). */
+  loadKnown(info: AssetInfo, blob: Blob, frames?: Blob[]): void {
+    this.infos.set(info.id, info);
+    this.blobs.set(info.id, blob);
+    if (frames?.length) this.sequences.set(info.id, frames);
+    this.notify();
+  }
+
   async restore(): Promise<void> {
     let records: AssetRecord[] = [];
     try {

@@ -39,7 +39,7 @@ export default defineNode({
     size: { type: 'image', label: 'Size from' },
   },
   outputs: { image: { type: 'image', label: 'Image' }, model: { type: 'model', label: '3D Model' } },
-  optionalOutputs: ['model'],
+  optionalOutputs: ['image', 'model'],
   defaultPins: ['kind', 'seed'],
   params: {
     kind: {
@@ -149,7 +149,7 @@ export default defineNode({
       const shifted = modelPart(cachedRockMesh({ ...base, seed }, color), { ...place, posX: (col - (cols - 1) / 2) * gap, posZ: (row - (rows - 1) / 2) * gap }, ctx.time);
       return { ...shifted, ...(material ? { material } : {}) };
     });
-    const image = await renderModelParts(ctx, p, size, ctx.in.camera, drawn);
+    const image = !ctx.wants('image') ? null : await renderModelParts(ctx, p, size, ctx.in.camera, drawn);
     return { image, model: ctx.wants('model') ? modelValue(parts) : null };
   },
 });

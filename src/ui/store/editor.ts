@@ -8,6 +8,7 @@ import { drawOnScope } from '../../engine/lib/scope-setup';
 import { cutWithShape, moveResult3d } from '../../engine/lib/boolean-setup';
 import { putInScene } from '../../engine/lib/scene-setup';
 import { plantTrees } from '../../engine/lib/environment/plant-setup';
+import { colorLand } from '../../engine/lib/terrain-land-colors-setup';
 import { addCape } from '../../engine/lib/cape-setup';
 import { makeRagdoll } from '../../engine/lib/ragdoll/setup';
 import { addAnimation } from '../../engine/lib/anim-setup';
@@ -93,6 +94,8 @@ import { inSdfScene, isSdfSceneNode, newSdfScene, sdfPlacementProblem, SDF_SCENE
 import { processParamsPatch } from '../../engine/process';
 import type { AnyNodeDef } from '../../engine/types';
 import { withoutRoom } from './crowdRooms';
+import { buildWebGameZip } from '../../io/web-game';
+import { download } from '../palette/formats';
 
 /** A port name from the socket it was made from. */
 function portName(def: AnyNodeDef | undefined, port: string, dir: 'in' | 'out'): string {
@@ -1588,6 +1591,26 @@ export class Editor {
     return m.scatterId;
   }
 
+  /** "Color the land" on a Terrain 3D, ONE undo step: a Land Colors fed by the same terrain is wired into Colors from above. Returns its id (null on an error, which is a toast). */
+  colorLand(id: string): string | null {
+    let made: { colorsId: string; created: boolean } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = colorLand(g, this.registry, id);
+        made = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    const m = made as { colorsId: string; created: boolean };
+    this.patch({ selection: [m.colorsId], selectedFrame: null });
+    this.toast(m.created ? 'Colored the land. Pick a Look on Land Colors, or move the Snow line.' : 'This land already has Land Colors.', 'ok');
+    return m.colorsId;
+  }
+
   /**
    * "Add a cape" on a 3D Character, ONE undo step: a Cape is added and wired to the character's 3D Model (a 3D Scene that the character feeds gets
    * the caped character instead), and the Cape is selected and viewed. Returns the Cape's id (null on an error, which is a toast).
@@ -2511,6 +2534,25 @@ export class Editor {
   async reorderTabs(ids: string[]): Promise<void> {
     this.patch({ projects: ids.map((i) => this.state.projects.find((p) => p.id === i)!).filter(Boolean) });
     await this.io.projects.reorderOpen(ids);
+  }
+
+  /** Export the open game as a playable web game (.zip with an index.html). Resolves to a plain-words problem, or null when the file was handed to the browser. */
+  async exportWebGame(): Promise<string | null> {
+    if (!isGameTab(this.state)) return 'Open a game to export it as a web game.';
+    const g = this.state.graph;
+    const title = g.name || 'My game';
+    try {
+      const { zip, missing } = await buildWebGameZip(g, this.registry, this.io.library, title, document.baseURI);
+      const file = `${title.trim().replace(/[^\w\- ]+/g, '').replace(/\s+/g, '-').toLowerCase() || 'game'}-web.zip`;
+      download(file, zip, 'application/zip');
+      const mb = (zip.size / 1048576).toFixed(1);
+      this.toast(missing.length ? `Web game saved (${mb} MB), but ${missing.length} picture or sound file${missing.length === 1 ? ' was' : 's were'} missing from Media and left out.` : `Web game saved (${mb} MB). Upload it to itch.io as an HTML5 game, or unzip it onto any web server.`, missing.length ? 'info' : 'ok');
+      return null;
+    } catch (err) {
+      const m = err instanceof Error ? err.message : String(err);
+      this.toast(m, 'error');
+      return m;
+    }
   }
 
   /** Write the active project to a file; the tab's dirty dot clears when that succeeds. */

@@ -52,6 +52,7 @@ import { CutPanel, MoveResultPanel } from './CutPanel';
 import { canCutWithShape, canMoveResult } from '../../engine/lib/boolean-setup';
 import { canPutInScene, sceneOf } from '../../engine/lib/scene-setup';
 import { canPlantTrees, scatterOf } from '../../engine/lib/environment/plant-setup';
+import { landColorsOf } from '../../engine/lib/terrain-land-colors-setup';
 import { canAddCape, capeOf } from '../../engine/lib/cape-setup';
 import { PhysicsPanel } from './PhysicsPanel';
 import { RagdollPanel } from './RagdollPanel';
@@ -332,6 +333,15 @@ function NodePanel({ id }: { id: string }) {
             {scatterOf(ed.level, id) ? 'Show its trees' : 'Plant trees'}
           </button>
           <p className="rs-insp__hint">Grows a forest on this land. Adds a Tree and a Scatter on Terrain and wires them into 3D Models. Change Amount or Seed on the Scatter.</p>
+        </div>
+      )}
+      {canPlantTrees(node) && !!ed.registry.get('land-colors') && (
+        <div className="rs-insp__sec" data-land-colors-panel>
+          <div className="rs-caps">Colors</div>
+          <button className="rs-btn" data-color-land onClick={() => { if (ed.colorLand(id)) frameGraph(app); }}>
+            {landColorsOf(ed.level, id) ? 'Show its colors' : 'Color the land'}
+          </button>
+          <p className="rs-insp__hint">Paints sand, grass, forest, rock and snow by height and steepness. Adds Land Colors and wires it into Colors from above.</p>
         </div>
       )}
       {canPutInScene(node) && !!ed.registry.get('scene-3d') && (
