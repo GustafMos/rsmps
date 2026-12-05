@@ -454,7 +454,8 @@ const FS_MATERIAL = /* wgsl */ `
 
 /** The Material shader with its environment replaced by the wired Sky (so shiny materials reflect it, rough ones show it blurred). */
 function skyMaterialWgsl(wgsl: string): string {
-  return wgsl.replace(/fn matEnvAt\(dir: vec3f\) -> vec3f \{[\s\S]*?\n\}/, '').replaceAll('matEnvAt(', 'skyEnvM(rough, ');
+  // the soft light of the sky replaces the flat ambient of lambert, plastic / metal and toon
+  return wgsl.replace(/fn matEnvAt\(dir: vec3f\) -> vec3f \{[\s\S]*?\n\}/, '').replaceAll('amb * ao * vec3f(1.0)', 'ao * skyToDisplay(skyLight(n))').replaceAll('matEnvAt(', 'skyEnvM(rough, ');
 }
 
 interface MaterialPipes {

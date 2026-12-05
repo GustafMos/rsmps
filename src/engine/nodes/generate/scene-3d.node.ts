@@ -10,7 +10,7 @@ import type { ModelPart } from '../../types';
  * built-in one frames all parts, so a first scene is in view without touching a setting.
  * Each part is drawn with the Material it was made with (the 3D Model wire carries it). A wired Sky lights and reflects in the models and,
  * with "Sky behind", is drawn as the background. The `depth` output is the same picture as 3D Object's depth (distance from the camera),
- * so Lens Blur gives depth of field.
+ * so Depth Convert + Lens Blur give depth of field.
  * LIMITS: wireframe and Deform of the source nodes are not carried by the wire.
  */
 export default defineNode({
@@ -25,10 +25,10 @@ export default defineNode({
       'On a 3D Object, 3D Character or 3D Modeler, press Put in a 3D Scene. It adds this node and wires the model in for you. (By hand: turn on the 3D Model output of that node and wire it into 3D Models.)',
       'Add more models with + add model, or press Put in a 3D Scene on another node. Each keeps its own place, size and turn: move it on its own node.',
       'Wire a Camera into Camera to look from somewhere else. Without one, the picture frames all the models for you. Wire a Sky into Sky to light the models from all around and give shiny ones something to reflect.',
-      'Set the light here. It lights every model in the scene the same (with a Sky it acts as an extra sun). Wire the Depth output into Lens Blur for depth of field.',
+      'Set the light here. It lights every model in the scene the same (with a Sky it acts as an extra sun). For depth of field, wire the Depth output into Depth Convert and that into the Depth input of Lens Blur.',
     ],
     needs: [{ input: 'models', hint: 'Wire the 3D Model output of a 3D Object, 3D Character or 3D Modeler in.' }],
-    seeAlso: ['sky', 'object-3d', 'character-3d', 'modeler-3d', 'camera', 'lens-blur'],
+    seeAlso: ['sky', 'object-3d', 'character-3d', 'modeler-3d', 'camera', 'depth-convert', 'lens-blur'],
   },
   inputs: {
     models: { type: 'model', multi: true, label: '3D Models', addLabel: '+ add model' },

@@ -25,7 +25,6 @@ export default defineNode({
       'Brightness makes the light stronger or weaker. Turn moves the sky around, so the bright part lands where you want it.',
       'For your own sky, pick Your own picture and wire any 360° picture into 360° picture.',
     ],
-    needs: [{ input: 'picture', hint: 'Only for Your own picture: wire a 360° (equirectangular) picture in.' }],
     seeAlso: ['scene-3d', 'material', 'object-3d'],
   },
   inputs: { picture: { type: 'image', label: '360° picture' } },

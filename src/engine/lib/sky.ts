@@ -152,16 +152,16 @@ export function buildSkyData(key: string, data: Float32Array, width: number, hei
 }
 
 /**
- * The built-in Studio: a dark grey room lit by three big soft white panels (a tall one above and to the front-left as the main
- * light, a smaller cool one on the right as fill, a strip behind as a rim light). Pure maths, no file.
+ * The built-in Studio: a dark grey room lit by three big soft white panels (a big one above and behind the camera on the left as the
+ * main light, a taller cool one on the right as fill, a long strip far behind the models as a rim light). Pure maths, no file.
  */
 export function studioPanorama(width = 1024, height = 512): Float32Array {
   const data = new Float32Array(width * height * 4);
   const panels = [
     // direction (will be normalised), half size across and up in radians, brightness, tint
-    { dir: [-0.45, 0.62, 0.65], hw: 0.55, hh: 0.4, power: 9, tint: [1, 0.97, 0.93] },
-    { dir: [0.85, 0.2, 0.35], hw: 0.25, hh: 0.45, power: 3.2, tint: [0.85, 0.93, 1] },
-    { dir: [0.1, 0.35, -0.95], hw: 0.7, hh: 0.14, power: 6, tint: [1, 1, 1] },
+    { dir: [-0.5, 0.62, -0.6], hw: 0.75, hh: 0.5, power: 14, tint: [1, 0.97, 0.93] },
+    { dir: [0.85, 0.2, -0.35], hw: 0.3, hh: 0.55, power: 6, tint: [0.85, 0.93, 1] },
+    { dir: [0.1, 0.62, 0.8], hw: 0.9, hh: 0.16, power: 5, tint: [1, 1, 1] },
   ].map((p) => {
     const l = Math.hypot(p.dir[0], p.dir[1], p.dir[2]);
     const f = [p.dir[0] / l, p.dir[1] / l, p.dir[2] / l];
@@ -179,7 +179,7 @@ export function studioPanorama(width = 1024, height = 512): Float32Array {
     for (let i = 0; i < width; i++) {
       const [x, y, z] = skyDirection((i + 0.5) / width, (j + 0.5) / height);
       // the room: dark grey, a touch lighter overhead and on the floor so shapes are never lost in black
-      const g = 0.035 + 0.02 * Math.max(0, y) + (y < 0 ? 0.03 * -y : 0);
+      const g = 0.07 + 0.05 * Math.max(0, y) + (y < 0 ? 0.04 * -y : 0);
       let r = g;
       let gg = g;
       let b = g * 1.05;
