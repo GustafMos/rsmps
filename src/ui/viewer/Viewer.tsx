@@ -23,6 +23,8 @@ import { AiMaskOverlay } from './AiMaskOverlay';
 import { PerfOverlay, perfStore, setPerfPanel } from './PerfOverlay';
 import { PointsOverlay } from './PointsOverlay';
 import { XformGizmo } from './XformGizmo';
+import { ModelerObjectChip, ModelerOverlay } from './ModelerOverlay';
+import { useModelerMode } from './modelerUi';
 import { KeyOp2D } from './KeyOp2D';
 import { WalkDriver } from './WalkDriver';
 import { GameDriver } from './GameDriver';
@@ -258,7 +260,7 @@ export function Viewer() {
         (ev, cancelled) => {
           box.current?.classList.remove('is-panning');
           // the pinch gestures speak through a synthetic pointer (id 90001): never a tap
-          if (cancelled || down.button !== 0 || down.id === 90001 || !sceneKey || paint || pointsNode || aiMask) return;
+          if (cancelled || down.button !== 0 || down.id === 90001 || !sceneKey || paint || pointsNode || aiMask || modelerEditRef.current) return;
           if (!isTap(ev.timeStamp - down.t, Math.hypot(ev.clientX - down.x, ev.clientY - down.y))) return;
           const [x, y] = [ev.clientX, ev.clientY];
           tapTimer.current = window.setTimeout(() => { tapTimer.current = 0; tapAt(x, y); }, 280);
@@ -298,6 +300,7 @@ export function Viewer() {
   });
   // a node of the 3D family gets move / turn / size handles on the picture (which node: see gizmoTarget.ts)
   const gizmoId = useEd((s) => gizmoTarget(s.level, s.selection, s.viewedNodeId, s.path, io.registry, s.graph));
+  const selectedOnly = useEd((s) => (s.selection.length === 1 ? s.selection[0] : null));
   const gizmoNode = useEd((s) => (gizmoId ? s.level.nodes.find((n) => n.id === gizmoId) : undefined));
   const gizmoDef = gizmoNode ? defOf(io.registry, gizmoNode) : undefined;
   // Once its picture has been seen the handles stay, even while the picture is briefly gone (a frame that failed, a slow re-render):
@@ -310,6 +313,12 @@ export function Viewer() {
   const keys2dDef = keys2d ? io.registry.get(keys2d.type) : undefined;
   const walkingId = useWalkingId();
   const showGizmo = !walkingId && !!gizmoId && !!gizmoDef && !!viewedNode && gizmoSeen.current === gizmoId;
+  // The 3D Modeler has two ways of working, never both at once: shaping (points, edges, faces) or the usual handles for the whole object
+  const modelerId = gizmoNode?.type === 'modeler-3d' && gizmoId && selectedOnly === gizmoId ? gizmoId : null;
+  const modelerMode = useModelerMode(modelerId);
+  const modelerEditRef = useRef(false);
+  const modelerEdit = showGizmo && !!modelerId && modelerMode === 'edit' && !paint && !pointsNode && !aiMask;
+  modelerEditRef.current = modelerEdit;
   const emptyMsg = !hasNodes
     ? 'The graph is empty. Add nodes with Shift+A in the graph below.'
     : !viewedNode
@@ -486,7 +495,7 @@ export function Viewer() {
         </div>
       )}
       <Loupe active={loupe > 0 || zHeld} scale={loupe === 1 ? 1 : 2} box={box} stage={stage} />
-      {showHint && !gamePlaying && (
+      {showHint && !gamePlaying && !modelerEdit && (
         <div className="rs-viewer__scaled rs-viewer__chip" role="status" data-nodrag>
           Preview is scaled down to {zoomPct}%: press <span className="rs-kbd">1</span> for actual pixels
           <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={() => { setHintOff(true); try { localStorage.setItem('rsmps.ui.zoomHint', '9'); } catch { /* ignore */ } }} title="Do not show again"><Icon name="close" size={12} /></button>
@@ -496,7 +505,9 @@ export function Viewer() {
       {pointsNode && <PointsOverlay nodeId={pointsNode.id} stage={stage} />}
       {paint && <PaintOverlay nodeId={paint.id} stage={stage} />}
       {aiMask && <AiMaskOverlay key={aiMask.id} nodeId={aiMask.id} stage={stage} />}
-      {showGizmo && gizmoId && gizmoDef && !paint && !pointsNode && !aiMask && <XformGizmo key={gizmoId} nodeId={gizmoId} def={gizmoDef} stage={stage} width={iw} height={ih} />}
+      {modelerEdit && modelerId && gizmoDef && <ModelerOverlay key={modelerId} nodeId={modelerId} def={gizmoDef} stage={stage} width={iw} height={ih} />}
+      {showGizmo && !!modelerId && modelerMode === 'object' && !paint && !pointsNode && !aiMask && <ModelerObjectChip nodeId={modelerId} />}
+      {showGizmo && gizmoId && gizmoDef && !paint && !pointsNode && !aiMask && !modelerEdit && <XformGizmo key={gizmoId} nodeId={gizmoId} def={gizmoDef} stage={stage} width={iw} height={ih} />}
       {keys2d && keys2dDef && !paint && !pointsNode && !aiMask && <KeyOp2D key={keys2d.id} nodeId={keys2d.id} def={keys2dDef} stage={stage} width={iw} height={ih} />}
       <WalkDriver />
       <GameDriver />

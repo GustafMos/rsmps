@@ -35,6 +35,8 @@ interface GpuModel {
   vertex: GPUBuffer;
   index: GPUBuffer;
   wire: GPUBuffer | null;
+  /** Number of indices in `wire` (two per line). */
+  wireCount: number;
 }
 interface CachedModel extends GpuModel {
   device: GPUDevice;
@@ -496,7 +498,7 @@ function uploadModel(gpu: NodeGpu, key: object, m: ParsedModel, wantWire: boolea
     const index = gpu.createBuffer({ label: 'model-3d indices', size: Math.max(16, iBytes), usage: GPUBufferUsage.INDEX, mappedAtCreation: true }, 'index-buffer');
     new Uint32Array(index.getMappedRange()).set(m.indices);
     index.unmap();
-    g = { vertex, index, wire: null, device, gpu, bytes: vBytes + iBytes, ...(staging ? { staging } : {}) };
+    g = { vertex, index, wire: null, wireCount: 0, device, gpu, bytes: vBytes + iBytes, ...(staging ? { staging } : {}) };
     gpuData.set(key, g);
     trimModels(key);
   }
@@ -504,15 +506,19 @@ function uploadModel(gpu: NodeGpu, key: object, m: ParsedModel, wantWire: boolea
     if (m.triangleCount > MAX_WIRE_TRIANGLES) {
       throw new Error(`Wireframe is limited to ${MAX_WIRE_TRIANGLES.toLocaleString('en-US')} triangles; this model has ${m.triangleCount.toLocaleString('en-US')}. Turn Wireframe off.`);
     }
-    const edges = new Uint32Array(m.indices.length * 2);
-    for (let t = 0; t < m.indices.length; t += 3) {
-      const [a, b, c] = [m.indices[t], m.indices[t + 1], m.indices[t + 2]];
-      edges.set([a, b, b, c, c, a], t * 2);
+    let edges = m.wireIndices;
+    if (!edges) {
+      edges = new Uint32Array(m.indices.length * 2);
+      for (let t = 0; t < m.indices.length; t += 3) {
+        const [a, b, c] = [m.indices[t], m.indices[t + 1], m.indices[t + 2]];
+        edges.set([a, b, b, c, c, a], t * 2);
+      }
     }
-    const wire = gpu.createBuffer({ label: 'model-3d wire', size: edges.byteLength, usage: GPUBufferUsage.INDEX, mappedAtCreation: true }, 'index-buffer');
+    const wire = gpu.createBuffer({ label: 'model-3d wire', size: Math.max(16, edges.byteLength), usage: GPUBufferUsage.INDEX, mappedAtCreation: true }, 'index-buffer');
     new Uint32Array(wire.getMappedRange()).set(edges);
     wire.unmap();
     g.wire = wire;
+    g.wireCount = edges.length;
     g.bytes += edges.byteLength;
   }
   return g;
@@ -542,7 +548,8 @@ function writeLiveVertices(device: GPUDevice, g: CachedModel, m: ParsedModel): v
 export interface LiveModel {
   key: object;
   model: ParsedModel;
-  prepare(): void;
+  /** Omit for a model that does not change while `key` stays the same (the 3D Modeler: a new key for every edit): it is uploaded once. */
+  prepare?(): void;
 }
 
 /** Parse (and remember) the model file behind an asset id. Throws readable errors, like `renderModel`. */
@@ -822,7 +829,7 @@ export async function renderModel(
   // --- GPU resources ----------------------------------------------------
   const gpu = ctx.gpu;
   const pl = await getPipelines(device, gpu);
-  const gm = uploadModel(gpu, bytes, model, p.wireframe, !!live);
+  const gm = uploadModel(gpu, bytes, model, p.wireframe, !!live?.prepare);
   const groundWanted = p.groundShadow === true && !lightView;
   const frameBuf = gpu.scratch(frame.byteLength, GPUBufferUsage.UNIFORM, 'model-3d frame');
   device.queue.writeBuffer(frameBuf, 0, frame);
@@ -868,7 +875,7 @@ export async function renderModel(
   // Multisampled colour + depth are 8x the frame in memory: pooled and reused instead of created and destroyed every render.
   const msaa = gpu.scratchTexture({ width: W, height: H, format: 'rgba8unorm', sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT, label: 'model-3d msaa' });
   const depth = gpu.scratchTexture({ width: W, height: H, format: 'depth24plus', sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT, label: 'model-3d depth' });
-  if (live) {
+  if (live?.prepare) {
     // Pose and upload in the same synchronous run as the submit below: another node sharing this character's buffers cannot slip in between.
     live.prepare();
     writeLiveVertices(device, gm, model);
@@ -893,7 +900,7 @@ export async function renderModel(
     rp.setPipeline(pl.wire);
     rp.setBindGroup(1, matBinds[0]);
     rp.setIndexBuffer(gm.wire, 'uint32');
-    rp.drawIndexed(model.indices.length * 2);
+    rp.drawIndexed(gm.wireCount);
   }
   rp.end();
   device.queue.submit([enc.finish()]);
@@ -908,4 +915,31 @@ export async function renderModel(
     return addGroundShadow(ctx, p, { width: W, height: H, unit: size.unit }, out, cam, { bottom, center: centerW, radius: radiusW, light }, (lightCam, side) => renderModel(ctx, lp, { width: side, height: side, unit: 1 }, lightCam, textureOverride, deform, null, true, live), camera);
   }
   return out;
+}
+
+/** The drawing params of `renderModel` without the model files (for a model that is already in memory). */
+export type ModelDrawParams = Omit<ModelRenderParams, 'model'>;
+
+/** A model that is already in memory, with a stable object that stands for its content: the GPU upload is cached by it (a new object = a new upload). */
+export interface ModelSource {
+  model: ParsedModel;
+  key: object;
+}
+
+/**
+ * Render a model that is already in memory (the 3D Modeler builds its mesh from a param). Same drawing as `renderModel`.
+ * Pass the same `src.key` every frame while the mesh is unchanged, and a new one when it changes. An empty model gives a clear frame.
+ */
+export function renderModelData(
+  ctx: ModelRenderCtx,
+  p: ModelDrawParams,
+  size: { width: number; height: number; unit?: number },
+  camera: CameraValue | null,
+  src: ModelSource,
+  textureOverride: ImageValue | null,
+  deform: { p: DeformP; map: ImageValue | null } | null = null,
+  material: MaterialValue | null = null,
+): Promise<ImageValue> {
+  if (!src.model.triangleCount) return renderModel(ctx, { ...p, model: [] }, size, camera, null); // nothing to draw: a clear frame
+  return renderModel(ctx, { ...p, model: [] }, size, camera, textureOverride, deform, material, false, { key: src.key, model: src.model });
 }

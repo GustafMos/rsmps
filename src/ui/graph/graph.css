@@ -37,7 +37,10 @@
 .rs-wire--material { stroke: var(--sock-material); }
 .rs-wire--sdf { stroke: var(--sock-sdf); }
 .rs-wire--water { stroke: var(--sock-water); }
+/* Terrain wires are black with a thin pale sand edge, like the black Terrain nodes they join */
+.rs-wire--terrain { stroke: var(--sock-terrain); opacity: 1; filter: drop-shadow(0 0 0.8px var(--terrain-edge)) drop-shadow(0 0 0.6px var(--terrain-edge)); }
 .rs-wire--body { stroke: var(--sock-body); }
+.rs-wire--face { stroke: var(--sock-face); }
 /* a wire between two different socket types blends from the output colour to the input colour (gradient set inline) */
 .rs-wire--mix { stroke: var(--wire-mix); }
 .rs-wire.is-insert { stroke: var(--select); stroke-width: 4; opacity: 1; }

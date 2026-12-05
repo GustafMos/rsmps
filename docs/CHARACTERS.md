@@ -11,12 +11,24 @@ The **3D Character** node (Generate) shows a character with bones and makes it m
 
 With nothing wired into Body pose, a file that has its own animation plays it over and over (**Animation number** picks which one, **Play animation** turns it off). A wired Body Pose always wins.
 
+## Copying a face
+
+Wire a **Face Capture** node (see MOCAP.md) into **Face**. The mannequin has eyes and a mouth and copies you at once: blinking, mouth open, smile and head turn. Mirror also swaps left and right here (wink your right eye, the character winks on the same side of the screen). With only a face wired the body stays in its rest pose; with a Body Pose too, the face takes over the head.
+
+Your own character shows a face when its file has **face shapes** (also called shape keys or blend shapes), in any of these ways:
+
+1. Shapes named like the 52 standard ones (`eyeBlinkLeft`, `jawOpen`, `mouthSmileRight` ...). Upper or lower case, prefixes such as `blendShape1.` or `ARKit_` and `_` are ignored. These are copied one to one.
+2. **VRM expressions** (VRM 1.0 and 0.x): `aa ih ou ee oh`, `blink`, `blinkLeft`, `blinkRight`, `happy`, `angry`, `sad`, `surprised`, and the look directions. They are worked out from your face (blink from the eyelids, `aa` from the jaw, `ou` from puckering, `happy` from the smile, `surprised` from raised brows and wide eyes). VRM "Perfect Sync" avatars, whose custom expressions carry the 52 names, are copied one to one.
+3. **Eye bones** (`leftEye` / `rightEye` of a VRM, or bones like `eye.L`) turn up to 30 degrees from the eye look weights.
+
+The head turn goes to the neck (40 %) and the head. A file with no face shapes still turns its head. A file's own shapes also play from its animation clips.
+
 ## Which files work
 
 - Rigged humanoids saved as **.glb**, self-contained **.gltf** or **.vrm** (a VRM is a .glb with a list of bones).
 - The model must have bones (a "skin") and at least: hips, both upper arms, both lower arms, both upper legs and both lower legs. Spine, chest, neck, head, hands, feet and toes are used when present.
 - Files that are not skinned are shown standing still. A rigged file that is not a person can play its own animation but cannot copy a body pose; the node says so.
-- Not supported: Draco or meshopt compressed files, files that need separate .bin or image files (export as one .glb), morph targets (face shapes).
+- Not supported: Draco or meshopt compressed files, files that need separate .bin or image files (export as one .glb).
 
 ## How bones are recognised
 
@@ -38,5 +50,7 @@ The character's rest pose can be a T pose or an A pose. Every bone is turned fro
 - `character-skin.ts`: poses, world matrices, linear-blend skinning and clip sampling into reusable arrays.
 - `humanoid-bones.ts`: bone slots (VRM names) from the VRM list or from names.
 - `character-retarget.ts`: one `BodyPerson` to local bone rotations (frames for hips, chest and head; shortest-arc aiming with a twist from the body front for limbs).
-- `character-mannequin.ts`: the built-in character.
+- `character-face.ts`: face to character: standard names, VRM presets worked out from the 52 weights, eye bones, head split, mirror; `driveFace` writes weights into `pose.w` and head, neck and eye rotations.
+- `character-skin.ts` `applyMorphs`: face shapes are added to the unposed vertices on the processor BEFORE skinning (only shapes with a weight cost anything). `gen-gltf.ts` reads them into `ParsedModel.morph` (sparse offsets, names from `extras.targetNames`, default weights, VRM expression binds, "weights" animation channels).
+- `character-mannequin.ts`: the built-in character, with a face (second dark material, shapes `eyeBlinkLeft/Right`, `jawOpen`, `mouthSmileLeft/Right`).
 - `model-render.ts` `renderModel(..., live)`: a `LiveModel` has its own GPU key, and `prepare()` writes the posed vertices right before submit, so characters never share a half-written buffer.
