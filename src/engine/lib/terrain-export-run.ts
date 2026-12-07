@@ -65,12 +65,14 @@ function checkAbort(signal?: AbortSignal): void {
  * Heights (r + g) of an rgba16float terrain texture, read back `BAND_BYTES` at a time. `out` is filled row by row.
  * `signal` is checked between bands.
  */
-export async function readHeights(device: GPUDevice, texture: GPUTexture, size: number, signal?: AbortSignal): Promise<Float32Array> {
+export async function readHeights(gpu: NodeGpu, texture: GPUTexture, size: number, signal?: AbortSignal): Promise<Float32Array> {
+  const device = gpu.device;
   const half = halfLookup();
   const out = new Float32Array(size * size);
   const bytesPerRow = Math.ceil((size * 8) / 256) * 256;
   const rows = Math.max(1, Math.min(size, Math.floor(BAND_BYTES / bytesPerRow)));
-  const buffer = device.createBuffer({ size: bytesPerRow * rows, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST, label: 'terrain-export-band' });
+  // through the Gpu so the band buffer is counted and freed with the rest (see engine/gpu/memory.test.ts)
+  const buffer = gpu.createBuffer({ size: bytesPerRow * rows, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST, label: 'terrain-export-band' }, 'readback-buffer');
   try {
     for (let y0 = 0; y0 < size; y0 += rows) {
       checkAbort(signal);
@@ -89,7 +91,7 @@ export async function readHeights(device: GPUDevice, texture: GPUTexture, size: 
       buffer.unmap();
     }
   } finally {
-    buffer.destroy();
+    gpu.destroyBuffer(buffer);
   }
   return out;
 }
@@ -120,7 +122,7 @@ export async function runTerrainExport(gpu: NodeGpu, input: ExportInputs, settin
         report(`Measuring the height, tile ${j * tiles + i + 1} of ${plan.tileCount}`);
         const t = build(i, j);
         try {
-          const h = await readHeights(device, t.texture, px, signal);
+          const h = await readHeights(gpu, t.texture, px, signal);
           for (let k = 0; k < h.length; k++) {
             if (h[k] < min) min = h[k];
             if (h[k] > max) max = h[k];
@@ -147,7 +149,7 @@ export async function runTerrainExport(gpu: NodeGpu, input: ExportInputs, settin
       const t = build(i, j);
       let h: Float32Array;
       try {
-        h = await readHeights(device, t.texture, px, signal);
+        h = await readHeights(gpu, t.texture, px, signal);
       } finally {
         gpu.recycle(t);
       }

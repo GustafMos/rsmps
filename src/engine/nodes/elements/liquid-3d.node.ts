@@ -49,15 +49,12 @@ export default defineNode({
   description:
     'A small 3D liquid that pours, splashes and settles: water, honey, slime, lava or milk, drawn as one smooth glossy surface. Add it and water pours from above into an invisible box standing on the floor. Pick a Look, or choose a different Start (drop a blob, dam break). Seen through the same Camera as 3D Objects, so it lines up with them in a Stack. It starts again from the start every loop.',
   guide: {
-    does: 'A real liquid simulation in 3D, calculated on the graphics card: it pours, splashes and settles into a pool, and looks like glossy water (or honey, slime, lava, milk). It shows water pouring as soon as you add it, with nothing wired.',
+    does: 'A real 3D liquid that pours, splashes and settles into a pool, drawn as glossy water (or honey, slime, lava, milk). It pours as soon as you add it, with nothing wired.',
     steps: [
-      'Add it. Water already pours from above into an invisible box that stands on the floor (y = -1, where a default 3D Object stands).',
-      'Pick a Look: Water, Honey, Slime, Lava or Milk. Pick a Start: Pour from above, Drop a blob, or Dam break (a block of liquid let go at one side).',
-      'Amount is how much liquid there is. Container sets what holds it: a box (with a width and depth), just the open floor, or nothing. Quality sets how many particles it uses: Phone-friendly is light enough to play in real time, Very high and Ultra are very smooth. Calculate on chooses the graphics card (fast, the default) or the processor (slower, works everywhere).',
-      'To see it from another angle, wire a Camera into Camera. To layer it with 3D Objects or a Water Surface, put them in a Stack and give them the same Camera. Wire a 360 sky picture into Sky picture to change what it reflects.',
-      'To pour it into a real scene with a floor, trees, a sky and other objects, press Put in a 3D Scene. It adds a 3D Scene and wires the liquid in. The scene draws it with its own Camera, Sky and light, hides it behind things in front of it and lets it hide things behind it. Use Position X, Y and Z (Place in a scene) to move it: the box of the liquid goes where you put it. To make a bowl or pool, put a 3D Object or terrain in the same scene and move the liquid to sit above it.',
-      'To make a 3D Object float or sink in it: select the object and, under Put in liquid, choose Floats or Sinks. Choose Liquid flows around it to make the liquid go around an object that stays where it is (or that you move yourself): that wires the object\'s 3D Model into Things in the liquid. A posed 3D Character works too. At most 32 boxes and 32 capsules are used; any more parts are left out.',
-      'A liquid cannot loop: with Loop on it starts again from the start every loop (just like Physics). Start at delays the pour to a later second.',
+      'Add it. Water already pours from above into an invisible box on the floor (y = -1, where a default 3D Object stands). Pick a Look (Water, Honey, Slime, Lava, Milk) and a Start (Pour from above, Drop a blob, Dam break).',
+      'Amount is how much liquid. Container sets what holds it: a box, just the open floor, or nothing. Quality sets how many particles it uses: Phone-friendly is light enough for real time. Calculate on chooses the graphics card (fast) or the processor (slower, works everywhere).',
+      'To see it from another angle, wire a Camera into Camera; to layer it with 3D Objects or a Water Surface, put them in a Stack with the same Camera. Or press Put in a 3D Scene: the scene draws it with its own Camera, Sky and light, and Position X, Y and Z move the liquid\'s box. A 360 sky picture in Sky picture changes what it reflects.',
+      'To make a 3D Object float or sink in it, select the object and choose Floats or Sinks under Put in liquid. Liquid flows around it wires the object\'s 3D Model into Things in the liquid (up to 32 boxes and 32 capsules). A liquid cannot loop: it starts again every loop, like Physics. Start at delays the pour.',
     ],
     seeAlso: ['object-3d', 'water-surface', 'physics', 'fluid-2d'],
   },

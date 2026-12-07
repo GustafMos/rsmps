@@ -18,6 +18,11 @@ publish:
   repo: rsmps
   releaseType: release
 
+# Update files are named per channel from the app version: a full release writes latest*.yml, a beta (0.80.0-beta.1) writes
+# beta*.yml. For the github provider electron-builder writes only the version's own channel, so this switch changes nothing there; the
+# updater (desktop/updater.mjs) reads beta*.yml for a beta release and latest*.yml for a full one, so betas and full releases both work.
+generateUpdatesFilesForAllChannels: true
+
 directories:
   output: ../release
   buildResources: ../desktop/build

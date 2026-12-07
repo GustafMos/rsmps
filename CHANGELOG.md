@@ -2,6 +2,21 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.80.0-beta.1] - 2026-12-07
+
+The first beta of RSMPS 0.8 ("0.8" is numbered 0.80 so updates know it is newer than 0.74).
+
+### Added
+- **Get beta updates.** In Settings > General (desktop app), turn on **Get beta updates** to get each new 0.8 test build as soon as it is ready. It is off by default. Turn it off again and you move to the next full release when it comes out.
+- **Beta problem form.** On GitHub, New issue > **Beta problem** asks the few things needed to fix a beta bug.
+- **Join the Discord.** Want to help shape RSMPS? File > **Join the Discord** (on a phone: More > Help), also on the start screen.
+
+### Fixed
+- **Object 3D with a Displace map picture** no longer fails to draw when Displace map is above 0.
+- **Image Out:** "Enlarge with" moved to Advanced settings, so the main list stays short.
+- Many **How to use** guides are shorter and easier to follow.
+- The command line tool no longer cuts off long listings (`rsmps nodes --json`).
+
 ## [0.74.7] - 2026-12-05
 
 ### Added

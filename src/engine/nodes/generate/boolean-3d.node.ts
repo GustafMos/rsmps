@@ -28,8 +28,7 @@ export default defineNode({
   guide: {
     does: 'Cuts one 3D object out of another, joins them into one, or keeps only where they overlap. The result is drawn right here.',
     steps: [
-      'Wire a 3D Object\'s Solid into Object (turn Solid on in that object\'s outputs).',
-      'Wire the shape to cut with into Cut with / join (its Solid output).',
+      'Wire a 3D Object\'s Solid into Object (turn Solid on in that object\'s outputs), and the shape to cut with into Cut with / join (its Solid output).',
       'Pick Cut out, Join or Keep overlap. Raise Round the seam to soften where they meet.',
       'To move, turn or spin the whole result as one piece, press Move / spin the result as one (adds a Transform 3D).',
       'The light and camera of the result are set on this node: wire a Camera into it here, not into the objects.',

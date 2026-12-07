@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { expect, it } from 'vitest';
 import { addNode, connect, createGraph } from '../../graph';
 import { harness } from '../../testing';
-import { sheet, writePng, type Img } from '../../lib/gen-3d-testutil';
+import { fingerprintDiff, sheet, writePng, type Img } from '../../lib/gen-3d-testutil';
 
 let shared: ReturnType<typeof harness> | null = null;
 const H = () => (shared ??= harness());
@@ -39,12 +39,13 @@ const plain = async (params: Record<string, unknown>, size = 96) => {
 const at = (px: Img, x: number, y: number) => [px.data[(y * px.width + x) * 4], px.data[(y * px.width + x) * 4 + 1], px.data[(y * px.width + x) * 4 + 2], px.data[(y * px.width + x) * 4 + 3]];
 
 it('unwired material input: the picture is exactly what it was before materials existed', T, async () => {
+  // Stored as coarse fingerprints, not hashes: a software renderer or another GPU rounds a float differently and flips single pixels, so the look is compared as a coarse 8 x 8 average with a small tolerance (fingerprint in gen-3d-testutil). Recorded with the unchanged renderer under lavapipe; identical output at the commit that first recorded the hashes.
   const GOLDEN: Record<string, string> = {
-    cube: '2584d52c2a3b8ff9f9fb034dd36d5d79dffddd5c',
-    sphereCel: '89212cb6a5efc684fb5d37be7e2ed6407555e251',
+    cube: '0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002a4467615786c7c15b89c1db070c1231000000000000000000000000000000005284c9c670adffff5987beff17283fb300000000000000000000000004070b065b92e0f56ba5f3ff4870a0ff1423379f0000000000000000000000000000000004070b190e19276c121f30890b131f51000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000',
+    sphereCel: '0000000000000000000000000000000000000000000000000000000000000000000000000000000001010201152439321322353300010100000000000000000000000000010102003e6baaa969a9f4ff528de0ff2b4a75a9000001010000000000000000132135335999f2ff7cb8eaff477bc2ff33588bff070d143200000000000000000f1a29324576bbff4270b2ff375d93ff253f64ff070d14330000000000000000000101011e3452a929466eff223a5cff16263ca90000010000000000000000000000000000000100070d1433070d14320000010100000000000000000000000000000000000000000000000000000000000000000000000000000000',
   };
-  expect(sha(await plain({ shape: 'cube', rotX: 20, rotY: 30 }, 96))).toBe(GOLDEN.cube);
-  expect(sha(await plain({ shape: 'sphere', cel: true, celSteps: 4 }, 96))).toBe(GOLDEN.sphereCel);
+  expect(fingerprintDiff(await plain({ shape: 'cube', rotX: 20, rotY: 30 }, 96), GOLDEN.cube), 'cube').toBeLessThanOrEqual(3);
+  expect(fingerprintDiff(await plain({ shape: 'sphere', cel: true, celSteps: 4 }, 96), GOLDEN.sphereCel), 'sphereCel').toBeLessThanOrEqual(3);
 });
 
 it('metal and matte differ in the highlight; plastic has a specular spot', T, async () => {

@@ -39,10 +39,8 @@ export default defineNode({
     does: 'Colours a terrain by simple rules: low ground is sand, flat ground is grass, steep slopes are rock, high ground is snow. The result is a top-down picture the size of the terrain.',
     steps: [
       'Wire a terrain (from Mountains, Hills...) into Terrain. The viewer shows the coloured land from above.',
-      'Pick a Look: Alpine, Green hills, Desert, Autumn, Snowy winter or Volcanic.',
-      'Use Snow line, Rock on slopes and Sand at the bottom to move where each layer starts. Edge noise makes the borders ragged and natural.',
-      'To colour the 3D land, wire Picture into Terrain 3D’s Colors from above (or Terrain to 3D Model’s Colors).',
-      'Rivers: wire a River mask into River mask and the water colour is painted along it.',
+      'Pick a Look: Alpine, Green hills, Desert, Autumn, Snowy winter or Volcanic. Use Snow line, Rock on slopes and Sand at the bottom to move where each layer starts. Edge noise makes the borders ragged and natural.',
+      'To colour the 3D land, wire Picture into Terrain 3D’s Colors from above (or Terrain to 3D Model’s Colors). Rivers: wire a River mask into River mask and the water colour is painted along it.',
       'More choices are in Advanced: your own colours or photos for each layer, Shade for a lit map look, Bands for pixel-art colours.',
     ],
     needs: [{ input: 'terrain', hint: 'The land to colour.' }],

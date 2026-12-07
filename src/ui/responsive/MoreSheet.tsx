@@ -6,6 +6,7 @@ import { reloadInSafeMode } from '../safety';
 import { useApp } from '../store/context';
 import { ProjectTabs } from '../topbar/ProjectTabs';
 import { hideSupportLinks } from '../../io/android';
+import { DISCORD_URL } from '../../io/update-links';
 import { checkNow, openSupportPage } from '../updateNotice';
 import { openFeature } from '../store/features';
 import { showTab } from './shellStore';
@@ -89,6 +90,7 @@ export function MoreSheet() {
         <Row icon="keyboard" label="Customize shortcuts…" onClick={() => ed.openDialog('keymap')} />
         <Row icon="help" label="About RSMPS…" onClick={() => ed.openDialog('about')} />
         <Row icon="bug" label="Report a bug" href={bugUrl} />
+        <Row icon="plug" label="Join the Discord" hint="help shape RSMPS" href={DISCORD_URL} />
         {!hideSupportLinks() && <Row icon="coffee" label="Support" href="https://ko-fi.com/ripscorpy" />}
         {isDesktop() && <Row icon="check" label="Check for updates…" onClick={() => void checkNow(ed)} />}
         {isDesktop() && !hideSupportLinks() && <Row icon="coffee" label="Support RSMPS…" hint="one-time or monthly" onClick={() => openSupportPage()} />}

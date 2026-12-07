@@ -124,11 +124,9 @@ export default defineNode({
   guide: {
     does: 'Cuts out the thing you tap in the picture and gives you its mask, which you can wire into Mix, Layer or any mask input.',
     steps: [
-      'Wire a picture or a clip into Picture.',
-      'Download the AI Mask model once: press the button in the panel (21 MB, nothing is uploaded).',
+      'Wire a picture or a clip into Picture. Download the AI Mask model once: press the button in the panel (21 MB, nothing is uploaded).',
       'Select the node and tap the thing you want in the viewer. A green dot marks it and the cutout is tinted blue.',
-      'Missed a part or took too much? Switch Tap adds to Remove (or hold Alt) and tap what should not be included. Tap a dot to delete it.',
-      'On a clip, press Track subject through clip. It follows the subject forwards and backwards from the frame you tapped on.',
+      'Missed a part or took too much? Switch Tap adds to Remove (or hold Alt) and tap what should not be included. Tap a dot to delete it. On a clip, press Track subject through clip: it follows the subject forwards and backwards from the frame you tapped on.',
       'Wire Mask into Mix, Layer or Cutout to use it.',
     ],
     needs: [{ input: 'image', hint: 'Wire a picture or a clip into Picture.' }],

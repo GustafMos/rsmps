@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Cloth, particleIndex } from './solver';
 import { clothSettings, QUALITY, type Quality } from './presets';
 import type { ClothCollider, ClothSettings, ClothWind } from './types';
+import { budget } from '../../test-budget';
 
 const FPS = 24;
 const QUALITIES: Quality[] = ['phone', 'normal', 'high'];
@@ -217,6 +218,6 @@ describe('cost', () => {
       for (let f = 0; f < 60; f++) cloth.step({ wind });
       best = Math.min(best, (performance.now() - t0) / 60);
     }
-    expect(best).toBeLessThan(4);
+    expect(best).toBeLessThan(budget(4)); // 4 ms on a developer machine, scaled on CI (shared runner)
   });
 });

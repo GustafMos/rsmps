@@ -25,8 +25,7 @@ export default defineNode({
   guide: {
     does: 'Puts a picture onto the surface of a 3D model: one sticker where you choose, or many small picture cards scattered over it (stars on a donut, a logo on a can).',
     steps: [
-      'Wire the 3D Model output of your model (for example a 3D Object) into Surface.',
-      'Wire a picture into Picture. Use a picture with a see-through background (a Text or Shape) so only the shape sticks.',
+      'Wire the 3D Model output of your model (for example a 3D Object) into Surface, and a picture into Picture. Use a picture with a see-through background (a Text or Shape) so only the shape sticks.',
       'Place = One sticker: move Around and Up-down to choose the spot, then Size and Turn.',
       'Place = Scatter many: set How many, Size and Seed. Only on top keeps cards on the upward facing parts.',
       'Wire this node\'s 3D Model output into the same 3D Scene as the surface, so both are drawn together.',

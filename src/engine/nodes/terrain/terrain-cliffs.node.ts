@@ -13,8 +13,7 @@ export default defineNode({
     steps: [
       'Wire a terrain (Mountains is a good start) into Terrain, and Cliffs’ Terrain into Terrain 3D.',
       'Steepness from: slopes steeper than this many degrees turn into cliffs. Lower = more cliffs.',
-      'Layers sets how many rock layers there are from bottom to top; Ledge depth makes the ledges flat shelves (high) or gentle steps (low).',
-      'Roughness makes the layers uneven and the walls ragged. Seed gives a different pattern.',
+      'Layers sets how many rock layers there are from bottom to top; Ledge depth makes the ledges flat shelves (high) or gentle steps (low). Roughness makes the layers uneven and the walls ragged. Seed gives a different pattern.',
       'To colour the rock, wire Cliff mask into Land Colors (or any picture effect’s Mask).',
     ],
     needs: [{ input: 'terrain', hint: 'The land to cut cliffs into, e.g. from Mountains.' }],

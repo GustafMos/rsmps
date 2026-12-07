@@ -24,6 +24,9 @@
 /* beta notice */
 .rs-start__beta { margin: 0 0 var(--s-4); padding: var(--s-2) var(--s-3); border: 1px solid var(--line-strong); border-left: 3px solid var(--yellow); border-radius: var(--r); color: var(--text-dim); font-size: var(--fs-sm); line-height: 1.5; }
 .rs-start__beta a { color: var(--text); }
+.rs-start__community { margin: 0 0 var(--s-4); color: var(--text-dim); font-size: var(--fs-sm); }
+.rs-start__community a { color: var(--text-dim); text-decoration: underline; }
+.rs-start__community a:hover { color: var(--text); }
 .rs-start__betatag { color: var(--yellow); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; margin-right: var(--s-1); }
 
 /* the two ways to begin with nothing: first and largest, so they are not hunted for among the templates */

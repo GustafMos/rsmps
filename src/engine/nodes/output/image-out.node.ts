@@ -262,6 +262,7 @@ export default defineNode({
     gifLoop: { advanced: true, type: 'number', default: 0, min: 0, max: 100, step: 1, integer: true, label: 'GIF loops', hint: '0 = loop forever. Any other number plays that many extra times and stops.', group: 'Video', visibleIf: (p) => (p.codec === 'gif' || p.codec === 'apng') && isVideoKind(p) },
     scale: { type: 'number', default: 1, min: 1, max: 16, integer: true, label: 'Upscale ×', hint: 'Makes the saved file this many times bigger. 1 leaves the size alone. For speed, use a Render Scale node: the enlarge choice changes the look, not the speed.' },
     enlarge: {
+      advanced: true,
       type: 'enum',
       default: 'sharp',
       options: ENLARGE_OPTIONS.map((o) => ({ ...o })),

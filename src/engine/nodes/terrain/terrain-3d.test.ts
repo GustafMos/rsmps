@@ -103,7 +103,8 @@ it('is deterministic: the same picture twice', async () => {
   expect(await t.diff(a.out.image as never, b.out.image as never)).toBe(0);
 });
 
-it('a wired Water Surface tints low ground', async () => {
+// Builds the terrain and two renders with their shaders; on a software GPU that shares the machine with other test files it can pass the 30 s default.
+it('a wired Water Surface tints low ground', { timeout: 120_000 }, async () => {
   const t = await H();
   const ridge = await makeTerrain('ridge');
   const dry = await draw(ridge, { shadows: false });

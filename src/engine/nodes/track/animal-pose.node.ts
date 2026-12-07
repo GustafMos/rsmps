@@ -80,16 +80,15 @@ export default defineNode({
   optionalOutputs: ['drawing'],
   defaultPins: ['animal', 'smoothing'],
   guide: {
-    does: 'Finds a cat, a dog or another four-legged animal in a video, your live camera or a picture and shows its skeleton: eyes, nose, neck, tail and every leg down to the paws. It works best when you see the animal from the side.',
+    does: 'Finds a cat, a dog or another four-legged animal in a video, live camera or picture and shows its skeleton, every leg down to the paws. It works best seen from the side.',
     steps: [
       'Wire a video, a camera or a picture into Video or camera. A skeleton appears on the animal.',
       'If it jumps about, raise Steady tracking. If it lags behind quick moves, lower it.',
-      'To draw on the animal, follow it or cut it out, wire Animals into Region Overlay, Trails, Track or Crop.',
-      'Wire Animal pose into a 3D Animal to make a 3D animal copy the moves.',
+      'To draw on the animal, follow it or cut it out, wire Animals into Region Overlay, Trails, Track or Crop. Wire Animal pose into a 3D Animal to make a 3D animal copy the moves.',
       'For only the lines on a see-through background, use the Animal drawing output. Line color, Line width and Soft lines under Drawing change how they look.',
     ],
     needs: [{ input: 'image', hint: 'The video, live camera or picture to look for animals in.' }],
-    seeAlso: ['animal-3d', 'body-pose', 'region-overlay', 'trails', 'track', 'camera-in'],
+    seeAlso: ['animal-3d', 'body-pose', 'region-overlay', 'region-trails', 'track', 'camera-in'],
   },
   inputs: { image: { type: 'image', required: true, label: 'Video or camera' } },
   outputs: {

@@ -60,10 +60,8 @@ export default defineNode({
     does: 'A lit 3D object with a transparent background. A camera only affects the objects wired to it, and you can use several cameras.',
     steps: [
       'Pick a shape (or your own model) and set its size and turn.',
-      'To see it in your room, open its Camera section and press Show in AR: it adds a World AR Camera and wires this object to it.',
-      'Then press Start AR (Android Chrome) and tap the floor to place it. Another object joins with its Camera dropdown: no wire to drag.',
-      'To float it on water, press Put in water in its Water section: it adds a Water Surface if you have none, and it splashes in and floats (or sinks, your choice).',
-      'To cut a hole or join two objects, press Cut with another shape (adds a 3D Boolean).',
+      'To see it in your room, open its Camera section and press Show in AR: it adds a World AR Camera and wires this object to it. Then press Start AR (Android Chrome) and tap the floor to place it. Another object joins with its Camera dropdown: no wire to drag.',
+      'To float it on water, press Put in water in its Water section: it adds a Water Surface if you have none, and it splashes in and floats (or sinks, your choice). To cut a hole or join two objects, press Cut with another shape (adds a 3D Boolean).',
       'To put it in one scene with other models (they hide behind each other correctly), press Put in a 3D Scene. The 3D Model output carries the real shape; Edge bevel is not part of it.',
     ],
     seeAlso: ['world-ar', 'camera', 'physics', 'boolean-3d', 'transform-3d'],
@@ -416,7 +414,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   if (t < 0.0) { return vec4f(0.0); }
   return vec4f(t, t, t, 1.0);
 }`;
-    const textures = mat ? materialTextures(mat) : undefined;
+    // the Displace map picture is bound as `dmap` whenever the deform shader samples it (without it the shader does not compile)
+    const textures = mat || feat.map ? { ...(mat ? materialTextures(mat) : {}), dmap: feat.map ? ctx.in.displaceMap : null } : undefined;
     const image = ctx.gpu.pass({ label: mat ? `object-3d ${materialKey(mat)}` : 'object-3d', size, uniforms, textures, wgsl });
     // depth: rgba16float, r = g = b = distance from the camera along the ray (scene units), a = 1 on a hit (see lib/gen-3d.ts)
     const depth = ctx.wants('depth') ? ctx.gpu.pass({ label: 'object-3d depth', size, uniforms, textures, wgsl: wgsl.slice(0, wgsl.indexOf('fn fx(uv: vec2f, px: vec2f)')) + depthFx, format: 'rgba16float' }) : null;

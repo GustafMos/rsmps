@@ -28,8 +28,7 @@ export default defineNode({
     steps: [
       'Add Rock: a grey boulder shows straight away. There is nothing to wire.',
       'Pick a Kind (Boulder, Pebble, Flat slab, Standing stone, Sharp shard) and try other Seeds until you like the shape.',
-      'Roughness bumps the surface. Sharp edges turns a smooth, worn stone into one with many flat cut faces.',
-      'Moss grows green on the top of the stone. Wire a picture of rock into Rock color to cover the stone with it.',
+      'Roughness bumps the surface. Sharp edges turns a smooth, worn stone into one with many flat cut faces. Moss grows green on top. Wire a picture of rock into Rock color to cover the stone with it.',
       'Set Variants to 5 to make five different rocks in one 3D Model: wire it to a 3D Scene or a scatter node and every copy picks one of them.',
     ],
     seeAlso: ['scene-3d', 'camera', 'object-3d'],

@@ -10,7 +10,7 @@ export function createUpdater({ log = () => undefined } = {}) {
   const { autoUpdater } = electronUpdater;
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true; // not installed until RSMPS is closed, unless the person says "Restart now"
-  autoUpdater.allowPrerelease = false;
+  autoUpdater.allowPrerelease = false; // set again at every check: only when the person turned on "Get beta updates"
   autoUpdater.allowDowngrade = false;
   autoUpdater.logger = { info: (m) => log(m), warn: (m) => log(m), error: (m) => log(m), debug: () => undefined };
 
@@ -26,9 +26,13 @@ export function createUpdater({ log = () => undefined } = {}) {
 
   return {
     state: () => state,
-    /** Looks for a newer version and, if there is one, starts downloading it. Resolves when the check is done, not the download. */
-    async check() {
+    /** Looks for a newer version (betas included when `beta`) and, if there is one, starts downloading it. Resolves when the check is done, not the download. */
+    async check({ beta = false } = {}) {
       if (state.phase === 'checking' || state.phase === 'downloading' || state.phase === 'ready') return state;
+      // With betas on, the newest release counts, full or beta (a beta is read from beta*.yml, a full release from latest*.yml). With
+      // them off only full releases count. allowDowngrade stays false and the channel is never set (setting it would allow
+      // downgrades), so a beta that is turned off waits for the next full release.
+      autoUpdater.allowPrerelease = beta === true;
       set({ phase: 'checking', error: null, percent: 0 });
       try {
         const r = await autoUpdater.checkForUpdates();

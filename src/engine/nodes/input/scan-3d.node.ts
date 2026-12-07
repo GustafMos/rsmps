@@ -101,8 +101,7 @@ export default defineNode({
     steps: [
       'Select this node, open its inspector on the Android phone (Chrome) and press Scan an object, or Scan a room. Or press Load scan file to open a scan saved from a phone.',
       'Object: tap the floor next to it, fit the ring round it, press Start and walk slowly round. Room: stand near the middle, press Start, turn slowly all the way round, look up at the ceiling and down at the floor, then step sideways about a metre and turn all the way round again, three times. Photos are taken by themselves; the red patches and the percentage show what is still missing. When it says Good, press Done.',
-      'On a computer with the RSMPS desktop app, press Make 3D in the inspector. It takes minutes. Afterwards the node shows the 3D scene: drag it in the viewer, and wire a Camera into this node to look through your own camera.',
-      'Too many long streaks in the 3D scene? Render style Clean (the default) tames them; Streaky shows it exactly.',
+      'On a computer with the RSMPS desktop app, press Make 3D in the inspector. It takes minutes. Afterwards the node shows the 3D scene: drag it in the viewer, and wire a Camera into this node to look through your own camera. Too many long streaks? Render style Clean (the default) tames them; Streaky shows it exactly.',
       'On a phone, send the scan to the computer first: Scan with a linked phone, or Save scan for a computer and then Load scan file there.',
     ],
     seeAlso: ['phone-link', 'world-ar', 'splat-3d'],

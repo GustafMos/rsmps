@@ -29,13 +29,10 @@ export default defineNode({
   guide: {
     does: 'Fire and smoke that really flows: flames flicker and lick upward, smoke billows, rises and drifts in the wind. It shows a campfire as soon as you add it, with nothing wired.',
     steps: [
-      'Add it. A small campfire already burns on the floor (y = -1, where a default 3D Object stands).',
-      'Pick a Look: Campfire, Torch, Smoke column, Steam or Chimney smoke. Size makes it bigger or smaller. Amount is how much fuel it burns.',
-      'Wind strength blows it sideways; Wind direction says where to (0 = to the right, 90 = away from the camera). Source X and Source Z move where it burns.',
-      'To see it from another angle, wire a Camera into Camera. To put it behind or in front of 3D Objects, put them in a Stack and give them the same Camera. In the Advanced settings, a switch makes a new socket appear: wire a 3D Object\'s Depth into it and objects in front cover the smoke.',
-      'Quality sets how finely the air is simulated. Phone-friendly is light enough to play in real time. Normal and High are finer but slower.',
-      'It is calculated live, one step per frame: it starts empty-handed at the start of the project and starts again every loop. For a heavy scene press "Cache simulation" in the panel: it calculates every frame once and stores them, then set Simulation to Use cache for smooth playback and scrubbing. The camera can still move. If you change the fire after caching, the cache is out of date: it shows live again until you press the button again.',
-      'Any finished result can also be baked into a picture sequence with the Cache / Bake node.',
+      'Add it. A small campfire already burns on the floor (y = -1, where a default 3D Object stands). Pick a Look: Campfire, Torch, Smoke column, Steam or Chimney smoke. Size makes it bigger, Amount is how much fuel it burns.',
+      'Wind strength blows it sideways; Wind direction says where to (0 = to the right, 90 = away from the camera). Source X and Source Z move where it burns. Quality sets how finely the air is simulated: Phone-friendly is light enough for real time.',
+      'To see it from another angle, wire a Camera into Camera. To put it behind or in front of 3D Objects, put them in a Stack with the same Camera. In the Advanced settings a switch adds a socket: wire a 3D Object\'s Depth into it and objects in front cover the smoke.',
+      'It is calculated live, one step per frame, and starts again every loop. For a heavy scene press "Cache simulation" in the panel, then set Simulation to Use cache for smooth playback; if you change the fire, press it again. Any result can also be baked with the Cache / Bake node.',
     ],
     seeAlso: ['explosion-3d', 'liquid-3d', 'fog-3d', 'object-3d', 'cache'],
   },

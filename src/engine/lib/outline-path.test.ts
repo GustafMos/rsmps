@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
+import { budget } from '../test-budget';
 import { traceOutlinePath, type OutlineOptions, type OutlinePath } from './outline-path';
 
 const OPTS: OutlineOptions = { edgeThreshold: 0.25, detail: 0.5, workSize: 256, maxPoints: 2000 };
@@ -143,6 +144,6 @@ describe('traceOutlinePath', () => {
     console.log(`outline-path 512x512 busy image: ${ms.toFixed(1)} ms, ${r.points.length / 2} points, ${jumps(r)} jumps`);
     expect(r.points.length).toBeGreaterThan(0);
     expect(r.points.length / 2).toBeLessThanOrEqual(2000);
-    expect(ms).toBeLessThan(150);
+    expect(ms).toBeLessThan(budget(150)); // 150 ms on a developer machine, scaled on CI
   });
 });

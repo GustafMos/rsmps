@@ -26,8 +26,7 @@ export default defineNode({
     does: 'Lets rain wear the land down over time: sharp gullies on the slopes, wider valleys, and flat soil where the water slows.',
     steps: [
       'Wire a terrain (Mountains is a good start) into Terrain, and Erosion’s Terrain into Terrain 3D.',
-      'Raise Time to let the rain work longer; Strength makes each stream dig deeper.',
-      'Rain sets how wet the land is: little rain gives fine gullies, a lot gives big river valleys.',
+      'Raise Time to let the rain work longer; Strength makes each stream dig deeper. Rain sets how wet the land is: little rain gives fine gullies, a lot gives big river valleys.',
       'Tick Advanced settings for three extra pictures you can wire onward: Flow (where the water ran, rivers are bright), Wear (where soil was taken away) and Deposit (where it piled up). Use them to paint rivers, mud or grass.',
       'Putting two lands side by side (Move X 0 and 1)? Tick Seamless edges under Advanced so the erosion carries across the edge without a seam. Very big lands (Ultra, Huge) always do this.',
     ],

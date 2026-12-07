@@ -22,12 +22,10 @@ export default defineNode({
   guide: {
     does: 'Draws a sky full of clouds, as a picture. The clouds drift in the wind and slowly change shape.',
     steps: [
-      'Add Clouds: a blue sky with puffy clouds shows straight away. There is nothing to wire.',
-      'Pick a Look (Puffy, Wispy streaks, Overcast, Storm, Sunset). It sets the colours and how thick the clouds are.',
+      'Add Clouds: a blue sky with puffy clouds shows straight away. There is nothing to wire. Pick a Look (Puffy, Wispy streaks, Overcast, Storm, Sunset): it sets the colours and how thick the clouds are.',
       'Cover = how much of the sky is cloud. Softness = hard-edged or fluffy. Change the Seed for a different sky.',
       'Wind moves the clouds (0 = a still picture) and Wind direction sets which way. With Loop on the drift repeats cleanly.',
-      'Background: Sky gradient, See-through (clouds only, to put over another picture) or Plain colour.',
-      'For pixel art, turn on Advanced settings and set Bands to 3 or 4 to make flat steps of light.',
+      'Background: Sky gradient, See-through (clouds only, to put over another picture) or Plain colour. For pixel art, turn on Advanced settings and set Bands to 3 or 4 to make flat steps of light.',
     ],
     seeAlso: ['noise', 'rock'],
   },

@@ -36,14 +36,12 @@ export default defineNode({
     'A square sheet of cloth that falls and drapes over things: a tablecloth, a ghost sheet, a curtain. It falls over a ball the moment you add it. Wire 3D Models into Drape over to drop it on those instead.',
   keywords: ['cloth', 'fabric', 'drape', 'tablecloth', 'sheet', 'curtain', 'ghost', 'blanket', 'towel', 'flag', 'wind', 'textile', 'hammock', 'tent', 'cover', 'cape', 'physics', 'silk', '3d'],
   guide: {
-    does: 'Drops a square sheet of cloth that falls and drapes over things: a tablecloth over a table, a sheet over a ghost, a curtain from a rod. It is real cloth, so it folds and cannot go through what it lies on.',
+    does: 'Drops a square sheet of cloth that falls and drapes over things: a tablecloth, a sheet over a ghost, a curtain from a rod. It is real cloth, so it folds and cannot go through what it lies on.',
     steps: [
       'Add Cloth: a sheet falls over a ball straight away. There is nothing to wire. Press play to watch it fall.',
       'To drop it on your own things, wire their 3D Model into Drape over (a 3D Object, a 3D Character or a 3D Modeler: turn on its 3D Model output). The ball goes away and the sheet falls on what you wired.',
-      'Wire any picture or video into Cloth picture to print it on the sheet.',
-      'Size is the width of the sheet. Drop height is how high above the thing it starts. Fabric changes how light and floppy it is.',
-      'Hold by: None lets it fall freely. Top edge or Top corners hangs it like a curtain. Four corners holds it like a tent or a hammock.',
-      'Wind blows it a little. Press Put in a 3D Scene to draw it with other models. On a phone set Quality to Phone.',
+      'Wire any picture or video into Cloth picture to print it on the sheet. Size is the width of the sheet. Drop height is how high above the thing it starts. Fabric changes how light and floppy it is.',
+      'Hold by: None lets it fall freely, Top edge or Top corners hangs it like a curtain, Four corners holds it like a tent or a hammock. Wind blows it a little. Press Put in a 3D Scene to draw it with other models. On a phone set Quality to Phone.',
     ],
     needs: [{ input: 'models', hint: 'Optional: wire the 3D Model of a 3D Object, 3D Character or 3D Modeler to drop the cloth on it. Without one the cloth falls over its own ball.' }],
     seeAlso: ['cape', 'flag', 'scene-3d', 'object-3d', 'character-3d'],

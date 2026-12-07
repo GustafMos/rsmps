@@ -56,9 +56,9 @@ export default defineNode({
   optionalOutputs: ['drawing'],
   defaultPins: ['smoothing', 'draw'],
   guide: {
-    does: 'Finds a face in a video or your live camera and follows how it moves: blinks, smiles, mouth, brows, eyes and head turn. The node shows the picture with a light outline on the face. For the lines alone on a see-through background, use the Face drawing output; Line color, Line width and Soft lines under Drawing change how they look.',
+    does: 'Finds a face in a video or your live camera and follows blinks, smiles, mouth, brows, eyes and head turn. It shows the picture with a light outline on the face.',
     steps: [
-      'Wire a video or a camera into Video or camera. An outline appears on the face. Face the camera with light on your face.',
+      'Wire a video or a camera into Video or camera. An outline appears on the face. Face the camera with light on your face. For the lines alone on a see-through background, use the Face drawing output; Line color, Line width and Soft lines under Drawing change how they look.',
       'If it shakes, raise Steady tracking. If it follows blinks or quick moves too late, lower it.',
       'Press "Move a 3D character\'s face with this" to add a 3D Character that copies your face, or wire Face into the Face socket of a 3D Character yourself.',
       'More than one face in the picture? Raise Faces.',

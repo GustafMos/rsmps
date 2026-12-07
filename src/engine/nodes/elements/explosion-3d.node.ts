@@ -25,13 +25,10 @@ export default defineNode({
   guide: {
     does: 'An explosion that really flows: a flash and fireball, then a billowing smoke cloud that rolls up and fades, with sparks flying out. It plays as soon as you add it, with nothing wired.',
     steps: [
-      'Add it. A fireball goes off half a second in, above the floor (y = -1, where a default 3D Object stands). Before that the picture is empty.',
-      'Pick a Look: Fireball (bright flame and dark smoke), Smoky blast (mostly smoke) or Dust burst (a cloud of dust, no fire).',
+      'Add it. A fireball goes off half a second in, above the floor (y = -1, where a default 3D Object stands). Pick a Look: Fireball (bright flame and dark smoke), Smoky blast or Dust burst.',
       'Go off at is the second it explodes. Size makes it bigger. Power makes it fiercer and faster. Position X, Y and Z move where it goes off.',
-      'To see it from another angle, wire a Camera into Camera. To put it with 3D Objects, put them in a Stack and give them the same Camera.',
-      'The Advanced settings hold how long the smoke lingers, how strongly the cloud rises and swirls, how bright the first flash is, and how many sparks fly out. One more switch there makes a socket appear: wire a 3D Object\'s Depth into it and objects in front cover the cloud.',
-      'It is calculated live, one step per frame, and starts again every loop. For a heavy scene press "Cache simulation" in the panel, then set Simulation to Use cache: playback and scrubbing are smooth and the camera can still move. If you change the explosion after caching, it shows live until you cache again.',
-      'Any finished result can also be baked into a picture sequence with the Cache / Bake node.',
+      'To see it from another angle, wire a Camera into Camera. To put it with 3D Objects, put them in a Stack and give them the same Camera. In the Advanced settings one switch adds a socket: wire a 3D Object\'s Depth into it and objects in front cover the cloud.',
+      'It is calculated live, one step per frame, and starts again every loop. For a heavy scene press "Cache simulation" in the panel, then set Simulation to Use cache for smooth playback. Any result can also be baked into pictures with the Cache / Bake node.',
     ],
     seeAlso: ['smoke-fire-3d', 'liquid-3d', 'object-3d', 'cache'],
   },

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addNode, connect, createGraph } from '../../graph';
+import { budget } from '../../test-budget';
 import { harness } from '../../testing';
 
 describe('large values stay safe (owner froze the app typing 1515 art pixels)', () => {
@@ -24,9 +25,9 @@ describe('large values stay safe (owner froze the app typing 1515 art pixels)', 
       await t.gpu.device.queue.onSubmittedWorkDone();
       expect([...r.errors.values()]).toEqual([]);
       expect(r.value).toBeTruthy();
-      for (const ms of r.timings.values()) expect(ms).toBeLessThan(3000);
+      for (const ms of r.timings.values()) expect(ms).toBeLessThan(budget(3000)); // 3 s on a developer machine; the error diffusion is sequential, so a software GPU takes several times longer
     }
-  }, 60000);
+  }, budget(60000));
 
   it('sequential modes (Riemersma, serpentine) refuse big images with a readable error', async () => {
     const t = await harness();

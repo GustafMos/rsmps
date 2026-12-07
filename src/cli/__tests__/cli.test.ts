@@ -281,7 +281,8 @@ describe('command line', () => {
     const build = spawnSync(process.execPath, [join(root, 'scripts/build-cli.mjs')], { cwd: root, encoding: 'utf8' });
     expect(build.status, build.stderr).toBe(0);
     const cli = join(root, 'dist-cli/rsmps.mjs');
-    const run = (...args: string[]) => spawnSync(process.execPath, [cli, ...args], { cwd: root, encoding: 'utf8' });
+    // `nodes --json` lists every node with every setting: well over spawnSync's default 1 MiB of output
+    const run = (...args: string[]) => spawnSync(process.execPath, [cli, ...args], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
 
     const nodes = run('nodes', '--json');
     expect(nodes.status, nodes.stderr).toBe(0);

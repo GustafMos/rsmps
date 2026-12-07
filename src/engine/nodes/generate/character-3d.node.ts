@@ -53,15 +53,10 @@ export default defineNode({
   guide: {
     does: 'Shows a 3D character and makes it move the way a person moves in front of a camera or in a video.',
     steps: [
-      'Add this node: a grey mannequin appears straight away.',
-      'Wire a Body Pose into "Body pose". Give that Body Pose your camera or a video, and the mannequin copies you.',
-      'Wire a Face Capture into "Face" to make the face copy yours: blinking, mouth, smile and head turn. It works best with avatar files that have face shapes, such as most .vrm avatars. The mannequin has a simple face already.',
-      'Ragdoll: wire a Ragdoll node into "Ragdoll" and from its start time the character goes limp and falls with real physics, from the pose it had. Before that nothing changes.',
+      'Add this node: a grey mannequin appears straight away. Wire a Body Pose into "Body pose" and give that Body Pose your camera or a video, and the mannequin copies you. With "Mirror" on (like a selfie), raising your right hand raises the hand on the same side of the screen.',
+      'Wire a Face Capture into "Face" to copy blinking, mouth, smile and head turn (best with avatar files that have face shapes, such as most .vrm avatars). Wire a Ragdoll into "Ragdoll" and from its start time the character goes limp and falls. Wire a Walker\'s Motion into "Motion" and the character stands where the Walker is, facing the way it walks.',
       'To use your own character, pick a rigged .glb or .vrm file in "Character".',
-      '3D Model: the real posed body (with the face shapes) as one 3D Model wire. Press Put in a 3D Scene to draw it together with other models.',
-      'Solid: a rounded stand-in of the body that follows the pose, for 3D Boolean and other solid nodes.',
-      'Motion: wire a Walker\'s Motion into "Motion" and the character stands where the Walker is, feet on the ground, facing the way it walks. It replaces Move and Turn.',
-      'Raise your right hand: with "Mirror" on (like a selfie), the hand on the same side of the screen goes up.',
+      '3D Model: the real posed body as one 3D Model wire. Press Put in a 3D Scene to draw it with other models. Solid: a rounded stand-in of the body that follows the pose, for 3D Boolean and other solid nodes.',
     ],
     seeAlso: ['object-3d', 'camera'],
   },

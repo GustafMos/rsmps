@@ -11,7 +11,7 @@ export default defineNode({
     does: 'Moves, turns or resizes every letter of a Text separately. It does nothing alone: it hands a Letter effects wire to a Text.',
     steps: [
       'Wire the Letter effects output into the Letter effects socket of a Text node. The letters now ride up and down in a wave.',
-      'Vary by: "A wave through the letters" ripples along the text, "Random per letter" scatters them, "Same for all" shifts the whole text.',
+      'Vary by: "Wave through letters" ripples along the text, "Random per letter" scatters them, "Same for all" shifts the whole text.',
       'Move across, Move down, Turn and Size say how far each letter goes at its most. Size 1 = unchanged.',
       'Wave speed makes it move; for Random, Jitter speed re-rolls the letters that many times a second (0 = they stay put).',
     ],
@@ -25,7 +25,7 @@ export default defineNode({
       default: 'wave',
       label: 'Vary by',
       options: [
-        { value: 'wave', label: 'A wave through the letters' },
+        { value: 'wave', label: 'Wave through letters' },
         { value: 'random', label: 'Random per letter' },
         { value: 'same', label: 'Same for all' },
       ],

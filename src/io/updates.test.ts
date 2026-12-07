@@ -9,7 +9,12 @@ import {
   isCheckDue,
   isCheckEnabled,
   isFundUrl,
+  isBetaEnabled,
+  isPreRelease,
   isSkipped,
+  parseNewestRelease,
+  setBetaEnabled,
+  KEY_BETA,
   KEY_LAST_RUN,
   markSupportAsked,
   shouldAskForSupport,
@@ -41,8 +46,23 @@ describe('version compare', () => {
     expect(parseVersion('v1.2.3')).toEqual([1, 2, 3]);
     expect(parseVersion('0.5.0')).toEqual([0, 5, 0]);
   });
-  it('rejects malformed tags and pre-releases', () => {
-    for (const t of ['', 'v1', '1.2', 'v1.2.3-beta.1', 'latest', '1.2.3.4', 'v1.x.3', null, 5]) expect(parseVersion(t)).toBeNull();
+  it('rejects malformed tags', () => {
+    for (const t of ['', 'v1', '1.2', 'v1.2.3-', 'v1.2.3-beta..1', 'v1.2.3-be ta', 'latest', '1.2.3.4', 'v1.x.3', null, 5]) expect(parseVersion(t)).toBeNull();
+  });
+  it('understands beta suffixes', () => {
+    expect(parseVersion('v0.80.0-beta.3')).toEqual([0, 80, 0]);
+    expect(isPreRelease('0.80.0-beta.3')).toBe(true);
+    expect(isPreRelease('0.80.0')).toBe(false);
+    expect(isPreRelease('junk')).toBe(false);
+  });
+  it('orders betas before their full release and by number', () => {
+    expect(compareVersions('0.80.0-beta.2', '0.80.0-beta.10')).toBeLessThan(0);
+    expect(compareVersions('0.80.0-beta.10', '0.80.0')).toBeLessThan(0);
+    expect(compareVersions('0.80.0', '0.80.0-beta.10')).toBeGreaterThan(0);
+    expect(compareVersions('0.80.0-beta.1', '0.74.7')).toBeGreaterThan(0);
+    expect(compareVersions('0.80.0-beta.1', '0.80.0-beta.1')).toBe(0);
+    expect(compareVersions('0.80.0-alpha.9', '0.80.0-beta.1')).toBeLessThan(0);
+    expect(compareVersions('0.80.0-beta', '0.80.0-beta.1')).toBeLessThan(0);
   });
   it('orders numerically, not as text', () => {
     expect(compareVersions('v0.10.0', '0.9.9')).toBeGreaterThan(0);
@@ -52,7 +72,7 @@ describe('version compare', () => {
   });
   it('gives null when either side is malformed', () => {
     expect(compareVersions('junk', '1.0.0')).toBeNull();
-    expect(compareVersions('1.0.0', 'v1.0.0-rc1')).toBeNull();
+    expect(compareVersions('1.0.0', 'v1.0.0-')).toBeNull();
   });
 });
 
@@ -81,7 +101,7 @@ describe('URL allow-list', () => {
 
 describe('parseLatestRelease', () => {
   it('reads a sample API response', () => {
-    expect(parseLatestRelease(SAMPLE)).toEqual({ version: '0.6.0', tag: 'v0.6.0', url: SAMPLE.html_url });
+    expect(parseLatestRelease(SAMPLE)).toEqual({ version: '0.6.0', prerelease: false, tag: 'v0.6.0', url: SAMPLE.html_url });
   });
   it('ignores drafts, pre-releases, bad tags, foreign links and junk', () => {
     expect(parseLatestRelease({ ...SAMPLE, draft: true })).toBeNull();
@@ -95,7 +115,7 @@ describe('parseLatestRelease', () => {
 });
 
 describe('download target', () => {
-  const info = { version: '0.6.0', tag: 'v0.6.0', url: SAMPLE.html_url };
+  const info = { version: '0.6.0', prerelease: false, tag: 'v0.6.0', url: SAMPLE.html_url };
   it('is the release page while the store link is null or unusable', () => {
     expect(downloadTarget(info, null)).toBe(info.url);
     expect(downloadTarget(info, 'http://insecure.example/')).toBe(info.url);
@@ -103,6 +123,10 @@ describe('download target', () => {
   });
   it('is the store page once set', () => {
     expect(downloadTarget(info, 'https://example.com/rsmps')).toBe('https://example.com/rsmps');
+  });
+  it('is always the release page for a beta, even with a store link', () => {
+    const beta = { ...info, version: '0.80.0-beta.1', prerelease: true };
+    expect(downloadTarget(beta, 'https://example.com/rsmps')).toBe(beta.url);
   });
 });
 
@@ -196,5 +220,48 @@ describe('support prompt after install or update', () => {
     expect(isFundUrl('https://fund.scorpy.rip')).toBe(true);
     expect(isFundUrl('https://fund.scorpy.rip.evil.com')).toBe(false);
     expect(isFundUrl(null)).toBe(false);
+  });
+});
+
+describe('beta updates', () => {
+  const rel = (tag: string, extra: object = {}) => ({ ...SAMPLE, tag_name: tag, html_url: `https://github.com/GustafMos/rsmps/releases/tag/${tag}`, prerelease: tag.includes('-'), ...extra });
+  const LIST = [rel('v0.80.0-beta.2'), rel('v0.80.0-beta.10'), rel('v0.74.7'), rel('v0.81.0-beta.1', { draft: true }), { junk: 1 }];
+
+  it('is off by default and remembers the switch', () => {
+    const s = mem();
+    expect(isBetaEnabled(s)).toBe(false);
+    setBetaEnabled(s, true);
+    expect(s.data.get(KEY_BETA)).toBe('1');
+    expect(isBetaEnabled(s)).toBe(true);
+    setBetaEnabled(s, false);
+    expect(isBetaEnabled(s)).toBe(false);
+  });
+  it('picks the newest non-draft release by version, not by list order', () => {
+    expect(parseNewestRelease(LIST)?.version).toBe('0.80.0-beta.10');
+    expect(parseNewestRelease([rel('v0.80.0-beta.10'), rel('v0.80.0')])?.version).toBe('0.80.0');
+    expect(parseNewestRelease(LIST)?.prerelease).toBe(true);
+    expect(parseNewestRelease([])).toBeNull();
+    expect(parseNewestRelease({ message: 'rate limit' })).toBeNull();
+  });
+  it('asks the list when on and the latest release when off', async () => {
+    const urls: string[] = [];
+    const run = (s: KV, current: string, body: unknown) =>
+      checkForUpdate({ fetch: async (u) => (urls.push(u), { ok: true, json: async () => body }), storage: s, now: () => 1e9, current, manual: true });
+    const on = mem();
+    setBetaEnabled(on, true);
+    const r = await run(on, '0.74.7', LIST);
+    expect(urls[0]).toBe('https://api.github.com/repos/GustafMos/rsmps/releases?per_page=10');
+    expect(r.status === 'newer' && r.info.version).toBe('0.80.0-beta.10');
+    expect((await run(on, '0.80.0-beta.10', LIST)).status).toBe('latest');
+    const off = mem();
+    await run(off, '0.74.7', SAMPLE);
+    expect(urls[2]).toBe('https://api.github.com/repos/GustafMos/rsmps/releases/latest');
+  });
+  it('with beta off, never offers a beta or a downgrade', async () => {
+    const off = mem();
+    const deps = { storage: off, now: () => 1e9, manual: true };
+    expect((await checkForUpdate({ ...deps, current: '0.74.7', fetch: ok(rel('v0.80.0-beta.1')) })).status).toBe('failed');
+    expect((await checkForUpdate({ ...deps, current: '0.80.0-beta.3', fetch: ok(rel('v0.74.7')) })).status).toBe('latest');
+    expect((await checkForUpdate({ ...deps, current: '0.80.0-beta.3', fetch: ok(rel('v0.80.0')) })).status).toBe('newer');
   });
 });
