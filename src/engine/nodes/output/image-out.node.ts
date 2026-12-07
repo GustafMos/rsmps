@@ -155,7 +155,7 @@ export default defineNode({
         { value: 'web', label: 'Web / social' },
       ],
       label: 'For',
-      hint: 'A starting point for where the video goes; it replaces the codec, bitrate and All key frames below (pick General to set them yourself). VJ software: DXV-compatible when the desktop app has an FFmpeg with a DXV encoder, else ProRes-compatible 422 HQ, else H.264 with every frame a key frame (then convert it with Resolume Alley for the best playback, or choose HAP yourself if your VJ software supports it: the preset never picks HAP). Editing: ProRes-compatible 422 HQ, else all key frames. Web / social: H.264 with audio as AAC. What was really used is listed in the export notes.',
+      hint: 'A starting point for where the video goes; it replaces the codec, bitrate and All key frames below (pick General to set them yourself). VJ software: DXV-compatible when the desktop app has an FFmpeg with a DXV encoder, else ProRes-compatible 422 HQ, else H.264 with every frame a key frame (then convert it with Resolume Alley for the best playback, or choose HAP yourself if your VJ software supports it: the preset never picks HAP). Editing: ProRes-compatible 422 HQ, else all key frames. Web / social: H.264 with audio as AAC. What was really used is listed in the export notes. Animated GIF, PNG, WebP and AVIF are never replaced by a preset: the codec you pick is the file you get.',
       group: 'Video',
     },
     codec: {

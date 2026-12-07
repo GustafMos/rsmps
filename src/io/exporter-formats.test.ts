@@ -131,6 +131,15 @@ describe('app exporter: lossless MOV, GIF, APNG', () => {
     expect(Array.from(png.subarray(1, 4))).toEqual([0x50, 0x4e, 0x47]);
     expect(new TextDecoder('latin1').decode(png).includes('acTL')).toBe(true);
   });
+
+  it.each(['web', 'vj', 'editing'])('GIF and APNG stay GIF and APNG when the "For" preset is %s (not an MP4)', async (videoFor) => {
+    const g = await setup({ codec: 'gif', videoFor });
+    const gf = await g.run();
+    expect(gf.map((f) => f.name)).toEqual(['clip.gif']);
+    expect(String.fromCharCode(...(await bytesOf(gf[0])).subarray(0, 6))).toBe('GIF89a');
+    const a = await setup({ codec: 'apng', videoFor });
+    expect((await a.run()).map((f) => f.name)).toEqual(['clip.png']);
+  });
 });
 
 describe('app exporter: loops', () => {
