@@ -51,8 +51,7 @@ export default defineNode({
     const perLetter = effects.length > 0 || p.letterSpacing !== 0 || p.wordSpacing !== 0;
     let composed: ReturnType<typeof composeLetters> = null;
     if (perLetter) {
-      const raster = ctx.host.rasterizeText;
-      const layout = layoutLetters((s) => raster(s), {
+      const layout = layoutLetters((s) => ctx.host.rasterizeText!(s), {
         text: p.text, font: p.font || 'sans-serif', sizePx: Math.max(1, p.fontSize), weight: p.weight, italic: p.italic,
         align: p.align as 'left' | 'center' | 'right', lineHeight: p.lineHeight, maxWidthPx: size.width,
         letterSpacing: p.letterSpacing * p.fontSize, wordSpacing: p.wordSpacing * p.fontSize,
