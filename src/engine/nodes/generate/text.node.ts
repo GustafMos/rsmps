@@ -1,5 +1,7 @@
 import { defineNode } from '../../define';
 import { colorSources } from '../../lib/color-source';
+import { composeLetters, layoutLetters } from '../../lib/letters';
+import type { LettersValue } from '../../types';
 
 export default defineNode({
   id: 'text',
@@ -7,7 +9,7 @@ export default defineNode({
   category: 'generate',
   description: 'Draws text on a transparent image, with optional outline. Needs the app to rasterize fonts (empty in headless runs).',
   keywords: ['title', 'caption', 'label', 'font', 'typography', 'type', 'words'],
-  inputs: { size: { type: 'image', label: 'Size from' } },
+  inputs: { size: { type: 'image', label: 'Size from' }, letters: { type: 'letters', label: 'Letter effects' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {
     text: { type: 'string', multiline: true, default: 'Hello', label: 'Text' },
@@ -25,10 +27,12 @@ export default defineNode({
         { value: 'right', label: 'Right' },
       ],
     },
+    letterSpacing: { type: 'number', default: 0, min: -0.5, max: 3, softMax: 1, step: 0.01, label: 'Letter spacing', hint: 'Extra gap between letters, as a share of the size. 0.1 = a bit wider, negative = tighter.' },
     color: { type: 'color', default: [1, 1, 1, 1], label: 'Color', perPixel: true },
     x: { type: 'number', default: 0.5, min: -0.5, max: 1.5, step: 0.005, unit: 'norm', label: 'Position X', group: 'Placement', hint: 'Anchor point; left/center/right alignment decides which side of the text sits here.' },
     y: { type: 'number', default: 0.5, min: -0.5, max: 1.5, step: 0.005, unit: 'norm', label: 'Position Y', group: 'Placement', hint: 'Vertical center of the text block.' },
     lineHeight: { type: 'number', default: 1.2, min: 0.5, max: 3, step: 0.05, label: 'Line height', group: 'Placement' },
+    wordSpacing: { type: 'number', default: 0, min: -0.5, max: 3, softMax: 1, step: 0.01, label: 'Word spacing', advanced: true, group: 'Placement', hint: 'Extra gap between words, as a share of the size.' },
     outline: { type: 'number', default: 0, min: 0, max: 200, unit: 'px', label: 'Outline width', group: 'Outline' },
     outlineColor: { type: 'color', default: [0, 0, 0, 1], label: 'Outline color', perPixel: true, group: 'Outline' },
   },
@@ -43,7 +47,20 @@ export default defineNode({
 
     // Headless runs (no canvas available) or empty text: nothing to draw.
     if (!p.text.trim() || !ctx.host.rasterizeText) return { image: blank() };
-    const bmp = ctx.host.rasterizeText({
+    const effects = (ctx.in.letters as LettersValue | undefined)?.effects ?? [];
+    const perLetter = effects.length > 0 || p.letterSpacing !== 0 || p.wordSpacing !== 0;
+    let composed: ReturnType<typeof composeLetters> = null;
+    if (perLetter) {
+      const raster = ctx.host.rasterizeText;
+      const layout = layoutLetters((s) => raster(s), {
+        text: p.text, font: p.font || 'sans-serif', sizePx: Math.max(1, p.fontSize), weight: p.weight, italic: p.italic,
+        align: p.align as 'left' | 'center' | 'right', lineHeight: p.lineHeight, maxWidthPx: size.width,
+        letterSpacing: p.letterSpacing * p.fontSize, wordSpacing: p.wordSpacing * p.fontSize,
+      });
+      composed = layout ? composeLetters(layout, effects, { sizePx: Math.max(1, p.fontSize) }) : null;
+      if (!composed) return { image: blank() };
+    }
+    const bmp = composed ?? ctx.host.rasterizeText({
       text: p.text,
       font: p.font || 'sans-serif',
       sizePx: Math.max(1, p.fontSize),
@@ -66,8 +83,8 @@ export default defineNode({
     const tex = ctx.gpu.upload(data, w, h, size.unit ?? 1, true);
 
     const ax = p.x * size.width;
-    const ox = Math.round(p.align === 'left' ? ax - pad : p.align === 'right' ? ax - w + pad : ax - w / 2);
-    const oy = Math.round(p.y * size.height - h / 2);
+    const ox = Math.round(composed ? ax - pad - composed.ax : p.align === 'left' ? ax - pad : p.align === 'right' ? ax - w + pad : ax - w / 2);
+    const oy = Math.round(composed ? p.y * size.height - pad - composed.ay : p.y * size.height - h / 2);
     const ringCount = Math.max(1, Math.min(8, Math.ceil(p.outline)));
     const cs = colorSources(ctx, ['color', 'outlineColor']);
     const image = ctx.gpu.pass({
