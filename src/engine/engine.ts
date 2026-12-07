@@ -1181,10 +1181,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
         inputs[name] = idef.multi ? [] : null;
       }
       for (const edge of edges) {
-        const lazyDef = def.inputs[edge.to.port] as { lazy?: boolean; freezeLive?: boolean } | undefined;
+        const lazyDef = def.inputs[edge.to.port] as { lazy?: boolean; freezeLive?: boolean | ((params: Record<string, unknown>) => boolean) } | undefined;
         if (lazyDef?.lazy) {
           // Not evaluated here. Identity = structure of everything upstream, so edits invalidate but frames do not.
-          sigs.push(`${edge.to.port}=lazy:${this.structSig(edge.from.node, scope, new Set(), false, new Map(), undefined, lazyDef.freezeLive === true)}:${edge.from.port}:${scope.item}:${scope.proxy}`);
+          sigs.push(`${edge.to.port}=lazy:${this.structSig(edge.from.node, scope, new Set(), false, new Map(), undefined, typeof lazyDef.freezeLive === 'function' ? lazyDef.freezeLive(node.params) : lazyDef.freezeLive === true)}:${edge.from.port}:${scope.item}:${scope.proxy}`);
           lazyWired.add(edge.to.port);
           continue;
         }

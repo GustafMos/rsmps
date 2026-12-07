@@ -37,7 +37,7 @@ export default defineNode({
   description: 'Provides a color palette: a built-in one, your own, or colors extracted from an image.',
   keywords: ['colors', 'swatch', 'extract', 'median cut', 'kmeans', 'pico-8', 'gameboy'],
   cpu: true,
-  inputs: { image: { type: 'image', label: 'Image (for extract)', lazy: true, freezeLive: true } },
+  inputs: { image: { type: 'image', label: 'Image (for extract)', lazy: true, freezeLive: (p) => p.follow !== true } },
   outputs: { palette: { type: 'palette', label: 'Palette' } },
   params: {
     source: {

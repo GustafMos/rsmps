@@ -670,7 +670,7 @@ export interface InputDef {
    * the cache. That makes a lazy input's identity change every frame and the node re-render. `freezeLive` leaves the tick out of the identity: the
    * node renders again only when something is edited (Palette: extract once, not 30 times a second). The pull still returns the live picture of that moment.
    */
-  freezeLive?: boolean;
+  freezeLive?: boolean | ((params: Record<string, unknown>) => boolean);
   /** Show the socket only while this returns true (or while a wire is on it). Presentation only: hidden sockets still work. */
   visibleIf?: (params: Record<string, unknown>) => boolean;
 }

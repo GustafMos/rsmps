@@ -121,4 +121,29 @@ describe('palette', () => {
     g = setParam(g, pal.node.id, 'count', 3);
     expect(renderedNodesOf(await t.engine.evaluate({ graph: g, node: pal.node.id, port: 'palette', seconds: 0.5 }))).toContain(pal.node.id);
   });
+  it('with "Every frame" on a live source still re-extracts on each new live frame (even paused)', async () => {
+    const t = await harness();
+    const red = t.solid(16, 16, [250, 20, 20, 255]);
+    t.registry.register(
+      defineNode({
+        id: 'test-live-source-2',
+        title: 'live',
+        category: 'input',
+        description: 'live picture',
+        inputs: {},
+        outputs: { image: { type: 'image' } },
+        params: { liveTick: { type: 'string', default: '', label: 'Live tick', visibleIf: () => false } },
+        render: () => ({ image: red }),
+      }),
+    );
+    const src = addNode(createGraph('x'), t.registry, 'test-live-source-2');
+    const pal = addNode(src.graph, t.registry, 'palette', { x: 0, y: 0 }, { source: 'extract', count: 2, follow: true });
+    let g = connect(pal.graph, t.registry, { node: src.node.id, port: 'image' }, { node: pal.node.id, port: 'image' });
+    const tally = new RenderTally();
+    for (let f = 0; f < 3; f++) {
+      g = setParam(g, src.node.id, 'liveTick', String(f));
+      tally.add(await t.engine.evaluate({ graph: g, node: pal.node.id, port: 'palette', seconds: 0 }));
+    }
+    expect(tally.get(pal.node.id)).toBe(3);
+  });
 });
