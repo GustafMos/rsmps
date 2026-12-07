@@ -1181,10 +1181,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
         inputs[name] = idef.multi ? [] : null;
       }
       for (const edge of edges) {
-        const lazyDef = def.inputs[edge.to.port] as { lazy?: boolean } | undefined;
+        const lazyDef = def.inputs[edge.to.port] as { lazy?: boolean; freezeLive?: boolean } | undefined;
         if (lazyDef?.lazy) {
           // Not evaluated here. Identity = structure of everything upstream, so edits invalidate but frames do not.
-          sigs.push(`${edge.to.port}=lazy:${this.structSig(edge.from.node, scope, new Set())}:${edge.from.port}:${scope.item}:${scope.proxy}`);
+          sigs.push(`${edge.to.port}=lazy:${this.structSig(edge.from.node, scope, new Set(), false, new Map(), undefined, lazyDef.freezeLive === true)}:${edge.from.port}:${scope.item}:${scope.proxy}`);
           lazyWired.add(edge.to.port);
           continue;
         }
@@ -1549,7 +1549,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   }
 
   /** Hash of a node and everything upstream of it (types, stored params, wiring): changes only when the graph is edited. */
-  private structSig(id: string, scope: Scope, seen: Set<string>, full = false, memo: Map<string, string> = new Map(), onlyParams?: string[]): string {
+  private structSig(id: string, scope: Scope, seen: Set<string>, full = false, memo: Map<string, string> = new Map(), onlyParams?: string[], skipLive = false): string {
     const done = memo.get(id);
     if (done) return done;
     if (seen.has(id)) return 'cycle';
@@ -1560,7 +1560,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       return 'missing';
     }
     const ins = (scope.inbound.get(id) ?? [])
-      .map((e) => `${e.to.port}<${e.from.port}:${this.structSig(e.from.node, scope, seen, full, memo)}`)
+      .map((e) => `${e.to.port}<${e.from.port}:${this.structSig(e.from.node, scope, seen, full, memo, undefined, skipLive)}`)
       .sort()
       .join(',');
     const p = scope.graph.project;
@@ -1580,7 +1580,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     }
     // `full`: independent of the playback proxy, so a signature taken while playing equals one taken while paused.
     const c = full ? scope.fullCanvas : scope.canvas;
-    const sig = hash(`${node.type}|${stableStringify(onlyParams ? Object.fromEntries(Object.entries(node.params).filter(([k]) => onlyParams.includes(k))) : node.params)}${media}|${node.bypass ? 1 : 0}|${ins}|${c.width}x${c.height}|${p.fps}|${p.duration}|${p.loop}|${p.lengthMode}|${p.referenceSide}`);
+    const sig = hash(`${node.type}|${stableStringify(onlyParams ? Object.fromEntries(Object.entries(node.params).filter(([k]) => onlyParams.includes(k))) : skipLive && 'liveTick' in node.params ? Object.fromEntries(Object.entries(node.params).filter(([k]) => k !== 'liveTick')) : node.params)}${media}|${node.bypass ? 1 : 0}|${ins}|${c.width}x${c.height}|${p.fps}|${p.duration}|${p.loop}|${p.lengthMode}|${p.referenceSide}`);
     seen.delete(id);
     memo.set(id, sig);
     return sig;

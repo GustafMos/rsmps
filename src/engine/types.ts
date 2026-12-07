@@ -665,6 +665,12 @@ export interface InputDef {
    * nodes are edited. `required` on a lazy input means "must be wired".
    */
   lazy?: boolean;
+  /**
+   * With `lazy`: a live source upstream (webcam, screen...) is stamped with a new tick on every frame so its picture is never served from
+   * the cache. That makes a lazy input's identity change every frame and the node re-render. `freezeLive` leaves the tick out of the identity: the
+   * node renders again only when something is edited (Palette: extract once, not 30 times a second). The pull still returns the live picture of that moment.
+   */
+  freezeLive?: boolean;
   /** Show the socket only while this returns true (or while a wire is on it). Presentation only: hidden sockets still work. */
   visibleIf?: (params: Record<string, unknown>) => boolean;
 }

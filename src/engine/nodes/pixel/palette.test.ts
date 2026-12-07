@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { addNode, connect, createGraph } from '../../graph';
+import { describe, expect, it, vi } from 'vitest';
+import { addNode, connect, createGraph, setParam } from '../../graph';
 import { BUILTIN_PALETTES } from '../../lib/pixel-palettes';
-import { harness } from '../../testing';
+import { RenderTally, harness, renderedNodes as renderedNodesOf } from '../../testing';
 import { defineNode } from '../../define';
 import type { PaletteValue } from '../../types';
 
@@ -89,5 +89,36 @@ describe('palette', () => {
     expect(((await t.evalGraph(later.g, later.id, { seconds: 0, port: 'palette' })) as PaletteValue).colors[0][2]).toBeGreaterThan(0.9);
     const follow = build({ follow: true });
     expect(((await t.evalGraph(follow.g, follow.id, { seconds: 2, port: 'palette' })) as PaletteValue).colors[0][2]).toBeGreaterThan(0.9);
+  });
+
+  it('with "Every frame" off a live source (stamped with a new tick each frame) does not make it re-extract', async () => {
+    const t = await harness();
+    const red = t.solid(16, 16, [250, 20, 20, 255]);
+    t.registry.register(
+      defineNode({
+        id: 'test-live-source',
+        title: 'live',
+        category: 'input',
+        description: 'live picture, stamped by the player on every frame',
+        inputs: {},
+        outputs: { image: { type: 'image' } },
+        params: { liveTick: { type: 'string', default: '', label: 'Live tick', visibleIf: () => false } },
+        render: (ctx) => ({ image: ctx.time.frame >= 0 ? red : red }),
+      }),
+    );
+    const src = addNode(createGraph('x'), t.registry, 'test-live-source');
+    const pal = addNode(src.graph, t.registry, 'palette', { x: 0, y: 0 }, { source: 'extract', count: 2 });
+    let g = connect(pal.graph, t.registry, { node: src.node.id, port: 'image' }, { node: pal.node.id, port: 'image' });
+    const reads = vi.spyOn(t.gpu, 'read');
+    const tally = new RenderTally();
+    for (let f = 0; f < 6; f++) {
+      g = setParam(g, src.node.id, 'liveTick', String(f)); // what the player's stampLive does
+      tally.add(await t.engine.evaluate({ graph: g, node: pal.node.id, port: 'palette', seconds: f / 30 }));
+    }
+    expect(tally.get(pal.node.id)).toBe(1);
+    expect(reads).toHaveBeenCalledTimes(1);
+    // changing a palette setting extracts again
+    g = setParam(g, pal.node.id, 'count', 3);
+    expect(renderedNodesOf(await t.engine.evaluate({ graph: g, node: pal.node.id, port: 'palette', seconds: 0.5 }))).toContain(pal.node.id);
   });
 });
