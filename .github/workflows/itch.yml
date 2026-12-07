@@ -80,7 +80,8 @@ jobs:
             echo "::warning::No GitHub release v${VERSION} found; nothing to upload."
             exit 0
           fi
-          # One folder per channel, so butler gets exactly one file each.
+          # One folder per channel, so butler gets exactly one file each. Versioned names only: the release also holds
+          # fixed-name copies (RSMPS-macOS.dmg and so on) that must not land in the same folder.
           get() { # channel, pattern
             mkdir -p "dist/$1"
             if gh release download "v${VERSION}" --repo "$GITHUB_REPOSITORY" --pattern "$2" --dir "dist/$1" \
@@ -92,8 +93,8 @@ jobs:
             fi
           }
           get windows 'RSMPS-Setup-*.exe'
-          get mac '*.dmg'
-          get linux '*.AppImage'
+          get mac 'RSMPS-*-mac-universal.dmg'
+          get linux 'RSMPS-*-linux-x86_64.AppImage'
 
       - name: Install butler
         if: env.BUTLER_API_KEY != '' && steps.ver.outputs.upload == 'true'

@@ -2,7 +2,9 @@ name: Release
 
 # Builds the desktop apps on Windows, macOS and Linux and attaches them to the public GitHub Release v<version> (the version in
 # package.json): the installers, SHA256SUMS.txt, and the update files the installed apps read to update themselves
-# (latest.yml, latest-linux.yml, latest-mac.yml, or beta*.yml for a beta version, and the .blockmap files). If that release does not exist yet it is created.
+# (latest.yml, latest-linux.yml, latest-mac.yml, or beta*.yml for a beta version, and the .blockmap files), plus fixed-name
+# copies of the three installers (RSMPS-Windows-Setup.exe, RSMPS-macOS.dmg, RSMPS-Linux.AppImage) for always-latest download
+# links (releases/latest skips betas, so those links stay on the full release). If that release does not exist yet it is created.
 # It runs by itself after auto-release.yml makes the release for a new version (called from there), and can be run by hand
 # (Actions > Release > Run workflow) to rebuild and re-upload the installers of the current version; files are replaced.
 # Also runs on pull requests that touch the desktop app or this file, as a check that all three still package. Those runs
@@ -147,6 +149,17 @@ jobs:
           fi
           node desktop/scripts/release-notes.mjs "$version" > notes.md
           echo "version=$version" >> "$GITHUB_OUTPUT"
+      # Copies with names that never change, so https://github.com/GustafMos/rsmps/releases/latest/download/<name> always
+      # gives the newest full release (GitHub's "latest" skips drafts and pre-releases). The Gumroad product links to these,
+      # so buyers always get the newest version without anyone re-uploading files there.
+      - name: Fixed-name copies for the always-latest download links
+        run: |
+          set -euo pipefail
+          cd artifacts
+          cp RSMPS-Setup-*-win-x64.exe RSMPS-Windows-Setup.exe
+          cp RSMPS-*-mac-universal.dmg RSMPS-macOS.dmg
+          cp RSMPS-*-linux-x86_64.AppImage RSMPS-Linux.AppImage
+          ls -l RSMPS-Windows-Setup.exe RSMPS-macOS.dmg RSMPS-Linux.AppImage
       - name: Checksums
         run: cd artifacts && sha256sum $(ls | grep -v '^SHA256SUMS.txt$') > SHA256SUMS.txt && cat SHA256SUMS.txt
       - name: Create the release if it does not exist yet
