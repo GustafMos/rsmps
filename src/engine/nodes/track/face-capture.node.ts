@@ -1,6 +1,6 @@
 import { defineNode } from '../../define';
 import { createLiveTracker, type LiveTracker } from '../../lib/live-detect';
-import { readGrid } from '../../lib/track-grid';
+import { gridLong, readGrid } from '../../lib/track-grid';
 import { FACE_CAPTURE_MESSAGES, FACE_CAPTURE_MODEL, getFaceCaptureService } from '../../lib/face-capture-bridge';
 import { FACE_DOTS, FACE_LINES, FACE_MESH_POINTS, createFaceSmoother, scaleExpressions, type FaceSmoother } from '../../lib/face-capture';
 import type { FacePerson, FaceValue, NodeGpu } from '../../types';
@@ -98,9 +98,9 @@ export default defineNode({
       faces = await trackerFor(service).run(key, {
         timeMs,
         exact: ctx.quality === 'final',
-        job: async () => {
+        job: async (live) => {
           // The picture is shrunk and its read-back started right here, before anything is awaited: the frame may end while the finder works.
-          const grid = readGrid({ gpu: ctx.gpu, src: img, long: FACE_CAPTURE_MODEL.long, label: 'face-capture-grid', user: key, seconds: ctx.time.seconds });
+          const grid = readGrid({ gpu: ctx.gpu, src: img, long: gridLong(FACE_CAPTURE_MODEL.long, live), label: 'face-capture-grid', user: key, seconds: ctx.time.seconds });
           const [rgba, engine] = await Promise.all([grid.rgba, service.open()]); // a readable error here shows on the node
           return engine.detect(rgba, grid.width, grid.height, timeMs, key, { max: p.faces, minConfidence: p.minConfidence });
         },

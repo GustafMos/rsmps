@@ -138,4 +138,51 @@ describe('body-pose', () => {
     await t.evalGraph(g, body, { seconds: 0.5, port: 'body', quality: 'final' });
     expect(read).toHaveBeenCalledTimes(2);
   });
+
+  it('live frames read back a small picture and read nothing while the finder is busy; exact frames keep the full model size', async () => {
+    const sizes: number[] = [];
+    let release: (() => void) | null = null;
+    const gate = new Promise<void>((r) => (release = r));
+    let calls = 0;
+    setBodyPoseService({
+      open: async () => ({
+        provider: 'fake',
+        detect: async (_r, w, h) => {
+          sizes.push(Math.max(w, h));
+          if (++calls > 1) await gate;
+          return [standing()];
+        },
+      }),
+    });
+    const t = await harness();
+    const read = vi.spyOn(t.gpu, 'read');
+    let g = createGraph('t');
+    const src = addNode(g, t.registry, 'solid', { x: 0, y: 0 }, { width: 800, height: 450 });
+    const bp = addNode(src.graph, t.registry, 'body-pose', { x: 0, y: 0 }, { smoothing: 0, draw: false });
+    g = connect(bp.graph, t.registry, { node: src.node.id, port: 'image' }, { node: bp.node.id, port: 'image' });
+    const x = (seconds: number, quality?: 'preview' | 'final') => t.evalGraph(g, bp.node.id, { seconds, port: 'body', quality });
+    await x(0); // first frame is exact: full model size
+    expect(sizes[0]).toBe(640);
+    await sleep(20);
+    await x(0.03); // live: idle finder, small picture, slow job starts
+    await sleep(50);
+    expect(sizes[1]).toBeLessThanOrEqual(384);
+    const reads = read.mock.calls.length;
+    expect(read.mock.calls[reads - 1][0].width).toBeLessThanOrEqual(384);
+    await x(0.06); // busy: no shrink, no read-back, no job
+    await x(0.09);
+    await sleep(50);
+    expect(read.mock.calls.length).toBe(reads);
+    expect(calls).toBe(2);
+    release!();
+    await sleep(20);
+  });
+
+  it('draws nothing (no pass over the picture) when nobody is found', async () => {
+    setBodyPoseService({ open: async () => ({ provider: 'fake', detect: async () => [] }) });
+    const t = await harness();
+    const img = t.solid(64, 64, [10, 10, 10, 255]);
+    const out = await t.run('body-pose', { smoothing: 0, draw: true }, { image: img });
+    expect((out.image as { texture: unknown }).texture).toBe((img as unknown as { texture: unknown }).texture);
+  });
 });

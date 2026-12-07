@@ -1,6 +1,6 @@
 import { defineNode } from '../../define';
 import { createLiveTracker, type LiveTracker } from '../../lib/live-detect';
-import { readGrid } from '../../lib/track-grid';
+import { gridLong, readGrid } from '../../lib/track-grid';
 import { BODY_POSE_MESSAGES, BODY_POSE_MODEL, getBodyPoseService } from '../../lib/body-pose-bridge';
 import { BODY_BONES, BODY_POINT_COUNT, createPoseSmoother, type PoseSmoother } from '../../lib/body-pose';
 import type { BodyPerson, BodyValue, NodeGpu } from '../../types';
@@ -93,9 +93,9 @@ export default defineNode({
       people = await trackerFor(service).run(key, {
         timeMs,
         exact: ctx.quality === 'final',
-        job: async () => {
+        job: async (live) => {
           // The picture is shrunk and its read-back started right here, before anything is awaited: the frame may end while the finder works.
-          const grid = readGrid({ gpu: ctx.gpu, src: img, long: BODY_POSE_MODEL.long, label: 'body-pose-grid', user: key, seconds: ctx.time.seconds });
+          const grid = readGrid({ gpu: ctx.gpu, src: img, long: gridLong(BODY_POSE_MODEL.long, live), label: 'body-pose-grid', user: key, seconds: ctx.time.seconds });
           const [rgba, engine] = await Promise.all([grid.rgba, service.open()]); // a readable error here shows on the node
           return engine.detect(rgba, grid.width, grid.height, timeMs, key, { max: p.people, minConfidence: p.minConfidence });
         },
@@ -105,13 +105,24 @@ export default defineNode({
     people = smoother.apply(people, ctx.time.seconds, p.smoothing);
     const body: BodyValue = { kind: 'body', people };
 
-    if (!p.draw) return { body, image: img };
+    if (!p.draw || people.length === 0) return { body, image: img }; // nobody to draw: no pass over the whole picture
     const table = pointTable(ctx.gpu, people);
+    // Each person's box in pixels (padded by the line and dot size): pixels outside every box skip the bone loops, which is most of the picture.
+    const pad = Math.max(2, Math.min(img.width, img.height) * 0.006) * 0.5 + 6 + Math.max(3, Math.min(img.width, img.height) * 0.011);
+    const boxes = [0, 1, 2, 3].map((i): [number, number, number, number] => {
+      const q = people[i];
+      if (!q) return [1, 1, 0, 0];
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const [x, y] of q.image) {
+        x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+      }
+      return [x0 * img.width - pad, y0 * img.height - pad, x1 * img.width + pad, y1 * img.height + pad];
+    });
     const image = ctx.gpu.pass({
       label: 'body-pose-preview',
       size: img,
       textures: { base: img, pts: table },
-      uniforms: { n: people.length, lw: Math.max(2, Math.min(img.width, img.height) * 0.006), dotR: Math.max(3, Math.min(img.width, img.height) * 0.011) },
+      uniforms: { n: people.length, b0: boxes[0], b1: boxes[1], b2: boxes[2], b3: boxes[3], lw: Math.max(2, Math.min(img.width, img.height) * 0.006), dotR: Math.max(3, Math.min(img.width, img.height) * 0.011) },
       wgsl: /* wgsl */ `
 const NB = ${BODY_BONES.length};
 const BONES = array<vec2i, ${BODY_BONES.length}>(${BODY_BONES.map(([a, b]) => `vec2i(${a}, ${b})`).join(', ')});
@@ -126,7 +137,10 @@ fn segd(p: vec2f, a: vec2f, b: vec2f) -> f32 {
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   var ov = vec4f(0.0);
   let count = i32(u.n);
+  let bx = array<vec4f, 4>(u.b0, u.b1, u.b2, u.b3);
   for (var i = 0; i < count; i++) {
+    let bb = bx[i % 4];
+    if (px.x < bb.x || px.y < bb.y || px.x > bb.z || px.y > bb.w) { continue; }
     let col = COL[i % 4];
     for (var k = 0; k < NB; k++) {
       let ta = textureLoad(pts, vec2i(BONES[k].x, i), 0);

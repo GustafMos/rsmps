@@ -17,8 +17,8 @@ export interface LiveTrackerOptions {
 }
 
 export interface LiveRun<T> {
-  /** Called at most once, synchronously inside `run`: start the job on this frame's picture (read it back right now, it may not be touched later). */
-  job: () => Promise<T>;
+  /** Called at most once, synchronously inside `run`: start the job on this frame's picture (read it back right now, it may not be touched later). `live` is true for a live frame (a smaller picture is enough: the result is shown a few frames late anyway) and false for an exact one. */
+  job: (live: boolean) => Promise<T>;
   /** Frame time in ms. */
   timeMs: number;
   /** 'final' quality: always wait for this frame's own result. */
@@ -69,9 +69,9 @@ export function createLiveTracker<T>(opts: LiveTrackerOptions = {}): LiveTracker
     return s;
   };
 
-  const start = (s: State<T>, r: LiveRun<T>): Promise<T> => {
+  const start = (s: State<T>, r: LiveRun<T>, live: boolean): Promise<T> => {
     const sig = r.signature ?? '';
-    const p = r.job();
+    const p = r.job(live);
     s.pendingTime = r.timeMs;
     const done = p.then(
       (value) => {
@@ -109,7 +109,7 @@ export function createLiveTracker<T>(opts: LiveTrackerOptions = {}): LiveTracker
       }
       if (playing && s.last) {
         // (A paused live camera re-renders the same project time, so a repeated time is not a reason to stop looking.)
-        if (!s.pending) void start(s, r).catch(() => undefined); // errors are kept for the next frame
+        if (!s.pending) void start(s, r, true).catch(() => undefined); // errors are kept for the next frame
         return s.last.value;
       }
       // Exact: wait for any job in flight (the finder follows one video in order), then look at this frame's own picture.
@@ -126,7 +126,7 @@ export function createLiveTracker<T>(opts: LiveTrackerOptions = {}): LiveTracker
         }
       }
       try {
-        return await start(s, r);
+        return await start(s, r, false);
       } catch (e) {
         s.hasError = false; // thrown to this caller already
         s.error = undefined;
