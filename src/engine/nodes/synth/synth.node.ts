@@ -20,6 +20,15 @@ export default defineNode({
   title: 'Synth',
   category: 'synth',
   description: 'A playable synthesiser: two oscillators, a resonant filter, an envelope and thick unison voices. Connect MIDI to it.',
+  guide: {
+    does: 'A playable synthesiser: two oscillators, a resonant filter, an envelope and thick unison voices. Connect MIDI to it.',
+    steps: [
+      'It already works on its own. To feed it, wire notes into MIDI.',
+      'Change Wave, Wave and Oscillator 1 ... 2 in the panel until it sounds right.',
+      'Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.',
+    ],
+    seeAlso: ['fm-synth', 'strings-pad', 'bass'],
+  },
   keywords: ['synthesizer', 'subtractive', 'poly', 'pad', 'lead', 'bass', 'oscillator', 'adsr', 'supersaw', 'instrument'],
   inputs: { midi: { type: 'midi', label: 'MIDI' } },
   outputs: { audio: { type: 'audio', label: 'Audio' } },

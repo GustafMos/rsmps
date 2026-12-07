@@ -163,6 +163,19 @@ export default defineNode({
   description:
     'Reduces an image to the wired palette with a dither pattern: ordered, pattern, palette-blend or error diffusion. ' +
     'Works on the pixel grid: after a (masked) Pixelate it follows that grid, and on a full-resolution image set Pixel size to dither in chunky, fast art pixels (e.g. footage + tracked mask -> Dither).',
+  guide: {
+    does: 'Reduces an image to the wired palette with a dither pattern: ordered, pattern, palette-blend or error diffusion.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a color list into Palette and a mask into Mask (optional).',
+      'Change Palette, Pixel size and Algorithm in the panel until it looks right.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['batch-palette', 'palette', 'palette-lock'],
+  },
   keywords: ['bayer', 'floyd', 'steinberg', 'atkinson', 'halftone', 'blue noise', 'ordered', 'diffusion', 'retro', 'palette'],
   inputs: {
     image: { type: 'image', required: true, label: 'Image' },

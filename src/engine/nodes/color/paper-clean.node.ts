@@ -8,6 +8,19 @@ export default defineNode({
   category: 'color',
   description:
     'Cleans up a photo or scan of a drawing on paper: evens out shadows and uneven light, turns the paper white, removes color casts and faint printed guides, and can output just the ink on a transparent background.',
+  guide: {
+    does: 'Cleans up a photo or scan of a drawing on paper: evens out shadows and uneven light, turns the paper white, removes color casts and faint printed guides, and can output just the ink on.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Paper estimate, Remove color cast and Black point in the panel until it looks right. Paper estimate: Larger than the thickest drawn shape. Smaller follows shadows more closely, but eats big filled areas.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['remove-guide', 'white-balance', 'color-adjust'],
+  },
   keywords: ['scan', 'paper', 'whiten', 'shadow removal', 'flatten', 'illumination', 'background', 'cleanup', 'photo of drawing', 'ink', 'transparent', 'guide', 'cast', 'white balance'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

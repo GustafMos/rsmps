@@ -23,6 +23,19 @@ export default defineNode({
   category: 'filter',
   description:
     'The glitch classic: runs ("spans") of pixels are sorted along the row, column or any angle into smooth streaks, or smeared into drips. Spans can come from a brightness window, edges, random lengths or a mask. Sorting is exact however long the span is.',
+  guide: {
+    does: 'The glitch classic: runs ("spans") of pixels are sorted along the row, column or any angle into smooth streaks, or smeared into drips.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Span mask and a mask into Mask (optional).',
+      'Change Sort along, Tilt the direction and Effect in the panel until it looks right. Tilt the direction: Sort along a tilted line instead. The picture is resampled (nearest) for non-zero angles.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['datamosh', 'datamosh-real', 'directional-blur'],
+  },
   keywords: ['glitch', 'sort', 'streak', 'datamosh', 'asdf', 'melt', 'drip', 'smear', 'threshold', 'stretch', 'pixel stretch'],
   inputs: {
     image: { type: 'image', required: true, label: 'Image' },

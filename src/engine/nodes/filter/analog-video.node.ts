@@ -2,6 +2,7 @@ import { defineNode } from '../../define';
 import { YIQ_WGSL } from '../../lib/fx-video';
 import { loopFrame } from '../../lib/fx-util';
 import { markAdvanced } from '../../lib/advanced';
+import { colorSources } from '../../lib/color-source';
 import { SPECK_PARAMS, SPECKS_WGSL, speckUniforms, type SpeckParamValues } from '../../lib/specks';
 
 /** Parameter bundles for the look presets. A preset overrides the controls it lists; choose Custom to use them all as set. */
@@ -19,6 +20,19 @@ export default defineNode({
   category: 'stylize',
   description:
     'Degrades the picture the way an analogue video signal would, before it reaches the screen: color bleed, ringing, composite rainbow and dot crawl, ghosting, line jitter, tracking noise, tape dropouts and more. Feed the result into CRT Display.',
+  guide: {
+    does: 'Degrades the picture the way an analogue video signal would, before it reaches the screen: color bleed, ringing, composite rainbow and dot crawl, ghosting, line jitter, tracking noise.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Look, Animate and Composite in the panel until it looks right. Look: A preset overrides the controls it lists. Choose Custom to use every control below as set.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['specks', 'chroma-smear', 'film-gauge'],
+  },
   keywords: ['vhs', 'composite', 'ntsc', 'tape', 'rf', 'signal', 'chroma', 'dot crawl', 'rainbow', 'jitter', 'tracking', 'glitch', 'retro', 'console', 'dropout'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
@@ -175,11 +189,13 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     if (needs) {
       const phase = animate ? ctx.time.phase : 0;
       const roll = (p.rollOffset as number) + (animate ? phase * Math.round(p.rollCycles as number) : 0);
+      const cs = colorSources(ctx, ['speckColor', 'speckColor2']);
       current = gpu.pass({
         label: 'analog-tape',
         size: src,
-        textures: { src: current },
+        textures: { src: current, ...cs.textures },
         uniforms: {
+          ...cs.uniforms,
           ghost: p.ghost,
           ghostDelay: p.ghostDelay,
           noise: p.noise,
@@ -201,7 +217,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
           ...speckUniforms(p as unknown as SpeckParamValues, { amount: p.dropouts, unit, time: animate ? ctx.time : null }),
           chromaCell: Math.max(1, p.chromaBlur),
         },
-        wgsl: /* wgsl */ `${YIQ_WGSL}
+        wgsl: cs.wgsl + /* wgsl */ `${YIQ_WGSL}
 ${SPECKS_WGSL}
 fn sampleAt(x: f32, y: f32) -> vec4f {
   return textureSampleLevel(src, smp, vec2f(x / u.size.x, y / u.size.y), 0.0);
@@ -266,7 +282,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     let hit = spField(px);
     if (hit.cov > 0.0) {
       let held = unpremul(sampleAt(px.x - hit.d - 3.0 * u.unitPx, yy)).rgb;
-      out = spApply(out, hit, clamp(held, vec3f(0.0), vec3f(1.0)));
+      out = spApply(out, hit, clamp(held, vec3f(0.0), vec3f(1.0)), uv);
     }
   }
   out = out * (1.0 - rollBar * 0.9);

@@ -6,6 +6,15 @@ export default defineNode({
   title: 'Gradient Mask',
   category: 'mask',
   description: 'A linear, radial or mirrored ramp between two points. Good for fades, vignettes and graduated filters.',
+  guide: {
+    does: 'A linear, radial or mirrored ramp between two points. Good for fades, vignettes and graduated filters.',
+    steps: [
+      'It already works on its own. To feed it, wire a picture into Size from.',
+      'Change Type, Start and End in the panel until it does what you want. Start: Gives value 0.',
+      'Use the Mask output: wire it into the Mask socket of an effect to limit where it works.',
+    ],
+    seeAlso: ['shape-mask', 'mask-feather', 'mask-grow'],
+  },
   keywords: ['ramp', 'fade', 'graduated', 'vignette', 'linear', 'radial'],
   inputs: { reference: { type: 'image', label: 'Size from' } },
   outputs: { mask: { type: 'mask', label: 'Mask' } },

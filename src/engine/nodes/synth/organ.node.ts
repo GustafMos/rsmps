@@ -27,6 +27,15 @@ export default defineNode({
   title: 'Organ',
   category: 'synth',
   description: 'A drawbar organ with percussion and a rotating-speaker effect. Pull the drawbars out for a richer sound.',
+  guide: {
+    does: 'A drawbar organ with percussion and a rotating-speaker effect. Pull the drawbars out for a richer sound.',
+    steps: [
+      'It already works on its own. To feed it, wire notes into MIDI.',
+      'Change Sound, 16\' and 5 1/3\' in the panel until it sounds right.',
+      'Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.',
+    ],
+    seeAlso: ['midi-keyboard'],
+  },
   keywords: ['hammond', 'b3', 'drawbar', 'church', 'leslie', 'rotary', 'keys', 'additive', 'gospel'],
   inputs: { midi: { type: 'midi', label: 'MIDI' } },
   outputs: { audio: { type: 'audio', label: 'Audio' } },

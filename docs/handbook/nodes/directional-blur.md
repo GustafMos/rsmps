@@ -1,0 +1,37 @@
+# Directional Blur
+
+_Filter_
+
+Smears the image along a straight line, like motion blur.
+
+## How to use
+
+1. Wire a picture into Image.
+2. You can also wire a mask into Mask (optional).
+3. Change Angle, Length and Mix in the panel until it looks right. Angle: 0 = horizontal.
+4. Use the Image output: wire it into the next effect, or into Output to see the result.
+
+## Needs to be wired
+
+- **Image** _(needed)_: Wire a picture here.
+
+## Settings
+
+- **Angle**: 0 = horizontal. Starts at 0 degrees. Goes from -180 to 180.
+- **Length**: Starts at 24 pixels. Goes from 0 to 400.
+- **Mix**: Starts at 1. Goes from 0 to 1.
+
+## Wires in
+
+- [Image](../wires/image.md) _(needed)_: A picture (one frame of a picture or video).
+- [Mask](../wires/mask.md) _(optional)_: A black and white picture that says where an effect applies (white = yes).
+
+## Wires out
+
+- [Image](../wires/image.md): A picture (one frame of a picture or video).
+
+## Connect next
+
+- [Warped Echo](feedback-trail.md)
+- [Pixel Sort](pixel-sort.md)
+- [Blur](blur.md)

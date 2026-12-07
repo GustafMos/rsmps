@@ -13,6 +13,18 @@ export default defineNode({
   title: 'Kaleidoscope Regions',
   category: 'transform',
   description: 'Cuts the picture into squares, hexagons, irregular cells or rings, and makes every region its own kaleidoscope. From a wall of identical jewels to a readable picture broken into facets.',
+  guide: {
+    does: 'Cuts the picture into squares, hexagons, irregular cells or rings, and makes every region its own kaleidoscope. From a wall of identical jewels to a readable picture broken into facets.',
+    steps: [
+      'Wire a picture into Image.',
+      'Change Regions, Region size and Mirrors in the panel until it looks right. Region size: Share of the picture height.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['fractal-mirror', 'hyperbolic', 'kaleidoscope'],
+  },
   keywords: ['kaleidoscope', 'regions', 'tiles', 'cells', 'hexagon', 'honeycomb', 'facets', 'mirror', 'trippy', 'psychedelic', 'mosaic', 'voronoi', 'rings', 'jewel', 'compound eye', 'visuals', 'vj'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

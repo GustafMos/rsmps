@@ -6,6 +6,19 @@ export default defineNode({
   title: 'Film Grain',
   category: 'stylize',
   description: 'Adds film grain. The grain changes every frame but repeats exactly at the end of the loop.',
+  guide: {
+    does: 'Adds film grain. The grain changes every frame but repeats exactly at the end of the loop.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Amount, Grain size and Monochrome in the panel until it looks right.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['film-gauge', 'light-leak', 'paper-texture'],
+  },
   keywords: ['noise', 'film', 'texture', 'dirt', 'analog', 'sensor'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

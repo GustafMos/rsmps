@@ -192,3 +192,36 @@ describe('specks (shared generator: Specks node and Analog Video dropouts)', () 
     expect(await t.diff(a, b)).toBeGreaterThan(0);
   });
 });
+
+describe('speck color from a picture or with opacity', () => {
+  it('a picture wired into Color gives red specks on the left and blue on the right', async () => {
+    const t = await harness();
+    const src = flat(t, 384, 192);
+    const map = t.fromFn(384, 192, (x) => (x < 192 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+    const px = await t.pixels((await t.run('specks', { amount: 0.8, speckShape: 'dash', speckSoft: 0, speckColorMode: 'custom', speckChroma: 0, speckBlend: 'mix' }, { image: src, speckColor: map })).image as ImageValue);
+    let redLeft = 0;
+    let blueRight = 0;
+    let wrong = 0;
+    for (let y = 0; y < px.height; y++) for (let x = 0; x < px.width; x++) {
+      const [r, , b] = px.at(x, y);
+      if (x < 192) { if (r > 200 && b < 80) redLeft++; if (b > 200) wrong++; } else { if (b > 200 && r < 80) blueRight++; if (r > 200) wrong++; }
+    }
+    expect(redLeft).toBeGreaterThan(20);
+    expect(blueRight).toBeGreaterThan(20);
+    expect(wrong).toBe(0);
+  });
+  it('a speck color at half opacity is half as strong', async () => {
+    const t = await harness();
+    const src = flat(t, 384, 192);
+    const run = async (a: number) => {
+      const px = await t.pixels((await t.run('specks', { amount: 0.7, speckShape: 'dash', speckSoft: 0, speckColorMode: 'custom', speckColor: [1, 1, 1, a], speckChroma: 0 }, { image: src })).image as ImageValue);
+      let m = 0;
+      for (let i = 0; i < px.data.length; i += 4) m = Math.max(m, px.data[i]);
+      return m;
+    };
+    const full = await run(1);
+    const half = await run(0.5);
+    expect(full).toBeGreaterThan(230);
+    expect(Math.abs(half - (60 + (full - 60) / 2))).toBeLessThan(12);
+  });
+});

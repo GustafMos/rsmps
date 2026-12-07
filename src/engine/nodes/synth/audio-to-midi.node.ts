@@ -31,6 +31,18 @@ export default defineNode({
   title: 'Audio to MIDI',
   category: 'synth',
   description: 'Listens to a single voice or instrument and turns what it plays into MIDI notes. Connect the microphone, then a synth.',
+  guide: {
+    does: 'Listens to a single voice or instrument and turns what it plays into MIDI notes. Connect the microphone, then a synth.',
+    steps: [
+      'Wire a sound into Audio.',
+      'Change Gate level, Sensitivity and Lowest note in the panel until it does what you want. Gate level: Sounds quieter than this are ignored.',
+      'Use the MIDI output: wire it into a node that takes notes.',
+    ],
+    needs: [
+      { input: 'audio', hint: 'Wire a sound here.' },
+    ],
+    seeAlso: ['midi-device', 'midi-keyboard', 'midi-transpose'],
+  },
   keywords: ['pitch', 'voice', 'sing', 'tracker', 'convert', 'monophonic', 'pitch detection', 'microphone'],
   inputs: { audio: { type: 'audio', required: true, label: 'Audio' } },
   outputs: { midi: { type: 'midi', label: 'MIDI' } },

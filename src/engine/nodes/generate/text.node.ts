@@ -5,9 +5,19 @@ import type { LettersValue } from '../../types';
 
 export default defineNode({
   id: 'text',
+  defaultPins: ['text', 'font', 'fontSize', 'color'],
   title: 'Text',
   category: 'generate',
   description: 'Draws text on a transparent image, with optional outline. Needs the app to rasterize fonts (empty in headless runs).',
+  guide: {
+    does: 'Draws text on a transparent image, with optional outline. Needs the app to rasterize fonts (empty in headless runs).',
+    steps: [
+      'It already works on its own. To feed it, wire a picture into Size from.',
+      'Change Text, Font and Size in the panel until it looks right. Font: Pick a font, or type the name of any font installed on this computer.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    seeAlso: ['subtitles'],
+  },
   keywords: ['title', 'caption', 'label', 'font', 'typography', 'type', 'words'],
   inputs: { size: { type: 'image', label: 'Size from' }, letters: { type: 'letters', label: 'Letter effects' } },
   outputs: { image: { type: 'image', label: 'Image' } },

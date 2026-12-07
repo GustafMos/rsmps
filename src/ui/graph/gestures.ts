@@ -26,7 +26,8 @@ import { compatibleSockets } from '../lib/compat';
 import { wireError } from '../lib/wireConvert';
 import type { SocketType } from '../../engine/types';
 import { wireStore } from '../graph-touch/graphTouch';
-import { showBundleSockets } from '../store/nodeView';
+import { clearWireHints, setWireHints, showBundleSockets } from '../store/nodeView';
+import { NEAR_PX, visibleRects, wireHints, type NodeRect } from '../lib/wireNear';
 
 const THRESHOLD = 3;
 export const ASSET_MIME = 'application/x-rsmps-asset';
@@ -154,6 +155,8 @@ export function createGestures(app: AppCtx) {
     let moved = false;
     let insert: string | null = null;
     let offsets = new Map<string, { dx: number; dy: number }>();
+    // a plain finger tap on a collapsed node's title bar opens it (the small arrow is hard to hit on a phone)
+    const tapOpens = e.pointerType !== 'mouse' && !additive && !!(e.target as HTMLElement).closest?.('[data-node-head]') && !!ed.state.level.nodes.find((n) => n.id === id)?.collapsed;
 
     const setInsert = (edgeId: string | null) => {
       if (edgeId === insert) return;
@@ -207,6 +210,7 @@ export function createGestures(app: AppCtx) {
         setInsert(null);
         if (!moved) {
           if (deferSingle) ed.select([id]);
+          if (tapOpens && !ed.state.contextMenu) ed.toggleCollapse([id]);
           return;
         }
         const first = offsets.values().next().value;
@@ -301,11 +305,11 @@ export function createGestures(app: AppCtx) {
       if (d !== 'out') return 'Drop on an output socket';
       return wireError(g, reg, { node: n, port: p }, { node: fixed.node, port: fixed.port });
     };
-    /** Dropping an output on another output always makes a NEW node joining them (image/mask -> Stack Layers, audio -> Mixer, sdf -> SDF Combine, terrain -> Combine Terrains). */
+    /** Dropping an output on another output always makes a NEW node joining them (image/mask/color -> Stack Layers, audio -> Mixer, sdf -> SDF Combine, terrain -> Combine Terrains). */
     const mergeTarget = (el: HTMLElement): boolean => {
       if (fixed.side !== 'out' || detached || el.dataset.dir !== 'out' || el.dataset.node === fixed.node) return false;
       const t = el.dataset.type as SocketType;
-      const vis = (x: SocketType) => x === 'image' || x === 'mask';
+      const vis = (x: SocketType) => x === 'image' || x === 'mask' || x === 'color';
       if (vis(fixed.type) && vis(t)) return !!reg.get('stack');
       if (fixed.type === 'sdf' && t === 'sdf') return !!reg.get('sdf-combine');
       if (fixed.type === 'terrain' && t === 'terrain') return !!reg.get('terrain-combine');
@@ -317,6 +321,26 @@ export function createGestures(app: AppCtx) {
     showBundleSockets(fixed.side === 'out' && (fixed.type === 'vector' || fixed.type === 'motion'));
     const path = ctl.pending;
     path?.setAttribute('class', `rs-wire rs-wire--${fixed.type} is-pending`);
+    // Outline the nodes that can take this wire; as the end comes within NEAR_PX of one, its hidden matching inputs open. Only nodes on screen are looked at.
+    const hintFrom = { node: fixed.node, port: fixed.port };
+    let hintRects: NodeRect[] | null = null;
+    let hintMoved = false;
+    const hintCache = new Map<string, string[] | null>();
+    const updateHints = (ev: PointerEvent) => {
+      if (fixed.side !== 'out') return;
+      if (!hintRects) {
+        const r = ctl.rect();
+        const a = ctl.toWorld(r.left, r.top);
+        const b = ctl.toWorld(r.right, r.bottom);
+        hintRects = visibleRects(g, reg, { x0: a.x, y0: a.y, x1: b.x, y1: b.y }, NEAR_PX);
+      }
+      const w = ctl.toWorld(ev.clientX, ev.clientY);
+      const unit = ctl.toWorld(ev.clientX + NEAR_PX, ev.clientY).x - w.x;
+      const h = wireHints(g, reg, hintFrom, hintRects, w, unit, hintCache);
+      if (Object.keys(h.near).length) hintMoved = true;
+      setWireHints(h.accepts, h.near);
+    };
+    updateHints(e.nativeEvent);
     let target: HTMLElement | null = null;
     let hoverId: string | null = null;
     let hoverTimer: ReturnType<typeof setTimeout> | undefined;
@@ -344,7 +368,10 @@ export function createGestures(app: AppCtx) {
         const r = target.getBoundingClientRect();
         end = ctl.toWorld(r.left + r.width / 2, r.top + r.height / 2);
       }
-      path?.setAttribute('d', fixed.side === 'out' ? wirePath(fpos, end) : wirePath(end, fpos));
+      // the fixed end is read again each time: a node that opened its hidden inputs below it pushes this one down
+      const gn = ed.state.level.nodes.find((n) => n.id === fixed.node) ?? fnode;
+      const fp = hintMoved ? socketWorld(gn, layoutFor(ed.state.level, gn, defOf(reg, gn)), fixed.side === 'out' ? 'out' : 'in', fixed.port) : fpos;
+      path?.setAttribute('d', fixed.side === 'out' ? wirePath(fp, end) : wirePath(end, fp));
     };
     draw(e.nativeEvent);
 
@@ -397,9 +424,11 @@ export function createGestures(app: AppCtx) {
           } else ctl.hint.style.display = 'none';
         }
         draw(ev);
+        updateHints(ev);
       },
       (ev, cancelled) => {
         clearTimeout(hoverTimer);
+        clearWireHints();
         addEl?.removeAttribute('data-add-to');
         sockets.forEach((s) => {
           delete s.dataset.dim;
@@ -422,7 +451,7 @@ export function createGestures(app: AppCtx) {
           const from = fixed.side === 'out' ? { node: fixed.node, port: fixed.port } : to;
           const dst = fixed.side === 'out' ? to : { node: fixed.node, port: fixed.port };
           const slot = target.dataset.slot !== undefined ? Number(target.dataset.slot) : undefined;
-          if (detached) ed.editLevel((gr) => ed.connectSlot(disconnect(gr, detached!), from, dst, slot));
+          if (detached) ed.editLevel((gr) => ed.pinPort(ed.connectSlot(disconnect(gr, detached!), from, dst, slot), dst));
           else ed.connect(from, dst, slot);
           return;
         }
@@ -473,6 +502,8 @@ export function createGestures(app: AppCtx) {
           ed.disconnect(detached);
           return;
         }
+        // pulled out of a color / number / position setting onto empty space: the matching Color / Number / Vector node, wired in, holding its value
+        if (fixed.side === 'in' && ed.pullOutNode(fixed.node, fixed.port, ctl.toWorld(ev.clientX, ev.clientY))) return;
         ed.openAddMenu({ clientX: ev.clientX, clientY: ev.clientY, world: ctl.toWorld(ev.clientX, ev.clientY), link: fixed });
       },
     );
@@ -563,16 +594,19 @@ export function createGestures(app: AppCtx) {
     const target = e.target as HTMLElement;
     const nodeEl = target.closest<HTMLElement>('[data-node-id]');
     const edgeId = target.closest<HTMLElement>('[data-edge]')?.getAttribute('data-edge');
+    const sockEl = target.closest<HTMLElement>('[data-sock]');
     trackPointer(e, () => undefined, (ev, cancelled) => {
       if (cancelled || dist(ev.clientX, ev.clientY, e.clientX, e.clientY) > 4) return;
-      if (!nodeEl && edgeId) {
+      if (sockEl?.dataset.node) {
+        ed.openContextMenu({ clientX: ev.clientX, clientY: ev.clientY, nodeId: null, socket: { node: sockEl.dataset.node, port: sockEl.dataset.port!, dir: sockEl.dataset.dir === 'out' ? 'out' : 'in' } });
+      } else if (!nodeEl && edgeId) {
         ed.openContextMenu({ clientX: ev.clientX, clientY: ev.clientY, nodeId: null, edgeId });
       } else if (nodeEl) {
         const id = nodeEl.dataset.nodeId!;
         if (!ed.state.selection.includes(id)) ed.select([id]);
         ed.openContextMenu({ clientX: ev.clientX, clientY: ev.clientY, nodeId: id, paramKey: target.closest<HTMLElement>('[data-param-key]')?.dataset.paramKey });
       } else {
-        ed.openAddMenu({ clientX: ev.clientX, clientY: ev.clientY, world: ctl.toWorld(ev.clientX, ev.clientY), context: true });
+        ed.openContextMenu({ clientX: ev.clientX, clientY: ev.clientY, nodeId: null, empty: true });
       }
     });
   }
@@ -585,15 +619,17 @@ export function createGestures(app: AppCtx) {
   function armLongPress(e: RPointerEvent) {
     const nodeEl = (e.target as HTMLElement).closest<HTMLElement>('[data-node-id]');
     const edgeId = (e.target as HTMLElement).closest<HTMLElement>('[data-edge]')?.getAttribute('data-edge');
+    const sockEl = (e.target as HTMLElement).closest<HTMLElement>('[data-sock]');
     const lp = new LongPress({
       onFire: (x0, y0) => {
         off();
-        if (nodeEl) {
+        if (sockEl?.dataset.node) ed.openContextMenu({ clientX: x0, clientY: y0, nodeId: null, socket: { node: sockEl.dataset.node, port: sockEl.dataset.port!, dir: sockEl.dataset.dir === 'out' ? 'out' : 'in' } });
+        else if (nodeEl) {
           const id = nodeEl.dataset.nodeId!;
           if (!ed.state.selection.includes(id)) ed.select([id]);
           ed.openContextMenu({ clientX: x0, clientY: y0, nodeId: id });
         } else if (edgeId) ed.openContextMenu({ clientX: x0, clientY: y0, nodeId: null, edgeId });
-        else ed.openAddMenu({ clientX: x0, clientY: y0, world: ctl.toWorld(x0, y0), context: true });
+        else ed.openContextMenu({ clientX: x0, clientY: y0, nodeId: null, empty: true });
       },
     });
     const mv = (ev: PointerEvent) => {

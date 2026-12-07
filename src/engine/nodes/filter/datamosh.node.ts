@@ -16,6 +16,19 @@ export default defineNode({
   category: 'filter',
   description:
     'Datamosh over a chosen span: the look of a video that lost its key frames. During a chosen part of the loop the picture stops updating and is only smeared by the motion of the new frames, so shapes melt and drag. Needs moving footage; a still picture comes back unchanged. Inherently temporal: set the span to 0 length to switch it off. Use this to mosh one moment; for a repeating mosh with automatic key frames use Motion Smear.',
+  guide: {
+    does: 'Datamosh over a chosen span: the look of a video that lost its key frames.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Mosh starts at, Mosh lasts and Key frame every in the panel until it looks right. Mosh starts at: Position in the loop where the key frame is dropped. Wraps around the loop end.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['datamosh-real', 'pixel-sort', 'glitch'],
+  },
   keywords: ['datamosh', 'mosh', 'glitch', 'melt', 'smear', 'compression', 'key frame', 'i-frame', 'p-frame', 'bloom', 'motion vectors', 'video', 'data mosh'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

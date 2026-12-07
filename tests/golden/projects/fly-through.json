@@ -1,0 +1,173 @@
+{
+ "schema": "rsmps/graph",
+ "version": 2,
+ "name": "Fly-through camera",
+ "project": {
+  "width": 1280,
+  "height": 720,
+  "fps": 24,
+  "duration": 8,
+  "loop": true,
+  "lengthMode": "relative",
+  "referenceSide": 1080
+ },
+ "nodes": [
+  {
+   "id": "path",
+   "type": "path-3d",
+   "x": 0,
+   "y": 0,
+   "params": {
+    "shape": "line",
+    "size": 10,
+    "height": 0
+   },
+   "label": "The camera route (pick a shape)"
+  },
+  {
+   "id": "cam",
+   "type": "path-camera",
+   "x": 300,
+   "y": 0,
+   "params": {
+    "height": 0.4,
+    "fov": 60
+   },
+   "label": "Flies along the route"
+  },
+  {
+   "id": "a",
+   "type": "object-3d",
+   "x": 300,
+   "y": 220,
+   "params": {
+    "shape": "cube",
+    "posX": -3,
+    "posZ": 1.5,
+    "objectScale": 0.7,
+    "baseColor": [
+     0.95,
+     0.5,
+     0.3,
+     1
+    ]
+   },
+   "label": "Cube"
+  },
+  {
+   "id": "b",
+   "type": "object-3d",
+   "x": 300,
+   "y": 440,
+   "params": {
+    "shape": "cone",
+    "posX": 0.5,
+    "posZ": -1.5,
+    "objectScale": 0.8,
+    "baseColor": [
+     0.35,
+     0.8,
+     0.5,
+     1
+    ]
+   },
+   "label": "Cone"
+  },
+  {
+   "id": "c",
+   "type": "object-3d",
+   "x": 300,
+   "y": 660,
+   "params": {
+    "shape": "sphere",
+    "posX": 3.5,
+    "posZ": 1.5,
+    "objectScale": 0.7
+   },
+   "label": "Sphere"
+  },
+  {
+   "id": "scene",
+   "type": "scene-3d",
+   "x": 620,
+   "y": 220,
+   "params": {},
+   "label": "All together"
+  },
+  {
+   "id": "out",
+   "type": "image-out",
+   "x": 900,
+   "y": 220,
+   "params": {}
+  }
+ ],
+ "edges": [
+  {
+   "id": "e1",
+   "from": {
+    "node": "path",
+    "port": "path"
+   },
+   "to": {
+    "node": "cam",
+    "port": "path"
+   }
+  },
+  {
+   "id": "e2",
+   "from": {
+    "node": "a",
+    "port": "model"
+   },
+   "to": {
+    "node": "scene",
+    "port": "models"
+   }
+  },
+  {
+   "id": "e3",
+   "from": {
+    "node": "b",
+    "port": "model"
+   },
+   "to": {
+    "node": "scene",
+    "port": "models"
+   }
+  },
+  {
+   "id": "e4",
+   "from": {
+    "node": "c",
+    "port": "model"
+   },
+   "to": {
+    "node": "scene",
+    "port": "models"
+   }
+  },
+  {
+   "id": "e5",
+   "from": {
+    "node": "cam",
+    "port": "camera"
+   },
+   "to": {
+    "node": "scene",
+    "port": "camera"
+   }
+  },
+  {
+   "id": "e6",
+   "from": {
+    "node": "scene",
+    "port": "image"
+   },
+   "to": {
+    "node": "out",
+    "port": "image"
+   }
+  }
+ ]
+}

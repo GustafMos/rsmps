@@ -24,6 +24,19 @@ export default defineNode({
   category: 'composite',
   description:
     'Animates a virtual camera over a background and cutout layers (back to front) so nearer layers move more: a looping 2.5D parallax. Manual mode lets you drive the camera yourself.',
+  guide: {
+    does: 'Animates a virtual camera over a background and cutout layers (back to front) so nearer layers move more: a looping 2.5D parallax. Manual mode lets you drive the camera yourself.',
+    steps: [
+      'Wire a picture into Background.',
+      'You can also wire a picture into Layers (back to front) (optional).',
+      'Change Motion, Amount and Cycles per loop in the panel until it looks right. Amount: Camera travel; the nearest layer moves by this much.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'background', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['depth-slice', 'depth-estimate', 'split-layers'],
+  },
   keywords: ['2.5d', 'depth', 'camera', 'layers', 'sway', 'ken burns', 'loop', 'dolly', 'motion'],
   inputs: {
     background: { type: 'image', required: true, label: 'Background' },

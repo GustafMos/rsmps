@@ -158,6 +158,15 @@ export default defineNode({
   title: 'Hypercube',
   category: 'generate',
   description: 'A cube of 3, 4, 5 or 6 dimensions (cube, tesseract, penteract, hexeract) as a glowing wireframe, turning in its higher dimensions so it folds through itself. Wire a picture in to put it behind the lines or on the faces of one of its cubes.',
+  guide: {
+    does: 'A cube of 3, 4, 5 or 6 dimensions (cube, tesseract, penteract, hexeract) as a glowing wireframe, turning in its higher dimensions so it folds through itself.',
+    steps: [
+      'It already works on its own. To feed it, wire a picture into Picture.',
+      'Change Dimensions, Motion and Speed in the panel until it looks right. Dimensions: Each extra dimension doubles the corners: a 5D cube has 32 corners and 80 edges.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    seeAlso: ['fractal', 'mandelbulb', 'pattern'],
+  },
   keywords: ['tesseract', 'hypercube', '4d', '5d', '6d', 'penteract', 'hexeract', 'cube', 'wireframe', 'dimension', 'geometry', 'math', 'neon', 'glow', 'lines', 'polytope', 'visuals', 'vj', 'sci-fi'],
   inputs: { image: { type: 'image', label: 'Picture' }, size: { type: 'image', label: 'Size from' } },
   outputs: { image: { type: 'image', label: 'Image' } },

@@ -1,0 +1,147 @@
+{
+ "schema": "rsmps/graph",
+ "version": 2,
+ "name": "Stack: blend modes",
+ "project": {
+  "width": 1280,
+  "height": 720,
+  "fps": 24,
+  "duration": 4,
+  "loop": true,
+  "lengthMode": "relative",
+  "referenceSide": 1080
+ },
+ "nodes": [
+  {
+   "id": "bg",
+   "type": "gradient",
+   "x": 0,
+   "y": 0,
+   "params": {
+    "kind": "linear",
+    "angle": 90
+   }
+  },
+  {
+   "id": "s1",
+   "type": "shape",
+   "x": 260,
+   "y": 0,
+   "params": {
+    "kind": "circle",
+    "x": 0.35,
+    "y": 0.5,
+    "width": 0.7,
+    "height": 0.7,
+    "fill": [
+     1,
+     0.2,
+     0.2,
+     1
+    ]
+   }
+  },
+  {
+   "id": "s2",
+   "type": "shape",
+   "x": 520,
+   "y": 0,
+   "params": {
+    "kind": "circle",
+    "x": 0.6,
+    "y": 0.45,
+    "width": 0.7,
+    "height": 0.7,
+    "fill": [
+     0.2,
+     0.9,
+     0.3,
+     1
+    ]
+   }
+  },
+  {
+   "id": "m1",
+   "type": "merge",
+   "x": 780,
+   "y": 0,
+   "params": {
+    "mode": "normal"
+   }
+  },
+  {
+   "id": "m2",
+   "type": "merge",
+   "x": 0,
+   "y": 170,
+   "params": {
+    "mode": "screen",
+    "opacity": 0.8
+   }
+  },
+  {
+   "id": "out",
+   "type": "image-out",
+   "x": 260,
+   "y": 170,
+   "params": {}
+  }
+ ],
+ "edges": [
+  {
+   "id": "e1",
+   "from": {
+    "node": "bg",
+    "port": "image"
+   },
+   "to": {
+    "node": "m1",
+    "port": "background"
+   }
+  },
+  {
+   "id": "e2",
+   "from": {
+    "node": "s1",
+    "port": "image"
+   },
+   "to": {
+    "node": "m1",
+    "port": "foreground"
+   }
+  },
+  {
+   "id": "e3",
+   "from": {
+    "node": "m1",
+    "port": "image"
+   },
+   "to": {
+    "node": "m2",
+    "port": "background"
+   }
+  },
+  {
+   "id": "e4",
+   "from": {
+    "node": "s2",
+    "port": "image"
+   },
+   "to": {
+    "node": "m2",
+    "port": "foreground"
+   }
+  },
+  {
+   "id": "e5",
+   "from": {
+    "node": "m2",
+    "port": "image"
+   },
+   "to": {
+    "node": "out",
+    "port": "image"
+   }
+  }
+ ]
+}

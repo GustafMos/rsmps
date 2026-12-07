@@ -5,6 +5,19 @@ export default defineNode({
   title: 'Chromatic Aberration',
   category: 'stylize',
   description: 'Splits the red and blue channels apart like a cheap lens, either growing toward the edges or along a fixed direction.',
+  guide: {
+    does: 'Splits the red and blue channels apart like a cheap lens, either growing toward the edges or along a fixed direction.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Amount, Radial and Direction in the panel until it looks right. Amount: Shift of red and blue (at the frame edge when radial).',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['analog-video', 'chroma-smear', 'specks'],
+  },
   keywords: ['rgb split', 'glitch', 'lens', 'fringe', 'color shift', 'misregistration'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

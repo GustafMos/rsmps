@@ -66,6 +66,18 @@ export default defineNode({
   title: 'Gate Weave',
   category: 'stylize',
   description: 'The unsteadiness of film in a camera or projector: slow drift along the film, a small jump every frame, a trace of tilt, exposure that wavers, and on worn machines a frame that slips and shows the frame line. Moves once per film frame, as film does.',
+  guide: {
+    does: 'The unsteadiness of film in a camera or projector: slow drift along the film, a small jump every frame, a trace of tilt, exposure that wavers, and on worn machines a frame that slips.',
+    steps: [
+      'Wire a picture into Image.',
+      'Change Look, Strength and Drift % in the panel until it looks right. Strength: Multiplies the movement.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['film-gauge', 'light-leak', 'analog-video'],
+  },
   keywords: ['film', 'weave', 'gate', 'jitter', 'unsteady', 'registration', 'projector', 'super 8', '16mm', '35mm', 'film look', 'frame line', 'slip', 'flicker', 'hand cranked', 'vintage', 'old film', 'wobble', 'telecine'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

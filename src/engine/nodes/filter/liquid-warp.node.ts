@@ -11,6 +11,19 @@ export default defineNode({
   title: 'Liquid Warp',
   category: 'filter',
   description: 'Melts the picture into flowing swirls: from a gentle underwater wobble to marbled paper and oil on water. The flow loops.',
+  guide: {
+    does: 'Melts the picture into flowing swirls: from a gentle underwater wobble to marbled paper and oil on water. The flow loops.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Look, Amount and Swirl count in the panel until it looks right. Amount: How far the picture is pushed, as a share of its height.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['displace-map', 'style-melt', 'displace'],
+  },
   keywords: ['liquid', 'marble', 'marbling', 'melt', 'swirl', 'flow', 'water', 'oil', 'warp', 'distort', 'trippy', 'psychedelic', 'lava lamp', 'fluid', 'domain warp', 'acid', 'visuals', 'vj'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

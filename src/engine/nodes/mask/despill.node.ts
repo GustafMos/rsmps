@@ -12,6 +12,19 @@ export default defineNode({
   title: 'Despill',
   category: 'mask',
   description: 'Removes the color cast of a key color (green or blue screen spill) from the image edges.',
+  guide: {
+    does: 'Removes the color cast of a key color (green or blue screen spill) from the image edges.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Key color, Amount and Limit in the panel until it looks right. Key color: Wire a picture of the empty backdrop (a clean plate) to remove the cast pixel by pixel.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['key-color'],
+  },
   keywords: ['spill', 'green screen', 'fringe', 'cast', 'chroma', 'decontaminate'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

@@ -17,6 +17,18 @@ export default defineNode({
   title: 'Tremolo',
   category: 'audio-fx',
   description: 'Makes the volume pulse. With Stereo spread it swings the sound left and right (auto-pan).',
+  guide: {
+    does: 'Makes the volume pulse. With Stereo spread it swings the sound left and right (auto-pan).',
+    steps: [
+      'Wire a sound into Audio.',
+      'Change Speed, Depth and Shape in the panel until it sounds right.',
+      'Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.',
+    ],
+    needs: [
+      { input: 'audio', hint: 'Wire a sound here.' },
+    ],
+    seeAlso: ['filter'],
+  },
   keywords: ['wobble', 'pulse', 'autopan', 'vibrato', 'amplitude', 'lfo'],
   inputs: { audio: { type: 'audio', required: true, label: 'Audio' } },
   outputs: { audio: { type: 'audio', label: 'Audio' } },

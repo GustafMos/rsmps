@@ -7,6 +7,18 @@ export default defineNode({
   title: 'Stereo Width',
   category: 'audio-fx',
   description: 'Makes the sound narrower (towards mono) or wider.',
+  guide: {
+    does: 'Makes the sound narrower (towards mono) or wider.',
+    steps: [
+      'Wire a sound into Audio.',
+      'Change Width in the panel until it sounds right. Width: 0 = mono, 1 = normal.',
+      'Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.',
+    ],
+    needs: [
+      { input: 'audio', hint: 'Wire a sound here.' },
+    ],
+    seeAlso: ['chorus'],
+  },
   keywords: ['mono', 'wide', 'mid side', 'stereo', 'spread', 'image'],
   inputs: { audio: { type: 'audio', required: true, label: 'Audio' } },
   outputs: { audio: { type: 'audio', label: 'Audio' } },

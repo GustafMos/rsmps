@@ -7,6 +7,15 @@ export default defineNode({
   title: 'Animate',
   category: 'math',
   description: 'One-click animation: outputs a number that moves between From and To and loops exactly over the project length. Wire it into any number setting.',
+  guide: {
+    does: 'One-click animation: outputs a number that moves between From and To and loops exactly over the project length. Wire it into any number setting.',
+    steps: [
+      'Add it. It needs no wires: it makes a number by itself.',
+      'Change Motion, From and To in the panel until it does what you want.',
+      'Use the Number output: wire it into the small socket beside any setting to make that setting follow it.',
+    ],
+    seeAlso: ['keyframes-xy', 'midi-trigger', 'beat-detect'],
+  },
   keywords: ['loop', 'wave', 'oscillate', 'sine', 'bounce', 'pulse', 'driver', 'lfo', 'keyframe', 'motion', 'wobble', 'noise', 'steps'],
   inputs: {},
   outputs: { value: { type: 'number', label: 'Number' } },

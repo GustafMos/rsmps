@@ -27,6 +27,15 @@ export default defineNode({
   category: 'time',
   description:
     'Bake everything before this node into a stored sequence. Baked, the nodes upstream are not calculated at all, so a finished piece of the graph stops costing time and memory. Unbaked it does nothing.',
+  guide: {
+    does: 'Bake everything before this node into a stored sequence. Baked, the nodes upstream are not calculated at all, so a finished piece of the graph stops costing time and memory.',
+    steps: [
+      'It already works on its own. To feed it, wire a picture into Image.',
+      'Change Use, Follow edits and Export baked in the panel until it looks right. Use: Always live ignores the baked picture and calculates the nodes before this one as usual (the bake is kept).',
+      'Its outputs are Image and Stale: wire the ones you need into the nodes that use them.',
+    ],
+    seeAlso: ['freeze'],
+  },
   keywords: ['bake', 'cache', 'freeze', 'lock', 'render', 'precompute', 'done', 'region'],
   inputs: { image: { type: 'image', lazy: true, label: 'Image' } },
   outputs: {

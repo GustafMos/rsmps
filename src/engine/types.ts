@@ -45,7 +45,16 @@ export interface MaskValue {
   unit: number;
 }
 
-/** An ordered list of colours, each [r, g, b] in 0..1 sRGB. */
+/**
+ * One stop of a color list: [r, g, b] in 0..1 sRGB, optionally followed by opacity (0..1, default 1) and a picture-stop flag
+ * (1 = this stop has a picture socket on the node; set by the "+" on the stop in the inspector). Old saved stops with three numbers are full opacity.
+ */
+export type PaletteStop = [number, number, number, number?, number?];
+
+/**
+ * An ordered list of colours. Typed as [r, g, b] so older code keeps compiling, but a stop may carry opacity and the picture flag as a 4th and 5th
+ * number (see PaletteStop); nodes that understand them read `stop[3] ?? 1` and `stop[4]`, every other node ignores the extra numbers.
+ */
 export interface PaletteValue {
   kind: 'palette';
   colors: [number, number, number][];
@@ -709,6 +718,12 @@ interface ParamBase {
   label?: string;
   /** Shown only when the node's Advanced settings box is ticked. Presentation only. */
   advanced?: boolean;
+  /**
+   * Which of the node's wire dots this setting has before the user opens more. 'basic' = always among the first dots (a setting people
+   * wire most); 'rare' = never in the first set (opens with Show all inputs, on drag, or from the setting's own menu). Absent = the
+   * rule `basicPins` in `ui/lib/layout.ts`. Presentation only: a wired setting always keeps its dot.
+   */
+  wire?: 'basic' | 'rare';
   /** Collapsible inspector section. */
   group?: string;
   /** Hide the control unless this returns true. */
@@ -803,6 +818,8 @@ export interface Vec2Param extends ParamBase {
 export interface PaletteParam extends ParamBase {
   type: 'palette';
   default: [number, number, number][];
+  /** The editor shows a small "+" on each of the first N stops that adds a picture socket for that stop (Gradient, Color Cycle). The node declares the sockets (`stop1..stopN`). */
+  stopPictures?: number;
 }
 /** Asset ids chosen by the user (files, folders, recordings). Resolved through `ctx.host`. */
 export interface AssetsParam extends ParamBase {
@@ -1575,6 +1592,11 @@ export interface NodeDef<
   previewOutput?: string;
   /** The settings shown on the node body before the user pins any (default: the first few). `[]` = a bare node: title, sockets and summary only. */
   defaultPins?: readonly string[];
+  /**
+   * The inspector shows each X / Y / Z bundle (Position, Rotation) as ONE row of three number fields with one dot for the whole vector wire,
+   * instead of three separate rows. Presentation only: the settings keep their names and each still takes its own wire.
+   */
+  compactBundles?: boolean;
   /** A row label that depends on the node's settings ("Body 3 · box"), or null for the plain label. Presentation only. */
   portLabel?: (dir: 'in' | 'out', port: string, params: Record<string, unknown>) => string | null;
   /** Set when `render` does heavy CPU work, so the UI can warn. */
@@ -1712,6 +1734,13 @@ export interface NodeInstance {
   frame?: string;
   /** The node's Advanced settings box is ticked: its advanced settings show in the inspector. Presentation only. */
   showAdvanced?: boolean;
+  /**
+   * Settings the user turned ON for the node face (their dot and row stay there). Absent = the node's basic set. Saved with the
+   * project; a wired setting shows whether or not it is listed. Presentation only.
+   */
+  pins?: string[];
+  /** "Show all inputs" is on: every setting has its row and dot on the node face. Presentation only. */
+  showAll?: boolean;
 }
 
 export interface Edge {

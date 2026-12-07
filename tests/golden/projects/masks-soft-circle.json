@@ -1,0 +1,146 @@
+{
+ "schema": "rsmps/graph",
+ "version": 2,
+ "name": "Masks: soft circle",
+ "project": {
+  "width": 1280,
+  "height": 720,
+  "fps": 24,
+  "duration": 4,
+  "loop": true,
+  "lengthMode": "relative",
+  "referenceSide": 1080
+ },
+ "nodes": [
+  {
+   "id": "a",
+   "type": "gradient",
+   "x": 0,
+   "y": 0,
+   "params": {
+    "kind": "linear",
+    "angle": 45
+   }
+  },
+  {
+   "id": "b",
+   "type": "noise",
+   "x": 260,
+   "y": 0,
+   "params": {
+    "scale": 120,
+    "seed": 7,
+    "colorA": [
+     0.05,
+     0.1,
+     0.4,
+     1
+    ],
+    "colorB": [
+     1,
+     0.8,
+     0.2,
+     1
+    ]
+   }
+  },
+  {
+   "id": "m",
+   "type": "shape-mask",
+   "x": 520,
+   "y": 0,
+   "params": {}
+  },
+  {
+   "id": "f",
+   "type": "mask-feather",
+   "x": 780,
+   "y": 0,
+   "params": {
+    "radius": 24
+   }
+  },
+  {
+   "id": "mix",
+   "type": "merge",
+   "x": 0,
+   "y": 170,
+   "params": {}
+  },
+  {
+   "id": "out",
+   "type": "image-out",
+   "x": 260,
+   "y": 170,
+   "params": {}
+  }
+ ],
+ "edges": [
+  {
+   "id": "e1",
+   "from": {
+    "node": "a",
+    "port": "image"
+   },
+   "to": {
+    "node": "m",
+    "port": "reference"
+   }
+  },
+  {
+   "id": "e2",
+   "from": {
+    "node": "m",
+    "port": "mask"
+   },
+   "to": {
+    "node": "f",
+    "port": "mask"
+   }
+  },
+  {
+   "id": "e3",
+   "from": {
+    "node": "a",
+    "port": "image"
+   },
+   "to": {
+    "node": "mix",
+    "port": "background"
+   }
+  },
+  {
+   "id": "e4",
+   "from": {
+    "node": "b",
+    "port": "image"
+   },
+   "to": {
+    "node": "mix",
+    "port": "foreground"
+   }
+  },
+  {
+   "id": "e5",
+   "from": {
+    "node": "f",
+    "port": "mask"
+   },
+   "to": {
+    "node": "mix",
+    "port": "mask"
+   }
+  },
+  {
+   "id": "e6",
+   "from": {
+    "node": "mix",
+    "port": "image"
+   },
+   "to": {
+    "node": "out",
+    "port": "image"
+   }
+  }
+ ]
+}

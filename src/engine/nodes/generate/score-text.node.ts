@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { colorSources } from '../../lib/color-source';
 import { formatScore } from '../../lib/pickups';
 
 export default defineNode({
@@ -25,7 +26,7 @@ export default defineNode({
     b: { type: 'number', default: 0, min: -1e9, max: 1e9, label: 'B', hint: 'Shown where the text says {b}.' },
     c: { type: 'number', default: 0, min: -1e9, max: 1e9, label: 'C', hint: 'Shown where the text says {c}.' },
     fontSize: { type: 'number', default: 48, min: 8, max: 400, unit: 'px', label: 'Size' },
-    color: { type: 'color', default: [1, 1, 1, 1], label: 'Color' },
+    color: { type: 'color', perPixel: true, default: [1, 1, 1, 1], label: 'Color', hint: 'Wire a picture to fill the letters with it, stretched over the frame.' },
     position: {
       type: 'enum',
       default: 'top-left',
@@ -68,12 +69,13 @@ export default defineNode({
     const margin = Math.round(Math.min(size.width, size.height) * 0.04);
     const ox = Math.round(p.position.endsWith('right') ? size.width - margin - w + pad : p.position.endsWith('center') ? (size.width - w) / 2 : margin - pad);
     const oy = Math.round(p.position.startsWith('bottom') ? size.height - margin - h + pad : margin - pad);
+    const cs = colorSources(ctx, ['color']);
     const image = ctx.gpu.pass({
       label: 'score-text',
       size,
-      textures: { tx: tex },
-      uniforms: { tsize: [w, h], origin: [ox, oy], col: p.color, edge, soft },
-      wgsl: /* wgsl */ `
+      textures: { tx: tex, ...cs.textures },
+      uniforms: { ...cs.uniforms, tsize: [w, h], origin: [ox, oy], edge, soft },
+      wgsl: cs.wgsl + /* wgsl */ `
 fn cov(q: vec2f) -> f32 {
   if (q.x < 0.0 || q.y < 0.0 || q.x > u.tsize.x || q.y > u.tsize.y) { return 0.0; }
   return textureSampleLevel(tx, smp, q / u.tsize, 0.0).a;
@@ -84,8 +86,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   if (q.x < 0.0 || q.y < 0.0 || q.x > u.tsize.x || q.y > u.tsize.y) { return vec4f(0.0); }
   var g = vec4f(0.0);
   if (q.x >= 0.0 && q.y >= 0.0 && q.x <= u.tsize.x && q.y <= u.tsize.y) { g = textureSampleLevel(tx, smp, q / u.tsize, 0.0); }
-  let ta = g.a * u.col.a;
-  var out = vec4f(g.rgb * u.col.rgb * u.col.a, ta);
+  let col = color_at(uv);
+  let ta = g.a * col.a;
+  var out = vec4f(g.rgb * col.rgb * col.a, ta);
   if (u.edge > 0.0) {
     var o = 0.0;
     for (var k = 1; k <= 3; k++) {

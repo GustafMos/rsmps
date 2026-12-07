@@ -11,6 +11,15 @@ export default defineNode({
   title: 'Noise',
   category: 'generate',
   description: 'Fractal noise texture. Animates and loops seamlessly over the project duration.',
+  guide: {
+    does: 'Fractal noise texture. Animates and loops seamlessly over the project duration.',
+    steps: [
+      'It already works on its own. To feed it, wire a picture into Size from.',
+      'Change Scale, Detail and Evolution per loop in the panel until it looks right. Evolution per loop: 0 = still.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    seeAlso: ['mandelbulb', 'pattern', 'voronoi'],
+  },
   keywords: ['clouds', 'fbm', 'texture', 'random'],
   inputs: { size: { type: 'image', label: 'Size from' } },
   outputs: { image: { type: 'image', label: 'Image' } },

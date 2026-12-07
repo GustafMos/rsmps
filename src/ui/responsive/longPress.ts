@@ -65,7 +65,7 @@ export class LongPress {
 
 /* ------------------------------ DOM glue ------------------------------ */
 
-const SKIP = 'input, textarea, select, [contenteditable="true"], .rs-graph, .rs-nf, .rs-viewer, [data-no-longpress]';
+const SKIP = 'input, textarea, select, [contenteditable="true"], .rs-graph, .rs-nf, [data-no-longpress]';
 
 let tip: HTMLDivElement | null = null;
 let tipTimer: number | undefined;

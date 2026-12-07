@@ -59,6 +59,19 @@ export default defineNode({
   title: 'Film Gauge',
   category: 'stylize',
   description: 'The feel of a film format and its projector: Super 8, 16mm, Super 16, 35mm or 65mm. Softness, grain, gate weave, flicker, dust, scratches, dark corners and the rounded edge of the gate. Use it after Film Stock and Halation for a full film look.',
+  guide: {
+    does: 'The feel of a film format and its projector: Super 8, 16mm, Super 16, 35mm or 65mm. Softness, grain, gate weave, flicker, dust, scratches, dark corners and the rounded edge of the gate.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Gauge, Strength and Softness % in the panel until it looks right. Gauge: The smaller the film, the softer, grainier and shakier the picture. Custom shows every control.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['gate-weave', 'light-leak', 'grain'],
+  },
   keywords: ['film', 'super 8', 'super8', 'super 16', 'super16', '16mm', '35mm', '65mm', '8mm', 'imax', 'film look', 'gate weave', 'jitter', 'flicker', 'dust', 'scratches', 'grain', 'projector', 'home movie', 'vintage', 'old film', 'analog', 'cinema'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

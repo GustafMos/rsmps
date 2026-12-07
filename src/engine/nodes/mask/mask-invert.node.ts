@@ -5,6 +5,17 @@ export default defineNode({
   title: 'Invert Mask',
   category: 'mask',
   description: 'Swaps selected and unselected areas of a mask.',
+  guide: {
+    does: 'Swaps selected and unselected areas of a mask.',
+    steps: [
+      'Wire a mask into Mask.',
+      'Use the Mask output: wire it into the Mask socket of an effect to limit where it works.',
+    ],
+    needs: [
+      { input: 'mask', hint: 'Wire a mask here.' },
+    ],
+    seeAlso: ['gradient-mask', 'mask-feather', 'mask-grow'],
+  },
   keywords: ['negate', 'flip', 'opposite'],
   inputs: { mask: { type: 'mask', required: true, label: 'Mask' } },
   outputs: { mask: { type: 'mask', label: 'Mask' } },

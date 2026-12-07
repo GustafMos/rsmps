@@ -1,0 +1,132 @@
+{
+ "schema": "rsmps/graph",
+ "version": 2,
+ "name": "Ice-age mountains by the sea",
+ "project": {
+  "width": 1280,
+  "height": 720,
+  "fps": 24,
+  "duration": 4,
+  "loop": true,
+  "lengthMode": "relative",
+  "referenceSide": 1080
+ },
+ "nodes": [
+  {
+   "id": "mtn",
+   "type": "terrain-mountains",
+   "x": 0,
+   "y": 0,
+   "params": {
+    "seed": 2
+   }
+  },
+  {
+   "id": "ice",
+   "type": "terrain-glacier",
+   "x": 260,
+   "y": 0,
+   "params": {}
+  },
+  {
+   "id": "snow",
+   "type": "terrain-snow",
+   "x": 520,
+   "y": 0,
+   "params": {}
+  },
+  {
+   "id": "coast",
+   "type": "terrain-coastline",
+   "x": 780,
+   "y": 0,
+   "params": {
+    "sea": 0.5
+   }
+  },
+  {
+   "id": "land",
+   "type": "terrain-3d",
+   "x": 1040,
+   "y": 0,
+   "params": {
+    "spin": 1
+   }
+  },
+  {
+   "id": "out",
+   "type": "image-out",
+   "x": 1300,
+   "y": 0,
+   "params": {}
+  }
+ ],
+ "edges": [
+  {
+   "id": "e1",
+   "from": {
+    "node": "mtn",
+    "port": "terrain"
+   },
+   "to": {
+    "node": "ice",
+    "port": "terrain"
+   }
+  },
+  {
+   "id": "e2",
+   "from": {
+    "node": "ice",
+    "port": "terrain"
+   },
+   "to": {
+    "node": "snow",
+    "port": "terrain"
+   }
+  },
+  {
+   "id": "e3",
+   "from": {
+    "node": "snow",
+    "port": "terrain"
+   },
+   "to": {
+    "node": "coast",
+    "port": "terrain"
+   }
+  },
+  {
+   "id": "e4",
+   "from": {
+    "node": "coast",
+    "port": "terrain"
+   },
+   "to": {
+    "node": "land",
+    "port": "terrain"
+   }
+  },
+  {
+   "id": "e5",
+   "from": {
+    "node": "coast",
+    "port": "water"
+   },
+   "to": {
+    "node": "land",
+    "port": "water"
+   }
+  },
+  {
+   "id": "e6",
+   "from": {
+    "node": "land",
+    "port": "image"
+   },
+   "to": {
+    "node": "out",
+    "port": "image"
+   }
+  }
+ ]
+}

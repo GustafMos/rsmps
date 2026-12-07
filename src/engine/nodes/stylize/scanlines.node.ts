@@ -5,6 +5,19 @@ export default defineNode({
   title: 'Scanlines',
   category: 'stylize',
   description: 'Draws evenly spaced dark lines across the image, optionally scrolling like an old monitor.',
+  guide: {
+    does: 'Draws evenly spaced dark lines across the image, optionally scrolling like an old monitor.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Line spacing, Strength and Line thickness in the panel until it looks right. Line thickness: Fraction of each row taken by the dark line.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['crt', 'crt-display', 'analog-video'],
+  },
   keywords: ['crt', 'lines', 'television', 'retro', 'interlace', 'stripes'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

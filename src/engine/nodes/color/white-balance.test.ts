@@ -93,3 +93,28 @@ it('keeps alpha, honours the mask', async () => {
   expect(masked.at(2, 1).slice(0, 3)).toEqual(orig.at(2, 1).slice(0, 3));
   expect(masked.at(12, 1)[2]).toBeGreaterThan(orig.at(12, 1)[2]);
 });
+
+it('a picture wired into Neutral color corrects each pixel by its own neutral (not the average)', async () => {
+  const t = await harness();
+  const gray = t.solid(16, 4, [128, 128, 128, 255]);
+  const map = t.fromFn(16, 4, (x) => (x < 8 ? [200, 120, 80, 255] : [80, 120, 200, 255])); // warm on the left, cool on the right
+  const px = await t.pixels((await t.run('white-balance', { mode: 'neutral', amount: 1 }, { image: gray, neutral: map })).image as never);
+  const l = px.at(2, 1);
+  const r = px.at(13, 1);
+  // left is told "warm = neutral", so it gets cooled (blue up, red down); right the other way
+  expect(l[2]).toBeGreaterThan(l[0] + 15);
+  expect(r[0]).toBeGreaterThan(r[2] + 15);
+});
+
+it('Neutral color at half opacity corrects half as much', async () => {
+  const t = await harness();
+  const gray = t.solid(4, 4, [128, 128, 128, 255]);
+  const run = async (a: number) => (await t.pixels((await t.run('white-balance', { mode: 'neutral', amount: 1, neutral: [0.8, 0.5, 0.3, a] }, { image: gray })).image as never)).at(1, 1);
+  const full = await run(1);
+  const half = await run(0.5);
+  const dFull = full[2] - full[0];
+  const dHalf = half[2] - half[0];
+  expect(dFull).toBeGreaterThan(20);
+  expect(dHalf).toBeGreaterThan(dFull * 0.3);
+  expect(dHalf).toBeLessThan(dFull * 0.75);
+});

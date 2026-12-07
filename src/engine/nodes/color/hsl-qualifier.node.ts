@@ -7,6 +7,18 @@ export default defineNode({
   category: 'mask',
   description:
     'Selects pixels by explicit hue, saturation and lightness ranges with soft edges, like the HSL qualifier of a grading app. The matte comes out as a Mask: wire it into any node\'s Mask input to limit it to "the blue of the sea". Turn on the preview to see what is selected.',
+  guide: {
+    does: 'Selects pixels by explicit hue, saturation and lightness ranges with soft edges, like the HSL qualifier of a grading app.',
+    steps: [
+      'Wire a picture into Image.',
+      'Change Hue, Hue width and Hue softness in the panel until it does what you want. Hue: HSL hue of the encoded picture: 0 red, 60 yellow, 120 green, 180 cyan, 240 blue, 300 magenta.',
+      'Its outputs are Matte and Preview: wire the ones you need into the nodes that use them.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['key-color', 'color-range', 'key-luma'],
+  },
   keywords: ['qualifier', 'key', 'color key', 'color key', 'hsl', 'hue', 'select', 'matte', 'isolate', 'secondary', 'grade', 'chroma key', 'pick color', 'range'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { mask: { type: 'mask', label: 'Matte' }, preview: { type: 'image', label: 'Preview' } },

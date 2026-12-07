@@ -14,6 +14,17 @@ export default defineNode({
   title: 'Reverb',
   category: 'audio-fx',
   description: 'Makes the sound seem to be in a room or hall.',
+  guide: {
+    does: 'Makes the sound seem to be in a room or hall.',
+    steps: [
+      'Wire a sound into Audio.',
+      'Change Room size, Decay time and Damping in the panel until it sounds right. Damping: Higher = darker tail.',
+      'Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.',
+    ],
+    needs: [
+      { input: 'audio', hint: 'Wire a sound here.' },
+    ],
+  },
   keywords: ['room', 'hall', 'space', 'ambience', 'plate', 'tail', 'freeverb'],
   inputs: { audio: { type: 'audio', required: true, label: 'Audio' } },
   outputs: { audio: { type: 'audio', label: 'Audio' } },

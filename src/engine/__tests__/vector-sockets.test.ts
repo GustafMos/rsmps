@@ -105,7 +105,7 @@ describe('paramBundles (the derivation)', () => {
     expect(bundles).toBeGreaterThan(20);
     // the 3D transform every 3D node shares
     const obj = registry.get('object-3d')!;
-    expect(paramBundles(obj).map((b) => `${b.port}=${b.label}`)).toEqual(expect.arrayContaining(['pos@xyz=Move', 'rot@xyz=Rotate', 'spin@xyz=Spin', '@xyz=Frame']));
+    expect(paramBundles(obj).map((b) => `${b.port}=${b.label}`)).toEqual(expect.arrayContaining(['pos@xyz=Position', 'rot@xyz=Rotation', 'spin@xyz=Spin', '@xyz=Frame']));
   });
 });
 

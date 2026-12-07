@@ -7,6 +7,20 @@ export default defineNode({
   category: 'time',
   description:
     'Every pixel shows its own moment: a map picture (brightness) decides how far into the past or future each pixel looks. Dark areas show now, bright areas show the far end of the range. Use a gradient for a slit scan, noise or a mask for ghostly, melting time.',
+  guide: {
+    does: 'Every pixel shows its own moment: a map picture (brightness) decides how far into the past or future each pixel looks. Dark areas show now, bright areas show the far end of the range.',
+    steps: [
+      'Wire a picture into Image and a picture into Map (brightness = time).',
+      'You can also wire a mask into Mask (optional).',
+      'Change Range, Looks into the and Time slices in the panel until it looks right. Range: Time offset of a white map pixel. Black = now.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+      { input: 'map', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['echo', 'feedback', 'frame-array'],
+  },
   keywords: ['time displacement', 'slit scan', 'delay map', 'time map', 'temporal', 'smear', 'ghost', 'rolling shutter', 'warp time'],
   inputs: {
     image: { type: 'image', required: true, label: 'Image' },

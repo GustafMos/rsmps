@@ -21,6 +21,15 @@ export default defineNode({
   title: 'SDF Shape',
   category: 'sdf',
   description: 'One solid shape for an SDF Scene: sphere, box, rounded box, torus, capsule, cylinder, cone, plane, octahedron or an extruded picture. Move, turn, size and colour it on its own. Combine shapes with SDF Combine.',
+  guide: {
+    does: 'One solid shape for an SDF Scene: sphere, box, rounded box, torus, capsule, cylinder, cone, plane, octahedron or an extruded picture. Move, turn, size and colour it on its own.',
+    steps: [
+      'It already works on its own. To feed it, wire a picture into Picture.',
+      'Change Shape, Radius and Width in the panel until it does what you want. Radius: Sphere, ring of the torus, capsule, cylinder, cone and octahedron.',
+      'Use the Shape output: wire it into a node that takes a 3D shape.',
+    ],
+    seeAlso: ['sdf-scene', 'sdf-modify', 'sdf-transform'],
+  },
   keywords: ['sdf', 'sphere', 'box', 'torus', 'capsule', 'cylinder', 'cone', 'primitive', 'solid', 'model', 'blob', '3d'],
   inputs: { picture: { type: 'image', label: 'Picture' } },
   outputs: { sdf: { type: 'sdf', label: 'Shape' } },

@@ -82,6 +82,14 @@ export default defineNode({
   category: 'stylize',
   description:
     'Write your own effect or generator in WGSL, the shader language of WebGPU (open standard, close to GLSL). Reads up to two images, four sliders and a color; animates in a perfect loop from the loop phase. For quick experiments: ship a polished effect as a plugin.',
+  guide: {
+    does: 'Write your own effect or generator in WGSL, the shader language of WebGPU (open standard, close to GLSL).',
+    steps: [
+      'It already works on its own. To feed it, wire a picture into Image.',
+      'Change Shader code, A and B in the panel until it looks right. A: Available in the code as u.a.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+  },
   keywords: ['shader', 'wgsl', 'code', 'glsl', 'shadertoy', 'fragment', 'program', 'script', 'custom', 'effect', 'generator', 'webgpu'],
   inputs: {
     image: { type: 'image', label: 'Image' },

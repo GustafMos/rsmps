@@ -11,6 +11,20 @@ export default defineNode({
   category: 'filter',
   description:
     'Morph / Transition that times itself over the project loop: A, then the change from A to B, then B. Tick "Come back to A" and it plays back again so the loop repeats seamlessly. It animates by design; use Morph / Transition with your own Progress number for full control.',
+  guide: {
+    does: 'Morph / Transition that times itself over the project loop: A, then the change from A to B, then B. Tick "Come back to A" and it plays back again so the loop repeats seamlessly.',
+    steps: [
+      'Wire a picture into A (from) and a picture into B (to).',
+      'You can also wire a picture into Map and a mask into Mask (optional).',
+      'Change Style, Softness and Pattern size in the panel until it looks right. Softness: Width of the soft edge between the two pictures.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'a', hint: 'Wire a picture here.' },
+      { input: 'b', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['style-melt', 'style-transfer-ai'],
+  },
   keywords: ['transition', 'morph', 'timed', 'auto', 'loop', 'ping pong', 'dissolve', 'wipe', 'dither', 'between two clips'],
   inputs: {
     a: { type: 'image', required: true, label: 'A (from)' },
@@ -41,6 +55,6 @@ export default defineNode({
       x = phase >= backStart ? 1 - back : forward;
     }
     void EASES;
-    return { image: runTransition(ctx.gpu, ctx.in.a, ctx.in.b, ctx.in.map, p, ease(p.ease, x)) };
+    return { image: runTransition(ctx.gpu, ctx.in.a, ctx.in.b, ctx.in.map, p, ease(p.ease, x), ctx.colorMaps.edgeColor ?? null) };
   },
 });

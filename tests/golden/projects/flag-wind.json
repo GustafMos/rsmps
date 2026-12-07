@@ -1,0 +1,114 @@
+{
+ "schema": "rsmps/graph",
+ "version": 2,
+ "name": "Flag in the wind",
+ "project": {
+  "width": 1280,
+  "height": 720,
+  "fps": 24,
+  "duration": 8,
+  "loop": false,
+  "lengthMode": "relative",
+  "referenceSide": 1080
+ },
+ "nodes": [
+  {
+   "id": "sky",
+   "type": "gradient",
+   "x": 0,
+   "y": 0,
+   "params": {
+    "angle": 0
+   },
+   "label": "Your picture here"
+  },
+  {
+   "id": "txt",
+   "type": "text",
+   "x": 0,
+   "y": 170,
+   "params": {
+    "text": "HELLO",
+    "fontSize": 260,
+    "weight": 900,
+    "color": [
+     1,
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "id": "art",
+   "type": "merge",
+   "x": 260,
+   "y": 0,
+   "params": {},
+   "label": "Picture on the flag"
+  },
+  {
+   "id": "flag",
+   "type": "flag",
+   "x": 520,
+   "y": 0,
+   "params": {
+    "wind": 4,
+    "width": 2.2
+   }
+  },
+  {
+   "id": "out",
+   "type": "image-out",
+   "x": 780,
+   "y": 0,
+   "params": {}
+  }
+ ],
+ "edges": [
+  {
+   "id": "e1",
+   "from": {
+    "node": "sky",
+    "port": "image"
+   },
+   "to": {
+    "node": "art",
+    "port": "background"
+   }
+  },
+  {
+   "id": "e2",
+   "from": {
+    "node": "txt",
+    "port": "image"
+   },
+   "to": {
+    "node": "art",
+    "port": "foreground"
+   }
+  },
+  {
+   "id": "e3",
+   "from": {
+    "node": "art",
+    "port": "image"
+   },
+   "to": {
+    "node": "flag",
+    "port": "color"
+   }
+  },
+  {
+   "id": "e4",
+   "from": {
+    "node": "flag",
+    "port": "image"
+   },
+   "to": {
+    "node": "out",
+    "port": "image"
+   }
+  }
+ ]
+}

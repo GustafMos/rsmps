@@ -50,3 +50,16 @@ describe('draw-path', () => {
     expect(thick(b, 64, 128) / 2).toBeCloseTo(thick(a, 32, 64), 0);
   });
 });
+
+it('the line color can be a picture (read pixel by pixel) and honours opacity', async () => {
+  const { harness } = await import('../../testing');
+  const t = await harness();
+  const points = [[0.05, 0.5], [0.95, 0.5]];
+  const map = t.fromFn(64, 64, (x) => (x < 32 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+  const px = await t.pixels((await t.run('draw-path', { points, width: 300 }, { color: map }, { project: { width: 64, height: 64 } })).image as never);
+  expect(px.at(12, 32)[0]).toBeGreaterThan(200);
+  expect(px.at(12, 32)[2]).toBeLessThan(40);
+  expect(px.at(52, 32)[2]).toBeGreaterThan(200);
+  const half = await t.pixels((await t.run('draw-path', { points, width: 300, color: [1, 1, 1, 0.5] }, {}, { project: { width: 64, height: 64 } })).image as never);
+  expect(Math.abs(half.at(32, 32)[3] - 128)).toBeLessThan(6);
+});

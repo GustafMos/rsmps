@@ -5,6 +5,18 @@ export default defineNode({
   title: 'Crop',
   category: 'transform',
   description: 'Cut the image down to a rectangle. The output is smaller; pixels are not resampled.',
+  guide: {
+    does: 'Cut the image down to a rectangle. The output is smaller; pixels are not resampled.',
+    steps: [
+      'Wire a picture into Image.',
+      'Change Crop by, Top-left and Size in the panel until it looks right.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['pad'],
+  },
   keywords: ['cut', 'trim', 'rectangle', 'margin', 'region'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

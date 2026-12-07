@@ -1,0 +1,121 @@
+{
+ "schema": "rsmps/graph",
+ "version": 2,
+ "name": "Teal and orange grade",
+ "project": {
+  "width": 1280,
+  "height": 720,
+  "fps": 24,
+  "duration": 4,
+  "loop": true,
+  "lengthMode": "relative",
+  "referenceSide": 1080
+ },
+ "nodes": [
+  {
+   "id": "src",
+   "type": "voronoi",
+   "x": 0,
+   "y": 0,
+   "params": {
+    "mode": "cells",
+    "scale": 160,
+    "motion": 0
+   },
+   "label": "Replace with your clip"
+  },
+  {
+   "id": "wheels",
+   "type": "color-wheels",
+   "x": 260,
+   "y": 0,
+   "params": {
+    "liftColor": [
+     0.4,
+     0.52,
+     0.56,
+     1
+    ],
+    "gainColor": [
+     0.56,
+     0.5,
+     0.42,
+     1
+    ],
+    "contrast": 1.1,
+    "saturation": 1.1
+   }
+  },
+  {
+   "id": "lv",
+   "type": "levels",
+   "x": 520,
+   "y": 0,
+   "params": {
+    "gamma": 1.05
+   }
+  },
+  {
+   "id": "vig",
+   "type": "vignette",
+   "x": 780,
+   "y": 0,
+   "params": {
+    "amount": 0.35
+   }
+  },
+  {
+   "id": "out",
+   "type": "image-out",
+   "x": 1040,
+   "y": 0,
+   "params": {}
+  }
+ ],
+ "edges": [
+  {
+   "id": "e1",
+   "from": {
+    "node": "src",
+    "port": "image"
+   },
+   "to": {
+    "node": "wheels",
+    "port": "image"
+   }
+  },
+  {
+   "id": "e2",
+   "from": {
+    "node": "wheels",
+    "port": "image"
+   },
+   "to": {
+    "node": "lv",
+    "port": "image"
+   }
+  },
+  {
+   "id": "e3",
+   "from": {
+    "node": "lv",
+    "port": "image"
+   },
+   "to": {
+    "node": "vig",
+    "port": "image"
+   }
+  },
+  {
+   "id": "e4",
+   "from": {
+    "node": "vig",
+    "port": "image"
+   },
+   "to": {
+    "node": "out",
+    "port": "image"
+   }
+  }
+ ]
+}

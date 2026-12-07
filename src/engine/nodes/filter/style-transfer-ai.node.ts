@@ -244,6 +244,19 @@ export default defineNode({
   category: 'filter',
   description:
     'A transition made by a real neural network that runs on your own computer, the "AI style transfer" look of music videos. Picture A is rebuilt from the material of picture B (or of a third picture wired to Style), its shapes dissolve and re-form as B. Looks go from Painterly (only colours and brush texture) to Hallucination (the picture is made of crawling pieces of the other one). Without B it repaints A the whole time, as a plain effect. It has to be rendered once (the Render button): until then the node shows a plain dissolve, afterwards the stored painting plays. Needs a 27 MB model you download yourself. Style Melt is the instant imitation without a network.',
+  guide: {
+    does: 'A transition made by a real neural network that runs on your own computer, the "AI style transfer" look of music videos.',
+    steps: [
+      'Wire a picture into A (from).',
+      'You can also wire a picture into B (to) and a picture into Style (material) (optional).',
+      'Change Driven by, Start % and Length % in the panel until it looks right. Start %: Where the transition begins, percent of the project length.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'a', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['style-melt', 'transition-auto', 'datamosh-real'],
+  },
   keywords: ['style transfer', 'ai', 'neural', 'network', 'transition', 'adain', 'style swap', 'painting', 'repaint', 'morph', 'melt', 'music video', 'between two clips', 'dream', 'hallucination', 'psychedelic', 'texture', 'model', 'bake', 'van gogh'],
   inputs: {
     a: { type: 'image', required: true, lazy: true, label: 'A (from)' },

@@ -23,6 +23,18 @@ export default defineNode({
   title: 'Distortion',
   category: 'audio-fx',
   description: 'Adds grit: soft or hard clipping, wave folding, or lo-fi bit crushing.',
+  guide: {
+    does: 'Adds grit: soft or hard clipping, wave folding, or lo-fi bit crushing.',
+    steps: [
+      'Wire a sound into Audio.',
+      'Change Style, Drive and Bits in the panel until it sounds right.',
+      'Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.',
+    ],
+    needs: [
+      { input: 'audio', hint: 'Wire a sound here.' },
+    ],
+    seeAlso: ['limiter'],
+  },
   keywords: ['overdrive', 'fuzz', 'saturation', 'bitcrusher', 'lofi', 'clip', 'fold', 'crunch'],
   inputs: { audio: { type: 'audio', required: true, label: 'Audio' } },
   outputs: { audio: { type: 'audio', label: 'Audio' } },

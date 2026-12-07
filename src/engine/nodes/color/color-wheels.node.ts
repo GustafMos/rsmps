@@ -1,6 +1,14 @@
 import { defineNode } from '../../define';
 import { WHEEL_SCALE, WORKING_ID, type V3, tfDecode, tfEncode, transferIndex, wheelVec } from '../../lib/color-math';
 import { COLOR_WGSL } from '../../lib/color-wgsl';
+import { colorSources, wiredColor } from '../../lib/color-source';
+
+/** The wheel color with its opacity applied: 50% opacity pulls it halfway to its own gray, which has no tint. */
+const tintOf = (c: ArrayLike<number>): number[] => {
+  const a = c[3] ?? 1;
+  const m = (c[0] + c[1] + c[2]) / 3;
+  return a >= 1 ? [c[0], c[1], c[2]] : [m + (c[0] - m) * a, m + (c[1] - m) * a, m + (c[2] - m) * a];
+};
 
 const NEUTRAL: [number, number, number, number] = [0.5, 0.5, 0.5, 1];
 
@@ -10,6 +18,19 @@ export default defineNode({
   category: 'color',
   description:
     'Primary color correction with lift, gamma, gain and offset (each a color wheel plus a master), contrast with a pivot, and saturation. A second mode takes ASC CDL values (slope, offset, power, saturation) typed in from other software.',
+  guide: {
+    does: 'Primary color correction with lift, gamma, gain and offset (each a color wheel plus a master), contrast with a pivot, and saturation.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Mode, Working space and Lift color in the panel until it looks right. Lift color: Pick a color: only its difference from gray matters (neutral gray = no tint).',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['curves', 'color-adjust', 'color-space'],
+  },
   keywords: ['grade', 'lift', 'gamma', 'gain', 'offset', 'wheels', 'primary', 'asc cdl', 'cdl', 'slope', 'power', 'contrast', 'pivot', 'color balance', 'color balance', 'resolve'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
@@ -36,13 +57,13 @@ export default defineNode({
       ],
       hint: 'The space the formula runs in. Display is what colorists expect from display-referred footage (and what CDL values from video-gamma pipelines assume). Linear makes gain behave like exposure. Log makes offset a uniform brightness shift in stops.',
     },
-    liftColor: { type: 'color', default: NEUTRAL, label: 'Lift color', group: 'Lift', visibleIf: (p) => p.mode === 'lgg', hint: 'Pick a color: only its difference from gray matters (neutral gray = no tint).' },
+    liftColor: { type: 'color', perPixel: true, default: NEUTRAL, label: 'Lift color', group: 'Lift', visibleIf: (p) => p.mode === 'lgg', hint: 'Pick a color: only its difference from gray matters (neutral gray = no tint).' },
     liftMaster: { type: 'number', default: 0, min: -0.5, max: 0.5, step: 0.005, label: 'Lift master', group: 'Lift', visibleIf: (p) => p.mode === 'lgg' },
-    gammaColor: { type: 'color', default: NEUTRAL, label: 'Gamma color', group: 'Gamma', visibleIf: (p) => p.mode === 'lgg' },
+    gammaColor: { type: 'color', perPixel: true, default: NEUTRAL, label: 'Gamma color', group: 'Gamma', visibleIf: (p) => p.mode === 'lgg' },
     gammaMaster: { type: 'number', default: 0, min: -0.9, max: 3, softMax: 1, step: 0.005, label: 'Gamma master', group: 'Gamma', visibleIf: (p) => p.mode === 'lgg', hint: 'Gamma value = 1 + master. Positive brightens the mid-tones.' },
-    gainColor: { type: 'color', default: NEUTRAL, label: 'Gain color', group: 'Gain', visibleIf: (p) => p.mode === 'lgg' },
+    gainColor: { type: 'color', perPixel: true, default: NEUTRAL, label: 'Gain color', group: 'Gain', visibleIf: (p) => p.mode === 'lgg' },
     gainMaster: { type: 'number', default: 0, min: -1, max: 3, softMax: 1, step: 0.005, label: 'Gain master', group: 'Gain', visibleIf: (p) => p.mode === 'lgg', hint: 'Gain = 1 + master (a multiplier of white).' },
-    offsetColor: { advanced: true, type: 'color', default: NEUTRAL, label: 'Offset color', group: 'Offset', visibleIf: (p) => p.mode === 'lgg' },
+    offsetColor: { advanced: true, type: 'color', perPixel: true, default: NEUTRAL, label: 'Offset color', group: 'Offset', visibleIf: (p) => p.mode === 'lgg' },
     offsetMaster: { advanced: true, type: 'number', default: 0, min: -0.5, max: 0.5, step: 0.005, label: 'Offset master', group: 'Offset', visibleIf: (p) => p.mode === 'lgg' },
     contrast: { type: 'number', default: 1, min: 0, max: 3, step: 0.01, label: 'Contrast', group: 'Contrast', visibleIf: (p) => p.mode === 'lgg', hint: 'Linear slope about the pivot, in the working space.' },
     pivot: { advanced: true, type: 'number', default: 0.435, min: 0.01, max: 0.99, step: 0.005, label: 'Pivot', group: 'Contrast', visibleIf: (p) => p.mode === 'lgg', hint: 'The display value that contrast leaves unchanged (converted into the working space). 0.435 is the DaVinci Resolve default.' },
@@ -61,16 +82,26 @@ export default defineNode({
   render(ctx) {
     const p = ctx.params;
     const ws = WORKING_ID[p.space as 'display' | 'linear' | 'log'];
-    const lift = wheelVec(p.liftColor, p.liftMaster, WHEEL_SCALE.lift);
-    const gam = wheelVec(p.gammaColor, p.gammaMaster, WHEEL_SCALE.gamma).map((v) => 1 + v);
-    const gain = wheelVec(p.gainColor, p.gainMaster, WHEEL_SCALE.gain).map((v) => 1 + v);
-    const offset = wheelVec(p.offsetColor, p.offsetMaster, WHEEL_SCALE.offset);
+    // a wheel color's opacity says how much of its tint is used (50% = half the tint)
+    const lift = wheelVec(tintOf(p.liftColor), p.liftMaster, WHEEL_SCALE.lift);
+    const gam = wheelVec(tintOf(p.gammaColor), p.gammaMaster, WHEEL_SCALE.gamma).map((v) => 1 + v);
+    const gain = wheelVec(tintOf(p.gainColor), p.gainMaster, WHEEL_SCALE.gain).map((v) => 1 + v);
+    const offset = wheelVec(tintOf(p.offsetColor), p.offsetMaster, WHEEL_SCALE.offset);
+    // a wired picture is read pixel by pixel: the same arithmetic runs in the shader for that wheel only
+    const keys = ['liftColor', 'gammaColor', 'gainColor', 'offsetColor'].filter((k) => wiredColor(ctx, k));
+    const cs = colorSources(ctx, keys);
+    const wired = (k: string) => keys.includes(k);
     const pivot = tfEncode(ws, tfDecode('srgb', p.pivot));
     const image = ctx.gpu.pass({
       label: 'color-wheels',
       size: ctx.in.image,
-      textures: { src: ctx.in.image },
+      textures: { src: ctx.in.image, ...cs.textures },
       uniforms: {
+        ...cs.uniforms,
+        liftM: p.liftMaster,
+        gammaM: p.gammaMaster,
+        gainM: p.gainMaster,
+        offsetM: p.offsetMaster,
         cdl: p.mode === 'cdl',
         ws: transferIndex(ws),
         lift: lift as V3,
@@ -84,16 +115,24 @@ export default defineNode({
         pivot,
         sat: p.saturation,
       },
-      wgsl: /* wgsl */ `${COLOR_WGSL}
+      wgsl: cs.wgsl + /* wgsl */ `${COLOR_WGSL}
+fn wheelV(c: vec4f, master: f32, scale: f32) -> vec3f {
+  let t = mix(vec3f((c.r + c.g + c.b) / 3.0), c.rgb, c.a);
+  return vec3f(master) + (t - vec3f((t.r + t.g + t.b) / 3.0)) * scale;
+}
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let s = unpremul(textureSampleLevel(src, smpNearest, uv, 0.0));
+  ${wired('liftColor') ? `let lift = wheelV(liftColor_at(uv), u.liftM, ${WHEEL_SCALE.lift});` : 'let lift = u.lift;'}
+  ${wired('gammaColor') ? `let invGamma = vec3f(1.0) / max(vec3f(1.0) + wheelV(gammaColor_at(uv), u.gammaM, ${WHEEL_SCALE.gamma}), vec3f(0.01));` : 'let invGamma = u.invGamma;'}
+  ${wired('gainColor') ? `let gain = vec3f(1.0) + wheelV(gainColor_at(uv), u.gainM, ${WHEEL_SCALE.gain});` : 'let gain = u.gain;'}
+  ${wired('offsetColor') ? `let offset = wheelV(offsetColor_at(uv), u.offsetM, ${WHEEL_SCALE.offset});` : 'let offset = u.offset;'}
   let x = cg_enc(cg_dec(s.rgb, 0.0), u.ws);
   var y: vec3f;
   if (u.cdl > 0.5) {
     y = pow(max(x * u.slope + u.cdlOffset, vec3f(0.0)), u.power);
   } else {
-    y = pow(max(x, vec3f(0.0)), u.invGamma) * u.gain;
-    y = y * (vec3f(1.0) - u.lift) + u.lift + u.offset;
+    y = pow(max(x, vec3f(0.0)), invGamma) * gain;
+    y = y * (vec3f(1.0) - lift) + lift + offset;
     y = (y - vec3f(u.pivot)) * u.contrast + vec3f(u.pivot);
   }
   let l = cg_luma(y);

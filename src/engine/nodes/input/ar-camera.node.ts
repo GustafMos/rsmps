@@ -18,6 +18,15 @@ export default defineNode({
   category: 'input',
   description:
     'A 3D camera that follows the way the phone is pointing, so a 3D object stays put in the room while you look around (turning only, not walking). Wire it into a 3D Object\'s Camera input and merge the object over the Webcam picture of the back camera. Record a move to export it. For an object that also stays put while you walk, use Marker Camera.',
+  guide: {
+    does: 'A 3D camera that follows the way the phone is pointing, so a 3D object stays put in the room while you look around (turning only, not walking).',
+    steps: [
+      'Add it. It needs no wires: it makes a camera by itself.',
+      'Change Session, Live tick and Sensors from in the panel until it does what you want.',
+      'Use the Camera output: wire it into a node that takes a camera.',
+    ],
+    seeAlso: ['phone-motion', 'phone-camera-rig', 'camera-in'],
+  },
   keywords: ['ar', 'augmented reality', 'gyro', 'gyroscope', 'device camera', 'phone', 'orientation', 'look around', '3d', 'camera', 'window', 'world', 'sensor', 'this device', 'vr'],
   inputs: {},
   outputs: { camera: { type: 'camera', label: 'Camera' } },

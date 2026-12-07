@@ -12,6 +12,19 @@ export default defineNode({
   category: 'pixel',
   description:
     'Adds a shadow behind a sprite: a flat drop shadow (the silhouette moved by an offset), a ground shadow (the silhouette flattened and skewed along a ground line) or a contact blob (an ellipse under the feet). Hard pixels; transparency can be solid or a retro dither pattern. Works on the art grid.',
+  guide: {
+    does: 'Adds a shadow behind a sprite: a flat drop shadow (the silhouette moved by an offset), a ground shadow (the silhouette flattened and skewed along a ground line) or a contact blob (an.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Shadow, Offset and Ground line in the panel until it looks right. Offset: Art pixels, x to the right, y down.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['autotile', 'clean-pixels', 'dither'],
+  },
   keywords: ['shadow', 'drop shadow', 'ground shadow', 'contact shadow', 'blob', 'sprite', 'dither', 'retro transparency'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

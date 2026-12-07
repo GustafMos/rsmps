@@ -32,6 +32,14 @@ export default defineNode({
   title: 'Chiptune',
   category: 'synth',
   description: 'Retro game-console sounds: square waves with different widths, a stepped triangle, noise, fast arpeggios and 16-step volume. The sound of pixel art.',
+  guide: {
+    does: 'Retro game-console sounds: square waves with different widths, a stepped triangle, noise, fast arpeggios and 16-step volume. The sound of pixel art.',
+    steps: [
+      'It already works on its own. To feed it, wire notes into MIDI.',
+      'Change Sound, Wave and Pulse width sweep in the panel until it sounds right. Pulse width sweep: Sweeps the pulse width between 12.5% and 50%. 0 = fixed.',
+      'Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.',
+    ],
+  },
   keywords: ['8-bit', 'nes', 'game boy', 'c64', 'retro', 'square', 'pulse', 'noise', 'arcade', 'pixel', 'chip', 'lfsr'],
   inputs: { midi: { type: 'midi', label: 'MIDI' } },
   outputs: { audio: { type: 'audio', label: 'Audio' } },

@@ -6,6 +6,18 @@ export default defineNode({
   title: 'Grow / Shrink Mask',
   category: 'mask',
   description: 'Expands (positive) or contracts (negative) a mask by a number of pixels. Round shape is an exact distance transform.',
+  guide: {
+    does: 'Expands (positive) or contracts (negative) a mask by a number of pixels. Round shape is an exact distance transform.',
+    steps: [
+      'Wire a mask into Mask.',
+      'Change Amount and Shape in the panel until it does what you want. Amount: Positive grows, negative shrinks.',
+      'Use the Mask output: wire it into the Mask socket of an effect to limit where it works.',
+    ],
+    needs: [
+      { input: 'mask', hint: 'Wire a mask here.' },
+    ],
+    seeAlso: ['gradient-mask', 'mask-feather', 'mask-invert'],
+  },
   keywords: ['dilate', 'erode', 'expand', 'contract', 'choke', 'spread'],
   inputs: { mask: { type: 'mask', required: true, label: 'Mask' } },
   outputs: { mask: { type: 'mask', label: 'Mask' } },

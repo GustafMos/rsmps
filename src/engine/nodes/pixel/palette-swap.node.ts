@@ -12,6 +12,21 @@ export default defineNode({
   title: 'Palette Swap',
   category: 'pixel',
   description: 'Remaps an image from one palette to another by color index. Handy for sprite recolors and day/night variants.',
+  guide: {
+    does: 'Remaps an image from one palette to another by color index. Handy for sprite recolors and day/night variants.',
+    steps: [
+      'Wire a picture into Image, a color list into From and a color list into To.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Match in, Tolerance and Mix in the panel until it looks right. Tolerance: Pixels farther than this from every "From" color are left alone. 1 remaps everything.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+      { input: 'from', hint: 'Wire a color list here.' },
+      { input: 'to', hint: 'Wire a color list here.' },
+    ],
+    seeAlso: ['batch-palette', 'clean-pixels', 'dither'],
+  },
   keywords: ['recolor', 'remap', 'index', 'sprite', 'variant'],
   inputs: {
     image: { type: 'image', required: true, label: 'Image' },

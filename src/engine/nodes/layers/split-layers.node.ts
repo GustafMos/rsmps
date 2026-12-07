@@ -13,6 +13,19 @@ export default defineNode({
   category: 'composite',
   description:
     'Splits an image into a foreground cutout and a background with the subject removed and filled in, ready for the Parallax node.',
+  guide: {
+    does: 'Splits an image into a foreground cutout and a background with the subject removed and filled in, ready for the Parallax node.',
+    steps: [
+      'Wire a picture into Image and a mask into Subject mask.',
+      'Change Shrink edge, Feather foreground and Decontaminate edge in the panel until it looks right. Shrink edge: Shrinks the foreground edge.',
+      'Its outputs are Foreground and Background: wire the ones you need into the nodes that use them.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+      { input: 'mask', hint: 'Wire a mask here.' },
+    ],
+    seeAlso: ['depth-slice', 'parallax', 'depth-estimate'],
+  },
   keywords: ['parallax', 'separate', 'foreground', 'background', 'layers', 'cut out', 'subject'],
   inputs: {
     image: { type: 'image', required: true, label: 'Image' },

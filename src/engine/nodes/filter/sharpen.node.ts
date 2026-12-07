@@ -6,6 +6,19 @@ export default defineNode({
   title: 'Sharpen',
   category: 'filter',
   description: 'Unsharp mask: boosts local contrast around edges to make details crisper.',
+  guide: {
+    does: 'Unsharp mask: boosts local contrast around edges to make details crisper.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Amount, Radius and Threshold in the panel until it looks right. Threshold: Ignore differences smaller than this, so flat areas and noise stay untouched.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['line-art'],
+  },
   keywords: ['unsharp', 'crisp', 'detail', 'clarity', 'focus'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

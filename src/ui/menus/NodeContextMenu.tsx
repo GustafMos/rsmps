@@ -12,7 +12,7 @@ import { canMoveAlongPath, canAddFromPath } from '../../engine/lib/path-setup';
 import { canUseOnePixelSize } from '../../engine/lib/art-pixel';
 import { useApp, useEd } from '../store/context';
 import { frameGraph } from '../graph/gestures';
-import { setPin } from '../store/nodeView';
+import { setPin, setShowAll } from '../store/nodeView';
 import { effectivePins } from '../lib/layout';
 import { bakeGroup, bakeSelection, bakeSelectionWithCacheNodes } from '../store/bake';
 import { defOf, GROUP_TYPE, groupDefOf, isBoundaryNode } from '../../engine/group';
@@ -23,29 +23,69 @@ import { familyMembers } from '../lib/convert';
 import { isSplatExportNode, saveSplatFile, splatExportBlocker } from '../store/splatExport';
 import { saveTerrainFiles, terrainExportBlocker, TERRAIN_EXPORT_TYPE } from '../store/terrainExport';
 import { saveTrackFile, trackBlocker, TRACK_CAMERA_TYPE } from '../store/cameraTrack';
+import { openHelp } from '../help/openHelp';
+import { settingItems } from './settingMenu';
+import { liveParamItems } from '../live/LiveHost';
+import { getLive } from '../store/live';
+import { inputType, outputType } from '../../engine/graph';
 import { REGIONS_SETUPS, regionsSetupAvailable } from '../lib/regions-setup';
+
+function inputTypeOf(ed: { level: import('../../engine/types').GraphDoc; registry: import('../../engine/define').Registry }, nodeId: string, port: string): string | null {
+  return inputType(ed.level, ed.registry, nodeId, port) as string | null;
+}
 
 export function NodeContextMenu() {
   const app = useApp();
   const { ed, graphCtl } = app;
   const req = useEd((s) => s.contextMenu);
   const sel = useEd((s) => s.selection);
+  const path = useEd((s) => s.path);
   if (!req) return null;
+  const close = () => ed.openContextMenu(null);
+  const at = { x: req.clientX, y: req.clientY };
+  if (req.empty) {
+    const world = graphCtl.toWorld(req.clientX, req.clientY);
+    const hasNodes = ed.level.nodes.length > 0;
+    const items: MenuItem[] = [
+      { label: 'Add a node…', icon: 'plus', onClick: () => ed.openAddMenu({ clientX: req.clientX, clientY: req.clientY, world }) },
+      { label: 'Paste', icon: 'copy', shortcut: 'Ctrl+V', onClick: () => ed.paste(world), disabled: !ed.hasClipboard(), reason: 'Copy some nodes first' },
+      { sep: true },
+      { label: 'Select all', icon: 'selectAll', shortcut: 'Ctrl+A', onClick: () => ed.selectAll(), disabled: !hasNodes, reason: 'There are no nodes yet' },
+      { label: 'Show everything', icon: 'fit', onClick: () => frameGraph(app), disabled: !hasNodes, reason: 'There are no nodes yet' },
+      { label: 'Tidy up the layout', icon: 'layout', shortcut: 'L', onClick: () => ed.autoLayout(true), disabled: !hasNodes, reason: 'There are no nodes yet' },
+      { sep: true },
+      { label: 'Put the selected nodes in a frame', icon: 'frame', onClick: () => ed.groupSelection(), disabled: !sel.length, reason: 'Select some nodes first' },
+      ...(path.length ? [{ sep: true } as MenuItem, { label: 'Close group', icon: 'chevronLeft' as const, shortcut: 'Esc', onClick: () => ed.exitGroup() } as MenuItem] : []),
+    ];
+    return <MenuPopup x={req.clientX} y={req.clientY} items={items} title="Graph" onClose={close} />;
+  }
+  if (req.socket) {
+    const { node: sn, port, dir } = req.socket;
+    const sNode = ed.level.nodes.find((n) => n.id === sn);
+    const wires = ed.level.edges.filter((x) => (dir === 'in' ? x.to.node === sn && x.to.port === port : x.from.node === sn && x.from.port === port));
+    const items: MenuItem[] = [
+      { label: wires.length > 1 ? `Take out all ${wires.length} wires` : 'Take the wire out', icon: 'close', onClick: () => ed.editLevel((g) => ({ ...g, edges: g.edges.filter((x) => !wires.some((w) => w.id === x.id)) })), disabled: !wires.length, reason: 'Nothing is wired to this' },
+      { label: dir === 'in' ? 'Wire a node into this…' : 'Wire this into a new node…', icon: 'plug', onClick: () => ed.openAddMenu({ clientX: req.clientX, clientY: req.clientY, world: graphCtl.toWorld(req.clientX, req.clientY), ...(sNode ? { link: { side: dir === 'in' ? 'in' : 'out', node: sn, port, type: (dir === 'in' ? inputTypeOf(ed, sn, port) : outputType(ed.level, ed.registry, sn, port)) as never } } : {}) }) },
+      { sep: true },
+      { label: "What's this?", icon: 'help', onClick: () => sNode && openHelp({ kind: 'socket', type: sNode.type, port }) },
+    ];
+    return <MenuPopup x={req.clientX} y={req.clientY} items={items} title="Socket" onClose={close} />;
+  }
   if (req.edgeId) {
     const edgeId = req.edgeId;
     const e = ed.state.level.edges.find((x) => x.id === edgeId);
-    // the selected 3D objects: all of them are wired to one World AR Camera in one undo step
-  const arIds = sel.filter((id) => canShowInAr(ed.level.nodes.find((n) => n.id === id), ed.registry));
-  const items: MenuItem[] = [
+    const wireType = e ? (outputType(ed.level, ed.registry, e.from.node, e.from.port) as string | null) : null;
+    const items: MenuItem[] = [
       { label: 'Insert node…', icon: 'plus', onClick: () => e && ed.openAddMenu({ clientX: req.clientX, clientY: req.clientY, world: graphCtl.toWorld(req.clientX, req.clientY), insertEdge: edgeId }) },
       { sep: true },
       { label: 'Delete wire', icon: 'trash', onClick: () => ed.disconnect(edgeId) },
+      { sep: true },
+      { label: "What's this?", icon: 'help', onClick: () => wireType && openHelp({ kind: 'wire', wireType }), disabled: !wireType, reason: 'This wire has no explanation yet' },
     ];
-    return <MenuPopup x={req.clientX} y={req.clientY} items={items} onClose={() => ed.openContextMenu(null)} />;
+    return <MenuPopup x={req.clientX} y={req.clientY} items={items} title="Wire" onClose={close} />;
   }
   const node = ed.state.level.nodes.find((n) => n.id === req.nodeId);
   const def = defOf(ed.registry, node);
-  const path = ed.state.path;
   const isGroup = node?.type === GROUP_TYPE;
   const boundary = isBoundaryNode(node);
   const multi = sel.length > 1;
@@ -55,7 +95,10 @@ export function NodeContextMenu() {
   const items: MenuItem[] = [
     ...(req.paramKey && node && def
       ? [
-          { label: 'Hide from node', onClick: () => setPin(node.id, req.paramKey!, false, effectivePins(def, node)) },
+          ...settingItems(app, node.id, req.paramKey, { at, nodeFace: true }),
+          ...(liveParamItems(getLive(app), node.id, req.paramKey).length ? [{ label: 'Live controls', icon: 'play' as const, items: liveParamItems(getLive(app), node.id, req.paramKey) } as MenuItem] : []),
+          { sep: true } as MenuItem,
+          { label: 'Hide from node', onClick: () => setPin(ed, node.id, req.paramKey!, false, effectivePins(def, node)) },
           ...(path.length && !boundary ? [{ label: 'Expose on group', icon: 'stack' as const, onClick: () => ed.exposeParam(node.id, req.paramKey!) }] : []),
           { sep: true } as MenuItem,
         ]
@@ -121,13 +164,13 @@ export function NodeContextMenu() {
     ...(path.length ? [{ label: 'Close group', icon: 'chevronLeft' as const, onClick: () => ed.exitGroup(), shortcut: 'Esc' }] : []),
     { label: 'View this node', icon: 'monitor', onClick: () => node && ed.setViewed(ed.fullId(node.id)), shortcut: 'Ctrl+Shift+Click', disabled: multi || boundary },
     { label: node?.bypass ? 'Enable' : 'Bypass', icon: 'bypass', onClick: () => sel.forEach((id) => ed.toggleBypass(id)), shortcut: 'B' },
+    ...(node && def && !multi ? [{ label: node.showAll ? 'Show fewer inputs' : 'Show all inputs', icon: 'plug' as const, onClick: () => setShowAll(ed, node.id, !node.showAll) } as MenuItem] : []),
     { label: node?.collapsed ? 'Expand' : 'Collapse', icon: 'chevronDown', onClick: () => ed.toggleCollapse(sel), shortcut: 'H' },
     { label: 'Rename', icon: 'rename', onClick: () => node && window.dispatchEvent(new CustomEvent('rsmps:rename', { detail: node.id })), shortcut: 'Double-click', disabled: multi },
     ...(family.length
       ? [
           { sep: true } as MenuItem,
-          { head: 'Convert to…' } as MenuItem,
-          ...family.map((m): MenuItem => ({ label: m.title, disabled: m.id === node!.type, onClick: () => ed.convertNodeType(node!.id, m.id) })),
+          { label: 'Convert to…', items: family.map((m): MenuItem => ({ label: m.title, disabled: m.id === node!.type, reason: 'It already is this', onClick: () => ed.convertNodeType(node!.id, m.id) })) } as MenuItem,
         ]
       : []),
     ...(multi && canUseOnePixelSize(ed.level, ed.registry, sel)
@@ -151,8 +194,7 @@ export function NodeContextMenu() {
     ...(!multi && node && !boundary && !isGroup && regionsSetupAvailable(ed.level, ed.registry, node.id)
       ? [
           { sep: true } as MenuItem,
-          { head: 'Regions: set up in one step' } as MenuItem,
-          ...REGIONS_SETUPS.map((s): MenuItem => ({ label: s.label, onClick: () => ed.addRegionsSetup(node.id, s.id) })),
+          { label: 'Regions: set up in one step', items: REGIONS_SETUPS.map((s): MenuItem => ({ label: s.label, onClick: () => ed.addRegionsSetup(node.id, s.id) })) } as MenuItem,
         ]
       : []),
     { sep: true },
@@ -170,6 +212,7 @@ export function NodeContextMenu() {
     { label: 'Remove from frame', onClick: () => ed.removeFromFrame(sel), disabled: !node?.frame, shortcut: 'Ctrl+Alt+G' },
     { sep: true },
     { label: 'Delete', icon: 'trash', onClick: () => ed.deleteSelection(), shortcut: 'Del' },
+    ...(node && !multi && !boundary ? [{ sep: true } as MenuItem, { label: "What's this?", icon: 'help' as const, onClick: () => openHelp({ kind: 'node', type: node.type }) } as MenuItem] : []),
   ];
   return <MenuPopup x={req.clientX} y={req.clientY} items={items} onClose={() => ed.openContextMenu(null)} />;
 }

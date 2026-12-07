@@ -17,6 +17,15 @@ export default defineNode({
   title: 'Motion Path',
   category: 'math',
   description: 'Move a point along a path over the loop: either two keyframe curves (x and y) or a smooth spline through a list of points. Outputs the position, the direction of travel and the speed.',
+  guide: {
+    does: 'Move a point along a path over the loop: either two keyframe curves (x and y) or a smooth spline through a list of points. Outputs the position, the direction of travel and the speed.',
+    steps: [
+      'It already works on its own. To feed it, wire a number into Position (0..1).',
+      'Change Path from, Close the path and X over the loop in the panel until it does what you want. Close the path: The last point flows back to the first.',
+      'Its outputs are X, Y, Direction (degrees), Speed and Position XY: wire the ones you need into the nodes that use them.',
+    ],
+    seeAlso: ['keyframes', 'animate', 'combine-xyz'],
+  },
   keywords: ['path', 'motion', 'spline', 'position', 'trajectory', 'orbit', 'follow', 'x y', 'keyframe', 'curve'],
   inputs: { time: { type: 'number', label: 'Position (0..1)' } },
   outputs: {

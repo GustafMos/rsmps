@@ -7,6 +7,19 @@ export default defineNode({
   category: 'filter',
   description:
     'Each row (or column, or ring) of the picture shows a different moment in time: the top is now, the bottom is the past. Or let a brightness map choose the delay for every pixel. Moving things stretch into waves and smears.',
+  guide: {
+    does: 'Each row (or column, or ring) of the picture shows a different moment in time: the top is now, the bottom is the past. Or let a brightness map choose the delay for every pixel.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a picture into Time map and a mask into Mask (optional).',
+      'Change Delay grows along, Delay range and Time slices in the panel until it looks right. Delay grows along: Ignored while a time map is wired.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['rgb-delay', 'depth-scan', 'datamosh'],
+  },
   keywords: ['slit-scan', 'time displacement', 'time warp', 'delay map', 'smear', 'stargate', 'rolling shutter', 'temporal', 'time offset', 'wave'],
   inputs: {
     image: { type: 'image', required: true, label: 'Image' },

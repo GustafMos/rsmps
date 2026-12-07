@@ -19,6 +19,15 @@ export default defineNode({
   title: 'Strings & Pad',
   category: 'synth',
   description: 'Lush, slowly swelling pads and string-machine ensembles from thick detuned sawtooth layers with chorus.',
+  guide: {
+    does: 'Lush, slowly swelling pads and string-machine ensembles from thick detuned sawtooth layers with chorus.',
+    steps: [
+      'It already works on its own. To feed it, wire notes into MIDI.',
+      'Change Sound, Layers per note and Detune in the panel until it sounds right. Detune: In cents.',
+      'Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.',
+    ],
+    seeAlso: ['synth', 'fm-synth', 'midi-device'],
+  },
   keywords: ['pad', 'strings', 'ensemble', 'supersaw', 'choir', 'ambient', 'warm', 'string machine', 'atmosphere'],
   inputs: { midi: { type: 'midi', label: 'MIDI' } },
   outputs: { audio: { type: 'audio', label: 'Audio' } },

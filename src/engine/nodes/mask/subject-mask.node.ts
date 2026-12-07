@@ -29,6 +29,18 @@ export default defineNode({
   category: 'mask',
   description:
     'Finds the main subject automatically by learning the background colors from the image border, refining the result with the subject colors and snapping the edge to the image. Output: mask (1 = subject). To choose the subject yourself, use AI Mask.',
+  guide: {
+    does: 'Finds the main subject automatically by learning the background colors from the image border, refining the result with the subject colors and snapping the edge to the image.',
+    steps: [
+      'Wire a picture into Image.',
+      'Change Sensitivity, Center bias and Remove islands in the panel until it does what you want. Sensitivity: Higher separates colors that are closer to the background.',
+      'Use the Subject output: wire it into the Mask socket of an effect to limit where it works.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['key-color', 'gradient-mask', 'hsl-qualifier'],
+  },
   keywords: ['extract', 'remove background', 'saliency', 'cutout', 'segment', 'foreground', 'feature extraction', 'matte'],
   cpu: true,
   inputs: { image: { type: 'image', required: true, label: 'Image' } },

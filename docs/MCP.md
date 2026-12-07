@@ -92,6 +92,7 @@ one of them, it ticks that box for you, so you can see exactly what was changed.
 | --- | --- |
 | `find_nodes` | Search the effects by what they do ("glow", "film grain") |
 | `describe_node` | Inputs, outputs, settings with their limits, and the "How to use" text of one effect |
+| `handbook` | The node handbook as text: one effect's or wire type's page (what it does, how to use it, every setting in plain words, wires, what to connect next). No arguments gives the index; `query` searches |
 | `list_looks`, `get_look` | The ready-made looks, and one as a starting point |
 | `build_graph` | Check a graph and make the link (`name`, `project`, `nodes`, `wires`, optional `save_to`) |
 | `edit_graph` | Change a graph or a link: add or remove nodes, set settings, add or remove wires |

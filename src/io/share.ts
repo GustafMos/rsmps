@@ -268,6 +268,11 @@ class Cleaner {
     if (typeof raw.label === 'string' && raw.label) out.label = raw.label.slice(0, 80);
     if (raw.collapsed === true) out.collapsed = true;
     if (raw.showAdvanced === true) out.showAdvanced = true;
+    if (raw.showAll === true) out.showAll = true;
+    if (Array.isArray(raw.pins)) {
+      const pins = raw.pins.filter((k): k is string => typeof k === 'string' && k.length > 0 && k.length <= 80).slice(0, 400);
+      if (pins.length || raw.pins.length === 0) out.pins = pins;
+    }
     if (top && typeof raw.frame === 'string' && safeId(raw.frame)) out.frame = raw.frame;
     if (top) {
       this.report.nodeCount++;

@@ -46,7 +46,7 @@ export const transitionParams = {
   amount: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Strength', hint: 'How strong the warping, glow or glitch is.' },
   seed: { type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed' },
   center: { type: 'vec2', default: [0.5, 0.5], unit: 'norm', step: 0.001, label: 'Center', hint: 'Where iris, clock, ripple, zoom and spin start.' },
-  edgeColor: { type: 'color', default: [1, 0.55, 0.1, 1], label: 'Edge / dip color', hint: 'Burn glow, flash tint and the color to dip through.' },
+  edgeColor: { type: 'color', perPixel: true, default: [1, 0.55, 0.1, 1], label: 'Edge / dip color', hint: 'Burn glow, flash tint and the color to dip through. Less opacity makes the glow or dip weaker. Wire a picture to color the glow pixel by pixel.' },
   lumaFrom: {
     type: 'enum',
     default: 'a',
@@ -90,6 +90,10 @@ fn B(q0: vec2f) -> vec4f {
   let q = (clamp(q0, vec2f(0.0), vec2f(1.0)) - 0.5) * u.bscale + 0.5;
   return sampleCrisp(tb, q, u.btpp);
 }
+fn edgeAt(q: vec2f) -> vec4f {
+  if (u.edgeMap > 0.5) { return unpremul(textureSampleLevel(tedge, smp, q, 0.0)); }
+  return u.edge;
+}
 fn lumaOf(c: vec4f) -> f32 { return luma(unpremul(c).rgb); }
 fn reveal(th: f32, t: f32, soft: f32) -> f32 {
   let s = max(soft, 0.0002);
@@ -128,11 +132,13 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     case 1: {
       let m = smoothstep(0.35, 0.65, t);
       let col = mix(A(uv), B(uv), m);
-      res = vec4f(col.rgb + mix(vec3f(1.0), u.edge.rgb, 0.35) * pow(bump, 4.0) * u.amount * 1.1 * max(col.a, 0.2), col.a);
+      let ed = edgeAt(uv);
+      res = vec4f(col.rgb + mix(vec3f(1.0), ed.rgb, 0.35 * ed.a) * pow(bump, 4.0) * u.amount * 1.1 * max(col.a, 0.2), col.a);
     }
     case 2: {
       let w = 0.5 - 0.25 * soft * 2.0;
-      let dip = vec4f(u.edge.rgb * u.edge.a, u.edge.a);
+      let ed = edgeAt(uv);
+      let dip = vec4f(ed.rgb * ed.a, ed.a);
       if (t < 0.5) { res = mix(A(uv), dip, clamp(t / w, 0.0, 1.0)); }
       else { res = mix(dip, B(uv), clamp((t - (1.0 - w)) / w, 0.0, 1.0)); }
     }
@@ -209,7 +215,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       let charred = a * (1.0 - 0.85 * smoothstep(0.0, 0.7, x));
       var col = mix(charred, b, smoothstep(0.7, 1.0, x));
       let e = sin(clamp(x, 0.0, 1.0) * PI);
-      col = vec4f(col.rgb + u.edge.rgb * e * u.amount * 2.5, max(col.a, e * 0.0 + col.a));
+      let ed = edgeAt(uv);
+      col = vec4f(col.rgb + ed.rgb * ed.a * e * u.amount * 2.5, max(col.a, e * 0.0 + col.a));
       res = select(a, col, x > 0.0);
     }
     case 20: {
@@ -305,7 +312,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 }`;
 
 /** Runs one transition frame. `progress` is clamped to 0..1; 0 returns A and 1 returns B exactly. */
-export function runTransition(gpu: NodeGpu, a: ImageValue, b: ImageValue, map: ImageValue | null, s: TransitionSettings, progress: number): ImageValue {
+export function runTransition(gpu: NodeGpu, a: ImageValue, b: ImageValue, map: ImageValue | null, s: TransitionSettings, progress: number, edgeMap: ImageValue | null = null): ImageValue {
   const t = Math.max(0, Math.min(1, progress));
   const sameSize = a.width === b.width && a.height === b.height;
   if (t <= 0) return a;
@@ -320,7 +327,7 @@ export function runTransition(gpu: NodeGpu, a: ImageValue, b: ImageValue, map: I
   return gpu.pass({
     label: 'transition',
     size: a,
-    textures: { ta: a, tb: b, tmap: map ?? a },
+    textures: { ta: a, tb: b, tmap: map ?? a, tedge: edgeMap ?? a },
     uniforms: {
       mode: useMode,
       t,
@@ -331,6 +338,7 @@ export function runTransition(gpu: NodeGpu, a: ImageValue, b: ImageValue, map: I
       seed: s.seed * 1.37,
       center: s.center,
       edge: s.edgeColor,
+      edgeMap: edgeMap ? 1 : 0,
       lumaFrom: s.lumaFrom === 'b' ? 1 : s.lumaFrom === 'map' && map ? 2 : 0,
       invert: s.invert,
       bscale,

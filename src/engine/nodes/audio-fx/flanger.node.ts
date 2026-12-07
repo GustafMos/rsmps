@@ -8,6 +8,18 @@ export default defineNode({
   title: 'Flanger',
   category: 'audio-fx',
   description: 'A sweeping, whooshing comb effect, like a jet passing overhead.',
+  guide: {
+    does: 'A sweeping, whooshing comb effect, like a jet passing overhead.',
+    steps: [
+      'Wire a sound into Audio.',
+      'Change Speed, Depth and Center delay ms in the panel until it sounds right.',
+      'Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.',
+    ],
+    needs: [
+      { input: 'audio', hint: 'Wire a sound here.' },
+    ],
+    seeAlso: ['chorus', 'filter'],
+  },
   keywords: ['jet', 'sweep', 'comb', 'whoosh', 'modulation', 'phaser'],
   inputs: { audio: { type: 'audio', required: true, label: 'Audio' } },
   outputs: { audio: { type: 'audio', label: 'Audio' } },

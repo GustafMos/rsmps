@@ -5,6 +5,19 @@ export default defineNode({
   title: 'Posterize',
   category: 'color',
   description: 'Reduces each color channel to a few flat steps for a poster or comic look.',
+  guide: {
+    does: 'Reduces each color channel to a few flat steps for a poster or comic look.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Steps per channel, Strength and Mix in the panel until it looks right.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['bit-crush', 'levels', 'scope'],
+  },
   keywords: ['quantize', 'steps', 'levels', 'flat', 'reduce colors'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

@@ -19,7 +19,7 @@ export function genPaletteTexture(
     data[i * 4] = c[0] ?? 0;
     data[i * 4 + 1] = c[1] ?? 0;
     data[i * 4 + 2] = c[2] ?? 0;
-    data[i * 4 + 3] = 1;
+    data[i * 4 + 3] = c[3] ?? 1;
   });
   return { texture: gpu.dataTexture(data, list.length, 1), count: list.length };
 }

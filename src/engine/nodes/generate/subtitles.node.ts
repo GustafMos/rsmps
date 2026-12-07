@@ -96,6 +96,15 @@ export default defineNode({
   category: 'generate',
   description:
     'Turns an .srt / .vtt file (or lines you type) into a styled caption overlay on a transparent image: word-by-word pops, karaoke, typewriter, pixel-art and dithered lettering. Put it over the video with Merge, or run it through Pixelate, Dither, CRT, Recolor or a Custom Shader first. Needs the app to rasterize fonts (empty in headless runs).',
+  guide: {
+    does: 'Turns an .srt / .vtt file (or lines you type) into a styled caption overlay on a transparent image: word-by-word pops, karaoke, typewriter, pixel-art and dithered lettering.',
+    steps: [
+      'It already works on its own. To feed it, wire a picture into Fill (picture in the letters).',
+      'Choose your file in File. Change Text, Look and Position in the panel until it looks right.',
+      'Its outputs are Image, Text mask, Cue showing (0/1), Cue progress and Word index: wire the ones you need into the nodes that use them.',
+    ],
+    seeAlso: ['text'],
+  },
   keywords: ['srt', 'vtt', 'captions', 'subtitle', 'subtitles', 'lyrics', 'karaoke', 'tiktok', 'reels', 'shorts', 'text', 'caption', 'closed captions', 'words'],
   inputs: {
     image: { type: 'image', label: 'Fill (picture in the letters)' },

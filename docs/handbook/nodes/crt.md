@@ -1,0 +1,41 @@
+# CRT (simple)
+
+_Stylize_
+
+Old tube-television look in one node: curved screen, scanlines, RGB phosphor mask, glow and edge falloff.
+
+## How to use
+
+1. Wire a picture into Image.
+2. You can also wire a mask into Mask (optional).
+3. Change Screen curvature, Scanlines and RGB phosphor mask in the panel until it looks right.
+4. Use the Image output: wire it into the next effect, or into Output to see the result.
+
+## Needs to be wired
+
+- **Image** _(needed)_: Wire a picture here.
+
+## Settings
+
+- **Screen curvature**: Starts at 0.25. Goes from 0 to 1.
+- **Scanlines**: Starts at 0.4. Goes from 0 to 1.
+- **RGB phosphor mask**: Starts at 0.3. Goes from 0 to 1.
+- **Glow**: Starts at 0.35. Goes from 0 to 1.
+- **Line size**: Height of one scanline; the phosphor stripes use the same size. Starts at 3 pixels. Goes from 1.5 to 24.
+- **Black outside**: A switch, on to start with.
+- **Mix**: Starts at 1. Goes from 0 to 1.
+
+## Wires in
+
+- [Image](../wires/image.md) _(needed)_: A picture (one frame of a picture or video).
+- [Mask](../wires/mask.md) _(optional)_: A black and white picture that says where an effect applies (white = yes).
+
+## Wires out
+
+- [Image](../wires/image.md): A picture (one frame of a picture or video).
+
+## Connect next
+
+- [CRT Display](crt-display.md)
+- [Scanlines](scanlines.md)
+- [Analog Video](analog-video.md)

@@ -7,6 +7,15 @@ export default defineNode({
   title: 'MIDI Device',
   category: 'synth',
   description: 'Notes from a connected MIDI keyboard or controller.',
+  guide: {
+    does: 'Notes from a connected MIDI keyboard or controller.',
+    steps: [
+      'Add it. It needs no wires: it makes notes by itself.',
+      'Pick the device in MIDI device. Change Channel and Transpose in the panel until it does what you want. Channel: 0 = all.',
+      'Use the MIDI output: wire it into a node that takes notes.',
+    ],
+    seeAlso: ['midi-keyboard', 'audio-to-midi', 'fm-synth'],
+  },
   keywords: ['hardware', 'controller', 'usb', 'keyboard', 'web midi', 'pad'],
   inputs: {},
   outputs: { midi: { type: 'midi', label: 'MIDI' } },

@@ -1,0 +1,185 @@
+{
+ "schema": "rsmps/graph",
+ "version": 2,
+ "name": "Liquid in a scene",
+ "project": {
+  "width": 1280,
+  "height": 720,
+  "fps": 24,
+  "duration": 6,
+  "loop": false,
+  "lengthMode": "relative",
+  "referenceSide": 1080
+ },
+ "nodes": [
+  {
+   "id": "floor",
+   "type": "object-3d",
+   "x": 0,
+   "y": 0,
+   "params": {
+    "shape": "plane",
+    "rotX": 0,
+    "rotY": 0,
+    "rotZ": 0,
+    "objectScale": 6,
+    "posY": -1,
+    "colorMode": "override",
+    "baseColor": [
+     0.32,
+     0.46,
+     0.34,
+     1
+    ]
+   },
+   "label": "Floor"
+  },
+  {
+   "id": "ball",
+   "type": "object-3d",
+   "x": 0,
+   "y": 400,
+   "params": {
+    "shape": "sphere",
+    "rotX": 0,
+    "rotY": 0,
+    "rotZ": 0,
+    "objectScale": 0.7,
+    "posX": 2.2,
+    "posY": -0.3,
+    "colorMode": "override",
+    "baseColor": [
+     0.9,
+     0.35,
+     0.3,
+     1
+    ]
+   },
+   "label": "Ball"
+  },
+  {
+   "id": "liq",
+   "type": "liquid-3d",
+   "x": 0,
+   "y": -400,
+   "params": {
+    "look": "water",
+    "start": "pour",
+    "quality": "phone",
+    "startAt": 0.2
+   },
+   "label": "Water"
+  },
+  {
+   "id": "sky",
+   "type": "sky",
+   "x": 300,
+   "y": -440,
+   "params": {
+    "sky": "studio"
+   }
+  },
+  {
+   "id": "cam",
+   "type": "camera",
+   "x": 300,
+   "y": 540,
+   "params": {
+    "rig": "orbit",
+    "elevation": 24,
+    "azimuth": -18,
+    "distance": 6.5,
+    "fov": 40,
+    "targetY": -0.5
+   },
+   "label": "Camera"
+  },
+  {
+   "id": "scene",
+   "type": "scene-3d",
+   "x": 600,
+   "y": 0,
+   "params": {
+    "lightAzimuth": -125,
+    "lightElevation": 40,
+    "skyBehind": true
+   },
+   "label": "Scene"
+  },
+  {
+   "id": "out",
+   "type": "image-out",
+   "x": 900,
+   "y": 0,
+   "params": {}
+  }
+ ],
+ "edges": [
+  {
+   "id": "e1",
+   "from": {
+    "node": "floor",
+    "port": "model"
+   },
+   "to": {
+    "node": "scene",
+    "port": "models"
+   }
+  },
+  {
+   "id": "e2",
+   "from": {
+    "node": "ball",
+    "port": "model"
+   },
+   "to": {
+    "node": "scene",
+    "port": "models"
+   }
+  },
+  {
+   "id": "e3",
+   "from": {
+    "node": "liq",
+    "port": "model"
+   },
+   "to": {
+    "node": "scene",
+    "port": "models"
+   }
+  },
+  {
+   "id": "e4",
+   "from": {
+    "node": "sky",
+    "port": "sky"
+   },
+   "to": {
+    "node": "scene",
+    "port": "sky"
+   }
+  },
+  {
+   "id": "e5",
+   "from": {
+    "node": "cam",
+    "port": "camera"
+   },
+   "to": {
+    "node": "scene",
+    "port": "camera"
+   }
+  },
+  {
+   "id": "e6",
+   "from": {
+    "node": "scene",
+    "port": "image"
+   },
+   "to": {
+    "node": "out",
+    "port": "image"
+   }
+  }
+ ]
+}

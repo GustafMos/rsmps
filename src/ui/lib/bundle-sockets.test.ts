@@ -44,7 +44,9 @@ function setup() {
   return { registry, g, b: b.node, v: v.node, o: o.node, def: registry.get('body')! };
 }
 const names = (rows: Row[]) => rows.map((r) => (r.kind === 'param' ? r.key : r.kind === 'bundle' ? `[${r.bundle.port}]` : r.kind));
-const view = (v: Partial<BodyView>): BodyView => ({ expanded: false, wired: [], ...v });
+// the six rows this test node showed before the basic set (the rule now stops at four wireable settings): pinned explicitly so the layout mechanism is what is tested
+const SIX = ['size', 'posX', 'posY', 'posZ', 'rotX', 'rotY'];
+const view = (v: Partial<BodyView>): BodyView => ({ expanded: false, wired: [], pinned: SIX, ...v });
 
 describe('bundle sockets on the node', () => {
   it('an unused bundle takes no row: the node is exactly as tall as before', () => {

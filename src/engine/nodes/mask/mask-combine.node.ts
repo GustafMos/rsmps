@@ -14,6 +14,18 @@ export default defineNode({
   title: 'Combine Masks',
   category: 'mask',
   description: 'Adds, subtracts or intersects two masks. B is resampled to the size of A.',
+  guide: {
+    does: 'Adds, subtracts or intersects two masks. B is resampled to the size of A.',
+    steps: [
+      'Wire a mask into A.',
+      'You can also wire a mask into B (optional).',
+      'Change Operation in the panel until it does what you want.',
+      'Use the Mask output: wire it into the Mask socket of an effect to limit where it works.',
+    ],
+    needs: [
+      { input: 'a', hint: 'Wire a mask here.' },
+    ],
+  },
   keywords: ['union', 'subtract', 'intersect', 'boolean', 'and', 'or', 'merge'],
   inputs: {
     a: { type: 'mask', required: true, label: 'A' },

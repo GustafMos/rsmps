@@ -7,6 +7,19 @@ export default defineNode({
   title: 'Bloom',
   category: 'filter',
   description: 'Makes bright areas glow by blurring them and adding the light back on top.',
+  guide: {
+    does: 'Makes bright areas glow by blurring them and adding the light back on top.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Threshold, Softness and Radius in the panel until it looks right. Threshold: Only areas brighter than this glow.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['halation', 'datamosh', 'datamosh-real'],
+  },
   keywords: ['glow', 'halo', 'light bleed', 'glare', 'dreamy'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

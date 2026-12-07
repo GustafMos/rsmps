@@ -27,15 +27,15 @@ describe('a picture wired into a color', () => {
     expect(px.at(30, 10).slice(0, 3)).toEqual([0, 0, 255]);
   });
 
-  it('a color param without perPixel gets the average color of the picture', async () => {
+  it('a color param without perPixel gets the average color of the picture (Mix Color)', async () => {
+    // Solid now reads its picture pixel by pixel; Mix Color's A is a plain color setting, so it still averages
     const t = await harness();
-    const out = await t.run('solid', {}, { color: redBlue(t), size: t.solid(8, 8, [0, 0, 0, 255]) });
-    const px = await t.pixels(out.image as never);
-    const [r, g, b, a] = px.at(3, 3);
-    expect(Math.abs(r - 128)).toBeLessThanOrEqual(2);
-    expect(g).toBeLessThanOrEqual(2);
-    expect(Math.abs(b - 128)).toBeLessThanOrEqual(2);
-    expect(a).toBe(255);
+    const m = build(t, redBlue(t), 'mix-color', { factor: 0, space: 'srgb' }, 'a');
+    const c = (await t.evalGraph(m.g, m.node)) as unknown as number[];
+    expect(Math.abs(c[0] - 0.5)).toBeLessThanOrEqual(0.02);
+    expect(c[1]).toBeLessThanOrEqual(0.02);
+    expect(Math.abs(c[2] - 0.5)).toBeLessThanOrEqual(0.02);
+    expect(c[3]).toBeCloseTo(1, 2);
   });
 
   it('an input of type color gets the average too (alpha averaged, colors un-premultiplied)', async () => {
@@ -107,15 +107,15 @@ describe('a color wired into a picture input', () => {
 describe('caching', () => {
   it('changing the upstream picture changes the result, and a still picture is reduced once', async () => {
     const t = await harness();
-    const a = build(t, redBlue(t), 'solid', {}, 'color');
+    const a = build(t, redBlue(t), 'mix-color', { factor: 0, space: 'srgb' }, 'a');
     const before = t.engine.colorReductions;
-    const r1 = await t.pixels((await t.evalGraph(a.g, a.node)) as ImageValue);
+    const r1 = (await t.evalGraph(a.g, a.node)) as unknown as number[];
     for (let i = 0; i < 5; i++) await t.evalGraph(a.g, a.node, { seconds: i / 30 });
     expect(t.engine.colorReductions - before).toBe(1);
-    expect(Math.abs(r1.at(1, 1)[0] - 128)).toBeLessThanOrEqual(2);
-    const b = build(t, t.solid(32, 32, [0, 200, 0, 255]), 'solid', {}, 'color');
-    const r2 = await t.pixels((await t.evalGraph(b.g, b.node)) as ImageValue);
-    expect(r2.at(1, 1).slice(0, 3)).toEqual([0, 200, 0]);
+    expect(Math.abs(r1[0] - 0.5)).toBeLessThanOrEqual(0.02);
+    const b = build(t, t.solid(32, 32, [0, 200, 0, 255]), 'mix-color', { factor: 0, space: 'srgb' }, 'a');
+    const r2 = (await t.evalGraph(b.g, b.node)) as unknown as number[];
+    expect(Math.abs(r2[1] - 200 / 255)).toBeLessThanOrEqual(0.02);
     expect(t.engine.colorReductions - before).toBe(2);
   });
 

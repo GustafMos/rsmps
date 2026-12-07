@@ -133,6 +133,15 @@ export default defineNode({
   category: 'filter',
   description:
     'A real datamosh: the picture is compressed with a real video codec, the compressed stream is damaged on purpose and decoded again. Removed key frames make a new shot drag the old shot’s pixels around; a repeated frame makes the picture bloom in the direction it moves. It has to be moshed once (the Mosh button): until then the picture passes through unchanged, afterwards the stored result plays and the nodes before it cost nothing. Needs motion, and for key frame removal a cut: put two clips after each other before this node.',
+  guide: {
+    does: 'A real datamosh: the picture is compressed with a real video codec, the compressed stream is damaged on purpose and decoded again.',
+    steps: [
+      'It already works on its own. To feed it, wire a picture into Image.',
+      'Change Damage, Remove keys and Cut sensitivity in the panel until it looks right. Remove keys: Cuts are found by comparing each frame with the one before. A dissolve is not a cut: list its frame by hand.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    seeAlso: ['datamosh', 'pixel-sort', 'glitch'],
+  },
   keywords: ['datamosh', 'real', 'codec', 'i-frame', 'p-frame', 'glitch', 'mosh', 'bloom', 'compression', 'key frame', 'h264', 'video', 'bake', 'melt', 'data mosh'],
   inputs: { image: { type: 'image', lazy: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

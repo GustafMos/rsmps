@@ -47,6 +47,19 @@ export default defineNode({
   title: 'Blur',
   category: 'filter',
   description: 'Gaussian blur. The radius scales with the media, so batches of different resolutions match.',
+  guide: {
+    does: 'Gaussian blur. The radius scales with the media, so batches of different resolutions match.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Radius and Mix in the panel until it looks right.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['lens-blur', 'directional-blur'],
+  },
   keywords: ['gaussian', 'soften', 'defocus'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

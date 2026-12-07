@@ -6,6 +6,19 @@ export default defineNode({
   title: 'CRT (simple)',
   category: 'stylize',
   description: 'Old tube-television look in one node: curved screen, scanlines, RGB phosphor mask, glow and edge falloff.',
+  guide: {
+    does: 'Old tube-television look in one node: curved screen, scanlines, RGB phosphor mask, glow and edge falloff.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Screen curvature, Scanlines and RGB phosphor mask in the panel until it looks right.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['crt-display', 'scanlines', 'analog-video'],
+  },
   keywords: ['retro', 'television', 'monitor', 'tube', 'scanlines', 'curvature', 'phosphor', 'arcade'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

@@ -8,6 +8,17 @@ export default defineNode({
   title: 'Noise Gate',
   category: 'audio-fx',
   description: 'Silences quiet parts, like hiss between words or notes.',
+  guide: {
+    does: 'Silences quiet parts, like hiss between words or notes.',
+    steps: [
+      'Wire a sound into Audio.',
+      'Change Opens above, Closed gain and Attack ms in the panel until it sounds right. Closed gain: How far the signal is reduced while the gate is closed.',
+      'Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.',
+    ],
+    needs: [
+      { input: 'audio', hint: 'Wire a sound here.' },
+    ],
+  },
   keywords: ['expander', 'hiss', 'noise', 'silence', 'cleanup'],
   inputs: { audio: { type: 'audio', required: true, label: 'Audio' } },
   outputs: { audio: { type: 'audio', label: 'Audio' } },

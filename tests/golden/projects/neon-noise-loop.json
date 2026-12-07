@@ -1,0 +1,72 @@
+{
+ "schema": "rsmps/graph",
+ "version": 2,
+ "name": "Neon flow background",
+ "project": {
+  "width": 1280,
+  "height": 720,
+  "fps": 24,
+  "duration": 4,
+  "loop": true,
+  "lengthMode": "relative",
+  "referenceSide": 1080
+ },
+ "nodes": [
+  {
+   "id": "src",
+   "type": "noise",
+   "x": 0,
+   "y": 0,
+   "params": {
+    "scale": 380,
+    "octaves": 3,
+    "evolution": 2
+   },
+   "label": "Moving shapes"
+  },
+  {
+   "id": "cycle",
+   "type": "color-cycle",
+   "x": 260,
+   "y": 0,
+   "params": {
+    "look": "wrapped",
+    "bands": 6,
+    "speed": 1,
+    "hard": true
+   },
+   "label": "Colors: pick a look"
+  },
+  {
+   "id": "out",
+   "type": "image-out",
+   "x": 520,
+   "y": 0,
+   "params": {}
+  }
+ ],
+ "edges": [
+  {
+   "id": "e1",
+   "from": {
+    "node": "src",
+    "port": "image"
+   },
+   "to": {
+    "node": "cycle",
+    "port": "image"
+   }
+  },
+  {
+   "id": "e2",
+   "from": {
+    "node": "cycle",
+    "port": "image"
+   },
+   "to": {
+    "node": "out",
+    "port": "image"
+   }
+  }
+ ]
+}

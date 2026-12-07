@@ -8,6 +8,18 @@ export default defineNode({
   title: 'Pitch Shift',
   category: 'audio-fx',
   description: 'Moves the pitch up or down by a number of semitones without changing the speed.',
+  guide: {
+    does: 'Moves the pitch up or down by a number of semitones without changing the speed.',
+    steps: [
+      'Wire a sound into Audio.',
+      'Change Shift, Grain ms and Mix in the panel until it sounds right.',
+      'Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.',
+    ],
+    needs: [
+      { input: 'audio', hint: 'Wire a sound here.' },
+    ],
+    seeAlso: ['chorus', 'pitch-correct'],
+  },
   keywords: ['transpose', 'octave', 'harmonizer', 'chipmunk', 'detune', 'semitone'],
   inputs: { audio: { type: 'audio', required: true, label: 'Audio' } },
   outputs: { audio: { type: 'audio', label: 'Audio' } },

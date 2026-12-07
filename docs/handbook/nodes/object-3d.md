@@ -1,0 +1,106 @@
+# 3D Object
+
+_Generate_
+
+A lit 3D object with a transparent background. A camera only affects the objects wired to it, and you can use several cameras.
+
+## How to use
+
+1. Pick a shape (or your own model) and set its size and turn.
+2. To see it in your room, open its Camera section and press Show in AR: it adds a World AR Camera and wires this object to it. Then press Start AR (Android Chrome) and tap the floor to place it. Another object joins with its Camera dropdown: no wire to drag.
+3. To float it on water, press Put in water in its Water section: it adds a Water Surface if you have none, and it splashes in and floats (or sinks, your choice). To cut a hole or join two objects, press Cut with another shape (adds a 3D Boolean).
+4. To put it in one scene with other models (they hide behind each other correctly), press Put in a 3D Scene. The 3D Model output carries the real shape; Edge bevel is not part of it.
+
+## In more detail
+
+A lit 3D object that can spin in a perfect loop: a primitive (cube, sphere, cylinder, cone, torus, pyramid, capsule, octahedron, plane) or your own model (choose "Custom model…" in Shape, then add a .glb, .gltf or .obj file). Transparent background.
+
+## Settings
+
+- **Shape**: Choices: Cube; Sphere; Cylinder; Cone; Torus; Pyramid; Capsule; Octahedron; Plane; Custom model…. Starts as Cube.
+- **3D model**: A .glb, .gltf or .obj file (up to 2 million triangles; not Draco/meshopt-compressed, not multi-file .gltf). With several files, each batch item uses its own. Your own files: drop them on the node or choose them here.
+- **Color**: Wire a picture to wrap it around the object like a Material color map (the object's own UVs, otherwise projected from three sides). A Material that has its own Color map wins. A color, starting at #5999f2.
+- **Model color** _(advanced)_: Choices: As in the file; Tint file colors; One flat color. Starts as As in the file.
+- **Fit to view** _(advanced)_: Center the model and scale it to fill the same space as the primitives. A switch, on to start with.
+- **Model shading** _(advanced)_: Choices: Smooth; Flat; Unlit. Starts as Smooth.
+- **Crisp texture** _(advanced)_: Nearest-neighbor texture sampling, for pixel-art textures. A switch, off to start with.
+- **Show back faces** _(advanced)_: Draw both sides of every triangle, not only the ones the file marks double-sided. A switch, off to start with.
+- **Wireframe overlay** _(advanced)_: Limited to 300,000 triangles. A switch, off to start with.
+- **Wireframe color** _(advanced)_: A color, starting at #000000.
+- **Move X**: Scene units (the object is about 2 wide). Wire a number here to move it. Starts at 0. Goes from -20 to 20.
+- **Move Y**: Up is positive. Starts at 0. Goes from -20 to 20.
+- **Move Z**: Away from the camera is positive. Starts at 0. Goes from -20 to 20.
+- **Object scale**: Starts at 1. Goes from 0.01 to 500.
+- **Frame X** _(advanced)_: Ignored when a Camera is wired in. Starts at 0.5 of the picture size (0 to 1). Goes from -0.5 to 1.5.
+- **Frame Y** _(advanced)_: Position in the frame (built-in camera only). Starts at 0.5 of the picture size (0 to 1). Goes from -0.5 to 1.5.
+- **Frame size** _(advanced)_: Fraction of the frame’s shorter side. Ignored when a Camera is wired in. Starts at 0.6 of the picture size (0 to 1). Goes from 0.02 to 3.
+- **Built-in camera** _(advanced)_: Choices: Perspective; Orthographic. Starts as Perspective.
+- **Perspective** _(advanced)_: Higher = camera closer, stronger perspective. Starts at 30 degrees. Goes from 5 to 90.
+- **Rotate X**: Tilt. Starts at 25 degrees. Goes from -360 to 360.
+- **Rotate Y**: Turn. Starts at 35 degrees. Goes from -360 to 360.
+- **Rotate Z**: Roll. Starts at 0 degrees. Goes from -360 to 360.
+- **Spin X** _(advanced)_: Whole turns per loop, so it loops exactly. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
+- **Spin Y**: Whole turns per loop, so it loops exactly. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
+- **Spin Z** _(advanced)_: Whole turns per loop, so it loops exactly. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
+- **Spin around** _(advanced)_: Own axes: the object spins about itself however it is tilted, like a tilted record turning on its spindle. Scene's axes: it spins about the upright and level directions of the scene, so a tilted object wobbles round. Choices: The object's own axes; The scene's axes. Starts as The object's own axes.
+- **Pivot X** _(advanced)_: The point the object turns and resizes around, measured from its middle (before scale). 0, 0, 0 = the middle. Changing it here moves Move X / Y / Z too, so the object stays where it is. Starts at 0. Goes from -20 to 20.
+- **Pivot Y** _(advanced)_: Up is positive. A standing object turns on its feet with the pivot at its lowest point. Starts at 0. Goes from -20 to 20.
+- **Pivot Z** _(advanced)_: Starts at 0. Goes from -20 to 20.
+- **Edge bevel**: 0 = perfectly sharp edges and corners. About 0.07 gives the slightly soft edge older versions had; 1 rounds the shape right off. Applies to cube, cylinder, cone, pyramid and octahedron. Starts at 0. Goes from 0 to 1.
+- **Light azimuth** _(advanced)_: Left to right. Starts at -35 degrees. Goes from -180 to 180.
+- **Light height** _(advanced)_: Starts at 40 degrees. Goes from -90 to 90.
+- **Ambient light** _(advanced)_: Starts at 0.35. Goes from 0 to 1.
+- **Shininess** _(advanced)_: Starts at 0.35. Goes from 0 to 1.
+- **Highlight focus** _(advanced)_: Starts at 32. Goes from 2 to 256.
+- **Cel shading** _(advanced)_: Posterises the light into a few flat bands. Great for pixel art. A switch, off to start with.
+- **Shading bands** _(advanced)_: Starts at 3. Goes from 2 to 8, whole numbers only.
+- **Light from camera** _(advanced)_: When the wired camera knows the light of the room (the World AR Camera with "Match the room's light"), use it instead of the light below. No effect with other cameras. A switch, on to start with.
+- **Ground shadow** _(advanced)_: The object casts a shadow on an invisible floor under it. Over a photo or the AR camera it darkens the real floor. A switch, off to start with.
+- **Shadow strength** _(advanced)_: 0 = no shadow, 1 = fully black. Starts at 0.6. Goes from 0 to 1.
+- **Shadow softness** _(advanced)_: Sharp to very soft edge. Starts at 0.35. Goes from 0 to 1.
+- **Ground height** _(advanced)_: 0 puts the floor at the lowest point of the object (in AR: on the surface you placed it on). Positive raises it, negative lowers it. Starts at 0. Goes from -10 to 10.
+- **Noise displace** _(advanced)_: Pushes the surface in and out with 3D noise. Deform amounts are in scene units. Starts at 0. Goes from -1 to 1.
+- **Noise scale** _(advanced)_: Starts at 1.5. Goes from 0.1 to 10.
+- **Noise cycles** _(advanced)_: 0 = still. Whole cycles per loop, so it loops exactly. Starts at 0 cycles per loop. Goes from 0 to 8, whole numbers only.
+- **Displace map** _(advanced)_: Wire a picture into Displace map: bright pushes out, dark pulls in. Starts at 0. Goes from -1 to 1.
+- **Picture mapping** _(advanced)_: Choices: Triplanar; Cylindrical. Starts as Triplanar.
+- **Inflate** _(advanced)_: Grows or shrinks the whole surface. Starts at 0. Goes from -1 to 1.
+- **Twist** _(advanced)_: Degrees per unit of height. Starts at 0 degrees. Goes from -720 to 720.
+- **Bend** _(advanced)_: Curls the object around the Z axis. Starts at 0. Goes from -2 to 2.
+- **Taper** _(advanced)_: Narrower at the top (positive) or at the bottom (negative). Starts at 0. Goes from -1 to 1.
+- **Morph to sphere** _(advanced)_: Starts at 0. Goes from 0 to 1.
+- **Melt** _(advanced)_: Sags downward. Starts at 0. Goes from 0 to 1.
+- **Explode** _(advanced)_: Splits the object into blocks that move apart. Starts at 0. Goes from 0 to 1.
+- **Explode cycles** _(advanced)_: 0 = the amount above stays. 1 or more = it swells from 0 to the amount and back each cycle. Starts at 0 cycles per loop. Goes from 0 to 8, whole numbers only.
+- **Low-fi snap** _(advanced)_: Snaps the geometry to a coarse grid, like early 3D consoles. 0 = off. Models also get the classic screen-space wobble. Starts at 0. Goes from 0 to 64.
+
+## Wires in
+
+- [Size from](../wires/image.md) _(optional)_: A picture (one frame of a picture or video).
+- [Camera](../wires/camera.md) _(optional)_: A 3D camera: the point of view, field of view and what it carries with it.
+- [Displace map](../wires/image.md) _(optional)_: A picture (one frame of a picture or video).
+- [Material](../wires/material.md) _(optional)_: What the surface of a 3D object looks like (color, shine, texture).
+- [Water](../wires/water.md) _(optional)_: A water surface: its level, waves and tint.
+
+## Wires out
+
+- [Image](../wires/image.md): A picture (one frame of a picture or video).
+- [Depth](../wires/image.md): A picture (one frame of a picture or video).
+- [Solid](../wires/sdf.md): A solid 3D shape made from math (it can be combined and carved).
+- [3D Model](../wires/model.md): A real 3D model made of meshes.
+
+## Connect next
+
+- [World AR Camera](world-ar.md)
+- [3D Camera](camera.md)
+- [Physics](physics.md)
+- [3D Boolean](boolean-3d.md)
+- [Transform 3D](transform-3d.md)
+
+## See it working
+
+These templates use it. Open one and press play.
+
+- **Donut with sprinkles** (template): A lumpy dough ring with pink icing, sprinkles on top, a plate, soft studio light and a blurred background. Change the colors and counts.
+- **Liquid in a scene** (template): Water pours onto a floor next to a ball, with a sky and a camera, all drawn together in one 3D Scene. Move the Camera to look around, or change the Liquid look and Position.
+- **Things floating in water** (template): A box of water with a cube that floats and a ball that sinks. Press play. Select the cube or the ball and open Put in liquid to change what it does.

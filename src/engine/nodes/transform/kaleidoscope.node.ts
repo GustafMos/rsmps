@@ -39,6 +39,18 @@ export default defineNode({
   category: 'transform',
   description:
     'Folds a picture into mirrored wedges (kaleidoscope), mirrored tiles, a polar warp (the picture wrapped around a point) or a log-polar spiral tunnel (the picture repeating inwards forever, the spiral version of the infinite fall). Spins and falls in perfect loops.',
+  guide: {
+    does: 'Folds a picture into mirrored wedges (kaleidoscope), mirrored tiles, a polar warp (the picture wrapped around a point) or a log-polar spiral tunnel (the picture repeating inwards.',
+    steps: [
+      'Wire a picture into Image.',
+      'Change Mode, Segments and Center in the panel until it looks right. Segments: Kaleidoscope: wedges around the center. Log-polar: spiral arms.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['fractal-mirror', 'kaleido-regions', 'hyperbolic'],
+  },
   keywords: ['kaleidoscope', 'mirror', 'symmetry', 'segments', 'mandala', 'polar', 'log-polar', 'logpolar', 'spiral', 'tunnel', 'fall', 'droste', 'wedge', 'radial', 'fractal', 'trippy', 'reflect'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

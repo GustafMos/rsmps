@@ -41,8 +41,8 @@ import {
   createGraph,
   withEffectiveDuration,
 } from '../../engine/graph';
-import { canConnect, type Registry } from '../../engine/define';
-import type { AssetInfo, Edge, FrameBox, GraphDoc, InputSchema, NodeInstance, OutputSchema, ProjectSettings, SocketType } from '../../engine/types';
+import { canConnect, paramBundle, type Registry } from '../../engine/define';
+import type { AssetInfo, Edge, FrameBox, GraphDoc, InputSchema, NodeInstance, OutputSchema, ParamDef, ProjectSettings, SocketType } from '../../engine/types';
 import type { Io, OpenProject } from '../../io/api';
 import { autoLayout, needsLayout } from '../lib/autolayout';
 import { pushBelow, separateMoved } from '../lib/separate';
@@ -60,7 +60,7 @@ import { soundToWire } from '../lib/exportSound';
 import { makeWire, wireError } from '../lib/wireConvert';
 import { cameraNodeFor, isHandheld, motionNodeParams } from '../lib/handheld';
 import { firstImagePort, inputsAccepting, outputsFeeding, paletteInputPort, sourceDefFor } from '../lib/sockets';
-import { layoutFor } from '../lib/layout';
+import { effectivePins, isParamPort, layoutFor } from '../lib/layout';
 import { frameRects, nodeRects } from '../lib/geometry';
 import { convertNode, describeDropped } from '../lib/convert';
 import {
@@ -99,7 +99,8 @@ import type { AnyNodeDef } from '../../engine/types';
 import { withoutRoom } from './crowdRooms';
 import { buildWebGameZip } from '../../io/web-game';
 import { download } from '../palette/formats';
-import { applyNewProjectDefaults } from '../settings/prefs';
+import { applyNewProjectDefaults, appSettingsStore } from '../settings/prefs';
+import { findKeying, keyKindOf, keySetting as keyGraphSetting, valueAt as keyedValueAt, type Clock } from '../lib/keying';
 
 /** A port name from the socket it was made from. */
 function portName(def: AnyNodeDef | undefined, port: string, dir: 'in' | 'out'): string {
@@ -142,6 +143,10 @@ export interface ContextMenuRequest {
   paramKey?: string;
   /** Right-click on a wire (nodeId is then null). */
   edgeId?: string;
+  /** Right-click on a socket (nodeId is then null). */
+  socket?: { node: string; port: string; dir: 'in' | 'out' };
+  /** Right-click on empty graph space (nodeId is then null). */
+  empty?: boolean;
 }
 
 export interface Toast {
@@ -664,6 +669,49 @@ export class Editor {
     if (keep) return this.setParams(nodeId, keep, `p:${nodeId}:${key}`);
     this.commitLevel(setParam(this.level, nodeId, key, value), `p:${nodeId}:${key}`);
   }
+  /** The play-head time and the project length, for the Key button. */
+  keyClock(): Clock {
+    const p = this.state.graph.project;
+    return { seconds: this.io.player.getState().seconds, duration: p.duration, fps: p.fps };
+  }
+
+  /**
+   * The Key button on a setting. First time: a Keyframes node (Color Keyframes for a color, Motion Path for a vector) is made beside the object,
+   * wired into the setting, and holds the value as its first key at the play-head time: ONE undo step. After that: adds or updates a key at the
+   * play-head time. `value` is what to store (default: what the setting shows now). `quiet` = no message (a drag on a keyed setting).
+   * Returns the node that holds the keys, or null.
+   */
+  keySetting(nodeId: string, key: string, value?: unknown, opts: { quiet?: boolean; coalesce?: string } = {}): string | null {
+    const g = this.level;
+    const node = g.nodes.find((n) => n.id === nodeId);
+    const def = node && defOf(this.registry, node);
+    const p = def?.params[key];
+    const kind = def && p ? keyKindOf(def.id, p) : null;
+    if (!node || !def || !p || !kind) return null;
+    const clock = this.keyClock();
+    const shown = findKeying(g, nodeId, key) ? keyedValueAt(g, nodeId, key, clock, this.state.graph.project.loop) : (node.params[key] ?? (p as { absent?: unknown }).absent ?? (p as { default?: unknown }).default);
+    let result: ReturnType<typeof keyGraphSetting> = null;
+    try {
+      result = keyGraphSetting(g, this.registry, nodeId, key, kind, value === undefined ? shown : value, { share: appSettingsStore.get().keyAddToExisting, clock });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : String(err), 'error');
+      return null;
+    }
+    if (!result) {
+      if (g.edges.some((e) => e.to.node === nodeId && e.to.port === key)) this.toast('Something else is already wired into this setting. Disconnect it first to key the setting.', 'info');
+      return null;
+    }
+    this.commitLevel(result.graph, opts.coalesce);
+    if (!opts.quiet) this.toast(result.said, 'ok');
+    return result.keyNode;
+  }
+
+  /** Cut the keyframe wire of a setting so it uses its own value again (the Keyframes node stays; undo brings the wire back). */
+  unkeySetting(nodeId: string, key: string): void {
+    const e = this.level.edges.find((x) => x.to.node === nodeId && x.to.port === key);
+    if (e) this.disconnect(e.id);
+  }
+
   /**
    * Changing a Pivot number by hand also moves Move X / Y / Z, so the object stays where it is (the pivot is the point that stays at Move; the raw
    * formula alone would make the object jump). Null for any other param, or when Move is driven by a wire (then the wire decides, the object may move).
@@ -737,6 +785,18 @@ export class Editor {
     });
   }
 
+  /**
+   * A wire now ends on a setting that had no dot on the node face: turn its dot on for good (it stays when the wire is taken out).
+   * Part of the same edit as the wire, so one undo step. Settings already shown, wired or in "Show all inputs" are left alone.
+   */
+  pinPort(g: GraphDoc, to: Edge['to']): GraphDoc {
+    const node = g.nodes.find((n) => n.id === to.node);
+    const def = node && defOf(this.registry, node);
+    if (!node || !def || node.showAll || !isParamPort(def, to.port)) return g;
+    const pins = effectivePins(def, node);
+    return pins.includes(to.port) ? g : updateNode(g, node.id, { pins: [...pins, to.port] });
+  }
+
   /** Connect, then (for multi inputs) place the new wire at layer position `slot`. */
   connectSlot(g: GraphDoc, from: Edge['from'], to: Edge['to'], slot?: number): GraphDoc {
     // a picture dropped on a mask input goes through an Image to Mask node (lib/wireConvert.ts); everything else is a plain wire
@@ -780,7 +840,7 @@ export class Editor {
       return false;
     }
     const converts = !!connectError(this.level, this.registry, from, to);
-    this.editLevel((g) => this.connectSlot(g, from, to, slot));
+    this.editLevel((g) => this.pinPort(this.connectSlot(g, from, to, slot), to));
     if (converts) this.toast('Image to Mask added: the picture\'s brightness is the mask. Select it to use its alpha or one color instead.', 'info');
     return true;
   }
@@ -873,6 +933,48 @@ export class Editor {
     if (id) this.patch({ selection: [id], selectedFrame: null });
     this.pushRecent(type);
     return id || null;
+  }
+
+  /**
+   * Pulling a wire out of a setting and letting go on empty space: add the matching constant node, wired in, holding the setting's current
+   * value (color -> Color, number -> Number, position / vector or a bundle -> Vector). One undo step. Returns the new node's id, or null when
+   * this kind of setting has no such node (the caller then opens the add menu as before). `at` is where the pointer was released (world).
+   */
+  pullOutNode(nodeId: string, port: string, at: { x: number; y: number }): string | null {
+    const node = this.level.nodes.find((n) => n.id === nodeId);
+    const def = node && defOf(this.registry, node);
+    if (!node || !def) return null;
+    const val = (k: string) => {
+      const q = def.params[k] as ParamDef | undefined;
+      return node.params[k] ?? q?.absent ?? q?.default;
+    };
+    const p = def.params[port] as ParamDef | undefined;
+    const bundle = paramBundle(def, port);
+    let type: string;
+    let params: Record<string, unknown>;
+    let out: string;
+    if (p?.type === 'color') {
+      [type, out, params] = ['color', 'color', { color: val(port) }];
+    } else if (p?.type === 'number') {
+      [type, out, params] = ['value', 'value', { value: val(port) }];
+    } else if (p?.type === 'vec2') {
+      const v = (val(port) as number[] | undefined) ?? [0, 0];
+      [type, out, params] = ['vector', 'vector', { x: v[0] ?? 0, y: v[1] ?? 0 }];
+    } else if (bundle && bundle.members.length >= 2) {
+      const [x, y, z] = bundle.members.map((k) => Number(val(k)) || 0);
+      [type, out, params] = ['vector', 'vector', { x, y, z: z ?? 0 }];
+    } else return null;
+    if (!this.registry.get(type)) return null;
+    let id = '';
+    this.editLevel((g) => {
+      const made = addNode(g, this.registry, type, { x: Math.round(at.x - 216 - 24), y: Math.round(at.y - 15) }, params);
+      id = made.node.id;
+      if (connectError(made.graph, this.registry, { node: id, port: out }, { node: nodeId, port })) return g;
+      return this.pinPort(connect(made.graph, this.registry, { node: id, port: out }, { node: nodeId, port }), { node: nodeId, port });
+    });
+    if (!id) return null;
+    this.patch({ selection: [id], selectedFrame: null });
+    return id;
   }
 
   /**
@@ -1167,7 +1269,7 @@ export class Editor {
   canJoin(held: Edge['from'], base: Edge['from']): boolean {
     const ta = outputType(this.level, this.registry, held.node, held.port);
     const tb = outputType(this.level, this.registry, base.node, base.port);
-    const visual = (t: SocketType | null) => t === 'image' || t === 'mask';
+    const visual = (t: SocketType | null) => t === 'image' || t === 'mask' || t === 'color';
     return held.node !== base.node && ((visual(ta) && visual(tb)) || (ta === 'audio' && tb === 'audio') || (ta === 'sdf' && tb === 'sdf') || (ta === 'terrain' && tb === 'terrain'));
   }
 
@@ -1182,7 +1284,8 @@ export class Editor {
     const g0 = this.level;
     const ta = outputType(g0, this.registry, held.node, held.port);
     const tb = outputType(g0, this.registry, base.node, base.port);
-    const visual = (t: SocketType | null) => t === 'image' || t === 'mask';
+    // a Color joins pictures and masks as a flat full-frame layer (Color into a picture socket already means that)
+    const visual = (t: SocketType | null) => t === 'image' || t === 'mask' || t === 'color';
     const kind = visual(ta) && visual(tb) ? 'stack' : ta === 'audio' && tb === 'audio' ? 'mixer' : ta === 'sdf' && tb === 'sdf' ? 'sdf-combine' : ta === 'terrain' && tb === 'terrain' ? 'terrain-combine' : null;
     const def = kind ? this.registry.get(kind) : undefined;
     if (!kind || !def || held.node === base.node) {
@@ -1225,7 +1328,14 @@ export class Editor {
       // like chain insertion: the Merge is spliced into the chain. Every wire leaving EITHER joined output that the Merge can feed
       // follows the Merge (dropping a fresh node onto a wired one, or the other way round, both mean "insert it there"). Wires that
       // would make a loop stay where they are; a consumer that had both outputs on one socket gets the Merge once.
-      const leaving = (o: Edge['from']) => g.edges.filter((e) => e.from.node === o.node && e.from.port === o.port);
+      // A Color's wires into colour sockets (a tint, a text colour) stay: the Stack is a picture, and those need the colour itself.
+      const leaving = (o: Edge['from']) =>
+        g.edges.filter((e) => {
+          if (e.from.node !== o.node || e.from.port !== o.port) return false;
+          if (outputType(g, this.registry, o.node, o.port) !== 'color') return true;
+          const t = (defOf(this.registry, g.nodes.find((n) => n.id === e.to.node))?.inputs as Record<string, { type: string }> | undefined)?.[e.to.port]?.type;
+          return t === 'image' || t === 'mask';
+        });
       const res = this.takeOver(next, base, newId, [...leaving(base), ...leaving(held)], at);
       next = res.graph;
       if (!res.rerouted) next = { ...next, nodes: next.nodes.map((n) => (n.id === newId ? { ...n, x: at.x, y: at.y } : n)) };

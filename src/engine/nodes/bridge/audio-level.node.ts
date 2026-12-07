@@ -14,6 +14,15 @@ export default defineNode({
   title: 'Sound to Numbers',
   category: 'math',
   description: 'Listens to a sound (for example the microphone) and turns its loudness, bass/mid/treble and pitch into numbers that can move anything.',
+  guide: {
+    does: 'Listens to a sound (for example the microphone) and turns its loudness, bass/mid/treble and pitch into numbers that can move anything.',
+    steps: [
+      'It already works on its own. To feed it, wire a sound into Sound.',
+      'Change Input boost, Rise ms and Fall ms in the panel until it does what you want.',
+      'Its outputs are Loudness, Peak, Bass, Mids, Treble and Pitch: wire the ones you need into the nodes that use them.',
+    ],
+    seeAlso: ['midi-value', 'beat-detect', 'midi-trigger'],
+  },
   keywords: ['loudness', 'volume', 'envelope follower', 'microphone', 'sing', 'audio reactive', 'beat', 'pitch', 'drive', 'bass', 'meter'],
   inputs: { audio: { type: 'audio', label: 'Sound' } },
   outputs: {

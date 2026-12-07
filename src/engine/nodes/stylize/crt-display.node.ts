@@ -57,6 +57,19 @@ export default defineNode({
   category: 'stylize',
   description:
     'A physically motivated cathode-ray-tube emulation in linear light, built for pixel art: every picture row becomes one scan line locked to the art pixels, the beam blends dithering into gradients, and a phosphor mask, glow, curved glass, convergence error and more complete the tube. Enlarge pixel art here (Output size) so the mask has room to appear.',
+  guide: {
+    does: 'A physically motivated cathode-ray-tube emulation in linear light, built for pixel art: every picture row becomes one scan line locked to the art pixels, the beam blends dithering into.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Look and Scan lines in the panel until it looks right.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['crt', 'scanlines', 'analog-video'],
+  },
   keywords: ['crt', 'tube', 'television', 'monitor', 'scanlines', 'phosphor', 'aperture grille', 'trinitron', 'shadow mask', 'retro', 'arcade', 'pvm', 'curvature', 'pixel art', 'bloom'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

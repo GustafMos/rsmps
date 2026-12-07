@@ -16,6 +16,14 @@ export default defineNode({
   category: 'sdf',
   description:
     'A place to model with SDF shapes. It starts with one sphere; double-click it to open it and add more shapes, combine them smoothly, mirror or repeat them. It draws the result, and can also be wired into another SDF Scene.',
+  guide: {
+    does: 'A place to model with SDF shapes. It starts with one sphere; double-click it to open it and add more shapes, combine them smoothly, mirror or repeat them.',
+    steps: [
+      'It already works on its own. To feed it, wire a camera into Camera.',
+      'Its outputs are Image, Depth and Scene: wire the ones you need into the nodes that use them.',
+    ],
+    seeAlso: ['sdf-shape', 'sdf-modify', 'sdf-render'],
+  },
   keywords: ['sdf', 'scene', 'model', 'modelling', '3d', 'signed distance', 'raymarch', 'blob', 'metaball', 'smooth union'],
   inputs: { ...SDF_SCENE_EXTRA_INPUTS },
   outputs: { image: { type: 'image', label: 'Image' }, depth: { type: 'image', label: 'Depth' }, sdf: { type: 'sdf', label: 'Scene' } },

@@ -1,0 +1,68 @@
+{
+ "schema": "rsmps/graph",
+ "version": 2,
+ "name": "Halftone poster",
+ "project": {
+  "width": 1280,
+  "height": 720,
+  "fps": 24,
+  "duration": 4,
+  "loop": true,
+  "lengthMode": "relative",
+  "referenceSide": 1080
+ },
+ "nodes": [
+  {
+   "id": "src",
+   "type": "gradient",
+   "x": 0,
+   "y": 0,
+   "params": {
+    "kind": "radial",
+    "scale": 1.2
+   },
+   "label": "Replace with your picture"
+  },
+  {
+   "id": "ht",
+   "type": "halftone",
+   "x": 260,
+   "y": 0,
+   "params": {
+    "mode": "cmyk",
+    "dotSize": 10
+   }
+  },
+  {
+   "id": "out",
+   "type": "image-out",
+   "x": 520,
+   "y": 0,
+   "params": {}
+  }
+ ],
+ "edges": [
+  {
+   "id": "e1",
+   "from": {
+    "node": "src",
+    "port": "image"
+   },
+   "to": {
+    "node": "ht",
+    "port": "image"
+   }
+  },
+  {
+   "id": "e2",
+   "from": {
+    "node": "ht",
+    "port": "image"
+   },
+   "to": {
+    "node": "out",
+    "port": "image"
+   }
+  }
+ ]
+}

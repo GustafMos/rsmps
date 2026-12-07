@@ -8,6 +8,15 @@ export default defineNode({
   title: 'Color Keyframes',
   category: 'math',
   description: 'Animate a color through a list of color stops over the loop, blended smoothly in perceptual (OKLab) space. An optional curve controls the pace.',
+  guide: {
+    does: 'Animate a color through a list of color stops over the loop, blended smoothly in perceptual (OKLab) space. An optional curve controls the pace.',
+    steps: [
+      'It already works on its own. To feed it, wire a number into Position (0..1).',
+      'Change Color stops, Pace and Repeats per loop in the panel until it does what you want. Pace: Position along the stops (0 = first color, 1 = last) over the loop. A straight line = even speed.',
+      'Use the Color output: wire it into a node that takes a color.',
+    ],
+    seeAlso: ['keyframes', 'mix-color', 'animate'],
+  },
   keywords: ['gradient', 'color animation', 'color cycle', 'palette', 'ramp', 'fade', 'hue shift', 'keyframe'],
   inputs: { time: { type: 'number', label: 'Position (0..1)' } },
   outputs: { color: { type: 'color', label: 'Color' } },

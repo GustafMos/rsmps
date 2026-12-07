@@ -522,6 +522,15 @@ export default defineNode({
   title: 'Audio Timeline',
   category: 'audio-source',
   description: 'Arrange audio and MIDI clips on tracks like in a music app, layer and offset them, loop them, and record new takes into it.',
+  guide: {
+    does: 'Arrange audio and MIDI clips on tracks like in a music app, layer and offset them, loop them, and record new takes into it.',
+    steps: [
+      'It already works on its own. To feed it, wire a sound into Record audio.',
+      'Change Track out, Volume and Run past loop end in the panel until it sounds right. Track out: Track id or name that feeds the last two outputs.',
+      'Its outputs are All audio, All MIDI, Track audio and Track MIDI: wire the ones you need into the nodes that use them.',
+    ],
+    seeAlso: ['audio-file'],
+  },
   keywords: ['arranger', 'clips', 'record', 'daw', 'ableton', 'tracks', 'loop', 'midi clip', 'take', 'overdub', 'sequencer', 'multitrack', 'timeline'],
   inputs: {
     recordAudio: { type: 'audio', label: 'Record audio' },

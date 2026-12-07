@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { colorSources } from '../../lib/color-source';
 import { rgba } from '../../lib/gen-common';
 import { pathFromFrame, validPoints } from '../../lib/path';
 import { PATH_WGSL, pointsTexture, thin } from '../../lib/path-gpu';
@@ -46,7 +47,7 @@ export default defineNode({
       ],
       label: 'Corners',
     },
-    color: { type: 'color', default: [1, 0.82, 0.29, 1], label: 'Line color' },
+    color: { type: 'color', perPixel: true, default: [1, 0.82, 0.29, 1], label: 'Line color', hint: 'Wire a picture to color the line pixel by pixel. Less opacity makes the line see-through.' },
     width: { type: 'number', default: 4, min: 0.5, max: 200, softMax: 40, step: 0.5, unit: 'px', label: 'Line width' },
   },
   summary: (p) => {
@@ -61,16 +62,18 @@ export default defineNode({
     const raw = validPoints(p.points);
     const path = pathFromFrame(raw, p.closed, p.corners);
     const poly = thin(raw.length >= 2 ? (path.frame ?? []) : []);
+    const cs = colorSources(ctx, ['color']);
     const image = ctx.gpu.pass({
       label: 'draw-path',
       size: { width: ref.width, height: ref.height, unit: ref.unit },
-      textures: { pathPts: pointsTexture(ctx.gpu, poly) },
-      uniforms: { n: poly.length, closed: path.closed, c: rgba(p.color), half: Math.max(p.width, 0.5) * 0.5 },
-      wgsl: /* wgsl */ `${PATH_WGSL}
+      textures: { pathPts: pointsTexture(ctx.gpu, poly), ...cs.textures },
+      uniforms: { ...cs.uniforms, n: poly.length, closed: path.closed, c: rgba(p.color), half: Math.max(p.width, 0.5) * 0.5 },
+      wgsl: cs.wgsl + /* wgsl */ `${PATH_WGSL}
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let d = pathSd(px).x;
-  let a = clamp(0.5 + u.half - d, 0.0, 1.0) * u.c.a;
-  return vec4f(u.c.rgb * a, a);
+  let c = color_at(uv);
+  let a = clamp(0.5 + u.half - d, 0.0, 1.0) * c.a;
+  return vec4f(c.rgb * a, a);
 }`,
     });
     return { image, path };

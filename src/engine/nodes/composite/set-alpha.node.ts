@@ -5,6 +5,19 @@ export default defineNode({
   title: 'Set Alpha',
   category: 'composite',
   description: 'Use a mask as the image transparency: white keeps the image, black makes it see-through.',
+  guide: {
+    does: 'Use a mask as the image transparency: white keeps the image, black makes it see-through.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Combine and Invert mask in the panel until it looks right.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['alpha-to-mask', 'cutout', 'image-to-mask'],
+  },
   keywords: ['transparency', 'cutout', 'matte', 'opacity', 'alpha', 'key'],
   inputs: {
     image: { type: 'image', required: true, label: 'Image' },

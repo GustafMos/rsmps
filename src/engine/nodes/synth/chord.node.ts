@@ -26,6 +26,17 @@ export default defineNode({
   title: 'Chord',
   category: 'synth',
   description: 'Turns every note into a chord: one key, several notes.',
+  guide: {
+    does: 'Turns every note into a chord: one key, several notes.',
+    steps: [
+      'Wire notes into MIDI.',
+      'Change Chord, Scale and Key in the panel until it does what you want.',
+      'Use the MIDI output: wire it into a node that takes notes.',
+    ],
+    needs: [
+      { input: 'midi', hint: 'Wire notes here.' },
+    ],
+  },
   keywords: ['harmony', 'triad', 'major', 'minor', 'seventh', 'stack'],
   inputs: { midi: { type: 'midi', required: true, label: 'MIDI' } },
   outputs: { midi: { type: 'midi', label: 'MIDI' } },

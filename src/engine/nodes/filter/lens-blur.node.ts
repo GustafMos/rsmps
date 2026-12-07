@@ -11,6 +11,19 @@ export default defineNode({
   category: 'filter',
   description:
     'Out-of-focus blur with a real camera look: the blur is a disc or polygon (bokeh), bright lights bloom into visible discs, and an optional depth map keeps the in-focus band sharp.',
+  guide: {
+    does: 'Out-of-focus blur with a real camera look: the blur is a disc or polygon (bokeh), bright lights bloom into visible discs, and an optional depth map keeps the in-focus band sharp.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a picture into Depth and a mask into Mask (optional).',
+      'Change Blur size, Aperture shape and Blade rotation in the panel until it looks right. Blur size: Radius of the out-of-focus disc.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['blur', 'directional-blur', 'displace-map'],
+  },
   keywords: ['bokeh', 'defocus', 'out of focus', 'depth of field', 'dof', 'camera', 'aperture', 'iris', 'tilt shift'],
   inputs: {
     image: { type: 'image', required: true, label: 'Image' },

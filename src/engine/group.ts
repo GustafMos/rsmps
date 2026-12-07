@@ -319,6 +319,10 @@ export const GROUP_STATIC_DEFS: AnyNodeDef[] = [
     category: 'math',
     description: 'Nodes bundled into one node (Ctrl+G). Double-click to open it.',
     keywords: ['macro', 'bundle', 'subgraph', 'collapse'],
+    guide: {
+      does: 'Nodes bundled into one node, so a busy graph stays tidy and a good setup can be reused.',
+      steps: ['Select the nodes you want to bundle and press Ctrl+G (or Group in the panel).', 'Double-click the group to open it and see or change what is inside.', 'Choose which inner settings show on the group, so you can change them without opening it.', 'Use Ungroup in the panel to put the nodes back.'],
+    },
     hidden: true,
     inputs: {},
     outputs: { out: { type: 'image', label: 'Output' } },
@@ -334,8 +338,8 @@ export const GROUP_STATIC_DEFS: AnyNodeDef[] = [
       },
     },
   },
-  { id: GROUP_INPUT_TYPE, title: 'Group Input', category: 'math', description: 'Inside a group: what arrives from outside.', hidden: true, inputs: {}, outputs: { out: { type: 'image', label: 'Output' } }, params: {}, render: () => ({}) },
-  { id: GROUP_OUTPUT_TYPE, title: 'Group Output', category: 'math', description: 'Inside a group: what the group gives back.', hidden: true, inputs: {}, outputs: { out: { type: 'image', label: 'Output' } }, params: {}, render: () => ({}) },
+  { id: GROUP_INPUT_TYPE, title: 'Group Input', category: 'math', description: 'Inside a group: what arrives from outside.', guide: { does: 'Inside a group: whatever you wire into the group from outside arrives here.', steps: ['Open a group (double-click it).', 'Wire the Group Input output into the first inner node.', 'Close the group and wire something into the group node: it comes out here.'] }, hidden: true, inputs: {}, outputs: { out: { type: 'image', label: 'Output' } }, params: {}, render: () => ({}) },
+  { id: GROUP_OUTPUT_TYPE, title: 'Group Output', category: 'math', description: 'Inside a group: what the group gives back.', guide: { does: 'Inside a group: whatever you wire into Group Output is what the group node gives back.', steps: ['Open a group (double-click it).', 'Wire the last inner node into the Group Output.', 'Close the group: its result leaves the group node on the outside.'] }, hidden: true, inputs: {}, outputs: { out: { type: 'image', label: 'Output' } }, params: {}, render: () => ({}) },
 ];
 
 /* ------------------------------------------------------------------------------------------------------------------------------ */

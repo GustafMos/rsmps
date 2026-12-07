@@ -22,6 +22,8 @@ import {
   type TimelineData,
 } from '../../engine/audio/timeline';
 import { Icon } from '../components/Icon';
+import type { MenuItem } from '../components/Menu';
+import { menuProps } from '../menus/menuRegistry';
 import { NumberField } from '../components/NumberField';
 import { ASSET_MIME } from '../graph/gestures';
 import { useApp, useEd } from '../store/context';
@@ -99,6 +101,19 @@ export function TimelineEditor({ nodeId, onClose }: { nodeId: string; onClose: (
     return () => el?.removeEventListener('keydown', key as EventListener);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sel, nodeId]);
+
+  /** The right-click / long-press menu of one clip. */
+  const clipMenu = (c: TimelineClip): MenuItem[] => {
+    const at = io.player.getState().seconds;
+    const inside = at > c.start && at < clipEnd(c);
+    return [
+      { label: 'Split at the play head', shortcut: 'S', disabled: !inside, reason: 'Move the play head over this clip first', onClick: () => write(splitClip(tlRef.current, c.id, at).timeline) },
+      { label: 'Duplicate', icon: 'copy', shortcut: 'Ctrl+D', onClick: () => { const r = duplicateClip(tlRef.current, c.id); write(r.timeline); setSel(r.clip.id); } },
+      { label: isMidiClip(c) ? 'Open the piano roll' : 'Gain, fades and loop…', onClick: () => (isMidiClip(c) ? setRoll(c.id) : setPop(c.id)) },
+      { sep: true },
+      { label: 'Delete', icon: 'trash', shortcut: 'Del', onClick: () => { write(removeClip(tlRef.current, c.id)); setSel(null); } },
+    ];
+  };
 
   const snap = (t: number, alt: boolean) => (alt ? t : snapTime(t, bpm, grid));
 
@@ -261,6 +276,7 @@ export function TimelineEditor({ nodeId, onClose }: { nodeId: string; onClose: (
                     style={{ left: c.start * pps, width: Math.max(4, c.length * pps) }}
                     onPointerDown={(e) => dragClip(e, c, 'move')}
                     onDoubleClick={() => (isMidiClip(c) ? setRoll(c.id) : setPop(c.id))}
+                    {...menuProps(() => { setSel(c.id); return clipMenu(c); })}
                     title={`${c.name ?? (isMidiClip(c) ? 'MIDI clip' : 'Audio clip')} · drag to move (Alt: no snap) · edges trim · Del · Ctrl+D · S splits at the playhead · double-click: ${isMidiClip(c) ? 'piano roll' : 'gain, fades, loop'}`}
                   >
                     {!isMidiClip(c) && c.asset && <ClipWave clip={c} pps={pps} />}

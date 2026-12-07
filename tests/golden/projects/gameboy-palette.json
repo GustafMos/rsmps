@@ -1,0 +1,129 @@
+{
+ "schema": "rsmps/graph",
+ "version": 2,
+ "name": "Retro green plasma",
+ "project": {
+  "width": 640,
+  "height": 576,
+  "fps": 24,
+  "duration": 4,
+  "loop": true,
+  "lengthMode": "relative",
+  "referenceSide": 1080
+ },
+ "nodes": [
+  {
+   "id": "src",
+   "type": "noise",
+   "x": 0,
+   "y": 0,
+   "params": {
+    "scale": 90,
+    "octaves": 3
+   }
+  },
+  {
+   "id": "scr",
+   "type": "scroll",
+   "x": 260,
+   "y": 0,
+   "params": {
+    "cyclesX": 1,
+    "cyclesY": 0
+   }
+  },
+  {
+   "id": "pix",
+   "type": "pixelate",
+   "x": 520,
+   "y": 0,
+   "params": {
+    "mode": "fixed-height",
+    "value": 144
+   }
+  },
+  {
+   "id": "pal",
+   "type": "quantize",
+   "x": 780,
+   "y": 0,
+   "params": {
+    "fallback": "gameboy-dmg"
+   }
+  },
+  {
+   "id": "lines",
+   "type": "scanlines",
+   "x": 1040,
+   "y": 0,
+   "params": {
+    "spacing": 3,
+    "strength": 0.2
+   }
+  },
+  {
+   "id": "out",
+   "type": "image-out",
+   "x": 1300,
+   "y": 0,
+   "params": {}
+  }
+ ],
+ "edges": [
+  {
+   "id": "e1",
+   "from": {
+    "node": "src",
+    "port": "image"
+   },
+   "to": {
+    "node": "scr",
+    "port": "image"
+   }
+  },
+  {
+   "id": "e2",
+   "from": {
+    "node": "scr",
+    "port": "image"
+   },
+   "to": {
+    "node": "pix",
+    "port": "image"
+   }
+  },
+  {
+   "id": "e3",
+   "from": {
+    "node": "pix",
+    "port": "image"
+   },
+   "to": {
+    "node": "pal",
+    "port": "image"
+   }
+  },
+  {
+   "id": "e4",
+   "from": {
+    "node": "pal",
+    "port": "image"
+   },
+   "to": {
+    "node": "lines",
+    "port": "image"
+   }
+  },
+  {
+   "id": "e5",
+   "from": {
+    "node": "lines",
+    "port": "image"
+   },
+   "to": {
+    "node": "out",
+    "port": "image"
+   }
+  }
+ ]
+}

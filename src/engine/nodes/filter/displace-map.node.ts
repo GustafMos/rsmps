@@ -9,6 +9,20 @@ export default defineNode({
   category: 'filter',
   description:
     'Warps one picture with another: the Map picture says where every pixel of the Image moves. Use Red and green for classic displacement maps (mid gray = no move), Brightness slope for refraction through a bump or glass (pixels are pushed along the slope of the map), a Normal map for lens and water looks, or an Optical Flow output to move pixels along the footage motion. Split the color channels for a prism edge, scroll the map for heat haze, and keep pixel art on its art grid. For warping with moving noise instead of a picture, use Noise Displace.',
+  guide: {
+    does: 'Warps one picture with another: the Map picture says where every pixel of the Image moves.',
+    steps: [
+      'Wire a picture into Image and a picture into Map.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Map means, Amount X and Amount Y in the panel until it looks right. Amount X: How far the strongest map value moves pixels sideways: content moves toward + (right).',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+      { input: 'map', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['glass', 'displace', 'liquid-warp'],
+  },
   keywords: ['displacement map', 'warp', 'distort', 'distort by image', 'refraction', 'heat haze', 'glass', 'lens', 'prism', 'optical flow', 'flow', 'normal map', 'ripple', 'water', 'chromatic'],
   inputs: { image: { type: 'image', required: true, label: 'Image' }, map: { type: 'image', required: true, label: 'Map' } },
   outputs: { image: { type: 'image', label: 'Image' } },

@@ -56,6 +56,8 @@ export interface AppSettings {
   /** 'high' = the fastest (dedicated) graphics card; 'low' = battery saver (built-in graphics). Read when the app starts. */
   gpuPower: 'high' | 'low';
   viewerEnlarge: ViewerEnlarge;
+  /** The Key button puts a second setting of the same object on the Keyframes node that already feeds it (on), or makes a new node each time (off). */
+  keyAddToExisting: boolean;
   newProject: NewProjectDefaults;
 }
 
@@ -75,6 +77,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   camera: '',
   gpuPower: 'high',
   viewerEnlarge: 'auto',
+  keyAddToExisting: true,
   newProject: { ...DEFAULT_NEW_PROJECT },
 };
 
@@ -113,6 +116,7 @@ export function loadAppSettings(read: () => string | null = readStorage): AppSet
     camera: idText(o.camera),
     gpuPower: o.gpuPower === 'low' ? 'low' : 'high',
     viewerEnlarge: o.viewerEnlarge === 'smooth' || o.viewerEnlarge === 'sharp' ? o.viewerEnlarge : 'auto',
+    keyAddToExisting: o.keyAddToExisting !== false,
     newProject: validateNewProject(o.newProject),
   };
 }

@@ -9,6 +9,15 @@ export default defineNode({
   title: 'Voronoi',
   category: 'generate',
   description: 'Cellular texture: colored cells, crackle lines or a distance field. Cell centers can drift in a perfect loop.',
+  guide: {
+    does: 'Cellular texture: colored cells, crackle lines or a distance field. Cell centers can drift in a perfect loop.',
+    steps: [
+      'It already works on its own. To feed it, wire a picture into Size from.',
+      'Change Look, Cell size and Irregularity in the panel until it looks right. Irregularity: 0 = regular grid, 1 = fully random.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    seeAlso: ['mandelbulb', 'noise', 'pattern'],
+  },
   keywords: ['cells', 'cellular', 'crackle', 'cracks', 'stained glass', 'worley', 'mosaic', 'texture', 'tiles'],
   inputs: { size: { type: 'image', label: 'Size from' } },
   outputs: { image: { type: 'image', label: 'Image' } },

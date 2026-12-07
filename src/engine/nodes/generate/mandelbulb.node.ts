@@ -104,6 +104,15 @@ export default defineNode({
   title: 'Mandelbulb',
   category: 'generate',
   description: 'A fractal in three dimensions: a knobbly, endlessly detailed bulb that the camera circles while its shape slowly swings. Heavy: lower Resolution or Steps if playback stutters.',
+  guide: {
+    does: 'A fractal in three dimensions: a knobbly, endlessly detailed bulb that the camera circles while its shape slowly swings. Heavy: lower Resolution or Steps if playback stutters.',
+    steps: [
+      'It already works on its own. To feed it, wire a picture into Texture.',
+      'Change Power, Morph and Camera distance in the panel until it looks right. Power: 8 is the classic bulb. Lower is rounder, higher has more knobs.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    seeAlso: ['fractal', 'reaction-diffusion', 'hypercube'],
+  },
   keywords: ['mandelbulb', 'fractal', '3d', 'texture', 'video on 3d', 'displace', 'mandelbrot', 'trippy', 'psychedelic', 'raymarch', 'alien', 'bulb', 'visuals', 'vj', 'math'],
   inputs: { image: { type: 'image', label: 'Texture' }, size: { type: 'image', label: 'Size from' } },
   outputs: { image: { type: 'image', label: 'Image' } },

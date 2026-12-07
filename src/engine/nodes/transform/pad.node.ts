@@ -7,6 +7,18 @@ export default defineNode({
   title: 'Pad Canvas',
   category: 'transform',
   description: 'Make the canvas bigger by adding margins or by reaching a target aspect ratio, and fill the new area.',
+  guide: {
+    does: 'Make the canvas bigger by adding margins or by reaching a target aspect ratio, and fill the new area.',
+    steps: [
+      'Wire a picture into Image.',
+      'Change Pad by, Left and Right in the panel until it looks right.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['crop'],
+  },
   keywords: ['extend', 'canvas', 'border', 'margin', 'letterbox', 'aspect', 'expand'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

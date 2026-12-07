@@ -17,6 +17,15 @@ export default defineNode({
   requires: ['local-server'],
   hidden: true,
   description: 'Replaced by Phone Link, which carries the picture, the movement and the sound over one QR code. This old node still works in saved projects. Needs the app started with "npm run dev:lan" and both devices on the same Wi-Fi.',
+  guide: {
+    does: 'Replaced by Phone Link, which carries the picture, the movement and the sound over one QR code. This old node still works in saved projects.',
+    steps: [
+      'Add it. It needs no wires: it makes a picture by itself.',
+      'Change Session, Mirror and Freeze in the panel until it looks right. Mirror: Flip horizontally.',
+      'Its outputs are Image, Sound and Silent tap (always live): wire the ones you need into the nodes that use them.',
+    ],
+    seeAlso: ['camera-in', 'ar-camera', 'phone-camera-rig'],
+  },
   keywords: ['phone', 'mobile', 'camera', 'qr', 'live', 'webcam', 'stream'],
   inputs: {},
   outputs: {

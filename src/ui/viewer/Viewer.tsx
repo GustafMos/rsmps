@@ -8,6 +8,7 @@ import { batchCount } from '../../engine/graph';
 import { CATEGORIES } from '../../engine/types';
 import { Icon } from '../components/Icon';
 import { MenuPopup, type MenuItem } from '../components/Menu';
+import { menuProps } from '../menus/menuRegistry';
 import { missingCapabilities } from '../lib/requirements';
 import { trackPointer } from '../lib/drag';
 import type { CameraValue } from '../../engine/types';
@@ -32,6 +33,8 @@ import { ModelerObjectChip, ModelerOverlay } from './ModelerOverlay';
 import { useModelerMode } from './modelerUi';
 import { SculptOverlay } from './SculptOverlay';
 import { KeyOp2D } from './KeyOp2D';
+import { Handles2D, MoveThisButton } from './Handles2D';
+import { isKind2D } from './box2d';
 import { WalkDriver } from './WalkDriver';
 import { GameDriver } from './GameDriver';
 import { useGamePlaying } from '../store/game';
@@ -412,6 +415,18 @@ export function Viewer() {
   // the 2D Transform node gets the transform keys (G / M, R, S) too, without handles on the picture
   const keys2d = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && n.type === 'transform' && !n.bypass) : undefined));
   const keys2dDef = keys2d ? io.registry.get(keys2d.type) : undefined;
+  // a Transform, Shape or Text node gets a box with move / turn / size handles on the picture (Handles2D.tsx)
+  const box2d = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && isKind2D(n.type) && !n.bypass) : undefined));
+  const box2dDef = box2d ? io.registry.get(box2d.type) : undefined;
+  // any other picture that is selected and has no Transform right after it is offered "Move this"
+  const moveThis = useEd((s) => {
+    if (s.selection.length !== 1) return null;
+    const n = s.level.nodes.find((x) => x.id === s.selection[0]);
+    const d = n && !n.bypass && !isKind2D(n.type) ? io.registry.get(n.type) : undefined;
+    if (!n || !d || d.category === 'output' || Object.values(d.outputs as Record<string, { type: string }>)[0]?.type !== 'image') return null;
+    if (s.level.edges.some((e) => e.from.node === n.id && s.level.nodes.find((x) => x.id === e.to.node)?.type === 'transform')) return null;
+    return n.id;
+  });
   const walkingId = useWalkingId();
   const showGizmo = !walkingId && !!gizmoId && !!gizmoDef && !!viewedNode && gizmoSeen.current === gizmoId;
   // The 3D Modeler has two ways of working, never both at once: shaping (points, edges, faces) or the usual handles for the whole object
@@ -454,6 +469,21 @@ export function Viewer() {
   const frameItems = useFrameMenuItems({ frame: level >= 2, pix: level >= 1 });
   const openOutput = (x: number, y: number) => live.ui.set((s) => ({ ...s, outputMenu: { x, y } }));
   const perfOn = useSelector(perfStore, (st) => st.on);
+  const viewerMenu: MenuItem[] = [
+    { label: 'Fit to window', icon: 'fit', shortcut: 'F', onClick: () => setFitMode(true) },
+    { label: 'Actual size (100%)', shortcut: '1', onClick: oneToOne },
+    { sep: true },
+    orbitOn
+      ? { label: 'Back to the scene camera', icon: 'orbit', onClick: () => turnOrbit(false) }
+      : { label: 'Orbit view: look around the 3D scene', icon: 'orbit', onClick: () => void beginOrbitView(io, ed, iw, ih), disabled: !orbitable || !!goingOut, reason: goingOut ? orbitBlockedReason(goingOut) : 'Only for a 3D picture' },
+    ...(orbitOn ? [{ label: 'Use this view as the scene camera', icon: 'camera' as const, onClick: () => keepOrbitView(io, ed) }] : []),
+    { sep: true },
+    { label: 'Render this frame at full quality', icon: 'focus', onClick: () => io.player.renderFullFrame(), disabled: !canFull, reason: 'Nothing is shown to render yet' },
+    { label: 'Keep this look in the export', icon: 'pin', onClick: () => ed.keepPreviewLook(keepPct), disabled: !viewedNode, reason: 'Look at a node first' },
+    { sep: true },
+    { label: 'Speed…', onClick: () => setSpeedPanel(io, !speedStore.get().open) },
+    { label: `${perfOn ? 'Hide' : 'Show'} the performance readout`, onClick: () => setPerfPanel(io, !perfOn) },
+  ];
   // First in the list, so it is reachable on a phone where this menu is long: the Performance readout (off by default)
   const moreItems: MenuItem[] = [{ label: 'Speed…', onClick: () => setSpeedPanel(io, !speedStore.get().open) }, { label: `${perfOn ? '✓ ' : ''}Performance readout`, onClick: () => setPerfPanel(io, !perfOn) }];
   if (level >= 5) {
@@ -582,7 +612,7 @@ export function Viewer() {
       )}
       {more && <MenuPopup x={more.x} y={more.y} items={moreItems} onClose={() => setMore(null)} />}
     </div>
-    <div ref={box} className={`rs-viewer rs-viewer--${bg}`} onPointerDown={onPointerDown} onDoubleClick={() => setFitMode(true)}>
+    <div ref={box} className={`rs-viewer rs-viewer--${bg}`} onPointerDown={onPointerDown} onDoubleClick={() => setFitMode(true)} {...menuProps((e) => ((e.target as Element).closest('[data-sculpt], [data-nomenu]') ? null : viewerMenu))} data-menu-area="viewer">
       <div ref={backing} className="rs-viewer__backing" style={{ visibility: imageSize ? 'visible' : 'hidden' }} />
       <div ref={stage} className="rs-viewer__stage" style={{ width: iw, height: ih, visibility: imageSize ? 'visible' : 'hidden' }}>
         <canvas ref={canvas} className="rs-viewer__canvas" style={{ width: iw, height: ih }} />
@@ -661,6 +691,8 @@ export function Viewer() {
       {modelerEdit && modelerId && gizmoDef && <ModelerOverlay key={modelerId} nodeId={modelerId} def={gizmoDef} stage={stage} width={iw} height={ih} />}
       {showGizmo && !!modelerId && modelerMode === 'object' && !paint && !pointsNode && !aiMask && <ModelerObjectChip nodeId={modelerId} />}
       {showGizmo && gizmoId && gizmoDef && !paint && !pointsNode && !aiMask && !modelerEdit && !sculptId && <XformGizmo key={gizmoId} nodeId={gizmoId} def={gizmoDef} stage={stage} width={iw} height={ih} />}
+      {box2d && box2dDef && !walkingId && !paint && !pointsNode && !aiMask && !sculptId && !modelerEdit && imageSize && <Handles2D key={`h2d:${box2d.id}`} nodeId={box2d.id} def={box2dDef} stage={stage} width={iw} height={ih} />}
+      {moveThis && !showGizmo && !walkingId && !paint && !pointsNode && !aiMask && !sculptId && !modelerEdit && imageSize && <MoveThisButton key={`mv:${moveThis}`} nodeId={moveThis} />}
       {keys2d && keys2dDef && !paint && !pointsNode && !aiMask && <KeyOp2D key={keys2d.id} nodeId={keys2d.id} def={keys2dDef} stage={stage} width={iw} height={ih} />}
       <WalkDriver />
       <GameDriver />

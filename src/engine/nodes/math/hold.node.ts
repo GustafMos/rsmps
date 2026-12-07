@@ -7,6 +7,19 @@ export default defineNode({
   title: 'Sample & Hold / Steps',
   category: 'math',
   description: 'Update a number only now and then and keep it still in between: every few frames, or whenever a trigger number goes above 0.5 (for example a MIDI note).',
+  guide: {
+    does: 'Update a number only now and then and keep it still in between: every few frames, or whenever a trigger number goes above 0.5 (for example a MIDI note).',
+    steps: [
+      'Wire a number into Number.',
+      'You can also wire a number into Trigger (optional).',
+      'Change Update, Every N frames and Look back in the panel until it does what you want. Look back: If no trigger happened this recently the value stays at what it was at the start of this window.',
+      'Use the Number output: wire it into the small socket beside any setting to make that setting follow it.',
+    ],
+    needs: [
+      { input: 'value', hint: 'Wire a number here.' },
+    ],
+    seeAlso: ['animate', 'beat-detect', 'midi-trigger'],
+  },
   keywords: ['sample and hold', 'steps', 'stepped', 'stop motion', 'quantize', 'latch', 'trigger', 'stutter', 'freeze'],
   inputs: {
     value: { type: 'number', required: true, label: 'Number' },

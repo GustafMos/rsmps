@@ -99,3 +99,24 @@ it('keeps alpha and honours the mask', async () => {
   expect(out.at(1, 0)[0]).toBe(100);
   expect(out.at(6, 0)[0]).toBeGreaterThan(130);
 });
+
+it('a picture wired into Lift color is read pixel by pixel, not averaged', async () => {
+  const t = await harness();
+  const black = t.solid(16, 4, [0, 0, 0, 255]);
+  const tint = t.fromFn(16, 4, (x) => (x < 8 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+  const px = await t.pixels((await t.run('color-wheels', { mode: 'lgg' }, { image: black, liftColor: tint })).image as never);
+  const l = px.at(2, 1);
+  const r = px.at(13, 1);
+  expect(l[0]).toBeGreaterThan(l[2] + 20);
+  expect(r[2]).toBeGreaterThan(r[0] + 20);
+});
+
+it('a wheel color at 50% opacity tints half as much', async () => {
+  const t = await harness();
+  const black = t.solid(4, 4, [0, 0, 0, 255]);
+  const run = async (c: number[]) => (await t.pixels((await t.run('color-wheels', { mode: 'lgg', liftColor: c }, { image: black })).image as never)).at(1, 1)[0];
+  const full = await run([1, 0.5, 0.5, 1]);
+  const half = await run([1, 0.5, 0.5, 0.5]);
+  expect(full).toBeGreaterThan(20);
+  expect(Math.abs(half - full / 2)).toBeLessThan(3);
+});

@@ -50,6 +50,14 @@ export default defineNode({
   description:
     'Plays the cells of a sprite sheet as an animation, or hands each cell to the rest of the graph as a batch item. The sheet comes from a wired picture or a file. Cells are found by a grid, by the transparent gaps between sprites, or from the JSON that Aseprite or TexturePacker (or this app\'s Output) writes next to the sheet, which also gives frame durations, trimmed offsets and named animations. ' +
     'The cell is delivered at its own size with hard pixels, ready for Pixel Upscale, Outline, Palette Lock and the Output. Wire a sheet at full size: the cell sizes are measured in sheet pixels.',
+  guide: {
+    does: 'Plays the cells of a sprite sheet as an animation, or hands each cell to the rest of the graph as a batch item. The sheet comes from a wired picture or a file.',
+    steps: [
+      'It already works on its own. To feed it, wire a picture into Sheet.',
+      'Choose your file in Sheet file. Change Slice by, Grid given as and Columns in the panel until it looks right.',
+      'Its outputs are Image, Frame and Count: wire the ones you need into the nodes that use them.',
+    ],
+  },
   keywords: ['spritesheet', 'sprite sheet', 'atlas', 'slice', 'frames', 'strip', 'cells', 'aseprite', 'texture packer', 'texturepacker', 'tileset', 'animation', 'flipbook'],
   cpu: true,
   inputs: { image: { type: 'image', label: 'Sheet' } },

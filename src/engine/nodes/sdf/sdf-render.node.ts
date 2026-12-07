@@ -18,6 +18,19 @@ export default defineNode({
   category: 'sdf',
   hidden: true,
   description: 'The end of an SDF Scene: the one shape tree it draws, with the camera, material, light and quality settings.',
+  guide: {
+    does: 'The end of an SDF Scene: the one shape tree it draws, with the camera, material, light and quality settings.',
+    steps: [
+      'Wire a 3D shape into Scene.',
+      'You can also wire a camera into Camera and a material into Material (optional).',
+      'Change Move X, Move Y and Move Z in the panel until it looks right. Move X: Scene units (the object is about 2 wide). Wire a number here to move it.',
+      'Its outputs are Image, Depth and Scene: wire the ones you need into the nodes that use them.',
+    ],
+    needs: [
+      { input: 'scene', hint: 'Wire a 3D shape here.' },
+    ],
+    seeAlso: ['sdf-scene', 'sdf-modify', 'sdf-shape'],
+  },
   keywords: ['sdf', 'scene', 'output', 'render'],
   inputs: { scene: { type: 'sdf', required: true, label: 'Scene' }, ...SDF_SCENE_EXTRA_INPUTS },
   outputs: { image: { type: 'image', label: 'Image' }, depth: { type: 'image', label: 'Depth' }, sdf: { type: 'sdf', label: 'Scene' } },

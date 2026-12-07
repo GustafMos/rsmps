@@ -35,6 +35,15 @@ export default defineNode({
   title: 'Palette',
   category: 'pixel',
   description: 'Provides a color palette: a built-in one, your own, or colors extracted from an image.',
+  guide: {
+    does: 'Provides a color palette: a built-in one, your own, or colors extracted from an image.',
+    steps: [
+      'It already works on its own. To feed it, wire a picture into Image (for extract).',
+      'Change Source, Palette and Colors in the panel until it does what you want.',
+      'Use the Palette output: wire it into a node that takes a color list.',
+    ],
+    seeAlso: ['batch-palette', 'palette-lock', 'dither'],
+  },
   keywords: ['colors', 'swatch', 'extract', 'median cut', 'kmeans', 'pico-8', 'gameboy'],
   cpu: true,
   inputs: { image: { type: 'image', label: 'Image (for extract)', lazy: true, freezeLive: (p) => p.follow !== true } },

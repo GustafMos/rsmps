@@ -15,6 +15,15 @@ export default defineNode({
   title: 'Sampler',
   category: 'synth',
   description: 'Turns any sound (a file or something you recorded) into an instrument you can play with notes, chop into slices across the keys, or spread a list of sounds over the keys as pads.',
+  guide: {
+    does: 'Turns any sound (a file or something you recorded) into an instrument you can play with notes, chop into slices across the keys, or spread a list of sounds over the keys as pads.',
+    steps: [
+      'It already works on its own. To feed it, wire notes into MIDI.',
+      'Choose your file in Sound. Change Play mode, Root note and Fine tune in the panel until it sounds right. Root note: The note the sample was recorded at.',
+      'Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.',
+    ],
+    seeAlso: ['audio-to-midi', 'drum', 'midi-device'],
+  },
   keywords: ['sample', 'slice', 'chop', 'one shot', 'one-shot', 'loop', 'recorded', 'record', 'take', 'instrument', 'pitch', 'keyboard', 'vocal', 'pads', 'mpc', 'drum kit', 'choke'],
   inputs: { midi: { type: 'midi', label: 'MIDI' } },
   outputs: { audio: { type: 'audio', label: 'Audio' } },

@@ -69,6 +69,17 @@ export default defineNode({
   title: 'Camera Shake',
   category: 'transform',
   description: 'The movement of a camera in real hands: slow wander, quick tremor, tilt and the bob of steps, with the motion blur a real shutter would record. From a breathing tripod to running, a long lens, a car ride or an earthquake.',
+  guide: {
+    does: 'The movement of a camera in real hands: slow wander, quick tremor, tilt and the bob of steps, with the motion blur a real shutter would record.',
+    steps: [
+      'Wire a picture into Image.',
+      'Change Look, Strength and Move % in the panel until it looks right. Look: Custom shows every control.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+  },
   keywords: ['shake', 'handheld', 'hand held', 'wobble', 'jitter', 'camera move', 'shaky cam', 'documentary', 'walking', 'running', 'earthquake', 'vibration', 'tremor', 'film look', 'steadicam', 'tripod', 'motion blur', 'long lens', 'telephoto'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

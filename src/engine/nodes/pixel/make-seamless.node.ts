@@ -113,6 +113,19 @@ export default defineNode({
   description:
     'Makes a picture tile: opposite borders get to match, so repeating it shows no seam. Offset blend moves the picture by half its size and fades the original over it away from the borders (the classic method: the seam is hidden in a soft cross); Mirror reflects the picture so opposite borders are the same pixels; Edge match pulls each border toward the other over a width. ' +
     'Pixel art mode never makes a new color: the blend becomes an ordered-dither cross-over. Check the result with Array: grid 3 x 3, gap 0, output size Same as input.',
+  guide: {
+    does: 'Makes a picture tile: opposite borders get to match, so repeating it shows no seam.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Method, Axis and Feather in the panel until it looks right. Axis: Horizontal makes the left and right borders match (a strip that repeats sideways).',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['autotile', 'pixel-outline'],
+  },
   keywords: ['tileable', 'seamless', 'tile', 'wrap', 'texture', 'repeat', 'offset', 'pattern', 'edge', 'loop'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

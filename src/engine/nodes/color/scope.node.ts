@@ -151,6 +151,18 @@ export default defineNode({
   category: 'color',
   description:
     'Draws a waveform, RGB parade, histogram or vectorscope of its input as a picture, so you can look at it in the viewer or feed it to a Picture-in-Picture. Scopes are display-referred: they read the values as stored, with Rec.709 luma and chroma.',
+  guide: {
+    does: 'Draws a waveform, RGB parade, histogram or vectorscope of its input as a picture, so you can look at it in the viewer or feed it to a Picture-in-Picture.',
+    steps: [
+      'Wire a picture into Image.',
+      'Change Scope, Channels and Height in the panel until it looks right. Height: Height of the scope picture; waveforms, parades and histograms are twice as wide, the vectorscope is square.',
+      'Use the Scope output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['exposure', 'levels', 'color-adjust'],
+  },
   keywords: ['scope', 'waveform', 'parade', 'rgb parade', 'histogram', 'vectorscope', 'vector scope', 'monitor', 'levels', 'analyse', 'analyze', 'grade', 'exposure', 'skin tone line'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Scope' } },

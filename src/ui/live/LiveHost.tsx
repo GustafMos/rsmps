@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { ParamDef } from '../../engine/types';
 import { describeSource, type MidiMapping } from '../../engine/lib/midi-map';
 import { MenuPopup, type MenuItem } from '../components/Menu';
+import { settingItems } from '../menus/settingMenu';
 import { Dialog } from '../dialogs/Dialog';
 import { useApp } from '../store/context';
 import { useSelector } from '../store/createStore';
@@ -33,8 +34,7 @@ export function LiveHost() {
       const key = row.getAttribute('data-param-key')!;
       const nodeId = row.getAttribute('data-param-node') ?? row.closest('[data-node-id]')?.getAttribute('data-node-id');
       if (!nodeId) return;
-      const def = live.midi.paramDef(nodeId, key);
-      if (!def || !(def.type === 'number' || def.type === 'bool' || def.type === 'enum')) return;
+      if (t?.closest('[data-node-id]')) return; // a setting on a node in the graph: the node's own menu carries these items
       e.preventDefault();
       e.stopPropagation();
       live.ui.set((s) => ({ ...s, paramMenu: { x: e.clientX, y: e.clientY, node: nodeId, param: key } }));
@@ -95,8 +95,17 @@ export function LiveHost() {
 }
 
 function ParamMenu({ live, x, y, node, param, onClose }: { live: Live; x: number; y: number; node: string; param: string; onClose: () => void }) {
+  const app = useApp();
+  const live2 = liveParamItems(live, node, param);
+  const items = [...settingItems(app, node, param, { at: { x, y } }), ...(live2.length ? [{ sep: true } as MenuItem, { label: 'Live controls', icon: 'play' as const, items: live2 } as MenuItem] : [])];
+  return <MenuPopup x={x} y={y} items={items} onClose={onClose} />;
+}
+
+/** The live items of one setting: MIDI learn, fader on the viewer, react to sound. Empty for settings that cannot be played live. */
+export function liveParamItems(live: Live, node: string, param: string): MenuItem[] {
+  const def = live.midi.paramDef(node, param) as ParamDef | undefined;
+  if (!def || !(def.type === 'number' || def.type === 'bool' || def.type === 'enum')) return [];
   const mapped = live.midi.mappingsFor(node, param);
-  const def = live.midi.paramDef(node, param) as ParamDef;
   const level = live.ed.state.level;
   const wired = level.edges.some((e) => e.to.node === node && e.to.port === param);
   const reacting = reactionOf(level, node, param);
@@ -118,7 +127,7 @@ function ParamMenu({ live, x, y, node, param, onClose }: { live: Live; x: number
     for (const f of REACT_FEATURES) items.push({ label: `${reacting?.feature === f.id ? '✓ ' : ''}${f.label}`, onClick: () => live.react(node, param, f.id), disabled: wired && !reacting });
     if (reacting) items.push({ label: 'Stop reacting', onClick: () => live.stopReacting(node, param) });
   }
-  return <MenuPopup x={x} y={y} items={items} onClose={onClose} />;
+  return items;
 }
 
 function OutputMenu({ live, x, y, onClose }: { live: Live; x: number; y: number; onClose: () => void }) {

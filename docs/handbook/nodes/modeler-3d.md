@@ -1,0 +1,73 @@
+# 3D Modeler
+
+_Generate_
+
+Build your own 3D shape: start from a cube, pick faces on the picture and pull them out, inset them or cut them up. Smooth rounds it off.
+
+## How to use
+
+1. Select the node. The picture shows its edges and points. Tap a face to pick it (tap again to unpick; tap an empty spot to pick nothing). Points, Edges and Faces at the top change what a tap picks.
+2. With faces picked, drag the yellow arrow to pull them out, or press Extrude, Inset (a smaller face inside) or Cut into 4. Move drags what you picked anywhere on the picture (X, Y, Z lock the direction); Delete removes it; Start over begins again.
+3. On a computer, hover the picture and use G (move), R (turn), S (size), E (extrude), I (inset), A (all), 1 2 3 (points, edges, faces), Delete and Tab. Type a number, Enter keeps it, Esc cancels. Move whole object (or Tab) shows the handles for the whole shape.
+4. Turn Smooth up to round the shape off; your edits are kept. In the inspector, Save as .glb or Save as .obj (Smooth is saved into the file) lets you use the shape elsewhere. Its 3D Model output (or Put in a 3D Scene) lets it share a picture with other models.
+
+## In more detail
+
+Build your own 3D shape: start from a cube, pick faces on the picture and pull them out, inset them or cut them up. Smooth rounds it off. Save it as a .glb or .obj file to use elsewhere. Transparent background.
+
+## Settings
+
+- **Shape**: Set it in the panel and watch what changes.
+- **Start from**: Choices: Cube; Plane; Cylinder; Sphere. Starts as Cube.
+- **Smooth**: Rounds the shape off. Your edits are kept; set it back to 0 to see the blocky shape. Starts at 0. Goes from 0 to 3, whole numbers only.
+- **Shading**: Auto is flat (crisp facets) while Smooth is 0 and soft once Smooth is turned up. Choices: Auto; Flat; Smooth. Starts as Auto.
+- **Color**: Wire a picture here to wrap it around the shape, like a Material color map. A color, starting at #5999f2.
+- **Show edges**: Draws the edges of every face on top of the shape. A switch, off to start with.
+- **Edge color**: A color, starting at #000000.
+- **Move X**: Scene units. Wire a number here to move it. Starts at 0. Goes from -20 to 20.
+- **Move Y**: Up is positive. Starts at 0. Goes from -20 to 20.
+- **Move Z**: Away from the camera is positive. Starts at 0. Goes from -20 to 20.
+- **Object scale**: The starting cube is 1 wide; 1.1 makes it the same size as the 3D Object cube. Starts at 1.1. Goes from 0.01 to 20.
+- **Frame X**: Ignored when a Camera is wired in. Starts at 0.5 of the picture size (0 to 1). Goes from -0.5 to 1.5.
+- **Frame Y**: Position in the frame (built-in camera only). Starts at 0.5 of the picture size (0 to 1). Goes from -0.5 to 1.5.
+- **Frame size**: Fraction of the frame’s shorter side. Ignored when a Camera is wired in. Starts at 0.6 of the picture size (0 to 1). Goes from 0.02 to 3.
+- **Built-in camera**: Choices: Perspective; Orthographic. Starts as Perspective.
+- **Perspective**: Higher = camera closer, stronger perspective. Starts at 30 degrees. Goes from 5 to 90.
+- **Rotate X**: Tilt. Starts at 25 degrees. Goes from -360 to 360.
+- **Rotate Y**: Turn. Starts at 35 degrees. Goes from -360 to 360.
+- **Rotate Z**: Roll. Starts at 0 degrees. Goes from -360 to 360.
+- **Spin X**: Whole turns per loop, so it loops exactly. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
+- **Spin Y**: Whole turns per loop, so it loops exactly. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
+- **Spin Z**: Whole turns per loop, so it loops exactly. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
+- **Spin around** _(advanced)_: Own axes: the object spins about itself however it is tilted, like a tilted record turning on its spindle. Scene's axes: it spins about the upright and level directions of the scene, so a tilted object wobbles round. Choices: The object's own axes; The scene's axes. Starts as The object's own axes.
+- **Pivot X** _(advanced)_: The point the object turns and resizes around, measured from its middle (before scale). 0, 0, 0 = the middle. Changing it here moves Move X / Y / Z too, so the object stays where it is. Starts at 0. Goes from -20 to 20.
+- **Pivot Y** _(advanced)_: Up is positive. A standing object turns on its feet with the pivot at its lowest point. Starts at 0. Goes from -20 to 20.
+- **Pivot Z** _(advanced)_: Starts at 0. Goes from -20 to 20.
+- **Light azimuth**: Left to right. Starts at -35 degrees. Goes from -180 to 180.
+- **Light height**: Starts at 40 degrees. Goes from -90 to 90.
+- **Ambient light**: Starts at 0.35. Goes from 0 to 1.
+- **Shininess**: Starts at 0.35. Goes from 0 to 1.
+- **Highlight focus**: Starts at 32. Goes from 2 to 256.
+- **Cel shading**: Posterises the light into a few flat bands. Great for pixel art. A switch, off to start with.
+- **Shading bands**: Starts at 3. Goes from 2 to 8, whole numbers only.
+- **Light from camera** _(advanced)_: When the wired camera knows the light of the room (the World AR Camera with "Match the room's light"), use it instead of the light below. No effect with other cameras. A switch, on to start with.
+- **Ground shadow** _(advanced)_: The object casts a shadow on an invisible floor under it. Over a photo or the AR camera it darkens the real floor. A switch, off to start with.
+- **Shadow strength** _(advanced)_: 0 = no shadow, 1 = fully black. Starts at 0.6. Goes from 0 to 1.
+- **Shadow softness** _(advanced)_: Sharp to very soft edge. Starts at 0.35. Goes from 0 to 1.
+- **Ground height** _(advanced)_: 0 puts the floor at the lowest point of the object (in AR: on the surface you placed it on). Positive raises it, negative lowers it. Starts at 0. Goes from -10 to 10.
+
+## Wires in
+
+- [Size from](../wires/image.md) _(optional)_: A picture (one frame of a picture or video).
+- [Camera](../wires/camera.md) _(optional)_: A 3D camera: the point of view, field of view and what it carries with it.
+- [Material](../wires/material.md) _(optional)_: What the surface of a 3D object looks like (color, shine, texture).
+
+## Wires out
+
+- [Image](../wires/image.md): A picture (one frame of a picture or video).
+- [3D Model](../wires/model.md): A real 3D model made of meshes.
+
+## Connect next
+
+- [3D Object](object-3d.md)
+- [3D Camera](camera.md)

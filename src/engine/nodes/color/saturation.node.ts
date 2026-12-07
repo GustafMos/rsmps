@@ -7,6 +7,19 @@ export default defineNode({
   category: 'color',
   description:
     'Changes color intensity without changing brightness. The default scales chroma in OKLab (hue and perceived lightness stay put, out-of-gamut colors lose chroma instead of clipping). Also linear-light luma-weighted and classic HSL modes, vibrance, and roll-off in shadows and highlights.',
+  guide: {
+    does: 'Changes color intensity without changing brightness. The default scales chroma in OKLab (hue and perceived lightness stay put, out-of-gamut colors lose chroma instead of clipping).',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Method, Saturation and Vibrance in the panel until it looks right. Saturation: 1 = unchanged, 0 = gray (luminance is kept in the first two methods).',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['color-adjust', 'color-space', 'color-wheels'],
+  },
   keywords: ['grade', 'saturation', 'vibrance', 'desaturate', 'chroma', 'colourfulness', 'colorfulness', 'luminance preserving', 'oklab', 'oklch', 'hsl', 'muted', 'vivid', 'skin'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

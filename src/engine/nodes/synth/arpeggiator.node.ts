@@ -14,6 +14,18 @@ export default defineNode({
   title: 'Arpeggiator',
   category: 'synth',
   description: 'Plays the notes you hold one after another as a pattern, in time with the tempo.',
+  guide: {
+    does: 'Plays the notes you hold one after another as a pattern, in time with the tempo.',
+    steps: [
+      'Wire notes into MIDI.',
+      'Change Tempo BPM, Speed and Pattern in the panel until it does what you want.',
+      'Use the MIDI output: wire it into a node that takes notes.',
+    ],
+    needs: [
+      { input: 'midi', hint: 'Wire notes here.' },
+    ],
+    seeAlso: ['drum-machine'],
+  },
   keywords: ['arp', 'sequence', 'pattern', 'rhythm', 'tempo', 'bpm'],
   inputs: { midi: { type: 'midi', required: true, label: 'MIDI' } },
   outputs: { midi: { type: 'midi', label: 'MIDI' } },

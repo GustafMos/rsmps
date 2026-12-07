@@ -14,6 +14,15 @@ export default defineNode({
   title: 'Media In',
   category: 'input',
   description: 'Images and videos to process. Add many files: the graph runs once per file when exporting a batch.',
+  guide: {
+    does: 'Images and videos to process. Add many files: the graph runs once per file when exporting a batch.',
+    steps: [
+      'Add it. It needs no wires: it makes a picture by itself.',
+      'Choose your file in Media. Change In / out, Frame rate and Full resolution in the panel until it looks right. In / out: Use only this part of each video: drag the two ends. 0 = start of the clip, 1 = its end.',
+      'Its outputs are Image and Sound: wire the ones you need into the nodes that use them.',
+    ],
+    seeAlso: ['camera-in'],
+  },
   keywords: ['file', 'image', 'video', 'folder', 'batch', 'load'],
   inputs: {},
   outputs: { image: { type: 'image', label: 'Image' }, audio: { type: 'audio', label: 'Sound' } },

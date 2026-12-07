@@ -13,6 +13,19 @@ export default defineNode({
   title: 'Compressor',
   category: 'audio-fx',
   description: 'Evens out loud and quiet parts. Anything over the threshold is turned down by the ratio.',
+  guide: {
+    does: 'Evens out loud and quiet parts. Anything over the threshold is turned down by the ratio.',
+    steps: [
+      'Wire a sound into Audio.',
+      'You can also wire a sound into Sidechain (optional).',
+      'Change Threshold, Ratio and Attack ms in the panel until it sounds right.',
+      'Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.',
+    ],
+    needs: [
+      { input: 'audio', hint: 'Wire a sound here.' },
+    ],
+    seeAlso: ['gain'],
+  },
   keywords: ['dynamics', 'squash', 'level', 'sidechain', 'ducking', 'punch'],
   inputs: {
     audio: { type: 'audio', required: true, label: 'Audio' },

@@ -71,6 +71,19 @@ export default defineNode({
   title: 'Film Stock',
   category: 'color',
   description: 'The colour and contrast of film: negative, cinema, slide and black-and-white stocks, plus processing accidents and stocks that see colour wrong. Built from a model of how film layers answer light, so highlights roll off and colours get dense the way film does.',
+  guide: {
+    does: 'The colour and contrast of film: negative, cinema, slide and black-and-white stocks, plus processing accidents and stocks that see colour wrong.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Stock, Exposure stops and Contrast in the panel until it looks right. Exposure stops: Over- or underexpose the film. Negative film takes overexposure well: plus 1 or 2 gives the pale, creamy look.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['invert', 'threshold'],
+  },
   keywords: ['film', 'film look', 'emulation', 'stock', 'negative', 'slide', 'portra', 'ektar', 'gold', 'fuji', 'kodak', 'vision3', 'velvia', 'kodachrome', 'tri-x', 'bleach bypass', 'cross process', 'redscale', 'lomo', 'aerochrome', 'analog', 'cinema', 'print', 'spektrafilm', 'black and white'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

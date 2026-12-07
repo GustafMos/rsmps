@@ -14,6 +14,15 @@ export default defineNode({
   title: 'Random Number',
   category: 'math',
   description: 'A repeatable random number in a range. The same seed always gives the same value; optionally a different one for every file in a batch.',
+  guide: {
+    does: 'A repeatable random number in a range. The same seed always gives the same value; optionally a different one for every file in a batch.',
+    steps: [
+      'Add it. It needs no wires: it makes a number by itself.',
+      'Change Smallest, Largest and Seed in the panel until it does what you want. Seed: Change it to get another value. Use different seeds on different Random nodes.',
+      'Use the Number output: wire it into the small socket beside any setting to make that setting follow it.',
+    ],
+    seeAlso: ['animate', 'delay-value', 'value'],
+  },
   keywords: ['rand', 'noise', 'seed', 'variation', 'jitter', 'chance'],
   inputs: {},
   outputs: { value: { type: 'number', label: 'Number' } },

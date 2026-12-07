@@ -1,0 +1,111 @@
+{
+ "schema": "rsmps/graph",
+ "version": 2,
+ "name": "Cube riding a loop",
+ "project": {
+  "width": 1280,
+  "height": 720,
+  "fps": 24,
+  "duration": 6,
+  "loop": true,
+  "lengthMode": "relative",
+  "referenceSide": 1080
+ },
+ "nodes": [
+  {
+   "id": "path",
+   "type": "path-3d",
+   "x": 0,
+   "y": 0,
+   "params": {
+    "shape": "circle",
+    "size": 4
+   },
+   "label": "The route (pick a shape)"
+  },
+  {
+   "id": "ride",
+   "type": "follow-path",
+   "x": 300,
+   "y": 0,
+   "params": {},
+   "label": "Rides the route"
+  },
+  {
+   "id": "view",
+   "type": "camera",
+   "x": 300,
+   "y": 260,
+   "params": {
+    "rig": "orbit",
+    "distance": 7,
+    "elevation": 35
+   },
+   "label": "Camera"
+  },
+  {
+   "id": "cube",
+   "type": "object-3d",
+   "x": 620,
+   "y": 60,
+   "params": {
+    "shape": "cube",
+    "objectScale": 0.7
+   },
+   "label": "Cube"
+  },
+  {
+   "id": "out",
+   "type": "image-out",
+   "x": 900,
+   "y": 60,
+   "params": {}
+  }
+ ],
+ "edges": [
+  {
+   "id": "e1",
+   "from": {
+    "node": "path",
+    "port": "path"
+   },
+   "to": {
+    "node": "ride",
+    "port": "path"
+   }
+  },
+  {
+   "id": "e2",
+   "from": {
+    "node": "ride",
+    "port": "motion"
+   },
+   "to": {
+    "node": "cube",
+    "port": "xform@motion"
+   }
+  },
+  {
+   "id": "e3",
+   "from": {
+    "node": "view",
+    "port": "camera"
+   },
+   "to": {
+    "node": "cube",
+    "port": "camera"
+   }
+  },
+  {
+   "id": "e4",
+   "from": {
+    "node": "cube",
+    "port": "image"
+   },
+   "to": {
+    "node": "out",
+    "port": "image"
+   }
+  }
+ ]
+}

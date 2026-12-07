@@ -7,6 +7,18 @@ export default defineNode({
   title: 'Frame Echo',
   category: 'time',
   description: 'Plain frame echoes: blends the current frame with earlier frames, each one fainter than the last, with no movement or recoloring. In a looping project the trail wraps around so the loop stays seamless. For echoes that drift, zoom or turn, see Warped Echo; for endless recursion, see Feedback.',
+  guide: {
+    does: 'Plain frame echoes: blends the current frame with earlier frames, each one fainter than the last, with no movement or recoloring.',
+    steps: [
+      'Wire a picture into Image.',
+      'Change Number of echoes, Echo spacing and Fade per echo in the panel until it looks right. Fade per echo: 0.6 = each echo is 60% as strong as the one before.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['feedback', 'time-displace', 'frame-array'],
+  },
   keywords: ['trail', 'ghost', 'afterimage', 'feedback', 'motion trail', 'smear', 'persistence', 'echo', 'trails', 'onion'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

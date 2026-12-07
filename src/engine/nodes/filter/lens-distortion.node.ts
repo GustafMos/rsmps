@@ -75,6 +75,19 @@ export default defineNode({
   title: 'Lens Distortion',
   category: 'filter',
   description: 'Bends the picture like a lens does (barrel, fisheye or pincushion), or removes that bend from footage so straight lines are straight again.',
+  guide: {
+    does: 'Bends the picture like a lens does (barrel, fisheye or pincushion), or removes that bend from footage so straight lines are straight again.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Look, Mode and Amount in the panel until it looks right. Look: Ready-made lenses. Choose Custom to set mode, amount and zoom yourself.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['displace-map', 'displace', 'glass'],
+  },
   keywords: ['undistort', 'barrel', 'pincushion', 'fisheye', 'fish eye', 'wide angle', 'gopro', 'action camera', 'lens correction', 'straighten', 'bulge', 'warp', 'curvature'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

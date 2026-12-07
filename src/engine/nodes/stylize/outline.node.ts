@@ -6,6 +6,19 @@ export default defineNode({
   title: 'Sprite Outline',
   category: 'stylize',
   description: 'Draws an outline around the opaque shape of a sprite, based on its alpha: outside, inside or centerd on the edge.',
+  guide: {
+    does: 'Draws an outline around the opaque shape of a sprite, based on its alpha: outside, inside or centerd on the edge.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Thickness, Color and Position in the panel until it looks right.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['contour-lines'],
+  },
   keywords: ['stroke', 'border', 'edge', 'sticker', 'contour', 'silhouette', 'sprite'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

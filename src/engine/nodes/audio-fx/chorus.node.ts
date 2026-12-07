@@ -24,6 +24,18 @@ export default defineNode({
   title: 'Chorus',
   category: 'audio-fx',
   description: 'Makes one sound seem like several playing together: wider and richer.',
+  guide: {
+    does: 'Makes one sound seem like several playing together: wider and richer.',
+    steps: [
+      'Wire a sound into Audio.',
+      'Change Speed, Depth and Base delay ms in the panel until it sounds right.',
+      'Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.',
+    ],
+    needs: [
+      { input: 'audio', hint: 'Wire a sound here.' },
+    ],
+    seeAlso: ['flanger', 'pitch-shift', 'stereo-width'],
+  },
   keywords: ['ensemble', 'thicken', 'detune', 'wide', 'modulation', 'double'],
   inputs: { audio: { type: 'audio', required: true, label: 'Audio' } },
   outputs: { audio: { type: 'audio', label: 'Audio' } },

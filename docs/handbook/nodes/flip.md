@@ -1,0 +1,35 @@
+# Flip & Rotate 90°
+
+_Transform_
+
+Mirror the image horizontally or vertically, or turn it by 90, 180 or 270 degrees. Lossless.
+
+## How to use
+
+1. Wire a picture into Image.
+2. Change Turn, Flip horizontally and Flip vertically in the panel until it looks right.
+3. Use the Image output: wire it into the next effect, or into Output to see the result.
+
+## Needs to be wired
+
+- **Image** _(needed)_: Wire a picture here.
+
+## Settings
+
+- **Turn**: Choices: No turn; 90° clockwise; 180°; 90° counter-clockwise. Starts as No turn.
+- **Flip horizontally**: A switch, off to start with.
+- **Flip vertically**: A switch, off to start with.
+
+## Wires in
+
+- [Image](../wires/image.md) _(needed)_: A picture (one frame of a picture or video).
+
+## Wires out
+
+- [Image](../wires/image.md): A picture (one frame of a picture or video).
+
+## Connect next
+
+- [Fractal Mirror](fractal-mirror.md)
+- [Kaleidoscope Regions](kaleido-regions.md)
+- [Kaleidoscope / Mirror](kaleidoscope.md)

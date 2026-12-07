@@ -177,3 +177,7 @@
 .rs-node__newport .rs-row__label--out { margin-left: auto; }
 .rs-node__ms--warm { color: var(--yellow); }
 .rs-node__ms--hot { color: var(--danger); font-weight: 600; }
+
+/* While a wire is dragged: every node that can take it is outlined; the one the wire is close to is outlined stronger (its hidden inputs have opened). */
+.rs-node.is-accepts { outline: 2px solid color-mix(in srgb, var(--cat, var(--accent)) 70%, transparent); outline-offset: 3px; }
+.rs-node.is-near { outline-width: 3px; outline-color: var(--accent); }

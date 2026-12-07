@@ -192,6 +192,18 @@ export default defineNode({
   category: 'composite',
   description:
     'Real depth from a neural model (Depth Anything V2 Small) that runs on your own GPU, nothing is uploaded. Press Estimate depth once: it walks the clip, keeps the depth steady from frame to frame and stores it with the project. White = near, like Depth from Picture, so it plugs into Picture to Splats, Lens Blur, Depth Slice and Image to 3D. Needs a 50 MB model you download yourself (Plugins, AI models). Until it has run, the node shows the quick Depth from Picture guess.',
+  guide: {
+    does: 'Real depth from a neural model (Depth Anything V2 Small) that runs on your own GPU, nothing is uploaded.',
+    steps: [
+      'Wire a picture into Picture.',
+      'Change Model size, Every N frames and Smoothing in time in the panel until it looks right. Every N frames: Run the model on every Nth frame and blend the frames in between. 2 to 4 is fine for slow footage and much faster.',
+      'Its outputs are Depth, Preview and Mask (near = white): wire the ones you need into the nodes that use them.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['depth-estimate', 'depth-convert', 'depth-slice'],
+  },
   keywords: ['depth map', 'depth anything', 'ai', 'neural', 'monocular', 'z depth', 'depth', 'estimate', 'relief', 'model'],
   inputs: { image: { type: 'image', required: true, label: 'Picture' } },
   outputs: { depth: { type: 'image', label: 'Depth' }, preview: { type: 'image', label: 'Preview' }, mask: { type: 'mask', label: 'Mask (near = white)' } },

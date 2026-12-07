@@ -111,6 +111,19 @@ export default defineNode({
   title: 'Halation',
   category: 'filter',
   description: 'The red-orange glow film makes around bright lights: light that passes through the film, bounces off its back and exposes it again. The default is modelled on 35mm film; the other looks go from small-gauge film to anything but realistic.',
+  guide: {
+    does: 'The red-orange glow film makes around bright lights: light that passes through the film, bounces off its back and exposes it again.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Look, Strength and Light returned in the panel until it looks right. Strength: Multiplies the look. 1 = as the look is made.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['bloom', 'datamosh', 'datamosh-real'],
+  },
   keywords: ['film', 'halo', 'glow', 'red glow', 'highlights', 'cinestill', 'analog', '35mm', '16mm', 'super 8', 'bloom', 'film look', 'anti-halation', 'kodak', 'emulsion'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

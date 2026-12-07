@@ -5,6 +5,18 @@ export default defineNode({
   title: 'Freeze Frame',
   category: 'time',
   description: 'Hold one moment of the footage for the whole project, like a still photo taken from a video or animation.',
+  guide: {
+    does: 'Hold one moment of the footage for the whole project, like a still photo taken from a video or animation.',
+    steps: [
+      'Wire a picture into Image.',
+      'Change Freeze at in the panel until it looks right. Freeze at: Time in seconds of the frame to hold.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['cache', 'echo', 'frame-array'],
+  },
   keywords: ['hold', 'still', 'pause', 'snapshot', 'stop', 'poster frame'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

@@ -30,6 +30,15 @@ export default defineNode({
   description:
     'One palette for a whole set of sprites, so a character set shares its colors. Pressing Process reads every image in Sprites and/or sampled frames of the wired clip once, pools their colors and extracts a single palette that is saved with the project. ' +
     'Until then it shows the palette of the current picture alone. Wire it into Palette Lock, Dither, Quantize or Palette Swap.',
+  guide: {
+    does: 'One palette for a whole set of sprites, so a character set shares its colors.',
+    steps: [
+      'It already works on its own. To feed it, wire a picture into Image.',
+      'Choose your file in Sprites. Change Read from, Clip samples and Color count in the panel until it does what you want.',
+      'Use the Palette output: wire it into a node that takes a color list.',
+    ],
+    seeAlso: ['palette', 'palette-lock', 'dither'],
+  },
   keywords: ['palette', 'shared palette', 'batch', 'character set', 'all sprites', 'extract', 'common palette', 'colors'],
   cpu: true,
   inputs: { image: { type: 'image', label: 'Image', lazy: true } },

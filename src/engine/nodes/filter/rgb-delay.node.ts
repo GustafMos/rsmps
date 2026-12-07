@@ -8,6 +8,19 @@ export default defineNode({
   category: 'filter',
   description:
     'Splits the color channels in time and space: red from a moment earlier, blue from a moment later, each optionally nudged sideways. Anything that moves gets a rainbow-edged time smear; a still picture only gets the spatial split.',
+  guide: {
+    does: 'Splits the color channels in time and space: red from a moment earlier, blue from a moment later, each optionally nudged sideways.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Red frame offset, Green frame offset and Blue frame offset in the panel until it looks right. Red frame offset: Negative = earlier, positive = later. Each different offset re-renders the input once.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['slit-scan', 'datamosh', 'glitch'],
+  },
   keywords: ['chromatic', 'rgb split', 'time offset', 'channel delay', 'glitch', 'smear', 'color fringe', 'temporal', 'anaglyph', 'misregistration'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

@@ -8,6 +8,18 @@ export default defineNode({
   title: 'Limiter',
   category: 'audio-fx',
   description: 'A brick wall: nothing gets louder than the ceiling. Push the input to make things louder safely.',
+  guide: {
+    does: 'A brick wall: nothing gets louder than the ceiling. Push the input to make things louder safely.',
+    steps: [
+      'Wire a sound into Audio.',
+      'Change Input boost, Ceiling and Release ms in the panel until it sounds right.',
+      'Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.',
+    ],
+    needs: [
+      { input: 'audio', hint: 'Wire a sound here.' },
+    ],
+    seeAlso: ['distortion'],
+  },
   keywords: ['loudness', 'clip', 'ceiling', 'maximizer', 'brickwall', 'peak'],
   inputs: { audio: { type: 'audio', required: true, label: 'Audio' } },
   outputs: { audio: { type: 'audio', label: 'Audio' } },

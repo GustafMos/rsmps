@@ -17,6 +17,15 @@ export default defineNode({
   title: 'Pattern',
   category: 'generate',
   description: 'Checkerboard, stripes, grid, dots, hexagons or bricks in two colors. Can scroll in a perfect loop.',
+  guide: {
+    does: 'Checkerboard, stripes, grid, dots, hexagons or bricks in two colors. Can scroll in a perfect loop.',
+    steps: [
+      'It already works on its own. To feed it, wire a picture into Size from.',
+      'Change Pattern, Cell size and Background color in the panel until it looks right.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    seeAlso: ['reaction-diffusion', 'hypercube', 'mandelbulb'],
+  },
   keywords: ['checker', 'checkerboard', 'stripes', 'lines', 'grid', 'dots', 'halftone', 'hexagon', 'brick', 'tile', 'texture'],
   inputs: { size: { type: 'image', label: 'Size from' } },
   outputs: { image: { type: 'image', label: 'Image' } },

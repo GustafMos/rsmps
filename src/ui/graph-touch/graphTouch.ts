@@ -12,7 +12,8 @@
  */
 import { libraryAssetName, nodeDisplayName } from '../lib/nodeTitle';
 import { connectError } from '../../engine/graph';
-import { showBundleSockets } from '../store/nodeView';
+import { clearWireHints, setWireHints, showBundleSockets } from '../store/nodeView';
+import { visibleRects, wireHints } from '../lib/wireNear';
 import { GROUP_TYPE } from '../../engine/group';
 import type { SocketType } from '../../engine/types';
 import { LongPress } from '../responsive/longPress';
@@ -81,6 +82,14 @@ export function installGraphTouch(app: AppCtx, opts: GraphTouchOptions): () => v
     wireStore.set({ pending: p });
     // a vector wire looking for an input: the nodes show their bundle sockets (one socket for an X / Y / Z group) so one can be tapped
     showBundleSockets(!!p && p.side === 'out' && (p.type === 'vector' || p.type === 'motion'));
+    // outline the nodes on screen that can take the pending wire (a finger has no "coming close": tapping a node opens its picker)
+    if (p && p.side === 'out') {
+      const r = ctl.rect();
+      const a = ctl.toWorld(r.left, r.top);
+      const b = ctl.toWorld(r.right, r.bottom);
+      const rects = visibleRects(ed.state.level, reg, { x0: a.x, y0: a.y, x1: b.x, y1: b.y });
+      setWireHints(wireHints(ed.state.level, reg, { node: p.node, port: p.port }, rects, { x: -1e9, y: -1e9 }, 0, new Map()).accepts, {});
+    } else clearWireHints();
     if (p) {
       mark(p);
       // sockets that only just appeared (the bundle sockets) are marked once they are in the page
@@ -242,7 +251,7 @@ export function installGraphTouch(app: AppCtx, opts: GraphTouchOptions): () => v
     const lp = new LongPress({
       onFire: (x, y) => {
         setPending(null);
-        ed.openAddMenu({ clientX: x, clientY: y, world: ctl.toWorld(x, y), context: true });
+        ed.openContextMenu({ clientX: x, clientY: y, nodeId: null, empty: true });
       },
     });
     bg = { id: e.pointerId, x0: e.clientX, y0: e.clientY, lx: e.clientX, ly: e.clientY, moved: false, t0: e.timeStamp, lp };

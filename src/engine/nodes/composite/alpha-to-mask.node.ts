@@ -5,6 +5,18 @@ export default defineNode({
   title: 'Alpha to Mask',
   category: 'composite',
   description: "Turn an image's transparency into a mask: opaque areas become white, see-through areas black.",
+  guide: {
+    does: 'Turn an image\'s transparency into a mask: opaque areas become white, see-through areas black.',
+    steps: [
+      'Wire a picture into Image.',
+      'Change Hard cutoff and Invert in the panel until it does what you want. Hard cutoff: 0 = keep soft edges. Above 0, anything more opaque than this becomes solid white, the rest black.',
+      'Use the Mask output: wire it into the Mask socket of an effect to limit where it works.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['set-alpha', 'cutout', 'image-to-mask'],
+  },
   keywords: ['matte', 'silhouette', 'cutout', 'transparency', 'alpha'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { mask: { type: 'mask', label: 'Mask' } },

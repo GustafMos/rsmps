@@ -1,0 +1,248 @@
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import type { AnyNodeDef } from '../../engine/types';
+import { trackPointer } from '../lib/drag';
+import { drivenParams } from '../lib/xform3d';
+import { useApp, useEd } from '../store/context';
+import { boxOf, capsOf, CORNER_SIGNS, cornersOf, deltaToImage, isDriven, isKind2D, movePatch, pivotPatch, sizePatch, textSize, toImage, toScreen, turnCw, turnDegrees, turnPatch, type Box, type Dims, type Kind2D, type Params, type Ranges, type ScreenRect, type V2 } from './box2d';
+
+/** Finger-sized: every handle is at least this many CSS pixels across. */
+const TOUCH = 44;
+/** How far the round turning handle sits above the box. */
+const TURN_GAP = 44;
+
+/** The size of a Text node's words on the picture (image px), measured with the browser; null when that is not possible. */
+function measureText(p: Params): V2 | null {
+  if (typeof document === 'undefined') return null;
+  try {
+    const ctx = document.createElement('canvas').getContext('2d');
+    if (!ctx) return null;
+    const fs = Math.max(1, Number(p.fontSize) || 96);
+    ctx.font = `${p.italic ? 'italic ' : ''}${Number(p.weight) || 700} ${fs}px ${String(p.font || 'sans-serif')}`;
+    const lines = String(p.text ?? '').split('\n');
+    const w = Math.max(1, ...lines.map((l) => ctx.measureText(l).width));
+    return { x: w, y: lines.length * (Number(p.lineHeight) || 1.2) * fs };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Handles on the picture for a Transform, Shape or Text node (the maths is in box2d.ts): a box around the thing, a corner handle
+ * to size it, a round handle above to turn it, a centre dot for the pivot (Transform only: the other two have no pivot setting),
+ * and a drag inside the box to move it. A mouse or one finger. Every drag writes the node's normal settings and is ONE undo step.
+ * A setting driven by a wire is shown greyed and does not drag (wires are the only connections).
+ */
+export function Handles2D({ nodeId, def, stage, width, height }: { nodeId: string; def: AnyNodeDef; stage: RefObject<HTMLDivElement | null>; width: number; height: number }) {
+  const { ed } = useApp();
+  const node = useEd((s) => s.level.nodes.find((n) => n.id === nodeId));
+  const edges = useEd((s) => s.level.edges);
+  const root = useRef<HTMLDivElement>(null);
+  const [rect, setRect] = useState<(ScreenRect & { l: number; t: number; bw: number; bh: number }) | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const dims: Dims = useMemo(() => ({ w: width, h: height }), [width, height]);
+  const kind: Kind2D | null = node && isKind2D(node.type) ? node.type : null;
+
+  // where the picture is on screen now, every frame: the viewer pans and zooms without telling anyone
+  useEffect(() => {
+    let raf = 0;
+    const read = () => {
+      raf = requestAnimationFrame(read);
+      const r = stage.current?.getBoundingClientRect();
+      const o = root.current?.parentElement?.getBoundingClientRect();
+      if (!r || !o || !r.width || !r.height) return;
+      const next = { left: r.left, top: r.top, width: r.width, height: r.height, l: r.left - o.left, t: r.top - o.top, bw: o.width, bh: o.height };
+      setRect((cur) => (cur && (Object.keys(next) as (keyof typeof next)[]).every((k) => Math.abs(cur[k] - next[k]) < 0.25) ? cur : next));
+    };
+    read();
+    return () => cancelAnimationFrame(raf);
+  }, [stage]);
+
+  const params = useMemo(() => {
+    const out: Params = {};
+    for (const [k, p] of Object.entries(def.params as Record<string, { default: unknown }>)) out[k] = node?.params[k] ?? p.default;
+    return out;
+  }, [def, node?.params]);
+  const ranges = def.params as unknown as Ranges;
+  const driven = useMemo(() => drivenParams(def, edges.filter((e) => e.to.node === nodeId).map((e) => e.to.port)), [def, edges, nodeId]);
+  const measured = useMemo(() => (kind === 'text' ? measureText(params) : null), [kind, params.text, params.font, params.fontSize, params.weight, params.italic, params.lineHeight]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!node || !kind || !rect) return <div ref={root} className="rs-giz" />;
+
+  const caps = capsOf(kind);
+  const off = { move: isDriven(caps.move, driven), turn: isDriven(caps.turn, driven), size: isDriven(caps.size, driven), pivot: isDriven(caps.pivot, driven) };
+  const box = boxOf(kind, params, dims, measured ?? textSize(params));
+  const sp = (p: V2): V2 => {
+    const s = toScreen(p, rect, dims);
+    return { x: s.x - rect.left + rect.l, y: s.y - rect.top + rect.t };
+  };
+  const corners = cornersOf(box).map(sp);
+  const poly = corners.map((c) => `${c.x},${c.y}`).join(' ');
+  const canTurn = caps.turn.length > 0;
+  // the turning handle: above the middle of the top edge, in the box's own "up"
+  const topMid = sp({ x: box.centre.x + turnCw({ x: 0, y: -box.hh }, box.ang).x, y: box.centre.y + turnCw({ x: 0, y: -box.hh }, box.ang).y });
+  const up = turnCw({ x: 0, y: -1 }, box.ang);
+  let turnFrom = topMid;
+  let turnAt = { x: topMid.x + up.x * TURN_GAP, y: topMid.y + up.y * TURN_GAP };
+  // too close to the edge of the viewer to reach with a finger: put the round handle below the box instead
+  if (turnAt.x < 22 || turnAt.y < 22 || turnAt.x > rect.bw - 22 || turnAt.y > rect.bh - 22) {
+    const botMid = sp({ x: box.centre.x - turnCw({ x: 0, y: -box.hh }, box.ang).x + 0, y: box.centre.y - turnCw({ x: 0, y: -box.hh }, box.ang).y });
+    const alt = { x: botMid.x - up.x * TURN_GAP, y: botMid.y - up.y * TURN_GAP };
+    if (alt.x >= 22 && alt.y >= 22 && alt.x <= rect.bw - 22 && alt.y <= rect.bh - 22) {
+      turnFrom = botMid;
+      turnAt = alt;
+    } else {
+      // the box fills the viewer: keep the handle on screen, just inside the edge
+      turnAt = { x: Math.min(Math.max(turnAt.x, 24), rect.bw - 24), y: Math.min(Math.max(turnAt.y, 24), rect.bh - 24) };
+    }
+  }
+  const pivotAt = box.pivot && caps.pivot.length ? sp(box.pivot) : null;
+
+  const notes = [off.move && 'Moved', off.turn && canTurn && 'Turned', off.size && 'Sized'].filter(Boolean) as string[];
+  const note = notes.length ? `${notes.join(' and ')} by a wire` : '';
+
+  const live = (): { r: ScreenRect; start: Params; box: Box } | null => {
+    const r = stage.current?.getBoundingClientRect();
+    const n = ed.state.level.nodes.find((x) => x.id === nodeId);
+    if (!r || !r.width || !n) return null;
+    const start: Params = {};
+    for (const [k, p] of Object.entries(def.params as Record<string, { default: unknown }>)) start[k] = n.params[k] ?? p.default;
+    return { r, start, box: boxOf(kind, start, dims, kind === 'text' ? (measureText(start) ?? textSize(start)) : null) };
+  };
+  const write = (patch: Record<string, unknown>, what: string) => {
+    if (Object.keys(patch).length) ed.setParams(nodeId, patch, `h2d:${nodeId}:${what}`);
+  };
+  /** Start of every drag: it is ours alone (the viewer does not pan), and all its edits are one undo step. */
+  const begin = (e: ReactPointerEvent, what: string, onMove: (ev: PointerEvent, r: ScreenRect) => void) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    e.stopPropagation();
+    e.preventDefault();
+    ed.beginHold();
+    setBusy(what);
+    trackPointer(e.nativeEvent, (ev) => {
+      const r = stage.current?.getBoundingClientRect();
+      if (r && r.width) onMove(ev, r);
+    }, (_ev, cancelled) => {
+      setBusy(null);
+      ed.endHold(cancelled);
+    });
+  };
+  const img = (ev: { clientX: number; clientY: number }, r: ScreenRect): V2 => toImage({ x: ev.clientX, y: ev.clientY }, r, dims);
+
+  const startMove = (e: ReactPointerEvent) => {
+    const L = live();
+    if (!L || off.move) return;
+    const grab = img(e, L.r);
+    begin(e, 'move', (ev, r) => {
+      const p = img(ev, r);
+      write(movePatch(kind, L.start, { x: p.x - grab.x, y: p.y - grab.y }, dims, ranges), 'move');
+    });
+  };
+  const startTurn = (e: ReactPointerEvent) => {
+    const L = live();
+    if (!L || off.turn || !canTurn) return;
+    // turning is about the pivot (Transform) or the middle (Shape); both stay where they are on screen while turning
+    const about = toScreen(L.box.pivot ?? L.box.centre, L.r, dims);
+    let last = { x: e.clientX, y: e.clientY };
+    let total = 0;
+    begin(e, 'turn', (ev) => {
+      const now = { x: ev.clientX, y: ev.clientY };
+      total += turnDegrees(about, last, now);
+      last = now;
+      write(turnPatch(kind, L.start, total, ranges), 'turn');
+    });
+  };
+  const startSize = (e: ReactPointerEvent, corner: number) => {
+    const L = live();
+    if (!L || off.size) return;
+    // the pointer may not be exactly on the corner: keep that gap, so the picture does not jump
+    const c0 = cornersOf(L.box)[corner];
+    const g = img(e, L.r);
+    const gap = { x: c0.x - g.x, y: c0.y - g.y };
+    begin(e, 'size', (ev, r) => {
+      const p = img(ev, r);
+      // corners keep the proportions; Shift (desktop) frees them (Transform stretches, Shape changes width and height on their own)
+      write(sizePatch(kind, L.start, L.box, corner, { x: p.x + gap.x, y: p.y + gap.y }, kind === 'text' ? true : !ev.shiftKey, dims, ranges), 'size');
+    });
+  };
+  const startPivot = (e: ReactPointerEvent) => {
+    const L = live();
+    if (!L || off.pivot || !L.box.pivot) return;
+    const g = img(e, L.r);
+    const gap = { x: L.box.pivot.x - g.x, y: L.box.pivot.y - g.y };
+    begin(e, 'pivot', (ev, r) => {
+      const p = img(ev, r);
+      write(pivotPatch(L.start, { x: p.x + gap.x, y: p.y + gap.y }, dims, ranges), 'pivot');
+    });
+  };
+
+  const grey = (b: boolean) => (b ? ' is-wired' : '');
+  return (
+    <div ref={root} className={`rs-giz rs-b2d${busy ? ' is-busy' : ''}`} data-kind={kind} data-busy={busy ?? ''}>
+      <svg className="rs-giz__svg" width={rect.bw} height={rect.bh} viewBox={`0 0 ${rect.bw} ${rect.bh}`}>
+        <polygon className={`rs-b2d__body rs-giz__h${grey(off.move)}`} points={poly} data-nodrag data-b2d="move" onPointerDown={startMove}>
+          <title>{off.move ? 'Moved by a wire' : 'Drag to move'}</title>
+        </polygon>
+        <polygon className="rs-giz__line rs-giz__line--under" points={poly} pointerEvents="none" />
+        <polygon className={`rs-giz__line rs-b2d__edge${grey(off.move && off.size)}`} points={poly} pointerEvents="none" />
+        {canTurn && (
+          <g pointerEvents="none">
+            <line className="rs-giz__line rs-giz__line--under" x1={turnFrom.x} y1={turnFrom.y} x2={turnAt.x} y2={turnAt.y} />
+            <line className={`rs-giz__line${grey(off.turn)}`} x1={turnFrom.x} y1={turnFrom.y} x2={turnAt.x} y2={turnAt.y} />
+          </g>
+        )}
+        {corners.map((c, i) => (
+          <g key={i} className={`rs-giz__h rs-b2d__corner${grey(off.size)}`} data-nodrag data-b2d={`size-${CORNER_SIGNS[i][0] > 0 ? 'r' : 'l'}${CORNER_SIGNS[i][1] > 0 ? 'b' : 't'}`} transform={`translate(${c.x} ${c.y})`} onPointerDown={(e) => startSize(e, i)}>
+            <title>{off.size ? 'Sized by a wire' : 'Drag to make it bigger or smaller'}</title>
+            <circle className="rs-giz__hit" r={TOUCH / 2} />
+            <rect className="rs-giz__knob" x={-8} y={-8} width={16} height={16} />
+          </g>
+        ))}
+        {canTurn && (
+          <g className={`rs-giz__h rs-b2d__turn${grey(off.turn)}`} data-nodrag data-b2d="turn" transform={`translate(${turnAt.x} ${turnAt.y})`} onPointerDown={startTurn}>
+            <title>{off.turn ? 'Turned by a wire' : 'Drag around to turn it'}</title>
+            <circle className="rs-giz__hit" r={TOUCH / 2} />
+            <circle className="rs-giz__knob" r={11} />
+            <path className="rs-giz__glyph rs-giz__glyph--dark" d="M-4 -3a5 5 0 1 1 -1 6 M-4 -3v-3 M-4 -3h3" />
+          </g>
+        )}
+        {pivotAt && (
+          <g className={`rs-giz__h rs-b2d__pivot${grey(off.pivot)}`} data-nodrag data-b2d="pivot" transform={`translate(${pivotAt.x} ${pivotAt.y})`} onPointerDown={startPivot}>
+            <title>{off.pivot ? 'The centre point is set by a wire' : 'Drag the dot to change the point it turns and sizes around'}</title>
+            <circle className="rs-giz__hit" r={TOUCH / 2} />
+            <circle className="rs-giz__knob" r={8} />
+            <circle className="rs-giz__dot" r={3} />
+          </g>
+        )}
+      </svg>
+      <div className="rs-b2d__chips">
+        {note ? (
+          <div className="rs-viewer__chip rs-b2d__note" role="status" data-nodrag>{note}</div>
+        ) : (
+          <div className="rs-viewer__chip rs-b2d__tip" role="status" data-nodrag>Drag to move · corners to resize{canTurn ? ' · round handle to turn' : ''}</div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * "Move this": the selected picture has no Transform after it, so offer one. A real Transform node is added after the picture
+ * and wired in (the editor's normal "add after the selected node"), as one undo step; its box then appears on the picture.
+ */
+export function MoveThisButton({ nodeId }: { nodeId: string }) {
+  const { ed } = useApp();
+  return (
+    <div className="rs-b2d__chips" data-nodrag onPointerDown={(e) => e.stopPropagation()}>
+      <button
+        className="rs-btn rs-b2d__movethis"
+        data-testid="move-this"
+        title="Adds a Transform node after this picture, so you can drag it around, turn it and make it bigger or smaller."
+        onClick={() => {
+          if (ed.state.selection.length === 1 && ed.state.selection[0] === nodeId) ed.addNodeAt('transform', { x: 0, y: 0 });
+        }}
+      >
+        Move this
+      </button>
+    </div>
+  );
+}

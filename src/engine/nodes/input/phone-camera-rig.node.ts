@@ -12,6 +12,15 @@ export default defineNode({
   category: 'input',
   hidden: true,
   description: 'Replaced by Phone Link, whose Camera output already follows the phone. This old node still works in saved projects: wire Phone Motion\'s yaw, pitch and roll (and position) in.',
+  guide: {
+    does: 'Replaced by Phone Link, whose Camera output already follows the phone. This old node still works in saved projects: wire Phone Motion\'s yaw, pitch and roll (and position) in.',
+    steps: [
+      'It already works on its own. To feed it, wire a camera into Camera.',
+      'Change Yaw, Pitch and Roll in the panel until it does what you want. Yaw: Wire Phone Motion → Yaw.',
+      'Use the Camera output: wire it into a node that takes a camera.',
+    ],
+    seeAlso: ['ar-camera', 'camera-in', 'phone-camera'],
+  },
   keywords: ['phone', 'gyro', 'camera', 'look around', 'orbit', '3d', 'vr', 'window', 'rig', 'first person', 'head', 'phone camera rig', '3d camera'],
   inputs: { camera: { type: 'camera', label: 'Camera (optional)' } },
   outputs: { camera: { type: 'camera', label: 'Camera' } },

@@ -5,6 +5,7 @@ const KINDS = { rectangle: 0, ellipse: 1, polygon: 2, star: 3, line: 4, ring: 5 
 
 export default defineNode({
   id: 'shape',
+  defaultPins: ['kind', 'x', 'y', 'width', 'fill'],
   title: 'Shape',
   category: 'generate',
   description:

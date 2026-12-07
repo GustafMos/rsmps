@@ -22,6 +22,19 @@ export default defineNode({
   category: 'time',
   description:
     'Endless video feedback: every frame is laid over a zoomed, turned, shifted, recolored and softened copy of the previous result, so trails spiral into tunnels. Memory is a bounded number of frames, so any frame renders the same in any order, and a looping project loops. For a fixed number of fading copies use Frame Echo or Warped Echo.',
+  guide: {
+    does: 'Endless video feedback: every frame is laid over a zoomed, turned, shifted, recolored and softened copy of the previous result, so trails spiral into tunnels.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a picture into Warp (optional).',
+      'Change Memory, Gain per frame and Zoom per frame in the panel until it looks right. Gain per frame: How much of the previous result survives each frame. 1 never fades.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['echo', 'time-displace', 'frame-array'],
+  },
   keywords: ['video feedback', 'trails', 'recursive', 'tunnel', 'smear', 'echo', 'infinite', 'droste', 'ghost', 'afterimage'],
   inputs: {
     image: { type: 'image', required: true, label: 'Image' },

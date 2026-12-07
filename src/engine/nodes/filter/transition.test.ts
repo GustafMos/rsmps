@@ -185,3 +185,23 @@ describe('transition-auto', () => {
     expect(meanDiff(oneWay, pxB)).toBe(0);
   });
 });
+
+describe('transition edge color from a picture', () => {
+  it('Dip to color takes the color of the wired picture pixel by pixel', async () => {
+    const t = await harness();
+    const a = t.solid(16, 4, [255, 255, 255, 255]);
+    const b = t.solid(16, 4, [255, 255, 255, 255]);
+    const edge = t.fromFn(16, 4, (x) => (x < 8 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+    const out = await t.pixels((await t.run('transition', { mode: 'dip', progress: 0.5, softness: 0 }, { a, b, edgeColor: edge })).image as never);
+    expect(out.at(2, 1)[0]).toBeGreaterThan(out.at(2, 1)[2] + 100);
+    expect(out.at(13, 1)[2]).toBeGreaterThan(out.at(13, 1)[0] + 100);
+  });
+  it('a dip color at half opacity dips only halfway', async () => {
+    const t = await harness();
+    const a = t.solid(4, 4, [255, 255, 255, 255]);
+    const b = t.solid(4, 4, [255, 255, 255, 255]);
+    const px = await t.pixels((await t.run('transition', { mode: 'dip', progress: 0.5, softness: 0, edgeColor: [0, 0, 0, 0.5] }, { a, b })).image as never);
+    expect(px.at(1, 1)[3]).toBeLessThan(200);
+    expect(px.at(1, 1)[3]).toBeGreaterThan(80);
+  });
+});

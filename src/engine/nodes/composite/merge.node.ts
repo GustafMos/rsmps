@@ -21,6 +21,19 @@ export default defineNode({
   title: 'Merge',
   category: 'composite',
   description: 'Put a foreground over a background with a blend mode. The background sets the output size.',
+  guide: {
+    does: 'Put a foreground over a background with a blend mode. The background sets the output size.',
+    steps: [
+      'Wire a picture into Background.',
+      'You can also wire a picture into Foreground and a mask into Mask (optional).',
+      'Change Blend, Opacity and Position in the panel until it looks right.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'background', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['mix', 'stack'],
+  },
   keywords: ['over', 'composite', 'blend', 'layer', 'mix'],
   inputs: {
     background: { type: 'image', required: true, label: 'Background' },

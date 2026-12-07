@@ -6,6 +6,18 @@ export default defineNode({
   title: 'Feather Mask',
   category: 'mask',
   description: 'Softens the edge of a mask with a gaussian blur.',
+  guide: {
+    does: 'Softens the edge of a mask with a gaussian blur.',
+    steps: [
+      'Wire a mask into Mask.',
+      'Change Radius in the panel until it does what you want.',
+      'Use the Mask output: wire it into the Mask socket of an effect to limit where it works.',
+    ],
+    needs: [
+      { input: 'mask', hint: 'Wire a mask here.' },
+    ],
+    seeAlso: ['gradient-mask', 'mask-grow', 'mask-invert'],
+  },
   keywords: ['blur', 'soften', 'smooth', 'edge'],
   inputs: { mask: { type: 'mask', required: true, label: 'Mask' } },
   outputs: { mask: { type: 'mask', label: 'Mask' } },

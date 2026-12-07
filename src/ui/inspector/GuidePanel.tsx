@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { guideView, type GuideFix } from '../lib/guide';
 import { Icon } from '../components/Icon';
 import { useApp, useEd } from '../store/context';
+import { showHelp } from '../help/helpStore';
 
 /**
  * "How to use" under the node's description: one sentence on what the node does, the steps, and a to-do (with a fix button) for each
@@ -43,6 +44,7 @@ export function GuidePanel({ nodeId, description }: { nodeId: string; descriptio
           <ol className="rs-guide__steps">{view.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
           <button className="rs-insp__more" aria-expanded={details} onClick={() => setDetails(!details)}>{details ? 'less about this node' : 'more about this node'}</button>
           {details && <p className="rs-guide__desc">{description}</p>}
+          <button className="rs-insp__more" onClick={() => { const n = graph.nodes.find((x) => x.id === nodeId); if (n) showHelp(`node/${n.type}`); }}>Open in the handbook</button>
           {view.seeAlso.length > 0 && <div className="rs-guide__see">See also: {view.seeAlso.map((s) => s.title).join(', ')}</div>}
         </div>
       )}

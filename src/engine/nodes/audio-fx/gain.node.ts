@@ -7,6 +7,18 @@ export default defineNode({
   title: 'Volume & Pan',
   category: 'audio-fx',
   description: 'Makes a sound louder or quieter and places it left or right. Mute silences it.',
+  guide: {
+    does: 'Makes a sound louder or quieter and places it left or right. Mute silences it.',
+    steps: [
+      'Wire a sound into Audio.',
+      'Change Volume, Pan and Mute in the panel until it sounds right. Pan: Left to right.',
+      'Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.',
+    ],
+    needs: [
+      { input: 'audio', hint: 'Wire a sound here.' },
+    ],
+    seeAlso: ['compressor'],
+  },
   keywords: ['volume', 'level', 'pan', 'balance', 'fader', 'mute', 'db'],
   inputs: { audio: { type: 'audio', required: true, label: 'Audio' } },
   outputs: { audio: { type: 'audio', label: 'Audio' } },

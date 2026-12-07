@@ -30,6 +30,18 @@ export default defineNode({
   title: 'Pitch Correct',
   category: 'audio-fx',
   description: 'Tunes a voice or a single instrument to the nearest note of a scale, from gentle correction to the hard robotic effect. Keeps the character of the voice.',
+  guide: {
+    does: 'Tunes a voice or a single instrument to the nearest note of a scale, from gentle correction to the hard robotic effect. Keeps the character of the voice.',
+    steps: [
+      'Wire a sound into Audio.',
+      'Change Scale, Key and Retune ms in the panel until it sounds right. Scale: The notes the voice is moved onto. All notes = the nearest semitone.',
+      'Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.',
+    ],
+    needs: [
+      { input: 'audio', hint: 'Wire a sound here.' },
+    ],
+    seeAlso: ['pitch-shift'],
+  },
   keywords: ['autotune', 'auto-tune', 'auto tune', 'tune', 'retune', 'vocal', 'voice', 'singing', 'pitch correction', 'in tune', 't-pain', 'robot voice', 'harmony', 'formant'],
   inputs: { audio: { type: 'audio', required: true, label: 'Audio' } },
   outputs: { audio: { type: 'audio', label: 'Audio' } },

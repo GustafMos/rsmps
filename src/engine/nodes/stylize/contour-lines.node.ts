@@ -8,6 +8,19 @@ export default defineNode({
   category: 'stylize',
   description:
     'Draws iso-lines like a topographic map: a line wherever the brightness (or a soft glow around the subject) crosses an evenly spaced level. Add a little wobble for the wavy rings that radiate out of a shape.',
+  guide: {
+    does: 'Draws iso-lines like a topographic map: a line wherever the brightness (or a soft glow around the subject) crosses an evenly spaced level.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Lines follow, Smooth the field and Subject threshold in the panel until it looks right. Subject threshold: Brightness that counts as "subject" when the picture has no transparency.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['outline', 'chroma-smear', 'scanlines'],
+  },
   keywords: ['contour', 'topographic', 'iso', 'isolines', 'rings', 'radiate', 'waves', 'level lines', 'height map', 'outline', 'ripple', 'echo'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

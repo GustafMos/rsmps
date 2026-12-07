@@ -146,6 +146,19 @@ export default defineNode({
   category: 'filter',
   description:
     'A broken video stream or crashing GPU: macroblocks jump, slices tear and crawl, colors split, lines stick, blocks go to coarse steps or wrong colors, the picture freezes, stutters or shows two moments at once, with an occasional flash. Glitches come as abrupt events: a new pattern appears on one frame, is held for a few frames and is gone, in bursts with calm stretches between. Hashed from the seed and the frame, so it is repeatable and loops exactly. It animates by itself; tick Freeze for one fixed glitch. Wire a number into Trigger (sound, beat, tap) to fire a glitch on demand.',
+  guide: {
+    does: 'A broken video stream or crashing GPU: macroblocks jump, slices tear and crawl, colors split, lines stick, blocks go to coarse steps or wrong colors, the picture freezes, stutters or.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Look, Freeze and Intensity in the panel until it looks right. Look: A preset overrides the controls it lists. Choose Custom to use every control below as set.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['datamosh', 'datamosh-real', 'pixel-sort'],
+  },
   keywords: ['glitch', 'corrupt', 'broken', 'digital', 'datamosh', 'tv', 'signal', 'error', 'macroblock', 'stream', 'gpu', 'artifact', 'rgb split', 'tear', 'stutter', 'freeze', 'bit rot', 'distortion'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

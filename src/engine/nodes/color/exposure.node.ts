@@ -7,6 +7,19 @@ export default defineNode({
   title: 'Exposure',
   category: 'color',
   description: 'Exposure in stops in linear light, with black point, a soft highlight shoulder, and an optional filmic tone map (extended Reinhard or Hable / Uncharted 2).',
+  guide: {
+    does: 'Exposure in stops in linear light, with black point, a soft highlight shoulder, and an optional filmic tone map (extended Reinhard or Hable / Uncharted 2).',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Exposure, Black point and Highlight roll-off in the panel until it looks right. Exposure: Multiplies LINEAR light by 2^stops (one stop = double / half the light).',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['color-adjust', 'color-space', 'scope'],
+  },
   keywords: ['grade', 'exposure', 'stops', 'ev', 'brightness', 'tone map', 'tonemap', 'filmic', 'reinhard', 'hable', 'shoulder', 'highlight', 'roll-off', 'black point', 'linear'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

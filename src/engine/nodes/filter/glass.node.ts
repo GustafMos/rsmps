@@ -245,6 +245,19 @@ export default defineNode({
   title: 'Glass',
   category: 'filter',
   description: 'A piece of glass in front of the picture, with light followed through it: tilted strips, reeded glass, a prism, a sphere, a diamond and more. It bends the picture, splits it into colours at the edges, mirrors and glints, and can turn, spin and sway as if hand held.',
+  guide: {
+    does: 'A piece of glass in front of the picture, with light followed through it: tilted strips, reeded glass, a prism, a sphere, a diamond and more.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Shape, Size and Position in the panel until it looks right. Size: 1 reaches from top to bottom of the picture.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['displace-map', 'liquid-warp', 'style-melt'],
+  },
   keywords: ['glass', 'prism', 'refraction', 'raytraced', 'ray traced', 'crystal', 'lens', 'reeded', 'fluted', 'dispersion', 'rainbow', 'chromatic', 'mirage', 'distort', '3d', 'diamond', 'kaleidoscope', 'in front of lens', 'music video', 'trippy'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

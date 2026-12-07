@@ -8,6 +8,19 @@ export default defineNode({
   category: 'color',
   description:
     'Throws color precision away: a different bit depth per channel with optional dither noise, plus broken-hardware tricks like swapping channels and XOR-ing bits of each channel (emulated exactly on 8-bit values).',
+  guide: {
+    does: 'Throws color precision away: a different bit depth per channel with optional dither noise, plus broken-hardware tricks like swapping channels and XOR-ing bits of each channel (emulated.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Red bits, Green bits and Blue bits in the panel until it looks right.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['posterize', 'color-adjust', 'color-space'],
+  },
   keywords: ['bit crush', 'posterize', 'bit depth', 'quantize', 'xor', 'channel swap', 'glitch', 'retro', '8-bit', 'corrupt', 'banding', 'dither noise', 'color crush', 'color depth'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

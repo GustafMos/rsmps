@@ -10,6 +10,18 @@ export default defineNode({
   title: 'SDF Move',
   category: 'sdf',
   description: 'Moves, turns and scales everything that comes in as one piece. Use it to place a group of shapes like a single shape.',
+  guide: {
+    does: 'Moves, turns and scales everything that comes in as one piece. Use it to place a group of shapes like a single shape.',
+    steps: [
+      'Wire a 3D shape into Shapes.',
+      'Change Move X, Move Y and Move Z in the panel until it does what you want. Move Y: Up is positive.',
+      'Use the Moved output: wire it into a node that takes a 3D shape.',
+    ],
+    needs: [
+      { input: 'scene', hint: 'Wire a 3D shape here.' },
+    ],
+    seeAlso: ['sdf-modify', 'sdf-scene', 'sdf-shape'],
+  },
   keywords: ['sdf', 'move', 'transform', 'rotate', 'scale', 'position', 'group', 'model'],
   inputs: { scene: { type: 'sdf', required: true, label: 'Shapes' } },
   outputs: { sdf: { type: 'sdf', label: 'Moved' } },

@@ -33,8 +33,10 @@
   display: flex; align-items: center; gap: var(--s-2); width: 100%; min-height: 28px; padding: 0 var(--s-2); background: transparent;
   border: 0; border-radius: var(--r); color: var(--text); font-size: var(--fs-md); text-align: left;
 }
-.rs-menu__item:hover:not(:disabled) { background: var(--accent); color: var(--accent-text); }
-.rs-menu__item:disabled { color: var(--text-faint); cursor: default; }
+.rs-menu__item:hover:not(:disabled):not(.is-disabled), .rs-menu__item.is-active:not(.is-disabled) { background: var(--accent); color: var(--accent-text); }
+.rs-menu__item:disabled, .rs-menu__item.is-disabled { color: var(--text-faint); cursor: default; }
+.rs-menu__item.is-active.is-disabled { background: var(--bg-4); }
+.rs-menu:focus, .rs-menu:focus-visible { outline: none; box-shadow: var(--shadow-hard); }
 .rs-menu__item > span:first-of-type { flex: 1; }
 .rs-menu__item .rs-kbd { margin-left: var(--s-4); }
 .rs-menu__sep { height: 1px; background: var(--line); margin: var(--s-1) 0; }
@@ -70,3 +72,24 @@
 /* Regions: ready-made chains offered when a picture node is selected */
 .rs-add__setups { border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.1)); }
 .rs-add__setupitem { width: 100%; }
+
+.rs-menu { max-height: calc(100vh - 16px); overflow-y: auto; }
+.rs-menu__lbl { display: flex; flex-direction: column; justify-content: center; padding: 2px 0; }
+.rs-menu__reason { font-size: var(--fs-xs); color: var(--text-faint); white-space: normal; }
+.rs-menu__item.is-active .rs-menu__reason { color: inherit; opacity: 0.8; }
+.rs-menu__item[aria-haspopup] > svg:last-child { flex: none; margin-left: var(--s-2); opacity: 0.7; }
+
+/* Phone and tablet: a bottom sheet, rows at least 44 px tall */
+.rs-menu__scrim { position: fixed; left: 0; right: 0; top: var(--vv-top, 0px); height: var(--vv-h, 100dvh); z-index: 1250; display: flex; align-items: flex-end; background: #000000a8; }
+.rs-menu--sheet {
+  position: relative; left: auto; top: auto; width: 100%; min-width: 0; max-height: calc(100% - 24px); overflow-y: auto; padding: var(--s-3) var(--s-2) calc(var(--s-2) + env(safe-area-inset-bottom, 0px));
+  border-width: 1px 0 0; border-radius: 0; box-shadow: 0 -4px 0 rgba(0, 0, 0, 0.4);
+}
+.rs-menu__grab { display: block; width: 36px; height: 3px; margin: 0 auto var(--s-2); background: var(--bg-5); }
+.rs-menu__title { padding: 0 var(--s-2) var(--s-2); color: var(--text-dim); font-size: var(--fs-sm); }
+.rs-menu--sheet .rs-menu__item { min-height: 44px; font-size: var(--fs-lg, var(--fs-md)); }
+.rs-menu--sheet .rs-menu__head { padding-top: var(--s-2); }
+
+/* No system "copy / share" callout on a long press, except in text fields */
+body { -webkit-touch-callout: none; }
+input, textarea, [contenteditable] { -webkit-touch-callout: default; }

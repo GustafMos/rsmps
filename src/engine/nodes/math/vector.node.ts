@@ -7,6 +7,15 @@ export default defineNode({
   title: 'Vector',
   category: 'math',
   description: 'Three numbers (X, Y, Z) on one wire: a position, a rotation, a scale. One wire into a vector socket sets all three settings at once.',
+  guide: {
+    does: 'Three numbers (X, Y, Z) on one wire: a position, a rotation, a scale. One wire into a vector socket sets all three settings at once.',
+    steps: [
+      'Add it. It needs no wires: it makes three numbers by itself.',
+      'Change X, Y and Z in the panel until it does what you want.',
+      'Use the Vector output: wire it into a node that takes three numbers.',
+    ],
+    seeAlso: ['combine-xyz', 'separate-xyz', 'vector-math'],
+  },
   keywords: ['xyz', 'vec3', 'constant', 'position', 'rotation', 'direction', 'point', 'three numbers', 'bundle'],
   inputs: {},
   outputs: { vector: { type: 'vector', label: 'Vector' } },

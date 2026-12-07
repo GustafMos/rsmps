@@ -67,8 +67,8 @@ export const SPECK_PARAMS = {
     label: 'Color mode',
     group: G,
   },
-  speckColor: { type: 'color', default: [1, 0.95, 0.85, 1], label: 'Color', group: G, visibleIf: (p) => p.speckColorMode === 'custom' || p.speckColorMode === 'random' },
-  speckColor2: { advanced: true, type: 'color', default: [0.55, 0.8, 1, 1], label: 'Second color', group: G, visibleIf: (p) => p.speckColorMode === 'random' },
+  speckColor: { type: 'color', perPixel: true, default: [1, 0.95, 0.85, 1], label: 'Color', group: G, visibleIf: (p) => p.speckColorMode === 'custom' || p.speckColorMode === 'random' },
+  speckColor2: { advanced: true, type: 'color', perPixel: true, default: [0.55, 0.8, 1, 1], label: 'Second color', group: G, visibleIf: (p) => p.speckColorMode === 'random' },
   speckBrightness: { advanced: true, type: 'number', default: 0.8, min: 0, max: 1, step: 0.01, label: 'Brightening', group: G, hint: 'How far the picture color is pushed to white.', visibleIf: (p) => p.speckColorMode === 'picture' },
   speckDark: { advanced: true, type: 'number', default: 0.1, min: 0, max: 1, step: 0.01, label: 'Dark share', group: G, hint: 'Fraction of specks that drop to black instead (From the picture / White only).', visibleIf: (p) => p.speckColorMode === 'picture' || p.speckColorMode === 'white' },
   speckAlpha: { type: 'number', default: 0.95, min: 0, max: 1, step: 0.01, label: 'Opacity', group: G },
@@ -180,7 +180,7 @@ export function speckUniforms(
 /**
  * WGSL. Needs the uniforms of `speckUniforms` and a host pass with `u.size`. Provides:
  *   spField(px) -> SpHit   the strongest speck covering this pixel (cov 0 = none; d = texels from its head, for sampling a held colour)
- *   spApply(rgb, hit, held) -> vec3f   composites it (straight sRGB colour in, out)
+ *   spApply(rgb, hit, held, uv) -> vec3f   composites it (straight sRGB colour in, out)
  * `held` is the picture colour just before the speck starts (the hold of a dropped-out line).
  */
 export const SPECKS_WGSL = /* wgsl */ `
@@ -301,9 +301,9 @@ fn spField(px: vec2f) -> SpHit {
   }
   return best;
 }
-fn spApply(rgb: vec3f, hit: SpHit, held: vec3f) -> vec3f {
+fn spApply(rgb: vec3f, hit: SpHit, held: vec3f, uv: vec2f) -> vec3f {
   let mode = u.spColMode;
-  let a = clamp(hit.cov * u.spAlpha, 0.0, 1.0);
+  var a = clamp(hit.cov * u.spAlpha, 0.0, 1.0);
   let lumaC = vec3f(0.299, 0.587, 0.114);
   var col = vec3f(1.0);
   if (mode < 0.5) {
@@ -315,9 +315,14 @@ fn spApply(rgb: vec3f, hit: SpHit, held: vec3f) -> vec3f {
   } else if (mode < 2.5) {
     col = vec3f(0.0);
   } else if (mode < 3.5) {
-    col = u.spColA;
+    let ca = speckColor_at(uv);
+    col = ca.rgb;
+    a = a * ca.a;
   } else {
-    col = mix(u.spColA, u.spColB, hit.r);
+    let ca = speckColor_at(uv);
+    let cb = speckColor2_at(uv);
+    col = mix(ca.rgb, cb.rgb, hit.r);
+    a = a * mix(ca.a, cb.a, hit.r);
   }
   if (hit.dark > 0.5 && mode < 1.5) { col = held * 0.08; }
   col = clamp(col, vec3f(0.0), vec3f(1.0));

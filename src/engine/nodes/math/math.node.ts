@@ -86,6 +86,15 @@ export default defineNode({
   title: 'Math',
   category: 'math',
   description: 'Calculate with numbers: add, multiply, round, sine and more. Both inputs can be wired.',
+  guide: {
+    does: 'Calculate with numbers: add, multiply, round, sine and more. Both inputs can be wired.',
+    steps: [
+      'Add it. It needs no wires: it makes a number by itself.',
+      'Change Operation, A and B in the panel until it does what you want.',
+      'Use the Result output: wire it into the small socket beside any setting to make that setting follow it.',
+    ],
+    seeAlso: ['vector-math'],
+  },
   keywords: ['add', 'subtract', 'multiply', 'divide', 'power', 'min', 'max', 'modulo', 'abs', 'floor', 'round', 'sin', 'cos', 'sqrt', 'calculate', 'operation'],
   inputs: {},
   outputs: { value: { type: 'number', label: 'Result' } },

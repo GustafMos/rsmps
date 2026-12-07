@@ -7,6 +7,18 @@ export default defineNode({
   title: 'Frame Blend',
   category: 'time',
   description: 'Motion-blur style smoothing: averages each frame with its neighbors in time. In a looping project the neighbors wrap around the loop.',
+  guide: {
+    does: 'Motion-blur style smoothing: averages each frame with its neighbors in time. In a looping project the neighbors wrap around the loop.',
+    steps: [
+      'Wire a picture into Image.',
+      'Change Frames each side and Weighting in the panel until it looks right. Frames each side: How many frames before and after are mixed in.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['echo', 'frame-array', 'frame-interleave'],
+  },
   keywords: ['motion blur', 'temporal', 'smooth', 'average', 'shutter', 'blur frames', 'interpolate'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
