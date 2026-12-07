@@ -13,7 +13,7 @@ import { sdfPictureScene } from '../lib/sdf-view';
 import { cameraOf } from '../lib/xform3d';
 import { gizmoTarget } from './gizmoTarget';
 import { orbitStore, turnOrbit } from './orbitStore';
-import { DEFAULT_WORK_CAMERA, overriddenNodes, viewAsSceneCamera } from './orbitView';
+import { DEFAULT_WORK_CAMERA, orbitScope, overriddenNodes, viewAsSceneCamera } from './orbitView';
 import { loadSdfView } from './sdfView';
 
 const finite = (c: CameraValue): boolean => [...c.position, ...c.target, ...c.shift, c.fov, c.orthoSize, c.roll].every((n) => Number.isFinite(n));
@@ -70,8 +70,10 @@ export function keepOrbitView(io: Io, ed: Editor): void {
   const { cam } = orbitStore.get();
   const s = ed.state;
   // groups ids on the way to the viewed node are not "this level": only what is on the level on screen is changed
-  const here = overriddenNodes(s.graph, s.viewedNodeId, io.registry).filter((o) => o.path.join('/') === s.path.join('/'));
-  const outside = overriddenNodes(s.graph, s.viewedNodeId, io.registry).length - here.length;
+  const scope = orbitScope(s.graph, s.path, s.selection, io.registry);
+  const all = overriddenNodes(s.graph, s.viewedNodeId, io.registry, scope);
+  const here = all.filter((o) => o.path.join('/') === s.path.join('/'));
+  const outside = all.length - here.length;
   if (!here.length) {
     ed.toast(outside ? 'The 3D objects here are inside a group. Open the group, then use this view as its camera.' : 'There is no 3D object here to give this view to.', 'info');
     return;

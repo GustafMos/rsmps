@@ -21,7 +21,7 @@ import { sdfViewFallback } from './lib/sdf-view';
 import { orbitStore, turnOrbit } from './viewer/orbitStore';
 import { readGoingOut } from './viewer/goingOut';
 import { getLive } from './store/live';
-import { withWorkCamera } from './viewer/orbitView';
+import { orbitScope, withWorkCamera } from './viewer/orbitView';
 
 /** A param edit whose render never finished last time (page reloaded within seconds): offer to revert it. */
 function offerRecovery(ed: Editor): void {
@@ -96,7 +96,7 @@ export function Root() {
           lastItem = s.item;
           const shown = sdfViewFallback(s.graph, s.viewedNodeId, io.registry) ?? s.viewedNodeId;
           // Orbit view: the PLAYER'S copy of the graph looks through the work camera; the document, export and saved file keep the real one
-          const forPlayer = orbit.on && !out ? withWorkCamera(s.graph, shown, orbit.cam, io.registry) : s.graph;
+          const forPlayer = orbit.on && !out ? withWorkCamera(s.graph, shown, orbit.cam, io.registry, [], orbitScope(s.graph, s.path, s.selection, io.registry)) : s.graph;
           pushView(io.player, { graph: forPlayer, node: shown, item: s.item, itemCount: batchCount(s.graph, io.registry), activeOutput: active, selection: s.selection }, paused);
           void graphChanged;
           if (edited && s.activeProject && !s.switching) {

@@ -5,7 +5,7 @@ import { GROUP_OUT, GROUP_TYPE, groupData } from '../../engine/group';
 import camera from '../../engine/nodes/generate/camera.node';
 import workCamera from '../../engine/nodes/generate/work-camera.node';
 import type { CameraValue, Edge, GraphDoc, NodeInstance } from '../../engine/types';
-import { DEFAULT_WORK_CAMERA, cameraParams, isOrbitable, orbitBy, orbitOf, overriddenNodes, panBy, viewAsSceneCamera, withWorkCamera, zoomBy } from './orbitView';
+import { DEFAULT_WORK_CAMERA, cameraParams, isOrbitable, orbitBy, orbitLine, orbitOf, orbitScope, overriddenNodes, panBy, viewAsSceneCamera, withWorkCamera, zoomBy } from './orbitView';
 
 const registry = createRegistry();
 const cam: CameraValue = { ...DEFAULT_WORK_CAMERA, position: [3, 2, -4], target: [0.5, 0, 0], fov: 55, roll: 7, shift: [0.1, -0.05] };
@@ -175,5 +175,67 @@ describe('Sculpt 3D in Orbit view', () => {
     const mid = w.edges.find((e) => e.to.node === 's' && e.to.port === 'camera')!.from.node;
     expect(w.nodes.find((n) => n.id === mid)?.type).toBe('work-camera');
     expect(w.edges.find((e) => e.to.node === mid)?.from.node).toBe('c');
+  });
+});
+
+describe('Orbit view limited to the selection', () => {
+  // two separate 3D worlds layered in 2D: a -> blur -> m, b -> m (b has its own 3D Camera)
+  const g = doc(
+    [node('a', 'object-3d'), node('blur', 'blur'), node('b', 'object-3d'), node('cam', 'camera'), node('m', 'merge'), node('plain', 'blur')],
+    [edge('e1', 'a', 'image', 'blur', 'image'), edge('e2', 'blur', 'image', 'm', 'a'), edge('e3', 'b', 'image', 'm', 'b'), edge('e4', 'cam', 'camera', 'b', 'camera')],
+  );
+
+  it('with nothing 3D selected the scope is null and everything is orbited', () => {
+    expect(orbitScope(g, [], [], registry)).toBeNull();
+    expect(orbitScope(g, [], ['blur', 'plain'], registry)).toBeNull();
+    expect(overriddenNodes(g, 'm', registry, null).map((o) => o.id).sort()).toEqual(['a', 'b']);
+    expect(orbitLine(g, 'm', null, registry)).toBe('Orbiting: all 3D');
+  });
+
+  it('a selected 3D node only changes its own camera input; the other scene keeps its camera', () => {
+    const scope = orbitScope(g, [], ['a'], registry);
+    const w = withWorkCamera(g, 'm', cam, registry, [], scope);
+    expect(w.edges.find((e) => e.to.node === 'a' && e.to.port === 'camera')).toBeTruthy();
+    expect(w.edges.find((e) => e.to.node === 'b' && e.to.port === 'camera')?.from.node).toBe('cam'); // untouched
+    expect(w.nodes.filter((n) => n.type === 'work-camera')).toHaveLength(1);
+    expect(overriddenNodes(g, 'm', registry, scope).map((o) => o.id)).toEqual(['a']);
+    expect(orbitLine(g, 'm', scope, registry)).toBe('Orbiting: 3D Object Cube (selected)');
+  });
+
+  it('selecting a camera orbits the 3D nodes it feeds, not the others', () => {
+    const scope = orbitScope(g, [], ['cam'], registry);
+    expect(overriddenNodes(g, 'm', registry, scope).map((o) => o.id)).toEqual(['b']);
+    const w = withWorkCamera(g, 'm', cam, registry, [], scope);
+    const into = w.edges.find((e) => e.to.node === 'b' && e.to.port === 'camera')!;
+    expect(w.nodes.find((n) => n.id === into.from.node)?.type).toBe('work-camera'); // in front of the camera, light/floor survive
+    expect(w.edges.some((e) => e.to.node === 'a' && e.to.port === 'camera')).toBe(false);
+  });
+
+  it('a 3D node selected together with a 2D one still limits; selected 3D not in the picture orbits nothing', () => {
+    expect(overriddenNodes(g, 'm', registry, orbitScope(g, [], ['blur', 'b'], registry)).map((o) => o.id)).toEqual(['b']);
+    const lonely = doc([node('x', 'object-3d'), node('y', 'object-3d'), node('o', 'blur')], [edge('e', 'y', 'image', 'o', 'image')]);
+    const scope = orbitScope(lonely, [], ['x'], registry);
+    expect(overriddenNodes(lonely, 'o', registry, scope)).toHaveLength(0);
+    expect(withWorkCamera(lonely, 'o', cam, registry, [], scope)).toBe(lonely);
+    expect(orbitLine(lonely, 'o', scope, registry)).toMatch(/^Not in this picture/);
+  });
+
+  it('a selected group takes all the 3D inside it, and a selection inside a group is looked up on that level', () => {
+    const inner = [node('i', 'object-3d')];
+    const grp = node('gr', GROUP_TYPE, { kind: 'group', nodes: inner, edges: [edge('ie', 'i', 'image', GROUP_OUT, 'out')], inputs: [], outputs: [{ id: 'out', name: 'Out', type: 'image' }], exposed: [] });
+    const gg = doc([grp, node('b', 'object-3d'), node('m', 'merge')], [edge('e1', 'gr', 'out', 'm', 'a'), edge('e2', 'b', 'image', 'm', 'b')]);
+    const scope = orbitScope(gg, [], ['gr'], registry);
+    const found = overriddenNodes(gg, 'm', registry, scope);
+    expect(found.map((o) => o.id)).toEqual(['i']);
+    expect(found[0].path).toEqual(['gr']);
+    expect(orbitScope(gg, ['gr'], ['i'], registry)?.keys.has('gr/i')).toBe(true);
+  });
+
+  it('"Use as scene camera" only moves the selected scene', () => {
+    const scope = orbitScope(g, [], ['a'], registry);
+    const targets = overriddenNodes(g, 'm', registry, scope).map((o) => o.id);
+    const r = viewAsSceneCamera(g, registry, targets, cam);
+    expect(r.graph.nodes.filter((n) => n.type === 'camera')).toHaveLength(2); // the old one for b, one new for a
+    expect(r.graph.nodes.find((n) => n.id === 'cam')?.params).toEqual(g.nodes.find((n) => n.id === 'cam')?.params);
   });
 });

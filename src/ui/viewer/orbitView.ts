@@ -12,6 +12,7 @@ import { addNode, connect } from '../../engine/graph';
 import { GROUP_IN, GROUP_OUT, GROUP_TYPE, PATH_SEP, defOf, groupData } from '../../engine/group';
 import { cameraBasis, orbitPosition, type V3 } from '../../engine/lib/gen-camera';
 import { VIEW_FIELDS } from '../../engine/nodes/generate/work-camera.node';
+import { nodeDisplayName } from '../lib/nodeTitle';
 import type { CameraValue, Edge, GraphDoc, NodeInstance } from '../../engine/types';
 
 export const WORK_CAMERA_TYPE = 'work-camera';
@@ -40,6 +41,88 @@ function takesCamera(registry: Reg, node: NodeInstance): boolean {
 
 const segs = (id: string): string[] => id.split(PATH_SEP).filter((p) => p && !p.startsWith('~'));
 
+/** Output types that mean "this node is part of a 3D scene" (it takes part in a 3D chain even though it is not a picture yet). */
+const SCENE_TYPES = new Set(['camera', 'sdf', 'model', 'terrain', 'sky', 'body', 'ragdoll', 'motion']);
+
+function makesScene(registry: Reg, node: NodeInstance): boolean {
+  const def = defOf(registry, node);
+  return !!def && Object.values(def.outputs as Record<string, { type: string }>).some((o) => SCENE_TYPES.has(o.type));
+}
+
+/** Does this node, or something inside it (a group), take a camera? */
+function holds3d(registry: Reg, node: NodeInstance): boolean {
+  if (takesCamera(registry, node)) return true;
+  if (node.type !== GROUP_TYPE) return false;
+  return groupData(node).nodes.some((n) => holds3d(registry, n));
+}
+
+/**
+ * Which 3D nodes Orbit view is limited to, when some are selected. Keys are `path/id`; a group in `groups` has everything inside it.
+ * `null` scope = no limit (everything 3D upstream of the viewed picture).
+ */
+export interface OrbitScope {
+  keys: ReadonlySet<string>;
+  groups: readonly string[];
+  /** Selected nodes that made it in (for the plain-words line). */
+  picked: readonly NodeInstance[];
+}
+
+const keyOf = (path: readonly string[], id: string): string => [...path, id].join('/');
+
+/** Is this camera input in scope? */
+export const inScope = (scope: OrbitScope | null | undefined, path: readonly string[], id: string): boolean => {
+  if (!scope) return true;
+  const k = keyOf(path, id);
+  return scope.keys.has(k) || scope.groups.some((g) => k.startsWith(g + '/'));
+};
+
+/**
+ * The scope for a selection on the level at `path`: for each selected 3D node, its own camera input and the camera inputs of the 3D nodes
+ * downstream of it, up to where the chain becomes a picture. `null` when no selected node is 3D (then Orbit view takes everything).
+ */
+export function orbitScope(graph: GraphDoc, path: readonly string[], selection: readonly string[], registry: Reg): OrbitScope | null {
+  if (!selection.length) return null;
+  let level: Level = { nodes: graph.nodes, edges: graph.edges };
+  for (const id of path) {
+    const g = level.nodes.find((n) => n.id === id && n.type === GROUP_TYPE);
+    if (!g) return null;
+    const d = groupData(g);
+    level = { nodes: d.nodes, edges: d.edges };
+  }
+  const keys = new Set<string>();
+  const groups: string[] = [];
+  const picked: NodeInstance[] = [];
+  for (const id of selection) {
+    const n = level.nodes.find((x) => x.id === id);
+    if (!n) continue;
+    if (n.type === GROUP_TYPE && !takesCamera(registry, n)) {
+      if (!holds3d(registry, n)) continue;
+      groups.push(keyOf(path, n.id));
+      picked.push(n);
+      continue;
+    }
+    if (!takesCamera(registry, n) && !makesScene(registry, n)) continue;
+    picked.push(n);
+    // follow the chain downstream: scene parts are passed through, a node that takes a camera is where it ends
+    const seen = new Set<string>();
+    const todo = [n.id];
+    while (todo.length) {
+      const cur = todo.pop()!;
+      if (seen.has(cur)) continue;
+      seen.add(cur);
+      const node = level.nodes.find((x) => x.id === cur);
+      if (!node) continue;
+      if (takesCamera(registry, node)) {
+        keys.add(keyOf(path, cur));
+        continue;
+      }
+      if (cur !== n.id && !makesScene(registry, node) && node.type !== GROUP_TYPE) continue;
+      for (const e of level.edges) if (e.from.node === cur && e.to.node !== GROUP_OUT) todo.push(e.to.node);
+    }
+  }
+  return keys.size || groups.length ? { keys, groups, picked } : null;
+}
+
 export interface Overridden {
   /** Group ids from the top down to the level the node lives on. */
   path: string[];
@@ -65,7 +148,7 @@ function upstreamOf(edges: readonly Edge[], seeds: readonly string[]): Set<strin
 }
 
 /** Rewrite one level: the nodes in `up` get the work camera. Returns the same objects when nothing changed. */
-function rewriteLevel(level: Level, up: ReadonlySet<string>, cam: Partial<CameraValue>, registry: Reg, path: string[], found: Overridden[], idOf: (n: NodeInstance) => string): Level {
+function rewriteLevel(level: Level, up: ReadonlySet<string>, cam: Partial<CameraValue>, registry: Reg, path: string[], found: Overridden[], idOf: (n: NodeInstance) => string, scope: OrbitScope | null = null): Level {
   let nodes = level.nodes;
   let edges = level.edges;
   const taken = new Set(nodes.map((n) => n.id));
@@ -86,14 +169,14 @@ function rewriteLevel(level: Level, up: ReadonlySet<string>, cam: Partial<Camera
       const d = groupData(n);
       const inner = { nodes: d.nodes, edges: d.edges };
       const feeding = d.edges.filter((e) => e.to.node === GROUP_OUT).map((e) => e.from.node);
-      const next = rewriteLevel(inner, upstreamOf(d.edges, feeding), cam, registry, [...path, n.id], found, idOf);
+      const next = rewriteLevel(inner, upstreamOf(d.edges, feeding), cam, registry, [...path, n.id], found, idOf, scope);
       if (next.nodes !== inner.nodes || next.edges !== inner.edges) {
         if (nodes === level.nodes) nodes = [...nodes];
         nodes[nodes.indexOf(n)] = { ...n, params: { ...n.params, nodes: next.nodes, edges: next.edges } };
       }
       continue;
     }
-    if (!takesCamera(registry, n)) continue;
+    if (!takesCamera(registry, n) || !inScope(scope, path, n.id)) continue;
     found.push({ path, id: n.id });
     const wired = edges.find((e) => e.to.node === n.id && e.to.port === 'camera');
     if (wired) {
@@ -119,7 +202,7 @@ function rewriteLevel(level: Level, up: ReadonlySet<string>, cam: Partial<Camera
  * `viewed` may be a path into a group (`g1/n3`): the level it lives on is covered, and so are the groups upstream of it on that level.
  * Pure: `graph` is not changed. Returns `graph` itself when nothing is overridden.
  */
-export function withWorkCamera(graph: GraphDoc, viewed: string | null, cam: CameraValue, registry: Reg, found: Overridden[] = []): GraphDoc {
+export function withWorkCamera(graph: GraphDoc, viewed: string | null, cam: CameraValue, registry: Reg, found: Overridden[] = [], scope: OrbitScope | null = null): GraphDoc {
   if (!viewed) return graph;
   const parts = segs(viewed);
   const view = viewFields(cam);
@@ -127,7 +210,7 @@ export function withWorkCamera(graph: GraphDoc, viewed: string | null, cam: Came
   const go = (level: Level, depth: number, path: string[]): Level => {
     if (depth === parts.length - 1) {
       if (!level.nodes.some((n) => n.id === parts[depth])) return level;
-      return rewriteLevel(level, upstreamOf(level.edges, [parts[depth]]), view, registry, path, found, seq);
+      return rewriteLevel(level, upstreamOf(level.edges, [parts[depth]]), view, registry, path, found, seq, scope);
     }
     const g = level.nodes.find((n) => n.id === parts[depth] && n.type === GROUP_TYPE);
     if (!g) return level;
@@ -141,10 +224,19 @@ export function withWorkCamera(graph: GraphDoc, viewed: string | null, cam: Came
 }
 
 /** Which nodes the Orbit view overrides for this viewed node (all levels). */
-export function overriddenNodes(graph: GraphDoc, viewed: string | null, registry: Reg): Overridden[] {
+export function overriddenNodes(graph: GraphDoc, viewed: string | null, registry: Reg, scope: OrbitScope | null = null): Overridden[] {
   const found: Overridden[] = [];
-  withWorkCamera(graph, viewed, DEFAULT_WORK_CAMERA, registry, found);
+  withWorkCamera(graph, viewed, DEFAULT_WORK_CAMERA, registry, found, scope);
   return found;
+}
+
+/** The plain-words line for the orbit bar: what the work camera is moving. */
+export function orbitLine(graph: GraphDoc, viewed: string | null, scope: OrbitScope | null, registry: Reg): string {
+  if (!scope) return 'Orbiting: all 3D';
+  const names = scope.picked.map((n) => nodeDisplayName(n, defOf(registry, n)));
+  const shown = names.length > 3 ? `${names.slice(0, 3).join(', ')} +${names.length - 3}` : names.join(', ');
+  if (!overriddenNodes(graph, viewed, registry, scope).length) return `Not in this picture: ${shown}. Select a 3D object that is, or nothing, to orbit`;
+  return `Orbiting: ${shown} (selected)`;
 }
 
 /** True when the picture of `viewed` is 3D: something upstream of it takes a camera, so there is something to orbit. */
