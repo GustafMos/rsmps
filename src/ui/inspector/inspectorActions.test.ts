@@ -49,6 +49,19 @@ describe('inspector actions', () => {
     expect(sectionsOf(acts, 'add').map((s) => s.section)).toContain('Shape');
   });
 
+  it('Text gets Animate letters, which wires real effects into its Letter effects input and chains them', () => {
+    const node: NodeInstance = { id: 't', type: 'text', x: 0, y: 0, params: {} };
+    const ed = setup([node]);
+    expect(actionsFor(ctxFor(ed, node)).map((a) => a.id)).toContain('animate-letters');
+    const first = ed.addLetterEffect('t', 'write-on')!;
+    const second = ed.addLetterEffect('t', 'letter-colors')!;
+    const edges = ed.level.edges;
+    expect(edges.filter((e) => e.to.node === 't' && e.to.port === 'letters').map((e) => e.from.node)).toEqual([second]);
+    expect(edges.some((e) => e.from.node === first && e.to.node === second && e.to.port === 'letters')).toBe(true);
+    ed.undo();
+    expect(ed.level.edges.filter((e) => e.to.node === 't').map((e) => e.from.node)).toEqual([first]);
+  });
+
   it('gives a plain picture node no 3D helpers', () => {
     for (const type of ['blur', 'levels']) {
       if (!registry.get(type)) continue;

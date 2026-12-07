@@ -39,11 +39,19 @@ export function intraBitrate(current: number, pixels: number, baseMbps: number):
   return Math.min(200, Math.max(current, floor));
 }
 
+/**
+ * Animated pictures (GIF, animated PNG, WebP, AVIF) are chosen by name in the Video codec list and are not video: a "For" preset only
+ * picks between video formats, so it must never replace them (a GIF with "For: Web / social" used to come out as an H.264 MP4).
+ * A test keeps this list equal to the `animated` rows of the table in src/io/export-codecs.ts.
+ */
+export const ANIMATED_PICTURE_CODECS: readonly string[] = ['gif', 'apng', 'webp_anim', 'avif_anim'];
+
 const builtIn = (codec: string): string => (codec === 'vp9' ? 'vp9' : 'avc');
 const builtInName = (codec: string): string => (codec === 'vp9' ? 'VP9' : 'H.264');
 
 export function resolveVideoPreset(preset: VideoPreset | string, cur: VideoSettings, avail: VideoAvailability, pixels = 1920 * 1080): ResolvedVideo {
   const keep = (summary = '', note = ''): ResolvedVideo => ({ ...cur, summary, note });
+  if (ANIMATED_PICTURE_CODECS.includes(cur.codec)) return keep();
   if (preset === 'vj') {
     if (has(avail, 'dxv')) return { ...cur, codec: 'dxv', summary: 'VJ: DXV-compatible', note: '' };
     if (has(avail, 'prores_ks')) {

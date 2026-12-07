@@ -388,7 +388,7 @@ export function rowById(name: string): CodecRow | null {
 
 /** Plain message when a picture is smaller than the codec accepts, else ''. */
 export function minSizeMessage(label: string, minSize: readonly [number, number] | undefined, width: number, height: number): string {
-  return minSize && (width < minSize[0] || height < minSize[1]) ? `${label} needs a picture of at least ${minSize[0]}x${minSize[1]} (this one is ${width}x${height}). Make the canvas bigger or use Pixel upscale.` : '';
+  return minSize && (width < minSize[0] || height < minSize[1]) ? `${label} needs a picture of at least ${minSize[0]}x${minSize[1]} (this one is ${width}x${height}). Make the canvas bigger or use Upscale.` : '';
 }
 
 /** Every encoder any row needs (what the probe reports on). */

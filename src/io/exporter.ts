@@ -31,6 +31,7 @@ import type { GraphDoc, ImageValue, MaskValue, NodeInstance } from '../engine/ty
 import type { ExportRequest, ExportedFile, Exporter } from './api';
 import type { AudioBridge } from './audio-bridge';
 import { encoderChunkFrames, fitAudio, tileAudio } from './audio-util';
+import { enlargeMode, upscaleWgsl, type EnlargeMode } from '../engine/lib/enlarge';
 import { conformImage, enlargeNearest, type PassFormat } from './frame-gpu';
 import { effectiveConform, isCustomFrame, pixelPlan, readFrameParams, resolveFrame } from './frame';
 import { encodeWav } from './wav';
@@ -117,6 +118,8 @@ interface OutParams {
   gifColors: number;
   gifLoop: number;
   scale: number;
+  /** How the picture is enlarged by `scale`. */
+  enlarge: EnlargeMode;
   columns: number;
   padding: number;
   pixelSize: number;
@@ -432,6 +435,7 @@ export class ExporterImpl implements Exporter {
       gifColors: Math.min(256, Math.max(2, Math.round(num(p.gifColors, 256)))),
       gifLoop: Math.max(0, Math.round(num(p.gifLoop, 0))),
       scale: Math.max(1, Math.round(num(p.scale, 1))),
+      enlarge: enlargeMode(p.enlarge),
       pixelSize: readFrameParams(p).pixelSize,
       exportArtSize: p.exportArtSize === true,
       columns: Math.max(0, Math.round(num(p.columns, 0))),
@@ -771,7 +775,7 @@ export class ExporterImpl implements Exporter {
    * Nearest-neighbour upscale and/or pad to even dimensions in one GPU pass. Returns the input untouched
    * when nothing needs to change.
    */
-  private compose(img: Img, scale: number, even: boolean, format?: PassFormat): Composed {
+  private compose(img: Img, scale: number, even: boolean, format?: PassFormat, filter: EnlargeMode = 'sharp'): Composed {
     const { gpu } = this.d;
     const w = img.width * scale;
     const h = img.height * scale;
@@ -779,7 +783,7 @@ export class ExporterImpl implements Exporter {
     const H = even ? Math.ceil(h / 2) * 2 : h;
     if (W === img.width && H === img.height) return { drawable: img, release: () => undefined };
     const maxDim = gpu.device.limits.maxTextureDimension2D;
-    if (W > maxDim || H > maxDim) throw new Error(`The output would be ${W}x${H}, larger than this GPU supports (${maxDim}). Lower the pixel upscale.`);
+    if (W > maxDim || H > maxDim) throw new Error(`The output would be ${W}x${H}, larger than this GPU supports (${maxDim}). Lower the upscale.`);
     const out = gpu.scoped(() => {
       const o = gpu.pass({
         label: 'export-compose',
@@ -787,11 +791,7 @@ export class ExporterImpl implements Exporter {
         size: { width: W, height: H },
         textures: { src: img },
         uniforms: { scale, srcSize: [img.width, img.height] },
-        wgsl: `fn fx(uv: vec2f, px: vec2f) -> vec4f {
-  let p = vec2i(floor(px / u.scale));
-  if (p.x >= i32(u.srcSize.x) || p.y >= i32(u.srcSize.y)) { return vec4f(0.0); }
-  return textureLoad(src, p, 0);
-}`,
+        wgsl: upscaleWgsl(filter),
       });
       gpu.retain(o.texture); // owned by the Composed below
       return o;
@@ -818,7 +818,7 @@ export class ExporterImpl implements Exporter {
     const row = stillRow(p.imageFormat);
     gpu.retain(img.texture);
     const own = row?.route === 'own' ? row : null;
-    const comp = this.compose(img, p.scale, false, own?.float && img.texture.format === 'rgba16float' ? 'rgba16float' : undefined);
+    const comp = this.compose(img, p.scale, false, own?.float && img.texture.format === 'rgba16float' ? 'rgba16float' : undefined, p.enlarge);
     try {
       const w = comp.drawable.width;
       const h = comp.drawable.height;
@@ -928,7 +928,7 @@ export class ExporterImpl implements Exporter {
           throwIfAborted(run.req.signal);
           const img = await this.renderFrame(job, run, f);
           gpu.retain(img.texture);
-          const comp = this.compose(img, job.params.scale, false);
+          const comp = this.compose(img, job.params.scale, false, undefined, job.params.enlarge);
           try {
             const data = await gpu.read(comp.drawable as ImageValue, true);
             bytes += data.byteLength;
@@ -989,7 +989,7 @@ export class ExporterImpl implements Exporter {
         throwIfAborted(run.req.signal);
         const img = await this.renderFrame(job, run, f);
         gpu.retain(img.texture);
-        const comp = this.compose(img, job.params.scale, false);
+        const comp = this.compose(img, job.params.scale, false, undefined, job.params.enlarge);
         try {
           if (!layout) {
             layout = layoutSheet(frames, comp.drawable.width, comp.drawable.height, job.params.columns, job.params.padding);
@@ -1142,7 +1142,7 @@ export class ExporterImpl implements Exporter {
       throwIfAborted(run.req.signal);
       const img = await this.renderFrame(job, run, f);
       gpu.retain(img.texture);
-      const comp = this.compose(img, job.params.scale, codec.even);
+      const comp = this.compose(img, job.params.scale, codec.even, undefined, job.params.enlarge);
       try {
         // Formats without alpha get the picture over black (premultiplied), exactly what the WebCodecs path does.
         const data = await gpu.read(comp.drawable, codec.alpha);
@@ -1206,7 +1206,7 @@ export class ExporterImpl implements Exporter {
         throwIfAborted(run.req.signal);
         const img = await this.renderFrame(job, run, f);
         gpu.retain(img.texture);
-        const comp = this.compose(img, p.scale, false);
+        const comp = this.compose(img, p.scale, false, undefined, p.enlarge);
         try {
           const { width, height } = comp.drawable;
           if (!session) {
@@ -1373,7 +1373,7 @@ export class ExporterImpl implements Exporter {
         throwIfAborted(run.req.signal);
         const img = await this.renderFrame(job, run, f);
         gpu.retain(img.texture);
-        const comp = this.compose(img, job.params.scale, true);
+        const comp = this.compose(img, job.params.scale, true, undefined, job.params.enlarge);
         try {
           if (!chosen) {
             const { width, height } = comp.drawable;

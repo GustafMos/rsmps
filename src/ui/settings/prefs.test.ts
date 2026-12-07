@@ -3,6 +3,12 @@ import { DEFAULT_PROJECT } from '../../engine/types';
 import { DEFAULT_APP_SETTINGS, applyNewProjectDefaults, loadAppSettings, saveAppSettings, validateNewProject } from './prefs';
 
 describe('loadAppSettings', () => {
+  it('the viewer enlarge choice defaults to today\'s behaviour and rejects junk', () => {
+    expect(loadAppSettings(() => null).viewerEnlarge).toBe('auto');
+    expect(loadAppSettings(() => JSON.stringify({ viewerEnlarge: 'x' })).viewerEnlarge).toBe('auto');
+    expect(loadAppSettings(() => JSON.stringify({ viewerEnlarge: 'smooth' })).viewerEnlarge).toBe('smooth');
+  });
+
   it('gives the defaults for nothing, damage or nonsense', () => {
     expect(loadAppSettings(() => null)).toEqual(DEFAULT_APP_SETTINGS);
     expect(loadAppSettings(() => '{nope')).toEqual(DEFAULT_APP_SETTINGS);

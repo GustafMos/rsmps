@@ -1316,6 +1316,29 @@ export class Editor {
   }
 
   /**
+   * Text "Animate letters": add a Write On, Letter Offset or Letter Colors beside the Text and wire it into its Letter effects input, ONE undo step.
+   * When effects are already wired in, the new one is added at the END of the chain (the old last effect is wired into the new one, the new
+   * one into the Text). Returns the new node's id (null when not possible).
+   */
+  addLetterEffect(textId: string, type: 'write-on' | 'letter-offset' | 'letter-colors'): string | null {
+    const node = this.level.nodes.find((n) => n.id === textId);
+    if (!node || node.type !== 'text' || !this.registry.get(type)?.inputs.letters || !this.registry.get('text')?.inputs.letters) return null;
+    const old = this.level.edges.find((e) => e.to.node === textId && e.to.port === 'letters');
+    let id = '';
+    this.editLevel((g) => {
+      const depth = old ? 1 : 0;
+      const added = addNode(g, this.registry, type, { x: node.x - 320, y: node.y + 380 + depth * 40 });
+      id = added.node.id;
+      let next = added.graph;
+      if (old) next = connect(next, this.registry, old.from, { node: id, port: 'letters' });
+      return connect(next, this.registry, { node: id, port: 'letters' }, { node: textId, port: 'letters' });
+    });
+    this.patch({ selection: [id], selectedFrame: null });
+    this.toast(`Added ${this.registry.get(type)!.title} and wired it into the Text. Press play to see the letters move.`, 'ok');
+    return id;
+  }
+
+  /**
    * Body Pose "Move a 3D character with this": add a 3D Character beside the node, wire Body pose into its Pose socket and view it, as ONE
    * undo step. Returns the character's id (null when the character node is not available).
    */

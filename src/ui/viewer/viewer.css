@@ -241,6 +241,7 @@
 .rs-orbit__label { display: inline-flex; align-items: center; gap: var(--s-1); padding: 0 var(--s-2); color: var(--text); white-space: nowrap; }
 .rs-orbit[data-on] { border-color: var(--accent, #58c4dd); }
 .rs-orbit__short { display: none; }
+.rs-orbit__who { flex: 1 1 100%; order: -1; padding: 0 var(--s-2); font-size: var(--fs-xs); color: var(--text-dim, var(--text)); overflow-wrap: anywhere; text-align: right; }
 /* beside the move / turn / size bar at the top left: leave it room */
 @container (min-width: 641px) {
   .rs-orbit { max-width: calc(100% - 340px); }
@@ -252,7 +253,8 @@
 @container (max-width: 640px) {
   .rs-orbit__long { display: none; }
   .rs-orbit__short { display: inline; }
-  .rs-orbit { top: auto; bottom: var(--s-2); right: var(--s-2); flex-wrap: nowrap; }
+  .rs-orbit { top: auto; bottom: var(--s-2); right: var(--s-2); flex-wrap: wrap; }
+  .rs-orbit__who { text-align: left; }
   .rs-orbit[data-on] { left: var(--s-2); justify-content: space-between; }
   .rs-viewer__recbar ~ .rs-orbit { top: auto; }
 }

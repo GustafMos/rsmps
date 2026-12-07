@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { intraBitrate, resolveVideoPreset, type VideoAvailability } from './video-presets';
+import { CODEC_TABLE } from '../../io/export-codecs';
+import { ANIMATED_PICTURE_CODECS, intraBitrate, resolveVideoPreset, type VideoAvailability } from './video-presets';
 
 const cur = { codec: 'avc', bitrate: 12, allKeys: false };
 const avail = (ffmpeg: boolean, ...enc: string[]): VideoAvailability => ({ ffmpeg, encoders: new Set(enc) });
@@ -56,5 +57,18 @@ describe('video "For" presets', () => {
     expect(intraBitrate(12, HD * 4, 40)).toBe(160);
     expect(intraBitrate(12, HD * 16, 40)).toBe(200);
     expect(intraBitrate(5, 320 * 240, 40)).toBe(8);
+  });
+});
+
+describe('"For" presets leave animated pictures alone', () => {
+  it('the list of animated codecs is the table\'s animated rows', () => {
+    expect([...ANIMATED_PICTURE_CODECS].sort()).toEqual(CODEC_TABLE.filter((r) => r.kind === 'animated').map((r) => r.value).sort());
+  });
+  it.each(['vj', 'editing', 'web'])('%s keeps GIF, APNG, WebP and AVIF as chosen', (preset) => {
+    for (const codec of ANIMATED_PICTURE_CODECS) {
+      const r = resolveVideoPreset(preset, { codec, bitrate: 12, allKeys: false }, { ffmpeg: true, encoders: new Set(['dxv', 'prores_ks']) });
+      expect(r.codec).toBe(codec);
+      expect(r.allKeys).toBe(false);
+    }
   });
 });
