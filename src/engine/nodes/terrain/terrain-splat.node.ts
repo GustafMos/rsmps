@@ -17,7 +17,7 @@ export default defineNode({
   description:
     'Makes the picture a game engine uses to paint the ground: red = grass, green = rock, blue = snow, alpha = sand or wet ground. The four always add up to one. Works with just a terrain wired in; wire masks to decide a layer yourself.',
   guide: {
-    does: 'Decides which ground layer goes where: grass on flat ground, rock on steep slopes, snow on the high ground, sand or wet ground low down and by water. The picture you save has one layer in each of red, green, blue and alpha.',
+    does: 'Decides which ground layer goes where: grass on flat ground, rock on steep slopes, snow high up, sand or wet ground low down. The saved picture has one layer in each of red, green, blue and alpha.',
     steps: [
       'Wire a terrain into Terrain. The viewer shows the four layers in clear colours: green = grass, grey = rock, white = snow, sand = sand or wet.',
       'Move Snow line up or down, and make Rock on slopes smaller to get more rock.',

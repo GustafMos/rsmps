@@ -452,11 +452,11 @@ export async function main(argv: string[]): Promise<number> {
 // Run when executed directly (tsx src/cli/main.ts or the bundled dist-cli/rsmps.mjs), not when imported by tests.
 const entry = process.argv[1] ?? '';
 if (/[\\/](main\.ts|rsmps\.mjs)$/.test(entry)) {
-  main(process.argv.slice(2)).then(
-    (code) => process.exit(code),
-    (err) => {
-      console.error(err);
-      process.exit(2);
-    },
-  );
+  // Exit only once stdout and stderr are flushed: when they are pipes (a script, a test, a CI job) a long listing such as
+  // `nodes --json` is written in pieces, and process.exit() right after it cuts the output off.
+  const exitAfterFlush = (code: number) => process.stdout.write('', () => process.stderr.write('', () => process.exit(code)));
+  main(process.argv.slice(2)).then(exitAfterFlush, (err) => {
+    console.error(err);
+    exitAfterFlush(2);
+  });
 }

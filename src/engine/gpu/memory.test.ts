@@ -13,8 +13,10 @@ describe('GPU memory regressions', () => {
     g.project = { ...g.project, width: 96, height: 96, fps: 25, duration: 12, loop: true };
     const R = t.registry;
     const ids: string[] = [];
+    // CRT Display stays at the picture size ('same'): by default it enlarges to about 1080 px, and Pixel Sort behind it then sorts
+    // 1080 lines of 2048 cells on every frame, which is minutes of work for a software GPU and says nothing about leaks.
     const chain = ['noise', 'blur', 'bloom', 'pixelate', 'dither', 'crt-display', 'pixel-sort'];
-    const params: Record<string, Record<string, unknown>> = { noise: { evolution: 3, scale: 30 }, blur: { radius: 5 }, dither: { algorithm: 'floyd-steinberg' } };
+    const params: Record<string, Record<string, unknown>> = { noise: { evolution: 3, scale: 30 }, blur: { radius: 5 }, dither: { algorithm: 'floyd-steinberg' }, 'crt-display': { outputScale: 'same' } };
     for (const type of chain) {
       const r = addNode(g, R, type, { x: 0, y: 0 }, params[type] ?? {});
       g = r.graph;

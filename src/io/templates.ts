@@ -860,7 +860,7 @@ export const TEMPLATES: Template[] = [
     id: 'picture-in-picture',
     title: 'Picture in picture',
     group: 'Video art',
-    description: 'Your screen or a window fills the picture and your webcam sits small in the bottom corner, like a streamer. Select Screen Capture and press Choose what to capture. Move or resize the webcam in the Transform node.',
+    description: 'Your screen or a window fills the picture with your webcam small in the corner, like a streamer. Select Screen Capture and press Choose what to capture. Move the webcam in the Transform node.',
     needs: 'screen',
     graph: build(
       'Picture in picture',

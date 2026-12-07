@@ -147,8 +147,9 @@ describe('app exporter: loops', () => {
     const p = await setup({ codec: 'png-mov' }, { loops: 2, audio: true });
     const m = readMov(await bytesOf((await p.run())[0]));
     expect(m.tracks[0].sizes).toHaveLength(6);
-    const seq = await setup({ kind: 'sequence', imageFormat: 'png' }, { loops: 2 });
-    expect((await seq.run()).filter((f) => f.name.endsWith('.png'))).toHaveLength(3);
+    // QOI is encoded by the app itself; a PNG sequence needs the browser's OffscreenCanvas, which this headless run has not
+    const seq = await setup({ kind: 'sequence', imageFormat: 'qoi' }, { loops: 2 });
+    expect((await seq.run()).filter((f) => f.name.endsWith('.qoi'))).toHaveLength(3);
   });
 });
 

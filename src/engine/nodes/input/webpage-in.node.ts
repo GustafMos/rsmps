@@ -41,7 +41,7 @@ export default defineNode({
         { value: '1920x1080', label: '1920 x 1080' },
         { value: 'custom', label: 'Custom' },
       ],
-      hint: 'How big the page is drawn, like the size of a browser window. Match project uses the picture size of your project.',
+      hint: 'How big the page is drawn, like the size of a browser tab. Match project uses the picture size of your project.',
     },
     frameRate: {
       type: 'enum',

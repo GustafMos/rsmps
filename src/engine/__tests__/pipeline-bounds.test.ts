@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { harness } from '../testing';
+import { budget } from '../test-budget';
 import type { ParamDef } from '../types';
 
 /**
@@ -10,6 +11,9 @@ import type { ParamDef } from '../types';
 const NUMERIC_BAKED_ALLOWED: Record<string, string> = {
   // node id -> why a number legitimately selects a different shader (empty: none)
 };
+
+/** Generators draw at the project size; a shader does not depend on it, and 1080p work for every node is hours on a software GPU. */
+const SMALL_PROJECT = { width: 48, height: 48 };
 
 describe('shader cache', () => {
   it('is bounded: distinct shaders beyond the cap evict the oldest and the process keeps working', { timeout: 60_000 }, async () => {
@@ -44,17 +48,20 @@ describe('shader cache', () => {
         else if (idef.type === 'mask') (inputs as Record<string, unknown>)[name] = t.maskFn(48, 48, (x) => x / 48);
       }
       // Several moments of the loop: a code path that only runs inside a time window compiles when it is first reached.
-      const run = async (params: Record<string, unknown>) => {
-        for (const seconds of [0, 0.7, 1.3, 2.1, 3.3]) {
+      // The untouched node is rendered at all of them; each moved number at one (every node has dozens of numbers, and a
+      // simulation replays from the start for each; five
+      // moments for each, at project size, made this audit outgrow its time on a software GPU).
+      const run = async (params: Record<string, unknown>, moments = [0.7]) => {
+        for (const seconds of moments) {
           try {
-            await t.run(def.id, params, inputs, { seconds });
+            await t.run(def.id, params, inputs, { seconds, project: SMALL_PROJECT });
             measured.add(def.id);
           } catch {
             /* nodes that need assets, cameras or devices fail here: nothing to measure */
           }
         }
       };
-      await run({});
+      await run({}, [0, 0.7, 1.3, 2.1, 3.3]);
       for (const [key, p] of Object.entries(def.params as Record<string, ParamDef>)) {
         if (p.type !== 'number') continue;
         const hi = 'softMax' in p && p.softMax !== undefined ? p.softMax : p.max;
@@ -80,5 +87,5 @@ describe('shader cache', () => {
     }
     expect(offenders).toEqual([]);
     expect(measured.size).toBeGreaterThan(60); // the audit really ran on a large share of the nodes
-  }, 600_000);
+  }, budget(600_000)); // CI is slower than a developer machine
 });

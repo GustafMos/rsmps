@@ -43,10 +43,8 @@ export default defineNode({
   guide: {
     does: 'Puts a cape on a 3D Character. The cape hangs from the shoulders, swings when the character moves and flutters in the wind. It is real cloth, so it cannot go through the body, the legs or the arms.',
     steps: [
-      'On a 3D Character, press Add a cape. It adds this node and wires the character in for you. (By hand: turn on the 3D Model output of the 3D Character and wire it into Character.)',
-      'The picture here already shows the character with its cape. Press play: the cape moves.',
-      'Wire any picture or video into Cape picture to print it on the cape. Without one the cape is a plain colour.',
-      'Length is how far down the back it hangs. Width is how wide it is (wider = it spreads out at the sides). Fabric changes how light and floppy it is.',
+      'On a 3D Character, press Add a cape. It adds this node and wires the character in for you. (By hand: turn on the 3D Model output of the 3D Character and wire it into Character.) The picture shows the character with its cape: press play and the cape moves.',
+      'Wire any picture or video into Cape picture to print it on the cape. Without one the cape is a plain colour. Length is how far down the back it hangs, Width how wide it is, Fabric how light and floppy.',
       'Wind and Wind direction make it flutter (0 = hanging still). Gusts make the wind swell and drop. On a phone set Quality to Phone.',
       'Press Put in a 3D Scene to draw the caped character together with other models.',
     ],

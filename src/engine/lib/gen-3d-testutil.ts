@@ -74,3 +74,28 @@ export function sheet(items: Img[], cols = items.length): Img {
   });
   return { data: out, width: w * cols, height: h * rows };
 }
+
+/**
+ * A coarse look of a render: the average of each cell of an n x n grid, every channel, as hex bytes. Golden renders are stored this way
+ * rather than as a hash, because a software or other GPU rounds a float differently and flips single pixels without changing the picture.
+ */
+export function fingerprint(px: Img, n = 8): string {
+  const out: number[] = [];
+  for (let cy = 0; cy < n; cy++)
+    for (let cx = 0; cx < n; cx++) {
+      const x0 = Math.floor((cx * px.width) / n), x1 = Math.floor(((cx + 1) * px.width) / n);
+      const y0 = Math.floor((cy * px.height) / n), y1 = Math.floor(((cy + 1) * px.height) / n);
+      const sum = [0, 0, 0, 0];
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) for (let c = 0; c < 4; c++) sum[c] += px.data[(y * px.width + x) * 4 + c];
+      for (let c = 0; c < 4; c++) out.push(Math.round(sum[c] / ((x1 - x0) * (y1 - y0))));
+    }
+  return out.map((v) => v.toString(16).padStart(2, '0')).join('');
+}
+
+/** Largest per-channel difference between a render's fingerprint and a stored one (0 to 255). */
+export function fingerprintDiff(px: Img, golden: string): number {
+  const mine = fingerprint(px, Math.sqrt(golden.length / 8));
+  let worst = 0;
+  for (let i = 0; i < golden.length; i += 2) worst = Math.max(worst, Math.abs(parseInt(mine.slice(i, i + 2), 16) - parseInt(golden.slice(i, i + 2), 16)));
+  return worst;
+}

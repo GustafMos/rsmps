@@ -50,9 +50,18 @@ it('toon: the light falls into a few flat bands (more bands = more levels)', T, 
   const disc = t.fromFn(128, 128, (x, y) => [255, 255, 255, Math.hypot(x - 63.5, y - 63.5) < 56 ? 255 : 0]);
   const levels = async (bands: number) => {
     const { px } = await lit(disc, { model: 'toon', toonBands: bands, outline: 0, specular: 0 }, { profile: 'pillow', bevelWidth: 40, depth: 1.5 });
-    const set = new Set<number>();
-    for (let y = 8; y < 120; y++) for (let x = 8; x < 120; x++) if (px.data[(y * 128 + x) * 4 + 3] === 255) set.add(Math.round(lum(px, x, y) / 4));
-    return set.size;
+    const count = new Map<number, number>();
+    let total = 0;
+    for (let y = 8; y < 120; y++)
+      for (let x = 8; x < 120; x++)
+        if (px.data[(y * 128 + x) * 4 + 3] === 255) {
+          const k = Math.round(lum(px, x, y) / 4);
+          count.set(k, (count.get(k) ?? 0) + 1);
+          total++;
+        }
+    // The soft seam between two bands is a pixel or two wide, and how wide depends on the GPU's derivatives (a software renderer gives wider
+    // seams), so count only the flat bands: levels that fill at least 1% of the shape. Seam levels each hold far fewer pixels.
+    return [...count.values()].filter((n) => n >= total * 0.01).length;
   };
   const three = await levels(3);
   const six = await levels(6);

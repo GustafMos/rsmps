@@ -133,8 +133,9 @@ describe('a frame of a take is evaluated at the project time it was seen at', ()
     await exporter.renderFrame(job, run, 150);
     expect(asked).toEqual([{ seconds: 1.2, graph: first }, { seconds: 2, graph: second }]);
     expect(asked[1].graph).toBe(second);
-    // an ordinary export is unchanged: frame / fps of the one graph
+    // an ordinary export is the frame / fps of the one graph, wrapped to one pass of the timeline (Loops repeat the
+    // timeline: frame 150 of a 100-frame project is 50 frames into the next pass, 2 s)
     await exporter.renderFrame(job, { req: { graph: first }, warnings: [] }, 150);
-    expect(asked[2]).toEqual({ seconds: 6, graph: first });
+    expect(asked[2]).toEqual({ seconds: 2, graph: first });
   });
 });

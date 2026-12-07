@@ -10,7 +10,7 @@ export default defineNode({
   category: 'generate',
   description: 'Makes the surface of a 3D shape bumpy, like rock or a lumpy potato. Wire the Solid of a 3D Object or 3D Boolean into it.',
   keywords: ['3d', 'bumpy', 'noise', 'displace', 'rough', 'rock', 'lumpy', 'solid', 'modifier'],
-  guide: shapeToolGuide('Roughens the surface of a 3D shape with bumps.', ['Raise Amount to make the bumps taller.', 'Change Bump size: small numbers give big slow bumps, large numbers give fine ones.', 'Set Animate to make the bumps move. It loops exactly.']),
+  guide: shapeToolGuide('Roughens the surface of a 3D shape with bumps.', ['Raise Amount to make the bumps taller. Change Bump size: small numbers give big slow bumps, large numbers give fine ones.', 'Set Animate to make the bumps move. It loops exactly.']),
   inputs: SHAPE_TOOL_INPUTS,
   outputs: SHAPE_TOOL_OUTPUTS,
   optionalOutputs: ['image'],

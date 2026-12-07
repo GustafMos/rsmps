@@ -34,12 +34,9 @@ export default defineNode({
   guide: {
     does: 'Shows a 3D cat or dog that walks on the spot, or copies the moves of a real animal in a video, your camera or a picture.',
     steps: [
-      'Add this node: a ginger cat starts walking on the spot straight away.',
-      'Pick Cat or Dog in "Animal", and change its "Color".',
-      'To copy a real animal, wire an Animal Pose into "Animal pose". Give that Animal Pose a video, camera or picture of a cat or dog, and the 3D animal copies it.',
-      'It copies the pose as the camera sees it, like a puppet: which way it looks, how its body leans, its legs and its head. A picture is flat, so how far things are from the camera is guessed. It works best when you see the animal from the side.',
-      'If a leg or the head is hard to see, that part rests in a neutral pose instead of guessing.',
-      'With several animals in the picture, "Which animal" picks the one to copy.',
+      'Add this node: a ginger cat starts walking on the spot straight away. Pick Cat or Dog in "Animal", and change its "Color".',
+      'To copy a real animal, wire an Animal Pose into "Animal pose" and give that Animal Pose a video, camera or picture of a cat or dog. It copies the pose as the camera sees it, like a puppet. A picture is flat, so depth is guessed; it works best seen from the side.',
+      'If a leg or the head is hard to see, that part rests in a neutral pose instead of guessing. With several animals in the picture, "Which animal" picks the one to copy.',
       '3D Model: the real posed animal as one 3D Model wire. Press Put in a 3D Scene to draw it together with other models.',
     ],
     seeAlso: ['animal-pose', 'character-3d', 'object-3d', 'camera'],

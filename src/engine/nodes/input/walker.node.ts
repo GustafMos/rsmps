@@ -30,8 +30,7 @@ export default defineNode({
     steps: [
       'Wire a Controller\'s Steer into Turn and Gas into Walk. For jumping and running, turn on Advanced outputs on the Controller and wire Button A into Jump and Button B into Run.',
       'Wire Hills or Mountains into a Place the land node, then wire that node into both Terrain 3D and this node. The person walks on exactly what Terrain 3D draws, also after you add terrain edits in front of Place the land. (A plain terrain wired straight in works too, but then Land width and height below must be typed by hand.)',
-      'Wire this node\'s Motion into a 3D Character\'s Motion socket.',
-      'To follow the person with a Camera, turn on Advanced outputs, then wire Position into the Camera\'s Look-at and Chase angle into its Angle around.',
+      'Wire this node\'s Motion into a 3D Character\'s Motion socket. To follow the person with a Camera, turn on Advanced outputs, then wire Position into the Camera\'s Look-at and Chase angle into its Angle around.',
       'Open the Game page and press Play. Up or W walks, left and right turn, Shift runs, Space jumps.',
     ],
     seeAlso: ['game-controller', 'character-3d', 'terrain-place', 'terrain-3d', 'camera'],

@@ -22,7 +22,9 @@ describe('path-3d', () => {
 
   it('every shape makes a path; spiral climbs by Height, wave is open, square is closed, lift and tilt move it', async () => {
     const t = await harness();
-    const get = async (params: Record<string, unknown>) => (await t.run('path-3d', params, {})).path as unknown as PathValue;
+    // only the path is looked at, so the preview it also draws is kept small: at the default project size each of the nine runs
+    // draws a full size picture, which is seconds on a software GPU
+    const get = async (params: Record<string, unknown>) => (await t.run('path-3d', params, {}, { project: { width: 64, height: 64 } })).path as unknown as PathValue;
     const spiral = await get({ shape: 'spiral', size: 2, height: 3, turns: 2 });
     expect(spiral.closed).toBe(false);
     expect(spiral.pts[0][1]).toBeCloseTo(0);

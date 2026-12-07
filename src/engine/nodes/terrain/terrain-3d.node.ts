@@ -27,8 +27,7 @@ export default defineNode({
     steps: [
       'Wire a terrain into Terrain. You see the whole landscape at once. For a game, wire the terrain through Place the land first, and wire that same node into the Walker.',
       'Pick a Look: Natural, Desert, Snowy, Volcanic, or Clay for a plain grey model. Height makes the mountains taller or flatter.',
-      'Turn, Tilt and Zoom walk around the land. Wire a Camera instead to look from your own viewpoint.',
-      'For lakes, wire a Water Surface into Water. To paint the land yourself, wire a top-down picture into Colors from above.',
+      'Turn, Tilt and Zoom walk around the land. Wire a Camera instead to look from your own viewpoint. For lakes, wire a Water Surface into Water. To paint the land yourself, wire a top-down picture into Colors from above.',
       'To stand trees or rocks on the land, wire the 3D Model output of Scatter on Terrain (or any 3D Model) into 3D Models. They are hidden behind hills and lit by the same sun.',
     ],
     seeAlso: ['terrain-place', 'scatter-terrain', 'water-surface', 'camera', 'object-3d', 'material'],

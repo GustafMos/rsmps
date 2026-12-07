@@ -30,7 +30,9 @@ it('a ring-shaped alpha gives a visible hole; the body is opaque', { timeout: 12
   }
 });
 
-it('walls take the colour of the edge pixel; darkened and one-colour variants', { timeout: 120_000 }, async () => {
+// Five wall variants = five different shaders to build. A software GPU (CI) builds each in seconds when idle and far slower when other test
+// files share the machine, so this one gets more time than the 120 s of the others; the assertions are unchanged.
+it('walls take the colour of the edge pixel; darkened and one-colour variants', { timeout: 300_000 }, async () => {
   const t = await H();
   const img = t.fromFn(8, 8, (x) => (x < 4 ? [0, 0, 255, 255] : [0, 255, 0, 255]));
   const side = { ...front, rotY: 90, depth: 0.5, silhouette: 'blocky' };

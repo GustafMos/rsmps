@@ -15,10 +15,9 @@ export default defineNode({
     does: 'Lets ice build up on the high ground, flow downhill and carve the valleys it flows through. You get the carved land, and a picture of where the ice lay.',
     steps: [
       'Wire a terrain (Mountains is a good start) into Terrain. The viewer shows the land with the ice in blue.',
-      'Move Ice line down for more ice, up for ice only near the peaks.',
-      'Grinding sets how deep the ice digs: more gives wider, flatter valley floors.',
+      'Move Ice line down for more ice, up for ice only near the peaks. Grinding sets how deep the ice digs: more gives wider, flatter valley floors.',
       'Wire Terrain into Terrain 3D to see the carved land. The ice is gone from it: wire Ice (a mask, white where the ice lay) into a colour node to paint it white-blue, or tick Keep the ice under Advanced to leave the ice on the land.',
-      SEAMLESS_STEP,
+      'Putting two lands side by side (Move X 0 and 1)? Tick Seamless edges under Advanced so the result carries across the edge without a seam. Very big lands (Ultra, Huge) always do this.',
     ],
     needs: [{ input: 'terrain', hint: 'The land to carve, e.g. from Mountains.' }],
     seeAlso: ['terrain-mountains', 'terrain-snow', 'terrain-erosion', 'terrain-3d'],

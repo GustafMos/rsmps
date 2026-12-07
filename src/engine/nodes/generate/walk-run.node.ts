@@ -35,8 +35,7 @@ export default defineNode({
   guide: {
     does: 'Makes a 3D Character stand, walk, run, jump and fall by itself, by looking at how fast the thing it follows is moving.',
     steps: [
-      'Wire a Motion into "Motion", for example from a Walker. Without it the character just stands.',
-      'Wire this node\'s "Body pose" into a 3D Character\'s "Body pose".',
+      'Wire a Motion into "Motion", for example from a Walker (without it the character just stands), and wire this node\'s "Body pose" into a 3D Character\'s "Body pose".',
       'Still: it stands. About "Walk speed": it walks. About "Run speed": it runs. In between it blends, and the feet follow the speed.',
       'When the Motion says the character left the ground, it jumps, stays in the air pose and then lands. Above "Run speed" the run turns into a sprint.',
       'Feet slide when your Walker moves faster or slower than "Walk speed" and "Run speed". Set them to the speeds your Walker really has.',

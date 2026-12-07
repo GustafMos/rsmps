@@ -25,11 +25,10 @@ export default defineNode({
   description:
     'Saves the land as files for other programs: a clean 16-bit height map, a 3D model, a colour picture and a splat map, in one .zip. Can cut the land into tiles that join exactly. Pick what you use it for, then press Save files in the inspector.',
   guide: {
-    does: 'Turns the land into files for Blender, Unreal, Unity, Godot or any other program: a 16-bit height map (PNG, RAW or EXR), a 3D model (.glb or .obj), the colour picture and the splat map. The viewer shows the land from above with the tile lines drawn on it.',
+    does: 'Turns the land into files for Blender, Unreal, Unity, Godot or other programs: a 16-bit height map, a 3D model (.glb or .obj), the colour picture and the splat map.',
     steps: [
-      'Wire a terrain into Terrain. The viewer shows the land from above, and the node says what it will save.',
-      'Under For, pick the program you are saving for. It sets the sizes and the numbers in the readme.',
-      'Pick Size and the Height map file. Add a 3D model if you want one. Tiles cuts a big land into pieces that join exactly.',
+      'Wire a terrain into Terrain. The viewer shows the land from above, with the tile lines drawn on it, and the node says what it will save.',
+      'Under For, pick the program you are saving for: it sets the sizes and the numbers in the readme. Pick Size and the Height map file (PNG, RAW or EXR). Add a 3D model if you want one. Tiles cuts a big land into pieces that join exactly.',
       'Open the inspector and press Save files. You get one .zip with the files and a readme.txt that tells you the numbers to type into the other program (the real height and width).',
       'Optional: wire a picture into Colors (for example from Land Colors) and a Splat Map into Splat map. They are saved too, and the colours are put on the 3D model.',
     ],

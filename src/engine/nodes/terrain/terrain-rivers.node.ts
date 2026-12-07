@@ -12,8 +12,7 @@ export default defineNode({
     does: 'Finds the paths water would take down your land and carves a river bed along them. Streams join and get wider and deeper downstream.',
     steps: [
       'Wire a terrain (Mountains is a good start) into Terrain, and Rivers’ Terrain into Terrain 3D.',
-      'Amount of rivers: low gives a few big rivers, high gives many small streams. Width and Depth shape the river bed.',
-      'Meander makes the rivers wind more on flat ground. Seed gives a different winding.',
+      'Amount of rivers: low gives a few big rivers, high gives many small streams. Width and Depth shape the river bed. Meander makes the rivers wind more on flat ground. Seed gives a different winding.',
       'To colour the water, wire River mask into the River input of Land Colors (or any picture effect’s Mask). Wet mask is the wider, softer strip of river banks.',
       'Terrain 3D’s Water input is one flat water level (Water Surface), so it floods low ground rather than filling the river beds. Use the River mask for river colour.',
     ],
