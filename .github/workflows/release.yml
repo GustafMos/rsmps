@@ -181,3 +181,33 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.meta.outputs.version }}
         run: gh release upload "v${VERSION}" artifacts/* --clobber
+
+  # Speed report (docs/SPEED.md): the heaviest golden projects are drawn headless and a per-node timing table is attached to the release as
+  # speed-report.md. It runs after the installers are up, never blocks them (a failed report leaves the run green), and takes about a minute.
+  # The runner has no graphics card: Mesa's software Vulkan draws, so the numbers are only relative (which steps are heavy), not what a real
+  # computer does.
+  speed-report:
+    name: Speed report
+    needs: publish
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libvulkan1
+      - run: npm ci
+      - name: Speed report (GPU through software Vulkan)
+        env:
+          SPEED_NOTE: 'Drawn on a CI runner with no graphics card (Mesa software Vulkan), so these numbers are relative: they show which steps are heavy, not how fast a real computer is.'
+        run: npm run speed -- speed-report.md
+      - name: Attach it to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "v$(node -p "require('./package.json').version")" speed-report.md --clobber

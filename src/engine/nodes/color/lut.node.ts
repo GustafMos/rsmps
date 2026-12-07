@@ -17,6 +17,19 @@ export default defineNode({
   title: 'LUT',
   category: 'color',
   description: 'Applies a .cube lookup table (1D or 3D, up to 65 points) with tetrahedral or trilinear interpolation, an intensity mix, and input / output color spaces for log LUTs.',
+  guide: {
+    does: 'Applies a .cube lookup table (1D or 3D, up to 65 points) with tetrahedral or trilinear interpolation, an intensity mix, and input / output color spaces for log LUTs.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Choose your file in LUT file. Change Interpolation, Intensity and Input space in the panel until it looks right. Intensity: Blend between the picture and the LUT result.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['color-adjust', 'color-space', 'color-wheels'],
+  },
   keywords: ['grade', 'lut', 'cube', '.cube', '3d lut', '1d lut', 'look', 'lookup table', 'film emulation', 'log to rec709', 'technical lut', 'creative lut', 'tetrahedral', 'trilinear'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

@@ -17,14 +17,17 @@ import {
   type MediaEdit,
 } from '../../engine/lib/media-edit';
 import { Icon } from '../components/Icon';
+import type { MenuItem } from '../components/Menu';
+import { menuProps } from '../menus/menuRegistry';
 import { NumberField } from '../components/NumberField';
 import { useApp, useEd } from '../store/context';
 import { ClipHandles, ClipWave } from './ClipParts';
 import { dragWindow, usePanelFrame } from './panel';
 import './timeline.css';
 
-const TRACK_H = 40;
+const TRACK_H_PHONE = 56;
 const HEAD_W = 120;
+const HEAD_W_PHONE = 64;
 
 interface Lane {
   kind: 'video' | 'audio';
@@ -46,6 +49,10 @@ export function MediaEditor({ nodeId, onClose }: { nodeId: string; onClose: () =
   const [sel, setSel] = useState<string | null>(null);
   const [pop, setPop] = useState<string | null>(null);
   const head = useRef<HTMLDivElement>(null);
+  const heads = useRef<HTMLDivElement>(null);
+  const coarse = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
+  const TRACK_H = coarse ? TRACK_H_PHONE : 40;
+  const headW = typeof window !== 'undefined' && window.innerWidth < 600 ? HEAD_W_PHONE : HEAD_W;
   const root = useRef<HTMLDivElement>(null);
   const edit = normalizeEdit(node?.params.edit);
   const editRef = useRef(edit);
@@ -88,6 +95,22 @@ export function MediaEditor({ nodeId, onClose }: { nodeId: string; onClose: () =
     write(removeClip(editRef.current, sel));
     setSel(null);
     setPop(null);
+  };
+
+  /** The right-click / long-press menu of one clip. */
+  const clipMenu = (c: EditClip): MenuItem[] => {
+    const at = playhead();
+    const inside = at > c.start && at < clipEnd(c);
+    const why = 'Move the play head over this clip first';
+    return [
+      { label: 'Split at the play head', shortcut: 'S', disabled: !inside, reason: why, onClick: () => { const r = splitAt(editRef.current, c.id, at); if (r.right.length) write(r.edit); } },
+      { label: 'Cut off the start up to the play head', disabled: !inside, reason: why, onClick: () => write(trimStart(editRef.current, c.id, at)) },
+      { label: 'Cut off the end after the play head', disabled: !inside, reason: why, onClick: () => write(trimEnd(editRef.current, c.id, at)) },
+      { sep: true },
+      { label: c.kind === 'video' ? 'Opacity and fades…' : 'Volume and fades…', onClick: () => { setSel(c.id); setPop(c.id); } },
+      { sep: true },
+      { label: 'Delete', icon: 'trash', shortcut: 'Del', onClick: () => { write(removeClip(editRef.current, c.id)); setSel(null); setPop(null); } },
+    ];
   };
 
   useEffect(() => {
@@ -181,7 +204,7 @@ export function MediaEditor({ nodeId, onClose }: { nodeId: string; onClose: () =
         <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={onClose} aria-label="Close"><Icon name="close" /></button>
       </div>
       {!collapsed && <div className="rs-tl__body">
-        <div className="rs-tl__heads" style={{ width: HEAD_W }}>
+        <div ref={heads} className="rs-tl__heads" style={{ width: headW }}>
           <div className="rs-tl__corner" />
           {lanes.map((l, i) => (
             <div key={`${l.kind}${l.track}`} className={`rs-tl__thead${i === nV ? ' rs-tl__lane--split' : ''}`} style={{ height: TRACK_H }}>
@@ -193,7 +216,7 @@ export function MediaEditor({ nodeId, onClose }: { nodeId: string; onClose: () =
             </div>
           ))}
         </div>
-        <div className="rs-tl__scroll">
+        <div className="rs-tl__scroll" onScroll={(e) => { if (heads.current) heads.current.scrollTop = e.currentTarget.scrollTop; }}>
           <div className="rs-tl__canvas" style={{ width: total * pps }}>
             <div
               className="rs-tl__ruler"
@@ -219,6 +242,7 @@ export function MediaEditor({ nodeId, onClose }: { nodeId: string; onClose: () =
                     style={{ left: c.start * pps, width: Math.max(4, c.duration * pps) }}
                     onPointerDown={(e) => dragClip(e, c, 'move')}
                     onDoubleClick={() => setPop(c.id)}
+                    {...menuProps(() => { setSel(c.id); return clipMenu(c); })}
                     title={`${c.name ?? (c.kind === 'video' ? 'Clip' : 'Sound')} · ${formatTime(c.start)} to ${formatTime(clipEnd(c))} · drag to move (Alt: no snap) · edges trim · S splits at the playhead · Del · double-click: opacity, fades`}
                   >
                     {c.kind === 'audio' && c.asset && <ClipWave clip={{ length: c.duration, offset: c.in, loop: false, srcLength: c.duration, asset: c.asset }} pps={pps} />}

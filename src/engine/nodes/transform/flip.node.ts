@@ -5,6 +5,18 @@ export default defineNode({
   title: 'Flip & Rotate 90°',
   category: 'transform',
   description: 'Mirror the image horizontally or vertically, or turn it by 90, 180 or 270 degrees. Lossless.',
+  guide: {
+    does: 'Mirror the image horizontally or vertically, or turn it by 90, 180 or 270 degrees. Lossless.',
+    steps: [
+      'Wire a picture into Image.',
+      'Change Turn, Flip horizontally and Flip vertically in the panel until it looks right.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['fractal-mirror', 'kaleido-regions', 'kaleidoscope'],
+  },
   keywords: ['mirror', 'flip', 'rotate', 'turn', 'orientation'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

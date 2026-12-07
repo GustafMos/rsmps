@@ -5,6 +5,18 @@ export default defineNode({
   title: 'Mask Levels',
   category: 'mask',
   description: 'Adjusts the contrast of a mask (black/white point, gamma) or turns it into a hard/soft threshold.',
+  guide: {
+    does: 'Adjusts the contrast of a mask (black/white point, gamma) or turns it into a hard/soft threshold.',
+    steps: [
+      'Wire a mask into Mask.',
+      'Change Mode, Black point and White point in the panel until it does what you want.',
+      'Use the Mask output: wire it into the Mask socket of an effect to limit where it works.',
+    ],
+    needs: [
+      { input: 'mask', hint: 'Wire a mask here.' },
+    ],
+    seeAlso: ['gradient-mask', 'key-luma', 'mask-feather'],
+  },
   keywords: ['contrast', 'threshold', 'curve', 'clip', 'gamma', 'binarize'],
   inputs: { mask: { type: 'mask', required: true, label: 'Mask' } },
   outputs: { mask: { type: 'mask', label: 'Mask' } },

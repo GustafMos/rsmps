@@ -8,6 +8,18 @@ export default defineNode({
   category: 'transform',
   description:
     'Renders everything before it at a lower resolution, then enlarges the result back to the full frame: the grainy, soft look of the low-resolution playback preview, kept in the export. Everything upstream gets cheaper (about scale squared) and a 4K project stays 4K.',
+  guide: {
+    does: 'Renders everything before it at a lower resolution, then enlarges the result back to the full frame: the grainy, soft look of the low-resolution playback preview, kept in the export.',
+    steps: [
+      'Wire a picture into Image.',
+      'Change Render at, Enlarge with and Match preview in the panel until it looks right.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['resize', 'transform'],
+  },
   keywords: ['proxy', 'preview look', 'low res', 'low resolution', 'downsample', 'resolution', 'lo-fi', 'quarter res', 'render at', 'upscale', 'keep the look', 'draft'],
   inputs: { image: { type: 'image', required: true, lazy: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

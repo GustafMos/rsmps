@@ -5,6 +5,19 @@ export default defineNode({
   title: 'Levels',
   category: 'color',
   description: 'Sets the black point, white point and midtones, and limits the output range.',
+  guide: {
+    does: 'Sets the black point, white point and midtones, and limits the output range.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Input black, Input white and Midtones in the panel until it looks right. Midtones: Above 1 brightens the midtones.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['color-adjust', 'color-wheels', 'curves'],
+  },
   keywords: ['contrast', 'histogram', 'black point', 'white point', 'gamma', 'curves'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

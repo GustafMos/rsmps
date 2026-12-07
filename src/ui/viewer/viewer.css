@@ -295,3 +295,20 @@
 .rs-speed__ms--hot { color: var(--danger); font-weight: 600; }
 .rs-speed__switch { display: flex; align-items: center; gap: var(--s-2); min-height: 40px; cursor: pointer; }
 .rs-speed__switch input { width: 20px; height: 20px; }
+
+/* Move / turn / size handles for 2D pictures (Handles2D.tsx) */
+.rs-b2d__body { fill: transparent; stroke: none; pointer-events: all; cursor: move; touch-action: none; }
+.rs-b2d__body.is-wired { cursor: not-allowed; }
+.rs-b2d__edge { stroke-width: 2; }
+.rs-b2d .is-wired .rs-giz__knob, .rs-b2d .is-wired.rs-giz__knob { fill: #9a9a9a; }
+.rs-b2d .rs-giz__line.is-wired { stroke: #9a9a9a; }
+.rs-b2d__corner { cursor: nwse-resize; }
+.rs-b2d__corner.is-wired, .rs-b2d__turn.is-wired, .rs-b2d__pivot.is-wired { cursor: not-allowed; opacity: 0.6; }
+.rs-b2d__turn { cursor: grab; }
+.rs-b2d.is-busy .rs-b2d__body { cursor: grabbing; }
+.rs-b2d__chips { position: absolute; z-index: 5; left: var(--s-2); top: var(--s-2); display: flex; gap: var(--s-2); pointer-events: none; max-width: calc(100% - 2 * var(--s-2)); }
+.rs-b2d__chips > * { pointer-events: auto; }
+.rs-b2d__tip { white-space: nowrap; width: max-content; pointer-events: none; font-size: var(--fs-xs); color: var(--text-dim); }
+.rs-b2d__note { white-space: nowrap; width: max-content; color: var(--yellow); }
+.rs-b2d__movethis { position: relative; z-index: 5; min-height: 32px; padding: 0 var(--s-3); }
+@media (pointer: coarse) { .rs-b2d__movethis { min-height: var(--touch, 44px); } }

@@ -13,6 +13,19 @@ export default defineNode({
   category: 'stylize',
   description:
     'Makes a flat picture look like a real surface: chrome, plastic, glass, clay, toon, hologram... The picture\'s shape (its transparency) is the object; it gets a bevel, a normal map or a height picture, and real lighting from a Material node, with a light you can aim, move or animate. A black logo on transparent becomes a chrome logo; a pixel sprite gets crisp lit edges. Wire a Background to refract footage through the shape. Outputs the normal map and height it used.',
+  guide: {
+    does: 'Makes a flat picture look like a real surface: chrome, plastic, glass, clay, toon, hologram...',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a material into Material and a picture into Height (optional).',
+      'Change Surface shape, Bevel width and Depth in the panel until it looks right. Bevel width: Also the relief height of the Brightness shape and of a Height picture.',
+      'Its outputs are Image, Normal map and Height: wire the ones you need into the nodes that use them.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['light-leak'],
+  },
   keywords: ['material', 'metal', 'chrome', 'gold', 'plastic', 'glass', 'clay', 'emboss', 'bevel', 'relief', 'lit', 'lighting', 'shiny', 'toon', 'matcap', 'light', '2d material', '3d logo', 'sprite lighting', 'refraction', 'shadow', 'normal map'],
   inputs: {
     image: { type: 'image', required: true, label: 'Image' },

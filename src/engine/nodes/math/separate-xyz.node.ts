@@ -5,6 +5,17 @@ export default defineNode({
   title: 'Separate XYZ',
   category: 'math',
   description: 'Split a vector wire into its three numbers.',
+  guide: {
+    does: 'Split a vector wire into its three numbers.',
+    steps: [
+      'Wire three numbers into Vector.',
+      'Its outputs are X, Y and Z: wire the ones you need into the nodes that use them.',
+    ],
+    needs: [
+      { input: 'vector', hint: 'Wire three numbers here.' },
+    ],
+    seeAlso: ['separate-color', 'combine-xyz', 'vector'],
+  },
   keywords: ['vector', 'xyz', 'split', 'unbundle', 'break', 'extract', 'unpack', 'component'],
   inputs: { vector: { type: 'vector', required: true, label: 'Vector' } },
   outputs: {

@@ -11,6 +11,15 @@ export default defineNode({
   title: 'Audio File',
   category: 'audio-source',
   description: 'Plays a sound file, or the sound of a video, in time with the playhead.',
+  guide: {
+    does: 'Plays a sound file, or the sound of a video, in time with the playhead.',
+    steps: [
+      'Add it. It needs no wires: it makes a sound by itself.',
+      'Choose your file in Sound file. Change Volume, Repeat the file and Skip into file in the panel until it sounds right. Skip into file: Start playing this far into the file when the playhead is at zero.',
+      'Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.',
+    ],
+    seeAlso: ['audio-timeline'],
+  },
   keywords: ['music', 'wav', 'mp3', 'sample', 'track', 'video sound', 'soundtrack'],
   inputs: {},
   outputs: { audio: { type: 'audio', label: 'Audio' } },

@@ -1,0 +1,46 @@
+# Three numbers wire
+
+_Wire type_
+
+Three numbers (x, y, z), such as a position or a direction in 3D.
+
+## What it carries
+
+Three numbers (x, y, z), such as a position or a direction in 3D.
+
+## The rule
+
+A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
+
+## Nodes that make three numbers (16)
+
+- [Follow Path](../nodes/follow-path.md)
+- [Arena Walker](../nodes/arena-walker.md)
+- [Physics](../nodes/physics.md)
+- [Drive](../nodes/drive.md)
+- [Controller](../nodes/game-controller.md)
+- [Phone Link](../nodes/phone-link.md)
+- [Platformer](../nodes/platformer.md)
+- [Walker](../nodes/walker.md)
+- [Combine XYZ](../nodes/combine-xyz.md)
+- [Delay Number](../nodes/delay-value.md)
+- [Motion Path](../nodes/keyframes-xy.md)
+- [Smooth / Interpolate](../nodes/smooth.md)
+- [Vector Math](../nodes/vector-math.md)
+- [Vector](../nodes/vector.md)
+- [Marker Camera](../nodes/marker-camera.md)
+- [Region Info](../nodes/region-info.md)
+
+## Nodes that take three numbers (11)
+
+- [Draw Arena](../nodes/arena-view.md)
+- [Auto Attack](../nodes/auto-attack.md)
+- [Gem Drops](../nodes/gem-drops.md)
+- [Horde](../nodes/horde.md)
+- [Block World](../nodes/block-world.md)
+- [Draw Blocks](../nodes/blocks-view.md)
+- [Physics](../nodes/physics.md)
+- [Delay Number](../nodes/delay-value.md)
+- [Separate XYZ](../nodes/separate-xyz.md)
+- [Smooth / Interpolate](../nodes/smooth.md)
+- [Vector Math](../nodes/vector-math.md)

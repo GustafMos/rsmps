@@ -3,7 +3,7 @@ import type { NodeGpu, PaletteValue, TimeInfo } from '../types';
 /** Upload a palette as an Nx1 lookup texture (sRGB floats). Read in WGSL with textureLoad(pal, vec2i(i, 0), 0). */
 export function paletteTexture(gpu: NodeGpu, colors: PaletteValue['colors']): { texture: GPUTexture } {
   const data = new Float32Array(colors.length * 4);
-  colors.forEach((c, i) => data.set([c[0], c[1], c[2], 1], i * 4));
+  colors.forEach((c, i) => data.set([c[0], c[1], c[2], (c as ArrayLike<number>)[3] ?? 1], i * 4));
   return gpu.dataTexture(data, colors.length, 1);
 }
 

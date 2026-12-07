@@ -119,6 +119,19 @@ export default defineNode({
   category: 'pixel',
   description:
     'The usual pixel-art clean-up after scaling a picture down: hard alpha (no half-transparent edge pixels), stray single pixels removed, one-pixel holes filled, the colors of leftover edge pixels taken from their solid neighbors, and optionally the corner pixels of one-pixel-wide lines trimmed. Works on the art grid.',
+  guide: {
+    does: 'The usual pixel-art clean-up after scaling a picture down: hard alpha (no half-transparent edge pixels), stray single pixels removed, one-pixel holes filled, the colors of leftover.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Hard alpha, Alpha cutoff and Fix edge colors in the panel until it looks right. Hard alpha: Every pixel becomes fully opaque or fully transparent at the cutoff below.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['pixel-outline', 'palette-swap', 'pixel-upscale'],
+  },
   keywords: ['cleanup', 'clean up', 'orphan', 'stray', 'hole', 'fringe', 'alpha threshold', 'hard alpha', 'jaggies', 'pixel perfect', 'sprite', 'downscale'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

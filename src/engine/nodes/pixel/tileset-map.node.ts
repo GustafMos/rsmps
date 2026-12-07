@@ -8,6 +8,19 @@ export default defineNode({
   category: 'pixel',
   description:
     'Paints a terrain picture from a mask: white = terrain. The mask is cut into square map cells; for each terrain cell the eight neighbors give a bitmask, the bitmask picks a tile of the tileset (as made by Autotile: 47 blob or 16 edge layout) and that tile is drawn. A blobby mask becomes a properly edged terrain.',
+  guide: {
+    does: 'Paints a terrain picture from a mask: white = terrain.',
+    steps: [
+      'Wire a picture into Terrain and a picture into Tileset.',
+      'Change Tileset, Mask cell and Tile size in the panel until it looks right. Tileset: The layout of the wired tileset: the one Autotile writes.',
+      'Its outputs are Image, Cells X and Cells Y: wire the ones you need into the nodes that use them.',
+    ],
+    needs: [
+      { input: 'terrain', hint: 'Wire a picture here.' },
+      { input: 'tileset', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['autotile', 'sprite-shadow'],
+  },
   keywords: ['autotile', 'tilemap', 'terrain', 'bitmask', 'paint', 'map', 'tileset', 'blob', 'wang', 'level', 'mask'],
   inputs: { terrain: { type: 'image', required: true, label: 'Terrain' }, tileset: { type: 'image', required: true, label: 'Tileset' } },
   outputs: { image: { type: 'image', label: 'Image' }, cellsX: { type: 'number', label: 'Cells X' }, cellsY: { type: 'number', label: 'Cells Y' } },

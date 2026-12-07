@@ -8,6 +8,19 @@ export default defineNode({
   category: 'color',
   description:
     'Converts the picture\'s values between color spaces: sRGB, linear light, gamma 2.2 / 2.4, Display P3, Rec.2020 and the log curves Cineon, S-Log3, LogC3, V-Log, ACEScct, DaVinci Intermediate and Samsung Log. Use it to feed a log LUT or to grade in linear.',
+  guide: {
+    does: 'Converts the picture\'s values between color spaces: sRGB, linear light, gamma 2.2 / 2.4, Display P3, Rec.2020 and the log curves Cineon, S-Log3, LogC3, V-Log, ACEScct, DaVinci.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change From, To and Mix in the panel until it looks right.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['color-adjust', 'color-wheels', 'exposure'],
+  },
   keywords: ['grade', 'color space', 'color space', 'colorspace', 'transform', 'convert', 'linear', 'gamma', 'p3', 'display p3', 'rec2020', 'rec 2020', 'rec709', 'rec.709', 'log', 'cineon', 's-log3', 'slog3', 'logc', 'logc3', 'v-log', 'vlog', 'acescct', 'davinci intermediate', 'samsung log', 'samsung', 'galaxy log', 'oetf', 'eotf', 'gamut'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

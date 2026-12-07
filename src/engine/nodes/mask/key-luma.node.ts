@@ -14,6 +14,18 @@ export default defineNode({
   title: 'Key Luma',
   category: 'mask',
   description: 'Selects pixels whose brightness (or another channel) lies between a low and a high value, with soft edges.',
+  guide: {
+    does: 'Selects pixels whose brightness (or another channel) lies between a low and a high value, with soft edges.',
+    steps: [
+      'Wire a picture into Image.',
+      'Change Channel, Low and High in the panel until it does what you want.',
+      'Use the Mask output: wire it into the Mask socket of an effect to limit where it works.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['hsl-qualifier', 'key-color', 'mask-levels'],
+  },
   keywords: ['luminance', 'brightness', 'highlights', 'shadows', 'threshold', 'range'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { mask: { type: 'mask', label: 'Mask' } },

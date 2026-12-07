@@ -16,6 +16,19 @@ export default defineNode({
   category: 'time',
   description:
     'Repeating datamosh: a held frame is dragged along the motion of the playing clip, so shapes smear, bloom and melt like a video that lost its key frames. A fresh key frame every few frames snaps it back, so it keeps repeating on its own. Needs moving footage; a still picture comes back unchanged. To mosh just one chosen span of the loop use Datamosh Span.',
+  guide: {
+    does: 'Repeating datamosh: a held frame is dragged along the motion of the playing clip, so shapes smear, bloom and melt like a video that lost its key frames.',
+    steps: [
+      'Wire a picture into Moving clip.',
+      'You can also wire a picture into Held frame (optional).',
+      'Change Key frame every, Held frame number and Bleed in the panel until it looks right. Bleed: 0 = the held frame stays frozen, 1 = follows the motion exactly, 2+ = exaggerated.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['echo', 'feedback', 'time-displace'],
+  },
   keywords: ['datamosh', 'glitch', 'pixel bleed', 'motion vectors', 'smear', 'melt', 'i-frame', 'p-frame', 'compression', 'macroblock', 'bloom'],
   usesPrevious: true,
   inputs: {

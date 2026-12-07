@@ -5,6 +5,18 @@ export default defineNode({
   title: 'Resize',
   category: 'transform',
   description: 'Change the image resolution by percent, to a given height / width / long side, or to an exact size.',
+  guide: {
+    does: 'Change the image resolution by percent, to a given height / width / long side, or to an exact size.',
+    steps: [
+      'Wire a picture into Image.',
+      'Change Resize by, Scale and Width in the panel until it looks right.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['render-scale', 'transform'],
+  },
   keywords: ['scale', 'resolution', 'downscale', 'upscale', 'size', 'dimensions'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

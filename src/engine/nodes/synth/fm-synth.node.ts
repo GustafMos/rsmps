@@ -52,6 +52,15 @@ export default defineNode({
   title: 'FM Synth',
   category: 'synth',
   description: 'Frequency-modulation synthesiser: bells, electric pianos, bass, brass and glassy pads from four sine operators.',
+  guide: {
+    does: 'Frequency-modulation synthesiser: bells, electric pianos, bass, brass and glassy pads from four sine operators.',
+    steps: [
+      'It already works on its own. To feed it, wire notes into MIDI.',
+      'Change Sound, Algorithm and Op 4 feedback in the panel until it sounds right.',
+      'Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.',
+    ],
+    seeAlso: ['synth', 'bass', 'midi-device'],
+  },
   keywords: ['dx7', 'fm', 'operator', 'electric piano', 'bell', 'brass', 'glass', 'pad', 'bass', 'yamaha'],
   inputs: { midi: { type: 'midi', label: 'MIDI' } },
   outputs: { audio: { type: 'audio', label: 'Audio' } },

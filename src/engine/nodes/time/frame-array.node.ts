@@ -106,6 +106,18 @@ export default defineNode({
   title: 'Frame Array',
   category: 'time',
   description: 'Shows many frames of a clip at once as panes standing in 3D space, so time becomes a direction you can look along: a stack, a row, a ring, a spiral staircase, a block or a corridor of frames, with a camera that swings or orbits around it.',
+  guide: {
+    does: 'Shows many frames of a clip at once as panes standing in 3D space, so time becomes a direction you can look along: a stack, a row, a ring, a spiral staircase, a block or a corridor of.',
+    steps: [
+      'Wire a picture into Image.',
+      'Change Layout, Panes and Spacing in the panel until it looks right. Layout: Stack: one behind the other, time runs into the screen. Grid 3D: a block of panes. Tunnel: the four walls of a corridor.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['echo', 'feedback', 'frame-blend'],
+  },
   keywords: ['4d', 'time', 'frames', '3d', 'stack', 'deck', 'cards', 'filmstrip', 'contact sheet', 'space-time', 'spacetime', 'volume', 'video cube', 'helix', 'tunnel', 'carousel', 'orbit', 'camera', 'panes', 'slices', 'timeline'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

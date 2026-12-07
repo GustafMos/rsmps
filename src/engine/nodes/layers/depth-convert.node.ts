@@ -13,6 +13,18 @@ export default defineNode({
   category: 'composite',
   description:
     'Converts a depth picture between conventions: the Depth output of the 3D nodes (distance in scene units) and a depth map (white = near), which Depth Slice, Lens Blur, Image to 3D and Picture to Splats read.',
+  guide: {
+    does: 'Converts a depth picture between conventions: the Depth output of the 3D nodes (distance in scene units) and a depth map (white = near), which Depth Slice, Lens Blur, Image to 3D and.',
+    steps: [
+      'Wire a picture into Depth.',
+      'Change Convert, Near distance and Far distance in the panel until it looks right. Near distance: Scene units that map to white. Use the same two numbers as Picture to Splats.',
+      'Its outputs are Depth and Mask (near = white): wire the ones you need into the nodes that use them.',
+    ],
+    needs: [
+      { input: 'depth', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['depth-estimate', 'depth-ai', 'depth-slice'],
+  },
   keywords: ['depth', 'z depth', 'depth map', 'convert', 'scene depth', 'distance', 'invert depth', 'near far'],
   inputs: { depth: { type: 'image', required: true, label: 'Depth' } },
   outputs: { depth: { type: 'image', label: 'Depth' }, mask: { type: 'mask', label: 'Mask (near = white)' } },

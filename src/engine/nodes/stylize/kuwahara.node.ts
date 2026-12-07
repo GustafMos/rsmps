@@ -48,6 +48,19 @@ export default defineNode({
   title: 'Oil Paint (Kuwahara)',
   category: 'stylize',
   description: 'Painterly smoothing that flattens detail into brush-like patches while keeping edges sharp.',
+  guide: {
+    does: 'Painterly smoothing that flattens detail into brush-like patches while keeping edges sharp.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Brush size and Mix in the panel until it looks right.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['watercolor'],
+  },
   keywords: ['painterly', 'oil', 'paint', 'brush', 'smooth', 'artistic', 'cartoon'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

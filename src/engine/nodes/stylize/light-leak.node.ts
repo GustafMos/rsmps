@@ -40,6 +40,19 @@ export default defineNode({
   title: 'Light Leak',
   category: 'stylize',
   description: 'Warm glows that creep in from the edges, like light reaching the film through a leaky camera back or at the end of a roll. They wander, swell and fade, and repeat with the loop.',
+  guide: {
+    does: 'Warm glows that creep in from the edges, like light reaching the film through a leaky camera back or at the end of a roll. They wander, swell and fade, and repeat with the loop.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Look, Strength and Brightness in the panel until it looks right. Look: Custom shows every control.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['film-gauge', 'gate-weave', 'grain'],
+  },
   keywords: ['film', 'leak', 'light leak', 'burn', 'film burn', 'flash', 'flare', 'glow', 'vintage', 'lomo', 'analog', 'end of roll', 'fog', 'film look', 'super 8', 'overlay'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

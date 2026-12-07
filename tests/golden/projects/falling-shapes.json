@@ -1,0 +1,1148 @@
+{
+ "schema": "rsmps/graph",
+ "version": 2,
+ "name": "Falling shapes",
+ "project": {
+  "width": 960,
+  "height": 720,
+  "fps": 24,
+  "duration": 4,
+  "loop": true,
+  "lengthMode": "relative",
+  "referenceSide": 1080
+ },
+ "nodes": [
+  {
+   "id": "scene",
+   "type": "group",
+   "x": 0,
+   "y": 0,
+   "params": {
+    "kind": "group",
+    "title": "Falling shapes",
+    "color": "sdf",
+    "sdfScene": true,
+    "nodes": [
+     {
+      "id": "phys",
+      "type": "physics",
+      "x": 40,
+      "y": 20,
+      "params": {
+       "bodies": [
+        {
+         "shape": "sphere",
+         "size": [
+          0.5,
+          1,
+          1
+         ],
+         "pos": [
+          -1.1,
+          1.4,
+          0.1
+         ],
+         "bounce": 0.6
+        },
+        {
+         "shape": "box",
+         "size": [
+          0.9,
+          0.9,
+          0.9
+         ],
+         "pos": [
+          0.1,
+          2.2,
+          0
+         ],
+         "rot": [
+          15,
+          25,
+          10
+         ],
+         "bounce": 0.3
+        },
+        {
+         "shape": "capsule",
+         "size": [
+          0.3,
+          0.8,
+          1
+         ],
+         "pos": [
+          1.2,
+          3,
+          0.2
+         ],
+         "rot": [
+          0,
+          0,
+          70
+         ],
+         "bounce": 0.4
+        },
+        {
+         "shape": "cylinder",
+         "size": [
+          0.45,
+          0.7,
+          1
+         ],
+         "pos": [
+          -0.4,
+          3.8,
+          -0.1
+         ],
+         "rot": [
+          20,
+          0,
+          15
+         ],
+         "bounce": 0.3
+        },
+        {
+         "shape": "sphere",
+         "size": [
+          0.38,
+          1,
+          1
+         ],
+         "pos": [
+          0.5,
+          4.5,
+          0.1
+         ],
+         "bounce": 0.75
+        }
+       ],
+       "floor": true,
+       "floorHeight": -1,
+       "floorBounce": 0.3,
+       "walls": true,
+       "roomWidth": 8,
+       "roomDepth": 8,
+       "drag": 0.5
+      },
+      "label": "Physics"
+     },
+     {
+      "id": "shape1",
+      "type": "sdf-shape",
+      "x": 360,
+      "y": 20,
+      "params": {
+       "shape": "sphere",
+       "radius": 0.5,
+       "color": [
+        0.95,
+        0.45,
+        0.3,
+        1
+       ],
+       "posX": -1.1,
+       "posY": 1.4,
+       "posZ": 0.1,
+       "rotX": 0,
+       "rotY": 0,
+       "rotZ": 0
+      }
+     },
+     {
+      "id": "shape2",
+      "type": "sdf-shape",
+      "x": 360,
+      "y": 170,
+      "params": {
+       "shape": "box",
+       "sizeX": 0.9,
+       "sizeY": 0.9,
+       "sizeZ": 0.9,
+       "color": [
+        0.35,
+        0.65,
+        0.95,
+        1
+       ],
+       "posX": 0.1,
+       "posY": 2.2,
+       "posZ": 0,
+       "rotX": 15,
+       "rotY": 25,
+       "rotZ": 10
+      }
+     },
+     {
+      "id": "shape3",
+      "type": "sdf-shape",
+      "x": 360,
+      "y": 320,
+      "params": {
+       "shape": "capsule",
+       "radius": 0.3,
+       "sizeY": 0.8,
+       "color": [
+        0.5,
+        0.85,
+        0.5,
+        1
+       ],
+       "posX": 1.2,
+       "posY": 3,
+       "posZ": 0.2,
+       "rotX": 0,
+       "rotY": 0,
+       "rotZ": 70
+      }
+     },
+     {
+      "id": "shape4",
+      "type": "sdf-shape",
+      "x": 360,
+      "y": 470,
+      "params": {
+       "shape": "cylinder",
+       "radius": 0.45,
+       "sizeY": 0.7,
+       "color": [
+        0.95,
+        0.8,
+        0.3,
+        1
+       ],
+       "posX": -0.4,
+       "posY": 3.8,
+       "posZ": -0.1,
+       "rotX": 20,
+       "rotY": 0,
+       "rotZ": 15
+      }
+     },
+     {
+      "id": "shape5",
+      "type": "sdf-shape",
+      "x": 360,
+      "y": 620,
+      "params": {
+       "shape": "sphere",
+       "radius": 0.38,
+       "color": [
+        0.8,
+        0.5,
+        0.9,
+        1
+       ],
+       "posX": 0.5,
+       "posY": 4.5,
+       "posZ": 0.1,
+       "rotX": 0,
+       "rotY": 0,
+       "rotZ": 0
+      }
+     },
+     {
+      "id": "floor",
+      "type": "sdf-shape",
+      "x": 360,
+      "y": 770,
+      "params": {
+       "shape": "box",
+       "sizeX": 9,
+       "sizeY": 0.4,
+       "sizeZ": 9,
+       "posY": -1.2,
+       "color": [
+        0.55,
+        0.57,
+        0.62,
+        1
+       ]
+      },
+      "label": "Floor"
+     },
+     {
+      "id": "comb",
+      "type": "sdf-combine",
+      "x": 680,
+      "y": 40,
+      "params": {}
+     },
+     {
+      "id": "render",
+      "type": "sdf-render",
+      "x": 960,
+      "y": 40,
+      "params": {}
+     }
+    ],
+    "edges": [
+     {
+      "id": "e1",
+      "from": {
+       "node": "phys",
+       "port": "motion1"
+      },
+      "to": {
+       "node": "shape1",
+       "port": "xform@motion"
+      }
+     },
+     {
+      "id": "e2",
+      "from": {
+       "node": "shape1",
+       "port": "sdf"
+      },
+      "to": {
+       "node": "comb",
+       "port": "items"
+      }
+     },
+     {
+      "id": "e3",
+      "from": {
+       "node": "phys",
+       "port": "motion2"
+      },
+      "to": {
+       "node": "shape2",
+       "port": "xform@motion"
+      }
+     },
+     {
+      "id": "e4",
+      "from": {
+       "node": "shape2",
+       "port": "sdf"
+      },
+      "to": {
+       "node": "comb",
+       "port": "items"
+      }
+     },
+     {
+      "id": "e5",
+      "from": {
+       "node": "phys",
+       "port": "motion3"
+      },
+      "to": {
+       "node": "shape3",
+       "port": "xform@motion"
+      }
+     },
+     {
+      "id": "e6",
+      "from": {
+       "node": "shape3",
+       "port": "sdf"
+      },
+      "to": {
+       "node": "comb",
+       "port": "items"
+      }
+     },
+     {
+      "id": "e7",
+      "from": {
+       "node": "phys",
+       "port": "motion4"
+      },
+      "to": {
+       "node": "shape4",
+       "port": "xform@motion"
+      }
+     },
+     {
+      "id": "e8",
+      "from": {
+       "node": "shape4",
+       "port": "sdf"
+      },
+      "to": {
+       "node": "comb",
+       "port": "items"
+      }
+     },
+     {
+      "id": "e9",
+      "from": {
+       "node": "phys",
+       "port": "motion5"
+      },
+      "to": {
+       "node": "shape5",
+       "port": "xform@motion"
+      }
+     },
+     {
+      "id": "e10",
+      "from": {
+       "node": "shape5",
+       "port": "sdf"
+      },
+      "to": {
+       "node": "comb",
+       "port": "items"
+      }
+     },
+     {
+      "id": "e11",
+      "from": {
+       "node": "floor",
+       "port": "sdf"
+      },
+      "to": {
+       "node": "comb",
+       "port": "items"
+      }
+     },
+     {
+      "id": "e12",
+      "from": {
+       "node": "comb",
+       "port": "sdf"
+      },
+      "to": {
+       "node": "render",
+       "port": "scene"
+      }
+     },
+     {
+      "id": "e13",
+      "from": {
+       "node": "@in",
+       "port": "camera"
+      },
+      "to": {
+       "node": "render",
+       "port": "camera"
+      }
+     },
+     {
+      "id": "e14",
+      "from": {
+       "node": "@in",
+       "port": "material"
+      },
+      "to": {
+       "node": "render",
+       "port": "material"
+      }
+     },
+     {
+      "id": "e15",
+      "from": {
+       "node": "@in",
+       "port": "size"
+      },
+      "to": {
+       "node": "render",
+       "port": "size"
+      }
+     },
+     {
+      "id": "e16",
+      "from": {
+       "node": "render",
+       "port": "image"
+      },
+      "to": {
+       "node": "@out",
+       "port": "image"
+      }
+     },
+     {
+      "id": "e17",
+      "from": {
+       "node": "render",
+       "port": "depth"
+      },
+      "to": {
+       "node": "@out",
+       "port": "depth"
+      }
+     },
+     {
+      "id": "e18",
+      "from": {
+       "node": "render",
+       "port": "sdf"
+      },
+      "to": {
+       "node": "@out",
+       "port": "sdf"
+      }
+     }
+    ],
+    "inputs": [
+     {
+      "id": "camera",
+      "name": "Camera",
+      "type": "camera"
+     },
+     {
+      "id": "material",
+      "name": "Material",
+      "type": "material"
+     },
+     {
+      "id": "size",
+      "name": "Size from",
+      "type": "image"
+     }
+    ],
+    "outputs": [
+     {
+      "id": "image",
+      "name": "Image",
+      "type": "image"
+     },
+     {
+      "id": "depth",
+      "name": "Depth",
+      "type": "image"
+     },
+     {
+      "id": "sdf",
+      "name": "Scene",
+      "type": "sdf"
+     }
+    ],
+    "exposed": [
+     {
+      "id": "posX",
+      "label": "Move X",
+      "node": "render",
+      "param": "posX",
+      "def": {
+       "type": "number",
+       "default": 0,
+       "min": -20,
+       "max": 20,
+       "step": 0.01,
+       "scrubSpan": 8,
+       "label": "Move X",
+       "hint": "Scene units (the object is about 2 wide). Wire a number here to move it."
+      }
+     },
+     {
+      "id": "posY",
+      "label": "Move Y",
+      "node": "render",
+      "param": "posY",
+      "def": {
+       "type": "number",
+       "default": 0,
+       "min": -20,
+       "max": 20,
+       "step": 0.01,
+       "scrubSpan": 8,
+       "label": "Move Y",
+       "hint": "Up is positive."
+      }
+     },
+     {
+      "id": "posZ",
+      "label": "Move Z",
+      "node": "render",
+      "param": "posZ",
+      "def": {
+       "type": "number",
+       "default": 0,
+       "min": -20,
+       "max": 20,
+       "step": 0.01,
+       "scrubSpan": 8,
+       "label": "Move Z",
+       "hint": "Away from the camera is positive."
+      }
+     },
+     {
+      "id": "objectScale",
+      "label": "Object scale",
+      "node": "render",
+      "param": "objectScale",
+      "def": {
+       "type": "number",
+       "default": 1,
+       "min": 0.01,
+       "max": 20,
+       "step": 0.01,
+       "scrubSpan": 4,
+       "label": "Object scale"
+      }
+     },
+     {
+      "id": "x",
+      "label": "Frame X",
+      "node": "render",
+      "param": "x",
+      "def": {
+       "type": "number",
+       "default": 0.5,
+       "min": -0.5,
+       "max": 1.5,
+       "step": 0.005,
+       "unit": "norm",
+       "label": "Frame X",
+       "advanced": true,
+       "hint": "Ignored when a Camera is wired in."
+      }
+     },
+     {
+      "id": "y",
+      "label": "Frame Y",
+      "node": "render",
+      "param": "y",
+      "def": {
+       "type": "number",
+       "default": 0.5,
+       "min": -0.5,
+       "max": 1.5,
+       "step": 0.005,
+       "unit": "norm",
+       "label": "Frame Y",
+       "hint": "Position in the frame (built-in camera only).",
+       "advanced": true
+      }
+     },
+     {
+      "id": "scale",
+      "label": "Frame size",
+      "node": "render",
+      "param": "scale",
+      "def": {
+       "type": "number",
+       "default": 0.6,
+       "min": 0.02,
+       "max": 3,
+       "step": 0.005,
+       "unit": "norm",
+       "label": "Frame size",
+       "advanced": true,
+       "hint": "Fraction of the frame’s shorter side. Ignored when a Camera is wired in."
+      }
+     },
+     {
+      "id": "cameraType",
+      "label": "Built-in camera",
+      "node": "render",
+      "param": "cameraType",
+      "def": {
+       "type": "enum",
+       "default": "perspective",
+       "label": "Built-in camera",
+       "advanced": true,
+       "options": [
+        {
+         "value": "perspective",
+         "label": "Perspective"
+        },
+        {
+         "value": "orthographic",
+         "label": "Orthographic"
+        }
+       ]
+      }
+     },
+     {
+      "id": "fov",
+      "label": "Perspective",
+      "node": "render",
+      "param": "fov",
+      "def": {
+       "type": "number",
+       "default": 30,
+       "min": 5,
+       "max": 90,
+       "step": 1,
+       "unit": "deg",
+       "label": "Perspective",
+       "advanced": true,
+       "hint": "Higher = camera closer, stronger perspective."
+      }
+     },
+     {
+      "id": "rotX",
+      "label": "Rotate X",
+      "node": "render",
+      "param": "rotX",
+      "def": {
+       "type": "number",
+       "default": 0,
+       "min": -360,
+       "max": 360,
+       "step": 1,
+       "scrubSpan": 360,
+       "unit": "deg",
+       "label": "Rotate X",
+       "hint": "Turns the whole scene. Tilt."
+      }
+     },
+     {
+      "id": "rotY",
+      "label": "Rotate Y",
+      "node": "render",
+      "param": "rotY",
+      "def": {
+       "type": "number",
+       "default": 0,
+       "min": -360,
+       "max": 360,
+       "step": 1,
+       "scrubSpan": 360,
+       "unit": "deg",
+       "label": "Rotate Y",
+       "hint": "Turns the whole scene. Turn."
+      }
+     },
+     {
+      "id": "rotZ",
+      "label": "Rotate Z",
+      "node": "render",
+      "param": "rotZ",
+      "def": {
+       "type": "number",
+       "default": 0,
+       "min": -360,
+       "max": 360,
+       "step": 1,
+       "scrubSpan": 360,
+       "unit": "deg",
+       "label": "Rotate Z",
+       "hint": "Roll."
+      }
+     },
+     {
+      "id": "spinX",
+      "label": "Spin X",
+      "node": "render",
+      "param": "spinX",
+      "def": {
+       "advanced": true,
+       "type": "number",
+       "default": 0,
+       "min": -16,
+       "max": 16,
+       "step": 1,
+       "integer": true,
+       "unit": "cycles",
+       "label": "Spin X",
+       "hint": "Whole turns per loop, so it loops exactly."
+      }
+     },
+     {
+      "id": "spinY",
+      "label": "Spin Y",
+      "node": "render",
+      "param": "spinY",
+      "def": {
+       "type": "number",
+       "default": 0,
+       "min": -16,
+       "max": 16,
+       "step": 1,
+       "integer": true,
+       "unit": "cycles",
+       "label": "Spin Y",
+       "hint": "Whole turns per loop, so it loops exactly."
+      }
+     },
+     {
+      "id": "spinZ",
+      "label": "Spin Z",
+      "node": "render",
+      "param": "spinZ",
+      "def": {
+       "advanced": true,
+       "type": "number",
+       "default": 0,
+       "min": -16,
+       "max": 16,
+       "step": 1,
+       "integer": true,
+       "unit": "cycles",
+       "label": "Spin Z",
+       "hint": "Whole turns per loop, so it loops exactly."
+      }
+     },
+     {
+      "id": "spinAround",
+      "label": "Spin around",
+      "node": "render",
+      "param": "spinAround",
+      "def": {
+       "type": "enum",
+       "default": "own",
+       "absent": "scene",
+       "options": [
+        {
+         "value": "own",
+         "label": "The object's own axes"
+        },
+        {
+         "value": "scene",
+         "label": "The scene's axes"
+        }
+       ],
+       "label": "Spin around",
+       "advanced": true,
+       "hint": "Own axes: the object spins about itself however it is tilted, like a tilted record turning on its spindle. Scene's axes: it spins about the upright and level directions of the scene, so a tilted object wobbles round."
+      }
+     },
+     {
+      "id": "lightAzimuth",
+      "label": "Light azimuth",
+      "node": "render",
+      "param": "lightAzimuth",
+      "def": {
+       "type": "number",
+       "default": -35,
+       "min": -180,
+       "max": 180,
+       "step": 1,
+       "unit": "deg",
+       "label": "Light azimuth",
+       "hint": "Left to right.",
+       "advanced": true
+      }
+     },
+     {
+      "id": "lightElevation",
+      "label": "Light height",
+      "node": "render",
+      "param": "lightElevation",
+      "def": {
+       "type": "number",
+       "default": 40,
+       "min": -90,
+       "max": 90,
+       "step": 1,
+       "unit": "deg",
+       "label": "Light height",
+       "advanced": true
+      }
+     },
+     {
+      "id": "ambient",
+      "label": "Ambient light",
+      "node": "render",
+      "param": "ambient",
+      "def": {
+       "type": "number",
+       "default": 0.35,
+       "min": 0,
+       "max": 1,
+       "step": 0.01,
+       "label": "Ambient light",
+       "advanced": true
+      }
+     },
+     {
+      "id": "specular",
+      "label": "Shininess",
+      "node": "render",
+      "param": "specular",
+      "def": {
+       "type": "number",
+       "default": 0.35,
+       "min": 0,
+       "max": 1,
+       "step": 0.01,
+       "label": "Shininess",
+       "advanced": true
+      }
+     },
+     {
+      "id": "gloss",
+      "label": "Highlight focus",
+      "node": "render",
+      "param": "gloss",
+      "def": {
+       "type": "number",
+       "default": 32,
+       "min": 2,
+       "max": 256,
+       "step": 1,
+       "label": "Highlight focus",
+       "advanced": true
+      }
+     },
+     {
+      "id": "cel",
+      "label": "Cel shading",
+      "node": "render",
+      "param": "cel",
+      "def": {
+       "type": "bool",
+       "default": false,
+       "label": "Cel shading",
+       "advanced": true,
+       "hint": "Posterises the light into a few flat bands. Great for pixel art."
+      }
+     },
+     {
+      "id": "celSteps",
+      "label": "Shading bands",
+      "node": "render",
+      "param": "celSteps",
+      "def": {
+       "type": "number",
+       "default": 3,
+       "min": 2,
+       "max": 8,
+       "step": 1,
+       "integer": true,
+       "label": "Shading bands",
+       "advanced": true
+      }
+     },
+     {
+      "id": "lightFromCamera",
+      "label": "Light from camera",
+      "node": "render",
+      "param": "lightFromCamera",
+      "def": {
+       "type": "bool",
+       "default": true,
+       "label": "Light from camera",
+       "advanced": true,
+       "hint": "When the wired camera knows the light of the room (the World AR Camera with \"Match the room's light\"), use it instead of the light below. No effect with other cameras."
+      }
+     },
+     {
+      "id": "groundShadow",
+      "label": "Ground shadow",
+      "node": "render",
+      "param": "groundShadow",
+      "def": {
+       "type": "bool",
+       "default": false,
+       "label": "Ground shadow",
+       "advanced": true,
+       "hint": "The object casts a shadow on an invisible floor under it. Over a photo or the AR camera it darkens the real floor."
+      }
+     },
+     {
+      "id": "groundStrength",
+      "label": "Shadow strength",
+      "node": "render",
+      "param": "groundStrength",
+      "def": {
+       "type": "number",
+       "default": 0.6,
+       "min": 0,
+       "max": 1,
+       "step": 0.01,
+       "label": "Shadow strength",
+       "advanced": true,
+       "hint": "0 = no shadow, 1 = fully black."
+      }
+     },
+     {
+      "id": "groundSoftness",
+      "label": "Shadow softness",
+      "node": "render",
+      "param": "groundSoftness",
+      "def": {
+       "type": "number",
+       "default": 0.35,
+       "min": 0,
+       "max": 1,
+       "step": 0.01,
+       "label": "Shadow softness",
+       "advanced": true,
+       "hint": "Sharp to very soft edge."
+      }
+     },
+     {
+      "id": "groundHeight",
+      "label": "Ground height",
+      "node": "render",
+      "param": "groundHeight",
+      "def": {
+       "type": "number",
+       "default": 0,
+       "min": -10,
+       "max": 10,
+       "step": 0.01,
+       "scrubSpan": 4,
+       "label": "Ground height",
+       "advanced": true,
+       "hint": "0 puts the floor at the lowest point of the object (in AR: on the surface you placed it on). Positive raises it, negative lowers it."
+      }
+     },
+     {
+      "id": "rim",
+      "label": "Rim light",
+      "node": "render",
+      "param": "rim",
+      "def": {
+       "type": "number",
+       "default": 0,
+       "min": 0,
+       "max": 1,
+       "step": 0.01,
+       "label": "Rim light",
+       "advanced": true,
+       "hint": "Light on the edges facing away from the viewer (a cheap matcap look)."
+      }
+     },
+     {
+      "id": "ao",
+      "label": "Ambient occlusion",
+      "node": "render",
+      "param": "ao",
+      "def": {
+       "type": "number",
+       "default": 0.5,
+       "min": 0,
+       "max": 1,
+       "step": 0.01,
+       "label": "Ambient occlusion",
+       "advanced": true,
+       "hint": "Darkens creases and contact areas (5 extra distance reads per pixel)."
+      }
+     },
+     {
+      "id": "shadows",
+      "label": "Soft shadows",
+      "node": "render",
+      "param": "shadows",
+      "def": {
+       "type": "bool",
+       "default": false,
+       "label": "Soft shadows",
+       "advanced": true,
+       "hint": "The object shadows itself. Costs about 20 extra steps per pixel."
+      }
+     },
+     {
+      "id": "quality",
+      "label": "Quality",
+      "node": "render",
+      "param": "quality",
+      "def": {
+       "type": "enum",
+       "default": "normal",
+       "label": "Quality",
+       "advanced": true,
+       "hint": "Draft marches at half resolution (about 4x faster). High traces 4 rays per pixel. During playback at a reduced proxy the frame is already smaller.",
+       "options": [
+        {
+         "value": "draft",
+         "label": "Draft"
+        },
+        {
+         "value": "normal",
+         "label": "Normal"
+        },
+        {
+         "value": "high",
+         "label": "High"
+        }
+       ]
+      }
+     },
+     {
+      "id": "antiAlias",
+      "label": "Anti-aliasing",
+      "node": "render",
+      "param": "antiAlias",
+      "def": {
+       "type": "enum",
+       "default": "edges",
+       "absent": "edges",
+       "label": "Anti-aliasing",
+       "advanced": true,
+       "hint": "Smooths jagged edges and shimmering surface detail. Edges only is cheap and always on. 2x and 4x shade several rays per pixel (slower). 4x when paused or export keeps playback fast and gives clean stills and files.",
+       "options": [
+        {
+         "value": "off",
+         "label": "Off"
+        },
+        {
+         "value": "edges",
+         "label": "Edges only"
+        },
+        {
+         "value": "x2",
+         "label": "2x supersampling"
+        },
+        {
+         "value": "x4",
+         "label": "4x supersampling"
+        },
+        {
+         "value": "best",
+         "label": "4x when paused or export"
+        }
+       ]
+      }
+     },
+     {
+      "id": "shape2dFrom",
+      "label": "Picture from",
+      "node": "render",
+      "param": "shape2dFrom",
+      "def": {
+       "type": "enum",
+       "default": "alpha",
+       "label": "Picture from",
+       "hint": "Used by Extruded picture shapes. Alpha for logos and cut-outs, brightness for masks.",
+       "options": [
+        {
+         "value": "alpha",
+         "label": "Alpha"
+        },
+        {
+         "value": "brightness",
+         "label": "Brightness"
+        }
+       ]
+      }
+     },
+     {
+      "id": "shape2dThreshold",
+      "label": "Picture threshold",
+      "node": "render",
+      "param": "shape2dThreshold",
+      "def": {
+       "type": "number",
+       "default": 0.5,
+       "min": 0,
+       "max": 1,
+       "step": 0.01,
+       "label": "Picture threshold"
+      }
+     }
+    ],
+    "rotX": -30,
+    "scale": 0.19,
+    "posY": -1.3,
+    "fov": 18
+   }
+  },
+  {
+   "id": "out",
+   "type": "image-out",
+   "x": 300,
+   "y": 0,
+   "params": {}
+  }
+ ],
+ "edges": [
+  {
+   "id": "e1",
+   "from": {
+    "node": "scene",
+    "port": "image"
+   },
+   "to": {
+    "node": "out",
+    "port": "image"
+   }
+  }
+ ]
+}

@@ -25,6 +25,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      # the node handbook, generated from the node definitions, lives beside the app at /handbook/ and is rebuilt on every deploy
+      - run: node scripts/gen-handbook.mjs --html dist/handbook --app-url ../
       - uses: actions/configure-pages@v5
         with:
           enablement: true

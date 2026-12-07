@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { paletteTexture } from '../../lib/fx-util';
+import { BLEND_THROUGH_MODES, BLEND_THROUGH_PARAM, STOP_PICTURE_MAX, stopPictureInputs, stopPlan, stopSummaryNote } from '../../lib/stop-pictures';
 
 type Rgb = [number, number, number];
 const hex = (h: string): Rgb => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255];
@@ -25,7 +26,7 @@ export default defineNode({
   category: 'color',
   description: 'Paints the picture in colors that repeat in bands, like a looping gradient map. Colors follow brightness (or hue and more) and can flow on their own: neon, rainbow and more looks.',
   keywords: ['colorama', 'color cycle', 'psychedelic', 'wrapped', 'neon', 'rainbow', 'palette cycle', 'gradient map', 'liquid'],
-  inputs: { image: { type: 'image', required: true, label: 'Image' } },
+  inputs: { image: { type: 'image', required: true, label: 'Image' }, ...stopPictureInputs('palette', (p) => p.look === 'custom') },
   outputs: { image: { type: 'image', label: 'Image' } },
   maskable: true,
   guide: {
@@ -33,8 +34,8 @@ export default defineNode({
     steps: [
       'Wire a picture or clip into Image.',
       'Pick Colors. They flow by themselves; set Moves per loop to 0 to hold still.',
-      'Bands = how many stripes, Mix = how much of the original shows through.',
-      'For soft, liquid bands put a Blur before this node.',
+      'Bands = how many stripes, Mix = how much of the original shows through. For soft, liquid bands put a Blur before this node.',
+      `With My colors, tap the small + on a color to use a picture there instead: wire it into the new Stop picture socket. The bands then cycle between your pictures (first ${STOP_PICTURE_MAX} colors only).`,
     ],
     needs: [{ input: 'image', hint: 'Wire the picture or clip you want to recolor.' }],
     seeAlso: ['gradient-map', 'blur', 'bloom'],
@@ -58,7 +59,8 @@ export default defineNode({
       type: 'palette',
       default: WRAPPED_NEON,
       label: 'My colors',
-      hint: 'The last color blends back into the first.',
+      hint: 'The last color blends back into the first. Each color has its own opacity (less opacity lets the original show through); the small + on a color makes it a picture.',
+      stopPictures: STOP_PICTURE_MAX,
       visibleIf: (p) => p.look === 'custom',
     },
     source: {
@@ -78,30 +80,35 @@ export default defineNode({
     shift: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Shift', hint: 'Slides the colours along. Animate or wire it to move them.' },
     speed: { type: 'number', default: 1, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Moves per loop', hint: 'Colours flow on their own; 0 = still. Whole numbers loop seamlessly.' },
     hard: { type: 'bool', default: true, label: 'Hard bands', hint: 'On = flat poster-like bands. Off = smooth blend.' },
+    blend: { ...BLEND_THROUGH_PARAM, visibleIf: (p) => p.hard === false },
     reverse: { type: 'bool', default: false, label: 'Reverse', group: 'Advanced' },
   },
-  summary: (p) => {
+  summary: (p, wired) => {
+    const note = p.look === 'custom' ? stopSummaryNote(p.palette, wired) : '';
     const name = p.look === 'custom' ? 'My colors' : (({ wrapped: 'Neon bands', rainbow: 'Rainbow', fire: 'Fire', ocean: 'Ocean', acid: 'Acid', mono: 'Black & white' }) as Record<string, string>)[p.look] ?? p.look;
-    return `${name} · ${p.bands} band${p.bands === 1 ? '' : 's'}${p.speed !== 0 ? ' · moving' : ''}`;
+    return `${name} · ${p.bands} band${p.bands === 1 ? '' : 's'}${p.speed !== 0 ? ' · moving' : ''}${note ? ` · ${note}` : ''}`;
   },
   render(ctx) {
     const p = ctx.params;
     const colors = p.look === 'custom' ? p.palette : (CYCLE_LOOKS[p.look] ?? WRAPPED_NEON);
     if (colors.length === 0) return { image: ctx.in.image };
     const motion = p.speed !== 0 ? ctx.time.phase * p.speed : 0; // only read the clock when moving
+    const plan = stopPlan(p.look === 'custom' ? colors : [], ctx.in);
     const image = ctx.gpu.pass({
       label: 'color-cycle',
       size: ctx.in.image,
-      textures: { src: ctx.in.image, pal: paletteTexture(ctx.gpu, colors) },
+      textures: { src: ctx.in.image, pal: paletteTexture(ctx.gpu, colors), ...plan.textures },
       uniforms: {
         n: colors.length,
+        palN: colors.length,
+        blendMode: Math.max(0, BLEND_THROUGH_MODES.indexOf(p.blend as (typeof BLEND_THROUGH_MODES)[number])),
         hard: p.hard,
         reverse: p.reverse,
         bands: p.bands,
         offset: p.shift + motion,
         source: Math.max(0, SOURCES.indexOf(p.source)),
       },
-      wgsl: /* wgsl */ `
+      wgsl: /* wgsl */ `${plan.wgsl}
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let s = unpremul(textureSampleLevel(src, smpNearest, uv, 0.0));
   var v: f32;
@@ -115,16 +122,17 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   if (u.reverse > 0.5) { v = 1.0 - v; }
   let t = fract(v * u.bands + u.offset);
   let n = i32(u.n + 0.5);
-  var c: vec3f;
+  var c: vec4f;
   if (u.hard > 0.5) {
-    c = textureLoad(pal, vec2i(min(i32(floor(t * u.n)), n - 1), 0), 0).rgb;
+    c = stopAt(min(i32(floor(t * u.n)), n - 1), uv);
   } else {
     let f = t * u.n;
     let i0 = min(i32(floor(f)), n - 1);
     let i1 = (i0 + 1) % n;
-    c = mix(textureLoad(pal, vec2i(i0, 0), 0).rgb, textureLoad(pal, vec2i(i1, 0), 0).rgb, f - f32(i0));
+    c = stopBlend(stopAt(i0, uv), stopAt(i1, uv), f - f32(i0), px);
   }
-  return premul(vec4f(clamp(c, vec3f(0.0), vec3f(1.0)), s.a));
+  // the stop's opacity says how much of the new color replaces the original
+  return premul(vec4f(mix(s.rgb, clamp(c.rgb, vec3f(0.0), vec3f(1.0)), c.a), s.a));
 }`,
     });
     return { image };

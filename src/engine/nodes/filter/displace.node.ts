@@ -5,6 +5,19 @@ export default defineNode({
   title: 'Noise Displace',
   category: 'filter',
   description: 'Warps the image with a flowing noise field: heat haze, water ripple, wobbly hand-drawn edges. Loops seamlessly when animated. To warp with a picture instead of noise (a displacement map, refraction through a bump map, footage motion), use Displace by Map.',
+  guide: {
+    does: 'Warps the image with a flowing noise field: heat haze, water ripple, wobbly hand-drawn edges. Loops seamlessly when animated.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Amount, Feature size and Detail in the panel until it looks right. Amount: Maximum shift in pixels.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['wave-warp', 'displace-map', 'liquid-warp'],
+  },
   keywords: ['warp', 'distort', 'wobble', 'heat', 'wave', 'ripple', 'turbulence', 'boil'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

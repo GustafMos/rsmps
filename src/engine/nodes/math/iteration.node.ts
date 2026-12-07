@@ -12,6 +12,14 @@ export default defineNode({
   title: 'Iteration',
   category: 'math',
   description: 'Inside a Repeat group: the number of the current pass (0, 1, 2...), the same as a fraction 0..1, and the pass count. Wire it into any parameter to change it from pass to pass.',
+  guide: {
+    does: 'Inside a Repeat group: the number of the current pass (0, 1, 2...), the same as a fraction 0..1, and the pass count. Wire it into any parameter to change it from pass to pass.',
+    steps: [
+      'Add it. It needs no wires: it makes a number by itself.',
+      'Its outputs are Index, Fraction and Count: wire the ones you need into the nodes that use them.',
+    ],
+    seeAlso: ['animate', 'item'],
+  },
   keywords: ['repeat', 'loop', 'pass', 'index', 'step', 'counter', 'for'],
   inputs: {},
   outputs: {

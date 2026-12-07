@@ -31,6 +31,15 @@ export default defineNode({
   category: 'time',
   description:
     'Weave two or more videos frame by frame: frame 1 from video 1, frame 2 from video 2, and so on (flicker film, A/B strobe). Either every source keeps running in step with the project, or every frame of every source is shown, which makes the result as long as all of them together. Wire order is the order of the sources. No sound: take it from one source or a Media Timeline.',
+  guide: {
+    does: 'Weave two or more videos frame by frame: frame 1 from video 1, frame 2 from video 2, and so on (flicker film, A/B strobe).',
+    steps: [
+      'It already works on its own. To feed it, wire a picture into Sources.',
+      'Change Mode, Timing and Set project length in the panel until it looks right.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    seeAlso: ['echo', 'frame-array', 'frame-blend'],
+  },
   keywords: ['interleave', 'alternate', 'flicker', 'weave', 'combine frames', 'strobe', 'flicker film', 'A/B', 'every other frame', 'frame by frame', 'shuffle', 'merge videos', 'sequence'],
   inputs: { sources: { type: 'image', multi: true, lazy: true, label: 'Sources' } },
   outputs: { image: { type: 'image', label: 'Image' } },

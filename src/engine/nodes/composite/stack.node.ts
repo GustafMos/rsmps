@@ -6,6 +6,15 @@ export default defineNode({
   title: 'Stack Layers',
   category: 'composite',
   description: 'Layer many images on top of each other. The list reads like a layer panel: the top row is drawn on top, the bottom row sits underneath and sets the output size. Each upper layer is fitted onto it.',
+  guide: {
+    does: 'Layer many images on top of each other. The list reads like a layer panel: the top row is drawn on top, the bottom row sits underneath and sets the output size.',
+    steps: [
+      'It already works on its own. To feed it, wire a picture into Layers.',
+      'Change Top size and Top opacity in the panel until it looks right.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    seeAlso: ['merge', 'depth-slice', 'parallax'],
+  },
   keywords: ['layers', 'overlay', 'over', 'composite', 'combine', 'sandwich'],
   inputs: { images: { type: 'image', multi: true, label: 'Layers', order: 'top-first', firstNote: 'sets size' } },
   outputs: { image: { type: 'image', label: 'Image' } },

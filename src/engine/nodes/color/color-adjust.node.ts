@@ -10,6 +10,19 @@ export default defineNode({
   category: 'color',
   description:
     'Quick tweaks in one node: exposure, contrast, brightness, saturation, gamma, hue, temperature and tint, applied to the stored (display) values. For grading that behaves like the tools of a grading app use White Balance, Saturation / Vibrance, Lift Gamma Gain, Curves, Exposure, Color Space and LUT.',
+  guide: {
+    does: 'Quick tweaks in one node: exposure, contrast, brightness, saturation, gamma, hue, temperature and tint, applied to the stored (display) values.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Exposure, Contrast and Brightness in the panel until it looks right.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['curves', 'white-balance', 'color-space'],
+  },
   keywords: ['grade', 'correct', 'brightness', 'contrast', 'saturation', 'hue', 'quick', 'white balance', 'lift gamma gain', 'curves', 'lut'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

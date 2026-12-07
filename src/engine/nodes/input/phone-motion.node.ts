@@ -125,6 +125,15 @@ export default defineNode({
   hidden: true,
   description:
     'Replaced by Phone Link for a phone linked by QR code (one code for picture and movement). This old node still works in saved projects, and is still the way to read the sensors of the phone or tablet the app runs on (Sensors from: This device).',
+  guide: {
+    does: 'Replaced by Phone Link for a phone linked by QR code (one code for picture and movement).',
+    steps: [
+      'Add it. It needs no wires: it makes a number by itself.',
+      'Change Session, Live tick and Sensors from in the panel until it does what you want.',
+      'Its outputs are Yaw, Pitch, Roll, Object rotate X, Object rotate Y, Object rotate Z, Rotation rate X (deg/s), Rotation rate Y (deg/s), Rotation rate Z (deg/s), Acceleration X (m/s²), Acceleration Y (m/s²), Acceleration Z (m/s²), Shake (0..1), Jolt (1 for a moment), Gravity X (-1..1), Gravity Y (-1..1), Tilt X (-1..1), Tilt Y (-1..1), Touch X (-1..1), Touch Y (-1..1), Touch count, Pinch (1 = none), Twist (deg), Pan X, Pan Y, Compass heading (deg), Position X (m), Position Y (m), Position Z (m), Tap (1 for a moment), Object rotate XYZ, Rotation rate XYZ, Acceleration XYZ and Position XYZ (m): wire the ones you need into the nodes that use them.',
+    ],
+    seeAlso: ['ar-camera', 'camera-in', 'phone-camera-rig'],
+  },
   keywords: ['gyro', 'gyroscope', 'accelerometer', 'tilt', 'sensor', 'orientation', 'motion control', 'wii', 'remote', 'phone', 'shake', 'touch', 'compass', 'imu', 'controller', 'joystick', 'gravity', 'device', 'this device', 'jolt'],
   inputs: {},
   outputs: { ...MOTION_OUTPUTS, ...MOTION_VECTOR_OUTPUTS },

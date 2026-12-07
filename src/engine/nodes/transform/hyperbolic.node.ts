@@ -29,6 +29,18 @@ export default defineNode({
   title: 'Hyperbolic Tiling',
   category: 'transform',
   description: 'Tiles a disc with copies of the picture that shrink toward the rim and never reach it, like Escher’s Circle Limit prints.',
+  guide: {
+    does: 'Tiles a disc with copies of the picture that shrink toward the rim and never reach it, like Escher’s Circle Limit prints.',
+    steps: [
+      'Wire a picture into Image.',
+      'Change Sides, Tiles per corner and Picture zoom in the panel until it looks right. Sides: Sides of every tile.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['fractal-mirror', 'kaleido-regions', 'kaleidoscope'],
+  },
   keywords: ['hyperbolic', 'poincare', 'escher', 'circle limit', 'tiling', 'tessellation', 'disc', 'disk', 'kaleidoscope', 'trippy', 'psychedelic', 'non-euclidean', 'geometry', 'visuals', 'vj'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

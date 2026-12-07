@@ -8,6 +8,19 @@ export default defineNode({
   category: 'filter',
   description:
     'Redraws the picture as a stack of lines, each pushed sideways off its straight path by the brightness (or an optional height image) beneath it: glowing scan-line portraits, ridge-line "terrain" plots, oscilloscope looks.',
+  guide: {
+    does: 'Redraws the picture as a stack of lines, each pushed sideways off its straight path by the brightness (or an optional height image) beneath it: glowing scan-line portraits, ridge-line.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a picture into Height and a mask into Mask (optional).',
+      'Change Line count, Line angle and Line thickness in the panel until it looks right. Line angle: 0 = horizontal lines, 90 = vertical.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['depth-scan', 'edge-detect', 'normal-map'],
+  },
   keywords: ['lines', 'ridgeline', 'unknown pleasures', 'scanline', 'oscilloscope', 'waveform', 'relief', 'displacement', 'contour', 'vector', 'joy division', 'raster', 'topographic'],
   inputs: {
     image: { type: 'image', required: true, label: 'Image' },

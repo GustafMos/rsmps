@@ -123,6 +123,15 @@ export default defineNode({
   title: 'Fractal',
   category: 'generate',
   description: 'Mandelbrot, Julia, Burning ship, Tricorn, Newton and Phoenix fractals with zoom, spin, breathing and colours that cycle with the loop. Wire a picture in and it is stamped along the fractal’s shapes.',
+  guide: {
+    does: 'Mandelbrot, Julia, Burning ship, Tricorn, Newton and Phoenix fractals with zoom, spin, breathing and colours that cycle with the loop.',
+    steps: [
+      'It already works on its own. To feed it, wire a picture into Picture.',
+      'Change Fractal, Move and Zoom in the panel until it looks right. Move: Where you look, from the usual view of this fractal.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    seeAlso: ['mandelbulb', 'reaction-diffusion', 'hypercube'],
+  },
   keywords: ['mandelbrot', 'julia', 'fractal', 'burning ship', 'tricorn', 'newton', 'phoenix', 'trippy', 'psychedelic', 'zoom', 'infinite', 'math', 'orbit trap', 'multibrot', 'visuals', 'vj'],
   inputs: { image: { type: 'image', label: 'Picture' }, size: { type: 'image', label: 'Size from' } },
   outputs: { image: { type: 'image', label: 'Image' } },

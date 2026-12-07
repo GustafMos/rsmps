@@ -7,6 +7,15 @@ export default defineNode({
   title: 'Smooth / Interpolate',
   category: 'math',
   description: 'Glide toward a number (or a vector, each of its three numbers on its own) instead of jumping to it, so stepped values (MIDI notes, loudness, sliders) do not make things teleport. Looks at the recent past of the number, so it needs no stored state.',
+  guide: {
+    does: 'Glide toward a number (or a vector, each of its three numbers on its own) instead of jumping to it, so stepped values (MIDI notes, loudness, sliders) do not make things teleport.',
+    steps: [
+      'It already works on its own. To feed it, wire a number into Number.',
+      'Change Style, Rise time and Fall time in the panel until it does what you want. Rise time: Seconds to cover about 63% of an upward jump. 0 = instant.',
+      'Its outputs are Number and Vector: wire the ones you need into the nodes that use them.',
+    ],
+    seeAlso: ['delay-value', 'keyframes', 'keyframes-xy'],
+  },
   keywords: ['interpolate', 'ease', 'lag', 'glide', 'portamento', 'slew', 'spring', 'average', 'filter', 'follow', 'midi', 'inertia', 'damping'],
   inputs: { value: { type: 'number', label: 'Number' }, vector: { type: 'vector', label: 'Vector' } },
   outputs: { value: { type: 'number', label: 'Number' }, vector: { type: 'vector', label: 'Vector' } },

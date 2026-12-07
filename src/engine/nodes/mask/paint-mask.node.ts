@@ -200,6 +200,15 @@ export default defineNode({
   title: 'Paint Mask',
   category: 'mask',
   description: 'A mask painted with brush strokes (edited by the brush tool). Optionally grows the strokes over similar colors in the image.',
+  guide: {
+    does: 'A mask painted with brush strokes (edited by the brush tool). Optionally grows the strokes over similar colors in the image.',
+    steps: [
+      'It already works on its own. To feed it, wire a picture into Image (size / grow guide).',
+      'Change Brush softness, Grow to edges and Color tolerance in the panel until it does what you want. Grow to edges: Needs an image. Expands the painted area over similar colors.',
+      'Use the Mask output: wire it into the Mask socket of an effect to limit where it works.',
+    ],
+    seeAlso: ['color-range', 'gradient-mask', 'hsl-qualifier'],
+  },
   keywords: ['brush', 'draw', 'scribble', 'select', 'magic wand', 'region grow', 'manual'],
   inputs: { image: { type: 'image', label: 'Image (size / grow guide)' } },
   outputs: { mask: { type: 'mask', label: 'Mask' } },

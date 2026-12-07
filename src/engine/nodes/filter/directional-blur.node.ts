@@ -5,6 +5,19 @@ export default defineNode({
   title: 'Directional Blur',
   category: 'filter',
   description: 'Smears the image along a straight line, like motion blur.',
+  guide: {
+    does: 'Smears the image along a straight line, like motion blur.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Angle, Length and Mix in the panel until it looks right. Angle: 0 = horizontal.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['feedback-trail', 'pixel-sort', 'blur'],
+  },
   keywords: ['motion', 'streak', 'smear', 'linear blur', 'speed'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

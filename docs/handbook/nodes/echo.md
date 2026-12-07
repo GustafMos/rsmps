@@ -1,0 +1,40 @@
+# Frame Echo
+
+_Time_
+
+Plain frame echoes: blends the current frame with earlier frames, each one fainter than the last, with no movement or recoloring.
+
+## How to use
+
+1. Wire a picture into Image.
+2. Change Number of echoes, Echo spacing and Fade per echo in the panel until it looks right. Fade per echo: 0.6 = each echo is 60% as strong as the one before.
+3. Use the Image output: wire it into the next effect, or into Output to see the result.
+
+## Needs to be wired
+
+- **Image** _(needed)_: Wire a picture here.
+
+## In more detail
+
+Plain frame echoes: blends the current frame with earlier frames, each one fainter than the last, with no movement or recoloring. In a looping project the trail wraps around so the loop stays seamless. For echoes that drift, zoom or turn, see Warped Echo; for endless recursion, see Feedback.
+
+## Settings
+
+- **Number of echoes**: Starts at 4. Goes from 0 to 16, whole numbers only.
+- **Echo spacing**: Starts at 0.1 seconds. Goes from 0.01 to 5.
+- **Fade per echo**: 0.6 = each echo is 60% as strong as the one before. Starts at 0.6. Goes from 0 to 1.
+- **Trail style**: Choices: Smear; Glow. Starts as Smear.
+
+## Wires in
+
+- [Image](../wires/image.md) _(needed)_: A picture (one frame of a picture or video).
+
+## Wires out
+
+- [Image](../wires/image.md): A picture (one frame of a picture or video).
+
+## Connect next
+
+- [Feedback](feedback.md)
+- [Time Displace](time-displace.md)
+- [Frame Array](frame-array.md)

@@ -208,7 +208,7 @@ export function layoutNode(node: NodeInstance, def: AnyNodeDef | undefined, miss
     // an advanced setting has no row on the node while the Advanced settings box is unticked, unless it is wired or pinned
     const pinnedExplicit = new Set(view.pinned ?? def.defaultPins ?? []);
     const params = visibleParams(def, node.params, new Set(Object.keys(counts).filter((k) => counts[k] > 0))).filter(([k, p]) => !(kindRow && k === 'kind') && (node.showAdvanced || !isAdvancedParam(p) || wiredSet.has(k) || pinnedExplicit.has(k)));
-    const pinnedSet = new Set(view.pinned ?? def.defaultPins ?? params.slice(0, MAX_PARAM_ROWS).map(([k]) => k));
+    const pinnedSet = new Set(view.pinned ?? basicPins(def, node.params, node.showAdvanced));
     const shown = params.filter(([k]) => view.expanded || pinnedSet.has(k) || wiredSet.has(k));
     const hidden = params.filter(([k]) => !shown.some(([s]) => s === k));
     // Bundle sockets (one vector wire for an X / Y / Z group) take a row of their own right above their members, but only
@@ -217,15 +217,15 @@ export function layoutNode(node: NodeInstance, def: AnyNodeDef | undefined, miss
     // the Motion socket takes a slim row like a bundle, right above Move X (it drives Move and Rotate together)
     const mo = paramMotion(def);
     const motionB: ParamBundle | null = mo ? { port: mo.port, stem: '', label: mo.label, members: [...mo.pos, ...mo.rot] } : null;
-    const bundleShown = (b: ParamBundle) => wiredSet.has(b.port) || view.expanded || !!view.bundles;
+    const bundleShown = (b: ParamBundle) => wiredSet.has(b.port) || view.expanded || !!view.bundles || pinnedSet.has(b.port);
     const bundleRow = (b: ParamBundle) => {
       rows.push({ kind: 'bundle', y, bundle: b });
       sockets[`in:${b.port}`] = { x: 0, y: y + ROW_H / 2 };
       y += ROW_H;
     };
     const placed = new Set<string>();
-    for (const [key, p] of shown) {
-      // above the first of its members that is on the node
+    for (const [key, p] of params) {
+      // above the first of its members (a bundle the user pinned, or one that is wired, shows even when no member has a row)
       if (motionB && !placed.has(motionB.port) && key === motionB.members[0] && bundleShown(motionB)) {
         bundleRow(motionB);
         placed.add(motionB.port);
@@ -235,6 +235,7 @@ export function layoutNode(node: NodeInstance, def: AnyNodeDef | undefined, miss
         bundleRow(starts);
         placed.add(starts.port);
       }
+      if (!shown.some(([s]) => s === key)) continue;
       const socket = paramSocketType(def, key);
       const via = wiredSet.has(key) ? undefined : [...bundles, ...(motionB ? [motionB] : [])].find((b) => wiredSet.has(b.port) && b.members.includes(key))?.port;
       rows.push({ kind: 'param', y, key, def: p, socket, ...(via ? { via } : {}) });
@@ -242,7 +243,7 @@ export function layoutNode(node: NodeInstance, def: AnyNodeDef | undefined, miss
       y += ROW_H;
     }
     // a bundle whose first member is not on the node still shows while it is wired (or while a vector wire is being placed)
-    for (const b of [...bundles, ...(motionB ? [motionB] : [])]) if ((wiredSet.has(b.port) || view.bundles) && !placed.has(b.port)) bundleRow(b);
+    for (const b of [...bundles, ...(motionB ? [motionB] : [])]) if (bundleShown(b) && !placed.has(b.port)) bundleRow(b);
     // hidden params that can be wired get a socket at the expander row (wired ones are never hidden)
     for (const [key] of hidden) if (paramSocketType(def, key)) sockets[`in:${key}`] = { x: 0, y: y + ROW_H / 2 };
     for (const b of [...bundles, ...(motionB ? [motionB] : [])]) if (!sockets[`in:${b.port}`]) sockets[`in:${b.port}`] = { x: 0, y: y + ROW_H / 2 };
@@ -344,10 +345,22 @@ export function parsePortSignature(sig: string): MissingPorts {
 export const isParamPort = (def: AnyNodeDef, port: string): boolean => port in def.params || !!paramBundle(def, port) || (!!paramMotion(def) && port === paramMotion(def)!.port);
 
 /** Pins / expansion / wired params of a node, from the shared view store and the wires. */
-export function bodyViewFor(def: AnyNodeDef, nodeId: string, edges: Edge[]): BodyView {
+export function bodyViewFor(def: AnyNodeDef, node: NodeInstance, edges: Edge[]): BodyView {
+  const nodeId = node.id;
   const st = nodeViewStore.get();
   const wired = [...new Set(edges.filter((e) => e.to.node === nodeId && isParamPort(def, e.to.port)).map((e) => e.to.port))];
-  return { pinned: st.pins[nodeId], expanded: !!st.expanded[nodeId], wired, bundles: st.bundles, wiredIo: wiredIoOf(def, nodeId, edges) };
+  // what the user turned on is saved in the project (node.pins / node.showAll); the older per-browser list and expansion still count for files that never had them
+  return { pinned: bodyPins(def, node, st.pins[nodeId], st.near[nodeId]), expanded: node.showAll ?? !!st.expanded[nodeId], wired, bundles: st.bundles, wiredIo: wiredIoOf(def, nodeId, edges) };
+}
+
+/**
+ * The explicit pin list for the body: the project's (`node.pins`), else the older per-browser list, plus inputs a dragged wire opened.
+ * undefined = the basic set (the layout falls back to it).
+ */
+export function bodyPins(def: AnyNodeDef, node: NodeInstance, legacy: string[] | undefined, near: string[] | undefined): string[] | undefined {
+  const base = node.pins ?? legacy;
+  if (!near?.length) return base;
+  return [...new Set([...(base ?? basicPins(def, node.params, node.showAdvanced)), ...near])];
 }
 
 /** `in:port` / `out:port` of the wires on a node, but only when the node has sockets that hide while unused (otherwise empty, so layouts of other nodes stay as they were). */
@@ -362,11 +375,44 @@ export function wiredIoOf(def: AnyNodeDef, nodeId: string, edges: Edge[]): strin
   return [...out].sort();
 }
 
+/** The basic set: which settings have a row and dot on the node face before the user opens more.
+ * Inputs (picture, sound, ...) always keep their dots. Rule (when the node has no `defaultPins`): the main settings in order (not advanced,
+ * not `wire: 'rare'`), up to 4 that can take a wire and up to 3 plain ones, at most 6 rows; `wire: 'basic'` is always in. */
 /** Params currently pinned on the node body (explicit pins, else the default first rows). */
 export function effectivePins(def: AnyNodeDef, node: NodeInstance): string[] {
-  const pins = nodeViewStore.get().pins[node.id];
-  return pins ?? (def.defaultPins ? [...def.defaultPins] : visibleParams(def, node.params).filter(([, p]) => node.showAdvanced || !isAdvancedParam(p)).slice(0, MAX_PARAM_ROWS).map(([k]) => k));
+  return node.pins ?? nodeViewStore.get().pins[node.id] ?? basicPins(def, node.params, node.showAdvanced);
 }
+
+export const BASIC_WIRED = 4;
+export const BASIC_PLAIN = 3;
+export const BASIC_ROWS = 6;
+
+/** The settings in the node's basic set, in node order. */
+export function basicPins(def: AnyNodeDef, params: Record<string, unknown>, showAdvanced?: boolean): string[] {
+  if (def.defaultPins) return [...def.defaultPins];
+  const out: string[] = [];
+  let wired = 0;
+  let plain = 0;
+  for (const [key, p] of visibleParams(def, params)) {
+    if (!showAdvanced && isAdvancedParam(p)) continue;
+    const flag = (p as ParamDef).wire;
+    if (flag === 'rare') continue;
+    const isWireable = paramSocketType(def, key) !== null;
+    if (flag === 'basic') {
+      out.push(key);
+      if (isWireable) wired++;
+      else plain++;
+      continue;
+    }
+    if (out.length >= BASIC_ROWS) continue;
+    if (isWireable ? wired >= BASIC_WIRED : plain >= BASIC_PLAIN) continue;
+    out.push(key);
+    if (isWireable) wired++;
+    else plain++;
+  }
+  return out;
+}
+
 
 /** Wire count per multi input port. */
 export function multiCounts(def: AnyNodeDef, edges: Edge[], nodeId: string): Record<string, number> {
@@ -380,7 +426,7 @@ export function layoutFor(graph: GraphDoc, node: NodeInstance, def: AnyNodeDef |
   def = defOf({ get: () => def }, node) ?? def;
   const pp = def ? paletteInputPort(def) : null;
   const hint = !!pp && !graph.edges.some((e) => e.to.node === node.id && e.to.port === pp);
-  return layoutNode(node, def, def ? undefined : parsePortSignature(portSignature(graph.edges, node.id)), hint, def ? multiCounts(def, graph.edges, node.id) : {}, def ? bodyViewFor(def, node.id, graph.edges) : undefined);
+  return layoutNode(node, def, def ? undefined : parsePortSignature(portSignature(graph.edges, node.id)), hint, def ? multiCounts(def, graph.edges, node.id) : {}, def ? bodyViewFor(def, node, graph.edges) : undefined);
 }
 
 export function nodeRect(graph: GraphDoc, node: NodeInstance, def: AnyNodeDef | undefined) {

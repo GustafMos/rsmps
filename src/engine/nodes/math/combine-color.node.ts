@@ -5,6 +5,15 @@ export default defineNode({
   title: 'Combine Color',
   category: 'math',
   description: 'Build a color from red, green, blue and alpha numbers (0..1).',
+  guide: {
+    does: 'Build a color from red, green, blue and alpha numbers (0..1).',
+    steps: [
+      'Add it. It needs no wires: it makes a color by itself.',
+      'Change Red, Green and Blue in the panel until it does what you want.',
+      'Use the Color output: wire it into a node that takes a color.',
+    ],
+    seeAlso: ['combine-xyz', 'separate-color', 'keyframes-color'],
+  },
   keywords: ['rgb', 'make color', 'colour', 'compose', 'join'],
   inputs: {},
   outputs: { color: { type: 'color', label: 'Color' } },

@@ -25,6 +25,20 @@ export default defineNode({
   title: 'Depth Scan',
   category: 'filter',
   description: 'Scanner effects that move through the depth of a picture: a sheet of light sweeping from near to far, flowing contour lines, a grid or point cloud wrapped round the shapes. Wire a depth map (AI Depth or Depth Estimate) into Depth.',
+  guide: {
+    does: 'Scanner effects that move through the depth of a picture: a sheet of light sweeping from near to far, flowing contour lines, a grid or point cloud wrapped round the shapes.',
+    steps: [
+      'Wire a picture into Image and a picture into Depth.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Style, Picture and Sweeps per loop in the panel until it looks right.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+      { input: 'depth', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['line-modulation', 'slit-scan', 'despeckle'],
+  },
   keywords: ['depth', 'scan', 'scanline', 'scanner', 'lidar', 'laser', 'hologram', 'contour', 'topographic', 'grid', 'point cloud', 'sweep', 'wave', 'sonar', 'radar', 'matrix', '3d scan', 'depth map', 'reveal', 'sci-fi', 'trippy'],
   inputs: {
     image: { type: 'image', required: true, label: 'Image' },

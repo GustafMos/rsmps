@@ -42,6 +42,19 @@ export default defineNode({
   category: 'filter',
   description:
     'Heavy JPEG-style damage: visible 8x8 blocks, ringing around edges and smeared color. Runs a real DCT / quantise / inverse DCT round trip with the standard JPEG tables, optionally with 4:2:0 chroma subsampling, and can repeat it to mimic a picture saved over and over.',
+  guide: {
+    does: 'Heavy JPEG-style damage: visible 8x8 blocks, ringing around edges and smeared color.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Quality, Generations and Shift grid in the panel until it looks right. Quality: JPEG quality: 100 = almost lossless, 10 = very blocky, 1 = destroyed.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['datamosh', 'datamosh-real', 'despeckle'],
+  },
   keywords: ['jpeg', 'compression', 'blocky', 'dct', 'artifacts', 'low quality', 'macroblock', 'degrade', 'ringing', 'deep fried', 'generation loss', 'chroma subsampling'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

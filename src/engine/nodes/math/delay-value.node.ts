@@ -6,6 +6,15 @@ export default defineNode({
   title: 'Delay Number',
   category: 'math',
   description: 'The number (or the vector) as it was a moment ago. Wire the same number through several delays to make things follow the leader.',
+  guide: {
+    does: 'The number (or the vector) as it was a moment ago. Wire the same number through several delays to make things follow the leader.',
+    steps: [
+      'It already works on its own. To feed it, wire a number into Number.',
+      'Change Delay, Delay in and Loop with project in the panel until it does what you want. Loop with project: In a looping project the start borrows from the end. Turn off for live signals.',
+      'Its outputs are Number and Vector: wire the ones you need into the nodes that use them.',
+    ],
+    seeAlso: ['random', 'smooth', 'value'],
+  },
   keywords: ['delay', 'lag', 'follow the leader', 'offset', 'echo', 'previous', 'stagger', 'trail'],
   inputs: { value: { type: 'number', label: 'Number' }, vector: { type: 'vector', label: 'Vector' } },
   outputs: { value: { type: 'number', label: 'Number' }, vector: { type: 'vector', label: 'Vector' } },

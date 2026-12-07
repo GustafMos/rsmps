@@ -80,3 +80,17 @@
 .rs-pr__velin { position: relative; height: 100%; }
 .rs-pr__velbar { position: absolute; bottom: 0; width: 6px; margin-left: -1px; background: var(--sock-midi); cursor: ns-resize; border-top: 2px solid #fff; box-sizing: border-box; }
 .rs-pr__velbar.is-sel { background: var(--select); }
+
+/* fingers: clips, their edges and fade corners are dragged, so the browser must not scroll the page instead; empty lane space still scrolls */
+.rs-tl__clip, .rs-tl__edge, .rs-tl__fade, .rs-tl__loophandle, .rs-tl__ruler { touch-action: none; }
+@media (pointer: coarse) {
+  .rs-tl__head { flex-wrap: wrap; row-gap: 0; }
+  .rs-tl__head .rs-tl__sp { flex: 1 1 8px; }
+  .rs-tl__foot { display: none; }
+  .rs-tl__edge { width: 22px; background: color-mix(in srgb, var(--text) 22%, transparent); }
+  .rs-tl__clip.is-sel .rs-tl__edge { background: color-mix(in srgb, var(--select) 55%, transparent); }
+  .rs-tl__fade { width: 14px; height: 14px; }
+  .rs-tl__edge { top: 14px; }
+  .rs-tl__scroll { overscroll-behavior: contain; }
+}
+@media (pointer: coarse) { .rs-tl__cname { left: 20px; } }

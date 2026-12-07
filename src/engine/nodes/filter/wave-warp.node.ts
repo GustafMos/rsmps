@@ -8,6 +8,19 @@ export default defineNode({
   category: 'filter',
   description:
     'Bends the picture with sine waves (rows slide sideways, columns slide up and down), a flowing noise warp and optional tear lines. Waves are still until you give them whole cycles per loop, so the result loops exactly.',
+  guide: {
+    does: 'Bends the picture with sine waves (rows slide sideways, columns slide up and down), a flowing noise warp and optional tear lines.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Rows slide by, Wavelength and Wave drift in the panel until it looks right. Rows slide by: Each row is moved sideways by a sine of its height.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['displace', 'displace-map', 'glitch'],
+  },
   keywords: ['wave', 'ripple', 'sine', 'wobble', 'warp', 'distort', 'tear', 'shear', 'heat haze', 'underwater', 'glitch'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

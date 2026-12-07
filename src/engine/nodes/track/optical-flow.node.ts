@@ -7,6 +7,17 @@ export default defineNode({
   category: 'track',
   description:
     'Measures how every part of the picture moved since the previous frame (pyramidal Lucas-Kanade on the GPU). Outputs a flow image for other nodes (red/green = motion as a fraction of the picture size per frame, right and down positive) and a color picture of it: hue = direction, brightness = speed. Needs moving footage; a still picture has no motion.',
+  guide: {
+    does: 'Measures how every part of the picture moved since the previous frame (pyramidal Lucas-Kanade on the GPU).',
+    steps: [
+      'Wire a picture into Image.',
+      'Change Flow resolution, Pyramid levels and Level iterations in the panel until it looks right. Pyramid levels: Each level doubles the largest motion that can be followed (about 2 texels x 2^levels at flow resolution).',
+      'Its outputs are Flow (rg = motion) and Color wheel: wire the ones you need into the nodes that use them.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+  },
   keywords: ['motion', 'flow', 'vectors', 'motion vectors', 'lucas kanade', 'movement', 'direction', 'velocity', 'displacement'],
   usesPrevious: true,
   inputs: { image: { type: 'image', required: true, label: 'Image' } },

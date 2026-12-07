@@ -13,6 +13,15 @@ export default defineNode({
   title: 'Audio Output',
   category: 'output',
   description: 'The speakers and the exported sound track. Everything wired here is mixed together.',
+  guide: {
+    does: 'The speakers and the exported sound track. Everything wired here is mixed together.',
+    steps: [
+      'It already works on its own. To feed it, wire a sound into Audio.',
+      'Change Include in export, Master volume and Sound file in the panel until it does what you want. Include in export: Untick to leave this sound out of exported files. You still hear it while working.',
+      'Add it, then check the panel for what it does.',
+    ],
+    seeAlso: ['image-out'],
+  },
   keywords: ['speaker', 'master', 'sound', 'export', 'mix', 'limiter'],
   inputs: { audio: { type: 'audio', multi: true, label: 'Audio' } },
   outputs: {},

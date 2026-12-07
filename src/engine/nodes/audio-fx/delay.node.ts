@@ -10,6 +10,18 @@ export default defineNode({
   title: 'Audio Echo',
   category: 'audio-fx',
   description: 'Audio echo: repeats the sound after a short time, fading away. Can bounce between left and right.',
+  guide: {
+    does: 'Audio echo: repeats the sound after a short time, fading away. Can bounce between left and right.',
+    steps: [
+      'Wire a sound into Audio.',
+      'Change Time from tempo, Time ms and Tempo BPM in the panel until it sounds right.',
+      'Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.',
+    ],
+    needs: [
+      { input: 'audio', hint: 'Wire a sound here.' },
+    ],
+    seeAlso: ['filter'],
+  },
   keywords: ['delay', 'repeat', 'ping pong', 'tape', 'slapback', 'tempo', 'echo'],
   inputs: { audio: { type: 'audio', required: true, label: 'Audio' } },
   outputs: { audio: { type: 'audio', label: 'Audio' } },

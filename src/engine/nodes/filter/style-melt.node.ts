@@ -40,6 +40,19 @@ export default defineNode({
   title: 'Style Melt',
   category: 'filter',
   description: 'A transition where picture A is repainted with the texture and colours of picture B, melts into its shapes and settles as B: the look of the "AI style transfer" transitions in music videos, made without a neural network.',
+  guide: {
+    does: 'A transition where picture A is repainted with the texture and colours of picture B, melts into its shapes and settles as B: the look of the "AI style transfer" transitions in music.',
+    steps: [
+      'Wire a picture into A (from) and a picture into B (to).',
+      'Change Driven by, Progress and Strength in the panel until it looks right. Driven by: Progress setting: move or wire Progress yourself. The other two run the transition over the length of the project.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'a', hint: 'Wire a picture here.' },
+      { input: 'b', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['style-transfer-ai', 'transition-auto', 'liquid-warp'],
+  },
   keywords: ['transition', 'style transfer', 'ai', 'neural', 'morph', 'melt', 'dream', 'deep dream', 'texture', 'mgmt', 'music video', 'between two clips', 'dissolve', 'trippy', 'psychedelic', 'painting'],
   inputs: {
     a: { type: 'image', required: true, label: 'A (from)' },

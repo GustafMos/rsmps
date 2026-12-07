@@ -148,7 +148,7 @@ interface Scope {
   /** The document as the caller gave it (with groups); `graph` is its flattened form. */
   root?: GraphDoc;
   /** Static node results seen in this evaluation (memo key, cache key): kept for the per-node fast path once the evaluation ended without errors. Shared with sub-scopes. */
-  staticNew?: [string, string][];
+  staticNew?: [string, string, string][];
   /** Scopes made by `ctx.pull(input, { duration, loop })` (another project length / loop setting seen upstream), by `duration|loop`. Each such scope has its own. */
   clocks?: Map<string, Scope>;
 }
@@ -417,6 +417,7 @@ export class Engine {
     this.gpu.advance();
     this.evictTimed();
     this.evict();
+    this.frontier = new Set();
     // Structural fast path: the same document object asked for the same thing, and last time everything it depends on was static (no
     // clock, no item, no process state): the result is the same for every frame, so nothing upstream is walked at all.
     const fastReq = fastKeyOf(req);
@@ -545,7 +546,19 @@ export class Engine {
     if (scope.staticNew?.length && !scope.errors.size && !hasProcessNodes(graph, this.registry)) {
       let m = this.staticNodes.get(graph);
       if (!m) this.staticNodes.set(graph, (m = new Map()));
-      for (const [k, v] of scope.staticNew) m.set(k, v);
+      for (const [k, v, structKey] of scope.staticNew) {
+        m.set(k, v);
+        if (!this.structMemo) continue;
+        this.staticByStruct.delete(structKey);
+        this.staticByStruct.set(structKey, v);
+      }
+      if (this.staticByStruct.size > Engine.STATIC_STRUCT_MAX) {
+        let drop = Math.ceil(Engine.STATIC_STRUCT_MAX / 4);
+        for (const k of this.staticByStruct.keys()) {
+          if (drop-- <= 0) break;
+          this.staticByStruct.delete(k);
+        }
+      }
     }
     if (view) this.liftGroupErrors(view, scope.errors);
     this.gpu.fence();
@@ -870,6 +883,19 @@ export class Engine {
    * `forgetAll` (assets changed, device lost) drop them all, like the cache itself.
    */
   private staticNodes = new WeakMap<GraphDoc, Map<string, string>>();
+  /**
+   * The same memory across document objects: every edit (and every frame of a graph with live sources, which the player stamps into a copy of the
+   * document) is a NEW document object, so `staticNodes` alone is empty then and a big graph would be walked, hashed and (when its results do not all
+   * fit the cache) re-rendered from its sources on every frame. Here the key is the node's structure (`structSig`: its type, settings and everything
+   * upstream, see below) plus the same evaluation context, so after an edit every node that is not downstream of it is found again without walking
+   * upstream, and only the nodes that really changed render. Bounded; oldest used dropped first; dropped with the cache.
+   */
+  private staticByStruct = new Map<string, string>();
+  /** Switch for the memory above (benchmarks compare with and without it). */
+  structMemo = true;
+  static readonly STATIC_STRUCT_MAX = 24000;
+  /** Cache keys the last evaluation was served by the memos above (the edge of what it had to look at): evicting one of these makes the next frame walk and render everything behind it. */
+  private frontier = new Set<string>();
   /** Cache hits served by the per-node fast path (tests and the debug overlay). */
   staticNodeHits = 0;
   /** Pictures wired into color slots are reduced to one average color; the result is kept per (upstream result key, port). */
@@ -882,6 +908,7 @@ export class Engine {
   clear(opts: { demote?: boolean } = {}): void {
     this.staticRoot = null;
     this.staticNodes = new WeakMap();
+    this.staticByStruct.clear();
     for (const entry of this.cache.values()) {
       if (opts.demote && this.demote(entry)) continue;
       this.releaseEntry(entry);
@@ -1099,11 +1126,23 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     if (existing) return existing;
     const known = this.staticNodes.get(scope.graph);
     const sKey = scope.staticNew ? `${id}|${scope.item}/${scope.itemCount}|${scope.quality}|${scope.canvas.width}x${scope.canvas.height}|${scope.fullCanvas.width}x${scope.fullCanvas.height}|${scope.proxy}|${lite ? 1 : 0}` : '';
-    if (known && sKey) {
-      const entry = this.cache.get(known.get(sKey) ?? '');
+    if (sKey) {
+      let hitKey = known?.get(sKey) ?? '';
+      let entry = hitKey ? this.cache.get(hitKey) : undefined;
+      // another document object (an edit, a stamped live source): the same node structure found its result before
+      if (entry === undefined && this.structMemo && this.staticByStruct.size && !this.staticOptional(scope, id) && !hasProcessNodes(scope.graph, this.registry)) {
+        const structKey = `${this.structSig(id, scope, new Set(), false, scope.sigMemo)}|${sKey}`;
+        hitKey = this.staticByStruct.get(structKey) ?? '';
+        entry = hitKey ? this.cache.get(hitKey) : undefined;
+        if (entry && !entry.tv) {
+          this.staticByStruct.delete(structKey); // most recently used last
+          this.staticByStruct.set(structKey, hitKey);
+        }
+      }
       if (entry && !entry.tv) {
         entry.lastUsed = this.tick;
         this.staticNodeHits++;
+        this.frontier.add(entry.key);
         const hit = Promise.resolve<NodeResult | null>({ key: entry.key, outputs: entry.outputs, tv: false });
         scope.memo.set(memoKey, hit);
         return hit;
@@ -1111,7 +1150,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     }
     const promise = this.evalNodeInner(id, scope, lite).then(
       (r) => {
-        if (sKey && r && !r.tv && this.cache.has(r.key) && !this.staticOptional(scope, id)) scope.staticNew!.push([sKey, r.key]);
+        if (sKey && r && !r.tv && this.cache.has(r.key) && !this.staticOptional(scope, id)) scope.staticNew!.push([sKey, r.key, `${this.structSig(id, scope, new Set(), false, scope.sigMemo)}|${sKey}`]);
         return r;
       },
       (err) => {
@@ -1559,9 +1598,11 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       seen.delete(id);
       return 'missing';
     }
+    // sorted by socket, but the order of the wires into one socket is kept (the layers of a Stack): a reordered wire is a different structure
     const ins = (scope.inbound.get(id) ?? [])
-      .map((e) => `${e.to.port}<${e.from.port}:${this.structSig(e.from.node, scope, seen, full, memo, undefined, skipLive)}`)
-      .sort()
+      .map((e) => [e.to.port, `${e.to.port}<${e.from.port}:${this.structSig(e.from.node, scope, seen, full, memo, undefined, skipLive)}`] as const)
+      .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+      .map((x) => x[1])
       .join(',');
     const p = scope.graph.project;
     // Media a node reads: a replaced file under the same id (different size or length) changes the signature too.
@@ -1727,6 +1768,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   forgetAll(): void {
     this.staticRoot = null;
     this.staticNodes = new WeakMap();
+    this.staticByStruct.clear();
     this.cache.clear();
     this.cacheBytes = 0;
     this.reads.clear();
@@ -1772,15 +1814,19 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       this.cacheBytes -= entry.bytes;
       if (!this.demote(entry)) this.releaseEntry(entry);
     };
+    const kept = (entry: Entry) => this.frontier.has(entry.key) || entry.key === this.staticRoot?.entry;
     for (const entry of entries) {
       if (this.cacheBytes <= this.cacheBudget * 0.7 && this.cache.size < 3000) break;
-      if (entry.lastUsed >= working) continue;
+      if (entry.lastUsed >= working || kept(entry)) continue;
       drop(entry);
     }
     if (this.cacheBytes > this.cacheBudget || this.cache.size >= 4000) {
-      for (const entry of entries) {
-        if (this.cacheBytes <= this.cacheBudget * 0.7 && this.cache.size < 3000) break;
-        if (this.cache.get(entry.key) === entry) drop(entry);
+      // still too much: the edge of the last evaluation goes last (and only when even that alone is over the budget)
+      for (const pass of [false, true]) {
+        for (const entry of entries) {
+          if (this.cacheBytes <= this.cacheBudget * 0.7 && this.cache.size < 3000) break;
+          if (this.cache.get(entry.key) === entry && (pass || !kept(entry))) drop(entry);
+        }
       }
     }
   }

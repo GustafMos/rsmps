@@ -6,6 +6,18 @@ export default defineNode({
   title: 'Scroll',
   category: 'transform',
   description: 'Slide the image sideways or up and down and wrap it around: the classic seamless scrolling background. Loops by construction.',
+  guide: {
+    does: 'Slide the image sideways or up and down and wrap it around: the classic seamless scrolling background. Loops by construction.',
+    steps: [
+      'Wire a picture into Image.',
+      'Change Scroll X, Scroll Y and Static offset in the panel until it looks right. Scroll X: Whole image widths traveled each loop. Positive moves right, negative left, 0 = still.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['array', 'transform'],
+  },
   keywords: ['pan', 'parallax', 'tile', 'wrap', 'conveyor', 'scrolling', 'background'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

@@ -13,6 +13,18 @@ export default defineNode({
   title: 'Audio Filter',
   category: 'audio-fx',
   description: 'Removes highs (low-pass), lows (high-pass), everything but a band, or one band (notch). Can sweep automatically.',
+  guide: {
+    does: 'Removes highs (low-pass), lows (high-pass), everything but a band, or one band (notch). Can sweep automatically.',
+    steps: [
+      'Wire a sound into Audio.',
+      'Change Type, Cutoff and Resonance in the panel until it sounds right. Resonance: The filter Q.',
+      'Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.',
+    ],
+    needs: [
+      { input: 'audio', hint: 'Wire a sound here.' },
+    ],
+    seeAlso: ['delay', 'flanger', 'tremolo'],
+  },
   keywords: ['lowpass', 'highpass', 'bandpass', 'notch', 'wah', 'sweep', 'cutoff', 'resonance', 'lfo', 'filter', 'low pass', 'high pass'],
   inputs: { audio: { type: 'audio', required: true, label: 'Audio' } },
   outputs: { audio: { type: 'audio', label: 'Audio' } },

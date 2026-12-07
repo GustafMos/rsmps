@@ -25,3 +25,13 @@ it('solid follows the size input and keeps transparency', async () => {
   expect(g).toBeGreaterThan(250);
   expect(Math.abs(a - 128)).toBeLessThan(3);
 });
+
+it('a picture wired into Color is read pixel by pixel; half opacity is half see-through', async () => {
+  const t = await harness();
+  const map = t.fromFn(16, 4, (x) => (x < 8 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+  const out = await t.pixels((await t.run('solid', {}, { size: t.solid(16, 4, [0, 0, 0, 255]), color: map })).image as never);
+  expect(out.at(2, 1)[0]).toBeGreaterThan(240);
+  expect(out.at(13, 1)[2]).toBeGreaterThan(240);
+  const half = await t.pixels((await t.run('solid', { color: [1, 0, 0, 0.5] }, { size: t.solid(4, 4, [0, 0, 0, 255]) })).image as never);
+  expect(Math.abs(half.at(1, 1)[3] - 128)).toBeLessThan(3);
+});

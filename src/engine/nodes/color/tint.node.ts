@@ -6,6 +6,19 @@ export default defineNode({
   title: 'Tint',
   category: 'color',
   description: 'Washes the image toward a chosen color while keeping its detail, optionally keeping the original brightness (sepia, cyanotype, night look). To replace colors outright (a black logo to white, one color for another) use Recolor.',
+  guide: {
+    does: 'Washes the image toward a chosen color while keeping its detail, optionally keeping the original brightness (sepia, cyanotype, night look).',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Color, Amount and Keep brightness in the panel until it looks right.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['recolor', 'white-balance'],
+  },
   keywords: ['colorize', 'sepia', 'wash', 'overlay color', 'monotone', 'cyanotype', 'color cast'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

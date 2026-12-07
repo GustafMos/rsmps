@@ -7,6 +7,17 @@ export default defineNode({
   title: 'Make Loop',
   category: 'time',
   description: 'Make any animation or video repeat without a visible jump: the start of the loop is cross-faded with the footage that comes after the end.',
+  guide: {
+    does: 'Make any animation or video repeat without a visible jump: the start of the loop is cross-faded with the footage that comes after the end.',
+    steps: [
+      'Wire a picture into Image.',
+      'Change Blend length and Fade shape in the panel until it looks right. Blend length: Seconds at the start of the loop that fade in from the footage after the end. Longer = smoother but more ghosting.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+  },
   keywords: ['seamless', 'loop', 'repeat', 'crossfade', 'video', 'gif', 'cycle', 'endless'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

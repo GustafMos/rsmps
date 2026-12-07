@@ -7,6 +7,18 @@ export default defineNode({
   title: 'Transpose',
   category: 'synth',
   description: 'Shifts notes up or down, and can snap them to a musical scale.',
+  guide: {
+    does: 'Shifts notes up or down, and can snap them to a musical scale.',
+    steps: [
+      'Wire notes into MIDI.',
+      'Change Semitones, Octaves and Snap to scale in the panel until it does what you want.',
+      'Use the MIDI output: wire it into a node that takes notes.',
+    ],
+    needs: [
+      { input: 'midi', hint: 'Wire notes here.' },
+    ],
+    seeAlso: ['audio-to-midi', 'midi-keyboard', 'sampler'],
+  },
   keywords: ['shift', 'octave', 'semitone', 'scale', 'key', 'quantize', 'pitch'],
   inputs: { midi: { type: 'midi', required: true, label: 'MIDI' } },
   outputs: { midi: { type: 'midi', label: 'MIDI' } },

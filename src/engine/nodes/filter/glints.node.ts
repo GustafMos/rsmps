@@ -40,6 +40,19 @@ export default defineNode({
   title: 'Glints',
   category: 'filter',
   description: 'Star-shaped rays of light from the brightest points, like a star filter on a lens: sparkles on water, lamps, chrome and jewellery.',
+  guide: {
+    does: 'Star-shaped rays of light from the brightest points, like a star filter on a lens: sparkles on water, lamps, chrome and jewellery.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Threshold, Softness and Star points in the panel until it looks right. Threshold: Only points brighter than this get rays.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['bloom', 'directional-blur', 'feedback-trail'],
+  },
   keywords: ['star', 'star filter', 'sparkle', 'sparky', 'glare', 'streak', 'rays', 'highlights', 'cross filter', 'twinkle', 'shine', 'flare', 'starburst', 'anamorphic'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

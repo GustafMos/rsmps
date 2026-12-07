@@ -8,6 +8,14 @@ export default defineNode({
   title: 'Tone Generator',
   category: 'audio-source',
   description: 'A steady tone (sine, triangle, saw, square) or white noise. Handy for testing effects.',
+  guide: {
+    does: 'A steady tone (sine, triangle, saw, square) or white noise. Handy for testing effects.',
+    steps: [
+      'Add it. It needs no wires: it makes a sound by itself.',
+      'Change Wave, Pitch and Level in the panel until it sounds right.',
+      'Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.',
+    ],
+  },
   keywords: ['sine', 'noise', 'test tone', 'beep', 'wave', 'drone'],
   inputs: {},
   outputs: { audio: { type: 'audio', label: 'Audio' } },

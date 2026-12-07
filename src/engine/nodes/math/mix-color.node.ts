@@ -6,6 +6,15 @@ export default defineNode({
   title: 'Mix Colors',
   category: 'math',
   description: 'Blend between two colors. Wire a number into Factor to fade over time.',
+  guide: {
+    does: 'Blend between two colors. Wire a number into Factor to fade over time.',
+    steps: [
+      'Add it. It needs no wires: it makes a color by itself.',
+      'Change Color A, Color B and Factor in the panel until it does what you want. Factor: 0 = A, 1 = B.',
+      'Use the Color output: wire it into a node that takes a color.',
+    ],
+    seeAlso: ['keyframes-color', 'vector-math', 'combine-color'],
+  },
   keywords: ['blend', 'gradient', 'lerp', 'interpolate', 'colour', 'fade'],
   inputs: {},
   outputs: { color: { type: 'color', label: 'Color' } },

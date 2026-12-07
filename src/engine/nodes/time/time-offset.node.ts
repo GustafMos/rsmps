@@ -6,6 +6,18 @@ export default defineNode({
   title: 'Time Offset',
   category: 'time',
   description: 'Shift footage earlier or later in time. With Wrap on, what falls off one end comes back on the other so a loop stays a loop.',
+  guide: {
+    does: 'Shift footage earlier or later in time. With Wrap on, what falls off one end comes back on the other so a loop stays a loop.',
+    steps: [
+      'Wire a picture into Image.',
+      'Change Offset and Wrap loop in the panel until it looks right. Offset: Positive shows footage from later on (the animation runs ahead); negative delays it.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['frame-array', 'time-displace'],
+  },
   keywords: ['delay', 'shift', 'slip', 'advance', 'lag', 'offset', 'stagger'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

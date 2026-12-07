@@ -30,6 +30,15 @@ export default defineNode({
   title: 'Beat Detect',
   category: 'math',
   description: 'Finds the beat of a sound and gives you numbers that pulse on every hit, ramp through every beat and count the beats, so cuts and effects land on the music.',
+  guide: {
+    does: 'Finds the beat of a sound and gives you numbers that pulse on every hit, ramp through every beat and count the beats, so cuts and effects land on the music.',
+    steps: [
+      'It already works on its own. To feed it, wire a sound into Sound.',
+      'Choose your file in Sound file. Change Source, Sensitivity and Min gap ms in the panel until it does what you want. Source: Auto uses the analyzed file when there is one, and listens live otherwise.',
+      'Its outputs are Hit, Beat pulse, Beat ramp, Bar ramp, Tempo, Kick, Snare, Hat, Loudness and Beat count: wire the ones you need into the nodes that use them.',
+    ],
+    seeAlso: ['midi-trigger', 'audio-level', 'animate'],
+  },
   keywords: ['beat', 'onset', 'tempo', 'bpm', 'kick', 'snare', 'hat', 'transient', 'rhythm', 'sync', 'audio reactive', 'music', 'pulse', 'trigger', 'drum', 'metronome'],
   inputs: { audio: { type: 'audio', label: 'Sound' } },
   outputs: {

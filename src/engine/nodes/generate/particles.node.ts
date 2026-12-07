@@ -108,9 +108,19 @@ const SPRITE_WGSL = /* wgsl */ `if (u.useSprite > 0.5) {
 
 export default defineNode({
   id: 'particles',
+  defaultPins: ['preset', 'count', 'particleSize', 'direction'],
   title: 'Particles',
   category: 'generate',
   description: 'Dust, snow, rain, sparks, bubbles, fireflies, confetti or twinkling stars. Wire a picture, a shape or text into Particle picture and every particle is drawn as that, moving like the chosen type. Handles thousands of particles and loops exactly.',
+  guide: {
+    does: 'Dust, snow, rain, sparks, bubbles, fireflies, confetti or twinkling stars.',
+    steps: [
+      'It already works on its own. To feed it, wire a picture into Size from.',
+      'Change Type, Amount and Size in the panel until it looks right. Amount: Roughly how many particles are on screen. Very large particles limit this.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    seeAlso: ['image-to-3d'],
+  },
   keywords: ['sprite', 'picture particles', 'text particles', 'shape particles', 'emoji', 'leaves', 'snow', 'rain', 'dust', 'sparks', 'embers', 'bubbles', 'fireflies', 'confetti', 'stars', 'twinkle', 'weather', 'overlay', 'emitter'],
   inputs: { size: { type: 'image', label: 'Size from' }, sprite: { type: 'image', label: 'Particle picture' } },
   outputs: { image: { type: 'image', label: 'Image' } },

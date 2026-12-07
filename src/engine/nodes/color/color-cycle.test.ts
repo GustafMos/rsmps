@@ -50,3 +50,26 @@ it('uses My colors when Colors is My colors', async () => {
   const px = await t.pixels((await t.run('color-cycle', { look: 'custom', palette: [[1, 0, 0]], speed: 0 }, { image: t.solid(4, 4, [100, 100, 100, 255]) })).image as never);
   expect(Array.from(px.at(1, 1)).slice(0, 3)).toEqual([255, 0, 0]);
 });
+
+it('picture stops: the bands cycle between the wired pictures over the loop', async () => {
+  const t = await harness();
+  const src = t.solid(8, 8, [0, 0, 0, 255]);
+  const red = t.solid(8, 8, [255, 0, 0, 255]);
+  const blue = t.solid(8, 8, [0, 0, 255, 255]);
+  const params = { look: 'custom', palette: [[0, 0, 0, 1, 1], [0, 0, 0, 1, 1]], bands: 1, speed: 1, hard: true };
+  const project = { duration: 4, fps: 10 };
+  const at = async (seconds: number) => (await t.pixels((await t.run('color-cycle', params, { image: src, stop1: red, stop2: blue }, { seconds, project })).image as never)).at(4, 4);
+  const early = await at(0.5);
+  const late = await at(3);
+  expect(early[0]).toBeGreaterThan(240);
+  expect(early[2]).toBeLessThan(15);
+  expect(late[2]).toBeGreaterThan(240);
+  expect(late[0]).toBeLessThan(15);
+});
+
+it('a stop with half opacity lets half of the original show through', async () => {
+  const t = await harness();
+  const src = t.solid(4, 4, [0, 0, 0, 255]);
+  const px = await t.pixels((await t.run('color-cycle', { look: 'custom', palette: [[1, 1, 1, 0.5], [1, 1, 1, 0.5]], bands: 1, speed: 0 }, { image: src })).image as never);
+  expect(Math.abs(px.at(1, 1)[0] - 128)).toBeLessThan(6);
+});

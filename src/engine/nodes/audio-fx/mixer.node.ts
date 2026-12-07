@@ -11,6 +11,14 @@ export default defineNode({
   title: 'Mixer',
   category: 'audio-fx',
   description: 'Layers several sounds on top of each other. Connect as many sources as you like.',
+  guide: {
+    does: 'Layers several sounds on top of each other. Connect as many sources as you like.',
+    steps: [
+      'It already works on its own. To feed it, wire a sound into Layers.',
+      'Change Master volume and Mute in the panel until it sounds right.',
+      'Use the Mix output: wire it into the next sound effect, or into Audio Output to hear it.',
+    ],
+  },
   keywords: ['layer', 'sum', 'combine', 'bus', 'blend', 'stack'],
   inputs: { audio: { type: 'audio', multi: true, label: 'Layers' } },
   outputs: { audio: { type: 'audio', label: 'Mix' } },

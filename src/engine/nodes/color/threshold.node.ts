@@ -6,6 +6,19 @@ export default defineNode({
   title: 'Threshold',
   category: 'color',
   description: 'Turns the image into two tones depending on brightness, and also outputs the result as a mask. Give a tone a see-through color (lower its alpha) to keep only the other tone.',
+  guide: {
+    does: 'Turns the image into two tones depending on brightness, and also outputs the result as a mask. Give a tone a see-through color (lower its alpha) to keep only the other tone.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Level, Softness and Dark color in the panel until it looks right. Softness: 0 = hard edge between the two tones.',
+      'Its outputs are Image and Mask: wire the ones you need into the nodes that use them.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['film-stock', 'recolor'],
+  },
   keywords: ['black and white', 'binary', 'cutoff', 'key', 'luma mask'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' }, mask: { type: 'mask', label: 'Mask' } },

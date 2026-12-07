@@ -128,6 +128,19 @@ export default defineNode({
   category: 'composite',
   description:
     'Removes the masked area and fills it by interpolating between the surrounding edge pixels (GPU push-pull with relaxation), then puts matching grain back so the fill is not plastic.',
+  guide: {
+    does: 'Removes the masked area and fills it by interpolating between the surrounding edge pixels (GPU push-pull with relaxation), then puts matching grain back so the fill is not plastic.',
+    steps: [
+      'Wire a picture into Image and a mask into Area to remove.',
+      'Change Grow mask, Seam feather and Smoothness in the panel until it looks right. Grow mask: Expands the mask first so halos and soft edges of the removed object are not smeared into the fill.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+      { input: 'mask', hint: 'Wire a mask here.' },
+    ],
+    seeAlso: ['split-layers'],
+  },
   keywords: ['fill', 'remove object', 'content aware', 'heal', 'background', 'cutout fill', 'interpolate edges'],
   inputs: {
     image: { type: 'image', required: true, label: 'Image' },

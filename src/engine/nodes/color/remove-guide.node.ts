@@ -13,6 +13,19 @@ export default defineNode({
   category: 'color',
   description:
     'Keep only what you drew on a rotoscope sheet: removes the printed guide picture (non-photo blue, faint or outline) from a scanned frame, using the original frame when you wire it in, otherwise color or a threshold.',
+  guide: {
+    does: 'Keep only what you drew on a rotoscope sheet: removes the printed guide picture (non-photo blue, faint or outline) from a scanned frame, using the original frame when you wire it in.',
+    steps: [
+      'Wire a picture into Scan.',
+      'You can also wire a picture into Original frame and a mask into Mask (optional).',
+      'Change Printed guide, Blue guide and Printed strength in the panel until it looks right. Blue guide: Only used with an Original frame wired in, so the guide is rebuilt in the right color.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['paper-clean', 'recolor'],
+  },
   keywords: ['scan', 'rotoscope', 'guide', 'keep only what I drew', 'non-photo blue', 'dropout', 'faint', 'outline', 'ink', 'paper', 'clean', 'difference'],
   inputs: {
     image: { type: 'image', required: true, label: 'Scan' },

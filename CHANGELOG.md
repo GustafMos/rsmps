@@ -2,6 +2,30 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.80.0-beta.2] - 2026-12-07
+
+Second beta of RSMPS 0.8. Most of 0.8 is in it. Try it with the test checklists (links below).
+
+### Added
+- **Right-click anything (long-press on a phone)** for a real menu: the graph, nodes, wires, sockets, the viewer, settings, clips, panels. The browser's own menu no longer pops up (text boxes keep it for copy and paste).
+- **What's this?** in every menu opens the new **Node handbook**: a page for every node with what it does, how to use it, every setting in plain words and what to connect next. Also in File > Help > Node handbook (phone: More > Node handbook). Every node now has a How to use guide.
+- **Key button.** Tap the diamond beside a setting to animate it: the first tap makes a Keyframes node, wired in, with your first key. Move the play head, change the value, tap again for the next key. Keying a second setting adds a curve to the same Keyframes node (Settings > General can switch that off).
+- **Move, turn and size in the viewer.** Select a Transform, Shape or Text node and drag the box: corners size it, the round handle turns it, the centre dot is the pivot (Transform). Works with a finger. A picture with no Transform gets a **Move this** button.
+- **Pull a wire out of a setting** onto empty graph and let go: a Color, Number or Vector node appears, wired in and set to the current value.
+- **Pictures in Gradient and Color Cycle.** Tap the small + on a color stop and wire a picture into it: Gradient dissolves between pictures, Color Cycle flips between them. **Blend through** picks how: Mix, Hue, Lightness, Saturation or Grainy dissolve.
+- **Speed report and golden projects** (behind the scenes): every change is checked against 24 saved projects, and each release gets a speed report.
+
+### Changed
+- **Nodes show fewer wire dots.** Each node opens with its basic inputs. **Show all inputs** opens the rest; a dot you turn on stays on, and a wired dot never hides. While you drag a wire, nodes that can take it light up and the matching input opens as you get close.
+- **3D Object** shows Position and Rotation as one X, Y, Z row each, with one dot that takes a whole position. Spin Y moved to Advanced settings.
+- **Color behaves as a layer:** drop a Color output onto a picture output (or the other way round) and you get Stack Layers, like two pictures.
+- **Color settings read pictures pixel by pixel** in Color Wheels, White Balance, Recolor, Transition, Specks, Draw Path, Score Text and Solid, and they respect a color's opacity. A Gradient from a color to fully clear works as a mask.
+- **Quieter inspector:** setting hints show on hover (on a phone, tap the small i), and long descriptions fold to one line.
+- **Big graphs edit faster:** adding a node or wire no longer re-draws unrelated nodes.
+
+### Fixed
+- **Phone:** tap a collapsed node's title to open it. The video editor fits the screen, and trimming and moving clips with a finger works.
+
 ## [0.80.0-beta.1] - 2026-12-07
 
 The first beta of RSMPS 0.8 ("0.8" is numbered 0.80 so updates know it is newer than 0.74).

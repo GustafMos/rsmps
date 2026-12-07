@@ -24,6 +24,18 @@ export default defineNode({
   category: 'sdf',
   hidden: true, // folded into Twist 3D, Bend 3D, Mirror 3D, Repeat 3D, Round 3D, Hollow 3D and Bumpy 3D; old projects still load
   description: 'Changes everything that comes in: Mirror it, Repeat it in a grid, Round its edges, make it a hollow Shell, Twist or Bend it, or roughen it with noise (Displace).',
+  guide: {
+    does: 'Changes everything that comes in: Mirror it, Repeat it in a grid, Round its edges, make it a hollow Shell, Twist or Bend it, or roughen it with noise (Displace).',
+    steps: [
+      'Wire a 3D shape into Shapes.',
+      'Change Modifier, Mirror X and Mirror Y in the panel until it does what you want. Mirror X: Copy across the plane x = 0.',
+      'Use the Modified output: wire it into a node that takes a 3D shape.',
+    ],
+    needs: [
+      { input: 'scene', hint: 'Wire a 3D shape here.' },
+    ],
+    seeAlso: ['sdf-scene', 'sdf-shape', 'sdf-transform'],
+  },
   keywords: ['sdf', 'mirror', 'repeat', 'array', 'round', 'shell', 'hollow', 'twist', 'bend', 'displace', 'noise', 'symmetry', 'model'],
   inputs: { scene: { type: 'sdf', required: true, label: 'Shapes' } },
   outputs: { sdf: { type: 'sdf', label: 'Modified' } },

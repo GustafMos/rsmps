@@ -10,6 +10,18 @@ export default defineNode({
   title: 'Chroma Key',
   category: 'mask',
   description: 'Chroma key: removes one chosen color (green screen, flat sprite background). Output is a matte, 1 = keep. For picking a range of hues, see HSL Qualifier or Similar Color.',
+  guide: {
+    does: 'Chroma key: removes one chosen color (green screen, flat sprite background). Output is a matte, 1 = keep. For picking a range of hues, see HSL Qualifier or Similar Color.',
+    steps: [
+      'Wire a picture into Image.',
+      'Change Key color, Tolerance and Softness in the panel until it does what you want. Key color: Wire a picture of the empty backdrop (a clean plate) to compare each pixel with the picture at the same spot.',
+      'Use the Matte output: wire it into the Mask socket of an effect to limit where it works.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['hsl-qualifier', 'despill', 'subject-mask'],
+  },
   keywords: ['chroma', 'green screen', 'blue screen', 'matte', 'remove background', 'knockout', 'key color', 'key color', 'color key'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { mask: { type: 'mask', label: 'Matte' } },

@@ -6,6 +6,15 @@ export default defineNode({
   title: 'Curve Remap',
   category: 'math',
   description: 'Reshape any number with a drawn curve: a number goes in, the curve decides what comes out. Good for loudness to height, or any non-straight response.',
+  guide: {
+    does: 'Reshape any number with a drawn curve: a number goes in, the curve decides what comes out. Good for loudness to height, or any non-straight response.',
+    steps: [
+      'Add it. It needs no wires: it makes a number by itself.',
+      'Change Number in, Curve start and Input at curve end in the panel until it does what you want.',
+      'Use the Number output: wire it into the small socket beside any setting to make that setting follow it.',
+    ],
+    seeAlso: ['keyframes', 'keyframes-xy', 'midi-trigger'],
+  },
   keywords: ['transfer function', 'response', 'gamma', 'shape', 'map', 'curve', 'remap', 'envelope', 'lookup'],
   inputs: {},
   outputs: { value: { type: 'number', label: 'Number' } },

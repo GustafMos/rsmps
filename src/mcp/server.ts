@@ -14,6 +14,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { z } from 'zod';
 import type { Registry } from '../engine/define';
 import { createRegistry } from '../cli/nodes';
+import { handbookTool } from './handbook-tool';
 import pkg from '../../package.json';
 import {
   DEFAULT_APP_URL,
@@ -117,6 +118,18 @@ export function createMcpServer(registry: Registry, opts: ServerOptions): McpSer
       inputSchema: { type: z.string().describe('Node type, e.g. "blur"') },
     },
     async (a) => asTool(describeNode(ctx, a)),
+  );
+  server.registerTool(
+    'handbook',
+    {
+      description:
+        'The node handbook: one page per node (what it does, how to use it, every setting in plain words with default and range, wires in and out, what to connect next, a template that shows it) and per wire type (picture, mask, number, sound...). Give a node type such as "blur" or a wire type such as "image" as page. With only a query it lists matching pages; with nothing it returns the index.',
+      inputSchema: { page: z.string().optional().describe('Node type ("blur"), wire type ("image"), "wires" or "index"'), query: z.string().optional().describe('Words to search the handbook for') },
+    },
+    async (a) => {
+      const r = handbookTool(ctx, a);
+      return 'error' in r ? text(r.error, true) : text(r.text);
+    },
   );
   server.registerTool('list_looks', { description: 'The ready-made looks (templates): id, title, group, what media each needs, and a description.', inputSchema: {} }, async () => json(listLooks(ctx)));
   server.registerTool(

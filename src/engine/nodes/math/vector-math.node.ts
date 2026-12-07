@@ -87,6 +87,15 @@ export default defineNode({
   title: 'Vector Math',
   category: 'math',
   description: 'Calculate with vectors (three numbers on one wire): add, subtract, scale, mix, normalize, cross and dot product, length, distance and rotation around an axis. Gives a vector and a number.',
+  guide: {
+    does: 'Calculate with vectors (three numbers on one wire): add, subtract, scale, mix, normalize, cross and dot product, length, distance and rotation around an axis. Gives a vector and a number.',
+    steps: [
+      'It already works on its own. To feed it, wire three numbers into A.',
+      'Change Operation, Number and Angle in the panel until it does what you want. Number: Scale: what A is multiplied by. Mix: 0 = A, 1 = B.',
+      'Its outputs are Vector and Number: wire the ones you need into the nodes that use them.',
+    ],
+    seeAlso: ['math', 'remap', 'combine-xyz'],
+  },
   keywords: ['vector', 'xyz', 'add', 'subtract', 'scale', 'mix', 'lerp', 'length', 'magnitude', 'normalize', 'cross', 'dot', 'distance', 'rotate', 'axis', 'calculate'],
   inputs: {
     a: { type: 'vector', label: 'A' },

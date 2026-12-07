@@ -10,6 +10,19 @@ export default defineNode({
   title: 'Quantize',
   category: 'pixel',
   description: 'Replaces every color with the nearest color of the wired palette. No dithering: hard, clean color steps. Follows the pixel grid of a (masked) Pixelate; set Pixel size to work on chunky art pixels.',
+  guide: {
+    does: 'Replaces every color with the nearest color of the wired palette. No dithering: hard, clean color steps.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a color list into Palette and a mask into Mask (optional).',
+      'Change Palette, Pixel size and Match in in the panel until it looks right.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['palette-lock', 'batch-palette', 'dither'],
+  },
   keywords: ['palette', 'posterize', 'reduce colors', 'snap', 'indexed'],
   inputs: {
     image: { type: 'image', required: true, label: 'Image' },

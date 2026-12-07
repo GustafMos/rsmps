@@ -1,4 +1,4 @@
-import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { libraryAssetName, nodeDisplayName } from '../lib/nodeTitle';
 import { CATEGORIES, type AnyNodeDef, type InputSchema, type NodeInstance, type ParamDef } from '../../engine/types';
 import { Icon } from '../components/Icon';
@@ -11,7 +11,7 @@ import { outputType } from '../../engine/graph';
 import { bundleAxes } from '../lib/compat';
 import { useSelector } from '../store/createStore';
 import { useWorkModeNote } from '../lib/workModeNote';
-import { nodeViewStore, setPin } from '../store/nodeView';
+import { nodeViewStore, setPin, setShowAll } from '../store/nodeView';
 import { effectivePins } from '../lib/layout';
 import { isLayerType } from '../lib/layout';
 import { Piano } from './Piano';
@@ -31,6 +31,7 @@ import { FontField } from '../components/FontField';
 import { CurveField } from '../components/CurveField';
 import { paletteInputPort } from '../lib/sockets';
 import { visibleParams } from '../lib/layout';
+import { findKeying, keyKindOf, keyState, valueAt as keyedValueAt } from '../lib/keying';
 import { changedAdvanced, hasAdvanced, isAdvancedParam } from '../../engine/lib/advanced';
 import { useApp, useDef, useEd, usePlayer } from '../store/context';
 import { bakeSelection } from '../store/bake';
@@ -102,7 +103,7 @@ export function Inspector() {
   );
 }
 
-/** Long node descriptions: two lines, with a "more" toggle only when the text really is longer. */
+/** Long node descriptions: one line, with a "More" toggle only when the text really is longer. */
 function Description({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
   const [long, setLong] = useState(false);
@@ -115,7 +116,7 @@ function Description({ text }: { text: string }) {
     <div className="rs-insp__descwrap">
       <p ref={el} className={`rs-insp__desc${open ? '' : ' is-clamped'}`}>{text}</p>
       {(long || open) && (
-        <button className="rs-insp__more" onClick={() => setOpen((o) => !o)} aria-expanded={open}>{open ? 'less' : 'more'}</button>
+        <button className="rs-insp__more" onClick={() => setOpen((o) => !o)} aria-expanded={open}>{open ? 'Less' : 'More'}</button>
       )}
     </div>
   );
@@ -202,8 +203,8 @@ function NodePanel({ id }: { id: string }) {
   const project = useEd((s) => s.graph.project);
   const workNote = useWorkModeNote(node, def, fullId);
   const wired = new Map(edges.filter((e) => e.to.node === id).map((e) => [e.to.port, e] as const));
-  const pins = useSelector(nodeViewStore, (s) => s.pins[id]);
-  const pinned = pins ?? effectivePins(def, node);
+  const legacyPins = useSelector(nodeViewStore, (s) => s.pins[id]);
+  const pinned = node.pins ?? legacyPins ?? effectivePins(def, node);
   const ctx: ActionCtx = { node, def, id, fullId, wired, ed, app };
   const actions = actionsFor(ctx);
   return (
@@ -486,6 +487,7 @@ function ParamGroups({
     const m = paramMotion(def);
     return m ? { port: m.port, stem: '', label: m.label, members: [...m.pos, ...m.rot] } : null;
   }, [def]);
+  const visibleKeys = useMemo(() => new Set(groups.flatMap((g) => g.items.map(([k]) => k))), [groups]);
   const advanced = hasAdvanced(def);
   const changed = advanced ? changedAdvanced(def, node.params).length : 0;
   if (!groups.length && !advanced) return <div className="rs-insp__sec"><p className="rs-insp__hint">This node has no parameters.</p></div>;
@@ -521,18 +523,39 @@ function ParamGroups({
               if (room && key === 'lightFromCamera') return null; // the note above the light settings carries this switch
               // a bundle socket sits right above its first setting; a vector wire on it also drives the settings without a wire of their own
               const starts = bundles.find((b) => b.members[0] === key);
+              // Position / Rotation as one row of three fields with one dot, on nodes that ask for it (def.compactBundles)
+              const compact = def.compactBundles ? bundles.find((b) => b.members.includes(key) && b.members.length === 3 && b.members.every((m) => visibleKeys.has(m) && !wired.has(m) && !(motion && wired.has(motion.port) && motion.members.includes(m)))) : undefined;
+              if (compact && compact.members[0] !== key) return null;
+              if (compact) {
+                return (
+                  <Fragment key={key}>
+                    {motion && motion.members[0] === key && <BundleRow node={node} bundle={motion} kind="motion" isWired={wired.has(motion.port)} wiredFrom={label(motion.port)} onSelectSource={() => onSelectSource(motion.port)} onDisconnect={() => onDisconnect(motion.port)} />}
+                    <TripleRow node={node} def={def} bundle={compact} isWired={wired.has(compact.port)} wiredFrom={label(compact.port)} pinned={pinned.includes(compact.port)} onPin={(on) => setPin(ed, node.id, compact.port, on, pinned)} onSelectSource={() => onSelectSource(compact.port)} onDisconnect={() => onDisconnect(compact.port)} />
+                  </Fragment>
+                );
+              }
               const via = wired.has(key) ? undefined : bundles.find((b) => wired.has(b.port) && b.members.includes(key)) ?? (motion && wired.has(motion.port) && motion.members.includes(key) ? motion : undefined);
               return (
                 <Fragment key={key}>
                   {room && g.name === 'Lighting' && key === g.items.find(([k]) => k !== 'lightFromCamera')?.[0] && <RoomLightNote node={node} ar={roomAr} />}
                   {motion && motion.members[0] === key && <BundleRow node={node} bundle={motion} kind="motion" isWired={wired.has(motion.port)} wiredFrom={label(motion.port)} onSelectSource={() => onSelectSource(motion.port)} onDisconnect={() => onDisconnect(motion.port)} />}
                   {starts && <BundleRow node={node} bundle={starts} isWired={wired.has(starts.port)} wiredFrom={label(starts.port)} onSelectSource={() => onSelectSource(starts.port)} onDisconnect={() => onDisconnect(starts.port)} />}
-                  {room && OVERRIDDEN.includes(key) ? <div className="rs-insp__overridden" aria-disabled="true" title="The room light is in control: switch it off above to use this."><ParamControl node={node} def={def} keyName={key} p={p} isWired={wired.has(key)} via={via} wiredFrom={label(via ? via.port : key)} pinned={pinned.includes(key)} onPin={(on) => setPin(node.id, key, on, pinned)} onSelectSource={() => onSelectSource(via ? via.port : key)} onDisconnect={() => onDisconnect(key)} /></div> : <ParamControl node={node} def={def} keyName={key} p={p} isWired={wired.has(key)} via={via} wiredFrom={label(via ? via.port : key)} pinned={pinned.includes(key)} onPin={(on) => setPin(node.id, key, on, pinned)} onSelectSource={() => onSelectSource(via ? via.port : key)} onDisconnect={() => onDisconnect(key)} />}
+                  {room && OVERRIDDEN.includes(key) ? <div className="rs-insp__overridden" aria-disabled="true" title="The room light is in control: switch it off above to use this."><ParamControl node={node} def={def} keyName={key} p={p} isWired={wired.has(key)} via={via} wiredFrom={label(via ? via.port : key)} pinned={pinned.includes(key)} onPin={(on) => setPin(ed, node.id, key, on, pinned)} onSelectSource={() => onSelectSource(via ? via.port : key)} onDisconnect={() => onDisconnect(key)} /></div> : <ParamControl node={node} def={def} keyName={key} p={p} isWired={wired.has(key)} via={via} wiredFrom={label(via ? via.port : key)} pinned={pinned.includes(key)} onPin={(on) => setPin(ed, node.id, key, on, pinned)} onSelectSource={() => onSelectSource(via ? via.port : key)} onDisconnect={() => onDisconnect(key)} />}
                 </Fragment>
               );
             })}
         </div>
       ))}
+      {(node.showAll || visibleParams(def, node.params).some(([k, q]) => paramSocketType(def, k) !== null && (node.showAdvanced || !isAdvancedParam(q)) && !pinned.includes(k))) && (
+        <div className="rs-insp__sec rs-insp__showall" data-showall-box={node.id}>
+          <CheckField
+            value={node.showAll ?? false}
+            onChange={(v) => setShowAll(ed, node.id, v)}
+            label="Show all inputs on the node"
+            title="Every setting gets its own dot on the node, ready for a wire. Off: only the basic ones show; a dot opens when you drag a wire near, or from a setting's pin."
+          />
+        </div>
+      )}
       {advanced && (
         <div className="rs-insp__sec rs-insp__advanced" data-advanced-box={node.id}>
           <CheckField
@@ -545,6 +568,41 @@ function ParamGroups({
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * Position, Rotation and similar: ONE row with three number fields (X, Y, Z) and one dot that takes a whole vector wire.
+ * The fields write the same three settings as before (posX, posY, posZ ...), so nothing saved changes.
+ */
+function TripleRow({ node, def, bundle, isWired, wiredFrom, pinned, onPin, onSelectSource, onDisconnect }: { node: NodeInstance; def: AnyNodeDef; bundle: ParamBundle; isWired: boolean; wiredFrom: string; pinned: boolean; onPin: (on: boolean) => void; onSelectSource: () => void; onDisconnect: () => void }) {
+  const { ed } = useApp();
+  const defs = bundle.members.map((m) => def.params[m] as ParamDef & { type: 'number' });
+  const axes = bundleAxes(bundle);
+  return (
+    <div className="rs-insp__row is-stacked rs-insp__triple" data-triple={bundle.port} data-insp-sock="" data-node={node.id} data-port={bundle.port} data-dir="in" data-type="vector" title={`One vector wire sets ${bundle.label} ${axes.split('').join(', ')} together.`}>
+      <label className="rs-insp__label">
+        <button className={`rs-insp__pin${pinned ? ' is-on' : ''}`} aria-pressed={pinned} title={pinned ? 'Shown on the node: click to hide' : 'Show on the node'} onClick={() => onPin(!pinned)}><Icon name="pin" size={12} /></button>
+        <span className="rs-insp__dot rs-sock--vector" title="Drag a wire from a node's output onto this row to drive all three" />
+        <span className="rs-insp__lt">{bundle.label}</span>
+      </label>
+      <div className="rs-insp__ctl">
+        {isWired ? (
+          <div className="rs-insp__wired">
+            <Icon name="plug" size={13} />
+            <button className="rs-insp__chip2" onClick={onSelectSource} title="Select the driving node">driven by {wiredFrom || 'a node'}</button>
+            <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={onDisconnect} title="Disconnect and use the values here" aria-label="Disconnect"><Icon name="close" size={12} /></button>
+          </div>
+        ) : (
+          <div className="rs-insp__triplefields">
+            {bundle.members.map((m, i) => {
+              const q = defs[i];
+              return <NumberField key={m} label={axes[i] ?? 'XYZ'[i]} name={`${bundle.label} ${axes[i] ?? 'XYZ'[i]}`} askKey={`${node.id}:${m}`} softMax={q.softMax} scrubSpan={q.scrubSpan} value={Number(node.params[m] ?? q.default)} min={q.min} max={q.max} step={q.step} unit={q.unit} integer={q.integer} defaultValue={q.default} onChange={(v) => ed.setParam(node.id, m, v)} />;
+            })}
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -574,15 +632,32 @@ function BundleRow({ node, bundle, kind = 'vector', isWired, wiredFrom, onSelect
 }
 
 function ParamControl({ node, def, keyName, p, isWired, via, wiredFrom, pinned, onPin, onSelectSource, onDisconnect }: { node: NodeInstance; def: AnyNodeDef; keyName: string; p: ParamDef; isWired: boolean; via?: ParamBundle; wiredFrom: string; pinned: boolean; onPin: (on: boolean) => void; onSelectSource: () => void; onDisconnect: () => void }) {
+  const [hintOpen, setHintOpen] = useState(false); // touch: the setting's hint, behind the small "i" (on a mouse it is the row's tooltip)
   const sockType = paramSocketType(def, keyName);
   const { ed, io } = useApp();
   const level = useEd((st) => st.level);
   const label = p.label ?? keyName;
-  const value = node.params[keyName] ?? p.absent ?? p.default;
-  const set = (v: unknown) => ed.setParam(node.id, keyName, v);
+  // Key button: a setting that a Keyframes node feeds shows (and edits) what the keys give at the play head
+  const keyKind = keyKindOf(def.id, p);
+  const keying = keyKind ? findKeying(level, node.id, keyName) : null;
+  const keySeconds = useSyncExternalStore(
+    (fn) => (keying ? io.player.subscribe(fn) : () => {}),
+    () => (keying ? io.player.getState().seconds : 0),
+  );
+  const kState = useSyncExternalStore(
+    (fn) => {
+      if (!keyKind) return () => {};
+      const a = io.player.subscribe(fn);
+      const b = ed.store.subscribe(fn);
+      return () => { a(); b(); };
+    },
+    () => (keyKind ? keyState(ed.level, node.id, keyName, ed.keyClock()) : 'none'),
+  );
+  const value = keying ? keyedValueAt(level, node.id, keyName, { seconds: keySeconds, duration: level.project.duration, fps: level.project.fps }, level.project.loop) : node.params[keyName] ?? p.absent ?? p.default;
+  const set = (v: unknown) => (keying ? void ed.keySetting(node.id, keyName, v, { quiet: true, coalesce: `k:${node.id}:${keyName}` }) : ed.setParam(node.id, keyName, v));
   const isCode = p.type === 'string' && p.kind === 'code';
   // one way to put ANY setting back, the same on every node: a small button beside the name once the value differs (and a double-click on the name)
-  const changed = !isWired && canResetParam(p) && JSON.stringify(value) !== JSON.stringify(p.default);
+  const changed = !isWired && !keying && canResetParam(p) && JSON.stringify(value) !== JSON.stringify(p.default);
   const resetParam = () => { if (changed) set(p.default); };
   const stacked = (p.type === 'vec2' && p.range) || p.type === 'curve' || p.type === 'palette' || p.type === 'assets' || p.type === 'json' || (p.type === 'string' && (p.multiline || p.kind === 'code'));
 
@@ -594,7 +669,7 @@ function ParamControl({ node, def, keyName, p, isWired, via, wiredFrom, pinned, 
         <button className="rs-insp__chip2" onClick={onSelectSource} title="Select the driving node">from {wiredFrom || 'a node'} <span className="rs-insp__via">{'XYZXYZ'[via.members.indexOf(keyName)]}</span></button>
       </div>
     );
-  } else if (isWired) {
+  } else if (isWired && !keying) {
     // A picture wired into a color: say in plain words what the picture does there.
     const srcEdge = p.type === 'color' ? level.edges.find((e) => e.to.node === node.id && e.to.port === keyName) : undefined;
     const srcType = srcEdge ? outputType(level, ed.registry, srcEdge.from.node, srcEdge.from.port) : null;
@@ -638,7 +713,7 @@ function ParamControl({ node, def, keyName, p, isWired, via, wiredFrom, pinned, 
         control = p.range ? <RangeField nodeId={node.id} keyName={keyName} value={value as [number, number]} defaultValue={p.default} /> : <Vec2Field large value={value as [number, number]} min={p.min} max={p.max} step={p.step} unit={p.unit} defaultValue={p.default} onChange={set} />;
         break;
       case 'palette':
-        control = <PaletteEditor value={value as [number, number, number][]} onChange={set} onStudio={() => { ed.studioTarget = { nodeId: node.id, key: keyName }; ed.openDialog('palette'); }} />;
+        control = <PaletteEditor value={value as number[][]} onChange={set} stopPictures={(p as { stopPictures?: number }).stopPictures} onStudio={() => { ed.studioTarget = { nodeId: node.id, key: keyName }; ed.openDialog('palette'); }} />;
         break;
       case 'assets':
         control = <AssetsEditor value={value as string[]} accept={p.accept} onChange={set} />;
@@ -654,17 +729,40 @@ function ParamControl({ node, def, keyName, p, isWired, via, wiredFrom, pinned, 
         break;
     }
   }
+  if (keying) {
+    control = (
+      <>
+        {control}
+        <div className="rs-insp__wired rs-insp__keyed">
+          <Icon name="plug" size={13} />
+          <button className="rs-insp__chip2" onClick={onSelectSource} title="Select the Keyframes node">keyed by {wiredFrom || 'Keyframes'}</button>
+          <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={() => ed.unkeySetting(node.id, keyName)} title="Stop animating: use one fixed value here again" aria-label="Remove keys, use a fixed value"><Icon name="close" size={12} /></button>
+        </div>
+        <div className="rs-insp__phint">Changing this sets the key at the play head.</div>
+      </>
+    );
+  }
+  const showKey = !!keyKind && (!isWired || !!keying) && !via;
+  const keyTip = kState === 'here' ? 'A key is here. Change the value to update it.' : kState === 'keyed' ? 'Add a key here' : 'Add a key here';
   return (
-    <div className={`rs-insp__row${stacked ? ' is-stacked' : ''}`} title={isCode ? undefined : p.hint} data-param-node={node.id} data-param-key={keyName} {...(sockType ? { 'data-insp-sock': '', 'data-node': node.id, 'data-port': keyName, 'data-dir': 'in', 'data-type': sockType } : {})}>
+    <div className={`rs-insp__row${stacked ? ' is-stacked' : ''}${keying ? ' is-keyed' : ''}`} title={isCode ? undefined : p.hint} data-param-node={node.id} data-param-key={keyName} {...(sockType ? { 'data-insp-sock': '', 'data-node': node.id, 'data-port': keyName, 'data-dir': 'in', 'data-type': sockType } : {})}>
       <label className="rs-insp__label">
         <button className={`rs-insp__pin${pinned ? ' is-on' : ''}`} aria-pressed={pinned} title={pinned ? 'Shown on the node: click to hide' : 'Show on the node'} onClick={() => onPin(!pinned)}><Icon name="pin" size={12} /></button>
         {sockType && <span className={`rs-insp__dot rs-sock--${sockType}`} title="Drag a wire from a node's output onto this row to drive it" />}
         <span className="rs-insp__lt" onDoubleClick={resetParam}>{label}</span>
+        {p.hint && !isCode && <button type="button" className={`rs-insp__i${hintOpen ? ' is-on' : ''}`} aria-expanded={hintOpen} aria-label={`What is ${label}?`} title="What is this setting?" onClick={(e) => { e.preventDefault(); setHintOpen((o) => !o); }}>i</button>}
         {changed && <button type="button" className="rs-insp__reset" title="Back to the default value" aria-label={`Reset ${label} to its default`} onClick={(e) => { e.preventDefault(); resetParam(); }}><Icon name="undo" size={12} /></button>}
       </label>
-      <div className="rs-insp__ctl">{control}</div>
+      {showKey ? (
+        <div className="rs-insp__ctl rs-insp__ctl--key">
+          <div className="rs-insp__ctlmain">{control}</div>
+          <button type="button" className={`rs-insp__key is-${kState}`} title={keyTip} aria-label={`${keyTip}: ${label}`} data-key-state={kState} onClick={(e) => { e.preventDefault(); ed.keySetting(node.id, keyName); }}><Icon name="diamond" size={13} /></button>
+        </div>
+      ) : (
+        <div className="rs-insp__ctl">{control}</div>
+      )}
       {p.type === 'number' && !!(p as { artPixel?: unknown }).artPixel && <PixelSizePick node={node} def={def} keyName={keyName} />}
-      {p.hint && !isCode && <div className="rs-insp__phint">{p.hint}</div>}
+      {p.hint && !isCode && hintOpen && <div className="rs-insp__phint">{p.hint}</div>}
       {p.type === 'enum' && p.optionHints?.[String(value)] && <div className="rs-insp__phint rs-insp__ohint">{p.optionHints[String(value)]}</div>}
     </div>
   );

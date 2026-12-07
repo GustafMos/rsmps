@@ -1,0 +1,88 @@
+{
+ "schema": "rsmps/graph",
+ "version": 2,
+ "name": "Kaleidoscope",
+ "project": {
+  "width": 1280,
+  "height": 720,
+  "fps": 24,
+  "duration": 4,
+  "loop": true,
+  "lengthMode": "relative",
+  "referenceSide": 1080
+ },
+ "nodes": [
+  {
+   "id": "src",
+   "type": "gradient",
+   "x": 0,
+   "y": 0,
+   "params": {
+    "kind": "angular",
+    "cycles": 2,
+    "animate": "rotate"
+   }
+  },
+  {
+   "id": "kal",
+   "type": "kaleidoscope",
+   "x": 260,
+   "y": 0,
+   "params": {
+    "segments": 8,
+    "spin": 1
+   }
+  },
+  {
+   "id": "glow",
+   "type": "bloom",
+   "x": 520,
+   "y": 0,
+   "params": {
+    "intensity": 0.6
+   }
+  },
+  {
+   "id": "out",
+   "type": "image-out",
+   "x": 780,
+   "y": 0,
+   "params": {}
+  }
+ ],
+ "edges": [
+  {
+   "id": "e1",
+   "from": {
+    "node": "src",
+    "port": "image"
+   },
+   "to": {
+    "node": "kal",
+    "port": "image"
+   }
+  },
+  {
+   "id": "e2",
+   "from": {
+    "node": "kal",
+    "port": "image"
+   },
+   "to": {
+    "node": "glow",
+    "port": "image"
+   }
+  },
+  {
+   "id": "e3",
+   "from": {
+    "node": "glow",
+    "port": "image"
+   },
+   "to": {
+    "node": "out",
+    "port": "image"
+   }
+  }
+ ]
+}

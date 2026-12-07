@@ -22,3 +22,13 @@ These pages are for checking RSMPS before each release. Each one covers a kind o
 ## New in this beta
 
 - Beta 1: turn on Settings > General > Get beta updates (desktop app) and check for updates.
+- Beta 2:
+  1. Right-click (long-press on a phone) a node, a wire, the empty graph, the viewer and a setting. You get the app's own menu, never the browser's.
+  2. In any of those menus choose **What's this?**. The handbook opens on that thing's page.
+  3. Add a Shape. Tap the diamond beside X at 0 s, move the play head to 2 s, change X, tap the diamond again. Press Play: the shape moves.
+  4. Select the Shape and drag its box in the viewer: move it, size it from a corner, turn it with the round handle. Try with a finger on a phone.
+  5. Add a Gradient, tap + on one color, and wire a picture (for example a Noise) into the new socket. The gradient fades into the picture. Try each **Blend through** choice.
+  6. Drop a Color node's output onto a picture node's output. You get a Stack Layers.
+  7. Drag a wire out of a color setting onto empty graph and let go. A Color node appears, wired in.
+  8. Add a 3D Object: the node shows only a few dots. Press **Show all inputs**. Drag a wire near it: the matching input opens.
+  9. On a phone: tap a collapsed node's title (it opens), and open the video editor to trim and move a clip.

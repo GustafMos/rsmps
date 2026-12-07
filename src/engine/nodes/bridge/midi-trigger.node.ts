@@ -16,6 +16,15 @@ export default defineNode({
   title: 'Note Pulse',
   category: 'math',
   description: 'Gives a pulse every time a note starts: rises fast, then falls away. Great for bounces and flashes on each beat or note.',
+  guide: {
+    does: 'Gives a pulse every time a note starts: rises fast, then falls away. Great for bounces and flashes on each beat or note.',
+    steps: [
+      'It already works on its own. To feed it, wire notes into MIDI.',
+      'Change Rise ms, Fall ms and Held level in the panel until it does what you want. Held level: 0 = a short pulse even if the key stays down.',
+      'Use the Pulse output: wire it into the small socket beside any setting to make that setting follow it.',
+    ],
+    seeAlso: ['beat-detect', 'midi-value', 'animate'],
+  },
   keywords: ['envelope', 'adsr', 'pulse', 'bounce', 'beat', 'trigger', 'hit', 'flash', 'kick', 'midi', 'audio reactive'],
   inputs: { midi: { type: 'midi', label: 'MIDI' } },
   outputs: { envelope: { type: 'number', label: 'Pulse' } },

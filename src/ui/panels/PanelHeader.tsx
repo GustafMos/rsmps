@@ -1,6 +1,7 @@
 import { useContext, type ReactNode } from 'react';
 import { Icon } from '../components/Icon';
 import { MenuButton, type MenuItem } from '../components/Menu';
+import { menuProps } from '../menus/menuRegistry';
 import { OwnerDocContext } from '../lib/ownerDoc';
 import { useViewportClass } from '../responsive/viewport';
 import { PANEL_TITLES, usePanels, type PanelId } from '../store/panels';
@@ -38,7 +39,7 @@ export function PanelHeader({ id, extra, extraInWindow = false }: { id: PanelId;
     { label: 'Reset panel layout', icon: 'layout', onClick: () => act.reset() },
   ];
   return (
-    <header className="rs-panel__head rs-pnl__head">
+    <header className="rs-panel__head rs-pnl__head" {...menuProps(() => items, title)}>
       <span className="rs-caps">{title}</span>
       <span className="rs-panel__spacer" />
       {extra}

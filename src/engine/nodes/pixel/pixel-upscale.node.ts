@@ -7,6 +7,18 @@ export default defineNode({
   title: 'Pixel Upscale',
   category: 'pixel',
   description: 'Enlarges by a whole number with nearest-neighbor sampling, so pixel art stays perfectly crisp.',
+  guide: {
+    does: 'Enlarges by a whole number with nearest-neighbor sampling, so pixel art stays perfectly crisp.',
+    steps: [
+      'Wire a picture into Image.',
+      'Change Mode, Factor and Target size in the panel until it looks right. Target size: Uses the largest whole factor that does not exceed this many pixels.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['clean-pixels', 'pixel-outline'],
+  },
   keywords: ['enlarge', 'scale', 'nearest', 'integer', 'zoom', 'export'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

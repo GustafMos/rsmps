@@ -27,6 +27,15 @@ export default defineNode({
   title: 'Basic Drums',
   category: 'synth',
   description: 'A minimal drum voice set (no sequencer; see Drum Machine for that): kick, snare and hi-hats, played by MIDI notes (kick 35-36, snare 37-40, hats 42, 44, 46).',
+  guide: {
+    does: 'A minimal drum voice set (no sequencer; see Drum Machine for that): kick, snare and hi-hats, played by MIDI notes (kick 35-36, snare 37-40, hats 42, 44, 46).',
+    steps: [
+      'It already works on its own. To feed it, wire notes into MIDI.',
+      'Change Pitch, Length and Tone in the panel until it sounds right.',
+      'Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.',
+    ],
+    seeAlso: ['drum-machine', 'sampler'],
+  },
   keywords: ['percussion', 'beat', 'kick', 'snare', 'hihat', 'hat', '808', 'drums', 'drum kit', 'simple drums'],
   inputs: { midi: { type: 'midi', label: 'MIDI' } },
   outputs: { audio: { type: 'audio', label: 'Audio' } },

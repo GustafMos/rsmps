@@ -30,6 +30,15 @@ export default defineNode({
   title: 'Drum Machine',
   category: 'synth',
   description: 'A full little drum kit with a step sequencer. Play it from MIDI notes, or draw a beat in the pattern and press play.',
+  guide: {
+    does: 'A full little drum kit with a step sequencer. Play it from MIDI notes, or draw a beat in the pattern and press play.',
+    steps: [
+      'It already works on its own. To feed it, wire notes into MIDI.',
+      'Change Play the pattern, Timing and Tempo BPM in the panel until it sounds right.',
+      'Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.',
+    ],
+    seeAlso: ['drum', 'arpeggiator'],
+  },
   keywords: ['beat', 'drums', 'sequencer', 'step', 'kick', 'snare', 'clap', 'hihat', 'tom', 'rimshot', 'cowbell', '808', 'groove', 'pattern'],
   inputs: { midi: { type: 'midi', label: 'MIDI (optional)' } },
   outputs: { audio: { type: 'audio', label: 'Audio' } },

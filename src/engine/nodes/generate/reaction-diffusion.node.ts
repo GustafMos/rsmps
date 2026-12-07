@@ -16,6 +16,15 @@ export default defineNode({
   title: 'Reaction Diffusion',
   category: 'generate',
   description: 'Living patterns like leopard spots, zebra stripes, coral and fingerprints, slowly morphing. Wire a picture in and the pattern grows along its shapes.',
+  guide: {
+    does: 'Living patterns like leopard spots, zebra stripes, coral and fingerprints, slowly morphing. Wire a picture in and the pattern grows along its shapes.',
+    steps: [
+      'It already works on its own. To feed it, wire a picture into Grow from.',
+      'Change Pattern size %, Spots to maze and Rounds in the panel until it looks right. Pattern size %: Width of one spot or stripe, percent of the picture width.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    seeAlso: ['fractal', 'mandelbulb', 'pattern'],
+  },
   keywords: ['reaction diffusion', 'turing', 'pattern', 'spots', 'stripes', 'coral', 'maze', 'organic', 'leopard', 'zebra', 'fingerprint', 'trippy', 'psychedelic', 'cells', 'growth', 'visuals', 'vj', 'gray scott'],
   inputs: { image: { type: 'image', label: 'Grow from' }, size: { type: 'image', label: 'Size from' } },
   outputs: { image: { type: 'image', label: 'Image' } },

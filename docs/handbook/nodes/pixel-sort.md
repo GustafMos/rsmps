@@ -1,0 +1,54 @@
+# Pixel Sort
+
+_Filter_
+
+The glitch classic: runs ("spans") of pixels are sorted along the row, column or any angle into smooth streaks, or smeared into drips.
+
+## How to use
+
+1. Wire a picture into Image.
+2. You can also wire a mask into Span mask and a mask into Mask (optional).
+3. Change Sort along, Tilt the direction and Effect in the panel until it looks right. Tilt the direction: Sort along a tilted line instead. The picture is resampled (nearest) for non-zero angles.
+4. Use the Image output: wire it into the next effect, or into Output to see the result.
+
+## Needs to be wired
+
+- **Image** _(needed)_: Wire a picture here.
+
+## In more detail
+
+The glitch classic: runs ("spans") of pixels are sorted along the row, column or any angle into smooth streaks, or smeared into drips. Spans can come from a brightness window, edges, random lengths or a mask. Sorting is exact however long the span is.
+
+## Settings
+
+- **Sort along**: Choices: Rows; Columns. Starts as Rows.
+- **Tilt the direction**: Sort along a tilted line instead. The picture is resampled (nearest) for non-zero angles. Starts at 0 degrees. Goes from -90 to 90.
+- **Effect**: Choices: Sort the pixels; Smear forward; Smear backward. Starts as Sort the pixels.
+- **Spans from**: Choices: Brightness window; Edges; Random lengths; The span mask input. Starts as Brightness window.
+- **Window from**: Brightness at which the sorting window starts. Starts at 0.25. Goes from 0 to 1.
+- **Window to**: Brightness at which the sorting window ends. Starts at 0.85. Goes from 0 to 1.
+- **Invert window** _(advanced)_: Sort everything outside the window instead. A switch, off to start with.
+- **Edge threshold** _(advanced)_: Edge strength that splits a span. Starts at 0.18. Goes from 0.01 to 1.
+- **Span length** _(advanced)_: Average length of a span. Starts at 120 pixels. Goes from 2 to 2000.
+- **Seed** _(advanced)_: Starts at 1. Goes from 0 to 9999, whole numbers only.
+- **Sort by**: Choices: Brightness; Hue; Saturation; Red; Green; Blue. Starts as Brightness.
+- **Reverse order**: A switch, off to start with.
+- **Sweep window** _(advanced)_: The brightness window slides up and down this many times per loop. 0 = still. Starts at 0 cycles per loop. Goes from 0 to 8, whole numbers only.
+- **Sweep distance** _(advanced)_: Starts at 0.3. Goes from 0 to 0.6.
+- **Mix**: Starts at 1. Goes from 0 to 1.
+
+## Wires in
+
+- [Image](../wires/image.md) _(needed)_: A picture (one frame of a picture or video).
+- [Span mask](../wires/mask.md) _(optional)_: A black and white picture that says where an effect applies (white = yes).
+- [Mask](../wires/mask.md) _(optional)_: A black and white picture that says where an effect applies (white = yes).
+
+## Wires out
+
+- [Image](../wires/image.md): A picture (one frame of a picture or video).
+
+## Connect next
+
+- [Datamosh Span](datamosh.md)
+- [Codec Datamosh](datamosh-real.md)
+- [Directional Blur](directional-blur.md)

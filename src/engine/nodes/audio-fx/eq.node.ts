@@ -8,6 +8,17 @@ export default defineNode({
   title: 'Equalizer',
   category: 'audio-fx',
   description: 'Boost or cut bass, two middle bands, and treble.',
+  guide: {
+    does: 'Boost or cut bass, two middle bands, and treble.',
+    steps: [
+      'Wire a sound into Audio.',
+      'Change Bass at, Bass and Low-mid at in the panel until it sounds right.',
+      'Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.',
+    ],
+    needs: [
+      { input: 'audio', hint: 'Wire a sound here.' },
+    ],
+  },
   keywords: ['tone', 'bass', 'treble', 'mid', 'frequency', 'shelf', 'parametric'],
   inputs: { audio: { type: 'audio', required: true, label: 'Audio' } },
   outputs: { audio: { type: 'audio', label: 'Audio' } },

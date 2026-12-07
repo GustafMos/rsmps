@@ -1,0 +1,149 @@
+{
+ "schema": "rsmps/graph",
+ "version": 2,
+ "name": "35mm cinema",
+ "project": {
+  "width": 1280,
+  "height": 720,
+  "fps": 24,
+  "duration": 4,
+  "loop": true,
+  "lengthMode": "relative",
+  "referenceSide": 1080
+ },
+ "nodes": [
+  {
+   "id": "src",
+   "type": "voronoi",
+   "x": 0,
+   "y": 0,
+   "params": {
+    "mode": "cells",
+    "scale": 160,
+    "motion": 0
+   },
+   "label": "Replace with your clip"
+  },
+  {
+   "id": "shake",
+   "type": "camera-shake",
+   "x": 260,
+   "y": 0,
+   "params": {
+    "look": "tripod"
+   }
+  },
+  {
+   "id": "stock",
+   "type": "film-stock",
+   "x": 520,
+   "y": 0,
+   "params": {
+    "stock": "daylight250"
+   }
+  },
+  {
+   "id": "halo",
+   "type": "halation",
+   "x": 780,
+   "y": 0,
+   "params": {
+    "look": "film35"
+   }
+  },
+  {
+   "id": "gauge",
+   "type": "film-gauge",
+   "x": 1040,
+   "y": 0,
+   "params": {
+    "gauge": "film35",
+    "ownWeave": false
+   }
+  },
+  {
+   "id": "weave",
+   "type": "gate-weave",
+   "x": 1300,
+   "y": 0,
+   "params": {
+    "look": "camera35"
+   }
+  },
+  {
+   "id": "out",
+   "type": "image-out",
+   "x": 1560,
+   "y": 0,
+   "params": {}
+  }
+ ],
+ "edges": [
+  {
+   "id": "e1",
+   "from": {
+    "node": "src",
+    "port": "image"
+   },
+   "to": {
+    "node": "shake",
+    "port": "image"
+   }
+  },
+  {
+   "id": "e2",
+   "from": {
+    "node": "shake",
+    "port": "image"
+   },
+   "to": {
+    "node": "stock",
+    "port": "image"
+   }
+  },
+  {
+   "id": "e3",
+   "from": {
+    "node": "stock",
+    "port": "image"
+   },
+   "to": {
+    "node": "halo",
+    "port": "image"
+   }
+  },
+  {
+   "id": "e4",
+   "from": {
+    "node": "halo",
+    "port": "image"
+   },
+   "to": {
+    "node": "gauge",
+    "port": "image"
+   }
+  },
+  {
+   "id": "e5",
+   "from": {
+    "node": "gauge",
+    "port": "image"
+   },
+   "to": {
+    "node": "weave",
+    "port": "image"
+   }
+  },
+  {
+   "id": "e6",
+   "from": {
+    "node": "weave",
+    "port": "image"
+   },
+   "to": {
+    "node": "out",
+    "port": "image"
+   }
+  }
+ ]
+}

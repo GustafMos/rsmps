@@ -214,6 +214,18 @@ export default defineNode({
   category: 'transform',
   description:
     'Duplicates a picture: a grid, a line, a ring, or an endless grid that tiles in every direction so scrolling it never shows an edge. Each copy can be offset, rotated, scaled, mirrored, faded and recolored by its position in the array. Computed in one pass, so thousands of copies cost the same as a few.',
+  guide: {
+    does: 'Duplicates a picture: a grid, a line, a ring, or an endless grid that tiles in every direction so scrolling it never shows an edge.',
+    steps: [
+      'Wire a picture into Image.',
+      'Change Mode, Output size and Fit to frame in the panel until it looks right.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['scatter', 'scroll', 'transform'],
+  },
   keywords: ['duplicate', 'repeat', 'tile', 'clone', 'grid', 'instances', 'copies', 'cloner', 'pattern', 'brick', 'radial', 'circle', 'ring', 'infinite', 'wallpaper', 'scroll', 'sprite sheet', 'tile preview', 'seamless', 'tileable', 'texture repeat'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

@@ -3,9 +3,22 @@ import { EDGE_MODES, EDGE_WGSL, edgeModeIndex } from '../../lib/util-wgsl';
 
 export default defineNode({
   id: 'transform',
+  defaultPins: ['translate', 'rotate', 'scale'],
   title: 'Transform',
   category: 'transform',
   description: 'Move, rotate and scale an image around a pivot point. The image keeps its size.',
+  guide: {
+    does: 'Move, rotate and scale an image around a pivot point. The image keeps its size.',
+    steps: [
+      'Wire a picture into Image.',
+      'Change Move, Rotate and Scale in the panel until it looks right. Move: Fraction of the image size. Positive moves right and down.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['array', 'scroll', 'flip'],
+  },
   keywords: ['move', 'translate', 'rotate', 'scale', 'zoom', 'pivot', 'position', 'tile', 'wrap', 'repeat', 'mirror repeat', 'clamp', 'offset', 'wrap around'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

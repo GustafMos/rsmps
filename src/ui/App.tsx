@@ -4,6 +4,7 @@ import { DialogHost, ExportBar, SupportCard, Toasts } from './dialogs/Overlays';
 import { GraphView } from './graph/GraphView';
 import { AddMenu } from './menus/AddMenu';
 import { NodeContextMenu } from './menus/NodeContextMenu';
+import { MenuHost } from './menus/MenuHost';
 import { SocketPicker } from './menus/SocketPicker';
 import { Sidebar } from './sidebar/Sidebar';
 import { PanelColumn } from './panels/PanelColumn';
@@ -170,6 +171,7 @@ export function App() {
       {cls === 'desktop' && <PopoutHost />}
       <AddMenu />
       <NodeContextMenu />
+      <MenuHost />
       <DialogHost />
       <FeatureHost />
       <LiveHost />

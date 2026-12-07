@@ -26,6 +26,18 @@ export default defineNode({
   title: 'Retime',
   category: 'time',
   description: 'Change how footage plays: faster, slower, backwards, back-and-forth, or held to a lower frame rate for a stop-motion look.',
+  guide: {
+    does: 'Change how footage plays: faster, slower, backwards, back-and-forth, or held to a lower frame rate for a stop-motion look.',
+    steps: [
+      'Wire a picture into Image.',
+      'Change Speed, Play backwards and Ping-pong in the panel until it looks right. Speed: 1 = normal, 2 = twice as fast, 0.5 = half speed, negative plays backwards.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['freeze'],
+  },
   keywords: ['speed', 'slow motion', 'fast', 'reverse', 'ping pong', 'boomerang', 'stop motion', 'fps', 'hold'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

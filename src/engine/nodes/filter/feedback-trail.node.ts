@@ -10,6 +10,19 @@ export default defineNode({
   category: 'filter',
   description:
     'Warped echoes: leaves a trail of fading copies behind the picture, each one moved, scaled, turned, recolored and softened a little more than the last. Works on moving footage (echoes come from earlier frames) or on a still image (echoes are copies of it). For plain unmoved echoes use Frame Echo; for endless recursion use Feedback.',
+  guide: {
+    does: 'Warped echoes: leaves a trail of fading copies behind the picture, each one moved, scaled, turned, recolored and softened a little more than the last.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Echoes come from, Echoes and Echo spacing in the panel until it looks right. Echoes: In "earlier frames" mode every echo re-renders the input once.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['directional-blur', 'pixel-sort', 'datamosh'],
+  },
   keywords: ['echo', 'trail', 'feedback', 'ghost', 'streak', 'smear', 'afterimage', 'motion trail', 'tunnel', 'video feedback', 'repeat', 'echo trail'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

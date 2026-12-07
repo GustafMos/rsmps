@@ -1,16 +1,28 @@
 import { defineNode } from '../../define';
-import { GEN_PALETTE_WGSL, genPaletteTexture } from '../../lib/gen-common';
+import { genPaletteTexture } from '../../lib/gen-common';
+import { BLEND_THROUGH_MODES, BLEND_THROUGH_PARAM, STOP_PICTURE_MAX, stopPictureInputs, stopPlan, stopSummaryNote } from '../../lib/stop-pictures';
 
 const KINDS = { linear: 0, radial: 1, angular: 2, diamond: 3 } as const;
 const REPEATS = { clamp: 0, repeat: 1, mirror: 2 } as const;
 
 export default defineNode({
   id: 'gradient',
+  defaultPins: ['kind', 'colors', 'angle', 'center'],
   title: 'Gradient',
   category: 'generate',
   description: 'Linear, radial, angular or diamond gradient through any number of color stops. Can scroll or rotate in a perfect loop.',
   keywords: ['ramp', 'blend', 'sweep', 'conic', 'colour', 'color', 'background'],
-  inputs: { size: { type: 'image', label: 'Size from' } },
+  inputs: { size: { type: 'image', label: 'Size from' }, ...stopPictureInputs('colors') },
+  guide: {
+    does: 'Fills the frame with a blend through your color stops. A stop can also be a picture, so the gradient dissolves from one picture to the next.',
+    steps: [
+      'Pick the Type and edit the Color stops (tap a stop to change its color and opacity).',
+      'To use a picture instead of a color, tap the small + on a stop, then wire a picture into the new Stop picture socket on the node.',
+      `Blend through changes how one stop turns into the next. Only the first ${STOP_PICTURE_MAX} stops can be pictures.`,
+      'A stop with less than full opacity makes the gradient see-through there; a gradient from a color to a clear color works as a mask.',
+    ],
+    seeAlso: ['color-cycle', 'gradient-map', 'gradient-mask'],
+  },
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {
     kind: {
@@ -27,13 +39,15 @@ export default defineNode({
     colors: {
       type: 'palette',
       label: 'Color stops',
-      hint: 'Stops are spaced evenly from start to end.',
+      hint: 'Stops are spaced evenly from start to end. Each stop has its own opacity; the small + on a stop makes it a picture.',
+      stopPictures: STOP_PICTURE_MAX,
       default: [
         [0.09, 0.1, 0.35],
         [0.75, 0.25, 0.55],
         [1, 0.8, 0.3],
       ],
     },
+    blend: { ...BLEND_THROUGH_PARAM },
     angle: { type: 'number', default: 90, min: -360, max: 360, step: 1, unit: 'deg', label: 'Angle', hint: '0 = left to right, 90 = top to bottom.' },
     center: { type: 'vec2', default: [0.5, 0.5], unit: 'norm', min: -1, max: 2, step: 0.01, label: 'Center' },
     scale: { type: 'number', default: 1, min: 0.05, max: 8, step: 0.01, unit: 'norm', label: 'Scale', hint: '1 = the gradient spans the whole frame.' },
@@ -70,19 +84,24 @@ export default defineNode({
       visibleIf: (p) => p.animate !== 'none',
     },
   },
-  summary: (p) => `${p.kind} · ${p.colors.length} stops${p.animate !== 'none' ? ` · ${p.animate} x${p.cycles}` : ''}`,
+  summary: (p, wired) => {
+    const note = stopSummaryNote(p.colors, wired);
+    return `${p.kind} · ${p.colors.length} stops${p.animate !== 'none' ? ` · ${p.animate} x${p.cycles}` : ''}${note ? ` · ${note}` : ''}`;
+  },
   render(ctx) {
     const p = ctx.params;
     const size = ctx.in.size ?? ctx.canvas;
     const animated = p.animate !== 'none' && p.cycles !== 0;
     const phase = animated ? ctx.time.phase : 0;
     const pal = genPaletteTexture(ctx.gpu, p.colors);
+    const plan = stopPlan(p.colors, ctx.in);
     const image = ctx.gpu.pass({
       label: 'gradient',
       size,
-      textures: { pal: pal.texture },
+      textures: { pal: pal.texture, ...plan.textures },
       uniforms: {
         palN: pal.count,
+        blendMode: Math.max(0, BLEND_THROUGH_MODES.indexOf(p.blend as (typeof BLEND_THROUGH_MODES)[number])),
         kind: KINDS[p.kind as keyof typeof KINDS] ?? 0,
         rep: REPEATS[p.repeat as keyof typeof REPEATS] ?? 0,
         // rotate: whole turns per loop; scroll: whole gradient lengths per loop
@@ -92,7 +111,14 @@ export default defineNode({
         scale: Math.max(0.01, p.scale),
       },
       wgsl: /* wgsl */ `
-${GEN_PALETTE_WGSL}
+${plan.wgsl}
+fn gradAt(t: f32, uv: vec2f, px: vec2f) -> vec4f {
+  let n = i32(u.palN);
+  let x = clamp(t, 0.0, 1.0) * f32(n - 1);
+  let i = i32(floor(x));
+  let j = min(i + 1, n - 1);
+  return stopBlend(stopAt(i, uv), stopAt(j, uv), x - f32(i), px);
+}
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let a = radians(u.angle);
   let d = vec2f(cos(a), sin(a));
@@ -121,7 +147,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   } else {
     t = clamp(t, 0.0, 1.0);
   }
-  return premul(vec4f(palAt(t), 1.0));
+  let c = gradAt(t, uv, px);
+  return premul(vec4f(c.rgb, c.a));
 }`,
     });
     return { image };

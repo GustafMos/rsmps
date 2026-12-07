@@ -1,0 +1,166 @@
+{
+ "schema": "rsmps/graph",
+ "version": 2,
+ "name": "Neon tube drawing on",
+ "project": {
+  "width": 1280,
+  "height": 720,
+  "fps": 24,
+  "duration": 5,
+  "loop": true,
+  "lengthMode": "relative",
+  "referenceSide": 1080
+ },
+ "nodes": [
+  {
+   "id": "path",
+   "type": "path-3d",
+   "x": 0,
+   "y": 0,
+   "params": {
+    "shape": "spiral",
+    "size": 3,
+    "height": 3,
+    "turns": 3
+   },
+   "label": "The route (pick a shape)"
+  },
+  {
+   "id": "grow",
+   "type": "animate",
+   "x": 0,
+   "y": 280,
+   "params": {
+    "wave": "saw-up",
+    "from": 0,
+    "to": 1,
+    "cycles": 1
+   },
+   "label": "How much is drawn (0 to 1)"
+  },
+  {
+   "id": "tube",
+   "type": "tube-path",
+   "x": 300,
+   "y": 80,
+   "params": {
+    "radius": 0.09,
+    "flat": true,
+    "color": [
+     0.15,
+     0.9,
+     1,
+     1
+    ],
+    "viewElevation": 18
+   },
+   "label": "The neon tube"
+  },
+  {
+   "id": "glow",
+   "type": "glow",
+   "x": 580,
+   "y": 80,
+   "params": {},
+   "label": "Neon glow"
+  },
+  {
+   "id": "night",
+   "type": "solid",
+   "x": 580,
+   "y": 300,
+   "params": {
+    "color": [
+     0.02,
+     0.02,
+     0.06,
+     1
+    ]
+   },
+   "label": "Night"
+  },
+  {
+   "id": "over",
+   "type": "merge",
+   "x": 860,
+   "y": 120,
+   "params": {},
+   "label": "Tube over the night"
+  },
+  {
+   "id": "out",
+   "type": "image-out",
+   "x": 1120,
+   "y": 120,
+   "params": {}
+  }
+ ],
+ "edges": [
+  {
+   "id": "e1",
+   "from": {
+    "node": "path",
+    "port": "path"
+   },
+   "to": {
+    "node": "tube",
+    "port": "path"
+   }
+  },
+  {
+   "id": "e2",
+   "from": {
+    "node": "grow",
+    "port": "value"
+   },
+   "to": {
+    "node": "tube",
+    "port": "grow"
+   }
+  },
+  {
+   "id": "e3",
+   "from": {
+    "node": "tube",
+    "port": "image"
+   },
+   "to": {
+    "node": "glow",
+    "port": "image"
+   }
+  },
+  {
+   "id": "e4",
+   "from": {
+    "node": "glow",
+    "port": "image"
+   },
+   "to": {
+    "node": "over",
+    "port": "foreground"
+   }
+  },
+  {
+   "id": "e5",
+   "from": {
+    "node": "night",
+    "port": "image"
+   },
+   "to": {
+    "node": "over",
+    "port": "background"
+   }
+  },
+  {
+   "id": "e6",
+   "from": {
+    "node": "over",
+    "port": "image"
+   },
+   "to": {
+    "node": "out",
+    "port": "image"
+   }
+  }
+ ]
+}

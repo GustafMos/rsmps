@@ -11,6 +11,18 @@ export default defineNode({
   title: 'Fractal Mirror',
   category: 'transform',
   description: 'Folds, turns and enlarges the picture again and again, so it becomes a kaleidoscope inside a kaleidoscope: shapes that repeat at every size, made of your own picture.',
+  guide: {
+    does: 'Folds, turns and enlarges the picture again and again, so it becomes a kaleidoscope inside a kaleidoscope: shapes that repeat at every size, made of your own picture.',
+    steps: [
+      'Wire a picture into Image.',
+      'Change Rounds, Enlarge and Turn in the panel until it looks right. Rounds: How many times the fold is repeated. Each round doubles the mirrors.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['kaleidoscope', 'kaleido-regions', 'hyperbolic'],
+  },
   keywords: ['fractal', 'kaleidoscope', 'mirror', 'fold', 'trippy', 'psychedelic', 'ifs', 'mandala', 'recursive', 'symmetry', 'visuals', 'vj', 'snowflake'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

@@ -1,0 +1,34 @@
+# Oil Paint (Kuwahara)
+
+_Stylize_
+
+Painterly smoothing that flattens detail into brush-like patches while keeping edges sharp.
+
+## How to use
+
+1. Wire a picture into Image.
+2. You can also wire a mask into Mask (optional).
+3. Change Brush size and Mix in the panel until it looks right.
+4. Use the Image output: wire it into the next effect, or into Output to see the result.
+
+## Needs to be wired
+
+- **Image** _(needed)_: Wire a picture here.
+
+## Settings
+
+- **Brush size**: Starts at 4 pixels. Goes from 0 to 40.
+- **Mix**: Starts at 1. Goes from 0 to 1.
+
+## Wires in
+
+- [Image](../wires/image.md) _(needed)_: A picture (one frame of a picture or video).
+- [Mask](../wires/mask.md) _(optional)_: A black and white picture that says where an effect applies (white = yes).
+
+## Wires out
+
+- [Image](../wires/image.md): A picture (one frame of a picture or video).
+
+## Connect next
+
+- [Watercolor](watercolor.md)

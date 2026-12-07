@@ -120,6 +120,17 @@ export default defineNode({
   category: 'filter',
   description:
     'Enlarges a picture with a method that suits it: crisp pixels, smooth photo-style interpolation (Lanczos or bicubic), an edge-sharpened mode for drawings and line art, or the Scale2x/Scale3x pixel-art rules. Choose a factor or an exact output height.',
+  guide: {
+    does: 'Enlarges a picture with a method that suits it: crisp pixels, smooth photo-style interpolation (Lanczos or bicubic), an edge-sharpened mode for drawings and line art, or the.',
+    steps: [
+      'Wire a picture into Image.',
+      'Change Method, Size by and Factor in the panel until it looks right. Factor: Scale2x/Scale3x chain whole 2x and 3x steps (4x = 2x twice) and finish with nearest to the exact size.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+  },
   keywords: ['enlarge', 'resize', 'scale', 'upsample', 'lanczos', 'bicubic', 'scale2x', 'scale3x', 'epx', 'pixel art', 'line art', 'nearest', 'resolution', 'sharp', 'upscale'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

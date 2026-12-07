@@ -5,6 +5,15 @@ export default defineNode({
   title: 'Remap Range',
   category: 'math',
   description: 'Convert a number from one range to another, for example 0..1 to 0..360.',
+  guide: {
+    does: 'Convert a number from one range to another, for example 0..1 to 0..360.',
+    steps: [
+      'Add it. It needs no wires: it makes a number by itself.',
+      'Change Number, From min and From max in the panel until it does what you want.',
+      'Use the Result output: wire it into the small socket beside any setting to make that setting follow it.',
+    ],
+    seeAlso: ['vector-math', 'curve-remap', 'mix-color'],
+  },
   keywords: ['map range', 'scale', 'rescale', 'normalize', 'lerp', 'convert'],
   inputs: {},
   outputs: { value: { type: 'number', label: 'Result' } },

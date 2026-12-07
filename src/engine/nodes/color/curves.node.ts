@@ -15,6 +15,19 @@ export default defineNode({
   category: 'color',
   description:
     'Master, red, green and blue curves, plus the colorist curves Hue vs Hue, Hue vs Sat, Hue vs Lum, Lum vs Sat and Sat vs Sat, all in one pass from small lookup textures.',
+  guide: {
+    does: 'Master, red, green and blue curves, plus the colorist curves Hue vs Hue, Hue vs Sat, Hue vs Lum, Lum vs Sat and Sat vs Sat, all in one pass from small lookup textures.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Master, Red and Green in the panel until it looks right.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['color-adjust', 'color-wheels', 'levels'],
+  },
   keywords: ['grade', 'curves', 'rgb curves', 'master', 'tone curve', 'hue vs hue', 'hue vs sat', 'hue vs lum', 'lum vs sat', 'sat vs sat', 'color curves', 'color curves', 'resolve', 'contrast', 's-curve'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

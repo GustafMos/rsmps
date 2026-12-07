@@ -7,6 +7,19 @@ export default defineNode({
   category: 'filter',
   description:
     'Removes isolated dust and specks from a cleaned drawing while leaving connected line art alone. A mark is a speck when it is no bigger than the size below and has no other ink nearby.',
+  guide: {
+    does: 'Removes isolated dust and specks from a cleaned drawing while leaving connected line art alone. A mark is a speck when it is no bigger than the size below and has no other ink nearby.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Largest speck, Ink threshold and Light pinholes in the panel until it looks right. Largest speck: Marks up to this wide are removed when nothing else is around them.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['compression-artifacts', 'depth-scan', 'displace'],
+  },
   keywords: ['dust', 'speck', 'noise', 'scan', 'clean', 'spots', 'remove dots', 'denoise', 'dirt', 'artifacts'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

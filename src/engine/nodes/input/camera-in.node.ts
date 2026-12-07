@@ -13,6 +13,15 @@ export default defineNode({
   title: 'Webcam',
   category: 'input',
   description: 'Live picture from a webcam, the camera of this phone or tablet, or another capture device (not the 3D camera; see 3D Camera). Needs camera permission. Live preview only: to export, record it first.',
+  guide: {
+    does: 'Live picture from a webcam, the camera of this phone or tablet, or another capture device (not the 3D camera; see 3D Camera). Needs camera permission.',
+    steps: [
+      'Add it. It needs no wires: it makes a picture by itself.',
+      'Pick the device in Camera. Change Side, Resolution and Frame rate in the panel until it looks right.',
+      'Its outputs are Image, Sound and Silent tap (always live): wire the ones you need into the nodes that use them.',
+    ],
+    seeAlso: ['phone-camera', 'ar-camera', 'phone-camera-rig'],
+  },
   keywords: ['webcam', 'camera', 'live', 'video', 'phone', 'phone camera', 'back camera', 'front camera', 'selfie', 'this device', 'tablet', 'camera input', 'capture', 'usb camera'],
   inputs: {},
   outputs: {

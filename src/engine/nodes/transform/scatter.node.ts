@@ -81,6 +81,19 @@ export default defineNode({
   category: 'transform',
   description:
     'Drops copies of a picture over the frame: where a mask is bright (the brighter, the denser), over the whole frame when no mask is wired, or onto tracked regions when Regions is wired. Placement is deterministic from the seed and evenly spread. Each copy can vary in size, turn, hue and brightness.',
+  guide: {
+    does: 'Drops copies of a picture over the frame: where a mask is bright (the brighter, the denser), over the whole frame when no mask is wired, or onto tracked regions when Regions is wired.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Where (mask) and regions into Regions (optional).',
+      'Change Output size, Points and Copy size in the panel until it looks right. Points: Candidate positions at full density. A mask keeps only the share its brightness allows.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['array'],
+  },
   keywords: ['scatter', 'distribute', 'sprinkle', 'confetti', 'stars', 'instances', 'duplicate', 'copies', 'clone', 'on mask', 'on regions', 'tracked', 'points', 'random', 'foliage', 'stamp'],
   inputs: {
     image: { type: 'image', required: true, label: 'Image' },

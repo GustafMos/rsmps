@@ -6,6 +6,15 @@ export default defineNode({
   title: 'Shape Mask',
   category: 'mask',
   description: 'A rectangle or ellipse mask with rotation, rounded corners and a feathered edge.',
+  guide: {
+    does: 'A rectangle or ellipse mask with rotation, rounded corners and a feathered edge.',
+    steps: [
+      'It already works on its own. To feed it, wire a picture into Size from.',
+      'Change Shape, Center and Size in the panel until it does what you want. Size: Width and height as a fraction of the frame.',
+      'Use the Mask output: wire it into the Mask socket of an effect to limit where it works.',
+    ],
+    seeAlso: ['gradient-mask', 'mask-feather', 'mask-grow'],
+  },
   keywords: ['rectangle', 'ellipse', 'circle', 'vignette', 'region', 'box'],
   inputs: { reference: { type: 'image', label: 'Size from' } },
   outputs: { mask: { type: 'mask', label: 'Mask' } },

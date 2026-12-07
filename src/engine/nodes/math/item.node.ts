@@ -5,6 +5,14 @@ export default defineNode({
   title: 'Batch Item',
   category: 'math',
   description: 'Which file of a batch is being processed: its number, how many there are, and its position from 0 to 1.',
+  guide: {
+    does: 'Which file of a batch is being processed: its number, how many there are, and its position from 0 to 1.',
+    steps: [
+      'Add it. It needs no wires: it makes a number by itself.',
+      'Its outputs are Item number (0, 1, 2…), Total items and Position (0..1): wire the ones you need into the nodes that use them.',
+    ],
+    seeAlso: ['combine-xyz', 'iteration', 'keyframes-xy'],
+  },
   keywords: ['batch', 'index', 'count', 'file number', 'position', 'sequence'],
   inputs: {},
   outputs: {

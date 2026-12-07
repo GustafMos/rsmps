@@ -1,0 +1,599 @@
+{
+ "schema": "rsmps/graph",
+ "version": 2,
+ "name": "Swarm Night",
+ "project": {
+  "width": 1280,
+  "height": 720,
+  "fps": 60,
+  "duration": 10,
+  "loop": false,
+  "lengthMode": "relative",
+  "referenceSide": 1080
+ },
+ "nodes": [
+  {
+   "id": "ctl",
+   "type": "game-controller",
+   "x": 0,
+   "y": 0,
+   "params": {},
+   "label": "Controller"
+  },
+  {
+   "id": "hero",
+   "type": "arena-walker",
+   "x": 1820,
+   "y": 0,
+   "params": {},
+   "label": "Hero"
+  },
+  {
+   "id": "horde",
+   "type": "horde",
+   "x": 1040,
+   "y": 0,
+   "params": {},
+   "label": "Swarm"
+  },
+  {
+   "id": "atk",
+   "type": "auto-attack",
+   "x": 520,
+   "y": 0,
+   "params": {},
+   "label": "Weapon"
+  },
+  {
+   "id": "hitsLate",
+   "type": "last-frame",
+   "x": 780,
+   "y": 0,
+   "params": {
+    "kind": "crowd"
+   },
+   "label": "Hits, one frame late"
+  },
+  {
+   "id": "gems",
+   "type": "gem-drops",
+   "x": 260,
+   "y": 0,
+   "params": {},
+   "label": "Gems"
+  },
+  {
+   "id": "health",
+   "type": "health",
+   "x": 1300,
+   "y": 0,
+   "params": {},
+   "label": "Health"
+  },
+  {
+   "id": "deadLate",
+   "type": "last-frame",
+   "x": 1560,
+   "y": 0,
+   "params": {
+    "kind": "number"
+   },
+   "label": "Game over, one frame late"
+  },
+  {
+   "id": "timer",
+   "type": "game-timer",
+   "x": 1820,
+   "y": 170,
+   "params": {},
+   "label": "Survival time"
+  },
+  {
+   "id": "view",
+   "type": "arena-view",
+   "x": 2080,
+   "y": 0,
+   "params": {},
+   "label": "Draw field"
+  },
+  {
+   "id": "score",
+   "type": "score-text",
+   "x": 1300,
+   "y": 170,
+   "params": {
+    "text": "Wave {a}   Defeated {b}   Gems {c}",
+    "fontSize": 36,
+    "color": [
+     0.75,
+     1,
+     0.95,
+     1
+    ]
+   },
+   "label": "Score"
+  },
+  {
+   "id": "clock",
+   "type": "score-text",
+   "x": 2080,
+   "y": 170,
+   "params": {
+    "text": "{a} s",
+    "fontSize": 36,
+    "position": "top-right",
+    "color": [
+     1,
+     0.9,
+     0.45,
+     1
+    ]
+   },
+   "label": "Time"
+  },
+  {
+   "id": "hint",
+   "type": "score-text",
+   "x": 0,
+   "y": 170,
+   "params": {
+    "text": "Walk: arrows, W A S D or the stick\nYour weapon fires by itself. Grab the gems!",
+    "fontSize": 26,
+    "position": "bottom-left",
+    "color": [
+     0.85,
+     0.8,
+     1,
+     0.9
+    ]
+   },
+   "label": "How to play"
+  },
+  {
+   "id": "over",
+   "type": "score-text",
+   "x": 2080,
+   "y": 340,
+   "params": {
+    "text": "Game over\nYou lasted {a} seconds",
+    "fontSize": 56,
+    "position": "top-center",
+    "color": [
+     1,
+     0.45,
+     0.65,
+     1
+    ]
+   },
+   "label": "Game over message"
+  },
+  {
+   "id": "hud",
+   "type": "merge",
+   "x": 2340,
+   "y": 0,
+   "params": {},
+   "label": "Add the score"
+  },
+  {
+   "id": "hud2",
+   "type": "merge",
+   "x": 2600,
+   "y": 0,
+   "params": {},
+   "label": "Add the time"
+  },
+  {
+   "id": "hud3",
+   "type": "merge",
+   "x": 2860,
+   "y": 0,
+   "params": {},
+   "label": "Add the help"
+  },
+  {
+   "id": "hud4",
+   "type": "merge",
+   "x": 3120,
+   "y": 0,
+   "params": {
+    "opacity": 0
+   },
+   "label": "Show Game over when dead"
+  },
+  {
+   "id": "out",
+   "type": "image-out",
+   "x": 3380,
+   "y": 0,
+   "params": {}
+  }
+ ],
+ "edges": [
+  {
+   "id": "e1",
+   "from": {
+    "node": "ctl",
+    "port": "steer"
+   },
+   "to": {
+    "node": "hero",
+    "port": "x"
+   }
+  },
+  {
+   "id": "e2",
+   "from": {
+    "node": "ctl",
+    "port": "gas"
+   },
+   "to": {
+    "node": "hero",
+    "port": "y"
+   }
+  },
+  {
+   "id": "e3",
+   "from": {
+    "node": "hero",
+    "port": "position"
+   },
+   "to": {
+    "node": "horde",
+    "port": "target"
+   }
+  },
+  {
+   "id": "e4",
+   "from": {
+    "node": "hero",
+    "port": "position"
+   },
+   "to": {
+    "node": "atk",
+    "port": "from"
+   }
+  },
+  {
+   "id": "e5",
+   "from": {
+    "node": "hero",
+    "port": "position"
+   },
+   "to": {
+    "node": "gems",
+    "port": "hero"
+   }
+  },
+  {
+   "id": "e6",
+   "from": {
+    "node": "hero",
+    "port": "position"
+   },
+   "to": {
+    "node": "view",
+    "port": "hero"
+   }
+  },
+  {
+   "id": "e7",
+   "from": {
+    "node": "horde",
+    "port": "enemies"
+   },
+   "to": {
+    "node": "atk",
+    "port": "enemies"
+   }
+  },
+  {
+   "id": "e8",
+   "from": {
+    "node": "atk",
+    "port": "hits"
+   },
+   "to": {
+    "node": "hitsLate",
+    "port": "value"
+   }
+  },
+  {
+   "id": "e9",
+   "from": {
+    "node": "hitsLate",
+    "port": "value"
+   },
+   "to": {
+    "node": "horde",
+    "port": "hits"
+   }
+  },
+  {
+   "id": "e10",
+   "from": {
+    "node": "horde",
+    "port": "enemies"
+   },
+   "to": {
+    "node": "view",
+    "port": "enemies"
+   }
+  },
+  {
+   "id": "e11",
+   "from": {
+    "node": "atk",
+    "port": "shots"
+   },
+   "to": {
+    "node": "view",
+    "port": "weapon"
+   }
+  },
+  {
+   "id": "e12",
+   "from": {
+    "node": "horde",
+    "port": "fallen"
+   },
+   "to": {
+    "node": "gems",
+    "port": "fallen"
+   }
+  },
+  {
+   "id": "e13",
+   "from": {
+    "node": "gems",
+    "port": "gems"
+   },
+   "to": {
+    "node": "view",
+    "port": "gems"
+   }
+  },
+  {
+   "id": "e14",
+   "from": {
+    "node": "gems",
+    "port": "collected"
+   },
+   "to": {
+    "node": "atk",
+    "port": "power"
+   }
+  },
+  {
+   "id": "e15",
+   "from": {
+    "node": "horde",
+    "port": "touching"
+   },
+   "to": {
+    "node": "health",
+    "port": "damage"
+   }
+  },
+  {
+   "id": "e16",
+   "from": {
+    "node": "health",
+    "port": "left"
+   },
+   "to": {
+    "node": "view",
+    "port": "health"
+   }
+  },
+  {
+   "id": "e17",
+   "from": {
+    "node": "health",
+    "port": "dead"
+   },
+   "to": {
+    "node": "deadLate",
+    "port": "value"
+   }
+  },
+  {
+   "id": "e18",
+   "from": {
+    "node": "deadLate",
+    "port": "value"
+   },
+   "to": {
+    "node": "hero",
+    "port": "slow"
+   }
+  },
+  {
+   "id": "e19",
+   "from": {
+    "node": "deadLate",
+    "port": "value"
+   },
+   "to": {
+    "node": "horde",
+    "port": "pause"
+   }
+  },
+  {
+   "id": "e20",
+   "from": {
+    "node": "deadLate",
+    "port": "value"
+   },
+   "to": {
+    "node": "timer",
+    "port": "stop"
+   }
+  },
+  {
+   "id": "e21",
+   "from": {
+    "node": "horde",
+    "port": "wave"
+   },
+   "to": {
+    "node": "score",
+    "port": "a"
+   }
+  },
+  {
+   "id": "e22",
+   "from": {
+    "node": "horde",
+    "port": "defeated"
+   },
+   "to": {
+    "node": "score",
+    "port": "b"
+   }
+  },
+  {
+   "id": "e23",
+   "from": {
+    "node": "gems",
+    "port": "collected"
+   },
+   "to": {
+    "node": "score",
+    "port": "c"
+   }
+  },
+  {
+   "id": "e24",
+   "from": {
+    "node": "timer",
+    "port": "seconds"
+   },
+   "to": {
+    "node": "clock",
+    "port": "a"
+   }
+  },
+  {
+   "id": "e25",
+   "from": {
+    "node": "timer",
+    "port": "seconds"
+   },
+   "to": {
+    "node": "over",
+    "port": "a"
+   }
+  },
+  {
+   "id": "e26",
+   "from": {
+    "node": "view",
+    "port": "image"
+   },
+   "to": {
+    "node": "hud",
+    "port": "background"
+   }
+  },
+  {
+   "id": "e27",
+   "from": {
+    "node": "score",
+    "port": "image"
+   },
+   "to": {
+    "node": "hud",
+    "port": "foreground"
+   }
+  },
+  {
+   "id": "e28",
+   "from": {
+    "node": "hud",
+    "port": "image"
+   },
+   "to": {
+    "node": "hud2",
+    "port": "background"
+   }
+  },
+  {
+   "id": "e29",
+   "from": {
+    "node": "clock",
+    "port": "image"
+   },
+   "to": {
+    "node": "hud2",
+    "port": "foreground"
+   }
+  },
+  {
+   "id": "e30",
+   "from": {
+    "node": "hud2",
+    "port": "image"
+   },
+   "to": {
+    "node": "hud3",
+    "port": "background"
+   }
+  },
+  {
+   "id": "e31",
+   "from": {
+    "node": "hint",
+    "port": "image"
+   },
+   "to": {
+    "node": "hud3",
+    "port": "foreground"
+   }
+  },
+  {
+   "id": "e32",
+   "from": {
+    "node": "hud3",
+    "port": "image"
+   },
+   "to": {
+    "node": "hud4",
+    "port": "background"
+   }
+  },
+  {
+   "id": "e33",
+   "from": {
+    "node": "over",
+    "port": "image"
+   },
+   "to": {
+    "node": "hud4",
+    "port": "foreground"
+   }
+  },
+  {
+   "id": "e34",
+   "from": {
+    "node": "health",
+    "port": "dead"
+   },
+   "to": {
+    "node": "hud4",
+    "port": "opacity"
+   }
+  },
+  {
+   "id": "e35",
+   "from": {
+    "node": "hud4",
+    "port": "image"
+   },
+   "to": {
+    "node": "out",
+    "port": "image"
+   }
+  }
+ ]
+}

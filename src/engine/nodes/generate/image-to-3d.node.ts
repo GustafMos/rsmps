@@ -32,6 +32,19 @@ export default defineNode({
   category: 'generate',
   description:
     'Turns a picture into a solid object: the picture is its front (and back) face, transparent pixels are holes and it has thickness. Pixel-art sprites become chunky voxel-like objects, logos get colored walls. Mix in a depth map for relief, or spin the silhouette around a vertical axis (Lathe) for a vase or bottle from a drawing. Works on animated and video input every frame; use the Camera node and the depth output for compositing.',
+  guide: {
+    does: 'Turns a picture into a solid object: the picture is its front (and back) face, transparent pixels are holes and it has thickness.',
+    steps: [
+      'Wire a picture into Picture.',
+      'You can also wire a picture into Side image and a picture into Back image (optional).',
+      'Change Mode, Thickness and Relief in the panel until it looks right. Thickness: Scene units. The picture’s longer side is 2 units.',
+      'Its outputs are Image and Depth: wire the ones you need into the nodes that use them.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['sdf-3d', 'particles'],
+  },
   keywords: ['extrude', 'logo', 'sprite', 'voxel', 'relief', 'thickness', '2.5d', 'lathe', 'revolve', 'emboss', 'bas-relief', 'depth map', 'displace 3d', 'morph', 'melt', 'wobble', 'coin', 'card', '3d'],
   inputs: {
     image: { type: 'image', label: 'Picture', required: true },

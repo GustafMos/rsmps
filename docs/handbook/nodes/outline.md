@@ -1,0 +1,37 @@
+# Sprite Outline
+
+_Stylize_
+
+Draws an outline around the opaque shape of a sprite, based on its alpha: outside, inside or centerd on the edge.
+
+## How to use
+
+1. Wire a picture into Image.
+2. You can also wire a mask into Mask (optional).
+3. Change Thickness, Color and Position in the panel until it looks right.
+4. Use the Image output: wire it into the next effect, or into Output to see the result.
+
+## Needs to be wired
+
+- **Image** _(needed)_: Wire a picture here.
+
+## Settings
+
+- **Thickness**: Starts at 2 pixels. Goes from 0 to 60.
+- **Color**: A color, starting at #000000.
+- **Position**: Choices: Outside; Inside; Centerd on the edge. Starts as Outside.
+- **Hard edge**: No anti-aliasing. A switch, off to start with.
+- **Mix**: Starts at 1. Goes from 0 to 1.
+
+## Wires in
+
+- [Image](../wires/image.md) _(needed)_: A picture (one frame of a picture or video).
+- [Mask](../wires/mask.md) _(optional)_: A black and white picture that says where an effect applies (white = yes).
+
+## Wires out
+
+- [Image](../wires/image.md): A picture (one frame of a picture or video).
+
+## Connect next
+
+- [Contour Lines](contour-lines.md)

@@ -18,6 +18,13 @@ export default defineNode({
   category: 'generate',
   hidden: true,
   description: 'The viewer\'s Orbit view: the view you are looking around with. Only ever inside the viewer, never in your project.',
+  guide: {
+    does: 'The viewer\'s Orbit view: the view you are looking around with. Only ever inside the viewer, never in your project.',
+    steps: [
+      'It already works on its own. To feed it, wire a camera into Camera.',
+      'Use the Camera output: wire it into a node that takes a camera.',
+    ],
+  },
   keywords: ['orbit view'],
   inputs: { camera: { type: 'camera', label: 'Camera' } },
   outputs: { camera: { type: 'camera', label: 'Camera' } },

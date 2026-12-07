@@ -17,6 +17,19 @@ export default defineNode({
   title: 'Channels',
   category: 'color',
   description: 'Shows, swaps or repacks the red, green, blue, alpha and brightness channels of an image.',
+  guide: {
+    does: 'Shows, swaps or repacks the red, green, blue, alpha and brightness channels of an image.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Operation, Channel and Order in the panel until it looks right.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['recolor'],
+  },
   keywords: ['extract', 'swap', 'rgb', 'alpha', 'luma to alpha', 'alpha to luma', 'pack', 'split'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

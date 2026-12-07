@@ -1,0 +1,133 @@
+{
+ "schema": "rsmps/graph",
+ "version": 2,
+ "name": "Logo fall with Infinite Zoom",
+ "project": {
+  "width": 1280,
+  "height": 720,
+  "fps": 24,
+  "duration": 4,
+  "loop": true,
+  "lengthMode": "relative",
+  "referenceSide": 1080
+ },
+ "nodes": [
+  {
+   "id": "bg",
+   "type": "voronoi",
+   "x": 0,
+   "y": 0,
+   "params": {
+    "mode": "cells",
+    "scale": 140,
+    "motion": 0
+   }
+  },
+  {
+   "id": "logo",
+   "type": "text",
+   "x": 0,
+   "y": 170,
+   "params": {
+    "text": "O",
+    "fontSize": 760,
+    "weight": 900
+   },
+   "label": "Your logo here"
+  },
+  {
+   "id": "zoom",
+   "type": "infinite-zoom",
+   "x": 260,
+   "y": 0,
+   "params": {
+    "scale": 0.32,
+    "levels": 8,
+    "speed": 1,
+    "dissolve": 0.3
+   }
+  },
+  {
+   "id": "comp",
+   "type": "merge",
+   "x": 520,
+   "y": 0,
+   "params": {
+    "mode": "normal"
+   }
+  },
+  {
+   "id": "glow",
+   "type": "bloom",
+   "x": 780,
+   "y": 0,
+   "params": {
+    "intensity": 0.5
+   }
+  },
+  {
+   "id": "out",
+   "type": "image-out",
+   "x": 1040,
+   "y": 0,
+   "params": {}
+  }
+ ],
+ "edges": [
+  {
+   "id": "e1",
+   "from": {
+    "node": "logo",
+    "port": "image"
+   },
+   "to": {
+    "node": "zoom",
+    "port": "image"
+   }
+  },
+  {
+   "id": "e2",
+   "from": {
+    "node": "bg",
+    "port": "image"
+   },
+   "to": {
+    "node": "comp",
+    "port": "background"
+   }
+  },
+  {
+   "id": "e3",
+   "from": {
+    "node": "zoom",
+    "port": "image"
+   },
+   "to": {
+    "node": "comp",
+    "port": "foreground"
+   }
+  },
+  {
+   "id": "e4",
+   "from": {
+    "node": "comp",
+    "port": "image"
+   },
+   "to": {
+    "node": "glow",
+    "port": "image"
+   }
+  },
+  {
+   "id": "e5",
+   "from": {
+    "node": "glow",
+    "port": "image"
+   },
+   "to": {
+    "node": "out",
+    "port": "image"
+   }
+  }
+ ]
+}

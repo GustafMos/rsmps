@@ -6,6 +6,19 @@ export default defineNode({
   title: 'Mix Images',
   category: 'composite',
   description: 'Cross-fade between two images. If they differ in size, image B is stretched to the size of A.',
+  guide: {
+    does: 'Cross-fade between two images. If they differ in size, image B is stretched to the size of A.',
+    steps: [
+      'Wire a picture into A.',
+      'You can also wire a picture into B (optional).',
+      'Change Factor in the panel until it looks right. Factor: 0 = only A, 1 = only B. Wire a number (e.g. Animate) to fade over time.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'a', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['merge'],
+  },
   keywords: ['blend', 'cross dissolve', 'fade', 'lerp', 'crossfade', 'transition'],
   inputs: {
     a: { type: 'image', required: true, label: 'A' },

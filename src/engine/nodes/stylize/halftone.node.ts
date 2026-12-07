@@ -6,6 +6,18 @@ export default defineNode({
   title: 'Halftone',
   category: 'stylize',
   description: 'Print-style dots whose size follows the image brightness: single ink, or cyan/magenta/yellow/black like a color press.',
+  guide: {
+    does: 'Print-style dots whose size follows the image brightness: single ink, or cyan/magenta/yellow/black like a color press.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Inks, Dot spacing and Screen angle in the panel until it looks right.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+  },
   keywords: ['dots', 'print', 'comic', 'newspaper', 'cmyk', 'pop art', 'screen'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

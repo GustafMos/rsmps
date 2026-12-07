@@ -35,6 +35,6 @@ export default defineNode({
   summary: (p) => `${p.mode} · ${Math.round(p.progress * 100)}%`,
   render(ctx) {
     const p = ctx.params as unknown as TransitionSettings & { progress: number };
-    return { image: runTransition(ctx.gpu, ctx.in.a, ctx.in.b, ctx.in.map, p, p.progress) };
+    return { image: runTransition(ctx.gpu, ctx.in.a, ctx.in.b, ctx.in.map, p, p.progress, ctx.colorMaps.edgeColor ?? null) };
   },
 });

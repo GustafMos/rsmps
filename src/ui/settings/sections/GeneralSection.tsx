@@ -11,7 +11,7 @@ import { DEFAULT_OPTS } from '../../store/output';
 import { nodeViewStore } from '../../store/nodeView';
 import { AUDIO_OUTPUT_KEY, audioOutputStore } from '../../transport/AudioOutputSelect';
 import { checkNow } from '../../updateNotice';
-import { SETTINGS_KEY, resetAppSettings } from '../prefs';
+import { SETTINGS_KEY, resetAppSettings, setAppSettings, useAppSettings } from '../prefs';
 import { Row, Section, Switch } from './ui';
 
 /** The one-time hints (zoom tip, Orbit tip, the note about undo across tabs). */
@@ -28,6 +28,7 @@ export function GeneralSection() {
   const app = useApp();
   const { io, ed } = app;
   const [start, setStart] = useState(readStartScreenPref);
+  const { keyAddToExisting } = useAppSettings();
   const [beta, setBeta] = useState(() => isBetaEnabled(localStorage));
 
   const resetEverything = async () => {
@@ -72,6 +73,9 @@ export function GeneralSection() {
           <Switch label="Get beta updates" on={beta} onChange={(v) => { setBeta(v); setBetaEnabled(localStorage, v); }} />
         </Row>
       )}
+      <Row label="Key button: add to the existing Keyframes node" hint="On: keying a second setting of the same object adds a curve to the Keyframes node that already animates it. Off: every Key tap on a new setting makes its own node.">
+        <Switch label="Key button: add to the existing Keyframes node" on={keyAddToExisting} onChange={(v) => setAppSettings({ keyAddToExisting: v })} />
+      </Row>
       <Row label="Tips" hint="Bring back the small one-time hints you have already closed.">
         <button type="button" className="rs-btn" onClick={() => { forget(...TIP_KEYS); ed.toast('The tips will show again.', 'ok'); }}>Show tips again</button>
       </Row>

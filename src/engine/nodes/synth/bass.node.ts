@@ -17,6 +17,15 @@ export default defineNode({
   title: 'Bass',
   category: 'synth',
   description: 'A mono bass synth: acid squelch, deep sub, or a growling reese. Overlap notes to slide between them.',
+  guide: {
+    does: 'A mono bass synth: acid squelch, deep sub, or a growling reese. Overlap notes to slide between them.',
+    steps: [
+      'It already works on its own. To feed it, wire notes into MIDI.',
+      'Change Sound, Saw and Square in the panel until it sounds right.',
+      'Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.',
+    ],
+    seeAlso: ['fm-synth', 'synth'],
+  },
   keywords: ['303', 'acid', 'sub', 'reese', 'mono', 'bassline', 'low', 'squelch', 'slide', 'dnb', 'techno'],
   inputs: { midi: { type: 'midi', label: 'MIDI' } },
   outputs: { audio: { type: 'audio', label: 'Audio' } },

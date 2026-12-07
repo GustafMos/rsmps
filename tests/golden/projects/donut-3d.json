@@ -1,0 +1,390 @@
+{
+ "schema": "rsmps/graph",
+ "version": 2,
+ "name": "Donut with sprinkles",
+ "project": {
+  "width": 1280,
+  "height": 720,
+  "fps": 24,
+  "duration": 4,
+  "loop": false,
+  "lengthMode": "relative",
+  "referenceSide": 1080
+ },
+ "nodes": [
+  {
+   "id": "doughMat",
+   "type": "material",
+   "x": 0,
+   "y": -440,
+   "params": {
+    "model": "soft",
+    "baseColor": [
+     0.66,
+     0.42,
+     0.19,
+     1
+    ],
+    "softGlow": [
+     0.75,
+     0.4,
+     0.14,
+     1
+    ],
+    "softness": 0.5
+   },
+   "label": "Dough material"
+  },
+  {
+   "id": "dough",
+   "type": "object-3d",
+   "x": 0,
+   "y": 0,
+   "params": {
+    "shape": "torus",
+    "rotX": 0,
+    "rotY": 0,
+    "rotZ": 0,
+    "objectScale": 1
+   },
+   "label": "Donut"
+  },
+  {
+   "id": "lump",
+   "type": "lumpy-3d",
+   "x": 290,
+   "y": 0,
+   "params": {
+    "amount": 0.04,
+    "size": 0.3
+   },
+   "label": "Hand-made dough"
+  },
+  {
+   "id": "iceMat",
+   "type": "material",
+   "x": 580,
+   "y": -440,
+   "params": {
+    "model": "plastic",
+    "baseColor": [
+     0.95,
+     0.45,
+     0.65,
+     1
+    ],
+    "roughness": 0.25
+   },
+   "label": "Icing material"
+  },
+  {
+   "id": "ice",
+   "type": "coating",
+   "x": 580,
+   "y": 0,
+   "params": {
+    "color": [
+     0.95,
+     0.45,
+     0.65,
+     1
+    ],
+    "howFar": 0.32,
+    "drips": 0.3
+   },
+   "label": "Pink icing"
+  },
+  {
+   "id": "sprinkles",
+   "type": "scatter-surface",
+   "x": 870,
+   "y": 0,
+   "params": {
+    "count": 450,
+    "onlyOnTop": 0.75,
+    "size": 1
+   },
+   "label": "Sprinkles"
+  },
+  {
+   "id": "plateMat",
+   "type": "material",
+   "x": 0,
+   "y": 540,
+   "params": {
+    "model": "plastic",
+    "baseColor": [
+     0.74,
+     0.58,
+     0.42,
+     1
+    ],
+    "roughness": 0.6
+   },
+   "label": "Table material"
+  },
+  {
+   "id": "plate",
+   "type": "object-3d",
+   "x": 290,
+   "y": 540,
+   "params": {
+    "shape": "plane",
+    "rotX": 0,
+    "rotY": 0,
+    "rotZ": 0,
+    "objectScale": 5,
+    "posY": -0.31
+   },
+   "label": "Table"
+  },
+  {
+   "id": "sky",
+   "type": "sky",
+   "x": 1160,
+   "y": -440,
+   "params": {
+    "sky": "studio"
+   }
+  },
+  {
+   "id": "cam",
+   "type": "camera",
+   "x": 1160,
+   "y": 540,
+   "params": {
+    "rig": "orbit",
+    "elevation": 36,
+    "azimuth": 0,
+    "distance": 3.7,
+    "fov": 40
+   },
+   "label": "Camera"
+  },
+  {
+   "id": "scene",
+   "type": "scene-3d",
+   "x": 1160,
+   "y": 0,
+   "params": {
+    "shadows": true,
+    "shadowSoftness": 0.45,
+    "groundShadow": false,
+    "lightAzimuth": -125,
+    "lightElevation": 40,
+    "ambient": 0.1
+   },
+   "label": "Donut scene"
+  },
+  {
+   "id": "depth",
+   "type": "depth-convert",
+   "x": 1450,
+   "y": 0,
+   "params": {
+    "near": 2.5,
+    "far": 7
+   },
+   "label": "Depth for blur"
+  },
+  {
+   "id": "blur",
+   "type": "lens-blur",
+   "x": 1740,
+   "y": 0,
+   "params": {
+    "radius": 12,
+    "focus": 0.72,
+    "range": 0.12,
+    "highlightGain": 0,
+    "highlightThreshold": 1
+   },
+   "label": "Depth of field"
+  },
+  {
+   "id": "out",
+   "type": "image-out",
+   "x": 2030,
+   "y": 0,
+   "params": {}
+  }
+ ],
+ "edges": [
+  {
+   "id": "e1",
+   "from": {
+    "node": "doughMat",
+    "port": "material"
+   },
+   "to": {
+    "node": "dough",
+    "port": "material"
+   }
+  },
+  {
+   "id": "e2",
+   "from": {
+    "node": "dough",
+    "port": "model"
+   },
+   "to": {
+    "node": "lump",
+    "port": "model"
+   }
+  },
+  {
+   "id": "e3",
+   "from": {
+    "node": "iceMat",
+    "port": "material"
+   },
+   "to": {
+    "node": "ice",
+    "port": "material"
+   }
+  },
+  {
+   "id": "e4",
+   "from": {
+    "node": "lump",
+    "port": "model"
+   },
+   "to": {
+    "node": "ice",
+    "port": "model"
+   }
+  },
+  {
+   "id": "e5",
+   "from": {
+    "node": "ice",
+    "port": "model"
+   },
+   "to": {
+    "node": "sprinkles",
+    "port": "surface"
+   }
+  },
+  {
+   "id": "e6",
+   "from": {
+    "node": "plateMat",
+    "port": "material"
+   },
+   "to": {
+    "node": "plate",
+    "port": "material"
+   }
+  },
+  {
+   "id": "e7",
+   "from": {
+    "node": "lump",
+    "port": "model"
+   },
+   "to": {
+    "node": "scene",
+    "port": "models"
+   }
+  },
+  {
+   "id": "e8",
+   "from": {
+    "node": "ice",
+    "port": "model"
+   },
+   "to": {
+    "node": "scene",
+    "port": "models"
+   }
+  },
+  {
+   "id": "e9",
+   "from": {
+    "node": "sprinkles",
+    "port": "model"
+   },
+   "to": {
+    "node": "scene",
+    "port": "models"
+   }
+  },
+  {
+   "id": "e10",
+   "from": {
+    "node": "plate",
+    "port": "model"
+   },
+   "to": {
+    "node": "scene",
+    "port": "models"
+   }
+  },
+  {
+   "id": "e11",
+   "from": {
+    "node": "sky",
+    "port": "sky"
+   },
+   "to": {
+    "node": "scene",
+    "port": "sky"
+   }
+  },
+  {
+   "id": "e12",
+   "from": {
+    "node": "cam",
+    "port": "camera"
+   },
+   "to": {
+    "node": "scene",
+    "port": "camera"
+   }
+  },
+  {
+   "id": "e13",
+   "from": {
+    "node": "scene",
+    "port": "depth"
+   },
+   "to": {
+    "node": "depth",
+    "port": "depth"
+   }
+  },
+  {
+   "id": "e14",
+   "from": {
+    "node": "scene",
+    "port": "image"
+   },
+   "to": {
+    "node": "blur",
+    "port": "image"
+   }
+  },
+  {
+   "id": "e15",
+   "from": {
+    "node": "depth",
+    "port": "depth"
+   },
+   "to": {
+    "node": "blur",
+    "port": "depth"
+   }
+  },
+  {
+   "id": "e16",
+   "from": {
+    "node": "blur",
+    "port": "image"
+   },
+   "to": {
+    "node": "out",
+    "port": "image"
+   }
+  }
+ ]
+}

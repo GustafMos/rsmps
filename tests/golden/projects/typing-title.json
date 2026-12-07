@@ -1,0 +1,141 @@
+{
+ "schema": "rsmps/graph",
+ "version": 2,
+ "name": "Typing title",
+ "project": {
+  "width": 1280,
+  "height": 720,
+  "fps": 24,
+  "duration": 4,
+  "loop": true,
+  "lengthMode": "relative",
+  "referenceSide": 1080
+ },
+ "nodes": [
+  {
+   "id": "bg",
+   "type": "gradient",
+   "x": 0,
+   "y": 0,
+   "params": {
+    "kind": "linear",
+    "angle": 90
+   }
+  },
+  {
+   "id": "type",
+   "type": "write-on",
+   "x": 0,
+   "y": 170,
+   "params": {
+    "speed": 8,
+    "cursor": true
+   }
+  },
+  {
+   "id": "tint",
+   "type": "letter-colors",
+   "x": 260,
+   "y": 0,
+   "params": {
+    "mode": "gradient"
+   }
+  },
+  {
+   "id": "txt",
+   "type": "text",
+   "x": 520,
+   "y": 0,
+   "params": {
+    "text": "Hello, world",
+    "fontSize": 120,
+    "weight": 800,
+    "letterSpacing": 0.04
+   }
+  },
+  {
+   "id": "comp",
+   "type": "merge",
+   "x": 780,
+   "y": 0,
+   "params": {
+    "mode": "normal"
+   }
+  },
+  {
+   "id": "out",
+   "type": "image-out",
+   "x": 1040,
+   "y": 0,
+   "params": {}
+  }
+ ],
+ "edges": [
+  {
+   "id": "e1",
+   "from": {
+    "node": "bg",
+    "port": "image"
+   },
+   "to": {
+    "node": "txt",
+    "port": "size"
+   }
+  },
+  {
+   "id": "e2",
+   "from": {
+    "node": "type",
+    "port": "letters"
+   },
+   "to": {
+    "node": "tint",
+    "port": "letters"
+   }
+  },
+  {
+   "id": "e3",
+   "from": {
+    "node": "tint",
+    "port": "letters"
+   },
+   "to": {
+    "node": "txt",
+    "port": "letters"
+   }
+  },
+  {
+   "id": "e4",
+   "from": {
+    "node": "bg",
+    "port": "image"
+   },
+   "to": {
+    "node": "comp",
+    "port": "background"
+   }
+  },
+  {
+   "id": "e5",
+   "from": {
+    "node": "txt",
+    "port": "image"
+   },
+   "to": {
+    "node": "comp",
+    "port": "foreground"
+   }
+  },
+  {
+   "id": "e6",
+   "from": {
+    "node": "comp",
+    "port": "image"
+   },
+   "to": {
+    "node": "out",
+    "port": "image"
+   }
+  }
+ ]
+}

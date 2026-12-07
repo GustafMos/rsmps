@@ -11,6 +11,19 @@ export default defineNode({
   category: 'filter',
   description:
     'Turns a picture, its silhouette or a height picture into a normal map (the blue-purple picture that tells a light which way each pixel faces). Wire it into the Normal map input of Material 2D, a Material node or a game engine to light flat sprites. Pixel art mode works per art pixel and can snap the tilt to 4 or 8 directions for clean sprite normals. Flat = (0.5, 0.5, 1).',
+  guide: {
+    does: 'Turns a picture, its silhouette or a height picture into a normal map (the blue-purple picture that tells a light which way each pixel faces).',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a picture into Height (optional).',
+      'Change Height from, Strength and Bevel width in the panel until it looks right. Strength: Height of white above black (Shape bevel: height of the bevel), in pixels. Bigger = steeper normals.',
+      'Use the Normal map output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['line-modulation', 'displace-map'],
+  },
   keywords: ['normal', 'bump', 'height to normal', 'sprite lighting', 'relief', 'emboss', 'displacement', 'height map', 'game asset', 'lit sprite', 'tangent space'],
   inputs: { image: { type: 'image', required: true, label: 'Image' }, height: { type: 'image', label: 'Height' } },
   outputs: { image: { type: 'image', label: 'Normal map' } },

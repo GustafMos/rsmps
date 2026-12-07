@@ -99,6 +99,19 @@ export default defineNode({
   category: 'composite',
   description:
     'Splits one image into 2-4 depth layers with their hidden parts filled in, ready for Parallax. Uses a depth map when connected, otherwise a simple cue heuristic (position, sharpness, saturation, brightness).',
+  guide: {
+    does: 'Splits one image into 2-4 depth layers with their hidden parts filled in, ready for Parallax.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a picture into Depth map (white = near) (optional).',
+      'Change Layers, Split by and Invert depth in the panel until it looks right. Invert depth: Use when the connected map has black = near.',
+      'Its outputs are Layer 1 (back), Layer 2, Layer 3, Layer 4 (front) and Depth: wire the ones you need into the nodes that use them.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['depth-estimate', 'parallax', 'split-layers'],
+  },
   keywords: ['parallax', 'depth map', 'layers', '2.5d', 'split', 'z', 'separate', 'single image'],
   cpu: true,
   inputs: {

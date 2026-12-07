@@ -314,3 +314,48 @@ describe('mergeOutputs inserts a Stack Layers node into the chain', () => {
     expect(s.graph().nodes.filter((n) => n.type === 'merge')).toHaveLength(1);
   });
 });
+
+describe('a Color joins pictures and masks in a Stack Layers', () => {
+  const col = (id: string) => ({ node: id, port: 'color' });
+  const mk = (a: string, b: string) => {
+    const s = setup();
+    s.add('a', a);
+    s.add('b', b);
+    s.load();
+    return s;
+  };
+  const portOf = (id: string, s: ReturnType<typeof setup>) => (Object.keys(registry.get(s.graph().nodes.find((n) => n.id === id)!.type)!.outputs)[0]);
+  const of = (s: ReturnType<typeof setup>, k: string) => ({ node: s.ids[k], port: portOf(s.ids[k], s) });
+
+  for (const [name, a, b] of [['color onto picture', 'color', 'noise'], ['picture onto color', 'noise', 'color'], ['color onto mask', 'color', 'polygon-mask'], ['mask onto color', 'polygon-mask', 'color'], ['color onto color', 'color', 'color']] as const) {
+    it(`${name}: makes a Stack Layers with the base first and the held one on top, in one undo step`, () => {
+      const s = mk(a, b);
+      const before = s.graph();
+      expect(s.ed.canJoin(of(s, 'a'), of(s, 'b'))).toBe(true);
+      expect(s.ed.mergeOutputs(of(s, 'a'), of(s, 'b'))).toBe(true);
+      const g = s.graph();
+      const m = joinOf(s);
+      expect(wiresInto(g, m.id, 'images').map((e) => [e.from.node, e.from.port])).toEqual([[s.ids.b, portOf(s.ids.b, s)], [s.ids.a, portOf(s.ids.a, s)]]);
+      s.ed.undo();
+      expect(s.graph()).toBe(before);
+      expect(s.ed.state.canUndo).toBe(false);
+    });
+  }
+
+  it('a Color wired into a colour socket keeps feeding it; its picture consumers follow the Stack', () => {
+    const s = setup();
+    s.add('c', 'color');
+    s.add('p', 'noise');
+    s.add('tint', 'tint');
+    s.add('o', 'image-out');
+    s.wire('c', 'tint', 'color');
+    s.wire('c', 'o');
+    s.load();
+    expect(s.ed.mergeOutputs(col(s.ids.c), out(s.ids.p))).toBe(true);
+    const g = s.graph();
+    const m = joinOf(s);
+    expect(feeds(g, s.ids.c, s.ids.tint, 'color')).toHaveLength(1);
+    expect(feeds(g, m.id, s.ids.o)).toHaveLength(1);
+    expect(feeds(g, s.ids.c, s.ids.o)).toHaveLength(0);
+  });
+});

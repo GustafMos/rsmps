@@ -10,6 +10,15 @@ export default defineNode({
   title: 'Plucked String',
   category: 'synth',
   description: 'A guitar-like plucked string instrument. Connect MIDI to it.',
+  guide: {
+    does: 'A guitar-like plucked string instrument. Connect MIDI to it.',
+    steps: [
+      'It already works on its own. To feed it, wire notes into MIDI.',
+      'Change Ring time, Brightness and Damp on release in the panel until it sounds right. Damp on release: Mutes the string when the key is released.',
+      'Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.',
+    ],
+    seeAlso: ['sampler', 'synth'],
+  },
   keywords: ['guitar', 'karplus', 'string', 'harp', 'pizzicato', 'instrument'],
   inputs: { midi: { type: 'midi', label: 'MIDI' } },
   outputs: { audio: { type: 'audio', label: 'Audio' } },

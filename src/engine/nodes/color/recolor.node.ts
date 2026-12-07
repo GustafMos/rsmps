@@ -9,6 +9,19 @@ export default defineNode({
   category: 'color',
   description:
     'Replaces colors outright. Fill turns everything into one color and keeps the shape (a black logo becomes white). Ink is for artwork without transparency: it treats the paper color as background and recolors the ink. Swap replaces one picked color by another. Duotone maps dark to one color and light to another.',
+  guide: {
+    does: 'Replaces colors outright. Fill turns everything into one color and keeps the shape (a black logo becomes white).',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Mode, Color and Ink becomes in the panel until it looks right. Color: Every pixel takes this color; the picture’s own transparency is kept. Wire a picture to paint it pixel by pixel.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['gradient-map', 'tint', 'white-balance'],
+  },
   keywords: ['recolor', 'recolour', 'colorize', 'fill', 'logo', 'white', 'black', 'replace color', 'replace color', 'silhouette', 'tint', 'swap', 'invert logo', 'one color', 'duotone', 'paper', 'knockout', 'key'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
@@ -32,7 +45,7 @@ export default defineNode({
     paperFill: { advanced: true, type: 'color', default: [0, 0, 0, 1], label: 'Paper becomes', perPixel: true, visibleIf: (p) => p.mode === 'ink' && p.transparentPaper === false },
     paperTolerance: { advanced: true, type: 'number', default: 0.05, min: 0, max: 1, step: 0.01, label: 'Paper tolerance', hint: 'How far from the paper color still counts as pure paper (0..1).', visibleIf: (p) => p.mode === 'ink' },
     paperSoftness: { advanced: true, type: 'number', default: 0.9, min: 0.01, max: 1, step: 0.01, label: 'Edge softness', hint: 'Width of the ramp from paper to ink. High keeps anti-aliased edges smooth; low makes a hard cut-out.', visibleIf: (p) => p.mode === 'ink' },
-    from: { type: 'color', default: [0, 0, 0, 1], label: 'Replace this color', visibleIf: (p) => p.mode === 'swap' },
+    from: { type: 'color', default: [0, 0, 0, 1], label: 'Replace this color', perPixel: true, hint: 'Wire a picture to look for a different color at every pixel. Less opacity makes the search weaker.', visibleIf: (p) => p.mode === 'swap' },
     to: { type: 'color', default: [1, 1, 1, 1], label: 'With this color', perPixel: true, visibleIf: (p) => p.mode === 'swap' },
     tolerance: { type: 'number', default: 0.15, min: 0, max: 1, step: 0.01, label: 'Tolerance', hint: 'How different from the picked color a pixel may be and still be replaced fully.', visibleIf: (p) => p.mode === 'swap' },
     softness: { type: 'number', default: 0.1, min: 0, max: 1, step: 0.01, label: 'Softness', hint: 'Extra range over which the replacement fades out.', visibleIf: (p) => p.mode === 'swap' },
@@ -42,7 +55,7 @@ export default defineNode({
   summary: (p) => (p.mode === 'fill' ? 'fill one color' : p.mode === 'ink' ? `ink on paper${p.transparentPaper ? ' · transparent' : ''}` : p.mode === 'swap' ? 'swap a color' : 'duotone'),
   render(ctx) {
     const p = ctx.params;
-    const cs = colorSources(ctx, ['color', 'ink', 'paper', 'paperFill', 'to', 'dark', 'light']);
+    const cs = colorSources(ctx, ['color', 'ink', 'paper', 'paperFill', 'from', 'to', 'dark', 'light']);
     const image = ctx.gpu.pass({
       label: 'recolor',
       size: ctx.in.image,
@@ -53,7 +66,6 @@ export default defineNode({
         cutout: p.transparentPaper,
         pTol: p.paperTolerance,
         pSoft: p.paperSoftness,
-        fromCol: p.from,
         tol: p.tolerance,
         soft: p.softness,
       },
@@ -74,11 +86,15 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     return premul(vec4f(mix(paperFill_at(uv).rgb, ink_at(uv).rgb, k), s.a));
   }
   if (m == 2) {
-    let w = 1.0 - smoothstep(u.tol, u.tol + max(u.soft, 0.0001), colDist(s.rgb, u.fromCol.rgb));
-    return premul(vec4f(mix(s.rgb, to_at(uv).rgb, w), s.a));
+    let fc = from_at(uv);
+    let tc = to_at(uv);
+    let w = (1.0 - smoothstep(u.tol, u.tol + max(u.soft, 0.0001), colDist(s.rgb, fc.rgb))) * fc.a * tc.a;
+    return premul(vec4f(mix(s.rgb, tc.rgb, w), s.a));
   }
   let l = saturate1(luma(s.rgb));
-  return premul(vec4f(mix(dark_at(uv).rgb, light_at(uv).rgb, l), s.a));
+  let dk = dark_at(uv);
+  let lt = light_at(uv);
+  return premul(vec4f(mix(s.rgb, mix(dk.rgb, lt.rgb, l), mix(dk.a, lt.a, l)), s.a));
 }`,
     });
     return { image };

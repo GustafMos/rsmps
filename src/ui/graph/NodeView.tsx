@@ -25,11 +25,11 @@ import { PhoneChip, hasSessionParam } from '../inspector/PhonePanel';
 import { CROWD_NODE, CrowdChip } from '../inspector/CrowdPanel';
 import { frameSize, hasFrameParams } from '../viewer/FrameControl';
 import { useKeyboardTarget } from '../playKeys';
-import { layersHeight, inboundSignature, multiCounts, wiredIoOf, layoutNode, parsePortSignature, portSignature, HEAD_H, ROW_H, SUMMARY_H, type ParamRow, type Row , isParamPort } from '../lib/layout';
+import { bodyPins, layersHeight, inboundSignature, multiCounts, wiredIoOf, layoutNode, parsePortSignature, portSignature, HEAD_H, ROW_H, SUMMARY_H, type ParamRow, type Row , isParamPort } from '../lib/layout';
 import { useApp, useDef, useEd, usePlayer } from '../store/context';
 import { speedTone } from '../viewer/speedText';
 import { useSelector } from '../store/createStore';
-import { nodeViewStore, toggleExpanded } from '../store/nodeView';
+import { nodeViewStore, setShowAll } from '../store/nodeView';
 import { bakeStatusOf } from '../lib/bake';
 import { frozenIds, statusDeps } from '../store/bake';
 import { isActiveJob, processBadge } from '../lib/process';
@@ -76,8 +76,13 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
     if (def) for (const p of Object.keys(multiCounts(def, [], node.id))) m[p] = wiredSig.split(',').filter((x) => x === p).length;
     return m;
   }, [def, wiredSig, node.id]);
-  const pinned = useSelector(nodeViewStore, (s) => s.pins[node.id]);
-  const expanded = useSelector(nodeViewStore, (s) => !!s.expanded[node.id]);
+  const legacyPins = useSelector(nodeViewStore, (s) => s.pins[node.id]);
+  const near = useSelector(nodeViewStore, (s) => s.near[node.id]);
+  const accepts = useSelector(nodeViewStore, (s) => s.accepts.includes(node.id));
+  const nearSig = near ? near.join(',') : '';
+  const legacyOpen = useSelector(nodeViewStore, (s) => !!s.expanded[node.id]);
+  const pinned = useMemo(() => (def ? bodyPins(def, node, legacyPins, nearSig ? nearSig.split(',') : undefined) : legacyPins), [def, node, legacyPins, nearSig]);
+  const expanded = node.showAll ?? legacyOpen;
   const bundles = useSelector(nodeViewStore, (s) => s.bundles);
   const ioSig = useEd((s) => (def ? wiredIoOf(def, node.id, s.level.edges).join(',') : ''));
   const labelSig = useEd((s) => (def && ioSig ? JSON.stringify(motionLabels(s.level.nodes, s.level.edges, node.id, io.registry, libraryAssetName(io.library))) : ''));
@@ -141,7 +146,7 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
   return (
     <div
       ref={el}
-      className={`rs-node${isGroup ? ' rs-node--group' : ''}${boundary ? ' rs-node--boundary' : ''}${selected ? ' is-selected' : ''}${viewed ? ' is-viewed' : ''}${node.bypass ? ' is-bypassed' : ''}${def?.category === 'terrain' ? ' rs-node--terrain' : ''}${def?.category === 'game' ? ' rs-node--game' : ''}${missing ? ' rs-node--missing' : ''}${error ? ' has-error' : ''}${liveWarn ? ' has-livewarn' : ''}${node.collapsed ? ' is-collapsed' : ''}${exportOff ? ' is-notexported' : ''}${frozen ? ' is-frozen' : ''}${processing ? ' is-processing' : ''}`}
+      className={`rs-node${isGroup ? ' rs-node--group' : ''}${boundary ? ' rs-node--boundary' : ''}${selected ? ' is-selected' : ''}${viewed ? ' is-viewed' : ''}${node.bypass ? ' is-bypassed' : ''}${def?.category === 'terrain' ? ' rs-node--terrain' : ''}${def?.category === 'game' ? ' rs-node--game' : ''}${missing ? ' rs-node--missing' : ''}${error ? ' has-error' : ''}${liveWarn ? ' has-livewarn' : ''}${node.collapsed ? ' is-collapsed' : ''}${exportOff ? ' is-notexported' : ''}${frozen ? ' is-frozen' : ''}${processing ? ' is-processing' : ''}${accepts ? ' is-accepts' : ''}${nearSig ? ' is-near' : ''}`}
       data-node-id={node.id}
       title={frozen ? 'Frozen: everything after this node is baked, so it is not calculated any more' : undefined}
       style={{ transform: `translate(${node.x}px, ${node.y}px)`, width: layout.width, height: layout.height, ['--cat' as string]: catColor(def) }}
@@ -360,8 +365,8 @@ function RowView({ row, node, wired }: { row: Row; node: NodeInstance; wired: Se
   }
   if (row.kind === 'more') {
     return (
-      <button className="rs-row rs-row--more" data-nodrag data-more-row={node.id} style={{ top: row.y, height: ROW_H }} onClick={() => toggleExpanded(node.id)} title={row.expanded ? 'Show only the pinned parameters' : 'Show all parameters on the node (drop a wire here to pick one)'}>
-        {row.expanded ? 'Show fewer' : `${row.count} more…`}
+      <button className="rs-row rs-row--more" data-nodrag data-more-row={node.id} style={{ top: row.y, height: ROW_H }} onClick={() => setShowAll(ed, node.id, !row.expanded)} title={row.expanded ? 'Show only the basic inputs again' : 'Open every input on the node (or drop a wire here to pick one)'}>
+        {row.expanded ? 'Show fewer inputs' : `Show all inputs (${row.count} more)`}
       </button>
     );
   }

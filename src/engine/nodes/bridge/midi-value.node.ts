@@ -10,6 +10,15 @@ export default defineNode({
   title: 'MIDI to Numbers',
   category: 'math',
   description: 'Turns the notes you play (or sing, through Audio to MIDI) into numbers: which note, how hard, whether a key is down, how many keys, and a knob.',
+  guide: {
+    does: 'Turns the notes you play (or sing, through Audio to MIDI) into numbers: which note, how hard, whether a key is down, how many keys, and a knob.',
+    steps: [
+      'It already works on its own. To feed it, wire notes into MIDI.',
+      'Change Which note, Lowest note and Highest note in the panel until it does what you want. Lowest note: The note that gives From.',
+      'Its outputs are Note, Strength, Key down, Keys held and Knob: wire the ones you need into the nodes that use them.',
+    ],
+    seeAlso: ['audio-level', 'midi-trigger', 'beat-detect'],
+  },
   keywords: ['midi', 'note', 'velocity', 'gate', 'key', 'cc', 'controller', 'knob', 'drive', 'audio reactive'],
   inputs: { midi: { type: 'midi', label: 'MIDI' } },
   outputs: {

@@ -7,6 +7,19 @@ export default defineNode({
   title: 'Edge Detect',
   category: 'filter',
   description: 'Finds outlines where brightness or transparency changes sharply (Sobel). Also outputs the edges as a mask.',
+  guide: {
+    does: 'Finds outlines where brightness or transparency changes sharply (Sobel). Also outputs the edges as a mask.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Result, Strength and Threshold in the panel until it looks right. Threshold: Edges weaker than this are ignored.',
+      'Its outputs are Image and Edges: wire the ones you need into the nodes that use them.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['line-art', 'line-modulation', 'depth-scan'],
+  },
   keywords: ['sobel', 'outline', 'lines', 'contour', 'sketch', 'edges'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' }, mask: { type: 'mask', label: 'Edges' } },

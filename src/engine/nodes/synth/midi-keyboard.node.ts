@@ -12,6 +12,15 @@ export default defineNode({
   title: 'Keyboard',
   category: 'synth',
   description: 'Play notes from your computer keyboard (A W S E D F T G Y H U J K...) or the on-screen piano while this node is selected. Digits 1-9 pick the octave.',
+  guide: {
+    does: 'Play notes from your computer keyboard (A W S E D F T G Y H U J K...) or the on-screen piano while this node is selected. Digits 1-9 pick the octave.',
+    steps: [
+      'Add it. It needs no wires: it makes notes by itself.',
+      'Change Octave, Key strength and Transpose in the panel until it does what you want. Octave: 5 is the normal middle range: the A key plays middle C. Z / X move the octave down / up.',
+      'Use the MIDI output: wire it into a node that takes notes.',
+    ],
+    seeAlso: ['midi-device', 'audio-to-midi', 'midi-transpose'],
+  },
   keywords: ['piano', 'keys', 'play', 'midi', 'notes', 'on-screen', 'computer keyboard', 'octave'],
   playable: true,
   inputs: {},

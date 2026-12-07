@@ -6,6 +6,19 @@ export default defineNode({
   title: 'Vignette',
   category: 'stylize',
   description: 'Darkens (or tints) the corners and edges to draw the eye toward the center.',
+  guide: {
+    does: 'Darkens (or tints) the corners and edges to draw the eye toward the center.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Amount, Radius and Softness in the panel until it looks right. Radius: 0 = center, 1 = corner of the frame. The vignette starts here.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['chromatic-aberration'],
+  },
   keywords: ['corner', 'lens', 'darken', 'frame', 'focus', 'spotlight'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

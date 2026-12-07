@@ -1,0 +1,47 @@
+# AI Depth
+
+_Composite_
+
+Real depth from a neural model (Depth Anything V2 Small) that runs on your own GPU, nothing is uploaded.
+
+## How to use
+
+1. Wire a picture into Picture.
+2. Change Model size, Every N frames and Smoothing in time in the panel until it looks right. Every N frames: Run the model on every Nth frame and blend the frames in between. 2 to 4 is fine for slow footage and much faster.
+3. Its outputs are Depth, Preview and Mask (near = white): wire the ones you need into the nodes that use them.
+
+## Needs to be wired
+
+- **Picture** _(needed)_: Wire a picture here.
+
+## In more detail
+
+Real depth from a neural model (Depth Anything V2 Small) that runs on your own GPU, nothing is uploaded. Press Estimate depth once: it walks the clip, keeps the depth steady from frame to frame and stores it with the project. White = near, like Depth from Picture, so it plugs into Picture to Splats, Lens Blur, Depth Slice and Image to 3D. Needs a 50 MB model you download yourself (Plugins, AI models). Until it has run, the node shows the quick Depth from Picture guess.
+
+## Settings
+
+- **Model size**: Long side of the picture given to the model. 392 is fastest, 518 is what the model was trained at, 700 adds a little fine detail and is slower. Choices: 392 px, fast; 518 px, balanced; 700 px, detailed. Starts as 518 px, balanced.
+- **Every N frames**: Run the model on every Nth frame and blend the frames in between. 2 to 4 is fine for slow footage and much faster. Starts at 1. Goes from 1 to 30, whole numbers only.
+- **Smoothing in time**: Blends each frame with its neighbors so depth does not shimmer. It backs off where a pixel changes fast (moving edges). The overall near-to-far range is always kept steady across the clip. Starts at 0.5. Goes from 0 to 1.
+- **Detail**: High detail also runs the model on overlapping parts of the picture, each at the full Model size, and lays their fine detail (hair, fingers, wires) over the whole-picture result. High is 4 more model runs per frame, Very high is 9 more, and the stored depth is 1.6 or 2.4 times larger per side. It helps most when the picture is larger than the Model size. Choices: Standard; High, 2 x 2 tiles; Very high, 3 x 3 tiles. Starts as Standard.
+- **Edge detail**: Moves the soft edges of the depth onto the edges of the picture, so outlines are crisp and sit where the picture has them. 0 is off: the plain enlarged depth. It never copies the picture into the depth, and changing it does not re-run the model. Starts at 1. Goes from 0 to 1.
+- **Edge reach**: How far Edge detail looks for the matching edge of the picture, as a share of the long side. Raise it when edges are still soft or sit beside the outline, lower it when small parts take the depth of what is behind them. Starts at 1 percent. Goes from 0.2 to 4.
+- **Near level**: Output value of the nearest depth. Move both levels toward each other for a shallower scene. Changing it does not re-run the model. Starts at 1. Goes from 0 to 1.
+- **Far level**: Output value of the farthest depth. Starts at 0. Goes from 0 to 1.
+- **Invert**: Black = near. A switch, off to start with.
+
+## Wires in
+
+- [Picture](../wires/image.md) _(needed)_: A picture (one frame of a picture or video).
+
+## Wires out
+
+- [Depth](../wires/image.md): A picture (one frame of a picture or video).
+- [Preview](../wires/image.md): A picture (one frame of a picture or video).
+- [Mask (near = white)](../wires/mask.md): A black and white picture that says where an effect applies (white = yes).
+
+## Connect next
+
+- [Depth from Picture](depth-estimate.md)
+- [Depth Convert](depth-convert.md)
+- [Depth Slice](depth-slice.md)

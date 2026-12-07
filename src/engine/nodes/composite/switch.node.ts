@@ -7,6 +7,14 @@ export default defineNode({
   title: 'Switch',
   category: 'composite',
   description: 'Pick one of several images by number. The index wraps around, so it pairs well with Batch Item or Time numbers.',
+  guide: {
+    does: 'Pick one of several images by number. The index wraps around, so it pairs well with Batch Item or Time numbers.',
+    steps: [
+      'It already works on its own. To feed it, wire a picture into Images.',
+      'Change Index in the panel until it looks right. Index: 0 = first wire. Past the last one it wraps back to the first; negative counts from the end.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+  },
   keywords: ['select', 'choose', 'pick', 'index', 'cycle', 'sequence'],
   inputs: { images: { type: 'image', multi: true, label: 'Images' } },
   outputs: { image: { type: 'image', label: 'Image' } },

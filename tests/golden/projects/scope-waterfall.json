@@ -1,0 +1,150 @@
+{
+ "schema": "rsmps/graph",
+ "version": 2,
+ "name": "Scope Waterfall",
+ "project": {
+  "width": 1280,
+  "height": 720,
+  "fps": 24,
+  "duration": 4,
+  "loop": true,
+  "lengthMode": "relative",
+  "referenceSide": 1080
+ },
+ "nodes": [
+  {
+   "id": "tone",
+   "type": "oscillator",
+   "x": 0,
+   "y": 0,
+   "params": {
+    "wave": "triangle",
+    "frequency": 180
+   },
+   "label": "Replace with your sound"
+  },
+  {
+   "id": "scope",
+   "type": "oscilloscope",
+   "x": 260,
+   "y": 0,
+   "params": {
+    "background": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gain": -10,
+    "window": 30,
+    "thickness": 3,
+    "glow": 0.8
+   }
+  },
+  {
+   "id": "stack",
+   "type": "infinite-zoom",
+   "x": 520,
+   "y": 0,
+   "params": {
+    "scale": 0.92,
+    "centre": [
+     0.5,
+     0.465
+    ],
+    "levels": 16,
+    "delay": 2,
+    "fade": 0.05,
+    "hueStep": 4,
+    "dissolve": 0.05
+   }
+  },
+  {
+   "id": "bg",
+   "type": "color",
+   "x": 0,
+   "y": 170,
+   "params": {
+    "color": [
+     0.01,
+     0.01,
+     0.03,
+     1
+    ]
+   }
+  },
+  {
+   "id": "comp",
+   "type": "merge",
+   "x": 780,
+   "y": 0,
+   "params": {
+    "mode": "normal"
+   }
+  },
+  {
+   "id": "out",
+   "type": "image-out",
+   "x": 1040,
+   "y": 0,
+   "params": {}
+  }
+ ],
+ "edges": [
+  {
+   "id": "e1",
+   "from": {
+    "node": "tone",
+    "port": "audio"
+   },
+   "to": {
+    "node": "scope",
+    "port": "audio"
+   }
+  },
+  {
+   "id": "e2",
+   "from": {
+    "node": "scope",
+    "port": "image"
+   },
+   "to": {
+    "node": "stack",
+    "port": "image"
+   }
+  },
+  {
+   "id": "e3",
+   "from": {
+    "node": "bg",
+    "port": "color"
+   },
+   "to": {
+    "node": "comp",
+    "port": "background"
+   }
+  },
+  {
+   "id": "e4",
+   "from": {
+    "node": "stack",
+    "port": "image"
+   },
+   "to": {
+    "node": "comp",
+    "port": "foreground"
+   }
+  },
+  {
+   "id": "e5",
+   "from": {
+    "node": "comp",
+    "port": "image"
+   },
+   "to": {
+    "node": "out",
+    "port": "image"
+   }
+  }
+ ]
+}

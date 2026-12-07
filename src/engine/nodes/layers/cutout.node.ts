@@ -50,6 +50,19 @@ export default defineNode({
   title: 'Cutout',
   category: 'composite',
   description: 'Applies a mask as the image alpha (alpha x mask), with optional edge shrink, feather and color decontamination of the fringe.',
+  guide: {
+    does: 'Applies a mask as the image alpha (alpha x mask), with optional edge shrink, feather and color decontamination of the fringe.',
+    steps: [
+      'Wire a picture into Image and a mask into Mask.',
+      'Change Invert mask, Shrink edge and Feather in the panel until it looks right.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+      { input: 'mask', hint: 'Wire a mask here.' },
+    ],
+    seeAlso: ['alpha-to-mask', 'set-alpha', 'image-to-mask'],
+  },
   keywords: ['alpha', 'matte', 'knockout', 'remove background', 'transparent', 'extract', 'apply mask'],
   inputs: {
     image: { type: 'image', required: true, label: 'Image' },

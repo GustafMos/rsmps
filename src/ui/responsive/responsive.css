@@ -65,9 +65,11 @@ body { overflow-x: hidden; -webkit-tap-highlight-color: transparent; }
   .rs-kbd { display: none; }
   .rs-insp__swatch { width: 40px; height: 40px; }
   .rs-pal__sw { width: 36px; height: 36px; }
+  .rs-pal__pic { width: 20px; height: 20px; border-radius: 10px; right: -5px; top: -6px; }
   .rs-pal__btns .rs-btn, .rs-assets__bar .rs-btn { height: var(--touch); }
   .rs-km__add, .rs-km__key { min-height: var(--touch); min-width: var(--touch); }
   .rs-insp__pin { width: var(--touch); height: var(--touch); opacity: 1; }
+  .rs-insp__key { width: var(--touch); height: var(--touch); opacity: 1; }
   .rs-insp__reset { width: 36px; height: var(--touch); color: var(--text-dim); }
   .rs-insp__group { height: var(--touch); }
   .rs-range__bar { height: 36px; }

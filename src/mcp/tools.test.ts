@@ -270,3 +270,19 @@ describe('games, advanced settings, curves and project settings', () => {
     expect(v).toBe(pkg.version);
   });
 });
+
+describe('handbook tool', () => {
+  it('returns a node page, a wire page, the index and search results', async () => {
+    const { handbookTool } = await import('./handbook-tool');
+    const node = handbookTool(ctx, { page: 'bloom' }) as { text: string };
+    expect(node.text).toMatch(/^# /);
+    expect(node.text).toMatch(/## Settings/);
+    expect(node.text).toMatch(/## Wires in/);
+    expect((handbookTool(ctx, { page: 'node/bloom' }) as { text: string }).text).toBe(node.text);
+    const wire = handbookTool(ctx, { page: 'image' }) as { text: string };
+    expect(wire.text).toMatch(/Wire type/);
+    expect((handbookTool(ctx, {}) as { text: string }).text).toMatch(/Node handbook/);
+    expect((handbookTool(ctx, { query: 'glow' }) as { text: string }).text).toMatch(/node\/bloom/);
+    expect(handbookTool(ctx, { page: 'zzzz-nothing' })).toHaveProperty('error');
+  });
+});

@@ -1,0 +1,142 @@
+{
+ "schema": "rsmps/graph",
+ "version": 2,
+ "name": "Feedback tunnel",
+ "project": {
+  "width": 1280,
+  "height": 720,
+  "fps": 24,
+  "duration": 4,
+  "loop": true,
+  "lengthMode": "relative",
+  "referenceSide": 1080
+ },
+ "nodes": [
+  {
+   "id": "bg",
+   "type": "color",
+   "x": 0,
+   "y": 0,
+   "params": {
+    "color": [
+     0.02,
+     0.02,
+     0.05,
+     1
+    ]
+   }
+  },
+  {
+   "id": "star",
+   "type": "shape",
+   "x": 0,
+   "y": 170,
+   "params": {
+    "kind": "star",
+    "width": 0.28,
+    "height": 0.28,
+    "fill": [
+     1,
+     0.55,
+     0.25,
+     1
+    ],
+    "rotation": 12
+   }
+  },
+  {
+   "id": "comp",
+   "type": "merge",
+   "x": 260,
+   "y": 0,
+   "params": {
+    "mode": "normal"
+   }
+  },
+  {
+   "id": "fb",
+   "type": "feedback",
+   "x": 520,
+   "y": 0,
+   "params": {
+    "decay": 0.93,
+    "zoom": 1.03,
+    "rotate": 2,
+    "hueShift": 8
+   }
+  },
+  {
+   "id": "glow",
+   "type": "bloom",
+   "x": 780,
+   "y": 0,
+   "params": {
+    "intensity": 0.7
+   }
+  },
+  {
+   "id": "out",
+   "type": "image-out",
+   "x": 1040,
+   "y": 0,
+   "params": {}
+  }
+ ],
+ "edges": [
+  {
+   "id": "e1",
+   "from": {
+    "node": "bg",
+    "port": "color"
+   },
+   "to": {
+    "node": "comp",
+    "port": "background"
+   }
+  },
+  {
+   "id": "e2",
+   "from": {
+    "node": "star",
+    "port": "image"
+   },
+   "to": {
+    "node": "comp",
+    "port": "foreground"
+   }
+  },
+  {
+   "id": "e3",
+   "from": {
+    "node": "comp",
+    "port": "image"
+   },
+   "to": {
+    "node": "fb",
+    "port": "image"
+   }
+  },
+  {
+   "id": "e4",
+   "from": {
+    "node": "fb",
+    "port": "image"
+   },
+   "to": {
+    "node": "glow",
+    "port": "image"
+   }
+  },
+  {
+   "id": "e5",
+   "from": {
+    "node": "glow",
+    "port": "image"
+   },
+   "to": {
+    "node": "out",
+    "port": "image"
+   }
+  }
+ ]
+}

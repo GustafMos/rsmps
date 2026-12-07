@@ -6,6 +6,19 @@ export default defineNode({
   title: 'Gradient Map',
   category: 'color',
   description: 'Recolors the image by mapping its brightness through a palette: darkest pixels take the first color, brightest the last.',
+  guide: {
+    does: 'Recolors the image by mapping its brightness through a palette: darkest pixels take the first color, brightest the last.',
+    steps: [
+      'Wire a picture into Image.',
+      'You can also wire a mask into Mask (optional).',
+      'Change Gradient, Hard steps and Reverse in the panel until it looks right. Gradient: Dark to light.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['recolor'],
+  },
   keywords: ['duotone', 'tritone', 'palette', 'recolor', 'false color', 'heatmap'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },

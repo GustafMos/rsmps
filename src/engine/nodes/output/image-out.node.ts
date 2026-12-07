@@ -17,9 +17,22 @@ const isVideoKind = (p: Record<string, unknown>): boolean => p.kind === 'video' 
  */
 export default defineNode({
   id: 'image-out',
+  defaultPins: ['enabled', 'name', 'imageFormat', 'scale'],
   title: 'Output',
   category: 'output',
   description: 'Export target: image, image sequence, video or sprite sheet. Several outputs export several variants.',
+  guide: {
+    does: 'Export target: image, image sequence, video or sprite sheet. Several outputs export several variants.',
+    steps: [
+      'Wire a picture into Image.',
+      'Change Include in export, File name and Export as in the panel until it does what you want. Include in export: Untick to skip this one when exporting everything. You can still export it on its own.',
+      'Add it, then check the panel for what it does.',
+    ],
+    needs: [
+      { input: 'image', hint: 'Wire a picture here.' },
+    ],
+    seeAlso: ['audio-out'],
+  },
   keywords: ['export', 'render', 'save', 'png', 'video', 'spritesheet', 'sprite sheet'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: {},

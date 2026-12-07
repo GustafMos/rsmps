@@ -39,6 +39,14 @@ export interface Img {
 /** Write straight RGBA pixels as a PNG over a grey checkerboard (so transparency is visible). */
 export function writePng(name: string, px: Img, backdrop = true): string {
   mkdirSync(PNG_DIR, { recursive: true });
+  const file = join(PNG_DIR, name.endsWith('.png') ? name : `${name}.png`);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, pngBytes(px, backdrop));
+  return file;
+}
+
+/** The bytes of a PNG (8-bit RGB) of straight RGBA pixels, optionally over the grey checkerboard. */
+export function pngBytes(px: Img, backdrop = true): Buffer {
   const { width, height, data } = px;
   const raw = Buffer.alloc((width * 3 + 1) * height);
   for (let y = 0; y < height; y++) {
@@ -55,10 +63,7 @@ export function writePng(name: string, px: Img, backdrop = true): string {
   ihdr.writeUInt32BE(height, 4);
   ihdr[8] = 8;
   ihdr[9] = 2;
-  const file = join(PNG_DIR, name.endsWith('.png') ? name : `${name}.png`);
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]));
-  return file;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 
 /** Lay several same-size renders side by side. */

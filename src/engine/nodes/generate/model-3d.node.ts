@@ -15,6 +15,14 @@ export default defineNode({
   category: 'generate',
   description:
     'Renders an imported 3D model (.glb, self-contained .gltf, or .obj) with the same cameras and lighting as the 3D Object node. Up to 2 million triangles; Draco/meshopt-compressed and multi-file .gltf are not supported (export as .glb). Skins and animations are ignored.',
+  guide: {
+    does: 'Renders an imported 3D model (.glb, self-contained .gltf, or .obj) with the same cameras and lighting as the 3D Object node.',
+    steps: [
+      'It already works on its own. To feed it, wire a picture into Size from.',
+      'Choose your file in 3D model. Change Fit to view, Move X and Move Y in the panel until it looks right. Fit to view: Center the model and scale it to fill the same space as the 3D Object shapes.',
+      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+    ],
+  },
   keywords: ['glb', 'gltf', 'obj', 'mesh', 'import', 'model', '3d', 'low poly', 'render', 'wavefront'],
   inputs: {
     size: { type: 'image', label: 'Size from' },
