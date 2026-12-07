@@ -15,7 +15,7 @@ import type { WaveParams } from './lib/water';
 /* Sockets and values                                                       */
 /* ----------------------------------------------------------------------- */
 
-export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'blocks' | 'crowd' | 'ragdoll' | 'path' | 'sky' | 'animal';
+export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'blocks' | 'crowd' | 'ragdoll' | 'path' | 'sky' | 'animal' | 'letters';
 
 /**
  * A GPU image. RGBA8, sRGB-encoded, PREMULTIPLIED alpha, row 0 = top.
@@ -609,6 +609,18 @@ export interface PathValue {
   key?: string;
 }
 
+/** One letter effect, as the effect nodes hand it to the Text node (plain numbers; the time is already in it). See lib/letters.ts. */
+export type LetterEffect =
+  | { type: 'write-on'; mode: 'progress' | 'speed'; progress: number; speed: number; seconds: number; delay: number; by: 'letter' | 'word'; soft: number; cursor: boolean }
+  | { type: 'offset'; vary: 'same' | 'random' | 'wave'; x: number; y: number; rotate: number; scale: number; seed: number; rate: number; waveLength: number; seconds: number }
+  | { type: 'colors'; by: 'letter' | 'word' | 'line'; mode: 'cycle' | 'gradient' | 'random'; colors: [number, number, number][]; seed: number; speed: number; seconds: number };
+
+/** The Letter effects wire: the effects chained so far, in order. The Text node applies them to each letter. */
+export interface LettersValue {
+  kind: 'letters';
+  effects: LetterEffect[];
+}
+
 export interface SocketValueMap {
   image: ImageValue;
   mask: MaskValue;
@@ -635,6 +647,7 @@ export interface SocketValueMap {
   path: PathValue;
   sky: SkyValue;
   animal: AnimalValue;
+  letters: LettersValue;
 }
 export type Value = SocketValueMap[SocketType];
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { libraryAssetName, nodeDisplayName } from '../lib/nodeTitle';
 import { defOf, nodeAtPath } from '../../engine/group';
 import { useSelector } from '../store/createStore';
+import { useAppSettings } from '../settings/prefs';
 import { watchStore } from '../watchdog';
 import { batchCount } from '../../engine/graph';
 import { CATEGORIES } from '../../engine/types';
@@ -37,7 +38,7 @@ import { useGamePlaying } from '../store/game';
 import { useWalkingId } from '../store/walk';
 import { gizmoTarget } from './gizmoTarget';
 import { orbitStore, setOrbitCam, turnOrbit } from './orbitStore';
-import { isOrbitable, orbitBy, panBy, zoomBy } from './orbitView';
+import { isOrbitable, orbitBy, orbitLine, orbitScope, panBy, zoomBy } from './orbitView';
 import { beginOrbitView, keepOrbitView } from './orbitSetup';
 import { orbitBlockedReason, useGoingOut } from './goingOut';
 import { FrameControl, useFrameMenuItems } from './FrameControl';
@@ -92,6 +93,7 @@ export function Viewer() {
   const viewedId = useEd((s) => s.viewedNodeId);
   // Orbit view: look around a 3D picture without changing the scene's camera (see orbitView.ts)
   const orbitOn = useSelector(orbitStore, (s) => s.on);
+  const orbitText = useEd((s) => (orbitOn ? orbitLine(s.graph, sdfViewFallback(s.graph, s.viewedNodeId, io.registry) ?? s.viewedNodeId, orbitScope(s.graph, s.path, s.selection, io.registry), io.registry) : ''));
   const orbitable = useEd((s) => isOrbitable(s.graph, sdfViewFallback(s.graph, s.viewedNodeId, io.registry) ?? s.viewedNodeId, io.registry));
   // the picture leaves the app (Output window, stream, recording): no Orbit view, the old 2D pan and zoom apply
   const goingOut = useGoingOut(live);
@@ -120,6 +122,12 @@ export function Viewer() {
   const iw = imageSize?.width ?? projW;
   const ih = imageSize?.height ?? projH;
 
+  const viewerEnlarge = useAppSettings().viewerEnlarge;
+  const enlargeRef = useRef(viewerEnlarge);
+  enlargeRef.current = viewerEnlarge;
+  useEffect(() => applyRef.current(), [viewerEnlarge]);
+  const applyRef = useRef<() => void>(() => undefined);
+
   const apply = useCallback(() => {
     const v = view.current;
     const b = box.current;
@@ -138,12 +146,13 @@ export function Viewer() {
     const k = backing.current;
     if (k) Object.assign(k.style, { left: `${v.x}px`, top: `${v.y}px`, width: `${iw * v.zoom}px`, height: `${ih * v.zoom}px` });
     // nearest-neighbour only when enlarging; shrinking with it aliases fine detail into fake chunky pixels
-    if (canvas.current) canvas.current.style.imageRendering = v.zoom >= 1 && !gamePlayRef.current ? 'pixelated' : 'auto';
+    if (canvas.current) canvas.current.style.imageRendering = (enlargeRef.current === 'sharp' ? !gamePlayRef.current : enlargeRef.current === 'auto' && v.zoom >= 1 && !gamePlayRef.current) ? 'pixelated' : 'auto';
     const pct = Math.round(v.zoom * 100);
     setZoomPct((p) => (p === pct ? p : pct));
     // tell the player how big the picture really is on the screen: playback does not render finer than that
     io.player.setViewerTarget({ cssWidth: iw * v.zoom, cssHeight: ih * v.zoom, dpr: window.devicePixelRatio || 1 });
   }, [iw, ih, io]);
+  applyRef.current = apply;
 
   useEffect(() => {
     io.player.setCanvas(canvas.current);
@@ -591,6 +600,7 @@ export function Viewer() {
               <span className="rs-orbit__label" title="You are looking around the 3D scene. The final picture and the export still use the scene's own camera.">
                 <Icon name="orbit" size={14} /> <b>Orbit view</b><span className="rs-orbit__long"> – the final picture still uses the scene camera</span>
               </span>
+              <span className="rs-orbit__who" title="Select 3D objects in the graph to orbit only those. Select nothing to orbit every 3D object in this picture.">{orbitText}</span>
               <button className="rs-btn rs-btn--ghost" onClick={() => turnOrbit(false)} title="Leave Orbit view and go back to the scene's own camera">
                 <span className="rs-orbit__long">Back to scene camera</span><span className="rs-orbit__short">Scene camera</span>
               </button>

@@ -103,7 +103,7 @@ with hard alpha, you never needed it; if you use Pixelate with soft edges and li
 ### Engine presets ("For")
 
 Starting points, not guarantees about an engine's current UI. A preset overrides the sheet fields it lists (pick Generic to set
-them yourself); the file is always a PNG with straight alpha. Nearest-neighbor enlargement stays your choice (Pixel upscale).
+them yourself); the file is always a PNG with straight alpha. Enlarging stays your choice (Upscale and Enlarge with).
 
 | For | Sets | Why / how to use |
 | --- | --- | --- |

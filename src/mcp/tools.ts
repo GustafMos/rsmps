@@ -181,6 +181,7 @@ export const SOCKET_WORDS: Record<SocketType, string> = {
   crowd: 'a crowd of moving things, such as enemies (their places and health)',
   sky: 'a sky and its light',
   animal: 'animal poses found in the picture (where the head, legs and tail are), for a 3D Animal to copy',
+  letters: 'effects for the letters of a Text node (typing in, moving letters, letter colors), chained one after another',
 };
 
 const stem = (w: string): string => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w);

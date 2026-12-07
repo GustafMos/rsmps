@@ -17,7 +17,7 @@ export interface Grid {
   rgba: Promise<Uint8ClampedArray>;
 }
 
-const SHARE_MS = 60;
+const SHARE_MS = 150;
 
 interface Entry {
   texture: GPUTexture;
@@ -91,3 +91,7 @@ export function readGrid(r: GridRequest): Grid {
 export function clearGridShare(): void {
   entry = null;
 }
+
+/** Long side of the picture for a live frame. The model only needs this much; the exact (export) path keeps the model's full size. */
+export const LIVE_GRID_LONG = 384;
+export const gridLong = (modelLong: number, live: boolean): number => (live ? Math.min(modelLong, LIVE_GRID_LONG) : modelLong);

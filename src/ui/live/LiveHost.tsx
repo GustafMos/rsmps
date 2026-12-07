@@ -135,7 +135,7 @@ function OutputMenu({ live, x, y, onClose }: { live: Live; x: number; y: number;
     { label: `${tick(o.fit === 'fit')}Fit`, onClick: () => live.output.setOpts({ fit: 'fit' }) },
     { label: `${tick(o.fit === 'fill')}Fill`, onClick: () => live.output.setOpts({ fit: 'fill' }) },
     { label: `${tick(o.fit === 'native')}Pixels 1:1`, onClick: () => live.output.setOpts({ fit: 'native' }) },
-    { label: `${tick(o.sharp)}Sharp pixels`, onClick: () => live.output.setOpts({ sharp: !o.sharp }) },
+    { label: `Enlarge with: ${o.enlarge === 'sharp' ? 'sharp pixels' : 'smooth'} (next)`, onClick: () => live.output.setOpts({ enlarge: o.enlarge === 'sharp' ? 'smooth' : 'sharp' }) },
     { label: `${tick(o.clean)}Clean feed (no hint)`, onClick: () => live.output.setOpts({ clean: !o.clean }) },
     { label: `Background: ${o.bg === '#000000' ? 'black' : o.bg === '#00b140' ? 'green' : 'gray'} (next)`, onClick: () => live.output.setOpts({ bg: o.bg === '#000000' ? '#00b140' : o.bg === '#00b140' ? '#808080' : '#000000' }) },
     { label: `Desktop display: ${o.display === 'auto' ? 'automatic' : o.display} (next)`, onClick: () => live.output.setOpts({ display: o.display === 'auto' ? '1' : o.display === '1' ? '2' : o.display === '2' ? '3' : 'auto' }) },

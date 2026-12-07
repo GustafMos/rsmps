@@ -13,11 +13,12 @@
 import { createStore, type Store } from './createStore';
 
 export type OutputFit = 'fit' | 'fill' | 'native';
+/** How the picture is enlarged to fill the window: hard square pixels or blended edges. (Both are drawn by the browser, so they cost nothing.) */
+export type OutputEnlarge = 'sharp' | 'smooth';
 
 export interface OutputOpts {
   fit: OutputFit;
-  /** Nearest-neighbour scaling (pixel art). */
-  sharp: boolean;
+  enlarge: OutputEnlarge;
   /** CSS colour behind the picture. */
   bg: string;
   /** No on-screen hint at all (the cursor still hides after 2 s). */
@@ -36,16 +37,17 @@ export interface OutputUi {
 
 export const WINDOW_NAME = 'rsmps-output';
 const KEY = 'rsmps.output.opts';
-export const DEFAULT_OPTS: OutputOpts = { fit: 'fit', sharp: true, bg: '#000000', clean: false, display: 'auto' };
+export const DEFAULT_OPTS: OutputOpts = { fit: 'fit', enlarge: 'sharp', bg: '#000000', clean: false, display: 'auto' };
 
 function loadOpts(): OutputOpts {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null');
     if (raw && typeof raw === 'object') {
-      const o = raw as Partial<OutputOpts>;
+      const o = raw as Partial<OutputOpts> & { sharp?: boolean };
       return {
         fit: o.fit === 'fill' || o.fit === 'native' ? o.fit : 'fit',
-        sharp: o.sharp !== false,
+        // saved before the choice existed: the old on/off switch maps to Sharp pixels / Smooth
+        enlarge: o.enlarge === 'smooth' || o.enlarge === 'sharp' ? o.enlarge : o.sharp === false ? 'smooth' : 'sharp',
         bg: typeof o.bg === 'string' && /^#[0-9a-f]{6}$/i.test(o.bg) ? o.bg : DEFAULT_OPTS.bg,
         clean: o.clean === true,
         display: o.display === '1' || o.display === '2' || o.display === '3' ? o.display : 'auto',
@@ -232,7 +234,7 @@ export class OutputController {
     for (const id of ['v', 'c']) {
       const el = d.getElementById(id) as HTMLElement | null;
       if (!el) continue;
-      el.style.imageRendering = o.sharp ? 'pixelated' : 'auto';
+      el.style.imageRendering = o.enlarge === 'sharp' ? 'pixelated' : 'auto';
       this.sizePicture(el, o);
     }
   }

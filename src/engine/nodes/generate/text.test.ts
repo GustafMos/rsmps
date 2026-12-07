@@ -84,3 +84,16 @@ it('a picture wired into Color paints the letters pixel by pixel', async () => {
   expect(px.at(25, 32).slice(0, 3)).toEqual([255, 0, 0]);
   expect(px.at(38, 32).slice(0, 3)).toEqual([0, 0, 255]);
 });
+
+it('letter spacing and Letter effects draw the text letter by letter; without them nothing changes', async () => {
+  const t = await H();
+  const before = calls.length;
+  await t.run('text', { text: 'Hi' }, {}, { project: proj });
+  expect(calls.length - before).toBe(1); // one call for the whole text: today's path
+  const n0 = calls.length;
+  const out = await t.run('text', { text: 'Hi', letterSpacing: 0.5, fontSize: 10 }, {}, { project: proj });
+  expect(calls.length - n0).toBe(2); // one call per letter
+  expect(calls[calls.length - 1].text).toBe('i');
+  const px = await t.pixels(out.image as never);
+  expect(px.data.some((v) => v > 0)).toBe(true);
+});

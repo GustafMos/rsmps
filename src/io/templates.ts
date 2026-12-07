@@ -1362,6 +1362,25 @@ export const TEMPLATES: Template[] = [
 
   /* ------------------------------------------ Captions ------------------------------------------ */
   make({
+    id: 'typing-title',
+    title: 'Typing title',
+    group: 'Captions',
+    description: 'A title that types itself in, each letter in its own color, over a gradient. Change the words in the Text node.',
+    graph: build(
+      'Typing title',
+      [
+        { id: 'bg', type: 'gradient', params: { kind: 'linear', angle: 90 } },
+        { id: 'type', type: 'write-on', params: { speed: 8, cursor: true } },
+        { id: 'tint', type: 'letter-colors', params: { mode: 'gradient' } },
+        { id: 'txt', type: 'text', params: { text: 'Hello, world', fontSize: 120, weight: 800, letterSpacing: 0.04 } },
+        { id: 'comp', type: 'merge', params: { mode: 'normal' } },
+        OUT,
+      ],
+      ['bg>txt.size', 'type.letters>tint.letters', 'tint.letters>txt.letters', 'bg>comp.background', 'txt>comp.foreground', 'comp>out'],
+      { width: 1280, height: 720 },
+    ),
+  }),
+  make({
     id: 'karaoke-captions',
     title: 'Karaoke captions',
     group: 'Captions',

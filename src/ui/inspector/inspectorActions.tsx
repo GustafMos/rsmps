@@ -49,7 +49,7 @@ export interface InspectorAction {
 }
 
 /** The headings, in the order they appear in a page. */
-export const SECTION_ORDER = ['Shape', 'Movement', 'Camera and scene', 'Use it for', 'Land', 'Physics', 'Put in liquid'];
+export const SECTION_ORDER = ['Text', 'Shape', 'Movement', 'Camera and scene', 'Use it for', 'Land', 'Physics', 'Put in liquid'];
 
 const has = (ed: Editor, type: string) => !!ed.registry.get(type);
 
@@ -227,6 +227,21 @@ function AddAnimation({ id, ed, app }: ActionCtx) {
   );
 }
 
+function AnimateLetters({ id, ed, app }: ActionCtx) {
+  const add = (t: 'write-on' | 'letter-offset' | 'letter-colors') => { if (ed.addLetterEffect(id, t)) frameGraph(app); };
+  return (
+    <div className="rs-insp__sec" data-letters-panel>
+      <div className="rs-caps">Animate letters</div>
+      <div className="rs-insp__actions">
+        <button className="rs-btn rs-btn--primary" data-add-write-on onClick={() => add('write-on')}>Type it in</button>
+        <button className="rs-btn" data-add-letter-offset onClick={() => add('letter-offset')}>Wave or jitter the letters</button>
+        <button className="rs-btn" data-add-letter-colors onClick={() => add('letter-colors')}>Color the letters</button>
+      </div>
+      <p className="rs-insp__hint">Each button adds an effect and wires it into this Text. Press more than one to stack them: they work in the order you add them.</p>
+    </div>
+  );
+}
+
 function MakeRagdoll({ id, ed, app }: ActionCtx) {
   return (
     <div className="rs-insp__sec" data-ragdoll-panel>
@@ -257,6 +272,7 @@ export const INSPECTOR_ACTIONS: InspectorAction[] = [
   { id: 'animal-pose', page: 'add', section: 'Use it for', applies: ({ ed, node }) => node.type === 'animal-pose' && has(ed, 'animal-3d'), Panel: AnimalSetup },
   { id: 'face-character', page: 'add', section: 'Use it for', applies: ({ ed, node }) => node.type === 'face-capture' && !!ed.registry.get('character-3d')?.inputs.face, Panel: FaceCharacter },
   { id: 'use-path', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canAddFromPath(node) && has(ed, 'polygon-mask'), Panel: UsePath },
+  { id: 'animate-letters', page: 'add', section: 'Text', applies: ({ ed, node }) => node.type === 'text' && has(ed, 'write-on') && has(ed, 'letter-offset') && has(ed, 'letter-colors') && !!ed.registry.get('text')?.inputs.letters, Panel: AnimateLetters },
   { id: 'droste-wobble', page: 'add', section: 'Use it for', applies: ({ node, wired }) => node.type === 'droste' && !wired.has('edge'), Panel: Wobble },
   { id: 'switch-fade', page: 'add', section: 'Use it for', applies: ({ node }) => node.type === 'switch', Panel: SwitchFade },
   { id: 'plant-trees', page: 'add', section: 'Land', applies: ({ ed, node }) => canPlantTrees(node) && has(ed, 'scatter-terrain'), Panel: PlantTrees },
