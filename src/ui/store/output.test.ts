@@ -29,13 +29,24 @@ describe('output window', () => {
   });
 
   it('options are remembered, validated when loaded, and default to a black, sharp, fitted picture', () => {
-    expect(DEFAULT_OPTS).toMatchObject({ fit: 'fit', sharp: true, bg: '#000000', clean: false, display: 'auto' });
+    expect(DEFAULT_OPTS).toMatchObject({ fit: 'fit', enlarge: 'sharp', bg: '#000000', clean: false, display: 'auto' });
     const out = new OutputController(() => undefined);
     out.setOpts({ fit: 'native', bg: '#00b140', display: '2' });
     expect(JSON.parse(mem.get('rsmps.output.opts')!)).toMatchObject({ fit: 'native', bg: '#00b140', display: '2' });
     mem.set('rsmps.output.opts', JSON.stringify({ fit: 'weird', bg: 'red; background:url(x)', display: '9', clean: true }));
     const again = new OutputController(() => undefined);
     expect(again.store.get().opts).toMatchObject({ fit: 'fit', bg: '#000000', display: 'auto', clean: true });
+  });
+
+  it('an old saved on/off "sharp" switch becomes the Enlarge with choice', () => {
+    mem.set('rsmps.output.opts', JSON.stringify({ sharp: false }));
+    expect(new OutputController(() => undefined).store.get().opts.enlarge).toBe('smooth');
+    mem.set('rsmps.output.opts', JSON.stringify({ sharp: true }));
+    expect(new OutputController(() => undefined).store.get().opts.enlarge).toBe('sharp');
+    mem.set('rsmps.output.opts', JSON.stringify({}));
+    expect(new OutputController(() => undefined).store.get().opts.enlarge).toBe('sharp');
+    mem.set('rsmps.output.opts', JSON.stringify({ enlarge: 'smooth', sharp: true }));
+    expect(new OutputController(() => undefined).store.get().opts.enlarge).toBe('smooth');
   });
 
   it('blackout and freeze are plain toggles that need no window to be remembered', () => {

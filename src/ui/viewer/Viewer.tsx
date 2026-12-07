@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { libraryAssetName, nodeDisplayName } from '../lib/nodeTitle';
 import { defOf, nodeAtPath } from '../../engine/group';
 import { useSelector } from '../store/createStore';
+import { useAppSettings } from '../settings/prefs';
 import { watchStore } from '../watchdog';
 import { batchCount } from '../../engine/graph';
 import { CATEGORIES } from '../../engine/types';
@@ -120,6 +121,12 @@ export function Viewer() {
   const iw = imageSize?.width ?? projW;
   const ih = imageSize?.height ?? projH;
 
+  const viewerEnlarge = useAppSettings().viewerEnlarge;
+  const enlargeRef = useRef(viewerEnlarge);
+  enlargeRef.current = viewerEnlarge;
+  useEffect(() => applyRef.current(), [viewerEnlarge]);
+  const applyRef = useRef<() => void>(() => undefined);
+
   const apply = useCallback(() => {
     const v = view.current;
     const b = box.current;
@@ -138,12 +145,13 @@ export function Viewer() {
     const k = backing.current;
     if (k) Object.assign(k.style, { left: `${v.x}px`, top: `${v.y}px`, width: `${iw * v.zoom}px`, height: `${ih * v.zoom}px` });
     // nearest-neighbour only when enlarging; shrinking with it aliases fine detail into fake chunky pixels
-    if (canvas.current) canvas.current.style.imageRendering = v.zoom >= 1 && !gamePlayRef.current ? 'pixelated' : 'auto';
+    if (canvas.current) canvas.current.style.imageRendering = (enlargeRef.current === 'sharp' ? !gamePlayRef.current : enlargeRef.current === 'auto' && v.zoom >= 1 && !gamePlayRef.current) ? 'pixelated' : 'auto';
     const pct = Math.round(v.zoom * 100);
     setZoomPct((p) => (p === pct ? p : pct));
     // tell the player how big the picture really is on the screen: playback does not render finer than that
     io.player.setViewerTarget({ cssWidth: iw * v.zoom, cssHeight: ih * v.zoom, dpr: window.devicePixelRatio || 1 });
   }, [iw, ih, io]);
+  applyRef.current = apply;
 
   useEffect(() => {
     io.player.setCanvas(canvas.current);

@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { getVideoAvailability, isVideoPreset, resolveVideoPreset } from '../../lib/video-presets';
+import { ENLARGE_OPTIONS } from '../../lib/enlarge';
 
 /** Codecs that take the Bitrate and All key frames settings (a test keeps this list equal to the `bitrate` column of the table in src/io/export-codecs.ts). */
 export const BITRATE_CODECS = ['avc', 'hevc', 'vp9', 'av1', 'webm-alpha', 'vp8', 'mpeg2'];
@@ -259,7 +260,15 @@ export default defineNode({
     },
     gifColors: { advanced: true, type: 'number', default: 256, min: 2, max: 256, step: 1, integer: true, label: 'GIF colors', hint: 'Most colors one frame (or the shared palette) may use.', group: 'Video', visibleIf: (p) => p.codec === 'gif' && isVideoKind(p) },
     gifLoop: { advanced: true, type: 'number', default: 0, min: 0, max: 100, step: 1, integer: true, label: 'GIF loops', hint: '0 = loop forever. Any other number plays that many extra times and stops.', group: 'Video', visibleIf: (p) => (p.codec === 'gif' || p.codec === 'apng') && isVideoKind(p) },
-    scale: { type: 'number', default: 1, min: 1, max: 16, integer: true, label: 'Pixel upscale ×', hint: 'Nearest-neighbor enlargement for pixel art.' },
+    scale: { type: 'number', default: 1, min: 1, max: 16, integer: true, label: 'Upscale ×', hint: 'Makes the saved file this many times bigger. 1 leaves the size alone. For speed, use a Render Scale node: the enlarge choice changes the look, not the speed.' },
+    enlarge: {
+      type: 'enum',
+      default: 'sharp',
+      options: ENLARGE_OPTIONS.map((o) => ({ ...o })),
+      label: 'Enlarge with',
+      hint: 'How the extra pixels are made. Sharp pixels keeps hard square pixels (best for pixel art). Smooth blends neighbours (bilinear). Soft is a smoother curve that keeps more detail (Catmull-Rom).',
+      visibleIf: (p) => Number(p.scale) > 1,
+    },
     columns: { advanced: true, type: 'number', default: 0, min: 0, max: 64, integer: true, label: 'Sheet columns', hint: '0 = auto.', group: 'Sprite sheet' },
     padding: { advanced: true, type: 'number', default: 0, min: 0, max: 64, integer: true, label: 'Sheet padding', hint: 'Gap between cells, texels.', group: 'Sprite sheet' },
     sheetLayout: { advanced: true,

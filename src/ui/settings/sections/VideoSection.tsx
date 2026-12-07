@@ -3,14 +3,19 @@ import { useDevices } from '../../components/DeviceField';
 import { useApp } from '../../store/context';
 import { useSelector } from '../../store/createStore';
 import { getLive } from '../../store/live';
-import { DEFAULT_OPTS, type OutputFit } from '../../store/output';
-import { resetAppSettings, setAppSettings, useAppSettings } from '../prefs';
+import { DEFAULT_OPTS, type OutputEnlarge, type OutputFit } from '../../store/output';
+import { VIEWER_ENLARGES, resetAppSettings, setAppSettings, useAppSettings } from '../prefs';
 import { Choice, Row, Section, Switch } from './ui';
 
 const FITS: readonly { id: OutputFit; label: string }[] = [
   { id: 'fit', label: 'Fit' },
   { id: 'fill', label: 'Fill' },
   { id: 'native', label: 'Real size' },
+];
+
+const ENLARGES: readonly { id: OutputEnlarge; label: string }[] = [
+  { id: 'sharp', label: 'Sharp pixels' },
+  { id: 'smooth', label: 'Smooth' },
 ];
 
 export function VideoSection() {
@@ -24,7 +29,7 @@ export function VideoSection() {
     <Section
       title="Camera & display"
       onReset={() => {
-        resetAppSettings(['camera']);
+        resetAppSettings(['camera', 'viewerEnlarge']);
         out.setOpts(DEFAULT_OPTS);
       }}
     >
@@ -40,8 +45,11 @@ export function VideoSection() {
       <Row label="Output window: picture size" hint="Fit shows the whole picture. Fill covers the screen. Real size shows one pixel per pixel.">
         <Choice label="Output window picture size" value={o.fit} options={FITS} onChange={(fit) => out.setOpts({ fit })} />
       </Row>
-      <Row label="Output window: crisp pixels" hint="Keeps hard pixel edges instead of smoothing when the picture is scaled.">
-        <Switch label="Crisp pixels" on={o.sharp} onChange={(sharp) => out.setOpts({ sharp })} />
+      <Row label="Output window: enlarge with" hint="Sharp pixels keeps hard square pixels. Smooth blends them. This changes the look, not the speed: for speed, use a Render Scale node.">
+        <Choice label="Output window enlarge with" value={o.enlarge} options={ENLARGES} onChange={(enlarge) => out.setOpts({ enlarge })} />
+      </Row>
+      <Row label="Viewer: enlarge with" hint="How the picture in the editor looks when it is bigger than its real size. This changes the look, not the speed.">
+        <Choice label="Viewer enlarge with" value={s.viewerEnlarge} options={VIEWER_ENLARGES} onChange={(viewerEnlarge) => setAppSettings({ viewerEnlarge })} />
       </Row>
       <Row label="Output window: background" hint="The colour around the picture.">
         <input className="rs-set__color" type="color" aria-label="Output window background colour" value={o.bg} onChange={(e) => out.setOpts({ bg: e.target.value })} />

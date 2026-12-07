@@ -25,6 +25,14 @@ export const ACCENTS: readonly { id: AccentId; label: string; accent: string; hi
   { id: 'teal', label: 'Teal', accent: '#139fb0', hi: '#4fd0e0', lo: '#0a5b66' },
 ];
 
+/** How the editor's viewer enlarges the picture: 'auto' = hard pixels once it is bigger than real size (the old behaviour), or always one way. */
+export type ViewerEnlarge = 'auto' | 'smooth' | 'sharp';
+export const VIEWER_ENLARGES: readonly { id: ViewerEnlarge; label: string }[] = [
+  { id: 'auto', label: 'Sharp when zoomed in' },
+  { id: 'smooth', label: 'Smooth' },
+  { id: 'sharp', label: 'Sharp pixels' },
+];
+
 export const UI_SIZES = [90, 100, 110, 125] as const;
 export type UiSize = (typeof UI_SIZES)[number];
 
@@ -47,6 +55,7 @@ export interface AppSettings {
   camera: string;
   /** 'high' = the fastest (dedicated) graphics card; 'low' = battery saver (built-in graphics). Read when the app starts. */
   gpuPower: 'high' | 'low';
+  viewerEnlarge: ViewerEnlarge;
   newProject: NewProjectDefaults;
 }
 
@@ -65,6 +74,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   microphone: '',
   camera: '',
   gpuPower: 'high',
+  viewerEnlarge: 'auto',
   newProject: { ...DEFAULT_NEW_PROJECT },
 };
 
@@ -102,6 +112,7 @@ export function loadAppSettings(read: () => string | null = readStorage): AppSet
     microphone: idText(o.microphone),
     camera: idText(o.camera),
     gpuPower: o.gpuPower === 'low' ? 'low' : 'high',
+    viewerEnlarge: o.viewerEnlarge === 'smooth' || o.viewerEnlarge === 'sharp' ? o.viewerEnlarge : 'auto',
     newProject: validateNewProject(o.newProject),
   };
 }
