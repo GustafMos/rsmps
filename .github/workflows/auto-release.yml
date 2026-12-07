@@ -42,7 +42,10 @@ jobs:
           fi
           # exits 1 when CHANGELOG.md has no section for this version: a version is not released without notes
           node desktop/scripts/release-notes.mjs "$version" > notes.md
-          gh release create "v${version}" \
+          # a version with a dash (0.80.0-beta.1) is a beta: a pre-release, so "latest" stays on the full release
+          pre=""
+          case "$version" in *-*) pre="--prerelease" ;; esac
+          gh release create "v${version}" $pre \
             --target "$GITHUB_SHA" \
             --title "RSMPS ${version}" \
             --notes-file notes.md

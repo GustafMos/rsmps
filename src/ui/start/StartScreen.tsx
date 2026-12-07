@@ -15,6 +15,7 @@ import { safetyStore } from '../safety';
 import type { IconName } from '../components/Icon';
 import { templateThumb } from './thumbs';
 import { showTab } from '../responsive/shellStore';
+import { DISCORD_URL } from '../../io/update-links';
 import scanExample1 from '../../../docs/screenshots/scan-example-1.webp';
 import scanExample2 from '../../../docs/screenshots/scan-example-2.webp';
 import './start.css';
@@ -253,6 +254,7 @@ export function StartScreen() {
         <span className="rs-start__betatag">{BETA.badge}</span> {BETA.short} {BETA.ask}{' '}
         <a href={bugReportUrl()} target="_blank" rel="noopener noreferrer">Report a bug</a>
       </p>
+      <p className="rs-start__community">Want to help shape RSMPS? <a href={DISCORD_URL} target="_blank" rel="noopener noreferrer">Join the Discord</a></p>
       <Actions />
       <Recent />
       <TemplateGallery />

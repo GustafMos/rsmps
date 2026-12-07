@@ -1,0 +1,54 @@
+name: Beta problem
+description: Something did not work in a beta (test) version of RSMPS.
+labels: [beta, bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for testing! A few plain words about what happened is all we need.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: In RSMPS open Help > About. It looks like 0.80.0-beta.1.
+      placeholder: 0.80.0-beta.1
+    validations:
+      required: true
+  - type: input
+    id: step
+    attributes:
+      label: Which checklist step or feature
+      description: The step from the test checklist, or the name of the node or feature.
+  - type: textarea
+    id: did
+    attributes:
+      label: What you did
+      description: The steps you took, one after the other.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: What you saw instead. A broken picture, an error message, a freeze, anything.
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options:
+        - Windows app
+        - Mac app
+        - Linux app
+        - Browser on computer
+        - Phone
+  - type: textarea
+    id: files
+    attributes:
+      label: Project file or screenshot
+      description: Drag files here.

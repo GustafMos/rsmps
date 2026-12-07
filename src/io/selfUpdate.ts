@@ -67,8 +67,8 @@ export async function selfUpdateState(): Promise<SelfUpdateState | null> {
   const s = await call('update', 'GET');
   return s?.supported ? s : null;
 }
-/** Look for a newer version and download it. */
-export const startSelfUpdate = (): Promise<SelfUpdateState | null> => call('update/check', 'POST');
+/** Look for a newer version and download it. `beta` says whether test builds are wanted (the "Get beta updates" switch). */
+export const startSelfUpdate = (beta = false): Promise<SelfUpdateState | null> => call(beta ? 'update/check?beta=1' : 'update/check', 'POST');
 export const pollSelfUpdate = (): Promise<SelfUpdateState | null> => call('update', 'GET');
 /** Close RSMPS, install the downloaded version and start it again. */
 export async function restartAndInstall(): Promise<void> {

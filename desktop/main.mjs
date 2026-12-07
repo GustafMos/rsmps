@@ -19,7 +19,7 @@ const SCHEME = 'app';
 const HOST = 'rsmps';
 const ORIGIN = `${SCHEME}://${HOST}`;
 // Same paragraph as the README and the in-app About box (src/ui/aboutCopy.ts; a test keeps them equal).
-const NOT_AFFILIATED = "RSMPS is an independent project. It is not affiliated with, sponsored by or endorsed by Blackmagic Design, the Blender Foundation, Adobe, Ableton, Apple, or any other company, product or creator mentioned here. DaVinci Resolve, Fusion, Blender, Adobe Color, Ableton Live, ProRes, Resolume, DXV, DNxHR and CineForm are trademarks of their respective owners. They are named only to describe what inspired this tool or what it works with. Adobe Color inspired Palette Studio; Blender's shader nodes and DaVinci Resolve's Fusion page inspired the node workflow.";
+const NOT_AFFILIATED = "RSMPS is an independent project. It is not affiliated with, sponsored by or endorsed by Blackmagic Design, the Blender Foundation, Adobe, Ableton, Apple, Sony, ARRI, Panasonic, Samsung, Kodak, the Academy of Motion Picture Arts and Sciences, Vidvox, or any other company, product or creator mentioned here. DaVinci Resolve, Fusion, Blender, Adobe Color, Ableton Live, ProRes, Resolume, DXV, DNxHR, CineForm, S-Log3, LogC, V-Log, Samsung Log, Cineon, DaVinci Intermediate, ACES and HAP are trademarks of their respective owners. They are named only to describe what inspired this tool or what it works with. Adobe Color inspired Palette Studio; Blender's shader nodes and DaVinci Resolve's Fusion page inspired the node workflow.";
 const HOMEPAGE = 'https://github.com/GustafMos/rsmps';
 const KOFI = 'https://ko-fi.com/ripscorpy';
 
@@ -192,7 +192,7 @@ async function handleInternal(request, rel, url) {
     return json({ tailscale: phone.settings.tailscale, consent: phone.settings.consent });
   }
   if (rel === '/__rsmps/mcp' || rel.startsWith('/__rsmps/mcp/')) return handleMcp(request, rel);
-  if (rel === '/__rsmps/update' || rel.startsWith('/__rsmps/update/')) return handleUpdate(request, rel);
+  if (rel === '/__rsmps/update' || rel.startsWith('/__rsmps/update/')) return handleUpdate(request, rel, url);
   if (rel === '/__rsmps/backups' || rel.startsWith('/__rsmps/backups/')) return handleBackups(request, rel, url);
   if (rel === '/__rsmps/addons' || rel.startsWith('/__rsmps/addons/')) return handleAddons(request, rel);
   if (rel === '/__rsmps/export/ffmpeg' || rel.startsWith('/__rsmps/export/ffmpeg/') || rel.startsWith('/__rsmps/export/file/')) return handleExport(request, rel, url);
@@ -318,13 +318,13 @@ async function loadUpdater() {
   }
 }
 
-/** GET update = state; POST update/check = look for a newer version and download it; POST update/install = restart into it. */
-async function handleUpdate(request, rel) {
+/** GET update = state; POST update/check[?beta=1] = look for a newer version and download it; POST update/install = restart into it. */
+async function handleUpdate(request, rel, url) {
   const state = () => updater?.state() ?? initialState(false);
   if (rel === '/__rsmps/update') return request.method === 'GET' ? json(state()) : new Response('Method not allowed', { status: 405 });
   if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
   if (!updater) return json(state());
-  if (rel === '/__rsmps/update/check') return json(await updater.check());
+  if (rel === '/__rsmps/update/check') return json(await updater.check({ beta: url?.searchParams.get('beta') === '1' }));
   if (rel === '/__rsmps/update/install') return json({ ok: updater.install() });
   return new Response('Not found', { status: 404 });
 }

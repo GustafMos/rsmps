@@ -66,6 +66,16 @@ jobs:
             exit 1
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
+          # Betas (0.80.0-beta.1, or any release GitHub marks as a pre-release) are for the desktop beta channel only: no Android build.
+          beta=false
+          case "$version" in *-*) beta=true ;; esac
+          if [ "$beta" = false ] && [ "$(gh release view "v${version}" --json isPrerelease --jq .isPrerelease 2>/dev/null || echo false)" = "true" ]; then
+            beta=true
+          fi
+          if [ "$beta" = true ]; then
+            echo "::notice::Beta release: not built for Android or uploaded to itch.io"
+            exit 0
+          fi
           echo "ready=true" >> "$GITHUB_OUTPUT"
           echo "Building RSMPS $version for Android"
 

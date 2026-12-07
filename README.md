@@ -433,6 +433,8 @@ If you want to support me and my projects, help me fund tasty anti-allergenic fo
 
 **Ko-fi:** <https://ko-fi.com/ripscorpy> · [FUNDING.md](FUNDING.md)
 
+Want to help shape RSMPS? [Join the Discord](https://discord.gg/C7T4VwdD88).
+
 ---
 
 ## License

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { isDesktop } from '../../../io/desktop';
+import { isBetaEnabled, setBetaEnabled } from '../../../io/updates';
 import { resetAll as resetShortcuts } from '../../keymap';
 import { saveWiresGoAround } from '../../graph/controller';
 import { PREVIEW_KEY } from '../../responsive/deviceDefaults';
@@ -27,6 +28,7 @@ export function GeneralSection() {
   const app = useApp();
   const { io, ed } = app;
   const [start, setStart] = useState(readStartScreenPref);
+  const [beta, setBeta] = useState(() => isBetaEnabled(localStorage));
 
   const resetEverything = async () => {
     const ok = await ed.ask({
@@ -63,6 +65,11 @@ export function GeneralSection() {
       {isDesktop() && (
         <Row label="Updates" hint="RSMPS also checks by itself when it starts.">
           <button type="button" className="rs-btn" onClick={() => void checkNow(ed)}>Check for updates</button>
+        </Row>
+      )}
+      {isDesktop() && (
+        <Row label="Get beta updates" hint="Test new features early. Betas can have bugs. Turning this off moves you to the next full release when it comes out.">
+          <Switch label="Get beta updates" on={beta} onChange={(v) => { setBeta(v); setBetaEnabled(localStorage, v); }} />
         </Row>
       )}
       <Row label="Tips" hint="Bring back the small one-time hints you have already closed.">

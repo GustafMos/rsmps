@@ -2,7 +2,7 @@ name: Release
 
 # Builds the desktop apps on Windows, macOS and Linux and attaches them to the public GitHub Release v<version> (the version in
 # package.json): the installers, SHA256SUMS.txt, and the update files the installed apps read to update themselves
-# (latest.yml, latest-linux.yml, latest-mac.yml and the .blockmap files). If that release does not exist yet it is created.
+# (latest.yml, latest-linux.yml, latest-mac.yml, or beta*.yml for a beta version, and the .blockmap files). If that release does not exist yet it is created.
 # It runs by itself after auto-release.yml makes the release for a new version (called from there), and can be run by hand
 # (Actions > Release > Run workflow) to rebuild and re-upload the installers of the current version; files are replaced.
 # Also runs on pull requests that touch the desktop app or this file, as a check that all three still package. Those runs
@@ -117,6 +117,8 @@ jobs:
             release/*.tar.gz
             release/*.blockmap
             release/latest*.yml
+            release/beta*.yml
+            release/alpha*.yml
 
   publish:
     name: Upload to the GitHub Release
@@ -153,7 +155,10 @@ jobs:
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
           if ! gh release view "v${VERSION}" >/dev/null 2>&1; then
-            gh release create "v${VERSION}" \
+            # a version with a dash (0.80.0-beta.1) is a beta: a pre-release, so "latest" and the store stay on the full release
+            pre=""
+            case "$VERSION" in *-*) pre="--prerelease" ;; esac
+            gh release create "v${VERSION}" $pre \
               --title "RSMPS ${VERSION}" \
               --notes-file notes.md \
               --target "${GITHUB_SHA}"

@@ -12,6 +12,7 @@ import { usePanelToggles } from '../responsive/TabletDrawer';
 import { reloadInSafeMode } from '../safety';
 import { isDesktop } from '../../io/desktop';
 import { hideSupportLinks } from '../../io/android';
+import { DISCORD_URL } from '../../io/update-links';
 import { checkNow, openSupportPage } from '../updateNotice';
 import { addCurrent } from '../store/queue';
 import { openFeature } from '../store/features';
@@ -84,6 +85,7 @@ export function TopBar() {
     { label: 'Customize shortcuts…', onClick: () => ed.openDialog('keymap') },
     { label: 'About RSMPS…', onClick: () => ed.openDialog('about') },
     { label: 'Report a bug…', onClick: () => window.open(bugUrl, '_blank', 'noopener') }, // also in the menu: the top bar hides its link buttons on narrow windows
+    { label: 'Join the Discord…', onClick: () => window.open(DISCORD_URL, '_blank', 'noopener') },
     ...(hideSupportLinks() ? [] : [{ label: 'Support (Ko-fi)…', onClick: () => window.open('https://ko-fi.com/ripscorpy', '_blank', 'noopener') }]),
     ...(isDesktop()
       ? [

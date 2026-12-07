@@ -3,7 +3,7 @@ import { hideSupportLinks } from '../io/android';
 import { isDesktop } from '../io/desktop';
 import { downloadingText, pollSelfUpdate, readyText, restartAndInstall, selfUpdateState, startSelfUpdate, waitForDownload } from '../io/selfUpdate';
 import { FUND_URL } from '../io/update-links';
-import { checkForUpdate, downloadTarget, isAllowedReleaseUrl, shouldAskForSupport, skipVersion, type ReleaseInfo, type UpdateResult } from '../io/updates';
+import { checkForUpdate, downloadTarget, isAllowedReleaseUrl, isBetaEnabled, shouldAskForSupport, skipVersion, type ReleaseInfo, type UpdateResult } from '../io/updates';
 import type { Editor } from './store/editor';
 
 const STARTUP_DELAY_MS = 10_000;
@@ -51,7 +51,7 @@ const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 async function handleNewer(ed: Editor, info: ReleaseInfo, manual: boolean): Promise<void> {
   if (!(await selfUpdateState())) return showNotice(ed, info);
   if (manual) ed.toast(downloadingText(info.version), 'info');
-  const started = await startSelfUpdate();
+  const started = await startSelfUpdate(isBetaEnabled(localStorage));
   const done = started && (await waitForDownload(pollSelfUpdate, sleep));
   if (done && done.phase === 'ready') showReady(ed, info, done.version);
   else showNotice(ed, info); // installers not published yet, or the download failed: the person can still get it by hand

@@ -4,30 +4,65 @@
  * arguments so it can be tested without a network. Any failure is silent for the automatic check. (The installed Windows app and the Linux AppImage then download and install the
  * update themselves: see selfUpdate.ts and desktop/updater.mjs; elsewhere this notice is all there is.)
  */
-import { DOWNLOAD_URL, FUND_URL, LATEST_RELEASE_API, RELEASE_URL_PREFIX } from './update-links';
+import { DOWNLOAD_URL, FUND_URL, LATEST_RELEASE_API, RELEASES_API, RELEASE_URL_PREFIX } from './update-links';
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 export const KEY_LAST_CHECK = 'rsmps.update.lastCheck';
 export const KEY_SKIPPED = 'rsmps.update.skipped';
 export const KEY_ENABLED = 'rsmps.update.enabled';
+export const KEY_BETA = 'rsmps.update.beta';
 export const KEY_LAST_RUN = 'rsmps.lastRunVersion';
 
 export type Version = readonly [number, number, number];
 
-/** `v1.2.3` or `1.2.3` only. Pre-release suffixes, missing parts and junk give null. */
+/** `v1.2.3`, `1.2.3`, or with a test-build suffix such as `0.80.0-beta.3`. Missing parts and junk give null. Returns the three numbers. */
 export function parseVersion(tag: unknown): Version | null {
-  if (typeof tag !== 'string') return null;
-  const m = /^v?(\d{1,6})\.(\d{1,6})\.(\d{1,6})$/.exec(tag.trim());
-  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+  const p = splitVersion(tag);
+  return p ? p.core : null;
 }
 
-/** Negative when a < b, 0 when equal, positive when a > b; null when either is malformed. */
+interface Parts {
+  core: Version;
+  /** The dot-separated pieces after the dash (`beta`, `3`), empty for a full release. */
+  pre: readonly (string | number)[];
+}
+
+function splitVersion(tag: unknown): Parts | null {
+  if (typeof tag !== 'string') return null;
+  const m = /^v?(\d{1,6})\.(\d{1,6})\.(\d{1,6})(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/.exec(tag.trim());
+  if (!m) return null;
+  const pre = m[4] ? m[4].split('.').map((x) => (/^\d+$/.test(x) ? Number(x) : x)) : [];
+  return { core: [Number(m[1]), Number(m[2]), Number(m[3])], pre };
+}
+
+/** True for a test build such as `0.80.0-beta.1`. False for full releases and for junk. */
+export function isPreRelease(tag: unknown): boolean {
+  const p = splitVersion(tag);
+  return !!p && p.pre.length > 0;
+}
+
+/** Semver order of the pieces after the dash: numbers before words, numbers by value, words as text, a shorter list first. */
+function comparePre(a: Parts['pre'], b: Parts['pre']): number {
+  if (!a.length || !b.length) return a.length === b.length ? 0 : a.length ? -1 : 1; // a full release is newer than its betas
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    const x = a[i];
+    const y = b[i];
+    if (x === y) continue;
+    if (typeof x === 'number' && typeof y === 'number') return x - y;
+    if (typeof x === 'number') return -1;
+    if (typeof y === 'number') return 1;
+    return x < y ? -1 : 1;
+  }
+  return a.length - b.length;
+}
+
+/** Negative when a < b, 0 when equal, positive when a > b; null when either is malformed. 0.80.0-beta.2 < 0.80.0-beta.10 < 0.80.0. */
 export function compareVersions(a: string, b: string): number | null {
-  const x = parseVersion(a);
-  const y = parseVersion(b);
+  const x = splitVersion(a);
+  const y = splitVersion(b);
   if (!x || !y) return null;
-  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i];
-  return 0;
+  for (let i = 0; i < 3; i++) if (x.core[i] !== y.core[i]) return x.core[i] - y.core[i];
+  return comparePre(x.pre, y.pre);
 }
 
 /** https on github.com/GustafMos/rsmps/…, no credentials. Nothing else is ever opened by the notice. */
@@ -45,26 +80,46 @@ export function isAllowedReleaseUrl(raw: unknown): raw is string {
 }
 
 export interface ReleaseInfo {
-  /** `X.Y.Z` without the v. */
+  /** `X.Y.Z` (or `X.Y.Z-beta.N` for a test build) without the v. */
   version: string;
+  /** True for a beta: a test build of the next version. */
+  prerelease: boolean;
   tag: string;
   /** The release page (allow-listed). */
   url: string;
 }
 
-/** Reads the `releases/latest` answer. Null for drafts, pre-releases, a bad tag, a foreign html_url or a wrong shape. */
-export function parseLatestRelease(json: unknown): ReleaseInfo | null {
+/** One release from the GitHub answer; null for drafts, a bad tag, a foreign html_url or a wrong shape. A beta only counts when `allowBeta`. */
+function readRelease(json: unknown, allowBeta: boolean): ReleaseInfo | null {
   if (!json || typeof json !== 'object') return null;
   const r = json as Record<string, unknown>;
-  if (r.draft === true || r.prerelease === true) return null;
-  const v = parseVersion(r.tag_name);
-  if (!v || !isAllowedReleaseUrl(r.html_url)) return null;
-  return { version: v.join('.'), tag: String(r.tag_name).trim(), url: r.html_url };
+  if (r.draft === true) return null;
+  const tag = typeof r.tag_name === 'string' ? r.tag_name.trim() : '';
+  if (!parseVersion(tag) || !isAllowedReleaseUrl(r.html_url)) return null;
+  const pre = isPreRelease(tag) || r.prerelease === true;
+  if (pre && !allowBeta) return null;
+  return { version: tag.replace(/^v/, ''), prerelease: pre, tag, url: r.html_url };
 }
 
-/** Where "Get it" goes: the store page once DOWNLOAD_URL is set (https only), else the release page. */
+/** Reads the `releases/latest` answer. Null for drafts, pre-releases, a bad tag, a foreign html_url or a wrong shape. */
+export function parseLatestRelease(json: unknown): ReleaseInfo | null {
+  return readRelease(json, false);
+}
+
+/** Reads the list answer (beta updates on): the newest release by version number, full or beta; drafts and junk entries are skipped. */
+export function parseNewestRelease(json: unknown): ReleaseInfo | null {
+  if (!Array.isArray(json)) return null;
+  let best: ReleaseInfo | null = null;
+  for (const item of json) {
+    const info = readRelease(item, true);
+    if (info && (!best || (compareVersions(info.version, best.version) ?? 0) > 0)) best = info;
+  }
+  return best;
+}
+
+/** Where "Get it" goes: the store page once DOWNLOAD_URL is set (https only), else the release page. A beta is never in the store: always its release page. */
 export function downloadTarget(info: ReleaseInfo, store: string | null = DOWNLOAD_URL): string {
-  if (store) {
+  if (store && !info.prerelease) {
     try {
       if (new URL(store).protocol === 'https:') return store;
     } catch {
@@ -93,6 +148,14 @@ function write(s: KV, k: string, v: string): void {
   } catch {
     /* ignore */
   }
+}
+
+/** "Get beta updates" (default off): also offer test builds of the next version. */
+export function isBetaEnabled(s: KV): boolean {
+  return read(s, KEY_BETA) === '1';
+}
+export function setBetaEnabled(s: KV, on: boolean): void {
+  write(s, KEY_BETA, on ? '1' : '0');
 }
 
 /** "Check for new versions on start" (default on). */
@@ -129,7 +192,7 @@ export interface CheckDeps {
   fetch: (url: string, init?: RequestInit) => Promise<{ ok: boolean; json(): Promise<unknown> }>;
   storage: KV;
   now: () => number;
-  /** The running version, `X.Y.Z`. */
+  /** The running version, `X.Y.Z` or `X.Y.Z-beta.N`. */
   current: string;
   /** True for File > Check for updates: ignores the 24 h limit, the off switch and "skipped". */
   manual?: boolean;
@@ -140,10 +203,11 @@ export interface CheckDeps {
 export async function checkForUpdate(d: CheckDeps): Promise<UpdateResult> {
   if (!d.manual && !isCheckDue(d.storage, d.now())) return { status: 'quiet' };
   let json: unknown;
+  const beta = isBetaEnabled(d.storage);
   const ctl = typeof AbortController === 'undefined' ? null : new AbortController();
   const timer = ctl ? setTimeout(() => ctl.abort(), d.timeoutMs ?? 10000) : null;
   try {
-    const res = await d.fetch(LATEST_RELEASE_API, { credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: ctl?.signal });
+    const res = await d.fetch(beta ? RELEASES_API : LATEST_RELEASE_API, { credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: ctl?.signal });
     if (!res.ok) return { status: 'failed' };
     json = await res.json();
   } catch {
@@ -151,7 +215,7 @@ export async function checkForUpdate(d: CheckDeps): Promise<UpdateResult> {
   } finally {
     if (timer) clearTimeout(timer);
   }
-  const info = parseLatestRelease(json);
+  const info = beta ? parseNewestRelease(json) : parseLatestRelease(json);
   if (!info) return { status: 'failed' };
   write(d.storage, KEY_LAST_CHECK, String(d.now()));
   const cmp = compareVersions(info.version, d.current);
