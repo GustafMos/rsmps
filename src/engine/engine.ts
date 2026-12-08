@@ -1538,6 +1538,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
             up = await this.evalNode(edge.from.node, subScope, !!pulledType && !isTextureSocket(pulledType));
           } finally {
             if (!otherFrame && --pullActive === 0) pullMs += performance.now() - pullFrom;
+            // still listed as rendered (timings' keys are "which nodes rendered"), but with none of that time
+            if (otherFrame) for (const k of subScope.timings.keys()) if (!scope.timings.has(k)) scope.timings.set(k, 0);
           }
           if (up?.tv) tvPorts.add(input);
           if (!timed && up?.tv) used.time = true;
