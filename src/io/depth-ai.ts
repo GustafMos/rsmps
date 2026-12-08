@@ -35,20 +35,8 @@ export interface OrtLike {
   InferenceSession: { create(model: Uint8Array, options: Record<string, unknown>): Promise<OrtSessionLike> };
 }
 
-/** Where the build puts the runtime files (relative to the page): see vite-plugins/ort-files.ts. */
-export const ORT_DIR = 'ort/';
-export const ORT_MODULE = 'ort.webgpu.min.mjs';
-
-export async function defaultLoadOrt(): Promise<OrtLike> {
-  const base = new URL(ORT_DIR, typeof document !== 'undefined' ? document.baseURI : self.location.href).href;
-  const ort = (await import(/* @vite-ignore */ base + ORT_MODULE)) as unknown as OrtLike;
-  ort.env.wasm.wasmPaths = base;
-  ort.env.wasm.proxy = false; // the WebGPU provider cannot run through the proxy worker
-  // Threads need cross-origin isolation (SharedArrayBuffer), which static hosts such as GitHub Pages do not give: one thread there.
-  ort.env.wasm.numThreads = typeof crossOriginIsolated !== 'undefined' && crossOriginIsolated ? Math.max(1, Math.min(4, Math.floor((navigator.hardwareConcurrency || 4) / 2))) : 1;
-  ort.env.logLevel = 'error';
-  return ort;
-}
+import { defaultLoadOrt } from './ort-load';
+export { defaultLoadOrt, ORT_DIR, ORT_MODULE } from './ort-load';
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e)).split('\n')[0].slice(0, 300);
 
