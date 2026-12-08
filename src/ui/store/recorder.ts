@@ -11,6 +11,7 @@
  *
  * The encoding is `LiveRecorder` (src/io/live-record.ts), the same one the Webcam's Record uses.
  */
+import { nodeAtPath } from '../../engine/group';
 import { defaultParams } from '../../engine/engine';
 import { liveOrientOfNode, liveSourceOfNode, liveTakeLabel } from '../../engine/lib/live-source';
 import { motionSession } from '../../engine/lib/motion-source';
@@ -263,16 +264,54 @@ export class RecorderController {
     this.rec.onAutoStop = (reason, error) => void this.finish(reason === 'limit' ? 'The recording reached its limit (30 minutes or 1.5 GB) and was saved.' : null, error);
   }
 
-  toggle(nodeId: string, settings: RecorderSettings): void {
+  /** The press on Record. When the take records sound but the sound engine is off, it is switched on first (a button press may do that). */
+  toggle(nodeId: string, settings: RecorderSettings): Promise<void> {
     const ui = this.store.get();
-    if (ui.phase === 'saving' || ui.phase === 'rendering') return; // rendering is ended with Cancel, never by a second tap on Record
+    if (this.starting) return Promise.resolve(); // a second press while the sound is being started
+    if (ui.phase === 'saving' || ui.phase === 'rendering') return Promise.resolve(); // rendering is ended with Cancel, never by a second tap on Record
     if (ui.phase === 'recording') {
       if (ui.nodeId === nodeId) void this.finish(null);
       else this.ed.toast('Another Recorder is recording. Stop that one first.', 'info');
-      return;
+      return Promise.resolve();
     }
+    const { io } = this;
+    if (settings.sound && !io.stream.audioStream()) {
+      // enableAudio() is called here, in the press itself and before any await, so the browser lets the sound start
+      this.starting = true;
+      let started: Promise<void>;
+      try {
+        started = io.player.enableAudio();
+      } catch (err) {
+        started = Promise.reject(err);
+      }
+      return started
+        .catch(() => undefined) // the take then says that it has no sound
+        .then(() => {
+          this.starting = false;
+          // the Recorder may have been deleted while the sound was starting
+          if (this.store.get().phase === 'idle' && nodeAtPath(this.ed.state.graph, nodeId)) this.begin(nodeId, settings);
+        });
+    }
+    this.begin(nodeId, settings);
+    return Promise.resolve();
+  }
+  private starting = false;
+
+  private begin(nodeId: string, settings: RecorderSettings): void {
+    if (settings.sound) this.warnSilentScreens();
     if (settings.quality === 'smooth' && this.startSmooth(nodeId, settings)) return;
     this.start(nodeId, settings);
+  }
+
+  /** A Screen Capture that should give sound but whose capture has no sound track: the clip will be silent for it. */
+  private warnSilentScreens(): void {
+    const { ed, io } = this;
+    const silent = (ed.state.graph.nodes ?? []).some((n) => {
+      if (n.type !== 'screen-in' || n.params.sound !== true || !n.params.captureId) return false;
+      const src = io.screen?.source(String(n.params.captureId));
+      return !!src && src.state === 'live' && src.stream.getAudioTracks().length === 0;
+    });
+    if (silent) ed.toast('The Screen Capture has no sound, so the clip will be silent for it. Select it to see how to share its sound.', 'info');
   }
 
   /**
@@ -339,7 +378,7 @@ export class RecorderController {
       this.env.every(500, () => this.store.set((s) => (s.phase === 'recording' ? { ...s, seconds: this.rec.elapsed } : s))),
     );
     this.store.set((s) => ({ ...IDLE, picture: s.picture, phase: 'recording', nodeId, lastName: s.lastName, retry: s.retry }));
-    if (plan !== 'none' && !io.stream.audioStream()) ed.toast('Recording without sound: no sound is running. Press Enable audio and record again to include it.', 'info');
+    if (plan !== 'none' && !io.stream.audioStream()) ed.toast('Recording without sound: the sound could not be started. Press Enable audio and record again to include it.', 'info');
     else if (plan === 'mix') ed.toast('Recording the sound that is playing. To record one particular sound, wire it into the Recorder\'s Sound input.', 'info');
   }
 
@@ -453,7 +492,7 @@ export class RecorderController {
     this.download = settings.download;
     this.ranOn = settings.time === 'run';
     const notes: string[] = [];
-    if (plan !== 'none' && !io.stream.audioStream()) notes.push('No sound is running, so the clip will have the picture only. Press Enable audio and record again to include it.');
+    if (plan !== 'none' && !io.stream.audioStream()) notes.push('The sound could not be started, so the clip will have the picture only. Press Enable audio and record again to include it.');
     if (found.length > inputs.length) notes.push('A live input that is not set up yet is not recorded.');
     // The clip is rendered at the project frame rate, like an export, so effects that count frames look as designed. Say so when the
     // camera runs at another rate: matching the project to it is one setting, and then every camera picture is one frame of the clip.

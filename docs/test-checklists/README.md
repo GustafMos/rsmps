@@ -43,3 +43,4 @@ On a phone or any browser, open the beta at https://gustafmos.github.io/rsmps/be
 - Beta 4: add a Gradient, add a few colors with "+ add color", and wire pictures into some of the color rows' dots. Each row shows the picture's name; reorder colors in the inspector and the wires follow.
 - Beta 5: wire pictures of a different shape into a Color Cycle's color rows, then try each **Picture fit** (Advanced settings): Stretch, Fill, and Fit inside (clear edges show what is under it).
 - Beta 6: play a project at 25 fps, set FPS to 120, then back to 25. It plays as smoothly and sharply as before the change.
+- Beta 7: in Chrome or Edge, add Screen Capture, tick Include sound, press Choose what to capture and pick a tab playing music (or Entire screen with Also share system audio on). Wire Sound into a Recorder and an Audio Output, then press Record on the Recorder without pressing Enable audio first: the clip has sound. In Firefox the node says it can't share sound.

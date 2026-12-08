@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { NodeInstance } from '../../engine/types';
 import { screenFrameRate } from '../../engine/lib/live-source';
-import { DESKTOP_SOUND_NOTE, MIRRORS_NOTE, NEEDS_COMPUTER_MESSAGE, RESTART_NOTE, STOPPED_MESSAGE, fetchDesktopSources, type DesktopSource } from '../../io/screen-capture';
+import { DESKTOP_SOUND_NOTE, MIRRORS_NOTE, NEEDS_COMPUTER_MESSAGE, NO_BROWSER_SOUND_NOTE, RESTART_NOTE, SOUND_CHOOSE_NOTE, STOPPED_MESSAGE, screenSoundWarning, fetchDesktopSources, type DesktopSource } from '../../io/screen-capture';
 import { Sheet } from '../responsive/Sheet';
 import { useApp } from '../store/context';
 
@@ -69,7 +69,7 @@ export function ScreenPanel({ node }: { node: NodeInstance }) {
     const r = await screen.choose(id, { sound, cursor: params.cursor === 'never' ? 'never' : 'always', frameRate: screenFrameRate(params, fps), ...how });
     setBusy(false);
     if (!r.ok) return setNote(r.message);
-    ed.setParams(node.id, { captureId: id, sourceName: r.info.name });
+    ed.setParams(node.id, { captureId: id, sourceName: r.info.name, soundShared: r.info.hasSound });
   };
   const press = async () => {
     if (!sup.desktop) return void start({});
@@ -109,7 +109,10 @@ export function ScreenPanel({ node }: { node: NodeInstance }) {
           )}
           <p className="rs-insp__hint" role="status">{note || status}</p>
           {have?.state === 'live' && have.info.mirrors && <p className="rs-insp__hint" data-mirrors-note>{MIRRORS_NOTE}</p>}
-          {sound && have?.state === 'live' && !have.info.hasSound && <p className="rs-insp__hint">This capture has no sound. Choose again and tick Share audio in the browser's picker.</p>}
+          {sound && !sup.desktop && !sup.browserSound && <p className="rs-insp__err" role="alert" data-sound-warning>{NO_BROWSER_SOUND_NOTE}</p>}
+          {sound && !sup.desktop && sup.browserSound && have?.state === 'live' && !have.info.hasSound && <p className="rs-insp__err" role="alert" data-sound-warning>{screenSoundWarning(have.info.kind)}</p>}
+          {sound && !sup.desktop && sup.browserSound && !(have?.state === 'live') && <p className="rs-insp__hint" data-sound-choose>{SOUND_CHOOSE_NOTE}</p>}
+          {sound && sup.desktop && have?.state === 'live' && !have.info.hasSound && sup.desktopSound && <p className="rs-insp__hint">This capture has no sound. Choose again and keep Include sound ticked.</p>}
           {sound && sup.desktop && !sup.desktopSound && <p className="rs-insp__hint">{DESKTOP_SOUND_NOTE}</p>}
           {!sound && <p className="rs-insp__hint">Want its sound too? Tick Include sound below before you choose.</p>}
         </>

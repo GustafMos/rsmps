@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ScreenCaptures, captureName, chooseFailure, displayOptions, infoOf, mirrorsItself, parseDesktopSources, screenSupport, type ScreenEnv } from './screen-capture';
+import { ScreenCaptures, screenSoundWarning, captureName, chooseFailure, displayOptions, infoOf, mirrorsItself, parseDesktopSources, screenSupport, type ScreenEnv } from './screen-capture';
 import { screenAudioWired, screenCaptureIds, screenSoundNodes, ScreenAudioRouter } from './screen-audio';
+import screenIn from '../engine/nodes/input/screen-in.node';
 import type { GraphDoc } from '../engine/types';
 
 const CHROME = 'Mozilla/5.0 (X11; Linux x86_64) Chrome/130.0 Safari/537.36';
@@ -19,6 +20,17 @@ describe('what this browser can capture', () => {
   });
 });
 
+describe('browser sound support', () => {
+  const md = { getDisplayMedia: () => undefined };
+  it('Firefox and Safari cannot share sound, Chrome and the desktop app can', () => {
+    expect(screenSupport({ mediaDevices: md, userAgent: 'Mozilla/5.0 (X11; Linux x86_64; rv:130.0) Gecko/20100101 Firefox/130.0' }, false).browserSound).toBe(false);
+    expect(screenSupport({ mediaDevices: md, userAgent: 'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Version/17.0 Safari/605.1.15' }, false).browserSound).toBe(false);
+    expect(screenSupport({ mediaDevices: md, userAgent: CHROME }, false).browserSound).toBe(true);
+    expect(screenSupport({ mediaDevices: md, userAgent: CHROME + ' Edg/130.0' }, false).browserSound).toBe(true);
+    expect(screenSupport({ mediaDevices: md, userAgent: 'Mozilla/5.0 Firefox/130.0' }, true).browserSound).toBe(true);
+  });
+});
+
 describe('getDisplayMedia options', () => {
   it('browser choice', () => {
     expect(displayOptions({ sound: false, frameRate: 30, cursor: 'always' })).toEqual({
@@ -28,10 +40,30 @@ describe('getDisplayMedia options', () => {
       selfBrowserSurface: 'exclude',
     });
     const withSound = displayOptions({ sound: true, cursor: 'never' });
-    expect(withSound).toMatchObject({ audio: true, systemAudio: 'include', video: { cursor: 'never' } });
+    expect(displayOptions({ sound: false, cursor: 'always' })).not.toHaveProperty('windowAudio');
+    expect(withSound).toMatchObject({ audio: true, systemAudio: 'include', windowAudio: 'system', video: { cursor: 'never' } });
   });
   it('this tab', () => {
     expect(displayOptions({ sound: false, cursor: 'always', currentTab: true })).toMatchObject({ preferCurrentTab: true, selfBrowserSurface: 'include' });
+  });
+});
+
+describe('Screen Capture summary', () => {
+  const sum = (p: Record<string, unknown>) => screenIn.summary!(p as never);
+  it('says when the sound is on but the capture has none; old projects without the flag still work', () => {
+    expect(sum({ captureId: 'c', sourceName: 'Window: OBS', sound: true })).toBe('Window: OBS · no sound');
+    expect(sum({ captureId: 'c', sourceName: 'Window: OBS', sound: true, soundShared: true })).toBe('Window: OBS');
+    expect(sum({ captureId: 'c', sourceName: 'Window: OBS', sound: false })).toBe('Window: OBS');
+    expect(sum({ captureId: '', sound: true })).toBe('nothing chosen yet');
+  });
+});
+
+describe('no-sound warning', () => {
+  it('tells what to do for each kind of capture', () => {
+    expect(screenSoundWarning('window')).toMatch(/^This window has no sound\..*Chrome tab or Entire screen/);
+    expect(screenSoundWarning('screen')).toMatch(/Also share system audio.*Mac/);
+    expect(screenSoundWarning('tab')).toMatch(/Also share tab audio/);
+    expect(screenSoundWarning('unknown')).toMatch(/Firefox/);
   });
 });
 

@@ -19,6 +19,25 @@ export const MIRRORS_NOTE = 'This shows RSMPS itself, so the picture repeats ins
 export const RESTART_NOTE = 'After a restart RSMPS must ask again: press Choose what to capture.';
 export const DESKTOP_SOUND_NOTE = 'On the desktop app, sound of the computer can be shared on Windows only.';
 
+export const NO_BROWSER_SOUND_NOTE = "This browser can't share sound from a screen or window. For sound, open RSMPS in Chrome or Edge and share a tab or the whole screen, or use the RSMPS desktop app on Windows.";
+
+export const SOUND_CHOOSE_NOTE = "In the browser's list pick a Chrome tab, or Entire screen and switch on Also share system audio. A single app window has no sound.";
+
+/** What to tell the user when Include sound is on but the capture they chose has no sound. Pure. */
+export function screenSoundWarning(kind: ScreenKind): string {
+  const again = 'Press Choose what to capture again and';
+  switch (kind) {
+    case 'window':
+      return `This window has no sound. ${again} pick a Chrome tab or Entire screen with Also share system audio switched on.`;
+    case 'screen':
+      return `No sound was shared. ${again} switch on Also share system audio at the bottom of the browser's list (Windows only; on a Mac share a tab instead).`;
+    case 'tab':
+      return `No sound was shared. ${again} switch on Also share tab audio at the bottom of the browser's list.`;
+    default:
+      return `No sound was shared. ${again} pick a Chrome tab (with Also share tab audio) or Entire screen (with Also share system audio, Windows only). Firefox shares no sound.`;
+  }
+}
+
 export type ScreenKind = 'screen' | 'window' | 'tab' | 'self' | 'unknown';
 
 export interface ScreenInfo {
@@ -48,6 +67,8 @@ export interface ScreenSupport {
   desktop: boolean;
   /** Windows desktop app: the computer's sound can be shared. */
   desktopSound: boolean;
+  /** The browser can share sound with a capture (Chrome, Edge and other Chromium browsers). False for Firefox and Safari outside the desktop app. */
+  browserSound: boolean;
 }
 
 /** What this browser can do. Pure: `nav` and `desktop` are passed in. */
@@ -55,7 +76,7 @@ export function screenSupport(nav: { mediaDevices?: { getDisplayMedia?: unknown 
   const ua = nav?.userAgent ?? '';
   const supported = typeof nav?.mediaDevices?.getDisplayMedia === 'function';
   const chromium = /Chrom(e|ium)\/|Edg\//.test(ua) && !/Android|iPhone|iPad/.test(ua);
-  return { supported, currentTab: supported && chromium && !desktop, desktop, desktopSound: desktop && /Windows/.test(ua) };
+  return { supported, currentTab: supported && chromium && !desktop, desktop, desktopSound: desktop && /Windows/.test(ua), browserSound: desktop || !(/Firefox\//.test(ua) || (/Safari\//.test(ua) && !/Chrome|Chromium|Edg/.test(ua))) };
 }
 
 export interface DisplayChoice {
@@ -80,7 +101,10 @@ export function displayOptions(c: DisplayChoice): Record<string, unknown> {
   } else {
     o.selfBrowserSurface = 'exclude';
   }
-  if (sound) o.systemAudio = 'include';
+  if (sound) {
+    o.systemAudio = 'include';
+    o.windowAudio = 'system'; // Chrome 141+: lets a single app window share sound too; other browsers ignore it
+  }
   return o;
 }
 

@@ -20,7 +20,7 @@ export default defineNode({
       'Add Screen Capture and select it. Press Choose what to capture (a big button at the top of its settings).',
       'Pick a screen, a window or a tab in the list that opens. The picture appears at once.',
       'Wire Image to an Output node (or to Merge to put it behind or beside your webcam).',
-      'Want its sound too? Tick Include sound before you choose, then wire Sound to an Output node. Browser tabs share their sound; on the desktop app only Windows can share the sound of the computer.',
+      'Want its sound too? Tick Include sound before you choose. In the browser\'s list pick a Chrome tab, or Entire screen and switch on Also share system audio (a single app window has no sound). Then wire Sound to an Output node.',
     ],
     seeAlso: ['camera-in', 'merge'],
   },
@@ -30,7 +30,7 @@ export default defineNode({
     audio: { type: 'audio', label: 'Sound', hint: 'Only does something when Include sound is on.' },
   },
   params: {
-    sound: { type: 'bool', default: false, label: 'Include sound', hint: 'Also share the sound of the tab, window or computer. Tick this before you press Choose what to capture. Chrome and Edge share the sound of a tab or the whole screen; Firefox shares no sound.' },
+    sound: { type: 'bool', default: false, label: 'Include sound', hint: 'Also share the sound of the tab, window or computer. Tick this before you press Choose what to capture, then pick a Chrome tab, or Entire screen with Also share system audio switched on. A single app window has no sound; Firefox and Safari share no sound.' },
     frameRate: {
       type: 'enum',
       default: 'project',
@@ -64,6 +64,7 @@ export default defineNode({
     monitor: { advanced: true, type: 'bool', default: true, label: 'Hear it', group: 'Sound', hint: 'On: the Sound output is audible. Off: it is silent. When the sound of the whole computer is shared, it also contains what RSMPS itself plays, so it echoes: share one tab\'s sound instead, or turn this off.' },
     gate: { type: 'bool', default: false, label: 'Noise gate', visibleIf: () => false },
     gateThreshold: { type: 'number', default: -50, min: -90, max: -10, step: 0.5, unit: 'db', label: 'Gate level', visibleIf: () => false },
+    soundShared: { type: 'bool', default: false, label: 'Has sound', visibleIf: () => false },
     captureId: { type: 'string', default: '', label: 'Capture', visibleIf: () => false },
     sourceName: { type: 'string', default: '', label: 'What is captured', visibleIf: () => false },
     liveTick: { type: 'string', default: '', label: 'Live tick', visibleIf: () => false },
@@ -71,7 +72,8 @@ export default defineNode({
   summary: (p) => {
     if (!p.captureId) return 'nothing chosen yet';
     const what = p.sourceName ? String(p.sourceName) : 'screen';
-    return p.freeze ? `${what} (frozen)` : what;
+    const shown = p.freeze ? `${what} (frozen)` : what;
+    return p.sound === true && p.soundShared !== true ? `${shown} · no sound` : shown;
   },
   async render(ctx) {
     void ctx.time.seconds; // live: re-render every frame

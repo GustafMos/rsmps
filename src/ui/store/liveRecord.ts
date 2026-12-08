@@ -49,6 +49,14 @@ export function toggleLiveRecord(app: Ctx, fullId: string): void {
         const now = liveParams(app, fullId);
         return now ? liveOrientOfNode(now.type, now.params) : { mirror: false, turns: 0 };
       },
+      ...(n.type === 'screen-in' && n.params.sound === true
+        ? {
+            audio: () => {
+              const now = liveParams(app, fullId);
+              return io.screen?.source(String(now?.params.captureId ?? ''))?.stream.getAudioTracks()[0] ?? null;
+            },
+          }
+        : {}),
     });
   } catch (err) {
     ed.toast(`Could not start recording: ${err instanceof Error ? err.message : String(err)}`, 'error');
@@ -59,7 +67,7 @@ export function toggleLiveRecord(app: Ctx, fullId: string): void {
 export function finishMessage(f: LiveRecordFinish): { text: string; kind: 'ok' | 'error' } {
   if (!f.result) return { text: `Recording failed: ${f.error ?? 'nothing was saved'}`, kind: 'error' };
   const why = f.reason === 'limit' ? 'The recording reached its limit. ' : f.reason === 'gone' ? 'The node was removed, so the recording stopped. ' : f.reason === 'switch' ? 'The project changed, so the recording stopped. ' : f.reason === 'error' ? 'The recording stopped early. ' : '';
-  return { text: `${why}Saved ${f.result.name} to Media (${f.result.seconds.toFixed(1)} s)`, kind: 'ok' };
+  return { text: `${why}Saved ${f.result.name} to Media (${f.result.seconds.toFixed(1)} s${f.result.hasAudio ? ', with sound' : ''})`, kind: 'ok' };
 }
 
 /** Toasts for every recording that ends (Stop, the limit, a deleted node, a project switch). Returns the uninstaller. */

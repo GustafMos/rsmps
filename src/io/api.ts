@@ -830,6 +830,8 @@ export interface LiveRecordStart {
   label: string;
   /** How the node shows the picture (mirror, quarter turns clockwise); the clip gets the same. */
   orient?: () => { mirror: boolean; turns: number };
+  /** A live sound track to record with the picture (asked for once when the first picture arrives). Absent or null: picture only. */
+  audio?: () => MediaStreamTrack | null;
 }
 
 export interface LiveRecordResult {
@@ -840,6 +842,8 @@ export interface LiveRecordResult {
   frames: number;
   width: number;
   height: number;
+  /** True when the clip has a sound track. */
+  hasAudio?: boolean;
 }
 
 /** How a recording ended. `result` is null when nothing was saved (then `error` says why). */
