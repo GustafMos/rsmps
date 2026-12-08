@@ -36,3 +36,18 @@ export function scopeMessage(kind: 'out-of-memory' | 'validation', err: { messag
   if (!err) return null;
   return kind === 'out-of-memory' ? `The GPU ran out of memory: ${err.message}` : `GPU validation error: ${err.message}`;
 }
+
+/** Decides when an uncaptured GPU error should rebuild the device: never for out-of-memory, at most once per 2 s and 3 times per 60 s. */
+export class GpuRecovery {
+  private times: number[] = [];
+
+  shouldReset(message: string, now: number): boolean {
+    if (/out of memory/i.test(message)) return false;
+    this.times = this.times.filter((t) => now - t < 60_000);
+    const last = this.times[this.times.length - 1];
+    if (last !== undefined && now - last < 2000) return false;
+    if (this.times.length >= 3) return false;
+    this.times.push(now);
+    return true;
+  }
+}

@@ -20,7 +20,7 @@ import { RamColdStore } from './ram-store';
 import { BakeImpl } from './bake';
 import { BAKE_OWNER, ProcessRuntime } from './processes';
 import type { CacheQuality } from './pixel-codec';
-import { GpuWatch } from './gpu-watch';
+import { GpuRecovery, GpuWatch } from './gpu-watch';
 import { EvalGate } from './gate';
 import { Library } from './library';
 import { cameraPermission, listVideoInputs, onVideoDevicesChanged } from './live';
@@ -177,7 +177,18 @@ export const createIo: CreateIo = async () => {
     });
   };
   watchLoss(device);
-  watch.onError((m) => player.reportGpuError(m));
+  const recovery = new GpuRecovery();
+  watch.onError((m) => {
+    player.reportGpuError(m);
+    // A failed pooled texture stays in the pool and fails every frame after: rebuild the device (the loss handler adopts the new one).
+    if (!player.isHeld && recovery.shouldReset(m, performance.now())) {
+      try {
+        gpu.device.destroy();
+      } catch {
+        /* already gone */
+      }
+    }
+  });
   const phone = new PhoneLink(desktop);
   await phone.init();
   library.live.phone = phone;
