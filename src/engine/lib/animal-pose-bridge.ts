@@ -10,7 +10,10 @@
  *    It looks at the animal cropped by its box.
  */
 
-/** The skeleton model (pinned; it ships with the app, see public/models/). */
+/**
+ * The skeleton model for the PROCESSOR (WebAssembly; pinned; it ships with the app, see public/models/). This is the entry to switch when a
+ * better 8-bit file replaces it (for example 'animal-pose-vits14-int8pc.onnx'): change `file`, `sha256` and `bytes` together.
+ */
 export const ANIMAL_POSE_MODEL = {
   id: 'animal-pose-vits14-int8',
   file: 'animal-pose-vits14-int8.onnx',
@@ -19,6 +22,21 @@ export const ANIMAL_POSE_MODEL = {
   bytes: 23992116,
   license: 'MIT for our training code; weights trained on AP-10K (CC BY 4.0) from DINOv2 (Apache-2.0)',
   /** Model input side and heatmap side, in pixels. */
+  input: 224,
+  heat: 56,
+  keypoints: 17,
+} as const;
+
+/**
+ * The skeleton model for the GRAPHICS CARD (WebGPU): the same network with fp16-stored weights and fp32 compute, which the card runs
+ * several times faster than the processor runs the 8-bit file. Empty `sha256` = not pinned yet, the check is skipped while it is empty.
+ * If the card cannot run it (or the file is missing) the app uses ANIMAL_POSE_MODEL on the processor instead.
+ */
+export const ANIMAL_POSE_MODEL_GPU = {
+  id: 'animal-pose-vits14-w16',
+  file: 'animal-pose-vits14-w16.onnx',
+  sha256: '',
+  bytes: 0,
   input: 224,
   heat: 56,
   keypoints: 17,
@@ -56,6 +74,11 @@ export interface AnimalPoseOptions {
   max: number;
   /** Smallest finder score that counts as an animal, 0..1. */
   minConfidence: number;
+  /**
+   * An export / 'final' frame: always look for the animals again with the finder (never follow the last result), so the result is exact and
+   * repeatable. Left out = a live frame, which may follow the animals found a moment ago instead.
+   */
+  exact?: boolean;
 }
 
 export interface AnimalPoseEngine {
@@ -64,7 +87,7 @@ export interface AnimalPoseEngine {
    * Returns the animals, biggest first, already in picture coordinates.
    */
   detect(rgba: Uint8ClampedArray, width: number, height: number, timeMs: number, key: string, opts: AnimalPoseOptions): Promise<AnimalFound[]>;
-  /** 'wasm' | 'webgpu' ... */
+  /** Where the skeleton model runs: 'webgpu' (graphics card) or 'wasm' (processor). Known once the models are loaded. */
   readonly provider: string;
 }
 

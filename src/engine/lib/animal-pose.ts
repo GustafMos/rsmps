@@ -134,6 +134,100 @@ export function decodeHeatmaps(hm: ArrayLike<number>, K: number, H: number, W: n
   return { points, conf };
 }
 
+/** Left/right point pairs (AP-10K order): eyes, shoulders, elbows, front paws, hips, knees, back paws. */
+export const ANIMAL_FLIP_PAIRS: readonly (readonly [number, number])[] = [[0, 1], [5, 8], [6, 9], [7, 10], [11, 14], [12, 15], [13, 16]];
+
+/** The mirror image of a model input (CHW float32, `size x size`): every row reversed. A new array. */
+export function mirrorInput(input: Float32Array, size: number): Float32Array {
+  const out = new Float32Array(input.length);
+  for (let r = 0; r < input.length / size; r++) {
+    const o = r * size;
+    for (let i = 0; i < size; i++) out[o + i] = input[o + size - 1 - i];
+  }
+  return out;
+}
+
+/**
+ * The flip test: `plain` are the heatmaps of the crop, `flipped` those of its mirror image. In the mirror image left and right trade
+ * places, so channel k of the true answer is the mirrored channel `swap(k)` of `flipped`. The two are averaged (a new array [K,H,W]).
+ */
+export function mergeFlippedHeatmaps(plain: ArrayLike<number>, flipped: ArrayLike<number>, K: number, H: number, W: number): Float32Array {
+  const swap = Array.from({ length: K }, (_, k) => k);
+  for (const [a, b] of ANIMAL_FLIP_PAIRS) {
+    if (a < K && b < K) {
+      swap[a] = b;
+      swap[b] = a;
+    }
+  }
+  const out = new Float32Array(K * H * W);
+  for (let k = 0; k < K; k++) {
+    const src = swap[k] * H * W;
+    const dst = k * H * W;
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) out[dst + y * W + x] = (plain[dst + y * W + x] + flipped[src + y * W + (W - 1 - x)]) / 2;
+    }
+  }
+  return out;
+}
+
+/** Points that count as seen when following an animal. */
+export const FOLLOW_MIN_SCORE = 0.3;
+/** Fewest seen points to follow an animal from its last result. */
+export const FOLLOW_MIN_POINTS = 6;
+/** The finder runs at least every this many jobs, even while animals are followed. */
+export const FOLLOW_FIND_EVERY = 8;
+
+/**
+ * The box to crop a followed animal from, in pixels: the box around its last points that were seen (score >= 0.3), grown by 15% of its longer
+ * side on every side. Null when fewer than 6 points were seen or the box is tiny (longer side under 16 px): then the finder must look again.
+ */
+export function followBox(points: readonly (readonly [number, number])[], scores: readonly number[], width: number, height: number): [number, number, number, number] | null {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  let n = 0;
+  points.forEach((p, i) => {
+    if (!((scores[i] ?? 0) >= FOLLOW_MIN_SCORE)) return;
+    n++;
+    x0 = Math.min(x0, p[0] * width); x1 = Math.max(x1, p[0] * width);
+    y0 = Math.min(y0, p[1] * height); y1 = Math.max(y1, p[1] * height);
+  });
+  if (n < FOLLOW_MIN_POINTS) return null;
+  const longer = Math.max(x1 - x0, y1 - y0);
+  if (!(longer >= 16)) return null;
+  const pad = longer * 0.15;
+  return [x0 - pad, y0 - pad, x1 + pad, y1 + pad];
+}
+
+/** What a node last got from the finder, kept per node by the runtime. */
+export interface FollowState {
+  animals: AnimalFound[];
+  kind: AnimalKind;
+  width: number;
+  height: number;
+  timeMs: number;
+  /** Jobs since the finder last ran. */
+  since: number;
+}
+
+/**
+ * The boxes to crop from when this job follows the last result instead of running the finder, or null when the finder must run: an exact job,
+ * nothing followed yet, not exactly `max` animals followed, the picture size, kind or time (backwards or a jump over 1.5 s) changed, the finder
+ * has not run for 7 jobs, or an animal lost too many points.
+ */
+export function followBoxes(st: FollowState | undefined, o: { kind: AnimalKind; max: number; exact?: boolean }, width: number, height: number, timeMs: number): [number, number, number, number][] | null {
+  if (!st || o.exact) return null;
+  if (st.kind !== o.kind || st.width !== width || st.height !== height) return null;
+  if (st.animals.length === 0 || st.animals.length !== o.max) return null;
+  if (st.since >= FOLLOW_FIND_EVERY - 1) return null;
+  if (!(timeMs >= st.timeMs) || timeMs - st.timeMs > 1500) return null;
+  const boxes: [number, number, number, number][] = [];
+  for (const a of st.animals) {
+    const b = followBox(a.points, a.pointScores, width, height);
+    if (!b) return null;
+    boxes.push(b);
+  }
+  return boxes;
+}
+
 /** Crop pixels back to normalised picture coordinates. */
 export function cropPointToPicture(p: readonly [number, number], crop: CropRect, size: number, width: number, height: number): [number, number] {
   const k = crop.side / size;
