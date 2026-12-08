@@ -3,12 +3,8 @@ name: animal-pose-eval
 # Builds fp32 / fp16-weights / int8 variants of the animal pose model, measures agreement with fp32 on COCO val2017 animals and speed,
 # and commits the two shippable files plus the table to this branch.
 
+# Started by hand: Actions tab, "Run workflow", pick the branch.
 on:
-  push:
-    branches: [claude/project-thread-pm7sfd]
-    paths:
-      - scripts/animal-pose/eval_variants.py
-      - .github/workflows/animal-pose-eval.yml
   workflow_dispatch:
 
 permissions:
