@@ -1,0 +1,67 @@
+name: animal-pose-eval
+
+# Builds fp32 / fp16-weights / int8 variants of the animal pose model, measures PCK on AP-10K val and speed,
+# and commits the two shippable files plus the table to this branch.
+
+on:
+  push:
+    branches: [claude/project-thread-pm7sfd]
+    paths:
+      - scripts/animal-pose/eval_variants.py
+      - .github/workflows/animal-pose-eval.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: animal-pose-model
+          run-id: 47463210622
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: artifact
+
+      - name: Restore AP-10K zip cache
+        id: apcache
+        uses: actions/cache@v4
+        with:
+          path: scripts/animal-pose/work/ap-10k.zip
+          key: ap10k-zip-v1
+
+      - name: Report cache result
+        run: echo "AP-10K cache hit = '${{ steps.apcache.outputs.cache-hit }}'"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: pip install onnx onnxruntime numpy pillow onnxconverter-common gdown
+
+      - name: Evaluate variants
+        run: |
+          ls -la artifact
+          python scripts/animal-pose/eval_variants.py --src artifact/animal-pose-vits14.onnx
+
+      - name: Commit results and shippable models
+        run: |
+          V=scripts/animal-pose/work/variants
+          BEST=$(cat $V/best_int8.txt)
+          echo "best int8 file: $BEST"
+          cp "$V/$BEST" public/models/animal-pose-vits14-int8pc.onnx
+          cp "$V/animal-pose-vits14-w16.onnx" public/models/animal-pose-vits14-w16.onnx
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -f --ignore-unmatch public/models/animal-pose-vits14-fp16.onnx
+          git add public/models/animal-pose-vits14-int8pc.onnx public/models/animal-pose-vits14-w16.onnx scripts/animal-pose/published/variants_eval.md
+          git commit -m "Animal pose variants eval: int8pc ($BEST) and w16 models, drop fp16"
+          git pull --rebase origin claude/project-thread-pm7sfd
+          git push origin HEAD:claude/project-thread-pm7sfd
