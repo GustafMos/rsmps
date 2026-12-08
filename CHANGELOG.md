@@ -2,6 +2,12 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.80.0-beta.7] - 2026-12-08
+
+### Fixed
+- **Screen recordings had no sound.** Pressing Record on a Recorder now switches the sound on by itself, so the clip carries the sound wired into it (before, it was picture only until Enable audio was pressed). The Record button in a Screen Capture's own settings now records the capture's sound too when Include sound is ticked.
+- **Screen Capture says when it has no sound.** The node shows "no sound" under its name, and its settings say why in plain words: Firefox and Safari can't share sound at all (use Chrome, Edge or the desktop app), a single app window has no sound, and Entire screen needs "Also share system audio" switched on in the browser's list. Chrome 141 and newer can also share a window's sound.
+
 ## [0.80.0-beta.6] - 2026-12-08
 
 ### Fixed

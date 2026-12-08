@@ -593,7 +593,7 @@ export class LiveRecordController implements LiveRecordApi {
         }
         return src ? this.d.live.drawable(src) : null;
       },
-      { fps: o.fps, label: o.label, orient: o.orient },
+      { fps: o.fps, label: o.label, orient: o.orient, audio: o.audio },
     );
     this.node = o.nodeId;
   }
@@ -613,7 +613,7 @@ export class LiveRecordController implements LiveRecordApi {
         const take = await this.rec.stop();
         const [asset] = await this.d.add([new File([take.blob], take.name, { type: take.blob.type })]);
         if (!asset) throw new Error('The clip could not be added to Media.');
-        out = { reason, nodeId, result: { asset, name: take.name, seconds: take.seconds, frames: take.frames, width: take.width, height: take.height }, error: error?.message };
+        out = { reason, nodeId, result: { asset, name: take.name, seconds: take.seconds, frames: take.frames, width: take.width, height: take.height, hasAudio: take.hasAudio }, error: error?.message };
       } catch (err) {
         out = { reason, nodeId, result: null, error: asError(err).message };
       }

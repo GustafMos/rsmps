@@ -50,7 +50,8 @@ describe('Recorder settings and button', () => {
   });
 });
 
-function setup(opts: { audio?: boolean; canvas?: boolean; startError?: string; cameraBusy?: boolean; wired?: boolean; picture?: boolean } = {}) {
+function setup(opts: { silentScreen?: boolean; startsOnEnable?: boolean; enableFails?: boolean; audio?: boolean; canvas?: boolean; startError?: string; cameraBusy?: boolean; wired?: boolean; picture?: boolean } = {}) {
+  let audioOn = false;
   const log: string[] = [];
   const toasts: string[] = [];
   const added: File[] = [];
@@ -70,14 +71,15 @@ function setup(opts: { audio?: boolean; canvas?: boolean; startError?: string; c
     },
   };
   const ed = {
-    state: { graph: { project: { fps: 30 }, edges: opts.wired ? [{ to: { node: 'rec1', port: 'audio' } }] : [] } },
+    state: { graph: { project: { fps: 30 }, nodes: opts.silentScreen ? [{ id: 's1', type: 'screen-in', params: { sound: true, captureId: 'cap-1' } }] : [], edges: opts.wired ? [{ to: { node: 'rec1', port: 'audio' } }] : [] } },
     setViewed: (id: string) => log.push(`view ${id}`),
     toast: (m: string) => void toasts.push(m),
   } as unknown as Editor;
   const io = {
     liveRecorder: { state: opts.cameraBusy ? 'recording' : 'idle' },
-    stream: { audioStream: () => (opts.audio === false ? null : { getAudioTracks: () => [{ kind: 'audio' }] }), recordStream: () => ({ getAudioTracks: () => [{ kind: 'record-bus' }] }) },
-    player: { grabNode: async (id: string, port: string, side: number, mime: string) => (log.push(`grab ${id} ${port} ${side} ${mime}`), opts.picture === false ? null : new Blob(['png'], { type: 'image/png' })), setRunOn: (on: boolean) => log.push(`runOn ${on}`), seek: (s: number) => log.push(`seek ${s}`), play: () => log.push('play'), pause: () => log.push('pause') },
+    screen: { source: () => ({ state: 'live', stream: { getAudioTracks: () => [] } }) },
+    stream: { audioStream: () => (opts.audio === false && !audioOn ? null : { getAudioTracks: () => [{ kind: 'audio' }] }), recordStream: () => ({ getAudioTracks: () => [{ kind: 'record-bus' }] }) },
+    player: { enableAudio: async () => { log.push('enableAudio'); if (opts.enableFails) throw new Error('no'); if (opts.audio === false && opts.startsOnEnable) audioOn = true; }, grabNode: async (id: string, port: string, side: number, mime: string) => (log.push(`grab ${id} ${port} ${side} ${mime}`), opts.picture === false ? null : new Blob(['png'], { type: 'image/png' })), setRunOn: (on: boolean) => log.push(`runOn ${on}`), seek: (s: number) => log.push(`seek ${s}`), play: () => log.push('play'), pause: () => log.push('pause') },
     library: { add: async (files: File[]) => (added.push(...files), files.map((f) => ({ id: 'asset', name: f.name }))) },
   } as unknown as Io;
   const timers: (() => void)[] = [];
@@ -189,7 +191,8 @@ describe('recording a Recorder node', () => {
   });
   it('without sound running it records the picture and says so; a limit ends and saves it by itself', async () => {
     const t = setup({ audio: false });
-    t.ctl.toggle('rec1', RUN);
+    await t.ctl.toggle('rec1', RUN);
+    expect(t.log[0]).toBe('enableAudio');
     expect(t.toasts.at(-1)).toMatch(/without sound/);
     t.rec.onAutoStop!('limit');
     await settle();
@@ -219,6 +222,43 @@ describe('recorder: sound wiring and the viewer button', () => {
     expect(recorderForViewer(nodes, 'a')?.id).toBe('r1');
     expect(recorderForViewer(nodes, null)?.id).toBe('r1');
     expect(recorderForViewer([nodes[0]], null)).toBeNull();
+  });
+});
+
+describe('recorder: switches the sound on by itself', () => {
+  beforeEach(() => vi.stubGlobal('File', class { constructor(public parts: unknown[], public name: string, public opts: { type: string }) {} }));
+  it('starts the sound first, then records with it, and ignores a second press meanwhile', async () => {
+    const t = setup({ audio: false, startsOnEnable: true });
+    const first = t.ctl.toggle('rec1', RUN);
+    expect(t.log).toEqual(['enableAudio']); // called in the press itself
+    void t.ctl.toggle('rec1', RUN);
+    await first;
+    expect(t.log.filter((l) => l === 'rec.start')).toHaveLength(1);
+    expect(t.log.indexOf('enableAudio')).toBeLessThan(t.log.indexOf('rec.start'));
+    expect(t.started()!.audio!()).toEqual({ kind: 'audio' });
+    expect(t.toasts.some((m) => /without sound/.test(m))).toBe(false);
+  });
+  it('does not touch the sound when it is already running or the take has no sound', async () => {
+    const on = setup();
+    await on.ctl.toggle('rec1', RUN);
+    expect(on.log).not.toContain('enableAudio');
+    const off = setup({ audio: false });
+    await off.ctl.toggle('rec1', { ...RUN, sound: false });
+    expect(off.log).not.toContain('enableAudio');
+  });
+  it('says once that a Screen Capture with sound switched on has no sound in its capture', async () => {
+    const t = setup({ silentScreen: true });
+    await t.ctl.toggle('rec1', RUN);
+    expect(t.toasts.filter((m) => /Screen Capture has no sound/.test(m))).toHaveLength(1);
+    const quiet = setup();
+    await quiet.ctl.toggle('rec1', RUN);
+    expect(quiet.toasts.some((m) => /Screen Capture has no sound/.test(m))).toBe(false);
+  });
+  it('still records, and says so, when the sound cannot be started', async () => {
+    const t = setup({ audio: false, enableFails: true });
+    await t.ctl.toggle('rec1', RUN);
+    expect(t.log).toContain('rec.start');
+    expect(t.toasts.at(-1)).toMatch(/without sound/);
   });
 });
 
@@ -290,6 +330,7 @@ function setupSmooth(opts: SmoothOpts = {}) {
     liveRecorder: { state: 'idle' },
     stream: { audioStream: () => (opts.audio === false ? null : { getAudioTracks: () => [{ kind: 'mix' }] }), recordStream: () => ({ getAudioTracks: () => [{ kind: 'record-bus' }] }) },
     player: {
+      enableAudio: async () => void log.push('enableAudio'),
       getState: () => ({ playing }),
       setRunOn: (on: boolean) => log.push(`runOn ${on}`),
       seek: (s: number) => log.push(`seek ${s}`),
@@ -585,8 +626,8 @@ describe('smooth recording: the sources are recorded, the effects are rendered a
 
   it('without sound running it says the clip will be silent, and the clip has no sound track', async () => {
     const t = setupSmooth({ audio: false });
-    t.ctl.toggle('rec1', SMOOTH);
-    expect(t.ctl.store.get().notes[0]).toMatch(/No sound is running/);
+    await t.ctl.toggle('rec1', SMOOTH);
+    expect(t.ctl.store.get().notes[0]).toMatch(/sound could not be started/);
     t.firstPicture();
     await t.ctl.stop();
     expect(t.runs[0].take!.audio).toBeNull();
