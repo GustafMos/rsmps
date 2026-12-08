@@ -15,7 +15,7 @@ results along their wires.
 
 > **Beta.** RSMPS is in early development. Many features are new and not fully tested. If something looks wrong or breaks, please [report it](https://github.com/GustafMos/rsmps/issues/new): every report helps.
 
-**Live demo:** <https://gustafmos.github.io/rsmps/> · **Desktop app:** [itch.io](https://ripscorpy.itch.io/rsmps) or [Gumroad](https://ripscorpy.gumroad.com/l/rsmps) (pay what you want) · **Versions:** [Releases](https://github.com/GustafMos/rsmps/releases) (source) · **Changelog:** [CHANGELOG.md](CHANGELOG.md)
+**Live demo:** <https://gustafmos.github.io/rsmps/> · **Beta:** <https://gustafmos.github.io/rsmps/beta/> · **Desktop app:** [itch.io](https://ripscorpy.itch.io/rsmps) or [Gumroad](https://ripscorpy.gumroad.com/l/rsmps) (pay what you want) · **Versions:** [Releases](https://github.com/GustafMos/rsmps/releases) (source) · **Changelog:** [CHANGELOG.md](CHANGELOG.md)
 
 ---
 

@@ -31,6 +31,7 @@ describe('Things in the water: one step, real wires', () => {
   it('ticking a sphere makes Physics, wires Water into it, lifts the ball, layers it over the water and shares a camera: ONE undo step', () => {
     const ed = setup();
     const w = ed.addNodeAt('water-surface', { x: 0, y: 0 })!;
+    ed.select([]); // (nothing selected: no Stack of its own)
     const o = ed.addNodeAt('object-3d', { x: 0, y: 300 })!;
     ed.setParams(o, { shape: 'sphere', posY: 0 });
     const before = ed.level.nodes.length;
@@ -58,13 +59,15 @@ describe('Things in the water: one step, real wires', () => {
     expect(waterRows(ed.level, registry, w, () => 'x')).toEqual([{ id: o, state: 'yes', other: null }]);
     ed.undo();
     expect(ed.level.nodes).toHaveLength(before);
-    expect(ed.level.edges).toHaveLength(1); // (only the Size from wire that adding the object made)
+    expect(ed.level.edges).toHaveLength(0);
   });
 
   it('a second object reuses Physics, the Stack and the camera; unticking takes only that one out', () => {
     const ed = setup();
     const w = ed.addNodeAt('water-surface', { x: 0, y: 0 })!;
+    ed.select([]); // (nothing selected: no Stack of its own)
     const a = ed.addNodeAt('object-3d', { x: 0, y: 300 })!;
+    ed.select([]); // (nothing selected: no Stack of its own)
     const b = ed.addNodeAt('object-3d', { x: 0, y: 600 })!;
     ed.setObjectWater(a, w);
     ed.setObjectWater(b, w);
@@ -86,6 +89,7 @@ describe('Things in the water: one step, real wires', () => {
   it('an object that is already above the water is not moved; an existing Stack over the water gets the object added', () => {
     const ed = setup();
     const w = ed.addNodeAt('water-surface', { x: 0, y: 0 })!;
+    ed.select([]); // (nothing selected: no Stack of its own)
     const a = ed.addNodeAt('object-3d', { x: 0, y: 300 })!;
     ed.setParams(a, { posY: 4, posX: 1 });
     ed.setObjectWater(a, w);
@@ -100,6 +104,7 @@ describe('Things in the water: one step, real wires', () => {
   it('"Not in water" cuts only the Water wire: the object keeps falling under Physics', () => {
     const ed = setup();
     const w = ed.addNodeAt('water-surface', { x: 0, y: 0 })!;
+    ed.select([]); // (nothing selected: no Stack of its own)
     const a = ed.addNodeAt('object-3d', { x: 0, y: 300 })!;
     ed.setObjectWater(a, w);
     ed.cutObjectWater(a);
@@ -113,6 +118,7 @@ describe('Things in the water: one step, real wires', () => {
     const w = ed.addNodeAt('water-surface', { x: 0, y: 0 })!;
     const out = ed.addNodeAt('merge', { x: 500, y: 0 });
     expect(out).toBeTruthy();
+    ed.select([]); // (nothing selected: no Stack of its own)
     const a = ed.addNodeAt('object-3d', { x: 0, y: 300 })!;
     for (const e of ed.level.edges.filter((x) => x.to.port === 'size')) ed.disconnect(e.id); // (adding a node wires the selected one into Size from)
     ed.setObjectWater(a, w);
@@ -124,6 +130,7 @@ describe('Things in the water: one step, real wires', () => {
   it('Floats / Sinks writes the body\'s sinks field in ONE undo step', () => {
     const ed = setup();
     const w = ed.addNodeAt('water-surface', { x: 0, y: 0 })!;
+    ed.select([]); // (nothing selected: no Stack of its own)
     const o = ed.addNodeAt('object-3d', { x: 0, y: 300 })!;
     ed.setObjectWater(o, w);
     const phys = ofType(ed, 'physics')[0].id;
@@ -142,6 +149,7 @@ describe('Things in the water: one step, real wires', () => {
 describe('Put in water: one tap on the object', () => {
   it('adds a Water Surface when there is none and wires everything, in ONE undo step; Floats/Sinks and Take out work', () => {
     const ed = setup();
+    ed.select([]); // (nothing selected: no Stack of its own)
     const o = ed.addNodeAt('object-3d', { x: 0, y: 0 })!;
     ed.setParams(o, { shape: 'sphere' });
     expect(ofType(ed, 'water-surface')).toHaveLength(0);
@@ -164,7 +172,9 @@ describe('Put in water: one tap on the object', () => {
   it('reuses the water that exists', () => {
     const ed = setup();
     const w = ed.addNodeAt('water-surface', { x: 0, y: 0 })!;
+    ed.select([]); // (nothing selected: no Stack of its own)
     const a = ed.addNodeAt('object-3d', { x: 0, y: 300 })!;
+    ed.select([]); // (nothing selected: no Stack of its own)
     const b = ed.addNodeAt('object-3d', { x: 0, y: 600 })!;
     ed.putObjectInWater(a);
     ed.putObjectInWater(b);

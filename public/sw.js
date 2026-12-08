@@ -5,8 +5,11 @@
  *    runtime and bundled model files, and anything the app keeps itself (projects, models, backups live in IndexedDB).
  * BUILD below is replaced at build time, so every release is a new worker; it takes over at once and deletes the old saved copies. */
 const BUILD = '__BUILD__';
-const CACHE = 'rsmps-' + BUILD;
 const SCOPE = new URL('./', self.location.href).href;
+// The web beta lives in the /beta/ folder beside the stable app. Their caches must not touch each other: the stable worker
+// deletes every cache named "rsmps-..." that is not its own, so the beta uses another prefix and only cleans up its own.
+const PREFIX = /\/beta\/$/.test(SCOPE) ? 'betarsmps-' : 'rsmps-';
+const CACHE = PREFIX + BUILD;
 
 self.addEventListener('install', () => self.skipWaiting());
 
@@ -14,7 +17,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
       const names = await caches.keys();
-      await Promise.all(names.filter((n) => n.startsWith('rsmps-') && n !== CACHE).map((n) => caches.delete(n)));
+      await Promise.all(names.filter((n) => n.startsWith(PREFIX) && n !== CACHE).map((n) => caches.delete(n)));
       await self.clients.claim();
     })(),
   );

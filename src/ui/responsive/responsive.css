@@ -269,6 +269,7 @@ html[data-vp='tablet'] .rs-tp__scrub { flex: 1 1 240px; }
 .rs-ptp .rs-tp__scrub { flex: 1; min-width: 40px; height: var(--touch); }
 .rs-ptp .rs-tp__rail, .rs-ptp .rs-tp__cache { top: 20px; height: 6px; }
 .rs-ptp .rs-tp__head { top: 10px; height: 24px; width: 3px; }
+.rs-ptp__audio { flex: none; min-height: var(--touch); padding: 0 var(--s-2); white-space: nowrap; gap: 4px; }
 .rs-ptp__play.is-on { background: var(--accent); }
 .rs-ptp__loop.is-on { background: var(--yellow); border-color: #ffe08a; color: #1a1400; }
 .rs-pshell__viewer[data-mode='dock'] .rs-ptp { height: 48px; }

@@ -1,8 +1,15 @@
+# The web site has two builds side by side:
+#   https://gustafmos.github.io/rsmps/       the newest full release (not a pre-release, not a draft), built from its tag
+#   https://gustafmos.github.io/rsmps/beta/  the current main (betas), built on every push
+# So a beta can be tried on a phone without replacing the stable web demo. If there is no usable release (none yet, or its
+# tag does not build), main is also put at the root with a warning, so the site is never empty.
 name: Deploy to GitHub Pages
 
 on:
   push:
     branches: [main]
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -17,22 +24,79 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
+
+      # Newest release that is neither a pre-release nor a draft (the "latest" release of the repository).
+      - name: Find the latest full release
+        id: rel
+        run: |
+          tag=$(gh api "repos/${{ github.repository }}/releases/latest" --jq .tag_name 2>/dev/null || true)
+          if [ -z "$tag" ]; then
+            echo "::warning::No full release found; the site root will be built from main."
+          else
+            echo "Latest full release: $tag"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the latest full release
+        id: stable_src
+        if: steps.rel.outputs.tag != ''
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.rel.outputs.tag }}
+          path: stable
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: npm run build
-      # the node handbook, generated from the node definitions, lives beside the app at /handbook/ and is rebuilt on every deploy
-      - run: node scripts/gen-handbook.mjs --html dist/handbook --app-url ../
+          cache-dependency-path: |
+            package-lock.json
+            stable/package-lock.json
+
+      # main -> site/beta (the app and its node handbook)
+      - name: Build main (beta)
+        run: |
+          npm ci
+          npm run build -- --outDir site/beta --emptyOutDir
+          # the node handbook, generated from the node definitions, lives beside the app at /beta/handbook/
+          node scripts/gen-handbook.mjs --html site/beta/handbook --app-url ../
+
+      # release tag -> site (root). Any failure here falls back to main at the root.
+      - name: Build the latest full release (root)
+        id: stable
+        if: steps.stable_src.outcome == 'success'
+        continue-on-error: true
+        working-directory: stable
+        run: |
+          npm ci
+          npm run build -- --outDir "$GITHUB_WORKSPACE/site" --emptyOutDir false
+          # old releases may not have a handbook generator; then the root simply has no handbook
+          if [ -f scripts/gen-handbook.mjs ]; then
+            node scripts/gen-handbook.mjs --html "$GITHUB_WORKSPACE/site/handbook" --app-url ../ \
+              || echo "::warning::The release's handbook did not build; the root has no handbook."
+          else
+            echo "::notice::The release has no handbook generator; the root has no handbook."
+          fi
+
+      - name: Fall back to main at the root
+        if: steps.stable.outcome != 'success'
+        run: |
+          echo "::warning::The latest full release could not be built (tag: '${{ steps.rel.outputs.tag }}'); serving main at the root as well."
+          rm -rf site/handbook
+          for f in site/beta/* ; do [ "$(basename "$f")" = "beta" ] || cp -r "$f" site/; done
+          ls site
+
       - uses: actions/configure-pages@v5
         with:
           enablement: true
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: site
 
   deploy:
     needs: build

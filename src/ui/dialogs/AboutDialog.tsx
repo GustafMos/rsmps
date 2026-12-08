@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import pkg from '../../../package.json';
+import { isBetaChannel } from '../../io/betaChannel';
 import { isDesktop } from '../../io/desktop';
 import { isCheckEnabled, setCheckEnabled } from '../../io/updates';
 import { ABOUT, BETA, NOT_AFFILIATED } from '../aboutCopy';
@@ -16,6 +17,7 @@ export function AboutDialog() {
       <div className="rs-dlg__sec">
         <strong>{ABOUT.title}</strong>
         <p className="rs-dlg__note">Version {pkg.version}. {ABOUT.licence}</p>
+        {isBetaChannel(location.pathname) && <p className="rs-dlg__note">You are using the web beta (the test version). Its projects and settings are kept separate from the normal web app.</p>}
         <p className="rs-dlg__note"><a href={ABOUT.source} target="_blank" rel="noopener noreferrer">{ABOUT.source}</a></p>
       </div>
       <div className="rs-dlg__sec">

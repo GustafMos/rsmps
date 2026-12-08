@@ -101,6 +101,8 @@ export interface AudioEngine {
   /** Create/resume the AudioContext. Must be called from a user gesture. Requests the microphone only if a mic node is in the graph. */
   start(): Promise<void>;
   stop(): void;
+  /** What the microphone nodes are doing: 'off' (audio not started, or no microphone node), 'opening', 'ready' (every node has sound coming in), 'blocked' (the browser or the user said no) or 'unavailable' (no microphone could be opened). Optional: older implementations lack it. */
+  micState?(): 'off' | 'opening' | 'ready' | 'blocked' | 'unavailable';
   /**
    * True only while the AudioContext is really running (state 'running'). After start() it can turn false when the system pauses the
    * sound (iOS: tab in the background, a call, other app audio, screen lock; the context is then 'suspended' or 'interrupted').

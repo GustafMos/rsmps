@@ -2,6 +2,8 @@
 
 These pages are for checking RSMPS before each release. Each one covers a kind of work: motion graphics, graphic design, 3D, games, video and sound. Each has 10 to 15 steps.
 
+On a phone or any browser, open the beta at https://gustafmos.github.io/rsmps/beta/ (it keeps its own projects, separate from the normal web app).
+
 ## How to use them
 
 1. Open one checklist page.
@@ -32,3 +34,9 @@ These pages are for checking RSMPS before each release. Each one covers a kind o
   7. Drag a wire out of a color setting onto empty graph and let go. A Color node appears, wired in.
   8. Add a 3D Object: the node shows only a few dots. Press **Show all inputs**. Drag a wire near it: the matching input opens.
   9. On a phone: tap a collapsed node's title (it opens), and open the video editor to trim and move a clip.
+- Beta 3:
+  1. On a phone open https://gustafmos.github.io/rsmps/beta/ , add a Microphone wired to an Audio Output, tap **Mic** in the bottom bar and allow. The node says "Listening" and you hear yourself.
+  2. Select a picture node and add a Color: it lands on top in a Stack Layers, the same size as the picture.
+  3. Stack a Color through a Transform over a portrait clip with Top size "Fit in": the color covers the whole clip.
+  4. Key a Shape's X, move the play head, drag the shape in the viewer: it moves and a key is added.
+  5. Select a node: the small action tab sits on top of it and doesn't cover other nodes.

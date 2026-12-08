@@ -1,3 +1,4 @@
+import '../io/betaChannel'; // first: under /beta/ it gives the beta its own saved settings and projects
 import { createRoot } from 'react-dom/client';
 import './tokens.css';
 import './base.css';

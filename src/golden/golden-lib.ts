@@ -82,6 +82,7 @@ export const GOLDEN: GoldenSpec[] = [
   { name: 'game-swarm-night', covers: 'Games: arena, horde, health, score text', from: { template: 'swarm-night' } },
   { name: 'masks-soft-circle', covers: 'Masks: shape mask, feather, merge through a mask', from: { handmade: 'masks-soft-circle' } },
   { name: 'stack-blend-modes', covers: 'Stack layers: merge blend modes', from: { handmade: 'stack-blend-modes' } },
+  { name: 'stack-portrait-color', covers: 'Stack layers: a color on top of a portrait picture fills the portrait frame', from: { handmade: 'stack-portrait-color' } },
   { name: 'keyframes-moving-shape', covers: 'Keyframes and Animate driving a shape', from: { handmade: 'keyframes-moving-shape' } },
 ];
 

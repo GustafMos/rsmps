@@ -40,3 +40,25 @@ describe('stack', () => {
     expect(Math.abs(half.at(0, 0)[0] - 128)).toBeLessThanOrEqual(2);
   });
 });
+
+describe('stack: the bottom picture sets the frame for the layers on top', () => {
+  it('a color through Transform on top of a portrait picture covers the whole portrait frame (Fit inside)', async () => {
+    const { addNode, connect, createGraph } = await import('../../graph');
+    const t = await harness();
+    // Project frame is landscape 24 x 16; the bottom picture is portrait 8 x 16.
+    const portrait = t.solid(8, 16, [0, 0, 255, 255]);
+    let g = createGraph('t');
+    g.project = { ...g.project, width: 24, height: 16 };
+    const b = addNode(g, t.registry, t.source(portrait), { x: 0, y: 0 });
+    const c = addNode(b.graph, t.registry, 'color', { x: 0, y: 0 }, { color: [1, 0, 0, 1] });
+    const tr = addNode(c.graph, t.registry, 'transform', { x: 0, y: 0 }, { scale: 1.4 });
+    const st = addNode(tr.graph, t.registry, 'stack', { x: 0, y: 0 }, { fit: 'contain' });
+    g = connect(st.graph, t.registry, { node: b.node.id, port: 'out' }, { node: st.node.id, port: 'images' });
+    g = connect(g, t.registry, { node: c.node.id, port: 'color' }, { node: tr.node.id, port: 'image' });
+    g = connect(g, t.registry, { node: tr.node.id, port: 'image' }, { node: st.node.id, port: 'images' });
+    const img = (await t.evalGraph(g, st.node.id)) as { width: number; height: number };
+    expect([img.width, img.height]).toEqual([8, 16]);
+    const px = await t.pixels(img as never);
+    for (const [x, y] of [[0, 0], [7, 0], [0, 15], [7, 15], [4, 8], [4, 1], [4, 14]]) expect(px.at(x, y)).toEqual([255, 0, 0, 255]);
+  });
+});

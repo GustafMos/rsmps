@@ -20,7 +20,7 @@ let out = `${body}\n`;
 // A version with a dash (0.80.0-beta.1) is a test build: say so, and say how to try it and where to report problems.
 if (version.includes('-')) {
   out +=
-    '\nThis is a beta: a test build of the next version. To get betas in the desktop app, turn on Settings > General > Get beta updates. ' +
+    '\nThis is a beta: a test build of the next version. On a phone or any browser, open the beta at https://gustafmos.github.io/rsmps/beta/ . To get betas in the desktop app, turn on Settings > General > Get beta updates. ' +
     'What to try: the test checklists at https://github.com/GustafMos/rsmps/tree/main/docs/test-checklists . ' +
     'Found a problem? Use the Beta problem form: https://github.com/GustafMos/rsmps/issues/new?template=beta-bug.yml\n' +
     '\nWant to help shape RSMPS? Join the Discord: https://discord.gg/C7T4VwdD88\n';
