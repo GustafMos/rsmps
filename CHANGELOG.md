@@ -2,6 +2,23 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.80.0-beta.3] - 2026-12-08
+
+### Added
+- **Web beta on its own address:** try betas in any browser or on a phone at https://gustafmos.github.io/rsmps/beta/ . The main web address stays on the last full release. The web beta keeps its own projects and settings, separate from the main web app.
+- **Color has Size from:** wire a picture into it and Color gives a picture of that size.
+- **Adding a picture maker while a node is selected** (Color, Noise, Gradient, 3D Object, …) now puts it on top of the selected picture in a Stack Layers, sized to match, instead of chaining it after.
+- **Phone: Mic / Sound button** in the bottom bar turns sound and the microphone on with one tap.
+
+### Changed
+- **The selection bar** (copy, delete, bypass, …) is now a small tab on the selected node, so it no longer covers other nodes.
+- **The Microphone node** says "Listening" only when the microphone is really open, and otherwise what to do.
+
+### Fixed
+- **Microphone (and all sound) did not work** in projects with a color setting in the sound part of the graph, such as an Oscilloscope: the sound engine stopped while starting. Also on desktop Chrome.
+- **Stack Layers:** a Color (or a generator) through a Transform on top of a portrait picture now covers the whole picture, not a 16:9 band.
+- **Move, turn and size handles** work again after a setting gets a key: dragging sets a key at the play head.
+
 ## [0.80.0-beta.2] - 2026-12-07
 
 Second beta of RSMPS 0.8. Most of 0.8 is in it. Try it with the test checklists (links below).
