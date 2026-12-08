@@ -6,9 +6,7 @@
  *  - FINDER: made once with a low score (0.2); it never gets new options per frame. The node's "Min confidence" is applied here, in code.
  *  - SKELETON: on the graphics card (WebGPU, `ANIMAL_POSE_MODEL_GPU`) when the browser has one, else on the processor (WebAssembly,
  *    `ANIMAL_POSE_MODEL`). If the card cannot make the session or its first run fails, it falls back to the processor for good.
- *    On the card each crop is also run mirrored and the two answers are averaged (the flip test), which is more accurate.
- *  - FOLLOW: between finder runs the last points give the crop (see followBoxes in engine/lib/animal-pose.ts).
- *  - Model files SHIP with the app (public/models/); each is fetched on first use and SHA-256 checked (an empty pinned hash is not checked).
+ *  - Model files SHIP with the app (public/models/); each is fetched on first use and SHA-256 checked.
  *    ONE of each, jobs serialised, released after a while idle.
  */
 import {
@@ -23,11 +21,7 @@ import {
   cropRect,
   cropToInput,
   decodeHeatmaps,
-  followBoxes,
   keepClass,
-  mergeFlippedHeatmaps,
-  mirrorInput,
-  type FollowState,
 } from '../engine/lib/animal-pose';
 import type { OrtLike, OrtSessionLike } from './depth-ai';
 import { defaultLoadOrt } from './ort-load';
@@ -117,13 +111,11 @@ export async function skeletonFor(
   height: number,
   boxPx: [number, number, number, number],
   run: (input: Float32Array) => Promise<ArrayLike<number>>,
-  flipTest: boolean | (() => boolean) = false,
 ): Promise<{ points: [number, number][]; pointScores: number[] }> {
   const { input, heat, keypoints } = ANIMAL_POSE_MODEL;
   const crop = cropRect(boxPx);
   const x = cropToInput(rgba, width, height, crop, input);
-  let hm = await run(x);
-  if (typeof flipTest === 'function' ? flipTest() : flipTest) hm = mergeFlippedHeatmaps(hm, await run(mirrorInput(x, input)), keypoints, heat, heat);
+  const hm = await run(x);
   const d = decodeHeatmaps(hm, keypoints, heat, heat, input);
   return { points: d.points.map((p) => cropPointToPicture(p, crop, input, width, height)), pointScores: d.conf.map((c) => Math.max(0, Math.min(1, c))) };
 }
@@ -145,11 +137,10 @@ export function createAnimalPoseCore(opts: AnimalPoseCoreOptions = {}): AnimalPo
   /** The graphics card failed once: stay on the processor. */
   let gpuBroken = false;
   let provider = 'wasm';
-  const follow = new Map<string, FollowState>();
 
   const checked = async (file: string, sha256: string, what: string): Promise<Uint8Array> => {
     const bytes = await loadModel(file);
-    if (sha256 && (await sha256Hex(bytes)) !== sha256) throw new Error(`The animal ${what} model file is not the expected one.`);
+    if ((await sha256Hex(bytes)) !== sha256) throw new Error(`The animal ${what} model file is not the expected one.`);
     return bytes;
   };
   const wasmSession = async (ort: OrtLike) => ort.InferenceSession.create(await checked(ANIMAL_POSE_MODEL.file, ANIMAL_POSE_MODEL.sha256, 'skeleton'), { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
@@ -159,7 +150,6 @@ export function createAnimalPoseCore(opts: AnimalPoseCoreOptions = {}): AnimalPo
     idle = null;
     const l = loading;
     loading = null;
-    follow.clear();
     try {
       const live = await l;
       live?.detector.close();
@@ -232,13 +222,10 @@ export function createAnimalPoseCore(opts: AnimalPoseCoreOptions = {}): AnimalPo
   const skeletons = async (live: Live, rgba: Uint8ClampedArray, width: number, height: number, boxes: [number, number, number, number][]) => {
     const out: { points: [number, number][]; pointScores: number[] }[] = [];
     for (const b of boxes) {
-      // The flip test only on the card: it doubles the work, which the processor could not afford.
-      out.push(await skeletonFor(rgba, width, height, b, (input) => runModel(live, input), () => live.provider === 'webgpu'));
+      out.push(await skeletonFor(rgba, width, height, b, (input) => runModel(live, input)));
     }
     return out;
   };
-
-  const seen = (a: { pointScores: number[] }) => a.pointScores.filter((s) => s >= 0.3).length;
 
   const core: AnimalPoseCore = {
     get provider() {
@@ -255,32 +242,14 @@ export function createAnimalPoseCore(opts: AnimalPoseCoreOptions = {}): AnimalPo
         const data = new Uint8ClampedArray(rgba.buffer as ArrayBuffer, rgba.byteOffset, width * height * 4);
         const norm = (b: readonly number[]): [number, number, number, number] => [Math.max(0, b[0] / width), Math.max(0, b[1] / height), Math.min(1, b[2] / width), Math.min(1, b[3] / height)];
 
-        const last = follow.get(key);
-        let found: AnimalFound[] | null = null;
-        let since = 0;
-        const fboxes = followBoxes(last, o, width, height, timeMs);
-        if (fboxes && last) {
-          // Follow: no finder, each animal is cropped from the box around its own last points. Label and score stay from the last finding.
-          const sk = await skeletons(live, data, width, height, fboxes);
-          const next = last.animals.map((a, i): AnimalFound => ({ label: a.label, score: a.score, box: norm(fboxes[i]), ...sk[i] }));
-          // An animal that left or hid: too few points seen, so look again with the finder in this same job.
-          if (next.every((a) => seen(a) >= 6)) {
-            found = next;
-            since = last.since + 1;
-          }
-        }
-        if (!found) {
-          const frame = typeof ImageData !== 'undefined' ? new ImageData(data, width, height) : ({ data, width, height } as ImageData);
-          const boxes = live.detector
-            .detect(frame, o.minConfidence)
-            .filter((d) => d.score >= o.minConfidence && keepClass(d.label, o.kind))
-            .sort((a, b) => area(b.box) - area(a.box))
-            .slice(0, o.max);
-          const sk = await skeletons(live, data, width, height, boxes.map((d) => d.box));
-          found = boxes.map((d, i): AnimalFound => ({ label: d.label.toLowerCase(), score: d.score, box: norm(d.box), ...sk[i] }));
-        }
-        if (follow.size > 64) follow.delete(follow.keys().next().value as string);
-        follow.set(key, { animals: found, kind: o.kind, width, height, timeMs, since });
+        const frame = typeof ImageData !== 'undefined' ? new ImageData(data, width, height) : ({ data, width, height } as ImageData);
+        const boxes = live.detector
+          .detect(frame, o.minConfidence)
+          .filter((d) => d.score >= o.minConfidence && keepClass(d.label, o.kind))
+          .sort((a, b) => area(b.box) - area(a.box))
+          .slice(0, o.max);
+        const sk = await skeletons(live, data, width, height, boxes.map((d) => d.box));
+        const found = boxes.map((d, i): AnimalFound => ({ label: d.label.toLowerCase(), score: d.score, box: norm(d.box), ...sk[i] }));
         touch();
         return found;
       });

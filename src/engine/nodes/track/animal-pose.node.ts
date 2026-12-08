@@ -123,7 +123,7 @@ export default defineNode({
           // The picture is shrunk and its read-back started right here, before anything is awaited: the frame may end while the finder works.
           const grid = readGrid({ gpu: ctx.gpu, src: img, long: LONG, label: 'animal-pose-grid', user: key, seconds: ctx.time.seconds });
           const [rgba, engine] = await Promise.all([grid.rgba, service.open()]); // a readable error here shows on the node
-          return engine.detect(rgba, grid.width, grid.height, timeMs, key, ctx.quality === 'final' ? { ...o, exact: true } : o);
+          return engine.detect(rgba, grid.width, grid.height, timeMs, key, o);
         },
       });
     }

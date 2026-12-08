@@ -11,15 +11,16 @@
  */
 
 /**
- * The skeleton model for the PROCESSOR (WebAssembly; pinned; it ships with the app, see public/models/). This is the entry to switch when a
- * better 8-bit file replaces it (for example 'animal-pose-vits14-int8pc.onnx'): change `file`, `sha256` and `bytes` together.
+ * The skeleton model for the PROCESSOR (WebAssembly; pinned; it ships with the app, see public/models/). Per-channel 8-bit copy (MatMul and
+ * Gemm only), chosen on 500 COCO animals (scripts/animal-pose/published/variants_eval.md): closer to the full model and faster than the
+ * per-tensor one. Change `file`, `sha256` and `bytes` together.
  */
 export const ANIMAL_POSE_MODEL = {
-  id: 'animal-pose-vits14-int8',
-  file: 'animal-pose-vits14-int8.onnx',
-  // From training run 47463210622 (scripts/animal-pose/published/), 8-bit copy made by the animal-pose-publish workflow.
-  sha256: '63e70ac5f6be6d6f1cdfe04f20213d61d6506c52f09ff7bbb3985328eab128b8',
-  bytes: 23992116,
+  id: 'animal-pose-vits14-int8pc',
+  file: 'animal-pose-vits14-int8pc.onnx',
+  // From training run 47463210622 (scripts/animal-pose/published/), made by .github/workflows/animal-pose-eval.yml.
+  sha256: '6c2accb39370ba023d6fab043b60fbce6c92b6c1b53bea27cfeae5a3d48e5fe8',
+  bytes: 26340654,
   license: 'MIT for our training code; weights trained on AP-10K (CC BY 4.0) from DINOv2 (Apache-2.0)',
   /** Model input side and heatmap side, in pixels. */
   input: 224,
@@ -29,14 +30,14 @@ export const ANIMAL_POSE_MODEL = {
 
 /**
  * The skeleton model for the GRAPHICS CARD (WebGPU): the same network with fp16-stored weights and fp32 compute, which the card runs
- * several times faster than the processor runs the 8-bit file. Empty `sha256` = not pinned yet, the check is skipped while it is empty.
+ * several times faster than the processor runs the 8-bit file.
  * If the card cannot run it (or the file is missing) the app uses ANIMAL_POSE_MODEL on the processor instead.
  */
 export const ANIMAL_POSE_MODEL_GPU = {
   id: 'animal-pose-vits14-w16',
   file: 'animal-pose-vits14-w16.onnx',
-  sha256: '',
-  bytes: 0,
+  sha256: '56f3f8407c4941cdd7981e5fad355e8dce1b69f52aee9481aff57567a5f4903b',
+  bytes: 45197382,
   input: 224,
   heat: 56,
   keypoints: 17,
@@ -74,11 +75,6 @@ export interface AnimalPoseOptions {
   max: number;
   /** Smallest finder score that counts as an animal, 0..1. */
   minConfidence: number;
-  /**
-   * An export / 'final' frame: always look for the animals again with the finder (never follow the last result), so the result is exact and
-   * repeatable. Left out = a live frame, which may follow the animals found a moment ago instead.
-   */
-  exact?: boolean;
 }
 
 export interface AnimalPoseEngine {

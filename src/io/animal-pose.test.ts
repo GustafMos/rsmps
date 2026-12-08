@@ -7,6 +7,7 @@ import { createWorkerAnimalPose } from './animal-pose-proxy';
 import { WorkerUnavailable, type WorkerLike } from './mediapipe-proxy';
 
 const detectorFile = new URL(`../../public/models/${ANIMAL_DETECTOR_MODEL.file}`, import.meta.url);
+const poseGpuFile = new URL(`../../public/models/${ANIMAL_POSE_MODEL_GPU.file}`, import.meta.url);
 const poseFile = new URL(`../../public/models/${ANIMAL_POSE_MODEL.file}`, import.meta.url);
 
 describe('animal pose runtime', () => {
@@ -14,6 +15,11 @@ describe('animal pose runtime', () => {
     const b = new Uint8Array(readFileSync(poseFile));
     expect(b.length).toBe(ANIMAL_POSE_MODEL.bytes);
     expect(await sha256Hex(b)).toBe(ANIMAL_POSE_MODEL.sha256);
+  });
+  it('the shipped graphics card file is the pinned one', async () => {
+    const b = new Uint8Array(readFileSync(poseGpuFile));
+    expect(b.length).toBe(ANIMAL_POSE_MODEL_GPU.bytes);
+    expect(await sha256Hex(b)).toBe(ANIMAL_POSE_MODEL_GPU.sha256);
   });
   it('the shipped finder file is the pinned one', async () => {
     const b = new Uint8Array(readFileSync(detectorFile));
@@ -84,10 +90,11 @@ describe('animal pose runtime', () => {
   });
 
   /** Fakes: a skeleton session that puts every point at `at` (heatmap cell) and counts runs; a finder that counts calls. */
-  function rig(o: { gpu?: boolean; gpuCreateFails?: boolean; gpuRunFails?: boolean; fade?: boolean } = {}, extra: Partial<Parameters<typeof createAnimalPoseRuntime>[0]> = {}) {
+  function rig(o: { gpu?: boolean; gpuCreateFails?: boolean; gpuRunFails?: boolean; } = {}, extra: Partial<Parameters<typeof createAnimalPoseRuntime>[0]> = {}) {
     const log = { created: [] as string[][], runs: 0, detects: 0, detectorsMade: 0, minScores: [] as number[] };
     const real = new Uint8Array(readFileSync(detectorFile));
     const pose = new Uint8Array(readFileSync(poseFile));
+    const poseGpu = o.gpu ? new Uint8Array(readFileSync(poseGpuFile)) : pose;
     const ort = {
       env: { wasm: {} },
       Tensor: class { constructor(public type: string, public data: Float32Array, public dims: number[]) {} },
@@ -103,8 +110,8 @@ describe('animal pose runtime', () => {
               if (onGpu && o.gpuRunFails) throw new Error('shader failed');
               log.runs++;
               const hm = new Float32Array(17 * 56 * 56);
-              // points spread over the crop; with `fade` every run after the first is unsure of everything
-              for (let k = 0; k < 17; k++) hm[k * 3136 + (10 + 8 * Math.floor(k / 5)) * 56 + 10 + 8 * (k % 5)] = o.fade && log.runs > 1 ? 0.1 : 0.8;
+              // points spread over the crop
+              for (let k = 0; k < 17; k++) hm[k * 3136 + (10 + 8 * Math.floor(k / 5)) * 56 + 10 + 8 * (k % 5)] = 0.8;
               return { heatmaps: { getData: async () => hm } };
             },
             release: async () => undefined,
@@ -122,7 +129,7 @@ describe('animal pose runtime', () => {
     };
     const rt = createAnimalPoseRuntime({
       loadOrt: async () => ort as never,
-      loadModel: async (f) => (f === ANIMAL_DETECTOR_MODEL.file ? real : f === ANIMAL_POSE_MODEL.file ? pose : new Uint8Array([9, 9, 9])),
+      loadModel: async (f) => (f === ANIMAL_DETECTOR_MODEL.file ? real : f === ANIMAL_POSE_MODEL.file ? pose : f === ANIMAL_POSE_MODEL_GPU.file ? poseGpu : new Uint8Array([9, 9, 9])),
       createDetector: async () => { log.detectorsMade++; return detector; },
       hasWebGpu: async () => !!o.gpu,
       idleMs: 0,
@@ -142,13 +149,13 @@ describe('animal pose runtime', () => {
     expect(log.runs).toBe(1);
   });
 
-  it('uses the graphics card when there is one, and runs each crop and its mirror image', async () => {
+  it('uses the graphics card when there is one, with one run per animal', async () => {
     const { rt, log } = rig({ gpu: true });
     const eng = await rt.open();
     const found = await eng.detect(frame(), 100, 80, 0, 'k', opts);
     expect(eng.provider).toBe('webgpu');
     expect(log.created).toEqual([['webgpu']]);
-    expect(log.runs).toBe(2);
+    expect(log.runs).toBe(1);
     expect(found[0].points).toHaveLength(17);
     expect(ANIMAL_POSE_MODEL_GPU.file).toBe('animal-pose-vits14-w16.onnx');
   });
@@ -168,37 +175,23 @@ describe('animal pose runtime', () => {
     expect(found).toHaveLength(1);
     expect(eng.provider).toBe('wasm');
     expect(log.created).toEqual([['webgpu'], ['wasm']]);
-    expect(log.runs).toBe(1); // no flip test on the processor
+    expect(log.runs).toBe(1);
   });
 
   it('makes the finder once and never changes its options per frame', async () => {
     const { rt, log } = rig();
     const eng = await rt.open();
-    await eng.detect(frame(), 100, 80, 0, 'a', { ...opts, exact: true });
-    await eng.detect(frame(), 100, 80, 33, 'a', { ...opts, exact: true, minConfidence: 0.6 });
+    await eng.detect(frame(), 100, 80, 0, 'a', opts);
+    await eng.detect(frame(), 100, 80, 33, 'a', { ...opts, minConfidence: 0.6 });
     expect(log.detectorsMade).toBe(1);
   });
 
-  it('follows the animal between finder runs, and always runs the finder when exact', async () => {
+  it('runs the finder on every job', async () => {
     const { rt, log } = rig();
     const eng = await rt.open();
-    for (let i = 0; i < 9; i++) await eng.detect(frame(), 100, 80, i * 33, 'live', opts);
-    // finder on job 1 and job 9, followed in between
-    expect(log.detects).toBe(2);
-    expect(log.runs).toBe(9);
-    log.detects = 0;
-    for (let i = 0; i < 5; i++) await eng.detect(frame(), 100, 80, 1000 + i * 33, 'final', { ...opts, exact: true });
+    for (let i = 0; i < 5; i++) await eng.detect(frame(), 100, 80, i * 33, 'live', opts);
     expect(log.detects).toBe(5);
-  });
-
-  it('looks again with the finder in the same job when a followed animal lost its points', async () => {
-    const { rt, log } = rig({ fade: true });
-    const eng = await rt.open();
-    await eng.detect(frame(), 100, 80, 0, 'k', opts);
-    expect(log.detects).toBe(1);
-    await eng.detect(frame(), 100, 80, 33, 'k', opts); // followed: the model is now unsure of every point
-    expect(log.detects).toBe(2);
-    expect(log.runs).toBe(3);
+    expect(log.runs).toBe(5);
   });
 
   it('runs in a worker when it can: a moved copy of the picture, plain animals back, and falls back to the page when none starts', async () => {
