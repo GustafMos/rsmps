@@ -34,6 +34,7 @@ import { bakeStatusOf } from '../lib/bake';
 import { frozenIds, statusDeps } from '../store/bake';
 import { isActiveJob, processBadge } from '../lib/process';
 import { jobOf, processStore } from '../store/processes';
+import { micStatusLine } from '../lib/mic-status';
 import { colorSocketHint, missingInputs, socketHint, summaryLine } from '../lib/guide';
 import './node.css';
 import './bake.css';
@@ -110,7 +111,8 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
 
   // Loop snapping: a summary can say when the loop switch changed a typed value ("speed 2 → 3 to loop"); it gets the project's loop / length / rate.
   const clockKey = useEd((st) => `${st.level.project.loop ? 1 : 0}|${Math.max(1, Math.round(st.level.project.duration * st.level.project.fps))}|${st.level.project.fps}`);
-  const summary = useMemo(() => {
+  const audioInfo = usePlayer((st) => st.audio, (a, b) => a === b);
+  const baseSummary = useMemo(() => {
     if (!def?.summary && !missingInputs(def, wired).length) return '';
     try {
       const params: Record<string, unknown> = {};
@@ -121,6 +123,8 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
       return '';
     }
   }, [def, node.params, wired, clockKey]);
+  // a Microphone says whether sound is really coming in, not just what it is set to
+  const summary = node.type === 'microphone' && !node.bypass && !missingInputs(def, wired).length ? micStatusLine(baseSummary, audioInfo.running, audioInfo.micState) : baseSummary;
 
   const frameTxt = useEd((s) => (hasFrameParams(def) ? (() => { const z = frameSize(s.level.project, node); return `${z.width}×${z.height}`; })() : ''));
   const missing = !def;

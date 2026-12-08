@@ -6,6 +6,7 @@
 import type { Registry } from '../define';
 import type { GraphDoc } from '../types';
 import type { AudioAssetProvider, AudioDevice, AudioEngine, CreateAudioEngine, RecordedTake, RecordingState, TransportState } from './api';
+import { isPermissionRefusal, micAttempts, worstMicState, type MicSettings, type MicState } from './mic-constraints';
 import { toAudioAsset, transferableChannels } from './pcm';
 import type { FromWorklet, ToWorklet } from './protocol';
 import { MAX_MICS, WORKLET_NAME } from './protocol';
@@ -354,7 +355,7 @@ class WebAudioEngine implements AudioEngine {
     if (!graph || !registry || !ctx || !node || !navigator.mediaDevices?.getUserMedia) return;
     const wanted = micNodesOf(graph, registry);
     // close streams of removed nodes or whose settings changed
-    const want = new Map<string, { key: string; device: string; opts: MediaTrackConstraints }>();
+    const want = new Map<string, { key: string; device: string; opts: MicSettings }>();
     for (const n of wanted) {
       const p = n.params as Record<string, unknown>;
       // a Webcam's `device` is its camera; its microphone is chosen separately
@@ -383,16 +384,20 @@ class WebAudioEngine implements AudioEngine {
         console.warn(`No free live-input slot for microphone "${id}" (at most ${MAX_MICS} live sources at once).`);
         continue;
       }
-      const stream = await this.openMic(w.device, w.opts);
+      const { stream, failure } = await this.openMic(w.device, w.opts);
       if (!stream || this.disposed || !this.ctx || !this.node) {
         stream?.getTracks().forEach((t) => t.stop());
         this.slots.free(id);
         if (this.disposed) return;
+        this.micStates.set(id, failure === 'ready' ? 'unavailable' : failure);
+        this.stateListeners.forEach((l) => l());
         continue;
       }
+      this.micStates.delete(id);
       const source = this.ctx.createMediaStreamSource(stream);
       source.connect(this.node, 0, slot);
       this.mics.set(id, { key: w.key, stream, source });
+      this.stateListeners.forEach((l) => l());
       void this.refreshDeviceLabels();
     }
     this.publishSlots();
@@ -475,24 +480,35 @@ class WebAudioEngine implements AudioEngine {
     this.defaultInput = id;
   }
 
-  /** getUserMedia with an exact device; falls back to the system default (with a warning) if that device is gone. A node left on "System default" uses the app's default microphone. */
-  private async openMic(device: string, opts: MediaTrackConstraints): Promise<MediaStream | null> {
+  /**
+   * Open a microphone: the chosen device, then the system default, then a plain request (see micAttempts). A refusal by the
+   * user stops the tries. Records why it failed (micFailure) so the node can say so.
+   */
+  private async openMic(device: string, opts: MicSettings): Promise<{ stream: MediaStream | null; failure: MicState }> {
     device = device || this.defaultInput;
-    try {
-      return await navigator.mediaDevices.getUserMedia({ audio: device ? { ...opts, deviceId: { exact: device } } : { ...opts } });
-    } catch (err) {
-      if (device) {
-        console.warn('Chosen microphone is not available, using the system default instead:', err);
-        try {
-          return await navigator.mediaDevices.getUserMedia({ audio: { ...opts } });
-        } catch (err2) {
-          console.warn('Microphone unavailable:', err2);
-          return null;
-        }
+    let failure: MicState = 'unavailable';
+    for (const attempt of micAttempts(device, opts)) {
+      try {
+        return { stream: await navigator.mediaDevices.getUserMedia({ audio: attempt.audio }), failure: 'ready' };
+      } catch (err) {
+        const name = err instanceof Error ? err.name : '';
+        console.warn(`Microphone (${attempt.label}) unavailable:`, err);
+        if (isPermissionRefusal(name)) return { stream: null, failure: 'blocked' };
+        failure = 'unavailable';
       }
-      console.warn('Microphone unavailable:', err);
-      return null;
     }
+    return { stream: null, failure };
+  }
+
+  /** Per microphone node: what happened when it was opened. */
+  private micStates = new Map<string, MicState>();
+  /** 'ready' once every microphone node has its stream; 'blocked' / 'unavailable' when the browser said no; 'opening' while asking; 'off' without microphone nodes or before audio is started. */
+  micState(): MicState {
+    if (!this.ctx) return 'off';
+    const graph = this.graph;
+    const registry = this.registry;
+    const wanted = graph && registry ? micNodesOf(graph, registry) : [];
+    return worstMicState(wanted.map((n) => (this.mics.has(n.id) ? 'ready' : (this.micStates.get(n.id) ?? 'opening'))));
   }
 
   private releaseAllMics(): void {

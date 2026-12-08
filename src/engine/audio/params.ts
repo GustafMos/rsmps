@@ -34,8 +34,23 @@ export function resolveParams(def: AnyNodeDef, raw: Record<string, unknown> | un
         out[key] = Array.isArray(v) ? v.filter((x) => typeof x === 'string') : p.default;
         break;
       default:
-        out[key] = v === undefined ? structuredClone(p.default) : v;
+        out[key] = v === undefined ? cloneDefault(p.default) : v;
     }
   }
   return out;
+}
+
+/**
+ * A copy of a parameter default (colours, vectors, lists: plain JSON). Not `structuredClone`: the AudioWorklet global scope
+ * has none (Chrome throws "structuredClone is not defined"), which stopped the whole audio graph from building whenever a
+ * node with a colour parameter was left on its default.
+ */
+export function cloneDefault<T>(v: T): T {
+  if (Array.isArray(v)) return v.map(cloneDefault) as unknown as T;
+  if (v && typeof v === 'object') {
+    const o: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(v as Record<string, unknown>)) o[k] = cloneDefault(x);
+    return o as T;
+  }
+  return v;
 }

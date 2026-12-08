@@ -6,6 +6,7 @@ import { Icon } from '../components/Icon';
 import { evaluationOrder } from '../graph-touch/pure';
 import { useApp, useEd, usePlayer } from '../store/context';
 import { showTab } from './shellStore';
+import { micStatusLine } from '../lib/mic-status';
 import { missingInputs, summaryLine } from '../lib/guide';
 
 /**
@@ -22,6 +23,7 @@ export function NodeList() {
   const viewedId = useEd((s) => s.viewedNodeId);
   const project = useEd((s) => s.level.project);
   const errors = usePlayer((s) => s.errors);
+  const audio = usePlayer((s) => s.audio);
   const ordered = useMemo(() => evaluationOrder(nodes, edges), [nodes, edges]);
   const wiredOf = useMemo(() => {
     const m = new Map<string, Set<string>>();
@@ -40,7 +42,8 @@ export function NodeList() {
       const params: Record<string, unknown> = {};
       for (const [k, p] of Object.entries(def.params as Record<string, ParamDef>)) params[k] = n.params[k] ?? p.absent ?? p.default;
       const frames = Math.max(1, Math.round(project.duration * project.fps));
-      return summaryLine(def, params, wiredSet, { loop: !!project.loop, frames, fps: project.fps });
+      const line = summaryLine(def, params, wiredSet, { loop: !!project.loop, frames, fps: project.fps });
+      return n.type === 'microphone' && !n.bypass && !missingInputs(def, wiredSet).length ? micStatusLine(line, audio.running, audio.micState) : line;
     } catch {
       return '';
     }

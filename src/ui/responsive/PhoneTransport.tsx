@@ -26,11 +26,28 @@ export function PhoneTransport() {
   const loop = useEd((s) => s.graph.project.loop);
   const keepGoing = useEd((s) => !!s.graph.project.keepGoing);
   const [more, setMore] = useState(false);
+  const hasAudio = useEd((s) => s.graph.nodes.some((n) => hasAudioSockets(io.registry.get(n.type))));
+  const audio = usePlayer((s) => s.audio);
+  // Sound needs a tap before the phone allows it (and the microphone needs its permission): never hide that button in the "…" sheet.
+  const needsTap = (hasAudio || audio.needed) && (!audio.running || audio.interrupted);
   return (
     <footer className="rs-ptp">
       <button className={`rs-btn rs-btn--icon rs-ptp__play${playing ? ' is-on' : ''}`} onClick={() => io.player.toggle()} aria-label={playing ? 'Pause' : 'Play'}>
         <Icon name={playing ? 'pause' : 'play'} size={20} />
       </button>
+      {needsTap && (
+        <button
+          className="rs-btn rs-btn--primary rs-ptp__audio"
+          onClick={() => {
+            if (!audio.interrupted) ed.ensureAudioOutput();
+            io.player.enableAudio().catch((e) => ed.toast(`Audio: ${e instanceof Error ? e.message : String(e)}`, 'error'));
+          }}
+          aria-label={audio.micNodes > 0 ? 'Enable audio and microphone' : 'Enable audio'}
+          title={audio.micNodes > 0 ? 'Turn on sound and the microphone (the browser will ask to allow it)' : 'Turn on sound'}
+        >
+          <Icon name="volume" size={18} /> {audio.micNodes > 0 && !audio.interrupted ? 'Mic' : 'Sound'}
+        </button>
+      )}
       <Readout />
       <Scrubber />
       <button className={`rs-btn rs-btn--icon${loop ? ' rs-ptp__loop is-on' : ' rs-ptp__loop'}${keepGoing ? ' is-na' : ''}`} onClick={() => ed.setProject({ loop: !loop })} role="switch" aria-checked={loop} aria-label="Loop" title="Loop: every animated node repeats exactly over the duration">

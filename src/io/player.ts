@@ -1645,7 +1645,7 @@ export class PlayerImpl implements Player {
       renderedSize: this.rendered,
       pixelSize: this.curPixel,
       memory: this.deps.memory?.snapshot() ?? { allocatedBytes: this.gpu.allocatedBytes, budgetBytes: 0, pressure: 'ok' },
-      audio: { needed: this.audioNeeded, running: this.deps.audio.running, interrupted: this.deps.audio.wasStarted && !this.deps.audio.running, micNodes: this.micNodes },
+      audio: { needed: this.audioNeeded, running: this.deps.audio.running, interrupted: this.deps.audio.wasStarted && !this.deps.audio.running, micNodes: this.micNodes, micState: this.deps.audio.micState?.() ?? 'off' },
     };
   }
 }

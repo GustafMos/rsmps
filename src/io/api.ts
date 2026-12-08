@@ -103,9 +103,9 @@ export interface PlayerState {
   /**
    * Audio status. `needed`: the graph has an audio output or sound-to-picture analysis taps, so the audio engine
    * must run. `running`: it has been started (needs a user gesture via enableAudio()) and the device is really playing it. `interrupted`: it was on, but the device paused it (phone call, other app, screen lock); a tap anywhere, or enableAudio(), turns it back on. `micNodes`: microphone nodes
-   * in the graph (starting audio asks for microphone permission).
+   * in the graph (starting audio asks for microphone permission). `micState`: whether sound is really coming in from them ('ready'), or why not ('off' until audio is started, 'opening', 'blocked', 'unavailable').
    */
-  audio: { needed: boolean; running: boolean; interrupted: boolean; micNodes: number };
+  audio: { needed: boolean; running: boolean; interrupted: boolean; micNodes: number; micState: 'off' | 'opening' | 'ready' | 'blocked' | 'unavailable' };
 }
 
 /**

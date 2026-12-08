@@ -47,6 +47,8 @@ export interface AudioBridge {
   setAssets(provider: AudioAssetProvider): void;
   start(): Promise<void>;
   stop(): void;
+  /** What the microphone nodes are doing, see AudioEngine.micState. */
+  micState(): 'off' | 'opening' | 'ready' | 'blocked' | 'unavailable';
   setTransport(state: TransportState): void;
   setVolume(volume: number): void;
   meter(nodeId: string): [number, number] | null;
@@ -94,6 +96,7 @@ export function createAudioBridge(): AudioBridge {
     get wasStarted() {
       return started;
     },
+    micState: () => guard('off' as const, (e) => e.micState?.() ?? 'off'),
     onStateChange: (l) => guard(() => undefined, (e) => e.onStateChange(l)),
     hasExportAudio: (g, r) => (mod.hasExportAudio ? mod.hasExportAudio(g, r) : guard(false, (e) => e.hasAudio(g, r))),
     armRecording: (id, t) => guard(undefined, (e) => e.armRecording(id, t)),
