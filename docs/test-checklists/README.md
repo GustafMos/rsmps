@@ -40,3 +40,4 @@ On a phone or any browser, open the beta at https://gustafmos.github.io/rsmps/be
   3. Stack a Color through a Transform over a portrait clip with Top size "Fit in": the color covers the whole clip.
   4. Key a Shape's X, move the play head, drag the shape in the viewer: it moves and a key is added.
   5. Select a node: the small action tab sits on top of it and doesn't cover other nodes.
+- Beta 4: add a Gradient, add a few colors with "+ add color", and wire pictures into some of the color rows' dots. Each row shows the picture's name; reorder colors in the inspector and the wires follow.
