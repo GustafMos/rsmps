@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fadingSource, movingSquareSource, stillSource } from '../../lib/video-art-testutil';
 import { sourceChain } from '../../lib/util-testsource';
+import { defineNode } from '../../define';
 import { harness } from '../../testing';
 import type { ImageValue } from '../../types';
 
 const P = { width: 32, height: 32 };
+let Q: 'preview' | 'final' = 'final'; // exactness tests run as an export; the preview tests below switch it
 
 async function bytes(t: Awaited<ReturnType<typeof harness>>, v: unknown): Promise<Uint8ClampedArray> {
   return t.gpu.read(v as ImageValue, false);
@@ -28,7 +30,7 @@ describe('feedback', () => {
       return acc;
     };
     for (const f of [0, 1, 2, 5, 6, 9]) {
-      const px = await t.pixels((await t.evalGraph(graph, node, { seconds: f / 10 })) as ImageValue);
+      const px = await t.pixels((await t.evalGraph(graph, node, { quality: Q, seconds: f / 10 })) as ImageValue);
       const want = Math.round(expected(f) * 255);
       expect(Math.abs(px.at(1, 1)[3] - want), `frame ${f}`).toBeLessThanOrEqual(2);
     }
@@ -40,23 +42,23 @@ describe('feedback', () => {
     const play = await harness([movingSquareSource('fb-sq')]);
     const a = sourceChain(play, 'fb-sq', 'feedback', params, project);
     const played: Uint8ClampedArray[] = [];
-    for (let f = 0; f <= 13; f++) played.push(new Uint8ClampedArray(await bytes(play, await play.evalGraph(a.graph, a.node, { seconds: f / 10 }))));
+    for (let f = 0; f <= 13; f++) played.push(new Uint8ClampedArray(await bytes(play, await play.evalGraph(a.graph, a.node, { quality: 'final', seconds: f / 10 }))));
     // fresh engine each time = nothing cached: every frame is the fold
     for (const f of [1, 3, 4, 5, 8, 9, 13]) {
       const cold = await harness([movingSquareSource('fb-sq')]);
       const b = sourceChain(cold, 'fb-sq', 'feedback', params, project);
-      const px = await bytes(cold, await cold.evalGraph(b.graph, b.node, { seconds: f / 10 }));
+      const px = await bytes(cold, await cold.evalGraph(b.graph, b.node, { quality: 'final', seconds: f / 10 }));
       expect(Buffer.from(px).equals(Buffer.from(played[f])), `frame ${f}`).toBe(true);
     }
     // the trail really is there: behind the square (it moves right) the picture is not empty
-    const last = await play.pixels((await play.evalGraph(a.graph, a.node, { seconds: 1.3 })) as ImageValue);
+    const last = await play.pixels((await play.evalGraph(a.graph, a.node, { quality: 'final', seconds: 1.3 })) as ImageValue);
     let lit = 0;
     for (let x = 0; x < 32; x++) if (last.at(x, 16)[3] > 8) lit++;
     expect(lit).toBeGreaterThan(8);
   });
 
   /** Passes of this node and input evaluations per frame while playing frames 0..frames-1 forward on one engine. */
-  async function playCost(K: number, frames: number, project: Record<string, unknown>) {
+  async function playCost(K: number, frames: number, project: Record<string, unknown>, only: (f: number) => boolean = () => true) {
     const spy = { n: 0 };
     const t = await harness([movingSquareSource('fb-sq', spy)]);
     const { graph, node } = sourceChain(t, 'fb-sq', 'feedback', { memory: K }, { duration: 100, ...P, ...project });
@@ -64,9 +66,10 @@ describe('feedback', () => {
     const passes: number[] = [];
     const sources: number[] = [];
     for (let f = 0; f < frames; f++) {
+      if (!only(f)) continue;
       pass.mockClear();
       const before = spy.n;
-      await t.evalGraph(graph, node, { seconds: f / 10 });
+      await t.evalGraph(graph, node, { quality: Q, seconds: f / 10 });
       sources.push(spy.n - before);
       passes.push(pass.mock.calls.filter((c) => c[0].label === 'feedback').length);
     }
@@ -90,13 +93,13 @@ describe('feedback', () => {
     const { t, graph, node, spy, pass } = await playCost(K, 3, { loop: false });
     pass.mockClear();
     const before = spy.n;
-    await t.evalGraph(graph, node, { seconds: 2.7 }); // frame 27: far from anything cached
+    await t.evalGraph(graph, node, { quality: Q, seconds: 2.7 }); // frame 27: far from anything cached
     const cold = pass.mock.calls.filter((c) => c[0].label === 'feedback').length;
     expect(cold).toBeLessThanOrEqual(3 * K + 2);
     expect(spy.n - before).toBeLessThanOrEqual(2 * K + 1);
     for (let f = 28; f < 28 + 3 * K; f++) {
       pass.mockClear();
-      await t.evalGraph(graph, node, { seconds: f / 10 });
+      await t.evalGraph(graph, node, { quality: Q, seconds: f / 10 });
       expect(pass.mock.calls.filter((c) => c[0].label === 'feedback').length, `frame ${f}`).toBe(2);
     }
     pass.mockRestore();
@@ -116,7 +119,7 @@ describe('feedback', () => {
     for (let lap = 0; lap < 2; lap++) {
       for (let f = 0; f < N; f++) {
         pass.mockClear();
-        const px = await bytes(play, await play.evalGraph(a.graph, a.node, { seconds: f / 10 }));
+        const px = await bytes(play, await play.evalGraph(a.graph, a.node, { quality: 'final', seconds: f / 10 }));
         passes.push(pass.mock.calls.filter((c) => c[0].label === 'feedback').length);
         if (lap === 1) expect(Buffer.from(px).equals(Buffer.from(played[f])), `lap 2 frame ${f} equals lap 1`).toBe(true);
         else played.push(new Uint8ClampedArray(px));
@@ -128,7 +131,7 @@ describe('feedback', () => {
     for (const f of [0, 1, 3, 4, 7, 8, 11, 13]) {
       const cold = await harness([movingSquareSource('fb-sq')]);
       const b = sourceChain(cold, 'fb-sq', 'feedback', params, { ...project, ...P });
-      const px = await bytes(cold, await cold.evalGraph(b.graph, b.node, { seconds: f / 10 }));
+      const px = await bytes(cold, await cold.evalGraph(b.graph, b.node, { quality: 'final', seconds: f / 10 }));
       expect(Buffer.from(px).equals(Buffer.from(played[f])), `frame ${f} cold == warm`).toBe(true);
     }
   });
@@ -136,7 +139,7 @@ describe('feedback', () => {
   it('the loop seam closes (frame N is frame 0, the wrap step is no bigger than the others)', async () => {
     const t = await harness([movingSquareSource('fb-sq', { n: 0 }, { speed: 2 })]);
     for (const [frames, memory] of [[16, 4], [16, 5], [32, 24], [32, 7]]) {
-      const r = await t.loopCheck('feedback', { memory, decay: 0.9, zoom: 1 }, { image: { node: 'fb-sq' } }, { frames, size: 32, exact: true });
+      const r = await t.loopCheck('feedback', { memory, decay: 0.9, zoom: 1 }, { image: { node: 'fb-sq' } }, { frames, size: 32, exact: true, quality: 'final' });
       expect(r.exactDiff, r.text).toBe(0);
       expect(r.motion, r.text).toBeGreaterThan(0);
     }
@@ -147,9 +150,9 @@ describe('feedback', () => {
     const t = await harness([stillSource('fb-still', spy)]);
     const { graph, node } = sourceChain(t, 'fb-still', 'feedback', { memory: 6 }, { loop: false, duration: 4, ...P });
     const pass = vi.spyOn(t.gpu, 'pass');
-    await t.evalGraph(graph, node, { seconds: 0 });
+    await t.evalGraph(graph, node, { quality: Q, seconds: 0 });
     pass.mockClear();
-    for (let f = 1; f < 20; f++) await t.evalGraph(graph, node, { seconds: f / 10 });
+    for (let f = 1; f < 20; f++) await t.evalGraph(graph, node, { quality: Q, seconds: f / 10 });
     expect(pass.mock.calls.filter((c) => c[0].label === 'feedback').length).toBe(0);
     expect(spy.n).toBe(1);
     pass.mockRestore();
@@ -160,10 +163,10 @@ describe('feedback', () => {
     const t = await harness([stillSource('fb-still', spy)]);
     const { graph, node } = sourceChain(t, 'fb-still', 'feedback', { memory: 6, zoom: 1.1 }, { loop: true, duration: 4, ...P });
     const pass = vi.spyOn(t.gpu, 'pass');
-    const first = await t.evalGraph(graph, node, { seconds: 0 });
+    const first = await t.evalGraph(graph, node, { quality: Q, seconds: 0 });
     const passes = pass.mock.calls.filter((c) => c[0].label === 'feedback').length;
     expect(passes).toBe(6); // K sequential passes, no pulls
-    for (const s of [0.1, 0.7, 2.5]) await t.evalGraph(graph, node, { seconds: s });
+    for (const s of [0.1, 0.7, 2.5]) await t.evalGraph(graph, node, { quality: Q, seconds: s });
     expect(spy.n).toBe(1);
     expect(pass.mock.calls.filter((c) => c[0].label === 'feedback').length).toBe(6); // cached: nothing re-rendered on other frames
     expect(first).toBeTruthy();
@@ -173,12 +176,12 @@ describe('feedback', () => {
   it('loops: the trail wraps around the seam and frame N equals frame 0', async () => {
     const t = await harness([movingSquareSource('fb-sq', { n: 0 }, { speed: 2 })]);
     const { graph, node } = sourceChain(t, 'fb-sq', 'feedback', { memory: 4, decay: 0.9, zoom: 1 }, { loop: true, duration: 1.6, fps: 10, ...P }); // 16 frames, square wraps every 16
-    const at = async (s: number) => bytes(t, await t.evalGraph(graph, node, { seconds: s }));
+    const at = async (s: number) => bytes(t, await t.evalGraph(graph, node, { quality: Q, seconds: s }));
     const f0 = await at(0);
     const f16 = await at(1.6);
     expect(Buffer.from(f0).equals(Buffer.from(f16))).toBe(true);
     // frame 0 already carries the trail of frames 14 and 15 (square at x=28..30): lit pixels far right of the current square (x 0..7)
-    const px = await t.pixels((await t.evalGraph(graph, node, { seconds: 0.0 })) as ImageValue);
+    const px = await t.pixels((await t.evalGraph(graph, node, { quality: Q, seconds: 0.0 })) as ImageValue);
     expect(px.at(29, 16)[3]).toBeGreaterThan(40);
   });
 
@@ -186,12 +189,82 @@ describe('feedback', () => {
     const t = await harness([movingSquareSource('fb-sq')]);
     const run = async (decay: number, zoom: number) => {
       const { graph, node } = sourceChain(t, 'fb-sq', 'feedback', { memory: 3, decay, zoom, blur: 2, hueShift: 5 }, { loop: false, duration: 5, ...P });
-      for (let f = 0; f < 4; f++) await t.evalGraph(graph, node, { seconds: f / 10 });
+      for (let f = 0; f < 4; f++) await t.evalGraph(graph, node, { quality: Q, seconds: f / 10 });
     };
     await run(0.9, 1.02);
     const before = t.gpu.stats().objects.pipelinesCreated;
     await run(0.8, 1.04);
     await run(0.7, 0.97);
     expect(t.gpu.stats().objects.pipelinesCreated - before).toBe(0);
+  });
+
+  describe('preview (the viewer): cheap when the player skips frames', () => {
+    const preview = async <T>(fn: () => Promise<T>) => {
+      Q = 'preview';
+      try {
+        return await fn();
+      } finally {
+        Q = 'final';
+      }
+    };
+
+    it('playing forward with skipped frames costs 2 passes and 1 input evaluation per rendered frame', async () => {
+      await preview(async () => {
+        for (const K of [4, 24]) {
+          // gaps stay within what the window can reach (f - start of the previous epoch)
+          const shown = new Set([0, 1, 3, 6, 8, 11, 12, 15, 19, 20, 25, 26, 30, 31, 34, 37, 40, 44, 45, 51, 54, 58, 60, 66]);
+          const { passes, sources, pass, t, graph, node } = await playCost(K, 67, { loop: false }, (f) => shown.has(f));
+          const idx = [...shown].sort((a, b) => a - b);
+          // playCost pushes only for rendered frames, in order
+          idx.forEach((f, i) => {
+            if (f < 2) return;
+            expect(passes[i], `K=${K} frame ${f} passes`).toBe(2);
+            expect(sources[i], `K=${K} frame ${f} input evaluations`).toBe(1);
+          });
+          const px = await t.pixels((await t.evalGraph(graph, node, { quality: 'preview', seconds: 6.6 })) as ImageValue);
+          let lit = 0;
+          for (let x = 0; x < 32; x++) if (px.at(x, 16)[3] > 8) lit++;
+          expect(lit, 'not empty').toBeGreaterThan(0);
+          pass.mockRestore();
+        }
+      });
+    });
+
+    it('a cold jump pulls at most 4 input frames', async () => {
+      await preview(async () => {
+        for (const K of [4, 24]) {
+          const { t, graph, node, spy, pass } = await playCost(K, 3, { loop: false });
+          const before = spy.n;
+          const out = await t.evalGraph(graph, node, { quality: 'preview', seconds: 2.7 });
+          expect(spy.n - before, `K=${K}`).toBeLessThanOrEqual(4);
+          expect(out).toBeTruthy();
+          pass.mockRestore();
+        }
+      });
+    });
+  });
+
+  it('the Speed panel blames the node that pulls other frames, not the nodes upstream', async () => {
+    const slow = defineNode({
+      id: 'fb-slow',
+      title: 'slow',
+      category: 'input',
+      description: 'test source that takes 20 ms per render',
+      inputs: {},
+      outputs: { image: { type: 'image' } },
+      params: {},
+      async render(ctx) {
+        await new Promise((r) => setTimeout(r, 20));
+        return { image: ctx.gpu.pass({ size: { width: 32, height: 32, unit: 1 }, uniforms: { v: (ctx.time.frame % 7) / 7 }, wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return vec4f(u.v); }' }) };
+      },
+    });
+    const t = await harness([slow]);
+    const { graph, node } = sourceChain(t, 'fb-slow', 'feedback', { memory: 4 }, { loop: false, duration: 10, ...P });
+    const src = Object.keys(graph.nodes).find((k) => k !== node) as string;
+    const r = await t.engine.evaluate({ graph, node, seconds: 2.7, quality: 'final' }); // cold: the fold pulls the source at 7 other frames
+    const up = r.timings.get(src) ?? 0;
+    const self = r.timings.get(node) ?? 0;
+    expect(up, 'upstream shows only its own current-frame render').toBeLessThan(80);
+    expect(self, 'the pulling node carries the extra frames').toBeGreaterThan(100);
   });
 });

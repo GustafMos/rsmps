@@ -73,6 +73,8 @@ export interface LoopCheckOptions {
   port?: string;
   /** Also evaluate frame N (and N + a few) and report `exactDiff`: periodic bit-for-bit. */
   exact?: boolean;
+  /** 'final' evaluates like an export (default 'preview', like the viewer). */
+  quality?: 'preview' | 'final';
   /** Extra project settings (loop is always on). */
   project?: Partial<ProjectSettings>;
 }
@@ -286,7 +288,7 @@ export async function harness(extraDefs: AnyNodeDef[] = [], host: Host = nullHos
       type Shot = Uint8ClampedArray | Float32Array | number;
       let key = opts.port ?? '';
       const grab = async (f: number): Promise<Shot> => {
-        const out = await run(type, params, inputs, { seconds: f / fps, project });
+        const out = await run(type, params, inputs, { seconds: f / fps, project, quality: opts.quality });
         if (!key) {
           key = Object.keys(out).find((k) => out[k] && typeof out[k] === 'object' && 'texture' in (out[k] as object)) ?? Object.keys(out).find((k) => typeof out[k] === 'number') ?? '';
           if (!key) throw new Error('loopCheck(): node has no picture or number output');

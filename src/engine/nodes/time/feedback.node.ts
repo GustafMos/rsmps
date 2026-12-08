@@ -52,7 +52,7 @@ export default defineNode({
       step: 1,
       integer: true,
       label: 'Memory',
-      hint: 'In frames. Trail memory is this many to twice this many frames. Cost: playing forward is always 2 passes and 1 input evaluation per frame, with no hiccups. The first frame after a jump in time rebuilds the trail once from up to 2x this many frames. A still input needs no input evaluations at all.',
+      hint: 'In frames. The trail remembers this many to twice this many frames. While you watch, a jump in time or a change shows a quick version of the trail; exports always use the exact trail.',
     },
     decay: { type: 'number', default: 0.92, min: 0, max: 1, step: 0.005, label: 'Gain per frame', hint: 'How much of the previous result survives each frame. 1 never fades.' },
     zoom: { type: 'number', default: 1.02, min: 0.8, max: 1.25, step: 0.001, label: 'Zoom per frame', hint: 'Above 1 the trail grows outward, below 1 it sinks into a tunnel.' },
@@ -164,13 +164,62 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       }
     }
 
+    // The viewer's player follows the wall clock and SKIPS frames when the graph is slower than the project, so frame f - 1 is often
+    // never rendered and the cache misses. The exact fold would then pull up to 2K input frames (each one re-renders the whole upstream
+    // chain), which makes the frame slower still and the player skip even more. So the preview approximates; an export (quality 'final') is
+    // always exact and never takes these paths.
+    const preview = ctx.quality === 'preview';
+    const canStep = !paramsMove && (loop ? total > 1 : f > 0);
+    if (preview && canStep) {
+      // a) The nearest earlier frame g = f - d with both windows cached: advance ONE step from it with the current input only (2 passes, 0 pulls).
+      const dMax = Math.min(f - aStart, 2 * K);
+      for (let d = 2; d <= dMax; d++) {
+        const g = f - d;
+        if (!loop && g < 0) break;
+        const gA = ctx.previous({ wrap: true, back: d });
+        const gB = ctx.previous({ wrap: true, carry: true, back: d });
+        if (!fits(gA) || !fits(gB)) continue;
+        // A restart lies in (g, f] when g is in another epoch (a wrap around the loop counts as one).
+        const crossed = g < 0 || epochOf(g) !== e;
+        if (crossed && !loop && e - epochOf(g) > 1) continue; // more than one epoch back: B_g does not start where A must
+        const a = step(src, crossed ? gB : gA);
+        const b = step(src, crossed ? null : gB);
+        return { image: a, carry: b } as never;
+      }
+    }
+    // b) Nothing cached nearby (after a scrub or a settings edit): the same fold as below, but pulling at most 3 input frames, spread evenly
+    // over the window; every step uses the nearest sample at or before it. Same number of passes, far fewer upstream renders.
+    const span = f - aStart;
+    const samples: number[] = [];
+    if (preview && canStep && span > 1) {
+      const n = Math.min(3, span);
+      for (let i = 0; i < n; i++) {
+        const g = aStart + (n === 1 ? 0 : Math.round((i * (span - 1)) / (n - 1)));
+        if (!samples.includes(g)) samples.push(g);
+      }
+    }
+    const sampled = new Map<number, ImageValue>();
+    if (samples.length) {
+      for (const g of samples) {
+        const at = loop ? mod(g, total) : g;
+        const v = (await ctx.pull('image', { seconds: at / t.fps })) as ImageValue | null;
+        if (fits(v)) sampled.set(g, v);
+      }
+    }
+
     // From scratch: the same folds, A from its start and B from its own, sharing every pulled frame.
     const share = aStart === bStart;
     let accA: ImageValue | null = null;
     let accB: ImageValue | null = null;
     for (let g = aStart; g <= f; g++) {
       let frame: ImageValue = src;
-      if (g !== f) {
+      if (samples.length) {
+        if (g !== f) {
+          let near: ImageValue | undefined;
+          for (const sg of samples) if (sg <= g && sampled.has(sg)) near = sampled.get(sg);
+          frame = near ?? sampled.get(samples.find((x) => sampled.has(x)) ?? NaN) ?? src;
+        }
+      } else if (g !== f) {
         const at = loop ? mod(g, total) : g;
         const v = (await ctx.pull('image', { seconds: at / t.fps })) as ImageValue | null;
         if (fits(v)) frame = v;

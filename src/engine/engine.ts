@@ -1461,11 +1461,14 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
         (selfBase ??= `${this.structSig(id, scope, new Set(), false, new Map(), def.previousKey)}|u${ref.unit}|${scope.canvas.width}x${scope.canvas.height}|${scope.quality}|${scope.item}/${scope.itemCount}`);
       const ctx = {
         inputVaries: (input: string) => tvPorts.has(input),
-        previous: (opts?: { wrap?: boolean; carry?: boolean }) => {
+        previous: (opts?: { wrap?: boolean; carry?: boolean; back?: number }) => {
           if (!def.usesPrevious) return null;
           used.time = true;
-          // frame 0 of a loop has a previous one only when the node asks (`wrap`): the last frame of the loop.
-          const before = scope.frame >= 1 ? scope.frame - 1 : opts?.wrap && project.loop && totalFrames > 1 ? totalFrames - 1 : -1;
+          // frame 0 of a loop has a previous one only when the node asks (`wrap`): the last frame of the loop. `back` looks further back
+          // (frame - back), wrapping around the loop the same way.
+          const back = Math.max(1, Math.round(opts?.back ?? 1));
+          const target = scope.frame - back;
+          const before = target >= 0 ? target : opts?.wrap && project.loop && totalFrames > 1 ? ((target % totalFrames) + totalFrames) % totalFrames : -1;
           if (before < 0) return null;
           const hit = this.cache.get(this.selfIndex.get(`${selfBaseOf()}@${before}`) ?? '');
           const v = hit ? (opts?.carry ? hit.outputs.carry : Object.entries(hit.outputs).find(([k, x]) => k !== 'carry' && isTextured(x))?.[1]) : null;
@@ -1525,12 +1528,16 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
           const sub: Scope = { ...base, frame, seconds: frame / project.fps };
           if (frame !== scope.frame) this.widenAllowance(edge.from.node, Math.abs(scope.frame - frame) + 1);
           const pulledType = defOf(this.registry, scope.nodes.get(edge.from.node))?.outputs[edge.from.port]?.type;
-          if (pullActive++ === 0) pullFrom = performance.now();
+          // A pull at ANOTHER frame is this node's own cost (it asked for the extra frames): evaluate it with throwaway timings so the
+          // upstream nodes are not blamed for it in the Speed panel, and leave it in this node's own time. Same-frame pulls are upstream's.
+          const otherFrame = timed && frame !== scope.frame;
+          const subScope: Scope = otherFrame ? { ...sub, timings: new Map() } : sub;
+          if (!otherFrame && pullActive++ === 0) pullFrom = performance.now();
           let up: NodeResult | null;
           try {
-            up = await this.evalNode(edge.from.node, sub, !!pulledType && !isTextureSocket(pulledType));
+            up = await this.evalNode(edge.from.node, subScope, !!pulledType && !isTextureSocket(pulledType));
           } finally {
-            if (--pullActive === 0) pullMs += performance.now() - pullFrom;
+            if (!otherFrame && --pullActive === 0) pullMs += performance.now() - pullFrom;
           }
           if (up?.tv) tvPorts.add(input);
           if (!timed && up?.tv) used.time = true;

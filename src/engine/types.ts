@@ -1336,8 +1336,10 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
    * continue across the seam). Without it frame 0 never has a previous one (the default: other nodes count on that).
    * `carry`: a second hidden picture the node returned under the output name `carry` last frame (see `usesPrevious`): extra state of the
    * recursion that is not an output. null when the previous frame has none.
+   * `back`: how many frames to look back (default 1): this node's result for frame - back. With `wrap` and Loop on it wraps around the
+   * loop (mod the frame count); otherwise frames before 0 give null. For a player that skips frames, so f - 1 was never rendered.
    */
-  previous(opts?: { wrap?: boolean; carry?: boolean }): ImageValue | null;
+  previous(opts?: { wrap?: boolean; carry?: boolean; back?: number }): ImageValue | null;
   /**
    * Only for `keepsState` nodes (null for any other). What this node returned under the reserved output `state` the last time it ran at an
    * EARLIER frame, with that frame: `dt = (ctx.time.frame - last.frame) / ctx.time.fps` (skipped frames integrate correctly). Asking for the
