@@ -1054,6 +1054,19 @@ export class Editor {
     const from = { node: srcId, port: outPort };
     const inPort = accepting(outDef.type);
     if (!inPort) return move(g, newId, src.x, src.y + layoutFor(g, src, sdef).height + 40); // a generator: just sits next to the selection
+    // A picture generator (its first picture socket is only "Size from"): chaining the selection into it would just set its size. It becomes a
+    // new layer instead: the selection is the background of a Stack Layers node, the new node the foreground, and the Stack takes over the
+    // selection's downstream wires. The selection also feeds Size from, so the new layer matches it.
+    const newOuts = Object.entries(ndef.outputs as OutputSchema);
+    // the new layer's picture: its Image output (a Color's sized Picture output), else a plain color, which fills the frame
+    const layerOut = newOuts.find(([, o]) => o.type === 'image') ?? newOuts.find(([, o]) => o.type === 'color');
+    const stackDef = this.registry.get('stack');
+    if (stackDef && layerOut && newOuts[0][1].type !== 'mask' && (outDef.type === 'image' || outDef.type === 'color') && (ndef.inputs as InputSchema)[inPort]?.label === 'Size from') {
+      const at = { x: Math.round(Math.max(src.x + srcW, src.x + newW) + GAP + 10), y: src.y };
+      const lowered = move(g, newId, src.x, src.y + layoutFor(g, src, sdef).height + 40);
+      const joined = this.joinGraph(lowered, 'stack', stackDef, { node: newId, port: layerOut[0] }, from, at, 'image');
+      return outDef.type === 'image' ? connect(joined.graph, this.registry, from, { node: newId, port: inPort }) : joined.graph;
+    }
     const downstream = g.edges.filter((e) => e.from.node === srcId && e.from.port === outPort);
     let next = connect(g, this.registry, from, { node: newId, port: inPort });
     return this.takeOver(next, from, newId, downstream).graph;
@@ -1273,6 +1286,41 @@ export class Editor {
     return held.node !== base.node && ((visual(ta) && visual(tb)) || (ta === 'audio' && tb === 'audio') || (ta === 'sdf' && tb === 'sdf') || (ta === 'terrain' && tb === 'terrain'));
   }
 
+  /** The graph part of `mergeOutputs`: a new joining node of type `kind`, base first, held second, spliced into the chain. No undo step of its own. */
+  private joinGraph(g: GraphDoc, kind: string, def: AnyNodeDef, held: Edge['from'], base: Edge['from'], at: { x: number; y: number }, heldType: SocketType | null): { graph: GraphDoc; id: string } {
+    const added = addNode(g, this.registry, kind, at);
+    const newId = added.node.id;
+    let next = added.graph;
+    const ins = def.inputs as Record<string, { type: string; multi?: boolean }>;
+    const keys = Object.keys(ins);
+    const to = (port: string) => ({ node: newId, port });
+    const multi = keys.find((k) => ins[k].multi);
+    if (multi) {
+      next = connect(next, this.registry, base, to(multi));
+      next = connect(next, this.registry, held, to(multi));
+    } else {
+      // two separate sockets of the dragged type (Combine Terrains: Base, Add): the base goes in the first, the held output in the second
+      const [first, second] = keys.filter((k) => ins[k].type === heldType);
+      next = connect(next, this.registry, base, to(first));
+      if (second) next = connect(next, this.registry, held, to(second));
+    }
+    // like chain insertion: the Merge is spliced into the chain. Every wire leaving EITHER joined output that the Merge can feed
+    // follows the Merge (dropping a fresh node onto a wired one, or the other way round, both mean "insert it there"). Wires that
+    // would make a loop stay where they are; a consumer that had both outputs on one socket gets the Merge once.
+    // A Color's wires into colour sockets (a tint, a text colour) stay: the Stack is a picture, and those need the colour itself.
+    const leaving = (o: Edge['from']) =>
+      g.edges.filter((e) => {
+        if (e.from.node !== o.node || e.from.port !== o.port) return false;
+        if (outputType(g, this.registry, o.node, o.port) !== 'color') return true;
+        const t = (defOf(this.registry, g.nodes.find((n) => n.id === e.to.node))?.inputs as Record<string, { type: string }> | undefined)?.[e.to.port]?.type;
+        return t === 'image' || t === 'mask';
+      });
+    const res = this.takeOver(next, base, newId, [...leaving(base), ...leaving(held)], at);
+    next = res.graph;
+    if (!res.rerouted) next = { ...next, nodes: next.nodes.map((n) => (n.id === newId ? { ...n, x: at.x, y: at.y } : n)) };
+    return { graph: next, id: newId };
+  }
+
   /**
    * Two outputs joined: the one you HELD goes on top, the one you dropped ONTO is the base (bottom).
    * Images/masks make a Stack Layers node (base first wire, held second), audio makes a Mixer, SDF shapes make an SDF Combine (same order; only inside an SDF Scene),
@@ -1308,38 +1356,10 @@ export class Editor {
     const viewed = this.state.viewedNodeId;
     let viewMerge = false;
     this.editLevel((g) => {
-      const added = addNode(g, this.registry, kind, at);
-      newId = added.node.id;
-      let next = added.graph;
-      const ins = def.inputs as Record<string, { type: string; multi?: boolean }>;
-      const keys = Object.keys(ins);
-      const to = (port: string) => ({ node: newId, port });
-      const multi = keys.find((k) => ins[k].multi);
-      if (multi) {
-        next = connect(next, this.registry, base, to(multi));
-        next = connect(next, this.registry, held, to(multi));
-      } else {
-        // two separate sockets of the dragged type (Combine Terrains: Base, Add): the base goes in the first, the held output in the second
-        const [first, second] = keys.filter((k) => ins[k].type === ta);
-        next = connect(next, this.registry, base, to(first));
-        if (second) next = connect(next, this.registry, held, to(second));
-      }
+      const res = this.joinGraph(g, kind, def, held, base, at, ta);
+      newId = res.id;
       if (viewed === base.node || viewed === held.node) viewMerge = true;
-      // like chain insertion: the Merge is spliced into the chain. Every wire leaving EITHER joined output that the Merge can feed
-      // follows the Merge (dropping a fresh node onto a wired one, or the other way round, both mean "insert it there"). Wires that
-      // would make a loop stay where they are; a consumer that had both outputs on one socket gets the Merge once.
-      // A Color's wires into colour sockets (a tint, a text colour) stay: the Stack is a picture, and those need the colour itself.
-      const leaving = (o: Edge['from']) =>
-        g.edges.filter((e) => {
-          if (e.from.node !== o.node || e.from.port !== o.port) return false;
-          if (outputType(g, this.registry, o.node, o.port) !== 'color') return true;
-          const t = (defOf(this.registry, g.nodes.find((n) => n.id === e.to.node))?.inputs as Record<string, { type: string }> | undefined)?.[e.to.port]?.type;
-          return t === 'image' || t === 'mask';
-        });
-      const res = this.takeOver(next, base, newId, [...leaving(base), ...leaving(held)], at);
-      next = res.graph;
-      if (!res.rerouted) next = { ...next, nodes: next.nodes.map((n) => (n.id === newId ? { ...n, x: at.x, y: at.y } : n)) };
-      return next;
+      return res.graph;
     });
     if (!newId) return false;
     this.patch({ selection: [newId], selectedFrame: null, ...(viewMerge ? { viewedNodeId: newId } : {}) });
