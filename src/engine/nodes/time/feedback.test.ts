@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { fadingSource, movingSquareSource, stillSource } from '../../lib/video-art-testutil';
 import { sourceChain } from '../../lib/util-testsource';
 import { defineNode } from '../../define';
+import { setParam } from '../../graph';
 import { harness } from '../../testing';
 import type { ImageValue } from '../../types';
 
@@ -266,5 +267,57 @@ describe('feedback', () => {
     const self = r.timings.get(node) ?? 0;
     expect(up, 'upstream shows only its own current-frame render').toBeLessThan(80);
     expect(self, 'the pulling node carries the extra frames').toBeGreaterThan(100);
+  });
+
+  describe('Live trail', () => {
+    const dotSource = () =>
+      defineNode({
+        id: 'fb-dot',
+        title: 'fb-dot',
+        category: 'input',
+        description: 'test dot at x',
+        inputs: {},
+        outputs: { image: { type: 'image' } },
+        params: { x: { type: 'number', default: 4 } },
+        render(ctx) {
+          return {
+            image: ctx.gpu.pass({
+              size: { width: 32, height: 32, unit: 1 },
+              uniforms: { x: ctx.params.x },
+              wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { let on = abs(px.x - u.x) < 2.0 && abs(px.y - 16.0) < 2.0; return select(vec4f(0.0), vec4f(1.0), on); }',
+            }),
+          };
+        },
+      });
+
+    /** Play frames 0..5, moving the (still) source's dot each frame and optionally editing Feedback's gain; returns row 16 alpha at frame 5. */
+    async function play(live: boolean, editGain = false) {
+      const t = await harness([dotSource()]);
+      let { graph, node } = sourceChain(t, 'fb-dot', 'feedback', { live, memory: 8, decay: 0.9, zoom: 1 }, { loop: false, duration: 10, ...P });
+      const src = graph.nodes.find((n) => n.type === 'fb-dot')!.id;
+      let out: ImageValue | null = null;
+      for (let f = 0; f <= 5; f++) {
+        graph = setParam(graph, src, 'x', 4 + f * 4);
+        if (editGain) graph = setParam(graph, node, 'decay', 0.9 - f * 0.01);
+        out = (await t.evalGraph(graph, node, { quality: Q, seconds: f / 10 })) as ImageValue;
+      }
+      const px = await t.pixels(out!);
+      return Array.from({ length: 32 }, (_, x) => px.at(x, 16)[3]);
+    }
+
+    it('smears an upstream edit made while playing; with it off the picture shows only the current spot', async () => {
+      const on = await play(true);
+      const off = await play(false);
+      expect(on[24]).toBeGreaterThan(200); // current dot at x=24
+      expect(on[4]).toBeGreaterThan(8); // the first position is still there as a trail
+      expect(on[12]).toBeGreaterThan(8);
+      expect(off[4]).toBe(0);
+      expect(off[12]).toBe(0);
+    });
+
+    it('editing Feedback\'s own settings keeps the trail', async () => {
+      const on = await play(true, true);
+      expect(on[4]).toBeGreaterThan(8);
+    });
   });
 });

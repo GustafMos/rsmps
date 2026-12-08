@@ -1661,6 +1661,12 @@ export interface NodeDef<
    */
   previousKey?: string[];
   /**
+   * With `usesPrevious`: given the node's raw params, true when the chain of previous frames is identified by the STRUCTURE alone (node
+   * types, wiring, project size/fps/length/loop, canvas, quality), with no params of this node or of any node upstream and no media info.
+   * Edits then keep the history, so whatever changes live smears (Feedback's Live trail). Absent: as `previousKey`.
+   */
+  previousLoose?: (params: Record<string, unknown>) => boolean;
+  /**
    * What the result REALLY depends on, when that is less than the raw params: given the resolved params (wired values included), return
    * the values that go into the cache key instead of them. Score Text keys by the finished words, so a number that changes without
    * changing the words (a timer in whole seconds) is still a cache hit and the text is not drawn again. Must be pure and cheap.

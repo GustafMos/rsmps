@@ -1458,7 +1458,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       const pulled: GPUTexture[] = [];
       let selfBase: string | null = null;
       const selfBaseOf = () =>
-        (selfBase ??= `${this.structSig(id, scope, new Set(), false, new Map(), def.previousKey)}|u${ref.unit}|${scope.canvas.width}x${scope.canvas.height}|${scope.quality}|${scope.item}/${scope.itemCount}`);
+        (selfBase ??= `${this.structSig(id, scope, new Set(), false, new Map(), def.previousKey, false, !!def.previousLoose?.(scope.nodes.get(id)?.params ?? {}))}|u${ref.unit}|${scope.canvas.width}x${scope.canvas.height}|${scope.quality}|${scope.item}/${scope.itemCount}`);
       const ctx = {
         inputVaries: (input: string) => tvPorts.has(input),
         previous: (opts?: { wrap?: boolean; carry?: boolean; back?: number }) => {
@@ -1624,7 +1624,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   }
 
   /** Hash of a node and everything upstream of it (types, stored params, wiring): changes only when the graph is edited. */
-  private structSig(id: string, scope: Scope, seen: Set<string>, full = false, memo: Map<string, string> = new Map(), onlyParams?: string[], skipLive = false): string {
+  private structSig(id: string, scope: Scope, seen: Set<string>, full = false, memo: Map<string, string> = new Map(), onlyParams?: string[], skipLive = false, loose = false): string {
     const done = memo.get(id);
     if (done) return done;
     if (seen.has(id)) return 'cycle';
@@ -1636,7 +1636,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     }
     // sorted by socket, but the order of the wires into one socket is kept (the layers of a Stack): a reordered wire is a different structure
     const ins = (scope.inbound.get(id) ?? [])
-      .map((e) => [e.to.port, `${e.to.port}<${e.from.port}:${this.structSig(e.from.node, scope, seen, full, memo, undefined, skipLive)}`] as const)
+      .map((e) => [e.to.port, `${e.to.port}<${e.from.port}:${this.structSig(e.from.node, scope, seen, full, memo, undefined, skipLive, loose)}`] as const)
       .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
       .map((x) => x[1])
       .join(',');
@@ -1644,7 +1644,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     // Media a node reads: a replaced file under the same id (different size or length) changes the signature too.
     let media = '';
     const def = defOf(this.registry, node);
-    if (def) {
+    if (def && !loose) {
       for (const [key, pd] of Object.entries(def.params as Record<string, ParamDef>)) {
         const v = node.params[key];
         if (pd.type === 'assets' && Array.isArray(v)) {
@@ -1657,7 +1657,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     }
     // `full`: independent of the playback proxy, so a signature taken while playing equals one taken while paused.
     const c = full ? scope.fullCanvas : scope.canvas;
-    const sig = hash(`${node.type}|${stableStringify(onlyParams ? Object.fromEntries(Object.entries(node.params).filter(([k]) => onlyParams.includes(k))) : skipLive && 'liveTick' in node.params ? Object.fromEntries(Object.entries(node.params).filter(([k]) => k !== 'liveTick')) : node.params)}${media}|${node.bypass ? 1 : 0}|${ins}|${c.width}x${c.height}|${p.fps}|${p.duration}|${p.loop}|${p.lengthMode}|${p.referenceSide}`);
+    const sig = hash(`${node.type}|${loose ? '' : stableStringify(onlyParams ? Object.fromEntries(Object.entries(node.params).filter(([k]) => onlyParams.includes(k))) : skipLive && 'liveTick' in node.params ? Object.fromEntries(Object.entries(node.params).filter(([k]) => k !== 'liveTick')) : node.params)}${media}|${loose ? 'loose|' : ''}${node.bypass ? 1 : 0}|${ins}|${c.width}x${c.height}|${p.fps}|${p.duration}|${p.loop}|${p.lengthMode}|${p.referenceSide}`);
     seen.delete(id);
     memo.set(id, sig);
     return sig;

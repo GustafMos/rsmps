@@ -26,6 +26,7 @@ export default defineNode({
     does: 'Endless video feedback: every frame is laid over a zoomed, turned, shifted, recolored and softened copy of the previous result, so trails spiral into tunnels.',
     steps: [
       'Wire a picture into Image.',
+      'Turn on Live trail to smear what you do while it plays, like a video mixer.',
       'You can also wire a picture into Warp (optional).',
       'Change Memory, Gain per frame and Zoom per frame in the panel until it looks right. Gain per frame: How much of the previous result survives each frame. 1 never fades.',
       'Use the Image output: wire it into the next effect, or into Output to see the result.',
@@ -42,7 +43,15 @@ export default defineNode({
   },
   outputs: { image: { type: 'image', label: 'Image' } },
   usesPrevious: true,
+  // Live trail: the history is identified by the wiring alone, so editing any setting (here or upstream) keeps the trail.
+  previousLoose: (p) => !!p.live,
   params: {
+    live: {
+      type: 'bool',
+      default: false,
+      label: 'Live trail',
+      hint: 'Smears whatever happens while it plays: moving the picture by hand, changing settings. The trail is not rebuilt from the timeline, so a jump in time starts it fresh.',
+    },
     memory: {
       type: 'number',
       default: 24,
@@ -123,6 +132,12 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   }
 }`,
       });
+
+    // Live trail: one step from last frame's picture, whatever the input is. No fold and no still shortcut, so edits made while playing smear.
+    if (p.live) {
+      const prev = ctx.previous({ wrap: true });
+      return { image: step(src, prev && prev.width === src.width && prev.height === src.height ? prev : null) };
+    }
 
     // A still input: the fold of identical frames. No input evaluation beyond the one the kernel already did, and no clock read.
     if (!ctx.inputVaries('image')) {
