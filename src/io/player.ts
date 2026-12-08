@@ -199,6 +199,7 @@ export class PlayerImpl implements Player {
   private hasShoot = false;
   private liveTimer: ReturnType<typeof setInterval> | null = null;
   private liveFps = 0;
+  private programFps = 0;
   private curPixel = 1;
   private settledKey = '';
   private settledFrame = -1;
@@ -351,6 +352,8 @@ export class PlayerImpl implements Player {
     const total = totalFramesOf(p);
     const timeChanged = !prev || prev.graph.project.fps !== p.fps || prev.graph.project.duration !== p.duration || prev.graph.project.loop !== p.loop || !!prev.graph.project.keepGoing !== !!p.keepGoing;
     this.totalFrames = total;
+    // A new frame time is a new budget: the quality level the old one forced (120 fps needs a tiny picture) must not stay.
+    if (prev && prev.graph.project.fps !== p.fps) this.ctl.reset();
     if (this.frame >= total && !this.runsOn()) this.frame = prev?.graph.project.keepGoing ? this.frame % total : total - 1;
     if (this.playing && timeChanged) this.anchorClock();
     if (view.graph !== this.audioGraph) {
@@ -759,13 +762,13 @@ export class PlayerImpl implements Player {
   private updateProgramLive(view: View): void {
     const id = this.programNodeId(view);
     this.programLive = this.programOn && !this.programShared(view) && feedsFromLive(view.graph, id, this.liveIds);
-    if (this.programTimer && (!this.programLive || this.liveFps !== view.graph.project.fps)) {
+    if (this.programTimer && (!this.programLive || this.programFps !== view.graph.project.fps)) {
       clearInterval(this.programTimer);
       this.programTimer = null;
     }
     if (this.programLive && !this.programTimer) {
       const fps = view.graph.project.fps;
-      this.liveFps = this.liveFps || fps;
+      this.programFps = fps;
       this.programTimer = setInterval(() => {
         if (this.playing || this.disposed) return;
         this.programDirty = true;

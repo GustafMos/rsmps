@@ -41,3 +41,5 @@ On a phone or any browser, open the beta at https://gustafmos.github.io/rsmps/be
   4. Key a Shape's X, move the play head, drag the shape in the viewer: it moves and a key is added.
   5. Select a node: the small action tab sits on top of it and doesn't cover other nodes.
 - Beta 4: add a Gradient, add a few colors with "+ add color", and wire pictures into some of the color rows' dots. Each row shows the picture's name; reorder colors in the inspector and the wires follow.
+- Beta 5: wire pictures of a different shape into a Color Cycle's color rows, then try each **Picture fit** (Advanced settings): Stretch, Fill, and Fit inside (clear edges show what is under it).
+- Beta 6: play a project at 25 fps, set FPS to 120, then back to 25. It plays as smoothly and sharply as before the change.
