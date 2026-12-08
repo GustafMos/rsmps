@@ -13,7 +13,7 @@ export const spawnAnimalPoseWorker = (): WorkerLike => {
   return new Worker(new URL('./animal-pose.worker.ts', import.meta.url), { type: 'module' }) as unknown as WorkerLike;
 };
 
-export async function createWorkerAnimalPose(a: { pageBase: string; idleMs?: number }, spawn: () => WorkerLike = spawnAnimalPoseWorker): Promise<AnimalPoseCore> {
+export async function createWorkerAnimalPose(a: { pageBase: string; idleMs?: number; onDead?: () => void }, spawn: () => WorkerLike = spawnAnimalPoseWorker): Promise<AnimalPoseCore> {
   let worker: WorkerLike;
   try {
     worker = spawn();
@@ -26,7 +26,9 @@ export async function createWorkerAnimalPose(a: { pageBase: string; idleMs?: num
   let provider = 'wasm';
   const waiting = new Map<number, { ok: (v: any) => void; fail: (e: Error) => void }>(); // eslint-disable-line @typescript-eslint/no-explicit-any
   const failAll = (e: Error) => {
+    const wasDead = !!dead;
     dead = e;
+    if (ready && !wasDead) a.onDead?.();
     for (const w of waiting.values()) w.fail(e);
     waiting.clear();
   };

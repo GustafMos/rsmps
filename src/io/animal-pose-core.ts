@@ -162,23 +162,33 @@ export function createAnimalPoseCore(opts: AnimalPoseCoreOptions = {}): AnimalPo
     loading ??= (async () => {
       const det = await checked(ANIMAL_DETECTOR_MODEL.file, ANIMAL_DETECTOR_MODEL.sha256, 'finder');
       const ort = await loadOrt();
-      let session: OrtSessionLike | null = null;
-      let prov: 'webgpu' | 'wasm' = 'wasm';
-      const card = !gpuBroken && (await hasWebGpu());
-      if (!card && !gpuBroken) console.info('Animal pose: no graphics card for the skeleton model here, using the processor');
-      if (card) {
-        try {
-          session = await ort.InferenceSession.create(await checked(ANIMAL_POSE_MODEL_GPU.file, ANIMAL_POSE_MODEL_GPU.sha256, 'skeleton'), { executionProviders: ['webgpu'], graphOptimizationLevel: 'all' });
-          prov = 'webgpu';
-        } catch (e) {
-          gpuBroken = true;
-          console.info('Animal pose: the graphics card could not start the skeleton model, using the processor:', errText(e));
-        }
-      }
-      session ??= await wasmSession(ort);
-      provider = prov;
+      // The finder first: if it throws, no skeleton session exists yet to leak on every retry.
       const detector = await createDetector(det);
-      return { session, ort, detector, provider: prov, proven: prov === 'wasm' };
+      let session: OrtSessionLike | null = null;
+      try {
+        let prov: 'webgpu' | 'wasm' = 'wasm';
+        const card = !gpuBroken && (await hasWebGpu());
+        if (!card && !gpuBroken) console.info('Animal pose: no graphics card for the skeleton model here, using the processor');
+        if (card) {
+          try {
+            session = await ort.InferenceSession.create(await checked(ANIMAL_POSE_MODEL_GPU.file, ANIMAL_POSE_MODEL_GPU.sha256, 'skeleton'), { executionProviders: ['webgpu'], graphOptimizationLevel: 'all' });
+            prov = 'webgpu';
+          } catch (e) {
+            gpuBroken = true;
+            console.info('Animal pose: the graphics card could not start the skeleton model, using the processor:', errText(e));
+          }
+        }
+        session ??= await wasmSession(ort);
+        provider = prov;
+        return { session, ort, detector, provider: prov, proven: prov === 'wasm' };
+      } catch (e) {
+        try {
+          detector.close();
+        } catch {
+          /* gone */
+        }
+        throw e;
+      }
     })().catch((e) => {
       loading = null;
       throw new Error(errText(e));
@@ -232,11 +242,16 @@ export function createAnimalPoseCore(opts: AnimalPoseCoreOptions = {}): AnimalPo
       return provider;
     },
     async open() {
+      if (idle) clearTimeout(idle);
+      idle = null;
       const live = await ensure();
       touch();
       return live.provider;
     },
     detect(rgba, width, height, timeMs, key, o) {
+      // A job is starting: no release may be queued behind it by a timer that fires meanwhile.
+      if (idle) clearTimeout(idle);
+      idle = null;
       const job = chain.then(async () => {
         const live = await ensure();
         const data = new Uint8ClampedArray(rgba.buffer as ArrayBuffer, rgba.byteOffset, width * height * 4);

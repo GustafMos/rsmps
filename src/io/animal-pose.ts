@@ -32,11 +32,23 @@ export function createAnimalPoseRuntime(opts: AnimalPoseRuntimeOptions = {}): An
   let opened: Promise<AnimalPoseEngine> | null = null;
 
   const onPage = () => createAnimalPoseCore(opts);
+  let current: AnimalPoseCore | null = null;
+  let wp: AnimalPoseCore | null = null;
+  /** The worker died after it was ready: forget the engine so the next open() builds a new worker (or the page fallback). */
+  const reset = (isCurrent: () => boolean) => {
+    if (!isCurrent()) return;
+    const c = core;
+    core = null;
+    opened = null;
+    current = null;
+    void c?.then((x) => x.dispose()).catch(() => undefined);
+  };
   const make = async (): Promise<AnimalPoseCore> => {
     if (where === 'page') return onPage();
     const pageBase = opts.pageBase ?? (typeof document !== 'undefined' ? document.baseURI : typeof self !== 'undefined' ? self.location.href : 'http://localhost/');
     try {
-      const w = await createWorkerAnimalPose({ pageBase, idleMs: opts.idleMs }, opts.spawn);
+      const w = await createWorkerAnimalPose({ pageBase, idleMs: opts.idleMs, onDead: () => reset(() => current === wp) }, opts.spawn);
+      wp = w;
       try {
         await w.open();
         return w;
@@ -69,6 +81,7 @@ export function createAnimalPoseRuntime(opts: AnimalPoseRuntimeOptions = {}): An
       opened ??= (async () => {
         core ??= make();
         const c = await core;
+        current = c;
         await c.open();
         return engineFor(c);
       })().catch((e) => {

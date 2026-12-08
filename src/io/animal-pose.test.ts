@@ -223,4 +223,44 @@ describe('animal pose runtime', () => {
     expect(await eng.detect(frame(), 100, 80, 0, 'k', opts)).toHaveLength(1);
     expect(l2.runs).toBe(1);
   });
+
+  it('rebuilds after the worker dies once ready: the next open() makes a new worker', async () => {
+    const workers: WorkerLike[] = [];
+    const spawn = (): WorkerLike => {
+      const w: WorkerLike = {
+        onmessage: null,
+        onerror: null,
+        terminate: () => undefined,
+        postMessage(msg: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
+          setTimeout(() => {
+            const result = msg.op === 'open' ? { provider: 'wasm' } : undefined;
+            if (msg.op !== 'dispose') w.onmessage?.({ data: { id: msg.id, ok: true, result } });
+          }, 1);
+        },
+      };
+      workers.push(w);
+      return w;
+    };
+    const { rt } = rig({}, { where: 'worker', spawn });
+    await rt.open();
+    expect(workers).toHaveLength(1);
+    workers[0].onerror?.({ message: 'boom' } as never);
+    await rt.open();
+    expect(workers).toHaveLength(2);
+  });
+
+  it('does not keep a skeleton session when the finder cannot be made', async () => {
+    let created = 0;
+    let released = 0;
+    const fakeOrt = { env: { wasm: {} }, Tensor: class {}, InferenceSession: { create: async () => { created++; return { inputNames: [], outputNames: [], run: async () => ({}), release: async () => { released++; } }; } } };
+    const rt = createAnimalPoseRuntime({
+      loadOrt: async () => fakeOrt as never,
+      loadModel: async (f: string) => new Uint8Array(readFileSync(new URL(`../../public/models/${f}`, import.meta.url))),
+      createDetector: async () => { throw new Error('no finder'); },
+      hasWebGpu: async () => false,
+    });
+    await expect(rt.open()).rejects.toThrow(/no finder/);
+    await expect(rt.open()).rejects.toThrow(/no finder/);
+    expect(created - released).toBe(0);
+  });
 });
