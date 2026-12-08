@@ -64,7 +64,7 @@ export default defineNode({
     monitor: { advanced: true, type: 'bool', default: true, label: 'Hear it', group: 'Sound', hint: 'On: the Sound output is audible. Off: it is silent. When the sound of the whole computer is shared, it also contains what RSMPS itself plays, so it echoes: share one tab\'s sound instead, or turn this off.' },
     gate: { type: 'bool', default: false, label: 'Noise gate', visibleIf: () => false },
     gateThreshold: { type: 'number', default: -50, min: -90, max: -10, step: 0.5, unit: 'db', label: 'Gate level', visibleIf: () => false },
-    soundShared: { type: 'bool', default: false, label: 'The capture has sound', visibleIf: () => false },
+    soundShared: { type: 'bool', default: false, label: 'Has sound', visibleIf: () => false },
     captureId: { type: 'string', default: '', label: 'Capture', visibleIf: () => false },
     sourceName: { type: 'string', default: '', label: 'What is captured', visibleIf: () => false },
     liveTick: { type: 'string', default: '', label: 'Live tick', visibleIf: () => false },
