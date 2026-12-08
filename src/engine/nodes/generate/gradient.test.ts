@@ -183,3 +183,34 @@ it('the summary counts picture stops and names the limit when the list is longer
   const long = Array.from({ length: STOP_PICTURE_MAX + 1 }, () => [0, 0, 0]);
   expect(stopSummaryNote(long, new Set())).toContain(`first ${STOP_PICTURE_MAX}`);
 });
+
+it('picture fit: stretch bends, fill crops, fit inside leaves see-through borders (not the stop color)', async () => {
+  const t = await H();
+  // a wide 64x16 picture in a 64x64 frame: red left half, blue right half
+  const wide = t.fromFn(64, 16, (x) => (x < 32 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+  const colors = [[0, 1, 0], [0, 1, 0]]; // plain stops are green: green must never show where the picture is
+  const run = async (pictureFit?: string) => t.pixels((await t.run('gradient', { kind: 'linear', angle: 0, colors, ...(pictureFit ? { pictureFit } : {}) }, { stop1: wide, stop2: wide }, { project: proj, quality: 'final' })).image as never);
+  const stretch = await run();
+  expect(stretch.at(10, 2)[3]).toBe(255);
+  expect(stretch.at(10, 2)[0]).toBeGreaterThan(235);
+  expect(stretch.at(10, 60)[0]).toBeGreaterThan(235);
+  const fill = await run('fill');
+  expect(fill.at(10, 2)[0]).toBeGreaterThan(235);
+  expect(fill.at(10, 60)[3]).toBe(255);
+  expect(fill.at(10, 32)[1]).toBeLessThan(20);
+  const fit = await run('fit');
+  expect(fit.at(10, 32)[0]).toBeGreaterThan(235); // the picture sits in the middle band (y 24..40), still the picture
+  expect(fit.at(54, 32)[2]).toBeGreaterThan(235);
+  expect(fit.at(10, 2)[3]).toBe(0); // above the picture: transparent, not green
+  expect(fit.at(10, 60)[3]).toBe(0);
+});
+
+it('picture stops of other shapes show the picture, never the stop color, in final (export) quality', async () => {
+  const t = await H();
+  const pics = [t.solid(64, 32, [255, 0, 0, 255]), t.solid(32, 64, [0, 255, 0, 255]), t.solid(10, 90, [0, 0, 255, 255])];
+  const out = await t.run('gradient', { kind: 'linear', angle: 0, colors: [[0, 0, 0], [0, 0, 0], [0, 0, 0]] }, { stop1: pics[0], stop2: pics[1], stop3: pics[2] }, { project: { width: 80, height: 48 }, quality: 'final' });
+  const px = await t.pixels(out.image as never);
+  expect(px.at(1, 20)[0]).toBeGreaterThan(235);
+  expect(px.at(40, 20)[1]).toBeGreaterThan(235);
+  expect(px.at(px.width - 2, 20)[2]).toBeGreaterThan(235);
+});

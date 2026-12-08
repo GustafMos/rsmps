@@ -2,6 +2,11 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.80.0-beta.5] - 2026-12-08
+
+### Added
+- **Picture fit for pictures in colors.** Gradient and Color Cycle get a **Picture fit** choice (under Advanced settings) for pictures wired into their colors: **Stretch** (as before), **Fill** (keeps its shape, crops the rest) or **Fit inside**, which keeps the picture's shape and leaves the uncovered area clear, so the original shows through instead of the plain color.
+
 ## [0.80.0-beta.4] - 2026-12-08
 
 ### Changed

@@ -83,3 +83,16 @@ it('picture stops need no flag: a wire on a color row is enough', async () => {
   expect(px.at(4, 4)[0]).toBeGreaterThan(240); // first band is the wired picture
   expect(px.at(4, 4)[1]).toBeLessThan(15);
 });
+
+it('picture fit: Fit inside leaves the original showing where a picture of another shape does not reach', async () => {
+  const t = await harness();
+  const src = t.solid(8, 8, [0, 0, 0, 255]);
+  const wide = t.solid(8, 2, [255, 0, 0, 255]);
+  const run = async (pictureFit: string) => t.pixels((await t.run('color-cycle', { look: 'custom', palette: [[0, 0, 1], [0, 0, 1]], bands: 1, speed: 0, hard: true, pictureFit }, { image: src, stop1: wide, stop2: wide })).image as never);
+  const stretch = await run('stretch');
+  expect(stretch.at(4, 0)[0]).toBeGreaterThan(240);
+  const fit = await run('fit');
+  expect(fit.at(4, 4)[0]).toBeGreaterThan(240);
+  expect(fit.at(4, 0)[0]).toBeLessThan(15);
+  expect(fit.at(4, 0)[2]).toBeLessThan(15); // not the blue stop color either
+});

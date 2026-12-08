@@ -7,7 +7,7 @@
  * A stop's 4th number is its opacity (missing = full, so old files load unchanged).
  *
  * To opt in a node: declare `...stopPictureInputs('<list param>')` among its inputs, give the list param `stopSockets: STOP_SOCKETS`, and render with
- * `stopPlan(colors, ctx.in, ctx.gpu, size)` (add `plan.wgsl` and `plan.textures` to the pass, call `plan.release()` after it).
+ * `stopPlan(colors, ctx.in, ctx.gpu, size, params.pictureFit)` (give the node `pictureFit: { ...PICTURE_FIT_PARAM }`, add `plan.wgsl` and `plan.textures` to the pass, call `plan.release()` after it).
  *
  * `stopPlan` resamples every wired picture into one layer of a texture array at the output size, so ANY number of picture stops costs one
  * binding (limit: STOP_PICTURE_MAX). In the WGSL, `stopAt(i, uv)` is the straight sRGBA of stop i at `uv`, `stopBlend(a, b, f, px)` blends two of
@@ -78,6 +78,23 @@ export const BLEND_THROUGH_PARAM = {
   hint: 'How one stop turns into the next. Mix = a plain crossfade. Hue = the color travels around the color wheel. Lightness / Saturation = that one smoothly, the rest switches over in the middle. Grainy dissolve = scattered dots switch over, the same dots every frame.',
 };
 
+export const PICTURE_FIT_MODES = ['stretch', 'fit', 'fill'] as const;
+export type PictureFit = (typeof PICTURE_FIT_MODES)[number];
+
+/** The "Picture fit" setting, the same on every node that has color stops: what a picture of another shape does inside the frame. */
+export const PICTURE_FIT_PARAM = {
+  type: 'enum' as const,
+  default: 'stretch',
+  label: 'Picture fit',
+  advanced: true,
+  options: [
+    { value: 'stretch', label: 'Stretch' },
+    { value: 'fill', label: 'Fill, crop the rest' },
+    { value: 'fit', label: 'Fit inside, clear edges' },
+  ],
+  hint: 'What a picture stop does when its shape differs from the frame. Stretch = bent to match. Fill = keeps its shape, covers the frame, the overflow is cut off. Fit inside = keeps its shape and shows all of it; the strips it does not reach are see-through (not the stop color).',
+};
+
 export interface StopPlan {
   textures: Record<string, { texture: GPUTexture }>;
   /** `stopAt` and `stopBlend` (needs the palette texture `pal`, `u.palN` and `u.blendMode`). */
@@ -88,7 +105,7 @@ export interface StopPlan {
   release(): void;
 }
 
-export function stopPlan(colors: Stops, inputs: Record<string, unknown>, gpu: NodeGpu, size: { width: number; height: number }): StopPlan {
+export function stopPlan(colors: Stops, inputs: Record<string, unknown>, gpu: NodeGpu, size: { width: number; height: number }, fit: string = 'stretch'): StopPlan {
   const wired: number[] = [];
   const pics: ImageValue[] = [];
   let pick = '';
@@ -100,7 +117,7 @@ export function stopPlan(colors: Stops, inputs: Record<string, unknown>, gpu: No
     pick += `  if (i == ${i}) { c = unpremul(textureSampleLevel(stopArr, smp, uv, ${pics.length}, 0.0)); }\n`;
     pics.push(pic);
   });
-  const arr = pics.length ? gpu.stack(pics, size.width, size.height) : null;
+  const arr = pics.length ? gpu.stack(pics, size.width, size.height, (PICTURE_FIT_MODES as readonly string[]).includes(fit) ? (fit as PictureFit) : 'stretch') : null;
   const textures: StopPlan['textures'] = arr ? { stopArr: { texture: arr } } : {};
   const wgsl = /* wgsl */ `
 fn stopAt(i: i32, uv: vec2f) -> vec4f {

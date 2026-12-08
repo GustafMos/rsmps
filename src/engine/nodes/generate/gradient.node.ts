@@ -1,6 +1,6 @@
 import { defineNode } from '../../define';
 import { genPaletteTexture } from '../../lib/gen-common';
-import { BLEND_THROUGH_MODES, BLEND_THROUGH_PARAM, STOP_PICTURE_MAX, STOP_SOCKETS, stopPictureInputs, stopPlan, stopSummaryNote } from '../../lib/stop-pictures';
+import { BLEND_THROUGH_MODES, BLEND_THROUGH_PARAM, PICTURE_FIT_PARAM, STOP_PICTURE_MAX, STOP_SOCKETS, stopPictureInputs, stopPlan, stopSummaryNote } from '../../lib/stop-pictures';
 
 const KINDS = { linear: 0, radial: 1, angular: 2, diamond: 3 } as const;
 const REPEATS = { clamp: 0, repeat: 1, mirror: 2 } as const;
@@ -18,7 +18,7 @@ export default defineNode({
     steps: [
       'Pick the Type. Each color stop is a row on the node: tap its swatch to change the color and opacity, or tap + add color for another stop.',
       'To use a picture (or a color from another node) for a stop, drag a wire onto the dot at the left of that stop\'s row. The row then shows where it comes from; tap its x in the Inspector to go back to the plain color.',
-      `Blend through changes how one stop turns into the next. Up to ${STOP_PICTURE_MAX} stops can be pictures.`,
+      `Blend through changes how one stop turns into the next. Up to ${STOP_PICTURE_MAX} stops can be pictures. Under Advanced, Picture fit says what a picture of another shape does: stretch, fill the frame, or fit inside with see-through borders.`,
       'A stop with less than full opacity makes the gradient see-through there; a gradient from a color to a clear color works as a mask.',
     ],
     seeAlso: ['color-cycle', 'gradient-map', 'gradient-mask'],
@@ -48,6 +48,7 @@ export default defineNode({
       ],
     },
     blend: { ...BLEND_THROUGH_PARAM },
+    pictureFit: { ...PICTURE_FIT_PARAM },
     angle: { type: 'number', default: 90, min: -360, max: 360, step: 1, unit: 'deg', label: 'Angle', hint: '0 = left to right, 90 = top to bottom.' },
     center: { type: 'vec2', default: [0.5, 0.5], unit: 'norm', min: -1, max: 2, step: 0.01, label: 'Center' },
     scale: { type: 'number', default: 1, min: 0.05, max: 8, step: 0.01, unit: 'norm', label: 'Scale', hint: '1 = the gradient spans the whole frame.' },
@@ -94,7 +95,7 @@ export default defineNode({
     const animated = p.animate !== 'none' && p.cycles !== 0;
     const phase = animated ? ctx.time.phase : 0;
     const pal = genPaletteTexture(ctx.gpu, p.colors);
-    const plan = stopPlan(p.colors, ctx.in, ctx.gpu, size);
+    const plan = stopPlan(p.colors, ctx.in, ctx.gpu, size, p.pictureFit);
     const image = ctx.gpu.pass({
       label: 'gradient',
       size,
