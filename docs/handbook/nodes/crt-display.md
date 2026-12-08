@@ -8,7 +8,7 @@ A physically motivated cathode-ray-tube emulation in linear light, built for pix
 
 1. Wire a picture into Image.
 2. You can also wire a mask into Mask (optional).
-3. Change Look, Scan lines and Phosphor mask in the panel until it looks right.
+3. Change Look and Scan lines in the panel until it looks right.
 4. Use the Image output: wire it into the next effect, or into Output to see the result.
 
 ## Needs to be wired

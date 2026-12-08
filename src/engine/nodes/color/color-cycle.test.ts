@@ -73,3 +73,13 @@ it('a stop with half opacity lets half of the original show through', async () =
   const px = await t.pixels((await t.run('color-cycle', { look: 'custom', palette: [[1, 1, 1, 0.5], [1, 1, 1, 0.5]], bands: 1, speed: 0 }, { image: src })).image as never);
   expect(Math.abs(px.at(1, 1)[0] - 128)).toBeLessThan(6);
 });
+
+it('picture stops need no flag: a wire on a color row is enough', async () => {
+  const t = await harness();
+  const src = t.solid(8, 8, [0, 0, 0, 255]);
+  const red = t.solid(8, 8, [255, 0, 0, 255]);
+  const params = { look: 'custom', palette: [[0, 0, 0], [0, 1, 0]], bands: 1, speed: 0, hard: true, shift: 0 };
+  const px = await t.pixels((await t.run('color-cycle', params, { image: src, stop1: red })).image as never);
+  expect(px.at(4, 4)[0]).toBeGreaterThan(240); // first band is the wired picture
+  expect(px.at(4, 4)[1]).toBeLessThan(15);
+});

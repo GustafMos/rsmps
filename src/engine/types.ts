@@ -701,6 +701,11 @@ export interface InputDef {
   freezeLive?: boolean | ((params: Record<string, unknown>) => boolean);
   /** Show the socket only while this returns true (or while a wire is on it). Presentation only: hidden sockets still work. */
   visibleIf?: (params: Record<string, unknown>) => boolean;
+  /**
+   * This socket is the dot on a row of the named palette param (`stopSockets`), not a row of its own: the node face draws it on that stop's row.
+   * See src/engine/lib/stop-pictures.ts.
+   */
+  stopOf?: string;
 }
 
 export interface OutputDef {
@@ -824,8 +829,11 @@ export interface Vec2Param extends ParamBase {
 export interface PaletteParam extends ParamBase {
   type: 'palette';
   default: [number, number, number][];
-  /** The editor shows a small "+" on each of the first N stops that adds a picture socket for that stop (Gradient, Color Cycle). The node declares the sockets (`stop1..stopN`). */
-  stopPictures?: number;
+  /**
+   * Each stop is a row with its own input dot on the node face (and a picture / color wired into it replaces that stop). The node declares the sockets
+   * (`<prefix>1` .. `<prefix><max>`, each with `stopOf` set to this param): see `stopPictureInputs` and `STOP_SOCKETS` in lib/stop-pictures.ts.
+   */
+  stopSockets?: { prefix: string; max: number };
 }
 /** Asset ids chosen by the user (files, folders, recordings). Resolved through `ctx.host`. */
 export interface AssetsParam extends ParamBase {
@@ -1036,7 +1044,13 @@ export interface NodeGpu {
   scratch(size: number, usage: number, label?: string, opts?: { clear?: boolean }): GPUBuffer;
   releaseScratch(buffer: GPUBuffer): void;
   /** Pooled, tracked texture for attachments (multisampled colour, depth). Give it back with `releaseScratchTexture`. */
-  scratchTexture(desc: { width: number; height: number; format: GPUTextureFormat; usage: number; sampleCount?: number; label?: string }): GPUTexture;
+  scratchTexture(desc: { width: number; height: number; format: GPUTextureFormat; usage: number; sampleCount?: number; layers?: number; label?: string }): GPUTexture;
+  /**
+   * Resample any number of pictures into the layers of one texture array of `width` x `height` (layer k = images[k]); pass it in `textures` and the
+   * pass declares it as `texture_2d_array<f32>`: `textureSampleLevel(name, smp, uv, layer, 0.0)`. One binding however many pictures. Give it back with
+   * `releaseScratchTexture` right after the pass that reads it.
+   */
+  stack(images: readonly { texture: GPUTexture }[], width: number, height: number): GPUTexture;
   releaseScratchTexture(texture: GPUTexture): void;
   /** Cached default view of a texture (never call `texture.createView()` per frame). */
   view(texture: GPUTexture): GPUTextureView;

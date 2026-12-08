@@ -16,6 +16,10 @@ export const ROW_H = 26;
 export const PAD_Y = 6;
 export const SUMMARY_H = 22;
 export const MAX_PARAM_ROWS = 6;
+/** A color list with a dot on every stop (`stopSockets`): a caption, one row per stop and a last "+ add color" row. At least 36 tall so a thumb hits a row and its dot. */
+export const STOP_ROW_H = 36;
+export const STOPS_HEAD_H = 22;
+export const stopsHeight = (count: number): number => STOPS_HEAD_H + (count + 1) * STOP_ROW_H;
 
 export interface IoRow {
   kind: 'io';
@@ -31,6 +35,8 @@ export interface ParamRow {
   socket: SocketType | null;
   /** The wired bundle socket that drives this param (a vector wire on its X / Y / Z group), when there is one. */
   via?: string;
+  /** A color list drawn as one row per stop, each with its own dot (`stopSockets`): how many stops, and the socket prefix. */
+  stops?: { count: number; prefix: string };
 }
 /** A bundled param socket: one `vector` input for an X / Y / Z group of params. Only on the node while wired or with all rows shown. */
 export interface BundleRow {
@@ -155,7 +161,8 @@ export function layoutNode(node: NodeInstance, def: AnyNodeDef | undefined, miss
       } catch { /* a broken label must not break the node */ }
       return view.labels?.[`${dir}:${port}`] ?? own ?? d.label ?? port;
     };
-    for (const [port, d] of Object.entries(def.inputs as InputSchema)) if (shown('in', port, d)) inputs.push({ port, label: labelOf('in', port, d), type: d.type, multi: !!d.multi, required: !!d.required, hint: (d as { hint?: string }).hint, topFirst: d.order === 'top-first', firstNote: d.firstNote, addLabel: d.addLabel });
+    // a stop's picture socket is the dot on its stop row, not a row of its own
+    for (const [port, d] of Object.entries(def.inputs as InputSchema)) if (!d.stopOf && shown('in', port, d)) inputs.push({ port, label: labelOf('in', port, d), type: d.type, multi: !!d.multi, required: !!d.required, hint: (d as { hint?: string }).hint, topFirst: d.order === 'top-first', firstNote: d.firstNote, addLabel: d.addLabel });
     for (const [port, d] of Object.entries(def.outputs as OutputSchema)) if (shown('out', port, d)) outputs.push({ port, label: labelOf('out', port, d), type: d.type });
   } else if (missing) {
     for (const port of missing.inputs) inputs.push({ port, label: port, type: 'image' });
@@ -205,11 +212,17 @@ export function layoutNode(node: NodeInstance, def: AnyNodeDef | undefined, miss
 
   if (def) {
     const wiredSet = new Set(view.wired);
+    // a color list with a wire on one of its stop rows always shows on the node
+    const stopWired = new Set<string>();
+    for (const k of view.wiredIo ?? []) {
+      const of = k.startsWith('in:') ? (def.inputs as InputSchema)[k.slice(3)]?.stopOf : undefined;
+      if (of) stopWired.add(of);
+    }
     // an advanced setting has no row on the node while the Advanced settings box is unticked, unless it is wired or pinned
     const pinnedExplicit = new Set(view.pinned ?? def.defaultPins ?? []);
     const params = visibleParams(def, node.params, new Set(Object.keys(counts).filter((k) => counts[k] > 0))).filter(([k, p]) => !(kindRow && k === 'kind') && (node.showAdvanced || !isAdvancedParam(p) || wiredSet.has(k) || pinnedExplicit.has(k)));
     const pinnedSet = new Set(view.pinned ?? basicPins(def, node.params, node.showAdvanced));
-    const shown = params.filter(([k]) => view.expanded || pinnedSet.has(k) || wiredSet.has(k));
+    const shown = params.filter(([k]) => view.expanded || pinnedSet.has(k) || wiredSet.has(k) || stopWired.has(k));
     const hidden = params.filter(([k]) => !shown.some(([s]) => s === k));
     // Bundle sockets (one vector wire for an X / Y / Z group) take a row of their own right above their members, but only
     // while they are wired or every row is shown: an unused bundle costs the node nothing.
@@ -238,6 +251,16 @@ export function layoutNode(node: NodeInstance, def: AnyNodeDef | undefined, miss
       if (!shown.some(([s]) => s === key)) continue;
       const socket = paramSocketType(def, key);
       const via = wiredSet.has(key) ? undefined : [...bundles, ...(motionB ? [motionB] : [])].find((b) => wiredSet.has(b.port) && b.members.includes(key))?.port;
+      const ss = p.type === 'palette' && p.stopSockets && !wiredSet.has(key) ? p.stopSockets : null;
+      if (ss) {
+        const list = node.params[key] ?? p.default;
+        const count = Array.isArray(list) ? list.length : 0;
+        rows.push({ kind: 'param', y, key, def: p, socket, stops: { count, prefix: ss.prefix } });
+        if (socket) sockets[`in:${key}`] = { x: 0, y: y + STOPS_HEAD_H / 2 };
+        for (let k = 0; k < Math.min(count, ss.max); k++) sockets[`in:${ss.prefix}${k + 1}`] = { x: 0, y: y + STOPS_HEAD_H + k * STOP_ROW_H + STOP_ROW_H / 2 };
+        y += stopsHeight(count);
+        continue;
+      }
       rows.push({ kind: 'param', y, key, def: p, socket, ...(via ? { via } : {}) });
       if (socket) sockets[`in:${key}`] = { x: 0, y: y + ROW_H / 2 };
       y += ROW_H;
@@ -247,7 +270,7 @@ export function layoutNode(node: NodeInstance, def: AnyNodeDef | undefined, miss
     // hidden params that can be wired get a socket at the expander row (wired ones are never hidden)
     for (const [key] of hidden) if (paramSocketType(def, key)) sockets[`in:${key}`] = { x: 0, y: y + ROW_H / 2 };
     for (const b of [...bundles, ...(motionB ? [motionB] : [])]) if (!sockets[`in:${b.port}`]) sockets[`in:${b.port}`] = { x: 0, y: y + ROW_H / 2 };
-    const extras = params.filter(([k]) => !pinnedSet.has(k) && !wiredSet.has(k)).length;
+    const extras = params.filter(([k]) => !pinnedSet.has(k) && !wiredSet.has(k) && !stopWired.has(k)).length;
     if (hidden.length > 0 || (view.expanded && extras > 0)) {
       rows.push({ kind: 'more', y, count: view.expanded ? extras : hidden.length, expanded: view.expanded });
       y += ROW_H;

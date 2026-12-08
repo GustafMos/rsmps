@@ -1,32 +1,63 @@
 /**
- * Picture stops for color lists (Gradient, Color Cycle).
+ * Picture stops for color lists (Gradient, Color Cycle, and any node that opts in later).
  *
- * A stop in a color list is a color, or a picture. The "+" on a stop (inspector) sets the stop's 5th number to 1, which makes the node show a
- * picture socket for it (`stop1` .. `stop4`, the socket number is the stop's place in the list). The stop is a picture while that socket has a
- * wire; unwired it falls back to its own color. A stop's 4th number is its opacity (missing = full, so old files load unchanged).
+ * Every stop of the list can take a wire: a picture (or a color) wired into stop N makes that stop use it, otherwise the stop is its own color.
+ * The wire ends on the stop's own row on the node (the socket is named `stop<N>`, N = the stop's place in the list, 1-based). There is no switch to
+ * flip first. Old files carry a picture flag (a 5th number on the stop) that is simply ignored now: the wire is what counts.
+ * A stop's 4th number is its opacity (missing = full, so old files load unchanged).
  *
- * `stopPlan` turns the stops + wired pictures into the textures and WGSL one pass needs: `stopAt(i, uv)` is the straight sRGBA of stop i at `uv`,
- * `stopBlend(a, b, f, px)` blends two of them through the chosen "Blend through" mode.
+ * To opt in a node: declare `...stopPictureInputs('<list param>')` among its inputs, give the list param `stopSockets: STOP_SOCKETS`, and render with
+ * `stopPlan(colors, ctx.in, ctx.gpu, size)` (add `plan.wgsl` and `plan.textures` to the pass, call `plan.release()` after it).
+ *
+ * `stopPlan` resamples every wired picture into one layer of a texture array at the output size, so ANY number of picture stops costs one
+ * binding (limit: STOP_PICTURE_MAX). In the WGSL, `stopAt(i, uv)` is the straight sRGBA of stop i at `uv`, `stopBlend(a, b, f, px)` blends two of
+ * them through the chosen "Blend through" mode.
  */
-import type { InputDef, ImageValue } from '../types';
+import type { Edge, InputDef, ImageValue, NodeGpu } from '../types';
 
-export const STOP_PICTURE_MAX = 4;
+/** How many stops of one list can be pictures. One picture costs one layer of a texture array (output size, 4 bytes a pixel). */
+export const STOP_PICTURE_MAX = 32;
+
+/** The `stopSockets` setting of a palette param: one input dot per stop row, named `<prefix><N>`. */
+export const STOP_SOCKETS = { prefix: 'stop', max: STOP_PICTURE_MAX } as const;
 
 type Stops = readonly (readonly number[])[] | null | undefined;
 
-/** Does this stop ask for a picture socket? */
-export const isPictureStop = (stop: readonly number[] | undefined): boolean => !!stop && stop[4] === 1;
+/** Port name of stop `i` (0-based): `stop1` is the first stop. */
+export const stopPort = (i: number, prefix: string = STOP_SOCKETS.prefix): string => `${prefix}${i + 1}`;
 
-/** The `stop1`..`stop4` picture inputs: shown only while their stop is a picture stop (or wired). */
-export function stopPictureInputs(listParam: string, extraVisible?: (p: Record<string, unknown>) => boolean): Record<string, InputDef> {
-  const out: Record<string, InputDef> = {};
-  for (let i = 0; i < STOP_PICTURE_MAX; i++) {
-    out[`stop${i + 1}`] = {
-      type: 'image',
-      label: `Stop ${i + 1} picture`,
-      visibleIf: (p) => (!extraVisible || extraVisible(p)) && isPictureStop((p[listParam] as number[][] | undefined)?.[i]),
-    };
+/** The stop index (0-based) of a port such as `stop3`, or -1. */
+export function stopIndexOfPort(port: string, prefix: string = STOP_SOCKETS.prefix): number {
+  if (!port.startsWith(prefix)) return -1;
+  const rest = port.slice(prefix.length);
+  return /^[1-9]\d*$/.test(rest) ? Number(rest) - 1 : -1;
+}
+
+/**
+ * Move the wires of a color list with its stops. `map[newIndex]` = the stop's old index (null = a new stop with no wire). A stop that is gone loses its
+ * wire; a wire on a stop that moved goes with it. Only wires into `<prefix><N>` of `nodeId` change; the others come back as they were.
+ */
+export function remapStopEdges(edges: readonly Edge[], nodeId: string, map: readonly (number | null)[], prefix: string = STOP_SOCKETS.prefix): Edge[] {
+  const to = new Map<number, number>();
+  map.forEach((old, i) => { if (old !== null && !to.has(old)) to.set(old, i); });
+  const out: Edge[] = [];
+  for (const e of edges) {
+    const k = e.to.node === nodeId ? stopIndexOfPort(e.to.port, prefix) : -1;
+    if (k < 0) { out.push(e); continue; }
+    const now = to.get(k);
+    if (now === undefined) continue;
+    out.push(now === k ? e : { ...e, to: { ...e.to, port: stopPort(now, prefix) } });
   }
+  return out;
+}
+
+/**
+ * The picture inputs `stop1` .. `stop32` of a list param. They have no row of their own on the node: each one is the dot on its stop's row.
+ * (`visibleIf` is permanently false so listings that hide unused sockets never offer them; wired ones are still honored.)
+ */
+export function stopPictureInputs(listParam: string): Record<string, InputDef> {
+  const out: Record<string, InputDef> = {};
+  for (let i = 0; i < STOP_PICTURE_MAX; i++) out[stopPort(i)] = { type: 'image', label: `Color ${i + 1}`, stopOf: listParam, visibleIf: () => false };
   return out;
 }
 
@@ -48,33 +79,29 @@ export const BLEND_THROUGH_PARAM = {
 };
 
 export interface StopPlan {
-  textures: Record<string, ImageValue | null>;
+  textures: Record<string, { texture: GPUTexture }>;
   /** `stopAt` and `stopBlend` (needs the palette texture `pal`, `u.palN` and `u.blendMode`). */
   wgsl: string;
-  /** Stops (1-based) that are pictures right now. */
+  /** Stops (1-based) that are pictures right now (they have a wire). */
   wired: number[];
-  /** Stops (1-based) that asked for a picture but have no wire yet. */
-  waiting: number[];
-  /** Stops past the limit that asked for a picture (they stay plain colors). */
-  over: number[];
+  /** Hand the picture array back. Call it right after the pass that used `textures` (queued work that reads it is safe). */
+  release(): void;
 }
 
-export function stopPlan(colors: Stops, inputs: Record<string, unknown>): StopPlan {
-  const textures: Record<string, ImageValue | null> = {};
+export function stopPlan(colors: Stops, inputs: Record<string, unknown>, gpu: NodeGpu, size: { width: number; height: number }): StopPlan {
   const wired: number[] = [];
-  const waiting: number[] = [];
-  const over: number[] = [];
+  const pics: ImageValue[] = [];
   let pick = '';
-  (colors ?? []).forEach((c, i) => {
-    if (!isPictureStop(c)) return;
-    if (i >= STOP_PICTURE_MAX) { over.push(i + 1); return; }
-    const pic = inputs[`stop${i + 1}`] as ImageValue | null | undefined;
-    if (pic) {
-      wired.push(i + 1);
-      textures[`stopPic${i + 1}`] = pic;
-      pick += `  if (i == ${i}) { c = unpremul(textureSampleLevel(stopPic${i + 1}, smp, uv, 0.0)); }\n`;
-    } else waiting.push(i + 1);
+  (colors ?? []).forEach((_, i) => {
+    if (i >= STOP_PICTURE_MAX) return;
+    const pic = inputs[stopPort(i)] as ImageValue | null | undefined;
+    if (!pic) return;
+    wired.push(i + 1);
+    pick += `  if (i == ${i}) { c = unpremul(textureSampleLevel(stopArr, smp, uv, ${pics.length}, 0.0)); }\n`;
+    pics.push(pic);
   });
+  const arr = pics.length ? gpu.stack(pics, size.width, size.height) : null;
+  const textures: StopPlan['textures'] = arr ? { stopArr: { texture: arr } } : {};
   const wgsl = /* wgsl */ `
 fn stopAt(i: i32, uv: vec2f) -> vec4f {
   let n = i32(u.palN);
@@ -124,24 +151,19 @@ fn stopBlend(a: vec4f, b: vec4f, f: f32, px: vec2f) -> vec4f {
   return vec4f(st_rgb(vec3f(h, s, l)), mix(a.a, b.a, f));
 }
 `;
-  return { textures, wgsl, wired, waiting, over };
+  return { textures, wgsl, wired, release: () => { if (arr) gpu.releaseScratchTexture(arr); } };
 }
 
-/** Plain words for the node's summary when pictures are asked for but not (all) there. */
-export function stopNote(plan: Pick<StopPlan, 'wired' | 'waiting' | 'over'>): string {
-  if (plan.over.length) return `only the first ${STOP_PICTURE_MAX} stops can be pictures`;
-  if (plan.waiting.length) return `wire a picture into Stop ${plan.waiting[0]}`;
-  return '';
-}
-
-/** For a node summary: what is missing, from the stops and the set of wired inputs (`wired` is the second argument of `summary`). */
+/**
+ * For a node summary: how many stops are pictures, and the limit when the list is longer than it. `wired` is the second argument of `summary`
+ * (the set of wired input ports). Empty when nothing needs saying.
+ */
 export function stopSummaryNote(colors: Stops, wired?: ReadonlySet<string>): string {
-  const waiting: number[] = [];
-  const over: number[] = [];
-  (colors ?? []).forEach((c, i) => {
-    if (!isPictureStop(c)) return;
-    if (i >= STOP_PICTURE_MAX) over.push(i + 1);
-    else if (wired && !wired.has(`stop${i + 1}`)) waiting.push(i + 1);
-  });
-  return stopNote({ wired: [], waiting, over });
+  const n = (colors ?? []).length;
+  let pics = 0;
+  for (let i = 0; i < Math.min(n, STOP_PICTURE_MAX); i++) if (wired?.has(stopPort(i))) pics++;
+  const parts: string[] = [];
+  if (pics) parts.push(`${pics} picture${pics === 1 ? '' : 's'}`);
+  if (n > STOP_PICTURE_MAX) parts.push(`only the first ${STOP_PICTURE_MAX} stops can take a picture`);
+  return parts.join(' · ');
 }

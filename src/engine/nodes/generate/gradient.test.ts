@@ -114,3 +114,72 @@ it('Blend through hue goes around the color wheel (not through gray)', async () 
   expect(g).toBeLessThan(40); // red to blue the short way round the wheel passes through magenta
   expect(Math.min(r, b)).toBeGreaterThan(150);
 });
+
+// ---- picture stops on the stop rows: a wire is all it takes (no flag), any number of them ----
+
+it('picture stops: six pictures and two colors each land on their own stop (no picture flag needed)', async () => {
+  const t = await H();
+  const wide = { width: 160, height: 16 };
+  const cols: [number, number, number][] = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0], [0, 255, 255], [255, 0, 255], [255, 128, 0], [128, 0, 255]];
+  // stops 3 and 6 stay plain colors (white and black), the other six come from wires
+  const colors = [[0, 0, 0], [0, 0, 0], [1, 1, 1], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  colors[5] = [0, 0, 0];
+  const inputs: Record<string, never> = {};
+  const wired = [0, 1, 3, 4, 6, 7];
+  for (const i of wired) inputs[`stop${i + 1}`] = t.solid(8, 8, [...cols[i], 255]) as never;
+  const out = await t.run('gradient', { kind: 'linear', angle: 0, colors }, inputs, { project: wide });
+  const px = await t.pixels(out.image as never);
+  const at = (i: number) => px.at(Math.min(159, Math.round((i / 7) * 160 - 0.5)), 8);
+  for (const i of wired) {
+    const got = at(i);
+    for (let c = 0; c < 3; c++) expect(Math.abs(got[c] - cols[i][c]), `stop ${i + 1} channel ${c}: ${got}`).toBeLessThan(40);
+  }
+  expect(at(2).slice(0, 3).every((v) => v > 200)).toBe(true); // the plain white stop
+  expect(at(5).slice(0, 3).every((v) => v < 40)).toBe(true); // the plain black stop (stop 6): no wire, so its own color
+});
+
+it('picture stops: 20 pictures at once (past the old limit of 4 and a plain 16-texture pass)', async () => {
+  const t = await H();
+  const n = 20;
+  const wide = { width: 200, height: 8 };
+  const colors = Array.from({ length: n }, () => [0, 0, 0]);
+  const inputs: Record<string, never> = {};
+  for (let i = 0; i < n; i++) inputs[`stop${i + 1}`] = t.solid(4, 4, [10 * i + 5, 0, 0, 255]) as never;
+  const out = await t.run('gradient', { kind: 'linear', angle: 0, colors }, inputs, { project: wide });
+  const px = await t.pixels(out.image as never);
+  for (let i = 0; i < n; i++) {
+    const x = Math.min(199, Math.max(0, Math.round((i / (n - 1)) * 200 - 0.5)));
+    expect(Math.abs(px.at(x, 4)[0] - (10 * i + 5)), `stop ${i + 1}`).toBeLessThan(12);
+  }
+});
+
+it('picture stops: a picture of another size is resampled to the output size', async () => {
+  const t = await H();
+  const small = t.fromFn(2, 2, () => [0, 0, 255, 255]);
+  const out = await t.run('gradient', { kind: 'linear', angle: 0, colors: [[1, 0, 0], [0, 0, 0]] }, { stop2: small }, { project: proj });
+  const px = await t.pixels(out.image as never);
+  expect(px.at(1, 32)[0]).toBeGreaterThan(235);
+  expect(px.at(62, 32)[2]).toBeGreaterThan(235);
+  expect(px.at(62, 32)[0]).toBeLessThan(20);
+});
+
+it('old files: stops carrying the picture flag render exactly as before (flag ignored, wire decides)', async () => {
+  const t = await H();
+  const red = t.solid(8, 8, [255, 0, 0, 255]);
+  const run = async (colors: number[][], inputs: Record<string, never>) => (await t.pixels((await t.run('gradient', { kind: 'linear', angle: 0, colors }, inputs, { project: proj })).image as never)).data;
+  const flagged = await run([[0, 0, 0, 1, 1], [0, 1, 0, 1, 0], [0, 0, 1, 1, 1]], { stop1: red as never });
+  const plainShape = await run([[0, 0, 0], [0, 1, 0], [0, 0, 1]], { stop1: red as never });
+  expect(Array.from(flagged)).toEqual(Array.from(plainShape));
+  // a flagged stop with nothing wired is its own color, like before
+  const unwired = await run([[0, 0, 0, 1, 1], [0, 1, 0, 1, 0], [0, 0, 1, 1, 1]], {});
+  const plain = await run([[0, 0, 0], [0, 1, 0], [0, 0, 1]], {});
+  expect(Array.from(unwired)).toEqual(Array.from(plain));
+});
+
+it('the summary counts picture stops and names the limit when the list is longer than it', async () => {
+  const { stopSummaryNote, STOP_PICTURE_MAX } = await import('../../lib/stop-pictures');
+  expect(stopSummaryNote([[0, 0, 0], [1, 1, 1]], new Set(['stop2']))).toBe('1 picture');
+  expect(stopSummaryNote([[0, 0, 0], [1, 1, 1]], new Set())).toBe('');
+  const long = Array.from({ length: STOP_PICTURE_MAX + 1 }, () => [0, 0, 0]);
+  expect(stopSummaryNote(long, new Set())).toContain(`first ${STOP_PICTURE_MAX}`);
+});

@@ -9,6 +9,7 @@ export function inputsAccepting(def: AnyNodeDef, src: SocketType): string[] {
   const exact: string[] = [];
   const loose: string[] = [];
   for (const [port, d] of Object.entries(def.inputs as InputSchema)) {
+    if (d.stopOf) continue; // a dot on a color row: wired on purpose, never picked automatically
     if (d.type === src) exact.push(port);
     else if (canConnect(src, d.type)) loose.push(port);
   }
@@ -72,5 +73,5 @@ export function paletteInputPort(def: AnyNodeDef): string | null {
   return ins.find(([, d]) => d.type === 'palette')?.[0] ?? null;
 }
 export function firstImagePort(def: AnyNodeDef): string | null {
-  return Object.entries(def.inputs as InputSchema).find(([, d]) => d.type === 'image')?.[0] ?? null;
+  return Object.entries(def.inputs as InputSchema).find(([, d]) => d.type === 'image' && !d.stopOf)?.[0] ?? null;
 }

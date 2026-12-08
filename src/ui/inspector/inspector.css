@@ -31,9 +31,6 @@
 .rs-pal__grid { display: flex; flex-wrap: wrap; gap: 3px; }
 .rs-pal__sw { width: 24px; height: 24px; padding: 0; border: 1px solid #000; border-radius: 0; cursor: pointer; }
 .rs-pal__cell { position: relative; display: flex; }
-.rs-pal__pic { position: absolute; right: -3px; top: -4px; width: 13px; height: 13px; padding: 0; display: grid; place-items: center; border-radius: 7px; border: 1px solid var(--line-strong); background: var(--bg-3); color: var(--text-dim); cursor: pointer; z-index: 2; }
-.rs-pal__pic.is-on { background: var(--select); color: #fff; border-color: #000; }
-.rs-pal__pic:disabled { opacity: 0.35; cursor: not-allowed; }
 .rs-pal__note { font-size: 11px; color: var(--text-dim); line-height: 1.35; }
 .rs-pal__sw.is-sel { outline: 2px solid var(--select); outline-offset: 1px; z-index: 1; }
 .rs-pal__add { background: var(--bg-3); color: var(--text-dim); display: grid; place-items: center; border-color: var(--line-strong); }
@@ -258,3 +255,16 @@
 .rs-insp__triplefields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
 /* a phone is too narrow for three fields with steppers: X, Y and Z stack under the one name and dot */
 @media (max-width: 700px) { .rs-insp__triplefields { grid-template-columns: minmax(0, 1fr); } }
+
+/* Color list with a dot on every stop (stopSockets), inspector side: one row per stop, at least 36 tall. */
+.rs-pal__rows { display: flex; flex-direction: column; gap: 2px; }
+.rs-pal__row { display: flex; align-items: center; gap: var(--s-1); min-height: 36px; padding: 0 var(--s-1); border: 1px solid var(--line); background: var(--bg-1); cursor: pointer; }
+.rs-pal__row.is-sel { outline: 1px solid var(--select); }
+.rs-pal__row.is-wired { background: repeating-linear-gradient(135deg, var(--bg-1) 0 4px, var(--bg-2) 4px 8px); }
+.rs-pal__num { flex: none; width: 16px; color: var(--text-faint); font-size: var(--fs-xs); text-align: center; }
+.rs-pal__rowsw { flex: none; width: 52px; height: 26px; padding: 0; border: 1px solid #000; border-radius: var(--r); cursor: pointer; }
+.rs-pal__hex { flex: 1; min-width: 0; color: var(--text-dim); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-pal__from { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.rs-pal__row > .rs-btn--icon { flex: none; width: 28px; height: 28px; }
+.rs-pal__rowadd { display: flex; align-items: center; justify-content: center; gap: var(--s-1); min-height: 36px; border: 1px dashed var(--line-strong); background: transparent; color: var(--text-dim); cursor: pointer; }
+.rs-pal__rowadd:hover { color: var(--accent-hi); background: var(--bg-3); }

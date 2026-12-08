@@ -180,9 +180,12 @@ function nodePage(def: AnyNodeDef, all: AnyNodeDef[], ids: Set<string>, template
   if (g && desc !== g.does.trim()) sections.push({ heading: 'In more detail', text: [desc] });
   const settings = settingItems(def);
   sections.push({ heading: 'Settings', text: settings.length ? undefined : ['This node has no settings. Wire it up and it does its job.'], items: settings.length ? settings : undefined });
-  const ins = Object.entries(def.inputs as Record<string, InputDef>);
+  const allIns = Object.entries(def.inputs as Record<string, InputDef>);
+  const ins = allIns.filter(([, d]) => !d.stopOf);
+  // the dots on the color rows are one line here, not 32
+  const stopIns = allIns.filter(([, d]) => d.stopOf);
   const outs = Object.entries(def.outputs as Record<string, OutputDef>);
-  sections.push({ heading: 'Wires in', text: ins.length ? undefined : ['Nothing goes in: this node makes its result by itself.'], items: ins.length ? socketItems(ins, true) : undefined });
+  sections.push({ heading: 'Wires in', text: ins.length ? undefined : ['Nothing goes in: this node makes its result by itself.'], items: ins.length || stopIns.length ? [...socketItems(ins, true), ...(stopIns.length ? [{ name: 'Color rows', text: `A picture or a color wired into the dot on a color row replaces that color (up to ${stopIns.length} rows).`, link: pageIdForWire('image'), anchor: `socket-${stopIns[0][0]}`, tag: 'optional' }] : [])] : undefined });
   sections.push({ heading: 'Wires out', text: outs.length ? undefined : ['Nothing comes out: this node is an end point (it shows or saves what it gets).'], items: outs.length ? socketItems(outs, false) : undefined });
   const next = (g?.seeAlso?.length ? g.seeAlso : relatedByWords(def, all, 4)).filter((id) => ids.has(id));
   if (next.length) sections.push({ heading: 'Connect next', links: next.map((id) => ({ id: pageIdForNode(id), label: all.find((d) => d.id === id)!.title })) });

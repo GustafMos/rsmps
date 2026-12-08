@@ -61,6 +61,7 @@ import { makeWire, wireError } from '../lib/wireConvert';
 import { cameraNodeFor, isHandheld, motionNodeParams } from '../lib/handheld';
 import { firstImagePort, inputsAccepting, outputsFeeding, paletteInputPort, sourceDefFor } from '../lib/sockets';
 import { effectivePins, isParamPort, layoutFor } from '../lib/layout';
+import { remapStopEdges } from '../../engine/lib/stop-pictures';
 import { frameRects, nodeRects } from '../lib/geometry';
 import { convertNode, describeDropped } from '../lib/convert';
 import {
@@ -668,6 +669,22 @@ export class Editor {
     const keep = this.pivotKeepInPlace(nodeId, key, value);
     if (keep) return this.setParams(nodeId, keep, `p:${nodeId}:${key}`);
     this.commitLevel(setParam(this.level, nodeId, key, value), `p:${nodeId}:${key}`);
+  }
+  /**
+   * Change a color list that has a dot on every stop (`stopSockets`) and move the wires with its stops, in ONE undo step.
+   * `map[newIndex]` = where that stop was before (null = new stop). Without a map the stops keep their places (wires past the new length go).
+   */
+  setStopList(nodeId: string, key: string, value: number[][], map?: (number | null)[]): void {
+    const node = this.level.nodes.find((n) => n.id === nodeId);
+    const def = node && defOf(this.registry, node);
+    const sockets = (def?.params[key] as { stopSockets?: { prefix: string } } | undefined)?.stopSockets;
+    if (!node || !def) return;
+    const before = (Array.isArray(node.params[key]) ? node.params[key] : (def.params[key] as { default?: unknown }).default) as unknown[];
+    const m = map ?? value.map((_, i) => (i < before.length ? i : null));
+    this.editLevel((g) => {
+      const g2 = setParam(g, nodeId, key, value);
+      return sockets ? { ...g2, edges: remapStopEdges(g2.edges, nodeId, m, sockets.prefix) } : g2;
+    });
   }
   /** The play-head time and the project length, for the Key button. */
   keyClock(): Clock {

@@ -7,7 +7,7 @@ Export target: image, image sequence, video or sprite sheet. Several outputs exp
 ## How to use
 
 1. Wire a picture into Image.
-2. Change Include in export, File name and Export as in the panel until it does what you want. Include in export: Untick to skip this output when exporting everything. You can still export it on its own.
+2. Change Include in export, File name and Export as in the panel until it does what you want. Include in export: Untick to skip this one when exporting everything. You can still export it on its own.
 3. Add it, then check the panel for what it does.
 
 ## Needs to be wired

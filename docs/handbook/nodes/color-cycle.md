@@ -8,9 +8,8 @@ Repaints the picture in bands of repeating colors that can flow by themselves.
 
 1. Wire a picture or clip into Image.
 2. Pick Colors. They flow by themselves; set Moves per loop to 0 to hold still.
-3. Bands = how many stripes, Mix = how much of the original shows through.
-4. For soft, liquid bands put a Blur before this node.
-5. With My colors, tap the small + on a color to use a picture there instead: wire it into the new Stop picture socket. The bands then cycle between your pictures (first 4 colors only).
+3. Bands = how many stripes, Mix = how much of the original shows through. For soft, liquid bands put a Blur before this node.
+4. With My colors, each color is a row on the node. Drag a wire onto the dot at the left of a row to use a picture (or another node's color) there instead; the bands then cycle between your pictures (up to 32 colors).
 
 ## Needs to be wired
 
@@ -23,24 +22,21 @@ Paints the picture in colors that repeat in bands, like a looping gradient map. 
 ## Settings
 
 - **Colors**: Choices: Neon bands; Rainbow; Fire; Ocean; Acid; Black & white bands; My colors. Starts as Neon bands.
-- **My colors**: The last color blends back into the first. Each color has its own opacity (less opacity lets the original show through); the small + on a color makes it a picture. A list of colors (6 to start with).
+- **My colors**: The last color blends back into the first. Each color has its own opacity (less opacity lets the original show through); wire a picture into the dot on a color's row to use it instead (up to 32). A list of colors (6 to start with).
 - **Colors follow**: Choices: Brightness; Hue; Saturation; Red; Green; Blue. Starts as Brightness.
 - **Bands**: How many times the colours repeat from dark to light. Starts at 2. Goes from 0.1 to 32.
 - **Shift**: Slides the colours along. Animate or wire it to move them. Starts at 0. Goes from 0 to 1.
 - **Moves per loop**: Colours flow on their own; 0 = still. Whole numbers loop seamlessly. Starts at 1 cycles per loop. Goes from -16 to 16, whole numbers only.
 - **Hard bands**: On = flat poster-like bands. Off = smooth blend. A switch, on to start with.
-- **Blend through**: How one stop turns into the next. Mix = a plain crossfade. Hue = the color travels around the color wheel. Lightness / Saturation = that one smoothly, the rest switches over in the middle. Grainy dissolve = scattered dots switch over, the same dots every frame. Choices: Mix; Hue (around the color wheel); Lightness; Saturation; Grainy dissolve. Starts as Mix.
+- **Blend through**: How one stop turns into the next. Mix = a plain crossfade. Hue = the color travels around the color wheel. Lightness / Saturation = that one smoothly, the rest switches over in the middle. Grainy dissolve = scattered dots switch over, the same dots every frame. Choices: Mix; Hue, around the wheel; Lightness; Saturation; Grainy dissolve. Starts as Mix.
 - **Reverse**: A switch, off to start with.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in
 
 - [Image](../wires/image.md) _(needed)_: A picture (one frame of a picture or video).
-- [Stop 1 picture](../wires/image.md) _(optional)_: A picture (one frame of a picture or video).
-- [Stop 2 picture](../wires/image.md) _(optional)_: A picture (one frame of a picture or video).
-- [Stop 3 picture](../wires/image.md) _(optional)_: A picture (one frame of a picture or video).
-- [Stop 4 picture](../wires/image.md) _(optional)_: A picture (one frame of a picture or video).
 - [Mask](../wires/mask.md) _(optional)_: A black and white picture that says where an effect applies (white = yes).
+- [Color rows](../wires/image.md) _(optional)_: A picture or a color wired into the dot on a color row replaces that color (up to 32 rows).
 
 ## Wires out
 
