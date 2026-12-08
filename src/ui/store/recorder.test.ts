@@ -71,7 +71,7 @@ function setup(opts: { silentScreen?: boolean; startsOnEnable?: boolean; enableF
     },
   };
   const ed = {
-    state: { graph: { project: { fps: 30 }, nodes: opts.silentScreen ? [{ id: 's1', type: 'screen-in', params: { sound: true, captureId: 'cap-1' } }] : [], edges: opts.wired ? [{ to: { node: 'rec1', port: 'audio' } }] : [] } },
+    state: { graph: { project: { fps: 30 }, nodes: [{ id: 'rec1', type: 'recorder', params: {} }, ...(opts.silentScreen ? [{ id: 's1', type: 'screen-in', params: { sound: true, captureId: 'cap-1' } }] : [])], edges: opts.wired ? [{ to: { node: 'rec1', port: 'audio' } }] : [] } },
     setViewed: (id: string) => log.push(`view ${id}`),
     toast: (m: string) => void toasts.push(m),
   } as unknown as Editor;

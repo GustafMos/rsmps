@@ -11,6 +11,7 @@
  *
  * The encoding is `LiveRecorder` (src/io/live-record.ts), the same one the Webcam's Record uses.
  */
+import { nodeAtPath } from '../../engine/group';
 import { defaultParams } from '../../engine/engine';
 import { liveOrientOfNode, liveSourceOfNode, liveTakeLabel } from '../../engine/lib/live-source';
 import { motionSession } from '../../engine/lib/motion-source';
@@ -287,7 +288,8 @@ export class RecorderController {
         .catch(() => undefined) // the take then says that it has no sound
         .then(() => {
           this.starting = false;
-          if (this.store.get().phase === 'idle') this.begin(nodeId, settings);
+          // the Recorder may have been deleted while the sound was starting
+          if (this.store.get().phase === 'idle' && nodeAtPath(this.ed.state.graph, nodeId)) this.begin(nodeId, settings);
         });
     }
     this.begin(nodeId, settings);
