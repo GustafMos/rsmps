@@ -1194,8 +1194,10 @@ ${VERTEX}`;
    * Resample pictures into the layers of one texture array (all at width x height, layer k = images[k]), in one submit. Any number of pictures
    * costs ONE binding in a pass (`texture_2d_array`, sample with `textureSampleLevel(name, smp, uv, layer, 0.0)`). The array has at least 2 layers.
    * Give it back with `releaseScratchTexture` right after the pass that reads it.
+   * `fit`: 'stretch' (default) fills the layer, bending the picture to it; 'fill' keeps the picture's shape and crops what spills over;
+   * 'fit' keeps the shape and shows all of it, leaving the rest of the layer transparent (alpha 0).
    */
-  stack(images: readonly { texture: GPUTexture }[], width: number, height: number): GPUTexture {
+  stack(images: readonly { texture: GPUTexture }[], width: number, height: number, fit: 'stretch' | 'fit' | 'fill' = 'stretch'): GPUTexture {
     const layers = Math.max(2, images.length);
     const tex = this.scratchTexture({
       width,
@@ -1210,14 +1212,14 @@ ${VERTEX}`;
     const encoder = this.device.createCommandEncoder();
     images.forEach((image, k) => {
       const view = (views![k] ??= tex.createView({ dimension: '2d', baseArrayLayer: k, arrayLayerCount: 1 }));
-      this.blitInto(image, view, 'rgba8unorm', false, encoder);
+      this.blitInto(image, view, 'rgba8unorm', false, encoder, fit === 'stretch' ? undefined : fitRect(image as { width?: number; height?: number }, width, height, fit));
     });
     this.device.queue.submit([encoder.finish()]);
     this.counters.submits++;
     return tex;
   }
 
-  private blitInto(image: { texture: GPUTexture }, targetView: GPUTextureView, format: GPUTextureFormat, nearest: boolean, into?: GPUCommandEncoder): void {
+  private blitInto(image: { texture: GPUTexture }, targetView: GPUTextureView, format: GPUTextureFormat, nearest: boolean, into?: GPUCommandEncoder, rect?: { x: number; y: number; w: number; h: number }): void {
     const key = `${format}:${nearest}`;
     let entry = this.blitPipelines.get(key);
     if (!entry) {
@@ -1258,6 +1260,7 @@ ${VERTEX}`,
     });
     rp.setPipeline(entry.pipeline);
     rp.setBindGroup(0, bindGroup);
+    if (rect) rp.setViewport(rect.x, rect.y, rect.w, rect.h, 0, 1);
     rp.draw(3);
     rp.end();
     if (!into) {
@@ -1298,7 +1301,7 @@ ${VERTEX}`,
       scratch: (size, usage, label, opts) => this.scratch(size, usage, label, opts),
       releaseScratch: (b) => this.releaseScratch(b),
       scratchTexture: (d) => this.scratchTexture(d),
-      stack: (images, w, h) => this.stack(images, w, h),
+      stack: (images, w, h, fit) => this.stack(images, w, h, fit),
       releaseScratchTexture: (t) => this.releaseScratchTexture(t),
       view: (t) => this.view(t),
       computePipeline: (l, c, e) => this.computePipeline(l, c, e),
@@ -1389,4 +1392,14 @@ export async function createHeadlessDevice(): Promise<GPUDevice> {
 /** An allocator that is not counted in `stats()`: for tests and stand-alone use of a lib that normally gets the Gpu's counted one. */
 export function uncountedAlloc(device: GPUDevice): { create(d: GPUBufferDescriptor): GPUBuffer; destroy(b: GPUBuffer): void } {
   return { create: (d) => device.createBuffer(d), destroy: (b) => b.destroy() };
+}
+
+/** Where a picture lands in a w x h layer when its shape is kept: 'fit' = all of it inside (centered), 'fill' = covering the layer (centered, spill cropped). */
+function fitRect(img: { width?: number; height?: number }, w: number, h: number, mode: 'fit' | 'fill'): { x: number; y: number; w: number; h: number } {
+  const iw = img.width && img.width > 0 ? img.width : w;
+  const ih = img.height && img.height > 0 ? img.height : h;
+  const k = mode === 'fit' ? Math.min(w / iw, h / ih) : Math.max(w / iw, h / ih);
+  const rw = iw * k;
+  const rh = ih * k;
+  return { x: (w - rw) / 2, y: (h - rh) / 2, w: rw, h: rh };
 }

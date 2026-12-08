@@ -1050,7 +1050,7 @@ export interface NodeGpu {
    * pass declares it as `texture_2d_array<f32>`: `textureSampleLevel(name, smp, uv, layer, 0.0)`. One binding however many pictures. Give it back with
    * `releaseScratchTexture` right after the pass that reads it.
    */
-  stack(images: readonly { texture: GPUTexture }[], width: number, height: number): GPUTexture;
+  stack(images: readonly { texture: GPUTexture }[], width: number, height: number, fit?: 'stretch' | 'fit' | 'fill'): GPUTexture;
   releaseScratchTexture(texture: GPUTexture): void;
   /** Cached default view of a texture (never call `texture.createView()` per frame). */
   view(texture: GPUTexture): GPUTextureView;

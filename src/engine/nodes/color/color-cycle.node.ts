@@ -1,6 +1,6 @@
 import { defineNode } from '../../define';
 import { paletteTexture } from '../../lib/fx-util';
-import { BLEND_THROUGH_MODES, BLEND_THROUGH_PARAM, STOP_PICTURE_MAX, STOP_SOCKETS, stopPictureInputs, stopPlan, stopSummaryNote } from '../../lib/stop-pictures';
+import { BLEND_THROUGH_MODES, BLEND_THROUGH_PARAM, PICTURE_FIT_PARAM, STOP_PICTURE_MAX, STOP_SOCKETS, stopPictureInputs, stopPlan, stopSummaryNote } from '../../lib/stop-pictures';
 
 type Rgb = [number, number, number];
 const hex = (h: string): Rgb => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255];
@@ -35,7 +35,7 @@ export default defineNode({
       'Wire a picture or clip into Image.',
       'Pick Colors. They flow by themselves; set Moves per loop to 0 to hold still.',
       'Bands = how many stripes, Mix = how much of the original shows through. For soft, liquid bands put a Blur before this node.',
-      `With My colors, each color is a row on the node. Drag a wire onto the dot at the left of a row to use a picture (or another node's color) there instead; the bands then cycle between your pictures (up to ${STOP_PICTURE_MAX} colors).`,
+      `With My colors, each color is a row on the node. Drag a wire onto the dot at the left of a row to use a picture (or another node's color) there instead; the bands then cycle between your pictures (up to ${STOP_PICTURE_MAX} colors). Under Advanced, Picture fit says what happens to a picture whose shape differs from the frame.`,
     ],
     needs: [{ input: 'image', hint: 'Wire the picture or clip you want to recolor.' }],
     seeAlso: ['gradient-map', 'blur', 'bloom'],
@@ -81,6 +81,7 @@ export default defineNode({
     speed: { type: 'number', default: 1, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Moves per loop', hint: 'Colours flow on their own; 0 = still. Whole numbers loop seamlessly.' },
     hard: { type: 'bool', default: true, label: 'Hard bands', hint: 'On = flat poster-like bands. Off = smooth blend.' },
     blend: { ...BLEND_THROUGH_PARAM, visibleIf: (p) => p.hard === false },
+    pictureFit: { ...PICTURE_FIT_PARAM, visibleIf: (p) => p.look === 'custom' },
     reverse: { type: 'bool', default: false, label: 'Reverse', group: 'Advanced' },
   },
   summary: (p, wired) => {
@@ -93,7 +94,7 @@ export default defineNode({
     const colors = p.look === 'custom' ? p.palette : (CYCLE_LOOKS[p.look] ?? WRAPPED_NEON);
     if (colors.length === 0) return { image: ctx.in.image };
     const motion = p.speed !== 0 ? ctx.time.phase * p.speed : 0; // only read the clock when moving
-    const plan = stopPlan(p.look === 'custom' ? colors : [], ctx.in, ctx.gpu, ctx.in.image);
+    const plan = stopPlan(p.look === 'custom' ? colors : [], ctx.in, ctx.gpu, ctx.in.image, p.pictureFit);
     const image = ctx.gpu.pass({
       label: 'color-cycle',
       size: ctx.in.image,
