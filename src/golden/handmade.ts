@@ -43,6 +43,20 @@ export const HANDMADE: Record<string, () => GraphDoc> = {
       ],
       ['bg>m1.background', 's1>m1.foreground', 'm1>m2.background', 's2>m2.foreground', 'm2>out'],
     ),
+  /** A portrait picture with a flat color on top, scaled up by Transform, Top size "Fit inside": the color must cover the whole portrait frame. */
+  'stack-portrait-color': () =>
+    graph(
+      'Stack: color over a portrait picture',
+      [
+        ['bg', 'gradient', { kind: 'linear', angle: 90 }],
+        ['p', 'resize', { mode: 'exact', width: 270, height: 480 }],
+        ['c', 'color', { color: [1, 0.55, 0.1, 1] }],
+        ['t', 'transform', { scale: 1.4, translate: [-0.04, 0.13] }],
+        ['st', 'stack', { fit: 'contain', opacity: 0.8 }],
+        ['out', 'image-out'],
+      ],
+      ['bg>p.image', 'p.image>st.images', 'c.color>t.image', 't.image>st.images', 'st.image>out'],
+    ),
   /** A shape moved by Animate and sized by Keyframes. */
   'keyframes-moving-shape': () =>
     graph(

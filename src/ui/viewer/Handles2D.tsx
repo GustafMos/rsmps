@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import type { AnyNodeDef } from '../../engine/types';
 import { trackPointer } from '../lib/drag';
 import { drivenParams } from '../lib/xform3d';
 import { useApp, useEd } from '../store/context';
+import { keyedSettings, paramsWithKeys, writeHandlePatch } from './keyedHandles';
 import { boxOf, capsOf, CORNER_SIGNS, cornersOf, deltaToImage, isDriven, isKind2D, movePatch, pivotPatch, sizePatch, textSize, toImage, toScreen, turnCw, turnDegrees, turnPatch, type Box, type Dims, type Kind2D, type Params, type Ranges, type ScreenRect, type V2 } from './box2d';
 
 /** Finger-sized: every handle is at least this many CSS pixels across. */
@@ -33,7 +34,7 @@ function measureText(p: Params): V2 | null {
  * A setting driven by a wire is shown greyed and does not drag (wires are the only connections).
  */
 export function Handles2D({ nodeId, def, stage, width, height }: { nodeId: string; def: AnyNodeDef; stage: RefObject<HTMLDivElement | null>; width: number; height: number }) {
-  const { ed } = useApp();
+  const { ed, io } = useApp();
   const node = useEd((s) => s.level.nodes.find((n) => n.id === nodeId));
   const edges = useEd((s) => s.level.edges);
   const root = useRef<HTMLDivElement>(null);
@@ -57,13 +58,17 @@ export function Handles2D({ nodeId, def, stage, width, height }: { nodeId: strin
     return () => cancelAnimationFrame(raf);
   }, [stage]);
 
-  const params = useMemo(() => {
-    const out: Params = {};
-    for (const [k, p] of Object.entries(def.params as Record<string, { default: unknown }>)) out[k] = node?.params[k] ?? p.default;
-    return out;
-  }, [def, node?.params]);
+  const keyed = useMemo(() => keyedSettings(ed.level, nodeId, def), [ed, def, edges, nodeId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // a keyed setting follows the play head: the box shows what the keys give now
+  const seconds = useSyncExternalStore(
+    (fn) => (keyed.size ? io.player.subscribe(fn) : () => {}),
+    () => (keyed.size ? io.player.getState().seconds : 0),
+  );
+  const params = useMemo(() => paramsWithKeys(ed.level, nodeId, def, keyed, ed.keyClock()), [ed, def, node?.params, keyed, seconds, nodeId]); // eslint-disable-line react-hooks/exhaustive-deps
   const ranges = def.params as unknown as Ranges;
-  const driven = useMemo(() => drivenParams(def, edges.filter((e) => e.to.node === nodeId).map((e) => e.to.port)), [def, edges, nodeId]);
+  // a wire from a key node does not block the handle (a drag sets a key at the play head); any other wire does
+  const driven = useMemo(() => drivenParams(def, edges.filter((e) => e.to.node === nodeId && !keyed.has(e.to.port)).map((e) => e.to.port)), [def, edges, nodeId, keyed]);
+  const keyedHere = (names: readonly string[]) => names.some((n) => keyed.has(n));
   const measured = useMemo(() => (kind === 'text' ? measureText(params) : null), [kind, params.text, params.font, params.fontSize, params.weight, params.italic, params.lineHeight]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!node || !kind || !rect) return <div ref={root} className="rs-giz" />;
@@ -99,17 +104,17 @@ export function Handles2D({ nodeId, def, stage, width, height }: { nodeId: strin
 
   const notes = [off.move && 'Moved', off.turn && canTurn && 'Turned', off.size && 'Sized'].filter(Boolean) as string[];
   const note = notes.length ? `${notes.join(' and ')} by a wire` : '';
+  const keysNow = busy && keyedHere(busy === 'move' ? caps.move : busy === 'turn' ? caps.turn : busy === 'size' ? caps.size : caps.pivot);
 
   const live = (): { r: ScreenRect; start: Params; box: Box } | null => {
     const r = stage.current?.getBoundingClientRect();
     const n = ed.state.level.nodes.find((x) => x.id === nodeId);
     if (!r || !r.width || !n) return null;
-    const start: Params = {};
-    for (const [k, p] of Object.entries(def.params as Record<string, { default: unknown }>)) start[k] = n.params[k] ?? p.default;
+    const start = paramsWithKeys(ed.level, nodeId, def, keyed, ed.keyClock());
     return { r, start, box: boxOf(kind, start, dims, kind === 'text' ? (measureText(start) ?? textSize(start)) : null) };
   };
   const write = (patch: Record<string, unknown>, what: string) => {
-    if (Object.keys(patch).length) ed.setParams(nodeId, patch, `h2d:${nodeId}:${what}`);
+    writeHandlePatch(ed, nodeId, patch, keyed, what);
   };
   /** Start of every drag: it is ours alone (the viewer does not pan), and all its edits are one undo step. */
   const begin = (e: ReactPointerEvent, what: string, onMove: (ev: PointerEvent, r: ScreenRect) => void) => {
@@ -215,7 +220,9 @@ export function Handles2D({ nodeId, def, stage, width, height }: { nodeId: strin
         )}
       </svg>
       <div className="rs-b2d__chips">
-        {note ? (
+        {keysNow ? (
+          <div className="rs-viewer__chip rs-b2d__note" role="status" data-nodrag>Sets a key at the play head</div>
+        ) : note ? (
           <div className="rs-viewer__chip rs-b2d__note" role="status" data-nodrag>{note}</div>
         ) : (
           <div className="rs-viewer__chip rs-b2d__tip" role="status" data-nodrag>Drag to move · corners to resize{canTurn ? ' · round handle to turn' : ''}</div>

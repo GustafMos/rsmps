@@ -7,7 +7,7 @@
   .rs-graph.is-tapwire .rs-sock[data-dim] { opacity: 0.2; }
   .rs-graph.is-tapwire .rs-sock[data-ok] { box-shadow: 0 0 0 3px var(--select); }
   /* selection toolbar buttons and node header buttons: thumb sized where they are screen-space */
-  .rs-graph .rs-seltb .rs-seltb__btn, .rs-graph .rs-seltb .rs-btn { min-width: var(--touch); width: var(--touch); height: var(--touch); }
+  .rs-graph .rs-seltb .rs-seltb__btn, .rs-graph .rs-seltb .rs-btn { min-width: 32px; width: 32px; height: 36px; }
   .rs-graph__crumb { min-height: 40px; }
   .rs-frame__head { min-height: 32px; }
 }

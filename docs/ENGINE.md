@@ -363,6 +363,8 @@ A curve in space, the base of the "Curves & Paths" family (category `curve`, col
   the color goes into a color slot. Solid Color is hidden (folded into the Color node, `math/color`, category Generate); old projects are unchanged. (4) New nodes with color params should use `colorSources`
   and set `perPixel: true`. 3D nodes: a wired picture is not read per pixel on screen; it wraps the object like the Material's Color map: `withPictureColor(material, picture)` in `lib/gen-material.ts` (a Material that has its own Color map wins).
 
+- **`InputDef.sizedByFirst` (multi input): the first wire decides the frame for the others.** The engine evaluates the wires after the first with a sub-scope whose canvas is the first picture's size (`scopeSized`), so a Color or a generator with nothing in Size from, upstream of those wires only, is made that big (Stack Layers: Color -> Transform on a portrait picture covers the portrait). Nothing outside that input's wires sees it. Known limit: a `pull` at another proxy from inside that sub-scope falls back to the project frame.
+
 - **`ctx.pull(input, { proxy })` evaluates an input at another resolution.** `proxy` is ABSOLUTE (a factor of the full frame, the same number as `EvalRequest.proxy`; clamped to 0.05..1),
   not relative to `ctx.proxy`; it can be combined with `seconds`. The engine makes a sub-scope of the same evaluation with that proxy: canvas size (`proxySize` in `lib/proxy-size.ts`, the ONE
   rounding rule shared with the player's `scaleSize`), unit, source decoding and the structural-signature memo follow it; the node memo is per proxy and shared by every pull at that factor in the

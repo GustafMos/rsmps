@@ -7,7 +7,7 @@ import { bindingsOf } from '../keymap';
 import { defOf, GROUP_TYPE, isBoundaryNode } from '../../engine/group';
 
 /**
- * Floating toolbar above the selected nodes: the mouse / touch way to the common shortcuts. It lives outside the scaled node
+ * Compact banner attached above the selected nodes: the mouse / touch way to the common shortcuts. It lives outside the scaled node
  * layer (constant on-screen size), follows pan and zoom, stays inside the graph view and hides while a gesture is running.
  */
 export function SelectionToolbar() {
@@ -37,20 +37,25 @@ export function SelectionToolbar() {
     const H = ctl.root?.clientHeight ?? 600;
     const w = t.offsetWidth;
     const h = t.offsetHeight;
-    const cx = ((bounds.x0 + bounds.x1) / 2) * zoom + x;
-    let top = bounds.y0 * zoom + y - h - 8;
-    if (top < 4) top = bounds.y1 * zoom + y + 8; // no room above: go below, never over the header
-    const left = Math.max(4, Math.min(cx - w / 2, W - w - 4));
+    // A banner attached to the top-left of the selection (top-most node's title bar), flush with it.
+    let top = bounds.y0 * zoom + y - h + 1;
+    const below = top < 4;
+    if (below) top = bounds.y1 * zoom + y - 1; // no room above: attach under the selection instead
+    t.classList.toggle('is-below', below);
+    const left = Math.max(4, Math.min(bounds.x0 * zoom + x, W - w - 4));
     top = Math.max(4, Math.min(top, H - h - 4));
-    // The graph's own toolbar (Add, frame, tidy, search, zoom) sits top left: slide the selection toolbar to its right instead of hiding under it.
+    // The graph's own toolbar (Add, frame, tidy, search, zoom) sits top left: if the banner would land on it, attach under the selection instead.
     const bar = ctl.root?.querySelector('.rs-graph__bar') as HTMLElement | null;
-    let left2 = left;
-    if (bar && ctl.root) {
+    if (!below && bar && ctl.root) {
       const root = ctl.root.getBoundingClientRect();
       const b = bar.getBoundingClientRect();
       const bl = b.left - root.left, bt = b.top - root.top, br = bl + b.width, bb = bt + b.height;
-      if (left < br + 6 && left + w > bl - 6 && top < bb + 6 && top + h > bt - 6) left2 = Math.min(Math.max(left, br + 8), W - w - 4);
+      if (left < br + 4 && left + w > bl - 4 && top < bb + 4 && top + h > bt - 4) {
+        top = Math.min(bounds.y1 * zoom + y - 1, H - h - 4);
+        t.classList.add('is-below');
+      }
     }
+    const left2 = left;
     t.style.transform = `translate(${Math.round(left2)}px, ${Math.round(top)}px)`;
     t.style.visibility = bounds.x1 * zoom + x < 0 || bounds.x0 * zoom + x > W || bounds.y1 * zoom + y < 0 || bounds.y0 * zoom + y > H ? 'hidden' : 'visible';
   };
@@ -64,7 +69,7 @@ export function SelectionToolbar() {
   if (!bounds || !selection.length) return null;
   const btn = (icon: IconName, label: string, tip: string, run: () => void, on = false) => (
     <button key={label} className={`rs-seltb__btn${on ? ' is-on' : ''}`} title={tip} aria-label={label} onClick={run}>
-      <Icon name={icon} size={16} />
+      <Icon name={icon} size={15} />
     </button>
   );
   return (
@@ -87,7 +92,7 @@ export function SelectionToolbar() {
           ed.openContextMenu({ clientX: r.left, clientY: r.bottom + 4, nodeId: selection[0] });
         }}
       >
-        <Icon name="more" size={16} />
+        <Icon name="more" size={15} />
       </button>
     </div>
   );

@@ -16,7 +16,7 @@ export default defineNode({
     seeAlso: ['merge', 'depth-slice', 'parallax'],
   },
   keywords: ['layers', 'overlay', 'over', 'composite', 'combine', 'sandwich'],
-  inputs: { images: { type: 'image', multi: true, label: 'Layers', order: 'top-first', firstNote: 'sets size' } },
+  inputs: { images: { type: 'image', multi: true, label: 'Layers', order: 'top-first', firstNote: 'sets size', sizedByFirst: true } },
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {
     fit: {

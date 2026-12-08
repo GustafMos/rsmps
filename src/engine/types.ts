@@ -678,6 +678,12 @@ export interface InputDef {
   order?: 'top-first';
   /** What the first wire does, shown after its row label: "Bottom · note" with `order: 'top-first'`, else "1 · note". E.g. "sets size". */
   firstNote?: string;
+  /**
+   * With `multi`: the first wire decides the frame. The wires after it are evaluated as if the project frame were the first picture's size,
+   * so a color or a generator with nothing wired into its Size is made that big (Stack Layers: a color on top of a portrait picture covers
+   * the portrait). Only what is wired into this input sees it; nothing else changes.
+   */
+  sizedByFirst?: boolean;
   /** Text of the drop row of a `multi` input, instead of the default ('+ add on top' / '+ drop wire here'). E.g. '+ add shape'. */
   addLabel?: string;
   /**

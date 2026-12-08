@@ -1,0 +1,138 @@
+{
+ "schema": "rsmps/graph",
+ "version": 2,
+ "name": "Stack: color over a portrait picture",
+ "project": {
+  "width": 1280,
+  "height": 720,
+  "fps": 24,
+  "duration": 4,
+  "loop": true,
+  "lengthMode": "relative",
+  "referenceSide": 1080
+ },
+ "nodes": [
+  {
+   "id": "bg",
+   "type": "gradient",
+   "x": 0,
+   "y": 0,
+   "params": {
+    "kind": "linear",
+    "angle": 90
+   }
+  },
+  {
+   "id": "p",
+   "type": "resize",
+   "x": 260,
+   "y": 0,
+   "params": {
+    "mode": "exact",
+    "width": 270,
+    "height": 480
+   }
+  },
+  {
+   "id": "c",
+   "type": "color",
+   "x": 520,
+   "y": 0,
+   "params": {
+    "color": [
+     1,
+     0.55,
+     0.1,
+     1
+    ]
+   }
+  },
+  {
+   "id": "t",
+   "type": "transform",
+   "x": 780,
+   "y": 0,
+   "params": {
+    "scale": 1.4,
+    "translate": [
+     -0.04,
+     0.13
+    ]
+   }
+  },
+  {
+   "id": "st",
+   "type": "stack",
+   "x": 0,
+   "y": 170,
+   "params": {
+    "fit": "contain",
+    "opacity": 0.8
+   }
+  },
+  {
+   "id": "out",
+   "type": "image-out",
+   "x": 260,
+   "y": 170,
+   "params": {}
+  }
+ ],
+ "edges": [
+  {
+   "id": "e1",
+   "from": {
+    "node": "bg",
+    "port": "image"
+   },
+   "to": {
+    "node": "p",
+    "port": "image"
+   }
+  },
+  {
+   "id": "e2",
+   "from": {
+    "node": "p",
+    "port": "image"
+   },
+   "to": {
+    "node": "st",
+    "port": "images"
+   }
+  },
+  {
+   "id": "e3",
+   "from": {
+    "node": "c",
+    "port": "color"
+   },
+   "to": {
+    "node": "t",
+    "port": "image"
+   }
+  },
+  {
+   "id": "e4",
+   "from": {
+    "node": "t",
+    "port": "image"
+   },
+   "to": {
+    "node": "st",
+    "port": "images"
+   }
+  },
+  {
+   "id": "e5",
+   "from": {
+    "node": "st",
+    "port": "image"
+   },
+   "to": {
+    "node": "out",
+    "port": "image"
+   }
+  }
+ ]
+}

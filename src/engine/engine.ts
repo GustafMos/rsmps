@@ -838,6 +838,26 @@ export class Engine {
   }
 
   /**
+   * The scope of this evaluation as if the frame were `w` x `h` (`InputDef.sizedByFirst`): generators and colors upstream with nothing wired into
+   * Size are made that big. Own memo; results are cached under that canvas size like any other. A pull at another proxy from inside it
+   * falls back to the project frame (known limit).
+   */
+  private scopeSized(scope: Scope, w: number, h: number, unit: number): Scope {
+    if (w === scope.canvas.width && h === scope.canvas.height) return scope;
+    const p = scope.proxy;
+    const made: Scope = {
+      ...scope,
+      canvas: { width: w, height: h, unit },
+      fullCanvas: { width: Math.max(1, Math.round(w / p)), height: Math.max(1, Math.round(h / p)) },
+      memo: new Map(),
+      sigMemo: new Map(),
+      proxies: new Map(),
+    };
+    made.proxies.set(p, made);
+    return made;
+  }
+
+  /**
    * The scope of this evaluation as if the project had another length / loop setting (`ctx.pull(input, { duration, loop })`): what a Repeat node
    * wants upstream to see. Own memo (results depend on it); the derived document is cached per (document, duration, loop) so it is one object.
    */
@@ -1229,7 +1249,14 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
         }
         const upDef = defOf(this.registry, scope.nodes.get(edge.from.node));
         const fromType = upDef?.outputs[edge.from.port]?.type;
-        const up = await this.evalNode(edge.from.node, scope, !!fromType && !isTextureSocket(fromType));
+        // `sizedByFirst`: the wires after the first one see the first picture's size as the frame.
+        const sizedIn = def.inputs[edge.to.port] as { multi?: boolean; sizedByFirst?: boolean } | undefined;
+        let evalScope = scope;
+        if (sizedIn?.multi && sizedIn.sizedByFirst) {
+          const first = (inputs[edge.to.port] as Value[])[0] as { width?: number; height?: number; unit?: number } | undefined;
+          if (first && typeof first.width === 'number' && typeof first.height === 'number') evalScope = this.scopeSized(scope, first.width, first.height, first.unit ?? scope.canvas.unit);
+        }
+        const up = await this.evalNode(edge.from.node, evalScope, !!fromType && !isTextureSocket(fromType));
         if (up?.tv) {
           tvIn = true;
           tvPorts.add(edge.to.port);
