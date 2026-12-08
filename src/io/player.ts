@@ -1103,6 +1103,11 @@ export class PlayerImpl implements Player {
 
   private holds = 0;
 
+  /** True while an export holds the player. */
+  get isHeld(): boolean {
+    return this.holds > 0;
+  }
+
   /**
    * Stop rendering (and free the RAM frame cache) until the returned function is called. Exports use it so the player does not
    * evaluate, evict and recycle textures between export frames, and so its memory is free for the export.
@@ -1138,6 +1143,8 @@ export class PlayerImpl implements Player {
       this.kick();
       return;
     }
+    // keep the first message: later ones are usually follow-ups ("texture is invalid") of the error that explains the cause
+    if (this.errors.has('gpu')) return;
     this.errors = new Map([...this.errors, ['gpu', message]]);
     this.markChanged();
   }

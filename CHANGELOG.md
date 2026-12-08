@@ -2,6 +2,11 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.80.0-beta.8] - 2026-12-08
+
+### Fixed
+- **The viewer froze after a graphics error.** When the graphics card reported an error (seen in Firefox while pulling faces in the 3D Modeler: "Texture with '' label is invalid"), the broken picture was kept and reused, so every frame after failed, the model vanished and the handles stayed stuck. The app now rebuilds its graphics by itself after such an error and the picture comes back within a moment (at most three times a minute, so a node that keeps failing still shows its message). The message shown is now the first error, which names the cause, instead of the last follow-up.
+
 ## [0.80.0-beta.7] - 2026-12-08
 
 ### Fixed
