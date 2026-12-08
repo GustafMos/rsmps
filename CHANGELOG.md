@@ -2,6 +2,11 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.80.0-beta.6] - 2026-12-08
+
+### Fixed
+- **Playback stayed slow or blurry after a frame rate change.** Raising the project to a high frame rate (such as 120 fps) and going back (such as 25 fps) now gives the full picture quality back right away, and the Output window's live refresh follows the new frame rate.
+
 ## [0.80.0-beta.5] - 2026-12-08
 
 ### Added
