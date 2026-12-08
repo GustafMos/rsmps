@@ -2,6 +2,8 @@
 
 These pages are for checking RSMPS before each release. Each one covers a kind of work: motion graphics, graphic design, 3D, games, video and sound. Each has 10 to 15 steps.
 
+On a phone or any browser, open the beta at https://gustafmos.github.io/rsmps/beta/ (it keeps its own projects, separate from the normal web app).
+
 ## How to use them
 
 1. Open one checklist page.
