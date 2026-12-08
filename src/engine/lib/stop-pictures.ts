@@ -88,9 +88,9 @@ export const PICTURE_FIT_PARAM = {
   label: 'Picture fit',
   advanced: true,
   options: [
-    { value: 'stretch', label: 'Stretch to the frame' },
-    { value: 'fill', label: 'Fill the frame (crop the spill)' },
-    { value: 'fit', label: 'Fit inside (clear borders)' },
+    { value: 'stretch', label: 'Stretch' },
+    { value: 'fill', label: 'Fill, crop the rest' },
+    { value: 'fit', label: 'Fit inside, clear edges' },
   ],
   hint: 'What a picture stop does when its shape differs from the frame. Stretch = bent to match. Fill = keeps its shape, covers the frame, the overflow is cut off. Fit inside = keeps its shape and shows all of it; the strips it does not reach are see-through (not the stop color).',
 };
