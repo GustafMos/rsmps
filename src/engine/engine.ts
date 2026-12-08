@@ -1458,14 +1458,17 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       const pulled: GPUTexture[] = [];
       let selfBase: string | null = null;
       const selfBaseOf = () =>
-        (selfBase ??= `${this.structSig(id, scope, new Set(), false, new Map(), def.previousKey)}|u${ref.unit}|${scope.canvas.width}x${scope.canvas.height}|${scope.quality}|${scope.item}/${scope.itemCount}`);
+        (selfBase ??= `${this.structSig(id, scope, new Set(), false, new Map(), def.previousKey, false, !!def.previousLoose?.(scope.nodes.get(id)?.params ?? {}))}|u${ref.unit}|${scope.canvas.width}x${scope.canvas.height}|${scope.quality}|${scope.item}/${scope.itemCount}`);
       const ctx = {
         inputVaries: (input: string) => tvPorts.has(input),
-        previous: (opts?: { wrap?: boolean; carry?: boolean }) => {
+        previous: (opts?: { wrap?: boolean; carry?: boolean; back?: number }) => {
           if (!def.usesPrevious) return null;
           used.time = true;
-          // frame 0 of a loop has a previous one only when the node asks (`wrap`): the last frame of the loop.
-          const before = scope.frame >= 1 ? scope.frame - 1 : opts?.wrap && project.loop && totalFrames > 1 ? totalFrames - 1 : -1;
+          // frame 0 of a loop has a previous one only when the node asks (`wrap`): the last frame of the loop. `back` looks further back
+          // (frame - back), wrapping around the loop the same way.
+          const back = Math.max(1, Math.round(opts?.back ?? 1));
+          const target = scope.frame - back;
+          const before = target >= 0 ? target : opts?.wrap && project.loop && totalFrames > 1 ? ((target % totalFrames) + totalFrames) % totalFrames : -1;
           if (before < 0) return null;
           const hit = this.cache.get(this.selfIndex.get(`${selfBaseOf()}@${before}`) ?? '');
           const v = hit ? (opts?.carry ? hit.outputs.carry : Object.entries(hit.outputs).find(([k, x]) => k !== 'carry' && isTextured(x))?.[1]) : null;
@@ -1525,12 +1528,18 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
           const sub: Scope = { ...base, frame, seconds: frame / project.fps };
           if (frame !== scope.frame) this.widenAllowance(edge.from.node, Math.abs(scope.frame - frame) + 1);
           const pulledType = defOf(this.registry, scope.nodes.get(edge.from.node))?.outputs[edge.from.port]?.type;
-          if (pullActive++ === 0) pullFrom = performance.now();
+          // A pull at ANOTHER frame is this node's own cost (it asked for the extra frames): evaluate it with throwaway timings so the
+          // upstream nodes are not blamed for it in the Speed panel, and leave it in this node's own time. Same-frame pulls are upstream's.
+          const otherFrame = timed && frame !== scope.frame;
+          const subScope: Scope = otherFrame ? { ...sub, timings: new Map() } : sub;
+          if (!otherFrame && pullActive++ === 0) pullFrom = performance.now();
           let up: NodeResult | null;
           try {
-            up = await this.evalNode(edge.from.node, sub, !!pulledType && !isTextureSocket(pulledType));
+            up = await this.evalNode(edge.from.node, subScope, !!pulledType && !isTextureSocket(pulledType));
           } finally {
-            if (--pullActive === 0) pullMs += performance.now() - pullFrom;
+            if (!otherFrame && --pullActive === 0) pullMs += performance.now() - pullFrom;
+            // still listed as rendered (timings' keys are "which nodes rendered"), but with none of that time
+            if (otherFrame) for (const k of subScope.timings.keys()) if (!scope.timings.has(k)) scope.timings.set(k, 0);
           }
           if (up?.tv) tvPorts.add(input);
           if (!timed && up?.tv) used.time = true;
@@ -1615,7 +1624,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   }
 
   /** Hash of a node and everything upstream of it (types, stored params, wiring): changes only when the graph is edited. */
-  private structSig(id: string, scope: Scope, seen: Set<string>, full = false, memo: Map<string, string> = new Map(), onlyParams?: string[], skipLive = false): string {
+  private structSig(id: string, scope: Scope, seen: Set<string>, full = false, memo: Map<string, string> = new Map(), onlyParams?: string[], skipLive = false, loose = false): string {
     const done = memo.get(id);
     if (done) return done;
     if (seen.has(id)) return 'cycle';
@@ -1627,7 +1636,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     }
     // sorted by socket, but the order of the wires into one socket is kept (the layers of a Stack): a reordered wire is a different structure
     const ins = (scope.inbound.get(id) ?? [])
-      .map((e) => [e.to.port, `${e.to.port}<${e.from.port}:${this.structSig(e.from.node, scope, seen, full, memo, undefined, skipLive)}`] as const)
+      .map((e) => [e.to.port, `${e.to.port}<${e.from.port}:${this.structSig(e.from.node, scope, seen, full, memo, undefined, skipLive, loose)}`] as const)
       .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
       .map((x) => x[1])
       .join(',');
@@ -1635,7 +1644,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     // Media a node reads: a replaced file under the same id (different size or length) changes the signature too.
     let media = '';
     const def = defOf(this.registry, node);
-    if (def) {
+    if (def && !loose) {
       for (const [key, pd] of Object.entries(def.params as Record<string, ParamDef>)) {
         const v = node.params[key];
         if (pd.type === 'assets' && Array.isArray(v)) {
@@ -1648,7 +1657,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     }
     // `full`: independent of the playback proxy, so a signature taken while playing equals one taken while paused.
     const c = full ? scope.fullCanvas : scope.canvas;
-    const sig = hash(`${node.type}|${stableStringify(onlyParams ? Object.fromEntries(Object.entries(node.params).filter(([k]) => onlyParams.includes(k))) : skipLive && 'liveTick' in node.params ? Object.fromEntries(Object.entries(node.params).filter(([k]) => k !== 'liveTick')) : node.params)}${media}|${node.bypass ? 1 : 0}|${ins}|${c.width}x${c.height}|${p.fps}|${p.duration}|${p.loop}|${p.lengthMode}|${p.referenceSide}`);
+    const sig = hash(`${node.type}|${loose ? '' : stableStringify(onlyParams ? Object.fromEntries(Object.entries(node.params).filter(([k]) => onlyParams.includes(k))) : skipLive && 'liveTick' in node.params ? Object.fromEntries(Object.entries(node.params).filter(([k]) => k !== 'liveTick')) : node.params)}${media}|${loose ? 'loose|' : ''}${node.bypass ? 1 : 0}|${ins}|${c.width}x${c.height}|${p.fps}|${p.duration}|${p.loop}|${p.lengthMode}|${p.referenceSide}`);
     seen.delete(id);
     memo.set(id, sig);
     return sig;
