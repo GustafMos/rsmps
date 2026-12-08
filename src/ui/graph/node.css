@@ -181,3 +181,19 @@
 /* While a wire is dragged: every node that can take it is outlined; the one the wire is close to is outlined stronger (its hidden inputs have opened). */
 .rs-node.is-accepts { outline: 2px solid color-mix(in srgb, var(--cat, var(--accent)) 70%, transparent); outline-offset: 3px; }
 .rs-node.is-near { outline-width: 3px; outline-color: var(--accent); }
+
+/* A color list with a dot on every stop (stopSockets): caption, one row per stop, then "+ add color". Heights come from lib/layout.ts (STOP_ROW_H >= 36). */
+.rs-row--stops { padding: 0; display: block; }
+.rs-stops { position: relative; width: 100%; }
+.rs-stops__head { position: relative; display: flex; align-items: center; justify-content: space-between; padding: 0 var(--s-3); }
+.rs-stops__n { color: var(--text-faint); font-size: var(--fs-xs); }
+.rs-stops__row { position: relative; display: flex; align-items: center; gap: var(--s-2); padding: 0 var(--s-3) 0 var(--s-4); border-top: 1px solid var(--line); background: var(--bg-1); }
+.rs-stops__row.is-wired { background: repeating-linear-gradient(135deg, var(--bg-1) 0 4px, var(--bg-2) 4px 8px); }
+.rs-stops__row .rs-sock::after { inset: -12px -10px; }
+.rs-stops__sw { flex: none; width: 52px; height: 26px; padding: 0; border: 1px solid #000; border-radius: var(--r); cursor: pointer; }
+.rs-stops__hex { flex: 1; min-width: 0; color: var(--text-dim); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rs-stops__idx { flex: none; color: var(--text-faint); font-size: var(--fs-xs); min-width: 12px; text-align: right; }
+.rs-stops__from { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s-1); color: var(--text); font-size: var(--fs-sm); }
+.rs-stops__from > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.rs-stops__add { display: flex; align-items: center; justify-content: center; gap: var(--s-1); width: 100%; padding: 0; border: 0; border-top: 1px dashed var(--line-strong); background: transparent; color: var(--text-dim); font-size: var(--fs-sm); cursor: pointer; }
+.rs-stops__add:hover { color: var(--accent-hi); background: var(--bg-3); }

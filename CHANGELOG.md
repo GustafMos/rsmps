@@ -2,6 +2,11 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.80.0-beta.4] - 2026-12-08
+
+### Changed
+- **Color stops are rows with their own dots.** In Gradient and Color Cycle every color is a row on the node, and each row has its own input dot: wire a picture (or a color) into any row and that stop uses it. No more separate "Stop picture" sockets or + step. Up to 32 pictures per list (was 4). Moving, sorting or removing a color takes its wire along.
+
 ## [0.80.0-beta.3] - 2026-12-08
 
 ### Added

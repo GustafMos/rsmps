@@ -18,6 +18,8 @@ import { FontField } from '../components/FontField';
 import { CurveField } from '../components/CurveField';
 import { RangeField } from '../components/RangeField';
 import { LayerList } from './LayerList';
+import { Socket } from './Socket';
+import { StopRows } from './StopRows';
 import { FamilySelect } from '../components/FamilySelect';
 import { missingCapabilities } from '../lib/requirements';
 import { useWorkModeNote } from '../lib/workModeNote';
@@ -25,7 +27,7 @@ import { PhoneChip, hasSessionParam } from '../inspector/PhonePanel';
 import { CROWD_NODE, CrowdChip } from '../inspector/CrowdPanel';
 import { frameSize, hasFrameParams } from '../viewer/FrameControl';
 import { useKeyboardTarget } from '../playKeys';
-import { bodyPins, layersHeight, inboundSignature, multiCounts, wiredIoOf, layoutNode, parsePortSignature, portSignature, HEAD_H, ROW_H, SUMMARY_H, type ParamRow, type Row , isParamPort } from '../lib/layout';
+import { bodyPins, layersHeight, inboundSignature, multiCounts, wiredIoOf, layoutNode, parsePortSignature, portSignature, HEAD_H, ROW_H, SUMMARY_H, stopsHeight, type ParamRow, type Row , isParamPort } from '../lib/layout';
 import { useApp, useDef, useEd, usePlayer } from '../store/context';
 import { speedTone } from '../viewer/speedText';
 import { useSelector } from '../store/createStore';
@@ -42,9 +44,6 @@ import '../layers.css';
 
 const catColor = (def: AnyNodeDef | undefined) => (def ? (CATEGORIES[def.category]?.color ?? '#7f8c9b') : '#ff5c6c');
 
-function Socket({ node, port, type, dir, wired, title }: { node: string; port: string; type: SocketType; dir: 'in' | 'out'; wired?: boolean; title?: string }) {
-  return <span className={`rs-sock rs-sock--${type} rs-sock--${dir}${wired ? ' is-wired' : ''}`} data-sock data-node={node} data-port={port} data-dir={dir} data-type={type} title={title} />;
-}
 
 /** Full path id of a node of the shown level (what the viewer, the engine and processes use). */
 const pathId = (path: readonly string[], id: string) => (path.length ? [...path, id].join(PATH_SEP) : id);
@@ -427,6 +426,14 @@ function RowView({ row, node, wired }: { row: Row; node: NodeInstance; wired: Se
 function ParamRowView({ row, node, isWired }: { row: ParamRow; node: NodeInstance; isWired: boolean }) {
   const { ed } = useApp();
   const p = row.def;
+  if (row.stops && p.type === 'palette') {
+    const colors = (node.params[row.key] ?? p.default) as number[][];
+    return (
+      <div className="rs-row rs-row--param rs-row--stops" data-param-key={row.key} style={{ top: row.y, height: stopsHeight(row.stops.count) }}>
+        <StopRows node={node} paramKey={row.key} label={p.label ?? row.key} value={colors} prefix={row.stops.prefix} max={p.stopSockets?.max ?? 0} listSocket={row.socket} />
+      </div>
+    );
+  }
   const label = p.label ?? row.key;
   const value = node.params[row.key] ?? p.absent ?? p.default;
   const set = (v: unknown) => ed.setParam(node.id, row.key, v);

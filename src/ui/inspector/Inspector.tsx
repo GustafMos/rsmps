@@ -35,7 +35,8 @@ import { findKeying, keyKindOf, keyState, valueAt as keyedValueAt } from '../lib
 import { changedAdvanced, hasAdvanced, isAdvancedParam } from '../../engine/lib/advanced';
 import { useApp, useDef, useEd, usePlayer } from '../store/context';
 import { bakeSelection } from '../store/bake';
-import { AssetsEditor, CodeEditor, JsonEditor, PaletteEditor } from './editors';
+import { AssetsEditor, CodeEditor, JsonEditor, PaletteEditor, type StopRowsInfo } from './editors';
+import { stopWires, type StopWire } from '../lib/stopWires';
 import { CopyCode, PhonePanel, hasSessionParam } from './PhonePanel';
 import { CROWD_NODE, CrowdPanel } from './CrowdPanel';
 import { PhoneMotionPanel } from './PhoneMotionPanel';
@@ -656,6 +657,9 @@ function ParamControl({ node, def, keyName, p, isWired, via, wiredFrom, pinned, 
   const value = keying ? keyedValueAt(level, node.id, keyName, { seconds: keySeconds, duration: level.project.duration, fps: level.project.fps }, level.project.loop) : node.params[keyName] ?? p.absent ?? p.default;
   const set = (v: unknown) => (keying ? void ed.keySetting(node.id, keyName, v, { quiet: true, coalesce: `k:${node.id}:${keyName}` }) : ed.setParam(node.id, keyName, v));
   const isCode = p.type === 'string' && p.kind === 'code';
+  // a color list with a dot on every stop: the rows say what is wired into each one, and unwire it
+  const stopSig = useEd((st) => (p.type === 'palette' && p.stopSockets ? JSON.stringify([...stopWires(st.level.nodes, st.level.edges, node.id, p.stopSockets.prefix, ed.registry, libraryAssetName(io.library)).entries()]) : ''));
+  const stopInfo = useMemo<StopRowsInfo | undefined>(() => (p.type === 'palette' && p.stopSockets ? { nodeId: node.id, max: p.stopSockets.max, wires: new Map(JSON.parse(stopSig) as [number, StopWire][]), onSelect: (id) => ed.select([id]), onUnwire: (id) => ed.disconnect(id) } : undefined), [p, node.id, stopSig, ed]);
   // one way to put ANY setting back, the same on every node: a small button beside the name once the value differs (and a double-click on the name)
   const changed = !isWired && !keying && canResetParam(p) && JSON.stringify(value) !== JSON.stringify(p.default);
   const resetParam = () => { if (changed) set(p.default); };
@@ -713,7 +717,7 @@ function ParamControl({ node, def, keyName, p, isWired, via, wiredFrom, pinned, 
         control = p.range ? <RangeField nodeId={node.id} keyName={keyName} value={value as [number, number]} defaultValue={p.default} /> : <Vec2Field large value={value as [number, number]} min={p.min} max={p.max} step={p.step} unit={p.unit} defaultValue={p.default} onChange={set} />;
         break;
       case 'palette':
-        control = <PaletteEditor value={value as number[][]} onChange={set} stopPictures={(p as { stopPictures?: number }).stopPictures} onStudio={() => { ed.studioTarget = { nodeId: node.id, key: keyName }; ed.openDialog('palette'); }} />;
+        control = <PaletteEditor value={value as number[][]} onChange={(v, map) => (p.stopSockets ? ed.setStopList(node.id, keyName, v, map) : set(v))} stops={stopInfo} onStudio={() => { ed.studioTarget = { nodeId: node.id, key: keyName }; ed.openDialog('palette'); }} />;
         break;
       case 'assets':
         control = <AssetsEditor value={value as string[]} accept={p.accept} onChange={set} />;

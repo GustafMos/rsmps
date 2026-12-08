@@ -1,6 +1,6 @@
 import { defineNode } from '../../define';
 import { genPaletteTexture } from '../../lib/gen-common';
-import { BLEND_THROUGH_MODES, BLEND_THROUGH_PARAM, STOP_PICTURE_MAX, stopPictureInputs, stopPlan, stopSummaryNote } from '../../lib/stop-pictures';
+import { BLEND_THROUGH_MODES, BLEND_THROUGH_PARAM, STOP_PICTURE_MAX, STOP_SOCKETS, stopPictureInputs, stopPlan, stopSummaryNote } from '../../lib/stop-pictures';
 
 const KINDS = { linear: 0, radial: 1, angular: 2, diamond: 3 } as const;
 const REPEATS = { clamp: 0, repeat: 1, mirror: 2 } as const;
@@ -16,9 +16,9 @@ export default defineNode({
   guide: {
     does: 'Fills the frame with a blend through your color stops. A stop can also be a picture, so the gradient dissolves from one picture to the next.',
     steps: [
-      'Pick the Type and edit the Color stops (tap a stop to change its color and opacity).',
-      'To use a picture instead of a color, tap the small + on a stop, then wire a picture into the new Stop picture socket on the node.',
-      `Blend through changes how one stop turns into the next. Only the first ${STOP_PICTURE_MAX} stops can be pictures.`,
+      'Pick the Type. Each color stop is a row on the node: tap its swatch to change the color and opacity, or tap + add color for another stop.',
+      'To use a picture (or a color from another node) for a stop, drag a wire onto the dot at the left of that stop\'s row. The row then shows where it comes from; tap its x in the Inspector to go back to the plain color.',
+      `Blend through changes how one stop turns into the next. Up to ${STOP_PICTURE_MAX} stops can be pictures.`,
       'A stop with less than full opacity makes the gradient see-through there; a gradient from a color to a clear color works as a mask.',
     ],
     seeAlso: ['color-cycle', 'gradient-map', 'gradient-mask'],
@@ -39,8 +39,8 @@ export default defineNode({
     colors: {
       type: 'palette',
       label: 'Color stops',
-      hint: 'Stops are spaced evenly from start to end. Each stop has its own opacity; the small + on a stop makes it a picture.',
-      stopPictures: STOP_PICTURE_MAX,
+      hint: `Stops are spaced evenly from start to end. Each stop has its own opacity. Wire a picture into the dot on a stop's row to use it instead of the color (up to ${STOP_PICTURE_MAX} stops).`,
+      stopSockets: STOP_SOCKETS,
       default: [
         [0.09, 0.1, 0.35],
         [0.75, 0.25, 0.55],
@@ -94,7 +94,7 @@ export default defineNode({
     const animated = p.animate !== 'none' && p.cycles !== 0;
     const phase = animated ? ctx.time.phase : 0;
     const pal = genPaletteTexture(ctx.gpu, p.colors);
-    const plan = stopPlan(p.colors, ctx.in);
+    const plan = stopPlan(p.colors, ctx.in, ctx.gpu, size);
     const image = ctx.gpu.pass({
       label: 'gradient',
       size,
@@ -151,6 +151,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   return premul(vec4f(c.rgb, c.a));
 }`,
     });
+    plan.release();
     return { image };
   },
 });

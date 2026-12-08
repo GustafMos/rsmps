@@ -758,11 +758,12 @@ export class Gpu {
   }
 
   /** Pooled attachment texture (multisampled colour, depth). Not part of the recycle-by-scope pool: give it back explicitly. */
-  scratchTexture(desc: { width: number; height: number; format: GPUTextureFormat; usage: number; sampleCount?: number; label?: string }): GPUTexture {
+  scratchTexture(desc: { width: number; height: number; format: GPUTextureFormat; usage: number; sampleCount?: number; layers?: number; label?: string }): GPUTexture {
     const w = Math.max(1, Math.round(desc.width));
     const h = Math.max(1, Math.round(desc.height));
     const samples = desc.sampleCount ?? 1;
-    const key = `${w}x${h}:${desc.format}:${desc.usage}:${samples}`;
+    const layers = Math.max(1, Math.round(desc.layers ?? 1));
+    const key = `${w}x${h}:${desc.format}:${desc.usage}:${samples}${layers > 1 ? `:x${layers}` : ''}`;
     const hit = this.scratchTexFree.get(key)?.pop();
     let tex: GPUTexture;
     if (hit) {
@@ -770,9 +771,9 @@ export class Gpu {
       this.counters.scratchHits++;
     } else {
       this.counters.scratchMisses++;
-      tex = this.device.createTexture({ label: desc.label, size: [w, h], format: desc.format, usage: desc.usage, sampleCount: samples });
+      tex = this.device.createTexture({ label: desc.label, size: [w, h, layers], format: desc.format, usage: desc.usage, sampleCount: samples });
       this.counters.texturesCreated++;
-      this.track(tex, 'scratch-texture', textureBytes(w, h, desc.format, samples));
+      this.track(tex, 'scratch-texture', textureBytes(w, h, desc.format, samples, layers));
       this.scratchKey.set(tex, key);
     }
     this.scratchUsed.add(tex);
@@ -855,7 +856,8 @@ export class Gpu {
   }
 
   private passPipeline(options: PassOptions, names: string[], format: Format, layout: UniformLayout, layoutKey: string): PipelineEntry {
-    const cacheKey = `${format}|${names.join(',')}|${layoutKey}|${options.wgsl}`;
+    const arr = names.map((n) => (options.textures![n]!.texture.depthOrArrayLayers ?? 1) > 1);
+    const cacheKey = `${format}|${names.map((n, i) => (arr[i] ? `${n}[]` : n)).join(',')}|${layoutKey}|${options.wgsl}`;
     let entry = this.pipelines.get(cacheKey);
     if (entry) {
       this.counters.pipelineHits++;
@@ -864,7 +866,7 @@ export class Gpu {
       this.pipelines.set(cacheKey, entry);
       return entry;
     }
-    const decls = names.map((n, i) => `@group(0) @binding(${3 + i}) var ${n}: texture_2d<f32>;`).join('\n');
+    const decls = names.map((n, i) => `@group(0) @binding(${3 + i}) var ${n}: ${arr[i] ? 'texture_2d_array<f32>' : 'texture_2d<f32>'};`).join('\n');
     const code = `${layout.wgsl}
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var smp: sampler;
@@ -882,7 +884,7 @@ ${VERTEX}`;
         ...names.map((_, i) => ({
           binding: 3 + i,
           visibility: GPUShaderStage.FRAGMENT,
-          texture: { sampleType: 'float' as const },
+          texture: { sampleType: 'float' as const, ...(arr[i] ? { viewDimension: '2d-array' as const } : {}) },
         })),
       ],
     });
@@ -1182,7 +1184,41 @@ ${VERTEX}`;
 
   /** Draw an image into a canvas texture (viewer, encoder). `nearest` keeps pixel art crisp. */
   blit(image: { texture: GPUTexture }, target: GPUTexture, nearest = true): void {
-    const key = `${target.format}:${nearest}`;
+    // The canvas texture is a new object every frame: its view cannot be cached.
+    this.blitInto(image, target.createView(), target.format, nearest);
+  }
+
+  private layerViews = new WeakMap<GPUTexture, GPUTextureView[]>();
+
+  /**
+   * Resample pictures into the layers of one texture array (all at width x height, layer k = images[k]), in one submit. Any number of pictures
+   * costs ONE binding in a pass (`texture_2d_array`, sample with `textureSampleLevel(name, smp, uv, layer, 0.0)`). The array has at least 2 layers.
+   * Give it back with `releaseScratchTexture` right after the pass that reads it.
+   */
+  stack(images: readonly { texture: GPUTexture }[], width: number, height: number): GPUTexture {
+    const layers = Math.max(2, images.length);
+    const tex = this.scratchTexture({
+      width,
+      height,
+      layers,
+      format: 'rgba8unorm',
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+      label: 'picture-stack',
+    });
+    let views = this.layerViews.get(tex);
+    if (!views) this.layerViews.set(tex, (views = []));
+    const encoder = this.device.createCommandEncoder();
+    images.forEach((image, k) => {
+      const view = (views![k] ??= tex.createView({ dimension: '2d', baseArrayLayer: k, arrayLayerCount: 1 }));
+      this.blitInto(image, view, 'rgba8unorm', false, encoder);
+    });
+    this.device.queue.submit([encoder.finish()]);
+    this.counters.submits++;
+    return tex;
+  }
+
+  private blitInto(image: { texture: GPUTexture }, targetView: GPUTextureView, format: GPUTextureFormat, nearest: boolean, into?: GPUCommandEncoder): void {
+    const key = `${format}:${nearest}`;
     let entry = this.blitPipelines.get(key);
     if (!entry) {
       const module = this.device.createShaderModule({
@@ -1195,7 +1231,7 @@ ${VERTEX}`,
       const pipeline = this.device.createRenderPipeline({
         layout: 'auto',
         vertex: { module, entryPoint: 'vs_main' },
-        fragment: { module, entryPoint: 'fs_main', targets: [{ format: target.format }] },
+        fragment: { module, entryPoint: 'fs_main', targets: [{ format }] },
       });
       this.counters.pipelinesCreated++;
       entry = { pipeline, layout: pipeline.getBindGroupLayout(0) };
@@ -1216,17 +1252,18 @@ ${VERTEX}`,
       this.counters.bindGroupsCreated++;
       this.cacheBindGroup(bgKey, bindGroup, [image.texture]);
     }
-    const encoder = this.device.createCommandEncoder();
+    const encoder = into ?? this.device.createCommandEncoder();
     const rp = encoder.beginRenderPass({
-      // The canvas texture is a new object every frame: its view cannot be cached.
-      colorAttachments: [{ view: target.createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }],
+      colorAttachments: [{ view: targetView, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }],
     });
     rp.setPipeline(entry.pipeline);
     rp.setBindGroup(0, bindGroup);
     rp.draw(3);
     rp.end();
-    this.device.queue.submit([encoder.finish()]);
-    this.counters.submits++;
+    if (!into) {
+      this.device.queue.submit([encoder.finish()]);
+      this.counters.submits++;
+    }
   }
 
   /** Compute pipeline from WGSL, cached (bounded) by label + code. */
@@ -1261,6 +1298,7 @@ ${VERTEX}`,
       scratch: (size, usage, label, opts) => this.scratch(size, usage, label, opts),
       releaseScratch: (b) => this.releaseScratch(b),
       scratchTexture: (d) => this.scratchTexture(d),
+      stack: (images, w, h) => this.stack(images, w, h),
       releaseScratchTexture: (t) => this.releaseScratchTexture(t),
       view: (t) => this.view(t),
       computePipeline: (l, c, e) => this.computePipeline(l, c, e),

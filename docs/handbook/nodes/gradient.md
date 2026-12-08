@@ -6,9 +6,9 @@ Fills the frame with a blend through your color stops. A stop can also be a pict
 
 ## How to use
 
-1. Pick the Type and edit the Color stops (tap a stop to change its color and opacity).
-2. To use a picture instead of a color, tap the small + on a stop, then wire a picture into the new Stop picture socket on the node.
-3. Blend through changes how one stop turns into the next. Only the first 4 stops can be pictures.
+1. Pick the Type. Each color stop is a row on the node: tap its swatch to change the color and opacity, or tap + add color for another stop.
+2. To use a picture (or a color from another node) for a stop, drag a wire onto the dot at the left of that stop's row. The row then shows where it comes from; tap its x in the Inspector to go back to the plain color.
+3. Blend through changes how one stop turns into the next. Up to 32 stops can be pictures.
 4. A stop with less than full opacity makes the gradient see-through there; a gradient from a color to a clear color works as a mask.
 
 ## In more detail
@@ -18,8 +18,8 @@ Linear, radial, angular or diamond gradient through any number of color stops. C
 ## Settings
 
 - **Type**: Choices: Linear; Radial; Angular; Diamond. Starts as Linear.
-- **Color stops**: Stops are spaced evenly from start to end. Each stop has its own opacity; the small + on a stop makes it a picture. A list of colors (3 to start with).
-- **Blend through**: How one stop turns into the next. Mix = a plain crossfade. Hue = the color travels around the color wheel. Lightness / Saturation = that one smoothly, the rest switches over in the middle. Grainy dissolve = scattered dots switch over, the same dots every frame. Choices: Mix; Hue (around the color wheel); Lightness; Saturation; Grainy dissolve. Starts as Mix.
+- **Color stops**: Stops are spaced evenly from start to end. Each stop has its own opacity. Wire a picture into the dot on a stop's row to use it instead of the color (up to 32 stops). A list of colors (3 to start with).
+- **Blend through**: How one stop turns into the next. Mix = a plain crossfade. Hue = the color travels around the color wheel. Lightness / Saturation = that one smoothly, the rest switches over in the middle. Grainy dissolve = scattered dots switch over, the same dots every frame. Choices: Mix; Hue, around the wheel; Lightness; Saturation; Grainy dissolve. Starts as Mix.
 - **Angle**: 0 = left to right, 90 = top to bottom. Starts at 90 degrees. Goes from -360 to 360.
 - **Center**: Two numbers, starting at 0.5 and 0.5 of the picture size (0 to 1). Each goes from -1 to 2.
 - **Scale**: 1 = the gradient spans the whole frame. Starts at 1 of the picture size (0 to 1). Goes from 0.05 to 8.
@@ -30,10 +30,7 @@ Linear, radial, angular or diamond gradient through any number of color stops. C
 ## Wires in
 
 - [Size from](../wires/image.md) _(optional)_: A picture (one frame of a picture or video).
-- [Stop 1 picture](../wires/image.md) _(optional)_: A picture (one frame of a picture or video).
-- [Stop 2 picture](../wires/image.md) _(optional)_: A picture (one frame of a picture or video).
-- [Stop 3 picture](../wires/image.md) _(optional)_: A picture (one frame of a picture or video).
-- [Stop 4 picture](../wires/image.md) _(optional)_: A picture (one frame of a picture or video).
+- [Color rows](../wires/image.md) _(optional)_: A picture or a color wired into the dot on a color row replaces that color (up to 32 rows).
 
 ## Wires out
 

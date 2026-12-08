@@ -6,6 +6,8 @@ import { ACCEPT_ATTR, Thumb, fileMatches } from '../components/Thumb';
 import { Popover } from '../components/fields';
 import { ColorPopover } from '../components/ColorPicker';
 import { hexOf, rgbOf } from '../lib/drag';
+import { makeStop, stopAlpha, stopText, swatchBg, type Stop } from '../lib/stops';
+import type { StopWire } from '../lib/stopWires';
 import { useAssets, useEditor, useIo } from '../store/context';
 
 type RGB = [number, number, number];
@@ -30,17 +32,21 @@ export function parseHexList(text: string): RGB[] {
   return out;
 }
 
-/** A stop is [r, g, b] (full opacity) or [r, g, b, opacity, pictureFlag]. Keep it short when nothing extra is set, so old files stay as they were. */
-type Stop = number[];
-const stopAlpha = (c: Stop): number => c[3] ?? 1;
-const withExtras = (rgb: readonly number[], alpha: number, picture: boolean): Stop => (picture ? [rgb[0], rgb[1], rgb[2], alpha, 1] : alpha < 1 ? [rgb[0], rgb[1], rgb[2], alpha] : [rgb[0], rgb[1], rgb[2]]);
-const cssOf = (c: Stop) => `rgba(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)},${stopAlpha(c)})`;
-/** Colour over a checkerboard so a see-through stop reads as see-through. */
-const swatchBg = (c: Stop) => (stopAlpha(c) < 1 ? `linear-gradient(${cssOf(c)},${cssOf(c)}), repeating-conic-gradient(#888 0 25%, #ccc 0 50%) 0 0 / 8px 8px` : hexOf(c));
+/** Where the stops of a list that has a dot per stop are wired from (Inspector side of `stopSockets`). */
+export interface StopRowsInfo {
+  nodeId: string;
+  max: number;
+  wires: ReadonlyMap<number, StopWire>;
+  onSelect: (fromNode: string) => void;
+  onUnwire: (edgeId: string) => void;
+}
 
-export function PaletteEditor({ value, onChange, onStudio, stopPictures = 0 }: { value: Stop[]; onChange: (v: Stop[]) => void; onStudio?: () => void; stopPictures?: number }) {
+/** `map[newIndex]` = old index: how the stops moved, so the wires move with them. */
+type Moved = (number | null)[];
+
+export function PaletteEditor({ value, onChange, onStudio, stops }: { value: Stop[]; onChange: (v: Stop[], map?: Moved) => void; onStudio?: () => void; stops?: StopRowsInfo }) {
   const editBtn = useRef<HTMLButtonElement>(null);
-  const [picking, setPicking] = useState(false);
+  const [picking, setPicking] = useState<number | null>(null);
   const colors = Array.isArray(value) ? value : [];
   const [sel, setSel] = useState(0);
   const [paste, setPaste] = useState('');
@@ -48,17 +54,26 @@ export function PaletteEditor({ value, onChange, onStudio, stopPictures = 0 }: {
   const dragFrom = useRef<number | null>(null);
   const cur = colors[Math.min(sel, colors.length - 1)];
   const idx = Math.min(sel, colors.length - 1);
+  const rows = !!stops;
 
-  const update = (i: number, c: Stop) => onChange(colors.map((x, j) => (j === i ? withExtras(c, c[3] ?? stopAlpha(x), x[4] === 1) : x)));
-  const togglePicture = (i: number) => onChange(colors.map((x, j) => (j === i ? withExtras(x, stopAlpha(x), x[4] !== 1) : x)));
+  const update = (i: number, c: Stop) => onChange(colors.map((x, j) => (j === i ? makeStop(c, c[3] ?? stopAlpha(x)) : x)));
   const move = (from: number, to: number) => {
     if (from === to || from < 0 || to < 0 || to >= colors.length) return;
     const next = [...colors];
+    const order = colors.map((_, i) => i);
     const [c] = next.splice(from, 1);
+    const [o] = order.splice(from, 1);
     next.splice(to, 0, c);
-    onChange(next);
+    order.splice(to, 0, o);
+    onChange(next, order);
     setSel(to);
   };
+  const remove = (i: number) => {
+    onChange(colors.filter((_, j) => j !== i), colors.flatMap((_, j) => (j === i ? [] : [j])));
+    setSel(Math.max(0, i - 1));
+  };
+  const add = () => { onChange([...colors, cur ? [...cur] : [0.5, 0.5, 0.5]], [...colors.map((_, i) => i), null]); setSel(colors.length); };
+  const reorder = (order: number[]) => onChange(order.map((i) => colors[i]), order);
   const gradient = () => {
     if (colors.length < 2) return;
     const a = colors[0];
@@ -73,58 +88,95 @@ export function PaletteEditor({ value, onChange, onStudio, stopPictures = 0 }: {
 
   return (
     <div className="rs-pal">
-      <div className="rs-pal__grid">
-        {colors.map((c, i) => (
-          <div key={i} className="rs-pal__cell">
-            <button
-              className={`rs-pal__sw${i === idx ? ' is-sel' : ''}`}
-              style={{ background: swatchBg(c) }}
-              title={`${hexOf(c).toUpperCase()}${stopAlpha(c) < 1 ? ` · ${Math.round(stopAlpha(c) * 100)}% opacity` : ''}${c[4] === 1 ? ` · picture stop ${i + 1}` : ''}`}
-              draggable
-              onDragStart={() => (dragFrom.current = i)}
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={() => dragFrom.current !== null && move(dragFrom.current, i)}
-              onClick={() => setSel(i)}
-            />
-            {stopPictures > 0 && (
-              <button
-                className={`rs-pal__pic${c[4] === 1 ? ' is-on' : ''}`}
-                disabled={i >= stopPictures && c[4] !== 1}
-                title={i >= stopPictures && c[4] !== 1 ? `Only the first ${stopPictures} stops can be pictures` : c[4] === 1 ? `Stop ${i + 1} is a picture: wire one into "Stop ${i + 1} picture" on the node. Tap to go back to a plain color.` : `Make stop ${i + 1} a picture (adds a "Stop ${i + 1} picture" socket on the node)`}
-                aria-label={c[4] === 1 ? `Stop ${i + 1} is a picture` : `Make stop ${i + 1} a picture`}
-                onClick={() => togglePicture(i)}
+      {rows ? (
+        <div className="rs-pal__rows" role="list">
+          {colors.map((c, i) => {
+            const w = stops.wires.get(i);
+            return (
+              <div
+                key={i}
+                role="listitem"
+                className={`rs-pal__row${i === idx ? ' is-sel' : ''}${w ? ' is-wired' : ''}`}
+                data-stop-row={i + 1}
+                {...(i < stops.max ? { 'data-insp-sock': '', 'data-node': stops.nodeId, 'data-port': `stop${i + 1}`, 'data-dir': 'in', 'data-type': 'image' } : {})}
+                draggable
+                onDragStart={() => (dragFrom.current = i)}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={() => { if (dragFrom.current !== null) move(dragFrom.current, i); dragFrom.current = null; }}
+                onClick={() => setSel(i)}
               >
-                {c[4] === 1 ? <Icon name="image" size={10} /> : <Icon name="plus" size={10} />}
-              </button>
-            )}
+                <span className="rs-pal__num rs-num">{i + 1}</span>
+                {w ? (
+                  <>
+                    <Icon name="plug" size={13} />
+                    <button className="rs-insp__chip2 rs-pal__from" onClick={(e) => { e.stopPropagation(); stops.onSelect(w.fromNode); }} title="Select the node this color comes from">picture from {w.name}</button>
+                    <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={(e) => { e.stopPropagation(); stops.onUnwire(w.edgeId); }} title="Disconnect and use the color again" aria-label={`Disconnect color ${i + 1}`}><Icon name="close" size={12} /></button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      className="rs-pal__rowsw"
+                      style={{ background: swatchBg(c) }}
+                      title="Change this color and its opacity"
+                      aria-label={`Color ${i + 1}, ${stopText(c)}. Change`}
+                      onClick={(e) => { e.stopPropagation(); setSel(i); (editBtn as { current: HTMLButtonElement | null }).current = e.currentTarget; setPicking(picking === i ? null : i); }}
+                    />
+                    <span className="rs-pal__hex rs-mono">{stopText(c)}</span>
+                  </>
+                )}
+                <button className="rs-btn rs-btn--icon rs-btn--ghost" disabled={i === 0} onClick={(e) => { e.stopPropagation(); move(i, i - 1); }} title="Move up (its wire moves with it)" aria-label={`Move color ${i + 1} up`}><Icon name="chevronUp" /></button>
+                <button className="rs-btn rs-btn--icon rs-btn--ghost" disabled={i === colors.length - 1} onClick={(e) => { e.stopPropagation(); move(i, i + 1); }} title="Move down (its wire moves with it)" aria-label={`Move color ${i + 1} down`}><Icon name="chevronDown" /></button>
+                <button className="rs-btn rs-btn--icon rs-btn--ghost rs-btn--danger" onClick={(e) => { e.stopPropagation(); remove(i); }} title="Remove this color" aria-label={`Remove color ${i + 1}`}><Icon name="trash" /></button>
+              </div>
+            );
+          })}
+          <button className="rs-pal__rowadd" onClick={add}><Icon name="plus" size={14} /> add color</button>
+          {colors.length > stops.max && <div className="rs-pal__note">Only the first {stops.max} colors can take a wire.</div>}
+          {picking !== null && colors[picking] && (
+            <ColorPopover anchor={editBtn.current} extra={colors as RGB[]} value={[colors[picking][0], colors[picking][1], colors[picking][2], stopAlpha(colors[picking])]} onChange={(v) => update(picking, [v[0], v[1], v[2], v[3]])} onClose={() => setPicking(null)} />
+          )}
+          <div className="rs-pal__note">Drag a wire from a picture or a color onto a row (or onto its dot on the node) to use it for that color.</div>
+        </div>
+      ) : (
+        <>
+          <div className="rs-pal__grid">
+            {colors.map((c, i) => (
+              <div key={i} className="rs-pal__cell">
+                <button
+                  className={`rs-pal__sw${i === idx ? ' is-sel' : ''}`}
+                  style={{ background: swatchBg(c) }}
+                  title={stopText(c)}
+                  draggable
+                  onDragStart={() => (dragFrom.current = i)}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={() => dragFrom.current !== null && move(dragFrom.current, i)}
+                  onClick={() => setSel(i)}
+                />
+              </div>
+            ))}
+            <button className="rs-pal__sw rs-pal__add" title="Add color" onClick={add}>
+              <Icon name="plus" size={14} />
+            </button>
           </div>
-        ))}
-        <button className="rs-pal__sw rs-pal__add" title="Add color" onClick={() => { onChange([...colors, cur ? [...cur] : [0.5, 0.5, 0.5]]); setSel(colors.length); }}>
-          <Icon name="plus" size={14} />
-        </button>
-      </div>
-      {stopPictures > 0 && colors.some((c) => c[4] === 1) && (
-        <div className="rs-pal__note">
-          {colors.flatMap((c, i) => (c[4] === 1 ? [i + 1] : [])).map((n) => (n > stopPictures ? `Stop ${n} cannot be a picture (the first ${stopPictures} only).` : `Stop ${n} is a picture: wire one into "Stop ${n} picture" on the node. Until then it uses its color.`)).join(' ')}
-        </div>
-      )}
-      {cur && (
-        <div className="rs-pal__edit">
-          <button ref={editBtn} className="rs-pal__cur" style={{ background: swatchBg(cur) }} title="Edit this color and its opacity" aria-label="Edit color" onClick={() => setPicking((p) => !p)} />
-          {picking && <ColorPopover anchor={editBtn.current} extra={colors as RGB[]} value={[cur[0], cur[1], cur[2], stopAlpha(cur)]} onChange={(v) => update(idx, [v[0], v[1], v[2], v[3]])} onClose={() => setPicking(false)} />}
-          <input
-            className="rs-input rs-mono"
-            style={{ width: 84 }}
-            defaultValue={hexOf(cur)}
-            key={hexOf(cur) + idx}
-            spellCheck={false}
-            onKeyDown={(e) => e.stopPropagation()}
-            onChange={(e) => { const rgb = rgbOf(e.target.value); if (rgb) update(idx, rgb); }}
-          />
-          <button className="rs-btn rs-btn--icon rs-btn--ghost" title="Move left" onClick={() => move(idx, idx - 1)}><Icon name="chevronLeft" /></button>
-          <button className="rs-btn rs-btn--icon rs-btn--ghost" title="Move right" onClick={() => move(idx, idx + 1)}><Icon name="chevronRight" /></button>
-          <button className="rs-btn rs-btn--icon rs-btn--ghost rs-btn--danger" title="Remove color" onClick={() => { onChange(colors.filter((_, j) => j !== idx)); setSel(Math.max(0, idx - 1)); }}><Icon name="trash" /></button>
-        </div>
+          {cur && (
+            <div className="rs-pal__edit">
+              <button ref={editBtn} className="rs-pal__cur" style={{ background: swatchBg(cur) }} title="Edit this color and its opacity" aria-label="Edit color" onClick={() => setPicking(picking === null ? idx : null)} />
+              {picking !== null && <ColorPopover anchor={editBtn.current} extra={colors as RGB[]} value={[cur[0], cur[1], cur[2], stopAlpha(cur)]} onChange={(v) => update(idx, [v[0], v[1], v[2], v[3]])} onClose={() => setPicking(null)} />}
+              <input
+                className="rs-input rs-mono"
+                style={{ width: 84 }}
+                defaultValue={hexOf(cur)}
+                key={hexOf(cur) + idx}
+                spellCheck={false}
+                onKeyDown={(e) => e.stopPropagation()}
+                onChange={(e) => { const rgb = rgbOf(e.target.value); if (rgb) update(idx, rgb); }}
+              />
+              <button className="rs-btn rs-btn--icon rs-btn--ghost" title="Move left" onClick={() => move(idx, idx - 1)}><Icon name="chevronLeft" /></button>
+              <button className="rs-btn rs-btn--icon rs-btn--ghost" title="Move right" onClick={() => move(idx, idx + 1)}><Icon name="chevronRight" /></button>
+              <button className="rs-btn rs-btn--icon rs-btn--ghost rs-btn--danger" title="Remove color" onClick={() => remove(idx)}><Icon name="trash" /></button>
+            </div>
+          )}
+        </>
       )}
       <div className="rs-pal__tools">
         <NumberField label="Steps" value={steps} min={2} max={64} integer defaultValue={8} onChange={setSteps} />
@@ -132,8 +184,8 @@ export function PaletteEditor({ value, onChange, onStudio, stopPictures = 0 }: {
           <button className="rs-btn" onClick={gradient} disabled={colors.length < 2} title="Fill with a gradient between the first and last color">Gradient</button>
           <button className="rs-btn" onClick={greys} title="Grayscale ramp">Grays</button>
           <button className="rs-btn" onClick={harmony} title="Random harmonious ramp">Random</button>
-          <button className="rs-btn" onClick={() => onChange([...colors].sort((a, b) => lum(a) - lum(b)))} title="Sort dark to light">Sort</button>
-          <button className="rs-btn" onClick={() => onChange([...colors].reverse())} title="Reverse order">Reverse</button>
+          <button className="rs-btn" onClick={() => reorder(colors.map((_, i) => i).sort((a, b) => lum(colors[a]) - lum(colors[b])))} title="Sort dark to light (wires go with their colors)">Sort</button>
+          <button className="rs-btn" onClick={() => reorder(colors.map((_, i) => colors.length - 1 - i))} title="Reverse order (wires go with their colors)">Reverse</button>
         </div>
       </div>
       <textarea
@@ -148,7 +200,7 @@ export function PaletteEditor({ value, onChange, onStudio, stopPictures = 0 }: {
       {paste.trim() && (
         <div className="rs-pal__btns">
           <button className="rs-btn rs-btn--primary" onClick={() => { const l = parseHexList(paste); if (l.length) { onChange(l); setPaste(''); } }}>Replace with {parseHexList(paste).length}</button>
-          <button className="rs-btn" onClick={() => { const l = parseHexList(paste); if (l.length) { onChange([...colors, ...l]); setPaste(''); } }}>Append</button>
+          <button className="rs-btn" onClick={() => { const l = parseHexList(paste); if (l.length) { onChange([...colors, ...l], [...colors.map((_, i) => i), ...l.map(() => null)]); setPaste(''); } }}>Append</button>
         </div>
       )}
       <div className="rs-pal__count rs-caps">{colors.length} colors</div>

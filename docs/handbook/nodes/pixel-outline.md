@@ -7,8 +7,8 @@ A hard pixel outline around the alpha silhouette of a sprite: outside, inside or
 ## How to use
 
 1. Wire a picture into Image.
-2. You can also wire a color list into Palette and a mask into Mask (optional).
-3. Change Position, Width and Corners in the panel until it looks right. Width: In art pixels.
+2. You can also wire a color list to snap the outline to those colors, and a mask into Mask (optional).
+3. Change Position, Width and Corners in the panel until it looks good. Width: In art pixels.
 4. Use the Image output: wire it into the next effect, or into Output to see the result.
 
 ## Needs to be wired

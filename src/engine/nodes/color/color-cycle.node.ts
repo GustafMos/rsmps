@@ -1,6 +1,6 @@
 import { defineNode } from '../../define';
 import { paletteTexture } from '../../lib/fx-util';
-import { BLEND_THROUGH_MODES, BLEND_THROUGH_PARAM, STOP_PICTURE_MAX, stopPictureInputs, stopPlan, stopSummaryNote } from '../../lib/stop-pictures';
+import { BLEND_THROUGH_MODES, BLEND_THROUGH_PARAM, STOP_PICTURE_MAX, STOP_SOCKETS, stopPictureInputs, stopPlan, stopSummaryNote } from '../../lib/stop-pictures';
 
 type Rgb = [number, number, number];
 const hex = (h: string): Rgb => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255];
@@ -26,7 +26,7 @@ export default defineNode({
   category: 'color',
   description: 'Paints the picture in colors that repeat in bands, like a looping gradient map. Colors follow brightness (or hue and more) and can flow on their own: neon, rainbow and more looks.',
   keywords: ['colorama', 'color cycle', 'psychedelic', 'wrapped', 'neon', 'rainbow', 'palette cycle', 'gradient map', 'liquid'],
-  inputs: { image: { type: 'image', required: true, label: 'Image' }, ...stopPictureInputs('palette', (p) => p.look === 'custom') },
+  inputs: { image: { type: 'image', required: true, label: 'Image' }, ...stopPictureInputs('palette') },
   outputs: { image: { type: 'image', label: 'Image' } },
   maskable: true,
   guide: {
@@ -35,7 +35,7 @@ export default defineNode({
       'Wire a picture or clip into Image.',
       'Pick Colors. They flow by themselves; set Moves per loop to 0 to hold still.',
       'Bands = how many stripes, Mix = how much of the original shows through. For soft, liquid bands put a Blur before this node.',
-      `With My colors, tap the small + on a color to use a picture there instead: wire it into the new Stop picture socket. The bands then cycle between your pictures (first ${STOP_PICTURE_MAX} colors only).`,
+      `With My colors, each color is a row on the node. Drag a wire onto the dot at the left of a row to use a picture (or another node's color) there instead; the bands then cycle between your pictures (up to ${STOP_PICTURE_MAX} colors).`,
     ],
     needs: [{ input: 'image', hint: 'Wire the picture or clip you want to recolor.' }],
     seeAlso: ['gradient-map', 'blur', 'bloom'],
@@ -59,8 +59,8 @@ export default defineNode({
       type: 'palette',
       default: WRAPPED_NEON,
       label: 'My colors',
-      hint: 'The last color blends back into the first. Each color has its own opacity (less opacity lets the original show through); the small + on a color makes it a picture.',
-      stopPictures: STOP_PICTURE_MAX,
+      hint: `The last color blends back into the first. Each color has its own opacity (less opacity lets the original show through); wire a picture into the dot on a color's row to use it instead (up to ${STOP_PICTURE_MAX}).`,
+      stopSockets: STOP_SOCKETS,
       visibleIf: (p) => p.look === 'custom',
     },
     source: {
@@ -93,7 +93,7 @@ export default defineNode({
     const colors = p.look === 'custom' ? p.palette : (CYCLE_LOOKS[p.look] ?? WRAPPED_NEON);
     if (colors.length === 0) return { image: ctx.in.image };
     const motion = p.speed !== 0 ? ctx.time.phase * p.speed : 0; // only read the clock when moving
-    const plan = stopPlan(p.look === 'custom' ? colors : [], ctx.in);
+    const plan = stopPlan(p.look === 'custom' ? colors : [], ctx.in, ctx.gpu, ctx.in.image);
     const image = ctx.gpu.pass({
       label: 'color-cycle',
       size: ctx.in.image,
@@ -135,6 +135,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   return premul(vec4f(mix(s.rgb, clamp(c.rgb, vec3f(0.0), vec3f(1.0)), c.a), s.a));
 }`,
     });
+    plan.release();
     return { image };
   },
 });

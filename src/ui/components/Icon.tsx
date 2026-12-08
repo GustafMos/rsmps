@@ -17,6 +17,7 @@ const PATHS = {
   minus: 'M3 8h10',
   close: 'M3.5 3.5l9 9 M12.5 3.5l-9 9',
   chevronDown: 'M3 6l5 5 5-5',
+  chevronUp: 'M3 10l5-5 5 5',
   chevronRight: 'M6 3l5 5-5 5',
   chevronLeft: 'M10 3L5 8l5 5',
   folder: 'M1.5 4h5l1.5 2h6.5v7.5h-13z',
