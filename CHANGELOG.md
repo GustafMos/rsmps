@@ -2,6 +2,11 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.80.0-beta.10] - 2026-12-09
+
+### Fixed
+- **Walk Controls on a phone.** Pressing Walking (or Walk around) now opens the picture full size with the joystick, instead of a thin strip above the settings; the zoom hint no longer covers the joystick.
+
 ## [0.80.0-beta.9] - 2026-12-09
 
 ### Added

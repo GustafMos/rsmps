@@ -6,7 +6,15 @@ import type { NodeInstance } from '../../engine/types';
 import { nodeDisplayName } from '../lib/nodeTitle';
 import { useApp, useEd } from '../store/context';
 import { startWalking, stopWalking, useWalkingId } from '../store/walk';
+import { showTab } from '../responsive/shellStore';
+import { viewportStore } from '../responsive/viewport';
 import '../viewer/walk.css';
+
+/** Starts walking; on a phone also opens the View tab, so the full-size picture and joystick are on screen (the inspector would leave a thin strip). */
+function startWalkingHere(id: string): void {
+  startWalking(id);
+  if (viewportStore.snapshot().cls === 'phone') showTab('view');
+}
 
 /** "Walking" switch, Reset, and what this Walk Controls node moves. */
 export function WalkPanel({ node }: { node: NodeInstance }) {
@@ -24,13 +32,13 @@ export function WalkPanel({ node }: { node: NodeInstance }) {
   return (
     <div className="rs-insp__sec rs-walkpanel" data-walk-panel>
       <div className="rs-caps">Walk</div>
-      <button className={`rs-btn rs-walkpanel__big${walking ? ' is-on' : ''}`} aria-pressed={walking} data-walk-toggle onClick={() => (walking ? stopWalking() : startWalking(node.id))}>
+      <button className={`rs-btn rs-walkpanel__big${walking ? ' is-on' : ''}`} aria-pressed={walking} data-walk-toggle onClick={() => (walking ? stopWalking() : startWalkingHere(node.id))}>
         {walking ? 'Walking — press to stop' : 'Walking: start'}
       </button>
       <p className="rs-insp__hint" role="status">
         {walking
-          ? 'W A S D to move, drag in the picture to look, Q down, E up, Shift to run, Esc to stop. On a phone, use the joystick.'
-          : 'Press Walking, then use W A S D and drag in the picture. The place you walk to is saved.'}
+          ? 'W A S D to move, drag in the picture to look, Q down, E up, Shift to run, Esc to stop. On a phone, use the joystick to move and drag the picture to look.'
+          : 'Press Walking, then use W A S D and drag in the picture. On a phone the picture opens full size: use the joystick to move and drag the picture to look. The place you walk to is saved.'}
       </p>
       {targets.length === 0 ? (
         <p className="rs-insp__warn" role="status">Nothing uses this camera yet. Wire its Camera output into a Gaussian Splat, Scan 3D or 3D Object, or press Walk around on that object.</p>
@@ -66,7 +74,7 @@ export function WalkAroundButton({ node }: { node: NodeInstance }) {
         onClick={() => {
           if (walking && have) return stopWalking();
           const id = have?.id ?? ed.walkAround(node.id);
-          if (id) startWalking(id);
+          if (id) startWalkingHere(id);
         }}
       >
         {walking ? 'Walking — press to stop' : have ? 'Walk around (start)' : 'Walk around'}
