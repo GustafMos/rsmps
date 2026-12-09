@@ -18,6 +18,7 @@ Every version in `package.json`, beta or full, needs `src/io/whats-new/tries/<ve
 
 Rules for each try:
 
+- Opening the project runs nothing: only the try being looked at runs, so a big project does not freeze when opened. Live sources (Microphone, Webcam, Screen Capture, Phone Camera, URL / Stream, ...) get `off: true` (they start bypassed; the first step says to switch them on with Bypass on the node header or B), and Audio / Image Outputs get `params: { enabled: false }` (not part of Export everything). Never put work in a try that runs on its own. `whats-new.test.ts` checks it with the app's own `enabledOutputs`, `micNodesOf` and the sound plan.
 - Plain words, no jargon. Name buttons and settings exactly as the app shows them.
 - Ready to try the moment the project opens: wire whatever is needed, use generator nodes (Noise, Gradient, Shape, Pattern) instead of user media, and where a clip is needed use a Media In and say so in the steps.
 - 1 to 5 steps, one action each, and a short "You should see".

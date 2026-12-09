@@ -65,3 +65,5 @@ The owner tests betas on the node graph, not with checklists. Every version bump
 `src/io/whats-new/tries/<version>.ts`, written from that version's CHANGELOG section: one try per visible change, its
 nodes already wired so the change shows when the project opens, 1-5 plain steps, a short "You should see". CI (`check`
 job) fails without it. See docs/test-checklists/README.md.
+
+Opening the project runs nothing: only the try being looked at runs; outputs and live sources in a try start switched off.
