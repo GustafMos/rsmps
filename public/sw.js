@@ -36,6 +36,7 @@ self.addEventListener('fetch', (event) => {
   const path = url.href.slice(SCOPE.length).split(/[?#]/)[0];
   if (path === 'phone.html' || path === 'play.html') return; // the phone-companion page and the web game runtime page are never cached
   if (path === 'crowd.html' || path.startsWith('api/') || path.startsWith('j/')) return; // Crowd Cameras page and relay: always live
+  if (path === 'download-beta.html') return; // the newest-beta download page (linked from Gumroad): always live, never saved as the app
 
   if (req.mode === 'navigate') {
     event.respondWith(
