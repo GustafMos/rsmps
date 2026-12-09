@@ -5,6 +5,7 @@ import { harness } from '../../testing';
 import { addNode, connect, createGraph } from '../../graph';
 import { setFaceCaptureService } from '../../lib/face-capture-bridge';
 import { clearGridShare } from '../../lib/track-grid';
+import { setLiveDetectClock } from '../../lib/live-detect';
 import type { BodyPerson, BodyValue } from '../../types';
 
 /** A stick person standing in the middle of the picture, head at the top, feet at the bottom. */
@@ -22,6 +23,7 @@ function standing(cx = 0.5): BodyPerson {
 }
 
 afterEach(() => {
+  setLiveDetectClock(null);
   setBodyPoseService(null);
   setFaceCaptureService(null);
   clearGridShare();
@@ -89,6 +91,9 @@ describe('body-pose', () => {
   }
 
   it('live frames do not wait for a slow finder; they show the newest finished result; final waits for its own', async () => {
+  // A steady 33 ms between frames, like smooth playback, however busy the test machine is (a slow CI runner made a live frame look like a scrub, wait for the held-back job and hang).
+    let wall = 0;
+    setLiveDetectClock(() => (wall += 33));
     let calls = 0;
     let release: (() => void) | null = null;
     const gate = new Promise<void>((r) => (release = r));
@@ -140,6 +145,9 @@ describe('body-pose', () => {
   });
 
   it('live frames read back a small picture and read nothing while the finder is busy; exact frames keep the full model size', async () => {
+  // A steady 33 ms between frames, like smooth playback, however busy the test machine is (a slow CI runner made a live frame look like a scrub, wait for the held-back job and hang).
+    let wall = 0;
+    setLiveDetectClock(() => (wall += 33));
     const sizes: number[] = [];
     let release: (() => void) | null = null;
     const gate = new Promise<void>((r) => (release = r));

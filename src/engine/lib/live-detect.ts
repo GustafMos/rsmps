@@ -56,8 +56,15 @@ function isPlaying(dt: number, wall: number): boolean {
   return dt === 0 || (dt > 0 && dt <= wall * 1.5 + 80);
 }
 
+/** Tests only: a wall clock for every tracker, so "is this frame live?" does not depend on how busy the test machine is. `null` puts the real clock back. */
+let clockOverride: (() => number) | null = null;
+export function setLiveDetectClock(clock: (() => number) | null): void {
+  clockOverride = clock;
+}
+
 export function createLiveTracker<T>(opts: LiveTrackerOptions = {}): LiveTracker<T> {
-  const now = opts.now ?? (() => (typeof performance !== 'undefined' ? performance.now() : Date.now()));
+  const real = opts.now ?? (() => (typeof performance !== 'undefined' ? performance.now() : Date.now()));
+  const now = () => (clockOverride ? clockOverride() : real());
   const states = new Map<string, State<T>>();
   const stateFor = (key: string): State<T> => {
     let s = states.get(key);
