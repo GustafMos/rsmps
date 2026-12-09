@@ -48,6 +48,7 @@ export function parseGraph(raw: unknown): GraphDoc {
     ...(doc.media && typeof doc.media === 'object' && Array.isArray(doc.media.bins) ? { media: doc.media } : {}),
     ...(parseMidiMap(doc.midiMap)?.mappings.length ? { midiMap: parseMidiMap(doc.midiMap)! } : {}),
     ...(parseFaders(doc.faders).length ? { faders: parseFaders(doc.faders) } : {}),
+    ...(doc.whatsNew && typeof doc.whatsNew === 'object' && Array.isArray(doc.whatsNew.tries) ? { whatsNew: doc.whatsNew } : {}),
   };
 }
 

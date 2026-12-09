@@ -21,6 +21,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Tries for this version exist
+        run: node scripts/check-whats-new.mjs
       - run: npm run typecheck
       - run: npm run build
       - run: npm run build:cli

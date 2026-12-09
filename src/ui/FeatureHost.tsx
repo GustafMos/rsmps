@@ -14,6 +14,7 @@ import { useApp } from './store/context';
 import { featureStore, setIncoming } from './store/features';
 import { useSelector } from './store/createStore';
 import { HelpPanel } from './help/HelpPanel';
+import { TriesPanel } from './whats-new/TriesPanel';
 
 /** A `#g=` fragment (on load, or pasted into the address bar later) becomes a confirmation, never an automatic open. */
 function useShareLinks(): void {
@@ -56,6 +57,7 @@ export function FeatureHost() {
       <StartScreen />
       <QueueBadge />
       <HelpPanel />
+      <TriesPanel />
     </>
   );
 }

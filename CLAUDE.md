@@ -58,3 +58,10 @@ camera", "this should be the rule because of the downstream node rules we set up
   or move visible wires in one undo step.
 - Values that always travel together ride on one wire (the camera carries its light and floor; a Motion wire carries
   the Physics camera), so the effect still follows the wiring.
+
+## Every version gets a "Test this beta" / "What's new" project (owner's standing rule, 2026-12-08)
+
+The owner tests betas on the node graph, not with checklists. Every version bump (beta or full) must add
+`src/io/whats-new/tries/<version>.ts`, written from that version's CHANGELOG section: one try per visible change, its
+nodes already wired so the change shows when the project opens, 1-5 plain steps, a short "You should see". CI (`check`
+job) fails without it. See docs/test-checklists/README.md.

@@ -2,6 +2,15 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.80.0-beta.9] - 2026-12-09
+
+### Added
+- **Test this beta, right on the node graph.** On the start screen (and in New from template…, Help and the phone's More menu) a new drawer opens one project where everything new in this beta sits in its own frame, ready to try. A panel beside the graph gives each try a few short steps and what you should see, with **Show me**, **Works** and **Broken** buttons and a note box. **Send results** opens a GitHub page with your marks filled in (only the app version, browser and graphics card are added; nothing is sent until you press Submit there). For a broken try, **Copy a picture of the viewer** puts the picture on the clipboard to paste in. Full releases get the same project as "What's new". It replaces the separate test checklists.
+- **Feedback: Live trail.** A switch that smears what you change into the trail while it plays, like a video mixer.
+
+### Changed
+- **Animal Pose is faster and steadier.** It runs in the background so the app never freezes, uses the graphics card where it can, and follows the animal between searches.
+
 ## [0.80.0-beta.8] - 2026-12-08
 
 ### Fixed
