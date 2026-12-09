@@ -4,6 +4,7 @@ import { FACE_EXPRESSIONS, FACE_MESH_POINTS } from '../../lib/face-capture';
 import { harness } from '../../testing';
 import { addNode, connect, createGraph } from '../../graph';
 import type { FacePerson, FaceValue } from '../../types';
+import { setLiveDetectClock } from '../../lib/live-detect';
 
 /** A face in the middle of the picture: a ring of mesh points around (0.5, 0.5) so the outline has something to draw. */
 function aFace(jaw = 0.4): FacePerson {
@@ -16,7 +17,10 @@ function aFace(jaw = 0.4): FacePerson {
   return { expressions, head: [0, 0, 0, 1], box: { x: 0.3, y: 0.25, w: 0.4, h: 0.5 }, points, score: 1 };
 }
 
-afterEach(() => setFaceCaptureService(null));
+afterEach(() => {
+  setFaceCaptureService(null);
+  setLiveDetectClock(null);
+});
 
 describe('face-capture', () => {
   it('outputs the faces the service finds and draws an outline on the picture', async () => {
@@ -139,6 +143,9 @@ describe('face-capture', () => {
   });
 
   it('live frames do not wait for a slow finder; final quality waits for its own result', async () => {
+  // A steady 33 ms between frames, like smooth playback, however busy the test machine is (a slow CI runner made a live frame look like a scrub, wait for the held-back job and hang).
+    let wall = 0;
+    setLiveDetectClock(() => (wall += 33));
     let calls = 0;
     let release: (() => void) | null = null;
     const gate = new Promise<void>((r) => (release = r));
