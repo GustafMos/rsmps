@@ -431,7 +431,7 @@ Special thanks to:
 
 If you want to support me and my projects, help me fund tasty anti-allergenic food for my two cats, **Carla-Mittersteig von Starhemberg** and **Rosa-Luxemburg von Starhemberg**. <3 Thank you!
 
-**Ko-fi:** <https://ko-fi.com/ripscorpy> · [FUNDING.md](FUNDING.md)
+**GitHub Sponsors:** <https://github.com/sponsors/GustafMos> · **Ko-fi:** <https://ko-fi.com/ripscorpy> · **Support page:** <https://fund.scorpy.rip>
 
 Want to help shape RSMPS? [Join the Discord](https://discord.gg/C7T4VwdD88).
 
