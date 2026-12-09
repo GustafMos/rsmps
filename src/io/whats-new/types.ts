@@ -6,6 +6,12 @@
  *
  * The tries are written by hand for each version (src/io/whats-new/tries/), next to the CHANGELOG section. A CI check fails when
  * package.json carries a version with no tries, so no beta ships without its test project.
+ *
+ * OPENING THE PROJECT RUNS NOTHING. Every try sits on one graph, and a big project must not freeze the app just from being opened.
+ * Only the try being looked at (the node the viewer shows) may run. So in a try: a live source (Microphone, Webcam, Screen Capture,
+ * Phone Camera, URL / Stream, Web Page, ...) gets `off: true` and its steps start with switching it on (the bypass button on the
+ * node's header, or select it and press B); an Image Out starts with the "enabled" setting off; nothing may be pulled by an
+ * output-like node that is on. whats-new.test.ts enforces it.
  */
 
 /** One node in a try's graph. Ids are local to the try (the project builder prefixes them). Same shape as the templates' Spec. */
@@ -16,6 +22,8 @@ export interface TrySpec {
   label?: string;
   /** Fixed spot [x, y] inside the frame instead of the automatic left-to-right layout. */
   at?: [number, number];
+  /** Start switched off (the node's bypass switch, shown on its header). Required for live sources (microphone, camera, screen ...): see Try. */
+  off?: boolean;
 }
 
 /** Where a try can be done. Absent = everywhere (browser, phone, desktop app). */

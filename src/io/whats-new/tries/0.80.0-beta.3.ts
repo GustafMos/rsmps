@@ -6,14 +6,15 @@ export const TRIES: Try[] = [
     version: '0.80.0-beta.3',
     title: 'Mic button on a phone',
     steps: [
+      'The Microphone starts switched off so nothing listens until you want it. Select it and press B (or tap Bypass on its header) to switch it on.',
       'Tap Mic in the bottom bar and allow the microphone.',
       'Speak.',
     ],
     expect: 'The Microphone node says "Listening" and you hear yourself.',
     where: 'phone',
     nodes: [
-      { id: 'mic', type: 'microphone', label: 'Microphone' },
-      { id: 'sound', type: 'audio-out', label: 'Audio Output' },
+      { id: 'mic', type: 'microphone', label: 'Microphone', off: true },
+      { id: 'sound', type: 'audio-out', label: 'Audio Output', params: { enabled: false } },
     ],
     wires: ['mic.audio>sound.audio'],
     focus: 'mic',

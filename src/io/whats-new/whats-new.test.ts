@@ -2,9 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { Registry } from '../../engine/define';
 import { registerBuiltins } from '../../engine/nodes';
 import { harness } from '../../engine/testing';
-import { validateGraph } from '../../engine/graph';
+import { enabledOutputs, validateGraph } from '../../engine/graph';
+import { micNodesOf } from '../../engine/audio/engine';
+import { AudioGraphRunner } from '../../engine/audio/runner';
 import { frameRects } from '../../ui/lib/geometry';
 import { ALL_TRIES, baseVersion, buildWhatsNewProject, isBeta, triesFor, whatsNewTitle } from './index';
+
+/** Nodes that open the microphone, camera or screen, or listen to the outside world. In a try they must start switched off (`off: true`). */
+const LIVE_SOURCES = ['microphone', 'camera-in', 'screen-in', 'phone-camera', 'phone-camera-rig', 'phone-link', 'url-in', 'webpage-in', 'crowd-cameras', 'world-ar', 'midi-device'];
+/** Every version that has tries, as the project would be built for it (each beta, and the full release). */
+const VERSIONS = [...new Set(ALL_TRIES.map((t) => t.version))].flatMap((v) => [v, baseVersion(v)]).filter((v, i, a) => a.indexOf(v) === i);
 
 const ID_RULE = /^b\d+-[a-z0-9-]+$|^r-[a-z0-9-]+$/;
 /** Nodes that need a camera, a screen, a model download or sound, so a headless run only checks they do not throw where it can. */
@@ -77,4 +84,25 @@ describe('whats-new tries', () => {
       }
     }, 120000);
   }
+
+  // Opening the project runs nothing (CLAUDE.md, "Every version gets a ... project"): only the try being looked at may run.
+  describe('opening the project runs nothing', () => {
+    for (const version of VERSIONS) {
+      it(`${version}: no output is pulled, no live source is on, no sound source plays`, () => {
+        const reg = new Registry();
+        registerBuiltins(reg);
+        const g = buildWhatsNewProject(version);
+        // Same functions the app uses to decide what runs: Export everything (enabledOutputs), the browser microphone (micNodesOf),
+        // and the sound engine's plan (everything upstream of an Audio Output, plus taps).
+        expect(enabledOutputs(g, reg).map((n) => n.id), 'outputs that Export / Export everything would pull').toEqual([]);
+        expect(micNodesOf(g, reg).map((n) => n.id), 'nodes that would open the microphone').toEqual([]);
+        for (const n of g.nodes.filter((x) => LIVE_SOURCES.includes(x.type))) expect(n.bypass, `${n.id} (${n.type}) is a live source: give it off: true`).toBe(true);
+        const runner = new AudioGraphRunner(reg, { sampleRate: 48000 });
+        runner.setGraph(g);
+        const running = [...((runner as unknown as { nodes: Map<string, { def: { category: string } }> }).nodes)];
+        const sources = running.filter(([id, pn]) => pn.def.category === 'audio-source' && !g.nodes.find((n) => n.id === id)?.bypass).map(([id]) => id);
+        expect(sources, 'sound sources that start playing').toEqual([]);
+      });
+    }
+  });
 });
