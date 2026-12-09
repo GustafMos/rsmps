@@ -46,6 +46,7 @@ Every change that reaches `main` is released. In the pull request:
    new features.
 2. Put the change under a section for that version in `CHANGELOG.md`: `## [0.8.1] - 2026-11-20`, with `### Added` / `### Changed` /
    `### Fixed`. Leave `## Unreleased` at the top, empty.
+3. Add `src/io/whats-new/tries/<version>.ts`: the short test steps for that version (see `docs/test-checklists/README.md`). CI fails without it.
 
 When the pull request is merged, the "Release on version change" workflow makes the GitHub Release for that version from its
 CHANGELOG section, and then runs the "Release" workflow, which builds the Windows, macOS and Linux installers and attaches them to that

@@ -18,6 +18,8 @@ import { showTab } from '../responsive/shellStore';
 import { DISCORD_URL } from '../../io/update-links';
 import scanExample1 from '../../../docs/screenshots/scan-example-1.webp';
 import scanExample2 from '../../../docs/screenshots/scan-example-2.webp';
+import { APP_VERSION, hasWhatsNew, isBetaBuild, openWhatsNew, whatsNewLabel, whatsNewSummary } from '../whats-new/open';
+import '../whats-new/whatsnew.css';
 import './start.css';
 
 const PREF_KEY = 'rsmps.ui.startScreen';
@@ -90,6 +92,29 @@ function Tile({ t, onOpen }: { t: Template; onOpen: () => void }) {
   );
 }
 
+/** The "Test this beta" / "What's new in 0.8" tile at the top of the templates: the project where every new thing sits in a frame, ready to try. */
+function WhatsNewDrawer({ onPicked }: { onPicked?: () => void }) {
+  const app = useApp();
+  if (!hasWhatsNew()) return null;
+  const { total, tried } = whatsNewSummary();
+  const beta = isBetaBuild();
+  return (
+    <section className="rs-start__group" aria-label={whatsNewLabel()}>
+      <h3 className="rs-caps">{whatsNewLabel()}</h3>
+      <button className="rs-whatsnew" data-version={APP_VERSION} onClick={() => { onPicked?.(); void openWhatsNew(app); }}>
+        <Icon name="check" size={28} />
+        <span className="rs-whatsnew__text">
+          <span className="rs-whatsnew__title">{beta ? 'Try what is new in this beta' : 'See what is new'}</span>
+          <span className="rs-whatsnew__desc">
+            {beta ? `${total} things new in this beta, each ready to try. Mark what works and send it in one tap.` : `Everything new in ${whatsNewLabel().replace("What's new in ", '')}, each ready to try.`}
+          </span>
+        </span>
+        <span className="rs-whatsnew__count">{tried > 0 ? `${tried} of ${total} tried` : `${total} to try`}</span>
+      </button>
+    </section>
+  );
+}
+
 /** Template tiles by group, with the two example scans in "Paper & scan". */
 export function TemplateGallery({ onPicked }: { onPicked?: () => void }) {
   const app = useApp();
@@ -97,6 +122,7 @@ export function TemplateGallery({ onPicked }: { onPicked?: () => void }) {
   const groups = templateGroups(availableTemplates(io.registry));
   return (
     <>
+      <WhatsNewDrawer onPicked={onPicked} />
       {groups.map(({ group, items }) => (
         <section className="rs-start__group" key={group}>
           <h3 className="rs-caps">{group}</h3>

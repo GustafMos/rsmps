@@ -17,6 +17,7 @@ import { checkNow, openSupportPage } from '../updateNotice';
 import { addCurrent } from '../store/queue';
 import { openFeature } from '../store/features';
 import { openHandbook } from '../help/helpStore';
+import { hasWhatsNew, openWhatsNew, whatsNewLabel } from '../whats-new/open';
 import './topbar.css';
 import '../scan/scan.css';
 
@@ -82,7 +83,7 @@ export function TopBar() {
         ),
     },
     { label: `Memory in use: ${mb} MB (this tab only)`, disabled: true },
-    { label: 'Help', icon: 'help', items: [{ label: 'Node handbook', onClick: openHandbook }, { label: 'Keyboard shortcuts', onClick: () => ed.openDialog('shortcuts'), shortcut: '?' }] },
+    { label: 'Help', icon: 'help', items: [...(hasWhatsNew() ? [{ label: whatsNewLabel(), onClick: () => void openWhatsNew(app) }] : []), { label: 'Node handbook', onClick: openHandbook }, { label: 'Keyboard shortcuts', onClick: () => ed.openDialog('shortcuts'), shortcut: '?' }] },
     { label: 'Customize shortcuts…', onClick: () => ed.openDialog('keymap') },
     { label: 'About RSMPS…', onClick: () => ed.openDialog('about') },
     { label: 'Report a bug…', onClick: () => window.open(bugUrl, '_blank', 'noopener') }, // also in the menu: the top bar hides its link buttons on narrow windows

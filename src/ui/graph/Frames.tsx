@@ -4,6 +4,7 @@ import { frameRects, FRAME_HEAD } from '../lib/geometry';
 import { useSelector } from '../store/createStore';
 import { nodeViewStore } from '../store/nodeView';
 import { useApp, useDefs, useEd } from '../store/context';
+import { openTry, useTryResults } from '../whats-new/TriesPanel';
 
 export const Frames = memo(function Frames() {
   const { io } = useApp();
@@ -27,6 +28,9 @@ const FrameView = memo(function FrameView({ frame, x, y, w, h }: { frame: FrameB
   const { ed, graphCtl } = useApp();
   const selected = useEd((s) => s.selectedFrame === frame.id);
   const [renaming, setRenaming] = useState(false);
+  const wn = useEd((s) => s.graph.whatsNew);
+  const tryIdx = wn ? wn.tries.findIndex((t) => t.frame === frame.id) : -1;
+  const tryRec = useTryResults(wn?.version)[wn?.tries[tryIdx]?.id ?? ''];
   const el = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const e = el.current;
@@ -43,6 +47,18 @@ const FrameView = memo(function FrameView({ frame, x, y, w, h }: { frame: FrameB
       style={{ transform: `translate(${x}px, ${y}px)`, width: w, height: h, ['--fc' as string]: frame.color }}
     >
       <div className="rs-frame__head" data-frame-head={frame.id} style={{ height: FRAME_HEAD }}>
+        {tryIdx >= 0 && wn && (
+          <button
+            className={`rs-frame__try${tryRec?.result ? ` is-${tryRec.result}` : ''}`}
+            data-nodrag
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => { e.stopPropagation(); openTry(wn.tries[tryIdx]!.id); }}
+            title="Open this try in the list"
+            aria-label={`Open try ${tryIdx + 1}${tryRec?.result ? `, marked ${tryRec.result === 'works' ? 'works' : 'broken'}` : ''}`}
+          >
+            {tryIdx + 1}{tryRec?.result === 'works' ? ' ✓' : tryRec?.result === 'broken' ? ' ✕' : ''}
+          </button>
+        )}
         {renaming ? (
           <input
             className="rs-frame__rename"

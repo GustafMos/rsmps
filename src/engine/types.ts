@@ -1816,6 +1816,8 @@ export interface GraphDoc {
   faders?: import('./lib/viewer-faders').ViewerFader[];
   /** Present only for games: the file opens as a game tab with a Play button. Absent = an ordinary project. */
   kind?: 'game';
+  /** Present only in a "Try what's new" / "Test this beta" project: the tries shown in its Tries panel. The engine never reads it. */
+  whatsNew?: import('../io/whats-new/types').WhatsNewInfo;
 }
 
 export const DEFAULT_PROJECT: ProjectSettings = {

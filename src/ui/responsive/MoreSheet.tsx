@@ -11,6 +11,7 @@ import { checkNow, openSupportPage } from '../updateNotice';
 import { openFeature } from '../store/features';
 import { openHandbook } from '../help/helpStore';
 import { showTab } from './shellStore';
+import { hasWhatsNew, openWhatsNew, whatsNewLabel } from '../whats-new/open';
 import { copyText, perfStore, performanceReport, setPerfPanel } from '../viewer/PerfOverlay';
 import { useSelector } from '../store/createStore';
 
@@ -87,6 +88,7 @@ export function MoreSheet() {
         <Row icon="puzzle" label="Plugins…" onClick={() => ed.openDialog('plugins')} />
       </Group>
       <Group title="Help">
+        {hasWhatsNew() && <Row icon="check" label={whatsNewLabel()} hint="try each new thing, send what you found" onClick={() => void openWhatsNew(app).then(() => showTab('graph'))} />}
         <Row icon="help" label="Node handbook" hint="what every node does" onClick={openHandbook} />
         <Row icon="help" label="Keyboard shortcuts" hint="for a connected keyboard" onClick={() => ed.openDialog('shortcuts')} />
         <Row icon="keyboard" label="Customize shortcuts…" onClick={() => ed.openDialog('keymap')} />
