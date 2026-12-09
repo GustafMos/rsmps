@@ -27,8 +27,9 @@ function graphUses(graph: GraphDoc, registry: Registry, typeId: string): boolean
  * "which streams to open", so the two cannot disagree: they did, and a Webcam without a Microphone node stayed silent.
  */
 export function micNodesOf(graph: GraphDoc, registry: Registry): GraphDoc['nodes'] {
+  // A bypassed (switched off) microphone never opens the browser's microphone, same as the player's Mic button counts them.
   const camHeard = (id: string) => graph.edges.some((e) => e.from.node === id && (e.from.port === 'audio' || e.from.port === 'tap'));
-  return graph.nodes.filter((n) => (n.type === 'microphone' || (n.type === 'camera-in' && camHeard(n.id))) && !!registry.get(n.type)?.audio);
+  return graph.nodes.filter((n) => !n.bypass && (n.type === 'microphone' || (n.type === 'camera-in' && camHeard(n.id))) && !!registry.get(n.type)?.audio);
 }
 
 /**

@@ -75,7 +75,7 @@ function layTry(t: Try, prefix: string, frame: string, edges: Edge[]): { nodes: 
     lane.set(d, l + 1);
     maxD = Math.max(maxD, d);
     maxL = Math.max(maxL, l);
-    return { id: `${prefix}${s.id}`, type: s.type, x: s.at ? s.at[0] : d * STEP_X, y: s.at ? s.at[1] : l * STEP_Y, params: s.params ?? {}, ...(s.label ? { label: s.label } : {}), frame };
+    return { id: `${prefix}${s.id}`, type: s.type, x: s.at ? s.at[0] : d * STEP_X, y: s.at ? s.at[1] : l * STEP_Y, params: s.params ?? {}, ...(s.label ? { label: s.label } : {}), ...(s.off ? { bypass: true } : {}), frame };
   });
   const w = Math.max(...nodes.map((n) => n.x), 0) + 320;
   const h = Math.max(...nodes.map((n) => n.y), 0) + 340;
