@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { drawPoints } from '../../lib/points-draw';
+import { fillModelWithPoints } from '../../lib/points-fill';
 import { pictureStep, pointsFromModel, pointsFromPath, pointsFromPicture, pointsFromTerrain, scatterOnModel, sphereOfPoints } from '../../lib/points';
 import type { PointsValue } from '../../types';
 
@@ -31,7 +32,7 @@ export default defineNode({
     does: 'Makes points from something you already have: a 3D model, a path, a landscape or a picture.',
     steps: [
       'Pick what to make points from (a picture, a 3D model, a path or a landscape) and wire it into the socket that appears. With nothing wired you get a ball of points.',
-      'For a 3D Model pick Where: spread over its surface (then say how many points) or at its corners.',
+      'For a 3D Model pick Where: spread over its surface, at its corners, or Fill the inside (then say how many points). Fill the inside needs a closed model and makes the points a simulation of sand, snow or water starts from.',
       'For a Picture, Pixel spacing sets how many points you get: a bigger number means fewer, bigger points. 0 keeps it light by itself. Where on picture can limit them to the edges of its shape, or only the edges that face up.',
       'Wire the Points output into Draw Points to see the dots, or into From Points to turn them back into a model or a path.',
     ],
@@ -64,15 +65,16 @@ export default defineNode({
       type: 'enum',
       default: 'surface',
       label: 'Where on model',
-      hint: 'For a 3D Model: a point at every corner of the model, or points spread evenly over its surface.',
+      hint: 'For a 3D Model: points spread evenly over its surface, a point at every corner, or points filling the whole inside like a solid block (the model must be closed, without holes). Fill the inside is what a simulation of sand, snow or water needs.',
       options: [
         { value: 'surface', label: 'Spread over the surface' },
         { value: 'corners', label: 'Corners' },
+        { value: 'inside', label: 'Fill the inside' },
       ],
       visibleIf: (p) => p.from === 'model',
     },
-    count: { type: 'number', default: 5000, min: 1, max: 1_000_000, softMax: 100_000, step: 1, integer: true, scrubSpan: 20_000, label: 'How many points', hint: 'Used when the points are spread over a surface.', visibleIf: (p) => p.from === 'model' && p.where === 'surface' },
-    seed: { type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', advanced: true, hint: 'A different seed spreads the points differently.', visibleIf: (p) => p.from === 'model' && p.where === 'surface' },
+    count: { type: 'number', default: 5000, min: 1, max: 1_000_000, softMax: 100_000, step: 1, integer: true, scrubSpan: 20_000, label: 'How many points', hint: 'Used when the points are spread over a surface or fill the inside. More points look finer but take longer.', visibleIf: (p) => p.from === 'model' && p.where !== 'corners' },
+    seed: { type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', advanced: true, hint: 'A different seed spreads the points differently.', visibleIf: (p) => p.from === 'model' && p.where !== 'corners' },
     places: {
       type: 'enum',
       default: 'all',
@@ -89,6 +91,7 @@ export default defineNode({
     landDetail: { type: 'number', default: 160, min: 8, max: 400, step: 1, integer: true, label: 'Landscape detail', advanced: true, hint: 'For a Landscape: points along each side (160 means 160 x 160 points).', visibleIf: (p) => p.from === 'terrain' },
   },
   summary: (p, wired) => {
+    if (wired?.has('model') && p.where === 'inside') return `${Number(p.count).toLocaleString('en-US')} points filling the inside of the model`;
     if (wired?.has('model')) return p.where === 'surface' ? `${Number(p.count).toLocaleString('en-US')} points spread over the model` : 'a point at every corner of the model';
     if (wired?.has('path')) return 'a point for every step along the path';
     if (wired?.has('terrain')) return `a grid of points over the landscape (${p.landDetail} x ${p.landDetail})`;
@@ -102,7 +105,7 @@ export default defineNode({
     let points: PointsValue;
     if (ctx.in.model) {
       const m = ctx.in.model;
-      points = p.where === 'surface' ? memo(m, `s${p.count}/${p.seed}`, () => scatterOnModel(m, p.count, p.seed)) : memo(m, 'c', () => pointsFromModel(m));
+      points = p.where === 'inside' ? memo(m, `f${p.count}/${p.seed}`, () => fillModelWithPoints(m, p.count, p.seed)) : p.where === 'surface' ? memo(m, `s${p.count}/${p.seed}`, () => scatterOnModel(m, p.count, p.seed)) : memo(m, 'c', () => pointsFromModel(m));
     } else if (ctx.in.path) {
       const v = ctx.in.path;
       points = memo(v, 'p', () => pointsFromPath(v));
