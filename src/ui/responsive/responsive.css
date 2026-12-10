@@ -467,3 +467,6 @@ html:not([data-orient='landscape']) .rs-pshell[data-editing] .rs-pshell__viewer 
 html:not([data-orient='landscape']) .rs-pshell[data-editing] .rs-esheet__body { order: 2; }
 html[data-orient='landscape'] .rs-pshell[data-editing] .rs-esheet { flex: 1; }
 .rs-pshell[data-editing] .rs-viewer__dock { display: none; } /* tool rows (Move this...) are for the picture, not for the editor */
+
+/* Test this beta: the one-line try bar is fixed above the tab bar; lift the shell's content so the play bar and timeline stay visible */
+html[data-vp='phone']:has(.rs-tries__minbar) .rs-pshell__body { margin-bottom: 58px; }
