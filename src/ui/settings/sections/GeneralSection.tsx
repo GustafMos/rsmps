@@ -4,7 +4,7 @@ import { isBetaEnabled, setBetaEnabled } from '../../../io/updates';
 import { resetAll as resetShortcuts } from '../../keymap';
 import { saveWireStyle } from '../../graph/controller';
 import { PREVIEW_KEY } from '../../responsive/deviceDefaults';
-import { readStartScreenPref, saveStartScreenPref } from '../../start/StartScreen';
+import { readStartScreenPref, saveStartScreenPref } from '../../start/startOpen';
 import { useApp } from '../../store/context';
 import { getLive } from '../../store/live';
 import { DEFAULT_OPTS } from '../../store/output';

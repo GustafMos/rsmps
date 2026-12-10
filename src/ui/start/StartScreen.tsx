@@ -1,10 +1,9 @@
 import { BETA } from '../aboutCopy';
 import { bugReportUrl } from '../lib/bugReport';
-import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useRef, useState } from 'react';
 import type { OpenProject } from '../../io/api';
 import type { GraphDoc } from '../../engine/types';
-import { NEEDS_TEXT, availableTemplates, emptyGameGraph, starterGameGraph, isBlankGraph, templateGraph, templateGroups, type Template } from '../../io/templates';
+import { NEEDS_TEXT, availableTemplates, emptyGameGraph, starterGameGraph, isBlankGraph, templateGraph, templateTabs, type Template, type TemplateTab } from '../../io/templates';
 import { Icon } from '../components/Icon';
 import { Dialog } from '../dialogs/Dialog';
 import { useSelector } from '../store/createStore';
@@ -14,6 +13,11 @@ import { importSharedFile } from '../share/ShareDialogs';
 import { safetyStore } from '../safety';
 import type { IconName } from '../components/Icon';
 import { templateThumb } from './thumbs';
+import { readStartScreenPref, saveStartScreenPref } from './startOpen';
+import { NumberField } from '../components/NumberField';
+import { TextField } from '../components/fields';
+import { SizePresetRow, WorkModePicker } from '../inspector/ProjectSettings';
+import { useViewport } from '../responsive/viewport';
 import { showTab } from '../responsive/shellStore';
 import { DISCORD_URL } from '../../io/update-links';
 import scanExample1 from '../../../docs/screenshots/scan-example-1.webp';
@@ -22,24 +26,7 @@ import { APP_VERSION, hasWhatsNew, isBetaBuild, openWhatsNew, whatsNewLabel, wha
 import '../whats-new/whatsnew.css';
 import './start.css';
 
-const PREF_KEY = 'rsmps.ui.startScreen';
-const readPref = (): boolean => {
-  try {
-    return localStorage.getItem(PREF_KEY) !== 'off';
-  } catch {
-    return true;
-  }
-};
-/** The same choice for the Settings page: whether the start screen shows while a project is blank. Read when the start screen is next shown. */
-export const readStartScreenPref = readPref;
-export function saveStartScreenPref(on: boolean): void {
-  try {
-    if (on) localStorage.removeItem(PREF_KEY);
-    else localStorage.setItem(PREF_KEY, 'off');
-  } catch {
-    /* lasts for this session */
-  }
-}
+export { readStartScreenPref, saveStartScreenPref };
 
 /** Open a template in a new tab; a project that is still blank is closed afterwards so a fresh start does not leave an empty tab behind. */
 export async function openTemplate(app: ReturnType<typeof useApp>, t: Template): Promise<void> {
@@ -92,86 +79,166 @@ function Tile({ t, onOpen }: { t: Template; onOpen: () => void }) {
   );
 }
 
-/** The "Test this beta" / "What's new in 0.8" tile at the top of the templates: the project where every new thing sits in a frame, ready to try. */
-function WhatsNewDrawer({ onPicked }: { onPicked?: () => void }) {
+/** The "Test this beta" / "What's new in 0.8" tab: the project where every new thing sits in a frame, ready to try. */
+function WhatsNewPanel({ onPicked }: { onPicked?: () => void }) {
   const app = useApp();
-  if (!hasWhatsNew()) return null;
   const { total, tried } = whatsNewSummary();
   const beta = isBetaBuild();
   return (
-    <section className="rs-start__group" aria-label={whatsNewLabel()}>
-      <h3 className="rs-caps">{whatsNewLabel()}</h3>
-      <button className="rs-whatsnew" data-version={APP_VERSION} onClick={() => { onPicked?.(); void openWhatsNew(app); }}>
-        <Icon name="check" size={28} />
-        <span className="rs-whatsnew__text">
-          <span className="rs-whatsnew__title">{beta ? 'Try what is new in this beta' : 'See what is new'}</span>
-          <span className="rs-whatsnew__desc">
-            {beta ? `${total} things new in this beta, each ready to try. Mark what works and send it in one tap.` : `Everything new in ${whatsNewLabel().replace("What's new in ", '')}, each ready to try.`}
-          </span>
+    <button className="rs-whatsnew" data-version={APP_VERSION} onClick={() => { onPicked?.(); void openWhatsNew(app); }}>
+      <Icon name="check" size={28} />
+      <span className="rs-whatsnew__text">
+        <span className="rs-whatsnew__title">{beta ? 'Try what is new in this beta' : 'See what is new'}</span>
+        <span className="rs-whatsnew__desc">
+          {beta ? `${total} things new in this beta, each ready to try. Mark what works and send it in one tap.` : `Everything new in ${whatsNewLabel().replace("What's new in ", '')}, each ready to try.`}
         </span>
-        <span className="rs-whatsnew__count">{tried > 0 ? `${tried} of ${total} tried` : `${total} to try`}</span>
-      </button>
-    </section>
+      </span>
+      <span className="rs-whatsnew__count">{tried > 0 ? `${tried} of ${total} tried` : `${total} to try`}</span>
+    </button>
   );
 }
 
-/** Template tiles by group, with the two example scans in "Paper & scan". */
-export function TemplateGallery({ onPicked }: { onPicked?: () => void }) {
+const TAB_KEY = 'rsmps.ui.templateTab';
+const WHATS_NEW = 'whatsnew';
+const RECENT = 'recent';
+const readTab = (): string | null => {
+  try {
+    return localStorage.getItem(TAB_KEY);
+  } catch {
+    return null;
+  }
+};
+
+/** Template tiles in tabs (Test this beta first, then Video, Motion & graphics, 3D...), with the two example scans in "Paper & scan". */
+export function TemplateGallery({ onPicked, withRecent }: { onPicked?: () => void; withRecent?: boolean }) {
   const app = useApp();
   const { ed, io } = app;
-  const groups = templateGroups(availableTemplates(io.registry));
+  const tabs = templateTabs(availableTemplates(io.registry));
+  const recent = useRecent();
+  const hasRecent = !!withRecent && recent.length > 0;
+  const list: { id: string; label: string; count?: number; tab?: (typeof tabs)[number] }[] = [
+    ...(hasRecent ? [{ id: RECENT, label: 'Recent' }] : []),
+    ...(hasWhatsNew() ? [{ id: WHATS_NEW, label: whatsNewLabel(), count: whatsNewSummary().total }] : []),
+    ...tabs.map((t) => ({ id: t.tab as string, label: t.tab as string, tab: t })),
+  ];
+  const [picked, setPicked] = useState(readTab);
+  const current = list.find((t) => t.id === picked) ?? list[0];
+  const refs = useRef<Record<string, HTMLButtonElement | null>>({});
+  if (!current) return null;
+  const pick = (id: string) => {
+    setPicked(id);
+    try {
+      localStorage.setItem(TAB_KEY, id);
+    } catch {
+      /* lasts for this session */
+    }
+  };
+  const onKey = (e: React.KeyboardEvent) => {
+    const i = list.findIndex((t) => t.id === current.id);
+    const to = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? list.length - 1 : null;
+    if (to === null) return;
+    e.preventDefault();
+    const next = list[(to + list.length) % list.length];
+    pick(next.id);
+    refs.current[next.id]?.focus();
+  };
   return (
-    <>
-      <WhatsNewDrawer onPicked={onPicked} />
-      {groups.map(({ group, items }) => (
-        <section className="rs-start__group" key={group}>
-          <h3 className="rs-caps">{group}</h3>
-          <div className="rs-start__grid">
-            {items.map((t) => (
-              <Tile key={t.id} t={t} onOpen={() => { onPicked?.(); void openTemplate(app, t); }} />
-            ))}
-            {group === 'Paper & scan' &&
-              [scanExample1, scanExample2].map((src, i) => (
-                <button key={src} className="rs-tile" onClick={() => { onPicked?.(); void ed.newScanTab(); }} title="Example of an animation drawn on paper, photographed and scanned back. Click to start your own scan.">
-                  <div className="rs-tile__img"><img src={src} alt={`Example scan animation ${i + 1}`} /></div>
-                  <div className="rs-tile__title">Example scan {i + 1}</div>
-                  <div className="rs-tile__desc">Drawn on printed sheets and photographed. Click to start your own.</div>
-                </button>
-              ))}
-          </div>
-        </section>
-      ))}
-    </>
+    <div className="rs-gallery">
+      <div className="rs-gtabs" role="tablist" aria-label={withRecent ? 'Recent projects and templates' : 'Templates'} onKeyDown={onKey}>
+        {list.map((t) => (
+          <button
+            key={t.id}
+            ref={(el) => { refs.current[t.id] = el; }}
+            id={`rs-gtab-${t.id}`}
+            role="tab"
+            aria-selected={t.id === current.id}
+            aria-controls="rs-gtabpanel"
+            tabIndex={t.id === current.id ? 0 : -1}
+            className={`rs-gtab${t.id === current.id ? ' is-on' : ''}`}
+            onClick={() => pick(t.id)}
+          >
+            {t.label}
+            {t.count !== undefined && <span className="rs-gtab__count">{t.count}</span>}
+          </button>
+        ))}
+      </div>
+      <div className="rs-gtabpanel" id="rs-gtabpanel" role="tabpanel" aria-labelledby={`rs-gtab-${current.id}`}>
+        {current.id === RECENT ? (
+          <RecentPanel list={recent} />
+        ) : current.id === WHATS_NEW ? (
+          <WhatsNewPanel onPicked={onPicked} />
+        ) : (
+          current.tab && current.tab.groups.map(({ group, items }) => (
+            <section className="rs-start__group" key={group}>
+              {current.tab!.groups.length > 1 && <h3 className="rs-caps">{group}</h3>}
+              <div className="rs-start__grid">
+                {items.map((t) => (
+                  <Tile key={t.id} t={t} onOpen={() => { onPicked?.(); void openTemplate(app, t); }} />
+                ))}
+                {group === 'Paper & scan' &&
+                  [scanExample1, scanExample2].map((src, i) => (
+                    <button key={src} className="rs-tile" onClick={() => { onPicked?.(); void ed.newScanTab(); }} title="Example of an animation drawn on paper, photographed and scanned back. Click to start your own scan.">
+                      <div className="rs-tile__img"><img src={src} alt={`Example scan animation ${i + 1}`} /></div>
+                      <div className="rs-tile__title">Example scan {i + 1}</div>
+                      <div className="rs-tile__desc">Drawn on printed sheets and photographed. Click to start your own.</div>
+                    </button>
+                  ))}
+              </div>
+            </section>
+          ))
+        )}
+      </div>
+    </div>
   );
 }
 
-function Recent() {
-  const { ed, io } = useApp();
+/** "2 hours ago", "Yesterday": plain words for when a project was last changed. */
+export function agoText(then: number, now = Date.now()): string {
+  const min = Math.max(0, Math.round((now - then) / 60000));
+  if (min < 1) return 'Just now';
+  if (min < 60) return min === 1 ? '1 minute ago' : `${min} minutes ago`;
+  const h = Math.round(min / 60);
+  if (h < 24) return h === 1 ? '1 hour ago' : `${h} hours ago`;
+  const d = Math.round(h / 24);
+  if (d === 1) return 'Yesterday';
+  if (d < 14) return `${d} days ago`;
+  if (d < 60) return `${Math.round(d / 7)} weeks ago`;
+  return new Date(then).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+type RecentItem = { p: OpenProject; closed: boolean };
+
+/** Your latest projects: the other open ones and the closed ones, newest first. */
+function useRecent(): RecentItem[] {
+  const { io } = useApp();
   const active = useEd((s) => s.activeProject);
-  const [list, setList] = useState<{ p: OpenProject; closed: boolean }[]>([]);
+  const [list, setList] = useState<RecentItem[]>([]);
   useEffect(() => {
     let live = true;
     void (async () => {
       const open = (await io.projects.listOpen().catch(() => [])).filter((p) => p.id !== active).map((p) => ({ p, closed: false }));
       const closed = (await io.projects.listClosed().catch(() => [])).map((p) => ({ p, closed: true }));
-      if (live) setList([...open, ...closed].sort((a, b) => b.p.updatedAt - a.p.updatedAt).slice(0, 6));
+      if (live) setList([...open, ...closed].sort((a, b) => b.p.updatedAt - a.p.updatedAt).slice(0, 12));
     })();
     return () => {
       live = false;
     };
   }, [io, active]);
-  if (!list.length) return null;
+  return list;
+}
+
+function RecentPanel({ list }: { list: RecentItem[] }) {
+  const { ed } = useApp();
   return (
-    <section className="rs-start__group">
-      <h3 className="rs-caps">Recent projects</h3>
-      <div className="rs-start__recent">
-        {list.map(({ p, closed }) => (
-          <button key={p.id} className="rs-btn" onClick={() => void (closed ? ed.reopenProject(p.id) : ed.switchTo(p.id))}>
-            {p.name || 'Untitled'}
-          </button>
-        ))}
-      </div>
-    </section>
+    <div className="rs-start__grid">
+      {list.map(({ p, closed }) => (
+        <button key={p.id} className="rs-tile" onClick={() => void (closed ? ed.reopenProject(p.id) : ed.switchTo(p.id))}>
+          <div className={`rs-tile__img is-${p.thumbnail ? 'ready' : 'none'}`}>{p.thumbnail ? <img src={p.thumbnail} alt="" /> : <Icon name={p.kind === 'game' ? 'keyboard' : p.kind === 'scan' ? 'image' : 'file'} size={28} />}</div>
+          <div className="rs-tile__title">{p.name || 'Untitled'}</div>
+          <div className="rs-tile__desc">{agoText(p.updatedAt)}</div>
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -228,63 +295,132 @@ export function TemplatesDialog() {
   );
 }
 
+/** Project basics: the few settings worth choosing before anything exists. Same changes as the Inspector's Project settings. */
+function ProjectBasics({ collapsible }: { collapsible?: boolean }) {
+  const { ed } = useApp();
+  const p = useEd((s) => s.graph.project);
+  const name = useEd((s) => s.graph.name);
+  const [open, setOpen] = useState(!collapsible);
+  const summary = `${name || 'Untitled'} · ${p.width} × ${p.height} · ${p.fps} fps · ${p.duration} s`;
+  const body = (
+    <div className="rs-basics__body">
+      <div className="rs-basics__sec">
+        <div className="rs-caps">Name</div>
+        <TextField large value={name} onChange={(v) => ed.setName(v)} placeholder="Untitled" />
+      </div>
+      <div className="rs-basics__sec">
+        <div className="rs-caps">How you'll use this project</div>
+        <WorkModePicker />
+      </div>
+      <div className="rs-basics__sec">
+        <div className="rs-caps">Size</div>
+        <SizePresetRow />
+      </div>
+      <div className="rs-basics__sec">
+        <div className="rs-caps">Time</div>
+        <div className="rs-insp__row"><label className="rs-insp__label">Frame rate</label>
+          <div className="rs-insp__ctl"><NumberField large value={p.fps} min={1} max={120} integer unit="hz" defaultValue={24} onChange={(v) => ed.setProject({ fps: v })} /></div></div>
+        <div className="rs-insp__row"><label className="rs-insp__label">Length</label>
+          <div className="rs-insp__ctl"><NumberField large value={p.duration} min={0.1} max={600} step={0.1} unit="s" defaultValue={4} onChange={(v) => ed.setProject({ duration: v })} /></div></div>
+      </div>
+      <p className="rs-insp__hint">You can change these any time in the Inspector.</p>
+    </div>
+  );
+  if (!collapsible) {
+    return (
+      <aside className="rs-basics" aria-label="Project basics">
+        <h2 className="rs-basics__title">Project basics</h2>
+        {body}
+      </aside>
+    );
+  }
+  return (
+    <section className="rs-basics rs-basics--phone" aria-label="Project basics">
+      <button className="rs-basics__toggle" aria-expanded={open} aria-controls="rs-basics-body" onClick={() => setOpen(!open)}>
+        <span className="rs-basics__ttext"><span className="rs-caps">Project basics</span><span className="rs-basics__sum">{summary}</span></span>
+        <Icon name={open ? 'chevronDown' : 'chevronRight'} size={16} />
+      </button>
+      {open && <div id="rs-basics-body">{body}</div>}
+    </section>
+  );
+}
+
 /**
- * The start screen: shown over the work area while the project is blank. Not a modal wall: Esc or "Start empty" dismisses it for this
- * session, and "Show this on start" turns it off for good (File > New from template… still opens the gallery).
+ * The start page: replaces the whole work area (no panels, no timeline) while the project is blank, with Project basics beside the
+ * ways to begin. Esc or "Start empty" dismisses it for this session, and "Show this on start" turns it off for good
+ * (File > New from template… still opens the gallery). App.tsx shows it while useStartOpen() is true.
  */
 export function StartScreen() {
-  const { io } = useApp();
-  // Blank AND untouched: a project you emptied yourself (opened a template, deleted its nodes) has something to undo, and is
-  // your work in progress, not a fresh start. Without this the start screen came back the moment the last node was deleted.
-  const blank = useEd((s) => s.mode === 'edit' && !s.switching && !!s.activeProject && !s.canUndo && !s.canRedo && isBlankGraph(s.graph, io.registry));
-  const dismissed = useSelector(featureStore, (s) => s.startDismissed);
+  const phone = useViewport().cls === 'phone';
   const app = useApp();
-  const [show, setShow] = useState(readPref);
-  const [host, setHost] = useState<Element | null>(null);
-  useEffect(() => setHost(document.querySelector('.rs-center')), [blank]);
+  const [show, setShow] = useState(readStartScreenPref);
   useEffect(() => {
-    if (!blank || dismissed || !show) return;
     const key = (e: KeyboardEvent) => e.key === 'Escape' && !document.querySelector('.rs-dlg') && dismissStart();
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [blank, dismissed, show]);
-  if (!blank || dismissed || !show || !host) return null;
+  }, []);
   const setPref = (on: boolean) => {
     setShow(on);
-    try {
-      localStorage.setItem(PREF_KEY, on ? 'on' : 'off');
-    } catch {
-      /* ignore */
-    }
+    saveStartScreenPref(on);
   };
-  return createPortal(
-    <div className="rs-start" role="region" aria-label="Start">
-      <div className="rs-start__head">
-        <h2>Start something</h2>
-        <span className="rs-start__spacer" />
-        <label className="rs-start__pref"><input type="checkbox" checked={show} onChange={(e) => setPref(e.target.checked)} /> Show this on start</label>
-      </div>
-      <div className="rs-start__hero">
-        <button className="rs-start__big rs-start__big--main" onClick={dismissStart}>
-          <Icon name="plus" size={28} />
-          <span className="rs-start__bigtitle">Start empty</span>
-          <span className="rs-start__bigdesc">A Media In for your clip or picture, wired to an Output. Add nodes in between.</span>
-        </button>
-        <button className="rs-start__big" onClick={() => void startBare(app)}>
-          <Icon name="export" size={28} />
-          <span className="rs-start__bigtitle">Only an Output</span>
-          <span className="rs-start__bigdesc">Nothing but the Output node: for generators, text, 3D or sound, with no clip to begin from.</span>
-        </button>
-      </div>
+  const hero = (
+    <div className="rs-start__hero">
+      <button className="rs-start__big rs-start__big--main" onClick={dismissStart} title="A Media In for your clip or picture, wired to an Output. Add nodes in between.">
+        <Icon name="plus" size={phone ? 22 : 28} />
+        <span className="rs-start__bigtitle">Start empty</span>
+        <span className="rs-start__bigdesc">A Media In for your clip or picture, wired to an Output. Add nodes in between.</span>
+      </button>
+      <button className="rs-start__big" onClick={() => void startBare(app)} title="Nothing but the Output node: for generators, text, 3D or sound.">
+        <Icon name="export" size={phone ? 22 : 28} />
+        <span className="rs-start__bigtitle">Only an Output</span>
+        <span className="rs-start__bigdesc">Nothing but the Output node: for generators, text, 3D or sound, with no clip to begin from.</span>
+      </button>
+    </div>
+  );
+  const notes = (
+    <>
       <p className="rs-start__beta" role="note">
         <span className="rs-start__betatag">{BETA.badge}</span> {BETA.short} {BETA.ask}{' '}
         <a href={bugReportUrl()} target="_blank" rel="noopener noreferrer">Report a bug</a>
       </p>
       <p className="rs-start__community">Want to help shape RSMPS? <a href={DISCORD_URL} target="_blank" rel="noopener noreferrer">Join the Discord</a></p>
-      <Actions />
-      <Recent />
-      <TemplateGallery />
-    </div>,
-    host,
+    </>
+  );
+  const pref = <label className="rs-start__pref"><input type="checkbox" checked={show} onChange={(e) => setPref(e.target.checked)} /> Show this on start</label>;
+  return (
+    <div className={`rs-start${phone ? ' rs-start--phone' : ''}`} role="region" aria-label="Start">
+      {phone && (
+        <div className="rs-start__bar">
+          <img src={`${import.meta.env.BASE_URL}favicon-32.png`} alt="" width={22} height={22} />
+          <strong>RSMPS</strong>
+        </div>
+      )}
+      <div className="rs-start__layout">
+        <ProjectBasics collapsible={phone} />
+        <div className="rs-start__main">
+          {phone ? (
+            <>
+              {hero}
+              <TemplateGallery withRecent />
+              <Actions />
+              {notes}
+              <div className="rs-start__foot">{pref}</div>
+            </>
+          ) : (
+            <>
+              <div className="rs-start__head">
+                <h2>Start something</h2>
+                <span className="rs-start__spacer" />
+                {pref}
+              </div>
+              {hero}
+              {notes}
+              <Actions />
+              <TemplateGallery withRecent />
+            </>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }

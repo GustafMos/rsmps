@@ -19,7 +19,7 @@ import { hideSupportLinks } from '../../io/android';
 import { DISCORD_URL } from '../../io/update-links';
 import { checkNow, openSupportPage } from '../updateNotice';
 import { addCurrent } from '../store/queue';
-import { openFeature } from '../store/features';
+import { newBlankTab, openFeature } from '../store/features';
 import { openHandbook } from '../help/helpStore';
 import { hasWhatsNew, openWhatsNew, whatsNewLabel } from '../whats-new/open';
 import './topbar.css';
@@ -61,7 +61,7 @@ export function TopBar() {
   const mb = Math.round((mem.engineCacheBytes + mem.gpuPoolBytes + mem.frameCacheBytes + mem.decodedMediaBytes) / 1048576);
 
   const fileItems: MenuItem[] = [
-    { label: 'New project (new tab)', onClick: () => void ed.newProjectTab(), shortcut: 'Ctrl+Alt+T' },
+    { label: 'New project (new tab)', onClick: () => void newBlankTab(ed), shortcut: 'Ctrl+Alt+T' },
     { label: 'New game…', onClick: () => openFeature('newgame') },
     { label: 'New scan (photos of printed sheets)', onClick: () => void ed.newScanTab() },
     { label: 'Print blank sheets…', onClick: () => ed.openDialog('blankSheets') },

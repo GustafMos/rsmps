@@ -35,6 +35,8 @@ import { GraphTouchChip, SelectToggle } from './responsive/GraphToolbar';
 import { useResponsiveEffects } from './responsive/useResponsiveEffects';
 import { useViewport } from './responsive/viewport';
 import { isGameTab } from './store/editor';
+import { StartScreen } from './start/StartScreen';
+import { useStartOpen } from './start/startOpen';
 import { GameBar } from './transport/GameBar';
 import { graphOverDefault } from './responsive/graphOver';
 
@@ -53,6 +55,7 @@ export function App() {
   const timelineIsMedia = useEd((s) => s.graph.nodes.find((n) => n.id === s.timelineNode)?.type === MEDIA_TIMELINE_ID);
   const scanStage = useEd((s) => s.scanStage);
   const switching = useEd((s) => s.switching);
+  const startOpen = useStartOpen();
   const center = useRef<HTMLDivElement>(null);
   const viewerPanel = useRef<HTMLDivElement>(null);
   const over = graphOverDefault(prefs.graphOver, vp.coarse);
@@ -127,10 +130,11 @@ export function App() {
           <div>Loading {switching}…</div>
         </div>
       )}
-      {cls === 'phone' && <PhoneShell />}
+      {startOpen && <StartScreen />}
+      {cls === 'phone' && !startOpen && <PhoneShell />}
       {cls !== 'phone' && mode === 'scan' && <ScanStepper />}
       {cls !== 'phone' && mode === 'scan' && scanStage === 2 && <ScanQuickSettings />}
-      {cls === 'phone' ? null : mode === 'scan' && scanStage === 1 ? <ScanView /> : (
+      {cls === 'phone' || startOpen ? null : mode === 'scan' && scanStage === 1 ? <ScanView /> : (
       <div className="rs-main">
         {cls === 'desktop' ? <PanelColumn side="left" /> : <TabletDrawer side="left" title="Media"><Sidebar fill /></TabletDrawer>}
         <section className="rs-center" ref={center} data-over={over ? 'on' : undefined} data-nodes={nodesHidden ? 'off' : 'on'}>
@@ -167,7 +171,7 @@ export function App() {
         {cls === 'desktop' ? <PanelColumn side="right" /> : <TabletDrawer side="right" title="Inspector"><TabletInspector /></TabletDrawer>}
       </div>
       )}
-      {cls !== 'phone' && (mode === 'edit' || scanStage === 2) && (isGame ? <GameBar /> : <Transport />)}
+      {cls !== 'phone' && !startOpen && (mode === 'edit' || scanStage === 2) && (isGame ? <GameBar /> : <Transport />)}
       {cls === 'desktop' && <PopoutHost />}
       <AddMenu />
       <NodeContextMenu />

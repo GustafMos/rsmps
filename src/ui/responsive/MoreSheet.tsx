@@ -8,7 +8,7 @@ import { ProjectTabs } from '../topbar/ProjectTabs';
 import { hideSupportLinks } from '../../io/android';
 import { DISCORD_URL } from '../../io/update-links';
 import { checkNow, openSupportPage } from '../updateNotice';
-import { openFeature } from '../store/features';
+import { newBlankTab, openFeature } from '../store/features';
 import { openHandbook } from '../help/helpStore';
 import { showTab } from './shellStore';
 import { pickAndImportFiles } from '../sidebar/pickImport';
@@ -66,7 +66,7 @@ export function MoreSheet() {
       </Group>
       <Group title="Projects">
         <div className="rs-more__tabs"><ProjectTabs /></div>
-        <Row icon="plus" label="New project (new tab)" onClick={() => void ed.newProjectTab()} />
+        <Row icon="plus" label="New project (new tab)" onClick={() => void newBlankTab(ed)} />
         <Row icon="keyboard" label="New game…" onClick={() => openFeature('newgame')} />
         <Row icon="stack" label="New from template…" onClick={() => openFeature('templates')} />
         <Row icon="image" label="New scan (photos of printed sheets)" onClick={() => void ed.newScanTab()} />
