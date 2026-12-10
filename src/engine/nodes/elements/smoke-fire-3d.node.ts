@@ -18,7 +18,7 @@ import type { ImageValue } from '../../types';
 
 const FLOOR = -1;
 const isCustom = (p: Record<string, unknown>) => p.look === 'custom';
-const hasGlow = (p: Record<string, unknown>) => p.look === 'campfire' || p.look === 'torch' || (p.look === 'custom' && (p.customFlame as number) > 0.02);
+const hasGlow = (p: Record<string, unknown>) => p.look === undefined || p.look === 'campfire' || p.look === 'torch' || (p.look === 'custom' && (p.customFlame as number) > 0.02);
 
 export default defineNode({
   id: 'smoke-fire-3d',
@@ -29,7 +29,7 @@ export default defineNode({
   guide: {
     does: 'Fire and smoke that really flows: flames flicker and lick upward, smoke billows, rises and drifts in the wind. It shows a campfire as soon as you add it, with nothing wired.',
     steps: [
-      'Add it. A small campfire already burns on the floor (y = -1, where a default 3D Object stands). Pick a Look: Campfire, Torch, Smoke column, Steam or Chimney smoke. Size makes it bigger, Amount is how much fuel it burns.',
+      'Add it. A small campfire already burns on the floor (y = -1, where a default 3D Object stands). Pick a Look: Campfire, Torch, Smoke column, Steam or Chimney smoke. Size makes it bigger, Amount is how much fuel it burns. Flame color changes the fire; Your own colors lets you pick a Core color (the hot middle) and an Edge color (the tips).',
       'Wind strength blows it sideways; Wind direction says where to (0 = to the right, 90 = away from the camera). Source X and Source Z move where it burns. Quality sets how finely the air is simulated: Phone-friendly is light enough for real time.',
       'To see it from another angle, wire a Camera into Camera. To put it behind or in front of 3D Objects, put them in a Stack with the same Camera. In the Advanced settings a switch adds a socket: wire a 3D Object\'s Depth into it and objects in front cover the smoke.',
       'It is calculated live, one step per frame, and starts again every loop. For a heavy scene press "Cache simulation" in the panel, then set Simulation to Use cache for smooth playback; if you change the fire, press it again. Any result can also be baked with the Cache / Bake node.',
@@ -55,6 +55,23 @@ export default defineNode({
     },
     size: { type: 'number', default: 1, min: 0.2, max: 5, softMax: 3, step: 0.01, label: 'Size', hint: 'How big the whole fire is. 1 is a small campfire next to a default 3D Object.' },
     amount: { type: 'number', default: 1, min: 0.2, max: 2, step: 0.01, label: 'Amount', hint: 'How much it burns or smokes. Higher is a bigger, fiercer fire and thicker smoke. Lower is a small flame.' },
+    flameColor: {
+      type: 'enum',
+      default: 'natural',
+      label: 'Flame color',
+      group: 'Fire',
+      hint: 'The color of the flame: natural orange, blue, green, purple, or pick Your own colors to choose a Core color and an Edge color.',
+      visibleIf: hasGlow,
+      options: [
+        { value: 'natural', label: 'Natural' },
+        { value: 'blue', label: 'Blue' },
+        { value: 'green', label: 'Green' },
+        { value: 'purple', label: 'Purple' },
+        { value: 'custom', label: 'Your own colors' },
+      ],
+    },
+    flameInner: { type: 'color', default: [1, 0.8, 0.25, 1], label: 'Core color', group: 'Fire', hint: 'The color in the hottest middle of the flame.', visibleIf: (p) => hasGlow(p) && p.flameColor === 'custom' },
+    flameOuter: { type: 'color', default: [1, 0.3, 0.04, 1], label: 'Edge color', group: 'Fire', hint: 'The color at the tips and edges of the flame.', visibleIf: (p) => hasGlow(p) && p.flameColor === 'custom' },
     windStrength: { type: 'number', default: 0, min: 0, max: 4, softMax: 2, step: 0.01, label: 'Wind', group: 'Wind', hint: 'How hard the wind blows it sideways. 0 is still air.' },
     windDirection: { type: 'number', default: 0, min: -180, max: 180, step: 1, unit: 'deg', label: 'Wind direction', group: 'Wind', hint: '0 blows to the right, 90 away from the camera, 180 to the left, -90 toward the camera.', visibleIf: (p) => (p.windStrength as number) > 0 },
     sourceX: { type: 'number', default: 0, min: -4, max: 4, step: 0.01, scrubSpan: 4, label: 'Source X', group: 'Where', hint: 'Where it burns: left and right. 0 is the middle.' },
@@ -82,21 +99,6 @@ export default defineNode({
     swirl: { advanced: true, type: 'number', default: 1, min: 0, max: 3, step: 0.01, label: 'Swirl', group: 'Fire', hint: 'How much it twists and flickers. 0 is smooth and calm.' },
     coolDown: { advanced: true, type: 'number', default: 1, min: 0.3, max: 3, step: 0.01, label: 'Cool-down', group: 'Fire', hint: 'How fast the flame cools and goes out as it rises. Higher is a short flame, lower is a tall one.', visibleIf: hasGlow },
     smokeDarkness: { advanced: true, type: 'number', default: 1, min: 0, max: 2, step: 0.01, label: 'Smoke darkness', group: 'Fire', hint: 'How dark and thick the smoke looks. 0 is pale and thin, 2 is black and heavy.' },
-    flameColor: {
-      advanced: true,
-      type: 'enum',
-      default: 'natural',
-      label: 'Flame color',
-      group: 'Fire',
-      hint: 'The color of the flame: natural orange, blue gas flame, green or purple.',
-      visibleIf: hasGlow,
-      options: [
-        { value: 'natural', label: 'Natural' },
-        { value: 'blue', label: 'Blue' },
-        { value: 'green', label: 'Green' },
-        { value: 'purple', label: 'Purple' },
-      ],
-    },
     boxHeight: { advanced: true, type: 'number', default: 3, min: 1, max: 6, step: 0.01, label: 'Box height', group: 'Box', hint: 'How tall the invisible box the fire lives in is (at Size 1). Smoke fades out at the top. Taller boxes use more cells.' },
     alreadyBurning: { advanced: true, type: 'bool', default: true, label: 'Burning at start', group: 'Box', hint: 'On: the fire has been burning for a moment when the project starts, so the first picture already shows flames and smoke. Off: it starts from nothing.' },
     customFlame: { type: 'number', default: 1, min: 0, max: 2, step: 0.01, label: 'Flame', group: 'Custom look', hint: 'How much flame. 0 is smoke only.', visibleIf: isCustom },

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { testGpu } from '../../testing';
 import type { NodeGpu, ProcessCtx, ProcessView } from '../../types';
 import { GAS_DMAX, GAS_TMAX, GasSolver, getGasRun, gasSignature, type GasSpec } from './sim';
-import { cacheLayout, dequantize, fireGeo, fireSpec, blastGeo, blastSpec, type BlastParams, type FireParams } from './looks';
+import { cacheLayout, dequantize, fireGeo, fireSpec, blastGeo, blastSpec, fireLook, blastLook, type BlastParams, type FireParams } from './looks';
+import { FLAME_COLORS, flameRamp } from './render';
 import { cachedField, runGasCache } from './node-run';
 
 /** A tiny box (16 x 24 x 16) so the tests are quick on a software GPU. */
@@ -160,5 +161,35 @@ describe('gas solver', () => {
     // a software GPU is far slower than a real one; this only catches a runaway
     expect((performance.now() - t0) / 6).toBeLessThan(3000);
     s.dispose();
+  });
+});
+
+describe('flame colors', () => {
+  it('named choices are the fixed ramps, unknown falls back to natural', () => {
+    for (const k of Object.keys(FLAME_COLORS)) expect(flameRamp(k, [1, 0, 0, 1], [0, 0, 1, 1])).toBe(FLAME_COLORS[k]);
+    expect(flameRamp('nope', null, null)).toBe(FLAME_COLORS.natural);
+  });
+  it('custom builds four stops from the two colors', () => {
+    const r = flameRamp('custom', [1, 0.5, 0, 1], [0.5, 0, 0.2, 1]);
+    expect(r[1]).toEqual([0.5, 0, 0.2]);
+    expect(r[0][0]).toBeCloseTo(0.35);
+    expect(r[2]).toEqual([1, 0.5, 0]);
+    expect(r[3][0]).toBeCloseTo(1);
+    expect(r[3][1]).toBeCloseTo(0.5 + 0.5 * 0.65);
+  });
+  it('junk input never throws and falls back to natural', () => {
+    expect(flameRamp('custom', 'x', undefined)).toBe(FLAME_COLORS.natural);
+    expect(flameRamp('custom', [1, 2], [1, 2, 3])).toBe(FLAME_COLORS.natural);
+    expect(flameRamp('custom', { image: 1 }, [1, 2, 3])).toBe(FLAME_COLORS.natural);
+  });
+  it('colors do not change the cache signature', () => {
+    const geo = fireGeo(FIRE, -1);
+    const a = gasSignature(fireSpec(FIRE, geo, 30));
+    const b = gasSignature(fireSpec({ ...FIRE, flameColor: 'custom', flameInner: [0, 1, 0, 1], flameOuter: [0, 0, 1, 1] }, geo, 30));
+    expect(b).toBe(a);
+    const bb = gasSignature(blastSpec({ ...BLAST, flameColor: 'custom', flameInner: [0, 1, 0, 1], flameOuter: [0, 0, 1, 1] }, blastGeo(BLAST, -1), 30));
+    expect(bb).toBe(gasSignature(blastSpec(BLAST, blastGeo(BLAST, -1), 30)));
+    expect(blastLook({ ...BLAST, flameColor: 'custom', flameInner: [0, 1, 0, 1], flameOuter: [0, 0, 1, 1] }, 30, 30).flame[2]).toEqual([0, 1, 0]);
+    expect(fireLook({ ...FIRE, flameColor: 'custom', flameInner: [0, 1, 0, 1], flameOuter: [0, 0, 1, 1] }).flame[2]).toEqual([0, 1, 0]);
   });
 });
