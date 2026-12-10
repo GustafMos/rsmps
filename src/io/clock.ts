@@ -80,6 +80,11 @@ export class ProxyController {
     return PROXY_LEVELS[this.idx];
   }
 
+  /** The finest level playback may use (see `setCeiling`). */
+  get ceiling(): number {
+    return PROXY_LEVELS[this.ceilIdx];
+  }
+
   /**
    * The finest level worth rendering (see `playbackProxyCap`). Playback starts there instead of at full size, and the controller never
    * climbs above it. Changing it restarts the measuring only when the current level has to change.

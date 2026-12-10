@@ -39,6 +39,13 @@ import { pictureTapIds, type PathRouter } from './picture-tap';
 import { conformImage, enlargeNearest } from './frame-gpu';
 import { effectiveConform, isCustomFrame, readFrameParams, resolveFrame, scaleSize, type ConformAnchor, type Size } from './frame';
 import { errorMessage, renderHash, totalFramesOf } from './util';
+import { hasSpareBeforeNextFrame, planFill, updateEstimate, type FillCacheInfo } from './fill-cache';
+
+const FILL_KEY = 'rsmps.fillCache';
+/** A pointer held down this long without being released is taken as lost (released outside the window). */
+const POINTER_STALE_MS = 15_000;
+/** Paused: the user must have done nothing for this long before a background frame starts. */
+const QUIET_MS = 200;
 
 export interface PlayerDeps {
   gpu: Gpu;
@@ -164,6 +171,23 @@ export class PlayerImpl implements Player {
   private disposed = false;
 
   private cache: RenderedFrameCache<Packed>;
+  /* Fill cache (see fillStep). */
+  private fillOn = false;
+  private fillTimer: ReturnType<typeof setTimeout> | null = null;
+  private fillBusy = false;
+  /** Bumped whenever a real render starts: a background frame in flight then drops its result. */
+  private fillGen = 0;
+  private fillEstimate = 40;
+  private fillFails = 0;
+  /** The cache could not take more frames under this key and limit. */
+  private fillStopped: { key: string; maxBytes: number; fit: number } | null = null;
+  /** Key under which background frames kept failing (no picture, errors). */
+  private fillFailedKey: string | null = null;
+  private bgBusy: (() => boolean) | null = null;
+  private lastActivity = 0;
+  private pointers = 0;
+  private pointerStamp = 0;
+  private pointerOff: (() => void) | null = null;
   /** The one GPU texture cached frames are decoded into (retained by the player). */
   private restoreTex: GPUTexture | null = null;
   private cacheQuality: CacheQuality = 'compressed';
@@ -251,6 +275,15 @@ export class PlayerImpl implements Player {
   constructor(private deps: PlayerDeps) {
     this.gpu = deps.gpu;
     this.cache = new RenderedFrameCache<Packed>(CACHE_BYTES, () => undefined);
+    this.watchPointers();
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage.getItem(FILL_KEY) === '1') {
+        this.fillOn = true;
+        this.scheduleFill(500);
+      }
+    } catch {
+      /* storage blocked: the switch starts off */
+    }
     deps.audio.setAssets((id) => this.assetAudioReported(id));
     // The system can pause the sound after it was on (iOS: background, call, lock). Keep the UI in step, and let the next tap bring it back.
     deps.audio.onStateChange(() => {
@@ -610,6 +643,53 @@ export class PlayerImpl implements Player {
     return this.buildState();
   }
 
+  setFillCache(on: boolean): void {
+    if (on === this.fillOn) return;
+    this.fillOn = on;
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.setItem(FILL_KEY, on ? '1' : '0');
+    } catch {
+      /* the choice is simply not remembered */
+    }
+    this.fillStopped = null;
+    this.fillFailedKey = null;
+    this.fillFails = 0;
+    if (on) this.scheduleFill(0);
+    else {
+      if (this.fillTimer) clearTimeout(this.fillTimer);
+      this.fillTimer = null;
+      this.fillGen++; // a frame in flight is dropped
+    }
+    this.markChanged();
+  }
+
+  setBackgroundBusy(fn: (() => boolean) | null): void {
+    this.bgBusy = fn;
+  }
+
+  waitForSpareTime(estimateMs: number, signal?: AbortSignal): Promise<void> {
+    const aborted = () => new DOMException('Aborted', 'AbortError');
+    return new Promise<void>((resolve, reject) => {
+      if (signal?.aborted) return reject(aborted());
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      const onAbort = () => {
+        if (timer) clearTimeout(timer);
+        reject(aborted());
+      };
+      signal?.addEventListener('abort', onAbort, { once: true });
+      const poll = () => {
+        timer = null;
+        if (this.disposed) return reject(aborted());
+        if (!this.fillBusy && this.hasSpare(estimateMs)) {
+          signal?.removeEventListener('abort', onAbort);
+          return resolve();
+        }
+        timer = setTimeout(poll, this.playing ? 6 : 40);
+      };
+      poll();
+    });
+  }
+
   subscribe(listener: (state: PlayerState) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -878,6 +958,8 @@ export class PlayerImpl implements Player {
 
   dispose(): void {
     this.disposed = true;
+    if (this.fillTimer) clearTimeout(this.fillTimer);
+    this.pointerOff?.();
     if (this.liveTimer) clearInterval(this.liveTimer);
     this.playing = false;
     cancelAnimationFrame(this.raf);
@@ -990,6 +1072,7 @@ export class PlayerImpl implements Player {
     if (this.cache.maxBytes <= 0) return;
     const have = this.playing ? this.cache.get(frame, proxy, proxy) : this.cache.get(frame, proxy);
     if (have) return;
+    if (this.fillOn && this.playing && this.cache.has(frame, this.fillProxy(this.frameSpecOfView()))) return; // the frame at full playback size is kept
     if (this.pendingCaptures.some((c) => c.frame === frame && c.key === key && c.proxy >= proxy)) return;
     this.gpu.retain(image.texture);
     const room = this.playing ? CAPTURE_QUEUE : 1;
@@ -1007,6 +1090,15 @@ export class PlayerImpl implements Player {
       this.captureTimer = null;
       void this.runCapture();
     }, 25);
+  }
+
+  /** Pack a read-back frame for the cache. Lossy packing draws the texture into a canvas and lets the browser encode it: no pixel loops on the main thread. */
+  private packRaw(raw: Parameters<typeof packFrame>[0], t: { texture: GPUTexture; width: number; height: number }): Promise<Packed> {
+    const lossy = async (alpha: boolean) => {
+      this.capturePresenter ??= new OffscreenPresenter(this.gpu, false);
+      return presentToBlob(this.capturePresenter, { texture: t.texture, width: t.width, height: t.height }, alpha ? 'image/webp' : 'image/jpeg', 0.97);
+    };
+    return packFrame(raw, t.width, t.height, this.cacheQuality, lossy);
   }
 
   private async runCapture(): Promise<void> {
@@ -1032,14 +1124,9 @@ export class PlayerImpl implements Player {
     try {
       const raw = await this.gpu.readRaw({ texture: job.texture, width: job.width, height: job.height });
       if (job.key === this.key && !this.disposed) {
-        // Lossy packing draws the texture into a canvas and lets the browser encode it: no pixel loops on the main thread.
-        const lossy = async (alpha: boolean) => {
-          this.capturePresenter ??= new OffscreenPresenter(this.gpu, false);
-          return presentToBlob(this.capturePresenter, { texture: job.texture, width: job.width, height: job.height }, alpha ? 'image/webp' : 'image/jpeg', 0.97);
-        };
-        const packed = await packFrame(raw, job.width, job.height, this.cacheQuality, lossy);
+        const packed = await this.packRaw(raw, job);
         this.cache.setPlayhead(this.frame, this.totalFrames, this.playing);
-        if (job.key === this.key && this.cache.put(job.frame, packed, job.proxy, packed.bytes, this.playing)) {
+        if (job.key === this.key && this.cache.put(job.frame, packed, job.proxy, packed.bytes, this.playing && !this.fillOn)) {
           this.cacheStats.captured++;
           this.cacheStats.rawBytes += raw.byteLength;
           this.markChanged(); // the "cached frames" bar
@@ -1344,6 +1431,7 @@ export class PlayerImpl implements Player {
 
   /** Start the render loop on a microtask so bursts of setView calls collapse into one pass. */
   private kick(): void {
+    this.lastActivity = performance.now();
     if (this.running || this.kickQueued || this.disposed) return;
     this.kickQueued = true;
     queueMicrotask(() => {
@@ -1370,6 +1458,7 @@ export class PlayerImpl implements Player {
           job = this.nextJob();
         }
         if (!job) break;
+        this.fillGen++; // a real render starts: a background frame in flight gives way
         this.jobSince = performance.now();
         try {
           await this.execute(job);
@@ -1449,7 +1538,10 @@ export class PlayerImpl implements Player {
     this.settledProxy = job.proxy;
     const live = this.liveSignals() || this.hasLive || (this.hasShoot && !this.playing) || (this.lean && this.playing);
     this.cache.setPlayhead(this.frame, this.totalFrames, this.playing);
-    const cached = live || job.final ? undefined : this.playing ? this.cache.get(job.frame, job.proxy, job.proxy) : this.cache.get(job.frame, job.proxy);
+    // Fill cache: while playing, a frame cached at the finest playback size is used even when the quality control has lowered the size
+    // (it costs nothing to show, and a full cache then plays at full speed and full sharpness).
+    const fillSize = this.fillOn && this.playing && !live && !job.final && !job.frameSpec.pixelSize ? this.fillProxy(job.frameSpec) : 0;
+    const cached = live || job.final ? undefined : this.playing ? ((fillSize && this.cache.get(job.frame, fillSize, fillSize)) || this.cache.get(job.frame, job.proxy, job.proxy)) : this.cache.get(job.frame, job.proxy);
     if (cached) {
       const img = await this.restore(cached.image);
       if (img) {
@@ -1637,6 +1729,214 @@ export class PlayerImpl implements Player {
     this.markChanged();
   }
 
+  /* -------------------------------- Fill cache ----------------------------- */
+
+  private frameSpecOfView(): FrameSpec {
+    return this.view ? this.frameSpecFor(this.view) : {};
+  }
+
+  /**
+   * The size background frames are drawn at: the finest size playback replays at (the playback ceiling, never an adaptively lowered
+   * size), or the forced / pixel-grid size. Playback only replays cached frames of exactly the size it renders.
+   */
+  private fillProxy(spec: FrameSpec): number {
+    if (spec.pixelSize) return 1 / spec.pixelSize;
+    if (this.proxyMode !== 'auto') return Math.min(this.proxyMode, this.proxyCap);
+    return Math.min(this.ctl.ceiling, this.proxyCap);
+  }
+
+  /** Why frames cannot be cached for this view right now (plain words), or null. Same conditions the capture path uses. */
+  private fillBlocked(): string | null {
+    const view = this.view;
+    if (!view || !view.node) return 'There is nothing to show yet.';
+    if (this.lostMessage) return 'The graphics card was lost. Reload the page.';
+    if (this.lean) return 'Not while a game is playing.';
+    if (this.runsOn()) return 'Time keeps going here, so frames never repeat and cannot be saved.';
+    if (this.liveSignals() || this.hasLive || this.hasShoot) return 'This picture uses a live source (camera or sound) that changes all the time, so its frames cannot be saved.';
+    if (this.fillFailedKey === this.key) return 'This view has no picture to save.';
+    return null;
+  }
+
+  private fillPlanNow() {
+    const proxy = this.fillProxy(this.frameSpecOfView());
+    const plan = planFill({
+      total: this.totalFrames,
+      from: this.playing ? this.frame + 1 : this.frame,
+      has: (f) => this.cache.has(f, proxy),
+      bytes: this.cache.bytes,
+      maxBytes: this.cache.maxBytes,
+    });
+    return { proxy, plan };
+  }
+
+  /** The cache is full for this view and limit (cleared again when the view, the limit changes or the cache is emptied). */
+  private fillIsStopped(): boolean {
+    const st = this.fillStopped;
+    if (!st) return false;
+    if (st.key !== this.key || st.maxBytes !== this.cache.maxBytes || this.cache.frames.size < st.fit * 0.9) this.fillStopped = null;
+    return !!this.fillStopped;
+  }
+
+  private fillInfo(): FillCacheInfo {
+    const total = this.totalFrames;
+    if (!this.fillOn) return { on: false, state: 'off', cached: this.cache.frames.size, total, why: '' };
+    const why = this.fillBlocked();
+    if (why) return { on: true, state: 'unavailable', cached: 0, total, why };
+    const { plan } = this.fillPlanNow();
+    if (plan.kind === 'done') return { on: true, state: 'done', cached: plan.cached, total, why: '' };
+    const full = plan.kind === 'full' || this.fillIsStopped();
+    return { on: true, state: full ? 'full' : 'filling', cached: plan.cached, total, why: '' };
+  }
+
+  private watchPointers(): void {
+    if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+    const down = () => {
+      this.pointers++;
+      this.pointerStamp = performance.now();
+      this.lastActivity = this.pointerStamp;
+    };
+    const up = () => {
+      this.pointers = Math.max(0, this.pointers - 1);
+      this.lastActivity = performance.now();
+    };
+    window.addEventListener('pointerdown', down, true);
+    window.addEventListener('pointerup', up, true);
+    window.addEventListener('pointercancel', up, true);
+    this.pointerOff = () => {
+      window.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('pointerup', up, true);
+      window.removeEventListener('pointercancel', up, true);
+    };
+  }
+
+  /** Somebody is dragging (a slider, the scrub bar, a node): background work waits. */
+  private dragging(): boolean {
+    return this.pointers > 0 && performance.now() - this.pointerStamp < POINTER_STALE_MS;
+  }
+
+  /**
+   * Is there room for `estimateMs` of background GPU work right now? Never while exporting, held, dragging or while the player still has
+   * something to draw. Paused: also quiet for a moment. Playing: the frame on screen is the one the clock wants and the next one is due
+   * later than the job would take (with a margin).
+   */
+  private hasSpare(estimateMs: number): boolean {
+    if (this.disposed || this.holds > 0 || this.deps.router.exporting || this.lostMessage || !this.view) return false;
+    if (this.dragging()) return false;
+    if (this.running || this.kickQueued || this.dirty || this.keyDirty || this.fullReq || this.clearPending) return false;
+    if (this.gpu.queuedFrames > 0 || this.capturing) return false;
+    const now = performance.now();
+    if (!this.playing) return this.pendingCaptures.length === 0 && now - this.lastActivity >= QUIET_MS;
+    if (this.shownKey !== this.key || this.shownFrame !== this.frame) return false;
+    const fps = this.fps();
+    const elapsed = Math.max(0, now - this.clockStartMs);
+    const due = this.clockStartMs + (Math.floor((elapsed * fps) / 1000) + 1) * (1000 / fps);
+    return hasSpareBeforeNextFrame(due - now, estimateMs);
+  }
+
+  private scheduleFill(delay: number): void {
+    if (!this.fillOn || this.disposed) return;
+    if (this.fillTimer) clearTimeout(this.fillTimer);
+    this.fillTimer = setTimeout(() => {
+      this.fillTimer = null;
+      void this.fillStep();
+    }, delay);
+  }
+
+  /** One round of Fill cache: draw the next missing frame if there is spare time, then come back (yielding to the browser in between). */
+  private async fillStep(): Promise<void> {
+    if (!this.fillOn || this.disposed || this.fillBusy) return;
+    let next = 400;
+    try {
+      if (this.fillBlocked() === null && !this.fillIsStopped() && !this.bgBusy?.()) {
+        next = this.playing ? 6 : 60;
+        if (this.hasSpare(this.fillEstimate)) {
+          const { plan, proxy } = this.fillPlanNow();
+          if (plan.kind === 'next') {
+            this.fillBusy = true;
+            await this.fillOne(plan.frame, proxy);
+            next = 0;
+          } else next = 400;
+        }
+      }
+    } catch {
+      this.fillFails++;
+    } finally {
+      this.fillBusy = false;
+      this.scheduleFill(next);
+    }
+  }
+
+  /**
+   * Draw one frame of the viewed node at `proxy` and keep it in the cache. Nothing on screen changes and the playhead stays where it
+   * is. The result is dropped when the user did anything meanwhile (a real render started) or the view changed.
+   */
+  private async fillOne(frame: number, proxy: number): Promise<void> {
+    const view = this.view;
+    if (!view?.node) return;
+    const gen = this.fillGen;
+    const key = this.key;
+    const graph = this.graphOf(view);
+    const spec = this.frameSpecFor(view);
+    const stale = () => gen !== this.fillGen || key !== this.key || this.keyDirty || this.disposed || !this.fillOn;
+    const started = performance.now();
+    let res: EvalResult | null = null;
+    let image: Shown | null = null;
+    try {
+      res = await this.deps.gate.evaluateHeld({
+        graph,
+        node: view.node,
+        port: view.port,
+        seconds: frame / graph.project.fps,
+        item: view.item,
+        itemCount: view.itemCount,
+        proxy,
+        canvas: spec.canvas,
+        quality: 'preview',
+      });
+      if (stale()) return;
+      const v = res.value;
+      if (!isTextured(v)) {
+        if (++this.fillFails >= 2) this.fillFailedKey = key;
+        return;
+      }
+      image = this.gpu.scoped(() => {
+        let out: ImageValue | MaskValue = v;
+        const cf = spec.conform;
+        if (cf) out = conformImage(this.gpu, v, scaleSize(cf.size, proxy), cf.mode, cf.anchor);
+        if (spec.pixelSize) out = enlargeNearest(this.gpu, out, spec.pixelSize);
+        this.gpu.retain(out.texture);
+        return { texture: out.texture, width: out.width, height: out.height };
+      });
+      await this.gpu.device.queue.onSubmittedWorkDone().catch(() => undefined);
+      this.fillEstimate = updateEstimate(this.fillEstimate, performance.now() - started);
+      if (stale() || this.capturing) return;
+      this.capturing = true; // the shared packer is ours until the frame is stored
+      try {
+        const raw = await this.gpu.readRaw({ texture: image.texture, width: image.width, height: image.height });
+        if (stale()) return;
+        const packed = await this.packRaw(raw, image);
+        if (stale()) return;
+        const had = this.cache.frames.has(frame);
+        const before = this.cache.frames.size;
+        this.cache.setPlayhead(this.frame, this.totalFrames, this.playing);
+        const ok = this.cache.put(frame, packed, proxy, packed.bytes, true);
+        // Anything evicted to make room means the limit is reached: stop instead of filling and evicting for ever.
+        if (!ok || this.cache.frames.size < before + (had ? 0 : 1)) this.fillStopped = { key, maxBytes: this.cache.maxBytes, fit: this.cache.frames.size };
+        this.fillFails = 0;
+        this.cacheStats.captured++;
+        this.markChanged();
+      } finally {
+        this.capturing = false;
+        if (this.pendingCaptures.length) this.scheduleCapture();
+      }
+    } catch {
+      if (++this.fillFails >= 3) this.fillFailedKey = key;
+    } finally {
+      if (image) this.gpu.release(image.texture);
+      if (res) this.deps.gate.drop(res);
+    }
+  }
+
   /* ------------------------------ notifications ---------------------------- */
 
   /** At most one notification per animation frame. */
@@ -1671,6 +1971,7 @@ export class PlayerImpl implements Player {
       proxy: this.shown ? this.shownProxy : this.currentProxy(),
       fullRes: this.fullReq ? (this.fullReq.done ? 'shown' : 'rendering') : 'off',
       cachedFrames: this.cache.frames,
+      fillCache: this.fillInfo(),
       errors: this.tapErrors.size ? new Map([...this.errors, ...this.tapErrors]) : this.errors,
       timings: this.timings,
       imageSize: this.size,
