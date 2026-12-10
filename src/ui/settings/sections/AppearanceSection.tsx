@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { saveWiresGoAround, wiresGoAround } from '../../graph/controller';
+import { saveWireStyle, wireStyle } from '../../graph/controller';
+import type { WireStyle } from '../../graph/wireRoute';
 import { resetPanelLayout } from '../../store/panels';
 import { useApp } from '../../store/context';
 import { nodeViewStore } from '../../store/nodeView';
@@ -9,11 +10,11 @@ import { Choice, Row, Section } from './ui';
 export function AppearanceSection() {
   const { graphCtl } = useApp();
   const s = useAppSettings();
-  const [around, setAround] = useState(wiresGoAround);
-  const setWires = (on: boolean) => {
-    setAround(on);
-    saveWiresGoAround(on);
-    graphCtl.setRouting(on);
+  const [style, setStyle] = useState(wireStyle);
+  const setWires = (st: WireStyle) => {
+    setStyle(st);
+    saveWireStyle(st);
+    graphCtl.setWireStyle(st);
     nodeViewStore.set((v) => ({ ...v })); // draw the wires again
   };
   return (
@@ -21,7 +22,7 @@ export function AppearanceSection() {
       title="Appearance"
       onReset={() => {
         resetAppSettings(['theme', 'accent', 'uiSize']);
-        setWires(true);
+        setWires('curved');
       }}
     >
       <Row label="Theme" hint={THEMES.find((t) => t.id === s.theme)?.hint ?? ''}>
@@ -37,8 +38,8 @@ export function AppearanceSection() {
       <Row label="Text size" hint="Makes the writing bigger or smaller. Buttons and the node canvas keep their size.">
         <Choice label="Text size" value={s.uiSize} options={UI_SIZES.map((n) => ({ id: n, label: `${n}%` }))} onChange={(uiSize) => setAppSettings({ uiSize })} />
       </Row>
-      <Row label="Wires" hint="Curved wires steer around the nodes in their way. Straight ones go the short way.">
-        <Choice label="Wires" value={around ? 'around' : 'plain'} options={[{ id: 'around', label: 'Curved' }, { id: 'plain', label: 'Straight' }]} onChange={(v) => setWires(v === 'around')} />
+      <Row label="Wires" hint="How wires are drawn. Both kinds go around the nodes in their way: Curved ones bend smoothly, Straight ones only turn at right angles.">
+        <Choice label="Wires" value={style} options={[{ id: 'curved', label: 'Curved' }, { id: 'square', label: 'Straight' }]} onChange={(v) => setWires(v as WireStyle)} />
       </Row>
       <Row label="Panel layout" hint="Puts every panel back in its usual place and brings popped-out panels home.">
         <button type="button" className="rs-btn" onClick={() => resetPanelLayout()}>Reset panel layout</button>

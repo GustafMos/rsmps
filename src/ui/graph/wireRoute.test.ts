@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MARGIN, WireRouter, segHitsRect, type Pt, type Rect, type Route } from './wireRoute';
+import { MARGIN, WireRouter, segHitsRect, squarePath, type Pt, type Rect, type Route } from './wireRoute';
 import { wirePath } from '../lib/layout';
 import { distToPolyline } from '../lib/geometry';
 
@@ -225,5 +225,92 @@ describe('wire routing', () => {
   });
   it('benchmark: the same in a crowded layout with long wires', () => {
     expect(bench('crowded', 'dense')).toBeLessThan(60);
+  });
+});
+
+describe('straight (right-angle) wires', () => {
+  const squareRouter = (rects: Record<string, Rect>) => {
+    const router = setup(rects);
+    router.setStyle('square');
+    return router;
+  };
+  const segs = (r: Route) => r.pts.slice(1).map((p, i) => ({ dx: p.x - r.pts[i].x, dy: p.y - r.pts[i].y }));
+  const orthogonal = (r: Route) => segs(r).every((s) => s.dx === 0 || s.dy === 0);
+  const leavesRightEntersRight = (r: Route, a: Pt, b: Pt) => {
+    const s = segs(r);
+    expect(r.pts[0]).toEqual(a);
+    expect(r.pts[r.pts.length - 1]).toEqual(b);
+    expect(s[0].dy).toBe(0);
+    expect(s[0].dx).toBeGreaterThan(0);
+    expect(s[s.length - 1].dy).toBe(0);
+    expect(s[s.length - 1].dx).toBeGreaterThan(0);
+  };
+
+  it('is three lines with the turn halfway when nothing is in the way', () => {
+    const rects = { a: R(0, 0), b: R(400, 120), c: R(400, 600) };
+    const a = outOf(rects.a);
+    const b = inOf(rects.b);
+    const r = squareRouter(rects).route('e1', a, b, 'a', 'b');
+    expect(r.kind).toBe('plain');
+    expect(r.pts).toHaveLength(4);
+    expect(orthogonal(r)).toBe(true);
+    leavesRightEntersRight(r, a, b);
+    expect(r.d).not.toContain('C');
+    expect(r.d).not.toContain('Q');
+  });
+
+  it('is one straight line when both sockets are level', () => {
+    const rects = { a: R(0, 0), b: R(400, 0) };
+    const r = squareRouter(rects).route('e1', outOf(rects.a), inOf(rects.b), 'a', 'b');
+    expect(r.pts).toHaveLength(2);
+  });
+
+  it('goes around a node in the way, with right angles only', () => {
+    const rects = { a: R(0, 0), b: R(600, 0), x: R(300, -10, 100) };
+    const a = outOf(rects.a);
+    const b = inOf(rects.b);
+    const r = squareRouter(rects).route('e1', a, b, 'a', 'b');
+    expect(r.kind).toBe('routed');
+    expect(orthogonal(r)).toBe(true);
+    expect(violations(r, rects, 'a', 'b')).toEqual([]);
+    leavesRightEntersRight(r, a, b);
+    expect(r.pts.length).toBeLessThanOrEqual(8);
+  });
+
+  it('follows a node that moves out of the way and back in', () => {
+    const rects = { a: R(0, 0), b: R(600, 0), x: R(300, 300) };
+    const router = squareRouter(rects);
+    const a = outOf(rects.a);
+    const b = inOf(rects.b);
+    expect(router.route('e1', a, b, 'a', 'b').kind).toBe('plain');
+    router.setRect('x', R(300, -10, 100));
+    expect(router.touched('e1')).toBe(true);
+    const r = router.route('e1', a, b, 'a', 'b');
+    expect(r.kind).toBe('routed');
+    expect(violations(r, { ...rects, x: R(300, -10, 100) }, 'a', 'b')).toEqual([]);
+  });
+
+  it('handles a backward wire', () => {
+    const rects = { a: R(400, 0), b: R(0, 20) };
+    const a = outOf(rects.a);
+    const b = inOf(rects.b);
+    const r = squareRouter(rects).route('e1', a, b, 'a', 'b');
+    expect(orthogonal(r)).toBe(true);
+    expect(violations(r, rects, 'a', 'b')).toEqual([]);
+    leavesRightEntersRight(r, a, b);
+  });
+
+  it('draws again when the style changes', () => {
+    const rects = { a: R(0, 0), b: R(400, 120) };
+    const router = setup(rects);
+    const a = outOf(rects.a);
+    const b = inOf(rects.b);
+    expect(router.route('e1', a, b, 'a', 'b').d).toBe(wirePath(a, b));
+    router.setStyle('square');
+    expect(router.route('e1', a, b, 'a', 'b').d).not.toBe(wirePath(a, b));
+  });
+
+  it('squarePath is only lines', () => {
+    expect(squarePath({ x: 0, y: 0 }, { x: 300, y: 100 })).toBe('M0 0L150 0L150 100L300 100');
   });
 });

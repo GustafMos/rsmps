@@ -18,6 +18,7 @@ export interface Rect {
   w: number;
   h: number;
 }
+export type WireStyle = 'curved' | 'square';
 export type RouteKind = 'plain' | 'routed' | 'fallback';
 export interface Route {
   /** SVG path data. */
@@ -84,6 +85,49 @@ function hashLane(id: string): number {
   return Math.abs(h) % 4;
 }
 
+/** Sharp-cornered path data through a polyline. */
+export function polyPath(pts: Pt[]): string {
+  const f = (v: number) => Math.round(v * 100) / 100;
+  return pts.map((p, i) => `${i ? 'L' : 'M'}${f(p.x)} ${f(p.y)}`).join('');
+}
+
+/** Drop repeated points and middle points of straight runs. */
+function simplify(pts: Pt[]): Pt[] {
+  const out: Pt[] = [];
+  for (const p of pts) {
+    const q = out[out.length - 1];
+    if (q && Math.abs(q.x - p.x) < 0.01 && Math.abs(q.y - p.y) < 0.01) continue;
+    out.push(p);
+  }
+  for (let i = out.length - 2; i > 0; i--) {
+    const p = out[i - 1];
+    const c = out[i];
+    const n = out[i + 1];
+    if ((Math.abs(p.x - c.x) < 0.01 && Math.abs(c.x - n.x) < 0.01) || (Math.abs(p.y - c.y) < 0.01 && Math.abs(c.y - n.y) < 0.01)) out.splice(i, 1);
+  }
+  return out;
+}
+
+const SQ_STUB = 24;
+/**
+ * The right-angle wire from an output `a` (leaves to the right) to an input `b` (enters from the left) when nothing is in
+ * the way: one line, or three lines with the turn halfway, or (a wire that goes backwards) out, across and back in.
+ */
+export function squarePoints(a: Pt, b: Pt): Pt[] {
+  if (Math.abs(a.y - b.y) < 0.01 && b.x >= a.x) return [a, b];
+  if (b.x - a.x >= 2 * SQ_STUB) {
+    const mx = (a.x + b.x) / 2;
+    return simplify([a, { x: mx, y: a.y }, { x: mx, y: b.y }, b]);
+  }
+  const my = (a.y + b.y) / 2;
+  const x1 = a.x + SQ_STUB;
+  const x2 = b.x - SQ_STUB;
+  return simplify([a, { x: x1, y: a.y }, { x: x1, y: my }, { x: x2, y: my }, { x: x2, y: b.y }, b]);
+}
+export function squarePath(a: Pt, b: Pt): string {
+  return polyPath(squarePoints(a, b));
+}
+
 interface Obs {
   id: string;
   r: Rect;
@@ -127,6 +171,17 @@ export class WireRouter {
   private dirty: Rect[] = [];
   private base = new Map<string, Rect>();
   private ghost: string | null = null;
+  private style: WireStyle = 'curved';
+
+  getStyle(): WireStyle {
+    return this.style;
+  }
+  /** Curved or right-angled wires; every route is redone. */
+  setStyle(style: WireStyle): void {
+    if (style === this.style) return;
+    this.style = style;
+    this.cache.clear();
+  }
 
   /** Replace every node rectangle (a full render). */
   setNodes(rects: ReadonlyMap<string, Rect>): void {
@@ -192,16 +247,18 @@ export class WireRouter {
 
   route(edgeId: string, a: Pt, b: Pt, fromId: string, toId: string): Route {
     const lane = hashLane(edgeId);
-    const head = `${a.x},${a.y},${b.x},${b.y},${lane}`;
+    const head = `${this.style},${a.x},${a.y},${b.x},${b.y},${lane}`;
     const cached = this.cache.get(edgeId);
     if (cached && cached.head === head && this.signature(cached.bounds, cached.guides, cached.from, cached.to) === cached.sig) return cached.route;
 
     const res = this.compute(a, b, fromId, toId, lane, cached?.prev);
     // a node that moves into the curve's hull or the routed path (or out of it) can change this wire; nothing else can
     const dx = Math.max(48, Math.abs(b.x - a.x) * 0.5);
-    const hull = bboxOf([a, b, { x: a.x + dx, y: a.y }, { x: b.x - dx, y: b.y }]);
+    const square = this.style === 'square';
+    const plainPts = square ? squarePoints(a, b) : wirePoints(a, b, 32);
+    const hull = square ? bboxOf(plainPts) : bboxOf([a, b, { x: a.x + dx, y: a.y }, { x: b.x - dx, y: b.y }]);
     const bounds = grow(union(hull, bboxOf(res.route.pts)), MARGIN + 3 * LANE + 6);
-    const guides = [wirePoints(a, b, 32), res.route.pts];
+    const guides = [plainPts, res.route.pts];
     this.cache.set(edgeId, { head, sig: this.signature(bounds, guides, fromId, toId), route: res.route, bounds, guides, from: fromId, to: toId, prev: res.prev });
     return res.route;
   }
@@ -225,8 +282,9 @@ export class WireRouter {
 
   private compute(a: Pt, b: Pt, fromId: string, toId: string, lane: number, prev: Set<string> | undefined) {
     const m = MARGIN + lane * LANE;
-    const plainPts = wirePoints(a, b, 32);
-    const plain: Route = { d: wirePath(a, b), pts: plainPts, kind: 'plain' };
+    const square = this.style === 'square';
+    const plainPts = square ? squarePoints(a, b) : wirePoints(a, b, 32);
+    const plain: Route = { d: square ? polyPath(plainPts) : wirePath(a, b), pts: plainPts, kind: 'plain' };
     const own = (id: string) => id === fromId || id === toId;
     const crosses = (pts: Pt[], r: Rect) => pts.some((p, i) => i > 0 && segHitsRect(pts[i - 1], p, r));
     /** The nodes whose grown rectangle the polyline passes through (the endpoints' own nodes by their bodies). */
@@ -247,7 +305,7 @@ export class WireRouter {
       if (r && !obs.some((o) => o.id === id)) obs.push({ id, r });
     }
     for (let attempt = 0; attempt < 6; attempt++) {
-      const res = routeAround(a, b, obs, fromId, toId, m, prev);
+      const res = square ? routeSquare(a, b, obs, fromId, toId, m) : routeAround(a, b, obs, fromId, toId, m, prev);
       if (!res) break;
       const have = new Set(obs.map((o) => o.id));
       const extra = inWay(res.route.pts, (id) => have.has(id));
@@ -262,15 +320,15 @@ interface Vtx extends Pt {
   key: string;
 }
 
-function routeAround(a: Pt, b: Pt, all: Obs[], fromId: string, toId: string, m: number, prev: Set<string> | undefined): { route: Route; prev: Set<string> } | null {
-  const stub = m + 14;
-  const s1: Vtx = { x: a.x + stub, y: a.y, key: 'S' };
-  const e1: Vtx = { x: b.x - stub, y: b.y, key: 'E' };
-  const direct = Math.hypot(b.x - a.x, b.y - a.y);
+interface Grown {
+  id: string;
+  raw: Rect;
+  r: Rect;
+}
 
-  const obs = all;
+/** The obstacles grown by the clearance; null when a node is too close to a socket's stub to pass. */
+function growObstacles(obs: Obs[], a: Pt, b: Pt, s1: Pt, e1: Pt, fromId: string, toId: string, m: number): Grown[] | null {
   const grown = obs.map((o) => ({ id: o.id, raw: o.r, r: grow(o.r, m) }));
-
   // stubs: from the socket straight out. A node closer than the clearance only gets as much room as there is.
   const rawDist = (p: Pt, r: Rect) => Math.max(r.x - p.x, p.x - (r.x + r.w), r.y - p.y, p.y - (r.y + r.h));
   const stubs: [Pt, Pt, string][] = [
@@ -286,6 +344,146 @@ function routeAround(a: Pt, b: Pt, all: Obs[], fromId: string, toId: string, m: 
     if (d < 5.5) return null;
     if (d - 1.5 < m) g.r = grow(g.raw, Math.max(0, d - 1.5));
   }
+  return grown;
+}
+
+/** Right-angle route: A* over a sparse grid of lines along the grown nodes' edges, with a price on every turn. */
+function routeSquare(a: Pt, b: Pt, all: Obs[], fromId: string, toId: string, m: number): { route: Route; prev: Set<string> } | null {
+  const stub = m + 14;
+  const s1: Pt = { x: a.x + stub, y: a.y };
+  const e1: Pt = { x: b.x - stub, y: b.y };
+  const grown = growObstacles(all, a, b, s1, e1, fromId, toId, m);
+  if (!grown) return null;
+  const rects = grown.map((g) => g.r);
+
+  const lines = (base: number[], lo: (r: Rect) => number, hi: (r: Rect) => number) => {
+    const v = [...base];
+    for (const r of rects) v.push(lo(r) - 0.5, hi(r) + 0.5);
+    v.sort((p, q) => p - q);
+    const u: number[] = [];
+    for (const x of v) if (!u.length || x - u[u.length - 1] > 0.4) u.push(x);
+    const out = [...u];
+    for (let i = 1; i < u.length; i++) out.push((u[i] + u[i - 1]) / 2);
+    return out.sort((p, q) => p - q);
+  };
+  const xs = lines([s1.x, e1.x], (r) => r.x, (r) => r.x + r.w);
+  const ys = lines([a.y, b.y], (r) => r.y, (r) => r.y + r.h);
+  const nx = xs.length;
+  const ny = ys.length;
+  const ix = (x: number) => xs.findIndex((v) => Math.abs(v - x) < 0.5);
+  const iy = (y: number) => ys.findIndex((v) => Math.abs(v - y) < 0.5);
+  const si = ix(s1.x);
+  const sj = iy(s1.y);
+  const ei = ix(e1.x);
+  const ej = iy(e1.y);
+  if (si < 0 || sj < 0 || ei < 0 || ej < 0) return null;
+
+  const BEND = 40;
+  const DX = [1, 0, -1, 0];
+  const DY = [0, 1, 0, -1];
+  const inside = (i: number, j: number) => {
+    const p = { x: xs[i], y: ys[j] };
+    return rects.some((r) => pointInRect(p, r));
+  };
+  if (inside(si, sj) || inside(ei, ej)) return null;
+  const N = nx * ny * 4;
+  const g = new Float64Array(N).fill(Infinity);
+  const par = new Int32Array(N).fill(-1);
+  const done = new Uint8Array(N);
+  const state = (i: number, j: number, d: number) => (j * nx + i) * 4 + d;
+  const h = (i: number, j: number) => Math.abs(xs[i] - xs[ei]) + Math.abs(ys[j] - ys[ej]);
+  // binary heap of [f, state]
+  const heap: [number, number][] = [];
+  const push = (f: number, st: number) => {
+    heap.push([f, st]);
+    let k = heap.length - 1;
+    while (k > 0) {
+      const p = (k - 1) >> 1;
+      if (heap[p][0] <= heap[k][0]) break;
+      [heap[p], heap[k]] = [heap[k], heap[p]];
+      k = p;
+    }
+  };
+  const pop = () => {
+    const top = heap[0];
+    const last = heap.pop()!;
+    if (heap.length) {
+      heap[0] = last;
+      let k = 0;
+      for (;;) {
+        let c = 2 * k + 1;
+        if (c >= heap.length) break;
+        if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++;
+        if (heap[k][0] <= heap[c][0]) break;
+        [heap[k], heap[c]] = [heap[c], heap[k]];
+        k = c;
+      }
+    }
+    return top;
+  };
+  const s0 = state(si, sj, 0);
+  g[s0] = 0;
+  push(h(si, sj), s0);
+  let best = Infinity;
+  let bestState = -1;
+  while (heap.length) {
+    const [f, st] = pop();
+    if (f >= best) break;
+    if (done[st]) continue;
+    done[st] = 1;
+    const d = st & 3;
+    const cell = st >> 2;
+    const i = cell % nx;
+    const j = (cell - i) / nx;
+    for (let nd = 0; nd < 4; nd++) {
+      if (nd === ((d + 2) & 3)) continue; // no turning back on itself
+      const ni = i + DX[nd];
+      const nj = j + DY[nd];
+      if (ni < 0 || nj < 0 || ni >= nx || nj >= ny || inside(ni, nj)) continue;
+      const p = { x: xs[i], y: ys[j] };
+      const q = { x: xs[ni], y: ys[nj] };
+      if (rects.some((r) => segHitsRect(p, q, r))) continue;
+      const g2 = g[st] + Math.abs(q.x - p.x) + Math.abs(q.y - p.y) + (nd !== d ? BEND : 0);
+      const ns = state(ni, nj, nd);
+      if (g2 >= g[ns]) continue;
+      g[ns] = g2;
+      par[ns] = st;
+      push(g2 + h(ni, nj), ns);
+      // arriving at the last stub point: the wire has to go on to the right, so coming from the right does not do
+      if (ni === ei && nj === ej && nd !== 2) {
+        const tot = g2 + (nd === 0 ? 0 : BEND);
+        if (tot < best) {
+          best = tot;
+          bestState = ns;
+        }
+      }
+    }
+  }
+  if (bestState < 0) return null;
+
+  const mid: Pt[] = [];
+  for (let st = bestState; st !== -1; st = par[st]) {
+    const cell = st >> 2;
+    const i = cell % nx;
+    mid.push({ x: xs[i], y: ys[(cell - i) / nx] });
+  }
+  mid.reverse();
+  const poly = simplify([a, ...mid, b]);
+  const direct = Math.hypot(b.x - a.x, b.y - a.y);
+  let len = 0;
+  for (let i = 1; i < poly.length; i++) len += Math.abs(poly[i].x - poly[i - 1].x) + Math.abs(poly[i].y - poly[i - 1].y);
+  if (!(len <= CAP_K * direct + CAP_C)) return null;
+  return { route: { d: polyPath(poly), pts: poly, kind: 'routed' }, prev: new Set<string>() };
+}
+
+function routeAround(a: Pt, b: Pt, all: Obs[], fromId: string, toId: string, m: number, prev: Set<string> | undefined): { route: Route; prev: Set<string> } | null {
+  const stub = m + 14;
+  const s1: Vtx = { x: a.x + stub, y: a.y, key: 'S' };
+  const e1: Vtx = { x: b.x - stub, y: b.y, key: 'E' };
+  const direct = Math.hypot(b.x - a.x, b.y - a.y);
+
+  const grown = growObstacles(all, a, b, s1, e1, fromId, toId, m);
+  if (!grown) return null;
 
   const verts: Vtx[] = [s1, e1];
   const eps = 0.75;
