@@ -467,8 +467,3 @@ html:not([data-orient='landscape']) .rs-pshell[data-editing] .rs-pshell__viewer 
 html:not([data-orient='landscape']) .rs-pshell[data-editing] .rs-esheet__body { order: 2; }
 html[data-orient='landscape'] .rs-pshell[data-editing] .rs-esheet { flex: 1; }
 .rs-pshell[data-editing] .rs-viewer__dock { display: none; } /* tool rows (Move this...) are for the picture, not for the editor */
-
-/* Phone Inspector tab: while a gizmo tool row is docked under the picture, keep the picture about a third of the screen tall
-   (UI_RULES 3). The dock viewer's size comes from an inline flex-basis, hence !important. */
-.rs-pshell__viewer[data-mode='dock']:has(.rs-viewer__dock > *) { flex: 0 0 calc(33vh + 170px) !important; }
-.rs-pshell__viewer[data-mode='dock']:has(.rs-viewer__dock > *) .rs-viewer__bar { display: none; }
