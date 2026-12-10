@@ -50,11 +50,8 @@
 .rs-center { position: relative; }
 
 /* beta notice */
-.rs-start__beta { margin: 0 0 var(--s-4); padding: var(--s-2) var(--s-3); border: 1px solid var(--line-strong); border-left: 3px solid var(--yellow); border-radius: var(--r); color: var(--text-dim); font-size: var(--fs-sm); line-height: 1.5; }
-.rs-start__beta a { color: var(--text); }
-.rs-start__community { margin: 0 0 var(--s-4); color: var(--text-dim); font-size: var(--fs-sm); }
-.rs-start__community a { color: var(--text-dim); text-decoration: underline; }
-.rs-start__community a:hover { color: var(--text); }
+.rs-start__beta { margin: 0 0 var(--s-3); color: var(--text-faint); font-size: var(--fs-xs); line-height: 1.5; }
+.rs-start__beta a { color: var(--text-dim); text-decoration: underline; }
 .rs-start__betatag { color: var(--yellow); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; margin-right: var(--s-1); }
 
 /* the two ways to begin with nothing: first and largest, so they are not hunted for among the templates */
@@ -87,3 +84,7 @@
 .rs-start--phone .rs-start__actions { margin-top: var(--s-3); margin-bottom: var(--s-3); }
 .rs-start--phone .rs-start__foot { margin-bottom: var(--s-4); }
 .rs-start--phone .rs-start__grid { grid-template-columns: repeat(2, 1fr); gap: var(--s-2); }
+
+/* a tile with no picture: no empty image box, just title, one line and a note */
+.rs-tile--compact { gap: 2px; justify-content: flex-start; }
+.rs-tile--compact .rs-tile__desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
