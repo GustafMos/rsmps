@@ -14,6 +14,9 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [0.80.0-beta.10] - 2026-12-09
 
+### Added
+- **Fragment Grid.** A new picture effect that cuts a picture, or a word from a Text node, into a grid of tiles, each showing its own shifted and squeezed copy so the subject repeats in steps, like fragmented lettering on a poster. Wire a picture or text into it, then change Tiles across, Squeeze and Grid shift; Rotate tiles, Random motion and Speed make it move.
+
 ### Fixed
 - **Walk Controls on a phone.** Pressing Walking (or Walk around) now opens the picture full size with the joystick, instead of a thin strip above the settings; the zoom hint no longer covers the joystick.
 
