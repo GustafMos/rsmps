@@ -228,4 +228,108 @@ describe('ProcessScheduler', () => {
     s.dismiss(r.id);
     expect(s.list()).toHaveLength(0);
   });
+
+  describe('background jobs', () => {
+    /** A job with `steps` units, each unit taking `unitMs` of fake time. */
+    function units(node: string, steps: number, clock: { t: number }, unitMs: number, extra: Partial<JobSpec<string>> = {}): JobSpec<string> {
+      return {
+        project: 'p',
+        node,
+        title: 'Test',
+        gpu: true,
+        background: true,
+        async run(ctl) {
+          for (let i = 0; i < steps; i++) {
+            await ctl.yield();
+            clock.t += unitMs;
+            ctl.progress((i + 1) / steps);
+          }
+          return `done ${node}`;
+        },
+        ...extra,
+      };
+    }
+
+    it('is not held by playback, but a normal job is', async () => {
+      let playing = true;
+      const s = make({ hold: (bg) => (playing && !bg ? 'playback' : null) });
+      const bg = s.enqueue(units('a', 1, { t: 0 }, 1));
+      await flush();
+      expect(s.find('p', 'a')?.background).toBe(true);
+      expect(await bg.done).toBe('done a');
+      const normal = manual('p', 'b');
+      s.enqueue(normal.spec);
+      await flush();
+      expect(s.find('p', 'b')?.state).toBe('queued');
+      expect(s.find('p', 'b')?.pausedFor).toBe('playback');
+      playing = false;
+      s.poke();
+      await flush();
+      expect(s.find('p', 'b')?.state).toBe('running');
+    });
+
+    it('waits for spare time at every yield, with the running average of its own unit as the estimate', async () => {
+      const clock = { t: 0 };
+      const asked: number[] = [];
+      const grants: (() => void)[] = [];
+      const s = make({
+        now: () => clock.t,
+        spareTime: (ms) => {
+          asked.push(ms);
+          return new Promise<void>((r) => grants.push(r));
+        },
+      });
+      const job = s.enqueue(units('a', 3, clock, 100));
+      await flush();
+      expect(asked).toEqual([30]); // nothing known yet: the first guess
+      grants.shift()!();
+      await flush();
+      expect(asked).toHaveLength(2);
+      expect(asked[1]).toBeGreaterThan(30); // it measured a 100 ms unit
+      expect(asked[1]).toBeLessThan(100);
+      expect(s.find('p', 'a')?.progress).toBeCloseTo(1 / 3);
+      grants.shift()!();
+      await flush();
+      grants.shift()!();
+      await flush();
+      grants.shift()?.();
+      expect(await job.done).toBe('done a');
+    });
+
+    it('still holds while the user edits, and resumes by itself', async () => {
+      let editing = true;
+      const s = make({ hold: () => (editing ? 'you are editing' : null), spareTime: async () => undefined });
+      s.enqueue(units('a', 2, { t: 0 }, 1));
+      await flush();
+      expect(s.find('p', 'a')).toMatchObject({ state: 'queued', pausedFor: 'you are editing' });
+      editing = false;
+      s.poke();
+      await flush();
+      expect(s.find('p', 'a')?.state).toBe('done');
+    });
+
+    it('a job the user asked for starts before a queued background one', async () => {
+      const s = make({ hold: () => 'you are editing' });
+      s.enqueue(units('bg', 1, { t: 0 }, 1));
+      const n = manual('p', 'normal');
+      s.enqueue(n.spec);
+      await flush();
+      expect(s.list().map((j) => j.state)).toEqual(['queued', 'queued']);
+      // hold lifted: only one GPU slot, and the normal job takes it first
+      (s as unknown as { o: { hold: () => null } }).o.hold = () => null;
+      s.poke();
+      await flush();
+      expect(s.find('p', 'normal')?.state).toBe('running');
+      expect(s.find('p', 'bg')?.state).toBe('queued');
+    });
+
+    it('cancel stops a job that is waiting for spare time', async () => {
+      const s = make({ spareTime: (_ms, signal) => new Promise<void>((_r, rej) => signal.addEventListener('abort', () => rej(new DOMException('x', 'AbortError')))) });
+      const job = s.enqueue(units('a', 3, { t: 0 }, 1));
+      await flush();
+      s.cancelNode('p', 'a');
+      await expect(job.done).rejects.toMatchObject({ name: 'AbortError' });
+      expect(s.find('p', 'a')?.state).toBe('cancelled');
+    });
+  });
 });

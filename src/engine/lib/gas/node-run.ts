@@ -30,14 +30,26 @@ export async function liveField(gpu: NodeGpu, spec: GasSpec, frame: number): Pro
   return { buffer: run.solver.field, release() {}, source: 'live' };
 }
 
+/**
+ * The grid a render draws. With a background job running, never the live simulation: the stored one (even an old one) or null, and the node
+ * then shows `ctx.process.standIn()` (the "caching" card). Otherwise the stored one when Simulation says so and it is up to date, else live.
+ */
+export async function pickField(gpu: NodeGpu, ps: ProcessView | undefined, spec: GasSpec, frame: number, simulation: unknown): Promise<FieldHandle | null> {
+  const background = ps?.background === true;
+  const stored = ps && (simulation === 'cache' || background) ? await cachedField(gpu, ps, spec, frame, background) : null;
+  if (stored || background) return stored;
+  return liveField(gpu, spec, frame);
+}
+
 const chunkMemo = new Map<string, Promise<ArrayLike<number> | null>>();
 
 /** The stored grid of one frame, expanded to floats in a pooled buffer; null when the cache is missing, outdated for this spec, or shorter than asked. */
-export async function cachedField(gpu: NodeGpu, ps: ProcessView, spec: GasSpec, frame: number): Promise<FieldHandle | null> {
+export async function cachedField(gpu: NodeGpu, ps: ProcessView, spec: GasSpec, frame: number, allowStale = false): Promise<FieldHandle | null> {
   const res = ps.result;
-  if (!ps.servable || !res) return null;
+  if (!res || (!ps.servable && !allowStale)) return null;
   const meta = res.meta as unknown as GasCacheMeta;
-  if (meta.sig !== gasSignature(spec) || meta.nx !== spec.nx || meta.ny !== spec.ny || meta.nz !== spec.nz) return null;
+  // `allowStale`: while a new cache is being made in the background, the old one (a different fire) is better than nothing, as long as its grid fits.
+  if ((!allowStale && meta.sig !== gasSignature(spec)) || meta.nx !== spec.nx || meta.ny !== spec.ny || meta.nz !== spec.nz) return null;
   const f = Math.min(meta.frames - 1, Math.max(0, frame));
   const ci = Math.floor(f / meta.perChunk);
   const name = `c${ci}`;

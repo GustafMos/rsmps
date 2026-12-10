@@ -765,6 +765,8 @@ export interface ProcessJob {
   /** A paused job waits for playback / dragging to stop, for its project to be open again, or for rendering to be resumed. */
   pausedFor?: string;
   result?: ProcessResult;
+  /** A background job: runs only in the GPU's spare time between frames, is not held by playback, never holds the player. */
+  background?: boolean;
 }
 
 export interface ProcessRunOptions {
@@ -776,6 +778,8 @@ export interface ProcessRunOptions {
   projectId?: string;
   /** Abort the job (same as `cancel`). */
   signal?: AbortSignal;
+  /** Run in the background (see `ProcessJob.background`). Default false. */
+  background?: boolean;
   /** Progress callback for this run only (the same data the scheduler publishes). */
   onProgress?: (p: { fraction: number; note?: string; detail?: Record<string, number> }) => void;
 }

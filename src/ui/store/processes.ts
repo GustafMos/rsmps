@@ -9,7 +9,7 @@
  * exactly like one at the top level.
  */
 import { allNodePaths, defOf, hasGroups, nodeAtPath } from '../../engine/group';
-import { processNodePaths, processOrder, withProcessResult } from '../../engine/process';
+import { backgroundCandidates, processNodePaths, processOrder, withProcessResult } from '../../engine/process';
 import type { GraphDoc } from '../../engine/types';
 import type { ProcessResult } from '../../engine/types';
 import type { ProcessJob } from '../../io/api';
@@ -65,7 +65,11 @@ export async function runProcess(app: AppCtx, nodeId: string, opts: { options?: 
   const def = defOf(ed.registry, node);
   if (!node || !def?.process) return false;
   const project = projectOf(app);
-  if (isActiveJob(jobOf(processStore.get().jobs, project, nodeId))) return false;
+  const running = jobOf(processStore.get().jobs, project, nodeId);
+  if (isActiveJob(running) && running!.background) {
+    // Pressing the button while it caches by itself: the pressed run takes over (it holds playback and goes first).
+    await cancelAndWait(app, nodeId);
+  } else if (isActiveJob(running)) return false;
   try {
     const result = await io.processes.run(graph, nodeId, { projectId: project, item: ed.state.item, options: opts.options });
     applyResult(app, project, nodeId, result, !!opts.quiet);
@@ -77,6 +81,18 @@ export async function runProcess(app: AppCtx, nodeId: string, opts: { options?: 
     } else ed.toast(`${def.process.title} failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
     return false;
   }
+}
+
+/** How long a Live project's node must stay unchanged before it starts caching in the background (so dragging a slider does not restart it). */
+export const BACKGROUND_DEBOUNCE_MS = 1500;
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** Cancel a node's job and wait until the scheduler has let go of it (a running job stops at its next `yield()`). */
+async function cancelAndWait(app: AppCtx, nodeId: string): Promise<void> {
+  const project = projectOf(app);
+  app.io.processes.cancel(nodeId, project);
+  for (let i = 0; i < 100 && isActiveJob(app.io.processes.job(nodeId, project)); i++) await sleep(20);
 }
 
 export function cancelProcess(app: AppCtx, nodeId: string): void {
@@ -206,6 +222,86 @@ export function installProcesses(app: AppCtx): () => void {
       }, 200);
     }),
   );
+
+  // 5. Live projects: nodes with `process.backgroundInLive` (Smoke & Fire 3D, Explosion 3D) cache themselves in the background, in the spare
+  //    time between frames, a moment after the last edit. Never in Render / Both projects, never for a node that feeds nothing shown,
+  //    never again for a node whose job failed or that the user canceled (until it changes). The node shows a "caching" card meanwhile.
+  const bgSig = new Map<string, string>(); // node -> signature its background job was started for
+  const declined = new Map<string, string>(); // node -> signature the user canceled (or that failed): do not start again for it
+  const why = new Map<string, 'restart' | 'drop'>(); // why WE canceled a node's background job (no entry: the user did)
+  let bgTimer: ReturnType<typeof setTimeout> | undefined;
+  let bgGen = 0;
+  const scheduleBackground = (ms = BACKGROUND_DEBOUNCE_MS) => {
+    if (bgTimer) clearTimeout(bgTimer);
+    bgTimer = setTimeout(() => void backgroundPass(), ms);
+  };
+  const startBackground = async (id: string, signature: string): Promise<void> => {
+    const project = projectOf(app);
+    bgSig.set(id, signature);
+    try {
+      const result = await io.processes.run(ed.state.graph, id, { projectId: project, item: ed.state.item, background: true });
+      applyResult(app, project, id, result, true);
+    } catch (err) {
+      if ((err as { name?: string })?.name === 'AbortError') {
+        io.processes.dismiss(id, project);
+        const reason = why.get(id);
+        why.delete(id);
+        if (reason === 'restart') scheduleBackground(60);
+        else if (!reason) declined.set(id, signature);
+      } else {
+        declined.set(id, signature);
+        ed.toast(`Caching in the background failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
+      }
+    } finally {
+      bgSig.delete(id);
+    }
+  };
+  const backgroundPass = async (): Promise<void> => {
+    bgTimer = undefined;
+    const gen = ++bgGen;
+    const graph = ed.state.graph;
+    const project = projectOf(app);
+    const mine = io.processes.jobs().filter((j) => j.background && j.project === project && isActiveJob(j));
+    if (graph.project.workMode !== 'live') {
+      // Not a Live project (any more): what was started for it stops. Nothing starts by itself.
+      for (const j of mine) {
+        why.set(j.node, 'drop');
+        io.processes.cancel(j.node, project);
+      }
+      return;
+    }
+    const flat = flatDoc(app, graph);
+    const status = (id: string) => io.processes.status(graph, id);
+    // A running job whose node has changed since it started makes an out-of-date result: stop it, a new one starts right after.
+    for (const j of mine) {
+      const st = status(j.node);
+      const wanted = backgroundCandidates(flat, ed.registry, status, ed.state.viewedNodeId, true).includes(j.node);
+      if (!st || !wanted || (bgSig.has(j.node) && st.current !== bgSig.get(j.node))) {
+        why.set(j.node, wanted ? 'restart' : 'drop');
+        io.processes.cancel(j.node, project);
+      }
+    }
+    for (const id of backgroundCandidates(flat, ed.registry, status, ed.state.viewedNodeId)) {
+      if (gen !== bgGen) return;
+      const st = status(id);
+      const job = jobOf(processStore.get().jobs, project, id);
+      if (!st || isActiveJob(job) || job?.state === 'failed') continue;
+      if (declined.get(id) === st.current) continue;
+      void startBackground(id, st.current);
+    }
+  };
+  let bgGraph = ed.state.graph;
+  let bgView = ed.state.viewedNodeId;
+  off.push(
+    ed.store.subscribe(() => {
+      if (ed.state.graph === bgGraph && ed.state.viewedNodeId === bgView) return;
+      bgGraph = ed.state.graph;
+      bgView = ed.state.viewedNodeId;
+      scheduleBackground();
+    }),
+  );
+  scheduleBackground();
+  off.push(() => bgTimer && clearTimeout(bgTimer));
 
   // 4. Nodes that opted in with `process.auto`: start when stale or never run, a moment after the last edit (never when the last run failed:
   //    the failed record stays until the user acts, so an auto process cannot loop).

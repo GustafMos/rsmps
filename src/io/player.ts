@@ -184,6 +184,7 @@ export class PlayerImpl implements Player {
   /** Key under which background frames kept failing (no picture, errors). */
   private fillFailedKey: string | null = null;
   private bgBusy: (() => boolean) | null = null;
+  private bgKey: ((feeding: ReadonlySet<string>) => string) | null = null;
   private lastActivity = 0;
   private pointers = 0;
   private pointerStamp = 0;
@@ -665,6 +666,15 @@ export class PlayerImpl implements Player {
 
   setBackgroundBusy(fn: (() => boolean) | null): void {
     this.bgBusy = fn;
+  }
+
+  /**
+   * Part of the frame cache key: what the background jobs among the given nodes (those feeding the viewed node) look like right now
+   * ("caching" card state and its percentage step). A node being cached in the background draws something else than before, so its
+   * frames are drawn again when that changes; nothing else about a job (and no other branch) touches the cache.
+   */
+  setBackgroundKey(fn: ((feeding: ReadonlySet<string>) => string) | null): void {
+    this.bgKey = fn;
   }
 
   waitForSpareTime(estimateMs: number, signal?: AbortSignal): Promise<void> {
@@ -1490,7 +1500,7 @@ export class PlayerImpl implements Player {
     if (this.keyDirty) {
       // Only what feeds the viewed node (plus the active Output, whose frame settings size the picture) is part of the key: an edit in
       // another branch must not throw away the finished frames.
-      const key = renderHash(this.graphOf(view), view.node, view.port, `${view.item}/${view.itemCount}/${this.deps.library.version}/${view.activeOutput ?? ''}`, view.activeOutput ? [view.activeOutput] : []);
+      const key = renderHash(this.graphOf(view), view.node, view.port, `${view.item}/${view.itemCount}/${this.deps.library.version}/${view.activeOutput ?? ''}${this.bgKey && view.node ? `/${this.bgKey(upstream(this.graphOf(view), view.node))}` : ''}`, view.activeOutput ? [view.activeOutput] : []);
       this.keyDirty = false;
       if (key !== this.key) {
         this.key = key;
