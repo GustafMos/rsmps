@@ -30,6 +30,8 @@ import { useApp, useEd } from '../store/context';
 import { RecordButton } from './RecordButton';
 import { usePanelFrame } from './panel';
 import { ClipHandles, ClipWave } from './ClipParts';
+import { AddPicker, SOUND_GROUPS } from './AddPicker';
+import type { MediaItem } from '../lib/mediaFilter';
 import { PianoRoll } from './PianoRoll';
 import './timeline.css';
 
@@ -67,6 +69,7 @@ export function TimelineEditor({ nodeId, onClose, sheet = false }: { nodeId: str
   const [pop, setPop] = useState<string | null>(null);
   const [trackPop, setTrackPop] = useState<string | null>(null);
   const [more, setMore] = useState<{ x: number; y: number } | null>(null);
+  const [adding, setAdding] = useState<{ anchor: DOMRect | null } | null>(null);
   const heads = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -89,6 +92,22 @@ export function TimelineEditor({ nodeId, onClose, sheet = false }: { nodeId: str
     else ed.toast('Move the play head over a clip first (tap the ruler).', 'info');
   };
   const duplicateSel = () => { if (!sel) return; const r = duplicateClip(tlRef.current, sel); write(r.timeline); setSel(r.clip.id); };
+  /**
+   * "Add sound": the picked file as a clip at the play head, on the selected audio track (else the first one; a track is made if there is
+   * none). The same addAudioClip + one setParam as dropping a file from the Media panel, so it is one undo step.
+   */
+  const addSoundHere = (item: MediaItem) => {
+    let next = tlRef.current;
+    const selTrack = selClip && next.tracks.find((t) => t.id === selClip.track && t.kind === 'audio');
+    let track = selTrack ?? next.tracks.find((t) => t.kind === 'audio');
+    if (!track) { const r = addTrack(next, 'audio'); next = r.timeline; track = r.track; }
+    const len = item.duration || 1;
+    const r = addAudioClip(next, { track: track.id, start: snapTime(io.player.getState().seconds, bpm, grid), length: len, asset: item.id, name: item.name });
+    write(r.timeline);
+    setSel(r.clip.id);
+    setAdding(null);
+    ed.toast(`Added "${item.name}" at the play head.`, 'ok');
+  };
   /** A new empty MIDI clip at the play head, on the selected MIDI track (else the first one; a track is made if there is none). */
   const addMidiHere = () => {
     let next = tlRef.current;
@@ -242,6 +261,7 @@ export function TimelineEditor({ nodeId, onClose, sheet = false }: { nodeId: str
       {sheet ? (
         <div className="rs-tl__head rs-tl__head--sheet">
           <RecordButton nodeId={nodeId} compact />
+          <button className="rs-btn rs-tl__tbtn rs-tl__addbtn" onClick={() => setAdding({ anchor: null })} title="Pick a sound from this project's media and add it at the play head">Add sound</button>
           <button className="rs-btn rs-tl__tbtn" onClick={splitSel} title="Cut the selected clip at the play head">Split</button>
           <button className="rs-btn rs-tl__tbtn" onClick={() => selClip && (isMidiClip(selClip) ? setRoll(selClip.id) : setPop(selClip.id))} disabled={!selClip} aria-label={selClip && isMidiClip(selClip) ? 'Edit the notes of the selected clip' : 'Gain, fades and loop of the selected clip'} title={selClip ? 'Edit the selected clip' : 'Tap a clip first'}>{selClip && isMidiClip(selClip) ? 'Notes' : 'Edit'}</button>
           <button className="rs-btn rs-btn--icon rs-tl__tbtn" onClick={removeSelClip} disabled={!sel} aria-label="Delete the selected clip" title={sel ? 'Delete the selected clip' : 'Tap a clip first'}><Icon name="trash" size={18} /></button>
@@ -270,6 +290,7 @@ export function TimelineEditor({ nodeId, onClose, sheet = false }: { nodeId: str
         <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={toggle} aria-expanded={!collapsed} title={collapsed ? 'Expand the timeline' : 'Collapse the timeline'}><span style={{ display: 'inline-flex', transform: collapsed ? 'rotate(180deg)' : undefined }}><Icon name="chevronDown" /></span></button>
         <span className="rs-caps">Timeline{node.label ? ` · ${node.label}` : ''}</span>
         <RecordButton nodeId={nodeId} />
+        {!collapsed && <button className="rs-btn" onClick={(e) => setAdding({ anchor: e.currentTarget.getBoundingClientRect() })} title="Pick a sound from this project's media and add it at the play head (or drag it from the Media panel)"><Icon name="plus" /> Add sound</button>}
         <span className="rs-tl__sp" />
         {!collapsed && <>
         <button className="rs-btn" onClick={() => write(addTrack(tl, 'audio').timeline)}><Icon name="plus" /> Audio track</button>
@@ -405,6 +426,7 @@ export function TimelineEditor({ nodeId, onClose, sheet = false }: { nodeId: str
           </div>
         );
       })()}
+      {adding && <AddPicker title="Add sound" groups={SOUND_GROUPS} accept="audio/*" emptyText="No sounds in this project yet. Import one from your device." anchor={sheet ? null : adding.anchor} onPick={addSoundHere} onClose={() => setAdding(null)} />}
       {!collapsed && roll && <PianoRoll clipId={roll} tl={tl} bpm={bpm} grid={grid} write={write} onClose={() => setRoll(null)} sheet={sheet} />}
       {!collapsed && <div className="rs-tl__foot rs-insp__hint">Grid {gridSeconds(bpm, grid) > 0 ? `1/${String(grid).split('/')[1]} note` : 'off'} · {bpm} BPM · shaded area = project loop · click the ruler to seek</div>}
     </div>
