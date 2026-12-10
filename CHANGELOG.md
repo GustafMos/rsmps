@@ -2,6 +2,12 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.81.0-beta.2] - 2026-12-10
+
+### Fixed
+- **Fire in a Live project kept caching while the loop plays.** On a slower graphics card the background cache stopped as soon as you pressed play, because every frame used up all the time. Now it still gets a small turn about twice a second, so it finishes; playback may skip a frame now and then until it is done.
+- **Preview quality set to Full no longer drops to about 35% when you press play.** If the graphics card ran out of memory a few times, the app quietly lowered the preview by 30% each time and kept it lowered until you restarted. Now your chosen Preview quality is used, and the lowering is cleared when you pick a quality again, press play or pause, or open another project. If the card really is full, the viewer says so ("Lowered to 34%: the graphics card ran out of memory") instead of changing silently.
+
 ## [0.81.0-beta.1] - 2026-12-10
 
 ### Added
