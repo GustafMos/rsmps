@@ -137,7 +137,7 @@ describe('animal pose runtime', () => {
     });
     return { rt, log };
   }
-  const frame = () => new Uint8ClampedArray(100 * 80 * 4).fill(128);
+  const frame = (grey = 128) => new Uint8ClampedArray(100 * 80 * 4).fill(grey);
   const opts = { kind: 'all' as const, max: 1, minConfidence: 0.4 };
 
   it('uses the processor without a graphics card, with one run per animal', async () => {
@@ -186,12 +186,27 @@ describe('animal pose runtime', () => {
     expect(log.detectorsMade).toBe(1);
   });
 
-  it('runs the finder on every job', async () => {
+  it('runs the finder on every job with a new picture', async () => {
     const { rt, log } = rig();
     const eng = await rt.open();
-    for (let i = 0; i < 5; i++) await eng.detect(frame(), 100, 80, i * 33, 'live', opts);
+    for (let i = 0; i < 5; i++) await eng.detect(frame(100 + i), 100, 80, i * 33, 'live', opts);
     expect(log.detects).toBe(5);
     expect(log.runs).toBe(5);
+  });
+
+  it('does not search a picture that did not change (a still, a paused video), but does when the picture or the settings change', async () => {
+    const { rt, log } = rig();
+    const eng = await rt.open();
+    const a = await eng.detect(frame(), 100, 80, 0, 'still', opts);
+    for (let i = 1; i < 6; i++) expect(await eng.detect(frame(), 100, 80, i * 33, 'still', opts)).toEqual(a);
+    expect(log.detects).toBe(1);
+    expect(log.runs).toBe(1);
+    await eng.detect(frame(), 100, 80, 200, 'still', { ...opts, max: 2 });
+    expect(log.detects).toBe(2);
+    await eng.detect(frame(7), 100, 80, 233, 'still', opts);
+    expect(log.detects).toBe(3);
+    await eng.detect(frame(), 100, 80, 266, 'other', opts); // another node asks: its own answer
+    expect(log.detects).toBe(4);
   });
 
   it('runs in a worker when it can: a moved copy of the picture, plain animals back, and falls back to the page when none starts', async () => {

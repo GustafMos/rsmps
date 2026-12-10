@@ -53,9 +53,9 @@ export default defineNode({
     size: { type: 'number', default: 1, min: 0.2, max: 4, softMax: 3, step: 0.01, label: 'Size', hint: 'How big the explosion is. 1 fills the view next to a default 3D Object.' },
     power: { type: 'number', default: 1, min: 0.3, max: 2, step: 0.01, label: 'Power', hint: 'How violent it is: a fiercer, faster, bigger fireball. Lower is a small puff.' },
     goOffAt: { type: 'number', default: 0.5, min: 0, max: 600, softMax: 10, step: 0.01, unit: 's', label: 'Go off at', hint: 'The second the explosion goes off. Before it the picture is empty. With Loop on it goes off again every loop.' },
-    positionX: { type: 'number', default: 0, min: -4, max: 4, step: 0.01, scrubSpan: 4, label: 'Position X', group: 'Where', hint: 'Where it goes off: left and right. 0 is the middle.' },
-    positionY: { type: 'number', default: -0.4, min: -1, max: 4, step: 0.01, scrubSpan: 4, label: 'Position Y', group: 'Where', hint: 'How high it goes off. -1 is the floor, where a default 3D Object stands.' },
-    positionZ: { type: 'number', default: 0, min: -4, max: 4, step: 0.01, scrubSpan: 4, label: 'Position Z', group: 'Where', hint: 'Toward or away from the camera (away is positive).' },
+    positionX: { type: 'number', default: 0, min: -4, max: 4, step: 0.01, scrubSpan: 4, label: 'Position X', group: 'Position', hint: 'Where it goes off: left and right. 0 is the middle.' },
+    positionY: { type: 'number', default: -0.4, min: -1, max: 4, step: 0.01, scrubSpan: 4, label: 'Position Y', group: 'Position', hint: 'How high it goes off. -1 is the floor, where a default 3D Object stands.' },
+    positionZ: { type: 'number', default: 0, min: -4, max: 4, step: 0.01, scrubSpan: 4, label: 'Position Z', group: 'Position', hint: 'Toward or away from the camera (away is positive).' },
     quality: {
       type: 'enum',
       default: 'phone',

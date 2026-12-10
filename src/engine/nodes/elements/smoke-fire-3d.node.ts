@@ -74,8 +74,8 @@ export default defineNode({
     flameOuter: { type: 'color', default: [1, 0.3, 0.04, 1], label: 'Edge color', group: 'Fire', hint: 'The color at the tips and edges of the flame.', visibleIf: (p) => hasGlow(p) && p.flameColor === 'custom' },
     windStrength: { type: 'number', default: 0, min: 0, max: 4, softMax: 2, step: 0.01, label: 'Wind', group: 'Wind', hint: 'How hard the wind blows it sideways. 0 is still air.' },
     windDirection: { type: 'number', default: 0, min: -180, max: 180, step: 1, unit: 'deg', label: 'Wind direction', group: 'Wind', hint: '0 blows to the right, 90 away from the camera, 180 to the left, -90 toward the camera.', visibleIf: (p) => (p.windStrength as number) > 0 },
-    sourceX: { type: 'number', default: 0, min: -4, max: 4, step: 0.01, scrubSpan: 4, label: 'Source X', group: 'Where', hint: 'Where it burns: left and right. 0 is the middle.' },
-    sourceZ: { type: 'number', default: 0, min: -4, max: 4, step: 0.01, scrubSpan: 4, label: 'Source Z', group: 'Where', hint: 'Where it burns: toward or away from the camera (away is positive).' },
+    sourceX: { type: 'number', default: 0, min: -4, max: 4, step: 0.01, scrubSpan: 4, label: 'Source X', group: 'Source', hint: 'Where it burns: left and right. 0 is the middle.' },
+    sourceZ: { type: 'number', default: 0, min: -4, max: 4, step: 0.01, scrubSpan: 4, label: 'Source Z', group: 'Source', hint: 'Where it burns: toward or away from the camera (away is positive).' },
     quality: {
       type: 'enum',
       default: 'phone',

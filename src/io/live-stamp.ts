@@ -34,6 +34,23 @@ export function feedsFromLive(graph: GraphDoc, nodeId: string | null, live: Set<
   return false;
 }
 
+/**
+ * True when a node that lives on its own history (Feedback with Live trail: `previousLoose`) feeds `nodeId` (or is it). Its picture at a frame
+ * is last frame's picture plus a step, and nothing can rebuild that from the timeline. A frame the viewer replayed from its cache never ran the
+ * engine, so the next frame that does (the first one past the cached ones: Keep going past the end, a seek) would find no history and start
+ * the trail over. Such a view is therefore always rendered in order, never replayed. Pure.
+ */
+export function feedsFromHistory(graph: GraphDoc, nodeId: string | null, registry: Registry): boolean {
+  if (!nodeId) return false;
+  const loose = (id: string) => {
+    const n = graph.nodes.find((x) => x.id === id);
+    return !!n && !n.bypass && !!registry.get(n.type)?.previousLoose?.(n.params);
+  };
+  if (loose(nodeId)) return true;
+  for (const id of upstream(graph, nodeId)) if (loose(id)) return true;
+  return false;
+}
+
 /** Copy of the graph where every live node carries `tick`. Other nodes keep their identity. */
 export function stampLive(graph: GraphDoc, live: Set<string>, tick: number): GraphDoc {
   if (live.size === 0) return graph;

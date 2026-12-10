@@ -1207,6 +1207,40 @@ export interface PartsDrawParams extends GroundP {
   viewElevation?: number;
 }
 
+/**
+ * Centre and radius the built-in camera of the 3D Scene frames. Each part counts with its box moved and scaled by its matrix but NOT
+ * turned, so turning one object does not zoom or shift the view (and the other objects do not seem to move). Unturned parts frame
+ * exactly as their true box.
+ */
+export function framingSphere(all: readonly ModelPart[]): { centerW: number[]; radiusW: number } {
+  const lo = [Infinity, Infinity, Infinity];
+  const hi = [-Infinity, -Infinity, -Infinity];
+  for (const q of all) {
+    const b = unturnedBox(q.matrix, q.liquid ? q.liquid.box : q.mesh.bounds);
+    for (let r = 0; r < 3; r++) {
+      lo[r] = Math.min(lo[r], b.min[r]);
+      hi[r] = Math.max(hi[r], b.max[r]);
+    }
+  }
+  const centerW = [0, 1, 2].map((r) => (lo[r] + hi[r]) / 2);
+  const radiusW = 0.5 * Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) || 1;
+  return { centerW, radiusW };
+}
+
+/** A local box through the translation and per-axis scale of a column-major matrix, ignoring its rotation. */
+function unturnedBox(m: readonly number[], bounds: { min: readonly number[]; max: readonly number[] }): { min: number[]; max: number[] } {
+  const min: number[] = [];
+  const max: number[] = [];
+  for (let r = 0; r < 3; r++) {
+    const s = Math.hypot(m[r * 4], m[r * 4 + 1], m[r * 4 + 2]);
+    const a = m[12 + r] + s * bounds.min[r];
+    const b = m[12 + r] + s * bounds.max[r];
+    min.push(Math.min(a, b));
+    max.push(Math.max(a, b));
+  }
+  return { min, max };
+}
+
 /** World-space box of a part: its mesh bounds through its matrix (column-major). */
 function partBox(part: ModelPart): { min: number[]; max: number[] } {
   const m = part.matrix;
@@ -1377,8 +1411,8 @@ export async function renderModelPartsFull(
       hi[r] = Math.max(hi[r], b.max[r]);
     }
   }
-  const centerW = [0, 1, 2].map((r) => (lo[r] + hi[r]) / 2);
-  const radiusW = 0.5 * Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) || 1;
+  // the camera and light frame the turn-proof spheres (so turning one object does not move the view); lo / hi stay the true box (shadow floor)
+  const { centerW, radiusW } = framingSphere([...parts, ...liquids]);
 
   let cam = camera;
   if (!cam) {

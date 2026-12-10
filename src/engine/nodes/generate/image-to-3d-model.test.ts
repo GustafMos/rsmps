@@ -3,6 +3,9 @@ import { createGraph } from '../../graph';
 import { harness } from '../../testing';
 import { canPutInScene, putInScene } from '../../lib/scene-setup';
 import type { Edge, GraphDoc, ImageValue, ModelValue, NodeInstance } from '../../types';
+import { framingSphere } from '../../lib/model-render';
+import { modelPart } from '../../lib/model-value';
+import type { ParsedModel } from '../../lib/gen-model';
 import def from './image-to-3d.node';
 
 const T = { timeout: 240_000 };
@@ -73,4 +76,27 @@ it('the mesh stands where the picture draws the object (move, scale, rotate)', T
   // the silhouettes are the same shape in the same place (soft edges and the cell grid allow a thin rim of difference)
   expect(both / either).toBeGreaterThan(0.85);
   expect(onlyA / either).toBeLessThan(0.1);
+});
+
+const buildCube = (): ParsedModel => {
+  // a flat L-like set of points, off centre, so turning really changes its box
+  const positions = new Float32Array([-0.2, -0.9, -0.1, 0.9, -0.9, 0.1, 0.9, -0.5, -0.1, -0.2, 0.9, 0.1, -0.5, 0.9, -0.1, -0.5, -0.9, 0.1]);
+  return { positions, normals: new Float32Array(18), uvs: new Float32Array(12), colors: new Uint8Array(0), indices: new Uint32Array([0, 1, 2, 3, 4, 5]), groups: [], materials: [], bounds: { min: [-0.5, -0.9, -0.1], max: [0.9, 0.9, 0.1] }, vertexCount: 6, triangleCount: 2, hasUVs: false, hasColors: false, notes: [] };
+};
+const PLACE = { autoFit: false, objectScale: 1, posX: 0, posY: 0, posZ: 0, rotX: 0, rotY: 0, rotZ: 0, spinX: 0, spinY: 0, spinZ: 0 } as never as Parameters<typeof modelPart>[1];
+it('turning Image to 3D in a 3D Scene does not change how the scene frames the view, so the other object stays put', () => {
+  const mesh = buildCube();
+  const ball = modelPart(mesh, { ...PLACE, objectScale: 0.5, posX: 1.6, posY: -0.3 }, { phase: 0 });
+  const frameFor = (rotY: number) => {
+    const star = modelPart(mesh, { ...PLACE, objectScale: 1, rotX: 10, rotY }, { phase: 0 });
+    return framingSphere([star, ball]);
+  };
+  const a = frameFor(0);
+  for (const r of [30, 90, 137, 180]) {
+    const b = frameFor(r);
+    b.centerW.forEach((v, i) => expect(v).toBeCloseTo(a.centerW[i], 9));
+    expect(b.radiusW).toBeCloseTo(a.radiusW, 9);
+  }
+  // the ball's own world matrix never depends on the other object
+  expect(modelPart(mesh, { ...PLACE, objectScale: 0.5, posX: 1.6, posY: -0.3 }, { phase: 0 }).matrix).toEqual(ball.matrix);
 });

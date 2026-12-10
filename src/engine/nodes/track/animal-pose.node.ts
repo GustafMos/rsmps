@@ -1,12 +1,14 @@
 import { defineNode } from '../../define';
 import { createLiveTracker, type LiveTracker } from '../../lib/live-detect';
 import { readGrid } from '../../lib/track-grid';
-import { ANIMAL_POSE_MESSAGES, getAnimalPoseService, type AnimalFound } from '../../lib/animal-pose-bridge';
+import { ANIMAL_POSE_MESSAGES, ANIMAL_POSE_SLOW_NOTE, animalPoseProvider, getAnimalPoseService, setAnimalPoseProvider, type AnimalFound } from '../../lib/animal-pose-bridge';
 import { ANIMAL_BONES, ANIMAL_BONE_GROUP, ANIMAL_POINT_COUNT, animalToRegion, createAnimalSmoother, type AnimalSmoother } from '../../lib/animal-pose';
 import type { AnimalValue, NodeGpu, Region } from '../../types';
 
 /** Longest side of the picture handed to the finders (the skeleton model needs enough pixels on a small animal). */
 const LONG = 960;
+/** Live frames (a camera, a playing video) use a smaller picture: the result is shown a few frames late anyway, and the read-back and the crop cost less. */
+const LIVE_LONG = 640;
 
 /** One finder job at a time per node: live frames never wait for it (see lib/live-detect.ts). Reset when the service changes. */
 const trackers = new WeakMap<object, LiveTracker<AnimalFound[]>>();
@@ -100,10 +102,14 @@ export default defineNode({
     lineSoftness: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Soft lines', group: 'Drawing', hint: 'Makes the edges of the lines soft and blurry. 0 is crisp. This is only how the lines look; it does not change the tracking.' },
     minConfidence: { type: 'number', default: 0.4, min: 0, max: 1, step: 0.01, label: 'Min confidence', group: 'Advanced', hint: 'How sure the finder must be that it sees an animal. Raise it if it finds animals that are not there; lower it if it misses real ones.' },
   },
+  heavy: {
+    liveWarning: () => (animalPoseProvider() === 'wasm' ? ANIMAL_POSE_SLOW_NOTE : null),
+  },
   summary: (p, wired) => {
     if (wired && !wired.has('image')) return 'Wire a video or camera into Video or camera';
     if (!getAnimalPoseService()) return ANIMAL_POSE_MESSAGES.noRuntime;
     const what = p.animal === 'cat' ? 'cat' : p.animal === 'dog' ? 'dog' : 'animal';
+    if (animalPoseProvider() === 'wasm') return ANIMAL_POSE_SLOW_NOTE;
     return `Looks for ${p.count === 1 ? `one ${what}` : `up to ${p.count} ${what}s`}`;
   },
   async render(ctx) {
@@ -119,11 +125,13 @@ export default defineNode({
         timeMs,
         exact: ctx.quality === 'final',
         signature: `${o.kind}|${o.max}|${o.minConfidence}`,
-        job: async () => {
+        job: async (live) => {
           // The picture is shrunk and its read-back started right here, before anything is awaited: the frame may end while the finder works.
-          const grid = readGrid({ gpu: ctx.gpu, src: img, long: LONG, label: 'animal-pose-grid', user: key, seconds: ctx.time.seconds });
+          const grid = readGrid({ gpu: ctx.gpu, src: img, long: live ? LIVE_LONG : LONG, label: 'animal-pose-grid', user: key, seconds: ctx.time.seconds });
           const [rgba, engine] = await Promise.all([grid.rgba, service.open()]); // a readable error here shows on the node
-          return engine.detect(rgba, grid.width, grid.height, timeMs, key, o);
+          const animals = await engine.detect(rgba, grid.width, grid.height, timeMs, key, o);
+          setAnimalPoseProvider(engine.provider);
+          return animals;
         },
       });
     }

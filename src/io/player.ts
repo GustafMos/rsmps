@@ -27,7 +27,7 @@ import { uploadExternal } from './upload';
 import type { EvalGate } from './gate';
 import type { Library } from './library';
 import { upstream } from '../engine/graph';
-import { feedsFromLive, liveNodeIds, shootingIds, shootNodeIds, stampLive, stampShoot, withoutIdleStopMotionInputs } from './live-stamp';
+import { feedsFromHistory, feedsFromLive, liveNodeIds, shootingIds, shootNodeIds, stampLive, stampShoot, withoutIdleStopMotionInputs } from './live-stamp';
 import type { MemoryState } from './memory';
 import { phoneAudioWired } from './phone-audio';
 import { screenAudioWired } from './screen-audio';
@@ -217,6 +217,8 @@ export class PlayerImpl implements Player {
   private liveIds = new Set<string>();
   private liveGraph: GraphDoc | null = null;
   private hasLive = false;
+  /** The shown node sits downstream of a Live trail (history that nothing can rebuild): see `feedsFromHistory`. */
+  private hasHistory = false;
   private liveTick = 0;
   /** Picture taps (Outlines to Sound): nodes the player evaluates itself every frame so their sound follows the picture. */
   private tapIds: string[] = [];
@@ -1185,6 +1187,7 @@ export class PlayerImpl implements Player {
     this.shootIds = shootNodeIds(view.graph, view.selection ?? [], view.node);
     const shooting = shootingIds(view.graph, this.shootIds, !this.playing);
     this.hasLive = feedsFromLive(withoutIdleStopMotionInputs(view.graph, shooting), view.node, this.liveIds);
+    this.hasHistory = feedsFromHistory(view.graph, view.node, this.deps.registry);
     this.hasShoot = this.shootIds.size > 0 && !!view.node && [...upstream(view.graph, view.node)].some((id) => this.shootIds.has(id));
     const fps = view.graph.project.fps;
     if (this.liveTimer && (!this.hasLive || this.liveFps !== fps)) {
@@ -1546,7 +1549,7 @@ export class PlayerImpl implements Player {
     this.settledKey = job.key;
     this.settledFrame = job.frame;
     this.settledProxy = job.proxy;
-    const live = this.liveSignals() || this.hasLive || (this.hasShoot && !this.playing) || (this.lean && this.playing);
+    const live = this.liveSignals() || this.hasLive || this.hasHistory || (this.hasShoot && !this.playing) || (this.lean && this.playing);
     this.cache.setPlayhead(this.frame, this.totalFrames, this.playing);
     // Fill cache: while playing, a frame cached at the finest playback size is used even when the quality control has lowered the size
     // (it costs nothing to show, and a full cache then plays at full speed and full sharpness).
