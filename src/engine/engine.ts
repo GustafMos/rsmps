@@ -263,6 +263,18 @@ const isTextureSocket = (type: string): boolean => type === 'image' || type === 
  */
 
 /** Signature of a value for cache keys: textures are identified by the key of the node that made them. */
+/**
+ * Every live picture a model part carries: any picture of its Material (colour, normal, roughness, emission, matcap, environment,
+ * background maps) and any picture baked into its mesh materials (Image to 3D and Picture on Surface put the wired picture there).
+ * stableStringify cannot see inside a GPUTexture, so a part with one of these must be identified by the node that made it.
+ */
+function partPictures(part: ModelValue['parts'][number]): ImageValue[] {
+  const out: ImageValue[] = [];
+  if (part.material) for (const m of Object.values(part.material.maps)) if (m) out.push(m as ImageValue);
+  for (const m of part.mesh.materials ?? []) if (m.texture?.image) out.push(m.texture.image);
+  return out;
+}
+
 /** GPU textures a value keeps alive: an image's own, or the pictures inside a material. */
 function texturesOf(v: unknown): GPUTexture[] {
   if (isTextured(v)) return [v.texture];
@@ -288,8 +300,7 @@ function texturesOf(v: unknown): GPUTexture[] {
   if (v && typeof v === 'object' && (v as { kind?: string }).kind === 'model') {
     const out: GPUTexture[] = [];
     for (const part of (v as ModelValue).parts) {
-      const pic = part.material?.maps.colorMap;
-      if (pic && !out.includes(pic.texture)) out.push(pic.texture);
+      for (const pic of partPictures(part)) if (!out.includes(pic.texture)) out.push(pic.texture);
       // a gas for a 3D Scene: its field as a picture of tiles lives as long as the model value
       const atlas = part.volume?.gas?.atlas;
       if (atlas && !out.includes(atlas.texture)) out.push(atlas.texture);
@@ -322,7 +333,7 @@ function valueSig(v: Value | Value[] | null, sourceKey: string): string {
   }
   // a model with a picture on a part: the picture changes (a video) without the numbers changing, so the producing node's key is the identity
   // (likewise a part whose mesh is rewritten every frame, `liveKey`: its numbers are not worth hashing, and the producing node's key changes whenever they do)
-  if (!Array.isArray(v) && (v as { kind?: string }).kind === 'model' && (v as ModelValue).parts.some((q) => q.material?.maps.colorMap || q.mesh.liveKey || q.liquid || q.volume)) return `md:${sourceKey}`;
+  if (!Array.isArray(v) && (v as { kind?: string }).kind === 'model' && (v as ModelValue).parts.some((q) => q.mesh.liveKey || q.liquid || q.volume || partPictures(q).length)) return `md:${sourceKey}`;
   // an SDF scene is plain numbers (resolved per frame) plus at most one picture: the numbers are the identity, the picture is the producing node's key
   if (!Array.isArray(v) && (v as { kind?: string }).kind === 'sdf') {
     const { picture, ...rest } = v as SdfValue;
