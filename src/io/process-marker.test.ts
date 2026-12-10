@@ -4,7 +4,8 @@
  * the same for preview and export, in whatever order frames are asked for, without searching the picture again.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { setLiveDetectClock } from '../engine/lib/live-detect';
 import { defineNode } from '../engine/define';
 import { addNode, connect, createGraph, setParam } from '../engine/graph';
 import { greyToRgba, orbitPose, renderScene } from '../engine/lib/marker-testutil';
@@ -24,6 +25,14 @@ const FRAMES = 24;
 const FOV = 50;
 /** The camera circles the marker; frames 8 to 11 have no marker in them. */
 const poseAt = (f: number) => (f >= 8 && f < 12 ? null : orbitPose(5, f * 5, 50, 0));
+
+// A slow fake wall clock by default: every frame asked for is exact (never live playback), however fast the machine is.
+let wall = 0;
+beforeEach(() => {
+  wall = 0;
+  setLiveDetectClock(() => (wall += 1000));
+});
+afterEach(() => setLiveDetectClock(null));
 
 function clip(id: string, t: () => Harness, count: { n: number }): AnyNodeDef {
   const made = new Map<number, ImageValue>();
@@ -113,6 +122,15 @@ describe('marker-camera: Analyze clip (process mode)', () => {
     t.engine.clear();
     await at(done, 2);
     expect(await at(done, 15)).toEqual(a);
+  });
+  it('the analysed result is exact even when the frames look like live playback (fast fake clock)', async () => {
+    const { t, rt, g, node, at } = await setup();
+    setLiveDetectClock(() => (wall += 33));
+    const result = await rt.run(g, node);
+    expect(result.meta.seen).toBe(FRAMES - 4);
+    const done = withProcessResult(g, t.registry, node, result);
+    t.engine.clear();
+    for (let f = 0; f < 8; f++) expect(Math.abs(azimuth((await at(done, f)) as CameraValue) - f * 5)).toBeLessThan(1.5);
   });
   it('display settings do not make it stale; the marker choice, the search size and the clip do', async () => {
     const { t, rt, g, src, node } = await setup();
