@@ -44,4 +44,13 @@ describe('new project defaults', () => {
     const p = applyNewProjectDefaults(DEFAULT_PROJECT, { newProject: { width: 1080, height: 1920, fps: 30, duration: 8, loop: false } });
     expect(p).toMatchObject({ width: 1080, height: 1920, fps: 30, duration: 8, loop: false, lengthMode: DEFAULT_PROJECT.lengthMode, referenceSide: DEFAULT_PROJECT.referenceSide });
   });
+
+  it('moves a stored 24 fps from before the 25 fps default to 25 once; a 24 chosen afterwards stays', () => {
+    const old = JSON.stringify({ newProject: { width: 1920, height: 1080, fps: 24, duration: 4, loop: true } });
+    expect(loadAppSettings(() => old).newProject.fps).toBe(25);
+    const chosen = JSON.stringify({ newProject: { width: 1920, height: 1080, fps: 24, duration: 4, loop: true }, fps25: true });
+    expect(loadAppSettings(() => chosen).newProject.fps).toBe(24);
+    const thirty = JSON.stringify({ newProject: { width: 1920, height: 1080, fps: 30, duration: 4, loop: true } });
+    expect(loadAppSettings(() => thirty).newProject.fps).toBe(30);
+  });
 });

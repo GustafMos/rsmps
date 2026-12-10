@@ -41,7 +41,7 @@ interface Spec {
   at?: [number, number];
 }
 
-const PROJECT: ProjectSettings = { ...DEFAULT_PROJECT, width: 1280, height: 720, fps: 24, duration: 4, loop: true };
+const PROJECT: ProjectSettings = { ...DEFAULT_PROJECT, width: 1280, height: 720, fps: 25, duration: 4, loop: true };
 
 /** Build a graph: `wires` are "from>to" (image sockets) or "from.port>to.port". Nodes are laid out left to right by depth. */
 function build(name: string, specs: Spec[], wires: string[], project: Partial<ProjectSettings> = {}): GraphDoc {

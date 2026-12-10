@@ -40,7 +40,7 @@ import { pictureTapIds, type PathRouter } from './picture-tap';
 import { conformImage, enlargeNearest } from './frame-gpu';
 import { effectiveConform, isCustomFrame, readFrameParams, resolveFrame, scaleSize, type ConformAnchor, type Size } from './frame';
 import { errorMessage, renderHash, totalFramesOf } from './util';
-import { planFill, spareWhilePlaying, updateEstimate, type FillCacheInfo } from './fill-cache';
+import { FILL_STARVED_MS, FILL_WAITING_JOB, FILL_WAITING_PLAYING, STARVED_WAIT_MS, planFill, spareWhilePlaying, updateEstimate, type FillCacheInfo } from './fill-cache';
 
 const FILL_KEY = 'rsmps.fillCache';
 /** A pointer held down this long without being released is taken as lost (released outside the window). */
@@ -175,6 +175,10 @@ export class PlayerImpl implements Player {
   /* Fill cache (see fillStep). */
   private fillOn = false;
   private fillTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Since when Fill cache has found no spare time while playing (null: not waiting). */
+  private fillStarvedSince: number | null = null;
+  /** When Fill cache last had to push a frame through while playing (for the "slow" note). */
+  private fillSlowAt = -1e9;
   private fillBusy = false;
   /** Bumped whenever a real render starts: a background frame in flight then drops its result. */
   private fillGen = 0;
@@ -1808,7 +1812,9 @@ export class PlayerImpl implements Player {
     const { plan } = this.fillPlanNow();
     if (plan.kind === 'done') return { on: true, state: 'done', cached: plan.cached, total, why: '' };
     const full = plan.kind === 'full' || this.fillIsStopped();
-    return { on: true, state: full ? 'full' : 'filling', cached: plan.cached, total, why: '' };
+    const slow = !full && this.playing && performance.now() - this.fillSlowAt < 2 * FILL_STARVED_MS;
+    const busy = !full && !!this.bgBusy?.();
+    return { on: true, state: full ? 'full' : 'filling', cached: plan.cached, total, why: busy ? FILL_WAITING_JOB : slow ? FILL_WAITING_PLAYING : '' };
   }
 
   private watchPointers(): void {
@@ -1874,14 +1880,22 @@ export class PlayerImpl implements Player {
     try {
       if (this.fillBlocked() === null && !this.fillIsStopped() && !this.bgBusy?.()) {
         next = this.playing ? 6 : 60;
-        if (this.hasSpare(this.fillEstimate)) {
+        // While playing on a slow card there is never spare time: after a long wait one frame is let in (the same rule background jobs use,
+        // only slower), so filling still moves; the line beside the switch says what is going on meanwhile.
+        const now = performance.now();
+        if (!this.playing) this.fillStarvedSince = null;
+        const waited = this.fillStarvedSince === null ? 0 : now - this.fillStarvedSince;
+        const pushed = waited >= FILL_STARVED_MS;
+        if (this.hasSpare(this.fillEstimate, pushed ? STARVED_WAIT_MS : 0)) {
+          this.fillStarvedSince = null;
+          if (pushed) this.fillSlowAt = now;
           const { plan, proxy } = this.fillPlanNow();
           if (plan.kind === 'next') {
             this.fillBusy = true;
             await this.fillOne(plan.frame, proxy);
             next = 0;
           } else next = 400;
-        }
+        } else if (this.playing && this.fillStarvedSince === null) this.fillStarvedSince = now;
       }
     } catch {
       this.fillFails++;

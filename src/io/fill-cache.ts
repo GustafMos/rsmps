@@ -71,6 +71,11 @@ export function spareWhilePlaying(timeLeftMs: number, estimateMs: number, waited
   return hasSpareBeforeNextFrame(timeLeftMs, estimateMs) || waitedMs >= STARVED_WAIT_MS;
 }
 
+/** While playing, how long Fill cache finds no spare time before it says so (and lets one frame in per STARVED_WAIT_MS). */
+export const FILL_STARVED_MS = 2000;
+export const FILL_WAITING_PLAYING = 'Playback is using all the time, so frames are cached slowly. Pause for the fastest fill.';
+export const FILL_WAITING_JOB = 'Waiting for a background job (a "caching" card) to finish.';
+
 /** Running estimate of what one background frame costs: smooth, but a slow frame counts at once. */
 export function updateEstimate(previous: number, measured: number): number {
   if (!(measured >= 0)) return previous;
@@ -85,7 +90,7 @@ export interface FillCacheInfo {
   /** Frames cached at the size playback replays at, and all frames of the clip. */
   cached: number;
   total: number;
-  /** Plain-language reason when the state is 'unavailable'. */
+  /** Plain-language reason when the state is 'unavailable', or why 'filling' is slow or waiting. */
   why: string;
 }
 
@@ -98,7 +103,7 @@ export function fillCacheText(i: FillCacheInfo, short = false): string {
     case 'off':
       return '';
     case 'filling':
-      return short ? `${i.cached}/${i.total}` : `Caching ${i.cached} of ${i.total} frames`;
+      return short ? `${i.cached}/${i.total}${i.why ? ' (slow)' : ''}` : `Caching ${i.cached} of ${i.total} frames${i.why ? `. ${i.why}` : ''}`;
     case 'done':
       return short ? 'All cached' : `All ${i.total} frames cached`;
     case 'full':
