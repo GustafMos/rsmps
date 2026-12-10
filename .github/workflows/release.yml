@@ -16,6 +16,8 @@ on:
     paths:
       - 'desktop/**'
       - '.github/workflows/release.yml'
+      # dependency changes can break packaging (electron-builder unpacks with tar), so they are checked too
+      - 'package-lock.json'
 
 permissions:
   contents: read
