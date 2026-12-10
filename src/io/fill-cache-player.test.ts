@@ -28,7 +28,7 @@ afterAll(() => {
 
 const FRAMES = Number(process.env.FF ?? 12);
 
-async function setup(kind: 'noise' | 'points' | 'rain' | 'torus' = 'noise') {
+async function setup(kind: 'noise' | 'points' | 'rain' | 'torus' | 'feedback' = 'noise') {
   const gpu = await testGpu();
   const registry = new Registry();
   registerBuiltins(registry);
@@ -80,14 +80,25 @@ async function setup(kind: 'noise' | 'points' | 'rain' | 'torus' = 'noise') {
     graph = gg;
     out = ids.draw;
   }
+  if (kind === 'feedback') {
+    // Noise -> Feedback -> Reaction Diffusion -> output: nodes that carry the last frame's picture into the next.
+    const fb = addNode(graph, registry, 'feedback', { x: 0, y: 0 }, { memory: 6 });
+    const rd = addNode(fb.graph, registry, 'reaction-diffusion', { x: 0, y: 0 }, {});
+    const o = addNode(rd.graph, registry, 'image-out', { x: 0, y: 0 }, {});
+    let gg = connect(o.graph, registry, { node: a.node.id, port: 'image' }, { node: fb.node.id, port: 'image' });
+    gg = connect(gg, registry, { node: fb.node.id, port: 'image' }, { node: rd.node.id, port: 'image' });
+    gg = connect(gg, registry, { node: rd.node.id, port: 'image' }, { node: o.node.id, port: 'image' });
+    graph = gg;
+    out = o.node.id;
+  }
   if (kind === 'rain') {
     const t = addNode(createGraph('rain'), registry, 'text', { x: 0, y: 0 }, {});
     const r = rainOnPicture(t.graph, registry, t.node.id);
     graph = r.graph;
     out = r.stackId;
   }
-  graph.project = { ...graph.project, width: Number(process.env.FW ?? 320), height: Number(process.env.FH ?? 180), fps: 24, duration: FRAMES / 24, loop: true };
-  player.setViewerTarget({ cssWidth: 160, cssHeight: 90, dpr: 1 }); // the screen shows half size: the playback ceiling is 0.5
+  graph.project = { ...graph.project, width: Number(process.env.FW ?? 320), height: Number(process.env.FH ?? 180), fps: 24, duration: Number(process.env.FF ?? 12) / 24, loop: true };
+  player.setViewerTarget({ cssWidth: Number(process.env.FW ?? 320) / 2, cssHeight: Number(process.env.FH ?? 180) / 2, dpr: 1 }); // the screen shows half size: the playback ceiling is 0.5
   player.setView({ graph, node: out, item: 0, itemCount: 1 });
   await sleep(400);
   return { player, evaluations: () => evaluations, errors: () => player.getState().errors };
@@ -219,4 +230,54 @@ describe('Fill cache (real Player)', () => {
     busy.holds = 0;
     player.dispose();
   }, 30_000);
+});
+
+describe('Fill cache with stateful nodes and playback size', () => {
+  it('fills a Feedback + Reaction Diffusion chain and says what it is doing', async () => {
+    const { player } = await setup('feedback');
+    player.setFillCache(true);
+    const first = player.getState().fillCache;
+    expect(first.state).toBe('filling');
+    expect(await until(() => player.getState().fillCache.state === 'done', 40_000)).toBe(true);
+    expect(player.getState().cachedFrames.size).toBe(FRAMES);
+    player.dispose();
+  }, 60_000);
+
+  it('plays the cached finest-size frames even after Fill cache is switched off and the quality was lowered', async () => {
+    const { player, evaluations } = await setup();
+    player.setFillCache(true);
+    expect(await until(() => player.getState().fillCache.state === 'done')).toBe(true);
+    player.setFillCache(false);
+    const inner = player as unknown as { ctl: { forceLower(): void; proxy: number } };
+    inner.ctl.forceLower();
+    player.seek(0);
+    await sleep(300);
+    player.play();
+    await sleep(200);
+    const before = evaluations();
+    await sleep(1500);
+    expect(evaluations() - before).toBe(0);
+    expect(player.getState().proxy).toBeCloseTo(0.5, 5);
+    player.pause();
+    player.dispose();
+  }, 60_000);
+});
+
+describe('Fill cache speed (paused)', () => {
+  it('fills a simple graph back to back and reports frames per second', async () => {
+    process.env.FF = '48';
+    const prev = { w: process.env.FW, h: process.env.FH };
+    process.env.FW = '1080';
+    process.env.FH = '1920';
+    const { player } = await setup('noise');
+    const t0 = performance.now();
+    player.setFillCache(true);
+    expect(await until(() => player.getState().fillCache.state === 'done', 60_000)).toBe(true);
+    const secs = (performance.now() - t0) / 1000;
+    require('node:fs').appendFileSync('/tmp/fillspeed.log', `48 frames in ${secs.toFixed(2)} s = ${(48 / secs).toFixed(1)} fps\n`);
+    player.dispose();
+    delete process.env.FF;
+    if (prev.w === undefined) delete process.env.FW; else process.env.FW = prev.w;
+    if (prev.h === undefined) delete process.env.FH; else process.env.FH = prev.h;
+  }, 90_000);
 });

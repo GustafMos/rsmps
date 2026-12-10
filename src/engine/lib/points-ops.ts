@@ -168,6 +168,27 @@ export function pointRamp(pv: PointsValue, how: Exclude<ValueSource, 'fixed'>, s
   return t;
 }
 
+/**
+ * Turn a gradient picture (e.g. from the Gradient node, picture stops included) into a short colour list. The picture is read along the
+ * direction in which its colour changes most (left to right, or top to bottom), and each step is the average of the pixels across that
+ * direction. Averaging means a picture stop contributes its average colour in that band, so the ramp follows the picture and the dissolve
+ * between pictures, without needing a place on the points to sample (points have no picture coordinates). `px` is straight sRGB RGBA bytes.
+ */
+export function rampFromPixels(px: ArrayLike<number>, w: number, h: number, steps = 33): [number, number, number][] {
+  const at = (x: number, y: number, c: number): number => px[(y * w + x) * 4 + c] / 255;
+  const avgCol = (x: number, c: number): number => { let a = 0; for (let y = 0; y < h; y++) a += at(x, y, c); return a / h; };
+  const avgRow = (y: number, c: number): number => { let a = 0; for (let x = 0; x < w; x++) a += at(x, y, c); return a / w; };
+  let dx = 0, dy = 0;
+  for (let c = 0; c < 3; c++) { dx += Math.abs(avgCol(0, c) - avgCol(w - 1, c)); dy += Math.abs(avgRow(0, c) - avgRow(h - 1, c)); }
+  const horizontal = dx >= dy && w > 1 || h <= 1;
+  const len = horizontal ? w : h, out: [number, number, number][] = [];
+  for (let k = 0; k < steps; k++) {
+    const i = Math.min(len - 1, Math.round((k / (steps - 1)) * (len - 1)));
+    out.push([0, 1, 2].map((c) => (horizontal ? avgCol(i, c) : avgRow(i, c))) as [number, number, number]);
+  }
+  return out;
+}
+
 /** Colour along a palette (sRGB 0..1 stops) at t 0..1: straight rgba written to out[o..o+3]. */
 function paletteAt(colors: [number, number, number][], t: number, out: Float32Array, o: number): void {
   const m = colors.length;

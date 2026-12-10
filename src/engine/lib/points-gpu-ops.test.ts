@@ -4,7 +4,7 @@ import type { NodeGpu, PointsValue } from '../types';
 import { makePoints } from './points';
 import { pointsOnCpu, pointsToGpu } from './points-gpu';
 import { attractOnGpu, jitterOnGpu, noiseMoveOnGpu, pointsForGpuOp, setValueOnGpu } from './points-gpu-ops';
-import { attractPoints, jitterPoints, noiseMovePoints, setColor, setNumber } from './points-ops';
+import { attractPoints, jitterPoints, noiseMovePoints, rampFromPixels, setColor, setNumber } from './points-ops';
 
 const cloud = (n: number): PointsValue => {
   const P = new Float32Array(n * 3).map((_, i) => ((i * 37) % 101) / 10 - 5 + (i % 3) * 0.013);
@@ -92,6 +92,19 @@ describe('point effects on the card match the processor', () => {
       const s = await g.scopedAsync(async () => read(gpu, await setValueOnGpu(gpu, onCard, 'size', how, { fixed, value: 0.3, from: 0.02, to: 0.2, colors, seed: 4 })));
       expect(maxDiff(s.attrs.size.data, setNumber(src, 'size', how, 0.3, 0.02, 0.2, 4).attrs.size.data), `size ${how}`).toBeLessThan(2e-5);
       expect(maxDiff(s.P, src.P)).toBe(0);
+    }
+  });
+
+  it('a 33-step ramp from a gradient picture gives the same colours on the card and on the processor', async () => {
+    const { g, gpu, src, onCard } = await setup();
+    const w = 16, h = 4, px = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) px.set(x < 8 ? [255, 0, 0, 255] : [0, 0, 255, 255], (y * w + x) * 4);
+    const colors = rampFromPixels(px, w, h);
+    expect(colors.length).toBe(33);
+    const fixed: [number, number, number, number] = [0, 0, 0, 1];
+    for (const how of ['height', 'age'] as const) {
+      const c = await g.scopedAsync(async () => read(gpu, await setValueOnGpu(gpu, onCard, 'Cd', how, { fixed, value: 0, from: 0, to: 1, colors, seed: 1 })));
+      expect(maxDiff(c.attrs.Cd.data, setColor(src, how, fixed, colors, 1).attrs.Cd.data), how).toBeLessThan(2e-5);
     }
   });
 

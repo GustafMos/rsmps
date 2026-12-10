@@ -14,9 +14,10 @@ export const TRIES: Try[] = [
     nodes: [
       { id: 'fire', type: 'smoke-fire-3d', label: 'Fire' },
       { id: 'ball', type: 'object-3d', label: 'Blue ball', params: { shape: 'sphere', posX: 0.4, posY: -0.5, posZ: -1.2, objectScale: 0.5, colorMode: 'override', baseColor: [0.25, 0.5, 1, 1] } },
+      { id: 'cam', type: 'camera', label: 'Fixed camera' },
       { id: 'scene', type: 'scene-3d', label: '3D Scene' },
     ],
-    wires: ['fire.model>scene.models', 'ball.model>scene.models'],
+    wires: ['fire.model>scene.models', 'ball.model>scene.models', 'cam.camera>scene.camera'],
     focus: 'scene',
   },
   {
@@ -33,9 +34,10 @@ export const TRIES: Try[] = [
     nodes: [
       { id: 'fire', type: 'smoke-fire-3d', label: 'Fire', params: { lightsScene: true } },
       { id: 'cube', type: 'object-3d', label: 'White cube', params: { shape: 'cube', posX: 1.3, posY: -0.5, posZ: 0, objectScale: 0.45, colorMode: 'override', baseColor: [1, 1, 1, 1] } },
+      { id: 'cam', type: 'camera', label: 'Fixed camera' },
       { id: 'scene', type: 'scene-3d', label: '3D Scene' },
     ],
-    wires: ['fire.model>scene.models', 'cube.model>scene.models'],
+    wires: ['fire.model>scene.models', 'cube.model>scene.models', 'cam.camera>scene.camera'],
     focus: 'scene',
   },
   {
@@ -62,7 +64,7 @@ export const TRIES: Try[] = [
     version: '0.90.0-beta.4',
     title: 'Fog inside a 3D Scene',
     steps: [
-      'Look at the picture: three cubes stand at different distances with mist between them.',
+      'Look at the picture: three cubes stand at different distances with mist between them. A Camera is wired in, so the view stays put when you move a cube.',
       'Click the Fog and raise Density. The far cubes fade into the mist first.',
       'Click the nearest cube and change Position Z. The farther it is, the more it fades.',
     ],
@@ -72,9 +74,10 @@ export const TRIES: Try[] = [
       { id: 'near', type: 'object-3d', label: 'Near cube', params: { shape: 'cube', posX: -1.4, posY: -0.5, posZ: -1.5, objectScale: 0.4, colorMode: 'override', baseColor: [1, 0.5, 0.2, 1] } },
       { id: 'mid', type: 'object-3d', label: 'Middle cube', params: { shape: 'cube', posX: 0, posY: -0.5, posZ: 1.5, objectScale: 0.4, colorMode: 'override', baseColor: [1, 0.5, 0.2, 1] } },
       { id: 'far', type: 'object-3d', label: 'Far cube', params: { shape: 'cube', posX: 1.4, posY: -0.5, posZ: 5, objectScale: 0.4, colorMode: 'override', baseColor: [1, 0.5, 0.2, 1] } },
+      { id: 'cam', type: 'camera', label: 'Fixed camera', params: { projection: 'perspective', rig: 'free', fov: 40, posX: 0, posY: 1.2, posZ: -7, targetX: 0, targetY: -0.2, targetZ: 2 } },
       { id: 'scene', type: 'scene-3d', label: '3D Scene' },
     ],
-    wires: ['fog.model>scene.models', 'near.model>scene.models', 'mid.model>scene.models', 'far.model>scene.models'],
+    wires: ['fog.model>scene.models', 'near.model>scene.models', 'mid.model>scene.models', 'far.model>scene.models', 'cam.camera>scene.camera'],
     focus: 'scene',
   },
   {

@@ -180,6 +180,10 @@ export class PlayerImpl implements Player {
   /** When Fill cache last had to push a frame through while playing (for the "slow" note). */
   private fillSlowAt = -1e9;
   private fillBusy = false;
+  /** The frame being read back and packed by Fill cache (it holds `capturing`), and the promise of that store. */
+  private fillStoring = false;
+  private fillStore: Promise<void> | null = null;
+  private fillStoreFrameNo = -1;
   /** Bumped whenever a real render starts: a background frame in flight then drops its result. */
   private fillGen = 0;
   private fillEstimate = 40;
@@ -1147,7 +1151,7 @@ export class PlayerImpl implements Player {
       if (job.key === this.key && !this.disposed) {
         const packed = await this.packRaw(raw, job);
         this.cache.setPlayhead(this.frame, this.totalFrames, this.playing);
-        if (job.key === this.key && this.cache.put(job.frame, packed, job.proxy, packed.bytes, this.playing && !this.fillOn)) {
+        if (job.key === this.key && this.cache.put(job.frame, packed, job.proxy, packed.bytes)) {
           this.cacheStats.captured++;
           this.cacheStats.rawBytes += raw.byteLength;
           this.markChanged(); // the "cached frames" bar
@@ -1565,10 +1569,12 @@ export class PlayerImpl implements Player {
     this.settledProxy = job.proxy;
     const live = this.liveSignals() || this.hasLive || this.hasHistory || (this.hasShoot && !this.playing) || (this.lean && this.playing);
     this.cache.setPlayhead(this.frame, this.totalFrames, this.playing);
-    // Fill cache: while playing, a frame cached at the finest playback size is used even when the quality control has lowered the size
-    // (it costs nothing to show, and a full cache then plays at full speed and full sharpness).
-    const fillSize = this.fillOn && this.playing && !live && !job.final && !job.frameSpec.pixelSize ? this.fillProxy(job.frameSpec) : 0;
-    const cached = live || job.final ? undefined : this.playing ? ((fillSize && this.cache.get(job.frame, fillSize, fillSize)) || this.cache.get(job.frame, job.proxy, job.proxy)) : this.cache.get(job.frame, job.proxy);
+    // While playing, a frame cached at the finest playback size (filled in the background or rendered earlier) is used even when the quality
+    // control has lowered the size: it costs nothing to show, and a full cache then plays at full speed and full sharpness. A lower-size
+    // frame never replaces a sharper cached one (see the capture below).
+    const capped = this.proxyCap < 0.999; // the graphics card ran out of memory: sharper frames are not restored then
+    const fillSize = this.playing && !capped && !live && !job.final && !job.frameSpec.pixelSize ? this.fillProxy(job.frameSpec) : 0;
+    const cached = live || job.final ? undefined : this.playing ? ((fillSize && this.cache.get(job.frame, fillSize)) || this.cache.get(job.frame, job.proxy, capped && this.playing ? job.proxy : Infinity)) : this.cache.get(job.frame, job.proxy);
     if (cached) {
       const img = await this.restore(cached.image);
       if (img) {
@@ -1814,7 +1820,18 @@ export class PlayerImpl implements Player {
     const full = plan.kind === 'full' || this.fillIsStopped();
     const slow = !full && this.playing && performance.now() - this.fillSlowAt < 2 * FILL_STARVED_MS;
     const busy = !full && !!this.bgBusy?.();
-    return { on: true, state: full ? 'full' : 'filling', cached: plan.cached, total, why: busy ? FILL_WAITING_JOB : slow ? FILL_WAITING_PLAYING : '' };
+    return { on: true, state: full ? 'full' : 'filling', cached: plan.cached, total, why: full ? '' : busy ? FILL_WAITING_JOB : slow ? FILL_WAITING_PLAYING : this.fillNote(plan.cached) };
+  }
+
+  /** Plain words for what Fill cache is doing or waiting for right now (so it never looks like nothing is happening). */
+  private fillNote(cached: number): string {
+    if (this.fillFails > 0) return 'One frame did not draw, trying again.';
+    if (this.fillBusy || this.fillStore) return cached === 0 ? 'Drawing the first frame. A heavy picture can take a few seconds per frame.' : '';
+    if (this.playing) return '';
+    if (this.dragging()) return 'Waiting until you let go.';
+    if (this.running || this.kickQueued || this.dirty || this.keyDirty || this.fullReq) return 'Waiting for the picture to finish drawing.';
+    if (this.deps.router.exporting || this.holds > 0) return 'Waiting for the export to finish.';
+    return '';
   }
 
   private watchPointers(): void {
@@ -1854,7 +1871,7 @@ export class PlayerImpl implements Player {
     if (this.disposed || this.holds > 0 || this.deps.router.exporting || this.lostMessage || !this.view) return false;
     if (this.dragging()) return false;
     if (this.running || this.kickQueued || this.dirty || this.keyDirty || this.fullReq || this.clearPending) return false;
-    if (this.gpu.queuedFrames > 0 || this.capturing) return false;
+    if (this.gpu.queuedFrames > 0 || (this.capturing && !(this.fillStoring && !this.playing))) return false;
     const now = performance.now();
     if (!this.playing) return this.pendingCaptures.length === 0 && now - this.lastActivity >= QUIET_MS;
     if (this.shownKey !== this.key || this.shownFrame !== this.frame) return false;
@@ -1890,8 +1907,12 @@ export class PlayerImpl implements Player {
           this.fillStarvedSince = null;
           if (pushed) this.fillSlowAt = now;
           const { plan, proxy } = this.fillPlanNow();
-          if (plan.kind === 'next') {
+          if (plan.kind === 'next' && this.fillStore && plan.frame === this.fillStoreFrameNo) {
+            await this.fillStore; // that frame is still being stored: look again afterwards
+            next = 0;
+          } else if (plan.kind === 'next') {
             this.fillBusy = true;
+            if (plan.cached === 0) this.markChanged(); // "Drawing the first frame"
             await this.fillOne(plan.frame, proxy);
             next = 0;
           } else next = 400;
@@ -1948,31 +1969,52 @@ export class PlayerImpl implements Player {
       });
       await this.gpu.device.queue.onSubmittedWorkDone().catch(() => undefined);
       this.fillEstimate = updateEstimate(this.fillEstimate, performance.now() - started);
+      if (stale()) return;
+      // The packer is shared: wait for the previous frame's store (paused, it ran while this frame was drawn), then take it.
+      if (this.fillStore) await this.fillStore;
       if (stale() || this.capturing) return;
-      this.capturing = true; // the shared packer is ours until the frame is stored
-      try {
-        const raw = await this.gpu.readRaw({ texture: image.texture, width: image.width, height: image.height });
-        if (stale()) return;
-        const packed = await this.packRaw(raw, image);
-        if (stale()) return;
-        const had = this.cache.frames.has(frame);
-        const before = this.cache.frames.size;
-        this.cache.setPlayhead(this.frame, this.totalFrames, this.playing);
-        const ok = this.cache.put(frame, packed, proxy, packed.bytes, true);
-        // Anything evicted to make room means the limit is reached: stop instead of filling and evicting for ever.
-        if (!ok || this.cache.frames.size < before + (had ? 0 : 1)) this.fillStopped = { key, maxBytes: this.cache.maxBytes, fit: this.cache.frames.size };
-        this.fillFails = 0;
-        this.cacheStats.captured++;
-        this.markChanged();
-      } finally {
+      this.capturing = true;
+      this.fillStoring = true;
+      const tex = image;
+      image = null; // the store below releases it
+      const store = this.fillStoreFrame(frame, proxy, tex, key, stale).finally(() => {
+        this.fillStoring = false;
         this.capturing = false;
+        if (this.fillStore === store) this.fillStore = null;
         if (this.pendingCaptures.length) this.scheduleCapture();
-      }
+      });
+      this.fillStore = store;
+      this.fillStoreFrameNo = frame;
+      // Playing: strictly one thing at a time (playback comes first). Paused: the next frame is drawn while this one is read back and packed.
+      if (this.playing) await store;
     } catch {
       if (++this.fillFails >= 3) this.fillFailedKey = key;
     } finally {
       if (image) this.gpu.release(image.texture);
       if (res) this.deps.gate.drop(res);
+    }
+  }
+
+  /** Read back, pack and store one drawn frame; releases `image`. Never throws. */
+  private async fillStoreFrame(frame: number, proxy: number, image: Shown, key: string, stale: () => boolean): Promise<void> {
+    try {
+      const raw = await this.gpu.readRaw({ texture: image.texture, width: image.width, height: image.height });
+      if (stale()) return;
+      const packed = await this.packRaw(raw, image);
+      if (stale()) return;
+      const had = this.cache.frames.has(frame);
+      const before = this.cache.frames.size;
+      this.cache.setPlayhead(this.frame, this.totalFrames, this.playing);
+      const ok = this.cache.put(frame, packed, proxy, packed.bytes, true);
+      // Anything evicted to make room means the limit is reached: stop instead of filling and evicting for ever.
+      if (!ok || this.cache.frames.size < before + (had ? 0 : 1)) this.fillStopped = { key, maxBytes: this.cache.maxBytes, fit: this.cache.frames.size };
+      this.fillFails = 0;
+      this.cacheStats.captured++;
+      this.markChanged();
+    } catch {
+      if (++this.fillFails >= 3) this.fillFailedKey = key;
+    } finally {
+      this.gpu.release(image.texture);
     }
   }
 
