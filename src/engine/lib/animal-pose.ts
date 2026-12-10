@@ -70,16 +70,17 @@ export function cropToInput(rgba: Uint8ClampedArray, width: number, height: numb
   const plane = size * size;
   // Shrinking a lot: average several taps per crop pixel so thin legs do not alias away.
   const taps = Math.max(1, Math.min(4, Math.round(k)));
-  const px = (xi: number, yi: number, c: number) => rgba[(yi * width + xi) * 4 + c];
   for (let j = 0; j < size; j++) {
     for (let i = 0; i < size; i++) {
-      const acc = [0, 0, 0];
+      let a0 = 0;
+      let a1 = 0;
+      let a2 = 0;
       for (let b = 0; b < taps; b++) {
         for (let a = 0; a < taps; a++) {
           const sx = x0 + (i + (a + 0.5) / taps) * k - 0.5;
           const sy = y0 + (j + (b + 0.5) / taps) * k - 0.5;
           if (sx < -0.5 || sy < -0.5 || sx > width - 0.5 || sy > height - 0.5) {
-            acc[0] += CROP_FILL[0]; acc[1] += CROP_FILL[1]; acc[2] += CROP_FILL[2];
+            a0 += CROP_FILL[0]; a1 += CROP_FILL[1]; a2 += CROP_FILL[2];
             continue;
           }
           const fx = Math.max(0, Math.min(width - 1, sx));
@@ -90,16 +91,20 @@ export function cropToInput(rgba: Uint8ClampedArray, width: number, height: numb
           const ty = fy - iy;
           const ix1 = Math.min(width - 1, ix + 1);
           const iy1 = Math.min(height - 1, iy + 1);
-          for (let c = 0; c < 3; c++) {
-            const top = px(ix, iy, c) * (1 - tx) + px(ix1, iy, c) * tx;
-            const bot = px(ix, iy1, c) * (1 - tx) + px(ix1, iy1, c) * tx;
-            acc[c] += top * (1 - ty) + bot * ty;
-          }
+          const o00 = (iy * width + ix) * 4;
+          const o10 = (iy * width + ix1) * 4;
+          const o01 = (iy1 * width + ix) * 4;
+          const o11 = (iy1 * width + ix1) * 4;
+          a0 += (rgba[o00] * (1 - tx) + rgba[o10] * tx) * (1 - ty) + (rgba[o01] * (1 - tx) + rgba[o11] * tx) * ty;
+          a1 += (rgba[o00 + 1] * (1 - tx) + rgba[o10 + 1] * tx) * (1 - ty) + (rgba[o01 + 1] * (1 - tx) + rgba[o11 + 1] * tx) * ty;
+          a2 += (rgba[o00 + 2] * (1 - tx) + rgba[o10 + 2] * tx) * (1 - ty) + (rgba[o01 + 2] * (1 - tx) + rgba[o11 + 2] * tx) * ty;
         }
       }
       const n = taps * taps;
       const o = j * size + i;
-      for (let c = 0; c < 3; c++) out[c * plane + o] = (acc[c] / n / 255 - IMAGENET_MEAN[c]) / IMAGENET_STD[c];
+      out[o] = (a0 / n / 255 - IMAGENET_MEAN[0]) / IMAGENET_STD[0];
+      out[plane + o] = (a1 / n / 255 - IMAGENET_MEAN[1]) / IMAGENET_STD[1];
+      out[2 * plane + o] = (a2 / n / 255 - IMAGENET_MEAN[2]) / IMAGENET_STD[2];
     }
   }
   return out;

@@ -19,6 +19,7 @@ import { TRIES as B12 } from './tries/0.80.0-beta.12';
 import { TRIES as B13 } from './tries/0.80.0-beta.13';
 import { TRIES as B14 } from './tries/0.80.0-beta.14';
 import { TRIES as B15 } from './tries/0.80.0-beta.15';
+import { TRIES as R080 } from './tries/0.80.0';
 import { TRIES as C1 } from './tries/0.81.0-beta.1';
 
 /** '0.80.0-beta.9' -> true. */
@@ -28,7 +29,7 @@ export const isBeta = (version: string): boolean => version.includes('-');
 export const baseVersion = (version: string): string => version.split('-')[0];
 
 /** Every try written so far, all versions. */
-export const ALL_TRIES: Try[] = [...B1, ...B2, ...B3, ...B4, ...B5, ...B6, ...B7, ...B8, ...B9, ...B10, ...B11, ...B12, ...B13, ...B14, ...B15, ...C1];
+export const ALL_TRIES: Try[] = [...B1, ...B2, ...B3, ...B4, ...B5, ...B6, ...B7, ...B8, ...B9, ...B10, ...B11, ...B12, ...B13, ...B14, ...B15, ...R080, ...C1];
 
 /** Order within one base version: betas by number, the full release last. */
 const rank = (version: string): number => (isBeta(version) ? Number(/(\d+)$/.exec(version)?.[1] ?? 0) : Number.POSITIVE_INFINITY);
@@ -52,7 +53,8 @@ export function whatsNewTitle(version: string): string {
 }
 
 const STEP_X = 300;
-const STEP_Y = 300;
+/** Tall nodes (a Blend with its settings open) reach about 350, so a lane is 360 apart. Hand-placed `at` rows should use the same gap. */
+const STEP_Y = 360;
 
 /** Lay a try's nodes left to right by depth (same idea as templates.ts build()). Returns nodes at [0,0] origin and the size used. */
 function layTry(t: Try, prefix: string, frame: string, edges: Edge[]): { nodes: NodeInstance[]; w: number; h: number } {
@@ -75,13 +77,22 @@ function layTry(t: Try, prefix: string, frame: string, edges: Edge[]): { nodes: 
   const lane = new Map<number, number>();
   let maxD = 0;
   let maxL = 0;
+  // Nodes with an explicit `at` go exactly there; the rest are placed by depth and lane, then pushed right past anything already in
+  // their cell (an added Output must never land on a node the try placed by hand).
+  const placed: { x: number; y: number }[] = t.nodes.filter((s) => s.at).map((s) => ({ x: s.at![0], y: s.at![1] }));
   const nodes = t.nodes.map((s): NodeInstance => {
     const d = dep(`${prefix}${s.id}`);
     const l = lane.get(d) ?? 0;
     lane.set(d, l + 1);
+    let x = s.at ? s.at[0] : d * STEP_X;
+    const y = s.at ? s.at[1] : l * STEP_Y;
+    if (!s.at) {
+      while (placed.some((p) => Math.abs(p.x - x) < STEP_X && Math.abs(p.y - y) < STEP_Y - 20)) x += STEP_X;
+      placed.push({ x, y });
+    }
     maxD = Math.max(maxD, d);
     maxL = Math.max(maxL, l);
-    return { id: `${prefix}${s.id}`, type: s.type, x: s.at ? s.at[0] : d * STEP_X, y: s.at ? s.at[1] : l * STEP_Y, params: s.params ?? {}, ...(s.label ? { label: s.label } : {}), ...(s.off ? { bypass: true } : {}), frame };
+    return { id: `${prefix}${s.id}`, type: s.type, x, y, params: s.params ?? {}, ...(s.label ? { label: s.label } : {}), ...(s.off ? { bypass: true } : {}), frame };
   });
   const w = Math.max(...nodes.map((n) => n.x), 0) + 320;
   const h = Math.max(...nodes.map((n) => n.y), 0) + 340;

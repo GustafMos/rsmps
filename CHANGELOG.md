@@ -2,10 +2,24 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
-## [0.81.0-beta.1] - Unreleased
+## [0.81.0-beta.1] - 2026-12-10
 
 ### Changed
 - **A calmer start page, with a Recent tab and template tabs.** A new empty project now opens a page of its own instead of an empty editor: a Project basics column (name, how you'll use it, size, frame rate, length) next to Start empty, Only an Output and the templates, with no timeline, inspector or Media panel behind it. On a phone it is a full page too, with Project basics folded into one line you can tap open. Templates are sorted into tabs (Video, Motion & graphics, 3D, Games, Sound, Live) after the Test this beta tab. A Recent tab comes first once you have projects: tap one to jump back into it. The tab you used last stays selected.
+
+## [0.80.0] - 2026-12-10
+
+The full 0.8 release, "Stable base". It brings everything from betas 1 to 15 below to everyone: beta updates, real menus with "What's this?" help, keys from any setting, drag handles in the viewer, pictures in colors (Gradient, Color Cycle, Picture fit), the web beta, the Test this beta project, Import files and View menus, fire in your own colors, Image to 3D in 3D Scenes, right-angle wires, phone fixes and many speed fixes. Opening the app after updating shows "What's new in 0.8".
+
+### Fixed
+- **Turning one object in a 3D Scene** (for example Image to 3D's Rotate Y) no longer makes the view jump or the other objects seem to move.
+- **Feedback with Live trail** keeps its trail across the loop point and with Keep going.
+- **Test this beta** tries no longer pile their nodes on top of each other.
+
+### Changed
+- **Clearer headings:** Smoke & Fire 3D's "Where" is now "Source"; on Explosion 3D it is "Position".
+- **Fluid 2D is lighter:** it starts at Phone-friendly and does less work per frame.
+- **Animal Pose** skips pictures that did not change, and says plainly when the browser runs it without the graphics card.
 
 ## [0.80.0-beta.15] - 2026-12-10
 

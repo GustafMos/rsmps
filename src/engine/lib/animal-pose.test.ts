@@ -83,3 +83,16 @@ describe('animal pose math', () => {
     expect(s.apply([mk(0.22)], 0.08, 0)[0].animal.points[0][0]).toBeCloseTo(0.32, 6); // 0 = off
   });
 });
+
+describe('animal pose slow note', () => {
+  it('the node says plainly that it runs without the graphics card, and warns live', async () => {
+    const { ANIMAL_POSE_SLOW_NOTE, setAnimalPoseProvider } = await import('./animal-pose-bridge');
+    const { default: def } = await import('../nodes/track/animal-pose.node');
+    setAnimalPoseProvider('webgpu');
+    expect(def.heavy!.liveWarning!({} as never, { cached: false })).toBeNull();
+    setAnimalPoseProvider('wasm');
+    expect(def.heavy!.liveWarning!({} as never, { cached: false })).toBe(ANIMAL_POSE_SLOW_NOTE);
+    expect(ANIMAL_POSE_SLOW_NOTE).toMatch(/graphics card/);
+    setAnimalPoseProvider('');
+  });
+});
