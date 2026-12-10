@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CACHE_LIMIT_SETTING, fillCacheText, hasSpareBeforeNextFrame, nextMissing, planFill, updateEstimate } from './fill-cache';
+import { CACHE_LIMIT_SETTING, fillCacheText, hasSpareBeforeNextFrame, nextMissing, planFill, spareWhilePlaying, STARVED_WAIT_MS, updateEstimate } from './fill-cache';
 
 const setOf = (...f: number[]) => {
   const s = new Set(f);
@@ -67,5 +67,17 @@ describe('fillCacheText', () => {
   it('gives the reason when it cannot work', () => {
     expect(fillCacheText({ ...info, state: 'unavailable', why: 'Live source.' })).toBe('Live source.');
     expect(fillCacheText({ ...info, state: 'filling' }, true)).toBe('120/300');
+  });
+});
+
+describe('spareWhilePlaying', () => {
+  it('goes when there is room, whatever the wait', () => {
+    expect(spareWhilePlaying(40, 10, 0)).toBe(true);
+  });
+  it('waits when there is no room and it has not waited long', () => {
+    expect(spareWhilePlaying(5, 10, STARVED_WAIT_MS - 1)).toBe(false);
+  });
+  it('goes anyway when starved past the bound', () => {
+    expect(spareWhilePlaying(0, 10, STARVED_WAIT_MS)).toBe(true);
   });
 });

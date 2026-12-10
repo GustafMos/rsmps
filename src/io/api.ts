@@ -100,6 +100,11 @@ export interface PlayerState {
    * 1/pixelSize and enlarges with hard pixels, so `imageSize` / the canvas are already the final frame size.
    */
   pixelSize: number;
+  /**
+   * Set (a share, 0 to 1) only while the graphics card ran out of memory and the preview was lowered to this share on purpose, even
+   * though a fixed Preview quality is chosen. Cleared when the user picks a quality, plays or pauses, and on project switch.
+   */
+  memoryCap?: number;
   /** Actual size of the texture currently drawn (smaller than imageSize at a lowered proxy), or null. For diagnostics only. */
   renderedSize: { width: number; height: number } | null;
   /**

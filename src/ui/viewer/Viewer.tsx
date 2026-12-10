@@ -86,6 +86,7 @@ export function Viewer() {
   const fps = usePlayer((s) => s.fps);
   const proxy = usePlayer((s) => s.proxyPct);
   const pixelSize = usePlayer((s) => s.pixelSize);
+  const memoryCapPct = usePlayer((s) => s.memoryCapPct);
   const lastProxy = usePlayer((s) => s.lastProxyPct);
   const fullRes = usePlayer((s) => s.fullRes);
   const renderPaused = useSelector(safetyStore, (s) => s.paused);
@@ -534,7 +535,7 @@ export function Viewer() {
             <span className="rs-num" title="Measured frames per second">{playing ? `${fps} fps` : 'paused'}</span>
             <span
               className="rs-num"
-              title={previewPct < 100 ? 'Preview scale: the whole graph is rendered at this share of the full resolution (the playback proxy), then enlarged' : 'Preview scale: full resolution'}
+              title={memoryCapPct !== null && previewPct < 100 ? `Lowered to ${previewPct}%: the graphics card ran out of memory. Pick Preview quality in Settings again, or press play again, to try full quality.` : previewPct < 100 ? 'Preview scale: the whole graph is rendered at this share of the full resolution (the playback proxy), then enlarged' : 'Preview scale: full resolution'}
               style={previewPct < 100 ? { color: 'var(--yellow)' } : undefined}
             >
               <span className="rs-viewer__long">Preview </span>{previewPct}%

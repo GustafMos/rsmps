@@ -39,6 +39,7 @@ In a project set to **Live** (Project settings, "How you'll use this project") b
 something you see (an Output or the node you are viewing) and has been left alone for about a second and a half, it calculates the cache in the GPU's spare time
 between frames, so playback and editing of everything else go on. Meanwhile the node does not run the heavy live simulation: it shows its last cache (even an old one)
 or a striped "Caching in the background" card with a percentage; its badge says `caching 40%`. When it is ready, Simulation switches to Use cache and the fire plays from it.
+While it plays on a slower graphics card it still caches, a little at a time (about twice a second); playback may skip a frame now and then until it is done.
 Changing the fire starts it again after the pause; pressing Cache simulation yourself takes over. In Making-a-file and Both projects nothing starts by itself.
 
 ### Time
