@@ -102,6 +102,17 @@ export function getAnimalPoseService(): AnimalPoseService | null {
   return service;
 }
 
+let lastProvider = '';
+/** The page reports where the skeleton model runs once it knows ('webgpu' or 'wasm'), so the node can say so in plain words. */
+export function setAnimalPoseProvider(p: string): void {
+  lastProvider = p;
+}
+export function animalPoseProvider(): string {
+  return lastProvider;
+}
+/** Shown on the node when the skeleton model runs on the processor: slow, and the user should know why and what helps. */
+export const ANIMAL_POSE_SLOW_NOTE = 'Running without the graphics card in this browser, so it is slow (a few updates a second). Chrome or the desktop app is faster.';
+
 /** Sentences for the node's summary line. */
 export const ANIMAL_POSE_MESSAGES = {
   noRuntime: 'No animal finder here (it only runs in the app)',

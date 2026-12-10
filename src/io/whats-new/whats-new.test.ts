@@ -6,6 +6,7 @@ import { enabledOutputs, validateGraph } from '../../engine/graph';
 import { micNodesOf } from '../../engine/audio/engine';
 import { AudioGraphRunner } from '../../engine/audio/runner';
 import type { GraphDoc } from '../../engine/types';
+import { nodeRects, rectsIntersect } from '../../ui/lib/geometry';
 import { ALL_TRIES, TRY_OUTPUT_ID, baseVersion, buildTryProject, buildWhatsNewProject, isBeta, triesFor, whatsNewTitle } from './index';
 
 /** Every try of `version`, each built alone, the way the app builds it when you go to that try. */
@@ -126,5 +127,30 @@ describe('whats-new tries', () => {
         }
       });
     }
+  });
+
+  it('no two nodes of any try overlap when it opens, and the added Output stays clear of the nodes', () => {
+    const registry = new Registry();
+    registerBuiltins(registry);
+    for (const version of VERSIONS) {
+      for (const { id, g } of eachTry(version, registry)) {
+        const rects = [...nodeRects(g, registry).entries()];
+        for (let i = 0; i < rects.length; i++) {
+          for (let j = i + 1; j < rects.length; j++) {
+            expect(rectsIntersect(rects[i][1], rects[j][1]), `${version} ${id}: ${rects[i][0]} overlaps ${rects[j][0]}`).toBe(false);
+          }
+        }
+      }
+    }
+  });
+
+  it('b13-straight-wires: Noise, Gradient in the way, Blur, then Output, left to right in one row', () => {
+    const registry = new Registry();
+    registerBuiltins(registry);
+    const g = buildTryProject('0.80.0-beta.15', 'b13-straight-wires', registry);
+    const x = (n: string) => g.nodes.find((q) => q.id.endsWith(`_${n}`))!.x;
+    expect(x('noise')).toBeLessThan(x('grad'));
+    expect(x('grad')).toBeLessThan(x('blur'));
+    expect(x('blur')).toBeLessThan(x(TRY_OUTPUT_ID));
   });
 });
