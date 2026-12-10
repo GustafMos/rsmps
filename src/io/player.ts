@@ -19,6 +19,7 @@ import type { AudioBridge } from './audio-bridge';
 import type { PcmAudio } from '../engine/audio/api';
 import { ProxyController, frameAtTime } from './clock';
 import { PerfAggregator, perf, resetPerf, setPerfEnabled, type PerfSnapshot } from './perf';
+import { lowerProxyCap } from './proxy-cap';
 import { playbackProxyCap, type ViewerTarget } from './proxy-target';
 import { OffscreenPresenter, presentToBlob } from './encode';
 import { RenderedFrameCache } from './frame-cache';
@@ -39,7 +40,7 @@ import { pictureTapIds, type PathRouter } from './picture-tap';
 import { conformImage, enlargeNearest } from './frame-gpu';
 import { effectiveConform, isCustomFrame, readFrameParams, resolveFrame, scaleSize, type ConformAnchor, type Size } from './frame';
 import { errorMessage, renderHash, totalFramesOf } from './util';
-import { hasSpareBeforeNextFrame, planFill, updateEstimate, type FillCacheInfo } from './fill-cache';
+import { planFill, spareWhilePlaying, updateEstimate, type FillCacheInfo } from './fill-cache';
 
 const FILL_KEY = 'rsmps.fillCache';
 /** A pointer held down this long without being released is taken as lost (released outside the window). */
@@ -418,6 +419,7 @@ export class PlayerImpl implements Player {
     if (!this.runsOn() && !this.view.graph.project.loop && this.frame >= this.totalFrames - 1) this.frame = 0;
     this.signalEvent('play');
     if (this.audioNeeded && !this.deps.audio.running) this.deps.audio.start().then(() => this.markChanged(), () => undefined);
+    this.resetMemoryCap();
     this.playing = true;
     this.deps.library.playing = true;
     this.updateCeiling();
@@ -439,6 +441,7 @@ export class PlayerImpl implements Player {
   }
 
   pause(): void {
+    this.resetMemoryCap();
     if (!this.playing) return;
     this.playing = false;
     this.deps.library.playing = false;
@@ -560,6 +563,7 @@ export class PlayerImpl implements Player {
 
   setProxy(mode: 'auto' | number): void {
     this.proxyMode = mode === 'auto' ? 'auto' : Math.min(1, Math.max(0.05, mode));
+    this.resetMemoryCap(); // choosing a quality again clears an out-of-memory lowering
     this.ctl.reset();
     this.dirty = true;
     this.kick();
@@ -689,10 +693,11 @@ export class PlayerImpl implements Player {
         reject(aborted());
       };
       signal?.addEventListener('abort', onAbort, { once: true });
+      const waitStart = performance.now();
       const poll = () => {
         timer = null;
         if (this.disposed) return reject(aborted());
-        if (!this.fillBusy && this.hasSpare(estimateMs)) {
+        if (!this.fillBusy && this.hasSpare(estimateMs, performance.now() - waitStart)) {
           signal?.removeEventListener('abort', onAbort);
           return resolve();
         }
@@ -1241,7 +1246,7 @@ export class PlayerImpl implements Player {
       this.deps.memory?.relieve();
       if (this.oomStreak >= 2) {
         if (this.playing && this.proxyMode === 'auto') this.ctl.forceLower();
-        else this.proxyCap = Math.max(0.25, Math.min(this.proxyCap, this.currentProxy() * 0.7));
+        else this.proxyCap = lowerProxyCap(this.proxyCap, this.currentProxy());
       }
       this.dirty = true;
       this.kick();
@@ -1254,6 +1259,11 @@ export class PlayerImpl implements Player {
   }
 
   private oomStreak = 0;
+  /** Forget an out-of-memory lowering (the user picked a quality, playback started or stopped, another project). */
+  private resetMemoryCap(): void {
+    this.oomStreak = 0;
+    this.proxyCap = 1;
+  }
   /** Upper bound for the render resolution after repeated out-of-memory errors. */
   private proxyCap = 1;
 
@@ -1830,9 +1840,11 @@ export class PlayerImpl implements Player {
   /**
    * Is there room for `estimateMs` of background GPU work right now? Never while exporting, held, dragging or while the player still has
    * something to draw. Paused: also quiet for a moment. Playing: the frame on screen is the one the clock wants and the next one is due
-   * later than the job would take (with a margin).
+   * later than the job would take (with a margin), or the job has waited so long (`waitedMs`, see `STARVED_WAIT_MS`) that it goes
+   * anyway between two frames: on a slow graphics card there is never room, and playback skipping a frame now and then beats a job
+   * that never finishes. Fill cache does not pass a wait, so it keeps the strict rule.
    */
-  private hasSpare(estimateMs: number): boolean {
+  private hasSpare(estimateMs: number, waitedMs = 0): boolean {
     if (this.disposed || this.holds > 0 || this.deps.router.exporting || this.lostMessage || !this.view) return false;
     if (this.dragging()) return false;
     if (this.running || this.kickQueued || this.dirty || this.keyDirty || this.fullReq || this.clearPending) return false;
@@ -1843,7 +1855,7 @@ export class PlayerImpl implements Player {
     const fps = this.fps();
     const elapsed = Math.max(0, now - this.clockStartMs);
     const due = this.clockStartMs + (Math.floor((elapsed * fps) / 1000) + 1) * (1000 / fps);
-    return hasSpareBeforeNextFrame(due - now, estimateMs);
+    return spareWhilePlaying(due - now, estimateMs, waitedMs);
   }
 
   private scheduleFill(delay: number): void {
@@ -1990,6 +2002,7 @@ export class PlayerImpl implements Player {
       imageSize: this.size,
       renderedSize: this.rendered,
       pixelSize: this.curPixel,
+      memoryCap: this.proxyCap < 0.999 ? this.proxyCap : undefined,
       memory: this.deps.memory?.snapshot() ?? { allocatedBytes: this.gpu.allocatedBytes, budgetBytes: 0, pressure: 'ok' },
       audio: { needed: this.audioNeeded, running: this.deps.audio.running, interrupted: this.deps.audio.wasStarted && !this.deps.audio.running, micNodes: this.micNodes, micState: this.deps.audio.micState?.() ?? 'off' },
     };

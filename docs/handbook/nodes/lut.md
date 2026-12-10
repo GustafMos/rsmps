@@ -37,4 +37,4 @@ Applies a .cube lookup table (1D or 3D, up to 65 points) with tetrahedral or tri
 
 - [Color Adjust](color-adjust.md)
 - [Color Space](color-space.md)
-- [Lift Gamma Gain](color-wheels.md)
+- [Color Wheels](color-wheels.md)

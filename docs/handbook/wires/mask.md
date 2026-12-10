@@ -66,7 +66,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Color Adjust](../nodes/color-adjust.md)
 - [Color Cycle](../nodes/color-cycle.md)
 - [Color Space](../nodes/color-space.md)
-- [Lift Gamma Gain](../nodes/color-wheels.md)
+- [Color Wheels](../nodes/color-wheels.md)
 - [Curves](../nodes/curves.md)
 - [Exposure](../nodes/exposure.md)
 - [Film Stock](../nodes/film-stock.md)

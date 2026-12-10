@@ -42,4 +42,4 @@ Changes color intensity without changing brightness. The default scales chroma i
 
 - [Color Adjust](color-adjust.md)
 - [Color Space](color-space.md)
-- [Lift Gamma Gain](color-wheels.md)
+- [Color Wheels](color-wheels.md)

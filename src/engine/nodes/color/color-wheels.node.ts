@@ -14,17 +14,17 @@ const NEUTRAL: [number, number, number, number] = [0.5, 0.5, 0.5, 1];
 
 export default defineNode({
   id: 'color-wheels',
-  title: 'Lift Gamma Gain',
+  title: 'Color Wheels',
   category: 'color',
   description:
-    'Primary color correction with lift, gamma, gain and offset (each a color wheel plus a master), contrast with a pivot, and saturation. A second mode takes ASC CDL values (slope, offset, power, saturation) typed in from other software.',
+    'Tint and brighten the dark parts, the middle and the bright parts of a picture with four color wheels (Lift, Gamma, Gain and Offset in grading apps), then adjust contrast and saturation. A second mode takes ASC CDL values (slope, offset, power, saturation) typed in from other software.',
   guide: {
-    does: 'Primary color correction with lift, gamma, gain and offset (each a color wheel plus a master), contrast with a pivot, and saturation.',
+    does: 'Tints and brightens the dark parts, the middle and the bright parts of a picture with color wheels, like the grading tools of a video editor.',
     steps: [
-      'Wire a picture into Image.',
-      'You can also wire a mask into Mask (optional).',
-      'Change Mode, Working space and Lift color in the panel until it looks right. Lift color: Pick a color: only its difference from gray matters (neutral gray = no tint).',
-      'Use the Image output: wire it into the next effect, or into Output to see the result.',
+      'Wire a picture into Image, and the Image output into the next effect or into Output.',
+      'Drag the dot in Shadows toward a color to tint the dark parts. Midtones is the middle, Highlights the bright parts, Everything the whole picture. Farther from the middle = stronger.',
+      'Drag the Brightness bar under a wheel to make that part darker or brighter.',
+      'Double-tap a wheel (or a bar) to reset it, or press Reset all wheels.',
     ],
     needs: [
       { input: 'image', hint: 'Wire a picture here.' },
@@ -41,7 +41,7 @@ export default defineNode({
       default: 'lgg',
       label: 'Mode',
       options: [
-        { value: 'lgg', label: 'Lift Gamma Gain' },
+        { value: 'lgg', label: 'Color wheels' },
         { value: 'cdl', label: 'ASC CDL' },
       ],
       hint: 'LGG per channel x in the working space: x1 = x^(1/gamma); x2 = x1 * gain; x3 = x2 * (1 - lift) + lift; x4 = x3 + offset; out = (x4 - pivot) * contrast + pivot. Black goes to lift (+offset), white to gain (+offset), gamma bends the mid-tones without moving either. ASC CDL: out = max(x * slope + offset, 0)^power, then saturation about Rec.709 luma (as the CDL spec).',

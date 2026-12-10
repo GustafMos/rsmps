@@ -17,6 +17,8 @@ export interface PlayerSlice {
   fullRes: 'off' | 'rendering' | 'shown';
   /** Output pixel size in effect (1 = off): the preview scale readout is not a playback proxy then. */
   pixelSize: number;
+  /** Percent the graphics card forced the preview down to after running out of memory, or null. */
+  memoryCapPct: number | null;
   imageSize: { width: number; height: number } | null;
   totalFrames: number;
   /** "Fill cache" switch and progress. */
@@ -49,6 +51,7 @@ export function createPlayerStore(io: Io): Store<PlayerSlice> {
     lastProxyPct: null,
     fullRes: 'off',
     pixelSize: 1,
+    memoryCapPct: null,
     imageSize: null,
     totalFrames: 1,
     fillCache: FILL_OFF,
@@ -67,6 +70,7 @@ export function createPlayerStore(io: Io): Store<PlayerSlice> {
       lastProxyPct: s.proxy < 0.995 && s.pixelSize <= 1 ? Math.round(s.proxy * 1000) / 10 : cur.lastProxyPct,
       fullRes: s.fullRes ?? 'off',
       pixelSize: s.pixelSize,
+      memoryCapPct: s.memoryCap === undefined ? null : Math.round(s.memoryCap * 100),
       imageSize:
         cur.imageSize && s.imageSize && cur.imageSize.width === s.imageSize.width && cur.imageSize.height === s.imageSize.height
           ? cur.imageSize
@@ -87,6 +91,7 @@ export function createPlayerStore(io: Io): Store<PlayerSlice> {
       next.lastProxyPct !== cur.lastProxyPct ||
       next.fullRes !== cur.fullRes ||
       next.pixelSize !== cur.pixelSize ||
+      next.memoryCapPct !== cur.memoryCapPct ||
       next.imageSize !== cur.imageSize ||
       next.totalFrames !== cur.totalFrames ||
       next.fillCache !== cur.fillCache ||
