@@ -30,7 +30,7 @@ export default defineNode({
     audio: { type: 'audio', label: 'Sound', hint: 'The sound the page makes, for example alert sounds. Wire it to an Output node.' },
   },
   params: {
-    url: { type: 'string', default: '', label: 'URL', hint: 'The address of the page, for example your alert overlay link. http:// or https://' },
+    url: { type: 'string', remote: true, default: '', label: 'URL', hint: 'The address of the page, for example your alert overlay link. http:// or https://' },
     size: {
       type: 'enum',
       default: 'project',
@@ -55,7 +55,7 @@ export default defineNode({
       hint: 'How many pictures per second to take of the page. Lower is lighter on the computer.',
     },
     freeze: { type: 'bool', default: false, label: 'Freeze', hint: 'Hold the current picture.' },
-    css: { advanced: true, type: 'string', default: '', label: 'Custom CSS', group: 'Page', hint: 'Extra style rules added to the page every time it loads, for example "body { zoom: 1.2 }". Leave empty for none.' },
+    css: { advanced: true, type: 'string', remote: true, default: '', label: 'Custom CSS', group: 'Page', hint: 'Extra style rules added to the page every time it loads, for example "body { zoom: 1.2 }". Leave empty for none.' },
     zoom: { advanced: true, type: 'number', default: 1, min: 0.25, max: 5, step: 0.05, label: 'Zoom', group: 'Page', hint: 'Make the page bigger or smaller, like zooming a browser tab.' },
     transparent: { advanced: true, type: 'bool', default: true, label: 'Transparent', group: 'Page', hint: 'On: parts of the page without a background are see-through. Off: they are white.' },
     width: { advanced: true, type: 'number', default: 1280, min: 16, max: 3840, step: 1, label: 'Custom width', group: 'Page', hint: 'Used when Size is Custom.', visibleIf: (p) => p.size === 'custom' },

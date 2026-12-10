@@ -5,6 +5,8 @@ body:
   - type: markdown
     attributes:
       value: |
+        Please be kind, follow the [Code of Conduct](https://github.com/GustafMos/rsmps/blob/main/CODE_OF_CONDUCT.md), and do not post private information (names, emails, keys).
+
         Thank you for testing! A few plain words about what happened is all we need.
   - type: input
     id: version

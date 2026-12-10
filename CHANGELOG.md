@@ -2,7 +2,7 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
-## [0.80.0-beta.14] - 2026-12-10
+## [0.80.0-beta.15] - 2026-12-10
 
 ### Fixed
 - **Cache simulation now makes playback use the cache.** On Smoke & Fire 3D and Explosion 3D, pressing Cache simulation used to change nothing until you also set Simulation to Use cache. Now the press does both: when it finishes, Simulation switches to Use cache by itself, and the fire plays from the stored calculation.
@@ -11,6 +11,15 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ### Changed
 - **Send results also gives us your test project.** When you mark a try Broken, the project as it was is kept with your result. Send results then saves one file, `rsmps-<version>-test-results.json`, to your Downloads (your marks, notes, browser and graphics card, and the project of each Broken try), and the GitHub page starts with a line asking you to drag that file into the box. The file holds nothing else about you.
+
+## [0.80.0-beta.14] - 2026-12-10
+
+### Added
+- **Import files is in the File menu.** **File > Import files…** (or Ctrl+I) opens the file picker and adds your pictures, videos, sounds and 3D files to Media, even when the Media panel is closed. It then opens the Media panel so you can see them. On a phone it is in the More tab.
+- **Panels are in the menus.** A new **View** menu in the top bar (and File > Panels) lists Media, Inspector and Outputs with a tick for each one that is showing, lets you pop one out into its own window, and resets the layout.
+
+### Changed
+- **A closed panel shows a button to bring it back.** Close the Inspector or Outputs and a slim strip with their names appears at the edge of the window; if other panels are still open on that side, a **Show Outputs** button sits under them. Pressing the X also tells you where the way back is.
 
 ## [0.80.0-beta.13] - 2026-12-10
 

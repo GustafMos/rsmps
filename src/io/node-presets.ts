@@ -10,6 +10,7 @@
 import type { Registry } from '../engine/define';
 import { groupData, GROUP_TYPE, validateGroupNode, withoutProcessResults } from '../engine/group';
 import { CATEGORIES, type Category, type NodeInstance } from '../engine/types';
+import { safeClone } from './share';
 import { idbAll, idbDelete, idbPut } from './db';
 
 export const NODE_FILE_SCHEMA = 'rsmps/node';
@@ -109,7 +110,7 @@ export function parseNodePresetFile(text: string, registry: Pick<Registry, 'get'
   if (!g || typeof g !== 'object' || g.type !== GROUP_TYPE || !g.params || typeof g.params !== 'object') throw new Error('The saved node has no group inside.');
   const problems = validateGroupNode({ id: 'imported', x: 0, y: 0, type: GROUP_TYPE, params: g.params }, registry);
   if (problems.length) throw new Error(`This saved node cannot be used: ${problems.slice(0, 3).join('; ')}.`);
-  const group: NodePreset['group'] = { type: GROUP_TYPE, params: g.params as Record<string, unknown>, ...(typeof g.label === 'string' ? { label: g.label.slice(0, 60) } : {}) };
+  const group: NodePreset['group'] = { type: GROUP_TYPE, params: safeClone(g.params) as Record<string, unknown>, ...(typeof g.label === 'string' ? { label: g.label.slice(0, 60) } : {}) };
   return { schema: NODE_FILE_SCHEMA, version: 1, ...cleanMeta(f, group), group };
 }
 

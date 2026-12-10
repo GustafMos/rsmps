@@ -8,6 +8,7 @@ import { frameGraph } from './graph/gestures';
 import { isTypingTarget } from './lib/drag';
 import { NODE_DEFAULTS, NODE_PREFIX, bindingsOf, eventToBinding, overrideIds, setDefaultsLookup } from './keymap';
 import type { AppCtx } from './store/context';
+import { pickAndImportFiles } from './sidebar/pickImport';
 import { bakeSelection } from './store/bake';
 import { processSelection } from './store/processes';
 import { focusMediaSearch, toggleMediaPanel } from './store/media';
@@ -220,6 +221,7 @@ export const COMMANDS: Command[] = [
     defaults: ['Ctrl+O'],
     run: ({ app }) => void app.ed.openFileTab(),
   },
+  { id: 'file.import', label: 'Import files into Media…', group: 'File', defaults: ['Ctrl+I'], run: ({ app }) => pickAndImportFiles(app) },
 ];
 
 function stepTab(app: AppCtx, d: 1 | -1) {
