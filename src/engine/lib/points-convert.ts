@@ -8,7 +8,11 @@ function cached<I extends object, O>(fn: (v: I, env: Parameters<ConvertRunner>[1
   const memo = new WeakMap<I, O>();
   return (v, env) => {
     let hit = memo.get(v);
-    if (hit === undefined) memo.set(v, (hit = fn(v, env)));
+    if (hit === undefined) {
+      memo.set(v, (hit = fn(v, env)));
+      // a failed GPU read must not be remembered for this value
+      if (hit instanceof Promise) hit.catch(() => memo.delete(v));
+    }
     return hit;
   };
 }

@@ -955,6 +955,8 @@ export class Engine {
     this.staticRoot = null;
     this.staticNodes = new WeakMap();
     this.staticByStruct.clear();
+    // converted wire values (points, models, average colors) can be large: dropped with everything else
+    this.convertCache.clear();
     for (const entry of this.cache.values()) {
       if (opts.demote && this.demote(entry)) continue;
       this.releaseEntry(entry);
@@ -1530,6 +1532,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
             const cv = await this.convertWired(pulledType, wantType, edge.convert, v, `${up?.key}:${edge.from.port}`);
             // A flat picture is made inside this render's GPU scope: recycled with it.
             if (isPendingColor(cv)) return this.flatPicture(cv.pendingColor, scope) as never;
+            if (isTextured(cv as Value)) {
+              this.gpu.retain((cv as { texture: GPUTexture }).texture);
+              pulled.push((cv as { texture: GPUTexture }).texture);
+            }
             return cv as never;
           }
           if (isTextured(v)) {
@@ -1617,7 +1623,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     }
     // sorted by socket, but the order of the wires into one socket is kept (the layers of a Stack): a reordered wire is a different structure
     const ins = (scope.inbound.get(id) ?? [])
-      .map((e) => [e.to.port, `${e.to.port}<${e.from.port}:${this.structSig(e.from.node, scope, seen, full, memo, undefined, skipLive, loose)}`] as const)
+      .map((e) => [e.to.port, `${e.to.port}<${e.from.port}${e.convert ? '>' + e.convert : ''}:${this.structSig(e.from.node, scope, seen, full, memo, undefined, skipLive, loose)}`] as const)
       .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
       .map((x) => x[1])
       .join(',');
