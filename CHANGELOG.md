@@ -2,6 +2,11 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.80.0-beta.11] - 2026-12-10
+
+### Added
+- **Fire in your own colors.** Smoke & Fire 3D, Explosion 3D and Fluid 2D's Fire have a **Flame color** choice: Natural, Blue, Green, Purple or **Your own colors**, which adds a **Core color** (the hot middle) and an **Edge color** (the tips) to pick from. Explosion sparks follow the same colors. Smoke & Fire 3D's Flame color moved out of Advanced. Projects made before keep their look, and a cached simulation stays valid when you change only the colors.
+
 ## [0.80.0-beta.10] - 2026-12-09
 
 ### Fixed

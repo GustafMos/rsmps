@@ -9,7 +9,7 @@
 import { simpleCamera } from '../gen-camera';
 import type { CameraValue } from '../../types';
 import { GAS_DMAX, GAS_TMAX, type GasBurst, type GasSpec } from './sim';
-import { FLAME_COLORS, type GasLook, type GasSpark, type Rgb } from './render';
+import { flameRamp, type GasLook, type GasSpark, type Rgb } from './render';
 import { clamp } from '../num';
 
 export type GasQuality = 'phone' | 'normal' | 'high';
@@ -94,6 +94,8 @@ export interface FireParams {
   coolDown: number;
   smokeDarkness: number;
   flameColor: string;
+  flameInner?: unknown;
+  flameOuter?: unknown;
   boxHeight: number;
   alreadyBurning: boolean;
   customFlame: number;
@@ -176,7 +178,7 @@ export function fireLook(p: FireParams, light: { ambient?: number } = {}): GasLo
     detail: 0.6,
     ambient: light.ambient ?? d.ambient,
     exposure: 1.1,
-    flame: FLAME_COLORS[p.flameColor] ?? FLAME_COLORS.natural,
+    flame: flameRamp(p.flameColor, p.flameInner, p.flameOuter),
   };
 }
 
@@ -231,6 +233,9 @@ export interface BlastParams {
   customFire: number;
   customSmoke: number;
   customSmokeColor: unknown;
+  flameColor?: string;
+  flameInner?: unknown;
+  flameOuter?: unknown;
 }
 
 export function blastGeo(p: Pick<BlastParams, 'quality' | 'size'>, floor: number): GasGeo {
@@ -302,7 +307,7 @@ export function blastLook(p: BlastParams, frame: number, fps: number): GasLook {
     detail: p.look === 'dust' ? 1.0 : 0.65,
     ambient: d.ambient,
     exposure: 1.1,
-    flame: FLAME_COLORS.natural,
+    flame: flameRamp(p.flameColor ?? 'natural', p.flameInner, p.flameOuter),
   };
 }
 

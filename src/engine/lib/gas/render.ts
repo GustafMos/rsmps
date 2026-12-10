@@ -40,6 +40,20 @@ export const FLAME_COLORS: Record<string, [Rgb, Rgb, Rgb, Rgb]> = {
   purple: [[0.35, 0.03, 0.55], [0.6, 0.12, 0.95], [0.85, 0.5, 1.0], [0.97, 0.85, 1.0]],
 };
 
+const isRgb = (c: unknown): c is number[] => Array.isArray(c) && c.length >= 3 && c.slice(0, 3).every((v) => typeof v === 'number' && Number.isFinite(v));
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+
+/** The four flame colours for a "Flame color" choice. Named choices are the fixed ramps above; 'custom' is built from the user's two colours:
+ *  the coolest edge is the edge colour darkened, then the edge colour, then the core colour, then the core pushed toward white so the middle still glows. */
+export function flameRamp(choice: string, inner: unknown, outer: unknown): [Rgb, Rgb, Rgb, Rgb] {
+  if (choice !== 'custom') return FLAME_COLORS[choice] ?? FLAME_COLORS.natural;
+  if (!isRgb(inner) || !isRgb(outer)) return FLAME_COLORS.natural;
+  const c = (a: number[]): Rgb => [clamp01(a[0]), clamp01(a[1]), clamp01(a[2])];
+  const i = c(inner);
+  const o = c(outer);
+  return [o.map((v) => v * 0.7) as Rgb, o, i, i.map((v) => v + (1 - v) * 0.65) as Rgb];
+}
+
 export interface GasSpark {
   /** World position, radius (world units) and brightness (0..1). */
   x: number;
