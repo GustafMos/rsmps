@@ -54,7 +54,7 @@ describe('to-points node', () => {
 
   it('makes points from a 3D model: its corners, or spread over its surface; and a model comes back', { timeout: 180_000 }, async () => {
     const t = await harness();
-    const corners = graph([['o', 'object-3d', { shape: 'torus' }], ['p', 'to-points', {}], ['f', 'from-points', {}]], [['o', 'model', 'p', 'model'], ['p', 'points', 'f', 'points']]);
+    const corners = graph([['o', 'object-3d', { shape: 'torus' }], ['p', 'to-points', { where: 'corners' }], ['f', 'from-points', {}]], [['o', 'model', 'p', 'model'], ['p', 'points', 'f', 'points']]);
     const model = (await t.evalGraph(corners, 'o', { port: 'model' })) as ModelValue;
     const pts = (await t.evalGraph(corners, 'p', { port: 'points' })) as PointsValue;
     expect(pts.count).toBe(model.parts.reduce((s, p) => s + p.mesh.vertexCount, 0));

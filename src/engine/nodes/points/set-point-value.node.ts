@@ -38,10 +38,10 @@ export default defineNode({
     custom: { type: 'string', default: 'mine', label: 'Name', hint: 'Your own name for the value. Other nodes pick it by this name.', visibleIf: (p) => p.name === 'custom' },
     how: {
       type: 'enum',
-      default: 'fixed',
+      default: 'height',
       options: [
-        { value: 'fixed', label: 'The same for all' },
         { value: 'height', label: 'By height' },
+        { value: 'fixed', label: 'The same for all' },
         { value: 'distance', label: 'By distance from centre' },
         { value: 'random', label: 'Random' },
       ],

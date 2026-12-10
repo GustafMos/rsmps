@@ -25,7 +25,7 @@ export default defineNode({
   },
   outputs: { points: { type: 'points', label: 'Points' } },
   params: {
-    positionX: { type: 'number', default: 0, min: -100, max: 100, softMax: 10, step: 0.05, label: 'Position X' },
+    positionX: { type: 'number', default: 1.5, min: -100, max: 100, softMax: 10, step: 0.05, label: 'Position X' },
     positionY: { type: 'number', default: 0, min: -100, max: 100, softMax: 10, step: 0.05, label: 'Position Y' },
     positionZ: { type: 'number', default: 0, min: -100, max: 100, softMax: 10, step: 0.05, label: 'Position Z' },
     strength: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Strength', hint: '0 = no pull, 1 = every point lands on the spot.' },

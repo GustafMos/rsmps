@@ -46,7 +46,7 @@ import type { AssetInfo, Edge, FrameBox, GraphDoc, InputSchema, NodeInstance, Ou
 import type { Io, OpenProject } from '../../io/api';
 import { autoLayout, needsLayout } from '../lib/autolayout';
 import { pushBelow, separateMoved } from '../lib/separate';
-import { inputType, outputType, upstream } from '../../engine/graph';
+import { inputType, outputType, upstream, setWireConversion } from '../../engine/graph';
 import { createScanProject } from '../scan/session';
 import { starterGameGraph } from '../../io/templates';
 import { buildLayeredScanGraph, guideRemovalStep } from '../scan/scanGraph';
@@ -2188,6 +2188,21 @@ export class Editor {
       next = this.pruneFrames(next);
       if (insertEdge && moved.size === 1) next = this.insertInto(next, [...moved][0], insertEdge);
       return next;
+    });
+  }
+
+  /** Pick how a wire converts between two kinds (undefined = the default way). One undo step. */
+  setWireConversion(edgeId: string, wayId: string | undefined): void {
+    this.editLevel((g) => setWireConversion(g, edgeId, wayId));
+  }
+
+  /** Replace a wire with source -> new node of `type` -> target, the node placed at `at` (world), as ONE undo step. */
+  insertNodeOnWire(edgeId: string, type: string, at: { x: number; y: number }): void {
+    this.editLevel((g) => {
+      if (!this.registry.get(type)) return g;
+      const made = addNode(g, this.registry, type, { x: Math.round(at.x - 108), y: Math.round(at.y - 15) });
+      const next = this.insertInto(made.graph, made.node.id, edgeId);
+      return next === made.graph ? g : next;
     });
   }
 

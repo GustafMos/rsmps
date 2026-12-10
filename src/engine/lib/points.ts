@@ -549,6 +549,8 @@ export function scatterOnModel(model: ModelValue, count: number, seed: number): 
       d[i * 3 + 2] /= l;
     }
   }
+  // Points on a surface: size them by the gap on the surface (a flat patch), not by the gap a filled volume would give (which draws a solid blob).
+  if (!attrs.size) attrs.size = { size: 1, data: new Float32Array(n).fill(Math.max(0.002, 0.6 * Math.sqrt(total / n))) };
   return makePoints(out, attrs);
 }
 

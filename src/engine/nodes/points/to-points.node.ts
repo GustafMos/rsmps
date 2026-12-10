@@ -30,45 +30,58 @@ export default defineNode({
   guide: {
     does: 'Makes points from something you already have: a 3D model, a path, a landscape or a picture.',
     steps: [
-      'Wire a 3D Model, a Path, a Landscape or a Picture into the matching socket. With nothing wired you get a ball of points.',
-      'For a 3D Model pick Where: its corners, or spread over its surface (then say how many points).',
-      'For a Picture, Pixels between points sets how many points you get: a bigger number means fewer, bigger points. Auto keeps it light.',
+      'Pick what to make points from (a picture, a 3D model, a path or a landscape) and wire it into the socket that appears. With nothing wired you get a ball of points.',
+      'For a 3D Model pick Where: spread over its surface (then say how many points) or at its corners.',
+      'For a Picture, Pixel spacing sets how many points you get: a bigger number means fewer, bigger points. 0 keeps it light by itself.',
       'Wire the Points output into Draw Points to see the dots, or into From Points to turn them back into a model or a path.',
     ],
     seeAlso: ['draw-points', 'from-points'],
   },
   inputs: {
-    model: { type: 'model', label: '3D Model' },
-    path: { type: 'path', label: 'Path' },
-    terrain: { type: 'terrain', label: 'Landscape' },
-    picture: { type: 'image', label: 'Picture' },
+    model: { type: 'model', label: '3D Model', visibleIf: (p) => p.from === 'model' },
+    path: { type: 'path', label: 'Path', visibleIf: (p) => p.from === 'path' },
+    terrain: { type: 'terrain', label: 'Landscape', visibleIf: (p) => p.from === 'terrain' },
+    picture: { type: 'image', label: 'Picture', visibleIf: (p) => p.from === 'picture' },
   },
   outputs: { points: { type: 'points', label: 'Points' }, image: { type: 'image', label: 'Picture' } },
   optionalOutputs: ['image'],
   previewOutput: 'image',
   defaultPins: ['where', 'count', 'step'],
   params: {
+    from: {
+      type: 'enum',
+      default: 'picture',
+      label: 'Make points from',
+      hint: 'Shows the socket for that kind of thing. Anything already wired keeps its socket, and a wire still wins over this choice.',
+      options: [
+        { value: 'picture', label: 'A picture' },
+        { value: 'model', label: 'A 3D model' },
+        { value: 'path', label: 'A path' },
+        { value: 'terrain', label: 'A landscape' },
+      ],
+    },
     where: {
       type: 'enum',
-      default: 'corners',
+      default: 'surface',
       label: 'Where on model',
       hint: 'For a 3D Model: a point at every corner of the model, or points spread evenly over its surface.',
       options: [
-        { value: 'corners', label: 'Corners' },
         { value: 'surface', label: 'Spread over the surface' },
+        { value: 'corners', label: 'Corners' },
       ],
+      visibleIf: (p) => p.from === 'model',
     },
-    count: { type: 'number', default: 5000, min: 1, max: 1_000_000, softMax: 100_000, step: 1, integer: true, scrubSpan: 20_000, label: 'How many points', hint: 'Used when the points are spread over a surface.', visibleIf: (p) => p.where === 'surface' },
-    seed: { type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', advanced: true, hint: 'A different seed spreads the points differently.', visibleIf: (p) => p.where === 'surface' },
-    step: { type: 'number', default: 0, min: 0, max: 64, step: 1, integer: true, label: 'Pixel spacing', hint: 'For a Picture: one point for every this many pixels. 0 = automatic (at most about 250,000 points).' },
-    landDetail: { type: 'number', default: 160, min: 8, max: 400, step: 1, integer: true, label: 'Landscape detail', advanced: true, hint: 'For a Landscape: points along each side (160 means 160 x 160 points).' },
+    count: { type: 'number', default: 5000, min: 1, max: 1_000_000, softMax: 100_000, step: 1, integer: true, scrubSpan: 20_000, label: 'How many points', hint: 'Used when the points are spread over a surface.', visibleIf: (p) => p.from === 'model' && p.where === 'surface' },
+    seed: { type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', advanced: true, hint: 'A different seed spreads the points differently.', visibleIf: (p) => p.from === 'model' && p.where === 'surface' },
+    step: { type: 'number', default: 0, min: 0, max: 64, step: 1, integer: true, label: 'Pixel spacing', hint: 'For a Picture: one point for every this many pixels. 0 = automatic (at most about 250,000 points).', visibleIf: (p) => p.from === 'picture' },
+    landDetail: { type: 'number', default: 160, min: 8, max: 400, step: 1, integer: true, label: 'Landscape detail', advanced: true, hint: 'For a Landscape: points along each side (160 means 160 x 160 points).', visibleIf: (p) => p.from === 'terrain' },
   },
   summary: (p, wired) => {
     if (wired?.has('model')) return p.where === 'surface' ? `${Number(p.count).toLocaleString('en-US')} points spread over the model` : 'a point at every corner of the model';
     if (wired?.has('path')) return 'a point for every step along the path';
     if (wired?.has('terrain')) return `a grid of points over the landscape (${p.landDetail} x ${p.landDetail})`;
     if (wired?.has('picture')) return Number(p.step) >= 1 ? `a point every ${p.step} pixels of the picture` : 'a point for every few pixels of the picture';
-    return 'a ball of points to try (wire a model, path, landscape or picture to use your own)';
+    return 'a ball to try: wire a picture in';
   },
   async render(ctx) {
     const p = ctx.params;

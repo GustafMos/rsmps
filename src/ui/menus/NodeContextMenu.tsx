@@ -28,6 +28,7 @@ import { settingItems } from './settingMenu';
 import { liveParamItems } from '../live/LiveHost';
 import { getLive } from '../store/live';
 import { inputType, outputType } from '../../engine/graph';
+import { chipFor, wayMenuItems } from '../graph/wireChip';
 import { REGIONS_SETUPS, regionsSetupAvailable } from '../lib/regions-setup';
 
 function inputTypeOf(ed: { level: import('../../engine/types').GraphDoc; registry: import('../../engine/define').Registry }, nodeId: string, port: string): string | null {
@@ -75,7 +76,15 @@ export function NodeContextMenu() {
     const edgeId = req.edgeId;
     const e = ed.state.level.edges.find((x) => x.id === edgeId);
     const wireType = e ? (outputType(ed.level, ed.registry, e.from.node, e.from.port) as string | null) : null;
+    const toType = e ? (inputTypeOf(ed, e.to.node, e.to.port) as never) : null;
+    const chip = e && wireType && toType ? chipFor(wireType as never, toType, e.convert) : null;
     const items: MenuItem[] = [
+      ...(chip && e
+        ? [
+            { label: 'Change conversion', icon: 'plug' as const, items: wayMenuItems(chip, edgeId, graphCtl.toWorld(req.clientX, req.clientY), { setWay: (id, w) => ed.setWireConversion(id, w), insertNode: (id, t, p) => ed.insertNodeOnWire(id, t, p), titleOf: (t) => ed.registry.get(t)?.title }) } as MenuItem,
+            { sep: true } as MenuItem,
+          ]
+        : []),
       { label: 'Insert node…', icon: 'plus', onClick: () => e && ed.openAddMenu({ clientX: req.clientX, clientY: req.clientY, world: graphCtl.toWorld(req.clientX, req.clientY), insertEdge: edgeId }) },
       { sep: true },
       { label: 'Delete wire', icon: 'trash', onClick: () => ed.disconnect(edgeId) },

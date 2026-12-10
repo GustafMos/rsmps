@@ -20,7 +20,7 @@ describe('attract-points', () => {
   });
 
   it('Reach only pulls points that are near', async () => {
-    const r = await run({ strength: 1, radius: 1.5 }); // target is the origin: point 0 at distance 0 lands, (1,2,0) at 2.2 stays
+    const r = await run({ strength: 1, radius: 1.5, positionX: 0 }); // target is the origin: point 0 at distance 0 lands, (1,2,0) at 2.2 stays
     expect(r.P[0]).toBe(0);
     expect(r.P[3]).toBeLessThan(1); // (1,0,0) is pulled in
     expect([r.P[6], r.P[7]]).toEqual([1, 2]);
