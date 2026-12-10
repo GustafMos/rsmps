@@ -131,6 +131,8 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
   // Cache / Bake: a small grey badge (baked / stale / baking N%), and a dimmed look for everything a bake has made unnecessary.
   const app = useApp();
   const title = nodeDisplayName(node, def, libraryAssetName(app.io.library));
+  const touchy = typeof document !== 'undefined' && !!document.documentElement.dataset.touch; // no keyboard hints in tooltips on touch
+  const keyHint = (k: string) => (touchy ? '' : ` (${k})`);
   const isCache =node.type === 'cache';
   const hasProcess = !!def?.process;
   const activeProject = useEd((s) => s.activeProject) ?? 'project';
@@ -160,7 +162,8 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
         <button
           className="rs-node__hbtn rs-node__chev"
           data-nodrag
-          title={node.collapsed ? 'Expand (H)' : 'Collapse (H)'}
+          title={node.collapsed ? `Expand${keyHint('H')}` : `Collapse${keyHint('H')}`}
+          aria-label={node.collapsed ? 'Expand' : 'Collapse'}
           onClick={() => ed.toggleCollapse([node.id])}
         >
           <Icon name={node.collapsed ? 'chevronRight' : 'chevronDown'} size={16} />
@@ -223,7 +226,7 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
         {!boundary && <button
           className={`rs-node__hbtn${node.bypass ? ' is-on' : ''}`}
           data-nodrag
-          title={node.bypass ? 'Bypassed: click to enable (B)' : 'Bypass (B)'}
+          title={node.bypass ? `Bypassed: ${touchy ? 'tap' : 'click'} to enable${keyHint('B')}` : `Bypass${keyHint('B')}`}
           aria-label="Bypass"
           aria-pressed={!!node.bypass}
           onClick={() => ed.toggleBypass(node.id)}
@@ -233,7 +236,7 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
         {!boundary && <button
           className={`rs-node__hbtn rs-node__eye${viewed ? ' is-on' : ''}`}
           data-nodrag
-          title="View this node (Ctrl+Shift+click)"
+          title={`View this node${touchy ? '' : ' (Ctrl+Shift+click)'}`}
           aria-label="View this node"
           aria-pressed={viewed}
           onClick={() => ed.setViewed(fullId)}

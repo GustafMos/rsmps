@@ -32,6 +32,13 @@ export function SelectionToolbar() {
   const place = () => {
     const t = el.current;
     if (!t || !bounds) return;
+    // phone: the toolbar is docked along the bottom edge by CSS (graph-touch.css), so it never covers a node
+    if (document.documentElement.dataset.vp === 'phone') {
+      t.style.transform = '';
+      t.style.visibility = 'visible';
+      t.classList.remove('is-below');
+      return;
+    }
     const { x, y, zoom } = ctl.view;
     const W = ctl.root?.clientWidth ?? 800;
     const H = ctl.root?.clientHeight ?? 600;

@@ -11,4 +11,20 @@
   .rs-graph__crumb { min-height: 40px; }
   .rs-frame__head { min-height: 32px; }
 }
-html[data-vp='phone'] .rs-seltb { max-width: calc(100vw - 16px); overflow-x: auto; }
+/* phone: the selection toolbar is a full-width bar docked at the bottom of the graph, not a banner over the nodes */
+html[data-vp='phone'] .rs-graph .rs-seltb {
+  left: 0; right: 0; top: auto; bottom: 0; transform: none !important; max-width: none; overflow-x: auto; justify-content: space-around;
+  padding: 2px 4px; border-width: 1px 0 0; border-radius: 0; box-shadow: none; background: var(--bg-2);
+}
+html[data-vp='phone'] .rs-graph .rs-seltb .rs-seltb__btn { flex: 1 1 44px; min-width: 44px; width: auto; max-width: 72px; height: 44px; }
+
+/* node header buttons: 40x40 touch targets inside the 30px title bar (the drawn icon stays 16px) */
+@media (pointer: coarse) {
+  .rs-node__hbtn { width: 40px; height: 40px; margin: -5px 0; position: relative; z-index: 1; }
+  .rs-node__exp:not(.is-on)::after { left: 12px; right: 12px; }
+  /* collapsed node: the arrow reads as a button and the bar is a little taller to tap */
+  .rs-node.is-collapsed .rs-node__chev { background: color-mix(in srgb, var(--cat) 35%, var(--bg-5)); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); width: 38px; height: 30px; margin: 0; }
+  .rs-node.is-collapsed .rs-node__chev::before { content: ''; position: absolute; inset: -5px -1px; }
+  .rs-node.is-collapsed .rs-node__head { height: 32px; margin-bottom: -2px; min-height: 32px; }
+  .rs-node.is-collapsed .rs-node__title { line-height: 30px; font-size: var(--fs-md, 13px); }
+}

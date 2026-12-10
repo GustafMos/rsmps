@@ -449,3 +449,26 @@ html[data-vp='phone'][data-orient='landscape'] .rs-viewer__bar .rs-viewer__chip 
 .rs-panel__head .rs-btn--icon.is-on { color: var(--accent-hi); }
 .rs-eye { position: absolute; right: var(--s-3); bottom: var(--s-3); z-index: 30; width: var(--touch, 40px); height: var(--touch, 40px); min-width: var(--touch, 40px); background: var(--bg-3); border: 1px solid var(--line-strong); box-shadow: var(--shadow-hard-sm); }
 .rs-eye.is-on { background: var(--accent); color: var(--text); }
+
+/* ------------------------------------------------------------------ phone editor sheet (PhoneEditorSheet.tsx)
+   Portrait: the sheet's header sits first, the docked viewer (the small live picture, with its transport) second, the editor third.
+   The sheet itself is display: contents so the three become children of the body column and the one Viewer is never duplicated. */
+.rs-esheet { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; background: var(--bg-1); }
+.rs-esheet__head { display: flex; align-items: center; gap: var(--s-2); height: 52px; padding: 0 var(--s-2) 0 var(--s-3); background: var(--bg-2); border-bottom: 1px solid var(--line-strong); flex: none; }
+.rs-esheet__title { flex: 1; min-width: 0; font-weight: 600; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-esheet__done { min-width: 84px; height: var(--touch); }
+.rs-esheet__preview { flex: none; border-bottom: 1px solid var(--line); background: var(--bg-0); }
+.rs-esheet__body { flex: 1; min-height: 0; display: flex; flex-direction: column; min-width: 0; position: relative; }
+.rs-pshell[data-editing] .rs-pshell__main { display: none !important; }
+.rs-pshell[data-editing] .rs-pshell__vhead, .rs-pshell[data-editing] .rs-pshell__grip, .rs-pshell[data-editing] .rs-pshell__viewer .rs-viewer__bar { display: none; }
+html:not([data-orient='landscape']) .rs-pshell[data-editing] .rs-esheet { display: contents; }
+html:not([data-orient='landscape']) .rs-pshell[data-editing] .rs-esheet__head { order: 0; }
+html:not([data-orient='landscape']) .rs-pshell[data-editing] .rs-pshell__viewer { order: 1; flex: 0 0 clamp(150px, 24%, 210px) !important; border-bottom: 1px solid var(--line-strong); }
+html:not([data-orient='landscape']) .rs-pshell[data-editing] .rs-esheet__body { order: 2; }
+html[data-orient='landscape'] .rs-pshell[data-editing] .rs-esheet { flex: 1; }
+.rs-pshell[data-editing] .rs-viewer__dock { display: none; } /* tool rows (Move this...) are for the picture, not for the editor */
+
+/* Phone Inspector tab: while a gizmo tool row is docked under the picture, keep the picture about a third of the screen tall
+   (UI_RULES 3). The dock viewer's size comes from an inline flex-basis, hence !important. */
+.rs-pshell__viewer[data-mode='dock']:has(.rs-viewer__dock > *) { flex: 0 0 calc(33vh + 170px) !important; }
+.rs-pshell__viewer[data-mode='dock']:has(.rs-viewer__dock > *) .rs-viewer__bar { display: none; }

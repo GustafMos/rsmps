@@ -128,14 +128,43 @@
 .rs-giz__bar .rs-btn { height: 26px; padding: 0 var(--s-2); }
 .rs-giz__sep { width: 1px; align-self: stretch; margin: 4px 2px; background: var(--line-strong); }
 .rs-giz__keys { left: var(--s-2); top: 42px; max-width: calc(100% - 2 * var(--s-2)); padding: 4px var(--s-3); white-space: normal; pointer-events: none; line-height: 1.35; }
-.rs-giz__axisbtn { letter-spacing: 1px; }
-.rs-giz__ax { font-weight: 800; }
-.rs-giz__ax--x { color: #ff6b6b; } .rs-giz__ax--y { color: #6fdc6f; } .rs-giz__ax--z { color: #6fa8ff; }
+.rs-giz__axes { display: inline-flex; gap: 2px; }
+.rs-giz__axisbtn { font-weight: 800; min-width: 28px; border: 1px solid var(--line-strong); }
+.rs-giz__axisbtn--x { color: #ff6b6b; } .rs-giz__axisbtn--y { color: #6fdc6f; } .rs-giz__axisbtn--z { color: #6fa8ff; }
+.rs-giz__axisbtn.is-on { color: #000; border-color: #000; }
+.rs-giz__axisbtn--x.is-on { background: #ff6b6b; } .rs-giz__axisbtn--y.is-on { background: #6fdc6f; } .rs-giz__axisbtn--z.is-on { background: #6fa8ff; }
+/* the "?" in the tool row: its text opens once, as a small popover */
+.rs-giz__help { display: inline-flex; }
+.rs-giz__helpbtn { font-weight: 800; min-width: 28px; }
+.rs-giz__pop { position: fixed; z-index: 60; height: auto; max-width: min(300px, calc(100vw - 16px)); padding: var(--s-2) var(--s-3); white-space: normal; line-height: 1.4; cursor: pointer; }
 .rs-giz__note { padding: 0 var(--s-2); color: var(--text-dim); font-size: var(--fs-xs); }
 @media (pointer: coarse) {
   .rs-giz__bar { height: calc(var(--touch, 44px) + 4px); }
   .rs-giz__bar .rs-btn { height: var(--touch, 44px); min-width: var(--touch, 44px); padding: 0 var(--s-3); }
 }
+/* desktop: Orbit view sits under the Move / Turn / Size row instead of beside it (they collide in a narrower picture) */
+@container (min-width: 641px) {
+  .rs-viewer:has(.rs-giz > .rs-giz__bar) .rs-orbit { top: 44px; max-width: calc(100% - 2 * var(--s-2)); }
+  .rs-viewer:has(.rs-giz > .rs-giz__bar) .rs-viewer__recbar ~ .rs-orbit { top: 88px; }
+}
+
+/* Phone: the tool rows (Move / Turn / Size, Orbit view, "?") dock in a bar UNDER the picture, 44 px buttons, scrolling sideways when
+   they do not fit. Nothing floats over the picture (docs/UI_RULES.md section 3). toolDock.tsx draws them here. */
+.rs-viewer__dock { flex: none; display: flex; align-items: center; gap: var(--s-2); padding: 4px var(--s-2); overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; background: var(--bg-1); border-top: 1px solid var(--line); touch-action: pan-x; }
+.rs-viewer__dock::-webkit-scrollbar { display: none; }
+.rs-viewer__dock:empty { display: none; }
+.rs-viewer__dock > * { flex: none; }
+.rs-viewer__dock .rs-viewer__chip, .rs-viewer__dock .rs-b2d__chips, .rs-viewer__dock .rs-orbit { position: static; box-shadow: none; max-width: none; flex-wrap: nowrap; }
+.rs-viewer__dock .rs-giz__bar, .rs-viewer__dock .rs-orbit { height: 48px; padding: 0 2px; }
+.rs-viewer__dock .rs-giz__pop { position: fixed; height: auto; padding: var(--s-2) var(--s-3); }
+.rs-viewer__dock .rs-btn { height: 44px; min-width: 44px; padding: 0 var(--s-3); white-space: nowrap; }
+.rs-viewer__dock .rs-giz__axisbtn { min-width: 44px; }
+.rs-viewer__dock .rs-orbit { order: 2; }
+.rs-viewer__dock .rs-orbit[data-on] { left: auto; }
+.rs-viewer__dock .rs-orbit__long { display: none; }
+.rs-viewer__dock .rs-orbit__short { display: inline; }
+.rs-viewer__dock .rs-orbit__who { flex: none; order: 0; text-align: left; white-space: nowrap; }
+.rs-viewer__dock .rs-b2d__movethis { min-height: 44px; }
 
 /* Stop Motion: Take picture and Auto shoot at the bottom of the viewer */
 .rs-viewer__sm { position: absolute; left: var(--s-2); bottom: var(--s-2); z-index: 7; display: flex; gap: var(--s-2); }

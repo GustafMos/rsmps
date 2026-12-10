@@ -3,12 +3,13 @@ import type { AnyNodeDef, CameraValue } from '../../engine/types';
 import { trackPointer } from '../lib/drag';
 import { onGizmoModeRequest, onKeyOpRequest, type KeyOpKind } from './gizmoBus';
 import { lastMouse, runKeyOp, type OpAdapter } from './keyOp';
-import { AXIS_VEC, axisScreenDir, cycleLock, hintText, moveAlongAxis, radToDeg, signed, turnOneAxis, turnSign, wiredNote, type Axis, type OpInfo } from './xformKeys';
+import { AXIS_VEC, axisScreenDir, hintText, moveAlongAxis, radToDeg, signed, turnOneAxis, turnSign, wiredNote, type Axis, type OpInfo } from './xformKeys';
 import { physicsOf } from '../../engine/lib/physics/objects';
 import { PIVOT_KEYS, pivotChangePatch, pivotToWorldPoint, pivotOffset } from '../../engine/lib/gen-3d';
 import { rotationZYX } from '../../engine/lib/gen-common';
 import { cameraOf, drivenParams, OBJECT_KEYS, OBJECT_RADIUS, patchIsNoop, resetPatch, transformOf, type ResetKind } from '../lib/xform3d';
 import { useApp, useEd, usePlayer } from '../store/context';
+import { HelpButton, InDock } from './toolDock';
 import { sdfPictureScene } from '../lib/sdf-view';
 import { chainOf, IDENTITY_FRAME, modHint, reachOf, toLocal, toWorld, composeFrames, frameOfPlace } from './sdfHandles';
 import { loadSdfView, type SdfView } from './sdfView';
@@ -44,6 +45,12 @@ const MODES: { id: Exclude<GizmoMode, 'off' | 'pivot'>; label: string; title: st
 ];
 /** Shown only for objects that have a pivot. Not remembered: it is a quick tool, the handles come back as Move next time. */
 const PIVOT_MODE = { id: 'pivot' as const, label: 'Pivot', title: 'Move the point the object turns around (a hinge, where you stand). The object stays where it is; Turn and Size then work about this point.' };
+const HELP: Record<Exclude<GizmoMode, 'off'>, string> = {
+  move: 'Drag the object to move it. The round handle beside it pushes it away or pulls it closer. X / Y / Z lock the move to one direction.',
+  turn: 'Drag on the object to turn it freely. Drag the outer ring to roll it. X / Y / Z turn it about one axis only.',
+  size: 'Drag the square handle away from the object to make it larger, towards it to make it smaller.',
+  pivot: 'Drag the dot to change the point the object turns around. The object stays where it is.',
+};
 const MODE_KEY = 'rsmps.ui.gizmoMode';
 /** Finger-sized: every handle is at least this many CSS pixels across. */
 const TOUCH = 44;
@@ -430,25 +437,31 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
         <button className="rs-btn rs-btn--ghost" title={active.resetTitle} disabled={patchIsNoop(params, resetNow)} onClick={() => ed.setParams(nodeId, resetNow, key('reset'))}>Reset</button>
       )}
       {(mode === 'move' || mode === 'turn') && !off[mode] && (
-        <button
-          className="rs-btn rs-btn--ghost rs-giz__axisbtn"
-          data-axis={lock ?? 'any'}
-          title={lock ? `Locked to the ${lock.toUpperCase()} axis: ${mode === 'move' ? 'the object only slides along it' : 'the object only turns about it'}. Press to change.` : `${mode === 'move' ? 'Move' : 'Turn'} in any direction. Press to lock it to one axis (X, Y or Z).`}
-          aria-label={lock ? `Axis lock: ${lock.toUpperCase()}` : 'Axis lock: any'}
-          onClick={() => setLock(cycleLock(lock))}
-        >
-          {lock ? <b className={`rs-giz__ax rs-giz__ax--${lock}`}>{lock.toUpperCase()}</b> : (<><b className="rs-giz__ax rs-giz__ax--x">X</b><b className="rs-giz__ax rs-giz__ax--y">Y</b><b className="rs-giz__ax rs-giz__ax--z">Z</b></>)}
-        </button>
+        <span className="rs-giz__axes" role="group" aria-label={`Lock ${mode === 'move' ? 'moving' : 'turning'} to one axis`}>
+          {(['x', 'y', 'z'] as Axis[]).map((a) => (
+            <button
+              key={a}
+              className={`rs-btn rs-btn--ghost rs-giz__axisbtn rs-giz__axisbtn--${a}${lock === a ? ' is-on' : ''}`}
+              data-axis={a}
+              aria-pressed={lock === a}
+              title={lock === a ? `Locked to the ${a.toUpperCase()} axis. Press to unlock.` : `${mode === 'move' ? 'Only slide' : 'Only turn'} along the ${a.toUpperCase()} axis. Press again to unlock.`}
+              onClick={() => setLock(lock === a ? null : a)}
+            >
+              {a.toUpperCase()}
+            </button>
+          ))}
+        </span>
       )}
       {mode === 'pivot' && !off.pivot && (
         <button className="rs-btn rs-btn--ghost" title="Put the pivot back in the middle of the object. The object stays where it is." disabled={PIVOT_KEYS.every((k) => num(k) === 0)} onClick={() => ed.setObjectPose(nodeId, pivotChangePatch(params, [0, 0, 0]), key('pivot'))}>Center</button>
       )}
       {mode === 'pivot' && off.pivot && <span className="rs-giz__note" title="This setting is driven by another node. Disconnect the wire in the inspector to set it by hand.">Driven by a wire</span>}
       {sdfNote && <span className="rs-giz__note" title={sdfNote}>{sdfNote}</span>}
+      <HelpButton text={HELP[mode === 'off' ? 'move' : mode]} />
     </div>
   );
 
-  if (!rect || !lens) return <div ref={root} className="rs-giz">{bar}</div>;
+  if (!rect || !lens) return <div ref={root} className="rs-giz"><InDock>{bar}</InDock></div>;
 
   const pr = projectPoint(lens, posW);
   const shortPx = Math.min(rect.w, rect.h);
@@ -589,7 +602,7 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
           )}
         </svg>
       )}
-      {bar}
+      <InDock>{bar}</InDock>
     </div>
   );
 }

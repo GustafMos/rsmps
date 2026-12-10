@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { setPanelOpen } from '../store/panels';
 import { installGraphTouch } from '../graph-touch/graphTouch';
-import { compactOnFirstOpen, frameLegible } from '../graph-touch/phoneGraph';
+import { frameLegible } from '../graph-touch/phoneGraph';
 import { useApp, useEd } from '../store/context';
 import { applyDeviceDefaults } from './deviceDefaults';
 import { installFocusReveal, installVisualViewportVars } from './keyboardAvoid';
@@ -99,7 +99,7 @@ export function useResponsiveEffects(): void {
     };
   }, [touchy, mode, scanStage]);
 
-  // phone: compact nodes on first open, then a readable frame whenever a different document is shown
+  // phone: a readable frame (the project itself is never changed) whenever a different document is shown
   const framed = useRef('');
   useEffect(() => {
     if (vp.cls !== 'phone' || mode === 'scan') return;
@@ -108,7 +108,6 @@ export function useResponsiveEffects(): void {
     const t = window.setTimeout(() => {
       if (!ctl.root || ctl.root.clientWidth < 50) return; // not on screen yet: the pane switch below retries
       framed.current = key;
-      compactOnFirstOpen(app);
       window.setTimeout(() => frameLegible(app), 220);
     }, 400);
     return () => window.clearTimeout(t);

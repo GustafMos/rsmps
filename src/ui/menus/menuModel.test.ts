@@ -98,3 +98,21 @@ describe('text fields keep the browser menu', () => {
     expect(keep).not.toHaveBeenCalled();
   });
 });
+
+describe('setupRow', () => {
+  it('folds every setup into one "Set up in one step…" row', async () => {
+    const { setupRow } = await import('./menuModel');
+    const rows = setupRow([{ label: 'Add a cape' }, { label: 'Plant trees' }]);
+    expect(rows.filter((r) => !r.sep)).toHaveLength(1);
+    const row = rows.find((r) => !r.sep)!;
+    expect(row.label).toBe('Set up in one step…');
+    expect(row.page).toBe(true);
+    expect(row.items?.map((i) => i.label)).toEqual(['Add a cape', 'Plant trees']);
+  });
+  it('adds no row when the node has no setups, and drops stray separators', async () => {
+    const { setupRow } = await import('./menuModel');
+    expect(setupRow([])).toEqual([]);
+    expect(setupRow([{ sep: true }])).toEqual([]);
+    expect(setupRow([{ sep: true }, { label: 'A' }, { sep: true }]).find((r) => !r.sep)!.items).toEqual([{ label: 'A' }]);
+  });
+});

@@ -34,6 +34,7 @@ import { useModelerMode } from './modelerUi';
 import { SculptOverlay } from './SculptOverlay';
 import { KeyOp2D } from './KeyOp2D';
 import { Handles2D, MoveThisButton } from './Handles2D';
+import { InDock, ToolDockProvider } from './toolDock';
 import { isKind2D } from './box2d';
 import { WalkDriver } from './WalkDriver';
 import { GameDriver } from './GameDriver';
@@ -62,6 +63,7 @@ export function Viewer() {
   const programId = useEd((s) => resolveActiveOutput(s, io.registry));
   const box = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
+  const [dockEl, setDockEl] = useState<HTMLDivElement | null>(null); // the bar under the picture on a phone (toolDock.tsx)
   const backing = useRef<HTMLDivElement>(null); // transparency checker: screen-space, so its squares keep one on-screen size at any zoom
   const canvas = useRef<HTMLCanvasElement>(null);
   const view = useRef({ zoom: 1, x: 0, y: 0, fit: true });
@@ -512,6 +514,7 @@ export function Viewer() {
   useEffect(() => () => viewerMore.set({ items: [] }), []);
 
   return (
+    <ToolDockProvider value={dockEl}>
     <div className="rs-viewer-wrap" data-panel="viewer" data-gameplay={gamePlaying ? 'on' : undefined}>
     <div ref={bar} className="rs-viewer__bar" data-fold={level}>
       <div className="rs-viewer__info rs-viewer__chip" data-nodrag>
@@ -624,6 +627,7 @@ export function Viewer() {
       <ViewerRecordButton />
       <ViewerStopMotionButtons />
       {orbitable && !walkingId && !gamePlaying && (orbitOn || !!imageSize) && (
+        <InDock>
         <div className="rs-orbit rs-viewer__chip" data-nodrag data-on={orbitOn ? 'true' : undefined} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
           {orbitOn ? (
             <>
@@ -649,6 +653,7 @@ export function Viewer() {
             </button>
           )}
         </div>
+        </InDock>
       )}
 
       {emptyMsg && (
@@ -698,7 +703,9 @@ export function Viewer() {
       <GameDriver />
 
     </div>
+    <div ref={setDockEl} className="rs-viewer__dock" data-nodrag />
     </div>
+    </ToolDockProvider>
   );
 }
 

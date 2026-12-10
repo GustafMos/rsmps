@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { useOverlay } from '../lib/overlay';
 import { Icon, type IconName } from './Icon';
 import { useViewport } from '../responsive/viewport';
-import { menuKey, placeMenu } from '../menus/menuModel';
+import { menuKey, placeMenu, placeSubmenu } from '../menus/menuModel';
 import '../menus/menus.css';
 
 export interface MenuItem {
@@ -21,36 +21,41 @@ export interface MenuItem {
   checked?: boolean;
   /** A group of items that opens beside this one (on a phone: listed under this one, indented). */
   items?: MenuItem[];
+  /** On a phone the group opens as a second page of the sheet (with a back button) instead of being listed inline. Desktop: still a submenu. */
+  page?: boolean;
 }
 
 /** On a phone or tablet the menu is a bottom sheet with finger-sized rows. */
 function flattenForSheet(items: MenuItem[]): MenuItem[] {
   const out: MenuItem[] = [];
   for (const it of items) {
-    if (it.items && !it.sep && !it.head) out.push({ sep: true }, { head: it.label ?? '' }, ...flattenForSheet(it.items), { sep: true });
+    if (it.items && !it.sep && !it.head && it.page) out.push(it);
+    else if (it.items && !it.sep && !it.head) out.push({ sep: true }, { head: it.label ?? '' }, ...flattenForSheet(it.items), { sep: true });
     else out.push(it);
   }
   // no doubled or edge separators
   return out.filter((it, i, a) => !(it.sep && (i === 0 || i === a.length - 1 || a[i - 1]!.sep)));
 }
 
-export function MenuPopup({ x, y, items, onClose, title, sub = false, closeAll }: { x: number; y: number; items: MenuItem[]; onClose: () => void; title?: string; sub?: boolean; closeAll?: () => void }) {
+export function MenuPopup({ x, y, items, onClose, title, sub = false, closeAll, xLeft }: { x: number; y: number; xLeft?: number; items: MenuItem[]; onClose: () => void; title?: string; sub?: boolean; closeAll?: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
   const [active, setActive] = useState(-1);
-  const [open, setOpen] = useState<{ index: number; x: number; y: number } | null>(null);
+  const [open, setOpen] = useState<{ index: number; x: number; y: number; left: number } | null>(null);
+  /** Phone sheet: the group page that is open (null = the first page). */
+  const [page, setPage] = useState<MenuItem | null>(null);
   const doc = useOwnerDoc();
   const win = useOwnerWin();
   const vp = useViewport();
   const sheet = !sub && (vp.cls !== 'desktop' || (vp.coarse && vp.noHover));
-  const rows = useMemo(() => (sheet ? flattenForSheet(items) : items), [items, sheet]);
+  const rows = useMemo(() => (sheet ? (page?.items ? flattenForSheet(page.items) : flattenForSheet(items)) : items), [items, sheet, page]);
   const hasSub = (i: number) => !!rows[i]?.items?.length;
   useLayoutEffect(() => {
     if (sheet) return;
     const r = ref.current?.getBoundingClientRect();
     if (!r) return;
-    setPos(sub ? { x, y: Math.max(8, Math.min(y, win.innerHeight - r.height - 8)) } : placeMenu({ x, y }, { w: r.width, h: r.height }, { w: win.innerWidth, h: win.innerHeight }));
-  }, [x, y, win, sheet, sub, rows]);
+    setPos(sub ? placeSubmenu({ left: xLeft ?? x, right: x + 2, top: y + 4 }, { w: r.width, h: r.height }, { w: win.innerWidth, h: win.innerHeight }) : placeMenu({ x, y }, { w: r.width, h: r.height }, { w: win.innerWidth, h: win.innerHeight }));
+  }, [x, y, xLeft, win, sheet, sub, rows]);
   useEffect(() => {
     if (sub) return;
     const down = (e: PointerEvent) => {
@@ -75,7 +80,13 @@ export function MenuPopup({ x, y, items, onClose, title, sub = false, closeAll }
   };
   const openSub = (i: number, el?: HTMLElement | null) => {
     const r = (el ?? ref.current?.querySelector<HTMLElement>(`[data-mi="${i}"]`))?.getBoundingClientRect();
-    if (r) setOpen({ index: i, x: r.right - 2, y: r.top - 4 });
+    if (!r) return;
+    if (sheet) {
+      setPage(rows[i] ?? null);
+      setActive(-1);
+      return;
+    }
+    setOpen({ index: i, x: r.right - 2, y: r.top - 4, left: r.left });
   };
   const onKeyDown = (e: React.KeyboardEvent) => {
     const a = menuKey(e.key, rows, active, hasSub, sub);
@@ -86,7 +97,10 @@ export function MenuPopup({ x, y, items, onClose, title, sub = false, closeAll }
     else if (a.kind === 'run') run(rows[a.index]!, true);
     else if (a.kind === 'open') openSub(a.index);
     else if (a.kind === 'close-sub') onClose();
-    else onClose();
+    else if (sheet && page) {
+      setPage(null);
+      setActive(-1);
+    } else onClose();
     if (a.kind === 'move') ref.current?.querySelector(`[data-mi="${a.to}"]`)?.scrollIntoView({ block: 'nearest' });
   };
   const body = rows.map((it, i) =>
@@ -133,6 +147,7 @@ export function MenuPopup({ x, y, items, onClose, title, sub = false, closeAll }
     <MenuPopup
       x={open.x}
       y={open.y}
+      xLeft={open.left}
       items={sub0}
       sub
       closeAll={closeAll ?? onClose}
@@ -147,7 +162,13 @@ export function MenuPopup({ x, y, items, onClose, title, sub = false, closeAll }
       <div className="rs-menu__scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()} onContextMenu={(e) => e.preventDefault()}>
         <div ref={ref} className="rs-menu rs-menu--sheet" role="menu" aria-label={title ?? 'Menu'} tabIndex={-1} onKeyDown={onKeyDown}>
           <span className="rs-menu__grab" aria-hidden="true" />
-          {title && <div className="rs-menu__title">{title}</div>}
+          {page ? (
+            <button className="rs-menu__back" onClick={() => { setPage(null); setActive(-1); }}>
+              <Icon name="chevronLeft" size={16} /> <span>{page.label}</span>
+            </button>
+          ) : (
+            title && <div className="rs-menu__title">{title}</div>
+          )}
           {body}
         </div>
       </div>,

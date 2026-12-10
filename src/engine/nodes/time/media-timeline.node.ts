@@ -6,8 +6,8 @@ import type { ImageValue } from '../../types';
 
 /**
  * A small video editor in one node. Wire any number of picture sources into `Clips` (Media In, generators, whole effect chains) and
- * sound sources into `Sounds`; the `edit` param says which clip plays when. The edit is pure data (lib/media-edit.ts); the strip
- * under the graph edits it.
+ * sound sources into `Sounds`; the `edit` param says which clip plays when. The edit is pure data (lib/media-edit.ts); the editor
+ * (Open editor) edits it.
  *
  * Picture: for the current time only the clips that are on screen are pulled (the `clips` input is lazy), so a source that is not
  * showing is never evaluated. Visible clips are fitted onto the project canvas and composited bottom to top.
@@ -25,7 +25,7 @@ export default defineNode({
     does: 'A small video editor: arranges the clips you wire into it on tracks and gives you one picture and one sound.',
     steps: [
       'Wire your video clips into Clips and your sounds into Sounds. Each new wire goes on the end.',
-      'Arrange, trim, fade and layer them in the strip under the graph.',
+      'Arrange, trim, fade and layer them in the editor (Open editor).',
       'Wire Image and Sound into your output.',
     ],
     needs: [
@@ -39,7 +39,7 @@ export default defineNode({
   },
   outputs: { image: { type: 'image', label: 'Image' }, audio: { type: 'audio', label: 'Sound' } },
   params: {
-    edit: { type: 'json', default: { clips: [] }, label: 'Edit', hint: 'The clips on the tracks. Edited in the strip under the graph (open it from the inspector).' },
+    edit: { type: 'json', default: { clips: [] }, label: 'Edit', hint: 'The clips on the tracks. Edited in the editor (Open editor in the inspector).' },
     setsLength: { type: 'bool', default: false, label: 'Set project length', hint: 'The whole project (playback and export) becomes exactly as long as this edit.' },
     fit: {
       type: 'enum',
