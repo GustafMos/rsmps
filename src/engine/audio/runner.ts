@@ -92,17 +92,25 @@ export function hasAudioOutput(graph: GraphDoc, registry: Registry): boolean {
   return false;
 }
 
-/** True if the graph has an analysis tap (stream node with a stream input but no stream output) that something feeds. */
-export function hasSignalTap(graph: GraphDoc, registry: Registry): boolean {
+/** Ids of the analysis taps: stream nodes that publish values to the picture side and have a stream input that something feeds. Side-effect nodes like the Recorder are not taps (they publish nothing, so they must not make the whole project "live"). */
+export function signalTapIds(graph: GraphDoc, registry: Registry): string[] {
+  const ids: string[] = [];
   for (const n of graph.nodes) {
     const def = registry.get(n.type);
     if (!isAudioNode(def) || def.category === 'output') continue;
     const outs = Object.values(def.outputs as OutputSchema);
     if (outs.some((o) => o.type === 'audio' || o.type === 'midi') && !def.audio?.runWhenFed) continue;
+    // Nodes that run only for a side effect (the Recorder, the Timeline) and pass nothing but sound, MIDI or a picture on publish no values.
+    if (def.audio?.runWhenFed && !outs.some((o) => o.type !== 'audio' && o.type !== 'midi' && o.type !== 'image')) continue;
     const ins = def.inputs as InputSchema;
-    if (graph.edges.some((e) => e.to.node === n.id && ins[e.to.port] && (ins[e.to.port].type === 'audio' || ins[e.to.port].type === 'midi'))) return true;
+    if (graph.edges.some((e) => e.to.node === n.id && ins[e.to.port] && (ins[e.to.port].type === 'audio' || ins[e.to.port].type === 'midi'))) ids.push(n.id);
   }
-  return false;
+  return ids;
+}
+
+/** True if the graph has an analysis tap that something feeds (see signalTapIds). */
+export function hasSignalTap(graph: GraphDoc, registry: Registry): boolean {
+  return signalTapIds(graph, registry).length > 0;
 }
 
 /** Asset ids referenced by audio nodes that are upstream of an output. */

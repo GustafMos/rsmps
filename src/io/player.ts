@@ -32,6 +32,8 @@ import type { MemoryState } from './memory';
 import { phoneAudioWired } from './phone-audio';
 import { screenAudioWired } from './screen-audio';
 import { webpageAudioWired } from './webpage';
+import { signalTapIds } from '../engine/audio/runner';
+import { feedsFromSignals } from './signal-scope';
 import { needsInvalidate, type FrameEvent, type SignalRouter } from './signals';
 import { pictureTapIds, type PathRouter } from './picture-tap';
 import { conformImage, enlargeNearest } from './frame-gpu';
@@ -183,6 +185,8 @@ export class PlayerImpl implements Player {
   /** Key/frame of the last job that finished without an image (null result, error, no canvas): do not retry it until something changes. */
   private audioNeeded = false;
   private hasSig = false;
+  private sigTaps: { graph: GraphDoc; ids: Set<string> } | null = null;
+  private sigScope: { graph: GraphDoc; node: string | null; prog: string | null; value: boolean } | null = null;
   private micNodes = 0;
   private clearPending = false;
   private liveIds = new Set<string>();
@@ -1197,8 +1201,26 @@ export class PlayerImpl implements Player {
     this.onDeviceLost(message);
   }
 
+  /**
+   * Live sound values matter only for what is being rendered: the viewed node, and the node the program feed shows. A sound tap in
+   * an unrelated branch changes nothing there, so it must not stop frame caching or clear the engine (see signal-scope.ts).
+   * The audio itself still starts for any tap (audioNeeded). Cached per graph / viewed node / program node.
+   */
   private liveSignals(): boolean {
-    return this.hasSig && this.deps.audio.running;
+    return this.hasSig && this.deps.audio.running && this.signalsReachView();
+  }
+
+  private signalsReachView(): boolean {
+    const view = this.view;
+    if (!view) return false;
+    const prog = this.programOn ? this.programNodeId(view) : null;
+    const c = this.sigScope;
+    if (c && c.graph === view.graph && c.node === view.node && c.prog === prog) return c.value;
+    let taps = this.sigTaps;
+    if (!taps || taps.graph !== view.graph) taps = this.sigTaps = { graph: view.graph, ids: new Set(signalTapIds(view.graph, this.deps.registry)) };
+    const value = feedsFromSignals(view.graph, view.node, taps.ids) || feedsFromSignals(view.graph, prog, taps.ids);
+    this.sigScope = { graph: view.graph, node: view.node, prog, value };
+    return value;
   }
 
   /** See needsInvalidate(): live bridge values must not be served from a cache. */

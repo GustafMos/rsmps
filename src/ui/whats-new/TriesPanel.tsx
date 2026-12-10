@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { whatsNewTitle } from '../../io/whats-new';
+import { buildTryProject, whatsNewTitle } from '../../io/whats-new';
 import type { WhatsNewInfo } from '../../io/whats-new/types';
 import { frameRects } from '../lib/geometry';
 import { gpuDescription } from '../lib/bugReport';
@@ -27,11 +27,23 @@ export function useTryResults(version: string | undefined): Results {
   return useSelector(resultsStore, (s) => (version && s.version === version ? s.results : EMPTY));
 }
 
-/** Select a try's frame, view its node and bring the graph to it. */
+/**
+ * Go to a try: the graph holds only the try being looked at (its nodes, its wires and one Output), so switching replaces the graph
+ * with that try's own freshly built nodes (one step; edits made inside the old try are not kept, and Undo does not go back to it).
+ * Then its frame is selected, the Output is shown in the viewer and the graph is brought to it.
+ */
 export function showTry(app: ReturnType<typeof useApp>, t: Info): void {
   const { ed, io, graphCtl } = app;
+  const wn = ed.state.graph.whatsNew;
+  if (wn && wn.single !== t.id) {
+    const g = buildTryProject(wn.version, t.id, io.registry);
+    ed.loadGraph({ ...g, name: ed.state.graph.name });
+  }
   ed.selectFrame(t.frame);
-  if (t.focus && ed.state.graph.nodes.some((n) => n.id === t.focus)) ed.setViewed(t.focus);
+  if (t.focus && ed.state.graph.nodes.some((n) => n.id === t.focus)) {
+    ed.setViewed(t.focus);
+    if (io.registry.get(ed.state.graph.nodes.find((n) => n.id === t.focus)?.type ?? '')?.category === 'output') ed.setActiveOutput(t.focus);
+  }
   const r = frameRects({ nodes: ed.state.level.nodes, edges: [], frames: ed.state.level.frames } as never, io.registry).get(t.frame);
   if (r) {
     graphCtl.needsFit = false;
@@ -215,7 +227,7 @@ export function TriesPanel() {
     if (!has) return;
     if (triesPanel.get().project !== project) {
       const r = loadResults(wn!.version);
-      const first = wn!.tries.find((t) => !r[t.id]?.result) ?? wn!.tries[0];
+      const first = wn!.tries.find((t) => t.id === wn!.single) ?? wn!.tries.find((t) => !r[t.id]?.result) ?? wn!.tries[0];
       triesPanel.set({ expanded: true, current: first?.id ?? null, project });
     }
   }, [has, project, wn]);

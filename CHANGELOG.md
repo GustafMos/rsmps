@@ -2,6 +2,12 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.80.0-beta.13] - 2026-12-10
+
+### Fixed
+- **Saved frames and smooth fire when sound nodes sit elsewhere in the project.** A sound node in one branch (a Recorder, for example) used to make the whole project act as if it needed live sound: the green saved-frames bar on the timeline never filled, and Smoke & Fire 3D started over from empty on every loop, which made it lag. Now only what is actually wired to a sound-to-numbers node cares about live sound; everything else is saved and plays smoothly.
+- **The test project shows one try at a time.** It used to put every try on the graph at once, which was heavy. Now the graph holds only the try you are on, with an Output at the end showing its picture. Press Next, pick a row or press Show me and the graph changes to that try. Changes you make inside a try are not kept when you move on.
+
 ## [0.80.0-beta.12] - 2026-12-10
 
 ### Added

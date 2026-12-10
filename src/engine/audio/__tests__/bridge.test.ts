@@ -32,6 +32,22 @@ describe('analysis taps in the runner', () => {
     expect(Math.max(...L)).toBe(0); // nothing is audible
   });
 
+  it('a Recorder or Timeline (side effect only, publishes no values) is not a tap', () => {
+    const reg = audioRegistry();
+    const rec = makeGraph({
+      nodes: [{ id: 'o', type: 'oscillator' }, { id: 'r', type: 'recorder' }, { id: 'out', type: 'audio-out' }],
+      edges: ['o.audio -> r.audio', 'r.audio -> out.audio'],
+    });
+    expect(hasSignalTap(rec, reg)).toBe(false);
+    const tl = makeGraph({ nodes: [{ id: 'o', type: 'oscillator' }, { id: 't', type: 'audio-timeline' }], edges: ['o.audio -> t.recordAudio'] });
+    expect(hasSignalTap(tl, reg)).toBe(false);
+    const withTap = makeGraph({
+      nodes: [{ id: 'o', type: 'oscillator' }, { id: 'r', type: 'recorder' }, { id: 'lv', type: 'audio-level' }],
+      edges: ['o.audio -> r.audio', 'o.audio -> lv.audio'],
+    });
+    expect(hasSignalTap(withTap, reg)).toBe(true);
+  });
+
   it('an unwired tap is not run; taps work alongside an audio-out', () => {
     const reg = audioRegistry();
     const idle = makeGraph({ nodes: [{ id: 'lv', type: 'audio-level' }], edges: [] });

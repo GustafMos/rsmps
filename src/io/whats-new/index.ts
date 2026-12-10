@@ -2,7 +2,8 @@
  * Builds the "Test this beta" / "What's new in <version>" project from the tries in ./tries. See ./types.ts.
  */
 import { DEFAULT_PROJECT, type Edge, type FrameBox, type GraphDoc, type NodeInstance } from '../../engine/types';
-import type { Try, WhatsNewInfo } from './types';
+import type { Registry } from '../../engine/define';
+import type { Try, TrySpec, WhatsNewInfo } from './types';
 import { TRIES as B1 } from './tries/0.80.0-beta.1';
 import { TRIES as B2 } from './tries/0.80.0-beta.2';
 import { TRIES as B3 } from './tries/0.80.0-beta.3';
@@ -15,6 +16,7 @@ import { TRIES as B9 } from './tries/0.80.0-beta.9';
 import { TRIES as B10 } from './tries/0.80.0-beta.10';
 import { TRIES as B11 } from './tries/0.80.0-beta.11';
 import { TRIES as B12 } from './tries/0.80.0-beta.12';
+import { TRIES as B13 } from './tries/0.80.0-beta.13';
 
 /** '0.80.0-beta.9' -> true. */
 export const isBeta = (version: string): boolean => version.includes('-');
@@ -23,7 +25,7 @@ export const isBeta = (version: string): boolean => version.includes('-');
 export const baseVersion = (version: string): string => version.split('-')[0];
 
 /** Every try written so far, all versions. */
-export const ALL_TRIES: Try[] = [...B1, ...B2, ...B3, ...B4, ...B5, ...B6, ...B7, ...B8, ...B9, ...B10, ...B11, ...B12];
+export const ALL_TRIES: Try[] = [...B1, ...B2, ...B3, ...B4, ...B5, ...B6, ...B7, ...B8, ...B9, ...B10, ...B11, ...B12, ...B13];
 
 /** Order within one base version: betas by number, the full release last. */
 const rank = (version: string): number => (isBeta(version) ? Number(/(\d+)$/.exec(version)?.[1] ?? 0) : Number.POSITIVE_INFINITY);
@@ -48,8 +50,6 @@ export function whatsNewTitle(version: string): string {
 
 const STEP_X = 300;
 const STEP_Y = 300;
-const GAP = 140;
-const COLUMNS = 2;
 
 /** Lay a try's nodes left to right by depth (same idea as templates.ts build()). Returns nodes at [0,0] origin and the size used. */
 function layTry(t: Try, prefix: string, frame: string, edges: Edge[]): { nodes: NodeInstance[]; w: number; h: number } {
@@ -85,45 +85,63 @@ function layTry(t: Try, prefix: string, frame: string, edges: Edge[]): { nodes: 
   return { nodes, w, h };
 }
 
-/** The project: one frame per try (labelled with its number and title), laid out in a grid, plus `whatsNew` for the Tries panel. */
-export function buildWhatsNewProject(version: string): GraphDoc {
+/** Local id of the Output added to a try that has a picture result but no Output of its own. */
+export const TRY_OUTPUT_ID = 'output';
+
+/** The node whose picture a try is about: its focus, else the last picture-making node that nothing else uses. */
+function pictureNodeOf(t: Try, registry: Registry): string | undefined {
+  const makesImage = (s: TrySpec) => !!registry.get(s.type)?.outputs.image;
+  const focus = t.nodes.find((n) => n.id === t.focus);
+  if (focus && makesImage(focus)) return focus.id;
+  const used = new Set(t.wires.map((w) => w.split('>')[0].split('.')[0]));
+  const open = t.nodes.filter((n) => makesImage(n) && !used.has(n.id));
+  return (open[open.length - 1] ?? t.nodes.filter(makesImage).pop())?.id;
+}
+
+/**
+ * What the viewer should show for a try, and its nodes and wires with one Output added.
+ * The Output (the same "Output" node as in every project, set to "Include in export: off" so opening the project exports nothing)
+ * is wired from the try's picture, so the owner always looks at an Output, like in a real project. A try that already has its own
+ * Output keeps it and is viewed there. A try with no picture (a sound or app-wide change) gets no Output and views its focus node.
+ */
+export function tryWithOutput(t: Try, registry: Registry): { nodes: TrySpec[]; wires: string[]; view: string | undefined } {
+  const own = t.nodes.find((n) => registry.get(n.type)?.category === 'output' && registry.get(n.type)?.inputs.image);
+  if (own) return { nodes: t.nodes, wires: t.wires, view: own.id };
+  const pic = pictureNodeOf(t, registry);
+  if (!pic) return { nodes: t.nodes, wires: t.wires, view: t.focus };
+  return { nodes: [...t.nodes, { id: TRY_OUTPUT_ID, type: 'image-out', params: { enabled: false } }], wires: [...t.wires, `${pic}>${TRY_OUTPUT_ID}`], view: TRY_OUTPUT_ID };
+}
+
+const COLORS = ['#6aa9ff', '#ff9a6a', '#7fd68a', '#d78aff'];
+
+/**
+ * The project for ONE try: only that try's nodes and wires (in its frame) plus an Output, and `whatsNew` listing every try for the
+ * Tries panel. Going to another try replaces the graph with that try's own project (see ui/whats-new/switchTry), so the graph is
+ * never heavy and nothing from another try runs or changes the one being looked at.
+ */
+export function buildTryProject(version: string, tryId: string, registry: Registry): GraphDoc {
   const tries = triesFor(version);
+  const idx = Math.max(0, tries.findIndex((t) => t.id === tryId));
+  const t = tries[idx];
+  const prefix = `t${idx + 1}_`;
+  const frame = `f${idx + 1}`;
   const edges: Edge[] = [];
-  const frames: FrameBox[] = [];
-  const laid = tries.map((t, i) => {
-    const prefix = `t${i + 1}_`;
-    const frame = `f${i + 1}`;
-    frames.push({ id: frame, label: t.title, color: ['#6aa9ff', '#ff9a6a', '#7fd68a', '#d78aff'][i % 4] });
-    return layTry(t, prefix, frame, edges);
-  });
-  // Grid: each column as wide as its widest frame, each row as tall as its tallest.
-  const colW: number[] = [];
-  const rowH: number[] = [];
-  laid.forEach((l, i) => {
-    const c = i % COLUMNS;
-    const r = Math.floor(i / COLUMNS);
-    colW[c] = Math.max(colW[c] ?? 0, l.w + GAP);
-    rowH[r] = Math.max(rowH[r] ?? 0, l.h + GAP);
-  });
-  const nodes: NodeInstance[] = laid.flatMap((l, i) => {
-    const c = i % COLUMNS;
-    const r = Math.floor(i / COLUMNS);
-    const ox = colW.slice(0, c).reduce((a, b) => a + b, 0);
-    const oy = rowH.slice(0, r).reduce((a, b) => a + b, 0);
-    return l.nodes.map((n) => ({ ...n, x: n.x + ox, y: n.y + oy }));
-  });
+  const out = t ? tryWithOutput(t, registry) : null;
+  const nodes = t && out ? layTry({ ...t, nodes: out.nodes, wires: out.wires }, prefix, frame, edges).nodes : [];
+  const views = tries.map((x) => tryWithOutput(x, registry).view);
   const whatsNew: WhatsNewInfo = {
     version,
     mode: isBeta(version) ? 'beta' : 'release',
-    tries: tries.map((t, i) => ({
-      id: t.id,
-      version: t.version,
-      title: t.title,
-      steps: t.steps,
-      expect: t.expect,
-      ...(t.where ? { where: t.where } : {}),
+    ...(t ? { single: t.id } : {}),
+    tries: tries.map((x, i) => ({
+      id: x.id,
+      version: x.version,
+      title: x.title,
+      steps: x.steps,
+      expect: x.expect,
+      ...(x.where ? { where: x.where } : {}),
       frame: `f${i + 1}`,
-      ...(t.focus ? { focus: `t${i + 1}_${t.focus}` } : {}),
+      ...(views[i] ? { focus: `t${i + 1}_${views[i]}` } : {}),
     })),
   };
   return {
@@ -133,7 +151,12 @@ export function buildWhatsNewProject(version: string): GraphDoc {
     project: { ...DEFAULT_PROJECT, width: 1280, height: 720, fps: 24, duration: 4, loop: true },
     nodes,
     edges,
-    frames,
+    frames: t ? [{ id: frame, label: t.title, color: COLORS[idx % COLORS.length] }] : [],
     whatsNew,
   };
+}
+
+/** The project to open: the try `firstId` (default: the first one). */
+export function buildWhatsNewProject(version: string, registry: Registry, firstId?: string): GraphDoc {
+  return buildTryProject(version, firstId ?? triesFor(version)[0]?.id ?? '', registry);
 }

@@ -1,12 +1,12 @@
 # Testing a beta
 
-Every beta comes with one test project where everything new sits on the node graph, ready to try, with short steps.
+Every beta comes with one test project. The node graph holds one try at a time, ready to try, with short steps.
 
 ## How to test a beta
 
 1. Open the beta: the desktop app with Get beta updates on, or any browser or phone at https://gustafmos.github.io/rsmps/beta/ (it keeps its own projects, separate from the normal web app).
 2. On the start screen open **Test this beta**.
-3. Follow each try in order. Each one sits in its own frame on the graph and lists a few steps and what you should see.
+3. Follow each try in order. The graph shows only the try you are on, in a frame, with an Output at the end that the viewer shows. Press **Next** (or pick another try in the list, or press **Show me**) and the graph changes to that try. Changes you make inside a try are not kept when you move on.
 4. Mark it **Works** or **Broken**. Some tries say they are for the desktop app, Chrome or a phone: skip the ones that do not fit your device.
 5. Press **Send results**. A GitHub page opens with your results filled in. Nothing is sent until you press Submit there.
 
@@ -18,7 +18,7 @@ Every version in `package.json`, beta or full, needs `src/io/whats-new/tries/<ve
 
 Rules for each try:
 
-- Opening the project runs nothing: only the try being looked at runs, so a big project does not freeze when opened. Live sources (Microphone, Webcam, Screen Capture, Phone Camera, URL / Stream, ...) get `off: true` (they start bypassed; the first step says to switch them on with Bypass on the node header or B), and Audio / Image Outputs get `params: { enabled: false }` (not part of Export everything). Never put work in a try that runs on its own. `whats-new.test.ts` checks it with the app's own `enabledOutputs`, `micNodesOf` and the sound plan.
+- Opening the project runs nothing: the graph holds only the try being looked at (`buildTryProject` builds each try alone and adds one Output wired from its picture, with `enabled: false`, unless the try has its own Output), so a big project does not freeze when opened. Live sources (Microphone, Webcam, Screen Capture, Phone Camera, URL / Stream, ...) get `off: true` (they start bypassed; the first step says to switch them on with Bypass on the node header or B), and Audio / Image Outputs get `params: { enabled: false }` (not part of Export everything). Never put work in a try that runs on its own. `whats-new.test.ts` checks it with the app's own `enabledOutputs`, `micNodesOf` and the sound plan.
 - Plain words, no jargon. Name buttons and settings exactly as the app shows them.
 - Ready to try the moment the project opens: wire whatever is needed, use generator nodes (Noise, Gradient, Shape, Pattern) instead of user media, and where a clip is needed use a Media In and say so in the steps.
 - 1 to 5 steps, one action each, and a short "You should see".
@@ -26,4 +26,4 @@ Rules for each try:
 - Skip pure internal fixes nobody can see. Group small related changes into one try.
 - A title of at most 40 characters, no trademarked product names.
 
-`npx vitest run src/io/whats-new` checks the ids, the node and socket names, and that the frames do not overlap.
+`npx vitest run src/io/whats-new` checks the ids, the node and socket names, and that each try built alone holds only its own nodes plus one Output.
