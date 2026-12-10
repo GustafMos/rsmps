@@ -168,6 +168,8 @@ export const ROWS: Row[] = [
   { id: 'kaleidoscope', note: 'mirror scroll 0.37 / 1.3 alone', params: { mode: 'mirror', scroll: [0.37, 1.3] }, input: 'img', exact: true },
   { id: 'kaleidoscope', note: 'tunnel fall 3 with twist 0.37', params: { mode: 'logpolar', segments: 5, twist: 0.37, fall: 3 }, input: 'img', exact: true },
   { id: 'kaleidoscope', note: 'tunnel fall 2 with twist 1.5 and spin 1', params: { mode: 'logpolar', segments: 4, twist: 1.25, fall: 2, spin: 1 }, input: 'img', exact: true },
+  { id: 'fragment-grid', note: 'speed 3 with random motion and turned tiles', params: { speed: 3, random: 0.6, rotation: 20, edges: 'triangles' }, input: 'img', exact: true },
+  { id: 'fragment-grid', note: 'speed 1 alone (gentle sway)', params: { speed: 1 }, input: 'img', exact: true },
   { id: 'parallax', note: 'sway-h cycles 3', params: { motion: 'sway-h', amount: 8, cycles: 3 }, input: 'two', exact: true },
   { id: 'parallax', note: 'circle cycles 3', params: { motion: 'circle', amount: 8, cycles: 3 }, input: 'two', exact: true },
   { id: 'parallax', note: 'figure-eight cycles 5', params: { motion: 'figure-eight', amount: 8, cycles: 5 }, input: 'two', exact: true },
