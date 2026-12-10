@@ -185,6 +185,12 @@ export interface ModelPart {
   matrix: number[];
   /** Optional Material wire the part was drawn with (null = the file's own materials). */
   material?: MaterialValue | null;
+  /**
+   * Optional turn-proof size for the built-in camera of the 3D Scene: a sphere (scene units) around the point the part turns about,
+   * big enough for every turn. The scene frames its camera on this instead of the part's box, so turning one object does not zoom or
+   * shift the view (and the other objects do not seem to move). Only valid while `matrix` is the very array it was made for.
+   */
+  frame?: { center: [number, number, number]; radius: number; matrix: number[] };
   /** How the part was shaded by its source node; renderers may honour it. */
   shading?: 'smooth' | 'flat' | 'unlit';
   /** Optional colour multiply (straight sRGB rgba) and mode, matching the source node's Color param. */

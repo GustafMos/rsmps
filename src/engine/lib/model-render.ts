@@ -1208,6 +1208,25 @@ export interface PartsDrawParams extends GroundP {
 }
 
 /** World-space box of a part: its mesh bounds through its matrix (column-major). */
+/** Centre and radius of the joint bounding sphere the built-in camera of the 3D Scene frames. A part with a valid `frame` counts with its turn-proof sphere. */
+export function framingSphere(all: readonly ModelPart[]): { centerW: number[]; radiusW: number } {
+  const lo = [Infinity, Infinity, Infinity];
+  const hi = [-Infinity, -Infinity, -Infinity];
+  for (const q of all) {
+    const f = q.frame && q.frame.matrix === q.matrix ? q.frame : null;
+    const b = f
+      ? { min: f.center.map((v) => v - f.radius), max: f.center.map((v) => v + f.radius) }
+      : q.liquid ? partBox({ ...q, mesh: { ...q.mesh, bounds: q.liquid.box } }) : partBox(q);
+    for (let r = 0; r < 3; r++) {
+      lo[r] = Math.min(lo[r], b.min[r]);
+      hi[r] = Math.max(hi[r], b.max[r]);
+    }
+  }
+  const centerW = [0, 1, 2].map((r) => (lo[r] + hi[r]) / 2);
+  const radiusW = 0.5 * Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) || 1;
+  return { centerW, radiusW };
+}
+
 function partBox(part: ModelPart): { min: number[]; max: number[] } {
   const m = part.matrix;
   const { min, max } = part.mesh.bounds;
@@ -1377,8 +1396,8 @@ export async function renderModelPartsFull(
       hi[r] = Math.max(hi[r], b.max[r]);
     }
   }
-  const centerW = [0, 1, 2].map((r) => (lo[r] + hi[r]) / 2);
-  const radiusW = 0.5 * Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) || 1;
+  // the camera and light frame the turn-proof spheres (so turning one object does not move the view); lo / hi stay the true box (shadow floor)
+  const { centerW, radiusW } = framingSphere([...parts, ...liquids]);
 
   let cam = camera;
   if (!cam) {
