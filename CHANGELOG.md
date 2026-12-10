@@ -2,6 +2,20 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.80.0] - 2026-12-10
+
+The full 0.8 release, "Stable base". It brings everything from betas 1 to 15 below to everyone: beta updates, real menus with "What's this?" help, keys from any setting, drag handles in the viewer, pictures in colors (Gradient, Color Cycle, Picture fit), the web beta, the Test this beta project, Import files and View menus, fire in your own colors, Image to 3D in 3D Scenes, right-angle wires, phone fixes and many speed fixes. Opening the app after updating shows "What's new in 0.8".
+
+### Fixed
+- **Turning one object in a 3D Scene** (for example Image to 3D's Rotate Y) no longer makes the view jump or the other objects seem to move.
+- **Feedback with Live trail** keeps its trail across the loop point and with Keep going.
+- **Test this beta** tries no longer pile their nodes on top of each other.
+
+### Changed
+- **Clearer headings:** Smoke & Fire 3D's "Where" is now "Source"; on Explosion 3D it is "Position".
+- **Fluid 2D is lighter:** it starts at Phone-friendly and does less work per frame.
+- **Animal Pose** skips pictures that did not change, and says plainly when the browser runs it without the graphics card.
+
 ## [0.80.0-beta.15] - 2026-12-10
 
 ### Fixed
