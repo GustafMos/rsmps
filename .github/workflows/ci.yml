@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
 
+# Read-only token: pull requests (including ones from forks) can never write to the repository from CI.
+permissions:
+  contents: read
+
 # A newer push to the same pull request cancels the run that is still going; runs on main always finish.
 concurrency:
   group: ci-${{ github.ref }}

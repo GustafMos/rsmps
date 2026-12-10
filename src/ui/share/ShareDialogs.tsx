@@ -4,7 +4,7 @@ import { Dialog } from '../dialogs/Dialog';
 import { SHARE_FILE_EXT, SHARE_LIMITS, ShareError, encodeShareLink, parseShareText, shareFileText, shareSummary, withoutShareHash } from '../../io/share';
 import { isGameTab } from '../store/editor';
 import { useApp } from '../store/context';
-import { featureStore, openFeature, setIncoming } from '../store/features';
+import { featureStore, openFeature, setIncoming, setRemoteHold } from '../store/features';
 import { useSelector } from '../store/createStore';
 import './share.css';
 
@@ -193,6 +193,39 @@ export function IncomingShareDialog() {
           {report.placeholders.length > 0 && <li>Has {report.placeholders.length} empty media slot{report.placeholders.length === 1 ? '' : 's'}: drop your own pictures or clips there.</li>}
           {report.dropped.map((d) => <li key={d}>Removed: {d}</li>)}
         </ul>
+      </div>
+    </Dialog>
+  );
+}
+
+/** After opening somebody else's file: its internet-loading nodes are switched off; the user decides. Closing the box keeps them off. */
+export function RemoteHoldDialog() {
+  const { ed } = useApp();
+  const hold = useSelector(featureStore, (s) => s.remoteHold);
+  if (!hold) return null;
+  const done = () => setRemoteHold(null);
+  const turnOn = () => {
+    done();
+    if (ed.state.activeProject === hold.projectId) ed.releaseRemote(hold.held);
+  };
+  return (
+    <Dialog
+      title="This project loads things from the internet"
+      onClose={done}
+      width={460}
+      footer={
+        <>
+          <button className="rs-btn" onClick={done}>Keep them off</button>
+          <button className="rs-btn rs-btn--primary" onClick={turnOn}>Turn them on</button>
+        </>
+      }
+    >
+      <div className="rs-share">
+        <p>These parts would load from the internet. They are switched off for now:</p>
+        <ul className="rs-share__facts">
+          {hold.held.map((h) => <li key={[...h.path, h.id].join('/')}><strong>{h.host}</strong> ({h.label})</li>)}
+        </ul>
+        <p>Only turn them on if you trust whoever sent you the file. You can undo it.</p>
       </div>
     </Dialog>
   );

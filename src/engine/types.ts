@@ -814,6 +814,8 @@ export interface StringParam extends ParamBase {
   /** For kind 'code': ready-made snippets offered in the editor's Examples menu. */
   examples?: readonly { label: string; code: string }[];
   multiline?: boolean;
+  /** This text holds a web address the app will load from the internet. A shared look has it blanked, and a project file that has it opens with the node switched off until the user agrees. */
+  remote?: true;
 }
 export interface Vec2Param extends ParamBase {
   type: 'vec2';

@@ -26,7 +26,7 @@ export default defineNode({
   inputs: {},
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {
-    url: { type: 'string', default: '', label: 'URL', hint: 'http(s)://…  A picture, MJPEG, a live .m3u8 stream or a video file. The server must allow other sites (CORS). Twitch / YouTube pages do not work: use Screen Capture.' },
+    url: { type: 'string', remote: true, default: '', label: 'URL', hint: 'http(s)://…  A picture, MJPEG, a live .m3u8 stream or a video file. The server must allow other sites (CORS). Twitch / YouTube pages do not work: use Screen Capture.' },
     kind: {
       type: 'enum',
       default: 'auto',

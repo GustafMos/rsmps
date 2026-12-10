@@ -98,6 +98,8 @@ import { inSdfScene, isSdfSceneNode, newSdfScene, sdfPlacementProblem, SDF_SCENE
 import { processParamsPatch } from '../../engine/process';
 import type { AnyNodeDef } from '../../engine/types';
 import { withoutRoom } from './crowdRooms';
+import { holdRemoteNodes, releaseHeld, type HeldNode } from '../../io/remote-hold';
+import { setRemoteHold } from './features';
 import { buildWebGameZip } from '../../io/web-game';
 import { download } from '../palette/formats';
 import { applyNewProjectDefaults, appSettingsStore } from '../settings/prefs';
@@ -2889,11 +2891,20 @@ export class Editor {
   /** File → Open: the file becomes a NEW tab. */
   async openFileTab(): Promise<void> {
     try {
-      const g = await this.io.projects.openFromFile();
-      if (g) await this.newProjectTab(g);
+      const opened = await this.io.projects.openFromFile();
+      if (!opened) return;
+      // somebody else's file: nodes that would load from the internet start switched off until the user says yes
+      const { graph: g, held } = holdRemoteNodes(opened, this.registry);
+      await this.newProjectTab(g);
+      if (held.length) setRemoteHold({ held, projectId: this.state.activeProject });
     } catch (err) {
       this.toast(`Could not open: ${err instanceof Error ? err.message : String(err)}`, 'error');
     }
+  }
+
+  /** "Turn them on" after opening a file: switches exactly the held nodes back on, one undo step. */
+  releaseRemote(held: readonly HeldNode[]): void {
+    this.commit(releaseHeld(this.state.graph, held));
   }
 
   /* -------------------------------- export --------------------------------- */

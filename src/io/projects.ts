@@ -5,7 +5,8 @@
  */
 import type { Registry } from '../engine/define';
 import { validateGraph } from '../engine/graph';
-import { DEFAULT_PROJECT, type GraphDoc } from '../engine/types';
+import { DEFAULT_PROJECT, type GraphDoc, type ProjectSettings } from '../engine/types';
+import { SHARE_LIMITS, ShareError, clampProject, safeClone } from './share';
 import type { ProjectStore } from './api';
 import type { ScanSession } from './api';
 import { ProjectSession, type OpenProject } from './session';
@@ -17,6 +18,11 @@ import { parseMidiMap } from '../engine/lib/midi-map';
 import { parseFaders } from '../engine/lib/viewer-faders';
 
 const AUTOSAVE_DELAY_MS = 400;
+/** A project file bigger than this is refused before it is read (a phone would run out of memory). */
+export const OPEN_FILE_MAX_BYTES = 50 * 1024 * 1024;
+/** Generous safety limits for a project file: it holds the user's own media lists and results, so only absurd sizes are refused. */
+const OPEN_LIMITS = { maxDepth: 200, maxKeys: 5_000_000, maxString: 20_000_000, maxArray: 2_000_000 };
+
 const FILE_TYPES = [{ description: 'RSMPS project', accept: { 'application/json': ['.rsmps.json', '.json'] } }];
 
 interface StoredPreset {
@@ -29,6 +35,26 @@ interface StoredPreset {
 
 const builtinModules = import.meta.glob('./presets/*.json', { eager: true, import: 'default' }) as Record<string, unknown>;
 
+/**
+ * Text of a project file -> graph. Safety only (the file is the user's own, so media, results and devices stay): size cap, own keys
+ * only (`__proto__` / `constructor` / `prototype` dropped), non-finite numbers, depth and size budgets, then `parseGraph`.
+ */
+export function parseProjectText(text: string, fileName = 'This file'): GraphDoc {
+  if (text.length > OPEN_FILE_MAX_BYTES) throw new Error(`"${fileName}" is too large to open.`);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error(`"${fileName}" is not valid JSON.`);
+  }
+  try {
+    return parseGraph(safeClone(parsed, { keys: 0, notes: [], limits: OPEN_LIMITS }));
+  } catch (err) {
+    if (err instanceof ShareError) throw new Error(`"${fileName}" is too large or too tangled to open safely.`);
+    throw err;
+  }
+}
+
 /** Normalise and sanity-check a parsed document. Throws a readable error when it is not an RSMPS v2 graph. */
 export function parseGraph(raw: unknown): GraphDoc {
   if (!raw || typeof raw !== 'object') throw new Error('This file is not an RSMPS project.');
@@ -36,11 +62,15 @@ export function parseGraph(raw: unknown): GraphDoc {
   if (doc.schema !== 'rsmps/graph') throw new Error('This file is not an RSMPS project (missing "rsmps/graph" schema).');
   if (doc.version !== 2) throw new Error(`Unsupported project version ${String(doc.version)}; this app reads version 2.`);
   if (!Array.isArray(doc.nodes) || !Array.isArray(doc.edges)) throw new Error('The project file is damaged (nodes or wires missing).');
+  if (doc.nodes.length > SHARE_LIMITS.maxNodes) throw new Error(`This project has too many nodes (${doc.nodes.length}; the limit is ${SHARE_LIMITS.maxNodes}).`);
+  if (doc.edges.length > SHARE_LIMITS.maxEdges) throw new Error('This project has too many wires.');
+  const rawProject: Partial<ProjectSettings> = doc.project && typeof doc.project === 'object' ? doc.project : {};
   return {
     schema: 'rsmps/graph',
     version: 2,
     name: typeof doc.name === 'string' ? doc.name : 'Untitled',
-    project: { ...DEFAULT_PROJECT, ...(doc.project ?? {}) },
+    // numbers are kept to a sane range (a file cannot ask for a 1e9-pixel picture or NaN frames); other settings stay as saved
+    project: { ...DEFAULT_PROJECT, ...rawProject, ...clampProject(rawProject), workMode: rawProject.workMode === 'live' || rawProject.workMode === 'render' ? rawProject.workMode : undefined },
     nodes: doc.nodes,
     edges: doc.edges,
     frames: Array.isArray(doc.frames) ? doc.frames : [],
@@ -259,13 +289,8 @@ export class ProjectStoreImpl implements ProjectStore {
       }
     } else file = await pickWithInput();
     if (!file) return null;
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(await file.text());
-    } catch {
-      throw new Error(`"${file.name}" is not valid JSON.`);
-    }
-    const graph = parseGraph(parsed);
+    if (file.size > OPEN_FILE_MAX_BYTES) throw new Error(`"${file.name}" is too large to open (${Math.round(file.size / 1024 / 1024)} MB).`);
+    const graph = parseProjectText(await file.text(), file.name);
     this.lastOpenProblems = validateGraph(graph, this.registry);
     if (this.lastOpenProblems.length) {
       // Unknown node types stay in the graph (a plugin may be missing); the player reports them per node.
