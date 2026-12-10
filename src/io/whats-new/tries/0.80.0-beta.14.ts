@@ -42,7 +42,7 @@ export const TRIES: Try[] = [
       'Look at Simulation under Quality, then press play on the timeline.',
     ],
     expect: 'Simulation now says Use cache without you touching it, and the fire plays smoothly from the stored calculation.',
-    nodes: [{ id: 'fire', type: 'smoke-fire-3d', label: 'Smoke & Fire 3D', params: { quality: 'high' } }],
+    nodes: [{ id: 'fire', type: 'smoke-fire-3d', label: 'Smoke & Fire 3D' }],
     wires: [],
     focus: 'fire',
   },
