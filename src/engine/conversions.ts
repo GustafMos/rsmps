@@ -6,6 +6,8 @@
  * KERNEL file. Pure data + pure helpers: no GPU here. The code that actually converts values lives in `convert-run.ts`.
  */
 import type { SocketType } from './types';
+import type { Gpu } from './gpu/gpu';
+import { POINTS_CONVERSIONS } from './lib/points-rules';
 
 /** One way of turning a `from` value into a `to` value. */
 export interface ConversionWay {
@@ -27,7 +29,17 @@ export interface Conversion {
 }
 
 /** The table. Same-kind wires are not listed (they never convert). Filled in by the rulebook work; keep it sorted by `from`. */
-export const CONVERSIONS: Conversion[] = [];
+export const CONVERSIONS: Conversion[] = [
+  ...POINTS_CONVERSIONS,
+];
+
+/** What a runtime converter gets besides the value: the GPU, and a key that names the upstream result (for caching inside the evaluator). */
+export interface ConvertEnv {
+  gpu: Gpu;
+  key: string;
+}
+/** Turns one value into another for one way id. Lives in convert-run.ts (or lib/points-convert.ts for points ways). */
+export type ConvertRunner = (value: unknown, env: ConvertEnv) => unknown | Promise<unknown>;
 
 /** The conversion for a pair, or null when the kinds are the same or cannot be joined. */
 export function conversionFor(from: SocketType, to: SocketType): Conversion | null {

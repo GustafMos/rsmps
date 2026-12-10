@@ -1001,6 +1001,7 @@ export const CATEGORIES = {
   elements: { title: 'Fire, Smoke & Water', color: '#ff7849' },
   game: { title: 'Game', color: '#c8ff00' },
   environment: { title: 'Environment', color: '#5fae57' },
+  points: { title: 'Points', color: '#f5f0a0' },
 } as const;
 export type Category = keyof typeof CATEGORIES;
 
