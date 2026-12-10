@@ -13,17 +13,60 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [0.80.0] - 2026-12-10
 
-The full 0.8 release, "Stable base". It brings everything from betas 1 to 15 below to everyone: beta updates, real menus with "What's this?" help, keys from any setting, drag handles in the viewer, pictures in colors (Gradient, Color Cycle, Picture fit), the web beta, the Test this beta project, Import files and View menus, fire in your own colors, Image to 3D in 3D Scenes, right-angle wires, phone fixes and many speed fixes. Opening the app after updating shows "What's new in 0.8".
+RSMPS 0.8, "Stable base". This release fixes a lot of bugs and makes everyday work smoother. It also adds a few new things. When you open the app after updating, the **What's new in 0.8** project shows each change on the node graph, ready to try.
 
-### Fixed
-- **Turning one object in a 3D Scene** (for example Image to 3D's Rotate Y) no longer makes the view jump or the other objects seem to move.
-- **Feedback with Live trail** keeps its trail across the loop point and with Keep going.
-- **Test this beta** tries no longer pile their nodes on top of each other.
+### Highlights
+- **Right-click anything** (long-press on a phone) for a real menu. **What's this?** in every menu opens that node's page in the new Node handbook.
+- **Animate any setting with one tap.** Tap the diamond (Key) beside a setting to set a key. Move the play head, change the value and tap again.
+- **Move, turn and size in the viewer.** Drag the box of a Transform, Shape or Text with the mouse or a finger.
+- **Pictures in colors.** Wire a picture into a color row of Gradient or Color Cycle to blend or flip between pictures. **Picture fit** chooses Stretch, Fill or Fit inside.
+- **Cleaner nodes.** Nodes open with only their basic wire dots, and **Show all inputs** shows the rest. While you drag a wire, the inputs that can take it light up.
+- **Fire in your own colors** for Smoke & Fire 3D, Explosion 3D and Fluid 2D.
+- **Image to 3D in 3D Scenes.** Stand a picture-made object next to other 3D objects in one scene.
+- **Microphone and sound work on phones**, with a Mic / Sound button in the bottom bar.
 
-### Changed
-- **Clearer headings:** Smoke & Fire 3D's "Where" is now "Source"; on Explosion 3D it is "Position".
-- **Fluid 2D is lighter:** it starts at Phone-friendly and does less work per frame.
-- **Animal Pose** skips pictures that did not change, and says plainly when the browser runs it without the graphics card.
+### New
+- **Fragment Grid** cuts a picture or a word into a grid of shifted tiles, like fragmented lettering on a poster.
+- **Feedback: Live trail** smears what you change into the trail while it plays, like a video mixer.
+- **Pull a wire out of a setting** onto empty graph, and a wired Color, Number or Vector node appears.
+- **Color** has a **Size from** input. Adding a picture maker (Color, Noise, Gradient…) while a picture node is selected stacks it on top of that picture.
+- **Import files** is in the File menu (Ctrl+I). A new **View** menu lists the panels and can reopen or pop them out.
+- **Straight wires** (Settings > Appearance) now turn at right angles, like a circuit board.
+
+### Workflow
+- **Color acts as a layer.** Drop a Color onto a picture and you get Stack Layers.
+- Color settings in many nodes read a wired picture pixel by pixel and respect opacity. A gradient to clear works as a mask.
+- **3D Object** shows Position and Rotation as one X, Y, Z row each.
+- **A quieter interface.** Hints show on hover (on a phone, tap the small i). The selection bar is now a small tab on the selected node. A closed panel leaves a button to bring it back.
+- **Cache simulation** on fire and explosions now plays straight from the cache.
+- Every node has a shorter, plainer **How to use** guide.
+
+### Phone
+- Tap a collapsed node's title to open it.
+- The video editor fits the screen, and trimming and moving clips with a finger works.
+- Walk Controls work by touch.
+- Try new features early in the browser at https://gustafmos.github.io/rsmps/beta/ . It keeps its own projects.
+
+### Speed
+- Big graphs edit faster, because adding a node or wire no longer redraws unrelated nodes.
+- Fluid 2D starts at Phone-friendly and does less work per frame. Animal Pose is faster and skips pictures that didn't change.
+- Fire stays smooth and saved frames fill in, even when sound nodes sit elsewhere in the project.
+- Playback recovers after a frame rate change (for example 120 fps back to 25).
+
+### Fixes
+- Microphone and all sound failed in projects with a color setting in the sound part, such as an Oscilloscope.
+- In Stack Layers, a Color through a Transform now covers a portrait picture fully, not a 16:9 band.
+- The move, size and turn handles work on settings that have keys.
+- Turning one object in a 3D Scene no longer makes the view jump.
+- Screen recordings have sound again, and Screen Capture says when it has none.
+- The viewer no longer freezes after a graphics error.
+- Object 3D with a Displace map picture draws again.
+- Clearer headings on the fire nodes: Source on Smoke & Fire 3D, Position on Explosion 3D.
+
+### For testers
+- Desktop: **Settings > General > Get beta updates** brings new betas early. The **Test this beta** project and its Send results button make reporting easy. Join the Discord: https://discord.gg/C7T4VwdD88
+
+Every change in detail, beta by beta: [CHANGELOG](https://github.com/GustafMos/rsmps/blob/main/CHANGELOG.md#0800---2026-12-10)
 
 ## [0.80.0-beta.15] - 2026-12-10
 
