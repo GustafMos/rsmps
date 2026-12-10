@@ -94,6 +94,23 @@ export function connect(graph: GraphDoc, registry: Registry, from: Edge['from'],
   return { ...graph, edges: [...edges, { id: uid('e'), from, to }] };
 }
 
+/**
+ * Choose which conversion a wire uses (a way id from the wiring rulebook, conversions.ts), or `undefined` for the pair's default.
+ * Returns a new document; an unknown edge leaves it unchanged. The id is not checked against the pair here: the kernel falls back to
+ * the default way when the pair does not offer it.
+ */
+export function setWireConversion(graph: GraphDoc, edgeId: string, wayId: string | undefined): GraphDoc {
+  if (!graph.edges.some((e) => e.id === edgeId)) return graph;
+  return {
+    ...graph,
+    edges: graph.edges.map((e) => {
+      if (e.id !== edgeId) return e;
+      const { convert: _old, ...rest } = e;
+      return wayId ? { ...rest, convert: wayId } : rest;
+    }),
+  };
+}
+
 export function disconnect(graph: GraphDoc, edgeId: string): GraphDoc {
   return { ...graph, edges: graph.edges.filter((e) => e.id !== edgeId) };
 }

@@ -182,6 +182,7 @@ export const SOCKET_WORDS: Record<SocketType, string> = {
   sky: 'a sky and its light',
   animal: 'animal poses found in the picture (where the head, legs and tail are), for a 3D Animal to copy',
   letters: 'effects for the letters of a Text node (typing in, moving letters, letter colors), chained one after another',
+  points: 'a list of points in 3D, each carrying named values (color, size and any value you name); 3D models, paths, landscapes and pictures can all become points',
 };
 
 const stem = (w: string): string => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w);

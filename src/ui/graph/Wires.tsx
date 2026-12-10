@@ -7,8 +7,10 @@ import { layoutFor, type NodeLayout } from '../lib/layout';
 import { wireTypes } from '../lib/wireTypes';
 import { defOf } from '../../engine/group';
 import type { Rect } from './wireRoute';
+import { chipFor, midpointOf } from './wireChipModel';
+import { WireChip } from './WireChip';
 
-const KNOWN = new Set(['image', 'mask', 'palette', 'number', 'vector', 'motion', 'color', 'audio', 'midi', 'regions', 'camera', 'material', 'sdf', 'water', 'body', 'face', 'model', 'terrain', 'track', 'blocks', 'crowd', 'ragdoll', 'path', 'sky', 'animal', 'letters']);
+const KNOWN = new Set(['image', 'mask', 'palette', 'number', 'vector', 'motion', 'color', 'audio', 'midi', 'regions', 'camera', 'material', 'sdf', 'water', 'body', 'face', 'model', 'terrain', 'track', 'blocks', 'crowd', 'ragdoll', 'path', 'sky', 'animal', 'letters', 'points']);
 const sockVar = (t: string) => `var(--sock-${KNOWN.has(t) ? t : 'unknown'})`;
 const mixStyle = (id: string) => ({ ['--wire-mix' as string]: `url(#${id})` });
 
@@ -45,7 +47,8 @@ export const Wires = memo(function Wires() {
       const type = t.out;
       const mix = t.mixed ? { from: ep.from, to: ep.to, inType: t.in, id: `rs-wg-${e.id.replace(/[^A-Za-z0-9_-]/g, '_')}` } : null;
       const r = router.route(e.id, ep.from, ep.to, e.from.node, e.to.node);
-      return [{ e, d: r.d, over: r.kind === 'fallback', type, mix }];
+      const info = chipFor(t.out, t.in, e.convert);
+      return [{ e, d: r.d, over: r.kind === 'fallback', type, mix, chip: info ? { info, at: midpointOf(r.pts) } : null }];
     });
   }, [nodes, edges, io, viewVersion, graphCtl]);
 
@@ -109,6 +112,7 @@ export const Wires = memo(function Wires() {
           />
         ))}
       </svg>
+      {items.map((i) => (i.chip ? <WireChip key={i.e.id} edgeId={i.e.id} info={i.chip.info} at={i.chip.at} /> : null))}
     </>
   );
 });

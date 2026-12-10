@@ -71,6 +71,13 @@ describe('shared look blanks web addresses', () => {
 
 describe('opening a project file', () => {
   const base = { schema: 'rsmps/graph', version: 2, name: 'x', nodes: [], edges: [] };
+  it('keeps a plain wire conversion id and drops anything else', () => {
+    const e = (id: string, convert: unknown) => ({ id, from: { node: 'a', port: 'o' }, to: { node: 'b', port: 'i' }, convert });
+    const g = parseProjectText(JSON.stringify({ ...base, edges: [e('1', 'average-color'), e('2', 'Bad Id!'), e('3', 5)] }));
+    expect(g.edges[0].convert).toBe('average-color');
+    expect('convert' in g.edges[1]).toBe(false);
+    expect('convert' in g.edges[2]).toBe(false);
+  });
   it('clamps the project settings', () => {
     const g = parseProjectText(JSON.stringify({ ...base, project: { width: 1e9, height: -5, fps: 1e9, duration: 1e12 } }));
     expect(g.project.width).toBe(16384);

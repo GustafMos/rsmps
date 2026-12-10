@@ -46,7 +46,7 @@ import type { AssetInfo, Edge, FrameBox, GraphDoc, InputSchema, NodeInstance, Ou
 import type { Io, OpenProject } from '../../io/api';
 import { autoLayout, needsLayout } from '../lib/autolayout';
 import { pushBelow, separateMoved } from '../lib/separate';
-import { inputType, outputType, upstream } from '../../engine/graph';
+import { inputType, outputType, upstream, setWireConversion } from '../../engine/graph';
 import { createScanProject } from '../scan/session';
 import { starterGameGraph } from '../../io/templates';
 import { buildLayeredScanGraph, guideRemovalStep } from '../scan/scanGraph';
@@ -2191,6 +2191,21 @@ export class Editor {
     });
   }
 
+  /** Pick how a wire converts between two kinds (undefined = the default way). One undo step. */
+  setWireConversion(edgeId: string, wayId: string | undefined): void {
+    this.editLevel((g) => setWireConversion(g, edgeId, wayId));
+  }
+
+  /** Replace a wire with source -> new node of `type` -> target, the node placed at `at` (world), as ONE undo step. */
+  insertNodeOnWire(edgeId: string, type: string, at: { x: number; y: number }): void {
+    this.editLevel((g) => {
+      if (!this.registry.get(type)) return g;
+      const made = addNode(g, this.registry, type, { x: Math.round(at.x - 108), y: Math.round(at.y - 15) });
+      const next = this.insertInto(made.graph, made.node.id, edgeId);
+      return next === made.graph ? g : next;
+    });
+  }
+
   insertOnEdge(nodeId: string, edgeId: string): void {
     this.editLevel((g) => this.insertInto(g, nodeId, edgeId));
   }
@@ -2259,7 +2274,7 @@ export class Editor {
       // a copy never shares a stored process result (bake, analysis) with the original: it starts unprocessed
       return { ...withoutRoom(withoutProcessResults(structuredClone(n), this.clearOf)), id, x: Math.round(n.x + off.x), y: Math.round(n.y + off.y), frame: undefined };
     });
-    const edges = clip.edges.map((e) => ({ id: uid('e'), from: { ...e.from, node: map.get(e.from.node)! }, to: { ...e.to, node: map.get(e.to.node)! } }));
+    const edges = clip.edges.map((e) => ({ id: uid('e'), from: { ...e.from, node: map.get(e.from.node)! }, to: { ...e.to, node: map.get(e.to.node)! }, ...(e.convert ? { convert: e.convert } : {}) }));
     this.editLevel((g) => ({ ...g, nodes: [...g.nodes, ...nodes], edges: [...g.edges, ...edges] }));
     this.patch({ selection: nodes.map((n) => n.id), selectedFrame: null });
     if (!at) this.clip = { nodes: nodes.map((n) => ({ ...n })), edges };

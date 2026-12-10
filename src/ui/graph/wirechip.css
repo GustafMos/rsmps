@@ -1,0 +1,37 @@
+/* The chip on a converting wire. Lives in the transformed layer; counter-scaled so it keeps its on-screen size, and gone when zoomed far out. */
+.rs-convchip {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+  white-space: nowrap;
+  cursor: pointer;
+  --chip-k: calc(clamp(0, (var(--zoom, 1) - 0.3) * 1000, 1) / var(--zoom, 1));
+  transform: translate(calc(var(--cx) * 1px), calc(var(--cy) * 1px)) scale(var(--chip-k)) translate(-50%, -50%);
+}
+.rs-convchip__pill {
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-2);
+  opacity: 0.75;
+}
+.rs-convchip:hover .rs-convchip__pill,
+.rs-convchip:focus-visible .rs-convchip__pill { opacity: 1; color: var(--text); border-color: var(--line-strong); }
+.rs-convchip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rs-graph.is-dragging .rs-convchip,
+.rs-graph.is-wiring .rs-convchip,
+.rs-graph.is-panning .rs-convchip { opacity: 0; pointer-events: none; }
+/* phone: a dot with the words in its tooltip; the tap area stays 40px */
+html[data-vp="phone"] .rs-convchip { min-width: 40px; min-height: 40px; }
+html[data-vp="phone"] .rs-convchip__pill { width: 14px; height: 14px; background: var(--bg-5); border-color: var(--text-faint); padding: 0; overflow: hidden; font-size: 0; opacity: 0.9; }

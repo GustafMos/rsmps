@@ -115,7 +115,7 @@ export const REPEAT_BLENDS = [
   { value: 'difference', label: 'Difference' },
 ] as const;
 
-const SOCKETS: readonly SocketType[] = ['image', 'mask', 'palette', 'number', 'color', 'vector', 'motion', 'regions', 'camera', 'material', 'sdf', 'water', 'body', 'face', 'model', 'terrain', 'track', 'blocks', 'crowd', 'ragdoll', 'path', 'sky', 'audio', 'midi', 'animal', 'letters'];
+const SOCKETS: readonly SocketType[] = ['image', 'mask', 'palette', 'number', 'color', 'vector', 'motion', 'regions', 'camera', 'material', 'sdf', 'water', 'body', 'face', 'model', 'terrain', 'track', 'blocks', 'crowd', 'ragdoll', 'path', 'sky', 'audio', 'midi', 'animal', 'letters', 'points'];
 
 export const isGroupNode = (n: { type: string } | undefined | null): boolean => !!n && n.type === GROUP_TYPE;
 export const isBoundaryNode = (n: { type: string } | undefined | null): boolean => !!n && (n.type === GROUP_INPUT_TYPE || n.type === GROUP_OUTPUT_TYPE);
@@ -931,9 +931,9 @@ export function makeGroup(
         p = { id: `in${inputs.length + 1}`, name: portLabel(def(byId.get(e.to.node)!), e.to.port, 'in'), type: typeOfOut(e.from) };
         inputs.push(p);
         inBySrc.set(key, p);
-        outerEdges.push({ id: e.id, from: e.from, to: { node: gid, port: p.id } });
+        outerEdges.push({ id: e.id, from: e.from, to: { node: gid, port: p.id }, ...(e.convert ? { convert: e.convert } : {}) });
       }
-      innerEdges.push({ id: e.id, from: { node: GROUP_IN, port: p.id }, to: e.to });
+      innerEdges.push({ id: e.id, from: { node: GROUP_IN, port: p.id }, to: e.to, ...(e.convert ? { convert: e.convert } : {}) });
     } else if (a && !b) {
       const key = `${e.from.node}\u0000${e.from.port}`;
       let p = outBySrc.get(key);

@@ -2,6 +2,19 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.90.0-beta.1] - 2026-12-10
+
+The first beta of 0.9, "Foundations": points, and one rulebook for joining wires.
+
+### Added
+- **Points.** A new kind of wire (pale dotted yellow) and a new Points section in the Add menu. Points are dots in 3D that each carry values: color, size and any value you name. **To Points** turns a picture (one dot per few pixels), a 3D model, a path or a landscape into points; with nothing wired it shows a ball of points to play with. **Draw Points** shows them as round dots, squares or a picture of your choice, with Glow and fade with distance. **Jitter**, **Noise Move**, **Attract**, **Set Value** and **Delete by Rule** change them, and **From Points** turns them back into a 3D model. A 3D model plugged straight into any points node becomes points by itself, and keeps its surface: Jitter on a 3D Object, then From Points, gives a shaking object.
+- **Data view.** Right-click (long-press on a phone) any node and choose Show its data, or open View, Panels, Data: a table of every point and its values (position, color, size...). Full screen with a Done button on a phone.
+- **Chips on wires.** When a wire joins two different kinds of things (a color into a picture, a picture into a color setting, a 3D model into points), a small chip in the middle of the wire says what happens, for example "color → layer". Tap it to choose another way, such as "average color" instead of reading the picture pixel by pixel. Every rule lives in one table, also shown in the handbook.
+- **Wave Lines:** redraws a picture as lines that wiggle faster where it is brighter; straight, down, rings or a spiral. Shows lines at once with nothing wired.
+- **Drip:** pulls the picture down in uneven streaks like wet paint; the drips grow over the loop.
+- **Generation Loss:** copies the picture again and again through worn tape, compressed video or a photocopier; more Generations, more damage.
+- **Color Wheels.** The Lift Gamma Gain node is now called Color Wheels, and its panel has four real color wheels: Shadows, Midtones, Highlights and Everything. Press anywhere on a wheel and drag to tint that part of the picture. The dot follows your finger instead of jumping under it. A Brightness bar under each wheel makes that part darker or brighter. Double-tap a wheel or bar to reset it, or press Reset all wheels. One drag is one Undo step. Old projects look exactly the same.
+
 ## [0.81.0-beta.2] - 2026-12-10
 
 ### Fixed

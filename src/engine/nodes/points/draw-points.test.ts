@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import { createGraph } from '../../graph';
+import { freePointBuffers, pointBufferCount } from '../../lib/points-draw';
+import { makePoints } from '../../lib/points';
+import { harness } from '../../testing';
+import type { Edge, GraphDoc, ImageValue, PointsValue } from '../../types';
+
+/** A test node that outputs the Points value set below. */
+let current: PointsValue = makePoints(new Float32Array(3));
+const pointsSource = {
+  id: 'test-points-source',
+  title: 'test points',
+  category: 'points' as const,
+  description: 'test source',
+  inputs: {},
+  outputs: { out: { type: 'points' as const } },
+  params: {},
+  render: () => ({ out: current }),
+};
+
+const graph = (width: number, height: number, nodes: [string, string, Record<string, unknown>][], edges: [string, string, string, string][]): GraphDoc => {
+  const g = createGraph('t');
+  return {
+    ...g,
+    project: { ...g.project, width, height, duration: 4, loop: true },
+    nodes: nodes.map(([id, type, params], i) => ({ id, type, x: i * 100, y: 0, params })),
+    edges: edges.map(([a, ap, b, bp], i): Edge => ({ id: `e${i}`, from: { node: a, port: ap }, to: { node: b, port: bp } })),
+  };
+};
+const red = (n = 1) => ({ Cd: { size: 4 as const, data: new Float32Array(n * 4).map((_, i) => (i % 4 === 0 || i % 4 === 3 ? 1 : 0)) }, size: { size: 1 as const, data: new Float32Array(n).fill(1) } });
+
+describe('draw-points node', () => {
+  it('draws a single red point at the centre of the picture', { timeout: 120_000 }, async () => {
+    const t = await harness([pointsSource as never]);
+    current = makePoints(new Float32Array(3), red());
+    const g = graph(64, 64, [['s', 'test-points-source', {}], ['d', 'draw-points', {}]], [['s', 'out', 'd', 'points']]);
+    const img = (await t.evalGraph(g, 'd')) as ImageValue;
+    expect(img.width).toBe(64);
+    const px = await t.pixels(img);
+    const c = px.at(32, 32);
+    expect(c[0]).toBeGreaterThan(240);
+    expect(c[1]).toBeLessThan(10);
+    expect(c[2]).toBeLessThan(10);
+    expect(c[3]).toBeGreaterThan(240);
+    expect(px.at(2, 2)[3]).toBe(0);
+  });
+
+  it('squares fill their corners, round dots do not; glow lights the area around', { timeout: 120_000 }, async () => {
+    const t = await harness([pointsSource as never]);
+    current = makePoints(new Float32Array(3), red());
+    const mk = (params: Record<string, unknown>) => graph(64, 64, [['s', 'test-points-source', {}], ['d', 'draw-points', params]], [['s', 'out', 'd', 'points']]);
+    // one point of size 1 in a frame about 1.1 units tall... frame it with a second far point so the dot is smaller than the frame
+    current = makePoints(new Float32Array([0, 0, 0, 4, 4, 0, -4, -4, 0]), { ...red(3), size: { size: 1, data: new Float32Array([2, 0.01, 0.01]) } });
+    const round = await t.pixels((await t.evalGraph(mk({ look: 'round' }), 'd')) as ImageValue);
+    const sq = await t.pixels((await t.evalGraph(mk({ look: 'square' }), 'd')) as ImageValue);
+    // dot of size 2 in a view about 9.7 tall: radius ~ 6.6 px; corner of the quad is at ~ 6.6 px on each axis
+    expect(sq.at(32 + 4, 32 + 4)[3]).toBeGreaterThan(200);
+    expect(round.at(32 + 5, 32 + 5)[3]).toBe(0);
+    const glow = await t.pixels((await t.evalGraph(mk({ look: 'round', glow: 2 }), 'd')) as ImageValue);
+    expect(glow.at(32 + 11, 32)[3]).toBeGreaterThan(0);
+    expect(round.at(32 + 11, 32)[3]).toBe(0);
+  });
+
+  it('keeps few GPU buffers and frees them', { timeout: 120_000 }, async () => {
+    const t = await harness([pointsSource as never]);
+    freePointBuffers();
+    const before = t.gpu.stats();
+    const g = graph(32, 32, [['s', 'test-points-source', {}], ['d', 'draw-points', {}]], [['s', 'out', 'd', 'points']]);
+    for (let i = 0; i < 6; i++) {
+      current = makePoints(new Float32Array(300).map((_, k) => ((k * 7 + i) % 11) / 5), red(100));
+      await t.evalGraph(g, 'd');
+    }
+    expect(pointBufferCount()).toBeLessThanOrEqual(3);
+    freePointBuffers();
+    expect(pointBufferCount()).toBe(0);
+    const after = t.gpu.stats();
+    expect(after.categories?.points?.count ?? 0).toBe(before.categories?.points?.count ?? 0);
+  });
+});

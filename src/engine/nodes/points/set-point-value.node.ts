@@ -1,0 +1,78 @@
+import { defineNode } from '../../define';
+import { setColor, setNumber, type ValueSource } from '../../lib/points-ops';
+import type { PointsValue } from '../../types';
+
+const isColor = (p: Record<string, unknown>): boolean => p.name === 'Cd';
+const fixed = (p: Record<string, unknown>): boolean => p.how === 'fixed';
+
+/** Gives every point a colour, a size or a value of your own. */
+export default defineNode({
+  id: 'set-point-value',
+  title: 'Set Value',
+  category: 'points',
+  description: 'Gives every point a color, a size, or a value of your own, the same for all or by height, distance from the centre, or at random.',
+  keywords: ['color', 'colour', 'size', 'attribute', 'value', 'gradient', 'paint', 'tint', 'points', 'height', 'random', 'custom'],
+  guide: {
+    does: 'Paints or sizes every point. Other nodes (like Delete by Rule) can then use that value.',
+    steps: [
+      'Wire any points (or a 3D model, path or terrain) into Points.',
+      'Pick what to set: Color, Size, or Custom with a name of your own.',
+      'Pick How: one value for all, or by height, by distance from the centre, or random.',
+      'For Color the gradient is used; for the others it runs From the first number To the second.',
+    ],
+    seeAlso: ['delete-points', 'jitter-points'],
+  },
+  inputs: { points: { type: 'points', label: 'Points', required: true } },
+  outputs: { points: { type: 'points', label: 'Points' } },
+  params: {
+    name: {
+      type: 'enum',
+      default: 'Cd',
+      options: [
+        { value: 'Cd', label: 'Color' },
+        { value: 'size', label: 'Size' },
+        { value: 'custom', label: 'Custom…' },
+      ],
+      label: 'Set',
+    },
+    custom: { type: 'string', default: 'mine', label: 'Name', hint: 'Your own name for the value. Other nodes pick it by this name.', visibleIf: (p) => p.name === 'custom' },
+    how: {
+      type: 'enum',
+      default: 'height',
+      options: [
+        { value: 'height', label: 'By height' },
+        { value: 'fixed', label: 'The same for all' },
+        { value: 'distance', label: 'By distance from centre' },
+        { value: 'random', label: 'Random' },
+      ],
+      label: 'How',
+    },
+    color: { type: 'color', default: [1, 1, 1, 1], label: 'Color', visibleIf: (p) => isColor(p) && fixed(p) },
+    palette: {
+      type: 'palette',
+      default: [[0.1, 0.2, 0.9], [0.95, 0.35, 0.5], [1, 0.9, 0.4]],
+      label: 'Gradient',
+      hint: 'Lowest, nearest or smallest gets the first color, the other end gets the last.',
+      visibleIf: (p) => isColor(p) && !fixed(p),
+    },
+    value: { type: 'number', default: 0.05, min: -1000, max: 1000, softMax: 1, step: 0.01, label: 'Value', visibleIf: (p) => !isColor(p) && fixed(p) },
+    from: { type: 'number', default: 0.02, min: -1000, max: 1000, softMax: 1, step: 0.01, label: 'From', hint: 'Value at the lowest, nearest or smallest end.', visibleIf: (p) => !isColor(p) && !fixed(p) },
+    to: { type: 'number', default: 0.15, min: -1000, max: 1000, softMax: 1, step: 0.01, label: 'To', hint: 'Value at the highest, farthest or largest end.', visibleIf: (p) => !isColor(p) && !fixed(p) },
+    seed: { type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', visibleIf: (p) => p.how === 'random' },
+  },
+  summary: (p, wired) => {
+    if (!wired?.has('points')) return 'Wire points into Points';
+    const what = p.name === 'Cd' ? 'color' : p.name === 'size' ? 'size' : `"${p.custom}"`;
+    const how = p.how === 'fixed' ? 'same for all' : p.how === 'height' ? 'by height' : p.how === 'distance' ? 'by distance from centre' : 'random';
+    return `Sets ${what} · ${how}`;
+  },
+  render(ctx) {
+    const pv = ctx.in.points as PointsValue | null;
+    if (!pv) return {};
+    const p = ctx.params;
+    const how = p.how as ValueSource;
+    if (p.name === 'Cd') return { points: setColor(pv, how, p.color, p.palette, p.seed) };
+    const name = p.name === 'size' ? 'size' : p.custom.trim() || 'mine';
+    return { points: setNumber(pv, name, how, p.value, p.from, p.to, p.seed) };
+  },
+});

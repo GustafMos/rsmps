@@ -72,7 +72,7 @@ function Divider({ upper, lower }: { upper: PanelId; lower: PanelId }) {
   );
 }
 
-const PANEL_ICONS: Record<PanelId, IconName> = { media: 'folder', inspector: 'menu', outputs: 'export' };
+const PANEL_ICONS: Record<PanelId, IconName> = { media: 'folder', inspector: 'menu', outputs: 'export', data: 'menu' };
 
 /** A closed panel's way back: a labelled button in a slim strip down the column's edge ("strip"), or a row under the panels still open ("row"). */
 function ShowAgain({ side, ids, mode }: { side: PanelSide; ids: PanelId[]; mode: 'strip' | 'row' }) {

@@ -115,7 +115,8 @@ Exemplars to copy from (read the one closest to your node first):
    never `Math.random()`).
 10. **Every number/color/palette/vec2 param is also an input socket** automatically (number, color, palette; a `vec2` takes a
     `vector` wire). Do not add separate inputs for values that are params. Number params named `<stem>X` / `<stem>Y` (/ `<stem>Z`)
-    also get ONE bundled `vector` socket for the group: see "Vector sockets" under Pending rules.
+    also get ONE bundled `vector` socket for the group: see "Vector sockets" under Pending rules. A wire of another kind into
+    such a socket (a picture into a color, a color into a picture) is converted by the rules in "Wiring rulebook".
 11. Nodes never import from `src/ui`, `src/io` or `src/cli`.
 12. Share code through `src/engine/lib/` or by exporting a helper from the node that owns it
     (e.g. `gaussianBlur` in `blur.node.ts`). Do not copy shaders between files.
@@ -335,6 +336,19 @@ A curve in space, the base of the "Curves & Paths" family (category `curve`, col
     store calls it on every commit. A node that has both `render` and `audio` must also be listed in the glob of `audio/nodes.ts`
     (the audio worklet only imports what is listed there).
 
+## Wiring rulebook
+
+Which wire kinds may be joined, and what happens to the value on the way, lives in ONE table: `CONVERSIONS` in `src/engine/conversions.ts`.
+Each row is a pair (`from`, `to`) with one or more ways (`id`, chip words, one-sentence `describe`, optional `insertNode`); `ways[0]` is the default.
+A wire may carry `Edge.convert` (a way id, `/^[a-z0-9-]{1,40}$/`) to pick another way; absent means the default. `setWireConversion` in `graph.ts` sets it.
+
+- `canConnect(from, to)` is `from === to || conversionFor(from, to) !== null`. Nothing else decides what can be joined.
+- The evaluator converts every wire whose two ends differ (inputs, params and `ctx.pull`) through `conversionWay(...)` and `runConversion(wayId, value, env)` in `src/engine/convert-run.ts`.
+  Results that hold no texture are kept per (upstream result key + port, way id), so a still picture is converted once. The one special case kept in the engine: a `perPixel` color param
+  fed by the default picture/mask-to-color way takes the picture itself (`ctx.colorMaps`) instead of a converted value.
+- To add a new pair or way: add the row in `conversions.ts` (Points rows in `lib/points-rules.ts`) and a runner under the same way id (`convert-run.ts`, Points runners in `lib/points-convert.ts`). No engine change.
+  Never rename a shipped way id: it is saved in projects. `conversions.test.ts` checks the table.
+
 ## Pending rules (to be numbered)
 
 - **Game state = `keepsState` + `ctx.lastState()`.** For the Game page's unlooped run (`Player.setRunOn(true)`): a node with `keepsState: true` may return a reserved
@@ -355,7 +369,7 @@ A curve in space, the base of the "Curves & Paths" family (category `curve`, col
 
 - **`crowd` socket (Swarm Night, the top-down survive-the-horde template).** A `CrowdValue` is parallel lists (`x`, `y`, `v`, `k`, `id`, `n`, plus a cheap `key` the engine uses as its signature, like `blocks`): Horde's enemies (`v` = health share 0..1), Auto Attack's `hits` (`v` = damage, `id` = enemy id) and `shots` (what to draw), Gem Drops' gems. All the steps are pure functions in `lib/horde.ts` (Walker, Horde, Auto Attack, Health, Gem Drops); the nodes are thin `keepsState` wrappers. The loops (the weapon hurts the horde it reads, Health's Dead stops the hero that moves the horde) are closed by From last frame, which has a `Crowd` kind for this. Draw Arena sorts enemies and gems into a coarse grid on the CPU and uploads one small float texture, so a pixel only looks at nine cells. Walker's Position carries the arena size as its third number so the edge is drawn without a second wire. Test: `__tests__/horde-game.test.ts`.
 
-- **Pictures and colors are interchangeable.** `canConnect` allows `image -> color`, `mask -> color` and `color -> image`. (1) A color PARAM declared `perPixel: true`
+- **Pictures and colors are interchangeable.** The wiring rulebook (`CONVERSIONS`, see "Wiring rulebook") lists `image -> color`, `mask -> color`, `mask -> image` and `color -> image`; the runners are in `convert-run.ts`. (1) A color PARAM declared `perPixel: true`
   reads a wired picture pixel by pixel: the engine puts it in `ctx.colorMaps[key]` (a mask arrives as an image) and `ctx.params[key]` stays the node's own swatch. Use `colorSources(ctx, keys)`
   from `lib/color-source.ts`: spread its `uniforms`/`textures` into `ctx.gpu.pass` and prepend its `wgsl`; the shader then calls `<key>_at(uv)` (straight sRGB rgba) where it used `u.<key>`. The picture is stretched
   over the node's output frame and sampled with `sampleCrisp`. The WGSL differs only by which keys are wired. (2) Every other color slot (a color param without `perPixel`, a real `color` input such as

@@ -4,6 +4,8 @@
  * from its type, resolved params and the signatures of its inputs. A node is
  * re-rendered per frame only if it (or something upstream) actually read the clock.
  */
+import { conversionFor, conversionWay } from './conversions';
+import { conversionStats, isPendingColor, runConversion } from './convert-run';
 import { Registry, canConnect, paramBundles, paramMotion, paramSocketType } from './define';
 import { Gpu } from './gpu/gpu';
 import { clampProxy, proxySize } from './lib/proxy-size';
@@ -11,6 +13,7 @@ import { stableStringify } from './lib/stable-json';
 import { deriveProcessStatus, isBackgroundCaching, isServable, placeholderCard, PLACEHOLDER_STEPS, processDataPresent, processResultOf, type ProcessStatus } from './process';
 import { defOf, flattenGraph, groupData, groupDefOf, GROUP_TYPE, hasGroups, localId, nodeAtPath, PATH_SEP, resolveFlatTarget, storedCount, type FlatView } from './group';
 import type {
+  SocketType,
   AnyNodeDef,
   CanvasInfo,
   Edge,
@@ -216,10 +219,6 @@ const isTextureSocket = (type: string): boolean => type === 'image' || type === 
  * A color that arrived on a picture input. The flat picture is made after the node's GPU scope opens (so its lifetime follows the normal
  * rules); until then this stands in for it. Never reaches a node's `render`.
  */
-interface PendingColor {
-  pendingColor: number[];
-}
-const isPendingColor = (v: unknown): v is PendingColor => !!v && typeof v === 'object' && 'pendingColor' in (v as object) && !('texture' in (v as object));
 
 /** Signature of a value for cache keys: textures are identified by the key of the node that made them. */
 /** GPU textures a value keeps alive: an image's own, or the pictures inside a material. */
@@ -920,17 +919,44 @@ export class Engine {
   private frontier = new Set<string>();
   /** Cache hits served by the per-node fast path (tests and the debug overlay). */
   staticNodeHits = 0;
-  /** Pictures wired into color slots are reduced to one average color; the result is kept per (upstream result key, port). */
-  private colorAverages = new Map<string, number[]>();
+  /** Converted wire values (wiring rulebook, conversions.ts) that hold no texture, e.g. a picture's average color; kept per (upstream result key, port, way id). */
+  private convertCache = new Map<string, unknown>();
   static readonly COLOR_AVERAGES_MAX = 256;
   /** How many GPU reductions ran (diagnostic / tests: a still picture is reduced once). */
-  colorReductions = 0;
+  get colorReductions(): number {
+    return conversionStats.reductions;
+  }
+
+  /**
+   * Convert a wired value for the way this edge uses (`edge.convert`, else the table's default) and keep the result per
+   * (upstream result key + port, way id) so a still picture is not converted every frame. Results that hold a texture or wait for the
+   * GPU scope (a flat picture) are not kept: they are made fresh.
+   */
+  private async convertWired(fromType: SocketType, toType: SocketType, convert: string | undefined, value: unknown, key: string): Promise<unknown> {
+    const way = conversionWay(fromType, toType, convert);
+    if (!way) return value;
+    const ck = `${key}|${way.id}`;
+    if (this.convertCache.has(ck)) {
+      const hit = this.convertCache.get(ck);
+      this.convertCache.delete(ck);
+      this.convertCache.set(ck, hit);
+      return hit;
+    }
+    const out = await runConversion(way.id, value, { gpu: this.gpu, key });
+    if (out && typeof out === 'object' && !('texture' in out) && !isPendingColor(out)) {
+      this.convertCache.set(ck, out);
+      if (this.convertCache.size > Engine.COLOR_AVERAGES_MAX) this.convertCache.delete(this.convertCache.keys().next().value as string);
+    }
+    return out;
+  }
 
   /** Drop every cached result (e.g. after assets changed on disk). */
   clear(opts: { demote?: boolean } = {}): void {
     this.staticRoot = null;
     this.staticNodes = new WeakMap();
     this.staticByStruct.clear();
+    // converted wire values (points, models, average colors) can be large: dropped with everything else
+    this.convertCache.clear();
     for (const entry of this.cache.values()) {
       if (opts.demote && this.demote(entry)) continue;
       this.releaseEntry(entry);
@@ -1090,55 +1116,6 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
   }
 
   /**
-   * The average color of a picture (straight RGBA 0..1; premultiplied texels averaged, then un-premultiplied, alpha averaged too).
-   * One GPU pass down to 16x16 (each texel averages a grid of linear samples), one small read back. Kept per `key`
-   * (the producing node's result key + port), so a still picture is reduced once, not once per frame.
-   */
-  private async averageColorOf(img: ImageValue, key: string): Promise<number[]> {
-    const hit = this.colorAverages.get(key);
-    if (hit) {
-      this.colorAverages.delete(key);
-      this.colorAverages.set(key, hit);
-      return hit;
-    }
-    this.colorReductions++;
-    const N = 16;
-    this.gpu.begin('color-average');
-    let sum = [0, 0, 0, 0];
-    try {
-      const small = this.gpu.pass({
-        label: 'color-average',
-        size: { width: N, height: N },
-        textures: { src: img },
-        uniforms: { nx: Math.min(16, Math.max(1, Math.ceil(img.width / N))), ny: Math.min(16, Math.max(1, Math.ceil(img.height / N))) },
-        wgsl: /* wgsl */ `
-fn fx(uv: vec2f, px: vec2f) -> vec4f {
-  let nx = i32(u.nx);
-  let ny = i32(u.ny);
-  let cell = floor(uv * 16.0);
-  var acc = vec4f(0.0);
-  for (var j = 0; j < ny; j++) {
-    for (var i = 0; i < nx; i++) {
-      let sub = (vec2f(f32(i), f32(j)) + 0.5) / vec2f(f32(nx), f32(ny));
-      acc += textureSampleLevel(src, smp, (cell + sub) / 16.0, 0.0);
-    }
-  }
-  return acc / f32(nx * ny);
-}`,
-      });
-      const data = await this.gpu.read(small, false);
-      for (let i = 0; i < data.length; i += 4) for (let c = 0; c < 4; c++) sum[c] += data[i + c] / 255;
-    } finally {
-      this.gpu.end();
-    }
-    const a = sum[3];
-    const out = a > 1e-6 ? [sum[0] / a, sum[1] / a, sum[2] / a, a / (N * N)] : [0, 0, 0, 0];
-    this.colorAverages.set(key, out);
-    if (this.colorAverages.size > Engine.COLOR_AVERAGES_MAX) this.colorAverages.delete(this.colorAverages.keys().next().value as string);
-    return out;
-  }
-
-  /**
    * `lite`: the caller only reads outputs that are not textures (regions, numbers), so a weightless LiteEntry is as good as a full
    * result and the node's inputs need not be evaluated at all.
    */
@@ -1269,22 +1246,26 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
         if (idef) {
           if (!fromType || !canConnect(fromType, idef.type)) continue;
           let v = value;
-          if (v && fromType === 'mask' && idef.type === 'image') v = { ...(v as MaskValue), kind: 'image' };
-          // A picture into a color input: its average color. A color into a picture input: a flat picture (made once the GPU scope is open).
-          if (v && idef.type === 'color' && (fromType === 'image' || fromType === 'mask')) v = (await this.averageColorOf(v as ImageValue, `${up?.key}:${edge.from.port}`)) as never;
-          else if (v && idef.type === 'image' && fromType === 'color') v = { pendingColor: v as number[] } as never;
+          // Different kinds: the wiring rulebook (conversions.ts) says what happens. A color into a picture input comes out as a pending
+          // flat picture (made once the GPU scope is open).
+          if (v && fromType !== idef.type) v = (await this.convertWired(fromType, idef.type, edge.convert, v, `${up?.key}:${edge.from.port}`)) as never;
           if (idef.multi) {
             if (v !== null) (inputs[port] as Value[]).push(v);
           } else inputs[port] = v;
-          sigs.push(`${port}=${valueSig(v, `${up?.key}:${edge.from.port}`)}`);
+          sigs.push(`${port}=${valueSig(v, `${up?.key}:${edge.from.port}`)}${fromType !== idef.type ? `>${conversionWay(fromType, idef.type, edge.convert)?.id}` : ''}`);
         } else if (paramSocketType(def, port) && value !== null && fromType === paramSocketType(def, port)) {
           wiredParams[port] = value;
-        } else if (paramSocketType(def, port) === 'color' && value !== null && (fromType === 'image' || fromType === 'mask')) {
-          const pic = fromType === 'mask' ? ({ ...(value as MaskValue), kind: 'image' } as ImageValue) : (value as ImageValue);
-          if ((def.params[port] as { perPixel?: boolean }).perPixel) {
-            colorMaps[port] = pic;
+        } else if (paramSocketType(def, port) && value !== null && fromType && fromType !== paramSocketType(def, port) && conversionFor(fromType, paramSocketType(def, port)!)) {
+          const ptype = paramSocketType(def, port)!;
+          const way = conversionWay(fromType, ptype, edge.convert)!;
+          // A per-pixel color param takes the picture itself (its default "picture → colors" way); every other way, and every other param, takes the converted value.
+          if (ptype === 'color' && (def.params[port] as { perPixel?: boolean }).perPixel && (way.id === 'picture-colors' || way.id === 'mask-colors')) {
+            colorMaps[port] = fromType === 'mask' ? ({ ...(value as MaskValue), kind: 'image' } as ImageValue) : (value as ImageValue);
             sigs.push(`${port}=map:${up?.key}:${edge.from.port}`);
-          } else wiredParams[port] = (await this.averageColorOf(pic, `${up?.key}:${edge.from.port}`)) as never;
+          } else {
+            const cv = await this.convertWired(fromType, ptype, edge.convert, value, `${up?.key}:${edge.from.port}`);
+            if (!isPendingColor(cv)) wiredParams[port] = cv as never;
+          }
         }
       }
       // Bundled param sockets: a vector wire fills in its member params, except those that have a wire of their own (that wire wins,
@@ -1546,12 +1527,16 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
           if (up?.tv) tvPorts.add(input);
           if (!timed && up?.tv) used.time = true;
           const v = up?.outputs[edge.from.port] ?? null;
-          if (v && pulledType === 'color' && (def.inputs[input as string] as { type?: string } | undefined)?.type === 'image') {
-            // Made inside this render's GPU scope: recycled with it.
-            return this.flatPicture(v as unknown as number[], scope) as never;
-          }
-          if (v && (pulledType === 'image' || pulledType === 'mask') && (def.inputs[input as string] as { type?: string } | undefined)?.type === 'color') {
-            return (await this.averageColorOf(v as ImageValue, `${up?.key}:${edge.from.port}`)) as never;
+          const wantType = (def.inputs[input as string] as { type?: SocketType } | undefined)?.type;
+          if (v && pulledType && wantType && pulledType !== wantType && conversionFor(pulledType, wantType)) {
+            const cv = await this.convertWired(pulledType, wantType, edge.convert, v, `${up?.key}:${edge.from.port}`);
+            // A flat picture is made inside this render's GPU scope: recycled with it.
+            if (isPendingColor(cv)) return this.flatPicture(cv.pendingColor, scope) as never;
+            if (isTextured(cv as Value)) {
+              this.gpu.retain((cv as { texture: GPUTexture }).texture);
+              pulled.push((cv as { texture: GPUTexture }).texture);
+            }
+            return cv as never;
           }
           if (isTextured(v)) {
             this.gpu.retain(v.texture);
@@ -1638,7 +1623,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     }
     // sorted by socket, but the order of the wires into one socket is kept (the layers of a Stack): a reordered wire is a different structure
     const ins = (scope.inbound.get(id) ?? [])
-      .map((e) => [e.to.port, `${e.to.port}<${e.from.port}:${this.structSig(e.from.node, scope, seen, full, memo, undefined, skipLive, loose)}`] as const)
+      .map((e) => [e.to.port, `${e.to.port}<${e.from.port}${e.convert ? '>' + e.convert : ''}:${this.structSig(e.from.node, scope, seen, full, memo, undefined, skipLive, loose)}`] as const)
       .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
       .map((x) => x[1])
       .join(',');
