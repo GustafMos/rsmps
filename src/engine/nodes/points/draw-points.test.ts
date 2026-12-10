@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createGraph } from '../../graph';
 import { freePointBuffers, pointBufferCount } from '../../lib/points-draw';
 import { makePoints } from '../../lib/points';
+import { pointsToGpu } from '../../lib/points-gpu';
 import { harness } from '../../testing';
 import type { Edge, GraphDoc, ImageValue, PointsValue } from '../../types';
 
@@ -75,5 +76,56 @@ describe('draw-points node', () => {
     expect(pointBufferCount()).toBe(0);
     const after = t.gpu.stats();
     expect(after.categories?.points?.count ?? 0).toBe(before.categories?.points?.count ?? 0);
+  });
+
+  it('draws a GPU-only value exactly like the CPU one', { timeout: 120_000 }, async () => {
+    const gpuSource = {
+      ...pointsSource,
+      id: 'test-points-gpu-source',
+      render: (ctx: { gpu: Parameters<typeof pointsToGpu>[0] }) => {
+        const on = pointsToGpu(ctx.gpu, current);
+        return { out: { ...on, P: new Float32Array(0), attrs: {} } };
+      },
+    };
+    const t = await harness([pointsSource as never, gpuSource as never]);
+    current = makePoints(new Float32Array([0, 0, 0, 1, 0.5, 0.2, -1, -0.5, 0.4, 0.3, 0.8, -0.3]), { ...red(4), size: { size: 1, data: new Float32Array([0.5, 0.3, 0.4, 0.2]) } });
+    const mk = (src: string) => graph(64, 64, [['s', src, {}], ['d', 'draw-points', { glow: 1 }]], [['s', 'out', 'd', 'points']]);
+    const cpu = await t.pixels((await t.evalGraph(mk('test-points-source'), 'd')) as ImageValue);
+    const card = await t.pixels((await t.evalGraph(mk('test-points-gpu-source'), 'd')) as ImageValue);
+    let lit = 0;
+    let diff = 0;
+    for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
+      const a = cpu.at(x, y), b = card.at(x, y);
+      if (a[3] > 0) lit++;
+      for (let k = 0; k < 4; k++) diff = Math.max(diff, Math.abs(a[k] - b[k]));
+    }
+    expect(lit).toBeGreaterThan(20);
+    expect(diff).toBeLessThanOrEqual(1);
+  });
+
+  it('draws 2,000,000 points at 1080p', { timeout: 300_000 }, async () => {
+    const t = await harness([pointsSource as never]);
+    const n = 2_000_000;
+    const P = new Float32Array(n * 3);
+    const Cd = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) {
+      const a = i * 0.0001, r = 1 + (i % 1000) / 500;
+      P[i * 3] = Math.cos(a) * r; P[i * 3 + 1] = Math.sin(a * 1.3) * r; P[i * 3 + 2] = Math.sin(a) * r;
+      Cd[i * 4] = 1; Cd[i * 4 + 1] = (i % 255) / 255; Cd[i * 4 + 2] = 0.5; Cd[i * 4 + 3] = 1;
+    }
+    current = makePoints(P, { Cd: { size: 4, data: Cd }, size: { size: 1, data: new Float32Array(n).fill(0.01) } });
+    const g = graph(1920, 1080, [['s', 'test-points-source', {}], ['d', 'draw-points', {}]], [['s', 'out', 'd', 'points']]);
+    const t0 = performance.now();
+    const img = (await t.evalGraph(g, 'd')) as ImageValue;
+    const px = await t.pixels(img);
+    const ms = performance.now() - t0;
+    let lit = 0;
+    for (let y = 0; y < 1080; y += 8) for (let x = 0; x < 1920; x += 8) if (px.at(x, y)[3] > 0) lit++;
+    console.log(`2M points at 1080p (upload + draw + readback, first frame): ${Math.round(ms)} ms`);
+    const t1 = performance.now();
+    await t.pixels((await t.evalGraph(g, 'd', { seconds: 1 })) as ImageValue);
+    console.log(`2M points at 1080p (cached upload, second evaluation): ${Math.round(performance.now() - t1)} ms`);
+    expect(lit).toBeGreaterThan(100);
+    freePointBuffers();
   });
 });

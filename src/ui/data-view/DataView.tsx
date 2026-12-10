@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { defOf } from '../../engine/group';
 import { pointsFromTerrain } from '../../engine/lib/points';
+import { pointsOnCpu } from '../../engine/lib/points-gpu';
 import type { PointsValue, TerrainValue } from '../../engine/types';
 import { useApp, useEd } from '../store/context';
 import { NOTHING_SELECTED, NO_POINTS_NOTE, PICTURE_NOTE, cellText, chooseSource, dataColumns, headerLine, swatchColor, toPointsSync, visibleRange, type DataColumn, type DataSource } from './dataRows';
@@ -49,6 +50,8 @@ function useNodeData(nodeId: string | null): Shown {
         if (dead) return;
         let p: PointsValue | null = toPointsSync(v);
         if (!p && (v as { kind?: string } | null)?.kind === 'terrain') p = await pointsFromTerrain(io.engine.gpu, v as TerrainValue);
+        // points that only live on the graphics card: read them back once to fill the table
+        if (p && p.gpu && p.count > 0 && p.P.length < p.count * 3) p = await pointsOnCpu(io.engine.gpu.facade(), p);
         if (dead) return;
         setShown(p ? { status: 'points', title, points: p, source } : { status: 'text', text: `${title} has nothing to show right now. Check that its inputs are wired.` });
       } catch {

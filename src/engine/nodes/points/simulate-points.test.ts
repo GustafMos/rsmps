@@ -1,0 +1,332 @@
+import { describe, expect, it } from 'vitest';
+import { makePoints } from '../../lib/points';
+import { pointsOnCpu } from '../../lib/points-gpu';
+import { emitterData } from '../../lib/points-sim/emitter';
+import { PackedPlayer } from '../../lib/points-sim/solver';
+import { gpuPointsTextures } from '../../lib/points-gpu';
+import { PointsSimRun, clearPointsRuns } from '../../lib/points-sim/run';
+import type { PointsSimSpec } from '../../lib/points-sim/spec';
+import { harness, testGpu } from '../../testing';
+import type { PointsValue } from '../../types';
+import sim, { specOf } from './simulate-points.node';
+import { colliderFromPixels } from '../../lib/points-sim/collider';
+
+const FPS = 30;
+/** Plain settings: no swirl, no drag, long life, floor off, so the numbers can be checked against a formula. */
+const spec = (over: Record<string, unknown> = {}, fps = FPS): PointsSimSpec => specOf({ swirl: 0, drag: 0, life: 100, lifeSpread: 0, randomSpeed: 0, floorOn: false, flowing: false, ...over }, fps);
+
+async function world() {
+  const g = await testGpu();
+  const alloc = { create: (d: GPUBufferDescriptor) => g.createBuffer(d, 'test'), destroy: (b: GPUBuffer) => g.destroyBuffer(b) };
+  return { g, make: (s: PointsSimSpec, emitter = null as ReturnType<typeof emitterData>) => new PointsSimRun(g.device, s, emitter, alloc) };
+}
+const alive = (pos: Float32Array) => {
+  let n = 0;
+  for (let i = 3; i < pos.length; i += 4) if (pos[i] > 0) n++;
+  return n;
+}
+const same = (a: Float32Array, b: Float32Array) => Buffer.from(a.buffer, a.byteOffset, a.byteLength).equals(Buffer.from(b.buffer, b.byteOffset, b.byteLength));
+
+describe('simulate-points solver', () => {
+  it('Per second: points are born at the rate over time', { timeout: 120_000 }, async () => {
+    const { make } = await world();
+    const run = make(spec({ born: 'rate', rate: 600, maxPoints: 5000 }));
+    for (const f of [0, 15, 30, 60]) {
+      await run.ensure(f);
+      const { pos } = await run.solver.read();
+      expect(Math.abs(alive(pos) - 600 * (f / FPS)), `frame ${f}`).toBeLessThanOrEqual(1);
+    }
+    run.dispose();
+  });
+
+  it('lifespan kills points: alive settles near rate x lifespan', { timeout: 120_000 }, async () => {
+    const { make } = await world();
+    const run = make(spec({ born: 'rate', rate: 600, life: 0.5, maxPoints: 5000 }));
+    await run.ensure(60);
+    const { pos } = await run.solver.read();
+    expect(Math.abs(alive(pos) - 300)).toBeLessThanOrEqual(25);
+    run.dispose();
+  });
+
+  it('Already flowing: frame 0 is already full', { timeout: 120_000 }, async () => {
+    const { make } = await world();
+    const run = make(spec({ born: 'rate', rate: 600, life: 1, flowing: true, maxPoints: 5000 }));
+    await run.ensure(0);
+    expect(alive((await run.solver.read()).pos)).toBeGreaterThan(550);
+    run.dispose();
+  });
+
+  it('All at the start: everything is born at once and dies together', { timeout: 120_000 }, async () => {
+    const { make } = await world();
+    const run = make(spec({ born: 'start', amount: 1234, life: 1, maxPoints: 5000 }));
+    await run.ensure(0);
+    expect(alive((await run.solver.read()).pos)).toBe(1234);
+    await run.ensure(FPS + 2);
+    expect(alive((await run.solver.read()).pos)).toBe(0);
+    run.dispose();
+  });
+
+  it('gravity accelerates: y after n frames matches the formula', { timeout: 120_000 }, async () => {
+    const { make } = await world();
+    const em = emitterData(makePoints(new Float32Array([0, 5, 0]), { N: { size: 3, data: new Float32Array([0, 1, 0]) } }));
+    const run = make(spec({ born: 'start', amount: 1, speed: 0, gravity: 10, maxPoints: 4 }), em);
+    const dt = 1 / FPS;
+    for (const n of [0, 6, 24]) {
+      await run.ensure(n);
+      const { pos } = await run.solver.read();
+      const y = 5 - 10 * dt * dt * (n * (n + 1)) / 2;
+      expect(pos[1]).toBeCloseTo(y, 3);
+      expect(pos[0]).toBeCloseTo(0, 5);
+    }
+    run.dispose();
+  });
+
+  it('start speed goes along the normal', { timeout: 120_000 }, async () => {
+    const { make } = await world();
+    const em = emitterData(makePoints(new Float32Array([1, 0, 0]), { N: { size: 3, data: new Float32Array([1, 0, 0]) } }));
+    const run = make(spec({ born: 'start', amount: 1, speed: 3, gravity: 0, maxPoints: 4 }), em);
+    await run.ensure(FPS);
+    expect((await run.solver.read()).pos[0]).toBeCloseTo(4, 3);
+    run.dispose();
+  });
+
+  it('the floor holds: no point goes below it, and bouncing points come back up', { timeout: 120_000 }, async () => {
+    const { make } = await world();
+    const run = make(specOf({ floorOn: true, floorY: -1, bounce: 0.5, rate: 3000, life: 4, maxPoints: 20000, flowing: true, swirl: 0.4 }, FPS));
+    for (const f of [10, 45, 90]) {
+      await run.ensure(f);
+      const { pos } = await run.solver.read();
+      let n = 0;
+      for (let i = 0; i < pos.length; i += 4) {
+        if (pos[i + 3] <= 0) continue;
+        n++;
+        expect(pos[i + 1]).toBeGreaterThanOrEqual(-1 - 1e-5);
+      }
+      expect(n).toBeGreaterThan(100);
+    }
+    run.dispose();
+  });
+
+  it('deterministic: frame 30 by playing, by jumping, and by scrubbing back are bit for bit equal', { timeout: 180_000 }, async () => {
+    const { make } = await world();
+    const s = specOf({ floorOn: true, rate: 3000, life: 3, maxPoints: 20000, swirl: 1, vortex: 2, wind: 1, windStrength: 1 }, FPS);
+    const a = make(s);
+    await a.ensure(30);
+    const A = await a.solver.read();
+    const b = make(s);
+    for (let f = 1; f <= 30; f++) await b.ensure(f);
+    const B = await b.solver.read();
+    const c = make(s);
+    await c.ensure(110); // past a checkpoint
+    expect(c.checkpointCount).toBeGreaterThan(0);
+    await c.ensure(30); // scrub back (rebuilds from the start)
+    const C = await c.solver.read();
+    await c.ensure(100); // forward again from a rebuilt state
+    await c.ensure(100);
+    expect(same(A.pos, B.pos)).toBe(true);
+    expect(same(A.vel, B.vel)).toBe(true);
+    expect(same(A.pos, C.pos)).toBe(true);
+    expect(same(A.col, C.col)).toBe(true);
+    // a rebuild from a checkpoint equals a straight run
+    const d = make(s);
+    await d.ensure(100);
+    const D = await d.solver.read();
+    await d.ensure(60);
+    await d.ensure(100);
+    expect(same(D.pos, (await d.solver.read()).pos)).toBe(true);
+    for (const r of [a, b, c, d]) r.dispose();
+  });
+
+  it('frees every buffer when the run is dropped', async () => {
+    const { g, make } = await world();
+    const before = g.stats().objects.liveBuffers;
+    const run = make(specOf({ rate: 3000, maxPoints: 30000 }, FPS));
+    await run.ensure(100);
+    expect(g.stats().objects.liveBuffers).toBeGreaterThan(before);
+    run.dispose();
+    expect(g.stats().objects.liveBuffers).toBe(before);
+  });
+
+  it('cache: a stored frame plays back to the same points (within half float precision)', { timeout: 120_000 }, async () => {
+    const { g, make } = await world();
+    const run = make(specOf({ rate: 3000, life: 2, maxPoints: 4000, swirl: 0.4 }, FPS));
+    await run.ensure(20);
+    const live = await run.solver.read();
+    const packed = await run.solver.readPacked();
+    const player = new PackedPlayer(g.device, 4000);
+    const tex = g.scoped(() => gpuPointsTextures(g.facade(), 4000, false));
+    player.show(packed, 0, tex);
+    const back = await pointsOnCpu(g.facade(), { kind: 'points', count: 4000, P: new Float32Array(0), attrs: {}, gpu: tex });
+    let worst = 0;
+    for (let i = 0; i < 4000; i++) {
+      if (live.pos[i * 4 + 3] <= 0) {
+        expect(back.attrs.size.data[i]).toBe(0);
+        continue;
+      }
+      for (let c = 0; c < 3; c++) worst = Math.max(worst, Math.abs(back.P[i * 3 + c] - live.pos[i * 4 + c]));
+    }
+    expect(worst).toBeLessThan(0.01);
+    player.dispose();
+    run.dispose();
+  });
+
+  it('1,000,000 points: step time', { timeout: 600_000 }, async () => {
+    const { make } = await world();
+    for (const swirl of [0, 0.4]) {
+      const run = make(specOf({ born: 'start', amount: 1_000_000, maxPoints: 1_000_000, swirl, floorOn: true, speed: 4 }, FPS));
+      await run.ensure(0);
+      const t0 = performance.now();
+      await run.ensure(10);
+      const ms = (performance.now() - t0) / 10;
+      const { pos } = await run.solver.read();
+      expect(alive(pos)).toBe(1_000_000);
+      console.log(`[points-sim] 1,000,000 points, swirl ${swirl}: ${ms.toFixed(1)} ms per step (software GPU)`);
+      run.dispose();
+    }
+  });
+});
+
+describe('simulate-points node', () => {
+  const project = { duration: 4, fps: 30, loop: true };
+  it('with nothing wired, a fountain: a GPU-only Points wire with live points above the floor', { timeout: 180_000 }, async () => {
+    const t = await harness();
+    const params = { maxPoints: 20000, rate: 4000 };
+    const out = (await t.run('simulate-points', params, {}, { seconds: 1, project })).points as unknown as PointsValue;
+    expect(out.count).toBe(20000);
+    expect(out.gpu).toBeTruthy();
+    expect(out.gpu!.pos.format).toBe('rgba32float');
+    expect(out.P.length).toBe(0);
+    const cpu = await pointsOnCpu(t.gpu.facade(), out);
+    const sz = cpu.attrs.size.data;
+    let n = 0;
+    let top = -9;
+    for (let i = 0; i < out.count; i++) {
+      if (sz[i] <= 0) continue;
+      n++;
+      top = Math.max(top, cpu.P[i * 3 + 1]);
+      expect(cpu.P[i * 3 + 1]).toBeGreaterThanOrEqual(-1 - 1e-5);
+    }
+    expect(n).toBeGreaterThan(5000);
+    expect(top).toBeGreaterThan(0); // it sprays up
+    clearPointsRuns(t.gpu.device);
+  });
+
+  it('born from wired points: they leave along the normals and take the colors', { timeout: 180_000 }, async () => {
+    const t = await harness();
+    const em = makePoints(new Float32Array([2, 0, 0, -2, 0, 0]), { N: { size: 3, data: new Float32Array([1, 0, 0, -1, 0, 0]) }, Cd: { size: 4, data: new Float32Array([1, 0, 0, 1, 0, 1, 0, 1]) } });
+    const out = (await t.run('simulate-points', { born: 'start', amount: 100, maxPoints: 1000, gravity: 0, speed: 2, randomSpeed: 0, swirl: 0, drag: 0 }, { points: em as never }, { seconds: 0.5, project })).points as unknown as PointsValue;
+    const cpu = await pointsOnCpu(t.gpu.facade(), out);
+    let right = 0;
+    for (let i = 0; i < 100; i++) {
+      const x = cpu.P[i * 3];
+      const r = cpu.attrs.Cd.data[i * 4];
+      if (x > 0) {
+        expect(x).toBeGreaterThan(2);
+        expect(r).toBe(1);
+        right++;
+      } else {
+        expect(x).toBeLessThan(-2);
+        expect(cpu.attrs.Cd.data[i * 4 + 1]).toBe(1);
+      }
+    }
+    expect(right).toBeGreaterThan(20);
+    expect(right).toBeLessThan(80);
+  });
+
+  it('summary says what it is doing', async () => {
+    const t = await harness();
+    const def = t.registry.get('simulate-points')!;
+    expect(def.summary!(specOfParams(def), new Set())).toMatch(/^fountain: about/);
+    expect(def.summary!(specOfParams(def), new Set(['points']))).toMatch(/^born from the points wired in/);
+  });
+});
+
+function specOfParams(def: { params: Record<string, { default?: unknown }> }) {
+  return Object.fromEntries(Object.entries(def.params).map(([k, v]) => [k, v.default])) as never;
+}
+
+/** A 128 x 64 picture (4 x 2 scene units): transparent, with `solid(x, y)` pixels white. */
+const picture = (solid: (x: number, y: number) => boolean) => {
+  const d = new Uint8ClampedArray(128 * 64 * 4);
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 128; x++) if (solid(x, y)) d.fill(255, (y * 128 + x) * 4, (y * 128 + x) * 4 + 4);
+  return colliderFromPixels(d, 128, 64);
+};
+const UNIT = 4 / 128;
+
+describe('simulate-points: bump into picture', () => {
+  async function drop(solid: (x: number, y: number) => boolean, at: [number, number], over: Record<string, unknown>, frames: number) {
+    const { g } = await world();
+    const alloc = { create: (d: GPUBufferDescriptor) => g.createBuffer(d, 'test'), destroy: (b: GPUBuffer) => g.destroyBuffer(b) };
+    const em = emitterData(makePoints(new Float32Array([at[0], at[1], 0]), { N: { size: 3, data: new Float32Array([0, 1, 0]) } }));
+    const s = specOf({ swirl: 0, drag: 0, life: 100, lifeSpread: 0, randomSpeed: 0, floorOn: false, flowing: false, born: 'start', amount: 1, speed: 0, gravity: 10, maxPoints: 4, ...over }, FPS, true);
+    const run = new PointsSimRun(g.device, s, em, alloc, g.device, picture(solid));
+    await run.ensure(frames);
+    const r = await run.solver.read();
+    run.dispose();
+    return r;
+  }
+
+  it('the field is negative inside, positive outside, about zero at the edge', () => {
+    const c = picture((x, y) => x >= 40 && x < 90 && y >= 20 && y < 40);
+    const at = (x: number, y: number) => c.field[y * c.gw + x];
+    expect(at(60, 30)).toBeLessThan(-0.1);
+    expect(at(60, 5)).toBeGreaterThan(0.3);
+    expect(Math.abs(at(60, 19)) + Math.abs(at(60, 20))).toBeLessThan(0.1);
+    expect(c.fromBrightness).toBe(false);
+  });
+
+  it('a point dropped on a bar stays on top of it and stops (Grip 1)', { timeout: 120_000 }, async () => {
+    const top = (32 - 36) * UNIT; // the bar's top edge, scene units
+    const r = await drop((x, y) => x >= 20 && x < 108 && y >= 36 && y < 44, [0, 0.8], { grip: 1, thickness: 0.03, leaveEdge: false }, 90);
+    expect(r.pos[3]).toBeGreaterThan(0);
+    expect(r.pos[1]).toBeGreaterThanOrEqual(top - 0.03);
+    expect(r.pos[1]).toBeLessThan(top + 0.08);
+    expect(Math.hypot(r.vel[0], r.vel[1])).toBeLessThan(0.3);
+    expect(r.pos[2]).toBe(0);
+    expect(Math.abs(r.pos[0])).toBeLessThan(0.01);
+  });
+
+  it('with Grip 0 it slides off a slanted edge; with Grip 1 it stays', { timeout: 120_000 }, async () => {
+    const ramp = (x: number, y: number) => y >= 14 + 0.5 * x; // falls to the right
+    const free = await drop(ramp, [-1.5, 0.9], { grip: 0, leaveEdge: false }, 60);
+    const stuck = await drop(ramp, [-1.5, 0.9], { grip: 1, leaveEdge: false }, 60);
+    expect(free.pos[0]).toBeGreaterThan(-1.5 + 0.8);
+    expect(Math.abs(stuck.pos[0] + 1.5)).toBeLessThan(0.4);
+    expect(free.pos[0]).toBeGreaterThan(stuck.pos[0] + 0.5);
+    // never inside the ramp
+    const c = picture(ramp);
+    for (const r of [free, stuck]) {
+      const px = Math.floor((r.pos[0] + 2) / UNIT);
+      const py = Math.floor((1 - r.pos[1]) / UNIT);
+      if (px >= 0 && px < 128 && py >= 0 && py < 64) expect(c.field[py * c.gw + px]).toBeGreaterThan(-0.02);
+    }
+  });
+
+  it('Leave at the picture edge: a point that falls below the frame disappears, otherwise it keeps falling', { timeout: 120_000 }, async () => {
+    const bar = (x: number, y: number) => x >= 20 && x < 60 && y >= 36 && y < 44;
+    const gone = await drop(bar, [1.6, 0.8], { leaveEdge: true }, 60);
+    const kept = await drop(bar, [1.6, 0.8], { leaveEdge: false }, 60);
+    expect(gone.pos[3]).toBe(0);
+    expect(kept.pos[3]).toBeGreaterThan(0);
+    expect(kept.pos[1]).toBeLessThan(-1);
+  });
+});
+
+describe('showWhenWired and the summary count', () => {
+  it('Grip, Rest distance and Leave at the picture edge show only with a picture wired into Bump into picture', async () => {
+    const { visibleParams } = await import('../../../ui/lib/layout');
+    const keys = (w: string[]) => visibleParams(sim as never, {}, new Set(w)).map(([k]) => k);
+    for (const k of ['grip', 'thickness', 'leaveEdge']) {
+      expect(keys([])).not.toContain(k);
+      expect(keys(['collide'])).toContain(k);
+    }
+  });
+  it('the summary gives the number alive without "about" when it is known', () => {
+    const s = (p: object, w: string[] = []) => sim.summary!({ ...Object.fromEntries(Object.entries(sim.params).map(([k, d]) => [k, (d as { default: unknown }).default])), ...p } as never, new Set(w) as never);
+    expect(s({ rate: 1000, life: 2, lifeSpread: 0 })).toContain('2,000 points alive');
+    expect(s({ rate: 1000, life: 2, lifeSpread: 0 })).not.toContain('about');
+    expect(s({ rate: 1000, life: 2, lifeSpread: 0.3 })).toContain('about 2,000');
+    expect(s({ rate: 1000, life: 2, lifeSpread: 0, maxPoints: 1500 })).toContain('the most it allows');
+    expect(s({ rate: 1000, life: 2, lifeSpread: 0 }, ['collide'])).toContain('fewer where they leave');
+  });
+});

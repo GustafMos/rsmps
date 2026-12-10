@@ -2,6 +2,21 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.90.0-beta.2] - 2026-12-10
+
+Points simulation: millions of moving points on the graphics card.
+
+### Added
+- **Simulate Points.** Add it and a fountain of points sprays up at once (put a Draw Points after it to see them). Points are born from whatever you wire into Born from (a picture, a 3D model, a ball of points), all at the start or a number per second, and live for a Lifespan. Gravity, Swirl, Wind, a Vortex, Attract to a point and a Floor to bounce on move them. Up to 4 million points. Scrubbing and export give the same frames as playing; press Cache simulation for heavy scenes.
+- **Bump into picture.** Wire a picture into Simulate Points and its shape becomes solid: falling points land on it, slow down, creep along its edges and spill off. Grip sets how much they stick, Rest distance how thick the layer gets, and Leave at the edge lets them disappear at the bottom.
+- **Rain onto this picture**, a one-step setup: right-click any picture node, Set up in one step, Rain onto this picture. It builds the whole look in one go: the picture as warm glowing dots on black, with glowing points raining from its top edges and gathering on its ledges.
+- **To Points: Top edges and Edges.** Points can now be born only on a picture's outline, or only on the parts of it that face up.
+- **Set Value: By age and By speed.** Color or size points by how old or how fast they are, for example young points yellow and old ones dark red.
+
+### Changed
+- **Draw Points draws straight from the graphics card**, so 2 million points are drawn without copying them back first.
+- **Inspector:** on long settings pages the first, unnamed settings are no longer folded away with no way to open them.
+
 ## [0.90.0-beta.1] - 2026-12-10
 
 The first beta of 0.9, "Foundations": points, and one rulebook for joining wires.

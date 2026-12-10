@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createGraph } from '../../graph';
+import { pointsFromPixels } from '../../lib/points';
 import { harness } from '../../testing';
 import type { Edge, GraphDoc, ImageValue, ModelValue, PointsValue } from '../../types';
 
@@ -66,5 +67,49 @@ describe('to-points node', () => {
     const s = (await t.evalGraph(surface, 'p', { port: 'points' })) as PointsValue;
     expect(s.count).toBe(1234);
     expect(s.attrs.N).toBeDefined();
+  });
+});
+
+describe('to-points: where on picture', () => {
+  // 40 x 40, a white square (10..29) on transparent
+  const square = () => {
+    const d = new Uint8ClampedArray(40 * 40 * 4);
+    for (let y = 10; y < 30; y++) for (let x = 10; x < 30; x++) d.fill(255, (y * 40 + x) * 4, (y * 40 + x) * 4 + 4);
+    return d;
+  };
+  const unit = 4 / 40;
+  const top = (20 - 10) * unit; // y of the square's top edge
+
+  it('Top edges of a square: points only on its top side, directions pointing up', () => {
+    const pts = pointsFromPixels(square(), 40, 40, 2, 'top');
+    expect(pts.count).toBeGreaterThanOrEqual(6);
+    for (let i = 0; i < pts.count; i++) {
+      expect(pts.P[i * 3 + 1]).toBeGreaterThan(top - 4 * unit);
+      expect(pts.attrs.N.data[i * 3 + 1]).toBeGreaterThanOrEqual(0.5);
+      expect(pts.P[i * 3 + 2]).toBe(0);
+    }
+    const mid = [...Array(pts.count).keys()].filter((i) => Math.abs(pts.P[i * 3]) < 0.5);
+    expect(mid.length).toBeGreaterThan(0);
+    for (const i of mid) expect(pts.attrs.N.data[i * 3 + 1]).toBeGreaterThan(0.95);
+  });
+
+  it('Edges: all four sides, directions pointing away from the shape; Every pixel is unchanged', () => {
+    const e = pointsFromPixels(square(), 40, 40, 2, 'edges');
+    const top = pointsFromPixels(square(), 40, 40, 2, 'top');
+    expect(e.count).toBeGreaterThan(top.count * 2);
+    for (let i = 0; i < e.count; i++) {
+      const out = e.P[i * 3] * e.attrs.N.data[i * 3] + e.P[i * 3 + 1] * e.attrs.N.data[i * 3 + 1];
+      expect(out).toBeGreaterThan(0); // away from the centre of the square
+    }
+    expect(pointsFromPixels(square(), 40, 40, 2).count).toBe(10 * 10);
+  });
+
+  it('a picture with no transparency uses brightness: a white square on black', () => {
+    const d = new Uint8ClampedArray(40 * 40 * 4);
+    for (let i = 0; i < 1600; i++) d.set([0, 0, 0, 255], i * 4);
+    for (let y = 10; y < 30; y++) for (let x = 10; x < 30; x++) d.set([255, 255, 255, 255], (y * 40 + x) * 4);
+    const pts = pointsFromPixels(d, 40, 40, 2, 'top');
+    expect(pts.count).toBeGreaterThanOrEqual(6);
+    for (let i = 0; i < pts.count; i++) expect(pts.P[i * 3 + 1]).toBeGreaterThan(top - 4 * unit);
   });
 });

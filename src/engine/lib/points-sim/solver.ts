@@ -1,0 +1,393 @@
+/**
+ * Simulate Points: the solver. State lives in four storage buffers (one vec4f per slot, see wgsl.ts). `advance(n)` runs n fixed steps;
+ * `snapshot()` / `restore()` copy the state (checkpoints); `copyToTextures` hands the picture of the points to the Points wire.
+ * It needs only a GPUDevice plus an allocator (the node passes the engine's counted one so memory stays accounted).
+ */
+import { uncountedAlloc } from '../../gpu/gpu';
+import { BIRTH, PACK, STEP, STEP_SOLID, UNIFORM_BYTES, UNIFORM_STRIDE, UNPACK } from './wgsl';
+import { colliderTexture, type ColliderData } from './collider';
+import { birthWindow, stepDt, type EmitterData, type PointsSimSpec } from './spec';
+
+export interface SimAlloc {
+  create(d: GPUBufferDescriptor): GPUBuffer;
+  destroy(b: GPUBuffer): void;
+}
+
+export interface PointsGpuTextures {
+  width: number;
+  pos: GPUTexture;
+  col: GPUTexture;
+  vel?: GPUTexture;
+}
+
+export interface PointsSnapshot {
+  pos: GPUBuffer;
+  vel: GPUBuffer;
+  col: GPUBuffer;
+  meta: GPUBuffer;
+  step: number;
+}
+
+const SLICES = 32;
+const store = () => GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST;
+export const BYTES_PER_SLOT = 64;
+
+const pipelines = new WeakMap<GPUDevice, Map<string, GPUComputePipeline>>();
+/** The step with a picture wall reads the r32float field with textureLoad: a real browser wants the explicit 'unfilterable-float' sample type. */
+function solidLayout(device: GPUDevice): GPUPipelineLayout {
+  const C = GPUShaderStage.COMPUTE;
+  const storage = (binding: number): GPUBindGroupLayoutEntry => ({ binding, visibility: C, buffer: { type: 'storage' } });
+  const bgl = device.createBindGroupLayout({
+    label: 'points-sim step-solid',
+    entries: [{ binding: 0, visibility: C, buffer: { type: 'uniform' } }, storage(1), storage(2), storage(3), storage(4), { binding: 8, visibility: C, texture: { sampleType: 'unfilterable-float' } }],
+  });
+  return device.createPipelineLayout({ bindGroupLayouts: [bgl] });
+}
+
+function pipeline(device: GPUDevice, name: string, code: string): GPUComputePipeline {
+  let m = pipelines.get(device);
+  if (!m) pipelines.set(device, (m = new Map()));
+  let p = m.get(name);
+  if (!p) {
+    p = device.createComputePipeline({ label: `points-sim-${name}`, layout: name === 'step-solid' ? solidLayout(device) : 'auto', compute: { module: device.createShaderModule({ label: `points-sim-${name}`, code }), entryPoint: 'main' } });
+    m.set(name, p);
+  }
+  return p;
+}
+
+/** Slots rounded up to whole rows of the output textures. */
+export function slotLayout(maxPoints: number): { width: number; rows: number; cap: number } {
+  const width = Math.max(1, Math.min(2048, Math.floor(maxPoints)));
+  const rows = Math.max(1, Math.ceil(maxPoints / width));
+  return { width, rows, cap: width * rows };
+}
+
+export function dispatchSize(slots: number): [number, number] {
+  const groups = Math.max(1, Math.ceil(slots / 64));
+  return [Math.min(groups, 65535), Math.ceil(groups / 65535)];
+}
+
+export class PointsSolver {
+  readonly cap: number;
+  readonly width: number;
+  readonly rows: number;
+  readonly pos: GPUBuffer;
+  readonly vel: GPUBuffer;
+  readonly col: GPUBuffer;
+  readonly meta: GPUBuffer;
+  private readonly emP: GPUBuffer;
+  private readonly emN: GPUBuffer;
+  private readonly emC: GPUBuffer;
+  private readonly uni: GPUBuffer;
+  private readonly birthGroups: GPUBindGroup[] = [];
+  private readonly stepGroups: GPUBindGroup[] = [];
+  private readonly uBytes = new ArrayBuffer(UNIFORM_STRIDE * SLICES);
+  private readonly uF = new Float32Array(this.uBytes);
+  private readonly uU = new Uint32Array(this.uBytes);
+  private readonly alloc: SimAlloc;
+  private fieldTex: GPUTexture | null = null;
+  private gone = false;
+  /** Steps done since the start. */
+  step = 0;
+  /** Milliseconds spent in `advance` waiting for the card (tests report it). */
+  stepMs = 0;
+
+  constructor(
+    readonly device: GPUDevice,
+    readonly spec: PointsSimSpec,
+    readonly emitter: EmitterData | null,
+    alloc?: SimAlloc,
+    readonly collider: ColliderData | null = null,
+  ) {
+    this.alloc = alloc ?? uncountedAlloc(device);
+    const l = slotLayout(spec.maxPoints);
+    this.cap = l.cap;
+    this.width = l.width;
+    this.rows = l.rows;
+    const bytes = this.cap * 16;
+    const mk = (label: string, size: number, usage: number) => this.alloc.create({ label: `points-sim ${label}`, size: Math.max(16, size), usage });
+    this.pos = mk('pos', bytes, store());
+    this.vel = mk('vel', bytes, store());
+    this.col = mk('col', bytes, store());
+    this.meta = mk('meta', bytes, store());
+    const n = emitter?.count ?? 0;
+    this.emP = mk('emitter pos', n * 16, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
+    this.emN = mk('emitter normal', n * 16, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
+    this.emC = mk('emitter colour', n * 16, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
+    if (emitter && n > 0) {
+      device.queue.writeBuffer(this.emP, 0, emitter.pos as BufferSource);
+      device.queue.writeBuffer(this.emN, 0, emitter.nrm as BufferSource);
+      device.queue.writeBuffer(this.emC, 0, emitter.col as BufferSource);
+    }
+    this.uni = mk('uniforms', UNIFORM_STRIDE * SLICES, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
+    const bp = pipeline(device, 'birth', BIRTH);
+    const sp = this.stepPipeline();
+    if (collider && spec.collide) this.fieldTex = colliderTexture(device, collider);
+    for (let i = 0; i < SLICES; i++) {
+      const u = { binding: 0, resource: { buffer: this.uni, offset: i * UNIFORM_STRIDE, size: UNIFORM_BYTES } };
+      const st = [u, { binding: 1, resource: { buffer: this.pos } }, { binding: 2, resource: { buffer: this.vel } }, { binding: 3, resource: { buffer: this.col } }, { binding: 4, resource: { buffer: this.meta } }];
+      this.birthGroups.push(
+        device.createBindGroup({
+          layout: bp.getBindGroupLayout(0),
+          entries: [...st, { binding: 5, resource: { buffer: this.emP } }, { binding: 6, resource: { buffer: this.emN } }, { binding: 7, resource: { buffer: this.emC } }],
+        }),
+      );
+      this.stepGroups.push(device.createBindGroup({ layout: sp.getBindGroupLayout(0), entries: this.fieldTex ? [...st, { binding: 8, resource: this.fieldTex.createView() }] : st }));
+    }
+    this.reset();
+  }
+
+  private stepPipeline(): GPUComputePipeline {
+    return this.collider && this.spec.collide ? pipeline(this.device, 'step-solid', STEP_SOLID) : pipeline(this.device, 'step', STEP);
+  }
+
+  /** Empty state, step 0 (all-at-start mode: the points are born now). */
+  reset(): void {
+    const enc = this.device.createCommandEncoder({ label: 'points-sim reset' });
+    for (const b of [this.pos, this.vel, this.col, this.meta]) enc.clearBuffer(b);
+    this.device.queue.submit([enc.finish()]);
+    this.step = 0;
+    if (this.spec.born === 'start') {
+      const count = Math.min(this.spec.maxPoints, Math.max(0, Math.round(this.spec.amount)));
+      if (count > 0) {
+        this.writeSlice(0, 0, 0, count, 1);
+        const enc2 = this.device.createCommandEncoder({ label: 'points-sim birth' });
+        this.recordBirth(enc2, 0);
+        this.device.queue.submit([enc2.finish()]);
+      }
+    }
+  }
+
+  /** Fill uniform slice `slot`: step number `i`, birth window [a, b) (b <= a: no births), `births` true when something is born. */
+  private writeSlice(slot: number, i: number, a: number, b: number, _births: number): void {
+    const s = this.spec;
+    const f = this.uF;
+    const u = this.uU;
+    const o = (slot * UNIFORM_STRIDE) / 4;
+    const dt = stepDt(s);
+    const set = (k: number, ...v: number[]) => {
+      for (let j = 0; j < 4; j++) f[o + k * 4 + j] = v[j] ?? 0;
+    };
+    set(0, dt, i * dt, s.floorOn ? 1 : 0, s.floorY);
+    set(1, s.bounce, s.friction, s.gravity, s.drag);
+    set(2, s.wind[0], s.wind[1], s.wind[2], s.swirl);
+    set(3, 1 / Math.max(1e-3, s.swirlSize), s.swirlChange, s.vortex, s.vortexAt[0]);
+    set(4, s.vortexAt[1], s.attractAt[0], s.attractAt[1], s.attractAt[2]);
+    set(5, s.attract, s.fadeOut ? 1 : 0, Math.max(1e-6, s.rate), s.life);
+    set(6, s.lifeSpread, s.speed, s.randomSpeed, s.size);
+    set(7, s.color[0], s.color[1], s.color[2], s.color[3]);
+    set(8, s.fountain[0], s.floorY + 0.02, s.fountain[1], s.fountain[2]);
+    const e = this.emitter;
+    const flags = (e && s.inherit && e.hasCd ? 1 : 0) | (e && s.inherit && e.hasSize ? 2 : 0) | (e && e.hasN ? 4 : 0);
+    const q = (o + 9 * 4);
+    u[q] = this.cap;
+    u[q + 1] = e?.count ?? 0;
+    u[q + 2] = a >>> 0;
+    u[q + 3] = b >>> 0;
+    const r = (o + 10 * 4);
+    u[r] = (s.seed >>> 0) || 0;
+    u[r + 1] = s.born === 'rate' ? 1 : 0;
+    u[r + 2] = flags;
+    u[r + 3] = 0;
+    const c = this.fieldTex ? this.collider : null;
+    set(11, c ? c.cell : 1, Math.max(0, s.thickness), Math.max(0, Math.min(1, s.grip)), s.leave ? 1 : 0);
+    set(12, c ? c.gw : 1, c ? c.gh : 1, c ? c.halfW : 1, c ? c.halfH : 1);
+    this.device.queue.writeBuffer(this.uni, slot * UNIFORM_STRIDE, this.uBytes, slot * UNIFORM_STRIDE, UNIFORM_BYTES);
+  }
+
+  private recordBirth(enc: GPUCommandEncoder, slot: number): void {
+    const [x, y] = dispatchSize(this.cap);
+    const pass = enc.beginComputePass({ label: 'points-sim birth' });
+    pass.setPipeline(pipeline(this.device, 'birth', BIRTH));
+    pass.setBindGroup(0, this.birthGroups[slot]);
+    pass.dispatchWorkgroups(x, y);
+    pass.end();
+  }
+
+  /** Run `n` more steps. Resolves when the card has finished them. */
+  async advance(n: number): Promise<void> {
+    if (this.gone || n <= 0) return;
+    const t0 = performance.now();
+    const [x, y] = dispatchSize(this.cap);
+    const sp = this.stepPipeline();
+    let left = n;
+    while (left > 0) {
+      const k = Math.min(SLICES, left);
+      const enc = this.device.createCommandEncoder({ label: 'points-sim steps' });
+      for (let j = 0; j < k; j++) {
+        const i = this.step + j;
+        let a = 0;
+        let b = 0;
+        if (this.spec.born === 'rate') [a, b] = birthWindow(this.spec, i);
+        this.writeSlice(j, i, a, b, 0);
+        if (b > a) this.recordBirth(enc, j);
+        const pass = enc.beginComputePass({ label: 'points-sim step' });
+        pass.setPipeline(sp);
+        pass.setBindGroup(0, this.stepGroups[j]);
+        pass.dispatchWorkgroups(x, y);
+        pass.end();
+      }
+      this.device.queue.submit([enc.finish()]);
+      this.step += k;
+      left -= k;
+      await this.device.queue.onSubmittedWorkDone();
+    }
+    this.stepMs += performance.now() - t0;
+  }
+
+  /** Copy position, colour and velocity into the output textures (they must be `width` x `rows` rgba32float). */
+  copyToTextures(t: PointsGpuTextures): void {
+    const enc = this.device.createCommandEncoder({ label: 'points-sim output' });
+    const bytesPerRow = this.rows > 1 ? this.width * 16 : undefined;
+    const size = [this.width, this.rows, 1];
+    const one = (buf: GPUBuffer, tex: GPUTexture) => enc.copyBufferToTexture({ buffer: buf, bytesPerRow, rowsPerImage: this.rows }, { texture: tex }, size);
+    one(this.pos, t.pos);
+    one(this.col, t.col);
+    if (t.vel) one(this.vel, t.vel);
+    this.device.queue.submit([enc.finish()]);
+  }
+
+  snapshot(): PointsSnapshot {
+    const bytes = this.cap * 16;
+    const mk = (label: string) => this.alloc.create({ label: `points-sim checkpoint ${label}`, size: Math.max(16, bytes), usage: GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
+    const snap = { pos: mk('pos'), vel: mk('vel'), col: mk('col'), meta: mk('meta'), step: this.step };
+    const enc = this.device.createCommandEncoder({ label: 'points-sim checkpoint' });
+    enc.copyBufferToBuffer(this.pos, 0, snap.pos, 0, bytes);
+    enc.copyBufferToBuffer(this.vel, 0, snap.vel, 0, bytes);
+    enc.copyBufferToBuffer(this.col, 0, snap.col, 0, bytes);
+    enc.copyBufferToBuffer(this.meta, 0, snap.meta, 0, bytes);
+    this.device.queue.submit([enc.finish()]);
+    return snap;
+  }
+
+  restore(s: PointsSnapshot): void {
+    const bytes = this.cap * 16;
+    const enc = this.device.createCommandEncoder({ label: 'points-sim restore' });
+    enc.copyBufferToBuffer(s.pos, 0, this.pos, 0, bytes);
+    enc.copyBufferToBuffer(s.vel, 0, this.vel, 0, bytes);
+    enc.copyBufferToBuffer(s.col, 0, this.col, 0, bytes);
+    enc.copyBufferToBuffer(s.meta, 0, this.meta, 0, bytes);
+    this.device.queue.submit([enc.finish()]);
+    this.step = s.step;
+  }
+
+  freeSnapshot(s: PointsSnapshot): void {
+    for (const b of [s.pos, s.vel, s.col, s.meta]) this.alloc.destroy(b);
+  }
+
+  /** The state on the processor: pos (x y z size), vel (x y z age), col, per slot. For tests and the cache. */
+  async read(): Promise<{ pos: Float32Array; vel: Float32Array; col: Float32Array }> {
+    const bytes = this.cap * 16;
+    const stages = [this.pos, this.vel, this.col].map(() => this.alloc.create({ label: 'points-sim read', size: Math.max(16, bytes), usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }));
+    try {
+      const enc = this.device.createCommandEncoder({ label: 'points-sim read' });
+      [this.pos, this.vel, this.col].forEach((b, i) => enc.copyBufferToBuffer(b, 0, stages[i], 0, bytes));
+      this.device.queue.submit([enc.finish()]);
+      const out: Float32Array[] = [];
+      for (const s of stages) {
+        await s.mapAsync(GPUMapMode.READ);
+        out.push(new Float32Array(s.getMappedRange().slice(0, bytes)));
+        s.unmap();
+      }
+      return { pos: out[0], vel: out[1], col: out[2] };
+    } finally {
+      for (const s of stages) this.alloc.destroy(s);
+    }
+  }
+
+  /** Cache form of the current picture: 12 bytes per slot (half floats x y z size, 8 bit rgba). */
+  async readPacked(): Promise<Uint32Array> {
+    return packState(this.device, this.alloc, this.pos, this.col, this.cap);
+  }
+
+  dispose(): void {
+    if (this.gone) return;
+    this.gone = true;
+    this.fieldTex?.destroy();
+    this.fieldTex = null;
+    for (const b of [this.pos, this.vel, this.col, this.meta, this.emP, this.emN, this.emC, this.uni]) this.alloc.destroy(b);
+  }
+}
+
+async function packState(device: GPUDevice, alloc: SimAlloc, pos: GPUBuffer, col: GPUBuffer, cap: number): Promise<Uint32Array> {
+  const bytes = cap * 12;
+  const dim = alloc.create({ label: 'points-sim pack n', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const out = alloc.create({ label: 'points-sim packed', size: Math.max(16, bytes), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+  const stage = alloc.create({ label: 'points-sim pack read', size: Math.max(16, bytes), usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+  try {
+    device.queue.writeBuffer(dim, 0, new Uint32Array([cap, 0, 0, 0]));
+    const p = pipeline(device, 'pack', PACK);
+    const group = device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: dim } }, { binding: 1, resource: { buffer: pos } }, { binding: 2, resource: { buffer: col } }, { binding: 3, resource: { buffer: out } }] });
+    const enc = device.createCommandEncoder({ label: 'points-sim pack' });
+    const pass = enc.beginComputePass();
+    pass.setPipeline(p);
+    pass.setBindGroup(0, group);
+    const [x, y] = dispatchSize(cap);
+    pass.dispatchWorkgroups(x, y);
+    pass.end();
+    enc.copyBufferToBuffer(out, 0, stage, 0, bytes);
+    device.queue.submit([enc.finish()]);
+    await stage.mapAsync(GPUMapMode.READ);
+    const res = new Uint32Array(stage.getMappedRange().slice(0, bytes));
+    stage.unmap();
+    return res;
+  } finally {
+    alloc.destroy(dim);
+    alloc.destroy(out);
+    alloc.destroy(stage);
+  }
+}
+
+/** Plays stored frames: unpacks one into pos + col buffers and copies them to the output textures. */
+export class PackedPlayer {
+  readonly cap: number;
+  readonly width: number;
+  readonly rows: number;
+  private readonly pos: GPUBuffer;
+  private readonly col: GPUBuffer;
+  private readonly src: GPUBuffer;
+  private readonly dim: GPUBuffer;
+
+  constructor(
+    readonly device: GPUDevice,
+    maxPoints: number,
+    private readonly alloc: SimAlloc = uncountedAlloc(device),
+  ) {
+    const l = slotLayout(maxPoints);
+    this.cap = l.cap;
+    this.width = l.width;
+    this.rows = l.rows;
+    const mk = (label: string, size: number, usage: number) => alloc.create({ label: `points-sim ${label}`, size: Math.max(16, size), usage });
+    this.pos = mk('play pos', this.cap * 16, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC);
+    this.col = mk('play col', this.cap * 16, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC);
+    this.src = mk('play src', this.cap * 12, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
+    this.dim = mk('play n', 16, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
+    device.queue.writeBuffer(this.dim, 0, new Uint32Array([this.cap, 0, 0, 0]));
+  }
+
+  /** Show the stored frame (`words`: 3 u32 per slot, starting at `offset` words of `data`). */
+  show(data: Uint32Array, offset: number, t: PointsGpuTextures): void {
+    this.device.queue.writeBuffer(this.src, 0, data as unknown as BufferSource, offset, this.cap * 3);
+    const p = pipeline(this.device, 'unpack', UNPACK);
+    const group = this.device.createBindGroup({
+      layout: p.getBindGroupLayout(0),
+      entries: [{ binding: 0, resource: { buffer: this.dim } }, { binding: 1, resource: { buffer: this.pos } }, { binding: 2, resource: { buffer: this.col } }, { binding: 3, resource: { buffer: this.src } }],
+    });
+    const enc = this.device.createCommandEncoder({ label: 'points-sim play' });
+    const pass = enc.beginComputePass();
+    pass.setPipeline(p);
+    pass.setBindGroup(0, group);
+    const [x, y] = dispatchSize(this.cap);
+    pass.dispatchWorkgroups(x, y);
+    pass.end();
+    const bytesPerRow = this.rows > 1 ? this.width * 16 : undefined;
+    const size = [this.width, this.rows, 1];
+    enc.copyBufferToTexture({ buffer: this.pos, bytesPerRow, rowsPerImage: this.rows }, { texture: t.pos }, size);
+    enc.copyBufferToTexture({ buffer: this.col, bytesPerRow, rowsPerImage: this.rows }, { texture: t.col }, size);
+    this.device.queue.submit([enc.finish()]);
+  }
+
+  dispose(): void {
+    for (const b of [this.pos, this.col, this.src, this.dim]) this.alloc.destroy(b);
+  }
+}

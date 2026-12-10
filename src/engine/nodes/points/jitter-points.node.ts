@@ -1,6 +1,7 @@
 import { defineNode } from '../../define';
 import { jitterPoints } from '../../lib/points-ops';
 import type { PointsValue } from '../../types';
+import { pointsOnCpu } from '../../lib/points-gpu';
 
 /** Whole trips of each point's shake per loop when "Every frame" is on. */
 const SHAKE_CYCLES = 8;
@@ -30,9 +31,10 @@ export default defineNode({
     everyFrame: { type: 'bool', default: false, label: 'Every frame', hint: 'Off: one fixed shake. On: the shake keeps changing and repeats every loop.' },
   },
   summary: (p, wired) => (!wired?.has('points') ? 'Wire points into Points' : `Shakes by ${p.amount}${p.everyFrame ? ' · every frame' : ''}`),
-  render(ctx) {
-    const pv = ctx.in.points as PointsValue | null;
-    if (!pv) return {};
+  async render(ctx) {
+    const raw = ctx.in.points as PointsValue | null;
+    if (!raw) return {};
+    const pv = await pointsOnCpu(ctx.gpu, raw);
     const p = ctx.params;
     return { points: jitterPoints(pv, p.amount, p.seed, ctx.time.phase, p.everyFrame ? SHAKE_CYCLES : 0) };
   },

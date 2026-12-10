@@ -120,6 +120,7 @@ export function visibleParams(def: AnyNodeDef, params: Record<string, unknown>, 
   for (const [key, p] of Object.entries(def.params as Record<string, ParamDef>)) {
     if (p.type === 'json' || key === 'liveTick' || (key === 'session' && p.type === 'string')) continue;
     if (p.hideWhenWired && wiredInputs?.has(p.hideWhenWired)) continue;
+    if (p.showWhenWired && !wiredInputs?.has(p.showWhenWired)) continue;
     try {
       if (p.visibleIf && !p.visibleIf(params)) continue;
     } catch {

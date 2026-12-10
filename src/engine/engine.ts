@@ -9,6 +9,7 @@ import { conversionStats, isPendingColor, runConversion } from './convert-run';
 import { Registry, canConnect, paramBundles, paramMotion, paramSocketType } from './define';
 import { Gpu } from './gpu/gpu';
 import { clampProxy, proxySize } from './lib/proxy-size';
+import { clearPointsRuns, forgetPointsRuns, pruneRunsExcept } from './lib/points-sim/run';
 import { stableStringify } from './lib/stable-json';
 import { deriveProcessStatus, isBackgroundCaching, isServable, placeholderCard, PLACEHOLDER_STEPS, processDataPresent, processResultOf, type ProcessStatus } from './process';
 import { defOf, flattenGraph, groupData, groupDefOf, GROUP_TYPE, hasGroups, localId, nodeAtPath, PATH_SEP, resolveFlatTarget, storedCount, type FlatView } from './group';
@@ -30,6 +31,7 @@ import type {
   NodeGpu,
   NodeInstance,
   ParamDef,
+  PointsValue,
   ProcessArray,
   ProcessView,
   TimeInfo,
@@ -224,6 +226,15 @@ const isTextureSocket = (type: string): boolean => type === 'image' || type === 
 /** GPU textures a value keeps alive: an image's own, or the pictures inside a material. */
 function texturesOf(v: unknown): GPUTexture[] {
   if (isTextured(v)) return [v.texture];
+  // Points that live on the graphics card (PointsValue.gpu): position, colour and velocity textures, kept like a picture
+  if (v && typeof v === 'object' && (v as { kind?: string }).kind === 'points') {
+    const g = (v as PointsValue).gpu;
+    if (!g) return [];
+    const out = [g.pos];
+    if (g.col !== g.pos) out.push(g.col);
+    if (g.vel && !out.includes(g.vel)) out.push(g.vel);
+    return out;
+  }
   if (v && typeof v === 'object' && (v as { kind?: string }).kind === 'material') {
     const out: GPUTexture[] = [];
     for (const m of Object.values((v as MaterialValue).maps)) if (m && !out.includes(m.texture)) out.push(m.texture);
@@ -432,6 +443,8 @@ export class Engine {
     this.feedbackRan.clear();
     const root = req.graph;
     const project = root.project;
+    // kept particle simulations of nodes that are gone are freed
+    pruneRunsExcept(this.gpu.device, new Set(root.nodes.map((n) => n.id)), PATH_SEP);
     if (this.nodeStates.size) {
       // forget the state of nodes that are no longer in the document (a group's inner nodes go with their group)
       const here = new Set(root.nodes.map((n) => n.id));
@@ -964,6 +977,7 @@ export class Engine {
     this.cache.clear();
     this.cacheBytes = 0;
     this.reads.clear();
+    clearPointsRuns(this.gpu.device); // kept particle simulations hold the card's memory too
     if (!opts.demote) this.nodeStates.clear();
     // Pixels in the RAM tier (and the weightless analysis results) stay valid when the cache is only cleared to save memory, not when content changed.
     if (!opts.demote) {
@@ -1535,12 +1549,22 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
             if (isTextured(cv as Value)) {
               this.gpu.retain((cv as { texture: GPUTexture }).texture);
               pulled.push((cv as { texture: GPUTexture }).texture);
+            } else {
+              for (const t of texturesOf(cv)) {
+                this.gpu.retain(t);
+                pulled.push(t);
+              }
             }
             return cv as never;
           }
           if (isTextured(v)) {
             this.gpu.retain(v.texture);
             pulled.push(v.texture);
+          } else if (v && typeof v === 'object' && (v as { kind?: string }).kind === 'points') {
+            for (const t of texturesOf(v)) {
+              this.gpu.retain(t);
+              pulled.push(t);
+            }
           }
           return v;
         },
@@ -1584,7 +1608,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       // a keepsState result is held under a key nothing can look up again (it also makes everything downstream miss rather than reuse old history)
       const key = def.keepsState ? `${fullKey(used)}!s${++this.stateRenders}` : fullKey(used);
       let bytes = 0;
-      for (const tex of retained) bytes += tex.width * tex.height * (tex.format === 'rgba8unorm' ? 4 : 8);
+      for (const tex of retained) bytes += tex.width * tex.height * (tex.format === 'rgba8unorm' ? 4 : tex.format === 'rgba32float' ? 16 : 8);
       const old = this.cache.get(key);
       if (old) {
         this.releaseEntry(old);
@@ -1601,7 +1625,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       }
       if (liteKey && tv) {
         const cpuOnly: Record<string, Value | null> = {};
-        for (const [port, v] of Object.entries(outputs)) if (!isTextured(v) && !(Array.isArray(v) && v.length && isTextured(v[0]))) cpuOnly[port] = v;
+        for (const [port, v] of Object.entries(outputs)) if (!isTextured(v) && !(Array.isArray(v) && v.length && isTextured(v[0])) && texturesOf(v).length === 0) cpuOnly[port] = v;
         this.lite.set(liteKey, { node: id, outputs: cpuOnly, lastUsed: this.tick });
       }
       return { key, outputs, tv };
@@ -1799,6 +1823,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     this.selfIndex.clear();
     this.pullAllow.clear();
     this.nodeStates.clear();
+    forgetPointsRuns(this.gpu.device);
     this.dropCold(); // the key space is gone with the cache
   }
 

@@ -672,6 +672,14 @@ export interface PointsValue {
     | { kind: 'terrain'; cols: number; rows: number };
   /** Identity for caches (GPU buffers of Draw Points, conversions), when the producer has one. */
   key?: string;
+  /**
+   * Optional: the points on the graphics card, as pooled textures, so a simulation's millions of points are drawn without a copy back.
+   * Point i is texel i, row by row, `width` texels a row. `pos` (rgba32float) = x y z size; `col` (rgba32float) = straight sRGB rgba;
+   * `vel` (rgba32float, optional) = velocity xyz + age in seconds. The kernel keeps them alive and recycles them like pictures.
+   * When `gpu` is set, `P` and `attrs` may be EMPTY (length 0; `count` is still right) until a node that needs the numbers on the
+   * processor calls `pointsOnCpu(ctx.gpu, value)` from lib/points-gpu.ts, which reads them back once and returns a full value.
+   */
+  gpu?: { width: number; pos: GPUTexture; col: GPUTexture; vel?: GPUTexture };
 }
 
 export interface SocketValueMap {
@@ -786,6 +794,8 @@ interface ParamBase {
   visibleIf?: (params: Record<string, unknown>) => boolean;
   /** Hide the control while this input has a wire (a setting that stands in for what the wire would bring, e.g. the Cloth's "Shape underneath"). Presentation only. */
   hideWhenWired?: string;
+  /** Show the control only while this input has a wire (a setting that only matters once the wire is there, e.g. Simulate Points' Grip). Presentation only. */
+  showWhenWired?: string;
   hint?: string;
   /**
    * The value for a node that has NO value stored for this param, where that must differ from `default`. A new node gets every
@@ -1063,7 +1073,7 @@ export interface PassOptions {
    */
   wgsl: string;
   /** 'rgba16float' for intermediate data that needs range/precision. Default 'rgba8unorm'. */
-  format?: 'rgba8unorm' | 'rgba16float';
+  format?: 'rgba8unorm' | 'rgba16float' | 'rgba32float';
 }
 
 /** GPU services handed to a node. Textures created here are tracked and recycled by the kernel. */
@@ -1074,7 +1084,7 @@ export interface NodeGpu {
   /** Like `pass`, typed as a mask. */
   passMask(options: PassOptions): MaskValue;
   /** A blank pooled texture wrapped as an image (for compute shaders or copies). */
-  alloc(width: number, height: number, unit: number, format?: 'rgba8unorm' | 'rgba16float'): ImageValue;
+  alloc(width: number, height: number, unit: number, format?: 'rgba8unorm' | 'rgba16float' | 'rgba32float'): ImageValue;
   /** Upload CPU pixels. `straight: true` (default) = data is non-premultiplied RGBA and gets premultiplied. */
   upload(data: Uint8Array | Uint8ClampedArray, width: number, height: number, unit: number, straight?: boolean): ImageValue;
   /** Read back to CPU as straight RGBA8 (premultiplication undone by default). SLOW: use only for analysis on small images. */
