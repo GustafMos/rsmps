@@ -6,6 +6,11 @@
 .rs-tp__loop { gap: var(--s-2); height: 32px; margin-left: var(--s-2); padding: 0 var(--s-3); font-family: var(--font-pixel); letter-spacing: 0.06em; font-size: var(--fs-sm); }
 .rs-tp__loopstate { font-family: var(--font-mono); font-size: var(--fs-xs); padding: 1px 5px; background: #00000040; border-radius: var(--r); }
 .rs-tp__loop.is-on { background: var(--yellow); border-color: #ffe08a; color: #1a1400; box-shadow: 0 2px 0 #8a6b0a; }
+.rs-tp__fillwrap { display: flex; align-items: center; gap: var(--s-2); flex: none; min-width: 0; }
+.rs-tp__fill { gap: var(--s-2); height: 32px; padding: 0 var(--s-3); font-family: var(--font-pixel); letter-spacing: 0.06em; font-size: var(--fs-sm); white-space: nowrap; flex: none; }
+.rs-tp__fill.is-on { background: var(--yellow); border-color: #ffe08a; color: #1a1400; box-shadow: 0 2px 0 #8a6b0a; }
+.rs-tp__fillnote { font-size: var(--fs-xs); color: var(--text-dim); max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-tp__fillnote.is-warn { color: var(--yellow); }
 .rs-tp__loop.is-on:hover { background: #ffd35f; }
 .rs-tp__read { display: flex; flex-direction: column; line-height: 1.2; min-width: 84px; }
 .rs-tp__time { font-size: var(--fs-lg); color: var(--text); }

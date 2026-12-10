@@ -23,7 +23,7 @@ import { resolveNodeParams, type Engine, type EvalRequest, type EvalResult } fro
 import type { Gpu } from '../engine/gpu/gpu';
 import { resolveParams } from '../engine/audio/params';
 import { batchCount } from '../engine/graph';
-import { pendingProcesses, processLabel, processOrder, processResultOf, withProcessResult, type PendingProcess, type ProcessStatus } from '../engine/process';
+import { PLACEHOLDER_STEPS, pendingProcesses, processLabel, processOrder, processResultOf, withProcessResult, type PendingProcess, type ProcessStatus } from '../engine/process';
 import { defOf, groupData, GROUP_MAX_DEPTH, GROUP_TYPE, hasGroups, localId, nodeAtPath, PATH_SEP } from '../engine/group';
 import type {
   AnyNodeDef,
@@ -69,6 +69,12 @@ export interface JobSpec<T> {
   label?: string;
   /** GPU-heavy: counted against `maxGpu`. */
   gpu: boolean;
+  /**
+   * A background job: playback does not hold it, and at every `yield()` it waits for spare time (`SchedulerOptions.spareTime`, with its own
+   * running average of the time between yields as the estimate) instead of taking the GPU. It still holds for editing, paused rendering and
+   * another open project.
+   */
+  background?: boolean;
   run(ctl: JobControl): Promise<T>;
 }
 
@@ -76,7 +82,9 @@ export interface SchedulerOptions {
   maxGpu?: number;
   maxLight?: number;
   /** A reason to hold every job ('playing', 'interacting', 'paused'), or null. Call `poke()` when the answer changes. */
-  hold?: () => string | null;
+  hold?: (background: boolean) => string | null;
+  /** Resolves when the GPU has `estimateMs` to spare (`Player.waitForSpareTime`); rejects with an AbortError when `signal` aborts. Without it a background job only gives the event loop a turn. */
+  spareTime?: (estimateMs: number, signal: AbortSignal) => Promise<void>;
   /** The project whose jobs may run; null = no restriction. */
   activeProject?: () => string | null;
   now?: () => number;
@@ -97,7 +105,14 @@ interface Rec {
   reject(e: unknown): void;
   wake?: () => void;
   lastYield: number;
+  /** Background jobs: when the current unit of work began, and the running average of a unit (ms). */
+  unitStart: number;
+  unitAvg: number;
+  yields: number;
 }
+
+/** First guess of a background unit of work (ms), until the job has shown how long its own units take. */
+export const BACKGROUND_UNIT_MS = 30;
 
 const abortError = (msg = 'The process was canceled.') => new DOMException(msg, 'AbortError');
 const isAbortLike = (e: unknown) => (e as { name?: string } | null)?.name === 'AbortError';
@@ -172,7 +187,11 @@ export class ProcessScheduler {
       resolve,
       reject,
       lastYield: 0,
+      unitStart: 0,
+      unitAvg: BACKGROUND_UNIT_MS,
+      yields: 0,
     };
+    if (spec.background) rec.info.background = true;
     this.recs.set(id, rec);
     this.emit('added', rec);
     this.poke();
@@ -221,7 +240,7 @@ export class ProcessScheduler {
   private waitReason(rec: Rec): string | null {
     const active = this.o.activeProject?.() ?? null;
     if (active !== null && rec.spec.project !== active) return 'another project is open';
-    return this.o.hold?.() ?? null;
+    return this.o.hold?.(!!rec.spec.background) ?? null;
   }
 
   private running(gpu: boolean): number {
@@ -232,7 +251,9 @@ export class ProcessScheduler {
 
   /** Re-check holds and start (or resume) whatever may run now. Call when playback / dragging / the active project changes. */
   poke(): void {
-    for (const rec of this.recs.values()) {
+    // A job the user asked for goes before a background one (the one-at-a-time rule is the same for both).
+    const order = [...this.recs.values()].sort((a, b) => Number(!!a.spec.background) - Number(!!b.spec.background));
+    for (const rec of order) {
       const st = rec.info.state;
       if (st !== 'queued' && st !== 'paused') continue;
       const why = this.waitReason(rec);
@@ -251,6 +272,18 @@ export class ProcessScheduler {
     this.patch(rec, { state: 'running', startedAt: this.o.now() });
     this.emit('started', rec);
     rec.lastYield = this.o.now();
+    rec.unitStart = this.o.now();
+    const bg = !!rec.spec.background;
+    const pauseFor = async (why: string) => {
+      this.patch(rec, { state: 'paused', pausedFor: why });
+      this.emit('paused', rec);
+      this.poke(); // the slot is free: another job may start
+      await new Promise<void>((res) => {
+        rec.wake = res;
+      });
+      rec.wake = undefined;
+      if (!rec.ctl.signal.aborted) this.emit('resumed', rec);
+    };
     const ctl: JobControl = {
       signal: rec.ctl.signal,
       progress: (fraction, note, detail) => {
@@ -260,19 +293,28 @@ export class ProcessScheduler {
       wouldWait: () => this.waitReason(rec),
       yield: async () => {
         if (rec.ctl.signal.aborted) throw abortError();
+        if (bg) {
+          const unit = this.o.now() - rec.unitStart;
+          // (the time before the first yield is setup, not a unit of work)
+          if (rec.yields++ > 0 && unit > 0) rec.unitAvg = rec.unitAvg * 0.7 + unit * 0.3;
+        }
         const why = this.waitReason(rec);
-        if (why) {
-          this.patch(rec, { state: 'paused', pausedFor: why });
-          this.emit('paused', rec);
-          this.poke(); // the slot is free: another job may start
-          await new Promise<void>((res) => {
-            rec.wake = res;
-          });
-          rec.wake = undefined;
-          if (!rec.ctl.signal.aborted) this.emit('resumed', rec);
-        } else if (this.o.now() - rec.lastYield >= this.o.yieldEveryMs) {
+        if (why) await pauseFor(why);
+        else if (!bg && this.o.now() - rec.lastYield >= this.o.yieldEveryMs) {
           await this.o.macroYield();
           rec.lastYield = this.o.now();
+        }
+        if (bg) {
+          // One unit at a time, only when the GPU has that much to spare; and if the user began editing meanwhile, wait for that first.
+          for (let i = 0; i < 1000; i++) {
+            if (rec.ctl.signal.aborted) throw abortError();
+            if (this.o.spareTime) await this.o.spareTime(Math.max(2, Math.round(rec.unitAvg)), rec.ctl.signal);
+            else await this.o.macroYield();
+            const again = this.waitReason(rec);
+            if (!again) break;
+            await pauseFor(again);
+          }
+          rec.lastYield = rec.unitStart = this.o.now();
         }
         if (rec.ctl.signal.aborted) throw abortError();
       },
@@ -442,7 +484,15 @@ export interface ProcessRuntimeDeps {
   /** Draw a finished frame and encode it. Defaults to an OffscreenCanvas WebGPU presenter; tests inject their own. */
   encode?: (image: { texture: GPUTexture; width: number; height: number }, quality: 'lossless' | 'compressed') => Promise<Blob>;
   activeProject?: () => Promise<string | null>;
-  player?: { hold(): () => void; readonly isPlaying?: boolean; invalidate?(): void };
+  player?: {
+    hold(): () => void;
+    readonly isPlaying?: boolean;
+    invalidate?(): void;
+    /** Background jobs: spare GPU time between frames, and "background work is queued" for the Fill cache switch. */
+    waitForSpareTime?(estimateMs: number, signal?: AbortSignal): Promise<void>;
+    setBackgroundBusy?(fn: (() => boolean) | null): void;
+    setBackgroundKey?(fn: ((feeding: ReadonlySet<string>) => string) | null): void;
+  };
   governor?: { enter(mode: 'export'): () => void };
   /** Extra "the user is busy" check (besides playback) for hosts that know more. */
   busy?: () => boolean;
@@ -464,11 +514,33 @@ export class ProcessRuntime implements ProcessApi {
   constructor(private d: ProcessRuntimeDeps) {
     this.scheduler = new ProcessScheduler({
       ...d.scheduler,
-      hold: () => (d.player?.isPlaying ? 'playback' : d.busy?.() ? 'the app is busy' : this.hints.has('paused') ? 'rendering is paused' : this.hints.has('interacting') ? 'you are editing' : null),
+      // Playback holds a normal job; a background job works in the spare time between frames instead.
+      hold: (background) => (d.player?.isPlaying && !background ? 'playback' : d.busy?.() ? 'the app is busy' : this.hints.has('paused') ? 'rendering is paused' : this.hints.has('interacting') ? 'you are editing' : null),
+      spareTime: d.player?.waitForSpareTime ? (ms, signal) => d.player!.waitForSpareTime!(ms, signal) : undefined,
       activeProject: () => this.active,
     });
+    // While background work is queued or running the Fill cache switch waits: its frames would change anyway when the job finishes.
+    d.player?.setBackgroundBusy?.(() => this.scheduler.list().some((j) => j.background && (j.state === 'queued' || j.state === 'running' || j.state === 'paused')));
+    // The viewed picture is drawn again when a background job that feeds it starts, stops or reaches the next 10 % step.
+    d.player?.setBackgroundKey?.((feeding) =>
+      this.scheduler
+        .list()
+        .filter((j) => j.background && (j.state === 'queued' || j.state === 'running' || j.state === 'paused') && feeding.has(j.node))
+        .map((j) => `${j.node}:${j.state === 'queued' ? 'q' : Math.floor(j.progress * PLACEHOLDER_STEPS)}`)
+        .join(','),
+    );
+    const bucket = new Map<string, number>();
     this.scheduler.subscribe((e) => {
       if (e.type !== 'progress') d.player?.invalidate?.(); // a node's stand-in / state changed: show it at the next frame
+      else if (e.job.background) {
+        // The "caching" card shows a percentage in 10 steps: show a new step at once, also while the player is idle.
+        const b = Math.floor(e.job.progress * PLACEHOLDER_STEPS);
+        if (bucket.get(e.job.id) !== b) {
+          bucket.set(e.job.id, b);
+          d.player?.invalidate?.();
+        }
+      }
+      if (e.type === 'done' || e.type === 'failed' || e.type === 'cancelled' || e.type === 'dismissed') bucket.delete(e.job.id);
       for (const l of this.changed) l(e);
     });
   }
@@ -522,8 +594,9 @@ export class ProcessRuntime implements ProcessApi {
   live(nodeId: string): ProcessLive | null {
     const j = this.scheduler.find(this.active, nodeId);
     if (!j) return null;
-    if (j.state === 'queued') return { state: 'queued', progress: 0 };
-    if (j.state === 'running' || j.state === 'paused') return { state: 'running', progress: j.progress, note: j.note };
+    const background = j.background ? { background: true } : {};
+    if (j.state === 'queued') return { state: 'queued', progress: 0, ...background };
+    if (j.state === 'running' || j.state === 'paused') return { state: 'running', progress: j.progress, note: j.note, ...background };
     if (j.state === 'failed') return { state: 'failed', progress: j.progress, error: j.error };
     return null;
   }
@@ -620,6 +693,7 @@ export class ProcessRuntime implements ProcessApi {
       title: def.process.title,
       label: processLabel(graph, this.d.registry, nodeId),
       gpu: def.process.gpu !== false,
+      background: opts.background === true,
       run: (ctl) => this.execute(graph, { ...node, id: nodeId }, def, projectId, opts, ctl),
     });
     const onAbort = () => this.scheduler.cancelNode(projectId, nodeId);
@@ -690,7 +764,8 @@ export class ProcessRuntime implements ProcessApi {
     const liveGraph = () => (live ??= withProcessResult(graph, registry, nodeId, null));
     const open = new Set<ProcessPull>();
     const startedAt = Date.now();
-    const heavy = pdef.gpu !== false;
+    // A background job never holds the player and never clears its caches: no trim, no export mode, no hold.
+    const heavy = pdef.gpu !== false && opts.background !== true;
     let releaseHold: (() => void) | null = null;
     if (heavy) {
       await this.beginHeavy();

@@ -2,6 +2,12 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.81.0-beta.1] - 2026-12-10
+
+### Added
+- **Fill cache switch on the timeline.** Next to the green bar under the timeline there is now a **FILL CACHE** switch (a **Fill** button on a phone). Turn it on and the app draws every frame that is missing, once, in spare time, until the whole bar is green. A note beside it says "Caching N of M frames", then "All M frames cached", or tells you when memory is full. Playback is smooth once the bar is green.
+- **Heavy fire caches itself in Live projects.** In Project settings set "How you'll use this project" to Live. Then Smoke & Fire 3D and Explosion 3D calculate themselves in the background about a second and a half after you stop changing them. Meanwhile the node shows "Caching in the background" with a percentage (or its old cache), everything else keeps playing, and when it is ready Simulation switches to Use cache and it plays from the cache.
+
 ## [0.80.0] - 2026-12-10
 
 The full 0.8 release, "Stable base". It brings everything from betas 1 to 15 below to everyone: beta updates, real menus with "What's this?" help, keys from any setting, drag handles in the viewer, pictures in colors (Gradient, Color Cycle, Picture fit), the web beta, the Test this beta project, Import files and View menus, fire in your own colors, Image to 3D in 3D Scenes, right-angle wires, phone fixes and many speed fixes. Opening the app after updating shows "What's new in 0.8".

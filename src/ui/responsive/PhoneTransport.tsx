@@ -4,6 +4,8 @@ import type { InputSchema, OutputSchema } from '../../engine/types';
 import { Icon } from '../components/Icon';
 import { NumberField } from '../components/NumberField';
 import { CheckField, SelectField } from '../components/fields';
+import { FILL_CACHE_HINT, fillCacheText } from '../../io/fill-cache';
+import { FillCacheSwitch } from '../transport/FillCacheSwitch';
 import { MemoryMeter } from '../transport/MemoryMeter';
 import { ProcessesButton } from '../transport/ProcessesButton';
 import { RenderPause } from '../transport/RenderPause';
@@ -50,6 +52,7 @@ export function PhoneTransport() {
       )}
       <Readout />
       <Scrubber />
+      <FillCacheSwitch compact />
       <button className={`rs-btn rs-btn--icon${loop ? ' rs-ptp__loop is-on' : ' rs-ptp__loop'}${keepGoing ? ' is-na' : ''}`} onClick={() => ed.setProject({ loop: !loop })} role="switch" aria-checked={loop} aria-label="Loop" title="Loop: every animated node repeats exactly over the duration">
         <Icon name="loop" size={18} />
       </button>
@@ -67,6 +70,7 @@ function TransportSheet({ onClose }: { onClose: () => void }) {
   const lengthSet = useEd((s) => effectiveDuration(s.graph, io.registry) !== null);
   const hasAudio = useEd((s) => s.graph.nodes.some((n) => hasAudioSockets(io.registry.get(n.type))));
   const audio = usePlayer((s) => s.audio);
+  const fc = usePlayer((s) => s.fillCache);
   const [scale, setScale] = useState<PreviewScale>(() => loadPreviewScale(typeof localStorage === 'undefined' ? null : localStorage) ?? 'auto');
   return (
     <Sheet title="Playback" onClose={onClose}>
@@ -80,6 +84,11 @@ function TransportSheet({ onClose }: { onClose: () => void }) {
         <span className="rs-sheet__lbl">Keep going</span>
         <CheckField value={!!project.keepGoing} onChange={(v) => ed.setProject({ keepGoing: v })} label={project.keepGoing ? 'On: time never starts over' : 'Off'} />
       </div>
+      <div className="rs-sheet__row">
+        <span className="rs-sheet__lbl">Fill cache</span>
+        <CheckField value={fc.on} onChange={(v) => io.player.setFillCache(v)} label={fc.on ? fillCacheText(fc) || 'On' : 'Off'} />
+      </div>
+      <p className="rs-insp__hint">{FILL_CACHE_HINT}</p>
       <div className="rs-sheet__row">
         <span className="rs-sheet__lbl">Preview scale</span>
         <SelectField

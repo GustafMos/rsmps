@@ -129,7 +129,10 @@ export function ProcessPanel({
         </div>
       )}
       <p className="rs-insp__hint">
-        {hint ?? pdef.description ?? 'Runs once, outside playback.'} Edits before this node never restart it by themselves: it only says it is stale. Playing back or dragging pauses it; it continues by itself.
+        {hint ?? pdef.description ?? 'Runs once, outside playback.'}{' '}
+        {pdef.backgroundInLive && graph.project.workMode === 'live'
+          ? 'This is a Live project, so it caches by itself in the background a moment after you stop changing things. It only uses the spare time between frames, so playback keeps going. Pressing the button does it right now.'
+          : 'Edits before this node never restart it by themselves: it only says it is stale. Playing back or dragging pauses it; it continues by itself.'}
       </p>
     </div>
   );

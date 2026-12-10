@@ -7,7 +7,7 @@
 import type { AnyNodeDef, GraphDoc, NodeInstance, ParamDef } from '../types';
 import type { Registry } from '../define';
 import { allNodePaths, defOf, nodeAtPath, updateNodeAtPath } from '../group';
-import { processLabel, processResultOf, type ProcessStatus } from '../process';
+import { isBackgroundCaching, processLabel, processResultOf, type ProcessStatus } from '../process';
 
 export interface WorkModeNote {
   /** Full path id (`group/inner` inside groups). */
@@ -126,6 +126,8 @@ export function liveWarnings(
 /** The live warning of one node (what the node face and inspector show), or null. */
 export function liveNote(node: Pick<NodeInstance, 'params' | 'type' | 'bypass'>, def: AnyNodeDef, status?: ProcessStatus | null): string | null {
   if (node.bypass) return null;
+  // Being cached in the background: the node is not running live, so there is nothing to warn about.
+  if (isBackgroundCaching(status)) return null;
   let cached = false;
   let processNote: string | null = null;
   if (def.process) {
