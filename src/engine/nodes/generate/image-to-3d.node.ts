@@ -46,11 +46,9 @@ export default defineNode({
   guide: {
     does: 'Turns a picture into a solid object: the picture is its front (and back) face, transparent pixels are holes and it has thickness.',
     steps: [
-      'Wire a picture into Picture.',
-      'You can also wire a picture into Side image and a picture into Back image (optional).',
+      'Wire a picture into Picture (a Side image and a Back image are optional).',
       'Change Mode, Thickness and Relief in the panel until it looks right. Thickness: Scene units. The picture’s longer side is 2 units.',
-      'Its Image output is the finished picture of the object. To put it in a 3D Scene with other 3D objects, press Put in a 3D Scene (one tap), or wire its 3D Model output into a 3D Scene.',
-      'The 3D Model output keeps the thickness, the walls, the back face, the move, scale, rotate and spin. It leaves out Bevel, Relief from a Depth map, the Displace map and the Deform effects: those only show in the Image output.',
+      'To stand it in a 3D Scene with other 3D objects, press Put in a 3D Scene (one tap), or wire its 3D Model output into a 3D Scene. Bevel, Relief, the Displace map and Deform only show in the Image output.',
       'Depth is a second output for compositing: wire it into the nodes that use it.',
     ],
     needs: [
