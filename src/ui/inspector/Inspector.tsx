@@ -514,7 +514,7 @@ function ParamGroups({
   const rows = groups.reduce((n, g) => n + g.items.length, 0);
   const named = groups.filter((g) => g.name);
   const longPage = rows > 14 && named.length >= 3;
-  const startsFolded = (name: string): boolean => longPage && name !== named[0].name;
+  const startsFolded = (name: string): boolean => longPage && name !== '' && name !== named[0].name;
   const foldKey = (name: string) => `${node.type}:${name}`;
   const isClosed = (name: string): boolean => FOLD_MEMORY.get(foldKey(name)) ?? (autoClosed(name) || startsFolded(name));
   return (

@@ -1,6 +1,7 @@
 import { defineNode } from '../../define';
 import { attractPoints } from '../../lib/points-ops';
 import type { PathValue, PointsValue } from '../../types';
+import { pointsOnCpu } from '../../lib/points-gpu';
 
 /** Pulls points toward a spot, or toward a path. */
 export default defineNode({
@@ -35,9 +36,10 @@ export default defineNode({
     if (!wired?.has('points')) return 'Wire points into Points';
     return `Pulls ${Math.round(p.strength * 100)}% toward ${wired.has('path') ? 'the path' : 'the position'}${p.radius > 0 ? ` · within ${p.radius}` : ''}`;
   },
-  render(ctx) {
-    const pv = ctx.in.points as PointsValue | null;
-    if (!pv) return {};
+  async render(ctx) {
+    const raw = ctx.in.points as PointsValue | null;
+    if (!raw) return {};
+    const pv = await pointsOnCpu(ctx.gpu, raw);
     const p = ctx.params;
     return { points: attractPoints(pv, [p.positionX, p.positionY, p.positionZ], p.strength, p.radius, ctx.in.path as PathValue | null) };
   },

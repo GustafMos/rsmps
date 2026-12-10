@@ -18,6 +18,7 @@ export function withPositions(pv: PointsValue, P: Float32Array): PointsValue {
 export function withAttr(pv: PointsValue, name: string, attr: PointAttr): PointsValue {
   const out: PointsValue = { ...pv, attrs: { ...pv.attrs, [name]: attr } };
   delete out.key;
+  delete out.gpu; // the card's copy no longer matches
   return out;
 }
 
@@ -101,10 +102,42 @@ export function attractPoints(pv: PointsValue, target: [number, number, number],
   return withPositions(pv, P);
 }
 
-export type ValueSource = 'fixed' | 'height' | 'distance' | 'random';
+export type ValueSource = 'fixed' | 'height' | 'distance' | 'random' | 'age' | 'speed';
+
+/** True when the points carry the per-point velocity (`v`) and age (`age`) that Simulate Points writes. */
+export function hasMotionData(pv: PointsValue): boolean {
+  return !!(pv.attrs.v && pv.attrs.v.size === 3 && pv.attrs.age && pv.attrs.age.size === 1);
+}
+
+/**
+ * Per point 0..1 by age (0 at birth, 1 at the oldest point present, which is about the end of life) or by speed (length of velocity,
+ * 1 at the fastest). The per-point life length is not on the wire, so the oldest point stands in for it. All 0 when the points carry
+ * no velocity/age.
+ */
+function motionRamp(pv: PointsValue, how: 'age' | 'speed'): Float32Array {
+  const n = pv.count, t = new Float32Array(n);
+  if (!hasMotionData(pv)) return t;
+  if (how === 'age') {
+    const a = pv.attrs.age.data;
+    let hi = 0;
+    for (let i = 0; i < n; i++) if (a[i] > hi) hi = a[i];
+    if (hi > 1e-9) for (let i = 0; i < n; i++) t[i] = Math.min(1, Math.max(0, a[i] / hi));
+    return t;
+  }
+  const v = pv.attrs.v.data;
+  let hi = 0;
+  for (let i = 0; i < n; i++) {
+    const s = Math.hypot(v[i * 3], v[i * 3 + 1], v[i * 3 + 2]);
+    t[i] = s;
+    if (s > hi) hi = s;
+  }
+  if (hi > 1e-9) for (let i = 0; i < n; i++) t[i] /= hi;
+  return t;
+}
 
 /** Per point 0..1: how high it is (lowest = 0), how far from the centre of the bounding box (nearest = 0), or a seeded random number. */
 export function pointRamp(pv: PointsValue, how: Exclude<ValueSource, 'fixed'>, seed: number): Float32Array {
+  if (how === 'age' || how === 'speed') return motionRamp(pv, how);
   const n = pv.count, P = pv.P, t = new Float32Array(n);
   if (how === 'random') {
     for (let i = 0; i < n; i++) t[i] = hash01(i, seed | 0);
@@ -150,6 +183,7 @@ function paletteAt(colors: [number, number, number][], t: number, out: Float32Ar
 
 /** Give every point one colour (`Cd`), either fixed or taken along a gradient by height / distance / random. */
 export function setColor(pv: PointsValue, how: ValueSource, fixed: [number, number, number, number], colors: [number, number, number][], seed: number): PointsValue {
+  if ((how === 'age' || how === 'speed') && !hasMotionData(pv)) return pv;
   const n = pv.count, data = new Float32Array(n * 4);
   if (how === 'fixed') {
     for (let i = 0; i < n; i++) data.set(fixed, i * 4);
@@ -162,6 +196,7 @@ export function setColor(pv: PointsValue, how: ValueSource, fixed: [number, numb
 
 /** Give every point one number under `name`: fixed, or From..To by height / distance / random. */
 export function setNumber(pv: PointsValue, name: string, how: ValueSource, value: number, from: number, to: number, seed: number): PointsValue {
+  if ((how === 'age' || how === 'speed') && !hasMotionData(pv)) return pv;
   const n = pv.count, data = new Float32Array(n);
   if (how === 'fixed') data.fill(value);
   else {

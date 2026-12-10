@@ -1,6 +1,7 @@
 /** Runtime converters for the Points ways listed in lib/points-rules.ts, keyed by way id. Used by convert-run.ts. */
 import type { ConvertRunner } from '../conversions';
 import type { ImageValue, ModelValue, PathValue, PointsValue, TerrainValue } from '../types';
+import { pointsOnCpu } from './points-gpu';
 import { pointsFromModel, pointsFromPath, pointsFromPicture, pointsFromTerrain, pointsToModel, pointsToPath } from './points';
 
 /** Same input value, same result (so the points keep their identity between frames and Draw Points keeps its GPU copy). */
@@ -21,8 +22,8 @@ const model = cached((v: ModelValue) => pointsFromModel(v));
 const path = cached((v: PathValue) => pointsFromPath(v));
 const picture = cached((v: ImageValue, env) => pointsFromPicture(env.gpu, v));
 const terrain = cached((v: TerrainValue, env) => pointsFromTerrain(env.gpu, v));
-const toModel = cached((v: PointsValue) => pointsToModel(v));
-const toPath = cached((v: PointsValue) => pointsToPath(v));
+const toModel = cached(async (v: PointsValue, env) => pointsToModel(await pointsOnCpu(env.gpu as never, v)));
+const toPath = cached(async (v: PointsValue, env) => pointsToPath(await pointsOnCpu(env.gpu as never, v)));
 
 export const POINTS_RUNNERS: Record<string, ConvertRunner> = {
   'model-to-points': (v, env) => model(v as ModelValue, env),

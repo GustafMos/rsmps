@@ -6,6 +6,7 @@ import { hideSupportLinks } from '../../io/android';
 import { setAllFor, setCameraFor, showInAr, walkAround } from '../../engine/lib/ar-setup';
 import { bestQualityGraph } from '../../engine/lib/work-mode';
 import { drawOnScope } from '../../engine/lib/scope-setup';
+import { rainOnPicture } from '../../engine/lib/rain-setup';
 import { cutWithShape, giveOwnLoop, moveResult3d } from '../../engine/lib/boolean-setup';
 import { putInScene } from '../../engine/lib/scene-setup';
 import { plantTrees } from '../../engine/lib/environment/plant-setup';
@@ -1718,6 +1719,29 @@ export class Editor {
     this.select([r.outlinesId]);
     if (r.scopeId) this.setViewed(this.fullId(r.scopeId));
     return r.outlinesId;
+  }
+
+  /**
+   * "Rain onto this picture": To Points (Top edges) > Simulate Points (bumping into the same picture) > Draw Points, plus the dotted portrait
+   * and a Stack Layers over it, all wired, ONE undo step. Shows the Stack Layers in the viewer. Returns its id (null on an error, which is a toast).
+   */
+  rainOnPicture(picId: string): string | null {
+    let out: { stackId: string } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = rainOnPicture(g, this.registry, picId);
+        out = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    const r = out as { stackId: string } | null;
+    if (!r) return null;
+    this.select([r.stackId]);
+    this.setViewed(this.fullId(r.stackId));
+    return r.stackId;
   }
 
   /**

@@ -1,6 +1,7 @@
 import { defineNode } from '../../define';
 import { deleteMask, keepPoints, type DeleteRule } from '../../lib/points-ops';
 import type { PointsValue } from '../../types';
+import { pointsOnCpu } from '../../lib/points-gpu';
 
 /** Removes the points where a rule holds. */
 export default defineNode({
@@ -58,9 +59,10 @@ export default defineNode({
       default: return `Deletes "${p.attr}" above ${p.value}`;
     }
   },
-  render(ctx) {
-    const pv = ctx.in.points as PointsValue | null;
-    if (!pv) return {};
+  async render(ctx) {
+    const raw = ctx.in.points as PointsValue | null;
+    if (!raw) return {};
+    const pv = await pointsOnCpu(ctx.gpu, raw);
     const p = ctx.params;
     const keep = deleteMask(pv, { rule: p.rule as DeleteRule, fraction: p.fraction, seed: p.seed, height: p.height, box: [p.boxX, p.boxY, p.boxZ], radius: p.radius, attr: p.attr.trim(), value: p.value });
     return { points: keepPoints(pv, keep) };

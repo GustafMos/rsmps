@@ -37,7 +37,7 @@ export function attr(points: PointsValue, name: string): PointAttr | undefined {
 /** A new value with `name` set (or replaced). `data` must be `count * size` long. The old value is untouched. */
 export function withAttr(points: PointsValue, name: string, size: AttrSize, data: Float32Array): PointsValue {
   if (data.length !== points.count * size) throw new Error(`Points: "${name}" needs ${points.count * size} numbers (${points.count} points x ${size}), got ${data.length}.`);
-  const { key: _key, ...rest } = points;
+  const { key: _key, gpu: _gpu, ...rest } = points; // the card's copy no longer matches
   return { ...rest, attrs: { ...points.attrs, [name]: { size, data } } };
 }
 
@@ -72,9 +72,9 @@ export function pointsBounds(points: PointsValue): PointsBounds {
 }
 
 /** How far apart neighbouring points are, roughly (scene units): the size a dot needs to touch its neighbours. */
-export function pointSpacing(points: PointsValue): number {
+export function pointSpacing(points: PointsValue, box?: PointsBounds): number {
   if (points.count < 2) return 0.1;
-  const b = pointsBounds(points);
+  const b = box ?? pointsBounds(points);
   const d = [b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]].sort((a, c) => c - a);
   const n = points.count;
   const tiny = Math.max(d[0] * 0.02, 1e-9);
@@ -83,8 +83,8 @@ export function pointSpacing(points: PointsValue): number {
 }
 
 /** The size (scene units) a point is drawn at when it has no `size` value: a bit under the spacing between points. */
-export function defaultPointSize(points: PointsValue): number {
-  return Math.max(0.002, 0.8 * pointSpacing(points));
+export function defaultPointSize(points: PointsValue, box?: PointsBounds): number {
+  return Math.max(0.002, 0.8 * pointSpacing(points, box));
 }
 
 /* ------------------------------------------------------------------------------------------ */
@@ -456,16 +456,99 @@ export function pictureStep(width: number, height: number, budget = PICTURE_POIN
   return Math.max(1, Math.ceil(Math.sqrt((width * height) / budget)));
 }
 
-/** Points from straight RGBA8 pixels (row 0 = top): one per `step` pixels, skipping fully clear pixels. Pure (no GPU). */
-export function pointsFromPixels(data: Uint8ClampedArray, width: number, height: number, step: number): PointsValue {
+/**
+ * The shape of a picture as a yes/no mask (row 0 = top): where it has transparency, the shape is its alpha; a picture with no transparency
+ * at all is a shape by brightness instead. `fromBrightness` says which one was used (the nodes tell the user).
+ */
+export function pictureMask(data: Uint8ClampedArray, width: number, height: number): { solid: Uint8Array; fromBrightness: boolean } {
+  const n = width * height;
+  let fromBrightness = true;
+  for (let i = 0; i < n; i++) {
+    if (data[i * 4 + 3] < 250) {
+      fromBrightness = false;
+      break;
+    }
+  }
+  const solid = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const s = i * 4;
+    if (fromBrightness) solid[i] = 0.2126 * data[s] + 0.7152 * data[s + 1] + 0.0722 * data[s + 2] > 127 ? 1 : 0;
+    else solid[i] = data[s + 3] > 127 ? 1 : 0;
+  }
+  return { solid, fromBrightness };
+}
+
+/** Which pixels of a picture become points. */
+export type PicturePlaces = 'all' | 'edges' | 'top';
+
+/** Pixels of the shape's border (solid with a non-solid or outside 4-neighbour) and the outward direction there (unit, x right, y up). Pure. */
+export function pictureEdgePixels(solid: Uint8Array, width: number, height: number, radius: number): { index: Int32Array; nx: Float32Array; ny: Float32Array } {
+  const r = Math.max(1, Math.round(radius));
+  // box blur of the mask (separable, with running sums): its slope points into the shape
+  const a = new Float32Array(width * height);
+  const b = new Float32Array(width * height);
+  for (let y = 0; y < height; y++) {
+    let sum = 0;
+    for (let x = -r; x <= r; x++) sum += x >= 0 && x < width ? solid[y * width + x] : 0;
+    for (let x = 0; x < width; x++) {
+      a[y * width + x] = sum;
+      const out = x - r;
+      const inn = x + r + 1;
+      if (out >= 0) sum -= solid[y * width + out];
+      if (inn < width) sum += solid[y * width + inn];
+    }
+  }
+  for (let x = 0; x < width; x++) {
+    let sum = 0;
+    for (let y = -r; y <= r; y++) sum += y >= 0 && y < height ? a[y * width + x] : 0;
+    for (let y = 0; y < height; y++) {
+      b[y * width + x] = sum;
+      const out = y - r;
+      const inn = y + r + 1;
+      if (out >= 0) sum -= a[out * width + x];
+      if (inn < height) sum += a[inn * width + x];
+    }
+  }
+  const at = (x: number, y: number) => b[Math.min(height - 1, Math.max(0, y)) * width + Math.min(width - 1, Math.max(0, x))];
+  const sol = (x: number, y: number) => (x < 0 || y < 0 || x >= width || y >= height ? 0 : solid[y * width + x]);
+  const index: number[] = [];
+  const nx: number[] = [];
+  const ny: number[] = [];
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (!solid[y * width + x]) continue;
+      if (sol(x - 1, y) && sol(x + 1, y) && sol(x, y - 1) && sol(x, y + 1)) continue;
+      const gx = -(at(x + 1, y) - at(x - 1, y));
+      const gy = at(x, y + 1) - at(x, y - 1); // rows grow downward: more shape below = outward is UP (world y), so no sign flip
+      const l = Math.hypot(gx, gy);
+      if (l < 1e-6) continue;
+      index.push(y * width + x);
+      nx.push(gx / l);
+      ny.push(gy / l);
+    }
+  }
+  return { index: Int32Array.from(index), nx: Float32Array.from(nx), ny: Float32Array.from(ny) };
+}
+
+/** An outward direction counts as "facing up" when its up part is at least this. */
+export const TOP_EDGE_UP = 0.5;
+
+/**
+ * Points from straight RGBA8 pixels (row 0 = top): one per `step` pixels, skipping fully clear pixels. Pure (no GPU).
+ * `places` 'edges' / 'top': only along the border of the picture's shape (see pictureMask), about one point every `step` pixels along it, each
+ * with `N` = the outward direction (z = 0); 'top' keeps only the border that faces up.
+ */
+export function pointsFromPixels(data: Uint8ClampedArray, width: number, height: number, step: number, places: PicturePlaces = 'all'): PointsValue {
   const st = Math.max(1, Math.round(step));
+  const unit = PICTURE_WIDTH / width;
+  const from = { kind: 'picture' as const, width, height, step: st };
+  if (places !== 'all') return edgePoints(data, width, height, st, places === 'top', unit, from);
   const cols = Math.ceil(width / st);
   const rows = Math.ceil(height / st);
   const maxN = cols * rows;
   const P = new Float32Array(maxN * 3);
   const Cd = new Float32Array(maxN * 4);
   const uv = new Float32Array(maxN * 2);
-  const unit = PICTURE_WIDTH / width;
   let n = 0;
   for (let r = 0; r < rows; r++) {
     const py = Math.min(height - 1, r * st + (st >> 1));
@@ -485,14 +568,57 @@ export function pointsFromPixels(data: Uint8ClampedArray, width: number, height:
     }
   }
   const sizeData = new Float32Array(n).fill(st * unit);
-  return makePoints(P.slice(0, n * 3), { Cd: { size: 4, data: Cd.slice(0, n * 4) }, size: { size: 1, data: sizeData }, uv: { size: 2, data: uv.slice(0, n * 2) } }, { from: { kind: 'picture', width, height, step: st } });
+  return makePoints(P.slice(0, n * 3), { Cd: { size: 4, data: Cd.slice(0, n * 4) }, size: { size: 1, data: sizeData }, uv: { size: 2, data: uv.slice(0, n * 2) } }, { from });
+}
+
+function edgePoints(data: Uint8ClampedArray, width: number, height: number, st: number, topOnly: boolean, unit: number, from: NonNullable<PointsValue['from']>): PointsValue {
+  const { solid } = pictureMask(data, width, height);
+  const e = pictureEdgePixels(solid, width, height, Math.max(2, st));
+  // one point per cell of `st` pixels: the border pixel nearest the cell's centre
+  const cols = Math.ceil(width / st);
+  const best = new Map<number, number>();
+  const bestD = new Map<number, number>();
+  for (let k = 0; k < e.index.length; k++) {
+    if (topOnly && e.ny[k] < TOP_EDGE_UP) continue;
+    const px = e.index[k] % width;
+    const py = (e.index[k] - px) / width;
+    const cell = Math.floor(py / st) * cols + Math.floor(px / st);
+    const d = Math.hypot(px - (Math.floor(px / st) * st + st / 2), py - (Math.floor(py / st) * st + st / 2));
+    if (d < (bestD.get(cell) ?? Infinity)) {
+      best.set(cell, k);
+      bestD.set(cell, d);
+    }
+  }
+  const chosen = [...best.entries()].sort((x, y) => x[0] - y[0]).map((x) => x[1]);
+  const n = chosen.length;
+  const P = new Float32Array(n * 3);
+  const N = new Float32Array(n * 3);
+  const Cd = new Float32Array(n * 4);
+  const uv = new Float32Array(n * 2);
+  chosen.forEach((k, j) => {
+    const px = e.index[k] % width;
+    const py = (e.index[k] - px) / width;
+    const s = e.index[k] * 4;
+    P[j * 3] = (px + 0.5 - width / 2) * unit;
+    P[j * 3 + 1] = (height / 2 - (py + 0.5)) * unit;
+    N[j * 3] = e.nx[k];
+    N[j * 3 + 1] = e.ny[k];
+    // fully clear pixels cannot be on the border; a picture without transparency keeps its own colour
+    Cd[j * 4] = data[s] / 255;
+    Cd[j * 4 + 1] = data[s + 1] / 255;
+    Cd[j * 4 + 2] = data[s + 2] / 255;
+    Cd[j * 4 + 3] = data[s + 3] / 255;
+    uv[j * 2] = (px + 0.5) / width;
+    uv[j * 2 + 1] = (py + 0.5) / height;
+  });
+  return makePoints(P, { N: { size: 3, data: N }, Cd: { size: 4, data: Cd }, size: { size: 1, data: new Float32Array(n).fill(st * unit) }, uv: { size: 2, data: uv } }, { from });
 }
 
 /** A picture as points: one per `step` pixels (0 = as small a step as keeps it under about 250 000). Reads the picture back from the GPU. */
-export async function pointsFromPicture(gpu: { read(image: { texture: GPUTexture; width: number; height: number }, straight?: boolean): Promise<Uint8ClampedArray> }, image: ImageValue, step = 0): Promise<PointsValue> {
+export async function pointsFromPicture(gpu: { read(image: { texture: GPUTexture; width: number; height: number }, straight?: boolean): Promise<Uint8ClampedArray> }, image: ImageValue, step = 0, places: PicturePlaces = 'all'): Promise<PointsValue> {
   const st = step >= 1 ? Math.round(step) : pictureStep(image.width, image.height);
   const data = await gpu.read(image, true);
-  return pointsFromPixels(data, image.width, image.height, st);
+  return pointsFromPixels(data, image.width, image.height, st, places);
 }
 
 /* ------------------------------------------------------------------------------------------ */

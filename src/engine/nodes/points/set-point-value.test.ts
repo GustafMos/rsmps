@@ -36,3 +36,30 @@ describe('set-point-value', () => {
     expect(Math.max(...d.attrs.size.data)).toBeCloseTo(1, 5);
   });
 });
+
+describe('set-point-value by age and speed', () => {
+  const moving = (): PointsValue => ({
+    kind: 'points', count: 3, P: new Float32Array(9),
+    attrs: { v: { size: 3, data: new Float32Array([0, 0, 0, 3, 0, 0, 0, 4, 0]) }, age: { size: 1, data: new Float32Array([0, 1, 2]) } },
+  });
+  const go = async (params: Record<string, unknown>, pv: PointsValue) => {
+    const t = await harness();
+    return (await t.run('set-point-value', params, { points: pv as never })).points as unknown as PointsValue;
+  };
+  it('by age: 0 at birth, 1 at the oldest', async () => {
+    const r = await go({ name: 'size', how: 'age', from: 10, to: 20 }, moving());
+    expect(Array.from(r.attrs.size.data)).toEqual([10, 15, 20]);
+    const c = await go({ name: 'Cd', how: 'age', palette: [[1, 0, 0], [0, 0, 1]] }, moving());
+    expect(Array.from(c.attrs.Cd.data.slice(0, 4))).toEqual([1, 0, 0, 1]);
+    expect(Array.from(c.attrs.Cd.data.slice(8, 12))).toEqual([0, 0, 1, 1]);
+  });
+  it('by speed: length of velocity, fastest = 1', async () => {
+    const r = await go({ name: 'size', how: 'speed', from: 0, to: 4 }, moving());
+    expect(Array.from(r.attrs.size.data).map((v) => +v.toFixed(3))).toEqual([0, 3, 4]);
+  });
+  it('points without velocity/age are left unchanged', async () => {
+    const sq = square();
+    const r = await go({ name: 'Cd', how: 'age' }, sq);
+    expect(r.attrs.Cd.data).toBe(sq.attrs.Cd.data);
+  });
+});

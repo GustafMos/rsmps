@@ -1,6 +1,7 @@
 import { defineNode } from '../../define';
 import { noiseMovePoints } from '../../lib/points-ops';
 import type { PointsValue } from '../../types';
+import { pointsOnCpu } from '../../lib/points-gpu';
 
 /** A flowing noise field pushes the points. */
 export default defineNode({
@@ -28,9 +29,10 @@ export default defineNode({
     seed: { type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', hint: 'A different number gives a different pattern.' },
   },
   summary: (p, wired) => (!wired?.has('points') ? 'Wire points into Points' : `Pushes by ${p.strength}${p.speed > 0 ? ` · flows ${p.speed}× per loop` : ' · still'}`),
-  render(ctx) {
-    const pv = ctx.in.points as PointsValue | null;
-    if (!pv) return {};
+  async render(ctx) {
+    const raw = ctx.in.points as PointsValue | null;
+    if (!raw) return {};
+    const pv = await pointsOnCpu(ctx.gpu, raw);
     const p = ctx.params;
     return { points: noiseMovePoints(pv, p.strength, p.size, p.seed, ctx.time.phase, p.speed) };
   },

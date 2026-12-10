@@ -2,6 +2,7 @@ import { defineNode } from '../../define';
 import { renderModelParts } from '../../lib/model-render';
 import { pointsToModelNote, pointsToPath } from '../../lib/points';
 import type { ModelValue, PathValue, PointsValue } from '../../types';
+import { pointsOnCpu } from '../../lib/points-gpu';
 
 /**
  * From Points: points back into a 3D model or a path. Points that came from a model rebuild that model with the moved points; any
@@ -40,7 +41,7 @@ export default defineNode({
     return 'the model rebuilt from its points, or a small shape on every other point (the first 20,000 at most)';
   },
   async render(ctx) {
-    const pts = ctx.in.points;
+    const pts = await pointsOnCpu(ctx.gpu, ctx.in.points);
     const key = `${ctx.params.shapeSize}`;
     let hit = cache.get(pts);
     if (!hit || hit.key !== key) {

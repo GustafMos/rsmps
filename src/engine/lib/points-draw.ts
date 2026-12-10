@@ -3,11 +3,14 @@
  * Round dots and squares are cut out in the shader (4x multisampling with a hand-made coverage mask gives soft edges and honest depth), a
  * picture look samples a sprite. A Glow pass puts an additive halo under the dots. Dots nearer the camera cover farther ones.
  *
- * The point data goes to the GPU once per Points value (interleaved position, colour, size) and is kept in a small least-recently-used
- * cache that destroys the buffers it drops (through the Gpu, so `gpu.stats()` counts them); nothing waits for garbage collection.
+ * The vertex shader reads each point from two rgba32float textures by instance index (lib/points-gpu.ts layout: texel i = point i, 2048
+ * wide). Points that already live on the card (PointsValue.gpu, from a simulation) are drawn as they are, no copy. CPU-only points are
+ * uploaded once per value into textures kept in a small least-recently-used cache that destroys what it drops (through the Gpu, so
+ * `gpu.stats()` counts them); nothing waits for garbage collection.
  */
 import { cameraBasis, orbitPosition, PROJECTION_ID } from './gen-camera';
-import { defaultPointSize, pointsBounds } from './points';
+import { defaultPointSize, pointsBounds, type PointsBounds } from './points';
+import { gpuPointsBounds, packPoints, writeTexels } from './points-gpu';
 import type { CameraValue, ImageValue, NodeGpu, PointsValue } from '../types';
 
 export type DotLook = 'round' | 'square' | 'sprite';
@@ -28,72 +31,44 @@ export interface DrawPointsOptions {
   unit: number;
 }
 
-const FLOATS = 8;
 const MAX_CACHED = 3;
 const MAX_CACHE_BYTES = 384 * 1024 * 1024;
 
 interface Uploaded {
-  buffer: GPUBuffer;
+  gpuPoints: NonNullable<PointsValue['gpu']>;
   gpu: NodeGpu;
   device: GPUDevice;
   bytes: number;
-  count: number;
 }
 const uploads = new Map<PointsValue, Uploaded>();
 
 function dropUpload(key: PointsValue): void {
   const u = uploads.get(key);
   if (!u) return;
-  u.gpu.destroyBuffer(u.buffer);
+  u.gpu.destroyTexture(u.gpuPoints.pos);
+  u.gpu.destroyTexture(u.gpuPoints.col);
   uploads.delete(key);
 }
 
-/** The point data as the GPU reads it: x y z, r g b a, size per point. Built once per value. */
-export function interleavePoints(points: PointsValue): Float32Array {
-  const n = points.count;
-  const out = new Float32Array(n * FLOATS);
-  const P = points.P;
-  const cd = points.attrs.Cd && points.attrs.Cd.size === 4 ? points.attrs.Cd.data : null;
-  const sz = points.attrs.size && points.attrs.size.size === 1 ? points.attrs.size.data : null;
-  const fallback = defaultPointSize(points);
-  for (let i = 0; i < n; i++) {
-    const o = i * FLOATS;
-    out[o] = P[i * 3];
-    out[o + 1] = P[i * 3 + 1];
-    out[o + 2] = P[i * 3 + 2];
-    if (cd) {
-      out[o + 3] = cd[i * 4];
-      out[o + 4] = cd[i * 4 + 1];
-      out[o + 5] = cd[i * 4 + 2];
-      out[o + 6] = cd[i * 4 + 3];
-    } else {
-      out[o + 3] = 1;
-      out[o + 4] = 1;
-      out[o + 5] = 1;
-      out[o + 6] = 1;
-    }
-    out[o + 7] = sz ? sz[i] : fallback;
-  }
-  return out;
-}
-
-function pointsBuffer(gpu: NodeGpu, points: PointsValue): Uploaded {
+/** The textures a value is drawn from: its own on the card, or a cached upload of its CPU data. */
+function pointTextures(gpu: NodeGpu, points: PointsValue): NonNullable<PointsValue['gpu']> {
+  if (points.gpu) return points.gpu;
   const device = gpu.device;
   const hit = uploads.get(points);
   if (hit && hit.device === device) {
     uploads.delete(points);
     uploads.set(points, hit); // most recently used last
-    return hit;
+    return hit.gpuPoints;
   }
   if (hit) dropUpload(points);
-  const maxCount = Math.max(1, Math.floor(device.limits.maxBufferSize / (FLOATS * 4)));
-  const count = Math.min(points.count, maxCount);
-  const data = interleavePoints(points);
-  const bytes = Math.max(32, count * FLOATS * 4);
-  const buffer = gpu.createBuffer({ size: bytes, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST, label: 'points' }, 'points');
-  if (count > 0) device.queue.writeBuffer(buffer, 0, data.buffer, data.byteOffset, count * FLOATS * 4);
-  const entry: Uploaded = { buffer, gpu, device, bytes, count };
-  uploads.set(points, entry);
+  const pk = packPoints(points);
+  const usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST;
+  const make = (label: string) => gpu.createTexture({ label, size: [pk.width, pk.rows], format: 'rgba32float', usage }, 'points');
+  const gp = { width: pk.width, pos: make('points pos'), col: make('points col') };
+  writeTexels(device, gp.pos, pk.pos, pk.width, pk.rows);
+  writeTexels(device, gp.col, pk.col, pk.width, pk.rows);
+  const bytes = pk.width * pk.rows * 32;
+  uploads.set(points, { gpuPoints: gp, gpu, device, bytes });
   let total = 0;
   for (const u of uploads.values()) total += u.bytes;
   for (const k of [...uploads.keys()]) {
@@ -102,12 +77,12 @@ function pointsBuffer(gpu: NodeGpu, points: PointsValue): Uploaded {
     total -= uploads.get(k)!.bytes;
     dropUpload(k);
   }
-  return entry;
+  return gp;
 }
 
-/** How many point buffers are kept right now (tests). */
+/** How many uploaded point copies are kept right now (tests). */
 export const pointBufferCount = (): number => uploads.size;
-/** Free every kept point buffer (tests, device loss). */
+/** Free every kept upload (tests, device loss). */
 export function freePointBuffers(): void {
   for (const k of [...uploads.keys()]) dropUpload(k);
 }
@@ -116,12 +91,14 @@ export function freePointBuffers(): void {
  * The camera used when none is wired: flat points (a picture) are seen straight from the front, filling the frame, so a picture made
  * into points looks like the picture; a 3D cloud is seen from a little above and to the side.
  */
-export function framePointsCamera(points: PointsValue, width: number, height: number): CameraValue {
-  const b = pointsBounds(points);
+export function framePointsCamera(points: PointsValue, width: number, height: number, box?: PointsBounds & { maxSize?: number }): CameraValue {
+  const b = box ?? pointsBounds(points);
   // leave room for the dots themselves (the biggest one, by its `size` value)
-  let pad = defaultPointSize(points);
+  let pad = defaultPointSize(points, b);
   const sz = points.attrs.size;
-  if (sz && sz.size === 1) {
+  if (box?.maxSize !== undefined && points.P.length < points.count * 3) {
+    pad = box.maxSize; // points that only live on the card: the biggest dot was found there
+  } else if (sz && sz.size === 1 && sz.data.length >= points.count) {
     pad = 0;
     for (let i = 0; i < points.count; i++) if (sz.data[i] > pad) pad = sz.data[i];
   }
@@ -146,6 +123,8 @@ struct U { c: array<vec4f, 7> }
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var tex: texture_2d<f32>;
 @group(0) @binding(2) var smp: sampler;
+@group(0) @binding(3) var posTex: texture_2d<f32>;
+@group(0) @binding(4) var colTex: texture_2d<f32>;
 
 struct VOut {
   @builtin(position) pos: vec4f,
@@ -168,6 +147,12 @@ fn place(vi: u32, p: vec3f, c: vec4f, s: f32, grow: f32) -> VOut {
   let hs = s * u.c[5].x * 0.5 * grow;
   var o: VOut;
   o.q = corner;
+  if (s <= 0.0) {
+    // dead or unborn point: collapse to nothing off screen, so no pixel is shaded
+    o.pos = vec4f(2.0, 2.0, 2.0, 1.0);
+    o.col = vec4f(0.0);
+    return o;
+  }
   var centre = vec2f(0.0);
   var half = vec2f(0.0);
   if (persp) {
@@ -191,11 +176,19 @@ fn place(vi: u32, p: vec3f, c: vec4f, s: f32, grow: f32) -> VOut {
   return o;
 }
 
-@vertex fn vsDot(@builtin(vertex_index) vi: u32, @location(0) p: vec3f, @location(1) c: vec4f, @location(2) s: f32) -> VOut {
-  return place(vi, p, c, s, 1.0);
+fn load(ii: u32) -> array<vec4f, 2> {
+  let w = u32(u.c[6].w);
+  let xy = vec2u(ii % w, ii / w);
+  return array<vec4f, 2>(textureLoad(posTex, xy, 0), textureLoad(colTex, xy, 0));
 }
-@vertex fn vsHalo(@builtin(vertex_index) vi: u32, @location(0) p: vec3f, @location(1) c: vec4f, @location(2) s: f32) -> VOut {
-  return place(vi, p, c, s, 3.0);
+
+@vertex fn vsDot(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VOut {
+  let d = load(ii);
+  return place(vi, d[0].xyz, d[1], d[0].w, 1.0);
+}
+@vertex fn vsHalo(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VOut {
+  let d = load(ii);
+  return place(vi, d[0].xyz, d[1], d[0].w, 3.0);
 }
 
 struct FOut {
@@ -260,19 +253,10 @@ function getPipes(device: GPUDevice): Promise<Pipes> {
           { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
           { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
           { binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
+          { binding: 3, visibility: GPUShaderStage.VERTEX, texture: { sampleType: 'unfilterable-float' } },
+          { binding: 4, visibility: GPUShaderStage.VERTEX, texture: { sampleType: 'unfilterable-float' } },
         ],
       });
-      const buffers: GPUVertexBufferLayout[] = [
-        {
-          arrayStride: FLOATS * 4,
-          stepMode: 'instance',
-          attributes: [
-            { shaderLocation: 0, offset: 0, format: 'float32x3' },
-            { shaderLocation: 1, offset: 12, format: 'float32x4' },
-            { shaderLocation: 2, offset: 28, format: 'float32' },
-          ],
-        },
-      ];
       const pl = device.createPipelineLayout({ bindGroupLayouts: [layout] });
       const add: GPUBlendState = { color: { srcFactor: 'one', dstFactor: 'one', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one', operation: 'add' } };
       return {
@@ -281,7 +265,7 @@ function getPipes(device: GPUDevice): Promise<Pipes> {
         dot: device.createRenderPipeline({
           label: 'draw-points dots',
           layout: pl,
-          vertex: { module, entryPoint: 'vsDot', buffers },
+          vertex: { module, entryPoint: 'vsDot' },
           fragment: { module, entryPoint: 'fsDot', targets: [{ format: 'rgba8unorm' }] },
           primitive: { topology: 'triangle-list', cullMode: 'none' },
           depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less-equal' },
@@ -290,7 +274,7 @@ function getPipes(device: GPUDevice): Promise<Pipes> {
         halo: device.createRenderPipeline({
           label: 'draw-points halos',
           layout: pl,
-          vertex: { module, entryPoint: 'vsHalo', buffers },
+          vertex: { module, entryPoint: 'vsHalo' },
           fragment: { module, entryPoint: 'fsHalo', targets: [{ format: 'rgba8unorm', blend: add }] },
           primitive: { topology: 'triangle-list', cullMode: 'none' },
           depthStencil: { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'always' },
@@ -315,10 +299,11 @@ export async function drawPoints(gpu: NodeGpu, points: PointsValue, o: DrawPoint
   }
   const pl = await getPipes(device);
   const image = gpu.alloc(W, H, o.unit);
-  const cam = o.camera ?? framePointsCamera(points, W, H);
+  // the box around the points: from the numbers, or (points that only live on the card) found on the card
+  const bb = points.P.length >= points.count * 3 ? pointsBounds(points) : await gpuPointsBounds(gpu, points);
+  const cam = o.camera ?? framePointsCamera(points, W, H, bb);
   const b = cameraBasis(cam);
   const ortho = cam.projection === 'orthographic';
-  const bb = pointsBounds(points);
   // depth range along the view direction, from the corners of the box around the points
   let zMin = Infinity;
   let zMax = -Infinity;
@@ -333,6 +318,7 @@ export async function drawPoints(gpu: NodeGpu, points: PointsValue, o: DrawPoint
   const far = Math.max(zMax + grow, near + 1e-3);
   const short = Math.min(W, H);
   const fovTan = Math.tan((Math.min(179, Math.max(1, cam.fov)) * Math.PI) / 360);
+  const tx = points.count > 0 ? pointTextures(gpu, points) : null;
   const uni = new Float32Array([
     ...b.position, ortho ? 0 : 1,
     ...b.right, fovTan,
@@ -340,7 +326,7 @@ export async function drawPoints(gpu: NodeGpu, points: PointsValue, o: DrawPoint
     ...b.forward, near,
     short / W, short / H, cam.shift[0] * 2, cam.shift[1] * 2,
     Math.max(0, o.sizeScale), Math.max(0, o.glow), Math.min(1, Math.max(0, o.fade)), LOOK_ID[o.look] ?? 0,
-    Math.max(zMin, near), 1 / Math.max(zMax - Math.max(zMin, near), 1e-6), far, 0,
+    Math.max(zMin, near), 1 / Math.max(zMax - Math.max(zMin, near), 1e-6), far, tx ? tx.width : 1,
   ]);
   void PROJECTION_ID;
   const ubo = gpu.scratch(uni.byteLength, GPUBufferUsage.UNIFORM, 'draw-points frame');
@@ -356,6 +342,8 @@ export async function drawPoints(gpu: NodeGpu, points: PointsValue, o: DrawPoint
         { binding: 0, resource: { buffer: ubo, size: uni.byteLength } },
         { binding: 1, resource: gpu.view((sprite ?? white!).texture) },
         { binding: 2, resource: pl.linear },
+        { binding: 3, resource: gpu.view(tx ? tx.pos : (sprite ?? white!).texture) },
+        { binding: 4, resource: gpu.view(tx ? tx.col : (sprite ?? white!).texture) },
       ],
     });
     const enc = device.createCommandEncoder({ label: 'draw-points' });
@@ -363,16 +351,14 @@ export async function drawPoints(gpu: NodeGpu, points: PointsValue, o: DrawPoint
       colorAttachments: [{ view: gpu.view(msaa), resolveTarget: gpu.view(image.texture), loadOp: 'clear', storeOp: 'discard', clearValue: [0, 0, 0, 0] }],
       depthStencilAttachment: { view: gpu.view(depth), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' },
     });
-    if (points.count > 0) {
-      const up = pointsBuffer(gpu, points);
+    if (tx) {
       rp.setBindGroup(0, group);
-      rp.setVertexBuffer(0, up.buffer);
       if (o.glow > 0) {
         rp.setPipeline(pl.halo);
-        rp.draw(6, up.count);
+        rp.draw(6, points.count);
       }
       rp.setPipeline(pl.dot);
-      rp.draw(6, up.count);
+      rp.draw(6, points.count);
     }
     rp.end();
     device.queue.submit([enc.finish()]);

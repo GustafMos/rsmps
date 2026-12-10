@@ -13,7 +13,7 @@
 import type { ImageValue, MaskValue, NodeGpu, PassOptions, UniformValue } from '../types';
 import { PASS_PRELUDE, PRELUDE } from './prelude';
 
-type Format = 'rgba8unorm' | 'rgba16float';
+type Format = 'rgba8unorm' | 'rgba16float' | 'rgba32float';
 
 const VERTEX = /* wgsl */ `
 struct VSOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
@@ -646,7 +646,7 @@ export class Gpu {
       for (const t of list) {
         const b = textureBytes(t.width, t.height, t.format);
         bytes += b;
-        if (t.format === 'rgba16float') bytes16 += b;
+        if (t.format === 'rgba16float' || t.format === 'rgba32float') bytes16 += b;
       }
     }
     return { bytes, bytes16, sizes };
@@ -667,7 +667,7 @@ export class Gpu {
       if (!over()) break;
       const list = this.pool.get(key);
       if (!list || list.length === 0) continue;
-      const is16 = key.endsWith('rgba16float');
+      const is16 = key.endsWith('rgba16float') || key.endsWith('rgba32float');
       // A size that only breaks the rgba16float share must be a 16-bit size.
       if (!is16 && bytes <= lim.idleBytes && sizes <= lim.idleSizes) continue;
       while (list.length && over()) {

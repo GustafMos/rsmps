@@ -1,6 +1,7 @@
 import { defineNode } from '../../define';
 import { setColor, setNumber, type ValueSource } from '../../lib/points-ops';
 import type { PointsValue } from '../../types';
+import { pointsOnCpu } from '../../lib/points-gpu';
 
 const isColor = (p: Record<string, unknown>): boolean => p.name === 'Cd';
 const fixed = (p: Record<string, unknown>): boolean => p.how === 'fixed';
@@ -17,7 +18,7 @@ export default defineNode({
     steps: [
       'Wire any points (or a 3D model, path or terrain) into Points.',
       'Pick what to set: Color, Size, or Custom with a name of your own.',
-      'Pick How: one value for all, or by height, by distance from the centre, or random.',
+      'Pick How: one value for all, or by height, distance from the centre, random, or (for points from Simulate Points) by age or speed.',
       'For Color the gradient is used; for the others it runs From the first number To the second.',
     ],
     seeAlso: ['delete-points', 'jitter-points'],
@@ -44,6 +45,8 @@ export default defineNode({
         { value: 'fixed', label: 'The same for all' },
         { value: 'distance', label: 'By distance from centre' },
         { value: 'random', label: 'Random' },
+        { value: 'age', label: 'By age' },
+        { value: 'speed', label: 'By speed' },
       ],
       label: 'How',
     },
@@ -52,7 +55,7 @@ export default defineNode({
       type: 'palette',
       default: [[0.1, 0.2, 0.9], [0.95, 0.35, 0.5], [1, 0.9, 0.4]],
       label: 'Gradient',
-      hint: 'Lowest, nearest or smallest gets the first color, the other end gets the last.',
+      hint: 'Lowest, nearest, newest or slowest gets the first color, the other end gets the last.',
       visibleIf: (p) => isColor(p) && !fixed(p),
     },
     value: { type: 'number', default: 0.05, min: -1000, max: 1000, softMax: 1, step: 0.01, label: 'Value', visibleIf: (p) => !isColor(p) && fixed(p) },
@@ -63,12 +66,15 @@ export default defineNode({
   summary: (p, wired) => {
     if (!wired?.has('points')) return 'Wire points into Points';
     const what = p.name === 'Cd' ? 'color' : p.name === 'size' ? 'size' : `"${p.custom}"`;
+    if (p.how === 'age') return `Sets ${what} · by age (0 at birth, 1 at the oldest; only points from Simulate Points have an age, others stay unchanged)`;
+    if (p.how === 'speed') return `Sets ${what} · by speed (only points from Simulate Points have a speed, others stay unchanged)`;
     const how = p.how === 'fixed' ? 'same for all' : p.how === 'height' ? 'by height' : p.how === 'distance' ? 'by distance from centre' : 'random';
     return `Sets ${what} · ${how}`;
   },
-  render(ctx) {
-    const pv = ctx.in.points as PointsValue | null;
-    if (!pv) return {};
+  async render(ctx) {
+    const raw = ctx.in.points as PointsValue | null;
+    if (!raw) return {};
+    const pv = await pointsOnCpu(ctx.gpu, raw);
     const p = ctx.params;
     const how = p.how as ValueSource;
     if (p.name === 'Cd') return { points: setColor(pv, how, p.color, p.palette, p.seed) };
