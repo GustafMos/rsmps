@@ -178,6 +178,7 @@ export const TRIES: Try[] = [
       'The editor fills the screen with the picture small above it. Drag a clip, trim its end.',
       'Tap Done.',
       'Also look at the graph: nodes have bigger touch targets, and the play bar is not cut off.',
+      'A sound Timeline or Piano Roll opens full screen the same way, with notes big enough for a finger.',
     ],
     expect: 'The video editor uses the whole phone screen with a Done button, clips can be moved and trimmed with a finger, and Done returns to the graph.',
     nodes: [{ id: 'tl', type: 'media-timeline', label: 'Media Timeline' }],

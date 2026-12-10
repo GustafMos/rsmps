@@ -32,3 +32,6 @@
 .rs-top__split .rs-btn--primary { margin-left: 0; }
 .rs-top__split > .rs-btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .rs-top__caret { min-width: 24px; padding: 0 var(--s-1); border-left: 1px solid var(--accent-lo); border-top-left-radius: 0; border-bottom-left-radius: 0; }
+
+/* groups (workspace | project | app) are told apart by a divider with a little more air */
+.rs-top__sep { margin: 0 var(--s-2); }

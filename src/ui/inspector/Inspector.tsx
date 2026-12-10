@@ -211,10 +211,10 @@ function NodePanel({ id }: { id: string }) {
   return (
     <div className="rs-insp__scroll">
       <div className="rs-insp__sec">
-        <div className="rs-insp__kind">
+        <div className="rs-insp__kind" title={`Node type: ${def.id}`}>
           <span className="rs-insp__chip" style={{ background: cat?.color }} />
           <span className="rs-caps">{cat?.title}</span>
-          <span className="rs-insp__id rs-mono">{def.id}</span>
+          <span className="rs-insp__id">{nodeDisplayName(node, def, libraryAssetName(io.library))}</span>
         </div>
         {hasKind(def) && (
           <div className="rs-kind rs-kind--inspector">

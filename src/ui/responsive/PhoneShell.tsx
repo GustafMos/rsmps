@@ -8,6 +8,7 @@ import { ScanQuickSettings, ScanStepper } from '../scan/ScanStage';
 import { ScanView } from '../scan/ScanView';
 import { Sidebar } from '../sidebar/Sidebar';
 import { useApp, useEd } from '../store/context';
+import { nodeDisplayName } from '../lib/nodeTitle';
 import { MediaEditor } from '../timeline/MediaEditor';
 import { TimelineEditor } from '../timeline/TimelineEditor';
 import { Viewer } from '../viewer/Viewer';
@@ -54,8 +55,8 @@ export function PhoneShell() {
   const landscape = vp.landscape;
   // landscape: the viewer is always at the left, so "View" has nothing more to show on the right: the graph takes its place
   const pane: PhoneTab = landscape && shell.tab === 'view' ? 'graph' : shell.tab;
-  // an editor (Media Timeline) open on the phone: it fills the screen as a sheet, the viewer stays above it as the small live picture
-  const editing = (!!timelineNode && timelineIsMedia && mode !== 'scan') || !!dataNode;
+  // an editor (Media Timeline, sound Timeline) open on the phone: it fills the screen as a sheet, the viewer stays above it as the small live picture
+  const editing = (!!timelineNode && mode !== 'scan') || !!dataNode;
   const vmode = landscape ? 'side' : editing ? 'dock' : viewerMode(shell);
   // leaving for another tab closes the editor (a sheet that stays over every tab would trap the user)
   const lastTab = useRef(shell.tab);
@@ -107,8 +108,10 @@ export function PhoneShell() {
             </PhoneEditorSheet>
           )}
           {!dataNode && editing && timelineNode && (
-            <PhoneEditorSheet title="Edit video" onDone={() => ed.openTimeline(null)}>
-              <MediaEditor nodeId={timelineNode} onClose={() => ed.openTimeline(null)} sheet />
+            <PhoneEditorSheet title={timelineIsMedia ? 'Edit video' : 'Edit sound'} onDone={() => ed.openTimeline(null)}>
+              {timelineIsMedia
+                ? <MediaEditor nodeId={timelineNode} onClose={() => ed.openTimeline(null)} sheet />
+                : <TimelineEditor nodeId={timelineNode} onClose={() => ed.openTimeline(null)} sheet />}
             </PhoneEditorSheet>
           )}
           <div className="rs-pshell__main">
@@ -131,7 +134,6 @@ export function PhoneShell() {
                     <Icon name={nodesHidden ? 'eyeOff' : 'eye'} size={20} />
                   </button>
                 )}
-                {timelineNode && (timelineIsMedia ? null : <TimelineEditor nodeId={timelineNode} onClose={() => ed.openTimeline(null)} />)}
               </div>
             </section>
             {pane === 'inspector' && (
@@ -178,11 +180,12 @@ function DockGrip() {
 }
 
 function InspectorCrumb() {
+  const { io } = useApp();
   const sel = useEd((s) => s.selection);
   const title = useEd((s) => {
     if (s.selection.length !== 1) return s.selection.length > 1 ? `${s.selection.length} nodes` : 'Project';
     const n = s.level.nodes.find((x) => x.id === s.selection[0]);
-    return n ? n.label || n.type : 'Node';
+    return n ? nodeDisplayName(n, io.registry.get(n.type)) : 'Node';
   });
   return (
     <div className="rs-pshell__crumb">

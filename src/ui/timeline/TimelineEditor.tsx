@@ -22,7 +22,7 @@ import {
   type TimelineData,
 } from '../../engine/audio/timeline';
 import { Icon } from '../components/Icon';
-import type { MenuItem } from '../components/Menu';
+import { MenuPopup, type MenuItem } from '../components/Menu';
 import { menuProps } from '../menus/menuRegistry';
 import { NumberField } from '../components/NumberField';
 import { ASSET_MIME } from '../graph/gestures';
@@ -35,6 +35,9 @@ import './timeline.css';
 
 const TRACK_H = 52;
 const HEAD_W = 210;
+const HEAD_W_SHEET = 112;
+const TRACK_H_SHEET = 64;
+const RULER_H_SHEET = 36;
 
 /** Shape detection (never a node id): a json `clips` param plus recordAudio / recordMidi inputs. */
 export function isTimelineDef(def: { params: object; inputs: object } | undefined): boolean {
@@ -44,17 +47,27 @@ export function isTimelineDef(def: { params: object; inputs: object } | undefine
   return p.clips?.type === 'json' && 'recordAudio' in i && 'recordMidi' in i;
 }
 
-/** Arrangement-style editor: tracks, clips (move, trim, split, duplicate, delete), arm / mute / solo, recording. */
-export function TimelineEditor({ nodeId, onClose }: { nodeId: string; onClose: () => void }) {
+/**
+ * Arrangement-style editor: tracks, clips (move, trim, split, duplicate, delete), arm / mute / solo, recording.
+ * `sheet` (phone): fills the PhoneEditorSheet: one toolbar row (Record, Split, Edit, Delete, zoom -/+, "..."), taller tracks, a
+ * tappable track header that opens the track's settings, 40 px trim hit areas, and the piano roll opens inside the sheet. Nothing
+ * needs hover, right-click or double-click: "Edit" replaces double-click, "..." holds "Add MIDI clip".
+ */
+export function TimelineEditor({ nodeId, onClose, sheet = false }: { nodeId: string; onClose: () => void; sheet?: boolean }) {
   const { ed, io } = useApp();
   const node = useEd((s) => s.graph.nodes.find((n) => n.id === nodeId));
   const project = useEd((s) => s.graph.project);
   const armed = useEd((s) => s.armed);
   const [pps, setPps] = useState(60); // pixels per second
-  const { h, collapsed, toggle, grip } = usePanelFrame();
+  const frame = usePanelFrame();
+  const { h, toggle, grip } = frame;
+  const collapsed = sheet ? false : frame.collapsed;
   const [sel, setSel] = useState<string | null>(null);
   const [roll, setRoll] = useState<string | null>(null);
   const [pop, setPop] = useState<string | null>(null);
+  const [trackPop, setTrackPop] = useState<string | null>(null);
+  const [more, setMore] = useState<{ x: number; y: number } | null>(null);
+  const heads = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const tl = normalizeTimeline(node?.params.clips);
@@ -64,6 +77,30 @@ export function TimelineEditor({ nodeId, onClose }: { nodeId: string; onClose: (
   const grid = (String(node?.params.quantize ?? '1/16') as Grid) || 'off';
   const total = Math.max(project.duration, ...tl.clips.map(clipEnd), 4) + 2;
   const write = (next: TimelineData) => ed.setParam(nodeId, 'clips', next);
+  const trackH = sheet ? TRACK_H_SHEET : TRACK_H;
+  const rulerH = sheet ? RULER_H_SHEET : undefined;
+  const selClip = sel ? tl.clips.find((c) => c.id === sel) : undefined;
+  const removeSelClip = () => { if (!sel) return; write(removeClip(tlRef.current, sel)); setSel(null); setPop(null); };
+  const splitSel = () => {
+    const at = io.player.getState().seconds;
+    const list = tlRef.current.clips;
+    const c = (sel ? list.find((x) => x.id === sel) : undefined) ?? list.find((x) => at > x.start && at < clipEnd(x));
+    if (c && at > c.start && at < clipEnd(c)) write(splitClip(tlRef.current, c.id, at).timeline);
+    else ed.toast('Move the play head over a clip first (tap the ruler).', 'info');
+  };
+  const duplicateSel = () => { if (!sel) return; const r = duplicateClip(tlRef.current, sel); write(r.timeline); setSel(r.clip.id); };
+  /** A new empty MIDI clip at the play head, on the selected MIDI track (else the first one; a track is made if there is none). */
+  const addMidiHere = () => {
+    let next = tlRef.current;
+    const selTrack = selClip && next.tracks.find((t) => t.id === selClip.track && t.kind === 'midi');
+    let track = selTrack ?? next.tracks.find((t) => t.kind === 'midi');
+    if (!track) { const r = addTrack(next, 'midi'); next = r.timeline; track = r.track; }
+    const b = 60 / bpm;
+    const r = addMidiClip(next, { track: track.id, start: snapTime(io.player.getState().seconds, bpm, grid), length: b * 4, name: 'MIDI clip' });
+    write(r.timeline);
+    setSel(r.clip.id);
+    setRoll(r.clip.id);
+  };
 
   // playhead without React per frame
   useEffect(() => {
@@ -195,13 +232,40 @@ export function TimelineEditor({ nodeId, onClose }: { nodeId: string; onClose: (
 
   const ticks: number[] = [];
   const beat = 60 / bpm;
-  const step = pps * beat < 24 ? beat * 4 : beat;
+  const step = pps * beat < (sheet ? 56 : 24) ? beat * 4 : beat;
   for (let t = 0; t <= total; t += step) ticks.push(t);
 
   if (!node) return null;
   return (
-    <div className={`rs-tl${collapsed ? ' is-collapsed' : ''}`} style={collapsed ? undefined : { height: h }} tabIndex={-1} role="region" aria-label="Timeline">
-      {!collapsed && <div className="rs-tl__grip" onPointerDown={grip} role="separator" aria-orientation="horizontal" title="Drag to resize the timeline" />}
+    <div className={`rs-tl${collapsed ? ' is-collapsed' : ''}${sheet ? ' rs-tl--sheet' : ''}`} style={collapsed || sheet ? undefined : { height: h }} tabIndex={-1} role="region" aria-label="Timeline">
+      {!collapsed && !sheet && <div className="rs-tl__grip" onPointerDown={grip} role="separator" aria-orientation="horizontal" title="Drag to resize the timeline" />}
+      {sheet ? (
+        <div className="rs-tl__head rs-tl__head--sheet">
+          <RecordButton nodeId={nodeId} compact />
+          <button className="rs-btn rs-tl__tbtn" onClick={splitSel} title="Cut the selected clip at the play head">Split</button>
+          <button className="rs-btn rs-tl__tbtn" onClick={() => selClip && (isMidiClip(selClip) ? setRoll(selClip.id) : setPop(selClip.id))} disabled={!selClip} aria-label={selClip && isMidiClip(selClip) ? 'Edit the notes of the selected clip' : 'Gain, fades and loop of the selected clip'} title={selClip ? 'Edit the selected clip' : 'Tap a clip first'}>{selClip && isMidiClip(selClip) ? 'Notes' : 'Edit'}</button>
+          <button className="rs-btn rs-btn--icon rs-tl__tbtn" onClick={removeSelClip} disabled={!sel} aria-label="Delete the selected clip" title={sel ? 'Delete the selected clip' : 'Tap a clip first'}><Icon name="trash" size={18} /></button>
+          <span className="rs-tl__sp" />
+          <button className="rs-btn rs-btn--icon rs-tl__tbtn" onClick={() => setPps((v) => Math.max(10, Math.round(v / 1.4)))} aria-label="Zoom out"><Icon name="minus" size={18} /></button>
+          <button className="rs-btn rs-btn--icon rs-tl__tbtn" onClick={() => setPps((v) => Math.min(400, Math.round(v * 1.4)))} aria-label="Zoom in"><Icon name="plus" size={18} /></button>
+          <button className="rs-btn rs-btn--icon rs-tl__tbtn" aria-label="More" aria-haspopup="menu" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMore({ x: r.right - 8, y: r.bottom + 2 }); }}><Icon name="more" size={18} /></button>
+          {more && (
+            <MenuPopup
+              x={Math.max(8, more.x - 260)}
+              y={more.y}
+              onClose={() => setMore(null)}
+              items={[
+                { label: 'Add an audio track', onClick: () => write(addTrack(tlRef.current, 'audio').timeline) },
+                { label: 'Add a MIDI track', onClick: () => write(addTrack(tlRef.current, 'midi').timeline) },
+                { label: 'Add a MIDI clip at the play head', onClick: addMidiHere },
+                { sep: true },
+                { label: 'Duplicate the selected clip', icon: 'copy', disabled: !sel, reason: 'Tap a clip first', onClick: duplicateSel },
+                { label: 'Reset zoom', onClick: () => setPps(60) },
+              ]}
+            />
+          )}
+        </div>
+      ) : (
       <div className="rs-tl__head">
         <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={toggle} aria-expanded={!collapsed} title={collapsed ? 'Expand the timeline' : 'Collapse the timeline'}><span style={{ display: 'inline-flex', transform: collapsed ? 'rotate(180deg)' : undefined }}><Icon name="chevronDown" /></span></button>
         <span className="rs-caps">Timeline{node.label ? ` · ${node.label}` : ''}</span>
@@ -214,10 +278,19 @@ export function TimelineEditor({ nodeId, onClose }: { nodeId: string; onClose: (
         </>}
         <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={onClose} aria-label="Close"><Icon name="close" /></button>
       </div>
+      )}
       {!collapsed && <div className="rs-tl__body">
-        <div className="rs-tl__heads" style={{ width: HEAD_W }}>
-          <div className="rs-tl__corner" />
-          {tl.tracks.map((t) => (
+        <div ref={heads} className="rs-tl__heads" style={{ width: sheet ? HEAD_W_SHEET : HEAD_W }}>
+          <div className="rs-tl__corner" style={rulerH ? { height: rulerH } : undefined} />
+          {tl.tracks.map((t) => sheet ? (
+            <button key={t.id} className="rs-tl__thead rs-tl__thead--btn" style={{ height: trackH }} onClick={() => setTrackPop(t.id)} aria-label={`Track ${t.name}: settings`}>
+              <span className="rs-tl__trow"><Icon name={t.kind === 'midi' ? 'midi' : 'audio'} size={14} /><span className="rs-tl__tname">{t.name}</span></span>
+              <span className="rs-tl__tchips">
+                {t.mute && <b>Muted</b>}{t.solo && <b>Solo</b>}{armed?.track === t.id && <b className="is-rec">Armed</b>}
+                {!t.mute && !t.solo && armed?.track !== t.id && <i>Tap for settings</i>}
+              </span>
+            </button>
+          ) : (
             <div key={t.id} className="rs-tl__thead" style={{ height: TRACK_H }}>
               <div className="rs-tl__trow">
                 <Icon name={t.kind === 'midi' ? 'midi' : 'audio'} size={13} />
@@ -240,10 +313,11 @@ export function TimelineEditor({ nodeId, onClose }: { nodeId: string; onClose: (
             </div>
           ))}
         </div>
-        <div className="rs-tl__scroll" ref={scroller}>
+        <div className="rs-tl__scroll" ref={scroller} onScroll={sheet ? (e) => { if (heads.current) heads.current.scrollTop = e.currentTarget.scrollTop; } : undefined}>
           <div className="rs-tl__canvas" style={{ width: total * pps }}>
             <div
               className="rs-tl__ruler"
+              style={rulerH ? { height: rulerH } : undefined}
               onPointerDown={(e) => {
                 const r = e.currentTarget.getBoundingClientRect();
                 const seek = (cx: number) => io.player.seek(Math.max(0, (cx - r.left) / pps));
@@ -260,7 +334,7 @@ export function TimelineEditor({ nodeId, onClose }: { nodeId: string; onClose: (
               ))}
             </div>
             {tl.tracks.map((t) => (
-              <div key={t.id} className="rs-tl__lane" data-lane={t.id} style={{ height: TRACK_H }} onDragOver={(e) => e.dataTransfer.types.includes(ASSET_MIME) && e.preventDefault()} onDrop={(e) => dropOn(e, t.id)} onDoubleClick={t.kind === 'midi' ? (e) => {
+              <div key={t.id} className="rs-tl__lane" data-lane={t.id} style={{ height: trackH }} onDragOver={(e) => e.dataTransfer.types.includes(ASSET_MIME) && e.preventDefault()} onDrop={(e) => dropOn(e, t.id)} onDoubleClick={t.kind === 'midi' ? (e) => {
                 if (e.target !== e.currentTarget && !(e.target as HTMLElement).classList.contains('rs-tl__loop')) return;
                 const lane = e.currentTarget.getBoundingClientRect();
                 const r = addMidiClip(tl, { track: t.id, start: snap(Math.max(0, (e.clientX - lane.left) / pps), e.altKey), length: beat * 4, name: 'MIDI clip' });
@@ -291,7 +365,7 @@ export function TimelineEditor({ nodeId, onClose }: { nodeId: string; onClose: (
                 ))}
               </div>
             ))}
-            {tl.tracks.length === 0 && <div className="rs-tl__empty">Add an audio or MIDI track, then drop sounds from the Media panel or record.</div>}
+            {tl.tracks.length === 0 && <div className="rs-tl__empty" style={sheet ? { position: 'absolute', left: 0, right: 0, top: RULER_H_SHEET } : undefined}>{sheet ? 'Tap the ... button to add an audio or MIDI track, then record or add sounds.' : 'Add an audio or MIDI track, then drop sounds from the Media panel or record.'}</div>}
             <div ref={head} className="rs-tl__playhead" />
           </div>
         </div>
@@ -299,7 +373,7 @@ export function TimelineEditor({ nodeId, onClose }: { nodeId: string; onClose: (
       {!collapsed && pop && tl.clips.find((c) => c.id === pop) && (() => {
         const c = tl.clips.find((x) => x.id === pop)!;
         return (
-          <div className="rs-tl__pop" style={{ right: 12, top: 36 }} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+          <div className="rs-tl__pop" style={sheet ? { left: 8, right: 8, bottom: 8, width: 'auto' } : { right: 12, top: 36 }} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
             <div className="rs-caps"><span>{c.name ?? 'Audio clip'}</span><button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={() => setPop(null)} aria-label="Close"><Icon name="close" size={12} /></button></div>
             <NumberField label="Gain" step={0.5} min={-60} max={24} unit="db" value={c.gain} defaultValue={0} onChange={(v) => write(updateClip(tl, c.id, { gain: v }))} />
             <NumberField label="Fade in" step={0.01} min={0} unit="s" value={Number(c.fadeIn.toFixed(3))} defaultValue={0} onChange={(v) => write(updateClip(tl, c.id, { fadeIn: Math.max(0, Math.min(c.length - c.fadeOut, v)) }))} />
@@ -311,7 +385,27 @@ export function TimelineEditor({ nodeId, onClose }: { nodeId: string; onClose: (
           </div>
         );
       })()}
-      {!collapsed && roll && <PianoRoll clipId={roll} tl={tl} bpm={bpm} grid={grid} write={write} onClose={() => setRoll(null)} />}
+      {!collapsed && sheet && trackPop && tl.tracks.find((t) => t.id === trackPop) && (() => {
+        const t = tl.tracks.find((x) => x.id === trackPop)!;
+        const isArmed = armed?.track === t.id;
+        return (
+          <div className="rs-tl__pop" style={{ left: 8, right: 8, bottom: 8, width: 'auto' }} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+            <div className="rs-caps"><span>Track</span><button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={() => setTrackPop(null)} aria-label="Close"><Icon name="close" size={14} /></button></div>
+            <input className="rs-tl__tinput" value={t.name} aria-label="Track name" onChange={(e) => write(updateTrack(tl, t.id, { name: e.target.value }))} />
+            <div className="rs-insp__actions">
+              <button className={`rs-btn${t.mute ? ' is-on' : ''}`} onClick={() => write(updateTrack(tl, t.id, { mute: !t.mute }))} aria-pressed={t.mute}>Mute</button>
+              <button className={`rs-btn${t.solo ? ' is-on' : ''}`} onClick={() => write(updateTrack(tl, t.id, { solo: !t.solo }))} aria-pressed={t.solo}>Solo</button>
+              <button className={`rs-btn${isArmed ? ' is-on' : ''}`} onClick={() => ed.armTrack(nodeId, isArmed ? null : { track: t.id, kind: t.kind })} aria-pressed={isArmed}>Record here</button>
+            </div>
+            {t.kind === 'audio' && <>
+              <NumberField label="Gain" step={0.5} unit="db" value={t.gain} defaultValue={0} onChange={(v) => write(updateTrack(tl, t.id, { gain: v }))} />
+              <NumberField label="Pan" min={-1} max={1} step={0.05} value={t.pan} defaultValue={0} onChange={(v) => write(updateTrack(tl, t.id, { pan: v }))} />
+            </>}
+            <div className="rs-insp__actions"><button className="rs-btn rs-btn--danger" onClick={() => { write(removeTrack(tl, t.id)); setTrackPop(null); }}>Remove track</button></div>
+          </div>
+        );
+      })()}
+      {!collapsed && roll && <PianoRoll clipId={roll} tl={tl} bpm={bpm} grid={grid} write={write} onClose={() => setRoll(null)} sheet={sheet} />}
       {!collapsed && <div className="rs-tl__foot rs-insp__hint">Grid {gridSeconds(bpm, grid) > 0 ? `1/${String(grid).split('/')[1]} note` : 'off'} · {bpm} BPM · shaded area = project loop · click the ruler to seek</div>}
     </div>
   );
