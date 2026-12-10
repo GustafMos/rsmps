@@ -37,7 +37,7 @@ jobs:
   # must pass like the build check.
   tests:
     name: tests (${{ matrix.shard }}/4)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -56,7 +56,7 @@ jobs:
   # Golden projects: about two dozen small projects are drawn and compared with stored pictures (tests/golden), so a change that
   # alters a picture by accident fails here. Takes about a minute. See docs/GOLDEN.md. Must pass like the others.
   golden:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
