@@ -2,6 +2,11 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.80.1] - 2026-12-10
+
+### Fixed
+- **3D Scenes with a moving picture played the wrong frames once saved.** A moving picture on an Image to 3D, a Picture on Surface, or a Material's Normal, Roughness, Emission or Matcap map showed in a 3D Scene as one remembered frame, or frames out of order, once playback used saved frames, so it looked jittery and jumped back and forth. Each frame now keeps its own picture.
+
 ## [0.80.0] - 2026-12-10
 
 The full 0.8 release, "Stable base". It brings everything from betas 1 to 15 below to everyone: beta updates, real menus with "What's this?" help, keys from any setting, drag handles in the viewer, pictures in colors (Gradient, Color Cycle, Picture fit), the web beta, the Test this beta project, Import files and View menus, fire in your own colors, Image to 3D in 3D Scenes, right-angle wires, phone fixes and many speed fixes. Opening the app after updating shows "What's new in 0.8".

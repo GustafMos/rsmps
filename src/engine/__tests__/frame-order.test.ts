@@ -1,0 +1,107 @@
+import { describe, expect, it } from 'vitest';
+import { harness } from '../testing';
+import { createGraph } from '../graph';
+import type { GraphDoc } from '../types';
+
+/**
+ * "Caching in the wrong order, playback jumps back and forth": a frame must look the same however it was reached (in order, scrubbed,
+ * shuffled, reversed, or asked while another frame is being rendered). Pictures inside 3D models (material maps, Image to 3D, Picture on
+ * Surface) used to be keyed as plain numbers, so a 3D Scene showed one cached picture for every frame.
+ */
+const FPS = 8;
+const FRAMES = 8;
+const SIZE = 48;
+
+type Spec = {
+  name: string;
+  nodes: Record<string, [string, Record<string, unknown>?]>;
+  edges?: [string, string, string, string][];
+  out: string;
+  port?: string;
+  /** Simulations step from the previous frame: out-of-order rendering may differ legitimately (reported, not asserted). */
+  stateful?: boolean;
+  /** The graph is expected to change from frame to frame. */
+  moves?: boolean;
+};
+
+const specs: Spec[] = [
+  // a Material whose pictures animate, riding on a model part (valueSig used to look at colorMap only)
+  ...(['colorMap', 'normalMap', 'roughnessMap', 'emissionMap', 'matcap'] as const).map((port): Spec => ({
+    name: `animated ${port} -> material -> object-3d -> scene-3d`,
+    nodes: { n: ['gradient', { animate: 'rotate', cycles: 1 }], m: ['material', port === 'emissionMap' ? { emissionStrength: 2 } : port === 'roughnessMap' ? { model: 'pbr' } : port === 'matcap' ? { model: 'matcap' } : {}], o: ['object-3d', {}], s: ['scene-3d', {}] },
+    edges: [['n', 'image', 'm', port], ['m', 'material', 'o', 'material'], ['o', 'model', 's', 'models']],
+    out: 's',
+    moves: true,
+  })),
+  { name: 'object-3d spin -> scene-3d', nodes: { o: ['object-3d', { shape: 'torus', spinX: 1 }], s: ['scene-3d', {}] }, edges: [['o', 'model', 's', 'models']], out: 's', moves: true },
+  { name: 'animated picture -> image-to-3d model -> scene-3d', nodes: { n: ['gradient', { animate: 'rotate', cycles: 1 }], i: ['image-to-3d', {}], s: ['scene-3d', {}] }, edges: [['n', 'image', 'i', 'image'], ['i', 'model', 's', 'models']], out: 's', moves: true },
+  { name: 'animated picture -> picture-on-surface model -> scene-3d', nodes: { n: ['gradient', { animate: 'rotate', cycles: 1 }], o: ['object-3d', { shape: 'sphere' }], p: ['picture-on-surface', { size: 1 }], s: ['scene-3d', {}] }, edges: [['o', 'model', 'p', 'surface'], ['n', 'image', 'p', 'picture'], ['p', 'model', 's', 'models']], out: 's', moves: true },
+];
+
+function build(t: Awaited<ReturnType<typeof harness>>, spec: Spec): GraphDoc {
+  const nodes = Object.entries(spec.nodes).map(([id, [type, params]]) => {
+    const def = t.registry.get(type);
+    if (!def) throw new Error(`no node ${type}`);
+    const full: Record<string, unknown> = {};
+    for (const [k, p] of Object.entries(def.params as Record<string, { default: unknown }>)) full[k] = structuredClone(p.default);
+    return { id, type, x: 0, y: 0, params: { ...full, ...(params ?? {}) } };
+  });
+  const edges = (spec.edges ?? []).map(([fn, fp, tn, tp], i) => ({ id: `e${i}`, from: { node: fn, port: fp }, to: { node: tn, port: tp } }));
+  const base = createGraph(spec.name);
+  return { ...base, project: { ...base.project, width: SIZE, height: SIZE, fps: FPS, duration: FRAMES / FPS, loop: true }, nodes, edges } as unknown as GraphDoc;
+}
+
+async function shot(t: Awaited<ReturnType<typeof harness>>, g: GraphDoc, spec: Spec, f: number): Promise<string> {
+  const r = await t.engine.evaluate({ graph: g, node: spec.out, port: spec.port, seconds: f / FPS });
+  if (r.errors.size) throw new Error([...r.errors.entries()].map(([k, v]) => `${k}: ${v}`).join(';'));
+  if (!r.value) return 'null';
+  const px = await t.pixels(r.value as never);
+  let h = 0;
+  for (let i = 0; i < px.data.length; i++) h = (Math.imul(h, 31) + px.data[i]) | 0;
+  return `${h}`;
+}
+
+const SHUFFLED = [5, 2, 7, 0, 3, 6, 1, 4];
+const REVERSED = [7, 6, 5, 4, 3, 2, 1, 0];
+const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null;
+const report: string[] = [];
+
+describe('frames do not depend on the order they are asked for', () => {
+  for (const spec of specs) {
+    if (only && !only.test(spec.name)) continue;
+    it(spec.name, { timeout: 300_000 }, async () => {
+      const A = await harness();
+      const g = build(A, spec);
+      const ref: string[] = [];
+      for (let f = 0; f < FRAMES; f++) ref.push(await shot(A, g, spec, f));
+      // truth: each frame on its own brand-new engine (no cache at all)
+      const truth: string[] = [];
+      if (!spec.stateful) for (let f = 0; f < FRAMES; f++) { const T = await harness(); truth.push(await shot(T, build(T, spec), spec, f)); }
+      const distinct = new Set(truth.length ? truth : ref).size;
+      const bad: string[] = [];
+      const note = (label: string, f: number, got: string) => {
+        if (got !== ref[f]) bad.push(`${label}#${f}${ref.indexOf(got) >= 0 ? `(=in-order #${ref.indexOf(got)})` : ''}`);
+      };
+      if (truth.length) truth.forEach((h, f) => note('in-order-vs-fresh', f, h));
+      // 1. same engine, now cached, shuffled
+      for (const f of SHUFFLED) note('cached-shuffled', f, await shot(A, g, spec, f));
+      // 2. fresh engine, shuffled
+      const B = await harness();
+      const gB = build(B, spec);
+      for (const f of SHUFFLED) note('fresh-shuffled', f, await shot(B, gB, spec, f));
+      // 3. fresh engine, reversed
+      const C = await harness();
+      const gC = build(C, spec);
+      for (const f of REVERSED) note('fresh-reversed', f, await shot(C, gC, spec, f));
+      // 4. fresh engine, overlapping (player + background fill)
+      const D = await harness();
+      const gD = build(D, spec);
+      const got = await Promise.all(SHUFFLED.map((f) => shot(D, gD, spec, f)));
+      SHUFFLED.forEach((f, i) => note('overlap', f, got[i]));
+      const line = `${bad.length ? 'MISMATCH' : 'ok      '} | ${spec.name} | distinct frames ${distinct}/${FRAMES}${process.env.HASHES ? ` [truth ${truth.join(',')}] [inorder ${ref.join(',')}]` : ''}${spec.stateful ? ' | stateful' : ''}${bad.length ? ` | ${bad.join(' ')}` : ''}`;
+      report.push(line);
+      if (spec.moves) expect(distinct, 'the graph really moves').toBeGreaterThan(1);
+      if (!spec.stateful) expect(bad, 'frames must match in-order render').toEqual([]);
+    });
+  }
+});
