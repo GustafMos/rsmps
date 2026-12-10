@@ -105,6 +105,37 @@ describe('fluid-2d', () => {
     gpu.pass = orig;
   }, 120000);
 
+  it('a skipped frame catches up from the newest kept frame with the same pixels, not by replaying the warm-up', async () => {
+    for (const [upTo, jump] of [[10, 13], [19, 22]] as const) {
+      const t = await harness();
+      const { graph, node } = build(t, {});
+      for (let f = 0; f <= upTo; f++) await t.evalGraph(graph, node, { seconds: f / 10 });
+      const gpu = t.gpu as unknown as { pass: (o: { label?: string }) => unknown };
+      const orig = gpu.pass.bind(t.gpu);
+      let steps = 0;
+      gpu.pass = (o) => {
+        if (o.label === 'fluid-advect-v') steps++;
+        return orig(o as never);
+      };
+      const got = await bytes(t, await t.evalGraph(graph, node, { seconds: jump / 10 }));
+      gpu.pass = orig;
+      expect(steps, `jump to ${jump}`).toBeLessThanOrEqual(2 * (jump - upTo));
+      const cold = await harness();
+      const b = build(cold, {});
+      const want = await bytes(cold, await cold.evalGraph(b.graph, b.node, { seconds: jump / 10 }));
+      expect(Buffer.from(got).equals(Buffer.from(want)), `frame ${jump}`).toBe(true);
+    }
+  }, 240000);
+
+  it('is phone-friendly by default and warns when set higher', async () => {
+    const t = await harness();
+    const def = t.registry.get('fluid-2d')!;
+    expect((def.params as Record<string, { default: unknown }>).quality.default).toBe('phone');
+    expect(def.heavy!.liveWarning!({ quality: 'phone' } as never, { cached: false })).toBeNull();
+    expect(def.heavy!.liveWarning!({ quality: 'normal' } as never, { cached: false })).toMatch(/Phone-friendly/);
+    expect(def.heavy!.liveWarning!({ quality: 'high' } as never, { cached: false })).toMatch(/Phone-friendly/);
+  });
+
   it('the first frame continues the last one: the loop seam is no bigger than the other steps', async () => {
     const t = await harness();
     const { graph, node } = build(t, {});

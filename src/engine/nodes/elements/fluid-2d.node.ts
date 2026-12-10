@@ -27,11 +27,17 @@ import type { ImageValue } from '../../types';
  * Both windows are driven by the Paint picture at the same loop frame, which is why their blend looks like one fluid.
  */
 
+/** Most frames a skipped-frame catch-up may step from the newest kept frame (beyond that a rebuild is no worse). */
+const MAX_BRIDGE = 8;
+
 type Quality = 'phone' | 'normal' | 'high';
 const GRID: Record<Quality, { base: number; iters: number }> = {
-  phone: { base: 128, iters: 14 },
-  normal: { base: 192, iters: 18 },
-  high: { base: 288, iters: 24 },
+  // The pressure is warm-started from the last step, so few Jacobi iterations are enough. Every iteration is one more GPU pass
+  // (and one more uniform buffer + bind group on the CPU) per step, and a rebuild from scratch runs 90 steps, so this count
+  // is what a slow machine feels most.
+  phone: { base: 128, iters: 8 },
+  normal: { base: 192, iters: 12 },
+  high: { base: 288, iters: 18 },
 };
 
 /** Fluid 2D's own natural flame (kept as it always was); the other choices use the shared ramps. */
@@ -166,7 +172,7 @@ export default defineNode({
     emitSize: { advanced: true, type: 'number', default: 0.025, min: 0.005, max: 0.4, softMax: 0.2, step: 0.005, unit: 'norm', label: 'Source size', group: 'Source', hint: 'How wide the soft source is, as a share of the picture height.' },
     quality: {
       type: 'enum',
-      default: 'normal',
+      default: 'phone',
       label: 'Quality',
       advanced: true, group: 'Quality',
       hint: 'How fine the simulation is. Phone-friendly is light enough to play in real time on a phone and still looks soft and smooth. High shows more tiny curls and costs more.',
@@ -205,7 +211,12 @@ export default defineNode({
   },
   heavy: {
     best: () => ({ quality: 'high' }),
-    liveWarning: (p) => (p.quality === 'high' ? 'High quality fluid may stutter live. Pick Phone-friendly or Normal.' : null),
+    liveWarning: (p) =>
+      p.quality === 'high'
+        ? 'High quality fluid is a lot of work every frame and may stutter live. Pick Phone-friendly.'
+        : p.quality === 'normal'
+          ? 'Normal quality fluid may stutter on a slower graphics card. Pick Phone-friendly if it does.'
+          : null,
   },
   summary: (p) => `${LOOK_NAMES[p.look as Look] ?? 'Smoke'} · ${p.quality === 'phone' ? 'phone-friendly' : p.quality}`,
   async render(ctx) {
@@ -618,6 +629,30 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
             B = step(from, tauB, await paintAtFrame(f));
             release(from);
           }
+        }
+        done = true;
+      }
+    }
+    if (!done && !paramsMove && f >= 2) {
+      // A frame was skipped (playback could not keep up) or dropped from the cache: continue from the newest kept frame a few
+      // steps back instead of replaying the whole warm-up, which would make a slow machine even slower. Same steps, same pixels.
+      for (let back = 2; back <= MAX_BRIDGE && f - back >= 0 && !done; back++) {
+        const prev = ctx.previous({ carry: true, back });
+        if (!fits(prev)) continue;
+        const g = f - back;
+        const run = async (s: State, fromTau: number, toTau: number): Promise<State> => {
+          for (let tau = fromTau + 1; tau <= toTau; tau++) {
+            const next = step(s, tau, await paintAtFrame(frameOf(tau)));
+            release(s);
+            s = next;
+          }
+          return s;
+        };
+        const tauAg = W + g;
+        A = await run(tauAg > 0 ? unpack(prev, 'A') : zeroState, Math.max(0, tauAg), tauA);
+        if (tauB >= 1) {
+          const tauBg = blend ? g - (total - W) : -1;
+          B = await run(tauBg >= 1 ? unpack(prev, 'B') : zeroState, Math.max(0, tauBg), tauB);
         }
         done = true;
       }

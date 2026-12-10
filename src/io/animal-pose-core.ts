@@ -120,6 +120,14 @@ export async function skeletonFor(
   return { points: d.points.map((p) => cropPointToPicture(p, crop, input, width, height)), pointScores: d.conf.map((c) => Math.max(0, Math.min(1, c))) };
 }
 
+/** A cheap fingerprint of a picture: about 300 000 sampled bytes of a 960 x 540 one (well under a millisecond). Same fingerprint = the same picture for our purpose. */
+export function pictureFingerprint(rgba: Uint8ClampedArray, width: number, height: number): string {
+  let h = 2166136261;
+  const n = width * height * 4;
+  for (let i = 0; i < n; i += 7) h = Math.imul(h ^ rgba[i], 16777619);
+  return `${width}x${height}:${n}:${h >>> 0}`;
+}
+
 const area = (b: readonly number[]) => (b[2] - b[0]) * (b[3] - b[1]);
 
 export function createAnimalPoseCore(opts: AnimalPoseCoreOptions = {}): AnimalPoseCore {
@@ -153,6 +161,7 @@ export function createAnimalPoseCore(opts: AnimalPoseCoreOptions = {}): AnimalPo
     try {
       const live = await l;
       live?.detector.close();
+      lastAnswer.clear();
       await live?.session.release();
     } catch {
       /* already gone */
@@ -237,6 +246,9 @@ export function createAnimalPoseCore(opts: AnimalPoseCoreOptions = {}): AnimalPo
     return out;
   };
 
+  /** The newest answer per node and what it was made from: a picture that did not change (a still, a paused video) is not searched again. */
+  const lastAnswer = new Map<string, { sig: string; found: AnimalFound[] }>();
+
   const core: AnimalPoseCore = {
     get provider() {
       return provider;
@@ -254,6 +266,12 @@ export function createAnimalPoseCore(opts: AnimalPoseCoreOptions = {}): AnimalPo
       idle = null;
       const job = chain.then(async () => {
         const live = await ensure();
+        const sig = `${pictureFingerprint(rgba, width, height)}|${o.kind}|${o.max}|${o.minConfidence}`;
+        const same = lastAnswer.get(key);
+        if (same && same.sig === sig) {
+          touch();
+          return same.found;
+        }
         const data = new Uint8ClampedArray(rgba.buffer as ArrayBuffer, rgba.byteOffset, width * height * 4);
         const norm = (b: readonly number[]): [number, number, number, number] => [Math.max(0, b[0] / width), Math.max(0, b[1] / height), Math.min(1, b[2] / width), Math.min(1, b[3] / height)];
 
@@ -265,6 +283,8 @@ export function createAnimalPoseCore(opts: AnimalPoseCoreOptions = {}): AnimalPo
           .slice(0, o.max);
         const sk = await skeletons(live, data, width, height, boxes.map((d) => d.box));
         const found = boxes.map((d, i): AnimalFound => ({ label: d.label.toLowerCase(), score: d.score, box: norm(d.box), ...sk[i] }));
+        if (lastAnswer.size > 32) lastAnswer.delete(lastAnswer.keys().next().value as string);
+        lastAnswer.set(key, { sig, found });
         touch();
         return found;
       });
