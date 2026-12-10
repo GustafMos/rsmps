@@ -17,4 +17,18 @@ export const TRIES: Try[] = [
     focus: 'fire',
     project: { workMode: 'live' },
   },
+  {
+    id: 'b81-2-preview-full',
+    version: '0.81.0-beta.2',
+    title: 'Preview Full stays Full on play',
+    steps: [
+      'Open Settings, then Performance, and set Preview quality to Full.',
+      'Press play on the timeline.',
+      'Look at the pill in the corner of the viewer.',
+    ],
+    expect: 'The viewer says Preview 100% while it plays and does not drop to 35%. If your graphics card really runs out of memory it says so in plain words and goes back to Full when you pick a quality or press play again.',
+    nodes: [{ id: 'noise', type: 'noise', label: 'Noise' }],
+    wires: [],
+    focus: 'noise',
+  },
 ];

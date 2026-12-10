@@ -19,6 +19,7 @@ import type { AudioBridge } from './audio-bridge';
 import type { PcmAudio } from '../engine/audio/api';
 import { ProxyController, frameAtTime } from './clock';
 import { PerfAggregator, perf, resetPerf, setPerfEnabled, type PerfSnapshot } from './perf';
+import { lowerProxyCap } from './proxy-cap';
 import { playbackProxyCap, type ViewerTarget } from './proxy-target';
 import { OffscreenPresenter, presentToBlob } from './encode';
 import { RenderedFrameCache } from './frame-cache';
@@ -418,6 +419,7 @@ export class PlayerImpl implements Player {
     if (!this.runsOn() && !this.view.graph.project.loop && this.frame >= this.totalFrames - 1) this.frame = 0;
     this.signalEvent('play');
     if (this.audioNeeded && !this.deps.audio.running) this.deps.audio.start().then(() => this.markChanged(), () => undefined);
+    this.resetMemoryCap();
     this.playing = true;
     this.deps.library.playing = true;
     this.updateCeiling();
@@ -439,6 +441,7 @@ export class PlayerImpl implements Player {
   }
 
   pause(): void {
+    this.resetMemoryCap();
     if (!this.playing) return;
     this.playing = false;
     this.deps.library.playing = false;
@@ -560,6 +563,7 @@ export class PlayerImpl implements Player {
 
   setProxy(mode: 'auto' | number): void {
     this.proxyMode = mode === 'auto' ? 'auto' : Math.min(1, Math.max(0.05, mode));
+    this.resetMemoryCap(); // choosing a quality again clears an out-of-memory lowering
     this.ctl.reset();
     this.dirty = true;
     this.kick();
@@ -1242,7 +1246,7 @@ export class PlayerImpl implements Player {
       this.deps.memory?.relieve();
       if (this.oomStreak >= 2) {
         if (this.playing && this.proxyMode === 'auto') this.ctl.forceLower();
-        else this.proxyCap = Math.max(0.25, Math.min(this.proxyCap, this.currentProxy() * 0.7));
+        else this.proxyCap = lowerProxyCap(this.proxyCap, this.currentProxy());
       }
       this.dirty = true;
       this.kick();
@@ -1255,6 +1259,11 @@ export class PlayerImpl implements Player {
   }
 
   private oomStreak = 0;
+  /** Forget an out-of-memory lowering (the user picked a quality, playback started or stopped, another project). */
+  private resetMemoryCap(): void {
+    this.oomStreak = 0;
+    this.proxyCap = 1;
+  }
   /** Upper bound for the render resolution after repeated out-of-memory errors. */
   private proxyCap = 1;
 
@@ -1993,6 +2002,7 @@ export class PlayerImpl implements Player {
       imageSize: this.size,
       renderedSize: this.rendered,
       pixelSize: this.curPixel,
+      memoryCap: this.proxyCap < 0.999 ? this.proxyCap : undefined,
       memory: this.deps.memory?.snapshot() ?? { allocatedBytes: this.gpu.allocatedBytes, budgetBytes: 0, pressure: 'ok' },
       audio: { needed: this.audioNeeded, running: this.deps.audio.running, interrupted: this.deps.audio.wasStarted && !this.deps.audio.running, micNodes: this.micNodes, micState: this.deps.audio.micState?.() ?? 'off' },
     };
