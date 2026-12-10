@@ -80,6 +80,11 @@ The first beta of 0.9, "Foundations": points, and one rulebook for joining wires
 ### Changed
 - **A calmer start page, with a Recent tab and template tabs.** A new empty project now opens a page of its own instead of an empty editor: a Project basics column (name, how you'll use it, size, frame rate, length) next to Start empty, Only an Output and the templates, with no timeline, inspector or Media panel behind it. On a phone it is a full page too, with Project basics folded into one line you can tap open. Templates are sorted into tabs (Video, Motion & graphics, 3D, Games, Sound, Live) after the Test this beta tab. A Recent tab comes first once you have projects: tap one to jump back into it. The tab you used last stays selected.
 
+## [0.80.1] - 2026-12-10
+
+### Fixed
+- **3D Scenes with a moving picture played the wrong frames once saved.** A moving picture on an Image to 3D, a Picture on Surface, or a Material's Normal, Roughness, Emission or Matcap map showed in a 3D Scene as one remembered frame, or frames out of order, once playback used saved frames, so it looked jittery and jumped back and forth. Each frame now keeps its own picture.
+
 ## [0.80.0] - 2026-12-10
 
 RSMPS 0.8, "Stable base". This release fixes a lot of bugs and makes everyday work smoother. It also adds a few new things. When you open the app after updating, the **What's new in 0.8** project shows each change on the node graph, ready to try.
