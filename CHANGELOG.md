@@ -8,6 +8,20 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 - **Fill cache switch on the timeline.** Next to the green bar under the timeline there is now a **FILL CACHE** switch (a **Fill** button on a phone). Turn it on and the app draws every frame that is missing, once, in spare time, until the whole bar is green. A note beside it says "Caching N of M frames", then "All M frames cached", or tells you when memory is full. Playback is smooth once the bar is green.
 - **Heavy fire caches itself in Live projects.** In Project settings set "How you'll use this project" to Live. Then Smoke & Fire 3D and Explosion 3D calculate themselves in the background about a second and a half after you stop changing them. Meanwhile the node shows "Caching in the background" with a percentage (or its old cache), everything else keeps playing, and when it is ready Simulation switches to Use cache and it plays from the cache.
 
+## [0.80.0] - 2026-12-10
+
+The full 0.8 release, "Stable base". It brings everything from betas 1 to 15 below to everyone: beta updates, real menus with "What's this?" help, keys from any setting, drag handles in the viewer, pictures in colors (Gradient, Color Cycle, Picture fit), the web beta, the Test this beta project, Import files and View menus, fire in your own colors, Image to 3D in 3D Scenes, right-angle wires, phone fixes and many speed fixes. Opening the app after updating shows "What's new in 0.8".
+
+### Fixed
+- **Turning one object in a 3D Scene** (for example Image to 3D's Rotate Y) no longer makes the view jump or the other objects seem to move.
+- **Feedback with Live trail** keeps its trail across the loop point and with Keep going.
+- **Test this beta** tries no longer pile their nodes on top of each other.
+
+### Changed
+- **Clearer headings:** Smoke & Fire 3D's "Where" is now "Source"; on Explosion 3D it is "Position".
+- **Fluid 2D is lighter:** it starts at Phone-friendly and does less work per frame.
+- **Animal Pose** skips pictures that did not change, and says plainly when the browser runs it without the graphics card.
+
 ## [0.80.0-beta.15] - 2026-12-10
 
 ### Fixed
