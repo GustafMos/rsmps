@@ -1,0 +1,436 @@
+/**
+ * MPM solver: the compute shaders (MLS-MPM, APIC transfer, optional FLIP blend, quadratic B-splines).
+ *
+ * Buffers (one record = vec4f slots; all particle buffers are indexed by particle i):
+ *   pv  [2i] = pos xyz, size            [2i+1] = vel xyz, age
+ *   md  [2i] = mat (type a b c)         [2i+1] = damage/Jp, (spare x3: part 2 "material change" state)
+ *   cf  [6i+0..2] = C columns, .w = Kirchhoff stress xx yy zz      [6i+3..5] = F columns, .w = stress xy xz yz
+ *   ga  [8n+k] = atomic<i32> fixed point per grid node n: momentum xyz, mass, force-impulse xyz, pad
+ *   gv  [2n] = new velocity (after forces)    [2n+1] = velocity before forces (FLIP)
+ * One substep = p2g, grid, g2p. The grid pass also zeroes the atomics it read, so there is no separate clear pass and the grid is all
+ * zero between steps (so a snapshot never needs it). Masses and stresses are per volume (density, rho c^2), so particle volume never
+ * appears: every particle is assumed to cover (dx/2)^3 (2 per cell per axis), times its own volume scale in md[2i+1].y (1 unless the
+ * grid is coarser than the particles' spacing allows). The scale multiplies both the mass and the stress impulse in p2g.
+ * Atomic adds on integers are order independent: the run is deterministic.
+ */
+import { MAT_DENSITY, SNOW_H_MAX } from './spec';
+
+export const UNIFORM_BYTES = 6 * 16;
+const f = (n: number) => (Number.isInteger(n) ? n.toFixed(1) : String(n));
+
+const HEAD = /* wgsl */ `
+struct U {
+  head: vec4u,  // count, gx, gy, gz
+  lo: vec4f,    // grid origin xyz, dx
+  a: vec4f,     // dt, wave speed, floorY, floorOn
+  g: vec4f,     // gravity xyz, floor friction
+  bmin: vec4f,  // particle box min xyz, anyFlip (1 = forces go in their own channels)
+  bmax: vec4f,  // particle box max xyz, speed limit
+}
+const S: f32 = 32768.0;
+const DENS = array<f32, 4>(${MAT_DENSITY.map(f).join(', ')});
+fn pindex(gid: vec3u, nwg: vec3u) -> u32 { return gid.y * (nwg.x * 64u) + gid.x; }
+fn fin(x: f32) -> bool { return (bitcast<u32>(x) & 0x7f800000u) != 0x7f800000u; }
+fn nodeIndex(n: vec3i, g: vec3u) -> u32 { return u32(n.x) + g.x * (u32(n.y) + g.y * u32(n.z)); }
+fn weights(fx: vec3f) -> array<vec3f, 3> {
+  return array<vec3f, 3>(0.5 * (1.5 - fx) * (1.5 - fx), 0.75 - (fx - 1.0) * (fx - 1.0), 0.5 * (fx - 0.5) * (fx - 0.5));
+}
+`;
+
+const COMMON_MATERIAL = /* wgsl */ `
+fn typeOf(m: vec4f) -> i32 { return clamp(i32(m.x + 0.5), 0, 3); }
+fn speedOf(t: i32, a: f32, cs: f32) -> f32 {
+  if (t == 1) { return 0.85 * cs; }
+  if (t == 2) { return (0.3 + 0.5 * a) * cs; }
+  if (t == 3) { return (0.3 + 0.7 * a) * cs; }
+  return 0.8 * cs;
+}
+/** FLIP blend of a material (liquid only for now). */
+fn flipOf(t: i32, a: f32) -> f32 { return select(0.0, clamp(a, 0.0, 1.0) * 0.97, t == 0); }
+`;
+
+export const P2G = /* wgsl */ `${HEAD}${COMMON_MATERIAL}
+@group(0) @binding(0) var<uniform> u: U;
+@group(0) @binding(1) var<storage, read> pv: array<vec4f>;
+@group(0) @binding(2) var<storage, read> md: array<vec4f>;
+@group(0) @binding(3) var<storage, read> cf: array<vec4f>;
+@group(0) @binding(4) var<storage, read_write> ga: array<atomic<i32>>;
+
+fn fx(x: f32) -> i32 { return i32(clamp(floor(x * S + 0.5), -1.6e7, 1.6e7)); }
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(num_workgroups) nwg: vec3u) {
+  let i = pindex(gid, nwg);
+  if (i >= u.head.x) { return; }
+  let a = pv[2u * i];
+  let b = pv[2u * i + 1u];
+  let c0 = cf[6u * i];
+  let c1 = cf[6u * i + 1u];
+  let c2 = cf[6u * i + 2u];
+  let t3 = cf[6u * i + 3u];
+  let t4 = cf[6u * i + 4u];
+  let t5 = cf[6u * i + 5u];
+  let sane = a.x + a.y + a.z + b.x + b.y + b.z + c0.x + c0.y + c0.z + c1.x + c1.y + c1.z + c2.x + c2.y + c2.z + c0.w + c1.w + c2.w + t3.w + t4.w + t5.w;
+  if (!fin(sane)) { return; }
+  // md[2i+1].y = the volume this particle covers, in units of (dx/2)^3 (1 for the usual 2 particles per cell per axis)
+  let vs = clamp(md[2u * i + 1u].y, 0.002, 64.0);
+  let rho = DENS[typeOf(md[2u * i])] * vs;
+  let C = mat3x3f(c0.xyz, c1.xyz, c2.xyz);
+  let tau = mat3x3f(vec3f(c0.w, t3.w, t4.w), vec3f(t3.w, c1.w, t5.w), vec3f(t4.w, t5.w, c2.w));
+  let dx = u.lo.w;
+  let dt = u.a.x;
+  let sep = u.bmin.w > 0.5;
+  let gdim = u.head.yzw;
+  let q = (a.xyz - u.lo.xyz) / dx;
+  let base = vec3i(floor(q - 0.5));
+  let f0 = q - vec3f(base);
+  let w = weights(f0);
+  let k = -dt * 4.0 / (dx * dx);
+  for (var ia = 0; ia < 3; ia++) {
+    for (var ib = 0; ib < 3; ib++) {
+      for (var ic = 0; ic < 3; ic++) {
+        let wt = w[ia].x * w[ib].y * w[ic].z;
+        let dpos = (vec3f(f32(ia), f32(ib), f32(ic)) - f0) * dx;
+        let node = nodeIndex(base + vec3i(ia, ib, ic), gdim) * 8u;
+        let mom = rho * wt * (b.xyz + C * dpos);
+        let imp = (k * wt * vs) * (tau * dpos);
+        let m = rho * wt;
+        if (sep) {
+          atomicAdd(&ga[node], fx(mom.x));
+          atomicAdd(&ga[node + 1u], fx(mom.y));
+          atomicAdd(&ga[node + 2u], fx(mom.z));
+          atomicAdd(&ga[node + 4u], fx(imp.x));
+          atomicAdd(&ga[node + 5u], fx(imp.y));
+          atomicAdd(&ga[node + 6u], fx(imp.z));
+        } else {
+          let all = mom + imp;
+          atomicAdd(&ga[node], fx(all.x));
+          atomicAdd(&ga[node + 1u], fx(all.y));
+          atomicAdd(&ga[node + 2u], fx(all.z));
+        }
+        atomicAdd(&ga[node + 3u], fx(m));
+      }
+    }
+  }
+}
+`;
+
+export const GRID = /* wgsl */ `${HEAD}
+@group(0) @binding(0) var<uniform> u: U;
+@group(0) @binding(1) var<storage, read_write> ga: array<atomic<i32>>;
+@group(0) @binding(2) var<storage, read_write> gv: array<vec4f>;
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(num_workgroups) nwg: vec3u) {
+  let n = pindex(gid, nwg);
+  let g = u.head.yzw;
+  if (n >= g.x * g.y * g.z) { return; }
+  let o = n * 8u;
+  let mx = f32(atomicLoad(&ga[o])) / S;
+  let my = f32(atomicLoad(&ga[o + 1u])) / S;
+  let mz = f32(atomicLoad(&ga[o + 2u])) / S;
+  let m = f32(atomicLoad(&ga[o + 3u])) / S;
+  let fxx = f32(atomicLoad(&ga[o + 4u])) / S;
+  let fyy = f32(atomicLoad(&ga[o + 5u])) / S;
+  let fzz = f32(atomicLoad(&ga[o + 6u])) / S;
+  for (var j = 0u; j < 7u; j++) { atomicStore(&ga[o + j], 0); }
+  if (m < 1e-3) {
+    gv[2u * n] = vec4f(0.0);
+    gv[2u * n + 1u] = vec4f(0.0);
+    return;
+  }
+  let v0 = vec3f(mx, my, mz) / m;
+  var v = v0 + vec3f(fxx, fyy, fzz) / m + u.a.x * u.g.xyz;
+  let ix = n % g.x;
+  let iy = (n / g.x) % g.y;
+  let iz = n / (g.x * g.y);
+  let vmax = u.bmax.w;
+  v = clamp(v, vec3f(-vmax), vec3f(vmax));
+  // floor plane: Coulomb friction (slip when the friction is 0)
+  let ny = u.lo.y + f32(iy) * u.lo.w;
+  if (u.a.w > 0.5 && ny <= u.a.z && v.y < 0.0) {
+    let vn = -v.y;
+    let vt = vec2f(v.x, v.z);
+    let len = length(vt);
+    var s = 0.0;
+    if (len > 1e-7) { s = max(0.0, 1.0 - u.g.w * vn / len); }
+    v = vec3f(vt.x * s, 0.0, vt.y * s);
+  }
+  // box walls: slip, nothing moves outward
+  if (ix <= 2u) { v.x = max(v.x, 0.0); }
+  if (ix + 3u >= g.x) { v.x = min(v.x, 0.0); }
+  if (iy <= 2u) { v.y = max(v.y, 0.0); }
+  if (iy + 3u >= g.y) { v.y = min(v.y, 0.0); }
+  if (iz <= 2u) { v.z = max(v.z, 0.0); }
+  if (iz + 3u >= g.z) { v.z = min(v.z, 0.0); }
+  gv[2u * n] = vec4f(v, 0.0);
+  gv[2u * n + 1u] = vec4f(v0, 0.0);
+}
+`;
+
+const SVD = /* wgsl */ `
+struct Svd { u: mat3x3f, s: vec3f, v: mat3x3f }
+
+fn givens(a: mat3x3f, p: i32, q: i32) -> mat3x3f {
+  var g = mat3x3f(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0);
+  let apq = a[q][p];
+  if (abs(apq) < 1e-24) { return g; }
+  let th = (a[q][q] - a[p][p]) / (2.0 * apq);
+  let t = select(-1.0, 1.0, th >= 0.0) / (abs(th) + sqrt(th * th + 1.0));
+  let c = 1.0 / sqrt(t * t + 1.0);
+  let s = t * c;
+  g[p][p] = c;
+  g[q][q] = c;
+  g[q][p] = s;
+  g[p][q] = -s;
+  return g;
+}
+
+fn perp(u: vec3f) -> vec3f {
+  let ax = select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), abs(u.x) > 0.9);
+  return normalize(cross(u, ax));
+}
+
+/** F = U diag(s) V^T with U and V rotations; s may be negative in its last entry (an inverted F). Jacobi on F^T F, fixed sweeps. */
+fn svd(F: mat3x3f) -> Svd {
+  var A = transpose(F) * F;
+  var V = mat3x3f(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0);
+  for (var sweep = 0; sweep < 4; sweep++) {
+    var g = givens(A, 0, 1);
+    A = transpose(g) * A * g;
+    V = V * g;
+    g = givens(A, 0, 2);
+    A = transpose(g) * A * g;
+    V = V * g;
+    g = givens(A, 1, 2);
+    A = transpose(g) * A * g;
+    V = V * g;
+  }
+  var l = vec3f(A[0][0], A[1][1], A[2][2]);
+  var v0 = V[0];
+  var v1 = V[1];
+  if (l.x < l.y) { let t = l.x; l.x = l.y; l.y = t; let tv = v0; v0 = v1; v1 = tv; }
+  var v2 = V[2];
+  if (l.x < l.z) { let t = l.x; l.x = l.z; l.z = t; let tv = v0; v0 = v2; v2 = tv; }
+  if (l.y < l.z) { let t = l.y; l.y = l.z; l.z = t; let tv = v1; v1 = v2; v2 = tv; }
+  v2 = cross(v0, v1);
+  let fv0 = F * v0;
+  let fv1 = F * v1;
+  let fv2 = F * v2;
+  let n0 = length(fv0);
+  var u0 = select(vec3f(1.0, 0.0, 0.0), fv0 / max(n0, 1e-30), n0 > 1e-9);
+  var r1 = fv1 - dot(fv1, u0) * u0;
+  let n1 = length(r1);
+  let u1 = select(perp(u0), r1 / max(n1, 1e-30), n1 > 1e-9);
+  let u2 = cross(u0, u1);
+  let s = vec3f(dot(fv0, u0), dot(fv1, u1), dot(fv2, u2));
+  return Svd(mat3x3f(u0, u1, u2), s, mat3x3f(v0, v1, v2));
+}
+fn sdiag(a: vec3f) -> mat3x3f { return mat3x3f(a.x, 0.0, 0.0, 0.0, a.y, 0.0, 0.0, 0.0, a.z); }
+fn ident() -> mat3x3f { return mat3x3f(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0); }
+fn det3(m: mat3x3f) -> f32 { return dot(m[0], cross(m[1], m[2])); }
+fn trace3(m: mat3x3f) -> f32 { return m[0][0] + m[1][1] + m[2][2]; }
+fn absSum(m: mat3x3f) -> f32 { let r = abs(m[0]) + abs(m[1]) + abs(m[2]); return r.x + r.y + r.z; }
+/** Lame parameters (mu, lambda) of a material with density rho and p-wave speed c (so lambda + 2 mu = rho c^2) and Poisson ratio nu. */
+fn lame(rho: f32, c: f32, nu: f32) -> vec2f {
+  let k2 = rho * c * c;
+  let la = k2 * nu / (1.0 - nu);
+  return vec2f((k2 - la) * 0.5, la);
+}
+`;
+
+export const G2P = /* wgsl */ `${HEAD}${COMMON_MATERIAL}${SVD}
+@group(0) @binding(0) var<uniform> u: U;
+@group(0) @binding(1) var<storage, read_write> pv: array<vec4f>;
+@group(0) @binding(2) var<storage, read_write> md: array<vec4f>;
+@group(0) @binding(3) var<storage, read_write> cf: array<vec4f>;
+@group(0) @binding(4) var<storage, read> gv: array<vec4f>;
+
+struct Upd { F: mat3x3f, tau: mat3x3f, jp: f32 }
+
+fn liquid(C: mat3x3f, F: mat3x3f, rho: f32, c: f32, b: f32, dx: f32, dt: f32) -> Upd {
+  // F holds diag(J^(1/3)); only J matters. No stored tension (J <= 1) so spray does not hold itself back.
+  let j0 = det3(F);
+  let j = clamp(j0 * det3(ident() + dt * C), 0.6, 1.0);
+  let j2 = j * j;
+  let p = rho * c * c * 0.25 * (1.0 / (j2 * j2) - 1.0);
+  let d = 0.5 * (C + transpose(C));
+  let dd = d - (trace3(d) / 3.0) * ident();
+  let muv = rho * b * 0.12 * dx * c;
+  let s = pow(j, 1.0 / 3.0);
+  return Upd(sdiag(vec3f(s)), (-p * j) * ident() + (2.0 * muv) * dd, 1.0);
+}
+
+fn sand(C: mat3x3f, F: mat3x3f, rho: f32, c: f32, a: f32, b: f32, jp: f32, dt: f32) -> Upd {
+  let sv = svd((ident() + dt * C) * F);
+  let lm = lame(rho, c, 0.3);
+  let eps = log(clamp(abs(sv.s), vec3f(1e-3), vec3f(1e3)));
+  let tr = eps.x + eps.y + eps.z;
+  let dev = eps - vec3f(tr / 3.0);
+  let nd = length(dev);
+  let sinp = sin(radians(20.0 + 25.0 * a));
+  let alpha = sqrt(2.0 / 3.0) * 2.0 * sinp / (3.0 - sinp);
+  var h = eps;
+  var dmg = jp;
+  if (tr >= 0.0) {
+    h = vec3f(0.0);
+  } else if (nd > 1e-9) {
+    let dg = nd + (3.0 * lm.y + 2.0 * lm.x) / (2.0 * lm.x) * tr * alpha - b * 0.04;
+    if (dg > 0.0) {
+      h = eps - dg * dev / nd;
+      dmg = jp + dg;
+    }
+  }
+  let t = 2.0 * lm.x * h + vec3f(lm.y * (h.x + h.y + h.z));
+  let Um = sv.u;
+  let tau = Um * sdiag(t) * transpose(Um);
+  return Upd(Um * sdiag(exp(h)) * transpose(sv.v), tau, dmg);
+}
+
+fn snow(C: mat3x3f, F: mat3x3f, rho: f32, c: f32, a: f32, jp: f32, dt: f32) -> Upd {
+  let sv = svd((ident() + dt * C) * F);
+  let s = abs(sv.s);
+  let sc = clamp(s, vec3f(1.0 - 2.5e-2), vec3f(1.0 + 7.5e-3));
+  let jn = clamp(jp * (s.x * s.y * s.z) / (sc.x * sc.y * sc.z), 0.6, 20.0);
+  let h = clamp(exp((4.0 + 6.0 * a) * (1.0 - jn)), 0.4, ${f(SNOW_H_MAX)});
+  let lm = lame(rho, c, 0.2) * h;
+  let fe = sv.u * sdiag(sc) * transpose(sv.v);
+  let r = sv.u * transpose(sv.v);
+  let j = sc.x * sc.y * sc.z;
+  return Upd(fe, (2.0 * lm.x) * (fe - r) * transpose(fe) + (lm.y * j * (j - 1.0)) * ident(), jn);
+}
+
+fn jelly(C: mat3x3f, F: mat3x3f, rho: f32, c: f32, dt: f32) -> Upd {
+  let sv = svd((ident() + dt * C) * F);
+  let sc = clamp(sv.s, vec3f(0.2), vec3f(3.0));
+  let fe = sv.u * sdiag(sc) * transpose(sv.v);
+  let r = sv.u * transpose(sv.v);
+  let lm = lame(rho, c, 0.3);
+  let j = sc.x * sc.y * sc.z;
+  return Upd(fe, (2.0 * lm.x) * (fe - r) * transpose(fe) + (lm.y * j * (j - 1.0)) * ident(), 1.0);
+}
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(num_workgroups) nwg: vec3u) {
+  let i = pindex(gid, nwg);
+  if (i >= u.head.x) { return; }
+  let A = pv[2u * i];
+  let B = pv[2u * i + 1u];
+  var m = md[2u * i];
+  var ex = md[2u * i + 1u];
+  let xp = A.xyz;
+  let vp = B.xyz;
+  let dx = u.lo.w;
+  let dt = u.a.x;
+  let gdim = u.head.yzw;
+  let q = (xp - u.lo.xyz) / dx;
+  let base = vec3i(floor(q - 0.5));
+  let f0 = q - vec3f(base);
+  let w = weights(f0);
+  var vnew = vec3f(0.0);
+  var dv = vec3f(0.0);
+  var c0 = vec3f(0.0);
+  var c1 = vec3f(0.0);
+  var c2 = vec3f(0.0);
+  let ok0 = fin(xp.x + xp.y + xp.z + vp.x + vp.y + vp.z) && all(base >= vec3i(0)) && all(base + vec3i(2) < vec3i(gdim));
+  if (ok0) {
+    for (var ia = 0; ia < 3; ia++) {
+      for (var ib = 0; ib < 3; ib++) {
+        for (var ic = 0; ic < 3; ic++) {
+          let wt = w[ia].x * w[ib].y * w[ic].z;
+          let n = nodeIndex(base + vec3i(ia, ib, ic), gdim);
+          let vn = gv[2u * n].xyz;
+          let vo = gv[2u * n + 1u].xyz;
+          let dpos = (vec3f(f32(ia), f32(ib), f32(ic)) - f0) * dx;
+          vnew += wt * vn;
+          dv += wt * (vn - vo);
+          let wv = wt * vn;
+          c0 += wv * dpos.x;
+          c1 += wv * dpos.y;
+          c2 += wv * dpos.z;
+        }
+      }
+    }
+  }
+  let k4 = 4.0 / (dx * dx);
+  let C = mat3x3f(c0 * k4, c1 * k4, c2 * k4);
+  let t = typeOf(m);
+  let rho = DENS[t];
+  let cc = speedOf(t, m.y, u.a.y);
+  let F = mat3x3f(cf[6u * i + 3u].xyz, cf[6u * i + 4u].xyz, cf[6u * i + 5u].xyz);
+  var up: Upd;
+  var damp = 0.0;
+  if (t == 0) {
+    up = liquid(C, F, rho, cc, m.z, dx, dt);
+  } else if (t == 1) {
+    up = sand(C, F, rho, cc, m.y, m.z, ex.x, dt);
+  } else if (t == 2) {
+    up = snow(C, F, rho, cc, m.y, ex.x, dt);
+  } else {
+    up = jelly(C, F, rho, cc, dt);
+    damp = (1.0 - m.z) * 1.5;
+  }
+  // ---- MPM HOOK: material change (part 2) ----
+  // Here a particle may switch type by age / speed / stretch / damage: write the new type into m.x (and a b c into m.yzw), and
+  // reset up.jp. up.F / up.tau are of the old type; the next step reads them with the new one. ex.x (up.jp) is the shared
+  // damage / Jp float; ex.yzw are spare per-particle state.
+  // ---- end hook ----
+  let fl = flipOf(t, m.y);
+  var vn = mix(vnew, vp + dv, fl);
+  vn *= exp(-dt * damp);
+  var xn = xp + dt * vn;
+  let xc = clamp(xn, u.bmin.xyz, u.bmax.xyz);
+  if (xc.x != xn.x) { vn.x = 0.0; }
+  if (xc.y != xn.y) { vn.y = 0.0; }
+  if (xc.z != xn.z) { vn.z = 0.0; }
+  xn = xc;
+  let Cs = C * (1.0 - fl);
+  let tau = up.tau;
+  let sane = ok0 && fin(xn.x + xn.y + xn.z + vn.x + vn.y + vn.z + absSum(C) + absSum(up.F) + absSum(tau) + up.jp) && absSum(up.F) < 1e4;
+  if (sane) {
+    pv[2u * i] = vec4f(xn, A.w);
+    pv[2u * i + 1u] = vec4f(vn, B.w + dt);
+    cf[6u * i] = vec4f(Cs[0], tau[0][0]);
+    cf[6u * i + 1u] = vec4f(Cs[1], tau[1][1]);
+    cf[6u * i + 2u] = vec4f(Cs[2], tau[2][2]);
+    cf[6u * i + 3u] = vec4f(up.F[0], tau[0][1]);
+    cf[6u * i + 4u] = vec4f(up.F[1], tau[0][2]);
+    cf[6u * i + 5u] = vec4f(up.F[2], tau[1][2]);
+    md[2u * i] = m;
+    md[2u * i + 1u] = vec4f(up.jp, ex.yzw);
+  } else {
+    // NaN guard: back to the previous place, at rest, undeformed
+    let xs = clamp(select(vec3f(0.0), xp, fin(xp.x + xp.y + xp.z)), u.bmin.xyz, u.bmax.xyz);
+    pv[2u * i] = vec4f(xs, A.w);
+    pv[2u * i + 1u] = vec4f(0.0, 0.0, 0.0, B.w + dt);
+    cf[6u * i] = vec4f(0.0);
+    cf[6u * i + 1u] = vec4f(0.0);
+    cf[6u * i + 2u] = vec4f(0.0);
+    cf[6u * i + 3u] = vec4f(1.0, 0.0, 0.0, 0.0);
+    cf[6u * i + 4u] = vec4f(0.0, 1.0, 0.0, 0.0);
+    cf[6u * i + 5u] = vec4f(0.0, 0.0, 1.0, 0.0);
+    md[2u * i + 1u] = vec4f(1.0, ex.yzw);
+  }
+}
+`;
+
+/** Particles -> the rows of the output textures (pos xyz size, vel xyz age), padding rows zero. */
+export const EXPORT = /* wgsl */ `
+struct E { n: u32, cap: u32, a: u32, b: u32 }
+@group(0) @binding(0) var<uniform> e: E;
+@group(0) @binding(1) var<storage, read> pv: array<vec4f>;
+@group(0) @binding(2) var<storage, read_write> outPos: array<vec4f>;
+@group(0) @binding(3) var<storage, read_write> outVel: array<vec4f>;
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(num_workgroups) nwg: vec3u) {
+  let i = gid.y * (nwg.x * 64u) + gid.x;
+  if (i >= e.cap) { return; }
+  if (i < e.n) {
+    outPos[i] = pv[2u * i];
+    outVel[i] = pv[2u * i + 1u];
+  } else {
+    outPos[i] = vec4f(0.0);
+    outVel[i] = vec4f(0.0);
+  }
+}
+`;

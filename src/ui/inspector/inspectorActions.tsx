@@ -16,6 +16,7 @@ import { animationOf } from '../../engine/lib/anim-setup';
 import { ObjectPhysics, canShowObjectPhysics } from './ObjectPhysics';
 import { ObjectLiquid, canShowObjectLiquid } from './ObjectLiquid';
 import { ObjectAr, canShowObjectAr } from './ObjectAr';
+import { TURN_INTO, TURN_INTO_LABEL, canTurnInto, materialOf, turnedIntoOf } from '../../engine/lib/materials-setup';
 import { looksLikeWebPage } from '../../engine/lib/live-source';
 import { ObjectScope, canShowObjectScope } from './ObjectScope';
 
@@ -49,7 +50,7 @@ export interface InspectorAction {
 }
 
 /** The headings, in the order they appear in a page. */
-export const SECTION_ORDER = ['Text', 'Shape', 'Movement', 'Camera and scene', 'Use it for', 'Land', 'Physics', 'Put in liquid'];
+export const SECTION_ORDER = ['Text', 'Shape', 'Turn into', 'Movement', 'Camera and scene', 'Use it for', 'Land', 'Physics', 'Put in liquid'];
 
 const has = (ed: Editor, type: string) => !!ed.registry.get(type);
 
@@ -149,6 +150,33 @@ function AlongPath({ id, ed, app }: ActionCtx) {
         {followOf(ed.level, id) ? 'Show its path' : 'Move along a path'}
       </button>
       <p className="rs-insp__hint">Makes this travel round a circle, facing where it goes. Adds a 3D Path and a Follow Path and wires them in; change the shape on the 3D Path.</p>
+    </div>
+  );
+}
+
+function TurnInto({ id, ed, app }: ActionCtx) {
+  const now = materialOf(ed.level, id);
+  const chain = turnedIntoOf(ed.level, id);
+  return (
+    <div className="rs-insp__sec" data-turn-into>
+      <div className="rs-caps">Turn into</div>
+      <div className="rs-objphys__seg rs-objphys__seg--grid" role="radiogroup" aria-label="Turn into">
+        {TURN_INTO.map((m) => (
+          <button key={m} role="radio" aria-checked={now === m} className={`rs-btn${now === m ? ' is-on' : ''}`} data-turn-into-choice={m} onClick={() => { if (ed.turnObjectInto(id, m)) frameGraph(app); }}>
+            {TURN_INTO_LABEL[m]}
+          </button>
+        ))}
+      </div>
+      <p className="rs-insp__hint">
+        {chain
+          ? 'Press play and it falls apart. Press another one to change what it is made of. Open Simulate Materials to change gravity, the floor or the detail.'
+          : 'Press one and this object falls apart into sand, liquid, snow or jelly when you press play. It adds the steps and wires them for you.'}
+      </p>
+      {chain && (
+        <button className="rs-btn" data-turn-into-show onClick={() => ed.select([chain.simulate.id])} title="Select Simulate Materials">
+          Open Simulate Materials
+        </button>
+      )}
     </div>
   );
 }
@@ -259,6 +287,7 @@ export const INSPECTOR_ACTIONS: InspectorAction[] = [
   { id: 'cut', page: 'add', section: 'Shape', applies: ({ node }) => canCutWithShape(node), Panel: CutAction },
   { id: 'move-result', page: 'add', section: 'Shape', applies: ({ node }) => canMoveResult(node), Panel: ({ id }) => <MoveResultPanel id={id} /> },
   { id: 'sdf-convert', page: 'add', section: 'Shape', applies: ({ node }) => node.type === 'sdf-3d', Panel: ({ id }) => <SdfConvertPanel id={id} /> },
+  { id: 'turn-into', page: 'add', section: 'Turn into', applies: ({ ed, node }) => node.type === 'object-3d' && canTurnInto(node, ed.registry), Panel: TurnInto },
   { id: 'own-loop', page: 'add', section: 'Movement', applies: ({ ed, node }) => canGiveOwnLoop(ed.registry, node), Panel: OwnLoop },
   { id: 'along-path', page: 'add', section: 'Movement', applies: ({ ed, node }) => canMoveAlongPath(node) && has(ed, 'follow-path'), Panel: AlongPath },
   { id: 'animation', page: 'add', section: 'Movement', applies: ({ ed, node }) => node.type === 'character-3d' && has(ed, 'animation'), Panel: AddAnimation },

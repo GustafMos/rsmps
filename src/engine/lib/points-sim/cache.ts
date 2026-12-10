@@ -93,7 +93,7 @@ export function disposePackedPlayer(device: GPUDevice): void {
 }
 
 /** Show stored frame `frame` in the textures. False when the cache is missing, outdated (unless `allowStale`) or does not fit. */
-export async function showCachedFrame(gpu: NodeGpu, ps: ProcessView, spec: PointsSimSpec, sig: string, frame: number, tex: PointsGpuTextures, allowStale = false): Promise<boolean> {
+export async function showCachedFrame(gpu: NodeGpu, ps: ProcessView, spec: Pick<PointsSimSpec, 'maxPoints'>, sig: string, frame: number, tex: PointsGpuTextures, allowStale = false): Promise<boolean> {
   const res = ps.result;
   if (!res || (!ps.servable && !allowStale)) return false;
   const meta = res.meta as unknown as PointsCacheMeta;

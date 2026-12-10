@@ -161,9 +161,14 @@ export class PointsSimRun {
 /* ------------------------------ kept runs --------------------------------- */
 
 /** One kept run per node (by its path id): changing a setting replaces that node's run, it never adds one. */
+/** What the registry needs of a kept simulation (Simulate Points and Simulate Materials share it, so MAX_RUNS bounds both). */
+export interface KeptRun {
+  lastUse: number;
+  dispose(): void;
+}
 interface Slot {
   sig: string;
-  run: PointsSimRun;
+  run: KeptRun;
 }
 const runs = new WeakMap<GPUDevice, Map<string, Slot>>();
 let useClock = 0;
@@ -171,9 +176,13 @@ const sigOf = (spec: PointsSimSpec, emitterSig: string) => `${specSignature(spec
 
 /** The run of this node for this spec and emitter (`emitterSig`: the structural signature of what feeds the emitter). A different spec disposes the node's old run. */
 export function getPointsRun(device: GPUDevice, nodeKey: string, spec: PointsSimSpec, emitterSig: string, make: () => PointsSimRun): PointsSimRun {
+  return getKeptRun(device, nodeKey, sigOf(spec, emitterSig), make);
+}
+
+/** The kept run of this node for this signature (any kind of simulation); a different signature disposes the node's old run. */
+export function getKeptRun<T extends KeptRun>(device: GPUDevice, nodeKey: string, sig: string, make: () => T): T {
   let m = runs.get(device);
   if (!m) runs.set(device, (m = new Map()));
-  const sig = sigOf(spec, emitterSig);
   let slot = m.get(nodeKey);
   if (slot && slot.sig !== sig) {
     slot.run.dispose();
@@ -192,11 +201,15 @@ export function getPointsRun(device: GPUDevice, nodeKey: string, spec: PointsSim
     }
   }
   slot.run.lastUse = ++useClock;
-  return slot.run;
+  return slot.run as T;
 }
 
 export function hasPointsRun(device: GPUDevice, nodeKey: string, spec: PointsSimSpec, emitterSig: string): boolean {
-  return runs.get(device)?.get(nodeKey)?.sig === sigOf(spec, emitterSig);
+  return hasKeptRun(device, nodeKey, sigOf(spec, emitterSig));
+}
+
+export function hasKeptRun(device: GPUDevice, nodeKey: string, sig: string): boolean {
+  return runs.get(device)?.get(nodeKey)?.sig === sig;
 }
 
 /** Free the runs of nodes that are no longer in the project (`alive`: top-level node ids; a path id starts with its top-level id). */

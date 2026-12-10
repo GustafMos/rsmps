@@ -339,7 +339,7 @@ export class PointsSolver {
   }
 }
 
-async function packState(device: GPUDevice, alloc: SimAlloc, pos: GPUBuffer, col: GPUBuffer, cap: number): Promise<Uint32Array> {
+export async function packState(device: GPUDevice, alloc: SimAlloc, pos: GPUBuffer, col: GPUBuffer, cap: number): Promise<Uint32Array> {
   const bytes = cap * 12;
   const dim = alloc.create({ label: 'points-sim pack n', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const out = alloc.create({ label: 'points-sim packed', size: Math.max(16, bytes), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
