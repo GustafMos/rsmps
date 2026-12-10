@@ -17,7 +17,7 @@ import {
   type MediaEdit,
 } from '../../engine/lib/media-edit';
 import { Icon } from '../components/Icon';
-import type { MenuItem } from '../components/Menu';
+import { MenuPopup, type MenuItem } from '../components/Menu';
 import { menuProps } from '../menus/menuRegistry';
 import { NumberField } from '../components/NumberField';
 import { useApp, useEd } from '../store/context';
@@ -28,6 +28,10 @@ import './timeline.css';
 const TRACK_H_PHONE = 56;
 const HEAD_W = 120;
 const HEAD_W_PHONE = 64;
+const HEAD_W_SHEET = 76;
+const TRACK_H_SHEET = 60;
+const RULER_H = 24;
+const RULER_H_SHEET = 36;
 
 interface Lane {
   kind: 'video' | 'audio';
@@ -38,21 +42,26 @@ interface Lane {
  * The small video editor under the graph for a Media Timeline node: video tracks (top = in front) and sound tracks, clips as blocks
  * labelled with their source, drag to move (also between tracks), drag the edges to trim, fade corners, split at the playhead (S),
  * Delete, snapping to clip edges and the playhead (Alt = free). Linked clips (a video and its own sound) move and trim together.
- * Shares its chrome (resizable, collapsible), fade handles and waveform with the audio Timeline editor.
+ * `sheet` (phone): fills the PhoneEditorSheet instead of the resizable strip: one compact toolbar row (Split, Fades, Delete, zoom, "..."),
+ * taller tracks, 40 px trim hit areas. Shares its chrome (resizable, collapsible), fade handles and waveform with the audio Timeline editor.
  */
-export function MediaEditor({ nodeId, onClose }: { nodeId: string; onClose: () => void }) {
+export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string; onClose: () => void; sheet?: boolean }) {
   const { ed, io } = useApp();
   const node = useEd((s) => s.graph.nodes.find((n) => n.id === nodeId));
   const project = useEd((s) => s.graph.project);
   const [pps, setPps] = useState(60);
-  const { h, collapsed, toggle, grip } = usePanelFrame();
+  const frame = usePanelFrame();
+  const { h, toggle, grip } = frame;
+  const collapsed = sheet ? false : frame.collapsed;
   const [sel, setSel] = useState<string | null>(null);
   const [pop, setPop] = useState<string | null>(null);
+  const [more, setMore] = useState<{ x: number; y: number } | null>(null);
   const head = useRef<HTMLDivElement>(null);
   const heads = useRef<HTMLDivElement>(null);
   const coarse = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
-  const TRACK_H = coarse ? TRACK_H_PHONE : 40;
-  const headW = typeof window !== 'undefined' && window.innerWidth < 600 ? HEAD_W_PHONE : HEAD_W;
+  const TRACK_H = sheet ? TRACK_H_SHEET : coarse ? TRACK_H_PHONE : 40;
+  const RULER = sheet ? RULER_H_SHEET : RULER_H;
+  const headW = sheet ? HEAD_W_SHEET : typeof window !== 'undefined' && window.innerWidth < 600 ? HEAD_W_PHONE : HEAD_W;
   const root = useRef<HTMLDivElement>(null);
   const edit = normalizeEdit(node?.params.edit);
   const editRef = useRef(edit);
@@ -188,8 +197,30 @@ export function MediaEditor({ nodeId, onClose }: { nodeId: string; onClose: () =
   if (!node) return null;
   const popClip = pop ? edit.clips.find((c) => c.id === pop) : undefined;
   return (
-    <div ref={root} className={`rs-tl${collapsed ? ' is-collapsed' : ''}`} style={collapsed ? undefined : { height: h }} tabIndex={-1} role="region" aria-label="Media timeline">
-      {!collapsed && <div className="rs-tl__grip" onPointerDown={grip} role="separator" aria-orientation="horizontal" title="Drag to resize the editor" />}
+    <div ref={root} className={`rs-tl${collapsed ? ' is-collapsed' : ''}${sheet ? ' rs-tl--sheet' : ''}`} style={collapsed || sheet ? undefined : { height: h }} tabIndex={-1} role="region" aria-label="Media timeline">
+      {!collapsed && !sheet && <div className="rs-tl__grip" onPointerDown={grip} role="separator" aria-orientation="horizontal" title="Drag to resize the editor" />}
+      {sheet ? (
+        <div className="rs-tl__head rs-tl__head--sheet">
+          <button className="rs-btn rs-tl__tbtn" onClick={split} title="Cut the selected clip at the play head">Split</button>
+          <button className="rs-btn rs-tl__tbtn" onClick={() => setPop(sel)} disabled={!sel} aria-label="Opacity, volume and fades of the selected clip" title={sel ? 'Opacity, volume and fades' : 'Tap a clip first'}>Fades</button>
+          <button className="rs-btn rs-btn--icon rs-tl__tbtn" onClick={remove} disabled={!sel} aria-label="Delete the selected clip" title={sel ? 'Delete the selected clip' : 'Tap a clip first'}><Icon name="trash" size={18} /></button>
+          <span className="rs-tl__sp" />
+          <button className="rs-btn rs-btn--icon rs-tl__tbtn" onClick={() => setPps((v) => Math.max(10, Math.round(v / 1.4)))} aria-label="Zoom out"><Icon name="minus" size={18} /></button>
+          <button className="rs-btn rs-btn--icon rs-tl__tbtn" onClick={() => setPps((v) => Math.min(400, Math.round(v * 1.4)))} aria-label="Zoom in"><Icon name="plus" size={18} /></button>
+          <button className="rs-btn rs-btn--icon rs-tl__tbtn" aria-label="More" aria-haspopup="menu" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMore({ x: r.right - 8, y: r.bottom + 2 }); }}><Icon name="more" size={18} /></button>
+          {more && (
+            <MenuPopup
+              x={Math.max(8, more.x - 260)}
+              y={more.y}
+              onClose={() => setMore(null)}
+              items={[
+                { label: 'Set project length to this edit', checked: setsLength, onClick: () => ed.setParam(nodeId, 'setsLength', !setsLength) },
+                { label: 'Reset zoom', onClick: () => setPps(60) },
+              ]}
+            />
+          )}
+        </div>
+      ) : (
       <div className="rs-tl__head">
         <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={toggle} aria-expanded={!collapsed} title={collapsed ? 'Expand the editor' : 'Collapse the editor'}><span style={{ display: 'inline-flex', transform: collapsed ? 'rotate(180deg)' : undefined }}><Icon name="chevronDown" /></span></button>
         <span className="rs-caps">Edit{node.label ? ` · ${node.label}` : ''}</span>
@@ -203,16 +234,17 @@ export function MediaEditor({ nodeId, onClose }: { nodeId: string; onClose: () =
         </>}
         <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={onClose} aria-label="Close"><Icon name="close" /></button>
       </div>
+      )}
       {!collapsed && <div className="rs-tl__body">
         <div ref={heads} className="rs-tl__heads" style={{ width: headW }}>
-          <div className="rs-tl__corner" />
+          <div className="rs-tl__corner" style={{ height: RULER }} />
           {lanes.map((l, i) => (
             <div key={`${l.kind}${l.track}`} className={`rs-tl__thead${i === nV ? ' rs-tl__lane--split' : ''}`} style={{ height: TRACK_H }}>
               <div className="rs-tl__trow">
                 <Icon name={l.kind === 'video' ? 'video' : 'audio'} size={13} />
                 <span className="rs-tl__lbl rs-num">{l.kind === 'video' ? 'V' : 'A'}{l.track + 1}</span>
-                {l.kind === 'video' && l.track === nV - 1 && <span className="rs-insp__hint" style={{ margin: 0 }}>front</span>}
               </div>
+              {l.kind === 'video' && l.track === nV - 1 && <span className="rs-tl__front">front</span>}
             </div>
           ))}
         </div>
@@ -220,6 +252,7 @@ export function MediaEditor({ nodeId, onClose }: { nodeId: string; onClose: () =
           <div className="rs-tl__canvas" style={{ width: total * pps }}>
             <div
               className="rs-tl__ruler"
+              style={{ height: RULER }}
               onPointerDown={(e) => {
                 const r = e.currentTarget.getBoundingClientRect();
                 const seek = (cx: number) => io.player.seek(Math.max(0, (cx - r.left) / pps));
@@ -254,14 +287,14 @@ export function MediaEditor({ nodeId, onClose }: { nodeId: string; onClose: () =
                 ))}
               </div>
             ))}
-            {edit.clips.length === 0 && <div className="rs-tl__empty" style={{ position: 'absolute', left: 0, right: 0, top: 24 + TRACK_H }}>Wire pictures into the Clips input of this node (and sounds into Sounds): each one is added at the end.</div>}
+            {edit.clips.length === 0 && <div className="rs-tl__empty" style={{ position: 'absolute', left: 0, right: 0, top: RULER + TRACK_H }}>Wire pictures into the Clips input of this node (and sounds into Sounds): each one is added at the end.</div>}
             <div className="rs-tl__end" style={{ left: end * pps }} title="End of the edit" />
             <div ref={head} className="rs-tl__playhead" />
           </div>
         </div>
       </div>}
       {!collapsed && popClip && (
-        <div className="rs-tl__pop" style={{ right: 12, top: 36 }} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+        <div className="rs-tl__pop" style={sheet ? { left: 8, right: 8, bottom: 8, width: 'auto' } : { right: 12, top: 36 }} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
           <div className="rs-caps"><span>{popClip.name ?? 'Clip'}</span><button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={() => setPop(null)} aria-label="Close"><Icon name="close" size={12} /></button></div>
           <NumberField label={popClip.kind === 'video' ? 'Opacity' : 'Volume'} unit="%" step={1} min={0} max={200} integer value={Math.round(popClip.level * 100)} defaultValue={100} onChange={(v) => write(updateClip(edit, popClip.id, { level: v / 100 }))} />
           <NumberField label="Fade in" step={0.01} min={0} unit="s" value={Number(popClip.fadeIn.toFixed(3))} defaultValue={0} onChange={(v) => write(updateClip(edit, popClip.id, { fadeIn: Math.max(0, Math.min(popClip.duration - popClip.fadeOut, v)) }))} />

@@ -262,7 +262,7 @@ function NodePanel({ id }: { id: string }) {
               </button>
             )}
           </div>
-          <p className="rs-insp__hint">Wire pictures into Clips and sounds into Sounds: each new wire is added at the end. Arrange, trim, fade and layer them in the strip under the graph.</p>
+          <p className="rs-insp__hint">Wire pictures into Clips and sounds into Sounds: each new wire is added at the end. Arrange, trim, fade and layer them in the editor (Open editor).</p>
         </div>
       )}
       {isTimelineDef(def) && (

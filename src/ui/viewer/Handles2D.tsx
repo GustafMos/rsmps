@@ -3,6 +3,7 @@ import type { AnyNodeDef } from '../../engine/types';
 import { trackPointer } from '../lib/drag';
 import { drivenParams } from '../lib/xform3d';
 import { useApp, useEd } from '../store/context';
+import { HelpButton, InDock } from './toolDock';
 import { keyedSettings, paramsWithKeys, writeHandlePatch } from './keyedHandles';
 import { boxOf, capsOf, CORNER_SIGNS, cornersOf, deltaToImage, isDriven, isKind2D, movePatch, pivotPatch, sizePatch, textSize, toImage, toScreen, turnCw, turnDegrees, turnPatch, type Box, type Dims, type Kind2D, type Params, type Ranges, type ScreenRect, type V2 } from './box2d';
 
@@ -219,15 +220,18 @@ export function Handles2D({ nodeId, def, stage, width, height }: { nodeId: strin
           </g>
         )}
       </svg>
-      <div className="rs-b2d__chips">
-        {keysNow ? (
-          <div className="rs-viewer__chip rs-b2d__note" role="status" data-nodrag>Sets a key at the play head</div>
-        ) : note ? (
-          <div className="rs-viewer__chip rs-b2d__note" role="status" data-nodrag>{note}</div>
-        ) : (
-          <div className="rs-viewer__chip rs-b2d__tip" role="status" data-nodrag>Drag to move · corners to resize{canTurn ? ' · round handle to turn' : ''}</div>
-        )}
-      </div>
+      <InDock>
+        <div className="rs-b2d__chips" data-nodrag onPointerDown={(e) => e.stopPropagation()}>
+          <div className="rs-giz__bar rs-viewer__chip">
+            <HelpButton text={`Drag the picture to move it. Drag a corner square to make it bigger or smaller${canTurn ? '. Drag the round handle to turn it' : ''}${pivotAt ? '. Drag the dot to change the point it turns around' : ''}.`} />
+            {keysNow ? (
+              <span className="rs-giz__note" role="status" style={{ color: 'var(--yellow)' }}>Sets a key at the play head</span>
+            ) : note ? (
+              <span className="rs-giz__note" role="status" style={{ color: 'var(--yellow)' }}>{note}</span>
+            ) : null}
+          </div>
+        </div>
+      </InDock>
     </div>
   );
 }
@@ -239,6 +243,7 @@ export function Handles2D({ nodeId, def, stage, width, height }: { nodeId: strin
 export function MoveThisButton({ nodeId }: { nodeId: string }) {
   const { ed } = useApp();
   return (
+    <InDock>
     <div className="rs-b2d__chips" data-nodrag onPointerDown={(e) => e.stopPropagation()}>
       <button
         className="rs-btn rs-b2d__movethis"
@@ -251,5 +256,6 @@ export function MoveThisButton({ nodeId }: { nodeId: string }) {
         Move this
       </button>
     </div>
+    </InDock>
   );
 }

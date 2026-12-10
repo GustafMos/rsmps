@@ -7,7 +7,7 @@ A small video editor: arranges the clips you wire into it on tracks and gives yo
 ## How to use
 
 1. Wire your video clips into Clips and your sounds into Sounds. Each new wire goes on the end.
-2. Arrange, trim, fade and layer them in the strip under the graph.
+2. Arrange, trim, fade and layer them in the editor (Open editor).
 3. Wire Image and Sound into your output.
 
 ## Needs to be wired
@@ -20,7 +20,7 @@ A small video editor: arrange the clips wired into it on tracks (trim, move, fad
 
 ## Settings
 
-- **Edit**: The clips on the tracks. Edited in the strip under the graph (open it from the inspector).
+- **Edit**: The clips on the tracks. Edited in the editor (Open editor in the inspector).
 - **Set project length**: The whole project (playback and export) becomes exactly as long as this edit. A switch, off to start with.
 - **Clip fit**: Choices: Fit inside; Fill; Stretch. Starts as Fit inside.
 - **Background**: Shown where no clip covers the frame. Transparent by default. Wire a picture to paint it pixel by pixel. A color, starting at #000000.

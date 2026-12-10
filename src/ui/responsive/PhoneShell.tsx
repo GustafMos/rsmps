@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { Icon, type IconName } from '../components/Icon';
 import { MEDIA_TIMELINE_ID } from '../../engine/lib/media-edit';
 import { SafetyBar } from '../components/SafetyBar';
@@ -13,6 +14,7 @@ import { Viewer } from '../viewer/Viewer';
 import { GraphToolbar, GraphTouchChip } from './GraphToolbar';
 import { MoreSheet } from './MoreSheet';
 import { NodeList } from './NodeList';
+import { PhoneEditorSheet } from './PhoneEditorSheet';
 import { PhoneTransport } from './PhoneTransport';
 import { isGameTab } from '../store/editor';
 import { GameBar } from '../transport/GameBar';
@@ -49,14 +51,22 @@ export function PhoneShell() {
   const landscape = vp.landscape;
   // landscape: the viewer is always at the left, so "View" has nothing more to show on the right: the graph takes its place
   const pane: PhoneTab = landscape && shell.tab === 'view' ? 'graph' : shell.tab;
-  const vmode = landscape ? 'side' : viewerMode(shell);
+  // an editor (Media Timeline) open on the phone: it fills the screen as a sheet, the viewer stays above it as the small live picture
+  const editing = !!timelineNode && timelineIsMedia && mode !== 'scan';
+  const vmode = landscape ? 'side' : editing ? 'dock' : viewerMode(shell);
+  // leaving for another tab closes the editor (a sheet that stays over every tab would trap the user)
+  const lastTab = useRef(shell.tab);
+  useEffect(() => {
+    if (lastTab.current !== shell.tab && editing) ed.openTimeline(null);
+    lastTab.current = shell.tab;
+  }, [shell.tab, editing, ed]);
 
   const behind = vmode === 'behind';
   const nodesHidden = behind && shell.nodesHidden;
 
   const scanBody = mode === 'scan' && scanStage === 1;
   return (
-    <div className="rs-pshell" data-tab={shell.tab} data-pane={pane} data-vmode={vmode} data-nodes={nodesHidden ? 'off' : 'on'}>
+    <div className="rs-pshell" data-tab={shell.tab} data-pane={pane} data-vmode={vmode} data-nodes={nodesHidden ? 'off' : 'on'} data-editing={editing ? '' : undefined}>
       <PhoneBar />
       <SafetyBar />
       {mode === 'scan' && <ScanStepper />}
@@ -85,6 +95,11 @@ export function PhoneShell() {
             {isGame ? <GameBar compact /> : <PhoneTransport />}
             {vmode === 'dock' && <DockGrip />}
           </div>
+          {editing && timelineNode && (
+            <PhoneEditorSheet title="Edit video" onDone={() => ed.openTimeline(null)}>
+              <MediaEditor nodeId={timelineNode} onClose={() => ed.openTimeline(null)} sheet />
+            </PhoneEditorSheet>
+          )}
           <div className="rs-pshell__main">
             <section className="rs-pshell__pane rs-pshell__pane--graph" hidden={pane !== 'graph'}>
               <GraphToolbar />
@@ -105,7 +120,7 @@ export function PhoneShell() {
                     <Icon name={nodesHidden ? 'eyeOff' : 'eye'} size={20} />
                   </button>
                 )}
-                {timelineNode && (timelineIsMedia ? <MediaEditor nodeId={timelineNode} onClose={() => ed.openTimeline(null)} /> : <TimelineEditor nodeId={timelineNode} onClose={() => ed.openTimeline(null)} />)}
+                {timelineNode && (timelineIsMedia ? null : <TimelineEditor nodeId={timelineNode} onClose={() => ed.openTimeline(null)} />)}
               </div>
             </section>
             {pane === 'inspector' && (

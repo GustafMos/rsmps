@@ -1,6 +1,6 @@
 import type { InputSchema, OutputSchema } from '../../engine/types';
 import { effectiveDuration } from '../../engine/graph';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { MemoryMeter } from './MemoryMeter';
 import { ProcessesButton } from './ProcessesButton';
 import { Icon } from '../components/Icon';
@@ -18,6 +18,48 @@ import { VirtualOutButton } from '../virtual-out/VirtualOutDialog';
 import '../palette/studio.css';
 import './transport.css';
 
+
+/** The "..." button of a narrow transport bar: a small panel with the fields that did not fit. */
+function MoreFields({ children }: { children: ReactNode }) {
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  const pop = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!at) return;
+    const down = (e: PointerEvent) => {
+      if (!pop.current?.contains(e.target as Node) && !(e.target as Element).closest?.('.rs-tp__more')) setAt(null);
+    };
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && setAt(null);
+    window.addEventListener('pointerdown', down, true);
+    window.addEventListener('keydown', key);
+    return () => {
+      window.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('keydown', key);
+    };
+  }, [at]);
+  return (
+    <>
+      <button
+        className={`rs-btn rs-btn--icon rs-tp__more${at ? ' is-on' : ''}`}
+        title="More fields"
+        aria-label="More fields"
+        aria-haspopup="dialog"
+        aria-expanded={!!at}
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          setAt(at ? null : { x: Math.max(8, Math.min(r.left, window.innerWidth - 248)), y: r.top });
+        }}
+      >
+        <Icon name="more" />
+      </button>
+      {at && (
+        <div ref={pop} className="rs-tp__morepop" role="dialog" aria-label="More fields" style={{ left: at.x, bottom: window.innerHeight - at.y + 6 }}>
+          {children}
+        </div>
+      )}
+    </>
+  );
+}
+
 export function Transport() {
   const { io, ed } = useApp();
   const playing = usePlayer((s) => s.playing);
@@ -28,13 +70,36 @@ export function Transport() {
   const [volume, setVolume] = useState(1);
   const audio = usePlayer((s) => s.audio);
   const kbdTarget = useKeyboardTarget();
+  // crowded bar: the lower-priority fields move behind a "..." button so nothing is clipped at the right edge.
+  // level 0 = everything shown, 1 = Frames and Loops folded, 2 = the volume and sound output folded too.
+  const bar = useRef<HTMLElement>(null);
+  const [level, setLevel] = useState(0);
+  const need = useRef<number[]>([0, 0]);
+  const check = () => {
+    const el = bar.current;
+    if (!el) return;
+    const over = el.scrollWidth > el.clientWidth + 1;
+    if (over && level < 2) {
+      need.current[level] = el.scrollWidth;
+      setLevel(level + 1);
+    } else if (!over && level > 0 && el.clientWidth >= need.current[level - 1]!) setLevel(level - 1);
+  };
+  useEffect(check);
+  useEffect(() => {
+    const el = bar.current;
+    if (!el) return;
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  });
+  const narrow = level >= 1;
   const kbdName = useEd((s) => {
     const n = s.graph.nodes.find((x) => x.id === kbdTarget);
     return n ? n.label || io.registry.get(n.type)?.title || n.type : '';
   });
 
   return (
-    <footer className="rs-tp">
+    <footer className="rs-tp" ref={bar} data-level={level}>
       <div className="rs-tp__group">
         <button className="rs-btn rs-btn--icon" onClick={() => io.player.step(-1)} title="Previous frame (←)"><Icon name="stepBack" /></button>
         <button className={`rs-btn rs-btn--icon rs-tp__play${playing ? ' is-on' : ''}`} onClick={() => io.player.toggle()} title={playing ? 'Pause (Space)' : 'Play (Space)'}>
@@ -72,8 +137,25 @@ export function Transport() {
       <div className="rs-tp__group">
         <div className="rs-tp__field"><NumberField label="FPS" value={project.fps} min={1} max={120} integer defaultValue={24} onChange={(v) => ed.setProject({ fps: v })} /></div>
         <div className="rs-tp__field rs-tp__field--wide"><NumberField label="Length" value={project.duration} min={0.1} max={600} step={0.1} unit="s" defaultValue={4} disabled={lengthSet} title={lengthSet ? 'The length follows the Media Timeline (untick "Set project length" on it to type a length)' : undefined} onChange={(v) => ed.setProject({ duration: v })} /></div>
-        <div className="rs-tp__field rs-tp__field--wide"><NumberField label="Frames" value={Math.max(1, Math.round(project.duration * project.fps))} min={1} max={600 * project.fps} integer defaultValue={4 * project.fps} disabled={lengthSet} title={lengthSet ? 'The length follows the Media Timeline' : 'The same length, counted in frames'} onChange={(v) => ed.setProject({ duration: v / project.fps })} /></div>
-        <div className="rs-tp__field"><NumberField label="Loops" value={project.loops ?? 1} min={1} max={100} integer unit="cycles" defaultValue={1} title="How many times the timeline plays in an exported video or sound file" onChange={(v) => ed.setProject({ loops: v })} /></div>
+        {narrow ? (
+          <MoreFields>
+          <div className="rs-tp__field rs-tp__field--wide"><NumberField label="Frames" value={Math.max(1, Math.round(project.duration * project.fps))} min={1} max={600 * project.fps} integer defaultValue={4 * project.fps} disabled={lengthSet} title={lengthSet ? 'The length follows the Media Timeline' : 'The same length, counted in frames'} onChange={(v) => ed.setProject({ duration: v / project.fps })} /></div>
+          <div className="rs-tp__field"><NumberField label="Loops" value={project.loops ?? 1} min={1} max={100} integer unit="cycles" defaultValue={1} title="How many times the timeline plays in an exported video or sound file" onChange={(v) => ed.setProject({ loops: v })} /></div>
+            {level >= 2 && (hasAudio || audio.needed) && (
+              <>
+              <div className="rs-tp__field">
+                <NumberField label="Vol" value={volume} min={0} max={1} step={0.01} defaultValue={1} onChange={(v) => { setVolume(v); io.player.setVolume(v); }} />
+              </div>
+              <AudioOutputSelect />
+              </>
+            )}
+          </MoreFields>
+        ) : (
+          <>
+          <div className="rs-tp__field rs-tp__field--wide"><NumberField label="Frames" value={Math.max(1, Math.round(project.duration * project.fps))} min={1} max={600 * project.fps} integer defaultValue={4 * project.fps} disabled={lengthSet} title={lengthSet ? 'The length follows the Media Timeline' : 'The same length, counted in frames'} onChange={(v) => ed.setProject({ duration: v / project.fps })} /></div>
+          <div className="rs-tp__field"><NumberField label="Loops" value={project.loops ?? 1} min={1} max={100} integer unit="cycles" defaultValue={1} title="How many times the timeline plays in an exported video or sound file" onChange={(v) => ed.setProject({ loops: v })} /></div>
+          </>
+        )}
         <RecordButton compact />
         {kbdTarget && (
           <span className="rs-tp__kbd" title="Computer keys play the selected node: A–; notes, 1–9 octave, Z/X octave down/up, C/V softer/harder. Esc or deselect to release the keys.">
@@ -110,10 +192,14 @@ export function Transport() {
               </button>
             )}
             {audio.needed && !audio.running && !audio.interrupted && audio.micNodes > 0 && <span className="rs-tp__note">asks for the microphone</span>}
+            {level >= 2 ? null : (
+              <>
             <div className="rs-tp__field">
               <NumberField label="Vol" value={volume} min={0} max={1} step={0.01} defaultValue={1} onChange={(v) => { setVolume(v); io.player.setVolume(v); }} />
             </div>
             <AudioOutputSelect />
+              </>
+            )}
           </>
         )}
       </div>

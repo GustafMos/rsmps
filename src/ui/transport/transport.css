@@ -56,3 +56,11 @@
 .rs-tp__keep { gap: var(--s-2); height: 32px; padding: 0 var(--s-3); font-family: var(--font-pixel); letter-spacing: 0.06em; font-size: var(--fs-sm); white-space: nowrap; }
 .rs-tp__keep.is-on { background: var(--yellow); border-color: #ffe08a; color: #1a1400; box-shadow: 0 2px 0 #8a6b0a; }
 .rs-tp__loop.is-na { opacity: 0.45; }
+
+/* narrow window: Frames and Loops live behind the "..." button */
+.rs-tp__more { flex: none; }
+.rs-tp__more.is-on { background: var(--bg-4); }
+.rs-tp__morepop { position: fixed; z-index: 1100; width: 240px; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); background: var(--bg-3); border: 1px solid var(--accent-hi); box-shadow: var(--shadow-hard); }
+.rs-tp__morepop .rs-tp__field, .rs-tp__morepop .rs-tp__field--wide { width: 100%; }
+.rs-tp[data-level='2'] { gap: var(--s-2); }
+.rs-tp[data-level='2'] .rs-tp__loop { margin-left: 0; }
