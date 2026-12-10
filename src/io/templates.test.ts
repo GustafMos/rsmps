@@ -3,7 +3,7 @@ import { harness } from '../engine/testing';
 import { defineNode } from '../engine/define';
 import { validateGraph } from '../engine/graph';
 import type { ImageValue } from '../engine/types';
-import { TEMPLATES, TEMPLATE_GROUPS, availableTemplates, templateGraph, templateGroups } from './templates';
+import { TEMPLATES, TEMPLATE_GROUPS, TEMPLATE_TABS, availableTemplates, templateGraph, templateGroups, templateTab, templateTabs } from './templates';
 import { encodeShareLink, decodeShareLink } from './share';
 
 /** Stands in for the empty Media In of templates that need media: same ports, picture supplied by the test. */
@@ -19,6 +19,18 @@ function testSource(holder: { image: ImageValue | null }) {
     render: () => ({ image: holder.image }),
   });
 }
+
+describe('template tabs', () => {
+  it('every template lands in exactly one tab, and every tab has a template', () => {
+    const tabs = templateTabs();
+    const ids = tabs.flatMap((x) => x.groups.flatMap((g) => g.items.map((t) => t.id)));
+    expect(ids.length).toBe(TEMPLATES.length);
+    expect(new Set(ids).size).toBe(TEMPLATES.length);
+    for (const t of TEMPLATES) expect(TEMPLATE_TABS).toContain(templateTab(t));
+    expect(tabs.map((x) => x.tab)).toEqual([...TEMPLATE_TABS]);
+    for (const x of tabs) expect(x.groups.length).toBeGreaterThan(0);
+  });
+});
 
 describe('templates (table driven)', () => {
   it('there are 10 to 18 templates with unique ids and titles, in known groups, each with a description', () => {

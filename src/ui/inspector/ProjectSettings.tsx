@@ -5,7 +5,7 @@ import { useApp, useEd } from '../store/context';
 import { isGameTab } from '../store/editor';
 import './inspector.css';
 
-const SIZES = [
+export const SIZES = [
   { value: '1920x1080', label: '1920 × 1080 (HD)' },
   { value: '1080x1920', label: '1080 × 1920 (vertical)' },
   { value: '1080x1080', label: '1080 × 1080 (square)' },
@@ -16,18 +16,42 @@ const SIZES = [
   { value: 'custom', label: 'Custom' },
 ];
 
-const WORK_MODES: { value: '' | 'live' | 'render'; label: string }[] = [
+export const WORK_MODES: { value: '' | 'live' | 'render'; label: string }[] = [
   { value: 'render', label: 'Making a file' },
   { value: 'live', label: 'Live (stream, show, VJ)' },
   { value: '', label: 'Both' },
 ];
+
+/** The three ways to use a project (also on the start page's Project basics). */
+export function WorkModePicker() {
+  const { ed } = useApp();
+  const workMode = useEd((s) => s.graph.project.workMode);
+  return (
+    <div className="rs-dlg__seg rs-insp__stack" role="group" aria-label="How you'll use this project">
+      {WORK_MODES.map((m) => (
+        <button key={m.label} className={`rs-btn${(workMode ?? '') === m.value ? ' is-on' : ''}`} aria-pressed={(workMode ?? '') === m.value} onClick={() => ed.setProject({ workMode: m.value || undefined })}>{m.label}</button>
+      ))}
+    </div>
+  );
+}
+
+/** Size preset with the Swap button (also on the start page). */
+export function SizePresetRow() {
+  const { ed } = useApp();
+  const p = useEd((s) => s.graph.project);
+  const sizeKey = `${p.width}x${p.height}`;
+  return (
+    <div className="rs-insp__row"><label className="rs-insp__label">Size preset</label>
+      <div className="rs-insp__ctl rs-insp__nowrap"><SelectField large value={SIZES.some((s) => s.value === sizeKey) ? sizeKey : 'custom'} options={SIZES} onChange={(v) => { const m = /^(\d+)x(\d+)$/.exec(v); if (m) ed.setProject({ width: +m[1], height: +m[2] }); }} />
+        <button className="rs-btn" onClick={() => ed.setProject({ width: p.height, height: p.width })} title="Swap width and height (landscape ⇄ portrait)"><Icon name="swap" size={14} /> Swap</button></div></div>
+  );
+}
 
 export function ProjectSettingsPanel() {
   const { ed } = useApp();
   const p = useEd((s) => s.graph.project);
   const name = useEd((s) => s.graph.name);
   const onGame = useEd((s) => isGameTab(s));
-  const sizeKey = `${p.width}x${p.height}`;
   return (
     <div className="rs-insp__scroll">
       <div className="rs-insp__sec">
@@ -36,18 +60,12 @@ export function ProjectSettingsPanel() {
       </div>
       <div className="rs-insp__sec">
         <div className="rs-caps">How you'll use this project</div>
-        <div className="rs-dlg__seg rs-insp__stack" role="group" aria-label="How you'll use this project">
-          {WORK_MODES.map((m) => (
-            <button key={m.label} className={`rs-btn${(p.workMode ?? '') === m.value ? ' is-on' : ''}`} onClick={() => ed.setProject({ workMode: m.value || undefined })}>{m.label}</button>
-          ))}
-        </div>
+        <WorkModePicker />
         <p className="rs-insp__hint">Live: nodes that will not keep up live show a warning. Making a file: nodes show what the final High quality render will raise them to. Both: no extra notes.</p>
       </div>
       <div className="rs-insp__sec">
         <div className="rs-caps">Canvas</div>
-        <div className="rs-insp__row"><label className="rs-insp__label">Size preset</label>
-          <div className="rs-insp__ctl rs-insp__nowrap"><SelectField large value={SIZES.some((s) => s.value === sizeKey) ? sizeKey : 'custom'} options={SIZES} onChange={(v) => { const m = /^(\d+)x(\d+)$/.exec(v); if (m) ed.setProject({ width: +m[1], height: +m[2] }); }} />
-            <button className="rs-btn" onClick={() => ed.setProject({ width: p.height, height: p.width })} title="Swap width and height (landscape ⇄ portrait)"><Icon name="swap" size={14} /> Swap</button></div></div>
+        <SizePresetRow />
         <div className="rs-insp__row"><label className="rs-insp__label">Width</label>
           <div className="rs-insp__ctl"><NumberField large value={p.width} min={1} max={16384} integer unit="px" defaultValue={1920} onChange={(v) => ed.setProject({ width: v })} /></div></div>
         <div className="rs-insp__row"><label className="rs-insp__label">Height</label>

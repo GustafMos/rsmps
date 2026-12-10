@@ -1438,6 +1438,42 @@ export const TEMPLATES: Template[] = [
 export const templateGroups = (list: readonly Template[] = TEMPLATES): { group: TemplateGroup; items: Template[] }[] =>
   TEMPLATE_GROUPS.map((group) => ({ group, items: list.filter((t) => t.group === group) })).filter((g) => g.items.length);
 
+/** The tabs the start page and New from template show, in this order. A tab with no template is not shown. */
+export const TEMPLATE_TABS = ['Video', 'Motion & graphics', '3D', 'Games', 'Sound', 'Live'] as const;
+export type TemplateTab = (typeof TEMPLATE_TABS)[number];
+
+const GROUP_TAB: Record<TemplateGroup, TemplateTab> = {
+  Film: 'Video',
+  'Video art': 'Video',
+  Color: 'Video',
+  'Pixel art': 'Motion & graphics',
+  'Paper & scan': 'Motion & graphics',
+  Captions: 'Motion & graphics',
+  '3D': '3D',
+  Games: 'Games',
+  'Audio-reactive': 'Sound',
+};
+/** Templates that sit in another tab than their group's. */
+const TAB_OVERRIDE: Record<string, TemplateTab> = {
+  'logo-zoom': 'Motion & graphics',
+  'feedback-tunnel': 'Motion & graphics',
+  'matrix-rain': 'Motion & graphics',
+  'kaleido-glow': 'Motion & graphics',
+  'pixel-reveal': 'Motion & graphics',
+  'halftone-poster': 'Motion & graphics',
+  'wrapped-neon-background': 'Motion & graphics',
+  'cube-on-scope': 'Sound',
+  'stream-alerts': 'Live',
+  'picture-in-picture': 'Live',
+  'camera-mocap': 'Live',
+  'face-capture-avatar': 'Live',
+};
+export const templateTab = (t: Template): TemplateTab => TAB_OVERRIDE[t.id] ?? GROUP_TAB[t.group];
+
+/** Templates by tab (empty tabs left out), each tab by group. */
+export const templateTabs = (list: readonly Template[] = TEMPLATES): { tab: TemplateTab; groups: { group: TemplateGroup; items: Template[] }[] }[] =>
+  TEMPLATE_TABS.map((tab) => ({ tab, groups: templateGroups(list.filter((t) => templateTab(t) === tab)) })).filter((x) => x.groups.length);
+
 /** Templates whose nodes all exist in this registry (a missing node type hides the template; it never breaks the gallery). */
 export function availableTemplates(registry: { get(id: string): unknown }): Template[] {
   return TEMPLATES.filter((t) => t.requires.every((id) => !!registry.get(id)));

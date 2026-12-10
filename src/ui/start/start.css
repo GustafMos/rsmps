@@ -1,5 +1,33 @@
 /* Start screen and template gallery. Greyscale, fluid. */
-.rs-start { position: absolute; inset: 0; z-index: 20; overflow: auto; background: var(--bg-1); padding: var(--s-5); }
+.rs-start { flex: 1; min-height: 0; overflow: auto; background: var(--bg-1); padding: var(--s-5); }
+.rs-start--phone { position: fixed; inset: 0; z-index: 20; padding: 0 var(--s-3) var(--s-5); }
+.rs-start__bar { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-3) 0; }
+.rs-start__layout { display: flex; gap: var(--s-5); align-items: flex-start; }
+.rs-start__main { flex: 1; min-width: 0; }
+.rs-start--phone .rs-start__layout { flex-direction: column; align-items: stretch; gap: var(--s-3); }
+.rs-start--phone .rs-start__main { width: 100%; }
+
+/* Project basics: left column on desktop, a collapsed section on a phone */
+.rs-basics { width: 280px; flex: none; position: sticky; top: 0; background: var(--bg-2); border: 1px solid var(--line-strong); border-radius: var(--r); padding: var(--s-3); }
+.rs-basics__title { margin: 0 0 var(--s-2); font-size: var(--fs-lg); font-weight: 700; }
+.rs-basics__body { display: flex; flex-direction: column; gap: var(--s-3); }
+.rs-basics__sec { display: flex; flex-direction: column; gap: var(--s-2); }
+.rs-basics.rs-basics--phone { width: 100%; box-sizing: border-box; position: static; padding: 0; }
+.rs-basics--phone .rs-basics__body { padding: var(--s-3); border-top: 1px solid var(--line); }
+.rs-basics__toggle { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); width: 100%; min-height: 48px; padding: var(--s-2) var(--s-3); background: none; border: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.rs-basics__ttext { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rs-basics__sum { font-size: var(--fs-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 900px) { .rs-basics:not(.rs-basics--phone) { width: 240px; } }
+
+/* template tabs */
+.rs-gtabs { display: flex; gap: var(--s-1); overflow-x: auto; border-bottom: 1px solid var(--line-strong); margin-bottom: var(--s-3); scrollbar-width: none; }
+.rs-gtabs::-webkit-scrollbar { display: none; }
+.rs-gtab { flex: none; display: inline-flex; align-items: center; gap: var(--s-1); min-height: 44px; padding: 0 var(--s-3); background: none; border: 0; border-bottom: 2px solid transparent; color: var(--text-dim); font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.rs-gtab:hover { color: var(--text); }
+.rs-gtab:focus-visible { box-shadow: var(--focus); }
+.rs-gtab.is-on { color: var(--text); border-bottom-color: var(--accent-hi); }
+.rs-gtab__count { font-size: var(--fs-xs); padding: 1px 6px; border-radius: 999px; background: var(--bg-3); color: var(--text-dim); }
+.rs-start--phone .rs-gtabs { margin-inline: calc(var(--s-3) * -1); padding-inline: var(--s-3); }
 .rs-start__head { display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; margin-bottom: var(--s-4); }
 .rs-start__head h2 { margin: 0; font-size: var(--fs-lg); font-weight: 700; }
 .rs-start__spacer { flex: 1; }
@@ -47,3 +75,15 @@
 .rs-newgame__title { font-weight: 700; font-size: 1.05em; }
 .rs-newgame__desc { color: var(--text-dim); }
 @media (max-width: 600px) { .rs-newgame { grid-template-columns: 1fr; } .rs-newgame__card { min-height: 64px; } }
+.rs-basics .rs-insp__row { grid-template-columns: 1fr; gap: var(--s-1); }
+.rs-basics__sum { white-space: normal; }
+
+/* phone: header, basics, two compact start buttons, then tabs and tiles; the rest sits at the bottom */
+.rs-start--phone .rs-start__hero { grid-template-columns: 1fr 1fr; gap: var(--s-2); margin-bottom: var(--s-2); }
+.rs-start--phone .rs-start__big { min-height: 52px; padding: var(--s-2) var(--s-3); grid-template-rows: auto; box-shadow: none; }
+.rs-start--phone .rs-start__big > svg { grid-row: 1; }
+.rs-start--phone .rs-start__bigtitle { font-size: var(--fs-md); align-self: center; }
+.rs-start--phone .rs-start__bigdesc { display: none; }
+.rs-start--phone .rs-start__actions { margin-top: var(--s-3); margin-bottom: var(--s-3); }
+.rs-start--phone .rs-start__foot { margin-bottom: var(--s-4); }
+.rs-start--phone .rs-start__grid { grid-template-columns: repeat(2, 1fr); gap: var(--s-2); }
