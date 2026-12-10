@@ -84,8 +84,7 @@ export default defineNode({
       'Add it and wire its Points output into Draw Points. A fountain sprays up from the floor.',
       'Change how it looks: Born (Per second or All at the start), Lifespan, Start speed, Max points. Gravity, Wind, Swirl, Vortex and Attract push the points around; Floor lets them bounce.',
       'To spray from a shape, wire points (a 3D model or picture turned into points) into Points. New points are born on them and leave along their surface direction.',
-      'To make points land on a picture, wire the picture into Bump into picture. Its shape (its transparency, or its brightness when it has none) becomes a solid: points rest on the upward edges, slide off, and can leave at the bottom of the picture.',
-      'It starts again at the start of every loop. For many points press "Cache simulation" in the panel: it calculates every frame once and then plays from it.',
+      'To make points land on a picture, wire it into Bump into picture: its shape becomes solid, points rest on its upward edges and slide off. For many points press "Cache simulation" in the panel.',
     ],
     seeAlso: ['draw-points', 'set-point-value', 'noise-move-points', 'to-points'],
   },
@@ -205,7 +204,7 @@ export default defineNode({
       if (background) return { points: { kind: 'points', count: 0, P: new Float32Array(0), attrs: {} } as PointsValue };
     }
     const tex = gpuPointsTextures(ctx.gpu, spec.maxPoints, true);
-    const alloc = { create: (d: GPUBufferDescriptor) => ctx.gpu.createBuffer(d, 'points-sim'), destroy: (b: GPUBuffer) => ctx.gpu.destroyBuffer(b) };
+    const alloc = { create: (d: GPUBufferDescriptor) => ctx.gpu.createBuffer(d, 'points-sim'), destroy: (b: GPUBuffer) => ctx.gpu.destroyBuffer(b), createTexture: (d: GPUTextureDescriptor) => ctx.gpu.createTexture(d, 'points-sim'), destroyTexture: (t: GPUTexture) => ctx.gpu.destroyTexture(t) };
     let emitter: EmitterData | null = null;
     let collider: ColliderData | null = null;
     if (!hasPointsRun(ctx.gpu.device, ctx.path, spec, runSig)) {

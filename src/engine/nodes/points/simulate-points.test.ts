@@ -256,7 +256,10 @@ const UNIT = 4 / 128;
 describe('simulate-points: bump into picture', () => {
   async function drop(solid: (x: number, y: number) => boolean, at: [number, number], over: Record<string, unknown>, frames: number) {
     const { g } = await world();
-    const alloc = { create: (d: GPUBufferDescriptor) => g.createBuffer(d, 'test'), destroy: (b: GPUBuffer) => g.destroyBuffer(b) };
+    const alloc = {
+      create: (d: GPUBufferDescriptor) => g.createBuffer(d, 'test'), destroy: (b: GPUBuffer) => g.destroyBuffer(b),
+      createTexture: (d: GPUTextureDescriptor) => g.createTexture(d, 'test'), destroyTexture: (t: GPUTexture) => g.destroyTexture(t),
+    };
     const em = emitterData(makePoints(new Float32Array([at[0], at[1], 0]), { N: { size: 3, data: new Float32Array([0, 1, 0]) } }));
     const s = specOf({ swirl: 0, drag: 0, life: 100, lifeSpread: 0, randomSpeed: 0, floorOn: false, flowing: false, born: 'start', amount: 1, speed: 0, gravity: 10, maxPoints: 4, ...over }, FPS, true);
     const run = new PointsSimRun(g.device, s, em, alloc, g.device, picture(solid));

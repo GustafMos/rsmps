@@ -11,6 +11,9 @@ import { birthWindow, stepDt, type EmitterData, type PointsSimSpec } from './spe
 export interface SimAlloc {
   create(d: GPUBufferDescriptor): GPUBuffer;
   destroy(b: GPUBuffer): void;
+  /** Long-lived textures (the picture collider's field), counted like the buffers. Without them the device is used directly (tests). */
+  createTexture?(d: GPUTextureDescriptor): GPUTexture;
+  destroyTexture?(t: GPUTexture): void;
 }
 
 export interface PointsGpuTextures {
@@ -122,7 +125,7 @@ export class PointsSolver {
     this.uni = mk('uniforms', UNIFORM_STRIDE * SLICES, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
     const bp = pipeline(device, 'birth', BIRTH);
     const sp = this.stepPipeline();
-    if (collider && spec.collide) this.fieldTex = colliderTexture(device, collider);
+    if (collider && spec.collide) this.fieldTex = colliderTexture(device, collider, this.alloc);
     for (let i = 0; i < SLICES; i++) {
       const u = { binding: 0, resource: { buffer: this.uni, offset: i * UNIFORM_STRIDE, size: UNIFORM_BYTES } };
       const st = [u, { binding: 1, resource: { buffer: this.pos } }, { binding: 2, resource: { buffer: this.vel } }, { binding: 3, resource: { buffer: this.col } }, { binding: 4, resource: { buffer: this.meta } }];
@@ -303,7 +306,10 @@ export class PointsSolver {
   dispose(): void {
     if (this.gone) return;
     this.gone = true;
-    this.fieldTex?.destroy();
+    if (this.fieldTex) {
+      if (this.alloc.destroyTexture) this.alloc.destroyTexture(this.fieldTex);
+      else this.fieldTex.destroy();
+    }
     this.fieldTex = null;
     for (const b of [this.pos, this.vel, this.col, this.meta, this.emP, this.emN, this.emC, this.uni]) this.alloc.destroy(b);
   }

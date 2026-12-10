@@ -130,8 +130,10 @@ export function colliderFrom(gpu: { read(image: { texture: GPUTexture; width: nu
 }
 
 /** Upload the field as a one channel float texture (the caller destroys it). */
-export function colliderTexture(device: GPUDevice, c: ColliderData): GPUTexture {
-  const tex = device.createTexture({ label: 'points-sim solid field', size: [c.gw, c.gh], format: 'r32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+export function colliderTexture(device: GPUDevice, c: ColliderData, alloc?: { createTexture?(d: GPUTextureDescriptor): GPUTexture }): GPUTexture {
+  const desc: GPUTextureDescriptor = { label: 'points-sim solid field', size: [c.gw, c.gh], format: 'r32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST };
+  if (!alloc?.createTexture) throw new Error('points-sim: the collider texture needs the app GPU allocator');
+  const tex = alloc.createTexture(desc);
   device.queue.writeTexture({ texture: tex }, c.field as unknown as BufferSource, { bytesPerRow: c.gw * 4 }, [c.gw, c.gh]);
   return tex;
 }
