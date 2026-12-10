@@ -20,3 +20,23 @@ describe('liquid template', () => {
     expect(wired('scene', 'image', 'out', 'image')).toBe(true);
   });
 });
+
+describe('sand and water template', () => {
+  it('a cube of sand and a ball of water, joined into one Simulate Materials and drawn through a camera', () => {
+    const registry = new Registry();
+    registerBuiltins(registry);
+    const t = TEMPLATES.find((x) => x.id === 'sand-and-water')!;
+    for (const id of t.requires) expect(registry.get(id), id).toBeTruthy();
+    const g = templateGraph(t);
+    expect(validateGraph(g, registry)).toEqual([]);
+    const wired = (a: string, ap: string, b: string, bp: string) => g.edges.some((e) => e.from.node === a && e.from.port === ap && e.to.node === b && e.to.port === bp);
+    expect(wired('cube', 'model', 'sandPts', 'model')).toBe(true);
+    expect(wired('ball', 'model', 'waterPts', 'model')).toBe(true);
+    expect(wired('sand', 'points', 'both', 'points') && wired('water', 'points', 'both', 'points')).toBe(true);
+    expect(wired('both', 'points', 'sim', 'points')).toBe(true);
+    expect(wired('sim', 'points', 'draw', 'points')).toBe(true);
+    expect(wired('cam', 'camera', 'draw', 'camera')).toBe(true);
+    expect(g.nodes.find((n) => n.id === 'sand')!.params.material).toBe('sand');
+    expect(g.nodes.find((n) => n.id === 'water')!.params.material).toBe('liquid');
+  });
+});

@@ -69,6 +69,14 @@ export interface MpmSpec {
   detail: number;
   fps: number;
   seed: number;
+  /**
+   * How far apart the particles are seeded (world units). 0 = unknown: they are assumed to sit at dx / 2 (2 per cell per axis, what the
+   * demo does) and `detail` picks the grid. With a spacing the grid is `cellScale x spacing` (before the grid caps) and each particle
+   * carries the volume it really covers, so the materials behave the same however the points were spaced.
+   */
+  spacing: number;
+  /** With a spacing: cell size in particle spacings (2 = 8 particles a cell). Smaller = finer grid, fewer particles per cell. */
+  cellScale: number;
 }
 
 export const defaultMpmSpec = (): MpmSpec => ({
@@ -80,11 +88,13 @@ export const defaultMpmSpec = (): MpmSpec => ({
   detail: 0.5,
   fps: 30,
   seed: 1,
+  spacing: 0,
+  cellScale: 2,
 });
 
 /** Same settings = same simulation. */
 export const mpmSignature = (s: MpmSpec): string =>
-  JSON.stringify([s.gravity, s.floorOn, s.floorY, s.floorFriction, s.domain.mode === 'auto' ? ['auto', s.domain.pad] : ['fixed', ...s.domain.lo, ...s.domain.hi], s.detail, s.fps, s.seed]);
+  JSON.stringify([s.gravity, s.floorOn, s.floorY, s.floorFriction, s.domain.mode === 'auto' ? ['auto', s.domain.pad] : ['fixed', ...s.domain.lo, ...s.domain.hi], s.detail, s.fps, s.seed, s.spacing, s.cellScale]);
 
 export interface Bounds {
   min: [number, number, number];
@@ -137,7 +147,7 @@ export function resolveGrid(spec: MpmSpec, b: Bounds): MpmGrid {
   const longest = Math.max(...size);
   const target = Math.round(24 + Math.max(0, Math.min(1, spec.detail)) * 104);
   // the box has `n` cells along an axis, the grid n + 5 (two cells of wall each side)
-  let dx = longest / target;
+  let dx = spec.spacing > 0 ? spec.spacing * Math.max(1, spec.cellScale) : longest / target;
   for (let k = 0; k < 3; k++) dx = Math.max(dx, size[k] / (MAX_GRID_AXIS - 5));
   const dimsOf = (d: number) => size.map((s) => Math.ceil(s / d) + 5) as [number, number, number];
   let dims = dimsOf(dx);
@@ -153,6 +163,66 @@ export function resolveGrid(spec: MpmSpec, b: Bounds): MpmGrid {
     boxHi: [lo[0] + (dims[0] - 5) * dx, lo[1] + (dims[1] - 5) * dx, lo[2] + (dims[2] - 5) * dx],
     cells: dims[0] * dims[1] * dims[2],
   };
+}
+
+/**
+ * The volume one particle covers, in units of the (dx/2)^3 the shader assumes for every particle. 1 when the particles sit at dx / 2.
+ * A grid forced coarser by the caps (more than 8 particles a cell) gives a value below 1: every mass and stress is scaled by it, so a
+ * material feels the same on any grid.
+ */
+export function volumeScale(spec: MpmSpec, grid: MpmGrid): number {
+  if (!(spec.spacing > 0)) return 1;
+  const r = (2 * spec.spacing) / grid.dx;
+  return Math.max(0.002, Math.min(64, r * r * r));
+}
+
+/**
+ * How far apart particles are: the middle value of each sampled particle's distance to its nearest neighbour (found with a hash grid).
+ * Works for a filled block, a shell, a line or a jittered lattice; a few stray points do not skew it. Falls back to the cube root of
+ * bounds volume per particle for a single particle or points on top of each other.
+ */
+export function estimateSpacing(P: Float32Array, count: number, samples = 1500): number {
+  if (count < 2) return 0.05;
+  const b = particleBounds(P, count);
+  const ext = [0, 1, 2].map((k) => b.max[k] - b.min[k]);
+  const longest = Math.max(ext[0], ext[1], ext[2], 1e-6);
+  // average spacing if the bounding box were full: a ceiling for flat or thin clouds
+  const vol = Math.max(ext[0], longest * 0.01) * Math.max(ext[1], longest * 0.01) * Math.max(ext[2], longest * 0.01);
+  const ceiling = Math.cbrt(vol / count);
+  const h = Math.max(ceiling * 0.75, longest / 400, 1e-6);
+  const key = (x: number, y: number, z: number) => `${x},${y},${z}`;
+  const cell = new Map<string, number[]>();
+  const at = (i: number): [number, number, number] => [Math.floor((P[i * 3] - b.min[0]) / h), Math.floor((P[i * 3 + 1] - b.min[1]) / h), Math.floor((P[i * 3 + 2] - b.min[2]) / h)];
+  for (let i = 0; i < count; i++) {
+    const [x, y, z] = at(i);
+    const k = key(x, y, z);
+    const l = cell.get(k);
+    if (l) l.push(i);
+    else cell.set(k, [i]);
+  }
+  const step = Math.max(1, Math.floor(count / samples));
+  const found: number[] = [];
+  for (let i = 0; i < count; i += step) {
+    const [cx, cy, cz] = at(i);
+    let best = Infinity;
+    for (let r = 1; r <= 4 && best === Infinity; r++)
+      for (let x = cx - r; x <= cx + r; x++)
+        for (let y = cy - r; y <= cy + r; y++)
+          for (let z = cz - r; z <= cz + r; z++) {
+            const l = cell.get(key(x, y, z));
+            if (!l) continue;
+            for (const j of l) {
+              if (j === i) continue;
+              const d = Math.hypot(P[i * 3] - P[j * 3], P[i * 3 + 1] - P[j * 3 + 1], P[i * 3 + 2] - P[j * 3 + 2]);
+              if (d > 1e-9 && d < best) best = d;
+            }
+          }
+    if (best < Infinity) found.push(best);
+  }
+  if (found.length === 0) return Math.max(ceiling, 1e-4);
+  found.sort((a, c) => a - c);
+  const med = found[Math.floor(found.length / 2)];
+  return Math.max(1e-5, Math.min(med, Math.max(ceiling, med * 0.01) * 3));
 }
 
 export interface MpmTiming {

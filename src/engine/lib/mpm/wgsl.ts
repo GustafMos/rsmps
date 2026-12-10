@@ -9,7 +9,8 @@
  *   gv  [2n] = new velocity (after forces)    [2n+1] = velocity before forces (FLIP)
  * One substep = p2g, grid, g2p. The grid pass also zeroes the atomics it read, so there is no separate clear pass and the grid is all
  * zero between steps (so a snapshot never needs it). Masses and stresses are per volume (density, rho c^2), so particle volume never
- * appears: every particle is assumed to cover (dx/2)^3 (2 per cell per axis).
+ * appears: every particle is assumed to cover (dx/2)^3 (2 per cell per axis), times its own volume scale in md[2i+1].y (1 unless the
+ * grid is coarser than the particles' spacing allows). The scale multiplies both the mass and the stress impulse in p2g.
  * Atomic adds on integers are order independent: the run is deterministic.
  */
 import { MAT_DENSITY, SNOW_H_MAX } from './spec';
@@ -71,7 +72,9 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(num_workgroups) nwg:
   let t5 = cf[6u * i + 5u];
   let sane = a.x + a.y + a.z + b.x + b.y + b.z + c0.x + c0.y + c0.z + c1.x + c1.y + c1.z + c2.x + c2.y + c2.z + c0.w + c1.w + c2.w + t3.w + t4.w + t5.w;
   if (!fin(sane)) { return; }
-  let rho = DENS[typeOf(md[2u * i])];
+  // md[2i+1].y = the volume this particle covers, in units of (dx/2)^3 (1 for the usual 2 particles per cell per axis)
+  let vs = clamp(md[2u * i + 1u].y, 0.002, 64.0);
+  let rho = DENS[typeOf(md[2u * i])] * vs;
   let C = mat3x3f(c0.xyz, c1.xyz, c2.xyz);
   let tau = mat3x3f(vec3f(c0.w, t3.w, t4.w), vec3f(t3.w, c1.w, t5.w), vec3f(t4.w, t5.w, c2.w));
   let dx = u.lo.w;
@@ -90,7 +93,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(num_workgroups) nwg:
         let dpos = (vec3f(f32(ia), f32(ib), f32(ic)) - f0) * dx;
         let node = nodeIndex(base + vec3i(ia, ib, ic), gdim) * 8u;
         let mom = rho * wt * (b.xyz + C * dpos);
-        let imp = (k * wt) * (tau * dpos);
+        let imp = (k * wt * vs) * (tau * dpos);
         let m = rho * wt;
         if (sep) {
           atomicAdd(&ga[node], fx(mom.x));

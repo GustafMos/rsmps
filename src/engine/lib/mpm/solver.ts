@@ -5,10 +5,10 @@
  */
 import { uncountedAlloc } from '../../gpu/gpu';
 import type { PointsGpuTextures, SimAlloc } from '../points-sim/solver';
-import { dispatchSize } from '../points-sim/solver';
+import { dispatchSize, packState } from '../points-sim/solver';
 import { gpuPointsRows, gpuPointsWidth } from '../points-gpu';
 import { EXPORT, G2P, GRID, P2G, UNIFORM_BYTES } from './wgsl';
-import { MAT_COLOR, MPM_SPEED, materialsPresent, mpmTiming, particleBounds, resolveGrid, type MpmGrid, type MpmSpec, type MpmTiming } from './spec';
+import { MAT_COLOR, MPM_SPEED, materialsPresent, mpmTiming, particleBounds, resolveGrid, volumeScale, type MpmGrid, type MpmSpec, type MpmTiming } from './spec';
 
 export interface MpmParticles {
   count: number;
@@ -56,7 +56,7 @@ export class MpmSolver {
   readonly timing: MpmTiming;
   /** Frames are this many fixed substeps. Over a warn level the node can tell the user (it hits 64 on fine grids). */
   readonly substepsPerFrame: number;
-  /** Where to seed particles: dx / 2 (2 per cell per axis). */
+  /** How far apart the particles are (the spec's spacing, or dx / 2: 2 per cell per axis). */
   readonly spacing: number;
   readonly width: number;
   readonly rows: number;
@@ -98,7 +98,9 @@ export class MpmSolver {
     const present = materialsPresent(particles.mat, particles.count);
     this.timing = mpmTiming(spec, this.grid, present);
     this.substepsPerFrame = this.timing.substepsPerFrame;
-    this.spacing = this.grid.dx / 2;
+    this.spacing = spec.spacing > 0 ? spec.spacing : this.grid.dx / 2;
+    const vscale = volumeScale(spec, this.grid);
+    const pointSize = spec.spacing > 0 ? 1.2 * spec.spacing : 0.6 * this.grid.dx;
     this.width = gpuPointsWidth(n);
     this.rows = gpuPointsRows(n, this.width);
     this.cap = this.width * this.rows;
@@ -126,7 +128,7 @@ export class MpmSolver {
       pvA[i * 8] = particles.P[i * 3];
       pvA[i * 8 + 1] = particles.P[i * 3 + 1];
       pvA[i * 8 + 2] = particles.P[i * 3 + 2];
-      pvA[i * 8 + 3] = particles.size ? particles.size[i] : 0.6 * g.dx;
+      pvA[i * 8 + 3] = particles.size ? particles.size[i] : pointSize;
       if (particles.vel) {
         pvA[i * 8 + 4] = particles.vel[i * 3];
         pvA[i * 8 + 5] = particles.vel[i * 3 + 1];
@@ -134,6 +136,7 @@ export class MpmSolver {
       }
       for (let k = 0; k < 4; k++) mdA[i * 8 + k] = particles.mat[i * 4 + k] ?? 0;
       mdA[i * 8 + 4] = 1; // Jp / damage
+      mdA[i * 8 + 5] = vscale; // the volume this particle covers (units of (dx/2)^3)
       cfA[i * 24 + 12] = 1; // F = I (columns at slots 3..5)
       cfA[i * 24 + 17] = 1;
       cfA[i * 24 + 22] = 1;
@@ -228,6 +231,19 @@ export class MpmSolver {
     one(this.col, t.col);
     if (t.vel) one(this.outVel, t.vel);
     this.device.queue.submit([enc.finish()]);
+  }
+
+  /** Cache form of the current picture: 12 bytes per slot (half floats x y z size, 8 bit rgba), same as Simulate Points stores. */
+  async readPacked(): Promise<Uint32Array> {
+    const [x, y] = dispatchSize(this.cap);
+    const enc = this.device.createCommandEncoder({ label: 'mpm output for cache' });
+    const pass = enc.beginComputePass({ label: 'mpm export' });
+    pass.setPipeline(pipeline(this.device, 'export', EXPORT));
+    pass.setBindGroup(0, this.gExport);
+    pass.dispatchWorkgroups(x, y);
+    pass.end();
+    this.device.queue.submit([enc.finish()]);
+    return packState(this.device, this.alloc, this.outPos, this.col, this.cap);
   }
 
   snapshot(): MpmSnapshot {
