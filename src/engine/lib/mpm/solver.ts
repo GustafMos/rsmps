@@ -1,0 +1,298 @@
+/**
+ * MPM solver: GPU state and stepping. Everything lives on the card: no particle data is read back while simulating. `advance(n)` encodes
+ * n substeps (3 dispatches each: p2g, grid, g2p) into ONE command encoder / compute pass and ONE queue.submit. `copyToTextures` hands
+ * the picture of the particles to the Points wire; `snapshot` / `restore` are the checkpoints.
+ */
+import { uncountedAlloc } from '../../gpu/gpu';
+import type { PointsGpuTextures, SimAlloc } from '../points-sim/solver';
+import { dispatchSize } from '../points-sim/solver';
+import { gpuPointsRows, gpuPointsWidth } from '../points-gpu';
+import { EXPORT, G2P, GRID, P2G, UNIFORM_BYTES } from './wgsl';
+import { MAT_COLOR, MPM_SPEED, materialsPresent, mpmTiming, particleBounds, resolveGrid, type MpmGrid, type MpmSpec, type MpmTiming } from './spec';
+
+export interface MpmParticles {
+  count: number;
+  /** xyz per particle. Seed them about 2 per cell per axis (spacing dx / 2): `solver.spacing` is that. */
+  P: Float32Array;
+  /** (type, a, b, c) per particle, see spec.ts. */
+  mat: Float32Array;
+  /** Straight sRGB rgba per particle (default: a colour per material). */
+  color?: Float32Array;
+  /** Point size per particle (default 0.6 x the cell size). */
+  size?: Float32Array;
+  /** Start velocity xyz per particle (default 0). */
+  vel?: Float32Array;
+}
+
+export interface MpmSnapshot {
+  pv: GPUBuffer;
+  md: GPUBuffer;
+  cf: GPUBuffer;
+  step: number;
+}
+
+/** GPU bytes of the per-particle state a checkpoint keeps: (2 + 2 + 6) vec4 slots. */
+export const MPM_BYTES_PER_PARTICLE = 160;
+
+const store = () => GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST;
+/** Most substeps in one submit (a card has a watchdog: longer asks are split into several submits). */
+const MAX_SUBSTEPS_PER_SUBMIT = 512;
+
+const pipelines = new WeakMap<GPUDevice, Map<string, GPUComputePipeline>>();
+function pipeline(device: GPUDevice, name: string, code: string): GPUComputePipeline {
+  let m = pipelines.get(device);
+  if (!m) pipelines.set(device, (m = new Map()));
+  let p = m.get(name);
+  if (!p) {
+    p = device.createComputePipeline({ label: `mpm-${name}`, layout: 'auto', compute: { module: device.createShaderModule({ label: `mpm-${name}`, code }), entryPoint: 'main' } });
+    m.set(name, p);
+  }
+  return p;
+}
+
+export class MpmSolver {
+  readonly count: number;
+  readonly grid: MpmGrid;
+  readonly timing: MpmTiming;
+  /** Frames are this many fixed substeps. Over a warn level the node can tell the user (it hits 64 on fine grids). */
+  readonly substepsPerFrame: number;
+  /** Where to seed particles: dx / 2 (2 per cell per axis). */
+  readonly spacing: number;
+  readonly width: number;
+  readonly rows: number;
+  readonly cap: number;
+  /** Steps done since the start. */
+  step = 0;
+  /** Milliseconds spent in `advance` (encode + wait for the card). */
+  stepMs = 0;
+
+  private readonly alloc: SimAlloc;
+  private readonly pv: GPUBuffer;
+  private readonly md: GPUBuffer;
+  private readonly cf: GPUBuffer;
+  private readonly col: GPUBuffer;
+  private readonly ga: GPUBuffer;
+  private readonly gv: GPUBuffer;
+  private readonly uni: GPUBuffer;
+  private readonly outPos: GPUBuffer;
+  private readonly outVel: GPUBuffer;
+  private readonly expUni: GPUBuffer;
+  private readonly bufs: GPUBuffer[];
+  private readonly gP2g: GPUBindGroup;
+  private readonly gGrid: GPUBindGroup;
+  private readonly gG2p: GPUBindGroup;
+  private readonly gExport: GPUBindGroup;
+  private readonly initial: { pv: Float32Array; md: Float32Array; cf: Float32Array };
+  private gone = false;
+
+  constructor(
+    readonly device: GPUDevice,
+    readonly spec: MpmSpec,
+    particles: MpmParticles,
+    alloc?: SimAlloc,
+  ) {
+    this.alloc = alloc ?? uncountedAlloc(device);
+    const n = Math.max(1, particles.count);
+    this.count = particles.count;
+    this.grid = resolveGrid(spec, particleBounds(particles.P, particles.count));
+    const present = materialsPresent(particles.mat, particles.count);
+    this.timing = mpmTiming(spec, this.grid, present);
+    this.substepsPerFrame = this.timing.substepsPerFrame;
+    this.spacing = this.grid.dx / 2;
+    this.width = gpuPointsWidth(n);
+    this.rows = gpuPointsRows(n, this.width);
+    this.cap = this.width * this.rows;
+    const mk = (label: string, size: number, usage: number) => this.alloc.create({ label: `mpm ${label}`, size: Math.max(16, size), usage });
+    const g = this.grid;
+    this.pv = mk('pos vel', n * 32, store());
+    this.md = mk('material', n * 32, store());
+    this.cf = mk('C F stress', n * 96, store());
+    this.col = mk('colour', this.cap * 16, store());
+    this.ga = mk('grid momentum', g.cells * 32, store());
+    this.gv = mk('grid velocity', g.cells * 32, store());
+    this.uni = mk('uniforms', UNIFORM_BYTES, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
+    this.outPos = mk('out pos', this.cap * 16, store());
+    this.outVel = mk('out vel', this.cap * 16, store());
+    this.expUni = mk('export uniforms', 16, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
+    this.bufs = [this.pv, this.md, this.cf, this.col, this.ga, this.gv, this.uni, this.outPos, this.outVel, this.expUni];
+
+    // initial state
+    const pvA = new Float32Array(n * 8);
+    const mdA = new Float32Array(n * 8);
+    const cfA = new Float32Array(n * 24);
+    const colA = new Float32Array(this.cap * 4);
+    for (let i = 0; i < particles.count; i++) {
+      const type = Math.max(0, Math.min(3, Math.round(particles.mat[i * 4])));
+      pvA[i * 8] = particles.P[i * 3];
+      pvA[i * 8 + 1] = particles.P[i * 3 + 1];
+      pvA[i * 8 + 2] = particles.P[i * 3 + 2];
+      pvA[i * 8 + 3] = particles.size ? particles.size[i] : 0.6 * g.dx;
+      if (particles.vel) {
+        pvA[i * 8 + 4] = particles.vel[i * 3];
+        pvA[i * 8 + 5] = particles.vel[i * 3 + 1];
+        pvA[i * 8 + 6] = particles.vel[i * 3 + 2];
+      }
+      for (let k = 0; k < 4; k++) mdA[i * 8 + k] = particles.mat[i * 4 + k] ?? 0;
+      mdA[i * 8 + 4] = 1; // Jp / damage
+      cfA[i * 24 + 12] = 1; // F = I (columns at slots 3..5)
+      cfA[i * 24 + 17] = 1;
+      cfA[i * 24 + 22] = 1;
+      for (let k = 0; k < 4; k++) colA[i * 4 + k] = particles.color ? particles.color[i * 4 + k] : MAT_COLOR[type][k];
+    }
+    this.initial = { pv: pvA, md: mdA, cf: cfA };
+    this.device.queue.writeBuffer(this.col, 0, colA as BufferSource);
+    this.device.queue.writeBuffer(this.expUni, 0, new Uint32Array([this.count, this.cap, 0, 0]));
+    this.writeUniforms(present);
+
+    const bg = (p: GPUComputePipeline, bufs: GPUBuffer[]) => device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: bufs.map((buffer, binding) => ({ binding, resource: { buffer } })) });
+    this.gP2g = bg(pipeline(device, 'p2g', P2G), [this.uni, this.pv, this.md, this.cf, this.ga]);
+    this.gGrid = bg(pipeline(device, 'grid', GRID), [this.uni, this.ga, this.gv]);
+    this.gG2p = bg(pipeline(device, 'g2p', G2P), [this.uni, this.pv, this.md, this.cf, this.gv]);
+    this.gExport = bg(pipeline(device, 'export', EXPORT), [this.expUni, this.pv, this.outPos, this.outVel]);
+    this.reset();
+  }
+
+  private writeUniforms(present: number[]): void {
+    const s = this.spec;
+    const g = this.grid;
+    const t = this.timing;
+    const buf = new ArrayBuffer(UNIFORM_BYTES);
+    const f = new Float32Array(buf);
+    const u = new Uint32Array(buf);
+    u.set([this.count, g.dims[0], g.dims[1], g.dims[2]], 0);
+    f.set([g.origin[0], g.origin[1], g.origin[2], g.dx], 4);
+    f.set([t.dt, MPM_SPEED * t.speedScale, s.floorY, s.floorOn ? 1 : 0], 8);
+    f.set([0, -s.gravity, 0, Math.max(0, s.floorFriction)], 12);
+    const anyFlip = present[0] > 0.001 ? 1 : 0;
+    const ymin = s.floorOn ? Math.max(g.boxLo[1], s.floorY) : g.boxLo[1];
+    f.set([g.boxLo[0], ymin, g.boxLo[2], anyFlip], 16);
+    f.set([g.boxHi[0], g.boxHi[1], g.boxHi[2], (0.8 * g.dx) / t.dt], 20);
+    this.device.queue.writeBuffer(this.uni, 0, buf);
+  }
+
+  /** Back to the start state (step 0). The grid is already zero (the grid pass clears what it reads). */
+  reset(): void {
+    this.device.queue.writeBuffer(this.pv, 0, this.initial.pv as BufferSource);
+    this.device.queue.writeBuffer(this.md, 0, this.initial.md as BufferSource);
+    this.device.queue.writeBuffer(this.cf, 0, this.initial.cf as BufferSource);
+    this.step = 0;
+  }
+
+  /** Run `n` more substeps. All of them are encoded in one pass and submitted once (splits only past 512 substeps). Resolves when the card is done. */
+  async advance(n: number): Promise<void> {
+    if (this.gone || n <= 0 || this.count === 0) return;
+    const t0 = performance.now();
+    const [px, py] = dispatchSize(this.count);
+    const [gx, gy] = dispatchSize(this.grid.cells);
+    const p2g = pipeline(this.device, 'p2g', P2G);
+    const grid = pipeline(this.device, 'grid', GRID);
+    const g2p = pipeline(this.device, 'g2p', G2P);
+    let left = n;
+    while (left > 0) {
+      const k = Math.min(MAX_SUBSTEPS_PER_SUBMIT, left);
+      const enc = this.device.createCommandEncoder({ label: 'mpm steps' });
+      const pass = enc.beginComputePass({ label: 'mpm steps' });
+      for (let j = 0; j < k; j++) {
+        pass.setPipeline(p2g);
+        pass.setBindGroup(0, this.gP2g);
+        pass.dispatchWorkgroups(px, py);
+        pass.setPipeline(grid);
+        pass.setBindGroup(0, this.gGrid);
+        pass.dispatchWorkgroups(gx, gy);
+        pass.setPipeline(g2p);
+        pass.setBindGroup(0, this.gG2p);
+        pass.dispatchWorkgroups(px, py);
+      }
+      pass.end();
+      this.device.queue.submit([enc.finish()]);
+      this.step += k;
+      left -= k;
+      await this.device.queue.onSubmittedWorkDone();
+    }
+    this.stepMs += performance.now() - t0;
+  }
+
+  /** Copy position (xyz size), colour and velocity (xyz age) into the output textures (`width` x `rows`, rgba32float). */
+  copyToTextures(t: PointsGpuTextures): void {
+    const [x, y] = dispatchSize(this.cap);
+    const enc = this.device.createCommandEncoder({ label: 'mpm output' });
+    const pass = enc.beginComputePass({ label: 'mpm export' });
+    pass.setPipeline(pipeline(this.device, 'export', EXPORT));
+    pass.setBindGroup(0, this.gExport);
+    pass.dispatchWorkgroups(x, y);
+    pass.end();
+    const bytesPerRow = this.rows > 1 ? this.width * 16 : undefined;
+    const size = [this.width, this.rows, 1];
+    const one = (buf: GPUBuffer, tex: GPUTexture) => enc.copyBufferToTexture({ buffer: buf, bytesPerRow, rowsPerImage: this.rows }, { texture: tex }, size);
+    one(this.outPos, t.pos);
+    one(this.col, t.col);
+    if (t.vel) one(this.outVel, t.vel);
+    this.device.queue.submit([enc.finish()]);
+  }
+
+  snapshot(): MpmSnapshot {
+    const mk = (label: string, size: number) => this.alloc.create({ label: `mpm checkpoint ${label}`, size: Math.max(16, size), usage: GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
+    const n = Math.max(1, this.count);
+    const s = { pv: mk('pos vel', n * 32), md: mk('material', n * 32), cf: mk('C F stress', n * 96), step: this.step };
+    const enc = this.device.createCommandEncoder({ label: 'mpm checkpoint' });
+    enc.copyBufferToBuffer(this.pv, 0, s.pv, 0, n * 32);
+    enc.copyBufferToBuffer(this.md, 0, s.md, 0, n * 32);
+    enc.copyBufferToBuffer(this.cf, 0, s.cf, 0, n * 96);
+    this.device.queue.submit([enc.finish()]);
+    return s;
+  }
+
+  restore(s: MpmSnapshot): void {
+    const n = Math.max(1, this.count);
+    const enc = this.device.createCommandEncoder({ label: 'mpm restore' });
+    enc.copyBufferToBuffer(s.pv, 0, this.pv, 0, n * 32);
+    enc.copyBufferToBuffer(s.md, 0, this.md, 0, n * 32);
+    enc.copyBufferToBuffer(s.cf, 0, this.cf, 0, n * 96);
+    this.device.queue.submit([enc.finish()]);
+    this.step = s.step;
+  }
+
+  freeSnapshot(s: MpmSnapshot): void {
+    for (const b of [s.pv, s.md, s.cf]) this.alloc.destroy(b);
+  }
+
+  /** The particles on the processor (tests, cache, debugging): pos xyz size and vel xyz age per particle, plus the raw state bytes. */
+  async read(): Promise<{ pos: Float32Array; vel: Float32Array; raw: Uint8Array }> {
+    const n = Math.max(1, this.count);
+    const sizes = [n * 32, n * 32, n * 96];
+    const src = [this.pv, this.md, this.cf];
+    const stages = sizes.map((s) => this.alloc.create({ label: 'mpm read', size: s, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }));
+    try {
+      const enc = this.device.createCommandEncoder({ label: 'mpm read' });
+      src.forEach((b, i) => enc.copyBufferToBuffer(b, 0, stages[i], 0, sizes[i]));
+      this.device.queue.submit([enc.finish()]);
+      const parts: Uint8Array[] = [];
+      for (const s of stages) {
+        await s.mapAsync(GPUMapMode.READ);
+        parts.push(new Uint8Array(s.getMappedRange().slice(0)));
+        s.unmap();
+      }
+      const raw = new Uint8Array(parts[0].length + parts[1].length + parts[2].length);
+      raw.set(parts[0], 0);
+      raw.set(parts[1], parts[0].length);
+      raw.set(parts[2], parts[0].length + parts[1].length);
+      const pvF = new Float32Array(parts[0].buffer);
+      const pos = new Float32Array(this.count * 4);
+      const vel = new Float32Array(this.count * 4);
+      for (let i = 0; i < this.count; i++)
+        for (let k = 0; k < 4; k++) {
+          pos[i * 4 + k] = pvF[i * 8 + k];
+          vel[i * 4 + k] = pvF[i * 8 + 4 + k];
+        }
+      return { pos, vel, raw };
+    } finally {
+      for (const s of stages) this.alloc.destroy(s);
+    }
+  }
+
+  dispose(): void {
+    if (this.gone) return;
+    this.gone = true;
+    for (const b of this.bufs) this.alloc.destroy(b);
+  }
+}
