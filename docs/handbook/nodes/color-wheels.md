@@ -1,15 +1,15 @@
-# Lift Gamma Gain
+# Color Wheels
 
 _Color_
 
-Primary color correction with lift, gamma, gain and offset (each a color wheel plus a master), contrast with a pivot, and saturation.
+Tints and brightens the dark parts, the middle and the bright parts of a picture with color wheels, like the grading tools of a video editor.
 
 ## How to use
 
-1. Wire a picture into Image.
-2. You can also wire a mask into Mask (optional).
-3. Change Mode, Working space and Lift color in the panel until it looks right. Lift color: Pick a color: only its difference from gray matters (neutral gray = no tint).
-4. Use the Image output: wire it into the next effect, or into Output to see the result.
+1. Wire a picture into Image, and the Image output into the next effect or into Output.
+2. Drag the dot in Shadows toward a color to tint the dark parts. Midtones is the middle, Highlights the bright parts, Everything the whole picture. Farther from the middle = stronger.
+3. Drag the Brightness bar under a wheel to make that part darker or brighter.
+4. Double-tap a wheel (or a bar) to reset it, or press Reset all wheels.
 
 ## Needs to be wired
 
@@ -17,11 +17,11 @@ Primary color correction with lift, gamma, gain and offset (each a color wheel p
 
 ## In more detail
 
-Primary color correction with lift, gamma, gain and offset (each a color wheel plus a master), contrast with a pivot, and saturation. A second mode takes ASC CDL values (slope, offset, power, saturation) typed in from other software.
+Tint and brighten the dark parts, the middle and the bright parts of a picture with four color wheels (Lift, Gamma, Gain and Offset in grading apps), then adjust contrast and saturation. A second mode takes ASC CDL values (slope, offset, power, saturation) typed in from other software.
 
 ## Settings
 
-- **Mode**: LGG per channel x in the working space: x1 = x^(1/gamma); x2 = x1 * gain; x3 = x2 * (1 - lift) + lift; x4 = x3 + offset; out = (x4 - pivot) * contrast + pivot. Black goes to lift (+offset), white to gain (+offset), gamma bends the mid-tones without moving either. ASC CDL: out = max(x * slope + offset, 0)^power, then saturation about Rec.709 luma (as the CDL spec). Choices: Lift Gamma Gain; ASC CDL. Starts as Lift Gamma Gain.
+- **Mode**: LGG per channel x in the working space: x1 = x^(1/gamma); x2 = x1 * gain; x3 = x2 * (1 - lift) + lift; x4 = x3 + offset; out = (x4 - pivot) * contrast + pivot. Black goes to lift (+offset), white to gain (+offset), gamma bends the mid-tones without moving either. ASC CDL: out = max(x * slope + offset, 0)^power, then saturation about Rec.709 luma (as the CDL spec). Choices: Color wheels; ASC CDL. Starts as Color wheels.
 - **Working space**: The space the formula runs in. Display is what colorists expect from display-referred footage (and what CDL values from video-gamma pipelines assume). Linear makes gain behave like exposure. Log makes offset a uniform brightness shift in stops. Choices: Display; Linear light; Cineon log. Starts as Display.
 - **Lift color**: Pick a color: only its difference from gray matters (neutral gray = no tint). A color, starting at #808080.
 - **Lift master**: Starts at 0. Goes from -0.5 to 0.5.

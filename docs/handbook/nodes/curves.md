@@ -40,5 +40,5 @@ Master, red, green and blue curves, plus the colorist curves Hue vs Hue, Hue vs 
 ## Connect next
 
 - [Color Adjust](color-adjust.md)
-- [Lift Gamma Gain](color-wheels.md)
+- [Color Wheels](color-wheels.md)
 - [Levels](levels.md)

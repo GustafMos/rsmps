@@ -14,7 +14,7 @@ Most nodes in RSMPS pass pictures along. A mask also fits where a picture is wan
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make picture (266)
+## Nodes that make picture (267)
 
 - [Oscilloscope](../nodes/oscilloscope.md)
 - [Color Crush](../nodes/bit-crush.md)
@@ -22,7 +22,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Color Adjust](../nodes/color-adjust.md)
 - [Color Cycle](../nodes/color-cycle.md)
 - [Color Space](../nodes/color-space.md)
-- [Lift Gamma Gain](../nodes/color-wheels.md)
+- [Color Wheels](../nodes/color-wheels.md)
 - [Curves](../nodes/curves.md)
 - [Exposure](../nodes/exposure.md)
 - [Film Stock](../nodes/film-stock.md)
@@ -270,6 +270,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Fake 360](../nodes/fake-360.md)
 - [Flip & Rotate 90°](../nodes/flip.md)
 - [Fractal Mirror](../nodes/fractal-mirror.md)
+- [Fragment Grid](../nodes/fragment-grid.md)
 - [Hyperbolic Tiling](../nodes/hyperbolic.md)
 - [Infinite Zoom](../nodes/infinite-zoom.md)
 - [Kaleidoscope Regions](../nodes/kaleido-regions.md)
@@ -283,7 +284,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Track Camera](../nodes/track-camera.md)
 - [Transform](../nodes/transform.md)
 
-## Nodes that take picture (245)
+## Nodes that take picture (246)
 
 - [Oscilloscope](../nodes/oscilloscope.md)
 - [Outlines to Sound](../nodes/outlines-to-sound.md)
@@ -292,7 +293,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Color Adjust](../nodes/color-adjust.md)
 - [Color Cycle](../nodes/color-cycle.md)
 - [Color Space](../nodes/color-space.md)
-- [Lift Gamma Gain](../nodes/color-wheels.md)
+- [Color Wheels](../nodes/color-wheels.md)
 - [Curves](../nodes/curves.md)
 - [Exposure](../nodes/exposure.md)
 - [Film Stock](../nodes/film-stock.md)
@@ -518,6 +519,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Fake 360](../nodes/fake-360.md)
 - [Flip & Rotate 90°](../nodes/flip.md)
 - [Fractal Mirror](../nodes/fractal-mirror.md)
+- [Fragment Grid](../nodes/fragment-grid.md)
 - [Hyperbolic Tiling](../nodes/hyperbolic.md)
 - [Infinite Zoom](../nodes/infinite-zoom.md)
 - [Kaleidoscope Regions](../nodes/kaleido-regions.md)

@@ -9,7 +9,7 @@ export default defineNode({
   title: 'Color Adjust',
   category: 'color',
   description:
-    'Quick tweaks in one node: exposure, contrast, brightness, saturation, gamma, hue, temperature and tint, applied to the stored (display) values. For grading that behaves like the tools of a grading app use White Balance, Saturation / Vibrance, Lift Gamma Gain, Curves, Exposure, Color Space and LUT.',
+    'Quick tweaks in one node: exposure, contrast, brightness, saturation, gamma, hue, temperature and tint, applied to the stored (display) values. For grading that behaves like the tools of a grading app use White Balance, Saturation / Vibrance, Color Wheels, Curves, Exposure, Color Space and LUT.',
   guide: {
     does: 'Quick tweaks in one node: exposure, contrast, brightness, saturation, gamma, hue, temperature and tint, applied to the stored (display) values.',
     steps: [
