@@ -8,10 +8,10 @@
  */
 import { createStore, useSelector } from './createStore';
 
-export type PanelId = 'media' | 'inspector' | 'outputs';
+export type PanelId = 'media' | 'inspector' | 'outputs' | 'data';
 export type PanelSide = 'left' | 'right';
-export const PANEL_IDS: readonly PanelId[] = ['media', 'inspector', 'outputs'];
-export const PANEL_TITLES: Record<PanelId, string> = { media: 'Media', inspector: 'Inspector', outputs: 'Outputs' };
+export const PANEL_IDS: readonly PanelId[] = ['media', 'inspector', 'outputs', 'data'];
+export const PANEL_TITLES: Record<PanelId, string> = { media: 'Media', inspector: 'Inspector', outputs: 'Outputs', data: 'Data' };
 
 export interface PanelState {
   side: PanelSide;
@@ -44,8 +44,9 @@ export function defaultLayout(): PanelLayout {
       media: { side: 'left', open: true, popped: false },
       inspector: { side: 'right', open: true, popped: false },
       outputs: { side: 'right', open: true, popped: false },
+      data: { side: 'right', open: false, popped: false }, // opened from View > Panels or a node's "Show its data"
     },
-    split: { media: 1, inspector: 0.7, outputs: 0.3 },
+    split: { media: 1, inspector: 0.7, outputs: 0.3, data: 1 },
     bounds: {},
   };
 }
@@ -118,10 +119,10 @@ export function showsRail(l: PanelLayout): boolean {
 
 /**
  * The panels that were closed (not popped out) on a side and have no other way back on screen: they get a visible "show again" button
- * there. Media folded on the left is left out, its rail already is that button.
+ * there. Data is left out too (it is opened on purpose). Media folded on the left is left out, its rail already is that button.
  */
 export function closedPanels(l: PanelLayout, side: PanelSide): PanelId[] {
-  return PANEL_IDS.filter((id) => l.panels[id].side === side && !l.panels[id].open && !(id === 'media' && side === 'left'));
+  return PANEL_IDS.filter((id) => l.panels[id].side === side && !l.panels[id].open && id !== 'data' && !(id === 'media' && side === 'left'));
 }
 
 /** Move the divider between two stacked panels: `frac` is the share (0..1) of their joint height the upper one gets. */
@@ -208,7 +209,7 @@ const popups = new Map<PanelId, Window>();
 let unloading = false;
 /** True once the main window started closing: a pop-out that goes away then keeps its place for the next start. */
 export const isUnloading = (): boolean => unloading;
-const DEFAULT_SIZE: Record<PanelId, { w: number; h: number }> = { media: { w: 360, h: 720 }, inspector: { w: 380, h: 720 }, outputs: { w: 380, h: 420 } };
+const DEFAULT_SIZE: Record<PanelId, { w: number; h: number }> = { media: { w: 360, h: 720 }, inspector: { w: 380, h: 720 }, outputs: { w: 380, h: 420 }, data: { w: 520, h: 520 } };
 
 export const popupName = (id: PanelId) => `rsmps-panel-${id}`;
 

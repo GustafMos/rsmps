@@ -15,6 +15,8 @@ import { GraphToolbar, GraphTouchChip } from './GraphToolbar';
 import { MoreSheet } from './MoreSheet';
 import { NodeList } from './NodeList';
 import { PhoneEditorSheet } from './PhoneEditorSheet';
+import { DataView } from '../data-view/DataView';
+import { openDataSheet, useDataSheet } from '../data-view/dataStore';
 import { PhoneTransport } from './PhoneTransport';
 import { isGameTab } from '../store/editor';
 import { GameBar } from '../transport/GameBar';
@@ -48,16 +50,20 @@ export function PhoneShell() {
   const scanStage = useEd((s) => s.scanStage);
   const timelineNode = useEd((s) => s.timelineNode);
   const timelineIsMedia = useEd((s) => s.graph.nodes.find((n) => n.id === s.timelineNode)?.type === MEDIA_TIMELINE_ID);
+  const dataNode = useDataSheet((s) => s.node);
   const landscape = vp.landscape;
   // landscape: the viewer is always at the left, so "View" has nothing more to show on the right: the graph takes its place
   const pane: PhoneTab = landscape && shell.tab === 'view' ? 'graph' : shell.tab;
   // an editor (Media Timeline) open on the phone: it fills the screen as a sheet, the viewer stays above it as the small live picture
-  const editing = !!timelineNode && timelineIsMedia && mode !== 'scan';
+  const editing = (!!timelineNode && timelineIsMedia && mode !== 'scan') || !!dataNode;
   const vmode = landscape ? 'side' : editing ? 'dock' : viewerMode(shell);
   // leaving for another tab closes the editor (a sheet that stays over every tab would trap the user)
   const lastTab = useRef(shell.tab);
   useEffect(() => {
-    if (lastTab.current !== shell.tab && editing) ed.openTimeline(null);
+    if (lastTab.current !== shell.tab && editing) {
+      ed.openTimeline(null);
+      openDataSheet(null);
+    }
     lastTab.current = shell.tab;
   }, [shell.tab, editing, ed]);
 
@@ -95,7 +101,12 @@ export function PhoneShell() {
             {isGame ? <GameBar compact /> : <PhoneTransport />}
             {vmode === 'dock' && <DockGrip />}
           </div>
-          {editing && timelineNode && (
+          {dataNode && (
+            <PhoneEditorSheet title="Data" onDone={() => openDataSheet(null)}>
+              <DataView nodeId={dataNode} />
+            </PhoneEditorSheet>
+          )}
+          {!dataNode && editing && timelineNode && (
             <PhoneEditorSheet title="Edit video" onDone={() => ed.openTimeline(null)}>
               <MediaEditor nodeId={timelineNode} onClose={() => ed.openTimeline(null)} sheet />
             </PhoneEditorSheet>

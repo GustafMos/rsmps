@@ -150,5 +150,38 @@ export const TRIES: Try[] = [
     wires: ['word>worn'],
     focus: 'worn',
   },
-  // TODO Data view try: another try is added here later.
+  {
+    id: 'b90-1-data-view',
+    version: '0.90.0-beta.1',
+    title: 'See every point in the Data view',
+    steps: [
+      'Right-click Jitter (on a phone: long-press it) and choose Show its data.',
+      'Read the table: one row per point, with its position, color and size.',
+      'Change Jitter\'s Amount: the positions in the table change with it.',
+      'Close it with the X (on a phone: Done). On a computer you can also open it from View, Panels, Data.',
+    ],
+    expect: 'A Data panel (full screen on a phone) says "Jitter: 2,000 points" and lists every point with its values. It follows the node you select.',
+    nodes: [
+      { id: 'ball', type: 'to-points', label: 'To Points' },
+      { id: 'shake', type: 'jitter-points', label: 'Jitter' },
+      { id: 'dots', type: 'draw-points', label: 'Draw Points' },
+    ],
+    wires: ['ball.points>shake.points', 'shake.points>dots.points'],
+    focus: 'dots',
+  },
+  {
+    id: 'b90-1-phone-video-editor',
+    version: '0.90.0-beta.1',
+    title: 'Phone: full-screen video editor',
+    steps: [
+      'On a phone, tap the Media Timeline node, then its Edit button.',
+      'The editor fills the screen with the picture small above it. Drag a clip, trim its end.',
+      'Tap Done.',
+      'Also look at the graph: nodes have bigger touch targets, and the play bar is not cut off.',
+    ],
+    expect: 'The video editor uses the whole phone screen with a Done button, clips can be moved and trimmed with a finger, and Done returns to the graph.',
+    nodes: [{ id: 'tl', type: 'media-timeline', label: 'Media Timeline' }],
+    wires: [],
+    focus: 'tl',
+  },
 ];

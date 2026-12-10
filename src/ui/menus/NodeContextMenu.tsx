@@ -30,6 +30,9 @@ import { liveParamItems } from '../live/LiveHost';
 import { getLive } from '../store/live';
 import { inputType, outputType } from '../../engine/graph';
 import { chipFor, wayMenuItems } from '../graph/wireChip';
+import { openDataSheet } from '../data-view/dataStore';
+import { setPanelOpen } from '../store/panels';
+import { useViewportClass } from '../responsive/viewport';
 import { REGIONS_SETUPS, regionsSetupAvailable } from '../lib/regions-setup';
 
 function inputTypeOf(ed: { level: import('../../engine/types').GraphDoc; registry: import('../../engine/define').Registry }, nodeId: string, port: string): string | null {
@@ -42,6 +45,7 @@ export function NodeContextMenu() {
   const req = useEd((s) => s.contextMenu);
   const sel = useEd((s) => s.selection);
   const path = useEd((s) => s.path);
+  const cls = useViewportClass();
   if (!req) return null;
   const close = () => ed.openContextMenu(null);
   const at = { x: req.clientX, y: req.clientY };
@@ -173,6 +177,7 @@ export function NodeContextMenu() {
     // 1. what people most often want
     ...(isGroup && !multi && node ? [{ label: 'Open group', icon: 'stack' as const, onClick: () => ed.enterGroup(node.id), shortcut: 'Tab' } as MenuItem] : []),
     { label: 'View this node', icon: 'monitor', onClick: () => node && ed.setViewed(ed.fullId(node.id)), shortcut: 'Ctrl+Shift+Click', disabled: multi || boundary },
+    { label: 'Show its data', icon: 'menu', onClick: () => { if (!node) return; ed.select([node.id]); if (cls === 'phone') openDataSheet(node.id); else setPanelOpen('data', true); }, disabled: multi || boundary },
     { label: 'Rename', icon: 'rename', onClick: () => node && window.dispatchEvent(new CustomEvent('rsmps:rename', { detail: node.id })), shortcut: 'Double-click', disabled: multi },
     { label: 'Duplicate', icon: 'copy', onClick: () => ed.duplicate(), shortcut: 'Ctrl+D' },
     { label: 'Delete', icon: 'trash', onClick: () => ed.deleteSelection(), shortcut: 'Del' },
