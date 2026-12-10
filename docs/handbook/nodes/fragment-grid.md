@@ -2,7 +2,7 @@
 
 _Transform_
 
-Cuts a picture, or a word from a Text node, into a grid of tiles. Each tile shows its own shifted, squeezed or rotated copy of the picture, so the subject repeats in steps, like fragmented lettering on a poster.
+Cuts a picture or a word into a grid of tiles. Each tile shows its own shifted, squeezed or rotated copy, so the subject repeats in steps, like fragmented lettering on a poster.
 
 ## How to use
 
@@ -32,7 +32,7 @@ Cuts a picture (or lettering from a Text node) into a grid of tiles. Each tile s
 - **Speed**: Whole wobbles per loop; 0 = still. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
 - **Center** _(advanced)_: The tile grid and the Squeeze are centered here. Two numbers, starting at 0.5 and 0.5 of the picture size (0 to 1). Each goes from -1 to 2.
 - **Seed** _(advanced)_: Another number gives another random pattern. Starts at 1. Goes from 0 to 9999, whole numbers only.
-- **Outside the picture** _(advanced)_: What a tile shows when it looks past the edge of the picture. Choices: Repeat; Mirror; Clear. Starts as Mirror.
+- **Past the edge** _(advanced)_: What a tile shows when it looks past the edge of the picture. Choices: Repeat; Mirror; Clear. Starts as Mirror.
 
 ## Wires in
 

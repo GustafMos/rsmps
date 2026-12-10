@@ -17,7 +17,7 @@ export default defineNode({
   description:
     'Cuts a picture (or lettering from a Text node) into a grid of tiles. Each tile shows a shifted, squeezed or rotated copy of the picture, so the subject repeats in steps across the tiles, with straight, sawtooth or triangle edges. Wobbles in a perfect loop.',
   guide: {
-    does: 'Cuts a picture, or a word from a Text node, into a grid of tiles. Each tile shows its own shifted, squeezed or rotated copy of the picture, so the subject repeats in steps, like fragmented lettering on a poster.',
+    does: 'Cuts a picture or a word into a grid of tiles. Each tile shows its own shifted, squeezed or rotated copy, so the subject repeats in steps, like fragmented lettering on a poster.',
     steps: [
       'Wire a picture, or a Text node for fragmented lettering, into Image.',
       'Change Tiles across, Squeeze and Grid shift until it looks right.',
@@ -56,7 +56,7 @@ export default defineNode({
       advanced: true,
       type: 'enum',
       default: 'mirror',
-      label: 'Outside the picture',
+      label: 'Past the edge',
       hint: 'What a tile shows when it looks past the edge of the picture.',
       options: [
         { value: 'repeat', label: 'Repeat' },
