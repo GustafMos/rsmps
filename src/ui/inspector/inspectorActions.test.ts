@@ -62,6 +62,55 @@ describe('inspector actions', () => {
     expect(ed.level.edges.filter((e) => e.to.node === 't').map((e) => e.from.node)).toEqual([first]);
   });
 
+  it('Turn into: a 3D Object becomes sand with real nodes and wires in one undo step, and the picture it fed now comes from Draw Points', () => {
+    const node: NodeInstance = { id: 'o', type: 'object-3d', x: 0, y: 0, params: {} };
+    const out: NodeInstance = { id: 'out', type: 'image-out', x: 300, y: 0, params: {} };
+    const ed = setup([node, out]);
+    ed.loadGraph({ ...createGraph('t'), nodes: [node, out], edges: [{ id: 'e0', from: { node: 'o', port: 'image' }, to: { node: 'out', port: 'image' } }] } as GraphDoc);
+    expect(actionsFor(ctxFor(ed, node)).map((a) => a.id)).toContain('turn-into');
+    expect(sectionsOf(actionsFor(ctxFor(ed, node)), 'add').map((s) => s.section)).toContain('Turn into');
+    const before = ed.level.nodes.length;
+    const draw = ed.turnObjectInto('o', 'sand')!;
+    expect(draw).toBeTruthy();
+    const types = ed.level.nodes.map((n) => n.type);
+    for (const t of ['to-points', 'set-material', 'simulate-materials', 'draw-points']) expect(types).toContain(t);
+    expect(ed.level.nodes.length).toBe(before + 4);
+    const pts = ed.level.nodes.find((n) => n.type === 'to-points')!;
+    expect(pts.params).toMatchObject({ from: 'model', where: 'inside' });
+    expect(ed.level.nodes.find((n) => n.type === 'set-material')!.params.material).toBe('sand');
+    const e = ed.level.edges;
+    const link = (a: string, ap: string, b: string, bp: string) => e.some((x) => x.from.node === a && x.from.port === ap && x.to.node === b && x.to.port === bp);
+    const id = (t: string) => ed.level.nodes.find((n) => n.type === t)!.id;
+    expect(link('o', 'model', id('to-points'), 'model')).toBe(true);
+    expect(link(id('to-points'), 'points', id('set-material'), 'points')).toBe(true);
+    expect(link(id('set-material'), 'points', id('simulate-materials'), 'points')).toBe(true);
+    expect(link(id('simulate-materials'), 'points', draw, 'points')).toBe(true);
+    // the picture the object fed now comes from Draw Points; the object feeds nothing else by its picture
+    expect(link(draw, 'image', 'out', 'image')).toBe(true);
+    expect(e.some((x) => x.from.node === 'o' && x.from.port === 'image')).toBe(false);
+    // laid out to the right, in order, and the downstream node made room
+    const x = (t: string) => ed.level.nodes.find((n) => n.type === t)!.x;
+    expect(x('to-points')).toBeGreaterThan(0);
+    expect(x('draw-points')).toBeGreaterThan(x('simulate-materials'));
+    expect(ed.level.nodes.find((n) => n.id === 'out')!.x).toBeGreaterThan(x('draw-points'));
+    // pressed again with another material: only the setting changes
+    ed.turnObjectInto('o', 'liquid');
+    expect(ed.level.nodes.length).toBe(before + 4);
+    expect(ed.level.nodes.find((n) => n.type === 'set-material')!.params.material).toBe('liquid');
+    // one undo takes it back after the second press, and again for the first
+    ed.undo();
+    expect(ed.level.nodes.find((n) => n.type === 'set-material')!.params.material).toBe('sand');
+    ed.undo();
+    expect(ed.level.nodes.length).toBe(before);
+    expect(ed.level.edges.some((x) => x.from.node === 'o' && x.to.node === 'out')).toBe(true);
+  });
+
+  it('Turn into is not offered for a picture node', () => {
+    const node: NodeInstance = { id: 't', type: 'text', x: 0, y: 0, params: {} };
+    const ed = setup([node]);
+    expect(actionsFor(ctxFor(ed, node)).map((a) => a.id)).not.toContain('turn-into');
+  });
+
   it('gives a plain picture node no 3D helpers', () => {
     for (const type of ['blur', 'levels']) {
       if (!registry.get(type)) continue;

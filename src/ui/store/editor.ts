@@ -21,6 +21,7 @@ import { PIVOT_KEYS, pivotChangePatch } from '../../engine/lib/gen-3d';
 import { drivenParams } from '../lib/xform3d';
 import { cutWater, dropIntoWater, putInWater, setSinks, takeOutOfWater } from '../../engine/lib/water-setup';
 import { putInLiquid, takeOutOfLiquid, type LiquidMode } from '../../engine/lib/liquid-setup';
+import { turnInto, type TurnInto } from '../../engine/lib/materials-setup';
 import { addObjectTo, physicsOf, makePhysical, matchArFloor, wireArCamera, removeBodyAt, removeBodyOf, startHere, tidyWiring, updateBody } from '../../engine/lib/physics/objects';
 import type { BodySpec } from '../../engine/lib/physics/types';
 import { createStore, type Store } from './createStore';
@@ -1719,6 +1720,29 @@ export class Editor {
     this.select([r.outlinesId]);
     if (r.scopeId) this.setViewed(this.fullId(r.scopeId));
     return r.outlinesId;
+  }
+
+  /**
+   * "Turn into sand / liquid / snow / jelly" on a 3D Object, ONE undo step: To Points (Fill the inside), Set Material, Simulate Materials and
+   * Draw Points, wired, and what took the object's picture takes the Draw Points picture. Pressed again it only changes the material.
+   * The Draw Points is viewed. Returns its id (null on an error, which is a toast).
+   */
+  turnObjectInto(objId: string, what: TurnInto): string | null {
+    let out: { drawId: string; created: boolean } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = turnInto(g, this.registry, objId, what);
+        out = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    const r = out as { drawId: string; created: boolean } | null;
+    if (!r) return null;
+    if (r.created) this.setViewed(this.fullId(r.drawId));
+    return r.drawId;
   }
 
   /**

@@ -759,6 +759,33 @@ export const TEMPLATES: Template[] = [
   }),
 
   make({
+    id: 'sand-and-water',
+    title: 'Sand and water',
+    group: '3D',
+    description: 'A cube of sand and a ball of water fall onto each other on the graphics card. Change the material on Set Material, or Gravity and Detail on Simulate Materials.',
+    graph: build(
+      'Sand and water',
+      [
+        { id: 'cube', type: 'object-3d', at: [0, 0], label: 'Cube', params: { shape: 'cube', rotX: 0, rotY: 0, rotZ: 0, objectScale: 0.7, posX: -0.4, posY: -0.45 } },
+        { id: 'ball', type: 'object-3d', at: [0, 420], label: 'Ball', params: { shape: 'sphere', rotX: 0, rotY: 0, rotZ: 0, objectScale: 0.5, posX: 0.1, posY: 1.1 } },
+        { id: 'sandPts', type: 'to-points', at: [320, 0], label: 'Fill the cube', params: { from: 'model', where: 'inside', count: 30000 } },
+        { id: 'waterPts', type: 'to-points', at: [320, 420], label: 'Fill the ball', params: { from: 'model', where: 'inside', count: 30000 } },
+        { id: 'sand', type: 'set-material', at: [640, 0], label: 'Sand', params: { material: 'sand' } },
+        { id: 'water', type: 'set-material', at: [640, 420], label: 'Water', params: { material: 'liquid' } },
+        { id: 'both', type: 'combine-points', at: [960, 210], label: 'Sand and water together' },
+        { id: 'sim', type: 'simulate-materials', at: [1280, 210], label: 'Simulate', params: { simulation: 'live' } },
+        { id: 'cam', type: 'camera', at: [1280, 520], label: 'Camera', params: { rig: 'orbit', elevation: 14, azimuth: -20, distance: 6, fov: 40, targetY: -0.2 } },
+        { id: 'draw', type: 'draw-points', at: [1600, 210], label: 'Draw the points', params: {} },
+        { id: 'sky', type: 'gradient', at: [1600, -200], label: 'Backdrop', params: { angle: 90, colors: [[0.14, 0.17, 0.26], [0.45, 0.55, 0.7]] } },
+        { id: 'comp', type: 'merge', at: [1920, 210], params: { mode: 'normal' } },
+        { ...OUT, at: [2240, 210] },
+      ],
+      ['cube.model>sandPts.model', 'ball.model>waterPts.model', 'sandPts.points>sand.points', 'waterPts.points>water.points', 'sand.points>both.points', 'water.points>both.points', 'both.points>sim.points', 'sim.points>draw.points', 'cam.camera>draw.camera', 'sky>comp.background', 'draw>comp.foreground', 'comp>out'],
+      { width: 1280, height: 720, duration: 6, loop: false },
+    ),
+  }),
+
+  make({
     id: 'lit-logo',
     title: 'Lit 2D logo',
     group: '3D',
