@@ -9,7 +9,7 @@ const T = { timeout: 240_000 };
 let shared: ReturnType<typeof harness> | null = null;
 const H = () => (shared ??= harness());
 const base = createGraph('t');
-const proj = { ...base.project, width: 96, height: 72, loop: false };
+const proj = { ...base.project, fps: 24, width: 96, height: 72, loop: false };
 const node = (id: string, type: string, params: Record<string, unknown> = {}): NodeInstance => ({ id, type, x: 0, y: 0, params });
 const wire = (n: number, from: string, fp: string, to: string, tp: string): Edge => ({ id: `e${n}`, from: { node: from, port: fp }, to: { node: to, port: tp } });
 const doc = (nodes: NodeInstance[], edges: Edge[]): GraphDoc => ({ ...base, project: proj, nodes, edges });
