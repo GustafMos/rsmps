@@ -17,6 +17,7 @@ The first beta of 0.9, "Foundations": points, and one rulebook for joining wires
 ### Changed
 - **Phone:** projects open uncollapsed, the video editor opens full screen, move/turn/size tools sit under the picture, bigger touch targets on nodes; node menus are shorter; the play bar no longer gets cut off on smaller screens.
 - **Phone:** the sound timeline and piano roll open full screen with finger-sized notes and tracks; the inspector shows node names instead of internal ids; quieter start screen and top bar.
+- **Timeline editors:** an Add sound / Add clip button lists your media (or imports from the device), and fade handles are finger-sized on phone.
 
 ## [0.81.0-beta.1] - 2026-12-10
 
