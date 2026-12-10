@@ -21,7 +21,7 @@ export function whatsNewSummary(): { total: number; tried: number } {
 export const hasWhatsNew = (): boolean => triesFor(APP_VERSION).length > 0;
 export const isBetaBuild = (): boolean => isBeta(APP_VERSION);
 
-/** Open the test project in a new tab (a blank tab behind it is closed), with the Tries panel open on the first try not yet done. */
+/** Open the test project in a new tab (a blank tab behind it is closed), holding only the first try not yet done (see showTry), with the Tries panel open on it. */
 export async function openWhatsNew(app: ReturnType<typeof useApp>): Promise<void> {
   const { ed, io } = app;
   const existing = ed.state.graph.whatsNew;
@@ -32,9 +32,9 @@ export async function openWhatsNew(app: ReturnType<typeof useApp>): Promise<void
   const before = ed.state.activeProject;
   const blank = !!before && isBlankGraph(ed.state.graph, io.registry);
   resultsStore.set({ version: APP_VERSION, results: loadResults(APP_VERSION) });
-  await ed.newProjectTab(buildWhatsNewProject(APP_VERSION), 'graph');
-  if (blank && before && ed.state.activeProject !== before) await ed.closeTab(before).catch(() => undefined);
   const first = triesFor(APP_VERSION).find((t) => !resultsStore.get().results[t.id]?.result) ?? triesFor(APP_VERSION)[0];
+  await ed.newProjectTab(buildWhatsNewProject(APP_VERSION, io.registry, first?.id), 'graph');
+  if (blank && before && ed.state.activeProject !== before) await ed.closeTab(before).catch(() => undefined);
   setCurrentTry(first?.id ?? null);
   expandTries();
   if (first) await showWhenReady(app, first);

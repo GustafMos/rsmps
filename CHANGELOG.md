@@ -2,6 +2,16 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.80.0-beta.15] - 2026-12-10
+
+### Fixed
+- **Cache simulation now makes playback use the cache.** On Smoke & Fire 3D and Explosion 3D, pressing Cache simulation used to change nothing until you also set Simulation to Use cache. Now the press does both: when it finishes, Simulation switches to Use cache by itself, and the fire plays from the stored calculation.
+- **Saved frames and smooth fire when sound nodes sit elsewhere in the project.** A sound node in one branch (a Recorder, for example) used to make the whole project act as if it needed live sound: the green saved-frames bar on the timeline never filled, and Smoke & Fire 3D started over from empty on every loop, which made it lag. Now only what is actually wired to a sound-to-numbers node cares about live sound; everything else is saved and plays smoothly.
+- **The test project shows one try at a time.** It used to put every try on the graph at once, which was heavy. Now the graph holds only the try you are on, with an Output at the end showing its picture. Press Next, pick a row or press Show me and the graph changes to that try. Changes you make inside a try are not kept when you move on.
+
+### Changed
+- **Send results also gives us your test project.** When you mark a try Broken, the project as it was is kept with your result. Send results then saves one file, `rsmps-<version>-test-results.json`, to your Downloads (your marks, notes, browser and graphics card, and the project of each Broken try), and the GitHub page starts with a line asking you to drag that file into the box. The file holds nothing else about you.
+
 ## [0.80.0-beta.14] - 2026-12-10
 
 ### Added

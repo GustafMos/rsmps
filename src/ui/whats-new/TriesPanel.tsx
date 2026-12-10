@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { whatsNewTitle } from '../../io/whats-new';
+import { buildTryProject, whatsNewTitle } from '../../io/whats-new';
 import type { WhatsNewInfo } from '../../io/whats-new/types';
 import { frameRects } from '../lib/geometry';
 import { gpuDescription } from '../lib/bugReport';
@@ -9,8 +9,10 @@ import { showTab } from '../responsive/shellStore';
 import { useViewport } from '../responsive/viewport';
 import { useApp, useEd } from '../store/context';
 import { useSelector } from '../store/createStore';
+import { downloadText } from '../dialogs/GroupDialogs';
 import { resultsIssueUrl, countResults } from './issue';
-import { commentTry, loadResults, markTry, resultsStore, triedCount, type Results } from './results';
+import { buildBundle, bundleFileName, bundleHasProjects } from './bundle';
+import { commentTry, loadResults, markTry, refreshSnapshot, resultsStore, triedCount, type Results } from './results';
 import { expandTries, foldTries, setCurrentTry, triesPanel } from './panelStore';
 import './whatsnew.css';
 
@@ -27,11 +29,24 @@ export function useTryResults(version: string | undefined): Results {
   return useSelector(resultsStore, (s) => (version && s.version === version ? s.results : EMPTY));
 }
 
-/** Select a try's frame, view its node and bring the graph to it. */
+/**
+ * Go to a try: the graph holds only the try being looked at (its nodes, its wires and one Output), so switching replaces the graph
+ * with that try's own freshly built nodes (one step; edits made inside the old try are not kept, and Undo does not go back to it).
+ * Then its frame is selected, the Output is shown in the viewer and the graph is brought to it.
+ */
 export function showTry(app: ReturnType<typeof useApp>, t: Info): void {
   const { ed, io, graphCtl } = app;
+  const wn = ed.state.graph.whatsNew;
+  if (wn && wn.single !== t.id) {
+    if (wn.single) refreshSnapshot(wn.single, ed.state.graph);
+    const g = buildTryProject(wn.version, t.id, io.registry);
+    ed.loadGraph({ ...g, name: ed.state.graph.name });
+  }
   ed.selectFrame(t.frame);
-  if (t.focus && ed.state.graph.nodes.some((n) => n.id === t.focus)) ed.setViewed(t.focus);
+  if (t.focus && ed.state.graph.nodes.some((n) => n.id === t.focus)) {
+    ed.setViewed(t.focus);
+    if (io.registry.get(ed.state.graph.nodes.find((n) => n.id === t.focus)?.type ?? '')?.category === 'output') ed.setActiveOutput(t.focus);
+  }
   const r = frameRects({ nodes: ed.state.level.nodes, edges: [], frames: ed.state.level.frames } as never, io.registry).get(t.frame);
   if (r) {
     graphCtl.needsFit = false;
@@ -107,15 +122,16 @@ function TryCard({ t, n, total, results, wn, onNext, compact }: { t: Info; n: nu
         <button className={`rs-btn rs-try__ok${rec?.result === 'works' ? ' is-on' : ''}`} aria-pressed={rec?.result === 'works'} onClick={() => markTry(t.id, 'works')}>
           <Icon name="check" size={14} /> {release ? 'Nice' : 'Works'}
         </button>
-        <button className={`rs-btn rs-try__bad${rec?.result === 'broken' ? ' is-on' : ''}`} aria-pressed={rec?.result === 'broken'} onClick={() => markTry(t.id, 'broken')}>
+        <button className={`rs-btn rs-try__bad${rec?.result === 'broken' ? ' is-on' : ''}`} aria-pressed={rec?.result === 'broken'} onClick={() => markTry(t.id, 'broken', app.ed.state.graph)}>
           <Icon name="close" size={14} /> {release ? 'Not right' : 'Broken'}
         </button>
       </div>
       {showComment ? (
-        <textarea className="rs-try__comment" rows={2} value={comment} placeholder="What happened? (optional)" aria-label="Your comment" onChange={(e) => setComment(e.target.value)} onBlur={() => commentTry(t.id, comment)} />
+        <textarea className="rs-try__comment" rows={2} value={comment} placeholder="What happened? (optional)" aria-label="Your comment" onChange={(e) => setComment(e.target.value)} onBlur={() => commentTry(t.id, comment, app.ed.state.graph)} />
       ) : (
         <button className="rs-try__addnote" onClick={() => setShowComment(true)}>Add a note</button>
       )}
+      {rec?.result === 'broken' && rec.project && <p className="rs-try__expect">Your test project is saved with this result. Send results puts it in a file to drag into the GitHub page.</p>}
       {rec?.result === 'broken' && (
         <button className="rs-btn rs-try__pic" onClick={() => void copyPicture()}><Icon name="copy" size={14} /> Copy a picture of the viewer</button>
       )}
@@ -168,7 +184,16 @@ function Body({ wn, compact }: { wn: WhatsNewInfo; compact: boolean }) {
       app.ed.toast('Mark at least one try as Works or Broken first.', 'info');
       return;
     }
-    window.open(resultsIssueUrl(wn.version, wn.tries, results, gpu), '_blank', 'noopener');
+    // A link cannot hold a file: the test projects of the Broken tries go in one file, saved to Downloads, and the report says to drag it in.
+    const ua = typeof navigator === 'undefined' ? 'unknown' : navigator.userAgent;
+    const bundle = buildBundle(wn.version, wn.tries, results, gpu, ua, app.ed.state.graph);
+    let file: string | undefined;
+    if (bundleHasProjects(bundle)) {
+      file = bundleFileName(wn.version);
+      downloadText(file, JSON.stringify(bundle));
+      app.ed.toast(`Saved ${file} to your Downloads. Drag it into the GitHub page.`, 'info');
+    }
+    window.open(resultsIssueUrl(wn.version, wn.tries, results, gpu, ua, file), '_blank', 'noopener');
   };
   const bodyRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -215,7 +240,7 @@ export function TriesPanel() {
     if (!has) return;
     if (triesPanel.get().project !== project) {
       const r = loadResults(wn!.version);
-      const first = wn!.tries.find((t) => !r[t.id]?.result) ?? wn!.tries[0];
+      const first = wn!.tries.find((t) => t.id === wn!.single) ?? wn!.tries.find((t) => !r[t.id]?.result) ?? wn!.tries[0];
       triesPanel.set({ expanded: true, current: first?.id ?? null, project });
     }
   }, [has, project, wn]);
@@ -239,7 +264,7 @@ export function TriesPanel() {
               <Icon name="chevronUp" size={16} />
             </button>
             <button className={`rs-btn rs-try__ok${results[cur.id]?.result === 'works' ? ' is-on' : ''}`} onClick={() => markTry(cur.id, 'works')} aria-label="Works">{wn.mode === 'release' ? 'Nice' : 'Works'}</button>
-            <button className={`rs-btn rs-try__bad${results[cur.id]?.result === 'broken' ? ' is-on' : ''}`} onClick={() => { markTry(cur.id, 'broken'); expandTries(); }} aria-label="Broken">{wn.mode === 'release' ? 'Not right' : 'Broken'}</button>
+            <button className={`rs-btn rs-try__bad${results[cur.id]?.result === 'broken' ? ' is-on' : ''}`} onClick={() => { markTry(cur.id, 'broken', app.ed.state.graph); expandTries(); }} aria-label="Broken">{wn.mode === 'release' ? 'Not right' : 'Broken'}</button>
           </div>
         )}
         {expanded && (
@@ -250,7 +275,6 @@ export function TriesPanel() {
       </>
     );
   }
-  void app;
   return expanded ? (
     <aside className="rs-tries" role="complementary" aria-label={title} data-testid="tries-panel">
       <header className="rs-tries__head">

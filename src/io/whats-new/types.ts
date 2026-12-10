@@ -7,8 +7,8 @@
  * The tries are written by hand for each version (src/io/whats-new/tries/), next to the CHANGELOG section. A CI check fails when
  * package.json carries a version with no tries, so no beta ships without its test project.
  *
- * OPENING THE PROJECT RUNS NOTHING. Every try sits on one graph, and a big project must not freeze the app just from being opened.
- * Only the try being looked at (the node the viewer shows) may run. So in a try: a live source (Microphone, Webcam, Screen Capture,
+ * OPENING THE PROJECT RUNS NOTHING. The graph holds one try at a time (plus one Output), so a big project never freezes the app.
+ * Only the try being looked at (the Output the viewer shows) may run. So in a try: a live source (Microphone, Webcam, Screen Capture,
  * Phone Camera, URL / Stream, Web Page, ...) gets `off: true` and its steps start with switching it on (the bypass button on the
  * node's header, or select it and press B); an Image Out starts with the "enabled" setting off; nothing may be pulled by an
  * output-like node that is on. whats-new.test.ts enforces it.
@@ -55,6 +55,8 @@ export interface WhatsNewInfo {
   version: string;
   /** 'beta' = Test this beta (Works / Broken + send results); 'release' = What's new (the same tries, feedback optional). */
   mode: 'beta' | 'release';
+  /** Id of the try the graph holds right now (only its nodes are on the graph). Absent in older saved projects, which hold every try. */
+  single?: string;
   tries: {
     id: string;
     version: string;
@@ -64,7 +66,7 @@ export interface WhatsNewInfo {
     where?: TryWhere;
     /** Id of the frame on the graph that holds this try's nodes. */
     frame: string;
-    /** Full node id to view when the try is opened. */
+    /** Full node id to view when the try is opened (its Output). */
     focus?: string;
   }[];
 }

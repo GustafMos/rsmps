@@ -49,7 +49,7 @@ export function withProcessResult(graph: GraphDoc, registry: Registry, nodeId: s
   const node = nodeAtPath(graph, nodeId);
   const def = defOf(registry, node);
   if (!node || !def?.process) return graph;
-  const patch = processParamsPatch(def, result);
+  const patch = { ...processParamsPatch(def, result), ...(result ? def.process?.paramsOnDone : undefined) };
   return updateNodeAtPath(graph, nodeId, (n) => ({ ...n, params: { ...n.params, ...patch } }));
 }
 

@@ -32,7 +32,7 @@ export default defineNode({
       'Add it. A small campfire already burns on the floor (y = -1, where a default 3D Object stands). Pick a Look: Campfire, Torch, Smoke column, Steam or Chimney smoke. Size makes it bigger, Amount is how much fuel it burns. Flame color changes the fire; Your own colors lets you pick a Core color (the hot middle) and an Edge color (the tips).',
       'Wind strength blows it sideways; Wind direction says where to (0 = to the right, 90 = away from the camera). Source X and Source Z move where it burns. Quality sets how finely the air is simulated: Phone-friendly is light enough for real time.',
       'To see it from another angle, wire a Camera into Camera. To put it behind or in front of 3D Objects, put them in a Stack with the same Camera. In the Advanced settings a switch adds a socket: wire a 3D Object\'s Depth into it and objects in front cover the smoke.',
-      'It is calculated live, one step per frame, and starts again every loop. For a heavy scene press "Cache simulation" in the panel, then set Simulation to Use cache for smooth playback; if you change the fire, press it again. Any result can also be baked with the Cache / Bake node.',
+      'It is calculated live, one step per frame, and starts again every loop. For a heavy scene press "Cache simulation" in the panel: it calculates every frame once and then plays from it; if you change the fire, press it again. Any result can also be baked with the Cache / Bake node.',
     ],
     seeAlso: ['explosion-3d', 'liquid-3d', 'fog-3d', 'object-3d', 'cache'],
   },
@@ -89,7 +89,7 @@ export default defineNode({
       default: 'live',
       label: 'Simulation',
       group: 'Quality',
-      hint: 'Live calculates the fire as you play, one step per frame. Use cache plays back a stored calculation (press Cache simulation in the panel first): smooth even for heavy scenes, and the camera can still move. If the fire has changed since, it shows live again until you cache again.',
+      hint: 'Live calculates the fire as you play, one step per frame. Use cache plays back a stored calculation (pressing Cache simulation in the panel switches to it for you): smooth even for heavy scenes, and the camera can still move. If the fire has changed since, it shows live again until you cache again.',
       options: [
         { value: 'live', label: 'Live' },
         { value: 'cache', label: 'Use cache' },
@@ -113,8 +113,9 @@ export default defineNode({
   },
   process: {
     title: 'Cache simulation',
-    description: 'Calculate the fire for every frame of the project once and store it. Set Simulation to Use cache to play it back smoothly. The camera can still move.',
+    description: 'Calculate the fire for every frame of the project once and store it. It then plays from that stored calculation by itself (Simulation switches to Use cache). The camera can still move.',
     standIn: 'preview',
+    paramsOnDone: { simulation: 'cache' },
     required: 'never',
     gpu: true,
     signature: (p) => gasSignature(fireSpec(p as unknown as FireParams, fireGeo(p as unknown as FireParams, FLOOR), 30)),

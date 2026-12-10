@@ -25,13 +25,13 @@ export function countResults(tries: readonly IssueTry[], r: Results): { works: n
 const clip = (s: string, n: number): string => (s.length <= n ? s : `${s.slice(0, Math.max(0, n - 1)).trimEnd()}…`);
 const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
-export function resultsIssueUrl(version: string, tries: readonly IssueTry[], r: Results, gpu = 'unknown', userAgent: string = typeof navigator === 'undefined' ? 'unknown' : navigator.userAgent): string {
+export function resultsIssueUrl(version: string, tries: readonly IssueTry[], r: Results, gpu = 'unknown', userAgent: string = typeof navigator === 'undefined' ? 'unknown' : navigator.userAgent, fileName?: string): string {
   const c = countResults(tries, r);
   const title = `Test results for ${version}: ${c.works} work, ${c.broken} broken, ${c.untried} not tried`;
   const footer = reportFooter(gpu, userAgent);
   const build = (commentMax: number): { body: string; shortened: boolean } => {
     let shortened = false;
-    const lines: string[] = [];
+    const lines: string[] = fileName ? [`Please drag the file ${fileName} from your Downloads into this box so the test projects come along.`, ''] : [];
     tries.forEach((t, i) => {
       const rec = r[t.id];
       const mark = rec?.result === 'works' ? '✅' : rec?.result === 'broken' ? '❌' : '⏳';
