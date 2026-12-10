@@ -2,6 +2,11 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.81.0-beta.2] - 2026-12-10
+
+### Fixed
+- **Fire in a Live project kept caching while the loop plays.** On a slower graphics card the background cache stopped as soon as you pressed play, because every frame used up all the time. Now it still gets a small turn about twice a second, so it finishes; playback may skip a frame now and then until it is done.
+
 ## [0.81.0-beta.1] - 2026-12-10
 
 ### Added

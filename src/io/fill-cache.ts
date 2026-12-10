@@ -55,6 +55,22 @@ export function hasSpareBeforeNextFrame(timeLeftMs: number, estimateMs: number):
   return timeLeftMs >= spareNeededMs(estimateMs);
 }
 
+/**
+ * How long a background job may wait for spare time while playing before it is let in anyway. On a slower graphics card every
+ * playing frame fills its whole slot, so there is never spare time; after this long the job gets one unit between two frames
+ * (playback may skip a frame). Half a second: a job gets about two units a second at most, which is slow but steady.
+ */
+export const STARVED_WAIT_MS = 500;
+
+/**
+ * While playing: may a background job run now? Yes when the next frame is far enough away (as above), or when the job has waited
+ * `waitedMs` without finding room for `STARVED_WAIT_MS` or longer. The caller still checks everything else (nothing drawing,
+ * not dragging, the shown frame is current).
+ */
+export function spareWhilePlaying(timeLeftMs: number, estimateMs: number, waitedMs: number): boolean {
+  return hasSpareBeforeNextFrame(timeLeftMs, estimateMs) || waitedMs >= STARVED_WAIT_MS;
+}
+
 /** Running estimate of what one background frame costs: smooth, but a slow frame counts at once. */
 export function updateEstimate(previous: number, measured: number): number {
   if (!(measured >= 0)) return previous;

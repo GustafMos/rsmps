@@ -39,7 +39,7 @@ import { pictureTapIds, type PathRouter } from './picture-tap';
 import { conformImage, enlargeNearest } from './frame-gpu';
 import { effectiveConform, isCustomFrame, readFrameParams, resolveFrame, scaleSize, type ConformAnchor, type Size } from './frame';
 import { errorMessage, renderHash, totalFramesOf } from './util';
-import { hasSpareBeforeNextFrame, planFill, updateEstimate, type FillCacheInfo } from './fill-cache';
+import { planFill, spareWhilePlaying, updateEstimate, type FillCacheInfo } from './fill-cache';
 
 const FILL_KEY = 'rsmps.fillCache';
 /** A pointer held down this long without being released is taken as lost (released outside the window). */
@@ -689,10 +689,11 @@ export class PlayerImpl implements Player {
         reject(aborted());
       };
       signal?.addEventListener('abort', onAbort, { once: true });
+      const waitStart = performance.now();
       const poll = () => {
         timer = null;
         if (this.disposed) return reject(aborted());
-        if (!this.fillBusy && this.hasSpare(estimateMs)) {
+        if (!this.fillBusy && this.hasSpare(estimateMs, performance.now() - waitStart)) {
           signal?.removeEventListener('abort', onAbort);
           return resolve();
         }
@@ -1830,9 +1831,11 @@ export class PlayerImpl implements Player {
   /**
    * Is there room for `estimateMs` of background GPU work right now? Never while exporting, held, dragging or while the player still has
    * something to draw. Paused: also quiet for a moment. Playing: the frame on screen is the one the clock wants and the next one is due
-   * later than the job would take (with a margin).
+   * later than the job would take (with a margin), or the job has waited so long (`waitedMs`, see `STARVED_WAIT_MS`) that it goes
+   * anyway between two frames: on a slow graphics card there is never room, and playback skipping a frame now and then beats a job
+   * that never finishes. Fill cache does not pass a wait, so it keeps the strict rule.
    */
-  private hasSpare(estimateMs: number): boolean {
+  private hasSpare(estimateMs: number, waitedMs = 0): boolean {
     if (this.disposed || this.holds > 0 || this.deps.router.exporting || this.lostMessage || !this.view) return false;
     if (this.dragging()) return false;
     if (this.running || this.kickQueued || this.dirty || this.keyDirty || this.fullReq || this.clearPending) return false;
@@ -1843,7 +1846,7 @@ export class PlayerImpl implements Player {
     const fps = this.fps();
     const elapsed = Math.max(0, now - this.clockStartMs);
     const due = this.clockStartMs + (Math.floor((elapsed * fps) / 1000) + 1) * (1000 / fps);
-    return hasSpareBeforeNextFrame(due - now, estimateMs);
+    return spareWhilePlaying(due - now, estimateMs, waitedMs);
   }
 
   private scheduleFill(delay: number): void {
