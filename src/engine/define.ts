@@ -1,3 +1,4 @@
+import { conversionFor } from './conversions';
 import type { AnyNodeDef, InputSchema, NodeDef, OutputSchema, ParamSchema, SocketType } from './types';
 
 /**
@@ -232,10 +233,6 @@ export function isInputPort(def: AnyNodeDef, port: string): boolean {
 
 /** Can an output of type `from` feed an input of type `to`? */
 export function canConnect(from: SocketType, to: SocketType): boolean {
-  if (from === to) return true;
-  if (from === 'mask' && to === 'image') return true;
-  // Pictures and colors are interchangeable: a picture into a color gives its pixels (or average), a color into a picture a flat picture.
-  if ((from === 'image' || from === 'mask') && to === 'color') return true;
-  if (from === 'color' && to === 'image') return true;
-  return false;
+  // Same kind always joins; different kinds only when the wiring rulebook (conversions.ts) lists the pair.
+  return from === to || conversionFor(from, to) !== null;
 }

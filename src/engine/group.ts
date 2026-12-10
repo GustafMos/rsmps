@@ -931,9 +931,9 @@ export function makeGroup(
         p = { id: `in${inputs.length + 1}`, name: portLabel(def(byId.get(e.to.node)!), e.to.port, 'in'), type: typeOfOut(e.from) };
         inputs.push(p);
         inBySrc.set(key, p);
-        outerEdges.push({ id: e.id, from: e.from, to: { node: gid, port: p.id } });
+        outerEdges.push({ id: e.id, from: e.from, to: { node: gid, port: p.id }, ...(e.convert ? { convert: e.convert } : {}) });
       }
-      innerEdges.push({ id: e.id, from: { node: GROUP_IN, port: p.id }, to: e.to });
+      innerEdges.push({ id: e.id, from: { node: GROUP_IN, port: p.id }, to: e.to, ...(e.convert ? { convert: e.convert } : {}) });
     } else if (a && !b) {
       const key = `${e.from.node}\u0000${e.from.port}`;
       let p = outBySrc.get(key);

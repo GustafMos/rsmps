@@ -2259,7 +2259,7 @@ export class Editor {
       // a copy never shares a stored process result (bake, analysis) with the original: it starts unprocessed
       return { ...withoutRoom(withoutProcessResults(structuredClone(n), this.clearOf)), id, x: Math.round(n.x + off.x), y: Math.round(n.y + off.y), frame: undefined };
     });
-    const edges = clip.edges.map((e) => ({ id: uid('e'), from: { ...e.from, node: map.get(e.from.node)! }, to: { ...e.to, node: map.get(e.to.node)! } }));
+    const edges = clip.edges.map((e) => ({ id: uid('e'), from: { ...e.from, node: map.get(e.from.node)! }, to: { ...e.to, node: map.get(e.to.node)! }, ...(e.convert ? { convert: e.convert } : {}) }));
     this.editLevel((g) => ({ ...g, nodes: [...g.nodes, ...nodes], edges: [...g.edges, ...edges] }));
     this.patch({ selection: nodes.map((n) => n.id), selectedFrame: null });
     if (!at) this.clip = { nodes: nodes.map((n) => ({ ...n })), edges };

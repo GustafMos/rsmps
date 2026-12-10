@@ -1,0 +1,386 @@
+/**
+ * Drawing a Points wire on the GPU (Draw Points, and the preview of To Points): one instanced quad per point in a single render pass.
+ * Round dots and squares are cut out in the shader (4x multisampling with a hand-made coverage mask gives soft edges and honest depth), a
+ * picture look samples a sprite. A Glow pass puts an additive halo under the dots. Dots nearer the camera cover farther ones.
+ *
+ * The point data goes to the GPU once per Points value (interleaved position, colour, size) and is kept in a small least-recently-used
+ * cache that destroys the buffers it drops (through the Gpu, so `gpu.stats()` counts them); nothing waits for garbage collection.
+ */
+import { cameraBasis, orbitPosition, PROJECTION_ID } from './gen-camera';
+import { defaultPointSize, pointsBounds } from './points';
+import type { CameraValue, ImageValue, NodeGpu, PointsValue } from '../types';
+
+export type DotLook = 'round' | 'square' | 'sprite';
+
+export interface DrawPointsOptions {
+  look: DotLook;
+  /** Multiplies every point's own size (the `size` value, or about the spacing between points). */
+  sizeScale: number;
+  /** 0..1 and up: how strong the soft halo under each dot is. */
+  glow: number;
+  /** 0..1: how much farther dots fade. */
+  fade: number;
+  camera: CameraValue | null;
+  /** The sprite of the Picture look (premultiplied, like every picture). */
+  sprite?: ImageValue | null;
+  width: number;
+  height: number;
+  unit: number;
+}
+
+const FLOATS = 8;
+const MAX_CACHED = 3;
+const MAX_CACHE_BYTES = 384 * 1024 * 1024;
+
+interface Uploaded {
+  buffer: GPUBuffer;
+  gpu: NodeGpu;
+  device: GPUDevice;
+  bytes: number;
+  count: number;
+}
+const uploads = new Map<PointsValue, Uploaded>();
+
+function dropUpload(key: PointsValue): void {
+  const u = uploads.get(key);
+  if (!u) return;
+  u.gpu.destroyBuffer(u.buffer);
+  uploads.delete(key);
+}
+
+/** The point data as the GPU reads it: x y z, r g b a, size per point. Built once per value. */
+export function interleavePoints(points: PointsValue): Float32Array {
+  const n = points.count;
+  const out = new Float32Array(n * FLOATS);
+  const P = points.P;
+  const cd = points.attrs.Cd && points.attrs.Cd.size === 4 ? points.attrs.Cd.data : null;
+  const sz = points.attrs.size && points.attrs.size.size === 1 ? points.attrs.size.data : null;
+  const fallback = defaultPointSize(points);
+  for (let i = 0; i < n; i++) {
+    const o = i * FLOATS;
+    out[o] = P[i * 3];
+    out[o + 1] = P[i * 3 + 1];
+    out[o + 2] = P[i * 3 + 2];
+    if (cd) {
+      out[o + 3] = cd[i * 4];
+      out[o + 4] = cd[i * 4 + 1];
+      out[o + 5] = cd[i * 4 + 2];
+      out[o + 6] = cd[i * 4 + 3];
+    } else {
+      out[o + 3] = 1;
+      out[o + 4] = 1;
+      out[o + 5] = 1;
+      out[o + 6] = 1;
+    }
+    out[o + 7] = sz ? sz[i] : fallback;
+  }
+  return out;
+}
+
+function pointsBuffer(gpu: NodeGpu, points: PointsValue): Uploaded {
+  const device = gpu.device;
+  const hit = uploads.get(points);
+  if (hit && hit.device === device) {
+    uploads.delete(points);
+    uploads.set(points, hit); // most recently used last
+    return hit;
+  }
+  if (hit) dropUpload(points);
+  const maxCount = Math.max(1, Math.floor(device.limits.maxBufferSize / (FLOATS * 4)));
+  const count = Math.min(points.count, maxCount);
+  const data = interleavePoints(points);
+  const bytes = Math.max(32, count * FLOATS * 4);
+  const buffer = gpu.createBuffer({ size: bytes, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST, label: 'points' }, 'points');
+  if (count > 0) device.queue.writeBuffer(buffer, 0, data.buffer, data.byteOffset, count * FLOATS * 4);
+  const entry: Uploaded = { buffer, gpu, device, bytes, count };
+  uploads.set(points, entry);
+  let total = 0;
+  for (const u of uploads.values()) total += u.bytes;
+  for (const k of [...uploads.keys()]) {
+    if (k === points) continue;
+    if (uploads.size <= MAX_CACHED && total <= MAX_CACHE_BYTES) break;
+    total -= uploads.get(k)!.bytes;
+    dropUpload(k);
+  }
+  return entry;
+}
+
+/** How many point buffers are kept right now (tests). */
+export const pointBufferCount = (): number => uploads.size;
+/** Free every kept point buffer (tests, device loss). */
+export function freePointBuffers(): void {
+  for (const k of [...uploads.keys()]) dropUpload(k);
+}
+
+/**
+ * The camera used when none is wired: flat points (a picture) are seen straight from the front, filling the frame, so a picture made
+ * into points looks like the picture; a 3D cloud is seen from a little above and to the side.
+ */
+export function framePointsCamera(points: PointsValue, width: number, height: number): CameraValue {
+  const b = pointsBounds(points);
+  // leave room for the dots themselves (the biggest one, by its `size` value)
+  let pad = defaultPointSize(points);
+  const sz = points.attrs.size;
+  if (sz && sz.size === 1) {
+    pad = 0;
+    for (let i = 0; i < points.count; i++) if (sz.data[i] > pad) pad = sz.data[i];
+  }
+  const w = b.max[0] - b.min[0] + pad;
+  const h = b.max[1] - b.min[1] + pad;
+  const d = b.max[2] - b.min[2];
+  const big = Math.max(w, h, d, 1e-6);
+  const short = Math.min(width, height);
+  const base = { kind: 'camera' as const, roll: 0, shift: [0, 0] as [number, number], fov: 35, orthoSize: 2 };
+  if (d < big * 0.05) {
+    const os = 1.1 * Math.max((w * short) / width, (h * short) / height, 0.01);
+    return { ...base, projection: 'orthographic', orthoSize: os, position: [b.center[0], b.center[1], b.center[2] - 10], target: b.center };
+  }
+  const radius = Math.max(0.01, Math.hypot(w, h, d) / 2);
+  const flatY = h < big * 0.2;
+  const dist = (radius / Math.sin((base.fov * Math.PI) / 360)) * 1.08;
+  return { ...base, projection: 'perspective', position: orbitPosition(b.center, dist, 22, flatY ? 40 : 16), target: b.center };
+}
+
+const SHADER = /* wgsl */ `
+struct U { c: array<vec4f, 7> }
+@group(0) @binding(0) var<uniform> u: U;
+@group(0) @binding(1) var tex: texture_2d<f32>;
+@group(0) @binding(2) var smp: sampler;
+
+struct VOut {
+  @builtin(position) pos: vec4f,
+  @location(0) q: vec2f,
+  @location(1) col: vec4f,
+}
+
+fn place(vi: u32, p: vec3f, c: vec4f, s: f32, grow: f32) -> VOut {
+  var kx = array<f32, 6>(-1.0, 1.0, -1.0, 1.0, 1.0, -1.0);
+  var ky = array<f32, 6>(-1.0, -1.0, 1.0, -1.0, 1.0, 1.0);
+  let corner = vec2f(kx[vi], ky[vi]);
+  let d = p - u.c[0].xyz;
+  let v = vec3f(dot(d, u.c[1].xyz), dot(d, u.c[2].xyz), dot(d, u.c[3].xyz));
+  let persp = u.c[0].w > 0.5;
+  let tanH = u.c[1].w;
+  let orthoHalf = u.c[2].w;
+  let near = u.c[3].w;
+  let far = u.c[6].z;
+  let sw = u.c[4].x; let sh = u.c[4].y;
+  let hs = s * u.c[5].x * 0.5 * grow;
+  var o: VOut;
+  o.q = corner;
+  var centre = vec2f(0.0);
+  var half = vec2f(0.0);
+  if (persp) {
+    if (v.z < near) {
+      o.pos = vec4f(2.0, 2.0, 2.0, 1.0);
+      o.col = vec4f(0.0);
+      return o;
+    }
+    centre = vec2f(v.x / (tanH * v.z) + u.c[4].z, v.y / (tanH * v.z) + u.c[4].w) * vec2f(sw, sh);
+    half = vec2f(hs / (tanH * v.z)) * vec2f(sw, sh);
+  } else {
+    centre = vec2f(v.x / orthoHalf + u.c[4].z, v.y / orthoHalf + u.c[4].w) * vec2f(sw, sh);
+    half = vec2f(hs / orthoHalf) * vec2f(sw, sh);
+  }
+  let depth = clamp((v.z - near) / max(far - near, 1e-6), 0.0, 1.0);
+  o.pos = vec4f(centre + corner * half, depth, 1.0);
+  let fadeT = clamp((v.z - u.c[6].x) * u.c[6].y, 0.0, 1.0);
+  var col = c;
+  col.a = col.a * (1.0 - u.c[5].z * fadeT);
+  o.col = col;
+  return o;
+}
+
+@vertex fn vsDot(@builtin(vertex_index) vi: u32, @location(0) p: vec3f, @location(1) c: vec4f, @location(2) s: f32) -> VOut {
+  return place(vi, p, c, s, 1.0);
+}
+@vertex fn vsHalo(@builtin(vertex_index) vi: u32, @location(0) p: vec3f, @location(1) c: vec4f, @location(2) s: f32) -> VOut {
+  return place(vi, p, c, s, 3.0);
+}
+
+struct FOut {
+  @location(0) c: vec4f,
+  @builtin(sample_mask) m: u32,
+}
+
+@fragment fn fsDot(i: VOut) -> FOut {
+  var a = i.col.a;
+  var rgb = i.col.rgb;
+  let look = i32(u.c[5].w + 0.5);
+  if (look == 0) {
+    let r = length(i.q);
+    if (r > 1.0) { discard; }
+    a = a * (1.0 - smoothstep(0.78, 1.0, r));
+  } else if (look == 2) {
+    let t = textureSampleLevel(tex, smp, vec2f(i.q.x * 0.5 + 0.5, 0.5 - i.q.y * 0.5), 0.0);
+    var tr = vec3f(0.0);
+    if (t.a > 0.00001) { tr = t.rgb / t.a; }
+    rgb = rgb * tr;
+    a = a * t.a;
+  }
+  // coverage of the 4 samples from the edge softness and the colour's own alpha (dithered by pixel), so alpha stays right after the resolve
+  let px = vec2u(i.pos.xy);
+  let dither = f32((px.x * 3u + px.y * 5u) & 3u) * 0.25 + 0.125;
+  let n = u32(clamp(floor(a * 4.0 + dither), 0.0, 4.0));
+  if (n == 0u) { discard; }
+  let m0 = (1u << n) - 1u;
+  let k = (px.x + px.y * 2u) & 3u;
+  var o: FOut;
+  o.c = vec4f(rgb, 1.0);
+  o.m = ((m0 << k) | (m0 >> (4u - k))) & 15u;
+  return o;
+}
+
+@fragment fn fsHalo(i: VOut) -> @location(0) vec4f {
+  let r = length(i.q);
+  if (r > 1.0) { discard; }
+  let k = u.c[5].y * 0.3 * (1.0 - r) * (1.0 - r) * i.col.a;
+  return vec4f(i.col.rgb * k, k);
+}
+`;
+
+interface Pipes {
+  dot: GPURenderPipeline;
+  halo: GPURenderPipeline;
+  layout: GPUBindGroupLayout;
+  linear: GPUSampler;
+}
+const pipes = new WeakMap<GPUDevice, Promise<Pipes>>();
+
+function getPipes(device: GPUDevice): Promise<Pipes> {
+  let p = pipes.get(device);
+  if (!p) {
+    p = (async () => {
+      const module = device.createShaderModule({ label: 'draw-points', code: SHADER });
+      const info = await module.getCompilationInfo();
+      const errors = info.messages.filter((m) => m.type === 'error');
+      if (errors.length) throw new Error(`Draw Points shader failed to compile: ${errors.map((e) => `line ${e.lineNum}: ${e.message}`).join('; ')}`);
+      const layout = device.createBindGroupLayout({
+        entries: [
+          { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
+          { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+          { binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
+        ],
+      });
+      const buffers: GPUVertexBufferLayout[] = [
+        {
+          arrayStride: FLOATS * 4,
+          stepMode: 'instance',
+          attributes: [
+            { shaderLocation: 0, offset: 0, format: 'float32x3' },
+            { shaderLocation: 1, offset: 12, format: 'float32x4' },
+            { shaderLocation: 2, offset: 28, format: 'float32' },
+          ],
+        },
+      ];
+      const pl = device.createPipelineLayout({ bindGroupLayouts: [layout] });
+      const add: GPUBlendState = { color: { srcFactor: 'one', dstFactor: 'one', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one', operation: 'add' } };
+      return {
+        layout,
+        linear: device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' }),
+        dot: device.createRenderPipeline({
+          label: 'draw-points dots',
+          layout: pl,
+          vertex: { module, entryPoint: 'vsDot', buffers },
+          fragment: { module, entryPoint: 'fsDot', targets: [{ format: 'rgba8unorm' }] },
+          primitive: { topology: 'triangle-list', cullMode: 'none' },
+          depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less-equal' },
+          multisample: { count: 4 },
+        }),
+        halo: device.createRenderPipeline({
+          label: 'draw-points halos',
+          layout: pl,
+          vertex: { module, entryPoint: 'vsHalo', buffers },
+          fragment: { module, entryPoint: 'fsHalo', targets: [{ format: 'rgba8unorm', blend: add }] },
+          primitive: { topology: 'triangle-list', cullMode: 'none' },
+          depthStencil: { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'always' },
+          multisample: { count: 4 },
+        }),
+      };
+    })();
+    pipes.set(device, p);
+  }
+  return p;
+}
+
+const LOOK_ID: Record<DotLook, number> = { round: 0, square: 1, sprite: 2 };
+
+/** The picture of the points, premultiplied, transparent where nothing is drawn. */
+export async function drawPoints(gpu: NodeGpu, points: PointsValue, o: DrawPointsOptions): Promise<ImageValue> {
+  const device = gpu.device;
+  const W = Math.max(1, Math.round(o.width));
+  const H = Math.max(1, Math.round(o.height));
+  if (W > device.limits.maxTextureDimension2D || H > device.limits.maxTextureDimension2D) {
+    throw new Error(`Draw Points: the picture (${W}x${H}) is too large for this device. Use a smaller frame.`);
+  }
+  const pl = await getPipes(device);
+  const image = gpu.alloc(W, H, o.unit);
+  const cam = o.camera ?? framePointsCamera(points, W, H);
+  const b = cameraBasis(cam);
+  const ortho = cam.projection === 'orthographic';
+  const bb = pointsBounds(points);
+  // depth range along the view direction, from the corners of the box around the points
+  let zMin = Infinity;
+  let zMax = -Infinity;
+  for (let k = 0; k < 8; k++) {
+    const x = k & 1 ? bb.max[0] : bb.min[0], y = k & 2 ? bb.max[1] : bb.min[1], z = k & 4 ? bb.max[2] : bb.min[2];
+    const zz = (x - b.position[0]) * b.forward[0] + (y - b.position[1]) * b.forward[1] + (z - b.position[2]) * b.forward[2];
+    if (zz < zMin) zMin = zz;
+    if (zz > zMax) zMax = zz;
+  }
+  const grow = Math.max(0.01, bb.radius * 0.5 + 0.1);
+  const near = ortho ? zMin - grow : Math.max(0.02, Math.min(zMin - grow, zMin * 0.5));
+  const far = Math.max(zMax + grow, near + 1e-3);
+  const short = Math.min(W, H);
+  const fovTan = Math.tan((Math.min(179, Math.max(1, cam.fov)) * Math.PI) / 360);
+  const uni = new Float32Array([
+    ...b.position, ortho ? 0 : 1,
+    ...b.right, fovTan,
+    ...b.up, Math.max(0.001, cam.orthoSize) / 2,
+    ...b.forward, near,
+    short / W, short / H, cam.shift[0] * 2, cam.shift[1] * 2,
+    Math.max(0, o.sizeScale), Math.max(0, o.glow), Math.min(1, Math.max(0, o.fade)), LOOK_ID[o.look] ?? 0,
+    Math.max(zMin, near), 1 / Math.max(zMax - Math.max(zMin, near), 1e-6), far, 0,
+  ]);
+  void PROJECTION_ID;
+  const ubo = gpu.scratch(uni.byteLength, GPUBufferUsage.UNIFORM, 'draw-points frame');
+  device.queue.writeBuffer(ubo, 0, uni);
+  const sprite = o.look === 'sprite' && o.sprite ? o.sprite : null;
+  const white = sprite ? null : gpu.upload(new Uint8Array([255, 255, 255, 255]), 1, 1, 1, false);
+  const msaa = gpu.scratchTexture({ width: W, height: H, format: 'rgba8unorm', sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT, label: 'draw-points msaa' });
+  const depth = gpu.scratchTexture({ width: W, height: H, format: 'depth24plus', sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT, label: 'draw-points depth' });
+  try {
+    const group = device.createBindGroup({
+      layout: pl.layout,
+      entries: [
+        { binding: 0, resource: { buffer: ubo, size: uni.byteLength } },
+        { binding: 1, resource: gpu.view((sprite ?? white!).texture) },
+        { binding: 2, resource: pl.linear },
+      ],
+    });
+    const enc = device.createCommandEncoder({ label: 'draw-points' });
+    const rp = enc.beginRenderPass({
+      colorAttachments: [{ view: gpu.view(msaa), resolveTarget: gpu.view(image.texture), loadOp: 'clear', storeOp: 'discard', clearValue: [0, 0, 0, 0] }],
+      depthStencilAttachment: { view: gpu.view(depth), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' },
+    });
+    if (points.count > 0) {
+      const up = pointsBuffer(gpu, points);
+      rp.setBindGroup(0, group);
+      rp.setVertexBuffer(0, up.buffer);
+      if (o.glow > 0) {
+        rp.setPipeline(pl.halo);
+        rp.draw(6, up.count);
+      }
+      rp.setPipeline(pl.dot);
+      rp.draw(6, up.count);
+    }
+    rp.end();
+    device.queue.submit([enc.finish()]);
+  } finally {
+    gpu.releaseScratchTexture(msaa);
+    gpu.releaseScratchTexture(depth);
+    gpu.releaseScratch(ubo);
+    if (white) gpu.recycle(white);
+  }
+  return image;
+}

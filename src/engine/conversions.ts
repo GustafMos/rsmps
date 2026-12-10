@@ -28,8 +28,34 @@ export interface Conversion {
   ways: ConversionWay[];
 }
 
-/** The table. Same-kind wires are not listed (they never convert). Filled in by the rulebook work; keep it sorted by `from`. */
+/** The table. Same-kind wires are not listed (they never convert). Keep it sorted by `from`; add new pairs only here (plus a runner in convert-run.ts). */
 export const CONVERSIONS: Conversion[] = [
+  {
+    from: 'color',
+    to: 'image',
+    ways: [{ id: 'color-layer', chip: 'color → layer', describe: 'The color becomes a flat picture the size of the canvas.' }],
+  },
+  {
+    from: 'image',
+    to: 'color',
+    ways: [
+      { id: 'picture-colors', chip: 'picture → colors', describe: 'The picture fills the color slot pixel by pixel where the node supports it, otherwise its average color is used.' },
+      { id: 'average-color', chip: 'average color', describe: 'Always use the one average color of the whole picture.' },
+    ],
+  },
+  {
+    from: 'mask',
+    to: 'color',
+    ways: [
+      { id: 'mask-colors', chip: 'picture → colors', describe: 'The mask fills the color slot pixel by pixel where the node supports it, otherwise its average is used.' },
+      { id: 'mask-average-color', chip: 'average color', describe: 'Always use the one average value of the whole mask.' },
+    ],
+  },
+  {
+    from: 'mask',
+    to: 'image',
+    ways: [{ id: 'mask-picture', chip: 'mask → picture', describe: 'The mask is used as a grey picture.' }],
+  },
   ...POINTS_CONVERSIONS,
 ];
 

@@ -1,0 +1,256 @@
+/**
+ * Pure helpers for the nodes that change a Points wire (Jitter, Noise Move, Attract, Set Value, Delete by Rule).
+ * Values are immutable: every function here copies what it changes and shares what it does not (attributes, `tris`, `from`).
+ * Loops are tight and allocate nothing per point, so a million points stay fast.
+ */
+import type { PathValue, PointAttr, PointsValue } from '../types';
+import { noise3 } from './cloth/noise';
+
+/** A copy of `pv` with new positions; every other field (attributes, tris, from) is shared. The cache key is dropped (new data). */
+export function withPositions(pv: PointsValue, P: Float32Array): PointsValue {
+  const out: PointsValue = { kind: 'points', count: pv.count, P, attrs: pv.attrs };
+  if (pv.tris) out.tris = pv.tris;
+  if (pv.from) out.from = pv.from;
+  return out;
+}
+
+/** A copy of `pv` with one value added or replaced. */
+export function withAttr(pv: PointsValue, name: string, attr: PointAttr): PointsValue {
+  const out: PointsValue = { ...pv, attrs: { ...pv.attrs, [name]: attr } };
+  delete out.key;
+  return out;
+}
+
+/** Fast integer hash of (index, salt) to 0..1. Same inputs always give the same number. */
+export function hash01(i: number, salt: number): number {
+  let h = Math.imul(i | 0, 0x9e3779b1) ^ Math.imul(salt | 0, 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 16), 0x7feb352d);
+  h = Math.imul(h ^ (h >>> 15), 0x846ca68b);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
+/**
+ * Shake every point by up to `amount` along each axis. Still (`cycles` = 0): one fixed shake per seed. Moving: each point's shake goes
+ * round a closed circle between two fixed random shakes `cycles` times per loop, so frame 0 and the loop end are the same frame.
+ */
+export function jitterPoints(pv: PointsValue, amount: number, seed: number, phase: number, cycles: number): PointsValue {
+  const n = pv.count, src = pv.P, P = new Float32Array(n * 3);
+  const s = seed | 0;
+  const th = Math.PI * 2 * phase * cycles;
+  const c = cycles > 0 ? Math.cos(th) : 1, sn = cycles > 0 ? Math.sin(th) : 0;
+  for (let i = 0; i < n * 3; i++) {
+    const a = hash01(i, s) * 2 - 1;
+    const b = sn === 0 ? 0 : hash01(i, s + 7919) * 2 - 1;
+    P[i] = src[i] + amount * (a * c + b * sn);
+  }
+  return withPositions(pv, P);
+}
+
+/**
+ * Push every point along a flowing noise field. `size` is the width of one swirl in scene units. `cycles` whole turns per loop
+ * (0 = still): the noise is sampled round a closed circle in time, so the loop closes exactly.
+ */
+export function noiseMovePoints(pv: PointsValue, strength: number, size: number, seed: number, phase: number, cycles: number): PointsValue {
+  const n = pv.count, src = pv.P, P = new Float32Array(n * 3);
+  const s = seed | 0, inv = 1 / Math.max(1e-4, size);
+  const th = Math.PI * 2 * phase * cycles;
+  const ox = cycles > 0 ? Math.cos(th) : 0, oz = cycles > 0 ? Math.sin(th) : 0;
+  for (let i = 0; i < n; i++) {
+    const x = src[i * 3] * inv + ox, y = src[i * 3 + 1] * inv, z = src[i * 3 + 2] * inv + oz;
+    P[i * 3] = src[i * 3] + strength * noise3(x, y, z, s);
+    P[i * 3 + 1] = src[i * 3 + 1] + strength * noise3(x + 31.7, y + 17.3, z + 9.1, s + 1);
+    P[i * 3 + 2] = src[i * 3 + 2] + strength * noise3(x + 57.9, y + 3.7, z + 41.3, s + 2);
+  }
+  return withPositions(pv, P);
+}
+
+/** Largest number of point-to-path-sample distance checks Attract does; a longer path is sampled more coarsely. */
+const MAX_PATH_CHECKS = 4e7;
+
+/**
+ * Pull every point toward a position (or the nearest point of a path) by `strength` 0..1. `radius` > 0: only points closer than that
+ * are pulled, softly (full strength on the spot, none at the radius); 0 = everywhere.
+ */
+export function attractPoints(pv: PointsValue, target: [number, number, number], strength: number, radius: number, path?: PathValue | null): PointsValue {
+  const n = pv.count, src = pv.P, P = new Float32Array(n * 3);
+  const pts = path && path.pts.length > 0 ? path.pts : null;
+  const step = pts ? Math.max(1, Math.ceil((n * pts.length) / MAX_PATH_CHECKS)) : 1;
+  for (let i = 0; i < n; i++) {
+    const x = src[i * 3], y = src[i * 3 + 1], z = src[i * 3 + 2];
+    let tx = target[0], ty = target[1], tz = target[2];
+    if (pts) {
+      let best = Infinity;
+      for (let j = 0; j < pts.length; j += step) {
+        const q = pts[j];
+        const dx = q[0] - x, dy = q[1] - y, dz = q[2] - z;
+        const d = dx * dx + dy * dy + dz * dz;
+        if (d < best) { best = d; tx = q[0]; ty = q[1]; tz = q[2]; }
+      }
+    }
+    let w = strength;
+    if (radius > 0) {
+      const dx = tx - x, dy = ty - y, dz = tz - z;
+      const t = 1 - Math.sqrt(dx * dx + dy * dy + dz * dz) / radius;
+      w = t <= 0 ? 0 : strength * t * t * (3 - 2 * t);
+    }
+    P[i * 3] = x + (tx - x) * w;
+    P[i * 3 + 1] = y + (ty - y) * w;
+    P[i * 3 + 2] = z + (tz - z) * w;
+  }
+  return withPositions(pv, P);
+}
+
+export type ValueSource = 'fixed' | 'height' | 'distance' | 'random';
+
+/** Per point 0..1: how high it is (lowest = 0), how far from the centre of the bounding box (nearest = 0), or a seeded random number. */
+export function pointRamp(pv: PointsValue, how: Exclude<ValueSource, 'fixed'>, seed: number): Float32Array {
+  const n = pv.count, P = pv.P, t = new Float32Array(n);
+  if (how === 'random') {
+    for (let i = 0; i < n; i++) t[i] = hash01(i, seed | 0);
+    return t;
+  }
+  let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+  for (let i = 0; i < n; i++) {
+    const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
+    if (x < minX) minX = x; if (x > maxX) maxX = x;
+    if (y < minY) minY = y; if (y > maxY) maxY = y;
+    if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+  }
+  if (n === 0) return t;
+  if (how === 'height') {
+    const span = maxY - minY;
+    for (let i = 0; i < n; i++) t[i] = span > 1e-9 ? (P[i * 3 + 1] - minY) / span : 0;
+    return t;
+  }
+  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, cz = (minZ + maxZ) / 2;
+  let far = 0;
+  for (let i = 0; i < n; i++) {
+    const dx = P[i * 3] - cx, dy = P[i * 3 + 1] - cy, dz = P[i * 3 + 2] - cz;
+    const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    t[i] = d;
+    if (d > far) far = d;
+  }
+  if (far > 1e-9) for (let i = 0; i < n; i++) t[i] /= far;
+  return t;
+}
+
+/** Colour along a palette (sRGB 0..1 stops) at t 0..1: straight rgba written to out[o..o+3]. */
+function paletteAt(colors: [number, number, number][], t: number, out: Float32Array, o: number): void {
+  const m = colors.length;
+  if (m === 0) { out[o] = out[o + 1] = out[o + 2] = 0; out[o + 3] = 1; return; }
+  const f = Math.min(1, Math.max(0, t)) * (m - 1);
+  const k = Math.min(m - 1, Math.floor(f)), u = f - k;
+  const a = colors[k], b = colors[Math.min(m - 1, k + 1)];
+  out[o] = a[0] + (b[0] - a[0]) * u;
+  out[o + 1] = a[1] + (b[1] - a[1]) * u;
+  out[o + 2] = a[2] + (b[2] - a[2]) * u;
+  out[o + 3] = 1;
+}
+
+/** Give every point one colour (`Cd`), either fixed or taken along a gradient by height / distance / random. */
+export function setColor(pv: PointsValue, how: ValueSource, fixed: [number, number, number, number], colors: [number, number, number][], seed: number): PointsValue {
+  const n = pv.count, data = new Float32Array(n * 4);
+  if (how === 'fixed') {
+    for (let i = 0; i < n; i++) data.set(fixed, i * 4);
+  } else {
+    const t = pointRamp(pv, how, seed);
+    for (let i = 0; i < n; i++) paletteAt(colors, t[i], data, i * 4);
+  }
+  return withAttr(pv, 'Cd', { size: 4, data });
+}
+
+/** Give every point one number under `name`: fixed, or From..To by height / distance / random. */
+export function setNumber(pv: PointsValue, name: string, how: ValueSource, value: number, from: number, to: number, seed: number): PointsValue {
+  const n = pv.count, data = new Float32Array(n);
+  if (how === 'fixed') data.fill(value);
+  else {
+    const t = pointRamp(pv, how, seed);
+    for (let i = 0; i < n; i++) data[i] = from + (to - from) * t[i];
+  }
+  return withAttr(pv, name, { size: 1, data });
+}
+
+/**
+ * Keep only the points where `keep[i]` is 1. Every attribute is remapped; `tris` keeps only triangles whose three points all survive
+ * (renumbered). `from` goes when anything was removed (it no longer matches). Nothing removed: the same value comes back.
+ */
+export function keepPoints(pv: PointsValue, keep: Uint8Array): PointsValue {
+  const n = pv.count;
+  const remap = new Int32Array(n);
+  let m = 0;
+  for (let i = 0; i < n; i++) remap[i] = keep[i] ? m++ : -1;
+  if (m === n) return pv;
+  const P = new Float32Array(m * 3);
+  const attrs: Record<string, PointAttr> = {};
+  for (const name of Object.keys(pv.attrs)) {
+    const a = pv.attrs[name], s = a.size;
+    attrs[name] = { size: s, data: new Float32Array(m * s) };
+  }
+  const names = Object.keys(pv.attrs);
+  for (let i = 0; i < n; i++) {
+    const o = remap[i];
+    if (o < 0) continue;
+    P[o * 3] = pv.P[i * 3]; P[o * 3 + 1] = pv.P[i * 3 + 1]; P[o * 3 + 2] = pv.P[i * 3 + 2];
+    for (let k = 0; k < names.length; k++) {
+      const a = pv.attrs[names[k]], s = a.size, d = attrs[names[k]].data;
+      for (let c = 0; c < s; c++) d[o * s + c] = a.data[i * s + c];
+    }
+  }
+  const out: PointsValue = { kind: 'points', count: m, P, attrs };
+  if (pv.tris) {
+    const t = pv.tris;
+    let kept = 0;
+    const tmp = new Uint32Array(t.length);
+    for (let i = 0; i + 2 < t.length; i += 3) {
+      const a = remap[t[i]], b = remap[t[i + 1]], c = remap[t[i + 2]];
+      if (a >= 0 && b >= 0 && c >= 0) { tmp[kept++] = a; tmp[kept++] = b; tmp[kept++] = c; }
+    }
+    if (kept > 0) out.tris = tmp.slice(0, kept);
+  }
+  return out;
+}
+
+export type DeleteRule = 'random' | 'below' | 'above' | 'outside-box' | 'outside-sphere' | 'value-below' | 'value-above';
+
+export interface DeleteOptions {
+  rule: DeleteRule;
+  fraction: number;
+  seed: number;
+  /** below / above: height (y). */
+  height: number;
+  /** outside-box: half-size on each axis around the origin. */
+  box: [number, number, number];
+  /** outside-sphere: radius around the origin. */
+  radius: number;
+  /** value-below / value-above. */
+  attr: string;
+  value: number;
+}
+
+/** Which points a rule removes. Returns the keep mask (1 = stays). A named value that does not exist removes nothing. */
+export function deleteMask(pv: PointsValue, o: DeleteOptions): Uint8Array {
+  const n = pv.count, P = pv.P, keep = new Uint8Array(n).fill(1);
+  switch (o.rule) {
+    case 'random': for (let i = 0; i < n; i++) if (hash01(i, o.seed | 0) < o.fraction) keep[i] = 0; break;
+    case 'below': for (let i = 0; i < n; i++) if (P[i * 3 + 1] < o.height) keep[i] = 0; break;
+    case 'above': for (let i = 0; i < n; i++) if (P[i * 3 + 1] > o.height) keep[i] = 0; break;
+    case 'outside-box':
+      for (let i = 0; i < n; i++) if (Math.abs(P[i * 3]) > o.box[0] || Math.abs(P[i * 3 + 1]) > o.box[1] || Math.abs(P[i * 3 + 2]) > o.box[2]) keep[i] = 0;
+      break;
+    case 'outside-sphere': {
+      const r2 = o.radius * o.radius;
+      for (let i = 0; i < n; i++) if (P[i * 3] ** 2 + P[i * 3 + 1] ** 2 + P[i * 3 + 2] ** 2 > r2) keep[i] = 0;
+      break;
+    }
+    case 'value-below':
+    case 'value-above': {
+      const a = pv.attrs[o.attr];
+      if (!a) break;
+      const s = a.size, below = o.rule === 'value-below';
+      for (let i = 0; i < n; i++) { const v = a.data[i * s]; if (below ? v < o.value : v > o.value) keep[i] = 0; }
+      break;
+    }
+  }
+  return keep;
+}

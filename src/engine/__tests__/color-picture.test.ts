@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addNode, connect, connectError, createGraph } from '../graph';
+import { addNode, connect, connectError, createGraph, setWireConversion } from '../graph';
 import { harness } from '../testing';
 import type { ImageValue } from '../types';
 
@@ -151,5 +151,25 @@ describe('connection rules', () => {
     expect(connectError(g, t.registry, { node: color, port: 'color' }, { node: solid, port: 'size' })).toBeNull();
     expect(connectError(g, t.registry, { node: sep, port: 'r' }, { node: tint, port: 'color' })).not.toBeNull();
     expect(connectError(g, t.registry, { node: color, port: 'color' }, { node: thr, port: 'mask' })).not.toBeNull();
+  });
+});
+
+describe('choosing the way of a wire', () => {
+  it('"average color" on a picture into a per-pixel color param gives one flat color', async () => {
+    const t = await harness();
+    const srcType = t.source(redBlue(t));
+    let g = createGraph('t');
+    g.project = { ...g.project, width: 24, height: 16 };
+    const s = addNode(g, t.registry, srcType, { x: 0, y: 0 });
+    const n = addNode(s.graph, t.registry, 'tint', { x: 0, y: 0 }, { amount: 1, preserveLuma: false });
+    const base = addNode(n.graph, t.registry, srcType, { x: 0, y: 0 });
+    g = connect(base.graph, t.registry, { node: base.node.id, port: 'out' }, { node: n.node.id, port: 'image' });
+    g = connect(g, t.registry, { node: s.node.id, port: 'out' }, { node: n.node.id, port: 'color' });
+    g = setWireConversion(g, g.edges.find((e) => e.to.port === 'color')!.id, 'average-color');
+    const img = (await t.evalGraph(g, n.node.id)) as ImageValue;
+    const px = await t.pixels(img);
+    const a = px.at(2, 8), b = px.at(20, 8);
+    expect(Math.abs(a[0] - b[0])).toBeLessThanOrEqual(2);
+    expect(Math.abs(a[2] - b[2])).toBeLessThanOrEqual(2);
   });
 });

@@ -55,6 +55,14 @@ export function parseProjectText(text: string, fileName = 'This file'): GraphDoc
   }
 }
 
+/** `Edge.convert` is a way id from the wiring rulebook: only a short plain id is kept, anything else is dropped (the wire then uses the default). */
+const WAY_ID = /^[a-z0-9-]{1,40}$/;
+function cleanEdgeConvert<E>(e: E): E {
+  if (!e || typeof e !== 'object' || !('convert' in e)) return e;
+  const { convert, ...rest } = e as E & { convert?: unknown };
+  return (typeof convert === 'string' && WAY_ID.test(convert) ? { ...rest, convert } : rest) as E;
+}
+
 /** Normalise and sanity-check a parsed document. Throws a readable error when it is not an RSMPS v2 graph. */
 export function parseGraph(raw: unknown): GraphDoc {
   if (!raw || typeof raw !== 'object') throw new Error('This file is not an RSMPS project.');
@@ -72,7 +80,7 @@ export function parseGraph(raw: unknown): GraphDoc {
     // numbers are kept to a sane range (a file cannot ask for a 1e9-pixel picture or NaN frames); other settings stay as saved
     project: { ...DEFAULT_PROJECT, ...rawProject, ...clampProject(rawProject), workMode: rawProject.workMode === 'live' || rawProject.workMode === 'render' ? rawProject.workMode : undefined },
     nodes: doc.nodes,
-    edges: doc.edges,
+    edges: doc.edges.map(cleanEdgeConvert),
     frames: Array.isArray(doc.frames) ? doc.frames : [],
     ...(doc.kind === 'game' ? { kind: 'game' as const } : {}),
     ...(doc.media && typeof doc.media === 'object' && Array.isArray(doc.media.bins) ? { media: doc.media } : {}),
