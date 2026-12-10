@@ -7,7 +7,7 @@ import { layoutFor, type NodeLayout } from '../lib/layout';
 import { wireTypes } from '../lib/wireTypes';
 import { defOf } from '../../engine/group';
 import type { Rect } from './wireRoute';
-import { chipFor, midpointOf } from './wireChip';
+import { chipFor, midpointOf } from './wireChipModel';
 import { WireChip } from './WireChip';
 
 const KNOWN = new Set(['image', 'mask', 'palette', 'number', 'vector', 'motion', 'color', 'audio', 'midi', 'regions', 'camera', 'material', 'sdf', 'water', 'body', 'face', 'model', 'terrain', 'track', 'blocks', 'crowd', 'ragdoll', 'path', 'sky', 'animal', 'letters', 'points']);

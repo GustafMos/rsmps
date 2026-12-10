@@ -29,7 +29,7 @@ import { settingItems } from './settingMenu';
 import { liveParamItems } from '../live/LiveHost';
 import { getLive } from '../store/live';
 import { inputType, outputType } from '../../engine/graph';
-import { chipFor, wayMenuItems } from '../graph/wireChip';
+import { chipFor, wayMenuItems } from '../graph/wireChipModel';
 import { openDataSheet } from '../data-view/dataStore';
 import { setPanelOpen } from '../store/panels';
 import { useViewportClass } from '../responsive/viewport';

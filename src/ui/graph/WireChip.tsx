@@ -1,6 +1,6 @@
 import { useApp } from '../store/context';
 import { showMenu } from '../menus/menuRegistry';
-import { wayMenuItems, type ChipInfo } from './wireChip';
+import { wayMenuItems, type ChipInfo } from './wireChipModel';
 import type { Pt } from './wireRoute';
 import './wirechip.css';
 

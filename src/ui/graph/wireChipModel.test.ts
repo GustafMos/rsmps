@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { chipFor, midpointOf, wayMenuItems } from './wireChip';
+import { chipFor, midpointOf, wayMenuItems } from './wireChipModel';
 
 describe('wire chip helpers', () => {
   it('only converting wires get a chip', () => {
