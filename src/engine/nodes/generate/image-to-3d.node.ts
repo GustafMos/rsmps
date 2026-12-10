@@ -48,7 +48,7 @@ export default defineNode({
     steps: [
       'Wire a picture into Picture (a Side image and a Back image are optional).',
       'Change Mode, Thickness and Relief in the panel until it looks right. Thickness: Scene units. The picture’s longer side is 2 units.',
-      'To stand it in a 3D Scene with other 3D objects, press Put in a 3D Scene (one tap), or wire its 3D Model output into a 3D Scene. Bevel, Relief, the Displace map and Deform only show in the Image output.',
+      'To stand it in a 3D Scene with other 3D objects, press Put in a 3D Scene (one tap), or wire its 3D Model output into a 3D Scene. Relief shows only in the Image output.',
       'Depth is a second output for compositing: wire it into the nodes that use it.',
     ],
     needs: [
