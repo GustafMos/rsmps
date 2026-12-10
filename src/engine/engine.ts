@@ -210,6 +210,46 @@ function hash(str: string): string {
   return (h2 >>> 0).toString(36) + (h1 >>> 0).toString(36);
 }
 
+/**
+ * A node's settings as text for fingerprints, remembered per params object. A node's `params` is replaced (not edited) when the user
+ * changes a setting, so identity says "unchanged"; each remembered entry also keeps the values it was made from and is re-checked by
+ * identity, so an in-place edit of one setting still shows up. Saves turning every node's settings into text on every animated frame.
+ */
+interface SettingsMemo { keys: string[]; vals: unknown[]; text: Map<string, string> }
+const settingsMemos = new WeakMap<object, SettingsMemo>();
+/** Counts how many times settings were really turned into text (tests watch it). */
+export const settingsStats = { built: 0 };
+function settingsText(params: Record<string, unknown>, onlyParams?: string[], skipLive = false, resolved?: () => string): string {
+  const keys = Object.keys(params);
+  let m = settingsMemos.get(params);
+  if (m && (m.keys.length !== keys.length || keys.some((k, i) => m!.keys[i] !== k || !Object.is(m!.vals[i], params[k])))) m = undefined;
+  if (!m) {
+    m = { keys, vals: keys.map((k) => params[k]), text: new Map() };
+    settingsMemos.set(params, m);
+  }
+  const mode = resolved ? 'resolved' : onlyParams ? `o:${onlyParams.join(',')}` : skipLive && 'liveTick' in params ? 'l' : '';
+  let t = m.text.get(mode);
+  if (t === undefined) {
+    settingsStats.built++;
+    t = resolved ? resolved() : stableStringify(onlyParams ? Object.fromEntries(Object.entries(params).filter(([k]) => onlyParams.includes(k))) : mode === 'l' ? Object.fromEntries(Object.entries(params).filter(([k]) => k !== 'liveTick')) : params);
+    m.text.set(mode, t);
+  }
+  return t;
+}
+
+/** Fingerprint memos for the less common structSig variants (lazy inputs that freeze live nodes, loose previous keys), one set per scope memo. */
+const variantMemos = new WeakMap<Map<string, string>, Map<string, Map<string, string>>>();
+function variantMemo(scope: Scope, full: boolean, skipLive: boolean, loose: boolean): Map<string, string> {
+  const base = full ? scope.fullSigMemo : scope.sigMemo;
+  if (!skipLive && !loose) return base;
+  let all = variantMemos.get(base);
+  if (!all) variantMemos.set(base, (all = new Map()));
+  const k = `${skipLive ? 1 : 0}${loose ? 1 : 0}`;
+  let m = all.get(k);
+  if (!m) all.set(k, (m = new Map()));
+  return m;
+}
+
 function isTextured(v: unknown): v is ImageValue | MaskValue {
   return !!v && typeof v === 'object' && 'texture' in (v as object);
 }
@@ -262,7 +302,7 @@ function modelSig(m: ModelValue): string {
   return m.parts
     .map((q) => {
       let ms = meshSigs.get(q.mesh);
-      if (ms === undefined) meshSigs.set(q.mesh, (ms = hash(stableStringify(q.mesh))));
+      if (ms === undefined) meshSigs.set(q.mesh, (ms = hash(stableStringify(q.mesh, true))));
       const { mesh: _mesh, ...rest } = q;
       return `${ms}${stableStringify(rest)}`;
     })
@@ -283,7 +323,7 @@ function valueSig(v: Value | Value[] | null, sourceKey: string): string {
   // an SDF scene is plain numbers (resolved per frame) plus at most one picture: the numbers are the identity, the picture is the producing node's key
   if (!Array.isArray(v) && (v as { kind?: string }).kind === 'sdf') {
     const { picture, ...rest } = v as SdfValue;
-    return `s:${stableStringify(rest)}${picture ? `|${sourceKey}` : ''}`;
+    return `s:${stableStringify(rest, true)}${picture ? `|${sourceKey}` : ''}`;
   }
   // a block world is a big grid: its key names it (the seed and the number of changes), no need to read the cells
   if (!Array.isArray(v) && (v as { kind?: string }).kind === 'blocks') return `b:${(v as { key?: string }).key}`;
@@ -292,7 +332,8 @@ function valueSig(v: Value | Value[] | null, sourceKey: string): string {
   if (Array.isArray(v) && v.length && isTextured(v[0])) return sourceKey;
   if (isTextured(v)) return sourceKey;
   if (!Array.isArray(v) && (v as { kind?: string }).kind === 'model') return `M${modelSig(v as ModelValue)}`;
-  return stableStringify(v);
+  // everything else is an output value: never edited once made, so its big arrays (points, paths, terrain, regions) are read once
+  return stableStringify(v, true);
 }
 
 export function defaultParams(def: AnyNodeDef): Record<string, unknown> {
@@ -694,7 +735,7 @@ export class Engine {
       p = t.port ?? port;
     }
     const scope = this.miniScope(g, canvas);
-    return `${p}:${this.structSig(id, scope, new Set(), true)}`;
+    return `${p}:${this.structSig(id, scope, new Set(), true, scope.fullSigMemo)}`;
   }
 
   private miniScope(graph: GraphDoc, canvas?: { width: number; height: number }): Scope {
@@ -865,6 +906,7 @@ export class Engine {
       fullCanvas: { width: Math.max(1, Math.round(w / p)), height: Math.max(1, Math.round(h / p)) },
       memo: new Map(),
       sigMemo: new Map(),
+      fullSigMemo: new Map(),
       proxies: new Map(),
     };
     made.proxies.set(p, made);
@@ -1236,7 +1278,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         const lazyDef = def.inputs[edge.to.port] as { lazy?: boolean; freezeLive?: boolean | ((params: Record<string, unknown>) => boolean) } | undefined;
         if (lazyDef?.lazy) {
           // Not evaluated here. Identity = structure of everything upstream, so edits invalidate but frames do not.
-          sigs.push(`${edge.to.port}=lazy:${this.structSig(edge.from.node, scope, new Set(), false, new Map(), undefined, typeof lazyDef.freezeLive === 'function' ? lazyDef.freezeLive(node.params) : lazyDef.freezeLive === true)}:${edge.from.port}:${scope.item}:${scope.proxy}`);
+          sigs.push(`${edge.to.port}=lazy:${this.structSig(edge.from.node, scope, new Set(), false, variantMemo(scope, false, typeof lazyDef.freezeLive === 'function' ? lazyDef.freezeLive(node.params) : lazyDef.freezeLive === true, false), undefined, typeof lazyDef.freezeLive === 'function' ? lazyDef.freezeLive(node.params) : lazyDef.freezeLive === true)}:${edge.from.port}:${scope.item}:${scope.proxy}`);
           lazyWired.add(edge.to.port);
           continue;
         }
@@ -1409,7 +1451,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       const wantedSet = new Set(optional.filter((o) => (scope.rootNode === id && scope.rootPort === o) || scope.graph.edges.some((e) => e.from.node === id && e.from.port === o)));
       const wantedSig = optional.length ? `|w${[...wantedSet].sort().join(',')}` : '';
       const staticSig = hash(
-        `${def.id}|${stableStringify(def.keyParams ? def.keyParams(raw) : raw)}|${sortByPort(sigs).join('|')}|u${ref.unit}|c${scope.canvas.width}x${scope.canvas.height}|${scope.quality}${wantedSig}${psig}`,
+        `${def.id}|${Object.keys(wiredParams).length ? stableStringify(def.keyParams ? def.keyParams(raw) : raw) : settingsText(node.params, undefined, false, () => stableStringify(def.keyParams ? def.keyParams(raw) : raw))}|${sortByPort(sigs).join('|')}|u${ref.unit}|c${scope.canvas.width}x${scope.canvas.height}|${scope.quality}${wantedSig}${psig}`,
       );
       const readsKey = `${id}|${staticSig}`;
       const known = this.reads.get(readsKey);
@@ -1455,7 +1497,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       const pulled: GPUTexture[] = [];
       let selfBase: string | null = null;
       const selfBaseOf = () =>
-        (selfBase ??= `${this.structSig(id, scope, new Set(), false, new Map(), def.previousKey, false, !!def.previousLoose?.(scope.nodes.get(id)?.params ?? {}))}|u${ref.unit}|${scope.canvas.width}x${scope.canvas.height}|${scope.quality}|${scope.item}/${scope.itemCount}`);
+        (selfBase ??= `${this.structSig(id, scope, new Set(), false, variantMemo(scope, false, false, !!def.previousLoose?.(scope.nodes.get(id)?.params ?? {})), def.previousKey, false, !!def.previousLoose?.(scope.nodes.get(id)?.params ?? {}))}|u${ref.unit}|${scope.canvas.width}x${scope.canvas.height}|${scope.quality}|${scope.item}/${scope.itemCount}`);
       const ctx = {
         inputVaries: (input: string) => tvPorts.has(input),
         previous: (opts?: { wrap?: boolean; carry?: boolean; back?: number }) => {
@@ -1506,7 +1548,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         px: (unitPixels: number, r?: { unit: number }) => unitPixels * (r ?? ref).unit,
         inputSignature: (input: string) => {
           const edge = edges.find((e) => e.to.port === input);
-          return edge ? `${edge.from.port}:${this.structSig(edge.from.node, scope, new Set(), true)}` : '';
+          return edge ? `${edge.from.port}:${this.structSig(edge.from.node, scope, new Set(), true, scope.fullSigMemo)}` : '';
         },
         pull: async (input: string, at?: { seconds?: number; wire?: number; proxy?: number; fractional?: boolean; duration?: number; loop?: boolean }) => {
           const edge = edges.filter((e) => e.to.port === input)[at?.wire ?? 0];
@@ -1636,7 +1678,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
 
   /** Hash of a node and everything upstream of it (types, stored params, wiring): changes only when the graph is edited. */
   private structSig(id: string, scope: Scope, seen: Set<string>, full = false, memo: Map<string, string> = new Map(), onlyParams?: string[], skipLive = false, loose = false): string {
-    const done = memo.get(id);
+    // With `onlyParams` the root is a partial fingerprint: never read from or written to the shared memo (its upstream nodes are).
+    const done = onlyParams ? undefined : memo.get(id);
     if (done) return done;
     if (seen.has(id)) return 'cycle';
     seen.add(id);
@@ -1668,9 +1711,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     }
     // `full`: independent of the playback proxy, so a signature taken while playing equals one taken while paused.
     const c = full ? scope.fullCanvas : scope.canvas;
-    const sig = hash(`${node.type}|${loose ? '' : stableStringify(onlyParams ? Object.fromEntries(Object.entries(node.params).filter(([k]) => onlyParams.includes(k))) : skipLive && 'liveTick' in node.params ? Object.fromEntries(Object.entries(node.params).filter(([k]) => k !== 'liveTick')) : node.params)}${media}|${loose ? 'loose|' : ''}${node.bypass ? 1 : 0}|${ins}|${c.width}x${c.height}|${p.fps}|${p.duration}|${p.loop}|${p.lengthMode}|${p.referenceSide}`);
+    const sig = hash(`${node.type}|${loose ? '' : settingsText(node.params, onlyParams, skipLive)}${media}|${loose ? 'loose|' : ''}${node.bypass ? 1 : 0}|${ins}|${c.width}x${c.height}|${p.fps}|${p.duration}|${p.loop}|${p.lengthMode}|${p.referenceSide}`);
     seen.delete(id);
-    memo.set(id, sig);
+    if (!onlyParams) memo.set(id, sig);
     return sig;
   }
 

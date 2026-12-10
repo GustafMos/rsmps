@@ -2,6 +2,7 @@ import { defineNode } from '../../define';
 import { setColor, setNumber, type ValueSource } from '../../lib/points-ops';
 import type { PointsValue } from '../../types';
 import { pointsOnCpu } from '../../lib/points-gpu';
+import { pointsForGpuOp, setValueOnGpu } from '../../lib/points-gpu-ops';
 
 const isColor = (p: Record<string, unknown>): boolean => p.name === 'Cd';
 const fixed = (p: Record<string, unknown>): boolean => p.how === 'fixed';
@@ -74,9 +75,13 @@ export default defineNode({
   async render(ctx) {
     const raw = ctx.in.points as PointsValue | null;
     if (!raw) return {};
-    const pv = await pointsOnCpu(ctx.gpu, raw);
     const p = ctx.params;
     const how = p.how as ValueSource;
+    // On the card for colour and size. A value of your own name has no texture to live in, so that one runs on the processor.
+    const motion = how === 'age' || how === 'speed';
+    const on = p.name === 'custom' ? null : pointsForGpuOp(ctx.gpu, raw, undefined, motion);
+    if (on) return { points: await setValueOnGpu(ctx.gpu, on, p.name === 'size' ? 'size' : 'Cd', how, { fixed: p.color, value: p.value, from: p.from, to: p.to, colors: p.palette, seed: p.seed }) };
+    const pv = await pointsOnCpu(ctx.gpu, raw);
     if (p.name === 'Cd') return { points: setColor(pv, how, p.color, p.palette, p.seed) };
     const name = p.name === 'size' ? 'size' : p.custom.trim() || 'mine';
     return { points: setNumber(pv, name, how, p.value, p.from, p.to, p.seed) };

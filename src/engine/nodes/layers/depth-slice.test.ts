@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { harness } from '../../lib/mask-test';
 
 describe('depth-slice', () => {
@@ -63,5 +63,14 @@ describe('depth-slice', () => {
     expect((await t.pixels(b.layer2 as never)).at(10, 30)[3]).toBeGreaterThan(240);
     expect((await t.pixels(b.layer2 as never)).at(50, 30)[3]).toBeLessThan(15);
     expect(a.layer3).toBeNull();
+  });
+
+  it('never reads the card back: the thresholds are worked out on the card', async () => {
+    const t = await harness();
+    const img = t.fromFn(64, 64, (x) => [x * 3, 100, 100, 255]);
+    const depth = t.fromFn(64, 64, (x) => [x * 3, x * 3, x * 3, 255]);
+    const read = vi.spyOn(t.gpu, 'read');
+    for (const distribution of ['balanced', 'even']) await t.run('depth-slice', { layers: 3, distribution }, { image: img, depth });
+    expect(read).not.toHaveBeenCalled();
   });
 });

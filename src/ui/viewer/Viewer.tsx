@@ -114,15 +114,19 @@ export function Viewer() {
   const projH = useEd((s) => s.graph.project.height);
   const hasNodes = useEd((s) => s.graph.nodes.length > 0);
   const rendering = useSelector(watchStore, (s) => s.rendering);
-  const timings = usePlayer((s) => s.timings);
-  const slowest = useMemo(() => {
+  // only the slowest node's id (a string) is read, so a new set of numbers that names the same node does not re-render the viewer
+  const slowestId = usePlayer((s) => {
     let best = '';
     let ms = 0;
-    for (const [id, t] of timings) if (t > ms) { ms = t; best = id; }
+    for (const [id, t] of s.timings) if (t > ms) { ms = t; best = id; }
+    return best;
+  });
+  const slowest = useMemo(() => {
+    const best = slowestId;
     const n = ed.state.graph.nodes.find((x) => x.id === best);
     return n ? n.label || io.registry.get(n.type)?.title || n.type : '';
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [timings, rendering]);
+  }, [slowestId, rendering]);
   const viewedDef = viewedNode ? io.registry.get(viewedNode.type) : undefined;
 
   const iw = imageSize?.width ?? projW;

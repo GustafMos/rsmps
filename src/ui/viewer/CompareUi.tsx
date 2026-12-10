@@ -119,8 +119,13 @@ export function CompareOverlay({ stage, box }: { stage: RefObject<HTMLDivElement
   const mode = snap ? st.mode : 'off';
   const style = overlayStyle({ mode, wipePos: st.wipePos, wipeAngle: st.wipeAngle, onion: st.onion, gain: st.gain, flipped: st.flipped, aspect });
   const [frame, setFrame] = useState(0);
-  useEffect(() => app.io.player.subscribe((p) => setFrame(p.frame)), [app]);
   const playing = usePlayer((s) => s.playing);
+  // the frame only matters for the paused side-by-side refresh below; otherwise do not listen at all
+  useEffect(() => {
+    if (st.mode !== 'side' || playing || !snap) return;
+    setFrame(app.io.player.getState().frame);
+    return app.io.player.subscribe((p) => setFrame(p.frame));
+  }, [app, st.mode, playing, snap]);
   const graph = useEd((s) => s.graph);
 
   // the live stage: gain filter (difference) or hidden (side by side)

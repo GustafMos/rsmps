@@ -384,6 +384,7 @@ export const OUT_OF_SCOPE: Record<string, string> = {
   'platformer': 'a live game mover: follows live Controller input and keeps its state between frames (keepsState), like Walker',
   'lumpy-3d': 'its output is a 3D model (a mesh); Animate is a whole number of cycles per loop (loops x phase, snapped by wholeCycles), so the lumps close exactly',
   'body-pose': 'live person finder with no clock of its own beyond the picture it is given: its model tracks frame to frame, the footage decides (like Person Mask)',
+  'detect-faces': 'live face finder with no clock of its own beyond the picture it is given: like Body Pose it reads results back a frame late while playing (the clock only paces the readback), the footage decides',
   'face-capture': 'live face finder with no clock of its own beyond the picture it is given: its model tracks frame to frame, the footage decides (like Person Mask)',
   'track-camera': 'serves a stored analysis of the footage (a process) and reads the clock only to pick the frame of that track: the footage decides, nothing to loop',
   'sweep-360': 'live sensor input: paints the camera into a canvas that keeps its history from frame to frame (live phone sweep; with Loop on the first frame continues from the last, so it never resets by itself)',

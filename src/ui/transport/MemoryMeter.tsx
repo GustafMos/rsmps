@@ -82,10 +82,10 @@ function MemoryPopover({ x, y, onClose, anchor }: { x: number; y: number; onClos
       if (!ref.current?.contains(e.target as Node) && !anchor.current?.contains(e.target as Node)) onClose();
     };
     window.addEventListener('pointerdown', down, true);
-    const off = io.player.subscribe(() => tick((n) => n + 1));
+    const poll = window.setInterval(() => tick((n) => n + 1), 600);
     return () => {
       window.removeEventListener('pointerdown', down, true);
-      off();
+      window.clearInterval(poll);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

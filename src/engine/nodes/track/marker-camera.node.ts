@@ -15,6 +15,7 @@
  * at all), and preview and export read the same numbers.
  */
 import { defineNode } from '../../define';
+import { createLiveTracker } from '../../lib/live-detect';
 import { MARKER_COUNT } from '../../lib/marker-code';
 import { detectMarkers, greyFromRgba } from '../../lib/marker-detect';
 import { MARKER_CORNERS, awayCamera, cameraFromPose, homography, invert3, projectPoint, type Pt } from '../../lib/marker-pose';
@@ -149,6 +150,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let c = textureSampleLevel(art, smp, clamp(t, vec2f(0.0), vec2f(1.0)), 0.0);
   return c * clamp(e + 0.5, 0.0, 1.0) * u.opacity;
 }`;
+
+/** One marker search at a time per node: live frames never wait for it (lib/live-detect.ts). */
+const sightingTracker = createLiveTracker<{ s: Sighting | null }>();
 
 export default defineNode({
   id: 'marker-camera',
@@ -318,10 +322,22 @@ export default defineNode({
       img = await ctx.pull('image');
       if (!img) return {};
       [width, height] = [img.width, img.height];
-      const small = greyCopy(ctx.gpu, img, Number(p.analysis));
-      const data = await ctx.gpu.read(small, false);
-      sighting = sightingOf(greyFromRgba(data, small.width, small.height, true), small.width, small.height, id);
-      ctx.gpu.recycle(small);
+      // Live playback looks for the marker in the previous finished frame (one job at a time, the frame never waits for the card);
+      // exports and scrubbing look at this frame's own picture. The smoothing below carries the pose on to this frame.
+      const analysis = Number(p.analysis);
+      const found = await sightingTracker.run(ctx.path, {
+        timeMs: ctx.time.seconds * 1000,
+        exact: ctx.quality === 'final',
+        signature: `${analysis}|${id}|${ctx.inputSignature('image')}`,
+        job: async () => {
+          const small = greyCopy(ctx.gpu, img!, analysis);
+          const readback = ctx.gpu.read(small, false);
+          const data = await readback;
+          const out = { s: sightingOf(greyFromRgba(data, small.width, small.height, true), small.width, small.height, id) };
+          return out;
+        },
+      });
+      sighting = found.s;
       // the memory is trusted only when this frame follows the remembered one (see the note at the top)
       const key = `${ctx.nodeId}|${ctx.quality}`;
       const prev = LIVE.get(key) ?? null;

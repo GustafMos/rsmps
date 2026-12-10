@@ -57,40 +57,76 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   });
 }
 
-/** Depth thresholds from a 64px thumbnail of the depth map (integer histogram). Returns N-1 thresholds in 0..1 plus slice fractions. */
-async function thresholds(gpu: NodeGpu, depth: MaskValue, n: number, balanced: boolean): Promise<{ thr: number[]; fraction: number[] }> {
+/**
+ * Depth thresholds from a 64px thumbnail of the depth map (integer histogram), worked out on the card: nothing is read back.
+ * Returns a 8x1 float texture: texel k (0..n-2) = threshold between slice k and k+1 (0..1); texel 4+k (0..n-1) = the share of the picture in slice k.
+ */
+function thresholds(gpu: NodeGpu, depth: MaskValue, n: number, balanced: boolean): ImageValue {
   const thumb = shrinkTo(gpu, depth, 64);
-  const px = await gpu.read(thumb, false);
-  const hist = new Int32Array(256);
-  const total = thumb.width * thumb.height;
-  for (let i = 0; i < total; i++) hist[px[i * 4]]++;
-  const cum = new Int32Array(256);
-  let run = 0;
-  for (let i = 0; i < 256; i++) cum[i] = run += hist[i];
-  const quantile = (q: number) => {
-    const target = Math.round(q * total);
-    for (let i = 0; i < 256; i++) if (cum[i] >= target) return i;
-    return 255;
-  };
-  const thr: number[] = [];
-  if (balanced) {
-    for (let k = 1; k < n; k++) thr.push((quantile(k / n) + 0.5) / 256);
+  const out = gpu.pass({
+    label: 'depth-thresholds',
+    size: { width: 8, height: 1, unit: 1 },
+    format: 'rgba16float',
+    textures: { t: thumb },
+    uniforms: { n, balanced },
+    wgsl: /* wgsl */ `
+fn q8(x: i32, y: i32) -> i32 { return i32(round(clamp(textureLoad(t, vec2i(x, y), 0).r, 0.0, 1.0) * 255.0)); }
+// Bins up to and including i, as the cumulative histogram counts them.
+fn upTo(i: i32, w: i32, h: i32) -> i32 {
+  var c = 0;
+  for (var y = 0; y < h; y++) { for (var x = 0; x < w; x++) { if (q8(x, y) <= i) { c++; } } }
+  return c;
+}
+fn quantile(q: f32, w: i32, h: i32, total: i32) -> i32 {
+  let goal = i32(round(q * f32(total)));
+  var lo = 0;
+  var hi = 255;
+  // Smallest bin whose cumulative count reaches the target (255 when none does).
+  for (var s = 0; s < 8; s++) {
+    let mid = (lo + hi) / 2;
+    if (upTo(mid, w, h) >= goal) { hi = mid; } else { lo = mid + 1; }
+  }
+  return lo;
+}
+fn threshold(k: i32, w: i32, h: i32, total: i32) -> f32 {
+  // k = 1..n-1
+  let n = i32(u.n);
+  var v: f32;
+  if (u.balanced > 0.5) {
+    v = (f32(quantile(f32(k) / f32(n), w, h, total)) + 0.5) / 256.0;
   } else {
-    const lo = quantile(0.02);
-    const hi = quantile(0.98);
-    for (let k = 1; k < n; k++) thr.push((lo + ((hi - lo) * k) / n + 0.5) / 256);
+    let lo = f32(quantile(0.02, w, h, total));
+    let hi = f32(quantile(0.98, w, h, total));
+    v = (lo + (hi - lo) * f32(k) / f32(n) + 0.5) / 256.0;
   }
-  // Keep thresholds strictly increasing (flat depth maps).
-  for (let k = 1; k < thr.length; k++) if (thr[k] < thr[k - 1] + 0.004) thr[k] = thr[k - 1] + 0.004;
-  const fraction: number[] = [];
-  for (let k = 0; k < n; k++) {
-    const lo = k === 0 ? 0 : Math.floor(thr[k - 1] * 256);
-    const hi = k === n - 1 ? 256 : Math.floor(thr[k] * 256);
-    let c = 0;
-    for (let i = lo; i < hi; i++) c += hist[i];
-    fraction.push(c / total);
+  return v;
+}
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let dims = textureDimensions(t);
+  let w = i32(dims.x);
+  let h = i32(dims.y);
+  let total = w * h;
+  let n = i32(u.n);
+  let i = i32(floor(px.x));
+  // Thresholds, kept strictly increasing like the CPU version did (flat depth maps).
+  var th = array<f32, 4>(0.0, 0.0, 0.0, 0.0);
+  for (var k = 1; k < n; k++) {
+    th[k - 1] = threshold(k, w, h, total);
+    if (k > 1) { th[k - 1] = max(th[k - 1], th[k - 2] + 0.004); }
   }
-  return { thr, fraction };
+  if (i < 4) { return vec4f(th[i], 0.0, 0.0, 1.0); }
+  let k = i - 4;
+  if (k >= n) { return vec4f(0.0, 0.0, 0.0, 1.0); }
+  var lo = 0;
+  var hi = 256;
+  if (k > 0) { lo = i32(floor(th[k - 1] * 256.0)); }
+  if (k < n - 1) { hi = i32(floor(th[k] * 256.0)); }
+  var c = 0;
+  for (var y = 0; y < h; y++) { for (var x = 0; x < w; x++) { let v = q8(x, y); if (v >= lo && v < hi) { c++; } } }
+  return vec4f(f32(c) / f32(total), 0.0, 0.0, 1.0);
+}`,
+  });
+  return out;
 }
 
 export default defineNode({
@@ -180,20 +216,19 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       colorSigma: 0.12,
     });
 
-    // --- thresholds (small readback) ----------------------------------------------------------------------------------
-    const { thr, fraction } = await thresholds(gpu, depth, n, p.distribution === 'balanced');
-    const bound = (k: number) => (k <= 0 ? -1 : k >= n ? 2 : thr[k - 1]);
+    // --- thresholds (worked out on the card, no readback) -------------------------------------------------------------
+    const th = thresholds(gpu, depth, n, p.distribution === 'balanced');
     const s = Math.max(p.softness, 0.002);
-    const step = (b: number): MaskValue =>
+    const step = (k: number): MaskValue =>
       gpu.passMask({
         label: 'depth-step',
         size: img,
-        textures: { d: depth },
-        uniforms: { b, s },
-        wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return vec4f(vec3f(smoothstep(u.b - u.s, u.b + u.s, textureSampleLevel(d, smp, uv, 0.0).r)), 1.0); }',
+        textures: { d: depth, th },
+        uniforms: { s },
+        wgsl: `fn fx(uv: vec2f, px: vec2f) -> vec4f { let b = textureLoad(th, vec2i(${k - 1}, 0), 0).r; return vec4f(vec3f(smoothstep(b - u.s, b + u.s, textureSampleLevel(d, smp, uv, 0.0).r)), 1.0); }`,
       });
     const aboveBound: MaskValue[] = []; // aboveBound[k] = nearer than boundary k (k = 1..n-1)
-    for (let k = 1; k < n; k++) aboveBound[k] = step(bound(k));
+    for (let k = 1; k < n; k++) aboveBound[k] = step(k);
 
     const out: Record<string, ImageValue | MaskValue | null> = { depth, layer1: null, layer2: null, layer3: null, layer4: null };
     for (let k = 1; k <= n; k++) {
@@ -206,16 +241,14 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       }
       const hole = p.grow > 0.01 ? growMask(gpu, aboveBound[k], p.grow) : aboveBound[k];
       // Trusted pixels: inside slice k (if it has any area), outside the grown nearer region.
-      const useSlice = fraction[k - 1] > 0.005;
       const valid = gpu.passMask({
         label: 'depth-valid',
         size: img,
-        textures: { hole, lower: k === 1 ? null : aboveBound[k - 1] },
-        uniforms: { slice: useSlice },
+        textures: { hole, th, lower: k === 1 ? null : aboveBound[k - 1] },
         wgsl: /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   var v = 1.0 - textureSampleLevel(hole, smp, uv, 0.0).r;
-  ${k === 1 ? '' : 'if (u.slice > 0.5) { v *= textureSampleLevel(lower, smp, uv, 0.0).r; }'}
+  ${k === 1 ? '' : `if (textureLoad(th, vec2i(${k + 3}, 0), 0).r > 0.005) { v *= textureSampleLevel(lower, smp, uv, 0.0).r; }`}
   return vec4f(vec3f(v), 1.0);
 }`,
       });
