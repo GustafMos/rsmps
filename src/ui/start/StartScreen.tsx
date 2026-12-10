@@ -11,7 +11,6 @@ import { useApp, useEd } from '../store/context';
 import { dismissStart, featureStore, openFeature } from '../store/features';
 import { importSharedFile } from '../share/ShareDialogs';
 import { safetyStore } from '../safety';
-import type { IconName } from '../components/Icon';
 import { templateThumb } from './thumbs';
 import { readStartScreenPref, saveStartScreenPref } from './startOpen';
 import { NumberField } from '../components/NumberField';
@@ -48,8 +47,6 @@ export async function startBare(app: ReturnType<typeof useApp>): Promise<void> {
   if (blank && before && ed.state.activeProject !== before) await ed.closeTab(before).catch(() => undefined);
 }
 
-/** The icon a template's group shows on its tile while there is no picture (yet). */
-const GROUP_ICON: Record<string, IconName> = { Film: 'video', 'Pixel art': 'grid', 'Video art': 'video', '3D': 'cube', 'Paper & scan': 'image', 'Audio-reactive': 'audio', Color: 'palette', Captions: 'file', Games: 'keyboard' };
 
 function Tile({ t, onOpen }: { t: Template; onOpen: () => void }) {
   const app = useApp();
@@ -70,8 +67,8 @@ function Tile({ t, onOpen }: { t: Template; onOpen: () => void }) {
   }, [app, t, noRender]);
   const state = src ? 'ready' : src === undefined && !t.needs ? 'wait' : 'none';
   return (
-    <button className="rs-tile" onClick={onOpen} title={t.description}>
-      <div className={`rs-tile__img is-${state}`}>{src ? <img src={src} alt="" /> : <Icon name={GROUP_ICON[t.group] ?? 'image'} size={28} />}</div>
+    <button className={`rs-tile${state === 'none' ? ' rs-tile--compact' : ''}`} onClick={onOpen} title={t.description}>
+      {state !== 'none' && <div className={`rs-tile__img is-${state}`}>{src ? <img src={src} alt="" /> : null}</div>}
       <div className="rs-tile__title">{t.title}</div>
       <div className="rs-tile__desc">{t.description}</div>
       {t.needs && <div className="rs-tile__needs">{NEEDS_TEXT[t.needs]}</div>}
@@ -232,8 +229,8 @@ function RecentPanel({ list }: { list: RecentItem[] }) {
   return (
     <div className="rs-start__grid">
       {list.map(({ p, closed }) => (
-        <button key={p.id} className="rs-tile" onClick={() => void (closed ? ed.reopenProject(p.id) : ed.switchTo(p.id))}>
-          <div className={`rs-tile__img is-${p.thumbnail ? 'ready' : 'none'}`}>{p.thumbnail ? <img src={p.thumbnail} alt="" /> : <Icon name={p.kind === 'game' ? 'keyboard' : p.kind === 'scan' ? 'image' : 'file'} size={28} />}</div>
+        <button key={p.id} className={`rs-tile${p.thumbnail ? '' : ' rs-tile--compact'}`} onClick={() => void (closed ? ed.reopenProject(p.id) : ed.switchTo(p.id))}>
+          {p.thumbnail && <div className="rs-tile__img is-ready"><img src={p.thumbnail} alt="" /></div>}
           <div className="rs-tile__title">{p.name || 'Untitled'}</div>
           <div className="rs-tile__desc">{agoText(p.updatedAt)}</div>
         </button>
@@ -379,11 +376,12 @@ export function StartScreen() {
   );
   const notes = (
     <>
-      <p className="rs-start__beta" role="note">
-        <span className="rs-start__betatag">{BETA.badge}</span> {BETA.short} {BETA.ask}{' '}
+      <p className="rs-start__beta" role="note" title={`${BETA.short} ${BETA.ask}`}>
+        <span className="rs-start__betatag">{BETA.badge}</span> Early version, so things can break.{' '}
         <a href={bugReportUrl()} target="_blank" rel="noopener noreferrer">Report a bug</a>
+        <span aria-hidden="true"> · </span>
+        <a href={DISCORD_URL} target="_blank" rel="noopener noreferrer">Discord</a>
       </p>
-      <p className="rs-start__community">Want to help shape RSMPS? <a href={DISCORD_URL} target="_blank" rel="noopener noreferrer">Join the Discord</a></p>
     </>
   );
   const pref = <label className="rs-start__pref"><input type="checkbox" checked={show} onChange={(e) => setPref(e.target.checked)} /> Show this on start</label>;

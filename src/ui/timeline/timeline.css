@@ -113,3 +113,45 @@
 .rs-tl--sheet .rs-tl__clip.is-sel .rs-tl__edge::after { background: var(--select); width: 6px; }
 .rs-tl--sheet .rs-tl__fade { top: 0; }
 .rs-tl--sheet .rs-tl__pop .rs-btn--icon { width: 40px; height: 40px; }
+
+/* Phone sheet, sound timeline: track header is one tappable button, taller tracks, roll inside the sheet */
+.rs-tl--sheet .rs-tl__head--sheet { overflow-x: auto; }
+.rs-tl__head--sheet { gap: 2px; padding: var(--s-1) 4px; }
+.rs-tl__head--sheet .rs-tl__tbtn { padding: 0 var(--s-2); min-width: 40px; height: var(--touch, 44px); flex: none; }
+.rs-tl__head--sheet .rs-tl__tbtn.rs-btn--icon { padding: 0; width: 40px; }
+.rs-tl__head--sheet .rs-rec { flex: none; }
+.rs-tl__head--sheet .rs-rec__btn { height: var(--touch, 44px); padding: 0 var(--s-2); }
+.rs-tl--sheet .rs-tl__foot { display: none; }
+.rs-tl--sheet .rs-tl__thead--btn { width: 100%; align-items: flex-start; gap: 2px; padding: 4px 6px; background: transparent; border: 0; border-bottom: 1px solid var(--line); color: var(--text); text-align: left; cursor: pointer; font: inherit; }
+.rs-tl--sheet .rs-tl__thead--btn:active { background: var(--bg-3); }
+.rs-tl__tname { font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.rs-tl__tchips { display: flex; gap: 4px; font-size: var(--fs-xs); color: var(--text-faint); line-height: 1.2; }
+.rs-tl__tchips b { font-weight: 600; color: var(--text); background: var(--bg-4, var(--bg-3)); padding: 0 4px; border-radius: var(--r); }
+.rs-tl__tchips b.is-rec { background: var(--danger); color: #fff; }
+.rs-tl__tinput { height: 44px; padding: 0 var(--s-2); background: var(--bg-0); border: 1px solid var(--line-strong); color: var(--text); font-size: 16px; }
+.rs-tl--sheet .rs-tl__pop .rs-btn { min-height: 44px; }
+.rs-tl--sheet .rs-tl__pop { max-height: 100%; overflow-y: auto; }
+.rs-tl--sheet .rs-tl__ruler .rs-tl__tick { top: 12px; height: 24px; font-size: var(--fs-sm); }
+.rs-tl--sheet .rs-tl__clip.is-midi .rs-tl__cname { top: 3px; }
+
+/* Piano roll inside the phone sheet: fills the timeline, 32 px rows, 40 px hit areas for note ends and velocity bars */
+.rs-pr--sheet { position: absolute; inset: 0; z-index: 35; border: 0; box-shadow: none; background: var(--bg-2); }
+.rs-pr__bar--sheet { flex-wrap: nowrap; gap: 2px; padding: var(--s-1) 4px; }
+.rs-pr__bar--sheet .rs-tl__tbtn { height: var(--touch, 44px); min-width: 40px; padding: 0 var(--s-2); flex: none; }
+.rs-pr__bar--sheet .rs-tl__tbtn.rs-btn--icon { padding: 0; width: 44px; }
+.rs-pr--sheet .rs-pr__scroll { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.rs-pr--sheet .rs-pr__grid { touch-action: pan-x pan-y; }
+.rs-pr--sheet .rs-pr__key { font-size: var(--fs-sm); line-height: 31px; padding-left: 6px; }
+.rs-pr--sheet .rs-pr__row { border-bottom-color: #ffffff1a; }
+.rs-pr--sheet .rs-pr__note { background: transparent; border: 0; touch-action: none; cursor: grab; }
+.rs-pr--sheet .rs-pr__nbody { position: absolute; left: 0; top: 1px; bottom: 1px; max-width: 100%; box-sizing: border-box; background: var(--sock-midi); border: 1px solid #000; border-radius: var(--r); color: #fff; font-size: var(--fs-xs); line-height: 28px; padding-left: 4px; overflow: hidden; white-space: nowrap; pointer-events: none; }
+.rs-pr--sheet .rs-pr__note.is-sel { outline: none; }
+.rs-pr--sheet .rs-pr__note.is-sel .rs-pr__nbody { outline: 2px solid var(--select); }
+.rs-pr--sheet .rs-pr__grip { width: min(40px, 50%); background: transparent; touch-action: none; }
+.rs-pr--sheet .rs-pr__grip::after { content: ''; position: absolute; right: 3px; top: 8px; bottom: 8px; width: 5px; border-radius: 3px; background: #ffffffb0; box-shadow: 0 0 0 1px #0008; }
+.rs-pr--sheet .rs-pr__velbar { width: 40px; margin-left: 0; background: transparent; border: 0; touch-action: none; }
+.rs-pr--sheet .rs-pr__velbar::after { content: ''; position: absolute; left: 17px; bottom: 0; width: 6px; height: var(--v); background: var(--sock-midi); border-top: 2px solid #fff; box-sizing: border-box; }
+.rs-pr--sheet .rs-pr__velbar.is-sel { background: transparent; }
+.rs-pr--sheet .rs-pr__velbar.is-sel::after { background: var(--select); }
+.rs-pr--sheet .rs-pr__foot { display: none; }
+.rs-pr--sheet .rs-tl__foot { display: none; }

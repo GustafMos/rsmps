@@ -149,16 +149,17 @@ export function TopBar() {
         onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur(); }}
       />
       <div className="rs-top__spacer" />
-      <button className={`rs-btn rs-btn--icon rs-btn--ghost${mediaOpen ? ' is-on' : ''}`} onClick={toggleMedia} title="Show or hide the Media panel (hidden, it folds to a slim strip)" aria-label="Toggle media panel"><Icon name="folder" /></button>
-      <button className={`rs-btn rs-btn--icon rs-btn--ghost${rightOpen ? ' is-on' : ''}`} onClick={toggleInspector} title="Show or hide the Inspector" aria-label="Toggle inspector"><Icon name="menu" /></button>
+      <button className={`rs-btn rs-btn--icon rs-btn--ghost${mediaOpen ? ' is-on' : ''}`} onClick={toggleMedia} title="Show or hide your media: the clips, pictures and sounds in this project" aria-label="Show or hide media"><Icon name="folder" /></button>
+      <button className={`rs-btn rs-btn--icon rs-btn--ghost${rightOpen ? ' is-on' : ''}`} onClick={toggleInspector} title="Show or hide the settings of the selected node (Inspector)" aria-label="Show or hide node settings"><Icon name="menu" /></button>
       <PanelsMenu />
       <div className="rs-top__sep" />
-      <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={open} title="Open file in a new tab (Ctrl+O)" aria-label="Open"><Icon name="open" /></button>
-      <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={save} title="Save (Ctrl+S)" aria-label="Save"><Icon name="save" /></button>
-      <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={() => { ed.studioTarget = null; ed.openDialog('palette'); }} title="Palette Studio: build palettes from color harmonies or images" aria-label="Palettes"><Icon name="palette" /></button>
-      <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={() => ed.openDialog('plugins')} title="Plugins" aria-label="Plugins"><Icon name="puzzle" /></button>
-      <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={() => ed.openDialog('settings')} title="Settings (Ctrl+,)" aria-label="Settings"><Icon name="gear" /></button>
-      <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={() => ed.openDialog('shortcuts')} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"><Icon name="help" /></button>
+      <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={open} title="Open a project file in a new tab (Ctrl+O)" aria-label="Open a project file"><Icon name="open" /></button>
+      <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={save} title="Save this project to a file (Ctrl+S)" aria-label="Save project"><Icon name="save" /></button>
+      <div className="rs-top__sep" />
+      <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={() => { ed.studioTarget = null; ed.openDialog('palette'); }} title="Palette Studio: make colour palettes from harmonies or a picture" aria-label="Palette Studio"><Icon name="palette" /></button>
+      <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={() => ed.openDialog('plugins')} title="Plugins: add extra nodes and tools" aria-label="Plugins"><Icon name="puzzle" /></button>
+      <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={() => ed.openDialog('settings')} title="App settings (Ctrl+,)" aria-label="App settings"><Icon name="gear" /></button>
+      <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={() => ed.openDialog('shortcuts')} title="Help: keyboard shortcuts (?)" aria-label="Help and keyboard shortcuts"><Icon name="help" /></button>
       <div className="rs-top__sep" />
       {!hideSupportLinks() && <a className="rs-btn rs-top__link rs-top__support" href="https://ko-fi.com/ripscorpy" target="_blank" rel="noopener noreferrer" title="Buy me a coffee: it feeds two cats" aria-label="Support"><Icon name="coffee" /><span className="rs-top__label">Support</span></a>}
       <a className="rs-btn rs-top__link rs-top__bug" href={bugUrl} target="_blank" rel="noopener noreferrer" title="Report a bug on GitHub (only app version, browser and GPU are pre-filled)" aria-label="Report a bug"><Icon name="bug" /><span className="rs-top__label">Report a bug</span></a>
