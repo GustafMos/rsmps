@@ -1,0 +1,43 @@
+/**
+ * The wiring rulebook: every pair of wire kinds that may be joined, and what happens to the value on the way (0.9 workstream 3).
+ * ONE table, read by the kernel (canConnect, the evaluator), the graph UI (the chip in the middle of a converting wire, drag outlines),
+ * the handbook and the MCP server. docs/ENGINE.md "Wiring rulebook" prints the same table in words.
+ *
+ * KERNEL file. Pure data + pure helpers: no GPU here. The code that actually converts values lives in `convert-run.ts`.
+ */
+import type { SocketType } from './types';
+
+/** One way of turning a `from` value into a `to` value. */
+export interface ConversionWay {
+  /** Stable id, saved on the wire (`Edge.convert`) when it is not the default. Never rename once shipped. */
+  id: string;
+  /** Short words for the chip on the wire, e.g. "color → layer". Plain words, no jargon. */
+  chip: string;
+  /** One sentence for the chip menu and the handbook: what this way does. */
+  describe: string;
+  /** A node type that does the same job with settings to tune; the chip menu offers "Insert <its title>" (one undo step). */
+  insertNode?: string;
+}
+
+/** A pair of wire kinds that may be joined. `ways[0]` is the default; the rest are picked from the chip. */
+export interface Conversion {
+  from: SocketType;
+  to: SocketType;
+  ways: ConversionWay[];
+}
+
+/** The table. Same-kind wires are not listed (they never convert). Filled in by the rulebook work; keep it sorted by `from`. */
+export const CONVERSIONS: Conversion[] = [];
+
+/** The conversion for a pair, or null when the kinds are the same or cannot be joined. */
+export function conversionFor(from: SocketType, to: SocketType): Conversion | null {
+  if (from === to) return null;
+  return CONVERSIONS.find((c) => c.from === from && c.to === to) ?? null;
+}
+
+/** The way a wire uses: its saved `convert` id if the pair offers it, else the default. Null when nothing converts. */
+export function conversionWay(from: SocketType, to: SocketType, convert?: string): ConversionWay | null {
+  const c = conversionFor(from, to);
+  if (!c) return null;
+  return (convert && c.ways.find((w) => w.id === convert)) || c.ways[0];
+}

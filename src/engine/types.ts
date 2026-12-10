@@ -1827,6 +1827,11 @@ export interface Edge {
   id: string;
   from: { node: string; port: string };
   to: { node: string; port: string };
+  /**
+   * Optional: which conversion this wire uses when its two ends are different kinds (an id from CONVERSIONS in conversions.ts).
+   * Absent = the table's default for that pair. Set by tapping the wire's chip. Ignored when the ends are the same kind.
+   */
+  convert?: string;
 }
 
 export interface FrameBox {
