@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { attractPoints } from '../../lib/points-ops';
+import { attractOnGpu, pointsForGpuOp } from '../../lib/points-gpu-ops';
 import type { PathValue, PointsValue } from '../../types';
 import { pointsOnCpu } from '../../lib/points-gpu';
 
@@ -39,6 +40,8 @@ export default defineNode({
   async render(ctx) {
     const raw = ctx.in.points as PointsValue | null;
     if (!raw) return {};
+    const on = pointsForGpuOp(ctx.gpu, raw);
+    if (on) return { points: attractOnGpu(ctx.gpu, on, [ctx.params.positionX, ctx.params.positionY, ctx.params.positionZ], ctx.params.strength, ctx.params.radius, ctx.in.path as PathValue | null) };
     const pv = await pointsOnCpu(ctx.gpu, raw);
     const p = ctx.params;
     return { points: attractPoints(pv, [p.positionX, p.positionY, p.positionZ], p.strength, p.radius, ctx.in.path as PathValue | null) };

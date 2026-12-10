@@ -184,7 +184,7 @@ export function pointsOnCpu(gpu: NodeGpu, v: PointsValue): Promise<PointsValue> 
 const BOUNDS_WGSL = /* wgsl */ `
 @group(0) @binding(0) var pos: texture_2d<f32>;
 @group(0) @binding(1) var<storage, read_write> out: array<f32, 8>;
-struct U { count: u32, width: u32 }
+struct U { count: u32, width: u32, all: u32 }
 @group(0) @binding(2) var<uniform> u: U;
 var<workgroup> mn: array<vec3f, 256>;
 var<workgroup> mx: array<vec3f, 256>;
@@ -194,7 +194,7 @@ var<workgroup> sz: array<f32, 256>;
   for (var i = li; i < u.count; i += 256u) {
     let t = textureLoad(pos, vec2u(i % u.width, i / u.width), 0);
     let p = t.xyz;
-    if (t.w > 0.0 && all(abs(p) < vec3f(1e30))) { lo = min(lo, p); hi = max(hi, p); if (t.w < 1e30) { big = max(big, t.w); } }
+    if ((t.w > 0.0 || u.all == 1u) && all(abs(p) < vec3f(1e30))) { lo = min(lo, p); hi = max(hi, p); if (t.w < 1e30) { big = max(big, t.w); } }
   }
   mn[li] = lo; mx[li] = hi; sz[li] = big;
   workgroupBarrier();
@@ -210,16 +210,18 @@ var<workgroup> sz: array<f32, 256>;
 
 const boundsPipes = new WeakMap<GPUDevice, { layout: GPUBindGroupLayout; pipeline: GPUComputePipeline }>();
 const boundsCache = new WeakMap<PointsValue, Promise<GpuPointsBounds>>();
+const boundsCacheAll = new WeakMap<PointsValue, Promise<GpuPointsBounds>>();
 
-/** The box around GPU points, found on the card and read back as 24 bytes (not the points). */
+/** The box around GPU points, found on the card and read back as 24 bytes (not the points). Points of size 0 are skipped (they are not drawn) unless `includeAll`. */
 /** The box and the biggest dot size of points on the card. */
 export type GpuPointsBounds = PointsBounds & { maxSize: number };
 
-export function gpuPointsBounds(gpu: NodeGpu, v: PointsValue): Promise<GpuPointsBounds> {
+export function gpuPointsBounds(gpu: NodeGpu, v: PointsValue, includeAll = false): Promise<GpuPointsBounds> {
   const zero: GpuPointsBounds = { min: [0, 0, 0], max: [0, 0, 0], center: [0, 0, 0], radius: 0, maxSize: 0 };
   const g = v.gpu;
   if (!g || v.count === 0) return Promise.resolve(zero);
-  let hit = boundsCache.get(v);
+  const cache = includeAll ? boundsCacheAll : boundsCache;
+  let hit = cache.get(v);
   if (!hit) {
     hit = (async () => {
       const device = gpu.device;
@@ -241,7 +243,7 @@ export function gpuPointsBounds(gpu: NodeGpu, v: PointsValue): Promise<GpuPoints
       const ubo = gpu.scratch(16, GPUBufferUsage.UNIFORM, 'points bounds frame');
       const read = gpu.scratch(32, GPUBufferUsage.MAP_READ, 'points bounds read');
       try {
-        device.queue.writeBuffer(ubo, 0, new Uint32Array([v.count, g.width, 0, 0]));
+        device.queue.writeBuffer(ubo, 0, new Uint32Array([v.count, g.width, includeAll ? 1 : 0, 0]));
         const bg = device.createBindGroup({ layout, entries: [{ binding: 0, resource: gpu.view(g.pos) }, { binding: 1, resource: { buffer: out, size: 32 } }, { binding: 2, resource: { buffer: ubo, size: 16 } }] });
         const enc = device.createCommandEncoder({ label: 'points bounds' });
         const pass = enc.beginComputePass();
@@ -270,8 +272,8 @@ export function gpuPointsBounds(gpu: NodeGpu, v: PointsValue): Promise<GpuPoints
         gpu.releaseScratch(read);
       }
     })();
-    boundsCache.set(v, hit);
-    hit.catch(() => boundsCache.delete(v));
+    cache.set(v, hit);
+    hit.catch(() => cache.delete(v));
   }
   return hit;
 }

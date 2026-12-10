@@ -28,6 +28,9 @@ export interface PlayerSlice {
 
 const FILL_OFF: FillCacheInfo = { on: false, state: 'off', cached: 0, total: 1, why: '' };
 
+/** Longest wait between two publishes of the per-node speed numbers while playing. */
+const TIMINGS_EVERY_MS = 250;
+
 const EMPTY: ReadonlyMap<string, never> = new Map<string, never>();
 
 function sameFill(a: FillCacheInfo, b: FillCacheInfo): boolean {
@@ -57,14 +60,38 @@ export function createPlayerStore(io: Io): Store<PlayerSlice> {
     fillCache: FILL_OFF,
     audio: { needed: false, running: false, interrupted: false, micNodes: 0, micState: 'off' },
   });
+  // Speed numbers change every frame while playing; publish them to the UI at most 4 times a second.
+  // The newest set waits in `pending` and is flushed by a timer, or at once when playback stops.
+  let pending: ReadonlyMap<string, number> | null = null;
+  let lastFlush = 0;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const flush = () => {
+    if (timer !== null) { clearTimeout(timer); timer = null; }
+    if (!pending) return;
+    const cur = store.get();
+    const t = pending;
+    pending = null;
+    lastFlush = Date.now();
+    if (!sameMap(cur.timings, t)) store.set({ ...cur, timings: t });
+  };
   const apply = (s: PlayerState) => {
     const cur = store.get();
-    const timings = new Map<string, number>();
-    for (const [k, v] of s.timings) timings.set(k, Math.round(v * 10) / 10);
+    const fresh = new Map<string, number>();
+    for (const [k, v] of s.timings) fresh.set(k, Math.round(v * 10) / 10);
+    let timings: ReadonlyMap<string, number> = sameMap(cur.timings, fresh) ? cur.timings : fresh;
+    if (s.playing && cur.playing && timings !== cur.timings && Date.now() - lastFlush < TIMINGS_EVERY_MS) {
+      pending = fresh;
+      if (timer === null) timer = setTimeout(flush, TIMINGS_EVERY_MS - (Date.now() - lastFlush));
+      timings = cur.timings;
+    } else {
+      pending = null;
+      if (timer !== null) { clearTimeout(timer); timer = null; }
+      if (timings !== cur.timings) lastFlush = Date.now();
+    }
     const next: PlayerSlice = {
       playing: s.playing,
       errors: sameMap(cur.errors, s.errors) ? cur.errors : new Map(s.errors),
-      timings: sameMap(cur.timings, timings) ? cur.timings : timings,
+      timings,
       fps: Math.round(s.measuredFps),
       proxyPct: Math.round(s.proxy * 100),
       lastProxyPct: s.proxy < 0.995 && s.pixelSize <= 1 ? Math.round(s.proxy * 1000) / 10 : cur.lastProxyPct,

@@ -2,6 +2,16 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.90.0-beta.3] - 2026-12-10
+
+Speed: the first round of fixes from the performance audit, and point nodes on the graphics card.
+
+### Changed
+- **Big point clouds are quicker to pass along.** A wire carrying 1 million points used to cost 35-50 ms of bookkeeping every frame; now it is under 1 ms. Settings and wiring checks are remembered instead of redone every frame.
+- **Jitter, Noise Move, Attract and Set Value run on the graphics card** when the points are already there or there are 50,000 or more of them. On 1 million points Jitter went from about half a second to an eighth, Noise Move from a second to about a tenth.
+- **Less waiting on the graphics card while playing.** Person Mask, AI Mask, Detect Faces, Marker Camera, Depth Slice and Motion Blur no longer stop the whole frame to read results back. While playing, their tracking can lag one frame behind the picture; paused, scrubbed and exported frames are exact. Motion Blur keeps its "is anything moving?" choice for 12 frames in preview.
+- **Calmer screen updates.** Node timings, the memory meter and the level meters on nodes refresh a few times a second in one shared loop instead of every frame per node.
+
 ## [0.90.0-beta.2] - 2026-12-10
 
 Points simulation: millions of moving points on the graphics card.

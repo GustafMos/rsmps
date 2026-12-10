@@ -3,31 +3,49 @@ import { FLOW_DEFAULTS, flowBetween, pullFrameAbs } from '../../lib/optical-flow
 import { blendImages, mod } from '../../lib/util-time';
 import type { ImageValue, NodeGpu } from '../../types';
 
-/** Largest difference (0..1) between two pictures, looked for on a 16x16 grid of 4x4 taps. Cheap: one tiny pass and a 1 KB read. */
-async function biggestDifference(gpu: NodeGpu, a: ImageValue, b: ImageValue): Promise<number> {
+/**
+ * Largest difference (0..1) of `a` against `b` and against `c`, looked for on a 16x16 grid of 4x4 taps. Cheap: one tiny pass and ONE 1 KB read
+ * for both (red = a vs b, green = a vs c). A missing picture counts as identical to `a`.
+ */
+async function biggestDifferences(gpu: NodeGpu, a: ImageValue, b: ImageValue | null, c: ImageValue | null): Promise<[number, number]> {
   const diff = gpu.pass({
     label: 'motion-blur-probe',
     size: { width: 16, height: 16, unit: 1 },
-    textures: { a, b },
+    textures: { a, b: b ?? a, c: c ?? a },
     wgsl: /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   var m = 0.0;
+  var n = 0.0;
   for (var j = 0; j < 4; j++) {
     for (var i = 0; i < 4; i++) {
       let q = (floor(px) + (vec2f(f32(i), f32(j)) + 0.5) / 4.0) / 16.0;
-      let d = abs(textureSampleLevel(a, smpNearest, q, 0.0) - textureSampleLevel(b, smpNearest, q, 0.0));
+      let va = textureSampleLevel(a, smpNearest, q, 0.0);
+      let d = abs(va - textureSampleLevel(b, smpNearest, q, 0.0));
+      let e = abs(va - textureSampleLevel(c, smpNearest, q, 0.0));
       m = max(m, max(max(d.r, d.g), max(d.b, d.a)));
+      n = max(n, max(max(e.r, e.g), max(e.b, e.a)));
     }
   }
-  return vec4f(m, 0.0, 0.0, 1.0);
+  return vec4f(m, n, 0.0, 1.0);
 }`,
   });
   const bytes = await gpu.read(diff, false);
   gpu.recycle(diff);
-  let worst = 0;
-  for (let i = 0; i < bytes.length; i += 4) worst = Math.max(worst, bytes[i]);
-  return worst / 255;
+  let w1 = 0;
+  let w2 = 0;
+  for (let i = 0; i < bytes.length; i += 4) {
+    w1 = Math.max(w1, bytes[i]);
+    w2 = Math.max(w2, bytes[i + 1]);
+  }
+  return [w1 / 255, w2 / 255];
 }
+
+/**
+ * What "Automatic" decided, per node and picture. In preview the decision is kept for the next few frames instead of probing (and waiting for
+ * the card) on every frame: footage stays footage and project animation stays animation from one frame to the next. Export ('final') always probes.
+ */
+const decided = new Map<string, { method: 'exact' | 'vectors'; frame: number }>();
+const REPROBE_FRAMES = 12;
 
 /**
  * True motion blur, like a camera shutter: only what moves is blurred, along its own path.
@@ -120,10 +138,19 @@ export default defineNode({
       // own frames (the video element floors the time to the clip's frame rate, which is not the project's), so at most ONE side can
       // land on a neighbouring video frame, unless the clip runs at more than ~3x the project rate. Only a difference on both sides
       // means "sampled between frames". Whole-frame quantised input (driven by time.frame) matches on both sides.
-      const d = 0.15 / fps;
-      const [ahead, behind] = [await pullAt(now + d), await pullAt(now - d)];
-      const moved = async (q: ImageValue | null) => !!q && q !== src && (await biggestDifference(gpu, src, q)) > 0.004;
-      method = (await moved(ahead)) && (await moved(behind)) ? 'exact' : 'vectors';
+      const key = `${ctx.path}|${ctx.inputSignature('image')}`;
+      const prev = decided.get(key);
+      const fresh = ctx.quality === 'preview' && prev && ctx.time.frame >= prev.frame && ctx.time.frame - prev.frame < REPROBE_FRAMES;
+      if (fresh) method = prev.method;
+      else {
+        const d = 0.15 / fps;
+        const [ahead, behind] = [await pullAt(now + d), await pullAt(now - d)];
+        const [da, db] = await biggestDifferences(gpu, src, ahead && ahead !== src ? ahead : null, behind && behind !== src ? behind : null);
+        method = da > 0.004 && db > 0.004 ? 'exact' : 'vectors';
+        decided.delete(key);
+        decided.set(key, { method, frame: ctx.time.frame });
+        while (decided.size > 64) decided.delete(decided.keys().next().value as string);
+      }
     }
 
     if (method === 'exact') {

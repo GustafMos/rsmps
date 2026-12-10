@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { PERSON_MASK_MESSAGES, PERSON_MASK_MODEL, getPersonMaskService } from '../../lib/person-mask-bridge';
+import { createLiveTracker, type LiveTracker } from '../../lib/live-detect';
 import { asImage, blurMask, fitTo, guidedSmooth } from '../../lib/mask-util';
 import type { ImageValue, MaskValue, NodeGpu } from '../../types';
 
@@ -11,6 +12,15 @@ import type { ImageValue, MaskValue, NodeGpu } from '../../types';
  * `guidedSmooth`, like AI Mask. DOCUMENTED EXCEPTION to rule 9, like Body Pose: the segmenter runs in VIDEO mode and the runtime keeps rising
  * timestamps. No service (command line) = an empty mask, and the summary says so.
  */
+
+type Found = { data: Float32Array; width: number; height: number };
+/** One segmenter job at a time per node: live frames never wait for it (lib/live-detect.ts); exports and scrubbing stay exact. */
+const trackers = new WeakMap<object, LiveTracker<Found>>();
+const trackerFor = (service: object): LiveTracker<Found> => {
+  let t = trackers.get(service);
+  if (!t) trackers.set(service, (t = createLiveTracker<Found>()));
+  return t;
+};
 
 const zero = (gpu: NodeGpu, size: { width: number; height: number; unit: number }): MaskValue =>
   gpu.passMask({ label: 'person-mask-empty', size, wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return vec4f(0.0, 0.0, 0.0, 1.0); }' });
@@ -104,10 +114,19 @@ export default defineNode({
     let found: { data: Float32Array; width: number; height: number } | null = null;
     const service = getPersonMaskService();
     if (service) {
-      const small = fitTo(gpu, img, PERSON_MASK_MODEL.long);
-      const rgba = await gpu.read(small, true);
-      const engine = await service.open(); // a readable error here shows on the node
-      found = await engine.segment(rgba, small.width, small.height, ctx.time.seconds * 1000, ctx.path);
+      const timeMs = ctx.time.seconds * 1000;
+      found = await trackerFor(service).run(ctx.path, {
+        timeMs,
+        exact: ctx.quality === 'final',
+        signature: ctx.inputSignature('image'),
+        job: async () => {
+          // The picture is shrunk and its read-back started right here, before anything is awaited: the frame may end while the segmenter works.
+          const small = fitTo(gpu, img, PERSON_MASK_MODEL.long);
+          const readback = gpu.read(small, true);
+          const [rgba, engine] = await Promise.all([readback, service.open()]); // a readable error here shows on the node
+          return engine.segment(rgba, small.width, small.height, timeMs, ctx.path);
+        },
+      });
     }
     const mask = finish(gpu, found, img, p);
     return ctx.wants('cutout') ? { mask, cutout: cutOut(gpu, img, mask) } : { mask };

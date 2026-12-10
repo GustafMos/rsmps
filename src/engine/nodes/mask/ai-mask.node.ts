@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { createLiveTracker, type LiveTracker } from '../../lib/live-detect';
 import { AI_MASK_MESSAGES, AI_MASK_MODEL, getAiMaskService, aiMaskReadyHint, type PromptPoint } from '../../lib/ai-mask-bridge';
 import { buildPrompts, countText, frameOf, isGone, maskStats, parsePoints, planTracking, toRanges, type UserPoint } from '../../lib/ai-mask-math';
 import { asImage, blurMask, fitTo, guidedSmooth } from '../../lib/mask-util';
@@ -113,6 +114,14 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 /** Points on one frame, for a leg of the tracking job (frames above the clip's end count as the last). */
 const onFrame = (pts: readonly UserPoint[], f: number, total: number): PromptPoint[] =>
   pts.filter((p) => Math.min(total - 1, frameOf(p)) === f).map(({ x, y, keep }) => ({ x, y, keep }));
+
+/** One model job at a time per node: a live frame never waits for it (lib/live-detect.ts); exports, scrubbing and any change of taps stay exact. */
+const liveTrackers = new WeakMap<object, LiveTracker<{ mask: Uint8Array; width: number; height: number }>>();
+const liveTracker = (service: object) => {
+  let t = liveTrackers.get(service);
+  if (!t) liveTrackers.set(service, (t = createLiveTracker()));
+  return t;
+};
 
 export default defineNode({
   id: 'ai-mask',
@@ -314,10 +323,19 @@ export default defineNode({
       }
     } else if (points.some((q) => q.keep)) {
       // live: the decoder on this picture with every tap (the picture's embedding is kept by the runtime for the next tap)
-      const work = fitTo(gpu, img, AI_MASK_MODEL.size);
-      const rgba = await gpu.read(work, true);
-      const engine = await svc.open();
-      const r = await engine.segment(rgba, work.width, work.height, points.map(({ x, y, keep }) => ({ x, y, keep })));
+      const taps = points.map(({ x, y, keep }) => ({ x, y, keep }));
+      const r = await liveTracker(svc).run(ctx.path, {
+        timeMs: ctx.time.seconds * 1000,
+        exact: ctx.quality === 'final',
+        signature: `${JSON.stringify(taps)}|${ctx.inputSignature('image')}`,
+        job: async () => {
+          // Shrunk and read back right here, before anything is awaited: a playing frame carries on without waiting for the model.
+          const work = fitTo(gpu, img, AI_MASK_MODEL.size);
+          const readback = gpu.read(work, true);
+          const [rgba, engine] = await Promise.all([readback, svc.open()]);
+          return engine.segment(rgba, work.width, work.height, taps);
+        },
+      });
       bytes = r.mask;
       w = r.width;
       h = r.height;

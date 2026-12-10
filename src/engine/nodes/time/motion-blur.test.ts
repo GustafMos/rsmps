@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { defineNode } from '../../define';
 import { scrollingTextureSource, stillSource } from '../../lib/video-art-testutil';
 import { sourceChain } from '../../lib/util-testsource';
@@ -98,6 +98,25 @@ describe('motion-blur (measured motion)', () => {
     const auto = await run('auto');
     expect(auto).toEqual(await run('vectors'));
     expect(auto).not.toEqual(await run('exact')); // exact would find nothing between the frames and leave it sharp
+  });
+});
+
+describe('motion-blur (automatic: card waits)', () => {
+  it('probes with one read per exact frame, and not at all on the next preview frames', async () => {
+    const t = await harness([scrollingTextureSource('mb-scroll2', [6, 0])]);
+    const { graph, node } = sourceChain(t, 'mb-scroll2', 'motion-blur', { method: 'auto', shutter: 360 }, project);
+    const read = vi.spyOn(t.gpu, 'read');
+    const frame = (n: number, quality: 'preview' | 'final') => t.evalGraph(graph, node, { seconds: n / 30, quality });
+    await frame(10, 'preview'); // first frame: decides
+    expect(read.mock.calls.filter((c) => (c[0] as ImageValue).width === 16).length).toBeLessThanOrEqual(1);
+    read.mockClear();
+    for (const n of [11, 12, 13, 14]) await frame(n, 'preview');
+    expect(read).not.toHaveBeenCalled(); // decision kept: no probe, no wait for the card
+    const kept = await bytes(t, await frame(15, 'preview'));
+    read.mockClear();
+    const exact = await bytes(t, await frame(15, 'final')); // an export always probes, and gives the same picture
+    expect(exact).toEqual(kept);
+    expect(read.mock.calls.filter((c) => (c[0] as ImageValue).width === 16).length).toBe(1); // one read for both sides
   });
 });
 

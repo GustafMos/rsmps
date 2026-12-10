@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { jitterPoints } from '../../lib/points-ops';
+import { jitterOnGpu, pointsForGpuOp } from '../../lib/points-gpu-ops';
 import type { PointsValue } from '../../types';
 import { pointsOnCpu } from '../../lib/points-gpu';
 
@@ -34,6 +35,8 @@ export default defineNode({
   async render(ctx) {
     const raw = ctx.in.points as PointsValue | null;
     if (!raw) return {};
+    const on = pointsForGpuOp(ctx.gpu, raw);
+    if (on) return { points: jitterOnGpu(ctx.gpu, on, ctx.params.amount, ctx.params.seed, ctx.time.phase, ctx.params.everyFrame ? SHAKE_CYCLES : 0) };
     const pv = await pointsOnCpu(ctx.gpu, raw);
     const p = ctx.params;
     return { points: jitterPoints(pv, p.amount, p.seed, ctx.time.phase, p.everyFrame ? SHAKE_CYCLES : 0) };

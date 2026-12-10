@@ -1,8 +1,17 @@
 import { defineNode } from '../../define';
 import { FACE_DETECT_MESSAGES, FACE_DETECT_MODEL, getFaceDetectService, type FaceDetection } from '../../lib/face-detect-bridge';
 import { MAX_REGIONS, REGION_WGSL, regionTable } from '../../lib/track-gpu';
+import { createLiveTracker, type LiveTracker } from '../../lib/live-detect';
 import { yunetSize } from '../../lib/face-detect-math';
 import type { ImageValue, NodeGpu, Region } from '../../types';
+
+/** One finder job at a time per node: live frames never wait for it (lib/live-detect.ts); exports and scrubbing stay exact. */
+const trackers = new WeakMap<object, LiveTracker<FaceDetection[]>>();
+const trackerFor = (service: object): LiveTracker<FaceDetection[]> => {
+  let t = trackers.get(service);
+  if (!t) trackers.set(service, (t = createLiveTracker<FaceDetection[]>()));
+  return t;
+};
 
 /** Area-average the picture down to the size the face model looks at (long side `FACE_DETECT_MODEL.long`, multiples of 32). */
 function shrinkForModel(gpu: NodeGpu, src: ImageValue): ImageValue {
@@ -111,10 +120,19 @@ export default defineNode({
     let found: FaceDetection[] = [];
     const service = getFaceDetectService();
     if (service) {
-      const grid = shrinkForModel(ctx.gpu, img);
-      const rgba = await ctx.gpu.read(grid, true);
-      const engine = await service.open();
-      found = await engine.detect(rgba, grid.width, grid.height, { threshold: 0.95 - 0.55 * p.sensitivity, max: p.max });
+      const threshold = 0.95 - 0.55 * p.sensitivity;
+      found = await trackerFor(service).run(ctx.path, {
+        timeMs: ctx.time.seconds * 1000,
+        exact: ctx.quality === 'final',
+        signature: `${threshold}|${p.max}|${ctx.inputSignature('image')}`,
+        job: async () => {
+          // The picture is shrunk and its read-back started right here, before anything is awaited: the frame may end while the finder works.
+          const grid = shrinkForModel(ctx.gpu, img);
+          const readback = ctx.gpu.read(grid, true);
+          const [rgba, engine] = await Promise.all([readback, service.open()]); // a readable error here shows on the node
+          return engine.detect(rgba, grid.width, grid.height, { threshold, max: p.max });
+        },
+      });
     }
     const items: Region[] = found.slice(0, MAX_REGIONS).map((f, i) => ({ id: i, label: 'face', score: f.score, box: f.box, points: f.points }));
     const out: { regions: { kind: 'regions'; items: Region[] }; mask?: unknown; preview?: unknown } = { regions: { kind: 'regions', items } };

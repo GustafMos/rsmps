@@ -29,6 +29,7 @@ import { frameSize, hasFrameParams } from '../viewer/FrameControl';
 import { useKeyboardTarget } from '../playKeys';
 import { bodyPins, layersHeight, inboundSignature, multiCounts, wiredIoOf, layoutNode, parsePortSignature, portSignature, HEAD_H, ROW_H, SUMMARY_H, stopsHeight, type ParamRow, type Row , isParamPort } from '../lib/layout';
 import { useApp, useDef, useEd, usePlayer } from '../store/context';
+import type { Io } from '../../io/api';
 import { speedTone } from '../viewer/speedText';
 import { useSelector } from '../store/createStore';
 import { nodeViewStore, setShowAll } from '../store/nodeView';
@@ -325,21 +326,74 @@ function NodeTiming({ id, group }: { id: string; group?: boolean }) {
   return <span className={`rs-node__ms rs-num${tone === 'ok' ? '' : ` rs-node__ms--${tone}`}`}>{t}ms</span>;
 }
 
+/** One shared animation loop for every audio meter. It runs only while something is playing or live audio is on. */
+type MeterBar = { id: string; a: React.RefObject<HTMLSpanElement | null>; b: React.RefObject<HTMLSpanElement | null> };
+const meterBars = new Set<MeterBar>();
+let meterIo: Io | null = null;
+let meterRaf = 0;
+let meterOff: (() => void) | null = null;
+
+function meterActive(io: Io): boolean {
+  const st = io.player.getState();
+  return st.playing || st.audio.running;
+}
+
+function meterDraw(zero: boolean): void {
+  const io = meterIo;
+  if (!io) return;
+  for (const m of meterBars) {
+    const v = zero ? null : io.player.meter(m.id);
+    if (m.a.current) m.a.current.style.width = `${Math.min(1, v?.[0] ?? 0) * 100}%`;
+    if (m.b.current) m.b.current.style.width = `${Math.min(1, v?.[1] ?? 0) * 100}%`;
+  }
+}
+
+function meterSync(): void {
+  const io = meterIo;
+  if (!io) return;
+  if (meterActive(io)) {
+    if (!meterRaf) {
+      const tick = () => {
+        meterDraw(false);
+        meterRaf = meterActive(io) ? requestAnimationFrame(tick) : 0;
+        if (!meterRaf) meterDraw(true);
+      };
+      meterRaf = requestAnimationFrame(tick);
+    }
+  } else if (meterRaf) {
+    cancelAnimationFrame(meterRaf);
+    meterRaf = 0;
+    meterDraw(true);
+  }
+}
+
+function meterAdd(io: Io, bar: MeterBar): () => void {
+  if (meterIo !== io) {
+    meterOff?.();
+    cancelAnimationFrame(meterRaf);
+    meterRaf = 0;
+    meterIo = io;
+    meterOff = io.player.subscribe(meterSync);
+  }
+  meterBars.add(bar);
+  meterSync();
+  return () => {
+    meterBars.delete(bar);
+    if (meterBars.size === 0) {
+      cancelAnimationFrame(meterRaf);
+      meterRaf = 0;
+      meterOff?.();
+      meterOff = null;
+      meterIo = null;
+    }
+  };
+}
+
 function Meter({ id }: { id: string }) {
   const { io } = useApp();
   const a = useRef<HTMLSpanElement>(null);
   const b = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    let raf = 0;
-    const tick = () => {
-      const m = io.player.meter(id);
-      if (a.current) a.current.style.width = `${Math.min(1, m?.[0] ?? 0) * 100}%`;
-      if (b.current) b.current.style.width = `${Math.min(1, m?.[1] ?? 0) * 100}%`;
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [io, id]);
+  useEffect(() => meterAdd(io, { id, a, b }), [io, id]);
   return (
     <span className="rs-node__meter" aria-hidden="true">
       <span ref={a} />
