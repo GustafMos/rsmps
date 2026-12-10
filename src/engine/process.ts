@@ -59,6 +59,11 @@ export function processDataPresent(result: ProcessResult, host: Pick<Host, 'asse
   return items.every((i) => !!host.assetInfo(i.id));
 }
 
+/** A background job of this node is queued or running (the node must not run its expensive live version). */
+export function isBackgroundCaching(status: Pick<ProcessStatus, 'state' | 'live'> | null | undefined): boolean {
+  return !!status && !!status.live?.background && (status.state === 'running' || status.state === 'queued');
+}
+
 export interface ProcessStatus {
   state: ProcessState;
   /** The stored result when its data is present (also when stale); null for 'none' and 'missing'. */
@@ -89,8 +94,10 @@ export function deriveProcessStatus(a: {
   else if (handle.signature !== a.current) state = 'stale';
   else state = 'done';
   const result = handle && hasData ? handle : null;
-  const bucket = a.standIn === 'placeholder' && state === 'running' ? Math.min(PLACEHOLDER_STEPS, Math.floor((live?.progress ?? 0) * PLACEHOLDER_STEPS)) : 0;
-  const key = `${state}|${handle ? `${handle.signature}|${handle.createdAt}|${hasData ? 1 : 0}` : ''}|${bucket}`;
+  const background = !!live?.background && (state === 'running' || state === 'queued');
+  // A background job shows the placeholder (when the node has nothing stored to show), so it needs the percentage bucket too.
+  const bucket = (a.standIn === 'placeholder' || background) && state === 'running' ? Math.min(PLACEHOLDER_STEPS, Math.floor((live?.progress ?? 0) * PLACEHOLDER_STEPS)) : 0;
+  const key = `${state}|${handle ? `${handle.signature}|${handle.createdAt}|${hasData ? 1 : 0}` : ''}|${bucket}${background ? '|bg' : ''}`;
   return { state, result, referenced: !!handle, current: a.current, live, key };
 }
 
@@ -165,6 +172,41 @@ export function pendingProcesses(
     if (req === 'never') continue;
     if (req === 'once-run' && !st.referenced) continue;
     out.push({ node: id, type: node.type, label: node.label || def.title, title: def.process.title, state: st.state });
+  }
+  return out;
+}
+
+/**
+ * Live projects: the nodes whose process should be cached in the background right now (`ProcessDef.backgroundInLive`). A node qualifies when
+ * it is not bypassed, has no result or an outdated / lost one (never while a job runs or after a failure: those states are not asked for),
+ * and it is upstream of something that is shown: an enabled output node or the viewed node. A node that feeds nothing shown is left alone
+ * (wires are the only connections). `graph` is the document as the engine evaluates it (`Engine.flatView`), ids are its path ids.
+ */
+export function backgroundCandidates(
+  graph: GraphDoc,
+  registry: Registry,
+  statusOf: (nodeId: string) => ProcessStatus | null,
+  viewed: string | null = null,
+  /** List every such node that feeds something shown, whatever its state (to ask "is this job still wanted?"). */
+  anyState = false,
+): string[] {
+  const roots = graph.nodes.filter((n) => registry.get(n.type)?.category === 'output' && !n.bypass && n.params.enabled !== false).map((n) => n.id);
+  if (viewed && graph.nodes.some((n) => n.id === viewed)) roots.push(viewed);
+  const seen = new Set<string>();
+  const stack = [...roots];
+  while (stack.length) {
+    const id = stack.pop()!;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    for (const e of graph.edges) if (e.to.node === id) stack.push(e.from.node);
+  }
+  const out: string[] = [];
+  for (const n of graph.nodes) {
+    if (!seen.has(n.id) || n.bypass) continue;
+    if (!defOf(registry, n)?.process?.backgroundInLive) continue;
+    const st = statusOf(n.id);
+    if (anyState) out.push(n.id);
+    else if (st && (st.state === 'none' || st.state === 'stale' || st.state === 'missing')) out.push(n.id);
   }
   return out;
 }

@@ -13,6 +13,7 @@
  * node's header, or select it and press B); an Image Out starts with the "enabled" setting off; nothing may be pulled by an
  * output-like node that is on. whats-new.test.ts enforces it.
  */
+import type { ProjectSettings } from '../../engine/types';
 
 /** One node in a try's graph. Ids are local to the try (the project builder prefixes them). Same shape as the templates' Spec. */
 export interface TrySpec {
@@ -47,6 +48,8 @@ export interface Try {
   wires: string[];
   /** Local id of the node to view and select when the try is opened (usually the last node). */
   focus?: string;
+  /** Project settings this try needs (for example `{ workMode: 'live' }`), laid over the test project's defaults when the try is built. */
+  project?: Partial<ProjectSettings>;
 }
 
 /** What the "Try what's new" project carries (GraphDoc.whatsNew). The engine never reads it; the Tries panel does. */

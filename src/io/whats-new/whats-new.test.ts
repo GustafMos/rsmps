@@ -6,6 +6,7 @@ import { enabledOutputs, validateGraph } from '../../engine/graph';
 import { micNodesOf } from '../../engine/audio/engine';
 import { AudioGraphRunner } from '../../engine/audio/runner';
 import type { GraphDoc } from '../../engine/types';
+import { backgroundCandidates } from '../../engine/process';
 import { nodeRects, rectsIntersect } from '../../ui/lib/geometry';
 import { ALL_TRIES, TRY_OUTPUT_ID, baseVersion, buildTryProject, buildWhatsNewProject, isBeta, triesFor, whatsNewTitle } from './index';
 
@@ -127,6 +128,21 @@ describe('whats-new tries', () => {
         }
       });
     }
+  });
+
+  it('a try can set project settings; the Live try starts a background cache only when it is viewed', () => {
+    const reg = new Registry();
+    registerBuiltins(reg);
+    const live = buildTryProject('0.81.0-beta.1', 'b81-1-live-background-cache', reg);
+    expect(live.project.workMode).toBe('live');
+    expect(live.project.width).toBe(1280);
+    expect(buildTryProject('0.81.0-beta.1', 'b81-1-fill-cache', reg).project.workMode).toBeUndefined();
+    const fire = live.nodes.find((n) => n.type === 'smoke-fire-3d')!;
+    const none = () => ({ state: 'none' }) as never;
+    // opened: the Output is switched off, nothing is viewed, so nothing caches
+    expect(backgroundCandidates(live, reg, none, null)).toEqual([]);
+    // viewing the try's Output (what the app does) makes the fire upstream of it a candidate
+    expect(backgroundCandidates(live, reg, none, live.whatsNew!.tries.find((t) => t.id === 'b81-1-live-background-cache')!.focus ?? null)).toEqual([fire.id]);
   });
 
   it('no two nodes of any try overlap when it opens, and the added Output stays clear of the nodes', () => {

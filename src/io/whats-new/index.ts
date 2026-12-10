@@ -162,7 +162,7 @@ export function buildTryProject(version: string, tryId: string, registry: Regist
     schema: 'rsmps/graph',
     version: 2,
     name: whatsNewTitle(version),
-    project: { ...DEFAULT_PROJECT, width: 1280, height: 720, fps: 24, duration: 4, loop: true },
+    project: { ...DEFAULT_PROJECT, width: 1280, height: 720, fps: 24, duration: 4, loop: true, ...(t?.project ?? {}) },
     nodes,
     edges,
     frames: t ? [{ id: frame, label: t.title, color: COLORS[idx % COLORS.length] }] : [],

@@ -75,6 +75,12 @@ export class RenderedFrameCache<I> {
     return this.lru.maxBytes;
   }
 
+  /** True when `frame` is cached at exactly `proxy` (what playback replays). Does not count as a use. */
+  has(frame: number, proxy: number): boolean {
+    const e = this.lru.peek(frame);
+    return !!e && Math.abs(e.proxy - proxy) < 1e-6;
+  }
+
   /**
    * The cached frame if it is at least as sharp as `minProxy` and, when `maxProxy` is given, not sharper than that. Playback passes
    * the same value for both: a loop made of pictures of different sizes breathes (every size change resizes the canvas and re-filters
