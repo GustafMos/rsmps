@@ -2,6 +2,15 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.80.0-beta.14] - 2026-12-10
+
+### Added
+- **Import files is in the File menu.** **File > Import files…** (or Ctrl+I) opens the file picker and adds your pictures, videos, sounds and 3D files to Media, even when the Media panel is closed. It then opens the Media panel so you can see them. On a phone it is in the More tab.
+- **Panels are in the menus.** A new **View** menu in the top bar (and File > Panels) lists Media, Inspector and Outputs with a tick for each one that is showing, lets you pop one out into its own window, and resets the layout.
+
+### Changed
+- **A closed panel shows a button to bring it back.** Close the Inspector or Outputs and a slim strip with their names appears at the edge of the window; if other panels are still open on that side, a **Show Outputs** button sits under them. Pressing the X also tells you where the way back is.
+
 ## [0.80.0-beta.13] - 2026-12-10
 
 ### Changed

@@ -4,6 +4,7 @@ import { MenuButton, type MenuItem } from '../components/Menu';
 import { menuProps } from '../menus/menuRegistry';
 import { OwnerDocContext } from '../lib/ownerDoc';
 import { useViewportClass } from '../responsive/viewport';
+import { useApp } from '../store/context';
 import { PANEL_TITLES, usePanels, type PanelId } from '../store/panels';
 import { usePanelActions } from './usePanelActions';
 
@@ -17,6 +18,7 @@ export function PanelHeader({ id, extra, extraInWindow = false }: { id: PanelId;
   const inWindow = useContext(OwnerDocContext) !== null;
   const side = usePanels((s) => s.panels[id].side);
   const act = usePanelActions();
+  const { ed } = useApp();
   const title = PANEL_TITLES[id];
 
   if (inWindow) return extra && extraInWindow ? <header className="rs-panel__head rs-pnl__head rs-pnl__head--plain"><span className="rs-panel__spacer" />{extra}</header> : null;
@@ -29,12 +31,16 @@ export function PanelHeader({ id, extra, extraInWindow = false }: { id: PanelId;
       </header>
     );
   }
+  const close = () => {
+    act.close(id);
+    ed.toast(`${title} closed. Bring it back with the button at the edge, or View > Panels.`);
+  };
   const other = side === 'left' ? 'right' : 'left';
   const items: MenuItem[] = [
     { label: `Move to the ${other} side`, icon: side === 'left' ? 'chevRight' : 'chevLeft', onClick: () => act.move(id, other) },
     { label: 'Pop out into its own window', icon: 'popout', onClick: () => act.popOut(id) },
     { sep: true },
-    { label: 'Close', icon: 'close', onClick: () => act.close(id) },
+    { label: 'Close', icon: 'close', onClick: () => close() },
     { sep: true },
     { label: 'Reset panel layout', icon: 'layout', onClick: () => act.reset() },
   ];
@@ -49,7 +55,7 @@ export function PanelHeader({ id, extra, extraInWindow = false }: { id: PanelId;
       <MenuButton className="rs-btn rs-btn--icon rs-btn--ghost" items={items} title={`More: move ${title} to the ${other} side, pop it out, reset the layout`} ariaLabel={`More for ${title}`}>
         <Icon name="more" size={14} />
       </MenuButton>
-      <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={() => act.close(id)} aria-label={`Close ${title}`} title={`Close ${title} (the Panels button in the top bar brings it back)`}>
+      <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={close} aria-label={`Close ${title}`} title={`Close ${title} (a button at the edge of the window brings it back)`}>
         <Icon name="close" size={14} />
       </button>
     </header>

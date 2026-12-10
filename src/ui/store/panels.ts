@@ -116,6 +116,14 @@ export function showsRail(l: PanelLayout): boolean {
   return m.side === 'left' && !m.open;
 }
 
+/**
+ * The panels that were closed (not popped out) on a side and have no other way back on screen: they get a visible "show again" button
+ * there. Media folded on the left is left out, its rail already is that button.
+ */
+export function closedPanels(l: PanelLayout, side: PanelSide): PanelId[] {
+  return PANEL_IDS.filter((id) => l.panels[id].side === side && !l.panels[id].open && !(id === 'media' && side === 'left'));
+}
+
 /** Move the divider between two stacked panels: `frac` is the share (0..1) of their joint height the upper one gets. */
 export function splitBetween(l: PanelLayout, upper: PanelId, lower: PanelId, frac: number): PanelLayout {
   const total = l.split[upper] + l.split[lower];

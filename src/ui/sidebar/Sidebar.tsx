@@ -1,18 +1,15 @@
 import { useCallback, useRef, useState, type DragEvent } from 'react';
-import { moveToBin } from '../lib/mediaOrg';
 import { useApp } from '../store/context';
-import { RAIL_WIDTH, editOrg } from '../store/media';
+import { RAIL_WIDTH } from '../store/media';
 import { MediaPanel } from './MediaPanel';
 import { MediaRail } from './MediaRail';
+import { IMPORT_ACCEPT, importFilesInto } from './pickImport';
 import { OutputsSection } from './OutputsSection';
 import './sidebar.css';
-
-const ACCEPT = 'image/*,video/*,audio/*,.mid,.midi,.glb,.gltf,.vrm,.obj,.cube,.ply,.splat,.srt,.vtt';
 
 /** Importing files into the library: a hidden file picker, drag-and-drop onto the panel, and a busy flag. Shared by the panel and the rail. */
 function useMediaImport() {
   const app = useApp();
-  const { io, ed } = app;
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
   const fileIn = useRef<HTMLInputElement>(null);
@@ -21,16 +18,12 @@ function useMediaImport() {
       if (!files.length) return;
       setBusy(true);
       try {
-        const infos = await io.library.add(files);
-        if (bin) editOrg(app, (o) => moveToBin(o, infos.map((i) => i.id), bin));
-        ed.toast(`Imported ${infos.length} file${infos.length === 1 ? '' : 's'}`, 'ok');
-      } catch (err) {
-        ed.toast(`Import failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
+        await importFilesInto(app, files, bin);
       } finally {
         setBusy(false);
       }
     },
-    [app, io, ed],
+    [app],
   );
   const pick = useCallback(() => fileIn.current?.click(), []);
   const drop = {
@@ -52,7 +45,7 @@ function useMediaImport() {
       }
     },
   };
-  const input = <input ref={fileIn} type="file" hidden multiple accept={ACCEPT} onChange={(e) => { if (e.target.files) void importFiles(Array.from(e.target.files)); e.target.value = ''; }} />;
+  const input = <input ref={fileIn} type="file" hidden multiple accept={IMPORT_ACCEPT} onChange={(e) => { if (e.target.files) void importFiles(Array.from(e.target.files)); e.target.value = ''; }} />;
   return { busy, over, pick, importFiles, drop, input };
 }
 

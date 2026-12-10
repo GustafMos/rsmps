@@ -1,5 +1,9 @@
 import { bugReportUrl } from '../lib/bugReport';
-import { PanelsMenu } from '../panels/PanelsMenu';
+import { PanelsMenu, panelMenuItems } from '../panels/PanelsMenu';
+import { usePanelActions } from '../panels/usePanelActions';
+import { usePanels } from '../store/panels';
+import { useViewportClass } from '../responsive/viewport';
+import { pickAndImportFiles } from '../sidebar/pickImport';
 import { BETA } from '../aboutCopy';
 import { Icon } from '../components/Icon';
 import { MenuButton, type MenuItem } from '../components/Menu';
@@ -48,6 +52,10 @@ export function TopBar() {
   const bugUrl = bugReportUrl(gpu);
 
   const open = () => ed.openFileTab();
+  const cls = useViewportClass();
+  const panels = usePanels((s) => s.panels);
+  const panelAct = usePanelActions();
+  const viewItems = panelMenuItems(panels, panelAct);
   const save = () => ed.saveFile();
   const mem = io.memory();
   const mb = Math.round((mem.engineCacheBytes + mem.gpuPoolBytes + mem.frameCacheBytes + mem.decodedMediaBytes) / 1048576);
@@ -59,6 +67,7 @@ export function TopBar() {
     { label: 'Print blank sheets…', onClick: () => ed.openDialog('blankSheets') },
     { label: 'New from template…', onClick: () => openFeature('templates') },
     { label: 'Open file in a new tab…', onClick: open, shortcut: 'Ctrl+O' },
+    { label: 'Import files…', onClick: () => pickAndImportFiles(app), shortcut: 'Ctrl+I' },
     { label: 'Save…', onClick: save, shortcut: 'Ctrl+S' },
     { sep: true },
     { label: 'Presets…', onClick: () => ed.openDialog('presets') },
@@ -83,6 +92,7 @@ export function TopBar() {
         ),
     },
     { label: `Memory in use: ${mb} MB (this tab only)`, disabled: true },
+    ...(cls === 'desktop' ? [{ label: 'Panels', icon: 'panels' as const, items: viewItems }] : []),
     { label: 'Help', icon: 'help', items: [...(hasWhatsNew() ? [{ label: whatsNewLabel(), onClick: () => void openWhatsNew(app) }] : []), { label: 'Node handbook', onClick: openHandbook }, { label: 'Keyboard shortcuts', onClick: () => ed.openDialog('shortcuts'), shortcut: '?' }] },
     { label: 'Customize shortcuts…', onClick: () => ed.openDialog('keymap') },
     { label: 'About RSMPS…', onClick: () => ed.openDialog('about') },
@@ -122,6 +132,7 @@ export function TopBar() {
       </div>
       <MenuButton items={fileItems} className="rs-btn rs-btn--ghost">File <Icon name="chevronDown" size={12} /></MenuButton>
       <MenuButton items={editItems} className="rs-btn rs-btn--ghost">Edit <Icon name="chevronDown" size={12} /></MenuButton>
+      {cls === 'desktop' && <MenuButton items={viewItems} className="rs-btn rs-btn--ghost">View <Icon name="chevronDown" size={12} /></MenuButton>}
       <div className="rs-top__sep" />
       <button className="rs-btn rs-btn--icon rs-btn--ghost" disabled={!canUndo} onClick={() => ed.undo()} title="Undo (Ctrl+Z)" aria-label="Undo"><Icon name="undo" /></button>
       <button className="rs-btn rs-btn--icon rs-btn--ghost" disabled={!canRedo} onClick={() => ed.redo()} title="Redo (Ctrl+Y)" aria-label="Redo"><Icon name="redo" /></button>

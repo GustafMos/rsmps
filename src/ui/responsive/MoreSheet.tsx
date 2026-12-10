@@ -11,6 +11,7 @@ import { checkNow, openSupportPage } from '../updateNotice';
 import { openFeature } from '../store/features';
 import { openHandbook } from '../help/helpStore';
 import { showTab } from './shellStore';
+import { pickAndImportFiles } from '../sidebar/pickImport';
 import { hasWhatsNew, openWhatsNew, whatsNewLabel } from '../whats-new/open';
 import { copyText, perfStore, performanceReport, setPerfPanel } from '../viewer/PerfOverlay';
 import { useSelector } from '../store/createStore';
@@ -71,6 +72,7 @@ export function MoreSheet() {
         <Row icon="image" label="New scan (photos of printed sheets)" onClick={() => void ed.newScanTab()} />
         {isDesktop() && <Row icon="camera" label="Camera & mic for other apps…" hint="Zoom, Discord, OBS" onClick={() => openFeature('vcam')} />}
         <Row icon="open" label="Open file in a new tab…" onClick={() => ed.openFileTab()} />
+        <Row icon="plus" label="Import files…" hint="photos, video, sound, 3D" onClick={() => pickAndImportFiles(app)} />
         <Row icon="save" label="Save…" onClick={() => ed.saveFile()} />
       </Group>
       <Group title="Export">

@@ -3,8 +3,10 @@ import { trackPointer } from '../lib/drag';
 import { useApp, useEd } from '../store/context';
 import { shallowArrayEqual } from '../store/createStore';
 import { MAX_WIDTH, MIN_WIDTH, setMedia, useMedia } from '../store/media';
-import { MIN_SHARE, columnPanels, resetSplit, setSplit, showsRail, usePanels, type PanelId, type PanelSide } from '../store/panels';
+import { Icon, type IconName } from '../components/Icon';
+import { MIN_SHARE, PANEL_TITLES, closedPanels, columnPanels, resetSplit, setSplit, showsRail, usePanels, type PanelId, type PanelSide } from '../store/panels';
 import { MediaRailColumn } from '../sidebar/Sidebar';
+import { usePanelActions } from './usePanelActions';
 import { PanelFrame } from './PanelFrame';
 import './panels.css';
 
@@ -70,6 +72,23 @@ function Divider({ upper, lower }: { upper: PanelId; lower: PanelId }) {
   );
 }
 
+const PANEL_ICONS: Record<PanelId, IconName> = { media: 'folder', inspector: 'menu', outputs: 'export' };
+
+/** A closed panel's way back: a labelled button in a slim strip down the column's edge ("strip"), or a row under the panels still open ("row"). */
+function ShowAgain({ side, ids, mode }: { side: PanelSide; ids: PanelId[]; mode: 'strip' | 'row' }) {
+  const act = usePanelActions();
+  return (
+    <div className={`rs-pnl__again rs-pnl__again--${mode}`} data-side={side} role="group" aria-label="Closed panels">
+      {ids.map((id) => (
+        <button key={id} className="rs-pnl__again-btn" onClick={() => act.open(id)} title={`Show the ${PANEL_TITLES[id]} again`} aria-label={`Show the ${PANEL_TITLES[id]} again`}>
+          <Icon name={mode === 'strip' ? PANEL_ICONS[id] : 'plus'} size={14} />
+          <span>{mode === 'strip' ? PANEL_TITLES[id] : `Show ${PANEL_TITLES[id]}`}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /**
  * The left or right column: the panels docked on that side that are open and not in their own window, stacked top to bottom with a
  * draggable line between them. With none to show the column is not drawn at all and the work area takes its room. On the left, Media
@@ -79,6 +98,7 @@ function Divider({ upper, lower }: { upper: PanelId; lower: PanelId }) {
 export function PanelColumn({ side }: { side: PanelSide }) {
   const { ed } = useApp();
   const ids = usePanels((s) => columnPanels(s, side), shallowArrayEqual);
+  const closed = usePanels((s) => closedPanels(s, side), shallowArrayEqual);
   const rail = usePanels((s) => side === 'left' && showsRail(s));
   const weights = usePanels((s) => s.split);
   const mediaW = useMedia((s) => s.width);
@@ -113,6 +133,7 @@ export function PanelColumn({ side }: { side: PanelSide }) {
   return (
     <>
       {rail && <MediaRailColumn />}
+      {ids.length === 0 && closed.length > 0 && <ShowAgain side={side} ids={closed} mode="strip" />}
       {ids.length > 0 && (
         <aside ref={el} className={`rs-col rs-${side}`} style={{ width }} data-side={side}>
           <div
@@ -144,6 +165,7 @@ export function PanelColumn({ side }: { side: PanelSide }) {
               </div>
             </Fragment>
           ))}
+          {closed.length > 0 && <ShowAgain side={side} ids={closed} mode="row" />}
         </aside>
       )}
     </>

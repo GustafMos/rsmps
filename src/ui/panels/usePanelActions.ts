@@ -2,6 +2,8 @@ import { useMemo } from 'react';
 import { useApp } from '../store/context';
 import { dockBack, movePanel, popOut, resetPanelLayout, setPanelOpen, togglePanel, type PanelId, type PanelSide } from '../store/panels';
 
+export type PanelActions = ReturnType<typeof usePanelActions>;
+
 /** The panel actions with a blocked pop-up reported as a toast. */
 export function usePanelActions() {
   const { ed } = useApp();
