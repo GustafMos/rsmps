@@ -22,6 +22,9 @@ import { menuProps } from '../menus/menuRegistry';
 import { NumberField } from '../components/NumberField';
 import { useApp, useEd } from '../store/context';
 import { ClipHandles, ClipWave } from './ClipParts';
+import { AddPicker, PICTURE_GROUPS } from './AddPicker';
+import type { MediaItem } from '../lib/mediaFilter';
+import { wiresInto } from '../../engine/graph';
 import { dragWindow, usePanelFrame } from './panel';
 import './timeline.css';
 
@@ -56,6 +59,7 @@ export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string
   const [sel, setSel] = useState<string | null>(null);
   const [pop, setPop] = useState<string | null>(null);
   const [more, setMore] = useState<{ x: number; y: number } | null>(null);
+  const [adding, setAdding] = useState<{ anchor: DOMRect | null } | null>(null);
   const head = useRef<HTMLDivElement>(null);
   const heads = useRef<HTMLDivElement>(null);
   const coarse = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
@@ -98,6 +102,18 @@ export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string
     if (!clip) return;
     const r = splitAt(editRef.current, clip.id, at);
     if (r.right.length) write(r.edit);
+  };
+  /**
+   * "Add clip": a clip is a picture wired into this node's Clips input (the node keeps its edit in step with its wires and puts the new
+   * clip, with its own sound, at the end). So this makes a REAL Media In node holding the picked file and wires it in, in one undo step,
+   * exactly what dragging the file to the graph and wiring it would do.
+   */
+  const addClipFrom = (item: MediaItem) => {
+    const at = ed.state.level.nodes.find((n) => n.id === nodeId);
+    const n = wiresInto(ed.state.level, nodeId, 'clips').length;
+    const id = ed.addNodeAt('media-in', { x: Math.round((at?.x ?? 0) - 300), y: Math.round((at?.y ?? 0) + n * 170) }, { side: 'in', node: nodeId, port: 'clips', type: 'image' }, { assets: [item.id] });
+    setAdding(null);
+    if (id) ed.toast(`Added "${item.name}" at the end of the edit (a Media In node wired into Clips).`, 'ok');
   };
   const remove = () => {
     if (!sel) return;
@@ -201,6 +217,7 @@ export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string
       {!collapsed && !sheet && <div className="rs-tl__grip" onPointerDown={grip} role="separator" aria-orientation="horizontal" title="Drag to resize the editor" />}
       {sheet ? (
         <div className="rs-tl__head rs-tl__head--sheet">
+          <button className="rs-btn rs-tl__tbtn rs-tl__addbtn" onClick={() => setAdding({ anchor: null })} title="Pick a picture or video from this project's media and add it to the edit">Add clip</button>
           <button className="rs-btn rs-tl__tbtn" onClick={split} title="Cut the selected clip at the play head">Split</button>
           <button className="rs-btn rs-tl__tbtn" onClick={() => setPop(sel)} disabled={!sel} aria-label="Opacity, volume and fades of the selected clip" title={sel ? 'Opacity, volume and fades' : 'Tap a clip first'}>Fades</button>
           <button className="rs-btn rs-btn--icon rs-tl__tbtn" onClick={remove} disabled={!sel} aria-label="Delete the selected clip" title={sel ? 'Delete the selected clip' : 'Tap a clip first'}><Icon name="trash" size={18} /></button>
@@ -227,6 +244,7 @@ export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string
         <span className="rs-tl__len rs-num" title="Length of the edit">{formatTime(end)}</span>
         <span className="rs-tl__sp" />
         {!collapsed && <>
+          <button className="rs-btn" onClick={(e) => setAdding({ anchor: e.currentTarget.getBoundingClientRect() })} title="Pick a picture or video from this project's media and add it to the end of the edit"><Icon name="plus" /> Add clip</button>
           <button className={`rs-btn${setsLength ? ' is-on' : ''}`} onClick={() => ed.setParam(nodeId, 'setsLength', !setsLength)} aria-pressed={setsLength} title="The whole project (playback and export) becomes exactly as long as this edit.">Set project length</button>
           <button className="rs-btn" onClick={split} title="Cut the selected clip at the playhead (S)">Split</button>
           <button className="rs-btn" onClick={remove} disabled={!sel} title="Delete the selected clip (Del)"><Icon name="trash" /></button>
@@ -287,12 +305,13 @@ export function MediaEditor({ nodeId, onClose, sheet = false }: { nodeId: string
                 ))}
               </div>
             ))}
-            {edit.clips.length === 0 && <div className="rs-tl__empty" style={{ position: 'absolute', left: 0, right: 0, top: RULER + TRACK_H }}>Wire pictures into the Clips input of this node (and sounds into Sounds): each one is added at the end.</div>}
+            {edit.clips.length === 0 && <div className="rs-tl__empty" style={{ position: 'absolute', left: 0, right: 0, top: RULER + TRACK_H }}>{sheet ? 'Tap Add clip to put a picture or video here. Each one is added at the end.' : 'Click Add clip, or wire pictures into the Clips input of this node (and sounds into Sounds): each one is added at the end.'}</div>}
             <div className="rs-tl__end" style={{ left: end * pps }} title="End of the edit" />
             <div ref={head} className="rs-tl__playhead" />
           </div>
         </div>
       </div>}
+      {adding && <AddPicker title="Add clip" groups={PICTURE_GROUPS} accept="image/*,video/*" emptyText="No pictures or videos in this project yet. Import one from your device." anchor={sheet ? null : adding.anchor} onPick={addClipFrom} onClose={() => setAdding(null)} />}
       {!collapsed && popClip && (
         <div className="rs-tl__pop" style={sheet ? { left: 8, right: 8, bottom: 8, width: 'auto' } : { right: 12, top: 36 }} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
           <div className="rs-caps"><span>{popClip.name ?? 'Clip'}</span><button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={() => setPop(null)} aria-label="Close"><Icon name="close" size={12} /></button></div>
