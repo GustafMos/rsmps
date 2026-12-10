@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GraphDoc } from '../engine/types';
-import { SHOOT_VIEW_PARAM, shootingIds, shootNodeIds, stampShoot, withoutIdleStopMotionInputs } from './live-stamp';
+import { feedsFromHistory, SHOOT_VIEW_PARAM, shootingIds, shootNodeIds, stampShoot, withoutIdleStopMotionInputs } from './live-stamp';
 
 const node = (id: string, type: string, params: Record<string, unknown> = {}) => ({ id, type, params });
 const edge = (from: string, to: string, port = 'image') => ({ id: `${from}-${to}`, from: { node: from, port: 'image' }, to: { node: to, port } });
@@ -66,5 +66,22 @@ describe('Stop Motion shoot view stamp', () => {
       const empty = graph([node('cam', 'camera-in'), node('sm', 'stop-motion', { shots: [] })], [edge('cam', 'sm')]);
       expect(withoutIdleStopMotionInputs(empty, new Set())).toBe(empty);
     });
+  });
+});
+
+describe('feedsFromHistory (Live trail must not be replayed from the viewer cache)', () => {
+  const registry = { get: (t: string) => (t === 'feedback' ? { previousLoose: (p: Record<string, unknown>) => !!p.live } : {}) } as never;
+  const mk = (live: boolean, bypass = false) => graph([node('ring', 'shape'), { ...node('fb', 'feedback', { live }), bypass } as ReturnType<typeof node>, node('blur', 'blur')], [edge('ring', 'fb'), edge('fb', 'blur')]);
+
+  it('is true for the Live trail node and everything downstream of it', () => {
+    expect(feedsFromHistory(mk(true), 'fb', registry)).toBe(true);
+    expect(feedsFromHistory(mk(true), 'blur', registry)).toBe(true);
+  });
+
+  it('is false upstream of it, with Live trail off, bypassed, or with nothing shown', () => {
+    expect(feedsFromHistory(mk(true), 'ring', registry)).toBe(false);
+    expect(feedsFromHistory(mk(false), 'blur', registry)).toBe(false);
+    expect(feedsFromHistory(mk(true, true), 'blur', registry)).toBe(false);
+    expect(feedsFromHistory(mk(true), null, registry)).toBe(false);
   });
 });
