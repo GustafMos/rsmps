@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { flameRamp } from '../../lib/gas/render';
 import { mod } from '../../lib/util-time';
 import type { ImageValue } from '../../types';
 
@@ -32,6 +33,10 @@ const GRID: Record<Quality, { base: number; iters: number }> = {
   normal: { base: 192, iters: 18 },
   high: { base: 288, iters: 24 },
 };
+
+/** Fluid 2D's own natural flame (kept as it always was); the other choices use the shared ramps. */
+const FLUID_NATURAL: [number, number, number][] = [[0.75, 0.08, 0.02], [1, 0.5, 0.06], [1, 0.86, 0.32], [1, 0.97, 0.88]];
+const showsFlame = (p: Record<string, unknown>) => p.look === 'fire' || (p.look === 'custom' && p.flame === true);
 
 type Look = 'smoke' | 'ink' | 'fire' | 'paint' | 'custom';
 interface LookDef {
@@ -125,7 +130,7 @@ export default defineNode({
     does: 'Animated smoke, ink, fire or paint that flows and curls like the real thing, on a transparent background. It shows smoke as soon as you add it, with nothing wired.',
     steps: [
       'Add it. Smoke already rises from the bottom middle.',
-      'Pick a Look: Smoke, Ink in water, Fire or Paint swirl. Use Amount, Rise or sink, Swirl and Fade to taste.',
+      'Pick a Look: Smoke, Ink in water, Fire or Paint swirl. Use Amount, Rise or sink, Swirl and Fade to taste. For Fire, tick Advanced settings to give the fire your own colors.',
       'To pour it off your own shapes, wire any picture (text, a shape, a video, a 3D object layer) into Paint with. The fluid comes off its shapes, in its colors.',
       'Put it over a picture with Stack, or set a Background color. Wind blows it sideways.',
     ],
@@ -154,7 +159,7 @@ export default defineNode({
     speed: { type: 'number', default: 1, min: 0.1, max: 3, step: 0.01, label: 'Speed', hint: 'How fast time runs. 1 is natural, below 1 is slow motion.' },
     windDeg: { type: 'number', default: 90, min: -180, max: 180, step: 1, scrubSpan: 360, unit: 'deg', label: 'Wind direction', group: 'Wind', hint: '0 = blowing up, 90 = blowing right, 180 = blowing down, -90 = blowing left.' },
     wind: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Wind strength', group: 'Wind', hint: '0 = no wind.' },
-    color: { type: 'color', default: [1, 1, 1, 1], label: 'Color', group: 'Color', hint: 'The color of smoke and ink. Leave it white and Ink and Paint swirl use their own colors. Fire is always flame colored. A picture in Paint with brings its own colors.' },
+    color: { type: 'color', default: [1, 1, 1, 1], label: 'Color', group: 'Color', hint: 'The color of smoke and ink. Leave it white and Ink and Paint swirl use their own colors. Fire is colored by Flame color instead. A picture in Paint with brings its own colors.' },
     background: { type: 'color', default: [0, 0, 0, 0], label: 'Background', group: 'Color', hint: 'Transparent by default, so it lays over whatever is behind it. Pick a color to fill the picture.' },
     emitX: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.005, unit: 'norm', label: 'Source X', group: 'Source', hint: 'Where the fluid comes from when no picture is wired into Paint with. 0 = left edge, 1 = right edge.' },
     emitY: { type: 'number', default: 0.92, min: 0, max: 1, step: 0.005, unit: 'norm', label: 'Source Y', group: 'Source', hint: '0 = top edge, 1 = bottom edge.' },
@@ -179,6 +184,24 @@ export default defineNode({
     cooling: { advanced: true, type: 'number', default: 0.55, min: 0, max: 6, step: 0.01, label: 'Cool-down', group: 'Custom look', hint: 'How fast the heat (the thing that makes it rise) is lost. High: it rises only a short way.', visibleIf: isCustom },
     shading: { advanced: true, type: 'number', default: 1, min: 0, max: 2, step: 0.01, label: 'Light and shade', group: 'Custom look', hint: 'Soft shading that makes smoke look puffy. 0 is flat.', visibleIf: isCustom },
     flame: { advanced: true, type: 'bool', default: false, label: 'Flame colors', group: 'Custom look', hint: 'Show the heat as a flame (white, yellow, orange, red) instead of colored smoke.', visibleIf: isCustom },
+    flameColor: {
+      advanced: true,
+      type: 'enum',
+      default: 'natural',
+      label: 'Flame color',
+      group: 'Color',
+      hint: 'The color of the flame: natural orange, blue, green, purple, or pick Your own colors to choose a Core color and an Edge color.',
+      visibleIf: showsFlame,
+      options: [
+        { value: 'natural', label: 'Natural' },
+        { value: 'blue', label: 'Blue' },
+        { value: 'green', label: 'Green' },
+        { value: 'purple', label: 'Purple' },
+        { value: 'custom', label: 'Your own colors' },
+      ],
+    },
+    flameInner: { advanced: true, type: 'color', default: [1, 0.8, 0.25, 1], label: 'Core color', group: 'Color', hint: 'The color in the hottest middle of the flame.', visibleIf: (p) => showsFlame(p) && p.flameColor === 'custom' },
+    flameOuter: { advanced: true, type: 'color', default: [1, 0.3, 0.04, 1], label: 'Edge color', group: 'Color', hint: 'The color at the tips and edges of the flame.', visibleIf: (p) => showsFlame(p) && p.flameColor === 'custom' },
   },
   heavy: {
     best: () => ({ quality: 'high' }),
@@ -490,13 +513,14 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     const bgPremul = [bg[0] * bg[3], bg[1] * bg[3], bg[2] * bg[3], bg[3]];
     const wB = blend ? Math.min(1, Math.max(0, (f + 1 - (total - X)) / X)) : 0;
     const wS = wB * wB * (3 - 2 * wB);
+    const flameStops = p.flameColor === 'natural' || p.flameColor === undefined ? FLUID_NATURAL : flameRamp(p.flameColor as string, p.flameInner, p.flameOuter);
     const show = (a: State, b: State | null): ImageValue =>
       gpu.pass({
         label: 'fluid-show',
         size: out,
         format: 'rgba8unorm',
         textures: { vA: a.v, dA: a.d, vB: b ? b.v : null, dB: b ? b.d : null },
-        uniforms: { mixB: b ? wS : 0, thick: look.thick * (look.flame ? 1 : 1), shade: look.shade, flame: look.flame ? 1 : 0, bg: bgPremul, col: [c[0], c[1], c[2]], dir: [-0.6, -0.8] },
+        uniforms: { mixB: b ? wS : 0, fc0: flameStops[0], fc1: flameStops[1], fc2: flameStops[2], fc3: flameStops[3], thick: look.thick * (look.flame ? 1 : 1), shade: look.shade, flame: look.flame ? 1 : 0, bg: bgPremul, col: [c[0], c[1], c[2]], dir: [-0.6, -0.8] },
         wgsl: /* wgsl */ `
 fn bs(t: texture_2d<f32>, uv: vec2f) -> vec4f {
   let sz = vec2f(textureDimensions(t));
@@ -517,9 +541,9 @@ fn bs(t: texture_2d<f32>, uv: vec2f) -> vec4f {
        + textureSampleLevel(t, smp, vec2f(h1.x, h1.y), 0.0) * g1.x * g1.y;
 }
 fn flameColor(h: f32) -> vec4f {
-  var c = mix(vec3f(0.75, 0.08, 0.02), vec3f(1.0, 0.5, 0.06), smoothstep(0.12, 0.42, h));
-  c = mix(c, vec3f(1.0, 0.86, 0.32), smoothstep(0.4, 0.75, h));
-  c = mix(c, vec3f(1.0, 0.97, 0.88), smoothstep(0.75, 1.15, h));
+  var c = mix(u.fc0, u.fc1, smoothstep(0.12, 0.42, h));
+  c = mix(c, u.fc2, smoothstep(0.4, 0.75, h));
+  c = mix(c, u.fc3, smoothstep(0.75, 1.15, h));
   let a = smoothstep(0.03, 0.32, h);
   return vec4f(c * a, a);
 }

@@ -2,10 +2,15 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
-## [0.80.0-beta.12] - 2026-12-10
+## [0.80.0-beta.13] - 2026-12-10
 
 ### Changed
 - **Straight wires turn at right angles.** In Settings > Appearance > Wires, Straight now draws wires like a circuit board: only horizontal and vertical lines with sharp corners. They still go around the nodes that are in their way, just like Curved ones do. Curved is unchanged.
+
+## [0.80.0-beta.12] - 2026-12-10
+
+### Added
+- **Fire in your own colors.** Smoke & Fire 3D, Explosion 3D and Fluid 2D's Fire have a **Flame color** choice: Natural, Blue, Green, Purple or **Your own colors**, which adds a **Core color** (the hot middle) and an **Edge color** (the tips) to pick from. Explosion sparks follow the same colors. Smoke & Fire 3D's Flame color moved out of Advanced; on Fluid 2D it sits under Advanced settings. Projects made before keep their look, and a cached simulation stays valid when you change only the colors.
 
 ## [0.80.0-beta.11] - 2026-12-10
 

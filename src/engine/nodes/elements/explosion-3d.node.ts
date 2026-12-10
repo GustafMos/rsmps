@@ -14,6 +14,7 @@ import type { ImageValue } from '../../types';
  */
 
 const FLOOR = -1;
+const hasFlame = (p: Record<string, unknown>) => p.look !== 'dust';
 const isCustom = (p: Record<string, unknown>) => p.look === 'custom';
 
 export default defineNode({
@@ -26,7 +27,7 @@ export default defineNode({
     does: 'An explosion that really flows: a flash and fireball, then a billowing smoke cloud that rolls up and fades, with sparks flying out. It plays as soon as you add it, with nothing wired.',
     steps: [
       'Add it. A fireball goes off half a second in, above the floor (y = -1, where a default 3D Object stands). Pick a Look: Fireball (bright flame and dark smoke), Smoky blast or Dust burst.',
-      'Go off at is the second it explodes. Size makes it bigger. Power makes it fiercer and faster. Position X, Y and Z move where it goes off.',
+      'Go off at is the second it explodes. Size makes it bigger. Power makes it fiercer and faster. Position X, Y and Z move where it goes off. Flame color changes the fire and sparks; Your own colors lets you pick a Core color and an Edge color.',
       'To see it from another angle, wire a Camera into Camera. To put it with 3D Objects, put them in a Stack and give them the same Camera. In the Advanced settings one switch adds a socket: wire a 3D Object\'s Depth into it and objects in front cover the cloud.',
       'It is calculated live, one step per frame, and starts again every loop. For a heavy scene press "Cache simulation" in the panel, then set Simulation to Use cache for smooth playback. Any result can also be baked into pictures with the Cache / Bake node.',
     ],
@@ -79,6 +80,22 @@ export default defineNode({
     swirl: { advanced: true, type: 'number', default: 1, min: 0, max: 3, step: 0.01, label: 'Swirl', group: 'Blast', hint: 'How much the cloud rolls and billows. 0 is smooth.' },
     flash: { advanced: true, type: 'number', default: 1, min: 0, max: 3, step: 0.01, label: 'Flash brightness', group: 'Blast', hint: 'How bright the flash is in the first moment. 0 is no flash.' },
     sparks: { advanced: true, type: 'number', default: 1, min: 0, max: 1.2, step: 0.01, label: 'Sparks', group: 'Blast', hint: 'Hot specks that fly out and fall. 0 is none.', visibleIf: (p) => p.look !== 'dust' },
+    flameColor: {
+      type: 'enum',
+      default: 'natural',
+      label: 'Flame color',
+      hint: 'The color of the flame: natural orange, blue, green, purple, or pick Your own colors to choose a Core color and an Edge color.',
+      visibleIf: hasFlame,
+      options: [
+        { value: 'natural', label: 'Natural' },
+        { value: 'blue', label: 'Blue' },
+        { value: 'green', label: 'Green' },
+        { value: 'purple', label: 'Purple' },
+        { value: 'custom', label: 'Your own colors' },
+      ],
+    },
+    flameInner: { type: 'color', default: [1, 0.8, 0.25, 1], label: 'Core color', hint: 'The color in the hottest middle of the flame.', visibleIf: (p) => hasFlame(p) && p.flameColor === 'custom' },
+    flameOuter: { type: 'color', default: [1, 0.3, 0.04, 1], label: 'Edge color', hint: 'The color at the tips and edges of the flame.', visibleIf: (p) => hasFlame(p) && p.flameColor === 'custom' },
     customFire: { type: 'number', default: 1, min: 0, max: 2, step: 0.01, label: 'Fire', group: 'Custom look', hint: 'How much flame. 0 is smoke only.', visibleIf: isCustom },
     customSmoke: { type: 'number', default: 1, min: 0, max: 2, step: 0.01, label: 'Smoke', group: 'Custom look', hint: 'How much smoke.', visibleIf: isCustom },
     customSmokeColor: { advanced: true, type: 'color', default: [0.12, 0.115, 0.11, 1], label: 'Smoke color', group: 'Custom look', hint: 'The color of the smoke.', visibleIf: isCustom },
