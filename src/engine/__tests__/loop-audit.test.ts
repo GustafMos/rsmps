@@ -291,6 +291,8 @@ export const ROWS: Row[] = [
 
 /** Nodes that animate or read the clock but cannot or need not auto-loop here. */
 export const OUT_OF_SCOPE: Record<string, string> = {
+  'jitter-points': 'its output is a Points wire, not a picture; Every frame shakes each point around a circle between two fixed random offsets, whole turns per loop, so frame 0 equals the loop end: nodes/points/jitter-points.test.ts checks it',
+  'noise-move-points': 'its output is a Points wire, not a picture; the noise is sampled round a circle in time with whole cycles per loop, so it closes exactly: nodes/points/noise-move-points.test.ts checks it',
   'follow-path': 'its output is a Motion wire (a position and rotation), not a picture; progress = fract(start + whole laps x phase) (or an eased there-and-back on open paths), so it closes exactly: lib/path-follow.test.ts and nodes/curve/follow-path.test.ts compare frame 0 and the end of the loop',
   'copies-path': 'needs a Path and a 3D Model wired in, which this table cannot give it; the copies slide by whole laps x phase (a lap = once round the path), so the loop closes exactly: nodes/curve/copies-path.test.ts compares the end of the loop with its start and with half way',
   'text-path': 'needs a Path wired in and the app\'s font drawing; the text slides by whole laps x phase (on a line it goes there and back), so the loop closes exactly: lib/path-text.test.ts and nodes/curve/text-path.test.ts compare the start and the end of the loop',
