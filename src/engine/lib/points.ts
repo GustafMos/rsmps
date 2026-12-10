@@ -151,6 +151,8 @@ export function pointsFromModel(model: ModelValue): PointsValue {
     const useCol = mesh.hasColors && col.length >= n * 4;
     const useNor = nor.length >= n * 3;
     const plain = mesh.materials[0] ?? DEFAULT_MATERIAL;
+    // the part's own Color setting (3D Object, Model In): 'override' = one flat color, 'tint' = multiplies the file colors
+    const tm = part.tint?.mode, tc = part.tint?.color;
     for (let v = 0; v < n; v++) {
       const x = src[v * 3], y = src[v * 3 + 1], z = src[v * 3 + 2];
       const o = (at + v) * 3;
@@ -177,6 +179,17 @@ export function pointsFromModel(model: ModelValue): PointsValue {
         gg = plain.baseColor[1];
         bb = plain.baseColor[2];
         aa = plain.baseColor[3];
+      }
+      if (tc && tm === 'override') {
+        r = tc[0];
+        gg = tc[1];
+        bb = tc[2];
+        aa = tc[3];
+      } else if (tc && tm === 'tint') {
+        r *= tc[0];
+        gg *= tc[1];
+        bb *= tc[2];
+        aa *= tc[3];
       }
       Cd[q] = r;
       Cd[q + 1] = gg;
