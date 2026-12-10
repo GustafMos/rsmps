@@ -1207,16 +1207,16 @@ export interface PartsDrawParams extends GroundP {
   viewElevation?: number;
 }
 
-/** World-space box of a part: its mesh bounds through its matrix (column-major). */
-/** Centre and radius of the joint bounding sphere the built-in camera of the 3D Scene frames. A part with a valid `frame` counts with its turn-proof sphere. */
+/**
+ * Centre and radius the built-in camera of the 3D Scene frames. Each part counts with its box moved and scaled by its matrix but NOT
+ * turned, so turning one object does not zoom or shift the view (and the other objects do not seem to move). Unturned parts frame
+ * exactly as their true box.
+ */
 export function framingSphere(all: readonly ModelPart[]): { centerW: number[]; radiusW: number } {
   const lo = [Infinity, Infinity, Infinity];
   const hi = [-Infinity, -Infinity, -Infinity];
   for (const q of all) {
-    const f = q.frame && q.frame.matrix === q.matrix ? q.frame : null;
-    const b = f
-      ? { min: f.center.map((v) => v - f.radius), max: f.center.map((v) => v + f.radius) }
-      : q.liquid ? partBox({ ...q, mesh: { ...q.mesh, bounds: q.liquid.box } }) : partBox(q);
+    const b = unturnedBox(q.matrix, q.liquid ? q.liquid.box : q.mesh.bounds);
     for (let r = 0; r < 3; r++) {
       lo[r] = Math.min(lo[r], b.min[r]);
       hi[r] = Math.max(hi[r], b.max[r]);
@@ -1227,6 +1227,21 @@ export function framingSphere(all: readonly ModelPart[]): { centerW: number[]; r
   return { centerW, radiusW };
 }
 
+/** A local box through the translation and per-axis scale of a column-major matrix, ignoring its rotation. */
+function unturnedBox(m: readonly number[], bounds: { min: readonly number[]; max: readonly number[] }): { min: number[]; max: number[] } {
+  const min: number[] = [];
+  const max: number[] = [];
+  for (let r = 0; r < 3; r++) {
+    const s = Math.hypot(m[r * 4], m[r * 4 + 1], m[r * 4 + 2]);
+    const a = m[12 + r] + s * bounds.min[r];
+    const b = m[12 + r] + s * bounds.max[r];
+    min.push(Math.min(a, b));
+    max.push(Math.max(a, b));
+  }
+  return { min, max };
+}
+
+/** World-space box of a part: its mesh bounds through its matrix (column-major). */
 function partBox(part: ModelPart): { min: number[]; max: number[] } {
   const m = part.matrix;
   const { min, max } = part.mesh.bounds;
