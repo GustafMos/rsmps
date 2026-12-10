@@ -21,11 +21,10 @@ export default defineNode({
   guide: {
     does: 'Tints and brightens the dark parts, the middle and the bright parts of a picture with color wheels, like the grading tools of a video editor.',
     steps: [
-      'Wire a picture into Image.',
-      'Drag the dot in Shadows toward a color to tint the dark parts. Midtones is the middle, Highlights the bright parts, Everything the whole picture. The farther you drag the dot from the middle, the stronger the tint.',
+      'Wire a picture into Image, and the Image output into the next effect or into Output.',
+      'Drag the dot in Shadows toward a color to tint the dark parts. Midtones is the middle, Highlights the bright parts, Everything the whole picture. Farther from the middle = stronger.',
       'Drag the Brightness bar under a wheel to make that part darker or brighter.',
       'Double-tap a wheel (or a bar) to reset it, or press Reset all wheels.',
-      'Use the Image output: wire it into the next effect, or into Output to see the result. Contrast and Saturation are below the wheels.',
     ],
     needs: [
       { input: 'image', hint: 'Wire a picture here.' },
