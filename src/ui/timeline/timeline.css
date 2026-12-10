@@ -155,3 +155,29 @@
 .rs-pr--sheet .rs-pr__velbar.is-sel::after { background: var(--select); }
 .rs-pr--sheet .rs-pr__foot { display: none; }
 .rs-pr--sheet .rs-tl__foot { display: none; }
+
+/* Fade corners on a finger: the drawn corner stays small, its hit box is 40x40, and it sits just inside the trim edge so it never takes the trim */
+@media (pointer: coarse) {
+  .rs-tl__fade { --fo: 22px; top: 0; margin-left: calc(var(--fo) + 13px); }
+  .rs-tl__fade--r { margin-left: 0; margin-right: calc(var(--fo) + 13px); }
+  .rs-tl__fade::before { content: ''; position: absolute; inset: -13px; }
+  .rs-tl--sheet .rs-tl__fade { --fo: 40px; top: 13px; }
+}
+
+/* Add sound / Add clip picker */
+.rs-addpick { display: flex; flex-direction: column; min-height: 0; background: var(--bg-2); color: var(--text); }
+.rs-addpick.is-page { position: absolute; inset: 0; z-index: 36; }
+.rs-addpick.is-pop { position: fixed; z-index: 1000; border: 1px solid var(--accent-hi); box-shadow: var(--shadow-hard); background: var(--bg-3); }
+.rs-addpick__head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-1) var(--s-2); border-bottom: 1px solid var(--line); background: var(--bg-3); flex: none; }
+.rs-addpick__title { font-size: var(--fs-md, 14px); font-weight: 600; }
+.rs-addpick__list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.rs-addpick__row { display: flex; align-items: center; gap: var(--s-2); width: 100%; min-height: 44px; padding: 4px var(--s-3); background: transparent; border: 0; border-bottom: 1px solid var(--line); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.rs-addpick__row:hover, .rs-addpick__row:active { background: var(--bg-3); }
+.rs-addpick__row .rs-thumb { flex: none; }
+.rs-addpick__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-addpick__meta { flex: none; font-size: var(--fs-sm); color: var(--text-faint); }
+.rs-addpick__plus { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border: 1px dashed var(--line-strong); color: var(--text-dim); }
+.rs-addpick__import { color: var(--accent-hi, var(--text)); }
+.rs-addpick__empty { padding: var(--s-3); color: var(--text-dim); font-size: var(--fs-sm); line-height: 1.4; }
+.rs-addpick.is-page .rs-addpick__close { width: 44px; height: 44px; }
+.rs-tl__head--sheet .rs-tl__addbtn { color: var(--accent-hi, var(--text)); }

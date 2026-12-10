@@ -4,6 +4,8 @@ import { useApp } from '../store/context';
 import { getPeaks, type Peaks } from './peaks';
 
 const MAX_W = 4096;
+/** On a finger a clip narrower than this has no fade corners (they would take the trim and move gestures); the "Fades" / "Edit" button does the same job. */
+export const FADE_MIN_TOUCH_W = 200;
 
 /** Min/max waveform of an audio clip (source region offset .. offset + srcLength, repeated when looping). */
 export function ClipWave({ clip, pps }: { clip: Pick<TimelineClip, 'length' | 'offset' | 'loop' | 'srcLength' | 'asset'>; pps: number }) {
@@ -56,6 +58,8 @@ export function ClipHandles({ clip, pps, onGrab, loopHandle = true }: { clip: Pi
   const w = clip.length * pps;
   const fi = Math.min(w, clip.fadeIn * pps);
   const fo = Math.min(w, clip.fadeOut * pps);
+  const touch = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
+  const corners = !(touch && w < FADE_MIN_TOUCH_W);
   return (
     <>
       {(fi > 0 || fo > 0) && (
@@ -64,8 +68,8 @@ export function ClipHandles({ clip, pps, onGrab, loopHandle = true }: { clip: Pi
           {fo > 0 && <polygon points={`${w},0 ${w - fo},0 ${w},100`} />}
         </svg>
       )}
-      <span className="rs-tl__fade rs-tl__fade--l" style={{ left: fi }} title="Drag to fade in" onPointerDown={(e) => onGrab(e, 'fadeIn')} />
-      <span className="rs-tl__fade rs-tl__fade--r" style={{ right: fo }} title="Drag to fade out" onPointerDown={(e) => onGrab(e, 'fadeOut')} />
+      {corners && <span className="rs-tl__fade rs-tl__fade--l" style={{ left: fi }} title="Drag to fade in" onPointerDown={(e) => onGrab(e, 'fadeIn')} />}
+      {corners && <span className="rs-tl__fade rs-tl__fade--r" style={{ right: fo }} title="Drag to fade out" onPointerDown={(e) => onGrab(e, 'fadeOut')} />}
       {loopHandle && <span className={`rs-tl__loophandle${clip.loop ? ' is-on' : ''}`} title={clip.loop ? 'Looping: drag to change the length, click to turn looping off' : 'Drag right to repeat this clip, click to loop it'} onPointerDown={(e) => onGrab(e, 'loop')}>↻</span>}
     </>
   );
