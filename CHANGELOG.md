@@ -2,6 +2,11 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.80.0-beta.13] - 2026-12-10
+
+### Changed
+- **Straight wires turn at right angles.** In Settings > Appearance > Wires, Straight now draws wires like a circuit board: only horizontal and vertical lines with sharp corners. They still go around the nodes that are in their way, just like Curved ones do. Curved is unchanged.
+
 ## [0.80.0-beta.12] - 2026-12-10
 
 ### Added

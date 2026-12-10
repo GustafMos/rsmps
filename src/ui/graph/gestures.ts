@@ -21,6 +21,7 @@ import {
   type Rect,
 } from '../lib/geometry';
 import { layoutFor, socketWorld, wirePath } from '../lib/layout';
+import { squarePath } from './wireRoute';
 import { inputsAccepting } from '../lib/sockets';
 import { compatibleSockets } from '../lib/compat';
 import { wireError } from '../lib/wireConvert';
@@ -44,19 +45,19 @@ export function createGestures(app: AppCtx) {
   function updateEdges(offsets: ReadonlyMap<string, { dx: number; dy: number }>) {
     const g = ed.state.level;
     const router = ctl.router;
-    router?.drag(offsets);
+    router.drag(offsets);
     for (const e of g.edges) {
       const ends = offsets.has(e.from.node) || offsets.has(e.to.node);
       // a wire is only redone when one of its ends moves or a dragged node comes near it (or leaves it)
-      if (!ends && !(router && router.touched(e.id))) continue;
+      if (!ends && !router.touched(e.id)) continue;
       const ep = edgeEndpoints(g, reg, e, offsets);
       const els = ctl.edgeEls.get(e.id);
       if (ep && els) {
-        const r = router?.route(e.id, ep.from, ep.to, e.from.node, e.to.node);
-        const d = r ? r.d : wirePath(ep.from, ep.to);
+        const r = router.route(e.id, ep.from, ep.to, e.from.node, e.to.node);
+        const d = r.d;
         els[0]?.setAttribute('d', d);
         els[1]?.setAttribute('d', d);
-        if (r?.kind === 'fallback') els[2]?.setAttribute('d', d);
+        if (r.kind === 'fallback') els[2]?.setAttribute('d', d);
         else els[2]?.removeAttribute('d');
         const gr = ctl.edgeGrads.get(e.id);
         if (gr) {
@@ -78,7 +79,7 @@ export function createGestures(app: AppCtx) {
   /** Back to idle: every transient gesture flag, class and preview. Idempotent; called after anything that can swallow pointerup. */
   function reset() {
     abortAllTracking();
-    ctl.router?.endDrag();
+    ctl.router.endDrag();
     clearSpace();
     for (const c of ['is-panning', 'is-dragging', 'is-wiring', 'is-boxing', 'is-drop']) cls(c, false);
     if (ctl.box) ctl.box.style.display = 'none';
@@ -141,7 +142,7 @@ export function createGestures(app: AppCtx) {
     const canDetach = shiftDrag && (toggledOff || ids.length === 1);
     let detach = false;
     // the node being dragged is no obstacle for the wires it could be dropped on (they pass under it, that is how the drop shows)
-    if (single && (!connected || canDetach)) ctl.router?.setGhost(single.id);
+    if (single && (!connected || canDetach)) ctl.router.setGhost(single.id);
     const polylines = single && (!connected || canDetach) ? edgePolylines(g0, reg, undefined, ctl.router) : null;
     const hintAt = (ev: PointerEvent, text: string | null) => {
       const h = ctl.hint;
@@ -204,7 +205,7 @@ export function createGestures(app: AppCtx) {
       },
       () => {
         cls('is-dragging', false);
-        ctl.router?.endDrag();
+        ctl.router.endDrag();
         if (ctl.hint) ctl.hint.style.display = 'none';
         const ins = insert;
         setInsert(null);
@@ -255,7 +256,7 @@ export function createGestures(app: AppCtx) {
         updateEdges(offsets);
       },
       () => {
-        ctl.router?.endDrag();
+        ctl.router.endDrag();
         if (moved) ed.finishDrag(offsets, null);
       },
     );
@@ -371,7 +372,8 @@ export function createGestures(app: AppCtx) {
       // the fixed end is read again each time: a node that opened its hidden inputs below it pushes this one down
       const gn = ed.state.level.nodes.find((n) => n.id === fixed.node) ?? fnode;
       const fp = hintMoved ? socketWorld(gn, layoutFor(ed.state.level, gn, defOf(reg, gn)), fixed.side === 'out' ? 'out' : 'in', fixed.port) : fpos;
-      path?.setAttribute('d', fixed.side === 'out' ? wirePath(fp, end) : wirePath(end, fp));
+      const [from, to] = fixed.side === 'out' ? [fp, end] : [end, fp];
+      path?.setAttribute('d', ctl.router.getStyle() === 'square' ? squarePath(from, to) : wirePath(from, to));
     };
     draw(e.nativeEvent);
 
