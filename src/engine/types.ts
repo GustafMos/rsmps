@@ -15,7 +15,7 @@ import type { WaveParams } from './lib/water';
 /* Sockets and values                                                       */
 /* ----------------------------------------------------------------------- */
 
-export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'blocks' | 'crowd' | 'ragdoll' | 'path' | 'sky' | 'animal' | 'letters';
+export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'blocks' | 'crowd' | 'ragdoll' | 'path' | 'sky' | 'animal' | 'letters' | 'points';
 
 /**
  * A GPU image. RGBA8, sRGB-encoded, PREMULTIPLIED alpha, row 0 = top.
@@ -630,6 +630,50 @@ export interface LettersValue {
   effects: LetterEffect[];
 }
 
+/**
+ * One named value carried by every point of a Points wire: `size` numbers per point, interleaved (`data.length = count * size`).
+ * Never mutate `data` once output: a node that changes a value makes a new array (copy, then write).
+ */
+export interface PointAttr {
+  size: 1 | 2 | 3 | 4;
+  data: Float32Array;
+}
+
+/**
+ * A Points wire: a list of points, each carrying named values ("attributes"), the shared layer underneath 3D models, paths, terrains
+ * and pictures (see docs/ENGINE.md "Points wire" and lib/points.ts). Positions are in SCENE units, the same space as the 3D Model wire
+ * (y up). A picture turned into points stands upright facing the default camera: 4 units wide, centred on the origin, z = 0.
+ *
+ * Built-in attribute names (all optional except positions): `Cd` colour, straight sRGB rgba 0..1 (size 4); `size` point size in scene
+ * units (1); `N` normal (3); `uv` (2); `id` stable number per point (1); `age` (1). Any other name is a custom value the user made.
+ * Values are immutable once output.
+ */
+export interface PointsValue {
+  kind: 'points';
+  count: number;
+  /** Positions, x y z interleaved, scene units. Length = count * 3. */
+  P: Float32Array;
+  /** Named values per point (see above). */
+  attrs: Record<string, PointAttr>;
+  /**
+   * Optional faces joining the points, as triangles (3 point indices each). Present when the points came from a mesh or a terrain, so
+   * turning them back (From Points, or a points wire into a 3D Model input) rebuilds the same surface with the moved points.
+   * A node that deletes or adds points must drop or remap it.
+   */
+  tris?: Uint32Array;
+  /**
+   * Optional: what the points were made from, so they can be turned back into the same kind of thing. For a model, `ranges[i]` is the
+   * [first point, point count] of `model.parts[i]` (positions already in scene space, i.e. after each part's matrix).
+   */
+  from?:
+    | { kind: 'model'; model: ModelValue; ranges: [number, number][] }
+    | { kind: 'picture'; width: number; height: number; step: number }
+    | { kind: 'path'; closed: boolean }
+    | { kind: 'terrain'; cols: number; rows: number };
+  /** Identity for caches (GPU buffers of Draw Points, conversions), when the producer has one. */
+  key?: string;
+}
+
 export interface SocketValueMap {
   image: ImageValue;
   mask: MaskValue;
@@ -657,6 +701,7 @@ export interface SocketValueMap {
   sky: SkyValue;
   animal: AnimalValue;
   letters: LettersValue;
+  points: PointsValue;
 }
 export type Value = SocketValueMap[SocketType];
 
