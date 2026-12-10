@@ -2,7 +2,8 @@
  * Marker Camera end to end on the GPU: a picture of a marker on a table, drawn by a software renderer for a known camera, goes
  * through the node; a 3D Object is rendered with the camera the node outputs and must land where the marker is in the picture.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { setLiveDetectClock } from '../../lib/live-detect';
 import { defineNode } from '../../define';
 import { cameraBasis } from '../../lib/gen-camera';
 import { cameraFromPose, projectPoint, rotationAngle, poseFromCamera, type MarkerPose, type Pt } from '../../lib/marker-pose';
@@ -41,6 +42,14 @@ async function centreOf(t: Harness, img: ImageValue): Promise<{ n: number; x: nu
 }
 
 const BASE = { fov: FOV, smoothing: 0, objectSize: 1, floor: 0, analysis: '480' };
+
+// A slow fake wall clock: every frame the tests ask for counts as exact (never as live playback), however fast the machine is.
+let wall = 0;
+beforeEach(() => {
+  wall = 0;
+  setLiveDetectClock(() => (wall += 1000));
+});
+afterEach(() => setLiveDetectClock(null));
 
 describe('marker-camera: the object lands on the marker', () => {
   const views: [string, number, number, number, number][] = [
