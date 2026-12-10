@@ -1,0 +1,93 @@
+# UI rules
+
+Every new screen, panel, node face, menu and editor follows these rules. They come from the 0.9 UI audit (December 2026,
+desktop 1440x900 and 1280x720, phone 390x844, one project per discipline: motion, graphic, 3D, games, video, sound,
+live) and from the owner's standing rules in CLAUDE.md ("How features must be designed", "Wires are the only
+connections"). Where this file and CLAUDE.md differ, CLAUDE.md wins.
+
+The owner is an artist who works mostly on a phone. Judge every screen as a newcomer holding a phone.
+
+## Direction in one paragraph
+
+Quiet chrome, loud picture. The interface is greyscale with one blue accent; the picture, the wires and the socket
+colours are the only colourful things on screen. Each place shows one main thing and the one obvious next step.
+Explanations, keyboard hints and rare actions sit one tap away (a small `?`, a `...` menu, an "Advanced" section), not
+on screen by default. On a phone, one thing fills the screen at a time and nothing floats over the picture.
+
+## 1. Look
+
+- Use only the tokens in `src/ui/tokens.css`. No new colours, sizes or fonts in component CSS. If a token is missing,
+  add it to tokens.css in its own commit.
+- Chromatic colour is for meaning only: `--accent` = the main action or the selected choice; `--select`/`--yellow` =
+  selection and "this is on / live"; `--danger` = deletes and errors; socket colours = wires and sockets. Never use a
+  colour for decoration.
+- One primary (accent-filled) button per area. Everything else is a plain button.
+- The pixel font (`--font-pixel`) is for panel titles only. Buttons, values and labels use `--font-ui`.
+- Text is sentence case except panel titles. No internal ids on screen (node type ids like `object-3d`, param keys,
+  file-format jargon); keep those for tooltips of advanced users or dev builds.
+
+## 2. Quiet by default
+
+- A panel shows at most one hint line by default. Longer help goes behind the node's `?` / "What's this?" (handbook)
+  or a small `i`.
+- Keyboard hints ("Shift+A add", "Expand (H)") show on desktop only, in tooltips or a hint strip. Never on touch.
+- Buttons that can't do anything right now are hidden, unless seeing them teaches the next step; then they say why in
+  their tooltip / one line ("Reset position: nothing moved yet").
+- Rare and node-specific actions go into a submenu or the "Do more" page, never the first screen of a menu.
+
+## 3. Touch and phone
+
+- Every tap target on a phone is at least 40x40 CSS px (44 preferred), at any graph zoom. If the drawn element must be
+  smaller, give it a bigger invisible hit area. `scripts/screenshots/responsive.mjs` prints targets under 40 px: a new
+  feature adds zero of them on phone.
+- Nothing depends on hover, right-click, a keyboard or a double-click on a phone. Each has a visible tap equivalent;
+  long-press is a shortcut, never the only way.
+- One thing at a time: editors (timeline, keyframes, modeler / 3D workspace, curve, piano roll, Data view, layers)
+  open full screen on a phone with a title, the picture as a small preview if needed, and a clear "Done" at the top.
+  No half-height strips squeezed between other panels.
+- Nothing floats over the picture on a phone. Tool rows (Move / Turn / Size, Orbit view, viewer toolbars) dock in a
+  bar under the picture. The picture never shrinks below about a third of the screen height while it is the thing
+  being edited.
+- Sheets fit the screen: a bottom sheet holds the common actions without scrolling (about 7 rows); the rest go into
+  "More...".
+- The phone never changes the user's project behind their back (for example collapsing every node on first open).
+
+## 4. Nodes and the graph
+
+- Node face: title, the sockets in use, the few main settings, and a summary line. Hidden inputs open on request or
+  while a wire is dragged near (0.9 plan). Advanced settings stay behind "Advanced settings".
+- Collapsed nodes must be obvious to reopen: the whole title bar reopens on tap, and the expand arrow is a real target
+  (rule 3).
+- The selection toolbar never covers other nodes on a phone; it docks at the bottom of the graph.
+- New wire types get a socket colour in tokens.css; conversions show as a small chip on the wire (0.9 wiring rulebook).
+- Rule from CLAUDE.md, repeated because UI tends to break it: no hidden connections. A UI shortcut creates real,
+  visible wires in one undo step.
+
+## 5. Direct manipulation (gizmos)
+
+- One handle language for 2D and 3D: the same Move / Turn / Size / Pivot row in the same place (top of the picture on
+  desktop, the docked bar under the picture on phone), the same yellow handles, 44 px hit areas.
+- Axis toggles are buttons with a label ("X", "Y", "Z" at button size), not coloured letters.
+- Instructions for a handle show once in the tool row's `?`, not as text over the picture.
+
+## 6. Menus
+
+- Menus and popovers stay inside the window: flip or clamp; never open off-screen or under another panel's edge.
+- Order: what the user most likely wants (View, Rename, Duplicate, Delete), then node-specific one-step setups under a
+  single "Set up in one step..." row, then the rest.
+- Same actions, same words, on desktop right-click and phone long-press (`menuRegistry`).
+
+## 7. Panels and editors
+
+- New panels use the shared panel frame (`src/ui/panels/PanelFrame.tsx`) so they dock, pop out and close like the
+  others. A new editor also gets the phone full-screen shell (rule 3) rather than its own layout.
+- Desktop must still work at 1280x720 with Media, Inspector and Outputs open: nothing clipped at the right of the
+  transport bar or the top bar.
+
+## 8. Checklist before a UI change is reported
+
+1. Screenshots at desktop 1440x900, desktop 1280x720 and phone 390x844 (touch), of the first-use state and the main
+   state, judged as a newcomer.
+2. `responsive.mjs` measurements: no new horizontal overflow, no new phone tap targets under 40 px, no text under 12 px.
+3. No new colours, fonts or sizes outside tokens.css; no type ids or jargon on screen.
+4. Every action reachable by tap on a phone.
