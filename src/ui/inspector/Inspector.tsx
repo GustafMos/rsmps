@@ -53,6 +53,7 @@ import { RecorderPanel } from './RecorderPanel';
 import { ViewerFaderPanel } from './ViewerFaderPanel';
 import { StopMotionPanel } from './StopMotionPanel';
 import { PhysicsPanel } from './PhysicsPanel';
+import { ColorWheelsPanel, WHEEL_PARAM_KEYS } from './ColorWheelsPanel';
 import { RagdollPanel } from './RagdollPanel';
 import { RoomLightNote } from './ObjectAr';
 import { WalkAroundButton, WalkPanel } from './WalkPanel';
@@ -206,6 +207,7 @@ function NodePanel({ id }: { id: string }) {
   const wired = new Map(edges.filter((e) => e.to.node === id).map((e) => [e.to.port, e] as const));
   const legacyPins = useSelector(nodeViewStore, (s) => s.pins[id]);
   const pinned = node.pins ?? legacyPins ?? effectivePins(def, node);
+  const showWheels = node.type === 'color-wheels' && (node.params.mode ?? 'lgg') === 'lgg';
   const ctx: ActionCtx = { node, def, id, fullId, wired, ed, app };
   const actions = actionsFor(ctx);
   return (
@@ -301,6 +303,7 @@ function NodePanel({ id }: { id: string }) {
       {node.type === 'stop-motion' && <StopMotionPanel id={id} params={node.params} />}
       {node.type === 'ragdoll' && <RagdollPanel node={node} />}
       {node.type === 'physics' && <PhysicsPanel node={node} />}
+      {showWheels && <ColorWheelsPanel node={node} def={def} wired={new Set(wired.keys())} />}
       {def.playable && (
         <div className="rs-insp__sec">
           <div className="rs-caps">Keyboard</div>
@@ -326,6 +329,7 @@ function NodePanel({ id }: { id: string }) {
         def={def}
         wired={wired}
         pinned={pinned}
+        omit={showWheels ? new Set([...WHEEL_PARAM_KEYS].filter((k) => !wired.has(k))) : undefined}
         onSelectSource={(port) => { const e = wired.get(port); if (e) ed.select([e.from.node]); }}
         label={(port) => {
           const e = wired.get(port);
@@ -436,6 +440,7 @@ function ParamGroups({
   def,
   wired,
   pinned,
+  omit,
   onSelectSource,
   label,
   onDisconnect,
@@ -444,6 +449,8 @@ function ParamGroups({
   def: AnyNodeDef;
   wired: Map<string, unknown>;
   pinned: string[];
+  /** Settings another panel above already shows (they keep their sockets on the node). */
+  omit?: ReadonlySet<string>;
   onSelectSource: (port: string) => void;
   label: (port: string) => string;
   onDisconnect: (port: string) => void;
@@ -461,6 +468,7 @@ function ParamGroups({
     const kindMap = hasKind(def) ? KIND_GROUPS[String(node.params.kind ?? 'auto')] : undefined;
     for (const [key, p] of visibleParams(def, node.params, wiredIn)) {
       if (hasKind(def) && key === 'kind') continue; // shown as the picker at the top
+      if (omit?.has(key)) continue;
       // advanced settings stay hidden (keeping their values) until the box is ticked; a wired or pinned one is always shown
       if (!node.showAdvanced && isAdvancedParam(p) && !wired.has(key) && !pinned.includes(key)) continue;
       if (kindMap && p.group && !kindMap.includes(p.group)) continue;
@@ -480,7 +488,7 @@ function ParamGroups({
       g.items.push([key, p]);
     }
     return out;
-  }, [def, node.params, node.showAdvanced, wired, pinned, wiredIn]);
+  }, [def, node.params, node.showAdvanced, wired, pinned, wiredIn, omit]);
 
   const bundles = useMemo(() => paramBundles(def), [def]);
   // the Motion socket behaves like a bundle for the display: it drives Move and Rotate, and shows "from <node>" on each of them

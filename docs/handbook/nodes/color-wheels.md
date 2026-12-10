@@ -1,15 +1,16 @@
-# Lift Gamma Gain
+# Color Wheels
 
 _Color_
 
-Primary color correction with lift, gamma, gain and offset (each a color wheel plus a master), contrast with a pivot, and saturation.
+Tints and brightens the dark parts, the middle and the bright parts of a picture with color wheels, like the grading tools of a video editor.
 
 ## How to use
 
 1. Wire a picture into Image.
-2. You can also wire a mask into Mask (optional).
-3. Change Mode, Working space and Lift color in the panel until it looks right. Lift color: Pick a color: only its difference from gray matters (neutral gray = no tint).
-4. Use the Image output: wire it into the next effect, or into Output to see the result.
+2. Drag the dot in Shadows toward a color to tint the dark parts. Midtones is the middle, Highlights the bright parts, Everything the whole picture. The farther you drag the dot from the middle, the stronger the tint.
+3. Drag the Brightness bar under a wheel to make that part darker or brighter.
+4. Double-tap a wheel (or a bar) to reset it, or press Reset all wheels.
+5. Use the Image output: wire it into the next effect, or into Output to see the result. Contrast and Saturation are below the wheels.
 
 ## Needs to be wired
 
@@ -17,7 +18,7 @@ Primary color correction with lift, gamma, gain and offset (each a color wheel p
 
 ## In more detail
 
-Primary color correction with lift, gamma, gain and offset (each a color wheel plus a master), contrast with a pivot, and saturation. A second mode takes ASC CDL values (slope, offset, power, saturation) typed in from other software.
+Tint and brighten the dark parts, the middle and the bright parts of a picture with four color wheels (Lift, Gamma, Gain and Offset in grading apps), then adjust contrast and saturation. A second mode takes ASC CDL values (slope, offset, power, saturation) typed in from other software.
 
 ## Settings
 
