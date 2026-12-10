@@ -1,18 +1,18 @@
-import { WireRouter } from './wireRoute';
+import { WireRouter, type WireStyle } from './wireRoute';
 
-/** Wires go around nodes unless it has been switched off (`localStorage['rsmps.ui.plainWires'] = '1'`, a safety valve). */
-export function wiresGoAround(): boolean {
+/** The wire style: Curved (smooth bends) or Straight (right angles). Stored under the old key: '1' means Straight. */
+export function wireStyle(): WireStyle {
   try {
-    return localStorage.getItem('rsmps.ui.plainWires') !== '1';
+    return localStorage.getItem('rsmps.ui.plainWires') === '1' ? 'square' : 'curved';
   } catch {
-    return true;
+    return 'curved';
   }
 }
 
-/** Remember the wire style (the Settings page). Same key as the safety valve above. */
-export function saveWiresGoAround(on: boolean): void {
+/** Remember the wire style (the Settings page). */
+export function saveWireStyle(style: WireStyle): void {
   try {
-    if (on) localStorage.removeItem('rsmps.ui.plainWires');
+    if (style === 'curved') localStorage.removeItem('rsmps.ui.plainWires');
     else localStorage.setItem('rsmps.ui.plainWires', '1');
   } catch {
     /* lasts for this session only */
@@ -37,12 +37,16 @@ export class GraphController {
   readonly edgeEls = new Map<string, SVGPathElement[]>();
   /** The blend gradient of each wire whose two ends differ in type (kept in step with the path while dragging). */
   readonly edgeGrads = new Map<string, SVGLinearGradientElement>();
-  /** Switch wire routing on or off now (the caller redraws the wires). */
-  setRouting(on: boolean): void {
-    this.router = on ? (this.router ?? new WireRouter()) : null;
+  /** Change how wires are drawn now (the caller redraws the wires). */
+  setWireStyle(style: WireStyle): void {
+    this.router.setStyle(style);
   }
-  /** Routes wires around the nodes they are not connected to; `null` draws every wire as the plain curve. */
-  router: WireRouter | null = wiresGoAround() ? new WireRouter() : null;
+  /** Routes wires around the nodes they are not connected to, in the chosen style. */
+  readonly router: WireRouter = (() => {
+    const r = new WireRouter();
+    r.setStyle(wireStyle());
+    return r;
+  })();
   pointer = { x: 0, y: 0 };
   /** An output clicked (not dragged): the next click on another output merges the two. */
   pendingOut: { node: string; port: string } | null = null;

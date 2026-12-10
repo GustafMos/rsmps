@@ -3,7 +3,7 @@ import { useApp, useDefs, useEd } from '../store/context';
 import { useSelector } from '../store/createStore';
 import { nodeViewStore } from '../store/nodeView';
 import { edgeEndpoints } from '../lib/geometry';
-import { layoutFor, wirePath, type NodeLayout } from '../lib/layout';
+import { layoutFor, type NodeLayout } from '../lib/layout';
 import { wireTypes } from '../lib/wireTypes';
 import { defOf } from '../../engine/group';
 import type { Rect } from './wireRoute';
@@ -35,8 +35,8 @@ export const Wires = memo(function Wires() {
       rects.set(n.id, { x: n.x, y: n.y, w: l.width, h: l.height });
     }
     const router = graphCtl.router;
-    router?.setNodes(rects);
-    router?.retain(new Set(edges.map((e) => e.id)));
+    router.setNodes(rects);
+    router.retain(new Set(edges.map((e) => e.id)));
     const byId = new Map(nodes.map((n) => [n.id, n]));
     return edges.flatMap((e) => {
       const ep = edgeEndpoints(graph, io.registry, e, undefined, layouts);
@@ -44,8 +44,8 @@ export const Wires = memo(function Wires() {
       const t = wireTypes(io.registry, byId, e);
       const type = t.out;
       const mix = t.mixed ? { from: ep.from, to: ep.to, inType: t.in, id: `rs-wg-${e.id.replace(/[^A-Za-z0-9_-]/g, '_')}` } : null;
-      const r = router?.route(e.id, ep.from, ep.to, e.from.node, e.to.node);
-      return [{ e, d: r ? r.d : wirePath(ep.from, ep.to), over: r?.kind === 'fallback', type, mix }];
+      const r = router.route(e.id, ep.from, ep.to, e.from.node, e.to.node);
+      return [{ e, d: r.d, over: r.kind === 'fallback', type, mix }];
     });
   }, [nodes, edges, io, viewVersion, graphCtl]);
 

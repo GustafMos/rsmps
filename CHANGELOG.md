@@ -2,11 +2,16 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
-## [0.80.0-beta.13] - 2026-12-10
+## [0.80.0-beta.14] - 2026-12-10
 
 ### Fixed
 - **Saved frames and smooth fire when sound nodes sit elsewhere in the project.** A sound node in one branch (a Recorder, for example) used to make the whole project act as if it needed live sound: the green saved-frames bar on the timeline never filled, and Smoke & Fire 3D started over from empty on every loop, which made it lag. Now only what is actually wired to a sound-to-numbers node cares about live sound; everything else is saved and plays smoothly.
 - **The test project shows one try at a time.** It used to put every try on the graph at once, which was heavy. Now the graph holds only the try you are on, with an Output at the end showing its picture. Press Next, pick a row or press Show me and the graph changes to that try. Changes you make inside a try are not kept when you move on.
+
+## [0.80.0-beta.13] - 2026-12-10
+
+### Changed
+- **Straight wires turn at right angles.** In Settings > Appearance > Wires, Straight now draws wires like a circuit board: only horizontal and vertical lines with sharp corners. They still go around the nodes that are in their way, just like Curved ones do. Curved is unchanged.
 
 ## [0.80.0-beta.12] - 2026-12-10
 
@@ -19,6 +24,9 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 - **Image to 3D has a 3D Model output.** Turn it on and wire it into a 3D Scene (or Scatter on Surface, Picture on Surface and the other nodes that take a 3D Model) to stand your picture-made object next to other 3D objects in one scene. Press **Put in a 3D Scene** on an Image to 3D to do it in one tap. The model keeps the picture on the front and back, the thickness, the walls (picture edge, darker edge, one color or a Side image), the Back face choices, Lathe, and Move, Object scale, Rotate and Spin. Bevel, Relief from a Depth map, the Displace map and the Deform effects only show in the Image output.
 
 ## [0.80.0-beta.10] - 2026-12-09
+
+### Added
+- **Fragment Grid.** A new picture effect that cuts a picture, or a word from a Text node, into a grid of tiles, each showing its own shifted and squeezed copy so the subject repeats in steps, like fragmented lettering on a poster. Wire a picture or text into it, then change Tiles across, Squeeze and Grid shift; Rotate tiles, Random motion and Speed make it move.
 
 ### Fixed
 - **Walk Controls on a phone.** Pressing Walking (or Walk around) now opens the picture full size with the joystick, instead of a thin strip above the settings; the zoom hint no longer covers the joystick.

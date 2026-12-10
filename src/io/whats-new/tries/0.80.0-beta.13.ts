@@ -2,34 +2,22 @@ import type { Try } from '../types';
 
 export const TRIES: Try[] = [
   {
-    id: 'b13-fire-next-to-sound',
+    id: 'b13-straight-wires',
     version: '0.80.0-beta.13',
-    title: 'Fire stays smooth next to sound',
+    title: 'Straight wires with right-angle turns',
     steps: [
-      'Press the play button on the timeline and let the project loop once.',
-      'Watch the bar under the timeline while it plays.',
-      'Let it loop a second time. Nothing here uses the sound node, so it stays switched off.',
+      'Open Settings (the gear in the top bar), then Appearance, and find Wires.',
+      'Pick Straight, then look at the wire from Noise to Blur.',
+      'Drag the Gradient node in the middle up and down.',
+      'Switch back to Curved if you like, and look again.',
     ],
-    expect: 'The bar under the timeline turns green, and the second loop of the fire plays smoothly instead of starting over and lagging.',
+    expect: 'With Straight, the wire runs only in horizontal and vertical lines with sharp corners, and goes around the Gradient node. While you drag it the wire slips under it; when you let go, the wire goes around it in its new spot. Curved wires bend smoothly as before.',
     nodes: [
-      { id: 'fire', type: 'smoke-fire-3d', label: 'Smoke & Fire 3D' },
-      { id: 'tone', type: 'oscillator', label: 'Tone (off)', off: true, at: [0, 340] },
-      { id: 'levels', type: 'audio-level', label: 'Sound to Numbers', at: [300, 340] },
+      { id: 'noise', type: 'noise', label: 'Noise', at: [0, 0] },
+      { id: 'grad', type: 'gradient', label: 'Gradient (in the way)', at: [300, 0] },
+      { id: 'blur', type: 'blur', label: 'Blur', at: [600, 0] },
     ],
-    wires: ['tone.audio>levels.audio'],
-    focus: 'fire',
-  },
-  {
-    id: 'b13-one-try-at-a-time',
-    version: '0.80.0-beta.13',
-    title: 'One try at a time',
-    steps: [
-      'Look at the graph: only this try is on it, with an Output at the end.',
-      'Press Next in the list.',
-    ],
-    expect: 'The graph now shows only the next try, with its own Output, and the viewer shows that Output.',
-    nodes: [{ id: 'noise', type: 'noise', label: 'Noise' }],
-    wires: [],
-    focus: 'noise',
+    wires: ['noise>blur'],
+    focus: 'blur',
   },
 ];
