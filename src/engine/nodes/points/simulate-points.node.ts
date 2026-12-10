@@ -3,6 +3,7 @@ import { gpuPointsTextures } from '../../lib/points-gpu';
 import { cacheEstimate, runPointsCache, showCachedFrame } from '../../lib/points-sim/cache';
 import { colliderFrom, type ColliderData } from '../../lib/points-sim/collider';
 import { emitterFrom } from '../../lib/points-sim/emitter';
+import { shapeFrom, type ShapeData } from '../../lib/points-sim/spec';
 import { getPointsRun, hasPointsRun, PointsSimRun } from '../../lib/points-sim/run';
 import { MAX_POINTS_LIMIT, expectedAlive, simFrame, type PointsSimSpec } from '../../lib/points-sim/spec';
 import type { EmitterData } from '../../lib/points-sim/spec';
@@ -22,7 +23,7 @@ type P = Record<string, unknown>;
 const isRate = (p: P) => p.born !== 'start';
 const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 
-export function specOf(p: P, fps: number, collide = false): PointsSimSpec {
+export function specOf(p: P, fps: number, collide = false, collideShape = false): PointsSimSpec {
   const wind = [num(p.windX, 1), num(p.windY, 0), num(p.windZ, 0)];
   const wl = Math.hypot(wind[0], wind[1], wind[2]) || 1;
   const ws = num(p.windStrength, 0);
@@ -62,12 +63,14 @@ export function specOf(p: P, fps: number, collide = false): PointsSimSpec {
     thickness: Math.max(0, num(p.thickness, 0.03)),
     leave: p.leaveEdge !== false,
     flowing: p.flowing !== false,
+    shape: collideShape,
+    shapeSnap: Math.max(0, Math.min(1, num(p.shapeSnap, 0.5))),
     fps: Math.max(1, fps),
   };
 }
 
 /** What a stored cache depends on: every setting that changes the numbers, plus what feeds the emitter and the frame rate. */
-const processSig = (p: P, inputSig: string, fps: number, collideSig = '') => JSON.stringify({ spec: { ...specOf(p, 0, !!collideSig), fps }, emitter: inputSig, collide: collideSig });
+const processSig = (p: P, inputSig: string, fps: number, collideSig = '') => JSON.stringify({ spec: { ...specOf(p, 0, !!collideSig, false), fps }, emitter: inputSig, collide: collideSig });
 
 const short = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}k` : Math.round(n).toLocaleString('en-US'));
 
@@ -83,14 +86,15 @@ export default defineNode({
     steps: [
       'Add it and wire its Points output into Draw Points. A fountain sprays up from the floor.',
       'Change how it looks: Born (Per second or All at the start), Lifespan, Start speed, Max points. Gravity, Wind, Swirl, Vortex and Attract push the points around; Floor lets them bounce.',
-      'To spray from a shape, wire points (a 3D model or picture turned into points) into Points. New points are born on them and leave along their surface direction.',
-      'To make points land on a picture, wire it into Bump into picture: its shape becomes solid, points rest on its upward edges and slide off. For many points press "Cache simulation" in the panel.',
+      'To spray from a shape, wire points (a 3D model works too) into Born from: new points are born on them and leave along their surface direction. To land on a picture, wire it into Bump into picture.',
+      'To pull the points into a shape, wire points into Pull into shape and raise Pull into shape (0 = free, 1 = settled in it). Key it 0, 1, 0 to form the shape and fall apart again. Cache simulation is not used while a shape is wired.',
     ],
     seeAlso: ['draw-points', 'set-point-value', 'noise-move-points', 'to-points'],
   },
   inputs: {
     points: { type: 'points', label: 'Born from', lazy: true, freezeLive: true },
     collide: { type: 'image', label: 'Bump into picture', lazy: true, freezeLive: true },
+    shape: { type: 'points', label: 'Pull into shape', lazy: true, freezeLive: true },
   },
   outputs: { points: { type: 'points', label: 'Points' } },
   defaultPins: ['rate', 'life', 'gravity', 'swirl'],
@@ -135,6 +139,8 @@ export default defineNode({
     grip: { type: 'number', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Grip', group: 'Bump into picture', hint: 'How much points hold on to the picture\'s edges. 0 = they slide straight off, 1 = they stick where they land.', showWhenWired: 'collide' },
     thickness: { type: 'number', default: 0.03, min: 0, max: 1, softMax: 0.2, step: 0.005, scrubSpan: 0.1, label: 'Rest distance', group: 'Bump into picture', hint: 'How far from the edge points come to rest (scene units). A bigger number makes a thicker layer of points gather along an edge.', showWhenWired: 'collide' },
     leaveEdge: { type: 'bool', default: true, label: 'Leave at the edge', group: 'Bump into picture', hint: 'On: a point that falls below the picture, or out of its sides, disappears, so points leave at the bottom. Off: they keep falling.', showWhenWired: 'collide' },
+    shapePull: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Pull into shape', group: 'Pull into shape', hint: 'How strongly the points are drawn into the wired shape. 0 = no pull (gravity and the rest act as usual), 1 = they settle firmly into the shape. Animate it to turn a shape into points and back.', showWhenWired: 'shape' },
+    shapeSnap: { advanced: true, type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Snap', group: 'Pull into shape', hint: 'How quick and stiff the pull is. Low = lazy, high = snaps into the shape fast.', showWhenWired: 'shape' },
     floorOn: { type: 'bool', default: true, label: 'Floor', group: 'Floor', hint: 'A floor that points cannot fall through. 1 unit below the middle, where a default 3D Object stands.' },
     floorY: { type: 'number', default: -1, min: -20, max: 20, softMax: 4, step: 0.01, scrubSpan: 4, label: 'Floor height', group: 'Floor', hint: 'How high the floor is.', visibleIf: (p) => p.floorOn !== false },
     bounce: { type: 'number', default: 0.4, min: 0, max: 1, step: 0.01, label: 'Bounce', group: 'Floor', hint: 'How much points bounce back up. 0 = they stick, 1 = they keep all their speed.', visibleIf: (p) => p.floorOn !== false },
@@ -183,21 +189,24 @@ export default defineNode({
     const leaves = !!wired?.has('collide') && spec.leave;
     const alive = spec.born === 'start' ? `${short(n)} points` : `${spec.lifeSpread > 0 || leaves ? 'about ' : ''}${short(n)} points alive${capped ? ' (the most it allows)' : ''}${leaves ? ', fewer where they leave the picture' : ''}`;
     const from = wired?.has('points') ? 'born from the points wired in' : 'fountain';
+    const pulled = wired?.has('shape') ? ` · pulled into the wired shape (${Math.round(num(p.shapePull, 0.5) * 100)}%)` : '';
     const bump = wired?.has('collide') ? ' · lands on the wired picture (shape = its transparency, or its brightness if it has none)' : '';
-    return `${from}: ${alive}${bump}${p.simulation === 'cache' ? ' · cached (live if out of date)' : ''}`;
+    return `${from}: ${alive}${bump}${pulled}${p.simulation === 'cache' ? ' · cached (live if out of date)' : ''}`;
   },
   async render(ctx) {
     const p = ctx.params as unknown as P;
     const fps = ctx.time.fps;
     const collideSig = ctx.inputSignature('collide');
-    const spec = specOf(p, fps, !!collideSig);
+    const shapeSig = ctx.inputSignature('shape');
+    const spec = specOf(p, fps, !!collideSig, !!shapeSig);
     const frame = simFrame(ctx.time);
     const emitterSig = ctx.inputSignature('points');
-    const runSig = collideSig ? `${emitterSig}|solid:${collideSig}` : emitterSig;
+    const runSig = `${emitterSig}${collideSig ? `|solid:${collideSig}` : ''}${shapeSig ? `|shape:${shapeSig}` : ''}`;
     const ps = ctx.process;
     const background = ps?.background === true;
     const value = (gpu: NonNullable<PointsValue['gpu']>): PointsValue => ({ kind: 'points', count: spec.maxPoints, P: new Float32Array(0), attrs: {}, gpu });
-    if (ps && (p.simulation === 'cache' || background)) {
+    // the stored frames know nothing of a shape (it can be animated), so with a shape wired the points are always calculated live
+    if (ps && !shapeSig && (p.simulation === 'cache' || background)) {
       // the stored frames have no velocity: this path never allocates the velocity texture
       const stored = gpuPointsTextures(ctx.gpu, spec.maxPoints, false);
       if (await showCachedFrame(ctx.gpu, ps, spec, `${processSig(p, emitterSig, 30, collideSig)}|${fps}`, frame, stored, background)) return { points: value(stored) };
@@ -207,13 +216,17 @@ export default defineNode({
     const alloc = { create: (d: GPUBufferDescriptor) => ctx.gpu.createBuffer(d, 'points-sim'), destroy: (b: GPUBuffer) => ctx.gpu.destroyBuffer(b), createTexture: (d: GPUTextureDescriptor) => ctx.gpu.createTexture(d, 'points-sim'), destroyTexture: (t: GPUTexture) => ctx.gpu.destroyTexture(t) };
     let emitter: EmitterData | null = null;
     let collider: ColliderData | null = null;
+    let shape: ShapeData | null = null;
     if (!hasPointsRun(ctx.gpu.device, ctx.path, spec, runSig)) {
       emitter = await emitterFrom(ctx.gpu, emitterSig ? ((await ctx.pull('points', { seconds: 0 })) as PointsValue | null) : null);
       // the picture as it is at the start of the project: its shape is a wall for the whole run
       const pic = collideSig ? ((await ctx.pull('collide', { seconds: 0 })) as { kind?: string } | null) : null;
       if (pic && pic.kind === 'image') collider = await colliderFrom(ctx.gpu, pic as never);
+      // the shape as it is at the start of the project (like the emitter)
+      if (shapeSig) shape = shapeFrom(await emitterFrom(ctx.gpu, (await ctx.pull('shape', { seconds: 0 })) as PointsValue | null));
     }
-    const run = getPointsRun(ctx.gpu.device, ctx.path, spec, runSig, () => new PointsSimRun(ctx.gpu.device, spec, emitter, alloc, ctx.gpu.device, collider));
+    const run = getPointsRun(ctx.gpu.device, ctx.path, spec, runSig, () => new PointsSimRun(ctx.gpu.device, spec, emitter, alloc, ctx.gpu.device, collider, shape));
+    if (shapeSig) run.setPull(frame, num(p.shapePull, 0.5));
     await run.ensure(frame);
     run.solver.copyToTextures(tex);
     return { points: value(tex) };

@@ -1,0 +1,138 @@
+import type { Try } from '../types';
+
+export const TRIES: Try[] = [
+  {
+    id: 'b90-4-fire-in-scene',
+    version: '0.90.0-beta.4',
+    title: 'Fire inside a 3D Scene',
+    steps: [
+      'Look at the picture: a fire burns in the same 3D Scene as a blue ball that stands a little in front of it.',
+      'Click the ball\'s 3D Object and change Position X. The ball slides across the flames and hides the part of the fire it covers.',
+      'Click the 3D Object again and change Position Z to a big number. The ball moves behind the fire and the flames show in front of it.',
+    ],
+    expect: 'One picture where the ball and the fire hide each other correctly: in front of the fire the ball covers it, behind the fire the flames cover the ball.',
+    nodes: [
+      { id: 'fire', type: 'smoke-fire-3d', label: 'Fire' },
+      { id: 'ball', type: 'object-3d', label: 'Blue ball', params: { shape: 'sphere', posX: 0.4, posY: -0.5, posZ: -1.2, objectScale: 0.5, colorMode: 'override', baseColor: [0.25, 0.5, 1, 1] } },
+      { id: 'scene', type: 'scene-3d', label: '3D Scene' },
+    ],
+    wires: ['fire.model>scene.models', 'ball.model>scene.models'],
+    focus: 'scene',
+  },
+  {
+    id: 'b90-4-fire-lights-scene',
+    version: '0.90.0-beta.4',
+    title: 'Fire lights the scene',
+    steps: [
+      'Look at the white cube beside the fire: its side facing the fire glows warm and flickers.',
+      'Press play to see the flicker move.',
+      'Click the Fire and switch Lights the scene off. The cube goes back to plain white.',
+      'Switch Lights the scene on again. The glow returns.',
+    ],
+    expect: 'A white cube that glows orange on the side toward the fire when Lights the scene is on, and stays plain when it is off.',
+    nodes: [
+      { id: 'fire', type: 'smoke-fire-3d', label: 'Fire', params: { lightsScene: true } },
+      { id: 'cube', type: 'object-3d', label: 'White cube', params: { shape: 'cube', posX: 1.3, posY: -0.5, posZ: 0, objectScale: 0.45, colorMode: 'override', baseColor: [1, 1, 1, 1] } },
+      { id: 'scene', type: 'scene-3d', label: '3D Scene' },
+    ],
+    wires: ['fire.model>scene.models', 'cube.model>scene.models'],
+    focus: 'scene',
+  },
+  {
+    id: 'b90-4-combine-points',
+    version: '0.90.0-beta.4',
+    title: 'Combine Points',
+    steps: [
+      'Look at the picture: a ball of dots and a fountain of dots drawn together by one Draw Points.',
+      'Press play. The fountain moves while the ball stays.',
+      'Click Combine Points and press + add points to give it another set, or unplug one set. The picture follows.',
+    ],
+    expect: 'A ball and a fountain of points shown in one picture. Each keeps its own colors and sizes.',
+    nodes: [
+      { id: 'ball', type: 'to-points', label: 'A ball of points' },
+      { id: 'fountain', type: 'simulate-points', label: 'Fountain' },
+      { id: 'both', type: 'combine-points', label: 'Both together' },
+      { id: 'draw', type: 'draw-points', label: 'Show dots', params: { look: 'round', size: 0.7 } },
+    ],
+    wires: ['ball.points>both.points', 'fountain.points>both.points', 'both.points>draw.points'],
+    focus: 'draw',
+  },
+  {
+    id: 'b90-4-fog-in-scene',
+    version: '0.90.0-beta.4',
+    title: 'Fog inside a 3D Scene',
+    steps: [
+      'Look at the picture: three cubes stand at different distances with mist between them.',
+      'Click the Fog and raise Density. The far cubes fade into the mist first.',
+      'Click the nearest cube and change Position Z. The farther it is, the more it fades.',
+    ],
+    expect: 'Cubes that fade into the fog more the further away they are, while the near one stays clear.',
+    nodes: [
+      { id: 'fog', type: 'fog-3d', label: 'Fog' },
+      { id: 'near', type: 'object-3d', label: 'Near cube', params: { shape: 'cube', posX: -1.4, posY: -0.5, posZ: -1.5, objectScale: 0.4, colorMode: 'override', baseColor: [1, 0.5, 0.2, 1] } },
+      { id: 'mid', type: 'object-3d', label: 'Middle cube', params: { shape: 'cube', posX: 0, posY: -0.5, posZ: 1.5, objectScale: 0.4, colorMode: 'override', baseColor: [1, 0.5, 0.2, 1] } },
+      { id: 'far', type: 'object-3d', label: 'Far cube', params: { shape: 'cube', posX: 1.4, posY: -0.5, posZ: 5, objectScale: 0.4, colorMode: 'override', baseColor: [1, 0.5, 0.2, 1] } },
+      { id: 'scene', type: 'scene-3d', label: '3D Scene' },
+    ],
+    wires: ['fog.model>scene.models', 'near.model>scene.models', 'mid.model>scene.models', 'far.model>scene.models'],
+    focus: 'scene',
+  },
+  {
+    id: 'b90-4-cube-torus-points',
+    version: '0.90.0-beta.4',
+    title: 'Cube into a torus and back',
+    steps: [
+      'Press play. A cube made of dots turns into a ring (a torus), then lets go and falls apart.',
+      'Click Simulate Points and move Pull into shape to 0: the dots just fall. Move it to 1: they settle firmly into the ring.',
+    ],
+    expect: 'Dots that start as a cube, flow into a ring shape, then drop with gravity.',
+    project: { duration: 6, loop: true },
+    nodes: [
+      { id: 'cube', type: 'object-3d', label: 'Cube', params: { shape: 'cube', objectScale: 0.6 } },
+      { id: 'torus', type: 'object-3d', label: 'Torus', params: { shape: 'torus', objectScale: 0.8 } },
+      { id: 'cubePts', type: 'to-points', label: 'Cube points', params: { from: 'model', count: 4000 } },
+      { id: 'torusPts', type: 'to-points', label: 'Torus points', params: { from: 'model', count: 4000 } },
+      {
+        id: 'pull',
+        type: 'keyframes',
+        label: 'Pull over time',
+        params: {
+          curve: {
+            keys: [
+              { t: 0, v: 0, interp: 'smooth' },
+              { t: 0.35, v: 1, interp: 'hold' },
+              { t: 0.65, v: 1, interp: 'smooth' },
+              { t: 0.8, v: 0, interp: 'smooth' },
+              { t: 1, v: 0, interp: 'smooth' },
+            ],
+          },
+        },
+      },
+      { id: 'sim', type: 'simulate-points', label: 'Cube pulled into a torus', params: { born: 'start', amount: 4000, maxPoints: 4000, speed: 0, randomSpeed: 0, swirl: 0, life: 100, floorOn: false, size: 0.03 } },
+      { id: 'draw', type: 'draw-points', label: 'Show dots', params: { look: 'round', size: 0.7 } },
+    ],
+    wires: ['cube.model>cubePts.model', 'torus.model>torusPts.model', 'cubePts.points>sim.points', 'torusPts.points>sim.shape', 'pull.value>sim.shapePull', 'sim.points>draw.points'],
+    focus: 'draw',
+  },
+  {
+    id: 'b90-4-blend-points',
+    version: '0.90.0-beta.4',
+    title: 'Blend Points',
+    steps: [
+      'Look at the picture: dots halfway between a cube and a ring.',
+      'Click Blend Points and slide Amount to 0: it is the cube. Slide it to 1: it is the ring.',
+      'Change Paths to Scattered: the dots cross over on their way instead of moving neatly.',
+    ],
+    expect: 'The dots slide smoothly from the cube shape to the ring shape as Amount goes from 0 to 1.',
+    nodes: [
+      { id: 'cube', type: 'object-3d', label: 'Cube', params: { shape: 'cube', objectScale: 0.6 } },
+      { id: 'torus', type: 'object-3d', label: 'Torus', params: { shape: 'torus', objectScale: 0.8 } },
+      { id: 'cubePts', type: 'to-points', label: 'Cube points', params: { from: 'model', count: 4000 } },
+      { id: 'torusPts', type: 'to-points', label: 'Torus points', params: { from: 'model', count: 4000 } },
+      { id: 'blend', type: 'blend-points', label: 'Cube into torus' },
+      { id: 'draw', type: 'draw-points', label: 'Show dots', params: { look: 'round', size: 0.7 } },
+    ],
+    wires: ['cube.model>cubePts.model', 'torus.model>torusPts.model', 'cubePts.points>blend.points', 'torusPts.points>blend.target', 'blend.points>draw.points'],
+    focus: 'draw',
+  },
+];

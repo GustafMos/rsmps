@@ -2,6 +2,23 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.90.0-beta.4] - 2026-12-10
+
+Fire, smoke and fog inside a 3D Scene, fire that lights what is near it, and a way to join point sets.
+
+### Added
+- **Fire, smoke, explosions and fog inside a 3D Scene.** Right-click Smoke & Fire, Explosion or Fog and choose Put in a 3D Scene. They are then drawn together with your 3D Objects: objects in front of the fire hide it, objects behind it are hidden by it, and the scene's camera and sun are used.
+- **Fire lights the scene.** Nearby objects in the scene glow warm and flicker with the flames. Switch it off with Lights the scene on the fire. Up to 8 fires light one scene.
+- **Combine Points.** Joins any number of point sets into one. Every point keeps its own values; sets that lack a value get white and size 1.
+- **Blend Points.** Turns one shape of points into another (a 3D model works too): wire a shape into From and one into To, then animate Amount from 0 to 1. Neat paths sends neighbours to neighbours.
+- **Pull into shape on Simulate Points.** Wire points into the new Pull into shape socket and the simulated points are drawn into that shape. Animate Pull into shape from 0 to 1 and back to form the shape and let it fall apart again with gravity.
+
+### Changed
+- **Phone:** the Inspector page shows fully again, and dragging nodes by their title works as before.
+
+### Fixed
+- **Cached points played in the wrong order.** Anything after Simulate Points (Draw Points and so on) showed pictures from other frames once cached, so playback jumped back and forth. Every frame now caches its own picture.
+
 ## [0.90.0-beta.3] - 2026-12-10
 
 Speed: the first round of fixes from the performance audit, and point nodes on the graphics card.

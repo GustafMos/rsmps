@@ -1,7 +1,8 @@
 import { defineNode } from '../../define';
 import { simpleCamera } from '../../lib/gen-camera';
-import { applyCameraLight, cameraUniforms, FRAME_WGSL, LIGHT_FROM_CAMERA_PARAM, RAY_WGSL } from '../../lib/gen-3d';
-import { FOG_CUSTOM_BASE, FOG_LOOKS, FOG_STEPS, FOG_WGSL, lightVector, type FogLook, type FogQuality, type Rgb } from '../../lib/fog';
+import { applyCameraLight, LIGHT_FROM_CAMERA_PARAM } from '../../lib/gen-3d';
+import { drawFog, FOG_CUSTOM_BASE, FOG_LOOKS, FOG_STEPS, lightVector, type FogLook, type FogParams, type FogQuality, type Rgb } from '../../lib/fog';
+import { fogPart, modelValue } from '../../lib/model-value';
 import type { CameraValue } from '../../types';
 
 /**
@@ -27,7 +28,7 @@ export default defineNode({
     does: 'Fog and mist in your 3D scene. Alone it shows soft mist drifting over the floor; with a picture and its Depth wired in, it fogs that picture by distance so far things fade away.',
     steps: [
       'Add it. Mist already drifts over the floor (y = -1, where a default 3D Object stands) on a clear background. Put it in a Stack above other layers to see through it.',
-      'To fog a 3D scene: wire a 3D Object\'s (or Water Surface\'s) Image into Picture and its Depth into Depth, with the same Camera on all of them. Far things fade into the fog. With a Picture but no Depth, the whole picture is fogged evenly.',
+      'To fog a 3D scene the easy way: right-click Fog and choose "Put in a 3D Scene"; it is then drawn inside the scene with its Camera. The older way: wire a 3D Object\'s (or Water Surface\'s) Image into Picture and its Depth into Depth, with the same Camera on all of them. Far things fade into the fog. With a Picture but no Depth, the whole picture is fogged evenly.',
       'Pick a Look: Morning mist, Thick fog, Ground mist, Haze, Spooky, or Custom. Density is how thick it is, Height how high it reaches, Distance how far until things are lost in it. Wind moves the patches (0 = still fog).',
       'Advanced: Light shafts make a glow where you look toward the light. Quality sets how finely the fog is drawn: Phone-friendly is light enough for real time.',
     ],
@@ -39,7 +40,8 @@ export default defineNode({
     depth: { type: 'image', label: 'Depth' },
     camera: { type: 'camera', label: 'Camera' },
   },
-  outputs: { image: { type: 'image', label: 'Image' } },
+  outputs: { image: { type: 'image', label: 'Image' }, model: { type: 'model', label: '3D Model' } },
+  optionalOutputs: ['model'],
   defaultPins: ['look', 'density'],
   params: {
     look: {
@@ -109,8 +111,7 @@ export default defineNode({
     const offB = loop ? wind.map((w) => w * (travel - ctx.time.duration)) : offA;
     const steps = FOG_STEPS[p.quality as FogQuality] ?? FOG_STEPS.phone;
 
-    const uniforms = {
-      ...cameraUniforms(cam, size.width, size.height),
+    const fog: FogParams = {
       sig: (3 * dens) / dist,
       hgt: Math.max(0.05, base.height * (p.height as number)),
       pat: base.patchiness,
@@ -128,68 +129,9 @@ export default defineNode({
       blend: loop ? ctx.time.phase : 0,
       jit: 0.0,
     };
-    const textures: Record<string, NonNullable<typeof pic>> = {};
-    if (pic) textures.picTex = pic;
-    if (depth) textures.depthTex = depth;
-
-    const wgsl = /* wgsl */ `
-${RAY_WGSL}
-${FRAME_WGSL}
-${FOG_WGSL}
-
-fn frameUV(px: vec2f) -> vec4f {
-  let short = min(u.size.x, u.size.y);
-  let c = u.size * 0.5;
-  let p = vec2f(px.x - c.x, -(px.y - c.y));
-  return vec4f(p / (short * 0.5) - u.shift * 2.0, vec2f(p.x / c.x, p.y / c.y) - vec2f(u.shift.x * 2.0 * short / u.size.x, u.shift.y * 2.0 * short / u.size.y));
-}
-
-fn fx(uv: vec2f, px: vec2f) -> vec4f {
-  ${pic ? 'let pc = textureSampleLevel(picTex, smp, uv, 0.0);' : 'let pc = vec4f(0.0);'}
-  let f = frameUV(px);
-  var ro = vec3f(0.0);
-  var rd = vec3f(0.0, 0.0, 1.0);
-  if (!makeRay(f.xy, f.zw, &ro, &rd)) { return pc; }
-  // how far the fog is drawn along this pixel's ray
-  var t1 = u.cap;
-  var onScene = false;
-  ${
-    depth
-      ? `
-  var dp = textureSampleLevel(depthTex, smpNearest, uv, 0.0);
-  if (dp.a < 0.5 && pc.a > 0.02) {
-    // a soft silhouette pixel: borrow the depth of a solid neighbour
-    let e = 1.0 / u.size;
-    let d1 = textureSampleLevel(depthTex, smpNearest, uv + vec2f(e.x, 0.0), 0.0);
-    let d2 = textureSampleLevel(depthTex, smpNearest, uv - vec2f(e.x, 0.0), 0.0);
-    let d3 = textureSampleLevel(depthTex, smpNearest, uv + vec2f(0.0, e.y), 0.0);
-    let d4 = textureSampleLevel(depthTex, smpNearest, uv - vec2f(0.0, e.y), 0.0);
-    if (d1.a > 0.5) { dp = d1; } else if (d2.a > 0.5) { dp = d2; } else if (d3.a > 0.5) { dp = d3; } else if (d4.a > 0.5) { dp = d4; }
-  }
-  if (dp.a > 0.5) { t1 = min(dp.r, u.cap); onScene = true; }`
-      : ''
-  }
-  // where nothing solid is: the fog lies on the floor, so a ray that reaches the floor stops there
-  if (!onScene && rd.y < -1e-4 && ro.y > u.floorY) { t1 = min(t1, (u.floorY - 0.8 - ro.y) / rd.y); }
-  var fg = marchFog(ro, rd, u.t0, t1, px);
-  ${
-    pic && !depth
-      ? `
-  // no Depth: the picture counts as far away and is fogged evenly
-  let evenT = 1.0 - u.bg;
-  let fc = srgbToLinear(u.fogCol);
-  let L = normalize(u.light);
-  let evenS = (fc + (vec3f(1.0) - fc) * clamp(vec3f(1.0, 0.93, 0.78) * u.shafts * 0.3 * hgPhase(dot(rd, L)), vec3f(0.0), vec3f(1.0))) * u.bg;
-  fg = Fogged(fg.T * evenT, fg.S + evenS * fg.T);`
-      : ''
-  }
-  let pu = unpremul(pc);
-  let outA = clamp(pc.a * fg.T + (1.0 - fg.T), 0.0, 1.0);
-  let lin = srgbToLinear(pu.rgb) * (pc.a * fg.T) + fg.S;
-  let col = linearToSrgb(clamp(lin / max(outA, 1e-4), vec3f(0.0), vec3f(1.0)));
-  return vec4f(col * outA, outA);
-}`;
-    const image = ctx.gpu.pass({ label: 'fog-3d', size, uniforms, textures, wgsl });
-    return { image };
+    const image = drawFog(ctx.gpu, { fog, camera: cam, picture: pic ?? null, depth: depth ?? null, size });
+    // the same fog as a part for a 3D Scene (drawn there over the scene's own picture and depth, with the scene's camera and light)
+    const model = ctx.wants('model') ? modelValue([fogPart(fog)]) : null;
+    return { image, model };
   },
 });

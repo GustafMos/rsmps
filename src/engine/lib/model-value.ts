@@ -40,3 +40,17 @@ export function emptyMesh(): ParsedModel {
 export function liquidPart(liquid: NonNullable<ModelPart['liquid']>, move: [number, number, number]): ModelPart {
   return { mesh: emptyMesh(), matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, move[0], move[1], move[2], 1], liquid };
 }
+
+const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+
+/** A part that is a gas (see `ModelPart.volume`): `box` is the box it fills, in the scene's own space. */
+export function gasPart(gas: NonNullable<NonNullable<ModelPart['volume']>['gas']>): ModelPart {
+  const mesh = emptyMesh();
+  mesh.bounds = { min: [...gas.lo], max: [...gas.hi] };
+  return { mesh, matrix: [...IDENTITY], volume: { gas } };
+}
+
+/** A part that is a fog (see `ModelPart.volume`). It fills no box, so it never changes how a scene is framed. */
+export function fogPart(fog: NonNullable<NonNullable<ModelPart['volume']>['fog']>): ModelPart {
+  return { mesh: emptyMesh(), matrix: [...IDENTITY], volume: { fog } };
+}

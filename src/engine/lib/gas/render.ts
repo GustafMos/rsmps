@@ -64,8 +64,10 @@ export interface GasSpark {
 }
 
 export interface GasDraw {
-  /** The field buffer: vec4f (density, temperature, fuel, burn) per cell. */
-  field: GPUBuffer;
+  /** The field buffer: vec4f (density, temperature, fuel, burn) per cell. Give this or `atlas`. */
+  field?: GPUBuffer;
+  /** The field already turned into a picture of tiles (`gasToAtlas`), as a 3D Scene's model value carries it. */
+  atlas?: GasAtlas;
   nx: number;
   ny: number;
   nz: number;
@@ -92,7 +94,12 @@ export interface GasDraw {
 const FRAME_FLOATS = 456;
 const MAX_SPARKS = 48;
 
-export const GAS_WGSL = /* wgsl */ `
+/**
+ * The march shader. `atlas` = the field is read from a flat picture of tiles (one tile per slice, see `gasToAtlas`) instead of a 3D texture:
+ * a field that lives in a 3D Scene's model value must be a pooled picture so that it is kept and freed with the value. Only the way the field
+ * is read differs; the old 3D-texture text is unchanged.
+ */
+export const gasWgsl = (atlas: boolean) => /* wgsl */ `
 struct F {
   camPos: vec3f, proj: f32,
   camRight: vec3f, fovTan: f32,
@@ -112,7 +119,7 @@ struct F {
   sparks: array<vec4f, ${MAX_SPARKS * 2}>,
 };
 @group(0) @binding(0) var<uniform> u: F;
-@group(0) @binding(1) var vol: texture_3d<f32>;
+${atlas ? '@group(0) @binding(1) var vol: texture_2d<f32>;' : '@group(0) @binding(1) var vol: texture_3d<f32>;'}
 @group(0) @binding(5) var volSmp: sampler;
 @group(0) @binding(2) var outImg: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(3) var outDepth: texture_storage_2d<rgba16float, write>;
@@ -128,8 +135,25 @@ fn linSrgb(c: vec3f) -> vec3f { return pow(max(c, vec3f(0.0)), vec3f(1.0 / 2.2))
 
 // the field is a 3D texture (the hardware sampler does the trilinear blend: eight buffer reads per step in a loop made the software GPU
 // compiler hang). Outside the box the clamped edge is zero (the outer shell of cells is kept clean) except the floor, which clamps to the first row.
+${
+  atlas
+    ? `fn tileAt(xy: vec2f, z: f32) -> vec2f {
+  let cols = u.pad0;
+  let ty = floor(z / cols);
+  let tx = z - ty * cols;
+  let sz = vec2f(textureDimensions(vol));
+  return textureSampleLevel(vol, volSmp, (vec2f(tx * u.dims.x, ty * u.dims.y) + xy) / sz, 0.0).xy;
+}
 fn field(g: vec3f) -> vec2f {
+  let c = clamp(g + vec3f(0.5), vec3f(0.5), u.dims - vec3f(0.5));
+  let zf = c.z - 0.5;
+  let z0 = floor(zf);
+  let z1 = min(z0 + 1.0, u.dims.z - 1.0);
+  return mix(tileAt(c.xy, z0), tileAt(c.xy, z1), zf - z0);
+}`
+    : `fn field(g: vec3f) -> vec2f {
   return textureSampleLevel(vol, volSmp, (g + vec3f(0.5)) / u.dims, 0.0).xy;
+}`
 }
 fn hash3(p: vec3i) -> f32 {
   var h = u32(p.x) * 374761393u + u32(p.y) * 668265263u + u32(p.z) * 2147483647u;
@@ -282,6 +306,8 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
 }
 `;
 
+export const GAS_WGSL = gasWgsl(false);
+
 const TO_VOLUME_WGSL = /* wgsl */ `
 @group(0) @binding(0) var<storage, read> S: array<vec4f>;
 @group(0) @binding(1) var vol: texture_storage_3d<rgba16float, write>;
@@ -293,6 +319,176 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
   textureStore(vol, gid, vec4f(s.x, s.y, 0.0, 0.0));
 }
 `;
+
+/** The gas field as a flat picture: slice z sits in tile (z % cols, floor(z / cols)), each tile nx by ny cells; channels r = density, g = temperature. */
+export interface GasAtlas {
+  image: ImageValue;
+  cols: number;
+}
+
+const atlasSamplers = new WeakMap<GPUDevice, GPUSampler>();
+
+const TO_ATLAS_WGSL = /* wgsl */ `
+@group(0) @binding(0) var<storage, read> S: array<vec4f>;
+@group(0) @binding(1) var atlas: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(2) var<uniform> dims: vec4u;
+@compute @workgroup_size(4, 4, 4)
+fn main(@builtin(global_invocation_id) gid: vec3u) {
+  if (gid.x >= dims.x || gid.y >= dims.y || gid.z >= dims.z) { return; }
+  let s = S[gid.x + dims.x * (gid.y + dims.y * gid.z)];
+  let tile = vec2u(gid.z % dims.w, gid.z / dims.w);
+  textureStore(atlas, vec2u(tile.x * dims.x + gid.x, tile.y * dims.y + gid.y), vec4f(s.x, s.y, 0.0, 0.0));
+}
+`;
+
+/**
+ * Copy a field buffer into a pooled picture of tiles (kept and freed like any picture, so a 3D Model value can carry it). The caller owns
+ * the buffer. Tiles are laid out about square so the picture stays within the texture size limit.
+ */
+export function gasToAtlas(gpu: NodeGpu, field: GPUBuffer, nx: number, ny: number, nz: number, unit: number): GasAtlas {
+  const device = gpu.device;
+  const maxSide = device.limits.maxTextureDimension2D;
+  let cols = Math.min(nz, Math.max(1, Math.round(Math.sqrt((nz * ny) / nx))));
+  while (cols * nx > maxSide && cols > 1) cols--;
+  const rows = Math.ceil(nz / cols);
+  if (rows * ny > maxSide) throw new Error('The fire box is too large for this graphics card. Pick a lower Quality.');
+  const image = gpu.alloc(cols * nx, rows * ny, unit, 'rgba16float');
+  const dimsBuf = gpu.scratch(16, GPUBufferUsage.UNIFORM, 'gas atlas dims');
+  device.queue.writeBuffer(dimsBuf, 0, new Uint32Array([nx, ny, nz, cols]));
+  const conv = gpu.computePipeline('gas to atlas', TO_ATLAS_WGSL);
+  const enc = device.createCommandEncoder({ label: 'gas to atlas' });
+  const pass = enc.beginComputePass();
+  pass.setPipeline(conv);
+  pass.setBindGroup(
+    0,
+    device.createBindGroup({
+      layout: conv.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: { buffer: field } },
+        { binding: 1, resource: gpu.view(image.texture) },
+        { binding: 2, resource: { buffer: dimsBuf, size: 16 } },
+      ],
+    }),
+  );
+  pass.dispatchWorkgroups(Math.ceil(nx / 4), Math.ceil(ny / 4), Math.ceil(nz / 4));
+  pass.end();
+  device.queue.submit([enc.finish()]);
+  gpu.releaseScratch(dimsBuf);
+  return { image, cols };
+}
+
+/** At most this many fires light one 3D Scene (the biggest first). */
+export const MAX_FIRE_LIGHTS = 8;
+/** Floats of the lights buffer: a header vec4 (x = how many lights), then per light two vec4: position + reach, colour * strength. */
+export const FIRE_LIGHT_FLOATS = 4 * (1 + 2 * MAX_FIRE_LIGHTS);
+/** How bright one unit of fire emission is as a light. Chosen so a fire as big as a 1-unit object lights it clearly without blowing it out. */
+const FIRE_LIGHT_GAIN = 3;
+
+// One workgroup adds up the whole picture of tiles: where the fire glows (weighted by how much) and how much light it gives, in the colours
+// of the flame look. Same temperature -> colour as the march shader's own emission (`emit` in GAS_WGSL). Nothing is read back to the CPU.
+const FIRE_LIGHT_WGSL = /* wgsl */ `
+struct LU { lo: vec4f, hi: vec4f, dims: vec4f, fA: vec4f, fB: vec4f, fC: vec4f, fD: vec4f, misc: vec4f };
+@group(0) @binding(0) var<uniform> u: LU;
+@group(0) @binding(1) var vol: texture_2d<f32>;
+@group(0) @binding(2) var<storage, read_write> outL: array<vec4f>;
+var<workgroup> sp: array<vec4f, 256>;
+var<workgroup> sc: array<vec3f, 256>;
+fn srgbLin(c: vec3f) -> vec3f { return pow(max(c, vec3f(0.0)), vec3f(2.2)); }
+fn flameColor(x: f32) -> vec3f {
+  var c = mix(srgbLin(u.fA.rgb), srgbLin(u.fB.rgb), smoothstep(0.0, 0.4, x));
+  c = mix(c, srgbLin(u.fC.rgb), smoothstep(0.3, 0.75, x));
+  c = mix(c, srgbLin(u.fD.rgb), smoothstep(0.7, 1.0, x));
+  return c;
+}
+@compute @workgroup_size(256)
+fn main(@builtin(local_invocation_index) li: u32) {
+  let nx = u32(u.dims.x); let ny = u32(u.dims.y); let nz = u32(u.dims.z); let cols = u32(u.dims.w);
+  let total = nx * ny * nz;
+  let cell = (u.hi.xyz - u.lo.xyz) / u.dims.xyz;
+  var accP = vec4f(0.0);
+  var accC = vec3f(0.0);
+  for (var i = li; i < total; i += 256u) {
+    let x = i % nx; let y = (i / nx) % ny; let z = i / (nx * ny);
+    let t = textureLoad(vol, vec2u((z % cols) * nx + x, (z / cols) * ny + y), 0).y;
+    let h = clamp((t - 0.28) / 1.25, 0.0, 1.0);
+    if (h <= 0.0) { continue; }
+    let emit = flameColor(h) * (pow(h, 1.4) * u.misc.x);
+    let w = emit.r + emit.g + emit.b;
+    accP += vec4f((u.lo.xyz + (vec3f(f32(x), f32(y), f32(z)) + 0.5) * cell) * w, w);
+    accC += emit;
+  }
+  sp[li] = accP;
+  sc[li] = accC;
+  workgroupBarrier();
+  for (var s = 128u; s > 0u; s = s >> 1u) {
+    if (li < s) { sp[li] += sp[li + s]; sc[li] += sc[li + s]; }
+    workgroupBarrier();
+  }
+  if (li == 0u) {
+    let slot = u32(u.misc.y);
+    let mid = (u.lo.xyz + u.hi.xyz) * 0.5;
+    let ext = u.hi.xyz - u.lo.xyz;
+    let reach = max(ext.x, max(ext.y, ext.z)) * 2.0;
+    let w = sp[0].w;
+    if (w < 1e-6) {
+      outL[1u + slot * 2u] = vec4f(mid, reach);
+      outL[2u + slot * 2u] = vec4f(0.0);
+    } else {
+      outL[1u + slot * 2u] = vec4f(sp[0].xyz / w, reach);
+      outL[2u + slot * 2u] = vec4f(sc[0] * (cell.x * cell.y * cell.z) * u.misc.z, 0.0);
+    }
+  }
+}
+`;
+
+/** What `encodeFireLights` needs of a gas: its picture of tiles, box and look. */
+export interface FireLightSource {
+  atlas: ImageValue;
+  cols: number;
+  nx: number;
+  ny: number;
+  nz: number;
+  lo: [number, number, number];
+  hi: [number, number, number];
+  look: GasLook;
+}
+
+/**
+ * Fill `buffer` (a storage buffer of FIRE_LIGHT_FLOATS floats; the caller wrote its header) with one light per fire, from this frame's field,
+ * on the graphics card, in `enc` (so it runs before the pass that reads it). Returns scratch buffers to give back after the submit.
+ */
+export function encodeFireLights(gpu: NodeGpu, enc: GPUCommandEncoder, buffer: GPUBuffer, sources: FireLightSource[]): GPUBuffer[] {
+  const device = gpu.device;
+  const pipe = gpu.computePipeline('gas fire light', FIRE_LIGHT_WGSL);
+  const temp: GPUBuffer[] = [];
+  sources.slice(0, MAX_FIRE_LIGHTS).forEach((g, slot) => {
+    const ub = gpu.scratch(128, GPUBufferUsage.UNIFORM, 'fire light uniforms');
+    const f = new Float32Array(32);
+    f.set([...g.lo, 0], 0);
+    f.set([...g.hi, 0], 4);
+    f.set([g.nx, g.ny, g.nz, g.cols], 8);
+    g.look.flame.forEach((c, i) => f.set([...c, 0], 12 + i * 4));
+    f.set([g.look.flameGain, slot, FIRE_LIGHT_GAIN, 0], 28);
+    device.queue.writeBuffer(ub, 0, f);
+    temp.push(ub);
+    const pass = enc.beginComputePass({ label: 'gas fire light' });
+    pass.setPipeline(pipe);
+    pass.setBindGroup(
+      0,
+      device.createBindGroup({
+        layout: pipe.getBindGroupLayout(0),
+        entries: [
+          { binding: 0, resource: { buffer: ub, size: 128 } },
+          { binding: 1, resource: gpu.view(g.atlas.texture) },
+          { binding: 2, resource: { buffer: buffer, size: FIRE_LIGHT_FLOATS * 4 } },
+        ],
+      }),
+    );
+    pass.dispatchWorkgroups(1);
+    pass.end();
+  });
+  return temp;
+}
 
 const volumes = new WeakMap<GPUDevice, { gpu: NodeGpu; key: string; texture: GPUTexture; view: GPUTextureView; sampler: GPUSampler }>();
 
@@ -348,7 +544,7 @@ export function renderGas(gpu: NodeGpu, o: GasDraw): { image: ImageValue; depth:
   f.set([hide ? 1 : 0, o.wantDepth ? 1 : 0, hide ? hide.width : 1, hide ? hide.height : 1], 60);
   const sparks = (o.sparks ?? []).slice(0, MAX_SPARKS);
   f.set([sparks.length, 0, 0, 0], 64);
-  f.set([cu.pixK as number, 0, 0, 0], 68);
+  f.set([cu.pixK as number, o.atlas?.cols ?? 0, 0, 0], 68);
   // sparks start at float 72: the struct above has 17 vec4 before them
   sparks.forEach((s, i) => {
     f.set([s.x, s.y, s.z, s.r], 72 + i * 8);
@@ -360,28 +556,40 @@ export function renderGas(gpu: NodeGpu, o: GasDraw): { image: ImageValue; depth:
   const img = gpu.alloc(wW, wH, unit, 'rgba16float');
   const depthImg = o.wantDepth ? gpu.alloc(wW, wH, unit, 'rgba16float') : gpu.alloc(1, 1, unit, 'rgba16float');
   const dummy = hide ?? gpu.alloc(1, 1, unit, 'rgba16float');
-  const pipe = gpu.computePipeline("gas render", GAS_WGSL);
+  const pipe = gpu.computePipeline(o.atlas ? 'gas render atlas' : 'gas render', o.atlas ? gasWgsl(true) : GAS_WGSL);
 
   const enc = device.createCommandEncoder({ label: 'gas render' });
-  const vol = volumeFor(gpu, o.nx, o.ny, o.nz);
-  const dimsBuf = gpu.scratch(16, GPUBufferUsage.UNIFORM, 'gas dims');
-  device.queue.writeBuffer(dimsBuf, 0, new Uint32Array([o.nx, o.ny, o.nz, 0]));
-  const conv = gpu.computePipeline('gas to volume', TO_VOLUME_WGSL);
-  const cpass = enc.beginComputePass();
-  cpass.setPipeline(conv);
-  cpass.setBindGroup(
-    0,
-    device.createBindGroup({
-      layout: conv.getBindGroupLayout(0),
-      entries: [
-        { binding: 0, resource: { buffer: o.field } },
-        { binding: 1, resource: vol.view },
-        { binding: 2, resource: { buffer: dimsBuf, size: 16 } },
-      ],
-    }),
-  );
-  cpass.dispatchWorkgroups(Math.ceil(o.nx / 4), Math.ceil(o.ny / 4), Math.ceil(o.nz / 4));
-  cpass.end();
+  let volView: GPUTextureView;
+  let volSampler: GPUSampler;
+  let dimsBuf: GPUBuffer | null = null;
+  if (o.atlas) {
+    let smp = atlasSamplers.get(device);
+    if (!smp) atlasSamplers.set(device, (smp = device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' })));
+    volView = gpu.view(o.atlas.image.texture);
+    volSampler = smp;
+  } else {
+    const vol = volumeFor(gpu, o.nx, o.ny, o.nz);
+    volView = vol.view;
+    volSampler = vol.sampler;
+    dimsBuf = gpu.scratch(16, GPUBufferUsage.UNIFORM, 'gas dims');
+    device.queue.writeBuffer(dimsBuf, 0, new Uint32Array([o.nx, o.ny, o.nz, 0]));
+    const conv = gpu.computePipeline('gas to volume', TO_VOLUME_WGSL);
+    const cpass = enc.beginComputePass();
+    cpass.setPipeline(conv);
+    cpass.setBindGroup(
+      0,
+      device.createBindGroup({
+        layout: conv.getBindGroupLayout(0),
+        entries: [
+          { binding: 0, resource: { buffer: o.field! } },
+          { binding: 1, resource: vol.view },
+          { binding: 2, resource: { buffer: dimsBuf, size: 16 } },
+        ],
+      }),
+    );
+    cpass.dispatchWorkgroups(Math.ceil(o.nx / 4), Math.ceil(o.ny / 4), Math.ceil(o.nz / 4));
+    cpass.end();
+  }
   const pass = enc.beginComputePass();
   pass.setPipeline(pipe);
   pass.setBindGroup(
@@ -390,8 +598,8 @@ export function renderGas(gpu: NodeGpu, o: GasDraw): { image: ImageValue; depth:
       layout: pipe.getBindGroupLayout(0),
       entries: [
         { binding: 0, resource: { buffer: ub, size: f.byteLength } },
-        { binding: 1, resource: vol.view },
-        { binding: 5, resource: vol.sampler },
+        { binding: 1, resource: volView },
+        { binding: 5, resource: volSampler },
         { binding: 2, resource: gpu.view(img.texture) },
         { binding: 3, resource: gpu.view(depthImg.texture) },
         { binding: 4, resource: gpu.view(dummy.texture) },
@@ -402,7 +610,7 @@ export function renderGas(gpu: NodeGpu, o: GasDraw): { image: ImageValue; depth:
   pass.end();
   device.queue.submit([enc.finish()]);
   gpu.releaseScratch(ub);
-  gpu.releaseScratch(dimsBuf);
+  if (dimsBuf) gpu.releaseScratch(dimsBuf);
 
   const out = { width: W, height: H, unit };
   let image = img;

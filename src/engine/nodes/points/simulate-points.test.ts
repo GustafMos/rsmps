@@ -3,6 +3,7 @@ import { makePoints } from '../../lib/points';
 import { pointsOnCpu } from '../../lib/points-gpu';
 import { emitterData } from '../../lib/points-sim/emitter';
 import { PackedPlayer } from '../../lib/points-sim/solver';
+import { shapeFrom } from '../../lib/points-sim/spec';
 import { gpuPointsTextures } from '../../lib/points-gpu';
 import { PointsSimRun, clearPointsRuns } from '../../lib/points-sim/run';
 import type { PointsSimSpec } from '../../lib/points-sim/spec';
@@ -231,6 +232,75 @@ describe('simulate-points node', () => {
     }
     expect(right).toBeGreaterThan(20);
     expect(right).toBeLessThan(80);
+  });
+
+  it('Pull into shape: with Pull 1 and gravity on the points settle into the shape; with 0 they fall', { timeout: 240_000 }, async () => {
+    const t = await harness();
+    // the shape: 8 points on a ring high above the floor; the sim points are born on a different ring
+    const ring = (y: number, r: number) => makePoints(new Float32Array(Array.from({ length: 8 }, (_, i) => [r * Math.cos((i / 8) * 6.2832), y, r * Math.sin((i / 8) * 6.2832)]).flat()));
+    const shape = ring(2, 1);
+    const base = { born: 'start', amount: 64, maxPoints: 1000, speed: 0, randomSpeed: 0, swirl: 0, drag: 0.1, life: 100, floorOn: false, gravity: 9.8 };
+    const dist = async (shapePull: number) => {
+      const out = (await t.run('simulate-points', { ...base, shapePull }, { points: ring(0, 3) as never, shape: shape as never }, { seconds: 2, project })).points as unknown as PointsValue;
+      const cpu = await pointsOnCpu(t.gpu.facade(), out);
+      let worst = 0;
+      let meanY = 0;
+      for (let i = 0; i < 64; i++) {
+        const k = i % 8;
+        const tx = Math.cos((k / 8) * 6.2832), tz = Math.sin((k / 8) * 6.2832);
+        worst = Math.max(worst, Math.hypot(cpu.P[i * 3] - tx, cpu.P[i * 3 + 1] - 2, cpu.P[i * 3 + 2] - tz));
+        meanY += cpu.P[i * 3 + 1] / 64;
+      }
+      return { worst, meanY };
+    };
+    const pulled = await dist(1);
+    expect(pulled.worst).toBeLessThan(0.05);
+    const free = await dist(0);
+    expect(free.meanY).toBeLessThan(-5); // fell: 0 - 0.5 g t^2 (less the air)
+    clearPointsRuns(t.gpu.device);
+  });
+
+  it('Pull into shape, animated: playing, scrubbing back and jumping give the same points', { timeout: 240_000 }, async () => {
+    const g = await testGpu();
+    const alloc = { create: (d: GPUBufferDescriptor) => g.createBuffer(d, 'test'), destroy: (b: GPUBuffer) => g.destroyBuffer(b), createTexture: (d: GPUTextureDescriptor) => g.createTexture(d, 'test'), destroyTexture: (t: GPUTexture) => g.destroyTexture(t) };
+    const em = emitterData(makePoints(new Float32Array([0, 5, 0, 1, 5, 0, 2, 5, 0, 3, 5, 0])));
+    const sh = shapeFrom(emitterData(makePoints(new Float32Array([0, 0, 0, 0, 0, 1]))));
+    const s = specOf({ swirl: 0, drag: 0, life: 100, lifeSpread: 0, randomSpeed: 0, floorOn: false, flowing: false, born: 'start', amount: 4, speed: 0, maxPoints: 8 }, FPS, false, true);
+    const pullOf = (f: number) => Math.max(0, Math.min(1, Math.sin((f / 60) * Math.PI)));
+    const mk = () => new PointsSimRun(g.device, s, em, alloc, g.device, null, sh);
+    const a = mk();
+    for (let f = 0; f <= 50; f++) {
+      a.setPull(f, pullOf(f));
+      await a.ensure(f);
+    }
+    const played = (await a.solver.read()).pos;
+    // scrub back to 20 (frames were all seen), then play on to 50 again
+    for (let f = 20; f <= 50; f += 10) {
+      a.setPull(f, pullOf(f));
+      await a.ensure(f);
+    }
+    expect(same((await a.solver.read()).pos, played)).toBe(true);
+    // a fresh run that sees every frame by jumping through them in a different order reaches the same state
+    const b = mk();
+    for (const f of [0, 50, 25, 10, 50]) {
+      b.setPull(f, pullOf(f));
+      await b.ensure(f);
+    }
+    for (let f = 0; f <= 50; f++) b.setPull(f, pullOf(f));
+    await b.ensure(50);
+    expect(same((await b.solver.read()).pos, played)).toBe(true);
+    // and the pull really did something: points are no longer where gravity alone would leave them
+    const free = mk();
+    free.setPull(0, 0);
+    await free.ensure(50);
+    expect(same((await free.solver.read()).pos, played)).toBe(false);
+    a.dispose(); b.dispose(); free.dispose();
+  });
+
+  it('Pull into shape shows only with a shape wired', () => {
+    const def = (sim as { params: Record<string, { showWhenWired?: string }> });
+    expect(def.params.shapePull.showWhenWired).toBe('shape');
+    expect(def.params.shapeSnap.showWhenWired).toBe('shape');
   });
 
   it('summary says what it is doing', async () => {

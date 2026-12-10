@@ -220,6 +220,33 @@ export interface ModelPart {
     /** Box the liquid lives in (model space), for framing a built-in camera. */
     box: { min: [number, number, number]; max: [number, number, number] };
   };
+  /**
+   * A gas or a fog, drawn INSIDE the 3D Scene (the part's `mesh` has no triangles; its `bounds` is the box it fills, so the built-in camera
+   * frames it; `matrix` is the identity: the numbers are already in the scene's space). The 3D Scene marches it with its own camera and
+   * sun, over its picture so far and hidden behind nearer models (and it hides what is behind it). Every other node ignores such a part.
+   * `gas` = Smoke & Fire 3D / Explosion 3D for this one frame: the field as a pooled picture of tiles (kept and freed with the value, see
+   * `texturesOf` in engine.ts). `fog` = Fog 3D: plain numbers (no simulation). Exactly one of the two is set.
+   */
+  volume?: {
+    gas?: {
+      /** The field as tiles, one per slice (lib/gas/render.ts `GasAtlas`). */
+      atlas: ImageValue;
+      cols: number;
+      nx: number;
+      ny: number;
+      nz: number;
+      lo: [number, number, number];
+      hi: [number, number, number];
+      look: import('./lib/gas/render').GasLook;
+      sparks?: import('./lib/gas/render').GasSpark[];
+      /** Seconds, for the noise. */
+      time: number;
+      maxSteps: number;
+      /** Lights the objects of the scene it is in (default on: only `false` turns it off). */
+      lights?: boolean;
+    };
+    fog?: import('./lib/fog').FogParams;
+  };
 }
 
 /** The shape of a posed character's body (see `ModelPart.body`). "Left" and "right" are the character's own. */

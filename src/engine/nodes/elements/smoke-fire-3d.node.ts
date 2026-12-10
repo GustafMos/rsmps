@@ -2,7 +2,8 @@ import { defineNode } from '../../define';
 import { applyCameraLight } from '../../lib/gen-3d';
 import { FIRE_LOOK_NAMES, GAS_QUALITY, defaultGasCamera, fireGeo, fireLook, fireSpec, qualityOf, type FireParams } from '../../lib/gas/looks';
 import { cacheEstimate, gasFrame, pickField, runGasCache } from '../../lib/gas/node-run';
-import { renderGas } from '../../lib/gas/render';
+import { gasToAtlas, renderGas } from '../../lib/gas/render';
+import { gasPart, modelValue } from '../../lib/model-value';
 import { gasSignature } from '../../lib/gas/sim';
 import type { ImageValue } from '../../types';
 
@@ -31,7 +32,7 @@ export default defineNode({
     steps: [
       'Add it. A small campfire already burns on the floor (y = -1, where a default 3D Object stands). Pick a Look: Campfire, Torch, Smoke column, Steam or Chimney smoke. Size makes it bigger, Amount is how much fuel it burns. Flame color changes the fire; Your own colors lets you pick a Core color (the hot middle) and an Edge color (the tips).',
       'Wind strength blows it sideways; Wind direction says where to (0 = to the right, 90 = away from the camera). Source X and Source Z move where it burns. Quality sets how finely the air is simulated: Phone-friendly is light enough for real time.',
-      'To see it from another angle, wire a Camera into Camera. To put it behind or in front of 3D Objects, put them in a Stack with the same Camera. In the Advanced settings a switch adds a socket: wire a 3D Object\'s Depth into it and objects in front cover the smoke.',
+      'To put it among 3D Objects: right-click it and choose "Put in a 3D Scene". The fire then burns inside the scene: objects in front hide it, it hides what is behind it, and the scene\'s Camera and light are used. It also lights the 3D Objects near it with a warm flickering glow (switch "Lights the scene" off to stop that). (The older way still works: a Stack with the same Camera, and the Hide behind switch.)',
       'It is calculated live, one step per frame, and starts again every loop. For a heavy scene press "Cache simulation" in the panel: it calculates every frame once and then plays from it; if you change the fire, press it again. In a project set to Live this happens by itself: a moment after you stop changing it, it caches in the background while everything else keeps playing, and shows a striped "Caching in the background" card until it is ready. Any result can also be baked with the Cache / Bake node.',
     ],
     seeAlso: ['explosion-3d', 'liquid-3d', 'fog-3d', 'object-3d', 'cache'],
@@ -42,8 +43,8 @@ export default defineNode({
     sizeFrom: { type: 'image', label: 'Size from' },
     hide: { type: 'image', label: 'Hide behind (Depth)', visibleIf: (p) => p.hideBehind === true },
   },
-  outputs: { image: { type: 'image', label: 'Image' }, depth: { type: 'image', label: 'Depth' } },
-  optionalOutputs: ['depth'],
+  outputs: { image: { type: 'image', label: 'Image' }, depth: { type: 'image', label: 'Depth' }, model: { type: 'model', label: '3D Model' } },
+  optionalOutputs: ['depth', 'model'],
   defaultPins: ['look', 'amount'],
   params: {
     look: {
@@ -105,6 +106,7 @@ export default defineNode({
     customSmoke: { type: 'number', default: 0.5, min: 0, max: 2, step: 0.01, label: 'Smoke', group: 'Custom look', hint: 'How much smoke comes off it.', visibleIf: isCustom },
     customSourceSize: { advanced: true, type: 'number', default: 0.4, min: 0.1, max: 1.5, step: 0.01, label: 'Width', group: 'Custom look', hint: 'How wide the burning spot is, in scene units.', visibleIf: isCustom },
     customSmokeColor: { advanced: true, type: 'color', default: [0.2, 0.19, 0.18, 1], label: 'Smoke color', group: 'Custom look', hint: 'The color of the smoke.', visibleIf: isCustom },
+    lightsScene: { type: 'bool', default: true, label: 'Lights the scene', hint: 'Inside a 3D Scene, the side of each 3D Object that faces the fire glows warm and flickers with the flames; the closer it is, the brighter. Smoke and fog alone give no light. Switch it off for an unlit scene.' },
     hideBehind: { advanced: true, type: 'bool', default: false, label: 'Hide behind', group: 'Layering', hint: 'Show a socket where you wire the Depth of a 3D Object (made with the same Camera). Objects in front then cover the smoke and fire.' },
     lightAzimuth: { type: 'number', default: -35, min: -180, max: 180, step: 1, unit: 'deg', label: 'Light azimuth', advanced: true, group: 'Lighting', hint: 'Left to right.' },
     lightElevation: { type: 'number', default: 40, min: -90, max: 90, step: 1, unit: 'deg', label: 'Light height', advanced: true, group: 'Lighting' },
@@ -146,10 +148,11 @@ export default defineNode({
     if (!field) {
       // Being cached in the background: not live, and nothing stored to show yet.
       const card = await ctx.process!.standIn();
-      return { image: card.image ?? null, depth: null } as never;
+      return { image: card.image ?? null, depth: null, model: null } as never;
     }
     const az = (p.lightAzimuth * Math.PI) / 180;
     const el = (p.lightElevation * Math.PI) / 180;
+    const camera = ctx.in.camera ?? defaultGasCamera(size.width, size.height);
     const { image, depth } = renderGas(ctx.gpu, {
       field: field.buffer,
       nx: geo.nx,
@@ -157,7 +160,7 @@ export default defineNode({
       nz: geo.nz,
       lo: geo.lo,
       hi: geo.hi,
-      camera: ctx.in.camera ?? defaultGasCamera(size.width, size.height),
+      camera,
       size: { width: size.width, height: size.height, unit: size.unit ?? 1 },
       light: [Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)],
       time: frame / fps,
@@ -166,7 +169,27 @@ export default defineNode({
       wantDepth: ctx.wants('depth'),
       maxSteps: geo.nx > 64 ? 150 : 110,
     });
+    // for a 3D Scene: this frame's field as a picture of tiles that rides on the model wire (the scene draws it with its own camera and sun)
+    let model = null;
+    if (ctx.wants('model')) {
+      const atlas = gasToAtlas(ctx.gpu, field.buffer, geo.nx, geo.ny, geo.nz, size.unit ?? 1);
+      model = modelValue([
+        gasPart({
+          atlas: atlas.image,
+          cols: atlas.cols,
+          nx: geo.nx,
+          ny: geo.ny,
+          nz: geo.nz,
+          lo: geo.lo,
+          hi: geo.hi,
+          look: fireLook(fp),
+          time: frame / fps,
+          maxSteps: geo.nx > 64 ? 150 : 110,
+          lights: p.lightsScene !== false,
+        }),
+      ]);
+    }
     field.release();
-    return { image, depth } as never;
+    return { image, depth, model } as never;
   },
 });

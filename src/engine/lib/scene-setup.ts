@@ -11,7 +11,7 @@ import type { GraphDoc, NodeInstance } from '../types';
 
 const SHIFT = 320;
 /** Node types that have a 3D Model output. */
-const MODEL_TYPES: readonly string[] = ['object-3d', 'image-to-3d', 'character-3d', 'modeler-3d', 'flag', 'cape', 'cloth', 'liquid-3d'];
+const MODEL_TYPES: readonly string[] = ['object-3d', 'image-to-3d', 'character-3d', 'modeler-3d', 'flag', 'cape', 'cloth', 'liquid-3d', 'smoke-fire-3d', 'explosion-3d', 'fog-3d'];
 /** Light and camera look settings the scene takes from the first node that is put in it (the scene lights every model the same). */
 export const LOOK_KEYS = ['cameraType', 'fov', 'lightAzimuth', 'lightElevation', 'ambient', 'specular', 'gloss', 'cel', 'celSteps', 'lightFromCamera', 'groundShadow', 'groundStrength', 'groundSoftness', 'groundHeight'];
 
@@ -25,7 +25,7 @@ export function sceneOf(g: GraphDoc, id: string): string | null {
 
 export function putInScene(g: GraphDoc, registry: Registry, id: string): { graph: GraphDoc; sceneId: string; created: boolean } {
   const node = g.nodes.find((n) => n.id === id);
-  if (!node || !canPutInScene(node)) throw new Error('Select a 3D Object, Image to 3D, 3D Character, 3D Modeler, Flag, Cape, Cloth or Liquid 3D to put in a scene.');
+  if (!node || !canPutInScene(node)) throw new Error('Select a 3D Object, Image to 3D, 3D Character, 3D Modeler, Flag, Cape, Cloth, Liquid 3D, Smoke & Fire 3D, Explosion 3D or Fog 3D to put in a scene.');
   const already = sceneOf(g, id);
   if (already) return { graph: g, sceneId: already, created: false };
   // another 3D Scene on this level takes the model (the last one added); otherwise a new one is made
@@ -41,11 +41,12 @@ export function putInScene(g: GraphDoc, registry: Registry, id: string): { graph
     const added = addNode(next, registry, 'scene-3d', { x: node.x + SHIFT, y: node.y });
     next = added.graph;
     sceneId = added.node.id;
-    for (const k of LOOK_KEYS) if (k in node.params) next = setParam(next, sceneId, k, node.params[k]);
+    // a Fog keeps its own light (its shafts look toward it); it must not turn the scene's sun
+    if (node.type !== 'fog-3d') for (const k of LOOK_KEYS) if (k in node.params) next = setParam(next, sceneId, k, node.params[k]);
     // what the node was wired to (its camera and the picture it takes its size from) goes to the scene by real wires too
-    for (const port of ['camera', 'size']) {
-      const w = g.edges.find((e) => e.to.node === id && e.to.port === port);
-      if (w) next = connect(next, registry, w.from, { node: sceneId, port });
+    for (const [from, to] of [['camera', 'camera'], ['size', 'size'], ['sizeFrom', 'size']]) {
+      const w = g.edges.find((e) => e.to.node === id && e.to.port === from);
+      if (w) next = connect(next, registry, w.from, { node: sceneId, port: to });
     }
   }
   next = connect(next, registry, { node: id, port: 'model' }, { node: sceneId, port: 'models' });

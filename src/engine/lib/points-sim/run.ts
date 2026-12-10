@@ -6,7 +6,7 @@
 import { PointsSolver, BYTES_PER_SLOT, type PointsSnapshot, type SimAlloc } from './solver';
 import type { ColliderData } from './collider';
 import { disposePackedPlayer } from './cache';
-import { specSignature, stepsAtFrame, warmSteps, type EmitterData, type PointsSimSpec } from './spec';
+import { specSignature, stepsAtFrame, warmSteps, type EmitterData, type PointsSimSpec, type ShapeData } from './spec';
 
 const CHECKPOINT_EVERY = 48;
 /** Bytes of checkpoints one run may keep on the card. */
@@ -30,8 +30,58 @@ export class PointsSimRun {
     alloc?: SimAlloc,
     readonly owner: object = device,
     collider: ColliderData | null = null,
+    shape: ShapeData | null = null,
   ) {
-    this.solver = new PointsSolver(device, spec, emitter, alloc, collider);
+    this.solver = new PointsSolver(device, spec, emitter, alloc, collider, shape);
+    this.solver.pullAt = (step) => this.pullForStep(step);
+  }
+
+  /**
+   * The strength of "Pull into shape" can be animated, but the run is kept between frames, so it is not part of the spec. The node tells
+   * the run the value for every frame it shows (`setPull`); the steps that lead into frame f use the value recorded for f, or the latest
+   * recorded before it. Playing forward records each frame just before it is stepped, so play = scrub as long as the frames in between
+   * were seen (a jump ahead uses the last seen value for the unseen frames, and is corrected: when a later frame's value turns out
+   * different, every checkpoint from it on is dropped and the run re-steps from the one before).
+   */
+  private readonly pulls = new Map<number, number>();
+  private pullLast = new Map<number, number>();
+  private pullStart = 0;
+
+  /** Record the value that frame `frame` shows. */
+  setPull(frame: number, value: number): void {
+    const f = Math.max(0, Math.floor(frame));
+    const v = Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
+    if (this.pulls.size === 0) this.pullStart = v;
+    if (this.pulls.get(f) === v) return;
+    this.pulls.set(f, v);
+    this.pullLast.clear();
+    // frames from f on may have been stepped with another value: forget the checkpoints from there, and re-step if the state is past it
+    for (const [k, snap] of [...this.checkpoints]) {
+      if (k >= f) {
+        this.solver.freeSnapshot(snap);
+        this.checkpoints.delete(k);
+      }
+    }
+    if (this.cur >= f) this.cur = -1;
+  }
+
+  private pullForStep(step: number): number {
+    const sub = Math.max(1, this.spec.substeps);
+    const frame = Math.max(0, Math.floor((step - warmSteps(this.spec)) / sub) + 1);
+    const hit = this.pullLast.get(frame);
+    if (hit !== undefined) return hit;
+    let v = this.pullStart;
+    for (let k = frame; k >= 0; k--) {
+      const g = this.pulls.get(k);
+      if (g !== undefined) {
+        v = g;
+        break;
+      }
+    }
+    if (step < warmSteps(this.spec)) v = this.pulls.get(0) ?? this.pullStart;
+    if (this.pullLast.size > 4096) this.pullLast.clear();
+    this.pullLast.set(frame, v);
+    return v;
   }
 
   /**
