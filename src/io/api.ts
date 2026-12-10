@@ -76,6 +76,8 @@ export interface PlayerState {
   fullRes: 'off' | 'rendering' | 'shown';
   /** Frame indices that are RAM-cached and will play back instantly. */
   cachedFrames: ReadonlySet<number>;
+  /** "Fill cache" switch and its progress (frames cached at the size playback replays at, of all frames). */
+  fillCache: import('./fill-cache').FillCacheInfo;
   /** Node id → error message from the last evaluation. */
   errors: ReadonlyMap<string, string>;
   /** Node id → milliseconds in the last evaluation. */
@@ -182,6 +184,20 @@ export interface Player {
    * rendering is paused or in safe mode (the viewed node is withheld then). `PlayerState.fullRes` says where it stands.
    */
   renderFullFrame(): boolean;
+  /**
+   * "Fill cache": while on, the frames missing from the frame cache are drawn one by one in the background (paused: in order from the
+   * playhead; playing: only in spare time ahead of it) until the whole timeline is green or the memory limit is reached. The playhead and
+   * the picture on show do not change. Remembered app-wide. `PlayerState.fillCache` says where it stands.
+   */
+  setFillCache(on: boolean): void;
+  /**
+   * Resolves when the player has spare time for `estimateMs` of background GPU work: not held/exporting, nobody dragging; paused and idle
+   * with the GPU queue empty, or playing with at least `estimateMs` (plus margin) before the next frame is due and the GPU queue empty.
+   * Rejects with an AbortError when `signal` aborts.
+   */
+  waitForSpareTime(estimateMs: number, signal?: AbortSignal): Promise<void>;
+  /** Background jobs say they are working; Fill cache waits while this returns true (their result changes the picture anyway). */
+  setBackgroundBusy(fn: (() => boolean) | null): void;
   getState(): PlayerState;
   /** Fires at most once per animation frame while something changes. */
   subscribe(listener: (state: PlayerState) => void): () => void;
@@ -749,6 +765,8 @@ export interface ProcessJob {
   /** A paused job waits for playback / dragging to stop, for its project to be open again, or for rendering to be resumed. */
   pausedFor?: string;
   result?: ProcessResult;
+  /** A background job: runs only in the GPU's spare time between frames, is not held by playback, never holds the player. */
+  background?: boolean;
 }
 
 export interface ProcessRunOptions {
@@ -760,6 +778,8 @@ export interface ProcessRunOptions {
   projectId?: string;
   /** Abort the job (same as `cancel`). */
   signal?: AbortSignal;
+  /** Run in the background (see `ProcessJob.background`). Default false. */
+  background?: boolean;
   /** Progress callback for this run only (the same data the scheduler publishes). */
   onProgress?: (p: { fraction: number; note?: string; detail?: Record<string, number> }) => void;
 }

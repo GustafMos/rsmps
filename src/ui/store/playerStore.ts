@@ -1,5 +1,6 @@
 import { createStore, type Store } from './createStore';
 import type { Io, PlayerState } from '../../io/api';
+import type { FillCacheInfo } from '../../io/fill-cache';
 
 /**
  * The slow-moving part of player state, exposed to React. Per-frame values (time, frame, cache)
@@ -18,10 +19,18 @@ export interface PlayerSlice {
   pixelSize: number;
   imageSize: { width: number; height: number } | null;
   totalFrames: number;
+  /** "Fill cache" switch and progress. */
+  fillCache: FillCacheInfo;
   audio: { needed: boolean; running: boolean; interrupted: boolean; micNodes: number; micState: 'off' | 'opening' | 'ready' | 'blocked' | 'unavailable' };
 }
 
+const FILL_OFF: FillCacheInfo = { on: false, state: 'off', cached: 0, total: 1, why: '' };
+
 const EMPTY: ReadonlyMap<string, never> = new Map<string, never>();
+
+function sameFill(a: FillCacheInfo, b: FillCacheInfo): boolean {
+  return a.on === b.on && a.state === b.state && a.cached === b.cached && a.total === b.total && a.why === b.why;
+}
 
 function sameMap<V>(a: ReadonlyMap<string, V>, b: ReadonlyMap<string, V>): boolean {
   if (a === b) return true;
@@ -42,6 +51,7 @@ export function createPlayerStore(io: Io): Store<PlayerSlice> {
     pixelSize: 1,
     imageSize: null,
     totalFrames: 1,
+    fillCache: FILL_OFF,
     audio: { needed: false, running: false, interrupted: false, micNodes: 0, micState: 'off' },
   });
   const apply = (s: PlayerState) => {
@@ -62,6 +72,7 @@ export function createPlayerStore(io: Io): Store<PlayerSlice> {
           ? cur.imageSize
           : s.imageSize,
       totalFrames: s.totalFrames,
+      fillCache: sameFill(cur.fillCache, s.fillCache) ? cur.fillCache : { ...s.fillCache },
       audio:
         cur.audio.needed === s.audio.needed && cur.audio.running === s.audio.running && cur.audio.interrupted === s.audio.interrupted && cur.audio.micNodes === s.audio.micNodes && cur.audio.micState === s.audio.micState
           ? cur.audio
@@ -78,6 +89,7 @@ export function createPlayerStore(io: Io): Store<PlayerSlice> {
       next.pixelSize !== cur.pixelSize ||
       next.imageSize !== cur.imageSize ||
       next.totalFrames !== cur.totalFrames ||
+      next.fillCache !== cur.fillCache ||
       next.audio !== cur.audio
     ) {
       store.set(next);

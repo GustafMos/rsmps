@@ -1,7 +1,7 @@
 import { defineNode } from '../../define';
 import { applyCameraLight } from '../../lib/gen-3d';
 import { FIRE_LOOK_NAMES, GAS_QUALITY, defaultGasCamera, fireGeo, fireLook, fireSpec, qualityOf, type FireParams } from '../../lib/gas/looks';
-import { cacheEstimate, cachedField, gasFrame, liveField, runGasCache } from '../../lib/gas/node-run';
+import { cacheEstimate, gasFrame, pickField, runGasCache } from '../../lib/gas/node-run';
 import { renderGas } from '../../lib/gas/render';
 import { gasSignature } from '../../lib/gas/sim';
 import type { ImageValue } from '../../types';
@@ -32,7 +32,7 @@ export default defineNode({
       'Add it. A small campfire already burns on the floor (y = -1, where a default 3D Object stands). Pick a Look: Campfire, Torch, Smoke column, Steam or Chimney smoke. Size makes it bigger, Amount is how much fuel it burns. Flame color changes the fire; Your own colors lets you pick a Core color (the hot middle) and an Edge color (the tips).',
       'Wind strength blows it sideways; Wind direction says where to (0 = to the right, 90 = away from the camera). Source X and Source Z move where it burns. Quality sets how finely the air is simulated: Phone-friendly is light enough for real time.',
       'To see it from another angle, wire a Camera into Camera. To put it behind or in front of 3D Objects, put them in a Stack with the same Camera. In the Advanced settings a switch adds a socket: wire a 3D Object\'s Depth into it and objects in front cover the smoke.',
-      'It is calculated live, one step per frame, and starts again every loop. For a heavy scene press "Cache simulation" in the panel: it calculates every frame once and then plays from it; if you change the fire, press it again. Any result can also be baked with the Cache / Bake node.',
+      'It is calculated live, one step per frame, and starts again every loop. For a heavy scene press "Cache simulation" in the panel: it calculates every frame once and then plays from it; if you change the fire, press it again. In a project set to Live this happens by itself: a moment after you stop changing it, it caches in the background while everything else keeps playing, and shows a striped "Caching in the background" card until it is ready. Any result can also be baked with the Cache / Bake node.',
     ],
     seeAlso: ['explosion-3d', 'liquid-3d', 'fog-3d', 'object-3d', 'cache'],
   },
@@ -115,6 +115,7 @@ export default defineNode({
     title: 'Cache simulation',
     description: 'Calculate the fire for every frame of the project once and store it. It then plays from that stored calculation by itself (Simulation switches to Use cache). The camera can still move.',
     standIn: 'preview',
+    backgroundInLive: true,
     paramsOnDone: { simulation: 'cache' },
     required: 'never',
     gpu: true,
@@ -141,8 +142,12 @@ export default defineNode({
     const geo = fireGeo(fp, FLOOR);
     const spec = fireSpec(fp, geo, fps);
     const frame = gasFrame(ctx.time);
-    let field = p.simulation === 'cache' && ctx.process ? await cachedField(ctx.gpu, ctx.process, spec, frame) : null;
-    field ??= await liveField(ctx.gpu, spec, frame);
+    const field = await pickField(ctx.gpu, ctx.process, spec, frame, p.simulation);
+    if (!field) {
+      // Being cached in the background: not live, and nothing stored to show yet.
+      const card = await ctx.process!.standIn();
+      return { image: card.image ?? null, depth: null } as never;
+    }
     const az = (p.lightAzimuth * Math.PI) / 180;
     const el = (p.lightElevation * Math.PI) / 180;
     const { image, depth } = renderGas(ctx.gpu, {

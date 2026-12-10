@@ -11,6 +11,7 @@ import { useApp, useEd, usePlayer } from '../store/context';
 import { useKeyboardTarget } from '../playKeys';
 import { RecordButton } from '../timeline/RecordButton';
 import { RenderPause } from './RenderPause';
+import { FillCacheSwitch } from './FillCacheSwitch';
 import { AudioOutputSelect } from './AudioOutputSelect';
 import { GoLiveButton } from '../stream/GoLiveDialog';
 import { VirtualOutButton } from '../virtual-out/VirtualOutDialog';
@@ -66,6 +67,7 @@ export function Transport() {
 
       <Readout />
       <Scrubber />
+      <FillCacheSwitch />
 
       <div className="rs-tp__group">
         <div className="rs-tp__field"><NumberField label="FPS" value={project.fps} min={1} max={120} integer defaultValue={24} onChange={(v) => ed.setProject({ fps: v })} /></div>

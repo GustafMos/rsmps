@@ -95,7 +95,7 @@ body { overflow-x: hidden; -webkit-tap-highlight-color: transparent; }
   .rs-tp__head::before { left: -6px; width: 14px; }
   .rs-mem { height: var(--touch); }
   .rs-rec__btn { height: var(--touch); }
-  .rs-tp__loop, .rs-tp__keep { height: var(--touch); }
+  .rs-tp__loop, .rs-tp__keep, .rs-tp__fill { height: var(--touch); }
 
   /* viewer bar */
   .rs-viewer__bar { height: 52px; }
@@ -271,6 +271,10 @@ html[data-vp='tablet'] .rs-tp__scrub { flex: 1 1 240px; }
 .rs-ptp .rs-tp__scrub { flex: 1; min-width: 40px; height: var(--touch); }
 .rs-ptp .rs-tp__rail, .rs-ptp .rs-tp__cache { top: 20px; height: 6px; }
 .rs-ptp .rs-tp__head { top: 10px; height: 24px; width: 3px; }
+.rs-ptp__fill { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: var(--touch); padding: 0 var(--s-2); gap: 0; line-height: 1.1; }
+.rs-ptp__fillname { font-size: var(--fs-sm); }
+.rs-ptp__fillstate { font-size: 10px; color: inherit; opacity: 0.85; white-space: nowrap; }
+.rs-ptp__fill.is-on { background: var(--yellow); border-color: #ffe08a; color: #1a1400; }
 .rs-ptp__audio { flex: none; min-height: var(--touch); padding: 0 var(--s-2); white-space: nowrap; gap: 4px; }
 .rs-ptp__play.is-on { background: var(--accent); }
 .rs-ptp__loop.is-on { background: var(--yellow); border-color: #ffe08a; color: #1a1400; }

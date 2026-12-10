@@ -34,6 +34,13 @@ The cache stores 2 bytes per cell per frame (8-bit smoke density, 8-bit heat) in
 about 24 MB, and refuses to start when it would take more than 640 MB (it tells you to lower Quality or shorten the project). A finished
 result can also be baked to a picture sequence with the Cache / Bake node.
 
+### Live projects cache by themselves
+In a project set to **Live** (Project settings, "How you'll use this project") both nodes cache in the background without a button press: once the node feeds
+something you see (an Output or the node you are viewing) and has been left alone for about a second and a half, it calculates the cache in the GPU's spare time
+between frames, so playback and editing of everything else go on. Meanwhile the node does not run the heavy live simulation: it shows its last cache (even an old one)
+or a striped "Caching in the background" card with a percentage; its badge says `caching 40%`. When it is ready, Simulation switches to Use cache and the fire plays from it.
+Changing the fire starts it again after the pause; pressing Cache simulation yourself takes over. In Making-a-file and Both projects nothing starts by itself.
+
 ### Time
 Frame k is the simulation stepped k times from empty (a campfire starts with about 1.25 s of burning already done). Playing forward continues
 from the kept state, one step per frame; scrubbing backwards (or a Loop restart) builds again from empty. Going far ahead in Live mode takes

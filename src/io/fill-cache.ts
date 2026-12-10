@@ -1,0 +1,95 @@
+/**
+ * "Fill cache": pure decisions (no GPU, no clock). The player renders the frames that are missing from its frame cache one at a time in
+ * the background (see PlayerImpl.fillStep); this file decides which frame is next, when to stop, when there is spare time, and what to say.
+ */
+
+/** First frame at or after `from` (wrapping round the clip) for which `has` is false; null when every frame is there. */
+export function nextMissing(from: number, total: number, has: (frame: number) => boolean): number | null {
+  if (total <= 0) return null;
+  const start = ((Math.round(from) % total) + total) % total;
+  for (let i = 0; i < total; i++) {
+    const f = (start + i) % total;
+    if (!has(f)) return f;
+  }
+  return null;
+}
+
+export interface FillInput {
+  total: number;
+  /** Where to start looking (the playhead, or the frame after it while playing). */
+  from: number;
+  /** True when the frame is cached at the size playback replays at. */
+  has: (frame: number) => boolean;
+  /** Bytes the cache holds now, and its limit. */
+  bytes: number;
+  maxBytes: number;
+}
+
+export type FillPlan = { kind: 'next'; frame: number; cached: number } | { kind: 'done'; cached: number } | { kind: 'full'; cached: number };
+
+/** Room kept free when judging whether one more frame fits: frames differ in size a little. */
+const FIT_MARGIN = 1.1;
+
+/**
+ * What to do next. `done` once every frame is cached; `full` when one more frame would not fit in the cache's memory limit (the cache
+ * must never be asked to evict to make room, or filling and evicting would go on forever); otherwise the next missing frame.
+ */
+export function planFill(i: FillInput): FillPlan {
+  let cached = 0;
+  for (let f = 0; f < i.total; f++) if (i.has(f)) cached++;
+  if (cached >= i.total) return { kind: 'done', cached };
+  if (i.maxBytes <= 0) return { kind: 'full', cached };
+  const avg = cached > 0 ? i.bytes / cached : 0;
+  if (cached > 0 && i.bytes + avg * FIT_MARGIN > i.maxBytes) return { kind: 'full', cached };
+  const frame = nextMissing(i.from, i.total, i.has);
+  return frame === null ? { kind: 'done', cached } : { kind: 'next', frame, cached };
+}
+
+/** Time to leave free behind a background job while playing: the job's cost plus a margin. */
+export function spareNeededMs(estimateMs: number): number {
+  return Math.max(0, estimateMs) * 1.3 + 3;
+}
+
+/** While playing: true when the next frame is due far enough away for a job that takes about `estimateMs`. */
+export function hasSpareBeforeNextFrame(timeLeftMs: number, estimateMs: number): boolean {
+  return timeLeftMs >= spareNeededMs(estimateMs);
+}
+
+/** Running estimate of what one background frame costs: smooth, but a slow frame counts at once. */
+export function updateEstimate(previous: number, measured: number): number {
+  if (!(measured >= 0)) return previous;
+  return measured > previous ? measured : previous * 0.7 + measured * 0.3;
+}
+
+export type FillState = 'off' | 'filling' | 'done' | 'full' | 'unavailable';
+
+export interface FillCacheInfo {
+  on: boolean;
+  state: FillState;
+  /** Frames cached at the size playback replays at, and all frames of the clip. */
+  cached: number;
+  total: number;
+  /** Plain-language reason when the state is 'unavailable'. */
+  why: string;
+}
+
+/** Name of the setting that limits the frame cache (Settings > Performance). */
+export const CACHE_LIMIT_SETTING = 'Computer memory limit';
+
+/** The line shown next to the switch. `short`: for a phone. */
+export function fillCacheText(i: FillCacheInfo, short = false): string {
+  switch (i.state) {
+    case 'off':
+      return '';
+    case 'filling':
+      return short ? `${i.cached}/${i.total}` : `Caching ${i.cached} of ${i.total} frames`;
+    case 'done':
+      return short ? 'All cached' : `All ${i.total} frames cached`;
+    case 'full':
+      return short ? `Full ${i.cached}/${i.total}` : `Memory full: ${i.cached} of ${i.total} frames fit. Raise ${CACHE_LIMIT_SETTING} in Settings > Performance.`;
+    case 'unavailable':
+      return short ? 'Not possible here' : i.why;
+  }
+}
+
+export const FILL_CACHE_HINT = 'Draws every frame once, in the background, until the whole timeline is green. Playback stays smooth: it only uses spare time.';

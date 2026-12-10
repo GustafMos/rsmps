@@ -17,6 +17,7 @@ import { compareStore, patchCompare, takeSnapshot } from './store/compare';
 import { getLive } from './store/live';
 import { requestKeyOp, type KeyOpKind } from './viewer/gizmoBus';
 import { selectNote } from './viewer/xformKeys';
+import { newBlankTab } from './store/features';
 
 export interface KeyCtx {
   app: AppCtx;
@@ -197,7 +198,7 @@ export const COMMANDS: Command[] = [
   { id: 'view.palette', label: 'Palette Studio', group: 'View', defaults: [], run: ({ app }) => { app.ed.studioTarget = null; app.ed.openDialog('palette'); } },
 
   { id: 'file.export', label: 'Export…', group: 'File', defaults: ['Ctrl+E'], run: (c) => c.app.ed.openDialog('export') },
-  { id: 'tab.new', label: 'New project tab', group: 'File', defaults: ['Ctrl+Alt+T'], run: (c) => void c.app.ed.newProjectTab() },
+  { id: 'tab.new', label: 'New project tab', group: 'File', defaults: ['Ctrl+Alt+T'], run: (c) => void newBlankTab(c.app.ed) },
   {
     id: 'tab.close',
     label: 'Close project tab',

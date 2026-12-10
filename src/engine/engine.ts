@@ -10,7 +10,7 @@ import { Registry, canConnect, paramBundles, paramMotion, paramSocketType } from
 import { Gpu } from './gpu/gpu';
 import { clampProxy, proxySize } from './lib/proxy-size';
 import { stableStringify } from './lib/stable-json';
-import { deriveProcessStatus, isServable, placeholderCard, PLACEHOLDER_STEPS, processDataPresent, processResultOf, type ProcessStatus } from './process';
+import { deriveProcessStatus, isBackgroundCaching, isServable, placeholderCard, PLACEHOLDER_STEPS, processDataPresent, processResultOf, type ProcessStatus } from './process';
 import { defOf, flattenGraph, groupData, groupDefOf, GROUP_TYPE, hasGroups, localId, nodeAtPath, PATH_SEP, resolveFlatTarget, storedCount, type FlatView } from './group';
 import type {
   SocketType,
@@ -767,6 +767,7 @@ export class Engine {
       state: status.state,
       result: status.result,
       servable: isServable(status, pdef.standIn),
+      background: isBackgroundCaching(status),
       frame: async (name, index, maxSide = 0) => {
         const it = item(name);
         if (!it || it.kind !== 'sequence') return null;
@@ -801,11 +802,12 @@ export class Engine {
       standIn: async () => {
         const out: Record<string, Value | null> = {};
         const outNames = Object.keys(def.outputs);
-        if (pdef.standIn === 'placeholder') {
+        const background = isBackgroundCaching(status);
+        if (pdef.standIn === 'placeholder' || background) {
           const port = outNames.find((o) => def.outputs[o].type === 'image');
           if (port) {
             const fraction = status.state === 'running' ? Math.min(PLACEHOLDER_STEPS, Math.floor((status.live?.progress ?? 0) * PLACEHOLDER_STEPS)) / PLACEHOLDER_STEPS : null;
-            out[port] = placeholderCard(ctx.gpu, host, scope.canvas, pdef.title, fraction);
+            out[port] = placeholderCard(ctx.gpu, host, scope.canvas, background ? 'Caching in the background' : pdef.title, fraction);
           }
           return out;
         }

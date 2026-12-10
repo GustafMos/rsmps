@@ -39,5 +39,12 @@ export const featureStore = createStore<FeatureState>({ dialog: null, remoteHold
 
 export const openFeature = (dialog: FeatureDialog): void => featureStore.set((s) => ({ ...s, dialog }));
 export const setIncoming = (incoming: IncomingShare | null): void => featureStore.set((s) => ({ ...s, incoming }));
+/** A new blank project shows the start page again, even after "Start empty" was picked earlier. */
+export const showStartAgain = (): void => featureStore.set((s) => ({ ...s, startDismissed: false }));
+/** New project (new tab): its start page shows again. */
+export const newBlankTab = (ed: { newProjectTab(): Promise<unknown> }): Promise<unknown> => {
+  showStartAgain();
+  return ed.newProjectTab();
+};
 export const dismissStart = (): void => featureStore.set((s) => ({ ...s, startDismissed: true }));
 export const setRemoteHold = (remoteHold: RemoteHold | null): void => featureStore.set((s) => ({ ...s, remoteHold }));

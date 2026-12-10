@@ -1464,6 +1464,8 @@ export interface ProcessLive {
   progress: number;
   note?: string;
   error?: string;
+  /** The job is a background one (it works in the spare time between frames and the node does not run its expensive live version meanwhile). */
+  background?: boolean;
 }
 
 export type ProcessArray = Float32Array | Float64Array | Int32Array | Uint32Array | Int16Array | Uint16Array | Int8Array | Uint8Array;
@@ -1475,6 +1477,12 @@ export interface ProcessView {
   result: ProcessResult | null;
   /** The stored data may be served: state 'done', or 'stale'/'running' with a result when `standIn` is 'last'. */
   servable: boolean;
+  /**
+   * A background job of this node is queued or running (`ProcessDef.backgroundInLive`): the node should NOT compute its expensive live
+   * version. It shows its last stored result if it has one (even a stale one), else `standIn()` (a striped "caching" card with its percentage).
+   * Part of the cache key as a flag (never the progress).
+   */
+  background: boolean;
   /** Decoded frame `index` of a stored sequence (`maxSide` as in `Host.assetFrame`; 0 = full). */
   frame(name: string, index: number, maxSide?: number): Promise<{ texture: GPUTexture; width: number; height: number } | null>;
   /** Stored bytes of a blob or array item. */
@@ -1578,6 +1586,13 @@ export interface ProcessDef<P extends ParamSchema = ParamSchema> {
    * reads the result when a setting says so: pressing the process button then also switches that setting, so one press is enough.
    */
   paramsOnDone?: Record<string, unknown>;
+  /**
+   * In a project set to "Live" (`ProjectSettings.workMode`), cache this node by itself in the background whenever it has no result or a stale
+   * one, as long as it feeds something that is viewed or an output: the job runs only in the GPU's spare time between frames, never holds the
+   * player and never clears its frame cache, and the node does not compute its expensive live version until the job is done (`ctx.process.background`).
+   * Starts after the node has been unchanged for a moment. Nothing starts by itself in Render or Both projects. Default false.
+   */
+  backgroundInLive?: boolean;
   /** The long job. Must be deterministic in what it stores. */
   run(job: ProcessCtx<P>): Promise<ProcessOutput | void>;
   /**
