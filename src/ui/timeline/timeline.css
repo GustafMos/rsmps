@@ -94,3 +94,22 @@
   .rs-tl__scroll { overscroll-behavior: contain; }
 }
 @media (pointer: coarse) { .rs-tl__cname { left: 20px; } }
+
+/* Phone sheet (MediaEditor sheet): fills the PhoneEditorSheet, tall tracks, one compact toolbar row, 40 px trim hit areas */
+.rs-tl__front { font-size: var(--fs-sm); color: var(--text-faint); text-align: center; line-height: 1; }
+.rs-tl--sheet { flex: 1; max-height: none; height: auto; border-top: 0; min-height: 0; }
+.rs-tl__head--sheet { flex-wrap: nowrap; gap: var(--s-1); padding: var(--s-1) var(--s-2); }
+.rs-tl__head--sheet .rs-tl__tbtn { height: var(--touch, 44px); min-width: var(--touch, 44px); padding: 0 var(--s-3); }
+.rs-tl--sheet .rs-tl__lbl { width: auto; font-size: var(--fs-sm); }
+.rs-tl--sheet .rs-tl__thead { align-items: center; gap: 0; }
+.rs-tl--sheet .rs-tl__scroll { overscroll-behavior: contain; }
+.rs-tl--sheet .rs-tl__clip { top: 4px; bottom: 4px; }
+.rs-tl--sheet .rs-tl__cname { left: 16px; right: 12px; top: 3px; font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; }
+.rs-tl--sheet .rs-tl__edge { width: min(40px, 30%); top: 0; background: transparent; }
+.rs-tl--sheet .rs-tl__clip.is-sel .rs-tl__edge { background: transparent; }
+.rs-tl--sheet .rs-tl__edge::after { content: ''; position: absolute; top: 14px; bottom: 6px; width: 5px; border-radius: 3px; background: color-mix(in srgb, var(--text) 40%, transparent); }
+.rs-tl--sheet .rs-tl__edge--l::after { left: 3px; }
+.rs-tl--sheet .rs-tl__edge--r::after { right: 3px; }
+.rs-tl--sheet .rs-tl__clip.is-sel .rs-tl__edge::after { background: var(--select); width: 6px; }
+.rs-tl--sheet .rs-tl__fade { top: 0; }
+.rs-tl--sheet .rs-tl__pop .rs-btn--icon { width: 40px; height: 40px; }

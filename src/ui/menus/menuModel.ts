@@ -3,6 +3,14 @@
  * No React or DOM state here, so the tests run it directly.
  */
 
+import type { MenuItem } from '../components/Menu';
+
+/** The node-specific one-step setups, folded into ONE row ("Set up in one step…"): a submenu on desktop, a second page on a phone. No setups, no row. */
+export function setupRow(setups: MenuItem[], label = 'Set up in one step…'): MenuItem[] {
+  const real = setups.filter((it, i, a) => !(it.sep && (i === 0 || i === a.length - 1 || a[i - 1]!.sep)));
+  return real.length ? [{ sep: true }, { label, icon: 'plus', page: true, items: real }] : [];
+}
+
 export interface MenuRow {
   sep?: boolean;
   head?: string;
