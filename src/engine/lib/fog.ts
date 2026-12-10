@@ -1,3 +1,6 @@
+import { cameraUniforms, FRAME_WGSL, RAY_WGSL } from './gen-3d';
+import type { CameraValue, ImageValue, NodeGpu } from '../types';
+
 /**
  * Fog (the Fog node): looks, uniforms and the WGSL of a real-time volumetric fog. No simulation state: the picture is a pure
  * function of the time, so it scrubs freely and loops. Units: scene units, y up, the floor at y = -1 (where a default 3D Object stands).
@@ -118,3 +121,96 @@ fn marchFog(ro: vec3f, rd: vec3f, t0: f32, t1: f32, px: vec2f) -> Fogged {
   return Fogged(T, S);
 }
 `;
+
+
+/** Everything about a fog except its camera and the picture it is drawn over (the numbers `FOG_WGSL` reads). */
+export interface FogParams {
+  sig: number;
+  hgt: number;
+  pat: number;
+  detail: number;
+  shafts: number;
+  fogCol: Rgb;
+  light: Rgb;
+  floorY: number;
+  t0: number;
+  cap: number;
+  bg: number;
+  steps: number;
+  offA: number[];
+  offB: number[];
+  blend: number;
+  jit: number;
+}
+
+/**
+ * Draw a fog over a picture (premultiplied; none = a clear background) with its Depth (none = the whole picture counts as far away).
+ * Used by the Fog node and by the 3D Scene for a fog part (the scene's own picture, depth, camera and light).
+ */
+export function drawFog(gpu: NodeGpu, o: { fog: FogParams; camera: CameraValue; picture: ImageValue | null; depth: ImageValue | null; size: { width: number; height: number; unit?: number } }): ImageValue {
+  const pic = o.picture;
+  const depth = pic ? o.depth : null;
+  const size = o.size;
+  const uniforms = { ...cameraUniforms(o.camera, size.width, size.height), ...o.fog };
+  const textures: Record<string, ImageValue> = {};
+  if (pic) textures.picTex = pic;
+  if (depth) textures.depthTex = depth;
+  const wgsl = /* wgsl */ `
+${RAY_WGSL}
+${FRAME_WGSL}
+${FOG_WGSL}
+
+fn frameUV(px: vec2f) -> vec4f {
+  let short = min(u.size.x, u.size.y);
+  let c = u.size * 0.5;
+  let p = vec2f(px.x - c.x, -(px.y - c.y));
+  return vec4f(p / (short * 0.5) - u.shift * 2.0, vec2f(p.x / c.x, p.y / c.y) - vec2f(u.shift.x * 2.0 * short / u.size.x, u.shift.y * 2.0 * short / u.size.y));
+}
+
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  ${pic ? 'let pc = textureSampleLevel(picTex, smp, uv, 0.0);' : 'let pc = vec4f(0.0);'}
+  let f = frameUV(px);
+  var ro = vec3f(0.0);
+  var rd = vec3f(0.0, 0.0, 1.0);
+  if (!makeRay(f.xy, f.zw, &ro, &rd)) { return pc; }
+  // how far the fog is drawn along this pixel's ray
+  var t1 = u.cap;
+  var onScene = false;
+  ${
+    depth
+      ? `
+  var dp = textureSampleLevel(depthTex, smpNearest, uv, 0.0);
+  if (dp.a < 0.5 && pc.a > 0.02) {
+    // a soft silhouette pixel: borrow the depth of a solid neighbour
+    let e = 1.0 / u.size;
+    let d1 = textureSampleLevel(depthTex, smpNearest, uv + vec2f(e.x, 0.0), 0.0);
+    let d2 = textureSampleLevel(depthTex, smpNearest, uv - vec2f(e.x, 0.0), 0.0);
+    let d3 = textureSampleLevel(depthTex, smpNearest, uv + vec2f(0.0, e.y), 0.0);
+    let d4 = textureSampleLevel(depthTex, smpNearest, uv - vec2f(0.0, e.y), 0.0);
+    if (d1.a > 0.5) { dp = d1; } else if (d2.a > 0.5) { dp = d2; } else if (d3.a > 0.5) { dp = d3; } else if (d4.a > 0.5) { dp = d4; }
+  }
+  if (dp.a > 0.5) { t1 = min(dp.r, u.cap); onScene = true; }`
+      : ''
+  }
+  // where nothing solid is: the fog lies on the floor, so a ray that reaches the floor stops there
+  if (!onScene && rd.y < -1e-4 && ro.y > u.floorY) { t1 = min(t1, (u.floorY - 0.8 - ro.y) / rd.y); }
+  var fg = marchFog(ro, rd, u.t0, t1, px);
+  ${
+    pic && !depth
+      ? `
+  // no Depth: the picture counts as far away and is fogged evenly
+  let evenT = 1.0 - u.bg;
+  let fc = srgbToLinear(u.fogCol);
+  let L = normalize(u.light);
+  let evenS = (fc + (vec3f(1.0) - fc) * clamp(vec3f(1.0, 0.93, 0.78) * u.shafts * 0.3 * hgPhase(dot(rd, L)), vec3f(0.0), vec3f(1.0))) * u.bg;
+  fg = Fogged(fg.T * evenT, fg.S + evenS * fg.T);`
+      : ''
+  }
+  let pu = unpremul(pc);
+  let outA = clamp(pc.a * fg.T + (1.0 - fg.T), 0.0, 1.0);
+  let lin = srgbToLinear(pu.rgb) * (pc.a * fg.T) + fg.S;
+  let col = linearToSrgb(clamp(lin / max(outA, 1e-4), vec3f(0.0), vec3f(1.0)));
+  return vec4f(col * outA, outA);
+}`;
+  return gpu.pass({ label: 'fog-3d', size, uniforms, textures, wgsl });
+}

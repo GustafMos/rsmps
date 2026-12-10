@@ -52,6 +52,10 @@ export interface PointsSimSpec {
   leave: boolean;
   /** Already running when the project starts. */
   flowing: boolean;
+  /** A shape is wired into Pull into shape. (How strongly is NOT here: it can be animated, see PointsSimRun.setPull.) */
+  shape: boolean;
+  /** 0..1: how stiff and quick the pull into the shape is. */
+  shapeSnap: number;
   fps: number;
 }
 
@@ -104,3 +108,29 @@ export interface EmitterData {
 
 /** Most emitter points kept (more are thinned evenly). */
 export const MAX_EMITTER = 1 << 20;
+
+/** The shape points are pulled into: rgba32float texels (xyz + 1), `width` per row, padded to whole rows. */
+export interface ShapeData {
+  count: number;
+  width: number;
+  rows: number;
+  texels: Float32Array;
+}
+
+/** Shape texels from emitter-style data (positions xyz + size), at most one texture of 2048 wide. */
+export function shapeFrom(e: EmitterData | null): ShapeData | null {
+  if (!e || e.count <= 0) return null;
+  const width = Math.min(2048, e.count);
+  const rows = Math.ceil(e.count / width);
+  const texels = new Float32Array(width * rows * 4);
+  for (let i = 0; i < e.count; i++) {
+    texels[i * 4] = e.pos[i * 4];
+    texels[i * 4 + 1] = e.pos[i * 4 + 1];
+    texels[i * 4 + 2] = e.pos[i * 4 + 2];
+    texels[i * 4 + 3] = 1;
+  }
+  return { count: e.count, width, rows, texels };
+}
+
+/** Spring stiffness (per second) for a Snap setting: 1 = quick, firm settle; 0 = lazy. Critically damped, so no wobble. */
+export const shapeOmega = (snap: number): number => 6 + 18 * Math.max(0, Math.min(1, snap));

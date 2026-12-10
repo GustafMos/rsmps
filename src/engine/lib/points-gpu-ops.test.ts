@@ -139,8 +139,10 @@ describe('point effects on the card match the processor', () => {
   });
 });
 
-describe('timing, 1M points', () => {
-  it('report', { timeout: 300_000 }, async () => {
+// A speed measurement, not a correctness check: on CI the "card" is lavapipe on a shared CPU, so card vs processor time
+// is noise there (219 vs 215 ms on one run). Run it by hand like the edit bench: BENCH_RUN=1 npx vitest run <this file>
+describe('timing, 1M points (manual: BENCH_RUN=1)', () => {
+  it.skipIf(process.env.BENCH_RUN !== '1')('report', { timeout: 300_000 }, async () => {
     const g = await testGpu();
     const gpu = g.facade();
     const n = 1_000_000;
