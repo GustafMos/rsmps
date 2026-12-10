@@ -2,37 +2,23 @@ import type { Try } from '../types';
 
 export const TRIES: Try[] = [
   {
-    id: 'b11-fire-colors',
+    id: 'b11-image-to-3d-model',
     version: '0.80.0-beta.11',
-    title: 'Fire in your own colors',
+    title: 'Image to 3D in a 3D Scene',
     steps: [
-      'Select the Smoke & Fire 3D node. Its fire is already pink and purple.',
-      'In the settings, find Core color and pick another color. The middle of the flame changes.',
-      'Pick a different Edge color to change the tips of the flame.',
-      'Set Flame color to Blue, then back to Your own colors.',
+      'Look at the 3D Scene node: the orange star (Image to 3D) and the blue ball (3D Object) stand in one picture.',
+      'Select the Image to 3D node and drag Rotate Y. The star turns inside the scene.',
+      'Drag Thickness (in the settings) up and down: the star gets thicker and thinner.',
+      'Add a new Image to 3D from the node menu, wire any picture into it and press Put in a 3D Scene in its settings.',
     ],
-    expect: 'The flame shows the colors you pick: Core color in the hot middle, Edge color at the tips. Blue gives a blue gas flame.',
+    expect: 'The star and the ball are in one scene and hide behind each other correctly. The star keeps its picture on the front and back with colored walls. Put in a 3D Scene adds the scene and wires the star in for you.',
     nodes: [
-      { id: 'fire', type: 'smoke-fire-3d', label: 'Smoke & Fire 3D', params: { flameColor: 'custom', flameInner: [1, 0.4, 0.9, 1], flameOuter: [0.35, 0.1, 0.9, 1] } },
+      { id: 'star', type: 'shape', params: { kind: 'star', sides: 5, width: 0.8, height: 0.8 }, label: 'Picture' },
+      { id: 'pic3d', type: 'image-to-3d', params: { depth: 0.4, rotX: 10, rotY: 30 }, label: 'Image to 3D' },
+      { id: 'ball', type: 'object-3d', params: { shape: 'sphere', posX: 1.6, posY: -0.3, objectScale: 0.5, colorMode: 'override', baseColor: [0.25, 0.5, 1, 1] }, label: '3D Object' },
+      { id: 'scene', type: 'scene-3d', label: '3D Scene' },
     ],
-    wires: [],
-    focus: 'fire',
-  },
-  {
-    id: 'b11-blast-fluid-colors',
-    version: '0.80.0-beta.11',
-    title: 'Blast and fluid fire colors',
-    steps: [
-      'Select the Explosion 3D node. Its blast is green and teal. Change the Core color.',
-      'Select the Fluid 2D node. Its Look is Fire, in green and teal too.',
-      'Tick Advanced settings at the bottom of its settings. Change its Flame color to Purple, then to Your own colors, and pick a Core color.',
-    ],
-    expect: 'The explosion and its sparks, and the fluid flame, use the colors you pick instead of orange.',
-    nodes: [
-      { id: 'blast', type: 'explosion-3d', label: 'Explosion 3D', params: { goOffAt: 0.3, flameColor: 'custom', flameInner: [0.6, 1, 0.5, 1], flameOuter: [0.05, 0.55, 0.6, 1] } },
-      { id: 'fluid', type: 'fluid-2d', label: 'Fluid 2D', params: { look: 'fire', flameColor: 'custom', flameInner: [0.6, 1, 0.5, 1], flameOuter: [0.05, 0.55, 0.6, 1] } },
-    ],
-    wires: [],
-    focus: 'blast',
+    wires: ['star>pic3d', 'pic3d.model>scene.models', 'ball.model>scene.models'],
+    focus: 'scene',
   },
 ];

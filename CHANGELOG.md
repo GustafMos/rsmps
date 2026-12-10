@@ -2,10 +2,15 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
-## [0.80.0-beta.11] - 2026-12-10
+## [0.80.0-beta.12] - 2026-12-10
 
 ### Added
 - **Fire in your own colors.** Smoke & Fire 3D, Explosion 3D and Fluid 2D's Fire have a **Flame color** choice: Natural, Blue, Green, Purple or **Your own colors**, which adds a **Core color** (the hot middle) and an **Edge color** (the tips) to pick from. Explosion sparks follow the same colors. Smoke & Fire 3D's Flame color moved out of Advanced; on Fluid 2D it sits under Advanced settings. Projects made before keep their look, and a cached simulation stays valid when you change only the colors.
+
+## [0.80.0-beta.11] - 2026-12-10
+
+### Added
+- **Image to 3D has a 3D Model output.** Turn it on and wire it into a 3D Scene (or Scatter on Surface, Picture on Surface and the other nodes that take a 3D Model) to stand your picture-made object next to other 3D objects in one scene. Press **Put in a 3D Scene** on an Image to 3D to do it in one tap. The model keeps the picture on the front and back, the thickness, the walls (picture edge, darker edge, one color or a Side image), the Back face choices, Lathe, and Move, Object scale, Rotate and Spin. Bevel, Relief from a Depth map, the Displace map and the Deform effects only show in the Image output.
 
 ## [0.80.0-beta.10] - 2026-12-09
 
