@@ -29,9 +29,8 @@ export default defineNode({
   guide: {
     does: 'Fire and smoke that really flows: flames flicker and lick upward, smoke billows, rises and drifts in the wind. It shows a campfire as soon as you add it, with nothing wired.',
     steps: [
-      'Add it. A small campfire already burns on the floor (y = -1, where a default 3D Object stands). Pick a Look: Campfire, Torch, Smoke column, Steam or Chimney smoke. Size makes it bigger, Amount is how much fuel it burns.',
+      'Add it. A small campfire already burns on the floor (y = -1, where a default 3D Object stands). Pick a Look: Campfire, Torch, Smoke column, Steam or Chimney smoke. Size makes it bigger, Amount is how much fuel it burns. Flame color changes the fire; Your own colors lets you pick a Core color (the hot middle) and an Edge color (the tips).',
       'Wind strength blows it sideways; Wind direction says where to (0 = to the right, 90 = away from the camera). Source X and Source Z move where it burns. Quality sets how finely the air is simulated: Phone-friendly is light enough for real time.',
-      'Flame color changes the fire: Natural, Blue, Green, Purple, or Your own colors, which lets you pick a Core color (the hot middle) and an Edge color (the tips).',
       'To see it from another angle, wire a Camera into Camera. To put it behind or in front of 3D Objects, put them in a Stack with the same Camera. In the Advanced settings a switch adds a socket: wire a 3D Object\'s Depth into it and objects in front cover the smoke.',
       'It is calculated live, one step per frame, and starts again every loop. For a heavy scene press "Cache simulation" in the panel, then set Simulation to Use cache for smooth playback; if you change the fire, press it again. Any result can also be baked with the Cache / Bake node.',
     ],

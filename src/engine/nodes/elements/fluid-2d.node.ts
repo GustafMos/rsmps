@@ -130,9 +130,8 @@ export default defineNode({
     does: 'Animated smoke, ink, fire or paint that flows and curls like the real thing, on a transparent background. It shows smoke as soon as you add it, with nothing wired.',
     steps: [
       'Add it. Smoke already rises from the bottom middle.',
-      'Pick a Look: Smoke, Ink in water, Fire or Paint swirl. Use Amount, Rise or sink, Swirl and Fade to taste.',
+      'Pick a Look: Smoke, Ink in water, Fire or Paint swirl. Use Amount, Rise or sink, Swirl and Fade to taste. For Fire, Flame color sets its colors; Your own colors lets you pick a Core color and an Edge color.',
       'To pour it off your own shapes, wire any picture (text, a shape, a video, a 3D object layer) into Paint with. The fluid comes off its shapes, in its colors.',
-      'For Fire, Flame color picks Natural, Blue, Green, Purple or Your own colors, with a Core color and an Edge color to choose.',
       'Put it over a picture with Stack, or set a Background color. Wind blows it sideways.',
     ],
     seeAlso: ['particles', 'reaction-diffusion', 'feedback'],
