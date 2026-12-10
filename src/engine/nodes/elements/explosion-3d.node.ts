@@ -29,7 +29,7 @@ export default defineNode({
       'Add it. A fireball goes off half a second in, above the floor (y = -1, where a default 3D Object stands). Pick a Look: Fireball (bright flame and dark smoke), Smoky blast or Dust burst.',
       'Go off at is the second it explodes. Size makes it bigger. Power makes it fiercer and faster. Position X, Y and Z move where it goes off. Flame color changes the fire and sparks; Your own colors lets you pick a Core color and an Edge color.',
       'To see it from another angle, wire a Camera into Camera. To put it with 3D Objects, put them in a Stack and give them the same Camera. In the Advanced settings one switch adds a socket: wire a 3D Object\'s Depth into it and objects in front cover the cloud.',
-      'It is calculated live, one step per frame, and starts again every loop. For a heavy scene press "Cache simulation" in the panel, then set Simulation to Use cache for smooth playback. Any result can also be baked into pictures with the Cache / Bake node.',
+      'It is calculated live, one step per frame, and starts again every loop. For a heavy scene press "Cache simulation" in the panel: it calculates every frame once and then plays from it. Any result can also be baked into pictures with the Cache / Bake node.',
     ],
     seeAlso: ['smoke-fire-3d', 'liquid-3d', 'object-3d', 'cache'],
   },
@@ -69,7 +69,7 @@ export default defineNode({
       default: 'live',
       label: 'Simulation',
       group: 'Quality',
-      hint: 'Live calculates the explosion as you play, one step per frame. Use cache plays back a stored calculation (press Cache simulation in the panel first): smooth even for heavy scenes, and the camera can still move. If the explosion has changed since, it shows live again until you cache again.',
+      hint: 'Live calculates the explosion as you play, one step per frame. Use cache plays back a stored calculation (pressing Cache simulation in the panel switches to it for you): smooth even for heavy scenes, and the camera can still move. If the explosion has changed since, it shows live again until you cache again.',
       options: [
         { value: 'live', label: 'Live' },
         { value: 'cache', label: 'Use cache' },
@@ -107,8 +107,9 @@ export default defineNode({
   },
   process: {
     title: 'Cache simulation',
-    description: 'Calculate the explosion for every frame of the project once and store it. Set Simulation to Use cache to play it back smoothly. The camera can still move.',
+    description: 'Calculate the explosion for every frame of the project once and store it. It then plays from that stored calculation by itself (Simulation switches to Use cache). The camera can still move.',
     standIn: 'preview',
+    paramsOnDone: { simulation: 'cache' },
     required: 'never',
     gpu: true,
     signature: (p) => gasSignature(blastSpec(p as unknown as BlastParams, blastGeo(p as unknown as BlastParams, FLOOR), 30)),

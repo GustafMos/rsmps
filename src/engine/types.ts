@@ -1525,6 +1525,11 @@ export interface ProcessDef<P extends ParamSchema = ParamSchema> {
   auto?: boolean;
   /** One GPU-heavy job runs at a time (default true). Set false for jobs that only do CPU work. */
   gpu?: boolean;
+  /**
+   * Params set in the same step as the result whenever a result is written (not when it is cleared). For a node whose playback only
+   * reads the result when a setting says so: pressing the process button then also switches that setting, so one press is enough.
+   */
+  paramsOnDone?: Record<string, unknown>;
   /** The long job. Must be deterministic in what it stores. */
   run(job: ProcessCtx<P>): Promise<ProcessOutput | void>;
   /**

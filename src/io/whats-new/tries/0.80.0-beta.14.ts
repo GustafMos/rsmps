@@ -32,4 +32,32 @@ export const TRIES: Try[] = [
     wires: [],
     focus: 'noise',
   },
+  {
+    id: 'b14-cache-simulation-one-press',
+    version: '0.80.0-beta.14',
+    title: 'Cache simulation plays by itself',
+    steps: [
+      'Click Smoke & Fire 3D on the graph so its panel opens.',
+      'Press Cache simulation in the panel and wait until it says it is stored.',
+      'Look at Simulation under Quality, then press play on the timeline.',
+    ],
+    expect: 'Simulation now says Use cache without you touching it, and the fire plays smoothly from the stored calculation.',
+    nodes: [{ id: 'fire', type: 'smoke-fire-3d', label: 'Smoke & Fire 3D', params: { quality: 'high' } }],
+    wires: [],
+    focus: 'fire',
+  },
+  {
+    id: 'b14-send-results-with-project',
+    version: '0.80.0-beta.14',
+    title: 'Send results with the test project',
+    steps: [
+      'Press Broken on this try, and add a short note.',
+      'Press Send results at the top of the list.',
+      'Look in your Downloads, then at the GitHub page that opened.',
+    ],
+    expect: 'A file called rsmps-0.80.0-beta.14-test-results.json was saved, and the first line of the GitHub page asks you to drag it into the box. You do not need to press Submit.',
+    nodes: [{ id: 'noise', type: 'noise', label: 'Noise' }],
+    wires: [],
+    focus: 'noise',
+  },
 ];

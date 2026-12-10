@@ -8,7 +8,7 @@ Every beta comes with one test project. The node graph holds one try at a time, 
 2. On the start screen open **Test this beta**.
 3. Follow each try in order. The graph shows only the try you are on, in a frame, with an Output at the end that the viewer shows. Press **Next** (or pick another try in the list, or press **Show me**) and the graph changes to that try. Changes you make inside a try are not kept when you move on.
 4. Mark it **Works** or **Broken**. Some tries say they are for the desktop app, Chrome or a phone: skip the ones that do not fit your device.
-5. Press **Send results**. A GitHub page opens with your results filled in. Nothing is sent until you press Submit there.
+5. Press **Send results**. A GitHub page opens with your results filled in, and if any try is Broken a file `rsmps-<version>-test-results.json` (with each Broken try's test project) is saved to your Downloads: drag it into the page's box. Nothing is sent until you press Submit there.
 
 For a full release the same drawer is called **What's new in 0.8** and lists everything that is new, with the same steps.
 
