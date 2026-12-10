@@ -2,6 +2,11 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.80.0-beta.11] - 2026-12-10
+
+### Added
+- **Image to 3D has a 3D Model output.** Turn it on and wire it into a 3D Scene (or Scatter on Surface, Picture on Surface and the other nodes that take a 3D Model) to stand your picture-made object next to other 3D objects in one scene. Press **Put in a 3D Scene** on an Image to 3D to do it in one tap. The model keeps the picture on the front and back, the thickness, the walls (picture edge, darker edge, one color or a Side image), the Back face choices, Lathe, and Move, Object scale, Rotate and Spin. Bevel, Relief from a Depth map, the Displace map and the Deform effects only show in the Image output.
+
 ## [0.80.0-beta.10] - 2026-12-09
 
 ### Fixed

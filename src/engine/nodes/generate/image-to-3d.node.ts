@@ -4,7 +4,18 @@ import { BOX_BOUNDS_WGSL, build3dShader, cameraUniforms, checkFrame, isSpinning,
 import { DEFORM_PARAMS, deformAnimated, deformFeatures, deformGrow, deformKey, deformStepScale, deformUniforms, deformWgsl, type DeformP } from '../../lib/gen-deform';
 import { gridFor, occupancy, profileMask, SDF2D_WGSL, signedField, signedFieldOfImage } from '../../lib/gen-sdf2d';
 import { materialKey, materialTextures, materialUniforms, materialWgsl } from '../../lib/gen-material';
-import type { ColorValue, ImageValue } from '../../types';
+import { buildImageMesh, meshGrid, readCoverage } from '../../lib/image-mesh';
+import { modelPart, modelValue } from '../../lib/model-value';
+import type { ParsedModel } from '../../lib/gen-model';
+import type { ColorValue, ImageValue, ModelValue } from '../../types';
+
+/**
+ * The mesh behind the 3D Model output. The engine already keeps the node's result until something changes; this keeps the small
+ * coverage grid (one readback) and the mesh across frames that only turn the object (Rotate / Spin / Move), so a spinning object in a
+ * 3D Scene is not rebuilt every frame. A video picture changes every frame, so its key includes the frame.
+ */
+const MESH_CACHE = new Map<string, { coverage: Float32Array; gw: number; gh: number; mesh: ParsedModel; tex: unknown[] }>();
+const MESH_CACHE_MAX = 12;
 
 interface P extends XformP, LightP, DeformP {
   mode: 'extrude' | 'lathe';
@@ -31,14 +42,16 @@ export default defineNode({
   title: 'Image to 3D',
   category: 'generate',
   description:
-    'Turns a picture into a solid object: the picture is its front (and back) face, transparent pixels are holes and it has thickness. Pixel-art sprites become chunky voxel-like objects, logos get colored walls. Mix in a depth map for relief, or spin the silhouette around a vertical axis (Lathe) for a vase or bottle from a drawing. Works on animated and video input every frame; use the Camera node and the depth output for compositing.',
+    'Turns a picture into a solid object: the picture is its front (and back) face, transparent pixels are holes and it has thickness. Pixel-art sprites become chunky voxel-like objects, logos get colored walls. Mix in a depth map for relief, or spin the silhouette around a vertical axis (Lathe) for a vase or bottle from a drawing. Works on animated and video input every frame; use the Camera node and the depth output for compositing. The 3D Model output puts the object in a 3D Scene together with other 3D models.',
   guide: {
     does: 'Turns a picture into a solid object: the picture is its front (and back) face, transparent pixels are holes and it has thickness.',
     steps: [
       'Wire a picture into Picture.',
       'You can also wire a picture into Side image and a picture into Back image (optional).',
       'Change Mode, Thickness and Relief in the panel until it looks right. Thickness: Scene units. The picture’s longer side is 2 units.',
-      'Its outputs are Image and Depth: wire the ones you need into the nodes that use them.',
+      'Its Image output is the finished picture of the object. To put it in a 3D Scene with other 3D objects, press Put in a 3D Scene (one tap), or wire its 3D Model output into a 3D Scene.',
+      'The 3D Model output keeps the thickness, the walls, the back face, the move, scale, rotate and spin. It leaves out Bevel, Relief from a Depth map, the Displace map and the Deform effects: those only show in the Image output.',
+      'Depth is a second output for compositing: wire it into the nodes that use it.',
     ],
     needs: [
       { input: 'image', hint: 'Wire a picture here.' },
@@ -56,8 +69,8 @@ export default defineNode({
     material: { type: 'material', label: 'Material' },
     size: { type: 'image', label: 'Size from' },
   },
-  outputs: { image: { type: 'image', label: 'Image' }, depth: { type: 'image', label: 'Depth' } },
-  optionalOutputs: ['depth'],
+  outputs: { image: { type: 'image', label: 'Image' }, depth: { type: 'image', label: 'Depth' }, model: { type: 'model', label: '3D Model' } },
+  optionalOutputs: ['depth', 'model'],
   params: {
     mode: {
       type: 'enum',
@@ -123,7 +136,7 @@ export default defineNode({
     best: () => ({ quality: 'high' }),
   },
   summary: (p) => `${p.mode === 'lathe' ? 'lathe' : `extrude ${p.depth}`} · ${p.sides}${p.cel ? ' · cel' : ''}`,
-  render(ctx) {
+  async render(ctx) {
     const p = ctx.params as unknown as P;
     const img = ctx.in.image!;
     const size = ctx.in.size ?? ctx.canvas;
@@ -324,6 +337,32 @@ fn surf(pw: vec3f, nw: vec3f, rd: vec3f) -> vec3f {
     });
     ctx.gpu.recycle(fld);
     if (occ) ctx.gpu.recycle(occ);
-    return { image: out.image, depth: out.depth };
+
+    // --- 3D Model output: the same object as a real mesh, placed exactly as the picture above places it --------------
+    let model: ModelValue | null = null;
+    if (ctx.wants('model')) {
+      const mg = meshGrid(img, p.resolution);
+      const key = [
+        ctx.nodeId, ctx.inputSignature('image'), ctx.inputVaries('image') ? ctx.time.frame : 0, mg.gw, mg.gh, threshold, blocky ? 1 : 0, p.mode,
+        p.depth, p.sides, p.darken, p.backFace, ctx.inputSignature('side'), ctx.inputSignature('back'), JSON.stringify([p.sideColor, p.backColor]),
+        ctx.item.index,
+      ].join('|');
+      const live = [img, sideImg, backImg].map((i) => i?.texture ?? null);
+      let hit = MESH_CACHE.get(key);
+      if (!hit || hit.tex.some((t, i) => t !== live[i])) {
+        const coverage = hit?.coverage ?? (await readCoverage(ctx.gpu, img, mg, blocky));
+        const mesh = buildImageMesh({
+          coverage, gw: mg.gw, gh: mg.gh, hx, hy, threshold, mode: p.mode, blocky, depth: p.depth,
+          sides: p.sides, sideColor: p.sideColor, darken: p.darken, backFace: p.backFace, backColor: p.backColor,
+          picture: img, side: p.sides === 'image' ? ctx.in.side ?? null : null, back: lathe ? null : ctx.in.back ?? null,
+        });
+        hit = { coverage, gw: mg.gw, gh: mg.gh, mesh, tex: live };
+        MESH_CACHE.delete(key);
+        MESH_CACHE.set(key, hit);
+        while (MESH_CACHE.size > MESH_CACHE_MAX) MESH_CACHE.delete(MESH_CACHE.keys().next().value as string);
+      }
+      model = modelValue(hit.mesh.triangleCount ? [modelPart(hit.mesh, { ...p, autoFit: false, objectScale: objScale, colorMode: 'model', shading: 'smooth', baseColor: [1, 1, 1, 1] }, ctx.time, mat)] : []);
+    }
+    return { image: out.image, depth: out.depth, model };
   },
 });
