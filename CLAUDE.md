@@ -90,3 +90,9 @@ safeguards so that nothing a stranger sends can steer Claude or harm users.
 - Project files from others: keep the safety in `src/io/projects.ts` (`parseProjectText`), `src/io/share.ts` and
   `src/io/remote-hold.ts`. A new node that loads from the network must mark its address param `remote: true`, so files
   open it switched off and share links blank it. See SECURITY.md.
+
+## UI rules (2026-12-10)
+
+Every new or changed screen, panel, node face, menu or editor follows docs/UI_RULES.md (from the 0.9 UI audit): quiet
+greyscale chrome with one accent, 40 px phone tap targets, editors full screen on phone, nothing floating over the
+picture on phone, menus inside the window. Give coding agents the file to read and its section 8 checklist.
