@@ -8,6 +8,14 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 - **Fire in a Live project kept caching while the loop plays.** On a slower graphics card the background cache stopped as soon as you pressed play, because every frame used up all the time. Now it still gets a small turn about twice a second, so it finishes; playback may skip a frame now and then until it is done.
 - **Preview quality set to Full no longer drops to about 35% when you press play.** If the graphics card ran out of memory a few times, the app quietly lowered the preview by 30% each time and kept it lowered until you restarted. Now your chosen Preview quality is used, and the lowering is cleared when you pick a quality again, press play or pause, or open another project. If the card really is full, the viewer says so ("Lowered to 34%: the graphics card ran out of memory") instead of changing silently.
 
+### Changed
+- **Phone graph is easier to touch.** Projects no longer open with every node folded, node buttons and the fold arrow are bigger, and the selection bar sits at the bottom of the graph instead of over the nodes.
+- **Phone video and sound editors open full screen** with a Done button: the Media Timeline, the sound Timeline and the Piano Roll. Tracks and labels are readable, trim, fade and note handles are finger-sized, and tapping a track's name shows Mute, Solo, Record, Gain and Pan.
+- **Add sound / Add clip** buttons in the sound Timeline and Media Timeline list your project's media of the right kind plus Import from device. A video clip comes in as a Media In node wired into Clips, so the wiring stays visible.
+- **Move / Turn / Size buttons sit under the picture on a phone**, with X, Y, Z as real buttons, so nothing covers the picture.
+- **Node menus are shorter:** common actions first, one-step setups under "Set up in one step…", rare ones under "More…". Menus stay inside the window.
+- **Quieter top bar and inspector:** plain-words tooltips, grouped buttons, and the inspector shows the node's name instead of its internal id. The play bar folds Frames and Loops behind "…" when it is narrow.
+
 ## [0.81.0-beta.1] - 2026-12-10
 
 ### Added
