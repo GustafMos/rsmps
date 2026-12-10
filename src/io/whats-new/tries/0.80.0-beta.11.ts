@@ -25,7 +25,7 @@ export const TRIES: Try[] = [
     steps: [
       'Select the Explosion 3D node. Its blast is green and teal. Change the Core color.',
       'Select the Fluid 2D node. Its Look is Fire, in green and teal too.',
-      'Change its Flame color to Purple, then to Your own colors, and pick a Core color.',
+      'Tick Advanced settings at the bottom of its settings. Change its Flame color to Purple, then to Your own colors, and pick a Core color.',
     ],
     expect: 'The explosion and its sparks, and the fluid flame, use the colors you pick instead of orange.',
     nodes: [

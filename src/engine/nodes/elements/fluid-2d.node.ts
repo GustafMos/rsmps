@@ -130,7 +130,7 @@ export default defineNode({
     does: 'Animated smoke, ink, fire or paint that flows and curls like the real thing, on a transparent background. It shows smoke as soon as you add it, with nothing wired.',
     steps: [
       'Add it. Smoke already rises from the bottom middle.',
-      'Pick a Look: Smoke, Ink in water, Fire or Paint swirl. Use Amount, Rise or sink, Swirl and Fade to taste. For Fire, Flame color sets its colors; Your own colors lets you pick a Core color and an Edge color.',
+      'Pick a Look: Smoke, Ink in water, Fire or Paint swirl. Use Amount, Rise or sink, Swirl and Fade to taste. For Fire, tick Advanced settings to give the fire your own colors.',
       'To pour it off your own shapes, wire any picture (text, a shape, a video, a 3D object layer) into Paint with. The fluid comes off its shapes, in its colors.',
       'Put it over a picture with Stack, or set a Background color. Wind blows it sideways.',
     ],
@@ -185,6 +185,7 @@ export default defineNode({
     shading: { advanced: true, type: 'number', default: 1, min: 0, max: 2, step: 0.01, label: 'Light and shade', group: 'Custom look', hint: 'Soft shading that makes smoke look puffy. 0 is flat.', visibleIf: isCustom },
     flame: { advanced: true, type: 'bool', default: false, label: 'Flame colors', group: 'Custom look', hint: 'Show the heat as a flame (white, yellow, orange, red) instead of colored smoke.', visibleIf: isCustom },
     flameColor: {
+      advanced: true,
       type: 'enum',
       default: 'natural',
       label: 'Flame color',
@@ -199,8 +200,8 @@ export default defineNode({
         { value: 'custom', label: 'Your own colors' },
       ],
     },
-    flameInner: { type: 'color', default: [1, 0.8, 0.25, 1], label: 'Core color', group: 'Color', hint: 'The color in the hottest middle of the flame.', visibleIf: (p) => showsFlame(p) && p.flameColor === 'custom' },
-    flameOuter: { type: 'color', default: [1, 0.3, 0.04, 1], label: 'Edge color', group: 'Color', hint: 'The color at the tips and edges of the flame.', visibleIf: (p) => showsFlame(p) && p.flameColor === 'custom' },
+    flameInner: { advanced: true, type: 'color', default: [1, 0.8, 0.25, 1], label: 'Core color', group: 'Color', hint: 'The color in the hottest middle of the flame.', visibleIf: (p) => showsFlame(p) && p.flameColor === 'custom' },
+    flameOuter: { advanced: true, type: 'color', default: [1, 0.3, 0.04, 1], label: 'Edge color', group: 'Color', hint: 'The color at the tips and edges of the flame.', visibleIf: (p) => showsFlame(p) && p.flameColor === 'custom' },
   },
   heavy: {
     best: () => ({ quality: 'high' }),
