@@ -1,0 +1,39 @@
+name: Bug report
+description: Something does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please be kind, follow the [Code of Conduct](https://github.com/GustafMos/rsmps/blob/main/CODE_OF_CONDUCT.md), and do not post private information (names, emails, keys).
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: What did you see? A broken picture, an error message, a freeze, anything.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to see it happen
+      description: What you did, one step after the other.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: In RSMPS open Help > About.
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device, system and browser
+      placeholder: "Windows 11, Chrome / Mac app / iPhone Safari"
+  - type: textarea
+    id: files
+    attributes:
+      label: Project file or screenshot (optional)
+      description: Drag files here. Anything you attach will be public, so only add what you are happy to share.

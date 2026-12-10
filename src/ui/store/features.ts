@@ -4,6 +4,7 @@
  */
 import { createStore } from './createStore';
 import type { GraphDoc } from '../../engine/types';
+import type { HeldNode } from '../../io/remote-hold';
 import type { ShareKind, ShareReport } from '../../io/share';
 
 export type FeatureDialog = 'share' | 'queue' | 'templates' | 'stopmotion' | 'golive' | 'vcam' | 'newgame' | null;
@@ -19,15 +20,24 @@ export interface IncomingShare {
   error?: string;
 }
 
+/** Nodes of an opened file that were left switched off because they would load from the internet. */
+export interface RemoteHold {
+  held: HeldNode[];
+  /** The tab they are in. */
+  projectId: string | null;
+}
+
 export interface FeatureState {
   dialog: FeatureDialog;
+  remoteHold: RemoteHold | null;
   incoming: IncomingShare | null;
   /** The start screen was dismissed for this session. */
   startDismissed: boolean;
 }
 
-export const featureStore = createStore<FeatureState>({ dialog: null, incoming: null, startDismissed: false });
+export const featureStore = createStore<FeatureState>({ dialog: null, remoteHold: null, incoming: null, startDismissed: false });
 
 export const openFeature = (dialog: FeatureDialog): void => featureStore.set((s) => ({ ...s, dialog }));
 export const setIncoming = (incoming: IncomingShare | null): void => featureStore.set((s) => ({ ...s, incoming }));
 export const dismissStart = (): void => featureStore.set((s) => ({ ...s, startDismissed: true }));
+export const setRemoteHold = (remoteHold: RemoteHold | null): void => featureStore.set((s) => ({ ...s, remoteHold }));

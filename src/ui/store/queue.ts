@@ -6,6 +6,7 @@
 import { JobQueue, jobGraph, jobOutputs, safePathParts, type JobRunner, type QueueJob, type QueueStorage, type StoredQueue } from '../../io/queue';
 import type { ExportedFile } from '../../io/api';
 import { parseGraph } from '../../io/projects';
+import { describeHeld, holdRemoteNodes } from '../../io/remote-hold';
 import type { AppCtx } from './context';
 import { createStore, type Store } from './createStore';
 
@@ -197,7 +198,8 @@ export async function addFile(app: AppCtx): Promise<QueueJob | null> {
   try {
     const graph = await io.projects.openFromFile();
     if (!graph) return null;
-    const parsed = parseGraph(graph);
+    const { graph: parsed, held } = holdRemoteNodes(parseGraph(graph), io.registry);
+    if (held.length) ed.toast(`This file loads from the internet (${describeHeld(held)}). Those nodes are left off in the queue; open the file as a project to turn them on.`, 'info');
     const outputs = jobOutputs(parsed, io.registry);
     if (!outputs.length) {
       ed.toast(`"${parsed.name}" has no output to render.`, 'info');

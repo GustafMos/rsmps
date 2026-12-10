@@ -65,7 +65,7 @@ export default defineNode({
       visibleIf: adv,
     },
     maxShown: { type: 'number', default: 9, min: 1, max: 30, step: 1, integer: true, label: 'Most phones shown', hint: 'The grid shows at most this many phones. A laptop copes with about 12 to 16.', group: 'Advanced', visibleIf: adv },
-    relay: { type: 'string', default: '', label: 'Relay address', hint: 'Your relay (set up once, free). Filled in for you when you connect it. Looks like https://rsmps-crowd.yourname.workers.dev', group: 'Advanced', visibleIf: adv },
+    relay: { type: 'string', remote: true, default: '', label: 'Relay address', hint: 'Your relay (set up once, free). Filled in for you when you connect it. Looks like https://rsmps-crowd.yourname.workers.dev', group: 'Advanced', visibleIf: adv },
     session: { type: 'string', default: '', label: 'Room', visibleIf: () => false },
     pick: { type: 'string', default: '', label: 'Picked phone', visibleIf: () => false },
     liveTick: { type: 'string', default: '', label: 'Live tick', visibleIf: () => false },

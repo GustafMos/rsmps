@@ -8,7 +8,8 @@
  *    `prototype` are dropped, depth / key / array / string budgets), so a payload cannot pollute prototypes or smuggle huge data;
  *  - node ids must be plain identifiers; params not declared by the node type are dropped (and counted in the report);
  *  - asset params become placeholders (name and kind only), saved results of process nodes are removed;
- *  - live sources that would make the app fetch from a remote host (URL / phone / camera sources) are dropped;
+ *  - live sources that would make the app fetch from a remote host (URL / phone / camera sources, and text params flagged `remote`,
+ *    such as the web address of a URL or Web Page node) are dropped or blanked;
  *  - groups are checked with the same validator as saved group nodes (`validateGroupNode`);
  *  - plugin node types that are missing are LISTED (needs plugin X), never installed. A Custom Shader's WGSL is just a string param: it
  *    compiles on the GPU and cannot run JavaScript; the confirmation still says "contains a custom shader".
@@ -86,9 +87,11 @@ export interface SharedDoc extends GraphDoc {
 /* Safe copy                                                                                                                      */
 /* ------------------------------------------------------------------------------------------------------------------------------ */
 
-interface Budget {
+export interface Budget {
   keys: number;
   notes: string[];
+  /** Bigger limits for a user's own file (File > Open). Absent = the strict share limits. */
+  limits?: { maxDepth?: number; maxKeys?: number; maxString?: number; maxArray?: number };
 }
 
 /**
@@ -96,7 +99,8 @@ interface Budget {
  * numbers become null, and depth / key / string / array budgets are enforced (throws ShareError('too-large')).
  */
 export function safeClone(value: unknown, budget: Budget = { keys: 0, notes: [] }, depth = 0): unknown {
-  if (depth > SHARE_LIMITS.maxDepth) throw new ShareError('The shared data is nested too deeply.', 'too-large');
+  const L = { ...SHARE_LIMITS, ...budget.limits };
+  if (depth > L.maxDepth) throw new ShareError('The shared data is nested too deeply.', 'too-large');
   if (value === null) return null;
   switch (typeof value) {
     case 'boolean':
@@ -104,13 +108,13 @@ export function safeClone(value: unknown, budget: Budget = { keys: 0, notes: [] 
     case 'number':
       return Number.isFinite(value) ? value : null;
     case 'string':
-      if (value.length > SHARE_LIMITS.maxString) throw new ShareError('The shared data contains a text that is too long.', 'too-large');
+      if (value.length > L.maxString) throw new ShareError('The shared data contains a text that is too long.', 'too-large');
       return value;
     case 'object': {
       if (Array.isArray(value)) {
-        if (value.length > SHARE_LIMITS.maxArray) throw new ShareError('The shared data contains a list that is too long.', 'too-large');
+        if (value.length > L.maxArray) throw new ShareError('The shared data contains a list that is too long.', 'too-large');
         budget.keys += value.length;
-        if (budget.keys > SHARE_LIMITS.maxKeys) throw new ShareError('The shared data is too large.', 'too-large');
+        if (budget.keys > L.maxKeys) throw new ShareError('The shared data is too large.', 'too-large');
         return value.map((v) => safeClone(v, budget, depth + 1));
       }
       const out: Record<string, unknown> = {};
@@ -119,7 +123,7 @@ export function safeClone(value: unknown, budget: Budget = { keys: 0, notes: [] 
           budget.notes.push(`removed key "${key}"`);
           continue;
         }
-        if (++budget.keys > SHARE_LIMITS.maxKeys) throw new ShareError('The shared data is too large.', 'too-large');
+        if (++budget.keys > L.maxKeys) throw new ShareError('The shared data is too large.', 'too-large');
         const v = (value as Record<string, unknown>)[key];
         if (v === undefined || typeof v === 'function' || typeof v === 'symbol' || typeof v === 'bigint') continue;
         Object.defineProperty(out, key, { value: safeClone(v, budget, depth + 1), enumerable: true, writable: true, configurable: true });
@@ -143,7 +147,7 @@ const jsonEq = (a: unknown, b: unknown): boolean => {
 };
 
 /** A live source value (camera / URL / phone) that would make the app reach out. */
-const isLiveSource = (v: unknown): boolean => isObj(v) && (v.kind === 'url' || v.kind === 'phone' || v.kind === 'crowd' || v.kind === 'camera');
+export const isLiveSource = (v: unknown): boolean => isObj(v) && (v.kind === 'url' || v.kind === 'phone' || v.kind === 'crowd' || v.kind === 'camera');
 
 /* ------------------------------------------------------------------------------------------------------------------------------ */
 /* Cleaning a graph                                                                                                               */
@@ -302,6 +306,10 @@ class Cleaner {
       case 'color':
       case 'device': {
         if (p.type === 'device') return ''; // a device id means nothing on another machine
+        if (p.type === 'string' && p.remote) {
+          if (typeof v === 'string' && v.trim()) this.liveDropped++; // a web address somebody else typed is never loaded by itself
+          return '';
+        }
         if (typeof v === 'string') {
           if (v.length > SHARE_LIMITS.maxString) throw new ShareError('The shared data contains a text that is too long.', 'too-large');
           return v;
@@ -320,28 +328,33 @@ class Cleaner {
   }
 
   project(raw: unknown): ProjectSettings {
-    const p = isObj(raw) ? raw : {};
-    const d = DEFAULT_PROJECT;
-    const clamp = (v: unknown, lo: number, hi: number, f: number) => Math.min(hi, Math.max(lo, num(v, f)));
-    const out: ProjectSettings = {
-      ...d,
-      width: Math.round(clamp(p.width, 1, 16384, d.width)),
-      height: Math.round(clamp(p.height, 1, 16384, d.height)),
-      fps: clamp(p.fps, 1, 240, d.fps),
-      duration: clamp(p.duration, 0.01, 36000, d.duration),
-      loop: typeof p.loop === 'boolean' ? p.loop : d.loop,
-      lengthMode: p.lengthMode === 'absolute' ? 'absolute' : 'relative',
-      referenceSide: clamp(p.referenceSide, 1, 16384, d.referenceSide),
-    };
-    if (p.loops !== undefined) {
-      const n = Math.round(clamp(p.loops, 1, 100, 1));
-      if (n > 1) out.loops = n;
-    }
-    if (p.showGameNodes === true) out.showGameNodes = true;
-    if (p.fillScreen === true) out.fillScreen = true;
-    if (p.keepGoing === true) out.keepGoing = true;
-    return out;
+    return clampProject(raw);
   }
+}
+
+/** Project settings with every number kept to a sane range (a file cannot ask for a 1e9-pixel canvas or NaN frames). */
+export function clampProject(raw: unknown): ProjectSettings {
+  const p = isObj(raw) ? raw : {};
+  const d = DEFAULT_PROJECT;
+  const clamp = (v: unknown, lo: number, hi: number, f: number) => Math.min(hi, Math.max(lo, num(v, f)));
+  const out: ProjectSettings = {
+    ...d,
+    width: Math.round(clamp(p.width, 1, 16384, d.width)),
+    height: Math.round(clamp(p.height, 1, 16384, d.height)),
+    fps: clamp(p.fps, 1, 240, d.fps),
+    duration: clamp(p.duration, 0.01, 36000, d.duration),
+    loop: typeof p.loop === 'boolean' ? p.loop : d.loop,
+    lengthMode: p.lengthMode === 'absolute' ? 'absolute' : 'relative',
+    referenceSide: clamp(p.referenceSide, 1, 16384, d.referenceSide),
+  };
+  if (p.loops !== undefined) {
+    const n = Math.round(clamp(p.loops, 1, 100, 1));
+    if (n > 1) out.loops = n;
+  }
+  if (p.showGameNodes === true) out.showGameNodes = true;
+  if (p.fillScreen === true) out.fillScreen = true;
+  if (p.keepGoing === true) out.keepGoing = true;
+  return out;
 }
 
 /** Clean a graph for sending: media removed, defaults dropped (compact), results removed. */

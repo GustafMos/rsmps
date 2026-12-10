@@ -2,6 +2,18 @@
 
 Thanks for helping improve the tool. This project is MIT-licensed and aims to be a practical, local-first suite for game artists.
 
+## Before you open a pull request
+
+- For anything big, **open an issue first** so we can agree on the idea before you spend time on it.
+- If this is your first pull request, the maintainer has to approve the automatic checks (CI) before they run.
+- The maintainer reviews every pull request. Nothing merges on its own.
+- Please talk to us first before changing `.github/workflows`, the dependencies in `package.json`, `desktop/` (Electron), or adding any new network call. These pull requests get extra scrutiny.
+- No binaries, minified code or model weights in pull requests.
+- New dependencies must be well known and use a licence compatible with MIT (MIT, BSD or Apache).
+- By contributing, you agree your work is released under the MIT licence.
+- Please follow [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+- Security problems go to [SECURITY.md](SECURITY.md), not to a public issue.
+
 ## Development
 
 ```bash
@@ -37,6 +49,8 @@ Audio nodes: see `src/engine/audio/README.md`. Plugins: see `docs/PLUGINS.md`.
 
 Please include the graph file (File → Save), source dimensions and type, browser/OS/GPU, steps to reproduce, and
 expected vs actual results.
+
+Attach project files only if you are fine with them being public, and never paste API keys or tokens.
 
 ## Versions and releases
 

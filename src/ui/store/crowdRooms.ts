@@ -67,7 +67,7 @@ export function installCrowdRooms(app: Pick<AppCtx, 'ed' | 'io'>): () => void {
       if (session) owned.add(session);
     }
     for (const n of ed.state.graph.nodes) {
-      if (n.type !== CROWD_NODE_TYPE) continue;
+      if (n.type !== CROWD_NODE_TYPE || n.bypass) continue; // switched off (a file's node waiting for a yes): no room, no relay contact
       const session = String(n.params.session ?? '');
       const key = `${n.id}|${session}`;
       if (tried.has(key)) continue;

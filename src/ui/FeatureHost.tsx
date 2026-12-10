@@ -5,7 +5,7 @@
 import { useEffect } from 'react';
 import { ShareError, decodeShareLink, readShareHash } from '../io/share';
 import { QueueBadge, QueueDialog } from './queue/QueueDialog';
-import { IncomingShareDialog, ShareDialog } from './share/ShareDialogs';
+import { IncomingShareDialog, RemoteHoldDialog, ShareDialog } from './share/ShareDialogs';
 import { NewGameDialog, StartScreen, TemplatesDialog } from './start/StartScreen';
 import { StopMotionDialog } from './stopmotion/StopMotionDialog';
 import { GoLiveDialog } from './stream/GoLiveDialog';
@@ -54,6 +54,7 @@ export function FeatureHost() {
       {dialog === 'golive' && <GoLiveDialog />}
       {dialog === 'vcam' && <VirtualOutDialog />}
       <IncomingShareDialog />
+      <RemoteHoldDialog />
       <StartScreen />
       <QueueBadge />
       <HelpPanel />
