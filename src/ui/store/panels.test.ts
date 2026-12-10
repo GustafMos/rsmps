@@ -126,3 +126,19 @@ describe('panel layout: actions', () => {
     expect(win.close).toHaveBeenCalled();
   });
 });
+
+describe('closedPanels: which closed panels a side offers back', () => {
+  it('offers closed panels on their own side, never popped ones, and leaves out Media folded on the left', () => {
+    const l = P.defaultLayout();
+    expect(P.closedPanels(l, 'right')).toEqual([]);
+    l.panels.inspector.open = false;
+    l.panels.outputs.open = false;
+    l.panels.media.open = false;
+    expect(P.closedPanels(l, 'right')).toEqual(['inspector', 'outputs']);
+    expect(P.closedPanels(l, 'left')).toEqual([]);
+    l.panels.outputs.side = 'left';
+    expect(P.closedPanels(l, 'left')).toEqual(['outputs']);
+    l.panels.media.side = 'right';
+    expect(P.closedPanels(l, 'right')).toEqual(['media', 'inspector']);
+  });
+});
