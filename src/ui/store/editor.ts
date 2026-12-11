@@ -4,6 +4,7 @@
  */
 import { hideSupportLinks } from '../../io/android';
 import { setAllFor, setCameraFor, showInAr, walkAround } from '../../engine/lib/ar-setup';
+import { setThings } from '../../engine/lib/materials-things';
 import { bestQualityGraph } from '../../engine/lib/work-mode';
 import { drawOnScope } from '../../engine/lib/scope-setup';
 import { rainOnPicture } from '../../engine/lib/rain-setup';
@@ -2060,6 +2061,18 @@ export class Editor {
       this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
     }
     return id;
+  }
+
+  /**
+   * "Things in the way" on a Simulate Materials, ONE undo step: wire (or unwire) these 3D Objects' 3D Model outputs into its Things in the way
+   * socket. Real wires; the material only meets what is wired in.
+   */
+  setThingsInWay(simId: string, objIds: readonly string[], on: boolean): void {
+    try {
+      this.editLevel((g) => setThings(g, this.registry, simId, objIds, on));
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not wire that.', 'error');
+    }
   }
 
   /** Give these nodes a camera (null: their built-in one): real Camera wires, replacing the old ones, ONE undo step. */

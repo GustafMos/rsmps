@@ -8,8 +8,10 @@ import { demoParticles, demoSpec } from '../../lib/mpm/demo';
 import { boxFor, particlesFromPoints, type MpmInput } from '../../lib/mpm/input';
 import { MpmRun } from '../../lib/mpm/run';
 import { mpmCacheEstimate, runMpmCache, showCachedSplit, type MpmSetup } from '../../lib/mpm/cache';
+import type { MpmThings } from '../../lib/mpm/solver';
+import { MAX_THINGS, ThingFrames, partsOfModels, thingsKey, type ThingPart } from '../../lib/mpm/things';
 import { defaultMpmSpec, mpmSignature, type MpmSpec } from '../../lib/mpm/spec';
-import type { NodeGpu, PointsValue } from '../../types';
+import type { ModelValue, NodeGpu, PointsValue } from '../../types';
 
 /**
  * Simulate Materials: liquid, sand, snow and jelly points moving together, calculated on the graphics card (lib/mpm). The output is a
@@ -56,14 +58,22 @@ export function setupFor(p: P, fps: number, wired: MpmInput | null): { setup: Mp
   return { setup: { particles: wired.particles, spec }, input: wired };
 }
 
-const processSig = (p: P, inputSig: string, fps: number) => JSON.stringify({ spec: mpmSignature(physicsOf(p, fps)), walls: wallsKey(p), from: inputSig });
+/** The most wires the Things in the way socket is asked about. */
+const MAX_THING_WIRES = 16;
+const processSig = (p: P, inputSig: string, fps: number, thingsSig = '') =>
+  JSON.stringify({ spec: mpmSignature(physicsOf(p, fps)), walls: wallsKey(p), from: inputSig, ...(thingsSig ? { things: thingsSig, grip: num(p.grip, 0.5), push: num(p.push, 1) } : {}) });
+
+const matricesOf = (parts: readonly ThingPart[]): number[][] => parts.map((x) => x.matrix);
+
+/** What the things in the way do to the material (the objects are filled in by the caller). */
+const thingsConfig = (p: P, parts: ThingPart[]): MpmThings => ({ parts, frames: new ThingFrames(parts.length), grip: num(p.grip, 0.5), push: num(p.push, 1) });
 
 export default defineNode({
   id: 'simulate-materials',
   title: 'Simulate Materials',
   category: 'points',
   description:
-    'Makes liquid, sand, snow, jelly, metal and foam points move and touch each other: water pours and splashes, sand piles up, snow packs, jelly wobbles, metal bends and keeps its dent, foam holds a heap and then slumps. Add it and a demo plays (liquid falling beside sand). Wire points in (use Set Material to say what they are made of) to simulate your own. Draw Points after it shows them; for a smooth liquid surface wire the Liquid only output into Liquid Surface. Everything is calculated on the graphics card.',
+    'Makes liquid, sand, snow, jelly, metal and foam points move and touch each other: water pours and splashes, sand piles up, snow packs, jelly wobbles, metal bends and keeps its dent, foam holds a heap and then slumps. Add it and a demo plays (liquid falling beside sand). Wire points in (use Set Material to say what they are made of) to simulate your own. Draw Points after it shows them; for a smooth liquid surface wire the Liquid only output into Liquid Surface. To put 3D objects in the way (a ball to roll through sand, a cup to hold water, a paddle to stir), tick them under Things in the way. Everything is calculated on the graphics card.',
   keywords: ['simulate', 'materials', 'sand', 'snow', 'jelly', 'liquid', 'water', 'fluid', 'mpm', 'flip', 'melt', 'crumble', 'physics', 'points', 'pour', 'splash'],
   guide: {
     does: 'Runs liquid, sand, snow, jelly, metal and foam points together on the graphics card, frame by frame. With nothing wired it plays a demo.',
@@ -71,11 +81,15 @@ export default defineNode({
       'Add a 3D Object, then To Points with Where set to Fill the inside.',
       'Add Set Material and pick Liquid, Sand, Snow, Jelly, Metal or Foam.',
       'Wire it into Simulate Materials, then Draw Points to see it. For liquid that looks like water, wire Liquid only into Liquid Surface and Everything else into Draw Points.',
-      'Quick way: select the 3D Object, open Do more and press Turn into sand. It adds and wires all of these.',
+      'Quick ways: select the 3D Object, open Do more and press Turn into sand. To put a ball, box, cup or paddle in the way, click Simulate Materials and tick it under Things in the way (up to 8; moving ones push).',
     ],
     seeAlso: ['set-material', 'to-points', 'draw-points', 'liquid-surface', 'simulate-points'],
   },
-  inputs: { points: { type: 'points', label: 'Points', lazy: true, freezeLive: true } },
+  inputs: {
+    points: { type: 'points', label: 'Points', lazy: true, freezeLive: true },
+    // shown only while something is wired (the tick list in the inspector wires it): hidden until used, like the repo's other helper sockets
+    things: { type: 'model', label: 'Things in the way', lazy: true, freezeLive: true, multi: true, addLabel: '+ add thing', visibleIf: () => false },
+  },
   outputs: {
     points: { type: 'points', label: 'Points' },
     image: { type: 'image', label: 'Picture' },
@@ -117,6 +131,8 @@ export default defineNode({
     boxSize: { advanced: true, type: 'number', default: 2, min: 1, max: 8, softMax: 4, step: 0.05, label: 'Box size', group: 'Box', hint: 'How big the box is, in times the size of the start shape.', visibleIf: (p) => p.walls === true },
     splitOutputs: { advanced: true, type: 'bool', default: false, label: 'Split liquid from the rest', group: 'Outputs', hint: 'Adds two outputs: Liquid only and Everything else. Wire Liquid only into Liquid Surface for a smooth water surface, and Everything else into Draw Points for the sand, snow and jelly.' },
     seed: { advanced: true, type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', group: 'Quality', hint: 'Reserved for a different random start. Same number = same result.' },
+    grip: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Grip', group: 'Things in the way', showWhenWired: 'things', hint: 'How much the material sticks to the things in the way. 0 = it slides off them, 1 = it sticks.' },
+    push: { advanced: true, type: 'number', default: 1, min: 0, max: 4, softMax: 2, step: 0.05, label: 'Push strength', group: 'Things in the way', showWhenWired: 'things', hint: 'How hard a moving thing pushes the material. 1 = as fast as the thing goes, 0 = things only block, they never push.' },
   },
   process: {
     title: 'Cache simulation',
@@ -125,7 +141,7 @@ export default defineNode({
     paramsOnDone: { simulation: 'cache' },
     required: 'never',
     gpu: true,
-    signature: (p, inputs) => processSig(p as P, inputs.points ?? '', 30),
+    signature: (p, inputs) => processSig(p as P, inputs.points ?? '', 30, inputs.things ?? ''),
     estimate: (p, project) => mpmCacheEstimate(demoParticles({ ...demoSpec(), detail: DEMO_DETAIL[String((p as P).detail)] ?? 0.35 }).particles.count, Math.max(1, Math.round(project.duration * project.fps))),
     async run(job) {
       const p = job.params as P;
@@ -137,7 +153,26 @@ export default defineNode({
       } finally {
         pulled.release();
       }
-      return runMpmCache(job, setupFor(p, job.fps, wired).setup, `${job.signature}|${job.fps}`);
+      // the things in the way: their meshes at frame 0, and where they are at every frame (pulled as the cache runs)
+      let things: MpmSetup['things'];
+      const modelsAt = async (frame: number): Promise<{ parts: ThingPart[]; ignored: number }> => {
+        const models: (ModelValue | null)[] = [];
+        for (let w = 0; w < MAX_THING_WIRES; w++) {
+          const pl = await job.pull('things', { frame, wire: w, quality: 'final' });
+          try {
+            models.push(pl.value as ModelValue | null);
+          } finally {
+            pl.release();
+          }
+        }
+        return partsOfModels(models);
+      };
+      const first = await modelsAt(0);
+      if (first.parts.length) {
+        const cfg = thingsConfig(p, first.parts);
+        things = { ...cfg, prepare: async (frame: number) => void cfg.frames.set(frame, matricesOf(frame === 0 ? first.parts : (await modelsAt(frame)).parts)) };
+      }
+      return runMpmCache(job, { ...setupFor(p, job.fps, wired).setup, things }, `${job.signature}|${job.fps}`);
     },
   },
   heavy: {
@@ -148,10 +183,11 @@ export default defineNode({
     },
   },
   summary: (p, wired) => {
-    if (!wired?.has('points')) return 'Showing a demo. Wire in points.';
+    const things = wired?.has('things') ? ` · things in the way (up to ${MAX_THINGS})` : '';
+    if (!wired?.has('points')) return `Showing a demo. Wire in points.${things}`;
     const detail = p.detail === 'draft' ? 'Draft' : p.detail === 'fine' ? 'Fine' : 'Good';
     const where = p.floorOn === false ? 'no floor' : `floor at ${Math.round(num(p.floorY, -1) * 100) / 100}`;
-    return `Simulating the wired points (liquid, sand, snow, jelly, metal, foam; no material set = sand) · ${detail} detail · ${where}${p.simulation === 'cache' ? ' · cached (live if out of date)' : ''}`;
+    return `Simulating the wired points (liquid, sand, snow, jelly, metal, foam; no material set = sand) · ${detail} detail · ${where}${things}${p.simulation === 'cache' ? ' · cached (live if out of date)' : ''}`;
   },
   async render(ctx) {
     const p = ctx.params as unknown as P;
@@ -174,7 +210,8 @@ export default defineNode({
     const empty = { points: none, image: null, liquid: none, solids: none };
 
     // a stored calculation: its size is in its own record, so nothing is read from the wired points
-    const cacheSig = `${processSig(p, inputSig, 30)}|${fps}`;
+    const thingsSig = ctx.inputSignature('things');
+    const cacheSig = `${processSig(p, inputSig, 30, thingsSig)}|${fps}`;
     if (ps && (p.simulation === 'cache' || background)) {
       const cap = Number((ps.result?.meta as { cap?: number } | undefined)?.cap) || 0;
       if (cap > 0) {
@@ -191,7 +228,15 @@ export default defineNode({
       }
       if (background) return empty;
     }
-    const sig = processSig(p, inputSig, fps);
+    // the things in the way: the meshes now (a different shape = a new run); where they are at every frame is recorded below
+    const thingsAt = async (seconds?: number): Promise<{ parts: ThingPart[]; ignored: number }> => {
+      const models: (ModelValue | null)[] = [];
+      for (let w = 0; w < MAX_THING_WIRES; w++) models.push((await ctx.pull('things', seconds === undefined ? { wire: w } : { wire: w, seconds })) as ModelValue | null);
+      return partsOfModels(models);
+    };
+    const found = thingsSig ? await thingsAt() : null;
+    const parts = found?.parts ?? [];
+    const sig = `${processSig(p, inputSig, fps, parts.length ? thingsSig : '')}${parts.length ? `|${thingsKey(parts, found?.ignored)}` : ''}`;
     const key = ctx.path;
     let pulled: MpmInput | null = null;
     if (inputSig && !hasKeptRun(ctx.gpu.device, key, sig)) {
@@ -201,8 +246,21 @@ export default defineNode({
     }
     const run = getKeptRun(ctx.gpu.device, key, sig, () => {
       const { setup } = setupFor(p, fps, pulled);
-      return new MpmRun(ctx.gpu.device, setup.spec, setup.particles, alloc);
+      return new MpmRun(ctx.gpu.device, setup.spec, setup.particles, alloc, parts.length ? thingsConfig(p, parts) : null);
     });
+    if (parts.length) {
+      if (run.thingsSig !== thingsSig) {
+        // something upstream of the things was edited (an animation, a position): what was recorded may be out of date
+        run.forgetThings();
+        run.thingsSig = thingsSig;
+      }
+      if (!ctx.inputVaries('things')) run.recordThings(0, matricesOf(parts), true);
+      else {
+        run.recordThings(frame, matricesOf(parts));
+        // every frame the run steps through needs its own pose (a jump ahead pulls them all once; playing pulls one a frame)
+        for (const f of run.missingThingFrames(frame)) run.recordThings(f, matricesOf((await thingsAt(f / fps)).parts));
+      }
+    }
     const tex = gpuPointsTextures(ctx.gpu, run.solver.count, true);
     await run.frame(frame);
     // the split sets are only made when their output is wired; the kind of each point is read from the live state on the card
