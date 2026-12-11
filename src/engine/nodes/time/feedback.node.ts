@@ -25,8 +25,7 @@ export default defineNode({
   guide: {
     does: 'Endless video feedback: every frame is laid over a zoomed, turned, shifted, recolored and softened copy of the previous result, so trails spiral into tunnels.',
     steps: [
-      'Wire a picture into Image.',
-      'You can also wire a picture into Warp (optional).',
+      'Wire a picture into Image. You can also wire a picture into Warp (optional).',
       'Change Memory, Gain per frame and Zoom per frame in the panel until it looks right. Turn on Live trail to smear what you do while it plays, like a video mixer.',
       'Use the Image output: wire it into the next effect, or into Output to see the result.',
       'To let the trail pass through effects, press Loop through an effect on the Do more page. It wires Last result through a Blur and back into Loop back. Swap the Blur for any chain of effects.',
