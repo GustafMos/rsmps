@@ -554,3 +554,51 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(num_workgroups) nwg:
   }
 }
 `;
+
+/**
+ * What each particle is made of right now, one byte per particle, four to a word (little end first), for the cache. Reads the live
+ * material state (md), so a particle that changed material is stored as what it is in that frame.
+ */
+export const MATPACK = /* wgsl */ `
+struct E { n: u32, cap: u32, a: u32, b: u32 }
+@group(0) @binding(0) var<uniform> e: E;
+@group(0) @binding(1) var<storage, read> md: array<vec4f>;
+@group(0) @binding(2) var<storage, read_write> outMat: array<u32>;
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(num_workgroups) nwg: vec3u) {
+  let w = gid.y * (nwg.x * 64u) + gid.x;
+  if (w * 4u >= e.cap) { return; }
+  var word = 0u;
+  for (var k = 0u; k < 4u; k++) {
+    let i = w * 4u + k;
+    if (i < e.n) { word |= (u32(clamp(md[2u * i].x + 0.5, 0.0, 255.0)) & 255u) << (8u * k); }
+  }
+  outMat[w] = word;
+}
+`;
+
+/**
+ * Playing from the cache: the same Liquid only / Everything else split as EXPORT, but the kind of each point comes from the stored
+ * material bytes. \`mode\`: 1 liquid only, 2 everything else. The other kind gets size 0 and alpha 0.
+ */
+export const SPLIT = /* wgsl */ `
+struct S { cap: u32, mode: u32, a: u32, b: u32 }
+@group(0) @binding(0) var<uniform> s: S;
+@group(0) @binding(1) var<storage, read> pos: array<vec4f>;
+@group(0) @binding(2) var<storage, read> col: array<vec4f>;
+@group(0) @binding(3) var<storage, read> mats: array<u32>;
+@group(0) @binding(4) var<storage, read_write> outPos: array<vec4f>;
+@group(0) @binding(5) var<storage, read_write> outCol: array<vec4f>;
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(num_workgroups) nwg: vec3u) {
+  let i = gid.y * (nwg.x * 64u) + gid.x;
+  if (i >= s.cap) { return; }
+  var p = pos[i];
+  var c = col[i];
+  let isLiquid = ((mats[i / 4u] >> (8u * (i % 4u))) & 255u) == 0u;
+  let keep = select(!isLiquid, isLiquid, s.mode == 1u);
+  if (!keep) { p.w = 0.0; c.a = 0.0; }
+  outPos[i] = p;
+  outCol[i] = c;
+}
+`;

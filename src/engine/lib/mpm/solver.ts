@@ -7,7 +7,7 @@ import { uncountedAlloc } from '../../gpu/gpu';
 import type { PointsGpuTextures, SimAlloc } from '../points-sim/solver';
 import { dispatchSize, packState } from '../points-sim/solver';
 import { gpuPointsRows, gpuPointsWidth } from '../points-gpu';
-import { EXPORT, G2P, GRID, P2G, UNIFORM_BYTES } from './wgsl';
+import { EXPORT, G2P, GRID, MATPACK, P2G, UNIFORM_BYTES } from './wgsl';
 import { MAT_COLOR, MAT_COUNT, MPM_SPEED, materialsPresent, mpmTiming, particleBounds, resolveGrid, volumeScale, type MpmGrid, type MpmSpec, type MpmTiming } from './spec';
 
 export interface MpmParticles {
@@ -267,6 +267,35 @@ export class MpmSolver {
     pass.end();
     this.device.queue.submit([enc.finish()]);
     return packState(this.device, this.alloc, this.outPos, this.col, this.cap);
+  }
+
+  /** What each particle is made of right now, for the cache: one byte per slot, four to a word (`ceil(cap / 4)` words). */
+  async readMaterials(): Promise<Uint32Array> {
+    const words = Math.ceil(this.cap / 4);
+    const bytes = Math.max(16, words * 4);
+    const mk = (label: string, usage: number) => this.alloc.create({ label: `mpm ${label}`, size: bytes, usage });
+    const out = mk('material bytes', GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC);
+    const stage = mk('material bytes read', GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST);
+    try {
+      const p = pipeline(this.device, 'matpack', MATPACK);
+      const group = this.device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: [this.expUni[0], this.md, out].map((buffer, binding) => ({ binding, resource: { buffer } })) });
+      const [x, y] = dispatchSize(words);
+      const enc = this.device.createCommandEncoder({ label: 'mpm materials for cache' });
+      const pass = enc.beginComputePass({ label: 'mpm material bytes' });
+      pass.setPipeline(p);
+      pass.setBindGroup(0, group);
+      pass.dispatchWorkgroups(x, y);
+      pass.end();
+      enc.copyBufferToBuffer(out, 0, stage, 0, bytes);
+      this.device.queue.submit([enc.finish()]);
+      await stage.mapAsync(GPUMapMode.READ);
+      const res = new Uint32Array(stage.getMappedRange().slice(0, words * 4));
+      stage.unmap();
+      return res;
+    } finally {
+      this.alloc.destroy(out);
+      this.alloc.destroy(stage);
+    }
   }
 
   snapshot(): MpmSnapshot {

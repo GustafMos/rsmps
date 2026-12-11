@@ -2,12 +2,12 @@ import { defineNode } from '../../define';
 import { drawPoints } from '../../lib/points-draw';
 import { gpuPointsTextures, pointsOnCpu } from '../../lib/points-gpu';
 import { getKeptRun, hasKeptRun } from '../../lib/points-sim/run';
-import { showCachedFrame } from '../../lib/points-sim/cache';
+import { showCachedFrame, type PointsCacheMeta } from '../../lib/points-sim/cache';
 import { simFrame } from '../../lib/points-sim/spec';
 import { demoParticles, demoSpec } from '../../lib/mpm/demo';
 import { boxFor, particlesFromPoints, type MpmInput } from '../../lib/mpm/input';
 import { MpmRun } from '../../lib/mpm/run';
-import { mpmCacheEstimate, runMpmCache, type MpmSetup } from '../../lib/mpm/cache';
+import { mpmCacheEstimate, runMpmCache, showCachedSplit, type MpmSetup } from '../../lib/mpm/cache';
 import { defaultMpmSpec, mpmSignature, type MpmSpec } from '../../lib/mpm/spec';
 import type { NodeGpu, PointsValue } from '../../types';
 
@@ -165,7 +165,7 @@ export default defineNode({
     // the Picture output (the viewer's default) draws the points as plain dots so the node shows something with no Draw Points after it
     const shown = async (points: PointsValue, split?: { liquid: PointsValue; solids: PointsValue }) => ({
       points,
-      // the cached calculation does not know what each point is made of, so the split outputs are empty until it plays live again
+      // from the cache the split sets come from the stored material bytes; a cache made before those were stored has none: empty until cached again
       liquid: split?.liquid ?? none,
       solids: split?.solids ?? none,
       image: ctx.wants('image') ? await drawPoints(ctx.gpu, points, { look: 'round', sizeScale: 1, glow: 0, fade: 0, camera: null, width: ctx.canvas.width, height: ctx.canvas.height, unit: ctx.canvas.unit }) : null,
@@ -179,7 +179,15 @@ export default defineNode({
       const cap = Number((ps.result?.meta as { cap?: number } | undefined)?.cap) || 0;
       if (cap > 0) {
         const stored = gpuPointsTextures(ctx.gpu, cap, false);
-        if (await showCachedFrame(ctx.gpu, ps, { maxPoints: cap }, cacheSig, frame, stored, background)) return shown(value(cap, stored));
+        const liquidTex = ctx.wants('liquid') ? gpuPointsTextures(ctx.gpu, cap, false) : null;
+        const solidsTex = ctx.wants('solids') ? gpuPointsTextures(ctx.gpu, cap, false) : null;
+        let split = false;
+        const after = async (player: Parameters<typeof showCachedSplit>[2], f: number, meta: PointsCacheMeta) => {
+          split = await showCachedSplit(ctx.gpu, ps, player, f, meta, { liquid: liquidTex, solids: solidsTex });
+        };
+        if (await showCachedFrame(ctx.gpu, ps, { maxPoints: cap }, cacheSig, frame, stored, background, after)) {
+          return shown(value(cap, stored), split ? { liquid: liquidTex ? value(cap, liquidTex) : none, solids: solidsTex ? value(cap, solidsTex) : none } : undefined);
+        }
       }
       if (background) return empty;
     }
