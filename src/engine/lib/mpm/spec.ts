@@ -131,6 +131,12 @@ export interface MpmSpec {
   spacing: number;
   /** With a spacing: cell size in particle spacings (2 = 8 particles a cell). Smaller = finer grid, fewer particles per cell. */
   cellScale: number;
+  /**
+   * Rest when still: a block of material that has not moved for a quarter of a second goes to sleep (it costs nothing until
+   * something hits it or a change of material is due). Sparse grid only. The library default is off (the old byte-for-byte maths);
+   * Simulate Materials sets it from its "Rest when still" setting (see docs/MATERIALS.md, "Resting particles").
+   */
+  rest: boolean;
 }
 
 export const defaultMpmSpec = (): MpmSpec => ({
@@ -144,11 +150,26 @@ export const defaultMpmSpec = (): MpmSpec => ({
   seed: 1,
   spacing: 0,
   cellScale: 2,
+  rest: false,
 });
+
+/** Resting particles: a block goes to sleep after this many seconds of simulated time without a particle that moves. */
+export const REST_SECONDS = 0.25;
+/**
+ * Resting particles: the speeds (world units per second) below which a particle is "still", for solids and for liquid (much lower: a
+ * puddle must not look frozen mid flow), and Scaled by
+ * sqrt(gravity x cell), so a scene made ten times bigger rests the same way. Gravity below 1 counts as 1.
+ */
+export function restSpeeds(spec: MpmSpec, dx: number): { solid: number; liquid: number } {
+  const u = Math.sqrt(Math.max(1, Math.abs(spec.gravity)) * dx);
+  return { solid: 0.03 * u, liquid: 0.015 * u };
+}
+/** Substeps of a calm block before it sleeps. */
+export const restSubsteps = (dt: number): number => Math.max(2, Math.ceil(REST_SECONDS / dt));
 
 /** Same settings = same simulation. */
 export const mpmSignature = (s: MpmSpec): string =>
-  JSON.stringify([s.gravity, s.floorOn, s.floorY, s.floorFriction, s.domain.mode === 'auto' ? ['auto', s.domain.pad] : ['fixed', ...s.domain.lo, ...s.domain.hi], s.detail, s.fps, s.seed, s.spacing, s.cellScale]);
+  JSON.stringify([s.gravity, s.floorOn, s.floorY, s.floorFriction, s.domain.mode === 'auto' ? ['auto', s.domain.pad] : ['fixed', ...s.domain.lo, ...s.domain.hi], s.detail, s.fps, s.seed, s.spacing, s.cellScale, ...(s.rest ? [1] : [])]);
 
 export interface Bounds {
   min: [number, number, number];

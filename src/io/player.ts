@@ -13,6 +13,7 @@
 import type { Registry } from '../engine/define';
 import type { EvalResult } from '../engine/engine';
 import { DeviceReplacedError, type Gpu } from '../engine/gpu/gpu';
+import { documentVisibility, type VisibilitySource } from './visibility';
 import type { GraphDoc, ImageValue, MaskValue } from '../engine/types';
 import type { Player, PlayerState } from './api';
 import type { AudioBridge } from './audio-bridge';
@@ -40,7 +41,7 @@ import { pictureTapIds, type PathRouter } from './picture-tap';
 import { conformImage, enlargeNearest } from './frame-gpu';
 import { effectiveConform, isCustomFrame, readFrameParams, resolveFrame, scaleSize, type ConformAnchor, type Size } from './frame';
 import { errorMessage, renderHash, totalFramesOf } from './util';
-import { FILL_STARVED_MS, fillRestMs, FILL_WAITING_JOB, FILL_WAITING_PLAYING, STARVED_WAIT_MS, planFill, spareWhilePlaying, updateEstimate, type FillCacheInfo } from './fill-cache';
+import { FILL_STARVED_MS, fillRestMs, FILL_WAITING_HIDDEN, FILL_WAITING_JOB, FILL_WAITING_PLAYING, STARVED_WAIT_MS, planFill, spareWhilePlaying, updateEstimate, type FillCacheInfo } from './fill-cache';
 
 const FILL_KEY = 'rsmps.fillCache';
 /** Rest between two renders of a provisional frame (a simulation catching up): about 30 % of a 120 ms piece, so the card stays under 70 % busy. */
@@ -62,6 +63,8 @@ export interface PlayerDeps {
   memory?: { snapshot(): MemoryState; relieve(): void };
   /** Phone microphone routing: told about every graph so it can map pairing tokens to Phone Camera nodes. */
   phoneAudio?: { setGraph(graph: GraphDoc): void };
+  /** Whether the page is shown (default: the browser's page visibility). Background work waits while it is hidden. */
+  visibility?: VisibilitySource | null;
 }
 
 interface FrameSpec {
@@ -195,6 +198,11 @@ export class PlayerImpl implements Player {
   /** Key under which background frames kept failing (no picture, errors). */
   private fillFailedKey: string | null = null;
   private bgBusy: (() => boolean) | null = null;
+  /** The page is not shown (another app is in front, the screen is off): Fill cache and a simulation catching up wait. */
+  private hidden = false;
+  private visOff: (() => void) | null = null;
+  /** A provisional frame wanted another render while the page was hidden: asked for again when it is shown. */
+  private askedWhileHidden = false;
   private bgKey: ((feeding: ReadonlySet<string>) => string) | null = null;
   private lastActivity = 0;
   private pointers = 0;
@@ -293,6 +301,11 @@ export class PlayerImpl implements Player {
     this.gpu = deps.gpu;
     this.cache = new RenderedFrameCache<Packed>(CACHE_BYTES, () => undefined);
     this.watchPointers();
+    const vis = deps.visibility === undefined ? documentVisibility() : deps.visibility;
+    if (vis) {
+      this.hidden = vis.hidden();
+      this.visOff = vis.subscribe((h) => this.onVisibility(h));
+    }
     try {
       if (typeof localStorage !== 'undefined' && localStorage.getItem(FILL_KEY) === '1') {
         this.fillOn = true;
@@ -307,6 +320,20 @@ export class PlayerImpl implements Player {
       this.markChanged();
       this.armAudioResume();
     });
+  }
+
+  /** The page was hidden or shown: Fill cache and re-asks of a simulation that is catching up pause and go on. */
+  private onVisibility(hidden: boolean): void {
+    if (this.disposed || hidden === this.hidden) return;
+    this.hidden = hidden;
+    if (!hidden) {
+      this.scheduleFill(0);
+      if (this.askedWhileHidden) {
+        this.askedWhileHidden = false;
+        this.askAgainSoon();
+      }
+    }
+    this.markChanged();
   }
 
   private audioProblemListeners = new Set<(message: string) => void>();
@@ -992,6 +1019,8 @@ export class PlayerImpl implements Player {
     if (this.fillTimer) clearTimeout(this.fillTimer);
     if (this.provisionalTimer) clearTimeout(this.provisionalTimer);
     this.pointerOff?.();
+    this.visOff?.();
+    this.visOff = null;
     if (this.liveTimer) clearInterval(this.liveTimer);
     this.playing = false;
     cancelAnimationFrame(this.raf);
@@ -1303,9 +1332,14 @@ export class PlayerImpl implements Player {
   onDeviceReset(): void {
     this.lostMessage = null;
     this.errors = new Map();
-    this.cache.clear(); // packed frames live in RAM and would still be valid, but the key space is reset with the device
     this.pendingCaptures = []; // their textures belonged to the old device
     this.restoreTex = null;
+    // The finished frames of Fill cache and playback are packed bytes in system memory: they do not depend on the card, so they stay
+    // (a phone that loses the card in the background keeps its half-filled timeline). Only what was being drawn is dropped.
+    this.fillGen++;
+    this.fillFails = 0;
+    this.fillFailedKey = null;
+    this.fillStopped = null;
     this.shown = null;
     this.size = null;
     this.rendered = null;
@@ -1682,6 +1716,10 @@ export class PlayerImpl implements Player {
   /** The picture on show is provisional: render the same frame again after a short rest (the card and the page get a turn in between). */
   private askAgainSoon(): void {
     if (this.provisionalTimer || this.disposed) return;
+    if (this.hidden) {
+      this.askedWhileHidden = true; // no drawing for a page nobody sees: asked again when it is shown
+      return;
+    }
     this.provisionalTimer = setTimeout(() => {
       this.provisionalTimer = null;
       if (this.disposed) return;
@@ -1850,7 +1888,7 @@ export class PlayerImpl implements Player {
     const full = plan.kind === 'full' || this.fillIsStopped();
     const slow = !full && this.playing && performance.now() - this.fillSlowAt < 2 * FILL_STARVED_MS;
     const busy = !full && !!this.bgBusy?.();
-    return { on: true, state: full ? 'full' : 'filling', cached: plan.cached, total, why: full ? '' : busy ? FILL_WAITING_JOB : slow ? FILL_WAITING_PLAYING : this.fillNote(plan.cached) };
+    return { on: true, state: full ? 'full' : 'filling', cached: plan.cached, total, why: full ? '' : this.hidden ? FILL_WAITING_HIDDEN : busy ? FILL_WAITING_JOB : slow ? FILL_WAITING_PLAYING : this.fillNote(plan.cached) };
   }
 
   /** Plain words for what Fill cache is doing or waiting for right now (so it never looks like nothing is happening). */
@@ -1898,6 +1936,7 @@ export class PlayerImpl implements Player {
    * that never finishes. Fill cache does not pass a wait, so it keeps the strict rule.
    */
   private hasSpare(estimateMs: number, waitedMs = 0): boolean {
+    if (this.hidden) return false;
     if (this.disposed || this.holds > 0 || this.deps.router.exporting || this.lostMessage || !this.view) return false;
     if (this.dragging()) return false;
     if (this.running || this.kickQueued || this.dirty || this.keyDirty || this.fullReq || this.clearPending) return false;
@@ -1926,7 +1965,8 @@ export class PlayerImpl implements Player {
     let next = 400;
     try {
       // never before the first picture is on screen: a heavy view must show one frame before it is asked for 150 more
-      if (this.shown && this.fillBlocked() === null && !this.fillIsStopped() && !this.bgBusy?.()) {
+      if (this.hidden) next = 1000;
+      else if (this.shown && this.fillBlocked() === null && !this.fillIsStopped() && !this.bgBusy?.()) {
         next = this.playing ? 6 : 60;
         // While playing on a slow card there is never spare time: after a long wait one frame is let in (the same rule background jobs use,
         // only slower), so filling still moves; the line beside the switch says what is going on meanwhile.
@@ -2020,7 +2060,9 @@ export class PlayerImpl implements Player {
       this.fillStoreFrameNo = frame;
       // Playing: strictly one thing at a time (playback comes first). Paused: the next frame is drawn while this one is read back and packed.
       if (this.playing) await store;
-    } catch {
+    } catch (err) {
+      // The card was replaced while this frame was drawn: not the picture's fault. The next round draws it again on the new card.
+      if (err instanceof DeviceReplacedError) return;
       if (++this.fillFails >= 3) this.fillFailedKey = key;
     } finally {
       if (image) this.gpu.release(image.texture);

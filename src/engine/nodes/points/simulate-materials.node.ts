@@ -39,6 +39,7 @@ export function physicsOf(p: P, fps: number): MpmSpec {
     cellScale: CELL_SCALE[String(p.detail)] ?? 2,
     fps: Math.max(1, fps) / speed,
     seed: Math.max(0, Math.round(num(p.seed, 1))),
+    rest: p.rest === true,
   };
 }
 
@@ -133,6 +134,14 @@ export default defineNode({
     boxSize: { advanced: true, type: 'number', default: 2, min: 1, max: 8, softMax: 4, step: 0.05, label: 'Box size', group: 'Box', hint: 'How big the box is, in times the size of the start shape.', visibleIf: (p) => p.walls === true },
     splitOutputs: { advanced: true, type: 'bool', default: false, label: 'Split off liquid', group: 'Outputs', hint: 'Adds two outputs: Liquid only and Everything else. Wire Liquid only into Liquid Surface for a smooth water surface, and Everything else into Draw Points for the sand, snow and jelly.' },
     seed: { advanced: true, type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', group: 'Quality', hint: 'Reserved for a different random start. Same number = same result.' },
+    rest: {
+      advanced: true,
+      type: 'bool',
+      default: false,
+      label: 'Rest when still',
+      group: 'Quality',
+      hint: 'Sand, snow and the like that have stopped moving are left alone until something bumps them, so a pile that has settled costs almost nothing. Off by default: it saves a lot only when most of the picture sits still, and a resting pile is frozen a hair early.',
+    },
     grip: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Grip', group: 'Things in the way', showWhenWired: 'things', hint: 'How much the material sticks to the things in the way. 0 = it slides off them, 1 = it sticks.' },
     push: { advanced: true, type: 'number', default: 1, min: 0, max: 4, softMax: 2, step: 0.05, label: 'Push strength', group: 'Things in the way', showWhenWired: 'things', hint: 'How hard a moving thing pushes the material. 1 = as fast as the thing goes, 0 = things only block, they never push.' },
   },
