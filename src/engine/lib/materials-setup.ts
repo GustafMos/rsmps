@@ -62,9 +62,12 @@ export function turnedIntoOf(g: GraphDoc, objId: string): TurnedInto | null {
   const toPoints = fed(g, objId, 'model', 'to-points');
   const material = toPoints && fed(g, toPoints.id, 'points', 'set-material');
   const simulate = material && fed(g, material.id, 'points', 'simulate-materials');
-  const draw = simulate && fed(g, simulate.id, 'points', 'draw-points');
+  const draw = simulate && (fed(g, simulate.id, 'points', 'draw-points') ?? fed(g, simulate.id, 'points', 'liquid-surface'));
   return toPoints && material && simulate && draw ? { toPoints, material, simulate, draw } : null;
 }
+
+/** The node that draws the end of the chain: plain liquid becomes a smooth surface (Liquid Surface), everything else dots (Draw Points). */
+const drawTypeFor = (what: TurnInto, registry: Registry): string => (what === 'liquid' && registry.get('liquid-surface') ? 'liquid-surface' : 'draw-points');
 
 /** Which button matches Set Material now (what it is turned into), or null (another material, or settings changed by hand to something else). */
 export const materialOf = (g: GraphDoc, objId: string): TurnInto | null => {
@@ -80,7 +83,13 @@ export function turnInto(g: GraphDoc, registry: Registry, objId: string, what: T
   if (!obj || !canTurnInto(obj, registry)) throw new Error('Select a 3D Object to turn into sand, liquid, snow, jelly, crumbles or melts.');
   const have = turnedIntoOf(g, objId);
   const set = TURN_INTO_PARAMS[what];
-  if (have) return { graph: Object.entries(set).reduce((acc, [k, v]) => setParam(acc, have.material.id, k, v), g), drawId: have.draw.id, created: false };
+  if (have) {
+    const next = Object.entries(set).reduce((acc, [k, v]) => setParam(acc, have.material.id, k, v), g);
+    // the same node, same wires: only what draws changes (Liquid Surface for liquid, Draw Points for the rest)
+    const want = drawTypeFor(what, registry);
+    const swap = have.draw.type !== want ;
+    return { graph: swap ? { ...next, nodes: next.nodes.map((n) => (n.id === have.draw.id ? { ...n, type: want, params: {} } : n)) } : next, drawId: have.draw.id, created: false };
+  }
   // make room: what takes the object's picture moves right, past the four new nodes
   const down = downstreamOf(g, objId);
   const room = 4 * STEP;
@@ -90,7 +99,7 @@ export function turnInto(g: GraphDoc, registry: Registry, objId: string, what: T
   const pts = addNode(spaced, registry, 'to-points', { x, y }, { from: 'model', where: 'inside', count: TURN_INTO_POINTS });
   const mat = addNode(pts.graph, registry, 'set-material', { x: x + STEP, y }, set);
   const sim = addNode(mat.graph, registry, 'simulate-materials', { x: x + 2 * STEP, y }, {});
-  const draw = addNode(sim.graph, registry, 'draw-points', { x: x + 3 * STEP, y }, {});
+  const draw = addNode(sim.graph, registry, drawTypeFor(what, registry), { x: x + 3 * STEP, y }, {});
   const ids = new Set([pts.node.id, mat.node.id, sim.node.id, draw.node.id]);
   let next = draw.graph;
   const c = (a: string, ap: string, b: string, bp: string) => (next = connect(next, registry, { node: a, port: ap }, { node: b, port: bp }));

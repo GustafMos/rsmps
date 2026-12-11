@@ -135,7 +135,8 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VOut 
   let c = P[ii].xyz;
   var ndc = vec2f(0.0);
   var rn = vec2f(0.0);
-  if (!projectSphere(c, u.radius * u.thickMul, &ndc, &rn)) {
+  // w = 0 marks a particle that is not there (size 0 points from a Points texture): nothing is drawn for it
+  if (P[ii].w <= 0.0 || !projectSphere(c, u.radius * u.thickMul, &ndc, &rn)) {
     o.pos = vec4f(2.0, 2.0, 2.0, 1.0);
     o.c = c;
     return o;
@@ -363,9 +364,34 @@ function getPipes(device: GPUDevice): Pipes {
   return p;
 }
 
+/** The pos texture of a GPU points value (PointsValue.gpu.pos): point i is texel i, `width` texels a row, xyz position, w size (0 = not there). */
+export interface LiquidGpuPoints {
+  pos: GPUTexture;
+  width: number;
+  count: number;
+}
+
+/** Copies a points texture into the particle buffer (xyz, w = 1 when the point has a size, else 0) with no readback. */
+const FROM_TEXTURE_WGSL = /* wgsl */ `
+struct U { count: u32, width: u32, a: u32, b: u32 }
+@group(0) @binding(0) var<uniform> u: U;
+@group(0) @binding(1) var posTex: texture_2d<f32>;
+@group(0) @binding(2) var<storage, read_write> outP: array<vec4f>;
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(num_workgroups) nwg: vec3u) {
+  let i = gid.y * (nwg.x * 64u) + gid.x;
+  if (i >= u.count) { return; }
+  let t = textureLoad(posTex, vec2u(i % u.width, i / u.width), 0);
+  let ok = t.w > 0.0 && all(abs(t.xyz) < vec3f(1e30));
+  outP[i] = vec4f(select(vec3f(0.0), t.xyz, ok), select(0.0, 1.0, ok));
+}
+`;
+
 export interface LiquidDraw {
-  /** Particle positions, x y z interleaved. */
+  /** Particle positions, x y z interleaved. Not used when `points` is given. */
   positions: Float32Array;
+  /** Take the particles straight from a Points texture on the card instead (no copy back; points of size 0 are skipped). */
+  points?: LiquidGpuPoints;
   /** Particle spacing at rest (render radius derives from it). */
   spacing: number;
   /** Centre of the scene, to keep the stored depth small. */
@@ -380,6 +406,8 @@ export interface LiquidDraw {
   skyHorizon: Rgb;
   /** Also make the depth output. */
   wantDepth: boolean;
+  /** How wide the smoothing blur is, as a multiple of the default (1). Bigger merges droplets into one body. */
+  smooth?: number;
   /** Where the liquid stands: added to every particle at draw time (a placement, so moving it never restarts the simulation). */
   offset?: [number, number, number];
   /** A wired Sky (a 3D Scene's): the liquid reflects and is lit by it instead of `env` / the plain sky colours. */
@@ -409,7 +437,7 @@ export function renderLiquid(gpu: NodeGpu, o: LiquidDraw): { image: ImageValue; 
   const thickMul = 1.35;
   // thickness of the liquid a ray crosses ~ the sum of chords * this (the chords overlap about 4 pi R^3 / (3 d^3) times)
   const thickNorm = (3 * o.spacing ** 3) / (4 * Math.PI * (R * thickMul) ** 3);
-  const n = Math.floor(o.positions.length / 3);
+  const n = o.points ? o.points.count : Math.floor(o.positions.length / 3);
 
   const frameData = (w: number, h: number, extra: Partial<{ first: number; dir: [number, number]; sigK: number; sigFix: number }> = {}) => {
     const cu = cameraUniforms(cam, w, h) as Record<string, number | number[]>;
@@ -446,12 +474,13 @@ export function renderLiquid(gpu: NodeGpu, o: LiquidDraw): { image: ImageValue; 
   const pp = getPipes(device);
   const pbuf = gpu.scratch(Math.max(16, n * 16), GPUBufferUsage.STORAGE, 'liquid-3d particles');
   temp.push(pbuf);
-  if (n > 0) {
+  if (n > 0 && !o.points) {
     const padded = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) {
       padded[i * 4] = o.positions[i * 3] + off[0];
       padded[i * 4 + 1] = o.positions[i * 3 + 1] + off[1];
       padded[i * 4 + 2] = o.positions[i * 3 + 2] + off[2];
+      padded[i * 4 + 3] = 1;
     }
     device.queue.writeBuffer(pbuf, 0, padded as BufferSource);
   }
@@ -465,6 +494,18 @@ export function renderLiquid(gpu: NodeGpu, o: LiquidDraw): { image: ImageValue; 
     ],
   });
   const enc = device.createCommandEncoder({ label: 'liquid-3d' });
+  if (o.points && n > 0) {
+    const fp = gpu.computePipeline('liquid-3d from points', FROM_TEXTURE_WGSL);
+    const ub = gpu.scratch(16, GPUBufferUsage.UNIFORM, 'liquid-3d from points frame');
+    temp.push(ub);
+    device.queue.writeBuffer(ub, 0, new Uint32Array([n, o.points.width, 0, 0]));
+    const cp = enc.beginComputePass({ label: 'liquid-3d from points' });
+    cp.setPipeline(fp);
+    cp.setBindGroup(0, device.createBindGroup({ layout: fp.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: ub, size: 16 } }, { binding: 1, resource: gpu.view(o.points.pos) }, { binding: 2, resource: { buffer: pbuf, size: Math.max(16, n * 16) } }] }));
+    const gx = Math.min(Math.ceil(n / 64), 65535);
+    cp.dispatchWorkgroups(gx, Math.ceil(n / 64 / gx));
+    cp.end();
+  }
   const r1 = enc.beginRenderPass({
     colorAttachments: [{ view: gpu.view(depthTex), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }],
     depthStencilAttachment: { view: gpu.view(zTex), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' },
@@ -498,7 +539,7 @@ export function renderLiquid(gpu: NodeGpu, o: LiquidDraw): { image: ImageValue; 
     pass.end();
   };
   const blurStep = (src: GPUTexture, srcB: GPUTexture, dst: GPUTexture, dir: [number, number], first: boolean, sigFix = 0) => {
-    const b = ubuf(frameData(wW, wH, { first: first ? 1 : 0, dir, sigK: 0.8 / Math.sqrt(ROUNDS), sigFix }));
+    const b = ubuf(frameData(wW, wH, { first: first ? 1 : 0, dir, sigK: (0.8 / Math.sqrt(ROUNDS)) * Math.max(0.1, o.smooth ?? 1), sigFix }));
     temp.push(b);
     dispatch(blur, [
       { binding: 0, resource: { buffer: b, size: FRAME_BYTES } },

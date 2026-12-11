@@ -54,3 +54,9 @@ plastic strain. Limits: one change per particle, no chains, stretch on plastic m
 
 Six buttons in `src/engine/lib/materials-setup.ts`: Sand, Liquid, Snow, Jelly set the material and switch Changes into off. Crumbles =
 firm Jelly, Changes into Sand when hit hard (the object keeps its shape until it lands). Melts = Snow, Changes into Liquid after 1.5 s.
+
+## Showing the liquid (Liquid Surface, split outputs)
+
+Simulate Materials has two extra outputs, `liquid` ("Liquid only") and `solids` ("Everything else"), shown when the Advanced setting `splitOutputs` is on or a wire leaves them. They are the same GPU textures as `points`, written by the EXPORT kernel (one extra small pass per wired output, none when unwired). Each point's kind is read from the live material state `md` (a particle can change material), and a point of the other kind gets size 0 and alpha 0. Draw Points and Liquid Surface skip size 0 points. In a cached playback the split outputs are empty (the cache does not store the material).
+
+Liquid Surface (`points`) feeds `renderLiquid` straight from the points texture (`LiquidDraw.points`, a compute pass fills the particle buffer; nothing is read back except the 24 byte bounds that frame the picture). Droplet radius = biggest point size / 1.2 x Droplet size.

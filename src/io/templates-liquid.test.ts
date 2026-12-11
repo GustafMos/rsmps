@@ -34,8 +34,12 @@ describe('sand and water template', () => {
     expect(wired('ball', 'model', 'waterPts', 'model')).toBe(true);
     expect(wired('sand', 'points', 'both', 'points') && wired('water', 'points', 'both', 'points')).toBe(true);
     expect(wired('both', 'points', 'sim', 'points')).toBe(true);
-    expect(wired('sim', 'points', 'draw', 'points')).toBe(true);
-    expect(wired('cam', 'camera', 'draw', 'camera')).toBe(true);
+    // the sand is dots, the water a smooth surface, both through the one camera, layered with Merge
+    expect(wired('sim', 'solids', 'draw', 'points')).toBe(true);
+    expect(wired('sim', 'liquid', 'surface', 'points')).toBe(true);
+    expect(wired('cam', 'camera', 'draw', 'camera') && wired('cam', 'camera', 'surface', 'camera')).toBe(true);
+    expect(wired('draw', 'image', 'comp', 'foreground') && wired('surface', 'image', 'comp2', 'foreground') && wired('comp', 'image', 'comp2', 'background')).toBe(true);
+    expect(wired('comp2', 'image', 'out', 'image')).toBe(true);
     expect(g.nodes.find((n) => n.id === 'sand')!.params.material).toBe('sand');
     expect(g.nodes.find((n) => n.id === 'water')!.params.material).toBe('liquid');
   });

@@ -120,7 +120,8 @@ describe('simulate-materials on the card', () => {
     const t = await harness();
     const b = block([-0.3, 0, -0.3], [0.3, 0.6, 0.3], 0.08, null as never);
     const pts = b as unknown as PointsValue;
-    const sandy = (await t.run('simulate-materials', { floorY: -1 }, { points: pts as never }, { seconds: 1, project })).points as unknown as PointsValue;
+    // (the harness evaluates each output on its own and recycles the textures of the one before, so read the last one: Everything else, here all of it)
+    const sandy = (await t.run('simulate-materials', { floorY: -1 }, { points: pts as never }, { seconds: 1, project })).solids as unknown as PointsValue;
     const cpu = await pointsOnCpu(t.gpu.facade(), sandy);
     let low = 9;
     for (let i = 0; i < cpu.count; i++) low = Math.min(low, cpu.P[i * 3 + 1]);

@@ -82,12 +82,14 @@ export class MpmSolver {
   private readonly uni: GPUBuffer;
   private readonly outPos: GPUBuffer;
   private readonly outVel: GPUBuffer;
-  private readonly expUni: GPUBuffer;
+  private readonly outCol: GPUBuffer;
+  private readonly expUni: GPUBuffer[];
   private readonly bufs: GPUBuffer[];
   private readonly gP2g: GPUBindGroup;
   private readonly gGrid: GPUBindGroup;
   private readonly gG2p: GPUBindGroup;
-  private readonly gExport: GPUBindGroup;
+  /** One bind group per export mode: 0 everything, 1 liquid only, 2 everything else. */
+  private readonly gExport: GPUBindGroup[];
   private readonly initial: { pv: Float32Array; md: Float32Array; cf: Float32Array; mt: Float32Array; col: Float32Array };
   private gone = false;
 
@@ -122,8 +124,9 @@ export class MpmSolver {
     this.uni = mk('uniforms', UNIFORM_BYTES, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
     this.outPos = mk('out pos', this.cap * 16, store());
     this.outVel = mk('out vel', this.cap * 16, store());
-    this.expUni = mk('export uniforms', 16, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
-    this.bufs = [this.pv, this.md, this.cf, this.mt, this.col, this.ga, this.gv, this.uni, this.outPos, this.outVel, this.expUni];
+    this.outCol = mk('out colour', this.cap * 16, store());
+    this.expUni = [0, 1, 2].map((m) => mk(`export uniforms ${m}`, 16, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST));
+    this.bufs = [this.pv, this.md, this.cf, this.mt, this.col, this.ga, this.gv, this.uni, this.outPos, this.outVel, this.outCol, ...this.expUni];
 
     // initial state
     const pvA = new Float32Array(n * 8);
@@ -152,14 +155,14 @@ export class MpmSolver {
       for (let k = 0; k < 4; k++) colA[i * 4 + k] = particles.color ? particles.color[i * 4 + k] : MAT_COLOR[type][k];
     }
     this.initial = { pv: pvA, md: mdA, cf: cfA, mt: mtA, col: colA };
-    this.device.queue.writeBuffer(this.expUni, 0, new Uint32Array([this.count, this.cap, 0, 0]));
+    this.expUni.forEach((b, m) => this.device.queue.writeBuffer(b, 0, new Uint32Array([this.count, this.cap, m, 0])));
     this.writeUniforms(present);
 
     const bg = (p: GPUComputePipeline, bufs: GPUBuffer[]) => device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: bufs.map((buffer, binding) => ({ binding, resource: { buffer } })) });
     this.gP2g = bg(pipeline(device, 'p2g', P2G), [this.uni, this.pv, this.md, this.cf, this.ga]);
     this.gGrid = bg(pipeline(device, 'grid', GRID), [this.uni, this.ga, this.gv]);
     this.gG2p = bg(pipeline(device, 'g2p', G2P), [this.uni, this.pv, this.md, this.cf, this.gv, this.mt, this.col]);
-    this.gExport = bg(pipeline(device, 'export', EXPORT), [this.expUni, this.pv, this.outPos, this.outVel]);
+    this.gExport = this.expUni.map((u) => bg(pipeline(device, 'export', EXPORT), [u, this.pv, this.outPos, this.outVel, this.md, this.col, this.outCol]));
     this.reset();
   }
 
@@ -225,21 +228,31 @@ export class MpmSolver {
     this.stepMs += performance.now() - t0;
   }
 
-  /** Copy position (xyz size), colour and velocity (xyz age) into the output textures (`width` x `rows`, rgba32float). */
-  copyToTextures(t: PointsGpuTextures): void {
+  /**
+   * Copy position (xyz size), colour and velocity (xyz age) into the output textures (`width` x `rows`, rgba32float). `t` gets everything;
+   * `liquid` and `solids` (given only when those outputs are wired) get the liquid points and all the others, the rest of each at size 0
+   * and alpha 0. The kind of a point is read from the live material state here, so a point that changed material moves with it. The
+   * extra sets cost one more small pass each and nothing when not asked for.
+   */
+  copyToTextures(t: PointsGpuTextures, extra: { liquid?: PointsGpuTextures | null; solids?: PointsGpuTextures | null } = {}): void {
     const [x, y] = dispatchSize(this.cap);
     const enc = this.device.createCommandEncoder({ label: 'mpm output' });
-    const pass = enc.beginComputePass({ label: 'mpm export' });
-    pass.setPipeline(pipeline(this.device, 'export', EXPORT));
-    pass.setBindGroup(0, this.gExport);
-    pass.dispatchWorkgroups(x, y);
-    pass.end();
     const bytesPerRow = this.rows > 1 ? this.width * 16 : undefined;
     const size = [this.width, this.rows, 1];
     const one = (buf: GPUBuffer, tex: GPUTexture) => enc.copyBufferToTexture({ buffer: buf, bytesPerRow, rowsPerImage: this.rows }, { texture: tex }, size);
-    one(this.outPos, t.pos);
-    one(this.col, t.col);
-    if (t.vel) one(this.outVel, t.vel);
+    const set = (mode: number, tex: PointsGpuTextures) => {
+      const pass = enc.beginComputePass({ label: 'mpm export' });
+      pass.setPipeline(pipeline(this.device, 'export', EXPORT));
+      pass.setBindGroup(0, this.gExport[mode]);
+      pass.dispatchWorkgroups(x, y);
+      pass.end();
+      one(this.outPos, tex.pos);
+      one(mode === 0 ? this.col : this.outCol, tex.col);
+      if (tex.vel) one(this.outVel, tex.vel);
+    };
+    set(0, t);
+    if (extra.liquid) set(1, extra.liquid);
+    if (extra.solids) set(2, extra.solids);
     this.device.queue.submit([enc.finish()]);
   }
 
@@ -249,7 +262,7 @@ export class MpmSolver {
     const enc = this.device.createCommandEncoder({ label: 'mpm output for cache' });
     const pass = enc.beginComputePass({ label: 'mpm export' });
     pass.setPipeline(pipeline(this.device, 'export', EXPORT));
-    pass.setBindGroup(0, this.gExport);
+    pass.setBindGroup(0, this.gExport[0]);
     pass.dispatchWorkgroups(x, y);
     pass.end();
     this.device.queue.submit([enc.finish()]);

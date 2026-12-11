@@ -103,6 +103,19 @@ describe('draw-points node', () => {
     expect(diff).toBeLessThanOrEqual(1);
   });
 
+  it('draws nothing for a point of size 0', { timeout: 120_000 }, async () => {
+    const t = await harness([pointsSource as never]);
+    // two points far apart: the one at the left has size 0 (it is not there), the right one is drawn
+    current = makePoints(new Float32Array([-1, 0, 0, 1, 0, 0]), { ...red(2), size: { size: 1, data: new Float32Array([0, 0.6]) } });
+    const g = graph(64, 64, [['s', 'test-points-source', {}], ['d', 'draw-points', {}]], [['s', 'out', 'd', 'points']]);
+    const px = await t.pixels((await t.evalGraph(g, 'd')) as ImageValue);
+    let left = 0;
+    let right = 0;
+    for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) if (px.at(x, y)[3] > 0) (x < 32 ? (left += 1) : (right += 1));
+    expect(right).toBeGreaterThan(5);
+    expect(left).toBe(0);
+  });
+
   it('draws 2,000,000 points at 1080p', { timeout: 300_000 }, async () => {
     const t = await harness([pointsSource as never]);
     const n = 2_000_000;

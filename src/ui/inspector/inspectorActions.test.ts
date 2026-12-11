@@ -106,6 +106,26 @@ describe('inspector actions', () => {
     expect(ed.level.edges.some((x) => x.from.node === 'o' && x.to.node === 'out')).toBe(true);
   });
 
+  it('Turn into Liquid ends in Liquid Surface (same wires); pressing a solid again swaps it back to Draw Points', () => {
+    const node: NodeInstance = { id: 'o', type: 'object-3d', x: 0, y: 0, params: {} };
+    const out: NodeInstance = { id: 'out', type: 'image-out', x: 300, y: 0, params: {} };
+    const ed = setup([node, out]);
+    ed.loadGraph({ ...createGraph('t'), nodes: [node, out], edges: [{ id: 'e0', from: { node: 'o', port: 'image' }, to: { node: 'out', port: 'image' } }] } as GraphDoc);
+    const draw = ed.turnObjectInto('o', 'liquid')!;
+    const type = () => ed.level.nodes.find((n) => n.id === draw)!.type;
+    expect(type()).toBe('liquid-surface');
+    expect(ed.level.nodes.some((n) => n.type === 'draw-points')).toBe(false);
+    const sim = ed.level.nodes.find((n) => n.type === 'simulate-materials')!.id;
+    const link = () => ed.level.edges.some((x) => x.from.node === sim && x.from.port === 'points' && x.to.node === draw && x.to.port === 'points') && ed.level.edges.some((x) => x.from.node === draw && x.from.port === 'image' && x.to.node === 'out');
+    expect(link()).toBe(true);
+    expect(materialOf(ed.level, 'o')).toBe('liquid');
+    ed.turnObjectInto('o', 'snow');
+    expect(type()).toBe('draw-points');
+    expect(link()).toBe(true);
+    ed.undo();
+    expect(type()).toBe('liquid-surface');
+  });
+
   it('Turn into: Crumbles and Melts set the Changes into settings in one undo step, and the plain ones switch them off again', () => {
     const node: NodeInstance = { id: 'o', type: 'object-3d', x: 0, y: 0, params: {} };
     const ed = setup([node]);

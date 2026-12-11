@@ -516,23 +516,41 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(num_workgroups) nwg:
 }
 `;
 
-/** Particles -> the rows of the output textures (pos xyz size, vel xyz age), padding rows zero. */
+/**
+ * Particles -> the rows of the output textures (pos xyz size, vel xyz age), padding rows zero. `e.a` picks what is shown: 0 everything,
+ * 1 liquid only, 2 everything else. The type is read from the live state (md), because a particle can change material during the run.
+ * Points of the other kind get size 0 and alpha 0 (Draw Points and Liquid Surface skip them). Mode 0 leaves the colour alone (it is
+ * copied straight from the colour buffer), so \`col\` is only written for modes 1 and 2.
+ */
 export const EXPORT = /* wgsl */ `
 struct E { n: u32, cap: u32, a: u32, b: u32 }
 @group(0) @binding(0) var<uniform> e: E;
 @group(0) @binding(1) var<storage, read> pv: array<vec4f>;
 @group(0) @binding(2) var<storage, read_write> outPos: array<vec4f>;
 @group(0) @binding(3) var<storage, read_write> outVel: array<vec4f>;
+@group(0) @binding(4) var<storage, read> md: array<vec4f>;
+@group(0) @binding(5) var<storage, read> col: array<vec4f>;
+@group(0) @binding(6) var<storage, read_write> outCol: array<vec4f>;
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(num_workgroups) nwg: vec3u) {
   let i = gid.y * (nwg.x * 64u) + gid.x;
   if (i >= e.cap) { return; }
   if (i < e.n) {
-    outPos[i] = pv[2u * i];
-    outVel[i] = pv[2u * i + 1u];
+    var p = pv[2u * i];
+    let v = pv[2u * i + 1u];
+    if (e.a != 0u) {
+      let isLiquid = i32(md[2u * i].x + 0.5) == 0;
+      let keep = select(!isLiquid, isLiquid, e.a == 1u);
+      var c = col[i];
+      if (!keep) { p.w = 0.0; c.a = 0.0; }
+      outCol[i] = c;
+    }
+    outPos[i] = p;
+    outVel[i] = v;
   } else {
     outPos[i] = vec4f(0.0);
     outVel[i] = vec4f(0.0);
+    if (e.a != 0u) { outCol[i] = vec4f(0.0); }
   }
 }
 `;
