@@ -2,6 +2,18 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.90.0-beta.8] - 2026-12-11
+
+Sand and liquid meet 3D objects: piles on them, flows around them, gets pushed by them.
+
+### Added
+- Simulate Materials: 3D objects can now be in the way. Click Simulate Materials and tick a 3D Object or 3D Model under Things in the way (up to 8): sand piles up on it, liquid flows around it and fills a cup, and an object that moves (a ball rolling through sand, a paddle stirring water) pushes the material along. Each tick is a real wire from the object's 3D Model into the new Things in the way socket, so the material only meets what you wire in. Unticking takes the wire away; All and None do the whole list at once, in one undo step.
+- Open shapes (a cup, a plane) count as thin walls about one and a half grid cells thick, so they still hold material. Two new settings appear when something is wired in: Grip (0 = the material slides off, 1 = it sticks) and, under Advanced, Push strength (0 = things only block, 1 = a moving thing pushes as fast as it goes).
+- New template Ball through sand: a red ball rolls sideways through a pile of sand and pushes it aside. Scrubbing the timeline gives the same picture as playing it, also with moving things, and Cache simulation works with them too.
+
+### Changed
+- Simulate Materials works only where material is, so wide scenes keep their detail.
+
 ## [0.90.0-beta.7] - 2026-12-11
 
 Metal and Foam, materials that melt or crumble, and liquid drawn as a smooth surface.
