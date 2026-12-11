@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { rampFromPixels, setColor, setNumber, type ValueSource } from '../../lib/points-ops';
+import { limitToPicked, onlySelectedNote, onlySelectedParams } from '../../lib/points-select';
 import type { PointsValue } from '../../types';
 import { pointsOnCpu } from '../../lib/points-gpu';
 import { pointsForGpuOp, setValueOnGpu } from '../../lib/points-gpu-ops';
@@ -63,16 +64,17 @@ export default defineNode({
     value: { type: 'number', default: 0.05, min: -1000, max: 1000, softMax: 1, step: 0.01, label: 'Value', visibleIf: (p) => !isColor(p) && fixed(p) },
     from: { type: 'number', default: 0.02, min: -1000, max: 1000, softMax: 1, step: 0.01, label: 'From', hint: 'Value at the lowest, nearest or smallest end.', visibleIf: (p) => !isColor(p) && !fixed(p) },
     to: { type: 'number', default: 0.15, min: -1000, max: 1000, softMax: 1, step: 0.01, label: 'To', hint: 'Value at the highest, farthest or largest end.', visibleIf: (p) => !isColor(p) && !fixed(p) },
+    ...onlySelectedParams,
     seed: { type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', visibleIf: (p) => p.how === 'random' },
   },
   summary: (p, wired) => {
     if (!wired?.has('points')) return 'Wire points into Points';
     const what = p.name === 'Cd' ? 'color' : p.name === 'size' ? 'size' : `"${p.custom}"`;
     const own = wired?.has('colors') && p.name === 'Cd' && p.how !== 'fixed' ? ' using your gradient' : '';
-    if (p.how === 'age') return `Sets ${what} · by age ${own} (0 at birth, 1 at the oldest; only points from Simulate Points have an age, others stay unchanged)`;
-    if (p.how === 'speed') return `Sets ${what} · by speed (only points from Simulate Points have a speed, others stay unchanged)`;
+    if (p.how === 'age') return `Sets ${what} · by age ${own} (0 at birth, 1 at the oldest; only points from Simulate Points have an age, others stay unchanged)${onlySelectedNote(p)}`;
+    if (p.how === 'speed') return `Sets ${what} · by speed (only points from Simulate Points have a speed, others stay unchanged)${onlySelectedNote(p)}`;
     const how = p.how === 'fixed' ? 'same for all' : p.how === 'height' ? 'by height' : p.how === 'distance' ? 'by distance from centre' : 'random';
-    return `Sets ${what} · ${how}${own}`;
+    return `Sets ${what} · ${how}${own}${onlySelectedNote(p)}`;
   },
   async render(ctx) {
     const raw = ctx.in.points as PointsValue | null;
@@ -82,13 +84,15 @@ export default defineNode({
     const ramp = ctx.in.colors as { width: number; height: number } | null | undefined;
     if (ramp && p.name === 'Cd' && p.how !== 'fixed') palette = rampFromPixels(await ctx.gpu.read(ramp as never, true), ramp.width, ramp.height);
     const how = p.how as ValueSource;
+    const only = !!p.onlySelected;
     // On the card for colour and size. A value of your own name has no texture to live in, so that one runs on the processor.
     const motion = how === 'age' || how === 'speed';
-    const on = p.name === 'custom' ? null : pointsForGpuOp(ctx.gpu, raw, undefined, motion);
+    const on = p.name === 'custom' || only ? null : pointsForGpuOp(ctx.gpu, raw, undefined, motion);
     if (on) return { points: await setValueOnGpu(ctx.gpu, on, p.name === 'size' ? 'size' : 'Cd', how, { fixed: p.color, value: p.value, from: p.from, to: p.to, colors: palette, seed: p.seed }) };
     const pv = await pointsOnCpu(ctx.gpu, raw);
-    if (p.name === 'Cd') return { points: setColor(pv, how, p.color, palette, p.seed) };
-    const name = p.name === 'size' ? 'size' : p.custom.trim() || 'mine';
-    return { points: setNumber(pv, name, how, p.value, p.from, p.to, p.seed) };
+    let out: PointsValue;
+    if (p.name === 'Cd') out = setColor(pv, how, p.color, palette, p.seed);
+    else out = setNumber(pv, p.name === 'size' ? 'size' : p.custom.trim() || 'mine', how, p.value, p.from, p.to, p.seed);
+    return { points: only ? limitToPicked(pv, out, p.selectName.trim()) : out };
   },
 });

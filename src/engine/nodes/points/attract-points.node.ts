@@ -1,6 +1,7 @@
 import { defineNode } from '../../define';
 import { attractPoints } from '../../lib/points-ops';
 import { attractOnGpu, pointsForGpuOp } from '../../lib/points-gpu-ops';
+import { limitToPicked, onlySelectedNote, onlySelectedParams } from '../../lib/points-select';
 import type { PathValue, PointsValue } from '../../types';
 import { pointsOnCpu } from '../../lib/points-gpu';
 
@@ -31,19 +32,21 @@ export default defineNode({
     positionY: { type: 'number', default: 0, min: -100, max: 100, softMax: 10, step: 0.05, label: 'Position Y' },
     positionZ: { type: 'number', default: 0, min: -100, max: 100, softMax: 10, step: 0.05, label: 'Position Z' },
     strength: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Strength', hint: '0 = no pull, 1 = every point lands on the spot.' },
+    ...onlySelectedParams,
     radius: { type: 'number', default: 0, min: 0, max: 100, softMax: 20, step: 0.1, label: 'Reach', hint: 'Only points closer than this are pulled, the nearest the most. 0 = all points.' },
   },
   summary: (p, wired) => {
     if (!wired?.has('points')) return 'Wire points into Points';
-    return `Pulls ${Math.round(p.strength * 100)}% toward ${wired.has('path') ? 'the path' : 'the position'}${p.radius > 0 ? ` · within ${p.radius}` : ''}`;
+    return `Pulls ${Math.round(p.strength * 100)}% toward ${wired.has('path') ? 'the path' : 'the position'}${p.radius > 0 ? ` · within ${p.radius}` : ''}${onlySelectedNote(p)}`;
   },
   async render(ctx) {
     const raw = ctx.in.points as PointsValue | null;
     if (!raw) return {};
-    const on = pointsForGpuOp(ctx.gpu, raw);
+    const on = ctx.params.onlySelected ? null : pointsForGpuOp(ctx.gpu, raw);
     if (on) return { points: attractOnGpu(ctx.gpu, on, [ctx.params.positionX, ctx.params.positionY, ctx.params.positionZ], ctx.params.strength, ctx.params.radius, ctx.in.path as PathValue | null) };
     const pv = await pointsOnCpu(ctx.gpu, raw);
     const p = ctx.params;
-    return { points: attractPoints(pv, [p.positionX, p.positionY, p.positionZ], p.strength, p.radius, ctx.in.path as PathValue | null) };
+    const out = attractPoints(pv, [p.positionX, p.positionY, p.positionZ], p.strength, p.radius, ctx.in.path as PathValue | null);
+    return { points: p.onlySelected ? limitToPicked(pv, out, p.selectName.trim()) : out };
   },
 });
