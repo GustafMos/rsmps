@@ -4,8 +4,9 @@
  * a memory budget) or from the start. Every frame is the same fixed number of steps, so frame f is the same bytes however it was reached.
  */
 import type { SimAlloc } from '../points-sim/solver';
-import { MPM_BYTES_PER_PARTICLE, MpmSolver, type MpmParticles, type MpmSnapshot } from './solver';
+import { MPM_BYTES_PER_PARTICLE, MpmSolver, type MpmParticles, type MpmSnapshot, type MpmThings } from './solver';
 import type { MpmSpec } from './spec';
+import type { ThingFrames } from './things';
 
 const CHECKPOINT_EVERY = 24;
 const CHECKPOINT_BUDGET = 320 * 1024 * 1024;
@@ -20,14 +21,54 @@ export class MpmRun {
   private stride = CHECKPOINT_EVERY;
   private chain: Promise<unknown> = Promise.resolve();
   lastUse = 0;
+  /** The structural signature of what was wired to Things in the way when the places were recorded. */
+  thingsSig = '';
 
   constructor(
     readonly device: GPUDevice,
     readonly spec: MpmSpec,
     particles: MpmParticles,
     alloc?: SimAlloc,
+    things: MpmThings | null = null,
   ) {
-    this.solver = new MpmSolver(device, spec, particles, alloc);
+    this.solver = new MpmSolver(device, spec, particles, alloc, things);
+    this.frames = things?.frames ?? null;
+  }
+
+  /** Where the things in the way are at every frame (null: none are wired). */
+  private readonly frames: ThingFrames | null;
+
+  /** Frames up to `want` whose object matrices are not recorded yet: the node pulls those, then calls `recordThings`. */
+  missingThingFrames(want: number): number[] {
+    return this.frames ? this.frames.missing(Math.max(0, Math.floor(want))) : [];
+  }
+
+  /**
+   * Record where the things in the way are at `frame` (one column-major matrix per object, null = unknown). A frame that is recorded
+   * again with other numbers (the user moved something) makes the run forget what it simulated from that frame on and step it again;
+   * the run itself is kept (only a change of the meshes makes a new one). `fixed`: nothing moves, one set holds for every frame.
+   */
+  recordThings(frame: number, mats: readonly (readonly number[] | null)[], fixed = false): void {
+    if (!this.frames) return;
+    const changed = fixed ? this.frames.setStatic(mats) : this.frames.set(frame, mats);
+    if (!changed) return;
+    const from = fixed ? 0 : Math.max(0, Math.floor(frame));
+    for (const [k, snap] of [...this.checkpoints]) {
+      if (k >= from) {
+        this.solver.freeSnapshot(snap);
+        this.checkpoints.delete(k);
+      }
+    }
+    if (this.cur >= from) this.cur = -1;
+  }
+
+  /** Forget every recorded place (the things were changed in the graph): the run steps again from the start. */
+  forgetThings(): void {
+    if (!this.frames) return;
+    this.frames.clear();
+    for (const snap of this.checkpoints.values()) this.solver.freeSnapshot(snap);
+    this.checkpoints.clear();
+    this.cur = -1;
   }
 
   private get maxCheckpoints(): number {

@@ -13,6 +13,7 @@
  * grid is coarser than the particles' spacing allows). The scale multiplies both the mass and the stress impulse in p2g.
  * Atomic adds on integers are order independent: the run is deterministic.
  */
+import { MAX_THINGS, RECORD_V4, THING_V4 } from './things';
 import { CHANGE_AGE, CHANGE_HIT, CHANGE_SPEED, CHANGE_STRETCH, MAT_COUNT, MAT_DEFAULT_AB, MAT_DENSITY, MAT_SET_COLOR, SNOW_H_MAX } from './spec';
 
 export const UNIFORM_BYTES = 6 * 16;
@@ -158,6 +159,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(num_workgroups) nwg:
     if (len > 1e-7) { s = max(0.0, 1.0 - u.g.w * vn / len); }
     v = vec3f(vt.x * s, 0.0, vt.y * s);
   }
+  //THINGS_APPLY
   // box walls: slip, nothing moves outward
   if (ix <= 2u) { v.x = max(v.x, 0.0); }
   if (ix + 3u >= g.x) { v.x = min(v.x, 0.0); }
@@ -250,6 +252,7 @@ export const G2P = /* wgsl */ `${HEAD}${COMMON_MATERIAL}${SVD}
 // mt[i] = matTo (what it turns into, see spec.ts), col[i] = the point colour (rewritten when a particle changes and asks to be recoloured)
 @group(0) @binding(5) var<storage, read_write> mt: array<vec4f>;
 @group(0) @binding(6) var<storage, read_write> col: array<vec4f>;
+//CTR_DECL
 const DEFAB = array<vec2f, ${MAT_COUNT}>(${MAT_DEFAULT_AB.map((p) => `vec2f(${f(p[0])}, ${f(p[1])})`).join(', ')});
 const SETCOL = array<vec4f, ${MAT_COUNT}>(${MAT_SET_COLOR.map((c) => `vec4f(${c.map(f).join(', ')})`).join(', ')});
 
@@ -373,6 +376,7 @@ fn foam(C: mat3x3f, F: mat3x3f, rho: f32, c: f32, b: f32, dx: f32, dt: f32) -> U
 fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(num_workgroups) nwg: vec3u) {
   let i = pindex(gid, nwg);
   if (i >= u.head.x) { return; }
+  //CTR_STEP
   let A = pv[2u * i];
   let B = pv[2u * i + 1u];
   var m = md[2u * i];
@@ -602,3 +606,85 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(num_workgroups) nwg:
   outCol[i] = c;
 }
 `;
+
+/**
+ * Things in the way (see things.ts). The step counter ctr (one u32) says which substep of the submit is running: the g2p pass adds one
+ * at its very first particle, the grid pass of the next substep reads it, so every substep reads its own record with no extra dispatch.
+ * The grid pass, for every node that holds material: world to the object's own space, sample its distance field (trilinear, 8 reads),
+ * and when the node is within the skin of the surface remove the velocity into the surface, relative to the object's own velocity
+ * there (Push scales that), and let go of the sliding along it by Grip.
+ *   ts.head = (objects, grip, push, skin in the scene's units)       ts.th[3 o] = (field corner xyz, voxel)
+ *   ts.th[3 o + 1] = (nx, ny, nz, slot start x)                      ts.th[3 o + 2] = (half thickness of an open mesh, 0, 0, 0)
+ */
+const THINGS_DECL = /* wgsl */ `
+struct TS { head: vec4f, th: array<vec4f, ${MAX_THINGS * 3}> }
+@group(0) @binding(3) var<uniform> ts: TS;
+@group(0) @binding(4) var<storage, read> things: array<vec4f>;
+@group(0) @binding(5) var<storage, read_write> ctr: array<atomic<u32>>;
+@group(0) @binding(6) var atlas: texture_3d<f32>;
+
+/** (distance, gradient xyz) of object o's field at the local point p; distance 1e9 outside its box. */
+fn sdfAt(o: u32, p: vec3f) -> vec4f {
+  let s0 = ts.th[o * 3u];
+  let s1 = ts.th[o * 3u + 1u];
+  let v = s0.w;
+  let dims = vec3i(i32(s1.x + 0.5), i32(s1.y + 0.5), i32(s1.z + 0.5));
+  let g = (p - s0.xyz) / v - vec3f(0.5);
+  if (any(g < vec3f(-0.5)) || any(g > vec3f(dims) - vec3f(0.5))) { return vec4f(1e9, 0.0, 0.0, 0.0); }
+  let gi = vec3i(floor(g));
+  let f = g - vec3f(gi);
+  let ox = i32(s1.w + 0.5);
+  var c: array<f32, 8>;
+  for (var k = 0; k < 8; k++) {
+    let q = clamp(gi + vec3i(k & 1, (k >> 1) & 1, (k >> 2) & 1), vec3i(0), dims - vec3i(1));
+    c[k] = textureLoad(atlas, vec3i(q.x + ox, q.y, q.z), 0).x;
+  }
+  let d = mix(mix(mix(c[0], c[1], f.x), mix(c[2], c[3], f.x), f.y), mix(mix(c[4], c[5], f.x), mix(c[6], c[7], f.x), f.y), f.z);
+  let gx = mix(mix(c[1] - c[0], c[3] - c[2], f.y), mix(c[5] - c[4], c[7] - c[6], f.y), f.z) / v;
+  let gy = mix(mix(c[2] - c[0], c[3] - c[1], f.x), mix(c[6] - c[4], c[7] - c[5], f.x), f.z) / v;
+  let gz = mix(mix(c[4] - c[0], c[5] - c[1], f.x), mix(c[6] - c[2], c[7] - c[3], f.x), f.y) / v;
+  return vec4f(d, gx, gy, gz);
+}
+`;
+
+const THINGS_APPLY = /* wgsl */ `
+  let cnt = u32(ts.head.x + 0.5);
+  if (cnt > 0u) {
+    let np = u.lo.xyz + vec3f(f32(ix), f32(iy), f32(iz)) * u.lo.w;
+    let rec = atomicLoad(&ctr[0]) * ${RECORD_V4}u;
+    for (var o = 0u; o < cnt; o++) {
+      let r = rec + o * ${THING_V4}u;
+      let r6 = things[r + 6u];
+      if (r6.y < 0.5) { continue; }
+      let r0 = things[r];
+      let r1 = things[r + 1u];
+      let r2 = things[r + 2u];
+      let lp = vec3f(dot(r0.xyz, np) + r0.w, dot(r1.xyz, np) + r1.w, dot(r2.xyz, np) + r2.w);
+      let sd = sdfAt(o, lp);
+      let dw = sd.x * r6.x - ts.th[o * 3u + 2u].x;
+      if (dw >= ts.head.w) { continue; }
+      let r3 = things[r + 3u];
+      let r4 = things[r + 4u];
+      let r5 = things[r + 5u];
+      let vo = vec3f(dot(r3.xyz, np) + r3.w, dot(r4.xyz, np) + r4.w, dot(r5.xyz, np) + r5.w) * ts.head.z;
+      var nrm = r0.xyz * sd.y + r1.xyz * sd.z + r2.xyz * sd.w;
+      let nl = length(nrm);
+      if (nl < 1e-6) {
+        v = vo;
+        continue;
+      }
+      nrm = nrm / nl;
+      let rel = v - vo;
+      let vn = dot(rel, nrm);
+      if (vn < 0.0) {
+        v = vo + (rel - vn * nrm) * (1.0 - ts.head.y);
+      }
+    }
+    v = clamp(v, vec3f(-vmax), vec3f(vmax));
+  }
+`;
+
+/** The grid pass with things in the way: one more uniform, the records, the step counter and the distance fields. */
+export const GRID_THINGS = GRID.replace('@compute', `${THINGS_DECL}\n@compute`).replace('//THINGS_APPLY', THINGS_APPLY);
+/** The g2p pass that also counts substeps. */
+export const G2P_THINGS = G2P.replace('//CTR_DECL', '@group(0) @binding(7) var<storage, read_write> ctr: array<atomic<u32>>;').replace('//CTR_STEP', 'if (i == 0u) { atomicAdd(&ctr[0], 1u); }');

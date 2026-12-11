@@ -11,12 +11,15 @@ import type { NodeGpu, ProcessCtx, ProcessView } from '../../types';
 import { POINTS_CACHE_MAX_BYTES, cacheLayout, type PointsCacheMeta } from '../points-sim/cache';
 import { dispatchSize, slotLayout, type PackedPlayer, type PointsGpuTextures } from '../points-sim/solver';
 import { SPLIT } from './wgsl';
-import { MpmSolver, type MpmParticles } from './solver';
+import { MpmSolver, type MpmParticles, type MpmThings } from './solver';
+import type { SimAlloc } from '../points-sim/solver';
 import type { MpmSpec } from './spec';
 
 export interface MpmSetup {
   particles: MpmParticles;
   spec: MpmSpec;
+  /** Things in the way; `prepare(frame)` records where they are at that frame before it is stepped. */
+  things?: (MpmThings & { prepare?: (frame: number) => Promise<void> }) | undefined;
 }
 
 /** Words (4 bytes) of material bytes stored per frame: one byte a point. */
@@ -30,7 +33,7 @@ export function mpmCacheEstimate(count: number, frames: number): { frames: numbe
   return { frames, bytes: frameTotal(cap, frames), note: `${count.toLocaleString('en-US')} points, 13 bytes each per frame` };
 }
 
-export async function runMpmCache(job: ProcessCtx, setup: MpmSetup, sig: string): Promise<{ meta: Record<string, unknown> }> {
+export async function runMpmCache(job: ProcessCtx, setup: MpmSetup, sig: string, alloc?: SimAlloc): Promise<{ meta: Record<string, unknown> }> {
   const frames = Math.max(1, job.frames);
   const count = Math.max(1, setup.particles.count);
   const l = cacheLayout(slotLayout(count).cap, frames);
@@ -40,7 +43,7 @@ export async function runMpmCache(job: ProcessCtx, setup: MpmSetup, sig: string)
       `This cache would take about ${Math.round(total / 1048576)} MB (${frames} frames of ${count.toLocaleString('en-US')} points), more than the ${Math.round(POINTS_CACHE_MAX_BYTES / 1048576)} MB limit. Use fewer points or a shorter project.`,
     );
   }
-  const solver = new MpmSolver(job.gpu.device, setup.spec, setup.particles);
+  const solver = new MpmSolver(job.gpu.device, setup.spec, setup.particles, alloc, setup.things ?? null);
   const cap = solver.cap;
   try {
     let chunk = new Uint32Array(Math.min(l.perChunk, frames) * cap * 3);
@@ -50,6 +53,7 @@ export async function runMpmCache(job: ProcessCtx, setup: MpmSetup, sig: string)
     let ci = 0;
     for (let f = 0; f < frames; f++) {
       await job.yield();
+      if (setup.things?.prepare) await setup.things.prepare(f);
       if (f > 0) await solver.advance(solver.substepsPerFrame);
       chunk.set(await solver.readPacked(), inChunk * cap * 3);
       mchunk.set(await solver.readMaterials(), inChunk * mw);
