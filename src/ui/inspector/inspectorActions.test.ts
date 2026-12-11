@@ -13,6 +13,7 @@ const { registerBuiltins } = await import('../../engine/nodes');
 const { createGraph } = await import('../../engine/graph');
 const { INSPECTOR_ACTIONS, actionsFor, sectionsOf } = await import('./inspectorActions');
 const { pagesOf, shownPage } = await import('./inspectorTabs');
+import { TURN_INTO, materialOf } from '../../engine/lib/materials-setup';
 import type { Io } from '../../io/api';
 import type { GraphDoc, NodeInstance } from '../../engine/types';
 import type { ActionCtx } from './inspectorActions';
@@ -103,6 +104,51 @@ describe('inspector actions', () => {
     ed.undo();
     expect(ed.level.nodes.length).toBe(before);
     expect(ed.level.edges.some((x) => x.from.node === 'o' && x.to.node === 'out')).toBe(true);
+  });
+
+  it('Turn into Liquid ends in Liquid Surface (same wires); pressing a solid again swaps it back to Draw Points', () => {
+    const node: NodeInstance = { id: 'o', type: 'object-3d', x: 0, y: 0, params: {} };
+    const out: NodeInstance = { id: 'out', type: 'image-out', x: 300, y: 0, params: {} };
+    const ed = setup([node, out]);
+    ed.loadGraph({ ...createGraph('t'), nodes: [node, out], edges: [{ id: 'e0', from: { node: 'o', port: 'image' }, to: { node: 'out', port: 'image' } }] } as GraphDoc);
+    const draw = ed.turnObjectInto('o', 'liquid')!;
+    const type = () => ed.level.nodes.find((n) => n.id === draw)!.type;
+    expect(type()).toBe('liquid-surface');
+    expect(ed.level.nodes.some((n) => n.type === 'draw-points')).toBe(false);
+    const sim = ed.level.nodes.find((n) => n.type === 'simulate-materials')!.id;
+    const link = () => ed.level.edges.some((x) => x.from.node === sim && x.from.port === 'points' && x.to.node === draw && x.to.port === 'points') && ed.level.edges.some((x) => x.from.node === draw && x.from.port === 'image' && x.to.node === 'out');
+    expect(link()).toBe(true);
+    expect(materialOf(ed.level, 'o')).toBe('liquid');
+    ed.turnObjectInto('o', 'snow');
+    expect(type()).toBe('draw-points');
+    expect(link()).toBe(true);
+    ed.undo();
+    expect(type()).toBe('liquid-surface');
+  });
+
+  it('Turn into: Crumbles and Melts set the Changes into settings in one undo step, and the plain ones switch them off again', () => {
+    const node: NodeInstance = { id: 'o', type: 'object-3d', x: 0, y: 0, params: {} };
+    const ed = setup([node]);
+    ed.loadGraph({ ...createGraph('t'), nodes: [node], edges: [] } as GraphDoc);
+    expect(TURN_INTO).toEqual(['sand', 'liquid', 'snow', 'jelly', 'crumbles', 'melts']);
+    const mat = () => ed.level.nodes.find((n) => n.type === 'set-material')!.params;
+    ed.turnObjectInto('o', 'crumbles');
+    expect(mat()).toMatchObject({ material: 'jelly', stiff: 0.8, changeTo: 'sand', changeWhen: 'hit' });
+    expect(materialOf(ed.level, 'o')).toBe('crumbles');
+    const count = ed.level.nodes.length;
+    ed.turnObjectInto('o', 'melts');
+    expect(ed.level.nodes.length).toBe(count);
+    expect(mat()).toMatchObject({ material: 'snow', changeTo: 'liquid', changeWhen: 'age', changeAt: 1.5 });
+    expect(materialOf(ed.level, 'o')).toBe('melts');
+    ed.turnObjectInto('o', 'sand');
+    expect(mat()).toMatchObject({ material: 'sand', changeTo: 'none' });
+    expect(materialOf(ed.level, 'o')).toBe('sand');
+    ed.undo();
+    expect(materialOf(ed.level, 'o')).toBe('melts');
+    ed.undo();
+    expect(materialOf(ed.level, 'o')).toBe('crumbles');
+    ed.undo();
+    expect(ed.level.nodes.length).toBe(1);
   });
 
   it('Turn into is not offered for a picture node', () => {

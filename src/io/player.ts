@@ -12,7 +12,7 @@
  */
 import type { Registry } from '../engine/define';
 import type { EvalResult } from '../engine/engine';
-import type { Gpu } from '../engine/gpu/gpu';
+import { DeviceReplacedError, type Gpu } from '../engine/gpu/gpu';
 import type { GraphDoc, ImageValue, MaskValue } from '../engine/types';
 import type { Player, PlayerState } from './api';
 import type { AudioBridge } from './audio-bridge';
@@ -1605,6 +1605,13 @@ export class PlayerImpl implements Player {
         quality: job.final ? 'final' : 'preview',
       });
     } catch (err) {
+      if (err instanceof DeviceReplacedError) {
+        // the card was replaced while this was drawn: not an error of the project, `onDeviceReset` already asked for a new render
+        if (job.final) this.fullReq = null;
+        this.dirty = true;
+        this.kick();
+        return;
+      }
       if (job.final) this.fullReq = null;
       this.errors = new Map([[job.node, errorMessage(err)]]);
       this.markChanged();
@@ -1895,7 +1902,8 @@ export class PlayerImpl implements Player {
     if (!this.fillOn || this.disposed || this.fillBusy) return;
     let next = 400;
     try {
-      if (this.fillBlocked() === null && !this.fillIsStopped() && !this.bgBusy?.()) {
+      // never before the first picture is on screen: a heavy view must show one frame before it is asked for 150 more
+      if (this.shown && this.fillBlocked() === null && !this.fillIsStopped() && !this.bgBusy?.()) {
         next = this.playing ? 6 : 60;
         // While playing on a slow card there is never spare time: after a long wait one frame is let in (the same rule background jobs use,
         // only slower), so filling still moves; the line beside the switch says what is going on meanwhile.

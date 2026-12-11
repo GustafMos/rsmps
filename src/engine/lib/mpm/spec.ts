@@ -7,6 +7,10 @@
  *   1 Sand    a = Stickiness (pile steepness, friction angle 20..45 deg), b = a bit of cohesion
  *   2 Snow    a = Hardness
  *   3 Jelly   a = Stiffness, b = Wobble (lower damping)
+ *   4 Metal   a = Stiffness (how hard to bend), b = Give (how easily it bends for good: von Mises yield)
+ *   5 Foam    a = Stiffness (soft to firm), b = Stickiness (viscosity, and how slowly it slumps)
+ *
+ * A second record `matTo` = (toId or -1, rule + 4 x recolour, threshold, spread) says what a particle turns into, once (see changeThreshold).
  *
  * Time: every frame is `substepsPerFrame` fixed steps of `dt = 1 / (fps * substeps)`, so frame k is always the state after the same
  * number of steps however it was reached (play, scrub, export).
@@ -15,16 +19,57 @@ export const MAT_LIQUID = 0;
 export const MAT_SAND = 1;
 export const MAT_SNOW = 2;
 export const MAT_JELLY = 3;
-export const MAT_COUNT = 4;
+export const MAT_METAL = 4;
+export const MAT_FOAM = 5;
+export const MAT_COUNT = 6;
 
 /** Relative densities (liquid = 1). */
-export const MAT_DENSITY = [1, 1.6, 0.4, 1] as const;
+export const MAT_DENSITY = [1, 1.6, 0.4, 1, 3, 0.2] as const;
+/** The slider values (a, b) a particle gets when it CHANGES into a material: the Set Material defaults, but loose dry sand so a crumble spreads. */
+export const MAT_DEFAULT_AB: readonly (readonly [number, number])[] = [
+  [0.6, 0.1],
+  [0.2, 0],
+  [0.5, 0],
+  [0.4, 0.6],
+  [0.6, 0.5],
+  [0.4, 0.5],
+];
+/** The colour Set Material gives each material (straight sRGB rgba); a particle that changes takes the new one when asked to. */
+export const MAT_SET_COLOR: readonly (readonly [number, number, number, number])[] = [
+  [0.35, 0.65, 0.95, 1],
+  [0.82, 0.69, 0.45, 1],
+  [0.96, 0.98, 1, 1],
+  [0.95, 0.4, 0.62, 1],
+  [0.72, 0.74, 0.78, 1],
+  [1, 0.98, 0.93, 1],
+];
+/** What makes a particle change (matTo.y): after some time / above some speed / stretched / hit hard. */
+export const CHANGE_AGE = 0;
+export const CHANGE_SPEED = 1;
+export const CHANGE_STRETCH = 2;
+export const CHANGE_HIT = 3;
+
+/**
+ * The physical threshold stored in matTo.z for a rule and the 0..1 slider (seconds for the age rule, used as they are):
+ *   speed   world units per second, 0.02..0.62 of the reference wave speed (0.4 .. 12.4 at 20)
+ *   stretch largest stretch beyond rest length (0.1 = 10 percent longer .. 1.6 = 2.6 times)
+ *   hit     total speed shed in knocks, world units per second (0.5 = a tap, 9.5 = a fall from 4 m)
+ */
+export function changeThreshold(rule: number, level: number): number {
+  const l = Math.max(0, Math.min(1, level));
+  if (rule === CHANGE_AGE) return Math.max(0, level);
+  if (rule === CHANGE_SPEED) return (0.02 + 0.6 * l) * MPM_SPEED;
+  if (rule === CHANGE_STRETCH) return 0.1 + 1.5 * l;
+  return 0.5 + 9 * l;
+}
 /** Default point colours per material (straight sRGB rgba) when the particles bring none. */
 export const MAT_COLOR: readonly (readonly [number, number, number, number])[] = [
   [0.18, 0.48, 1, 1],
   [0.86, 0.7, 0.42, 1],
   [0.95, 0.97, 1, 1],
   [1, 0.42, 0.55, 1],
+  [0.72, 0.74, 0.78, 1],
+  [1, 0.98, 0.93, 1],
 ];
 
 /** Reference wave speed in world units per second. Every material's stiffness is a speed relative to this (E = rho c^2). */
@@ -47,6 +92,10 @@ export function speedFactor(type: number, a: number): number {
       return 0.3 + 0.5 * a;
     case MAT_JELLY:
       return 0.3 + 0.7 * a;
+    case MAT_METAL:
+      return 0.5 + 0.5 * a;
+    case MAT_FOAM:
+      return 0.2 + 0.4 * a;
     default:
       return 0.8;
   }
@@ -233,13 +282,18 @@ export interface MpmTiming {
   softened: boolean;
 }
 
-/** Which materials are present and their strongest `a`: (type -> max a, -1 = absent). */
-export function materialsPresent(mat: Float32Array, count: number): number[] {
-  const out = [-1, -1, -1, -1];
+/**
+ * Which materials are present and their strongest `a`: (type -> max a, -1 = absent). With `matTo`, what a particle can turn into counts
+ * too (at its default sliders), so the time step is small enough for it.
+ */
+export function materialsPresent(mat: Float32Array, count: number, matTo?: Float32Array): number[] {
+  const out = new Array<number>(MAT_COUNT).fill(-1);
   for (let i = 0; i < count; i++) {
     const t = Math.max(0, Math.min(MAT_COUNT - 1, Math.round(mat[i * 4])));
     const a = Math.max(0, Math.min(1, mat[i * 4 + 1]));
     if (a > out[t]) out[t] = a;
+    const to = matTo ? Math.round(matTo[i * 4]) : -1;
+    if (to >= 0 && to < MAT_COUNT) out[to] = Math.max(out[to], MAT_DEFAULT_AB[to][0]);
   }
   return out;
 }

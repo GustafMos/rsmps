@@ -13,7 +13,7 @@
  * grid is coarser than the particles' spacing allows). The scale multiplies both the mass and the stress impulse in p2g.
  * Atomic adds on integers are order independent: the run is deterministic.
  */
-import { MAT_DENSITY, SNOW_H_MAX } from './spec';
+import { CHANGE_AGE, CHANGE_HIT, CHANGE_SPEED, CHANGE_STRETCH, MAT_COUNT, MAT_DEFAULT_AB, MAT_DENSITY, MAT_SET_COLOR, SNOW_H_MAX } from './spec';
 
 export const UNIFORM_BYTES = 6 * 16;
 const f = (n: number) => (Number.isInteger(n) ? n.toFixed(1) : String(n));
@@ -28,7 +28,7 @@ struct U {
   bmax: vec4f,  // particle box max xyz, speed limit
 }
 const S: f32 = 32768.0;
-const DENS = array<f32, 4>(${MAT_DENSITY.map(f).join(', ')});
+const DENS = array<f32, ${MAT_COUNT}>(${MAT_DENSITY.map(f).join(', ')});
 fn pindex(gid: vec3u, nwg: vec3u) -> u32 { return gid.y * (nwg.x * 64u) + gid.x; }
 fn fin(x: f32) -> bool { return (bitcast<u32>(x) & 0x7f800000u) != 0x7f800000u; }
 fn nodeIndex(n: vec3i, g: vec3u) -> u32 { return u32(n.x) + g.x * (u32(n.y) + g.y * u32(n.z)); }
@@ -38,11 +38,13 @@ fn weights(fx: vec3f) -> array<vec3f, 3> {
 `;
 
 const COMMON_MATERIAL = /* wgsl */ `
-fn typeOf(m: vec4f) -> i32 { return clamp(i32(m.x + 0.5), 0, 3); }
+fn typeOf(m: vec4f) -> i32 { return clamp(i32(m.x + 0.5), 0, ${MAT_COUNT - 1}); }
 fn speedOf(t: i32, a: f32, cs: f32) -> f32 {
   if (t == 1) { return 0.85 * cs; }
   if (t == 2) { return (0.3 + 0.5 * a) * cs; }
   if (t == 3) { return (0.3 + 0.7 * a) * cs; }
+  if (t == 4) { return (0.5 + 0.5 * a) * cs; }
+  if (t == 5) { return (0.2 + 0.4 * a) * cs; }
   return 0.8 * cs;
 }
 /** FLIP blend of a material (liquid only for now). */
@@ -245,8 +247,26 @@ export const G2P = /* wgsl */ `${HEAD}${COMMON_MATERIAL}${SVD}
 @group(0) @binding(2) var<storage, read_write> md: array<vec4f>;
 @group(0) @binding(3) var<storage, read_write> cf: array<vec4f>;
 @group(0) @binding(4) var<storage, read> gv: array<vec4f>;
+// mt[i] = matTo (what it turns into, see spec.ts), col[i] = the point colour (rewritten when a particle changes and asks to be recoloured)
+@group(0) @binding(5) var<storage, read_write> mt: array<vec4f>;
+@group(0) @binding(6) var<storage, read_write> col: array<vec4f>;
+const DEFAB = array<vec2f, ${MAT_COUNT}>(${MAT_DEFAULT_AB.map((p) => `vec2f(${f(p[0])}, ${f(p[1])})`).join(', ')});
+const SETCOL = array<vec4f, ${MAT_COUNT}>(${MAT_SET_COLOR.map((c) => `vec4f(${c.map(f).join(', ')})`).join(', ')});
 
-struct Upd { F: mat3x3f, tau: mat3x3f, jp: f32 }
+/** F and the stress of one step; jp = the shared damage / Jp float; pl = plastic strain made this step; st = the trial stretch (largest singular value - 1). */
+struct Upd { F: mat3x3f, tau: mat3x3f, jp: f32, pl: f32, st: f32 }
+fn hash01(i: u32) -> f32 {
+  var x = i * 747796405u + 2891336453u;
+  x = ((x >> ((x >> 28u) + 4u)) ^ x) * 277803737u;
+  x = (x >> 22u) ^ x;
+  return f32(x >> 8u) / 16777216.0;
+}
+fn dampOf(t: i32, m: vec4f) -> f32 {
+  if (t == 3) { return (1.0 - m.z) * 1.5; }
+  if (t == 4) { return 0.5; }
+  if (t == 5) { return 0.5; }
+  return 0.0;
+}
 
 fn liquid(C: mat3x3f, F: mat3x3f, rho: f32, c: f32, b: f32, dx: f32, dt: f32) -> Upd {
   // F holds diag(J^(1/3)); only J matters. No stored tension (J <= 1) so spray does not hold itself back.
@@ -258,7 +278,7 @@ fn liquid(C: mat3x3f, F: mat3x3f, rho: f32, c: f32, b: f32, dx: f32, dt: f32) ->
   let dd = d - (trace3(d) / 3.0) * ident();
   let muv = rho * b * 0.12 * dx * c;
   let s = pow(j, 1.0 / 3.0);
-  return Upd(sdiag(vec3f(s)), (-p * j) * ident() + (2.0 * muv) * dd, 1.0);
+  return Upd(sdiag(vec3f(s)), (-p * j) * ident() + (2.0 * muv) * dd, 1.0, 0.0, 0.0);
 }
 
 fn sand(C: mat3x3f, F: mat3x3f, rho: f32, c: f32, a: f32, b: f32, jp: f32, dt: f32) -> Upd {
@@ -272,6 +292,7 @@ fn sand(C: mat3x3f, F: mat3x3f, rho: f32, c: f32, a: f32, b: f32, jp: f32, dt: f
   let alpha = sqrt(2.0 / 3.0) * 2.0 * sinp / (3.0 - sinp);
   var h = eps;
   var dmg = jp;
+  var pl = 0.0;
   if (tr >= 0.0) {
     h = vec3f(0.0);
   } else if (nd > 1e-9) {
@@ -279,12 +300,13 @@ fn sand(C: mat3x3f, F: mat3x3f, rho: f32, c: f32, a: f32, b: f32, jp: f32, dt: f
     if (dg > 0.0) {
       h = eps - dg * dev / nd;
       dmg = jp + dg;
+      pl = dg;
     }
   }
   let t = 2.0 * lm.x * h + vec3f(lm.y * (h.x + h.y + h.z));
   let Um = sv.u;
   let tau = Um * sdiag(t) * transpose(Um);
-  return Upd(Um * sdiag(exp(h)) * transpose(sv.v), tau, dmg);
+  return Upd(Um * sdiag(exp(h)) * transpose(sv.v), tau, dmg, pl, abs(sv.s.x) - 1.0);
 }
 
 fn snow(C: mat3x3f, F: mat3x3f, rho: f32, c: f32, a: f32, jp: f32, dt: f32) -> Upd {
@@ -297,7 +319,7 @@ fn snow(C: mat3x3f, F: mat3x3f, rho: f32, c: f32, a: f32, jp: f32, dt: f32) -> U
   let fe = sv.u * sdiag(sc) * transpose(sv.v);
   let r = sv.u * transpose(sv.v);
   let j = sc.x * sc.y * sc.z;
-  return Upd(fe, (2.0 * lm.x) * (fe - r) * transpose(fe) + (lm.y * j * (j - 1.0)) * ident(), jn);
+  return Upd(fe, (2.0 * lm.x) * (fe - r) * transpose(fe) + (lm.y * j * (j - 1.0)) * ident(), jn, 0.0, s.x - 1.0);
 }
 
 fn jelly(C: mat3x3f, F: mat3x3f, rho: f32, c: f32, dt: f32) -> Upd {
@@ -307,7 +329,44 @@ fn jelly(C: mat3x3f, F: mat3x3f, rho: f32, c: f32, dt: f32) -> Upd {
   let r = sv.u * transpose(sv.v);
   let lm = lame(rho, c, 0.3);
   let j = sc.x * sc.y * sc.z;
-  return Upd(fe, (2.0 * lm.x) * (fe - r) * transpose(fe) + (lm.y * j * (j - 1.0)) * ident(), 1.0);
+  return Upd(fe, (2.0 * lm.x) * (fe - r) * transpose(fe) + (lm.y * j * (j - 1.0)) * ident(), 1.0, 0.0, sv.s.x - 1.0);
+}
+
+/** Metal: stiff elastic with von Mises plasticity in Hencky strain. Past the yield strain the extra is shed for good (no springing back). */
+fn metal(C: mat3x3f, F: mat3x3f, rho: f32, c: f32, b: f32, jp: f32, dt: f32) -> Upd {
+  let sv = svd((ident() + dt * C) * F);
+  let lm = lame(rho, c, 0.3);
+  let eps = log(clamp(abs(sv.s), vec3f(1e-3), vec3f(1e3)));
+  let tr = eps.x + eps.y + eps.z;
+  let dev = eps - vec3f(tr / 3.0);
+  let nd = length(dev);
+  let yield_ = 0.012 * pow(20.0, 1.0 - clamp(b, 0.0, 1.0));
+  var h = eps;
+  var pl = 0.0;
+  if (nd > yield_) {
+    pl = nd - yield_;
+    h = eps - pl * dev / nd;
+  }
+  h = clamp(h, vec3f(-1.6), vec3f(1.1));
+  let t = 2.0 * lm.x * h + vec3f(lm.y * (h.x + h.y + h.z));
+  let Um = sv.u;
+  return Upd(Um * sdiag(exp(h)) * transpose(sv.v), Um * sdiag(t) * transpose(Um), jp + pl, pl, abs(sv.s.x) - 1.0);
+}
+
+/** Foam: soft elastic + viscosity, and its stretch slowly relaxes (a Maxwell solid): it holds a heap for a while, then slumps. */
+fn foam(C: mat3x3f, F: mat3x3f, rho: f32, c: f32, b: f32, dx: f32, dt: f32) -> Upd {
+  let sv = svd((ident() + dt * C) * F);
+  let lm = lame(rho, c, 0.2);
+  let eps = log(clamp(abs(sv.s), vec3f(0.3), vec3f(2.5)));
+  let tr = eps.x + eps.y + eps.z;
+  let dev = (eps - vec3f(tr / 3.0)) * exp(-dt * (0.3 + 3.0 * (1.0 - b)));
+  let h = dev + vec3f(tr / 3.0);
+  let t = 2.0 * lm.x * h + vec3f(lm.y * (h.x + h.y + h.z));
+  let d = 0.5 * (C + transpose(C));
+  let dd = d - (trace3(d) / 3.0) * ident();
+  let muv = rho * (0.1 + 0.3 * b) * dx * c;
+  let Um = sv.u;
+  return Upd(Um * sdiag(exp(h)) * transpose(sv.v), Um * sdiag(t) * transpose(Um) + (2.0 * muv) * dd, 1.0, 0.0, abs(sv.s.x) - 1.0);
 }
 
 @compute @workgroup_size(64)
@@ -359,25 +418,64 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(num_workgroups) nwg:
   let cc = speedOf(t, m.y, u.a.y);
   let F = mat3x3f(cf[6u * i + 3u].xyz, cf[6u * i + 4u].xyz, cf[6u * i + 5u].xyz);
   var up: Upd;
-  var damp = 0.0;
+  var changed = false;
   if (t == 0) {
     up = liquid(C, F, rho, cc, m.z, dx, dt);
   } else if (t == 1) {
     up = sand(C, F, rho, cc, m.y, m.z, ex.x, dt);
   } else if (t == 2) {
     up = snow(C, F, rho, cc, m.y, ex.x, dt);
-  } else {
+  } else if (t == 3) {
     up = jelly(C, F, rho, cc, dt);
-    damp = (1.0 - m.z) * 1.5;
+  } else if (t == 4) {
+    up = metal(C, F, rho, cc, m.z, ex.x, dt);
+  } else {
+    up = foam(C, F, rho, cc, m.z, dx, dt);
   }
-  // ---- MPM HOOK: material change (part 2) ----
-  // Here a particle may switch type by age / speed / stretch / damage: write the new type into m.x (and a b c into m.yzw), and
-  // reset up.jp. up.F / up.tau are of the old type; the next step reads them with the new one. ex.x (up.jp) is the shared
-  // damage / Jp float; ex.yzw are spare per-particle state.
-  // ---- end hook ----
-  let fl = flipOf(t, m.y);
+  // ---- material change: a particle may turn into another material, once (matTo = to, rule + 4 x recolour, threshold, spread) ----
+  // Rules: 0 age (seconds), 1 speed, 2 stretch (trial singular value), 3 hit (total speed shed in knocks, in ex.z). The threshold is
+  // multiplied by 1 + spread x (2 hash - 1), so with a spread the points go one by one. On firing: new type with its default sliders,
+  // F back to rest (a liquid keeps its volume), damage reset, velocity kept.
+  var tmt = mt[i];
+  var cnew = vec4f(-1.0);
+  var hitSum = ex.z;
+  var plast = ex.w;
+  var dmg = 0.0;
+  let toId = i32(tmt.x + 0.5);
+  if (tmt.x > -0.5 && toId < ${MAT_COUNT}) {
+    let rule = i32(tmt.y) & 3;
+    // hit: speed shed in knocks (a step that slows the particle down by more than 1.5 g would, so resting and wobbling do not count);
+    // plastic strain adds on top (ex.w)
+    let dvp = vnew - vp;
+    let knock = length(dvp) > 1.5 * length(u.g.xyz) * dt;
+    let shed = select(0.0, max(0.0, -dot(dvp, vp)) * 2.4 / (length(vp) + 0.5), knock);
+    hitSum = ex.z + shed;
+    plast = ex.w + up.pl;
+    dmg = hitSum + 10.0 * plast;
+    let lim = tmt.z * (1.0 + tmt.w * (2.0 * hash01(i) - 1.0));
+    var value = 0.0;
+    if (rule == ${CHANGE_AGE}) { value = B.w; }
+    if (rule == ${CHANGE_SPEED}) { value = length(vnew); }
+    if (rule == ${CHANGE_STRETCH}) { value = up.st; }
+    if (rule == ${CHANGE_HIT}) { value = dmg; }
+    if (value > lim) {
+      let jv = clamp(det3(up.F), 0.6, 1.0);
+      if (toId == 0) { up.F = sdiag(vec3f(pow(jv, 1.0 / 3.0))); } else { up.F = ident(); }
+      up.tau = mat3x3f(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+      up.jp = 1.0;
+      m = vec4f(f32(toId), DEFAB[toId], 0.0);
+      if ((i32(tmt.y) & 4) != 0) { cnew = SETCOL[toId]; }
+      tmt = vec4f(-1.0, 0.0, 0.0, 0.0);
+      hitSum = 0.0;
+      plast = 0.0;
+      changed = true;
+    }
+  }
+  // ---- end of material change ----
+  let tn = typeOf(m);
+  let fl = flipOf(tn, m.y);
   var vn = mix(vnew, vp + dv, fl);
-  vn *= exp(-dt * damp);
+  vn *= exp(-dt * dampOf(tn, m));
   var xn = xp + dt * vn;
   let xc = clamp(xn, u.bmin.xyz, u.bmax.xyz);
   if (xc.x != xn.x) { vn.x = 0.0; }
@@ -397,7 +495,11 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(num_workgroups) nwg:
     cf[6u * i + 4u] = vec4f(up.F[1], tau[0][2]);
     cf[6u * i + 5u] = vec4f(up.F[2], tau[1][2]);
     md[2u * i] = m;
-    md[2u * i + 1u] = vec4f(up.jp, ex.yzw);
+    md[2u * i + 1u] = vec4f(up.jp, ex.y, hitSum, plast);
+    if (changed) {
+      mt[i] = tmt;
+      if (cnew.w > 0.0) { col[i] = cnew; }
+    }
   } else {
     // NaN guard: back to the previous place, at rest, undeformed
     let xs = clamp(select(vec3f(0.0), xp, fin(xp.x + xp.y + xp.z)), u.bmin.xyz, u.bmax.xyz);
@@ -414,23 +516,89 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(num_workgroups) nwg:
 }
 `;
 
-/** Particles -> the rows of the output textures (pos xyz size, vel xyz age), padding rows zero. */
+/**
+ * Particles -> the rows of the output textures (pos xyz size, vel xyz age), padding rows zero. `e.a` picks what is shown: 0 everything,
+ * 1 liquid only, 2 everything else. The type is read from the live state (md), because a particle can change material during the run.
+ * Points of the other kind get size 0 and alpha 0 (Draw Points and Liquid Surface skip them). Mode 0 leaves the colour alone (it is
+ * copied straight from the colour buffer), so \`col\` is only written for modes 1 and 2.
+ */
 export const EXPORT = /* wgsl */ `
 struct E { n: u32, cap: u32, a: u32, b: u32 }
 @group(0) @binding(0) var<uniform> e: E;
 @group(0) @binding(1) var<storage, read> pv: array<vec4f>;
 @group(0) @binding(2) var<storage, read_write> outPos: array<vec4f>;
 @group(0) @binding(3) var<storage, read_write> outVel: array<vec4f>;
+@group(0) @binding(4) var<storage, read> md: array<vec4f>;
+@group(0) @binding(5) var<storage, read> col: array<vec4f>;
+@group(0) @binding(6) var<storage, read_write> outCol: array<vec4f>;
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(num_workgroups) nwg: vec3u) {
   let i = gid.y * (nwg.x * 64u) + gid.x;
   if (i >= e.cap) { return; }
   if (i < e.n) {
-    outPos[i] = pv[2u * i];
-    outVel[i] = pv[2u * i + 1u];
+    var p = pv[2u * i];
+    let v = pv[2u * i + 1u];
+    if (e.a != 0u) {
+      let isLiquid = i32(md[2u * i].x + 0.5) == 0;
+      let keep = select(!isLiquid, isLiquid, e.a == 1u);
+      var c = col[i];
+      if (!keep) { p.w = 0.0; c.a = 0.0; }
+      outCol[i] = c;
+    }
+    outPos[i] = p;
+    outVel[i] = v;
   } else {
     outPos[i] = vec4f(0.0);
     outVel[i] = vec4f(0.0);
+    if (e.a != 0u) { outCol[i] = vec4f(0.0); }
   }
+}
+`;
+
+/**
+ * What each particle is made of right now, one byte per particle, four to a word (little end first), for the cache. Reads the live
+ * material state (md), so a particle that changed material is stored as what it is in that frame.
+ */
+export const MATPACK = /* wgsl */ `
+struct E { n: u32, cap: u32, a: u32, b: u32 }
+@group(0) @binding(0) var<uniform> e: E;
+@group(0) @binding(1) var<storage, read> md: array<vec4f>;
+@group(0) @binding(2) var<storage, read_write> outMat: array<u32>;
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(num_workgroups) nwg: vec3u) {
+  let w = gid.y * (nwg.x * 64u) + gid.x;
+  if (w * 4u >= e.cap) { return; }
+  var word = 0u;
+  for (var k = 0u; k < 4u; k++) {
+    let i = w * 4u + k;
+    if (i < e.n) { word |= (u32(clamp(md[2u * i].x + 0.5, 0.0, 255.0)) & 255u) << (8u * k); }
+  }
+  outMat[w] = word;
+}
+`;
+
+/**
+ * Playing from the cache: the same Liquid only / Everything else split as EXPORT, but the kind of each point comes from the stored
+ * material bytes. \`mode\`: 1 liquid only, 2 everything else. The other kind gets size 0 and alpha 0.
+ */
+export const SPLIT = /* wgsl */ `
+struct S { cap: u32, mode: u32, a: u32, b: u32 }
+@group(0) @binding(0) var<uniform> s: S;
+@group(0) @binding(1) var<storage, read> pos: array<vec4f>;
+@group(0) @binding(2) var<storage, read> col: array<vec4f>;
+@group(0) @binding(3) var<storage, read> mats: array<u32>;
+@group(0) @binding(4) var<storage, read_write> outPos: array<vec4f>;
+@group(0) @binding(5) var<storage, read_write> outCol: array<vec4f>;
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(num_workgroups) nwg: vec3u) {
+  let i = gid.y * (nwg.x * 64u) + gid.x;
+  if (i >= s.cap) { return; }
+  var p = pos[i];
+  var c = col[i];
+  let isLiquid = ((mats[i / 4u] >> (8u * (i % 4u))) & 255u) == 0u;
+  let keep = select(!isLiquid, isLiquid, s.mode == 1u);
+  if (!keep) { p.w = 0.0; c.a = 0.0; }
+  outPos[i] = p;
+  outCol[i] = c;
 }
 `;

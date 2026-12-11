@@ -2,12 +2,12 @@ import { defineNode } from '../../define';
 import { drawPoints } from '../../lib/points-draw';
 import { gpuPointsTextures, pointsOnCpu } from '../../lib/points-gpu';
 import { getKeptRun, hasKeptRun } from '../../lib/points-sim/run';
-import { showCachedFrame } from '../../lib/points-sim/cache';
+import { showCachedFrame, type PointsCacheMeta } from '../../lib/points-sim/cache';
 import { simFrame } from '../../lib/points-sim/spec';
 import { demoParticles, demoSpec } from '../../lib/mpm/demo';
 import { boxFor, particlesFromPoints, type MpmInput } from '../../lib/mpm/input';
 import { MpmRun } from '../../lib/mpm/run';
-import { mpmCacheEstimate, runMpmCache, type MpmSetup } from '../../lib/mpm/cache';
+import { mpmCacheEstimate, runMpmCache, showCachedSplit, type MpmSetup } from '../../lib/mpm/cache';
 import { defaultMpmSpec, mpmSignature, type MpmSpec } from '../../lib/mpm/spec';
 import type { NodeGpu, PointsValue } from '../../types';
 
@@ -40,7 +40,8 @@ export function physicsOf(p: P, fps: number): MpmSpec {
 }
 
 /** The demo's grid detail (0..1, see MpmSpec.detail) for each Detail choice. */
-const DEMO_DETAIL: Record<string, number> = { draft: 0.05, good: 0.35, fine: 0.6 };
+/** (Good was 31 000 points: too much for a phone to open. Good is now about 10 000, Fine what Good was, with the grid scaled the same.) */
+const DEMO_DETAIL: Record<string, number> = { draft: 0.05, good: 0.15, fine: 0.35 };
 
 const wallsKey = (p: P) => (p.walls === true ? `walls:${num(p.boxSize, 2)}` : 'open');
 
@@ -48,8 +49,8 @@ const wallsKey = (p: P) => (p.walls === true ? `walls:${num(p.boxSize, 2)}` : 'o
 export function setupFor(p: P, fps: number, wired: MpmInput | null): { setup: MpmSetup; input: MpmInput | null } {
   const base = physicsOf(p, fps);
   if (!wired) {
-    // the demo carries its own box and seeds at its own grid (Detail picks how fine: Draft about 4 000 points, Good 31 000, Fine 90 000)
-    const d = demoParticles({ ...demoSpec(), detail: DEMO_DETAIL[String(p.detail)] ?? 0.35 });
+    // the demo carries its own box and seeds at its own grid (Detail picks how fine: Draft about 3 500 points, Good 10 000, Fine 31 000)
+    const d = demoParticles({ ...demoSpec(), detail: DEMO_DETAIL[String(p.detail)] ?? 0.15 });
     return { setup: { particles: d.particles, spec: { ...d.spec, gravity: base.gravity, floorOn: base.floorOn, floorY: p.floorOn === false ? d.spec.floorY : Math.max(0, base.floorY), floorFriction: base.floorFriction, fps: base.fps } }, input: null };
   }
   const spec = boxFor(wired.particles.P, wired.particles.count, { ...base, spacing: wired.spacing }, p.walls === true, num(p.boxSize, 2));
@@ -63,21 +64,26 @@ export default defineNode({
   title: 'Simulate Materials',
   category: 'points',
   description:
-    'Makes liquid, sand, snow and jelly points move and touch each other: water pours and splashes, sand piles up, snow packs, jelly wobbles. Add it and a demo plays (liquid falling beside sand). Wire points in (use Set Material to say what they are made of) to simulate your own. Draw Points after it shows them. Everything is calculated on the graphics card.',
+    'Makes liquid, sand, snow, jelly, metal and foam points move and touch each other: water pours and splashes, sand piles up, snow packs, jelly wobbles, metal bends and keeps its dent, foam holds a heap and then slumps. Add it and a demo plays (liquid falling beside sand). Wire points in (use Set Material to say what they are made of) to simulate your own. Draw Points after it shows them; for a smooth liquid surface wire the Liquid only output into Liquid Surface. Everything is calculated on the graphics card.',
   keywords: ['simulate', 'materials', 'sand', 'snow', 'jelly', 'liquid', 'water', 'fluid', 'mpm', 'flip', 'melt', 'crumble', 'physics', 'points', 'pour', 'splash'],
   guide: {
-    does: 'Runs liquid, sand, snow and jelly points together on the graphics card, frame by frame. With nothing wired it plays a demo.',
+    does: 'Runs liquid, sand, snow, jelly, metal and foam points together on the graphics card, frame by frame. With nothing wired it plays a demo.',
     steps: [
       'Add a 3D Object, then To Points with Where set to Fill the inside.',
-      'Add Set Material and pick Liquid, Sand, Snow or Jelly.',
-      'Wire it into Simulate Materials, then Draw Points to see it.',
+      'Add Set Material and pick Liquid, Sand, Snow, Jelly, Metal or Foam.',
+      'Wire it into Simulate Materials, then Draw Points to see it. For liquid that looks like water, wire Liquid only into Liquid Surface and Everything else into Draw Points.',
       'Quick way: select the 3D Object, open Do more and press Turn into sand. It adds and wires all of these.',
     ],
-    seeAlso: ['set-material', 'to-points', 'draw-points', 'simulate-points'],
+    seeAlso: ['set-material', 'to-points', 'draw-points', 'liquid-surface', 'simulate-points'],
   },
   inputs: { points: { type: 'points', label: 'Points', lazy: true, freezeLive: true } },
-  outputs: { points: { type: 'points', label: 'Points' }, image: { type: 'image', label: 'Picture' } },
-  optionalOutputs: ['image'],
+  outputs: {
+    points: { type: 'points', label: 'Points' },
+    image: { type: 'image', label: 'Picture' },
+    liquid: { type: 'points', label: 'Liquid only', visibleIf: (p) => p.splitOutputs === true },
+    solids: { type: 'points', label: 'Everything else', visibleIf: (p) => p.splitOutputs === true },
+  },
+  optionalOutputs: ['image', 'liquid', 'solids'],
   previewOutput: 'image',
   defaultPins: ['gravity', 'floorOn', 'detail'],
   params: {
@@ -110,6 +116,7 @@ export default defineNode({
     friction: { advanced: true, type: 'number', default: 0.4, min: 0, max: 2, softMax: 1, step: 0.01, label: 'Floor friction', group: 'Floor', hint: 'How much the floor grips. 0 = ice, 1 = rough.', visibleIf: (p) => p.floorOn !== false },
     walls: { advanced: true, type: 'bool', default: false, label: 'Walls', group: 'Box', hint: 'Keep everything inside a box around where it starts, like a tank. Off: the box is wider, but things still stop at its edge.' },
     boxSize: { advanced: true, type: 'number', default: 2, min: 1, max: 8, softMax: 4, step: 0.05, label: 'Box size', group: 'Box', hint: 'How big the box is, in times the size of the start shape.', visibleIf: (p) => p.walls === true },
+    splitOutputs: { advanced: true, type: 'bool', default: false, label: 'Split off liquid', group: 'Outputs', hint: 'Adds two outputs: Liquid only and Everything else. Wire Liquid only into Liquid Surface for a smooth water surface, and Everything else into Draw Points for the sand, snow and jelly.' },
     seed: { advanced: true, type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', group: 'Quality', hint: 'Reserved for a different random start. Same number = same result.' },
   },
   process: {
@@ -120,7 +127,7 @@ export default defineNode({
     required: 'never',
     gpu: true,
     signature: (p, inputs) => processSig(p as P, inputs.points ?? '', 30),
-    estimate: (p, project) => mpmCacheEstimate(demoParticles({ ...demoSpec(), detail: DEMO_DETAIL[String((p as P).detail)] ?? 0.35 }).particles.count, Math.max(1, Math.round(project.duration * project.fps))),
+    estimate: (p, project) => mpmCacheEstimate(demoParticles({ ...demoSpec(), detail: DEMO_DETAIL[String((p as P).detail)] ?? 0.15 }).particles.count, Math.max(1, Math.round(project.duration * project.fps))),
     async run(job) {
       const p = job.params as P;
       let wired: MpmInput | null = null;
@@ -145,7 +152,7 @@ export default defineNode({
     if (!wired?.has('points')) return 'Showing a demo. Wire in points.';
     const detail = p.detail === 'draft' ? 'Draft' : p.detail === 'fine' ? 'Fine' : 'Good';
     const where = p.floorOn === false ? 'no floor' : `floor at ${Math.round(num(p.floorY, -1) * 100) / 100}`;
-    return `Simulating the wired points (liquid, sand, snow, jelly; no material set = sand) · ${detail} detail · ${where}${p.simulation === 'cache' ? ' · cached (live if out of date)' : ''}`;
+    return `Simulating the wired points (liquid, sand, snow, jelly, metal, foam; no material set = sand) · ${detail} detail · ${where}${p.simulation === 'cache' ? ' · cached (live if out of date)' : ''}`;
   },
   async render(ctx) {
     const p = ctx.params as unknown as P;
@@ -157,11 +164,15 @@ export default defineNode({
     const alloc = { create: (d: GPUBufferDescriptor) => ctx.gpu.createBuffer(d, 'mpm'), destroy: (b: GPUBuffer) => ctx.gpu.destroyBuffer(b), createTexture: (d: GPUTextureDescriptor) => ctx.gpu.createTexture(d, 'mpm'), destroyTexture: (t: GPUTexture) => ctx.gpu.destroyTexture(t) };
     const value = (count: number, gpu: NonNullable<PointsValue['gpu']>): PointsValue => ({ kind: 'points', count, P: new Float32Array(0), attrs: {}, gpu });
     // the Picture output (the viewer's default) draws the points as plain dots so the node shows something with no Draw Points after it
-    const shown = async (points: PointsValue) => ({
+    const shown = async (points: PointsValue, split?: { liquid: PointsValue; solids: PointsValue }) => ({
       points,
+      // from the cache the split sets come from the stored material bytes; a cache made before those were stored has none: empty until cached again
+      liquid: split?.liquid ?? none,
+      solids: split?.solids ?? none,
       image: ctx.wants('image') ? await drawPoints(ctx.gpu, points, { look: 'round', sizeScale: 1, glow: 0, fade: 0, camera: null, width: ctx.canvas.width, height: ctx.canvas.height, unit: ctx.canvas.unit }) : null,
     });
-    const empty = { points: { kind: 'points', count: 0, P: new Float32Array(0), attrs: {} } as PointsValue, image: null };
+    const none = { kind: 'points', count: 0, P: new Float32Array(0), attrs: {} } as PointsValue;
+    const empty = { points: none, image: null, liquid: none, solids: none };
 
     // a stored calculation: its size is in its own record, so nothing is read from the wired points
     const cacheSig = `${processSig(p, inputSig, 30)}|${fps}`;
@@ -169,7 +180,15 @@ export default defineNode({
       const cap = Number((ps.result?.meta as { cap?: number } | undefined)?.cap) || 0;
       if (cap > 0) {
         const stored = gpuPointsTextures(ctx.gpu, cap, false);
-        if (await showCachedFrame(ctx.gpu, ps, { maxPoints: cap }, cacheSig, frame, stored, background)) return shown(value(cap, stored));
+        const liquidTex = ctx.wants('liquid') ? gpuPointsTextures(ctx.gpu, cap, false) : null;
+        const solidsTex = ctx.wants('solids') ? gpuPointsTextures(ctx.gpu, cap, false) : null;
+        let split = false;
+        const after = async (player: Parameters<typeof showCachedSplit>[2], f: number, meta: PointsCacheMeta) => {
+          split = await showCachedSplit(ctx.gpu, ps, player, f, meta, { liquid: liquidTex, solids: solidsTex });
+        };
+        if (await showCachedFrame(ctx.gpu, ps, { maxPoints: cap }, cacheSig, frame, stored, background, after)) {
+          return shown(value(cap, stored), split ? { liquid: liquidTex ? value(cap, liquidTex) : none, solids: solidsTex ? value(cap, solidsTex) : none } : undefined);
+        }
       }
       if (background) return empty;
     }
@@ -187,7 +206,10 @@ export default defineNode({
     });
     const tex = gpuPointsTextures(ctx.gpu, run.solver.count, true);
     await run.frame(frame);
-    run.solver.copyToTextures(tex);
-    return shown(value(run.solver.count, tex));
+    // the split sets are only made when their output is wired; the kind of each point is read from the live state on the card
+    const liquidTex = ctx.wants('liquid') ? gpuPointsTextures(ctx.gpu, run.solver.count, true) : null;
+    const solidsTex = ctx.wants('solids') ? gpuPointsTextures(ctx.gpu, run.solver.count, true) : null;
+    run.solver.copyToTextures(tex, { liquid: liquidTex, solids: solidsTex });
+    return shown(value(run.solver.count, tex), { liquid: liquidTex ? value(run.solver.count, liquidTex) : none, solids: solidsTex ? value(run.solver.count, solidsTex) : none });
   },
 });

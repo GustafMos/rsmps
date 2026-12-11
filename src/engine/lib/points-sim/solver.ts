@@ -386,10 +386,13 @@ export class PackedPlayer {
   readonly cap: number;
   readonly width: number;
   readonly rows: number;
-  private readonly pos: GPUBuffer;
-  private readonly col: GPUBuffer;
+  /** The unpacked frame (xyz size, rgba), for a caller that makes more from it (Simulate Materials' split outputs). */
+  readonly pos: GPUBuffer;
+  readonly col: GPUBuffer;
   private readonly src: GPUBuffer;
   private readonly dim: GPUBuffer;
+  /** Run when the player is disposed (frees what a caller made for it). */
+  readonly onDispose: Array<() => void> = [];
 
   constructor(
     readonly device: GPUDevice,
@@ -431,6 +434,7 @@ export class PackedPlayer {
   }
 
   dispose(): void {
+    for (const f of this.onDispose.splice(0)) f();
     for (const b of [this.pos, this.col, this.src, this.dim]) this.alloc.destroy(b);
   }
 }

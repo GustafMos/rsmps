@@ -19,6 +19,8 @@ export interface PointsCacheMeta {
   perChunk: number;
   chunks: number;
   cap: number;
+  /** Simulate Materials: a byte per point per frame (what it is made of) is stored in the `m` chunks. Caches made before that lack it. */
+  mats?: boolean;
 }
 
 export const cacheLayout = (cap: number, frames: number) => {
@@ -106,7 +108,7 @@ export function disposePackedPlayer(device: GPUDevice): void {
 }
 
 /** Show stored frame `frame` in the textures. False when the cache is missing, outdated (unless `allowStale`) or does not fit. */
-export async function showCachedFrame(gpu: NodeGpu, ps: ProcessView, spec: Pick<PointsSimSpec, 'maxPoints'>, sig: string, frame: number, tex: PointsGpuTextures, allowStale = false): Promise<boolean> {
+export async function showCachedFrame(gpu: NodeGpu, ps: ProcessView, spec: Pick<PointsSimSpec, 'maxPoints'>, sig: string, frame: number, tex: PointsGpuTextures, allowStale = false, after?: (player: PackedPlayer, frame: number, meta: PointsCacheMeta) => Promise<void> | void): Promise<boolean> {
   const res = ps.result;
   if (!res || (!ps.servable && !allowStale)) return false;
   const meta = res.meta as unknown as PointsCacheMeta;
@@ -136,6 +138,7 @@ export async function showCachedFrame(gpu: NodeGpu, ps: ProcessView, spec: Pick<
     players.set(gpu.device, h);
   }
   h.player.show(data, offset, tex);
+  if (after) await after(h.player, f, meta);
   return true;
 }
 

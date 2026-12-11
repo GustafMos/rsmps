@@ -7,7 +7,7 @@
 import { conversionFor, conversionWay } from './conversions';
 import { conversionStats, isPendingColor, runConversion } from './convert-run';
 import { Registry, canConnect, paramBundles, paramMotion, paramSocketType } from './define';
-import { Gpu } from './gpu/gpu';
+import { DeviceReplacedError, Gpu } from './gpu/gpu';
 import { clampProxy, proxySize } from './lib/proxy-size';
 import { clearPointsRuns, forgetPointsRuns, pruneRunsExcept } from './lib/points-sim/run';
 import { stableStringify } from './lib/stable-json';
@@ -473,9 +473,35 @@ export class Engine {
 
   /** Evaluations never overlap: calls are queued, so callers need no locking of their own. */
   evaluate(req: EvalRequest): Promise<EvalResult> {
-    const run = this.queue.then(() => this.evaluateNow(req));
+    const run = this.queue.then(async () => {
+      // A render that ended after the device was replaced may have cached results of the old device: drop them before anything reads them.
+      if (this.cacheGen !== this.gpuGen()) this.forgetAll();
+      const gen = this.gpuGen();
+      const res = await this.evaluateNow(req);
+      if (this.gpuGen() !== gen) {
+        this.forgetAll(); // everything this evaluation made belongs to the old device
+        throw new DeviceReplacedError();
+      }
+      return res;
+    });
     this.queue = run.catch(() => undefined);
     return run;
+  }
+
+  /** The device generation the cache was filled under (see `Gpu.generation`). */
+  private cacheGen = 0;
+
+  /** The GPU's device generation (0 for stand-in GPUs in tests that have none). */
+  private gpuGen(): number {
+    const g = (this.gpu as { generation?: unknown }).generation;
+    return typeof g === 'number' ? g : 0;
+  }
+
+  /** Resolves when the evaluations queued so far are done, or after `ms` (a lost device may leave one hanging). Used before a device is replaced. */
+  async idle(ms = 2000): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([this.queue, new Promise<void>((r) => (timer = setTimeout(r, ms)))]);
+    clearTimeout(timer);
   }
 
   private async evaluateNow(req: EvalRequest): Promise<EvalResult> {
@@ -1872,6 +1898,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
 
   /** Drop every cached result without touching the GPU: used after a device loss, when all textures are already invalid. */
   forgetAll(): void {
+    this.cacheGen = this.gpuGen();
     this.staticRoot = null;
     this.staticNodes = new WeakMap();
     this.staticByStruct.clear();

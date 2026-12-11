@@ -155,6 +155,8 @@ export const createIo: CreateIo = async () => {
   // handles are dropped, the canvas is reconnected and the current view renders again. Editor state is untouched.
   const adopt = async () => {
     const next = await createBrowserDevice();
+    // Let a drawing that is still running on the lost card finish (it fails fast there) so nothing of it meets the new device.
+    await engine.idle();
     gpu.replaceDevice(next);
     watch.attach(next);
     engine.forgetAll();
