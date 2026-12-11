@@ -169,9 +169,22 @@ interface ScratchItem<T> {
   bytes: number;
 }
 
+/**
+ * Thrown to work that started on a device that has since been replaced (`Gpu.replaceDevice`): its textures belong to the old device,
+ * so mixing them with the new one is an error. Not a failure of the project: the caller draws again on the new device.
+ */
+export class DeviceReplacedError extends Error {
+  constructor() {
+    super('The graphics card was replaced while this was being drawn. Drawing again.');
+    this.name = 'DeviceReplacedError';
+  }
+}
+
 export class Gpu {
   /** The current device. Replaced (never the Gpu object) by `replaceDevice` after a device loss. */
   device: GPUDevice;
+  /** Counts the devices this Gpu has had (0 = the first). Work that began under another number must not touch this device's objects. */
+  generation = 0;
   readonly limits: GpuLimits = {
     idleBytes: 384 * 1024 * 1024,
     idleSizes: 16,
@@ -281,6 +294,7 @@ export class Gpu {
       /* already lost */
     }
     this.device = device;
+    this.generation++;
     this.pool.clear();
     this.pooled.clear();
     this.refs.clear();
@@ -1287,27 +1301,38 @@ ${VERTEX}`,
     return p;
   }
 
-  /** The restricted facade handed to nodes. */
+  /**
+   * The restricted facade handed to nodes. It belongs to the device of the moment it was made: after `replaceDevice` every call on
+   * it throws `DeviceReplacedError`, so a render that was already running cannot mix old textures with the new device.
+   */
   facade(): NodeGpu {
+    const born = this.generation;
+    const live = <A extends unknown[], R>(fn: (...a: A) => R) => (...a: A): R => {
+      if (this.generation !== born) throw new DeviceReplacedError();
+      return fn(...a);
+    };
+    const device = this.device;
     return {
-      device: this.device,
-      pass: (o) => this.pass(o),
-      passMask: (o) => this.passMask(o),
-      alloc: (w, h, unit, format) => this.alloc(w, h, unit, format),
-      upload: (d, w, h, unit, straight) => this.upload(d, w, h, unit, straight),
-      read: (img, straight) => this.read(img, straight),
-      dataTexture: (d, w, h) => this.dataTexture(d, w, h),
-      recycle: (img) => this.recycleNow(img.texture),
-      scratch: (size, usage, label, opts) => this.scratch(size, usage, label, opts),
-      releaseScratch: (b) => this.releaseScratch(b),
-      scratchTexture: (d) => this.scratchTexture(d),
-      stack: (images, w, h, fit) => this.stack(images, w, h, fit),
-      releaseScratchTexture: (t) => this.releaseScratchTexture(t),
-      view: (t) => this.view(t),
-      computePipeline: (l, c, e) => this.computePipeline(l, c, e),
-      createBuffer: (d, c) => this.createBuffer(d, c),
+      get device() {
+        return device;
+      },
+      pass: live((o) => this.pass(o)),
+      passMask: live((o) => this.passMask(o)),
+      alloc: live((w, h, unit, format) => this.alloc(w, h, unit, format)),
+      upload: live((d, w, h, unit, straight) => this.upload(d, w, h, unit, straight)),
+      read: live((img, straight) => this.read(img, straight)),
+      dataTexture: live((d, w, h) => this.dataTexture(d, w, h)),
+      recycle: live((img) => this.recycleNow(img.texture)),
+      scratch: live((size, usage, label, opts) => this.scratch(size, usage, label, opts)),
+      releaseScratch: live((b) => this.releaseScratch(b)),
+      scratchTexture: live((d) => this.scratchTexture(d)),
+      stack: live((images, w, h, fit) => this.stack(images, w, h, fit)),
+      releaseScratchTexture: live((t) => this.releaseScratchTexture(t)),
+      view: live((t) => this.view(t)),
+      computePipeline: live((l, c, e) => this.computePipeline(l, c, e)),
+      createBuffer: live((d, c) => this.createBuffer(d, c)),
       destroyBuffer: (b) => this.destroyBuffer(b),
-      createTexture: (d, c) => this.createTexture(d, c),
+      createTexture: live((d, c) => this.createTexture(d, c)),
       destroyTexture: (t) => this.destroyTexture(t),
     };
   }

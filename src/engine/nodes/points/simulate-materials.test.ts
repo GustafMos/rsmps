@@ -110,7 +110,7 @@ describe('simulate-materials on the card', () => {
     const out = (await t.run('simulate-materials', {}, {}, { seconds: 0.5, project })).points as unknown as PointsValue;
     expect(out.gpu).toBeTruthy();
     expect(out.P.length).toBe(0);
-    expect(out.count).toBeGreaterThan(10000);
+    expect(out.count).toBeGreaterThan(9000);
     const cpu = await pointsOnCpu(t.gpu.facade(), out);
     for (let i = 0; i < out.count; i++) expect(Number.isFinite(cpu.P[i * 3 + 1])).toBe(true);
     clearPointsRuns(t.gpu.device);

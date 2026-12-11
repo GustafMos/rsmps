@@ -40,7 +40,8 @@ export function physicsOf(p: P, fps: number): MpmSpec {
 }
 
 /** The demo's grid detail (0..1, see MpmSpec.detail) for each Detail choice. */
-const DEMO_DETAIL: Record<string, number> = { draft: 0.05, good: 0.35, fine: 0.6 };
+/** (Good was 31 000 points: too much for a phone to open. Good is now about 10 000, Fine what Good was, with the grid scaled the same.) */
+const DEMO_DETAIL: Record<string, number> = { draft: 0.05, good: 0.15, fine: 0.35 };
 
 const wallsKey = (p: P) => (p.walls === true ? `walls:${num(p.boxSize, 2)}` : 'open');
 
@@ -48,8 +49,8 @@ const wallsKey = (p: P) => (p.walls === true ? `walls:${num(p.boxSize, 2)}` : 'o
 export function setupFor(p: P, fps: number, wired: MpmInput | null): { setup: MpmSetup; input: MpmInput | null } {
   const base = physicsOf(p, fps);
   if (!wired) {
-    // the demo carries its own box and seeds at its own grid (Detail picks how fine: Draft about 4 000 points, Good 31 000, Fine 90 000)
-    const d = demoParticles({ ...demoSpec(), detail: DEMO_DETAIL[String(p.detail)] ?? 0.35 });
+    // the demo carries its own box and seeds at its own grid (Detail picks how fine: Draft about 3 500 points, Good 10 000, Fine 31 000)
+    const d = demoParticles({ ...demoSpec(), detail: DEMO_DETAIL[String(p.detail)] ?? 0.15 });
     return { setup: { particles: d.particles, spec: { ...d.spec, gravity: base.gravity, floorOn: base.floorOn, floorY: p.floorOn === false ? d.spec.floorY : Math.max(0, base.floorY), floorFriction: base.floorFriction, fps: base.fps } }, input: null };
   }
   const spec = boxFor(wired.particles.P, wired.particles.count, { ...base, spacing: wired.spacing }, p.walls === true, num(p.boxSize, 2));
@@ -126,7 +127,7 @@ export default defineNode({
     required: 'never',
     gpu: true,
     signature: (p, inputs) => processSig(p as P, inputs.points ?? '', 30),
-    estimate: (p, project) => mpmCacheEstimate(demoParticles({ ...demoSpec(), detail: DEMO_DETAIL[String((p as P).detail)] ?? 0.35 }).particles.count, Math.max(1, Math.round(project.duration * project.fps))),
+    estimate: (p, project) => mpmCacheEstimate(demoParticles({ ...demoSpec(), detail: DEMO_DETAIL[String((p as P).detail)] ?? 0.15 }).particles.count, Math.max(1, Math.round(project.duration * project.fps))),
     async run(job) {
       const p = job.params as P;
       let wired: MpmInput | null = null;

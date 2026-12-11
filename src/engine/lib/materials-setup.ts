@@ -32,8 +32,11 @@ export const TURN_INTO_PARAMS: Record<TurnInto, Record<string, unknown>> = {
   melts: { material: 'snow', changeTo: 'liquid', changeWhen: 'age', changeAt: 1.5, changeSpread: 0.3 },
 };
 
-/** Points the object is cut into. */
-export const TURN_INTO_POINTS = 40000;
+/**
+ * Points the object is cut into. About 10 000: enough for a heap or a splash, and a phone's graphics card keeps up (40 000 points with
+ * a fine grid froze one). Raise it on To Points for more detail.
+ */
+export const TURN_INTO_POINTS = 10000;
 const STEP = 340;
 
 /** Objects that offer it: anything with a 3D Model output, when the four nodes exist. */
@@ -98,7 +101,7 @@ export function turnInto(g: GraphDoc, registry: Registry, objId: string, what: T
   const y = obj.y;
   const pts = addNode(spaced, registry, 'to-points', { x, y }, { from: 'model', where: 'inside', count: TURN_INTO_POINTS });
   const mat = addNode(pts.graph, registry, 'set-material', { x: x + STEP, y }, set);
-  const sim = addNode(mat.graph, registry, 'simulate-materials', { x: x + 2 * STEP, y }, {});
+  const sim = addNode(mat.graph, registry, 'simulate-materials', { x: x + 2 * STEP, y }, { detail: 'draft' });
   const draw = addNode(sim.graph, registry, drawTypeFor(what, registry), { x: x + 3 * STEP, y }, {});
   const ids = new Set([pts.node.id, mat.node.id, sim.node.id, draw.node.id]);
   let next = draw.graph;

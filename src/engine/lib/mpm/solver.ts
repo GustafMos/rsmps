@@ -42,6 +42,21 @@ export const MPM_BYTES_PER_PARTICLE = 192;
 const store = () => GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST;
 /** Most substeps in one submit (a card has a watchdog: longer asks are split into several submits). */
 const MAX_SUBSTEPS_PER_SUBMIT = 512;
+/**
+ * The most work one submit may hold, in "particles + grid cells" per substep, times the substeps. A phone card has a watchdog (about a
+ * second or less, then the device is lost) and a page that waits for one long submit cannot paint or take a touch. 24 million is about a
+ * quarter of a second on a middle phone card, so a submit stays far under both. A frame that costs more is split over several
+ * submits with the page given a turn in between.
+ */
+export const SUBMIT_BUDGET = 24_000_000;
+
+/** How many substeps one submit may hold for this many particles and grid cells (at least 1: one substep is the smallest piece). */
+export function substepsPerSubmit(count: number, cells: number, budget = SUBMIT_BUDGET): number {
+  return Math.max(1, Math.min(MAX_SUBSTEPS_PER_SUBMIT, Math.floor(budget / Math.max(1, count + cells))));
+}
+
+/** Let the page paint and take input (a task of its own, not just a microtask). */
+const breathe = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 
 const pipelines = new WeakMap<GPUDevice, Map<string, GPUComputePipeline>>();
 function pipeline(device: GPUDevice, name: string, code: string): GPUComputePipeline {
@@ -70,6 +85,10 @@ export class MpmSolver {
   step = 0;
   /** Milliseconds spent in `advance` (encode + wait for the card). */
   stepMs = 0;
+  /** Work allowed in one submit (see `SUBMIT_BUDGET`). Tests lower it; the numbers come out the same whatever it is. */
+  budget = SUBMIT_BUDGET;
+  /** The most substeps one submit held so far (tests, diagnostics). */
+  maxSubmitSubsteps = 0;
 
   private readonly alloc: SimAlloc;
   private readonly pv: GPUBuffer;
@@ -194,7 +213,11 @@ export class MpmSolver {
     this.step = 0;
   }
 
-  /** Run `n` more substeps. All of them are encoded in one pass and submitted once (splits only past 512 substeps). Resolves when the card is done. */
+  /**
+   * Run `n` more substeps. They are submitted in pieces that each stay inside the work budget (`SUBMIT_BUDGET`); between two pieces the
+   * card is waited for and the page gets a turn. The pieces run in order on the same queue, so the result is the same however they are cut.
+   * Resolves when the card is done.
+   */
   async advance(n: number): Promise<void> {
     if (this.gone || n <= 0 || this.count === 0) return;
     const t0 = performance.now();
@@ -204,8 +227,10 @@ export class MpmSolver {
     const grid = pipeline(this.device, 'grid', GRID);
     const g2p = pipeline(this.device, 'g2p', G2P);
     let left = n;
+    const per = substepsPerSubmit(this.count, this.grid.cells, this.budget);
     while (left > 0) {
-      const k = Math.min(MAX_SUBSTEPS_PER_SUBMIT, left);
+      const k = Math.min(per, left);
+      this.maxSubmitSubsteps = Math.max(this.maxSubmitSubsteps, k);
       const enc = this.device.createCommandEncoder({ label: 'mpm steps' });
       const pass = enc.beginComputePass({ label: 'mpm steps' });
       for (let j = 0; j < k; j++) {
@@ -224,6 +249,7 @@ export class MpmSolver {
       this.step += k;
       left -= k;
       await this.device.queue.onSubmittedWorkDone();
+      if (left > 0) await breathe();
     }
     this.stepMs += performance.now() - t0;
   }
