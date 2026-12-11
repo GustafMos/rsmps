@@ -99,6 +99,7 @@ export const createIo: CreateIo = async () => {
   }
   const graphAudio = {
     setGraph(g: import('../engine/types').GraphDoc) {
+      governor?.clearFloor();
       phoneAudio.setGraph(g);
       screens.keepOnly(screenCaptureIds(g));
       screenAudio.setGraph(g);

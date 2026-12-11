@@ -23,6 +23,8 @@ export interface DrawPointsOptions {
   glow: number;
   /** 0..1: how much farther dots fade. */
   fade: number;
+  /** How overlapping halos mix: 'soft' keeps each dot's colour (never burns to white), 'add' adds the light up (the old look). Default 'soft'. */
+  glowBlend?: 'soft' | 'add';
   camera: CameraValue | null;
   /** The sprite of the Picture look (premultiplied, like every picture). */
   sprite?: ImageValue | null;
@@ -261,6 +263,7 @@ struct FOut {
 interface Pipes {
   dot: GPURenderPipeline;
   halo: GPURenderPipeline;
+  haloSoft: GPURenderPipeline;
   layout: GPUBindGroupLayout;
   linear: GPUSampler;
 }
@@ -285,6 +288,17 @@ function getPipes(device: GPUDevice): Promise<Pipes> {
       });
       const pl = device.createPipelineLayout({ bindGroupLayouts: [layout] });
       const add: GPUBlendState = { color: { srcFactor: 'one', dstFactor: 'one', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one', operation: 'add' } };
+      // soft: premultiplied "over", so a crowd of halos settles to the dots' own colour instead of adding up to white
+      const over: GPUBlendState = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' } };
+      const haloPipe = (label: string, blend: GPUBlendState) => device.createRenderPipeline({
+        label,
+        layout: pl,
+        vertex: { module, entryPoint: 'vsHalo' },
+        fragment: { module, entryPoint: 'fsHalo', targets: [{ format: 'rgba8unorm', blend }] },
+        primitive: { topology: 'triangle-list', cullMode: 'none' },
+        depthStencil: { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'always' },
+        multisample: { count: 4 },
+      });
       return {
         layout,
         linear: device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' }),
@@ -297,15 +311,8 @@ function getPipes(device: GPUDevice): Promise<Pipes> {
           depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less-equal' },
           multisample: { count: 4 },
         }),
-        halo: device.createRenderPipeline({
-          label: 'draw-points halos',
-          layout: pl,
-          vertex: { module, entryPoint: 'vsHalo' },
-          fragment: { module, entryPoint: 'fsHalo', targets: [{ format: 'rgba8unorm', blend: add }] },
-          primitive: { topology: 'triangle-list', cullMode: 'none' },
-          depthStencil: { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'always' },
-          multisample: { count: 4 },
-        }),
+        halo: haloPipe('draw-points halos (add)', add),
+        haloSoft: haloPipe('draw-points halos (soft)', over),
       };
     })();
     pipes.set(device, p);
@@ -391,7 +398,7 @@ export async function drawPoints(gpu: NodeGpu, points: PointsValue, o: DrawPoint
     if (tx) {
       rp.setBindGroup(0, group);
       if (o.glow > 0) {
-        rp.setPipeline(pl.halo);
+        rp.setPipeline(o.glowBlend === 'add' ? pl.halo : pl.haloSoft);
         rp.draw(6, points.count);
       }
       rp.setPipeline(pl.dot);

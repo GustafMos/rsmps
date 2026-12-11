@@ -4,8 +4,9 @@
  * It needs only a GPUDevice plus an allocator (the node passes the engine's counted one so memory stays accounted).
  */
 import { uncountedAlloc } from '../../gpu/gpu';
-import { BIRTH, PACK, STEP, STEP_SHAPE, STEP_SOLID, STEP_SOLID_SHAPE, UNIFORM_BYTES, UNIFORM_STRIDE, UNPACK } from './wgsl';
+import { BIRTH, PACK, UNPACK, UNIFORM_BYTES, UNIFORM_STRIDE, stepCode } from './wgsl';
 import { colliderTexture, type ColliderData } from './collider';
+import { slowTexture, type SlowData } from './slow';
 import { birthWindow, shapeOmega, stepDt, type EmitterData, type PointsSimSpec, type ShapeData } from './spec';
 
 export interface SimAlloc {
@@ -37,13 +38,14 @@ export const BYTES_PER_SLOT = 64;
 
 const pipelines = new WeakMap<GPUDevice, Map<string, GPUComputePipeline>>();
 /** The step with a picture wall or a shape reads r32float / rgba32float with textureLoad: a real browser wants the explicit 'unfilterable-float' sample type. */
-function explicitLayout(device: GPUDevice, solid: boolean, shape: boolean): GPUPipelineLayout {
+function explicitLayout(device: GPUDevice, solid: boolean, shape: boolean, slow: boolean): GPUPipelineLayout {
   const C = GPUShaderStage.COMPUTE;
   const storage = (binding: number): GPUBindGroupLayoutEntry => ({ binding, visibility: C, buffer: { type: 'storage' } });
   const entries: GPUBindGroupLayoutEntry[] = [{ binding: 0, visibility: C, buffer: { type: 'uniform' } }, storage(1), storage(2), storage(3), storage(4)];
   if (solid) entries.push({ binding: 8, visibility: C, texture: { sampleType: 'unfilterable-float' } });
   if (shape) entries.push({ binding: 9, visibility: C, texture: { sampleType: 'unfilterable-float' } });
-  return device.createPipelineLayout({ bindGroupLayouts: [device.createBindGroupLayout({ label: `points-sim ${solid ? 'solid ' : ''}${shape ? 'shape' : ''}`, entries })] });
+  if (slow) entries.push({ binding: 10, visibility: C, texture: { sampleType: 'unfilterable-float' } });
+  return device.createPipelineLayout({ bindGroupLayouts: [device.createBindGroupLayout({ label: `points-sim ${solid ? 'solid ' : ''}${shape ? 'shape ' : ''}${slow ? 'slow' : ''}`, entries })] });
 }
 
 function pipeline(device: GPUDevice, name: string, code: string): GPUComputePipeline {
@@ -51,7 +53,7 @@ function pipeline(device: GPUDevice, name: string, code: string): GPUComputePipe
   if (!m) pipelines.set(device, (m = new Map()));
   let p = m.get(name);
   if (!p) {
-    p = device.createComputePipeline({ label: `points-sim-${name}`, layout: !name.startsWith('step-') ? 'auto' : explicitLayout(device, name.includes('solid'), name.includes('shape')), compute: { module: device.createShaderModule({ label: `points-sim-${name}`, code }), entryPoint: 'main' } });
+    p = device.createComputePipeline({ label: `points-sim-${name}`, layout: !name.startsWith('step-') ? 'auto' : explicitLayout(device, name.includes('solid'), name.includes('shape'), name.includes('slow')), compute: { module: device.createShaderModule({ label: `points-sim-${name}`, code }), entryPoint: 'main' } });
     m.set(name, p);
   }
   return p;
@@ -89,6 +91,7 @@ export class PointsSolver {
   private readonly alloc: SimAlloc;
   private fieldTex: GPUTexture | null = null;
   private shapeTex: GPUTexture | null = null;
+  private slowTex: GPUTexture | null = null;
   /** How hard the shape pulls during step `i` (0..1). Set by the run, which owns the animated value; null = no pull. */
   pullAt: ((step: number) => number) | null = null;
   private gone = false;
@@ -104,6 +107,7 @@ export class PointsSolver {
     alloc?: SimAlloc,
     readonly collider: ColliderData | null = null,
     readonly shape: ShapeData | null = null,
+    readonly slow: SlowData | null = null,
   ) {
     this.alloc = alloc ?? uncountedAlloc(device);
     const l = slotLayout(spec.maxPoints);
@@ -134,6 +138,7 @@ export class PointsSolver {
       this.shapeTex = this.alloc.createTexture({ label: 'points-sim shape', size: [shape.width, shape.rows], format: 'rgba32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
       device.queue.writeTexture({ texture: this.shapeTex }, shape.texels as unknown as BufferSource, { bytesPerRow: shape.width * 16 }, [shape.width, shape.rows]);
     }
+    if (slow && spec.slow) this.slowTex = slowTexture(device, slow, this.alloc);
     for (let i = 0; i < SLICES; i++) {
       const u = { binding: 0, resource: { buffer: this.uni, offset: i * UNIFORM_STRIDE, size: UNIFORM_BYTES } };
       const st = [u, { binding: 1, resource: { buffer: this.pos } }, { binding: 2, resource: { buffer: this.vel } }, { binding: 3, resource: { buffer: this.col } }, { binding: 4, resource: { buffer: this.meta } }];
@@ -143,7 +148,7 @@ export class PointsSolver {
           entries: [...st, { binding: 5, resource: { buffer: this.emP } }, { binding: 6, resource: { buffer: this.emN } }, { binding: 7, resource: { buffer: this.emC } }],
         }),
       );
-      this.stepGroups.push(device.createBindGroup({ layout: sp.getBindGroupLayout(0), entries: [...st, ...(this.fieldTex ? [{ binding: 8, resource: this.fieldTex.createView() }] : []), ...(this.shapeTex ? [{ binding: 9, resource: this.shapeTex.createView() }] : [])] }));
+      this.stepGroups.push(device.createBindGroup({ layout: sp.getBindGroupLayout(0), entries: [...st, ...(this.fieldTex ? [{ binding: 8, resource: this.fieldTex.createView() }] : []), ...(this.shapeTex ? [{ binding: 9, resource: this.shapeTex.createView() }] : []), ...(this.slowTex ? [{ binding: 10, resource: this.slowTex.createView() }] : [])] }));
     }
     this.reset();
   }
@@ -151,9 +156,9 @@ export class PointsSolver {
   private stepPipeline(): GPUComputePipeline {
     const solid = !!this.collider && this.spec.collide;
     const shape = !!this.shape && this.spec.shape;
-    if (solid && shape) return pipeline(this.device, 'step-solid-shape', STEP_SOLID_SHAPE);
-    if (shape) return pipeline(this.device, 'step-shape', STEP_SHAPE);
-    return solid ? pipeline(this.device, 'step-solid', STEP_SOLID) : pipeline(this.device, 'step', STEP);
+    const slow = !!this.slow && this.spec.slow;
+    const name = `step${solid ? '-solid' : ''}${shape ? '-shape' : ''}${slow ? '-slow' : ''}`;
+    return pipeline(this.device, name, stepCode(solid, shape, slow));
   }
 
   /** Empty state, step 0 (all-at-start mode: the points are born now). */
@@ -214,6 +219,9 @@ export class PointsSolver {
     u[w + 1] = this.shapeTex ? this.shape!.width : 1;
     u[w + 2] = 0;
     u[w + 3] = 0;
+    const sl = this.slowTex ? this.slow : null;
+    set(15, sl ? sl.gw : 1, sl ? sl.gh : 1, sl ? sl.halfW : 1, sl ? sl.halfH : 1);
+    set(16, sl ? sl.cell : 1, sl ? Math.max(0, Math.min(1, s.slowHold)) : 0, sl ? 3 * sl.cell : 0, 0);
     this.device.queue.writeBuffer(this.uni, slot * UNIFORM_STRIDE, this.uBytes, slot * UNIFORM_STRIDE, UNIFORM_BYTES);
   }
 
@@ -335,6 +343,11 @@ export class PointsSolver {
       else this.shapeTex.destroy();
     }
     this.shapeTex = null;
+    if (this.slowTex) {
+      if (this.alloc.destroyTexture) this.alloc.destroyTexture(this.slowTex);
+      else this.slowTex.destroy();
+    }
+    this.slowTex = null;
     for (const b of [this.pos, this.vel, this.col, this.meta, this.emP, this.emN, this.emC, this.uni]) this.alloc.destroy(b);
   }
 }

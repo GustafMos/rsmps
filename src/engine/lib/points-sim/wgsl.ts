@@ -9,8 +9,8 @@
  *   meta = life (seconds; 0 = slot empty), start size, start alpha, 0
  */
 
-export const UNIFORM_STRIDE = 256;
-export const UNIFORM_BYTES = 240;
+export const UNIFORM_STRIDE = 512;
+export const UNIFORM_BYTES = 272;
 
 const HEAD = /* wgsl */ `
 struct U {
@@ -29,6 +29,8 @@ struct U {
   t: vec4f,  // picture solid: grid width, height (cells), half width, half height (scene units)
   v: vec4f,  // pull into shape: strength 0..1, spring stiffness (per second), 0, 0
   w: vec4u,  // pull into shape: points in the shape, texture width, 0, 0
+  x: vec4f,  // slow down on picture: grid width, height (cells), half width, half height (scene units)
+  y: vec4f,  // slow down on picture: cell size (scene units), hold 0..1, how far below to look for a bright contour, 0
 };
 @group(0) @binding(0) var<uniform> P: U;
 @group(0) @binding(1) var<storage, read_write> pos: array<vec4f>;
@@ -107,6 +109,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(num_workgroups) nwg:
 const STEP_BODY = HEAD + /* wgsl */ `
 //@DECL
 //@SHAPEDECL
+//@SLOWDECL
 fn h3(i: vec3i) -> f32 {
   let u = vec3u(bitcast<vec3u>(i));
   return f32(pcg((u.x * 73856093u) ^ (u.y * 19349663u) ^ (u.z * 83492791u) ^ (P.r.x * 2654435761u)) >> 8u) / 16777216.0;
@@ -185,6 +188,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(num_workgroups) nwg:
   //@FLAT
   v += acc * dt;
   v *= exp(-P.b.w * dt);
+  //@SLOW
   //@SHAPEDAMP
   p += v * dt;
   //@SOLID
@@ -256,6 +260,39 @@ const SOLID_STEP = /* wgsl */ `
       return;
     }
   }`;
+
+const SLOW_DECL = /* wgsl */ `
+@group(0) @binding(10) var slowTex: texture_2d<f32>;
+fn slowCell(c: vec2i) -> f32 {
+  if (c.x < 0 || c.y < 0 || c.x >= i32(P.x.x) || c.y >= i32(P.x.y)) { return 0.0; }
+  return textureLoad(slowTex, c, 0).r;
+}
+// brightness 0..1 of the picture at a spot of the picture plane (0 outside its frame), bilinear
+fn slowAt(xy: vec2f) -> f32 {
+  let g = vec2f((xy.x + P.x.z) / P.y.x, (P.x.w - xy.y) / P.y.x) - 0.5;
+  let fl = floor(g);
+  let i = vec2i(fl);
+  let f = g - fl;
+  let a = mix(slowCell(i), slowCell(i + vec2i(1, 0)), f.x);
+  let b = mix(slowCell(i + vec2i(0, 1)), slowCell(i + vec2i(1, 1)), f.x);
+  return mix(a, b, f.y);
+}`;
+// extra drag where the picture is bright, and where it gets brighter just below (along gravity): a bright contour holds points the most
+const SLOW_STEP = /* wgsl */ `
+  {
+    let here = slowAt(p.xy);
+    let below = slowAt(p.xy + vec2f(0.0, -sign(P.b.z) * P.y.z));
+    let edge = clamp((below - here) * 2.0, 0.0, 1.0);
+    let hold = max(here, edge) * P.y.y;
+    v *= exp(-hold * 14.0 * dt);
+    if (P.s.w > 0.5 && (p.y < -P.x.w || abs(p.x) > P.x.z)) {
+      pos[s] = vec4f(p, 0.0);
+      col[s] = vec4f(col[s].rgb, 0.0);
+      mt[s] = vec4f(0.0, m.yzw);
+      vel[s] = vec4f(v, age);
+      return;
+    }
+  }`;
 const SHAPE_DECL = /* wgsl */ `
 @group(0) @binding(9) var shapeTex: texture_2d<f32>;`;
 // a spring toward this slot's own point of the shape (slot mod the shape's point count), critically damped; gravity fades out as the pull grows
@@ -269,14 +306,18 @@ const SHAPE_FORCE = /* wgsl */ `
   }`;
 const SHAPE_DAMP = /* wgsl */ `
   if (pull > 0.0) { v *= exp(-2.0 * P.v.y * pull * dt); }`;
-const plain = (b: string) => b.replace('//@SHAPEDECL', '').replace('//@SHAPEDAMP', '').replace('//@SHAPE', '');
-const withShape = (b: string) => b.replace('//@SHAPEDECL', SHAPE_DECL).replace('//@SHAPEDAMP', SHAPE_DAMP).replace('//@SHAPE', SHAPE_FORCE);
-export const STEP = plain(STEP_BODY.replace('//@DECL', '').replace('//@FLAT', '').replace('//@SOLID', ''));
+/** The integrate step for this combination of a picture wall, a shape to be pulled into and a picture to slow down on. */
+export function stepCode(solid: boolean, shape: boolean, slow: boolean): string {
+  let b = STEP_BODY.replace('//@DECL', solid ? SOLID_DECL : '').replace('//@FLAT', solid ? SOLID_FLAT : '').replace('//@SOLID', solid ? SOLID_STEP : '');
+  b = b.replace('//@SLOWDECL', slow ? SLOW_DECL : '').replace('//@SLOW', slow ? SLOW_STEP : '');
+  return shape ? b.replace('//@SHAPEDECL', SHAPE_DECL).replace('//@SHAPEDAMP', SHAPE_DAMP).replace('//@SHAPE', SHAPE_FORCE) : b.replace('//@SHAPEDECL', '').replace('//@SHAPEDAMP', '').replace('//@SHAPE', '');
+}
+export const STEP = stepCode(false, false, false);
 /** The step with a shape to be pulled into (the shape texture at binding 9). */
-export const STEP_SHAPE = withShape(STEP_BODY.replace('//@DECL', '').replace('//@FLAT', '').replace('//@SOLID', ''));
-export const STEP_SOLID_SHAPE = withShape(STEP_BODY.replace('//@DECL', SOLID_DECL).replace('//@FLAT', SOLID_FLAT).replace('//@SOLID', SOLID_STEP));
+export const STEP_SHAPE = stepCode(false, true, false);
+export const STEP_SOLID_SHAPE = stepCode(true, true, false);
 /** The step with the picture as a solid wall (bindings as STEP plus the field texture at 8). */
-export const STEP_SOLID = plain(STEP_BODY.replace('//@DECL', SOLID_DECL).replace('//@FLAT', SOLID_FLAT).replace('//@SOLID', SOLID_STEP));
+export const STEP_SOLID = stepCode(true, false, false);
 
 /** Packs pos + col into 3 u32 per slot (half floats for position and size, 8 bit colour) for the cache. */
 export const PACK = /* wgsl */ `
