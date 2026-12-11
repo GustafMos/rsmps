@@ -2,6 +2,23 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.90.0-beta.7] - 2026-12-11
+
+Metal and Foam, materials that melt or crumble, and liquid drawn as a smooth surface.
+
+### Added
+- New materials in Set Material: Metal (stiff and heavy; it dents and bends and stays bent instead of springing back, with Stiffness and Give) and Foam (light, airy and sticky like shaving foam; it clumps, holds a heap for a while and floats on liquid, with Stiffness and Stickiness).
+- Set Material has a new section Changes into: pick what each point turns into (Liquid, Sand, Snow, Jelly, Metal or Foam) and when: After a while, When moving fast, When stretched or When hit hard. Spread (under Advanced) gives every point its own limit, so a melt or a crumble happens bit by bit instead of all at once. The points take the color of the new material, and the summary line says it in words, for example "Snow: loose snow, melts into liquid after 1.5 s".
+- Turn into on a 3D Object has two new buttons: Crumbles (a firm jelly that keeps its shape until it lands, then breaks up into sand) and Melts (snow that goes runny after a moment). Six buttons now, in two columns.
+- New node Liquid Surface (Points group): draws liquid points as one smooth, glossy liquid surface (Water, Honey, Slime, Lava, Milk or your own Color, with Smoothness) instead of separate dots. It reads the points straight from the graphics card, so a Simulate Materials liquid looks like water and not like a cloud of dots.
+- Simulate Materials has two extra outputs, Liquid only and Everything else (switch on Split liquid from the rest under Advanced settings). Wire Liquid only into Liquid Surface and Everything else into Draw Points to see sand and snow as dots and the water as a surface. A point that changes material while it plays (Melts, Crumbles) moves from one output to the other by itself. The description, guide and summary of Simulate Materials now name all six materials: liquid, sand, snow, jelly, metal and foam.
+- Turn into Liquid on a 3D Object now ends in Liquid Surface instead of Draw Points; pressing a solid material afterwards swaps it back to Draw Points. The Sand and water template shows the sand as dots and the water as a surface, layered through one Camera.
+
+### Fixed
+- Sand and water no longer freezes phones. The simulation sends its work to the graphics card in small pieces and lets the page breathe in between, and Fill cache waits until the first picture is on screen.
+- After the graphics card resets (which phones do under heavy load), a frame that was still being drawn is drawn again on the new card. Before, it showed "[Invalid TextureView] is associated with [Device]".
+- Sand and water, Turn into and the Simulate Materials demo are much lighter (Draft detail, about 10,000 points), so they open smoothly on phones.
+
 ## [0.90.0-beta.6] - 2026-12-11
 
 Flow through a picture, points that slow down on bright parts, and no more white rim around glowing clouds.
