@@ -762,7 +762,7 @@ export const TEMPLATES: Template[] = [
     id: 'sand-and-water',
     title: 'Sand and water',
     group: '3D',
-    description: 'A cube of sand and a ball of water fall onto each other on the graphics card: the sand is dots, the water a smooth liquid surface, both seen through one Camera. Change the material on Set Material, or Gravity and Detail on Simulate Materials.',
+    description: 'A cube of sand and a ball of water fall onto each other. Change what each is made of on Set Material.',
     graph: build(
       'Sand and water',
       [
