@@ -11,7 +11,7 @@ import type { NodeGpu, ProcessCtx, ProcessView } from '../../types';
 import { POINTS_CACHE_MAX_BYTES, cacheLayout, type PointsCacheMeta } from '../points-sim/cache';
 import { dispatchSize, slotLayout, type PackedPlayer, type PointsGpuTextures } from '../points-sim/solver';
 import { SPLIT } from './wgsl';
-import { MPM_BYTES_PER_PARTICLE, MpmSolver, type MpmParticles, type MpmThings } from './solver';
+import { MpmSolver, type MpmParticles, type MpmThings } from './solver';
 import { DeviceReplacedError } from '../../gpu/gpu';
 import type { SimAlloc } from '../points-sim/solver';
 import type { MpmSpec } from './spec';
@@ -113,7 +113,7 @@ export async function runMpmCache(job: ProcessCtx, setup: MpmSetup, sig: string,
   const resumeMeta: ResumeMeta = { sig, frames, count: setup.particles.count, cap, perChunk: l.perChunk };
 
   /** Take the saved frames of an earlier run into `sink` and return where its simulation stood; null (and the saved data dropped) when there is nothing to go on from. */
-  const loadSaved = async (sink: FrameSink, perFrame: number): Promise<Resumed | null> => {
+  const loadSaved = async (sink: FrameSink, perFrame: number, stateBytes: number): Promise<Resumed | null> => {
     if (!partial) return null;
     try {
       const names = partial.names();
@@ -123,7 +123,7 @@ export async function runMpmCache(job: ProcessCtx, setup: MpmSetup, sig: string,
         .map((b) => {
           if (!b || b.byteLength < SNAP_HEADER) return null;
           const h = new Uint32Array(b.buffer.slice(b.byteOffset, b.byteOffset + SNAP_HEADER));
-          const ok = h[0] === RESUME_MAGIC && h[3] === resumeMeta.count && b.byteLength === SNAP_HEADER + Math.max(1, h[3]) * MPM_BYTES_PER_PARTICLE && h[1] < frames;
+          const ok = h[0] === RESUME_MAGIC && h[3] === resumeMeta.count && b.byteLength === SNAP_HEADER + stateBytes && h[1] < frames;
           return ok ? { frame: h[1], step: h[2], state: b.subarray(SNAP_HEADER) } : null;
         })
         .filter((x): x is Resumed => !!x)
@@ -156,7 +156,7 @@ export async function runMpmCache(job: ProcessCtx, setup: MpmSetup, sig: string,
   const attempt = async (solver: MpmSolver, gone: () => boolean): Promise<void> => {
     if (solver.cap !== cap) throw new Error(`mpm: cache layout ${cap} does not match the solver ${solver.cap}`);
     const sink = new FrameSink(job, cap, mw, l.perChunk, frames);
-    const resumed = saving ? await loadSaved(sink, solver.substepsPerFrame) : null;
+    const resumed = saving ? await loadSaved(sink, solver.substepsPerFrame, solver.stateBytes()) : null;
     let f = 0;
     if (resumed) {
       solver.writeState(resumed.state, resumed.step);

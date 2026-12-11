@@ -624,13 +624,13 @@ export class MpmSolver {
    */
   async readState(): Promise<Uint8Array> {
     const n = Math.max(1, this.count);
-    const parts: [GPUBuffer, number][] = [[this.pv, n * 32], [this.md, n * 32], [this.cf, n * 96], [this.mt, n * 16], [this.col, n * 16]];
+    const parts = this.stateParts(n);
     const stages = parts.map(([, size]) => this.alloc.create({ label: 'mpm state read', size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }));
     try {
       const enc = this.device.createCommandEncoder({ label: 'mpm state read' });
       parts.forEach(([b, size], i) => enc.copyBufferToBuffer(b, 0, stages[i], 0, size));
       this.device.queue.submit([enc.finish()]);
-      const out = new Uint8Array(n * MPM_BYTES_PER_PARTICLE);
+      const out = new Uint8Array(this.stateBytes(n));
       let at = 0;
       for (let i = 0; i < stages.length; i++) {
         await stages[i].mapAsync(GPUMapMode.READ);
@@ -644,12 +644,24 @@ export class MpmSolver {
     }
   }
 
+  /** The buffers a stored state holds, in order (the resting blocks' records last, when resting is on). */
+  private stateParts(n: number): [GPUBuffer, number][] {
+    const parts: [GPUBuffer, number][] = [[this.pv, n * 32], [this.md, n * 32], [this.cf, n * 96], [this.mt, n * 16], [this.col, n * 16]];
+    if (this.bs) parts.push([this.bs, this.bs.size]);
+    return parts;
+  }
+
+  /** Bytes of a stored state (`readState`). */
+  stateBytes(n = Math.max(1, this.count)): number {
+    return n * MPM_BYTES_PER_PARTICLE + (this.bs ? this.bs.size : 0);
+  }
+
   /** Put a state from `readState` back (same particles) and say which step it is. */
   writeState(data: Uint8Array, step: number): void {
     const n = Math.max(1, this.count);
-    if (data.byteLength !== n * MPM_BYTES_PER_PARTICLE) throw new Error(`mpm: stored state has ${data.byteLength} bytes, expected ${n * MPM_BYTES_PER_PARTICLE}`);
+    if (data.byteLength !== this.stateBytes(n)) throw new Error(`mpm: stored state has ${data.byteLength} bytes, expected ${this.stateBytes(n)}`);
     let at = 0;
-    for (const [b, size] of [[this.pv, n * 32], [this.md, n * 32], [this.cf, n * 96], [this.mt, n * 16], [this.col, n * 16]] as [GPUBuffer, number][]) {
+    for (const [b, size] of this.stateParts(n)) {
       this.device.queue.writeBuffer(b, 0, data as unknown as BufferSource, at, size); // (offset and size count bytes of this Uint8Array view)
       at += size;
     }
