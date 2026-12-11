@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CACHE_LIMIT_SETTING, fillCacheText, hasSpareBeforeNextFrame, nextMissing, planFill, spareWhilePlaying, STARVED_WAIT_MS, updateEstimate } from './fill-cache';
+import { CACHE_LIMIT_SETTING, fillCacheText, fillRestMs, hasSpareBeforeNextFrame, nextMissing, planFill, spareWhilePlaying, STARVED_WAIT_MS, updateEstimate } from './fill-cache';
 
 const setOf = (...f: number[]) => {
   const s = new Set(f);
@@ -89,5 +89,18 @@ describe('Fill cache says why it is slow', () => {
     expect(fillCacheText({ ...base, why: '' })).toBe('Caching 3 of 12 frames');
     expect(fillCacheText({ ...base, why: FILL_WAITING_PLAYING })).toContain('Pause');
     expect(fillCacheText({ ...base, why: FILL_WAITING_PLAYING }, true)).toBe('3/12 (slow)');
+  });
+});
+
+describe('fillRestMs', () => {
+  it('lets quick frames fill at full speed', () => {
+    expect(fillRestMs(5, false)).toBe(0);
+    expect(fillRestMs(29, true)).toBe(0);
+    expect(fillRestMs(NaN, false)).toBe(0);
+  });
+  it('rests part of a heavy frame so the card has idle gaps, less while playing, and never for ages', () => {
+    expect(fillRestMs(500, false)).toBe(200);
+    expect(fillRestMs(500, true)).toBe(150);
+    expect(fillRestMs(60_000, false)).toBe(1500);
   });
 });

@@ -5,6 +5,7 @@
  */
 import type { SimAlloc } from '../points-sim/solver';
 import { MPM_BYTES_PER_PARTICLE, MpmSolver, type MpmParticles, type MpmSnapshot, type MpmThings } from './solver';
+import type { Pacer } from './pace';
 import type { MpmSpec } from './spec';
 import type { ThingFrames } from './things';
 
@@ -21,6 +22,8 @@ export class MpmRun {
   private stride = CHECKPOINT_EVERY;
   private chain: Promise<unknown> = Promise.resolve();
   lastUse = 0;
+  /** Set for a live (preview) run: spreads the steps so the card keeps idle gaps. Null for exports (finish as fast as possible). */
+  pacer: Pacer | null = null;
   /** The structural signature of what was wired to Things in the way when the places were recorded. */
   thingsSig = '';
 
@@ -94,9 +97,12 @@ export class MpmRun {
   private async goto(want: number): Promise<void> {
     const s = this.solver;
     if (this.cur === want) return;
+    // Where to start: the state as it is (when it is at or before the frame wanted), or a checkpoint that is nearer. A checkpoint also
+    // helps when jumping AHEAD (the playhead and Fill cache take turns at different frames): restoring one is a copy, stepping to it is
+    // dozens of frames. No checkpoint and the state is past the frame wanted: frame 0 is a reset (cheap), never a rebuild.
+    let at = -1;
+    for (const k of this.checkpoints.keys()) if (k <= want && k > at) at = k;
     if (this.cur < 0 || want < this.cur) {
-      let at = -1;
-      for (const k of this.checkpoints.keys()) if (k <= want && k > at) at = k;
       if (at >= 0) {
         s.restore(this.checkpoints.get(at)!);
         this.cur = at;
@@ -104,12 +110,22 @@ export class MpmRun {
         s.reset();
         this.cur = 0;
       }
+    } else if (at > this.cur) {
+      s.restore(this.checkpoints.get(at)!);
+      this.cur = at;
     }
     const sub = s.substepsPerFrame;
     while (this.cur < want) {
       const nextStop = (Math.floor(this.cur / this.stride) + 1) * this.stride;
       const to = Math.min(want, nextStop, this.cur + FRAMES_PER_SUBMIT);
+      const p = this.pacer;
+      if (p) {
+        const w = p.wait();
+        if (w > 0) await p.sleep(w);
+      }
+      const t0 = p ? p.now() : 0;
       await s.advance((to - this.cur) * sub);
+      p?.spent(p.now() - t0);
       this.cur = to;
       if (this.cur % this.stride === 0) this.keep(this.cur);
     }

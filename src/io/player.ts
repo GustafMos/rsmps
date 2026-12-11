@@ -40,7 +40,7 @@ import { pictureTapIds, type PathRouter } from './picture-tap';
 import { conformImage, enlargeNearest } from './frame-gpu';
 import { effectiveConform, isCustomFrame, readFrameParams, resolveFrame, scaleSize, type ConformAnchor, type Size } from './frame';
 import { errorMessage, renderHash, totalFramesOf } from './util';
-import { FILL_STARVED_MS, FILL_WAITING_JOB, FILL_WAITING_PLAYING, STARVED_WAIT_MS, planFill, spareWhilePlaying, updateEstimate, type FillCacheInfo } from './fill-cache';
+import { FILL_STARVED_MS, fillRestMs, FILL_WAITING_JOB, FILL_WAITING_PLAYING, STARVED_WAIT_MS, planFill, spareWhilePlaying, updateEstimate, type FillCacheInfo } from './fill-cache';
 
 const FILL_KEY = 'rsmps.fillCache';
 /** A pointer held down this long without being released is taken as lost (released outside the window). */
@@ -1921,8 +1921,9 @@ export class PlayerImpl implements Player {
           } else if (plan.kind === 'next') {
             this.fillBusy = true;
             if (plan.cached === 0) this.markChanged(); // "Drawing the first frame"
+            const drawn = performance.now();
             await this.fillOne(plan.frame, proxy);
-            next = 0;
+            next = fillRestMs(performance.now() - drawn, this.playing); // idle gaps for the card between background frames
           } else next = 400;
         } else if (this.playing && this.fillStarvedSince === null) this.fillStarvedSince = now;
       }

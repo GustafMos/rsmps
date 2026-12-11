@@ -7,6 +7,7 @@ import { simFrame } from '../../lib/points-sim/spec';
 import { demoParticles, demoSpec } from '../../lib/mpm/demo';
 import { boxFor, particlesFromPoints, type MpmInput } from '../../lib/mpm/input';
 import { MpmRun } from '../../lib/mpm/run';
+import { livePacer } from '../../lib/mpm/pace';
 import { mpmCacheEstimate, runMpmCache, showCachedSplit, type MpmSetup } from '../../lib/mpm/cache';
 import type { MpmThings } from '../../lib/mpm/solver';
 import { MAX_THINGS, ThingFrames, partsOfModels, thingsKey, type ThingPart } from '../../lib/mpm/things';
@@ -249,6 +250,8 @@ export default defineNode({
       const { setup } = setupFor(p, fps, pulled);
       return new MpmRun(ctx.gpu.device, setup.spec, setup.particles, alloc, parts.length ? thingsConfig(p, parts) : null);
     });
+    // Live: leave the card idle gaps (a phone must not run flat out for the whole of playback). An export (final) goes as fast as it can.
+    run.pacer = ctx.quality === 'final' ? null : livePacer(ctx.gpu.device);
     if (parts.length) {
       if (run.thingsSig !== thingsSig) {
         // something upstream of the things was edited (an animation, a position): what was recorded may be out of date
