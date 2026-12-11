@@ -1,4 +1,5 @@
 import type { Engine, EvalRequest, EvalResult } from '../engine/engine';
+import type { PointsValue } from '../engine/types';
 
 /**
  * Serialises every `engine.evaluate` made by src/io (player, exporter, one-off evaluations).
@@ -24,6 +25,10 @@ export class EvalGate {
     const run = this.tail.then(async () => {
       const res = await this.engine.evaluate(req);
       const v = res.value;
+      // the viewer wants a picture: points alone are drawn like Draw Points (the picture is retained by the engine, `drop` releases it)
+      if (req.asPicture && v && typeof v === 'object' && 'kind' in v && v.kind === 'points') {
+        return { ...res, value: await this.engine.pointsPicture(v as PointsValue, req) };
+      }
       if (v && typeof v === 'object' && 'texture' in v) this.engine.gpu.retain(v.texture);
       return res;
     });

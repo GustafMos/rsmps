@@ -5,7 +5,7 @@
  *
  * Positions are scene units, y up. A picture becomes points standing upright, 4 units wide, centred on the origin, z = 0.
  */
-import type { ImageValue, ModelPart, ModelValue, PathValue, PointAttr, PointsValue, TerrainValue } from '../types';
+import type { ImageValue, MaskValue, ModelPart, ModelValue, PathValue, PointAttr, PointsValue, TerrainValue } from '../types';
 import { computeBounds, computeNormals, DEFAULT_MATERIAL, type ModelGroup, type ParsedModel } from './gen-model';
 import { PATH_SAMPLES, resampleEven } from './path';
 import { mulberry32 } from './prng';
@@ -386,7 +386,7 @@ export interface TerrainPlace {
 /** Where a landscape sits when nothing placed it: the Terrain 3D node's own defaults. */
 export const DEFAULT_TERRAIN_PLACE: TerrainPlace = { width: 6, height: 1.5, moveX: 0, moveY: 0, moveZ: 0 };
 /** The land's lowest ground in scene units (the same as lib/terrain-render.ts TERRAIN_BASE_Y). */
-const TERRAIN_BASE_Y = -1.5;
+export const TERRAIN_BASE_Y = -1.5;
 
 /** A grid of points over a height map (pure, no GPU). Row 0 of the heights is the far edge (+z). Keeps the faces between neighbours. */
 export function pointsFromHeights(grid: HeightGrid, place: TerrainPlace = DEFAULT_TERRAIN_PLACE, maxSide = TERRAIN_GRID): PointsValue {
@@ -435,7 +435,7 @@ export function pointsFromHeights(grid: HeightGrid, place: TerrainPlace = DEFAUL
   }
   const N = computeNormals(P, tris);
   const spacing = place.width / cols;
-  return makePoints(P, { Cd: { size: 4, data: Cd }, N: { size: 3, data: N }, size: { size: 1, data: new Float32Array(n).fill(spacing) } }, { tris, from: { kind: 'terrain', cols, rows } });
+  return makePoints(P, { Cd: { size: 4, data: Cd }, N: { size: 3, data: N }, size: { size: 1, data: new Float32Array(n).fill(spacing) } }, { tris, from: { kind: 'terrain', cols, rows, size, place: { ...place } } });
 }
 
 /** Where a terrain value sits, in the Terrain 3D node's numbers. */
@@ -619,6 +619,31 @@ export async function pointsFromPicture(gpu: { read(image: { texture: GPUTexture
   const st = step >= 1 ? Math.round(step) : pictureStep(image.width, image.height);
   const data = await gpu.read(image, true);
   return pointsFromPixels(data, image.width, image.height, st, places);
+}
+
+/**
+ * A mask as points: like a picture (one per `step` pixels, upright, 4 wide), each with a grey `Cd` and a `mask` value 0..1. Black pixels
+ * make no point. `data` is the mask's RGBA8 as it is stored (value in red). Pure.
+ */
+export function pointsFromMaskPixels(data: Uint8ClampedArray, width: number, height: number, step: number): PointsValue {
+  const grey = new Uint8ClampedArray(data.length);
+  for (let i = 0; i < data.length; i += 4) {
+    const v = data[i];
+    grey[i] = grey[i + 1] = grey[i + 2] = v;
+    grey[i + 3] = v > 0 ? 255 : 0;
+  }
+  const pts = pointsFromPixels(grey, width, height, step, 'all');
+  const mask = new Float32Array(pts.count);
+  const Cd = pts.attrs.Cd.data;
+  for (let i = 0; i < pts.count; i++) mask[i] = Cd[i * 4];
+  return { ...pts, attrs: { ...pts.attrs, mask: { size: 1, data: mask } }, from: { kind: 'mask', width, height, step: Math.max(1, Math.round(step)) } };
+}
+
+/** A mask as points (reads it back from the GPU, one small read like a picture). */
+export async function pointsFromMask(gpu: { read(image: { texture: GPUTexture; width: number; height: number }, straight?: boolean): Promise<Uint8ClampedArray> }, mask: MaskValue, step = 0): Promise<PointsValue> {
+  const st = step >= 1 ? Math.round(step) : pictureStep(mask.width, mask.height);
+  const data = await gpu.read(mask, false);
+  return pointsFromMaskPixels(data, mask.width, mask.height, st);
 }
 
 /* ------------------------------------------------------------------------------------------ */

@@ -4,7 +4,8 @@
  * from its type, resolved params and the signatures of its inputs. A node is
  * re-rendered per frame only if it (or something upstream) actually read the clock.
  */
-import { conversionFor, conversionWay } from './conversions';
+import { drawDots } from './lib/points-rebuild';
+import { conversionFor, conversionWay, type ConvertEnv } from './conversions';
 import { conversionStats, isPendingColor, runConversion } from './convert-run';
 import { Registry, canConnect, paramBundles, paramMotion, paramSocketType } from './define';
 import { DeviceReplacedError, Gpu } from './gpu/gpu';
@@ -57,6 +58,11 @@ export interface EvalRequest {
    * unit-pixel lengths keep the same look.
    */
   canvas?: { width: number; height: number };
+  /**
+   * The viewer asks for a PICTURE of whatever it shows: a result that is only points (Jitter Points, Delete by Rule...) comes back drawn
+   * the way Draw Points does with its default settings. A preview only; nothing is wired. Use `EvalGate.evaluateHeld`, which makes it.
+   */
+  asPicture?: boolean;
 }
 
 export interface EvalResult {
@@ -495,6 +501,26 @@ export class Engine {
 
   /** The device generation the cache was filled under (see `Gpu.generation`). */
   private cacheGen = 0;
+
+  /**
+   * Points drawn as a picture for the viewer (Draw Points defaults, seen from the front) at the size `req` asks for. The picture is
+   * RETAINED here (inside its own scope): the caller releases it when done (EvalGate.drop does).
+   */
+  async pointsPicture(points: PointsValue, req: EvalRequest): Promise<ImageValue> {
+    const frame0 = req.canvas ?? req.graph.project;
+    const proxy = clampProxy(req.proxy ?? 1);
+    const { width, height } = proxySize(frame0, proxy);
+    const unit = this.unitFor(req.graph, width, height, proxy);
+    const gpu = this.gpu.facade();
+    this.gpu.begin('points-preview');
+    try {
+      const img = await drawDots(gpu, points, { width, height, unit });
+      this.gpu.retain(img.texture);
+      return img;
+    } finally {
+      this.gpu.end();
+    }
+  }
 
   /** The GPU's device generation (0 for stand-in GPUs in tests that have none). */
   private gpuGen(): number {
@@ -1038,7 +1064,7 @@ export class Engine {
    * (upstream result key + port, way id) so a still picture is not converted every frame. Results that hold a texture or wait for the
    * GPU scope (a flat picture) are not kept: they are made fresh.
    */
-  private async convertWired(fromType: SocketType, toType: SocketType, convert: string | undefined, value: unknown, key: string): Promise<unknown> {
+  private async convertWired(fromType: SocketType, toType: SocketType, convert: string | undefined, value: unknown, key: string, canvas?: ConvertEnv['canvas']): Promise<unknown> {
     const way = conversionWay(fromType, toType, convert);
     if (!way) return value;
     const ck = `${key}|${way.id}`;
@@ -1048,7 +1074,7 @@ export class Engine {
       this.convertCache.set(ck, hit);
       return hit;
     }
-    const out = await runConversion(way.id, value, { gpu: this.gpu, key });
+    const out = await runConversion(way.id, value, { gpu: this.gpu, key, canvas });
     if (out && typeof out === 'object' && !('texture' in out) && !isPendingColor(out)) {
       this.convertCache.set(ck, out);
       if (this.convertCache.size > Engine.COLOR_AVERAGES_MAX) this.convertCache.delete(this.convertCache.keys().next().value as string);
@@ -1355,7 +1381,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           let v = value;
           // Different kinds: the wiring rulebook (conversions.ts) says what happens. A color into a picture input comes out as a pending
           // flat picture (made once the GPU scope is open).
-          if (v && fromType !== idef.type) v = (await this.convertWired(fromType, idef.type, edge.convert, v, `${up?.key}:${edge.from.port}`)) as never;
+          if (v && fromType !== idef.type) v = (await this.convertWired(fromType, idef.type, edge.convert, v, `${up?.key}:${edge.from.port}`, scope.canvas)) as never;
           if (idef.multi) {
             if (v !== null) (inputs[port] as Value[]).push(v);
           } else inputs[port] = v;
@@ -1370,7 +1396,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
             colorMaps[port] = fromType === 'mask' ? ({ ...(value as MaskValue), kind: 'image' } as ImageValue) : (value as ImageValue);
             sigs.push(`${port}=map:${up?.key}:${edge.from.port}`);
           } else {
-            const cv = await this.convertWired(fromType, ptype, edge.convert, value, `${up?.key}:${edge.from.port}`);
+            const cv = await this.convertWired(fromType, ptype, edge.convert, value, `${up?.key}:${edge.from.port}`, scope.canvas);
             if (!isPendingColor(cv)) wiredParams[port] = cv as never;
           }
         }
@@ -1636,7 +1662,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           const v = up?.outputs[edge.from.port] ?? null;
           const wantType = (def.inputs[input as string] as { type?: SocketType } | undefined)?.type;
           if (v && pulledType && wantType && pulledType !== wantType && conversionFor(pulledType, wantType)) {
-            const cv = await this.convertWired(pulledType, wantType, edge.convert, v, `${up?.key}:${edge.from.port}`);
+            const cv = await this.convertWired(pulledType, wantType, edge.convert, v, `${up?.key}:${edge.from.port}`, subScope.canvas);
             // A flat picture is made inside this render's GPU scope: recycled with it.
             if (isPendingColor(cv)) return this.flatPicture(cv.pendingColor, scope) as never;
             if (isTextured(cv as Value)) {

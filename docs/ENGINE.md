@@ -352,6 +352,23 @@ A wire may carry `Edge.convert` (a way id, `/^[a-z0-9-]{1,40}$/`) to pick anothe
   fed by the default picture/mask-to-color way takes the picture itself (`ctx.colorMaps`) instead of a converted value.
 - To add a new pair or way: add the row in `conversions.ts` (Points rows in `lib/points-rules.ts`) and a runner under the same way id (`convert-run.ts`, Points runners in `lib/points-convert.ts`). No engine change.
   Never rename a shipped way id: it is saved in projects. `conversions.test.ts` checks the table.
+- **Points rows** (`lib/points-rules.ts`, runners in `lib/points-convert.ts`; rebuild code in `lib/points-rebuild.ts`). Points remember what they came from in `PointsValue.from`
+  (`picture`, `mask`, `terrain`, `model`, `path`), so a wire back turns them into the same kind of thing with the MOVED points:
+
+  | wire | way id | chip | what it does |
+  | --- | --- | --- | --- |
+  | picture → points | `image-to-points` | picture → points | one point per `step` pixels, upright, the picture's colours |
+  | mask → points | `mask-to-points` | mask → points | the same, grey `Cd` plus a `mask` value; black makes no point |
+  | landscape → points | `terrain-to-points` | landscape → points | a grid up to 200 x 200 with the faces kept; `from` also keeps the land's size and place |
+  | model → points / path → points | `model-to-points` / `path-to-points` | model → points / path → points | corners with faces / samples in order |
+  | points → picture | `points-to-picture` | points → picture | `from.kind === 'picture'`: each point paints its `step` x `step` cell at its moved spot (exact at step 1). Others: round dots seen from the front (Draw Points defaults). Inserts Draw Points |
+  | points → mask | `points-to-mask` | points → mask | `from.kind === 'mask'` rebuilds it. Others: dots, brightness becomes the mask |
+  | points → landscape | `points-to-landscape` | points → landscape | `from.kind === 'terrain'`: heights come back from the moved points (exact at the same detail). Others: highest point per grid cell, holes filled smoothly |
+  | points → model / points → path | `points-to-model` / `points-to-path` | points → model / join in order | see From Points |
+
+  Wire kinds with no points form are listed with a reason in `NO_POINTS_FORM` (and `POINTS_FORM_PENDING` for those being added); `lib/points-rules.test.ts` fails when a new wire kind is in neither the table nor a list.
+  `ConvertEnv.canvas` is the picture size of the receiving node (used by points → picture / mask). The viewer asks for a picture with `EvalRequest.asPicture`: through `EvalGate.evaluateHeld`, a result that is only points
+  is drawn like Draw Points with its defaults (`Engine.pointsPicture`). A preview only, nothing is wired.
 
 ## Pending rules (to be numbered)
 

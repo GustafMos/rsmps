@@ -695,8 +695,9 @@ export interface PointsValue {
   from?:
     | { kind: 'model'; model: ModelValue; ranges: [number, number][] }
     | { kind: 'picture'; width: number; height: number; step: number }
+    | { kind: 'mask'; width: number; height: number; step: number }
     | { kind: 'path'; closed: boolean }
-    | { kind: 'terrain'; cols: number; rows: number };
+    | { kind: 'terrain'; cols: number; rows: number; /** texels per side of the source land */ size?: number; /** where the land sat, so it turns back to the same place */ place?: { width: number; height: number; moveX: number; moveY: number; moveZ: number } };
   /** Identity for caches (GPU buffers of Draw Points, conversions), when the producer has one. */
   key?: string;
   /**
