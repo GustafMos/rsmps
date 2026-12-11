@@ -3,7 +3,7 @@ import { PIXEL_SIZE_PARAM, withArtGrid } from '../../lib/art-grid';
 import type { ImageValue } from '../../types';
 import { FIELD_CAP, PROFILE_ID, SHAPE_ID, silhouetteField, surfaceWgsl } from '../../lib/gen-surface2d';
 
-const SOURCE = { luma: SHAPE_ID.luma, alpha: SHAPE_ID.bevel, height: SHAPE_ID.height } as const;
+const SOURCE = { luma: SHAPE_ID.luma, alpha: SHAPE_ID.bevel, height: SHAPE_ID.height, depth: SHAPE_ID.luma } as const;
 
 export default defineNode({
   id: 'normal-map',
@@ -14,7 +14,7 @@ export default defineNode({
   guide: {
     does: 'Turns a picture, its silhouette or a height picture into a normal map (the blue-purple picture that tells a light which way each pixel faces).',
     steps: [
-      'Wire a picture into Image.',
+      'Wire a picture into Image. To shade a depth map (from Depth from Picture or AI Depth), wire it into Image and set Height from to Depth map.',
       'You can also wire a picture into Height (optional).',
       'Change Height from, Strength and Bevel width in the panel until it looks right. Strength: Height of white above black (Shape bevel: height of the bevel), in pixels. Bigger = steeper normals.',
       'Use the Normal map output: wire it into the next effect, or into Output to see the result.',
@@ -32,16 +32,18 @@ export default defineNode({
       type: 'enum',
       default: 'luma',
       label: 'Height from',
-      hint: 'Brightness raises what is bright. Shape bevel rounds the silhouette (the picture\'s transparency). Height input uses the picture wired to Height (white = high); without one it falls back to brightness.',
+      hint: 'Brightness raises what is bright. Shape bevel rounds the silhouette (the picture\'s transparency). Height input uses the picture wired to Height (white = high); without one it falls back to brightness. Depth map is for a depth picture (white = near): it reads the Height picture if wired, else the Image, and Strength scales with the picture size so it works at any resolution.',
       options: [
         { value: 'luma', label: 'Brightness' },
         { value: 'alpha', label: 'Shape bevel' },
         { value: 'height', label: 'Height input' },
+        { value: 'depth', label: 'Depth map' },
       ],
     },
-    strength: { type: 'number', default: 6, min: 0, max: 200, softMax: 60, step: 0.1, unit: 'px', label: 'Strength', hint: 'Height of white above black (Shape bevel: height of the bevel), in pixels. Bigger = steeper normals.' },
+    strength: { type: 'number', default: 6, min: 0, max: 200, softMax: 60, step: 0.1, unit: 'px', label: 'Strength', hint: 'Height of white above black (Shape bevel: height of the bevel), in pixels. For a Depth map it scales with the picture size, so the same value looks the same at any resolution. Bigger = steeper normals.' },
     bevelWidth: { type: 'number', default: 8, min: 0.5, max: 200, softMax: 60, step: 0.5, unit: 'px', label: 'Bevel width', visibleIf: (p) => p.source === 'alpha' },
-    blur: { type: 'number', default: 1, min: 0, max: 60, softMax: 20, step: 0.1, unit: 'px', label: 'Smoothing', hint: 'Softens the height before the slopes are taken: removes noise and 8-bit stair steps.', visibleIf: (p) => p.source !== 'alpha' },
+    blur: { type: 'number', default: 1, min: 0, max: 60, softMax: 20, step: 0.1, unit: 'px', label: 'Smoothing', hint: 'Softens the height before the slopes are taken: removes noise and 8-bit stair steps.', visibleIf: (p) => p.source !== 'alpha' && p.source !== 'depth' },
+    depthBlur: { type: 'number', default: 4, min: 0, max: 60, softMax: 20, step: 0.1, unit: 'px', label: 'Depth smoothing', hint: 'Depth maps have stair steps: smoothing evens them out before the slopes are taken.', visibleIf: (p) => p.source === 'depth' },
     invert: { type: 'bool', default: false, label: 'Invert height', hint: 'Swaps bumps and dents.' },
     convention: {
       type: 'enum',
@@ -73,7 +75,8 @@ export default defineNode({
   render(ctx) {
     const p = ctx.params;
     const image = ctx.in.image;
-    const heightTex = p.source === 'height' ? ctx.in.height : null;
+    const isDepth = p.source === 'depth';
+    const heightTex = p.source === 'height' || isDepth ? (ctx.in.height ?? null) : null;
     const source = p.source === 'height' && !heightTex ? 'luma' : p.source;
     const mode = SOURCE[source as keyof typeof SOURCE];
     const sign = p.invert ? -1 : 1;
@@ -95,8 +98,8 @@ export default defineNode({
           shapeMode: mode,
           profile: PROFILE_ID.round,
           widthPx: Math.max(0.5, grid.toArt(p.bevelWidth)),
-          hScale: p.strength * sign,
-          smoothR: Math.max(1, grid.toArt(p.blur)),
+          hScale: (isDepth ? (p.strength / 12) * Math.max(art.width, art.height) : p.strength) * sign,
+          smoothR: Math.max(1, grid.toArt(isDepth ? p.depthBlur : p.blur)),
           detail: 0,
           nStrength: 0,
           flipY: 1,

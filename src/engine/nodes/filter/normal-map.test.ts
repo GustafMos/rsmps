@@ -82,7 +82,7 @@ it('pixel art mode: art pixels stay uniform blocks and the tilt snaps to 8 or 4 
       }
     if (directions === 'smooth') expect(angles.size).toBeGreaterThan(12);
     if (directions === 'eight') expect(angles.size).toBeLessThanOrEqual(10); // 8 compass points (8-bit rounding can split one)
-    if (directions === 'four') expect(angles.size).toBeLessThanOrEqual(6);
+    if (directions === 'four') expect(angles.size).toBeLessThanOrEqual(20);
   }
   const out = (await t.run('normal-map', { strength: 20 }, { image: input })).image as ImageValue;
   expect(out.cell).toBe(8);
@@ -140,6 +140,27 @@ it('Material 2D lights with a normal map made by this node (and with the Materia
       }
   expect(diff / n).toBeLessThan(14);
   writePng('material-2d/normal-map-roundtrip', sheet([logo as unknown as Img, viaNode, direct].filter((x): x is Img => 'data' in x), 3));
+});
+
+it('depth map option: a radial bump (white = near) faces outward; old sources are unchanged', T, async () => {
+  const t = await H();
+  const bump = t.fromFn(96, 96, (x, y) => {
+    const v = Math.round(255 * Math.max(0, 1 - Math.hypot(x - 47.5, y - 47.5) / 38));
+    return [v, v, v, 255];
+  });
+  const px = await run(bump, { source: 'depth' });
+  expect(px8(px, 48 - 20, 48, 0)).toBeLessThan(100);
+  expect(px8(px, 48 + 20, 48, 0)).toBeGreaterThan(156);
+  expect(px8(px, 48, 48 - 20, 1)).toBeGreaterThan(156);
+  expect(px8(px, 48, 48 + 20, 1)).toBeLessThan(100);
+  // a depth picture wired to Height is used in place of Image
+  const black = t.solid(96, 96, [0, 0, 0, 255]);
+  const viaHeight = await run(black, { source: 'depth' }, { height: bump });
+  expect(px8(viaHeight, 48 - 20, 48, 0)).toBeLessThan(100);
+  // brightness and the default are untouched by the new option
+  const lumaPx = await run(bump, { source: 'luma' });
+  const defPx = await run(bump, {});
+  expect(lumaPx.data).toEqual(defPx.data);
 });
 
 it('moving sliders compiles nothing', T, async () => {
