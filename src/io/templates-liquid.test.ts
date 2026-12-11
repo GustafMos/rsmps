@@ -44,3 +44,20 @@ describe('sand and water template', () => {
     expect(g.nodes.find((n) => n.id === 'water')!.params.material).toBe('liquid');
   });
 });
+
+describe('ball through sand template', () => {
+  it('a ball that moves sideways is wired into Things in the way of the sand simulation, and both are drawn through one camera', () => {
+    const registry = new Registry();
+    registerBuiltins(registry);
+    const t = TEMPLATES.find((x) => x.id === 'ball-through-sand')!;
+    for (const id of t.requires) expect(registry.get(id), id).toBeTruthy();
+    const g = templateGraph(t);
+    expect(validateGraph(g, registry)).toEqual([]);
+    const wired = (a: string, ap: string, b: string, bp: string) => g.edges.some((e) => e.from.node === a && e.from.port === ap && e.to.node === b && e.to.port === bp);
+    expect(wired('ball', 'model', 'sim', 'things')).toBe(true);
+    expect(wired('move', 'value', 'ball', 'posX')).toBe(true);
+    expect(wired('sand', 'points', 'sim', 'points')).toBe(true);
+    expect(wired('cam', 'camera', 'draw', 'camera') && wired('cam', 'camera', 'ball', 'camera')).toBe(true);
+    expect(g.nodes.find((n) => n.id === 'sim')!.params.detail).toBe('draft');
+  });
+});

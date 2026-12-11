@@ -7,7 +7,8 @@ import { uncountedAlloc } from '../../gpu/gpu';
 import type { PointsGpuTextures, SimAlloc } from '../points-sim/solver';
 import { dispatchSize, packState } from '../points-sim/solver';
 import { gpuPointsRows, gpuPointsWidth } from '../points-gpu';
-import { EXPORT, G2P, GRID, MATPACK, P2G, UNIFORM_BYTES } from './wgsl';
+import { EXPORT, G2P, G2P_THINGS, GRID, GRID_THINGS, MATPACK, P2G, UNIFORM_BYTES } from './wgsl';
+import { MAX_THINGS, RECORD_V4, SHELL_HALF_CELLS, SKIN_CELLS, packAtlas, poseOf, sdfFor, sizeOf, voxelFor, writeRecords, type ThingFrames, type ThingPart } from './things';
 import { MAT_COLOR, MAT_COUNT, MPM_SPEED, materialsPresent, mpmTiming, particleBounds, resolveGrid, volumeScale, type MpmGrid, type MpmSpec, type MpmTiming } from './spec';
 
 export interface MpmParticles {
@@ -24,6 +25,16 @@ export interface MpmParticles {
   vel?: Float32Array;
   /** (toId or -1, rule + 4 x recolour, threshold, spread) per particle: what it turns into (default: nothing), see spec.ts. */
   matTo?: Float32Array;
+}
+
+/** Things in the way: the objects (their meshes, and where they are at the start), what they do to the material, and where they are at every frame. */
+export interface MpmThings {
+  parts: ThingPart[];
+  frames: ThingFrames;
+  /** 0 = the material slides along an object, 1 = it sticks. */
+  grip: number;
+  /** 1 = a moving object pushes the material as fast as it goes, 0 = it is only an obstacle. */
+  push: number;
 }
 
 export interface MpmSnapshot {
@@ -109,6 +120,8 @@ export class MpmSolver {
   private readonly gG2p: GPUBindGroup;
   /** One bind group per export mode: 0 everything, 1 liquid only, 2 everything else. */
   private readonly gExport: GPUBindGroup[];
+  /** Things in the way (null when none are wired: then no pass of the step changes). */
+  private readonly things: { cfg: MpmThings; n: number; atlas: GPUTexture; stat: GPUBuffer; rec: GPUBuffer; ctr: GPUBuffer; recData: Float32Array; gGrid: GPUBindGroup; gG2p: GPUBindGroup } | null = null;
   private readonly initial: { pv: Float32Array; md: Float32Array; cf: Float32Array; mt: Float32Array; col: Float32Array };
   private gone = false;
 
@@ -117,6 +130,7 @@ export class MpmSolver {
     readonly spec: MpmSpec,
     particles: MpmParticles,
     alloc?: SimAlloc,
+    things: MpmThings | null = null,
   ) {
     this.alloc = alloc ?? uncountedAlloc(device);
     const n = Math.max(1, particles.count);
@@ -182,7 +196,53 @@ export class MpmSolver {
     this.gGrid = bg(pipeline(device, 'grid', GRID), [this.uni, this.ga, this.gv]);
     this.gG2p = bg(pipeline(device, 'g2p', G2P), [this.uni, this.pv, this.md, this.cf, this.gv, this.mt, this.col]);
     this.gExport = this.expUni.map((u) => bg(pipeline(device, 'export', EXPORT), [u, this.pv, this.outPos, this.outVel, this.md, this.col, this.outCol]));
+    if (things && things.parts.length > 0) this.things = this.makeThings(things);
     this.reset();
+  }
+
+  /** Distance fields (built on the processor, cached by mesh), the atlas texture, the uniform, the substep records and the two bind groups. */
+  private makeThings(cfg: MpmThings): NonNullable<MpmSolver['things']> {
+    if (!this.alloc.createTexture) throw new Error('mpm: things in the way need the app GPU allocator');
+    const device = this.device;
+    const dx = this.grid.dx;
+    const parts = cfg.parts.slice(0, MAX_THINGS);
+    const sdfs = parts.map((part) => {
+      const pose = poseOf(part.matrix);
+      const scale = sizeOf(pose);
+      const b = part.mesh.bounds;
+      const longest = Math.max(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]);
+      return sdfFor(part.mesh, voxelFor(longest, dx / scale));
+    });
+    const atlasData = packAtlas(sdfs);
+    const atlas = this.alloc.createTexture({ label: 'mpm things field', size: atlasData.size, dimension: '3d', format: 'r32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+    device.queue.writeTexture({ texture: atlas }, atlasData.data as unknown as BufferSource, { bytesPerRow: atlasData.size[0] * 4, rowsPerImage: atlasData.size[1] }, atlasData.size);
+    const stat = this.alloc.create({ label: 'mpm things uniform', size: 16 * (1 + MAX_THINGS * 3), usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const rec = this.alloc.create({ label: 'mpm things records', size: MAX_SUBSTEPS_PER_SUBMIT * RECORD_V4 * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    const ctr = this.alloc.create({ label: 'mpm things step counter', size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    const st = new Float32Array(4 * (1 + MAX_THINGS * 3));
+    st.set([parts.length, Math.max(0, Math.min(1, cfg.grip)), Math.max(0, Math.min(4, cfg.push)), SKIN_CELLS * dx], 0);
+    sdfs.forEach((sdf, o) => {
+      const k = 4 + o * 12;
+      st.set([sdf.lo[0], sdf.lo[1], sdf.lo[2], sdf.voxel, sdf.dims[0], sdf.dims[1], sdf.dims[2], o * atlasData.slot, sdf.open ? SHELL_HALF_CELLS * dx : 0, 0, 0, 0], k);
+    });
+    device.queue.writeBuffer(stat, 0, st);
+    const bg = (p: GPUComputePipeline, entries: GPUBindGroupEntry[]) => device.createBindGroup({ layout: p.getBindGroupLayout(0), entries });
+    const gGrid = bg(pipeline(device, 'grid-things', GRID_THINGS), [
+      { binding: 0, resource: { buffer: this.uni } },
+      { binding: 1, resource: { buffer: this.ga } },
+      { binding: 2, resource: { buffer: this.gv } },
+      { binding: 3, resource: { buffer: stat } },
+      { binding: 4, resource: { buffer: rec } },
+      { binding: 5, resource: { buffer: ctr } },
+      { binding: 6, resource: atlas.createView({ dimension: '3d' }) },
+    ]);
+    const gG2p = bg(pipeline(device, 'g2p-things', G2P_THINGS), [this.uni, this.pv, this.md, this.cf, this.gv, this.mt, this.col, ctr].map((buffer, binding) => ({ binding, resource: { buffer } })));
+    return { cfg, n: parts.length, atlas, stat, rec, ctr, recData: new Float32Array(MAX_SUBSTEPS_PER_SUBMIT * RECORD_V4 * 4), gGrid, gG2p };
+  }
+
+  /** How many objects are in the way (0 = none). */
+  get thingCount(): number {
+    return this.things?.n ?? 0;
   }
 
   private writeUniforms(present: number[]): void {
@@ -223,14 +283,24 @@ export class MpmSolver {
     const t0 = performance.now();
     const [px, py] = dispatchSize(this.count);
     const [gx, gy] = dispatchSize(this.grid.cells);
+    const th = this.things;
     const p2g = pipeline(this.device, 'p2g', P2G);
-    const grid = pipeline(this.device, 'grid', GRID);
-    const g2p = pipeline(this.device, 'g2p', G2P);
+    const grid = th ? pipeline(this.device, 'grid-things', GRID_THINGS) : pipeline(this.device, 'grid', GRID);
+    const g2p = th ? pipeline(this.device, 'g2p-things', G2P_THINGS) : pipeline(this.device, 'g2p', G2P);
+    const gGrid = th ? th.gGrid : this.gGrid;
+    const gG2p = th ? th.gG2p : this.gG2p;
     let left = n;
     const per = substepsPerSubmit(this.count, this.grid.cells, this.budget);
     while (left > 0) {
-      const k = Math.min(per, left);
+      const k = Math.min(per, MAX_SUBSTEPS_PER_SUBMIT, left);
       this.maxSubmitSubsteps = Math.max(this.maxSubmitSubsteps, k);
+      if (th) {
+        // one record per substep (where every object is and how fast it moves), and the counter that picks the record: both are written
+        // before the submit, so each submit starts at record 0
+        writeRecords(th.recData, th.cfg.frames, th.n, this.step, k, this.substepsPerFrame, this.timing.dt);
+        this.device.queue.writeBuffer(th.rec, 0, th.recData as unknown as BufferSource, 0, k * RECORD_V4 * 4);
+        this.device.queue.writeBuffer(th.ctr, 0, new Uint32Array([0, 0, 0, 0]));
+      }
       const enc = this.device.createCommandEncoder({ label: 'mpm steps' });
       const pass = enc.beginComputePass({ label: 'mpm steps' });
       for (let j = 0; j < k; j++) {
@@ -238,10 +308,10 @@ export class MpmSolver {
         pass.setBindGroup(0, this.gP2g);
         pass.dispatchWorkgroups(px, py);
         pass.setPipeline(grid);
-        pass.setBindGroup(0, this.gGrid);
+        pass.setBindGroup(0, gGrid);
         pass.dispatchWorkgroups(gx, gy);
         pass.setPipeline(g2p);
-        pass.setBindGroup(0, this.gG2p);
+        pass.setBindGroup(0, gG2p);
         pass.dispatchWorkgroups(px, py);
       }
       pass.end();
@@ -392,5 +462,9 @@ export class MpmSolver {
     if (this.gone) return;
     this.gone = true;
     for (const b of this.bufs) this.alloc.destroy(b);
+    if (this.things) {
+      for (const b of [this.things.stat, this.things.rec, this.things.ctr]) this.alloc.destroy(b);
+      this.alloc.destroyTexture?.(this.things.atlas);
+    }
   }
 }

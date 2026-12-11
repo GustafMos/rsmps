@@ -788,6 +788,32 @@ export const TEMPLATES: Template[] = [
   }),
 
   make({
+    id: 'ball-through-sand',
+    title: 'Ball through sand',
+    group: '3D',
+    description: 'A ball rolls sideways through a pile of sand and pushes it aside. Click Simulate Materials: the ball is ticked under Things in the way.',
+    graph: build(
+      'Ball through sand',
+      [
+        { id: 'pile', type: 'object-3d', at: [0, 0], label: 'Pile of sand', params: { shape: 'cube', rotX: 0, rotY: 0, rotZ: 0, objectScale: 0.9, posX: 0, posY: -0.505 } },
+        { id: 'sandPts', type: 'to-points', at: [320, 0], label: 'Fill the pile', params: { from: 'model', where: 'inside', count: 12000 } },
+        { id: 'sand', type: 'set-material', at: [640, 0], label: 'Sand', params: { material: 'sand' } },
+        { id: 'move', type: 'animate', at: [0, 420], label: 'Ball moves sideways', params: { wave: 'saw-up', from: -1.3, to: 1.3, cycles: 1 } },
+        { id: 'ball', type: 'object-3d', at: [320, 420], label: 'Ball', params: { shape: 'sphere', rotX: 0, rotY: 0, rotZ: 0, objectScale: 0.3, posX: -1.3, posY: -0.7, baseColor: [0.9, 0.3, 0.25, 1] } },
+        { id: 'sim', type: 'simulate-materials', at: [960, 0], label: 'Simulate', params: { detail: 'draft' } },
+        { id: 'cam', type: 'camera', at: [960, 420], label: 'Camera', params: { rig: 'orbit', elevation: 22, azimuth: -18, distance: 6, fov: 40, targetY: -0.5 } },
+        { id: 'draw', type: 'draw-points', at: [1280, 0], label: 'Draw the sand', params: {} },
+        { id: 'sky', type: 'gradient', at: [1280, -200], label: 'Backdrop', params: { angle: 90, colors: [[0.14, 0.17, 0.26], [0.45, 0.55, 0.7]] } },
+        { id: 'comp', type: 'merge', at: [1600, 0], label: 'Add the sand', params: { mode: 'normal' } },
+        { id: 'comp2', type: 'merge', at: [1920, 0], label: 'Add the ball', params: { mode: 'normal' } },
+        { ...OUT, at: [2240, 0] },
+      ],
+      ['pile.model>sandPts.model', 'sandPts.points>sand.points', 'sand.points>sim.points', 'ball.model>sim.things', 'move.value>ball.posX', 'sim.points>draw.points', 'cam.camera>draw.camera', 'cam.camera>ball.camera', 'sky>comp.background', 'draw>comp.foreground', 'comp>comp2.background', 'ball>comp2.foreground', 'comp2>out'],
+      { width: 1280, height: 720, duration: 5, loop: false },
+    ),
+  }),
+
+  make({
     id: 'lit-logo',
     title: 'Lit 2D logo',
     group: '3D',
