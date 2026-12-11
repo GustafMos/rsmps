@@ -12,6 +12,7 @@ import type { Host } from '../engine/types';
 import { addNode, connect, createGraph } from '../engine/graph';
 import { EvalGate } from './gate';
 import { PlayerImpl } from './player';
+import { rainOnPicture } from '../engine/lib/rain-setup';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const g = globalThis as unknown as Record<string, unknown>;
@@ -25,9 +26,9 @@ afterAll(() => {
   g.cancelAnimationFrame = saved.caf;
 });
 
-const FRAMES = 12;
+const FRAMES = Number(process.env.FF ?? 12);
 
-async function setup() {
+async function setup(kind: 'noise' | 'points' | 'rain' | 'torus' | 'feedback' = 'noise') {
   const gpu = await testGpu();
   const registry = new Registry();
   registerBuiltins(registry);
@@ -48,15 +49,59 @@ async function setup() {
   const inner = player as unknown as { canvas: unknown; ctx: unknown };
   inner.canvas = { width: 0, height: 0, style: {} };
   inner.ctx = { getCurrentTexture: () => target, configure() {}, unconfigure() {} };
-  const a = addNode(createGraph('fill'), registry, 'noise', { x: 0, y: 0 }, {});
-  const b = addNode(a.graph, registry, 'image-out', { x: 0, y: 0 }, {});
-  const graph = connect(b.graph, registry, { node: a.node.id, port: 'image' }, { node: b.node.id, port: 'image' });
-  graph.project = { ...graph.project, width: 320, height: 180, fps: 24, duration: FRAMES / 24, loop: true };
-  const out = b.node.id;
-  player.setViewerTarget({ cssWidth: 160, cssHeight: 90, dpr: 1 }); // the screen shows half size: the playback ceiling is 0.5
+  const a =
+    kind === 'points'
+      ? addNode(createGraph('fill'), registry, 'simulate-points', { x: 0, y: 0 }, { born: 'start', amount: 100, maxPoints: 500, life: 50, speed: 3, size: 0.05 })
+      : addNode(createGraph('fill'), registry, 'noise', { x: 0, y: 0 }, {});
+  const b = addNode(a.graph, registry, kind === 'points' ? 'draw-points' : 'image-out', { x: 0, y: 0 }, {});
+  let graph = connect(b.graph, registry, { node: a.node.id, port: kind === 'points' ? 'points' : 'image' }, { node: b.node.id, port: kind === 'points' ? 'points' : 'image' });
+  let out = b.node.id;
+  if (kind === 'torus') {
+    let gg = createGraph('torus');
+    const ids: Record<string, string> = {};
+    const mk = (k: string, type: string, params: Record<string, unknown>) => {
+      const r = addNode(gg, registry, type, { x: 0, y: 0 }, params as never);
+      gg = r.graph;
+      ids[k] = r.node.id;
+    };
+    mk('cube', 'object-3d', { shape: 'cube', objectScale: 0.6 });
+    mk('torus', 'object-3d', { shape: 'torus', objectScale: 0.8 });
+    mk('cubePts', 'to-points', { from: 'model', count: 4000 });
+    mk('torusPts', 'to-points', { from: 'model', count: 4000 });
+    mk('pull', 'keyframes', { curve: { keys: [{ t: 0, v: 0, interp: 'smooth' }, { t: 0.35, v: 1, interp: 'hold' }, { t: 1, v: 0, interp: 'smooth' }] } });
+    mk('sim', 'simulate-points', { born: 'start', amount: 4000, maxPoints: 4000, speed: 0, randomSpeed: 0, swirl: 0, life: 100, floorOn: false, size: 0.03 });
+    mk('draw', 'draw-points', { look: 'round', size: 0.7 });
+    for (const w of ['cube.model>cubePts.model', 'torus.model>torusPts.model', 'cubePts.points>sim.points', 'torusPts.points>sim.shape', 'pull.value>sim.shapePull', 'sim.points>draw.points']) {
+      const [a, b] = w.split('>');
+      const [an, ap] = a.split('.');
+      const [bn, bp] = b.split('.');
+      gg = connect(gg, registry, { node: ids[an], port: ap }, { node: ids[bn], port: bp });
+    }
+    graph = gg;
+    out = ids.draw;
+  }
+  if (kind === 'feedback') {
+    // Noise -> Feedback -> Reaction Diffusion -> output: nodes that carry the last frame's picture into the next.
+    const fb = addNode(graph, registry, 'feedback', { x: 0, y: 0 }, { memory: 6 });
+    const rd = addNode(fb.graph, registry, 'reaction-diffusion', { x: 0, y: 0 }, {});
+    const o = addNode(rd.graph, registry, 'image-out', { x: 0, y: 0 }, {});
+    let gg = connect(o.graph, registry, { node: a.node.id, port: 'image' }, { node: fb.node.id, port: 'image' });
+    gg = connect(gg, registry, { node: fb.node.id, port: 'image' }, { node: rd.node.id, port: 'image' });
+    gg = connect(gg, registry, { node: rd.node.id, port: 'image' }, { node: o.node.id, port: 'image' });
+    graph = gg;
+    out = o.node.id;
+  }
+  if (kind === 'rain') {
+    const t = addNode(createGraph('rain'), registry, 'text', { x: 0, y: 0 }, {});
+    const r = rainOnPicture(t.graph, registry, t.node.id);
+    graph = r.graph;
+    out = r.stackId;
+  }
+  graph.project = { ...graph.project, width: Number(process.env.FW ?? 320), height: Number(process.env.FH ?? 180), fps: 24, duration: Number(process.env.FF ?? 12) / 24, loop: true };
+  player.setViewerTarget({ cssWidth: Number(process.env.FW ?? 320) / 2, cssHeight: Number(process.env.FH ?? 180) / 2, dpr: 1 }); // the screen shows half size: the playback ceiling is 0.5
   player.setView({ graph, node: out, item: 0, itemCount: 1 });
   await sleep(400);
-  return { player, evaluations: () => evaluations };
+  return { player, evaluations: () => evaluations, errors: () => player.getState().errors };
 }
 
 async function until(fn: () => boolean, ms = 30_000): Promise<boolean> {
@@ -69,6 +114,56 @@ async function until(fn: () => boolean, ms = 30_000): Promise<boolean> {
 }
 
 describe('Fill cache (real Player)', () => {
+  it('fills the cube-torus try', async () => {
+    const { player } = await setup('torus');
+    player.setFillCache(true);
+    await sleep(4000);
+    expect(await until(() => player.getState().fillCache.state === 'done', 40_000)).toBe(true);
+    player.dispose();
+  }, 90_000);
+
+  it('fills the cube-torus try while playing', async () => {
+    const { player } = await setup('torus');
+    player.play();
+    player.setFillCache(true);
+    await sleep(6000);
+    player.pause();
+    expect(player.getState().fillCache.cached).toBeGreaterThan(0);
+    player.dispose();
+  }, 90_000);
+
+  it('fills the cube-torus try after playing and pausing mid-way', async () => {
+    const { player } = await setup('torus');
+    player.seek(7 / 24);
+    await sleep(300);
+    player.play();
+    await sleep(1200);
+    player.pause();
+    await sleep(300);
+    player.setFillCache(true);
+    await sleep(5000);
+    expect(player.getState().fillCache.state).toBe('done');
+    player.dispose();
+  }, 90_000);
+
+  it('fills the Rain onto this picture setup', async () => {
+    const { player } = await setup('rain');
+    player.setFillCache(true);
+    await sleep(3000);
+    expect(await until(() => player.getState().fillCache.state === 'done', 20_000)).toBe(true);
+    player.dispose();
+  }, 60_000);
+
+  it('fills a Simulate Points -> Draw Points graph', async () => {
+    const { player } = await setup('points');
+    player.setFillCache(true);
+    await sleep(3000);
+    const fc = player.getState().fillCache;
+    expect(await until(() => player.getState().fillCache.state === 'done', 20_000)).toBe(true);
+    expect(player.getState().cachedFrames.size).toBe(FRAMES);
+    player.dispose();
+  }, 60_000);
+
   it('fills every frame without moving the playhead, then plays from the cache at the finest size', async () => {
     const { player, evaluations } = await setup();
     player.seek(5 / 24);
@@ -135,4 +230,54 @@ describe('Fill cache (real Player)', () => {
     busy.holds = 0;
     player.dispose();
   }, 30_000);
+});
+
+describe('Fill cache with stateful nodes and playback size', () => {
+  it('fills a Feedback + Reaction Diffusion chain and says what it is doing', async () => {
+    const { player } = await setup('feedback');
+    player.setFillCache(true);
+    const first = player.getState().fillCache;
+    expect(first.state).toBe('filling');
+    expect(await until(() => player.getState().fillCache.state === 'done', 40_000)).toBe(true);
+    expect(player.getState().cachedFrames.size).toBe(FRAMES);
+    player.dispose();
+  }, 60_000);
+
+  it('plays the cached finest-size frames even after Fill cache is switched off and the quality was lowered', async () => {
+    const { player, evaluations } = await setup();
+    player.setFillCache(true);
+    expect(await until(() => player.getState().fillCache.state === 'done')).toBe(true);
+    player.setFillCache(false);
+    const inner = player as unknown as { ctl: { forceLower(): void; proxy: number } };
+    inner.ctl.forceLower();
+    player.seek(0);
+    await sleep(300);
+    player.play();
+    await sleep(200);
+    const before = evaluations();
+    await sleep(1500);
+    expect(evaluations() - before).toBe(0);
+    expect(player.getState().proxy).toBeCloseTo(0.5, 5);
+    player.pause();
+    player.dispose();
+  }, 60_000);
+});
+
+describe('Fill cache speed (paused)', () => {
+  it('fills a simple graph back to back and reports frames per second', async () => {
+    process.env.FF = '48';
+    const prev = { w: process.env.FW, h: process.env.FH };
+    process.env.FW = '1080';
+    process.env.FH = '1920';
+    const { player } = await setup('noise');
+    const t0 = performance.now();
+    player.setFillCache(true);
+    expect(await until(() => player.getState().fillCache.state === 'done', 60_000)).toBe(true);
+    const secs = (performance.now() - t0) / 1000;
+    require('node:fs').appendFileSync('/tmp/fillspeed.log', `48 frames in ${secs.toFixed(2)} s = ${(48 / secs).toFixed(1)} fps\n`);
+    player.dispose();
+    delete process.env.FF;
+    if (prev.w === undefined) delete process.env.FW; else process.env.FW = prev.w;
+    if (prev.h === undefined) delete process.env.FH; else process.env.FH = prev.h;
+  }, 90_000);
 });

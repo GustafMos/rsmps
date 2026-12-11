@@ -332,6 +332,9 @@ class Cleaner {
   }
 }
 
+/** The default rate before 25: a saved project or share link that stores no fps was made at this. */
+const LEGACY_FPS = 24;
+
 /** Project settings with every number kept to a sane range (a file cannot ask for a 1e9-pixel canvas or NaN frames). */
 export function clampProject(raw: unknown): ProjectSettings {
   const p = isObj(raw) ? raw : {};
@@ -341,7 +344,7 @@ export function clampProject(raw: unknown): ProjectSettings {
     ...d,
     width: Math.round(clamp(p.width, 1, 16384, d.width)),
     height: Math.round(clamp(p.height, 1, 16384, d.height)),
-    fps: clamp(p.fps, 1, 240, d.fps),
+    fps: clamp(p.fps, 1, 240, p.fps === undefined ? LEGACY_FPS : d.fps), // a file or link with no rate is from before the default became 25
     duration: clamp(p.duration, 0.01, 36000, d.duration),
     loop: typeof p.loop === 'boolean' ? p.loop : d.loop,
     lengthMode: p.lengthMode === 'absolute' ? 'absolute' : 'relative',

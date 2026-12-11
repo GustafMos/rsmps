@@ -63,3 +63,28 @@ describe('set-point-value by age and speed', () => {
     expect(r.attrs.Cd.data).toBe(sq.attrs.Cd.data);
   });
 });
+
+describe('set-point-value Colors from', () => {
+  const moving = (): PointsValue => ({
+    kind: 'points', count: 3, P: new Float32Array(9),
+    attrs: { age: { size: 1, data: new Float32Array([0, 1, 2]) }, v: { size: 3, data: new Float32Array(9) } },
+  });
+  it('uses the wired gradient instead of the built-in colours; unwired is unchanged', async () => {
+    const t = await harness();
+    // left half red, right half blue (a picture of a two-colour gradient)
+    const img = t.fromFn(16, 4, (x) => (x < 8 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+    const params = { name: 'Cd', how: 'age', palette: [[0, 1, 0], [1, 1, 0]] };
+    const wired = (await t.run('set-point-value', params, { points: moving() as never, colors: img as never })).points as unknown as PointsValue;
+    const d = Array.from(wired.attrs.Cd.data).map((v) => Math.round(v));
+    expect(d.slice(0, 4)).toEqual([1, 0, 0, 1]);
+    expect(d.slice(8, 12)).toEqual([0, 0, 1, 1]);
+    const plain = (await t.run('set-point-value', params, { points: moving() as never })).points as unknown as PointsValue;
+    expect(Array.from(plain.attrs.Cd.data.slice(0, 4))).toEqual([0, 1, 0, 1]);
+  });
+  it('reads a top-to-bottom gradient too', async () => {
+    const t = await harness();
+    const img = t.fromFn(4, 16, (_x, y) => (y < 8 ? [255, 0, 0, 255] : [0, 255, 0, 255]));
+    const r = (await t.run('set-point-value', { name: 'Cd', how: 'age' }, { points: moving() as never, colors: img as never })).points as unknown as PointsValue;
+    expect(Array.from(r.attrs.Cd.data.slice(8, 12)).map(Math.round)).toEqual([0, 1, 0, 1]);
+  });
+});

@@ -9,7 +9,7 @@ const T = { timeout: 240_000 };
 let shared: ReturnType<typeof harness> | null = null;
 const H = () => (shared ??= harness());
 const base = createGraph('t');
-const proj = { ...base.project, width: 96, height: 72, loop: false };
+const proj = { ...base.project, fps: 24, width: 96, height: 72, loop: false };
 const node = (id: string, type: string, params: Record<string, unknown> = {}): NodeInstance => ({ id, type, x: 0, y: 0, params });
 const wire = (n: number, from: string, fp: string, to: string, tp: string): Edge => ({ id: `e${n}`, from: { node: from, port: fp }, to: { node: to, port: tp } });
 const doc = (nodes: NodeInstance[], edges: Edge[]): GraphDoc => ({ ...base, project: proj, nodes, edges });
@@ -19,7 +19,7 @@ function half(h: number): number {
   const v = e === 0 ? m * 2 ** -24 : 2 ** (e - 15) * (1 + m / 1024);
   return h & 0x8000 ? -v : v;
 }
-const SEC = 1.2;
+const SEC = 3;
 const liq = (extra: Record<string, unknown> = {}) => node('l', 'liquid-3d', extra);
 const scene = (extra: Record<string, unknown> = {}) => node('s', 'scene-3d', extra);
 const justLiquid = (extra: Record<string, unknown> = {}) => doc([liq(extra), scene(), cam], [wire(1, 'l', 'model', 's', 'models'), wire(9, 'cam', 'camera', 's', 'camera')]);

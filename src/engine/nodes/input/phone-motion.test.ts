@@ -99,7 +99,7 @@ describe('phone-motion', () => {
   it('recorded outputs follow the recorded move at every time', async () => {
     const take = takeOf((s) => 30 * Math.sin(s * 2));
     const t = await harness([]);
-    for (const s of [0, 12 / 24, 21 / 24, 36 / 24]) { // whole frames of the default 24 fps project
+    for (const s of [0, 12 / 25, 21 / 25, 36 / 25]) { // whole frames of the default 25 fps project
       const x = await t.run('phone-motion', { source: 'recorded', take }, {}, { seconds: s });
       expect(Math.abs((x.yaw as number) - 30 * Math.sin(s * 2))).toBeLessThan(0.5);
     }

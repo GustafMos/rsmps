@@ -7,7 +7,7 @@ export const TRIES: Try[] = [
     title: 'A fountain of points',
     steps: [
       'Press play. A fountain of dots rises, curls and falls back.',
-      'Click Simulate Points and change Gravity. A low number floats, a high number drops fast.',
+      'Click Simulate Points and change Gravity. A low number floats, a high number drops fast. A small negative number (try -1) makes the dots rise like smoke; a big negative one shoots them up out of the picture.',
       'Raise Swirl so the dots billow like smoke.',
       'Raise Wind and watch the dots lean (Wind goes right and the other direction settings appear).',
     ],

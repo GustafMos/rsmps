@@ -45,12 +45,12 @@ describe('to-points node', () => {
     // drawn from the front it looks like the picture: left half red, right half blue
     const d = graph([['s', src, {}], ['p', 'to-points', { step: 1 }], ['d', 'draw-points', {}]], [['s', 'out', 'p', 'picture'], ['p', 'points', 'd', 'points']]);
     const px = await t.pixels((await t.evalGraph(d, 'd')) as ImageValue);
-    const l = px.at(16, 32);
-    const r = px.at(48, 32);
-    expect(l[0]).toBeGreaterThan(200);
-    expect(l[2]).toBeLessThan(50);
-    expect(r[2]).toBeGreaterThan(200);
-    expect(r[0]).toBeLessThan(50);
+    // (round dots of about a pixel leave tiny gaps: look at the brightest pixel of a short stretch)
+    const best = (x0: number, ch: number) => Math.max(...[0, 1, 2, 3, 4].map((k) => px.at(x0 + k, 32)[ch]));
+    expect(best(14, 0)).toBeGreaterThan(200);
+    expect(best(14, 2)).toBeLessThan(50);
+    expect(best(46, 2)).toBeGreaterThan(200);
+    expect(best(46, 0)).toBeLessThan(50);
   });
 
   it('makes points from a 3D model: its corners, or spread over its surface; and a model comes back', { timeout: 180_000 }, async () => {
