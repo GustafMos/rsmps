@@ -28,7 +28,7 @@ export default defineNode({
   guide: {
     does: 'Turns liquid points into a smooth glossy liquid surface, so water looks like water and not like a cloud of dots.',
     steps: [
-      'In Simulate Materials tick Split liquid from the rest (under Show more), then wire its Liquid only output into Points here.',
+      'In Simulate Materials tick Split off liquid (under Show more), then wire its Liquid only output into Points here.',
       'Pick a Look: Water, Honey, Slime, Lava or Milk. Choose Custom for your own Color.',
       'Raise Smoothness for one calm body of liquid, lower it for more splashy droplets.',
       'Optional: wire the same Camera you gave Draw Points, and layer the two with Merge so sand and water share one view.',

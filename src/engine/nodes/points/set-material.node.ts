@@ -82,9 +82,9 @@ export default defineNode({
     hardness: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Hardness', hint: 'Low is fluffy powder, high is packed like a snowball.', visibleIf: (p) => is(p, 'snow') },
     stiff: { type: 'number', default: 0.4, min: 0, max: 1, step: 0.01, label: 'Stiffness', hint: 'Low is soft and squashy, high is firm.', visibleIf: (p) => is(p, 'jelly') },
     wobble: { type: 'number', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Wobble', hint: 'Low settles quickly, high keeps jiggling.', visibleIf: (p) => is(p, 'jelly') },
-    metalStiff: { type: 'number', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Stiffness', hint: 'Low is a little springy, high is rigid. Very stiff metal needs small steps, so Draft detail keeps it stiffer.', visibleIf: (p) => is(p, 'metal') },
+    metalStiff: { type: 'number', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Strength', hint: 'Low is a little springy, high is rigid. Very stiff metal needs small steps, so Draft detail keeps it stiffer.', visibleIf: (p) => is(p, 'metal') },
     give: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Give', hint: 'Low is hard to dent. High bends easily, and it stays bent: it does not spring back.', visibleIf: (p) => is(p, 'metal') },
-    foamStiff: { type: 'number', default: 0.4, min: 0, max: 1, step: 0.01, label: 'Stiffness', hint: 'Low is soft and airy, high is firm.', visibleIf: (p) => is(p, 'foam') },
+    foamStiff: { type: 'number', default: 0.4, min: 0, max: 1, step: 0.01, label: 'Firmness', hint: 'Low is soft and airy, high is firm.', visibleIf: (p) => is(p, 'foam') },
     sticky: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Stickiness', hint: 'Low slumps and runs a little, high clumps and holds its heap for long.', visibleIf: (p) => is(p, 'foam') },
     color: { type: 'bool', default: true, label: 'Color the points', hint: 'On: the points get a color that fits the material (blue, tan, white, pink, grey, cream), and take the new color when they change. Off: they keep the colors they came with.' },
     changeTo: {
