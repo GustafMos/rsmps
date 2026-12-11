@@ -26,8 +26,9 @@ export function imageOutOf(def: AnyNodeDef | undefined): string | null {
 
 const has = (registry: Registry, t: string) => !!registry.get(t);
 
+/** Only picture sources (Media In, Camera, URL, Screen…): offering it on every effect would put a "Do more" tab on every node. */
 export const canMaskByFacing = (node: NodeInstance, registry: Registry): boolean =>
-  !SKIP.has(node.type) && !!imageOutOf(registry.get(node.type)) && has(registry, 'depth-estimate') && has(registry, 'normal-map') && has(registry, 'facing-mask');
+  !SKIP.has(node.type) && registry.get(node.type)?.category === 'input' && !!imageOutOf(registry.get(node.type)) && has(registry, 'depth-estimate') && has(registry, 'normal-map') && has(registry, 'facing-mask');
 
 export const canMakeNormalMap = (node: NodeInstance, registry: Registry): boolean => DEPTH.has(node.type) && has(registry, 'normal-map');
 

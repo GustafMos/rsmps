@@ -164,7 +164,7 @@ describe('inspector actions', () => {
       const node: NodeInstance = { id: 'n', type, x: 0, y: 0, params: {} };
       const acts = actionsFor(ctxFor(setup([node]), node));
       // a picture node only gets the "own loop" helper: no 3D, camera or physics helpers
-      expect(acts.map((a) => a.id).filter((id) => id !== 'own-loop' && id !== 'facing-setup')).toEqual([]);
+      expect(acts.map((a) => a.id).filter((id) => id !== 'own-loop')).toEqual([]);
       expect(pagesOf(acts)).not.toContain('physics');
     }
   });
@@ -189,7 +189,7 @@ describe('inspector actions', () => {
   });
 
   it('Mask by facing direction adds Depth from Picture -> Normal Map -> Facing Mask in one undo step', () => {
-    const node: NodeInstance = { id: 'g', type: 'gradient', x: 100, y: 50, params: {} };
+    const node: NodeInstance = { id: 'g', type: 'media-in', x: 100, y: 50, params: {} };
     const ed = setup([node]);
     expect(actionsFor(ctxFor(ed, node)).map((a) => a.id)).toContain('facing-setup');
     let made = '';
@@ -199,14 +199,14 @@ describe('inspector actions', () => {
       return r.graph;
     });
     const nodes = ed.level.nodes;
-    expect(nodes.map((n) => n.type)).toEqual(['gradient', 'depth-estimate', 'normal-map', 'facing-mask']);
+    expect(nodes.map((n) => n.type)).toEqual(['media-in', 'depth-estimate', 'normal-map', 'facing-mask']);
     expect(nodes.find((n) => n.id === made)!.params.facing).toBe('left');
     expect(nodes.find((n) => n.type === 'normal-map')!.params.source).toBe('depth');
     expect(nodes.every((n) => n.x >= 100)).toBe(true);
     const wires = ed.level.edges.map((e) => `${nodes.find((n) => n.id === e.from.node)!.type}.${e.from.port}>${nodes.find((n) => n.id === e.to.node)!.type}.${e.to.port}`);
-    expect(wires).toEqual(['gradient.image>depth-estimate.image', 'depth-estimate.depth>normal-map.image', 'normal-map.image>facing-mask.normals']);
+    expect(wires).toEqual(['media-in.image>depth-estimate.image', 'depth-estimate.depth>normal-map.image', 'normal-map.image>facing-mask.normals']);
     ed.undo();
-    expect(ed.level.nodes.map((n) => n.type)).toEqual(['gradient']);
+    expect(ed.level.nodes.map((n) => n.type)).toEqual(['media-in']);
     expect(ed.level.edges).toHaveLength(0);
   });
 
