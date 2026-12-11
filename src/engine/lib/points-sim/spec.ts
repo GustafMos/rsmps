@@ -52,6 +52,10 @@ export interface PointsSimSpec {
   leave: boolean;
   /** Already running when the project starts. */
   flowing: boolean;
+  /** A picture is wired into Slow down on picture: points are held back where it is bright. */
+  slow: boolean;
+  /** 0..1: how hard a bright part holds points. */
+  slowHold: number;
   /** A shape is wired into Pull into shape. (How strongly is NOT here: it can be animated, see PointsSimRun.setPull.) */
   shape: boolean;
   /** 0..1: how stiff and quick the pull into the shape is. */

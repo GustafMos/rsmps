@@ -2,6 +2,23 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.90.0-beta.6] - 2026-12-11
+
+Flow through a picture, points that slow down on bright parts, and no more white rim around glowing clouds.
+
+### Added
+- **Flow through this picture.** Right-click a picture, choose Set up in one step, then Flow through this picture: the picture becomes a glowing dot portrait, points are born across it, drift down through it, slow down and gather on the bright parts and outlines, and fall out the bottom. Rain onto this picture stays as the second choice.
+- **Slow down on picture** on Simulate Points, with **Hold on bright** to say how strongly bright parts hold points back.
+- To Points: new choice **Brighter parts more** puts more points where the picture is bright.
+- Drip: **Speed**. A negative speed drips back up, and the loop ends on the clean picture.
+- Draw Points: **Glow mixing**. Soft (the new default) keeps the colour where glows overlap instead of burning to white. Add light is the old look, kept for older projects.
+
+### Fixed
+- **White rim around dense point clouds.** The soft glow keeps their colour.
+- **On phones a big simulation (2 million points) no longer throws away its cache and rebuilds it every second** when it needs more memory than the phone allows.
+- **The "picture blowing apart into dust" try no longer turns to a side view.** It now has a flat camera.
+- **Phone: the play bar is no longer hidden under the Test this beta bar** (PR 259).
+
 ## [0.90.0-beta.5] - 2026-12-10
 
 Simulate Materials, colors from your own gradient, and a steadier picture for points.

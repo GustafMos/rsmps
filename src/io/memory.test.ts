@@ -91,6 +91,72 @@ describe('MemoryGovernor', () => {
     expect(allocated.value).toBeLessThanOrEqual(300 * MB); // back within the budget
   });
 
+  it('stops dropping caches every second when the project itself is over the budget', async () => {
+    const allocated = { value: 350 * MB }; // e.g. 2 million points: more than the card's budget, and nothing a cache clear can free
+    const { t, calls } = fake(allocated, { value: 0 });
+    (t as unknown as { clearEngine(): Promise<void> }).clearEngine = async () => void calls.push('clearEngine'); // the sim comes right back
+    (t as unknown as { dropPlayerFrames(): void }).dropPlayerFrames = () => void calls.push('dropPlayer');
+    (t as unknown as { dropMediaFrames(): void }).dropMediaFrames = () => void calls.push('dropMedia');
+    const g = new MemoryGovernor(t, 300 * MB, noStorage);
+    calls.length = 0;
+    for (let i = 0; i < 4; i++) await g.enforce(); // the three steps, then the floor is learned
+    expect(calls.filter((c) => c === 'dropPlayer')).toHaveLength(1);
+    calls.length = 0;
+    for (let i = 0; i < 10; i++) await g.enforce();
+    expect(calls.filter((c) => c === 'dropPlayer' || c === 'clearEngine')).toEqual([]);
+    allocated.value = 100 * MB; // under the budget again: normal rules return
+    await g.enforce();
+    allocated.value = 350 * MB;
+    await g.enforce();
+    expect(calls).toContain('dropPlayer');
+  });
+
+  function floorGov(value: number) {
+    const allocated = { value };
+    const { t, calls } = fake(allocated, { value: 0 });
+    (t as unknown as { clearEngine(): Promise<void> }).clearEngine = async () => void calls.push('clearEngine');
+    (t as unknown as { dropPlayerFrames(): void }).dropPlayerFrames = () => void calls.push('dropPlayer');
+    (t as unknown as { dropMediaFrames(): void }).dropMediaFrames = () => void calls.push('dropMedia');
+    const g = new MemoryGovernor(t, 300 * MB, noStorage);
+    return { allocated, calls, g };
+  }
+  const learn = async (g: MemoryGovernor, calls: string[]) => {
+    for (let i = 0; i < 4; i++) await g.enforce();
+    calls.length = 0;
+  };
+
+  it('the floor clears when usage drops by 20%, then caches are dropped again', async () => {
+    const { allocated, calls, g } = floorGov(350 * MB);
+    await learn(g, calls);
+    await g.enforce();
+    expect(calls).toEqual([]);
+    allocated.value = 270 * MB; // below 80% of the floor: it clears (and 270 MB is under the 300 MB budget)
+    await g.enforce();
+    allocated.value = 350 * MB; // the same size as before is now handled by the normal steps again
+    await g.enforce();
+    expect(calls).toContain('dropPlayer');
+  });
+
+  it('growth past the cap is not allowed, even with a floor', async () => {
+    const { allocated, calls, g } = floorGov(350 * MB);
+    await learn(g, calls);
+    allocated.value = 380 * MB; // above min(floor * 1.05, budget * 1.25) = 367.5 MB
+    await g.enforce();
+    expect(calls).toContain('clearEngine');
+  });
+
+  it('freeMemory and a project change clear the floor', async () => {
+    for (const how of ['free', 'change'] as const) {
+      const { calls, g } = floorGov(350 * MB);
+      await learn(g, calls);
+      if (how === 'free') await g.freeMemory();
+      else g.clearFloor();
+      calls.length = 0;
+      await g.enforce();
+      expect(calls).toContain('dropPlayer');
+    }
+  });
+
   it('a requested mode (export) shifts the split and restores it afterwards', () => {
     const { t, calls } = fake({ value: 0 }, { value: 0 });
     const g = new MemoryGovernor(t, 1000 * MB, noStorage);

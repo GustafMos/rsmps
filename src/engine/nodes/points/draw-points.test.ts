@@ -178,4 +178,22 @@ describe('draw-points node', () => {
     expect(lit).toBeGreaterThan(100);
     freePointBuffers();
   });
+  it('a crowd of glowing dots keeps its colour (Soft) and only burns to white with Add light', { timeout: 120_000 }, async () => {
+    const t = await harness([pointsSource as never]);
+    // 400 blue and orange points piled in a small cluster: their halos overlap hundreds of times
+    const n = 400;
+    const P = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { P[i * 3] = Math.cos(i) * 0.3; P[i * 3 + 1] = Math.sin(i * 1.7) * 0.3; }
+    const Cd = { size: 4 as const, data: new Float32Array(n * 4).map((_, i) => (i % 4 === 3 ? 1 : i % 4 === 1 ? 0.3 : (i >> 2) % 2 === (i % 4 === 0 ? 0 : 1) ? 0.9 : 0.1)) };
+    current = makePoints(P, { Cd, size: { size: 1 as const, data: new Float32Array(n).fill(0.05) } });
+    const mk = (glowBlend: string) => graph(96, 96, [['s', 'test-points-source', {}], ['d', 'draw-points', { glow: 5, glowBlend }]], [['s', 'out', 'd', 'points']]);
+    const white = async (glowBlend: string) => {
+      const px = await t.pixels((await t.evalGraph(mk(glowBlend), 'd')) as ImageValue);
+      let w = 0;
+      for (let y = 0; y < 96; y++) for (let x = 0; x < 96; x++) { const c = px.at(x, y); if (c[3] > 10 && c[0] > 235 && c[1] > 235 && c[2] > 235) w++; }
+      return w;
+    };
+    expect(await white('soft')).toBe(0);
+    expect(await white('add')).toBeGreaterThan(20);
+  });
 });

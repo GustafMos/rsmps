@@ -129,6 +129,8 @@ export class MemoryGovernor {
   private forced: Mode[] = [];
   private timer: ReturnType<typeof setInterval> | null = null;
   private hiddenTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Bytes the project needs even with every cache empty (0 = none known). */
+  private pinned = 0;
   private busy = false;
   private step = 0;
   private ramTotal: number;
@@ -282,10 +284,21 @@ export class MemoryGovernor {
       if (this.t.gpu.stats().idleBytes > idleCap) await this.t.exclusive(() => this.t.gpu.trimIdleTo(idleCap));
       if (this.t.gpu.allocatedBytes <= this.total) {
         this.step = 0;
+        this.pinned = 0;
         return;
       }
+      // What the project itself needs (a 2-million-point simulation holds ~450 MB that no cache clearing can give back): once every step
+      // has run and the card is still over, that is the floor. Dropping the frame cache and the simulation every second would only make
+      // the app rebuild them again and again, so the limit rises to the floor (plus a margin) until memory falls back under the budget.
+      if (this.pinned > 0 && this.t.gpu.allocatedBytes < this.pinned * 0.8) this.pinned = 0; // usage fell clearly: the floor is stale
+      if (this.pinned > 0 && this.t.gpu.allocatedBytes <= Math.min(this.pinned * 1.05, this.total * 1.25)) return;
       await this.t.exclusive(() => this.t.gpu.trimIdleTo(0));
       if (this.t.gpu.allocatedBytes <= this.total) return;
+      // Re-baseline (not a ratchet): measured after trimming idle textures, and only once step 3 has had its effect (a tick later).
+      if (this.step >= 3 && this.t.gpu.allocatedBytes <= this.total * 1.25) {
+        this.pinned = this.t.gpu.allocatedBytes;
+        return;
+      }
       const steps = [
         () => this.t.dropPlayerFrames(),
         () => this.t.dropMediaFrames(),
@@ -301,6 +314,12 @@ export class MemoryGovernor {
     }
   }
 
+  /** The project changed: forget the learned floor so it is measured again. */
+  clearFloor(): void {
+    this.pinned = 0;
+    this.step = 0;
+  }
+
   /** Give everything back that can be rebuilt: frame caches, engine cache, idle textures. The picture on screen stays. */
   async freeMemory(): Promise<void> {
     this.t.dropPlayerFrames();
@@ -309,5 +328,6 @@ export class MemoryGovernor {
     await this.t.exclusive(() => this.t.gpu.trim());
     // The RAM tier is kept: it is what makes freeing GPU memory cheap (results come back from RAM instead of being recomputed).
     this.step = 0;
+    this.pinned = 0;
   }
 }

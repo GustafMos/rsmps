@@ -210,8 +210,9 @@ export const TRIES: Try[] = [
         },
       },
       { id: 'draw', type: 'draw-points', label: 'Show dots', params: { look: 'round', size: 0.6, glow: 0.3 } },
+      { id: 'cam', type: 'camera', label: 'Flat camera on the picture', params: { projection: 'orthographic', rig: 'free', posX: 0, posY: 0, posZ: -10, targetX: 0, targetY: 0, targetZ: 0, orthoSize: 2.6 } },
     ],
-    wires: ['pic>topts.picture', 'topts.points>sim.points', 'sim.points>draw.points'],
+    wires: ['pic>topts.picture', 'topts.points>sim.points', 'sim.points>draw.points', 'cam.camera>draw.camera'],
     focus: 'draw',
   },
 ];
