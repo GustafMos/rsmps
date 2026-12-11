@@ -416,6 +416,7 @@ Special thanks to:
 - **Björn Ottosson** — [OKLab](https://bottosson.github.io/posts/oklab/) (MIT).
 - **MaxK1920** — [stardetect](https://github.com/MaxK1920/stardetect), the inspiration for the Detect & Track nodes (no code is shared; RSMPS uses its own classical detectors).
 - **Daniel Greenheck** — [ez-tree](https://github.com/dgreenheck/ez-tree) (MIT), the Tree node's growing.
+- **Spu7Nix** — [obamify](https://github.com/Spu7Nix/obamify) (MIT), the idea behind Rearrange Pixels: moving one picture's pixels so they form another, drawn as gap-free cells. RSMPS's code is its own.
 - **Quaternius** — Universal Animation Library (CC0), the ready-made human moves.
 - **Poly Haven** — [skies](https://polyhaven.com) (CC0).
 - **Dimforge** — [Rapier](https://rapier.rs) (Apache-2.0), the physics engine.

@@ -58,7 +58,7 @@ export default defineNode({
   id: 'rearrange-pixels',
   title: 'Rearrange Pixels',
   category: 'transform',
-  description: 'Turns one picture into another by moving its pixels around: every pixel of the first picture flies to a new spot so that, all together, they make the second picture. The colours stay the first picture\'s own. With nothing wired it plays an example so you can see it at once.',
+  description: 'Turns one picture into another by moving its pixels around: every pixel of the first picture flies to a new spot so that, all together, they make the second picture. The colours stay the first picture\'s own. With nothing wired it plays an example so you can see it at once. Idea from Spu7Nix\'s open-source pixel rearranging app (MIT), see Credits.',
   keywords: ['morph', 'transform', 'pixels', 'rearrange', 'shuffle', 'sort', 'turn into', 'pixel', 'move pixels', 'turn one picture into another', 'transition', 'reassemble', 'swap'],
   guide: {
     does: 'Moves the pixels of one picture so that they form a different picture, and shows them flying there.',
