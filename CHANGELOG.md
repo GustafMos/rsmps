@@ -15,6 +15,11 @@ Pick the parts of a picture that face a direction: glow only on the undersides, 
 ### Changed
 - Normal Map has a new Height from choice, Depth map, made for a depth picture from Depth from Picture or AI Depth. It reads the Height picture if one is wired, otherwise the Image. Strength scales with the picture size, so it looks the same at any resolution, and it has its own Smoothing that starts higher to even out the stair steps of a depth map. The other choices and every old project are unchanged.
 
+### Fixed
+- Simulate Materials no longer keeps the graphics card at full load: a live simulation and Fill cache leave the card short rests, so phones stay cooler and the page stays responsive.
+- Jumping ahead or pressing Play far from where a simulation was no longer freezes the app: it catches up in small pieces and shows the newest finished frame, with "Catching up · frame k of N" on the node.
+- Jumping ahead in a simulation starts from the nearest saved point instead of from the beginning.
+
 ## [0.90.0-beta.8] - 2026-12-11
 
 Sand and liquid meet 3D objects: piles on them, flows around them, gets pushed by them.

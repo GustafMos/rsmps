@@ -1,4 +1,8 @@
 import type { Try } from '../types';
+import { TRIES as BETA7 } from './0.90.0-beta.7';
+
+/** The sand and water graph of the beta.7 try, reused to show catching up. */
+const SAND_WATER = BETA7.find((t) => t.id === 'b90-7-liquid-surface')!;
 
 const SCENE = {
   nodes: [
@@ -53,5 +57,18 @@ export const TRIES: Try[] = [
     nodes: [...SCENE.nodes, ...CHAIN.nodes],
     wires: [...SCENE.wires, ...CHAIN.wires],
     focus: 'out',
+  },
+  {
+    ...SAND_WATER,
+    id: 'b90-9-catch-up',
+    version: '0.90.0-beta.9',
+    title: 'Jump ahead without freezing',
+    steps: [
+      'Look at the sand and the water at the start. Do not press play yet.',
+      'Drag the playhead to the very end of the timeline.',
+      'Watch Simulate Materials: it says "Catching up · frame k of N" while the finished frames step forward, and the rest of the app keeps answering.',
+      'Press play and let it run a while. The phone should stay cool and the page should keep responding.',
+    ],
+    expect: 'No freeze when you jump ahead: the picture steps forward to the end with a "Catching up" note on the node, and playing does not keep the graphics card at full load.',
   },
 ];
