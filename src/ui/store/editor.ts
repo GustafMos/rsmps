@@ -65,6 +65,7 @@ import { makeWire, wireError } from '../lib/wireConvert';
 import { cameraNodeFor, isHandheld, motionNodeParams } from '../lib/handheld';
 import { firstImagePort, inputsAccepting, outputsFeeding, paletteInputPort, sourceDefFor } from '../lib/sockets';
 import { effectivePins, isParamPort, layoutFor } from '../lib/layout';
+import { nodeViewStore } from './nodeView';
 import { remapStopEdges } from '../../engine/lib/stop-pictures';
 import { frameRects, nodeRects } from '../lib/geometry';
 import { convertNode, describeDropped } from '../lib/convert';
@@ -473,8 +474,41 @@ export class Editor {
   /** Start over from the current graph without moving anything (after load / undo / redo). */
   syncHeights(): void {
     const g = this.level;
-    this.heights = new Map(g.nodes.map((n) => [n.id, layoutFor(g, n, defOf(this.registry, n)).height]));
+    this.heights = this.heightsOf(g);
     this.pushed.clear();
+  }
+
+  /** Layout heights per node, redone only for nodes whose own object, wires, view settings or definition changed (a layout reads nothing else). */
+  private heightCache = new Map<string, { node: NodeInstance; def: unknown; view: unknown; h: number }>();
+  private heightEdges: readonly Edge[] | null = null;
+  private heightsOf(g: GraphDoc): Map<string, number> {
+    const view = nodeViewStore.get();
+    if (this.heightEdges !== g.edges) {
+      // the nodes at either end of an added or removed wire (a layout reads the wires of its own node only)
+      const old = new Set(this.heightEdges ?? []);
+      const now = new Set(g.edges);
+      const touched = new Set<string>();
+      for (const e of g.edges) if (!old.has(e)) (touched.add(e.from.node), touched.add(e.to.node));
+      for (const e of old) if (!now.has(e)) (touched.add(e.from.node), touched.add(e.to.node));
+      for (const id of touched) this.heightCache.delete(id);
+      this.heightEdges = g.edges;
+    }
+    const out = new Map<string, number>();
+    const seen = new Set<string>();
+    for (const n of g.nodes) {
+      const def = defOf(this.registry, n);
+      const c = this.heightCache.get(n.id);
+      let h: number;
+      if (c && c.node === n && c.def === def && c.view === view) h = c.h;
+      else {
+        h = layoutFor(g, n, def).height;
+        this.heightCache.set(n.id, { node: n, def, view, h });
+      }
+      out.set(n.id, h);
+      seen.add(n.id);
+    }
+    if (this.heightCache.size > seen.size) for (const id of this.heightCache.keys()) if (!seen.has(id)) this.heightCache.delete(id);
+    return out;
   }
 
   /** Briefly animate node moves that the app made (not the user): see `.rs-slide` in node.css. */
@@ -491,7 +525,7 @@ export class Editor {
   reflow(): void {
     const g0 = this.level;
     let g = g0;
-    const cur = new Map(g0.nodes.map((n) => [n.id, layoutFor(g0, n, defOf(this.registry, n)).height]));
+    const cur = this.heightsOf(g0);
     for (const [id, h] of cur) {
       const prev = this.heights.get(id);
       if (prev === undefined) continue;

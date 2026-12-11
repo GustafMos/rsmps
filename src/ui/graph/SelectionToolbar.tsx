@@ -18,7 +18,7 @@ export function SelectionToolbar() {
   const el = useRef<HTMLDivElement>(null);
   const single = selection.length === 1 ? graph.nodes.find((n) => n.id === selection[0]) : undefined;
 
-  const bounds = useMemo(() => {
+  const rawBounds = useMemo(() => {
     const picked = graph.nodes.filter((n) => selection.includes(n.id));
     if (!picked.length) return null;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -28,6 +28,12 @@ export function SelectionToolbar() {
     }
     return { x0, y0, x1, y1 };
   }, [graph, selection, ed]);
+  // same box = same object: an edit elsewhere (a slider on another node) must not re-place the banner
+  const lastBounds = useRef(rawBounds);
+  const a = lastBounds.current, b = rawBounds;
+  if (a !== b && !(a && b && a.x0 === b.x0 && a.y0 === b.y0 && a.x1 === b.x1 && a.y1 === b.y1)) lastBounds.current = b;
+  const bounds = lastBounds.current;
+  const barEl = useRef<HTMLElement | null>(null);
 
   const place = () => {
     const t = el.current;
@@ -52,7 +58,8 @@ export function SelectionToolbar() {
     const left = Math.max(4, Math.min(bounds.x0 * zoom + x, W - w - 4));
     top = Math.max(4, Math.min(top, H - h - 4));
     // The graph's own toolbar (Add, frame, tidy, search, zoom) sits top left: if the banner would land on it, attach under the selection instead.
-    const bar = ctl.root?.querySelector('.rs-graph__bar') as HTMLElement | null;
+    if (!barEl.current?.isConnected) barEl.current = ctl.root?.querySelector('.rs-graph__bar') as HTMLElement | null;
+    const bar = barEl.current;
     if (!below && bar && ctl.root) {
       const root = ctl.root.getBoundingClientRect();
       const b = bar.getBoundingClientRect();

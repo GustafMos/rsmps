@@ -161,13 +161,16 @@ interface Scope {
   staticNew?: [string, string, string][];
   /** Scopes made by `ctx.pull(input, { duration, loop })` (another project length / loop setting seen upstream), by `duration|loop`. Each such scope has its own. */
   clocks?: Map<string, Scope>;
+  /** How many delayed wires (OutputDef.delayed) deep this evaluation is: a preview stops at `Engine.DELAY_CAP`. */
+  delay?: number;
 }
 
 /** Node and inbound-wire maps of a graph, built once per graph object (the cache-hit path then does no O(nodes) work to start). */
 /** Documents with another project length / loop setting, by original document then `duration|loop` (`scopeClock`). */
 const clockGraphs = new WeakMap<GraphDoc, Map<string, GraphDoc>>();
-const indexMemo = new WeakMap<GraphDoc, { nodes: Map<string, NodeInstance>; inbound: Map<string, Edge[]>; feedbackIn: Map<string, Edge[]> }>();
-function graphIndex(graph: GraphDoc, registry: Registry): { nodes: Map<string, NodeInstance>; inbound: Map<string, Edge[]>; feedbackIn: Map<string, Edge[]> } {
+type GraphIdx = { nodes: Map<string, NodeInstance>; inbound: Map<string, Edge[]>; feedbackIn: Map<string, Edge[]>; delayed: Set<Edge> };
+const indexMemo = new WeakMap<GraphDoc, GraphIdx>();
+function graphIndex(graph: GraphDoc, registry: Registry): GraphIdx {
   const hit = indexMemo.get(graph);
   if (hit) return hit;
   const nodes = new Map(graph.nodes.map((n) => [n.id, n]));
@@ -175,13 +178,17 @@ function graphIndex(graph: GraphDoc, registry: Registry): { nodes: Map<string, N
   // A wire into a feedback node (NodeDef.feedback) is not a dependency of this frame: it is kept apart, so ordering, signatures and cycle
   // detection never see it. The engine reads it after the frame (see `captureFeedback`).
   const feedbackIn = new Map<string, Edge[]>();
+  // Wires that leave a DELAYED output (OutputDef.delayed): they carry the source's value from the previous frame, so they are not
+  // dependencies of this frame (structure signatures stop at them; the evaluator reads the source at frame - 1).
+  const delayed = new Set<Edge>();
   for (const e of graph.edges) {
+    if (defOf(registry, nodes.get(e.from.node))?.outputs[e.from.port]?.delayed) delayed.add(e);
     const map = defOf(registry, nodes.get(e.to.node))?.feedback ? feedbackIn : inbound;
     const list = map.get(e.to.node);
     if (list) list.push(e);
     else map.set(e.to.node, [e]);
   }
-  const idx = { nodes, inbound, feedbackIn };
+  const idx = { nodes, inbound, feedbackIn, delayed };
   indexMemo.set(graph, idx);
   return idx;
 }
@@ -427,13 +434,15 @@ export class Engine {
   private cache = new Map<string, Entry>();
   private cacheBytes = 0;
   /** What a node read last time under a given static signature: decides whether time/item enter its key. */
-  private reads = new Map<string, { time: boolean; item: boolean; path?: boolean }>();
+  private reads = new Map<string, { time: boolean; item: boolean; path?: boolean; delay?: boolean }>();
   private lite = new Map<string, LiteEntry>();
   /** `usesPrevious` nodes: "<structure>@<frame>" -> cache key of that frame's result (see RenderCtx.previous). Bounded. */
   private selfIndex = new Map<string, string>();
   /** `keepsState` nodes: per node INSTANCE id, the last stored state and the one before it (see RenderCtx.lastState). Not evictable. */
   private stateRenders = 0;
   private nodeStates = new Map<string, { cur: { frame: number; state: unknown }; prev: { frame: number; state: unknown } | null }>();
+  /** A preview follows at most this many delayed wires back from a cold start. */
+  static readonly DELAY_CAP = 3;
   static readonly SELF_INDEX_MAX = 512;
   /** Upper bound of CPU-only analysis results kept (see LiteEntry). */
   static readonly LITE_MAX = 6000;
@@ -620,12 +629,23 @@ export class Engine {
       if (!target || target.node !== '') scope.errors.set(req.node, 'Node not found');
     } else {
       const def = defOf(this.registry, node);
-      const result = await this.evalNode(node.id, scope);
+      // Viewing a DELAYED output (Feedback's Last result) directly shows the node as it was one frame earlier, the same thing a wire out of it
+      // carries (nothing at frame 0 unless the project loops: then the last frame).
+      const viewPort = target?.port ?? def?.previewOutput ?? Object.keys(def?.outputs ?? {})[0];
+      const viewDelayed = !!(viewPort && def?.outputs[viewPort]?.delayed);
+      let result: NodeResult | null;
+      if (viewDelayed) {
+        const project = scope.graph.project;
+        const total = Math.max(1, Math.round(project.duration * project.fps));
+        const here = Math.round(scope.frame);
+        const back = here - 1 < 0 && project.loop && total > 1 ? total - 1 : here - 1;
+        result = back < 0 ? null : await this.evalNode(node.id, { ...scope, frame: back, seconds: back / project.fps });
+      } else result = await this.evalNode(node.id, scope);
       await this.captureFeedback(scope);
       if (def && result) {
         const port = target?.port ?? def.previewOutput ?? Object.keys(def.outputs)[0];
         value = port ? (result.outputs[port] ?? null) : null;
-        if (port) made = { result, port };
+        if (port && !viewDelayed) made = { result, port };
         // Output-category nodes have no outputs: hand back what arrives on their first input.
         if (!port) {
           const firstIn = Object.keys(def.inputs)[0];
@@ -1315,6 +1335,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
 
       // 1. Gather inputs (sockets and param sockets) from upstream.
       const edges = scope.inbound.get(id) ?? [];
+      const delayedIn = graphIndex(scope.graph, this.registry).delayed;
       const inputs: Record<string, Value | Value[] | null> = {};
       const sigs: string[] = [];
       const wiredParams: Record<string, Value> = {};
@@ -1342,7 +1363,26 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           const first = (inputs[edge.to.port] as Value[])[0] as { width?: number; height?: number; unit?: number } | undefined;
           if (first && typeof first.width === 'number' && typeof first.height === 'number') evalScope = this.scopeSized(scope, first.width, first.height, first.unit ?? scope.canvas.unit);
         }
-        const up = await this.evalNode(edge.from.node, evalScope, !!fromType && !isTextureSocket(fromType));
+        // A wire out of a delayed output carries the source's value from frame - 1 (nothing at frame 0). A preview that is already
+        // DELAY_CAP frames deep into such steps stops there (the node sees nothing and starts fresh), so a cold start never spirals;
+        // an export ('final') goes back as far as needed, so it stays exact.
+        let up: NodeResult | null;
+        if (delayedIn.has(edge)) {
+          // With the project's Loop on, frame 0 follows the LAST frame (the seam closes); the chain of steps is bounded by the node itself
+          // (Feedback stops at its Memory, `RenderCtx.delayDepth`) and, as a safety net, by one trip round the loop.
+          const project = scope.graph.project;
+          const total = Math.max(1, Math.round(project.duration * project.fps));
+          const here = Math.round(evalScope.frame);
+          const back = here - 1 < 0 && project.loop && total > 1 ? total - 1 : here - 1;
+          const depth = (evalScope.delay ?? 0) + 1;
+          if (back < 0 || depth > total + 1 || (evalScope.quality === 'preview' && depth > Engine.DELAY_CAP)) up = null;
+          else {
+            this.widenAllowance(edge.from.node, 3);
+            up = await this.evalNode(edge.from.node, { ...evalScope, frame: back, seconds: back / scope.graph.project.fps, delay: depth }, !!fromType && !isTextureSocket(fromType));
+          }
+          tvIn = true;
+          tvPorts.add(edge.to.port);
+        } else up = await this.evalNode(edge.from.node, evalScope, !!fromType && !isTextureSocket(fromType));
         if (up?.tv) {
           tvIn = true;
           tvPorts.add(edge.to.port);
@@ -1506,8 +1546,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       );
       const readsKey = `${id}|${staticSig}`;
       const known = this.reads.get(readsKey);
-      const fullKey = (r: { time: boolean; item: boolean; path?: boolean }) =>
-        staticSig + (r.path ? `^${id}` : '') + (r.time ? `@${scope.frame}/${scope.graph.project.fps}/${scope.graph.project.duration}/${scope.graph.project.loop}` : '') + (r.item ? `#${scope.item}/${scope.itemCount}` : '');
+      const fullKey = (r: { time: boolean; item: boolean; path?: boolean; delay?: boolean }) =>
+        staticSig + (r.path ? `^${id}` : '') + (r.delay ? `~${scope.delay ?? 0}` : '') + (r.time ? `@${scope.frame}/${scope.graph.project.fps}/${scope.graph.project.duration}/${scope.graph.project.loop}` : '') + (r.item ? `#${scope.item}/${scope.itemCount}` : '');
       if (known && !def.keepsState) {
         // (a keepsState node is never served from the cache: its key has no history, so a replay would see last run's position)
         // Most recently used last: the pruning in evict() then drops what no frame asks for any more, never the static nodes in use.
@@ -1523,7 +1563,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       }
 
       // 6. Render.
-      const used = { time: false, item: false, path: false };
+      const used: { time: boolean; item: boolean; path: boolean; delay: boolean } = { time: false, item: false, path: false, delay: false };
       const project = scope.graph.project;
       const totalFrames = Math.max(1, Math.round(project.duration * project.fps));
       const time: TimeInfo = {
@@ -1588,6 +1628,11 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         quality: scope.quality,
         // Seed base: the id the node has in its own level, so grouping a node never changes its look (docs/ENGINE.md, "Group nodes").
         nodeId: localId(id),
+        get delayDepth() {
+          used.delay = true;
+          used.time = true;
+          return scope.delay ?? 0;
+        },
         get path() {
           used.path = true;
           return id;
@@ -1746,8 +1791,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       return 'missing';
     }
     // sorted by socket, but the order of the wires into one socket is kept (the layers of a Stack): a reordered wire is a different structure
+    // a wire out of a delayed output ends the signature (the loop it closes would never end): it counts as "last frame's <that node's type>"
+    const delayedEdges = graphIndex(scope.graph, this.registry).delayed;
     const ins = (scope.inbound.get(id) ?? [])
-      .map((e) => [e.to.port, `${e.to.port}<${e.from.port}${e.convert ? '>' + e.convert : ''}:${this.structSig(e.from.node, scope, seen, full, memo, undefined, skipLive, loose)}`] as const)
+      .map((e) => [e.to.port, `${e.to.port}<${e.from.port}${e.convert ? '>' + e.convert : ''}:${delayedEdges.has(e) ? `delayed:${scope.nodes.get(e.from.node)?.type}` : this.structSig(e.from.node, scope, seen, full, memo, undefined, skipLive, loose)}`] as const)
       .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
       .map((x) => x[1])
       .join(',');

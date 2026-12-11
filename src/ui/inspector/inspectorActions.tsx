@@ -19,6 +19,7 @@ import { ObjectAr, canShowObjectAr } from './ObjectAr';
 import { TURN_INTO, TURN_INTO_LABEL, canTurnInto, materialOf, turnedIntoOf } from '../../engine/lib/materials-setup';
 import { looksLikeWebPage } from '../../engine/lib/live-source';
 import { FACING_CHOICES, canMakeNormalMap, canMaskByFacing, makeNormalMap, maskByFacing, normalMapOf } from '../../engine/lib/facing-setup';
+import { canLoopThroughEffect, loopEffectOf, loopThroughEffect } from '../../engine/lib/feedback-loop-setup';
 import { ObjectScope, canShowObjectScope } from './ObjectScope';
 
 /** The pages of a node's inspector. Settings is always there; the others show only when they have something for the node. */
@@ -308,6 +309,30 @@ function MaskByFacing({ id, ed, app }: ActionCtx) {
   );
 }
 
+function LoopThroughEffect({ id, ed, app }: ActionCtx) {
+  const done = loopEffectOf(ed.level, id);
+  return (
+    <div className="rs-insp__sec" data-feedback-loop-setup>
+      <button
+        className="rs-btn"
+        data-feedback-loop
+        onClick={() => {
+          let made = '';
+          ed.editLevel((g) => {
+            const r = loopThroughEffect(g, ed.registry, id);
+            made = r.effectId;
+            return r.graph;
+          });
+          if (made) { ed.select([made]); frameGraph(app); }
+        }}
+      >
+        {done ? 'Show the effect it loops through' : 'Loop through an effect'}
+      </button>
+      <p className="rs-insp__hint">Adds a Blur and wires Last result into it and back into Loop back, so the trail passes through it every frame. Swap the Blur for any effects you like.</p>
+    </div>
+  );
+}
+
 function MakeNormalMap({ id, ed, app }: ActionCtx) {
   const done = normalMapOf(ed.level, id);
   return (
@@ -358,6 +383,7 @@ export const INSPECTOR_ACTIONS: InspectorAction[] = [
   { id: 'plant-trees', page: 'add', section: 'Land', applies: ({ ed, node }) => canPlantTrees(node) && has(ed, 'scatter-terrain'), Panel: PlantTrees },
   { id: 'color-land', page: 'add', section: 'Land', applies: ({ ed, node }) => canPlantTrees(node) && has(ed, 'land-colors'), Panel: ColorLand },
   { id: 'facing-setup', page: 'add', section: 'Mask by facing direction', applies: ({ ed, node }) => canMaskByFacing(node, ed.registry), Panel: MaskByFacing },
+  { id: 'feedback-loop', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canLoopThroughEffect(node, ed.registry), Panel: LoopThroughEffect },
   { id: 'normal-map-setup', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canMakeNormalMap(node, ed.registry), Panel: MakeNormalMap },
   { id: 'use-webpage', page: 'add', section: 'Use it for', applies: ({ ed, node }) => node.type === 'url-in' && has(ed, 'webpage-in') && looksLikeWebPage(String(node.params.url ?? '')), Panel: UseWebPage },
   { id: 'object-physics', page: 'physics', section: 'Physics', applies: ({ ed, node }) => canShowObjectPhysics(node, ed.registry), Panel: ({ node }) => <ObjectPhysics node={node} /> },

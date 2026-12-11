@@ -29,6 +29,7 @@ export default defineNode({
       'You can also wire a picture into Warp (optional).',
       'Change Memory, Gain per frame and Zoom per frame in the panel until it looks right. Turn on Live trail to smear what you do while it plays, like a video mixer.',
       'Use the Image output: wire it into the next effect, or into Output to see the result.',
+      'To let the trail pass through effects, press Loop through an effect on the Do more page. It wires Last result through a Blur and back into Loop back. Swap the Blur for any chain of effects.',
     ],
     needs: [
       { input: 'image', hint: 'Wire a picture here.' },
@@ -39,8 +40,22 @@ export default defineNode({
   inputs: {
     image: { type: 'image', required: true, label: 'Image' },
     warp: { type: 'image', label: 'Warp (optional)' },
+    loopBack: {
+      type: 'image',
+      label: 'Loop back',
+      lazy: true,
+      hint: 'Wire the end of a chain of effects that starts at Last result. The trail then passes through those effects every frame, so the damage builds up. Nothing wired: the node loops by itself.',
+    },
   },
-  outputs: { image: { type: 'image', label: 'Image' } },
+  outputs: {
+    image: { type: 'image', label: 'Image' },
+    lastResult: {
+      type: 'image',
+      label: 'Last result',
+      delayed: true,
+      visibleIf: () => true,
+    },
+  },
   usesPrevious: true,
   // Live trail: the history is identified by the wiring alone, so editing any setting (here or upstream) keeps the trail.
   previousLoose: (p) => !!p.live,
@@ -73,8 +88,11 @@ export default defineNode({
     blur: { type: 'number', default: 0, min: 0, max: 20, softMax: 6, step: 0.1, unit: 'px', label: 'Blur per frame' },
     warpAmount: { type: 'number', default: 8, min: 0, max: 100, softMax: 40, step: 0.5, unit: 'px', label: 'Warp amount', hint: 'Used when an image is wired to Warp: its red and green push the trail around (0.5 = no push).' },
   },
-  summary: (p) => `${p.memory} frames · x${p.zoom} · gain ${p.decay}`,
+  summary: (p, wired) =>
+    wired?.has('loopBack') ? `loops through your effects · x${p.zoom} · gain ${p.decay}` : `${p.memory} frames · x${p.zoom} · gain ${p.decay}`,
   async render(ctx) {
+    // Last result is this node's own picture (the engine hands it on one frame late through its delayed wires, and the viewer shows it one frame late too).
+    const made = (await (async () => {
     const p = ctx.params;
     const src = ctx.in.image;
     const gpu = ctx.gpu;
@@ -131,6 +149,22 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   }
 }`,
       });
+
+    // Loop back wired: the trail passes through the wired effects. Last result (delayed: the engine hands the chain this node's picture from
+    // the previous frame) -> effects -> Loop back; each frame lays the incoming picture over that chain's result. The history is limited to
+    // Memory frames (this frame is depth 0, each delayed step back is one deeper; at Memory - 1 the node starts fresh). With Loop on, frame 0
+    // follows the LAST frame (the engine wraps the delayed read), so the seam closes the way the plain mode closes it; with Loop off, frame 0
+    // starts fresh. A preview that started cold has less history (the engine caps delayed steps); an export is exact.
+    if (ctx.inputSignature('loopBack') !== '') {
+      const t = ctx.time;
+      const total = Math.max(1, Math.round(t.duration * t.fps));
+      const depth = ctx.delayDepth;
+      const room = Math.min(K, t.loop ? total : K) - 1;
+      const hasPast = t.loop ? total > 1 : Math.round(t.frame) > 0;
+      const back = hasPast && depth < room ? ((await ctx.pull('loopBack')) as ImageValue | null) : null;
+      const out = step(src, back && back.width === src.width && back.height === src.height ? back : null);
+      return { image: out, lastResult: out } as never;
+    }
 
     // Live trail: one step from last frame's picture, whatever the input is. No fold and no still shortcut, so edits made while playing smear.
     if (p.live) {
@@ -248,5 +282,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       }
     }
     return { image: accA as ImageValue, carry: (share ? accA : accB) as ImageValue } as never;
+    })()) as unknown as Record<string, unknown>;
+    return { ...made, lastResult: made.image } as never;
   },
 });
