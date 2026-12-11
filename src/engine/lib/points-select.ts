@@ -231,7 +231,7 @@ export function limitToPicked(before: PointsValue, after: PointsValue, name: str
 
 /** Plain-words parameters shared by every node that can be limited to picked points. */
 export const onlySelectedParams = {
-  onlySelected: { type: 'bool' as const, default: false, label: 'Only selected', advanced: true, hint: 'On: only points picked with Select Points are changed (a soft pick changes them less). The others stay exactly as they are.' },
+  onlySelected: { type: 'bool' as const, default: false, label: 'Only selected', hint: 'On: only points picked with Select Points are changed (a soft pick changes them less). The others stay exactly as they are.' },
   selectName: { type: 'string' as const, default: SELECTED, label: 'Selection name', advanced: true, hint: 'Which pick to use, when you made more than one with Select Points. Normally leave it as it is.', visibleIf: (p: Record<string, unknown>) => !!p.onlySelected },
 };
 
