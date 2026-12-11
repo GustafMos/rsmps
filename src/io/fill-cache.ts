@@ -74,6 +74,7 @@ export function spareWhilePlaying(timeLeftMs: number, estimateMs: number, waited
 /** While playing, how long Fill cache finds no spare time before it says so (and lets one frame in per STARVED_WAIT_MS). */
 export const FILL_STARVED_MS = 2000;
 export const FILL_WAITING_PLAYING = 'Playback is using all the time, so frames are cached slowly. Pause for the fastest fill.';
+export const FILL_WAITING_HIDDEN = 'Paused while the app is in the background. It goes on when you come back.';
 export const FILL_WAITING_JOB = 'Waiting for a background job (a "caching" card) to finish.';
 
 /**
