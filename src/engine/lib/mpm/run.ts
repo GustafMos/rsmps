@@ -75,7 +75,7 @@ export class MpmRun {
   }
 
   private get maxCheckpoints(): number {
-    return Math.max(0, Math.min(16, Math.floor(CHECKPOINT_BUDGET / Math.max(1, this.solver.count * MPM_BYTES_PER_PARTICLE))));
+    return Math.max(0, Math.min(16, Math.floor(CHECKPOINT_BUDGET / Math.max(1, this.solver.count * MPM_BYTES_PER_PARTICLE + this.solver.snapshotExtraBytes))));
   }
 
   /** The frame the state shows. */

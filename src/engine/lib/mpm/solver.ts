@@ -9,9 +9,9 @@ import { uncountedAlloc } from '../../gpu/gpu';
 import type { PointsGpuTextures, SimAlloc } from '../points-sim/solver';
 import { dispatchSize, packState } from '../points-sim/solver';
 import { gpuPointsRows, gpuPointsWidth } from '../points-gpu';
-import { EXPORT, G2P, G2P_THINGS, GRID, GRID_THINGS, MATPACK, P2G, SPARSE, UNIFORM_BYTES } from './wgsl';
+import { EXPORT, EXPORT_REST, G2P, G2P_THINGS, GRID, GRID_THINGS, MATPACK, P2G, SPARSE, SPARSE_REST, UNIFORM_BYTES } from './wgsl';
 import { MAX_THINGS, RECORD_V4, SHELL_HALF_CELLS, SKIN_CELLS, packAtlas, poseOf, sdfFor, sizeOf, voxelFor, writeRecords, type ThingFrames, type ThingPart } from './things';
-import { MAT_COLOR, MAT_COUNT, MAX_POOL_BLOCKS, MPM_SPEED, blockCount, blocksOf, materialsPresent, mpmTiming, particleBounds, resolveGrid, volumeScale, type MpmGrid, type MpmSpec, type MpmTiming } from './spec';
+import { MAT_COLOR, MAT_COUNT, MAX_POOL_BLOCKS, MPM_SPEED, blockCount, blocksOf, materialsPresent, mpmTiming, particleBounds, resolveGrid, restSpeeds, restSubsteps, volumeScale, type MpmGrid, type MpmSpec, type MpmTiming } from './spec';
 
 export interface MpmParticles {
   count: number;
@@ -46,6 +46,8 @@ export interface MpmSnapshot {
   /** matTo and the colours: both change when a particle turns into another material. */
   mt: GPUBuffer;
   col: GPUBuffer;
+  /** Resting particles: the block stamps, which belong to the state. */
+  bs?: GPUBuffer;
   step: number;
 }
 
@@ -120,6 +122,8 @@ export class MpmSolver {
   readonly cap: number;
   /** True when the grid is sparse (the default); false = the dense fallback. */
   readonly sparse: boolean;
+  /** True when still blocks go to sleep (the spec asks for it, the grid is sparse and the box is not huge). */
+  readonly rest: boolean;
   /** Sparse: the most blocks (4 x 4 x 4 cells) the pool holds at once. 0 when dense. */
   readonly poolBlocks: number;
   /** Grid cells one substep works on, as far as the budget is concerned: the active cells (estimated from the start state), or the whole box when dense. */
@@ -144,6 +148,8 @@ export class MpmSolver {
   /** Sparse grid only: 8 control words (block count / indirect args / epoch / overflow / peak) then the block table; the active block list. */
   private readonly bt: GPUBuffer | null = null;
   private readonly list: GPUBuffer | null = null;
+  /** Resting particles: one word per block of the box, the stamp (see MARK_REST). */
+  private readonly bs: GPUBuffer | null = null;
   private readonly gMark: GPUBindGroup | null = null;
   private epoch = 1;
   private readonly uni: GPUBuffer;
@@ -158,7 +164,7 @@ export class MpmSolver {
   /** One bind group per export mode: 0 everything, 1 liquid only, 2 everything else. */
   private readonly gExport: GPUBindGroup[];
   /** Things in the way (null when none are wired: then no pass of the step changes). */
-  private readonly things: { cfg: MpmThings; n: number; atlas: GPUTexture; stat: GPUBuffer; rec: GPUBuffer; ctr: GPUBuffer; recData: Float32Array; gGrid: GPUBindGroup; gG2p: GPUBindGroup } | null = null;
+  private readonly things: { cfg: MpmThings; n: number; atlas: GPUTexture; stat: GPUBuffer; rec: GPUBuffer; ctr: GPUBuffer; recData: Float32Array; gGrid: GPUBindGroup; gG2p: GPUBindGroup; gP2g: GPUBindGroup | null } | null = null;
   private readonly initial: { pv: Float32Array; md: Float32Array; cf: Float32Array; mt: Float32Array; col: Float32Array };
   private gone = false;
 
@@ -174,6 +180,7 @@ export class MpmSolver {
     const n = Math.max(1, particles.count);
     this.count = particles.count;
     this.sparse = opts.dense !== true;
+    this.rest = this.sparse && spec.rest === true;
     this.grid = resolveGrid(spec, particleBounds(particles.P, particles.count), { dense: !this.sparse });
     const present = materialsPresent(particles.mat, particles.count, particles.matTo);
     this.timing = mpmTiming(spec, this.grid, present);
@@ -192,6 +199,8 @@ export class MpmSolver {
     this.mt = mk('material change', n * 16, store());
     this.col = mk('colour', this.cap * 16, store());
     let poolCells = g.cells;
+    const restOn = this.rest && blockCount(g.dims) * 4 <= (device.limits?.maxStorageBufferBindingSize ?? 134217728);
+    this.rest = restOn;
     if (this.sparse) {
       const limit = Math.floor((device.limits?.maxStorageBufferBindingSize ?? 134217728) / 2048);
       this.poolBlocks = Math.max(1, Math.min(blockCount(g.dims), particles.count * 8, MAX_POOL_BLOCKS, limit));
@@ -213,6 +222,10 @@ export class MpmSolver {
     this.expUni = [0, 1, 2].map((m) => mk(`export uniforms ${m}`, 16, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST));
     this.bufs = [this.pv, this.md, this.cf, this.mt, this.col, this.ga, this.gv, this.uni, this.outPos, this.outVel, this.outCol, ...this.expUni];
     if (this.bt && this.list) this.bufs.push(this.bt, this.list);
+    if (this.rest) {
+      this.bs = mk('sleeping blocks', blockCount(g.dims) * 4, store());
+      this.bufs.push(this.bs);
+    }
 
     // initial state
     const pvA = new Float32Array(n * 8);
@@ -232,6 +245,7 @@ export class MpmSolver {
         pvA[i * 8 + 6] = particles.vel[i * 3 + 2];
       }
       for (let k = 0; k < 4; k++) mdA[i * 8 + k] = particles.mat[i * 4 + k] ?? 0;
+      if (this.rest) mdA[i * 8 + 3] = 0; // the last slot is the sleep flag
       mdA[i * 8 + 4] = 1; // Jp / damage
       mdA[i * 8 + 5] = vscale; // the volume this particle covers (units of (dx/2)^3)
       cfA[i * 24 + 12] = 1; // F = I (columns at slots 3..5)
@@ -241,11 +255,25 @@ export class MpmSolver {
       for (let k = 0; k < 4; k++) colA[i * 4 + k] = particles.color ? particles.color[i * 4 + k] : MAT_COLOR[type][k];
     }
     this.initial = { pv: pvA, md: mdA, cf: cfA, mt: mtA, col: colA };
-    this.expUni.forEach((b, m) => this.device.queue.writeBuffer(b, 0, new Uint32Array([this.count, this.cap, m, 0])));
+    const dtBits = new Uint32Array(new Float32Array([this.timing.dt]).buffer)[0];
+    this.expUni.forEach((b, m) => this.device.queue.writeBuffer(b, 0, new Uint32Array([this.count, this.cap, m, this.rest ? dtBits : 0])));
     this.writeUniforms(present);
 
     const bg = (p: GPUComputePipeline, bufs: GPUBuffer[]) => device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: bufs.map((buffer, binding) => ({ binding, resource: { buffer } })) });
-    if (this.sparse) {
+    if (this.sparse && this.rest) {
+      const bt = this.bt!;
+      const bs = this.bs!;
+      this.gMark = bg(pipeline(device, 'rmark', SPARSE_REST.MARK), [this.uni, this.pv, bt, this.list!, this.md, this.cf, this.mt, bs]);
+      this.gP2g = bg(pipeline(device, 'rp2g', SPARSE_REST.P2G), [this.uni, this.pv, this.md, this.cf, this.ga, bt]);
+      this.gGrid = device.createBindGroup({
+        layout: pipeline(device, 'rgrid', SPARSE_REST.GRID).getBindGroupLayout(0),
+        entries: [{ binding: 0, resource: { buffer: this.uni } }, { binding: 1, resource: { buffer: this.ga } }, { binding: 2, resource: { buffer: this.gv } }, { binding: 7, resource: { buffer: this.list! } }],
+      });
+      this.gG2p = device.createBindGroup({
+        layout: pipeline(device, 'rg2p', SPARSE_REST.G2P).getBindGroupLayout(0),
+        entries: [this.uni, this.pv, this.md, this.cf, this.gv, this.mt, this.col].map((buffer, binding) => ({ binding, resource: { buffer } })).concat([{ binding: 8, resource: { buffer: bt } }, { binding: 9, resource: { buffer: bs } }]),
+      });
+    } else if (this.sparse) {
       const bt = this.bt!;
       this.gMark = bg(pipeline(device, 'smark', SPARSE.MARK), [this.uni, this.pv, bt, this.list!]);
       this.gP2g = bg(pipeline(device, 'sp2g', SPARSE.P2G), [this.uni, this.pv, this.md, this.cf, this.ga, bt]);
@@ -262,7 +290,7 @@ export class MpmSolver {
       this.gGrid = bg(pipeline(device, 'grid', GRID), [this.uni, this.ga, this.gv]);
       this.gG2p = bg(pipeline(device, 'g2p', G2P), [this.uni, this.pv, this.md, this.cf, this.gv, this.mt, this.col]);
     }
-    this.gExport = this.expUni.map((u) => bg(pipeline(device, 'export', EXPORT), [u, this.pv, this.outPos, this.outVel, this.md, this.col, this.outCol]));
+    this.gExport = this.expUni.map((u) => bg(this.exportPipeline(), [u, this.pv, this.outPos, this.outVel, this.md, this.col, this.outCol, ...(this.rest ? [this.bt!, this.cf] : [])]));
     if (things && things.parts.length > 0) this.things = this.makeThings(things);
     this.reset();
   }
@@ -295,20 +323,45 @@ export class MpmSolver {
     device.queue.writeBuffer(stat, 0, st);
     const bg = (p: GPUComputePipeline, entries: GPUBindGroupEntry[]) => device.createBindGroup({ layout: p.getBindGroupLayout(0), entries });
     const sp = this.sparse;
-    const gGrid = bg(sp ? pipeline(device, 'sgrid-things', SPARSE.GRID_THINGS) : pipeline(device, 'grid-things', GRID_THINGS), [
+    const rest = this.rest;
+    const gridPipe = rest ? pipeline(device, 'rgrid-things', SPARSE_REST.GRID_THINGS) : sp ? pipeline(device, 'sgrid-things', SPARSE.GRID_THINGS) : pipeline(device, 'grid-things', GRID_THINGS);
+    const gGrid = bg(gridPipe, [
       { binding: 0, resource: { buffer: this.uni } },
       { binding: 1, resource: { buffer: this.ga } },
       { binding: 2, resource: { buffer: this.gv } },
       { binding: 3, resource: { buffer: stat } },
       { binding: 4, resource: { buffer: rec } },
-      { binding: 5, resource: { buffer: ctr } },
+      ...(rest ? [] : [{ binding: 5, resource: { buffer: ctr } }]),
       { binding: 6, resource: atlas.createView({ dimension: '3d' }) },
       ...(sp ? [{ binding: 7, resource: { buffer: this.list! } }] : []),
+      ...(rest ? [{ binding: 9, resource: { buffer: this.bt! } }] : []),
     ]);
-    const g2pBufs: { binding: number; resource: { buffer: GPUBuffer } }[] = [this.uni, this.pv, this.md, this.cf, this.gv, this.mt, this.col, ctr].map((buffer, binding) => ({ binding, resource: { buffer } }));
+    // with resting particles the step counter is the one in the block table, so the g2p pass has no counter of its own
+    const g2pBufs: { binding: number; resource: { buffer: GPUBuffer } }[] = [this.uni, this.pv, this.md, this.cf, this.gv, this.mt, this.col].map((buffer, binding) => ({ binding, resource: { buffer } }));
+    if (!rest) g2pBufs.push({ binding: 7, resource: { buffer: ctr } });
     if (sp) g2pBufs.push({ binding: 8, resource: { buffer: this.bt! } });
-    const gG2p = bg(sp ? pipeline(device, 'sg2p-things', SPARSE.G2P_THINGS) : pipeline(device, 'g2p-things', G2P_THINGS), g2pBufs);
-    return { cfg, n: parts.length, atlas, stat, rec, ctr, recData: new Float32Array(MAX_SUBSTEPS_PER_SUBMIT * RECORD_V4 * 4), gGrid, gG2p };
+    if (rest) g2pBufs.push({ binding: 9, resource: { buffer: this.bs! } });
+    const g2pPipe = rest ? pipeline(device, 'rg2p-things', SPARSE_REST.G2P_THINGS) : sp ? pipeline(device, 'sg2p-things', SPARSE.G2P_THINGS) : pipeline(device, 'g2p-things', G2P_THINGS);
+    const gG2p = bg(g2pPipe, g2pBufs);
+    // a sleeping particle close to a thing wakes its block: the p2g pass of the resting variant looks at the things
+    const gP2g = rest
+      ? bg(pipeline(device, 'rp2g-things', SPARSE_REST.P2G_THINGS), [
+          { binding: 0, resource: { buffer: this.uni } },
+          { binding: 1, resource: { buffer: this.pv } },
+          { binding: 2, resource: { buffer: this.md } },
+          { binding: 3, resource: { buffer: this.cf } },
+          { binding: 4, resource: { buffer: this.ga } },
+          { binding: 5, resource: { buffer: this.bt! } },
+          { binding: 6, resource: { buffer: this.bs! } },
+          { binding: 7, resource: { buffer: stat } },
+          { binding: 8, resource: { buffer: rec } },
+        ])
+      : null;
+    return { cfg, n: parts.length, atlas, stat, rec, ctr, recData: new Float32Array(MAX_SUBSTEPS_PER_SUBMIT * RECORD_V4 * 4), gGrid, gG2p, gP2g };
+  }
+
+  private exportPipeline(): GPUComputePipeline {
+    return this.rest ? pipeline(this.device, 'rexport', EXPORT_REST) : pipeline(this.device, 'export', EXPORT);
   }
 
   /** How many objects are in the way (0 = none). */
@@ -335,6 +388,11 @@ export class MpmSolver {
       const [bx, by, bz] = blocksOf(g.dims);
       u.set([this.poolBlocks, bx, by, bz], 24);
     }
+    if (this.rest) {
+      const v = restSpeeds(s, g.dx);
+      u.set([1, 0, restSubsteps(t.dt), 0], 28);
+      f.set([v.solid, v.liquid, 0, 0], 32);
+    }
     this.device.queue.writeBuffer(this.uni, 0, buf);
   }
 
@@ -345,7 +403,13 @@ export class MpmSolver {
     this.device.queue.writeBuffer(this.cf, 0, this.initial.cf as BufferSource);
     this.device.queue.writeBuffer(this.mt, 0, this.initial.mt as BufferSource);
     this.device.queue.writeBuffer(this.col, 0, this.initial.col as BufferSource);
+    if (this.bs) {
+      const enc = this.device.createCommandEncoder({ label: 'mpm reset sleepers' });
+      enc.clearBuffer(this.bs);
+      this.device.queue.submit([enc.finish()]);
+    }
     this.step = 0;
+    if (this.rest) this.device.queue.writeBuffer(this.bt!, 24, new Uint32Array([0, 0]));
   }
 
   /**
@@ -360,12 +424,26 @@ export class MpmSolver {
     const sp = this.sparse;
     const [gx, gy] = dispatchSize(sp ? 1 : this.grid.cells);
     const th = this.things;
-    const mark = sp ? pipeline(this.device, 'smark', SPARSE.MARK) : null;
-    const p2g = sp ? pipeline(this.device, 'sp2g', SPARSE.P2G) : pipeline(this.device, 'p2g', P2G);
-    const grid = sp ? pipeline(this.device, th ? 'sgrid-things' : 'sgrid', th ? SPARSE.GRID_THINGS : SPARSE.GRID) : th ? pipeline(this.device, 'grid-things', GRID_THINGS) : pipeline(this.device, 'grid', GRID);
-    const g2p = sp ? pipeline(this.device, th ? 'sg2p-things' : 'sg2p', th ? SPARSE.G2P_THINGS : SPARSE.G2P) : th ? pipeline(this.device, 'g2p-things', G2P_THINGS) : pipeline(this.device, 'g2p', G2P);
+    const rest = this.rest;
+    const mark = rest ? pipeline(this.device, 'rmark', SPARSE_REST.MARK) : sp ? pipeline(this.device, 'smark', SPARSE.MARK) : null;
+    const p2g = rest ? (th ? pipeline(this.device, 'rp2g-things', SPARSE_REST.P2G_THINGS) : pipeline(this.device, 'rp2g', SPARSE_REST.P2G)) : sp ? pipeline(this.device, 'sp2g', SPARSE.P2G) : pipeline(this.device, 'p2g', P2G);
+    const grid = rest
+      ? pipeline(this.device, th ? 'rgrid-things' : 'rgrid', th ? SPARSE_REST.GRID_THINGS : SPARSE_REST.GRID)
+      : sp
+        ? pipeline(this.device, th ? 'sgrid-things' : 'sgrid', th ? SPARSE.GRID_THINGS : SPARSE.GRID)
+        : th
+          ? pipeline(this.device, 'grid-things', GRID_THINGS)
+          : pipeline(this.device, 'grid', GRID);
+    const g2p = rest
+      ? pipeline(this.device, th ? 'rg2p-things' : 'rg2p', th ? SPARSE_REST.G2P_THINGS : SPARSE_REST.G2P)
+      : sp
+        ? pipeline(this.device, th ? 'sg2p-things' : 'sg2p', th ? SPARSE.G2P_THINGS : SPARSE.G2P)
+        : th
+          ? pipeline(this.device, 'g2p-things', G2P_THINGS)
+          : pipeline(this.device, 'g2p', G2P);
     const gGrid = th ? th.gGrid : this.gGrid;
     const gG2p = th ? th.gG2p : this.gG2p;
+    const gP2g = th?.gP2g ?? this.gP2g;
     let left = n;
     const per = substepsPerSubmit(this.count, this.workCells, this.budget);
     while (left > 0) {
@@ -388,6 +466,11 @@ export class MpmSolver {
         // count 0, indirect args (1, 1), epoch: the g2p pass of every substep zeroes the count and moves the epoch on
         this.device.queue.writeBuffer(this.bt!, 0, new Uint32Array([0, 1, 1, this.epoch]));
         this.epoch += k;
+        // resting particles: the substep counters (see MARK_REST) and the step this submit started at (the things' records are indexed from it)
+        if (rest) {
+          this.device.queue.writeBuffer(this.bt!, 24, new Uint32Array([this.step, this.step]));
+          this.device.queue.writeBuffer(this.uni, 116, new Uint32Array([this.step]));
+        }
       }
       const pass = enc.beginComputePass({ label: 'mpm steps' });
       for (let j = 0; j < k; j++) {
@@ -397,7 +480,7 @@ export class MpmSolver {
           pass.dispatchWorkgroups(px, py);
         }
         pass.setPipeline(p2g);
-        pass.setBindGroup(0, this.gP2g);
+        pass.setBindGroup(0, gP2g);
         pass.dispatchWorkgroups(px, py);
         pass.setPipeline(grid);
         pass.setBindGroup(0, gGrid);
@@ -431,7 +514,7 @@ export class MpmSolver {
     const one = (buf: GPUBuffer, tex: GPUTexture) => enc.copyBufferToTexture({ buffer: buf, bytesPerRow, rowsPerImage: this.rows }, { texture: tex }, size);
     const set = (mode: number, tex: PointsGpuTextures) => {
       const pass = enc.beginComputePass({ label: 'mpm export' });
-      pass.setPipeline(pipeline(this.device, 'export', EXPORT));
+      pass.setPipeline(this.exportPipeline());
       pass.setBindGroup(0, this.gExport[mode]);
       pass.dispatchWorkgroups(x, y);
       pass.end();
@@ -467,7 +550,7 @@ export class MpmSolver {
     const [x, y] = dispatchSize(this.cap);
     const enc = this.device.createCommandEncoder({ label: 'mpm output for cache' });
     const pass = enc.beginComputePass({ label: 'mpm export' });
-    pass.setPipeline(pipeline(this.device, 'export', EXPORT));
+    pass.setPipeline(this.exportPipeline());
     pass.setBindGroup(0, this.gExport[0]);
     pass.dispatchWorkgroups(x, y);
     pass.end();
@@ -507,13 +590,15 @@ export class MpmSolver {
   snapshot(): MpmSnapshot {
     const mk = (label: string, size: number) => this.alloc.create({ label: `mpm checkpoint ${label}`, size: Math.max(16, size), usage: GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
     const n = Math.max(1, this.count);
-    const s = { pv: mk('pos vel', n * 32), md: mk('material', n * 32), cf: mk('C F stress', n * 96), mt: mk('material change', n * 16), col: mk('colour', n * 16), step: this.step };
+    const s: MpmSnapshot = { pv: mk('pos vel', n * 32), md: mk('material', n * 32), cf: mk('C F stress', n * 96), mt: mk('material change', n * 16), col: mk('colour', n * 16), step: this.step };
+    if (this.bs) s.bs = mk('sleeping blocks', this.bs.size);
     const enc = this.device.createCommandEncoder({ label: 'mpm checkpoint' });
     enc.copyBufferToBuffer(this.pv, 0, s.pv, 0, n * 32);
     enc.copyBufferToBuffer(this.md, 0, s.md, 0, n * 32);
     enc.copyBufferToBuffer(this.cf, 0, s.cf, 0, n * 96);
     enc.copyBufferToBuffer(this.mt, 0, s.mt, 0, n * 16);
     enc.copyBufferToBuffer(this.col, 0, s.col, 0, n * 16);
+    if (this.bs && s.bs) enc.copyBufferToBuffer(this.bs, 0, s.bs, 0, this.bs.size);
     this.device.queue.submit([enc.finish()]);
     return s;
   }
@@ -526,12 +611,40 @@ export class MpmSolver {
     enc.copyBufferToBuffer(s.cf, 0, this.cf, 0, n * 96);
     enc.copyBufferToBuffer(s.mt, 0, this.mt, 0, n * 16);
     enc.copyBufferToBuffer(s.col, 0, this.col, 0, n * 16);
+    if (this.bs && s.bs) enc.copyBufferToBuffer(s.bs, 0, this.bs, 0, this.bs.size);
     this.device.queue.submit([enc.finish()]);
     this.step = s.step;
+    if (this.rest) this.device.queue.writeBuffer(this.bt!, 24, new Uint32Array([s.step, s.step]));
   }
 
   freeSnapshot(s: MpmSnapshot): void {
     for (const b of [s.pv, s.md, s.cf, s.mt, s.col]) this.alloc.destroy(b);
+    if (s.bs) this.alloc.destroy(s.bs);
+  }
+
+  /** GPU bytes one checkpoint holds beyond the particles' own (the sleeping blocks' records). */
+  get snapshotExtraBytes(): number {
+    return this.bs ? this.bs.size : 0;
+  }
+
+  /** How many particles are asleep right now (tests, benchmarks; reads the card). */
+  async sleepers(): Promise<number> {
+    if (!this.rest) return 0;
+    const n = Math.max(1, this.count);
+    const stage = this.alloc.create({ label: 'mpm sleep read', size: n * 32, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+    try {
+      const enc = this.device.createCommandEncoder({ label: 'mpm sleep read' });
+      enc.copyBufferToBuffer(this.md, 0, stage, 0, n * 32);
+      this.device.queue.submit([enc.finish()]);
+      await stage.mapAsync(GPUMapMode.READ);
+      const w = new Float32Array(stage.getMappedRange().slice(0));
+      stage.unmap();
+      let c = 0;
+      for (let i = 0; i < this.count; i++) if (w[i * 8 + 3] < -0.5) c++;
+      return c;
+    } finally {
+      this.alloc.destroy(stage);
+    }
   }
 
   /** The particles on the processor (tests, cache, debugging): pos xyz size and vel xyz age per particle, plus the raw state bytes. */
