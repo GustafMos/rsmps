@@ -11,6 +11,8 @@ import { harness, testGpu } from '../../testing';
 import type { PointsValue } from '../../types';
 import sim, { specOf } from './simulate-points.node';
 import { colliderFromPixels } from '../../lib/points-sim/collider';
+import { slowFromPixels } from '../../lib/points-sim/slow';
+import { runPointsCache } from '../../lib/points-sim/cache';
 
 const FPS = 30;
 /** Plain settings: no swirl, no drag, long life, floor off, so the numbers can be checked against a formula. */
@@ -401,5 +403,150 @@ describe('showWhenWired and the summary count', () => {
     expect(s({ rate: 1000, life: 2, lifeSpread: 0.3 })).toContain('about 2,000');
     expect(s({ rate: 1000, life: 2, lifeSpread: 0, maxPoints: 1500 })).toContain('the most it allows');
     expect(s({ rate: 1000, life: 2, lifeSpread: 0 }, ['collide'])).toContain('fewer where they leave');
+  });
+});
+
+/** A 128 x 64 picture (4 x 2 scene units): `lum(x, y)` is the grey level (0..255) of every pixel. */
+const grey = (lum: (x: number, y: number) => number) => {
+  const d = new Uint8ClampedArray(128 * 64 * 4);
+  for (let y = 0; y < 64; y++)
+    for (let x = 0; x < 128; x++) {
+      const v = lum(x, y);
+      d.set([v, v, v, 255], (y * 128 + x) * 4);
+    }
+  return slowFromPixels(d, 128, 64);
+};
+
+describe('simulate-points: slow down on picture', () => {
+  async function fall(picture: ReturnType<typeof grey> | null, over: Record<string, unknown>, frames: number, n = 400) {
+    const { g } = await world();
+    const alloc = {
+      create: (d: GPUBufferDescriptor) => g.createBuffer(d, 'test'), destroy: (b: GPUBuffer) => g.destroyBuffer(b),
+      createTexture: (d: GPUTextureDescriptor) => g.createTexture(d, 'test'), destroyTexture: (t: GPUTexture) => g.destroyTexture(t),
+    };
+    // n points in a row across the top of the picture (x from -1.9 to 1.9), falling straight down
+    const P = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) P.set([-1.9 + (3.8 * i) / (n - 1), 0.95, 0], i * 3);
+    const em = emitterData(makePoints(P, { N: { size: 3, data: new Float32Array(n * 3).map((_, i) => (i % 3 === 1 ? 1 : 0)) } }));
+    const s = specOf({ swirl: 0, drag: 0.2, life: 100, lifeSpread: 0, randomSpeed: 0, floorOn: false, flowing: false, born: 'start', amount: n, speed: 0, gravity: 2.5, maxPoints: n, leaveEdge: false, ...over }, FPS, false, false, !!picture);
+    const run = new PointsSimRun(g.device, s, em, alloc, g.device, null, null, picture);
+    await run.ensure(frames);
+    const r = await run.solver.read();
+    run.dispose();
+    return r;
+  }
+  const ys = (pos: Float32Array) => Array.from({ length: pos.length / 4 }, (_, i) => pos[i * 4 + 1]);
+
+  it('a dark picture adds no drag: points fall exactly as with nothing wired', { timeout: 120_000 }, async () => {
+    const dark = await fall(grey(() => 0), {}, 40);
+    const none = await fall(null, {}, 40);
+    expect(Buffer.from(dark.pos.buffer).equals(Buffer.from(none.pos.buffer))).toBe(true);
+  });
+
+  it('points crossing a bright band slow down and gather there', { timeout: 120_000 }, async () => {
+    // picture 2 units tall: rows 20..39 (y from 0.375 down to -0.25... the middle fifth) are white, the rest black
+    const band = grey((_x, y) => (y >= 24 && y < 40 ? 255 : 0));
+    const slowed = await fall(band, {}, 60);
+    const free = await fall(null, {}, 60);
+    // band rows 24..39 = y from 0.25 down to -0.25 (row r is at y = 1 - (r + 0.5) / 32)
+    const inBand = (y: number) => y < 0.25 && y > -0.25;
+    const countIn = (r: { pos: Float32Array }) => ys(r.pos).filter(inBand).length;
+    expect(countIn(slowed)).toBeGreaterThan(countIn(free) + 100);
+    // far fewer have reached the bottom half than without the picture
+    expect(ys(slowed.pos).filter((y) => y < -0.5).length).toBeLessThan(ys(free.pos).filter((y) => y < -0.5).length);
+  });
+
+  it('Hold on bright = 0 gives no drag at all', { timeout: 120_000 }, async () => {
+    const band = grey(() => 255);
+    const off = await fall(band, { slowHold: 0 }, 40);
+    const none = await fall(null, {}, 40);
+    expect(Buffer.from(off.pos.buffer).equals(Buffer.from(none.pos.buffer))).toBe(true);
+  });
+
+  it('Leave at the edge: points that fall below the picture disappear', { timeout: 120_000 }, async () => {
+    const r = await fall(grey(() => 0), { leaveEdge: true, gravity: 20 }, 60);
+    let alive = 0;
+    for (let i = 3; i < r.pos.length; i += 4) if (r.pos[i] > 0) alive++;
+    expect(alive).toBe(0);
+  });
+
+  it('deterministic: play, jump and scrub back agree bit for bit with a picture wired', { timeout: 180_000 }, async () => {
+    const { g } = await world();
+    const alloc = {
+      create: (d: GPUBufferDescriptor) => g.createBuffer(d, 'test'), destroy: (b: GPUBuffer) => g.destroyBuffer(b),
+      createTexture: (d: GPUTextureDescriptor) => g.createTexture(d, 'test'), destroyTexture: (t: GPUTexture) => g.destroyTexture(t),
+    };
+    const pic = grey((x, y) => (((x >> 3) + (y >> 3)) % 2 ? 230 : 20));
+    const s = specOf({ rate: 3000, life: 3, maxPoints: 20000, swirl: 1, gravity: 2.5, drag: 0.5, floorOn: false, leaveEdge: true }, FPS, false, false, true);
+    const mk = () => new PointsSimRun(g.device, s, null, alloc, g.device, null, null, pic);
+    const a = mk();
+    await a.ensure(30);
+    const A = await a.solver.read();
+    const b = mk();
+    for (let f = 1; f <= 30; f++) await b.ensure(f);
+    const B = await b.solver.read();
+    const c = mk();
+    await c.ensure(110);
+    await c.ensure(30);
+    const C = await c.solver.read();
+    for (const [x, y] of [[A, B], [A, C]] as const) {
+      expect(same(x.pos, y.pos)).toBe(true);
+      expect(same(x.vel, y.vel)).toBe(true);
+    }
+    a.dispose();
+    b.dispose();
+    c.dispose();
+  });
+
+  it('the node: Slow down on picture is an optional picture input, Hold on bright shows only when wired', () => {
+    const def = sim as unknown as { inputs: Record<string, { type: string; lazy?: boolean }>; params: Record<string, { showWhenWired?: string; default?: unknown }> };
+    expect(def.inputs.slow.type).toBe('image');
+    expect(def.inputs.slow.lazy).toBe(true);
+    expect(def.params.slowHold.showWhenWired).toBe('slow');
+    expect(def.params.slowHold.default).toBe(0.85);
+  });
+});
+
+describe('simulate-points: cached run honours Slow down on picture', () => {
+  async function cached(wired: boolean, over: Record<string, unknown>) {
+    const g = await testGpu();
+    const pixels = new Uint8ClampedArray(128 * 64 * 4).fill(255);
+    const image = { kind: 'image', width: 128, height: 64 } as never;
+    const gpu = new Proxy(g, { get: (t, k) => (k === 'read' ? async () => pixels : typeof (t as never)[k] === 'function' ? ((t as never)[k] as () => unknown).bind(t) : (t as never)[k]) }) as never;
+    const chunks: Uint32Array[] = [];
+    const job = {
+      frames: 6,
+      fps: FPS,
+      gpu,
+      yield: async () => undefined,
+      progress: () => undefined,
+      store: { array: (_n: string, a: Uint32Array) => void chunks.push(a) },
+      pull: async (name: string) => ({ value: name === 'slow' && wired ? image : null, release: () => undefined }),
+    } as never;
+    const params = { rate: 400, life: 100, maxPoints: 600, swirl: 0, drag: 0.2, randomSpeed: 0, floorOn: false, gravity: 2, slowHold: 1, ...over };
+    await runPointsCache(job, specOf(params, FPS), 'sig');
+    const lastFrame = (c: Uint32Array[]) => { const all = c.length === 1 ? c[0] : c[c.length - 1]; return all; };
+    return { frames: chunks, params, g, lastFrame };
+  }
+
+  it('with a picture wired the cached frames match the live run, and differ from no picture', { timeout: 180_000 }, async () => {
+    const a = await cached(true, {});
+    const b = await cached(false, {});
+    expect(Buffer.from(a.frames[0].buffer).equals(Buffer.from(b.frames[0].buffer))).toBe(false);
+    const pixels = new Uint8ClampedArray(128 * 64 * 4).fill(255);
+    const g = a.g;
+    const alloc = {
+      create: (d: GPUBufferDescriptor) => g.createBuffer(d, 'test'), destroy: (x: GPUBuffer) => g.destroyBuffer(x),
+      createTexture: (d: GPUTextureDescriptor) => g.createTexture(d, 'test'), destroyTexture: (x: GPUTexture) => g.destroyTexture(x),
+    };
+    const run = new PointsSimRun(g.device, specOf(a.params, FPS, false, false, true), null, alloc, g.device, null, null, slowFromPixels(pixels, 128, 64));
+    await run.ensure(5);
+    const live = await run.solver.readPacked();
+    const cap = live.length / 3;
+    const last = a.frames[0].subarray(5 * cap * 3, 6 * cap * 3);
+    let worst = 0;
+    for (let i = 0; i < live.length; i++) worst = Math.max(worst, Math.abs(last[i] - live[i]) > 0 ? 1 : 0);
+    expect(worst).toBe(0);
+    run.dispose();
   });
 });

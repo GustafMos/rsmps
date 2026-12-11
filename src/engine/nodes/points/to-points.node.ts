@@ -1,6 +1,7 @@
 import { defineNode } from '../../define';
 import { drawPoints } from '../../lib/points-draw';
 import { fillModelWithPoints } from '../../lib/points-fill';
+import { brightPointsFromPicture } from '../../lib/points-bright';
 import { pictureStep, pointsFromModel, pointsFromPath, pointsFromPicture, pointsFromTerrain, scatterOnModel, sphereOfPoints } from '../../lib/points';
 import type { PointsValue } from '../../types';
 
@@ -79,11 +80,12 @@ export default defineNode({
       type: 'enum',
       default: 'all',
       label: 'Where on picture',
-      hint: 'Every pixel: points all over the picture. Edges: only along the border of its shape. Top edges: only along the parts of that border that face up, where rain would land. The shape is the picture\'s transparency, or its brightness when it has none. Edge points carry the direction pointing away from the shape.',
+      hint: 'Every pixel: points all over the picture. Edges: only along the border of its shape. Top edges: only along the parts of that border that face up, where rain would land. Brighter parts more: points all over the picture, thicker where it is bright and thin where it is dark (a good place to start a flow from). The shape is the picture\'s transparency, or its brightness when it has none. Edge points carry the direction pointing away from the shape.',
       options: [
         { value: 'all', label: 'Every pixel' },
         { value: 'edges', label: 'Edges' },
         { value: 'top', label: 'Top edges' },
+        { value: 'bright', label: 'Brighter parts more' },
       ],
       visibleIf: (p) => p.from === 'picture',
     },
@@ -96,6 +98,7 @@ export default defineNode({
     if (wired?.has('path')) return 'a point for every step along the path';
     if (wired?.has('terrain')) return `a grid of points over the landscape (${p.landDetail} x ${p.landDetail})`;
     if (wired?.has('picture') && p.places === 'edges') return 'points along the edge of the picture\'s shape';
+    if (wired?.has('picture') && p.places === 'bright') return 'points all over the picture, more of them where it is bright';
     if (wired?.has('picture') && p.places === 'top') return 'points along the top edges of the picture\'s shape (the parts that face up)';
     if (wired?.has('picture')) return Number(p.step) >= 1 ? `a point every ${p.step} pixels of the picture` : 'a point for every few pixels of the picture';
     return 'a ball to try: wire a picture in';
@@ -116,7 +119,7 @@ export default defineNode({
       const v = ctx.in.picture;
       const step = p.step >= 1 ? p.step : pictureStep(v.width, v.height);
       const places = p.places === 'edges' || p.places === 'top' ? p.places : 'all';
-      points = await memo(v, `i${step}/${places}`, () => pointsFromPicture(ctx.gpu, v, step, places));
+      points = p.places === 'bright' ? await memo(v, `i${step}/bright`, () => brightPointsFromPicture(ctx.gpu, v, step)) : await memo(v, `i${step}/${places}`, () => pointsFromPicture(ctx.gpu, v, step, places));
     } else {
       points = memo(cache as object, 'ball', () => sphereOfPoints(2000, 1));
     }

@@ -81,3 +81,13 @@ describe('spareWhilePlaying', () => {
     expect(spareWhilePlaying(0, 10, STARVED_WAIT_MS)).toBe(true);
   });
 });
+
+describe('Fill cache says why it is slow', () => {
+  it('adds the reason to the progress line while filling', async () => {
+    const { fillCacheText, FILL_WAITING_PLAYING } = await import('./fill-cache');
+    const base = { on: true, state: 'filling' as const, cached: 3, total: 12 };
+    expect(fillCacheText({ ...base, why: '' })).toBe('Caching 3 of 12 frames');
+    expect(fillCacheText({ ...base, why: FILL_WAITING_PLAYING })).toContain('Pause');
+    expect(fillCacheText({ ...base, why: FILL_WAITING_PLAYING }, true)).toBe('3/12 (slow)');
+  });
+});

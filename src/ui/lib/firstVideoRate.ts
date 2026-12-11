@@ -21,7 +21,7 @@ function firstVideo(g: GraphDoc, info: (assetId: string) => RateInfo | undefined
 /**
  * The frame rate a project should take when its FIRST video arrives, or null to leave it alone.
  *
- * A new project plays at 24 fps. A 25 or 30 fps clip in it drops or repeats a frame every second until the rate is set by
+ * A new project plays at 25 fps. A 24 or 30 fps clip in it drops or repeats a frame every second until the rate is set by
  * hand, every time. So: when an edit brings the first video into a graph that had none, and the project still has the
  * untouched default rate, the project takes the clip's rate (whole frames per second, as the FPS field holds: 29.97 is 30).
  * A rate the user set, a project that already has a video, and an edit that changes the rate itself are never touched.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createGraph } from '../../graph';
-import { freePointBuffers, pointBufferCount } from '../../lib/points-draw';
+import { fixedPointsCamera, freePointBuffers, pointBufferCount } from '../../lib/points-draw';
 import { makePoints } from '../../lib/points';
 import { pointsToGpu } from '../../lib/points-gpu';
 import { harness } from '../../testing';
@@ -15,7 +15,7 @@ const pointsSource = {
   description: 'test source',
   inputs: {},
   outputs: { out: { type: 'points' as const } },
-  params: {},
+  params: { rev: { type: 'number' as const, default: 0, min: 0, max: 1e6 } },
   render: () => ({ out: current }),
 };
 
@@ -89,7 +89,8 @@ describe('draw-points node', () => {
     };
     const t = await harness([pointsSource as never, gpuSource as never]);
     current = makePoints(new Float32Array([0, 0, 0, 1, 0.5, 0.2, -1, -0.5, 0.4, 0.3, 0.8, -0.3]), { ...red(4), size: { size: 1, data: new Float32Array([0.5, 0.3, 0.4, 0.2]) } });
-    const mk = (src: string) => graph(64, 64, [['s', src, {}], ['d', 'draw-points', { glow: 1 }]], [['s', 'out', 'd', 'points']]);
+    // a wired camera, so both are seen the same way (without one, points on the card use a fixed view and CPU points are fitted)
+    const mk = (src: string) => graph(64, 64, [['s', src, {}], ['c', 'camera', { rig: 'free', projection: 'orthographic', orthoSize: 3, posX: 0, posY: 0, posZ: -10 }], ['d', 'draw-points', { glow: 1 }]], [['s', 'out', 'd', 'points'], ['c', 'camera', 'd', 'camera']]);
     const cpu = await t.pixels((await t.evalGraph(mk('test-points-source'), 'd')) as ImageValue);
     const card = await t.pixels((await t.evalGraph(mk('test-points-gpu-source'), 'd')) as ImageValue);
     let lit = 0;
@@ -116,6 +117,55 @@ describe('draw-points node', () => {
     expect(left).toBe(0);
   });
 
+  it('does not zoom in and out when the cloud spreads or drifts (no camera wired)', { timeout: 120_000 }, async () => {
+    const gpuSource = {
+      ...pointsSource,
+      id: 'test-points-gpu-source2',
+      render: (ctx: { gpu: Parameters<typeof pointsToGpu>[0] }) => ({ out: { ...pointsToGpu(ctx.gpu, current), P: new Float32Array(0), attrs: {} } }),
+    };
+    const t = await harness([pointsSource as never, gpuSource as never]);
+    let rev = 0;
+    const mk = (src: string) => { const id = 's'; return graph(64, 64, [[id, src, { rev: ++rev }], ['d', 'draw-points', {}]], [[id, 'out', 'd', 'points']]); };
+    const dotAt = async (pts: number[], src: string) => {
+      current = makePoints(new Float32Array(pts), { ...red(pts.length / 3), size: { size: 1, data: new Float32Array(pts.length / 3).fill(0.3) } });
+      const px = await t.pixels((await t.evalGraph(mk(src), 'd')) as ImageValue);
+      let sx = 0, n = 0;
+      for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) if (px.at(x, y)[3] > 128) { sx += x; n++; }
+      return { n, cx: n ? sx / n : -1 };
+    };
+    // a dot at (1, -0.5, 0); then the same dot with a faraway one added (the cloud spread): the first dot must not move or change size
+    const a = await dotAt([1, -0.5, 0], 'test-points-gpu-source2');
+    const b = await dotAt([1, -0.5, 0, 6, 6, 0], 'test-points-gpu-source2');
+    expect(a.n).toBeGreaterThan(5);
+    expect(b.n).toBe(a.n);
+    expect(b.cx).toBeCloseTo(a.cx, 5);
+    // points made from a picture are framed by the picture, not by where the points are now
+    const pic = (pts: number[]) => makePoints(new Float32Array(pts), { ...red(pts.length / 3), size: { size: 1, data: new Float32Array(pts.length / 3).fill(0.3) } }, { from: { kind: 'picture', width: 40, height: 20, step: 2 } });
+    const lit = (px: Awaited<ReturnType<typeof t.pixels>>) => {
+      const m = new Set<number>();
+      for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) if (px.at(x, y)[3] > 128) m.add(y * 64 + x);
+      return m;
+    };
+    current = pic([1, 0.5, 0]);
+    const p1 = lit(await t.pixels((await t.evalGraph(mk('test-points-source'), 'd')) as ImageValue));
+    current = pic([1, 0.5, 0, 1.9, -0.9, 0, -1.9, 0.9, 0.3, 40, 0, 0]);
+    const p2 = lit(await t.pixels((await t.evalGraph(mk('test-points-source'), 'd')) as ImageValue));
+    expect(p1.size).toBeGreaterThan(5);
+    // the extra dots add pixels; the far one changes nothing about the view: the first dot is exactly where it was
+    expect(p2.size).toBeGreaterThan(p1.size);
+    for (const k of p1) expect(p2.has(k)).toBe(true);
+  });
+
+  it('the fixed view looks the same whatever the points do, and a picture fills the frame', () => {
+    const cam = (from?: PointsValue['from']) => fixedPointsCamera(makePoints(new Float32Array(3), {}, from ? { from } : {}), 64, 64);
+    expect(cam()).toEqual(cam());
+    const flat = cam({ kind: 'picture', width: 40, height: 20, step: 2 });
+    expect(flat.projection).toBe('orthographic');
+    expect(flat.target).toEqual([0, 0, 0]);
+    expect(flat.orthoSize).toBeGreaterThan(4);
+    expect(flat.orthoSize).toBeLessThan(5);
+  });
+
   it('draws 2,000,000 points at 1080p', { timeout: 300_000 }, async () => {
     const t = await harness([pointsSource as never]);
     const n = 2_000_000;
@@ -140,5 +190,23 @@ describe('draw-points node', () => {
     console.log(`2M points at 1080p (cached upload, second evaluation): ${Math.round(performance.now() - t1)} ms`);
     expect(lit).toBeGreaterThan(100);
     freePointBuffers();
+  });
+  it('a crowd of glowing dots keeps its colour (Soft) and only burns to white with Add light', { timeout: 120_000 }, async () => {
+    const t = await harness([pointsSource as never]);
+    // 400 blue and orange points piled in a small cluster: their halos overlap hundreds of times
+    const n = 400;
+    const P = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { P[i * 3] = Math.cos(i) * 0.3; P[i * 3 + 1] = Math.sin(i * 1.7) * 0.3; }
+    const Cd = { size: 4 as const, data: new Float32Array(n * 4).map((_, i) => (i % 4 === 3 ? 1 : i % 4 === 1 ? 0.3 : (i >> 2) % 2 === (i % 4 === 0 ? 0 : 1) ? 0.9 : 0.1)) };
+    current = makePoints(P, { Cd, size: { size: 1 as const, data: new Float32Array(n).fill(0.05) } });
+    const mk = (glowBlend: string) => graph(96, 96, [['s', 'test-points-source', {}], ['d', 'draw-points', { glow: 5, glowBlend }]], [['s', 'out', 'd', 'points']]);
+    const white = async (glowBlend: string) => {
+      const px = await t.pixels((await t.evalGraph(mk(glowBlend), 'd')) as ImageValue);
+      let w = 0;
+      for (let y = 0; y < 96; y++) for (let x = 0; x < 96; x++) { const c = px.at(x, y); if (c[3] > 10 && c[0] > 235 && c[1] > 235 && c[2] > 235) w++; }
+      return w;
+    };
+    expect(await white('soft')).toBe(0);
+    expect(await white('add')).toBeGreaterThan(20);
   });
 });

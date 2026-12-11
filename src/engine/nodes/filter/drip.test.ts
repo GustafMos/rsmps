@@ -70,6 +70,17 @@ describe('drip', () => {
     expect(bottomLit(late, 32)).toBeGreaterThan(5);
   });
 
+  it('negative speed runs backwards: full at the start, the clean picture at the loop end', async () => {
+    const t = await harness();
+    const src = t.fromFn(96, 96, bar(96, 96));
+    const project = { fps: 10, duration: 2, loop: true, width: 96, height: 96, referenceSide: 96 };
+    const first = await t.pixels((await t.run('drip', { ...p, grow: true, speed: -1 }, { image: src }, { seconds: 0, project })).image as never);
+    expect(bottomLit(first, 32)).toBeGreaterThan(5);
+    const clean = await t.pixels(src as never);
+    const last = await t.pixels((await t.run('drip', { ...p, grow: true, speed: -1 }, { image: src }, { seconds: 1.9, project })).image as never);
+    expect(bottomLit(last, 32)).toBe(bottomLit(clean, 32));
+  });
+
   it('dark parts can drip instead, and transparent areas stay transparent where nothing drips', async () => {
     const t = await harness();
     const dark = t.fromFn(96, 96, (x, y) => (y > 10 && y < 24 ? [0, 0, 0, 255] : [230, 230, 230, 255]));

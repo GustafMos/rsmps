@@ -7,7 +7,7 @@ export const TRIES: Try[] = [
     title: 'A fountain of points',
     steps: [
       'Press play. A fountain of dots rises, curls and falls back.',
-      'Click Simulate Points and change Gravity. A low number floats, a high number drops fast.',
+      'Click Simulate Points and change Gravity. A low number floats, a high number drops fast. A small negative number (try -1) makes the dots rise like smoke; a big negative one shoots them up out of the picture.',
       'Raise Swirl so the dots billow like smoke.',
       'Raise Wind and watch the dots lean (Wind goes right and the other direction settings appear).',
     ],
@@ -210,8 +210,9 @@ export const TRIES: Try[] = [
         },
       },
       { id: 'draw', type: 'draw-points', label: 'Show dots', params: { look: 'round', size: 0.6, glow: 0.3 } },
+      { id: 'cam', type: 'camera', label: 'Flat camera on the picture', params: { projection: 'orthographic', rig: 'free', posX: 0, posY: 0, posZ: -10, targetX: 0, targetY: 0, targetZ: 0, orthoSize: 2.6 } },
     ],
-    wires: ['pic>topts.picture', 'topts.points>sim.points', 'sim.points>draw.points'],
+    wires: ['pic>topts.picture', 'topts.points>sim.points', 'sim.points>draw.points', 'cam.camera>draw.camera'],
     focus: 'draw',
   },
 ];

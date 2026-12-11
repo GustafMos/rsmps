@@ -6,7 +6,8 @@
 import type { NodeGpu, ProcessCtx, ProcessView } from '../../types';
 import { colliderFrom, type ColliderData } from './collider';
 import { emitterFrom } from './emitter';
-import { PackedPlayer, PointsSolver, slotLayout, type PointsGpuTextures } from './solver';
+import { slowFrom, type SlowData } from './slow';
+import { PackedPlayer, PointsSolver, slotLayout, type PointsGpuTextures, type SimAlloc } from './solver';
 import { specSignature, warmSteps, type PointsSimSpec } from './spec';
 
 export const POINTS_CACHE_MAX_BYTES = 640 * 1024 * 1024;
@@ -32,6 +33,8 @@ export function cacheEstimate(spec: PointsSimSpec, frames: number): { frames: nu
   const l = cacheLayout(slotLayout(spec.maxPoints).cap, frames);
   return { frames, bytes: l.total, note: `${spec.maxPoints.toLocaleString('en-US')} points, 12 bytes each per frame` };
 }
+
+const countedAlloc = (gpu: NodeGpu): SimAlloc => ({ create: (d) => gpu.createBuffer(d, 'points-sim'), destroy: (b) => gpu.destroyBuffer(b), createTexture: (d) => gpu.createTexture(d, 'points-sim'), destroyTexture: (t) => gpu.destroyTexture(t) });
 
 export async function runPointsCache(job: ProcessCtx, spec0: PointsSimSpec, sig: string): Promise<{ meta: Record<string, unknown> }> {
   let spec = spec0;
@@ -59,8 +62,18 @@ export async function runPointsCache(job: ProcessCtx, spec0: PointsSimSpec, sig:
       pic.release();
     }
   }
+  let slow: SlowData | null = null;
+  {
+    const pic = await job.pull('slow', { frame: 0, quality: 'final' });
+    try {
+      if (pic.value && (pic.value as { kind?: string }).kind === 'image') slow = await slowFrom(job.gpu, pic.value as never);
+    } finally {
+      pic.release();
+    }
+  }
   if (collider) spec = { ...spec, collide: true };
-  const solver = new PointsSolver(job.gpu.device, spec, emitter, undefined, collider);
+  spec = { ...spec, slow: !!slow };
+  const solver = new PointsSolver(job.gpu.device, spec, emitter, slow || collider ? countedAlloc(job.gpu as unknown as NodeGpu) : undefined, collider, null, slow);
   try {
     await solver.advance(warmSteps(spec));
     let chunk = new Uint32Array(Math.min(l.perChunk, frames) * cap * 3);

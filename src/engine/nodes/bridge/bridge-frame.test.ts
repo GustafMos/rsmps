@@ -22,7 +22,7 @@ describe('bridge nodes in the frame domain', () => {
   it('audio-level outputs follow Host.signal', async () => {
     const { host } = fakeHost();
     const t = await harness([], host);
-    const out = await t.run('audio-level', {}, {}, { seconds: 1.5 });
+    const out = await t.run('audio-level', {}, {}, { seconds: 1.5, project: { fps: 24 } });
     expect(out.level).toBeCloseTo(15 + 'level'.length, 6);
     expect(out.peak).toBeCloseTo(15 + 'peak'.length, 6);
     expect(out.low).toBeCloseTo(15 + 'low'.length, 6);
@@ -34,20 +34,20 @@ describe('bridge nodes in the frame domain', () => {
   it('midi-value and midi-trigger outputs follow Host.signal', async () => {
     const { host } = fakeHost();
     const t = await harness([], host);
-    const mv = await t.run('midi-value', {}, {}, { seconds: 2 });
+    const mv = await t.run('midi-value', {}, {}, { seconds: 2, project: { fps: 24 } });
     expect(mv.note).toBeCloseTo(20 + 4, 6);
     expect(mv.velocity).toBeCloseTo(20 + 8, 6);
     expect(mv.gate).toBeCloseTo(20 + 4, 6);
     expect(mv.count).toBeCloseTo(20 + 5, 6);
     expect(mv.cc).toBeCloseTo(20 + 2, 6);
-    const tr = await t.run('midi-trigger', {}, {}, { seconds: 0.25 });
+    const tr = await t.run('midi-trigger', {}, {}, { seconds: 0.25, project: { fps: 24 } });
     expect(tr.envelope).toBeCloseTo(2.5 + 'envelope'.length, 6);
   });
 
   it('is re-rendered every frame and asks for its own node id and the frame time', async () => {
     const { host, calls } = fakeHost();
     const t = await harness([], host);
-    const g = addNode(createGraph(), t.registry, 'audio-level').graph;
+    const g = addNode({ ...createGraph(), project: { ...createGraph().project, fps: 24 } }, t.registry, 'audio-level').graph;
     const nodeId = g.nodes[0].id;
     const a = await t.evalGraph(g, nodeId, { seconds: 0.5, port: 'level' });
     const b = await t.evalGraph(g, nodeId, { seconds: 1.0, port: 'level' });
@@ -59,7 +59,7 @@ describe('bridge nodes in the frame domain', () => {
 
   it('without Host.signal (headless run) every output is 0', async () => {
     const t = await harness();
-    const out = await t.run('audio-level', {}, {}, { seconds: 1 });
+    const out = await t.run('audio-level', {}, {}, { seconds: 1, project: { fps: 24 } });
     expect(out.level).toBe(0);
     expect(out.pitch).toBe(0);
   });
@@ -67,7 +67,7 @@ describe('bridge nodes in the frame domain', () => {
   it('the number output can be wired on into another node (a number node chain)', async () => {
     const { host } = fakeHost();
     const t = await harness([], host);
-    let { graph, node: lv } = addNode(createGraph(), t.registry, 'audio-level');
+    let { graph, node: lv } = addNode({ ...createGraph(), project: { ...createGraph().project, fps: 24 } }, t.registry, 'audio-level');
     const mathAdd = addNode(graph, t.registry, 'math');
     graph = mathAdd.graph;
     const target = t.registry.get('math');

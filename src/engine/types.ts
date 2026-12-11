@@ -1933,7 +1933,7 @@ export interface GraphDoc {
 export const DEFAULT_PROJECT: ProjectSettings = {
   width: 1920,
   height: 1080,
-  fps: 24,
+  fps: 25,
   duration: 4,
   loop: true,
   lengthMode: 'relative',

@@ -9,8 +9,8 @@
  * `gpu.stats()` counts them); nothing waits for garbage collection.
  */
 import { cameraBasis, orbitPosition, PROJECTION_ID } from './gen-camera';
-import { defaultPointSize, pointsBounds, type PointsBounds } from './points';
-import { gpuPointsBounds, packPoints, writeTexels } from './points-gpu';
+import { defaultPointSize, PICTURE_WIDTH, pointsBounds, type PointsBounds } from './points';
+import { packPoints, writeTexels } from './points-gpu';
 import type { CameraValue, ImageValue, NodeGpu, PointsValue } from '../types';
 
 export type DotLook = 'round' | 'square' | 'sprite';
@@ -23,6 +23,8 @@ export interface DrawPointsOptions {
   glow: number;
   /** 0..1: how much farther dots fade. */
   fade: number;
+  /** How overlapping halos mix: 'soft' keeps each dot's colour (never burns to white), 'add' adds the light up (the old look). Default 'soft'. */
+  glowBlend?: 'soft' | 'add';
   camera: CameraValue | null;
   /** The sprite of the Picture look (premultiplied, like every picture). */
   sprite?: ImageValue | null;
@@ -117,6 +119,32 @@ export function framePointsCamera(points: PointsValue, width: number, height: nu
   const dist = (radius / Math.sin((base.fov * Math.PI) / 360)) * 1.08;
   return { ...base, projection: 'perspective', position: orbitPosition(b.center, dist, 22, flatY ? 40 : 16), target: b.center };
 }
+
+/** Points that only live on the card are never read back to be framed (that would stall every frame), so they are seen through this fixed view. */
+const CARD_VIEW = { center: [0, 0, 0] as [number, number, number], distance: 6.3 };
+
+/**
+ * The camera used when none is wired AND the points move or live on the card: it never depends on where the points are right now, so
+ * a cloud that spreads, shrinks or drifts does not make the view zoom in and out. A picture made into points is seen flat, the
+ * whole picture filling the frame (its size is fixed: PICTURE_WIDTH wide). Other cards-only clouds are seen from a little above.
+ */
+export function fixedPointsCamera(points: PointsValue, width: number, height: number): CameraValue {
+  const base = { kind: 'camera' as const, roll: 0, shift: [0, 0] as [number, number], fov: 35, orthoSize: 2 };
+  const from = points.from;
+  if (from && from.kind === 'picture' && from.width > 0 && from.height > 0) {
+    const unit = PICTURE_WIDTH / from.width;
+    const pad = Math.max(0, from.step) * unit;
+    const w = PICTURE_WIDTH + pad;
+    const h = from.height * unit + pad;
+    const short = Math.min(width, height);
+    const os = 1.1 * Math.max((w * short) / width, (h * short) / height, 0.01);
+    return { ...base, projection: 'orthographic', orthoSize: os, position: [0, 0, -10], target: [0, 0, 0] };
+  }
+  return { ...base, projection: 'perspective', position: orbitPosition(CARD_VIEW.center, CARD_VIEW.distance, 22, 16), target: CARD_VIEW.center };
+}
+
+/** The picture of points whose positions are fixed by their source (a picture) can be framed without looking at them. */
+const framedBySource = (v: PointsValue): boolean => !!v.from && v.from.kind === 'picture';
 
 const SHADER = /* wgsl */ `
 struct U { c: array<vec4f, 7> }
@@ -235,6 +263,7 @@ struct FOut {
 interface Pipes {
   dot: GPURenderPipeline;
   halo: GPURenderPipeline;
+  haloSoft: GPURenderPipeline;
   layout: GPUBindGroupLayout;
   linear: GPUSampler;
 }
@@ -259,6 +288,17 @@ function getPipes(device: GPUDevice): Promise<Pipes> {
       });
       const pl = device.createPipelineLayout({ bindGroupLayouts: [layout] });
       const add: GPUBlendState = { color: { srcFactor: 'one', dstFactor: 'one', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one', operation: 'add' } };
+      // soft: premultiplied "over", so a crowd of halos settles to the dots' own colour instead of adding up to white
+      const over: GPUBlendState = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' } };
+      const haloPipe = (label: string, blend: GPUBlendState) => device.createRenderPipeline({
+        label,
+        layout: pl,
+        vertex: { module, entryPoint: 'vsHalo' },
+        fragment: { module, entryPoint: 'fsHalo', targets: [{ format: 'rgba8unorm', blend }] },
+        primitive: { topology: 'triangle-list', cullMode: 'none' },
+        depthStencil: { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'always' },
+        multisample: { count: 4 },
+      });
       return {
         layout,
         linear: device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' }),
@@ -271,15 +311,8 @@ function getPipes(device: GPUDevice): Promise<Pipes> {
           depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less-equal' },
           multisample: { count: 4 },
         }),
-        halo: device.createRenderPipeline({
-          label: 'draw-points halos',
-          layout: pl,
-          vertex: { module, entryPoint: 'vsHalo' },
-          fragment: { module, entryPoint: 'fsHalo', targets: [{ format: 'rgba8unorm', blend: add }] },
-          primitive: { topology: 'triangle-list', cullMode: 'none' },
-          depthStencil: { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'always' },
-          multisample: { count: 4 },
-        }),
+        halo: haloPipe('draw-points halos (add)', add),
+        haloSoft: haloPipe('draw-points halos (soft)', over),
       };
     })();
     pipes.set(device, p);
@@ -300,8 +333,19 @@ export async function drawPoints(gpu: NodeGpu, points: PointsValue, o: DrawPoint
   const pl = await getPipes(device);
   const image = gpu.alloc(W, H, o.unit);
   // the box around the points: from the numbers, or (points that only live on the card) found on the card
-  const bb = points.P.length >= points.count * 3 ? pointsBounds(points) : await gpuPointsBounds(gpu, points);
-  const cam = o.camera ?? framePointsCamera(points, W, H, bb);
+  // CPU points are framed by their box. Points that live on the card, and pictures made into points, are never measured: they are seen
+  // through a fixed view, and only the depth range comes from a nominal box around what the camera looks at (no readback, no per-frame zoom).
+  const onCard = points.P.length < points.count * 3;
+  const fixedView = !o.camera && (onCard || framedBySource(points));
+  const cam = o.camera ?? (fixedView ? fixedPointsCamera(points, W, H) : framePointsCamera(points, W, H, pointsBounds(points)));
+  let bb: PointsBounds;
+  if (onCard || fixedView) {
+    const t = cam.target;
+    const reach = Math.max(4, Math.hypot(cam.position[0] - t[0], cam.position[1] - t[1], cam.position[2] - t[2]));
+    bb = { min: [t[0] - reach, t[1] - reach, t[2] - reach], max: [t[0] + reach, t[1] + reach, t[2] + reach], center: [t[0], t[1], t[2]], radius: reach };
+  } else {
+    bb = pointsBounds(points);
+  }
   const b = cameraBasis(cam);
   const ortho = cam.projection === 'orthographic';
   // depth range along the view direction, from the corners of the box around the points
@@ -354,7 +398,7 @@ export async function drawPoints(gpu: NodeGpu, points: PointsValue, o: DrawPoint
     if (tx) {
       rp.setBindGroup(0, group);
       if (o.glow > 0) {
-        rp.setPipeline(pl.halo);
+        rp.setPipeline(o.glowBlend === 'add' ? pl.halo : pl.haloSoft);
         rp.draw(6, points.count);
       }
       rp.setPipeline(pl.dot);

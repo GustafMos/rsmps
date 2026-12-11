@@ -2,6 +2,47 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.90.0-beta.6] - 2026-12-11
+
+Flow through a picture, points that slow down on bright parts, and no more white rim around glowing clouds.
+
+### Added
+- **Flow through this picture.** Right-click a picture, choose Set up in one step, then Flow through this picture: the picture becomes a glowing dot portrait, points are born across it, drift down through it, slow down and gather on the bright parts and outlines, and fall out the bottom. Rain onto this picture stays as the second choice.
+- **Slow down on picture** on Simulate Points, with **Hold on bright** to say how strongly bright parts hold points back.
+- To Points: new choice **Brighter parts more** puts more points where the picture is bright.
+- Drip: **Speed**. A negative speed drips back up, and the loop ends on the clean picture.
+- Draw Points: **Glow mixing**. Soft (the new default) keeps the colour where glows overlap instead of burning to white. Add light is the old look, kept for older projects.
+
+### Fixed
+- **White rim around dense point clouds.** The soft glow keeps their colour.
+- **On phones a big simulation (2 million points) no longer throws away its cache and rebuilds it every second** when it needs more memory than the phone allows.
+- **The "picture blowing apart into dust" try no longer turns to a side view.** It now has a flat camera.
+- **Phone: the play bar is no longer hidden under the Test this beta bar** (PR 259).
+
+## [0.90.0-beta.5] - 2026-12-10
+
+Simulate Materials, colors from your own gradient, and a steadier picture for points.
+
+### Added
+- **Set Value "Colors from".** Wire a Gradient, your own colors or picture stops into Set Value to color points by height, age or speed with them.
+- New node Simulate Materials: liquid, sand, snow and jelly points move and touch each other, all calculated on the graphics card. Add it and a demo plays right away (blue liquid falling beside a pile of sand). Wire points in, with Set Material to say what each is made of, to simulate your own. Points with no material count as sand.
+- Simulate Materials works with any spacing of points: it measures how close they are and sets up its grid to match, so liquid, sand, snow and jelly behave the same whether you give it 5 000 points or 500 000.
+- Simulate Materials has Gravity, Floor and Floor height, Detail (Draft, Good, Fine) and Simulation (Live or Use cache), plus Speed of time, Floor friction and Walls with a Box size. Cache simulation stores every frame for smooth playback.
+- New one-step setup on a 3D Object: in Do more, Turn into Sand, Liquid, Snow or Jelly. It adds To Points (Fill the inside), Set Material, Simulate Materials and Draw Points, wires them, and puts the picture where the object's picture went. Press another choice to change the material.
+- New template Sand and water: a cube of sand and a ball of water fall onto each other.
+- Set Material: Liquid has Splashiness (calm and smooth to lively spray) and Thickness (water to honey).
+- To Points on a 3D model: new Where on model choice Fill the inside, a solid block of points through the whole model, which is what sand, snow and water need.
+
+### Changed
+- **New projects start at 25 fps.** Saved projects keep their own.
+- **Fill cache fills back to back while paused**, and the line beside it says what it is doing.
+- **Cached full-quality frames play at full quality** instead of dropping to preview.
+
+### Fixed
+- **Points made from a picture no longer zoom in and out on their own.** Simulations with no Camera keep a still view (Draw Points used to re-fit every frame).
+- **Moving one object in the fog and fire tries no longer moves the whole picture.** The tries now have a fixed Camera.
+- **3D Scenes with moving pictures in material maps, Image to 3D or Picture on Surface now cache every frame** (also in 0.80.1). They used to show one cached picture for every frame.
+
 ## [0.90.0-beta.4] - 2026-12-10
 
 Fire, smoke and fog inside a 3D Scene, fire that lights what is near it, and a way to join point sets.

@@ -59,6 +59,8 @@ export interface AppSettings {
   /** The Key button puts a second setting of the same object on the Keyframes node that already feeds it (on), or makes a new node each time (off). */
   keyAddToExisting: boolean;
   newProject: NewProjectDefaults;
+  /** Set once the new-project frame rate default moved from 24 to 25 (0.90.0-beta.5): a stored 24 from before then was the old default, not a choice. */
+  fps25: true;
 }
 
 export const DEFAULT_NEW_PROJECT: NewProjectDefaults = {
@@ -79,6 +81,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   viewerEnlarge: 'auto',
   keyAddToExisting: true,
   newProject: { ...DEFAULT_NEW_PROJECT },
+  fps25: true,
 };
 
 const clampInt = (v: unknown, min: number, max: number, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(min, Math.min(max, Math.round(v))) : d);
@@ -117,8 +120,14 @@ export function loadAppSettings(read: () => string | null = readStorage): AppSet
     gpuPower: o.gpuPower === 'low' ? 'low' : 'high',
     viewerEnlarge: o.viewerEnlarge === 'smooth' || o.viewerEnlarge === 'sharp' ? o.viewerEnlarge : 'auto',
     keyAddToExisting: o.keyAddToExisting !== false,
-    newProject: validateNewProject(o.newProject),
+    newProject: oldDefaultFps(validateNewProject(o.newProject), o.fps25 === true),
+    fps25: true,
   };
+}
+
+/** Settings saved before the default became 25 fps hold the old default 24 as a copy, not a choice: move those to 25 once. */
+function oldDefaultFps(n: NewProjectDefaults, migrated: boolean): NewProjectDefaults {
+  return !migrated && n.fps === 24 ? { ...n, fps: 25 } : n;
 }
 
 export function saveAppSettings(s: AppSettings, write: (text: string) => void = writeStorage): void {

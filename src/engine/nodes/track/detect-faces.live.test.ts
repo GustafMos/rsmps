@@ -40,9 +40,9 @@ describe('detect-faces live frames', () => {
     expect(read).toHaveBeenCalledTimes(2);
     await x(0.06); // busy: no read, no job
     await x(0.09);
-    await sleep(30);
+    // the started job reaches the finder in its own time (slow CI runners): wait for it instead of a fixed sleep
+    await vi.waitFor(() => expect(calls).toBe(2), { timeout: 5000 });
     expect(read).toHaveBeenCalledTimes(2);
-    expect(calls).toBe(2);
     let done = false;
     const fin = x(0.12, 'final').then(() => (done = true));
     await sleep(60);

@@ -7,6 +7,7 @@ import { setAllFor, setCameraFor, showInAr, walkAround } from '../../engine/lib/
 import { bestQualityGraph } from '../../engine/lib/work-mode';
 import { drawOnScope } from '../../engine/lib/scope-setup';
 import { rainOnPicture } from '../../engine/lib/rain-setup';
+import { flowThroughPicture } from '../../engine/lib/flow-setup';
 import { cutWithShape, giveOwnLoop, moveResult3d } from '../../engine/lib/boolean-setup';
 import { putInScene } from '../../engine/lib/scene-setup';
 import { plantTrees } from '../../engine/lib/environment/plant-setup';
@@ -1754,6 +1755,30 @@ export class Editor {
     try {
       this.editLevel((g) => {
         const r = rainOnPicture(g, this.registry, picId);
+        out = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    const r = out as { stackId: string } | null;
+    if (!r) return null;
+    this.select([r.stackId]);
+    this.setViewed(this.fullId(r.stackId));
+    return r.stackId;
+  }
+
+  /**
+   * "Flow through this picture": the picture as glowing dots with a never-ending flow of points running down through it and gathering on
+   * its bright parts (Gradient Map, To Points, Simulate Points with Slow down on picture, Draw Points, a Stack Layers over black), all wired,
+   * ONE undo step. Shows the Stack Layers in the viewer. Returns its id (null on an error, which is a toast).
+   */
+  flowThroughPicture(picId: string): string | null {
+    let out: { stackId: string } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = flowThroughPicture(g, this.registry, picId);
         out = r;
         return r.graph;
       });

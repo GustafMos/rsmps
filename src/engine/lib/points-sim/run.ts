@@ -5,6 +5,7 @@
  */
 import { PointsSolver, BYTES_PER_SLOT, type PointsSnapshot, type SimAlloc } from './solver';
 import type { ColliderData } from './collider';
+import type { SlowData } from './slow';
 import { disposePackedPlayer } from './cache';
 import { specSignature, stepsAtFrame, warmSteps, type EmitterData, type PointsSimSpec, type ShapeData } from './spec';
 
@@ -31,8 +32,9 @@ export class PointsSimRun {
     readonly owner: object = device,
     collider: ColliderData | null = null,
     shape: ShapeData | null = null,
+    slow: SlowData | null = null,
   ) {
-    this.solver = new PointsSolver(device, spec, emitter, alloc, collider, shape);
+    this.solver = new PointsSolver(device, spec, emitter, alloc, collider, shape, slow);
     this.solver.pullAt = (step) => this.pullForStep(step);
   }
 

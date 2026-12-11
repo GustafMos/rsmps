@@ -5,6 +5,7 @@ import { registerBuiltins } from '../engine/nodes';
 import type { GraphDoc } from '../engine/types';
 import { DEFAULT_PROJECT } from '../engine/types';
 import {
+  clampProject,
   SHARE_LIMITS,
   ShareError,
   decodeShareLink,
@@ -294,5 +295,16 @@ describe('share: link', () => {
   it('summarizes', () => {
     const { report } = prepareShare(graph(), registry);
     expect(shareSummary(report)).toMatch(/^3 nodes: /);
+  });
+});
+
+describe('share: project frame rate', () => {
+  it('a project with no stored rate is from before 25 became the default, so it reads as 24', () => {
+    expect(clampProject({ width: 640, height: 360 }).fps).toBe(24);
+    expect(clampProject(undefined).fps).toBe(24);
+  });
+  it('keeps a stored rate, 24 or 25', () => {
+    expect(clampProject({ fps: 24 }).fps).toBe(24);
+    expect(clampProject({ fps: 25 }).fps).toBe(25);
   });
 });

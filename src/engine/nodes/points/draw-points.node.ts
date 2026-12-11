@@ -45,6 +45,18 @@ export default defineNode({
     },
     size: { type: 'number', default: 1, min: 0, max: 20, softMax: 4, step: 0.01, scrubSpan: 4, label: 'Size', hint: 'Multiplies every point\'s own size. 1 = about as big as the gap between points.' },
     glow: { type: 'number', default: 0, min: 0, max: 5, softMax: 2, step: 0.01, label: 'Glow', hint: 'A soft light around each dot. 0 = none.' },
+    glowBlend: {
+      type: 'enum',
+      default: 'soft',
+      absent: 'add', // projects saved before this setting keep their old, light-adding glow
+      label: 'Glow mixing',
+      options: [
+        { value: 'soft', label: 'Soft' },
+        { value: 'add', label: 'Add light' },
+      ],
+      hint: 'How glows of crowded dots mix. Soft keeps each dot\'s color; Add light piles the light up and can turn crowded edges white.',
+      visibleIf: (p) => (p.glow as number) > 0,
+    },
     fade: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Fade with distance', hint: 'How much farther dots fade away. 0 = no fade.' },
   },
   summary: (p, wired) => {
@@ -59,6 +71,7 @@ export default defineNode({
       sizeScale: p.size,
       glow: p.glow,
       fade: p.fade,
+      glowBlend: p.glowBlend === 'add' ? 'add' : 'soft',
       camera: ctx.in.camera ?? null,
       sprite: ctx.in.sprite ?? null,
       width: ctx.canvas.width,

@@ -17,7 +17,7 @@ export default defineNode({
     steps: [
       'Wire a picture (or the result of any effect) into Image.',
       'Raise Length for longer drips and Unevenness for a more ragged look. Streak width sets how fat each drip is.',
-      'By default the drips grow from nothing to full length over the loop. Turn off "Grow over the loop" for a still picture.',
+      'The drips grow from nothing to full length over the loop. Speed changes how fast; a negative Speed runs it backwards, so the drips flow back up into the picture. Turn off "Grow over the loop" for a still picture.',
       'Optional: wire a mask into "Where it drips more". White parts drip more, black parts do not drip.',
     ],
     needs: [{ input: 'image', hint: 'Wire a picture here.' }],
@@ -36,6 +36,7 @@ export default defineNode({
     streakWidth: { type: 'number', default: 14, min: 1, max: 200, softMax: 80, step: 1, unit: 'px', label: 'Streak width' },
     seed: { type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed' },
     grow: { type: 'bool', default: true, label: 'Grow over the loop', hint: 'The drips grow from nothing at the start of the loop to full length at the end. Off = still, full length.' },
+    speed: { type: 'number', default: 1, min: -4, max: 4, step: 0.05, label: 'Speed', hint: 'How fast the drips grow over the loop. Negative runs it backwards: the drips flow back up and the loop ends on the clean picture.' },
     from: {
       advanced: true,
       type: 'enum',
@@ -52,7 +53,9 @@ export default defineNode({
     const p = ctx.params;
     const src = ctx.in.image;
     if (p.length <= 0) return { image: src };
-    const grow = p.grow ? ctx.time.phase : 1;
+    const speed = p.speed ?? 1;
+    const k = speed >= 0 ? ctx.time.phase * speed : 1 + ctx.time.phase * speed;
+    const grow = p.grow ? Math.min(1, Math.max(0, k)) : 1;
     const mask = ctx.in.amount;
     const image = ctx.gpu.pass({
       label: 'drip',

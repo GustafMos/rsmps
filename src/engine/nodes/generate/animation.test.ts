@@ -6,7 +6,7 @@ import type { BodyValue } from '../../types';
 
 const body = async (params: Record<string, unknown>, seconds: number) => {
   const t = await harness([]);
-  return (await t.run('animation', params, {}, { seconds })).body as BodyValue;
+  return (await t.run('animation', params, {}, { seconds, project: { fps: 24 } })).body as BodyValue;
 };
 
 describe('animation node', () => {
