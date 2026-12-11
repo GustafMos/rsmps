@@ -905,7 +905,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(num_workgroups) nwg:
 `;
 
 /**
- * Resting particles (the "Let still things rest" setting; sparse grid only).
+ * Resting particles (the "Rest when still" setting; sparse grid only).
  *  - A sleeping particle has md[2i].w = -1 (an awake one counts there how restless it has been, see g2p), velocity 0 and C = 0, keeps F and
  *    its stress. Its p2g / g2p threads do (almost) nothing and it does not list its blocks, so a block that only sleepers touch costs
  *    nothing. cf[6i].x holds the substep it fell asleep at, so its age can be made up when it wakes (or a change by age fires on time).

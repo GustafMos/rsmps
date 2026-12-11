@@ -81,7 +81,7 @@ The grid is no longer dense over the particles' box. The box ("virtual domain") 
 - **Submit budget** counts `solver.workCells` (about 4 x the blocks the start state touches, at most the pool) instead of the box.
 - Colliders and the floor / walls are per cell in the grid kernel, so they work unchanged. Storage buffers per shader stay at 8 or fewer (the phone default): that is why the control words live in the block table buffer.
 
-## Resting particles ("Let still things rest", advanced, off by default)
+## Resting particles ("Rest when still", advanced, off by default)
 
 Sparse grid only (`MpmSpec.rest`, the node's `rest` setting; the library default and the node default are off, so every run is byte for byte what it was). A pile that has settled keeps being calculated even though nothing moves. With the setting on, a block of 4 x 4 x 4 cells whose particles have all been "still" for a quarter of a second (`REST_SECONDS`, in simulated time) goes to sleep, and costs almost nothing until something comes near. Code: `MARK_REST` and the `rest` variants of p2g / grid / g2p / export in `lib/mpm/wgsl.ts` (`SPARSE_REST`), `MpmSolver.rest`, `sleepers()`; tests in `lib/mpm/sleep.test.ts`.
 

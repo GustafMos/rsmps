@@ -1,5 +1,5 @@
 /**
- * Resting particles ("Let still things rest"): still blocks go to sleep and cost nothing until something knocks them. Same maths on the
+ * Resting particles ("Rest when still"): still blocks go to sleep and cost nothing until something knocks them. Same maths on the
  * awake side, deterministic, checkpoints keep the sleepers, a change of material by age still fires on a sleeper.
  * Timing: BENCH_RUN=1 npx vitest run src/engine/lib/mpm/sleep.test.ts (see the benchmark at the end).
  */

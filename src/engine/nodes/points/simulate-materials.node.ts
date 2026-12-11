@@ -138,7 +138,7 @@ export default defineNode({
       advanced: true,
       type: 'bool',
       default: false,
-      label: 'Let still things rest',
+      label: 'Rest when still',
       group: 'Quality',
       hint: 'Sand, snow and the like that have stopped moving are left alone until something bumps them, so a pile that has settled costs almost nothing. Off by default: it saves a lot only when most of the picture sits still, and a resting pile is frozen a hair early.',
     },
