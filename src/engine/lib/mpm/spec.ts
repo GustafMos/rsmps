@@ -84,7 +84,7 @@ export const MAX_GRID_CELLS = 2_200_000;
 export const MAX_VIRTUAL_AXIS = 1024;
 export const MAX_BLOCK_TABLE = 8_388_608;
 /** The most blocks a sparse grid holds at once (one block = 64 cells = 4 KB of grid data; the indirect dispatch tops out at 65535). */
-export const MAX_POOL_BLOCKS = 40_000;
+export const MAX_POOL_BLOCKS = 16_384;
 /** CFL number: a wave crosses at most this part of a cell per step. */
 export const CFL = 0.3;
 
