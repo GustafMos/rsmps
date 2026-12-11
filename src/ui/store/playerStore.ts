@@ -9,6 +9,8 @@ import type { FillCacheInfo } from '../../io/fill-cache';
 export interface PlayerSlice {
   playing: boolean;
   errors: ReadonlyMap<string, string>;
+  /** Nodes showing a finished but not final picture (a simulation catching up): node id → note for the node's face. */
+  notes: ReadonlyMap<string, string>;
   timings: ReadonlyMap<string, number>;
   fps: number;
   proxyPct: number;
@@ -48,6 +50,7 @@ export function createPlayerStore(io: Io): Store<PlayerSlice> {
   const store = createStore<PlayerSlice>({
     playing: false,
     errors: EMPTY,
+    notes: EMPTY,
     timings: EMPTY,
     fps: 0,
     proxyPct: 100,
@@ -91,6 +94,7 @@ export function createPlayerStore(io: Io): Store<PlayerSlice> {
     const next: PlayerSlice = {
       playing: s.playing,
       errors: sameMap(cur.errors, s.errors) ? cur.errors : new Map(s.errors),
+      notes: sameMap(cur.notes, s.notes ?? EMPTY) ? cur.notes : new Map(s.notes),
       timings,
       fps: Math.round(s.measuredFps),
       proxyPct: Math.round(s.proxy * 100),
@@ -112,6 +116,7 @@ export function createPlayerStore(io: Io): Store<PlayerSlice> {
     if (
       next.playing !== cur.playing ||
       next.errors !== cur.errors ||
+      next.notes !== cur.notes ||
       next.timings !== cur.timings ||
       next.fps !== cur.fps ||
       next.proxyPct !== cur.proxyPct ||

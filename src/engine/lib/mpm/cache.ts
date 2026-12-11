@@ -14,6 +14,7 @@ import { SPLIT } from './wgsl';
 import { MpmSolver, type MpmParticles, type MpmThings } from './solver';
 import type { SimAlloc } from '../points-sim/solver';
 import type { MpmSpec } from './spec';
+import { DutyPacer } from './pace';
 
 export interface MpmSetup {
   particles: MpmParticles;
@@ -45,6 +46,8 @@ export async function runMpmCache(job: ProcessCtx, setup: MpmSetup, sig: string,
   }
   const solver = new MpmSolver(job.gpu.device, setup.spec, setup.particles, alloc, setup.things ?? null);
   const cap = solver.cap;
+  // a long cache on a phone would run the card flat out for minutes: keep a share of idle time (it only spreads the work, the bytes are the same)
+  const pacer = new DutyPacer(0.85, 400);
   try {
     let chunk = new Uint32Array(Math.min(l.perChunk, frames) * cap * 3);
     const mw = matWords(cap);
@@ -54,7 +57,13 @@ export async function runMpmCache(job: ProcessCtx, setup: MpmSetup, sig: string,
     for (let f = 0; f < frames; f++) {
       await job.yield();
       if (setup.things?.prepare) await setup.things.prepare(f);
-      if (f > 0) await solver.advance(solver.substepsPerFrame);
+      if (f > 0) {
+        const w = pacer.wait();
+        if (w > 0) await pacer.sleep(w);
+        const t0 = pacer.now();
+        await solver.advance(solver.substepsPerFrame);
+        pacer.spent(pacer.now() - t0);
+      }
       chunk.set(await solver.readPacked(), inChunk * cap * 3);
       mchunk.set(await solver.readMaterials(), inChunk * mw);
       inChunk++;

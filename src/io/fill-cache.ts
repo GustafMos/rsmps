@@ -76,6 +76,16 @@ export const FILL_STARVED_MS = 2000;
 export const FILL_WAITING_PLAYING = 'Playback is using all the time, so frames are cached slowly. Pause for the fastest fill.';
 export const FILL_WAITING_JOB = 'Waiting for a background job (a "caching" card) to finish.';
 
+/**
+ * How long to rest after a background frame that took `frameMs`, before the next one. Frames of a heavy picture drawn back to back keep
+ * the graphics card at 100 % for as long as the fill takes (a phone gets hot and the page stalls); resting 40 % of such a frame's time
+ * (30 % while playing) leaves the card idle for a quarter of the time. Quick frames (under 30 ms) need no rest: they fill at full speed.
+ */
+export function fillRestMs(frameMs: number, playing: boolean): number {
+  if (!(frameMs >= 30)) return 0;
+  return Math.min(1500, frameMs * (playing ? 0.3 : 0.4));
+}
+
 /** Running estimate of what one background frame costs: smooth, but a slow frame counts at once. */
 export function updateEstimate(previous: number, measured: number): number {
   if (!(measured >= 0)) return previous;

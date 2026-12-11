@@ -7,6 +7,7 @@ import { simFrame } from '../../lib/points-sim/spec';
 import { demoParticles, demoSpec } from '../../lib/mpm/demo';
 import { boxFor, particlesFromPoints, type MpmInput } from '../../lib/mpm/input';
 import { MpmRun } from '../../lib/mpm/run';
+import { liveWork, livePacer } from '../../lib/mpm/pace';
 import { mpmCacheEstimate, runMpmCache, showCachedSplit, type MpmSetup } from '../../lib/mpm/cache';
 import type { MpmThings } from '../../lib/mpm/solver';
 import { MAX_THINGS, ThingFrames, partsOfModels, thingsKey, type ThingPart } from '../../lib/mpm/things';
@@ -249,6 +250,11 @@ export default defineNode({
       const { setup } = setupFor(p, fps, pulled);
       return new MpmRun(ctx.gpu.device, setup.spec, setup.particles, alloc, parts.length ? thingsConfig(p, parts) : null);
     });
+    // Live: leave the card idle gaps (a phone must not run flat out for the whole of playback). An export (final) goes as fast as it can.
+    run.pacer = ctx.quality === 'final' ? null : livePacer(ctx.gpu.device);
+    // Live: one evaluation steps at most a work budget (about 120 ms) and shows the newest frame it reached; the player asks again (see
+    // RenderCtx.provisional). Without this a play, a jump ahead or an opened project far from frame 0 froze a phone for seconds.
+    const maxWork = ctx.quality === 'final' ? undefined : liveWork.budget;
     if (parts.length) {
       if (run.thingsSig !== thingsSig) {
         // something upstream of the things was edited (an animation, a position): what was recorded may be out of date
@@ -258,12 +264,14 @@ export default defineNode({
       if (!ctx.inputVaries('things')) run.recordThings(0, matricesOf(parts), true);
       else {
         run.recordThings(frame, matricesOf(parts));
-        // every frame the run steps through needs its own pose (a jump ahead pulls them all once; playing pulls one a frame)
-        for (const f of run.missingThingFrames(frame)) run.recordThings(f, matricesOf((await thingsAt(f / fps)).parts));
+        // every frame the run steps through needs its own pose (a jump ahead pulls them all once; playing pulls one a frame). A run that
+        // catches up in pieces only needs the poses up to the frame this piece reaches.
+        for (const f of run.missingThingFrames(run.nextReach(frame, maxWork))) run.recordThings(f, matricesOf((await thingsAt(f / fps)).parts));
       }
     }
     const tex = gpuPointsTextures(ctx.gpu, run.solver.count, true);
-    await run.frame(frame);
+    await run.frame(frame, maxWork);
+    if (run.current < frame) ctx.provisional(`Catching up · frame ${run.current} of ${frame}`);
     // the split sets are only made when their output is wired; the kind of each point is read from the live state on the card
     const liquidTex = ctx.wants('liquid') ? gpuPointsTextures(ctx.gpu, run.solver.count, true) : null;
     const solidsTex = ctx.wants('solids') ? gpuPointsTextures(ctx.gpu, run.solver.count, true) : null;

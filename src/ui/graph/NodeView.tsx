@@ -124,7 +124,10 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
     }
   }, [def, node.params, wired, clockKey]);
   // a Microphone says whether sound is really coming in, not just what it is set to
-  const summary = node.type === 'microphone' && !node.bypass && !missingInputs(def, wired).length ? micStatusLine(baseSummary, audioInfo.running, audioInfo.micState) : baseSummary;
+  const shownSummary = node.type === 'microphone' && !node.bypass && !missingInputs(def, wired).length ? micStatusLine(baseSummary, audioInfo.running, audioInfo.micState) : baseSummary;
+  // a live simulation still stepping toward the frame asked for says so ("Catching up · frame 12 of 90") in front of its usual line
+  const catchUp = usePlayer((st) => st.notes.get(fullId));
+  const summary = catchUp && shownSummary ? `${catchUp} · ${shownSummary}` : shownSummary;
 
   const frameTxt = useEd((s) => (hasFrameParams(def) ? (() => { const z = frameSize(s.level.project, node); return `${z.width}×${z.height}`; })() : ''));
   const missing = !def;

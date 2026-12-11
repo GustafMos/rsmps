@@ -65,6 +65,11 @@ export interface EvalResult {
   errors: Map<string, string>;
   /** Milliseconds spent rendering per node in this call (cache hits absent). */
   timings: Map<string, number>;
+  /**
+   * Node id → note, for nodes that returned a finished but not final picture this time (`RenderCtx.provisional`: a live simulation still
+   * catching up). Absent when every node returned what was asked. The player shows the picture, does not store it, and asks again soon.
+   */
+  provisional?: Map<string, string>;
 }
 
 interface Entry {
@@ -524,6 +529,7 @@ export class Engine {
       }
     }
     this.feedbackRan.clear();
+    this.provisionalNotes = new Map();
     const root = req.graph;
     const project = root.project;
     // kept particle simulations of nodes that are gone are freed
@@ -657,8 +663,11 @@ export class Engine {
     }
     if (view) this.liftGroupErrors(view, scope.errors);
     this.gpu.fence();
-    return { value, errors: scope.errors, timings: scope.timings };
+    return { value, errors: scope.errors, timings: scope.timings, ...(this.provisionalNotes.size ? { provisional: this.provisionalNotes } : {}) };
   }
+
+  /** Nodes of the running evaluation that returned a provisional result (see `RenderCtx.provisional`). */
+  private provisionalNotes = new Map<string, string>();
 
   /* ------------------------------------------------------------------------------------------------------------------------------ */
   /* Groups                                                                                                                         */
@@ -1653,6 +1662,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           return v;
         },
       };
+      let provisionalNote: string | undefined;
+      (ctx as { provisional?: (note: string) => void }).provisional = (note: string) => {
+        provisionalNote = note;
+      };
       if (pstat) (ctx as { process?: ProcessView }).process = this.processView(def, pstat, scope, inputs, ctx as never);
       let outputs: Record<string, Value | null>;
       const retained = new Set<GPUTexture>();
@@ -1690,7 +1703,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       // 7. Store.
       this.reads.set(readsKey, used);
       // a keepsState result is held under a key nothing can look up again (it also makes everything downstream miss rather than reuse old history)
-      const key = def.keepsState ? `${fullKey(used)}!s${++this.stateRenders}` : fullKey(used);
+      // a provisional result (see RenderCtx.provisional) is held the same way: nothing can ask for it again, and what is downstream of it misses too
+      if (provisionalNote !== undefined) this.provisionalNotes.set(id, provisionalNote);
+      const key = def.keepsState ? `${fullKey(used)}!s${++this.stateRenders}` : provisionalNote !== undefined ? `${fullKey(used)}!p${++this.stateRenders}` : fullKey(used);
       let bytes = 0;
       for (const tex of retained) bytes += tex.width * tex.height * (tex.format === 'rgba8unorm' ? 4 : tex.format === 'rgba32float' ? 16 : 8);
       const old = this.cache.get(key);
