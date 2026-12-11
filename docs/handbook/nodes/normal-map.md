@@ -21,11 +21,11 @@ Turns a picture, its silhouette or a height picture into a normal map (the blue-
 
 ## Settings
 
-- **Height from**: Brightness raises what is bright. Shape bevel rounds the silhouette (the picture's transparency). Height input uses the picture wired to Height (white = high); without one it falls back to brightness. Depth map is for a depth picture (white = near): it reads the Height picture if wired, else the Image, and Strength scales with the picture size so it works at any resolution. Choices: Brightness; Shape bevel; Height input; Depth map (white = near). Starts as Brightness.
+- **Height from**: Brightness raises what is bright. Shape bevel rounds the silhouette (the picture's transparency). Height input uses the picture wired to Height (white = high); without one it falls back to brightness. Depth map is for a depth picture (white = near): it reads the Height picture if wired, else the Image, and Strength scales with the picture size so it works at any resolution. Choices: Brightness; Shape bevel; Height input; Depth map. Starts as Brightness.
 - **Strength**: Height of white above black (Shape bevel: height of the bevel), in pixels. For a Depth map it scales with the picture size, so the same value looks the same at any resolution. Bigger = steeper normals. Starts at 6 pixels. Goes from 0 to 200.
 - **Bevel width**: Starts at 8 pixels. Goes from 0.5 to 200.
 - **Smoothing**: Softens the height before the slopes are taken: removes noise and 8-bit stair steps. Starts at 1 pixels. Goes from 0 to 60.
-- **Smoothing**: Depth maps have stair steps: smoothing evens them out before the slopes are taken. Starts at 4 pixels. Goes from 0 to 60.
+- **Depth smoothing**: Depth maps have stair steps: smoothing evens them out before the slopes are taken. Starts at 4 pixels. Goes from 0 to 60.
 - **Invert height**: Swaps bumps and dents. A switch, off to start with.
 - **Green channel**: OpenGL: green points up (Unity, Godot, Blender, Material 2D). DirectX: green points down (Unreal). A normal map used the wrong way round looks lit from the opposite side vertically. Choices: OpenGL, Y up; DirectX, Y down. Starts as OpenGL, Y up.
 - **Tilt directions**: Snap the direction each pixel tilts to 8 or 4 compass directions: clean, readable normals on sprites. Use it with an art grid (Pixelate) or a Pixel size. Choices: Smooth; 8 directions; 4 directions. Starts as Smooth.
