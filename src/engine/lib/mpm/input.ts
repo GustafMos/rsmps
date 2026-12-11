@@ -29,18 +29,21 @@ export function particlesFromPoints(v: PointsValue, max = MAX_MPM_PARTICLES): Mp
   const step = Math.max(1, Math.ceil(total / max));
   const n = Math.ceil(total / step);
   const matAttr = v.attrs.mat && v.attrs.mat.size === 4 ? v.attrs.mat.data : null;
+  const toAttr = v.attrs.matTo && v.attrs.matTo.size === 4 ? v.attrs.matTo.data : null;
   const cd = v.attrs.Cd && v.attrs.Cd.size === 4 ? v.attrs.Cd.data : null;
   const P = new Float32Array(n * 3);
   const mat = new Float32Array(n * 4);
+  const matTo = toAttr ? new Float32Array(n * 4) : undefined;
   const color = cd ? new Float32Array(n * 4) : undefined;
   for (let j = 0, i = 0; j < n; j++, i += step) {
     P[j * 3] = v.P[i * 3];
     P[j * 3 + 1] = v.P[i * 3 + 1];
     P[j * 3 + 2] = v.P[i * 3 + 2];
     for (let k = 0; k < 4; k++) mat[j * 4 + k] = matAttr ? matAttr[i * 4 + k] : DEFAULT_MAT[k];
+    if (matTo && toAttr) for (let k = 0; k < 4; k++) matTo[j * 4 + k] = toAttr[i * 4 + k];
     if (color && cd) for (let k = 0; k < 4; k++) color[j * 4 + k] = cd[i * 4 + k];
   }
-  return { particles: { count: n, P, mat, color }, spacing: estimateSpacing(P, n), noMaterial: !matAttr, thinned: total - n, present: materialsPresent(mat, n) };
+  return { particles: { count: n, P, mat, color, matTo }, spacing: estimateSpacing(P, n), noMaterial: !matAttr, thinned: total - n, present: materialsPresent(mat, n, matTo) };
 }
 
 /** The walls of the sim box for the settings. `walls`: a box around the start `boxSize` times its size; otherwise a wide box. */

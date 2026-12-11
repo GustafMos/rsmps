@@ -169,8 +169,8 @@ function TurnInto({ id, ed, app }: ActionCtx) {
       </div>
       <p className="rs-insp__hint">
         {chain
-          ? 'Press play and it falls apart. Press another one to change what it is made of. Open Simulate Materials to change gravity, the floor or the detail.'
-          : 'Press one and this object falls apart into sand, liquid, snow or jelly when you press play. It adds the steps and wires them for you.'}
+          ? 'Press play and it falls apart. Press another one to change what it is made of. Crumbles keeps its shape until it lands, Melts goes soft after a moment. Open Simulate Materials to change gravity, the floor or the detail.'
+          : 'Press one and this object falls apart when you press play. Sand, Liquid, Snow and Jelly act at once. Crumbles keeps its shape until it lands, then breaks up. Melts goes runny after a moment. It adds the steps and wires them for you.'}
       </p>
       {chain && (
         <button className="rs-btn" data-turn-into-show onClick={() => ed.select([chain.simulate.id])} title="Select Simulate Materials">

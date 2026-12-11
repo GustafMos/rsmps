@@ -8,7 +8,7 @@ import type { PointsGpuTextures, SimAlloc } from '../points-sim/solver';
 import { dispatchSize, packState } from '../points-sim/solver';
 import { gpuPointsRows, gpuPointsWidth } from '../points-gpu';
 import { EXPORT, G2P, GRID, P2G, UNIFORM_BYTES } from './wgsl';
-import { MAT_COLOR, MPM_SPEED, materialsPresent, mpmTiming, particleBounds, resolveGrid, volumeScale, type MpmGrid, type MpmSpec, type MpmTiming } from './spec';
+import { MAT_COLOR, MAT_COUNT, MPM_SPEED, materialsPresent, mpmTiming, particleBounds, resolveGrid, volumeScale, type MpmGrid, type MpmSpec, type MpmTiming } from './spec';
 
 export interface MpmParticles {
   count: number;
@@ -22,17 +22,22 @@ export interface MpmParticles {
   size?: Float32Array;
   /** Start velocity xyz per particle (default 0). */
   vel?: Float32Array;
+  /** (toId or -1, rule + 4 x recolour, threshold, spread) per particle: what it turns into (default: nothing), see spec.ts. */
+  matTo?: Float32Array;
 }
 
 export interface MpmSnapshot {
   pv: GPUBuffer;
   md: GPUBuffer;
   cf: GPUBuffer;
+  /** matTo and the colours: both change when a particle turns into another material. */
+  mt: GPUBuffer;
+  col: GPUBuffer;
   step: number;
 }
 
-/** GPU bytes of the per-particle state a checkpoint keeps: (2 + 2 + 6) vec4 slots. */
-export const MPM_BYTES_PER_PARTICLE = 160;
+/** GPU bytes of the per-particle state a checkpoint keeps: (2 + 2 + 6 + 1 + 1) vec4 slots. */
+export const MPM_BYTES_PER_PARTICLE = 192;
 
 const store = () => GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST;
 /** Most substeps in one submit (a card has a watchdog: longer asks are split into several submits). */
@@ -69,6 +74,7 @@ export class MpmSolver {
   private readonly alloc: SimAlloc;
   private readonly pv: GPUBuffer;
   private readonly md: GPUBuffer;
+  private readonly mt: GPUBuffer;
   private readonly cf: GPUBuffer;
   private readonly col: GPUBuffer;
   private readonly ga: GPUBuffer;
@@ -82,7 +88,7 @@ export class MpmSolver {
   private readonly gGrid: GPUBindGroup;
   private readonly gG2p: GPUBindGroup;
   private readonly gExport: GPUBindGroup;
-  private readonly initial: { pv: Float32Array; md: Float32Array; cf: Float32Array };
+  private readonly initial: { pv: Float32Array; md: Float32Array; cf: Float32Array; mt: Float32Array; col: Float32Array };
   private gone = false;
 
   constructor(
@@ -95,7 +101,7 @@ export class MpmSolver {
     const n = Math.max(1, particles.count);
     this.count = particles.count;
     this.grid = resolveGrid(spec, particleBounds(particles.P, particles.count));
-    const present = materialsPresent(particles.mat, particles.count);
+    const present = materialsPresent(particles.mat, particles.count, particles.matTo);
     this.timing = mpmTiming(spec, this.grid, present);
     this.substepsPerFrame = this.timing.substepsPerFrame;
     this.spacing = spec.spacing > 0 ? spec.spacing : this.grid.dx / 2;
@@ -109,6 +115,7 @@ export class MpmSolver {
     this.pv = mk('pos vel', n * 32, store());
     this.md = mk('material', n * 32, store());
     this.cf = mk('C F stress', n * 96, store());
+    this.mt = mk('material change', n * 16, store());
     this.col = mk('colour', this.cap * 16, store());
     this.ga = mk('grid momentum', g.cells * 32, store());
     this.gv = mk('grid velocity', g.cells * 32, store());
@@ -116,15 +123,16 @@ export class MpmSolver {
     this.outPos = mk('out pos', this.cap * 16, store());
     this.outVel = mk('out vel', this.cap * 16, store());
     this.expUni = mk('export uniforms', 16, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
-    this.bufs = [this.pv, this.md, this.cf, this.col, this.ga, this.gv, this.uni, this.outPos, this.outVel, this.expUni];
+    this.bufs = [this.pv, this.md, this.cf, this.mt, this.col, this.ga, this.gv, this.uni, this.outPos, this.outVel, this.expUni];
 
     // initial state
     const pvA = new Float32Array(n * 8);
     const mdA = new Float32Array(n * 8);
     const cfA = new Float32Array(n * 24);
     const colA = new Float32Array(this.cap * 4);
+    const mtA = new Float32Array(n * 4).fill(-1);
     for (let i = 0; i < particles.count; i++) {
-      const type = Math.max(0, Math.min(3, Math.round(particles.mat[i * 4])));
+      const type = Math.max(0, Math.min(MAT_COUNT - 1, Math.round(particles.mat[i * 4])));
       pvA[i * 8] = particles.P[i * 3];
       pvA[i * 8 + 1] = particles.P[i * 3 + 1];
       pvA[i * 8 + 2] = particles.P[i * 3 + 2];
@@ -140,17 +148,17 @@ export class MpmSolver {
       cfA[i * 24 + 12] = 1; // F = I (columns at slots 3..5)
       cfA[i * 24 + 17] = 1;
       cfA[i * 24 + 22] = 1;
+      if (particles.matTo) for (let k = 0; k < 4; k++) mtA[i * 4 + k] = particles.matTo[i * 4 + k];
       for (let k = 0; k < 4; k++) colA[i * 4 + k] = particles.color ? particles.color[i * 4 + k] : MAT_COLOR[type][k];
     }
-    this.initial = { pv: pvA, md: mdA, cf: cfA };
-    this.device.queue.writeBuffer(this.col, 0, colA as BufferSource);
+    this.initial = { pv: pvA, md: mdA, cf: cfA, mt: mtA, col: colA };
     this.device.queue.writeBuffer(this.expUni, 0, new Uint32Array([this.count, this.cap, 0, 0]));
     this.writeUniforms(present);
 
     const bg = (p: GPUComputePipeline, bufs: GPUBuffer[]) => device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: bufs.map((buffer, binding) => ({ binding, resource: { buffer } })) });
     this.gP2g = bg(pipeline(device, 'p2g', P2G), [this.uni, this.pv, this.md, this.cf, this.ga]);
     this.gGrid = bg(pipeline(device, 'grid', GRID), [this.uni, this.ga, this.gv]);
-    this.gG2p = bg(pipeline(device, 'g2p', G2P), [this.uni, this.pv, this.md, this.cf, this.gv]);
+    this.gG2p = bg(pipeline(device, 'g2p', G2P), [this.uni, this.pv, this.md, this.cf, this.gv, this.mt, this.col]);
     this.gExport = bg(pipeline(device, 'export', EXPORT), [this.expUni, this.pv, this.outPos, this.outVel]);
     this.reset();
   }
@@ -178,6 +186,8 @@ export class MpmSolver {
     this.device.queue.writeBuffer(this.pv, 0, this.initial.pv as BufferSource);
     this.device.queue.writeBuffer(this.md, 0, this.initial.md as BufferSource);
     this.device.queue.writeBuffer(this.cf, 0, this.initial.cf as BufferSource);
+    this.device.queue.writeBuffer(this.mt, 0, this.initial.mt as BufferSource);
+    this.device.queue.writeBuffer(this.col, 0, this.initial.col as BufferSource);
     this.step = 0;
   }
 
@@ -249,11 +259,13 @@ export class MpmSolver {
   snapshot(): MpmSnapshot {
     const mk = (label: string, size: number) => this.alloc.create({ label: `mpm checkpoint ${label}`, size: Math.max(16, size), usage: GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
     const n = Math.max(1, this.count);
-    const s = { pv: mk('pos vel', n * 32), md: mk('material', n * 32), cf: mk('C F stress', n * 96), step: this.step };
+    const s = { pv: mk('pos vel', n * 32), md: mk('material', n * 32), cf: mk('C F stress', n * 96), mt: mk('material change', n * 16), col: mk('colour', n * 16), step: this.step };
     const enc = this.device.createCommandEncoder({ label: 'mpm checkpoint' });
     enc.copyBufferToBuffer(this.pv, 0, s.pv, 0, n * 32);
     enc.copyBufferToBuffer(this.md, 0, s.md, 0, n * 32);
     enc.copyBufferToBuffer(this.cf, 0, s.cf, 0, n * 96);
+    enc.copyBufferToBuffer(this.mt, 0, s.mt, 0, n * 16);
+    enc.copyBufferToBuffer(this.col, 0, s.col, 0, n * 16);
     this.device.queue.submit([enc.finish()]);
     return s;
   }
@@ -264,12 +276,14 @@ export class MpmSolver {
     enc.copyBufferToBuffer(s.pv, 0, this.pv, 0, n * 32);
     enc.copyBufferToBuffer(s.md, 0, this.md, 0, n * 32);
     enc.copyBufferToBuffer(s.cf, 0, this.cf, 0, n * 96);
+    enc.copyBufferToBuffer(s.mt, 0, this.mt, 0, n * 16);
+    enc.copyBufferToBuffer(s.col, 0, this.col, 0, n * 16);
     this.device.queue.submit([enc.finish()]);
     this.step = s.step;
   }
 
   freeSnapshot(s: MpmSnapshot): void {
-    for (const b of [s.pv, s.md, s.cf]) this.alloc.destroy(b);
+    for (const b of [s.pv, s.md, s.cf, s.mt, s.col]) this.alloc.destroy(b);
   }
 
   /** The particles on the processor (tests, cache, debugging): pos xyz size and vel xyz age per particle, plus the raw state bytes. */

@@ -1,5 +1,5 @@
 /**
- * "Turn into sand / liquid / snow / jelly": a one-step setup on a 3D Object. Every node and wire is real and visible:
+ * "Turn into sand / liquid / snow / jelly / crumbles / melts": a one-step setup on a 3D Object. Every node and wire is real and visible:
  *
  *   3D Object ─► To Points (Fill the inside) ─► Set Material ─► Simulate Materials ─► Draw Points
  *
@@ -13,10 +13,24 @@ import { addNode, connect, setParam } from '../graph';
 import type { GraphDoc, NodeInstance } from '../types';
 import { downstreamOf } from './boolean-setup';
 
-export const TURN_INTO = ['sand', 'liquid', 'snow', 'jelly'] as const;
+export const TURN_INTO = ['sand', 'liquid', 'snow', 'jelly', 'crumbles', 'melts'] as const;
 export type TurnInto = (typeof TURN_INTO)[number];
 /** Plain labels for the buttons. */
-export const TURN_INTO_LABEL: Record<TurnInto, string> = { sand: 'Sand', liquid: 'Liquid', snow: 'Snow', jelly: 'Jelly' };
+export const TURN_INTO_LABEL: Record<TurnInto, string> = { sand: 'Sand', liquid: 'Liquid', snow: 'Snow', jelly: 'Jelly', crumbles: 'Crumbles', melts: 'Melts' };
+
+const NO_CHANGE = { changeTo: 'none' };
+/**
+ * What each button sets on Set Material. The plain ones also switch "Changes into" off, so pressing Sand after Melts gives plain sand.
+ * Crumbles: firm jelly that keeps its shape until it lands, then turns into sand when hit hard. Melts: snow that turns into liquid after 1.5 s.
+ */
+export const TURN_INTO_PARAMS: Record<TurnInto, Record<string, unknown>> = {
+  sand: { material: 'sand', ...NO_CHANGE },
+  liquid: { material: 'liquid', ...NO_CHANGE },
+  snow: { material: 'snow', ...NO_CHANGE },
+  jelly: { material: 'jelly', ...NO_CHANGE },
+  crumbles: { material: 'jelly', stiff: 0.8, changeTo: 'sand', changeWhen: 'hit', changeHard: 0.12, changeSpread: 0.3 },
+  melts: { material: 'snow', changeTo: 'liquid', changeWhen: 'age', changeAt: 1.5, changeSpread: 0.3 },
+};
 
 /** Points the object is cut into. */
 export const TURN_INTO_POINTS = 40000;
@@ -52,17 +66,21 @@ export function turnedIntoOf(g: GraphDoc, objId: string): TurnedInto | null {
   return toPoints && material && simulate && draw ? { toPoints, material, simulate, draw } : null;
 }
 
-/** What it is turned into now (the Set Material choice), or null. */
+/** Which button matches Set Material now (what it is turned into), or null (another material, or settings changed by hand to something else). */
 export const materialOf = (g: GraphDoc, objId: string): TurnInto | null => {
-  const m = turnedIntoOf(g, objId)?.material.params.material;
-  return TURN_INTO.includes(m as TurnInto) ? (m as TurnInto) : null;
+  const p = turnedIntoOf(g, objId)?.material.params;
+  if (!p) return null;
+  const changes = p.changeTo !== undefined && p.changeTo !== 'none';
+  if (changes) return p.material === 'jelly' && p.changeTo === 'sand' && p.changeWhen === 'hit' ? 'crumbles' : p.material === 'snow' && p.changeTo === 'liquid' && p.changeWhen === 'age' ? 'melts' : null;
+  return p.material === 'sand' || p.material === 'liquid' || p.material === 'snow' || p.material === 'jelly' ? p.material : null;
 };
 
 export function turnInto(g: GraphDoc, registry: Registry, objId: string, what: TurnInto): { graph: GraphDoc; drawId: string; created: boolean } {
   const obj = nodeOf(g, objId);
-  if (!obj || !canTurnInto(obj, registry)) throw new Error('Select a 3D Object to turn into sand, liquid, snow or jelly.');
+  if (!obj || !canTurnInto(obj, registry)) throw new Error('Select a 3D Object to turn into sand, liquid, snow, jelly, crumbles or melts.');
   const have = turnedIntoOf(g, objId);
-  if (have) return { graph: setParam(g, have.material.id, 'material', what), drawId: have.draw.id, created: false };
+  const set = TURN_INTO_PARAMS[what];
+  if (have) return { graph: Object.entries(set).reduce((acc, [k, v]) => setParam(acc, have.material.id, k, v), g), drawId: have.draw.id, created: false };
   // make room: what takes the object's picture moves right, past the four new nodes
   const down = downstreamOf(g, objId);
   const room = 4 * STEP;
@@ -70,7 +88,7 @@ export function turnInto(g: GraphDoc, registry: Registry, objId: string, what: T
   const x = obj.x + STEP;
   const y = obj.y;
   const pts = addNode(spaced, registry, 'to-points', { x, y }, { from: 'model', where: 'inside', count: TURN_INTO_POINTS });
-  const mat = addNode(pts.graph, registry, 'set-material', { x: x + STEP, y }, { material: what });
+  const mat = addNode(pts.graph, registry, 'set-material', { x: x + STEP, y }, set);
   const sim = addNode(mat.graph, registry, 'simulate-materials', { x: x + 2 * STEP, y }, {});
   const draw = addNode(sim.graph, registry, 'draw-points', { x: x + 3 * STEP, y }, {});
   const ids = new Set([pts.node.id, mat.node.id, sim.node.id, draw.node.id]);
