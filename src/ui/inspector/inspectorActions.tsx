@@ -18,6 +18,7 @@ import { ObjectLiquid, canShowObjectLiquid } from './ObjectLiquid';
 import { ObjectAr, canShowObjectAr } from './ObjectAr';
 import { TURN_INTO, TURN_INTO_LABEL, canTurnInto, materialOf, turnedIntoOf } from '../../engine/lib/materials-setup';
 import { looksLikeWebPage } from '../../engine/lib/live-source';
+import { FACING_CHOICES, canMakeNormalMap, canMaskByFacing, makeNormalMap, maskByFacing, normalMapOf } from '../../engine/lib/facing-setup';
 import { ObjectScope, canShowObjectScope } from './ObjectScope';
 
 /** The pages of a node's inspector. Settings is always there; the others show only when they have something for the node. */
@@ -282,6 +283,56 @@ function MakeRagdoll({ id, ed, app }: ActionCtx) {
   );
 }
 
+function MaskByFacing({ id, ed, app }: ActionCtx) {
+  const run = (facing: (typeof FACING_CHOICES)[number]['value']) => {
+    let made = '';
+    ed.editLevel((g) => {
+      const r = maskByFacing(g, ed.registry, id, facing);
+      made = r.maskId;
+      return r.graph;
+    });
+    if (!made) return;
+    ed.select([made]);
+    frameGraph(app);
+    ed.toast('Added the steps and wired them. Wire the Mask output into the Mask socket of an effect.', 'ok');
+  };
+  return (
+    <div className="rs-insp__sec" data-facing-setup>
+      <div className="rs-insp__actions">
+        {FACING_CHOICES.map((c) => (
+          <button key={c.value} className="rs-btn" data-facing-choice={c.value} onClick={() => run(c.value)}>{c.label}</button>
+        ))}
+      </div>
+      <p className="rs-insp__hint">Picks the parts of this picture that face one way, like the undersides of things. Adds Depth from Picture, Normal Map and Facing Mask, wired for you. Then wire the Mask into an effect.</p>
+    </div>
+  );
+}
+
+function MakeNormalMap({ id, ed, app }: ActionCtx) {
+  const done = normalMapOf(ed.level, id);
+  return (
+    <div className="rs-insp__sec" data-normal-map-setup>
+      <div className="rs-caps">Normal map</div>
+      <button
+        className="rs-btn"
+        data-make-normal-map
+        onClick={() => {
+          let made = '';
+          ed.editLevel((g) => {
+            const r = makeNormalMap(g, ed.registry, id);
+            made = r.normalId;
+            return r.graph;
+          });
+          if (made) { ed.select([made]); frameGraph(app); }
+        }}
+      >
+        {done ? 'Show its normal map' : 'Make a normal map'}
+      </button>
+      <p className="rs-insp__hint">Adds a Normal Map set to read this depth and wires it in. Then add a Facing Mask to pick the undersides or the tops.</p>
+    </div>
+  );
+}
+
 /** Every one-step setup of the inspector. To add one, add an entry here: the tab bar, the count and the page follow. */
 export const INSPECTOR_ACTIONS: InspectorAction[] = [
   { id: 'cut', page: 'add', section: 'Shape', applies: ({ node }) => canCutWithShape(node), Panel: CutAction },
@@ -306,6 +357,8 @@ export const INSPECTOR_ACTIONS: InspectorAction[] = [
   { id: 'switch-fade', page: 'add', section: 'Use it for', applies: ({ node }) => node.type === 'switch', Panel: SwitchFade },
   { id: 'plant-trees', page: 'add', section: 'Land', applies: ({ ed, node }) => canPlantTrees(node) && has(ed, 'scatter-terrain'), Panel: PlantTrees },
   { id: 'color-land', page: 'add', section: 'Land', applies: ({ ed, node }) => canPlantTrees(node) && has(ed, 'land-colors'), Panel: ColorLand },
+  { id: 'facing-setup', page: 'add', section: 'Mask by facing direction', applies: ({ ed, node }) => canMaskByFacing(node, ed.registry), Panel: MaskByFacing },
+  { id: 'normal-map-setup', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canMakeNormalMap(node, ed.registry), Panel: MakeNormalMap },
   { id: 'use-webpage', page: 'add', section: 'Use it for', applies: ({ ed, node }) => node.type === 'url-in' && has(ed, 'webpage-in') && looksLikeWebPage(String(node.params.url ?? '')), Panel: UseWebPage },
   { id: 'object-physics', page: 'physics', section: 'Physics', applies: ({ ed, node }) => canShowObjectPhysics(node, ed.registry), Panel: ({ node }) => <ObjectPhysics node={node} /> },
   { id: 'object-liquid', page: 'physics', section: 'Put in liquid', applies: ({ ed, node }) => canShowObjectLiquid(node, ed.registry), Panel: ({ node }) => <ObjectLiquid node={node} /> },
