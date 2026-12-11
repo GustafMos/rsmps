@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { builtinCells, cellsToLab, destinations, gridFor, hashBytes, particlesAt, playProgress, RearrangeSolver, type CellGrid, type RearrangePath } from '../../lib/rearrange';
+import { CrowdSimulator, type CrowdTrajectory } from '../../lib/rearrange-crowd';
 import { drawParticles, pictureToCells } from '../../lib/rearrange-gpu';
 import { makePoints } from '../../lib/points';
 import { PICTURE_WIDTH } from '../../lib/points';
@@ -25,6 +26,8 @@ const cellsOfImage = new WeakMap<ImageValue, Map<string, Promise<Cells>>>();
 const builtins = new Map<string, Cells>();
 const solvers = new Map<string, RearrangeSolver>();
 const MAX_SOLVERS = 6;
+const crowds = new Map<string, CrowdSimulator>();
+const MAX_CROWDS = 2; // about 16 MB each at the finest detail
 const PREVIEW_SLICE_MS = 60;
 
 function makeCells(rgba: Uint8ClampedArray, grid: CellGrid): Cells {
@@ -38,8 +41,23 @@ function builtinFor(which: 'from' | 'into', grid: CellGrid): Cells {
   return hit;
 }
 
+const solverKey = (from: Cells, into: Cells, grid: CellGrid, keepNear: number) => `${from.hash}|${into.hash}|${grid.cols}x${grid.rows}|${keepNear.toFixed(3)}`;
+
+function crowdFor(key: string, grid: CellGrid, dest: Int32Array, pushing: number): CrowdSimulator {
+  let c = crowds.get(key);
+  if (c) {
+    crowds.delete(key);
+    crowds.set(key, c);
+    return c;
+  }
+  c = new CrowdSimulator({ cols: grid.cols, rows: grid.rows, dest, pushing });
+  crowds.set(key, c);
+  while (crowds.size > MAX_CROWDS) crowds.delete(crowds.keys().next().value as string);
+  return c;
+}
+
 function solverFor(from: Cells, into: Cells, grid: CellGrid, keepNear: number): RearrangeSolver {
-  const key = `${from.hash}|${into.hash}|${grid.cols}x${grid.rows}|${keepNear.toFixed(3)}`;
+  const key = solverKey(from, into, grid, keepNear);
   let s = solvers.get(key);
   if (s) {
     solvers.delete(key);
@@ -98,16 +116,18 @@ export default defineNode({
     keepNear: { type: 'number', default: 0.3, min: 0, max: 1, step: 0.01, label: 'Stay near home', hint: '0: pixels go anywhere to match the new picture best. 1: they mostly stay close to where they began, so the change is subtle.' },
     motion: {
       type: 'enum',
-      default: 'straight',
+      default: 'crowd',
       label: 'Path',
       advanced: true,
-      hint: 'The way the pixels travel: in straight lines, swirling round the middle, or in curves.',
+      hint: 'The way the pixels travel. Crowd: pixels push past each other like people in a crowd and settle into place. Straight: straight lines. Swirl: round the middle. Arc: in curves.',
       options: [
+        { value: 'crowd', label: 'Crowd' },
         { value: 'straight', label: 'Straight' },
         { value: 'swirl', label: 'Swirl' },
         { value: 'arc', label: 'Arc' },
       ],
     },
+    pushing: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Pushing', advanced: true, hint: 'How hard pixels shove each other out of the way in a crowd. 0 = they slide through each other; more = they jostle and flow round.', visibleIf: (p) => (p.motion ?? 'crowd') === 'crowd' },
     stagger: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Staggered start', advanced: true, hint: 'Some pixels leave earlier than others. 0 = all together; more = a longer ripple.' },
     staggerBy: {
       type: 'enum',
@@ -193,9 +213,24 @@ export default defineNode({
     solver.step(ctx.quality === 'final' ? 1e9 : PREVIEW_SLICE_MS);
     let dest: Int32Array;
     let t: number;
+    let crowd: CrowdTrajectory | undefined;
+    const path = (p.motion ?? 'crowd') as RearrangePath;
     if (solver.done) {
       dest = destinations(solver.assign);
       t = playProgress(p.play, p.play === 'slider' ? 0 : ctx.time.phase, p.progress);
+      if (path === 'crowd') {
+        // the crowd is simulated once, in slices, and cached like the assignment
+        const sim = crowdFor(`${solverKey(from, into, grid, p.keepNear)}|${num(p.pushing, 0.5).toFixed(3)}`, grid, dest, num(p.pushing, 0.5));
+        sim.step(ctx.quality === 'final' ? 1e9 : PREVIEW_SLICE_MS);
+        if (sim.done) {
+          crowd = sim.trajectory;
+        } else {
+          dest = new Int32Array(n).map((_, i) => i);
+          t = 0;
+          void ctx.time.seconds;
+          ctx.provisional(`Getting the pixels moving… ${Math.round(sim.progress * 100)}%`);
+        }
+      }
     } else {
       // still working: show the first picture as it is and say how far along the work is
       dest = new Int32Array(n).map((_, i) => i);
@@ -206,7 +241,8 @@ export default defineNode({
 
     const { pos, col } = particlesAt(grid, dest, from.rgba, into.rgba, W, H, {
       t,
-      path: p.motion as RearrangePath,
+      path,
+      crowd,
       stagger: p.stagger,
       staggerBy: p.staggerBy === 'random' ? 'random' : 'distance',
       easing: p.easing,

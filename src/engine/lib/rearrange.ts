@@ -11,6 +11,7 @@
  * deterministic (seeded), so the same two pictures and settings always give the same assignment.
  */
 import { srgbToOklab } from './pixel-color';
+import { crowdPosition, type CrowdTrajectory } from './rearrange-crowd';
 
 /** How much walking across the whole picture counts against colour. */
 const POS_WEIGHT = 0.5;
@@ -263,7 +264,7 @@ export function solveAssignment(input: SolveInput): Int32Array {
 /* ----------------------------------------------------------------------------------------------------------------------------- */
 
 export type RearrangeEasing = 'smooth' | 'linear' | 'slow-start' | 'slow-end';
-export type RearrangePath = 'straight' | 'swirl' | 'arc';
+export type RearrangePath = 'crowd' | 'straight' | 'swirl' | 'arc';
 
 export function ease(name: string, t: number): number {
   const x = Math.min(1, Math.max(0, t));
@@ -295,6 +296,8 @@ export interface MotionOptions {
   easing: string;
   /** 0..1 tint toward the target picture's colours. */
   blend: number;
+  /** The simulated crowd, used when `path` is 'crowd' (without it the pixels go in straight lines). */
+  crowd?: CrowdTrajectory;
 }
 
 export interface Particles {
@@ -341,6 +344,7 @@ export function particlesAt(grid: CellGrid, dest: Int32Array, from: ArrayLike<nu
   const cx = width / 2;
   const cy = height / 2;
   const blend = Math.min(1, Math.max(0, opts.blend));
+  const xy = [0, 0];
   for (let i = 0; i < n; i++) {
     const j = dest[i];
     const sx = ((i % cols) + 0.5) * cw;
@@ -355,7 +359,11 @@ export function particlesAt(grid: CellGrid, dest: Int32Array, from: ArrayLike<nu
     const e = ease(opts.easing, local);
     let x = sx + (tx - sx) * e;
     let y = sy + (ty - sy) * e;
-    if (opts.path !== 'straight' && e > 0 && e < 1) {
+    if (opts.path === 'crowd' && opts.crowd) {
+      crowdPosition(opts.crowd, i, e, tx / cw, ty / ch, xy);
+      x = xy[0] * cw;
+      y = xy[1] * ch;
+    } else if (opts.path !== 'straight' && opts.path !== 'crowd' && e > 0 && e < 1) {
       const bump = Math.sin(Math.PI * e);
       if (opts.path === 'arc') {
         // bow the path sideways by a fifth of the trip

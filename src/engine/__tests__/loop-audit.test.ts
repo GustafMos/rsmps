@@ -195,6 +195,7 @@ export const ROWS: Row[] = [
   { id: 'droste', note: 'flower with spinning petals and whirl', params: { shape: 'flower', petals: 6, petalSpin: 1, twist: 0.8, zoom: 1 }, input: 'img', exact: true },
   { id: 'rearrange-pixels', note: 'once over the loop with a hold at each end (two built-in pictures)', params: { detail: 32, motion: 'swirl', stagger: 0.37 }, input: 'none' },
   { id: 'rearrange-pixels', note: 'back and forth', params: { play: 'pingpong', detail: 32, motion: 'arc' }, input: 'none' },
+  { id: 'rearrange-pixels', note: 'crowd path, back and forth', params: { play: 'pingpong', detail: 32, motion: 'crowd' }, input: 'none' },
   { id: 'droste', note: 'zoom 1 with one arm', params: { zoom: 1, arms: 1 }, input: 'img', exact: true },
   { id: 'droste', note: 'zoom -2 spin 1 round', params: { zoom: -2, spin: 1, shape: 'round' }, input: 'img', exact: true },
   { id: 'hyperbolic', note: 'spin 1 and drift', params: { spin: 1, drift: 0.3 }, input: 'img', exact: true },
