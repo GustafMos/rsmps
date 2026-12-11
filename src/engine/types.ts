@@ -1434,6 +1434,13 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
   lastState<T = unknown>(): { state: T; frame: number } | null;
   /** Process mode: only present on nodes whose definition has `process`. See `ProcessView`. */
   readonly process?: ProcessView;
+  /**
+   * Call it when this render is a finished but NOT final picture of what was asked (a live simulation that is still catching up to the frame
+   * and returns the newest frame it reached). `note` is plain words for the node's face ("Catching up · frame 12 of 90"). The engine then
+   * never stores the result for a later ask (nor anything downstream of it), and `EvalResult.provisional` tells the player to ask again after a
+   * short rest. Do not call it for 'final' quality (an export always gets the real frame).
+   */
+  provisional(note: string): void;
 }
 
 /* ----------------------------------------------------------------------- */

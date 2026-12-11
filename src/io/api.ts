@@ -80,6 +80,11 @@ export interface PlayerState {
   fillCache: import('./fill-cache').FillCacheInfo;
   /** Node id → error message from the last evaluation. */
   errors: ReadonlyMap<string, string>;
+  /**
+   * Node id → plain-words note for nodes whose picture is finished but not final yet ("Catching up · frame 12 of 90": a live simulation
+   * stepping toward the frame asked for, a piece at a time). Empty when nothing is. The player asks again by itself.
+   */
+  notes: ReadonlyMap<string, string>;
   /** Node id → milliseconds in the last evaluation. */
   timings: ReadonlyMap<string, number>;
   /** Size of the image currently shown, or null. */

@@ -66,3 +66,12 @@ export function livePacer(device: object): DutyPacer {
 
 /** The card's share a live simulation may use (see DutyPacer). */
 export const LIVE_DUTY = 0.7;
+
+/**
+ * The most work ONE live evaluation may step (the units of `SUBMIT_BUDGET`: particles plus active cells, times substeps). 24 million is about
+ * a quarter of a second on a middle phone card, so this is about 120 ms. A run further behind the frame asked for shows the newest frame
+ * it reached and is asked again (`RenderCtx.provisional`), so one evaluation never holds the page for seconds. Exports step all the way.
+ */
+export const LIVE_WORK_BUDGET = 11_500_000;
+/** The budget in force (a box so tests can make the pieces small; nothing else changes it). */
+export const liveWork = { budget: LIVE_WORK_BUDGET };

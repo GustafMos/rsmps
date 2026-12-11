@@ -43,6 +43,8 @@ import { errorMessage, renderHash, totalFramesOf } from './util';
 import { FILL_STARVED_MS, fillRestMs, FILL_WAITING_JOB, FILL_WAITING_PLAYING, STARVED_WAIT_MS, planFill, spareWhilePlaying, updateEstimate, type FillCacheInfo } from './fill-cache';
 
 const FILL_KEY = 'rsmps.fillCache';
+/** Rest between two renders of a provisional frame (a simulation catching up): about 30 % of a 120 ms piece, so the card stays under 70 % busy. */
+const PROVISIONAL_REST_MS = 50;
 /** A pointer held down this long without being released is taken as lost (released outside the window). */
 const POINTER_STALE_MS = 15_000;
 /** Paused: the user must have done nothing for this long before a background frame starts. */
@@ -251,6 +253,9 @@ export class PlayerImpl implements Player {
   /** Last size measured in a proxy-1 render of the viewed node. Proxy-independent nodes (Pixelate, Resize) make `rendered / proxy` wrong. */
   private fullReal: { width: number; height: number } | null = null;
   private errors: ReadonlyMap<string, string> = EMPTY_ERRORS;
+  /** Nodes whose picture on show is finished but not final yet (a live simulation catching up): node id → note. See EvalResult.provisional. */
+  private notes: ReadonlyMap<string, string> = EMPTY_ERRORS;
+  private provisionalTimer: ReturnType<typeof setTimeout> | null = null;
   private timings: ReadonlyMap<string, number> = EMPTY_ERRORS as unknown as ReadonlyMap<string, number>;
   private lostMessage: string | null = null;
 
@@ -957,7 +962,8 @@ export class PlayerImpl implements Player {
       } finally {
         this.gpu.release(image.texture);
       }
-      if (this.view && this.graphOf(this.view) === graph) this.programDone = { graph, frame, version, item: view.item, node: id };
+      if (res.provisional?.size) this.askAgainSoon();
+      else if (this.view && this.graphOf(this.view) === graph) this.programDone = { graph, frame, version, item: view.item, node: id };
     } catch {
       /* the Output could not be drawn this time: the viewer reports errors for what it shows */
     } finally {
@@ -984,6 +990,7 @@ export class PlayerImpl implements Player {
   dispose(): void {
     this.disposed = true;
     if (this.fillTimer) clearTimeout(this.fillTimer);
+    if (this.provisionalTimer) clearTimeout(this.provisionalTimer);
     this.pointerOff?.();
     if (this.liveTimer) clearInterval(this.liveTimer);
     this.playing = false;
@@ -1619,6 +1626,9 @@ export class PlayerImpl implements Player {
     }
     this.errors = res.errors;
     this.timings = res.timings;
+    // A node returned a finished frame short of the one asked (a live simulation catching up): show it, never store it, ask again soon.
+    const provisional = res.provisional?.size ? res.provisional : null;
+    if (provisional || this.notes.size) this.notes = provisional ?? EMPTY_ERRORS;
     const evalMs = this.perfOn ? performance.now() - started : 0;
     const decodeMs = this.perfOn ? Math.min(evalMs, perf.decode.waitMs - decodeBefore) : 0;
     const readbackMs = this.perfOn ? Math.min(evalMs, this.deps.gate.readWaitMs - readBefore) : 0;
@@ -1645,7 +1655,7 @@ export class PlayerImpl implements Player {
         this.show(image, job, job.proxy, job.frameSpec.pixelSize ? 1 : job.proxy);
         if (job.final) {
           if (this.fullReq) this.fullReq.done = true;
-        } else if (!live) this.queueCapture(job.frame, image, job.proxy, job.key);
+        } else if (!live && !provisional) this.queueCapture(job.frame, image, job.proxy, job.key);
       } finally {
         this.gpu.release(image.texture);
       }
@@ -1662,10 +1672,23 @@ export class PlayerImpl implements Player {
       if (job.final) this.fullReq = null;
       this.clearOutput();
     }
+    if (provisional && !stale) this.askAgainSoon();
     this.markChanged();
     } finally {
       this.deps.gate.drop(res);
     }
+  }
+
+  /** The picture on show is provisional: render the same frame again after a short rest (the card and the page get a turn in between). */
+  private askAgainSoon(): void {
+    if (this.provisionalTimer || this.disposed) return;
+    this.provisionalTimer = setTimeout(() => {
+      this.provisionalTimer = null;
+      if (this.disposed) return;
+      this.dirty = true;
+      this.programDirty = true;
+      this.kick();
+    }, PROVISIONAL_REST_MS);
   }
 
   /** Put `image` on screen and remember what is showing. */
@@ -1963,6 +1986,7 @@ export class PlayerImpl implements Player {
         quality: 'preview',
       });
       if (stale()) return;
+      if (res.provisional?.size) return; // a simulation still catching up: not this frame yet, nothing is stored; the next round goes on
       const v = res.value;
       if (!isTextured(v)) {
         if (++this.fillFails >= 2) this.fillFailedKey = key;
@@ -2062,6 +2086,7 @@ export class PlayerImpl implements Player {
       fullRes: this.fullReq ? (this.fullReq.done ? 'shown' : 'rendering') : 'off',
       cachedFrames: this.cache.frames,
       fillCache: this.fillInfo(),
+      notes: this.notes,
       errors: this.tapErrors.size ? new Map([...this.errors, ...this.tapErrors]) : this.errors,
       timings: this.timings,
       imageSize: this.size,
