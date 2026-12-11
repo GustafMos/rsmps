@@ -50,7 +50,9 @@ describe('mpm spacing and volume (no card needed)', () => {
     expect(volumeScale(spec, g)).toBeCloseTo(1, 6);
     // 4 x finer points in the same box: the 128 axis cap forces a coarser grid, so each particle covers a fraction of a cell share
     const dense = { ...spec, spacing: 0.002 };
-    const gd = resolveGrid(dense, { min: [0, 0, 0], max: [1, 1, 1] });
+    // (the 128 axis / 2.2M cell caps are the dense fallback's now; the sparse grid goes to 1024 an axis, so it keeps the requested cell)
+    expect(resolveGrid(dense, { min: [0, 0, 0], max: [1, 1, 1] }).dx).toBeCloseTo(0.004, 6);
+    const gd = resolveGrid(dense, { min: [0, 0, 0], max: [1, 1, 1] }, { dense: true });
     expect(gd.dx).toBeGreaterThan(0.004);
     expect(Math.max(...gd.dims)).toBeLessThanOrEqual(128);
     expect(gd.cells).toBeLessThanOrEqual(2_200_000);

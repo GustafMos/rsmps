@@ -156,7 +156,7 @@ describe('the work of one submit is bounded', () => {
     const spec = { ...defaultMpmSpec(), spacing: inp.spacing };
     const whole = new MpmSolver(dev, spec, inp.particles);
     const cut = new MpmSolver(dev, spec, inp.particles);
-    cut.budget = (cut.count + cut.grid.cells) * 3; // 3 substeps a submit
+    cut.budget = (cut.count + cut.workCells) * 3; // 3 substeps a submit (the cost is the active cells, not the whole box: sparse grid)
     await whole.advance(40);
     await cut.advance(40);
     expect(cut.maxSubmitSubsteps).toBe(3);

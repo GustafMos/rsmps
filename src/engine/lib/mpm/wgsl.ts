@@ -7,7 +7,8 @@
  *   cf  [6i+0..2] = C columns, .w = Kirchhoff stress xx yy zz      [6i+3..5] = F columns, .w = stress xy xz yz
  *   ga  [8n+k] = atomic<i32> fixed point per grid node n: momentum xyz, mass, force-impulse xyz, pad
  *   gv  [2n] = new velocity (after forces)    [2n+1] = velocity before forces (FLIP)
- * One substep = p2g, grid, g2p. The grid pass also zeroes the atomics it read, so there is no separate clear pass and the grid is all
+ * Sparse grid (default): the same buffers, but `ga` / `gv` hold only the pool of active 4 x 4 x 4 blocks (cell = slot * 64 + local), found
+ * through a block table; one substep = mark, p2g, grid (indirect over the active blocks), g2p. Dense fallback: p2g, grid, g2p. The grid pass also zeroes the atomics it read, so there is no separate clear pass and the grid is all
  * zero between steps (so a snapshot never needs it). Masses and stresses are per volume (density, rho c^2), so particle volume never
  * appears: every particle is assumed to cover (dx/2)^3 (2 per cell per axis), times its own volume scale in md[2i+1].y (1 unless the
  * grid is coarser than the particles' spacing allows). The scale multiplies both the mass and the stress impulse in p2g.
@@ -16,7 +17,7 @@
 import { MAX_THINGS, RECORD_V4, THING_V4 } from './things';
 import { CHANGE_AGE, CHANGE_HIT, CHANGE_SPEED, CHANGE_STRETCH, MAT_COUNT, MAT_DEFAULT_AB, MAT_DENSITY, MAT_SET_COLOR, SNOW_H_MAX } from './spec';
 
-export const UNIFORM_BYTES = 6 * 16;
+export const UNIFORM_BYTES = 7 * 16;
 const f = (n: number) => (Number.isInteger(n) ? n.toFixed(1) : String(n));
 
 const HEAD = /* wgsl */ `
@@ -27,6 +28,7 @@ struct U {
   g: vec4f,     // gravity xyz, floor friction
   bmin: vec4f,  // particle box min xyz, anyFlip (1 = forces go in their own channels)
   bmax: vec4f,  // particle box max xyz, speed limit
+  sp: vec4u,    // sparse grid: pool blocks, blocks along x, y, z (4 x 4 x 4 cells each)
 }
 const S: f32 = 32768.0;
 const DENS = array<f32, ${MAT_COUNT}>(${MAT_DENSITY.map(f).join(', ')});
@@ -52,12 +54,51 @@ fn speedOf(t: i32, a: f32, cs: f32) -> f32 {
 fn flipOf(t: i32, a: f32) -> f32 { return select(0.0, clamp(a, 0.0, 1.0) * 0.97, t == 0); }
 `;
 
-export const P2G = /* wgsl */ `${HEAD}${COMMON_MATERIAL}
+/**
+ * Sparse grid (see docs/MATERIALS.md): the grid is cut into blocks of 4 x 4 x 4 cells and only the blocks that hold material exist. A
+ * block table (one u32 per block of the whole box) says where a block lives in the pool: (epoch << 17) | (slot + 1). An entry whose
+ * epoch is not the current one is stale (so the table is never cleared, only now and then when the 15 bit epoch wraps). The mark pass
+ * gives every block a particle touches a slot; p2g, the grid pass and g2p then work on slots. A cell's maths depends only on the cell,
+ * never on its slot, so the result does not depend on the order the slots were handed out.
+ */
+const sparseFns = (atomic: boolean) => /* wgsl */ `
+const NONE: u32 = 0xffffffffu;
+fn blockSlot(bb: vec3i) -> u32 {
+  let key = u32(bb.x) + u.sp.y * (u32(bb.y) + u.sp.z * u32(bb.z));
+  let v = ${atomic ? 'atomicLoad(&bt[8u + key])' : 'bt[8u + key]'} & 0x1ffffu;
+  return select(NONE, v - 1u, v != 0u && v < 0x1fffeu);
+}
+`;
+/** Fills sl[0..8): the pool slots of the (up to 2 x 2 x 2) blocks the stencil at `base` touches. */
+const SPARSE_FILL = /* wgsl */ `
+  var sl: array<u32, 8>;
+  let b0 = base >> vec3u(2u);
+  let b1 = (base + vec3i(2)) >> vec3u(2u);
+  for (var k = 0u; k < 8u; k++) {
+    let bb = b0 + vec3i(i32(k & 1u), i32((k >> 1u) & 1u), i32(k >> 2u));
+    sl[k] = NONE;
+    if (all(bb <= b1)) { sl[k] = blockSlot(bb); }
+  }
+`;
+/** Defines `cidx`, the pool cell of stencil node (ia, ib, ic); a node in a block with no slot (pool full) is skipped. */
+const cellCode = (sparse: boolean) =>
+  sparse
+    ? /* wgsl */ `
+        let nb = base + vec3i(ia, ib, ic);
+        let sb = (nb >> vec3u(2u)) - b0;
+        let slot = sl[u32(sb.x + 2 * sb.y + 4 * sb.z)];
+        if (slot == NONE) { continue; }
+        let cidx = slot * 64u + u32(nb.x & 3) + 4u * u32(nb.y & 3) + 16u * u32(nb.z & 3);`
+    : 'let cidx = nodeIndex(base + vec3i(ia, ib, ic), gdim);';
+
+const p2gShader = (sparse: boolean) => /* wgsl */ `${HEAD}${COMMON_MATERIAL}
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var<storage, read> pv: array<vec4f>;
 @group(0) @binding(2) var<storage, read> md: array<vec4f>;
 @group(0) @binding(3) var<storage, read> cf: array<vec4f>;
 @group(0) @binding(4) var<storage, read_write> ga: array<atomic<i32>>;
+${sparse ? '@group(0) @binding(5) var<storage, read> bt: array<u32>;' : ''}
+${sparse ? sparseFns(false) : ''}
 
 fn fx(x: f32) -> i32 { return i32(clamp(floor(x * S + 0.5), -1.6e7, 1.6e7)); }
 
@@ -89,12 +130,15 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(num_workgroups) nwg:
   let f0 = q - vec3f(base);
   let w = weights(f0);
   let k = -dt * 4.0 / (dx * dx);
+  ${sparse ? 'if (any(base < vec3i(0)) || any(base + vec3i(2) >= vec3i(gdim))) { return; }' : ''}
+  ${sparse ? SPARSE_FILL : ''}
   for (var ia = 0; ia < 3; ia++) {
     for (var ib = 0; ib < 3; ib++) {
       for (var ic = 0; ic < 3; ic++) {
         let wt = w[ia].x * w[ib].y * w[ic].z;
         let dpos = (vec3f(f32(ia), f32(ib), f32(ic)) - f0) * dx;
-        let node = nodeIndex(base + vec3i(ia, ib, ic), gdim) * 8u;
+        ${cellCode(sparse)}
+        let node = cidx * 8u;
         let mom = rho * wt * (b.xyz + C * dpos);
         let imp = (k * wt * vs) * (tau * dpos);
         let m = rho * wt;
@@ -117,17 +161,37 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(num_workgroups) nwg:
   }
 }
 `;
+export const P2G = p2gShader(false);
 
-export const GRID = /* wgsl */ `${HEAD}
+/** One workgroup per block of 64 cells (dispatched indirectly over the active block list) when sparse; one thread per cell otherwise. */
+const gridShader = (sparse: boolean) => /* wgsl */ `${HEAD}
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var<storage, read_write> ga: array<atomic<i32>>;
 @group(0) @binding(2) var<storage, read_write> gv: array<vec4f>;
+${sparse ? '@group(0) @binding(7) var<storage, read> list: array<u32>;' : ''}
 
 @compute @workgroup_size(64)
-fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(num_workgroups) nwg: vec3u) {
-  let n = pindex(gid, nwg);
+fn main(${sparse ? '@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_index) li: u32' : '@builtin(global_invocation_id) gid: vec3u, @builtin(num_workgroups) nwg: vec3u'}) {
+  ${
+    sparse
+      ? `let g = u.head.yzw;
+  let key = list[wid.x];
+  let ix = (key % u.sp.y) * 4u + (li & 3u);
+  let iy = ((key / u.sp.y) % u.sp.z) * 4u + ((li >> 2u) & 3u);
+  let iz = (key / (u.sp.y * u.sp.z)) * 4u + (li >> 4u);
+  let n = wid.x * 64u + li;
+  if (ix >= g.x || iy >= g.y || iz >= g.z) {
+    gv[2u * n] = vec4f(0.0);
+    gv[2u * n + 1u] = vec4f(0.0);
+    return;
+  }`
+      : `let n = pindex(gid, nwg);
   let g = u.head.yzw;
   if (n >= g.x * g.y * g.z) { return; }
+  let ix = n % g.x;
+  let iy = (n / g.x) % g.y;
+  let iz = n / (g.x * g.y);`
+  }
   let o = n * 8u;
   let mx = f32(atomicLoad(&ga[o])) / S;
   let my = f32(atomicLoad(&ga[o + 1u])) / S;
@@ -144,9 +208,6 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(num_workgroups) nwg:
   }
   let v0 = vec3f(mx, my, mz) / m;
   var v = v0 + vec3f(fxx, fyy, fzz) / m + u.a.x * u.g.xyz;
-  let ix = n % g.x;
-  let iy = (n / g.x) % g.y;
-  let iz = n / (g.x * g.y);
   let vmax = u.bmax.w;
   v = clamp(v, vec3f(-vmax), vec3f(vmax));
   // floor plane: Coulomb friction (slip when the friction is 0)
@@ -171,6 +232,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(num_workgroups) nwg:
   gv[2u * n + 1u] = vec4f(v0, 0.0);
 }
 `;
+export const GRID = gridShader(false);
 
 const SVD = /* wgsl */ `
 struct Svd { u: mat3x3f, s: vec3f, v: mat3x3f }
@@ -243,7 +305,7 @@ fn lame(rho: f32, c: f32, nu: f32) -> vec2f {
 }
 `;
 
-export const G2P = /* wgsl */ `${HEAD}${COMMON_MATERIAL}${SVD}
+const g2pShader = (sparse: boolean) => /* wgsl */ `${HEAD}${COMMON_MATERIAL}${SVD}
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var<storage, read_write> pv: array<vec4f>;
 @group(0) @binding(2) var<storage, read_write> md: array<vec4f>;
@@ -252,6 +314,8 @@ export const G2P = /* wgsl */ `${HEAD}${COMMON_MATERIAL}${SVD}
 // mt[i] = matTo (what it turns into, see spec.ts), col[i] = the point colour (rewritten when a particle changes and asks to be recoloured)
 @group(0) @binding(5) var<storage, read_write> mt: array<vec4f>;
 @group(0) @binding(6) var<storage, read_write> col: array<vec4f>;
+${sparse ? '@group(0) @binding(8) var<storage, read_write> bt: array<atomic<u32>>;' : ''}
+${sparse ? sparseFns(true) : ''}
 //CTR_DECL
 const DEFAB = array<vec2f, ${MAT_COUNT}>(${MAT_DEFAULT_AB.map((p) => `vec2f(${f(p[0])}, ${f(p[1])})`).join(', ')});
 const SETCOL = array<vec4f, ${MAT_COUNT}>(${MAT_SET_COLOR.map((c) => `vec4f(${c.map(f).join(', ')})`).join(', ')});
@@ -377,6 +441,17 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(num_workgroups) nwg:
   let i = pindex(gid, nwg);
   if (i >= u.head.x) { return; }
   //CTR_STEP
+  ${
+    sparse
+      ? `// the first particle ends the substep's bookkeeping (nothing else reads these in this pass): peak block count, count back to 0
+  // for the next mark pass, next epoch
+  if (i == 0u) {
+    atomicMax(&bt[5], atomicLoad(&bt[0]));
+    atomicStore(&bt[0], 0u);
+    atomicAdd(&bt[3], 1u);
+  }`
+      : ''
+  }
   let A = pv[2u * i];
   let B = pv[2u * i + 1u];
   var m = md[2u * i];
@@ -397,13 +472,14 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(num_workgroups) nwg:
   var c2 = vec3f(0.0);
   let ok0 = fin(xp.x + xp.y + xp.z + vp.x + vp.y + vp.z) && all(base >= vec3i(0)) && all(base + vec3i(2) < vec3i(gdim));
   if (ok0) {
+    ${sparse ? SPARSE_FILL : ''}
     for (var ia = 0; ia < 3; ia++) {
       for (var ib = 0; ib < 3; ib++) {
         for (var ic = 0; ic < 3; ic++) {
           let wt = w[ia].x * w[ib].y * w[ic].z;
-          let n = nodeIndex(base + vec3i(ia, ib, ic), gdim);
-          let vn = gv[2u * n].xyz;
-          let vo = gv[2u * n + 1u].xyz;
+          ${cellCode(sparse)}
+          let vn = gv[2u * cidx].xyz;
+          let vo = gv[2u * cidx + 1u].xyz;
           let dpos = (vec3f(f32(ia), f32(ib), f32(ic)) - f0) * dx;
           vnew += wt * vn;
           dv += wt * (vn - vo);
@@ -519,6 +595,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(num_workgroups) nwg:
   }
 }
 `;
+export const G2P = g2pShader(false);
 
 /**
  * Particles -> the rows of the output textures (pos xyz size, vel xyz age), padding rows zero. `e.a` picks what is shown: 0 everything,
@@ -685,6 +762,76 @@ const THINGS_APPLY = /* wgsl */ `
 `;
 
 /** The grid pass with things in the way: one more uniform, the records, the step counter and the distance fields. */
-export const GRID_THINGS = GRID.replace('@compute', `${THINGS_DECL}\n@compute`).replace('//THINGS_APPLY', THINGS_APPLY);
+const gridThings = (grid: string) => grid.replace('@compute', `${THINGS_DECL}\n@compute`).replace('//THINGS_APPLY', THINGS_APPLY);
+export const GRID_THINGS = gridThings(GRID);
 /** The g2p pass that also counts substeps. */
-export const G2P_THINGS = G2P.replace('//CTR_DECL', '@group(0) @binding(7) var<storage, read_write> ctr: array<atomic<u32>>;').replace('//CTR_STEP', 'if (i == 0u) { atomicAdd(&ctr[0], 1u); }');
+const g2pThings = (g2p: string) => g2p.replace('//CTR_DECL', '@group(0) @binding(7) var<storage, read_write> ctr: array<atomic<u32>>;').replace('//CTR_STEP', 'if (i == 0u) { atomicAdd(&ctr[0], 1u); }');
+export const G2P_THINGS = g2pThings(G2P);
+
+/**
+ * The mark pass (sparse grid): every particle gives the blocks its 3 x 3 x 3 stencil touches a pool slot, once per substep. The first
+ * particle to reach a block takes the table entry (compare-and-swap from a stale epoch to "busy"), takes the next slot from the counter
+ * bt[0], lists the block in `list` and publishes the slot. Everybody else only needs to see an entry of this epoch. bt[0..8) are control
+ * words (block count = x of the indirect dispatch of the grid pass, 1, 1, epoch, blocks that did not fit, peak block count), the table
+ * starts at bt[8]. With a full pool the block gets
+ * the "no slot" mark and p2g / g2p skip its nodes.
+ */
+export const MARK = /* wgsl */ `${HEAD}
+@group(0) @binding(0) var<uniform> u: U;
+@group(0) @binding(1) var<storage, read> pv: array<vec4f>;
+@group(0) @binding(2) var<storage, read_write> bt: array<atomic<u32>>;
+@group(0) @binding(3) var<storage, read_write> list: array<u32>;
+
+fn markBlock(key: u32, e: u32) {
+  loop {
+    let old = atomicLoad(&bt[8u + key]);
+    if ((old >> 17u) == e) { return; }
+    let r = atomicCompareExchangeWeak(&bt[8u + key], old, (e << 17u) | 0x1ffffu);
+    if (r.exchanged) {
+      let idx = atomicAdd(&bt[0], 1u);
+      if (idx < u.sp.x) {
+        list[idx] = key;
+        atomicStore(&bt[8u + key], (e << 17u) | (idx + 1u));
+      } else {
+        atomicSub(&bt[0], 1u);
+        atomicAdd(&bt[4], 1u);
+        atomicStore(&bt[8u + key], (e << 17u) | 0x1fffeu);
+      }
+      return;
+    }
+  }
+}
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(num_workgroups) nwg: vec3u) {
+  let i = pindex(gid, nwg);
+  if (i >= u.head.x) { return; }
+  let xp = pv[2u * i].xyz;
+  let vp = pv[2u * i + 1u].xyz;
+  let gdim = u.head.yzw;
+  let q = (xp - u.lo.xyz) / u.lo.w;
+  let base = vec3i(floor(q - 0.5));
+  let ok = fin(xp.x + xp.y + xp.z + vp.x + vp.y + vp.z) && all(base >= vec3i(0)) && all(base + vec3i(2) < vec3i(gdim));
+  if (!ok) { return; }
+  let e = atomicLoad(&bt[3]);
+  let b0 = base >> vec3u(2u);
+  let b1 = (base + vec3i(2)) >> vec3u(2u);
+  for (var z = b0.z; z <= b1.z; z++) {
+    for (var y = b0.y; y <= b1.y; y++) {
+      for (var x = b0.x; x <= b1.x; x++) {
+        markBlock(u32(x) + u.sp.y * (u32(y) + u.sp.z * u32(z)), e);
+      }
+    }
+  }
+}
+`;
+
+/** The sparse variants (same maths, cells found through the block table). */
+export const SPARSE = {
+  P2G: p2gShader(true),
+  GRID: gridShader(true),
+  GRID_THINGS: gridThings(gridShader(true)),
+  G2P: g2pShader(true),
+  G2P_THINGS: g2pThings(g2pShader(true)),
+  MARK,
+};
