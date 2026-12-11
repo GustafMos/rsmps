@@ -1,15 +1,17 @@
 /**
  * MPM solver: GPU state and stepping. Everything lives on the card: no particle data is read back while simulating. `advance(n)` encodes
- * n substeps (3 dispatches each: p2g, grid, g2p) into ONE command encoder / compute pass and ONE queue.submit. `copyToTextures` hands
+ * n substeps (4 dispatches each: mark, p2g, grid, g2p; the dense fallback has 3, no mark) into ONE command encoder / compute pass and ONE
+ * queue.submit. The sparse grid keeps data only for the 4 x 4 x 4 blocks the material touches (see wgsl.ts), so a substep costs what the
+ * material costs, not what the box costs. `copyToTextures` hands
  * the picture of the particles to the Points wire; `snapshot` / `restore` are the checkpoints.
  */
 import { uncountedAlloc } from '../../gpu/gpu';
 import type { PointsGpuTextures, SimAlloc } from '../points-sim/solver';
 import { dispatchSize, packState } from '../points-sim/solver';
 import { gpuPointsRows, gpuPointsWidth } from '../points-gpu';
-import { EXPORT, G2P, G2P_THINGS, GRID, GRID_THINGS, MATPACK, P2G, UNIFORM_BYTES } from './wgsl';
+import { EXPORT, G2P, G2P_THINGS, GRID, GRID_THINGS, MATPACK, P2G, SPARSE, UNIFORM_BYTES } from './wgsl';
 import { MAX_THINGS, RECORD_V4, SHELL_HALF_CELLS, SKIN_CELLS, packAtlas, poseOf, sdfFor, sizeOf, voxelFor, writeRecords, type ThingFrames, type ThingPart } from './things';
-import { MAT_COLOR, MAT_COUNT, MPM_SPEED, materialsPresent, mpmTiming, particleBounds, resolveGrid, volumeScale, type MpmGrid, type MpmSpec, type MpmTiming } from './spec';
+import { MAT_COLOR, MAT_COUNT, MAX_POOL_BLOCKS, MPM_SPEED, blockCount, blocksOf, materialsPresent, mpmTiming, particleBounds, resolveGrid, volumeScale, type MpmGrid, type MpmSpec, type MpmTiming } from './spec';
 
 export interface MpmParticles {
   count: number;
@@ -54,7 +56,7 @@ const store = () => GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBuffer
 /** Most substeps in one submit (a card has a watchdog: longer asks are split into several submits). */
 const MAX_SUBSTEPS_PER_SUBMIT = 512;
 /**
- * The most work one submit may hold, in "particles + grid cells" per substep, times the substeps. A phone card has a watchdog (about a
+ * The most work one submit may hold, in "particles + active grid cells" per substep, times the substeps. A phone card has a watchdog (about a
  * second or less, then the device is lost) and a page that waits for one long submit cannot paint or take a touch. 24 million is about a
  * quarter of a second on a middle phone card, so a submit stays far under both. A frame that costs more is split over several
  * submits with the page given a turn in between.
@@ -64,6 +66,30 @@ export const SUBMIT_BUDGET = 24_000_000;
 /** How many substeps one submit may hold for this many particles and grid cells (at least 1: one substep is the smallest piece). */
 export function substepsPerSubmit(count: number, cells: number, budget = SUBMIT_BUDGET): number {
   return Math.max(1, Math.min(MAX_SUBSTEPS_PER_SUBMIT, Math.floor(budget / Math.max(1, count + cells))));
+}
+
+/** Block table entries hold a 15 bit epoch (1 .. EPOCH_END - 1) above a 17 bit slot. */
+const EPOCH_END = 32768;
+
+/** How many 4 x 4 x 4 blocks the particles' stencils touch at the start (the active work, for the submit budget). */
+function initialBlocks(p: MpmParticles, g: MpmGrid): number {
+  const [bx, by, bz] = blocksOf(g.dims);
+  const seen = new Uint8Array(bx * by * bz);
+  let n = 0;
+  for (let i = 0; i < p.count; i++) {
+    const q = [0, 1, 2].map((k) => Math.floor((p.P[i * 3 + k] - g.origin[k]) / g.dx - 0.5));
+    if (!q.every((v, k) => Number.isFinite(v) && v >= 0 && v + 2 < g.dims[k])) continue;
+    for (let z = q[2] >> 2; z <= (q[2] + 2) >> 2; z++)
+      for (let y = q[1] >> 2; y <= (q[1] + 2) >> 2; y++)
+        for (let x = q[0] >> 2; x <= (q[0] + 2) >> 2; x++) {
+          const k = x + bx * (y + by * z);
+          if (!seen[k]) {
+            seen[k] = 1;
+            n++;
+          }
+        }
+  }
+  return n;
 }
 
 /** Let the page paint and take input (a task of its own, not just a microtask). */
@@ -92,6 +118,12 @@ export class MpmSolver {
   readonly width: number;
   readonly rows: number;
   readonly cap: number;
+  /** True when the grid is sparse (the default); false = the dense fallback. */
+  readonly sparse: boolean;
+  /** Sparse: the most blocks (4 x 4 x 4 cells) the pool holds at once. 0 when dense. */
+  readonly poolBlocks: number;
+  /** Grid cells one substep works on, as far as the budget is concerned: the active cells (estimated from the start state), or the whole box when dense. */
+  readonly workCells: number;
   /** Steps done since the start. */
   step = 0;
   /** Milliseconds spent in `advance` (encode + wait for the card). */
@@ -109,6 +141,11 @@ export class MpmSolver {
   private readonly col: GPUBuffer;
   private readonly ga: GPUBuffer;
   private readonly gv: GPUBuffer;
+  /** Sparse grid only: 8 control words (block count / indirect args / epoch / overflow / peak) then the block table; the active block list. */
+  private readonly bt: GPUBuffer | null = null;
+  private readonly list: GPUBuffer | null = null;
+  private readonly gMark: GPUBindGroup | null = null;
+  private epoch = 1;
   private readonly uni: GPUBuffer;
   private readonly outPos: GPUBuffer;
   private readonly outVel: GPUBuffer;
@@ -131,11 +168,13 @@ export class MpmSolver {
     particles: MpmParticles,
     alloc?: SimAlloc,
     things: MpmThings | null = null,
+    opts: { dense?: boolean } = {},
   ) {
     this.alloc = alloc ?? uncountedAlloc(device);
     const n = Math.max(1, particles.count);
     this.count = particles.count;
-    this.grid = resolveGrid(spec, particleBounds(particles.P, particles.count));
+    this.sparse = opts.dense !== true;
+    this.grid = resolveGrid(spec, particleBounds(particles.P, particles.count), { dense: !this.sparse });
     const present = materialsPresent(particles.mat, particles.count, particles.matTo);
     this.timing = mpmTiming(spec, this.grid, present);
     this.substepsPerFrame = this.timing.substepsPerFrame;
@@ -152,14 +191,28 @@ export class MpmSolver {
     this.cf = mk('C F stress', n * 96, store());
     this.mt = mk('material change', n * 16, store());
     this.col = mk('colour', this.cap * 16, store());
-    this.ga = mk('grid momentum', g.cells * 32, store());
-    this.gv = mk('grid velocity', g.cells * 32, store());
+    let poolCells = g.cells;
+    if (this.sparse) {
+      const limit = Math.floor((device.limits?.maxStorageBufferBindingSize ?? 134217728) / 2048);
+      this.poolBlocks = Math.max(1, Math.min(blockCount(g.dims), particles.count * 8, MAX_POOL_BLOCKS, limit));
+      poolCells = this.poolBlocks * 64;
+      const initial = initialBlocks(particles, g);
+      this.workCells = Math.min(g.cells, 64 * Math.min(this.poolBlocks, 4 * initial + 64));
+      this.bt = mk('block table', (blockCount(g.dims) + 8) * 4, store() | GPUBufferUsage.INDIRECT);
+      this.list = mk('active blocks', this.poolBlocks * 4, store());
+    } else {
+      this.poolBlocks = 0;
+      this.workCells = g.cells;
+    }
+    this.ga = mk('grid momentum', poolCells * 32, store());
+    this.gv = mk('grid velocity', poolCells * 32, store());
     this.uni = mk('uniforms', UNIFORM_BYTES, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
     this.outPos = mk('out pos', this.cap * 16, store());
     this.outVel = mk('out vel', this.cap * 16, store());
     this.outCol = mk('out colour', this.cap * 16, store());
     this.expUni = [0, 1, 2].map((m) => mk(`export uniforms ${m}`, 16, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST));
     this.bufs = [this.pv, this.md, this.cf, this.mt, this.col, this.ga, this.gv, this.uni, this.outPos, this.outVel, this.outCol, ...this.expUni];
+    if (this.bt && this.list) this.bufs.push(this.bt, this.list);
 
     // initial state
     const pvA = new Float32Array(n * 8);
@@ -192,9 +245,23 @@ export class MpmSolver {
     this.writeUniforms(present);
 
     const bg = (p: GPUComputePipeline, bufs: GPUBuffer[]) => device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: bufs.map((buffer, binding) => ({ binding, resource: { buffer } })) });
-    this.gP2g = bg(pipeline(device, 'p2g', P2G), [this.uni, this.pv, this.md, this.cf, this.ga]);
-    this.gGrid = bg(pipeline(device, 'grid', GRID), [this.uni, this.ga, this.gv]);
-    this.gG2p = bg(pipeline(device, 'g2p', G2P), [this.uni, this.pv, this.md, this.cf, this.gv, this.mt, this.col]);
+    if (this.sparse) {
+      const bt = this.bt!;
+      this.gMark = bg(pipeline(device, 'smark', SPARSE.MARK), [this.uni, this.pv, bt, this.list!]);
+      this.gP2g = bg(pipeline(device, 'sp2g', SPARSE.P2G), [this.uni, this.pv, this.md, this.cf, this.ga, bt]);
+      this.gGrid = device.createBindGroup({
+        layout: pipeline(device, 'sgrid', SPARSE.GRID).getBindGroupLayout(0),
+        entries: [{ binding: 0, resource: { buffer: this.uni } }, { binding: 1, resource: { buffer: this.ga } }, { binding: 2, resource: { buffer: this.gv } }, { binding: 7, resource: { buffer: this.list! } }],
+      });
+      this.gG2p = device.createBindGroup({
+        layout: pipeline(device, 'sg2p', SPARSE.G2P).getBindGroupLayout(0),
+        entries: [this.uni, this.pv, this.md, this.cf, this.gv, this.mt, this.col].map((buffer, binding) => ({ binding, resource: { buffer } })).concat([{ binding: 8, resource: { buffer: bt } }]),
+      });
+    } else {
+      this.gP2g = bg(pipeline(device, 'p2g', P2G), [this.uni, this.pv, this.md, this.cf, this.ga]);
+      this.gGrid = bg(pipeline(device, 'grid', GRID), [this.uni, this.ga, this.gv]);
+      this.gG2p = bg(pipeline(device, 'g2p', G2P), [this.uni, this.pv, this.md, this.cf, this.gv, this.mt, this.col]);
+    }
     this.gExport = this.expUni.map((u) => bg(pipeline(device, 'export', EXPORT), [u, this.pv, this.outPos, this.outVel, this.md, this.col, this.outCol]));
     if (things && things.parts.length > 0) this.things = this.makeThings(things);
     this.reset();
@@ -227,7 +294,8 @@ export class MpmSolver {
     });
     device.queue.writeBuffer(stat, 0, st);
     const bg = (p: GPUComputePipeline, entries: GPUBindGroupEntry[]) => device.createBindGroup({ layout: p.getBindGroupLayout(0), entries });
-    const gGrid = bg(pipeline(device, 'grid-things', GRID_THINGS), [
+    const sp = this.sparse;
+    const gGrid = bg(sp ? pipeline(device, 'sgrid-things', SPARSE.GRID_THINGS) : pipeline(device, 'grid-things', GRID_THINGS), [
       { binding: 0, resource: { buffer: this.uni } },
       { binding: 1, resource: { buffer: this.ga } },
       { binding: 2, resource: { buffer: this.gv } },
@@ -235,8 +303,11 @@ export class MpmSolver {
       { binding: 4, resource: { buffer: rec } },
       { binding: 5, resource: { buffer: ctr } },
       { binding: 6, resource: atlas.createView({ dimension: '3d' }) },
+      ...(sp ? [{ binding: 7, resource: { buffer: this.list! } }] : []),
     ]);
-    const gG2p = bg(pipeline(device, 'g2p-things', G2P_THINGS), [this.uni, this.pv, this.md, this.cf, this.gv, this.mt, this.col, ctr].map((buffer, binding) => ({ binding, resource: { buffer } })));
+    const g2pBufs: { binding: number; resource: { buffer: GPUBuffer } }[] = [this.uni, this.pv, this.md, this.cf, this.gv, this.mt, this.col, ctr].map((buffer, binding) => ({ binding, resource: { buffer } }));
+    if (sp) g2pBufs.push({ binding: 8, resource: { buffer: this.bt! } });
+    const gG2p = bg(sp ? pipeline(device, 'sg2p-things', SPARSE.G2P_THINGS) : pipeline(device, 'g2p-things', G2P_THINGS), g2pBufs);
     return { cfg, n: parts.length, atlas, stat, rec, ctr, recData: new Float32Array(MAX_SUBSTEPS_PER_SUBMIT * RECORD_V4 * 4), gGrid, gG2p };
   }
 
@@ -260,6 +331,10 @@ export class MpmSolver {
     const ymin = s.floorOn ? Math.max(g.boxLo[1], s.floorY) : g.boxLo[1];
     f.set([g.boxLo[0], ymin, g.boxLo[2], anyFlip], 16);
     f.set([g.boxHi[0], g.boxHi[1], g.boxHi[2], (0.8 * g.dx) / t.dt], 20);
+    if (this.sparse) {
+      const [bx, by, bz] = blocksOf(g.dims);
+      u.set([this.poolBlocks, bx, by, bz], 24);
+    }
     this.device.queue.writeBuffer(this.uni, 0, buf);
   }
 
@@ -282,15 +357,17 @@ export class MpmSolver {
     if (this.gone || n <= 0 || this.count === 0) return;
     const t0 = performance.now();
     const [px, py] = dispatchSize(this.count);
-    const [gx, gy] = dispatchSize(this.grid.cells);
+    const sp = this.sparse;
+    const [gx, gy] = dispatchSize(sp ? 1 : this.grid.cells);
     const th = this.things;
-    const p2g = pipeline(this.device, 'p2g', P2G);
-    const grid = th ? pipeline(this.device, 'grid-things', GRID_THINGS) : pipeline(this.device, 'grid', GRID);
-    const g2p = th ? pipeline(this.device, 'g2p-things', G2P_THINGS) : pipeline(this.device, 'g2p', G2P);
+    const mark = sp ? pipeline(this.device, 'smark', SPARSE.MARK) : null;
+    const p2g = sp ? pipeline(this.device, 'sp2g', SPARSE.P2G) : pipeline(this.device, 'p2g', P2G);
+    const grid = sp ? pipeline(this.device, th ? 'sgrid-things' : 'sgrid', th ? SPARSE.GRID_THINGS : SPARSE.GRID) : th ? pipeline(this.device, 'grid-things', GRID_THINGS) : pipeline(this.device, 'grid', GRID);
+    const g2p = sp ? pipeline(this.device, th ? 'sg2p-things' : 'sg2p', th ? SPARSE.G2P_THINGS : SPARSE.G2P) : th ? pipeline(this.device, 'g2p-things', G2P_THINGS) : pipeline(this.device, 'g2p', G2P);
     const gGrid = th ? th.gGrid : this.gGrid;
     const gG2p = th ? th.gG2p : this.gG2p;
     let left = n;
-    const per = substepsPerSubmit(this.count, this.grid.cells, this.budget);
+    const per = substepsPerSubmit(this.count, this.workCells, this.budget);
     while (left > 0) {
       const k = Math.min(per, MAX_SUBSTEPS_PER_SUBMIT, left);
       this.maxSubmitSubsteps = Math.max(this.maxSubmitSubsteps, k);
@@ -302,14 +379,30 @@ export class MpmSolver {
         this.device.queue.writeBuffer(th.ctr, 0, new Uint32Array([0, 0, 0, 0]));
       }
       const enc = this.device.createCommandEncoder({ label: 'mpm steps' });
+      if (sp) {
+        // block table entries carry a 15 bit epoch (one per substep): when it would wrap, start over on a cleared table
+        if (this.epoch + k >= EPOCH_END) {
+          enc.clearBuffer(this.bt!, 32);
+          this.epoch = 1;
+        }
+        // count 0, indirect args (1, 1), epoch: the g2p pass of every substep zeroes the count and moves the epoch on
+        this.device.queue.writeBuffer(this.bt!, 0, new Uint32Array([0, 1, 1, this.epoch]));
+        this.epoch += k;
+      }
       const pass = enc.beginComputePass({ label: 'mpm steps' });
       for (let j = 0; j < k; j++) {
+        if (mark) {
+          pass.setPipeline(mark);
+          pass.setBindGroup(0, this.gMark!);
+          pass.dispatchWorkgroups(px, py);
+        }
         pass.setPipeline(p2g);
         pass.setBindGroup(0, this.gP2g);
         pass.dispatchWorkgroups(px, py);
         pass.setPipeline(grid);
         pass.setBindGroup(0, gGrid);
-        pass.dispatchWorkgroups(gx, gy);
+        if (sp) pass.dispatchWorkgroupsIndirect(this.bt!, 0);
+        else pass.dispatchWorkgroups(gx, gy);
         pass.setPipeline(g2p);
         pass.setBindGroup(0, gG2p);
         pass.dispatchWorkgroups(px, py);
@@ -350,6 +443,23 @@ export class MpmSolver {
     if (extra.liquid) set(1, extra.liquid);
     if (extra.solids) set(2, extra.solids);
     this.device.queue.submit([enc.finish()]);
+  }
+
+  /** Sparse grid diagnostics (tests, benchmarks): the most blocks active in one substep so far, and blocks that did not fit the pool (0 = nothing was lost). */
+  async activity(): Promise<{ peakBlocks: number; overflow: number }> {
+    if (!this.bt) return { peakBlocks: 0, overflow: 0 };
+    const stage = this.alloc.create({ label: 'mpm control read', size: 32, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+    try {
+      const enc = this.device.createCommandEncoder({ label: 'mpm control read' });
+      enc.copyBufferToBuffer(this.bt, 0, stage, 0, 32);
+      this.device.queue.submit([enc.finish()]);
+      await stage.mapAsync(GPUMapMode.READ);
+      const w = new Uint32Array(stage.getMappedRange().slice(0));
+      stage.unmap();
+      return { peakBlocks: w[5], overflow: w[4] };
+    } finally {
+      this.alloc.destroy(stage);
+    }
   }
 
   /** Cache form of the current picture: 12 bytes per slot (half floats x y z size, 8 bit rgba), same as Simulate Points stores. */

@@ -77,9 +77,14 @@ export const MPM_SPEED = 20;
 /** Snow hardening multiplier ceiling (stiffness x this, wave speed x its square root). */
 export const SNOW_H_MAX = 3;
 export const MAX_SUBSTEPS = 64;
-/** Dense grid limits. */
+/** Dense grid limits (the dense fallback only). */
 export const MAX_GRID_AXIS = 128;
 export const MAX_GRID_CELLS = 2_200_000;
+/** Sparse grid: the virtual box may be this many cells along an axis, and its block table (one u32 per 4 x 4 x 4 cells) this many entries. */
+export const MAX_VIRTUAL_AXIS = 1024;
+export const MAX_BLOCK_TABLE = 8_388_608;
+/** The most blocks a sparse grid holds at once (one block = 64 cells = 4 KB of grid data; the indirect dispatch tops out at 65535). */
+export const MAX_POOL_BLOCKS = 16_384;
 /** CFL number: a wave crosses at most this part of a cell per step. */
 export const CFL = 0.3;
 
@@ -163,6 +168,13 @@ export function particleBounds(P: Float32Array, count: number): Bounds {
   return { min, max };
 }
 
+/** Blocks of 4 x 4 x 4 cells along each axis of a grid of `dims` cells. */
+export const blocksOf = (dims: readonly number[]): [number, number, number] => [Math.ceil(dims[0] / 4), Math.ceil(dims[1] / 4), Math.ceil(dims[2] / 4)];
+export const blockCount = (dims: readonly number[]): number => {
+  const b = blocksOf(dims);
+  return b[0] * b[1] * b[2];
+};
+
 export interface MpmGrid {
   /** Grid origin (node 0), already 2 cells outside the sim box. */
   origin: [number, number, number];
@@ -174,8 +186,13 @@ export interface MpmGrid {
   cells: number;
 }
 
-/** The dense grid for a spec and the particles' bounds. Axes capped at 128, total cells at 2.2M (the cell grows to fit). */
-export function resolveGrid(spec: MpmSpec, b: Bounds): MpmGrid {
+/**
+ * The grid for a spec and the particles' bounds. The default is the sparse grid's virtual box: up to 1024 cells along an axis and
+ * 8M blocks of 4 x 4 x 4 (only the blocks with material cost anything). `dense` is the old dense grid: axes capped at 128, total cells
+ * at 2.2M. Either way the cell grows to fit.
+ */
+export function resolveGrid(spec: MpmSpec, b: Bounds, opts: { dense?: boolean } = {}): MpmGrid {
+  const dense = opts.dense === true;
   const lo: [number, number, number] = [0, 0, 0];
   const hi: [number, number, number] = [0, 0, 0];
   if (spec.domain.mode === 'fixed') {
@@ -197,10 +214,11 @@ export function resolveGrid(spec: MpmSpec, b: Bounds): MpmGrid {
   const target = Math.round(24 + Math.max(0, Math.min(1, spec.detail)) * 104);
   // the box has `n` cells along an axis, the grid n + 5 (two cells of wall each side)
   let dx = spec.spacing > 0 ? spec.spacing * Math.max(1, spec.cellScale) : longest / target;
-  for (let k = 0; k < 3; k++) dx = Math.max(dx, size[k] / (MAX_GRID_AXIS - 5));
+  for (let k = 0; k < 3; k++) dx = Math.max(dx, size[k] / ((dense ? MAX_GRID_AXIS : MAX_VIRTUAL_AXIS) - 5));
   const dimsOf = (d: number) => size.map((s) => Math.ceil(s / d) + 5) as [number, number, number];
   let dims = dimsOf(dx);
-  while (dims[0] * dims[1] * dims[2] > MAX_GRID_CELLS) {
+  const tooBig = (d: [number, number, number]) => (dense ? d[0] * d[1] * d[2] > MAX_GRID_CELLS : blockCount(d) > MAX_BLOCK_TABLE);
+  while (tooBig(dims)) {
     dx *= 1.03;
     dims = dimsOf(dx);
   }
