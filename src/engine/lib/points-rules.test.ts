@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { conversionFor, CONVERSIONS } from '../conversions';
 import { runConversion } from '../convert-run';
-import type { ImageValue, MaskValue, PathValue, PointsValue, SocketType, TerrainValue } from '../types';
+import type { ParsedModel } from './gen-model';
+import type { ImageValue, MaskValue, ModelValue, PathValue, PointsValue, SocketType, TerrainValue } from '../types';
 import { harness } from '../testing';
 import { NO_POINTS_FORM, POINTS_FORM_PENDING } from './points-rules';
 import { pointsFromHeights } from './points';
@@ -159,7 +160,7 @@ describe('round trips through points', () => {
     back.pts.forEach((p, i) => p.forEach((v, k) => expect(v).toBeCloseTo(path.pts[i][k], 5)));
     const { pointsFromModel, pointsToModel } = await import('./points');
     const { primitiveMesh } = await import('./primitive-mesh');
-    const m = { kind: 'model' as const, parts: [{ mesh: primitiveMesh('cube') as never, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] }] };
+    const m: ModelValue = { kind: 'model', parts: [{ mesh: primitiveMesh('cube') as ParsedModel, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] }] };
     const m2 = pointsToModel(pointsFromModel(m));
     expect(m2.parts.length).toBe(m.parts.length);
     expect(m2.parts[0].mesh.vertexCount).toBe(m.parts[0].mesh.vertexCount);
