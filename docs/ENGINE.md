@@ -353,7 +353,7 @@ A wire may carry `Edge.convert` (a way id, `/^[a-z0-9-]{1,40}$/`) to pick anothe
 - To add a new pair or way: add the row in `conversions.ts` (Points rows in `lib/points-rules.ts`) and a runner under the same way id (`convert-run.ts`, Points runners in `lib/points-convert.ts`). No engine change.
   Never rename a shipped way id: it is saved in projects. `conversions.test.ts` checks the table.
 - **Points rows** (`lib/points-rules.ts`, runners in `lib/points-convert.ts`; rebuild code in `lib/points-rebuild.ts`). Points remember what they came from in `PointsValue.from`
-  (`picture`, `mask`, `terrain`, `model`, `path`), so a wire back turns them into the same kind of thing with the MOVED points:
+  (`picture`, `mask`, `terrain`, `model`, `path`, `palette`, `regions`, `body`, `face`, `animal`), so a wire back turns them into the same kind of thing with the MOVED points:
 
   | wire | way id | chip | what it does |
   | --- | --- | --- | --- |
@@ -365,6 +365,13 @@ A wire may carry `Edge.convert` (a way id, `/^[a-z0-9-]{1,40}$/`) to pick anothe
   | points → mask | `points-to-mask` | points → mask | `from.kind === 'mask'` rebuilds it. Others: dots, brightness becomes the mask |
   | points → landscape | `points-to-landscape` | points → landscape | `from.kind === 'terrain'`: heights come back from the moved points (exact at the same detail). Others: highest point per grid cell, holes filled smoothly |
   | points → model / points → path | `points-to-model` / `points-to-path` | points → model / join in order | see From Points |
+  | colours → points / points → colours | `palette-to-points` / `points-to-palette` | colours → points / points → colours | one point per colour in a row (x -2..2, y 0), `Cd` = the colour (4th number = opacity). Back: the colours in point order, exact from a palette (extra stop numbers kept); other points give their `Cd` (white if none), at most 256 spread evenly |
+  | boxes → points / points → boxes | `regions-to-points` / `points-to-regions` | boxes → points / points → boxes | one point per box centre (frame as a 4 x 4 square, y up) with values `w`, `h`, `id`, `score`; labels and landmarks stay in `from`. Back: moved and resized by `w` / `h`, landmarks move with the box; other points become small boxes (`w`/`h`, else `size`, else 4%) |
+  | body → points / points → body | `body-to-points` / `points-to-body` | body → points / points → body | one point per joint at its 3D `world` place (metres), values `id` (joint), `item` (person), `visibility`, `image` (2). Back: moved joints; other points: every 33 make one person |
+  | face → points / points → face | `face-to-points` / `points-to-face` | face → points / points → face | one point per landmark (478) at its picture place (`id`, `item`). Back: moved landmarks, box follows the average move, expressions and head kept; other points: every 478 make one face |
+  | animal → points / points → animal | `animal-to-points` / `points-to-animal` | animal → points / points → animal | one point per landmark (17) at its picture place with the picture's shape (y = (0.5 - v) * 4 / aspect), values `id`, `item`, `score`. Back: as face; other points: every 17 make one animal |
+
+  The data ways live in `lib/points-data.ts` (pure CPU). Their `from` keeps the whole original value; the way back writes the moved points into a copy of it and keeps any number the points did not change (compared as float32), so an unmoved round trip is `toEqual` the original. A `from` whose point count no longer matches (points deleted) is ignored and the "other points" rule applies. Audio and MIDI are still in `POINTS_FORM_PENDING` (the wire carries a handle to the live sound stream, not numbers); letters are in `NO_POINTS_FORM` (the wire is a recipe of effects, not letters).
 
   Wire kinds with no points form are listed with a reason in `NO_POINTS_FORM` (and `POINTS_FORM_PENDING` for those being added); `lib/points-rules.test.ts` fails when a new wire kind is in neither the table nor a list.
   `ConvertEnv.canvas` is the picture size of the receiving node (used by points → picture / mask). The viewer asks for a picture with `EvalRequest.asPicture`: through `EvalGate.evaluateHeld`, a result that is only points

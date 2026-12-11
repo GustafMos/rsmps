@@ -1,8 +1,9 @@
 /** Runtime converters for the Points ways listed in lib/points-rules.ts, keyed by way id. Used by convert-run.ts. */
 import type { ConvertRunner } from '../conversions';
-import type { ImageValue, MaskValue, ModelValue, NodeGpu, PathValue, PointsValue, TerrainValue } from '../types';
+import type { AnimalValue, BodyValue, FaceValue, ImageValue, PaletteValue, RegionsValue, MaskValue, ModelValue, NodeGpu, PathValue, PointsValue, TerrainValue } from '../types';
 import { pointsOnCpu } from './points-gpu';
 import { heightsFromPoints, pixelsFromPoints, pointsToMask, pointsToPicture, terrainFromHeights, type Canvas, type Pixels } from './points-rebuild';
+import { pointsFromAnimal, pointsFromBody, pointsFromFace, pointsFromPalette, pointsFromRegions, pointsToAnimal, pointsToBody, pointsToFace, pointsToPalette, pointsToRegions } from './points-data';
 import { pointsFromModel, pointsFromPath, pointsFromMask, pointsFromPicture, pointsFromTerrain, pointsToModel, pointsToPath } from './points';
 
 /** Same input value, same result (so the points keep their identity between frames and Draw Points keeps its GPU copy). */
@@ -46,7 +47,29 @@ async function toLand(v: PointsValue, env: Parameters<ConvertRunner>[1]) {
 }
 const heights = cached(async (v: PointsValue) => heightsFromPoints(v));
 
+/** Data wires: made once per value (the points keep their identity between frames); the way back reads the moved points. */
+const palettePts = cached((v: PaletteValue) => pointsFromPalette(v));
+const regionsPts = cached((v: RegionsValue) => pointsFromRegions(v));
+const bodyPts = cached((v: BodyValue) => pointsFromBody(v));
+const facePts = cached((v: FaceValue) => pointsFromFace(v));
+const animalPts = cached((v: AnimalValue) => pointsFromAnimal(v));
+const toPalette = cached(async (v: PointsValue, env) => pointsToPalette(await pointsOnCpu(env.gpu as never, v)));
+const toRegions = cached(async (v: PointsValue, env) => pointsToRegions(await pointsOnCpu(env.gpu as never, v)));
+const toBody = cached(async (v: PointsValue, env) => pointsToBody(await pointsOnCpu(env.gpu as never, v)));
+const toFace = cached(async (v: PointsValue, env) => pointsToFace(await pointsOnCpu(env.gpu as never, v)));
+const toAnimal = cached(async (v: PointsValue, env) => pointsToAnimal(await pointsOnCpu(env.gpu as never, v)));
+
 export const POINTS_RUNNERS: Record<string, ConvertRunner> = {
+  'palette-to-points': (v, env) => palettePts(v as PaletteValue, env),
+  'regions-to-points': (v, env) => regionsPts(v as RegionsValue, env),
+  'body-to-points': (v, env) => bodyPts(v as BodyValue, env),
+  'face-to-points': (v, env) => facePts(v as FaceValue, env),
+  'animal-to-points': (v, env) => animalPts(v as AnimalValue, env),
+  'points-to-palette': (v, env) => toPalette(v as PointsValue, env),
+  'points-to-regions': (v, env) => toRegions(v as PointsValue, env),
+  'points-to-body': (v, env) => toBody(v as PointsValue, env),
+  'points-to-face': (v, env) => toFace(v as PointsValue, env),
+  'points-to-animal': (v, env) => toAnimal(v as PointsValue, env),
   'model-to-points': (v, env) => model(v as ModelValue, env),
   'path-to-points': (v, env) => path(v as PathValue, env),
   'terrain-to-points': (v, env) => terrain(v as TerrainValue, env),

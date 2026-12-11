@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { conversionFor, CONVERSIONS } from '../conversions';
 import { runConversion } from '../convert-run';
 import type { ParsedModel } from './gen-model';
-import type { ImageValue, MaskValue, ModelValue, PathValue, PointsValue, SocketType, TerrainValue } from '../types';
+import type { AnimalValue, BodyValue, FaceValue, PaletteValue, RegionsValue, ImageValue, MaskValue, ModelValue, PathValue, PointsValue, SocketType, TerrainValue } from '../types';
 import { harness } from '../testing';
 import { NO_POINTS_FORM, POINTS_FORM_PENDING } from './points-rules';
 import { pointsFromHeights } from './points';
+import { pointsFromAnimal, pointsFromBody, pointsFromFace, pointsFromPalette, pointsFromRegions, pointsToAnimal, pointsToBody, pointsToFace, pointsToPalette, pointsToRegions } from './points-data';
 import { heightsFromPoints, toHalf } from './points-rebuild';
 import { halfLookup } from './terrain-export';
 
@@ -165,5 +166,114 @@ describe('round trips through points', () => {
     expect(m2.parts.length).toBe(m.parts.length);
     expect(m2.parts[0].mesh.vertexCount).toBe(m.parts[0].mesh.vertexCount);
     expect(Array.from(m2.parts[0].mesh.positions)).toEqual(Array.from(m.parts[0].mesh.positions));
+  });
+});
+
+describe('data wires turn into points and back', () => {
+  const env = (t: Awaited<ReturnType<typeof harness>>, key: string) => ({ gpu: t.gpu, key, canvas: { width: 32, height: 24, unit: 1 } });
+  const move = (pv: PointsValue, dx: number, dy: number): PointsValue => {
+    const P = pv.P.slice();
+    for (let i = 0; i < pv.count; i++) {
+      P[i * 3] += dx;
+      P[i * 3 + 1] += dy;
+    }
+    return { ...pv, P };
+  };
+
+  const palette: PaletteValue = { kind: 'palette', colors: [[0.1, 0.2, 0.3], [0.9, 0.8, 0.7, 0.5, 1] as unknown as [number, number, number], [0.123456789, 0.5, 1]] };
+  const regions: RegionsValue = {
+    kind: 'regions',
+    items: [
+      { id: 7, label: 'person', score: 0.9, box: [0.1, 0.2, 0.3, 0.6], points: [[0.15, 0.25], [0.2, 0.3]] },
+      { id: 8, label: 'dog', score: 0.5, box: [0.5, 0.5, 0.9, 0.7] },
+    ],
+  };
+  const person = (o: number): BodyValue['people'][0] => ({
+    world: Array.from({ length: 33 }, (_, k) => [0.01 * k + o, 0.03 * k - 0.4, 0.002 * k] as [number, number, number]),
+    image: Array.from({ length: 33 }, (_, k) => [0.3 + 0.01 * k, 0.1 + 0.02 * k] as [number, number]),
+    visibility: Array.from({ length: 33 }, (_, k) => 1 - k / 40),
+    score: 0.77,
+    hipsLift: 0.1,
+  });
+  const body: BodyValue = { kind: 'body', people: [person(0), person(0.5)] };
+  const face: FaceValue = {
+    kind: 'face',
+    faces: [{ expressions: { jawOpen: 0.4 }, head: [0, 0.1, 0, 0.99], box: { x: 0.3, y: 0.2, w: 0.2, h: 0.3 }, points: Array.from({ length: 478 }, (_, k) => [0.3 + (k % 20) * 0.01, 0.2 + Math.floor(k / 20) * 0.004] as [number, number]), score: 0.8 }],
+  };
+  const animal: AnimalValue = {
+    kind: 'animal',
+    animals: [{ points: Array.from({ length: 17 }, (_, k) => [0.2 + k * 0.03, 0.3 + (k % 5) * 0.05] as [number, number]), scores: Array.from({ length: 17 }, (_, k) => 0.5 + k / 40), box: [0.2, 0.3, 0.7, 0.5], score: 0.9, aspect: 16 / 9 }],
+  };
+
+  it('a palette: one point per colour, in a row, and back exactly', async () => {
+    const t = await harness();
+    const pts = (await runConversion('palette-to-points', palette, env(t, 'p1'))) as PointsValue;
+    expect(pts.count).toBe(3);
+    expect(pts.P[0]).toBeLessThan(pts.P[3]);
+    expect(pts.attrs.Cd.data[1 * 4]).toBeCloseTo(0.9, 6);
+    expect(await runConversion('points-to-palette', pts, env(t, 'p2'))).toEqual(palette);
+  });
+  it('a palette: moved colours come back; other points give their colours', () => {
+    const pts = pointsFromPalette(palette);
+    const Cd = pts.attrs.Cd.data.slice();
+    Cd[0] = 1;
+    const back = pointsToPalette({ ...pts, attrs: { ...pts.attrs, Cd: { size: 4, data: Cd } } });
+    expect(back.colors[0][0]).toBe(1);
+    expect(back.colors[1]).toEqual(palette.colors[1]);
+    const other = pointsToPalette({ kind: 'points', count: 2, P: new Float32Array(6), attrs: { Cd: { size: 4, data: new Float32Array([1, 0, 0, 1, 0, 1, 0, 1]) } } });
+    expect(other.colors).toEqual([[1, 0, 0], [0, 1, 0]]);
+  });
+
+  it('regions: one point per box centre with w and h, and back exactly', async () => {
+    const t = await harness();
+    const pts = (await runConversion('regions-to-points', regions, env(t, 'r1'))) as PointsValue;
+    expect(pts.count).toBe(2);
+    expect(pts.attrs.w.data[0]).toBeCloseTo(0.2, 6);
+    expect(pts.attrs.h.data[0]).toBeCloseTo(0.4, 6);
+    expect(await runConversion('points-to-regions', pts, env(t, 'r2'))).toEqual(regions);
+  });
+  it('regions: moved points move the boxes (landmarks too); other points become small boxes', () => {
+    const back = pointsToRegions(move(pointsFromRegions(regions), 0.4, 0));
+    expect(back.items[0].box[0]).toBeCloseTo(0.2, 5);
+    expect(back.items[0].label).toBe('person');
+    expect(back.items[0].points![0][0]).toBeCloseTo(0.25, 5);
+    const small = pointsToRegions({ kind: 'points', count: 1, P: new Float32Array([0, 0, 0]), attrs: {} });
+    expect(small.items[0].box[2] - small.items[0].box[0]).toBeCloseTo(0.04, 5);
+  });
+
+  it('a body: one point per joint and back exactly; moved joints come back moved', () => {
+    const pts = pointsFromBody(body);
+    expect(pts.count).toBe(66);
+    expect(pts.attrs.id.data[34]).toBe(1);
+    expect(pointsToBody(pts)).toEqual(body);
+    const up = pointsToBody(move(pts, 0, 1));
+    expect(up.people[0].world[5][1]).toBeCloseTo(body.people[0].world[5][1] + 1, 5);
+    expect(up.people[0].score).toBe(0.77);
+    expect(pointsToBody({ kind: 'points', count: 40, P: new Float32Array(120), attrs: {} }).people.length).toBe(1);
+  });
+  it('a face: one point per landmark and back exactly; moved points move the face', () => {
+    const pts = pointsFromFace(face);
+    expect(pts.count).toBe(478);
+    expect(pointsToFace(pts)).toEqual(face);
+    const moved = pointsToFace(move(pts, 0.4, 0));
+    expect(moved.faces[0].points[3][0]).toBeCloseTo(face.faces[0].points[3][0] + 0.1, 5);
+    expect(moved.faces[0].box.x).toBeCloseTo(0.4, 5);
+    expect(moved.faces[0].expressions).toEqual({ jawOpen: 0.4 });
+  });
+  it('an animal: one point per spot and back exactly; moved points move the animal', () => {
+    const pts = pointsFromAnimal(animal);
+    expect(pts.count).toBe(17);
+    expect(pointsToAnimal(pts)).toEqual(animal);
+    const moved = pointsToAnimal(move(pts, 0, -0.4));
+    expect(moved.animals[0].points[2][1]).toBeCloseTo(animal.animals[0].points[2][1] + 0.1 * (16 / 9), 5);
+    expect(moved.animals[0].aspect).toBe(16 / 9);
+  });
+
+  it('the pose and box ways run through the wiring rulebook', async () => {
+    const t = await harness();
+    for (const [k, v, back] of [['body', body, 'points-to-body'], ['face', face, 'points-to-face'], ['animal', animal, 'points-to-animal']] as const) {
+      const pts = (await runConversion(`${k}-to-points`, v, env(t, k + '1'))) as PointsValue;
+      expect(await runConversion(back, pts, env(t, k + '2'))).toEqual(v);
+    }
   });
 });
