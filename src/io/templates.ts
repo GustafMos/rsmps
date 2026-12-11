@@ -532,6 +532,24 @@ export const TEMPLATES: Template[] = [
     ),
   }),
   make({
+    id: 'turn-picture-into-picture',
+    title: 'Turn one picture into another',
+    group: 'Video art',
+    description: 'The pixels of a rainbow picture fly across and rearrange themselves into a gold star on a dark sky. Swap either picture for your own.',
+    graph: build(
+      'Turn one picture into another',
+      [
+        { id: 'pic', type: 'gradient', params: { angle: 40, colors: [[0.1, 0.05, 0.35, 1], [0.9, 0.12, 0.55, 1], [1, 0.72, 0.2, 1], [0.15, 0.8, 0.9, 1]] }, label: 'Pixels from: replace with your picture' },
+        { id: 'sky', type: 'gradient', params: { angle: 90, colors: [[0.02, 0.03, 0.12, 1], [0.08, 0.1, 0.3, 1]] }, label: 'Sky' },
+        { id: 'star', type: 'shape', params: { kind: 'star', sides: 5, sharpness: 0.5, width: 0.9, height: 0.9, fill: [1, 0.82, 0.25, 1] }, label: 'Star' },
+        { id: 'target', type: 'merge', params: { mode: 'normal' }, label: 'Make this picture: replace with yours' },
+        { id: 'move', type: 'rearrange-pixels' },
+        OUT,
+      ],
+      ['sky>target.background', 'star>target.foreground', 'pic>move.from', 'target>move.into', 'move>out'],
+    ),
+  }),
+  make({
     id: 'feedback-tunnel',
     title: 'Feedback tunnel',
     group: 'Video art',

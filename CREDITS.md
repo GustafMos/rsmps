@@ -16,6 +16,12 @@ RSMPS is an original MIT-licensed implementation. It was inspired by, and refere
 - libdither: <https://github.com/robertkist/libdither> (BSD-style; includes kdtree and uthash notices)
 - Used for: the breadth and naming of the dither/quantization method catalog, palette import/export workflows and UI inspiration. All dithering code in RSMPS is original TypeScript. The catalog includes standard algorithms from the papers listed below.
 
+### obamify — Spu7Nix
+
+- Repository: <https://github.com/Spu7Nix/obamify>
+- License: MIT
+- Used for: the idea behind the Rearrange Pixels node: give every pixel of one picture a new spot so that together they form another picture (a colour + distance assignment improved by swaps), animate them flying there, and draw each screen pixel from its nearest moving pixel (Voronoi cells via jump flooding) so no gaps open. RSMPS's assignment, motion and GPU drawing are written independently in TypeScript/WGSL; no code is copied.
+
 ### Mediabunny — Vanilagy
 
 - Site: <https://mediabunny.dev>
