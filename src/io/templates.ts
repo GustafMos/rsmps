@@ -636,6 +636,25 @@ export const TEMPLATES: Template[] = [
     ),
   }),
   make({
+    id: 'glow-undersides',
+    title: 'Glow on the undersides',
+    group: 'Video art',
+    description: 'Your picture with a glow only on the parts that face down, like the bottoms of objects. Pick Up, Left or Right on the Facing Mask.',
+    needs: 'image',
+    graph: build(
+      'Glow on the undersides',
+      [
+        { id: 'src', type: 'media-in', label: 'Drop your picture here' },
+        { id: 'depth', type: 'depth-estimate', label: 'Guess how far away things are' },
+        { id: 'normals', type: 'normal-map', label: 'Which way each part faces', params: { source: 'depth' } },
+        { id: 'facing', type: 'facing-mask', label: 'Facing Mask: pick the direction', params: { facing: 'down', width: 120, softness: 40 } },
+        { id: 'glow', type: 'glow', label: 'Glow only there', params: { from: 'whole', size: 60, strength: 4, colorFrom: 'pick', color: [1, 0.7, 0.3, 1] } },
+        OUT,
+      ],
+      ['src>depth', 'depth.depth>normals.image', 'normals>facing.normals', 'src>glow', 'facing.mask>glow.mask', 'glow>out'],
+    ),
+  }),
+  make({
     id: 'dot-screen',
     title: 'Dot Screen',
     group: 'Video art',

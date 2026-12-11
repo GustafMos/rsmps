@@ -13,6 +13,7 @@ const { registerBuiltins } = await import('../../engine/nodes');
 const { createGraph } = await import('../../engine/graph');
 const { INSPECTOR_ACTIONS, actionsFor, sectionsOf } = await import('./inspectorActions');
 const { pagesOf, shownPage } = await import('./inspectorTabs');
+import { makeNormalMap, maskByFacing } from '../../engine/lib/facing-setup';
 import { TURN_INTO, materialOf } from '../../engine/lib/materials-setup';
 import type { Io } from '../../io/api';
 import type { GraphDoc, NodeInstance } from '../../engine/types';
@@ -163,7 +164,7 @@ describe('inspector actions', () => {
       const node: NodeInstance = { id: 'n', type, x: 0, y: 0, params: {} };
       const acts = actionsFor(ctxFor(setup([node]), node));
       // a picture node only gets the "own loop" helper: no 3D, camera or physics helpers
-      expect(acts.map((a) => a.id).filter((id) => id !== 'own-loop')).toEqual([]);
+      expect(acts.map((a) => a.id).filter((id) => id !== 'own-loop' && id !== 'facing-setup')).toEqual([]);
       expect(pagesOf(acts)).not.toContain('physics');
     }
   });
@@ -185,5 +186,48 @@ describe('inspector actions', () => {
   it('falls back to Settings when the remembered page is missing', () => {
     expect(shownPage('physics', ['settings', 'add'])).toBe('settings');
     expect(shownPage('add', ['settings', 'add'])).toBe('add');
+  });
+
+  it('Mask by facing direction adds Depth from Picture -> Normal Map -> Facing Mask in one undo step', () => {
+    const node: NodeInstance = { id: 'g', type: 'gradient', x: 100, y: 50, params: {} };
+    const ed = setup([node]);
+    expect(actionsFor(ctxFor(ed, node)).map((a) => a.id)).toContain('facing-setup');
+    let made = '';
+    ed.editLevel((g) => {
+      const r = maskByFacing(g, registry, 'g', 'left');
+      made = r.maskId;
+      return r.graph;
+    });
+    const nodes = ed.level.nodes;
+    expect(nodes.map((n) => n.type)).toEqual(['gradient', 'depth-estimate', 'normal-map', 'facing-mask']);
+    expect(nodes.find((n) => n.id === made)!.params.facing).toBe('left');
+    expect(nodes.find((n) => n.type === 'normal-map')!.params.source).toBe('depth');
+    expect(nodes.every((n) => n.x >= 100)).toBe(true);
+    const wires = ed.level.edges.map((e) => `${nodes.find((n) => n.id === e.from.node)!.type}.${e.from.port}>${nodes.find((n) => n.id === e.to.node)!.type}.${e.to.port}`);
+    expect(wires).toEqual(['gradient.image>depth-estimate.image', 'depth-estimate.depth>normal-map.image', 'normal-map.image>facing-mask.normals']);
+    ed.undo();
+    expect(ed.level.nodes.map((n) => n.type)).toEqual(['gradient']);
+    expect(ed.level.edges).toHaveLength(0);
+  });
+
+  it('Mask by facing direction is not offered on the nodes it makes; depth nodes get Make a normal map', () => {
+    for (const type of ['normal-map', 'facing-mask']) {
+      const n: NodeInstance = { id: 'n', type, x: 0, y: 0, params: {} };
+      expect(actionsFor(ctxFor(setup([n]), n)).map((a) => a.id)).not.toContain('facing-setup');
+    }
+    const d: NodeInstance = { id: 'd', type: 'depth-estimate', x: 0, y: 0, params: {} };
+    const ed = setup([d]);
+    const ids = actionsFor(ctxFor(ed, d)).map((a) => a.id);
+    expect(ids).toContain('normal-map-setup');
+    expect(ids).not.toContain('facing-setup');
+    let nid = '';
+    ed.editLevel((g) => {
+      const r = makeNormalMap(g, registry, 'd');
+      nid = r.normalId;
+      return r.graph;
+    });
+    expect(ed.level.nodes.find((n) => n.id === nid)!.params.source).toBe('depth');
+    expect(ed.level.edges.map((e) => `${e.from.port}>${e.to.port}`)).toEqual(['depth>image']);
+    ed.editLevel((g) => { expect(makeNormalMap(g, registry, 'd').created).toBe(false); return g; });
   });
 });
