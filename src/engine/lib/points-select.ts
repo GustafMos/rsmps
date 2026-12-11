@@ -40,7 +40,7 @@ export interface PickOptions {
 }
 
 export const DEFAULT_PICK: PickOptions = {
-  rule: 'ball', how: 'replace', flip: false, soft: 0, centre: [0.35, 0.35, 0.35], radius: 0.5, box: [0.5, 0.5, 0.5], share: 0.3, seed: 1, attr: 'size', above: true,
+  rule: 'ball', how: 'replace', flip: false, soft: 0, centre: [0.3, 0.3, 0.6], radius: 0.7, box: [0.5, 0.5, 0.5], share: 0.3, seed: 1, attr: 'size', above: true,
   number: 0.1, direction: [0, 1, 0], spread: 60, every: 4, top: true, mask: null, name: SELECTED,
 };
 
