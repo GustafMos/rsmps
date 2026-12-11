@@ -2,6 +2,24 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.90.0-beta.9] - 2026-12-11
+
+Pick the parts of a picture that face a direction: glow only on the undersides, light only the tops.
+
+### Added
+- New node Facing Mask (Mask group): picks the parts of a picture that face a direction, from a normal map. Choose Down for the undersides of things, Up for their tops, Left or Right for the sides, Toward you for the parts that face the viewer, or Custom with your own Direction and Toward you angle. Width sets how wide the range of directions is and Softness how gently its edge fades. Flat areas are left out unless you pick Toward you. Under Format, Green channel (OpenGL or DirectX) matches the Normal Map that made the picture. Wire its Mask output into the Mask socket of any effect to use that effect only on those parts.
+- Mask by facing direction: on picture sources (Media In, Camera, URL, Screen and the like), the Do more page has four buttons (Down, Up, Left, Right). One press adds Depth from Picture, Normal Map (set to Depth map) and Facing Mask to the right of the node, wires them from its picture, and selects the Facing Mask. Everything is real wires and one undo step.
+- Make a normal map: on Depth from Picture and AI Depth, one button adds a Normal Map set to Depth map and wires the depth into it.
+- New template Glow on the undersides: your picture, a guessed depth, a normal map and a Facing Mask set to Down, whose mask limits a glow to the bottoms of things. Change Facing to Up, Left or Right to move the glow.
+
+### Changed
+- Normal Map has a new Height from choice, Depth map, made for a depth picture from Depth from Picture or AI Depth. It reads the Height picture if one is wired, otherwise the Image. Strength scales with the picture size, so it looks the same at any resolution, and it has its own Smoothing that starts higher to even out the stair steps of a depth map. The other choices and every old project are unchanged.
+
+### Fixed
+- Simulate Materials no longer keeps the graphics card at full load: a live simulation and Fill cache leave the card short rests, so phones stay cooler and the page stays responsive.
+- Jumping ahead or pressing Play far from where a simulation was no longer freezes the app: it catches up in small pieces and shows the newest finished frame, with "Catching up · frame k of N" on the node.
+- Jumping ahead in a simulation starts from the nearest saved point instead of from the beginning.
+
 ## [0.90.0-beta.8] - 2026-12-11
 
 Sand and liquid meet 3D objects: piles on them, flows around them, gets pushed by them.
