@@ -121,6 +121,10 @@ Exemplars to copy from (read the one closest to your node first):
 12. Share code through `src/engine/lib/` or by exporting a helper from the node that owns it
     (e.g. `gaussianBlur` in `blur.node.ts`). Do not copy shaders between files.
 
+    DOCUMENTED EXCEPTION for a live simulation that cannot reach the frame asked for within a work budget: it returns the newest frame it reached and
+    calls `ctx.provisional(note)`. The result is never cached (nor anything downstream) and `EvalResult.provisional` makes the player show it,
+    not store it, and render again soon. Only in 'preview' quality. See "Catching up in pieces" in docs/MATERIALS.md.
+
 ## Testing (required for every node)
 
 `<id>.test.ts` next to the node, using the harness. Tests run on the real GPU: `npx vitest run src/engine/nodes/<category>`.

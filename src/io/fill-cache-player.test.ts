@@ -13,6 +13,7 @@ import { addNode, connect, createGraph } from '../engine/graph';
 import { EvalGate } from './gate';
 import { PlayerImpl } from './player';
 import { rainOnPicture } from '../engine/lib/rain-setup';
+import { TEMPLATES, templateGraph } from './templates';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const g = globalThis as unknown as Record<string, unknown>;
@@ -28,7 +29,7 @@ afterAll(() => {
 
 const FRAMES = Number(process.env.FF ?? 12);
 
-async function setup(kind: 'noise' | 'points' | 'rain' | 'torus' | 'feedback' = 'noise') {
+async function setup(kind: 'noise' | 'points' | 'rain' | 'torus' | 'feedback' | 'sand' = 'noise') {
   const gpu = await testGpu();
   const registry = new Registry();
   registerBuiltins(registry);
@@ -90,6 +91,12 @@ async function setup(kind: 'noise' | 'points' | 'rain' | 'torus' | 'feedback' = 
     gg = connect(gg, registry, { node: rd.node.id, port: 'image' }, { node: o.node.id, port: 'image' });
     graph = gg;
     out = o.node.id;
+  }
+  if (kind === 'sand') {
+    // the "Sand and water" template (liquid + sand simulation, Liquid Surface, Draw Points), with fewer points so a software GPU copes
+    graph = templateGraph(TEMPLATES.find((t) => t.id === 'sand-and-water')!);
+    graph = { ...graph, nodes: graph.nodes.map((n) => (n.type === 'to-points' ? { ...n, params: { ...n.params, count: 300 } } : n)) };
+    out = 'out';
   }
   if (kind === 'rain') {
     const t = addNode(createGraph('rain'), registry, 'text', { x: 0, y: 0 }, {});
@@ -280,4 +287,54 @@ describe('Fill cache speed (paused)', () => {
     if (prev.w === undefined) delete process.env.FW; else process.env.FW = prev.w;
     if (prev.h === undefined) delete process.env.FH; else process.env.FH = prev.h;
   }, 90_000);
+
+  it('Sand and water: once filled it plays from the stored frames (no simulation), and paused it does nothing at all', async () => {
+    const prev = { f: process.env.FF, w: process.env.FW, h: process.env.FH };
+    process.env.FF = '6';
+    process.env.FW = '160';
+    process.env.FH = '90';
+    try {
+      const { player, evaluations } = await setup('sand');
+      const gpu = (player as unknown as { gpu: { device: GPUDevice } }).gpu;
+      let submits = 0;
+      const realSubmit = gpu.device.queue.submit.bind(gpu.device.queue);
+      gpu.device.queue.submit = (b) => {
+        submits++;
+        return realSubmit(b);
+      };
+      player.setFillCache(true);
+      expect(await until(() => player.getState().fillCache.state === 'done', 120_000)).toBe(true);
+      expect(player.getState().fillCache.cached).toBe(6);
+      // paused with every frame cached: no evaluation, no card work (the fill loop and the player are quiet)
+      await sleep(600);
+      const e0 = evaluations();
+      const s0 = submits;
+      await sleep(2000);
+      expect(evaluations() - e0).toBe(0);
+      expect(submits - s0).toBe(0);
+      // playing round the loop twice: every frame comes from the cache
+      player.seek(0);
+      await sleep(400);
+      player.play();
+      await sleep(300);
+      const e1 = evaluations();
+      await sleep(1000); // 24 fps: more than a whole pass of 6 frames
+      expect(player.getState().playing).toBe(true);
+      expect(evaluations() - e1).toBe(0);
+      player.pause();
+      await sleep(600);
+      const e2 = evaluations();
+      const s2 = submits;
+      await sleep(1500);
+      expect(evaluations() - e2).toBe(0);
+      expect(submits - s2).toBe(0);
+      gpu.device.queue.submit = realSubmit;
+      player.dispose();
+    } finally {
+      for (const [k, v] of [['FF', prev.f], ['FW', prev.w], ['FH', prev.h]] as const) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
+  }, 240_000);
 });
