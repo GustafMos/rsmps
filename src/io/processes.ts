@@ -15,8 +15,10 @@
  *    clears the engine cache, trims the GPU and drops decoded media, so running on would thrash all three) and resumes when the
  *    project is open again. Queued jobs of other projects do not start. Nothing is lost: the job keeps its state in memory.
  *  - Playback, dragging and "pause rendering" hold ALL jobs at their next `yield()`; they continue when that ends.
- *  - Nothing half-done is persisted. A job restarts from zero (no checkpoints: a job's results are staged in memory and committed
- *    atomically when it finishes, so a closed tab loses the job but never leaves a broken result).
+ *  - A job's RESULT is staged in memory and committed atomically when it finishes, so a closed tab never leaves a broken result. A job
+ *    that wants to go on after being cut short keeps unfinished data separately (`ProcessCtx.partial`, see `partialFor`): it is only read
+ *    back by a run with the same signature and is dropped when the job finishes or is cancelled. Jobs without it restart from zero.
+ *  - While the page is hidden background jobs wait at their next `yield()` (on a phone every job does); they go on when it is shown.
  */
 import type { Registry } from '../engine/define';
 import { resolveNodeParams, type Engine, type EvalRequest, type EvalResult } from '../engine/engine';
@@ -36,11 +38,13 @@ import type {
   ProcessCtx,
   ProcessItemRef,
   ProcessLive,
+  ProcessPartial,
   ProcessPull,
   ProcessResult,
 } from '../engine/types';
 import type { ProcessApi, ProcessEvent, ProcessJob, ProcessJobState, ProcessRunOptions, ProcessRunPendingHooks } from './api';
 import { OffscreenPresenter, presentToBlob } from './encode';
+import { documentVisibility, type VisibilitySource } from './visibility';
 import { totalFramesOf } from './util';
 
 /** Hidden stored items of process nodes (and bakes before them) are owned by `bake:<project>:<node>`. The name is historical and kept. */
@@ -413,6 +417,8 @@ export interface ProcessLibrary {
   /** Store opaque bytes as a hidden asset of `owner`, replacing the one with the same `slot`. */
   attachBlob?(owner: string, slot: string, name: string, blob: Blob, meta?: Record<string, unknown>): Promise<AssetInfo>;
   removeOwned(owner: string): Promise<void>;
+  /** Remove one stored asset (the unfinished data of a job is dropped this way once the job has finished). */
+  remove?(assetId: string): Promise<void>;
   list(opts?: { includeHidden?: boolean }): AssetInfo[];
   /** Frame-exact decoding while a job runs (an export-like mode). */
   exact?: boolean;
@@ -497,7 +503,16 @@ export interface ProcessRuntimeDeps {
   /** Extra "the user is busy" check (besides playback) for hosts that know more. */
   busy?: () => boolean;
   scheduler?: SchedulerOptions;
+  /**
+   * Whether the page is shown. Background jobs wait while it is hidden (and on a phone every job does): they go on when it is shown again.
+   * Default: the browser's page visibility.
+   */
+  visibility?: VisibilitySource | null;
 }
+
+/** What a job leaves behind while it is unfinished (see `ProcessCtx.partial`): one hidden asset per name, tagged with what it belongs to. */
+type PartialInfo = AssetInfo & { owner?: string; slot?: string; partial?: { signature: string; item: number } };
+const PARTIAL_SLOT = 'partial:';
 
 export class ProcessRuntime implements ProcessApi {
   readonly scheduler: ProcessScheduler;
@@ -511,11 +526,25 @@ export class ProcessRuntime implements ProcessApi {
   private unhold: (() => void) | null = null;
   private changed = new Set<(e: ProcessEvent) => void>();
 
+  private readonly vis: VisibilitySource | null;
+
   constructor(private d: ProcessRuntimeDeps) {
+    this.vis = d.visibility === undefined ? documentVisibility() : d.visibility;
     this.scheduler = new ProcessScheduler({
       ...d.scheduler,
       // Playback holds a normal job; a background job works in the spare time between frames instead.
-      hold: (background) => (d.player?.isPlaying && !background ? 'playback' : d.busy?.() ? 'the app is busy' : this.hints.has('paused') ? 'rendering is paused' : this.hints.has('interacting') ? 'you are editing' : null),
+      hold: (background) =>
+        d.player?.isPlaying && !background
+          ? 'playback'
+          : d.busy?.()
+            ? 'the app is busy'
+            : this.hints.has('paused')
+              ? 'rendering is paused'
+              : this.hints.has('interacting')
+                ? 'you are editing'
+                : this.vis?.hidden() && (background || this.vis.phone)
+                  ? 'the app is in the background'
+                  : null,
       spareTime: d.player?.waitForSpareTime ? (ms, signal) => d.player!.waitForSpareTime!(ms, signal) : undefined,
       activeProject: () => this.active,
     });
@@ -529,6 +558,8 @@ export class ProcessRuntime implements ProcessApi {
         .map((j) => `${j.node}:${j.state === 'queued' ? 'q' : Math.floor(j.progress * PLACEHOLDER_STEPS)}`)
         .join(','),
     );
+    // Back on screen: held jobs go on (the pause itself needs no event, the next yield asks).
+    this.vis?.subscribe(() => this.scheduler.poke());
     const bucket = new Map<string, number>();
     this.scheduler.subscribe((e) => {
       if (e.type !== 'progress') d.player?.invalidate?.(); // a node's stand-in / state changed: show it at the next frame
@@ -784,7 +815,13 @@ export class ProcessRuntime implements ProcessApi {
       item: { index: item, count: itemCount, dependent: itemCount > 1 && this.dependsOnItem(flatGraph, node, nodeId, liveGraph) },
       signature,
       host: this.d.host ?? (library as unknown as Host),
-      gpu: { device: gpu.device, read: (img, straight) => gpu.read(img, straight) },
+      gpu: {
+        // the card of the moment: a lost card is replaced while a long job runs, and the job asks again after a failure
+        get device() {
+          return gpu.device;
+        },
+        read: (img, straight) => gpu.read(img, straight),
+      },
       signal: ctl.signal,
       progress: (fraction, note, detail) => {
         ctl.progress(fraction, note, detail);
@@ -843,6 +880,7 @@ export class ProcessRuntime implements ProcessApi {
       },
       encodeImage: (image, quality) => this.encode(image, quality),
       store: stager.api,
+      partial: this.partialFor(projectId, nodeId, signature, item),
     };
 
     try {
@@ -850,6 +888,7 @@ export class ProcessRuntime implements ProcessApi {
       if (ctl.signal.aborted) throw abortError();
       const meta = out.meta ?? {};
       const items = await this.commit(projectId, nodeId, def.title, pdef.title, signature, stager, meta, project.fps);
+      await job.partial?.clear().catch(() => undefined); // finished: the unfinished data is no longer needed
       return {
         signature,
         items,
@@ -858,11 +897,41 @@ export class ProcessRuntime implements ProcessApi {
         createdAt: Date.now(),
         seconds: (Date.now() - startedAt) / 1000,
       };
+    } catch (err) {
+      // Cancelled by the user: nothing to go on from. A failure keeps what was done (the same job goes on from there when run again).
+      if (ctl.signal.aborted) await job.partial?.clear().catch(() => undefined);
+      throw err;
     } finally {
       for (const p of [...open]) p.release();
       releaseHold?.();
       if (heavy) await this.endHeavy();
     }
+  }
+
+  /** The unfinished-data store of one job (see `ProcessCtx.partial`); undefined when the library cannot keep opaque data or remove it. */
+  private partialFor(projectId: string, nodeId: string, signature: string, item: number): ProcessPartial | undefined {
+    const lib = this.d.library;
+    if (!lib.attachBlob || !lib.remove) return undefined;
+    const owner = processOwner(projectId, nodeId);
+    const host = this.d.host ?? (lib as unknown as Host);
+    const mine = () => (lib.list({ includeHidden: true }) as PartialInfo[]).filter((a) => a.owner === owner && !!a.partial && a.slot?.startsWith(PARTIAL_SLOT));
+    const valid = (a: PartialInfo) => a.partial!.signature === signature && a.partial!.item === item;
+    return {
+      names: () => mine().filter(valid).map((a) => a.slot!.slice(PARTIAL_SLOT.length)).sort(),
+      read: async (name) => {
+        const a = mine().find((x) => valid(x) && x.slot === PARTIAL_SLOT + name);
+        const bytes = a ? await host.assetBytes?.(a.id) : null;
+        return bytes ? new Uint8Array(bytes) : null;
+      },
+      write: async (name, data) => {
+        const copy = new Uint8Array(data.byteLength);
+        copy.set(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
+        await lib.attachBlob!(owner, PARTIAL_SLOT + name, `Unfinished: ${name}`, new Blob([copy]), { partial: { signature, item } });
+      },
+      clear: async () => {
+        for (const a of mine()) await lib.remove!(a.id);
+      },
+    };
   }
 
   /** Does what feeds this node (a group: what feeds its outputs) differ between batch items? */
@@ -971,6 +1040,9 @@ export class MemoryProcessLibrary implements ProcessLibrary {
   async removeOwned(owner: string): Promise<void> {
     for (const [id, a] of [...this.assets]) if (a.info.owner === owner) this.assets.delete(id);
     this.onChange?.();
+  }
+  async remove(assetId: string): Promise<void> {
+    this.assets.delete(assetId);
   }
   list(opts?: { includeHidden?: boolean }): AssetInfo[] {
     return [...this.assets.values()].map((a) => a.info).filter((i) => opts?.includeHidden || !i.hidden);

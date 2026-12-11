@@ -1545,6 +1545,7 @@ export interface ProcessView {
 
 /** GPU services of a job: read pictures back. Pulled pictures stay valid until `release()`. */
 export interface ProcessGpu {
+  /** The card in use RIGHT NOW: a different object after a lost card was replaced (a long job asks again after a failure). */
   readonly device: GPUDevice;
   read(image: ImageValue | MaskValue, straight?: boolean): Promise<Uint8ClampedArray>;
 }
@@ -1606,6 +1607,23 @@ export interface ProcessCtx<P extends ParamSchema = ParamSchema> {
     /** Bytes staged so far. */
     readonly bytes: number;
   };
+  /**
+   * Where a long job keeps what it has finished, so a job that is cut short (the card was lost, the app was closed) can go on from there
+   * instead of from zero. Unlike `store` it is written at once and kept until the job finishes. Only data written under the SAME signature
+   * (and batch item) is ever read back. Absent when the host cannot keep it: a job then simply starts from zero.
+   */
+  readonly partial?: ProcessPartial;
+}
+
+export interface ProcessPartial {
+  /** Names written earlier by an unfinished run of this same job, in the order they were first written. */
+  names(): string[];
+  /** The bytes written under `name`, or null. */
+  read(name: string): Promise<Uint8Array | null>;
+  /** Keep `data` under `name` (replaces the previous bytes of that name). Rejects when the host cannot store it. */
+  write(name: string, data: ArrayBufferView): Promise<void>;
+  /** Forget everything kept for this job. */
+  clear(): Promise<void>;
 }
 
 /** What `run` hands back: the scheduler builds the `ProcessResult` (signature, refs, size, time) from it and the staged items. */
