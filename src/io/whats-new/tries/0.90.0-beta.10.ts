@@ -1,4 +1,4 @@
-import type { Try } from '../types';
+import type { Try, TrySpec } from '../types';
 import { TRIES as BETA7 } from './0.90.0-beta.7';
 import { TRIES as BETA8 } from './0.90.0-beta.8';
 
@@ -7,7 +7,7 @@ const SAND_WATER = BETA7.find((t) => t.id === 'b90-7-liquid-surface')!;
 const BALL_SAND = BETA8.find((t) => t.id === 'b90-8-ball-through-sand')!;
 
 const REARRANGE = {
-  nodes: [
+  nodes: <TrySpec[]>[
     { id: 'pic', at: [0, 0], type: 'gradient', label: 'Pixels from', params: { angle: 40, colors: [[0.1, 0.05, 0.35, 1], [0.9, 0.12, 0.55, 1], [1, 0.72, 0.2, 1], [0.15, 0.8, 0.9, 1]] } },
     { id: 'sky', at: [0, 520], type: 'gradient', label: 'Sky', params: { angle: 90, colors: [[0.02, 0.03, 0.12, 1], [0.08, 0.1, 0.3, 1]] } },
     { id: 'star', at: [0, 1040], type: 'shape', label: 'Star', params: { kind: 'star', sides: 5, sharpness: 0.5, width: 0.9, height: 0.9, fill: [1, 0.82, 0.25, 1] } },
