@@ -2,6 +2,18 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.90.0-beta.10] - 2026-12-11
+
+Turn any picture into any other by moving its pixels, and simulations that survive leaving the app.
+
+### Added
+- Rearrange Pixels (Transform): turns any picture into any other picture by moving its pixels. Every pixel of the first picture finds a new spot so that together they form the second, then they fly there like a crowd, pushing past each other, and settle. The picture never shows gaps. With nothing wired it plays an example; template "Turn one picture into another". Idea from Spu7Nix's open-source app (MIT), credited in Credits.
+- Simulate Materials: "Rest when still" (Advanced, off by default). Material that has been still for a moment goes to sleep and costs almost nothing until something knocks into it. It is a big saving when most of the picture sits still, for example a settled pile.
+
+### Fixed
+- Leaving the app on a phone no longer throws away a simulation's progress. Cache simulation saves every 30 frames and continues from there ("Continuing at frame N of M"), even after the phone takes the graphics card away or the page reloads.
+- Background work (Cache simulation, Fill cache, catching up) pauses while the app is in the background on a phone, and Fill cache keeps the frames it already stored.
+
 ## [0.90.0-beta.9] - 2026-12-11
 
 Pick the parts of a picture that face a direction: glow only on the undersides, light only the tops.
