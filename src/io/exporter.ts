@@ -26,6 +26,7 @@ import type { PcmAudio } from '../engine/audio/api';
 import type { Registry } from '../engine/define';
 import { defaultParams } from '../engine/engine';
 import type { Gpu } from '../engine/gpu/gpu';
+import { expandOutput } from '../engine/lib/output-destinations';
 import { batchCount, enabledOutputs, outputNodes, upstream } from '../engine/graph';
 import type { GraphDoc, ImageValue, MaskValue, NodeInstance } from '../engine/types';
 import type { ExportRequest, ExportedFile, Exporter } from './api';
@@ -270,7 +271,7 @@ export class ExporterImpl implements Exporter {
     const graph = req.graph;
     const ids = req.outputs.length ? req.outputs : enabledOutputs(graph, registry).map((n) => n.id);
     const picked = ids.map((id) => graph.nodes.find((n) => n.id === id)).filter((n): n is NodeInstance => !!n && registry.get(n.type)?.category === 'output');
-    const outs = picked.filter((n) => this.hasInput(n, 'image'));
+    const outs = picked.filter((n) => this.hasInput(n, 'image')).flatMap((n) => expandOutput(n, req.outputs.length > 0));
     // Audio Outs are muxed into videos. They are exported as a sound file only when asked for by id, or when the graph has no
     // picture output at all (then sound alone is the obvious intent).
     const audioOuts = picked.filter((n) => !this.hasInput(n, 'image') && this.hasInput(n, 'audio')).filter(() => req.outputs.length > 0 || outs.length === 0);

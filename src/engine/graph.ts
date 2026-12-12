@@ -2,6 +2,7 @@
  * Pure helpers for editing a GraphDoc. Every function returns a new document
  * (never mutates), so the UI can keep undo history by reference.
  */
+import { destinationCount, hasExtraOn } from './lib/output-destinations';
 import { Registry, canConnect, paramSocketType } from './define';
 import { defaultParams } from './engine';
 import { resolveParams } from './audio/params';
@@ -193,7 +194,12 @@ export function outputNodes(graph: GraphDoc, registry: Registry): NodeInstance[]
 
 /** Output nodes that "export everything" should render: not bypassed and not switched off with their `enabled` param. */
 export function enabledOutputs(graph: GraphDoc, registry: Registry): NodeInstance[] {
-  return outputNodes(graph, registry).filter((n) => !n.bypass && n.params.enabled !== false);
+  return outputNodes(graph, registry).filter((n) => !n.bypass && (n.params.enabled !== false || hasExtraOn(n)));
+}
+
+/** What "Export" will make: one per switched-on "Send to" row of the enabled outputs (an Output without a list counts as 1). */
+export function exportCount(graph: GraphDoc, registry: Registry): number {
+  return enabledOutputs(graph, registry).reduce((s, n) => s + (n.type === 'image-out' ? destinationCount(n) : 1), 0);
 }
 
 /** Biggest batch a node may ask for with `NodeDef.batchSize` (a runaway value would make every export and viewer scrub absurd). */

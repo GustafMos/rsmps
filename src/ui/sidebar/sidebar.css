@@ -119,3 +119,5 @@
 .rs-media__row .rs-media__rm { position: static; background: transparent; }
 .rs-media__sub { flex: none; color: var(--text-faint); font-size: var(--fs-xs); }
 .rs-media__type { flex: none; display: grid; color: var(--text-faint); }
+.rs-side__outrow--dest { padding-left: var(--s-4); }
+.rs-side__outrow--dest .rs-side__name { flex: 1; min-width: 0; font-size: var(--fs-xs); color: var(--text-faint); }

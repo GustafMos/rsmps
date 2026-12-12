@@ -17,16 +17,18 @@ const isVideoKind = (p: Record<string, unknown>): boolean => p.kind === 'video' 
  */
 export default defineNode({
   id: 'image-out',
-  defaultPins: ['enabled', 'name', 'imageFormat', 'scale'],
+  // Only the Image socket shows on a new Output; the settings get sockets on request (Show all inputs / pin a setting).
+  defaultPins: [],
   title: 'Output',
   category: 'output',
-  description: 'Export target: image, image sequence, video or sprite sheet. Several outputs export several variants.',
+  description: 'Where the picture goes: save a file (picture, video, GIF, sprite sheet), and more files from the same picture with the Send to list.',
   guide: {
-    does: 'Export target: image, image sequence, video or sprite sheet. Several outputs export several variants.',
+    does: 'Where the picture goes: save a file (picture, video, GIF, sprite sheet), and more files from the same picture with the Send to list.',
     steps: [
       'Wire a picture into Image.',
-      'Change Include in export, File name and Export as in the panel until it does what you want. Include in export: Untick to skip this one when exporting everything. You can still export it on its own.',
-      'Add it, then check the panel for what it does.',
+      'Send to starts with Save a file. Pick what it saves in the panel (picture, video, GIF).',
+      'Want a second file from the same picture? Tap + Add a destination in Send to. Each row has its own switch.',
+      'Press Export. One file is made for every row that is switched on.',
     ],
     needs: [
       { input: 'image', hint: 'Wire a picture here.' },
@@ -38,6 +40,7 @@ export default defineNode({
   outputs: {},
   params: {
     enabled: { type: 'bool', default: true, label: 'Include in export', hint: 'Untick to skip this output when exporting everything. You can still export it on its own.' },
+    sendTo: { type: 'json', default: [], label: 'Send to', hint: 'More files made from the same picture, besides the first row (Save a file). Edit it in the panel: + Add a destination.' },
     name: { type: 'string', default: '{name}', label: 'File name', hint: 'Tokens: {name} {index} {width} {height} {frame}' },
     kind: {
       type: 'enum',
@@ -464,7 +467,8 @@ export default defineNode({
   },
   summary: (p) => {
     const vf = isVideoPreset(p.videoFor) && p.videoFor !== 'general' && (p.kind === 'auto' || p.kind === 'video') ? ` · ${resolveVideoPreset(p.videoFor, { codec: String(p.codec ?? 'avc'), bitrate: Number(p.bitrate ?? 12), allKeys: p.allKeys === true }, getVideoAvailability()).summary}` : '';
-    return `${p.kind === 'auto' ? 'auto' : p.kind}${p.frame === 'project' ? '' : ` · ${p.frame}`}${p.orientation === 'as-is' ? '' : ` · ${p.orientation}`}${vf}`;
+    const more = Array.isArray(p.sendTo) ? p.sendTo.filter((d) => d && (d as { on?: boolean }).on !== false).length : 0;
+    return `${more ? `+${more} more · ` : ''}${p.kind === 'auto' ? 'auto' : p.kind}${p.frame === 'project' ? '' : ` · ${p.frame}`}${p.orientation === 'as-is' ? '' : ` · ${p.orientation}`}${vf}`;
   },
   render() {
     return {};

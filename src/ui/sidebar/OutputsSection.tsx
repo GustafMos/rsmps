@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { KIND_SHORT, describeOutput, hasKind, kindOptions } from '../lib/outputInfo';
-import { enabledOutputs, outputNodes } from '../../engine/graph';
+import { exportCount, outputNodes } from '../../engine/graph';
 import { MenuPopup, type MenuItem } from '../components/Menu';
 import { frameSize, hasFrameParams } from '../viewer/FrameControl';
 import { CATEGORIES } from '../../engine/types';
+import { kindLabel, readDestinations } from '../../engine/lib/output-destinations';
 import { Icon } from '../components/Icon';
 import { PanelHeader } from '../panels/PanelHeader';
 import { useApp, useDefs, useEd, usePlayer } from '../store/context';
@@ -19,7 +20,7 @@ export function OutputsSection({ stacked = false }: { stacked?: boolean } = {}) 
   const sel = useEd((s) => s.selection);
   const viewed = useEd((s) => s.viewedNodeId);
   const active = useEd((s) => resolveActiveOutput(s, io.registry));
-  const enabledCount = useEd((s) => enabledOutputs(s.graph, io.registry).length);
+  const enabledCount = useEd((s) => exportCount(s.graph, io.registry));
   const project = useEd((s) => s.graph.project);
   const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
   const isAudioOut = (id: string) => {
@@ -46,7 +47,8 @@ export function OutputsSection({ stacked = false }: { stacked?: boolean } = {}) 
             const fs = hasFrameParams(def) ? frameSize(project, n) : null;
             const on = n.params.enabled !== false;
             return (
-              <div key={id} className={`rs-side__outrow${on ? '' : ' is-off'}`}>
+              <Fragment key={id}>
+              <div className={`rs-side__outrow${on ? '' : ' is-off'}`}>
                 <input type="checkbox" className="rs-side__chk" checked={on} aria-label={`Include ${n.label || def.title} in export`} title="Include in export" onChange={(e) => ed.setParam(id, 'enabled', e.target.checked)} />
               <button
                 className={`rs-side__out${sel.includes(id) ? ' is-sel' : ''}`}
@@ -67,6 +69,13 @@ export function OutputsSection({ stacked = false }: { stacked?: boolean } = {}) 
                 <button className="rs-btn rs-btn--ghost rs-side__exp" title="Export just this output (current item)" onClick={() => void ed.runExport([id], 'current')}><Icon name="export" size={14} /></button>
                 <button className="rs-btn rs-btn--icon rs-btn--ghost" title="More" aria-label="More export options" onClick={(e) => setMenu({ x: e.clientX, y: e.clientY, id })}><Icon name="menu" size={14} /></button>
               </div>
+              {n.type === 'image-out' && readDestinations(n.params).map((d) => (
+                <div key={`${id}:${d.id}`} className={`rs-side__outrow rs-side__outrow--dest${d.on ? '' : ' is-off'}`}>
+                  <input type="checkbox" className="rs-side__chk" checked={d.on} aria-label={`Include ${kindLabel(d.kind)} of ${n.label || def.title} in export`} title="Include in export" onChange={(e) => ed.setParam(id, 'sendTo', readDestinations(n.params).map((x) => (x.id === d.id ? { ...x, on: e.target.checked } : x)))} />
+                  <span className="rs-side__name" title="One more file made from this output (Send to list)">Also: {kindLabel(d.kind)}</span>
+                </div>
+              ))}
+              </Fragment>
             );
           })
         )}
