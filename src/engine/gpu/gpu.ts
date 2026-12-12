@@ -273,6 +273,81 @@ export class Gpu {
   constructor(device: GPUDevice) {
     this.device = device;
     this.makeSamplers();
+    this.patchQueue();
+  }
+
+  /* ------------------------- batched command encoder ------------------------- */
+
+  /**
+   * `pass` records into one shared command encoder instead of submitting each pass: a 50-node chain is one submit, not 50.
+   * The encoder is submitted by `flush()` (end of each evaluation) or earlier by anything that could see the difference: every
+   * `queue.submit`, `writeBuffer`, `writeTexture`, `copyExternalImageToTexture` and `onSubmittedWorkDone` (all patched to flush
+   * first, so work keeps its order and the batch never overtakes or is overtaken by a direct submit), and every destroy.
+   */
+  private batch: GPUCommandEncoder | null = null;
+  /** Real queue submits (one per flush or direct submit). `counters.submits` still counts recorded command batches (one per pass). */
+  queueSubmits = 0;
+  private rawSubmit!: (bufs: Iterable<GPUCommandBuffer>) => void;
+  private rawWriteBuffer!: GPUQueue['writeBuffer'];
+  /** One pooled uniform buffer holds every pass's values in a flush (dynamic offsets), so a batch of passes never overwrites its own inputs. */
+  private uboChunk: GPUBuffer | null = null;
+  private uboCursor = 0;
+  private static readonly UBO_CHUNK = 65536;
+
+  private patchQueue(): void {
+    const q = this.device.queue as GPUQueue & Record<string, unknown>;
+    const self = this;
+    const rawSubmit = q.submit.bind(q);
+    const rawWrite = q.writeBuffer.bind(q);
+    const rawWriteTexture = q.writeTexture.bind(q);
+    const rawCopyExt = q.copyExternalImageToTexture?.bind(q);
+    const rawDone = q.onSubmittedWorkDone.bind(q);
+    this.rawSubmit = (b) => {
+      rawSubmit(b);
+      this.queueSubmits++;
+    };
+    this.rawWriteBuffer = rawWrite;
+    const dev = this.device;
+    const live = () => self.device === dev;
+    q.submit = (bufs: Iterable<GPUCommandBuffer>) => {
+      if (live()) self.flush();
+      self.queueSubmits++;
+      rawSubmit(bufs);
+    };
+    q.writeBuffer = ((...a: Parameters<GPUQueue['writeBuffer']>) => {
+      if (live()) self.flush();
+      return rawWrite(...a);
+    }) as GPUQueue['writeBuffer'];
+    q.writeTexture = ((...a: Parameters<GPUQueue['writeTexture']>) => {
+      if (live()) self.flush();
+      return rawWriteTexture(...a);
+    }) as GPUQueue['writeTexture'];
+    if (rawCopyExt)
+      q.copyExternalImageToTexture = ((...a: Parameters<GPUQueue['copyExternalImageToTexture']>) => {
+        if (live()) self.flush();
+        return rawCopyExt(...a);
+      }) as GPUQueue['copyExternalImageToTexture'];
+    q.onSubmittedWorkDone = () => {
+      if (live()) self.flush();
+      return rawDone();
+    };
+  }
+
+  /** Submit everything recorded so far. Cheap when nothing is pending. Call at the end of an evaluation and before handing a texture outside the engine. */
+  flush(): void {
+    const enc = this.batch;
+    if (!enc) return;
+    this.batch = null;
+    this.uboCursor = 0;
+    this.rawSubmit([enc.finish()]);
+  }
+
+  /** Diagnostics and tests: false submits every pass at once (the old behaviour) so results and speed can be compared. */
+  batching = true;
+
+  /** True while passes are recorded but not yet submitted. */
+  get hasPending(): boolean {
+    return this.batch !== null;
   }
 
   private makeSamplers(): void {
@@ -295,6 +370,10 @@ export class Gpu {
     }
     this.device = device;
     this.generation++;
+    this.batch = null;
+    this.uboChunk = null;
+    this.uboCursor = 0;
+    this.patchQueue();
     this.pool.clear();
     this.pooled.clear();
     this.refs.clear();
@@ -368,6 +447,7 @@ export class Gpu {
     this.forgetTexture(buf);
     this.untrack(buf);
     this.scratchUsed.delete(buf);
+    this.flush(); // recorded passes may still name it
     buf.destroy();
   }
 
@@ -384,6 +464,7 @@ export class Gpu {
     this.forgetTexture(tex);
     this.untrack(tex);
     this.scratchUsed.delete(tex);
+    this.flush();
     tex.destroy();
   }
 
@@ -619,6 +700,7 @@ export class Gpu {
     this.untrack(tex);
     this.pooled.delete(tex);
     this.fresh[0].set.delete(tex);
+    this.flush();
     tex.destroy();
   }
 
@@ -833,6 +915,7 @@ export class Gpu {
 
   /** Remember that everything submitted so far is one frame's worth of work (call at the end of an evaluation). */
   fence(): void {
+    this.flush();
     const p: Promise<void> = this.device.queue
       .onSubmittedWorkDone()
       .catch(() => undefined)
@@ -892,7 +975,7 @@ ${options.wgsl}
 ${VERTEX}`;
     const bgl = this.device.createBindGroupLayout({
       entries: [
-        { binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
+        { binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform', hasDynamicOffset: true } },
         { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
         { binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
         ...names.map((_, i) => ({
@@ -958,11 +1041,19 @@ ${VERTEX}`;
       else if (typeof v === 'boolean') data[base] = v ? 1 : 0;
       else if (v) for (let i = 0; i < f.count; i++) data[base + i] = v[i];
     }
-    const ubo = this.scratch(layout.size, GPUBufferUsage.UNIFORM, 'pass-uniforms');
-    this.device.queue.writeBuffer(ubo, 0, data as unknown as BufferSource, 0, layout.size / 4);
+    const align = Math.max(256, this.device.limits.minUniformBufferOffsetAlignment ?? 256);
+    const slot = Math.ceil(layout.size / align) * align;
+    if (!this.uboChunk || this.uboCursor + slot > this.uboChunk.size) {
+      this.flush(); // the chunk's earlier values are read by the recorded passes
+      if (!this.uboChunk || slot > this.uboChunk.size) this.uboChunk = this.scratch(Math.max(Gpu.UBO_CHUNK, slot), GPUBufferUsage.UNIFORM, 'pass-uniforms');
+    }
+    const ubo = this.uboChunk;
+    const uboOffset = this.uboCursor;
+    this.uboCursor += slot;
+    this.rawWriteBuffer.call(this.device.queue, ubo, uboOffset, data as unknown as BufferSource, 0, layout.size / 4);
 
     const target = this.acquire(width, height, format);
-    let bgKey = `${entry.id}|${this.texId(ubo)}`;
+    let bgKey = `${entry.id}|${this.texId(ubo)}|${layout.size}`;
     for (const n of names) {
       const tex = textures[n]!.texture;
       if (tex === target) throw new Error(`pass "${options.label ?? ''}": texture "${n}" cannot be both input and output`);
@@ -978,7 +1069,7 @@ ${VERTEX}`;
       bindGroup = this.device.createBindGroup({
         layout: entry.layout,
         entries: [
-          { binding: 0, resource: { buffer: ubo, size: layout.size } },
+          { binding: 0, resource: { buffer: ubo, offset: 0, size: layout.size } },
           { binding: 1, resource: this.linear },
           { binding: 2, resource: this.nearest },
           ...names.map((n, i) => ({ binding: 3 + i, resource: this.view(textures[n]!.texture) })),
@@ -988,17 +1079,16 @@ ${VERTEX}`;
       this.cacheBindGroup(bgKey, bindGroup, [ubo, ...names.map((n) => textures[n]!.texture)]);
     }
 
-    const encoder = this.device.createCommandEncoder();
+    const encoder = (this.batch ??= this.device.createCommandEncoder({ label: 'frame' }));
     const rp = encoder.beginRenderPass({
       colorAttachments: [{ view: this.view(target), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }],
     });
     rp.setPipeline(entry.pipeline);
-    rp.setBindGroup(0, bindGroup);
+    rp.setBindGroup(0, bindGroup, [uboOffset]);
     rp.draw(3);
     rp.end();
-    this.device.queue.submit([encoder.finish()]);
     this.counters.submits++;
-    this.releaseScratch(ubo);
+    if (!this.batching) this.flush();
 
     return { kind: 'image', texture: target, width, height, unit: options.size.unit ?? 1 };
   }

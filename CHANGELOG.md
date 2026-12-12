@@ -2,6 +2,39 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.90.0-beta.12] - 2026-12-12
+
+Points get a big toolbox: they turn back into pictures, masks, landscapes and more, you can pick some of them, put 3D copies on them, run a formula on them, and work with their neighbours.
+
+### Added
+- Points now turn back into pictures. Wire any Points output into a picture input and the chip reads "points → picture". Points that came from a picture rebuild that picture, so a moved or shaken point carries its colour to its new spot; any other points are drawn as round dots seen from the front.
+- Masks turn into points ("mask → points") and back ("points → mask"). Points that came from a mask rebuild the same mask.
+- Points turn into a landscape ("points → landscape"). Points that came from a landscape bring the land back with their moved heights; other points are dropped onto a grid (the highest point wins, gaps are filled smoothly).
+- Colour lists, detected boxes, body poses, face points and animal poses now turn into points and back (chips "colours → points", "boxes → points", "body → points", "face → points", "animal → points", and the same the other way). Wire any of them into a points node (Jitter, Noise Move, Attract, Set Value...) and on into an input of the same kind: moved points move the joints, boxes or colours, and nothing that was not moved changes.
+- Colours: one point per colour in a row. Boxes: one point per box centre with width and height values (w, h). Body: one point per joint in 3D. Face: 478 points. Animal: 17 points per animal.
+- Points that did not come from these (any other points) still work into the wire: points → colours gives their colours, points → boxes gives a small box each, and every 33 / 478 / 17 points make one person / face / animal.
+- A check that every wire kind either has a points form or has a written reason why not.
+- Select Points: picks some of the points (inside a ball or box, a random share, by a value, by a mask picture, facing a direction, every few points, or the top or bottom part) and shows them in blue, the rest grey. Combine picks (add, take away, keep only where both agree), flip a pick, give it a soft edge, or keep several picks under different names.
+- Move / Turn / Scale Points: moves, turns and resizes a set of points around their middle (or the centre of the scene), and turns the points' facing with them.
+- "Only selected" (under Advanced) on Jitter, Noise Move, Attract, Set Value, Blend Points and Move / Turn / Scale Points: only the points picked with Select Points change, the others stay exactly as they were. A soft pick changes points less.
+- Delete by Rule has a new rule, Selected points.
+- Copies on Points: puts a copy of a 3D model on every point. Wire Points in and you see a small cube on each point straight away; wire a 3D Model to copy that instead (+ add shape to mix several shapes). Each copy is sized by its point (times Size), turned the way the point faces (or upright, or any way), and takes the point's colour. Points that carry `turn`, `scale3`, `up` or `variant` values use them. "Only selected" puts copies only on points picked with Select Points. Shows its own picture, and the 3D Model output goes into a 3D Scene. Up to 100,000 copies; they share the model's meshes, so the 3D Scene draws them in one go.
+- Point Formula: type a few short lines that run for every point, like `y = y + sin(x * 3 + phase * tau) * 0.2`, to move, colour or size them. It already makes a wave when you add it; the Examples menu in its editor fills in Wave, Twist, Grow from the middle, Rainbow by height, Breathe, Random colours and Blue to red by height, and you can change the text. You can change x y z (place), r g b a (colour), size, nx ny nz (direction), age, or make a value of your own by giving it a new small-letter name; names starting with _ are helpers that are not kept. You can read the point number (index, id), count, time, frame, phase, height01 / width01 / depth01 and selected. Words with brackets: sin cos tan abs floor ceil round sqrt exp log fract sign min max pow atan2 step clamp mix smoothstep length dist rand noise. "Only selected" works like on the other point nodes. A mistake never breaks anything: the points pass through unchanged and the editor and the node face say which line and what is wrong ("Line 2: I don't know the word 'sinn'. Did you mean sin?"). Runs on the processor, up to 1,000,000 points. The text is read by a small reader of its own (it is never run as code), with limits on length (2,000 letters), lines (40) and nesting.
+- Copy From Nearby: gives each point the colour (or size, direction, or values of your own, listed with commas) of the nearest point of a second set wired into From. The copy fades out with distance (Soft edge), Reach 0 works the distance out for you, and Strength / Average nearest are under Advanced. Without From wired the face says "Wire the points that give into From".
+- Smooth Points: evens points out by averaging with their neighbours. Smooth the places (a jittered ball becomes round again without the points bunching up), the colours, the sizes or a value of your own; Strength and Times say how much. "Only selected" works like the other point nodes.
+- Merge Close Points: points closer than a distance become one point at the average place with the average colour and values. Triangles are renumbered and any that fold flat are removed. A "How many left" number output tells how many points remain.
+- Count Nearby: stores how many other points are close to each point as the value `nearby`, and a 0 to 1 `crowded`, so Set Value, Select Points (By a value) and Point Formula can use how packed the points are. Its picture shows crowded places warm and lonely ones cool.
+- Join Nearby Points: draws a thin line from each point to its nearest few (Links per point, Longest line), the constellation / network look. The lines are a real 3D Model (a path can only hold one line), shown as a picture straight away and ready for Glow, or wire the 3D Model output into a 3D Scene. Lines can take each point's colour. Up to 120,000 lines.
+- Template "Lines between nearby dots" (3D): a ball of dots joined by glowing lines over a night backdrop.
+- Under the hood: a fast neighbour finder for points (a grid), used by all five neighbour nodes; 200,000 points answer in well under a second.
+
+### Changed
+- A node that only makes points (Delete by Rule, Jitter Points, Noise Move...) now shows its points in the viewer instead of "This node has no image to show yet". Preview only; nothing is wired.
+- Effects hand their work to the graphics card in one go per frame instead of once per effect: a chain of 50 effects went from 50 hand-offs to 1, so long chains run smoother, especially on phones.
+- Points that carry a pick are handled on the processor by Jitter, Noise Move, Attract and Set Value, so very large clouds (50,000+) with a pick no longer use the card's fast path.
+- The code editor in the Inspector (used by Custom Shader) can now show a plain "what is wrong" line under the text, in red. Point Formula uses it for its line-numbered messages.
+- Sound (audio, MIDI) and letter effects still have no points form; the check lists why.
+
 ## [0.90.0-beta.11] - 2026-12-11
 
 Feedback that loops through your own effects, your own saved nodes in the Add menu, and a faster node graph.
