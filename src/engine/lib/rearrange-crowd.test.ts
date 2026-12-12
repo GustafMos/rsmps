@@ -97,6 +97,91 @@ describe('crowd motion', () => {
     }
   });
 
+  describe('bounce and the speed curve', () => {
+    const grid = { cols, rows };
+    const rgba = new Uint8ClampedArray(n * 4).fill(255);
+    const base = { path: 'crowd' as const, crowd: traj, stagger: 0, staggerBy: 'distance' as const, easing: 'smooth', blend: 0 };
+    const run = (t: number, extra = {}) => particlesAt(grid, dest, rgba, rgba, cols * 4, rows * 4, { ...base, t, ...extra }).pos;
+
+    it('bounce 0 never takes a pixel past its spot, and lands exactly', () => {
+      for (const easing of ['smooth', 'linear', 'slow-start', 'slow-end']) {
+        for (let k = 0; k <= 50; k++) {
+          const pos = run(k / 50, { easing, bounce: 0 });
+          for (let i = 0; i < n; i++) {
+            const [hx, hy] = home(i, cols);
+            const [tx, ty] = home(dest[i], cols);
+            const len2 = (tx - hx) ** 2 + (ty - hy) ** 2;
+            expect(Number.isFinite(pos[i * 2]) && Number.isFinite(pos[i * 2 + 1])).toBe(true);
+            if (len2 < 1e-9) continue;
+            const along = ((pos[i * 2] / 4 - hx) * (tx - hx) + (pos[i * 2 + 1] / 4 - hy) * (ty - hy)) / len2;
+            expect(along).toBeLessThan(1 + 1e-3);
+          }
+        }
+      }
+      const p1 = run(1, { bounce: 0 });
+      const p0 = run(0, { bounce: 0 });
+      for (let i = 0; i < n; i++) {
+        expect(p1[i * 2] / 4).toBeCloseTo(home(dest[i], cols)[0], 3);
+        expect(p0[i * 2] / 4).toBeCloseTo(home(i, cols)[0], 3);
+      }
+    });
+
+    it('bounce 0 still jostles sideways mid-trip', () => {
+      const mid = run(0.5, { bounce: 0, easing: 'linear' });
+      let off = 0;
+      for (let i = 0; i < n; i++) {
+        const [hx, hy] = home(i, cols);
+        const [tx, ty] = home(dest[i], cols);
+        const straightX = (hx + (tx - hx) * 0.5) * 4;
+        const straightY = (hy + (ty - hy) * 0.5) * 4;
+        if (Math.hypot(mid[i * 2] - straightX, mid[i * 2 + 1] - straightY) > 0.4) off++;
+      }
+      expect(off).toBeGreaterThan(n / 4);
+    });
+
+    it('bounce 1 (and no bounce given) is the old crowd position, bit for bit', () => {
+      const out = [0, 0];
+      for (const t of [0.1, 0.25, 0.5, 0.7, 0.93]) {
+        const a = run(t, { bounce: 1 });
+        const b = run(t);
+        for (let i = 0; i < n; i++) {
+          const [tx, ty] = home(dest[i], cols);
+          const e = t * t * (3 - 2 * t);
+          crowdPosition(traj, i, e, tx, ty, out);
+          expect(a[i * 2]).toBe(Math.fround(out[0] * 4));
+          expect(a[i * 2 + 1]).toBe(Math.fround(out[1] * 4));
+          expect(b[i * 2]).toBe(a[i * 2]);
+        }
+      }
+    });
+
+    it('a drawn curve shapes the crowd, and one that goes past 1 overshoots', () => {
+      const flat = { keys: [{ t: 0, v: 0, interp: 'linear' as const }, { t: 1, v: 0, interp: 'linear' as const }] };
+      const held = run(0.6, { easing: 'custom', curve: flat, bounce: 0 });
+      const home0 = run(0, { bounce: 0 });
+      for (let i = 0; i < n * 2; i++) expect(held[i]).toBeCloseTo(home0[i], 4);
+      const over = { keys: [{ t: 0, v: 0, interp: 'linear' as const }, { t: 0.5, v: 1.4, interp: 'linear' as const }, { t: 1, v: 1, interp: 'linear' as const }] };
+      const pos = run(0.5, { easing: 'custom', curve: over, bounce: 0 });
+      let past = 0;
+      for (let i = 0; i < n; i++) {
+        const [hx, hy] = home(i, cols);
+        const [tx, ty] = home(dest[i], cols);
+        const len2 = (tx - hx) ** 2 + (ty - hy) ** 2;
+        if (len2 > 1e-9 && ((pos[i * 2] / 4 - hx) * (tx - hx) + (pos[i * 2 + 1] / 4 - hy) * (ty - hy)) / len2 > 1.2) past++;
+      }
+      expect(past).toBeGreaterThan(n / 4);
+    });
+
+    it('pixels that stay put never turn into NaN', () => {
+      const same = Int32Array.from({ length: n }, (_, i) => i);
+      const still = simulateCrowd({ cols, rows, dest: same, pushing: 0.5 });
+      for (const bounce of [0, 0.5, 1]) {
+        const pos = particlesAt(grid, same, rgba, rgba, cols * 4, rows * 4, { ...base, crowd: still, t: 0.5, bounce }).pos;
+        for (const v of pos) expect(Number.isFinite(v)).toBe(true);
+      }
+    });
+  });
+
   it('stays under the memory budget at 256 x 256 cells', { timeout: 120_000 }, () => {
     const big = 256;
     const sim = new CrowdSimulator({ cols: big, rows: big, dest: shuffled(big * big), pushing: 0.5 });
