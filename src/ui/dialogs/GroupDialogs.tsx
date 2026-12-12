@@ -3,6 +3,7 @@ import { CATEGORIES, type Category } from '../../engine/types';
 import { groupData, nodeAtPath } from '../../engine/group';
 import { NODE_FILE_EXT } from '../../io/node-presets';
 import { useApp, useEd } from '../store/context';
+import { Icon } from '../components/Icon';
 import { Dialog } from './Dialog';
 
 /** The app's own yes / no question (`Editor.ask`). Esc or a click outside answers no. */
@@ -62,6 +63,7 @@ export function SaveNodeDialog() {
   const [category, setCategory] = useState<Category>(d?.color ?? 'math');
   const [keywords, setKeywords] = useState('');
   const [description, setDescription] = useState(d?.description ?? '');
+  const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(false);
   const close = () => ed.openDialog(null);
   if (!node || !d) return null;
@@ -71,7 +73,7 @@ export function SaveNodeDialog() {
     setBusy(true);
     try {
       await io.nodePresets.save(node, meta());
-      ed.toast(`Saved "${name.trim()}": find it in the add menu under ${CATEGORIES[category].title}`, 'ok');
+      ed.toast(`Saved "${name.trim()}": find it in the add menu under My nodes`, 'ok');
       close();
     } catch (err) {
       ed.toast(err instanceof Error ? err.message : String(err), 'error');
@@ -88,7 +90,7 @@ export function SaveNodeDialog() {
   const stop = (e: React.KeyboardEvent) => e.stopPropagation();
   return (
     <Dialog
-      title="Save group as node"
+      title="Save as node"
       onClose={close}
       width={460}
       footer={
@@ -98,11 +100,16 @@ export function SaveNodeDialog() {
         </>
       }
     >
-      <p className="rs-dlg__note">The group becomes a node in your add menu. Adding it later makes an editable copy: changing the saved node never changes graphs that already use it.</p>
+      <p className="rs-dlg__note">It will show up under “My nodes” in the add menu. Adding it later makes a copy, so changing it never changes graphs that already use it.</p>
       <label className="rs-dlg__field">
         <span>Name</span>
         <input className="rs-input" autoFocus value={name} maxLength={60} placeholder="Node name" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { stop(e); if (e.key === 'Enter') void save(); }} />
       </label>
+      <button type="button" className="rs-btn rs-btn--ghost rs-dlg__more" aria-expanded={more} onClick={() => setMore(!more)}>
+        <Icon name={more ? 'chevronDown' : 'chevronRight'} size={14} /> More
+      </button>
+      {more && (
+        <>
       <label className="rs-dlg__field">
         <span>Category</span>
         <select className="rs-input" value={category} onChange={(e) => setCategory(e.target.value as Category)} onKeyDown={stop}>
@@ -119,6 +126,8 @@ export function SaveNodeDialog() {
         <span>Description</span>
         <textarea className="rs-input" rows={3} value={description} maxLength={600} onChange={(e) => setDescription(e.target.value)} onKeyDown={stop} />
       </label>
+        </>
+      )}
     </Dialog>
   );
 }

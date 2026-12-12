@@ -2,6 +2,18 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.90.0-beta.11] - 2026-12-11
+
+Feedback that loops through your own effects, your own saved nodes in the Add menu, and a faster node graph.
+
+### Added
+- Feedback can loop through other nodes. It has a new Last result output and a Loop back input: wire Last result into any chain of effects (Blur, Hue shift, Displace…) and the end of the chain into Loop back, and the trail passes through those effects every frame, so the damage builds up. Do more, Loop through an effect sets it up with a Blur in one click. Memory and Loop still work: a looping project closes its seam and any frame renders the same in any order. Viewing Last result shows the frame before.
+- My nodes: the Add menu has a My nodes section at the top with every group you saved. Each entry has Rename, Share (downloads a node file) and Delete with Undo. Save as node now asks only for a name; More shows category, keywords and description.
+
+### Changed
+- The node graph is faster on big graphs: on a 250-node graph, moving a slider redraws about twice as fast and adding wires two to four times as fast, because only the nodes and wires that changed are redrawn.
+- A saved node or a dropped node file opens nodes that load from the internet switched off, the same as opening a project.
+
 ## [0.90.0-beta.10] - 2026-12-11
 
 Turn any picture into any other by moving its pixels, and simulations that survive leaving the app.

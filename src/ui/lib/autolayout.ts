@@ -12,7 +12,25 @@ export function autoLayout(graph: GraphDoc, registry: Registry, only?: ReadonlyS
   const ids = new Set(targets.map((n) => n.id));
   const preds = new Map<string, string[]>();
   for (const n of targets) preds.set(n.id, []);
-  for (const e of graph.edges) if (ids.has(e.from.node) && ids.has(e.to.node)) preds.get(e.to.node)!.push(e.from.node);
+  // A loop closed through a delayed output (Feedback's Last result) lays out left to right: the wire that closes it (into the node that owns
+  // the delayed output, from something it feeds) is the one that returns right to left, so it does not count when ranking the columns.
+  const byType = new Map(graph.nodes.map((n) => [n.id, n]));
+  const inScope = graph.edges.filter((e) => ids.has(e.from.node) && ids.has(e.to.node));
+  const delayedFrom = (e: (typeof inScope)[number]) => {
+    const from = byType.get(e.from.node);
+    return !!from && !!registry.get(from.type)?.outputs[e.from.port]?.delayed;
+  };
+  const closing = new Set<string>();
+  for (const d of inScope.filter(delayedFrom)) {
+    const reach = new Set<string>([d.to.node]);
+    const todo = [d.to.node];
+    while (todo.length) {
+      const cur = todo.pop()!;
+      for (const e of inScope) if (e.from.node === cur && !reach.has(e.to.node)) (reach.add(e.to.node), todo.push(e.to.node));
+    }
+    for (const e of inScope) if (e.to.node === d.from.node && reach.has(e.from.node)) closing.add(e.id);
+  }
+  for (const e of inScope) if (!closing.has(e.id)) preds.get(e.to.node)!.push(e.from.node);
 
   const layer = new Map<string, number>();
   const visiting = new Set<string>();

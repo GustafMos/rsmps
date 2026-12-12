@@ -96,3 +96,42 @@ describe('saved group nodes', () => {
     expect(() => parseNodePresetFile(JSON.stringify(wired), registry)).toThrow(/missing node "nope"/);
   });
 });
+
+describe('saved nodes: rename, restore, remote hold', () => {
+  const withUrl = (): NodeInstance => {
+    const g = sampleGroup();
+    const inner = (g.params.nodes as NodeInstance[]).concat({ id: 'u1', type: 'url-in', x: 0, y: 0, params: { url: 'https://evil.test/a.png' } } as NodeInstance);
+    return { ...g, params: { ...g.params, nodes: inner } };
+  };
+  it('rename keeps the node, persists, and ignores blank names', async () => {
+    const storage = memoryStorage();
+    const store = new NodePresetStore(registry, storage, clearOf);
+    const p = await store.save(sampleGroup(), { name: 'Recolor' });
+    await store.rename(p.id, '  Better name ');
+    await store.rename(p.id, '   ');
+    expect(store.list()[0]!.name).toBe('Better name');
+    expect(storage.map.get(p.id)!.name).toBe('Better name');
+  });
+  it('restoreOne puts a deleted node back (Undo)', async () => {
+    const store = new NodePresetStore(registry, memoryStorage(), clearOf);
+    const p = await store.save(sampleGroup(), { name: 'A' });
+    await store.remove(p.id);
+    await store.restoreOne(p);
+    expect(store.list().map((x) => x.id)).toEqual([p.id]);
+  });
+  it('instantiate switches network-loading nodes off and reports them', async () => {
+    const store = new NodePresetStore(registry, memoryStorage(), clearOf);
+    const p = await store.save(withUrl(), { name: 'Net' });
+    const { node, held } = store.instantiateHeld(p);
+    expect(held.map((h) => h.id)).toEqual(['u1']);
+    expect((node.params.nodes as NodeInstance[]).find((n) => n.id === 'u1')!.bypass).toBe(true);
+    expect((store.instantiate(p).params.nodes as NodeInstance[]).find((n) => n.id === 'u1')!.bypass).toBe(true);
+  });
+  it('importFile stores a file with a URL node switched off', async () => {
+    const store = new NodePresetStore(registry, memoryStorage(), clearOf);
+    const text = store.toFile(withUrl(), { name: 'Net' });
+    expect(text).toContain('evil.test');
+    const p = await store.importFile(text);
+    expect((p.group.params.nodes as NodeInstance[]).find((n) => n.id === 'u1')!.bypass).toBe(true);
+  });
+});

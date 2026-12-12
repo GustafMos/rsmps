@@ -10,6 +10,7 @@
 import type { Registry } from '../engine/define';
 import { groupData, GROUP_TYPE, validateGroupNode, withoutProcessResults } from '../engine/group';
 import { CATEGORIES, type Category, type NodeInstance } from '../engine/types';
+import { holdRemoteInGroup, type HeldNode } from './remote-hold';
 import { safeClone } from './share';
 import { idbAll, idbDelete, idbPut } from './db';
 
@@ -51,6 +52,10 @@ export interface NodePresetApi {
   /** Save a group node (its inside and exposed params; position and stored results are dropped). */
   save(group: NodeInstance, meta: Partial<NodePresetMeta> & { name: string }): Promise<NodePreset>;
   remove(id: string): Promise<void>;
+  /** Put a deleted saved node back exactly as it was (the Undo of a delete). */
+  restoreOne(preset: NodePreset): Promise<void>;
+  /** Change a saved node's name. */
+  rename(id: string, name: string): Promise<void>;
   /** The text of a `.rsmps-node.json` file for a saved node or a group node. */
   toFile(source: NodePreset | NodeInstance, meta?: Partial<NodePresetMeta>): string;
   /** Validate a file's text without storing it (throws a readable Error). */
@@ -59,6 +64,8 @@ export interface NodePresetApi {
   importFile(file: Blob | string): Promise<NodePreset>;
   /** A fresh group node (no id / position yet) to add to a graph: an editable copy. */
   instantiate(preset: NodePreset | NodePresetFile): NodeInstance;
+  /** Same, and says which inner nodes were switched off because they would load from the internet (they start off until the user says yes). */
+  instantiateHeld(preset: NodePreset | NodePresetFile): { node: NodeInstance; held: HeldNode[] };
 }
 
 const str = (v: unknown, max: number, fallback = ''): string => (typeof v === 'string' ? v.trim().slice(0, max) : fallback);
@@ -115,10 +122,12 @@ export function parseNodePresetFile(text: string, registry: Pick<Registry, 'get'
 }
 
 /** A fresh group node from a saved one (id and position are given when it is added to a graph). */
-export function instantiatePreset(preset: Pick<NodePreset, 'group' | 'name'>): NodeInstance {
+export function instantiatePreset(preset: Pick<NodePreset, 'group' | 'name'>, registry?: Pick<Registry, 'get'>): { node: NodeInstance; held: HeldNode[] } {
   const params = structuredClone(preset.group.params);
   if (!params.title) params.title = preset.name;
-  return { id: '', type: GROUP_TYPE, x: 0, y: 0, params, ...(preset.group.label ? { label: preset.group.label } : {}) };
+  // a node that came from a file may hold a URL / Web Page / live source: those start switched off, exactly like an opened project
+  const hold = registry ? holdRemoteInGroup(params, registry) : { params, held: [] as HeldNode[] };
+  return { node: { id: '', type: GROUP_TYPE, x: 0, y: 0, params: hold.params, ...(preset.group.label ? { label: preset.group.label } : {}) }, held: hold.held };
 }
 
 /* ------------------------------------------------------------------------------------------------------------------------------ */
@@ -189,6 +198,23 @@ export class NodePresetStore implements NodePresetApi {
     this.notify();
   }
 
+  async restoreOne(preset: NodePreset): Promise<void> {
+    if (this.items.some((p) => p.id === preset.id)) return;
+    await this.storage.put(preset);
+    this.items = [...this.items, preset].sort((a, b) => a.created - b.created);
+    this.notify();
+  }
+
+  async rename(id: string, name: string): Promise<void> {
+    const old = this.items.find((p) => p.id === id);
+    const n = str(name, 60);
+    if (!old || !n || n === old.name) return;
+    const next = { ...old, name: n };
+    await this.storage.put(next);
+    this.items = this.items.map((p) => (p.id === id ? next : p));
+    this.notify();
+  }
+
   toFile(source: NodePreset | NodeInstance, meta: Partial<NodePresetMeta> = {}): string {
     if ('group' in source && 'created' in source) return nodePresetFileText(source.group, { ...source, ...meta });
     const node = source as NodeInstance;
@@ -203,10 +229,16 @@ export class NodePresetStore implements NodePresetApi {
     if (typeof file !== 'string' && file.size > NODE_FILE_MAX_BYTES) throw new Error(`This file is too large for a saved node (the limit is ${NODE_FILE_MAX_BYTES / 1024 / 1024} MB).`);
     const text = typeof file === 'string' ? file : await file.text();
     const parsed = this.parse(text);
-    return this.save({ id: 'imported', type: GROUP_TYPE, x: 0, y: 0, params: parsed.group.params, label: parsed.group.label }, parsed);
+    // stored switched off: a file from somebody else never opens a network-loading node switched on, now or when it is added later
+    const params = holdRemoteInGroup(parsed.group.params, this.registry).params;
+    return this.save({ id: 'imported', type: GROUP_TYPE, x: 0, y: 0, params, label: parsed.group.label }, parsed);
   }
 
   instantiate(preset: NodePreset | NodePresetFile): NodeInstance {
-    return instantiatePreset(preset);
+    return instantiatePreset(preset, this.registry).node;
+  }
+
+  instantiateHeld(preset: NodePreset | NodePresetFile): { node: NodeInstance; held: HeldNode[] } {
+    return instantiatePreset(preset, this.registry);
   }
 }

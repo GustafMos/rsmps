@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { memo, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { Icon } from '../components/Icon';
 import { useApp, useEd } from '../store/context';
 import { createGestures, frameGraph } from './gestures';
@@ -15,7 +15,7 @@ import './graph.css';
 export function GraphView() {
   const app = useApp();
   const { ed, graphCtl: ctl } = app;
-  const nodes = useEd((s) => s.level.nodes);
+  const empty = useEd((s) => s.level.nodes.length === 0);
   const docRev = useEd((s) => s.docRev);
   const pathKey = useEd((s) => s.path.join('/'));
   const debug = useEd((s) => s.prefs.debug);
@@ -167,9 +167,7 @@ export function GraphView() {
       <div ref={layer} className="rs-graph__layer">
         <Frames />
         <Wires />
-        {nodes.map((n) => (
-          <NodeView key={n.id} node={n} />
-        ))}
+        <NodeList />
         <svg className="rs-wires rs-wires--pending" width="1" height="1">
           <path ref={pending} className="rs-wire is-pending" />
         </svg>
@@ -208,7 +206,7 @@ export function GraphView() {
         <span className="rs-graph__zoom rs-num">{zoomPct}%</span>
       </div>
 
-      {nodes.length === 0 && !pathKey && (
+      {empty && !pathKey && (
         <div className="rs-graph__empty">
           <div>
             Empty graph.
@@ -221,6 +219,18 @@ export function GraphView() {
     </div>
   );
 }
+
+/** The node elements on their own, so an edit re-renders only the nodes whose object changed (NodeView is memoised per node), not the toolbar and panels around them. */
+const NodeList = memo(function NodeList() {
+  const nodes = useEd((s) => s.level.nodes);
+  return (
+    <>
+      {nodes.map((n) => (
+        <NodeView key={n.id} node={n} />
+      ))}
+    </>
+  );
+});
 
 /** Where the graph view is: "Project › Logo fall › Recolor pass" while a group is open. Click a level to go back to it (Esc = one up). */
 function Breadcrumb() {

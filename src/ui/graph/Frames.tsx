@@ -12,8 +12,11 @@ export const Frames = memo(function Frames() {
   const frames = useEd((s) => s.level.frames);
   useDefs();
   // node height depends on pinned / expanded params: recompute the outline when either changes, not only when nodes move
-  const view = useSelector(nodeViewStore, (s) => s);
-  const rects = useMemo(() => frameRects({ nodes, edges: [], frames } as never, io.registry), [nodes, frames, io, view]);
+  const pins = useSelector(nodeViewStore, (s) => s.pins);
+  const expanded = useSelector(nodeViewStore, (s) => s.expanded);
+  const bundles = useSelector(nodeViewStore, (s) => s.bundles);
+  const near = useSelector(nodeViewStore, (s) => s.near);
+  const rects = useMemo(() => (frames?.length ? frameRects({ nodes, edges: [], frames } as never, io.registry) : new Map<string, { x: number; y: number; w: number; h: number }>()), [nodes, frames, io, pins, expanded, bundles, near]);
   return (
     <>
       {(frames ?? []).map((f) => {

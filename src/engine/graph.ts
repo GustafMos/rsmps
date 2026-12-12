@@ -54,7 +54,7 @@ export function inputType(
   return pt ? { type: pt, multi: false } : null;
 }
 
-/** Does a chain of wires lead from `from` to `target`? A wire into a feedback node (From last frame) does not count: it is read one frame later. */
+/** Does a chain of wires lead from `from` to `target`? A wire into a feedback node (From last frame), or out of a delayed output, does not count: it is read one frame later. */
 function reaches(graph: GraphDoc, registry: Registry, from: string, target: string): boolean {
   const seen = new Set<string>();
   const stack = [from];
@@ -64,7 +64,12 @@ function reaches(graph: GraphDoc, registry: Registry, from: string, target: stri
     if (id === target) return true;
     if (seen.has(id)) continue;
     seen.add(id);
-    for (const e of graph.edges) if (e.from.node === id && !feedback.has(e.to.node)) stack.push(e.to.node);
+    for (const e of graph.edges) {
+      if (e.from.node !== id || feedback.has(e.to.node)) continue;
+      // a wire leaving a delayed output carries last frame's value: not a dependency of this frame
+      if (defOf(registry, graph.nodes.find((n) => n.id === id))?.outputs[e.from.port]?.delayed) continue;
+      stack.push(e.to.node);
+    }
   }
   return false;
 }
@@ -77,7 +82,8 @@ export function connectError(graph: GraphDoc, registry: Registry, from: Edge['fr
   if (!tt) return 'No such input';
   if (!canConnect(ft, tt.type)) return `Cannot connect ${ft} to ${tt.type}`;
   const toFeedback = !!defOf(registry, graph.nodes.find((n) => n.id === to.node))?.feedback;
-  if (!toFeedback && (from.node === to.node || reaches(graph, registry, to.node, from.node))) return 'That would create a loop';
+  const fromDelayed = !!defOf(registry, graph.nodes.find((n) => n.id === from.node))?.outputs[from.port]?.delayed;
+  if (!toFeedback && !fromDelayed && (from.node === to.node || reaches(graph, registry, to.node, from.node))) return 'That would create a loop';
   return null;
 }
 
