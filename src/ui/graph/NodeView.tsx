@@ -43,6 +43,12 @@ import './node.css';
 import './bake.css';
 import '../layers.css';
 
+/** Equal when every value of two plain records is the same (one subscription per node, so a change elsewhere does not re-render it). */
+const shallowRecordEqual = <T extends Record<string, unknown>>(a: T, b: T) => {
+  for (const k in a) if (a[k] !== b[k]) return false;
+  return true;
+};
+
 const catColor = (def: AnyNodeDef | undefined) => (def ? (CATEGORIES[def.category]?.color ?? '#7f8c9b') : '#ff5c6c');
 
 
@@ -50,20 +56,38 @@ const catColor = (def: AnyNodeDef | undefined) => (def ? (CATEGORIES[def.categor
 const pathId = (path: readonly string[], id: string) => (path.length ? [...path, id].join(PATH_SEP) : id);
 
 export const NodeView = memo(function NodeView({ node }: { node: NodeInstance }) {
-  const { ed, graphCtl } = useApp();
+  const app = useApp();
+  const { ed, graphCtl } = app;
   const regDef = useDef(node.type);
   // groups and the boundary of an open group get their ports and params from their own params
   const def = useMemo(() => defOf({ get: () => regDef }, node) ?? regDef, [regDef, node]);
   const isGroup = node.type === GROUP_TYPE;
   const boundary = isBoundaryNode(node);
-  const fullId = useEd((s) => pathId(s.path, node.id));
-  const selected = useEd((s) => s.selection.includes(node.id));
-  const viewed = useEd((s) => s.viewedNodeId === pathId(s.path, node.id));
-  const wiredSig = useEd((s) => inboundSignature(s.level.edges, node.id));
-  const portSig = useEd((s) => (def ? '|' : portSignature(s.level.edges, node.id)));
-  const debug = useEd((s) => s.prefs.debug);
-  const rawError = usePlayer((s) => s.errors.get(fullId));
   const { io } = useApp();
+  // ONE subscription for everything this node reads from the editor (plain values, compared one by one): a change elsewhere in the
+  // graph, or a slider on another node, runs this selector once and re-renders nothing here unless one of these values changed.
+  const { fullId, selected, viewed, debug, wiredSig, portSig, ioSig, labelSig, clockKey, frameTxt, frozen } = useEd(
+    (s) => {
+      const fid = pathId(s.path, node.id);
+      const ios = def ? wiredIoOf(def, node.id, s.level.edges).join(',') : '';
+      return {
+        fullId: fid,
+        selected: s.selection.includes(node.id),
+        viewed: s.viewedNodeId === fid,
+        debug: s.prefs.debug,
+        wiredSig: inboundSignature(s.level.edges, node.id),
+        portSig: def ? '|' : portSignature(s.level.edges, node.id),
+        ioSig: ios,
+        labelSig: def && ios ? JSON.stringify(motionLabels(s.level.nodes, s.level.edges, node.id, io.registry, libraryAssetName(io.library))) : '',
+        // Loop snapping: a summary can say when the loop switch changed a typed value ("speed 2 → 3 to loop"); it gets the project's loop / length / rate.
+        clockKey: `${s.level.project.loop ? 1 : 0}|${Math.max(1, Math.round(s.level.project.duration * s.level.project.fps))}|${s.level.project.fps}`,
+        frameTxt: hasFrameParams(def) ? (() => { const z = frameSize(s.level.project, node); return `${z.width}×${z.height}`; })() : '',
+        frozen: !s.path.length && frozenIds(app, s.graph).has(node.id),
+      };
+    },
+    shallowRecordEqual,
+  );
+  const rawError = usePlayer((s) => s.errors.get(fullId));
   const missingReq = useMemo(() => missingCapabilities(io, def), [io, def]);
   const workNote = useWorkModeNote(node, def, fullId);
   const liveWarn = workNote?.kind === 'live' ? workNote.text : '';
@@ -77,16 +101,14 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
     if (def) for (const p of Object.keys(multiCounts(def, [], node.id))) m[p] = wiredSig.split(',').filter((x) => x === p).length;
     return m;
   }, [def, wiredSig, node.id]);
-  const legacyPins = useSelector(nodeViewStore, (s) => s.pins[node.id]);
-  const near = useSelector(nodeViewStore, (s) => s.near[node.id]);
-  const accepts = useSelector(nodeViewStore, (s) => s.accepts.includes(node.id));
+  const { legacyPins, near, accepts, legacyOpen, bundles } = useSelector(
+    nodeViewStore,
+    (s) => ({ legacyPins: s.pins[node.id], near: s.near[node.id], accepts: s.accepts.includes(node.id), legacyOpen: !!s.expanded[node.id], bundles: s.bundles }),
+    shallowRecordEqual,
+  );
   const nearSig = near ? near.join(',') : '';
-  const legacyOpen = useSelector(nodeViewStore, (s) => !!s.expanded[node.id]);
   const pinned = useMemo(() => (def ? bodyPins(def, node, legacyPins, nearSig ? nearSig.split(',') : undefined) : legacyPins), [def, node, legacyPins, nearSig]);
   const expanded = node.showAll ?? legacyOpen;
-  const bundles = useSelector(nodeViewStore, (s) => s.bundles);
-  const ioSig = useEd((s) => (def ? wiredIoOf(def, node.id, s.level.edges).join(',') : ''));
-  const labelSig = useEd((s) => (def && ioSig ? JSON.stringify(motionLabels(s.level.nodes, s.level.edges, node.id, io.registry, libraryAssetName(io.library))) : ''));
   const view = useMemo(() => ({ pinned, expanded, wired: def ? [...wired].filter((k) => isParamPort(def, k)) : [], bundles, wiredIo: ioSig ? ioSig.split(',') : [], labels: labelSig ? (JSON.parse(labelSig) as Record<string, string>) : undefined }), [pinned, expanded, wired, def, bundles, ioSig, labelSig]);
   const layout = layoutNode(node, def, def ? undefined : parsePortSignature(portSig), hint, counts, view);
   const [renaming, setRenaming] = useState(false);
@@ -109,8 +131,6 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
     };
   }, [graphCtl, node.id]);
 
-  // Loop snapping: a summary can say when the loop switch changed a typed value ("speed 2 → 3 to loop"); it gets the project's loop / length / rate.
-  const clockKey = useEd((st) => `${st.level.project.loop ? 1 : 0}|${Math.max(1, Math.round(st.level.project.duration * st.level.project.fps))}|${st.level.project.fps}`);
   const audioInfo = usePlayer((st) => st.audio, (a, b) => a === b);
   const baseSummary = useMemo(() => {
     if (!def?.summary && !missingInputs(def, wired).length) return '';
@@ -129,11 +149,9 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
   const catchUp = usePlayer((st) => st.notes.get(fullId));
   const summary = catchUp && shownSummary ? `${catchUp} · ${shownSummary}` : shownSummary;
 
-  const frameTxt = useEd((s) => (hasFrameParams(def) ? (() => { const z = frameSize(s.level.project, node); return `${z.width}×${z.height}`; })() : ''));
   const missing = !def;
   const hasAudioOut = !!def && Object.values(def.outputs as OutputSchema).some((o) => o.type === 'audio');
   // Cache / Bake: a small grey badge (baked / stale / baking N%), and a dimmed look for everything a bake has made unnecessary.
-  const app = useApp();
   const title = nodeDisplayName(node, def, libraryAssetName(app.io.library));
   const touchy = typeof document !== 'undefined' && !!document.documentElement.dataset.touch; // no keyboard hints in tooltips on touch
   const keyHint = (k: string) => (touchy ? '' : ` (${k})`);
@@ -150,7 +168,6 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
     (a, b) => a?.text === b?.text && a?.kind === b?.kind,
   );
   const processing = isActiveJob(job);
-  const frozen = useEd((s) => !s.path.length && frozenIds(app, s.graph).has(node.id));
 
   return (
     <div

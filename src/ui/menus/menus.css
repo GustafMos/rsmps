@@ -95,3 +95,13 @@
 /* No system "copy / share" callout on a long press, except in text fields */
 body { -webkit-touch-callout: none; }
 input, textarea, [contenteditable] { -webkit-touch-callout: default; }
+
+/* My nodes: row menu button and inline rename */
+.rs-add__more { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--r); color: var(--text-dim); }
+.rs-add__more:hover { background: #ffffff30; }
+.rs-add__rename { gap: var(--s-2); }
+.rs-add__rename .rs-input { flex: 1; min-width: 0; }
+@media (pointer: coarse) { .rs-add__more { width: 40px; height: 40px; } }
+html[data-vp='phone'] .rs-add__more { width: 40px; height: 40px; }
+.rs-dlg__more { align-self: flex-start; min-height: 32px; }
+html[data-vp="phone"] .rs-dlg__more { min-height: 40px; }

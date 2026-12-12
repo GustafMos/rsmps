@@ -812,6 +812,14 @@ export interface OutputDef {
   label?: string;
   /** Show the socket only while this returns true (or while a wire leaves it). Presentation only: hidden outputs are still computed when wired. */
   visibleIf?: (params: Record<string, unknown>) => boolean;
+  /**
+   * A DELAYED output: what a wire leaving it carries is the node's value from the PREVIOUS frame (frame - 1; nothing at frame 0 or after a
+   * cold start). Such a wire is no dependency of the current frame, so a loop of wires that passes through one is legal (the editor accepts it,
+   * the engine does not report a cycle). Loops without one stay refused. Use it for outputs whose picture is the node's own result, e.g.
+   * Feedback's "Last result". The engine evaluates the node at frame - 1 for those wires (cached as usual); a preview that finds nothing
+   * cached steps from at most 3 frames back, an export ('final') goes back as far as needed, so it stays exact and order-independent.
+   */
+  delayed?: boolean;
 }
 
 /**
@@ -1462,6 +1470,12 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
    * short rest. Do not call it for 'final' quality (an export always gets the real frame).
    */
   provisional(note: string): void;
+  /**
+   * How many delayed wires (`OutputDef.delayed`) deep this render is: 0 when it was asked for directly, 1 when it is read as "last frame's" value
+   * by a delayed wire, and so on. A node that limits its own history (Feedback's Memory) stops pulling its loop at a depth. Reading it makes the
+   * result depend on the depth (the engine keeps one cached result per depth).
+   */
+  readonly delayDepth: number;
 }
 
 /* ----------------------------------------------------------------------- */

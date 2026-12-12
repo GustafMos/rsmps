@@ -10,6 +10,9 @@ import { NODE_PREFIX, bindingsOf, eventToBinding, owners, setBindings, useKeymap
 import { allCommandIds, commandLabel, nodeCommandId } from '../shortcuts';
 import { useApp, useDefs, useEd } from '../store/context';
 import { groupDefOf, retypeVariants } from '../../engine/group';
+import { setRemoteHold } from '../store/features';
+import { showMenu } from './menuRegistry';
+import { downloadText, nodeFileName } from '../dialogs/GroupDialogs';
 import { isSdfOnlyDef, SDF_HINT } from '../../engine/sdf-scene-group';
 import type { NodePreset } from '../../io/node-presets';
 import { addableHere, fold, scoreNode as score, showSdfSearchHint } from './addMenuSearch';
@@ -43,6 +46,7 @@ function AddMenuInner() {
   const [item, setItem] = useState(0);
   const [focus, setFocus] = useState<'cats' | 'items'>('cats');
   const [pos, setPos] = useState({ x: req.clientX, y: req.clientY });
+  const [renaming, setRenaming] = useState<{ id: string; text: string } | null>(null);
   const [assign, setAssign] = useState<{ type: string; pending?: { binding: string; other: string } } | null>(null);
   useKeymapVersion();
   const root = useRef<HTMLDivElement>(null);
@@ -71,6 +75,9 @@ function AddMenuInner() {
     const recent = getRecent()
       .map((id) => allowed.find((d) => d.id === id))
       .filter((d): d is AnyNodeDef => !!d);
+    // "My nodes": everything the user saved (also listed in its category, so search and categories keep working)
+    const mine = allowed.filter(isPreset);
+    if (mine.length) out.push({ key: '_mine', title: 'My nodes', color: 'var(--accent)', defs: mine });
     if (recent.length) out.push({ key: '_recent', title: 'Recent', color: 'var(--yellow)', defs: recent });
     for (const key of Object.keys(CATEGORIES) as Category[]) {
       const list = allowed.filter((d) => d.category === key).sort((a, b) => a.title.localeCompare(b.title));
@@ -112,7 +119,8 @@ function AddMenuInner() {
   }, []);
   useEffect(() => {
     const down = (e: PointerEvent) => {
-      if (root.current && !root.current.contains(e.target as Node)) ed.openAddMenu(null);
+      const t = e.target as Element;
+      if (root.current && !root.current.contains(t) && !t.closest?.('.rs-menu, .rs-menu__scrim')) ed.openAddMenu(null);
     };
     window.addEventListener('pointerdown', down, true);
     return () => window.removeEventListener('pointerdown', down, true);
@@ -156,14 +164,52 @@ function AddMenuInner() {
     ed.openAddMenu(null);
     const preset = isPreset(def) ? presets.find((p) => PRESET_PREFIX + p.id === def.id) : undefined;
     if (preset) {
-      ed.addGroupNode(io.nodePresets.instantiate(preset), { x: Math.round(at.x), y: Math.round(at.y) }, link);
+      const made = io.nodePresets.instantiateHeld(preset);
+      const gid = ed.addGroupNode(made.node, { x: Math.round(at.x), y: Math.round(at.y) }, link);
+      if (gid && made.held.length) setRemoteHold({ held: made.held.map((h) => ({ ...h, path: [gid, ...h.path] })), projectId: ed.state.activeProject });
       return;
     }
     const id = ed.addNodeAt(def.id, { x: Math.round(at.x), y: Math.round(at.y) }, link);
     if (id && req.insertEdge) ed.insertOnEdge(id, req.insertEdge);
   };
 
+  const presetOf = (d: AnyNodeDef) => presets.find((p) => PRESET_PREFIX + p.id === d.id);
+  /** Rename / Share / Delete for one of the user's saved nodes (right-click, long-press, or the ⋯ button). */
+  const entryMenu = (d: AnyNodeDef, at: { x: number; y: number }) => {
+    const p = presetOf(d);
+    if (!p) return;
+    showMenu(at, [
+      { label: 'Rename', icon: 'rename', onClick: () => setRenaming({ id: p.id, text: p.name }) },
+      {
+        label: 'Share…',
+        icon: 'export',
+        onClick: () => {
+          try {
+            downloadText(nodeFileName(p.name), io.nodePresets.toFile(p));
+          } catch (err) {
+            ed.toast(err instanceof Error ? err.message : String(err), 'error');
+          }
+        },
+      },
+      { sep: true },
+      {
+        label: 'Delete',
+        icon: 'trash',
+        onClick: () =>
+          void io.nodePresets.remove(p.id).then(() =>
+            ed.toast(`Deleted "${p.name}"`, 'info', [{ label: 'Undo', run: () => void io.nodePresets.restoreOne(p) }]),
+          ),
+      },
+    ], p.name);
+  };
+  const commitRename = () => {
+    if (renaming && renaming.text.trim()) void io.nodePresets.rename(renaming.id, renaming.text);
+    setRenaming(null);
+    input.current?.focus();
+  };
+
   const onKey = (e: React.KeyboardEvent) => {
+    if (renaming) return;
     e.stopPropagation();
     const n = items.length;
     if (assign) {
@@ -272,6 +318,20 @@ function AddMenuInner() {
           {items.map((d, i) => (
             <Fragment key={d.id}>
               {searching && i === SETUP_AFTER && setupRows}
+            {renaming && renaming.id === presetOf(d)?.id ? (
+              <div className="rs-add__item rs-add__rename" data-testid="my-node-rename">
+                <input
+                  className="rs-input"
+                  autoFocus
+                  value={renaming.text}
+                  maxLength={60}
+                  aria-label="Node name"
+                  onChange={(e) => setRenaming({ id: renaming.id, text: e.target.value })}
+                  onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') commitRename(); if (e.key === 'Escape') setRenaming(null); }}
+                />
+                <button className="rs-btn rs-btn--primary" onClick={commitRename}>Rename</button>
+              </div>
+            ) : (
             <button
               key={d.id}
               className={`rs-add__item${i === item && (searching || focus === 'items') ? ' is-active' : ''}`}
@@ -279,6 +339,7 @@ function AddMenuInner() {
               title={d.description}
               onPointerEnter={() => setItem(i)}
               onClick={() => choose(d)}
+              onContextMenu={isPreset(d) ? (e) => { e.preventDefault(); e.stopPropagation(); entryMenu(d, { x: e.clientX, y: e.clientY }); } : undefined}
             >
               <span className="rs-add__chip" style={{ background: CATEGORIES[d.category]?.color }} />
               {isPreset(d) && <Icon name="stack" size={14} className="rs-add__stack" />}
@@ -290,8 +351,10 @@ function AddMenuInner() {
               {missingCapabilities(io, d)[0] && <span className="rs-add__req" title={missingCapabilities(io, d)[0].explanation}>{missingCapabilities(io, d)[0].label}</span>}
               {searching && <span className="rs-add__item-cat">{CATEGORIES[d.category]?.title}</span>}
               {canDrive(d) && <span className="rs-add__drive" role="button" title={`Drive a parameter of ${selTitle}… (Shift+Enter)`} onClick={(ev) => { ev.stopPropagation(); drive(d); }}>Drive {selTitle}…</span>}
+              {isPreset(d) && <span className="rs-add__more" role="button" aria-label={`Rename, share or delete ${d.title}`} title="Rename, share or delete" onClick={(ev) => { ev.stopPropagation(); const r = (ev.currentTarget as HTMLElement).getBoundingClientRect(); entryMenu(d, { x: r.left, y: r.bottom }); }}><Icon name="more" size={16} /></span>}
               {!isPreset(d) && <span className="rs-add__assign" role="button" title="Assign a hotkey that adds this node (Ctrl+K)" onClick={(ev) => { ev.stopPropagation(); setAssign({ type: d.id }); input.current?.focus(); }}><Icon name="keyboard" size={14} /></span>}
             </button>
+            )}
             </Fragment>
           ))}
           {searching && items.length <= SETUP_AFTER && setupRows}

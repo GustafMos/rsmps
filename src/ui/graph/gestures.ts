@@ -24,7 +24,6 @@ import { layoutFor, socketWorld, wirePath } from '../lib/layout';
 import { squarePath } from './wireRoute';
 import { inputsAccepting } from '../lib/sockets';
 import { compatibleSockets } from '../lib/compat';
-import { holdRemoteInGroup } from '../../io/remote-hold';
 import { setRemoteHold } from '../store/features';
 import { wireError } from '../lib/wireConvert';
 import type { SocketType } from '../../engine/types';
@@ -781,9 +780,8 @@ export function createGestures(app: AppCtx) {
             if (f.size > NODE_FILE_MAX_BYTES) throw new Error('This file is too large for a saved node.');
             const parsed = io.nodePresets.parse(await f.text());
             // a node from somebody else's file: parts that would load from the internet start switched off until the user says yes
-            const inst = io.nodePresets.instantiate(parsed);
-            const hold = holdRemoteInGroup(inst.params, io.registry);
-            const gid = ed.addGroupNode({ ...inst, params: hold.params }, { x: Math.round(at.x), y: Math.round(y) });
+            const hold = io.nodePresets.instantiateHeld(parsed);
+            const gid = ed.addGroupNode(hold.node, { x: Math.round(at.x), y: Math.round(y) });
             if (gid && hold.held.length) setRemoteHold({ held: hold.held.map((h) => ({ ...h, path: [gid, ...h.path] })), projectId: ed.state.activeProject });
             y += 160;
             ed.toast(`Added "${parsed.name}"`, 'ok', [{ label: 'Keep in add menu', run: () => void io.nodePresets.importFile(f).then(() => ed.toast(`"${parsed.name}" is in the add menu under its category`, 'ok'), (err) => ed.toast(err instanceof Error ? err.message : String(err), 'error')) }]);
