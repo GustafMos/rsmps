@@ -96,12 +96,55 @@ export interface SmoothOptions {
   distance: number;
   /** How many nearest neighbours are averaged (1..16). */
   neighbours: number;
+  /**
+   * Places only: move a point just toward or away from the surface (the way it faces: its own direction value, or the flat of its
+   * neighbours), never sideways, so the points ease out roughness without bunching up. Off: they move freely to the neighbours' middle.
+   */
+  keepSpread?: boolean;
+}
+
+/**
+ * The direction a flat patch through the points `at` (a point and its neighbours) faces: the smallest axis of their spread, as a unit
+ * vector. Returns false (and leaves `out`) when there are too few points or they are in a line or a heap.
+ */
+function patchNormal(P: Float32Array, i: number, nb: Int32Array, k: number, f: number, out: Float64Array): boolean {
+  if (f < 2) return false;
+  let mx = P[i * 3], my = P[i * 3 + 1], mz = P[i * 3 + 2];
+  for (let q = 0; q < f; q++) { const j = nb[i * k + q]; mx += P[j * 3]; my += P[j * 3 + 1]; mz += P[j * 3 + 2]; }
+  mx /= f + 1; my /= f + 1; mz /= f + 1;
+  let xx = 0, xy = 0, xz = 0, yy = 0, yz = 0, zz = 0;
+  for (let q = -1; q < f; q++) {
+    const j = q < 0 ? i : nb[i * k + q];
+    const dx = P[j * 3] - mx, dy = P[j * 3 + 1] - my, dz = P[j * 3 + 2] - mz;
+    xx += dx * dx; xy += dx * dy; xz += dx * dz; yy += dy * dy; yz += dy * dz; zz += dz * dz;
+  }
+  const scale = Math.max(xx, yy, zz);
+  if (!(scale > 1e-18)) return false;
+  xx /= scale; xy /= scale; xz /= scale; yy /= scale; yz /= scale; zz /= scale;
+  // eigenvalues of the symmetric 3x3 by the trigonometric method; the smallest one's axis is the facing direction
+  const q0 = (xx + yy + zz) / 3;
+  const p1 = xy * xy + xz * xz + yz * yz;
+  const p2 = (xx - q0) ** 2 + (yy - q0) ** 2 + (zz - q0) ** 2 + 2 * p1;
+  const pp = Math.sqrt(p2 / 6);
+  if (pp < 1e-9) return false;
+  const b11 = (xx - q0) / pp, b22 = (yy - q0) / pp, b33 = (zz - q0) / pp, b12 = xy / pp, b13 = xz / pp, b23 = yz / pp;
+  const det = b11 * (b22 * b33 - b23 * b23) - b12 * (b12 * b33 - b23 * b13) + b13 * (b12 * b23 - b22 * b13);
+  const phi = Math.acos(Math.max(-1, Math.min(1, det / 2))) / 3;
+  const lmin = q0 + 2 * pp * Math.cos(phi + (2 * Math.PI) / 3);
+  // axis of lmin: the biggest cross product of two rows of (C - lmin I)
+  const r0 = [xx - lmin, xy, xz], r1 = [xy, yy - lmin, yz], r2 = [xz, yz, zz - lmin];
+  const cr = (a: number[], b: number[]): number[] => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  let best = cr(r0, r1), bl = Math.hypot(best[0], best[1], best[2]);
+  for (const c of [cr(r0, r2), cr(r1, r2)]) { const l = Math.hypot(c[0], c[1], c[2]); if (l > bl) { bl = l; best = c; } }
+  if (!(bl > 1e-12)) return false;
+  out[0] = best[0] / bl; out[1] = best[1] / bl; out[2] = best[2] / bl;
+  return true;
 }
 
 /**
  * Average a value over each point's neighbours. Neighbours are the nearest few within the distance (found once on the original
  * positions). Each step moves every point's value `strength` of the way to the average of its neighbours; points with no neighbour stay.
- * 'place' relaxes the cloud (it also shrinks it a little, like soap film); a value that is not there leaves the points as they are.
+ * 'place' eases roughness out of the cloud (see keepSpread: by default points only move along the way they face); a value that is not there leaves the points as they are.
  */
 export function smoothPoints(pv: PointsValue, o: SmoothOptions): PointsValue {
   const n = pv.count;
@@ -122,6 +165,22 @@ export function smoothPoints(pv: PointsValue, o: SmoothOptions): PointsValue {
     for (let q = 0; q < f; q++) nb[i * k + q] = idx[q];
   }
   const s = src.size;
+  // keeping the spread: each point's facing direction (stored, or the flat of its neighbours); 0 0 0 = move freely
+  let face: Float32Array | null = null;
+  if (place && o.keepSpread !== false) {
+    face = new Float32Array(n * 3);
+    const N = pv.attrs.N && pv.attrs.N.size >= 3 ? pv.attrs.N : null;
+    const v = new Float64Array(3);
+    for (let i = 0; i < n; i++) {
+      let ok = false;
+      if (N) {
+        const x = N.data[i * N.size], y = N.data[i * N.size + 1], z = N.data[i * N.size + 2], l = Math.hypot(x, y, z);
+        if (l > 1e-9) { v[0] = x / l; v[1] = y / l; v[2] = z / l; ok = true; }
+      }
+      if (!ok) ok = patchNormal(pv.P, i, nb, k, nbCount[i], v);
+      if (ok) { face[i * 3] = v[0]; face[i * 3 + 1] = v[1]; face[i * 3 + 2] = v[2]; }
+    }
+  }
   let cur = Float32Array.from(src.data);
   let next = new Float32Array(cur.length);
   for (let it = 0; it < times; it++) {
@@ -133,6 +192,15 @@ export function smoothPoints(pv: PointsValue, o: SmoothOptions): PointsValue {
         let sum = 0;
         for (let q = 0; q < f; q++) sum += cur[nb[i * k + q] * s + c];
         next[i * s + c] = old + (sum / f - old) * strength;
+      }
+      if (face && f) {
+        const fx = face[i * 3], fy = face[i * 3 + 1], fz = face[i * 3 + 2];
+        if (fx !== 0 || fy !== 0 || fz !== 0) {
+          // keep only the part of the move along the facing direction
+          const mx = next[i * 3] - cur[i * 3], my = next[i * 3 + 1] - cur[i * 3 + 1], mz = next[i * 3 + 2] - cur[i * 3 + 2];
+          const d = mx * fx + my * fy + mz * fz;
+          next[i * 3] = cur[i * 3] + d * fx; next[i * 3 + 1] = cur[i * 3 + 1] + d * fy; next[i * 3 + 2] = cur[i * 3 + 2] + d * fz;
+        }
       }
     }
     [cur, next] = [next, cur];

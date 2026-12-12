@@ -85,7 +85,7 @@ describe('Copy From Nearby', () => {
 
 describe('Smooth Points', () => {
   const line = (): PointsValue => pts([0, 0, 0, 1, 0, 0, 2, 0, 0, 3, 0, 0, 4, 0, 0], { size: { size: 1, data: new Float32Array([0, 0, 10, 0, 0]) } });
-  const o = { what: 'place', strength: 1, times: 1, distance: 1.1, neighbours: 8 };
+  const o = { what: 'place', strength: 1, times: 1, distance: 1.1, neighbours: 8, keepSpread: false };
 
   it('moves each point to the average of its neighbours', () => {
     const l = pts([0, 0, 0, 1, 3, 0, 2, 0, 0], {});
@@ -94,6 +94,31 @@ describe('Smooth Points', () => {
     expect(r.P[4]).toBeCloseTo(0, 5);
     expect(r.P[3]).toBeCloseTo(1, 5);
     expect(l.P[4]).toBe(3); // the input is untouched
+  });
+
+  it('a jittered ball gets rounder without the points bunching up (own direction, or worked out from the neighbours)', () => {
+    const n = 3000, P = new Float32Array(n * 3), N = new Float32Array(n * 3), R = mulberry32(5);
+    for (let i = 0; i < n; i++) { // an even ball (Fibonacci), then every point nudged in or out along its radius
+      const y = 1 - (2 * (i + 0.5)) / n, r = Math.sqrt(1 - y * y), a = i * 2.399963229728653;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r, k = 1 + (R() - 0.5) * 0.3;
+      P.set([x * k, y * k, z * k], i * 3);
+      N.set([x, y, z], i * 3);
+    }
+    const spread = (pp: Float32Array): number => { let m = 0, v = 0; for (let i = 0; i < n; i++) m += Math.hypot(pp[i * 3], pp[i * 3 + 1], pp[i * 3 + 2]); m /= n; for (let i = 0; i < n; i++) v += (Math.hypot(pp[i * 3], pp[i * 3 + 1], pp[i * 3 + 2]) - m) ** 2; return Math.sqrt(v / n); };
+    const near = (pp: Float32Array): number => { // average distance to the nearest other point (on a sample)
+      let t = 0, c = 0;
+      for (let i = 0; i < n; i += 15) { let b = Infinity; for (let j = 0; j < n; j++) if (j !== i) b = Math.min(b, Math.hypot(pp[i * 3] - pp[j * 3], pp[i * 3 + 1] - pp[j * 3 + 1], pp[i * 3 + 2] - pp[j * 3 + 2])); t += b; c++; }
+      return t / c;
+    };
+    const before = spread(P), gap = near(P);
+    for (const withN of [true, false]) {
+      const ball: PointsValue = { kind: 'points', count: n, P, attrs: withN ? { N: { size: 3, data: N } } : {} };
+      const r = smoothPoints(ball, { what: 'place', strength: 0.8, times: 6, distance: 0, neighbours: 8 });
+      expect(spread(r.P)).toBeLessThan(before * 0.6);
+      expect(near(r.P)).toBeGreaterThan(gap * 0.7); // not bunched
+      const free = smoothPoints(ball, { what: 'place', strength: 0.8, times: 6, distance: 0, neighbours: 8, keepSpread: false });
+      expect(near(r.P)).toBeGreaterThan(near(free.P)); // moving freely bunches up more
+    }
   });
 
   it('smooths a value: a spike spreads, the total stays about the same, strength 0 does nothing', () => {
@@ -131,7 +156,7 @@ describe('Smooth Points', () => {
 
   it('only selected: unpicked points stay exactly as they were (through the node)', async () => {
     const base = pts([0, 0, 0, 1, 3, 0, 2, 0, 0], { selected: { size: 1, data: new Float32Array([1, 1, 0]) } });
-    const out = (await run('smooth-points', { strength: 1, times: 1, distance: 3.5, onlySelected: true }, { points: base })).points as PointsValue;
+    const out = (await run('smooth-points', { strength: 1, times: 1, distance: 3.5, keepSpread: false, onlySelected: true }, { points: base })).points as PointsValue;
     expect(Array.from(out.P.slice(6))).toEqual([2, 0, 0]);
     expect(out.P[4]).not.toBe(3);
   });
