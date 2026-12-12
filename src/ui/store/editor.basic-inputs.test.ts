@@ -53,7 +53,6 @@ describe('basic set of wire dots', () => {
 
   it('the biggest nodes open with a small hand-tuned set', () => {
     const want: Record<string, string[]> = {
-      'image-out': ['enabled', 'name', 'imageFormat', 'scale'],
       text: ['text', 'font', 'fontSize', 'color'],
       shape: ['kind', 'x', 'y', 'width', 'fill'],
       transform: ['translate', 'rotate', 'scale'],
@@ -66,6 +65,11 @@ describe('basic set of wire dots', () => {
       expect(faceKeys(ed, id).length, type).toBeGreaterThanOrEqual(3);
       expect(faceKeys(ed, id).length, type).toBeLessThanOrEqual(6);
     }
+  });
+
+  it('a new Output shows only its Image socket; settings get dots on request', () => {
+    const { ed, id } = setup('image-out');
+    expect(faceKeys(ed, id)).toEqual([]);
   });
 
   it('a 3D Object shows ONE dot each for Position, Rotation and Size (and not Water, Light, Spin Y ...)', () => {

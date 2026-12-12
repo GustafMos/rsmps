@@ -108,6 +108,8 @@ import { setRemoteHold } from './features';
 import { buildWebGameZip } from '../../io/web-game';
 import { download } from '../palette/formats';
 import { applyNewProjectDefaults, appSettingsStore } from '../settings/prefs';
+import './keyframes-split';
+import { splitMergeOffers } from './split-merge';
 import { findKeying, keyKindOf, keySetting as keyGraphSetting, valueAt as keyedValueAt, type Clock } from '../lib/keying';
 
 /** A port name from the socket it was made from. */
@@ -761,6 +763,35 @@ export class Editor {
     this.commitLevel(result.graph, opts.coalesce);
     if (!opts.quiet) this.toast(result.said, 'ok');
     return result.keyNode;
+  }
+
+  /** Split / merge for the selection (any node kind registered in split-merge.ts): one undo step each. Returns true when something changed. */
+  splitSelected(): boolean {
+    const g = this.level;
+    const offers = splitMergeOffers(g, this.state.selection).filter((o) => o.split);
+    if (!offers.length) return false;
+    let next = g;
+    for (const o of offers) for (const id of o.ids) {
+      const n = next.nodes.find((x) => x.id === id);
+      if (n && o.kind.canSplit(n)) next = o.kind.split(next, this.registry, id);
+    }
+    if (next === g) return false;
+    this.commitLevel(next);
+    this.toast('Split into one node per setting. Every wire kept.', 'ok');
+    return true;
+  }
+
+  mergeSelected(): boolean {
+    const g = this.level;
+    const offer = splitMergeOffers(g, this.state.selection).find((o) => o.merge);
+    if (!offer) return false;
+    const nodes = offer.ids.map((id) => g.nodes.find((n) => n.id === id)!);
+    const why = offer.kind.mergeBlocker(g, nodes);
+    if (why) { this.toast(why, 'info'); return false; }
+    this.commitLevel(offer.kind.merge(g, this.registry, offer.ids));
+    this.patch({ selection: [offer.ids[0]] });
+    this.toast('Merged into one node. Every wire kept.', 'ok');
+    return true;
   }
 
   /** Cut the keyframe wire of a setting so it uses its own value again (the Keyframes node stays; undo brings the wire back). */

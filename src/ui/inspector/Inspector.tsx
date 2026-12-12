@@ -35,6 +35,7 @@ import { findKeying, keyKindOf, keyState, valueAt as keyedValueAt } from '../lib
 import { changedAdvanced, hasAdvanced, isAdvancedParam } from '../../engine/lib/advanced';
 import { useApp, useDef, useEd, usePlayer } from '../store/context';
 import { bakeSelection } from '../store/bake';
+import { splitMergeOffers } from '../store/split-merge';
 import { AssetsEditor, CodeEditor, JsonEditor, PaletteEditor, type StopRowsInfo } from './editors';
 import { stopWires, type StopWire } from '../lib/stopWires';
 import { CopyCode, PhonePanel, hasSessionParam } from './PhonePanel';
@@ -52,6 +53,7 @@ import { FastCopyPanel } from './FastCopyPanel';
 import { RecorderPanel } from './RecorderPanel';
 import { ViewerFaderPanel } from './ViewerFaderPanel';
 import { StopMotionPanel } from './StopMotionPanel';
+import { SendToPanel } from './SendToPanel';
 import { PhysicsPanel } from './PhysicsPanel';
 import { ColorWheelsPanel, WHEEL_PARAM_KEYS } from './ColorWheelsPanel';
 import { RagdollPanel } from './RagdollPanel';
@@ -127,12 +129,16 @@ function Description({ text }: { text: string }) {
 
 function MultiPanel({ count }: { count: number }) {
   const app = useApp();
+  useEd((s) => s.selection);
   const { ed } = app;
   return (
     <div className="rs-insp__scroll">
       <div className="rs-insp__sec">
         <div className="rs-insp__title">{count} nodes selected</div>
         <div className="rs-insp__actions">
+          {splitMergeOffers(ed.level, ed.state.selection).filter((o) => o.merge).map((o) => (
+            <button key={o.kind.type} className="rs-btn" onClick={() => ed.mergeSelected()} title={o.kind.mergeLabel}><Icon name="plug" /> {o.kind.mergeLabel}</button>
+          ))}
           <button className="rs-btn" onClick={() => ed.groupNodes()} title="One node made of these nodes (Ctrl+G)"><Icon name="stack" /> Group</button>
           <button className="rs-btn" onClick={() => ed.groupNodes('repeat')} title="A Repeat group: the nodes applied several times">Repeat</button>
           <button className="rs-btn" onClick={() => ed.groupSelection()} title="Put them in a frame (Shift+G)"><Icon name="frame" /> Frame</button>
@@ -235,6 +241,11 @@ function NodePanel({ id }: { id: string }) {
           <button className={`rs-btn${node.bypass ? ' is-on' : ''}`} onClick={() => ed.toggleBypass(id)} title="Bypass (B)">
             <Icon name="power" /> Bypass
           </button>
+          {splitMergeOffers(ed.level, [id]).filter((o) => o.split).map((o) => (
+            <button key={o.kind.type} className="rs-btn" onClick={() => ed.splitSelected()} title={o.kind.splitLabel}>
+              <Icon name="swap" /> {o.kind.splitLabel}
+            </button>
+          ))}
           <button className="rs-btn rs-btn--icon rs-btn--danger" onClick={() => ed.deleteSelection()} title="Delete (Del)">
             <Icon name="trash" />
           </button>
@@ -324,6 +335,7 @@ function NodePanel({ id }: { id: string }) {
           <LayerList nodeId={id} port={port} type={d.type} variant="inspector" topFirst={d.order === 'top-first'} firstNote={d.firstNote} addLabel={d.addLabel} />
         </div>
       ))}
+      {node.type === 'image-out' && <SendToPanel node={node} />}
       {node.type === 'walk-controls' && <WalkPanel node={node} />}
       <TransformReset node={node} def={def} wired={wired} />
       <ParamGroups
@@ -331,7 +343,7 @@ function NodePanel({ id }: { id: string }) {
         def={def}
         wired={wired}
         pinned={pinned}
-        omit={showWheels ? new Set([...WHEEL_PARAM_KEYS].filter((k) => !wired.has(k))) : undefined}
+        omit={showWheels ? new Set([...WHEEL_PARAM_KEYS, 'sendTo'].filter((k) => !wired.has(k))) : node.type === 'image-out' ? new Set(['sendTo']) : undefined}
         onSelectSource={(port) => { const e = wired.get(port); if (e) ed.select([e.from.node]); }}
         label={(port) => {
           const e = wired.get(port);

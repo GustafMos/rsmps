@@ -269,3 +269,11 @@
 .rs-pal__row > .rs-btn--icon { flex: none; width: 28px; height: 28px; }
 .rs-pal__rowadd { display: flex; align-items: center; justify-content: center; gap: var(--s-1); min-height: 36px; border: 1px dashed var(--line-strong); background: transparent; color: var(--text-dim); cursor: pointer; }
 .rs-pal__rowadd:hover { color: var(--accent-hi); background: var(--bg-3); }
+
+/* Output: the Send to list */
+.rs-sendto__row { display: flex; align-items: center; gap: var(--s-2); min-height: 40px; flex-wrap: wrap; }
+.rs-sendto__sw { flex: none; width: 40px; height: 40px; margin: 0; }
+.rs-sendto__name { font-size: var(--fs-sm); color: var(--text); }
+.rs-sendto__what { margin-left: auto; font-size: var(--fs-xs); color: var(--text-faint); }
+.rs-sendto__fmt { flex: 1 1 130px; min-width: 120px; }
+.rs-sendto__file { flex: 1 1 100%; min-width: 0; }

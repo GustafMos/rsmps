@@ -293,6 +293,11 @@ export class Gpu {
   private uboChunk: GPUBuffer | null = null;
   private uboCursor = 0;
   private static readonly UBO_CHUNK = 65536;
+  /** Work in the open batch, and the limits that cut it (see `pass`). */
+  private batchPasses = 0;
+  private batchPixels = 0;
+  static readonly MAX_BATCH_PASSES = 32;
+  static readonly MAX_BATCH_PIXELS = 32_000_000;
 
   private patchQueue(): void {
     const q = this.device.queue as GPUQueue & Record<string, unknown>;
@@ -339,6 +344,8 @@ export class Gpu {
     if (!enc) return;
     this.batch = null;
     this.uboCursor = 0;
+    this.batchPasses = 0;
+    this.batchPixels = 0;
     this.rawSubmit([enc.finish()]);
   }
 
@@ -1088,7 +1095,11 @@ ${VERTEX}`;
     rp.draw(3);
     rp.end();
     this.counters.submits++;
-    if (!this.batching) this.flush();
+    // Phones reset the graphics card when one submit runs too long (a watchdog of about two seconds), which shows as a frozen
+    // picture. A batch is cut once it holds about 32 passes or 32 million pixels of work, so no single submit gets that long.
+    this.batchPasses++;
+    this.batchPixels += width * height;
+    if (!this.batching || this.batchPasses >= Gpu.MAX_BATCH_PASSES || this.batchPixels >= Gpu.MAX_BATCH_PIXELS) this.flush();
 
     return { kind: 'image', texture: target, width, height, unit: options.size.unit ?? 1 };
   }

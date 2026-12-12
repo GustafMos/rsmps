@@ -1,4 +1,5 @@
 import { ragdollOf } from '../../engine/lib/ragdoll/setup';
+import { splitMergeOffers } from '../store/split-merge';
 import { animationOf } from '../../engine/lib/anim-setup';
 import { MenuPopup, type MenuItem } from '../components/Menu';
 import { canShowInAr } from '../../engine/lib/ar-setup';
@@ -186,6 +187,10 @@ export function NodeContextMenu() {
     { label: 'Duplicate', icon: 'copy', onClick: () => ed.duplicate(), shortcut: 'Ctrl+D' },
     { label: 'Delete', icon: 'trash', onClick: () => ed.deleteSelection(), shortcut: 'Del' },
     { label: node?.bypass ? 'Enable' : 'Bypass', icon: 'bypass', onClick: () => sel.forEach((id) => ed.toggleBypass(id)), shortcut: 'B' },
+    ...splitMergeOffers(ed.level, sel).flatMap((o): MenuItem[] => [
+      ...(o.split ? [{ label: o.kind.splitLabel, icon: 'swap' as const, onClick: () => ed.splitSelected() }] : []),
+      ...(o.merge ? [{ label: o.kind.mergeLabel, icon: 'plug' as const, onClick: () => ed.mergeSelected() }] : []),
+    ]),
     { label: node?.collapsed ? 'Expand' : 'Collapse', icon: 'chevronDown', onClick: () => ed.toggleCollapse(sel), shortcut: 'H' },
     // 2. node-specific one-step setups, one row
     ...setupRow(setups),

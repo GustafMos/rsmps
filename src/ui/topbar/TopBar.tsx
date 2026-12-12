@@ -9,7 +9,7 @@ import { Icon } from '../components/Icon';
 import { MenuButton, type MenuItem } from '../components/Menu';
 import { useEffect, useState } from 'react';
 import pkg from '../../../package.json';
-import { enabledOutputs } from '../../engine/graph';
+import { exportCount } from '../../engine/graph';
 import { resolveActiveOutput } from '../store/editor';
 import { useApp, useEd } from '../store/context';
 import { usePanelToggles } from '../responsive/TabletDrawer';
@@ -34,7 +34,7 @@ export function TopBar() {
   const canUndo = useEd((s) => s.canUndo);
   const canRedo = useEd((s) => s.canRedo);
   const mode = useEd((s) => s.mode);
-  const enabledCount = useEd((s) => enabledOutputs(s.graph, io.registry).length);
+  const enabledCount = useEd((s) => exportCount(s.graph, io.registry));
   const { mediaOpen, inspectorOpen: rightOpen, toggleMedia, toggleInspector, openInspector } = usePanelToggles(); // desktop: fold the media rail / hide the inspector; tablet: open the drawers
 
   // Non-personal technical context only: no project name, file names or graph contents.

@@ -2,6 +2,20 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.90.0-beta.13] - 2026-12-12
+
+Keyframes you can split and merge, one Output that saves several files, and steadier graphics on phones.
+
+### Added
+- Keyframes split and merge. Right-click a Keyframes node that animates several settings and choose Split into one node per setting: each curve gets its own node and keeps its wire. Select several Keyframes nodes and choose Merge keyframes to join them again. Nothing changes in the picture, and each is one undo step. Also on the selection toolbar and in the Inspector.
+- Output "Send to": one Output node can save several files from the same picture. Add a destination (Picture, Video, Looping GIF, Numbered pictures, Sprite sheet), each with its own on/off switch, format and file name. The Outputs panel and the Export button count every switched-on destination. Old projects are unchanged.
+
+### Changed
+- A new Output shows only its Image socket; its settings get wire dots when you ask for them.
+
+### Fixed
+- Long effect chains and Feedback no longer give a phone's graphics card one very long batch of work: batches are cut after about 32 effects, so the phone does not reset the card and freeze the picture.
+
 ## [0.90.0-beta.12] - 2026-12-12
 
 Points get a big toolbox: they turn back into pictures, masks, landscapes and more, you can pick some of them, put 3D copies on them, run a formula on them, and work with their neighbours.
