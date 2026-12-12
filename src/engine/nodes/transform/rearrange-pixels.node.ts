@@ -4,6 +4,7 @@ import { CrowdSimulator, type CrowdTrajectory } from '../../lib/rearrange-crowd'
 import { drawParticles, pictureToCells } from '../../lib/rearrange-gpu';
 import { makePoints } from '../../lib/points';
 import { PICTURE_WIDTH } from '../../lib/points';
+import { presetEaseInOut } from '../../lib/util-curve';
 import type { ImageValue, PointsValue } from '../../types';
 
 /**
@@ -70,6 +71,14 @@ function solverFor(from: Cells, into: Cells, grid: CellGrid, keepNear: number): 
   return s;
 }
 
+const layoutCells = new Map<string, Promise<Cells>>();
+const MAX_LAYOUTS = 4;
+
+/** Key of the frame a moving picture is laid out from: the same for every frame of the video, so the solve and the crowd happen once. */
+export function layoutKey(signature: string, matchFrame: number, grid: CellGrid, bg: readonly number[]): string {
+  return `${signature}|f${Math.max(0, Math.round(matchFrame))}|${grid.cols}x${grid.rows}|${bg.join(',')}`;
+}
+
 const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 
 export default defineNode({
@@ -82,9 +91,9 @@ export default defineNode({
     does: 'Moves the pixels of one picture so that they form a different picture, and shows them flying there.',
     steps: [
       'Add the node: an example plays at once over the project loop. Press play to watch the pixels fly.',
-      'Wire your own picture into "Pixels from" (the colours you want to use) and another into "Make this picture" (what it should turn into).',
-      'Detail sets how fine the pixels are: more is sharper but slower to work out the first time. Stay near home makes it a gentle change (high) or a wild one (low).',
-      'Play picks how it runs: once across the loop, back and forth, or by hand with the slider. Tick Advanced settings for the path the pixels take and more.',
+      'Wire your own picture into "Pixels from" (the colours you want to use) and another into "Make this picture" (what it should turn into). A video works too: the layout is worked out once, then the video plays through it.',
+      'Detail sets how fine the pixels are (more is sharper but slower). Stay near home makes it a gentle change (high) or a wild one (low). Speed curve sets how the move speeds up and slows down: pick one, or choose Draw my own and drag the curve.',
+      'Under Advanced settings: Bounce 0 makes the pixels glide straight in, 1 brings the swinging back. Path changes how they travel, and With video picks how a moving picture is handled.',
     ],
     seeAlso: ['to-points', 'draw-points', 'simulate-points'],
   },
@@ -98,7 +107,7 @@ export default defineNode({
   },
   optionalOutputs: ['points'],
   previewOutput: 'image',
-  defaultPins: ['play', 'detail', 'keepNear'],
+  defaultPins: ['play', 'easing', 'detail', 'keepNear'],
   params: {
     play: {
       type: 'enum',
@@ -114,6 +123,20 @@ export default defineNode({
     progress: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'How far along', hint: '0 = the first picture, 1 = the second. Used when Play is set to the slider.', visibleIf: (p) => p.play === 'slider' },
     detail: { type: 'number', default: 96, min: 32, max: 256, step: 1, integer: true, label: 'Detail', hint: 'How many pixels the picture is made of along its side: 96 means about 96 x 96. More is finer and slower to work out (once per pair of pictures).' },
     keepNear: { type: 'number', default: 0.3, min: 0, max: 1, step: 0.01, label: 'Stay near home', hint: '0: pixels go anywhere to match the new picture best. 1: they mostly stay close to where they began, so the change is subtle.' },
+    easing: {
+      type: 'enum',
+      default: 'smooth',
+      label: 'Speed curve',
+      hint: 'How the speed changes over the move. Smooth starts and ends gently. Even speed never changes. Slow start and Slow end ease in or out on one side only. Draw my own lets you shape it with a curve.',
+      options: [
+        { value: 'smooth', label: 'Smooth' },
+        { value: 'linear', label: 'Even speed' },
+        { value: 'slow-start', label: 'Slow start' },
+        { value: 'slow-end', label: 'Slow end' },
+        { value: 'custom', label: 'Draw my own' },
+      ],
+    },
+    curve: { type: 'curve', default: presetEaseInOut(), label: 'Curve', hint: 'Left = start, right = end. Up = further along. Going above the top line makes pixels shoot past and come back.', visibleIf: (p) => p.easing === 'custom' },
     motion: {
       type: 'enum',
       default: 'crowd',
@@ -128,6 +151,19 @@ export default defineNode({
       ],
     },
     pushing: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Pushing', advanced: true, hint: 'How hard pixels shove each other out of the way in a crowd. 0 = they slide through each other; more = they jostle and flow round.', visibleIf: (p) => (p.motion ?? 'crowd') === 'crowd' },
+    bounce: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Bounce', advanced: true, hint: '0: pixels glide into place without swinging past. 1: they swing past their spot and back a few times before they settle (the old look).', visibleIf: (p) => (p.motion ?? 'crowd') === 'crowd' },
+    videoMatch: {
+      type: 'enum',
+      default: 'once',
+      label: 'With video',
+      advanced: true,
+      hint: 'Only matters when a picture moves (a video, a camera). Match once: works out where each pixel goes from one frame, then the video plays through that layout, so it is fast and the pixels flow smoothly. Match every frame: works it out again on every frame (slow, pixels jump; only for exports).',
+      options: [
+        { value: 'once', label: 'Match once' },
+        { value: 'every', label: 'Match every frame' },
+      ],
+    },
+    matchFrame: { type: 'number', default: 0, min: 0, step: 1, integer: true, label: 'Match at frame', advanced: true, hint: 'Which frame of the video the layout is worked out from.', visibleIf: (p) => (p.videoMatch ?? 'once') === 'once' },
     stagger: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Staggered start', advanced: true, hint: 'Some pixels leave earlier than others. 0 = all together; more = a longer ripple.' },
     staggerBy: {
       type: 'enum',
@@ -140,19 +176,6 @@ export default defineNode({
         { value: 'random', label: 'Random' },
       ],
       visibleIf: (p) => num(p.stagger, 0) > 0,
-    },
-    easing: {
-      type: 'enum',
-      default: 'smooth',
-      label: 'Easing',
-      advanced: true,
-      hint: 'How the speed changes: smooth starts and ends gently.',
-      options: [
-        { value: 'smooth', label: 'Smooth' },
-        { value: 'linear', label: 'Even speed' },
-        { value: 'slow-start', label: 'Slow start' },
-        { value: 'slow-end', label: 'Slow end' },
-      ],
     },
     blendColor: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'New picture tint', advanced: true, hint: '0 = a true rearrangement, the colours stay the first picture\'s. Up to 1 = they also turn into the new picture\'s colours as they arrive.' },
     look: {
@@ -192,6 +215,22 @@ export default defineNode({
     const bg: [number, number, number, number] = [num(bgc[0], 0), num(bgc[1], 0), num(bgc[2], 0), num(bgc[3], 1)];
     const opaque: [number, number, number, number] = [bg[0], bg[1], bg[2], 1];
 
+    const matchOnce = (p.videoMatch ?? 'once') === 'once';
+    const matchFrame = Math.max(0, Math.round(num(p.matchFrame, 0)));
+    /** For a moving input matched once: the cells of one fixed frame, used only to work out the layout (cached, never held as pictures). */
+    const layoutOf = async (which: 'from' | 'into'): Promise<Cells | null> => {
+      if (!matchOnce || !ctx.in[which] || !ctx.inputVaries(which)) return null;
+      const key = `${which}|${layoutKey(ctx.inputSignature(which), matchFrame, grid, opaque)}`;
+      let hit = layoutCells.get(key);
+      if (!hit) {
+        const frame = await ctx.pull(which, { seconds: matchFrame / ctx.time.fps });
+        if (!frame) return null;
+        hit = pictureToCells(ctx.gpu, frame, grid.cols, grid.rows, opaque).then((rgba) => makeCells(rgba, grid));
+        if (layoutCells.size >= MAX_LAYOUTS) layoutCells.delete(layoutCells.keys().next().value as string);
+        layoutCells.set(key, hit);
+      }
+      return hit;
+    };
     const cellsOf = async (which: 'from' | 'into'): Promise<Cells> => {
       const img = ctx.in[which];
       if (!img) return builtinFor(which, grid);
@@ -207,9 +246,12 @@ export default defineNode({
     };
     const from = await cellsOf('from');
     const into = await cellsOf('into');
+    // a moving picture matched once: the layout comes from one fixed frame, the colours from the current frame
+    const fromLayout = (await layoutOf('from')) ?? from;
+    const intoLayout = (await layoutOf('into')) ?? into;
 
     // who goes where: worked out once, in slices while the page is live
-    const solver = solverFor(from, into, grid, p.keepNear);
+    const solver = solverFor(fromLayout, intoLayout, grid, p.keepNear);
     solver.step(ctx.quality === 'final' ? 1e9 : PREVIEW_SLICE_MS);
     let dest: Int32Array;
     let t: number;
@@ -220,7 +262,7 @@ export default defineNode({
       t = playProgress(p.play, p.play === 'slider' ? 0 : ctx.time.phase, p.progress);
       if (path === 'crowd') {
         // the crowd is simulated once, in slices, and cached like the assignment
-        const sim = crowdFor(`${solverKey(from, into, grid, p.keepNear)}|${num(p.pushing, 0.5).toFixed(3)}`, grid, dest, num(p.pushing, 0.5));
+        const sim = crowdFor(`${solverKey(fromLayout, intoLayout, grid, p.keepNear)}|${num(p.pushing, 0.5).toFixed(3)}`, grid, dest, num(p.pushing, 0.5));
         sim.step(ctx.quality === 'final' ? 1e9 : PREVIEW_SLICE_MS);
         if (sim.done) {
           crowd = sim.trajectory;
@@ -246,6 +288,8 @@ export default defineNode({
       stagger: p.stagger,
       staggerBy: p.staggerBy === 'random' ? 'random' : 'distance',
       easing: p.easing,
+      curve: p.curve,
+      bounce: num(p.bounce, 0),
       blend: p.blendColor,
     });
     const image = drawParticles(ctx.gpu, pos, col, { width: W, height: H, unit: ctx.canvas.unit, background: bg, look: p.look === 'squares' ? 'squares' : 'cells', cellW: W / grid.cols, cellH: H / grid.rows });
