@@ -517,7 +517,7 @@ export interface WaterValue {
  * The only non-data part is an optional picture (for Extruded picture shapes): the kernel keeps it alive like a material's pictures.
  * Helpers: lib/sdf-scene.ts.
  */
-export type SdfShapeKind = 'sphere' | 'box' | 'rbox' | 'torus' | 'capsule' | 'cylinder' | 'cone' | 'plane' | 'octa' | 'pyramid' | 'image2d';
+export type SdfShapeKind = 'sphere' | 'box' | 'rbox' | 'torus' | 'capsule' | 'cylinder' | 'cone' | 'plane' | 'octa' | 'pyramid' | 'image2d' | 'cloud';
 export type SdfModKind = 'mirror' | 'repeat' | 'round' | 'shell' | 'twist' | 'bend' | 'displace';
 export type Vec3 = [number, number, number];
 export interface SdfShapeNode {
@@ -534,6 +534,19 @@ export interface SdfShapeNode {
   scale: number;
   /** Straight sRGB 0..1. */
   color: Vec3;
+  /** Only for `cloud`: the baked distance grid (lib/sdf-grid.ts). `size` is then [cell, n, 0]. */
+  grid?: SdfGrid;
+}
+/**
+ * A baked distance field on a cube of `n` x `n` x `n` cells, centred on the shape's own position (the "Blobs from Points" shape, `cloud`).
+ * Cell (x, y, z) is at ((x - (n-1)/2) * cell, ...) in the shape's own frame; `d` = signed distance in scene units (negative inside),
+ * `rgb` = the colour there (3 floats a cell). Both are x-fastest. Pure data: the scene renderer uploads it as one picture of tiles.
+ */
+export interface SdfGrid {
+  n: number;
+  cell: number;
+  d: Float32Array;
+  rgb: Float32Array;
 }
 export interface SdfCombineNode {
   t: 'combine';

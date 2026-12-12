@@ -1,9 +1,11 @@
 /** Runtime converters for the Points ways listed in lib/points-rules.ts, keyed by way id. Used by convert-run.ts. */
 import type { ConvertRunner } from '../conversions';
-import type { AnimalValue, BodyValue, FaceValue, ImageValue, PaletteValue, RegionsValue, MaskValue, ModelValue, NodeGpu, PathValue, PointsValue, TerrainValue } from '../types';
+import type { AnimalValue, BodyValue, FaceValue, ImageValue, PaletteValue, RegionsValue, MaskValue, ModelValue, NodeGpu, PathValue, PointsValue, SdfValue, TerrainValue } from '../types';
 import { pointsOnCpu } from './points-gpu';
 import { heightsFromPoints, pixelsFromPoints, pointsToMask, pointsToPicture, terrainFromHeights, type Canvas, type Pixels } from './points-rebuild';
 import { pointsFromAnimal, pointsFromBody, pointsFromFace, pointsFromPalette, pointsFromRegions, pointsToAnimal, pointsToBody, pointsToFace, pointsToPalette, pointsToRegions } from './points-data';
+import { blobsFromPoints, pointsFromSdf } from './points-shape';
+import { sdfValue } from './sdf-scene';
 import { pointsFromModel, pointsFromPath, pointsFromMask, pointsFromPicture, pointsFromTerrain, pointsToModel, pointsToPath } from './points';
 
 /** Same input value, same result (so the points keep their identity between frames and Draw Points keeps its GPU copy). */
@@ -21,6 +23,10 @@ function cached<I extends object, O>(fn: (v: I, env: Parameters<ConvertRunner>[1
 }
 
 const model = cached((v: ModelValue) => pointsFromModel(v));
+/** A shape field to points on its surface (the To Points node has the settings). */
+const sdfPts = cached((v: SdfValue) => pointsFromSdf(v, { where: 'surface', count: 5000, seed: 1 }));
+/** Points to a blobby shape field (Blobs from Points has the settings). */
+const toBlobs = cached(async (v: PointsValue, env) => blobsFromPoints(await pointsOnCpu(env.gpu as never, v), { size: 1, smoothness: 0.6, detail: 2 })?.value ?? sdfValue(null));
 const path = cached((v: PathValue) => pointsFromPath(v));
 const picture = cached((v: ImageValue, env) => pointsFromPicture(env.gpu, v));
 const terrain = cached((v: TerrainValue, env) => pointsFromTerrain(env.gpu, v));
@@ -72,6 +78,8 @@ export const POINTS_RUNNERS: Record<string, ConvertRunner> = {
   'points-to-animal': (v, env) => toAnimal(v as PointsValue, env),
   'model-to-points': (v, env) => model(v as ModelValue, env),
   'path-to-points': (v, env) => path(v as PathValue, env),
+  'sdf-to-points': (v, env) => sdfPts(v as SdfValue, env),
+  'points-to-sdf': (v, env) => toBlobs(v as PointsValue, env),
   'terrain-to-points': (v, env) => terrain(v as TerrainValue, env),
   'image-to-points': (v, env) => picture(v as ImageValue, env),
   'mask-to-points': (v, env) => maskPoints(v as MaskValue, env),

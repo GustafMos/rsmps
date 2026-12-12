@@ -7,6 +7,7 @@
  * every shape how far the hit point is from it in the shape's own frame, modifiers on the way included, and returns the nearest one.
  */
 import { rotationZYX } from './gen-common';
+import { sampleGrid } from './sdf-grid';
 import { repeatAxes, sdfStepScale } from './sdf-scene';
 import type { ImageValue, SdfModNode, SdfNode, SdfShapeNode, Vec3 } from '../types';
 import { clamp, fract } from './num';
@@ -81,6 +82,8 @@ export function shapeDistance(shape: SdfShapeNode, q: Vec3, picture?: ImageValue
       const sd = [-q[1] - 0.55, 0.8944272 * Math.abs(q[0]) + 0.4472136 * q[1] - 0.2906841, 0.8944272 * Math.abs(q[2]) + 0.4472136 * q[1] - 0.2906841];
       return Math.hypot(Math.max(sd[0], 0), Math.max(sd[1], 0), Math.max(sd[2], 0)) + Math.min(Math.max(sd[0], sd[1], sd[2]), 0);
     }
+    case 'cloud':
+      return shape.grid ? sampleGrid(shape.grid, q) : 1e3;
     case 'image2d': {
       // the picture's own field is not on the CPU: its outline box stands in (good enough to say which shape was touched)
       const long = picture ? Math.max(picture.width, picture.height) : 1;

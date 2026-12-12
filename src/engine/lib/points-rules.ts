@@ -63,7 +63,7 @@ export const POINTS_CONVERSIONS: Conversion[] = [
   {
     from: 'points',
     to: 'model',
-    ways: [{ id: 'points-to-model', chip: 'points → model', describe: 'Points that came from a 3D model rebuild that model with the moved points. Any other points become a small shape each (up to 20,000).', insertNode: 'from-points' }],
+    ways: [{ id: 'points-to-model', chip: 'points → model', describe: 'Points that came from a 3D model rebuild that model with the moved points. Points with faces (from Surface from Points) become that surface. Any other points become a small shape each (up to 20,000).', insertNode: 'from-points' }],
   },
   {
     from: 'points',
@@ -96,9 +96,19 @@ export const POINTS_CONVERSIONS: Conversion[] = [
   },
 
   {
+    from: 'points',
+    to: 'sdf',
+    ways: [{ id: 'points-to-sdf', chip: 'points → blobs', describe: 'Every point becomes a soft ball the size of the point, and the balls melt into one blobby shape (up to 20,000 points; the rest are thinned out).', insertNode: 'blobs-from-points' }],
+  },
+  {
     from: 'regions',
     to: 'points',
     ways: [{ id: 'regions-to-points', chip: 'boxes → points', describe: 'One point at the centre of each box, with its width and height as values (w and h).' }],
+  },
+  {
+    from: 'sdf',
+    to: 'points',
+    ways: [{ id: 'sdf-to-points', chip: 'shape → points', describe: 'About 5,000 points spread evenly over the surface of the shape, standing out from it, in the shape\'s colour.', insertNode: 'to-points' }],
   },
   {
     from: 'terrain',
@@ -122,7 +132,6 @@ export const NO_POINTS_FORM: Record<string, string> = {
   water: 'Water is a set of waves and levels, not separate points.',
   sky: 'The sky is a backdrop, not points.',
   blocks: 'Blocks are a building kit with their own nodes.',
-  sdf: 'A solid shape described by a formula, not a list of spots.',
   track: 'A track follows something through a video, one frame at a time.',
   crowd: 'A crowd is run by its own nodes.',
   letters: 'Letter effects are a recipe (how the letters of a Text move, write on or change colour), not the letters themselves: the wire has no letters or places to turn into points. Use Text, then its picture or outlines, to get points.',

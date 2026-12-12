@@ -50,8 +50,28 @@ export const SD_FUNCS: Record<string, string> = {
   let w = vec2f(sd2(pc) * u.cellW * s.x, abs(q.z) - s.y);
   return min(max(w.x, w.y), 0.0) + length(max(w, vec2f(0.0)));
 }`,
+  // a baked distance grid (Blobs from Points). `s` = (cell size, cells per side, first row of its tiles, slices per row); the grid sits in
+  // the picture `cld` (lib/sdf-grid.ts): slice z at tile (z % cols, z / cols), each tile n x n texels, r = distance, gba = colour
+  cloud: `fn cldAt(ix: i32, iy: i32, iz: i32, s: vec4f) -> vec4f {
+  let n = i32(s.y);
+  let cols = i32(s.w);
+  return textureLoad(cld, vec2i((iz % cols) * n + ix, i32(s.z) + (iz / cols) * n + iy), 0);
+}
+fn cldSample(q: vec3f, s: vec4f) -> vec4f {
+  let n = s.y;
+  let g = q / s.x + vec3f((n - 1.0) * 0.5);
+  let gc = clamp(g, vec3f(0.0), vec3f(n - 1.0));
+  let i0 = vec3i(min(floor(gc), vec3f(n - 2.0)));
+  let f = gc - vec3f(i0);
+  let a = mix(mix(cldAt(i0.x, i0.y, i0.z, s), cldAt(i0.x + 1, i0.y, i0.z, s), f.x), mix(cldAt(i0.x, i0.y + 1, i0.z, s), cldAt(i0.x + 1, i0.y + 1, i0.z, s), f.x), f.y);
+  let b = mix(mix(cldAt(i0.x, i0.y, i0.z + 1, s), cldAt(i0.x + 1, i0.y, i0.z + 1, s), f.x), mix(cldAt(i0.x, i0.y + 1, i0.z + 1, s), cldAt(i0.x + 1, i0.y + 1, i0.z + 1, s), f.x), f.y);
+  let v = mix(a, b, f.z);
+  return vec4f(v.x + length(g - gc) * s.x, v.yzw);
+}
+fn sdCloud(q: vec3f, s: vec4f) -> f32 { return cldSample(q, s).x; }
+fn cldSd(q: vec3f, s: vec4f, tint: vec3f, k: f32) -> Sd { let v = cldSample(q, s); return Sd(v.x * k, v.yzw * tint); }`,
 };
-export const SD_CALL: Record<string, string> = { sphere: 'sdSphere', box: 'sdBoxS', rbox: 'sdRBox', torus: 'sdTorus', capsule: 'sdCapsule', cylinder: 'sdCyl', cone: 'sdConeS', plane: 'sdPlaneS', octa: 'sdOctaS', pyramid: 'sdPyr', image2d: 'sdPic' };
+export const SD_CALL: Record<string, string> = { sphere: 'sdSphere', box: 'sdBoxS', rbox: 'sdRBox', torus: 'sdTorus', capsule: 'sdCapsule', cylinder: 'sdCyl', cone: 'sdConeS', plane: 'sdPlaneS', octa: 'sdOctaS', pyramid: 'sdPyr', image2d: 'sdPic', cloud: 'sdCloud' };
 
 
 /** Bounding radius of a shape of this type about its own position (Infinity: unbounded). */
@@ -74,6 +94,9 @@ export function shapeExtent(type: string, size: readonly number[]): number {
       return Math.hypot(a, b);
     case 'image2d':
       return Math.hypot(1.0 * a * 1.42, b);
+    case 'cloud':
+      // a = cell, b = cells per side: half the diagonal of the cube
+      return 0.8660254 * (b - 1) * a;
     default:
       return Infinity;
   }
@@ -123,4 +146,4 @@ export function preparePicture(gpu: NodeGpu, pic: ImageValue, o: { from: 'alpha'
   return { occ, fld, uniforms: { grid: [grid.gw, grid.gh], cellW: 2 / Math.max(grid.gw, grid.gh), pic: [pic.width / long, pic.height / long] } };
 }
 
-export const SHAPE_KINDS: readonly SdfShapeKind[] = ['sphere', 'box', 'rbox', 'torus', 'capsule', 'cylinder', 'cone', 'plane', 'octa', 'pyramid', 'image2d'];
+export const SHAPE_KINDS: readonly SdfShapeKind[] = ['sphere', 'box', 'rbox', 'torus', 'capsule', 'cylinder', 'cone', 'plane', 'octa', 'pyramid', 'image2d', 'cloud'];

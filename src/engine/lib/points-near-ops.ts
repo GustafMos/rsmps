@@ -369,9 +369,10 @@ export const autoLineRadius = (pv: PointsValue): number => Math.max(1e-4, pointS
 /**
  * A mesh of thin 3-sided bars, one per pair (at most MAX_LINES, thinned evenly). `colors` = the colour of each point (rgba 0..1) or null for
  * `fixed`. Each bar takes its end colours from its two points, so a line fades from one colour to the other.
+ * `radii` (optional) = the radius at each point's end, so a line can taper (Point Trails); `radius` is used where it is missing.
  * Returns the mesh and how many lines it holds.
  */
-export function linesMesh(pv: PointsValue, pairs: Int32Array, radius: number, fixed: [number, number, number, number], useColors: boolean): { mesh: ParsedModel; lines: number } {
+export function linesMesh(pv: PointsValue, pairs: Int32Array, radius: number, fixed: [number, number, number, number], useColors: boolean, radii?: Float32Array): { mesh: ParsedModel; lines: number } {
   let total = pairs.length / 2;
   const stride = total > MAX_LINES ? total / MAX_LINES : 1;
   const lines = Math.min(total, MAX_LINES);
@@ -400,7 +401,8 @@ export function linesMesh(pv: PointsValue, pairs: Int32Array, radius: number, fi
         const th = (s / 3) * Math.PI * 2, cs = Math.cos(th), sn = Math.sin(th);
         const nx = ux * cs + vx * sn, ny = uy * cs + vy * sn, nz = uz * cs + vz * sn;
         const o = base + e * 3 + s;
-        positions[o * 3] = px + nx * radius; positions[o * 3 + 1] = py + ny * radius; positions[o * 3 + 2] = pz + nz * radius;
+        const rr = radii ? radii[pt] : radius;
+        positions[o * 3] = px + nx * rr; positions[o * 3 + 1] = py + ny * rr; positions[o * 3 + 2] = pz + nz * rr;
         normals[o * 3] = nx; normals[o * 3 + 1] = ny; normals[o * 3 + 2] = nz;
         if (useColors && Cd) { for (let c = 0; c < 4; c++) colors[o * 4 + c] = byte(Cd[pt * 4 + c]); } else { for (let c = 0; c < 4; c++) colors[o * 4 + c] = fx[c]; }
       }

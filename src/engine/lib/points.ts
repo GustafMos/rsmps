@@ -312,7 +312,8 @@ export function pointsToModelNote(points: PointsValue, opts: ShapeOptions = {}):
       return { model: { kind: 'model', parts }, note: '' };
     }
   }
-  if (from?.kind === 'terrain' && points.tris && points.tris.length >= 3) return { model: surfaceFromPoints(points), note: '' };
+  // faces without a source (Surface from Points makes them) or a landscape's faces: one surface
+  if ((from?.kind === 'terrain' || !from) && points.tris && points.tris.length >= 3) return { model: surfaceFromPoints(points), note: '' };
   return shapesFromPoints(points, opts);
 }
 
