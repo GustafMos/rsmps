@@ -65,7 +65,7 @@ export function soundToPoints(shape: SoundShape, count: number, size: number, re
     P[k * 3 + 1] = y;
     level[k] = lv;
     band[k] = along;
-    dot[k] = size * 0.03 * (0.5 + 1.5 * lv);
+    dot[k] = size * 0.06 * (0.6 + 1.4 * lv);
     id[k] = k;
   }
   return {

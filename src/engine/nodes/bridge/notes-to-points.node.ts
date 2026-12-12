@@ -31,7 +31,7 @@ export function notesToPoints(minNote: number, maxNote: number, size: number, re
     pitch[k] = note;
     velocity[k] = v;
     held[k] = Math.max(0, read(NAMES_T[k]));
-    dot[k] = size * 0.03 * (0.5 + 1.5 * v);
+    dot[k] = size * 0.06 * (0.6 + 1.4 * v);
   }
   return {
     kind: 'points',
@@ -71,7 +71,7 @@ export default defineNode({
   optionalOutputs: ['image'],
   previewOutput: 'image',
   params: {
-    minNote: { type: 'number', default: 36, min: 0, max: 126, step: 1, integer: true, label: 'Lowest note', hint: 'The note that sits at the left edge.' },
+    minNote: { type: 'number', default: 48, min: 0, max: 126, step: 1, integer: true, label: 'Lowest note', hint: 'The note that sits at the left edge.' },
     maxNote: { type: 'number', default: 84, min: 1, max: 127, step: 1, integer: true, label: 'Highest note', hint: 'The note that sits at the right edge.' },
     size: { type: 'number', default: 2, min: 0.1, max: 20, softMax: 6, step: 0.05, label: 'Size', hint: 'How big the spread is in the scene. 2 is as wide as a picture turned into points.' },
   },
