@@ -5,14 +5,14 @@ import { dbToLin } from '../../audio/dsp';
 
 /** Points of the wave handed from the sound side to the picture side. */
 export const SCOPE_POINTS = 96;
-const RING = 32768; // samples kept (power of two): twice the longest window, so a trigger point can be looked for
-const MASK = RING - 1;
+export const RING = 32768; // samples kept (power of two): twice the longest window, so a trigger point can be looked for
+export const MASK = RING - 1;
 const NAMES = Array.from({ length: SCOPE_POINTS }, (_, i) => `p${i}`);
 const NAMES_L = Array.from({ length: SCOPE_POINTS }, (_, i) => `l${i}`);
 const NAMES_R = Array.from({ length: SCOPE_POINTS }, (_, i) => `r${i}`);
 /** Pitch bars: how many, and the sound-side settings of the small FFT behind them. */
 export const SPECTRUM_BARS = 48;
-const FFT_N = 2048;
+export const FFT_N = 2048;
 const FFT_LOG = 11;
 const SPEC_RATE = 30; // updates per second
 const NAMES_S = Array.from({ length: SPECTRUM_BARS }, (_, i) => `s${i}`);
@@ -127,20 +127,7 @@ export default defineNode({
   },
   audio: defineAudio({
     create: (ctx) => {
-      const hann = new Float32Array(FFT_N);
-      for (let i = 0; i < FFT_N; i++) hann[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / FFT_N);
-      const rev = new Uint16Array(FFT_N);
-      for (let i = 0; i < FFT_N; i++) {
-        let r = 0;
-        for (let b = 0; b < FFT_LOG; b++) if (i & (1 << b)) r |= 1 << (FFT_LOG - 1 - b);
-        rev[i] = r;
-      }
-      const cos = new Float32Array(FFT_N / 2);
-      const sin = new Float32Array(FFT_N / 2);
-      for (let i = 0; i < FFT_N / 2; i++) {
-        cos[i] = Math.cos((2 * Math.PI * i) / FFT_N);
-        sin[i] = -Math.sin((2 * Math.PI * i) / FFT_N);
-      }
+      const { hann, rev, cos, sin } = makeFftTables();
       // band edges in bins: log-spaced from 40 Hz up to 16 kHz (or just under the top of what the sound card can carry)
       const fmin = 40;
       const fmax = Math.min(16000, ctx.sampleRate * 0.45);
@@ -636,7 +623,26 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   return vec4f(min(rgb, vec3f(a)), a);
 }`;
 
-interface SpecState {
+/** The Hann window, bit-reversal and twiddle tables of the 2048-point FFT (shared with Sound to Points). */
+export function makeFftTables(): { hann: Float32Array; rev: Uint16Array; cos: Float32Array; sin: Float32Array } {
+  const hann = new Float32Array(FFT_N);
+  for (let i = 0; i < FFT_N; i++) hann[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / FFT_N);
+  const rev = new Uint16Array(FFT_N);
+  for (let i = 0; i < FFT_N; i++) {
+    let r = 0;
+    for (let b = 0; b < FFT_LOG; b++) if (i & (1 << b)) r |= 1 << (FFT_LOG - 1 - b);
+    rev[i] = r;
+  }
+  const cos = new Float32Array(FFT_N / 2);
+  const sin = new Float32Array(FFT_N / 2);
+  for (let i = 0; i < FFT_N / 2; i++) {
+    cos[i] = Math.cos((2 * Math.PI * i) / FFT_N);
+    sin[i] = -Math.sin((2 * Math.PI * i) / FFT_N);
+  }
+  return { hann, rev, cos, sin };
+}
+
+export interface SpecState {
   n: number;
   ring: Float32Array;
   hann: Float32Array;
@@ -655,7 +661,35 @@ interface SpecState {
  * A radix-2 FFT with a Hann window. A bar rises quickly and falls slowly, so bars do not flicker.
  */
 function spectrum(st: SpecState): void {
-  const { re, im, rev, cos, sin, hann, mag, edges, smooth } = st;
+  fftMagnitudes(st);
+  const { mag, edges, smooth } = st;
+  for (let k = 0; k < SPECTRUM_BARS; k++) {
+    const level = bandLevel(mag, edges[k], edges[k + 1]);
+    const s = smooth[k];
+    smooth[k] = level > s ? s + (level - s) * 0.7 : Math.max(level, s * 0.9);
+  }
+}
+
+/** The loudness (0..1, 66 dB range) of the bins between `lo` and `hi` (in bins, fractions allowed): the strongest bin, or an interpolation when narrower than one bin. */
+export function bandLevel(mag: Float32Array, lo: number, hi: number): number {
+  let amp = 0;
+  const b0 = Math.ceil(lo);
+  const b1 = Math.min(FFT_N / 2, Math.floor(hi));
+  if (b1 >= b0) {
+    for (let b = b0; b <= b1; b++) if (mag[b] > amp) amp = mag[b];
+  } else {
+    // narrower than one bin (the lowest bands): read between the two bins around its middle
+    const c = (lo + hi) * 0.5;
+    const b = Math.min(FFT_N / 2 - 1, Math.floor(c));
+    amp = mag[b] + (mag[b + 1] - mag[b]) * (c - b);
+  }
+  const level = (20 * Math.log10(Math.max(amp, 1e-6)) + 66) / 66;
+  return level < 0 ? 0 : level > 1 ? 1 : level;
+}
+
+/** The Hann-windowed FFT of the last 2048 samples of `st.ring` (ending at `st.n`), as bin magnitudes into `st.mag` (a sine of height A gives A). */
+export function fftMagnitudes(st: SpecState): void {
+  const { re, im, rev, cos, sin, hann, mag } = st;
   const from = st.n - FFT_N;
   for (let i = 0; i < FFT_N; i++) {
     const j = from + i;
@@ -682,23 +716,4 @@ function spectrum(st: SpecState): void {
   }
   const norm = 4 / FFT_N; // a sine of height A peaks at A * N / 4 with a Hann window
   for (let b = 0; b <= FFT_N / 2; b++) mag[b] = Math.sqrt(re[b] * re[b] + im[b] * im[b]) * norm;
-  for (let k = 0; k < SPECTRUM_BARS; k++) {
-    const lo = edges[k];
-    const hi = edges[k + 1];
-    let amp = 0;
-    const b0 = Math.ceil(lo);
-    const b1 = Math.min(FFT_N / 2, Math.floor(hi));
-    if (b1 >= b0) {
-      for (let b = b0; b <= b1; b++) if (mag[b] > amp) amp = mag[b];
-    } else {
-      // narrower than one bin (the lowest bands): read between the two bins around its middle
-      const c = (lo + hi) * 0.5;
-      const b = Math.min(FFT_N / 2 - 1, Math.floor(c));
-      amp = mag[b] + (mag[b + 1] - mag[b]) * (c - b);
-    }
-    const level = (20 * Math.log10(Math.max(amp, 1e-6)) + 66) / 66;
-    const v = level < 0 ? 0 : level > 1 ? 1 : level;
-    const s = smooth[k];
-    smooth[k] = v > s ? s + (v - s) * 0.7 : Math.max(v, s * 0.9);
-  }
 }
