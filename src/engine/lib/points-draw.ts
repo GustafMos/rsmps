@@ -131,7 +131,7 @@ const CARD_VIEW = { center: [0, 0, 0] as [number, number, number], distance: 6.3
 export function fixedPointsCamera(points: PointsValue, width: number, height: number): CameraValue {
   const base = { kind: 'camera' as const, roll: 0, shift: [0, 0] as [number, number], fov: 35, orthoSize: 2 };
   const from = points.from;
-  if (from && from.kind === 'picture' && from.width > 0 && from.height > 0) {
+  if (from && (from.kind === 'picture' || from.kind === 'mask') && from.width > 0 && from.height > 0) {
     const unit = PICTURE_WIDTH / from.width;
     const pad = Math.max(0, from.step) * unit;
     const w = PICTURE_WIDTH + pad;
@@ -144,7 +144,7 @@ export function fixedPointsCamera(points: PointsValue, width: number, height: nu
 }
 
 /** The picture of points whose positions are fixed by their source (a picture) can be framed without looking at them. */
-const framedBySource = (v: PointsValue): boolean => !!v.from && v.from.kind === 'picture';
+const framedBySource = (v: PointsValue): boolean => !!v.from && (v.from.kind === 'picture' || v.from.kind === 'mask');
 
 const SHADER = /* wgsl */ `
 struct U { c: array<vec4f, 7> }

@@ -63,6 +63,8 @@ export const CONVERSIONS: Conversion[] = [
 export interface ConvertEnv {
   gpu: Gpu;
   key: string;
+  /** The picture size the wire's receiver works at (points → picture draws at this size). */
+  canvas?: { width: number; height: number; unit: number };
 }
 /** Turns one value into another for one way id. Lives in convert-run.ts (or lib/points-convert.ts for points ways). */
 export type ConvertRunner = (value: unknown, env: ConvertEnv) => unknown | Promise<unknown>;

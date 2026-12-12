@@ -793,6 +793,7 @@ export class PlayerImpl implements Player {
         proxy: 1,
         canvas: spec.canvas,
         quality: 'final',
+        asPicture: true,
       });
       const v = res.value;
       if (!isTextured(v)) return null;
@@ -1644,6 +1645,7 @@ export class PlayerImpl implements Player {
         proxy: job.proxy,
         canvas: job.frameSpec.canvas,
         quality: job.final ? 'final' : 'preview',
+        asPicture: true,
       });
     } catch (err) {
       if (err instanceof DeviceReplacedError) {
@@ -2024,6 +2026,7 @@ export class PlayerImpl implements Player {
         proxy,
         canvas: spec.canvas,
         quality: 'preview',
+        asPicture: true,
       });
       if (stale()) return;
       if (res.provisional?.size) return; // a simulation still catching up: not this frame yet, nothing is stored; the next round goes on

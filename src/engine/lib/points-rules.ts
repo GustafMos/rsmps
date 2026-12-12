@@ -6,9 +6,29 @@ import type { Conversion } from '../conversions';
 
 export const POINTS_CONVERSIONS: Conversion[] = [
   {
+    from: 'animal',
+    to: 'points',
+    ways: [{ id: 'animal-to-points', chip: 'animal → points', describe: "One point for each of the animal's 17 body spots, where it is in the picture. Move the points and the pose moves." }],
+  },
+  {
+    from: 'body',
+    to: 'points',
+    ways: [{ id: 'body-to-points', chip: 'body → points', describe: 'One point for each joint of each person, in 3D (metres, centred on the hips). Move the points and the joints move.' }],
+  },
+  {
+    from: 'face',
+    to: 'points',
+    ways: [{ id: 'face-to-points', chip: 'face → points', describe: 'One point for each of the 478 spots on the face, where it is in the picture. Expressions and head turn stay with the points.' }],
+  },
+  {
     from: 'image',
     to: 'points',
     ways: [{ id: 'image-to-points', chip: 'picture → points', describe: 'One point for every few pixels of the picture, standing upright with the picture\'s colours. Clear pixels make no point.', insertNode: 'to-points' }],
+  },
+  {
+    from: 'mask',
+    to: 'points',
+    ways: [{ id: 'mask-to-points', chip: 'mask → points', describe: 'One point for every few pixels of the mask, standing upright, grey by how strong the mask is. Black pixels make no point.', insertNode: 'to-points' }],
   },
   {
     from: 'model',
@@ -16,9 +36,29 @@ export const POINTS_CONVERSIONS: Conversion[] = [
     ways: [{ id: 'model-to-points', chip: 'model → points', describe: 'Every corner of the 3D model becomes a point with its colour and direction. The points remember the faces, so they turn back into the same model.', insertNode: 'to-points' }],
   },
   {
+    from: 'palette',
+    to: 'points',
+    ways: [{ id: 'palette-to-points', chip: 'colours → points', describe: 'One point for each colour, in a row from left to right, painted in that colour.' }],
+  },
+  {
     from: 'path',
     to: 'points',
     ways: [{ id: 'path-to-points', chip: 'path → points', describe: 'Every sample along the path becomes a point, in order.', insertNode: 'to-points' }],
+  },
+  {
+    from: 'points',
+    to: 'image',
+    ways: [{ id: 'points-to-picture', chip: 'points → picture', describe: 'Points that came from a picture rebuild that picture, each point painting its own spot (so moved points move their colour). Any other points are drawn as round dots seen from the front.', insertNode: 'draw-points' }],
+  },
+  {
+    from: 'points',
+    to: 'mask',
+    ways: [{ id: 'points-to-mask', chip: 'points → mask', describe: 'Points that came from a mask rebuild that mask with the moved points. Any other points are drawn as dots, and how bright they are becomes the mask.' }],
+  },
+  {
+    from: 'points',
+    to: 'terrain',
+    ways: [{ id: 'points-to-landscape', chip: 'points → landscape', describe: 'Points that came from a landscape rebuild it with their moved heights. Any other points are dropped onto a grid (the highest point in each spot wins) and the gaps are filled smoothly.' }],
   },
   {
     from: 'points',
@@ -29,6 +69,36 @@ export const POINTS_CONVERSIONS: Conversion[] = [
     from: 'points',
     to: 'path',
     ways: [{ id: 'points-to-path', chip: 'join in order', describe: 'Joins the points in order into one path, from the first point to the last.', insertNode: 'from-points' }],
+  },  {
+    from: 'points',
+    to: 'animal',
+    ways: [{ id: 'points-to-animal', chip: 'points → animal', describe: 'Points that came from an animal pose give it back with the moved spots. Any other points: every 17 points in order make one animal.' }],
+  },
+  {
+    from: 'points',
+    to: 'body',
+    ways: [{ id: 'points-to-body', chip: 'points → body', describe: 'Points that came from a body pose give it back with the moved joints. Any other points: every 33 points in order make one person.' }],
+  },
+  {
+    from: 'points',
+    to: 'face',
+    ways: [{ id: 'points-to-face', chip: 'points → face', describe: 'Points that came from a face give it back with the moved spots. Any other points: every 478 points in order make one face.' }],
+  },
+  {
+    from: 'points',
+    to: 'palette',
+    ways: [{ id: 'points-to-palette', chip: 'points → colours', describe: 'The colour of each point, in point order (up to 256, spread evenly). Points that came from a colour list give it back exactly.' }],
+  },
+  {
+    from: 'points',
+    to: 'regions',
+    ways: [{ id: 'points-to-regions', chip: 'points → boxes', describe: 'Points that came from boxes give them back, moved and resized by their w and h values. Any other points become a small box each.' }],
+  },
+
+  {
+    from: 'regions',
+    to: 'points',
+    ways: [{ id: 'regions-to-points', chip: 'boxes → points', describe: 'One point at the centre of each box, with its width and height as values (w and h).' }],
   },
   {
     from: 'terrain',
@@ -36,3 +106,34 @@ export const POINTS_CONVERSIONS: Conversion[] = [
     ways: [{ id: 'terrain-to-points', chip: 'landscape → points', describe: 'A grid of points over the land (up to 200 by 200), with the faces between them kept.', insertNode: 'to-points' }],
   },
 ];
+
+/**
+ * Wire kinds that have NO points form, each with the reason in plain words. The coverage test (points-rules.test.ts) lists every wire kind
+ * and fails unless it has a points rule (one way or both) or is named here or in POINTS_FORM_PENDING, so a new wire kind cannot be added
+ * without someone deciding what it means as points.
+ */
+export const NO_POINTS_FORM: Record<string, string> = {
+  number: 'A single number is one value, not a list of spots.',
+  color: 'A single colour is one value, not a list of spots.',
+  vector: 'A single position or direction is one value, not a list of spots.',
+  motion: 'Motion is a push over time (a wind, a spin), not spots in space.',
+  camera: 'A camera is a point of view, not something that has points.',
+  material: 'A material is a look (shiny, rough), not a shape.',
+  water: 'Water is a set of waves and levels, not separate points.',
+  sky: 'The sky is a backdrop, not points.',
+  blocks: 'Blocks are a building kit with their own nodes.',
+  sdf: 'A solid shape described by a formula, not a list of spots.',
+  track: 'A track follows something through a video, one frame at a time.',
+  crowd: 'A crowd is run by its own nodes.',
+  letters: 'Letter effects are a recipe (how the letters of a Text move, write on or change colour), not the letters themselves: the wire has no letters or places to turn into points. Use Text, then its picture or outlines, to get points.',
+  ragdoll: 'A ragdoll is a jointed body run by the Physics nodes.',
+};
+
+/**
+ * Wire kinds another change is adding a points form for in parallel. REMOVE each entry here when its rule lands in POINTS_CONVERSIONS
+ * (the coverage test fails on an entry that already has a rule, so none is forgotten).
+ */
+export const POINTS_FORM_PENDING: Record<string, string> = {
+  audio: 'Sound is a live stream inside the sound engine (the wire carries a handle, not the wave), so a wire converter cannot read it as numbers. Needs a sound-to-numbers bridge first (render the sound for the frame on the sound side), like Outlines to Sound in the other direction.',
+  midi: 'Notes are a live stream inside the sound engine (the wire carries a handle, not a list of notes), so a wire converter cannot read them. Needs a way to collect the notes of a stretch of time as a list first.',
+};
