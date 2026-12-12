@@ -721,7 +721,7 @@ function ParamControl({ node, def, keyName, p, isWired, via, wiredFrom, pinned, 
         control = <ColorField large value={value as [number, number, number, number]} onChange={set} />;
         break;
       case 'string':
-        control = p.kind === 'font' ? <FontField large value={String(value ?? '')} onChange={set} /> : p.kind === 'code' ? <CodeEditor value={String(value ?? '')} onChange={set} examples={p.examples} help={p.hint} defaultValue={p.default} /> : <TextField large multiline={p.multiline} value={String(value ?? '')} onChange={set} />;
+        control = p.kind === 'font' ? <FontField large value={String(value ?? '')} onChange={set} /> : p.kind === 'code' ? <CodeEditor value={String(value ?? '')} onChange={set} examples={p.examples} help={p.hint} defaultValue={p.default} problem={p.problem} /> : <TextField large multiline={p.multiline} value={String(value ?? '')} onChange={set} />;
         break;
       case 'vec2':
         control = p.range ? <RangeField nodeId={node.id} keyName={keyName} value={value as [number, number]} defaultValue={p.default} /> : <Vec2Field large value={value as [number, number]} min={p.min} max={p.max} step={p.step} unit={p.unit} defaultValue={p.default} onChange={set} />;

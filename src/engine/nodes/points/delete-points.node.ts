@@ -8,13 +8,13 @@ export default defineNode({
   id: 'delete-points',
   title: 'Delete by Rule',
   category: 'points',
-  description: 'Removes points by a rule: a random share, above or below a height, outside a box or sphere, or by a value of your own.',
+  description: 'Removes points by a rule: a random share, above or below a height, outside a box or sphere, by a value of your own, or the ones picked with Select Points.',
   keywords: ['delete', 'remove', 'cull', 'thin', 'cut', 'filter', 'points', 'random', 'height', 'box', 'sphere', 'value'],
   guide: {
     does: 'Throws away the points that match a rule and keeps the rest, with all their colors and values.',
     steps: [
       'Wire any points (or a 3D model, path or terrain) into Points.',
-      'Pick a rule under Delete.',
+      'Pick a rule under Delete. Selected points removes the points you picked with Select Points.',
       'Set the number the rule asks for (a share, a height, a size).',
       'On a surface, triangles that lose a point are removed too.',
     ],
@@ -34,6 +34,7 @@ export default defineNode({
         { value: 'outside-sphere', label: 'Outside a sphere' },
         { value: 'value-below', label: 'Value below a number' },
         { value: 'value-above', label: 'Value above a number' },
+        { value: 'selected', label: 'Selected points' },
       ],
       label: 'Delete',
     },
@@ -45,6 +46,7 @@ export default defineNode({
     boxZ: { type: 'number', default: 1, min: 0, max: 1000, softMax: 10, step: 0.05, label: 'Half depth Z', visibleIf: (p) => p.rule === 'outside-box' },
     radius: { type: 'number', default: 1, min: 0, max: 1000, softMax: 10, step: 0.05, label: 'Radius', visibleIf: (p) => p.rule === 'outside-sphere' },
     attr: { type: 'string', default: 'size', label: 'Value name', hint: 'The name of a value the points carry, for example size or one made with Set Value.', visibleIf: (p) => p.rule === 'value-below' || p.rule === 'value-above' },
+    selectName: { type: 'string', default: 'selected', label: 'Selection name', advanced: true, hint: 'Which pick to delete, when you made more than one with Select Points. Normally leave it as it is.', visibleIf: (p) => p.rule === 'selected' },
     value: { type: 'number', default: 0.1, min: -1000, max: 1000, softMax: 1, step: 0.01, label: 'Number', visibleIf: (p) => p.rule === 'value-below' || p.rule === 'value-above' },
   },
   summary: (p, wired) => {
@@ -55,6 +57,7 @@ export default defineNode({
       case 'above': return `Deletes points above ${p.height}`;
       case 'outside-box': return 'Deletes points outside the box';
       case 'outside-sphere': return `Deletes points outside radius ${p.radius}`;
+      case 'selected': return 'Deletes the points picked with Select Points (wire Select Points in first)';
       case 'value-below': return `Deletes "${p.attr}" below ${p.value}`;
       default: return `Deletes "${p.attr}" above ${p.value}`;
     }
@@ -64,7 +67,7 @@ export default defineNode({
     if (!raw) return {};
     const pv = await pointsOnCpu(ctx.gpu, raw);
     const p = ctx.params;
-    const keep = deleteMask(pv, { rule: p.rule as DeleteRule, fraction: p.fraction, seed: p.seed, height: p.height, box: [p.boxX, p.boxY, p.boxZ], radius: p.radius, attr: p.attr.trim(), value: p.value });
+    const keep = deleteMask(pv, { rule: p.rule as DeleteRule, fraction: p.fraction, seed: p.seed, height: p.height, box: [p.boxX, p.boxY, p.boxZ], radius: p.radius, attr: p.attr.trim(), value: p.value, selection: p.selectName.trim() || 'selected' });
     return { points: keepPoints(pv, keep) };
   },
 });
