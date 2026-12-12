@@ -15,8 +15,9 @@
  *  - inexact: twist, bend, displace (the true distance is shorter than the value: steps are scaled by 0.6 / 0.6 / 0.7)
  */
 import { rotationZYX } from './gen-common';
+import { gridLayout } from './sdf-grid';
 import { shapeExtent } from './sdf-prims';
-import type { ImageValue, SdfCombineNode, SdfModKind, SdfModNode, SdfMoveNode, SdfNode, SdfShapeKind, SdfShapeNode, SdfValue, Vec3 } from '../types';
+import type { ImageValue, SdfCombineNode, SdfGrid, SdfModKind, SdfModNode, SdfMoveNode, SdfNode, SdfShapeKind, SdfShapeNode, SdfValue, Vec3 } from '../types';
 
 /** More shapes than this in one scene is refused with a plain error (the shader grows with every shape). */
 export const SDF_MAX_SHAPES = 96;
@@ -41,7 +42,7 @@ export const MOD_NUMBERS: Record<SdfModKind, string> = {
 export const sdfValue = (root: SdfNode | null, picture?: ImageValue | null): SdfValue => (picture ? { kind: 'sdf', root, picture } : { kind: 'sdf', root });
 
 export function sdfShape(id: string, shape: SdfShapeKind, o: Partial<Omit<SdfShapeNode, 't' | 'id' | 'shape'>> = {}): SdfShapeNode {
-  return { t: 'shape', id, shape, pos: o.pos ?? [0, 0, 0], rot: o.rot ?? [0, 0, 0], size: o.size ?? [0.5, 0.5, 0.5], scale: o.scale ?? 1, color: o.color ?? [0.8, 0.8, 0.8] };
+  return { t: 'shape', id, shape, pos: o.pos ?? [0, 0, 0], rot: o.rot ?? [0, 0, 0], size: o.size ?? [0.5, 0.5, 0.5], scale: o.scale ?? 1, color: o.color ?? [0.8, 0.8, 0.8], ...(o.grid ? { grid: o.grid } : {}) };
 }
 
 export const sdfCombine = (id: string, op: SdfCombineNode['op'], children: SdfNode[], smooth = 0): SdfCombineNode => ({ t: 'combine', id, op, smooth, children });
@@ -110,6 +111,15 @@ export function sdfPathTo(root: SdfNode | null, id: string): string[] {
     if (sub.length) return [root.id, ...sub];
   }
   return [];
+}
+
+/** The baked grids of the tree's `cloud` shapes in pre-order (the order `packSdf` numbers their rows in). */
+export function sdfGrids(root: SdfNode | null): SdfGrid[] {
+  const out: SdfGrid[] = [];
+  sdfWalk(root, (n) => {
+    if (n.t === 'shape' && n.shape === 'cloud' && n.grid) out.push(n.grid);
+  });
+  return out;
 }
 
 export const sdfUsesPicture = (root: SdfNode | null): boolean => {
@@ -211,12 +221,18 @@ export function packSdf(root: SdfNode | null): Float32Array {
     out[o++] = c;
     out[o++] = d;
   };
+  // blob grids stack in one picture: each shape's size slot says where its tiles start (row) and how many slices a row holds
+  let gridRow = 0;
   sdfWalk(root, (n) => {
     switch (n.t) {
       case 'shape': {
         const [t0, t1, t2] = rowsOf(rotationZYX(n.rot[0], n.rot[1], n.rot[2]));
         put(n.pos[0], n.pos[1], n.pos[2], Math.max(1e-4, n.scale));
-        put(n.size[0], n.size[1], n.size[2], 0);
+        if (n.shape === 'cloud' && n.grid) {
+          const lay = gridLayout(n.grid.n);
+          put(n.grid.cell, n.grid.n, gridRow, lay.cols);
+          gridRow += lay.height;
+        } else put(n.size[0], n.size[1], n.size[2], 0);
         put(n.color[0], n.color[1], n.color[2], 0);
         put(t0[0], t0[1], t0[2], 0);
         put(t1[0], t1[1], t1[2], 0);
@@ -345,6 +361,8 @@ export function sdfStepScale(root: SdfNode | null): number {
       else if (n.mod === 'repeat') s = Math.min(s, 0.85);
     }
     if (n.t === 'shape' && n.shape === 'image2d') s = Math.min(s, 0.9);
+    // a baked field is only as exact as its cells
+    if (n.t === 'shape' && n.shape === 'cloud') s = Math.min(s, 0.75);
   });
   return s;
 }

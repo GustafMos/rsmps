@@ -13,7 +13,8 @@ import { spunRotation } from './gen-common';
 import { materialKey, materialShadowFactor, materialTextures, materialUniforms } from './gen-material';
 import { SDF2D_WGSL } from './gen-sdf2d';
 import { materialShadeWgsl, preparePicture, SD_CALL, SD_FUNCS, SD_OPS_WGSL, TO_LOCAL_WGSL } from './sdf-prims';
-import { checkSdfSize, packSdf, repeatAxes, sdfBounds, sdfMove, sdfStepScale, sdfStructure, sdfUsesPicture, slotsOf } from './sdf-scene';
+import { packGrids } from './sdf-grid';
+import { checkSdfSize, packSdf, sdfGrids, repeatAxes, sdfBounds, sdfMove, sdfStepScale, sdfStructure, sdfUsesPicture, slotsOf } from './sdf-scene';
 import type { CameraValue, ImageValue, MaterialValue, NodeGpu, SdfNode, SdfValue, UniformValue } from '../types';
 
 const AXIS = ['x', 'y', 'z'] as const;
@@ -48,7 +49,8 @@ export function sdfSceneFn(root: SdfNode | null): string {
     switch (node.t) {
       case 'shape': {
         lines.push(`let l${id} = vec3f(dot(${q(3)}.xyz, ${P} - ${q(0)}.xyz), dot(${q(4)}.xyz, ${P} - ${q(0)}.xyz), dot(${q(5)}.xyz, ${P} - ${q(0)}.xyz)) / ${q(0)}.w;`);
-        lines.push(`let r${id} = Sd(${SD_CALL[node.shape]}(l${id}, ${q(1)}) * ${q(0)}.w, ${q(2)}.xyz);`);
+        if (node.shape === 'cloud') lines.push(`let r${id} = cldSd(l${id}, ${q(1)}, ${q(2)}.xyz, ${q(0)}.w);`);
+        else lines.push(`let r${id} = Sd(${SD_CALL[node.shape]}(l${id}, ${q(1)}) * ${q(0)}.w, ${q(2)}.xyz);`);
         return `r${id}`;
       }
       case 'combine': {
@@ -252,11 +254,13 @@ export function renderSdf(gpu: NodeGpu, r: SdfRenderInput): { image: ImageValue;
   if (mat) Object.assign(uniforms, materialUniforms(mat));
   // a picture shape without a picture would read an unbound field: such shapes are dropped by SDF Shape, so this holds
   const wgsl = sdfShader(root, { material: mat, shadows: p.shadows, infinite, ground: groundOn(p) });
+  const grids = sdfGrids(root);
+  const cld = grids.length ? ((pk) => gpu.dataTexture(pk.data, pk.width, pk.height))(packGrids(grids)) : null;
   const out = run3d(gpu, {
     label: `sdf-scene${groundOn(p) ? ' ground' : ''} ${sdfStructure(root)} ${materialKey(mat)}`.slice(0, 200),
     wgsl,
     uniforms,
-    textures: { fld, ...(mat ? materialTextures(mat) : {}) },
+    textures: { fld, cld, ...(mat ? materialTextures(mat) : {}) },
     size,
     quality: p.quality,
     wantDepth: r.wantDepth,

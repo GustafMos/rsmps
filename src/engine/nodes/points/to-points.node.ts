@@ -2,6 +2,7 @@ import { defineNode } from '../../define';
 import { drawPoints } from '../../lib/points-draw';
 import { fillModelWithPoints } from '../../lib/points-fill';
 import { brightPointsFromPicture } from '../../lib/points-bright';
+import { MAX_SHAPE_POINTS, pointsFromSdf } from '../../lib/points-shape';
 import { pictureStep, pointsFromModel, pointsFromPath, pointsFromPicture, pointsFromTerrain, scatterOnModel, sphereOfPoints } from '../../lib/points';
 import type { PointsValue } from '../../types';
 
@@ -27,13 +28,13 @@ export default defineNode({
   id: 'to-points',
   title: 'To Points',
   category: 'points',
-  description: 'Turns a 3D model, a path, a landscape or a picture into points: a cloud of dots that each carry a colour, a direction and a size. Wire the points into Draw Points to see them, or into the Points nodes to move, colour and delete them. With nothing wired it makes a ball of points to play with.',
+  description: 'Turns a 3D model, a solid shape, a path, a landscape or a picture into points: a cloud of dots that each carry a colour, a direction and a size. Wire the points into Draw Points to see them, or into the Points nodes to move, colour and delete them. With nothing wired it makes a ball of points to play with.',
   keywords: ['points', 'particles', 'dots', 'cloud', 'vertices', 'scatter', 'convert', 'point cloud', 'pixels to points', 'model to points'],
   guide: {
-    does: 'Makes points from something you already have: a 3D model, a path, a landscape or a picture.',
+    does: 'Makes points from something you already have: a 3D model, a solid shape, a path, a landscape or a picture.',
     steps: [
-      'Pick what to make points from (a picture, a 3D model, a path or a landscape) and wire it into the socket that appears. With nothing wired you get a ball of points.',
-      'For a 3D Model pick Where: spread over its surface, at its corners, or Fill the inside (then say how many points). Fill the inside needs a closed model and makes the points a simulation of sand, snow or water starts from.',
+      'Pick what to make points from (a picture, a 3D model, a solid shape, a path or a landscape) and wire it into the socket that appears. With nothing wired you get a ball of points.',
+      'For a 3D Model or a solid shape pick Where: on its skin, or Fill the inside (then say how many points). A model can also give a point at every corner. Filling a model needs it closed, and makes the points a simulation of sand, snow or water starts from.',
       'For a Picture, Pixel spacing sets how many points you get: a bigger number means fewer, bigger points. 0 keeps it light by itself. Where on picture can limit them to the edges of its shape, or only the edges that face up.',
       'Wire the Points output into Draw Points to see the dots, or into From Points to turn them back into a model or a path.',
     ],
@@ -41,6 +42,7 @@ export default defineNode({
   },
   inputs: {
     model: { type: 'model', label: '3D Model', visibleIf: (p) => p.from === 'model' },
+    shape: { type: 'sdf', label: 'Shape', visibleIf: (p) => p.from === 'shape' },
     path: { type: 'path', label: 'Path', visibleIf: (p) => p.from === 'path' },
     terrain: { type: 'terrain', label: 'Landscape', visibleIf: (p) => p.from === 'terrain' },
     picture: { type: 'image', label: 'Picture', visibleIf: (p) => p.from === 'picture' },
@@ -58,6 +60,7 @@ export default defineNode({
       options: [
         { value: 'picture', label: 'A picture' },
         { value: 'model', label: 'A 3D model' },
+        { value: 'shape', label: 'A solid shape' },
         { value: 'path', label: 'A path' },
         { value: 'terrain', label: 'A landscape' },
       ],
@@ -74,8 +77,19 @@ export default defineNode({
       ],
       visibleIf: (p) => p.from === 'model',
     },
-    count: { type: 'number', default: 5000, min: 1, max: 1_000_000, softMax: 100_000, step: 1, integer: true, scrubSpan: 20_000, label: 'How many points', hint: 'Used when the points are spread over a surface or fill the inside. More points look finer but take longer.', visibleIf: (p) => p.from === 'model' && p.where !== 'corners' },
-    seed: { type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', advanced: true, hint: 'A different seed spreads the points differently.', visibleIf: (p) => p.from === 'model' && p.where !== 'corners' },
+    shapeWhere: {
+      type: 'enum',
+      default: 'surface',
+      label: 'Where on shape',
+      hint: 'For a solid shape: points spread evenly over its skin, or points filling the whole inside like a solid block.',
+      options: [
+        { value: 'surface', label: 'On the skin' },
+        { value: 'inside', label: 'Fill the inside' },
+      ],
+      visibleIf: (p) => p.from === 'shape',
+    },
+    count: { type: 'number', default: 5000, min: 1, max: 1_000_000, softMax: 100_000, step: 1, integer: true, scrubSpan: 20_000, label: 'How many points', hint: 'Used when the points are spread over a surface or fill the inside. More points look finer but take longer.', visibleIf: (p) => (p.from === 'model' && p.where !== 'corners') || p.from === 'shape' },
+    seed: { type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', advanced: true, hint: 'A different seed spreads the points differently.', visibleIf: (p) => (p.from === 'model' && p.where !== 'corners') || p.from === 'shape' },
     places: {
       type: 'enum',
       default: 'all',
@@ -95,6 +109,8 @@ export default defineNode({
   summary: (p, wired) => {
     if (wired?.has('model') && p.where === 'inside') return `${Number(p.count).toLocaleString('en-US')} points filling the inside of the model`;
     if (wired?.has('model')) return p.where === 'surface' ? `${Number(p.count).toLocaleString('en-US')} points spread over the model` : 'a point at every corner of the model';
+    if (wired?.has('shape')) return p.shapeWhere === 'inside' ? `${Number(p.count).toLocaleString('en-US')} points filling the inside of the shape` : `${Number(p.count).toLocaleString('en-US')} points on the skin of the shape`;
+    if (p.from === 'shape') return 'wire a solid shape in (SDF Shape) to get points on it';
     if (wired?.has('path')) return 'a point for every step along the path';
     if (wired?.has('terrain')) return `a grid of points over the landscape (${p.landDetail} x ${p.landDetail})`;
     if (wired?.has('picture') && p.places === 'edges') return 'points along the edge of the picture\'s shape';
@@ -109,6 +125,10 @@ export default defineNode({
     if (ctx.in.model) {
       const m = ctx.in.model;
       points = p.where === 'inside' ? memo(m, `f${p.count}/${p.seed}`, () => fillModelWithPoints(m, p.count, p.seed)) : p.where === 'surface' ? memo(m, `s${p.count}/${p.seed}`, () => scatterOnModel(m, p.count, p.seed)) : memo(m, 'c', () => pointsFromModel(m));
+    } else if (ctx.in.shape) {
+      const v = ctx.in.shape;
+      const n = Math.min(MAX_SHAPE_POINTS, p.count);
+      points = memo(v, `h${p.shapeWhere}/${n}/${p.seed}`, () => pointsFromSdf(v, { where: p.shapeWhere === 'inside' ? 'inside' : 'surface', count: n, seed: p.seed }));
     } else if (ctx.in.path) {
       const v = ctx.in.path;
       points = memo(v, 'p', () => pointsFromPath(v));
