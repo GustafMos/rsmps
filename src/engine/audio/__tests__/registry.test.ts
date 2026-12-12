@@ -11,10 +11,11 @@ import { SR, audioRegistry, rms, sine, toneAmp } from '../testing';
 const EXPECTED = {
   input: ['camera-in', 'media-in', 'phone-camera', 'phone-link'],
   generate: ['oscilloscope'],
-  'audio-source': ['audio-file', 'audio-timeline', 'microphone', 'oscillator'],
+  'audio-source': ['audio-file', 'audio-timeline', 'microphone', 'oscillator', 'points-to-sound'],
   output: ['audio-out'],
   'audio-fx': ['chorus', 'compressor', 'delay', 'distortion', 'eq', 'filter', 'flanger', 'gain', 'gate', 'limiter', 'mixer', 'pitch-shift', 'reverb', 'stereo-width', 'tremolo'],
   math: ['audio-level', 'midi-trigger', 'midi-value'],
+  points: ['notes-to-points', 'sound-to-points'],
   time: ['media-timeline', 'recorder'],
   synth: ['arpeggiator', 'audio-to-midi', 'bass', 'chip-synth', 'chord', 'drum', 'drum-machine', 'fm-synth', 'midi-device', 'midi-keyboard', 'midi-transpose', 'organ', 'pluck', 'sampler', 'strings-pad', 'synth'],
 } as const;
@@ -36,16 +37,17 @@ describe('node definitions', () => {
     expect(validateDef(def)).toEqual([]);
     // bridge nodes (category math, and the Oscilloscope in generate) also have a frame-domain render that reads Host.signal;
     // inputs and the Recorder have a picture side too; everything else is stream-only
-    // (a picture tap, Outlines to Sound, is a sound source that also looks at a picture: it has a render and an image input)
-    if (def.category === 'math' || def.category === 'input' || def.category === 'time' || def.category === 'generate' || def.pictureTap) expect(typeof def.render).toBe('function');
+    // (the two bridge nodes of the points wire, Sound to Points and Notes to Points, are category points: sound or notes in, points (and a preview picture) out)
+    // (a picture tap, Outlines to Sound or Points to Sound, is a sound source that also looks at a picture: it has a render and an image input)
+    if (def.category === 'math' || def.category === 'points' || def.category === 'input' || def.category === 'time' || def.category === 'generate' || def.pictureTap) expect(typeof def.render).toBe('function');
     else expect(def.render).toBeUndefined();
     expect(typeof def.audio!.create).toBe('function');
     expect(typeof def.audio!.process).toBe('function');
     expect(def.description.length).toBeGreaterThan(15);
     // Phone Link is the one input node that also carries the phone's movement (numbers, vectors) and a 3D camera next to picture and sound
     const phoneLinkTypes = def.id === 'phone-link' ? ['camera', 'number', 'vector'] : [];
-    for (const i of Object.values(def.inputs as Record<string, { type: string }>)) expect(def.category === 'time' || def.category === 'generate' || def.pictureTap || def.id === 'phone-link' ? ['image', 'audio', ...phoneLinkTypes] : ['audio', 'midi']).toContain(i.type);
-    for (const o of Object.values(def.outputs as Record<string, { type: string }>)) expect(def.category === 'math' ? ['number'] : def.category === 'input' || def.category === 'time' || def.category === 'generate' ? ['image', 'audio', ...phoneLinkTypes] : ['audio', 'midi']).toContain(o.type);
+    for (const i of Object.values(def.inputs as Record<string, { type: string }>)) expect(def.category === 'time' || def.category === 'generate' || def.pictureTap || def.id === 'phone-link' ? ['image', 'points', 'audio', ...phoneLinkTypes] : ['audio', 'midi']).toContain(i.type);
+    for (const o of Object.values(def.outputs as Record<string, { type: string }>)) expect(def.category === 'math' ? ['number'] : def.category === 'points' ? ['points', 'image'] : def.category === 'input' || def.category === 'time' || def.category === 'generate' ? ['image', 'audio', ...phoneLinkTypes] : ['audio', 'midi']).toContain(o.type);
     // every param has a plain-English label and sane numeric bounds
     for (const [key, p] of Object.entries(def.params as Record<string, ParamDef>)) {
       expect(p.label, `${def.id}.${key} needs a label`).toBeTruthy();

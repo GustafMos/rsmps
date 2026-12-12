@@ -136,6 +136,8 @@ export const NO_POINTS_FORM: Record<string, string> = {
   crowd: 'A crowd is run by its own nodes.',
   letters: 'Letter effects are a recipe (how the letters of a Text move, write on or change colour), not the letters themselves: the wire has no letters or places to turn into points. Use Text, then its picture or outlines, to get points.',
   ragdoll: 'A ragdoll is a jointed body run by the Physics nodes.',
+  audio: 'Live stream; use Sound to Points / Points to Sound / Notes to Points.',
+  midi: 'Live stream; use Sound to Points / Points to Sound / Notes to Points.',
 };
 
 /**
@@ -143,6 +145,4 @@ export const NO_POINTS_FORM: Record<string, string> = {
  * (the coverage test fails on an entry that already has a rule, so none is forgotten).
  */
 export const POINTS_FORM_PENDING: Record<string, string> = {
-  audio: 'Sound is a live stream inside the sound engine (the wire carries a handle, not the wave), so a wire converter cannot read it as numbers. Needs a sound-to-numbers bridge first (render the sound for the frame on the sound side), like Outlines to Sound in the other direction.',
-  midi: 'Notes are a live stream inside the sound engine (the wire carries a handle, not a list of notes), so a wire converter cannot read them. Needs a way to collect the notes of a stretch of time as a list first.',
 };
