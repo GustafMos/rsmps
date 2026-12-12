@@ -63,7 +63,7 @@ export const POINTS_CONVERSIONS: Conversion[] = [
   {
     from: 'points',
     to: 'model',
-    ways: [{ id: 'points-to-model', chip: 'points → model', describe: 'Points that came from a 3D model rebuild that model with the moved points. Any other points become a small shape each (up to 20,000).', insertNode: 'from-points' }],
+    ways: [{ id: 'points-to-model', chip: 'points → model', describe: 'Points that came from a 3D model rebuild that model with the moved points. Points with faces (from Surface from Points) become that surface. Any other points become a small shape each (up to 20,000).', insertNode: 'from-points' }],
   },
   {
     from: 'points',
