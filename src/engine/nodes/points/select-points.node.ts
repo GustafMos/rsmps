@@ -22,9 +22,8 @@ export default defineNode({
     steps: [
       'Wire points (or a 3D model, path or terrain) into Points. A ball of the points is picked straight away.',
       'Pick a rule under Pick: a ball or box, a random share, a value, a mask picture, a direction, every few points, or the top or bottom part.',
-      'Move the ball or box with Centre, and change its size, until the blue part is where you want it.',
-      'In the next node (for example Jitter), open Advanced and tick Only selected points. Only the blue points change.',
-      'Use How to build up a pick over several Select Points: add to it, take away from it, or keep only where both agree. Flip turns picked and not picked around.',
+      'Move the ball or box with Centre and change its size until the blue part is where you want it. Use How and Flip to build up a pick over several Select Points.',
+      'In the next node (for example Jitter), tick Only selected. Only the blue points change.',
     ],
     seeAlso: ['jitter-points', 'move-points', 'delete-points', 'set-point-value'],
     needs: [{ input: 'points', hint: 'Wire Points in (for example from To Points).' }],

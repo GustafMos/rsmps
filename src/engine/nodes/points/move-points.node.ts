@@ -18,9 +18,8 @@ export default defineNode({
     steps: [
       'Wire any points (or a 3D model, path or terrain) into Points.',
       'Move slides them. Turn spins them, in degrees. Scale makes them bigger or smaller.',
-      'Turning and scaling happen around the middle of the points. Open Advanced to use the origin of the scene instead, or to stretch one direction only.',
-      'To change only a part: put Select Points before this node, then tick Only selected points under Advanced.',
-      'Points that know which way they face turn that way too.',
+      'Turning and scaling happen around the middle of the points (Advanced: the scene origin, or stretch one way only).',
+      'To change only a part: put Select Points before this node, then tick Only selected.',
     ],
     seeAlso: ['select-points', 'jitter-points', 'attract-points'],
     needs: [{ input: 'points', hint: 'Wire Points in (for example from To Points).' }],

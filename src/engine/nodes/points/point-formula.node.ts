@@ -33,14 +33,10 @@ export default defineNode({
   guide: {
     does: 'Runs your short lines for every point. Each line sets one value from a sum, for example  y = y + sin(x * 3) * 0.2  lifts each point by a wave.',
     steps: [
-      'Wire any points (or a 3D model, path or terrain) into Points. The points start to wave straight away.',
-      'Open Examples and pick one: Wave, Twist, Grow from the middle, Rainbow by height, Breathe, Random colours. The text fills in and you can change it.',
-      'Each line is  name = sum.  Use + - * / % (left over) ^ (power), brackets, and  a < b ? this : that  to choose. Put # before a note, and ; or a new line between lines.',
-      'Values you can change: x y z (place), r g b a (colour 0 to 1), size, nx ny nz (the way it faces), age. Any other small-letter name, like  wobble,  adds a new value of your own that other nodes can pick by name. A name that starts with _ is just a helper for the lines below it.',
-      'Values you can only read: index and id (the point number), count (how many points), time (seconds), frame, phase (0 to 1 round the loop), height01 width01 depth01 (0 at the bottom or left or back, 1 at the other end), selected, pi, tau.',
-      'Words with brackets: sin cos tan abs floor ceil round sqrt exp log fract sign, min(a, b) max(a, b) pow(a, b) atan2(up, across) step(edge, value), clamp(value, low, high) mix(from, to, amount) smoothstep(start, end, value), length(x, y, z) dist(x1, y1, x2, y2), rand(n) (a steady random 0 to 1 for each n, try rand(id)), noise(x, y, z) (smooth -1 to 1).',
-      'Use  phase * tau  inside sin() to make a movement that loops exactly. If something is wrong the node says which line, and the points pass through unchanged.',
-      'Tick Only selected to change just the points picked with Select Points. It runs on the processor, so it is meant for up to about a million points; with more, the points pass through unchanged.',
+      'Wire any points into Points. They start to wave straight away. Open Examples to start from another one.',
+      'Each line is  name = sum,  using + - * / ^, brackets and  a < b ? this : that.  Change x y z (place), r g b a (colour), size, nx ny nz (facing), age, or a new name of your own (a name starting with _ is a helper).',
+      'Read index, count, time, frame, phase (0 to 1 round the loop), height01 width01 depth01, selected. Words: sin cos abs floor min max clamp mix smoothstep sqrt pow atan2 length dist, rand(id), noise(x, y, z) and more.',
+      'Use  phase * tau  in sin() for a perfect loop. A wrong line is named and the points pass through. Tick Only selected to use a Select Points pick. Up to about a million points.',
     ],
     seeAlso: ['set-point-value', 'jitter-points', 'noise-move-points', 'select-points'],
   },
