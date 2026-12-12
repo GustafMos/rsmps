@@ -17,7 +17,7 @@ export default defineNode({
     does: 'Each point is pulled toward the average of the points around it. Rough, jittery points become even.',
     steps: [
       'Wire any points into Points. Smooth picks Places first: bumps in the cloud are ironed out.',
-      'Strength is how far each step goes, and Times is how many steps. More of either smooths more. Places ease toward the surface without bunching up (Advanced: Keep points spread out).',
+      'Strength is how far each step goes, and Times is how many steps. More of either smooths more. Places ease toward the surface without bunching up (Advanced: Keep spread out).',
       'Switch Smooth to Colors or Sizes to blur those between neighbours, or Your own value and type its name.',
       'Tick Only selected to smooth only points picked with Select Points. Advanced: Reach sets how far a neighbour can be (0 works it out).',
     ],
@@ -44,7 +44,7 @@ export default defineNode({
     times: { type: 'number', default: 3, min: 0, max: 100, softMax: 20, step: 1, integer: true, label: 'Times', hint: 'How many steps. More = smoother.' },
     distance: { type: 'number', default: 0, min: 0, max: 1000, softMax: 3, step: 0.01, scrubSpan: 2, label: 'Reach', advanced: true, hint: 'How far a neighbour can be, in scene units. 0 = worked out from how the points are spread.' },
     neighbours: { type: 'number', default: 8, min: 1, max: 16, step: 1, integer: true, label: 'Neighbours', advanced: true, hint: 'How many nearby points are averaged.' },
-    keepSpread: { type: 'bool', default: true, label: 'Keep points spread out', advanced: true, hint: 'On: places only ease toward or away from the surface, so points do not bunch up. Off: they slide freely toward their neighbours\' middle and gather in clumps.', visibleIf: (p) => p.what === 'place' },
+    keepSpread: { type: 'bool', default: true, label: 'Keep spread out', advanced: true, hint: 'On: places only ease toward or away from the surface, so points do not bunch up. Off: they slide freely toward their neighbours\' middle and gather in clumps.', visibleIf: (p) => p.what === 'place' },
     ...onlySelectedParams,
   },
   summary: (p, wired) => {

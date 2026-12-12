@@ -29,7 +29,7 @@ export default defineNode({
   defaultPins: ['distance'],
   params: {
     distance: { type: 'number', default: 0, min: 0, max: 1000, softMax: 3, step: 0.01, scrubSpan: 2, label: 'Reach', hint: 'How close counts as nearby, in scene units. 0 = worked out from how the points are spread.' },
-    crowded: { type: 'bool', default: true, label: 'Also write "crowded"', hint: 'Also store a 0 to 1 value: 1 for the most crowded point, 0 for a lonely one.' },
+    crowded: { type: 'bool', default: true, label: 'Crowded 0 to 1', hint: 'Also store a 0 to 1 value: 1 for the most crowded point, 0 for a lonely one.' },
     name: { type: 'string', default: 'nearby', label: 'Value name', advanced: true, hint: 'The name the count is stored under. Normally leave it as it is.' },
   },
   summary: (p, wired) => {
