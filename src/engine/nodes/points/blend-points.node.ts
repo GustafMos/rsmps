@@ -2,6 +2,7 @@ import { defineNode } from '../../define';
 import { GPU_OPS_MIN_POINTS } from '../../lib/points-gpu-ops';
 import { blendOnCpu, blendOnGpu, ease, pairingFor, type BlendOrder } from '../../lib/points-blend';
 import { gpuPointsMax, pointsOnCpu } from '../../lib/points-gpu';
+import { limitToPicked, onlySelectedNote, onlySelectedParams } from '../../lib/points-select';
 import type { PointsValue } from '../../types';
 
 /** Blend Points: slides one set of points into another. Amount 0 = From, 1 = To. Animate Amount to morph one shape into the other. */
@@ -38,13 +39,14 @@ export default defineNode({
         { value: 'scattered', label: 'Scattered' },
       ],
     },
+    ...onlySelectedParams,
     ease: { type: 'bool', default: true, label: 'Ease', hint: 'On: the points start and arrive gently. Off: they move at an even pace.' },
   },
   summary: (p, wired) => {
     if (!wired?.has('points')) return 'Wire a shape into From';
     if (!wired.has('target')) return 'Wire the shape to end with into To';
     const a = Math.round((p.amount as number) * 100);
-    return a <= 0 ? 'Shows the From shape' : a >= 100 ? 'Shows the To shape' : `${a}% of the way from From to To`;
+    return a <= 0 ? 'Shows the From shape' : a >= 100 ? 'Shows the To shape' : `${a}% of the way from From to To${onlySelectedNote(p)}`;
   },
   async render(ctx) {
     const raw = ctx.in.points as PointsValue | null;
@@ -55,7 +57,8 @@ export default defineNode({
     const t = ctx.params.ease ? ease(amount) : amount;
     const order = (ctx.params.order === 'scattered' ? 'scattered' : 'neat') as BlendOrder;
     const big = raw.count >= GPU_OPS_MIN_POINTS && raw.count <= gpuPointsMax(ctx.gpu) && tgt.count <= gpuPointsMax(ctx.gpu);
-    const onCard = (!!raw.gpu || !!tgt.gpu || big) && raw.count <= gpuPointsMax(ctx.gpu) && tgt.count <= gpuPointsMax(ctx.gpu);
+    const only = !!ctx.params.onlySelected; // the pick lives on the processor, so the card's fast path is skipped for this case
+    const onCard = !only && (!!raw.gpu || !!tgt.gpu || big) && raw.count <= gpuPointsMax(ctx.gpu) && tgt.count <= gpuPointsMax(ctx.gpu);
     // the pairing needs positions on the processor (read back once per value when a simulation or effect left them on the card)
     const from = await pointsOnCpu(ctx.gpu, raw);
     const to = await pointsOnCpu(ctx.gpu, tgt);
@@ -68,6 +71,7 @@ export default defineNode({
       const sz = both('size', 1) && hasSize(from, raw) && hasSize(to, tgt);
       return { points: blendOnGpu(ctx.gpu, from, to, idx, t, cd, sz) };
     }
-    return { points: blendOnCpu(from, to, idx, t) };
+    const out = blendOnCpu(from, to, idx, t);
+    return { points: only ? limitToPicked(from, out, ctx.params.selectName.trim()) : out };
   },
 });

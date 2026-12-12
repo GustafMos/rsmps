@@ -910,6 +910,8 @@ export interface StringParam extends ParamBase {
   /** For kind 'code': ready-made snippets offered in the editor's Examples menu. */
   examples?: readonly { label: string; code: string }[];
   multiline?: boolean;
+  /** For kind 'code': says in plain words what is wrong with the text (shown under the editor, in the warning colour), or null when it is fine. Display only. */
+  problem?: (text: string) => string | null;
   /** This text holds a web address the app will load from the internet. A shared look has it blanked, and a project file that has it opens with the node switched off until the user agrees. */
   remote?: true;
 }

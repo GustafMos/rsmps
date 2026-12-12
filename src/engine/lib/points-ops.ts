@@ -267,7 +267,7 @@ export function keepPoints(pv: PointsValue, keep: Uint8Array): PointsValue {
   return out;
 }
 
-export type DeleteRule = 'random' | 'below' | 'above' | 'outside-box' | 'outside-sphere' | 'value-below' | 'value-above';
+export type DeleteRule = 'random' | 'below' | 'above' | 'outside-box' | 'outside-sphere' | 'value-below' | 'value-above' | 'selected';
 
 export interface DeleteOptions {
   rule: DeleteRule;
@@ -282,6 +282,8 @@ export interface DeleteOptions {
   /** value-below / value-above. */
   attr: string;
   value: number;
+  /** rule 'selected': name of the pick (0..1 per point); points at 0.5 or more are removed. */
+  selection?: string;
 }
 
 /** Which points a rule removes. Returns the keep mask (1 = stays). A named value that does not exist removes nothing. */
@@ -299,6 +301,12 @@ export function deleteMask(pv: PointsValue, o: DeleteOptions): Uint8Array {
       for (let i = 0; i < n; i++) if (P[i * 3] ** 2 + P[i * 3 + 1] ** 2 + P[i * 3 + 2] ** 2 > r2) keep[i] = 0;
       break;
     }
+    case 'selected': {
+      const a = pv.attrs[o.selection || 'selected'];
+      if (!a) break;
+      for (let i = 0; i < n; i++) if (a.data[i * a.size] >= 0.5) keep[i] = 0;
+      break;
+    }
     case 'value-below':
     case 'value-above': {
       const a = pv.attrs[o.attr];
@@ -309,4 +317,63 @@ export function deleteMask(pv: PointsValue, o: DeleteOptions): Uint8Array {
     }
   }
   return keep;
+}
+
+export interface MoveOptions {
+  move: [number, number, number];
+  /** Degrees around x, then y, then z. */
+  turn: [number, number, number];
+  /** One number for all axes, times a number per axis. */
+  scale: number;
+  scaleAxes: [number, number, number];
+  /** Turn and scale about the middle of the points (true) or about the origin (false). */
+  aroundMiddle: boolean;
+}
+
+/**
+ * Move, turn and scale every point: p' = pivot + R * S * (p - pivot) + move. The turn goes x, then y, then z. `N` (if present) turns with the
+ * points (and is corrected for uneven scaling), staying length 1. Everything else is shared.
+ */
+export function movePoints(pv: PointsValue, o: MoveOptions): PointsValue {
+  const n = pv.count, src = pv.P, P = new Float32Array(n * 3);
+  const sx = o.scale * o.scaleAxes[0], sy = o.scale * o.scaleAxes[1], sz = o.scale * o.scaleAxes[2];
+  const [ax, ay, az] = o.turn.map((d) => (d * Math.PI) / 180);
+  const cx = Math.cos(ax), sxn = Math.sin(ax), cy = Math.cos(ay), syn = Math.sin(ay), cz = Math.cos(az), szn = Math.sin(az);
+  // R = Rz * Ry * Rx
+  const m = [
+    cz * cy, cz * syn * sxn - szn * cx, cz * syn * cx + szn * sxn,
+    szn * cy, szn * syn * sxn + cz * cx, szn * syn * cx - cz * sxn,
+    -syn, cy * sxn, cy * cx,
+  ];
+  let px = 0, py = 0, pz = 0;
+  if (o.aroundMiddle && n > 0) {
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    for (let i = 0; i < n; i++) {
+      const x = src[i * 3], y = src[i * 3 + 1], z = src[i * 3 + 2];
+      if (x < x0) x0 = x; if (x > x1) x1 = x;
+      if (y < y0) y0 = y; if (y > y1) y1 = y;
+      if (z < z0) z0 = z; if (z > z1) z1 = z;
+    }
+    px = (x0 + x1) / 2; py = (y0 + y1) / 2; pz = (z0 + z1) / 2;
+  }
+  for (let i = 0; i < n; i++) {
+    const x = (src[i * 3] - px) * sx, y = (src[i * 3 + 1] - py) * sy, z = (src[i * 3 + 2] - pz) * sz;
+    P[i * 3] = px + m[0] * x + m[1] * y + m[2] * z + o.move[0];
+    P[i * 3 + 1] = py + m[3] * x + m[4] * y + m[5] * z + o.move[1];
+    P[i * 3 + 2] = pz + m[6] * x + m[7] * y + m[8] * z + o.move[2];
+  }
+  const out = withPositions(pv, P);
+  const N = pv.attrs.N;
+  if (N && N.size === 3) {
+    const d = new Float32Array(n * 3);
+    const ix = Math.abs(sx) > 1e-9 ? 1 / sx : 0, iy = Math.abs(sy) > 1e-9 ? 1 / sy : 0, iz = Math.abs(sz) > 1e-9 ? 1 / sz : 0;
+    for (let i = 0; i < n; i++) {
+      const x = N.data[i * 3] * ix, y = N.data[i * 3 + 1] * iy, z = N.data[i * 3 + 2] * iz;
+      const a = m[0] * x + m[1] * y + m[2] * z, b = m[3] * x + m[4] * y + m[5] * z, c = m[6] * x + m[7] * y + m[8] * z;
+      const l = Math.hypot(a, b, c) || 1;
+      d[i * 3] = a / l; d[i * 3 + 1] = b / l; d[i * 3 + 2] = c / l;
+    }
+    out.attrs = { ...pv.attrs, N: { size: 3, data: d } };
+  }
+  return out;
 }

@@ -1,6 +1,7 @@
 import { defineNode } from '../../define';
 import { noiseMovePoints } from '../../lib/points-ops';
 import { noiseMoveOnGpu, pointsForGpuOp } from '../../lib/points-gpu-ops';
+import { limitToPicked, onlySelectedNote, onlySelectedParams } from '../../lib/points-select';
 import type { PointsValue } from '../../types';
 import { pointsOnCpu } from '../../lib/points-gpu';
 
@@ -27,16 +28,18 @@ export default defineNode({
     strength: { type: 'number', default: 0.5, min: 0, max: 50, softMax: 5, step: 0.01, label: 'Strength', hint: 'How far points are pushed, in scene units.' },
     size: { type: 'number', default: 2, min: 0.01, max: 100, softMax: 10, step: 0.05, label: 'Size of swirls', hint: 'Small = tight ripples. Large = slow broad waves.' },
     speed: { type: 'number', default: 0, min: 0, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Speed', hint: 'Whole cycles per loop. 0 keeps it still.' },
+    ...onlySelectedParams,
     seed: { type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', hint: 'A different number gives a different pattern.' },
   },
-  summary: (p, wired) => (!wired?.has('points') ? 'Wire points into Points' : `Pushes by ${p.strength}${p.speed > 0 ? ` · flows ${p.speed}× per loop` : ' · still'}`),
+  summary: (p, wired) => (!wired?.has('points') ? 'Wire points into Points' : `Pushes by ${p.strength}${p.speed > 0 ? ` · flows ${p.speed}× per loop` : ' · still'}${onlySelectedNote(p)}`),
   async render(ctx) {
     const raw = ctx.in.points as PointsValue | null;
     if (!raw) return {};
-    const on = pointsForGpuOp(ctx.gpu, raw);
+    const on = ctx.params.onlySelected ? null : pointsForGpuOp(ctx.gpu, raw);
     if (on) return { points: noiseMoveOnGpu(ctx.gpu, on, ctx.params.strength, ctx.params.size, ctx.params.seed, ctx.time.phase, ctx.params.speed) };
     const pv = await pointsOnCpu(ctx.gpu, raw);
     const p = ctx.params;
-    return { points: noiseMovePoints(pv, p.strength, p.size, p.seed, ctx.time.phase, p.speed) };
+    const out = noiseMovePoints(pv, p.strength, p.size, p.seed, ctx.time.phase, p.speed);
+    return { points: p.onlySelected ? limitToPicked(pv, out, p.selectName.trim()) : out };
   },
 });

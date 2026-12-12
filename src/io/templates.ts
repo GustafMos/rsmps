@@ -796,6 +796,27 @@ export const TEMPLATES: Template[] = [
   }),
 
   make({
+    id: 'lines-between-nearby-dots',
+    title: 'Lines between nearby dots',
+    group: '3D',
+    description: 'A ball of dots joined by thin glowing lines, like a constellation or a network. Change Links per point on Join Nearby Points, or swap the ball for your own model or picture.',
+    graph: build(
+      'Lines between nearby dots',
+      [
+        { id: 'ball', type: 'object-3d', at: [0, 0], label: 'Ball (swap for your own model)', params: { shape: 'sphere', rotX: 0, rotY: 0, rotZ: 0 } },
+        { id: 'dots', type: 'to-points', at: [320, 0], label: 'Make dots on it', params: { from: 'model', where: 'surface', count: 300 } },
+        { id: 'join', type: 'join-nearby-points', at: [640, 0], label: 'Join nearby dots', params: { links: 3, color: [0.55, 0.8, 1, 1], scale: 1.3 } },
+        { id: 'glow', type: 'glow', at: [960, 0], label: 'Make the lines shine', params: { size: 8, strength: 1.6 } },
+        { id: 'sky', type: 'gradient', at: [960, 380], label: 'Night backdrop', params: { angle: 90, colors: [[0.02, 0.03, 0.09], [0.08, 0.1, 0.22]] } },
+        { id: 'over', type: 'merge', at: [1280, 0], label: 'Over the night', params: { mode: 'normal' } },
+        { ...OUT, at: [1600, 0] },
+      ],
+      ['ball.model>dots.model', 'dots.points>join.points', 'join>glow', 'sky>over.background', 'glow>over.foreground', 'over>out'],
+      { width: 1280, height: 720, duration: 4, loop: true },
+    ),
+  }),
+
+  make({
     id: 'sand-and-water',
     title: 'Sand and water',
     group: '3D',
