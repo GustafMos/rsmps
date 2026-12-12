@@ -98,3 +98,18 @@ describe('chroma-smear', () => {
     expect(d).toBeLessThan(10);
   });
 });
+
+describe('chroma-smear picture stops', () => {
+  const dark = [[0, 0, 0], [0, 0, 0]];
+  it('a picture wired to a band color shows in that brightness band', async () => {
+    const t = await harness();
+    const src = t.fromFn(16, 4, (x) => (x < 8 ? [0, 0, 0, 255] : [255, 255, 255, 255]));
+    const green = t.solid(16, 4, [0, 255, 0, 255]);
+    const params = { saturation: 1, smear: 0, ripple: 0, interference: 0, paletteMix: 1, bands: 2, palette: dark };
+    const plain = await t.pixels((await t.run('chroma-smear', params, { image: src })).image as never);
+    const pic = await t.pixels((await t.run('chroma-smear', params, { image: src, stop1: green })).image as never);
+    expect(plain.at(2, 1)[1]).toBeLessThan(10);
+    expect(pic.at(2, 1)[1]).toBeGreaterThan(50); // dark side picks up the picture
+    expect(pic.at(13, 1)[1]).toBeLessThan(10); // light side still the plain color
+  });
+});

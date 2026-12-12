@@ -7,7 +7,7 @@ import type { ImageValue, NodeGpu } from '../../types';
  * Largest difference (0..1) of `a` against `b` and against `c`, looked for on a 16x16 grid of 4x4 taps. Cheap: one tiny pass and ONE 1 KB read
  * for both (red = a vs b, green = a vs c). A missing picture counts as identical to `a`.
  */
-async function biggestDifferences(gpu: NodeGpu, a: ImageValue, b: ImageValue | null, c: ImageValue | null): Promise<[number, number]> {
+function biggestDifferences(gpu: NodeGpu, a: ImageValue, b: ImageValue | null, c: ImageValue | null): Promise<[number, number]> {
   const diff = gpu.pass({
     label: 'motion-blur-probe',
     size: { width: 16, height: 16, unit: 1 },
@@ -29,16 +29,20 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   return vec4f(m, n, 0.0, 1.0);
 }`,
   });
-  const bytes = await gpu.read(diff, false);
-  gpu.recycle(diff);
-  let w1 = 0;
-  let w2 = 0;
-  for (let i = 0; i < bytes.length; i += 4) {
-    w1 = Math.max(w1, bytes[i]);
-    w2 = Math.max(w2, bytes[i + 1]);
-  }
-  return [w1 / 255, w2 / 255];
+  // The copy is queued by `gpu.read` right here, before the first await, so the caller may let the frame end and use the answer later.
+  const pending = gpu.read(diff, false);
+  return pending.then((bytes) => {
+    gpu.recycle(diff);
+    let w1 = 0;
+    let w2 = 0;
+    for (let i = 0; i < bytes.length; i += 4) {
+      w1 = Math.max(w1, bytes[i]);
+      w2 = Math.max(w2, bytes[i + 1]);
+    }
+    return [w1 / 255, w2 / 255];
+  });
 }
+
 
 /**
  * What "Automatic" decided, per node and picture. In preview the decision is kept for the next few frames instead of probing (and waiting for
@@ -145,11 +149,22 @@ export default defineNode({
       else {
         const d = 0.15 / fps;
         const [ahead, behind] = [await pullAt(now + d), await pullAt(now - d)];
-        const [da, db] = await biggestDifferences(gpu, src, ahead && ahead !== src ? ahead : null, behind && behind !== src ? behind : null);
-        method = da > 0.004 && db > 0.004 ? 'exact' : 'vectors';
-        decided.delete(key);
-        decided.set(key, { method, frame: ctx.time.frame });
-        while (decided.size > 64) decided.delete(decided.keys().next().value as string);
+        const probe = biggestDifferences(gpu, src, ahead && ahead !== src ? ahead : null, behind && behind !== src ? behind : null);
+        const remember = ([da, db]: [number, number], frame: number): 'exact' | 'vectors' => {
+          const m = da > 0.004 && db > 0.004 ? 'exact' : 'vectors';
+          decided.delete(key);
+          decided.set(key, { method: m, frame });
+          while (decided.size > 64) decided.delete(decided.keys().next().value as string);
+          return m;
+        };
+        if (ctx.quality === 'preview' && prev && ctx.time.frame >= prev.frame) {
+          // Preview with an earlier decision: keep using it for this frame and let the new answer arrive after the frame (no wait on the card).
+          method = prev.method;
+          const frame = ctx.time.frame;
+          probe.then((r) => void remember(r, frame), () => undefined);
+        } else {
+          method = remember(await probe, ctx.time.frame);
+        }
       }
     }
 

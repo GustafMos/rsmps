@@ -2,6 +2,28 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.90.0-beta.14] - 2026-12-12
+
+Pictures as colour stops in more effects, points that turn into solids, smoke and tails, and exports that no longer freeze the app.
+
+### Added
+- Picture stops in Gradient Map: a picture wired to a colour's row shows in that brightness range.
+- Picture stops in Voronoi (Colored cells): a cell can be a picture.
+- Picture stops in Chroma Smear: a Band colors stop can be a picture (needs Palette mix above 0).
+- Blobs from Points: melts points into one soft, blobby solid shape you can see at once, light, and combine with other shapes (up to 20,000 points; more are thinned out evenly). Size and Smoothness settings.
+- Fog from Points: turns points into a cloud of smoke for a 3D Scene, coloured by the points' colours. Can be put in a scene with the usual "put in scene" button.
+- To Points can now make points from a solid shape (SDF Shape, SDF Combine): on its skin or filling its inside.
+- Wires: a solid shape wired into a Points socket becomes dots on its skin; points wired into a shape socket become blobs.
+- Point Trails: every moving point gets a tail of where it was over the last frames (Length in frames, up to 120). Shows as lines straight away (thin and dark toward the end of the tail, colored like the points), comes out as a 3D Model for a scene, and as a string of points (each knows how far back it is, its speed and its point number). Follows each point by its id, so it works after Simulate Points and Noise Move, and it loops with the project.
+- Stick to Surface: points land on a 3D model. Closest spot, Straight down onto it, or Along its facing. Amount blends from where they were, Lift off keeps them above the surface, they turn to face away from it, and can take the model's colors. Only selected works.
+- Surface from Points: a skin over a cloud of points, as a 3D Model. Flat sheet joins neighbouring points into triangles (the points of a picture become a sheet; it picks the flattest side by itself), Wrap around shrink wraps the whole cloud. Keeps the points' colors and directions. Its Points output carries the faces, so a Points wire into a 3D Model socket gives the surface.
+
+### Changed
+- GIF, APNG and PNG exports are encoded in the background, so the app keeps responding while they save.
+- Liquid 3D plays without waiting for the graphics card every frame: it works a few frames ahead in one go (preview only; exports are unchanged).
+- Motion Blur on Automatic no longer pauses playback to re-check the motion.
+- Wires: points that carry faces (from Surface from Points) now turn into one surface when wired into a 3D Model socket, instead of a small shape per point.
+
 ## [0.90.0-beta.13] - 2026-12-12
 
 Keyframes you can split and merge, one Output that saves several files, and steadier graphics on phones.
