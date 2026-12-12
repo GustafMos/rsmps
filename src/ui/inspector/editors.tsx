@@ -345,7 +345,7 @@ export function JsonEditor({ value, onChange, empty = 'Empty' }: { value: unknow
  * applied on blur or Ctrl/Cmd+Enter, so a half-typed shader never recompiles on every key. Tab inserts two spaces
  * (Escape then Tab leaves the field for keyboard users). The Examples menu replaces the code and applies at once.
  */
-export function CodeEditor({ value, onChange, examples, help, defaultValue }: { value: string; onChange: (v: string) => void; examples?: readonly { label: string; code: string }[]; help?: string; defaultValue?: string }) {
+export function CodeEditor({ value, onChange, examples, help, defaultValue, problem }: { value: string; onChange: (v: string) => void; examples?: readonly { label: string; code: string }[]; help?: string; defaultValue?: string; problem?: (text: string) => string | null }) {
   const [draft, setDraft] = useState(value);
   const applied = useRef(value);
   const area = useRef<HTMLTextAreaElement>(null);
@@ -418,6 +418,7 @@ export function CodeEditor({ value, onChange, examples, help, defaultValue }: { 
           escaped.current = false;
         }}
       />
+      {(() => { const msg = problem?.(applied.current); return msg ? <div className="rs-code__problem" role="status">{msg}</div> : null; })()}
       {help && (
         <details className="rs-code__help">
           <summary className="rs-caps">What can I use?</summary>
