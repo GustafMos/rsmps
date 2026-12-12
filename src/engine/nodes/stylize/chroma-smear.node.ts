@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { paletteTexture } from '../../lib/fx-util';
+import { BLEND_THROUGH_MODES, BLEND_THROUGH_PARAM, PICTURE_FIT_PARAM, STOP_PICTURE_MAX, STOP_SOCKETS, stopPictureInputs, stopPlan, stopSummaryNote } from '../../lib/stop-pictures';
 
 export default defineNode({
   id: 'chroma-smear',
@@ -12,6 +13,7 @@ export default defineNode({
     steps: [
       'Wire a picture into Image.',
       'You can also wire a mask into Mask (optional).',
+      `Band colors can be pictures: set Palette mix above 0, then drag a wire onto the dot at the left of a color's row in Band colors. Up to ${STOP_PICTURE_MAX} colors can be pictures.`,
       'Change Smear amount, Red length and Green length in the panel until it looks right. Red length: Mean length of the exponential smear.',
       'Use the Image output: wire it into the next effect, or into Output to see the result.',
     ],
@@ -21,7 +23,7 @@ export default defineNode({
     seeAlso: ['analog-video', 'specks', 'chromatic-aberration'],
   },
   keywords: ['smear', 'feedback', 'glitch', 'psychedelic', 'rgb shift', 'streak', 'mixer', 'ripple', 'datamosh', 'color cycling', 'interference', 'vhs', 'video feedback color', 'video feedback color', 'color smear'],
-  inputs: { image: { type: 'image', required: true, label: 'Image' } },
+  inputs: { image: { type: 'image', required: true, label: 'Image' }, ...stopPictureInputs('palette') },
   outputs: { image: { type: 'image', label: 'Image' } },
   maskable: true,
   params: {
@@ -44,8 +46,11 @@ export default defineNode({
       ],
       label: 'Band colors',
       group: 'Color',
-      hint: 'Dark to light. Brightness bands of the picture take these colors.',
+      hint: `Dark to light. Brightness bands of the picture take these colors. Wire a picture into the dot on a color's row to use it instead (up to ${STOP_PICTURE_MAX}).`,
+      stopSockets: STOP_SOCKETS,
     },
+    blend: { ...BLEND_THROUGH_PARAM, advanced: true, group: 'Color', visibleIf: (p) => (p.paletteMix as number) > 0 },
+    pictureFit: { ...PICTURE_FIT_PARAM, group: 'Color', visibleIf: (p) => (p.paletteMix as number) > 0 },
     paletteMix: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Palette mix', group: 'Color', hint: '0 = keep the picture colors, 1 = fully banded through the palette.' },
     bands: { advanced: true, type: 'number', default: 6, min: 2, max: 24, softMax: 16, step: 1, integer: true, label: 'Brightness bands', group: 'Color', visibleIf: (p) => (p.paletteMix as number) > 0 },
     hueCycles: { advanced: true, type: 'number', default: 0, min: 0, max: 8, step: 1, integer: true, unit: 'cycles', label: 'Color cycling', group: 'Color', hint: 'Whole cycles of the palette per loop. 0 = still.', visibleIf: (p) => (p.paletteMix as number) > 0 },
@@ -55,7 +60,10 @@ export default defineNode({
     interference: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Interference lines', group: 'Interference' },
     seed: { advanced: true, type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', group: 'Interference', visibleIf: (p) => (p.interference as number) > 0 },
   },
-  summary: (p) => `smear ${Math.round(p.lengthR)}/${Math.round(p.lengthG)}/${Math.round(p.lengthB)} px`,
+  summary: (p, wired) => {
+    const note = (p.paletteMix as number) > 0 ? stopSummaryNote(p.palette, wired) : '';
+    return `smear ${Math.round(p.lengthR)}/${Math.round(p.lengthG)}/${Math.round(p.lengthB)} px${note ? ` · ${note}` : ''}`;
+  },
   render(ctx) {
     const p = ctx.params;
     const src = ctx.in.image;
@@ -126,7 +134,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 
     // 3. colour: saturation, brightness bands through the palette, interference lines
     const tex: Record<string, { texture: GPUTexture } | null> = { src: img };
-    if (hasPalette) tex.pal = paletteTexture(gpu, p.palette);
+    const plan = stopPlan(hasPalette ? p.palette : [], ctx.in, gpu, src, p.pictureFit);
+    if (hasPalette) { tex.pal = paletteTexture(gpu, p.palette); Object.assign(tex, plan.textures); }
     const image = gpu.pass({
       label: 'chroma-color',
       size: src,
@@ -136,11 +145,14 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
         mixp: hasPalette ? p.paletteMix : 0,
         bands: p.bands,
         n: Math.max(1, p.palette.length),
+        palN: Math.max(1, p.palette.length),
+        blendMode: Math.max(0, BLEND_THROUGH_MODES.indexOf(p.blend as (typeof BLEND_THROUGH_MODES)[number])),
+        usea: plan.wired.length > 0,
         shift: (p.hueOffset as number) + phase,
         inter: p.interference,
         seed: p.seed * 7.7,
       },
-      wgsl: /* wgsl */ `
+      wgsl: /* wgsl */ `${hasPalette ? plan.wgsl : ''}
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let s0 = textureSampleLevel(src, smpNearest, uv, 0.0);
   var c = ${smeared ? 's0.rgb' : 'unpremul(s0).rgb'};
@@ -156,8 +168,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     let pos = tt * f32(i32(u.n) - 1);
     let i0 = i32(floor(pos));
     let i1 = min(i0 + 1, i32(u.n) - 1);
-    let pc = mix(textureLoad(pal, vec2i(i0, 0), 0).rgb, textureLoad(pal, vec2i(i1, 0), 0).rgb, pos - f32(i0));
-    c = mix(c, clamp(pc * (0.55 + 0.9 * (l * u.bands - band)), vec3f(0.0), vec3f(1.0)), u.mixp);
+    let pk = stopBlend(stopAt(i0, uv), stopAt(i1, uv), pos - f32(i0), px);
+    let pc = pk.rgb;
+    let pa = select(1.0, pk.a, u.usea > 0.5);
+    c = mix(c, clamp(pc * (0.55 + 0.9 * (l * u.bands - band)), vec3f(0.0), vec3f(1.0)), u.mixp * pa);
   }`
       : ''
   }
@@ -177,6 +191,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   return premul(vec4f(clamp(c, vec3f(0.0), vec3f(1.0)), s0.a));
 }`,
     });
+    plan.release();
     return { image };
   },
 });

@@ -49,13 +49,13 @@ import type { Library } from './library';
 import { imageExtension, resolvePattern, sanitizeFileName, sequencePattern, uniqueName, type NameTokens } from './naming';
 import { exportPrint, readPrintParams, type PrintParams } from './print/export';
 import { layoutSheet } from './spritesheet';
-import { encodePngRgba } from './png-encode';
+import { beginOwnVideoOffThread, encodePngOffThread } from './encoders/worker-session';
 import { writeSheetMeta } from './spritesheet-meta';
 import { bleedTransparent, buildSheets, type Bitmap } from './spritesheet-pack';
 import { buildOfLayout, buildOptionsOf, needsCpuSheet, readSheetParams, tagsOfClips, type SheetParams } from './spritesheet-params';
 import { isDesktop, type FfmpegExportClient } from './desktop';
 import { audioRow, encoderMissing, ffmpegFallbackCodec, ffmpegMissingMessage, ffmpegOnlyCodec, rowByValue, stillRow, videoRoute, type CodecRow, type FfmpegCodec } from './export-codecs';
-import { MEMORY_LIMIT, beginOwnVideo, encodeAudioOwn, encodeStillOwn, estimateBytes, frameModeOf, hapFormatOf, streamsToSink, tooBigMessage } from './own-export';
+import { MEMORY_LIMIT, encodeAudioOwn, encodeStillOwn, estimateBytes, frameModeOf, hapFormatOf, streamsToSink, tooBigMessage } from './own-export';
 import { createHapGpuCompressor, type HapGpuCompressor, type HapSession } from './encoders';
 import { browserSinkEnv, openOutputSink, type OpenedSink } from './sinks';
 import type { EncodeSession } from './encoders';
@@ -848,7 +848,7 @@ export class ExporterImpl implements Exporter {
         // The canvas path is premultiplied and loses the colour under alpha 0: read straight pixels, bleed, write the PNG ourselves.
         const px = await gpu.read(comp.drawable as ImageValue, true);
         bleedTransparent(px, comp.drawable.width, comp.drawable.height);
-        return { blob: new Blob([(await encodePngRgba(px, comp.drawable.width, comp.drawable.height)) as BlobPart], { type: 'image/png' }), ext: 'png' };
+        return { blob: new Blob([(await encodePngOffThread(px, comp.drawable.width, comp.drawable.height)) as BlobPart], { type: 'image/png' }), ext: 'png' };
       }
       const mime = MIME[format] ?? 'image/png';
       // present() and convertToBlob() must run in the same task: no await between them.
@@ -953,7 +953,7 @@ export class ExporterImpl implements Exporter {
     const files: ExportedFile[] = [];
     const imageNames: string[] = [];
     for (const pg of build.pages) {
-      const png = await encodePngRgba(pg.data, pg.width, pg.height);
+      const png = await encodePngOffThread(pg.data, pg.width, pg.height);
       const name = this.claim(run, `${base}${pg.index ? `_${pg.index + 1}` : ''}.png`);
       imageNames.push(name);
       files.push({ name, blob: new Blob([png as BlobPart], { type: 'image/png' }) });
@@ -1228,7 +1228,7 @@ export class ExporterImpl implements Exporter {
               opened = await openOutputSink(browserSinkEnv(this.d.ffmpeg), { name, mime: 'video/quicktime', estimate, signal: run.req.signal });
               if (opened.kind === 'memory' && estimate > 4e8) run.warnings.push(`${job.label}: this export (about ${(estimate / 1e9).toFixed(1)} GB) is kept in memory. A browser with file saving (Chrome, Edge) or the desktop app writes straight to disk.`);
             } else if (estimate > MEMORY_LIMIT) throw new Error(tooBigMessage(estimate));
-            session = beginOwnVideo({
+            session = beginOwnVideoOffThread({
               row,
               width,
               height,
@@ -1239,7 +1239,7 @@ export class ExporterImpl implements Exporter {
               gif: { palette: p.gifPalette, dither: p.gifDither, colors: p.gifColors, loop: p.gifLoop },
               audio: pcm ? { sampleRate: pcm.sampleRate, channels: pcm.channels.length } : null,
               sink: opened?.sink,
-            });
+            }, run.req.signal);
           }
           if (mode === 'hap-gpu' && hapGpu) {
             // The compressor reads 8-bit pictures; a float image is converted (clamped) first.
@@ -1293,6 +1293,7 @@ export class ExporterImpl implements Exporter {
       return [file];
     } catch (err) {
       if (opened) await (opened as OpenedSink).abort().catch(() => undefined);
+      (session as { abort?(): void } | null)?.abort?.(); // stop the encoder worker (GIF, APNG)
       throw err;
     } finally {
       hapGpu?.dispose();

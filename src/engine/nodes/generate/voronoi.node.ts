@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { colorSources } from '../../lib/color-source';
+import { BLEND_THROUGH_MODES, BLEND_THROUGH_PARAM, PICTURE_FIT_PARAM, STOP_PICTURE_MAX, STOP_SOCKETS, stopPictureInputs, stopPlan, stopSummaryNote } from '../../lib/stop-pictures';
 import { GEN_HASH_WGSL, GEN_PALETTE_WGSL, genPaletteTexture } from '../../lib/gen-common';
 
 const MODES = { cells: 0, crackle: 1, distance: 2 } as const;
@@ -13,13 +14,14 @@ export default defineNode({
     does: 'Cellular texture: colored cells, crackle lines or a distance field. Cell centers can drift in a perfect loop.',
     steps: [
       'It already works on its own. To feed it, wire a picture into Size from.',
+      `In Colored cells, a cell color can be a picture: drag a wire onto the dot at the left of that color's row, and the cells become windows onto the picture. Up to ${STOP_PICTURE_MAX} colors can be pictures.`,
       'Change Look, Cell size and Irregularity in the panel until it looks right. Irregularity: 0 = regular grid, 1 = fully random.',
       'Use the Image output: wire it into the next effect, or into Output to see the result.',
     ],
     seeAlso: ['mandelbulb', 'noise', 'pattern'],
   },
   keywords: ['cells', 'cellular', 'crackle', 'cracks', 'stained glass', 'worley', 'mosaic', 'texture', 'tiles'],
-  inputs: { size: { type: 'image', label: 'Size from' } },
+  inputs: { size: { type: 'image', label: 'Size from' }, ...stopPictureInputs('colors') },
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {
     mode: {
@@ -43,8 +45,12 @@ export default defineNode({
         [0.95, 0.85, 0.55],
         [0.9, 0.4, 0.35],
       ],
+      hint: `Each cell takes one of these. Wire a picture into the dot on a color's row to use it instead (up to ${STOP_PICTURE_MAX}).`,
+      stopSockets: STOP_SOCKETS,
       visibleIf: (p) => p.mode === 'cells',
     },
+    blend: { ...BLEND_THROUGH_PARAM, visibleIf: (p) => p.mode === 'cells' },
+    pictureFit: { ...PICTURE_FIT_PARAM, visibleIf: (p) => p.mode === 'cells' },
     colorA: { type: 'color', default: [0.96, 0.94, 0.88, 1], label: 'Cell color', perPixel: true, visibleIf: (p) => p.mode !== 'cells' },
     colorB: { type: 'color', default: [0.08, 0.08, 0.14, 1], label: 'Line color', perPixel: true },
     lineWidth: { type: 'number', default: 3, min: 0, max: 200, unit: 'px', label: 'Line width', visibleIf: (p) => p.mode !== 'distance' },
@@ -52,7 +58,10 @@ export default defineNode({
     cycles: { type: 'number', default: 0, min: 0, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Cycles per loop', group: 'Animation', hint: 'Whole laps per loop so it repeats exactly.' },
     seed: { type: 'number', default: 1, min: 0, max: 9999, integer: true, label: 'Seed' },
   },
-  summary: (p) => `${p.mode} · ${Math.round(p.scale)}px${p.motion > 0 && p.cycles > 0 ? ' · moving' : ''}`,
+  summary: (p, wired) => {
+    const note = p.mode === 'cells' ? stopSummaryNote(p.colors, wired) : '';
+    return `${p.mode} · ${Math.round(p.scale)}px${p.motion > 0 && p.cycles > 0 ? ' · moving' : ''}${note ? ` · ${note}` : ''}`;
+  },
   render(ctx) {
     const p = ctx.params;
     const size = ctx.in.size ?? ctx.canvas;
@@ -60,13 +69,15 @@ export default defineNode({
     const phase = animated ? ctx.time.phase : 0;
     const pal = genPaletteTexture(ctx.gpu, p.colors);
     const cs = colorSources(ctx, ['colorA', 'colorB']);
+    const plan = stopPlan(p.mode === 'cells' ? p.colors : [], ctx.in, ctx.gpu, size, p.pictureFit);
     const image = ctx.gpu.pass({
       label: 'voronoi',
       size,
-      textures: { pal: pal.texture, ...cs.textures },
+      textures: { pal: pal.texture, ...cs.textures, ...plan.textures },
       uniforms: {
         ...cs.uniforms,
         palN: pal.count,
+        blendMode: Math.max(0, BLEND_THROUGH_MODES.indexOf(p.blend as (typeof BLEND_THROUGH_MODES)[number])),
         mode: MODES[p.mode as keyof typeof MODES] ?? 0,
         cell: Math.max(2, p.scale),
         jitter: p.jitter,
@@ -74,8 +85,9 @@ export default defineNode({
         turn: phase * p.cycles, // whole laps at phase 1
         seed: p.seed,
         lw: p.lineWidth,
+        usea: plan.wired.length > 0,
       },
-      wgsl: cs.wgsl + /* wgsl */ `
+      wgsl: cs.wgsl + plan.wgsl + /* wgsl */ `
 ${GEN_HASH_WGSL}
 ${GEN_PALETTE_WGSL}
 fn site(cell: vec2f) -> vec2f {
@@ -114,7 +126,11 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   if (mode == 0) {
     let id = ip + mg;
     let h = rnd4(i32(id.x), i32(id.y), i32(u.seed) + 77).x;
-    col = mix(vec4f(palAt(h), 1.0), colorB_at(uv), line * colorB_at(uv).a);
+    let n = i32(u.palN);
+    let x = h * f32(n - 1);
+    let i0 = i32(floor(x));
+    let cell = stopBlend(stopAt(i0, uv), stopAt(min(i0 + 1, n - 1), uv), x - f32(i0), px);
+    col = mix(vec4f(cell.rgb, select(1.0, cell.a, u.usea > 0.5)), colorB_at(uv), line * colorB_at(uv).a);
     return premul(col);
   } else if (mode == 1) {
     return mix(premul(colorA_at(uv)), premul(colorB_at(uv)), line);
@@ -123,6 +139,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   return premul(mix(colorB_at(uv), colorA_at(uv), t));
 }`,
     });
+    plan.release();
     return { image };
   },
 });

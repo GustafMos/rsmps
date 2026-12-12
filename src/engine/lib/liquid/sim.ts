@@ -625,7 +625,7 @@ export interface LiquidRunLike {
   lastUse: number;
   readonly spacing: number;
   /** Positions (x y z interleaved) of frame `frame`, simulating forward (or back to a checkpoint and forward) when needed. `feed` brings the solid things of the frames to simulate. */
-  get(frame: number, feed?: ColliderFeed): Promise<Float32Array>;
+  get(frame: number, feed?: ColliderFeed, opts?: { lookahead?: boolean }): Promise<Float32Array>;
   /** How far the run has been simulated. */
   readonly frontier: number;
   /** The solid things of a simulated frame, by their signature (undefined: not simulated). */
