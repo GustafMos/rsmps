@@ -6,6 +6,7 @@ import { simFrame } from '../../lib/points-sim/spec';
 import { tearModel, tearPoints } from '../../lib/tear/mesh';
 import { getTearRun, setTearRun, TearRun } from '../../lib/tear/run';
 import { builtInSheet, DETAIL_MAX, DETAIL_MIN, sheetFromPoints } from '../../lib/tear/sheet';
+import type { TearSim } from '../../lib/tear/common';
 import { DEFAULT_SETTINGS, type TearHow, type TearMask, type TearMaterial, type TearSettings } from '../../lib/tear/types';
 import type { PartsDrawParams } from '../../lib/model-render';
 import type { PointsValue, Vec3 } from '../../types';
@@ -13,7 +14,7 @@ import type { PointsValue, Vec3 } from '../../types';
 /**
  * Tear Apart: a sheet is pulled apart and tears. Paper rips with a ragged, light, fibrous edge (the crack runs and wobbles); Goo stretches
  * into strands that thin, sag and snap. With nothing wired it shows a printed card being torn, so something happens at once.
- * Everything is calculated on the processor in small fixed steps (lib/tear): frame k is the same however it was reached.
+ * Everything is calculated on the processor in small fixed steps (lib/tear): frame k is the same however it was reached. Paper is a sheet of triangles whose links break and whose points split, Goo a lump of linked particles that flow and snap.
  */
 
 type P = Record<string, unknown>;
@@ -32,10 +33,10 @@ export function settingsOf(p: P, fps: number): TearSettings {
     pullSpeed: Math.max(0.05, num(p.pullSpeed, 0.7)),
     toughness: Math.max(0.2, num(p.toughness, 1)),
     raggedness: Math.max(0, Math.min(1, num(p.raggedness, 0.5))),
-    stretchiness: Math.max(1.5, num(p.stretchiness, 3.2)),
+    stretchiness: Math.max(1.5, num(p.stretchiness, 4)),
     sag: Math.max(0, num(p.sag, 1)),
     seed: Math.max(0, Math.round(num(p.seed, 1))),
-    substeps: Math.max(1, Math.min(12, Math.round(num(p.substeps, 3)))),
+    substeps: Math.max(1, Math.min(12, Math.round(num(p.substeps, 5)))),
     iterations: Math.max(1, Math.min(6, Math.round(num(p.stiffness, 2)))),
     delay: Math.max(0, num(p.delay, 0.3)),
     fps: Math.max(1, fps),
@@ -61,14 +62,19 @@ async function readMask(gpu: { read(img: never, straight?: boolean): Promise<Uin
 }
 
 /** Where the camera looks: the sheet and room for it to be pulled into. */
-function frameCorners(box: number[], how: TearHow): Vec3[] {
+function frameCorners(box: number[], how: TearHow, goo: boolean): Vec3[] {
   const W = box[3] - box[0], H = box[4] - box[1];
-  const grow = how === 'pulled' ? [0.22, 0.05, 0.22, 0.05] : how === 'rip' ? [0.2, 0.05, 0.2, 0.35] : how === 'hang' ? [0.2, 0.05, 0.2, 0.3] : [0.12, 0.12, 0.12, 0.12];
+  const k = goo ? 1.4 : 1;
+  const grow = how === 'pulled' ? [0.3 * k, 0.08, 0.3 * k, 0.08] : how === 'rip' ? [0.3 * k, 0.08, 0.3 * k, 0.4] : how === 'hang' ? [0.3, 0.08, 0.3, 0.55] : [0.15, 0.15, 0.15, 0.15];
   return [
     [box[0] - grow[0] * W, box[1] - grow[3] * H, 0],
     [box[3] + grow[2] * W, box[4] + grow[1] * H, 0],
   ];
 }
+
+/** What the last picture of each setup showed: how many links were torn (the summary line quotes it). */
+const lastTorn = new Map<string, number>();
+const tornKey = (p: P) => JSON.stringify([p.material, p.how, p.detail, p.seed, p.toughness, p.raggedness, p.stretchiness, p.pullSpeed, p.sag, p.delay]);
 
 export default defineNode({
   id: 'tear-apart',
@@ -127,11 +133,11 @@ export default defineNode({
     pullSpeed: { type: 'number', default: 0.7, min: 0.05, max: 4, softMax: 2, step: 0.05, label: 'Pull speed', hint: 'How fast it is pulled apart. Higher is faster: the tear runs quicker.' },
     toughness: { type: 'number', default: 1, min: 0.2, max: 3, softMax: 2, step: 0.05, label: 'Toughness', hint: 'How hard it is to tear. Low: it gives way at once. High: it stretches and bulges first, and the tear runs slower.' },
     raggedness: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Raggedness', hint: 'Paper: how uneven the rip is. 0 = a fairly straight edge, 1 = a wandering, fibrous one.', visibleIf: isPaper },
-    stretchiness: { type: 'number', default: 3.2, min: 1.5, max: 12, softMax: 10, step: 0.1, label: 'Stretchiness', hint: 'Goo: how many times its length a strand stretches before it snaps. High: long thin strands.', visibleIf: isGoo },
+    stretchiness: { type: 'number', default: 4, min: 1.5, max: 12, softMax: 10, step: 0.1, label: 'Stretchiness', hint: 'Goo: how many times its length a strand stretches before it snaps. High: long thin strands.', visibleIf: isGoo },
     sag: { type: 'number', default: 1, min: 0, max: 3, softMax: 2, step: 0.05, label: 'Sag', hint: 'How hard gravity pulls. 0 = it floats, 1 = normal, more = loose pieces and strands fall faster.' },
     color: { type: 'color', default: [0.4, 0.85, 0.22, 1], label: 'Slime color', hint: 'The color of the slime. Not used when a picture is wired in: the slime then takes the picture\'s colors.', visibleIf: isGoo },
     detail: { advanced: true, type: 'number', default: 80, min: DETAIL_MIN, max: DETAIL_MAX, softMax: 120, step: 1, integer: true, label: 'Detail', group: 'Quality', hint: 'How many pieces the sheet is made of across. More is finer tearing but slower, especially on a phone.' },
-    substeps: { advanced: true, type: 'number', default: 3, min: 1, max: 12, step: 1, integer: true, label: 'Substeps', group: 'Quality', hint: 'Calculation steps per frame. More is steadier but slower.' },
+    substeps: { advanced: true, type: 'number', default: 5, min: 1, max: 12, step: 1, integer: true, label: 'Substeps', group: 'Quality', hint: 'Calculation steps per frame. More is steadier but slower.' },
     stiffness: { advanced: true, type: 'number', default: 2, min: 1, max: 6, step: 1, integer: true, label: 'Stiffness', group: 'Quality', hint: 'How firmly the pieces hold together between steps. More is stiffer and slower.' },
     delay: { advanced: true, type: 'number', default: 0.3, min: 0, max: 10, softMax: 3, step: 0.05, unit: 's', label: 'Start delay', group: 'Quality', hint: 'Seconds the sheet stays whole before the pulling starts.' },
     seed: { advanced: true, type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', group: 'Quality', hint: 'A different number tears a different way.' },
@@ -143,7 +149,9 @@ export default defineNode({
     const what = wired?.has('what') ? 'the wired picture or points' : p.material === 'goo' ? 'a slime lump' : 'a printed card';
     const line = wired?.has('weak') ? ', tearing along the drawn line' : '';
     const n = detailOf(p as P);
-    return `${p.material === 'goo' ? 'Goo' : 'Paper'}, ${what} ${HOW_TEXT[(p as P).how as string] ?? HOW_TEXT.pulled}${line} · about ${short(n * n * 0.7)} pieces`;
+    const done = lastTorn.get(tornKey(p as P));
+    const state = done === undefined ? `about ${short(p.material === 'goo' ? 1400 * (n / 80) ** 1.5 : n * n * 0.75)} pieces` : done > 0 ? `${short(done)} links ${p.material === 'goo' ? 'snapped' : 'torn'}` : 'not torn yet';
+    return `${p.material === 'goo' ? 'Goo' : 'Paper'}, ${what} ${HOW_TEXT[(p as P).how as string] ?? HOW_TEXT.pulled}${line} · ${state}`;
   },
   async render(ctx) {
     const p = ctx.params as unknown as P;
@@ -158,13 +166,13 @@ export default defineNode({
     if (!r) {
       const raw = whatSig ? ((await ctx.pull('what', { seconds: 0 })) as PointsValue | null) : null;
       const pv = raw && raw.count > 0 ? await pointsOnCpu(ctx.gpu, raw) : null;
-      const sheet = pv ? sheetFromPoints(pv, detail, settings.material === 'goo' ? [...gooColor, 1] : [1, 1, 1, 1]) : builtInSheet(settings.material, detail, gooColor);
+      const sheet = pv ? sheetFromPoints(pv, detail, settings.material === 'goo' ? [...gooColor, 1] : [1, 1, 1, 1], settings.material, settings.seed) : builtInSheet(settings.material, detail, gooColor, settings.seed);
       const maskIn = weakSig ? ((await ctx.pull('weak', { seconds: 0 })) as { width: number; height: number } | null) : null;
       const mask = maskIn ? await readMask(ctx.gpu as never, maskIn) : null;
       r = new TearRun(sheet, settings, mask);
       setTearRun(ctx.path, sig, r);
     }
-    const solver = r.ensure(frame);
+    const solver: TearSim = r.ensure(frame);
     const model = tearModel(solver, { gooColor });
     const goo = settings.material === 'goo';
     const draw: PartsDrawParams = {
@@ -172,7 +180,9 @@ export default defineNode({
       cameraType: 'perspective', fov: 24, x: 0.5, y: 0.5, scale: 1.0, viewAzimuth: 0, viewElevation: 0,
     } as PartsDrawParams;
     const size = ctx.canvas;
-    const corners = frameCorners(solver.sheet.box, settings.how);
+    lastTorn.set(tornKey(p), solver.brokenCount);
+    if (lastTorn.size > 40) lastTorn.delete(lastTorn.keys().next().value as string);
+    const corners = frameCorners(solver.sheet.box, settings.how, goo);
     const camera = framedCamera({ ...draw, viewAzimuth: 8, viewElevation: 6 } as never, corners, solver.sheet.spacing, size.width, size.height);
     const image = await renderModelParts(ctx, draw, size, camera, model.parts);
     return { image, points: ctx.wants('points') ? tearPoints(solver) : null };

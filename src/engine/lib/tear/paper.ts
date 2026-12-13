@@ -1,0 +1,528 @@
+/**
+ * Tear Apart, Paper: a sheet of triangles held together by links that break. Nothing moves the pieces apart except the held parts
+ * (hands), gravity and the links themselves.
+ *  - Links: one along every triangle edge (stretch) and one across every shared edge, joining the two opposite corners (bend, keeps the
+ *    sheet stiff). Solved by position-based dynamics in small fixed steps, link by link in colour batches (Gauss-Seidel; see colourLinks).
+ *  - Tearing: an edge link breaks when it is pulled too hard (Toughness x its own strength: seeded noise for Raggedness, weaker along
+ *    "Tear here"). The two triangles on either side then no longer share that edge, and every point of it whose ring of triangles falls
+ *    into separate groups is split in two (same place, same speed), each group going with its own copy. No triangle is ever removed, so a
+ *    tear is a clean separation with two ragged edges. The pull concentrates at the tip of a crack, so cracks run on their own.
+ * Pure TS; the same input gives the same numbers (no random numbers, fixed order).
+ */
+import { colourLinks, handOffset, hash01, noise2, planHands, sampleMask, type TearSim } from './common';
+import type { TearMask, TearSettings, TearSheet } from './types';
+
+/** Gravity at Sag = 1 (scene units per second squared); paper is light. */
+const GRAVITY = 0.3;
+/** A link breaks when it is pulled by this share of its length (Toughness = 1, average strength). */
+export const PAPER_BREAK = 0.1;
+/** How soft a stretch link is (0 = rigid) and a bend link (higher = floppier), as correction left over per pass. */
+const STRETCH_SOFT = 0.02;
+const BEND_SOFT = 2.5;
+const OMEGA = 1;
+const AIR = 1.1;
+const FOCUS = 0.9;
+/** How much weaker the links next to a torn edge are (the pull piles up at the tip of a crack). */
+const DAMAGE = 0.28;
+/** How many times within one small step a crack may run one link further. */
+const CRACK_ROUNDS = 10;
+
+const f32 = Math.fround;
+
+export interface PaperSnapshot {
+  n: number;
+  L: number;
+  step: number;
+  torns: number;
+  pulled: number;
+  rho: number;
+  x: Float32Array;
+  v: Float32Array;
+  pcolor: Float32Array;
+  torn: Float32Array;
+  tris: Uint32Array;
+  triLink: Uint32Array;
+  la: Uint32Array;
+  lb: Uint32Array;
+  rest: Float32Array;
+  strength: Float32Array;
+  col: Uint8Array;
+  sA: Int32Array;
+  sB: Int32Array;
+  tornL: Uint8Array;
+  bAlive: Uint8Array;
+  ratio: Float32Array;
+}
+
+export class PaperSolver implements TearSim {
+  readonly material = 'paper';
+  n: number;
+  readonly n0: number;
+  readonly cap: number;
+  step = 0;
+  /** Breaks so far (links torn, counting the first cut). */
+  torns = 0;
+  /** How far the hands have moved (they slow down when the paper is about to give way, so the tear runs by itself instead of the whole sheet failing at once). */
+  pulled = 0;
+  /** The most strained link, as a share of what it can take (1 = about to tear). */
+  rho = 0;
+  x: Float32Array;
+  v: Float32Array;
+  private xp: Float32Array;
+  private invMass: Float32Array;
+  private pinBase: Float32Array;
+  private pinKind: Uint8Array;
+  private pinOf: Int32Array;
+  pcolor: Float32Array;
+  torn: Float32Array;
+  tris: Uint32Array;
+  triLink: Uint32Array;
+  /** Links. */
+  L = 0;
+  readonly Lcap: number;
+  la: Uint32Array;
+  lb: Uint32Array;
+  rest: Float32Array;
+  strength: Float32Array;
+  col: Uint8Array;
+  /** The two triangles of a link (-1 = none): a link with both is the seam between them and can break. */
+  sA: Int32Array;
+  sB: Int32Array;
+  tornL: Uint8Array;
+  bAlive: Uint8Array;
+  private brest: Float32Array;
+  private bcol: Uint8Array;
+  private ratio: Float32Array;
+  private lam: Float32Array;
+  private lamB: Float32Array;
+  private eLists: number[][] = [];
+  private bLists: number[][] = [];
+  private vtris: number[][] = [];
+  readonly dt: number;
+  private base!: PaperSnapshot;
+
+  constructor(readonly sheet: TearSheet, readonly s: TearSettings, mask: TearMask | null = null) {
+    this.n0 = sheet.count;
+    this.n = sheet.count;
+    this.cap = this.n0 * 4 + 64;
+    this.dt = 1 / (Math.max(1, s.fps) * Math.max(1, s.substeps));
+    const cap = this.cap;
+    this.x = new Float32Array(cap * 3);
+    this.v = new Float32Array(cap * 3);
+    this.xp = new Float32Array(cap * 3);
+    this.invMass = new Float32Array(cap);
+    this.pinOf = new Int32Array(cap).fill(-1);
+    this.pcolor = new Float32Array(cap * 4);
+    this.torn = new Float32Array(cap);
+    const T = sheet.tris.length / 3;
+    this.tris = Uint32Array.from(sheet.tris);
+    this.triLink = new Uint32Array(T * 3);
+    const Lc = Math.max(8, T * 3 * 2);
+    this.Lcap = Lc;
+    this.la = new Uint32Array(Lc);
+    this.lb = new Uint32Array(Lc);
+    this.rest = new Float32Array(Lc);
+    this.strength = new Float32Array(Lc);
+    this.col = new Uint8Array(Lc);
+    this.sA = new Int32Array(Lc).fill(-1);
+    this.sB = new Int32Array(Lc).fill(-1);
+    this.tornL = new Uint8Array(Lc);
+    this.bAlive = new Uint8Array(Lc);
+    this.brest = new Float32Array(Lc);
+    this.bcol = new Uint8Array(Lc).fill(255);
+    this.ratio = new Float32Array(Lc);
+    this.lam = new Float32Array(Lc);
+    this.lamB = new Float32Array(Lc);
+    this.pinBase = new Float32Array(0);
+    this.pinKind = new Uint8Array(0);
+    this.build(mask);
+    this.addSlit(mask);
+    this.base = this.snapshot();
+  }
+
+  /* ---------------------------------- build ---------------------------------- */
+
+  private build(mask: TearMask | null): void {
+    const { sheet: sh, n, s } = this;
+    const P = sh.P;
+    this.x.set(P.subarray(0, n * 3));
+    this.pcolor.set(sh.color.subarray(0, n * 4));
+    const hands = planHands(sh, s);
+    this.pinBase = new Float32Array(hands.idx.length * 3);
+    this.pinKind = Uint8Array.from(hands.kind);
+    hands.idx.forEach((i, q) => {
+      this.pinBase.set(P.subarray(i * 3, i * 3 + 3), q * 3);
+      this.pinOf[i] = q;
+    });
+    for (let i = 0; i < n; i++) this.invMass[i] = sh.present[i] && this.pinOf[i] < 0 ? 1 : 0;
+    const T = this.tris.length / 3;
+    const edge = new Map<number, number>();
+    const la = this.la, lb = this.lb, sA = this.sA, sB = this.sB;
+    let L = 0;
+    for (let t = 0; t < T; t++) {
+      for (let e = 0; e < 3; e++) {
+        const a = this.tris[t * 3 + e], b = this.tris[t * 3 + ((e + 1) % 3)];
+        const lo = Math.min(a, b), hi = Math.max(a, b);
+        const key = lo * n + hi;
+        let id = edge.get(key);
+        if (id === undefined) {
+          id = L++;
+          edge.set(key, id);
+          la[id] = lo; lb[id] = hi; sA[id] = t;
+        } else if (sB[id] < 0) sB[id] = t;
+        this.triLink[t * 3 + e] = id;
+      }
+    }
+    this.L = L;
+    const [x0, y0, , x1, y1] = sh.box;
+    const W = Math.max(1e-6, x1 - x0), H = Math.max(1e-6, y1 - y0);
+    const freq = 1 / Math.max(1e-6, sh.spacing * 3.5);
+    const rag = Math.max(0, Math.min(1, s.raggedness));
+    // how far each particle is from a hand: the links next to a hand are made stronger, so the sheet does not just tear off its grip
+    const ring = new Int32Array(n).fill(99);
+    let front: number[] = [];
+    for (let i = 0; i < n; i++) if (this.pinOf[i] >= 0) { ring[i] = 0; front.push(i); }
+    const nb: number[][] = Array.from({ length: n }, () => []);
+    for (let l = 0; l < L; l++) { nb[la[l]].push(lb[l]); nb[lb[l]].push(la[l]); }
+    for (let r = 1; r <= 4 && front.length; r++) {
+      const next: number[] = [];
+      for (const i of front) for (const j of nb[i]) if (ring[j] > r) { ring[j] = r; next.push(j); }
+      front = next;
+    }
+    for (let l = 0; l < L; l++) {
+      const a = la[l], b = lb[l];
+      const dx = P[a * 3] - P[b * 3], dy = P[a * 3 + 1] - P[b * 3 + 1], dz = P[a * 3 + 2] - P[b * 3 + 2];
+      this.rest[l] = Math.hypot(dx, dy, dz);
+      const mx = (P[a * 3] + P[b * 3]) / 2, my = (P[a * 3 + 1] + P[b * 3 + 1]) / 2;
+      // how strong the link is: a smooth wandering weak line plus fibres (per link), Raggedness is how much
+      const smooth = noise2(mx * freq, my * freq, s.seed) * 2 - 1;
+      const fine = hash01(l, s.seed) * 2 - 1;
+      let str = 1 + rag * 0.5 * (0.5 * smooth + 0.5 * fine);
+      if (mask) str *= 1.25 - 0.95 * sampleMask(mask, (mx - x0) / W, (y1 - my) / H);
+      const r = Math.min(ring[a], ring[b]);
+      if (r <= 4) str *= 1 + 0.5 * (5 - r);
+      this.strength[l] = Math.max(0.15, Math.min(6, str));
+    }
+    // bend links: across every shared edge
+    const bendA = new Uint32Array(L), bendB = new Uint32Array(L);
+    const has: boolean[] = new Array(L).fill(false);
+    for (let l = 0; l < L; l++) {
+      if (sB[l] < 0) continue;
+      const o1 = this.opposite(sA[l], la[l], lb[l]), o2 = this.opposite(sB[l], la[l], lb[l]);
+      if (o1 === o2) continue;
+      has[l] = true;
+      bendA[l] = o1; bendB[l] = o2;
+      this.bAlive[l] = 1;
+      this.brest[l] = Math.hypot(P[o1 * 3] - P[o2 * 3], P[o1 * 3 + 1] - P[o2 * 3 + 1], P[o1 * 3 + 2] - P[o2 * 3 + 2]);
+    }
+    const colE = colourLinks(la, lb, L, n);
+    this.col.set(colE);
+    this.bcol.set(colourLinks(bendA, bendB, L, n, (l) => !has[l]));
+    this.rebuildLists();
+    this.rebuildFans();
+  }
+
+  private opposite(t: number, a: number, b: number): number {
+    for (let k = 0; k < 3; k++) {
+      const v = this.tris[t * 3 + k];
+      if (v !== a && v !== b) return v;
+    }
+    return this.tris[t * 3];
+  }
+
+  private rebuildLists(): void {
+    this.eLists = [];
+    this.bLists = [];
+    for (let l = 0; l < this.L; l++) {
+      const c = this.col[l];
+      (this.eLists[c] ??= []).push(l);
+      if (this.bAlive[l]) (this.bLists[this.bcol[l]] ??= []).push(l);
+    }
+  }
+
+  private rebuildFans(): void {
+    this.vtris = Array.from({ length: this.n }, () => []);
+    const T = this.tris.length / 3;
+    for (let t = 0; t < T; t++) for (let k = 0; k < 3; k++) this.vtris[this.tris[t * 3 + k]].push(t);
+  }
+
+  /** The first cut: a short slit where the rip starts (without a "Tear here" drawing, which says where by itself). */
+  private addSlit(mask: TearMask | null): void {
+    const { sheet: sh, s } = this;
+    if (mask || s.how === 'burst') return;
+    const [x0, y0, , x1, y1] = sh.box;
+    const H = Math.max(1e-6, y1 - y0);
+    const cx = (x0 + x1) / 2;
+    const slit = s.how === 'rip' ? 0.2 : 0.18;
+    const fromBottom = s.how === 'hang';
+    for (let l = 0, L0 = this.L; l < L0; l++) {
+      if (this.sB[l] < 0) continue;
+      const a = this.la[l], b = this.lb[l];
+      const ax = this.x[a * 3], bx = this.x[b * 3];
+      if (!((ax < cx && bx >= cx) || (bx < cx && ax >= cx))) continue;
+      const my = (this.x[a * 3 + 1] + this.x[b * 3 + 1]) / 2;
+      if (fromBottom ? my > y0 + slit * H : my < y1 - slit * H) continue;
+      this.tearLink(l);
+    }
+  }
+
+  /* ---------------------------------- running ---------------------------------- */
+
+  reset(): void {
+    this.restore(this.base);
+  }
+
+  /** Open the seam `l` and split the points of its two ends where their ring of triangles now falls apart. */
+  private tearLink(l: number): void {
+    const tB = this.sB[l];
+    const l2 = this.L++;
+    this.la[l2] = this.la[l]; this.lb[l2] = this.lb[l];
+    this.rest[l2] = this.rest[l]; this.strength[l2] = this.strength[l]; this.col[l2] = this.col[l];
+    this.sA[l2] = tB; this.sB[l2] = -1; this.sB[l] = -1;
+    this.lam[l2] = 0; this.lamB[l2] = 0; this.ratio[l2] = 0; this.bAlive[l2] = 0;
+    this.tornL[l] = 1; this.tornL[l2] = 1;
+    this.bAlive[l] = 0;
+    for (let e = 0; e < 3; e++) if (this.triLink[tB * 3 + e] === l) this.triLink[tB * 3 + e] = l2;
+    (this.eLists[this.col[l2]] ??= []).push(l2);
+    this.torns++;
+    this.splitVertex(this.la[l]);
+    this.splitVertex(this.lb[l]);
+    this.torn[this.la[l]] = 1;
+    this.torn[this.lb[l]] = 1;
+  }
+
+  private splitVertex(p: number): void {
+    const fan = this.vtris[p].sort((a, b) => a - b);
+    if (fan.length < 2 || this.invMass[p] === 0) return;
+    const group = new Map<number, number>();
+    let groups = 0;
+    for (const t0 of fan) {
+      if (group.has(t0)) continue;
+      const g = groups++;
+      const stack = [t0];
+      group.set(t0, g);
+      while (stack.length) {
+        const t = stack.pop()!;
+        for (let e = 0; e < 3; e++) {
+          const m = this.triLink[t * 3 + e];
+          if (this.la[m] !== p && this.lb[m] !== p) continue;
+          const u = this.sA[m] === t ? this.sB[m] : this.sA[m];
+          if (u < 0 || group.has(u)) continue;
+          group.set(u, g);
+          stack.push(u);
+        }
+      }
+    }
+    if (groups < 2 || this.n + groups - 1 > this.cap) return;
+    const keep: number[] = [];
+    const move: number[][] = Array.from({ length: groups }, () => []);
+    for (const t of fan) {
+      const g = group.get(t)!;
+      if (g === 0) keep.push(t); else move[g].push(t);
+    }
+    for (let g = 1; g < groups; g++) {
+      const q = this.n++;
+      for (let k = 0; k < 3; k++) { this.x[q * 3 + k] = this.x[p * 3 + k]; this.v[q * 3 + k] = this.v[p * 3 + k]; this.xp[q * 3 + k] = this.xp[p * 3 + k]; }
+      for (let k = 0; k < 4; k++) this.pcolor[q * 4 + k] = this.pcolor[p * 4 + k];
+      this.invMass[q] = 1;
+      this.torn[q] = 1;
+      for (const t of move[g]) {
+        for (let k = 0; k < 3; k++) if (this.tris[t * 3 + k] === p) this.tris[t * 3 + k] = q;
+        for (let e = 0; e < 3; e++) {
+          const m = this.triLink[t * 3 + e];
+          if (this.la[m] === p) this.la[m] = q;
+          else if (this.lb[m] === p) this.lb[m] = q;
+        }
+      }
+      this.vtris[q] = move[g].sort((a, b) => a - b);
+    }
+    this.vtris[p] = keep;
+    this.torn[p] = 1;
+  }
+
+  private solveEdges(): void {
+    const { la, lb, rest, lam, invMass, xp, eLists } = this;
+    const invSp = 1 / this.sheet.spacing;
+    for (let c = 0; c < eLists.length; c++) {
+      const list = eLists[c];
+      if (!list) continue;
+      for (let k = 0; k < list.length; k++) {
+        const l = list[k];
+        const a = la[l], b = lb[l];
+        const wa = invMass[a], wb = invMass[b];
+        const w = wa + wb;
+        if (w === 0) continue;
+        const dx = xp[a * 3] - xp[b * 3], dy = xp[a * 3 + 1] - xp[b * 3 + 1], dz = xp[a * 3 + 2] - xp[b * 3 + 2];
+        const len = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-9;
+        const soft = STRETCH_SOFT * rest[l] * invSp;
+        const d = (rest[l] - len - soft * lam[l]) / (w + soft);
+        lam[l] += d;
+        const f = (d * OMEGA) / len;
+        xp[a * 3] += dx * f * wa; xp[a * 3 + 1] += dy * f * wa; xp[a * 3 + 2] += dz * f * wa;
+        xp[b * 3] -= dx * f * wb; xp[b * 3 + 1] -= dy * f * wb; xp[b * 3 + 2] -= dz * f * wb;
+      }
+    }
+  }
+
+  private solveBends(): void {
+    const { la, lb, sA, sB, brest, lamB, invMass, xp, tris, bLists } = this;
+    for (let c = 0; c < bLists.length; c++) {
+      const list = bLists[c];
+      if (!list) continue;
+      for (let k = 0; k < list.length; k++) {
+        const l = list[k];
+        if (!this.bAlive[l]) continue;
+        const a0 = la[l], b0 = lb[l];
+        let a = -1, b = -1;
+        for (let q = 0; q < 3; q++) {
+          const v1 = tris[sA[l] * 3 + q], v2 = tris[sB[l] * 3 + q];
+          if (v1 !== a0 && v1 !== b0) a = v1;
+          if (v2 !== a0 && v2 !== b0) b = v2;
+        }
+        if (a < 0 || b < 0 || a === b) continue;
+        const wa = invMass[a], wb = invMass[b];
+        const w = wa + wb;
+        if (w === 0) continue;
+        const dx = xp[a * 3] - xp[b * 3], dy = xp[a * 3 + 1] - xp[b * 3 + 1], dz = xp[a * 3 + 2] - xp[b * 3 + 2];
+        const len = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-9;
+        const d = (brest[l] - len - BEND_SOFT * lamB[l]) / (w + BEND_SOFT);
+        lamB[l] += d;
+        const f = d / len;
+        xp[a * 3] += dx * f * wa; xp[a * 3 + 1] += dy * f * wa; xp[a * 3 + 2] += dz * f * wa;
+        xp[b * 3] -= dx * f * wb; xp[b * 3 + 1] -= dy * f * wb; xp[b * 3 + 2] -= dz * f * wb;
+      }
+    }
+  }
+
+  /** One small step. */
+  stepOnce(): void {
+    const { n, x, v, xp, invMass, s, dt } = this;
+    const t = this.step * dt;
+    const g = GRAVITY * s.sag;
+    // the hands: they start after the delay, ease in, and slow down as the paper is about to give
+    const u = t - s.delay;
+    if (u > 0) this.pulled += s.pullSpeed * dt * Math.min(1, u / 0.4) * Math.max(0, Math.min(1, (1.1 - this.rho) / 0.3));
+    const amount = this.pulled;
+    const damp = Math.exp(-AIR * dt);
+    const off = new Float32Array(3);
+    for (let i = 0; i < n; i++) {
+      if (invMass[i] > 0) {
+        v[i * 3 + 1] -= g * dt;
+        xp[i * 3] = x[i * 3] + v[i * 3] * dt;
+        xp[i * 3 + 1] = x[i * 3 + 1] + v[i * 3 + 1] * dt;
+        xp[i * 3 + 2] = x[i * 3 + 2] + v[i * 3 + 2] * dt;
+      } else if (this.pinOf[i] >= 0) {
+        const q = this.pinOf[i];
+        handOffset(this.pinKind[q] as 0, s, amount, off);
+        xp[i * 3] = this.pinBase[q * 3] + off[0];
+        xp[i * 3 + 1] = this.pinBase[q * 3 + 1] + off[1];
+        xp[i * 3 + 2] = this.pinBase[q * 3 + 2] + off[2];
+      } else { xp[i * 3] = x[i * 3]; xp[i * 3 + 1] = x[i * 3 + 1]; xp[i * 3 + 2] = x[i * 3 + 2]; }
+    }
+    this.lam.fill(0, 0, this.L);
+    this.lamB.fill(0, 0, this.L);
+    for (let it = 0; it < s.iterations; it++) {
+      this.solveEdges();
+      this.solveBends();
+    }
+    // a crack runs on within the step: break what is over the limit, let the rest settle, look again
+    for (let r = 0; r < CRACK_ROUNDS; r++) {
+      if (!this.breakPass()) break;
+      this.solveEdges();
+      this.solveBends();
+    }
+    for (let i = 0; i < n * 3; i++) {
+      v[i] = f32(((xp[i] - x[i]) / dt) * damp);
+      x[i] = xp[i];
+    }
+    this.step++;
+  }
+
+  private breakPass(): number {
+    const { la, lb, sA, sB, brest, strength, invMass, xp: x, torn, tris, bAlive } = this;
+    const thr = PAPER_BREAK * Math.max(0.05, this.s.toughness);
+    const cand: number[] = [];
+    const ratio = this.ratio;
+    let worst = 0;
+    for (let l = 0, L = this.L; l < L; l++) {
+      if (sB[l] < 0 || !bAlive[l]) continue;
+      const a0 = la[l], b0 = lb[l];
+      if (invMass[a0] === 0 || invMass[b0] === 0) continue;
+      let a = -1, b = -1;
+      for (let q = 0; q < 3; q++) {
+        const v1 = tris[sA[l] * 3 + q], v2 = tris[sB[l] * 3 + q];
+        if (v1 !== a0 && v1 !== b0) a = v1;
+        if (v2 !== a0 && v2 !== b0) b = v2;
+      }
+      if (a < 0 || b < 0) continue;
+      // how far the two sides of this edge are pulled apart: the distance between the two corners opposite it (the edge opens when its
+      // sides are pulled away from each other, not when it is pulled along its own length)
+      const len = Math.sqrt((x[a * 3] - x[b * 3]) ** 2 + (x[a * 3 + 1] - x[b * 3 + 1]) ** 2 + (x[a * 3 + 2] - x[b * 3 + 2]) ** 2);
+      // next to a tear the paper is weaker (the pull piles up at a crack's tip), so a crack that has started goes on
+      const r = (len / brest[l] - 1) / (thr * strength[l] * (torn[a0] > 0 || torn[b0] > 0 ? DAMAGE : 1));
+      ratio[l] = r;
+      if (r > worst) worst = r;
+      if (r > 1) cand.push(l);
+    }
+    this.rho = worst;
+    let broke = 0;
+    // only the most strained go in a round, so one crack runs on instead of a whole area crumbling
+    const cut = Math.max(1, FOCUS * worst);
+    for (const l of cand) if (ratio[l] >= cut && this.sB[l] >= 0 && this.L < this.Lcap) { this.tearLink(l); broke++; }
+    return broke;
+  }
+
+  advance(steps: number): void {
+    for (let k = 0; k < steps; k++) this.stepOnce();
+  }
+
+  get brokenCount(): number {
+    return this.torns;
+  }
+
+  snapshot(): PaperSnapshot {
+    const { n, L } = this;
+    const T = this.tris.length;
+    return {
+      n, L, step: this.step, torns: this.torns, pulled: this.pulled, rho: this.rho,
+      x: this.x.slice(0, n * 3), v: this.v.slice(0, n * 3), pcolor: this.pcolor.slice(0, n * 4), torn: this.torn.slice(0, n),
+      tris: this.tris.slice(0, T), triLink: this.triLink.slice(0, T),
+      la: this.la.slice(0, L), lb: this.lb.slice(0, L), rest: this.rest.slice(0, L), strength: this.strength.slice(0, L), col: this.col.slice(0, L),
+      sA: this.sA.slice(0, L), sB: this.sB.slice(0, L), tornL: this.tornL.slice(0, L), bAlive: this.bAlive.slice(0, L), ratio: this.ratio.slice(0, L),
+    };
+  }
+
+  restore(sn: PaperSnapshot): void {
+    this.n = sn.n; this.L = sn.L; this.step = sn.step; this.torns = sn.torns; this.pulled = sn.pulled; this.rho = sn.rho;
+    this.x.set(sn.x); this.v.set(sn.v); this.pcolor.set(sn.pcolor); this.torn.fill(0); this.torn.set(sn.torn);
+    this.tris.set(sn.tris); this.triLink.set(sn.triLink);
+    this.la.set(sn.la); this.lb.set(sn.lb); this.rest.set(sn.rest); this.strength.set(sn.strength); this.col.set(sn.col);
+    this.sA.fill(-1); this.sB.fill(-1);
+    this.sA.set(sn.sA); this.sB.set(sn.sB); this.tornL.fill(0); this.tornL.set(sn.tornL); this.bAlive.fill(0); this.bAlive.set(sn.bAlive); this.ratio.fill(0); this.ratio.set(sn.ratio);
+    for (let i = sn.n; i < this.cap; i++) this.invMass[i] = 1;
+    for (let i = this.n0; i < this.cap; i++) { this.invMass[i] = 1; this.pinOf[i] = -1; }
+    this.rebuildLists();
+    this.rebuildFans();
+  }
+
+  /** The seam links torn open, as the boundary links that tearing made (for the paper edge). */
+  tornEdges(): number[] {
+    const out: number[] = [];
+    for (let l = 0; l < this.L; l++) if (this.tornL[l] && this.sB[l] < 0 && this.sA[l] >= 0) out.push(l);
+    return out;
+  }
+
+  stats(): { torn: Float32Array; stretch: Float32Array } {
+    const n = this.n;
+    const torn = this.torn.slice(0, n), stretch = new Float32Array(n).fill(1), c = new Float32Array(n);
+    const sum = new Float32Array(n);
+    for (let l = 0; l < this.L; l++) {
+      const a = this.la[l], b = this.lb[l];
+      const len = Math.hypot(this.x[a * 3] - this.x[b * 3], this.x[a * 3 + 1] - this.x[b * 3 + 1], this.x[a * 3 + 2] - this.x[b * 3 + 2]);
+      const st = len / Math.max(1e-9, this.rest[l]);
+      sum[a] += st; sum[b] += st; c[a]++; c[b]++;
+    }
+    for (let i = 0; i < n; i++) if (c[i] > 0) stretch[i] = sum[i] / c[i];
+    return { torn, stretch };
+  }
+}

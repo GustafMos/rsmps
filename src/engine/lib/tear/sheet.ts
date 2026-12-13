@@ -5,6 +5,7 @@
  */
 import type { PointsValue } from '../../types';
 import { delaunayTriangles, flattestPlane } from '../hull3d';
+import { hash01 } from './common';
 import { PICTURE_WIDTH, pointSpacing } from '../points';
 import type { TearMaterial, TearSheet } from './types';
 
@@ -57,6 +58,9 @@ interface GridOptions {
   keep?: (u: number, v: number, c: number, r: number) => boolean;
   /** z of a particle (a curl for paper, a dome for slime). */
   height3d?: (u: number, v: number) => number;
+  /** 0..0.4: how far each particle is moved off the regular grid (in grid steps), and the diagonals are chosen at random, so cracks are not straight. */
+  jitter?: number;
+  seed?: number;
 }
 
 /** A regular grid of particles (row 0 at the top) joined into triangles that face the camera (-z), diagonals alternating. */
@@ -70,8 +74,13 @@ export function gridSheet(o: GridOptions): TearSheet {
     for (let c = 0; c < cols; c++) {
       const i = r * cols + c;
       const u = cols > 1 ? c / (cols - 1) : 0.5, v = rows > 1 ? r / (rows - 1) : 0.5;
-      P[i * 3] = (u - 0.5) * o.width;
-      P[i * 3 + 1] = (0.5 - v) * o.height;
+      const j = o.jitter ?? 0, sd = o.seed ?? 1;
+      const gx = o.width / Math.max(1, cols - 1), gy = o.height / Math.max(1, rows - 1);
+      // the border stays a straight line (it is the edge of the picture), the inside is shaken
+      const jx = j && c > 0 && c < cols - 1 ? (hash01(i, sd * 2 + 1) - 0.5) * 2 * j * gx : 0;
+      const jy = j && r > 0 && r < rows - 1 ? (hash01(i, sd * 2 + 2) - 0.5) * 2 * j * gy : 0;
+      P[i * 3] = (u - 0.5) * o.width + jx;
+      P[i * 3 + 1] = (0.5 - v) * o.height + jy;
       P[i * 3 + 2] = o.height3d ? o.height3d(u, v) : 0;
       const col = o.colorAt(u, v);
       color.set(col, i * 4);
@@ -83,7 +92,8 @@ export function gridSheet(o: GridOptions): TearSheet {
   for (let r = 0; r < rows - 1; r++) {
     for (let c = 0; c < cols - 1; c++) {
       const a = r * cols + c, b = a + 1, d = a + cols, e = d + 1;
-      if ((r + c) % 2 === 0) {
+      const diag = o.jitter ? hash01(r * 7919 + c, (o.seed ?? 1) + 77) < 0.5 : (r + c) % 2 === 0;
+      if (diag) {
         if (ok(a) && ok(b) && ok(d)) tris.push(a, b, d);
         if (ok(b) && ok(e) && ok(d)) tris.push(b, e, d);
       } else {
@@ -95,7 +105,7 @@ export function gridSheet(o: GridOptions): TearSheet {
   return finish(P, Uint32Array.from(tris), color, present, o.width / Math.max(1, cols - 1), { cols, rows });
 }
 
-function finish(P: Float32Array, tris: Uint32Array, color: Float32Array, present: Uint8Array, spacing: number, grid?: { cols: number; rows: number }): TearSheet {
+function finish(P: Float32Array, tris: Uint32Array, color: Float32Array, present: Uint8Array, spacing: number, grid?: { cols: number; rows: number }, volume = false): TearSheet {
   const box: TearSheet['box'] = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
   for (let i = 0; i < present.length; i++) {
     if (!present[i]) continue;
@@ -106,7 +116,7 @@ function finish(P: Float32Array, tris: Uint32Array, color: Float32Array, present
     }
   }
   if (!isFinite(box[0])) box.fill(0);
-  return { count: present.length, P, tris, color, present, box, spacing, grid };
+  return { count: present.length, P, tris, color, present, box, spacing, grid, volume: volume || undefined };
 }
 
 const sizeFor = (detail: number, aspect: number) => {
@@ -115,20 +125,36 @@ const sizeFor = (detail: number, aspect: number) => {
   return { cols, rows };
 };
 
+/** Particles of a lump of slime: a shaken lattice, `keep(x, y, z)` says what is inside. Row-major from the top, front (z < 0) first. */
+function lumpOf(box: [number, number, number, number, number, number], spacing: number, keep: (x: number, y: number, z: number) => boolean, colorAt: (x: number, y: number, z: number) => Rgba, seed: number): TearSheet {
+  const P: number[] = [], C: number[] = [];
+  const [x0, y0, z0, x1, y1, z1] = box;
+  const nx = Math.max(1, Math.round((x1 - x0) / spacing)), ny = Math.max(1, Math.round((y1 - y0) / spacing)), nz = Math.max(1, Math.round((z1 - z0) / spacing));
+  let k = 0;
+  for (let c = 0; c <= nx; c++) for (let r = 0; r <= ny; r++) for (let q = 0; q <= nz; q++, k++) {
+    const jit = (a: number) => (hash01(k, seed * 5 + a) - 0.5) * 0.5 * spacing;
+    const x = x0 + (c / nx) * (x1 - x0), y = y1 - (r / ny) * (y1 - y0), z = z0 + (q / Math.max(1, nz)) * (z1 - z0);
+    if (!keep(x, y, z)) continue;
+    P.push(x + jit(1), y + jit(2), z + jit(3));
+    C.push(...colorAt(x, y, z));
+  }
+  const n = P.length / 3;
+  return finish(Float32Array.from(P), new Uint32Array(0), Float32Array.from(C), new Uint8Array(n).fill(1), spacing, undefined, true);
+}
+
+/** Most particles a lump of slime has. */
+export const MAX_GOO_PARTICLES = 2400;
+
+const gooCount = (detail: number) => Math.max(500, Math.min(MAX_GOO_PARTICLES, Math.round(1400 * (detail / 80) ** 1.5)));
+
 /** What shows when nothing is wired: a printed card for Paper, a green lump for Goo. */
-export function builtInSheet(material: TearMaterial, detail: number, gooColor: [number, number, number] = [0.4, 0.85, 0.22]): TearSheet {
+export function builtInSheet(material: TearMaterial, detail: number, gooColor: [number, number, number] = [0.4, 0.85, 0.22], seed = 1): TearSheet {
   if (material === 'goo') {
-    const aspect = 1.5;
-    const { cols, rows } = sizeFor(detail, aspect);
-    const w = 3.2;
-    const h = w / aspect;
-    return gridSheet({
-      cols, rows, width: w, height: h,
-      colorAt: (u, v) => slimeColor(u, v, gooColor),
-      // a lump: an ellipse, domed toward the viewer
-      keep: (u, v) => ((u - 0.5) / 0.5) ** 2 + ((v - 0.5) / 0.5) ** 2 <= 1,
-      height3d: (u, v) => -0.5 * Math.sqrt(Math.max(0, 1 - (((u - 0.5) / 0.5) ** 2 + ((v - 0.5) / 0.5) ** 2))),
-    });
+    // an egg of slime, wider than tall, as thick as it is tall; the particles fill it evenly
+    const a = 1.6, b = 1.0, c = 0.55;
+    const volume = (4 / 3) * Math.PI * a * b * c;
+    const spacing = Math.cbrt(volume / gooCount(detail));
+    return lumpOf([-a, -b, -c, a, b, c], spacing, (x, y, z) => (x / a) ** 2 + (y / b) ** 2 + (z / c) ** 2 <= 1, (x, y) => slimeColor((x / a + 1) / 2, (1 - y / b) / 2, gooColor), seed);
   }
   const aspect = 4 / 3;
   const { cols, rows } = sizeFor(detail, aspect);
@@ -136,6 +162,7 @@ export function builtInSheet(material: TearMaterial, detail: number, gooColor: [
   return gridSheet({
     cols, rows, width: w, height: w / aspect,
     colorAt: (u, v) => cardColor(u, v, aspect),
+    jitter: 0.3, seed,
     // a slight curl: the corners lift toward the viewer, so it is not a flat plane
     height3d: (u, v) => -0.12 * (((u - 0.5) * 2) ** 2 * 0.5 + ((v - 0.5) * 2) ** 2 * 0.25),
   });
@@ -165,10 +192,9 @@ function pictureGrid(pv: PointsValue, info: { width: number; height: number; ste
 }
 
 /** The sheet a wired picture makes: a regular grid of the picture's shape, its colours resampled to `detail` across. */
-function sheetFromPicture(pv: PointsValue, info: { width: number; height: number; step: number }, detail: number): TearSheet {
+function sheetFromPicture(pv: PointsValue, info: { width: number; height: number; step: number }, detail: number, material: TearMaterial, seed: number): TearSheet {
   const src = pictureGrid(pv, info);
   const aspect = info.width / info.height;
-  const { cols, rows } = sizeFor(detail, aspect);
   const w = PICTURE_WIDTH;
   const sample = (u: number, v: number): { c: Rgba; ok: boolean } => {
     const c = Math.max(0, Math.min(src.cols - 1, Math.floor(u * src.cols)));
@@ -176,10 +202,20 @@ function sheetFromPicture(pv: PointsValue, info: { width: number; height: number
     const k = r * src.cols + c;
     return { c: [src.rgba[k * 4], src.rgba[k * 4 + 1], src.rgba[k * 4 + 2], src.rgba[k * 4 + 3]], ok: src.has[k] === 1 && src.rgba[k * 4 + 3] > 0.5 };
   };
+  if (material === 'goo') {
+    // a thick slab: a few layers of the picture, the front one is what is seen
+    const layers = 3;
+    const across = Math.max(14, Math.round(Math.sqrt((gooCount(detail) * aspect) / layers)));
+    const spacing = w / (across - 1);
+    const h = w / aspect;
+    return lumpOf([-w / 2, -h / 2, -spacing * (layers - 1) / 2, w / 2, h / 2, spacing * (layers - 1) / 2], spacing, (x, y) => sample(x / w + 0.5, 0.5 - y / h).ok, (x, y) => sample(x / w + 0.5, 0.5 - y / h).c, seed);
+  }
+  const { cols, rows } = sizeFor(detail, aspect);
   return gridSheet({
     cols, rows, width: w, height: w / aspect,
     colorAt: (u, v) => sample(u, v).c,
     keep: (u, v) => sample(u, v).ok,
+    jitter: 0.3, seed,
   });
 }
 
@@ -197,16 +233,18 @@ function colorsOf(pv: PointsValue, pick: ArrayLike<number> | null, m: number, fa
 }
 
 /** The sheet of any points. `fallback` is the colour of points that have none. */
-export function sheetFromPoints(pv: PointsValue, detail: number, fallback: Rgba = [1, 1, 1, 1]): TearSheet {
-  if (pv.from?.kind === 'picture' && pv.count > 0) return sheetFromPicture(pv, pv.from, detail);
+export function sheetFromPoints(pv: PointsValue, detail: number, fallback: Rgba = [1, 1, 1, 1], material: TearMaterial = 'paper', seed = 1): TearSheet {
+  if (pv.from?.kind === 'picture' && pv.count > 0) return sheetFromPicture(pv, pv.from, detail, material, seed);
+  const goo = material === 'goo';
+  const limit = goo ? MAX_GOO_PARTICLES : MAX_TEAR_PARTICLES;
   let n = pv.count;
   let pick: Int32Array | null = null;
   let tris: Uint32Array | undefined = pv.tris && pv.tris.length >= 3 ? pv.tris : undefined;
-  if (n > MAX_TEAR_PARTICLES) {
+  if (n > limit) {
     // too many for a phone: thin them out evenly and join the rest again
-    pick = new Int32Array(MAX_TEAR_PARTICLES);
-    for (let k = 0; k < MAX_TEAR_PARTICLES; k++) pick[k] = Math.floor((k * n) / MAX_TEAR_PARTICLES);
-    n = MAX_TEAR_PARTICLES;
+    pick = new Int32Array(limit);
+    for (let k = 0; k < limit; k++) pick[k] = Math.floor((k * n) / limit);
+    n = limit;
     tris = undefined;
   }
   const P = new Float32Array(n * 3);
@@ -219,7 +257,7 @@ export function sheetFromPoints(pv: PointsValue, detail: number, fallback: Rgba 
   const color = colorsOf(pv, pick, n, fallback);
   const present = new Uint8Array(n).fill(1);
   const spacing = pointSpacing({ ...pv, count: n, P });
-  let linksOnly = false;
+  if (goo) return finish(P, new Uint32Array(0), color, present, spacing, undefined, true);
   if (!tris) {
     tris = delaunayTriangles(P, n, flattestPlane(P, n));
     // long thin triangles across gaps are not part of the thing: keep the ones with neighbour-sized edges
@@ -235,9 +273,6 @@ export function sheetFromPoints(pv: PointsValue, detail: number, fallback: Rgba 
       if (ok) keep.push(tris[t], tris[t + 1], tris[t + 2]);
     }
     tris = Uint32Array.from(keep);
-    if (!tris.length) linksOnly = true;
   }
-  const s = finish(P, tris, color, present, spacing);
-  if (linksOnly) s.linksOnly = true;
-  return s;
+  return finish(P, tris, color, present, spacing);
 }

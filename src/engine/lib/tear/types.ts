@@ -44,8 +44,8 @@ export interface TearSheet {
   spacing: number;
   /** Set for a regular grid (cols x rows, row 0 at the top). */
   grid?: { cols: number; rows: number };
-  /** Draw every link as a thin strand (a cloud of points that could not be joined into triangles). */
-  linksOnly?: boolean;
+  /** A lump (Goo): no triangles, the particles are joined by links to their neighbours in 3D. */
+  volume?: boolean;
 }
 
 /** The "Tear here" drawing: one number 0..1 per pixel, row 0 at the top, covering the sheet's x / y box. */
@@ -64,7 +64,7 @@ export const DEFAULT_SETTINGS: TearSettings = {
   stretchiness: 3.2,
   sag: 1,
   seed: 1,
-  substeps: 6,
+  substeps: 5,
   iterations: 2,
   delay: 0.3,
   fps: 30,

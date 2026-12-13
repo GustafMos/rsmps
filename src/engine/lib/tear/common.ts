@@ -1,0 +1,151 @@
+/**
+ * Tear Apart: small shared pieces of the solvers: seeded noise, link colouring (so that links solved together never share a particle),
+ * the held parts ("hands") and where they are taken, and the "Tear here" lookup.
+ */
+import type { TearMask, TearSettings, TearSheet } from './types';
+
+/** A hash of two integers to 0..1. */
+export function hash01(a: number, b: number): number {
+  let h = (Math.imul(a | 0, 0x9e3779b1) ^ Math.imul((b | 0) + 0x7f4a7c15, 0x85ebca6b)) >>> 0;
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d) >>> 0;
+  h = Math.imul(h ^ (h >>> 12), 0x297a2d39) >>> 0;
+  return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
+}
+
+/** Smooth value noise in 2D (0..1). */
+export function noise2(x: number, y: number, seed: number): number {
+  const xi = Math.floor(x), yi = Math.floor(y);
+  const fx = x - xi, fy = y - yi;
+  const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+  const h = (i: number, j: number) => hash01(i * 7919 + j * 104729, seed);
+  const a = h(xi, yi), b = h(xi + 1, yi), c = h(xi, yi + 1), d = h(xi + 1, yi + 1);
+  return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+}
+
+/**
+ * Graph colouring of links: the returned number for each link is such that two links with the same number share no particle. The solver
+ * visits the links colour by colour, so a batch can be solved in any order (or all at once on a graphics card) with the same result, and
+ * each link sees what the batches before it did (Gauss-Seidel), which carries a pull across a sheet far better than solving all at once.
+ * `a`, `b` are the link ends, `skip(l)` leaves a link out (colour 255).
+ */
+export function colourLinks(a: ArrayLike<number>, b: ArrayLike<number>, count: number, particles: number, skip?: (l: number) => boolean): Uint8Array {
+  const out = new Uint8Array(count).fill(255);
+  const used = new Uint32Array(particles * 2);
+  for (let l = 0; l < count; l++) {
+    if (skip && skip(l)) continue;
+    const p = a[l], q = b[l];
+    let c = 0;
+    for (; c < 63; c++) {
+      const w = c >> 5, bit = 1 << (c & 31);
+      if (!(used[p * 2 + w] & bit) && !(used[q * 2 + w] & bit)) break;
+    }
+    out[l] = c;
+    used[p * 2 + (c >> 5)] |= 1 << (c & 31);
+    used[q * 2 + (c >> 5)] |= 1 << (c & 31);
+  }
+  return out;
+}
+
+/** The "Tear here" drawing at (u, v) in 0..1 across the sheet (v = 0 at the top), 0..1. */
+export function sampleMask(m: TearMask, u: number, v: number): number {
+  const x = Math.max(0, Math.min(m.width - 1, Math.floor(u * m.width)));
+  const y = Math.max(0, Math.min(m.height - 1, Math.floor(v * m.height)));
+  return m.data[y * m.width + x];
+}
+
+/** What a held part does: 0 holds still, 1 = the left hand, 2 = the right hand, 3 = pushes toward the viewer, 4 = pulls down. */
+export type HandKind = 0 | 1 | 2 | 3 | 4;
+
+export interface Hands {
+  idx: number[];
+  kind: HandKind[];
+}
+
+/** How far the hands have moved at time t: still for `delay`, then an easy start into a steady pull. */
+export function pullAmount(s: TearSettings, t: number): number {
+  const u = t - s.delay;
+  if (u <= 0) return 0;
+  const ramp = 0.4;
+  const d = u < ramp ? (u * u) / (2 * ramp) : u - ramp / 2;
+  return s.pullSpeed * d;
+}
+
+/** Where a hand is, relative to where it started, after it has been moved `amt`. */
+export function handOffset(kind: HandKind, s: TearSettings, amt: number, out: Float32Array): void {
+  out[0] = out[1] = out[2] = 0;
+  if (kind === 0 || amt <= 0) return;
+  const goo = s.material === 'goo';
+  const sgn = kind === 1 ? -1 : 1;
+  if (s.how === 'burst') {
+    out[2] = -amt * (goo ? 1.1 : 1.3);
+    return;
+  }
+  if (s.how === 'rip') {
+    out[0] = sgn * amt * (goo ? 1.2 : 1);
+    out[1] = -amt * (goo ? 0.4 : 0.45);
+    out[2] = -amt * (goo ? 0.2 : 0.55);
+    return;
+  }
+  if (s.how === 'hang') {
+    if (kind === 4) { out[1] = -amt * 1.3; return; }
+    out[0] = sgn * amt * 0.95;
+    out[1] = -amt * 0.45;
+    return;
+  }
+  out[0] = sgn * amt * (goo ? 1.3 : 1);
+}
+
+/** The held parts for a sheet and a way of tearing: the edges or corners that are pulled and the places that are only held. */
+export function planHands(sh: TearSheet, s: TearSettings): Hands {
+  const [x0, y0, , x1, y1] = sh.box;
+  const W = Math.max(1e-6, x1 - x0), H = Math.max(1e-6, y1 - y0);
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const goo = s.material === 'goo';
+  const sp = sh.spacing;
+  const idx: number[] = [], kind: HandKind[] = [];
+  const add = (i: number, k: HandKind) => { idx.push(i); kind.push(k); };
+  const edge = Math.max(sp * 1.6, 0.035 * W);
+  for (let i = 0; i < sh.count; i++) {
+    if (!sh.present[i]) continue;
+    const px = sh.P[i * 3], py = sh.P[i * 3 + 1];
+    const dx = px - cx, dy = py - cy;
+    if (s.how === 'pulled') {
+      if (goo) { if (Math.abs(dx) >= 0.34 * W) add(i, dx < 0 ? 1 : 2); }
+      else if (px <= x0 + edge) add(i, 1);
+      else if (px >= x1 - edge) add(i, 2);
+    } else if (s.how === 'rip') {
+      if (goo) { if (Math.abs(dx) >= 0.36 * W && py > cy - 0.1 * H) add(i, dx < 0 ? 1 : 2); }
+      else if (py >= y1 - Math.max(edge * 1.5, 0.1 * H) && Math.abs(dx) >= 0.4 * W) add(i, dx < 0 ? 1 : 2);
+      else if (py <= y0 + Math.max(edge, 0.07 * H) && Math.abs(dx) <= 0.15 * W) add(i, 0);
+    } else if (s.how === 'hang') {
+      if (goo) {
+        if (py >= y1 - Math.max(sp * 1.2, 0.08 * H)) add(i, 0);
+        else if (py <= y0 + 0.18 * H) add(i, 4);
+      } else if (py >= y1 - Math.max(edge * 1.5, 0.1 * H) && Math.abs(dx) <= 0.3 * W) add(i, 0);
+      else if (py <= y0 + Math.max(edge * 1.5, 0.12 * H) && Math.abs(dx) >= 0.34 * W) add(i, dx < 0 ? 1 : 2);
+    } else {
+      const r = Math.hypot(dx, dy);
+      if (r <= (goo ? 0.2 : 0.09) * Math.min(W, H)) add(i, 3);
+      else if (!goo && (px <= x0 + edge || px >= x1 - edge || py <= y0 + edge || py >= y1 - edge)) add(i, 0);
+    }
+  }
+  return { idx, kind };
+}
+
+/** The common face of the two solvers. */
+export interface TearSim {
+  readonly sheet: TearSheet;
+  readonly s: TearSettings;
+  /** Particles now (Paper grows as tears split points in two). */
+  n: number;
+  step: number;
+  x: Float32Array;
+  /** Links that are broken now. */
+  readonly brokenCount: number;
+  reset(): void;
+  advance(steps: number): void;
+  snapshot(): unknown;
+  restore(snap: unknown): void;
+  /** Per particle: how torn (0..1) and how stretched (1 = not at all). */
+  stats(): { torn: Float32Array; stretch: Float32Array };
+}

@@ -3,7 +3,7 @@
  * nearest checkpoint (a copy of the whole state kept every `stride` frames) or from the start. The steps are fixed, so frame k is the same
  * state however it was reached (play, scrub, export).
  */
-import { TearSolver, type TearSnapshot } from './solver';
+import { createSolver, type TearSim } from './solver';
 import type { TearMask, TearSettings, TearSheet } from './types';
 
 const CHECKPOINT_EVERY = 24;
@@ -11,14 +11,14 @@ const MAX_CHECKPOINTS = 24;
 const MAX_RUNS = 4;
 
 export class TearRun {
-  readonly solver: TearSolver;
+  readonly solver: TearSim;
   private cur = -1;
   private stride = CHECKPOINT_EVERY;
-  private readonly checkpoints = new Map<number, TearSnapshot>();
+  private readonly checkpoints = new Map<number, unknown>();
   lastUse = 0;
 
   constructor(sheet: TearSheet, readonly settings: TearSettings, mask: TearMask | null) {
-    this.solver = new TearSolver(sheet, settings, mask);
+    this.solver = createSolver(sheet, settings, mask);
   }
 
   get frame(): number {
@@ -29,14 +29,14 @@ export class TearRun {
   }
 
   /** Bring the solver to the state of `frame`. */
-  ensure(frame: number): TearSolver {
+  ensure(frame: number): TearSim {
     const want = Math.max(0, Math.floor(frame));
     const s = this.solver;
     if (this.cur < 0 || want < this.cur) {
       let at = -1;
       for (const k of this.checkpoints.keys()) if (k <= want && k > at) at = k;
       if (at >= 0) {
-        s.restore(this.checkpoints.get(at)!);
+        s.restore(this.checkpoints.get(at) as never);
         this.cur = at;
       } else {
         s.reset();

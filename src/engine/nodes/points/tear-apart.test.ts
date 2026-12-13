@@ -23,7 +23,9 @@ describe('tear-apart node', () => {
     expect((first.points as PointsValue).attrs.torn).toBeTruthy();
     expect((first.points as PointsValue).attrs.stretch).toBeTruthy();
     const later = (await t.run('tear-apart', { detail: 40 }, {}, { seconds: 3, ...small })) as Record<string, unknown>;
-    expect((later.points as PointsValue).tris!.length).toBeLessThan(whole * 0.97);
+    // no triangle is removed; a tear splits points, so there are more of them and the pieces come apart
+    expect((later.points as PointsValue).tris!.length).toBe(whole);
+    expect((later.points as PointsValue).count).toBeGreaterThan((first.points as PointsValue).count + 20);
     expect((later.points as PointsValue).attrs.torn.data.some((v) => v > 0.3)).toBe(true);
     // the picture changed too
     expect(await t.diff(first.image as never, later.image as never)).toBeGreaterThan(0.5);
@@ -57,7 +59,9 @@ describe('tear-apart node', () => {
     const out = (await t.run('tear-apart', { detail: 32 }, { what: pic as never }, { seconds: 0, ...small })) as Record<string, unknown>;
     const pv = out.points as PointsValue;
     // 32 across, a 2:1 picture: 16 rows
-    expect(pv.count).toBe(32 * 16);
+    // 32 across, 16 rows (the first cut has split a few points)
+    expect(pv.count).toBeGreaterThanOrEqual(32 * 16);
+    expect(pv.count).toBeLessThan(32 * 16 + 30);
     const Cd = pv.attrs.Cd.data;
     expect(Cd[0]).toBeGreaterThan(0.9);
     expect(Cd[(31) * 4 + 2]).toBeGreaterThan(0.9);
