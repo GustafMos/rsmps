@@ -1,4 +1,4 @@
-import { rgba } from './gen-common';
+import { rgba, rotationZYX } from './gen-common';
 import type { ParsedModel } from './gen-model';
 import { modelPlacement, type ModelPlaceParams } from './model-render';
 import type { MaterialValue, ModelPart, ModelValue, TimeInfo } from '../types';
@@ -53,4 +53,64 @@ export function gasPart(gas: NonNullable<NonNullable<ModelPart['volume']>['gas']
 /** A part that is a fog (see `ModelPart.volume`). It fills no box, so it never changes how a scene is framed. */
 export function fogPart(fog: NonNullable<NonNullable<ModelPart['volume']>['fog']>): ModelPart {
   return { mesh: emptyMesh(), matrix: [...IDENTITY], volume: { fog } };
+}
+
+/* ------------------------------ Model Part: pop one part out of a model ------------------------------ */
+
+const mul4 = (a: readonly number[], b: readonly number[]): number[] => {
+  const o = new Array<number>(16).fill(0);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k];
+  return o;
+};
+
+/** Where a part stands in the scene: the middle of its box (the box's 8 corners, placed by `matrix`, averaged). Parts with no triangles use their matrix's move. */
+export function partCentre(part: ModelPart): [number, number, number] {
+  const { min, max } = part.mesh.bounds;
+  const m = part.matrix;
+  const c = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
+  return [0, 1, 2].map((r) => m[r] * c[0] + m[4 + r] * c[1] + m[8 + r] * c[2] + m[12 + r]) as [number, number, number];
+}
+
+/** The middle of all the parts together (for the handles on a popped part). */
+export function modelCentre(model: ModelValue): [number, number, number] {
+  const parts = model.parts.filter((p) => p.mesh.triangleCount > 0);
+  if (!parts.length) return [0, 0, 0];
+  const sum = [0, 0, 0];
+  for (const p of parts) partCentre(p).forEach((v, i) => (sum[i] += v));
+  return sum.map((v) => v / parts.length) as [number, number, number];
+}
+
+export interface PartOffset {
+  posX: number; posY: number; posZ: number;
+  rotX: number; rotY: number; rotZ: number;
+  objectScale: number;
+}
+
+/** Turn and size about `centre`, then move by `pos`: world' = centre + pos + R * s * (world - centre). Column-major 4x4. */
+export function partOffsetMatrix(centre: readonly number[], o: PartOffset): number[] {
+  const R = rotationZYX(o.rotX, o.rotY, o.rotZ);
+  const s = o.objectScale;
+  const rows = [0, 1, 2].map((r) => [R[r * 3] * s, R[r * 3 + 1] * s, R[r * 3 + 2] * s]);
+  const t = [0, 1, 2].map((r) => centre[r] + [o.posX, o.posY, o.posZ][r] - (rows[r][0] * centre[0] + rows[r][1] * centre[1] + rows[r][2] * centre[2]));
+  return [rows[0][0], rows[1][0], rows[2][0], 0, rows[0][1], rows[1][1], rows[2][1], 0, rows[0][2], rows[1][2], rows[2][2], 0, t[0], t[1], t[2], 1];
+}
+
+const NO_OFFSET: PartOffset = { posX: 0, posY: 0, posZ: 0, rotX: 0, rotY: 0, rotZ: 0, objectScale: 1 };
+
+/** The part the Part setting (1-based) points at, kept in range (null = the model has no parts). */
+export const partIndex = (n: number, part: number): number => (n <= 0 ? -1 : Math.min(n, Math.max(1, Math.round(part) || 1)) - 1);
+
+/** What a part is called: its own name, else "Part N" (1-based). */
+export const partName = (part: ModelPart, index: number): string => part.name?.trim() || `Part ${index + 1}`;
+
+/** Splits one part out: `part` has just that one part (placed by the offset), `rest` all the others, untouched. Same part objects, so nothing is copied. */
+export function splitModel(model: ModelValue, part: number, offset: Partial<PartOffset> = {}): { part: ModelValue; rest: ModelValue; index: number } {
+  const i = partIndex(model.parts.length, part);
+  if (i < 0) return { part: modelValue([]), rest: modelValue([]), index: -1 };
+  const o = { ...NO_OFFSET, ...offset };
+  const src = model.parts[i];
+  const moved = o.posX === 0 && o.posY === 0 && o.posZ === 0 && o.rotX === 0 && o.rotY === 0 && o.rotZ === 0 && o.objectScale === 1
+    ? src
+    : { ...src, matrix: mul4(partOffsetMatrix(partCentre(src), o), src.matrix) };
+  return { part: modelValue([moved]), rest: modelValue(model.parts.filter((_, k) => k !== i)), index: i };
 }
