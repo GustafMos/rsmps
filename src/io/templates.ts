@@ -460,6 +460,37 @@ export const TEMPLATES: Template[] = [
 
   /* ------------------------------------------ Video art ------------------------------------------ */
   make({
+    id: 'build-your-own-glitch',
+    title: 'Build your own glitch',
+    group: 'Video art',
+    description: 'A glitch made from small parts: split the colors, tear rows, pixelate patches, and let random bursts switch it on and off. Follow the numbers 1 to 5.',
+    graph: build(
+      'Build your own glitch',
+      [
+        { id: 'bg', at: [0, 0], type: 'pattern', label: 'Your picture (swap me)', params: { kind: 'checker', cellSize: 90, colorA: [0.95, 0.2, 0.5, 1], colorB: [0.1, 0.12, 0.5, 1] } },
+        { id: 'txt', at: [300, 0], type: 'text', label: 'Your words', params: { text: 'GLITCH', fontSize: 340, weight: 900 } },
+        { id: 'pic', at: [600, 0], type: 'merge', label: 'Picture and words', params: { mode: 'normal' } },
+        { id: 'red', at: [900, 0], type: 'shift', label: '1 Color split: red right', params: { shiftX: 8, onlyG: false, onlyB: false } },
+        { id: 'blue', at: [1200, 0], type: 'shift', label: '1 Color split: blue left', params: { shiftX: -6, onlyR: false, onlyG: false } },
+        { id: 'rows', at: [1200, 420], type: 'bands', label: '2 Tear rows', params: { count: 40, variety: 0.7, reroll: 3 } },
+        { id: 'tearAmount', at: [1500, 420], type: 'math', label: '2 Tear size', params: { op: 'multiply', b: 40 } },
+        { id: 'tear', at: [1500, 0], type: 'shift', label: '2 Tears', params: { shiftX: 40 } },
+        { id: 'patches', at: [1800, 420], type: 'cells', label: '3 Blocky patches', params: { block: 32, lit: 0.12, reroll: 3 } },
+        { id: 'blocky', at: [1800, 0], type: 'pixelate', label: '3 Pixelate the patches', params: { mode: 'block-size', blockSize: 32 } },
+        { id: 'bursts', at: [900, 420], type: 'random-bursts', label: '4 Come and go', params: { rate: 4, length: 3 } },
+        { id: 'stutter', at: [2100, 0], type: 'hold-frame', label: '5 Stutter' },
+        { ...OUT, at: [2400, 0] },
+      ],
+      [
+        'bg>txt.size', 'bg>pic.background', 'txt>pic.foreground',
+        'pic>red', 'red>blue', 'blue>tear', 'rows>tear.map',
+        'bursts.value>tearAmount.a', 'tearAmount.value>tear.shiftX',
+        'tear>blocky', 'patches.mask>blocky.mask', 'bursts.value>blocky.mix',
+        'blocky>stutter', 'bursts.value>stutter.hold', 'stutter>out',
+      ],
+    ),
+  }),
+  make({
     id: 'regions-different-effects',
     title: 'Different effects on tracked regions',
     group: 'Video art',

@@ -7,7 +7,7 @@ import { harness } from '../testing';
 
 /** Nodes that look like picture effects (an `image` input and output in a group that takes Only affect) but opted out with `limitable: false`. Change this list on purpose only. */
 export const ONLY_AFFECT_OPTED_OUT = [
-  'array', 'autotile', 'cache', 'crop', 'datamosh-real', 'frame-array', 'freeze', 'loop', 'normal-map', 'pad', 'pixel-upscale', 'recorder',
+  'array', 'autotile', 'cache', 'crop', 'datamosh-real', 'frame-array', 'freeze', 'hold-frame', 'loop', 'normal-map', 'pad', 'pixel-upscale', 'recorder',
   'repeat', 'resize', 'retime', 'scope', 'split-channels', 'stabilize', 'time-offset', 'track-camera', 'upscale-smart',
 ];
 
@@ -66,7 +66,7 @@ describe('Only affect: which nodes get it', () => {
 });
 
 // set after the first run of this file; the test above pins it
-const LIMITED_COUNT = 107;
+const LIMITED_COUNT = 108;
 
 describe('Only affect: the kernel', () => {
   it('does no extra pass while nothing is limited', async () => {
