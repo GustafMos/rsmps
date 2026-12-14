@@ -2,6 +2,11 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [Unreleased]
+
+### Fixed
+- Recorder clips are full quality. Automatic now records the camera itself and adds the effects when you stop, at full size and every frame, on a computer as well as on a phone; "As seen" is only used when no camera feeds the Recorder, and then it says nothing. Clips get about 60 % more data (Smaller files, High and Best all got a higher bitrate), so they look clean instead of noisy. Frames are no longer doubled or skipped: a camera clip takes each camera picture once, at its own time, and the encoder works in quality mode instead of live-stream mode. The raw camera clip of a smooth take keeps the chosen clip size and the best detail, and the effects are rendered at High quality like an export. When "As seen" records a preview that is smaller than the clip, the Recorder now says so.
+
 ## [0.90.0-beta.13] - 2026-12-12
 
 Keyframes you can split and merge, one Output that saves several files, and steadier graphics on phones.

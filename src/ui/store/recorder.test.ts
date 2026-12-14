@@ -8,9 +8,9 @@ import { RecorderController, formatRemaining, recordLabel, recorderSettings, rem
 
 describe('Recorder settings and button', () => {
   it('reads the node settings with defaults', () => {
-    expect(recorderSettings({}, false)).toEqual({ time: 'run', sound: true, download: true, maxSide: 1920, quality: 'seen', detail: 'high', keepRaw: true });
-    expect(recorderSettings({ time: 'loop', sound: false, download: false, size: '1280', keepRaw: false }, false)).toEqual({ time: 'loop', sound: false, download: false, maxSide: 1280, quality: 'seen', detail: 'high', keepRaw: false });
-    expect(recorderSettings({ time: 'x', size: '99999' }, false)).toEqual({ time: 'run', sound: true, download: true, maxSide: 1920, quality: 'seen', detail: 'high', keepRaw: true });
+    expect(recorderSettings({}, false)).toEqual({ time: 'run', sound: true, download: true, maxSide: 1920, quality: 'smooth', auto: true, detail: 'high', keepRaw: true });
+    expect(recorderSettings({ time: 'loop', sound: false, download: false, size: '1280', keepRaw: false }, false)).toEqual({ time: 'loop', sound: false, download: false, maxSide: 1280, quality: 'smooth', auto: true, detail: 'high', keepRaw: false });
+    expect(recorderSettings({ time: 'x', size: '99999' }, false)).toEqual({ time: 'run', sound: true, download: true, maxSide: 1920, quality: 'smooth', auto: true, detail: 'high', keepRaw: true });
   });
   it('"Automatic" quality is the smooth way on a phone or tablet and the instant way on a computer; a choice is kept anywhere', () => {
     expect(recorderSettings({ detail: 'best' }, false).detail).toBe('best');
@@ -18,9 +18,9 @@ describe('Recorder settings and button', () => {
     expect(recorderSettings({ detail: 'x' }, false).detail).toBe('high');
     expect(recorderSettings({}, true).quality).toBe('smooth');
     expect(recorderSettings({ quality: 'auto' }, true).quality).toBe('smooth');
-    expect(recorderSettings({ quality: 'auto' }, false).quality).toBe('seen');
-    expect(recorderSettings({ quality: 'seen' }, true).quality).toBe('seen');
-    expect(recorderSettings({ quality: 'smooth' }, false).quality).toBe('smooth');
+    expect(recorderSettings({ quality: 'auto' }, false)).toMatchObject({ quality: 'smooth', auto: true }); // Automatic is smooth on a computer too
+    expect(recorderSettings({ quality: 'seen' }, true)).toMatchObject({ quality: 'seen', auto: false });
+    expect(recorderSettings({ quality: 'smooth' }, false)).toMatchObject({ quality: 'smooth', auto: false });
   });
   it('the button shows how far the rendering is, and the time left is said in round words', () => {
     expect(recordLabel({ phase: 'rendering', nodeId: 'a', seconds: 0, progress: 0.42 }, true)).toBe('Rendering 42%');
@@ -33,8 +33,8 @@ describe('Recorder settings and button', () => {
   });
   it('a take is rendered in the frame of the active Output, as H.264, no larger than the clip size', () => {
     expect(takeOutputParams(null, { width: 1280, height: 720 }, 1920)).toMatchObject({ kind: 'video', codec: 'avc', scale: 1 });
-    expect(takeOutputParams(null, { width: 1920, height: 1080, fps: 30 }, 1920).bitrate).toBe(16);
-    expect(takeOutputParams(null, { width: 1920, height: 1080, fps: 30 }, 1920, 'best').bitrate).toBe(28);
+    expect(takeOutputParams(null, { width: 1920, height: 1080, fps: 30 }, 1920).bitrate).toBe(25);
+    expect(takeOutputParams(null, { width: 1920, height: 1080, fps: 30 }, 1920, 'best').bitrate).toBe(44);
     expect(takeOutputParams(null, { width: 1920, height: 1080 }, 1920, 'standard').bitrate).toBe(12);
     expect(takeOutputParams(null, { width: 1280, height: 720 }, 1920).bitrate).toBe(12);
     expect(takeOutputParams(null, { width: 1280, height: 720 }, 1920).frame).toBeUndefined(); // the project frame as it is
@@ -100,7 +100,7 @@ function setup(opts: { silentScreen?: boolean; startsOnEnable?: boolean; enableF
   const ctl = new RecorderController(ed, io, env, rec as unknown as LiveRecorder);
   return { ctl, log, toasts, added, timers, rec, started: () => started };
 }
-const RUN: RecorderSettings = { time: 'run', sound: true, download: true, maxSide: 1920, quality: 'seen', detail: 'high', keepRaw: true };
+const RUN: RecorderSettings = { time: 'run', sound: true, download: true, maxSide: 1920, quality: 'seen', auto: false, detail: 'high', keepRaw: true };
 const settle = () => new Promise((r) => setTimeout(r, 10));
 
 describe('Take picture', () => {
@@ -277,7 +277,7 @@ describe('recorder: which sound is recorded', () => {
 
 /* ------------------------------------------ smooth: record the sources, render the effects after ------------------------------------------ */
 
-const SMOOTH: RecorderSettings = { ...RUN, quality: 'smooth' };
+const SMOOTH: RecorderSettings = { ...RUN, quality: 'smooth', auto: false };
 
 interface SmoothOpts {
   /** Live picture nodes in the graph (default: one Webcam). */
@@ -323,7 +323,7 @@ function setupSmooth(opts: SmoothOpts = {}) {
     },
     toast: (m: string) => void toasts.push(m),
   } as unknown as Editor & { exportBlocked?: string | null };
-  const recs: { label: string; fps: number; audio?: () => unknown; orient?: () => unknown; startedAt: number; state: string; seconds: number; fail?: boolean; onAutoStop: ((r: 'limit' | 'error', e?: Error) => void) | null }[] = [];
+  const recs: { label: string; fps: number; audio?: () => unknown; orient?: () => unknown; startedAt: number; state: string; seconds: number; opts?: { maxSide?: number; detail?: string }; fail?: boolean; onAutoStop: ((r: 'limit' | 'error', e?: Error) => void) | null }[] = [];
   const session = { recording: false, startRecording: () => void log.push('motion.start'), stopRecording: () => (log.push('motion.stop'), { v: 1, fps: 25 }) };
   const io = {
     registry: { get: (type: string) => ({ params: {}, category: type === 'image-out' ? 'output' : 'fx' }) },
@@ -382,8 +382,9 @@ function setupSmooth(opts: SmoothOpts = {}) {
         seconds: 4,
         fail: false,
         onAutoStop: null as ((r: 'limit' | 'error', e?: Error) => void) | null,
-        start(_get: () => unknown, o: { fps: number; label: string; audio?: () => unknown; orient?: () => unknown }) {
-          Object.assign(r, { label: o.label, fps: o.fps, audio: o.audio, orient: o.orient, state: 'recording' });
+        opts: undefined as { maxSide?: number; detail?: string } | undefined,
+        start(_get: () => unknown, o: { fps: number; label: string; audio?: () => unknown; orient?: () => unknown; maxSide?: number; detail?: string }) {
+          Object.assign(r, { label: o.label, fps: o.fps, audio: o.audio, orient: o.orient, state: 'recording', opts: o });
           log.push(`raw.start ${o.label}`);
         },
         async stop() {
@@ -564,6 +565,28 @@ describe('smooth recording: the sources are recorded, the effects are rendered a
     none.ctl.toggle('rec1', SMOOTH);
     none.firstPicture();
     expect(none.ctl.store.get().notes.join(' ')).toMatch(/Motion sensors are not running/);
+  });
+
+  it('Automatic with nothing live upstream records as seen without a toast; Smooth said so explicitly still says why', () => {
+    const t = setupSmooth({ cams: 0 });
+    t.ctl.toggle('rec1', { ...SMOOTH, auto: true });
+    expect(t.toasts.join(' ')).not.toMatch(/No live camera/);
+    expect(t.log).toContain('rec.start');
+  });
+
+  it('raw camera clips keep the chosen clip size and the best detail; the render is at high quality', async () => {
+    const t = setupSmooth();
+    t.ctl.toggle('rec1', { ...SMOOTH, maxSide: 3840, detail: 'standard' });
+    expect(t.recs[0].opts).toMatchObject({ maxSide: 3840, detail: 'best' });
+    t.firstPicture();
+    await t.ctl.stop();
+    expect(t.runs[0].renderQuality).toBe('high');
+  });
+
+  it('as seen: says so when the preview is smaller than the clip would be', () => {
+    const t = setupSmooth({ cams: 0 });
+    t.ctl.toggle('rec1', { ...SMOOTH, auto: true }); // project 1280 x 720, viewer canvas 640 x 360
+    expect(t.ctl.store.get().notes.join(' ')).toMatch(/preview is shown at 50 % size.*Smooth, effects after/);
   });
 
   it('with nothing live upstream it records as seen and says what Export is for', () => {
