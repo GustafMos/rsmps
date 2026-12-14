@@ -4,8 +4,26 @@ import { FIRE_LOOK_NAMES, GAS_QUALITY, defaultGasCamera, fireGeo, fireLook, fire
 import { cacheEstimate, gasFrame, pickField, runGasCache } from '../../lib/gas/node-run';
 import { gasToAtlas, renderGas } from '../../lib/gas/render';
 import { gasPart, modelValue } from '../../lib/model-value';
+import { gasPointsGpu } from '../../lib/volume-points';
 import { gasSignature } from '../../lib/gas/sim';
-import type { ImageValue } from '../../types';
+import { splatEmission, type Emission } from '../../lib/gas/points-source';
+import { pointsOnCpu } from '../../lib/points-gpu';
+import type { ImageValue, NodeGpu, PointsValue } from '../../types';
+
+/** One frame's emission of a points value (the value is immutable, so the splat is kept with it). */
+const splats = new WeakMap<PointsValue, Map<string, Emission>>();
+async function emissionOf(gpu: NodeGpu, raw: PointsValue, geo: ReturnType<typeof fireGeo>): Promise<Emission> {
+  const key = `${geo.nx}x${geo.ny}x${geo.nz}|${geo.cell}|${geo.lo.join(',')}`;
+  let m = splats.get(raw);
+  if (!m) splats.set(raw, (m = new Map()));
+  let hit = m.get(key);
+  if (!hit) {
+    hit = splatEmission(await pointsOnCpu(gpu, raw), geo);
+    if (m.size > 3) m.clear();
+    m.set(key, hit);
+  }
+  return hit;
+}
 
 /**
  * Smoke & Fire 3D: real-time 3D fire, smoke and steam. A 3D grid gas simulation on the GPU (lib/gas/sim.ts: heat makes the gas rise, swirls
@@ -33,18 +51,24 @@ export default defineNode({
       'Add it. A small campfire already burns on the floor (y = -1, where a default 3D Object stands). Pick a Look: Campfire, Torch, Smoke column, Steam or Chimney smoke. Size makes it bigger, Amount is how much fuel it burns. Flame color changes the fire; Your own colors lets you pick a Core color (the hot middle) and an Edge color (the tips).',
       'Wind strength blows it sideways; Wind direction says where to (0 = to the right, 90 = away from the camera). Source X and Source Z move where it burns. Quality sets how finely the air is simulated: Phone-friendly is light enough for real time.',
       'To put it among 3D Objects: right-click it and choose "Put in a 3D Scene". The fire then burns inside the scene: objects in front hide it, it hides what is behind it, and the scene\'s Camera and light are used. It also lights the 3D Objects near it with a warm flickering glow (switch "Lights the scene" off to stop that). (The older way still works: a Stack with the same Camera, and the Hide behind switch.)',
-      'It is calculated live, one step per frame, and starts again every loop. For a heavy scene press "Cache simulation" in the panel: it calculates every frame once and then plays from it; if you change the fire, press it again. In a project set to Live this happens by itself: a moment after you stop changing it, it caches in the background while everything else keeps playing, and shows a striped "Caching in the background" card until it is ready. Any result can also be baked with the Cache / Bake node.',
+      'To set something on fire: wire Points into "Burn from these points" (a Simulate Points cloud, or a model\'s skin from To Points), or right-click a node that makes points and choose "Set on fire". The campfire is then replaced: fire and smoke pour out of every point, where it is and as it moves. Bigger points burn more, brighter points burn hotter, and old points fade. The points must be inside the invisible box (2 wide at Size 1: raise Size for a bigger cloud). It is calculated live, one step per frame, and starts again every loop. For a heavy scene press "Cache simulation" in the panel: it calculates every frame once and then plays from it; if you change the fire, press it again. In a project set to Live this happens by itself: a moment after you stop changing it, it caches in the background while everything else keeps playing, and shows a striped "Caching in the background" card until it is ready. Any result can also be baked with the Cache / Bake node.',
     ],
-    seeAlso: ['explosion-3d', 'liquid-3d', 'fog-3d', 'object-3d', 'cache'],
+    seeAlso: ['simulate-points', 'to-points', 'explosion-3d', 'liquid-3d', 'fog-3d', 'object-3d', 'cache'],
   },
   keywords: ['fire', 'smoke', 'steam', 'flame', 'campfire', 'torch', 'bonfire', 'chimney', 'burn', 'burning', 'fume', 'simulation', 'volumetric', 'vapor', 'candle', '3d', 'fluid'],
   inputs: {
     camera: { type: 'camera', label: 'Camera' },
+    points: { type: 'points', label: 'Burn from these points' },
     sizeFrom: { type: 'image', label: 'Size from' },
     hide: { type: 'image', label: 'Hide behind (Depth)', visibleIf: (p) => p.hideBehind === true },
   },
-  outputs: { image: { type: 'image', label: 'Image' }, depth: { type: 'image', label: 'Depth' }, model: { type: 'model', label: '3D Model' } },
-  optionalOutputs: ['depth', 'model'],
+  outputs: {
+    image: { type: 'image', label: 'Image' },
+    depth: { type: 'image', label: 'Depth' },
+    model: { type: 'model', label: '3D Model' },
+    points: { type: 'points', label: 'Points', hint: 'A point wherever the smoke and fire are thick enough, coloured like the look and moving with the air. Its Color alpha is how thick it is there.' },
+  },
+  optionalOutputs: ['depth', 'model', 'points'],
   defaultPins: ['look', 'amount'],
   params: {
     look: {
@@ -121,11 +145,27 @@ export default defineNode({
     paramsOnDone: { simulation: 'cache' },
     required: 'never',
     gpu: true,
-    signature: (p) => gasSignature(fireSpec(p as unknown as FireParams, fireGeo(p as unknown as FireParams, FLOOR), 30)),
+    signature: (p, inputs) => gasSignature(fireSpec({ ...(p as unknown as FireParams), fromPoints: !!inputs.points }, fireGeo(p as unknown as FireParams, FLOOR), 30)) + (inputs.points ? `|${inputs.points}` : ''),
     estimate: (p, project) => cacheEstimate(fireSpec(p as unknown as FireParams, fireGeo(p as unknown as FireParams, FLOOR), project.fps), Math.max(1, Math.round(project.duration * project.fps))),
     async run(job) {
       const p = job.params as unknown as FireParams;
-      return runGasCache(job, fireSpec(p, fireGeo(p, FLOOR), job.fps));
+      const geo = fireGeo(p, FLOOR);
+      // points wired: they are the source, pulled frame by frame as the cache runs
+      const first = await job.pull('points', { frame: 0, quality: 'final' });
+      const wired = first.value !== null && first.value !== undefined;
+      first.release();
+      const spec = fireSpec({ ...p, fromPoints: wired }, geo, job.fps);
+      if (!wired) return runGasCache(job, spec);
+      return runGasCache(job, spec, async (frame) => {
+        const pulled = await job.pull('points', { frame, quality: 'final' });
+        try {
+          const v = pulled.value as PointsValue | null;
+          if (!v || v.count <= 0) return null;
+          return splatEmission(v.gpu && v.P.length === 0 ? await pointsOnCpu(job.gpu as unknown as NodeGpu, v) : v, geo).data;
+        } finally {
+          pulled.release();
+        }
+      });
     },
   },
   heavy: {
@@ -135,20 +175,23 @@ export default defineNode({
       return p.quality === 'phone' ? null : 'Smoke and fire is calculated live at this quality and may stutter. Cache it (Cache simulation) or pick Phone-friendly.';
     },
   },
-  summary: (p) => `${FIRE_LOOK_NAMES[p.look as keyof typeof FIRE_LOOK_NAMES] ?? 'Campfire'} · ${GAS_QUALITY[qualityOf(p.quality)].name} · ${p.simulation === 'cache' ? 'cached (live if out of date)' : 'live'}`,
+  summary: (p, wired) => `${wired?.has('points') ? 'Burning from the points · ' : ''}${FIRE_LOOK_NAMES[p.look as keyof typeof FIRE_LOOK_NAMES] ?? 'Campfire'} · ${GAS_QUALITY[qualityOf(p.quality)].name} · ${p.simulation === 'cache' ? 'cached (live if out of date)' : 'live'}`,
   async render(ctx) {
     const p = applyCameraLight(ctx.params as typeof ctx.params & { ambient: number }, ctx.in.camera);
-    const fp = p as unknown as FireParams;
+    const raw = ctx.in.points as PointsValue | null | undefined;
+    const fp = { ...(p as unknown as FireParams), fromPoints: !!raw };
     const size = ctx.in.sizeFrom ?? ctx.canvas;
     const fps = ctx.time.fps;
     const geo = fireGeo(fp, FLOOR);
     const spec = fireSpec(fp, geo, fps);
     const frame = gasFrame(ctx.time);
-    const field = await pickField(ctx.gpu, ctx.process, spec, frame, p.simulation);
+    // points as the source: this frame's emission grid (nothing emits when the cloud is empty)
+    const emission = raw ? (raw.count > 0 ? (await emissionOf(ctx.gpu, raw, geo)).data : null) : undefined;
+    const field = await pickField(ctx.gpu, ctx.process, spec, frame, p.simulation, emission);
     if (!field) {
       // Being cached in the background: not live, and nothing stored to show yet.
       const card = await ctx.process!.standIn();
-      return { image: card.image ?? null, depth: null, model: null } as never;
+      return { image: card.image ?? null, depth: null, model: null, points: null } as never;
     }
     const az = (p.lightAzimuth * Math.PI) / 180;
     const el = (p.lightElevation * Math.PI) / 180;
@@ -171,9 +214,10 @@ export default defineNode({
     });
     // for a 3D Scene: this frame's field as a picture of tiles that rides on the model wire (the scene draws it with its own camera and sun)
     let model = null;
-    if (ctx.wants('model')) {
+    let points = null;
+    if (ctx.wants('model') || ctx.wants('points')) {
       const atlas = gasToAtlas(ctx.gpu, field.buffer, geo.nx, geo.ny, geo.nz, size.unit ?? 1);
-      model = modelValue([
+      if (ctx.wants('model')) model = modelValue([
         gasPart({
           atlas: atlas.image,
           cols: atlas.cols,
@@ -188,8 +232,9 @@ export default defineNode({
           lights: p.lightsScene !== false,
         }),
       ]);
+      if (ctx.wants('points')) points = gasPointsGpu(ctx.gpu, { atlas: atlas.image, cols: atlas.cols, nx: geo.nx, ny: geo.ny, nz: geo.nz, lo: geo.lo, hi: geo.hi, look: fireLook(fp), velocity: field.velocity });
     }
     field.release();
-    return { image, depth, model } as never;
+    return { image, depth, model, points } as never;
   },
 });

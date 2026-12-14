@@ -5,6 +5,7 @@ import { Icon } from '../components/Icon';
 import { NumberField } from '../components/NumberField';
 import { CheckField, ColorField, SelectField, TextField, Vec2Field } from '../components/fields';
 import { parseHex, toHex } from '../lib/colorMath';
+import { clampChoice, numberChoices, useWiredValue } from '../lib/inputValue';
 import { LayerList } from '../graph/LayerList';
 import { paramBundles, paramMotion, paramSocketType, type ParamBundle } from '../../engine/define';
 import { outputType } from '../../engine/graph';
@@ -660,6 +661,10 @@ function ParamControl({ node, def, keyName, p, isWired, via, wiredFrom, pinned, 
   const { ed, io } = useApp();
   const level = useEd((st) => st.level);
   const label = p.label ?? keyName;
+  // a number that counts the items of a wired value (the parts of a model) shows their names once that wire is read
+  const namesFrom = p.type === 'number' ? p.namesFrom : undefined;
+  const wiredValue = useWiredValue(node.id, namesFrom?.input ?? null);
+  const itemNames = namesFrom && wiredValue ? namesFrom.list(wiredValue) : [];
   // Key button: a setting that a Keyframes node feeds shows (and edits) what the keys give at the play head
   const keyKind = keyKindOf(def.id, p);
   const keying = keyKind ? findKeying(level, node.id, keyName) : null;
@@ -713,7 +718,7 @@ function ParamControl({ node, def, keyName, p, isWired, via, wiredFrom, pinned, 
   } else {
     switch (p.type) {
       case 'number':
-        control = <NumberField large name={label} askKey={`${node.id}:${keyName}`} softMax={p.softMax} scrubSpan={p.scrubSpan} value={value as number} min={p.min} max={p.max} step={p.step} unit={p.unit} integer={p.integer} autoUnder={p.autoUnder} defaultValue={p.default} onChange={set} />;
+        control = itemNames.length ? <SelectField large value={clampChoice(Number(value), itemNames.length)} options={numberChoices(itemNames)} onChange={(v) => set(Number(v))} label={label} /> : <NumberField large name={label} askKey={`${node.id}:${keyName}`} softMax={p.softMax} scrubSpan={p.scrubSpan} value={value as number} min={p.min} max={p.max} step={p.step} unit={p.unit} integer={p.integer} autoUnder={p.autoUnder} defaultValue={p.default} onChange={set} />;
         if (p.unit === 's') {
           control = (
             <div className="rs-insp__nowrap">

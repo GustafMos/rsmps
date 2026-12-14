@@ -359,7 +359,7 @@ fn surf(pw: vec3f, nw: vec3f, rd: vec3f) -> vec3f {
         MESH_CACHE.set(key, hit);
         while (MESH_CACHE.size > MESH_CACHE_MAX) MESH_CACHE.delete(MESH_CACHE.keys().next().value as string);
       }
-      model = modelValue(hit.mesh.triangleCount ? [modelPart(hit.mesh, { ...p, autoFit: false, objectScale: objScale, colorMode: 'model', shading: 'smooth', baseColor: [1, 1, 1, 1] }, ctx.time, mat)] : []);
+      model = modelValue(hit.mesh.triangleCount ? [{ ...modelPart(hit.mesh, { ...p, autoFit: false, objectScale: objScale, colorMode: 'model', shading: 'smooth', baseColor: [1, 1, 1, 1] }, ctx.time, mat), name: 'Picture' }] : []);
     }
     return { image: out.image, depth: out.depth, model };
   },

@@ -159,9 +159,9 @@ export default defineNode({
       shading: 'smooth',
       colorMode: 'model',
     };
-    const cloth: ModelPart = { ...modelPart(flagMesh(layout, positions, ctx.path, material), place, ctx.time), material: withPictureColor(null, pic) };
+    const cloth: ModelPart = { name: 'Flag', ...modelPart(flagMesh(layout, positions, ctx.path, material), place, ctx.time), material: withPictureColor(null, pic) };
     const parts: ModelPart[] = [cloth];
-    if (p.pole) parts.push(modelPart(poleMesh(layout), place, ctx.time));
+    if (p.pole) parts.push({ name: 'Pole', ...modelPart(poleMesh(layout), place, ctx.time) });
 
     const image = await renderModelParts(ctx, p, size, ctx.in.camera, parts);
     return { image, model: ctx.wants('model') ? modelValue(parts) : null };

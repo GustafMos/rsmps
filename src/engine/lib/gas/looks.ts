@@ -81,6 +81,8 @@ const FIRE_LOOKS: Record<Exclude<FireLookId, 'custom'>, FireLookDef> = {
 
 /** The numbers a node's settings give for the Smoke & Fire solver. `fps` is the project frame rate. */
 export interface FireParams {
+  /** True when points are wired in: they are the source (the fixed one is off). */
+  fromPoints?: boolean;
   look: string;
   size: number;
   amount: number;
@@ -163,6 +165,7 @@ export function fireSpec(p: FireParams, geo: GasGeo, fps: number): GasSpec {
     windZ: r3(Math.sin(az) * wind),
     windCoupling: 0.6,
     burst: null,
+    ...(p.fromPoints ? { pts: true } : {}),
     iterations: GAS_QUALITY[qualityOf(p.quality)].iters,
   };
 }

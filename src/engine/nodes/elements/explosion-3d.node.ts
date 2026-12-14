@@ -4,6 +4,7 @@ import { BLAST_LOOK_NAMES, GAS_QUALITY, blastGeo, blastLook, blastSparks, blastS
 import { cacheEstimate, gasFrame, pickField, runGasCache } from '../../lib/gas/node-run';
 import { gasToAtlas, renderGas } from '../../lib/gas/render';
 import { gasPart, modelValue } from '../../lib/model-value';
+import { gasPointsGpu } from '../../lib/volume-points';
 import { gasSignature } from '../../lib/gas/sim';
 import type { ImageValue } from '../../types';
 
@@ -40,8 +41,13 @@ export default defineNode({
     sizeFrom: { type: 'image', label: 'Size from' },
     hide: { type: 'image', label: 'Hide behind (Depth)', visibleIf: (p) => p.hideBehind === true },
   },
-  outputs: { image: { type: 'image', label: 'Image' }, depth: { type: 'image', label: 'Depth' }, model: { type: 'model', label: '3D Model' } },
-  optionalOutputs: ['depth', 'model'],
+  outputs: {
+    image: { type: 'image', label: 'Image' },
+    depth: { type: 'image', label: 'Depth' },
+    model: { type: 'model', label: '3D Model' },
+    points: { type: 'points', label: 'Points', hint: 'A point wherever the smoke and fire are thick enough, coloured like the look and moving with the air. Its Color alpha is how thick it is there.' },
+  },
+  optionalOutputs: ['depth', 'model', 'points'],
   defaultPins: ['look', 'goOffAt'],
   params: {
     look: {
@@ -142,7 +148,7 @@ export default defineNode({
     if (!field) {
       // Being cached in the background: not live, and nothing stored to show yet.
       const card = await ctx.process!.standIn();
-      return { image: card.image ?? null, depth: null, model: null } as never;
+      return { image: card.image ?? null, depth: null, model: null, points: null } as never;
     }
     const az = (p.lightAzimuth * Math.PI) / 180;
     const el = (p.lightElevation * Math.PI) / 180;
@@ -166,9 +172,10 @@ export default defineNode({
     });
     // for a 3D Scene: this frame's field as a picture of tiles that rides on the model wire (the scene draws it with its own camera and sun)
     let model = null;
-    if (ctx.wants('model')) {
+    let points = null;
+    if (ctx.wants('model') || ctx.wants('points')) {
       const atlas = gasToAtlas(ctx.gpu, field.buffer, geo.nx, geo.ny, geo.nz, size.unit ?? 1);
-      model = modelValue([
+      if (ctx.wants('model')) model = modelValue([
         gasPart({
           atlas: atlas.image,
           cols: atlas.cols,
@@ -184,8 +191,9 @@ export default defineNode({
           lights: p.lightsScene !== false,
         }),
       ]);
+      if (ctx.wants('points')) points = gasPointsGpu(ctx.gpu, { atlas: atlas.image, cols: atlas.cols, nx: geo.nx, ny: geo.ny, nz: geo.nz, lo: geo.lo, hi: geo.hi, look: blastLook(bp, frame, fps), velocity: field.velocity });
     }
     field.release();
-    return { image, depth, model } as never;
+    return { image, depth, model, points } as never;
   },
 });
