@@ -13,6 +13,8 @@ export interface NumberFieldProps {
   step?: number;
   unit?: string;
   integer?: boolean;
+  /** See `autoUnder` in engine/types.ts. */
+  autoUnder?: number;
   defaultValue?: number;
   /** Typical maximum: scrubbing stops here and typed values above it ask for confirmation. */
   softMax?: number;
@@ -63,6 +65,7 @@ export function NumberField(p: NumberFieldProps) {
       const decimals = Math.max(0, Math.min(6, Math.ceil(-Math.log10(step)) + 1));
       n = Number(n.toFixed(decimals));
     }
+    if (p.autoUnder !== undefined && n > 0 && n < p.autoUnder) n = n < p.autoUnder / 2 ? 0 : p.autoUnder;
     return n;
   };
 
