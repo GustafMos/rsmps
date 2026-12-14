@@ -9,7 +9,7 @@
  *    tear is a clean separation with two ragged edges. The pull concentrates at the tip of a crack, so cracks run on their own.
  * Pure TS; the same input gives the same numbers (no random numbers, fixed order).
  */
-import { builtInTearLine, colourLinks, expNeg, handOffset, hash01, len3, noise2, planHands, sampleMask, type TearLine, type TearSim } from './common';
+import { builtInTearLine, colourLinks, expNeg, frontShare, handOffset, hash01, len3, noise2, planFront, planHands, pullAmount, sampleMask, type TearLine, type TearSim } from './common';
 import type { TearMask, TearSettings, TearSheet } from './types';
 
 /** Gravity at Sag = 1 (scene units per second squared); paper is light. */
@@ -35,6 +35,8 @@ const NUCLEATE = 5;
 /** A break that would leave a piece of fewer triangles than this joined to nothing is held off unless the pull is this many times the limit. */
 const ISLAND = 60;
 const SCRAP_BREAK = 2.5;
+/** ...but once the tear front has reached the end of the line the last seams are let go at this, so the halves part when the hands have pulled a little, not never. */
+const SCRAP_BREAK_LATE = 1.3;
 /** The paper within this many rings of a grip is reinforced: up to 1 + GRIP_BOOST times as strong at the grip, fading to normal. */
 const GRIP_RINGS = 8;
 /** ...but never farther from a grip than these shares of the sheet's width (a sheet of few big pieces would otherwise have a grip as big as itself). */
@@ -50,6 +52,38 @@ const SLIT_DEPTH = 0.15;
 
 
 const f32 = Math.fround;
+
+/** What differs between the materials that tear as a sheet. Paper's numbers are the constants above. */
+export interface SheetTune {
+  /** Multiplies the strain a seam takes before it breaks. */
+  breakScale: number;
+  /** Strength of the sheet away from the tear line, and on it (before the grain). */
+  lineOff: number;
+  lineOn: number;
+  /** How much weaker the paper at the tip of a crack is (and on the line). */
+  damage: number;
+  /** Hold back a break that would cut off a scrap of fewer than ISLAND triangles (Paper); Stringy's tongues are small islands by design. */
+  scrap: boolean;
+  /** The hands slow down from rho = stall - band and stop at rho = stall. */
+  stall: number;
+  band: number;
+  /** How strained the sheet is for the hands' waiting (rho) is the most strained seam's share times this (Stringy: its seams open at a small strain but the sheet may stretch to a tenth). */
+  rhoScale: number;
+  /** A round breaks only the seams within this share of the most strained one (Paper: one crack at a time; Stringy: every seam past its limit that the front has reached). */
+  focus: number;
+  /** Paper (Pulled, Ripped): a crack may not outrun a front that goes down the line with the hands' travel, from the first to the second of these seconds at the default pace. */
+  front?: [number, number];
+}
+/** Ripped from the top: the hands are already at the line's start and pull harder, so the front runs a little quicker (the halves part by about 3 s). */
+const PAPER_RIP_FRONT: [number, number] = [0.6, 1.9];
+const PAPER_TUNE: SheetTune = { breakScale: 1, lineOff: LINE_OFF, lineOn: 0.13, damage: DAMAGE, scrap: true, stall: 1.1, band: 0.3, rhoScale: 1, focus: FOCUS, front: [0.6, 2.4] };
+/**
+ * Stringy: a soft sheet. The tear line is weak (it opens at 0.03 x 0.67 = 2 percent of stretch) but it opens only as far as the tear front
+ * allows (see fibre.ts); the hands wait when the sheet is stretched by about a tenth (rhoScale), so the halves stretch that far first, and
+ * the rest of the sheet is much stronger than the line. No tip effect: the line opens as far as the front lets it, not by running away.
+ */
+const STRINGY_TUNE: SheetTune = { breakScale: 1, lineOff: 14, lineOn: 0.67, damage: 1, scrap: false, stall: 1.6, band: 0.5, rhoScale: 0.2, focus: 0 };
+export const tuneFor = (s: TearSettings): SheetTune => (s.material === 'stringy' ? STRINGY_TUNE : PAPER_TUNE);
 
 export interface PaperSnapshot {
   n: number;
@@ -92,11 +126,11 @@ export class PaperSolver implements TearSim {
   rho = 0;
   x: Float32Array;
   v: Float32Array;
-  private xp: Float32Array;
-  private invMass: Float32Array;
-  private pinBase: Float32Array;
-  private pinKind: Uint8Array;
-  private pinOf: Int32Array;
+  protected xp: Float32Array;
+  protected invMass: Float32Array;
+  protected pinBase: Float32Array;
+  protected pinKind: Uint8Array;
+  protected pinOf: Int32Array;
   pcolor: Float32Array;
   torn: Float32Array;
   tris: Uint32Array;
@@ -114,31 +148,42 @@ export class PaperSolver implements TearSim {
   sB: Int32Array;
   tornL: Uint8Array;
   bAlive: Uint8Array;
-  private brest: Float32Array;
-  private bcol: Uint8Array;
-  private ratio: Float32Array;
-  private lam: Float32Array;
-  private lamB: Float32Array;
-  private eLists: number[][] = [];
-  private bLists: number[][] = [];
-  private vtris: number[][] = [];
+  protected brest: Float32Array;
+  protected bcol: Uint8Array;
+  protected ratio: Float32Array;
+  protected lam: Float32Array;
+  protected lamB: Float32Array;
+  protected eLists: number[][] = [];
+  protected bLists: number[][] = [];
+  protected vtris: number[][] = [];
   readonly dt: number;
-  private base!: PaperSnapshot;
+  protected base!: PaperSnapshot;
   /** The particle each point came from (a tear copies points): the sheet's own position and neighbourhood are what say where a crack goes. */
   origOf: Int32Array;
   /** How many triangles each starting point has around it, and whether it is on the border of the sheet. */
-  private origFan!: Uint16Array;
+  protected origFan!: Uint16Array;
   /** 1 for a starting point within GUARD_RINGS rings of a moving hand: the seams there never open, so a hand never tears its own grip off. */
-  private guard!: Uint8Array;
+  protected guard!: Uint8Array;
   /** 1 for the links and starting points of the first cut (see addSlit). */
   slitLink!: Uint8Array;
   slitPoint!: Uint8Array;
-  private border!: Uint8Array;
+  protected border!: Uint8Array;
   /** The tear line that stands in for a "Tear here" drawing (Pulled apart and Ripped from the top, none wired). */
-  private line: TearLine | null = null;
+  protected line: TearLine | null = null;
   /** How much of the built-in tear line a seam is on (0..1; seams a break makes take their parent's). */
-  private onLine!: Float32Array;
-  private readonly damp: number;
+  protected onLine!: Float32Array;
+  protected readonly damp: number;
+  /** What differs between the materials that tear as a sheet (Paper, Stringy). */
+  protected readonly tune: SheetTune;
+  /** A seam may open only when this says so (null: always). Stringy and the tear front use it. */
+  protected gate: ((l: number) => boolean) | null = null;
+  /** The most strained seam that the gate is holding closed, this round. */
+  protected gateWorst = 0;
+  /** Paper's front: where each link is along the line (0 top .. 1 bottom), the front's plan and where it is now. */
+  protected pfU: Float32Array | null = null;
+  protected pfPlan: { t0: number; t1: number; p: number }[] = [];
+  protected pfNow = 0;
+  protected pfT: [number, number] = [0, 1];
 
   constructor(readonly sheet: TearSheet, readonly s: TearSettings, mask: TearMask | null = null) {
     this.n0 = sheet.count;
@@ -177,10 +222,12 @@ export class PaperSolver implements TearSim {
     this.lamB = new Float32Array(Lc);
     this.pinBase = new Float32Array(0);
     this.pinKind = new Uint8Array(0);
-    this.line = !mask && s.how !== 'hang' ? builtInTearLine(sheet, s) : null;
+    this.tune = tuneFor(s);
+    this.line = this.makeLine(mask);
     this.onLine = new Float32Array(Lc);
     this.build(mask);
     this.addSlit(mask);
+    this.setupFront(mask);
     // what the first cut made, so the picture can keep it invisible until the hands have really opened it
     this.slitLink = new Uint8Array(this.Lcap);
     this.slitPoint = new Uint8Array(this.n0);
@@ -188,9 +235,54 @@ export class PaperSolver implements TearSim {
     this.base = this.snapshot();
   }
 
+  /** The tear line that stands in for a "Tear here" drawing (none for Hanging). Subclasses lay out their own. */
+  protected makeLine(mask: TearMask | null): TearLine | null {
+    return !mask && this.s.how !== 'hang' ? builtInTearLine(this.sheet, this.s) : null;
+  }
+
+  /** How much the hands slow down as the paper is about to give way (1 = not at all). */
+  protected slowdown(): number {
+    return Math.max(0, Math.min(1, (this.tune.stall - this.rho) / this.tune.band));
+  }
+
+  /** Strength of link `l` (ends `a`, `b`) times this; 1 for Paper. */
+  protected linkFactor(_l: number, _a: number, _b: number): number {
+    return 1;
+  }
+
+  /** Paper's front (Pulled, Ripped, built-in line): the seams may open only behind it, so the tear is seen to travel down the line. */
+  private setupFront(mask: TearMask | null): void {
+    const fr = this.s.how === 'rip' && this.tune.front ? PAPER_RIP_FRONT : this.tune.front;
+    if (!fr || mask || this.s.how === 'hang') return;
+    const REF = { ...this.s, delay: 0.3, pullSpeed: 0.7 };
+    this.pfT = [pullAmount(REF, fr[0]), pullAmount(REF, fr[1])];
+    this.pfPlan = planFront(this.s.seed);
+    const [x0, y0, , x1, y1] = this.sheet.box;
+    const across = this.s.pullAxis === 1;
+    const span = Math.max(1e-6, across ? x1 - x0 : y1 - y0);
+    const P = this.sheet.P;
+    const u = new Float32Array(this.Lcap);
+    for (let l = 0; l < this.L; l++) {
+      const a = this.origOf[this.la[l]], b = this.origOf[this.lb[l]];
+      u[l] = across ? ((P[a * 3] + P[b * 3]) / 2 - x0) / span : (y1 - (P[a * 3 + 1] + P[b * 3 + 1]) / 2) / span;
+    }
+    this.pfU = u;
+    this.pfNow = -1;
+    this.gate = (l) => u[l] <= this.pfNow;
+  }
+
+  /** Before the sheet is solved in a small step (strands: predict), once the sheet's predicted positions are set. */
+  protected beforeSolve(): void {
+    if (this.pfU) this.pfNow = frontShare(this.pfPlan, (pullAmount(this.s, this.step * this.dt) - this.pfT[0]) / Math.max(1e-6, this.pfT[1] - this.pfT[0]));
+  }
+  /** Inside each relaxation pass, after the sheet's links. */
+  protected solveExtra(): void {}
+  /** After the sheet's new positions and speeds are known. */
+  protected afterSolve(): void {}
+
   /* ---------------------------------- build ---------------------------------- */
 
-  private build(mask: TearMask | null): void {
+  protected build(mask: TearMask | null): void {
     const { sheet: sh, n, s } = this;
     const P = sh.P;
     this.x.set(P.subarray(0, n * 3));
@@ -269,7 +361,8 @@ export class PaperSolver implements TearSim {
       let str = 1 + rag * 0.5 * (0.5 * smooth + 0.5 * fine);
       // the tear line (drawn, or the built-in wandering one) is much weaker than the rest of the sheet, so the rip runs along it
       if (mask) str *= 1.25 - 1.12 * sampleMask(mask, (mx - x0) / W, (y1 - my) / H);
-      else if (this.line) { const w = this.line.at(mx, my); this.onLine[l] = w; str *= LINE_OFF - (LINE_OFF - 0.13) * w; }
+      else if (this.line) { const w = this.line.at(mx, my); this.onLine[l] = w; str *= this.tune.lineOff - (this.tune.lineOff - this.tune.lineOn) * w; }
+      str *= this.linkFactor(l, a, b);
       const r = Math.min(ring[a], ring[b]);
       // the paper next to a grip is reinforced (like a thumb pad), fading over GRIP_RINGS rings, so a hand pulls the sheet and does not tear off its own grip
       if (r <= GRIP_RINGS) str *= 1 + GRIP_BOOST * (GRIP_RINGS - r) / GRIP_RINGS;
@@ -294,7 +387,7 @@ export class PaperSolver implements TearSim {
     this.rebuildFans();
   }
 
-  private opposite(t: number, a: number, b: number): number {
+  protected opposite(t: number, a: number, b: number): number {
     for (let k = 0; k < 3; k++) {
       const v = this.tris[t * 3 + k];
       if (v !== a && v !== b) return v;
@@ -302,7 +395,7 @@ export class PaperSolver implements TearSim {
     return this.tris[t * 3];
   }
 
-  private rebuildLists(): void {
+  protected rebuildLists(): void {
     this.eLists = [];
     this.bLists = [];
     for (let l = 0; l < this.L; l++) {
@@ -312,14 +405,15 @@ export class PaperSolver implements TearSim {
     }
   }
 
-  private rebuildFans(): void {
+  protected rebuildFans(): void {
     this.vtris = Array.from({ length: this.n }, () => []);
     const T = this.tris.length / 3;
     for (let t = 0; t < T; t++) for (let k = 0; k < 3; k++) this.vtris[this.tris[t * 3 + k]].push(t);
   }
 
   /** The first cut: the top of the tear line is opened (a short slit, no deeper than SLIT_DEPTH of the height) where Pulled apart and Ripped from the top start. A "Tear here" drawing says where by itself, and Hanging starts where the hands really tear. */
-  private addSlit(mask: TearMask | null): void {
+  protected addSlit(mask: TearMask | null): void {
+    if (this.s.material === 'stringy') return;
     const { sheet: sh, line } = this;
     if (mask || !line) return;
     const [, y0, , , y1] = sh.box;
@@ -344,12 +438,13 @@ export class PaperSolver implements TearSim {
   }
 
   /** Open the seam `l` and split the points of its two ends where their ring of triangles now falls apart. */
-  private tearLink(l: number): void {
+  protected tearLink(l: number): void {
     const tB = this.sB[l];
     const l2 = this.L++;
     this.la[l2] = this.la[l]; this.lb[l2] = this.lb[l];
     this.rest[l2] = this.rest[l]; this.strength[l2] = this.strength[l]; this.onLine[l2] = this.onLine[l]; this.col[l2] = this.col[l];
     this.sA[l2] = tB; this.sB[l2] = -1; this.sB[l] = -1;
+    if (this.pfU) this.pfU[l2] = this.pfU[l];
     this.lam[l2] = 0; this.lamB[l2] = 0; this.ratio[l2] = 0; this.bAlive[l2] = 0;
     this.tornL[l] = 1; this.tornL[l2] = 1;
     this.bAlive[l] = 0;
@@ -362,7 +457,7 @@ export class PaperSolver implements TearSim {
     this.torn[this.lb[l]] = 1;
   }
 
-  private splitVertex(p: number): void {
+  protected splitVertex(p: number): void {
     const fan = this.vtris[p].sort((a, b) => a - b);
     if (fan.length < 2 || this.invMass[p] === 0) return;
     const group = new Map<number, number>();
@@ -412,7 +507,7 @@ export class PaperSolver implements TearSim {
     this.torn[p] = 1;
   }
 
-  private solveEdges(): void {
+  protected solveEdges(): void {
     const { la, lb, rest, lam, invMass, xp, eLists } = this;
     const invSp = 1 / this.sheet.spacing;
     for (let c = 0; c < eLists.length; c++) {
@@ -436,7 +531,7 @@ export class PaperSolver implements TearSim {
     }
   }
 
-  private solveBends(): void {
+  protected solveBends(): void {
     const { la, lb, sA, sB, brest, lamB, invMass, xp, tris, bLists } = this;
     for (let c = 0; c < bLists.length; c++) {
       const list = bLists[c];
@@ -473,7 +568,7 @@ export class PaperSolver implements TearSim {
     const g = GRAVITY * s.sag;
     // the hands: they start after the delay, ease in, and slow down as the paper is about to give
     const u = t - s.delay;
-    if (u > 0) this.pulled += s.pullSpeed * dt * Math.min(1, u / 0.4) * Math.max(0, Math.min(1, (1.1 - this.rho) / 0.3));
+    if (u > 0) this.pulled += s.pullSpeed * dt * Math.min(1, u / 0.4) * this.slowdown();
     const amount = this.pulled;
     const damp = this.damp;
     const off = new Float32Array(3);
@@ -493,9 +588,11 @@ export class PaperSolver implements TearSim {
     }
     this.lam.fill(0, 0, this.L);
     this.lamB.fill(0, 0, this.L);
+    this.beforeSolve();
     for (let it = 0; it < s.iterations; it++) {
       this.solveEdges();
       this.solveBends();
+      this.solveExtra();
     }
     // breaks (and a crack running on within the step)
     this.breakPass();
@@ -503,6 +600,7 @@ export class PaperSolver implements TearSim {
       v[i] = f32(((xp[i] - x[i]) / dt) * damp);
       x[i] = xp[i];
     }
+    this.afterSolve();
     this.step++;
   }
 
@@ -512,7 +610,7 @@ export class PaperSolver implements TearSim {
    * and the pull piles up), while a new crack elsewhere needs much more pull (so a pull makes one main rip, and branches come with
    * Raggedness).
    */
-  private seamRatio(l: number, thr: number, nucleate: number): number {
+  protected seamRatio(l: number, thr: number, nucleate: number): number {
     const { la, lb, sA, sB, brest, strength, invMass, xp: x, torn, tris, bAlive } = this;
     if (sB[l] < 0 || !bAlive[l]) return -1;
     const a0 = la[l], b0 = lb[l];
@@ -528,8 +626,11 @@ export class PaperSolver implements TearSim {
     const len = Math.sqrt((x[a * 3] - x[b * 3]) ** 2 + (x[a * 3 + 1] - x[b * 3 + 1]) ** 2 + (x[a * 3 + 2] - x[b * 3 + 2]) ** 2);
     const tip = this.continuesCrack(a0, b0) || this.continuesCrack(b0, a0);
     // along the built-in tear line the paper is already weakened (a perforation), so a new crack there starts as easily as a running one elsewhere
-    const nuc = nucleate + (DAMAGE - nucleate) * this.onLine[l];
-    return (len / brest[l] - 1) / (thr * strength[l] * (tip ? DAMAGE : nuc));
+    const nuc = nucleate + (this.tune.damage - nucleate) * this.onLine[l];
+    const r = (len / brest[l] - 1) / (thr * strength[l] * (tip ? this.tune.damage : nuc));
+    // a seam the tear front has not reached yet cannot open, but it still counts for how strained the sheet is (the hands wait for the front)
+    if (this.gate && !this.gate(l)) { { const g = this.pfU ? r * 0.35 : r; if (g > this.gateWorst) this.gateWorst = g; } return -1; }
+    return r;
   }
 
   /**
@@ -537,7 +638,7 @@ export class PaperSolver implements TearSim {
    * it has not gone through) and the seam from `t` to `w` goes on the way the crack was going (within about 60 degrees). Points a crack has
    * gone through (split in two) and seams that turn away are not tips: they take as much pull as any new crack.
    */
-  private continuesCrack(t: number, w: number): boolean {
+  protected continuesCrack(t: number, w: number): boolean {
     if (this.torn[t] <= 0 || t >= this.n0 || this.border[t] || this.vtris[t].length !== this.origFan[t]) return false;
     const { la, lb, sA, sB, tornL, triLink } = this;
     const P = this.sheet.P;
@@ -562,7 +663,7 @@ export class PaperSolver implements TearSim {
   }
 
   /** True when opening seam `l` would cut off a small island of triangles (confetti): fewer than ISLAND triangles that nothing else holds. */
-  private cutsOffScrap(l: number): boolean {
+  protected cutsOffScrap(l: number): boolean {
     const { sA, sB, triLink } = this;
     const from = (start: number, target: number): boolean => {
       const seen = new Set<number>([start]);
@@ -589,8 +690,8 @@ export class PaperSolver implements TearSim {
    * One round of breaking: the most strained seams (all of them, or only `only`) over their limit go, nearest-the-limit first so one crack
    * runs on instead of a whole area crumbling. Returns the seams that broke.
    */
-  private breakRound(only: number[] | null, global: boolean): number[] {
-    const thr = PAPER_BREAK * Math.max(0.05, this.s.toughness);
+  protected breakRound(only: number[] | null, global: boolean): number[] {
+    const thr = PAPER_BREAK * this.tune.breakScale * Math.max(0.05, this.s.toughness);
     const nucleate = 1 + (1 - Math.max(0, Math.min(1, this.s.raggedness))) * NUCLEATE;
     const ratio = this.ratio;
     const cand: number[] = [];
@@ -603,15 +704,15 @@ export class PaperSolver implements TearSim {
     };
     if (only) for (const l of only) visit(l);
     else for (let l = 0, L = this.L; l < L; l++) visit(l);
-    if (global) this.rho = worst;
+    if (global) { this.rho = (worst > this.gateWorst ? worst : this.gateWorst) * this.tune.rhoScale; this.gateWorst = 0; }
     const out: number[] = [];
-    const cut = Math.max(1, FOCUS * worst);
+    const cut = Math.max(1, this.tune.focus * worst);
     cand.sort((p, q) => ratio[q] - ratio[p] || p - q);
     for (const l of cand) {
       if (ratio[l] < cut || this.sB[l] < 0 || this.L >= this.Lcap) continue;
       if (out.length >= MAX_BREAKS_PER_ROUND) break;
       // a piece that would be only a scrap is left joined unless the pull is far past what the paper takes
-      if (ratio[l] < SCRAP_BREAK && this.cutsOffScrap(l)) continue;
+      if (this.tune.scrap && ratio[l] < (this.pfNow >= 1 ? SCRAP_BREAK_LATE : SCRAP_BREAK) && this.cutsOffScrap(l)) continue;
       this.tearLink(l);
       out.push(l);
     }
@@ -619,7 +720,7 @@ export class PaperSolver implements TearSim {
   }
 
   /** The seams near the points a crack just reached. */
-  private seamsNear(torn: number[]): number[] {
+  protected seamsNear(torn: number[]): number[] {
     const seen = new Set<number>();
     for (const l of torn) {
       for (const v of [this.la[l], this.lb[l]]) {
@@ -630,7 +731,7 @@ export class PaperSolver implements TearSim {
     return [...seen].sort((a, b) => a - b);
   }
 
-  private breakPass(): number {
+  protected breakPass(): number {
     // the whole sheet is looked over every other small step (a crack runs on within that step)
     let torn = (this.step & 1) === 0 ? this.breakRound(null, true) : [];
     let total = torn.length;
