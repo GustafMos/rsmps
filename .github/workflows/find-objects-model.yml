@@ -83,8 +83,22 @@ jobs:
 
           # float16 copy, same inputs and outputs types as the float32 one
           try:
-              m16 = float16.convert_float_to_float16(onnx.load(FP32), keep_io_types=True)
-              onnx.save(m16, FP16)
+              # weights stored as float16 with a Cast to float32 in front (compute stays float32), like the animal-pose w16 model:
+              # halves the file (the float32 file is over GitHub's 100 MB limit) and loads on every runtime
+              from onnx import TensorProto, helper, numpy_helper
+              m = onnx.load(FP32)
+              keep, casts = [], []
+              for init in m.graph.initializer:
+                  if init.data_type == TensorProto.FLOAT and int(np.prod(init.dims)) >= 1024:
+                      h16 = numpy_helper.from_array(numpy_helper.to_array(init).astype(np.float16), init.name + "__f16")
+                      keep.append(h16)
+                      casts.append(helper.make_node("Cast", [h16.name], [init.name], to=TensorProto.FLOAT, name="w16cast_" + str(len(casts))))
+                  else:
+                      keep.append(init)
+              del m.graph.initializer[:]; m.graph.initializer.extend(keep)
+              old_nodes = list(m.graph.node); del m.graph.node[:]; m.graph.node.extend(casts + old_nodes)
+              onnx.save(m, FP16)
+              print("w16: converted", len(casts), "weights")
               b = sess(FP16)
           except Exception as e:  # the float16 graph does not load: ship float32
               print("fp16 copy failed, keeping float32:", e)
@@ -133,7 +147,7 @@ jobs:
           s32 = os.path.getsize(FP32); s16 = os.path.getsize(FP16) if b is not None else s32
           print("fp32 bytes", s32, "fp16 bytes", s16, "fp16 passes:", ok)
           if ok and s16 < s32:
-              chosen, src = "float16 (inputs and outputs stay float32)", FP16
+              chosen, src = "float16 weights, float32 compute", FP16
           else:
               chosen, src = "float32", FP32
           print("CHOSEN:", chosen)
