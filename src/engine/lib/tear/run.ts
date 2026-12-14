@@ -6,9 +6,19 @@
 import { createSolver, type TearSim } from './solver';
 import type { TearMask, TearSettings, TearSheet } from './types';
 
-/** Solver steps in one frame: the substeps times the time scale. */
-export function stepsPerFrame(s: TearSettings): number {
-  return Math.max(1, Math.round(Math.max(1, s.substeps) * Math.max(0.25, s.timeScale ?? 1)));
+/** Solver steps per frame on average: the substeps times the time scale (not a whole number for Goo). */
+export function stepsRate(s: TearSettings): number {
+  return Math.max(1, s.substeps) * Math.max(0.25, s.timeScale ?? 1);
+}
+
+/**
+ * Solver steps that make frame `frame` (1 = the first frame after the start): floor(f k) - floor((f - 1) k) with k = stepsRate. A pure
+ * function of the frame number, so the time scale is exact (a scale of 1.1 is 1.1, not rounded to whole substeps) and play, scrub and
+ * checkpoints all reach the same state.
+ */
+export function stepsForFrame(s: TearSettings, frame: number): number {
+  const k = stepsRate(s);
+  return Math.floor(frame * k + 1e-9) - Math.floor((frame - 1) * k + 1e-9);
 }
 
 const CHECKPOINT_EVERY = 10;
@@ -48,9 +58,8 @@ export class TearRun {
         this.cur = 0;
       }
     }
-    const sub = stepsPerFrame(this.settings);
     while (this.cur < want) {
-      s.advance(sub);
+      s.advance(stepsForFrame(this.settings, this.cur + 1));
       this.cur++;
       if (this.cur % this.stride === 0) this.keep(this.cur);
     }

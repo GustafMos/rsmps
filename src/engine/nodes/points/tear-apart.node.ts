@@ -29,8 +29,12 @@ const isGoo = (p: P) => p.material === 'goo';
 const isStringy = (p: P) => p.material === 'stringy';
 const isGooOrStringy = (p: P) => p.material === 'goo' || p.material === 'stringy';
 
-/** How much faster Goo plays than its solver's natural pace. */
-export const GOO_TIME_SCALE = 1.25;
+/**
+ * How fast Goo plays against its solver's natural pace (steps per frame = substeps x this, exact: see stepsForFrame in lib/tear/run.ts).
+ * Chosen so that, over held-out seeds, Pulled and Ripped split in two at a median of about 3.0 s (the owner found 2 s "too sped up") and
+ * at least 7 of 8 are still split by frame 110 (3.67 s).
+ */
+export const GOO_TIME_SCALE = 0.88;
 /** Hanging slime has only its weight to go on, so it plays at its natural pace: the drop lands at about three seconds. */
 export const GOO_HANG_TIME_SCALE = 1.0;
 
@@ -54,7 +58,7 @@ export function settingsOf(p: P, fps: number): TearSettings {
     // Paper holds together best with many small steps of one pass; Goo (soft, slow) is tuned for half the steps and twice the passes
     substeps: Math.max(1, Math.min(20, goo ? Math.round(num(p.substeps, 10) / 2) : Math.round(num(p.substeps, 10)))),
     iterations: Math.max(1, Math.min(6, goo ? Math.round(num(p.stiffness, 1) * 2) : Math.round(num(p.stiffness, 1)))),
-    // Goo plays twice as fast (twice the steps per frame at the same step length) so a new 4 second project sees it snap
+    // Goo's pace is set by GOO_TIME_SCALE (steps per frame at the same step length) so a new 4 second project sees it snap after about 3 s
     timeScale: goo ? (how === 'hang' ? GOO_HANG_TIME_SCALE : GOO_TIME_SCALE) : 1,
     delay: Math.max(0, num(p.delay, 0.3)),
     fps: Math.max(1, fps),

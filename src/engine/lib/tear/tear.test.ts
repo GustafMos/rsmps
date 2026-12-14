@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { tearModel, tearPoints } from './mesh';
-import { clearTearRuns, getTearRun, setTearRun, TearRun } from './run';
+import { clearTearRuns, getTearRun, setTearRun, stepsForFrame, TearRun } from './run';
 import { builtInSheet, gridSheet, sheetFromPoints } from './sheet';
 import { createSolver, GooSolver, PaperSolver } from './solver';
 import { gooSurface } from './goo-surface';
@@ -246,6 +246,22 @@ describe('Tear Apart round 4', () => {
         expect(same((back as GooSolver).rest, (fresh as GooSolver).rest)).toBe(true);
       }
     }
+  });
+
+  it('Goo with a fractional time scale: steps per frame follow floor(f k) - floor((f - 1) k), and scrub, replay and a jump give the same state', () => {
+    const over = { material: 'goo' as const, substeps: 5, iterations: 2, timeScale: 1.1 };
+    let total = 0;
+    for (let f = 1; f <= 100; f++) total += stepsForFrame(settings(over), f);
+    expect(total).toBe(Math.floor(100 * 5.5));
+    expect(stepsForFrame(settings(over), 1)).toBe(5);
+    expect(stepsForFrame(settings(over), 2)).toBe(6);
+    const make = () => new TearRun(builtInSheet('goo', 40), settings(over), null);
+    const a = make();
+    a.ensure(90);
+    const back = a.ensure(55) as GooSolver;
+    const fresh = make().ensure(55) as GooSolver;
+    expect(same(back.x.slice(0, back.n * 3), fresh.x.slice(0, fresh.n * 3))).toBe(true);
+    expect(same((a.ensure(90) as GooSolver).x.slice(0, 30), make().ensure(90).x.slice(0, 30))).toBe(true);
   });
 
   it('checkpoints are kept every few frames', () => {
