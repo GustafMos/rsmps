@@ -431,6 +431,11 @@ export function resolveNodeParams(def: AnyNodeDef, params: Record<string, unknow
   return out;
 }
 
+/** True where a node really keeps state for this project: `keepsState`, narrowed by `keepsStateIf` when the node has one. */
+export function statefulNow(def: AnyNodeDef, project: GraphDoc['project']): boolean {
+  return def.keepsState === true && (def.keepsStateIf ? def.keepsStateIf(project) : true);
+}
+
 export class Engine {
   /** Measure mode (the Speed panel's "Include graphics card time"): each node waits for the graphics card after rendering so its timing includes its GPU work. Slows frames a little. */
   measureGpu = false;
@@ -450,6 +455,13 @@ export class Engine {
   /** `keepsState` nodes: per node INSTANCE id, the last stored state and the one before it (see RenderCtx.lastState). Not evictable. */
   private stateRenders = 0;
   private nodeStates = new Map<string, { cur: { frame: number; state: unknown }; prev: { frame: number; state: unknown } | null }>();
+  /**
+   * Stateful nodes: per node INSTANCE id, the last results at the frames it really stepped (see `STATE_RING`). A pull for an EARLIER frame
+   * (Region Trails asking Track for frame - k) is answered from here, so it neither re-runs the node nor overwrites its state. Plain-data outputs only.
+   */
+  private stateRing = new Map<string, { frame: number; sig: string; key: string; outputs: Record<string, Value | null> }[]>();
+  /** How many stepped frames a stateful node keeps results for. */
+  static readonly STATE_RING = 64;
   /** A preview follows at most this many delayed wires back from a cold start. */
   static readonly DELAY_CAP = 3;
   static readonly SELF_INDEX_MAX = 512;
@@ -1577,7 +1589,13 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       const known = this.reads.get(readsKey);
       const fullKey = (r: { time: boolean; item: boolean; path?: boolean; delay?: boolean }) =>
         staticSig + (r.path ? `^${id}` : '') + (r.delay ? `~${scope.delay ?? 0}` : '') + (r.time ? `@${scope.frame}/${scope.graph.project.fps}/${scope.graph.project.duration}/${scope.graph.project.loop}` : '') + (r.item ? `#${scope.item}/${scope.itemCount}` : '');
-      if (known && !def.keepsState) {
+      const stateful = statefulNow(def, scope.graph.project);
+      const ringSig = `${staticSig}#${scope.item}/${scope.itemCount}`;
+      if (stateful) {
+        const served = this.serveFromRing(id, ringSig, scope);
+        if (served) return served;
+      }
+      if (known && !stateful) {
         // (a keepsState node is never served from the cache: its key has no history, so a replay would see last run's position)
         // Most recently used last: the pruning in evict() then drops what no frame asks for any more, never the static nodes in use.
         this.reads.delete(readsKey);
@@ -1638,19 +1656,21 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           return v;
         },
         lastState: () => {
-          if (!def.keepsState) return null;
+          if (!statefulNow(def, scope.graph.project)) return null;
           used.time = true;
           const e = this.nodeStates.get(id);
           const f = Math.round(scope.frame);
           if (!e) return null;
           if (f > e.cur.frame) return e.cur;
-          return f === e.cur.frame ? e.prev : null; // the same frame again: the snapshot from before it, so it is never stepped twice
+          if (f === e.cur.frame) return e.prev; // the same frame again: the snapshot from before it, so it is never stepped twice
+          return def.keepsStateAcrossLoop && this.wrapsLoop(e.cur.frame, f, project) ? e.cur : null; // the loop came round: carry on
         },
         params,
         in: inputs,
         colorMaps,
         gpu: this.gpu.facade(),
         time,
+        workMode: project.workMode,
         canvas: scope.canvas,
         item: itemInfo,
         host: this.host,
@@ -1742,6 +1762,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       };
       if (pstat) (ctx as { process?: ProcessView }).process = this.processView(def, pstat, scope, inputs, ctx as never);
       let outputs: Record<string, Value | null>;
+      let ringPending: { sig: string; wrapped: boolean } | null = null;
       const retained = new Set<GPUTexture>();
       this.gpu.begin(`${def.id}:${id}`);
       try {
@@ -1754,7 +1775,11 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         }
         outputs = ((await def.render(ctx as never)) ?? {}) as Record<string, Value | null>;
         this.checkOutputs(def, outputs);
-        if (def.keepsState && outputs.state !== undefined) this.keepState(id, scope.frame, outputs.state);
+        if (stateful && outputs.state !== undefined) {
+          const wrapped = !!def.keepsStateAcrossLoop && this.wrapsLoop(this.nodeStates.get(id)?.cur.frame ?? -1, Math.round(scope.frame), scope.graph.project);
+          this.keepState(id, scope.frame, outputs.state, wrapped);
+          ringPending = { sig: ringSig, wrapped };
+        }
         if (def.feedback) this.feedbackRan.set(id, scope);
         if (def.onlyAffect) this.applyOnlyAffect(def, inputs, outputs, params);
         await this.gpu.checkErrors();
@@ -1779,7 +1804,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       // a keepsState result is held under a key nothing can look up again (it also makes everything downstream miss rather than reuse old history)
       // a provisional result (see RenderCtx.provisional) is held the same way: nothing can ask for it again, and what is downstream of it misses too
       if (provisionalNote !== undefined) this.provisionalNotes.set(id, provisionalNote);
-      const key = def.keepsState ? `${fullKey(used)}!s${++this.stateRenders}` : provisionalNote !== undefined ? `${fullKey(used)}!p${++this.stateRenders}` : fullKey(used);
+      const key = stateful ? `${fullKey(used)}!s${++this.stateRenders}` : provisionalNote !== undefined ? `${fullKey(used)}!p${++this.stateRenders}` : fullKey(used);
       let bytes = 0;
       for (const tex of retained) bytes += tex.width * tex.height * (tex.format === 'rgba8unorm' ? 4 : tex.format === 'rgba32float' ? 16 : 8);
       const old = this.cache.get(key);
@@ -1801,6 +1826,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         for (const [port, v] of Object.entries(outputs)) if (!isTextured(v) && !(Array.isArray(v) && v.length && isTextured(v[0])) && texturesOf(v).length === 0) cpuOnly[port] = v;
         this.lite.set(liteKey, { node: id, outputs: cpuOnly, lastUsed: this.tick });
       }
+      if (ringPending && retained.size === 0) this.ringPush(id, scope, ringPending.sig, key, outputs);
       return { key, outputs, tv };
     } finally {
       scope.stack.delete(stackKey);
@@ -1972,18 +1998,74 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
   }
 
   /** Store what a `keepsState` node's result at `frame` kept (see RenderCtx.lastState): later frame = new latest, same frame = replaced, earlier = start over. */
-  private keepState(id: string, frame: number, state: unknown): void {
+  private keepState(id: string, frame: number, state: unknown, wrapped = false): void {
     const f = Math.round(frame);
     const e = this.nodeStates.get(id);
     const next = { frame: f, state };
     if (e && f === e.cur.frame) e.cur = next;
-    else if (e && f > e.cur.frame) this.nodeStates.set(id, { cur: next, prev: e.cur });
-    else this.nodeStates.set(id, { cur: next, prev: null });
+    else if (e && (f > e.cur.frame || wrapped)) this.nodeStates.set(id, { cur: next, prev: e.cur });
+    else {
+      this.nodeStates.set(id, { cur: next, prev: null });
+      this.stateRing.delete(id); // started over: the old results belong to a run that is gone
+    }
+  }
+
+  /** The loop came round: `to` is a few frames past the seam after `from` (the last frame or so), not a scrub back. */
+  private wrapsLoop(from: number, to: number, project: GraphDoc['project']): boolean {
+    if (!project.loop || to >= from) return false;
+    const total = Math.max(1, Math.round(project.duration * project.fps));
+    return to + total - from <= Math.max(3, Math.ceil(total * 0.1));
+  }
+
+  /** Signed distance from `from` to `to` in frames, the short way round when the project loops. */
+  private frameOffset(from: number, to: number, project: GraphDoc['project']): number {
+    const d = to - from;
+    if (!project.loop) return d;
+    const total = Math.max(1, Math.round(project.duration * project.fps));
+    const m = ((d % total) + total) % total;
+    return m > total / 2 ? m - total : m;
+  }
+
+  private ringPush(id: string, scope: Scope, sig: string, key: string, outputs: Record<string, Value | null>): void {
+    const f = Math.round(scope.frame);
+    const ring = this.stateRing.get(id) ?? [];
+    const at = ring.findIndex((r) => r.frame === f);
+    if (at >= 0) ring.splice(at, 1);
+    ring.push({ frame: f, sig, key, outputs });
+    while (ring.length > Engine.STATE_RING) ring.shift();
+    this.stateRing.set(id, ring);
+  }
+
+  /**
+   * A stateful node asked for a frame EARLIER than its latest stepped one by a time-shifted pull (not the frame being evaluated): answer with
+   * the nearest kept result at or before it (the oldest if none is), and leave its state alone. The frame being evaluated itself always renders.
+   */
+  private serveFromRing(id: string, sig: string, scope: Scope): { key: string; outputs: Record<string, Value | null>; tv: boolean } | null {
+    const ring = this.stateRing.get(id);
+    const e = this.nodeStates.get(id);
+    if (!ring?.length || !e || Math.round(scope.frame) === this.rootFrame) return null;
+    const project = scope.graph.project;
+    const f = Math.round(scope.frame);
+    const off = this.frameOffset(e.cur.frame, f, project);
+    if (off >= 0) return null;
+    let best: (typeof ring)[number] | null = null;
+    let bestOff = -Infinity;
+    let oldest: (typeof ring)[number] | null = null;
+    let oldestOff = Infinity;
+    for (const r of ring) {
+      if (r.sig !== sig) continue;
+      const ro = this.frameOffset(e.cur.frame, r.frame, project);
+      if (ro <= off && ro > bestOff) (best = r), (bestOff = ro);
+      if (ro < oldestOff) (oldest = r), (oldestOff = ro);
+    }
+    const hit = best ?? oldest;
+    return hit ? { key: hit.key, outputs: hit.outputs, tv: true } : null;
   }
 
   /** Forget everything the `keepsState` nodes remember (the Game page's Stop button): every car starts from its start again. */
   resetState(): void {
     this.nodeStates.clear();
+    this.stateRing.clear();
   }
 
   /** Drop every cached result without touching the GPU: used after a device loss, when all textures are already invalid. */
@@ -1999,6 +2081,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     this.selfIndex.clear();
     this.pullAllow.clear();
     this.nodeStates.clear();
+    this.stateRing.clear();
     forgetPointsRuns(this.gpu.device);
     this.dropCold(); // the key space is gone with the cache
   }

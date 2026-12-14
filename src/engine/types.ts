@@ -1414,6 +1414,8 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
   readonly colorMaps: Record<string, ImageValue>;
   readonly gpu: NodeGpu;
   readonly time: TimeInfo;
+  /** The project's work mode (`ProjectSettings.workMode`): 'live' for stream / show / VJ, 'render' for making a file, undefined when not set. */
+  readonly workMode?: 'live' | 'render';
   readonly canvas: CanvasInfo;
   /** Batch position. Reading it marks the node item-dependent. */
   readonly item: { readonly index: number; readonly count: number };
@@ -1837,6 +1839,17 @@ export interface NodeDef<
    * result cache. See "Game state" under Pending rules in docs/ENGINE.md.
    */
   keepsState?: boolean;
+  /**
+   * Makes `keepsState` conditional: the node is stateful (never cached, state stored) only where this returns true for the project, so a node
+   * that uses its state in one work mode (Track in Live) is still cached normally in the others. Without it `keepsState` always applies.
+   * The engine asks through `statefulNow(def, project)`.
+   */
+  keepsStateIf?: (project: GraphDoc['project']) => boolean;
+  /**
+   * With `keepsState` and Loop on: when the preview wraps from the last frame(s) to frame 0 the state is kept (`ctx.lastState()` returns it)
+   * instead of starting over. The node must then not rely on frame numbers only going up. A real scrub back still starts fresh.
+   */
+  keepsStateAcrossLoop?: boolean;
   /**
    * A feedback node (From last frame): the wire INTO it is not a dependency of this frame, so a loop through it is allowed (the engine skips it
    * when ordering and detecting cycles, and the editor accepts the wire). The node's `render` sees no inputs and outputs what the engine
