@@ -12,10 +12,9 @@ export default defineNode({
     does: 'Move the picture sideways or up and down by a number of pixels. With a picture in Map, every part of it moves by its own amount.',
     steps: [
       'Wire a picture into Image. It moves 40 px to the right straight away.',
-      'Change Move right and Move down to move it further, or by a negative number the other way.',
       'To split the colors: open "Only affect" and untick Green and Blue, so only red moves. Add a second Shift for blue, the other way.',
       'To tear rows: wire a Bands picture into Map. Gray stays, lighter rows go right, darker rows go left.',
-      'Use "Edge shows" to choose what fills the gap the move leaves.',
+      'Change Move right and Move down (negative = the other way), and Edge shows for what fills the gap.',
     ],
     needs: [{ input: 'image', hint: 'Wire a picture here.' }],
     seeAlso: ['scroll', 'displace-map', 'bands'],
