@@ -414,6 +414,11 @@ export interface CameraValue {
    */
   lensK?: number;
   /**
+   * Spots of the room the camera really saw at this moment, x y z each in scene units (Track Camera: the solved tracking points in view
+   * within 15 frames of now, at most 400, Adjust applied). Freeze into Points fits AI depth to real distances with them. Plain numbers.
+   */
+  known?: number[];
+  /**
    * The light of the room, when the camera knows it (World AR Camera with light estimation). Angles are those of the 3D nodes'
    * Light azimuth / Light height; `ambient` 0..1 is the share of the light that comes from everywhere; `strength` is the brightness of
    * the main light (1 = as bright as the lamp the nodes assume). 3D nodes use it unless their "Light from camera" is off.
