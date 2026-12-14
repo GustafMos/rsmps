@@ -13,7 +13,7 @@ function emitter() {
   };
 }
 
-function setup(opts: { scale?: number; vvHeight?: number; focus?: string } = {}) {
+function setup(opts: { scale?: number; vvHeight?: number; focus?: string; ios?: boolean; inSheet?: boolean } = {}) {
   const vv = Object.assign(emitter(), { scale: opts.scale ?? 1, height: opts.vvHeight ?? 800, offsetTop: 0 });
   const w = emitter();
   const win = Object.assign(w, {
@@ -26,17 +26,18 @@ function setup(opts: { scale?: number; vvHeight?: number; focus?: string } = {})
     visualViewport: vv,
   });
   const root = { scrollTop: 0, scrollLeft: 0 };
+  const shell = { scrollLeft: 0 };
   const meta = { content: 'width=device-width, initial-scale=1', setAttribute: vi.fn((_k: string, v: string) => void (meta.content = v)), getAttribute: () => meta.content };
   const d = emitter();
   const doc = Object.assign(d, {
     documentElement: { scrollTop: 0, scrollLeft: 0 },
     body: { scrollTop: 0, scrollLeft: 0 },
     getElementById: () => root,
-    querySelector: () => meta,
-    activeElement: opts.focus ? { tagName: opts.focus, isContentEditable: false } : null,
+    querySelector: (q: string) => (q === 'meta[name="viewport"]' ? meta : q === '.rs-pshell' ? shell : null),
+    activeElement: opts.focus ? { tagName: opts.focus, isContentEditable: false, closest: () => (opts.inSheet ? {} : null) } : null,
   });
-  const off = installPageZoomGuard(win as never, doc as never);
-  return { win, vv, doc, root, meta, off };
+  const off = installPageZoomGuard(win as never, doc as never, { isIOS: !!opts.ios });
+  return { win, vv, doc, root, meta, shell, off };
 }
 
 beforeEach(() => vi.useFakeTimers());
@@ -70,12 +71,32 @@ describe('installPageZoomGuard', () => {
     expect(win.scrollTo).toHaveBeenCalledWith(0, 0);
   });
 
-  it('leaves the scroll alone while the keyboard is up over a text field', () => {
-    const { doc, root, win } = setup({ vvHeight: 450, focus: 'INPUT' });
+  it('on Android resets the page even while the keyboard is up over a text field', () => {
+    const { doc, root, win, shell } = setup({ vvHeight: 450, focus: 'INPUT' });
+    root.scrollTop = 120;
+    shell.scrollLeft = 30;
+    win.scrollY = 120;
+    doc.emit('scroll');
+    expect(root.scrollTop).toBe(0);
+    expect(shell.scrollLeft).toBe(0);
+    expect(win.scrollTo).toHaveBeenCalledWith(0, 0);
+  });
+
+  it('on iOS leaves the pan alone while the keyboard is up over a field outside the sheets', () => {
+    const { doc, root, win } = setup({ vvHeight: 450, focus: 'INPUT', ios: true });
     root.scrollTop = 120;
     win.scrollY = 120;
     doc.emit('scroll');
     expect(root.scrollTop).toBe(120);
+    expect(win.scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('on iOS still resets element scroll (not the window) for a field inside a sheet', () => {
+    const { doc, root, win } = setup({ vvHeight: 450, focus: 'INPUT', ios: true, inSheet: true });
+    root.scrollTop = 120;
+    win.scrollY = 120;
+    doc.emit('scroll');
+    expect(root.scrollTop).toBe(0);
     expect(win.scrollTo).not.toHaveBeenCalled();
   });
 
