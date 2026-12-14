@@ -3,7 +3,7 @@
  * the "settings" are the numbers the solver needs. Pure data, no graphics card here.
  */
 
-export type TearMaterial = 'paper' | 'goo';
+export type TearMaterial = 'paper' | 'goo' | 'stringy';
 export type TearHow = 'pulled' | 'rip' | 'hang';
 
 export interface TearSettings {
@@ -17,6 +17,8 @@ export interface TearSettings {
   raggedness: number;
   /** 1.5..12: Goo, how many times its length a strand stretches before it snaps. */
   stretchiness: number;
+  /** 0..1: Stringy, 0 = a few thick strands, 1 = many fine ones. */
+  strands?: number;
   /** 0..3: gravity (1 = normal). */
   sag: number;
   seed: number;

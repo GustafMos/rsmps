@@ -12,6 +12,7 @@ import { makePoints } from '../points';
 import { hash01 } from './common';
 import type { GooSolver } from './goo';
 import { gooSurface } from './goo-surface';
+import type { FibreSolver } from './fibre';
 import type { PaperSolver } from './paper';
 import type { TearSim } from './common';
 
@@ -59,8 +60,12 @@ export function tearModel(sv: TearSim, look: TearLook): ModelValue {
 }
 
 const FIBRE: [number, number, number] = [0.97, 0.96, 0.93];
+/** Stringy: the pale pink of a torn edge, and the darker back of the slab. */
+const MEAT_PALE: [number, number, number] = [0.88, 0.58, 0.56];
+const MEAT_BACK: [number, number, number] = [0.5, 0.12, 0.13];
 
 function paperModel(sv: PaperSolver): ModelValue {
+  const stringy = sv.s.material === 'stringy';
   const n = sv.n;
   const tris = sv.tris;
   if (!tris.length) return { kind: 'model', parts: [] };
@@ -73,11 +78,11 @@ function paperModel(sv: PaperSolver): ModelValue {
     let t = sv.torn[i];
     if (sv.slitPoint[sv.origOf[i]]) t *= open;
     // the print fades toward the white of the paper under it right at a tear
-    const fade = t * (0.5 + 0.3 * hash01(i, 13));
+    const fade = stringy ? t * (0.3 + 0.25 * hash01(i, 13)) : t * (0.5 + 0.3 * hash01(i, 13));
     const lum = 0.299 * sv.pcolor[i * 4] + 0.587 * sv.pcolor[i * 4 + 1] + 0.114 * sv.pcolor[i * 4 + 2];
     for (let q = 0; q < 3; q++) {
-      col[i * 4 + q] = mix(sv.pcolor[i * 4 + q], FIBRE[q], fade);
-      back[i * 4 + q] = mix([0.9, 0.88, 0.82][q] * (0.84 + 0.16 * lum), FIBRE[q], t * 0.7);
+      col[i * 4 + q] = mix(sv.pcolor[i * 4 + q], stringy ? MEAT_PALE[q] : FIBRE[q], fade);
+      back[i * 4 + q] = stringy ? mix(MEAT_BACK[q] * (0.8 + 0.4 * lum), MEAT_PALE[q], t * 0.5) : mix([0.9, 0.88, 0.82][q] * (0.84 + 0.16 * lum), FIBRE[q], t * 0.7);
     }
     col[i * 4 + 3] = 1;
     back[i * 4 + 3] = 1;
@@ -91,8 +96,13 @@ function paperModel(sv: PaperSolver): ModelValue {
     partOf(front, N, col, rev, 'smooth'),
     partOf(front.slice(), Nb, back, tris, 'smooth'),
   ];
-  const rim = fibreRim(sv, sp);
-  if (rim) parts.push(rim);
+  if (stringy) {
+    const strands = strandRibbons(sv as unknown as FibreSolver);
+    if (strands) parts.push(strands);
+  } else {
+    const rim = fibreRim(sv, sp);
+    if (rim) parts.push(rim);
+  }
   return { kind: 'model', parts };
 }
 
@@ -160,6 +170,72 @@ function fibreRim(sv: PaperSolver, sp: number): ModelValue['parts'][number] | nu
   return partOf(Pf, N, Float32Array.from(C), idx, 'unlit', false);
 }
 
+/**
+ * The strands of Stringy as flat ribbons that face the camera, through the chain points (smoothed): thick at the roots, thin in the middle,
+ * and thinner the more the strand is stretched. Each takes the colour of the sheet at its root, lightened by a third. Unlit (never glossy).
+ */
+function strandRibbons(sv: FibreSolver): ModelValue['parts'][number] | null {
+  const P: number[] = [], C: number[] = [], I: number[] = [];
+  const pc = (sv as unknown as PaperSolver).pcolor;
+  const light = (c: number) => c + (1 - c) * 0.3;
+  const spline = (pts: Float32Array): number[] => {
+    const m = pts.length / 3, out: number[] = [];
+    const at = (k: number, c: number) => pts[Math.max(0, Math.min(m - 1, k)) * 3 + c];
+    for (let k = 0; k < m - 1; k++) {
+      for (let s = 0; s < 3; s++) {
+        const t = s / 3, t2 = t * t, t3 = t2 * t;
+        for (let c = 0; c < 3; c++) {
+          const p0 = at(k - 1, c), p1 = at(k, c), p2 = at(k + 1, c), p3 = at(k + 2, c);
+          out.push(0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3));
+        }
+      }
+    }
+    for (let c = 0; c < 3; c++) out.push(at(m - 1, c));
+    return out;
+  };
+  for (let i = 0; i < sv.strandCount; i++) {
+    const info = sv.strandPaths(i);
+    if (!info) continue;
+    const [ra, rb] = sv.roots(i);
+    for (let pi = 0; pi < info.paths.length; pi++) {
+      const pts = spline(info.paths[pi]);
+      const m = pts.length / 3;
+      if (m < 2) continue;
+      // colour at the two ends: the root's own colour lightened (a stub is all of its own root's colour)
+      const from = info.held ? ra : pi === 0 ? ra : rb, to = info.held ? rb : from;
+      const base = P.length / 3;
+      for (let k = 0; k < m; k++) {
+        const a = Math.max(0, k - 1), b = Math.min(m - 1, k + 1);
+        let tx = pts[b * 3] - pts[a * 3], ty = pts[b * 3 + 1] - pts[a * 3 + 1];
+        const tl = Math.hypot(tx, ty);
+        if (tl < 1e-9) { tx = 1; ty = 0; } else { tx /= tl; ty /= tl; }
+        const s = k / (m - 1);
+        const mid = Math.abs(2 * s - 1);
+        const w = 0.5 * info.widthK * (info.held ? 0.45 + 0.55 * mid * mid : 1 - 0.75 * s);
+        const hw = Math.max(0.004, w);
+        const nx = -ty * hw, ny = tx * hw;
+        // behind the sheet: the part inside the meat is hidden, the strands come out of the torn edge
+        const z = pts[k * 3 + 2] + 0.02;
+        const mixc = info.held ? s : 0;
+        for (const side of [-1, 1]) {
+          P.push(pts[k * 3] + nx * side, pts[k * 3 + 1] + ny * side, z);
+          for (let q = 0; q < 3; q++) C.push(light(mix(pc[from * 4 + q], pc[to * 4 + q], mixc)) * (side > 0 ? 0.96 : 1));
+          C.push(1);
+        }
+      }
+      for (let k = 0; k < m - 1; k++) {
+        const a = base + k * 2, b = a + 1, c = a + 2, d = a + 3;
+        I.push(a, b, c, b, d, c, a, c, b, b, c, d);
+      }
+    }
+  }
+  if (!P.length) return null;
+  const Pf = Float32Array.from(P);
+  const N = new Float32Array(Pf.length);
+  for (let i = 0; i < N.length; i += 3) N[i + 2] = -1;
+  return partOf(Pf, N, Float32Array.from(C), Uint32Array.from(I), 'unlit', false);
+}
+
 /* ---------------------------------- goo ---------------------------------- */
 
 const lerp3 = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -197,7 +273,7 @@ export function tearPoints(sv: TearSim): PointsValue {
   const { sheet: sh } = sv;
   const n = sv.n;
   const { torn, stretch } = sv.stats();
-  const paper = sv.s.material === 'paper';
+  const paper = sv.s.material !== 'goo';
   const color = paper ? (sv as PaperSolver).pcolor : sh.color;
   const tris = paper ? (sv as PaperSolver).tris : null;
   // leave out points that take no part (a picture's clear pixels)

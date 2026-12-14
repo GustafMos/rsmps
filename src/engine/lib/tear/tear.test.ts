@@ -155,10 +155,12 @@ describe('Tear Apart Paper', () => {
   it('a tougher sheet gives way later', () => {
     const first = (t: number) => {
       const sv = paper({ toughness: t });
-      for (let f = 0; f < 200; f++) { if (sv.brokenCount > 15) return f; frames(sv, 1); }
-      return 200;
+      // (the crack is paced by a front that goes down the line with the hands' travel, so the count that matters is how many seams
+      // have opened by 3 s: a tougher sheet has opened fewer by then)
+      for (let f = 0; f < 200; f++) { if (f === 89) return sv.brokenCount; frames(sv, 1); }
+      return 0;
     };
-    expect(first(2)).toBeGreaterThan(first(0.6));
+    expect(first(2)).toBeLessThan(first(0.6));
   });
 });
 

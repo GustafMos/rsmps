@@ -287,3 +287,35 @@ export function cbrtPos(x: number): number {
   for (let i = 0; i < 8; i++) r = (2 * r + v / (r * r)) / 3;
   return g * r;
 }
+
+const frontSmooth = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+
+/** A front that opens a tear line in a few seeded jerks (3 to 5): each a quick advance and a short pause; the last ends exactly at 1. */
+export function planFront(seed: number): { t0: number; t1: number; p: number }[] {
+  const J = 3 + Math.floor(hash01(seed, 501) * 3);
+  const w: number[] = [];
+  let sum = 0;
+  for (let j = 0; j < J; j++) { const v = 0.6 + hash01(j, seed + 502); w.push(v); sum += v; }
+  const raw: { t0: number; t1: number; p: number }[] = [];
+  let acc = 0;
+  for (let j = 0; j < J; j++) {
+    acc += w[j] / sum;
+    raw.push({ t0: j / J, t1: (j + 0.55 + 0.15 * hash01(j, seed + 503)) / J, p: acc });
+  }
+  const end = raw[J - 1].t1;
+  return raw.map((r) => ({ t0: r.t0 / end, t1: r.t1 / end, p: r.p }));
+}
+
+/** How far down the line the front is at progress `q` (0..1) of its plan: -1 before it starts, 1.02 when it is done. */
+export function frontShare(plan: { t0: number; t1: number; p: number }[], q: number): number {
+  if (q <= 0) return -1;
+  if (q >= 1) return 1.02;
+  let before = 0;
+  for (const j of plan) {
+    if (q < j.t0) return before;
+    const prevP = before;
+    if (q < j.t1) return prevP + (j.p - prevP) * frontSmooth((q - j.t0) / (j.t1 - j.t0));
+    before = j.p;
+  }
+  return before;
+}
