@@ -465,6 +465,55 @@ function frozenInSpaceGraph(): GraphDoc {
   };
 }
 
+/**
+ * "Every thing its own look": no camera or download. Drifting noise makes bright blobs; Detect Blobs finds them (with real outlines), Track keeps
+ * each one's id, Effects On Regions gives each its own effect (random, cut to its outline) and Region Overlay writes a tag on it.
+ * A Find Objects node is wired to the same picture but idle: it finds named things (people, cups...) in a camera or video, so swap it in for
+ * Detect Blobs by moving the wire from Detect Blobs' Regions to Find Objects' Objects. Step notes are in the frame's title.
+ */
+function everyThingGraph(): GraphDoc {
+  const g = placed(
+    build(
+      'Every thing its own look',
+      [
+        { id: 'bg', type: 'gradient', label: 'Dark background', params: { kind: 'linear', colors: [[0.02, 0.02, 0.07], [0.06, 0.04, 0.1]] } },
+        { id: 's0', type: 'shape', label: 'Colorful shape 1', params: { kind: 'ellipse', x: 0.14, y: 0.3, width: 0.22, height: 0.22, fill: [1, 0.2, 0.25, 1], sides: 6 } },
+        { id: 's1', type: 'shape', label: 'Colorful shape 2', params: { kind: 'star', x: 0.34, y: 0.7, width: 0.26, height: 0.26, fill: [1, 0.85, 0.1, 1], sides: 6 } },
+        { id: 's2', type: 'shape', label: 'Colorful shape 3', params: { kind: 'polygon', x: 0.52, y: 0.3, width: 0.24, height: 0.24, fill: [0.1, 0.9, 0.4, 1], sides: 6 } },
+        { id: 's3', type: 'shape', label: 'Colorful shape 4', params: { kind: 'ellipse', x: 0.7, y: 0.72, width: 0.26, height: 0.2, fill: [0.1, 0.7, 1, 1], sides: 6 } },
+        { id: 's4', type: 'shape', label: 'Colorful shape 5', params: { kind: 'star', x: 0.86, y: 0.3, width: 0.24, height: 0.24, fill: [0.9, 0.2, 1, 1], sides: 6 } },
+        { id: 'm1', type: 'merge', label: 'Add shape 1' },
+        { id: 'm2', type: 'merge', label: 'Add shape 2' },
+        { id: 'm3', type: 'merge', label: 'Add shape 3' },
+        { id: 'm4', type: 'merge', label: 'Add shape 4' },
+        { id: 'm5', type: 'merge', label: 'Add shape 5' },
+        { id: 'src', type: 'scroll', label: 'Drifting shapes (swap for your camera or video)', params: { cyclesX: 1, cyclesY: 0 } },
+        { id: 'find', type: 'detect-blobs', label: 'Finds bright blobs', params: { mode: 'saturated', threshold: 0.5, blur: 3, label: 'blob', maxSize: 30, mergeDistance: 0 } },
+        { id: 'follow', type: 'track', label: 'Keeps each one the same one' },
+        { id: 'fx', type: 'region-fx', label: 'A different look on each', params: { fxA: 'invert', fxB: 'tint', fxC: 'pixelate', fxD: 'hide', give: 'random', cut: 'auto' } },
+        { id: 'tags', type: 'region-overlay', label: 'Name tags', params: { style: 'brackets', showLabel: true, perId: true, labelTemplate: '{label} {id}' } },
+        { id: 'things', type: 'find-objects', label: 'Finds named things in a camera or video (swap in for Detect Blobs)' },
+        OUT,
+      ],
+      [
+        'bg>m1.background', 's0>m1.foreground', 'm1>m2.background', 's1>m2.foreground', 'm2>m3.background', 's2>m3.foreground', 'm3>m4.background', 's3>m4.foreground', 'm4>m5.background', 's4>m5.foreground', 'm5>src',
+        'src>find', 'find.regions>follow.regions',
+        'src>fx.image', 'follow.regions>fx.regions',
+        'fx>tags.image', 'follow.regions>tags.regions',
+        'tags>out',
+        'src>things.image',
+      ],
+      { duration: 6, loop: true },
+    ),
+    { bg: [0, 0], s0: [0, 200], s1: [0, 400], s2: [0, 600], s3: [0, 800], s4: [0, 1000], m1: [300, 0], m2: [600, 0], m3: [900, 0], m4: [1200, 0], m5: [1500, 0], src: [1800, 0], find: [2100, 0], follow: [2400, 0], fx: [2700, 0], tags: [3000, 0], out: [3300, 0], things: [2100, 300] },
+  );
+  return {
+    ...g,
+    nodes: g.nodes.map((n) => ({ ...n, frame: 'steps' })),
+    frames: [{ id: 'steps', label: '1 Press play: every blob gets its own look.  2 Change an effect on A Different look on each.  3 Use a camera or video: move the wire from Detect Blobs to Find Objects.', color: '#7aa2ff' }],
+  };
+}
+
 const gold = [0.95, 0.72, 0.25, 1];
 
 export const TEMPLATES: Template[] = [
@@ -556,6 +605,13 @@ export const TEMPLATES: Template[] = [
       ],
       ['src>find', 'find.regions>follow.regions', 'src>fx.image', 'follow.regions>fx.regions', 'fx>out'],
     ),
+  }),
+  make({
+    id: 'every-thing-its-own-look',
+    title: 'Every thing its own look',
+    group: 'Video art',
+    description: 'Colorful shapes drift across a dark picture and every one gets its own effect and a name tag, even as it moves. Swap the shapes for a camera or video to do it to real things.',
+    graph: everyThingGraph(),
   }),
   make({
     id: 'regions-boxes-moving',

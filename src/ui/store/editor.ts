@@ -10,6 +10,7 @@ import { bestQualityGraph } from '../../engine/lib/work-mode';
 import { drawOnScope } from '../../engine/lib/scope-setup';
 import { rainOnPicture } from '../../engine/lib/rain-setup';
 import { freezeIntoSpace } from '../../engine/lib/freeze-setup';
+import { freezeOneObject, giveEachThingItsOwnLook, nameTagsOnThings, type FindObjectsSetup } from '../../engine/lib/find-objects-setup';
 import { flowThroughPicture } from '../../engine/lib/flow-setup';
 import { cutWithShape, giveOwnLoop, moveResult3d } from '../../engine/lib/boolean-setup';
 import { putInScene } from '../../engine/lib/scene-setup';
@@ -1862,6 +1863,32 @@ export class Editor {
     this.setViewed(this.fullId(r.freezeId));
     this.toast(r.created ? 'Added Freeze into Points, wired for you. The first freeze is made at the playhead: scrub on and press Freeze now for more.' : 'This is already set up: showing it.', 'ok');
     return r.freezeId;
+  }
+
+  /**
+   * The one-step setups of Find Objects ("Give each thing its own look", "Name tags on things", "Freeze one object into 3D"): real wires, ONE undo step
+   * each, pressing again adds nothing. Shows the last node made in the viewer. Returns its id (null on an error, which is a toast).
+   */
+  setUpFindObjects(nodeId: string, what: 'looks' | 'names' | 'freeze', name = 'person'): string | null {
+    let out: FindObjectsSetup | null = null;
+    try {
+      const seconds = this.io.player.getState().seconds;
+      this.editLevel((g) => {
+        const r = what === 'looks' ? giveEachThingItsOwnLook(g, this.registry, nodeId) : what === 'names' ? nameTagsOnThings(g, this.registry, nodeId) : freezeOneObject(g, this.registry, nodeId, name, seconds);
+        out = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    const r = out as FindObjectsSetup | null;
+    if (!r) return null;
+    this.select([r.showId]);
+    this.setViewed(this.fullId(r.showId));
+    const done = what === 'looks' ? 'Each thing gets its own look, wired for you. Change the effects on Effects On Regions.' : what === 'names' ? 'Names are drawn on the things, wired for you.' : 'One object is frozen into 3D, wired for you. Change the name on Filter Regions.';
+    this.toast(r.created ? done : 'This is already set up: showing it.', 'ok');
+    return r.showId;
   }
 
   /**

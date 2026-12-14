@@ -114,3 +114,17 @@ describe('start screen helpers', () => {
     expect(templateHash(edited)).not.toBe(templateHash(t));
   });
 });
+
+describe('template "Every thing its own look"', () => {
+  it('needs no camera or download: a made picture feeds Detect Blobs > Track > Effects On Regions > names; Find Objects is wired in but idle', () => {
+    const t = TEMPLATES.find((x) => x.id === 'every-thing-its-own-look')!;
+    const g = t.graph;
+    const type = (id: string) => g.nodes.find((n) => n.id === id)!.type;
+    expect(g.nodes.some((n) => ['media-in', 'camera-in', 'webcam-in'].includes(n.type))).toBe(false);
+    expect(g.nodes.find((n) => n.type === 'region-fx')!.params).toMatchObject({ give: 'random', cut: 'auto' });
+    expect(g.nodes.some((n) => n.type === 'find-objects')).toBe(true);
+    const things = g.nodes.find((n) => n.type === 'find-objects')!.id;
+    expect(g.edges.filter((e) => e.to.node === things).map((e) => type(e.from.node))).toEqual(['scroll']);
+    expect(g.edges.some((e) => e.from.node === things)).toBe(false);
+  });
+});
