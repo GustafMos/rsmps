@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { regionsSource, TestGraph } from '../../lib/track-testutil';
+import { runTrackerAll, stepTracker, type TrackerState } from '../../lib/track-tracker';
 import { harness } from '../../testing';
 import type { Region } from '../../types';
 
@@ -104,5 +105,49 @@ describe('track', () => {
     expect(s[0]).toBe(s[1]);
     expect(l[0]).toBe(l[1]);
     expect(s[2]).not.toBe(s[0]); // the documented limitation: the window moved on
+  });
+});
+
+describe('track live path', () => {
+  it('pulls the regions once per frame in Live mode and keeps ids', async () => {
+    let pulls = 0;
+    const { g, tr } = await setup((f) => {
+      pulls++;
+      return [det(0.2 + 0.02 * f, 0.5)];
+    });
+    g.graph.project = { ...g.graph.project, workMode: 'live' };
+    const ids = new Set<number>();
+    for (let f = 0; f < 20; f++) {
+      const r = await g.regions(tr, f);
+      expect(r).toHaveLength(1);
+      ids.add(r[0].id);
+    }
+    expect(ids.size).toBe(1);
+    expect(pulls).toBeLessThanOrEqual(25);
+    // scrubbing back starts fresh and still works
+    expect(await g.regions(tr, 2)).toHaveLength(1);
+  });
+});
+
+describe('stepTracker', () => {
+  const o = { maxMove: 0.12, smooth: 0.35, hold: 4, matchLabels: true, loopFrames: 0 };
+  it('fed frame by frame equals the whole-clip tracker, and never changes the state it is given', () => {
+    const seq = Array.from({ length: 15 }, (_, f) => (f === 7 ? [] : [det(0.2 + 0.02 * f, 0.5), det(0.8 - 0.02 * f, 0.3, 'other')]));
+    const all = runTrackerAll(seq, 0, o);
+    let st: TrackerState | null = null;
+    seq.forEach((dets, f) => {
+      const before = JSON.stringify(st);
+      const r = stepTracker(st, dets, f, o);
+      expect(JSON.stringify(st)).toBe(before);
+      expect(r.regions).toEqual(all[f]);
+      st = r.state;
+    });
+  });
+  it('gives a new object a new id and starts fresh from null', () => {
+    const a = stepTracker(null, [det(0.2, 0.5)], 0, o);
+    const b = stepTracker(a.state, [det(0.21, 0.5), det(0.8, 0.8)], 1, o);
+    expect(b.regions).toHaveLength(2);
+    expect(b.regions[0].id).toBe(a.regions[0].id);
+    expect(b.regions[1].id).not.toBe(a.regions[0].id);
   });
 });

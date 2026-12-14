@@ -1408,6 +1408,8 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
   readonly colorMaps: Record<string, ImageValue>;
   readonly gpu: NodeGpu;
   readonly time: TimeInfo;
+  /** The project's work mode (`ProjectSettings.workMode`): 'live' for stream / show / VJ, 'render' for making a file, undefined when not set. */
+  readonly workMode?: 'live' | 'render';
   readonly canvas: CanvasInfo;
   /** Batch position. Reading it marks the node item-dependent. */
   readonly item: { readonly index: number; readonly count: number };
