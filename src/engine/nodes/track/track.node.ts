@@ -28,10 +28,19 @@
  */
 import { defineNode } from '../../define';
 import { validRegions } from '../../lib/track-core';
+import { packRegions, unpackRegions, type PackedShape } from '../../lib/region-shape';
 import { runTracker, runTrackerAll, stepTracker, type TrackerState } from '../../lib/track-tracker';
 import { stableStringify } from '../../lib/stable-json';
 import { wrapSeconds } from '../../lib/util-time';
-import type { Region } from '../../types';
+import type { Region, RegionShape } from '../../types';
+
+interface StoredTracks {
+  frames: number;
+  /** shapes by key (stores made before shapes were deduplicated have none: each region carries its own) */
+  shapes?: Record<string, PackedShape>;
+  regions: unknown[][];
+}
+const unpacked = new WeakMap<object, { shapes: Map<string, RegionShape | undefined>; frames: Map<number, Region[]> }>();
 
 export default defineNode({
   id: 'track',
@@ -93,7 +102,8 @@ export default defineNode({
       }
       job.progress(total / (total + 1), 'Tracking');
       const regions = runTrackerAll(seq, 0, { maxMove: p.maxMove, smooth: p.smooth, hold: p.hold, matchLabels: p.matchLabels, loopFrames: job.loop ? total : 0 });
-      job.store.json('tracks', { frames: total, regions });
+      const shapes: Record<string, PackedShape> = {};
+      job.store.json('tracks', { frames: total, shapes, regions: regions.map((f) => packRegions(f, shapes)) });
       return { meta: { frames: total, item: job.item.index } };
     },
   },
@@ -103,11 +113,16 @@ export default defineNode({
     const total = Math.max(1, Math.round(duration * fps));
     const ps = ctx.process;
     if (ps?.servable && ps.result) {
-      const done = await ps.json<{ frames: number; regions: Region[][] }>('tracks');
-      if (done && done.regions.length > 0 && (ps.result.meta.item === undefined || ps.result.meta.item === ctx.item.index)) {
-        const n = done.regions.length;
+      const raw = await ps.json<StoredTracks>('tracks');
+      if (raw && Array.isArray(raw.regions) && raw.regions.length > 0 && (ps.result.meta.item === undefined || ps.result.meta.item === ctx.item.index)) {
+        const n = raw.regions.length;
         const idx = loop ? ((frame % n) + n) % n : Math.min(n - 1, Math.max(0, frame));
-        return { regions: { kind: 'regions', items: done.regions[idx] ?? [] } };
+        // only this frame is unpacked, and a frame comes back as the same objects every time (so the shader tables stay cached)
+        let hit = unpacked.get(raw);
+        if (!hit) unpacked.set(raw, (hit = { shapes: new Map(), frames: new Map() }));
+        let items = hit.frames.get(idx);
+        if (!items) hit.frames.set(idx, (items = unpackRegions(raw.regions[idx] ?? [], raw.shapes, hit.shapes)));
+        return { regions: { kind: 'regions', items } };
       }
     }
     if (ctx.workMode === 'live') {

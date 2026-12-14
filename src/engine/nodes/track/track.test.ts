@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { regionsSource, TestGraph } from '../../lib/track-testutil';
 import { runTrackerAll, stepTracker, type TrackerState } from '../../lib/track-tracker';
 import { harness } from '../../testing';
+import { packShape, unpackRegions } from '../../lib/region-shape';
+import trackNode from './track.node';
 import type { Region } from '../../types';
 
 const box = (cx: number, cy: number, s = 0.1): [number, number, number, number] => [cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2];
@@ -206,5 +208,73 @@ describe('track live path with Region Trails and a looping preview', () => {
     await g.regions(tr, 8);
     const fresh = (await g.regions(tr, 3))[0].id;
     expect(fresh).not.toBe(id0);
+  });
+});
+
+describe('track: region shapes', () => {
+  const dot = packShape([0, 1, 0, 1, 1, 1, 0, 1, 0], 3, 3)!;
+  const other = packShape([1, 1, 1, 1, 0, 1, 1, 1, 1], 3, 3)!;
+  const shaped = (cx: number, cy: number, shape = dot): Region => ({ ...det(cx, cy), shape });
+
+  it('gives a tracked region the shape of its newest detection, and holds the last one while the detection is gone', async () => {
+    const { g, tr } = await setup((f) => (f < 5 ? [shaped(0.3 + 0.01 * f, 0.5, f < 3 ? dot : other)] : []), { hold: 3 });
+    expect((await g.regions(tr, 1))[0].shape).toEqual(dot);
+    expect((await g.regions(tr, 4))[0].shape).toEqual(other);
+    const held = await g.regions(tr, 6); // detection gone for two frames, still held
+    expect(held).toHaveLength(1);
+    expect(held[0].shape).toEqual(other);
+    expect(await g.regions(tr, 12)).toHaveLength(0);
+  });
+
+  it('regions without shapes track exactly as before (no shape member at all)', async () => {
+    const { g, tr } = await setup((f) => [det(0.2 + 0.02 * f, 0.5)]);
+    const r = (await g.regions(tr, 5))[0];
+    expect('shape' in r).toBe(false);
+  });
+
+  it('the frame edge redraws the outline instead of stretching it', () => {
+    const big = packShape(Array.from({ length: 100 }, () => 1), 10, 10)!;
+    const r = stepTracker(null, [{ ...det(0.95, 0.5), box: [0.9, 0.4, 1.1, 0.6], shape: big }], 0, { maxMove: 0.12, smooth: 0, hold: 2, matchLabels: true, loopFrames: 0 }).regions[0];
+    expect(r.box[2]).toBe(1);
+    expect(r.shape!.w).toBe(5); // half the box is left, half the cells
+  });
+
+  it('the live path (stepTracker) carries the shape too', () => {
+    let st: TrackerState | null = null;
+    let last: Region[] = [];
+    for (let f = 0; f < 4; f++) {
+      const r = stepTracker(st, [shaped(0.3 + 0.01 * f, 0.5)], f, { maxMove: 0.12, smooth: 0.35, hold: 2, matchLabels: true, loopFrames: 0 });
+      st = r.state;
+      last = r.regions;
+    }
+    expect(last[0].shape).toBe(dot);
+  });
+
+  it('Analyze clip stores shapes and serves them back (and old results without shapes still serve)', async () => {
+    const seq = Array.from({ length: 6 }, (_, f) => [shaped(0.3 + 0.01 * f, 0.5)]);
+    const stored: Record<string, unknown> = {};
+    const proc = trackNode.process!;
+    const job = {
+      params: { maxMove: 0.12, smooth: 0.35, hold: 4, matchLabels: true },
+      frames: seq.length,
+      loop: false,
+      item: { index: 0 },
+      yield: async () => {},
+      progress: () => {},
+      pull: async (_: string, o: { frame: number }) => ({ errors: new Map(), value: { kind: 'regions', items: seq[o.frame] }, release: () => {} }),
+      store: { json: (k: string, v: unknown) => (stored[k] = JSON.parse(JSON.stringify(v))) },
+    };
+    await proc.run(job as never);
+    const tracks = stored.tracks as { shapes: Record<string, { b64: string }>; regions: Record<string, unknown>[][] };
+    // each shape is stored once; a region only names it
+    expect(typeof tracks.regions[2][0].shape).toBe('string');
+    expect(Object.keys(tracks.shapes)).toHaveLength(1);
+    const cache = new Map();
+    const back = unpackRegions(tracks.regions[2], tracks.shapes as never, cache);
+    expect(back[0].shape).toEqual(dot);
+    expect(unpackRegions(tracks.regions[3], tracks.shapes as never, cache)[0].shape).toBe(back[0].shape);
+    // an old stored result has no shapes and unpacks to plain boxes
+    const old = unpackRegions([{ id: 1, label: 'obj', score: 0.9, box: [0, 0, 1, 1] }]);
+    expect('shape' in old[0]).toBe(false);
   });
 });

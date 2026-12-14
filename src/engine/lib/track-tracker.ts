@@ -3,8 +3,9 @@
  * per-frame detections: no state survives between calls (the engine forbids it), so the node re-runs the
  * tracker over a short history for every frame it renders. See track.node.ts for the consequences.
  */
-import type { Region } from '../types';
+import type { Region, RegionShape } from '../types';
 import { areaOf, centerOf, hashInts, iou, sizeOf, type Box } from './track-core';
+import { resampleShape } from './region-shape';
 
 export interface TrackerOptions {
   /** Largest plausible centre move per frame (normalised). */
@@ -30,6 +31,8 @@ export interface Track {
   rawScore: number;
   /** Landmarks (Detect Faces), carried and smoothed with the box. */
   points?: [number, number][];
+  /** The outline of the newest detection (kept while the region is held); shapes never change once made, so they are shared, not copied. */
+  shape?: RegionShape;
 }
 
 function mod(a: number, b: number): number {
@@ -151,6 +154,7 @@ function advance(tracks: Track[], used: Set<number>, dets: Region[], g: number, 
           return [px + (x - px) * a, py + (y - py) * a] as [number, number];
         });
       } else t.points = undefined;
+      t.shape = d.shape;
       t.lastSeen = g;
       t.score = d.score;
       t.rawScore = d.score;
@@ -164,7 +168,7 @@ function advance(tracks: Track[], used: Set<number>, dets: Region[], g: number, 
       let id = (hashInts(frameKey, Math.round(cx * 32), Math.round(cy * 32), labelHash(d.label)) % 9999) + 1;
       while (used.has(id)) id = (id % 9999) + 1;
       used.add(id);
-      tracks.push({ id, label: d.label, box: [...d.box] as Box, vx: 0, vy: 0, lastSeen: g, score: d.score, rawScore: d.score, points: d.points?.map(([x, y]) => [x, y] as [number, number]) });
+      tracks.push({ id, label: d.label, box: [...d.box] as Box, vx: 0, vy: 0, lastSeen: g, score: d.score, rawScore: d.score, points: d.points?.map(([x, y]) => [x, y] as [number, number]), ...(d.shape ? { shape: d.shape } : {}) });
     }
     // Retire tracks that have been gone for longer than the hold time.
     for (let i = tracks.length - 1; i >= 0; i--) {
@@ -183,7 +187,9 @@ function snapshot(tracks: Track[], gEnd: number, o: TrackerOptions): Region[] {
     if (missed > o.hold) continue;
     const box: Box = [Math.max(0, t.box[0]), Math.max(0, t.box[1]), Math.min(1, t.box[2]), Math.min(1, t.box[3])];
     if (areaOf(box) <= 0) continue;
-    out.push({ id: t.id, label: t.label, score: missed === 0 ? t.rawScore : t.rawScore * (1 - missed / (o.hold + 1)), box, ...(t.points ? { points: t.points.map(([x, y]) => [x, y] as [number, number]) } : {}) });
+    // the frame edge cuts the box unevenly: redraw the outline so it stays where it was in the picture
+    const shape = t.shape && box.some((v, i) => v !== t.box[i]) ? resampleShape(t.shape, t.box, box) : t.shape;
+    out.push({ id: t.id, label: t.label, score: missed === 0 ? t.rawScore : t.rawScore * (1 - missed / (o.hold + 1)), box, ...(t.points ? { points: t.points.map(([x, y]) => [x, y] as [number, number]) } : {}), ...(shape ? { shape } : {}) });
   }
   return out;
 }

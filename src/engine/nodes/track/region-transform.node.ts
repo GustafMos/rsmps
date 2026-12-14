@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { resampleShape } from '../../lib/region-shape';
 import { centerOf, clampBox, sizeOf, validRegions, type Box } from '../../lib/track-core';
 
 export default defineNode({
@@ -44,8 +45,12 @@ export default defineNode({
     const items = validRegions(ctx.in.regions.items).map((r) => {
       const [cx, cy] = centerOf(r.box);
       let [w, h] = sizeOf(r.box);
-      w = w * p.scale + 2 * p.grow;
-      h = h * p.scale + 2 * p.grow;
+      w = w * p.scale;
+      h = h * p.scale;
+      // Scale and move keep the outline's proportions; grow, aspect and the frame edge change the box unevenly, so the outline is redrawn to stay where it was in the picture.
+      const sbox: Box = [cx + p.offset[0] - w / 2, cy + p.offset[1] - h / 2, cx + p.offset[0] + w / 2, cy + p.offset[1] + h / 2];
+      w = w + 2 * p.grow;
+      h = h + 2 * p.grow;
       w = Math.max(w, 0.001);
       h = Math.max(h, 0.001);
       if (p.aspect > 0) {
@@ -61,7 +66,10 @@ export default defineNode({
       if (p.clamp) box = clampBox(box);
       // Landmarks (Detect Faces) belong to the face, not to the box: a move carries them along; growing or reshaping the box leaves them where they are.
       const points = r.points?.map(([x, y]) => [x + p.offset[0], y + p.offset[1]] as [number, number]);
-      return { ...r, box, ...(points ? { points } : {}) };
+      let shape = r.shape;
+      if (shape && box.some((v, i) => Math.abs(v - sbox[i]) > 1e-9)) shape = resampleShape(shape, sbox, box);
+      const { shape: _old, ...rest } = r;
+      return { ...rest, box, ...(shape ? { shape } : {}), ...(points ? { points } : {}) };
     });
     return { regions: { kind: 'regions', items: p.clamp ? items.filter((r) => r.box[2] > r.box[0] && r.box[3] > r.box[1]) : items } };
   },

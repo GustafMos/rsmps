@@ -4,7 +4,7 @@
  * so a 2x larger copy of an image produces (nearly) identical normalised regions.
  */
 import type { ImageValue, MaskValue, NodeGpu, Region } from '../types';
-import { componentsToRegions, labelComponents, type DetectOptions } from './track-core';
+import { componentsToRegions, labelComponentsEx, type DetectOptions } from './track-core';
 
 export const ANALYSIS_LONG = 256;
 
@@ -43,6 +43,6 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 export async function regionsFromStrength(gpu: NodeGpu, strength: ImageValue | MaskValue, o: DetectOptions, label: string): Promise<Region[]> {
   const grid = toAnalysisGrid(gpu, strength);
   const data = await gpu.read(grid, false);
-  const comps = labelComponents(data, grid.width, grid.height, 128);
-  return componentsToRegions(comps, grid.width, grid.height, o, label);
+  const { comps, labels } = labelComponentsEx(data, grid.width, grid.height, 128);
+  return componentsToRegions(comps, grid.width, grid.height, o, label, labels);
 }
