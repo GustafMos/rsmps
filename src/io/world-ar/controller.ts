@@ -21,9 +21,10 @@ import type { CardMode } from '../../engine/lib/xr-math';
 import type { AssetInfo, GraphDoc } from '../../engine/types';
 import { LiveRecorder } from '../live-record';
 import type { ArCameraFeed } from './camera-feed';
+import type { ArDepthFeed } from './depth-feed';
 import type { ArEditHost } from './edit-host';
 import { ArSessionStats } from './ar-report';
-import { EnginePictureSource, fedByWorldAr, hasPhysics, probeCanvasCopy, wantsRoomLight, type CopyRoute, type PictureTarget } from './engine-source';
+import { EnginePictureSource, fedByWorldAr, hasPhysics, probeCanvasCopy, wantsArDepth, wantsRoomLight, type CopyRoute, type PictureTarget } from './engine-source';
 import { ArLoop, type ArClipRecorder, type ArLoopState, type ArPainter, type Steadying } from './loop';
 import { GlPainter, makeBrowserXrPainter } from './painter';
 import type { Gesture } from './placement';
@@ -163,6 +164,8 @@ export interface WorldArDeps {
   suspendCameras?(on: boolean): void;
   /** Where the World AR Camera's Picture output gets the camera frame while the view is open. */
   cameraFeed?: ArCameraFeed;
+  /** Where the World AR Camera's Depth output gets the phone's depth while the view is open. */
+  depthFeed?: ArDepthFeed;
 }
 
 /** The handful of browser calls, so tests and the desktop self-check can put a fake in their place. */
@@ -268,9 +271,12 @@ export class WorldArController implements WorldArApi {
     cams?.(true);
     let session: XrSessionLike;
     const room = !o.scan && wantsRoomLight(o.graph());
-    const asked = (o.scan ? SCAN_FEATURES : OPTIONAL_FEATURES).filter((f) => (f !== 'dom-overlay' || !!o.overlay) && (f !== 'light-estimation' || room));
+    // depth sensing only when the camera's Depth output is wired: the phone does work for it on every camera frame
+    const depth = !o.scan && wantsArDepth(o.graph());
+    const asked: string[] = [...(o.scan ? SCAN_FEATURES : OPTIONAL_FEATURES)].filter((f) => (f !== 'dom-overlay' || !!o.overlay) && (f !== 'light-estimation' || room));
+    if (depth) asked.push('depth-sensing');
     try {
-      session = await env.xr.requestSession('immersive-ar', { optionalFeatures: [...asked], ...(o.overlay ? { domOverlay: { root: o.overlay } } : {}), ...(o.scan ? { depthSensing: DEPTH_INIT } : {}) });
+      session = await env.xr.requestSession('immersive-ar', { optionalFeatures: [...asked], ...(o.overlay ? { domOverlay: { root: o.overlay } } : {}), ...(o.scan || depth ? { depthSensing: DEPTH_INIT } : {}) });
     } catch (err) {
       cams?.(false);
       throw new Error(startErrorMessage(err));
@@ -285,6 +291,7 @@ export class WorldArController implements WorldArApi {
       const made = await env.makePainter(session, features, () => lost());
       disposePainter = made.dispose;
       this.d.cameraFeed?.begin(features.cameraAccess);
+      this.d.depthFeed?.begin(depth && depthGranted(session));
       const referenceSpace = await session.requestReferenceSpace('local');
       let hitTestSource: unknown = null;
       if (features.hitTest && session.requestHitTestSource) {
@@ -380,6 +387,7 @@ export class WorldArController implements WorldArApi {
         features,
         painter: made.painter,
         cameraFeed: this.d.cameraFeed,
+        depthFeed: this.d.depthFeed,
         source,
         show: layerMode ? { kind: 'layer' } : { kind: 'card', mode: o.card.mode, width: o.card.width },
         maxSide: PICTURE_MAX_SIDE,
@@ -476,6 +484,7 @@ export class WorldArController implements WorldArApi {
         source.dispose();
         disposePainter?.();
         this.d.cameraFeed?.end();
+        this.d.depthFeed?.end();
         release?.();
         cams?.(false);
         this.current = null;
@@ -544,6 +553,7 @@ export class WorldArController implements WorldArApi {
     } catch (err) {
       disposePainter?.();
       this.d.cameraFeed?.end();
+      this.d.depthFeed?.end();
       release?.();
       cams?.(false);
       this.current = null;

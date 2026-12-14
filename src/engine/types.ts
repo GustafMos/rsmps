@@ -1250,6 +1250,13 @@ export interface Host {
    */
   arCameraFrame?(): { session: boolean; access: boolean; frame: { texture: GPUTexture; width: number; height: number } | null };
   /**
+   * The AR view's depth picture (World AR Camera's Depth output): rgba16float, r = g = b = METRES from the phone along each viewing
+   * ray, alpha 1 where the phone measured something (the node scales it into scene units). Calling it also tells the host the depth is
+   * in use, and the AR view only asks the phone for depth (when it opens) and reads it while an output is wired. `session` false = no
+   * AR view; `access` false = the phone gave no depth sensing; `frame` null = none arrived yet.
+   */
+  arDepthFrame?(): { session: boolean; access: boolean; frame: { texture: GPUTexture; width: number; height: number } | null };
+  /**
    * Value of a named signal that a stream-domain (audio/MIDI) node publishes, at `seconds`:
    * loudness, pitch, note, gate… This is the bridge that lets sound drive picture parameters.
    * Live it returns the latest measured value; during export, the value analysed from the rendered audio.

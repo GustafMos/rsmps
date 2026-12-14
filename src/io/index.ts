@@ -319,7 +319,7 @@ export const createIo: CreateIo = async () => {
     screen: screens,
     ...(webPages ? { webpage: webPages } : {}),
     // nothing is asked of the browser until its `open()` is called from a button press
-    worldAr: new WorldArController({ gpu, gate, registry, add: (files) => library.add(files), holdPlayer: () => player.hold(), suspendCameras: (on) => library.setCamerasSuspended(on), cameraFeed: library.arCamera }),
+    worldAr: new WorldArController({ gpu, gate, registry, add: (files) => library.add(files), holdPlayer: () => player.hold(), suspendCameras: (on) => library.setCamerasSuspended(on), cameraFeed: library.arCamera, depthFeed: library.arDepth }),
     take: {
       drawable: (source) => library.live.drawable(source),
       captureSignals(fps) {
