@@ -89,7 +89,7 @@ export default defineNode({
     if (!getFindObjectsService()) return FIND_OBJECTS_MESSAGES.noRuntime;
     const l = findObjectsLast();
     const look = String(p.lookFor ?? '').trim();
-    if (!l) return look ? `Looks for ${look}` : 'Looks for everyday things (people, cups, bowls...)';
+    if (!l) return look ? `Looks for ${look}` : 'Finds everyday things';
     if (l.count === 0) return FIND_OBJECTS_MESSAGES.nothing;
     if (l.withShapes) return FIND_OBJECTS_MESSAGES.shapes(l.count);
     return shapesModelPublished() ? FIND_OBJECTS_MESSAGES.boxesOnly(l.count) : FIND_OBJECTS_MESSAGES.boxesOnlySoon(l.count);
