@@ -194,7 +194,8 @@ export default defineNode({
       if (ctx.wants('model')) {
         // The loaded file, placed exactly as the picture places it (Fit to view, Move, scale, rotation, spin, pivot).
         const file = p.model.length ? await loadParsedModel(ctx.host, p.model[ctx.item.index % p.model.length]) : null;
-        model = modelValue(file ? [catchIf(p, modelPart(file.model, p, ctx.time, mat))] : []);
+        const fileName = file ? ctx.host.assetInfo(p.model[ctx.item.index % p.model.length])?.name?.replace(/\.[^.]*$/, '').trim() : '';
+        model = modelValue(file ? [{ ...catchIf(p, modelPart(file.model, p, ctx.time, mat)), ...(fileName ? { name: fileName } : {}) }] : []);
       }
       return { image, depth: null, solid: ctx.wants('solid') ? sdfValue(null) : null, model };
     }

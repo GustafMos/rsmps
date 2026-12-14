@@ -12,6 +12,8 @@ import { GAS_CACHE_MAX_BYTES, cacheLayout, dequantize, type GasCacheMeta } from 
 
 export interface FieldHandle {
   buffer: GPUBuffer;
+  /** The air's velocity per cell (live simulation only; a stored grid has none). */
+  velocity?: GPUBuffer;
   release(): void;
   /** Where the numbers came from. */
   source: 'live' | 'cache';
@@ -23,22 +25,22 @@ export function gasFrame(time: { frame: number; fps: number; duration: number; l
   return time.loop ? ((time.frame % total) + total) % total : Math.max(0, time.frame);
 }
 
-export async function liveField(gpu: NodeGpu, spec: GasSpec, frame: number): Promise<FieldHandle> {
+export async function liveField(gpu: NodeGpu, spec: GasSpec, frame: number, emission?: Float32Array | null): Promise<FieldHandle> {
   const alloc: GasAlloc = { create: (d) => gpu.createBuffer(d, 'gas-sim'), destroy: (b) => gpu.destroyBuffer(b) };
   const run = getGasRun(gpu.device, spec, alloc);
-  await run.ensure(frame);
-  return { buffer: run.solver.field, release() {}, source: 'live' };
+  await run.ensure(frame, emission);
+  return { buffer: run.solver.field, velocity: run.solver.velocity, release() {}, source: 'live' };
 }
 
 /**
  * The grid a render draws. With a background job running, never the live simulation: the stored one (even an old one) or null, and the node
  * then shows `ctx.process.standIn()` (the "caching" card). Otherwise the stored one when Simulation says so and it is up to date, else live.
  */
-export async function pickField(gpu: NodeGpu, ps: ProcessView | undefined, spec: GasSpec, frame: number, simulation: unknown): Promise<FieldHandle | null> {
+export async function pickField(gpu: NodeGpu, ps: ProcessView | undefined, spec: GasSpec, frame: number, simulation: unknown, emission?: Float32Array | null): Promise<FieldHandle | null> {
   const background = ps?.background === true;
   const stored = ps && (simulation === 'cache' || background) ? await cachedField(gpu, ps, spec, frame, background) : null;
   if (stored || background) return stored;
-  return liveField(gpu, spec, frame);
+  return liveField(gpu, spec, frame, emission);
 }
 
 const chunkMemo = new Map<string, Promise<ArrayLike<number> | null>>();
@@ -81,7 +83,7 @@ export function cacheEstimate(spec: GasSpec, frames: number): { frames: number; 
 }
 
 /** The Cache simulation job: simulate frames 0..frames-1 and store them. */
-export async function runGasCache(job: ProcessCtx, spec: GasSpec): Promise<{ meta: Record<string, unknown> }> {
+export async function runGasCache(job: ProcessCtx, spec: GasSpec, emissionAt?: (frame: number) => Promise<Float32Array | null>): Promise<{ meta: Record<string, unknown> }> {
   const cells = spec.nx * spec.ny * spec.nz;
   const frames = Math.max(1, job.frames);
   const l = cacheLayout(cells, frames);
@@ -92,13 +94,18 @@ export async function runGasCache(job: ProcessCtx, spec: GasSpec): Promise<{ met
   }
   const solver = new GasSolver(job.gpu.device, spec);
   try {
+    // points as the source: each frame's points are pulled and splatted just before that frame's step (warm-up uses frame 0)
+    if (emissionAt) solver.setEmission(await emissionAt(0));
     solver.step(spec.warmup);
     let chunk = new Uint8Array(Math.min(l.perChunk, frames) * l.frameBytes);
     let inChunk = 0;
     let ci = 0;
     for (let f = 0; f < frames; f++) {
       await job.yield();
-      if (f > 0) solver.step(1);
+      if (f > 0) {
+        if (emissionAt) solver.setEmission(await emissionAt(f));
+        solver.step(1);
+      }
       const packed = await solver.readPacked();
       chunk.set(packed, inChunk * l.frameBytes);
       inChunk++;

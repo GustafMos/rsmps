@@ -9,6 +9,7 @@ import { canCutWithShape, canGiveOwnLoop, canMoveResult } from '../../engine/lib
 import { canPutInScene, sceneOf } from '../../engine/lib/scene-setup';
 import { canPlantTrees, scatterOf } from '../../engine/lib/environment/plant-setup';
 import { canStampIntoLand, stampIntoLandscape, stampOf } from '../../engine/lib/terrain-stamp-setup';
+import { canSetOnFire, fireOf } from '../../engine/lib/fire-setup';
 import { landColorsOf } from '../../engine/lib/terrain-land-colors-setup';
 import { canAddCape, capeOf } from '../../engine/lib/cape-setup';
 import { canMoveAlongPath, canAddFromPath, followOf, madeFromPath, cameraLooksAt, MOTION_PORT } from '../../engine/lib/path-setup';
@@ -245,6 +246,19 @@ function StampIntoLand({ id, ed, app }: ActionCtx) {
   );
 }
 
+function SetOnFire({ id, ed, app }: ActionCtx) {
+  const burning = fireOf(ed.level, id) !== null;
+  return (
+    <div className="rs-insp__sec" data-fire-panel>
+      <div className="rs-caps">Fire</div>
+      <button className="rs-btn" data-set-on-fire onClick={() => { if (ed.setOnFire(id)) frameGraph(app); }}>
+        {burning ? 'Show the fire' : 'Set on fire'}
+      </button>
+      <p className="rs-insp__hint">{burning ? 'This is already on fire. Change the flames on the Smoke & Fire 3D.' : 'Makes flames and smoke rise from these points. Adds a Smoke & Fire 3D and wires it for you.'}</p>
+    </div>
+  );
+}
+
 function ColorLand({ id, ed, app }: ActionCtx) {
   return (
     <div className="rs-insp__sec" data-land-colors-panel>
@@ -407,6 +421,7 @@ export const INSPECTOR_ACTIONS: InspectorAction[] = [
   { id: 'plant-trees', page: 'add', section: 'Land', applies: ({ ed, node }) => canPlantTrees(node) && has(ed, 'scatter-terrain'), Panel: PlantTrees },
   { id: 'color-land', page: 'add', section: 'Land', applies: ({ ed, node }) => canPlantTrees(node) && has(ed, 'land-colors'), Panel: ColorLand },
   { id: 'stamp-land', page: 'add', section: 'Land', applies: ({ ed, node }) => canStampIntoLand(node, ed.registry), Panel: StampIntoLand },
+  { id: 'set-on-fire', page: 'add', section: 'Fire', applies: ({ ed, node }) => canSetOnFire(ed.registry, node) && has(ed, 'smoke-fire-3d'), Panel: SetOnFire },
   { id: 'facing-setup', page: 'add', section: 'Mask by facing direction', applies: ({ ed, node }) => canMaskByFacing(node, ed.registry), Panel: MaskByFacing },
   { id: 'feedback-loop', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canLoopThroughEffect(node, ed.registry), Panel: LoopThroughEffect },
   { id: 'normal-map-setup', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canMakeNormalMap(node, ed.registry), Panel: MakeNormalMap },

@@ -251,3 +251,20 @@ describe('stamp into a landscape', () => {
     expect(actionsFor(ctxFor(setup([other]), other)).map((a) => a.id)).not.toContain('stamp-land');
   });
 });
+
+describe('set on fire', () => {
+  it('is offered on a node with a points output and wires one Smoke & Fire in one undo step', () => {
+    const node: NodeInstance = { id: 'p', type: 'to-points', x: 0, y: 0, params: {} };
+    const ed = setup([node]);
+    expect(actionsFor(ctxFor(ed, node)).map((a) => a.id)).toContain('set-on-fire');
+    const id = ed.setOnFire('p')!;
+    expect(ed.level.nodes.find((n) => n.id === id)!.type).toBe('smoke-fire-3d');
+    expect(ed.level.edges.map((e) => `${e.from.node}.${e.from.port}>${e.to.port}`)).toEqual(['p.points>points']);
+    expect(ed.setOnFire('p')).toBe(id);
+    expect(ed.level.nodes.length).toBe(2);
+    ed.undo();
+    expect(ed.level.nodes.length).toBe(1);
+    const other: NodeInstance = { id: 'g', type: 'gradient', x: 0, y: 0, params: {} };
+    expect(actionsFor(ctxFor(setup([other]), other)).map((a) => a.id)).not.toContain('set-on-fire');
+  });
+});

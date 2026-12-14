@@ -903,6 +903,12 @@ export interface NumberParam extends ParamBase {
    * throws the object out of view. UI only: it changes no value and no limit.
    */
   scrubSpan?: number;
+  /**
+   * The number counts the items of what is wired into `input` (1 = the first item): the inspector then shows a dropdown of their names
+   * instead of a number field, once that wire has been evaluated. `list` turns the wired value into the names. Presentation only; the stored
+   * value stays the number. Without a wire (or before it is read) the plain number field shows.
+   */
+  namesFrom?: { input: string; list: (value: unknown) => string[] };
 }
 export interface BoolParam extends ParamBase {
   type: 'bool';

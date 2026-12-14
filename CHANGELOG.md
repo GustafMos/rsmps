@@ -2,6 +2,17 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.90.0-beta.18] - 2026-12-14
+
+Fire from points, and points back out of smoke and fog.
+
+### Added
+- Smoke & Fire 3D has a "Burn from these points" input: flames and smoke rise from wherever the points are, and follow them as they move.
+- "Set on fire" on any node with points (Do more page, or right-click): adds a Smoke & Fire 3D wired to those points in one step. "Show the fire" if it already burns.
+- Points output on Smoke & Fire 3D, Explosion 3D, Fog 3D, Fog from Points and Blobs from Points: a point wherever the cloud is thick, colored like it, moving with the smoke. A 3D Model with smoke or fog in it also turns into points when wired into a points input.
+- 3D workspace: lock a move or turn to one axis (X, Y or Z keys, or the X / Y / Z buttons; press again to free it), move the pivot (Pivot tool: drag the dot, or Middle / Bottom), and Alt + scroll to push the object away or pull it closer. On a phone the controls sit in a Settings sheet at the bottom instead of over the picture.
+- Parts by name: Model Part's Part setting is a dropdown of the wired model's part names (you can still type a number).
+
 ## [0.90.0-beta.17] - 2026-12-14
 
 3D in your own footage, and parts of a 3D model you can pull out.
