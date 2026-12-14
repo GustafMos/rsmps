@@ -11,8 +11,7 @@ export default defineNode({
   guide: {
     does: 'Color smear for a video-mixer look (not temporal feedback; for that see Feedback).',
     steps: [
-      'Wire a picture into Image.',
-      'You can also wire a mask into Mask (optional).',
+      'Wire a picture into Image. You can also wire a mask into Mask (optional).',
       `Band colors can be pictures: set Palette mix above 0, then drag a wire onto the dot at the left of a color's row in Band colors. Up to ${STOP_PICTURE_MAX} colors can be pictures.`,
       'Change Smear amount, Red length and Green length in the panel until it looks right. Red length: Mean length of the exponential smear.',
       'Use the Image output: wire it into the next effect, or into Output to see the result.',

@@ -4,6 +4,23 @@ const out = (x: number, y = 0): TrySpec => ({ id: 'out', type: 'image-out', labe
 const ball = (): TrySpec => ({ id: 'obj', type: 'object-3d', label: '3D Object', at: [0, 0], params: { shape: 'sphere' } });
 const ballPoints = (count: number, where = 'surface'): TrySpec => ({ id: 'pts', type: 'to-points', label: 'To Points', at: [340, 0], params: { from: 'model', where, count } });
 
+const REARRANGE = {
+  nodes: <TrySpec[]>[
+    { id: 'pic', at: [0, 0], type: 'gradient', label: 'Pixels from', params: { angle: 40, colors: [[0.1, 0.05, 0.35, 1], [0.9, 0.12, 0.55, 1], [1, 0.72, 0.2, 1], [0.15, 0.8, 0.9, 1]] } },
+    { id: 'sky', at: [0, 520], type: 'gradient', label: 'Sky', params: { angle: 90, colors: [[0.02, 0.03, 0.12, 1], [0.08, 0.1, 0.3, 1]] } },
+    { id: 'star', at: [0, 1040], type: 'shape', label: 'Star', params: { kind: 'star', sides: 5, sharpness: 0.5, width: 0.9, height: 0.9, fill: [1, 0.82, 0.25, 1] } },
+    { id: 'target', at: [340, 760], type: 'merge', label: 'Make this picture', params: { mode: 'normal' } },
+    { id: 'move', at: [680, 300], type: 'rearrange-pixels', label: 'Rearrange Pixels' },
+    { id: 'out', at: [1020, 300], type: 'image-out', label: 'Output', params: { enabled: false } },
+  ],
+  wires: ['sky>target.background', 'star>target.foreground', 'pic>move.from', 'target>move.into', 'move>out'],
+};
+
+const REARRANGE_VIDEO = {
+  nodes: REARRANGE.nodes.map((n) => (n.id === 'pic' ? <TrySpec>{ id: 'pic', at: [0, 0], type: 'noise', label: 'Pixels from', params: { scale: 160, evolution: 4 } } : n)),
+  wires: REARRANGE.wires,
+};
+
 export const TRIES: Try[] = [
   {
     id: 'b90-14-gradient-map-picture',
@@ -220,5 +237,83 @@ export const TRIES: Try[] = [
     ],
     wires: ['obj.model>pts.model', 'pts>jit', 'jit>surf', 'surf.image>out'],
     focus: 'surf',
+  },
+  {
+    id: 'b90-14-tear-paper',
+    version: '0.90.0-beta.14',
+    title: 'Tear a card apart',
+    steps: [
+      'Press play: a printed card rips.',
+      'Click Tear Apart and change How it tears to Ripped from the top.',
+      'Change Seed: it rips along another line.',
+    ],
+    expect: 'One ragged rip with a white fibre edge runs along the card and the two halves come apart.',
+    nodes: <TrySpec[]>[
+      { id: 'tear', type: 'tear-apart', label: 'Tear Apart', at: [0, 0], params: { material: 'paper' } },
+      out(340),
+    ],
+    wires: ['tear>out'],
+    focus: 'tear',
+  },
+  {
+    id: 'b90-14-tear-goo',
+    version: '0.90.0-beta.14',
+    title: 'Pull slime apart',
+    steps: [
+      'Press play.',
+      'Click Tear Apart and change How it tears to Hanging.',
+    ],
+    expect: 'The slime stretches into a neck, sags and snaps within 3 seconds; Hanging drips a drop.',
+    nodes: <TrySpec[]>[
+      { id: 'tear', type: 'tear-apart', label: 'Tear Apart', at: [0, 0], params: { material: 'goo' } },
+      out(340),
+    ],
+    wires: ['tear>out'],
+    focus: 'tear',
+  },
+  {
+    id: 'b90-14-tear-picture',
+    version: '0.90.0-beta.14',
+    title: 'Tear your own picture',
+    steps: [
+      'Press play: the dots picture is ripped from the top.',
+      'Wire a different picture into What to tear.',
+      'Wire a mask with a white line into Tear here: the rip follows it.',
+    ],
+    expect: 'Your picture rips apart, along the white line when a mask is wired.',
+    nodes: <TrySpec[]>[
+      { id: 'pic', type: 'pattern', label: 'Dots', at: [0, 0], params: { kind: 'dots' } },
+      { id: 'tear', type: 'tear-apart', label: 'Tear Apart', at: [340, 0], params: { material: 'paper', how: 'rip' } },
+      out(680),
+    ],
+    wires: ['pic>tear.what', 'tear>out'],
+    focus: 'tear',
+  },
+  {
+    id: 'b90-14-rearrange-curve',
+    version: '0.90.0-beta.14',
+    title: 'Shape how the pixels fly',
+    steps: [
+      'Press play. The pixels glide into the star and stop, without swinging past and back.',
+      'Click Rearrange Pixels and set Speed curve to Draw my own. Drag the curve: steep at the start = a fast start.',
+      'Tick Advanced settings and raise Bounce to 1 to bring the swinging back.',
+    ],
+    expect: 'With Bounce 0 every pixel arrives and stays put. The drawn curve changes when they speed up and slow down. Bounce 1 makes them overshoot and swing back before settling.',
+    nodes: REARRANGE.nodes,
+    wires: REARRANGE.wires,
+    focus: 'out',
+  },
+  {
+    id: 'b90-14-rearrange-video',
+    version: '0.90.0-beta.14',
+    title: 'Rearrange Pixels with a moving picture',
+    steps: [
+      'Press play. The moving picture is worked out once, then its pixels fly into the star while the picture keeps moving.',
+      'Tick Advanced settings and change Match at frame to pick another frame to lay it out from.',
+    ],
+    expect: "No \"Working out...\" while it plays (after the first moment). The pixels keep the moving picture's colours as they fly.",
+    nodes: REARRANGE_VIDEO.nodes,
+    wires: REARRANGE_VIDEO.wires,
+    focus: 'out',
   },
 ];
