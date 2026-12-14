@@ -169,7 +169,7 @@ export function renderStamp(gpu: NodeGpu, model: ModelValue, place: StampPlaceme
   return image;
 }
 
-export const STAMP_JOINS = { raise: 'Raise (highest wins)', carve: 'Carve (lowest wins)', replace: 'Replace inside' } as const;
+export const STAMP_JOINS = { raise: 'Raise', carve: 'Carve', replace: 'Replace inside' } as const;
 const JOIN_ID: Record<string, number> = { raise: 0, carve: 1, replace: 2 };
 
 /** The land with the stamp joined on. `land` null = a flat land. The result has the land's size and window; it has no `remake` (the stamp is a picture of one window). */

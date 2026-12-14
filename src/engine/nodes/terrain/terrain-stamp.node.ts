@@ -52,8 +52,8 @@ export default defineNode({
       default: 'raise',
       label: 'Use',
       options: [
-        { value: 'raise', label: 'Raise up (its top)' },
-        { value: 'press', label: 'Press down (its underside)' },
+        { value: 'raise', label: 'Raise up' },
+        { value: 'press', label: 'Press down' },
       ],
       hint: 'Raise up copies the top of the model into the land. Press down copies its underside, like a mould.',
     },
@@ -62,6 +62,7 @@ export default defineNode({
       default: 'raise',
       label: 'Join',
       options: Object.entries(STAMP_JOINS).map(([value, label]) => ({ value, label })),
+      hint: 'Raise keeps whichever is higher, the land or the model. Carve keeps whichever is lower, so the model digs in. Replace inside sets the land to the model where it stands.',
       hint: 'Raise: the stamp only adds. Carve: it only digs. Replace: the land inside it becomes the stamp.',
     },
     blend: { type: 'number', default: 0.3, min: 0, max: 1, step: 0.01, label: 'Edge blend', hint: '0 = a hard edge, 1 = it melts softly into the land.' },
