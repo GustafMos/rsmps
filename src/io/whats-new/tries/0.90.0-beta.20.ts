@@ -1,0 +1,148 @@
+import type { Try, TrySpec } from '../types';
+
+/** The picture the glitch parts work on: a checker with big words, built from a generator so no media is needed. */
+const picture = (x: number, y: number): TrySpec[] => [
+  { id: 'bg', type: 'pattern', label: 'Your picture', at: [x, y], params: { kind: 'checker', cellSize: 90, colorA: [0.95, 0.2, 0.5, 1], colorB: [0.1, 0.12, 0.5, 1] } },
+  { id: 'txt', type: 'text', label: 'Your words', at: [x + 340, y], params: { text: 'GLITCH', fontSize: 340, weight: 900 } },
+  { id: 'pic', type: 'merge', label: 'Picture and words', at: [x + 680, y], params: { mode: 'normal' } },
+];
+const pictureWires = ['bg>txt.size', 'bg>pic.background', 'txt>pic.foreground'];
+
+export const TRIES: Try[] = [
+  {
+    id: 'b90-20-shift',
+    version: '0.90.0-beta.20',
+    title: 'Shift: move a picture',
+    steps: [
+      'Look at the picture: the words sit 40 px to the right of where they started, and a strip from the right edge has wrapped round to the left.',
+      'Select Shift and change Move right to -60, then change Move down to 30.',
+      'Change Edge shows to Nothing, then to Stretch the edge.',
+      'Open the "Only affect" section and untick Green and Blue. Only the red moves, so the colors split.',
+    ],
+    expect: 'The whole picture slides by the numbers you type. With only Red ticked you see red and blue-green fringes along every edge, like a broken screen.',
+    nodes: <TrySpec[]>[
+      ...picture(0, 0),
+      { id: 'shift', type: 'shift', label: 'Shift', at: [1020, 0], params: { shiftX: 40 } },
+      { id: 'out', type: 'image-out', label: 'Output', at: [1360, 0], params: { enabled: false } },
+    ],
+    wires: [...pictureWires, 'pic>shift', 'shift>out'],
+    focus: 'shift',
+  },
+  {
+    id: 'b90-20-bands',
+    version: '0.90.0-beta.20',
+    title: 'Bands: tear rows with a Shift',
+    steps: [
+      'Look at the picture: every row of it is slid sideways by its own amount, and the rows change every 3 frames when you press play.',
+      'Select Bands and change Count to 10, then to 120.',
+      'Change Thick and thin to 0 (all rows the same height), then to 1.',
+      'Change Stripes lit to 0.2 so only a few rows move. Set Change every to 0 to freeze the tear.',
+    ],
+    expect: 'Fewer rows make big bars that slide; more rows make fine tearing. At Stripes lit 0.2 most of the picture stays still and a few rows jump sideways.',
+    nodes: <TrySpec[]>[
+      ...picture(0, 0),
+      { id: 'rows', type: 'bands', label: 'Bands (the tear pattern)', at: [680, 480], params: { count: 40, variety: 0.7, reroll: 3 } },
+      { id: 'tear', type: 'shift', label: 'Shift', at: [1020, 0], params: { shiftX: 60 } },
+      { id: 'out', type: 'image-out', label: 'Output', at: [1360, 0], params: { enabled: false } },
+    ],
+    wires: [...pictureWires, 'pic>tear', 'rows>tear.map', 'tear>out'],
+    focus: 'tear',
+  },
+  {
+    id: 'b90-20-cells',
+    version: '0.90.0-beta.20',
+    title: 'Cells: pick random patches',
+    steps: [
+      'Look at the picture: a few square patches are blocky, the rest is sharp.',
+      'Select Cells and change Lit to 0.4, then to 0.',
+      'Change Block size to 64.',
+      'Tick Random gray: the patches now change by different amounts.',
+    ],
+    expect: 'More Lit means more blocky patches; at 0 nothing is blocky. Bigger blocks make bigger patches. The patches jump to new places every 3 frames when you press play.',
+    nodes: <TrySpec[]>[
+      ...picture(0, 0),
+      { id: 'patches', type: 'cells', label: 'Cells (which patches)', at: [680, 480], params: { block: 32, lit: 0.12, reroll: 3 } },
+      { id: 'blocky', type: 'pixelate', label: 'Pixelate the patches', at: [1020, 0], params: { mode: 'block-size', blockSize: 32 } },
+      { id: 'out', type: 'image-out', label: 'Output', at: [1360, 0], params: { enabled: false } },
+    ],
+    wires: [...pictureWires, 'pic>blocky', 'patches.mask>blocky.mask', 'blocky>out'],
+    focus: 'blocky',
+  },
+  {
+    id: 'b90-20-random-bursts',
+    version: '0.90.0-beta.20',
+    title: 'Random Bursts: comes and goes',
+    steps: [
+      'Press play and watch the picture: it is calm, then it tears for a few frames, then calm again.',
+      'Select Random Bursts and change Bursts per second to 12, then to 1.',
+      'Change Length to 8.',
+      'Change Seed to get a different pattern of bursts.',
+    ],
+    expect: 'The picture tears only during the bursts. More bursts per second means more tearing; a bigger Length makes each tear last longer. The same Seed always gives the same bursts.',
+    nodes: <TrySpec[]>[
+      ...picture(0, 0),
+      { id: 'rows', type: 'bands', label: 'Bands', at: [680, 480], params: { count: 40, variety: 0.7, reroll: 3 } },
+      { id: 'bursts', type: 'random-bursts', label: 'Random Bursts', at: [680, 840], params: { rate: 4, length: 3 } },
+      { id: 'size', type: 'math', label: 'Tear size (burst x 60)', at: [1020, 840], params: { op: 'multiply', b: 60 } },
+      { id: 'tear', type: 'shift', label: 'Shift', at: [1020, 0], params: { shiftX: 60 } },
+      { id: 'out', type: 'image-out', label: 'Output', at: [1360, 0], params: { enabled: false } },
+    ],
+    wires: [...pictureWires, 'pic>tear', 'rows>tear.map', 'bursts.value>size.a', 'size.value>tear.shiftX', 'tear>out'],
+    focus: 'tear',
+  },
+  {
+    id: 'b90-20-hold-frame',
+    version: '0.90.0-beta.20',
+    title: 'Hold Frame: stutter',
+    steps: [
+      'Press play: the checker slides across, and every time a burst comes the picture freezes for a few frames.',
+      'Select Random Bursts and raise Length to 10: the freezes get longer.',
+      'Unwire Random Bursts from Hold, then tick Hold on the Hold Frame node: it freezes on the moment set by Hold the frame at.',
+    ],
+    expect: 'The sliding picture stops dead during each burst and carries on after it. With Hold ticked and nothing wired in, it stays on one frame.',
+    nodes: <TrySpec[]>[
+      { id: 'bg', type: 'pattern', label: 'Your picture', at: [0, 0], params: { kind: 'checker', cellSize: 90, colorA: [0.95, 0.2, 0.5, 1], colorB: [0.1, 0.12, 0.5, 1] } },
+      { id: 'slide', type: 'scroll', label: 'Slide it', at: [340, 0], params: { cyclesX: 1, cyclesY: 0 } },
+      { id: 'bursts', type: 'random-bursts', label: 'Random Bursts', at: [340, 480], params: { rate: 4, length: 3 } },
+      { id: 'hold', type: 'hold-frame', label: 'Stutter', at: [680, 0] },
+      { id: 'out', type: 'image-out', label: 'Output', at: [1020, 0], params: { enabled: false } },
+    ],
+    wires: ['bg>slide', 'slide>hold', 'bursts.value>hold.hold', 'hold>out'],
+    focus: 'hold',
+  },
+  {
+    id: 'b90-20-build-your-own-glitch',
+    version: '0.90.0-beta.20',
+    title: 'Template: Build your own glitch',
+    steps: [
+      'Look at the picture and press play: a color split all the time, and now and then torn rows, blocky patches and a freeze.',
+      'Select 4 Come and go and set Bursts per second to 0: the glitch stops coming and only the color split stays.',
+      'Select 2 Tears and change Move right. Then change Count on 2 Tear rows.',
+      'Select 3 Pixelate the patches and change Block size and the Lit setting on 3 Blocky patches.',
+    ],
+    expect: 'A real-looking glitch built from small parts, where every part is one node you can change or remove. With Bursts per second at 0 the picture is calm apart from the red and blue edges.',
+    nodes: <TrySpec[]>[
+      { id: 'bg', type: 'pattern', label: 'Your picture (swap me)', at: [0, 0], params: { kind: 'checker', cellSize: 90, colorA: [0.95, 0.2, 0.5, 1], colorB: [0.1, 0.12, 0.5, 1] } },
+      { id: 'txt', type: 'text', label: 'Your words', at: [300, 0], params: { text: 'GLITCH', fontSize: 340, weight: 900 } },
+      { id: 'pic', type: 'merge', label: 'Picture and words', at: [600, 0], params: { mode: 'normal' } },
+      { id: 'red', type: 'shift', label: '1 Color split: red right', at: [900, 0], params: { shiftX: 8, onlyG: false, onlyB: false } },
+      { id: 'blue', type: 'shift', label: '1 Color split: blue left', at: [1200, 0], params: { shiftX: -6, onlyR: false, onlyG: false } },
+      { id: 'rows', type: 'bands', label: '2 Tear rows', at: [1200, 420], params: { count: 40, variety: 0.7, reroll: 3 } },
+      { id: 'tearAmount', type: 'math', label: '2 Tear size', at: [1500, 420], params: { op: 'multiply', b: 40 } },
+      { id: 'tear', type: 'shift', label: '2 Tears', at: [1500, 0], params: { shiftX: 40 } },
+      { id: 'patches', type: 'cells', label: '3 Blocky patches', at: [1800, 420], params: { block: 32, lit: 0.12, reroll: 3 } },
+      { id: 'blocky', type: 'pixelate', label: '3 Pixelate the patches', at: [1800, 0], params: { mode: 'block-size', blockSize: 32 } },
+      { id: 'bursts', type: 'random-bursts', label: '4 Come and go', at: [900, 420], params: { rate: 4, length: 3 } },
+      { id: 'stutter', type: 'hold-frame', label: '5 Stutter', at: [2100, 0] },
+      { id: 'out', type: 'image-out', label: 'Output', at: [2400, 0], params: { enabled: false } },
+    ],
+    wires: [
+      'bg>txt.size', 'bg>pic.background', 'txt>pic.foreground',
+      'pic>red', 'red>blue', 'blue>tear', 'rows>tear.map',
+      'bursts.value>tearAmount.a', 'tearAmount.value>tear.shiftX',
+      'tear>blocky', 'patches.mask>blocky.mask', 'bursts.value>blocky.mix',
+      'blocky>stutter', 'bursts.value>stutter.hold', 'stutter>out',
+    ],
+    focus: 'stutter',
+  },
+];

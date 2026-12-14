@@ -2,6 +2,18 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.90.0-beta.20] - 2026-12-14
+
+Build your own effects, part 2: small pieces for your own glitches.
+
+### Added
+- Shift (Transform): moves a picture sideways or up and down by a number of pixels, and the edge can wrap round, stretch or stay empty. Wire a gray picture into Map and every row, block or pixel moves by its own amount (gray stays, lighter goes one way, darker the other). With "Only affect" you can move just one color, for a color split.
+- Bands (Generate): a gray picture of stripes, each stripe a random gray that changes every few frames. Wire it into the Map of a Shift to tear a picture row by row. Choose rows or columns, how many, thick and thin mixes, and how many are lit.
+- Cells (Generate): a grid of blocks where a few are lit, picked again every few frames. Wire its Mask output into the Mask of Pixelate (or any effect) and only the lit blocks are changed.
+- Random Bursts (Math): a number that is 0 most of the time and 1 for a few frames now and then, at random moments. Wire it into any setting to make it come and go like a glitch. Repeatable from its Seed and loops with the project.
+- Hold Frame (Time): freezes the picture for as long as a number is above 0.5, on the frame it had when the number went up: a stutter. Wire Random Bursts into it, or tick Hold to freeze it yourself.
+- Template "Build your own glitch": the five parts above wired into a real glitch (color split, torn rows, blocky patches, random bursts, stutter), each part labeled 1 to 5 so you can change or remove it.
+
 ## [0.90.0-beta.19] - 2026-12-14
 
 Build your own effects, part 1: choose what an effect may change.
