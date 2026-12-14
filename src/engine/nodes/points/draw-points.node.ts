@@ -10,13 +10,13 @@ export default defineNode({
   id: 'draw-points',
   title: 'Draw Points',
   category: 'points',
-  description: 'Draws points as a picture: round dots, squares or a little picture for each point, in the colour of the point, with an optional glow and fading with distance. Wire a Camera to look from another side.',
+  description: 'Draws points as a picture: round dots, squares, cubes or a little picture for each point, in the colour of the point, with an optional glow and fading with distance. Wire a Camera to look from another side.',
   keywords: ['points', 'dots', 'draw', 'render', 'particles', 'cloud', 'sprites', 'glow', 'point cloud'],
   guide: {
     does: 'Shows points as a picture. Each dot gets the colour and size of its point.',
     steps: [
       'Wire Points into it (from To Points, or from any node that makes or moves points).',
-      'Pick a Look: round dots, squares, or a Picture on every point (then wire a picture into Dot picture).',
+      'Pick a Look: round dots, squares, solid cubes, or a Picture on every point (then wire a picture into Dot picture).',
       'Raise Size to make the dots bigger, Glow for a soft halo, Fade with distance to make far dots dimmer.',
       'Optional: wire a Camera into it to look from another side or fly through. Without one, the points are shown from the front.',
     ],
@@ -26,7 +26,7 @@ export default defineNode({
   inputs: {
     points: { type: 'points', label: 'Points', required: true },
     camera: { type: 'camera', label: 'Camera' },
-    sprite: { type: 'image', label: 'Dot picture' },
+    sprite: { type: 'image', label: 'Dot picture', visibleIf: (p) => p.look !== 'cube' },
   },
   outputs: { image: { type: 'image', label: 'Image' } },
   previewOutput: 'image',
@@ -40,11 +40,12 @@ export default defineNode({
         { value: 'round', label: 'Round dots' },
         { value: 'square', label: 'Squares' },
         { value: 'sprite', label: 'Picture' },
+        { value: 'cube', label: 'Solid cubes' },
       ],
-      hint: 'Picture puts the picture wired into Dot picture on every point.',
+      hint: 'Cubes draws a little solid box for each point, near ones hiding far ones. Picture puts the picture wired into Dot picture on every point.',
     },
     size: { type: 'number', default: 1, min: 0, max: 20, softMax: 4, step: 0.01, scrubSpan: 4, label: 'Size', hint: 'Multiplies every point\'s own size. 1 = about as big as the gap between points.' },
-    glow: { type: 'number', default: 0, min: 0, max: 5, softMax: 2, step: 0.01, label: 'Glow', hint: 'A soft light around each dot. 0 = none.' },
+    glow: { type: 'number', default: 0, min: 0, max: 5, softMax: 2, step: 0.01, label: 'Glow', hint: 'A soft light around each dot. 0 = none.', visibleIf: (p) => p.look !== 'cube' },
     glowBlend: {
       type: 'enum',
       default: 'soft',
@@ -55,14 +56,14 @@ export default defineNode({
         { value: 'add', label: 'Add light' },
       ],
       hint: 'How glows of crowded dots mix. Soft keeps each dot\'s color; Add light piles the light up and can turn crowded edges white.',
-      visibleIf: (p) => (p.glow as number) > 0,
+      visibleIf: (p) => (p.glow as number) > 0 && p.look !== 'cube',
     },
     fade: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Fade with distance', hint: 'How much farther dots fade away. 0 = no fade.' },
   },
   summary: (p, wired) => {
     if (!wired?.has('points')) return 'Wire Points in';
-    const look = p.look === 'square' ? 'squares' : p.look === 'sprite' ? (wired.has('sprite') ? 'pictures' : 'dots (wire a picture into Dot picture)') : 'round dots';
-    return `${look}${wired.has('camera') ? ' seen by your camera' : ' seen from the front'}${p.glow > 0 ? ', glowing' : ''}`;
+    const look = p.look === 'square' ? 'squares' : p.look === 'cube' ? 'cubes' : p.look === 'sprite' ? (wired.has('sprite') ? 'pictures' : 'dots (wire a picture into Dot picture)') : 'round dots';
+    return `${look}${wired.has('camera') ? ' seen by your camera' : ' seen from the front'}${p.glow > 0 && p.look !== 'cube' ? ', glowing' : ''}`;
   },
   async render(ctx) {
     const p = ctx.params;
