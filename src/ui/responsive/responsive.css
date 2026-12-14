@@ -368,7 +368,11 @@ html[data-vp='phone'] .rs-add {
   left: 0 !important; right: 0; top: var(--vv-top, 0px) !important; width: 100% !important; max-width: none; height: var(--vv-h, 100dvh);
   border: 0; border-radius: 0; padding-top: var(--safe-t); animation: rs-sheet-in var(--anim) ease-out;
 }
-html[data-vp='phone'] .rs-add__search { height: 56px; padding: 0 var(--s-1) 0 var(--s-4); flex: none; }
+html[data-vp='phone'] .rs-add { overflow: hidden; min-width: 0; }
+html[data-vp='phone'] .rs-add > * { min-width: 0; max-width: 100%; }
+html[data-vp='phone'] .rs-add__search { height: 56px; padding: 0 var(--s-1) 0 var(--s-4); flex: none; min-width: 0; max-width: 100%; box-sizing: border-box; }
+html[data-vp='phone'] .rs-add__filter, html[data-vp='phone'] .rs-add__setups { overflow: hidden; text-overflow: ellipsis; }
+html[data-vp='phone'] .rs-add__item, html[data-vp='phone'] .rs-add__item-main { min-width: 0; }
 html[data-vp='phone'] .rs-add__search input { font-size: 16px; }
 html[data-vp='phone'] .rs-add__body { flex: 1; height: auto; flex-direction: column; }
 html[data-vp='phone'] .rs-add__cats { width: 100%; flex: none; display: flex; flex-direction: row; overflow-x: auto; overflow-y: hidden; border-right: 0; border-bottom: 1px solid var(--line); scrollbar-width: none; }

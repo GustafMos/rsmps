@@ -57,3 +57,22 @@ describe('installVisualViewportVars', () => {
     expect(handlers.resize).toHaveLength(0);
   });
 });
+
+describe('installFocusReveal', () => {
+  it('ignores inputs inside .rs-add', async () => {
+    const { installFocusReveal } = await import('./keyboardAvoid');
+    const { vi } = await import('vitest');
+    const handlers: Record<string, (e: unknown) => void> = {};
+    const doc = { addEventListener: (t: string, f: (e: unknown) => void) => void (handlers[t] = f), removeEventListener: () => {} };
+    const timeout = vi.fn();
+    vi.stubGlobal('window', { setTimeout: timeout });
+    installFocusReveal(doc as never);
+    const el = { tagName: 'INPUT', closest: (q: string) => (q === '.rs-add' || q.includes('.rs-add') ? {} : null) };
+    handlers.focusin({ target: el });
+    expect(timeout).not.toHaveBeenCalled();
+    const other = { tagName: 'INPUT', closest: (q: string) => (q === '.rs-add' ? null : {}) };
+    handlers.focusin({ target: other });
+    expect(timeout).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+  });
+});

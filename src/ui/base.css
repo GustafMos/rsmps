@@ -1,5 +1,8 @@
 *, *::before, *::after { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
+/* the page itself never zooms, scrolls or shifts: only panes inside it scroll, and the graph and viewer handle their own pinch */
+html, body { overflow: hidden; overscroll-behavior: none; }
+html { touch-action: pan-x pan-y; }
 body {
   background: var(--bg-0);
   color: var(--text);
