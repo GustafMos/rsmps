@@ -22,6 +22,7 @@ import { TURN_INTO, TURN_INTO_LABEL, canTurnInto, materialOf, turnedIntoOf } fro
 import { looksLikeWebPage } from '../../engine/lib/live-source';
 import { FACING_CHOICES, canMakeNormalMap, canMaskByFacing, makeNormalMap, maskByFacing, normalMapOf } from '../../engine/lib/facing-setup';
 import { canLoopThroughEffect, loopEffectOf, loopThroughEffect } from '../../engine/lib/feedback-loop-setup';
+import { canFreezeInto3d } from '../../engine/lib/freeze-setup';
 import { ObjectScope, canShowObjectScope } from './ObjectScope';
 
 /** The pages of a node's inspector. Settings is always there; the others show only when they have something for the node. */
@@ -94,6 +95,22 @@ function FaceCharacter({ id, ed, app }: ActionCtx) {
       <div className="rs-caps">3D character</div>
       <button className="rs-btn" onClick={() => { if (ed.addFaceCharacterSetup(id)) frameGraph(app); }}>Move a 3D character's face with this</button>
       <p className="rs-insp__hint">Adds a 3D Character and wires Face into it, so its face and head copy yours. If a character already copies a Body Pose from the same picture, it gets your face too.</p>
+    </div>
+  );
+}
+
+const FREEZE_TEXT: Record<string, { button: string; hint: string }> = {
+  'person-mask': { button: 'Freeze this person into 3D', hint: 'Adds Freeze into Points and wires the video and this person into it. The person is caught at the playhead and stays as cubes while the video moves on. If the video comes from a camera node, that camera and a depth are wired too.' },
+  'track-camera': { button: 'Freeze something in this shot', hint: 'Adds a Person Mask, an AI Depth and Freeze into Points, all wired to this shot and its camera. Scrub to a moment and press Freeze now: the person stays in the room as cubes while the camera moves.' },
+  'world-ar': { button: 'Freeze things in the room', hint: 'Adds a Person Mask and Freeze into Points wired to this camera, so a person you catch stays in the room as cubes while you walk around.' },
+};
+function FreezeInto3d({ id, node, ed, app }: ActionCtx) {
+  const t = FREEZE_TEXT[node.type] ?? FREEZE_TEXT['person-mask'];
+  return (
+    <div className="rs-insp__sec" data-freeze-setup>
+      <div className="rs-caps">Freeze into 3D</div>
+      <button className="rs-btn" data-freeze-setup-button onClick={() => { if (ed.freezeIntoSpace(id)) frameGraph(app); }}>{t.button}</button>
+      <p className="rs-insp__hint">{t.hint}</p>
     </div>
   );
 }
@@ -414,6 +431,7 @@ export const INSPECTOR_ACTIONS: InspectorAction[] = [
   { id: 'body-character', page: 'add', section: 'Use it for', applies: ({ ed, node }) => node.type === 'body-pose' && has(ed, 'character-3d'), Panel: BodyCharacter },
   { id: 'animal-pose', page: 'add', section: 'Use it for', applies: ({ ed, node }) => node.type === 'animal-pose' && has(ed, 'animal-3d'), Panel: AnimalSetup },
   { id: 'face-character', page: 'add', section: 'Use it for', applies: ({ ed, node }) => node.type === 'face-capture' && !!ed.registry.get('character-3d')?.inputs.face, Panel: FaceCharacter },
+  { id: 'freeze-into-3d', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canFreezeInto3d(node, ed.registry), Panel: FreezeInto3d },
   { id: 'use-path', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canAddFromPath(node) && has(ed, 'polygon-mask'), Panel: UsePath },
   { id: 'animate-letters', page: 'add', section: 'Text', applies: ({ ed, node }) => node.type === 'text' && has(ed, 'write-on') && has(ed, 'letter-offset') && has(ed, 'letter-colors') && !!ed.registry.get('text')?.inputs.letters, Panel: AnimateLetters },
   { id: 'droste-wobble', page: 'add', section: 'Use it for', applies: ({ node, wired }) => node.type === 'droste' && !wired.has('edge'), Panel: Wobble },
