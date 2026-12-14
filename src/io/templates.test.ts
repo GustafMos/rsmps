@@ -124,7 +124,7 @@ describe('template "Every thing its own look"', () => {
     expect(g.nodes.find((n) => n.type === 'region-fx')!.params).toMatchObject({ give: 'random', cut: 'auto' });
     expect(g.nodes.some((n) => n.type === 'find-objects')).toBe(true);
     const things = g.nodes.find((n) => n.type === 'find-objects')!.id;
-    expect(g.edges.filter((e) => e.to.node === things).map((e) => type(e.from.node))).toEqual(['noise']);
+    expect(g.edges.filter((e) => e.to.node === things).map((e) => type(e.from.node))).toEqual(['scroll']);
     expect(g.edges.some((e) => e.from.node === things)).toBe(false);
   });
 });
