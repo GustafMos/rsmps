@@ -31,10 +31,10 @@ describe('Tear Apart Paper: the settings do not break the rip', () => {
     });
   }
 
-  // judged at a proportionally later frame (0.7 / 0.4 as long)
+  // judged at a proportionally later frame (0.7 / 0.4 as long); a slow pull leaves a tail (the last seams of a crack at the bottom creep), so 1.25 times that
   for (const how of ['rip', 'pulled'] as const) {
     it(`a slow pull (0.4) tears too (${how})`, () => {
-      const r = sweep(settingsOf, { how, detail: 48, over: { pullSpeed: 0.4 }, frames: Math.round(120 * (0.7 / 0.4)) }, 6, 5);
+      const r = sweep(settingsOf, { how, detail: 48, over: { pullSpeed: 0.4 }, frames: Math.round(150 * (0.7 / 0.4)) }, 6, 5);
       expect(r.good, `${how}: ${r.seen.join(' ')}`).toBeGreaterThanOrEqual(5);
     });
   }

@@ -19,4 +19,11 @@ describe('Tear Apart Goo: a neck by construction', () => {
       expect(r.early, r.seen.join(' ')).toBe(0);
     });
   }
+
+  it('the default seed (1) splits by 3.5 s when Pulled and Ripped', () => {
+    for (const how of ['pulled', 'rip'] as const) {
+      const r = gooSweep(settingsOf, autoDetail, how, { seeds: 1, by: 105 });
+      expect(r.good, `${how} ${r.seen.join(' ')}`).toBe(1);
+    }
+  });
 });

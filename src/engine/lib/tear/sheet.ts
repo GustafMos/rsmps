@@ -5,7 +5,7 @@
  */
 import type { PointsValue } from '../../types';
 import { delaunayTriangles, flattestPlane } from '../hull3d';
-import { hash01 } from './common';
+import { hash01, noise2 } from './common';
 import { PICTURE_WIDTH, pointSpacing } from '../points';
 import type { TearMaterial, TearSheet } from './types';
 
@@ -38,6 +38,25 @@ export function cardColor(u: number, v: number, aspect: number): Rgba {
   const edge = Math.min(u * aspect, (1 - u) * aspect, v, 1 - v);
   if (edge < 0.045) { r = 0.9; g = 0.32; b = 0.3; }
   else if (edge < 0.062) { r = 1; g = 0.96; b = 0.9; }
+  return [r, g, b, 1];
+}
+
+/**
+ * A slab of raw meat: deep pink-red with pale streaks of gristle lying ALONG the pull (long in x, thin in y), a little marbling and a darker
+ * rim. Matte. u, v in 0..1 (v = 0 at the top).
+ */
+export function meatColor(u: number, v: number, aspect: number): Rgba {
+  const x = u * aspect, y = v;
+  // streaks: long in x, thin in y
+  const streak = noise2(x * 1.3, y * 46, 11) * 0.65 + noise2(x * 3.1, y * 90, 12) * 0.35;
+  const pale = Math.max(0, Math.min(1, (streak - 0.52) * 4.2));
+  const marble = noise2(x * 3, y * 7, 13);
+  let r = 0.62 - 0.09 * marble, g = 0.13 + 0.03 * marble, b = 0.15 + 0.02 * marble;
+  // pale pink streaks along the pull
+  r = mix(r, 0.93, pale * 0.55); g = mix(g, 0.62, pale * 0.55); b = mix(b, 0.6, pale * 0.55);
+  // a slightly darker, drier rim
+  const edge = Math.min(u * aspect, (1 - u) * aspect, v, 1 - v);
+  if (edge < 0.05) { const k = 1 - edge / 0.05; r *= 1 - 0.25 * k; g *= 1 - 0.3 * k; b *= 1 - 0.3 * k; }
   return [r, g, b, 1];
 }
 
@@ -161,7 +180,7 @@ export function builtInSheet(material: TearMaterial, detail: number, gooColor: [
   const w = PICTURE_WIDTH;
   return gridSheet({
     cols, rows, width: w, height: w / aspect,
-    colorAt: (u, v) => cardColor(u, v, aspect),
+    colorAt: (u, v) => (material === 'stringy' ? meatColor(u, v, aspect) : cardColor(u, v, aspect)),
     jitter: 0.3, seed,
     // a slight curl: the corners lift toward the viewer, so it is not a flat plane
     height3d: (u, v) => -0.12 * (((u - 0.5) * 2) ** 2 * 0.5 + ((v - 0.5) * 2) ** 2 * 0.25),
