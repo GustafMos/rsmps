@@ -41,6 +41,7 @@ export default defineNode({
   keywords: ['track', 'id', 'follow', 'identity', 'smooth', 'stabilise', 'stabilize', 'hold'],
   cpu: true,
   keepsState: true,
+  keepsStateIf: (project) => project.workMode === 'live',
   guide: {
     does: 'Makes each region keep the same id from frame to frame, so one thing stays one thing (and its box moves smoothly).',
     steps: [

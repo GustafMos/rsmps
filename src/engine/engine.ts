@@ -430,6 +430,11 @@ export function resolveNodeParams(def: AnyNodeDef, params: Record<string, unknow
   return out;
 }
 
+/** True where a node really keeps state for this project: `keepsState`, narrowed by `keepsStateIf` when the node has one. */
+export function statefulNow(def: AnyNodeDef, project: GraphDoc['project']): boolean {
+  return def.keepsState === true && (def.keepsStateIf ? def.keepsStateIf(project) : true);
+}
+
 export class Engine {
   /** Measure mode (the Speed panel's "Include graphics card time"): each node waits for the graphics card after rendering so its timing includes its GPU work. Slows frames a little. */
   measureGpu = false;
@@ -1576,7 +1581,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       const known = this.reads.get(readsKey);
       const fullKey = (r: { time: boolean; item: boolean; path?: boolean; delay?: boolean }) =>
         staticSig + (r.path ? `^${id}` : '') + (r.delay ? `~${scope.delay ?? 0}` : '') + (r.time ? `@${scope.frame}/${scope.graph.project.fps}/${scope.graph.project.duration}/${scope.graph.project.loop}` : '') + (r.item ? `#${scope.item}/${scope.itemCount}` : '');
-      if (known && !def.keepsState) {
+      if (known && !statefulNow(def, scope.graph.project)) {
         // (a keepsState node is never served from the cache: its key has no history, so a replay would see last run's position)
         // Most recently used last: the pruning in evict() then drops what no frame asks for any more, never the static nodes in use.
         this.reads.delete(readsKey);
@@ -1637,7 +1642,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           return v;
         },
         lastState: () => {
-          if (!def.keepsState) return null;
+          if (!statefulNow(def, scope.graph.project)) return null;
           used.time = true;
           const e = this.nodeStates.get(id);
           const f = Math.round(scope.frame);
@@ -1754,7 +1759,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         }
         outputs = ((await def.render(ctx as never)) ?? {}) as Record<string, Value | null>;
         this.checkOutputs(def, outputs);
-        if (def.keepsState && outputs.state !== undefined) this.keepState(id, scope.frame, outputs.state);
+        if (statefulNow(def, scope.graph.project) && outputs.state !== undefined) this.keepState(id, scope.frame, outputs.state);
         if (def.feedback) this.feedbackRan.set(id, scope);
         if (def.maskable) this.applyMask(def, inputs, outputs, params.mix as number);
         await this.gpu.checkErrors();
@@ -1779,7 +1784,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       // a keepsState result is held under a key nothing can look up again (it also makes everything downstream miss rather than reuse old history)
       // a provisional result (see RenderCtx.provisional) is held the same way: nothing can ask for it again, and what is downstream of it misses too
       if (provisionalNote !== undefined) this.provisionalNotes.set(id, provisionalNote);
-      const key = def.keepsState ? `${fullKey(used)}!s${++this.stateRenders}` : provisionalNote !== undefined ? `${fullKey(used)}!p${++this.stateRenders}` : fullKey(used);
+      const key = statefulNow(def, scope.graph.project) ? `${fullKey(used)}!s${++this.stateRenders}` : provisionalNote !== undefined ? `${fullKey(used)}!p${++this.stateRenders}` : fullKey(used);
       let bytes = 0;
       for (const tex of retained) bytes += tex.width * tex.height * (tex.format === 'rgba8unorm' ? 4 : tex.format === 'rgba32float' ? 16 : 8);
       const old = this.cache.get(key);

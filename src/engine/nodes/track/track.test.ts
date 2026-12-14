@@ -129,6 +129,21 @@ describe('track live path', () => {
   });
 });
 
+describe('track caching by work mode', () => {
+  it('is served from the cache in Render mode (one pull for the same frame twice)', async () => {
+    let pulls = 0;
+    const { g, tr } = await setup((f) => {
+      pulls++;
+      return [det(0.2 + 0.02 * f, 0.5)];
+    });
+    g.graph.project = { ...g.graph.project, workMode: 'render' };
+    await g.regions(tr, 5);
+    const after = pulls;
+    await g.regions(tr, 5);
+    expect(pulls).toBe(after);
+  });
+});
+
 describe('stepTracker', () => {
   const o = { maxMove: 0.12, smooth: 0.35, hold: 4, matchLabels: true, loopFrames: 0 };
   it('fed frame by frame equals the whole-clip tracker, and never changes the state it is given', () => {
