@@ -11,7 +11,7 @@ const ways = ['pulled', 'rip', 'hang'] as const;
 describe('Tear Apart Goo: the settings do not break the neck', () => {
   for (const how of ways) {
     it(`Detail 100 splits just the same (${how}, 3 of 4 seeds)`, () => {
-      const r = gooSweep(settingsOf, autoDetail, how, { detail: 100, by: 150, seeds: 4, need: 3 });
+      const r = gooSweep(settingsOf, autoDetail, how, { detail: 100, by: 125, seeds: 4, need: 3 });
       expect(r.good, `${how}: ${r.seen.join(' ')}`).toBeGreaterThanOrEqual(3);
     });
   }
@@ -20,7 +20,7 @@ describe('Tear Apart Goo: the settings do not break the neck', () => {
   const knobs: [string, { tough?: number; over?: Record<string, unknown> }][] = [['Toughness x0.7', { tough: 0.7 }], ['Toughness x1.4', { tough: 1.4 }], ['Pull speed 1.2', { over: { pullSpeed: 1.2 } }]];
   for (const [name, k] of knobs) for (const how of ways) {
     it(`${name} splits too (${how})`, () => {
-      const r = gooSweep(settingsOf, autoDetail, how, { detail: 48, by: 150, seeds: 6, need: 5, ...k });
+      const r = gooSweep(settingsOf, autoDetail, how, { detail: 48, by: 125, seeds: 6, need: 5, ...k });
       expect(r.good, `${how} ${name}: ${r.seen.join(' ')}`).toBeGreaterThanOrEqual(5);
     });
   }

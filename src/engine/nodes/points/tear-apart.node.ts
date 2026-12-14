@@ -31,10 +31,9 @@ const isGooOrStringy = (p: P) => p.material === 'goo' || p.material === 'stringy
 
 /**
  * How fast Goo plays against its solver's natural pace (steps per frame = substeps x this, exact: see stepsForFrame in lib/tear/run.ts).
- * Chosen so that, over held-out seeds, Pulled and Ripped split in two at a median of about 3.0 s (the owner found 2 s "too sped up") and
- * at least 7 of 8 are still split by frame 110 (3.67 s).
+ * 1 is the natural pace: the default seed splits Pulled and Ripped by 3.5 s, and at least 7 of 8 seeds by frame 110 (3.67 s).
  */
-export const GOO_TIME_SCALE = 0.92;
+export const GOO_TIME_SCALE = 1;
 /** Hanging slime has only its weight to go on, so it plays at its natural pace: the drop lands at about three seconds. */
 export const GOO_HANG_TIME_SCALE = 1.0;
 

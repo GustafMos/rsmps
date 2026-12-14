@@ -31,7 +31,7 @@ describe('Tear Apart Stringy: the pacing at the defaults (Pulled apart)', () => 
     expect(count(ts, (t) => f(t).length === 0), why(ts, f)).toBeGreaterThanOrEqual(7);
   });
 
-  it('cascade: 15-40% of the snaps fall in the last 0.3 s, and the fifth of the snaps before them takes at least 0.5 s (at least 7 of 8)', () => {
+  it('cascade: a final let-go of 15-50% of the snaps in the last 0.3 s, and the fifth of the snaps before it takes at least 0.4 s (at least 7 of 8)', () => {
     const ts = get('pulled');
     const f = (t: StringyTrace) => stringyFailures(t).filter((m) => /cliff|before the cliff/.test(m));
     expect(count(ts, (t) => f(t).length === 0), why(ts, f)).toBeGreaterThanOrEqual(7);

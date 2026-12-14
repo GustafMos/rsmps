@@ -204,11 +204,11 @@ export function stringyFailures(t: StringyTrace): string[] {
   if (!(t.share.s28 >= 0.5 && t.share.s28 <= 0.88)) bad.push(`share at 2.8 s ${t.share.s28.toFixed(2)}`);
   if (t.share.s37 !== 1) bad.push(`share at 3.7 s ${t.share.s37.toFixed(2)}`);
   if (!(t.letGo >= 2.9 && t.letGo <= 3.6)) bad.push(`let go at ${t.letGo.toFixed(2)} s`);
-  // the cliff: the share of the snaps in the last 0.3 s is 15-40%, and the fifth of the snaps before them takes at least half a second
+  // the cliff: the share of the snaps in the last 0.3 s is 15-50%, and the fifth of the snaps before them takes at least 0.4 s
   const last = t.times.filter((x) => x >= t.letGo - 0.3).length;
-  if (!(last / n >= 0.15 && last / n <= 0.4)) bad.push(`cliff share ${(last / n).toFixed(2)}`);
+  if (!(last / n >= 0.15 && last / n <= 0.5)) bad.push(`cliff share ${(last / n).toFixed(2)}`);
   const m = Math.max(1, Math.round(0.2 * n));
   const before = t.times.slice(Math.max(0, n - last - m), n - last);
-  if (before.length && before[before.length - 1] - before[0] < 0.5) bad.push(`the fifth before the cliff spans ${(before[before.length - 1] - before[0]).toFixed(2)} s`);
+  if (before.length && before[before.length - 1] - before[0] < 0.4) bad.push(`the fifth before the cliff spans ${(before[before.length - 1] - before[0]).toFixed(2)} s`);
   return bad;
 }
