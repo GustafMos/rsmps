@@ -4,11 +4,10 @@
  * The model work is find-objects-core.ts. By default it runs in a Web Worker (find-objects.worker.ts, through find-objects-proxy.ts) so the
  * page never waits for it; when no worker can start it runs on the page. Tests inject fakes.
  *
- * Boxes: the small finder that ships with the app, nothing to download. Shapes: only after the user pressed "Get shapes model" (the model store,
- * src/io/models.ts, does the one download); this file only reads the stored, checked file and hands it to the worker. Creating the runtime fetches nothing.
+ * Boxes and shapes: both models ship with the app (public/models/) and load on first use, SHA-256 checked, inside the core. Nothing is
+ * downloaded from the internet. Creating the runtime fetches nothing.
  */
 import {
-  FIND_OBJECTS_MODEL,
   setFindObjectsService,
   setShapesReadyHint,
   shapesModelPublished,
@@ -19,12 +18,10 @@ import {
 import { createFindObjectsCore, type FindObjectsCore, type FindObjectsCoreOptions } from './find-objects-core';
 import { createWorkerFindObjects } from './find-objects-proxy';
 import { WorkerUnavailable, type WorkerLike } from './mediapipe-proxy';
-import { modelStore, type ModelStore } from './models';
 
 export interface FindObjectsRuntimeOptions extends FindObjectsCoreOptions {
   where?: 'worker' | 'page';
   spawn?: () => WorkerLike;
-  store?: ModelStore;
 }
 
 export interface FindObjectsRuntime extends FindObjectsService {
@@ -36,8 +33,6 @@ export function createFindObjectsRuntime(opts: FindObjectsRuntimeOptions = {}): 
   const where = opts.where ?? (injected ? 'page' : 'worker');
   let core: Promise<FindObjectsCore> | null = null;
   let opened: Promise<FindObjectsEngine> | null = null;
-  /** Is the shapes model's file inside the finder right now? */
-  let sent = false;
   let current: FindObjectsCore | null = null;
   let wp: FindObjectsCore | null = null;
 
@@ -47,7 +42,6 @@ export function createFindObjectsRuntime(opts: FindObjectsRuntimeOptions = {}): 
     core = null;
     opened = null;
     current = null;
-    sent = false;
     void c?.then((x) => x.dispose()).catch(() => undefined);
   };
   const onPage = () => createFindObjectsCore(opts);
@@ -76,27 +70,11 @@ export function createFindObjectsRuntime(opts: FindObjectsRuntimeOptions = {}): 
     }
   };
 
-  /** Make the finder hold the shapes model exactly when the user has it and asks for it. */
-  const syncShapes = async (c: FindObjectsCore, want: boolean) => {
-    const store = opts.store ?? modelStore();
-    if (want && !sent && shapesModelPublished()) {
-      const bytes = await store.read(FIND_OBJECTS_MODEL.id);
-      if (bytes) {
-        await c.setShapesModel(bytes);
-        sent = true;
-      }
-    } else if (!want && sent) {
-      await c.setShapesModel(null);
-      sent = false;
-    }
-  };
-
   const engineFor = (c: FindObjectsCore): FindObjectsEngine => ({
     get provider() {
       return c.provider;
     },
     async detect(rgba, width, height, timeMs, key, o: FindObjectsOptions) {
-      await syncShapes(c, o.shapes);
       return c.detect(rgba, width, height, timeMs, key, o);
     },
   });
@@ -120,8 +98,7 @@ export function createFindObjectsRuntime(opts: FindObjectsRuntimeOptions = {}): 
       const c = core;
       core = null;
       opened = null;
-      sent = false;
-      await (await c?.catch(() => null))?.dispose();
+        await (await c?.catch(() => null))?.dispose();
     },
   };
 }
@@ -129,32 +106,12 @@ export function createFindObjectsRuntime(opts: FindObjectsRuntimeOptions = {}): 
 let runtime: FindObjectsRuntime | null = null;
 
 /**
- * App start: make the object finder available to Find Objects. Creating it loads and fetches nothing. `onReady` is called when the shapes
- * model has just arrived (so the node draws again with outlines).
+ * App start: make the object finder available to Find Objects. Creating it loads and fetches nothing.
  */
-export function installFindObjects(onReady?: () => void): FindObjectsRuntime {
+export function installFindObjects(): FindObjectsRuntime {
   runtime ??= createFindObjectsRuntime();
   setFindObjectsService(runtime);
-  if (shapesModelPublished()) {
-    const store = modelStore();
-    const id = FIND_OBJECTS_MODEL.id;
-    let started = false;
-    let was = false;
-    store.subscribe(() => {
-      if (!started) return;
-      const now = store.status(id).state === 'ready';
-      setShapesReadyHint(now);
-      if (now && !was) onReady?.();
-      was = now;
-    });
-    void store.refresh(id).then(
-      () => {
-        started = true;
-        was = store.status(id).state === 'ready';
-        setShapesReadyHint(was);
-      },
-      () => undefined,
-    );
-  } else setShapesReadyHint(false);
+  // The shapes model ships with the app and loads on first use; if it cannot run, the answer says so and falls back to boxes.
+  setShapesReadyHint(shapesModelPublished());
   return runtime;
 }

@@ -3,9 +3,9 @@
  * page when no worker can start, or in tests with fakes. Pixels in, plain things out; it knows no page, no node and no GPU picture.
  *
  *  - BOXES: the small object finder that ships with the app (object-finder.ts), made on first use.
- *  - SHAPES: RF-DETR-Seg Nano with onnxruntime-web, only when the page has handed over the model file (`setShapesModel`), which it only
- *    does after the user pressed "Get shapes model". WebGPU first, WebAssembly when the card cannot run it. If the model cannot run at all,
- *    the answer falls back to boxes (and `detect` says so through `withShapes: false`).
+ *  - SHAPES: RF-DETR-Seg Nano with onnxruntime-web. The file ships in public/models/ and is fetched on first use (SHA-256 checked), unless the
+ *    caller hands one over with `setShapesModel` (tests). WebGPU first, WebAssembly when the card cannot run it. If the model cannot be loaded or
+ *    run at all, the answer falls back to boxes (and says so through `shapesFailed`).
  *  - Jobs run one at a time; everything is released after a while idle.
  */
 import { FIND_OBJECTS_MODEL, type FindObjectsAnswer, type FindObjectsOptions, type FoundObject } from '../engine/lib/find-objects-bridge';
@@ -13,7 +13,7 @@ import { decodeSeg, pickObjects, preprocessSquare } from '../engine/lib/find-obj
 import { halfToFloat } from '../engine/lib/depth-ai-math';
 import { defaultLoadOrt } from './ort-load';
 import type { OrtLike, OrtSessionLike, OrtTensorLike } from './depth-ai';
-import { defaultCreateDetector, defaultLoadModel, loadObjectFinder, type DetectorLike } from './object-finder';
+import { defaultCreateDetector, defaultLoadModel, loadObjectFinder, sha256Hex, type DetectorLike } from './object-finder';
 
 export interface FindObjectsCoreOptions {
   loadOrt?: () => Promise<OrtLike>;
@@ -93,7 +93,12 @@ export function createFindObjectsCore(opts: FindObjectsCoreOptions = {}): FindOb
 
   const makeSession = async () => {
     const ort = await loadOrt();
-    const bytes = shapesBytes!;
+    if (!shapesBytes) {
+      const loaded = await loadModel(FIND_OBJECTS_MODEL.file);
+      if ((await sha256Hex(loaded)) !== FIND_OBJECTS_MODEL.sha256) throw new Error('The outline model file is not the expected one.');
+      shapesBytes = loaded;
+    }
+    const bytes = shapesBytes;
     if (!gpuBroken && (await hasWebGpu())) {
       try {
         return { s: await ort.InferenceSession.create(bytes, { executionProviders: ['webgpu'], graphOptimizationLevel: 'all' }), ort, provider: 'webgpu' };
@@ -185,7 +190,7 @@ export function createFindObjectsCore(opts: FindObjectsCoreOptions = {}): FindOb
     async open() {
       if (idle) clearTimeout(idle);
       idle = null;
-      if (!(o_wantsShapes() && shapesBytes)) await finder();
+      if (!o_wantsShapes()) await finder();
       touch();
       return provider;
     },
@@ -206,7 +211,7 @@ export function createFindObjectsCore(opts: FindObjectsCoreOptions = {}): FindOb
       const job = chain.then(async (): Promise<FindObjectsAnswer> => {
         try {
           let failed = false;
-          if (o.shapes && shapesBytes && !shapesBroken) {
+          if (o.shapes && !shapesBroken) {
             const drop = () => {
               const s = session;
               session = null;

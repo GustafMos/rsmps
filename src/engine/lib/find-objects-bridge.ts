@@ -6,8 +6,8 @@
  * Two finders, one answer:
  *  - BOXES (always there): the small object finder that ships with the app (EfficientDet-Lite0 through MediaPipe, also used by Animal Pose).
  *    Gives a box and an everyday name per thing.
- *  - SHAPES (optional download, only when the user presses "Get shapes model"): RF-DETR-Seg Nano (Roboflow, Apache-2.0) run with onnxruntime-web
- *    in the same worker. Gives the same plus the outline of each thing.
+ *  - SHAPES (ships with the app too, loaded on first use): RF-DETR-Seg Nano (Roboflow, Apache-2.0) run with onnxruntime-web in the same
+ *    worker. Gives the same plus the outline of each thing. When it cannot run on this computer the answer falls back to boxes.
  */
 import type { RegionShape } from '../types';
 
@@ -17,18 +17,20 @@ export { ANIMAL_DETECTOR_MODEL as OBJECT_FINDER_MODEL } from './animal-pose-brid
 /**
  * The shapes model: RF-DETR-Seg Nano exported to ONNX. Catalogue id of the file in src/io/model-catalogue.ts.
  *
- * TODO(B0): no trustworthy ready-made Nano Seg ONNX exists yet (Roboflow publishes safetensors only; the third-party ONNX copies found have no
- * model card, size or tensor list). Until the project exports and hosts one (design.md section 5), `revision`, `bytes` and `sha256` stay empty,
- * the catalogue does NOT list the file and the node works on boxes only. Fill the three values in (model-catalogue.ts picks them up) to turn it on.
+ * Exported once from Roboflow's RF-DETR-Seg Nano (see scripts/find-objects/model_card.md) and committed to public/models/, so it ships with
+ * the app like the other finders: fetched from the app's own `models/` folder on first use and SHA-256 checked. Nothing is downloaded from the
+ * internet (GitHub release files carry no CORS headers, so the release is only the public copy and the credit).
  */
 export const FIND_OBJECTS_MODEL = {
   id: 'rf-detr-seg-nano',
   file: 'rf-detr-seg-nano.onnx',
-  /** Upstream commit of the pinned file. EMPTY = not published yet. */
-  revision: '',
-  bytes: 0,
-  sha256: '',
-  sizeLabel: 'about 35 MB',
+  /** The release tag the pinned file was published under. */
+  revision: 'models-rf-detr-seg-nano-1',
+  bytes: 70023258,
+  sha256: '753d839278734fe92f664e1c62136881af5f5c7fb9142d8699a1e1dc787cadef',
+  sizeLabel: 'about 70 MB',
+  sourceUrl: 'https://github.com/GustafMos/rsmps/releases/tag/models-rf-detr-seg-nano-1',
+  homepage: 'https://github.com/roboflow/rf-detr',
   /** Model input side, in pixels (the picture is squeezed to a square), and the side of the mask grid it answers with. */
   input: 312,
   maskSide: 78,
@@ -36,7 +38,7 @@ export const FIND_OBJECTS_MODEL = {
   classes: 91,
 } as const;
 
-/** Is the shapes model published (pinned) in this build? */
+/** Is the shapes model pinned (and shipped) in this build? */
 export const shapesModelPublished = (): boolean => FIND_OBJECTS_MODEL.sha256.length === 64 && FIND_OBJECTS_MODEL.bytes > 0 && FIND_OBJECTS_MODEL.revision.length > 0;
 
 /** One thing the finder found, in normalised picture coordinates (0..1, y DOWN). */
@@ -59,7 +61,7 @@ export interface FindObjectsOptions {
   minArea: number;
   /** Names to keep (lower case); empty = everything. */
   lookFor: readonly string[];
-  /** Use the shapes model when it is on this computer. */
+  /** Use the shapes model (it ships with the app). */
   shapes: boolean;
 }
 
@@ -91,7 +93,7 @@ export function getFindObjectsService(): FindObjectsService | null {
   return service;
 }
 
-/** Is the shapes model on this computer? The page tells the node (its summary line cannot wait). null = not known yet. */
+/** Does this app have the shapes model? The page tells the node (its summary line cannot wait). null = not known (no finder installed). */
 let shapesReady: boolean | null = null;
 export function setShapesReadyHint(v: boolean | null): void {
   shapesReady = v;
@@ -119,10 +121,8 @@ export function findObjectsLast(key?: string): FindObjectsLast | null {
 export const FIND_OBJECTS_MESSAGES = {
   noRuntime: 'No object finder here (it only runs in the app)',
   needWire: 'Wire a video or camera into Video or camera',
-  boxesOnly: (n: number) => `${n === 1 ? '1 thing' : `${n} things`} · boxes only. Get the shapes model (${FIND_OBJECTS_MODEL.sizeLabel}) for real outlines.`,
-  boxesOnlyFailed: (n: number) => `${n === 1 ? '1 thing' : `${n} things`} · boxes only. The shapes model is installed but could not run on this computer.`,
-  boxesOnlySoon: (n: number) => `${n === 1 ? '1 thing' : `${n} things`} · boxes only. Outlines come in a later version.`,
+  boxesOnly: (n: number) => `${n === 1 ? '1 thing' : `${n} things`} · boxes only.`,
+  boxesOnlyFailed: (n: number) => `${n === 1 ? '1 thing' : `${n} things`} · boxes only. The outline model could not start on this computer, so things are found as boxes.`,
   shapes: (n: number) => `${n === 1 ? '1 thing' : `${n} things`} with outlines`,
   nothing: 'Nothing found yet. Try a lower How sure, or a picture with people or everyday objects.',
-  notPublished: 'The shapes model is not published yet, so there is nothing to download. Things are found as boxes for now.',
 } as const;

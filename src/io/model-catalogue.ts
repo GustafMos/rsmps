@@ -20,7 +20,6 @@
 import { DEPTH_AI_MODEL } from '../engine/lib/depth-ai-bridge';
 import { AI_MASK_MODEL } from '../engine/lib/ai-mask-bridge';
 import { STYLE_AI_MODEL } from '../engine/lib/style-ai-bridge';
-import { FIND_OBJECTS_MODEL, shapesModelPublished } from '../engine/lib/find-objects-bridge';
 
 export interface ModelEntry {
   /** Stable id, also the storage key. */
@@ -156,31 +155,7 @@ export const MODEL_CATALOGUE: readonly ModelEntry[] = [
     mean: [0.485, 0.456, 0.406],
     std: [0.229, 0.224, 0.225],
   },
-  // Find Objects: outlines (RF-DETR-Seg Nano, Roboflow, Apache-2.0, trained on COCO). Listed only once the file is pinned (see FIND_OBJECTS_MODEL: TODO, none published yet).
-  ...(shapesModelPublished()
-    ? [
-        {
-          id: FIND_OBJECTS_MODEL.id,
-          title: 'Find Objects, shapes',
-          summary: 'Gives each thing the Find Objects node finds its real outline instead of a box.',
-          revision: FIND_OBJECTS_MODEL.revision,
-          file: FIND_OBJECTS_MODEL.file,
-          url: `https://huggingface.co/Roboflow/rf-detr-seg-nano-onnx/resolve/${FIND_OBJECTS_MODEL.revision}/${FIND_OBJECTS_MODEL.file}`,
-          bytes: FIND_OBJECTS_MODEL.bytes,
-          sha256: FIND_OBJECTS_MODEL.sha256,
-          sizeLabel: FIND_OBJECTS_MODEL.sizeLabel,
-          host: 'huggingface.co',
-          license: { name: 'Apache-2.0', url: 'https://www.apache.org/licenses/LICENSE-2.0' },
-          attribution: 'RF-DETR by Roboflow, Apache-2.0; trained on COCO',
-          sourceUrl: 'https://huggingface.co/Roboflow/rf-detr-seg-nano',
-          homepage: 'https://github.com/roboflow/rf-detr',
-          inputMultiple: 1,
-          // The picture is squeezed to a 312 x 312 square and normalised with the ImageNet statistics.
-          mean: [0.485, 0.456, 0.406] as [number, number, number],
-          std: [0.229, 0.224, 0.225] as [number, number, number],
-        },
-      ]
-    : []),
+  // Find Objects' outline model (RF-DETR-Seg Nano) ships with the app like the object finder: it is not listed here. See FIND_OBJECTS_MODEL.
 ];
 
 /** Both files of the style transfer model, in download order. */
