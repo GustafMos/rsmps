@@ -5,6 +5,7 @@
  */
 import type { Region, RegionShape } from '../types';
 import { areaOf, centerOf, hashInts, iou, sizeOf, type Box } from './track-core';
+import { resampleShape } from './region-shape';
 
 export interface TrackerOptions {
   /** Largest plausible centre move per frame (normalised). */
@@ -186,7 +187,9 @@ function snapshot(tracks: Track[], gEnd: number, o: TrackerOptions): Region[] {
     if (missed > o.hold) continue;
     const box: Box = [Math.max(0, t.box[0]), Math.max(0, t.box[1]), Math.min(1, t.box[2]), Math.min(1, t.box[3])];
     if (areaOf(box) <= 0) continue;
-    out.push({ id: t.id, label: t.label, score: missed === 0 ? t.rawScore : t.rawScore * (1 - missed / (o.hold + 1)), box, ...(t.points ? { points: t.points.map(([x, y]) => [x, y] as [number, number]) } : {}), ...(t.shape ? { shape: t.shape } : {}) });
+    // the frame edge cuts the box unevenly: redraw the outline so it stays where it was in the picture
+    const shape = t.shape && box.some((v, i) => v !== t.box[i]) ? resampleShape(t.shape, t.box, box) : t.shape;
+    out.push({ id: t.id, label: t.label, score: missed === 0 ? t.rawScore : t.rawScore * (1 - missed / (o.hold + 1)), box, ...(t.points ? { points: t.points.map(([x, y]) => [x, y] as [number, number]) } : {}), ...(shape ? { shape } : {}) });
   }
   return out;
 }

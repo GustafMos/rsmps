@@ -232,6 +232,13 @@ describe('track: region shapes', () => {
     expect('shape' in r).toBe(false);
   });
 
+  it('the frame edge redraws the outline instead of stretching it', () => {
+    const big = packShape(Array.from({ length: 100 }, () => 1), 10, 10)!;
+    const r = stepTracker(null, [{ ...det(0.95, 0.5), box: [0.9, 0.4, 1.1, 0.6], shape: big }], 0, { maxMove: 0.12, smooth: 0, hold: 2, matchLabels: true, loopFrames: 0 }).regions[0];
+    expect(r.box[2]).toBe(1);
+    expect(r.shape!.w).toBe(5); // half the box is left, half the cells
+  });
+
   it('the live path (stepTracker) carries the shape too', () => {
     let st: TrackerState | null = null;
     let last: Region[] = [];
@@ -258,10 +265,14 @@ describe('track: region shapes', () => {
       store: { json: (k: string, v: unknown) => (stored[k] = JSON.parse(JSON.stringify(v))) },
     };
     await proc.run(job as never);
-    const tracks = stored.tracks as { regions: Record<string, unknown>[][] };
-    expect(typeof (tracks.regions[2][0].shape as { b64: string }).b64).toBe('string');
-    const back = unpackRegions(tracks.regions[2]);
+    const tracks = stored.tracks as { shapes: Record<string, { b64: string }>; regions: Record<string, unknown>[][] };
+    // each shape is stored once; a region only names it
+    expect(typeof tracks.regions[2][0].shape).toBe('string');
+    expect(Object.keys(tracks.shapes)).toHaveLength(1);
+    const cache = new Map();
+    const back = unpackRegions(tracks.regions[2], tracks.shapes as never, cache);
     expect(back[0].shape).toEqual(dot);
+    expect(unpackRegions(tracks.regions[3], tracks.shapes as never, cache)[0].shape).toBe(back[0].shape);
     // an old stored result has no shapes and unpacks to plain boxes
     const old = unpackRegions([{ id: 1, label: 'obj', score: 0.9, box: [0, 0, 1, 1] }]);
     expect('shape' in old[0]).toBe(false);

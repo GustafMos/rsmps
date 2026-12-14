@@ -411,6 +411,19 @@ describe('region-fx: cut to the object shape (GPU)', () => {
     expect(m.at(9, 9)[0]).toBe(0);
   });
 
+  it('Feather also softens an outline (the larger of Feather and Shape edge wins)', async () => {
+    const { t, base, a } = await setup();
+    list = [ROUND(1, [0.1, 0.1, 0.9, 0.9])];
+    const crisp = await t.pixels((await fxRun(t, { cut: 'object', feather: 0 }, { image: base, fx1: a })).image as ImageValue);
+    const soft = await t.pixels((await fxRun(t, { cut: 'object', feather: 30 }, { image: base, fx1: a })).image as ImageValue);
+    expect(crisp.at(32 + 21, 32)[0]).toBeGreaterThan(soft.at(32 + 21, 32)[0]);
+  });
+
+  it('Box shape and Roundness hide when Cut to is Object shape', () => {
+    expect((regionFx.params.shape as { visibleIf: (p: unknown) => boolean }).visibleIf({ cut: 'object' })).toBe(false);
+    expect((regionFx.params.shape as { visibleIf: (p: unknown) => boolean }).visibleIf({ cut: 'auto' })).toBe(true);
+  });
+
   it('the Shape mask input still multiplies with the outline, and Grow keeps the outline in step with the box', async () => {
     const { t, base, a } = await setup();
     list = [ROUND(1, [0.25, 0.25, 0.75, 0.75])]; // 16..48

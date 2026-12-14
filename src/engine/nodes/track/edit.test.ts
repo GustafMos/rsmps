@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { regionsSource, TestGraph } from '../../lib/track-testutil';
 import { harness } from '../../testing';
-import { packShape } from '../../lib/region-shape';
+import { packShape, shapeContains } from '../../lib/region-shape';
 import type { Region } from '../../types';
 
 const R = (id: number, label: string, score: number, box: [number, number, number, number]): Region => ({ id, label, score, box });
@@ -113,10 +113,26 @@ describe('region shapes through Filter Regions and Region Transform', () => {
   });
 
   it('Region Transform moves and resizes the box and the shape rides along unchanged', async () => {
-    const a = await chain('region-transform', { scale: 2, offset: [0.1, 0] }, SHAPED);
+    const a = await chain('region-transform', { scale: 1.5, offset: [0.1, 0] }, SHAPED);
     const out = await a.g.regions(a.n);
     expect(out[0].shape).toBe(shape);
-    expect(out[0].box[0]).toBeLessThan(0.1 + 0.1);
+    expect(out[0].box[0]).toBeLessThan(0.2);
     expect('shape' in out[1]).toBe(false);
+  });
+
+  it('Region Transform: growing the box keeps the outline where it was in the picture', async () => {
+    const disc = packShape(Array.from({ length: 20 * 20 }, (_, k) => (Math.hypot((k % 20) + 0.5 - 10, Math.floor(k / 20) + 0.5 - 10) <= 9.5 ? 1 : 0)), 20, 20)!;
+    const list: Region[] = [{ ...R(1, 'a', 1, [0.4, 0.4, 0.5, 0.5]), shape: disc }];
+    const a = await chain('region-transform', { grow: 0.05 }, list);
+    const out = (await a.g.regions(a.n))[0];
+    expect(out.box[2] - out.box[0]).toBeCloseTo(0.2, 6);
+    const s = out.shape!;
+    expect(s.w).toBe(40); // twice the box, twice the cells
+    expect(shapeContains(s, 0.5, 0.5)).toBe(true);
+    expect(shapeContains(s, 0.05, 0.5)).toBe(false); // the new margin is empty
+    expect(shapeContains(s, 0.95, 0.5)).toBe(false);
+    // the disc still spans the old box: 0.4..0.5 of the picture = u 0.25..0.75
+    expect(shapeContains(s, 0.3, 0.5)).toBe(true);
+    expect(shapeContains(s, 0.7, 0.5)).toBe(true);
   });
 });

@@ -11,6 +11,7 @@ import type { NodeGpu, Region, RegionShape } from '../types';
 export const SHAPE_MAX = 64;
 const WORD_BITS = 10;
 const TEXEL_BITS = WORD_BITS * 4;
+const ROW_STEPS = [26, 52, 103];
 
 function keyOf(w: number, h: number, bits: Uint8Array): string {
   let h1 = 2166136261;
@@ -50,6 +51,28 @@ export function shapeContains(s: RegionShape, u: number, v: number): boolean {
 }
 
 /**
+ * The same outline for a different box: the picture area `newBox` shows the shape where it was in the picture (not stretched with the box).
+ * Both boxes are normalised [x0, y0, x1, y1]. Cells outside the old box are empty. Returns undefined when nothing of the outline is left.
+ * Cell density is kept (the grid grows or shrinks with the box, at most SHAPE_MAX a side).
+ */
+export function resampleShape(s: RegionShape, oldBox: readonly number[], newBox: readonly number[]): RegionShape | undefined {
+  const ow = oldBox[2] - oldBox[0], oh = oldBox[3] - oldBox[1];
+  const nw = newBox[2] - newBox[0], nh = newBox[3] - newBox[1];
+  if (!(ow > 0 && oh > 0 && nw > 0 && nh > 0)) return undefined;
+  const w = Math.max(1, Math.min(SHAPE_MAX, Math.round((s.w * nw) / ow)));
+  const h = Math.max(1, Math.min(SHAPE_MAX, Math.round((s.h * nh) / oh)));
+  const cells = new Uint8Array(w * h);
+  for (let cy = 0; cy < h; cy++) {
+    const v = (newBox[1] + ((cy + 0.5) / h) * nh - oldBox[1]) / oh;
+    for (let cx = 0; cx < w; cx++) {
+      const u = (newBox[0] + ((cx + 0.5) / w) * nw - oldBox[0]) / ow;
+      if (shapeContains(s, u, v)) cells[cy * w + cx] = 1;
+    }
+  }
+  return packShape(cells, w, h);
+}
+
+/**
  * The shape of everything labelled with one of `labs` inside `box` (normalised) of a `gw` x `gh` grid of region numbers (`labels`, 0 = nothing).
  * A cell is inside when at least half of the grid texels under it are.
  */
@@ -75,7 +98,7 @@ export function shapeFromLabels(labels: Int32Array, gw: number, gh: number, box:
         for (let x = xs; x < xe; x++) {
           all++;
           const l = labels[row + x];
-          if (l > 0 && l <= top && lut[l]) on++;
+          if (l > 0 && l <= top && lut[l] === 1) on++;
         }
       }
       if (all > 0 && on * 2 >= all) cells[cy * w + cx] = 1;
@@ -106,25 +129,45 @@ function fromBase64(s: string): Uint8Array {
   return b;
 }
 
-/** Regions ready for JSON: shapes become base64. Regions without shapes come back as the same objects. */
-export function packRegions(items: Region[]): unknown[] {
+/** A stored shape (full, or a bare key that points into the `shapes` dictionary). Anything that does not look like one gives undefined. */
+function unpackShape(s: Partial<PackedShape> | undefined): RegionShape | undefined {
+  if (!s || typeof s.b64 !== 'string' || !Number.isInteger(s.w) || !Number.isInteger(s.h) || s.w! < 1 || s.h! < 1 || s.w! > SHAPE_MAX || s.h! > SHAPE_MAX) return undefined;
+  const bits = fromBase64(s.b64);
+  if (bits.length !== Math.ceil((s.w! * s.h!) / 8)) return undefined;
+  return { w: s.w!, h: s.h!, bits, key: keyOf(s.w!, s.h!, bits) };
+}
+
+/**
+ * Regions ready for JSON. Shapes are stored once each in `shapes` (by key); a region keeps only `shape: key`.
+ * Pass the same `shapes` dictionary for every frame of a clip so a shape that lasts many frames is stored once.
+ */
+export function packRegions(items: Region[], shapes: Record<string, PackedShape> = {}): unknown[] {
   return items.map((r) => {
     if (!r.shape) return r;
     const { shape, ...rest } = r;
-    return { ...rest, shape: { w: shape.w, h: shape.h, b64: toBase64(shape.bits), key: shape.key } satisfies PackedShape };
+    if (!shapes[shape.key]) shapes[shape.key] = { w: shape.w, h: shape.h, b64: toBase64(shape.bits), key: shape.key };
+    return { ...rest, shape: shape.key };
   });
 }
 
-/** The way back from `packRegions` (and from JSON that never had shapes). Anything that does not look like a shape is dropped. */
-export function unpackRegions(items: unknown[]): Region[] {
+/**
+ * The way back from `packRegions` for ONE frame (and from older stores, where each region carried its whole shape, or none).
+ * `shapes` is the dictionary stored next to the frames; `cache` makes a shape come back as the same object every time.
+ */
+export function unpackRegions(items: unknown[], shapes?: Record<string, PackedShape>, cache?: Map<string, RegionShape | undefined>): Region[] {
   return (items as (Region & { shape?: unknown })[]).map((r) => {
-    const s = r.shape as Partial<PackedShape> | undefined;
-    if (!s) return r;
+    const raw = r.shape;
+    if (raw === undefined || raw === null) return r;
     const { shape: _drop, ...rest } = r;
-    if (typeof s.b64 !== 'string' || !Number.isInteger(s.w) || !Number.isInteger(s.h) || s.w! < 1 || s.h! < 1 || s.w! > SHAPE_MAX || s.h! > SHAPE_MAX) return rest as Region;
-    const bits = fromBase64(s.b64);
-    if (bits.length !== Math.ceil((s.w! * s.h!) / 8)) return rest as Region;
-    return { ...rest, shape: { w: s.w!, h: s.h!, bits, key: keyOf(s.w!, s.h!, bits) } } as Region;
+    let shape: RegionShape | undefined;
+    if (typeof raw === 'string') {
+      if (cache?.has(raw)) shape = cache.get(raw);
+      else {
+        shape = unpackShape(shapes?.[raw]);
+        cache?.set(raw, shape);
+      }
+    } else shape = unpackShape(raw as Partial<PackedShape>);
+    return (shape ? { ...rest, shape } : rest) as Region;
   });
 }
 
@@ -157,6 +200,8 @@ export function regionShapeTable(gpu: NodeGpu, shapes: (RegionShape | undefined)
     if (s) rows = Math.max(rows, Math.ceil((s.w * s.h) / TEXEL_BITS));
   }
   if (rows === 0) return null;
+  // fixed steps, so the texture size (and its cache entry) does not change as shapes come and go
+  rows = ROW_STEPS.find((r) => r >= rows) ?? rows;
   const data = new Float32Array(n * rows * 4);
   const info: number[][] = [];
   for (let i = 0; i < shapes.length; i++) {
@@ -197,12 +242,16 @@ fn shpBilinear(i: i32, w: i32, h: i32, q: vec2f) -> f32 {
 }
 /**
  * How much of the box point q (0..1 across the box, y down) is inside region i's shape, 0..1: bilinear between cells, then a smooth step of half
- * width s.x, the lookup averaged over 3 x 3 taps s.y and s.z apart (in box units). s.y = 0 skips the averaging (one lookup).
+ * width s.x, the lookup averaged over 3 x 3 taps s.y and s.z apart (in box units). s.z < 0 means one nearest lookup (cells of a pixel or less); s.y = 0 skips the averaging.
  * \`s\` comes from shpSoft.
  */
 fn regShape(i: i32, w: i32, h: i32, q: vec2f, s: vec3f) -> f32 {
   var v = 0.0;
-  if (s.y <= 0.0) {
+  if (s.z < 0.0) {
+    // cells no bigger than a pixel: one lookup, nothing to smooth
+    if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) { return 0.0; }
+    return shpBit(i, w, h, i32(floor(q.x * f32(w))), i32(floor(q.y * f32(h))));
+  } else if (s.y <= 0.0) {
     if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) { return 0.0; }
     v = shpBilinear(i, w, h, q);
   } else {
@@ -222,6 +271,7 @@ fn shpSoft(boxPx: vec2f, w: i32, h: i32, edgePx: f32) -> vec3f {
   let cell = max(0.5 * (boxPx.x / f32(w) + boxPx.y / f32(h)), 0.5);
   let wide = edgePx > cell * 1.5;
   let e = select(cell, edgePx, wide);
+  if (!wide && cell <= 1.0) { return vec3f(0.3, 0.0, -1.0); }
   return vec3f(select(0.3, 0.5, wide), 0.5 * e / max(boxPx.x, 1.0), 0.5 * e / max(boxPx.y, 1.0));
 }
 `;

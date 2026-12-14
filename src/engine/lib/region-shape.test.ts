@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { valueSig } from '../engine';
 import type { Region, RegionsValue } from '../types';
-import { SHAPE_MAX, packRegions, packShape, shapeAt, shapeContains, shapeFromLabels, unpackRegions } from './region-shape';
+import { SHAPE_MAX, packRegions, packShape, resampleShape, shapeAt, shapeContains, shapeFromLabels, unpackRegions } from './region-shape';
 import { componentsToRegions, labelComponentsEx, DETECT_PARAMS } from './track-core';
 
 /** A `size` x `size` rgba grid with a white disc (radius r, centre c) and optionally more discs. */
@@ -89,7 +89,9 @@ describe('region shapes: JSON and cache keys', () => {
     { id: 2, label: 'b', score: 0.5, box: [0.5, 0.5, 1, 1] },
   ];
   it('survives packRegions / JSON / unpackRegions', () => {
-    const back = unpackRegions(JSON.parse(JSON.stringify(packRegions(items))));
+    const dict = {};
+    const packed = JSON.parse(JSON.stringify({ shapes: dict, regions: packRegions(items, dict) }));
+    const back = unpackRegions(packed.regions, packed.shapes);
     expect(back[0].shape).toEqual(shape);
     expect(back[1]).toEqual(items[1]);
     expect('shape' in back[1]).toBe(false);
@@ -110,5 +112,42 @@ describe('region shapes: JSON and cache keys', () => {
     // regions without shapes keep the plain signature
     const plain: RegionsValue = { kind: 'regions', items: [items[1]] };
     expect(valueSig(plain, '')).not.toContain('shape');
+  });
+});
+
+describe('region shapes: resample and dedupe', () => {
+  const disc = packShape(Array.from({ length: 20 * 20 }, (_, i) => (Math.hypot((i % 20) + 0.5 - 10, Math.floor(i / 20) + 0.5 - 10) <= 9.5 ? 1 : 0)), 20, 20)!;
+  it('growing the box keeps the disc the same size in the picture', () => {
+    const old: [number, number, number, number] = [0.4, 0.4, 0.6, 0.6];
+    const grown: [number, number, number, number] = [0.3, 0.4, 0.7, 0.6]; // twice as wide, same height
+    const r = resampleShape(disc, old, grown)!;
+    expect(r.w).toBe(40);
+    expect(r.h).toBe(20);
+    // picture x 0.5 is the middle; the disc spans 0.4..0.6 in the picture
+    expect(shapeContains(r, (0.5 - 0.3) / 0.4, 0.5)).toBe(true);
+    expect(shapeContains(r, (0.42 - 0.3) / 0.4, 0.5)).toBe(true);
+    expect(shapeContains(r, (0.35 - 0.3) / 0.4, 0.5)).toBe(false); // outside the old box: empty
+    expect(shapeContains(r, (0.65 - 0.3) / 0.4, 0.5)).toBe(false);
+    // box corner of the old box is still outside the disc
+  });
+  it('a box that no longer overlaps the outline gives no shape', () => {
+    expect(resampleShape(disc, [0.4, 0.4, 0.6, 0.6], [0.7, 0.7, 0.9, 0.9])).toBeUndefined();
+  });
+  it('packRegions stores each shape once and unpackRegions gives the same object back; old stores still load', () => {
+    const a = packShape([1, 0, 0, 1], 2, 2)!;
+    const dict: Record<string, import('./region-shape').PackedShape> = {};
+    const frames = [0, 1, 2].map((f) => packRegions([{ id: 1, label: 'a', score: 1, box: [0, 0, 1, 1], shape: a }], dict));
+    expect(Object.keys(dict)).toEqual([a.key]);
+    const json = JSON.parse(JSON.stringify({ shapes: dict, frames }));
+    const cache = new Map();
+    const x = unpackRegions(json.frames[0], json.shapes, cache)[0].shape!;
+    const y = unpackRegions(json.frames[2], json.shapes, cache)[0].shape!;
+    expect(x).toBe(y);
+    expect(x).toEqual(a);
+    // an old store: the whole shape on each region
+    const old = unpackRegions([{ id: 1, label: 'a', score: 1, box: [0, 0, 1, 1], shape: { w: 2, h: 2, b64: btoa(String.fromCharCode(a.bits[0])), key: 'z' } }])[0];
+    expect(old.shape).toEqual(a);
+    // a key with no entry gives no shape
+    expect(unpackRegions(json.frames[0], {}, new Map())[0].shape).toBeUndefined();
   });
 });
