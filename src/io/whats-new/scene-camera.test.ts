@@ -3,7 +3,7 @@ import { ALL_TRIES } from './index';
 
 /**
  * Without a Camera a 3D Scene frames all its models, so moving one cube re-frames the view and every cube seems to move
- * (owner, beta 4: "Moving one cube moved all cubes??"). A try that asks the user to move something in a 3D Scene wires a Camera.
+ * (reported by the owner in beta 4 as every cube moving when one was moved). A try that asks the user to move something in a 3D Scene wires a Camera.
  */
 describe('tries with a 3D Scene', () => {
   it('beta 4 tries that move a model in a scene have a Camera wired into it', () => {

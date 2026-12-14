@@ -1,5 +1,5 @@
 /**
- * A realistic big live project for the speed benchmarks (docs: owner's rule "a 200+ node graph must not lag while editing live").
+ * A realistic big live project for the speed benchmarks (docs: the owner's rule that editing a live graph of 200+ nodes must not lag).
  *
  * Lanes: every lane starts at a source (still noise / gradient / shape / pattern, an animated noise, or the bench "live camera" stand-in) and runs
  * through a chain of common 2D nodes (colour, blur, pixel, transform). Some lanes split in two for a few nodes and merge again, and the lanes are
