@@ -82,3 +82,38 @@ export function shotSetupBlocker(tracked: boolean, clipWired = true): string | n
   return tracked ? null : 'Press Track first: there is no solved camera to put an object in yet.';
 }
 
+
+/**
+ * "Add 3D to this shot": the whole chain in real wires, one undo step. A 3D Scene that looks through this Track Camera and is the footage's size,
+ * a Plane on the floor with Catch light and shadows on (so shadows and fire light land in the footage), and a Light Wrap that lays the scene over
+ * the clean footage. Everything is wired; the user then adds things (an Explosion 3D, a 3D Object) into the 3D Scene. Returns the Light Wrap's id.
+ */
+export function add3dToShot(g: GraphDoc, registry: Registry, trackId: string, spot: { x: number; z: number }): { graph: GraphDoc; sceneId: string; wrapId: string; floorId: string } {
+  const track = g.nodes.find((n) => n.id === trackId);
+  if (!track || track.type !== TRACK_CAMERA_ID) throw new Error('Select a Track Camera node first.');
+  const clip = clipSource(g, trackId);
+  if (!clip) throw new Error(NO_CLIP);
+  let next = g;
+  const floor = addNode(next, registry, 'object-3d', { x: track.x + 340, y: track.y + 340 }, {
+    shape: 'plane',
+    objectScale: 6,
+    posX: Math.round(spot.x * 1000) / 1000,
+    posY: 0,
+    posZ: Math.round(spot.z * 1000) / 1000,
+    rotX: 0,
+    rotY: 0,
+    rotZ: 0,
+    catcher: true,
+  });
+  next = floor.graph;
+  const made = addNode(next, registry, 'scene-3d', { x: track.x + 700, y: track.y + 170 }, { groundShadow: false, lightElevation: 55, ambient: 0.25 });
+  next = made.graph;
+  next = connect(next, registry, { node: track.id, port: 'camera' }, { node: made.node.id, port: 'camera' });
+  next = connect(next, registry, clip, { node: made.node.id, port: 'size' });
+  next = connect(next, registry, { node: floor.node.id, port: 'model' }, { node: made.node.id, port: 'models' });
+  const wrap = addNode(next, registry, 'light-wrap', { x: track.x + 1000, y: track.y + 170 });
+  next = wrap.graph;
+  next = connect(next, registry, { node: made.node.id, port: 'image' }, { node: wrap.node.id, port: 'foreground' });
+  next = connect(next, registry, clip, { node: wrap.node.id, port: 'background' });
+  return { graph: next, sceneId: made.node.id, wrapId: wrap.node.id, floorId: floor.node.id };
+}

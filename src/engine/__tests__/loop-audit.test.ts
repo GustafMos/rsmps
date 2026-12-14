@@ -188,6 +188,8 @@ export const ROWS: Row[] = [
   // ---- per-frame hashes / events ----------------------------------------------------------------------------------
   { id: 'grain', note: 'hold 5', params: { amount: 0.5, hold: 5, animated: true }, input: 'img', exact: true },
   { id: 'grain', note: 'hold 7', params: { amount: 0.5, hold: 7, animated: true }, input: 'img', exact: true },
+  { id: 'match-grain', note: 'plain grain, seeded from the looped frame', params: { amount: 1, animated: true }, input: 'img', exact: true },
+  { id: 'match-grain', note: 'measured from footage', params: { amount: 1, animated: true }, input: 'img', exact: true, extra: (t) => ({ reference: t.fromFn(SIZE, SIZE, (x, y) => [100 + ((x * 7 + y * 13) % 40), 100, 100, 255]) }) },
   { id: 'paper-texture', note: 'boil 5 poses hold 3 (random pose jumps vary in size)', tol: 2, params: { amount: 1, boil: 0.1, boilPoses: 5, boilHold: 3 }, input: 'img', extra: (t) => ({ texture: t.fromFn(24, 24, (x, y) => [((x * 7 + y * 13) % 255) | 0, 90, 200, 255]) }), exact: true },
   { id: 'paper-texture', note: 'boil 4 poses hold 1', params: { amount: 1, boil: 0.1, boilPoses: 4, boilHold: 1 }, input: 'img', extra: (t) => ({ texture: t.fromFn(24, 24, (x, y) => [((x * 7 + y * 13) % 255) | 0, 90, 200, 255]) }), exact: true },
   { id: 'glass', note: 'strips, hand sway and drift', params: { sway: 10, drift: 0.05 }, input: 'img', exact: true, lengths: [24, 37] },

@@ -54,7 +54,7 @@ function baseTransformOf(def: AnyNodeDef | undefined | null): Transform3d | null
     };
   }
   // the nodes of an SDF Scene that place something (SDF Shape, SDF Move): same names, no camera of their own (the scene's camera is used)
-  if ((def.id === 'sdf-shape' || def.id === 'sdf-transform') && [...OBJECT_KEYS.pos, ...OBJECT_KEYS.rot, OBJECT_KEYS.scale].every((k) => isNum(def, k))) {
+  if ((def.id === 'sdf-shape' || def.id === 'sdf-transform' || def.id === 'model-part') && [...OBJECT_KEYS.pos, ...OBJECT_KEYS.rot, OBJECT_KEYS.scale].every((k) => isNum(def, k))) {
     return { kind: 'object', position: { posX: 0, posY: 0, posZ: 0 }, rotation: { rotX: 0, rotY: 0, rotZ: 0 }, size: { objectScale: 1 }, pivot: null };
   }
   if (def.id === 'glass' && isNum(def, 'tilt') && isNum(def, 'turn') && isNum(def, 'roll')) {

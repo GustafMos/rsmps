@@ -12,7 +12,10 @@ import { useApp, useEd } from '../store/context';
 import { angleStep, lensOf, projectPoint, screenAngle, screenRadius, type Euler, type V3 } from '../viewer/gizmoMath';
 import { orbitBy, panBy, zoomBy } from '../viewer/orbitView';
 import { depthDrag, moveDrag, rollDrag, sizePatch, turnDrag, type Tool } from './gizmo';
+import { modelCentre } from '../../engine/lib/model-value';
+import type { ModelValue } from '../../engine/types';
 import { frameCamera, pickObject, targetOf, workspaceGraph, workspaceMembers } from './model';
+import { canMergeBack, mergeBack, MODEL_PART_TYPE, popOutPart } from './pop';
 import { closeWorkspace3d, useWorkspace3d } from './workspaceStore';
 import './workspace3d.css';
 
@@ -21,6 +24,14 @@ const TOOLS: { id: Tool; label: string; title: string }[] = [
   { id: 'turn', label: 'Turn', title: 'Drag on the object to turn it. Drag the outer ring to roll it.' },
   { id: 'size', label: 'Size', title: 'Drag the square handle away from the object to make it larger.' },
 ];
+
+interface PartInfo {
+  count: number;
+  names: string[];
+  centre: V3;
+  /** The Move settings the picture was made with (so a popped part's own middle can be told from where it was moved to). */
+  pos: V3;
+}
 
 /** Mounted once in the app: shows the workspace while one is open. */
 export function Workspace3DHost() {
@@ -57,6 +68,45 @@ function Workspace3D({ rootId }: { rootId: string }) {
     opened.current = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [picked]);
+
+  /* What each wire into the scene carries: how many parts, their names, and (for a popped part) where its middle is. Evaluated, never guessed. */
+  const [infos, setInfos] = useState<Record<string, PartInfo>>({});
+  const infoGraph = useRef(graph);
+  infoGraph.current = graph;
+  useEffect(() => {
+    let dead = false;
+    const t = setTimeout(async () => {
+      const next: Record<string, PartInfo> = {};
+      for (const m of members) {
+        const n = level.nodes.find((x) => x.id === m.id);
+        for (const w of m.wires.length ? m.wires : [{ port: 'model', edgeId: '' }]) {
+          try {
+            const v = (await io.evaluate(infoGraph.current, [...path, m.id].join('/'), { port: w.port, seconds: io.player.getState().seconds, item: ed.state.item, proxy: 1 })) as ModelValue | null;
+            if (!v || v.kind !== 'model') continue;
+            const pn = (k: string) => Number(n?.params[k]) || 0;
+            // the rest of a popped part keeps the numbers the whole model had (a part that has its own name keeps it)
+            const gone = n?.type === MODEL_PART_TYPE && w.port === 'rest' ? Math.max(1, Math.round(pn('part'))) : 0;
+            const names = v.parts.map((q, i) => (q.name?.trim() ? q.name.trim() : `Part ${gone && i + 1 >= gone ? i + 2 : i + 1}`));
+            next[`${m.id}:${w.port}`] = { count: v.parts.length, names, centre: modelCentre(v), pos: [pn('posX'), pn('posY'), pn('posZ')] };
+          } catch {
+            /* a model that cannot be read just has no parts list */
+          }
+        }
+      }
+      if (!dead) setInfos((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
+    }, 200);
+    return () => {
+      dead = true;
+      clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [graph, members]);
+  /** A popped part's handles sit on the part: base = where its middle is with no offset, so the handle's place = base + the Move settings. */
+  const baseOf = (id: string): V3 => {
+    const n = level.nodes.find((x) => x.id === id);
+    const i = n?.type === MODEL_PART_TYPE ? infos[`${id}:part`] : undefined;
+    return i ? [i.centre[0] - i.pos[0], i.centre[1] - i.pos[1], i.centre[2] - i.pos[2]] : [0, 0, 0];
+  };
 
   const [tool, setTool] = useState<Tool>('move');
   const [showHelp, setShowHelp] = useState(false);
@@ -145,7 +195,11 @@ function Workspace3D({ rootId }: { rootId: string }) {
     return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
   };
   const lens = box.w ? lensOf(cam, box.w, box.h) : null;
-  const targets = members.filter((m) => m.placeable).map((m) => targetOf(m.id, params(m.id) ?? {}));
+  const targets = members.filter((m) => m.placeable).map((m) => {
+    const t = targetOf(m.id, params(m.id) ?? {});
+    const b = baseOf(m.id);
+    return { ...t, pos: [t.pos[0] + b[0], t.pos[1] + b[1], t.pos[2] + b[2]] as V3 };
+  });
   const onDown = (e: React.PointerEvent) => {
     if ((e.target as Element).closest('[data-h]')) return;
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
@@ -225,7 +279,8 @@ function Workspace3D({ rootId }: { rootId: string }) {
   const wired = useMemo(() => (pickedDef && picked ? drivenParams(pickedDef, level.edges.filter((e) => e.to.node === picked).map((e) => e.to.port)) : new Set<string>()), [pickedDef, picked, level.edges]);
   const off = { move: OBJECT_KEYS.pos.some((k) => wired.has(k)), turn: OBJECT_KEYS.rot.some((k) => wired.has(k)), size: wired.has(OBJECT_KEYS.scale) };
   const num = (k: string): number => Number(p?.[k]) || 0;
-  const pos: V3 = [num('posX'), num('posY'), num('posZ')];
+  const base = picked ? baseOf(picked) : ([0, 0, 0] as V3);
+  const pos: V3 = [num('posX') + base[0], num('posY') + base[1], num('posZ') + base[2]];
   const rot: Euler = [num('rotX'), num('rotY'), num('rotZ')];
   const size = Math.max(0.001, num(OBJECT_KEYS.scale) || 1);
   const pr = lens && p ? projectPoint(lens, pos) : null;
@@ -242,7 +297,33 @@ function Workspace3D({ rootId }: { rootId: string }) {
     trackPointer(e.nativeEvent, move, () => ed.endHold());
   };
   const write = (patch: Record<string, number> | null, key: string) => {
-    if (patch && picked) ed.setObjectPose(picked, patch, key);
+    if (!patch || !picked) return;
+    // the handle's place includes `base` (a popped part's own middle); the setting is only the offset from it
+    const out = { ...patch };
+    OBJECT_KEYS.pos.forEach((k, i) => {
+      if (typeof out[k] === 'number') out[k] = Math.round((out[k] - base[i]) * 1000) / 1000;
+    });
+    ed.setObjectPose(picked, out, key);
+  };
+
+  /* pop out / merge back: one undo step each; the new node is picked so the handles move just that part */
+  const popOut = (edgeId: string, part: number) => {
+    let made = '';
+    ed.editLevel((g) => {
+      const r = popOutPart(g, io.registry, edgeId, part);
+      made = r.nodeId;
+      return r.graph;
+    });
+    if (made) ed.select([made]);
+  };
+  const mergeIn = (id: string) => {
+    let back = '';
+    ed.editLevel((g) => {
+      const r = mergeBack(g, io.registry, id);
+      back = r.sourceId;
+      return r.graph;
+    });
+    if (back) ed.select([back]);
   };
   const startMove = (e: React.PointerEvent) => {
     if (!lens || !pickedDef || off.move) return;
@@ -320,11 +401,45 @@ function Workspace3D({ rootId }: { rootId: string }) {
               <span>Scene settings</span>
             </button>
           )}
-          {members.map((m) => (
-            <button key={m.id} className="rs-ws3__item" aria-pressed={picked === m.id} onClick={() => ed.select([m.id])}>
-              <span>{m.name}</span>
-            </button>
-          ))}
+          {members.map((m) => {
+            const node = level.nodes.find((n) => n.id === m.id);
+            const popped = node?.type === MODEL_PART_TYPE;
+            const partNum = Math.max(1, Math.round(Number(node?.params.part) || 1));
+            const label = popped ? `Part ${partNum} (popped)` : m.name;
+            return (
+              <div key={m.id} className="rs-ws3__group">
+                <div className="rs-ws3__row">
+                  <button className="rs-ws3__item" aria-pressed={picked === m.id} onClick={() => ed.select([m.id])}>
+                    <span>{label}</span>
+                  </button>
+                  {popped && canMergeBack(level, node) && (
+                    <button className="rs-btn rs-ws3__mini" onClick={() => mergeIn(m.id)} title="Put this part back into the model: the original wire comes back">
+                      Merge back
+                    </button>
+                  )}
+                </div>
+                {isScene &&
+                  m.wires.map((w) => {
+                    const info = infos[`${m.id}:${w.port}`];
+                    // a popped part's own piece is the row above; only parts you can still pop out are listed
+                    if (!info || (w.port === 'part' && popped) || info.count < 2 && !(w.port === 'rest' && info.count > 0)) return null;
+                    return (
+                      <div key={w.edgeId} className="rs-ws3__parts" role="group" aria-label={w.port === 'rest' ? `The rest of ${m.name}` : `Parts of ${m.name}`}>
+                        {w.port === 'rest' && <div className="rs-ws3__cap">The rest</div>}
+                        {info.names.map((nm, i) => (
+                          <div key={i} className="rs-ws3__part">
+                            <span className="rs-ws3__partname">{nm}</span>
+                            <button className="rs-btn rs-ws3__mini" onClick={() => popOut(w.edgeId, i + 1)} title="Pull this part out so you can move, turn or resize only it">
+                              Pop out
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })}
+              </div>
+            );
+          })}
           {isScene && !members.length && <div className="rs-ws3__empty">Nothing is wired into this scene yet. On a 3D Object, use Set up in one step, then Put in a 3D Scene.</div>}
         </aside>
         <div className="rs-ws3__mid">

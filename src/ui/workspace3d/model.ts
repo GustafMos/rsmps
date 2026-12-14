@@ -24,6 +24,8 @@ export interface Member {
   type: string;
   /** Has Position / Rotation / Size, so the handles can move it. */
   placeable: boolean;
+  /** Every wire of this node into the scene: which output it is and the wire's id (for "Pop out"). A single object has none. */
+  wires: { port: string; edgeId: string }[];
 }
 
 /**
@@ -33,13 +35,16 @@ export interface Member {
 export function workspaceMembers(level: GraphDoc, rootId: string, registry: Reg): Member[] {
   const root = level.nodes.find((n) => n.id === rootId);
   if (!root) return [];
-  const make = (n: NodeInstance): Member => ({ id: n.id, name: nodeDisplayName(n, defOf(registry, n)), type: n.type, placeable: transformOf(defOf(registry, n))?.kind === 'object' });
+  const make = (n: NodeInstance): Member => ({ id: n.id, name: nodeDisplayName(n, defOf(registry, n)), type: n.type, placeable: transformOf(defOf(registry, n))?.kind === 'object', wires: [] });
   if (root.type !== 'scene-3d') return [make(root)];
   const out: Member[] = [];
   for (const e of level.edges) {
     if (e.to.node !== rootId || !(e.to.port === 'models' || e.to.port.startsWith('models'))) continue;
     const n = level.nodes.find((x) => x.id === e.from.node);
-    if (n && !out.some((m) => m.id === n.id)) out.push(make(n));
+    if (!n) continue;
+    let m = out.find((x) => x.id === n.id);
+    if (!m) out.push((m = make(n)));
+    m.wires.push({ port: e.from.port, edgeId: e.id });
   }
   return out;
 }

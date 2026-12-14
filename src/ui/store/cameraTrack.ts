@@ -8,7 +8,7 @@ import { resolveNodeParams } from '../../engine/engine';
 import type { NodeInstance } from '../../engine/types';
 import { adjustOf, floorSpotAt, type TrackRecord } from '../../engine/lib/camera-track';
 import { buildGltf, gltfFileName } from '../../engine/lib/camera-track-gltf';
-import { putObjectInShot, shotSetupBlocker } from '../../engine/lib/track-setup';
+import { add3dToShot, putObjectInShot, shotSetupBlocker } from '../../engine/lib/track-setup';
 import { formatBytes } from '../lib/bake';
 import { download } from '../palette/formats';
 import type { AppCtx } from './context';
@@ -101,6 +101,33 @@ export async function putObjectInThisShot(app: Ctx, node: NodeInstance): Promise
     return stackId;
   } catch (err) {
     ed.toast(err instanceof Error ? err.message : 'Could not put an object in the shot.', 'error');
+    return null;
+  }
+}
+
+/** "Add 3D to this shot": a 3D Scene on this camera, a floor that catches light and shadows, and a Light Wrap over the footage: ONE undo step of real wires. Returns the Light Wrap's id (viewed afterwards), or null (a toast says why). */
+export async function add3dToThisShot(app: Ctx, node: NodeInstance): Promise<string | null> {
+  const { ed } = app;
+  try {
+    const blocked = shotBlocker(app, node);
+    if (blocked) throw new Error(blocked);
+    const rec = await loadTrackRecord(app, node);
+    const spot = floorSpotAt(rec, adjustFor(app, node), rec.path.keys[0].seconds);
+    if (!spot) throw new Error('The tracked camera has no frames.');
+    let wrapId: string | null = null;
+    ed.editLevel((g) => {
+      const r = add3dToShot(g, ed.registry, node.id, { x: spot[0], z: spot[2] });
+      wrapId = r.wrapId;
+      return r.graph;
+    });
+    if (wrapId) {
+      ed.select([wrapId]);
+      ed.setViewed(ed.fullId(wrapId));
+      ed.toast('Added a 3D Scene on this camera, a floor that catches light and shadows, and a Light Wrap over your footage. Now add an Explosion 3D or a 3D Object and wire its 3D Model into the 3D Scene.', 'ok');
+    }
+    return wrapId;
+  } catch (err) {
+    ed.toast(err instanceof Error ? err.message : 'Could not add 3D to the shot.', 'error');
     return null;
   }
 }

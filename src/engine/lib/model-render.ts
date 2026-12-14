@@ -144,7 +144,7 @@ struct Frame {
   objc: vec4f,      // object centre in the world (xyz) and object scale (w): the object-space frame of materials
 };
 // One entry per drawn copy of a mesh (GPU instancing): the part's own matrices, tint and shading. A single model is a list of one.
-// info: colour mode (0 model, 1 tint, 2 override), shading (0 smooth, 1 flat, 2 unlit), 0, 0
+// info: colour mode (0 model, 1 tint, 2 override), shading (0 smooth, 1 flat, 2 unlit), catcher (1 = draws only shadow and fire light), 0
 struct Inst { model: mat4x4f, rot: mat4x4f, tint: vec4f, info: vec4f };
 @group(0) @binding(9) var<storage, read> insts: array<Inst>;
 struct Mat { color: vec4f, info: vec4f };  // info: alphaMode (0 opaque, 1 cutout), cutoff, hasTexture, has UV coordinates
@@ -165,6 +165,12 @@ struct ShadowU { pos: vec4f, right: vec4f, up: vec4f, fwd: vec4f, p: vec4f };
 @group(0) @binding(8) var smpCmp: sampler_comparison;
 // 1 = in the light, 0 = in shadow: a soft (PCF) lookup with a bias that grows with the slope and the blur, so no acne and little peter-panning.
 fn shadowVis(wp: vec3f, n: vec3f, L: vec3f, frag: vec2f) -> f32 {
+  // shd.p.z = the scene's Shadows switch: with it off only a catcher (3D Object "Catch light and shadows") sees the shadows
+  if (shd.p.z < 0.5) { return 1.0; }
+  return shadowRaw(wp, n, L, frag, 0.0);
+}
+// extra = more depth bias in shadow-map texels: a catcher receives shadows on a flat sheet that is also in the map, so it needs more.
+fn shadowRaw(wp: vec3f, n: vec3f, L: vec3f, frag: vec2f, extra: f32) -> f32 {
   if (shd.pos.w < 0.5) { return 1.0; }
   let half = shd.right.w; let near = shd.up.w; let far = shd.fwd.w;
   let size = shd.p.y;
@@ -176,7 +182,7 @@ fn shadowVis(wp: vec3f, n: vec3f, L: vec3f, frag: vec2f) -> f32 {
   let uv = vec2f(dot(d, shd.right.xyz) / half * 0.5 + 0.5, 0.5 - dot(d, shd.up.xyz) / half * 0.5);
   let range = max(far - near, 1e-5);
   let tanT = min(sqrt(max(1.0 - ndl * ndl, 0.0)) / max(ndl, 0.15), 3.0);
-  let z = (dot(d, shd.fwd.xyz) - near) / range - texel * (1.0 + rt * tanT) / range;
+  let z = (dot(d, shd.fwd.xyz) - near) / range - texel * (1.0 + rt * tanT + extra) / range;
   if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0 || z > 1.0) { return 1.0; }
   let ign = fract(52.9829189 * fract(dot(frag, vec2f(0.06711056, 0.00583715))));
   var sum = 0.0;
@@ -386,6 +392,19 @@ fn toonLit(diff: f32) -> f32 {
   base.a = select(1.0, ins.tint.a, mode != 0);
   var col = base.rgb;
   let shading = i32(ins.info.y);
+  if (ins.info.z > 0.5) {
+    // a catcher: not drawn itself; it only darkens (the sun's shadow, as much as the sun lights things) and brightens (fire light)
+    var Vc = normalize(fr.camPos.xyz - i.wpos);
+    if (i32(fr.camPos.w) == 0) { Vc = -fr.camFwd.xyz; }
+    var nc = normalize(i.wnrm);
+    if (dot(nc, Vc) < 0.0) { nc = -nc; }
+    let Lc = normalize(fr.light.xyz);
+    let dark = (1.0 - shadowRaw(i.wpos, nc, Lc, i.clip.xy, 6.0)) * (1.0 - fr.light.w) * select(0.0, 1.0, shd.pos.w > 0.5);
+    let flc = fireLight(i.wpos, nc, Vc);
+    let add = vec3f(1.0) - exp(-flc.d);
+    if (dark < 0.003 && max(add.r, max(add.g, add.b)) < 0.003) { discard; }
+    return vec4f(add, dark);
+  }
   if (shading != 2) {
     var V = normalize(fr.camPos.xyz - i.wpos);
     if (i32(fr.camPos.w) == 0) { V = -fr.camFwd.xyz; }
@@ -981,12 +1000,13 @@ const IDENTITY16 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 /** One `Inst` of the shader: model matrix, rotation matrix, tint, then (colour mode, shading, 0, 0). */
 const INST_FLOATS = 40;
 const INST_BYTES = INST_FLOATS * 4;
-function writeInstance(dst: Float32Array, at: number, modelM: number[], rotM: number[], tint: number[], mode: number, shading: number): void {
+function writeInstance(dst: Float32Array, at: number, modelM: number[], rotM: number[], tint: number[], mode: number, shading: number, catcher = 0): void {
   dst.set(modelM, at);
   dst.set(rotM, at + 16);
   dst.set(tint, at + 32);
   dst[at + 36] = mode;
   dst[at + 37] = shading;
+  dst[at + 38] = catcher;
 }
 /** Parts of one mesh, Material and shading that are drawn together with one instanced draw per triangle group. */
 interface SceneGroup {
@@ -1503,8 +1523,9 @@ export async function renderModelPartsFull(
         const mk = q.material ?? null;
         let byShade = byMat.get(mk);
         if (!byShade) byMat.set(mk, (byShade = new Map()));
-        grp = byShade.get(shading);
-        if (!grp) byShade.set(shading, (grp = { q, shading, members: [] }));
+        const gk = q.catcher ? `${shading}#catch` : shading;
+        grp = byShade.get(gk);
+        if (!grp) byShade.set(gk, (grp = { q, shading, members: [] }));
       } else {
         grp = { q, shading, members: [] };
       }
@@ -1515,7 +1536,7 @@ export async function renderModelPartsFull(
   const pl = await getPipelines(device, gpu);
   const dp = wantDepth || liquids.length || gases.length || fogs.length ? await getDepthPipelines(device, pl) : null;
   // pipelines of every group's Material (one per material structure)
-  const matPipes = await Promise.all(sceneGroups.map((g) => (g.q.material && !g.q.material.pictureOnly ? getMaterialPipelines(device, g.q.material, pl, !!sky) : null)));
+  const matPipes = await Promise.all(sceneGroups.map((g) => (g.q.material && !g.q.material.pictureOnly && !g.q.catcher ? getMaterialPipelines(device, g.q.material, pl, !!sky) : null)));
   // textures of every material of every group's mesh (decoded once per file by the host)
   const textures: (GPUTexture | null)[][] = [];
   for (const { q } of sceneGroups) {
@@ -1563,7 +1584,7 @@ export async function renderModelPartsFull(
     skyAmbient = Math.min(0.75, Math.max(0.3, skyToDisplay(avg) * 0.9));
   }
   // the sun's shadow map: an orthographic camera looking along the light, fitted to the box of all parts
-  const shadowsOn = opts.shadows === true && !lightView && light[1] > -0.999;
+  const shadowsOn = (opts.shadows === true || parts.some((q) => q.catcher)) && !lightView && light[1] > -0.999;
   let shadowCam: CameraValue | null = null;
   let shadowTex: GPUTexture | null = null;
   let shadowU: GPUBuffer = pl.noShadow;
@@ -1594,7 +1615,7 @@ export async function renderModelPartsFull(
       ...sb.right, half,
       ...sb.up, shadowRange.near,
       ...sb.forward, shadowRange.far,
-      Math.min(1, Math.max(0, opts.shadowSoftness ?? 0.5)), SHADOW_MAP, 0, 0,
+      Math.min(1, Math.max(0, opts.shadowSoftness ?? 0.5)), SHADOW_MAP, opts.shadows === true ? 1 : 0, 0,
     ]));
     temp.push(shadowU);
   }
@@ -1707,7 +1728,7 @@ export async function renderModelPartsFull(
       const data = new Float32Array(c.list.length * INST_FLOATS);
       c.list.forEach((q, k) => {
         const tint = q.tint ?? { mode: 'model' as const, color: [1, 1, 1, 1] as [number, number, number, number] };
-        writeInstance(data, k * INST_FLOATS, q.matrix, rotationOf(q.matrix), rgba(tint.color), { model: 0, tint: 1, override: 2 }[tint.mode], { smooth: 0, flat: 1, unlit: 2 }[q.shading ?? 'smooth']);
+        writeInstance(data, k * INST_FLOATS, q.matrix, rotationOf(q.matrix), rgba(tint.color), { model: 0, tint: 1, override: 2 }[tint.mode], { smooth: 0, flat: 1, unlit: 2 }[q.shading ?? 'smooth'], q.catcher ? 1 : 0);
       });
       const ibuf = gpu.scratch(bytes, GPUBufferUsage.STORAGE, 'model-3d instances');
       device.queue.writeBuffer(ibuf, 0, data);
@@ -1748,7 +1769,7 @@ export async function renderModelPartsFull(
       rp.setVertexBuffer(0, r.g.vertex);
       rp.setIndexBuffer(r.g.index, 'uint32');
       for (const grp of r.q.mesh.groups) {
-        const dbl = r.q.mesh.materials[grp.material].doubleSided;
+        const dbl = r.q.mesh.materials[grp.material].doubleSided || r.q.catcher === true;
         rp.setPipeline(r.mp ? (dbl ? r.mp.both : r.mp.cull) : dbl ? pl.both : pl.cull);
         rp.setBindGroup(1, r.matBinds[grp.material]);
         if (r.materialBind) rp.setBindGroup(2, r.materialBind);

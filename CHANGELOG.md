@@ -2,6 +2,18 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.90.0-beta.17] - 2026-12-14
+
+3D in your own footage, and parts of a 3D model you can pull out.
+
+### Added
+- Catch shadows on 3D Object: the object becomes invisible but catches shadows and fire light from the scene, so a ground plane lays real-looking shadows onto your footage.
+- Light Wrap (Composite): lets the footage's light bleed around the edges of what you put over it. Width and Strength.
+- Match Grain (Stylize): gives your 3D the same grain as your footage. Wire the 3D into Picture and the clip into Footage to match; Amount 1 matches it. No footage: plain film grain.
+- Lens Distortion takes a Camera: it gives your 3D the same lens bend Track Camera found in the footage, or straightens the footage ("Camera mode").
+- Template "Explosion in your footage", and on Track Camera "Add 3D to this shot": a 3D Scene on the tracked camera, a shadow-catching floor and Light Wrap, wired in one step.
+- Model Part (3D): pulls one part out of a 3D model (Part and Rest outputs) to move, turn or size it on its own. In the 3D workspace, a model's parts are listed: Pop out pulls one out, Merge back puts it back. One undo step each.
+
 ## [0.90.0-beta.16] - 2026-12-14
 
 A full-size 3D workspace, and lighter glow and smoke.

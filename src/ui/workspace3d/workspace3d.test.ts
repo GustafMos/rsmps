@@ -9,6 +9,7 @@ const { registerBuiltins } = await import('../../engine/nodes');
 const { createGraph } = await import('../../engine/graph');
 const { lensOf } = await import('../viewer/gizmoMath');
 const { frameCamera, pickObject, targetOf, workspaceGraph, workspaceMembers, opensWorkspace } = await import('./model');
+const { popOutPart, mergeBack, canMergeBack } = await import('./pop');
 const { moveDrag, turnDrag, sizePatch, depthDrag } = await import('./gizmo');
 import type { Io } from '../../io/api';
 import type { GraphDoc } from '../../engine/types';
@@ -114,6 +115,73 @@ describe('3D workspace', () => {
   it('size stays inside the limits of the setting', () => {
     const p = sizePatch(def, 1, 10, 100000);
     expect(p.objectScale).toBeLessThanOrEqual((def.params.objectScale as { max: number }).max);
+  });
+});
+
+describe('pop out a part, merge it back', () => {
+  const edgeOf = (ed: InstanceType<typeof Editor>) => ed.level.edges.find((e) => e.to.node === 'sc' && e.from.node === 'a')!;
+
+  it('puts a Model Part between the model and the scene, with Part and Rest both wired into it', () => {
+    const ed = setup();
+    let id = '';
+    ed.editLevel((g) => {
+      const r = popOutPart(g, registry, edgeOf(ed).id, 2);
+      id = r.nodeId;
+      return r.graph;
+    });
+    const l = ed.level;
+    const wires = l.edges.map((e) => `${e.from.node}.${e.from.port}>${e.to.node}.${e.to.port}`);
+    expect(wires).toContain(`a.model>${id}.model`);
+    expect(wires).toContain(`${id}.part>sc.models`);
+    expect(wires).toContain(`${id}.rest>sc.models`);
+    expect(wires).not.toContain('a.model>sc.models');
+    expect(l.nodes.find((n) => n.id === id)!.params.part).toBe(2);
+    expect(workspaceMembers(l, 'sc', registry).map((m) => m.id)).toEqual([id, 'b']);
+    expect(workspaceMembers(l, 'sc', registry)[0].wires.map((w) => w.port)).toEqual(['part', 'rest']);
+  });
+
+  it('pop out is one undo step, merge back is one undo step, and merge back restores the original wire', () => {
+    const ed = setup();
+    const before = ed.state.graph;
+    let id = '';
+    ed.editLevel((g) => {
+      const r = popOutPart(g, registry, edgeOf(ed).id, 1);
+      id = r.nodeId;
+      return r.graph;
+    });
+    const popped = ed.state.graph;
+    expect(canMergeBack(ed.level, ed.level.nodes.find((n) => n.id === id))).toBe(true);
+    ed.editLevel((g) => mergeBack(g, registry, id).graph);
+    const l = ed.level;
+    expect(l.nodes.some((n) => n.id === id)).toBe(false);
+    expect(l.edges.filter((e) => e.to.node === 'sc').map((e) => `${e.from.node}.${e.from.port}`).sort()).toEqual(['a.model', 'b.model']);
+    expect(l.edges.length).toBe(before.edges.length);
+    ed.undo();
+    expect(ed.state.graph).toBe(popped);
+    ed.undo();
+    expect(ed.state.graph).toBe(before);
+  });
+
+  it('a second pop out from the Rest wire chains, and merging it back leaves the first alone', () => {
+    const ed = setup();
+    let first = '';
+    ed.editLevel((g) => {
+      const r = popOutPart(g, registry, edgeOf(ed).id, 1);
+      first = r.nodeId;
+      return r.graph;
+    });
+    const rest = ed.level.edges.find((e) => e.from.node === first && e.from.port === 'rest')!;
+    let second = '';
+    ed.editLevel((g) => {
+      const r = popOutPart(g, registry, rest.id, 1);
+      second = r.nodeId;
+      return r.graph;
+    });
+    ed.editLevel((g) => mergeBack(g, registry, second).graph);
+    const wires = ed.level.edges.map((e) => `${e.from.node}.${e.from.port}>${e.to.node}.${e.to.port}`);
+    expect(wires).toContain(`${first}.rest>sc.models`);
+    expect(wires).toContain(`${first}.part>sc.models`);
+    expect(ed.level.nodes.some((n) => n.id === second)).toBe(false);
   });
 });
 
