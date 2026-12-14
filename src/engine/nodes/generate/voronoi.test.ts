@@ -89,3 +89,18 @@ it('pictures wired into Cell color and Line color paint the cells pixel by pixel
   expect(px.at(8, 32).slice(0, 3)).toEqual([255, 0, 0]);
   expect(px.at(56, 32).slice(0, 3)).toEqual([0, 0, 255]);
 });
+
+it('picture stops: a wired picture shows through the cells; no wire = the old colours', async () => {
+  const t = await H();
+  const red = t.solid(128, 128, [255, 0, 0, 255]);
+  const params = { mode: 'cells', scale: 32, lineWidth: 0, motion: 0, colors: [[0, 0, 0], [0, 0, 0]] };
+  const plain = await t.pixels((await t.run('voronoi', params, {}, { project: proj })).image as never);
+  const pics = await t.pixels((await t.run('voronoi', params, { stop1: red, stop2: red }, { project: proj })).image as never);
+  expect(plain.at(40, 40)[0]).toBeLessThan(5);
+  expect(pics.at(40, 40)[0]).toBeGreaterThan(245);
+  expect(pics.at(100, 20)[0]).toBeGreaterThan(245);
+  // default colours unchanged by the new params
+  const a = await t.pixels((await t.run('voronoi', { mode: 'cells', scale: 32, lineWidth: 0 }, {}, { project: proj })).image as never);
+  const b = await t.pixels((await t.run('voronoi', { mode: 'cells', scale: 32, lineWidth: 0, blend: 'mix', pictureFit: 'stretch' }, {}, { project: proj })).image as never);
+  expect(Array.from(a.at(50, 50))).toEqual(Array.from(b.at(50, 50)));
+});

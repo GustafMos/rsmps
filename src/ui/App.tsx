@@ -26,6 +26,7 @@ import { usePlayKeys } from './playKeys';
 import { useRenderWatchdog } from './watchdog';
 import { SafetyBar } from './components/SafetyBar';
 import { LiveHost } from './live/LiveHost';
+import { Workspace3DHost } from './workspace3d/Workspace3D';
 import { FeatureHost } from './FeatureHost'; // share, queue, templates, stop-motion (see FeatureHost.tsx)
 import './app.css';
 // the responsive layer comes after every component's own css on purpose: its same-specificity rules must win
@@ -178,6 +179,7 @@ export function App() {
       <MenuHost />
       <DialogHost />
       <FeatureHost />
+      <Workspace3DHost />
       <LiveHost />
       <SocketPicker />
       <ExportBar />

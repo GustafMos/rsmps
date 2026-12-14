@@ -730,6 +730,27 @@ export const TEMPLATES: Template[] = [
 
   /* ------------------------------------------ 3D ------------------------------------------ */
   make({
+    id: 'explosion-in-footage',
+    title: 'Explosion in your footage',
+    group: '3D',
+    description: 'Drop in a clip you filmed while moving, press Track on Track Camera, and an explosion goes off on the floor of your shot, lighting it and throwing shadows.',
+    needs: 'clip',
+    graph: build(
+      'Explosion in your footage',
+      [
+        { id: 'src', type: 'media-in', at: [0, 0], label: 'Drop your clip here (the camera must move)' },
+        { id: 'track', type: 'track-camera', at: [290, 0], label: 'Press Track here' },
+        { id: 'boom', type: 'explosion-3d', at: [290, 340], label: 'Explosion', params: { positionX: 0, positionY: 0.4, positionZ: 1.5, size: 0.8, goOffAt: 0.5 } },
+        { id: 'floor', type: 'object-3d', at: [290, 700], label: 'Floor that catches light and shadows', params: { shape: 'plane', objectScale: 6, rotX: 0, rotY: 0, rotZ: 0, posX: 0, posY: 0, posZ: 1.5, catcher: true } },
+        { id: 'scene', type: 'scene-3d', at: [640, 340], label: '3D on the shot', params: { groundShadow: false, lightElevation: 55, ambient: 0.25 } },
+        { id: 'wrap', type: 'light-wrap', at: [940, 340], params: { width: 28, strength: 0.6 } },
+        OUT,
+      ],
+      ['src>track', 'track.camera>scene.camera', 'src>scene.size', 'boom.model>scene.models', 'floor.model>scene.models', 'scene>wrap.foreground', 'src>wrap.background', 'wrap>out'],
+    ),
+  }),
+
+  make({
     id: 'donut-sprinkles',
     title: 'Donut with sprinkles',
     group: '3D',
@@ -813,6 +834,43 @@ export const TEMPLATES: Template[] = [
       ],
       ['ball.model>dots.model', 'dots.points>join.points', 'join>glow', 'sky>over.background', 'glow>over.foreground', 'over>out'],
       { width: 1280, height: 720, duration: 4, loop: true },
+    ),
+  }),
+
+  make({
+    id: 'tear-a-picture',
+    title: 'Tear a picture',
+    group: '3D',
+    description: 'A picture is ripped from the top like a page, with a ragged, light paper edge. Swap the pattern for your own picture, or change How it tears and Toughness on Tear Apart.',
+    graph: build(
+      'Tear a picture',
+      [
+        { id: 'pic', type: 'pattern', at: [0, 0], label: 'Picture to tear (swap for yours)', params: { kind: 'dots', colorA: [0.98, 0.78, 0.25, 1], colorB: [0.9, 0.3, 0.35, 1] } },
+        { id: 'tear', type: 'tear-apart', at: [320, 0], label: 'Tear it', params: { material: 'paper', how: 'rip', raggedness: 0.6 } },
+        { id: 'sky', type: 'gradient', at: [320, 440], label: 'Backdrop', params: { angle: 90, colors: [[0.16, 0.18, 0.28], [0.42, 0.5, 0.66]] } },
+        { id: 'over', type: 'merge', at: [640, 0], label: 'On the backdrop', params: { mode: 'normal' } },
+        { ...OUT, at: [960, 0] },
+      ],
+      ['pic>tear.what', 'sky>over.background', 'tear>over.foreground', 'over>out'],
+      { width: 1280, height: 720, duration: 4, loop: false },
+    ),
+  }),
+
+  make({
+    id: 'pull-slime-apart',
+    title: 'Pull slime apart',
+    group: '3D',
+    description: 'A glossy lump of slime is pulled apart: it stretches into sticky strands that thin, sag and snap. Change Stretchiness and the color on Tear Apart.',
+    graph: build(
+      'Pull slime apart',
+      [
+        { id: 'tear', type: 'tear-apart', at: [0, 0], label: 'Pull the slime', params: { material: 'goo', how: 'pulled' } },
+        { id: 'sky', type: 'gradient', at: [0, 440], label: 'Backdrop', params: { angle: 90, colors: [[0.12, 0.1, 0.22], [0.4, 0.3, 0.55]] } },
+        { id: 'over', type: 'merge', at: [320, 0], label: 'On the backdrop', params: { mode: 'normal' } },
+        { ...OUT, at: [640, 0] },
+      ],
+      ['sky>over.background', 'tear>over.foreground', 'over>out'],
+      { width: 1280, height: 720, duration: 4, loop: false },
     ),
   }),
 
@@ -1223,6 +1281,25 @@ export const TEMPLATES: Template[] = [
         OUT,
       ],
       ['mtn.terrain>land.terrain', 'lake.water>land.water', 'land>out'],
+    ),
+  }),
+
+  make({
+    id: 'mountain-from-model',
+    title: 'Mountain from a model',
+    group: '3D',
+    description: 'A rock is pressed into rolling hills like a stamp, then rain weathers it into a mountain. Swap the Rock for any 3D shape, or move and size it on Stamp into Terrain.',
+    graph: build(
+      'Mountain from a model',
+      [
+        { id: 'rock', type: 'rock', params: { seed: 5 } },
+        { id: 'hills', type: 'terrain-hills', params: { seed: 4 }, at: [0, 420] },
+        { id: 'stamp', type: 'terrain-stamp', params: { size: 0.55, blend: 0.5 } },
+        { id: 'rain', type: 'terrain-erosion' },
+        { id: 'land', type: 'terrain-3d', params: { spin: 1 } },
+        OUT,
+      ],
+      ['hills.terrain>stamp.terrain', 'rock.model>stamp.model', 'stamp.terrain>rain.terrain', 'rain.terrain>land.terrain', 'land>out'],
     ),
   }),
 

@@ -57,6 +57,7 @@ describe('which nodes place something in 3D', () => {
       'sdf-shape': 'object',
       'sdf-transform': 'object',
       'boolean-3d': 'object', // 3D Boolean: places its shapes like a 3D Object
+      'model-part': 'object', // Model Part: moves, turns and resizes the part it pulls out
       glass: 'pose',
       hypercube: 'pose',
     });

@@ -3,17 +3,17 @@
 ## Usage budget (owner's standing rule, 2026-11-26)
 
 The owner's usage budget is limited. On 2026-11-26 a session ran five background agents in parallel on the top-tier
-model and used most of the weekly budget in a few hours. The owner's instruction, in their words: "Don't ever do this
-again", "From now on, always code with cheaper agents, and you as Fable only do the planning."
+model and used most of the weekly budget in a few hours. The owner ruled that this must never happen again: from then
+on, coding goes to cheaper agents and the top-tier model only plans.
 
 Rules that follow from it:
 
 - The top-tier session model plans, designs, reviews and talks to the owner. It does not do the bulk coding itself.
 - Coding is delegated to a cheaper model: pass `model: "sonnet"` (or `"haiku"` for trivial work) on every Agent call.
   Never spawn an agent that inherits the top-tier model, and never use `subagent_type: "fork"` for coding.
-- Parallel background agents are allowed again, but ONLY on cheaper models (owner, later on 2026-11-26: "start as many
-  agents as u want as long as fable is doing research and delegation and actual coding etc happens via cheaper models
-  best fit for each task"). Pick the cheapest model that fits each task. Run in parallel only work that is really
+- Parallel background agents are allowed again, but ONLY on cheaper models (owner, later on 2026-11-26: any number of
+  agents is fine as long as the top-tier model only researches and delegates, and the actual coding runs on the cheaper
+  model best suited to each task). Pick the cheapest model that fits each task. Run in parallel only work that is really
   independent (different files), keep the number modest, and never run a parallel agent on the top-tier model. No
   workflows unless the owner asks for them.
 - Before starting anything large (a multi-hour feature, several features at once), say so and give a rough size, then
@@ -24,9 +24,8 @@ Rules that follow from it:
 ## How features must be designed (owner's standing rule, 2026-11-27)
 
 The owner is an artist, not a programmer, and works mostly on a phone. After a Physics node shipped with about twenty
-outputs and no obvious next step, the owner said: "when you do stuff, also think over … not just how it's gonna
-function on a software side, but on how it's gonna be used by me or other users. I have no clue what this node does
-currently, and what properties of it I have to plug into what things."
+outputs and no obvious next step, the owner asked that every feature be thought through not only as software but as
+something they and other users will use: it must be clear what a node does and what to plug into what.
 
 Rules that follow from it (apply them in every brief to a coding agent):
 
@@ -49,8 +48,8 @@ Rules that follow from it (apply them in every brief to a coding agent):
 A node is affected only by what is wired into it, directly or through the nodes upstream of it. This is the contract in
 docs/ENGINE.md ("A node … knows nothing else: not the graph, not other nodes") and the owner relies on it: several
 cameras, each with its own objects, field of view and light, layered freely. When a proposal made the World AR Camera
-apply to every 3D object automatically, the owner rejected it: "use only on all 3d objects somehow wired through this
-camera", "this should be the rule because of the downstream node rules we set up early on."
+apply to every 3D object automatically, the owner rejected it: the camera must affect only the 3D objects wired
+through it, in line with the downstream wiring rule set early in the project.
 
 - Never add implicit or global behaviour (a default camera, a scene-wide light, a node that changes others it is not
   wired to). No hidden connections.

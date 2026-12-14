@@ -1,7 +1,7 @@
 // Graph editor speed (UI side): a 250-node graph in a real Chromium against a running dev server.
 //
 //   npx vite --port 5199        (another terminal)
-//   node scripts/graph-bench.mjs [--url http://localhost:5199] [--nodes 250] [--shot /mnt/project-files/0.9-beta11/graph-250.png]
+//   node scripts/graph-bench.mjs [--url http://localhost:5199] [--nodes 250] [--nocull 1] [--shot /mnt/project-files/0.9-beta11/graph-250.png]
 //
 // Measures, per scenario: React commits and the render time React reports for them, script / layout / style time (Chrome metrics), wall time.
 //   a) dragging one node with the mouse, 60 moves     b) changing one slider (setParam) 60 times     c) adding a wire (connect) x10
@@ -81,6 +81,19 @@ await page.evaluate(() => { window.__rsmps.ed.state && 0; });
 // frame so the whole graph is visible and nodes are clickable
 await page.keyboard.press('Home');
 await page.waitForTimeout(600);
+// big graphs: zoom in on the middle so about 40 nodes are on screen (the rest is what culling skips)
+if (N > 300) {
+  await page.evaluate(() => {
+    const { ed, graphCtl: c } = window.__rsmps;
+    const mid = ed.level.nodes[Math.floor(ed.level.nodes.length / 2)];
+    c.view.zoom = 0.35; c.view.x = c.size.w / 2 - (mid.x + 125) * 0.35; c.view.y = c.size.h / 2 - (mid.y + 90) * 0.35; c.applyView();
+  });
+  await page.waitForTimeout(800);
+}
+if (arg('nocull', '')) await page.evaluate(() => { const c = window.__rsmps.graphCtl; c.size = { w: 1e7, h: 1e7 }; c.applyView(); }); // "before" numbers: a window so big nothing is skipped
+await page.waitForTimeout(800);
+console.log('cull', JSON.stringify(await page.evaluate(() => { const c = window.__rsmps.graphCtl; return { size: c.size, cull: c.getCull(), view: c.view, total: window.__rsmps.ed.level.nodes.length }; })));
+console.log('mounted nodes', await page.evaluate(() => document.querySelectorAll('.rs-node').length), 'wires', await page.evaluate(() => document.querySelectorAll('.rs-wire__hit').length));
 
 const cdp = await page.context().newCDPSession(page);
 await cdp.send('Performance.enable');
@@ -116,6 +129,15 @@ async function measure(name, fn) {
   console.log(name.padEnd(16), JSON.stringify(results[name]));
   if (process.env.WHO) console.log('   who:', JSON.stringify(Object.entries(await page.evaluate(() => window.__who)).sort((a, b) => b[1].ms - a[1].ms).slice(0, 8).map(([k, v]) => `${k} x${v.n} ${v.ms.toFixed(0)}ms`)));
 }
+
+// pan the view 60 frames (a wheel-free drag of the whole graph: the view moves 40 px a frame, diagonal)
+await measure('pan-60', async () => {
+  for (let i = 0; i < 60; i++) {
+    await page.evaluate(() => { const c = window.__rsmps.graphCtl; c.view.x -= 40; c.view.y -= 12; c.applyView(); return new Promise((r) => requestAnimationFrame(r)); });
+  }
+});
+await page.evaluate(() => { const c = window.__rsmps.graphCtl; c.view.x += 2400; c.view.y += 720; c.applyView(); });
+await page.waitForTimeout(500);
 
 // a) drag one node (a middle one) 60 moves
 const box = await page.evaluate(() => {
@@ -170,8 +192,11 @@ const doc = await page.evaluate(() => JSON.stringify(window.__rsmps.ed.level));
 const page2 = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
 await page2.goto(URL_);
 await page2.waitForFunction(() => window.__rsmps && window.__rsmps.ed, null, { timeout: 120000 });
-await page2.evaluate((doc) => { const { ed } = window.__rsmps; ed.loadGraph({ ...ed.level, ...JSON.parse(doc) }); }, doc);
-await page2.waitForTimeout(2000);
+const view = await page.evaluate(() => ({ ...window.__rsmps.graphCtl.view }));
+await page2.evaluate(([doc, view]) => { const { ed, graphCtl: c } = window.__rsmps; ed.loadGraph({ ...ed.level, ...JSON.parse(doc) }); Object.assign(c.view, view); c.needsFit = false; c.applyView(); }, [doc, view]);
+await page2.waitForTimeout(2500);
+await page2.evaluate((view) => { const c = window.__rsmps.graphCtl; Object.assign(c.view, view); c.needsFit = false; c.applyView(); }, view);
+await page2.waitForTimeout(800);
 const fresh = await page2.evaluate(drawn);
 const bad = before.filter((d, i) => d !== fresh[i]).length;
 for (let i = 0; i < before.length; i++) if (before[i] !== fresh[i]) console.log('  differs:', before[i].slice(0, 160), '\n      vs   ', (fresh[i] || '').slice(0, 160));

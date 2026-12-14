@@ -193,3 +193,23 @@ describe('flame colors', () => {
     expect(fireLook({ ...FIRE, flameColor: 'custom', flameInner: [0, 1, 0, 1], flameOuter: [0, 0, 1, 1] }).flame[2]).toEqual([0, 1, 0]);
   });
 });
+
+describe('gas step batching', () => {
+  it('16 steps go to the queue in one submit, and the numbers equal one step at a time', async () => {
+    const gpu = await testGpu();
+    const dev = gpu.device;
+    const spec = fireSmall();
+    const a = new GasSolver(dev, spec);
+    const orig = dev.queue.submit.bind(dev.queue);
+    let submits = 0;
+    dev.queue.submit = (b: Iterable<GPUCommandBuffer>) => { submits++; return orig(b); };
+    a.step(16);
+    dev.queue.submit = orig;
+    expect(submits).toBe(1);
+    const b = new GasSolver(dev, spec);
+    for (let i = 0; i < 16; i++) b.step(1);
+    expect(same(await a.readFields(), await b.readFields())).toBe(true);
+    a.dispose();
+    b.dispose();
+  });
+});

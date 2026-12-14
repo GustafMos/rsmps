@@ -11,8 +11,8 @@
  *   out = scale * Ry(turn) * auto,  then  out.y -= floorHeight       (the real floor ends up at y = 0 in `out`, and the camera's `ground` is 0)
  *
  * LENS. COLMAP's SIMPLE_RADIAL camera: focal f, principal point, one radial term k (x_d = x (1 + k r^2) on the normalised image plane).
- * `CameraValue` has no distortion, so the camera output is the plain pinhole (fov over the shorter side, lens shift); the dots drawn on the
- * footage DO use k, so they sit on the picture. With phone footage k is small.
+ * The camera output is the plain pinhole (fov over the shorter side, lens shift) and carries k as `CameraValue.lensK`, which Lens Distortion
+ * reads from its Camera input; the dots drawn on the footage use k, so they sit on the picture. With phone footage k is small.
  *
  * PICTURE SIZE. Everything is stored in units of the shorter side of the frame, so the same track serves any resolution of the same clip.
  */
@@ -346,7 +346,8 @@ export function trackCameraAt(rec: TrackRecord, a: Adjust, seconds: number): Cam
   const short = Math.min(rec.path.width, rec.path.height);
   const f = short / 2 / Math.tan((rec.path.fov * Math.PI) / 360);
   const cam = { width: rec.path.width, height: rec.path.height, model: 'SIMPLE_PINHOLE', params: [f, rec.path.width / 2 + rec.path.shift[0] * short, rec.path.height / 2 - rec.path.shift[1] * short] };
-  return { ...cameraFromAxes(pose.position, pose.forward, pose.right, cam), ground: 0 };
+  const lensK = Number.isFinite(rec.k) && Math.abs(rec.k) > 1e-6 ? rec.k : undefined;
+  return { ...cameraFromAxes(pose.position, pose.forward, pose.right, cam), ground: 0, ...(lensK !== undefined ? { lensK } : {}) };
 }
 
 /**

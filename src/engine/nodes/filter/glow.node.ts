@@ -1,15 +1,18 @@
 import { defineNode } from '../../define';
 import type { ImageValue, NodeGpu } from '../../types';
 import { colorSources } from '../../lib/color-source';
-import { gaussianBlur } from './blur.node';
+import { gaussianBlurLow as gaussianBlur } from '../../lib/blur-low';
 
-const BLOCK = 16;
+/** Block edge per pass: 32 first (1024 reads a thread), then 64 (a 960 x 540 picture is down to 1 x 1 in two passes, not three). */
+const BLOCK_FIRST = 32;
+const BLOCK_NEXT = 64;
 
 /** Smallest alpha in the whole picture, as a 1x1 image (red channel). Chain of block-minimum passes, no CPU readback. */
 function minAlpha(gpu: NodeGpu, src: ImageValue): ImageValue {
   let cur = src;
   let first = true;
   do {
+    const BLOCK = first ? BLOCK_FIRST : BLOCK_NEXT;
     cur = gpu.pass({
       label: 'glow-min-alpha',
       size: { width: Math.max(1, Math.ceil(cur.width / BLOCK)), height: Math.max(1, Math.ceil(cur.height / BLOCK)), unit: 1 },
@@ -20,8 +23,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let dims = vec2i(textureDimensions(src));
   let o = vec2i(floor(px)) * i32(u.block);
   var m = 1.0;
-  for (var j = 0; j < 16; j++) {
-    for (var i = 0; i < 16; i++) {
+  for (var j = 0; j < i32(u.block); j++) {
+    for (var i = 0; i < i32(u.block); i++) {
       let p = o + vec2i(i, j);
       if (p.x < dims.x && p.y < dims.y) {
         let t = textureLoad(src, p, 0);

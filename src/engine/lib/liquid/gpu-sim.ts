@@ -1131,11 +1131,32 @@ export class LiquidGpuRun implements LiquidRunLike {
   }
 
   /** Frame `frame` (clamped to the run's limit): from memory, or simulated forward, or rebuilt from the nearest earlier checkpoint. */
-  get(frame: number, feed?: ColliderFeed): Promise<Float32Array> {
+  get(frame: number, feed?: ColliderFeed, opts?: { lookahead?: boolean }): Promise<Float32Array> {
     const want = Math.max(0, Math.min(MAX_FRAMES - 1, Math.floor(frame)));
-    const job = this.chain.then(() => this.advance(want, feed));
+    // Preview with no solid things wired (so nothing about the next frames is unknown): simulate a whole batch ahead in the one
+    // readback, and keep the next batch coming in the background, so playing frame by frame never waits for the card.
+    const ahead = !!opts?.lookahead && !feed;
+    const job = this.chain.then(() => this.advance(want, feed, ahead));
     this.chain = job.catch(() => undefined);
+    if (ahead) job.then(() => this.prefetch(want), () => undefined);
     return job;
+  }
+
+  /** How many awaited readbacks `advance` has made (tests: playing should make almost none). */
+  awaitedReads = 0;
+  private disposed = false;
+  private prefetching = false;
+
+  /** Start the next batch in the background when playback is about to run out of simulated frames. Never awaited by a frame. */
+  private prefetch(want: number): void {
+    if (this.disposed || this.prefetching || this.cur - want > 1 || this.cur >= MAX_FRAMES - 1) return;
+    this.prefetching = true;
+    const target = Math.min(MAX_FRAMES - 1, this.cur + this.world.batch);
+    const job = this.chain.then(() => (this.disposed ? undefined : this.advance(target, undefined, false, true)));
+    this.chain = job.then(
+      () => { this.prefetching = false; },
+      () => { this.prefetching = false; },
+    );
   }
 
   async ensure(frame: number): Promise<number> {
@@ -1145,21 +1166,24 @@ export class LiquidGpuRun implements LiquidRunLike {
   }
 
   dispose(): void {
+    this.disposed = true;
     this.world.dispose();
     this.frames.clear();
     this.poses.clear();
     this.checkpoints.clear();
   }
 
-  private async advance(want: number, feed?: ColliderFeed): Promise<Float32Array> {
+  private async advance(want: number, feed?: ColliderFeed, ahead = false, background = false): Promise<Float32Array> {
     const hit = this.frames.get(want);
     if (hit) return hit;
+    // one batch past what was asked for (same frames, same order: only the readback is shared)
+    const stop = ahead ? Math.min(MAX_FRAMES - 1, want + this.world.batch - 1) : want;
     // left the window: restart from the nearest checkpoint at or before it
     if (want < this.cur) this.rewind(want);
     const every = CHECKPOINT_EVERY * this.stride;
     while (this.cur < want) {
       const toCheckpoint = (Math.floor(this.cur / every) + 1) * every - this.cur;
-      const count = Math.min(this.world.batch, want - this.cur, toCheckpoint);
+      const count = Math.min(this.world.batch, stop - this.cur, toCheckpoint);
       const t0 = now();
       // the solid things of the frames about to be stepped (remembered, so a rebuild from a checkpoint uses the same ones)
       for (let f = this.cur; f <= this.cur + count; f++) {
@@ -1167,6 +1191,7 @@ export class LiquidGpuRun implements LiquidRunLike {
         const set = feed?.get(f);
         if (set) this.sets.set(f, set);
       }
+      if (!background) this.awaitedReads++;
       const snaps = await this.world.stepFrames(count, (f) => this.sets.get(f));
       this.stepMs += now() - t0;
       this.stepCount += snaps.length;
@@ -1181,6 +1206,7 @@ export class LiquidGpuRun implements LiquidRunLike {
       }
       const ev = CHECKPOINT_EVERY * this.stride;
       if (this.cur % ev === 0 && !this.checkpoints.has(this.cur)) {
+        if (!background) this.awaitedReads++;
         this.checkpoints.set(this.cur, await this.world.readState());
         this.thin();
       }

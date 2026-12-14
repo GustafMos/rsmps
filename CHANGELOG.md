@@ -6,6 +6,70 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ### Fixed
 - Recorder clips are full quality and steady. Automatic now records the camera itself and adds the effects when you stop, at full size and every frame, on a computer too (before, a computer recorded the preview, which is smaller and skips frames when the project runs slow). Clips get more data, so they look clean instead of noisy, and each camera picture is taken once, so no frame is doubled or skipped. When "As seen" records a preview that is smaller than the clip, the Recorder says so.
+## [0.90.0-beta.17] - 2026-12-14
+
+3D in your own footage, and parts of a 3D model you can pull out.
+
+### Added
+- Catch shadows on 3D Object: the object becomes invisible but catches shadows and fire light from the scene, so a ground plane lays real-looking shadows onto your footage.
+- Light Wrap (Composite): lets the footage's light bleed around the edges of what you put over it. Width and Strength.
+- Match Grain (Stylize): gives your 3D the same grain as your footage. Wire the 3D into Picture and the clip into Footage to match; Amount 1 matches it. No footage: plain film grain.
+- Lens Distortion takes a Camera: it gives your 3D the same lens bend Track Camera found in the footage, or straightens the footage ("Camera mode").
+- Template "Explosion in your footage", and on Track Camera "Add 3D to this shot": a 3D Scene on the tracked camera, a shadow-catching floor and Light Wrap, wired in one step.
+- Model Part (3D): pulls one part out of a 3D model (Part and Rest outputs) to move, turn or size it on its own. In the 3D workspace, a model's parts are listed: Pop out pulls one out, Merge back puts it back. One undo step each.
+
+## [0.90.0-beta.16] - 2026-12-14
+
+A full-size 3D workspace, and lighter glow and smoke.
+
+### Added
+- 3D workspace: double-click a 3D Scene, 3D Object, 3D Model or 3D Modeler (phone: the 3D workspace button, or long-press > Open 3D workspace) to work on it full size. The view renders at the workspace's own size, drag to look around, Shift-drag to slide, wheel or pinch to zoom. The left list shows what's in the scene; tap an object in the list or in the picture to pick it, then Move, Turn or Size it with handles. The usual settings sit on the right (phone: Settings). Every drag is one undo step and changes the object's own settings, so wires stay the only connections. Esc or Close goes back.
+
+### Changed
+- Bloom and Glow draw with fewer passes for the same picture.
+- Smoke & Fire 3D and Explosion 3D send up to 16 simulation steps to the graphics card at once.
+
+## [0.90.0-beta.15] - 2026-12-14
+
+Press a 3D model into a landscape, and big node graphs that stay smooth.
+
+### Added
+- Stamp into Terrain (Terrain group): presses a 3D model into a landscape. Land and 3D Model are optional (no model: a boulder; no land: flat land). Use Raise up or Press down, Join Raise / Carve / Replace, Position, Turn, Size, Height offset, Edge blend. Erosion and Terrain 3D take its output.
+- 3D Object and Rock: "Stamp into a landscape" sets it up in one step.
+- New template: "Mountain from a model".
+
+### Changed
+- Big node graphs stay smooth: the graph only draws the nodes and wires on screen (panning a 600-node graph went from about 44 s to 1.6 s of work over 60 frames).
+- Stabilize works out the shake in the background, so the app keeps responding while it analyses a clip.
+
+## [0.90.0-beta.14] - 2026-12-12
+
+Pictures as colour stops in more effects, points that turn into solids, smoke and tails, and exports that no longer freeze the app.
+
+### Added
+- Picture stops in Gradient Map: a picture wired to a colour's row shows in that brightness range.
+- Picture stops in Voronoi (Colored cells): a cell can be a picture.
+- Picture stops in Chroma Smear: a Band colors stop can be a picture (needs Palette mix above 0).
+- Blobs from Points: melts points into one soft, blobby solid shape you can see at once, light, and combine with other shapes (up to 20,000 points; more are thinned out evenly). Size and Smoothness settings.
+- Fog from Points: turns points into a cloud of smoke for a 3D Scene, coloured by the points' colours. Can be put in a scene with the usual "put in scene" button.
+- To Points can now make points from a solid shape (SDF Shape, SDF Combine): on its skin or filling its inside.
+- Wires: a solid shape wired into a Points socket becomes dots on its skin; points wired into a shape socket become blobs.
+- Point Trails: every moving point gets a tail of where it was over the last frames (Length in frames, up to 120). Shows as lines straight away (thin and dark toward the end of the tail, colored like the points), comes out as a 3D Model for a scene, and as a string of points (each knows how far back it is, its speed and its point number). Follows each point by its id, so it works after Simulate Points and Noise Move, and it loops with the project.
+- Stick to Surface: points land on a 3D model. Closest spot, Straight down onto it, or Along its facing. Amount blends from where they were, Lift off keeps them above the surface, they turn to face away from it, and can take the model's colors. Only selected works.
+- Surface from Points: a skin over a cloud of points, as a 3D Model. Flat sheet joins neighbouring points into triangles (the points of a picture become a sheet; it picks the flattest side by itself), Wrap around shrink wraps the whole cloud. Keeps the points' colors and directions. Its Points output carries the faces, so a Points wire into a 3D Model socket gives the surface.
+- New Tear Apart node (Points): tears things apart with points held together by links that break. Paper rips along one ragged line with a thin white fibre edge; Goo stretches into a neck, sags and snaps, and drips when Hanging. Add it alone and a printed card rips at once.
+- How it tears: Pulled apart, Ripped from the top or Hanging. Wire your own picture (or points, or a 3D model) into "What to tear", and a mask with a white line into "Tear here" to steer the rip.
+- The Points output carries the torn pieces on to From Points and 3D Scene.
+- New templates: "Tear a picture" and "Pull slime apart".
+- Rearrange Pixels: Speed curve is now in the main settings, with "Draw my own" to shape the move with a curve.
+- Rearrange Pixels: With video (Advanced). A video or camera is laid out once, from the frame you pick in Match at frame, and then plays through that layout live, so it is fast and the pixels flow smoothly.
+
+### Changed
+- GIF, APNG and PNG exports are encoded in the background, so the app keeps responding while they save.
+- Liquid 3D plays without waiting for the graphics card every frame: it works a few frames ahead in one go (preview only; exports are unchanged).
+- Motion Blur on Automatic no longer pauses playback to re-check the motion.
+- Wires: points that carry faces (from Surface from Points) now turn into one surface when wired into a 3D Model socket, instead of a small shape per point.
+- Rearrange Pixels: pixels glide into place instead of swinging past their spot and back. The swing is still there as Bounce (Advanced): 1 gives the earlier look.
 
 ## [0.90.0-beta.13] - 2026-12-12
 

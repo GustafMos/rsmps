@@ -179,6 +179,8 @@ export interface FaceValue {
  * Values are immutable once output: a node that changes vertices (a posed character) outputs a NEW `mesh` object.
  */
 export interface ModelPart {
+  /** Optional name the source gave this part (a mesh or object name in a file), shown in lists; absent = "Part N". */
+  name?: string;
   /** Triangles, normals, uvs, colours, materials (and textures) in the model's own space. Never mutate it. */
   mesh: ParsedModel;
   /** Model -> scene transform, column-major 4x4 (16 numbers), in the scene units the 3D nodes share. */
@@ -194,6 +196,11 @@ export interface ModelPart {
    * part's own `matrix`, for the pose of this frame; set only when the 3D Character's 3D Model output is wanted.
    */
   body?: ModelBody;
+  /**
+   * A catcher (3D Object "Catch light and shadows"): the part is not drawn itself; the 3D Scene draws only the sun's shadow and fire light
+   * falling on it, as a darkening / brightening layer over what is behind the picture. Other nodes treat it as a normal part.
+   */
+  catcher?: boolean;
   /**
    * Optional variant number. A model that carries several versions of one thing (a Tree with Variants: 5 holds five trees grown from
    * different seeds) numbers its parts: parts with the same number form one whole object. A node that places copies (Scatter on
@@ -400,6 +407,12 @@ export interface CameraValue {
    * on, lift and height included). 3D nodes with Ground shadow put their floor here instead of at the object's lowest point.
    */
   ground?: number;
+  /**
+   * The lens bend of the real camera, when it is known (Track Camera): the SIMPLE_RADIAL term k, with a point at radius r (in units of the
+   * focal length, measured from the principal point = the picture centre plus `shift`) landing at r (1 + k r^2) in the footage. Negative =
+   * barrel. 3D Scene and the model renderers ignore it (they draw straight); Lens Distortion reads it from its Camera input.
+   */
+  lensK?: number;
   /**
    * The light of the room, when the camera knows it (World AR Camera with light estimation). Angles are those of the 3D nodes'
    * Light azimuth / Light height; `ambient` 0..1 is the share of the light that comes from everywhere; `strength` is the brightness of
@@ -876,6 +889,8 @@ export interface NumberParam extends ParamBase {
   unit?: ParamUnit;
   /** Round to an integer. */
   integer?: boolean;
+  /** 0 means Auto and values from 1 up to `autoUnder - 1` mean nothing: they snap to the nearer of 0 and `autoUnder` (so the field only shows 0 or `autoUnder` and up). */
+  autoUnder?: number;
   /**
    * Largest value that is safe and sensible in normal use (sliders stop here). Typing a larger value is allowed
    * up to `max`, but the UI first asks "did you mean that?" because it may be very slow or exhaust memory.

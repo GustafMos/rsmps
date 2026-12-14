@@ -1,5 +1,5 @@
 import { defineNode } from '../../define';
-import { gaussianBlur } from './blur.node';
+import { gaussianBlurLow as gaussianBlur } from '../../lib/blur-low';
 import { colorSources } from '../../lib/color-source';
 
 export default defineNode({

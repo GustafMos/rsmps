@@ -4,6 +4,7 @@ import { useApp, useEd } from '../store/context';
 import { createGestures, frameGraph } from './gestures';
 import { PinchTracker, pinchView } from './touchGestures';
 import { NodeView } from './NodeView';
+import { visibleNodes } from './cull';
 import { Wires } from './Wires';
 import { Frames } from './Frames';
 import { SelectionToolbar } from './SelectionToolbar';
@@ -36,8 +37,9 @@ export function GraphView() {
     ctl.hint = hint.current;
     ctl.box = box.current;
     ctl.cut = cut.current;
-    ctl.applyView();
     const el = root.current!;
+    ctl.size = { w: el.clientWidth || 1280, h: el.clientHeight || 800 };
+    ctl.applyView();
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
       const k = Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015));
@@ -50,6 +52,7 @@ export function GraphView() {
       ctl.fitView = { ...ctl.view };
     };
     const ro = new ResizeObserver(() => {
+      ctl.size = { w: el.clientWidth || ctl.size.w, h: el.clientHeight || ctl.size.h };
       const ok = el.clientWidth > 50 && el.clientHeight > 50;
       const v = ctl.view;
       const f = ctl.fitView;
@@ -222,10 +225,15 @@ export function GraphView() {
 
 /** The node elements on their own, so an edit re-renders only the nodes whose object changed (NodeView is memoised per node), not the toolbar and panels around them. */
 const NodeList = memo(function NodeList() {
+  const { graphCtl } = useApp();
   const nodes = useEd((s) => s.level.nodes);
+  const selection = useEd((s) => s.selection);
+  const win = useSyncExternalStore(graphCtl.subscribeCull, graphCtl.getCull);
+  // nodes far outside the screen are not mounted at all; they stay in the store, so frame-all, jump-to-node and export see them
+  const shown = useMemo(() => visibleNodes(nodes, win, (id) => graphCtl.rects.get(id), new Set(selection)), [nodes, win, selection, graphCtl]);
   return (
     <>
-      {nodes.map((n) => (
+      {shown.map((n) => (
         <NodeView key={n.id} node={n} />
       ))}
     </>

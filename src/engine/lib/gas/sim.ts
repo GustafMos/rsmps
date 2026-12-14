@@ -376,6 +376,9 @@ type Kernel = 'react' | 'curl' | 'confine' | 'diverge' | 'jacobi' | 'project' | 
 const CODE: Record<Kernel, string> = { react: K_REACT, curl: K_CURL, confine: K_CONFINE, diverge: K_DIVERGE, jacobi: K_JACOBI, project: K_PROJECT, advV: K_ADVV, advS1: K_ADVS1, advS2: K_ADVS2, pack: K_PACK };
 
 const UNIFORM_FLOATS = 40;
+/** Steps recorded into one submit: each gets its own 256-byte slot of the uniform buffer (the offset binding alignment). */
+const STEP_SLOTS = 16;
+const SLOT_FLOATS = 64;
 const pipelines = new WeakMap<GPUDevice, Map<Kernel, GPUComputePipeline>>();
 
 function pipelineFor(device: GPUDevice, k: Kernel): GPUComputePipeline {
@@ -427,7 +430,7 @@ export class GasSolver {
     this.Pr = [mk(f1, 'gas P0'), mk(f1, 'gas P1')];
     this.D = mk(f1, 'gas D');
     this.C = mk(v4, 'gas C');
-    this.uni = this.alloc.create({ size: UNIFORM_FLOATS * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST, label: 'gas uniforms' });
+    this.uni = this.alloc.create({ size: SLOT_FLOATS * 4 * STEP_SLOTS, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST, label: 'gas uniforms' });
     this.reset();
   }
 
@@ -470,58 +473,64 @@ export class GasSolver {
     return u;
   }
 
-  private group(kernel: Kernel, bufs: GPUBuffer[], key: string): GPUBindGroup {
-    const k = `${kernel}|${key}`;
+  private group(kernel: Kernel, bufs: GPUBuffer[], key: string, slot = 0): GPUBindGroup {
+    const k = `${kernel}|${key}|${slot}`;
     let g = this.groups.get(k);
     if (!g) {
       g = this.device.createBindGroup({
         layout: pipelineFor(this.device, kernel).getBindGroupLayout(0),
-        entries: [{ binding: 0, resource: { buffer: this.uni } }, ...bufs.map((buffer, i) => ({ binding: i + 1, resource: { buffer } }))],
+        entries: [{ binding: 0, resource: { buffer: this.uni, offset: slot * SLOT_FLOATS * 4, size: UNIFORM_FLOATS * 4 } }, ...bufs.map((buffer, i) => ({ binding: i + 1, resource: { buffer } }))],
       });
       this.groups.set(k, g);
     }
     return g;
   }
 
-  /** Do `n` simulation steps (one submit per step so each has its own uniforms). */
+  /** Do `n` simulation steps: up to STEP_SLOTS steps share one submit (each step reads its own uniform slot). */
   step(n = 1): void {
     const s = this.spec;
     const wg: [number, number, number] = [Math.ceil(s.nx / 4), Math.ceil(s.ny / 4), Math.ceil(s.nz / 4)];
     const iters = Math.max(2, Math.round(s.iterations / 2) * 2);
-    for (let t = 0; t < n; t++) {
-      this.device.queue.writeBuffer(this.uni, 0, this.uniforms(this.steps) as BufferSource);
+    for (let done = 0; done < n; ) {
+      const batch = Math.min(STEP_SLOTS, n - done);
+      const all = new Float32Array(SLOT_FLOATS * batch);
+      for (let t = 0; t < batch; t++) all.set(this.uniforms(this.steps + t), t * SLOT_FLOATS);
+      this.device.queue.writeBuffer(this.uni, 0, all as BufferSource);
       const enc = this.device.createCommandEncoder({ label: 'gas step' });
       const pass = enc.beginComputePass({ label: 'gas step' });
-      const run = (kernel: Kernel, bufs: GPUBuffer[], key: string) => {
-        pass.setPipeline(pipelineFor(this.device, kernel));
-        pass.setBindGroup(0, this.group(kernel, bufs, key));
-        pass.dispatchWorkgroups(wg[0], wg[1], wg[2]);
-      };
-      const V = this.V[this.vi];
-      const Vn = this.V[1 - this.vi];
-      const S = this.S[this.si];
-      const Sh = this.S[(this.si + 1) % 3];
-      const So = this.S[(this.si + 2) % 3];
-      const key = `${this.vi}${this.si}`;
-      run('react', [V, S], key);
-      if (s.vorticity > 0) {
-        run('curl', [V, this.C], key);
-        run('confine', [this.C, V, S], key);
+      for (let t = 0; t < batch; t++) {
+        const run = (kernel: Kernel, bufs: GPUBuffer[], key: string) => {
+          pass.setPipeline(pipelineFor(this.device, kernel));
+          pass.setBindGroup(0, this.group(kernel, bufs, key, t));
+          pass.dispatchWorkgroups(wg[0], wg[1], wg[2]);
+        };
+        const V = this.V[this.vi];
+        const Vn = this.V[1 - this.vi];
+        const S = this.S[this.si];
+        const Sh = this.S[(this.si + 1) % 3];
+        const So = this.S[(this.si + 2) % 3];
+        const key = `${this.vi}${this.si}`;
+        run('react', [V, S], key);
+        if (s.vorticity > 0) {
+          run('curl', [V, this.C], key);
+          run('confine', [this.C, V, S], key);
+        }
+        run('diverge', [V, S, this.D], key);
+        for (let i = 0; i < iters; i += 2) {
+          run('jacobi', [this.Pr[0], this.D, this.Pr[1]], 'a');
+          run('jacobi', [this.Pr[1], this.D, this.Pr[0]], 'b');
+        }
+        run('project', [this.Pr[0], V], key);
+        run('advV', [V, Vn], key);
+        run('advS1', [V, S, Sh], key);
+        run('advS2', [V, S, Sh, So], key);
+        this.vi = 1 - this.vi;
+        this.si = (this.si + 2) % 3;
+        this.steps++;
       }
-      run('diverge', [V, S, this.D], key);
-      for (let i = 0; i < iters; i += 2) {
-        run('jacobi', [this.Pr[0], this.D, this.Pr[1]], 'a');
-        run('jacobi', [this.Pr[1], this.D, this.Pr[0]], 'b');
-      }
-      run('project', [this.Pr[0], V], key);
-      run('advV', [V, Vn], key);
-      run('advS1', [V, S, Sh], key);
-      run('advS2', [V, S, Sh, So], key);
       pass.end();
       this.device.queue.submit([enc.finish()]);
-      this.vi = 1 - this.vi;
-      this.si = (this.si + 2) % 3;
-      this.steps++;
+      done += batch;
     }
   }
 

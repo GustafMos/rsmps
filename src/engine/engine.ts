@@ -387,7 +387,9 @@ function coerceParam(p: ParamDef, value: unknown): unknown {
       let n = typeof raw === 'number' && Number.isFinite(raw) ? raw : p.default;
       if (p.min !== undefined) n = Math.max(p.min, n);
       if (p.max !== undefined) n = Math.min(p.max, n);
-      return p.integer ? Math.round(n) : n;
+      if (p.integer) n = Math.round(n);
+      if (p.autoUnder !== undefined && n > 0 && n < p.autoUnder) n = n < p.autoUnder / 2 ? 0 : p.autoUnder;
+      return n;
     }
     case 'bool':
       return typeof raw === 'boolean' ? raw : p.default;
