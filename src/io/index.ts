@@ -236,7 +236,7 @@ export const createIo: CreateIo = async () => {
   installDepthAi(); // AI Depth jobs find their model runtime here (nothing is loaded or downloaded until a job asks)
   installFaceCapture(); // Face Capture likewise (same package and WebAssembly as Body Pose, its own small model file)
   installBodyPose(); // Body Pose finds its model runtime here (the model file ships with the app; nothing loads until a node asks)
-  installFindObjects(() => engine.clear()); // Find Objects: boxes from the small shipped finder, outlines only after the user downloads the shapes model (nothing loads or downloads here)
+  installFindObjects(); // Find Objects: boxes and outlines, both models ship with the app and load on first use (nothing loads here)
   installAnimalPose(); // Animal Pose finds its two small models here (they ship with the app; nothing loads until a node asks)
   installPersonMask(); // Person Mask finds its model runtime here (model file ships with the app; nothing loads until a node asks)
   installFaceDetect(); // Detect Faces finds its model runtime here (the small model ships with the app; nothing loads until a node asks)

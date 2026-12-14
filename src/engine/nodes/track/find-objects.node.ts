@@ -6,7 +6,6 @@ import {
   findObjectsLast,
   getFindObjectsService,
   setFindObjectsLast,
-  shapesModelPublished,
   shapesReadyHint,
   type FindObjectsAnswer,
 } from '../../lib/find-objects-bridge';
@@ -59,25 +58,17 @@ export default defineNode({
   title: 'Find Objects',
   category: 'track',
   description:
-    'Finds the everyday things in a video or live camera (people, cups, bowls, food, animals...) and gives each one a box, a name and, with the shapes model, its real outline. Wire Objects into Track, Effects On Regions or Region Overlay.',
+    'Finds the everyday things in a video or live camera (people, cups, bowls, food, animals...) and gives each one a box, a name and its real outline. Wire Objects into Track, Effects On Regions or Region Overlay.',
   keywords: ['objects', 'detect', 'find', 'things', 'person', 'cup', 'bowl', 'segment', 'outline', 'shape', 'names', 'labels', 'yolo', 'coco', 'ai', 'camera', 'tracking', 'track'],
   previewOutput: 'image',
   optionalOutputs: ['mask'],
   defaultPins: ['sure', 'lookFor'],
   guide: {
-    does: shapesModelPublished()
-      ? 'Finds the everyday things in a video or live camera (people, cups, bowls, food, animals...) and gives each one a box, a name and its outline.'
-      : 'Finds the everyday things in a video or live camera (people, cups, bowls, food, animals...) and gives each one a box and a name.',
-    steps: shapesModelPublished()
-      ? [
-          'Wire a video or camera into Video or camera. Found things are tinted and named.',
-          'For real outlines instead of boxes press Get shapes model (once).',
-          'Wire Objects into Track, then Effects On Regions, to give each thing its own look.',
-        ]
-      : [
-          'Wire a video or camera into Video or camera. Found things are boxed and named.',
-          'Wire Objects into Track, then Effects On Regions, to give each thing its own look.',
-        ],
+    does: 'Finds the everyday things in a video or live camera (people, cups, bowls, food, animals...) and gives each one a box, a name and its outline.',
+    steps: [
+      'Wire a video or camera into Video or camera. Found things are tinted and named.',
+      'Wire Objects into Track, then Effects On Regions, to give each thing its own look.',
+    ],
     needs: [{ input: 'image', hint: 'The video or live camera to look for things in.' }],
     seeAlso: ['track', 'region-fx', 'region-overlay', 'regions-to-mask', 'detect-blobs', 'animal-pose'],
   },
@@ -102,7 +93,7 @@ export default defineNode({
     if (l.count === 0) return FIND_OBJECTS_MESSAGES.nothing;
     if (l.withShapes) return FIND_OBJECTS_MESSAGES.shapes(l.count);
     if (l.failed) return FIND_OBJECTS_MESSAGES.boxesOnlyFailed(l.count);
-    return shapesModelPublished() ? FIND_OBJECTS_MESSAGES.boxesOnly(l.count) : FIND_OBJECTS_MESSAGES.boxesOnlySoon(l.count);
+    return FIND_OBJECTS_MESSAGES.boxesOnly(l.count);
   },
   async render(ctx) {
     const p = ctx.params;

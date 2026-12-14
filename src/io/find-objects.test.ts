@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { OBJECT_FINDER_MODEL, FIND_OBJECTS_MODEL, shapesModelPublished, type FindObjectsOptions } from '../engine/lib/find-objects-bridge';
 import { COCO_NAMES, decodeSeg, parseLookFor, pickObjects } from '../engine/lib/find-objects-math';
@@ -6,7 +6,6 @@ import { shapeContains } from '../engine/lib/region-shape';
 import { createFindObjectsCore } from './find-objects-core';
 import { createFindObjectsRuntime } from './find-objects';
 import { MODEL_CATALOGUE } from './model-catalogue';
-import { MemoryModelBackend, ModelStore } from './models';
 import type { DetectorLike } from './object-finder';
 
 const finderFile = new URL(`../../public/models/${OBJECT_FINDER_MODEL.file}`, import.meta.url);
@@ -148,29 +147,42 @@ describe('find objects: run failures and odd answers', () => {
   });
 });
 
-describe('find objects: no download until the button', () => {
-  it('finds boxes with the shipped finder and touches neither the network nor the model store', async () => {
+describe('find objects: both models ship with the app', () => {
+  it('finds boxes with the shipped finder and fetches nothing from the network', async () => {
     const fetchSpy = vi.fn();
-    const store = new ModelStore({ fetch: fetchSpy as never, backend: new MemoryModelBackend() });
-    const read = vi.spyOn(store, 'read');
+    vi.stubGlobal('fetch', fetchSpy);
     const det: DetectorLike = { detect: () => [{ box: [0, 0, 32, 24], label: 'bowl', score: 0.9 }], close() {} };
-    const rt = createFindObjectsRuntime({ store, loadModel: async () => new Uint8Array(readFileSync(finderFile)), createDetector: async () => det, idleMs: 0 });
+    const rt = createFindObjectsRuntime({ loadModel: async () => new Uint8Array(readFileSync(finderFile)), createDetector: async () => det, idleMs: 0 });
     const eng = await rt.open();
     const a = await eng.detect(rgba, 64, 48, 0, 'k', { ...O, shapes: false });
-    expect(a).toMatchObject({ withShapes: false, objects: [{ label: 'bowl', box: [0, 0, 0.5, 0.5] }] });
+    expect(a).toMatchObject({ withShapes: false, objects: [{ label: 'bowl', box: [0, 0.0, 0.5, 0.5] }] });
     expect(fetchSpy).not.toHaveBeenCalled();
-    expect(read).not.toHaveBeenCalled();
     await rt.dispose();
+    vi.unstubAllGlobals();
   });
 
-  it('the shapes model counts as published only with a revision too', () => {
-    expect(shapesModelPublished()).toBe(false);
+  it('asks for the shapes file in the app\'s own models folder, checks it, and falls back to boxes when it is not the pinned file', async () => {
+    const asked: string[] = [];
+    const det: DetectorLike = { detect: () => [{ box: [0, 0, 32, 24], label: 'bowl', score: 0.9 }], close() {} };
+    const core = createFindObjectsCore({
+      loadOrt: async () => fakeOrt({ n: 0 }),
+      hasWebGpu: async () => false,
+      idleMs: 0,
+      loadModel: async (f) => (asked.push(f), new Uint8Array(readFileSync(finderFile))),
+      createDetector: async () => det,
+    });
+    const a = await core.detect(rgba, 64, 48, 0, 'k', O);
+    expect(asked).toContain(FIND_OBJECTS_MODEL.file);
+    expect(a).toMatchObject({ withShapes: false, shapesFailed: true, objects: [{ label: 'bowl' }] });
+    await core.dispose();
   });
 
-  it('the finder file is the pinned shipped one, and the shapes model is listed only once it is pinned', () => {
+  it('the finder file is the pinned shipped one, and the shapes model is pinned, shipped and not in the download list', () => {
     const b = new Uint8Array(readFileSync(finderFile));
     expect(b.length).toBe(OBJECT_FINDER_MODEL.bytes);
-    const listed = MODEL_CATALOGUE.some((m) => m.id === FIND_OBJECTS_MODEL.id);
-    expect(listed).toBe(shapesModelPublished());
+    expect(shapesModelPublished()).toBe(true);
+    expect(FIND_OBJECTS_MODEL.sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(statSync(new URL(`../../public/models/${FIND_OBJECTS_MODEL.file}`, import.meta.url)).size).toBe(FIND_OBJECTS_MODEL.bytes);
+    expect(MODEL_CATALOGUE.some((m) => m.id === FIND_OBJECTS_MODEL.id)).toBe(false);
   });
 });

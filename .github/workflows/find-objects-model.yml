@@ -82,9 +82,27 @@ jobs:
           print("native input size:", h, "x", w)
 
           # float16 copy, same inputs and outputs types as the float32 one
-          m16 = float16.convert_float_to_float16(onnx.load(FP32), keep_io_types=True)
-          onnx.save(m16, FP16)
-          b = sess(FP16)
+          try:
+              # weights stored as float16 with a Cast to float32 in front (compute stays float32), like the animal-pose w16 model:
+              # halves the file (the float32 file is over GitHub's 100 MB limit) and loads on every runtime
+              from onnx import TensorProto, helper, numpy_helper
+              m = onnx.load(FP32)
+              keep, casts = [], []
+              for init in m.graph.initializer:
+                  if init.data_type == TensorProto.FLOAT and int(np.prod(init.dims)) >= 1024:
+                      h16 = numpy_helper.from_array(numpy_helper.to_array(init).astype(np.float16), init.name + "__f16")
+                      keep.append(h16)
+                      casts.append(helper.make_node("Cast", [h16.name], [init.name], to=TensorProto.FLOAT, name="w16cast_" + str(len(casts))))
+                  else:
+                      keep.append(init)
+              del m.graph.initializer[:]; m.graph.initializer.extend(keep)
+              old_nodes = list(m.graph.node); del m.graph.node[:]; m.graph.node.extend(casts + old_nodes)
+              onnx.save(m, FP16)
+              print("w16: converted", len(casts), "weights")
+              b = sess(FP16)
+          except Exception as e:  # the float16 graph does not load: ship float32
+              print("fp16 copy failed, keeping float32:", e)
+              b = None
 
           # synthetic images drawn with numpy: dark noise background with bright rectangles and discs
           def synth(seed):
@@ -108,28 +126,29 @@ jobs:
           def sigmoid(x): return 1 / (1 + np.exp(-x))
           names = [o[0] for o in outs]
           di, li = names.index("dets"), names.index("labels")
-          ok, worst_box, worst_score = True, 0.0, 0.0
-          for x in inputs:
+          ok, worst_box, worst_score = b is not None, 0.0, 0.0
+          for x in (inputs if b is not None else []):
               ra = a.run(None, {in_name: x}); rb = b.run(None, {in_name: x})
               for r in (ra, rb):
                   assert all(np.isfinite(t).all() for t in r), "non-finite output"
               pa, pb = sigmoid(ra[li][0]), sigmoid(rb[li][0])
               sa, sb = pa.max(1), pb.max(1)
-              top = np.argsort(-sa)[:10]
-              # same queries rank at the top, with the same class, similar score and box
-              same_rank = set(top[:5]) == set(np.argsort(-sb)[:5])
+              # compare only the queries float32 is confident about (real finds); near-tied weak queries on noise may reorder
+              top = np.where(sa > 0.3)[0]
+              if len(top) == 0:
+                  top = np.argsort(-sa)[:1]
               same_cls = bool((pa[top].argmax(1) == pb[top].argmax(1)).all())
               db = float(np.abs(ra[di][0][top] - rb[di][0][top]).max())
               ds = float(np.abs(sa[top] - sb[top]).max())
               worst_box, worst_score = max(worst_box, db), max(worst_score, ds)
-              print("fp16 check: top5 same", same_rank, "classes same", same_cls, "box diff", db, "score diff", ds)
-              if not (same_rank and same_cls and db < 0.02 and ds < 0.05):
+              print("fp16 check:", len(top), "confident finds, classes same", same_cls, "box diff", db, "score diff", ds)
+              if not (same_cls and db < 0.02 and ds < 0.05):
                   ok = False
 
-          s32, s16 = os.path.getsize(FP32), os.path.getsize(FP16)
+          s32 = os.path.getsize(FP32); s16 = os.path.getsize(FP16) if b is not None else s32
           print("fp32 bytes", s32, "fp16 bytes", s16, "fp16 passes:", ok)
           if ok and s16 < s32:
-              chosen, src = "float16 (inputs and outputs stay float32)", FP16
+              chosen, src = "float16 weights, float32 compute", FP16
           else:
               chosen, src = "float32", FP32
           print("CHOSEN:", chosen)

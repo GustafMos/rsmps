@@ -88,12 +88,12 @@ describe('find-objects', () => {
     setFindObjectsService({ open: async () => ({ provider: 'fake', detect: async () => ({ objects: [person()], withShapes: false, shapesFailed: true }) }) });
     await t.run('find-objects', { ...params, sure: 0.42 }, { image: t.solid(32, 32, base) });
     const line = node.summary!(params as never, new Set(['image']));
-    expect(line).toMatch(/installed but could not run/);
+    expect(line).toMatch(/could not start/);
     expect(line).not.toMatch(/Get the shapes model/);
   });
 
-  it('while the shapes model is not pinned the guide says boxes, not outlines', () => {
-    expect(node.guide!.steps.join(' ')).not.toMatch(/Get shapes model|outline/);
+  it('the guide has no download step: the outline model ships with the app', () => {
+    expect(node.guide!.steps.join(' ')).not.toMatch(/Get shapes model/);
     expect(node.guide!.steps.length).toBeGreaterThanOrEqual(2);
   });
 });
