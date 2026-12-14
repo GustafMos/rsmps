@@ -2,6 +2,19 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.90.0-beta.19] - 2026-12-14
+
+Build your own effects, part 1: choose what an effect may change.
+
+### Added
+- **Only affect on every picture effect.** Open the new "Only affect" section on any color, filter, stylize, pixel, transform or time effect to limit what it changes: pick which colors it may change (Red, Green, Blue, Alpha), limit it to the shadows, the highlights or any brightness range (with a soft edge), flip the choice with Invert, blend it back with Mix, or wire a mask into the Mask socket. The section starts folded and nothing changes until you use it; then the node says what is limited ("Red only", "Shadows only", "Masked", "Mix 50%").
+- **Split Channels and Join Channels.** Take a picture apart into red, green, blue and alpha (or into brightness and two color differences), work on one of them, and put them back together. Taking apart and putting back gives the original picture.
+- **"Split into channels" on a picture wire.** Right-click a picture wire (press and hold on a phone) and choose "Split into channels": a Split Channels and a Join Channels node appear on the wire with the four channels wired through, so you can change just one. The picture stays the same until you do.
+
+### Changed
+- Mix now sits in the "Only affect" section together with the new settings, on the effects that already had it. Nothing about how they look changed.
+- The Mask socket on effects that did not have one stays out of sight until you wire it, open "Show all inputs on the node", or drag a wire close to the node; the Mask row in "Only affect" shows it too.
+
 ## [0.90.0-beta.18] - 2026-12-14
 
 Fire from points, and points back out of smoke and fog.
