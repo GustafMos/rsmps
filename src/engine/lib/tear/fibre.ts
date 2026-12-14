@@ -37,7 +37,7 @@ const FRONT_END = 0.19;
 /** Nothing holds past this travel of the hands (a share of the width): the gap is twice that, one sheet width. */
 const CAP_TRAVEL = 0.5;
 /** A strand's rest length follows its length at this share of the way (limited, so it stays long and thin). */
-const DRAW = 0.12;
+const DRAW = 0.2;
 /** How hard the strands that are left are loaded for every snapped strand: stretch x (1 + SHARE x share^3). */
 const SHARE = 4;
 /** How much of a strand's pull the sheet's own point gives way to (the strand's chain gives way fully), and how stiff the chain is. */
@@ -539,14 +539,16 @@ export class FibreSolver extends PaperSolver {
         const [cxp] = this.course.at(u);
         if (Number.isNaN(cxp)) continue;
         // a clump leans together: its strands' angles are near one another (the clump's own lean, plus a little of their own), up to 20 degrees
-        const lean = (hash01(k, sd + 606) * 2 - 1) * 0.364 * 0.6 + (hash01(id, sd + 607) * 2 - 1) * 0.364 * 0.4;
+        const lc = hash01(k, sd + 606) * 2 - 1, lo = hash01(id, sd + 607) * 2 - 1;
+        // (leaning clearly one way or the other: a clump is seldom dead straight)
+        const lean = (lc < 0 ? -1 : 1) * (0.4 + 0.6 * Math.abs(lc)) * 0.364 * 0.6 + lo * 0.364 * 0.4;
         const aOff = Math.max(ROOT_MIN * W, 1.6 * sh.spacing) + (ROOT_MAX - ROOT_MIN) * W * hash01(id, sd + 608);
         const bOff = Math.max(ROOT_MIN * W, 1.6 * sh.spacing) + (ROOT_MAX - ROOT_MIN) * W * hash01(id, sd + 609);
         const mk = (jid: number, lat: number): Strand => {
           const kind = hash01(jid, sd + 611), kk = hash01(jid, sd + 612);
           let ratio: number;
           if (kind < 0.3) ratio = 1.05 + 0.25 * kk;
-          else if (kind < 0.85) ratio = 1 + (1.5 / expNeg(kk * 0.98083) - 1) * tough;
+          else if (kind < 0.82) ratio = 1 + (1.5 / expNeg(kk * 0.98083) - 1) * tough;
           else ratio = 1 + ((Math.min(4, stretchy) + (Math.max(4, stretchy) - Math.min(4, stretchy)) * kk) - 1) * tough;
           // thickness: heavy tailed (many hairs, few cords): e to the power of a roughly normal number
           const z = (hash01(jid, sd + 613) + hash01(jid, sd + 614) + hash01(jid, sd + 615) + hash01(jid, sd + 616) - 2) * 1.732;
@@ -560,7 +562,7 @@ export class FibreSolver extends PaperSolver {
         out.push(mk(id, 0));
         // one in five forks: a second strand from the same root to another place on the other side
         if (hash01(id, sd + 620) < 0.2) {
-          const s2 = mk(id + 8, (hash01(id, sd + 621) < 0.5 ? -1 : 1) * (0.02 + 0.03 * hash01(id, sd + 622)) * this.course.length);
+          const s2 = mk(id + 8, (hash01(id, sd + 621) < 0.5 ? -1 : 1) * (0.01 + 0.02 * hash01(id, sd + 622)) * this.course.length);
           s2.th *= 0.7;
           out.push(s2);
         }

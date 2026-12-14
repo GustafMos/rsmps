@@ -28,7 +28,7 @@ describe('Tear Apart Stringy: the settings', () => {
 
   it('Pull speed 1.2 keeps the stages, the let-go and the cascade, in 0.7/1.2 of the time (at least 6 of 8)', () => {
     const ts = run({ over: { pullSpeed: 1.2 }, scale: 0.7 / 1.2 });
-    const f = (t: StringyTrace) => stringyFailures(t).filter((m) => /share|before 0.8|let go|last 15/.test(m));
+    const f = (t: StringyTrace) => stringyFailures(t).filter((m) => /share|before 0.8|let go|cliff|before the cliff/.test(m));
     expect(ts.filter((t) => f(t).length === 0).length, ts.map((t) => `#${t.seed}: ${f(t).join(', ') || 'ok'}`).join(' | ')).toBeGreaterThanOrEqual(6);
   }, 60000);
 

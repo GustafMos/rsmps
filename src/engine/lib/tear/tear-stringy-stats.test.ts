@@ -31,13 +31,13 @@ describe('Tear Apart Stringy: the pacing at the defaults (Pulled apart)', () => 
     expect(count(ts, (t) => f(t).length === 0), why(ts, f)).toBeGreaterThanOrEqual(7);
   });
 
-  it('cascade: the last 15% of the snaps span at most 0.3 s, the 15% before them are not checked: known gap, the brief asks 0.5 s (at least 7 of 8)', () => {
+  it('cascade: 15-40% of the snaps fall in the last 0.3 s, and the fifth of the snaps before them takes at least 0.5 s (at least 7 of 8)', () => {
     const ts = get('pulled');
-    const f = (t: StringyTrace) => stringyFailures(t).filter((m) => /span/.test(m));
+    const f = (t: StringyTrace) => stringyFailures(t).filter((m) => /cliff|before the cliff/.test(m));
     expect(count(ts, (t) => f(t).length === 0), why(ts, f)).toBeGreaterThanOrEqual(7);
   });
 
-  it('long stretch: the longest strand just before the let-go is at least 4 times its first length (at least 7 of 8)', () => {
+  it('long stretch: the longest strand just before the let-go is at least 4 times its first taut length (at least 7 of 8)', () => {
     const ts = get('pulled');
     expect(count(ts, (t) => t.longest >= 4), ts.map((t) => t.longest.toFixed(1)).join(' ')).toBeGreaterThanOrEqual(7);
   });
@@ -48,7 +48,13 @@ describe('Tear Apart Stringy: the pacing at the defaults (Pulled apart)', () => 
     expect(count(ts, (t) => f(t) === 'ok'), ts.map(f).join(' | ')).toBeGreaterThanOrEqual(7);
   });
 
-  it('not a comb: uneven spacing along the line, directions spread by at least 8 degrees, the thickest strand at least 3 times the median (at least 7 of 8)', () => {
+  it('strands stay near the pull: none more than 35 degrees off it at 1.5 s, none more than 15 degrees at 2.5 s (at least 7 of 8)', () => {
+    const ts = get('pulled');
+    const f = (t: StringyTrace) => (t.maxLean15 <= 35 && t.maxLean25 <= 15 ? 'ok' : `lean ${t.maxLean15.toFixed(0)}/${t.maxLean25.toFixed(0)}`);
+    expect(count(ts, (t) => f(t) === 'ok'), ts.map(f).join(' | ')).toBeGreaterThanOrEqual(7);
+  });
+
+  it('not a comb (at 2.0 s): uneven spacing along the line, directions spread by at least 8 degrees, the thickest strand at least 3 times the median (at least 7 of 8)', () => {
     const ts = get('pulled');
     const f = (t: StringyTrace) => (t.spacing >= 0.6 && t.angle >= 8 && t.widthRatio >= 3 ? 'ok' : `spacing ${t.spacing.toFixed(2)} angle ${t.angle.toFixed(1)} width ${t.widthRatio.toFixed(1)}`);
     expect(count(ts, (t) => f(t) === 'ok'), ts.map(f).join(' | ')).toBeGreaterThanOrEqual(7);
