@@ -416,6 +416,55 @@ function make(t: Omit<Template, 'requires'> & { requires?: string[] }): Template
   return { ...t, graph: { ...t.graph, name: t.title }, requires: t.requires ?? typesOf(t.graph) };
 }
 
+
+/**
+ * "Frozen in space": no clip, camera or download. A cube glides along a line through a 3D Scene filmed by a slowly swaying Camera;
+ * Freeze into Points catches it at 0.6, 1.4 and 2.2 s and leaves cube statues standing in the room while the object and the camera move on.
+ * Picture, Depth and Camera of the scene feed the Freeze node; a gradient sits behind the picture. Step notes are in the frame's title.
+ */
+function frozenInSpaceGraph(): GraphDoc {
+  const g = placed(
+    build(
+      'Frozen in space',
+      [
+        { id: 'route', type: 'path-3d', label: 'Route of the cube', params: { shape: 'line', size: 7, height: 0 } },
+        { id: 'glide', type: 'follow-path', label: 'Glides along the route', params: { mode: 'once', face: false } },
+        { id: 'cube', type: 'object-3d', label: 'The cube that moves (swap for anything)', params: { shape: 'cube', objectScale: 0.7, baseColor: [1, 0.45, 0.2, 1], posY: 0 } },
+        { id: 'cam', type: 'camera', label: 'Camera, slowly swaying', params: { rig: 'orbit', distance: 6.5, elevation: 18, motion: 'sway', motionAmount: 0.15, cycles: 1, fov: 45 } },
+        { id: 'room', type: 'scene-3d', label: '3D Scene (swap for your video)' },
+        { id: 'who', type: 'image-to-mask', label: 'What to freeze: the cube', params: { channel: 'alpha' } },
+        { id: 'fz', type: 'freeze-to-points', label: 'Freeze into Points: the statues', params: { moments: [0.6, 1.4, 2.2], depthIs: 'scene', detail: 5000 } },
+        { id: 'bg', type: 'gradient', label: 'Backdrop', params: { angle: 90, colors: [[0.07, 0.06, 0.16], [0.28, 0.2, 0.45]] } },
+        { id: 'show', type: 'merge', label: 'Statues over the backdrop' },
+        OUT,
+      ],
+      [
+        'route.path>glide.path',
+        'glide.motion>cube.xform@motion',
+        'cube.model>room.models',
+        'cam.camera>room.camera',
+        'room>who',
+        'room>fz.image',
+        'who.mask>fz.mask',
+        'room.depth>fz.depth',
+        'cam.camera>fz.camera',
+        'bg>show.background',
+        'fz>show.foreground',
+        'show>out',
+      ],
+      { duration: 4, loop: false },
+    ),
+    {
+      route: [0, 0], glide: [300, 0], cube: [600, 0], cam: [300, 300], room: [900, 0], who: [1200, 260], fz: [1500, 60], bg: [1500, 360], show: [1800, 160], out: [2100, 160],
+    },
+  );
+  return {
+    ...g,
+    nodes: g.nodes.map((n) => ({ ...n, frame: 'steps' })),
+    frames: [{ id: 'steps', label: '1 Press play.  2 Move the playhead, press Freeze now.  3 Swap the 3D Scene for your video + Person Mask.', color: '#7aa2ff' }],
+  };
+}
+
 const gold = [0.95, 0.72, 0.25, 1];
 
 export const TEMPLATES: Template[] = [
@@ -1213,6 +1262,14 @@ export const TEMPLATES: Template[] = [
       ),
       { path: [0, 0], cam: [300, 0], a: [300, 220], b: [300, 440], c: [300, 660], scene: [620, 220], out: [900, 220] },
     ),
+  }),
+
+  make({
+    id: 'frozen-in-space',
+    title: 'Frozen in space',
+    group: '3D',
+    description: 'A cube glides across a 3D room filmed by a slowly moving camera and leaves cube statues standing in the room behind it. Press play, then swap the cube for your own video.',
+    graph: frozenInSpaceGraph(),
   }),
 
   make({

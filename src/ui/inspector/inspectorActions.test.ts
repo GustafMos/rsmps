@@ -170,6 +170,25 @@ describe('inspector actions', () => {
     }
   });
 
+  it('offers "Freeze into 3D" on Person Mask, Track Camera and World AR Camera, one undo step, wires visible', () => {
+    for (const type of ['person-mask', 'track-camera', 'world-ar']) {
+      const node: NodeInstance = { id: 'n', type, x: 0, y: 0, params: {} };
+      expect(actionsFor(ctxFor(setup([node]), node)).map((a) => a.id), type).toContain('freeze-into-3d');
+    }
+    const nodes: NodeInstance[] = [
+      { id: 'v', type: 'solid', x: 0, y: 0, params: {} },
+      { id: 'p', type: 'person-mask', x: 300, y: 0, params: {} },
+    ];
+    const ed = setup(nodes);
+    ed.connect({ node: 'v', port: 'image' }, { node: 'p', port: 'image' });
+    const before = ed.level.nodes.length;
+    const id = ed.freezeIntoSpace('p')!;
+    expect(ed.level.nodes.find((n) => n.id === id)!.type).toBe('freeze-to-points');
+    expect(ed.level.edges.filter((e) => e.to.node === id).map((e) => e.to.port).sort()).toEqual(['image', 'mask']);
+    ed.undo();
+    expect(ed.level.nodes.length).toBe(before);
+  });
+
   it('applies never throws for any node type with default params', () => {
     for (const def of registry.list()) {
       const node: NodeInstance = { id: 'n', type: def.id, x: 0, y: 0, params: {} };

@@ -2,7 +2,7 @@ import { defineNode } from '../../define';
 import { bendPass, cameraLens } from '../filter/lens-distortion.node';
 import { drawPoints } from '../../lib/points-draw';
 import { makePoints } from '../../lib/points';
-import { capturePoints, keepSamples, sampleStep, type Captured, type PlaceBy } from '../../lib/freeze-points';
+import { capturePoints, keepSamples, sampleStep, type Captured, type DepthMap, type PlaceBy } from '../../lib/freeze-points';
 import type { CameraValue, ImageValue, NodeGpu, PointsValue } from '../../types';
 
 /**
@@ -29,9 +29,9 @@ export const freezeStats = { pulls: 0, captures: 0 };
 /** The camera used when none is wired: in front of the picture, looking straight at it. */
 export const FRONT_CAMERA: CameraValue = { kind: 'camera', projection: 'perspective', fov: 40, orthoSize: 4, position: [0, 0, 0], target: [0, 0, -1], roll: 0, shift: [0, 0] };
 
-/** Room positions of spots the camera really saw (Track Camera, a later part). Empty until cameras carry them. */
+/** Room positions of spots the camera really saw (Track Camera's `known`). Empty when the camera carries none. */
 const KNOWN_NONE = new Float32Array(0);
-const knownSpotsOf = (_camera: CameraValue): Float32Array => KNOWN_NONE;
+const knownSpotsOf = (camera: CameraValue): Float32Array => (camera.known && camera.known.length >= 3 ? Float32Array.from(camera.known) : KNOWN_NONE);
 
 /** The moments of the param, cleaned: finite, not below 0, rounded to the millisecond, sorted, no duplicates, at most MAX_FREEZES. */
 export function momentsOf(raw: unknown): number[] {
@@ -192,6 +192,19 @@ async function capture(gpu: NodeGpu, pic: Pic, mask: Pic | null, depth: Pic | nu
     dep = await gpu.read(depImg, false);
     gpu.recycle(depImg);
   }
+  // 2b. with known spots and a relative depth, the whole depth picture (256 px) to read the spots against (case B1)
+  let depthMap: DepthMap | undefined;
+  const known = knownSpotsOf(camera);
+  if (depth && known.length && !(s.depthIs === 'scene' || (s.depthIs === 'auto' && s.room))) {
+    const sw = Math.max(1, Math.round((depth.width / Math.max(depth.width, depth.height)) * 256));
+    const sh = Math.max(1, Math.round((depth.height / Math.max(depth.width, depth.height)) * 256));
+    const img = gpu.pass({ label: 'freeze whole depth', size: { width: sw, height: sh }, textures: { dep: depth }, uniforms: { box: [0, 0, depth.width, depth.height], pic: [depth.width, depth.height], hasMask: 0 }, wgsl: GRID_DEPTH });
+    const d = await gpu.read(img, false);
+    gpu.recycle(img);
+    const data = new Float32Array(sw * sh);
+    for (let i = 0; i < sw * sh; i++) data[i] = decodeDepth(d[i * 4], d[i * 4 + 1]);
+    depthMap = { width: sw, height: sh, data };
+  }
   // 3. the kept samples
   const maskGrid = new Float32Array(gw * gh);
   for (let i = 0; i < gw * gh; i++) maskGrid[i] = mask ? col[i * 4 + 3] / 255 : 1;
@@ -229,7 +242,8 @@ async function capture(gpu: NodeGpu, pic: Pic, mask: Pic | null, depth: Pic | nu
     distance: s.distance,
     depthAmount: s.depthAmount,
     trim: s.trim,
-    known: knownSpotsOf(camera).length ? knownSpotsOf(camera) : undefined,
+    known: known.length ? known : undefined,
+    depthMap,
   });
   return { cap, how: cap.how };
 }
