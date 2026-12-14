@@ -333,6 +333,7 @@ export const OUT_OF_SCOPE: Record<string, string> = {
   'world-ar': 'live AR view on the phone (camera follows the phone in the room, a recorded take has its own loop blend); outside an AR session it is a still camera; its Picture output is the live camera (AR camera frame, or the back camera)',
   'camera-in': 'live webcam',
   'animal-pose': 'follows the animal in the footage it is given (a live camera or a clip): its motion is the footage\'s, there is nothing to loop',
+  'find-objects': 'finds things in the footage it is given (a live camera or a clip): their motion is the footage\'s, there is nothing to loop',
   'url-in': 'live stream',
   'screen-in': 'live screen, window or tab capture',
   'webpage-in': 'live web page drawn by the desktop app (alert overlays), with its sound',
