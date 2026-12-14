@@ -74,6 +74,7 @@ import { ModelerPanel } from './ModelerPanel';
 import { SculptPanel } from './SculptPanel';
 import { ShapeDitherPanel } from './ShapeDitherPanel';
 import { StabilizePanel } from './StabilizePanel';
+import { FreezeMoments } from './FreezeMoments';
 import { ProcessPanel } from './ProcessPanel';
 import { SplatTrainPanel } from './SplatTrainPanel';
 import { TrackCameraPanel } from './TrackCameraPanel';
@@ -265,6 +266,7 @@ function NodePanel({ id }: { id: string }) {
         {def.cpu && <p className="rs-insp__warn">Heavy CPU node: may be slow on large images.</p>}
       </div>
       <InspectorPages ctx={ctx} actions={actions} settings={<>
+      {node.type === 'freeze-to-points' && <FreezeMoments node={node} />}
       {node.type === 'screen-in' && <ScreenPanel node={node} />}
       {node.type === 'webpage-in' && <WebPagePanel node={node} />}
       {node.type === MEDIA_TIMELINE_ID && (

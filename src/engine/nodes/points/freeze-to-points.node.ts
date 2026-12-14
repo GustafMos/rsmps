@@ -1,0 +1,385 @@
+import { defineNode } from '../../define';
+import { drawPoints } from '../../lib/points-draw';
+import { makePoints } from '../../lib/points';
+import { capturePoints, keepSamples, sampleStep, type Captured, type PlaceBy } from '../../lib/freeze-points';
+import type { CameraValue, ImageValue, NodeGpu, PointsValue } from '../../types';
+
+/**
+ * Freeze into Points (clip mode). Catches a thing at the moments in the hidden `moments` param and keeps it as points standing in the room,
+ * drawn as cubes, while the video and the camera move on.
+ *
+ * For each moment m the node pulls Picture, What to freeze, Depth and Camera AT m (`ctx.pull(input, { seconds: m, proxy })`), reads the
+ * picture / mask / depth on a small grid over the thing (three small read-backs, never per frame) and turns the samples into room positions
+ * with `capturePoints` (lib/freeze-points.ts). The result of each moment is kept in a small module memo keyed by the moment, the structural
+ * signature of the four inputs and the capture settings, so after the first frame nothing upstream is pulled again and a frame costs one
+ * draw. The pulls use a fixed proxy (long side about 512), so preview and export catch the same points. Nothing here is random.
+ * What is wired is all that matters: no camera wired = a fixed camera in front (the cubes stay on screen).
+ */
+
+/** Hard limits (docs: design 3.3). */
+export const MAX_FREEZES = 24;
+const MAX_POINTS_SHOWN = 300_000;
+const CAPTURE_LONG_SIDE = 512;
+const MASK_LONG_SIDE = 128;
+
+/** Counters for tests: how many upstream pulls and captures happened. */
+export const freezeStats = { pulls: 0, captures: 0 };
+
+/** The camera used when none is wired: in front of the picture, looking straight at it. */
+export const FRONT_CAMERA: CameraValue = { kind: 'camera', projection: 'perspective', fov: 40, orthoSize: 4, position: [0, 0, 0], target: [0, 0, -1], roll: 0, shift: [0, 0] };
+
+/** Room positions of spots the camera really saw (Track Camera, a later part). Empty until cameras carry them. */
+const KNOWN_NONE = new Float32Array(0);
+const knownSpotsOf = (_camera: CameraValue): Float32Array => KNOWN_NONE;
+
+/** The moments of the param, cleaned: finite, not below 0, rounded to the millisecond, sorted, no duplicates, at most MAX_FREEZES. */
+export function momentsOf(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return [];
+  const out = [...new Set(raw.filter((v): v is number => typeof v === 'number' && Number.isFinite(v)).map((v) => Math.max(0, Math.round(v * 1000) / 1000)))];
+  return out.sort((a, b) => a - b).slice(0, MAX_FREEZES);
+}
+
+/* ------------------------------------------------------------------------------------------------------------------ */
+/* Memo                                                                                                                */
+/* ------------------------------------------------------------------------------------------------------------------ */
+
+interface Frozen {
+  cap: Captured;
+  /** 'room' or 'relative' as it was read; for the summary and tests. */
+  how: Captured['how'];
+}
+const MEMO = new Map<string, Promise<Frozen | null>>();
+const MEMO_MAX = 96;
+function memo(key: string, make: () => Promise<Frozen | null>): Promise<Frozen | null> {
+  const hit = MEMO.get(key);
+  if (hit) {
+    MEMO.delete(key);
+    MEMO.set(key, hit); // most recently used last
+    return hit;
+  }
+  const p = make().catch((err) => {
+    MEMO.delete(key);
+    throw err;
+  });
+  MEMO.set(key, p);
+  while (MEMO.size > MEMO_MAX) MEMO.delete(MEMO.keys().next().value as string);
+  return p;
+}
+/** Tests: forget everything kept. */
+export function clearFreezeMemo(): void {
+  MEMO.clear();
+  COMBINED.clear();
+}
+const COMBINED = new Map<string, PointsValue>();
+
+/* ------------------------------------------------------------------------------------------------------------------ */
+/* Reading the grid                                                                                                    */
+/* ------------------------------------------------------------------------------------------------------------------ */
+
+type Pic = { texture: GPUTexture; width: number; height: number };
+
+const GRID_COLOR = /* wgsl */ `
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let p = (u.box.xy + uv * u.box.zw) / u.pic;
+  let c = textureSampleLevel(pic, smp, p, 0.0);
+  let rgb = clamp(c.rgb / max(c.a, 1e-4), vec3f(0.0), vec3f(1.0));
+  var m = 1.0;
+  if (u.hasMask > 0.5) { m = textureSampleLevel(msk, smp, p, 0.0).r; }
+  return vec4f(rgb, m);
+}`;
+
+const GRID_DEPTH = /* wgsl */ `
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let p = (u.box.xy + uv * u.box.zw) / u.pic;
+  let d = textureSampleLevel(dep, smpNearest, p, 0.0);
+  let q = floor(clamp(d.r / 64.0, 0.0, 1.0) * 65535.0 + 0.5);
+  let hi = floor(q / 256.0);
+  return vec4f(hi / 255.0, (q - hi * 256.0) / 255.0, 0.0, d.a);
+}`;
+
+const MASK_SMALL = /* wgsl */ `
+fn fx(uv: vec2f, px: vec2f) -> vec4f { return vec4f(textureSampleLevel(msk, smp, uv, 0.0).r, 0.0, 0.0, 1.0); }`;
+
+interface Settings {
+  detail: number;
+  placeBy: PlaceBy;
+  distance: number;
+  depthAmount: number;
+  depthIs: string;
+  trim: number;
+}
+
+async function capture(gpu: NodeGpu, pic: Pic, mask: Pic | null, depth: Pic | null, camera: CameraValue, s: Settings): Promise<Frozen | null> {
+  const W = pic.width;
+  const H = pic.height;
+  // 1. the thing: its box and area, from the mask at 128 px
+  let bx0 = 0, by0 = 0, bx1 = W, by1 = H;
+  let areaPx = W * H;
+  if (mask) {
+    const sw = Math.max(1, Math.round((W / Math.max(W, H)) * MASK_LONG_SIDE));
+    const sh = Math.max(1, Math.round((H / Math.max(W, H)) * MASK_LONG_SIDE));
+    const small = gpu.pass({ label: 'freeze mask', size: { width: sw, height: sh }, textures: { msk: mask }, wgsl: MASK_SMALL });
+    const d = await gpu.read(small, false);
+    gpu.recycle(small);
+    let x0 = sw, y0 = sh, x1 = -1, y1 = -1, n = 0;
+    for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
+      if (d[(y * sw + x) * 4] > 127) {
+        n++;
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    }
+    if (n === 0) return null; // nothing to freeze at this moment
+    bx0 = Math.max(0, ((x0 - 1) / sw) * W);
+    by0 = Math.max(0, ((y0 - 1) / sh) * H);
+    bx1 = Math.min(W, ((x1 + 2) / sw) * W);
+    by1 = Math.min(H, ((y1 + 2) / sh) * H);
+    areaPx = n * (W / sw) * (H / sh);
+  }
+  // 2. the grid over the box
+  const step = sampleStep(areaPx, s.detail);
+  const gw = Math.max(1, Math.ceil((bx1 - bx0) / step));
+  const gh = Math.max(1, Math.ceil((by1 - by0) / step));
+  const uniforms = { box: [bx0, by0, gw * step, gh * step], pic: [W, H], hasMask: mask ? 1 : 0 };
+  const colorImg = gpu.pass({ label: 'freeze grid', size: { width: gw, height: gh }, textures: { pic, msk: mask ?? pic }, uniforms, wgsl: GRID_COLOR });
+  const col = await gpu.read(colorImg, false);
+  gpu.recycle(colorImg);
+  let dep: Uint8ClampedArray | null = null;
+  if (depth) {
+    const depImg = gpu.pass({ label: 'freeze grid depth', size: { width: gw, height: gh }, textures: { dep: depth }, uniforms, wgsl: GRID_DEPTH });
+    dep = await gpu.read(depImg, false);
+    gpu.recycle(depImg);
+  }
+  // 3. the kept samples
+  const maskGrid = new Float32Array(gw * gh);
+  for (let i = 0; i < gw * gh; i++) maskGrid[i] = mask ? col[i * 4 + 3] / 255 : 1;
+  const keep = keepSamples(maskGrid, gw, gh);
+  const depthAt = (i: number) => (dep ? ((dep[i * 4] * 256 + dep[i * 4 + 1]) / 65535) * 64 : 0);
+  // a depth above 1 is a distance in room units (3D nodes), otherwise a 0..1 picture depth
+  let room = s.depthIs === 'scene';
+  if (dep && s.depthIs === 'auto') {
+    for (let i = 0; i < gw * gh && !room; i++) if (keep[i] && depthAt(i) > 1.05) room = true;
+  }
+  const px: number[] = [];
+  const py: number[] = [];
+  const colors: number[] = [];
+  const dv: number[] = [];
+  for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
+    const k = j * gw + i;
+    if (!keep[k]) continue;
+    if (dep && room && dep[k * 4 + 3] < 128) continue; // a 3D depth with nothing hit here
+    px.push(bx0 + (i + 0.5) * step);
+    py.push(by0 + (j + 0.5) * step);
+    colors.push(col[k * 4] / 255, col[k * 4 + 1] / 255, col[k * 4 + 2] / 255, 1);
+    if (dep) dv.push(depthAt(k));
+  }
+  if (!px.length) return null;
+  freezeStats.captures++;
+  const cap = capturePoints({
+    camera,
+    width: W,
+    height: H,
+    px: Float32Array.from(px),
+    py: Float32Array.from(py),
+    color: Float32Array.from(colors),
+    step,
+    depth: dep ? Float32Array.from(dv) : null,
+    depthKind: room ? 'room' : 'relative',
+    nearIsHigh: s.depthIs !== 'black-near',
+    placeBy: s.placeBy,
+    distance: s.distance,
+    depthAmount: s.depthAmount,
+    trim: s.trim,
+    known: knownSpotsOf(camera).length ? knownSpotsOf(camera) : undefined,
+  });
+  return { cap, how: cap.how };
+}
+
+/* ------------------------------------------------------------------------------------------------------------------ */
+/* Putting the freezes together                                                                                        */
+/* ------------------------------------------------------------------------------------------------------------------ */
+
+function combine(frozen: { index: number; f: Frozen }[], key: string): PointsValue {
+  const hit = COMBINED.get(key);
+  if (hit) return hit;
+  let n = 0;
+  for (const { f } of frozen) n += f.cap.count;
+  const P = new Float32Array(n * 3);
+  const Cd = new Float32Array(n * 4);
+  const size = new Float32Array(n);
+  const N = new Float32Array(n * 3);
+  const fr = new Float32Array(n);
+  let o = 0;
+  for (const { index, f } of frozen) {
+    const c = f.cap;
+    P.set(c.P, o * 3);
+    Cd.set(c.Cd, o * 4);
+    size.set(c.size, o);
+    N.set(c.N, o * 3);
+    fr.fill(index, o, o + c.count);
+    o += c.count;
+  }
+  const v = makePoints(P, { Cd: { size: 4, data: Cd }, size: { size: 1, data: size }, N: { size: 3, data: N }, freeze: { size: 1, data: fr } }, { key });
+  if (COMBINED.size > 24) COMBINED.clear();
+  COMBINED.set(key, v);
+  return v;
+}
+
+export default defineNode({
+  id: 'freeze-to-points',
+  title: 'Freeze into Points',
+  category: 'points',
+  description: 'Catches a thing at the moments you choose and keeps it as points standing in the room, drawn as cubes, while the video and the camera move on.',
+  keywords: ['freeze', 'statue', 'points', 'cubes', 'catch', 'ghost', 'trail', 'voxel', 'depth', 'room', '3d', 'stand still'],
+  guide: {
+    does: 'Catches a thing at the moments you choose and keeps it as points standing in the room, drawn as cubes, while the video and the camera move on.',
+    steps: [
+      'Wire your video into Picture and a mask of the thing into What to freeze.',
+      'Move to the moment you want and press Freeze now. Press it again for more.',
+      'Wire the Camera of the shot (Track Camera or World AR Camera) so the cubes stay put in the room.',
+      'Wire a Depth picture for real 3D shape. Use Points with Draw Points or Copies on Points for other looks.',
+    ],
+    needs: [{ input: 'image', hint: 'Wire a video or camera here.' }],
+    seeAlso: ['draw-points', 'to-points', 'person-mask'],
+  },
+  inputs: {
+    image: { type: 'image', label: 'Picture', required: true },
+    mask: { type: 'mask', label: 'What to freeze', lazy: true },
+    camera: { type: 'camera', label: 'Camera' },
+    depth: { type: 'image', label: 'Depth', lazy: true },
+  },
+  outputs: { image: { type: 'image', label: 'Picture' }, points: { type: 'points', label: 'Points' } },
+  previewOutput: 'image',
+  defaultPins: ['detail', 'cubeSize'],
+  params: {
+    moments: { type: 'json', default: [0], label: 'Moments', visibleIf: () => false },
+    detail: { type: 'number', default: 20000, min: 500, max: 60000, softMax: 40000, step: 100, integer: true, scrubSpan: 20000, label: 'Points per freeze', hint: 'How many points one freeze is made of. More points look finer and take longer to catch.' },
+    cubeSize: { type: 'number', default: 1, min: 0.1, max: 4, softMax: 2, step: 0.01, label: 'Cube size', hint: '1 = cubes just touch. Smaller leaves gaps, bigger makes them overlap.' },
+    visible: {
+      type: 'enum',
+      default: 'from',
+      label: 'Show each freeze',
+      advanced: true,
+      options: [
+        { value: 'from', label: 'From its moment on' },
+        { value: 'always', label: 'All the time' },
+      ],
+      hint: 'Each freeze can appear when its moment comes (the statues stand up one by one) or be there all the time (a loop then has no pop).',
+    },
+    keepNewest: { type: 'number', default: 0, min: 0, max: MAX_FREEZES, step: 1, integer: true, label: 'Keep newest', advanced: true, hint: 'Only show this many of the latest freezes; older ones disappear. 0 = all of them.' },
+    placeBy: {
+      type: 'enum',
+      default: 'auto',
+      label: 'Place by',
+      advanced: true,
+      options: [
+        { value: 'auto', label: 'Automatic' },
+        { value: 'known', label: 'Camera\'s known spots' },
+        { value: 'floor', label: 'The floor' },
+        { value: 'distance', label: 'Distance below' },
+      ],
+      hint: 'How far away the thing is. Automatic uses the best thing it knows: a real depth from 3D nodes, spots the camera saw, the floor, or the Distance below.',
+    },
+    distance: { type: 'number', default: 4.5, min: 0.1, max: 100, softMax: 20, step: 0.05, label: 'Distance', advanced: true, hint: 'How far away the thing sits when nothing else says so.' },
+    depthAmount: { type: 'number', default: 1, min: 0, max: 4, softMax: 2, step: 0.01, label: 'Depth amount', advanced: true, hint: 'How deep the shape is when the Depth picture has no real size. 1 = as deep as the thing is wide.', visibleIf: (p) => p.depthIs !== 'scene' },
+    depthIs: {
+      type: 'enum',
+      default: 'auto',
+      label: 'Depth picture is',
+      advanced: true,
+      options: [
+        { value: 'auto', label: 'Automatic' },
+        { value: 'white-near', label: 'White = near' },
+        { value: 'black-near', label: 'Black = near' },
+        { value: 'scene', label: 'From 3D nodes' },
+      ],
+      hint: 'How the wired Depth picture is read. Automatic takes a picture with real distances (from 3D nodes) as it is and anything else as white = near.',
+    },
+    trim: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Trim stray points', advanced: true, hint: 'Drops points far in front of or behind the thing, which a sloppy mask edge catches. 0 = keep everything.' },
+    behind: {
+      type: 'enum',
+      default: 'picture',
+      label: 'Behind the cubes',
+      advanced: true,
+      options: [
+        { value: 'picture', label: 'The picture' },
+        { value: 'nothing', label: 'Nothing' },
+      ],
+      hint: 'The picture shows the cubes over your video. Nothing is see-through: only the cubes are left, to layer by hand.',
+    },
+  },
+  summary: (p, wired) => {
+    if (!wired?.has('image')) return 'Wire a video or camera into Picture';
+    const n = momentsOf(p.moments).length;
+    if (!n) return 'Press Freeze now to catch the first one';
+    const parts = [`${n} ${n === 1 ? 'freeze' : 'freezes'}`];
+    parts.push(wired.has('mask') ? 'only what you wired' : 'whole picture');
+    if (!wired.has('depth')) parts.push('flat (wire a Depth picture for real shape)');
+    if (!wired.has('camera')) parts.push('stays on screen (wire a Camera to make it stay in the room)');
+    return parts.join(' · ');
+  },
+  async render(ctx) {
+    const p = ctx.params;
+    const pic = ctx.in.image as ImageValue;
+    const camera = ctx.in.camera ?? FRONT_CAMERA;
+    const moments = momentsOf(p.moments);
+    const now = ctx.time.seconds;
+    let shown = moments.map((m, index) => ({ m, index })).filter(({ m }) => p.visible === 'always' || m <= now + 1e-6);
+    if (p.keepNewest >= 1) shown = shown.slice(-p.keepNewest);
+
+    const long = Math.max(1, ctx.canvasAt(1).width, ctx.canvasAt(1).height);
+    const proxy = Math.min(1, CAPTURE_LONG_SIDE / long);
+    const sigs = `${ctx.path}|${proxy.toFixed(4)}|${ctx.inputSignature('image')}|${ctx.inputSignature('mask')}|${ctx.inputSignature('depth')}|${ctx.inputSignature('camera')}|${p.detail}|${p.placeBy}|${p.distance}|${p.depthAmount}|${p.depthIs}|${p.trim}`;
+    const settings: Settings = { detail: p.detail, placeBy: p.placeBy as PlaceBy, distance: p.distance, depthAmount: p.depthAmount, depthIs: p.depthIs, trim: p.trim };
+    const wantsMask = !!ctx.inputSignature('mask');
+    const wantsDepth = !!ctx.inputSignature('depth');
+    const wantsCamera = !!ctx.inputSignature('camera');
+
+    const frozen: { index: number; f: Frozen }[] = [];
+    for (const { m, index } of shown) {
+      const f = await memo(`${sigs}|${m}`, async () => {
+        const pull = async <T>(fn: () => Promise<T>): Promise<T> => {
+          freezeStats.pulls++;
+          return fn();
+        };
+        const at = { seconds: m, proxy };
+        const pc = await pull(() => ctx.pull('image', at));
+        if (!pc) return null;
+        const mk = wantsMask ? await pull(() => ctx.pull('mask', at)) : null;
+        const dp = wantsDepth ? await pull(() => ctx.pull('depth', at)) : null;
+        const cm = wantsCamera ? await pull(() => ctx.pull('camera', at)) : null;
+        return capture(ctx.gpu, pc, mk, dp, cm ?? FRONT_CAMERA, settings);
+      });
+      if (f) frozen.push({ index, f });
+    }
+    // the newest win when there are too many points to draw
+    let total = 0;
+    const kept: { index: number; f: Frozen }[] = [];
+    for (let i = frozen.length - 1; i >= 0; i--) {
+      if (total + frozen[i].f.cap.count > MAX_POINTS_SHOWN && kept.length) break;
+      total += frozen[i].f.cap.count;
+      kept.unshift(frozen[i]);
+    }
+    const key = `${sigs}|${kept.map((k) => k.index).join(',')}|${moments.join(',')}`;
+    const points = combine(kept, key);
+    if (!ctx.wants('image') && !points.count) return { image: pic, points };
+    let image: ImageValue = pic;
+    if (points.count || p.behind === 'nothing') {
+      const cubes = points.count
+        ? await drawPoints(ctx.gpu, points, { look: 'cube', sizeScale: p.cubeSize, glow: 0, fade: 0, camera, width: pic.width, height: pic.height, unit: pic.unit })
+        : null;
+      if (p.behind === 'nothing') image = cubes ?? ctx.gpu.pass({ label: 'freeze nothing', size: pic, wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return vec4f(0.0); }' });
+      else if (cubes) {
+        image = ctx.gpu.pass({
+          label: 'freeze over picture',
+          size: pic,
+          textures: { base: pic, top: cubes },
+          wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { let t = textureSampleLevel(top, smp, uv, 0.0); return t + textureSampleLevel(base, smp, uv, 0.0) * (1.0 - t.a); }',
+        });
+      }
+    }
+    return { image, points };
+  },
+});
