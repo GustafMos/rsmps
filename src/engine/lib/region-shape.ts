@@ -179,13 +179,13 @@ export function regionShapeTable(gpu: NodeGpu, shapes: (RegionShape | undefined)
  */
 export const SHAPE_WGSL = /* wgsl */ `
 fn shpBit(i: i32, w: i32, h: i32, x: i32, y: i32) -> f32 {
-  let b = clamp(y, 0, h - 1) * w + clamp(x, 0, w - 1);
+  if (x < 0 || y < 0 || x >= w || y >= h) { return 0.0; }
+  let b = y * w + x;
   let v = textureLoad(shp, vec2i(i, b / 40), 0);
   let r = b % 40;
   return f32((u32(v[r / 10]) >> u32(r % 10)) & 1u);
 }
-fn regShape(i: i32, w: i32, h: i32, q: vec2f, k: f32) -> f32 {
-  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) { return 0.0; }
+fn shpBilinear(i: i32, w: i32, h: i32, q: vec2f) -> f32 {
   let p = q * vec2f(f32(w), f32(h)) - vec2f(0.5);
   let f = floor(p);
   let t = p - f;
@@ -193,11 +193,34 @@ fn regShape(i: i32, w: i32, h: i32, q: vec2f, k: f32) -> f32 {
   let y0 = i32(f.y);
   let a = mix(shpBit(i, w, h, x0, y0), shpBit(i, w, h, x0 + 1, y0), t.x);
   let b = mix(shpBit(i, w, h, x0, y0 + 1), shpBit(i, w, h, x0 + 1, y0 + 1), t.x);
-  return smoothstep(0.5 - k, 0.5 + k, mix(a, b, t.y));
+  return mix(a, b, t.y);
 }
-/** Half width of the edge ramp for a region of box size \`boxPx\` (pixels) whose shape has \`w\` x \`h\` cells, for an edge about \`edgePx\` pixels wide. */
-fn shpSoft(boxPx: vec2f, w: i32, h: i32, edgePx: f32) -> f32 {
+/**
+ * How much of the box point q (0..1 across the box, y down) is inside region i's shape, 0..1: bilinear between cells, then a smooth step of half
+ * width s.x (in cell steps, 0.5 = as soft as the grid, small = crisp). s.y > 0 is a wider edge: the lookup is averaged over 3 x 3 taps s.y apart (in box units).
+ * \`s\` comes from shpSoft.
+ */
+fn regShape(i: i32, w: i32, h: i32, q: vec2f, s: vec3f) -> f32 {
+  var v = 0.0;
+  if (s.y <= 0.0) {
+    if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) { return 0.0; }
+    v = shpBilinear(i, w, h, q);
+  } else {
+    for (var j = -1; j <= 1; j++) {
+      for (var k = -1; k <= 1; k++) { v += shpBilinear(i, w, h, q + vec2f(f32(k) * s.y, f32(j) * s.z)); }
+    }
+    v = v / 9.0;
+  }
+  return smoothstep(0.5 - s.x, 0.5 + s.x, v);
+}
+/**
+ * Edge settings for a region whose box is \`boxPx\` pixels and whose shape has w x h cells, for an edge about \`edgePx\` pixels wide:
+ * x = half width of the smooth step, y and z = tap spacing (box units) when the edge is wider than a cell, else 0.
+ */
+fn shpSoft(boxPx: vec2f, w: i32, h: i32, edgePx: f32) -> vec3f {
   let cell = max(0.5 * (boxPx.x / f32(w) + boxPx.y / f32(h)), 0.5);
-  return clamp(0.5 * max(edgePx, 1.0) / cell, 0.02, 0.5);
+  let k = clamp(0.5 * max(edgePx, 1.0) / cell, 0.02, 0.5);
+  if (edgePx > cell * 1.5) { return vec3f(0.5, 0.5 * edgePx / max(boxPx.x, 1.0), 0.5 * edgePx / max(boxPx.y, 1.0)); }
+  return vec3f(k, 0.0, 0.0);
 }
 `;

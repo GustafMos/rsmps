@@ -4,6 +4,7 @@ import type { ParamDef } from '../../types';
 import { assignEffects, type GiveMode } from '../../lib/region-fx-assign';
 import { areaOf, validRegions } from '../../lib/track-core';
 import { MAX_REGIONS, REGION_WGSL, regionTable } from '../../lib/track-gpu';
+import { SHAPE_WGSL, regionShapeTable } from '../../lib/region-shape';
 
 const GIVE = [
   { value: 'all', label: 'All regions get A' },
@@ -66,6 +67,17 @@ const SHAPES = [
   { value: 'ellipse', label: 'Ellipse' },
 ] as const;
 
+const CUTS = [
+  { value: 'auto', label: 'Automatic' },
+  { value: 'box', label: 'Box' },
+  { value: 'object', label: 'Object shape' },
+] as const;
+const CUT_HINTS: Record<(typeof CUTS)[number]['value'], string> = {
+  auto: 'Follows the real outline of each thing when the regions have one (Detect Blobs and Regions From Mask make them), otherwise the box.',
+  box: 'Always the box, shaped by the Shape setting below.',
+  object: 'Follows the outline of each thing. A region with no outline still uses its box.',
+};
+
 const LABEL_HINT = 'Labels or ids, comma separated, e.g. "person, 12". A word matches any label that contains it.';
 const byLabel = (p: Record<string, unknown>) => p.give === 'label';
 
@@ -119,21 +131,33 @@ fn builtinFx(kind: i32, amt: f32, col: vec4f, org: vec4f, uv: vec2f, px: vec2f) 
  * WGSL for one variant. `fxIdx` lists the effect pictures that are wired (0..3); `matte` = a shape mask is wired.
  * Regions are drawn largest first, so the smallest region has the last word where regions overlap.
  */
-function shader(kind: 'image' | 'mask', fxIdx: number[], matte: boolean, csWgsl = ''): string {
+function shader(kind: 'image' | 'mask', fxIdx: number[], matte: boolean, csWgsl = '', shapes = false): string {
   // A wired effect is laid OVER the original picture, so its see-through parts show the picture (premultiplied over).
   const sampleFx = (k: number) => `over(sampleCrisp(fx${k + 1}, uv, vec2f(textureDimensions(fx${k + 1})) / u.size), org)`;
   const L = ['x', 'y', 'z', 'w'];
   const branches = [0, 1, 2, 3]
     .map((k) => `  if (k == ${k}) { return ${fxIdx.includes(k) ? sampleFx(k) : `builtinFx(i32(u.bk.${L[k]}), u.ba.${L[k]}, col${EFFECTS[k]}_at(uv), org, uv, px)`}; }`)
     .join('\n');
+  // A region with an outline is cut to it (the outline is stretched over the grown box); the others fall through to the box shapes below.
+  const objectCut = shapes
+    ? `
+  let si = regExtra(i, 1);
+  if (si.x > 0.5) {
+    let sw = i32(si.y);
+    let sh = i32(si.z);
+    let sa = regShape(i, sw, sh, p / (2.0 * hs) + vec2f(0.5), shpSoft(2.0 * hs, sw, sh, u.shapeEdge));
+    ${matte ? 'return sa * textureSampleLevel(matte, smp, uv, 0.0).r;' : 'return sa;'}
+  }`
+    : '';
   const head = csWgsl + /* wgsl */ `
 ${REGION_WGSL}
+${shapes ? SHAPE_WGSL : ''}
 fn regCov(i: i32, px: vec2f, uv: vec2f) -> f32 {
   let b = regBox(i) * vec4f(u.size, u.size);
   let c = (b.xy + b.zw) * 0.5;
   let full = max(b.zw - b.xy, vec2f(0.0));
   let hs = max(full * (0.5 + u.grow * 0.01), vec2f(0.5));
-  let p = px - c;
+  let p = px - c;${objectCut}
   var d = 0.0;
   if (u.shape < 0.5) { d = sdBox(p, hs); }
   else if (u.shape < 1.5) { d = sdRoundBox(p, hs, u.round * min(hs.x, hs.y)); }
@@ -248,7 +272,7 @@ export function regionFxSummary(p: Record<string, unknown>, wired?: ReadonlySet<
   });
   const give = names.length > 1 ? ` · ${GIVE.find((g) => g.value === p.give)?.label.toLowerCase() ?? ''}` : '';
   if (!names.length) return 'No effect chosen: pick one for Effect A';
-  return `${names.join(', ')}${give}${p.invert ? ' · everything except the regions' : ''}`;
+  return `${names.join(', ')}${give}${p.cut === 'object' ? ' · cut to each outline' : ''}${p.invert ? ' · everything except the regions' : ''}`;
 }
 
 export default defineNode({
@@ -298,6 +322,17 @@ export default defineNode({
     labelsC: { advanced: true, type: 'string', default: '', label: 'Effect C gets', hint: LABEL_HINT, visibleIf: byLabel },
     labelsD: { advanced: true, type: 'string', default: '', label: 'Effect D gets', hint: LABEL_HINT, visibleIf: byLabel },
     seed: { advanced: true, type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', visibleIf: (p) => p.give === 'random' },
+    cut: {
+      type: 'enum',
+      default: 'auto',
+      // a node saved before this setting existed cut to the box
+      absent: 'box',
+      options: CUTS,
+      optionHints: CUT_HINTS,
+      label: 'Cut to',
+      hint: 'What each effect is cut to: the real outline of the thing, or its box.',
+    },
+    shapeEdge: { advanced: true, type: 'number', default: 0, min: 0, max: 40, step: 0.5, unit: 'px', label: 'Shape edge', hint: 'Softens the edge of an outline. 0 is as crisp as the screen allows.', visibleIf: (p) => p.cut !== 'box' },
     shape: { type: 'enum', default: 'rect', options: SHAPES, label: 'Shape' },
     roundness: { advanced: true, type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Roundness', visibleIf: (p) => p.shape === 'rounded' },
     grow: { type: 'number', default: 0, min: -90, max: 300, step: 1, label: 'Grow', hint: 'Makes every region bigger (or smaller when negative), in percent of its own size on each side.' },
@@ -326,7 +361,10 @@ export default defineNode({
     });
     // Largest first, so a small region drawn later keeps its own effect inside a big one.
     const order = all.map((_, i) => i).sort((a, b) => areaOf(all[b].box) - areaOf(all[a].box) || all[a].id - all[b].id || a - b);
-    const regs = regionTable(ctx.gpu, order.map((i) => all[i].box), [order.map((i) => [effects[i], 0, 0, 0])]);
+    // Outlines (when the regions have them and "Cut to" asks for them): a small extra table, and one more row next to the boxes. Without any, the pass is exactly the old one.
+    const table = p.cut === 'box' ? null : regionShapeTable(ctx.gpu, order.map((i) => all[i].shape));
+    const regs = regionTable(ctx.gpu, order.map((i) => all[i].box), [order.map((i) => [effects[i], 0, 0, 0]), ...(table ? [table.info] : [])]);
+    const shapeTex = table ? { shp: table } : {};
 
     const uniforms = {
       n: all.length,
@@ -336,6 +374,7 @@ export default defineNode({
       feather: Math.max(p.feather, 1),
       inv: p.invert,
       amount: p.amount,
+      ...(table ? { shapeEdge: p.shapeEdge } : {}),
       first: active.indexOf(true),
       bk: builtin as [number, number, number, number],
       ba: [p.amtA, p.amtB, p.amtC, p.amtD] as [number, number, number, number],
@@ -349,18 +388,18 @@ export default defineNode({
     const image = ctx.gpu.pass({
       label: 'region-fx',
       size: img,
-      textures: { src: img, regs, ...fxTex, ...matteTex, ...cs.textures },
+      textures: { src: img, regs, ...shapeTex, ...fxTex, ...matteTex, ...cs.textures },
       uniforms: { ...uniforms, ...cs.uniforms },
-      wgsl: shader('image', fxIdx, !!matte, cs.wgsl),
+      wgsl: shader('image', fxIdx, !!matte, cs.wgsl, !!table),
     });
     const out: Record<string, unknown> = { image };
     if (ctx.wants('mask')) {
       out.mask = ctx.gpu.passMask({
         label: 'region-fx-mask',
         size: img,
-        textures: { regs, ...matteTex },
+        textures: { regs, ...shapeTex, ...matteTex },
         uniforms,
-        wgsl: shader('mask', [], !!matte),
+        wgsl: shader('mask', [], !!matte, '', !!table),
       });
     }
     return out;
