@@ -1816,6 +1816,15 @@ export interface NodeDef<
    */
   maskable?: boolean;
   /**
+   * Opt out of "Only affect". Every picture effect (an `image` input and an `image` output, in the colour, filter, stylize, pixel, transform or
+   * time group) gets the Only affect section from the kernel: channels, brightness range, invert, mix and a hidden mask socket (see
+   * `src/engine/lib/only-affect.ts`). Set `limitable: false` where blending with the input makes no sense (a node that changes the picture
+   * size, a source of other frames, an analysis). The list of opted-out nodes is pinned by `only-affect.test.ts`.
+   */
+  limitable?: false;
+  /** Set by the kernel when it added the Only affect section to this node (never in a node's own definition). */
+  onlyAffect?: true;
+  /**
    * The node may call `ctx.previous()` (its own output for frame - 1). The engine then indexes this node's results by frame.
    * Such a node may also return an extra image under the reserved name `carry` (not declared in `outputs`, never shown or wired): it is kept
    * with the cache entry and handed back by `ctx.previous({ carry: true })`. Feedback keeps its second window there.

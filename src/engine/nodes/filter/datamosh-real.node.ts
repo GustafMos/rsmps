@@ -129,6 +129,7 @@ async function moshOnce(job: ProcessCtx, svc: DatamoshService, p: MoshParams & {
 
 export default defineNode({
   id: 'datamosh-real',
+  limitable: false, // no Only affect: see ONLY_AFFECT_OPTED_OUT in only-affect.test.ts
   title: 'Codec Datamosh',
   category: 'filter',
   description:

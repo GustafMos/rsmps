@@ -4,6 +4,7 @@ import { EDGE_WGSL } from '../../lib/util-wgsl';
 
 export default defineNode({
   id: 'pad',
+  limitable: false, // no Only affect: see ONLY_AFFECT_OPTED_OUT in only-affect.test.ts
   title: 'Pad Canvas',
   category: 'transform',
   description: 'Make the canvas bigger by adding margins or by reaching a target aspect ratio, and fill the new area.',

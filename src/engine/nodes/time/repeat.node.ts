@@ -12,6 +12,7 @@ export function repeatTime(t: number, p: { length: number; speed: number; keepRu
 
 export default defineNode({
   id: 'repeat',
+  limitable: false, // no Only affect: see ONLY_AFFECT_OPTED_OUT in only-affect.test.ts
   title: 'Repeat',
   category: 'time',
   description: 'Gives what you wire into it its own loop: its own length and speed, whatever the length of the project. Or never starts over at all.',

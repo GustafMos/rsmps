@@ -4,6 +4,7 @@
  * from its type, resolved params and the signatures of its inputs. A node is
  * re-rendered per frame only if it (or something upstream) actually read the clock.
  */
+import { onlyAffectIsOff, onlyAffectUniforms, onlyAffectWgsl, readOnlyAffect } from './lib/only-affect';
 import { drawDots } from './lib/points-rebuild';
 import { conversionFor, conversionWay, type ConvertEnv } from './conversions';
 import { conversionStats, isPendingColor, runConversion } from './convert-run';
@@ -1755,7 +1756,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         this.checkOutputs(def, outputs);
         if (def.keepsState && outputs.state !== undefined) this.keepState(id, scope.frame, outputs.state);
         if (def.feedback) this.feedbackRan.set(id, scope);
-        if (def.maskable) this.applyMask(def, inputs, outputs, params.mix as number);
+        if (def.onlyAffect) this.applyOnlyAffect(def, inputs, outputs, params);
         await this.gpu.checkErrors();
         if (this.measureGpu) await this.gpu.device.queue.onSubmittedWorkDone().catch(() => undefined);
         for (const v of Object.values(outputs)) {
@@ -1849,12 +1850,16 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     return sig;
   }
 
-  /** Fusion-style effect mask + mix, applied by the kernel for `maskable` nodes. */
-  private applyMask(def: AnyNodeDef, inputs: Record<string, Value | Value[] | null>, outputs: Record<string, Value | null>, mix: number): void {
+  /**
+   * "Only affect" (lib/only-affect.ts): limit what the effect changed to some channels, a brightness range of the ORIGINAL picture and / or a
+   * mask, and mix it with the original. No extra pass at all while nothing is limited.
+   */
+  private applyOnlyAffect(def: AnyNodeDef, inputs: Record<string, Value | Value[] | null>, outputs: Record<string, Value | null>, params: Record<string, unknown>): void {
+    const o = readOnlyAffect(params);
     const mask = inputs.mask as MaskValue | null;
-    if (!mask && mix >= 1) return;
-    const outName = Object.keys(def.outputs).find((o) => def.outputs[o].type === 'image');
-    const inName = Object.keys(def.inputs).find((i) => def.inputs[i].type === 'image');
+    if (onlyAffectIsOff(o, !!mask)) return;
+    const outName = Object.keys(def.outputs).find((n) => def.outputs[n].type === 'image');
+    const inName = def.inputs.image?.type === 'image' ? 'image' : Object.keys(def.inputs).find((i) => def.inputs[i].type === 'image');
     if (!outName || !inName) return;
     const out = outputs[outName] as ImageValue | null;
     const src = inputs[inName] as ImageValue | null;
@@ -1869,13 +1874,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       label: 'effect-mask',
       size: same ? out : src,
       textures,
-      uniforms: { mix },
-      wgsl: `fn fx(uv: vec2f, px: vec2f) -> vec4f {
-  let a = textureSampleLevel(ta, smpNearest, uv, 0.0);
-  let b = textureSampleLevel(tb, smpNearest, uv, 0.0);
-  ${mask ? 'let k = u.mix * textureSampleLevel(m, smp, uv, 0.0).r;' : 'let k = u.mix;'}
-  return mix(a, b, k);
-}`,
+      uniforms: onlyAffectUniforms(o),
+      wgsl: onlyAffectWgsl(!!mask),
     });
     const cell = same ? out.cell : src.height / out.height;
     outputs[outName] = cell !== undefined && cell > 1 ? { ...blended, cell } : blended;

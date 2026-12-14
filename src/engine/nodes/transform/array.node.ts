@@ -210,6 +210,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 
 export default defineNode({
   id: 'array',
+  limitable: false, // no Only affect: see ONLY_AFFECT_OPTED_OUT in only-affect.test.ts
   title: 'Array',
   category: 'transform',
   description:

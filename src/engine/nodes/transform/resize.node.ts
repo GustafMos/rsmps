@@ -2,6 +2,7 @@ import { defineNode } from '../../define';
 
 export default defineNode({
   id: 'resize',
+  limitable: false, // no Only affect: see ONLY_AFFECT_OPTED_OUT in only-affect.test.ts
   title: 'Resize',
   category: 'transform',
   description: 'Change the image resolution by percent, to a given height / width / long side, or to an exact size.',

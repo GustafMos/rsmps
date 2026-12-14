@@ -3,6 +3,7 @@ import { wrapSeconds } from '../../lib/util-time';
 
 export default defineNode({
   id: 'time-offset',
+  limitable: false, // no Only affect: see ONLY_AFFECT_OPTED_OUT in only-affect.test.ts
   title: 'Time Offset',
   category: 'time',
   description: 'Shift footage earlier or later in time. With Wrap on, what falls off one end comes back on the other so a loop stays a loop.',

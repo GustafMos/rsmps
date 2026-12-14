@@ -107,6 +107,7 @@ async function analyse(job: ProcessCtx): Promise<{ meta: Record<string, unknown>
 
 export default defineNode({
   id: 'stabilize',
+  limitable: false, // no Only affect: see ONLY_AFFECT_OPTED_OUT in only-affect.test.ts
   title: 'Stabilize',
   category: 'transform',
   description:

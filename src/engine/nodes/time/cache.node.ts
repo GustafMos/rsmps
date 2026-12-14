@@ -23,6 +23,7 @@ const DEFAULT_MAX_BYTES = 3 * 1024 * 1024 * 1024;
 
 export default defineNode({
   id: 'cache',
+  limitable: false, // no Only affect: see ONLY_AFFECT_OPTED_OUT in only-affect.test.ts
   title: 'Cache / Bake',
   category: 'time',
   description:

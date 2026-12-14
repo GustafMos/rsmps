@@ -103,7 +103,7 @@ Exemplars to copy from (read the one closest to your node first):
    actually animating: reading it makes the node re-render every frame. With Loop on the user must never have to "do the math":
    a rate that is not a whole number of cycles, a period that does not divide the loop, a sequence that does not come round
    (palette length, hue step) is closed FOR them. See "Loop snapping" under Pending rules and `lib/loop-snap.ts`.
-6. **Do not implement masking or mix.** Set `maskable: true`.
+6. **Do not implement masking or mix.** Set `maskable: true`. Since 0.90 every picture effect (an `image` input and output in the color, filter, stylize, pixel, transform or time group) gets the same "Only affect" section from the kernel without asking: channels, a brightness range of the original, invert, Mix and a Mask socket (`lib/only-affect.ts`, `Engine.applyOnlyAffect`; no extra pass while nothing is limited). Opt out with `limitable: false` where blending with the input is wrong (size changes, other frames, analysis); `only-affect.test.ts` pins the list.
 7. **No CPU pixel loops** unless there is no GPU formulation; then set `cpu: true`, use
    `ctx.gpu.read` / `ctx.gpu.upload`, and keep it to analysis on small images where possible.
    Error-prone-but-possible GPU work (compute shaders via `ctx.gpu.device`) is welcome.
@@ -280,7 +280,7 @@ where cache nodes go to bake a whole group.
 
 28. **Art grids.** `ImageValue.cell` (optional, >= 1, may be fractional) says "this image is a crisp (nearest) upscale of an art
     grid; one art pixel covers `cell` texels". Absent or 1 = a normal image. It is set by Pixelate (when it keeps the source size:
-    `Keep source size`, or any Mask / Mix < 1) and by the kernel's `applyMask`, which crisp-upscales a maskable node's smaller output
+    `Keep source size`, or any Mask / Mix < 1) and by the kernel's `applyOnlyAffect`, which crisp-upscales a maskable node's smaller output
     to the input size before blending and stamps `cell = inputHeight / outputHeight`. Per-pixel pixel-art nodes (Dither, Quantize,
     Palette Swap, Mosaic) must work on the grid when `cell > 1`: wrap the effect in `withArtGrid(gpu, image, pixelSizeTexels, (art, grid) => ...)`
     from `lib/art-grid.ts`. It point-samples the input at cell centers down to `round(size / cell)`, runs your function on that

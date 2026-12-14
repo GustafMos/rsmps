@@ -1,4 +1,5 @@
 import { ragdollOf } from '../../engine/lib/ragdoll/setup';
+import { canSplitIntoChannels } from '../store/split-channels-wire';
 import { opensWorkspace } from '../workspace3d/model';
 import { openWorkspace3d } from '../workspace3d/workspaceStore';
 import { splitMergeOffers } from '../store/split-merge';
@@ -97,6 +98,7 @@ export function NodeContextMenu() {
           ]
         : []),
       { label: 'Insert node…', icon: 'plus', onClick: () => e && ed.openAddMenu({ clientX: req.clientX, clientY: req.clientY, world: graphCtl.toWorld(req.clientX, req.clientY), insertEdge: edgeId }) },
+      ...(canSplitIntoChannels(ed.level, ed.registry, edgeId) ? [{ label: 'Split into channels', icon: 'layout' as const, onClick: () => { ed.splitWireIntoChannels(edgeId); } } as MenuItem] : []),
       { sep: true },
       { label: 'Delete wire', icon: 'trash', onClick: () => ed.disconnect(edgeId) },
       { sep: true },

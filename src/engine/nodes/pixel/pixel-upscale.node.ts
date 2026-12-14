@@ -4,6 +4,7 @@ import { assertTextureSize } from '../../lib/pixel-gpu';
 /** Integer nearest-neighbour enlarge: every pixel becomes an exact factor×factor block. */
 export default defineNode({
   id: 'pixel-upscale',
+  limitable: false, // no Only affect: see ONLY_AFFECT_OPTED_OUT in only-affect.test.ts
   title: 'Pixel Upscale',
   category: 'pixel',
   description: 'Enlarges by a whole number with nearest-neighbor sampling, so pixel art stays perfectly crisp.',

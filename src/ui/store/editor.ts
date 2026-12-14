@@ -2,6 +2,7 @@
  * The editor store: one document, selection, view and UI prefs, with undo/redo as a stack of
  * GraphDoc references (the pure helpers in engine/graph share structure, so this is cheap).
  */
+import { splitIntoChannels } from './split-channels-wire';
 import { hideSupportLinks } from '../../io/android';
 import { setAllFor, setCameraFor, showInAr, walkAround } from '../../engine/lib/ar-setup';
 import { setThings } from '../../engine/lib/materials-things';
@@ -2376,6 +2377,11 @@ export class Editor {
       const next = this.insertInto(made.graph, made.node.id, edgeId);
       return next === made.graph ? g : next;
     });
+  }
+
+  /** "Split into channels" on a picture wire: Split Channels + Join Channels with four wires between them, ONE undo step. */
+  splitWireIntoChannels(edgeId: string): void {
+    this.editLevel((g) => splitIntoChannels(g, this.registry, edgeId));
   }
 
   insertOnEdge(nodeId: string, edgeId: string): void {

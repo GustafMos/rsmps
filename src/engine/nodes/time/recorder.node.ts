@@ -21,6 +21,7 @@ import { defineAudio } from '../../audio/types';
  */
 export default defineNode({
   id: 'recorder',
+  limitable: false, // no Only affect: see ONLY_AFFECT_OPTED_OUT in only-affect.test.ts
   title: 'Recorder',
   category: 'time',
   description: 'Records the picture wired into it, live, with the sound wired into it (or the sound that is playing), into a clip in Media. Passes the picture on unchanged, so it can sit anywhere in a chain. Press Record in its settings to make a clip, or the camera button to save one picture.',
