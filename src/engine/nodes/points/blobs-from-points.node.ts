@@ -1,6 +1,6 @@
 import { defineNode } from '../../define';
 import { pointsOnCpu } from '../../lib/points-gpu';
-import { blobsFromPoints, type BlobsResult } from '../../lib/points-shape';
+import { blobsFromPoints, pointsFromSdf, type BlobsResult } from '../../lib/points-shape';
 import { renderSdf, type SdfRenderParams } from '../../lib/sdf-render';
 import { SDF_SCENE_PARAMS } from '../../lib/sdf-scene-params';
 import { sdfBounds, sdfValue } from '../../lib/sdf-scene';
@@ -46,8 +46,12 @@ export default defineNode({
     seeAlso: ['to-points', 'liquid-surface', 'sdf-scene', 'sdf-combine'],
   },
   inputs: { points: { type: 'points', label: 'Points', required: true } },
-  outputs: { sdf: { type: 'sdf', label: 'Shape' }, image: { type: 'image', label: 'Picture' } },
-  optionalOutputs: ['image'],
+  outputs: {
+    sdf: { type: 'sdf', label: 'Shape' },
+    image: { type: 'image', label: 'Picture' },
+    points: { type: 'points', label: 'Points', hint: 'Points spread through the blob, in its colours (up to 20,000). Handy to fill the melted shape again.' },
+  },
+  optionalOutputs: ['image', 'points'],
   previewOutput: 'image',
   defaultPins: ['smoothness', 'size'],
   params: {
@@ -73,7 +77,7 @@ export default defineNode({
   },
   async render(ctx) {
     const raw = ctx.in.points as PointsValue | null;
-    if (!raw || raw.count <= 0) return { sdf: sdfValue(null), image: ctx.wants('image') ? ctx.gpu.alloc(Math.max(1, Math.round(ctx.canvas.width)), Math.max(1, Math.round(ctx.canvas.height)), ctx.canvas.unit) : null };
+    if (!raw || raw.count <= 0) return { sdf: sdfValue(null), points: null, image: ctx.wants('image') ? ctx.gpu.alloc(Math.max(1, Math.round(ctx.canvas.width)), Math.max(1, Math.round(ctx.canvas.height)), ctx.canvas.unit) : null };
     const p = ctx.params;
     const detail = ['low', 'normal', 'high', 'max'].indexOf(p.detail);
     const made = await memo(raw, `${p.smoothness}/${p.size}/${detail}`, async () => blobsFromPoints(await pointsOnCpu(ctx.gpu, raw), { size: p.size, smoothness: p.smoothness, detail: Math.max(0, detail) }, ctx.path));
@@ -96,6 +100,7 @@ export default defineNode({
         wantDepth: false,
       }).image;
     }
-    return { sdf: value, image };
+    const points = ctx.wants('points') && made ? pointsFromSdf(value, { where: 'inside', count: Math.min(20_000, Math.max(500, raw.count)), seed: 1 }) : null;
+    return { sdf: value, image, points };
   },
 });

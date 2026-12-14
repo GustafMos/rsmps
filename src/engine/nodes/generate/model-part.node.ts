@@ -1,5 +1,5 @@
 import { defineNode } from '../../define';
-import { splitModel } from '../../lib/model-value';
+import { partNames, splitModel } from '../../lib/model-value';
 import type { ModelValue } from '../../types';
 
 /**
@@ -27,7 +27,7 @@ export default defineNode({
   inputs: { model: { type: 'model', label: '3D Model', required: true } },
   outputs: { part: { type: 'model', label: 'Part' }, rest: { type: 'model', label: 'Rest' } },
   params: {
-    part: { type: 'number', default: 1, min: 1, max: 9999, softMax: 32, step: 1, integer: true, label: 'Part', hint: 'Which part to pull out: 1 is the first part of the model. A number past the last part picks the last one.' },
+    part: { type: 'number', default: 1, min: 1, max: 9999, softMax: 32, step: 1, integer: true, label: 'Part', namesFrom: { input: 'model', list: (v) => (v && (v as ModelValue).kind === 'model' ? partNames(v as ModelValue) : []) }, hint: 'Which part to pull out: pick it from the list of the model\'s parts, or type its number (1 is the first). A number past the last part picks the last one.' },
     posX: { type: 'number', default: 0, min: -20, max: 20, step: 0.01, scrubSpan: 8, label: 'Move X', group: 'Move this part', hint: 'Scene units. Moves only this part, from where it is in the model.' },
     posY: { type: 'number', default: 0, min: -20, max: 20, step: 0.01, scrubSpan: 8, label: 'Move Y', group: 'Move this part' },
     posZ: { type: 'number', default: 0, min: -20, max: 20, step: 0.01, scrubSpan: 8, label: 'Move Z', group: 'Move this part' },

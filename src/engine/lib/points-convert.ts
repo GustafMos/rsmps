@@ -5,6 +5,7 @@ import { pointsOnCpu } from './points-gpu';
 import { heightsFromPoints, pixelsFromPoints, pointsToMask, pointsToPicture, terrainFromHeights, type Canvas, type Pixels } from './points-rebuild';
 import { pointsFromAnimal, pointsFromBody, pointsFromFace, pointsFromPalette, pointsFromRegions, pointsToAnimal, pointsToBody, pointsToFace, pointsToPalette, pointsToRegions } from './points-data';
 import { blobsFromPoints, pointsFromSdf } from './points-shape';
+import { volumeToPoints } from './volume-points';
 import { sdfValue } from './sdf-scene';
 import { pointsFromModel, pointsFromPath, pointsFromMask, pointsFromPicture, pointsFromTerrain, pointsToModel, pointsToPath } from './points';
 
@@ -22,7 +23,13 @@ function cached<I extends object, O>(fn: (v: I, env: Parameters<ConvertRunner>[1
   };
 }
 
-const model = cached((v: ModelValue) => pointsFromModel(v));
+const meshPoints = cached((v: ModelValue) => pointsFromModel(v));
+const hasVolume = (v: ModelValue) => v.parts.some((p) => !!p.volume && (!!p.volume.gas || !!p.volume.fog));
+/** A model of meshes is cached; one with smoke, fire or fog parts is sampled where the cloud is thick (not cached: it holds card textures made in the caller's scope). */
+async function model(v: ModelValue, env: Parameters<ConvertRunner>[1]): Promise<PointsValue> {
+  if (!hasVolume(v)) return meshPoints(v, env);
+  return (await volumeToPoints(gpuOf(env), v)) ?? meshPoints(v, env);
+}
 /** A shape field to points on its surface (the To Points node has the settings). */
 const sdfPts = cached((v: SdfValue) => pointsFromSdf(v, { where: 'surface', count: 5000, seed: 1 }));
 /** Points to a blobby shape field (Blobs from Points has the settings). */

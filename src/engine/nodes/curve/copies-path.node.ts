@@ -65,9 +65,9 @@ export default defineNode({
       const count = modelCopyBudget(modelTriangles(model), Math.round(p.count)).copies;
       const { matrices } = copyMatrices(path, { count, align: p.align, scale: 1, scaleEnd: p.scaleEnd, slide });
       const { fits } = fitModel(model.parts, p.copySize);
-      for (const m of matrices) {
-        model.parts.forEach((part, i) => parts.push({ ...part, matrix: mul4(m, fits[i].matrix) }));
-      }
+      matrices.forEach((m, k) => {
+        model.parts.forEach((part, i) => parts.push({ ...part, name: model.parts.length > 1 && part.name ? `Copy ${k + 1} · ${part.name}` : `Copy ${k + 1}`, matrix: mul4(m, fits[i].matrix) }));
+      });
     }
     const camera = ctx.in.camera ?? framedCamera(p, path.pts, p.copySize * Math.max(1, p.scaleEnd), size.width, size.height);
     const image = await renderModelParts(ctx, p, size, camera, parts);

@@ -25,6 +25,9 @@ export function modelPart(mesh: ParsedModel, p: ModelPartParams, time: Pick<Time
   return { mesh, matrix: place.modelM, shading, tint: { mode, color: [c[0], c[1], c[2], c[3]] }, ...(material ? { material } : {}) };
 }
 
+/** The name of each part of a model as the user sees it: the part's own name, else "Part N". */
+export const partNames = (model: ModelValue): string[] => model.parts.map((q, i) => (q.name?.trim() ? q.name.trim() : `Part ${i + 1}`));
+
 /** A 3D Model wire value (no parts = nothing to draw). */
 export const modelValue = (parts: ModelPart[]): ModelValue => ({ kind: 'model', parts });
 

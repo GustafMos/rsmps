@@ -3,6 +3,7 @@ import { simpleCamera } from '../../lib/gen-camera';
 import { applyCameraLight, LIGHT_FROM_CAMERA_PARAM } from '../../lib/gen-3d';
 import { drawFog, FOG_CUSTOM_BASE, FOG_LOOKS, FOG_STEPS, lightVector, type FogLook, type FogParams, type FogQuality, type Rgb } from '../../lib/fog';
 import { fogPart, modelValue } from '../../lib/model-value';
+import { fogPointsCpu } from '../../lib/volume-points';
 import type { CameraValue } from '../../types';
 
 /**
@@ -40,8 +41,12 @@ export default defineNode({
     depth: { type: 'image', label: 'Depth' },
     camera: { type: 'camera', label: 'Camera' },
   },
-  outputs: { image: { type: 'image', label: 'Image' }, model: { type: 'model', label: '3D Model' } },
-  optionalOutputs: ['model'],
+  outputs: {
+    image: { type: 'image', label: 'Image' },
+    model: { type: 'model', label: '3D Model' },
+    points: { type: 'points', label: 'Points', hint: 'A point wherever the fog is thick enough, in the fog colour, in a box 8 wide round the middle. Its values: density (how thick, 0 to 1).' },
+  },
+  optionalOutputs: ['model', 'points'],
   defaultPins: ['look', 'density'],
   params: {
     look: {
@@ -132,6 +137,7 @@ export default defineNode({
     const image = drawFog(ctx.gpu, { fog, camera: cam, picture: pic ?? null, depth: depth ?? null, size });
     // the same fog as a part for a 3D Scene (drawn there over the scene's own picture and depth, with the scene's camera and light)
     const model = ctx.wants('model') ? modelValue([fogPart(fog)]) : null;
-    return { image, model };
+    const points = ctx.wants('points') ? fogPointsCpu(fog) : null;
+    return { image, model, points };
   },
 });

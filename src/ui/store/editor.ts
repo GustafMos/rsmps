@@ -12,6 +12,7 @@ import { flowThroughPicture } from '../../engine/lib/flow-setup';
 import { cutWithShape, giveOwnLoop, moveResult3d } from '../../engine/lib/boolean-setup';
 import { putInScene } from '../../engine/lib/scene-setup';
 import { plantTrees } from '../../engine/lib/environment/plant-setup';
+import { setOnFire as setNodeOnFire } from '../../engine/lib/fire-setup';
 import { colorLand } from '../../engine/lib/terrain-land-colors-setup';
 import { addCape } from '../../engine/lib/cape-setup';
 import { moveAlongPath, pointCameraAt, addFromPath, type PathUse } from '../../engine/lib/path-setup';
@@ -1976,6 +1977,26 @@ export class Editor {
     this.patch({ selection: [m.scatterId], selectedFrame: null });
     this.toast(m.created ? 'Planted trees on the land. Change Amount, Seed or Spacing on the Scatter to change the forest.' : 'This land already has trees.', 'ok');
     return m.scatterId;
+  }
+
+  /** "Set on fire" on any node that makes points, ONE undo step: a Smoke & Fire 3D burns from its points (and joins its 3D Scene if it has one). Returns the fire's id (null on an error, which is a toast). */
+  setOnFire(id: string): string | null {
+    let made: { fireId: string; created: boolean } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = setNodeOnFire(g, this.registry, id);
+        made = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that on fire.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    const m = made as { fireId: string; created: boolean };
+    this.patch({ selection: [m.fireId], selectedFrame: null });
+    this.toast(m.created ? 'Set on fire. Change the flames on the new Smoke & Fire 3D.' : 'This is already on fire.', 'ok');
+    return m.fireId;
   }
 
   /** "Color the land" on a Terrain 3D, ONE undo step: a Land Colors fed by the same terrain is wired into Colors from above. Returns its id (null on an error, which is a toast). */
