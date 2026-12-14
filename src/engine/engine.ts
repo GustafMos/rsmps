@@ -1859,7 +1859,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     const mask = inputs.mask as MaskValue | null;
     if (onlyAffectIsOff(o, !!mask)) return;
     const outName = Object.keys(def.outputs).find((n) => def.outputs[n].type === 'image');
-    const inName = Object.keys(def.inputs).find((i) => def.inputs[i].type === 'image');
+    const inName = def.inputs.image?.type === 'image' ? 'image' : Object.keys(def.inputs).find((i) => def.inputs[i].type === 'image');
     if (!outName || !inName) return;
     const out = outputs[outName] as ImageValue | null;
     const src = inputs[inName] as ImageValue | null;
