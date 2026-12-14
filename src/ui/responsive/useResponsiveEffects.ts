@@ -5,6 +5,7 @@ import { frameLegible } from '../graph-touch/phoneGraph';
 import { useApp, useEd } from '../store/context';
 import { applyDeviceDefaults } from './deviceDefaults';
 import { installFocusReveal, installVisualViewportVars } from './keyboardAvoid';
+import { installPageZoomGuard } from './pageZoomGuard';
 import { installLongPress } from './longPress';
 import { installViewerTouch } from './viewerTouch';
 import { dispatchShell, shellStore, showTab, useShell } from './shellStore';
@@ -33,9 +34,11 @@ export function useResponsiveEffects(): void {
   useEffect(() => {
     const a = installVisualViewportVars();
     const b = installFocusReveal();
+    const c = installPageZoomGuard();
     return () => {
       a();
       b();
+      c();
     };
   }, []);
 
