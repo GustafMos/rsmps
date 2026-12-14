@@ -2,6 +2,12 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [Unreleased]
+
+### Fixed
+- Cameras left on Resolution "Auto" now open at up to 1920 × 1080. Before, the browser opened them at 640 × 480, so the picture and every recording of it looked soft and noisy.
+- Recorder clips are full quality and steady. Automatic now records the camera itself and adds the effects when you stop, at full size and every frame, on a computer too (before, a computer recorded the preview, which is smaller and skips frames when the project runs slow). Clips get more data, so they look clean instead of noisy, and each camera picture is taken once, so no frame is doubled or skipped. When "As seen" records a preview that is smaller than the clip, the Recorder says so.
+
 ## [0.90.0-beta.20] - 2026-12-14
 
 Build your own effects, part 2: small pieces for your own glitches.

@@ -21,7 +21,6 @@ import type { Io } from '../../io/api';
 import { readFrameParams, resolveFrame } from '../../io/frame';
 import { LiveRecorder, formatElapsed, recordBitrate, streamFrameRate, pictureFileName, takeFileName, type RecordDetail } from '../../io/live-record';
 import type { SignalCapture } from '../../io/signals';
-import { isHandheld } from '../lib/handheld';
 import type { Editor } from './editor';
 import { createStore, type Store } from './createStore';
 
@@ -57,6 +56,8 @@ export interface RecorderSettings {
   download: boolean;
   /** 'smooth': record the sources and render the effects afterwards. 'seen': record what the viewer shows. */
   quality: 'smooth' | 'seen';
+  /** The quality was left on Automatic: smooth when a camera feeds the Recorder, as seen otherwise (and then no toast says so). */
+  auto: boolean;
   /** How much data the clip gets: 'high' (default), 'best' (bigger files) or 'standard' (smaller files). */
   detail: RecordDetail;
   /** Smooth takes: keep the raw clips in Media after the clip was rendered. */
@@ -64,17 +65,19 @@ export interface RecorderSettings {
 }
 
 /**
- * A Recorder node's settings, with defaults for anything missing or odd. "Automatic" quality is the smooth way on a phone or tablet
- * (which cannot hold the frame rate with effects on) and the instant way on a computer.
+ * A Recorder node's settings, with defaults for anything missing or odd. "Automatic" quality is the smooth way on every device (the
+ * camera is recorded as it comes and the effects are rendered at full size and every frame); when no live camera feeds the
+ * Recorder it falls back to as seen, quietly (`auto`). `_handheld` is kept for older callers and no longer matters.
  */
-export function recorderSettings(params: Readonly<Record<string, unknown>>, handheld: boolean = isHandheld()): RecorderSettings {
+export function recorderSettings(params: Readonly<Record<string, unknown>>, _handheld?: boolean): RecorderSettings {
   const side = Number(params.size);
   return {
     time: params.time === 'loop' ? 'loop' : 'run',
     sound: params.sound !== false,
     download: params.download !== false,
     maxSide: side === 1280 || side === 3840 ? side : 1920,
-    quality: params.quality === 'smooth' || params.quality === 'seen' ? params.quality : handheld ? 'smooth' : 'seen',
+    quality: params.quality === 'smooth' || params.quality === 'seen' ? params.quality : 'smooth',
+    auto: params.quality !== 'smooth' && params.quality !== 'seen',
     detail: params.detail === 'standard' || params.detail === 'best' ? params.detail : 'high',
     keepRaw: params.keepRaw !== false,
   };
@@ -377,7 +380,12 @@ export class RecorderController {
       () => follow.dispose(),
       this.env.every(500, () => this.store.set((s) => (s.phase === 'recording' ? { ...s, seconds: this.rec.elapsed } : s))),
     );
-    this.store.set((s) => ({ ...IDLE, picture: s.picture, phase: 'recording', nodeId, lastName: s.lastName, retry: s.retry }));
+    const notes: string[] = [];
+    const project = ed.state.graph.project;
+    const want = Math.min(settings.maxSide, Math.max(project.width, project.height));
+    const have = Math.max(canvas.width, canvas.height);
+    if (have > 0 && have < want - 2) notes.push(`The preview is shown at ${Math.max(1, Math.round((have / want) * 100))} % size, so this clip is too. For a full-size clip choose Smooth, effects after.`);
+    this.store.set((s) => ({ ...IDLE, picture: s.picture, phase: 'recording', nodeId, lastName: s.lastName, retry: s.retry, notes }));
     if (plan !== 'none' && !io.stream.audioStream()) ed.toast('Recording without sound: the sound could not be started. Press Enable audio and record again to include it.', 'info');
     else if (plan === 'mix') ed.toast('Recording the sound that is playing. To record one particular sound, wire it into the Recorder\'s Sound input.', 'info');
   }
@@ -439,7 +447,7 @@ export class RecorderController {
       })
       .filter((n) => n.source !== null);
     if (!inputs.length) {
-      ed.toast('No live camera feeds this Recorder, so it records what the viewer shows. For a smooth file of a clip with effects use Export: it renders every frame.', 'info');
+      if (!settings.auto) ed.toast('No live camera feeds this Recorder, so it records what the viewer shows. For a smooth file of a clip with effects use Export: it renders every frame.', 'info');
       return false;
     }
     if (inputs.length > MAX_TAKE_SOURCES) {
@@ -471,7 +479,9 @@ export class RecorderController {
         rec.start(picture, {
           // the camera's own rate when the browser tells it, so no frame it delivers is lost; the project's otherwise
           fps: own ?? fps,
-          detail: settings.detail,
+          // the raw clip is encoded again when the take is rendered, so it keeps all it can: the chosen clip size and the best detail
+          maxSide: settings.maxSide,
+          detail: 'best',
           label: `${liveTakeLabel(n.type)} raw${i ? ` ${i + 1}` : ''}`,
           // the clip holds the picture the way the node shows it (mirrored, turned), so the Media In that replaces it needs no Flip
           orient: () => n.orient,
@@ -668,6 +678,8 @@ export class RecorderController {
         signal: ac.signal,
         // an analysis the live preview could only show a stand-in for can run on the recorded clip
         runProcesses: true,
+        // heavy nodes use their best settings in the recorded clip, as in an export
+        renderQuality: 'high',
         onProgress: (pr) => this.store.set((s) => (s.phase === 'rendering' ? { ...s, progress: pr.fraction, remaining: remainingSeconds((env.now() - began) / 1000, pr.fraction) } : s)),
         take: {
           frames: p.frames,
