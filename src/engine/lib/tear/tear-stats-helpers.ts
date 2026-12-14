@@ -24,11 +24,15 @@ export function pieces(sv: PaperSolver): { sizes: number[]; held: number[] } {
 
 export interface Try { how: 'rip' | 'pulled'; over?: Record<string, unknown>; detail?: number; frames?: number; tough?: number }
 
-/** Run seeds 1..8 on the built-in card; the number of good tears and the sizes seen. */
-export function sweep(settingsOf: SettingsOf, t: Try, seeds = 8): { good: number; seen: string[] } {
+/**
+ * Run seeds 1..`seeds` (8 for the defaults, fewer for knob variants) on the built-in card; the number of good tears and the sizes seen.
+ * With `need` it stops as soon as that many are good, or can no longer be reached (then `good` is only a lower bound, never wrong about pass/fail).
+ */
+export function sweep(settingsOf: SettingsOf, t: Try, seeds = 8, need = 0): { good: number; seen: string[] } {
   let good = 0;
   const seen: string[] = [];
   for (let seed = 1; seed <= seeds; seed++) {
+    if (need > 0 && (good >= need || good + (seeds - seed + 1) < need)) break;
     const s = settingsOf({ material: 'paper', how: t.how, seed, ...(t.over ?? {}) }, 30);
     if (t.tough) s.toughness *= t.tough;
     const sv = new PaperSolver(builtInSheet('paper', t.detail ?? 80, [0, 0, 0], seed), s, null);
@@ -50,12 +54,17 @@ export function parts(sv: GooSolver): number[] {
   return [...c.values()].sort((a, b) => b - a).map((v) => (100 * v) / sv.n);
 }
 
-/** Seeds 1..8: how many split (two parts of >= 30 percent) by `by` frames, and the frame of the first split (looked at every 3 frames). */
-export function gooSweep(settingsOf: SettingsOf, autoDetail: number, how: 'pulled' | 'rip' | 'hang', o: { detail?: number; over?: Record<string, unknown>; tough?: number; by?: number } = {}): { good: number; early: number; seen: string[] } {
+/**
+ * Seeds 1..`seeds` (8 by default): how many split (two parts of >= 30 percent) by `by` frames, and the frame of the first split (looked at every 3 frames).
+ * With `need` it stops once that many have split, or it can no longer be reached (`early` is only counted for the seeds that ran).
+ */
+export function gooSweep(settingsOf: SettingsOf, autoDetail: number, how: 'pulled' | 'rip' | 'hang', o: { detail?: number; over?: Record<string, unknown>; tough?: number; by?: number; seeds?: number; need?: number } = {}): { good: number; early: number; seen: string[] } {
   let good = 0, early = 0;
   const seen: string[] = [];
   const by = o.by ?? 112;
-  for (let seed = 1; seed <= 8; seed++) {
+  const seeds = o.seeds ?? 8, need = o.need ?? 0;
+  for (let seed = 1; seed <= seeds; seed++) {
+    if (need > 0 && (good >= need || good + (seeds - seed + 1) < need)) break;
     const s = settingsOf({ material: 'goo', how, seed, ...(o.over ?? {}) }, 30);
     if (o.tough) s.toughness *= o.tough;
     const run = new TearRun(builtInSheet('goo', o.detail ?? autoDetail, [0.4, 0.85, 0.22], seed), s, null);

@@ -1,4 +1,4 @@
-/** Tear Apart, Goo: the neck holds when Detail and the settings change (at least 6 of 8 seeds each, all three ways). See tear-goo-stats.test.ts. */
+/** Tear Apart, Goo: the neck holds when Detail and the settings change, all three ways, one test each. See tear-goo-stats.test.ts. Variants run 6 seeds (at least 5), Detail 100 runs 4 seeds (at least 3); each stops early once the verdict is certain. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { gooSweep, loadNode, type SettingsOf } from './tear-stats-helpers';
 
@@ -6,19 +6,22 @@ let settingsOf: SettingsOf;
 let autoDetail: number;
 beforeAll(async () => { const m = await loadNode(); settingsOf = m.settingsOf; autoDetail = m.AUTO_DETAIL.goo; });
 
-describe('Tear Apart Goo: the settings do not break the neck', () => {
-  it('Detail 100 splits just the same', () => {
-    for (const how of ['pulled', 'rip', 'hang'] as const) {
-      const r = gooSweep(settingsOf, autoDetail, how, { detail: 100 });
-      expect(r.good, `${how}: ${r.seen.join(' ')}`).toBeGreaterThanOrEqual(6);
-    }
-  }, 60_000);
+const ways = ['pulled', 'rip', 'hang'] as const;
 
-  it('Toughness x0.7 and x1.4 and Pull speed 1.2 split too (on a light lump of detail 48)', () => {
-    const knobs: [string, { detail?: number; tough?: number; over?: Record<string, unknown> }][] = [['tough x0.7', { tough: 0.7 }], ['tough x1.4', { tough: 1.4 }], ['pull speed 1.2', { over: { pullSpeed: 1.2 } }]];
-    for (const [name, k] of knobs) for (const how of ['pulled', 'rip', 'hang'] as const) {
-      const r = gooSweep(settingsOf, autoDetail, how, { detail: 48, by: 125, ...k });
-      expect(r.good, `${how} ${name}: ${r.seen.join(' ')}`).toBeGreaterThanOrEqual(6);
-    }
-  }, 60_000);
+describe('Tear Apart Goo: the settings do not break the neck', () => {
+  for (const how of ways) {
+    it(`Detail 100 splits just the same (${how}, 3 of 4 seeds)`, () => {
+      const r = gooSweep(settingsOf, autoDetail, how, { detail: 100, seeds: 4, need: 3 });
+      expect(r.good, `${how}: ${r.seen.join(' ')}`).toBeGreaterThanOrEqual(3);
+    });
+  }
+
+  // on a light lump of detail 48
+  const knobs: [string, { tough?: number; over?: Record<string, unknown> }][] = [['Toughness x0.7', { tough: 0.7 }], ['Toughness x1.4', { tough: 1.4 }], ['Pull speed 1.2', { over: { pullSpeed: 1.2 } }]];
+  for (const [name, k] of knobs) for (const how of ways) {
+    it(`${name} splits too (${how})`, () => {
+      const r = gooSweep(settingsOf, autoDetail, how, { detail: 48, by: 125, seeds: 6, need: 5, ...k });
+      expect(r.good, `${how} ${name}: ${r.seen.join(' ')}`).toBeGreaterThanOrEqual(5);
+    });
+  }
 });

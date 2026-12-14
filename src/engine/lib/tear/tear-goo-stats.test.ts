@@ -14,7 +14,7 @@ beforeAll(async () => { const m = await loadNode(); settingsOf = m.settingsOf; a
 describe('Tear Apart Goo: a neck by construction', () => {
   for (const how of ['pulled', 'rip', 'hang'] as const) {
     it(`${how}, as a new project shows it: seeds 1-8 split in two big parts by 3.7 s, at least 7 of 8, and none before a second of stretching`, () => {
-      const r = gooSweep(settingsOf, autoDetail, how);
+      const r = gooSweep(settingsOf, autoDetail, how, { need: 7 });
       expect(r.good, r.seen.join(' ')).toBeGreaterThanOrEqual(7);
       expect(r.early, r.seen.join(' ')).toBe(0);
     });

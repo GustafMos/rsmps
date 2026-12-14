@@ -90,10 +90,10 @@ describe('tear-apart node', () => {
     expect(s.iterations).toBe(1);
     expect(s.fps).toBe(24);
     const sum = tear.summary!({ material: 'paper', how: 'rip', detail: 80 } as never, new Set(['what', 'weak']));
-    expect(sum).toContain('Paper');
-    expect(sum).toContain('wired picture');
-    expect(sum).toContain('ripped from the top');
-    expect(sum).toContain('line');
-    expect(tear.summary!({ material: 'goo', how: 'pulled', detail: 80 } as never, new Set())).toContain('slime lump');
+    expect(sum).toBe('Paper, ripped: your picture');
+    const goo = tear.summary!({ material: 'goo', how: 'pulled', detail: 0 } as never, new Set());
+    expect(goo).toMatch(/^Goo, pulled: 9\d\d pieces$/); // Auto is 60 for Goo
+    expect(goo.length).toBeLessThanOrEqual(28);
+    expect(tear.summary!({ material: 'paper', how: 'pulled', detail: 0 } as never, new Set()).length).toBeLessThanOrEqual(28);
   });
 });

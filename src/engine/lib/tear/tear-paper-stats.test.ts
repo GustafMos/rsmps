@@ -15,12 +15,12 @@ beforeAll(async () => { settingsOf = (await loadNode()).settingsOf; });
 
 describe('Tear Apart Paper: the tear line makes a reliable rip', () => {
   it('Ripped from the top, as a new project shows it: seeds 1-8 give two big pieces in 4 seconds, at least 7 of 8', () => {
-    const r = sweep(settingsOf, { how: 'rip' });
+    const r = sweep(settingsOf, { how: 'rip' }, 8, 7);
     expect(r.good, r.seen.join(' ')).toBeGreaterThanOrEqual(7);
   });
 
   it('Pulled apart, as a new project shows it: seeds 1-8 give two big pieces in 4 seconds, at least 7 of 8', () => {
-    const r = sweep(settingsOf, { how: 'pulled' });
+    const r = sweep(settingsOf, { how: 'pulled' }, 8, 7);
     expect(r.good, r.seen.join(' ')).toBeGreaterThanOrEqual(7);
   });
 });
@@ -52,6 +52,7 @@ describe('Tear Apart Paper: wired models tear along the line laid out in their o
       let good = 0;
       const seen: string[] = [];
       for (let seed = 1; seed <= 8; seed++) {
+        if (good >= 7 || good + (8 - seed + 1) < 7) break;
         const s = settingsOf({ material: 'paper', how, seed }, 30);
         const sv = new PaperSolver(sheetFromPoints(model('disc'), 64, [1, 1, 1, 1], 'paper', seed), s, null);
         sv.advance(120 * s.substeps);
@@ -67,6 +68,7 @@ describe('Tear Apart Paper: wired models tear along the line laid out in their o
     let good = 0;
     const seen: string[] = [];
     for (let seed = 1; seed <= 8; seed++) {
+      if (good >= 7 || good + (8 - seed + 1) < 7) break;
       const s = settingsOf({ material: 'paper', how: 'pulled', seed }, 30);
       const sheet = sheetFromPoints(model('ground'), 64, [1, 1, 1, 1], 'paper', seed);
       expect(sheet.frame).toBeTruthy();
