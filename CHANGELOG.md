@@ -2,6 +2,19 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.90.0-beta.15] - 2026-12-14
+
+Press a 3D model into a landscape, and big node graphs that stay smooth.
+
+### Added
+- Stamp into Terrain (Terrain group): presses a 3D model into a landscape. Land and 3D Model are optional (no model: a boulder; no land: flat land). Use Raise up or Press down, Join Raise / Carve / Replace, Position, Turn, Size, Height offset, Edge blend. Erosion and Terrain 3D take its output.
+- 3D Object and Rock: "Stamp into a landscape" sets it up in one step.
+- New template: "Mountain from a model".
+
+### Changed
+- Big node graphs stay smooth: the graph only draws the nodes and wires on screen (panning a 600-node graph went from about 44 s to 1.6 s of work over 60 frames).
+- Stabilize works out the shake in the background, so the app keeps responding while it analyses a clip.
+
 ## [0.90.0-beta.14] - 2026-12-12
 
 Pictures as colour stops in more effects, points that turn into solids, smoke and tails, and exports that no longer freeze the app.
