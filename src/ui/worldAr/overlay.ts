@@ -22,7 +22,7 @@ export interface ArOverlay {
 
 const BTN = 'font:600 15px system-ui,sans-serif;color:#fff;background:rgba(20,24,32,.72);border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:0 14px;min-height:44px;min-width:64px;touch-action:manipulation;';
 
-export function createArOverlay(doc: Document = document, opts: { scan?: boolean } = {}): ArOverlay {
+export function createArOverlay(doc: Document = document, opts: { scan?: boolean; freeze?: () => void } = {}): ArOverlay {
   const root = doc.createElement('div');
   // hidden in the page; the browser shows it by itself as the overlay of the session
   root.style.cssText = 'position:fixed;inset:0;z-index:2147483000;display:none;user-select:none;-webkit-user-select:none;touch-action:none;color:#fff;font:14px/1.4 system-ui,sans-serif;';
@@ -43,6 +43,11 @@ export function createArOverlay(doc: Document = document, opts: { scan?: boolean
   const stats = doc.createElement('div');
   // between the two strips, above the button rows: nothing else is drawn there
   stats.style.cssText = 'position:absolute;left:calc(max(8px,env(safe-area-inset-left)) + 60px);right:calc(max(8px,env(safe-area-inset-right)) + 60px);bottom:calc(max(16px,env(safe-area-inset-bottom)) + 104px);font:11px ui-monospace,monospace;opacity:.85;text-shadow:0 1px 2px #000;pointer-events:none;text-align:center;white-space:pre-wrap;overflow-wrap:anywhere;';
+  // on a narrow phone the line of numbers has no room between the two strips and the button rows: it is left out (Copy AR report has them)
+  stats.className = 'rs-ar-stats';
+  const narrow = doc.createElement('style');
+  narrow.textContent = '@media (max-width:520px){.rs-ar-stats{display:none !important}}';
+  root.appendChild(narrow);
   const bar = doc.createElement('div');
   bar.style.cssText = 'position:absolute;left:0;right:0;bottom:max(16px,env(safe-area-inset-bottom));display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:0 8px;pointer-events:none;';
   const button = (label: string, title: string): HTMLButtonElement => {
@@ -62,6 +67,8 @@ export function createArOverlay(doc: Document = document, opts: { scan?: boolean
   restart.style.display = 'none';
   // the scan view has no Record button (a detached one keeps the rest of this file the same); its own buttons come in this order
   const record = opts.scan ? doc.createElement('button') : button('Record', 'Record the movement (and the camera picture where the browser hands it over)');
+  // "Freeze now": only when a Freeze into Points is wired to what is shown. It sits next to Record in the same bar, under the picture.
+  const freeze = opts.freeze && !opts.scan ? button('Freeze', 'Keep what the camera sees right now as cubes standing in the room. Walk on: they stay where they were.') : null;
   const start = opts.scan ? button('Start', 'Start the walk: the dome stays where it is and photos are taken as you move round it') : null;
   const shutter = opts.scan ? button('Photo', 'Take one photo now') : null;
   const autoBtn = opts.scan ? button('Auto: on', 'Automatic photos: one whenever you are steady, aiming at the object, and at a new angle') : null;
@@ -254,6 +261,16 @@ export function createArOverlay(doc: Document = document, opts: { scan?: boolean
   reset.addEventListener('click', () => handle?.reset());
   restart.addEventListener('click', () => handle?.restartPhysics());
   record.addEventListener('click', () => handle?.toggleRecord());
+  let freezeTimer: ReturnType<typeof setTimeout> | null = null;
+  freeze?.addEventListener('click', () => {
+    opts.freeze?.();
+    freeze.textContent = 'Frozen';
+    if (freezeTimer) clearTimeout(freezeTimer);
+    freezeTimer = setTimeout(() => {
+      freeze.textContent = 'Freeze now';
+      freezeTimer = null;
+    }, 900);
+  });
   exit.addEventListener('click', () => void handle?.close());
   start?.addEventListener('click', () => handle?.scan?.begin());
   shutter?.addEventListener('click', () => handle?.scan?.shutter());
@@ -487,6 +504,10 @@ export function createArOverlay(doc: Document = document, opts: { scan?: boolean
       }
       record.textContent = s.saving ? 'Saving' : s.recording ? `Stop ${formatElapsed(s.recSeconds)}` : 'Record';
       record.disabled = s.saving;
+      if (freeze) {
+        freeze.disabled = s.phase !== 'placed'; // nothing stands in the room until it is placed
+        freeze.style.opacity = freeze.disabled ? '0.4' : '1';
+      }
       record.style.background = s.recording ? 'rgba(200,30,30,.85)' : 'rgba(20,24,32,.72)';
       // numbers worth reading out when something is wrong: camera frames per second, pictures of the object per second and what one
       // costs, how the picture gets into the view, and which extras this phone granted
@@ -504,6 +525,7 @@ export function createArOverlay(doc: Document = document, opts: { scan?: boolean
       editUpdate(s);
     },
     remove() {
+      if (freezeTimer) clearTimeout(freezeTimer);
       heightStrip.stop();
       zoomStrip.stop();
       handle = null;

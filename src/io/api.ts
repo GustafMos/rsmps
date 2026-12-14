@@ -943,6 +943,8 @@ export interface Io {
   webpage?: import('./webpage').WebPages;
   /** The World AR view (WebXR on an Android phone; experimental). Absent on implementations without a browser. See world-ar/controller.ts. */
   worldAr?: import('./world-ar/controller').WorldArApi;
+  /** Live catches of Freeze into Points: stored as hidden project media; the editor adds each to the node (see freeze-catches.ts). */
+  freezeCatches?: import('./freeze-catches').FreezeCatchesApi;
   /** Live input as a take: what the Recorder node needs to record the sources and render the effects afterwards. */
   take: TakeApi;
   /** Official add-ons (desktop app only; `supported` is false in the web version). */

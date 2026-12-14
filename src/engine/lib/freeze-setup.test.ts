@@ -75,14 +75,15 @@ describe('Freeze into 3D one-step setups', () => {
     expect(freezeIntoSpace(r.graph, registry, tr.node.id, 3).created).toBe(false);
   });
 
-  it('World AR Camera: Person Mask and Freeze into Points wired to its Picture and Camera (AI Depth until it has its own Depth)', () => {
+  it('World AR Camera: Person Mask and Freeze into Points wired to its Picture, Camera and its own Depth (no AI Depth)', () => {
     const g = addNode(createGraph('t'), registry, 'world-ar', { x: 0, y: 0 });
     const r = freezeIntoSpace(g.graph, registry, g.node.id, 0);
     const w = wires(r.graph);
     expect(w).toContain('world-ar.picture>freeze-to-points.image');
     expect(w).toContain('world-ar.camera>freeze-to-points.camera');
     expect(w).toContain('person-mask.mask>freeze-to-points.mask');
-    expect(w.some((x) => x.endsWith('>freeze-to-points.depth'))).toBe(true);
+    expect(w).toContain('world-ar.depth>freeze-to-points.depth');
+    expect(r.graph.nodes.some((n) => n.type === 'depth-ai')).toBe(false);
     valid(r.graph);
   });
 

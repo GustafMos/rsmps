@@ -25,7 +25,7 @@ function app(over: { worldAr?: unknown; viewed?: string | null } = {}) {
     toast,
     ctx: {
       io: { worldAr: over.worldAr },
-      ed: { toast, state: { graph: { nodes: [{ id: 'n', x: 0, y: 0, params: {} }] }, viewedNodeId: over.viewed ?? null } },
+      ed: { toast, state: { graph: { nodes: [{ id: 'n', x: 0, y: 0, params: {} }], edges: [] }, viewedNodeId: over.viewed ?? null } },
     } as never,
   };
 }
@@ -88,7 +88,7 @@ describe('the finished video after the AR view closed', () => {
     const start = vi.fn(async () => true);
     const queue = [...busy];
     vi.mocked(getLive).mockReturnValue({ worldArVideo: { busy: () => (queue.length ? queue.shift()! : null), start } } as never);
-    const ctx = { io: {}, ed: { toast, state: { graph: { nodes: [{ id: 'n', x: 0, y: 0, params: { saveVideo } }] } } } } as never;
+    const ctx = { io: {}, ed: { toast, state: { graph: { nodes: [{ id: 'n', x: 0, y: 0, params: { saveVideo } }], edges: [] } } } } as never;
     return { toast, start, ctx };
   };
   it('starts once everything is free, and says it is making the video', async () => {

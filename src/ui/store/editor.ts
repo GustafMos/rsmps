@@ -93,12 +93,14 @@ import {
   renameGroupPort,
   ungroupNode,
   unexposeParam,
+  updateNodeAtPath,
   validateGroupNode,
   validPath,
   withLevel,
   withoutProcessResults,
   type GroupKind,
 } from '../../engine/group';
+import { catchesOf, MAX_CATCHES, type CatchEntry } from '../../engine/lib/freeze-catch-list';
 import { applySdfConversion, SDF_CONVERT_HINT } from '../../engine/lib/sdf-convert';
 import { buildRegionsSetup, type RegionsSetupId } from '../lib/regions-setup';
 import { applyGuideFix, type GuideFix } from '../lib/guide';
@@ -337,6 +339,28 @@ export class Editor {
       confirm: null,
       saveNodeTarget: null,
     });
+    // live catches of Freeze into Points come back from storage as one entry each: one undo step
+    if (io.freezeCatches) io.freezeCatches.onCatch = (path, entry) => this.addFreezeCatch(path, entry);
+  }
+
+  /** A live catch was stored: add it to the node's `catches` (ONE undo step; undo takes it out again). */
+  addFreezeCatch(nodePath: string, entry: CatchEntry): void {
+    const here = nodeAtPath(this.state.graph, nodePath);
+    if (here && catchesOf(here.params.catches).length >= MAX_CATCHES) this.toast(`A Freeze into Points keeps ${MAX_CATCHES} live freezes: the oldest one was dropped.`, 'info');
+    this.edit((g) =>
+      updateNodeAtPath(g, nodePath, (n) => (n.type === 'freeze-to-points' ? { ...n, params: { ...n.params, catches: catchesOf([...catchesOf(n.params.catches), entry]) } } : n)),
+    );
+  }
+
+  /**
+   * "Freeze now" on a live camera: asks each of these Freeze into Points nodes (full path ids) to catch the frame they draw next. The press is
+   * only the time, written WITHOUT an undo step (the catch itself is the one step, once it is stored). The host remembers the press in
+   * memory until it is stored (`Host.catchPending`), so a saved project never holds a press that could catch later.
+   */
+  pressFreezeNow(nodePaths: readonly string[], at = Date.now()): void {
+    if (!nodePaths.length) return;
+    for (const id of nodePaths) this.io.freezeCatches?.press(id, at);
+    this.quietEdit((g) => nodePaths.reduce((acc, id) => updateNodeAtPath(acc, id, (n) => (n.type === 'freeze-to-points' ? { ...n, params: { ...n.params, catchTick: at } } : n)), g));
   }
 
   get registry(): Registry {
@@ -2751,6 +2775,7 @@ export class Editor {
       this.loadGraph(g);
       // stored process results (bakes, analyses) that no node of this project references any more: copies, undone bakes
       void this.io.processes.prune(active, g, { unreferenced: true }).catch(() => undefined);
+      void this.io.freezeCatches?.prune(active, g).catch(() => undefined); // live catches nothing names any more (undone ones)
       await this.io.projects.setActive(active);
       this.patch({ projects: list, activeProject: active });
       return;

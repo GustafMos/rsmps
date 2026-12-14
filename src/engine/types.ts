@@ -1250,6 +1250,13 @@ export interface Host {
    */
   arCameraFrame?(): { session: boolean; access: boolean; frame: { texture: GPUTexture; width: number; height: number } | null };
   /**
+   * The AR view's depth picture (World AR Camera's Depth output): rgba16float, r = g = b = METRES from the phone along each viewing
+   * ray, alpha 1 where the phone measured something (the node scales it into scene units). Calling it also tells the host the depth is
+   * in use, and the AR view only asks the phone for depth (when it opens) and reads it while an output is wired. `session` false = no
+   * AR view; `access` false = the phone gave no depth sensing; `frame` null = none arrived yet.
+   */
+  arDepthFrame?(): { session: boolean; access: boolean; frame: { texture: GPUTexture; width: number; height: number } | null };
+  /**
    * Value of a named signal that a stream-domain (audio/MIDI) node publishes, at `seconds`:
    * loudness, pitch, note, gate… This is the bridge that lets sound drive picture parameters.
    * Live it returns the latest measured value; during export, the value analysed from the rendered audio.
@@ -1262,6 +1269,20 @@ export interface Host {
    * and the sound is rendered from them. Optional: a host without sound (tests, the command line) ignores it.
    */
   publishPath?(nodeId: string, path: OutlinePathData, seconds: number): void;
+  /**
+   * Live catches of Freeze into Points ("Freeze now" on a live camera): hands the host the points of the frame just caught (`bytes` =
+   * `packCatch`) so it stores them as a hidden project asset and adds the entry to the node's `catches` in ONE undo step. `nodePath` is the
+   * node's full path id, `tick` the press that asked for it, `at` the project seconds. Resolves with the stored asset id, or null when
+   * nothing was stored (no project, a host without storage): the node then keeps the catch for this session only. Optional: exports, the
+   * command line and plain tests have no such host.
+   */
+  publishCatch?(nodePath: string, c: { tick: number; at: number; bytes: Uint8Array; count: number }): Promise<string | null>;
+  /**
+   * Is the press `tick` of "Freeze now" on the node at `nodePath` still waiting to be caught? The host remembers a press in memory when the
+   * button is pressed and forgets it once `publishCatch` has stored the catch, so a slow frame never loses a press and no clock is read while
+   * rendering. A project that is merely opened has no pending press. Optional: exports, the command line and plain tests answer nothing (= no).
+   */
+  catchPending?(nodePath: string, tick: number): boolean;
   /** Rasterise text to straight RGBA (browser canvas). Optional: missing in headless runs. */
   rasterizeText?(spec: TextSpec): { data: Uint8ClampedArray; width: number; height: number } | null;
   /**

@@ -53,6 +53,16 @@ export function wantsRoomLight(graph: GraphDoc): boolean {
   return walk(graph.nodes, 0);
 }
 
+/**
+ * Is the Depth output of any World AR Camera (also inside groups) wired to something? Only then does the AR view ask the phone for
+ * depth sensing (a session can only ask for it when it opens), and only then does it read the depth every camera frame.
+ */
+export function wantsArDepth(graph: GraphDoc): boolean {
+  const walk = (g: { nodes: GraphDoc['nodes']; edges: GraphDoc['edges'] }, depth: number): boolean =>
+    g.nodes.some((n) => (n.type === WORLD_AR_TYPE && g.edges.some((e) => e.from.node === n.id && e.from.port === 'depth')) || (n.type === GROUP_TYPE && depth < GROUP_MAX_DEPTH && walk(groupData(n), depth + 1)));
+  return walk(graph, 0);
+}
+
 /** A copy of the graph in which every World AR Camera carries `moment` (null takes it out again). Other nodes keep their identity. */
 export function stampWorldAr(graph: GraphDoc, ids: string[], moment: WorldMoment | null): GraphDoc {
   let g = graph;

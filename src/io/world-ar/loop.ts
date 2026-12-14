@@ -18,6 +18,7 @@
  */
 import { qConj, qExp, qLog, qMul, qNorm, type Quat, type Vec3 } from '../../engine/lib/motion-math';
 import { FEED_MAX_SIDE } from './camera-feed';
+import { arDepthGrid, arDepthSize, type ArDepthGrid } from '../../engine/lib/ar-depth';
 import type { WorldMoment, WorldSample } from '../../engine/lib/world-take';
 import { readLightEstimate, smoothLight, type WorldLight } from '../../engine/lib/xr-light';
 import { cardCorners, clampZoom, depthOf, layerCorners, lensAspect, lensOf, mat4Mul, placementQuat, poseInv, poseMul, project, rayPlane, reticleCorners, sceneToWorld, viewMatrix, viewRay, zoomLens, zoomProjection, type CardMode, type Corners, type Lens, type Placement, type XrPose } from '../../engine/lib/xr-math';
@@ -158,6 +159,8 @@ export interface ArLoopDeps {
   maxSide: number;
   /** Where the World AR Camera's Picture output gets the camera frame (see camera-feed.ts). Absent in tests that do not need it. */
   cameraFeed?: { readonly wanted: boolean; push(canvas: unknown): boolean };
+  /** Where the phone's depth picture goes for the World AR Camera's Depth output (read only while something asks for it). */
+  depthFeed?: { readonly wanted: boolean; push(grid: ArDepthGrid): boolean };
   /** The project's clock for animated graphs, seconds. */
   seconds(): number;
   /**
@@ -600,6 +603,19 @@ export class ArLoop {
     if (d.cameraFeed?.wanted && !this.paused) {
       const c = camera();
       if (c) d.cameraFeed.push(c);
+    }
+
+    // 4c. the phone's depth for the Depth output, only while the node asks (reading it is work the phone does inside the camera frame)
+    if (d.depthFeed?.wanted && !this.paused && !d.scan && frame.getDepthInformation) {
+      try {
+        const map = depthMapOf(frame.getDepthInformation(view));
+        if (map) {
+          const size = arDepthSize(map, viewport.width / Math.max(1, viewport.height));
+          d.depthFeed.push(arDepthGrid(map, lens, size.width, size.height));
+        }
+      } catch {
+        /* depth was granted on paper only, or this frame has none: the Depth output keeps its last picture */
+      }
     }
 
     // 5. the next picture, for this pose
