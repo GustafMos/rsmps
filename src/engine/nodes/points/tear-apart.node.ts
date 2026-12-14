@@ -162,9 +162,9 @@ export default defineNode({
     stretchiness: { type: 'number', default: 7, min: 1.5, max: 12, softMax: 10, step: 0.1, label: 'Stretchiness', hint: 'Goo: how many times its length a strand stretches before it snaps. High: long thin strands.', visibleIf: isGoo },
     sag: { type: 'number', default: 1, min: 0, max: 3, softMax: 2, step: 0.05, label: 'Sag', hint: 'How hard gravity pulls. 0 = it floats, 1 = normal, more = loose pieces and strands fall faster.' },
     color: { type: 'color', default: [0.4, 0.85, 0.22, 1], label: 'Slime color', hint: 'The color of the slime. Not used when a picture is wired in: the slime then takes the picture\'s colors.', visibleIf: isGoo },
-    detail: { advanced: true, type: 'number', default: 0, min: 0, max: DETAIL_MAX, softMax: 120, step: 1, integer: true, autoUnder: DETAIL_MIN, label: 'Detail', group: 'Quality', hint: 'How many pieces the sheet is made of across. 0 = Auto (80 for paper, 60 for slime). More is finer tearing but slower, especially on a phone.' },
+    detail: { advanced: true, type: 'number', default: 0, min: 0, max: DETAIL_MAX, softMax: 120, step: 1, integer: true, autoUnder: DETAIL_MIN, label: 'Detail', group: 'Quality', hint: 'How many points across the sheet is made of. 0 = Auto (80 for paper, 60 for slime). More is finer tearing but slower, especially on a phone.' },
     substeps: { advanced: true, type: 'number', default: 10, min: 2, max: 20, step: 1, integer: true, label: 'Substeps', group: 'Quality', hint: 'Calculation steps per frame. More is steadier but slower.' },
-    stiffness: { advanced: true, type: 'number', default: 1, min: 1, max: 3, step: 1, integer: true, label: 'Stiffness', group: 'Quality', hint: 'How firmly the pieces hold together between steps. More is stiffer and slower.' },
+    stiffness: { advanced: true, type: 'number', default: 1, min: 1, max: 3, step: 1, integer: true, label: 'Stiffness', group: 'Quality', hint: 'How firmly the points hold together between steps. More is stiffer and slower.' },
     delay: { advanced: true, type: 'number', default: 0.3, min: 0, max: 10, softMax: 3, step: 0.05, unit: 's', label: 'Start delay', group: 'Quality', hint: 'Seconds the sheet stays whole before the pulling starts.' },
     seed: { advanced: true, type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', group: 'Quality', hint: 'A different number tears a different way.' },
   },
@@ -182,7 +182,7 @@ export default defineNode({
     const how = HOW_SHORT[(p as P).how as string] ?? HOW_SHORT.pulled;
     const done = lastTorn.get(tornKey(p as P));
     const n = detailOf(p as P);
-    const state = done !== undefined ? (done > 0 ? (goo ? 'snapped' : 'torn') : 'not torn yet') : wired?.has('what') ? 'your picture' : `${short(goo ? gooPieces(n) : n * n * 0.75)} pieces`;
+    const state = done !== undefined ? (done > 0 ? (goo ? 'snapped' : 'torn') : 'not torn yet') : wired?.has('what') ? 'your picture' : `${short(goo ? gooPieces(n) : n * n * 0.75)} points`;
     return `${goo ? 'Goo' : 'Paper'}, ${how}: ${state}`;
   },
   async render(ctx) {
