@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { bendPass, cameraLens } from '../filter/lens-distortion.node';
 import { drawPoints } from '../../lib/points-draw';
 import { makePoints } from '../../lib/points';
 import { capturePoints, keepSamples, sampleStep, type Captured, type PlaceBy } from '../../lib/freeze-points';
@@ -68,9 +69,24 @@ function memo(key: string, make: () => Promise<Frozen | null>): Promise<Frozen |
 /** Tests: forget everything kept. */
 export function clearFreezeMemo(): void {
   MEMO.clear();
+  MODES.clear();
   COMBINED.clear();
 }
+/** The last few combined point sets (LRU); a node deleted simply stops touching its entries and they age out. */
+const MODES = new Map<string, Promise<boolean>>();
+function modeMemo(key: string, make: () => Promise<boolean>): Promise<boolean> {
+  const hit = MODES.get(key);
+  if (hit) return hit;
+  const pr = make().catch((err) => {
+    MODES.delete(key);
+    throw err;
+  });
+  MODES.set(key, pr);
+  while (MODES.size > MEMO_MAX) MODES.delete(MODES.keys().next().value as string);
+  return pr;
+}
 const COMBINED = new Map<string, PointsValue>();
+export const COMBINED_MAX = 4;
 
 /* ------------------------------------------------------------------------------------------------------------------ */
 /* Reading the grid                                                                                                    */
@@ -88,11 +104,18 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   return vec4f(rgb, m);
 }`;
 
+/** Depth is stored in 16 bits as log2(1 + d) over 12 octaves: room units up to 4095, relative precision about 1.3e-4 (12+ bits) everywhere. */
+const DEPTH_OCTAVES = 12;
+const DEPTH_MAX = 2 ** DEPTH_OCTAVES - 1;
+const decodeDepth = (hi: number, lo: number): number => 2 ** (((hi * 256 + lo) / 65535) * DEPTH_OCTAVES) - 1;
+
 const GRID_DEPTH = /* wgsl */ `
+const DEPTH_MAX: f32 = ${DEPTH_MAX}.0;
+const DEPTH_OCTAVES: f32 = ${DEPTH_OCTAVES}.0;
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let p = (u.box.xy + uv * u.box.zw) / u.pic;
   let d = textureSampleLevel(dep, smpNearest, p, 0.0);
-  let q = floor(clamp(d.r / 64.0, 0.0, 1.0) * 65535.0 + 0.5);
+  let q = floor(clamp(log2(1.0 + clamp(d.r, 0.0, DEPTH_MAX)) / DEPTH_OCTAVES, 0.0, 1.0) * 65535.0 + 0.5);
   let hi = floor(q / 256.0);
   return vec4f(hi / 255.0, (q - hi * 256.0) / 255.0, 0.0, d.a);
 }`;
@@ -107,6 +130,23 @@ interface Settings {
   depthAmount: number;
   depthIs: string;
   trim: number;
+  /** Automatic depth mode, decided once for all moments by `depthIsRoom`. */
+  room?: boolean;
+}
+
+/**
+ * Is the Depth picture made of distances in room units (3D nodes) rather than a 0..1 picture? Read from the WHOLE depth frame on a small grid:
+ * any value above 1.05, or any pixel with nothing hit (alpha under 0.5), says room units. Decided once per node so all moments agree.
+ */
+export async function depthIsRoom(gpu: NodeGpu, depth: Pic): Promise<boolean> {
+  const long = Math.max(depth.width, depth.height);
+  const sw = Math.max(1, Math.round((depth.width / long) * 96));
+  const sh = Math.max(1, Math.round((depth.height / long) * 96));
+  const img = gpu.pass({ label: 'freeze depth mode', size: { width: sw, height: sh }, textures: { dep: depth }, uniforms: { box: [0, 0, depth.width, depth.height], pic: [depth.width, depth.height], hasMask: 0 }, wgsl: GRID_DEPTH });
+  const d = await gpu.read(img, false);
+  gpu.recycle(img);
+  for (let i = 0; i < sw * sh; i++) if (d[i * 4 + 3] < 128 || decodeDepth(d[i * 4], d[i * 4 + 1]) > 1.05) return true;
+  return false;
 }
 
 async function capture(gpu: NodeGpu, pic: Pic, mask: Pic | null, depth: Pic | null, camera: CameraValue, s: Settings): Promise<Frozen | null> {
@@ -156,12 +196,9 @@ async function capture(gpu: NodeGpu, pic: Pic, mask: Pic | null, depth: Pic | nu
   const maskGrid = new Float32Array(gw * gh);
   for (let i = 0; i < gw * gh; i++) maskGrid[i] = mask ? col[i * 4 + 3] / 255 : 1;
   const keep = keepSamples(maskGrid, gw, gh);
-  const depthAt = (i: number) => (dep ? ((dep[i * 4] * 256 + dep[i * 4 + 1]) / 65535) * 64 : 0);
+  const depthAt = (i: number) => (dep ? decodeDepth(dep[i * 4], dep[i * 4 + 1]) : 0);
   // a depth above 1 is a distance in room units (3D nodes), otherwise a 0..1 picture depth
-  let room = s.depthIs === 'scene';
-  if (dep && s.depthIs === 'auto') {
-    for (let i = 0; i < gw * gh && !room; i++) if (keep[i] && depthAt(i) > 1.05) room = true;
-  }
+  const room = s.depthIs === 'scene' || (s.depthIs === 'auto' && !!s.room);
   const px: number[] = [];
   const py: number[] = [];
   const colors: number[] = [];
@@ -203,7 +240,11 @@ async function capture(gpu: NodeGpu, pic: Pic, mask: Pic | null, depth: Pic | nu
 
 function combine(frozen: { index: number; f: Frozen }[], key: string): PointsValue {
   const hit = COMBINED.get(key);
-  if (hit) return hit;
+  if (hit) {
+    COMBINED.delete(key);
+    COMBINED.set(key, hit);
+    return hit;
+  }
   let n = 0;
   for (const { f } of frozen) n += f.cap.count;
   const P = new Float32Array(n * 3);
@@ -222,8 +263,8 @@ function combine(frozen: { index: number; f: Frozen }[], key: string): PointsVal
     o += c.count;
   }
   const v = makePoints(P, { Cd: { size: 4, data: Cd }, size: { size: 1, data: size }, N: { size: 3, data: N }, freeze: { size: 1, data: fr } }, { key });
-  if (COMBINED.size > 24) COMBINED.clear();
   COMBINED.set(key, v);
+  while (COMBINED.size > COMBINED_MAX) COMBINED.delete(COMBINED.keys().next().value as string);
   return v;
 }
 
@@ -254,7 +295,7 @@ export default defineNode({
   previewOutput: 'image',
   defaultPins: ['detail', 'cubeSize'],
   params: {
-    moments: { type: 'json', default: [0], label: 'Moments', visibleIf: () => false },
+    moments: { type: 'json', default: [], label: 'Moments', visibleIf: () => false },
     detail: { type: 'number', default: 20000, min: 500, max: 60000, softMax: 40000, step: 100, integer: true, scrubSpan: 20000, label: 'Points per freeze', hint: 'How many points one freeze is made of. More points look finer and take longer to catch.' },
     cubeSize: { type: 'number', default: 1, min: 0.1, max: 4, softMax: 2, step: 0.01, label: 'Cube size', hint: '1 = cubes just touch. Smaller leaves gaps, bigger makes them overlap.' },
     visible: {
@@ -331,15 +372,25 @@ export default defineNode({
 
     const long = Math.max(1, ctx.canvasAt(1).width, ctx.canvasAt(1).height);
     const proxy = Math.min(1, CAPTURE_LONG_SIDE / long);
-    const sigs = `${ctx.path}|${proxy.toFixed(4)}|${ctx.inputSignature('image')}|${ctx.inputSignature('mask')}|${ctx.inputSignature('depth')}|${ctx.inputSignature('camera')}|${p.detail}|${p.placeBy}|${p.distance}|${p.depthAmount}|${p.depthIs}|${p.trim}`;
+    const sigs = `${ctx.path}|${proxy.toFixed(4)}|${ctx.inputSignature('image')}|${ctx.inputSignature('mask')}|${ctx.inputSignature('depth')}|${ctx.inputSignature('camera')}|${p.detail}|${p.placeBy}|${p.distance}|${p.depthAmount}|${p.depthIs}|${p.trim}|${ctx.item.index}|${ctx.inputProcessKey('image')}|${ctx.inputProcessKey('mask')}|${ctx.inputProcessKey('depth')}|${ctx.inputProcessKey('camera')}`;
     const settings: Settings = { detail: p.detail, placeBy: p.placeBy as PlaceBy, distance: p.distance, depthAmount: p.depthAmount, depthIs: p.depthIs, trim: p.trim };
     const wantsMask = !!ctx.inputSignature('mask');
     const wantsDepth = !!ctx.inputSignature('depth');
     const wantsCamera = !!ctx.inputSignature('camera');
 
+    // automatic depth mode: decided once from the whole depth frame of the first moment, so all moments agree
+    let room = false;
+    if (wantsDepth && p.depthIs === 'auto' && shown.length) {
+      room = await modeMemo(`${sigs}|mode|${moments[0]}`, async () => {
+        const dp = await ctx.pull('depth', { seconds: moments[0], proxy });
+        return dp ? depthIsRoom(ctx.gpu, dp) : false;
+      });
+      settings.room = room;
+    }
+
     const frozen: { index: number; f: Frozen }[] = [];
     for (const { m, index } of shown) {
-      const f = await memo(`${sigs}|${m}`, async () => {
+      const f = await memo(`${sigs}|${m}|${room ? 'R' : 'r'}`, async () => {
         const pull = async <T>(fn: () => Promise<T>): Promise<T> => {
           freezeStats.pulls++;
           return fn();
@@ -364,12 +415,14 @@ export default defineNode({
     }
     const key = `${sigs}|${kept.map((k) => k.index).join(',')}|${moments.join(',')}`;
     const points = combine(kept, key);
-    if (!ctx.wants('image') && !points.count) return { image: pic, points };
     let image: ImageValue = pic;
     if (points.count || p.behind === 'nothing') {
-      const cubes = points.count
+      let cubes = points.count
         ? await drawPoints(ctx.gpu, points, { look: 'cube', sizeScale: p.cubeSize, glow: 0, fade: 0, camera, width: pic.width, height: pic.height, unit: pic.unit })
         : null;
+      // the capture undid the camera's lens bend; the footage is still bent, so the cubes get the same bend before they are laid over it
+      const lens = cubes ? cameraLens(camera, cubes.width, cubes.height) : null;
+      if (cubes && lens) cubes = bendPass(ctx.gpu, cubes, lens.k, false, lens.center, 1, 0);
       if (p.behind === 'nothing') image = cubes ?? ctx.gpu.pass({ label: 'freeze nothing', size: pic, wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return vec4f(0.0); }' });
       else if (cubes) {
         image = ctx.gpu.pass({

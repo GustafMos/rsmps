@@ -195,6 +195,17 @@ describe('trim', () => {
   });
 });
 
+describe('trim keeps a far arm', () => {
+  it('samples at a different depth but within half the width of the thing survive trim', () => {
+    const c = cam();
+    const g = grid(c);
+    // a tight core at 3.5 and a quarter of the samples 0.35 closer: a reaching arm, inside half the thing's width
+    const t = Array.from({ length: g.n }, (_, i) => (i % 4 === 0 ? 3.15 : 3.5 + 0.005 * Math.sin(i)));
+    const out = capturePoints(base(c, g, { depth: Float32Array.from(t), depthKind: 'room', trim: 1 }));
+    expect(out.count).toBeGreaterThan(g.n * 0.95);
+  });
+});
+
 describe('robust fit', () => {
   it('finds the line when 30 % of the spots are wrong', () => {
     const rnd = mulberry32(9);

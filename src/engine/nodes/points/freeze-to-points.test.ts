@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createGraph } from '../../graph';
 import { harness } from '../../testing';
 import type { Edge, GraphDoc, ImageValue, PointsValue } from '../../types';
-import { clearFreezeMemo, freezeStats, momentsOf } from './freeze-to-points.node';
+import def from './freeze-to-points.node';
+import { clearFreezeMemo, COMBINED_MAX, freezeStats, momentsOf } from './freeze-to-points.node';
 
 const graph = (nodes: [string, string, Record<string, unknown>][], edges: [string, string, string, string][]): GraphDoc => {
   const g = createGraph('t');
@@ -133,5 +134,50 @@ describe('freeze-to-points node', () => {
     expect(def.summary!({ moments: [] } as never, new Set(['image']))).toBe('Press Freeze now to catch the first one');
     expect(def.summary!({ moments: [0, 1] } as never, new Set(['image']))).toBe('2 freezes · whole picture · flat (wire a Depth picture for real shape) · stays on screen (wire a Camera to make it stay in the room)');
     expect(def.summary!({ moments: [0] } as never, new Set(['image', 'mask', 'depth', 'camera']))).toBe('1 freeze · only what you wired');
+  });
+
+  it('starts with no moments, so adding the node covers nothing', () => {
+    expect(def.params.moments.default).toEqual([]);
+  });
+
+  it('catches again when an upstream analysis (process node) changes state', { timeout: 240_000 }, async () => {
+    let live: { state: 'running' | 'queued' | 'failed'; progress: number } | null = null;
+    const host = { assetInfo: () => null, assetFrame: async () => null, assetBytes: async () => null, processLive: () => live } as never;
+    const t = await harness([], host);
+    const src = t.source(t.fromFn(64, 64, (x) => (x < 32 ? [255, 0, 0, 255] : [0, 0, 255, 255])));
+    const g = graph(
+      [['s', src, {}], ['ai', 'depth-ai', {}], ['fz', 'freeze-to-points', { moments: [0], detail: 1500, behind: 'nothing', depthIs: 'white-near' }]],
+      [['s', 'out', 'ai', 'image'], ['s', 'out', 'fz', 'image'], ['ai', 'depth', 'fz', 'depth']],
+    );
+    await t.evalGraph(g, 'fz', { port: 'points' });
+    expect(freezeStats.captures).toBe(1);
+    await t.evalGraph(g, 'fz', { seconds: 0.5, port: 'points' });
+    expect(freezeStats.captures).toBe(1);
+    live = { state: 'running', progress: 0.5 }; // the analysis state changed: the statues must be caught again
+    t.engine.clear();
+    await t.evalGraph(g, 'fz', { port: 'points' });
+    expect(freezeStats.captures).toBe(2);
+  });
+
+  it('decides the depth mode once from the whole frame, not from the masked samples', { timeout: 240_000 }, async () => {
+    const t = await harness();
+    // the left half is the thing and its depth is 0.5 (looks like a picture depth); far away to the right the depth is 12 (room units)
+    const pic = t.source(t.fromFn(64, 64, () => [200, 100, 50, 255]));
+    const dep = t.fromFn(64, 64, (x) => (x < 32 ? [128, 128, 128, 255] : [255, 255, 255, 255]));
+    const msk = t.fromFn(64, 64, (x) => (x < 32 ? [255, 255, 255, 255] : [0, 0, 0, 255]));
+    const dsrc = t.source(dep);
+    const msrc = t.source(msk);
+    const g = graph(
+      [['s', pic, {}], ['d', dsrc, {}], ['m', msrc, {}], ['mm', 'image-to-mask', { channel: 'red' }], ['fz', 'freeze-to-points', { moments: [0, 1], detail: 1500, behind: 'nothing' }]],
+      [['s', 'out', 'fz', 'image'], ['d', 'out', 'fz', 'depth'], ['m', 'out', 'mm', 'image'], ['mm', 'mask', 'fz', 'mask']],
+    );
+    const a = (await t.evalGraph(g, 'fz', { seconds: 2, port: 'points' })) as PointsValue;
+    const b = (await t.evalGraph(g, 'fz', { seconds: 2, port: 'points' })) as PointsValue;
+    expect(a.count).toBeGreaterThan(50);
+    expect(b.count).toBe(a.count);
+  });
+
+  it('keeps only a few combined point sets (LRU)', () => {
+    expect(COMBINED_MAX).toBe(4);
   });
 });

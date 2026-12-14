@@ -341,7 +341,12 @@ export function capturePoints(inp: CaptureInput): Captured {
     const z = Array.from({ length: n }, (_, i) => t[i] * rays[i].cosAxis);
     const med = median(z);
     const mad = Math.max(median(z.map((v) => Math.abs(v - med))), Math.abs(med) * 1e-3);
-    const lim = (1.5 - trim) * 3 * mad;
+    // never tighter than half the thing's width, so an outstretched arm survives a thin core
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (let i = 0; i < n; i++) { x0 = Math.min(x0, inp.px[i]); x1 = Math.max(x1, inp.px[i]); y0 = Math.min(y0, inp.py[i]); y1 = Math.max(y1, inp.py[i]); }
+    const fl = Math.min(view.width, view.height) / 2 / tanOf(view);
+    const R = (Math.max(x1 - x0, y1 - y0) / 2 / fl) * (view.persp ? Math.max(med, 0) : 1);
+    const lim = Math.max((1.5 - trim) * 3 * mad, 0.5 * R);
     for (let i = 0; i < n; i++) if (Math.abs(z[i] - med) > lim) keep[i] = 0;
   }
   let m = 0;

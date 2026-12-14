@@ -300,7 +300,8 @@ struct FOut {
   let depth = clamp((v.z - near) / max(far - near, 1e-6), 0.0, 1.0);
   o.pos = vec4f(centre * w, depth * w, w);
   let light = normalize(vec3f(0.45, 0.8, -0.4));
-  let shade = 0.5 + 0.5 * max(dot(n, light), 0.0);
+  let facing = abs(dot(n, normalize(toward)));
+  let shade = mix(0.6 + 0.4 * max(dot(n, light), 0.0), 1.0, facing * facing);
   let fadeT = clamp((cz - u.c[6].x) * u.c[6].y, 0.0, 1.0);
   o.col = vec4f(d[1].rgb * shade, d[1].a * (1.0 - u.c[5].z * fadeT));
   return o;

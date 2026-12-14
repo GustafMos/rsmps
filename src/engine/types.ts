@@ -1454,6 +1454,12 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
    */
   inputSignature(input: keyof I): string;
   /**
+   * The process state of every process node (AI Depth, Track Camera, ...) upstream of an input: state plus identity of the stored result
+   * (`ProcessStatus.key`, never raw progress). `inputSignature` carries no process state, so a node that keeps something it pulled (Freeze into
+   * Points) adds this to its own memo key to refresh when an analysis finishes. Empty string when nothing upstream is a process node.
+   */
+  inputProcessKey(input: keyof I): string;
+  /**
    * Is this output used? True when a wire leaves it or it is the output being evaluated. Only meaningful for outputs listed in
    * `NodeDef.optionalOutputs` (the kernel then keys the cache by the answer); for any other output it is always true.
    */
