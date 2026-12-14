@@ -82,9 +82,13 @@ jobs:
           print("native input size:", h, "x", w)
 
           # float16 copy, same inputs and outputs types as the float32 one
-          m16 = float16.convert_float_to_float16(onnx.load(FP32), keep_io_types=True)
-          onnx.save(m16, FP16)
-          b = sess(FP16)
+          try:
+              m16 = float16.convert_float_to_float16(onnx.load(FP32), keep_io_types=True)
+              onnx.save(m16, FP16)
+              b = sess(FP16)
+          except Exception as e:  # the float16 graph does not load: ship float32
+              print("fp16 copy failed, keeping float32:", e)
+              b = None
 
           # synthetic images drawn with numpy: dark noise background with bright rectangles and discs
           def synth(seed):
@@ -108,8 +112,8 @@ jobs:
           def sigmoid(x): return 1 / (1 + np.exp(-x))
           names = [o[0] for o in outs]
           di, li = names.index("dets"), names.index("labels")
-          ok, worst_box, worst_score = True, 0.0, 0.0
-          for x in inputs:
+          ok, worst_box, worst_score = b is not None, 0.0, 0.0
+          for x in (inputs if b is not None else []):
               ra = a.run(None, {in_name: x}); rb = b.run(None, {in_name: x})
               for r in (ra, rb):
                   assert all(np.isfinite(t).all() for t in r), "non-finite output"
@@ -126,7 +130,7 @@ jobs:
               if not (same_rank and same_cls and db < 0.02 and ds < 0.05):
                   ok = False
 
-          s32, s16 = os.path.getsize(FP32), os.path.getsize(FP16)
+          s32 = os.path.getsize(FP32); s16 = os.path.getsize(FP16) if b is not None else s32
           print("fp32 bytes", s32, "fp16 bytes", s16, "fp16 passes:", ok)
           if ok and s16 < s32:
               chosen, src = "float16 (inputs and outputs stay float32)", FP16
