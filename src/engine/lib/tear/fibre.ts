@@ -388,7 +388,8 @@ export class FibreSolver extends PaperSolver {
     const nominal = pullAmount(this.s, t);
     this.frontNow = this.frontAt(nominal);
     const W = Math.max(1e-6, this.sheet.box[3] - this.sheet.box[0]);
-    this.capNow = nominal / W;
+    // a tougher sheet holds a little longer (the hard cap comes later), a weaker one lets go sooner
+    this.capNow = nominal / W / (0.85 + 0.15 * Math.min(2, Math.max(0.5, this.s.toughness)));
     this.gapNow = (this.pulled * this.gapSpeed()) / W;
     this.predict();
   }
