@@ -9,7 +9,7 @@
  *    tear is a clean separation with two ragged edges. The pull concentrates at the tip of a crack, so cracks run on their own.
  * Pure TS; the same input gives the same numbers (no random numbers, fixed order).
  */
-import { colourLinks, expNeg, handOffset, hash01, len3, noise2, planHands, sampleMask, type TearSim } from './common';
+import { builtInTearLine, colourLinks, expNeg, handOffset, hash01, len3, noise2, planHands, sampleMask, type TearLine, type TearSim } from './common';
 import type { TearMask, TearSettings, TearSheet } from './types';
 
 /** Gravity at Sag = 1 (scene units per second squared); paper is light. */
@@ -35,12 +35,18 @@ const NUCLEATE = 5;
 /** A break that would leave a piece of fewer triangles than this joined to nothing is held off unless the pull is this many times the limit. */
 const ISLAND = 60;
 const SCRAP_BREAK = 2.5;
+/** The paper within this many rings of a grip is reinforced: up to 1 + GRIP_BOOST times as strong at the grip, fading to normal. */
+const GRIP_RINGS = 8;
+/** ...but never farther from a grip than these shares of the sheet's width (a sheet of few big pieces would otherwise have a grip as big as itself). */
+const GRIP_SHARE = 0.1;
+const GUARD_SHARE = 0.04;
+const GRIP_BOOST = 2;
 /** Seams within this many rings of a moving hand never break. */
 const GUARD_RINGS = 3;
-/** Ripped from the top: how weak the middle line is (a share) and how wide (a share of the sheet); how long the first cut is (a share of the height). */
-const RIP_LINE = 0.04945310445036739;
-const RIP_LINE_W = 0.0799011279270053;
-const RIP_SLIT = 0.42399923619814217;
+/** The built-in tear line is this many times stronger away from the line than a drawn one is (the paper only tears along the line), and 0.13 on it. */
+const LINE_OFF = 3;
+/** How deep the first cut is at most (a share of the height): it only starts the tear, the built-in tear line carries it on. */
+const SLIT_DEPTH = 0.15;
 
 
 const f32 = Math.fround;
@@ -69,6 +75,7 @@ export interface PaperSnapshot {
   bAlive: Uint8Array;
   ratio: Float32Array;
   origOf: Int32Array;
+  onLine: Float32Array;
 }
 
 export class PaperSolver implements TearSim {
@@ -127,6 +134,10 @@ export class PaperSolver implements TearSim {
   slitLink!: Uint8Array;
   slitPoint!: Uint8Array;
   private border!: Uint8Array;
+  /** The tear line that stands in for a "Tear here" drawing (Pulled apart and Ripped from the top, none wired). */
+  private line: TearLine | null = null;
+  /** How much of the built-in tear line a seam is on (0..1; seams a break makes take their parent's). */
+  private onLine!: Float32Array;
   private readonly damp: number;
 
   constructor(readonly sheet: TearSheet, readonly s: TearSettings, mask: TearMask | null = null) {
@@ -166,6 +177,8 @@ export class PaperSolver implements TearSim {
     this.lamB = new Float32Array(Lc);
     this.pinBase = new Float32Array(0);
     this.pinKind = new Uint8Array(0);
+    this.line = !mask && s.how !== 'hang' ? builtInTearLine(sheet, s) : null;
+    this.onLine = new Float32Array(Lc);
     this.build(mask);
     this.addSlit(mask);
     // what the first cut made, so the picture can keep it invisible until the hands have really opened it
@@ -223,9 +236,16 @@ export class PaperSolver implements TearSim {
     for (let i = 0; i < n; i++) if (this.pinOf[i] >= 0) { ring[i] = 0; front.push(i); }
     const nb: number[][] = Array.from({ length: n }, () => []);
     for (let l = 0; l < L; l++) { nb[la[l]].push(lb[l]); nb[lb[l]].push(la[l]); }
-    for (let r = 1; r <= 4 && front.length; r++) {
+    // (in rings, but never farther than a share of the sheet from a hand, so a coarse sheet does not get a grip as big as itself)
+    const handAt: number[] = [];
+    for (let i = 0; i < n; i++) if (this.pinOf[i] >= 0) handAt.push(P[i * 3], P[i * 3 + 1]);
+    const nearHand = (j: number, reach: number): boolean => {
+      for (let q = 0; q < handAt.length; q += 2) if (Math.abs(P[j * 3] - handAt[q]) <= reach && Math.abs(P[j * 3 + 1] - handAt[q + 1]) <= reach) return true;
+      return false;
+    };
+    for (let r = 1; r <= GRIP_RINGS && front.length; r++) {
       const next: number[] = [];
-      for (const i of front) for (const j of nb[i]) if (ring[j] > r) { ring[j] = r; next.push(j); }
+      for (const i of front) for (const j of nb[i]) if (ring[j] > r && nearHand(j, GRIP_SHARE * W)) { ring[j] = r; next.push(j); }
       front = next;
     }
     this.guard = new Uint8Array(n);
@@ -234,7 +254,7 @@ export class PaperSolver implements TearSim {
       for (let i = 0; i < n; i++) if (s.how !== 'pulled' && this.pinOf[i] >= 0 && this.pinKind[this.pinOf[i]] !== 0) { this.guard[i] = 1; gf.push(i); }
       for (let r = 1; r <= GUARD_RINGS && gf.length; r++) {
         const next: number[] = [];
-        for (const i of gf) for (const j of nb[i]) if (!this.guard[j]) { this.guard[j] = 1; next.push(j); }
+        for (const i of gf) for (const j of nb[i]) if (!this.guard[j] && nearHand(j, GUARD_SHARE * W)) { this.guard[j] = 1; next.push(j); }
         gf = next;
       }
     }
@@ -247,12 +267,13 @@ export class PaperSolver implements TearSim {
       const smooth = noise2(mx * freq, my * freq, s.seed) * 2 - 1;
       const fine = hash01(l, s.seed) * 2 - 1;
       let str = 1 + rag * 0.5 * (0.5 * smooth + 0.5 * fine);
+      // the tear line (drawn, or the built-in wandering one) is much weaker than the rest of the sheet, so the rip runs along it
       if (mask) str *= 1.25 - 1.12 * sampleMask(mask, (mx - x0) / W, (y1 - my) / H);
-      // a faint weak line down the middle, so one main rip goes where it was started
-      else if (s.how === 'rip') { const q = (mx - (x0 + x1) / 2) / (RIP_LINE_W * W); str *= 1 - RIP_LINE * expNeg(q * q); }
+      else if (this.line) { const w = this.line.at(mx, my); this.onLine[l] = w; str *= LINE_OFF - (LINE_OFF - 0.13) * w; }
       const r = Math.min(ring[a], ring[b]);
-      if (r <= 4) str *= 1 + 0.125 * (4 - r);
-      this.strength[l] = Math.max(0.12, Math.min(6, str));
+      // the paper next to a grip is reinforced (like a thumb pad), fading over GRIP_RINGS rings, so a hand pulls the sheet and does not tear off its own grip
+      if (r <= GRIP_RINGS) str *= 1 + GRIP_BOOST * (GRIP_RINGS - r) / GRIP_RINGS;
+      this.strength[l] = Math.max(0.12, Math.min(16, str));
     }
     // bend links: across every shared edge
     const bendA = new Uint32Array(L), bendB = new Uint32Array(L);
@@ -297,20 +318,21 @@ export class PaperSolver implements TearSim {
     for (let t = 0; t < T; t++) for (let k = 0; k < 3; k++) this.vtris[this.tris[t * 3 + k]].push(t);
   }
 
-  /** The first cut: a slit down from the top middle where Pulled apart and Ripped from the top start (without a "Tear here" drawing, which says where by itself). Hanging starts where the hands really tear, with no cut. */
+  /** The first cut: the top of the tear line is opened (a short slit, no deeper than SLIT_DEPTH of the height) where Pulled apart and Ripped from the top start. A "Tear here" drawing says where by itself, and Hanging starts where the hands really tear. */
   private addSlit(mask: TearMask | null): void {
-    const { sheet: sh, s } = this;
-    if (mask || s.how === 'hang') return;
-    const [x0, y0, , x1, y1] = sh.box;
+    const { sheet: sh, line } = this;
+    if (mask || !line) return;
+    const [, y0, , , y1] = sh.box;
     const H = Math.max(1e-6, y1 - y0);
-    const cx = (x0 + x1) / 2;
     for (let l = 0, L0 = this.L; l < L0; l++) {
       if (this.sB[l] < 0) continue;
       const a = this.la[l], b = this.lb[l];
+      const ay = this.x[a * 3 + 1], by = this.x[b * 3 + 1];
+      const my = (ay + by) / 2;
+      if (my < y1 - SLIT_DEPTH * H) continue;
+      const c = line.centre(my);
       const ax = this.x[a * 3], bx = this.x[b * 3];
-      if (!((ax < cx && bx >= cx) || (bx < cx && ax >= cx))) continue;
-      const my = (this.x[a * 3 + 1] + this.x[b * 3 + 1]) / 2;
-      if (my < y1 - (s.how === 'rip' ? RIP_SLIT : 0.18) * H) continue;
+      if (!((ax < c && bx >= c) || (bx < c && ax >= c))) continue;
       this.tearLink(l);
     }
   }
@@ -326,7 +348,7 @@ export class PaperSolver implements TearSim {
     const tB = this.sB[l];
     const l2 = this.L++;
     this.la[l2] = this.la[l]; this.lb[l2] = this.lb[l];
-    this.rest[l2] = this.rest[l]; this.strength[l2] = this.strength[l]; this.col[l2] = this.col[l];
+    this.rest[l2] = this.rest[l]; this.strength[l2] = this.strength[l]; this.onLine[l2] = this.onLine[l]; this.col[l2] = this.col[l];
     this.sA[l2] = tB; this.sB[l2] = -1; this.sB[l] = -1;
     this.lam[l2] = 0; this.lamB[l2] = 0; this.ratio[l2] = 0; this.bAlive[l2] = 0;
     this.tornL[l] = 1; this.tornL[l2] = 1;
@@ -505,7 +527,9 @@ export class PaperSolver implements TearSim {
     if (a < 0 || b < 0) return -1;
     const len = Math.sqrt((x[a * 3] - x[b * 3]) ** 2 + (x[a * 3 + 1] - x[b * 3 + 1]) ** 2 + (x[a * 3 + 2] - x[b * 3 + 2]) ** 2);
     const tip = this.continuesCrack(a0, b0) || this.continuesCrack(b0, a0);
-    return (len / brest[l] - 1) / (thr * strength[l] * (tip ? DAMAGE : nucleate));
+    // along the built-in tear line the paper is already weakened (a perforation), so a new crack there starts as easily as a running one elsewhere
+    const nuc = nucleate + (DAMAGE - nucleate) * this.onLine[l];
+    return (len / brest[l] - 1) / (thr * strength[l] * (tip ? DAMAGE : nuc));
   }
 
   /**
@@ -641,7 +665,7 @@ export class PaperSolver implements TearSim {
       x: this.x.slice(0, n * 3), v: this.v.slice(0, n * 3), pcolor: this.pcolor.slice(0, n * 4), torn: this.torn.slice(0, n),
       tris: this.tris.slice(0, T), triLink: this.triLink.slice(0, T),
       la: this.la.slice(0, L), lb: this.lb.slice(0, L), rest: this.rest.slice(0, L), strength: this.strength.slice(0, L), col: this.col.slice(0, L),
-      sA: this.sA.slice(0, L), sB: this.sB.slice(0, L), tornL: this.tornL.slice(0, L), bAlive: this.bAlive.slice(0, L), ratio: this.ratio.slice(0, L), origOf: this.origOf.slice(0, n),
+      sA: this.sA.slice(0, L), sB: this.sB.slice(0, L), tornL: this.tornL.slice(0, L), bAlive: this.bAlive.slice(0, L), ratio: this.ratio.slice(0, L), origOf: this.origOf.slice(0, n), onLine: this.onLine.slice(0, L),
     };
   }
 
@@ -656,6 +680,7 @@ export class PaperSolver implements TearSim {
     for (let i = this.n0; i < this.cap; i++) { this.invMass[i] = 1; this.pinOf[i] = -1; }
     for (let i = 0; i < this.cap; i++) this.origOf[i] = i < this.n0 ? i : 0;
     this.origOf.set(sn.origOf);
+    this.onLine.set(sn.onLine);
     this.rebuildLists();
     this.rebuildFans();
   }

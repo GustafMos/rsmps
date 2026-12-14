@@ -54,12 +54,79 @@ export function sampleMask(m: TearMask, u: number, v: number): number {
 }
 
 /** Paper, Ripped from the top: each hand grips a thumb-sized patch at the top, this far from the middle (a share of the width), and moves at this share of the pull, down and out of the page. */
-const RIP_HAND_X = 0.3988286639750004;
-const RIP_HAND_W = 0.0613268048944883;
-const RIP_HAND_H = 0.061720396787859504;
-const RIP_SPEED = 0.863200525706634;
-const RIP_DOWN = 0.2814040274824947;
-const RIP_OUT = 0.2837776600150391;
+const RIP_HAND_X = 0.4;
+const RIP_HAND_W = 0.06;
+const RIP_HAND_H = 0.06;
+const RIP_SPEED = 0.85;
+const RIP_DOWN = 0.3;
+const RIP_OUT = 0.3;
+
+/**
+ * The tear line a sheet gets when no "Tear here" drawing is wired (Paper, Pulled apart and Ripped from the top): a line from the top
+ * middle straight down (across the pull; for a sideways drawing axis, across it), wandering by seeded noise, as far as Raggedness says. It
+ * is laid out in the sheet's own 2D frame and follows the middle of what is there (a picture with clear corners, a model), so it works for
+ * any wired sheet. Returns how much of the line is at (x, y): 0..1, plus where its middle is.
+ */
+export interface TearLine {
+  /** 0..1 at a point of the sheet. */
+  at(x: number, y: number): number;
+  /** The x of the middle of the line at height y (for the vertical line). */
+  centre(y: number): number;
+}
+
+const LINE_BANDS = 48;
+
+export function builtInTearLine(sh: TearSheet, s: TearSettings): TearLine {
+  const [x0, y0, , x1, y1] = sh.box;
+  const W = Math.max(1e-6, x1 - x0), H = Math.max(1e-6, y1 - y0);
+  const across = s.pullAxis === 1;
+  // the middle of what is there, band by band along the line (empty bands take their neighbours), smoothed
+  const a0 = across ? x0 : y0, aSpan = across ? W : H;
+  const lo = new Float32Array(LINE_BANDS).fill(1e9), hi = new Float32Array(LINE_BANDS).fill(-1e9);
+  for (let i = 0; i < sh.count; i++) {
+    if (!sh.present[i]) continue;
+    const u = across ? sh.P[i * 3] : sh.P[i * 3 + 1], w = across ? sh.P[i * 3 + 1] : sh.P[i * 3];
+    const b = Math.max(0, Math.min(LINE_BANDS - 1, Math.floor(((u - a0) / aSpan) * LINE_BANDS)));
+    if (w < lo[b]) lo[b] = w;
+    if (w > hi[b]) hi[b] = w;
+  }
+  const mid = new Float32Array(LINE_BANDS);
+  const fallback = across ? (y0 + y1) / 2 : (x0 + x1) / 2;
+  for (let b = 0; b < LINE_BANDS; b++) mid[b] = hi[b] >= lo[b] ? (lo[b] + hi[b]) / 2 : NaN;
+  for (let b = 0; b < LINE_BANDS; b++) if (Number.isNaN(mid[b])) {
+    let k = 1;
+    while (k < LINE_BANDS && Number.isNaN(mid[b - k] ?? NaN) && Number.isNaN(mid[b + k] ?? NaN)) k++;
+    const v = mid[b - k], w = mid[b + k];
+    mid[b] = Number.isNaN(v ?? NaN) ? (w ?? fallback) : Number.isNaN(w ?? NaN) ? v : (v + w) / 2;
+  }
+  for (let pass = 0; pass < 4; pass++) {
+    const m = mid.slice();
+    for (let b = 0; b < LINE_BANDS; b++) mid[b] = (m[Math.max(0, b - 1)] + 2 * m[b] + m[Math.min(LINE_BANDS - 1, b + 1)]) / 4;
+  }
+  const rag = Math.max(0, Math.min(1, s.raggedness));
+  const amp = (0.03 + 0.1 * rag) * (across ? H : W);
+  // two seeded waves of low frequency: the line wanders, but never turns back on itself
+  const ph1 = hash01(s.seed, 101) * 6.2832, ph2 = hash01(s.seed, 202) * 6.2832;
+  const wander = (u: number) => amp * (0.6 * Math.sin(ph1 + 2.6 * u * 3.1416) + 0.4 * Math.sin(ph2 + 5.9 * u * 3.1416));
+  // and a jagged edge at the scale of the pieces, as much as Raggedness says
+  const jagAmp = (0.2 + 1.6 * rag) * sh.spacing, jagFreq = 1 / (sh.spacing * 7);
+  const jag = (u: number) => jagAmp * (noise2(u * jagFreq, 0.5, s.seed + 7) * 2 - 1);
+  const centre = (u: number): number => {
+    const f = Math.max(0, Math.min(1, (u - a0) / aSpan)) * LINE_BANDS - 0.5;
+    const b = Math.max(0, Math.min(LINE_BANDS - 1, Math.floor(f))), c = Math.min(LINE_BANDS - 1, b + 1);
+    const t = Math.max(0, Math.min(1, f - b));
+    return mid[b] * (1 - t) + mid[c] * t + wander((u - a0) / aSpan) + jag(u);
+  };
+  const half = sh.spacing;
+  return {
+    centre,
+    at(x, y) {
+      const d = across ? (y - centre(x)) : (x - centre(y));
+      const q = d / half;
+      return expNeg(q * q);
+    },
+  };
+}
 
 /** What a held part does: 0 holds still, 1 = the left hand, 2 = the right hand, 4 = pulls down. */
 export type HandKind = 0 | 1 | 2 | 4;
@@ -85,7 +152,7 @@ export function handOffset(kind: HandKind, s: TearSettings, amt: number, out: Fl
   const goo = s.material === 'goo';
   const sgn = kind === 1 ? -1 : 1;
   if (s.how === 'rip') {
-    const hs = goo ? 1.2 : RIP_SPEED;
+    const hs = goo ? 1.15 : RIP_SPEED;
     out[0] = sgn * amt * hs;
     out[1] = -amt * (goo ? 0.4 : RIP_DOWN);
     out[2] = -amt * (goo ? 0.2 : RIP_OUT);
@@ -97,7 +164,7 @@ export function handOffset(kind: HandKind, s: TearSettings, amt: number, out: Fl
     out[1] = -amt * 0.45;
     return;
   }
-  out[s.pullAxis ? 1 : 0] = sgn * amt * (goo ? 1.3 : 1);
+  out[s.pullAxis ? 1 : 0] = sgn * amt * (goo ? 1.05 : 1);
 }
 
 /** Paper, Ripped from the top: how far from the middle (a share of the width) each hand grips, and the grip is a thumb-sized patch. */
@@ -195,13 +262,14 @@ export function len3(x: number, y: number, z: number): number {
   return Math.sqrt(x * x + y * y + z * z);
 }
 
-/** e to the power -x for x >= 0, by squaring (1 - x/2^k + ...)^(2^k) of a short series; good to about 1e-7 for x up to 8. */
+/** e to the power -x for x >= 0, by squaring (1 - x/2^k + ...)^(2^k) of a short series; good to about 1e-7 for x up to 24, and 0 beyond (it is under 1e-10 there). */
 export function expNeg(x: number): number {
   if (x <= 0) return 1;
-  // e^-x = (e^-(x/16))^16; the inner one by a 6-term series
-  const y = x * 0.0625;
+  if (x >= 24) return 0;
+  // e^-x = (e^-(x/32))^32; the inner one by a 6-term series
+  const y = x * 0.03125;
   let t = 1 - y * (1 - (y / 2) * (1 - (y / 3) * (1 - (y / 4) * (1 - (y / 5) * (1 - y / 6)))));
-  t *= t; t *= t; t *= t; t *= t;
+  t *= t; t *= t; t *= t; t *= t; t *= t;
   return t;
 }
 

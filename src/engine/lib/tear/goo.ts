@@ -32,6 +32,11 @@ const AIR = 1.4;
 const REACH = 1.5;
 /** Without a "Tear here" drawing the slime is a little weaker in the middle (the waist), so it thins there. */
 const WAIST = 0.8;
+/** Next to a grip the slime is firmer: up to 1 + GRIP_BOOST times, fading to normal over this share of the lump's size. */
+const GRIP_REACH = 0.15;
+const GRIP_BOOST = 2;
+/** A link's rest length is at most this much more than its length. */
+const SLACK = 1.3;
 /** The rest length of a link is kept between these shares of its first length. */
 const REST_MIN = 0.3;
 const REST_MAX = 12;
@@ -41,6 +46,8 @@ const LUCKA = 0.8;
 const LUCKB = 1.2;
 /** Surface tension: slime that has flowed pulls its neighbours together (a share of the way to their middle per step, times how drawn out it is), so a thinning part keeps thinning into a neck and a thread. */
 const COHESION = 1;
+/** The most surface tension moves a particle in a step: this many times what gravity (at Sag 1) moves a falling particle in its first step. Less than the weight of a hanging lump, so a hanging lump is never held up by it. */
+const COH_MAX = 10;
 
 const f32 = Math.fround;
 
@@ -151,6 +158,11 @@ export class GooSolver implements TearSim {
     const [x0, y0, , x1, y1] = sh.box;
     const W = Math.max(1e-6, x1 - x0), H = Math.max(1e-6, y1 - y0);
     const freq = 1 / (sh.spacing * 3);
+    // how far each link is from the nearest grip, as a share of the lump: the slime next to a grip is held firmer, so the neck (not the grip) gives
+    const hx: number[] = [];
+    for (let q = 0; q < this.pinIdx.length; q++) { const i = this.pinIdx[q]; hx.push(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); }
+    const size = Math.max(W, H);
+    const gripReach = GRIP_REACH * size;
     for (let l = 0; l < L; l++) {
       const a = la[l], b = lb[l];
       this.rest0[l] = len3(P[a * 3] - P[b * 3], P[a * 3 + 1] - P[b * 3 + 1], P[a * 3 + 2] - P[b * 3 + 2]);
@@ -160,7 +172,10 @@ export class GooSolver implements TearSim {
       if (mask) str *= 1.2 - 0.85 * sampleMask(mask, (mx - x0) / W, (y1 - my) / H);
       else if (s.how === 'hang') { const q = (my - (y0 + 0.5 * H)) / (0.15 * H); str *= 1 - 0.85 * expNeg(q * q); }
       else { const q = (mx - (x0 + x1) / 2) / (0.1 * W); str *= 1 - WAIST * expNeg(q * q); }
-      this.strength[l] = Math.max(0.2, Math.min(2, str));
+      let near = 1e9;
+      for (let q = 0; q < hx.length; q += 3) { const d = len3(hx[q] - mx, hx[q + 1] - my, hx[q + 2] - mz); if (d < near) near = d; }
+      if (near < gripReach) { const k = 1 - near / gripReach; str *= 1 + GRIP_BOOST * k * k * (3 - 2 * k); }
+      this.strength[l] = Math.max(0.2, Math.min(4, str));
     }
     this.rest.set(this.rest0);
     const cnt = new Float32Array(n);
@@ -259,6 +274,7 @@ export class GooSolver implements TearSim {
   /** Surface tension: each particle that has flowed moves toward the middle of its live neighbours (all moves are worked out first, then applied). */
   private cohesion(): void {
     const { n, xp, shape, adjStart, adj, adjLink, broken, invMass, cohD } = this;
+    const cmax = COH_MAX * GRAVITY * this.dt * this.dt;
     for (let i = 0; i < n; i++) {
       cohD[i * 3] = 0; cohD[i * 3 + 1] = 0; cohD[i * 3 + 2] = 0;
       if (invMass[i] === 0) continue;
@@ -273,7 +289,11 @@ export class GooSolver implements TearSim {
       }
       if (!c) continue;
       const f = COHESION * Math.min(1, drawn);
-      cohD[i * 3] = (sx / c - xp[i * 3]) * f; cohD[i * 3 + 1] = (sy / c - xp[i * 3 + 1]) * f; cohD[i * 3 + 2] = (sz / c - xp[i * 3 + 2]) * f;
+      let cx = (sx / c - xp[i * 3]) * f, cy = (sy / c - xp[i * 3 + 1]) * f, cz = (sz / c - xp[i * 3 + 2]) * f;
+      // a pull of bounded strength (less than the weight of the slime), so a hanging lump is never held up by it
+      const cl = len3(cx, cy, cz);
+      if (cl > cmax) { const k = cmax / cl; cx *= k; cy *= k; cz *= k; }
+      cohD[i * 3] = cx; cohD[i * 3 + 1] = cy; cohD[i * 3 + 2] = cz;
     }
     for (let i = 0; i < n * 3; i++) xp[i] += cohD[i];
   }
@@ -316,7 +336,10 @@ export class GooSolver implements TearSim {
         live++;
       }
       if (!live) continue;
-      const yl = yieldAt[i];
+      // runaway thinning: the more a part has been drawn out, the thinner it is and the less it takes to move it further, so the thinnest part of a neck gives first
+      const so = i * 6;
+      const drawn2 = Math.max(1, (shape[so] + shape[so + 3] + shape[so + 5]) / 3);
+      const yl = 1 + (yieldAt[i] - 1) / drawn2;
       let amt = 0;
       if (emax > yl) {
         // past its yield the slime flows at a steady rate (its thickness), faster the further past (so the most strained part runs away: a neck)
@@ -327,6 +350,9 @@ export class GooSolver implements TearSim {
       }
       if (emin * yl < 1) amt = Math.max(amt, Math.min(1, rate * (1 - emin * yl)));
       if (amt <= 0) continue;
+      // thinner, weaker slime runs more easily (and the firm slime next to a grip hardly at all): the flow follows the strength, so a weak band takes all the stretch
+      const ps = Math.max(0.3, pstr[i]);
+      amt = Math.min(1, amt / (ps * ps));
       // F = M A^-1 (A is symmetric): the inverse by cofactors
       const c00 = a11 * a22 - a12 * a12, c01 = a02 * a12 - a01 * a22, c02 = a01 * a12 - a02 * a11;
       const det = a00 * c00 + a01 * c01 + a02 * c02;
@@ -359,13 +385,15 @@ export class GooSolver implements TearSim {
       const c3 = shape[oa + 3] + shape[ob + 3], c4 = shape[oa + 4] + shape[ob + 4], c5 = shape[oa + 5] + shape[ob + 5];
       let r = Math.sqrt(0.5 * Math.max(0, c0 * dx * dx + c3 * dy * dy + c5 * dz * dz + 2 * (c1 * dx * dy + c2 * dx * dz + c4 * dy * dz)));
       if (r < REST_MIN * r0) r = REST_MIN * r0; else if (r > REST_MAX * r0) r = REST_MAX * r0;
+      // slime does not hold a slack longer than it is drawn: a link is never more than a little longer than it needs to be (it is not springy beyond that), so the weight hangs on every strand that is drawn out
+      if (r > len * SLACK && r > r0) r = Math.max(r0, len * SLACK);
       rest[l] = r;
       // a link that has been drawn out is thinner (the volume is kept) and so softer
       const F = r / r0;
       const sw = strength[l] < 1 ? 1 / strength[l] : 1;
       soft[l] = Math.min(SOFT_MAX, SOFT * sw * (F > 1 ? F * F * F : 1));
       if (invMass[a] === 0 || invMass[b] === 0) continue;
-      if (len > r0 * (1.3 + (snap - 1.3) * (0.65 + 0.35 * strength[l] * strength[l]) * (LUCKA + LUCKB * this.luck[l] * this.luck[l])) || len > r * ELASTIC_SNAP) { broken[l] = 1; this.snaps++; }
+      if (len > r0 * (1.3 + (snap - 1.3) * (0.65 + 0.35 * Math.min(1.3, strength[l]) ** 2) * (LUCKA + LUCKB * this.luck[l] * this.luck[l])) || len > r * ELASTIC_SNAP) { broken[l] = 1; this.snaps++; }
     }
   }
 
