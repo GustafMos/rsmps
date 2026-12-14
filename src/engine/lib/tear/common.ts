@@ -53,12 +53,14 @@ export function sampleMask(m: TearMask, u: number, v: number): number {
   return m.data[y * m.width + x];
 }
 
-/** What a held part does: 0 holds still, 1 = the left hand, 2 = the right hand, 3 = pushes toward the viewer, 4 = pulls down. */
-export type HandKind = 0 | 1 | 2 | 3 | 4;
+/** What a held part does: 0 holds still, 1 = the left hand, 2 = the right hand, 3 = pushes toward the viewer, 4 = pulls down, 5 = pulls outward from the middle (Goo, Burst). */
+export type HandKind = 0 | 1 | 2 | 3 | 4 | 5;
 
 export interface Hands {
   idx: number[];
   kind: HandKind[];
+  /** For kind 5: the way out of the middle (unit, in x y), else 0 0. */
+  dir: number[];
 }
 
 /** How far the hands have moved at time t: still for `delay`, then an easy start into a steady pull. */
@@ -102,8 +104,8 @@ export function planHands(sh: TearSheet, s: TearSettings): Hands {
   const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
   const goo = s.material === 'goo';
   const sp = sh.spacing;
-  const idx: number[] = [], kind: HandKind[] = [];
-  const add = (i: number, k: HandKind) => { idx.push(i); kind.push(k); };
+  const idx: number[] = [], kind: HandKind[] = [], dir: number[] = [];
+  const add = (i: number, k: HandKind, dx = 0, dy = 0) => { idx.push(i); kind.push(k); dir.push(dx, dy); };
   const edge = Math.max(sp * 1.6, 0.035 * W);
   for (let i = 0; i < sh.count; i++) {
     if (!sh.present[i]) continue;
@@ -120,16 +122,19 @@ export function planHands(sh: TearSheet, s: TearSettings): Hands {
     } else if (s.how === 'hang') {
       if (goo) {
         if (py >= y1 - Math.max(sp * 1.2, 0.08 * H)) add(i, 0);
-        else if (py <= y0 + 0.18 * H) add(i, 4);
       } else if (py >= y1 - Math.max(edge * 1.5, 0.1 * H) && Math.abs(dx) <= 0.3 * W) add(i, 0);
       else if (py <= y0 + Math.max(edge * 1.5, 0.12 * H) && Math.abs(dx) >= 0.34 * W) add(i, dx < 0 ? 1 : 2);
     } else {
       const r = Math.hypot(dx, dy);
-      if (r <= (goo ? 0.2 : 0.09) * Math.min(W, H)) add(i, 3);
+      if (goo) {
+        // the rim of the lump is pulled out in every direction (an ellipse: both sides of the middle)
+        const e = Math.hypot(dx / (W / 2), dy / (H / 2));
+        if (e >= 0.86) add(i, 5, dx / (r || 1), dy / (r || 1));
+      } else if (r <= 0.09 * Math.min(W, H)) add(i, 3);
       else if (!goo && (px <= x0 + edge || px >= x1 - edge || py <= y0 + edge || py >= y1 - edge)) add(i, 0);
     }
   }
-  return { idx, kind };
+  return { idx, kind, dir };
 }
 
 /** The common face of the two solvers. */
@@ -148,4 +153,14 @@ export interface TearSim {
   restore(snap: unknown): void;
   /** Per particle: how torn (0..1) and how stretched (1 = not at all). */
   stats(): { torn: Float32Array; stretch: Float32Array };
+}
+
+/** x, y bounds of particles 0..n-1 (those with `present`, when given), leaving out the loosest `trim` share at each end: x0 y0 x1 y1. */
+export function trimmedBox(x: ArrayLike<number>, n: number, present: ArrayLike<number> | null, trim: number): [number, number, number, number] {
+  const xs: number[] = [], ys: number[] = [];
+  for (let i = 0; i < n; i++) if (!present || present[i]) { xs.push(x[i * 3]); ys.push(x[i * 3 + 1]); }
+  if (!xs.length) return [0, 0, 0, 0];
+  xs.sort((a, b) => a - b); ys.sort((a, b) => a - b);
+  const lo = Math.floor(xs.length * trim), hi = xs.length - 1 - lo;
+  return [xs[lo], ys[lo], xs[hi], ys[hi]];
 }

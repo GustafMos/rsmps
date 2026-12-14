@@ -21,11 +21,18 @@ const STRETCH_SOFT = 0.02;
 const BEND_SOFT = 2.5;
 const OMEGA = 1;
 const AIR = 1.1;
-const FOCUS = 0.9;
+const FOCUS = 0.93;
 /** How much weaker the links next to a torn edge are (the pull piles up at the tip of a crack). */
-const DAMAGE = 0.28;
+const DAMAGE = 0.2;
 /** How many times within one small step a crack may run one link further. */
-const CRACK_ROUNDS = 10;
+const CRACK_ROUNDS = 4;
+/** How many seams one round may open (a crack goes on a little at a time). */
+const MAX_BREAKS_PER_ROUND = 3;
+/** A new crack away from an existing one needs this much more pull (times 1 at Raggedness 1). */
+const NUCLEATE = 1.8;
+/** A break that would leave a piece of fewer triangles than this joined to nothing is held off unless the pull is this many times the limit. */
+const ISLAND = 14;
+const SCRAP_BREAK = 2.5;
 
 const f32 = Math.fround;
 
@@ -425,12 +432,8 @@ export class PaperSolver implements TearSim {
       this.solveEdges();
       this.solveBends();
     }
-    // a crack runs on within the step: break what is over the limit, let the rest settle, look again
-    for (let r = 0; r < CRACK_ROUNDS; r++) {
-      if (!this.breakPass()) break;
-      this.solveEdges();
-      this.solveBends();
-    }
+    // breaks (and a crack running on within the step)
+    this.breakPass();
     for (let i = 0; i < n * 3; i++) {
       v[i] = f32(((xp[i] - x[i]) / dt) * damp);
       x[i] = xp[i];
@@ -438,38 +441,109 @@ export class PaperSolver implements TearSim {
     this.step++;
   }
 
-  private breakPass(): number {
+  /**
+   * How near a seam is to breaking (1 = about to): how far the two sides of the edge are pulled apart, as a share of what this paper takes
+   * there. -1 for a seam that cannot break (a border, a held point). A crack that has started goes on at its tip (the paper there is weaker,
+   * and the pull piles up), while a new crack elsewhere needs much more pull (so a pull makes one main rip, and branches come with
+   * Raggedness).
+   */
+  private seamRatio(l: number, thr: number, nucleate: number): number {
     const { la, lb, sA, sB, brest, strength, invMass, xp: x, torn, tris, bAlive } = this;
-    const thr = PAPER_BREAK * Math.max(0.05, this.s.toughness);
-    const cand: number[] = [];
-    const ratio = this.ratio;
-    let worst = 0;
-    for (let l = 0, L = this.L; l < L; l++) {
-      if (sB[l] < 0 || !bAlive[l]) continue;
-      const a0 = la[l], b0 = lb[l];
-      if (invMass[a0] === 0 || invMass[b0] === 0) continue;
-      let a = -1, b = -1;
-      for (let q = 0; q < 3; q++) {
-        const v1 = tris[sA[l] * 3 + q], v2 = tris[sB[l] * 3 + q];
-        if (v1 !== a0 && v1 !== b0) a = v1;
-        if (v2 !== a0 && v2 !== b0) b = v2;
+    if (sB[l] < 0 || !bAlive[l]) return -1;
+    const a0 = la[l], b0 = lb[l];
+    if (invMass[a0] === 0 || invMass[b0] === 0) return -1;
+    let a = -1, b = -1;
+    for (let q = 0; q < 3; q++) {
+      const v1 = tris[sA[l] * 3 + q], v2 = tris[sB[l] * 3 + q];
+      if (v1 !== a0 && v1 !== b0) a = v1;
+      if (v2 !== a0 && v2 !== b0) b = v2;
+    }
+    if (a < 0 || b < 0) return -1;
+    const len = Math.sqrt((x[a * 3] - x[b * 3]) ** 2 + (x[a * 3 + 1] - x[b * 3 + 1]) ** 2 + (x[a * 3 + 2] - x[b * 3 + 2]) ** 2);
+    const tip = torn[a0] > 0 || torn[b0] > 0;
+    return (len / brest[l] - 1) / (thr * strength[l] * (tip ? DAMAGE : nucleate));
+  }
+
+  /** True when opening seam `l` would cut off a small island of triangles (confetti): fewer than ISLAND triangles that nothing else holds. */
+  private cutsOffScrap(l: number): boolean {
+    const { sA, sB, triLink } = this;
+    const from = (start: number, target: number): boolean => {
+      const seen = new Set<number>([start]);
+      const stack = [start];
+      while (stack.length) {
+        const t = stack.pop()!;
+        for (let e = 0; e < 3; e++) {
+          const m = triLink[t * 3 + e];
+          if (m === l) continue;
+          const u = sA[m] === t ? sB[m] : sA[m];
+          if (u < 0 || seen.has(u)) continue;
+          if (u === target) return false;
+          seen.add(u);
+          if (seen.size >= ISLAND) return false;
+          stack.push(u);
+        }
       }
-      if (a < 0 || b < 0) continue;
-      // how far the two sides of this edge are pulled apart: the distance between the two corners opposite it (the edge opens when its
-      // sides are pulled away from each other, not when it is pulled along its own length)
-      const len = Math.sqrt((x[a * 3] - x[b * 3]) ** 2 + (x[a * 3 + 1] - x[b * 3 + 1]) ** 2 + (x[a * 3 + 2] - x[b * 3 + 2]) ** 2);
-      // next to a tear the paper is weaker (the pull piles up at a crack's tip), so a crack that has started goes on
-      const r = (len / brest[l] - 1) / (thr * strength[l] * (torn[a0] > 0 || torn[b0] > 0 ? DAMAGE : 1));
+      return true;
+    };
+    return from(sA[l], sB[l]) || from(sB[l], sA[l]);
+  }
+
+  /**
+   * One round of breaking: the most strained seams (all of them, or only `only`) over their limit go, nearest-the-limit first so one crack
+   * runs on instead of a whole area crumbling. Returns the seams that broke.
+   */
+  private breakRound(only: number[] | null, global: boolean): number[] {
+    const thr = PAPER_BREAK * Math.max(0.05, this.s.toughness);
+    const nucleate = 1 + (1 - Math.max(0, Math.min(1, this.s.raggedness))) * NUCLEATE;
+    const ratio = this.ratio;
+    const cand: number[] = [];
+    let worst = 0;
+    const visit = (l: number) => {
+      const r = this.seamRatio(l, thr, nucleate);
       ratio[l] = r;
       if (r > worst) worst = r;
       if (r > 1) cand.push(l);
-    }
-    this.rho = worst;
-    let broke = 0;
-    // only the most strained go in a round, so one crack runs on instead of a whole area crumbling
+    };
+    if (only) for (const l of only) visit(l);
+    else for (let l = 0, L = this.L; l < L; l++) visit(l);
+    if (global) this.rho = worst;
+    const out: number[] = [];
     const cut = Math.max(1, FOCUS * worst);
-    for (const l of cand) if (ratio[l] >= cut && this.sB[l] >= 0 && this.L < this.Lcap) { this.tearLink(l); broke++; }
-    return broke;
+    cand.sort((p, q) => ratio[q] - ratio[p] || p - q);
+    for (const l of cand) {
+      if (ratio[l] < cut || this.sB[l] < 0 || this.L >= this.Lcap) continue;
+      if (out.length >= MAX_BREAKS_PER_ROUND) break;
+      // a piece that would be only a scrap is left joined unless the pull is far past what the paper takes
+      if (ratio[l] < SCRAP_BREAK && this.cutsOffScrap(l)) continue;
+      this.tearLink(l);
+      out.push(l);
+    }
+    return out;
+  }
+
+  /** The seams near the points a crack just reached. */
+  private seamsNear(torn: number[]): number[] {
+    const seen = new Set<number>();
+    for (const l of torn) {
+      for (const v of [this.la[l], this.lb[l]]) {
+        for (const t of this.vtris[v]) for (let e = 0; e < 3; e++) seen.add(this.triLink[t * 3 + e]);
+      }
+      for (const t of [this.sA[l]]) if (t >= 0) for (let e = 0; e < 3; e++) seen.add(this.triLink[t * 3 + e]);
+    }
+    return [...seen].sort((a, b) => a - b);
+  }
+
+  private breakPass(): number {
+    let torn = this.breakRound(null, true);
+    let total = torn.length;
+    // a crack runs on within the step: look again only around the points it just reached
+    for (let r = 1; r < CRACK_ROUNDS && torn.length; r++) {
+      this.solveEdges();
+      this.solveBends();
+      torn = this.breakRound(this.seamsNear(torn), false);
+      total += torn.length;
+    }
+    return total;
   }
 
   advance(steps: number): void {

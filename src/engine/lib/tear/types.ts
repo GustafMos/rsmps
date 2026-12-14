@@ -61,7 +61,7 @@ export const DEFAULT_SETTINGS: TearSettings = {
   pullSpeed: 0.7,
   toughness: 1,
   raggedness: 0.5,
-  stretchiness: 3.2,
+  stretchiness: 7,
   sag: 1,
   seed: 1,
   substeps: 5,

@@ -7,23 +7,36 @@
  *    weaker along "Tear here"). As links snap, the ones left carry more, so a neck thins to a few strands and then goes.
  * Pure TS; the same input gives the same numbers.
  */
-import { colourLinks, handOffset, hash01, noise2, planHands, pullAmount, sampleMask, type TearSim } from './common';
+import { colourLinks, handOffset, hash01, noise2, planHands, pullAmount, sampleMask, trimmedBox, type TearSim } from './common';
 import { buildNearGrid, forEachWithin } from '../points-near';
 import type { TearMask, TearSettings, TearSheet } from './types';
 
 const GRAVITY = 2.4;
+/** Hanging slime is heavy: its weight is what stretches it. */
+const HANG_GRAVITY = 120;
+/** A drop that has let go falls faster than the pulled slime droops, so it reads as a drip. */
+const DRIP_GRAVITY = 1;
+/** How far the rim of a burst lump is pulled out, per unit of pull. */
+const BURST_OUT = 2.6;
 /** A link is stretched past its yield at this much of its rest length: below it, it springs back. */
-const YIELD = 1.1;
+const YIELD = 1.3;
 /** How fast the rest length follows (per second). */
-const FLOW = 14;
+const FLOW = 40;
 const SOFT = 0.12;
+/** A link that has flowed to F times its length is softer by F to this power (its cross-section is 1/F as large), up to SOFT_MAX. */
+const NECK_SOFT = 3;
+/** How far past yield (as a share) the slime flows at the full rate. */
+const SHARP = 0.12;
+/** How fast slime creeps below its yield: the share of its strain it gives up per second. */
+const CREEP = 40;
+const SOFT_MAX = 12;
 /** A link pulled to this many times its (flowed) rest length snaps at once, whatever it has flowed. */
-const ELASTIC_SNAP = 2.2;
+const ELASTIC_SNAP = 3;
 const AIR = 1.4;
 /** Links join particles up to this many gaps apart. */
 const REACH = 1.5;
 /** Without a "Tear here" drawing the slime is a little weaker in the middle (the waist), so it thins there. */
-const WAIST = 0.5;
+const WAIST = 0.8;
 
 const f32 = Math.fround;
 
@@ -49,6 +62,12 @@ export class GooSolver implements TearSim {
   private pinIdx: Int32Array;
   private pinBase: Float32Array;
   private pinKind: Uint8Array;
+  private pinDir: Float32Array;
+  /** Hanging: 1 for particles still joined to the held top by live links (they carry the weight), 0 for loose drops. */
+  private attached!: Uint8Array;
+  private adjStart!: Uint32Array;
+  private adj!: Uint32Array;
+  private adjLink!: Uint32Array;
   L = 0;
   la!: Uint32Array;
   lb!: Uint32Array;
@@ -57,6 +76,8 @@ export class GooSolver implements TearSim {
   private strength!: Float32Array;
   broken!: Uint8Array;
   private lam!: Float32Array;
+  /** How soft each link is now: thinner (more flowed) slime is softer, so a thin part strains more under the same pull and goes on thinning. */
+  private soft!: Float32Array;
   private lists: number[][] = [];
   /** How much longer (and thinner across) the slime has flowed around each particle; 1 = not at all. */
   flow: Float32Array;
@@ -78,11 +99,13 @@ export class GooSolver implements TearSim {
     this.num = new Float32Array(this.n);
     this.pstr = new Float32Array(this.n).fill(1);
     this.den = new Float32Array(this.n);
-    this.axis = s.how === 'hang' ? 1 : s.how === 'burst' ? 2 : 0;
+    // the direction the slime is stretched in (-1: in every direction across the picture, for Burst)
+    this.axis = s.how === 'hang' ? 1 : s.how === 'burst' ? -1 : 0;
     this.invMass = new Float32Array(this.n);
     const hands = planHands(sheet, s);
     this.pinIdx = Int32Array.from(hands.idx);
     this.pinKind = Uint8Array.from(hands.kind);
+    this.pinDir = Float32Array.from(hands.dir);
     this.pinBase = new Float32Array(hands.idx.length * 3);
     const pinned = new Uint8Array(this.n);
     hands.idx.forEach((i, q) => { this.pinBase.set(sheet.P.subarray(i * 3, i * 3 + 3), q * 3); pinned[i] = 1; });
@@ -109,8 +132,20 @@ export class GooSolver implements TearSim {
     this.strength = new Float32Array(L);
     this.broken = new Uint8Array(L);
     this.lam = new Float32Array(L);
+    this.soft = new Float32Array(L).fill(SOFT);
     this.luck = new Float32Array(L);
-    for (let l = 0; l < L; l++) this.luck[l] = hash01(l, s.seed + 31);
+    // some threads hold on much longer than others: the luck is shared along a thread (a line of particles in the pull direction), with a
+    // little per link, so a neck thins to a few long strands instead of letting go all at once
+    {
+      const ax = s.how === 'hang' ? 1 : s.how === 'burst' ? 2 : 0;
+      const u = (ax + 1) % 3, w = (ax + 2) % 3;
+      const cellSize = sh.spacing * 1.4;
+      for (let l = 0; l < L; l++) {
+        const a = la[l], b = lb[l];
+        const cu = Math.floor(((P[a * 3 + u] + P[b * 3 + u]) / 2) / cellSize), cw = Math.floor(((P[a * 3 + w] + P[b * 3 + w]) / 2) / cellSize);
+        this.luck[l] = 0.82 * hash01(cu * 7919 + cw, s.seed + 31) + 0.18 * hash01(l, s.seed + 32);
+      }
+    }
     const [x0, y0, , x1, y1] = sh.box;
     const W = Math.max(1e-6, x1 - x0), H = Math.max(1e-6, y1 - y0);
     const freq = 1 / (sh.spacing * 3);
@@ -121,8 +156,9 @@ export class GooSolver implements TearSim {
       const smooth = noise2(mx * freq + mz * freq * 0.7, my * freq, s.seed) * 2 - 1;
       let str = 1 + 0.16 * smooth + 0.1 * (hash01(l, s.seed) * 2 - 1);
       if (mask) str *= 1.2 - 0.85 * sampleMask(mask, (mx - x0) / W, (y1 - my) / H);
-      else if (s.how === 'hang') str *= 1 - WAIST * Math.exp(-(((my - (y0 + y1) / 2 - 0.1 * H) / (0.16 * H)) ** 2));
-      else if (s.how !== 'burst') str *= 1 - WAIST * Math.exp(-(((mx - (x0 + x1) / 2) / (0.14 * W)) ** 2));
+      else if (s.how === 'hang') str *= 1 - 0.85 * Math.exp(-(((my - (y0 + 0.4 * H)) / (0.1 * H)) ** 2));
+      else if (s.how === 'burst') str *= 1 - 0.85 * Math.exp(-((Math.hypot(mx - (x0 + x1) / 2, my - (y0 + y1) / 2) / (0.2 * W)) ** 2));
+      else str *= 1 - WAIST * Math.exp(-(((mx - (x0 + x1) / 2) / (0.1 * W)) ** 2));
       this.strength[l] = Math.max(0.2, Math.min(2, str));
     }
     this.rest.set(this.rest0);
@@ -130,6 +166,15 @@ export class GooSolver implements TearSim {
     this.pstr.fill(0);
     for (let l = 0; l < L; l++) { this.pstr[la[l]] += this.strength[l]; this.pstr[lb[l]] += this.strength[l]; cnt[la[l]]++; cnt[lb[l]]++; }
     for (let i = 0; i < n; i++) this.pstr[i] = cnt[i] ? this.pstr[i] / cnt[i] : 1;
+    const deg = new Uint32Array(n + 1);
+    for (let l = 0; l < L; l++) { deg[la[l] + 1]++; deg[lb[l] + 1]++; }
+    for (let i = 0; i < n; i++) deg[i + 1] += deg[i];
+    this.adjStart = deg;
+    this.adj = new Uint32Array(deg[n]);
+    this.adjLink = new Uint32Array(deg[n]);
+    const fill = deg.slice(0, n);
+    for (let l = 0; l < L; l++) { this.adj[fill[la[l]]] = lb[l]; this.adjLink[fill[la[l]]++] = l; this.adj[fill[lb[l]]] = la[l]; this.adjLink[fill[lb[l]]++] = l; }
+    this.attached = new Uint8Array(n).fill(1);
     const col = colourLinks(this.la, this.lb, L, n);
     for (let l = 0; l < L; l++) (this.lists[col[l]] ??= []).push(l);
   }
@@ -138,10 +183,12 @@ export class GooSolver implements TearSim {
     this.x.set(this.sheet.P);
     this.v.fill(0);
     this.rest.set(this.rest0);
+    this.soft.fill(SOFT);
     this.flow.fill(1);
     this.broken.fill(0);
     this.step = 0;
     this.snaps = 0;
+    this.attached.fill(1);
   }
 
   get brokenCount(): number {
@@ -152,11 +199,14 @@ export class GooSolver implements TearSim {
     const { n, x, v, xp, invMass, s, dt } = this;
     const t = this.step * dt;
     const g = GRAVITY * s.sag;
+    const gHeavy = s.how === 'hang' ? g * HANG_GRAVITY : g;
+    const gLoose = s.how === 'hang' ? g * DRIP_GRAVITY : g;
+    const attached = this.attached;
     const amount = pullAmount(s, t);
     const damp = Math.exp(-AIR * dt);
     for (let i = 0; i < n; i++) {
       if (invMass[i] > 0) {
-        v[i * 3 + 1] -= g * dt;
+        v[i * 3 + 1] -= (attached[i] ? gHeavy : gLoose) * dt;
         xp[i * 3] = x[i * 3] + v[i * 3] * dt;
         xp[i * 3 + 1] = x[i * 3 + 1] + v[i * 3 + 1] * dt;
         xp[i * 3 + 2] = x[i * 3 + 2] + v[i * 3 + 2] * dt;
@@ -165,13 +215,15 @@ export class GooSolver implements TearSim {
     const off = new Float32Array(3);
     for (let q = 0; q < this.pinIdx.length; q++) {
       const i = this.pinIdx[q];
-      handOffset(this.pinKind[q] as 0, s, amount, off);
+      if (this.pinKind[q] === 5) {
+        off[0] = this.pinDir[q * 2] * amount * BURST_OUT; off[1] = this.pinDir[q * 2 + 1] * amount * BURST_OUT; off[2] = 0;
+      } else handOffset(this.pinKind[q] as 0, s, amount, off);
       xp[i * 3] = this.pinBase[q * 3] + off[0];
       xp[i * 3 + 1] = this.pinBase[q * 3 + 1] + off[1];
       xp[i * 3 + 2] = this.pinBase[q * 3 + 2] + off[2];
     }
     this.lam.fill(0);
-    const { la, lb, rest, lam, broken, lists } = this;
+    const { la, lb, rest, lam, broken, lists, soft } = this;
     for (let it = 0; it < s.iterations; it++) {
       for (let c = 0; c < lists.length; c++) {
         const list = lists[c];
@@ -185,7 +237,8 @@ export class GooSolver implements TearSim {
           if (w === 0) continue;
           const dx = xp[a * 3] - xp[b * 3], dy = xp[a * 3 + 1] - xp[b * 3 + 1], dz = xp[a * 3 + 2] - xp[b * 3 + 2];
           const len = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-9;
-          const d = (rest[l] - len - SOFT * lam[l]) / (w + SOFT);
+          const sf = soft[l];
+          const d = (rest[l] - len - sf * lam[l]) / (w + sf);
           lam[l] += d;
           const f = d / len;
           xp[a * 3] += dx * f * wa; xp[a * 3 + 1] += dy * f * wa; xp[a * 3 + 2] += dz * f * wa;
@@ -198,6 +251,7 @@ export class GooSolver implements TearSim {
       x[i] = xp[i];
     }
     this.flowAndSnap();
+    if (s.how === 'hang') this.markAttached();
     this.step++;
   }
 
@@ -217,7 +271,8 @@ export class GooSolver implements TearSim {
     for (let l = 0; l < this.L; l++) {
       if (broken[l]) continue;
       const a = la[l], b = lb[l];
-      const cur = x[a * 3 + axis] - x[b * 3 + axis], at0 = P[a * 3 + axis] - P[b * 3 + axis];
+      const cur = axis < 0 ? Math.hypot(x[a * 3] - x[b * 3], x[a * 3 + 1] - x[b * 3 + 1]) : x[a * 3 + axis] - x[b * 3 + axis];
+      const at0 = axis < 0 ? Math.hypot(P[a * 3] - P[b * 3], P[a * 3 + 1] - P[b * 3 + 1]) : P[a * 3 + axis] - P[b * 3 + axis];
       num[a] += cur * at0; num[b] += cur * at0;
       den[a] += at0 * at0; den[b] += at0 * at0;
     }
@@ -227,24 +282,67 @@ export class GooSolver implements TearSim {
       // the weaker the slime around a particle, the sooner it flows: the pull piles up where it is weakest, so a waist forms
       const y = 1 + (YIELD - 1) * this.pstr[i] * this.pstr[i] * (0.9 + 0.1 * tough);
       const f = flow[i];
-      if (lam > f * y) flow[i] += (lam / y - f) * rate;
-      else if (lam < f / y) flow[i] += (lam * y - f) * rate;
+      const e = lam / f;
+      // how fast it flows grows steeply with how far past its yield the slime is strained (so the most strained part runs away: a neck)
+      if (e > y) {
+        const k = Math.min(1, rate * ((e / y - 1) / SHARP) ** 2);
+        flow[i] += (lam / y - f) * k;
+      } else if (e > 1) {
+        // below its yield it still creeps, slowly, like slime does (this is what makes a heavy lump drip)
+        flow[i] += (lam - f) * Math.min(0.5, CREEP * (e - 1) * (e - 1) * dt) * (this.pstr[i] < 0.9 ? 2 : 1);
+      } else if (e < 1 / y) {
+        const k = Math.min(1, rate * ((1 / (e * y) - 1) / SHARP) ** 2);
+        flow[i] += (lam * y - f) * k;
+      }
     }
     for (let l = 0; l < this.L; l++) {
       if (broken[l]) continue;
       const a = la[l], b = lb[l];
       const len = Math.hypot(x[a * 3] - x[b * 3], x[a * 3 + 1] - x[b * 3 + 1], x[a * 3 + 2] - x[b * 3 + 2]);
       const F = (flow[a] + flow[b]) / 2;
-      const d0 = P[a * 3 + axis] - P[b * 3 + axis];
       const r0 = rest0[l];
-      rest[l] = Math.sqrt(F * F * d0 * d0 + Math.max(0, r0 * r0 - d0 * d0) / F);
+      // the part of the link along the stretch is the part that gets softer when the slime has thinned
+      let along: number;
+      if (axis < 0) {
+        // stretched in x and y, thinner in z (the volume stays)
+        const dz = P[a * 3 + 2] - P[b * 3 + 2];
+        rest[l] = Math.sqrt(F * F * Math.max(0, r0 * r0 - dz * dz) + (dz * dz) / (F * F * F * F));
+        along = 1 - (dz * dz) / (r0 * r0);
+      } else {
+        const d0 = P[a * 3 + axis] - P[b * 3 + axis];
+        rest[l] = Math.sqrt(F * F * d0 * d0 + Math.max(0, r0 * r0 - d0 * d0) / F);
+        along = (d0 * d0) / (r0 * r0);
+      }
+      this.soft[l] = Math.min(SOFT_MAX, SOFT * (1 + (Math.pow(F, NECK_SOFT) - 1) * along));
       if (invMass[a] === 0 || invMass[b] === 0) continue;
-      if (len > r0 * (1.3 + (snap - 1.3) * (0.65 + 0.35 * strength[l] * strength[l]) * (0.45 + 1.1 * this.luck[l])) || len > rest[l] * ELASTIC_SNAP) { broken[l] = 1; this.snaps++; }
+      if (len > r0 * (1.3 + (snap - 1.3) * (0.65 + 0.35 * strength[l] * strength[l]) * (0.8 + 3 * this.luck[l] ** 2)) || len > rest[l] * ELASTIC_SNAP) { broken[l] = 1; this.snaps++; }
+    }
+  }
+
+  /** Hanging: which particles are still joined to the held top through live links. Loose drops fall at ordinary speed. */
+  private markAttached(): void {
+    const { attached, adjStart, adj, adjLink, broken, invMass, n } = this;
+    attached.fill(0);
+    const stack: number[] = [];
+    for (let i = 0; i < n; i++) if (invMass[i] === 0 && this.sheet.present[i]) { attached[i] = 1; stack.push(i); }
+    while (stack.length) {
+      const i = stack.pop()!;
+      for (let k = adjStart[i]; k < adjStart[i + 1]; k++) {
+        const j = adj[k];
+        if (attached[j] || broken[adjLink[k]]) continue;
+        attached[j] = 1;
+        stack.push(j);
+      }
     }
   }
 
   advance(steps: number): void {
     for (let k = 0; k < steps; k++) this.stepOnce();
+  }
+
+  /** x, y bounds of the slime now, leaving out the loosest 2.5% at each end (a stray drip does not pull the picture around): x0 y0 x1 y1. */
+  liveBox(): [number, number, number, number] {
+    return trimmedBox(this.x, this.n, this.sheet.present, 0.025);
   }
 
   /** How far link `l` is stretched (1 = at its first length). */
@@ -260,6 +358,7 @@ export class GooSolver implements TearSim {
 
   restore(sn: GooSnapshot): void {
     this.x.set(sn.x); this.v.set(sn.v); this.rest.set(sn.rest); this.flow.set(sn.flow); this.broken.set(sn.broken); this.step = sn.step; this.snaps = sn.snaps;
+    if (this.s.how === 'hang') this.markAttached(); else this.attached.fill(1);
   }
 
   stats(): { torn: Float32Array; stretch: Float32Array } {

@@ -3,6 +3,7 @@ import { tearModel, tearPoints } from './mesh';
 import { clearTearRuns, getTearRun, setTearRun, TearRun } from './run';
 import { builtInSheet, gridSheet, sheetFromPoints } from './sheet';
 import { createSolver, GooSolver, PaperSolver } from './solver';
+import { gooSurface } from './goo-surface';
 import { DEFAULT_SETTINGS, type TearMask, type TearSettings } from './types';
 import { makePoints } from '../points';
 
@@ -11,6 +12,15 @@ const frames = (sv: { advance(n: number): void; s: TearSettings }, n: number) =>
 const paper = (over: Partial<TearSettings> = {}, mask: TearMask | null = null, detail = 48) => new PaperSolver(builtInSheet('paper', detail), settings(over), mask);
 const goo = (over: Partial<TearSettings> = {}) => new GooSolver(builtInSheet('goo', 60), settings({ material: 'goo', ...over }), null);
 const same = (a: Float32Array, b: Float32Array) => Buffer.from(a.buffer, a.byteOffset, a.byteLength).equals(Buffer.from(b.buffer, b.byteOffset, b.byteLength));
+/** Triangle counts of the separate pieces of a mesh (indices), biggest first. */
+function pieceSizes(idx: Uint32Array, m: number): number[] {
+  const parent = Array.from({ length: m }, (_, i) => i);
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  for (let t = 0; t < idx.length; t += 3) { parent[find(idx[t])] = find(idx[t + 1]); parent[find(idx[t + 1])] = find(idx[t + 2]); }
+  const c = new Map<number, number>();
+  for (let t = 0; t < idx.length; t += 3) c.set(find(idx[t]), (c.get(find(idx[t])) ?? 0) + 1);
+  return [...c.values()].sort((a, b) => b - a);
+}
 /** Number of separate pieces: connected groups of triangles that share a point. */
 function pieces(sv: PaperSolver): number {
   const T = sv.tris.length / 3;
@@ -125,6 +135,21 @@ describe('Tear Apart Paper', () => {
     expect(centre(h, 1)).toBeLessThan(-0.2);
   });
 
+  it('a pull makes one main rip: two big pieces and hardly any scraps; Raggedness adds side cracks', () => {
+    const run = (rag: number) => {
+      const sv = paper({ raggedness: rag });
+      frames(sv, 150);
+      return { sizes: pieceSizes(sv.tris, sv.n), edges: sv.tornEdges().length, T: sv.tris.length / 3 };
+    };
+    const calm = run(0.3);
+    expect(calm.sizes.length).toBeLessThanOrEqual(3);
+    expect(calm.sizes[0]).toBeGreaterThan(calm.T * 0.35);
+    expect(calm.sizes[1]).toBeGreaterThan(calm.T * 0.35);
+    // no confetti: everything outside the two big pieces together is a sliver of the sheet
+    expect(calm.sizes.slice(2).reduce((a, b) => a + b, 0)).toBeLessThan(calm.T * 0.02);
+    expect(run(1).edges).toBeGreaterThan(run(0).edges);
+  });
+
   it('a tougher sheet gives way later', () => {
     const first = (t: number) => {
       const sv = paper({ toughness: t });
@@ -166,13 +191,33 @@ describe('Tear Apart Goo', () => {
     expect(pmax).toBeLessThan(gmax);
   });
 
-  it('is deterministic and the model has spheres and tubes; points carry torn and stretch', () => {
+  it('is drawn as ONE smooth surface that stays whole while a strand holds and splits in two when the neck snaps', () => {
+    const sv = goo();
+    frames(sv, 40);
+    const early = gooSurface(sv, [0.4, 0.85, 0.22])!;
+    expect(early).toBeTruthy();
+    expect(early.indices.length / 3).toBeGreaterThan(2000);
+    expect(pieceSizes(early.indices, early.positions.length / 3).length).toBe(1);
+    // colours and normals are there, normals are unit length
+    expect(early.colors.length).toBe(early.positions.length);
+    expect(Math.hypot(early.normals[0], early.normals[1], early.normals[2])).toBeCloseTo(1, 3);
+    frames(sv, 140);
+    const late = gooSurface(sv, [0.4, 0.85, 0.22])!;
+    const sizes = pieceSizes(late.indices, late.positions.length / 3);
+    expect(sv.brokenCount).toBeGreaterThan(100);
+    expect(sizes.length).toBeGreaterThanOrEqual(2);
+    // the two blobs are the big pieces (no beads from thin strands breaking up)
+    expect(sizes[1]).toBeGreaterThan(sizes[0] * 0.3);
+  });
+
+  it('is deterministic and the model is one glossy surface; points carry torn and stretch', () => {
     const a = goo(), b = goo();
     frames(a, 90);
     frames(b, 90);
     expect(same(a.x, b.x)).toBe(true);
     const m = tearModel(a, { gooColor: [0.4, 0.85, 0.22] });
-    expect(m.parts.length).toBeGreaterThanOrEqual(1);
+    expect(m.parts.length).toBe(1);
+    expect(m.parts[0].mesh.triangleCount).toBeGreaterThan(1000);
     const pts = tearPoints(a);
     expect(pts.attrs.torn).toBeTruthy();
     expect(pts.attrs.stretch).toBeTruthy();
