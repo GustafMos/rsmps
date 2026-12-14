@@ -170,8 +170,10 @@ export function handOffset(kind: HandKind, s: TearSettings, amt: number, out: Fl
 /** Paper, Ripped from the top: how far from the middle (a share of the width) each hand grips, and the grip is a thumb-sized patch. */
 
 /** Goo, Hanging: the grip is a rounded patch this wide (half width) and deep, as shares of the lump. */
-const GOO_HANG_W = 0.25;
-const GOO_HANG_H = 0.14;
+const GOO_HANG_W = 0.22;
+const GOO_HANG_H = 0.11;
+/** ...centred this far below the top, so the top corners are free and the lump hangs from a rounded grip, not a flat block. */
+const GOO_HANG_DROP = 0.05;
 
 /** The held parts for a sheet and a way of tearing: the edges or corners that are pulled and the places that are only held. */
 export function planHands(sh: TearSheet, s: TearSettings): Hands {
@@ -201,7 +203,7 @@ export function planHands(sh: TearSheet, s: TearSettings): Hands {
           } else if (s.how === 'hang') {
       if (goo) {
         // a rounded patch at the top middle (not a strip across the whole top), so the slime hangs from a grip instead of a clamp
-        const qx = dx / Math.max(sp * 3, GOO_HANG_W * W), qy = (y1 - py) / Math.max(sp * 3, GOO_HANG_H * H);
+        const qx = dx / Math.max(sp * 3, GOO_HANG_W * W), qy = (y1 - GOO_HANG_DROP * H - py) / Math.max(sp * 3, GOO_HANG_H * H);
         if (qx * qx + qy * qy <= 1) add(i, 0);
       } else if (py >= y1 - Math.max(edge * 1.5, 0.1 * H) && Math.abs(dx) <= 0.3 * W) add(i, 0);
       // only the right hand pulls (the left corner is held), so the sheet rips one way instead of splitting in a V

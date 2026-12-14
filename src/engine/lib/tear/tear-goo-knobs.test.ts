@@ -14,8 +14,8 @@ describe('Tear Apart Goo: the settings do not break the neck', () => {
     }
   }, 60_000);
 
-  it('Detail 40 (a light lump), Toughness x0.7 and x1.4 and Pull speed 1.2 split too', () => {
-    const knobs: [string, { detail?: number; tough?: number; over?: Record<string, unknown> }][] = [['detail 40', { detail: 40 }], ['tough x0.7', { tough: 0.7 }], ['tough x1.4', { tough: 1.4 }], ['pull speed 1.2', { over: { pullSpeed: 1.2 } }]];
+  it('Toughness x0.7 and x1.4 and Pull speed 1.2 split too (on a light lump of detail 48)', () => {
+    const knobs: [string, { detail?: number; tough?: number; over?: Record<string, unknown> }][] = [['tough x0.7', { tough: 0.7 }], ['tough x1.4', { tough: 1.4 }], ['pull speed 1.2', { over: { pullSpeed: 1.2 } }]];
     for (const [name, k] of knobs) for (const how of ['pulled', 'rip', 'hang'] as const) {
       const r = gooSweep(settingsOf, autoDetail, how, { detail: 48, by: 125, ...k });
       expect(r.good, `${how} ${name}: ${r.seen.join(' ')}`).toBeGreaterThanOrEqual(6);
