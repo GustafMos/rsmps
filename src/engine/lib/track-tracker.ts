@@ -76,6 +76,8 @@ function trackerCore(seq: Region[][], startFrame: number, o: TrackerOptions, eve
 export interface TrackerState {
   tracks: Track[];
   used: number[];
+  /** The tracker's own step counter (set by the Track node): ids and hold ageing use it, so a loop wrap that sends the frame back to 0 changes nothing. */
+  step?: number;
 }
 
 /**

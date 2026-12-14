@@ -166,3 +166,45 @@ describe('stepTracker', () => {
     expect(b.regions[1].id).not.toBe(a.regions[0].id);
   });
 });
+
+describe('track live path with Region Trails and a looping preview', () => {
+  async function trailsSetup(project: Record<string, unknown>, counter: { n: number }) {
+    const sid = `test-regions-${Math.random().toString(36).slice(2)}`;
+    const t = await harness([regionsSource(sid, (f) => (counter.n++, [det(0.2 + 0.02 * Math.min(f % 10, 10 - (f % 10)), 0.5)]))]);
+    const imgId = `test-black-${Math.random().toString(36).slice(2)}`;
+    const black = t.solid(64, 64, [0, 0, 0, 255]);
+    t.registry.register({ id: imgId, title: imgId, category: 'input', description: 'x', inputs: {}, outputs: { image: { type: 'image' } }, params: {}, render: () => ({ image: black }) });
+    const g = new TestGraph(t, { duration: 1, fps: 10, ...project });
+    g.graph.project = { ...g.graph.project, workMode: 'live' };
+    const src = g.add(sid);
+    const img = g.add(imgId);
+    const tr = g.add('track');
+    const trails = g.add('region-trails', { length: 6, step: 1 });
+    g.wire(src, 'regions', tr, 'regions');
+    g.wire(tr, 'regions', trails, 'regions');
+    g.wire(img, 'image', trails, 'image');
+    return { g, tr, trails };
+  }
+
+  it('Track -> Region Trails keeps ids and detects upstream about once per frame', async () => {
+    const counter = { n: 0 };
+    const { g, tr, trails } = await trailsSetup({ duration: 3 }, counter);
+    const id0 = (await g.regions(tr, 0))[0].id;
+    counter.n = 0;
+    for (let f = 0; f < 20; f++) await g.eval(trails, f);
+    expect(counter.n).toBeLessThanOrEqual(20 + 2);
+    expect((await g.regions(tr, 19))[0].id).toBe(id0);
+  });
+
+  it('keeps ids when a looping preview wraps to frame 0, and starts fresh on a real scrub back', async () => {
+    const counter = { n: 0 };
+    const { g, tr } = await trailsSetup({ duration: 1, loop: true }, counter); // 10 frames
+    const id0 = (await g.regions(tr, 0))[0].id;
+    for (let f = 1; f < 10; f++) expect((await g.regions(tr, f))[0].id).toBe(id0);
+    for (let f = 0; f < 10; f++) expect((await g.regions(tr, f))[0].id).toBe(id0); // second lap
+    // scrub back from 8 to 3 (not a wrap): fresh start, the id is born at the new step
+    await g.regions(tr, 8);
+    const fresh = (await g.regions(tr, 3))[0].id;
+    expect(fresh).not.toBe(id0);
+  });
+});
