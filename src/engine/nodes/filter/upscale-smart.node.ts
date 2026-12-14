@@ -116,6 +116,7 @@ function chain(factor: number): (2 | 3)[] {
 
 export default defineNode({
   id: 'upscale-smart',
+  limitable: false, // no Only affect: see ONLY_AFFECT_OPTED_OUT in only-affect.test.ts
   title: 'Smart Upscale',
   category: 'filter',
   description:

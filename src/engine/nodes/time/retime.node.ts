@@ -23,6 +23,7 @@ export function retimeLoop(
 
 export default defineNode({
   id: 'retime',
+  limitable: false, // no Only affect: see ONLY_AFFECT_OPTED_OUT in only-affect.test.ts
   title: 'Retime',
   category: 'time',
   description: 'Change how footage plays: faster, slower, backwards, back-and-forth, or held to a lower frame rate for a stop-motion look.',

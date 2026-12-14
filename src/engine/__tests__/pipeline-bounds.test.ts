@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { harness } from '../testing';
+import { ONLY_KEYS } from '../lib/only-affect';
 import { budget } from '../test-budget';
 import type { ParamDef } from '../types';
 
@@ -64,6 +65,7 @@ describe('shader cache', () => {
       await run({}, [0, 0.7, 1.3, 2.1, 3.3]);
       for (const [key, p] of Object.entries(def.params as Record<string, ParamDef>)) {
         if (p.type !== 'number') continue;
+        if ((ONLY_KEYS as readonly string[]).includes(key)) continue; // the kernel's Only affect settings are uniforms of one shared shader: only-affect.test.ts checks that on its own
         const hi = 'softMax' in p && p.softMax !== undefined ? p.softMax : p.max;
         const lo = p.min;
         if (hi === undefined || lo === undefined || hi <= lo) continue;

@@ -1,4 +1,5 @@
 import { conversionFor } from './conversions';
+import { onlyAffectChip, onlyAffectMaskInput, onlyAffectParams, takesOnlyAffect } from './lib/only-affect';
 import type { AnyNodeDef, InputSchema, NodeDef, OutputSchema, ParamSchema, SocketType } from './types';
 
 /**
@@ -59,13 +60,17 @@ export class Registry {
   register(def: AnyNodeDef): void {
     const problems = validateDef(def);
     if (problems.length) throw new Error(`Invalid node "${def?.id}": ${problems.join('; ')}`);
-    if (def.maskable) {
-      if ('mask' in def.inputs || 'mix' in def.params) throw new Error(`Invalid node "${def.id}": maskable nodes must not declare "mask" or "mix" themselves`);
+    if (def.maskable && ('mask' in def.inputs || 'mix' in def.params)) throw new Error(`Invalid node "${def.id}": maskable nodes must not declare "mask" or "mix" themselves`);
+    if (takesOnlyAffect(def)) {
+      // "Only affect" (see lib/only-affect.ts): the kernel adds the section's settings and the Mask socket, and blends after render()
+      const own = def.summary as ((p: Record<string, unknown>, w?: ReadonlySet<string>, c?: unknown) => string) | undefined;
       def = {
         ...def,
-        inputs: { ...def.inputs, mask: { type: 'mask', label: 'Mask' } },
-        params: { ...def.params, mix: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Mix' } },
-      };
+        onlyAffect: true,
+        inputs: { ...def.inputs, mask: onlyAffectMaskInput(!def.maskable) },
+        params: { ...def.params, ...onlyAffectParams() },
+        summary: ((p: Record<string, unknown>, w?: ReadonlySet<string>, c?: unknown) => [own?.(p, w, c) ?? '', onlyAffectChip(p, !!w?.has('mask'))].filter(Boolean).join(' · ')) as AnyNodeDef['summary'],
+      } as AnyNodeDef;
     }
     this.defs.set(def.id, def);
     this.listeners.forEach((fn) => fn());
