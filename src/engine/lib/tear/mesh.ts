@@ -65,11 +65,13 @@ function paperModel(sv: PaperSolver): ModelValue {
   const tris = sv.tris;
   if (!tris.length) return { kind: 'model', parts: [] };
   const sp = sv.sheet.spacing;
+  const open = sv.slitOpen();
   const front = Float32Array.from(sv.x.subarray(0, n * 3));
   const col = new Float32Array(n * 4);
   const back = new Float32Array(n * 4);
   for (let i = 0; i < n; i++) {
-    const t = sv.torn[i];
+    let t = sv.torn[i];
+    if (sv.slitPoint[sv.origOf[i]]) t *= open;
     // the print fades toward the white of the paper under it right at a tear
     const fade = t * (0.5 + 0.3 * hash01(i, 13));
     const lum = 0.299 * sv.pcolor[i * 4] + 0.587 * sv.pcolor[i * 4 + 1] + 0.114 * sv.pcolor[i * 4 + 2];
@@ -107,7 +109,10 @@ function fibreRim(sv: PaperSolver, sp: number): ModelValue['parts'][number] | nu
     return k;
   };
   const tri = (a: number, b: number, c: number) => I.push(a, b, c);
+  const open = sv.slitOpen();
   for (const l of edges) {
+    const k = sv.slitLink[l] ? open : 1;
+    if (k <= 0) continue;
     const a = sv.la[l], b = sv.lb[l];
     const t = sv.sA[l];
     const o = sv.tris[t * 3] === a || sv.tris[t * 3] === b ? (sv.tris[t * 3 + 1] === a || sv.tris[t * 3 + 1] === b ? 2 : 1) : 0;
@@ -121,7 +126,7 @@ function fibreRim(sv: PaperSolver, sp: number): ModelValue['parts'][number] | nu
     let ox = -(cx - ex * along), oy = -(cy - ey * along), oz = -(cz - ez * along);
     const ol = Math.hypot(ox, oy, oz) || 1e-9;
     ox /= ol; oy /= ol; oz /= ol;
-    const wA = sp * (0.1 + 0.25 * hash01(a, 21)), wB = sp * (0.1 + 0.25 * hash01(b, 21)), wM = sp * (0.1 + 0.28 * hash01(l, 22));
+    const wA = k * sp * (0.1 + 0.25 * hash01(a, 21)), wB = k * sp * (0.1 + 0.25 * hash01(b, 21)), wM = k * sp * (0.1 + 0.28 * hash01(l, 22));
     const z = -sp * 0.04;
     const mx = ax + ex / 2, my = ay + ey / 2, mz = az + ez / 2;
     const shade = 0.93 + 0.07 * hash01(l, 23);
@@ -137,7 +142,7 @@ function fibreRim(sv: PaperSolver, sp: number): ModelValue['parts'][number] | nu
     const spikes = hash01(l, 25) < 0.3 ? 1 : 0;
     for (let s = 0; s < spikes; s++) {
       const t0 = 0.15 + 0.5 * hash01(l, 27 + s), t1 = t0 + 0.14 + 0.1 * hash01(l, 29 + s);
-      const reach = sp * (0.3 + 0.5 * hash01(l, 31 + s));
+      const reach = k * sp * (0.3 + 0.5 * hash01(l, 31 + s));
       const lean = (hash01(l, 33 + s) - 0.5) * 0.9 * sp;
       const s0 = vtx(ax + ex * t0 + ox * wM * 0.6, ay + ey * t0 + oy * wM * 0.6, az + ez * t0 + oz * wM * 0.6 + z, shade);
       const s1 = vtx(ax + ex * t1 + ox * wM * 0.6, ay + ey * t1 + oy * wM * 0.6, az + ez * t1 + oz * wM * 0.6 + z, shade);

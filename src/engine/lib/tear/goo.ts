@@ -158,7 +158,7 @@ export class GooSolver implements TearSim {
       const smooth = noise2(mx * freq + mz * freq * 0.7, my * freq, s.seed) * 2 - 1;
       let str = 1 + 0.16 * smooth + 0.1 * (hash01(l, s.seed) * 2 - 1);
       if (mask) str *= 1.2 - 0.85 * sampleMask(mask, (mx - x0) / W, (y1 - my) / H);
-      else if (s.how === 'hang') { const q = (my - (y0 + 0.4 * H)) / (0.1 * H); str *= 1 - 0.85 * expNeg(q * q); }
+      else if (s.how === 'hang') { const q = (my - (y0 + 0.5 * H)) / (0.15 * H); str *= 1 - 0.85 * expNeg(q * q); }
       else { const q = (mx - (x0 + x1) / 2) / (0.1 * W); str *= 1 - WAIST * expNeg(q * q); }
       this.strength[l] = Math.max(0.2, Math.min(2, str));
     }

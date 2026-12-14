@@ -26,6 +26,9 @@ const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite
 const isPaper = (p: P) => p.material !== 'goo';
 const isGoo = (p: P) => p.material === 'goo';
 
+/** How much faster Goo plays than its solver's natural pace. */
+export const GOO_TIME_SCALE = 2.4;
+
 const HOW_TEXT: Record<string, string> = { pulled: 'pulled apart sideways', rip: 'ripped from the top', hang: 'hanging by its top edge' };
 
 export function settingsOf(p: P, fps: number): TearSettings {
@@ -44,6 +47,8 @@ export function settingsOf(p: P, fps: number): TearSettings {
     // Paper holds together best with many small steps of one pass; Goo (soft, slow) is tuned for half the steps and twice the passes
     substeps: Math.max(1, Math.min(20, goo ? Math.round(num(p.substeps, 10) / 2) : Math.round(num(p.substeps, 10)))),
     iterations: Math.max(1, Math.min(6, goo ? Math.round(num(p.stiffness, 1) * 2) : Math.round(num(p.stiffness, 1)))),
+    // Goo plays twice as fast (twice the steps per frame at the same step length) so a new 4 second project sees it snap
+    timeScale: goo ? GOO_TIME_SCALE : 1,
     delay: Math.max(0, num(p.delay, 0.3)),
     fps: Math.max(1, fps),
   };
@@ -101,7 +106,7 @@ export default defineNode({
     does: 'Tears a sheet apart. With nothing wired a printed card rips; switch Material to Goo and it stretches into slime strands that snap.',
     steps: [
       'Add it. A card is pulled apart and rips over about three seconds. Press play to watch.',
-      'Material: Paper rips with a ragged light edge, Goo stretches into strands. How it tears: pulled apart, ripped from the top, hanging, or pushed out from the middle.',
+      'Material: Paper rips with a ragged light edge, Goo stretches into strands. How it tears: pulled apart, ripped from the top, or hanging.',
       'To tear your own picture, wire it into What to tear. To make the rip follow a line, wire a drawing (white = weak) into Tear here.',
       'Use the Picture output as it is, or wire Points into From Points or a 3D Scene to place the torn pieces in 3D.',
     ],
@@ -139,7 +144,7 @@ export default defineNode({
       optionHints: {
         pulled: 'The left and right edges are held and pulled apart. A crack starts at the top and runs down.',
         rip: 'The two top corners are pulled apart and down, like ripping a page. The rip starts at the top middle.',
-        hang: 'Held by the top edge. Paper rips from the bottom as the corners are pulled down; Goo hangs and drips under its own weight.',
+        hang: 'Held by the top edge. Paper: the bottom right corner is pulled down and away, and a corner tears off along one crack. Goo: hangs from a patch at the top and a lump drops off under its own weight.',
       },
     },
     pullSpeed: { type: 'number', default: 0.7, min: 0.05, max: 4, softMax: 2, step: 0.05, label: 'Pull speed', hint: 'How fast it is pulled apart. Higher is faster: the tear runs quicker.' },
@@ -193,7 +198,7 @@ export default defineNode({
     const model = tearModel(solver, { gooColor });
     const goo = settings.material === 'goo';
     const draw: PartsDrawParams = {
-      lightAzimuth: -30, lightElevation: 35, ambient: goo ? 0.4 : 0.5, specular: goo ? 0.6 : 0.08, gloss: goo ? 60 : 10, cel: false, celSteps: 3,
+      lightAzimuth: -30, lightElevation: 35, ambient: goo ? 0.4 : 0.5, specular: goo ? 0.35 : 0.08, gloss: goo ? 30 : 10, cel: false, celSteps: 3,
       cameraType: 'perspective', fov: 24, x: 0.5, y: 0.5, scale: 1.0, viewAzimuth: 0, viewElevation: 0,
     } as PartsDrawParams;
     const size = ctx.canvas;

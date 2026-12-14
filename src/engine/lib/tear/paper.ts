@@ -35,6 +35,13 @@ const NUCLEATE = 5;
 /** A break that would leave a piece of fewer triangles than this joined to nothing is held off unless the pull is this many times the limit. */
 const ISLAND = 60;
 const SCRAP_BREAK = 2.5;
+/** Seams within this many rings of a moving hand never break. */
+const GUARD_RINGS = 3;
+/** Ripped from the top: how weak the middle line is (a share) and how wide (a share of the sheet); how long the first cut is (a share of the height). */
+const RIP_LINE = 0.04945310445036739;
+const RIP_LINE_W = 0.0799011279270053;
+const RIP_SLIT = 0.42399923619814217;
+
 
 const f32 = Math.fround;
 
@@ -114,6 +121,11 @@ export class PaperSolver implements TearSim {
   origOf: Int32Array;
   /** How many triangles each starting point has around it, and whether it is on the border of the sheet. */
   private origFan!: Uint16Array;
+  /** 1 for a starting point within GUARD_RINGS rings of a moving hand: the seams there never open, so a hand never tears its own grip off. */
+  private guard!: Uint8Array;
+  /** 1 for the links and starting points of the first cut (see addSlit). */
+  slitLink!: Uint8Array;
+  slitPoint!: Uint8Array;
   private border!: Uint8Array;
   private readonly damp: number;
 
@@ -156,6 +168,10 @@ export class PaperSolver implements TearSim {
     this.pinKind = new Uint8Array(0);
     this.build(mask);
     this.addSlit(mask);
+    // what the first cut made, so the picture can keep it invisible until the hands have really opened it
+    this.slitLink = new Uint8Array(this.Lcap);
+    this.slitPoint = new Uint8Array(this.n0);
+    for (let l = 0; l < this.L; l++) if (this.tornL[l]) { this.slitLink[l] = 1; this.slitPoint[this.origOf[this.la[l]]] = 1; this.slitPoint[this.origOf[this.lb[l]]] = 1; }
     this.base = this.snapshot();
   }
 
@@ -212,6 +228,16 @@ export class PaperSolver implements TearSim {
       for (const i of front) for (const j of nb[i]) if (ring[j] > r) { ring[j] = r; next.push(j); }
       front = next;
     }
+    this.guard = new Uint8Array(n);
+    {
+      let gf: number[] = [];
+      for (let i = 0; i < n; i++) if (s.how !== 'pulled' && this.pinOf[i] >= 0 && this.pinKind[this.pinOf[i]] !== 0) { this.guard[i] = 1; gf.push(i); }
+      for (let r = 1; r <= GUARD_RINGS && gf.length; r++) {
+        const next: number[] = [];
+        for (const i of gf) for (const j of nb[i]) if (!this.guard[j]) { this.guard[j] = 1; next.push(j); }
+        gf = next;
+      }
+    }
     for (let l = 0; l < L; l++) {
       const a = la[l], b = lb[l];
       const dx = P[a * 3] - P[b * 3], dy = P[a * 3 + 1] - P[b * 3 + 1], dz = P[a * 3 + 2] - P[b * 3 + 2];
@@ -222,6 +248,8 @@ export class PaperSolver implements TearSim {
       const fine = hash01(l, s.seed) * 2 - 1;
       let str = 1 + rag * 0.5 * (0.5 * smooth + 0.5 * fine);
       if (mask) str *= 1.25 - 1.12 * sampleMask(mask, (mx - x0) / W, (y1 - my) / H);
+      // a faint weak line down the middle, so one main rip goes where it was started
+      else if (s.how === 'rip') { const q = (mx - (x0 + x1) / 2) / (RIP_LINE_W * W); str *= 1 - RIP_LINE * expNeg(q * q); }
       const r = Math.min(ring[a], ring[b]);
       if (r <= 4) str *= 1 + 0.125 * (4 - r);
       this.strength[l] = Math.max(0.12, Math.min(6, str));
@@ -269,22 +297,20 @@ export class PaperSolver implements TearSim {
     for (let t = 0; t < T; t++) for (let k = 0; k < 3; k++) this.vtris[this.tris[t * 3 + k]].push(t);
   }
 
-  /** The first cut: a short slit where the rip starts (without a "Tear here" drawing, which says where by itself). */
+  /** The first cut: a slit down from the top middle where Pulled apart and Ripped from the top start (without a "Tear here" drawing, which says where by itself). Hanging starts where the hands really tear, with no cut. */
   private addSlit(mask: TearMask | null): void {
     const { sheet: sh, s } = this;
-    if (mask) return;
+    if (mask || s.how === 'hang') return;
     const [x0, y0, , x1, y1] = sh.box;
     const H = Math.max(1e-6, y1 - y0);
     const cx = (x0 + x1) / 2;
-    const slit = s.how === 'rip' ? 0.2 : 0.18;
-    const fromBottom = s.how === 'hang';
     for (let l = 0, L0 = this.L; l < L0; l++) {
       if (this.sB[l] < 0) continue;
       const a = this.la[l], b = this.lb[l];
       const ax = this.x[a * 3], bx = this.x[b * 3];
       if (!((ax < cx && bx >= cx) || (bx < cx && ax >= cx))) continue;
       const my = (this.x[a * 3 + 1] + this.x[b * 3 + 1]) / 2;
-      if (fromBottom ? my > y0 + slit * H : my < y1 - slit * H) continue;
+      if (my < y1 - (s.how === 'rip' ? RIP_SLIT : 0.18) * H) continue;
       this.tearLink(l);
     }
   }
@@ -469,6 +495,7 @@ export class PaperSolver implements TearSim {
     if (sB[l] < 0 || !bAlive[l]) return -1;
     const a0 = la[l], b0 = lb[l];
     if (invMass[a0] === 0 || invMass[b0] === 0) return -1;
+    if (this.guard[this.origOf[a0]] || this.guard[this.origOf[b0]]) return -1;
     let a = -1, b = -1;
     for (let q = 0; q < 3; q++) {
       const v1 = tris[sA[l] * 3 + q], v2 = tris[sB[l] * 3 + q];
@@ -599,6 +626,11 @@ export class PaperSolver implements TearSim {
 
   get brokenCount(): number {
     return this.torns;
+  }
+
+  /** How far open the first cut is, 0..1: the picture shows its white edge only as the hands open it (a closed slit is just a hairline). */
+  slitOpen(): number {
+    return Math.max(0, Math.min(1, this.pulled / 0.12));
   }
 
   snapshot(): PaperSnapshot {

@@ -24,6 +24,8 @@ export interface TearSettings {
   pullAxis?: 0 | 1;
   /** Small steps per frame. */
   substeps: number;
+  /** How fast the motion plays: the steps per frame are multiplied by this (the step length stays the same, so the look is kept and it only plays faster). Default 1. */
+  timeScale?: number;
   /** Relaxation passes per small step. */
   iterations: number;
   /** Seconds before the pull starts. */

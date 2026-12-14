@@ -209,8 +209,10 @@ export function gooSurface(sv: GooSolver, base: [number, number, number], info?:
       }
     }
   }
-  const field = new Float32Array(total);
+  let field = new Float32Array(total);
   for (let i = 0; i < total; i++) field[i] = acc[i] > cap3[i] ? acc[i] : cap3[i];
+  // one soft pass along each axis: the ridges that rows of particles leave (pleats where the slime is held in a line) melt away
+  field = blur121(field, nx, ny, nz);
   if (info) { info.cells = total; info.balls = balls; info.strands = strands; }
   const mesh = surfaceNets(field, nx, ny, nz, iso, true);
   if (!mesh) return null;
@@ -233,4 +235,22 @@ export function gooSurface(sv: GooSolver, base: [number, number, number], info?:
     else { colors[q * 3] = base[0]; colors[q * 3 + 1] = base[1]; colors[q * 3 + 2] = base[2]; }
   }
   return { positions, normals: mesh.normals, colors, indices: mesh.indices };
+}
+
+/** A [1 2 1] / 4 blur along x, then y, then z (edges are left as they are). */
+function blur121(f: Float32Array<ArrayBuffer>, nx: number, ny: number, nz: number): Float32Array<ArrayBuffer> {
+  const g = new Float32Array(f.length);
+  const sx = 1, sy = nx, sz = nx * ny;
+  const pass = (src: Float32Array, dst: Float32Array, st: number, n: number, n1: number, s1: number, n2: number, s2: number) => {
+    for (let b = 0; b < n2; b++) for (let a = 0; a < n1; a++) {
+      const base = a * s1 + b * s2;
+      dst[base] = src[base];
+      for (let i = 1; i < n - 1; i++) { const k = base + i * st; dst[k] = 0.25 * src[k - st] + 0.5 * src[k] + 0.25 * src[k + st]; }
+      dst[base + (n - 1) * st] = src[base + (n - 1) * st];
+    }
+  };
+  pass(f, g, sx, nx, ny, sy, nz, sz);
+  pass(g, f, sy, ny, nx, sx, nz, sz);
+  pass(f, g, sz, nz, nx, sx, ny, sy);
+  return g;
 }

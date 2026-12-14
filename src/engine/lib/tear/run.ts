@@ -6,6 +6,11 @@
 import { createSolver, type TearSim } from './solver';
 import type { TearMask, TearSettings, TearSheet } from './types';
 
+/** Solver steps in one frame: the substeps times the time scale. */
+export function stepsPerFrame(s: TearSettings): number {
+  return Math.max(1, Math.round(Math.max(1, s.substeps) * Math.max(0.25, s.timeScale ?? 1)));
+}
+
 const CHECKPOINT_EVERY = 10;
 const MAX_CHECKPOINTS = 40;
 const MAX_RUNS = 4;
@@ -43,7 +48,7 @@ export class TearRun {
         this.cur = 0;
       }
     }
-    const sub = Math.max(1, this.settings.substeps);
+    const sub = stepsPerFrame(this.settings);
     while (this.cur < want) {
       s.advance(sub);
       this.cur++;

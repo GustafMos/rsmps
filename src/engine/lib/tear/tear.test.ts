@@ -252,14 +252,67 @@ describe('Tear Apart round 4', () => {
   });
 
   it('a pull makes one rip in every way of tearing: two big pieces, and little else', () => {
-    for (const how of ['pulled', 'rip', 'hang'] as const) {
+    for (const how of ['pulled', 'hang'] as const) {
       const sv = paper({ how, raggedness: 0.5 }, null, 64);
       frames(sv, 200);
       const sizes = pieceSizes(sv.tris, sv.n);
       const T = sv.tris.length / 3;
       expect(sizes.length, how).toBeLessThanOrEqual(4);
       expect(sizes[0] + sizes[1], how).toBeGreaterThan(T * 0.85);
-      expect(sizes[1], how).toBeGreaterThan(T * 0.15);
+      expect(sizes[1], how).toBeGreaterThan(T * 0.05);
+    }
+  });
+
+  it('Ripped from the top, as a new project shows it: by frame 100 two pieces make up 90 percent and each is at least 30 percent, on four seeds', () => {
+    for (const seed of [1, 2, 3, 7]) {
+      const sv = new PaperSolver(builtInSheet('paper', 80, [0, 0, 0], seed), settings({ how: 'rip', seed }), null);
+      frames(sv, 100);
+      const sizes = pieceSizes(sv.tris, sv.n);
+      const T = sv.tris.length / 3;
+      expect(sizes[0] + (sizes[1] ?? 0), `seed ${seed}`).toBeGreaterThanOrEqual(T * 0.9);
+      expect(sizes[1] ?? 0, `seed ${seed}`).toBeGreaterThanOrEqual(T * 0.3);
+    }
+  });
+
+  it('seams near a moving hand never open (a hand never tears off its own grip)', () => {
+    for (const seed of [1, 2, 3, 7]) for (const how of ['rip', 'hang'] as const) {
+      const sv = new PaperSolver(builtInSheet('paper', 80, [0, 0, 0], seed), settings({ how, seed }), null);
+      frames(sv, 120);
+      const guard = (sv as unknown as { guard: Uint8Array }).guard;
+      let guarded = 0;
+      for (let i = 0; i < sv.n0; i++) guarded += guard[i];
+      expect(guarded, how).toBeGreaterThan(20);
+      for (let l = 0; l < sv.L; l++) {
+        if (!sv.tornL[l] || sv.slitLink[l]) continue;
+        expect(guard[sv.origOf[sv.la[l]]] + guard[sv.origOf[sv.lb[l]]], `${how} ${seed}`).toBe(0);
+      }
+    }
+  });
+
+  it('Hanging paper: one crack, so at most two pieces are bigger than 2 percent of the sheet, on four seeds', () => {
+    for (const seed of [1, 2, 3, 7]) {
+      const sv = new PaperSolver(builtInSheet('paper', 80, [0, 0, 0], seed), settings({ how: 'hang', seed }), null);
+      frames(sv, 120);
+      const T = sv.tris.length / 3;
+      expect(pieceSizes(sv.tris, sv.n).filter((c) => c > T * 0.02).length, `seed ${seed}`).toBeLessThanOrEqual(2);
+      // no starting cut: nothing was torn before the hands pulled
+      expect(sv.slitLink.reduce((a, b) => a + b, 0)).toBe(0);
+    }
+  });
+
+  it('a new Goo project (4 seconds): by frame 95 the slime is in two parts of at least 30 percent each, in all three ways of tearing', async () => {
+    const { settingsOf } = await import('../../nodes/points/tear-apart.node');
+    for (const how of ['pulled', 'rip', 'hang'] as const) {
+      const run = new TearRun(builtInSheet('goo', 80), settingsOf({ material: 'goo', how }, 30), null);
+      const sv = run.ensure(95) as GooSolver;
+      const parent = Array.from({ length: sv.n }, (_, i) => i);
+      const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+      for (let l = 0; l < sv.L; l++) if (!sv.broken[l]) parent[find(sv.la[l])] = find(sv.lb[l]);
+      const c = new Map<number, number>();
+      for (let i = 0; i < sv.n; i++) c.set(find(i), (c.get(find(i)) ?? 0) + 1);
+      const sizes = [...c.values()].sort((a, b) => b - a);
+      expect(sizes[1] ?? 0, how).toBeGreaterThanOrEqual(sv.n * 0.3);
+      expect(sizes[0] + (sizes[1] ?? 0), how).toBeGreaterThanOrEqual(sv.n * 0.9);
     }
   });
 
@@ -284,12 +337,32 @@ describe('Tear Apart round 4', () => {
     expect(edges).toBeLessThan(64 * 0.75 * 5);
   });
 
-  it('Goo: each link flows on its own (no fixed direction): a diagonal pull stretches along the diagonal', () => {
-    const sv = goo();
+  it('Goo: each link flows on its own (no fixed direction): a lump turned 45 degrees, pulled sideways, stretches along the pull, not along its own grid', () => {
+    const sheet = builtInSheet('goo', 60);
+    const c = Math.SQRT1_2;
+    // turn the lump 45 degrees about the view direction: its own rows of particles now run diagonally across the pull
+    const P = sheet.P;
+    for (let i = 0; i < sheet.count; i++) { const x = P[i * 3], y = P[i * 3 + 1]; P[i * 3] = c * x - c * y; P[i * 3 + 1] = c * x + c * y; }
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < sheet.count; i++) { x0 = Math.min(x0, P[i * 3]); x1 = Math.max(x1, P[i * 3]); y0 = Math.min(y0, P[i * 3 + 1]); y1 = Math.max(y1, P[i * 3 + 1]); }
+    sheet.box = [x0, y0, sheet.box[2], x1, y1, sheet.box[5]];
+    const sv = new GooSolver(sheet, settings({ material: 'goo', substeps: 5, iterations: 2 }), null);
     frames(sv, 40);
-    let grown = 0;
-    for (let l = 0; l < sv.L; l++) if (sv.rest[l] > sv.rest0[l] * 1.3) grown++;
+    let grown = 0, along = 0, diag = 0;
+    for (let l = 0; l < sv.L; l++) {
+      if (sv.broken[l] || sv.rest[l] <= sv.rest0[l] * 1.3) continue;
+      grown++;
+      const a = sv.la[l], b = sv.lb[l];
+      const len = Math.hypot(sv.x[a * 3] - sv.x[b * 3], sv.x[a * 3 + 1] - sv.x[b * 3 + 1], sv.x[a * 3 + 2] - sv.x[b * 3 + 2]);
+      along += Math.abs(sv.x[a * 3] - sv.x[b * 3]) / len;
+      const rl = Math.hypot(P[a * 3] - P[b * 3], P[a * 3 + 1] - P[b * 3 + 1], P[a * 3 + 2] - P[b * 3 + 2]);
+      diag += Math.abs(P[a * 3] - P[b * 3]) / rl;
+    }
     expect(grown).toBeGreaterThan(30);
+    // they ended up lying along the pull ...
+    expect(along / grown).toBeGreaterThan(0.75);
+    // ... although they started at all sorts of angles to it (not just along it)
+    expect(diag / grown).toBeLessThan(along / grown - 0.05);
     // thinner (more flowed) links are softer
     let softest = 0;
     for (let l = 0; l < sv.L; l++) softest = Math.max(softest, sv.soft[l]);

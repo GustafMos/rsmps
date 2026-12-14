@@ -53,6 +53,14 @@ export function sampleMask(m: TearMask, u: number, v: number): number {
   return m.data[y * m.width + x];
 }
 
+/** Paper, Ripped from the top: each hand grips a thumb-sized patch at the top, this far from the middle (a share of the width), and moves at this share of the pull, down and out of the page. */
+const RIP_HAND_X = 0.3988286639750004;
+const RIP_HAND_W = 0.0613268048944883;
+const RIP_HAND_H = 0.061720396787859504;
+const RIP_SPEED = 0.863200525706634;
+const RIP_DOWN = 0.2814040274824947;
+const RIP_OUT = 0.2837776600150391;
+
 /** What a held part does: 0 holds still, 1 = the left hand, 2 = the right hand, 4 = pulls down. */
 export type HandKind = 0 | 1 | 2 | 4;
 
@@ -77,9 +85,10 @@ export function handOffset(kind: HandKind, s: TearSettings, amt: number, out: Fl
   const goo = s.material === 'goo';
   const sgn = kind === 1 ? -1 : 1;
   if (s.how === 'rip') {
-    out[0] = sgn * amt * (goo ? 1.2 : 1);
-    out[1] = -amt * (goo ? 0.4 : 0.12);
-    out[2] = -amt * (goo ? 0.2 : 0.3);
+    const hs = goo ? 1.2 : RIP_SPEED;
+    out[0] = sgn * amt * hs;
+    out[1] = -amt * (goo ? 0.4 : RIP_DOWN);
+    out[2] = -amt * (goo ? 0.2 : RIP_OUT);
     return;
   }
   if (s.how === 'hang') {
@@ -90,6 +99,12 @@ export function handOffset(kind: HandKind, s: TearSettings, amt: number, out: Fl
   }
   out[s.pullAxis ? 1 : 0] = sgn * amt * (goo ? 1.3 : 1);
 }
+
+/** Paper, Ripped from the top: how far from the middle (a share of the width) each hand grips, and the grip is a thumb-sized patch. */
+
+/** Goo, Hanging: the grip is a rounded patch this wide (half width) and deep, as shares of the lump. */
+const GOO_HANG_W = 0.25;
+const GOO_HANG_H = 0.14;
 
 /** The held parts for a sheet and a way of tearing: the edges or corners that are pulled and the places that are only held. */
 export function planHands(sh: TearSheet, s: TearSettings): Hands {
@@ -115,11 +130,12 @@ export function planHands(sh: TearSheet, s: TearSettings): Hands {
       else if (px >= x1 - edge) add(i, 2);
     } else if (s.how === 'rip') {
       if (goo) { if (Math.abs(dx) >= 0.36 * W && py > cy - 0.1 * H) add(i, dx < 0 ? 1 : 2); }
-      else if (py >= y1 - Math.max(edge * 1.5, 0.06 * H) && Math.abs(dx) >= 0.08 * W) add(i, dx < 0 ? 1 : 2);
-      else if (py <= y0 + Math.max(edge, 0.04 * H) && Math.abs(dx) <= 0.07 * W) add(i, 0);
-    } else if (s.how === 'hang') {
+      else if (py >= y1 - Math.max(sp * 3, RIP_HAND_H * H) && Math.abs(Math.abs(dx) - RIP_HAND_X * W) <= Math.max(sp * 3, RIP_HAND_W * W)) add(i, dx < 0 ? 1 : 2);
+          } else if (s.how === 'hang') {
       if (goo) {
-        if (py >= y1 - Math.max(sp * 1.2, 0.08 * H)) add(i, 0);
+        // a rounded patch at the top middle (not a strip across the whole top), so the slime hangs from a grip instead of a clamp
+        const qx = dx / Math.max(sp * 3, GOO_HANG_W * W), qy = (y1 - py) / Math.max(sp * 3, GOO_HANG_H * H);
+        if (qx * qx + qy * qy <= 1) add(i, 0);
       } else if (py >= y1 - Math.max(edge * 1.5, 0.1 * H) && Math.abs(dx) <= 0.3 * W) add(i, 0);
       // only the right hand pulls (the left corner is held), so the sheet rips one way instead of splitting in a V
       else if (py <= y0 + Math.max(edge * 1.5, 0.12 * H) && Math.abs(dx) >= 0.34 * W) add(i, dx < 0 ? 0 : 2);
