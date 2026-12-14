@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useRef, type ReactElement } from 'react';
+import { memo, useCallback, useMemo, useRef, useSyncExternalStore, type ReactElement } from 'react';
 import { useApp, useDefs, useEd } from '../store/context';
 import { useSelector } from '../store/createStore';
 import { nodeViewStore } from '../store/nodeView';
@@ -10,6 +10,7 @@ import type { Rect, WireStyle } from './wireRoute';
 import { chipFor, midpointOf } from './wireChipModel';
 import { WireChip } from './WireChip';
 import type { ChipInfo } from './wireChipModel';
+import { wireInWindow } from './cull';
 import type { GraphController } from './controller';
 
 const KNOWN = new Set(['image', 'mask', 'palette', 'number', 'vector', 'motion', 'color', 'audio', 'midi', 'regions', 'camera', 'material', 'sdf', 'water', 'body', 'face', 'model', 'terrain', 'track', 'blocks', 'crowd', 'ragdoll', 'path', 'sky', 'animal', 'letters', 'points']);
@@ -195,6 +196,7 @@ export const Wires = memo(function Wires() {
       for (const id of m.rects.keys()) if (!rects.has(id)) router.setRect(id, null);
     }
     m.rects = rects;
+    graphCtl.rects = rects;
     router.retain(new Set(edges.map((e) => e.id)));
 
     const out: WireItem[] = [];
@@ -227,24 +229,27 @@ export const Wires = memo(function Wires() {
   }, [nodes, edges, io, defs, pins, near, expanded, bundles, graphCtl]);
 
   const sel = useMemo(() => new Set(selection), [selection]);
+  // only wires near the screen are drawn (the routing above still covers every wire, so a wire is right the moment it scrolls in)
+  const win = useSyncExternalStore(graphCtl.subscribeCull, graphCtl.getCull);
+  const shown = useMemo(() => items.filter((i) => wireInWindow(win, i.from, i.to)), [items, win]);
 
   return (
     <>
       <svg className="rs-wires" width="1" height="1">
-        {items.some((i) => i.mix) && (
+        {shown.some((i) => i.mix) && (
           <defs>
-            {items.map((item) => (item.mix ? elOf('grad', item, () => <WireGrad key={item.e.id} item={item} graphCtl={graphCtl} />) : null))}
+            {shown.map((item) => (item.mix ? elOf('grad', item, () => <WireGrad key={item.e.id} item={item} graphCtl={graphCtl} />) : null))}
           </defs>
         )}
-        {items.map((item) => {
+        {shown.map((item) => {
           const hot = sel.has(item.e.from.node) || sel.has(item.e.to.node);
           return elOf(hot ? 'hot' : 'g', item, () => <WireG key={item.e.id} item={item} hot={hot} graphCtl={graphCtl} />);
         })}
       </svg>
       <svg className="rs-wires rs-wires--over" width="1" height="1">
-        {items.map((item) => elOf('over', item, () => <WireOver key={item.e.id} item={item} graphCtl={graphCtl} />))}
+        {shown.map((item) => elOf('over', item, () => <WireOver key={item.e.id} item={item} graphCtl={graphCtl} />))}
       </svg>
-      {items.map((i) => (i.chip ? <WireChip key={i.e.id} edgeId={i.e.id} info={i.chip.info} at={i.chip.at} /> : null))}
+      {shown.map((i) => (i.chip ? <WireChip key={i.e.id} edgeId={i.e.id} info={i.chip.info} at={i.chip.at} /> : null))}
     </>
   );
 });

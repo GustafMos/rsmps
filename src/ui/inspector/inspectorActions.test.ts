@@ -13,6 +13,7 @@ const { registerBuiltins } = await import('../../engine/nodes');
 const { createGraph } = await import('../../engine/graph');
 const { INSPECTOR_ACTIONS, actionsFor, sectionsOf } = await import('./inspectorActions');
 const { pagesOf, shownPage } = await import('./inspectorTabs');
+import { stampIntoLandscape } from '../../engine/lib/terrain-stamp-setup';
 import { makeNormalMap, maskByFacing } from '../../engine/lib/facing-setup';
 import { TURN_INTO, materialOf } from '../../engine/lib/materials-setup';
 import type { Io } from '../../io/api';
@@ -229,5 +230,24 @@ describe('inspector actions', () => {
     expect(ed.level.nodes.find((n) => n.id === nid)!.params.source).toBe('depth');
     expect(ed.level.edges.map((e) => `${e.from.port}>${e.to.port}`)).toEqual(['depth>image']);
     ed.editLevel((g) => { expect(makeNormalMap(g, registry, 'd').created).toBe(false); return g; });
+  });
+});
+
+describe('stamp into a landscape', () => {
+  it('adds Hills, Stamp into Terrain and Terrain 3D, wired, in one edit; offered on a 3D Object and a Rock', () => {
+    for (const type of ['object-3d', 'rock']) {
+      const node: NodeInstance = { id: 'o', type, x: 0, y: 0, params: {} };
+      const ed = setup([node]);
+      expect(actionsFor(ctxFor(ed, node)).map((a) => a.id)).toContain('stamp-land');
+      const r = stampIntoLandscape(ed.level, registry, 'o');
+      expect(r.created).toBe(true);
+      const types = r.graph.nodes.map((n) => n.type);
+      expect(types).toEqual([type, 'terrain-hills', 'terrain-stamp', 'terrain-3d']);
+      const wires = r.graph.edges.map((e) => `${e.from.port}>${r.graph.nodes.find((n) => n.id === e.to.node)!.type}.${e.to.port}`).sort();
+      expect(wires).toEqual(['model>terrain-stamp.model', 'terrain>terrain-3d.terrain', 'terrain>terrain-stamp.terrain']);
+      expect(stampIntoLandscape(r.graph, registry, 'o').created).toBe(false);
+    }
+    const other: NodeInstance = { id: 'g', type: 'gradient', x: 0, y: 0, params: {} };
+    expect(actionsFor(ctxFor(setup([other]), other)).map((a) => a.id)).not.toContain('stamp-land');
   });
 });

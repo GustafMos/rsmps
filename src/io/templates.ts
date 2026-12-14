@@ -1264,6 +1264,25 @@ export const TEMPLATES: Template[] = [
   }),
 
   make({
+    id: 'mountain-from-model',
+    title: 'Mountain from a model',
+    group: '3D',
+    description: 'A rock is pressed into rolling hills like a stamp, then rain weathers it into a mountain. Swap the Rock for any 3D shape, or move and size it on Stamp into Terrain.',
+    graph: build(
+      'Mountain from a model',
+      [
+        { id: 'rock', type: 'rock', params: { seed: 5 } },
+        { id: 'hills', type: 'terrain-hills', params: { seed: 4 }, at: [0, 420] },
+        { id: 'stamp', type: 'terrain-stamp', params: { size: 0.55, blend: 0.5 } },
+        { id: 'rain', type: 'terrain-erosion' },
+        { id: 'land', type: 'terrain-3d', params: { spin: 1 } },
+        OUT,
+      ],
+      ['hills.terrain>stamp.terrain', 'rock.model>stamp.model', 'stamp.terrain>rain.terrain', 'rain.terrain>land.terrain', 'land>out'],
+    ),
+  }),
+
+  make({
     id: 'mountain-coast',
     title: 'Ice-age mountains by the sea',
     group: '3D',
