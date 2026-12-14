@@ -465,6 +465,43 @@ function frozenInSpaceGraph(): GraphDoc {
   };
 }
 
+/**
+ * "Every thing its own look": no camera or download. Drifting noise makes bright blobs; Detect Blobs finds them (with real outlines), Track keeps
+ * each one's id, Effects On Regions gives each its own effect (random, cut to its outline) and Region Overlay writes a tag on it.
+ * A Find Objects node is wired to the same picture but idle: it finds named things (people, cups...) in a camera or video, so swap it in for
+ * Detect Blobs by moving the wire from Detect Blobs' Regions to Find Objects' Objects. Step notes are in the frame's title.
+ */
+function everyThingGraph(): GraphDoc {
+  const g = placed(
+    build(
+      'Every thing its own look',
+      [
+        { id: 'src', type: 'noise', label: 'Drifting blobs (swap for your camera or video)', params: { scale: 220, octaves: 2, evolution: 1, seed: 7, colorA: [0.0, 0.0, 0.05, 1], colorB: [1, 1, 1, 1] } },
+        { id: 'find', type: 'detect-blobs', label: 'Finds bright blobs', params: { threshold: 0.6, blur: 2, label: 'blob' } },
+        { id: 'follow', type: 'track', label: 'Keeps each one the same one' },
+        { id: 'fx', type: 'region-fx', label: 'A different look on each', params: { fxA: 'invert', fxB: 'tint', fxC: 'pixelate', fxD: 'hide', give: 'random', cut: 'auto' } },
+        { id: 'tags', type: 'region-overlay', label: 'Name tags', params: { style: 'brackets', showLabel: true, perId: true, labelTemplate: '{label} {id}' } },
+        { id: 'things', type: 'find-objects', label: 'Finds named things in a camera or video (swap in for Detect Blobs)' },
+        OUT,
+      ],
+      [
+        'src>find', 'find.regions>follow.regions',
+        'src>fx.image', 'follow.regions>fx.regions',
+        'fx>tags.image', 'follow.regions>tags.regions',
+        'tags>out',
+        'src>things.image',
+      ],
+      { duration: 6, loop: true },
+    ),
+    { src: [0, 0], find: [300, 0], follow: [600, 0], fx: [900, 0], tags: [1200, 0], out: [1500, 0], things: [300, 300] },
+  );
+  return {
+    ...g,
+    nodes: g.nodes.map((n) => ({ ...n, frame: 'steps' })),
+    frames: [{ id: 'steps', label: '1 Press play: every blob gets its own look.  2 Change an effect on A Different look on each.  3 Use a camera or video: move the wire from Detect Blobs to Find Objects.', color: '#7aa2ff' }],
+  };
+}
+
 const gold = [0.95, 0.72, 0.25, 1];
 
 export const TEMPLATES: Template[] = [
@@ -556,6 +593,13 @@ export const TEMPLATES: Template[] = [
       ],
       ['src>find', 'find.regions>follow.regions', 'src>fx.image', 'follow.regions>fx.regions', 'fx>out'],
     ),
+  }),
+  make({
+    id: 'every-thing-its-own-look',
+    title: 'Every thing its own look',
+    group: 'Video art',
+    description: 'Glowing blobs drift across a dark picture and every one gets its own effect and a name tag, even as it moves. Swap the blobs for a camera or video to do it to real things.',
+    graph: everyThingGraph(),
   }),
   make({
     id: 'regions-boxes-moving',

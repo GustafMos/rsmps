@@ -135,8 +135,8 @@ function FindObjectsLooks({ id, node, ed, app }: ActionCtx) {
         <button className="rs-btn" data-find-objects-names onClick={() => run('names')}>Name tags on things</button>
       </div>
       <p className="rs-insp__hint">Adds a Region Overlay that writes each thing's name on it.</p>
-      <div className="rs-caps">Freeze this one</div>
       <label>
+        <span className="rs-insp__hint">Which thing to freeze</span>
         <select className="rs-select rs-select--lg" aria-label="Which thing to freeze" data-find-objects-name value={name} onChange={(e) => setPick(e.target.value)}>
           {names.map((n) => <option key={n} value={n}>{n}</option>)}
         </select>
