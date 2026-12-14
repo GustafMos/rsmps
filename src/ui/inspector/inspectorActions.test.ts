@@ -189,6 +189,30 @@ describe('inspector actions', () => {
     expect(ed.level.nodes.length).toBe(before);
   });
 
+  it('offers the Find Objects setups: each one undo step, wires visible, twice adds nothing', () => {
+    const nodes: NodeInstance[] = [
+      { id: 'v', type: 'solid', x: 0, y: 0, params: {} },
+      { id: 'f', type: 'find-objects', x: 300, y: 0, params: {} },
+    ];
+    const ed = setup(nodes);
+    expect(actionsFor(ctxFor(ed, nodes[1])).map((a) => a.id)).toContain('find-objects-looks');
+    expect(actionsFor(ctxFor(ed, nodes[0])).map((a) => a.id)).not.toContain('find-objects-looks');
+    expect(ed.setUpFindObjects('f', 'looks')).toBeNull(); // no picture yet: a toast, nothing added
+    expect(ed.level.nodes).toHaveLength(2);
+    ed.connect({ node: 'v', port: 'image' }, { node: 'f', port: 'image' });
+    for (const [what, types] of [['looks', ['track', 'region-fx', 'region-overlay']], ['names', ['region-overlay']], ['freeze', ['region-filter', 'regions-to-mask', 'freeze-to-points']]] as const) {
+      const before = ed.level.nodes.length;
+      const id = ed.setUpFindObjects('f', what, 'bowl')!;
+      expect(id, what).toBeTruthy();
+      expect(ed.level.nodes.length - before, what).toBe(types.length);
+      const again = ed.level.nodes.length;
+      ed.setUpFindObjects('f', what, 'bowl');
+      expect(ed.level.nodes.length, `${what} twice`).toBe(again);
+      ed.undo();
+      expect(ed.level.nodes.length, `${what} undo`).toBe(before);
+    }
+  });
+
   it('applies never throws for any node type with default params', () => {
     for (const def of registry.list()) {
       const node: NodeInstance = { id: 'n', type: def.id, x: 0, y: 0, params: {} };

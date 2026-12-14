@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react';
+import { useState, type ComponentType } from 'react';
 import type { AnyNodeDef, NodeInstance } from '../../engine/types';
 import type { Editor } from '../store/editor';
 import type { AppCtx } from '../store/context';
@@ -23,6 +23,8 @@ import { looksLikeWebPage } from '../../engine/lib/live-source';
 import { FACING_CHOICES, canMakeNormalMap, canMaskByFacing, makeNormalMap, maskByFacing, normalMapOf } from '../../engine/lib/facing-setup';
 import { canLoopThroughEffect, loopEffectOf, loopThroughEffect } from '../../engine/lib/feedback-loop-setup';
 import { canFreezeInto3d } from '../../engine/lib/freeze-setup';
+import { canSetUpFindObjects } from '../../engine/lib/find-objects-setup';
+import { KNOWN_NAMES, parseLookFor } from '../../engine/lib/find-objects-math';
 import { ObjectScope, canShowObjectScope } from './ObjectScope';
 
 /** The pages of a node's inspector. Settings is always there; the others show only when they have something for the node. */
@@ -111,6 +113,38 @@ function FreezeInto3d({ id, node, ed, app }: ActionCtx) {
       <div className="rs-caps">Freeze into 3D</div>
       <button className="rs-btn" data-freeze-setup-button onClick={() => { if (ed.freezeIntoSpace(id)) frameGraph(app); }}>{t.button}</button>
       <p className="rs-insp__hint">{t.hint}</p>
+    </div>
+  );
+}
+
+const FREEZE_NAMES = ['person', 'cup', 'bowl', 'bottle', 'chair', 'dog', 'cat', 'banana', 'apple', 'laptop', 'book', 'car'].filter((n) => KNOWN_NAMES.includes(n));
+function FindObjectsLooks({ id, node, ed, app }: ActionCtx) {
+  const looking = parseLookFor(String(node.params.lookFor ?? ''));
+  const names = looking.length ? looking : FREEZE_NAMES;
+  const [pick, setPick] = useState('');
+  const name = names.includes(pick) ? pick : names[0] ?? 'person';
+  const run = (what: 'looks' | 'names' | 'freeze') => { if (ed.setUpFindObjects(id, what, name)) frameGraph(app); };
+  return (
+    <div className="rs-insp__sec" data-find-objects-setup>
+      <div className="rs-caps">Use what it finds</div>
+      <div className="rs-insp__actions">
+        <button className="rs-btn" data-find-objects-looks onClick={() => run('looks')}>Give each thing its own look</button>
+      </div>
+      <p className="rs-insp__hint">Adds Track, Effects On Regions and names, wired for you: every thing gets a different effect and keeps it as it moves.</p>
+      <div className="rs-insp__actions">
+        <button className="rs-btn" data-find-objects-names onClick={() => run('names')}>Name tags on things</button>
+      </div>
+      <p className="rs-insp__hint">Adds a Region Overlay that writes each thing's name on it.</p>
+      <div className="rs-caps">Freeze this one</div>
+      <label>
+        <select className="rs-select rs-select--lg" aria-label="Which thing to freeze" data-find-objects-name value={name} onChange={(e) => setPick(e.target.value)}>
+          {names.map((n) => <option key={n} value={n}>{n}</option>)}
+        </select>
+      </label>
+      <div className="rs-insp__actions">
+        <button className="rs-btn" data-find-objects-freeze onClick={() => run('freeze')}>Freeze one object into 3D</button>
+      </div>
+      <p className="rs-insp__hint">Keeps only the thing with that name, cuts it out by its shape and freezes it as cubes at the playhead.</p>
     </div>
   );
 }
@@ -432,6 +466,7 @@ export const INSPECTOR_ACTIONS: InspectorAction[] = [
   { id: 'animal-pose', page: 'add', section: 'Use it for', applies: ({ ed, node }) => node.type === 'animal-pose' && has(ed, 'animal-3d'), Panel: AnimalSetup },
   { id: 'face-character', page: 'add', section: 'Use it for', applies: ({ ed, node }) => node.type === 'face-capture' && !!ed.registry.get('character-3d')?.inputs.face, Panel: FaceCharacter },
   { id: 'freeze-into-3d', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canFreezeInto3d(node, ed.registry), Panel: FreezeInto3d },
+  { id: 'find-objects-looks', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canSetUpFindObjects(node, ed.registry), Panel: FindObjectsLooks },
   { id: 'use-path', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canAddFromPath(node) && has(ed, 'polygon-mask'), Panel: UsePath },
   { id: 'animate-letters', page: 'add', section: 'Text', applies: ({ ed, node }) => node.type === 'text' && has(ed, 'write-on') && has(ed, 'letter-offset') && has(ed, 'letter-colors') && !!ed.registry.get('text')?.inputs.letters, Panel: AnimateLetters },
   { id: 'droste-wobble', page: 'add', section: 'Use it for', applies: ({ node, wired }) => node.type === 'droste' && !wired.has('edge'), Panel: Wobble },

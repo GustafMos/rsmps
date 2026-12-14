@@ -28,13 +28,13 @@ export const FREEZE_SOURCES = ['person-mask', 'track-camera', 'world-ar'] as con
 export const canFreezeInto3d = (node: NodeInstance | undefined, registry: Registry): boolean =>
   !!node && (FREEZE_SOURCES as readonly string[]).includes(node.type) && !!registry.get('freeze-to-points');
 
-const nodeOf = (g: GraphDoc, id: string) => g.nodes.find((n) => n.id === id);
-const into = (g: GraphDoc, id: string, port: string): Out | null => {
+export const nodeOf = (g: GraphDoc, id: string) => g.nodes.find((n) => n.id === id);
+export const into = (g: GraphDoc, id: string, port: string): Out | null => {
   const e = g.edges.find((x) => x.to.node === id && x.to.port === port);
   return e ? { node: e.from.node, port: e.from.port } : null;
 };
 /** A node of `type` whose input `port` is fed by exactly `from`. */
-function fedBy(g: GraphDoc, type: string, port: string, from: Out): NodeInstance | null {
+export function fedBy(g: GraphDoc, type: string, port: string, from: Out): NodeInstance | null {
   for (const n of g.nodes) {
     if (n.type !== type) continue;
     const e = into(g, n.id, port);
@@ -42,10 +42,10 @@ function fedBy(g: GraphDoc, type: string, port: string, from: Out): NodeInstance
   }
   return null;
 }
-const same = (a: Out | null, b: Out) => !!a && a.node === b.node && a.port === b.port;
+export const same = (a: Out | null, b: Out) => !!a && a.node === b.node && a.port === b.port;
 
 /** The Freeze into Points that already uses this mask (and, when given, this camera), if any. */
-function freezeUsing(g: GraphDoc, mask: Out | null, image: Out, camera: Out | null): NodeInstance | null {
+export function freezeUsing(g: GraphDoc, mask: Out | null, image: Out, camera: Out | null): NodeInstance | null {
   for (const n of g.nodes) {
     if (n.type !== 'freeze-to-points') continue;
     if (!same(into(g, n.id, 'image'), image)) continue;
@@ -54,6 +54,21 @@ function freezeUsing(g: GraphDoc, mask: Out | null, image: Out, camera: Out | nu
     return n;
   }
   return null;
+}
+
+/** What a picture wired into a masker means for Freeze into Points: the clean picture, the camera it comes from (World AR / Track Camera), and a real depth or the picture AI Depth should read. */
+export function freezeSourceOf(g: GraphDoc, registry: Registry, video: Out): { image: Out; camera: Out | null; depth: Out | null; needDepthOn: Out | null } {
+  const src = nodeOf(g, video.node);
+  if (src?.type === 'world-ar') {
+    const hasDepth = !!registry.get('world-ar')?.outputs.depth;
+    return { image: video, camera: { node: src.id, port: 'camera' }, depth: hasDepth ? { node: src.id, port: 'depth' } : null, needDepthOn: hasDepth ? null : video };
+  }
+  if (src?.type === 'track-camera') {
+    // the clean footage, never the picture with the track dots drawn on it
+    const image = clipSource(g, src.id) ?? video;
+    return { image, camera: { node: src.id, port: 'camera' }, depth: null, needDepthOn: image };
+  }
+  return { image: video, camera: null, depth: null, needDepthOn: null };
 }
 
 export const NEEDS_VIDEO = 'Wire a video or camera into this node first: there is nothing to freeze yet.';
@@ -84,20 +99,11 @@ export function freezeIntoSpace(g: GraphDoc, registry: Registry, nodeId: string,
     const video = into(g, node.id, 'image');
     if (!video) throw new Error(NEEDS_VIDEO);
     mask = { node: node.id, port: 'mask' };
-    const src = nodeOf(g, video.node);
-    if (src?.type === 'world-ar') {
-      image = video;
-      camera = { node: src.id, port: 'camera' };
-      needDepthOn = video;
-      if (registry.get('world-ar')?.outputs.depth) { depth = { node: src.id, port: 'depth' }; needDepthOn = null; }
-    } else if (src?.type === 'track-camera') {
-      // the clean footage, never the picture with the track dots drawn on it
-      image = clipSource(g, src.id) ?? video;
-      camera = { node: src.id, port: 'camera' };
-      needDepthOn = image;
-    } else {
-      image = video;
-    }
+    const c = freezeSourceOf(g, registry, video);
+    image = c.image;
+    camera = c.camera;
+    depth = c.depth;
+    needDepthOn = c.needDepthOn;
   } else if (node.type === 'track-camera') {
     const clip = clipSource(g, node.id);
     if (!clip) throw new Error('Wire a clip into Track Camera first: the shot to freeze things from comes from it.');
