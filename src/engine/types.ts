@@ -876,6 +876,8 @@ export interface NumberParam extends ParamBase {
   unit?: ParamUnit;
   /** Round to an integer. */
   integer?: boolean;
+  /** 0 means Auto and values from 1 up to `autoUnder - 1` mean nothing: they snap to the nearer of 0 and `autoUnder` (so the field only shows 0 or `autoUnder` and up). */
+  autoUnder?: number;
   /**
    * Largest value that is safe and sensible in normal use (sliders stop here). Typing a larger value is allowed
    * up to `max`, but the UI first asks "did you mean that?" because it may be very slow or exhaust memory.

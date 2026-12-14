@@ -817,6 +817,43 @@ export const TEMPLATES: Template[] = [
   }),
 
   make({
+    id: 'tear-a-picture',
+    title: 'Tear a picture',
+    group: '3D',
+    description: 'A picture is ripped from the top like a page, with a ragged, light paper edge. Swap the pattern for your own picture, or change How it tears and Toughness on Tear Apart.',
+    graph: build(
+      'Tear a picture',
+      [
+        { id: 'pic', type: 'pattern', at: [0, 0], label: 'Picture to tear (swap for yours)', params: { kind: 'dots', colorA: [0.98, 0.78, 0.25, 1], colorB: [0.9, 0.3, 0.35, 1] } },
+        { id: 'tear', type: 'tear-apart', at: [320, 0], label: 'Tear it', params: { material: 'paper', how: 'rip', raggedness: 0.6 } },
+        { id: 'sky', type: 'gradient', at: [320, 440], label: 'Backdrop', params: { angle: 90, colors: [[0.16, 0.18, 0.28], [0.42, 0.5, 0.66]] } },
+        { id: 'over', type: 'merge', at: [640, 0], label: 'On the backdrop', params: { mode: 'normal' } },
+        { ...OUT, at: [960, 0] },
+      ],
+      ['pic>tear.what', 'sky>over.background', 'tear>over.foreground', 'over>out'],
+      { width: 1280, height: 720, duration: 4, loop: false },
+    ),
+  }),
+
+  make({
+    id: 'pull-slime-apart',
+    title: 'Pull slime apart',
+    group: '3D',
+    description: 'A glossy lump of slime is pulled apart: it stretches into sticky strands that thin, sag and snap. Change Stretchiness and the color on Tear Apart.',
+    graph: build(
+      'Pull slime apart',
+      [
+        { id: 'tear', type: 'tear-apart', at: [0, 0], label: 'Pull the slime', params: { material: 'goo', how: 'pulled' } },
+        { id: 'sky', type: 'gradient', at: [0, 440], label: 'Backdrop', params: { angle: 90, colors: [[0.12, 0.1, 0.22], [0.4, 0.3, 0.55]] } },
+        { id: 'over', type: 'merge', at: [320, 0], label: 'On the backdrop', params: { mode: 'normal' } },
+        { ...OUT, at: [640, 0] },
+      ],
+      ['sky>over.background', 'tear>over.foreground', 'over>out'],
+      { width: 1280, height: 720, duration: 4, loop: false },
+    ),
+  }),
+
+  make({
     id: 'sand-and-water',
     title: 'Sand and water',
     group: '3D',
