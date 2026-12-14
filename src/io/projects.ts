@@ -16,6 +16,8 @@ import { BackupStore, type BackupInfo } from './backups';
 import { mirrorBackup } from './desktop-backups';
 import { parseMidiMap } from '../engine/lib/midi-map';
 import { parseFaders } from '../engine/lib/viewer-faders';
+import { catchesOf } from '../engine/lib/freeze-catch-list';
+import { GROUP_MAX_DEPTH, GROUP_TYPE, groupData } from '../engine/group';
 
 const AUTOSAVE_DELAY_MS = 400;
 /** A project file bigger than this is refused before it is read (a phone would run out of memory). */
@@ -48,11 +50,35 @@ export function parseProjectText(text: string, fileName = 'This file'): GraphDoc
     throw new Error(`"${fileName}" is not valid JSON.`);
   }
   try {
-    return parseGraph(safeClone(parsed, { keys: 0, notes: [], limits: OPEN_LIMITS }));
+    const graph = parseGraph(safeClone(parsed, { keys: 0, notes: [], limits: OPEN_LIMITS }));
+    return { ...graph, nodes: cleanCatches(graph.nodes, 0) };
   } catch (err) {
     if (err instanceof ShareError) throw new Error(`"${fileName}" is too large or too tangled to open safely.`);
     throw err;
   }
+}
+
+/**
+ * Freeze into Points keeps its live catches as a list of stored-media names (`catches`) and the time of the last press (`catchTick`).
+ * A file may carry the list (the user's own project keeps its catches), but a press never comes from a file: `catchTick` is cleared, so
+ * opening a project never catches anything, and the list is cut down to well-formed names (a name that matches no stored media shows nothing).
+ */
+function cleanCatches(nodes: GraphDoc['nodes'], depth: number): GraphDoc['nodes'] {
+  return nodes.map((n) => {
+    if (!n || typeof n !== 'object') return n;
+    if (n.type === 'freeze-to-points' && n.params && ('catches' in n.params || 'catchTick' in n.params)) {
+      const { catchTick: _tick, catches, ...rest } = n.params;
+      return { ...n, params: { ...rest, ...('catches' in n.params ? { catches: catchesOf(catches) } : {}) } };
+    }
+    if (n.type === GROUP_TYPE && depth < GROUP_MAX_DEPTH && n.params && Array.isArray((n.params as { nodes?: unknown }).nodes)) {
+      try {
+        return { ...n, params: { ...n.params, nodes: cleanCatches(groupData(n).nodes, depth + 1) } };
+      } catch {
+        return n; // a damaged group is reported by the loader, not here
+      }
+    }
+    return n;
+  });
 }
 
 /** `Edge.convert` is a way id from the wiring rulebook: only a short plain id is kept, anything else is dropped (the wire then uses the default). */

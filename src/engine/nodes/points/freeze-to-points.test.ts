@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createGraph } from '../../graph';
 import { harness } from '../../testing';
-import type { Edge, GraphDoc, ImageValue, PointsValue } from '../../types';
+import type { Edge, GraphDoc, Host, ImageValue, PointsValue } from '../../types';
 import def from './freeze-to-points.node';
 import { clearFreezeMemo, COMBINED_MAX, freezeStats, momentsOf } from './freeze-to-points.node';
 
@@ -179,5 +179,88 @@ describe('freeze-to-points node', () => {
 
   it('keeps only a few combined point sets (LRU)', () => {
     expect(COMBINED_MAX).toBe(4);
+  });
+});
+
+describe('freeze-to-points: live catches', () => {
+  beforeEach(() => {
+    clearFreezeMemo();
+    freezeStats.captures = 0;
+  });
+  /** A host that stores what is published, the way the app stores hidden assets. */
+  const storeHost = () => {
+    const store = new Map<string, Uint8Array>();
+    const published: { path: string; tick: number; at: number; count: number }[] = [];
+    const host: Host = {
+      assetInfo: () => null,
+      assetFrame: async () => null,
+      assetBytes: async (id) => {
+        const b = store.get(id);
+        return b ? (b.slice().buffer as ArrayBuffer) : null;
+      },
+      publishCatch: async (path, c) => {
+        const id = `catch${store.size}`;
+        store.set(id, c.bytes);
+        published.push({ path, tick: c.tick, at: c.at, count: c.count });
+        return id;
+      },
+    };
+    return { host, store, published };
+  };
+  const pointsOf = async (t: Awaited<ReturnType<typeof harness>>, extra: Record<string, unknown>, seconds = 1) =>
+    (await t.evalGraph(statueGraph({ detail: 3000, ...extra }), 'fz', { seconds, port: 'points' })) as PointsValue;
+
+  it('a press catches the frame being drawn, hands it to the host once, and shows it at once', { timeout: 240_000 }, async () => {
+    const { host, published } = storeHost();
+    const t = await harness([], host);
+    const a = await pointsOf(t, { catchTick: Date.now() });
+    expect(published).toHaveLength(1);
+    expect(published[0]).toMatchObject({ path: 'fz', at: 1 });
+    expect(a.count).toBeGreaterThan(300);
+    expect(published[0].count).toBe(a.count);
+    // the next frames do not catch again
+    await pointsOf(t, { catchTick: published[0].tick }, 1.04);
+    expect(published).toHaveLength(1);
+    expect(freezeStats.captures).toBe(1);
+  });
+
+  it('the stored catch is what shows from then on: the same points after a reload; undo (empty list) removes it', { timeout: 240_000 }, async () => {
+    const { host, published, store } = storeHost();
+    const t = await harness([], host);
+    const first = await pointsOf(t, { catchTick: Date.now() });
+    const asset = [...store.keys()][0];
+    // "reload": nothing remembered, the node reads the asset by the name in its catches list
+    clearFreezeMemo();
+    const again = await pointsOf(t, { catches: [{ asset, at: published[0].at, count: published[0].count }] }, 2);
+    expect(again.count).toBe(first.count);
+    expect(Buffer.from(again.P.buffer).equals(Buffer.from(first.P.buffer))).toBe(true);
+    expect(Buffer.from(again.attrs.Cd.data.buffer).equals(Buffer.from(first.attrs.Cd.data.buffer))).toBe(true);
+    expect(freezeStats.captures).toBe(1); // read from storage, not caught again
+    // undo takes the entry out of the list: nothing is drawn
+    expect((await pointsOf(t, { catches: [] }, 2)).count).toBe(0);
+    // an entry whose asset is missing (a file from another device) shows nothing and does not fail
+    expect((await pointsOf(t, { catches: [{ asset: 'nope', at: 0, count: 5 }] }, 2)).count).toBe(0);
+  });
+
+  it('a project that is opened never catches: an old or future press does nothing', { timeout: 240_000 }, async () => {
+    const { host, published } = storeHost();
+    const t = await harness([], host);
+    expect((await pointsOf(t, { catchTick: Date.now() - 60_000 })).count).toBe(0);
+    expect((await pointsOf(t, { catchTick: Date.now() + 60_000 })).count).toBe(0);
+    expect(published).toHaveLength(0);
+  });
+
+  it('a host that cannot store keeps the catch for this session', { timeout: 240_000 }, async () => {
+    const t = await harness();
+    const tick = Date.now();
+    const a = await pointsOf(t, { catchTick: tick });
+    expect(a.count).toBeGreaterThan(300);
+    expect((await pointsOf(t, { catchTick: tick }, 1.5)).count).toBe(a.count);
+  });
+
+  it('live catches count as freezes in the summary line', () => {
+    const wired = new Set(['image']);
+    expect(def.summary!({ moments: [], catches: [] } as never, wired)).toContain('Press Freeze now');
+    expect(def.summary!({ moments: [], catches: [{ asset: 'a1', at: 1, count: 10 }] } as never, wired)).toContain('1 freeze');
   });
 });

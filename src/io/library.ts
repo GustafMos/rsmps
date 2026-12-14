@@ -347,6 +347,8 @@ export class Library implements MediaLibrary {
   signals: SignalRouter | null = null;
   /** Destination of `Host.publishPath` (the picture to sound drawings). Set by createIo. */
   paths: PathRouter | null = null;
+  /** Destination of `Host.publishCatch` (live catches of Freeze into Points). Set by createIo. */
+  catches: import('./freeze-catches').FreezeCatchesApi | null = null;
 
   constructor(private gpu: Gpu) {
     this.live = new LiveSources(gpu);
@@ -368,6 +370,10 @@ export class Library implements MediaLibrary {
 
   publishPath(nodeId: string, path: OutlinePathData, seconds: number): void {
     this.paths?.publish(nodeId, path, seconds);
+  }
+
+  async publishCatch(nodePath: string, c: { tick: number; at: number; bytes: Uint8Array; count: number }): Promise<string | null> {
+    return this.catches ? this.catches.publish(nodePath, c) : null;
   }
 
   assetInfo(assetId: string): AssetInfo | null {

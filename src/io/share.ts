@@ -8,6 +8,7 @@
  *    `prototype` are dropped, depth / key / array / string budgets), so a payload cannot pollute prototypes or smuggle huge data;
  *  - node ids must be plain identifiers; params not declared by the node type are dropped (and counted in the report);
  *  - asset params become placeholders (name and kind only), saved results of process nodes are removed;
+ *  - live catches of Freeze into Points (camera pictures of people, stored with the project) are never carried: the list is emptied and the report says so;
  *  - live sources that would make the app fetch from a remote host (URL / phone / camera sources, and text params flagged `remote`,
  *    such as the web address of a URL or Web Page node) are dropped or blanked;
  *  - groups are checked with the same validator as saved group nodes (`validateGroupNode`);
@@ -17,6 +18,7 @@
  */
 import { Inflate, deflateSync } from 'fflate';
 import type { Registry } from '../engine/define';
+import { catchesOf } from '../engine/lib/freeze-catch-list';
 import { GROUP_KEYS, GROUP_MAX_DEPTH, GROUP_TYPE, validateGroupNode } from '../engine/group';
 import { DEFAULT_PROJECT, type Edge, type FrameBox, type GraphDoc, type NodeInstance, type ParamDef, type ProjectSettings } from '../engine/types';
 
@@ -169,6 +171,7 @@ class Cleaner {
   private budget: Budget = { keys: 0, notes: [] };
   private droppedKeys = 0;
   private liveDropped = 0;
+  private catchesDropped = 0;
   constructor(private registry: Reg, private opts: CleanOptions) {}
 
   note(msg: string): void {
@@ -177,6 +180,7 @@ class Cleaner {
 
   finish(): ShareReport {
     if (this.droppedKeys) this.note(`${this.droppedKeys} unknown setting${this.droppedKeys === 1 ? '' : 's'} removed`);
+    if (this.catchesDropped) this.note(`${this.catchesDropped} live freeze${this.catchesDropped === 1 ? '' : 's'} (kept camera pictures) not included: they stay in this project`);
     if (this.liveDropped) this.note(`${this.liveDropped} live source${this.liveDropped === 1 ? '' : 's'} (camera, web address or phone) removed`);
     const banned = this.budget.notes.length;
     if (banned) this.note(`${banned} unsafe key${banned === 1 ? '' : 's'} removed`);
@@ -235,6 +239,11 @@ class Cleaner {
         if (key === PROCESS_KEY) continue;
         if (!p) {
           this.droppedKeys++;
+          continue;
+        }
+        // live catches of Freeze into Points are camera pictures of people kept with the project on one device: never carried silently
+        if (def.id === 'freeze-to-points' && (key === 'catches' || key === 'catchTick')) {
+          if (key === 'catches') this.catchesDropped += catchesOf(rawParams[key]).length;
           continue;
         }
         const v = this.param(id, key, p, rawParams[key], def.id);

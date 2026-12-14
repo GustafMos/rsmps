@@ -2,7 +2,8 @@ import { defineNode } from '../../define';
 import { bendPass, cameraLens } from '../filter/lens-distortion.node';
 import { drawPoints } from '../../lib/points-draw';
 import { makePoints } from '../../lib/points';
-import { capturePoints, keepSamples, sampleStep, type Captured, type DepthMap, type PlaceBy } from '../../lib/freeze-points';
+import { capturePoints, keepSamples, packCatch, sampleStep, unpackCatch, type Captured, type DepthMap, type PlaceBy } from '../../lib/freeze-points';
+import { catchesOf, freshTick, MAX_CATCHES, type CatchEntry } from '../../lib/freeze-catch-list';
 import type { CameraValue, ImageValue, NodeGpu, PointsValue } from '../../types';
 
 /**
@@ -71,7 +72,41 @@ export function clearFreezeMemo(): void {
   MEMO.clear();
   MODES.clear();
   COMBINED.clear();
+  DECODED.clear();
+  CAUGHT.clear();
+  HELD.clear();
 }
+
+/* Live catches. A catch is stored data (a hidden asset, see src/io/freeze-catches.ts): read once per asset and kept here. */
+const DECODED = new Map<string, Promise<Frozen | null>>();
+const DECODED_MAX = 64;
+const decodedOf = (cap: Captured | null): Frozen | null => (cap ? { cap, how: cap.how } : null);
+function decodedMemo(asset: string, make: () => Promise<Frozen | null>): Promise<Frozen | null> {
+  const hit = DECODED.get(asset);
+  if (hit) {
+    DECODED.delete(asset);
+    DECODED.set(asset, hit);
+    return hit;
+  }
+  const p = make().then(
+    (v) => {
+      if (!v) DECODED.delete(asset); // not there (yet): ask again next time
+      return v;
+    },
+    () => {
+      DECODED.delete(asset);
+      return null;
+    },
+  );
+  DECODED.set(asset, p);
+  while (DECODED.size > DECODED_MAX) DECODED.delete(DECODED.keys().next().value as string);
+  return p;
+}
+/** Presses already caught (`path|tick`), so one press catches once however often the node renders. */
+const CAUGHT = new Set<string>();
+/** Catches that could not be stored (a host without storage): shown for this session only, newest last. */
+const HELD = new Map<string, { tick: number; at: number; f: Frozen }[]>();
+
 /** The last few combined point sets (LRU); a node deleted simply stops touching its entries and they age out. */
 const MODES = new Map<string, Promise<boolean>>();
 function modeMemo(key: string, make: () => Promise<boolean>): Promise<boolean> {
@@ -292,7 +327,7 @@ export default defineNode({
     does: 'Catches a thing at the moments you choose and keeps it as points standing in the room, drawn as cubes, while the video and the camera move on.',
     steps: [
       'Wire your video into Picture and a mask of the thing into What to freeze.',
-      'Move to the moment you want and press Freeze now. Press it again for more.',
+      'Move to the moment you want and press Freeze now; press again for more. On a live camera it keeps what the camera sees right now.',
       'Wire the Camera of the shot (Track Camera or World AR Camera) so the cubes stay put in the room.',
       'Wire a Depth picture for real 3D shape. Use Points with Draw Points or Copies on Points for other looks.',
     ],
@@ -310,6 +345,8 @@ export default defineNode({
   defaultPins: ['detail', 'cubeSize'],
   params: {
     moments: { type: 'json', default: [], label: 'Moments', visibleIf: () => false },
+    catchTick: { type: 'number', default: 0, label: 'Catch now', visibleIf: () => false, hint: 'Set by the Freeze now button while a live camera plays: the time of the press. The node then catches the frame it is drawing.' },
+    catches: { type: 'json', default: [], label: 'Live catches', visibleIf: () => false, hint: 'The live catches kept in the project (hidden stored media).' },
     detail: { type: 'number', default: 20000, min: 500, max: 60000, softMax: 40000, step: 100, integer: true, scrubSpan: 20000, label: 'Points per freeze', hint: 'How many points one freeze is made of. More points look finer and take longer to catch.' },
     cubeSize: { type: 'number', default: 1, min: 0.1, max: 4, softMax: 2, step: 0.01, label: 'Cube size', hint: '1 = cubes just touch. Smaller leaves gaps, bigger makes them overlap.' },
     visible: {
@@ -367,7 +404,7 @@ export default defineNode({
   },
   summary: (p, wired) => {
     if (!wired?.has('image')) return 'Wire a video or camera into Picture';
-    const n = momentsOf(p.moments).length;
+    const n = momentsOf(p.moments).length + catchesOf(p.catches).length;
     if (!n) return 'Press Freeze now to catch the first one';
     const parts = [`${n} ${n === 1 ? 'freeze' : 'freezes'}`];
     parts.push(wired.has('mask') ? 'only what you wired' : 'whole picture');
@@ -381,8 +418,18 @@ export default defineNode({
     const camera = ctx.in.camera ?? FRONT_CAMERA;
     const moments = momentsOf(p.moments);
     const now = ctx.time.seconds;
-    let shown = moments.map((m, index) => ({ m, index })).filter(({ m }) => p.visible === 'always' || m <= now + 1e-6);
-    if (p.keepNewest >= 1) shown = shown.slice(-p.keepNewest);
+    // the freezes in the order they were made: moments (a clip) and live catches share one list, so "Keep newest" counts both
+    type Item = { kind: 'moment'; m: number; at: number } | { kind: 'catch'; entry: CatchEntry; at: number } | { kind: 'held'; f: Frozen; at: number };
+    const stored = catchesOf(p.catches);
+    const held = HELD.get(ctx.path) ?? [];
+    const items: Item[] = [
+      ...moments.filter((m) => p.visible === 'always' || m <= now + 1e-6).map((m): Item => ({ kind: 'moment', m, at: m })),
+      // a live catch stands in the room from the moment it is made: a live camera's clock wraps round, so its time is only the order
+      ...stored.map((entry): Item => ({ kind: 'catch', entry, at: entry.at })),
+      ...held.slice(-MAX_CATCHES).map((h): Item => ({ kind: 'held', f: h.f, at: h.at })),
+    ].sort((a, b) => a.at - b.at);
+    const shownItems = p.keepNewest >= 1 ? items.slice(-p.keepNewest) : items;
+    let shown = shownItems.map((item, index) => ({ item, index }));
 
     const long = Math.max(1, ctx.canvasAt(1).width, ctx.canvasAt(1).height);
     const proxy = Math.min(1, CAPTURE_LONG_SIDE / long);
@@ -394,7 +441,7 @@ export default defineNode({
 
     // automatic depth mode: decided once from the whole depth frame of the first moment, so all moments agree
     let room = false;
-    if (wantsDepth && p.depthIs === 'auto' && shown.length) {
+    if (wantsDepth && p.depthIs === 'auto' && moments.length) {
       room = await modeMemo(`${sigs}|mode|${moments[0]}`, async () => {
         const dp = await ctx.pull('depth', { seconds: moments[0], proxy });
         return dp ? depthIsRoom(ctx.gpu, dp) : false;
@@ -402,8 +449,52 @@ export default defineNode({
       settings.room = room;
     }
 
+    // 'Freeze now' on a live camera: the button wrote the time of the press into `catchTick`. This frame's picture, mask, depth and
+    // camera are one instant by construction, so the catch is taken right here, handed to the host to be stored, and from then on read
+    // back from storage like any saved catch (so a recording and a later export show the same statues).
+    const tick = p.catchTick as number;
+    if (freshTick(tick, Date.now()) && !CAUGHT.has(`${ctx.path}|${tick}`)) {
+      CAUGHT.add(`${ctx.path}|${tick}`);
+      while (CAUGHT.size > 200) CAUGHT.delete(CAUGHT.values().next().value as string);
+      const here = { seconds: now };
+      const mk = wantsMask ? await ctx.pull('mask', here) : null;
+      const dp = wantsDepth ? await ctx.pull('depth', here) : null;
+      const s2: Settings = { ...settings };
+      if (dp && p.depthIs === 'auto') s2.room = await depthIsRoom(ctx.gpu, dp);
+      if (!wantsMask || mk) {
+        const f = await capture(ctx.gpu, pic, mk, dp, camera, s2);
+        if (f) {
+          const bytes = packCatch(f.cap);
+          const asset = (await ctx.host.publishCatch?.(ctx.path, { tick, at: Math.round(now * 1000) / 1000, bytes, count: f.cap.count }).catch(() => null)) ?? null;
+          const back = decodedOf(unpackCatch(bytes)); // what storage will give back: the statue looks the same now and after a reload
+          if (asset && back) DECODED.set(asset, Promise.resolve(back));
+          else if (back) {
+            const list = HELD.get(ctx.path) ?? [];
+            list.push({ tick, at: now, f: back });
+            HELD.set(ctx.path, list.slice(-MAX_CATCHES));
+            shown = [...shown, { item: { kind: 'held', f: back, at: now }, index: shown.length }];
+          }
+          if (asset) shown = [...shown, { item: { kind: 'catch', entry: { asset, at: now, count: f.cap.count }, at: now }, index: shown.length }];
+        }
+      }
+    }
+
     const frozen: { index: number; f: Frozen }[] = [];
-    for (const { m, index } of shown) {
+    for (const { item, index } of shown) {
+      if (item.kind === 'held') {
+        frozen.push({ index, f: item.f });
+        continue;
+      }
+      if (item.kind === 'catch') {
+        const { asset } = item.entry;
+        const f = await decodedMemo(asset, async () => {
+          const bytes = await ctx.host.assetBytes?.(asset);
+          return bytes ? decodedOf(unpackCatch(new Uint8Array(bytes))) : null;
+        });
+        if (f) frozen.push({ index, f });
+        continue;
+      }
+      const m = item.m;
       const f = await memo(`${sigs}|${m}|${room ? 'R' : 'r'}`, async () => {
         const pull = async <T>(fn: () => Promise<T>): Promise<T> => {
           freezeStats.pulls++;
@@ -427,7 +518,7 @@ export default defineNode({
       total += frozen[i].f.cap.count;
       kept.unshift(frozen[i]);
     }
-    const key = `${sigs}|${kept.map((k) => k.index).join(',')}|${moments.join(',')}`;
+    const key = `${sigs}|${kept.map((k) => k.index).join(',')}|${moments.join(',')}|${stored.map((c) => c.asset).join(',')}|${shown.map((s) => (s.item.kind === 'catch' ? s.item.entry.asset : s.item.kind === 'held' ? `h${s.item.at}` : '')).join(',')}`;
     const points = combine(kept, key);
     let image: ImageValue = pic;
     if (points.count || p.behind === 'nothing') {

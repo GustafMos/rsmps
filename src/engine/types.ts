@@ -1269,6 +1269,14 @@ export interface Host {
    * and the sound is rendered from them. Optional: a host without sound (tests, the command line) ignores it.
    */
   publishPath?(nodeId: string, path: OutlinePathData, seconds: number): void;
+  /**
+   * Live catches of Freeze into Points ("Freeze now" on a live camera): hands the host the points of the frame just caught (`bytes` =
+   * `packCatch`) so it stores them as a hidden project asset and adds the entry to the node's `catches` in ONE undo step. `nodePath` is the
+   * node's full path id, `tick` the press that asked for it, `at` the project seconds. Resolves with the stored asset id, or null when
+   * nothing was stored (no project, a host without storage): the node then keeps the catch for this session only. Optional: exports, the
+   * command line and plain tests have no such host.
+   */
+  publishCatch?(nodePath: string, c: { tick: number; at: number; bytes: Uint8Array; count: number }): Promise<string | null>;
   /** Rasterise text to straight RGBA (browser canvas). Optional: missing in headless runs. */
   rasterizeText?(spec: TextSpec): { data: Uint8ClampedArray; width: number; height: number } | null;
   /**

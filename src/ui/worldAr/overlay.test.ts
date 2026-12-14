@@ -273,3 +273,36 @@ describe("the scan view's photo cards switch and surface lines", () => {
     for (const bad of ['plane', 'mesh', 'pose', 'frustum', 'voxel', 'ransac']) expect(words.toLowerCase()).not.toContain(bad);
   });
 });
+
+describe('the Freeze now button of the AR overlay', () => {
+  const make = (freeze?: () => void) => {
+    const { doc, all } = stubDocument();
+    const ov = createArOverlay(doc, freeze ? { freeze } : {});
+    ov.attach({ gesture() {}, setMoveMode() {}, place() {}, reset() {}, toggleRecord() {}, close: async () => undefined } as unknown as WorldArHandle);
+    return { ov, all, btn: all.find((e) => e.textContent === 'Freeze now') };
+  };
+  it('is not there when no Freeze into Points shows what the camera sees', () => {
+    expect(make().btn).toBeUndefined();
+  });
+  it('sits in the bar next to Record, is big enough to tap, and catches when pressed', () => {
+    let n = 0;
+    const t = make(() => n++);
+    expect(t.btn).toBeDefined();
+    expect(t.btn!.style.cssText as string).toContain('min-height:44px');
+    const record = t.all.find((e) => e.textContent === 'Record')!;
+    const bar = t.all.find((e) => e.children.includes(record))!;
+    expect(bar.children.indexOf(t.btn!)).toBe(bar.children.indexOf(record) + 1);
+    t.ov.update(state({ phase: 'placed' }));
+    for (const cb of t.btn!.listeners.get('click') ?? []) cb({});
+    expect(n).toBe(1);
+    expect(t.btn!.textContent).toBe('Frozen');
+    t.ov.remove();
+  });
+  it('waits until the object is placed', () => {
+    const t = make(() => undefined);
+    t.ov.update(state({ phase: 'aiming' }));
+    expect(t.btn!.disabled).toBe(true);
+    t.ov.update(state({ phase: 'placed' }));
+    expect(t.btn!.disabled).toBe(false);
+  });
+});
