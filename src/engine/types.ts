@@ -1277,6 +1277,12 @@ export interface Host {
    * command line and plain tests have no such host.
    */
   publishCatch?(nodePath: string, c: { tick: number; at: number; bytes: Uint8Array; count: number }): Promise<string | null>;
+  /**
+   * Is the press `tick` of "Freeze now" on the node at `nodePath` still waiting to be caught? The host remembers a press in memory when the
+   * button is pressed and forgets it once `publishCatch` has stored the catch, so a slow frame never loses a press and no clock is read while
+   * rendering. A project that is merely opened has no pending press. Optional: exports, the command line and plain tests answer nothing (= no).
+   */
+  catchPending?(nodePath: string, tick: number): boolean;
   /** Rasterise text to straight RGBA (browser canvas). Optional: missing in headless runs. */
   rasterizeText?(spec: TextSpec): { data: Uint8ClampedArray; width: number; height: number } | null;
   /**

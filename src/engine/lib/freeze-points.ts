@@ -417,11 +417,12 @@ export function unpackCatch(bytes: Uint8Array): Captured | null {
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (dv.getUint32(0, true) !== MAGIC) return null;
   const n = dv.getUint32(4, true);
-  if (bytes.length < HEADER + n * 10) return null;
+  if (n > 2_000_000 || bytes.length < HEADER + n * 10) return null;
   const min = [0, 1, 2].map((a) => dv.getFloat32(8 + a * 4, true));
   const max = [0, 1, 2].map((a) => dv.getFloat32(20 + a * 4, true));
   const angle = dv.getFloat32(32, true);
   const cp: V3 = [dv.getFloat32(36, true), dv.getFloat32(40, true), dv.getFloat32(44, true)];
+  if (![...min, ...max, angle, ...cp].every(Number.isFinite)) return null; // damaged or crafted: never let NaN reach the picture
   const P = new Float32Array(n * 3);
   const Cd = new Float32Array(n * 4);
   const size = new Float32Array(n);

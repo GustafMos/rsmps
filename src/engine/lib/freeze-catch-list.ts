@@ -30,11 +30,3 @@ export function catchesOf(raw: unknown): CatchEntry[] {
   }
   return out.slice(-MAX_CATCHES);
 }
-
-/** How long after a press of the button the node still counts the press as new (milliseconds). A saved project never catches by itself. */
-export const CATCH_FRESH_MS = 4000;
-
-/** Is `tick` (the time of a press, in epoch milliseconds) a press that has just happened? A tick in the future or long past is not. */
-export function freshTick(tick: unknown, nowMs: number): boolean {
-  return typeof tick === 'number' && Number.isFinite(tick) && tick > 0 && nowMs - tick >= -50 && nowMs - tick < CATCH_FRESH_MS;
-}

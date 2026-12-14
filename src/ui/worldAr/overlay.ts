@@ -43,6 +43,11 @@ export function createArOverlay(doc: Document = document, opts: { scan?: boolean
   const stats = doc.createElement('div');
   // between the two strips, above the button rows: nothing else is drawn there
   stats.style.cssText = 'position:absolute;left:calc(max(8px,env(safe-area-inset-left)) + 60px);right:calc(max(8px,env(safe-area-inset-right)) + 60px);bottom:calc(max(16px,env(safe-area-inset-bottom)) + 104px);font:11px ui-monospace,monospace;opacity:.85;text-shadow:0 1px 2px #000;pointer-events:none;text-align:center;white-space:pre-wrap;overflow-wrap:anywhere;';
+  // on a narrow phone the line of numbers has no room between the two strips and the button rows: it is left out (Copy AR report has them)
+  stats.className = 'rs-ar-stats';
+  const narrow = doc.createElement('style');
+  narrow.textContent = '@media (max-width:520px){.rs-ar-stats{display:none !important}}';
+  root.appendChild(narrow);
   const bar = doc.createElement('div');
   bar.style.cssText = 'position:absolute;left:0;right:0;bottom:max(16px,env(safe-area-inset-bottom));display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:0 8px;pointer-events:none;';
   const button = (label: string, title: string): HTMLButtonElement => {
@@ -63,7 +68,7 @@ export function createArOverlay(doc: Document = document, opts: { scan?: boolean
   // the scan view has no Record button (a detached one keeps the rest of this file the same); its own buttons come in this order
   const record = opts.scan ? doc.createElement('button') : button('Record', 'Record the movement (and the camera picture where the browser hands it over)');
   // "Freeze now": only when a Freeze into Points is wired to what is shown. It sits next to Record in the same bar, under the picture.
-  const freeze = opts.freeze && !opts.scan ? button('Freeze now', 'Keep what the camera sees right now as cubes standing in the room. Walk on: they stay where they were.') : null;
+  const freeze = opts.freeze && !opts.scan ? button('Freeze', 'Keep what the camera sees right now as cubes standing in the room. Walk on: they stay where they were.') : null;
   const start = opts.scan ? button('Start', 'Start the walk: the dome stays where it is and photos are taken as you move round it') : null;
   const shutter = opts.scan ? button('Photo', 'Take one photo now') : null;
   const autoBtn = opts.scan ? button('Auto: on', 'Automatic photos: one whenever you are steady, aiming at the object, and at a new angle') : null;

@@ -3,7 +3,7 @@ import { bendPass, cameraLens } from '../filter/lens-distortion.node';
 import { drawPoints } from '../../lib/points-draw';
 import { makePoints } from '../../lib/points';
 import { capturePoints, keepSamples, packCatch, sampleStep, unpackCatch, type Captured, type DepthMap, type PlaceBy } from '../../lib/freeze-points';
-import { catchesOf, freshTick, MAX_CATCHES, type CatchEntry } from '../../lib/freeze-catch-list';
+import { catchesOf, MAX_CATCHES, type CatchEntry } from '../../lib/freeze-catch-list';
 import type { CameraValue, ImageValue, NodeGpu, PointsValue } from '../../types';
 
 /**
@@ -104,6 +104,27 @@ function decodedMemo(asset: string, make: () => Promise<Frozen | null>): Promise
 }
 /** Presses already caught (`path|tick`), so one press catches once however often the node renders. */
 const CAUGHT = new Set<string>();
+/** The biggest stored catch the node will read (bytes). */
+export const MAX_CATCH_BYTES = 8 * 1024 * 1024;
+/** Assets that are not a catch (or are too big / damaged): remembered, so a bad name is not read again on every frame. */
+const REJECTED = new Set<string>();
+function reject(asset: string): null {
+  REJECTED.add(asset);
+  while (REJECTED.size > 500) REJECTED.delete(REJECTED.values().next().value as string);
+  return null;
+}
+/** Is this asset one of the live catches (made by the node's own store) and of sane size? */
+function catchAssetOk(info: unknown): boolean {
+  const i = info as { freezeCatch?: unknown; size?: unknown } | null;
+  return !!i && i.freezeCatch === true && (typeof i.size !== 'number' || (i.size >= 0 && i.size <= MAX_CATCH_BYTES));
+}
+
+/** A number for a freeze that is not a moment (an asset name or a press): stable, above any moment index, exact in a float32. */
+function stableId(name: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < name.length; i++) h = Math.imul(h ^ name.charCodeAt(i), 16777619) >>> 0;
+  return 1000 + (h % 1_000_000);
+}
 /** Catches that could not be stored (a host without storage): shown for this session only, newest last. */
 const HELD = new Map<string, { tick: number; at: number; f: Frozen }[]>();
 
@@ -419,17 +440,19 @@ export default defineNode({
     const moments = momentsOf(p.moments);
     const now = ctx.time.seconds;
     // the freezes in the order they were made: moments (a clip) and live catches share one list, so "Keep newest" counts both
-    type Item = { kind: 'moment'; m: number; at: number } | { kind: 'catch'; entry: CatchEntry; at: number } | { kind: 'held'; f: Frozen; at: number };
+    // `id` is the freeze's own number (its place in the moments list, or a number made from the asset name): it does not change when
+    // other freezes come and go, so the `freeze` attribute and the combine key keep meaning the same freeze
+    type Item = { kind: 'moment'; m: number; at: number; id: number } | { kind: 'catch'; entry: CatchEntry; at: number; id: number } | { kind: 'held'; f: Frozen; at: number; id: number };
     const stored = catchesOf(p.catches);
     const held = HELD.get(ctx.path) ?? [];
     const items: Item[] = [
-      ...moments.filter((m) => p.visible === 'always' || m <= now + 1e-6).map((m): Item => ({ kind: 'moment', m, at: m })),
+      ...moments.filter((m) => p.visible === 'always' || m <= now + 1e-6).map((m): Item => ({ kind: 'moment', m, at: m, id: moments.indexOf(m) })),
       // a live catch stands in the room from the moment it is made: a live camera's clock wraps round, so its time is only the order
-      ...stored.map((entry): Item => ({ kind: 'catch', entry, at: entry.at })),
-      ...held.slice(-MAX_CATCHES).map((h): Item => ({ kind: 'held', f: h.f, at: h.at })),
+      ...stored.map((entry): Item => ({ kind: 'catch', entry, at: entry.at, id: stableId(entry.asset) })),
+      ...held.slice(-MAX_CATCHES).map((h): Item => ({ kind: 'held', f: h.f, at: h.at, id: stableId(`held${h.tick}`) })),
     ].sort((a, b) => a.at - b.at);
     const shownItems = p.keepNewest >= 1 ? items.slice(-p.keepNewest) : items;
-    let shown = shownItems.map((item, index) => ({ item, index }));
+    let shown = shownItems.map((item) => ({ item, index: item.id }));
 
     const long = Math.max(1, ctx.canvasAt(1).width, ctx.canvasAt(1).height);
     const proxy = Math.min(1, CAPTURE_LONG_SIDE / long);
@@ -441,7 +464,7 @@ export default defineNode({
 
     // automatic depth mode: decided once from the whole depth frame of the first moment, so all moments agree
     let room = false;
-    if (wantsDepth && p.depthIs === 'auto' && moments.length) {
+    if (wantsDepth && p.depthIs === 'auto' && moments.length && shownItems.some((i) => i.kind === 'moment')) {
       room = await modeMemo(`${sigs}|mode|${moments[0]}`, async () => {
         const dp = await ctx.pull('depth', { seconds: moments[0], proxy });
         return dp ? depthIsRoom(ctx.gpu, dp) : false;
@@ -452,8 +475,10 @@ export default defineNode({
     // 'Freeze now' on a live camera: the button wrote the time of the press into `catchTick`. This frame's picture, mask, depth and
     // camera are one instant by construction, so the catch is taken right here, handed to the host to be stored, and from then on read
     // back from storage like any saved catch (so a recording and a later export show the same statues).
+    // The host remembers the press (`catchPending`) until the catch is stored: no clock here, so a slow frame never loses a press, and only
+    // the interactive view takes it (an export or a final render must not consume a press that belongs to the live picture).
     const tick = p.catchTick as number;
-    if (freshTick(tick, Date.now()) && !CAUGHT.has(`${ctx.path}|${tick}`)) {
+    if (typeof tick === 'number' && tick > 0 && ctx.quality === 'preview' && ctx.host.catchPending?.(ctx.path, tick) && !CAUGHT.has(`${ctx.path}|${tick}`)) {
       CAUGHT.add(`${ctx.path}|${tick}`);
       while (CAUGHT.size > 200) CAUGHT.delete(CAUGHT.values().next().value as string);
       const here = { seconds: now };
@@ -472,9 +497,9 @@ export default defineNode({
             const list = HELD.get(ctx.path) ?? [];
             list.push({ tick, at: now, f: back });
             HELD.set(ctx.path, list.slice(-MAX_CATCHES));
-            shown = [...shown, { item: { kind: 'held', f: back, at: now }, index: shown.length }];
+            shown = [...shown, { item: { kind: 'held', f: back, at: now, id: stableId(`held${tick}`) }, index: stableId(`held${tick}`) }];
           }
-          if (asset) shown = [...shown, { item: { kind: 'catch', entry: { asset, at: now, count: f.cap.count }, at: now }, index: shown.length }];
+          if (asset) shown = [...shown, { item: { kind: 'catch', entry: { asset, at: now, count: f.cap.count }, at: now, id: stableId(asset) }, index: stableId(asset) }];
         }
       }
     }
@@ -487,9 +512,16 @@ export default defineNode({
       }
       if (item.kind === 'catch') {
         const { asset } = item.entry;
+        if (REJECTED.has(asset)) continue;
         const f = await decodedMemo(asset, async () => {
+          // only our own stored catches, and not huge ones (a file from outside can name any asset); not loaded yet = ask again next frame
+          const info = ctx.host.assetInfo(asset);
+          if (!info) return null;
+          if (!catchAssetOk(info)) return reject(asset);
           const bytes = await ctx.host.assetBytes?.(asset);
-          return bytes ? decodedOf(unpackCatch(new Uint8Array(bytes))) : null;
+          if (!bytes) return null;
+          const back = bytes.byteLength <= MAX_CATCH_BYTES ? decodedOf(unpackCatch(new Uint8Array(bytes))) : null;
+          return back ?? reject(asset);
         });
         if (f) frozen.push({ index, f });
         continue;

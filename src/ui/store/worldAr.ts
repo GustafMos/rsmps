@@ -67,6 +67,7 @@ export function openWorldAr(app: Ctx, nodeId: string, fullId: string): void {
     card: { mode: (params.cardMode as CardMode) ?? 'upright', width: Number(params.cardWidth ?? 0.5) || 0.5 },
     overlay: overlay.root,
     edit: createArEditHost(app, nodeId),
+    onNote: (text) => ed.toast(text, 'info'),
     onState: (s) => overlay.update(s),
     onTake: saveTake,
   }).then(

@@ -376,6 +376,10 @@ export class Library implements MediaLibrary {
     return this.catches ? this.catches.publish(nodePath, c) : null;
   }
 
+  catchPending(nodePath: string, tick: number): boolean {
+    return this.catches?.isPending(nodePath, tick) ?? false;
+  }
+
   assetInfo(assetId: string): AssetInfo | null {
     return this.infos.get(assetId) ?? null;
   }

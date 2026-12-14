@@ -42,6 +42,7 @@ import { WebPageAudioRouter, WebPages } from './webpage';
 import { RecordingController } from './recording';
 import { PathRouter } from './picture-tap';
 import { FreezeCatches } from './freeze-catches';
+import type { GraphDoc } from '../engine/types';
 import { SignalRouter } from './signals';
 import { readGameControl } from './game-input';
 import { ScanImpl } from './scan';
@@ -242,7 +243,16 @@ export const createIo: CreateIo = async () => {
   installDatamosh(); // Codec Datamosh jobs find the browser's video encoder and decoder here (nothing is created until a job asks)
   player.subscribe(() => processes.poke()); // playback started / stopped: held jobs continue
   void projects.activeId().then((id) => processes.setActiveProject(id)).catch(() => undefined);
-  const freezeCatches = new FreezeCatches(library, () => projects.activeId());
+  const freezeCatches = new FreezeCatches(library, () => projects.activeId(), async (except) => {
+    // every other project, open or recently closed: the graphs only (a scan project has none)
+    const all = [...(await projects.listOpen()), ...(await projects.listClosed())].filter((p) => p.id !== except);
+    const graphs: GraphDoc[] = [];
+    for (const p of all) {
+      const g = await projects.loadProject(p.id).catch(() => null);
+      if (g && Array.isArray(g.nodes)) graphs.push(g);
+    }
+    return graphs;
+  });
   library.catches = freezeCatches;
   const bake = new BakeImpl({ engine, gpu, registry, gate, library, player, governor, activeProject: () => projects.activeId() }, processes);
 

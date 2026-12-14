@@ -279,7 +279,7 @@ describe('the Freeze now button of the AR overlay', () => {
     const { doc, all } = stubDocument();
     const ov = createArOverlay(doc, freeze ? { freeze } : {});
     ov.attach({ gesture() {}, setMoveMode() {}, place() {}, reset() {}, toggleRecord() {}, close: async () => undefined } as unknown as WorldArHandle);
-    return { ov, all, btn: all.find((e) => e.textContent === 'Freeze now') };
+    return { ov, all, btn: all.find((e) => e.textContent === 'Freeze') };
   };
   it('is not there when no Freeze into Points shows what the camera sees', () => {
     expect(make().btn).toBeUndefined();

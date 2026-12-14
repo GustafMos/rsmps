@@ -17,7 +17,7 @@ const { Registry } = await import('../engine/define');
 const { registerBuiltins } = await import('../engine/nodes');
 const { addNode, createGraph } = await import('../engine/graph');
 const { FreezeCatches, catchOwner } = await import('./freeze-catches');
-const { catchesOf, freshTick } = await import('../engine/lib/freeze-catch-list');
+const { catchesOf } = await import('../engine/lib/freeze-catch-list');
 const { isLiveFreeze } = await import('../engine/lib/freeze-live');
 const { shareFileText, parseShareText } = await import('./share');
 import type { AssetInfo, GraphDoc } from '../engine/types';
@@ -93,18 +93,61 @@ describe('FreezeCatches (the store)', () => {
   });
 });
 
+describe('prune across projects', () => {
+  it('keeps an asset that another project (a duplicate, pasted nodes) still names', async () => {
+    const lib = fakeLibrary();
+    const copy = freezeGraph({ catches: [] });
+    const original = new FreezeCatches(lib as never, async () => 'p1', async () => [freezeGraph({ catches: [{ asset: 'a1', at: 0, count: 1 }] })]);
+    original.onCatch = () => undefined;
+    const shared = (await original.publish('fz', { tick: 1, at: 0, bytes, count: 1 }))!;
+    const lonely = (await original.publish('fz', { tick: 2, at: 1, bytes, count: 1 }))!;
+    expect(shared).toBe('a1');
+    // the original no longer names a1 itself, but the duplicate does: only the one nobody names goes
+    expect(await original.prune('p1', copy)).toBe(1);
+    expect(lib.assets.has('a1')).toBe(true);
+    expect(lib.assets.has(lonely)).toBe(false);
+  });
+  it('deletes nothing when the other projects cannot be read', async () => {
+    const lib = fakeLibrary();
+    const c = new FreezeCatches(lib as never, async () => 'p1', async () => { throw new Error('x'); });
+    c.onCatch = () => undefined;
+    await c.publish('fz', { tick: 1, at: 0, bytes, count: 1 });
+    expect(await c.prune('p1', freezeGraph())).toBe(0);
+    expect(lib.assets.size).toBe(1);
+  });
+});
+
+describe('the pending press (host memory)', () => {
+  it('stays until the catch is stored, however long that takes; only the same press', async () => {
+    const lib = fakeLibrary();
+    const c = new FreezeCatches(lib as never, async () => 'p1');
+    c.onCatch = () => undefined;
+    c.press('fz', 777);
+    expect(c.isPending('fz', 777)).toBe(true);
+    expect(c.isPending('fz', 778)).toBe(false);
+    await c.publish('fz', { tick: 777, at: 0, bytes, count: 1 });
+    expect(c.isPending('fz', 777)).toBe(false);
+  });
+  it('is kept when nothing was stored', async () => {
+    const c = new FreezeCatches(fakeLibrary() as never, async () => 'p1'); // no editor: nothing is stored
+    c.press('fz', 5);
+    expect(await c.publish('fz', { tick: 5, at: 0, bytes, count: 1 })).toBeNull();
+    expect(c.isPending('fz', 5)).toBe(true);
+  });
+  it('the editor press registers it with the host', () => {
+    const calls: [string, number][] = [];
+    const ed = new Editor({ registry, library: { list: () => [] }, player: { getState: () => ({ seconds: 0 }) }, freezeCatches: { onCatch: null, press: (p: string, t: number) => calls.push([p, t]) } } as unknown as Io);
+    ed.loadGraph(freezeGraph());
+    ed.pressFreezeNow(['fz'], 42);
+    expect(calls).toEqual([['fz', 42]]);
+  });
+});
+
 describe('the catches list and the press', () => {
   it('reads the list as untrusted text: plain ids, finite numbers, a short list', () => {
     expect(catchesOf([{ asset: 'a1', at: 2, count: 10 }, { asset: '../../x', at: 1, count: 1 }, { asset: 'a2', at: NaN, count: 1 }, { asset: 'a1', at: 3, count: 1 }, 'x', null])).toEqual([{ asset: 'a1', at: 2, count: 10 }]);
     expect(catchesOf(Array.from({ length: 60 }, (_, i) => ({ asset: `a${i}`, at: i, count: 1 })))).toHaveLength(24);
     expect(catchesOf('nope')).toEqual([]);
-  });
-  it('a press counts only while it is new', () => {
-    expect(freshTick(1000, 1500)).toBe(true);
-    expect(freshTick(1000, 9000)).toBe(false);
-    expect(freshTick(5000, 1000)).toBe(false);
-    expect(freshTick(0, 0)).toBe(false);
-    expect(freshTick('x', 1)).toBe(false);
   });
   it('a live camera before the node means Freeze now catches the frame; a clip means a moment', () => {
     let g = createGraph('t');
@@ -121,7 +164,7 @@ describe('the catches list and the press', () => {
 
 describe('in the editor: one undo step, and the press itself is not a step', () => {
   const setup = () => {
-    const ed = new Editor({ registry, library: { list: () => [] }, player: { getState: () => ({ seconds: 0 }) }, freezeCatches: { onCatch: null } } as unknown as Io);
+    const ed = new Editor({ registry, library: { list: () => [] }, player: { getState: () => ({ seconds: 0 }) }, freezeCatches: { onCatch: null, press: () => undefined } } as unknown as Io);
     ed.loadGraph(freezeGraph());
     return ed;
   };

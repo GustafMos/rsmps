@@ -59,9 +59,14 @@ export interface WorldArOpen {
   onTake(take: WorldArTake): void;
   /** Present = open the 3D Scan view instead of showing an object in the room. */
   scan?: WorldArScanOpen;
+  /** A plain-words note for the person (shown once per opening of the view). */
+  onNote?: (text: string) => void;
   /** Present = the view offers "Move: Everything / One object": the editor side of moving one object (see edit-host.ts). */
   edit?: ArEditHost;
 }
+
+/** Said once when the camera's Depth is wired and the phone gives the browser no depth. */
+export const noDepthMessage = 'This phone gives no depth to the browser, so the Depth output stays empty.';
 
 /** Opening the scan view (the 3D Scan node): the same AR session, a different mode. */
 export interface WorldArScanOpen {
@@ -291,7 +296,10 @@ export class WorldArController implements WorldArApi {
       const made = await env.makePainter(session, features, () => lost());
       disposePainter = made.dispose;
       this.d.cameraFeed?.begin(features.cameraAccess);
-      this.d.depthFeed?.begin(depth && depthGranted(session));
+      // the phone's depth is read on the CPU frame by frame: a session granted depth in another usage (GPU only) cannot give it to the browser
+      const depthReadable = depth && depthGranted(session) && session.depthUsage === 'cpu-optimized';
+      this.d.depthFeed?.begin(depthReadable);
+      if (depth && !depthReadable) o.onNote?.(noDepthMessage);
       const referenceSpace = await session.requestReferenceSpace('local');
       let hitTestSource: unknown = null;
       if (features.hitTest && session.requestHitTestSource) {

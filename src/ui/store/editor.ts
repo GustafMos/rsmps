@@ -100,7 +100,7 @@ import {
   withoutProcessResults,
   type GroupKind,
 } from '../../engine/group';
-import { catchesOf, type CatchEntry } from '../../engine/lib/freeze-catch-list';
+import { catchesOf, MAX_CATCHES, type CatchEntry } from '../../engine/lib/freeze-catch-list';
 import { applySdfConversion, SDF_CONVERT_HINT } from '../../engine/lib/sdf-convert';
 import { buildRegionsSetup, type RegionsSetupId } from '../lib/regions-setup';
 import { applyGuideFix, type GuideFix } from '../lib/guide';
@@ -345,6 +345,8 @@ export class Editor {
 
   /** A live catch was stored: add it to the node's `catches` (ONE undo step; undo takes it out again). */
   addFreezeCatch(nodePath: string, entry: CatchEntry): void {
+    const here = nodeAtPath(this.state.graph, nodePath);
+    if (here && catchesOf(here.params.catches).length >= MAX_CATCHES) this.toast(`A Freeze into Points keeps ${MAX_CATCHES} live freezes: the oldest one was dropped.`, 'info');
     this.edit((g) =>
       updateNodeAtPath(g, nodePath, (n) => (n.type === 'freeze-to-points' ? { ...n, params: { ...n.params, catches: catchesOf([...catchesOf(n.params.catches), entry]) } } : n)),
     );
@@ -352,10 +354,12 @@ export class Editor {
 
   /**
    * "Freeze now" on a live camera: asks each of these Freeze into Points nodes (full path ids) to catch the frame they draw next. The press is
-   * only the time, written WITHOUT an undo step (the catch itself is the one step, once it is stored).
+   * only the time, written WITHOUT an undo step (the catch itself is the one step, once it is stored). The host remembers the press in
+   * memory until it is stored (`Host.catchPending`), so a saved project never holds a press that could catch later.
    */
   pressFreezeNow(nodePaths: readonly string[], at = Date.now()): void {
     if (!nodePaths.length) return;
+    for (const id of nodePaths) this.io.freezeCatches?.press(id, at);
     this.quietEdit((g) => nodePaths.reduce((acc, id) => updateNodeAtPath(acc, id, (n) => (n.type === 'freeze-to-points' ? { ...n, params: { ...n.params, catchTick: at } } : n)), g));
   }
 
