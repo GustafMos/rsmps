@@ -1,4 +1,6 @@
 import { ragdollOf } from '../../engine/lib/ragdoll/setup';
+import { opensWorkspace } from '../workspace3d/model';
+import { openWorkspace3d } from '../workspace3d/workspaceStore';
 import { splitMergeOffers } from '../store/split-merge';
 import { animationOf } from '../../engine/lib/anim-setup';
 import { MenuPopup, type MenuItem } from '../components/Menu';
@@ -181,6 +183,7 @@ export function NodeContextMenu() {
       : []),
     // 1. what people most often want
     ...(isGroup && !multi && node ? [{ label: 'Open group', icon: 'stack' as const, onClick: () => ed.enterGroup(node.id), shortcut: 'Tab' } as MenuItem] : []),
+    ...(node && !multi && opensWorkspace(node) ? [{ label: 'Open 3D workspace', icon: 'cube' as const, onClick: () => openWorkspace3d(node.id, ed.state.path), shortcut: 'Double-click' } as MenuItem] : []),
     { label: 'View this node', icon: 'monitor', onClick: () => node && ed.setViewed(ed.fullId(node.id)), shortcut: 'Ctrl+Shift+Click', disabled: multi || boundary },
     { label: 'Show its data', icon: 'menu', onClick: () => { if (!node) return; ed.select([node.id]); if (cls === 'phone') openDataSheet(node.id); else setPanelOpen('data', true); }, disabled: multi || boundary },
     { label: 'Rename', icon: 'rename', onClick: () => node && window.dispatchEvent(new CustomEvent('rsmps:rename', { detail: node.id })), shortcut: 'Double-click', disabled: multi },

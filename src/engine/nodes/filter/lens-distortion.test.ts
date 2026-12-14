@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { harness } from '../../testing';
-import { lensFillScale, lensK, lensSource } from './lens-distortion.node';
+import { cameraLens, lensFillScale, lensK, lensSource } from './lens-distortion.node';
 
 it('the lens model inverts exactly, and Fill the frame leaves no empty edge', () => {
   for (const amount of [-0.8, -0.3, 0.3, 1]) {
@@ -55,4 +55,33 @@ it('Fill the frame leaves no transparent pixel', async () => {
   const src = t.solid(48, 32, [200, 100, 50, 255]);
   const px = await t.pixels((await t.run('lens-distortion', { preset: 'custom', amount: 0.7, fill: true }, { image: src })).image as never);
   for (const [x, y] of [[0, 0], [47, 0], [0, 31], [47, 31], [24, 0], [0, 16]]) expect(px.at(x, y)[3]).toBeGreaterThan(250);
+});
+
+const cam = (lensK?: number) => ({ kind: 'camera' as const, projection: 'perspective' as const, fov: 60, orthoSize: 2, position: [0, 1, 5] as [number, number, number], target: [0, 1, 0] as [number, number, number], roll: 0, shift: [0, 0] as [number, number], ...(lensK === undefined ? {} : { lensK }) });
+
+it('a Camera wired in gives its lens bend; undo straightens it again; no bend = unchanged', async () => {
+  const t = await harness();
+  const src = t.fromFn(64, 64, checker);
+  expect((await t.run('lens-distortion', {}, { image: src, camera: cam() as never })).image).toBe(src);
+  const bent = (await t.run('lens-distortion', {}, { image: src, camera: cam(-0.15) as never })).image;
+  expect(bent).not.toBe(src);
+  expect(await t.diff(bent as never, src)).toBeGreaterThan(1);
+  const back = await t.pixels((await t.run('lens-distortion', { cameraBend: 'undo' }, { image: bent as never, camera: cam(-0.15) as never })).image as never);
+  const sp = await t.pixels(src as never);
+  let diff = 0;
+  let n = 0;
+  for (let y = 16; y < 48; y += 2)
+    for (let x = 16; x < 48; x += 2) {
+      diff += Math.abs(back.at(x, y)[1] - sp.at(x, y)[1]);
+      n++;
+    }
+  expect(diff / n).toBeLessThan(8);
+});
+
+it('cameraLens converts the focal-length bend to the node units and follows the lens shift', () => {
+  const l = cameraLens(cam(-0.1), 100, 100)!;
+  const f = 50 / Math.tan((60 * Math.PI) / 360);
+  expect(l.k).toBeCloseTo(-0.1 * (70.7107 / f) ** 2, 3);
+  expect(l.center).toEqual([0.5, 0.5]);
+  expect(cameraLens({ ...cam(-0.1), shift: [0.1, 0.1] }, 100, 100)!.center).toEqual([0.6, 0.4]);
 });

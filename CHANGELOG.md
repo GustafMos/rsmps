@@ -2,6 +2,42 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.90.0-beta.17] - 2026-12-14
+
+3D in your own footage, and parts of a 3D model you can pull out.
+
+### Added
+- Catch shadows on 3D Object: the object becomes invisible but catches shadows and fire light from the scene, so a ground plane lays real-looking shadows onto your footage.
+- Light Wrap (Composite): lets the footage's light bleed around the edges of what you put over it. Width and Strength.
+- Match Grain (Stylize): gives your 3D the same grain as your footage. Wire the 3D into Picture and the clip into Footage to match; Amount 1 matches it. No footage: plain film grain.
+- Lens Distortion takes a Camera: it gives your 3D the same lens bend Track Camera found in the footage, or straightens the footage ("Camera mode").
+- Template "Explosion in your footage", and on Track Camera "Add 3D to this shot": a 3D Scene on the tracked camera, a shadow-catching floor and Light Wrap, wired in one step.
+- Model Part (3D): pulls one part out of a 3D model (Part and Rest outputs) to move, turn or size it on its own. In the 3D workspace, a model's parts are listed: Pop out pulls one out, Merge back puts it back. One undo step each.
+
+## [0.90.0-beta.16] - 2026-12-14
+
+A full-size 3D workspace, and lighter glow and smoke.
+
+### Added
+- 3D workspace: double-click a 3D Scene, 3D Object, 3D Model or 3D Modeler (phone: the 3D workspace button, or long-press > Open 3D workspace) to work on it full size. The view renders at the workspace's own size, drag to look around, Shift-drag to slide, wheel or pinch to zoom. The left list shows what's in the scene; tap an object in the list or in the picture to pick it, then Move, Turn or Size it with handles. The usual settings sit on the right (phone: Settings). Every drag is one undo step and changes the object's own settings, so wires stay the only connections. Esc or Close goes back.
+
+### Changed
+- Bloom and Glow draw with fewer passes for the same picture.
+- Smoke & Fire 3D and Explosion 3D send up to 16 simulation steps to the graphics card at once.
+
+## [0.90.0-beta.15] - 2026-12-14
+
+Press a 3D model into a landscape, and big node graphs that stay smooth.
+
+### Added
+- Stamp into Terrain (Terrain group): presses a 3D model into a landscape. Land and 3D Model are optional (no model: a boulder; no land: flat land). Use Raise up or Press down, Join Raise / Carve / Replace, Position, Turn, Size, Height offset, Edge blend. Erosion and Terrain 3D take its output.
+- 3D Object and Rock: "Stamp into a landscape" sets it up in one step.
+- New template: "Mountain from a model".
+
+### Changed
+- Big node graphs stay smooth: the graph only draws the nodes and wires on screen (panning a 600-node graph went from about 44 s to 1.6 s of work over 60 frames).
+- Stabilize works out the shake in the background, so the app keeps responding while it analyses a clip.
+
 ## [0.90.0-beta.14] - 2026-12-12
 
 Pictures as colour stops in more effects, points that turn into solids, smoke and tails, and exports that no longer freeze the app.

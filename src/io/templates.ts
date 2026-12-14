@@ -730,6 +730,27 @@ export const TEMPLATES: Template[] = [
 
   /* ------------------------------------------ 3D ------------------------------------------ */
   make({
+    id: 'explosion-in-footage',
+    title: 'Explosion in your footage',
+    group: '3D',
+    description: 'Drop in a clip you filmed while moving, press Track on Track Camera, and an explosion goes off on the floor of your shot, lighting it and throwing shadows.',
+    needs: 'clip',
+    graph: build(
+      'Explosion in your footage',
+      [
+        { id: 'src', type: 'media-in', at: [0, 0], label: 'Drop your clip here (the camera must move)' },
+        { id: 'track', type: 'track-camera', at: [290, 0], label: 'Press Track here' },
+        { id: 'boom', type: 'explosion-3d', at: [290, 340], label: 'Explosion', params: { positionX: 0, positionY: 0.4, positionZ: 1.5, size: 0.8, goOffAt: 0.5 } },
+        { id: 'floor', type: 'object-3d', at: [290, 700], label: 'Floor that catches light and shadows', params: { shape: 'plane', objectScale: 6, rotX: 0, rotY: 0, rotZ: 0, posX: 0, posY: 0, posZ: 1.5, catcher: true } },
+        { id: 'scene', type: 'scene-3d', at: [640, 340], label: '3D on the shot', params: { groundShadow: false, lightElevation: 55, ambient: 0.25 } },
+        { id: 'wrap', type: 'light-wrap', at: [940, 340], params: { width: 28, strength: 0.6 } },
+        OUT,
+      ],
+      ['src>track', 'track.camera>scene.camera', 'src>scene.size', 'boom.model>scene.models', 'floor.model>scene.models', 'scene>wrap.foreground', 'src>wrap.background', 'wrap>out'],
+    ),
+  }),
+
+  make({
     id: 'donut-sprinkles',
     title: 'Donut with sprinkles',
     group: '3D',
@@ -1260,6 +1281,25 @@ export const TEMPLATES: Template[] = [
         OUT,
       ],
       ['mtn.terrain>land.terrain', 'lake.water>land.water', 'land>out'],
+    ),
+  }),
+
+  make({
+    id: 'mountain-from-model',
+    title: 'Mountain from a model',
+    group: '3D',
+    description: 'A rock is pressed into rolling hills like a stamp, then rain weathers it into a mountain. Swap the Rock for any 3D shape, or move and size it on Stamp into Terrain.',
+    graph: build(
+      'Mountain from a model',
+      [
+        { id: 'rock', type: 'rock', params: { seed: 5 } },
+        { id: 'hills', type: 'terrain-hills', params: { seed: 4 }, at: [0, 420] },
+        { id: 'stamp', type: 'terrain-stamp', params: { size: 0.55, blend: 0.5 } },
+        { id: 'rain', type: 'terrain-erosion' },
+        { id: 'land', type: 'terrain-3d', params: { spin: 1 } },
+        OUT,
+      ],
+      ['hills.terrain>stamp.terrain', 'rock.model>stamp.model', 'stamp.terrain>rain.terrain', 'rain.terrain>land.terrain', 'land>out'],
     ),
   }),
 

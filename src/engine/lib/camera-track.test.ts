@@ -166,6 +166,8 @@ describe('the camera and the dots agree with COLMAP', () => {
     const { model: m2, camera: c2 } = arcModel(8, { k: -0.08 });
     const r2 = solveTrack(m2, { ...REQ, sent: 8 }, Infinity);
     expect(r2.k).toBeCloseTo(-0.08, 6);
+    expect(trackCameraAt(r2, NO_ADJUST, 3 / 24)!.lensK).toBeCloseTo(-0.08, 6); // the bend rides on the Camera wire
+    expect(trackCameraAt(solveTrack(arcModel(8).model, { ...REQ, sent: 8 }, Infinity), NO_ADJUST, 3 / 24)!.lensK).toBeUndefined();
     const dots = projectTrack(r2, NO_ADJUST, 3 / 24, SIZE.width, SIZE.height);
     let worst = 0;
     let n = 0;

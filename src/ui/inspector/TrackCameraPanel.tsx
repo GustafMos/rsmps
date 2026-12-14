@@ -9,7 +9,7 @@ import { isActiveJob } from '../lib/process';
 import { useApp, useDef, useEd } from '../store/context';
 import { useSelector } from '../store/createStore';
 import { processStore } from '../store/processes';
-import { putObjectInThisShot, saveTrackFile, shotBlocker, trackBlocker } from '../store/cameraTrack';
+import { add3dToThisShot, putObjectInThisShot, saveTrackFile, shotBlocker, trackBlocker } from '../store/cameraTrack';
 import { CameraObjects } from './CameraObjects';
 import { ProcessPanel } from './ProcessPanel';
 
@@ -87,6 +87,9 @@ export function TrackCameraPanel({ node }: { node: NodeInstance }) {
         <div className="rs-insp__actions">
           <button className="rs-btn rs-btn--primary" disabled={!!shotOff} title={shotOff ?? 'Adds a 3D Object standing on the floor, wires this camera into it and layers it over the clean footage. One undo step.'} onClick={() => void putObjectInThisShot(app, node)}>
             <Icon name="plus" /> Put a 3D object in this shot
+          </button>
+          <button className="rs-btn" disabled={!!shotOff} title={shotOff ?? 'Adds a 3D Scene that looks through this camera, a floor that catches light and shadows, and a Light Wrap over the footage, all wired. Then add an Explosion 3D or any 3D Object. One undo step.'} onClick={() => void add3dToThisShot(app, node)}>
+            <Icon name="plus" /> Add 3D to this shot
           </button>
           <button className="rs-btn" disabled={!!blocked} title={blocked ?? 'Saves the camera and the tracked points as a .glb file that Blender opens. Nothing leaves this device.'} onClick={() => void saveTrackFile(app, node)}>
             <Icon name="save" /> Save for Blender

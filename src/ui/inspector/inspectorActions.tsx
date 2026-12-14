@@ -8,6 +8,7 @@ import { CutPanel, MoveResultPanel } from './CutPanel';
 import { canCutWithShape, canGiveOwnLoop, canMoveResult } from '../../engine/lib/boolean-setup';
 import { canPutInScene, sceneOf } from '../../engine/lib/scene-setup';
 import { canPlantTrees, scatterOf } from '../../engine/lib/environment/plant-setup';
+import { canStampIntoLand, stampIntoLandscape, stampOf } from '../../engine/lib/terrain-stamp-setup';
 import { landColorsOf } from '../../engine/lib/terrain-land-colors-setup';
 import { canAddCape, capeOf } from '../../engine/lib/cape-setup';
 import { canMoveAlongPath, canAddFromPath, followOf, madeFromPath, cameraLooksAt, MOTION_PORT } from '../../engine/lib/path-setup';
@@ -221,6 +222,29 @@ function PlantTrees({ id, ed, app }: ActionCtx) {
   );
 }
 
+function StampIntoLand({ id, ed, app }: ActionCtx) {
+  const run = () => {
+    let made = '';
+    ed.editLevel((g) => {
+      const r = stampIntoLandscape(g, ed.registry, id);
+      made = r.stampId;
+      return r.graph;
+    });
+    if (!made) return;
+    ed.select([made]);
+    frameGraph(app);
+  };
+  return (
+    <div className="rs-insp__sec" data-stamp-land-panel>
+      <div className="rs-caps">Landscape</div>
+      <button className="rs-btn" data-stamp-land onClick={run}>
+        {stampOf(ed.level, id) ? 'Show its landscape' : 'Stamp into a landscape'}
+      </button>
+      <p className="rs-insp__hint">Presses this shape into rolling land, like a stamp. Adds Hills, Stamp into Terrain and Terrain 3D, wired for you. Move and size it on the Stamp.</p>
+    </div>
+  );
+}
+
 function ColorLand({ id, ed, app }: ActionCtx) {
   return (
     <div className="rs-insp__sec" data-land-colors-panel>
@@ -382,6 +406,7 @@ export const INSPECTOR_ACTIONS: InspectorAction[] = [
   { id: 'switch-fade', page: 'add', section: 'Use it for', applies: ({ node }) => node.type === 'switch', Panel: SwitchFade },
   { id: 'plant-trees', page: 'add', section: 'Land', applies: ({ ed, node }) => canPlantTrees(node) && has(ed, 'scatter-terrain'), Panel: PlantTrees },
   { id: 'color-land', page: 'add', section: 'Land', applies: ({ ed, node }) => canPlantTrees(node) && has(ed, 'land-colors'), Panel: ColorLand },
+  { id: 'stamp-land', page: 'add', section: 'Land', applies: ({ ed, node }) => canStampIntoLand(node, ed.registry), Panel: StampIntoLand },
   { id: 'facing-setup', page: 'add', section: 'Mask by facing direction', applies: ({ ed, node }) => canMaskByFacing(node, ed.registry), Panel: MaskByFacing },
   { id: 'feedback-loop', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canLoopThroughEffect(node, ed.registry), Panel: LoopThroughEffect },
   { id: 'normal-map-setup', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canMakeNormalMap(node, ed.registry), Panel: MakeNormalMap },
