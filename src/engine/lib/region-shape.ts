@@ -1,0 +1,203 @@
+/**
+ * Region shapes: the outline of a thing inside its box, as a small yes/no grid stretched over the box (`RegionShape` in types.ts).
+ * Pure CPU packing here, plus the WGSL lookup the region nodes use on the graphics card.
+ *
+ * Why this layout: a shape is cheap to make (one pass over the box, at most 64 x 64 cells = 512 bytes), cheap to keep (regions carry it
+ * by reference), cheap to sign (`key`), and cheap to upload (a small table of 10 bit numbers, exact in half floats, no big atlas texture).
+ */
+import type { NodeGpu, Region, RegionShape } from '../types';
+
+/** Most cells along one side of a shape. */
+export const SHAPE_MAX = 64;
+const WORD_BITS = 10;
+const TEXEL_BITS = WORD_BITS * 4;
+
+function keyOf(w: number, h: number, bits: Uint8Array): string {
+  let h1 = 2166136261;
+  let h2 = 5381;
+  for (let i = 0; i < bits.length; i++) {
+    h1 = Math.imul(h1 ^ bits[i], 16777619);
+    h2 = (Math.imul(h2, 33) + bits[i]) | 0;
+  }
+  return `${w}x${h}:${(h1 >>> 0).toString(36)}${(h2 >>> 0).toString(36)}`;
+}
+
+/** A shape from a row-major list of cells (non-zero = inside). Returns undefined when nothing is inside. */
+export function packShape(cells: ArrayLike<number>, w: number, h: number): RegionShape | undefined {
+  const bits = new Uint8Array(Math.ceil((w * h) / 8));
+  let any = false;
+  for (let i = 0; i < w * h; i++) {
+    if (cells[i]) {
+      bits[i >> 3] |= 1 << (i & 7);
+      any = true;
+    }
+  }
+  return any ? { w, h, bits, key: keyOf(w, h, bits) } : undefined;
+}
+
+/** Is cell (x, y) inside the shape? Cells outside the grid are clamped to the nearest one. */
+export function shapeAt(s: RegionShape, x: number, y: number): boolean {
+  const cx = Math.min(s.w - 1, Math.max(0, x));
+  const cy = Math.min(s.h - 1, Math.max(0, y));
+  const i = cy * s.w + cx;
+  return ((s.bits[i >> 3] >> (i & 7)) & 1) === 1;
+}
+
+/** Is the point (u, v) of the box (0..1 across it, v down) inside the shape? Nearest cell: the CPU twin of the shader's lookup. */
+export function shapeContains(s: RegionShape, u: number, v: number): boolean {
+  if (u < 0 || v < 0 || u > 1 || v > 1) return false;
+  return shapeAt(s, Math.min(s.w - 1, Math.floor(u * s.w)), Math.min(s.h - 1, Math.floor(v * s.h)));
+}
+
+/**
+ * The shape of everything labelled with one of `labs` inside `box` (normalised) of a `gw` x `gh` grid of region numbers (`labels`, 0 = nothing).
+ * A cell is inside when at least half of the grid texels under it are.
+ */
+export function shapeFromLabels(labels: Int32Array, gw: number, gh: number, box: [number, number, number, number], labs: readonly number[]): RegionShape | undefined {
+  const bx0 = box[0] * gw, by0 = box[1] * gh;
+  const bw = Math.max(1e-6, (box[2] - box[0]) * gw), bh = Math.max(1e-6, (box[3] - box[1]) * gh);
+  const w = Math.max(1, Math.min(SHAPE_MAX, Math.ceil(bw)));
+  const h = Math.max(1, Math.min(SHAPE_MAX, Math.ceil(bh)));
+  let top = 0;
+  for (const l of labs) if (l > top) top = l;
+  const lut = new Uint8Array(top + 1);
+  for (const l of labs) lut[l] = 1;
+  const cells = new Uint8Array(w * h);
+  for (let cy = 0; cy < h; cy++) {
+    const ya = by0 + (cy * bh) / h, yb = by0 + ((cy + 1) * bh) / h;
+    const ys = Math.max(0, Math.floor(ya)), ye = Math.min(gh, Math.max(ys + 1, Math.ceil(yb)));
+    for (let cx = 0; cx < w; cx++) {
+      const xa = bx0 + (cx * bw) / w, xb = bx0 + ((cx + 1) * bw) / w;
+      const xs = Math.max(0, Math.floor(xa)), xe = Math.min(gw, Math.max(xs + 1, Math.ceil(xb)));
+      let on = 0, all = 0;
+      for (let y = ys; y < ye; y++) {
+        const row = y * gw;
+        for (let x = xs; x < xe; x++) {
+          all++;
+          const l = labels[row + x];
+          if (l > 0 && l <= top && lut[l]) on++;
+        }
+      }
+      if (all > 0 && on * 2 >= all) cells[cy * w + cx] = 1;
+    }
+  }
+  return packShape(cells, w, h);
+}
+
+/* ------------------------------------ JSON (Analyze clip) ----------------------------------- */
+
+/** A shape as plain JSON (bits as base64). */
+export interface PackedShape {
+  w: number;
+  h: number;
+  b64: string;
+  key: string;
+}
+
+function toBase64(b: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
+  return btoa(s);
+}
+function fromBase64(s: string): Uint8Array {
+  const t = atob(s);
+  const b = new Uint8Array(t.length);
+  for (let i = 0; i < t.length; i++) b[i] = t.charCodeAt(i);
+  return b;
+}
+
+/** Regions ready for JSON: shapes become base64. Regions without shapes come back as the same objects. */
+export function packRegions(items: Region[]): unknown[] {
+  return items.map((r) => {
+    if (!r.shape) return r;
+    const { shape, ...rest } = r;
+    return { ...rest, shape: { w: shape.w, h: shape.h, b64: toBase64(shape.bits), key: shape.key } satisfies PackedShape };
+  });
+}
+
+/** The way back from `packRegions` (and from JSON that never had shapes). Anything that does not look like a shape is dropped. */
+export function unpackRegions(items: unknown[]): Region[] {
+  return (items as (Region & { shape?: unknown })[]).map((r) => {
+    const s = r.shape as Partial<PackedShape> | undefined;
+    if (!s) return r;
+    const { shape: _drop, ...rest } = r;
+    if (typeof s.b64 !== 'string' || !Number.isInteger(s.w) || !Number.isInteger(s.h) || s.w! < 1 || s.h! < 1 || s.w! > SHAPE_MAX || s.h! > SHAPE_MAX) return rest as Region;
+    const bits = fromBase64(s.b64);
+    if (bits.length !== Math.ceil((s.w! * s.h!) / 8)) return rest as Region;
+    return { ...rest, shape: { w: s.w!, h: s.h!, bits, key: keyOf(s.w!, s.h!, bits) } } as Region;
+  });
+}
+
+/* ------------------------------------ the graphics card ----------------------------------- */
+
+const wordCache = new WeakMap<RegionShape, Uint16Array>();
+
+/** The shape's cells as 10 bit numbers (bit j of number k is cell 10k + j), made once per shape. */
+function wordsOf(s: RegionShape): Uint16Array {
+  let w = wordCache.get(s);
+  if (!w) {
+    const n = s.w * s.h;
+    w = new Uint16Array(Math.ceil(n / TEXEL_BITS) * 4);
+    for (let i = 0; i < n; i++) if ((s.bits[i >> 3] >> (i & 7)) & 1) w[(i / WORD_BITS) | 0] |= 1 << i % WORD_BITS;
+    wordCache.set(s, w);
+  }
+  return w;
+}
+
+/**
+ * The shapes of a list of regions as one small texture for the shader (`shp`): column i is region i, each texel holds 40 cells.
+ * `info` is what goes next to the box in the region table: [has a shape (1 / 0), width, height, 0] per region.
+ * Returns null when no region has a shape (nothing to upload, and the shader needs no lookup).
+ */
+export function regionShapeTable(gpu: NodeGpu, shapes: (RegionShape | undefined)[], cap = 64): { texture: GPUTexture; info: number[][] } | null {
+  const n = Math.max(1, Math.min(cap, shapes.length));
+  let rows = 0;
+  for (let i = 0; i < Math.min(n, shapes.length); i++) {
+    const s = shapes[i];
+    if (s) rows = Math.max(rows, Math.ceil((s.w * s.h) / TEXEL_BITS));
+  }
+  if (rows === 0) return null;
+  const data = new Float32Array(n * rows * 4);
+  const info: number[][] = [];
+  for (let i = 0; i < shapes.length; i++) {
+    const s = shapes[i];
+    if (!s || i >= n) {
+      info.push([0, 1, 1, 0]);
+      continue;
+    }
+    const w = wordsOf(s);
+    for (let t = 0; t < w.length / 4; t++) for (let k = 0; k < 4; k++) data[(t * n + i) * 4 + k] = w[t * 4 + k];
+    info.push([1, s.w, s.h, 0]);
+  }
+  return { texture: gpu.dataTexture(data, n, rows).texture, info };
+}
+
+/**
+ * WGSL lookup (the texture must be bound as `shp`, one column per region, as `regionShapeTable` makes it).
+ * `regShape(i, w, h, q, k)`: how much of the box point `q` (0..1 across the box, y down) is inside region i's shape, 0..1.
+ * Bilinear between cells, then a smooth step of half width `k` (in cell steps, 0.5 = as soft as the grid, small = crisp): soft edge at any size.
+ */
+export const SHAPE_WGSL = /* wgsl */ `
+fn shpBit(i: i32, w: i32, h: i32, x: i32, y: i32) -> f32 {
+  let b = clamp(y, 0, h - 1) * w + clamp(x, 0, w - 1);
+  let v = textureLoad(shp, vec2i(i, b / 40), 0);
+  let r = b % 40;
+  return f32((u32(v[r / 10]) >> u32(r % 10)) & 1u);
+}
+fn regShape(i: i32, w: i32, h: i32, q: vec2f, k: f32) -> f32 {
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) { return 0.0; }
+  let p = q * vec2f(f32(w), f32(h)) - vec2f(0.5);
+  let f = floor(p);
+  let t = p - f;
+  let x0 = i32(f.x);
+  let y0 = i32(f.y);
+  let a = mix(shpBit(i, w, h, x0, y0), shpBit(i, w, h, x0 + 1, y0), t.x);
+  let b = mix(shpBit(i, w, h, x0, y0 + 1), shpBit(i, w, h, x0 + 1, y0 + 1), t.x);
+  return smoothstep(0.5 - k, 0.5 + k, mix(a, b, t.y));
+}
+/** Half width of the edge ramp for a region of box size \`boxPx\` (pixels) whose shape has \`w\` x \`h\` cells, for an edge about \`edgePx\` pixels wide. */
+fn shpSoft(boxPx: vec2f, w: i32, h: i32, edgePx: f32) -> f32 {
+  let cell = max(0.5 * (boxPx.x / f32(w) + boxPx.y / f32(h)), 0.5);
+  return clamp(0.5 * max(edgePx, 1.0) / cell, 0.02, 0.5);
+}
+`;

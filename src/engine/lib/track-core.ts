@@ -3,6 +3,7 @@
  * shared "what to keep" parameters every detector has. No GPU here, so it is trivially testable.
  */
 import type { ParamSchema, Region } from '../types';
+import { shapeFromLabels } from './region-shape';
 
 export type Box = [number, number, number, number];
 
@@ -81,6 +82,8 @@ export interface Comp {
   area: number;
   /** Sum of strength (0..1) over the component's pixels. */
   sum: number;
+  /** The numbers of the labelled areas (in the label map `labelComponentsEx` hands back) this component is made of: one, or several after a merge. */
+  labs?: number[];
 }
 
 /** Keep the work bounded on pathological input (white noise gives thousands of one-pixel specks). */
@@ -91,6 +94,11 @@ const MAX_COMPS = 1500;
  * Two-pass union-find, O(pixels).
  */
 export function labelComponents(rgba: Uint8ClampedArray | Uint8Array, w: number, h: number, thr = 128): Comp[] {
+  return labelComponentsEx(rgba, w, h, thr).comps;
+}
+
+/** `labelComponents` that also hands back which component every pixel belongs to (`labels`, 0 = none; the numbers are in each component's `labs`). */
+export function labelComponentsEx(rgba: Uint8ClampedArray | Uint8Array, w: number, h: number, thr = 128): { comps: Comp[]; labels: Int32Array } {
   const labels = new Int32Array(w * h);
   const parent: number[] = [0];
   const find = (a: number): number => {
@@ -138,9 +146,10 @@ export function labelComponents(rgba: Uint8ClampedArray | Uint8Array, w: number,
       const l = labels[y * w + x];
       if (!l) continue;
       const r = find(l);
+      labels[y * w + x] = r;
       let c = comps.get(r);
       if (!c) {
-        c = { x0: x, y0: y, x1: x, y1: y, area: 0, sum: 0 };
+        c = { x0: x, y0: y, x1: x, y1: y, area: 0, sum: 0, labs: [r] };
         comps.set(r, c);
       }
       if (x < c.x0) c.x0 = x;
@@ -153,12 +162,12 @@ export function labelComponents(rgba: Uint8ClampedArray | Uint8Array, w: number,
   }
   let list = [...comps.values()];
   if (list.length > MAX_COMPS) list = list.sort((a, b) => b.sum - a.sum).slice(0, MAX_COMPS);
-  return list;
+  return { comps: list, labels };
 }
 
 /** Merge components whose boxes are within `gap` texels of each other (repeats until stable). */
 export function mergeComps(list: Comp[], gap: number): Comp[] {
-  const comps = list.map((c) => ({ ...c }));
+  const comps = list.map((c) => ({ ...c, ...(c.labs ? { labs: [...c.labs] } : {}) }));
   if (gap < 0 || comps.length < 2) return comps;
   let changed = true;
   while (changed) {
@@ -174,6 +183,7 @@ export function mergeComps(list: Comp[], gap: number): Comp[] {
           a.y1 = Math.max(a.y1, b.y1);
           a.area += b.area;
           a.sum += b.sum;
+          if (a.labs && b.labs) a.labs.push(...b.labs);
           comps.splice(j, 1);
           changed = true;
         }
@@ -188,7 +198,7 @@ export function mergeComps(list: Comp[], gap: number): Comp[] {
  * Everything that depends on resolution is expressed in normalised units first, so a 2x copy of an
  * image yields (nearly) the same regions.
  */
-export function componentsToRegions(comps: Comp[], w: number, h: number, o: DetectOptions, label: string): Region[] {
+export function componentsToRegions(comps: Comp[], w: number, h: number, o: DetectOptions, label: string, labels?: Int32Array): Region[] {
   const long = Math.max(w, h);
   const merged = mergeComps(comps, o.mergeDistance * long);
   const frame = w * h;
@@ -204,12 +214,12 @@ export function componentsToRegions(comps: Comp[], w: number, h: number, o: Dete
   else if (o.sort === 'top') top = [...top].sort((a, b) => a.c.y0 - b.c.y0);
   const padX = (o.padding * long) / w;
   const padY = (o.padding * long) / h;
-  return top.map(({ c, score }, i) => ({
-    id: i,
-    label,
-    score,
-    box: clampBox([c.x0 / w - padX, c.y0 / h - padY, (c.x1 + 1) / w + padX, (c.y1 + 1) / h + padY]),
-  }));
+  return top.map(({ c, score }, i) => {
+    const box = clampBox([c.x0 / w - padX, c.y0 / h - padY, (c.x1 + 1) / w + padX, (c.y1 + 1) / h + padY]);
+    // With the label map at hand the region also gets the outline of the white areas inside its box (see lib/region-shape.ts).
+    const shape = labels && c.labs ? shapeFromLabels(labels, w, h, box, c.labs) : undefined;
+    return { id: i, label, score, box, ...(shape ? { shape } : {}) };
+  });
 }
 
 export function clampBox(b: Box): Box {

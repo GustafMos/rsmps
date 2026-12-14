@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { regionsSource, TestGraph } from '../../lib/track-testutil';
 import { harness } from '../../testing';
+import { packShape } from '../../lib/region-shape';
 import type { Region } from '../../types';
 
 const R = (id: number, label: string, score: number, box: [number, number, number, number]): Region => ({ id, label, score, box });
@@ -95,5 +96,27 @@ describe('region-info', () => {
     const miss = await chain('region-info', { id: 99, fallback: 0.5 });
     expect(await miss.g.eval(miss.n, 0, 'x')).toBe(0.5);
     expect(await miss.g.eval(miss.n, 0, 'count')).toBe(3);
+  });
+});
+
+describe('region shapes through Filter Regions and Region Transform', () => {
+  const shape = packShape([0, 1, 0, 1, 1, 1, 0, 1, 0], 3, 3)!;
+  const SHAPED: Region[] = [{ ...R(1, 'person', 0.9, [0.1, 0.1, 0.3, 0.5]), shape }, R(2, 'car', 0.6, [0.5, 0.5, 0.9, 0.8])];
+
+  it('Filter Regions keeps the shape of what it keeps, and plain regions stay plain', async () => {
+    const a = await chain('region-filter', { minScore: 0.5 }, SHAPED);
+    const out = await a.g.regions(a.n);
+    expect(out[0].shape).toBe(shape);
+    expect('shape' in out[1]).toBe(false);
+    const inv = await chain('region-filter', { label: 'car', invert: true }, SHAPED);
+    expect((await inv.g.regions(inv.n))[0].shape).toBe(shape);
+  });
+
+  it('Region Transform moves and resizes the box and the shape rides along unchanged', async () => {
+    const a = await chain('region-transform', { scale: 2, offset: [0.1, 0] }, SHAPED);
+    const out = await a.g.regions(a.n);
+    expect(out[0].shape).toBe(shape);
+    expect(out[0].box[0]).toBeLessThan(0.1 + 0.1);
+    expect('shape' in out[1]).toBe(false);
   });
 });

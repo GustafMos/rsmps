@@ -6,6 +6,7 @@ import type { AnimalValue, BodyValue, FaceValue, PaletteValue, RegionsValue, Ima
 import { harness } from '../testing';
 import { NO_POINTS_FORM, POINTS_FORM_PENDING } from './points-rules';
 import { pointsFromHeights } from './points';
+import { packShape } from './region-shape';
 import { pointsFromAnimal, pointsFromBody, pointsFromFace, pointsFromPalette, pointsFromRegions, pointsToAnimal, pointsToBody, pointsToFace, pointsToPalette, pointsToRegions } from './points-data';
 import { heightsFromPoints, toHalf } from './points-rebuild';
 import { halfLookup } from './terrain-export';
@@ -239,6 +240,20 @@ describe('data wires turn into points and back', () => {
     expect(back.items[0].points![0][0]).toBeCloseTo(0.25, 5);
     const small = pointsToRegions({ kind: 'points', count: 1, P: new Float32Array([0, 0, 0]), attrs: {} });
     expect(small.items[0].box[2] - small.items[0].box[0]).toBeCloseTo(0.04, 5);
+  });
+
+  it('regions with outlines: the shape rides through points and back, and moves with the box', async () => {
+    const shape = packShape([0, 1, 0, 1, 1, 1, 0, 1, 0], 3, 3)!;
+    const shaped: RegionsValue = { kind: 'regions', items: [{ ...regions.items[0], shape }, regions.items[1]] };
+    const t = await harness();
+    const pts = (await runConversion('regions-to-points', shaped, env(t, 's1'))) as PointsValue;
+    const back = (await runConversion('points-to-regions', pts, env(t, 's2'))) as RegionsValue;
+    expect(back).toEqual(shaped);
+    expect(back.items[0].shape).toBe(shape);
+    const moved = pointsToRegions(move(pointsFromRegions(shaped), 0.4, 0));
+    expect(moved.items[0].shape).toBe(shape);
+    expect(moved.items[0].box[0]).toBeCloseTo(0.2, 5);
+    expect('shape' in moved.items[1]).toBe(false);
   });
 
   it('a body: one point per joint and back exactly; moved joints come back moved', () => {

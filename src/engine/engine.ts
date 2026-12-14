@@ -34,6 +34,7 @@ import type {
   NodeInstance,
   ParamDef,
   PointsValue,
+  RegionsValue,
   ProcessArray,
   ProcessView,
   TimeInfo,
@@ -342,7 +343,7 @@ function modelSig(m: ModelValue): string {
     .join(';');
 }
 
-function valueSig(v: Value | Value[] | null, sourceKey: string): string {
+export function valueSig(v: Value | Value[] | null, sourceKey: string): string {
   if (v === null) return 'null';
   if (!Array.isArray(v) && (v as { kind?: string }).kind === 'material') return `m:${sourceKey}`;
   // a sky is its picture's name plus two plain numbers (the GPU texture and the harmonics follow from the name)
@@ -367,6 +368,10 @@ function valueSig(v: Value | Value[] | null, sourceKey: string): string {
   if (Array.isArray(v) && v.length && isTextured(v[0])) return sourceKey;
   if (isTextured(v)) return sourceKey;
   if (!Array.isArray(v) && (v as { kind?: string }).kind === 'model') return `M${modelSig(v as ModelValue)}`;
+  // regions with outlines: the outline's key names its bits, so the bits are never read
+  if (!Array.isArray(v) && (v as { kind?: string }).kind === 'regions' && (v as RegionsValue).items.some((r) => r.shape)) {
+    return stableStringify({ ...(v as RegionsValue), items: (v as RegionsValue).items.map((r) => (r.shape ? { ...r, shape: r.shape.key } : r)) }, true);
+  }
   // everything else is an output value: never edited once made, so its big arrays (points, paths, terrain, regions) are read once
   return stableStringify(v, true);
 }

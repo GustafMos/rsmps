@@ -82,6 +82,19 @@ export interface Region {
   points?: [number, number][];
   /** Optional, one per point of `points` (Animal Pose): how sure the model is of that point, 0..1. Nodes that copy regions may drop it. */
   pointScores?: number[];
+  /**
+   * Optional outline of the thing inside the box (see src/engine/lib/region-shape.ts): a small bit mask relative to the box. Regions without one are plain boxes.
+   * Nodes that copy or move regions must carry it along; it never changes when the box only moves.
+   */
+  shape?: RegionShape;
+}
+
+/** A thing's outline as a small yes/no grid stretched over its box: `w` x `h` cells (at most 64 each), row 0 on top, bit `y * w + x` (least significant bit first) is 1 inside the thing. `key` names these exact bits (cache keys use it, never the bits). */
+export interface RegionShape {
+  w: number;
+  h: number;
+  bits: Uint8Array;
+  key: string;
 }
 
 /** Detected regions of the current frame. Turn them into a mask to drive any maskable effect. */

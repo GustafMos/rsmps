@@ -28,6 +28,7 @@
  */
 import { defineNode } from '../../define';
 import { validRegions } from '../../lib/track-core';
+import { packRegions, unpackRegions } from '../../lib/region-shape';
 import { runTracker, runTrackerAll, stepTracker, type TrackerState } from '../../lib/track-tracker';
 import { stableStringify } from '../../lib/stable-json';
 import { wrapSeconds } from '../../lib/util-time';
@@ -93,7 +94,7 @@ export default defineNode({
       }
       job.progress(total / (total + 1), 'Tracking');
       const regions = runTrackerAll(seq, 0, { maxMove: p.maxMove, smooth: p.smooth, hold: p.hold, matchLabels: p.matchLabels, loopFrames: job.loop ? total : 0 });
-      job.store.json('tracks', { frames: total, regions });
+      job.store.json('tracks', { frames: total, regions: regions.map((f) => packRegions(f)) });
       return { meta: { frames: total, item: job.item.index } };
     },
   },
@@ -103,7 +104,9 @@ export default defineNode({
     const total = Math.max(1, Math.round(duration * fps));
     const ps = ctx.process;
     if (ps?.servable && ps.result) {
-      const done = await ps.json<{ frames: number; regions: Region[][] }>('tracks');
+      const raw = await ps.json<{ frames: number; regions: unknown[][] }>('tracks');
+      // shapes are stored as base64 (results stored before shapes existed simply have none)
+      const done = raw ? { frames: raw.frames, regions: raw.regions.map((f) => unpackRegions(f)) } : null;
       if (done && done.regions.length > 0 && (ps.result.meta.item === undefined || ps.result.meta.item === ctx.item.index)) {
         const n = done.regions.length;
         const idx = loop ? ((frame % n) + n) % n : Math.min(n - 1, Math.max(0, frame));
