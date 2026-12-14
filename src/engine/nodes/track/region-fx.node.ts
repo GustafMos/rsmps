@@ -143,6 +143,7 @@ function shader(kind: 'image' | 'mask', fxIdx: number[], matte: boolean, csWgsl 
     ? `
   let si = regExtra(i, 1);
   if (si.x > 0.5) {
+    if (abs(p.x) > hs.x || abs(p.y) > hs.y) { return 0.0; }
     let sw = i32(si.y);
     let sh = i32(si.z);
     let sa = regShape(i, sw, sh, p / (2.0 * hs) + vec2f(0.5), shpSoft(2.0 * hs, sw, sh, u.shapeEdge));

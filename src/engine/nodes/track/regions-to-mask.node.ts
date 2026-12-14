@@ -76,6 +76,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     let p = px - c;
     ${table ? `let si = regExtra(i, 0);
     if (si.x > 0.5) {
+      if (abs(p.x) > hs.x || abs(p.y) > hs.y) { continue; }
       let sw = i32(si.y);
       let sh = i32(si.z);
       let q = p / (2.0 * max(hs, vec2f(0.5))) + vec2f(0.5);

@@ -197,7 +197,7 @@ fn shpBilinear(i: i32, w: i32, h: i32, q: vec2f) -> f32 {
 }
 /**
  * How much of the box point q (0..1 across the box, y down) is inside region i's shape, 0..1: bilinear between cells, then a smooth step of half
- * width s.x (in cell steps, 0.5 = as soft as the grid, small = crisp). s.y > 0 is a wider edge: the lookup is averaged over 3 x 3 taps s.y apart (in box units).
+ * width s.x, the lookup averaged over 3 x 3 taps s.y and s.z apart (in box units). s.y = 0 skips the averaging (one lookup).
  * \`s\` comes from shpSoft.
  */
 fn regShape(i: i32, w: i32, h: i32, q: vec2f, s: vec3f) -> f32 {
@@ -215,12 +215,13 @@ fn regShape(i: i32, w: i32, h: i32, q: vec2f, s: vec3f) -> f32 {
 }
 /**
  * Edge settings for a region whose box is \`boxPx\` pixels and whose shape has w x h cells, for an edge about \`edgePx\` pixels wide:
- * x = half width of the smooth step, y and z = tap spacing (box units) when the edge is wider than a cell, else 0.
+ * x = half width of the smooth step, y and z = tap spacing (box units). Even the crispest edge averages a few taps half a cell apart,
+ * so the staircase of the cell grid does not show; a wider edge spreads the taps further.
  */
 fn shpSoft(boxPx: vec2f, w: i32, h: i32, edgePx: f32) -> vec3f {
   let cell = max(0.5 * (boxPx.x / f32(w) + boxPx.y / f32(h)), 0.5);
-  let k = clamp(0.5 * max(edgePx, 1.0) / cell, 0.02, 0.5);
-  if (edgePx > cell * 1.5) { return vec3f(0.5, 0.5 * edgePx / max(boxPx.x, 1.0), 0.5 * edgePx / max(boxPx.y, 1.0)); }
-  return vec3f(k, 0.0, 0.0);
+  let wide = edgePx > cell * 1.5;
+  let e = select(cell, edgePx, wide);
+  return vec3f(select(0.3, 0.5, wide), 0.5 * e / max(boxPx.x, 1.0), 0.5 * e / max(boxPx.y, 1.0));
 }
 `;
