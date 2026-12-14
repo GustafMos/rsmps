@@ -1,0 +1,200 @@
+name: find-objects-model
+
+# Exports the object-outline model RF-DETR-Seg Nano (Roboflow, Apache-2.0, COCO-pretrained) to ONNX, checks it with
+# onnxruntime, puts it on a GitHub release (tag models-rf-detr-seg-nano-1) and commits it with its model card to
+# public/models/ on the branch this workflow is run on.
+# Started by hand: Actions tab, "Run workflow", pick the branch.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install packages
+        run: |
+          python -m pip install --upgrade pip
+          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install "rfdetr[onnx]==1.13.2" onnx==1.23.2 onnxruntime==1.32.0 onnxconverter-common==1.16.0 numpy==2.5.5
+          pip list 2>/dev/null | grep -iE "^(rfdetr|torch|torchvision|onnx|onnxruntime|onnxconverter-common|numpy) "
+
+      - name: Export to ONNX
+        run: |
+          mkdir -p export_out
+          python - <<'EOF'
+          import glob, shutil
+          from rfdetr import RFDETRSegNano
+          model = RFDETRSegNano()  # COCO-pretrained weights are fetched on first use
+          cfg = getattr(model, "model_config", None)
+          print("model resolution:", getattr(cfg, "resolution", "?"))
+          # Native square input size, opset 17, fixed batch of 1.
+          out = model.export(output_dir="export_out", opset_version=17, batch_size=1, format="onnx",
+                             output_name="rf-detr-seg-nano-fp32")
+          print("export returned:", out)
+          found = sorted(glob.glob("export_out/**/*.onnx", recursive=True))
+          print("onnx files:", found)
+          pick = [f for f in found if f.endswith("rf-detr-seg-nano-fp32.onnx")] or found
+          assert pick, "no onnx file was written"
+          shutil.copy(pick[0], "export_out/fp32.onnx")
+          EOF
+          ls -la export_out
+
+      - name: Make a float16 copy, compare, pick one, write the model card
+        env:
+          RFDETR_VERSION: "1.13.2"
+        run: |
+          mkdir -p scripts/find-objects public/models release_out
+          python - <<'EOF'
+          import datetime, hashlib, os, shutil
+          import numpy as np, onnx, onnxruntime as ort
+          from onnxconverter_common import float16
+
+          FP32 = "export_out/fp32.onnx"
+          FP16 = "export_out/fp16.onnx"
+          FINAL = "release_out/rf-detr-seg-nano.onnx"
+          CARD = "scripts/find-objects/model_card.md"
+
+          def sess(p):
+              return ort.InferenceSession(p, providers=["CPUExecutionProvider"])
+
+          def describe(s):
+              ins = [(i.name, i.shape, i.type) for i in s.get_inputs()]
+              outs = [(o.name, o.shape, o.type) for o in s.get_outputs()]
+              return ins, outs
+
+          a = sess(FP32)
+          ins, outs = describe(a)
+          for n, sh, t in ins: print("input ", n, sh, t)
+          for n, sh, t in outs: print("output", n, sh, t)
+          in_name, in_shape = ins[0][0], ins[0][1]
+          h, w = in_shape[2], in_shape[3]
+          print("native input size:", h, "x", w)
+
+          # float16 copy, same inputs and outputs types as the float32 one
+          m16 = float16.convert_float_to_float16(onnx.load(FP32), keep_io_types=True)
+          onnx.save(m16, FP16)
+          b = sess(FP16)
+
+          # synthetic images drawn with numpy: dark noise background with bright rectangles and discs
+          def synth(seed):
+              rng = np.random.default_rng(seed)
+              img = rng.uniform(0.05, 0.3, (h, w, 3)).astype(np.float32)
+              yy, xx = np.mgrid[0:h, 0:w]
+              for _ in range(4):
+                  col = rng.uniform(0.5, 1.0, 3).astype(np.float32)
+                  if rng.random() < 0.5:
+                      x0, y0 = rng.integers(0, w // 2), rng.integers(0, h // 2)
+                      img[y0:y0 + h // 4, x0:x0 + w // 4] = col
+                  else:
+                      cx, cy, r = rng.integers(w // 4, 3 * w // 4), rng.integers(h // 4, 3 * h // 4), h // 8
+                      img[(xx - cx) ** 2 + (yy - cy) ** 2 < r * r] = col
+              mean = np.array([0.485, 0.456, 0.406], np.float32); std = np.array([0.229, 0.224, 0.225], np.float32)
+              return ((img - mean) / std).transpose(2, 0, 1)[None].astype(np.float32)
+
+          inputs = [synth(s) for s in range(4)]
+          inputs.append(np.random.default_rng(99).standard_normal((1, 3, h, w)).astype(np.float32))
+
+          def sigmoid(x): return 1 / (1 + np.exp(-x))
+          names = [o[0] for o in outs]
+          di, li = names.index("dets"), names.index("labels")
+          ok, worst_box, worst_score = True, 0.0, 0.0
+          for x in inputs:
+              ra = a.run(None, {in_name: x}); rb = b.run(None, {in_name: x})
+              for r in (ra, rb):
+                  assert all(np.isfinite(t).all() for t in r), "non-finite output"
+              pa, pb = sigmoid(ra[li][0]), sigmoid(rb[li][0])
+              sa, sb = pa.max(1), pb.max(1)
+              top = np.argsort(-sa)[:10]
+              # same queries rank at the top, with the same class, similar score and box
+              same_rank = set(top[:5]) == set(np.argsort(-sb)[:5])
+              same_cls = bool((pa[top].argmax(1) == pb[top].argmax(1)).all())
+              db = float(np.abs(ra[di][0][top] - rb[di][0][top]).max())
+              ds = float(np.abs(sa[top] - sb[top]).max())
+              worst_box, worst_score = max(worst_box, db), max(worst_score, ds)
+              print("fp16 check: top5 same", same_rank, "classes same", same_cls, "box diff", db, "score diff", ds)
+              if not (same_rank and same_cls and db < 0.02 and ds < 0.05):
+                  ok = False
+
+          s32, s16 = os.path.getsize(FP32), os.path.getsize(FP16)
+          print("fp32 bytes", s32, "fp16 bytes", s16, "fp16 passes:", ok)
+          if ok and s16 < s32:
+              chosen, src = "float16 (inputs and outputs stay float32)", FP16
+          else:
+              chosen, src = "float32", FP32
+          print("CHOSEN:", chosen)
+          shutil.copy(src, FINAL)
+
+          f = sess(FINAL)
+          fins, fouts = describe(f)
+          res = f.run(None, {in_name: inputs[0]})
+          data = open(FINAL, "rb").read()
+          sha = hashlib.sha256(data).hexdigest()
+          print("file size bytes:", len(data)); print("sha256:", sha)
+          shapes = {o[0]: list(r.shape) for o, r in zip(fouts, res)}
+          print("output shapes for one run:", shapes)
+
+          def rows(items): return "\n".join(f"| `{n}` | `{list(sh)}` | `{t}` |" for n, sh, t in items)
+          card = f"""# Model: RF-DETR-Seg Nano (object outlines)
+
+          - Source: Roboflow RF-DETR (https://github.com/roboflow/rf-detr), model `RFDETRSegNano`, COCO-pretrained.
+          - License: Apache-2.0 (https://github.com/roboflow/rf-detr/blob/develop/LICENSE).
+          - rfdetr version: {os.environ['RFDETR_VERSION']}
+          - Export: `RFDETRSegNano().export(output_dir=..., opset_version=17, batch_size=1, format="onnx")`, native square input {h} x {w}, fixed batch of 1.
+          - Precision shipped: {chosen}
+          - File: `rf-detr-seg-nano.onnx`, {len(data)} bytes
+          - sha256: `{sha}`
+          - Exported: {datetime.date.today().isoformat()}
+          - float16 check vs float32 (synthetic images): worst box difference {worst_box:.5f}, worst score difference {worst_score:.5f}
+
+          ## Inputs
+
+          | name | shape | type |
+          | --- | --- | --- |
+          {rows(fins)}
+
+          ## Outputs
+
+          | name | shape | type |
+          | --- | --- | --- |
+          {rows(fouts)}
+
+          Output shapes for one run: `{shapes}`
+          """
+          card = "\n".join(line.lstrip() if line.lstrip().startswith(("-", "|", "#")) or not line.strip() else line.lstrip() for line in card.splitlines()) + "\n"
+          open(CARD, "w").write(card)
+          print(card)
+          EOF
+          cp release_out/rf-detr-seg-nano.onnx public/models/rf-detr-seg-nano.onnx
+
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: models-rf-detr-seg-nano-1
+        run: |
+          TITLE="Model: RF-DETR-Seg Nano (object outlines)"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "$TITLE" --notes-file scripts/find-objects/model_card.md --latest=false --prerelease=false
+            gh release upload "$TAG" public/models/rf-detr-seg-nano.onnx scripts/find-objects/model_card.md --clobber
+          else
+            gh release create "$TAG" public/models/rf-detr-seg-nano.onnx scripts/find-objects/model_card.md \
+              --target "$GITHUB_SHA" --title "$TITLE" --notes-file scripts/find-objects/model_card.md --latest=false
+          fi
+
+      - name: Commit the model to this branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/models/rf-detr-seg-nano.onnx scripts/find-objects/model_card.md
+          git commit -m "Find Objects outline model RF-DETR-Seg Nano (ONNX, model card)"
+          git push
