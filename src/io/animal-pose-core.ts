@@ -25,12 +25,9 @@ import {
 } from '../engine/lib/animal-pose';
 import type { OrtLike, OrtSessionLike } from './depth-ai';
 import { defaultLoadOrt } from './ort-load';
+import { defaultCreateDetector, defaultLoadModel, sha256Hex, type DetectorLike } from './object-finder';
 
-/** What we use of an object detection result (tests pass a fake). Boxes are in pixels. */
-export interface DetectorLike {
-  detect(image: ImageData, minScore: number): { box: [number, number, number, number]; label: string; score: number }[];
-  close(): void;
-}
+export { defaultCreateDetector, defaultLoadModel, sha256Hex, type DetectorLike };
 
 export interface AnimalPoseCoreOptions {
   loadOrt?: () => Promise<OrtLike>;
@@ -54,46 +51,9 @@ export interface AnimalPoseCore {
   dispose(): Promise<void>;
 }
 
-export async function sha256Hex(bytes: Uint8Array): Promise<string> {
-  const d = await crypto.subtle.digest('SHA-256', bytes as BufferSource);
-  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e)).split('\n')[0].slice(0, 300);
 
 const pageBaseNow = () => (typeof document !== 'undefined' ? document.baseURI : typeof self !== 'undefined' ? self.location.href : 'http://localhost/');
-
-export function defaultLoadModel(pageBase: string) {
-  return async (file: string): Promise<Uint8Array> => {
-    const res = await fetch(new URL(`models/${file}`, pageBase).href);
-    if (!res.ok) throw new Error(`The animal model "${file}" could not be loaded (${res.status}).`);
-    return new Uint8Array(await res.arrayBuffer());
-  };
-}
-
-export function defaultCreateDetector(pageBase: string) {
-  return async (model: Uint8Array): Promise<DetectorLike> => {
-    const { FilesetResolver, ObjectDetector } = await import('@mediapipe/tasks-vision');
-    const fileset = await FilesetResolver.forVisionTasks(new URL('mediapipe', pageBase).href);
-    // Made once, with the lowest score we ever want; the node's own minimum is applied to the answer. (setOptions rebuilds the graph.)
-    const od = await ObjectDetector.createFromOptions(fileset, {
-      baseOptions: { modelAssetBuffer: model, delegate: 'CPU' },
-      runningMode: 'IMAGE',
-      maxResults: 20,
-      scoreThreshold: 0.2,
-    });
-    return {
-      detect(image) {
-        return od.detect(image).detections.flatMap((d) => {
-          const b = d.boundingBox;
-          const c = d.categories[0];
-          return b && c ? [{ box: [b.originX, b.originY, b.originX + b.width, b.originY + b.height] as [number, number, number, number], label: c.categoryName, score: c.score }] : [];
-        });
-      },
-      close: () => od.close(),
-    };
-  };
-}
 
 export async function defaultHasWebGpu(): Promise<boolean> {
   try {
