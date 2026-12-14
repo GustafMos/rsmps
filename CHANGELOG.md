@@ -5,7 +5,34 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 ## [Unreleased]
 
 ### Fixed
+- Cameras left on Resolution "Auto" now open at up to 1920 × 1080. Before, the browser opened them at 640 × 480, so the picture and every recording of it looked soft and noisy.
 - Recorder clips are full quality and steady. Automatic now records the camera itself and adds the effects when you stop, at full size and every frame, on a computer too (before, a computer recorded the preview, which is smaller and skips frames when the project runs slow). Clips get more data, so they look clean instead of noisy, and each camera picture is taken once, so no frame is doubled or skipped. When "As seen" records a preview that is smaller than the clip, the Recorder says so.
+
+## [0.90.0-beta.20] - 2026-12-14
+
+Build your own effects, part 2: small pieces for your own glitches.
+
+### Added
+- Shift (Transform): moves a picture sideways or up and down by a number of pixels, and the edge can wrap round, stretch or stay empty. Wire a gray picture into Map and every row, block or pixel moves by its own amount (gray stays, lighter goes one way, darker the other). With "Only affect" you can move just one color, for a color split.
+- Bands (Generate): a gray picture of stripes, each stripe a random gray that changes every few frames. Wire it into the Map of a Shift to tear a picture row by row. Choose rows or columns, how many, thick and thin mixes, and how many are lit.
+- Cells (Generate): a grid of blocks where a few are lit, picked again every few frames. Wire its Mask output into the Mask of Pixelate (or any effect) and only the lit blocks are changed.
+- Random Bursts (Math): a number that is 0 most of the time and 1 for a few frames now and then, at random moments. Wire it into any setting to make it come and go like a glitch. Repeatable from its Seed and loops with the project.
+- Hold Frame (Time): freezes the picture for as long as a number is above 0.5, on the frame it had when the number went up: a stutter. Wire Random Bursts into it, or tick Hold to freeze it yourself.
+- Template "Build your own glitch": the five parts above wired into a real glitch (color split, torn rows, blocky patches, random bursts, stutter), each part labeled 1 to 5 so you can change or remove it.
+
+## [0.90.0-beta.19] - 2026-12-14
+
+Build your own effects, part 1: choose what an effect may change.
+
+### Added
+- **Only affect on every picture effect.** Open the new "Only affect" section on any color, filter, stylize, pixel, transform or time effect to limit what it changes: pick which colors it may change (Red, Green, Blue, Alpha), limit it to the shadows, the highlights or any brightness range (with a soft edge), flip the choice with Invert, blend it back with Mix, or wire a mask into the Mask socket. The section starts folded and nothing changes until you use it; then the node says what is limited ("Red only", "Shadows only", "Masked", "Mix 50%").
+- **Split Channels and Join Channels.** Take a picture apart into red, green, blue and alpha (or into brightness and two color differences), work on one of them, and put them back together. Taking apart and putting back gives the original picture.
+- **"Split into channels" on a picture wire.** Right-click a picture wire (press and hold on a phone) and choose "Split into channels": a Split Channels and a Join Channels node appear on the wire with the four channels wired through, so you can change just one. The picture stays the same until you do.
+
+### Changed
+- Mix now sits in the "Only affect" section together with the new settings, on the effects that already had it. Nothing about how they look changed.
+- The Mask socket on effects that did not have one stays out of sight until you wire it, open "Show all inputs on the node", or drag a wire close to the node; the Mask row in "Only affect" shows it too.
+
 ## [0.90.0-beta.18] - 2026-12-14
 
 Fire from points, and points back out of smoke and fog.

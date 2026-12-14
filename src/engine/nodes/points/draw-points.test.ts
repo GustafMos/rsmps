@@ -209,4 +209,73 @@ describe('draw-points node', () => {
     expect(await white('soft')).toBe(0);
     expect(await white('add')).toBeGreaterThan(20);
   });
+
+  it('the old looks render pixel for pixel as before (golden checksums)', { timeout: 120_000 }, async () => {
+    const t = await harness([pointsSource as never]);
+    // a small cloud with different sizes, colours, depths and overlaps, seen by a fixed perspective camera
+    const n = 60;
+    const P = new Float32Array(n * 3);
+    const Cd = new Float32Array(n * 4);
+    const sz = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      P[i * 3] = Math.cos(i * 1.3) * 1.2; P[i * 3 + 1] = Math.sin(i * 0.9) * 0.9; P[i * 3 + 2] = Math.sin(i * 2.1) * 1.1;
+      Cd[i * 4] = (i % 7) / 7; Cd[i * 4 + 1] = (i % 5) / 5; Cd[i * 4 + 2] = (i % 3) / 3; Cd[i * 4 + 3] = i % 4 === 0 ? 0.6 : 1;
+      sz[i] = 0.15 + (i % 6) * 0.05;
+    }
+    current = makePoints(P, { Cd: { size: 4, data: Cd }, size: { size: 1, data: sz } });
+    const sum = async (params: Record<string, unknown>) => {
+      const g = graph(96, 72, [['s', 'test-points-source', {}], ['c', 'camera', { rig: 'free', projection: 'perspective', fov: 40, posX: 1.5, posY: 1, posZ: -6 }], ['d', 'draw-points', params]], [['s', 'out', 'd', 'points'], ['c', 'camera', 'd', 'camera']]);
+      const px = await t.pixels((await t.evalGraph(g, 'd')) as ImageValue);
+      let h = 2166136261;
+      for (let y = 0; y < 72; y++) for (let x = 0; x < 96; x++) for (const v of px.at(x, y)) h = Math.imul(h ^ v, 16777619) >>> 0;
+      return h;
+    };
+    expect({
+      round: await sum({ look: 'round' }),
+      square: await sum({ look: 'square', size: 1.3 }),
+      glowSoft: await sum({ look: 'round', glow: 5, size: 2 }),
+      glowAdd: await sum({ look: 'round', glow: 5, size: 2, glowBlend: 'add' }),
+      fade: await sum({ look: 'round', fade: 0.7 }),
+    }).toMatchInlineSnapshot(`
+      {
+        "fade": 1583585723,
+        "glowAdd": 3317114382,
+        "glowSoft": 3317114382,
+        "round": 3984447920,
+        "square": 142194070,
+      }
+    `);
+  });
+
+  it('Cubes: a near cube hides a far one, whichever order they are drawn in', { timeout: 120_000 }, async () => {
+    const t = await harness([pointsSource as never]);
+    const run = async (P: number[], rgb: number[][]) => {
+      current = makePoints(new Float32Array(P), { Cd: { size: 4, data: Float32Array.from(rgb.flatMap((c) => [...c, 1])) }, size: { size: 1, data: new Float32Array(rgb.length).fill(1) } });
+      const g = graph(64, 64, [['s', 'test-points-source', {}], ['c', 'camera', { rig: 'free', projection: 'perspective', fov: 30, posX: 0, posY: 0, posZ: -8 }], ['d', 'draw-points', { look: 'cube' }]], [['s', 'out', 'd', 'points'], ['c', 'camera', 'd', 'camera']]);
+      return t.pixels((await t.evalGraph(g, 'd')) as ImageValue);
+    };
+    // red is near (z -1), green is far (z +2), both on the axis: the middle is the near one, in both orders
+    const a = await run([0, 0, -1, 0, 0, 2], [[1, 0, 0], [0, 1, 0]]);
+    const b = await run([0, 0, 2, 0, 0, -1], [[0, 1, 0], [1, 0, 0]]);
+    for (const px of [a, b]) {
+      const c = px.at(32, 32);
+      expect(c[3]).toBeGreaterThan(240);
+      expect(c[0]).toBeGreaterThan(100);
+      expect(c[1]).toBeLessThan(20);
+    }
+    expect(Array.from(a.at(32, 32))).toEqual(Array.from(b.at(32, 32)));
+    // it is a box, not a dot: the corner of its square is filled
+    let lit = 0;
+    for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) if (a.at(x, y)[3] > 0) lit++;
+    expect(lit).toBeGreaterThan(30);
+    // seen from the side a cube shows more than one shade (its faces are lit differently)
+    const shades = new Set<number>();
+    const side = await (async () => {
+      current = makePoints(new Float32Array([0, 0, 0]), { Cd: { size: 4, data: Float32Array.from([0.8, 0.8, 0.8, 1]) }, size: { size: 1, data: new Float32Array([1]) } });
+      const g = graph(64, 64, [['s', 'test-points-source', {}], ['c', 'camera', { rig: 'free', projection: 'perspective', fov: 30, posX: 5, posY: 4, posZ: -6 }], ['d', 'draw-points', { look: 'cube' }]], [['s', 'out', 'd', 'points'], ['c', 'camera', 'd', 'camera']]);
+      return t.pixels((await t.evalGraph(g, 'd')) as ImageValue);
+    })();
+    for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) if (side.at(x, y)[3] > 250) shades.add(side.at(x, y)[0]);
+    expect(shades.size).toBeGreaterThanOrEqual(3);
+  });
 });

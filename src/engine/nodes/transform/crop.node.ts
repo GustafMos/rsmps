@@ -2,6 +2,7 @@ import { defineNode } from '../../define';
 
 export default defineNode({
   id: 'crop',
+  limitable: false, // no Only affect: see ONLY_AFFECT_OPTED_OUT in only-affect.test.ts
   title: 'Crop',
   category: 'transform',
   description: 'Cut the image down to a rectangle. The output is smaller; pixels are not resampled.',

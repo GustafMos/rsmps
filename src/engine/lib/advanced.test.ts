@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Registry } from '../define';
 import { snapshotParamDef } from '../group';
 import { registerBuiltins } from '../nodes';
+import { ONLY_AFFECT_PARAM_KEYS } from './only-affect';
 import type { AnyNodeDef, ParamDef } from '../types';
 import { changedAdvanced, hasAdvanced, isAdvancedParam, markAdvanced } from './advanced';
 
@@ -61,7 +62,8 @@ describe('every big node has a short main list', () => {
     it(id, () => {
       const d = registry.get(id)!;
       expect(d, `${id} is registered`).toBeTruthy();
-      const main = listed(d).filter(([, p]) => !isAdvancedParam(p));
+      // the kernel's Only affect settings (a folded section on every picture effect) do not count toward the cap
+      const main = listed(d).filter(([k, p]) => !isAdvancedParam(p) && !ONLY_AFFECT_PARAM_KEYS.includes(k));
       expect(hasAdvanced(d)).toBe(true);
       expect(main.length, `${id} main settings: ${main.map(([k]) => k).join(', ')}`).toBeLessThanOrEqual(MAX_MAIN[id] ?? 12);
       // what a node pins on its face, and what its guide tells the user to set, must not hide behind the box

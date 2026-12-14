@@ -277,3 +277,10 @@
 .rs-sendto__what { margin-left: auto; font-size: var(--fs-xs); color: var(--text-faint); }
 .rs-sendto__fmt { flex: 1 1 130px; min-width: 120px; }
 .rs-sendto__file { flex: 1 1 100%; min-width: 0; }
+
+/* Only affect: Red / Green / Blue / Alpha as one row of four buttons */
+.rs-insp__chanbtns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-1); }
+.rs-insp__chan { min-height: 32px; padding: 0 var(--s-1); background: var(--bg-3); border: 1px solid var(--line-strong); border-radius: var(--r); color: var(--text-faint); font-size: var(--fs-sm); text-decoration: line-through; text-decoration-color: transparent; }
+.rs-insp__chan.is-on { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.rs-insp__chan:not(.is-on) { text-decoration-color: var(--text-faint); }
+@media (pointer: coarse) { .rs-insp__chan { min-height: 40px; } }

@@ -147,6 +147,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
 
 export default defineNode({
   id: 'scope',
+  limitable: false, // no Only affect: see ONLY_AFFECT_OPTED_OUT in only-affect.test.ts
   title: 'Scope',
   category: 'color',
   description:

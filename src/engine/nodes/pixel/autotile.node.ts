@@ -14,6 +14,7 @@ import { assertTextureSize } from '../../lib/pixel-gpu';
  */
 export default defineNode({
   id: 'autotile',
+  limitable: false, // no Only affect: see ONLY_AFFECT_OPTED_OUT in only-affect.test.ts
   title: 'Autotile',
   category: 'pixel',
   description:

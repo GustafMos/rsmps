@@ -74,6 +74,7 @@ import { ModelerPanel } from './ModelerPanel';
 import { SculptPanel } from './SculptPanel';
 import { ShapeDitherPanel } from './ShapeDitherPanel';
 import { StabilizePanel } from './StabilizePanel';
+import { FreezeMoments } from './FreezeMoments';
 import { ProcessPanel } from './ProcessPanel';
 import { SplatTrainPanel } from './SplatTrainPanel';
 import { TrackCameraPanel } from './TrackCameraPanel';
@@ -85,6 +86,7 @@ import { AiMaskPanel } from './AiMaskPanel';
 import { StyleAiPanel } from './StyleAiPanel';
 import { GroupPanel } from './GroupPanel';
 import { defOf, GROUP_TYPE } from '../../engine/group';
+import { ONLY_GROUP } from '../../engine/lib/only-affect';
 import { drivenParams, patchIsNoop, resetPatch, transformOf, type ResetKind, type Transform3d } from '../lib/xform3d';
 import { PIVOT_GROUP, PIVOT_KEYS, pivotChangePatch } from '../../engine/lib/gen-3d';
 import { bottomPivotY, hasKnownBottom } from '../lib/pivotBounds';
@@ -264,6 +266,7 @@ function NodePanel({ id }: { id: string }) {
         {def.cpu && <p className="rs-insp__warn">Heavy CPU node: may be slow on large images.</p>}
       </div>
       <InspectorPages ctx={ctx} actions={actions} settings={<>
+      {node.type === 'freeze-to-points' && <FreezeMoments node={node} />}
       {node.type === 'screen-in' && <ScreenPanel node={node} />}
       {node.type === 'webpage-in' && <WebPagePanel node={node} />}
       {node.type === MEDIA_TIMELINE_ID && (
@@ -521,6 +524,8 @@ function ParamGroups({
     if (hasKind(def) && String(node.params.kind ?? 'auto') === 'auto' && AUTO_COLLAPSED.includes(name)) return true;
     // the Pivot numbers stay shut until a pivot is set: the Turn around point section above has the quick choices
     if (name === PIVOT_GROUP) return PIVOT_KEYS.every((k) => !Number(node.params[k]));
+    // Only affect (channels, brightness range, mask) is on every picture effect and starts folded; the node face says when it is in use
+    if (name === ONLY_GROUP) return true;
     if (!big || !name) return false;
     const slot = /^Shape (\d+)$/.exec(name);
     return slot ? node.params[`shape${slot[1]}`] === 'off' : true;
@@ -545,6 +550,8 @@ function ParamGroups({
           {!isClosed(g.name) &&
             g.items.map(([key, p]) => {
               if (room && key === 'lightFromCamera') return null; // the note above the light settings carries this switch
+              if (def.onlyAffect && (key === 'onlyG' || key === 'onlyB' || key === 'onlyA')) return null; // the four toggles are one row, drawn at Red
+              if (def.onlyAffect && key === 'onlyR') return <ChannelToggles key={key} node={node} />;
               // a bundle socket sits right above its first setting; a vector wire on it also drives the settings without a wire of their own
               const starts = bundles.find((b) => b.members[0] === key);
               // Position / Rotation as one row of three fields with one dot, on nodes that ask for it (def.compactBundles)
@@ -568,6 +575,7 @@ function ParamGroups({
                 </Fragment>
               );
             })}
+          {def.onlyAffect && g.name === ONLY_GROUP && !isClosed(g.name) && <MaskRow node={node} isWired={wired.has('mask')} wiredFrom={label('mask')} onSelectSource={() => onSelectSource('mask')} onDisconnect={() => onDisconnect('mask')} />}
         </div>
       ))}
       {(node.showAll || visibleParams(def, node.params).some(([k, q]) => paramSocketType(def, k) !== null && (node.showAdvanced || !isAdvancedParam(q)) && !pinned.includes(k))) && (
@@ -592,6 +600,51 @@ function ParamGroups({
         </div>
       )}
     </>
+  );
+}
+
+/** Only affect: Red, Green, Blue and Alpha as one row of four buttons (all on = the effect changes everything). */
+const CHANNELS = [
+  ['onlyR', 'Red'],
+  ['onlyG', 'Green'],
+  ['onlyB', 'Blue'],
+  ['onlyA', 'Alpha'],
+] as const;
+function ChannelToggles({ node }: { node: NodeInstance }) {
+  const { ed } = useApp();
+  const on = (k: string) => node.params[k] !== false;
+  return (
+    <div className="rs-insp__row is-stacked rs-insp__chans" data-only-channels title="Pick the colors the effect may change. Switch some off to leave them as they were.">
+      <label className="rs-insp__label"><span className="rs-insp__lt">Only change these colors</span></label>
+      <div className="rs-insp__chanbtns" role="group" aria-label="Colors the effect may change">
+        {CHANNELS.map(([k, name]) => (
+          <button key={k} type="button" className={`rs-insp__chan rs-insp__chan--${k}${on(k) ? ' is-on' : ''}`} aria-pressed={on(k)} onClick={() => ed.setParam(node.id, k, !on(k))}>{name}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Only affect: the Mask socket as a row of the section (the dot on the node stays out of sight until it is wired or asked for). Drop a mask wire on it. */
+function MaskRow({ node, isWired, wiredFrom, onSelectSource, onDisconnect }: { node: NodeInstance; isWired: boolean; wiredFrom: string; onSelectSource: () => void; onDisconnect: () => void }) {
+  return (
+    <div className="rs-insp__row" data-only-mask data-insp-sock="" data-node={node.id} data-port="mask" data-dir="in" data-type="mask" title="Only the white part of a mask is changed by the effect. Drag a mask wire onto this row.">
+      <label className="rs-insp__label">
+        <span className="rs-insp__dot rs-sock--mask" />
+        <span className="rs-insp__lt">Mask</span>
+      </label>
+      <div className="rs-insp__ctl">
+        {isWired ? (
+          <div className="rs-insp__wired">
+            <Icon name="plug" size={13} />
+            <button className="rs-insp__chip2" onClick={onSelectSource} title="Select the mask">driven by {wiredFrom || 'a mask'}</button>
+            <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={onDisconnect} title="Take the mask out" aria-label="Take the mask out"><Icon name="close" size={12} /></button>
+          </div>
+        ) : (
+          <div className="rs-insp__bundlehint">drop a mask wire here</div>
+        )}
+      </div>
+    </div>
   );
 }
 

@@ -2,12 +2,14 @@
  * The editor store: one document, selection, view and UI prefs, with undo/redo as a stack of
  * GraphDoc references (the pure helpers in engine/graph share structure, so this is cheap).
  */
+import { splitIntoChannels } from './split-channels-wire';
 import { hideSupportLinks } from '../../io/android';
 import { setAllFor, setCameraFor, showInAr, walkAround } from '../../engine/lib/ar-setup';
 import { setThings } from '../../engine/lib/materials-things';
 import { bestQualityGraph } from '../../engine/lib/work-mode';
 import { drawOnScope } from '../../engine/lib/scope-setup';
 import { rainOnPicture } from '../../engine/lib/rain-setup';
+import { freezeIntoSpace } from '../../engine/lib/freeze-setup';
 import { flowThroughPicture } from '../../engine/lib/flow-setup';
 import { cutWithShape, giveOwnLoop, moveResult3d } from '../../engine/lib/boolean-setup';
 import { putInScene } from '../../engine/lib/scene-setup';
@@ -1814,6 +1816,31 @@ export class Editor {
   }
 
   /**
+   * "Freeze into 3D" on a Person Mask, Track Camera or World AR Camera: a Freeze into Points (with the Person Mask and AI Depth it needs),
+   * all wired, ONE undo step, first moment at the playhead. Shows the Freeze node in the viewer. Returns its id (null on an error, which is a toast).
+   */
+  freezeIntoSpace(nodeId: string): string | null {
+    let out: { freezeId: string; created: boolean } | null = null;
+    try {
+      const seconds = this.io.player.getState().seconds;
+      this.editLevel((g) => {
+        const r = freezeIntoSpace(g, this.registry, nodeId, seconds);
+        out = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    const r = out as { freezeId: string; created: boolean } | null;
+    if (!r) return null;
+    this.select([r.freezeId]);
+    this.setViewed(this.fullId(r.freezeId));
+    this.toast(r.created ? 'Added Freeze into Points, wired for you. The first freeze is made at the playhead: scrub on and press Freeze now for more.' : 'This is already set up: showing it.', 'ok');
+    return r.freezeId;
+  }
+
+  /**
    * "Rain onto this picture": To Points (Top edges) > Simulate Points (bumping into the same picture) > Draw Points, plus the dotted portrait
    * and a Stack Layers over it, all wired, ONE undo step. Shows the Stack Layers in the viewer. Returns its id (null on an error, which is a toast).
    */
@@ -2376,6 +2403,11 @@ export class Editor {
       const next = this.insertInto(made.graph, made.node.id, edgeId);
       return next === made.graph ? g : next;
     });
+  }
+
+  /** "Split into channels" on a picture wire: Split Channels + Join Channels with four wires between them, ONE undo step. */
+  splitWireIntoChannels(edgeId: string): void {
+    this.editLevel((g) => splitIntoChannels(g, this.registry, edgeId));
   }
 
   insertOnEdge(nodeId: string, edgeId: string): void {

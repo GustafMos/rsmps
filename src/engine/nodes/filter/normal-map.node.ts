@@ -7,6 +7,7 @@ const SOURCE = { luma: SHAPE_ID.luma, alpha: SHAPE_ID.bevel, height: SHAPE_ID.he
 
 export default defineNode({
   id: 'normal-map',
+  limitable: false, // no Only affect: see ONLY_AFFECT_OPTED_OUT in only-affect.test.ts
   title: 'Normal Map',
   category: 'filter',
   description:

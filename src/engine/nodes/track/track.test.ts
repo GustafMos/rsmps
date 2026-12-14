@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { regionsSource, TestGraph } from '../../lib/track-testutil';
+import { runTrackerAll, stepTracker, type TrackerState } from '../../lib/track-tracker';
 import { harness } from '../../testing';
 import type { Region } from '../../types';
 
@@ -104,5 +105,106 @@ describe('track', () => {
     expect(s[0]).toBe(s[1]);
     expect(l[0]).toBe(l[1]);
     expect(s[2]).not.toBe(s[0]); // the documented limitation: the window moved on
+  });
+});
+
+describe('track live path', () => {
+  it('pulls the regions once per frame in Live mode and keeps ids', async () => {
+    let pulls = 0;
+    const { g, tr } = await setup((f) => {
+      pulls++;
+      return [det(0.2 + 0.02 * f, 0.5)];
+    });
+    g.graph.project = { ...g.graph.project, workMode: 'live' };
+    const ids = new Set<number>();
+    for (let f = 0; f < 20; f++) {
+      const r = await g.regions(tr, f);
+      expect(r).toHaveLength(1);
+      ids.add(r[0].id);
+    }
+    expect(ids.size).toBe(1);
+    expect(pulls).toBeLessThanOrEqual(25);
+    // scrubbing back starts fresh and still works
+    expect(await g.regions(tr, 2)).toHaveLength(1);
+  });
+});
+
+describe('track caching by work mode', () => {
+  it('is served from the cache in Render mode (one pull for the same frame twice)', async () => {
+    let pulls = 0;
+    const { g, tr } = await setup((f) => {
+      pulls++;
+      return [det(0.2 + 0.02 * f, 0.5)];
+    });
+    g.graph.project = { ...g.graph.project, workMode: 'render' };
+    await g.regions(tr, 5);
+    const after = pulls;
+    await g.regions(tr, 5);
+    expect(pulls).toBe(after);
+  });
+});
+
+describe('stepTracker', () => {
+  const o = { maxMove: 0.12, smooth: 0.35, hold: 4, matchLabels: true, loopFrames: 0 };
+  it('fed frame by frame equals the whole-clip tracker, and never changes the state it is given', () => {
+    const seq = Array.from({ length: 15 }, (_, f) => (f === 7 ? [] : [det(0.2 + 0.02 * f, 0.5), det(0.8 - 0.02 * f, 0.3, 'other')]));
+    const all = runTrackerAll(seq, 0, o);
+    let st: TrackerState | null = null;
+    seq.forEach((dets, f) => {
+      const before = JSON.stringify(st);
+      const r = stepTracker(st, dets, f, o);
+      expect(JSON.stringify(st)).toBe(before);
+      expect(r.regions).toEqual(all[f]);
+      st = r.state;
+    });
+  });
+  it('gives a new object a new id and starts fresh from null', () => {
+    const a = stepTracker(null, [det(0.2, 0.5)], 0, o);
+    const b = stepTracker(a.state, [det(0.21, 0.5), det(0.8, 0.8)], 1, o);
+    expect(b.regions).toHaveLength(2);
+    expect(b.regions[0].id).toBe(a.regions[0].id);
+    expect(b.regions[1].id).not.toBe(a.regions[0].id);
+  });
+});
+
+describe('track live path with Region Trails and a looping preview', () => {
+  async function trailsSetup(project: Record<string, unknown>, counter: { n: number }) {
+    const sid = `test-regions-${Math.random().toString(36).slice(2)}`;
+    const t = await harness([regionsSource(sid, (f) => (counter.n++, [det(0.2 + 0.02 * Math.min(f % 10, 10 - (f % 10)), 0.5)]))]);
+    const imgId = `test-black-${Math.random().toString(36).slice(2)}`;
+    const black = t.solid(64, 64, [0, 0, 0, 255]);
+    t.registry.register({ id: imgId, title: imgId, category: 'input', description: 'x', inputs: {}, outputs: { image: { type: 'image' } }, params: {}, render: () => ({ image: black }) });
+    const g = new TestGraph(t, { duration: 1, fps: 10, ...project });
+    g.graph.project = { ...g.graph.project, workMode: 'live' };
+    const src = g.add(sid);
+    const img = g.add(imgId);
+    const tr = g.add('track');
+    const trails = g.add('region-trails', { length: 6, step: 1 });
+    g.wire(src, 'regions', tr, 'regions');
+    g.wire(tr, 'regions', trails, 'regions');
+    g.wire(img, 'image', trails, 'image');
+    return { g, tr, trails };
+  }
+
+  it('Track -> Region Trails keeps ids and detects upstream about once per frame', async () => {
+    const counter = { n: 0 };
+    const { g, tr, trails } = await trailsSetup({ duration: 3 }, counter);
+    const id0 = (await g.regions(tr, 0))[0].id;
+    counter.n = 0;
+    for (let f = 0; f < 20; f++) await g.eval(trails, f);
+    expect(counter.n).toBeLessThanOrEqual(20 + 2);
+    expect((await g.regions(tr, 19))[0].id).toBe(id0);
+  });
+
+  it('keeps ids when a looping preview wraps to frame 0, and starts fresh on a real scrub back', async () => {
+    const counter = { n: 0 };
+    const { g, tr } = await trailsSetup({ duration: 1, loop: true }, counter); // 10 frames
+    const id0 = (await g.regions(tr, 0))[0].id;
+    for (let f = 1; f < 10; f++) expect((await g.regions(tr, f))[0].id).toBe(id0);
+    for (let f = 0; f < 10; f++) expect((await g.regions(tr, f))[0].id).toBe(id0); // second lap
+    // scrub back from 8 to 3 (not a wrap): fresh start, the id is born at the new step
+    await g.regions(tr, 8);
+    const fresh = (await g.regions(tr, 3))[0].id;
+    expect(fresh).not.toBe(id0);
   });
 });

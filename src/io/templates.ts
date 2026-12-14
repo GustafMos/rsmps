@@ -416,6 +416,55 @@ function make(t: Omit<Template, 'requires'> & { requires?: string[] }): Template
   return { ...t, graph: { ...t.graph, name: t.title }, requires: t.requires ?? typesOf(t.graph) };
 }
 
+
+/**
+ * "Frozen in space": no clip, camera or download. A cube glides along a line through a 3D Scene filmed by a slowly swaying Camera;
+ * Freeze into Points catches it at 0.6, 1.4 and 2.2 s and leaves cube statues standing in the room while the object and the camera move on.
+ * Picture, Depth and Camera of the scene feed the Freeze node; a gradient sits behind the picture. Step notes are in the frame's title.
+ */
+function frozenInSpaceGraph(): GraphDoc {
+  const g = placed(
+    build(
+      'Frozen in space',
+      [
+        { id: 'route', type: 'path-3d', label: 'Route of the cube', params: { shape: 'line', size: 7, height: 0 } },
+        { id: 'glide', type: 'follow-path', label: 'Glides along the route', params: { mode: 'once', face: false } },
+        { id: 'cube', type: 'object-3d', label: 'The cube that moves (swap for anything)', params: { shape: 'cube', objectScale: 0.7, baseColor: [1, 0.45, 0.2, 1], posY: 0 } },
+        { id: 'cam', type: 'camera', label: 'Camera, slowly swaying', params: { rig: 'orbit', distance: 6.5, elevation: 18, motion: 'sway', motionAmount: 0.15, cycles: 1, fov: 45 } },
+        { id: 'room', type: 'scene-3d', label: '3D Scene (swap for your video)' },
+        { id: 'who', type: 'image-to-mask', label: 'What to freeze: the cube', params: { channel: 'alpha' } },
+        { id: 'fz', type: 'freeze-to-points', label: 'Freeze into Points: the statues', params: { moments: [0.6, 1.4, 2.2], depthIs: 'scene', detail: 5000 } },
+        { id: 'bg', type: 'gradient', label: 'Backdrop', params: { angle: 90, colors: [[0.07, 0.06, 0.16], [0.28, 0.2, 0.45]] } },
+        { id: 'show', type: 'merge', label: 'Statues over the backdrop' },
+        OUT,
+      ],
+      [
+        'route.path>glide.path',
+        'glide.motion>cube.xform@motion',
+        'cube.model>room.models',
+        'cam.camera>room.camera',
+        'room>who',
+        'room>fz.image',
+        'who.mask>fz.mask',
+        'room.depth>fz.depth',
+        'cam.camera>fz.camera',
+        'bg>show.background',
+        'fz>show.foreground',
+        'show>out',
+      ],
+      { duration: 4, loop: false },
+    ),
+    {
+      route: [0, 0], glide: [300, 0], cube: [600, 0], cam: [300, 300], room: [900, 0], who: [1200, 260], fz: [1500, 60], bg: [1500, 360], show: [1800, 160], out: [2100, 160],
+    },
+  );
+  return {
+    ...g,
+    nodes: g.nodes.map((n) => ({ ...n, frame: 'steps' })),
+    frames: [{ id: 'steps', label: '1 Press play.  2 Move the playhead, press Freeze now.  3 Swap the 3D Scene for your video + Person Mask.', color: '#7aa2ff' }],
+  };
+}
+
 const gold = [0.95, 0.72, 0.25, 1];
 
 export const TEMPLATES: Template[] = [
@@ -459,6 +508,37 @@ export const TEMPLATES: Template[] = [
   make({ id: 'pixel-crt', title: 'Pixel art on a CRT', group: 'Pixel art', description: 'Your pixel art or clip, cleaned and shown on a curved arcade monitor.', needs: 'image', graph: builtin('pixel-art-crt') }),
 
   /* ------------------------------------------ Video art ------------------------------------------ */
+  make({
+    id: 'build-your-own-glitch',
+    title: 'Build your own glitch',
+    group: 'Video art',
+    description: 'A glitch made from small parts: split the colors, tear rows, pixelate patches, and let random bursts switch it on and off. Follow the numbers 1 to 5.',
+    graph: build(
+      'Build your own glitch',
+      [
+        { id: 'bg', at: [0, 0], type: 'pattern', label: 'Your picture (swap me)', params: { kind: 'checker', cellSize: 90, colorA: [0.95, 0.2, 0.5, 1], colorB: [0.1, 0.12, 0.5, 1] } },
+        { id: 'txt', at: [300, 0], type: 'text', label: 'Your words', params: { text: 'GLITCH', fontSize: 340, weight: 900 } },
+        { id: 'pic', at: [600, 0], type: 'merge', label: 'Picture and words', params: { mode: 'normal' } },
+        { id: 'red', at: [900, 0], type: 'shift', label: '1 Color split: red right', params: { shiftX: 8, onlyG: false, onlyB: false } },
+        { id: 'blue', at: [1200, 0], type: 'shift', label: '1 Color split: blue left', params: { shiftX: -6, onlyR: false, onlyG: false } },
+        { id: 'rows', at: [1200, 420], type: 'bands', label: '2 Tear rows', params: { count: 40, variety: 0.7, reroll: 3 } },
+        { id: 'tearAmount', at: [1500, 420], type: 'math', label: '2 Tear size', params: { op: 'multiply', b: 40 } },
+        { id: 'tear', at: [1500, 0], type: 'shift', label: '2 Tears', params: { shiftX: 40 } },
+        { id: 'patches', at: [1800, 420], type: 'cells', label: '3 Blocky patches', params: { block: 32, lit: 0.12, reroll: 3 } },
+        { id: 'blocky', at: [1800, 0], type: 'pixelate', label: '3 Pixelate the patches', params: { mode: 'block-size', blockSize: 32 } },
+        { id: 'bursts', at: [900, 420], type: 'random-bursts', label: '4 Come and go', params: { rate: 4, length: 3 } },
+        { id: 'stutter', at: [2100, 0], type: 'hold-frame', label: '5 Stutter' },
+        { ...OUT, at: [2400, 0] },
+      ],
+      [
+        'bg>txt.size', 'bg>pic.background', 'txt>pic.foreground',
+        'pic>red', 'red>blue', 'blue>tear', 'rows>tear.map',
+        'bursts.value>tearAmount.a', 'tearAmount.value>tear.shiftX',
+        'tear>blocky', 'patches.mask>blocky.mask', 'bursts.value>blocky.mix',
+        'blocky>stutter', 'bursts.value>stutter.hold', 'stutter>out',
+      ],
+    ),
+  }),
   make({
     id: 'regions-different-effects',
     title: 'Different effects on tracked regions',
@@ -1182,6 +1262,14 @@ export const TEMPLATES: Template[] = [
       ),
       { path: [0, 0], cam: [300, 0], a: [300, 220], b: [300, 440], c: [300, 660], scene: [620, 220], out: [900, 220] },
     ),
+  }),
+
+  make({
+    id: 'frozen-in-space',
+    title: 'Frozen in space',
+    group: '3D',
+    description: 'A cube glides across a 3D room filmed by a slowly moving camera and leaves cube statues standing in the room behind it. Press play, then swap the cube for your own video.',
+    graph: frozenInSpaceGraph(),
   }),
 
   make({

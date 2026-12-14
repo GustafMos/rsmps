@@ -339,7 +339,33 @@ export function trackPoseAt(rec: TrackRecord, a: Adjust, seconds: number): Track
   return { position: adjustPoint(a, at.position), right, up: cross(forward, right), forward };
 }
 
-/** The `camera` output at a clip time: the solved camera, its floor at y = 0. */
+/** Most known spots a camera carries, and how many frames around now a spot may have been seen. */
+export const MAX_KNOWN = 400;
+export const KNOWN_FRAMES = 15;
+
+/**
+ * The solved spots in view around a clip time (seen within `KNOWN_FRAMES` frames of it, Adjust applied): x y z each. These are the points
+ * "Show track points" draws (a slightly wider life window than `projectTrack`, and the same in-front-of-the-camera test, so every drawn dot is in it), best-tracked first.
+ */
+export function knownSpotsAt(rec: TrackRecord, a: Adjust, seconds: number): number[] {
+  const pose = trackPoseAt(rec, a, seconds);
+  if (!pose) return [];
+  const n = rec.points.length / 3;
+  const window = KNOWN_FRAMES / rec.fps;
+  const out: number[] = [];
+  for (let i = 0; i < n && out.length < MAX_KNOWN * 3; i++) {
+    if (rec.life.length) {
+      const first = rec.life[i * 2], last = rec.life[i * 2 + 1];
+      if (seconds < first - window || seconds > last + window) continue;
+    }
+    const p = adjustPoint(a, [rec.points[i * 3], rec.points[i * 3 + 1], rec.points[i * 3 + 2]]);
+    if (dot([p[0] - pose.position[0], p[1] - pose.position[1], p[2] - pose.position[2]], pose.forward) < 1e-4) continue;
+    out.push(p[0], p[1], p[2]);
+  }
+  return out;
+}
+
+/** The `camera` output at a clip time: the solved camera, its floor at y = 0, and the spots it knows. */
 export function trackCameraAt(rec: TrackRecord, a: Adjust, seconds: number): CameraValue | null {
   const pose = trackPoseAt(rec, a, seconds);
   if (!pose) return null;
@@ -347,7 +373,8 @@ export function trackCameraAt(rec: TrackRecord, a: Adjust, seconds: number): Cam
   const f = short / 2 / Math.tan((rec.path.fov * Math.PI) / 360);
   const cam = { width: rec.path.width, height: rec.path.height, model: 'SIMPLE_PINHOLE', params: [f, rec.path.width / 2 + rec.path.shift[0] * short, rec.path.height / 2 - rec.path.shift[1] * short] };
   const lensK = Number.isFinite(rec.k) && Math.abs(rec.k) > 1e-6 ? rec.k : undefined;
-  return { ...cameraFromAxes(pose.position, pose.forward, pose.right, cam), ground: 0, ...(lensK !== undefined ? { lensK } : {}) };
+  const known = knownSpotsAt(rec, a, seconds);
+  return { ...cameraFromAxes(pose.position, pose.forward, pose.right, cam), ground: 0, ...(lensK !== undefined ? { lensK } : {}), ...(known.length ? { known } : {}) };
 }
 
 /**

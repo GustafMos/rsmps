@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adjustOf, AUTO_CAMERA_HEIGHT, findFloor, floorSpotAt, missingText, NO_ADJUST, projectTrack, solveTrack, trackCameraAt, trackPoseAt, trackSummary, type CameraTrackModel } from './camera-track';
+import { adjustOf, AUTO_CAMERA_HEIGHT, findFloor, floorSpotAt, knownSpotsAt, MAX_KNOWN, missingText, NO_ADJUST, projectTrack, solveTrack, trackCameraAt, trackPoseAt, trackSummary, type CameraTrackModel } from './camera-track';
 import { arcModel, colmapProject, FOCAL, lcg, SIZE } from './camera-track-testutil';
 import { projectRef, viewSetup } from './splat-math';
 import type { V3 } from './gen-camera';
@@ -244,5 +244,41 @@ describe('the dot grid', () => {
     expect(texel(1 * DOT_SLOTS + 3, 1)).toEqual([13, 13, 1, 0]);
     expect(texel(12 * DOT_SLOTS, 6)).toEqual([100, 50, 1, 0]);
     expect(texel(0, 0)).toEqual([0, 0, 0, 0]);
+  });
+});
+
+describe('known spots on the camera', () => {
+  const { model } = arcModel(24);
+  const rec = solveTrack(model, REQ, Infinity);
+
+  it('carry every spot "Show track points" draws, with Adjust applied, at most MAX_KNOWN', () => {
+    for (const adj of adjusted) {
+      for (const key of [0, 12, 23]) {
+        const t = key / 24;
+        const cam = trackCameraAt(rec, adj, t)!;
+        expect(cam.known).toBeDefined();
+        expect(cam.known!.length % 3).toBe(0);
+        expect(cam.known!.length / 3).toBeLessThanOrEqual(MAX_KNOWN);
+        const set = new Set<string>();
+        for (let i = 0; i < cam.known!.length; i += 3) set.add([0, 1, 2].map((k) => cam.known![i + k].toFixed(4)).join());
+        const dots = projectTrack(rec, adj, t, SIZE.width, SIZE.height);
+        let drawn = 0;
+        for (let i = 0; i < rec.points.length / 3; i++) {
+          if (Number.isNaN(dots[i * 2])) continue;
+          drawn++;
+          const p = adjustedPoint(adj, [rec.points[i * 3], rec.points[i * 3 + 1], rec.points[i * 3 + 2]]);
+          // every drawn dot is among the spots, unless the cap cut it
+          if (cam.known!.length / 3 < MAX_KNOWN) expect(set.has(p.map((v) => v.toFixed(4)).join())).toBe(true);
+        }
+        expect(drawn).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('are left out when nothing was seen, and the camera is otherwise unchanged', () => {
+    expect(knownSpotsAt(rec, NO_ADJUST, 0.5).length).toBeGreaterThan(0);
+    const cam = trackCameraAt(rec, NO_ADJUST, 0.5)!;
+    expect(cam.ground).toBe(0);
+    expect(cam.kind).toBe('camera');
   });
 });

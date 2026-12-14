@@ -4,6 +4,7 @@ import { mod } from '../../lib/util-time';
 
 export default defineNode({
   id: 'loop',
+  limitable: false, // no Only affect: see ONLY_AFFECT_OPTED_OUT in only-affect.test.ts
   title: 'Make Loop',
   category: 'time',
   description: 'Make any animation or video repeat without a visible jump: the start of the loop is cross-faded with the footage that comes after the end.',

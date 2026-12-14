@@ -835,8 +835,10 @@ export class LiveSources {
     const constraints: MediaTrackConstraints = {};
     const device = req.deviceId || (!req.facing ? this.defaultCamera : '');
     if (device) constraints.deviceId = { exact: device };
-    if (req.width) constraints.width = { ideal: req.width };
-    if (req.height) constraints.height = { ideal: req.height };
+    // Resolution "Auto" still asks for full HD: a browser asked for no size opens the camera at 640 x 480, which looks soft and
+    // noisy once it is shown or recorded at 1080p. `ideal` lets a camera that cannot do 1920 x 1080 give its nearest size.
+    constraints.width = { ideal: req.width || 1920 };
+    constraints.height = { ideal: req.height || 1080 };
     if (req.facing) constraints.facingMode = req.facing;
     const wantRate = this.ctl.get(e.key)?.wanted.frameRate ?? req.controls?.frameRate;
     if (wantRate && wantRate > 0) constraints.frameRate = { ideal: wantRate };

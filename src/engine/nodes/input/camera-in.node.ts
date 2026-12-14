@@ -53,6 +53,7 @@ export default defineNode({
         { value: '1280x720', label: '1280 × 720' },
         { value: '1920x1080', label: '1920 × 1080' },
       ],
+      hint: 'Auto: the sharpest the camera gives, up to 1920 × 1080. Pick a smaller size if the project runs slowly.',
     },
     frameRate: {
       type: 'enum',

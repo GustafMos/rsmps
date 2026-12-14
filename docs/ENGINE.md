@@ -103,7 +103,7 @@ Exemplars to copy from (read the one closest to your node first):
    actually animating: reading it makes the node re-render every frame. With Loop on the user must never have to "do the math":
    a rate that is not a whole number of cycles, a period that does not divide the loop, a sequence that does not come round
    (palette length, hue step) is closed FOR them. See "Loop snapping" under Pending rules and `lib/loop-snap.ts`.
-6. **Do not implement masking or mix.** Set `maskable: true`.
+6. **Do not implement masking or mix.** Set `maskable: true`. Since 0.90 every picture effect (an `image` input and output in the color, filter, stylize, pixel, transform or time group) gets the same "Only affect" section from the kernel without asking: channels, a brightness range of the original, invert, Mix and a Mask socket (`lib/only-affect.ts`, `Engine.applyOnlyAffect`; no extra pass while nothing is limited). Opt out with `limitable: false` where blending with the input is wrong (size changes, other frames, analysis); `only-affect.test.ts` pins the list.
 7. **No CPU pixel loops** unless there is no GPU formulation; then set `cpu: true`, use
    `ctx.gpu.read` / `ctx.gpu.upload`, and keep it to analysis on small images where possible.
    Error-prone-but-possible GPU work (compute shaders via `ctx.gpu.device`) is welcome.
@@ -253,6 +253,9 @@ so those peaks and that churn show up there as gigabytes that the memory governo
 sequence and its `lazy` input is never evaluated. `ctx.inputSignature('image')` is the structural signature of everything
 upstream (no evaluation, independent of proxy and frame); the node compares it with the one stored at bake time and reports
 `stale`. The hidden `baked*` params are written by the UI from `BakeResult.params`.
+`inputSignature` carries no process state. A node that keeps something it pulled from a process node (Freeze into Points keeps statues caught
+from AI Depth / Track Camera) also puts `ctx.inputProcessKey(input)` in its memo key: the state plus stored-result identity
+(`ProcessStatus.key`) of every non-bypassed process node upstream of the input, '' when there is none. It changes when an analysis finishes.
 Baking is a **process** (see "Process mode" under Pending rules): the node's `process.run` is the bake job, `Io.bake` is a thin layer over `Io.processes`, and the `baked*` params are the node's result handle.
 `groupOutputWires(graph, nodeIds)` / `groupOutputs(...)` in `graph.ts` list the wires that leave a set of nodes: that is
 where cache nodes go to bake a whole group.
@@ -280,7 +283,7 @@ where cache nodes go to bake a whole group.
 
 28. **Art grids.** `ImageValue.cell` (optional, >= 1, may be fractional) says "this image is a crisp (nearest) upscale of an art
     grid; one art pixel covers `cell` texels". Absent or 1 = a normal image. It is set by Pixelate (when it keeps the source size:
-    `Keep source size`, or any Mask / Mix < 1) and by the kernel's `applyMask`, which crisp-upscales a maskable node's smaller output
+    `Keep source size`, or any Mask / Mix < 1) and by the kernel's `applyOnlyAffect`, which crisp-upscales a maskable node's smaller output
     to the input size before blending and stamps `cell = inputHeight / outputHeight`. Per-pixel pixel-art nodes (Dither, Quantize,
     Palette Swap, Mosaic) must work on the grid when `cell > 1`: wrap the effect in `withArtGrid(gpu, image, pixelSizeTexels, (art, grid) => ...)`
     from `lib/art-grid.ts`. It point-samples the input at cell centers down to `round(size / cell)`, runs your function on that
@@ -393,6 +396,11 @@ A wire may carry `Edge.convert` (a way id, `/^[a-z0-9-]{1,40}$/`) to pick anothe
   Asking again for the same frame (a preview re-render) returns the state from BEFORE that frame, so nothing is stepped twice. Time going back (scrub, restart) returns null: start from
   the initial values. `Engine.resetState()` forgets all of it (Stop). Reading it makes the node time-dependent. The state is not part of the cache key, so the rule is: same inputs in the
   same frame order give the same result. No module-level state in the node file (see Drive in `nodes/input/drive.node.ts`; test in `__tests__/keeps-state.test.ts`).
+  `keepsStateIf(project)` narrows `keepsState` to where the project needs it (Track only in Live work mode); everywhere else the node is a normal cached node (`statefulNow(def, project)` asks). **Ring:** a stateful
+  node also keeps its last 64 stepped results (`Engine.stateRing`, per instance, plain-data outputs only: a node that returns pictures is not ringed). A time-shifted pull (not the frame being evaluated) for a frame EARLIER than the
+  latest stepped one (Region Trails asking Track for frame - k) is answered from the ring (nearest kept frame at or before it, else the oldest) without rendering and without touching the state; the evaluated frame always renders.
+  The ring is cleared with the state (`resetState`, a start-over, `forgetAll`). **`keepsStateAcrossLoop`:** with Loop on, a jump from the last frame(s) back to frame 0 is a wrap, not a scrub: `lastState()` keeps returning the state,
+  so the node must not depend on frame numbers only going up (Track counts its own steps). A real scrub back still starts fresh.
 - **Lean play (`Player.setLean`, set by the Game page's Play / Stop).** While a game plays the frame goes straight to the screen: no RAM frame cache (no readback, no packing, nothing restored), no auto-quality governor (`ProxyController` is not fed and the picture never drops to a coarser level), and no `onSubmittedWorkDone` wait after every frame (the engine's own `gpu.throttle` still keeps at most two frames queued). The preview level is `playbackProxyCap(viewerTarget)`: as fine as the screen shows (rounded UP to a level, device pixel ratio up to 2), never coarser, 1 when the screen is at least as big as the picture. The viewer fills the window while playing (no 32 px frame, no whole-pixel snap, smooth scaling); the project option "Fill the screen while playing" (`ProjectSettings.fillScreen`, game pages) crops to cover instead of bars. Stop restores everything. Numbers, vectors and motion are already keyed by VALUE downstream (`valueSig`), so a Controller that is re-rendered every frame (live tick) does not re-key anything below it when its values did not change.
 - **`NodeDef.keyParams`**: the cache key uses what the result really depends on instead of the raw params. Score Text keys by its finished words, so a number that changes without changing the words (a timer in whole seconds) is a hit and the text is neither rasterised nor uploaded again. Pure and cheap. Measure per game with `src/engine/__tests__/game-bench.test.ts` (`GAME_BENCH=1`, writes `/tmp/game-bench.txt`: nodes re-rendered, uploads, readbacks, GPU object creation per frame); `src/io/game-play.test.ts` plays through the real Player.
 - **Feedback nodes (`feedback: true`, From last frame).** A loop of wires is a cycle and refused, but games need loops (the horde hurts the player who moves the horde; the finish line stops the car).

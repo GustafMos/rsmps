@@ -414,6 +414,11 @@ export interface CameraValue {
    */
   lensK?: number;
   /**
+   * Spots of the room the camera really saw at this moment, x y z each in scene units (Track Camera: the solved tracking points in view
+   * within 15 frames of now, at most 400, Adjust applied). Freeze into Points fits AI depth to real distances with them. Plain numbers.
+   */
+  known?: number[];
+  /**
    * The light of the room, when the camera knows it (World AR Camera with light estimation). Angles are those of the 3D nodes'
    * Light azimuth / Light height; `ambient` 0..1 is the share of the light that comes from everywhere; `strength` is the brightness of
    * the main light (1 = as bright as the lamp the nodes assume). 3D nodes use it unless their "Light from camera" is off.
@@ -1414,6 +1419,8 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
   readonly colorMaps: Record<string, ImageValue>;
   readonly gpu: NodeGpu;
   readonly time: TimeInfo;
+  /** The project's work mode (`ProjectSettings.workMode`): 'live' for stream / show / VJ, 'render' for making a file, undefined when not set. */
+  readonly workMode?: 'live' | 'render';
   readonly canvas: CanvasInfo;
   /** Batch position. Reading it marks the node item-dependent. */
   readonly item: { readonly index: number; readonly count: number };
@@ -1451,6 +1458,12 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
    * the input is not wired. Used by the Cache / Bake node to tell whether its baked sequence is still fresh.
    */
   inputSignature(input: keyof I): string;
+  /**
+   * The process state of every process node (AI Depth, Track Camera, ...) upstream of an input: state plus identity of the stored result
+   * (`ProcessStatus.key`, never raw progress). `inputSignature` carries no process state, so a node that keeps something it pulled (Freeze into
+   * Points) adds this to its own memo key to refresh when an analysis finishes. Empty string when nothing upstream is a process node.
+   */
+  inputProcessKey(input: keyof I): string;
   /**
    * Is this output used? True when a wire leaves it or it is the output being evaluated. Only meaningful for outputs listed in
    * `NodeDef.optionalOutputs` (the kernel then keys the cache by the answer); for any other output it is always true.
@@ -1816,6 +1829,15 @@ export interface NodeDef<
    */
   maskable?: boolean;
   /**
+   * Opt out of "Only affect". Every picture effect (an `image` input and an `image` output, in the colour, filter, stylize, pixel, transform or
+   * time group) gets the Only affect section from the kernel: channels, brightness range, invert, mix and a hidden mask socket (see
+   * `src/engine/lib/only-affect.ts`). Set `limitable: false` where blending with the input makes no sense (a node that changes the picture
+   * size, a source of other frames, an analysis). The list of opted-out nodes is pinned by `only-affect.test.ts`.
+   */
+  limitable?: false;
+  /** Set by the kernel when it added the Only affect section to this node (never in a node's own definition). */
+  onlyAffect?: true;
+  /**
    * The node may call `ctx.previous()` (its own output for frame - 1). The engine then indexes this node's results by frame.
    * Such a node may also return an extra image under the reserved name `carry` (not declared in `outputs`, never shown or wired): it is kept
    * with the cache entry and handed back by `ctx.previous({ carry: true })`. Feedback keeps its second window there.
@@ -1828,6 +1850,17 @@ export interface NodeDef<
    * result cache. See "Game state" under Pending rules in docs/ENGINE.md.
    */
   keepsState?: boolean;
+  /**
+   * Makes `keepsState` conditional: the node is stateful (never cached, state stored) only where this returns true for the project, so a node
+   * that uses its state in one work mode (Track in Live) is still cached normally in the others. Without it `keepsState` always applies.
+   * The engine asks through `statefulNow(def, project)`.
+   */
+  keepsStateIf?: (project: GraphDoc['project']) => boolean;
+  /**
+   * With `keepsState` and Loop on: when the preview wraps from the last frame(s) to frame 0 the state is kept (`ctx.lastState()` returns it)
+   * instead of starting over. The node must then not rely on frame numbers only going up. A real scrub back still starts fresh.
+   */
+  keepsStateAcrossLoop?: boolean;
   /**
    * A feedback node (From last frame): the wire INTO it is not a dependency of this frame, so a loop through it is allowed (the engine skips it
    * when ordering and detecting cycles, and the editor accepts the wire). The node's `render` sees no inputs and outputs what the engine
