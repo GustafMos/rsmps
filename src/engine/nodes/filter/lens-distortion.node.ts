@@ -87,7 +87,7 @@ export function lensFillScale(k: number, undistort: boolean, w: number, h: numbe
   return lo;
 }
 
-function bendPass(gpu: NodeGpu, src: ImageValue, k: number, undistort: boolean, center: [number, number], scale: number, edge: number): ImageValue {
+export function bendPass(gpu: NodeGpu, src: ImageValue, k: number, undistort: boolean, center: [number, number], scale: number, edge: number): ImageValue {
   return gpu.pass({
     label: 'lens-distortion',
     size: src,

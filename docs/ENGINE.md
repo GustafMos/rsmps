@@ -253,6 +253,9 @@ so those peaks and that churn show up there as gigabytes that the memory governo
 sequence and its `lazy` input is never evaluated. `ctx.inputSignature('image')` is the structural signature of everything
 upstream (no evaluation, independent of proxy and frame); the node compares it with the one stored at bake time and reports
 `stale`. The hidden `baked*` params are written by the UI from `BakeResult.params`.
+`inputSignature` carries no process state. A node that keeps something it pulled from a process node (Freeze into Points keeps statues caught
+from AI Depth / Track Camera) also puts `ctx.inputProcessKey(input)` in its memo key: the state plus stored-result identity
+(`ProcessStatus.key`) of every non-bypassed process node upstream of the input, '' when there is none. It changes when an analysis finishes.
 Baking is a **process** (see "Process mode" under Pending rules): the node's `process.run` is the bake job, `Io.bake` is a thin layer over `Io.processes`, and the `baked*` params are the node's result handle.
 `groupOutputWires(graph, nodeIds)` / `groupOutputs(...)` in `graph.ts` list the wires that leave a set of nodes: that is
 where cache nodes go to bake a whole group.

@@ -1695,6 +1695,21 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           const edge = edges.find((e) => e.to.port === input);
           return edge ? `${edge.from.port}:${this.structSig(edge.from.node, scope, new Set(), true, scope.fullSigMemo)}` : '';
         },
+        inputProcessKey: (input: string) => {
+          const parts: string[] = [];
+          const seen = new Set<string>();
+          const walk = (nid: string) => {
+            if (seen.has(nid)) return;
+            seen.add(nid);
+            const n = scope.nodes.get(nid);
+            if (!n) return;
+            const d = defOf(this.registry, n);
+            if (d?.process && !n.bypass && n.type !== GROUP_TYPE) parts.push(`${nid}=${this.processStatusFor(n, d, scope).key}`);
+            for (const e of scope.inbound.get(nid) ?? []) walk(e.from.node);
+          };
+          for (const e of edges.filter((e) => e.to.port === input)) walk(e.from.node);
+          return parts.sort().join(';');
+        },
         pull: async (input: string, at?: { seconds?: number; wire?: number; proxy?: number; fractional?: boolean; duration?: number; loop?: boolean }) => {
           const edge = edges.filter((e) => e.to.port === input)[at?.wire ?? 0];
           if (!edge) return null;
