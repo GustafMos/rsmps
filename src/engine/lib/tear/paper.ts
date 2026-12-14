@@ -9,29 +9,31 @@
  *    tear is a clean separation with two ragged edges. The pull concentrates at the tip of a crack, so cracks run on their own.
  * Pure TS; the same input gives the same numbers (no random numbers, fixed order).
  */
-import { colourLinks, handOffset, hash01, noise2, planHands, sampleMask, type TearSim } from './common';
+import { colourLinks, expNeg, handOffset, hash01, len3, noise2, planHands, sampleMask, type TearSim } from './common';
 import type { TearMask, TearSettings, TearSheet } from './types';
 
 /** Gravity at Sag = 1 (scene units per second squared); paper is light. */
 const GRAVITY = 0.3;
 /** A link breaks when it is pulled by this share of its length (Toughness = 1, average strength). */
-export const PAPER_BREAK = 0.1;
+export const PAPER_BREAK = 0.03;
 /** How soft a stretch link is (0 = rigid) and a bend link (higher = floppier), as correction left over per pass. */
-const STRETCH_SOFT = 0.02;
+const STRETCH_SOFT = 0.005;
 const BEND_SOFT = 2.5;
 const OMEGA = 1;
 const AIR = 1.1;
 const FOCUS = 0.93;
 /** How much weaker the links next to a torn edge are (the pull piles up at the tip of a crack). */
-const DAMAGE = 0.2;
+const DAMAGE = 0.15;
 /** How many times within one small step a crack may run one link further. */
 const CRACK_ROUNDS = 4;
+/** A crack goes on only toward its own direction: within this angle (cosine) of the way it was going. */
+const CONTINUE_COS = 0.5;
 /** How many seams one round may open (a crack goes on a little at a time). */
 const MAX_BREAKS_PER_ROUND = 3;
 /** A new crack away from an existing one needs this much more pull (times 1 at Raggedness 1). */
-const NUCLEATE = 1.8;
+const NUCLEATE = 5;
 /** A break that would leave a piece of fewer triangles than this joined to nothing is held off unless the pull is this many times the limit. */
-const ISLAND = 14;
+const ISLAND = 60;
 const SCRAP_BREAK = 2.5;
 
 const f32 = Math.fround;
@@ -59,6 +61,7 @@ export interface PaperSnapshot {
   tornL: Uint8Array;
   bAlive: Uint8Array;
   ratio: Float32Array;
+  origOf: Int32Array;
 }
 
 export class PaperSolver implements TearSim {
@@ -107,6 +110,12 @@ export class PaperSolver implements TearSim {
   private vtris: number[][] = [];
   readonly dt: number;
   private base!: PaperSnapshot;
+  /** The particle each point came from (a tear copies points): the sheet's own position and neighbourhood are what say where a crack goes. */
+  origOf: Int32Array;
+  /** How many triangles each starting point has around it, and whether it is on the border of the sheet. */
+  private origFan!: Uint16Array;
+  private border!: Uint8Array;
+  private readonly damp: number;
 
   constructor(readonly sheet: TearSheet, readonly s: TearSettings, mask: TearMask | null = null) {
     this.n0 = sheet.count;
@@ -119,6 +128,9 @@ export class PaperSolver implements TearSim {
     this.xp = new Float32Array(cap * 3);
     this.invMass = new Float32Array(cap);
     this.pinOf = new Int32Array(cap).fill(-1);
+    this.origOf = new Int32Array(cap);
+    for (let i = 0; i < cap; i++) this.origOf[i] = i < this.n0 ? i : 0;
+    this.damp = expNeg(AIR * this.dt);
     this.pcolor = new Float32Array(cap * 4);
     this.torn = new Float32Array(cap);
     const T = sheet.tris.length / 3;
@@ -181,6 +193,10 @@ export class PaperSolver implements TearSim {
       }
     }
     this.L = L;
+    this.origFan = new Uint16Array(n);
+    this.border = new Uint8Array(n);
+    for (let t = 0; t < T; t++) for (let k = 0; k < 3; k++) this.origFan[this.tris[t * 3 + k]]++;
+    for (let l = 0; l < L; l++) if (sB[l] < 0) { this.border[la[l]] = 1; this.border[lb[l]] = 1; }
     const [x0, y0, , x1, y1] = sh.box;
     const W = Math.max(1e-6, x1 - x0), H = Math.max(1e-6, y1 - y0);
     const freq = 1 / Math.max(1e-6, sh.spacing * 3.5);
@@ -199,16 +215,16 @@ export class PaperSolver implements TearSim {
     for (let l = 0; l < L; l++) {
       const a = la[l], b = lb[l];
       const dx = P[a * 3] - P[b * 3], dy = P[a * 3 + 1] - P[b * 3 + 1], dz = P[a * 3 + 2] - P[b * 3 + 2];
-      this.rest[l] = Math.hypot(dx, dy, dz);
+      this.rest[l] = len3(dx, dy, dz);
       const mx = (P[a * 3] + P[b * 3]) / 2, my = (P[a * 3 + 1] + P[b * 3 + 1]) / 2;
       // how strong the link is: a smooth wandering weak line plus fibres (per link), Raggedness is how much
       const smooth = noise2(mx * freq, my * freq, s.seed) * 2 - 1;
       const fine = hash01(l, s.seed) * 2 - 1;
       let str = 1 + rag * 0.5 * (0.5 * smooth + 0.5 * fine);
-      if (mask) str *= 1.25 - 0.95 * sampleMask(mask, (mx - x0) / W, (y1 - my) / H);
+      if (mask) str *= 1.25 - 1.12 * sampleMask(mask, (mx - x0) / W, (y1 - my) / H);
       const r = Math.min(ring[a], ring[b]);
-      if (r <= 4) str *= 1 + 0.5 * (5 - r);
-      this.strength[l] = Math.max(0.15, Math.min(6, str));
+      if (r <= 4) str *= 1 + 0.125 * (4 - r);
+      this.strength[l] = Math.max(0.12, Math.min(6, str));
     }
     // bend links: across every shared edge
     const bendA = new Uint32Array(L), bendB = new Uint32Array(L);
@@ -220,7 +236,7 @@ export class PaperSolver implements TearSim {
       has[l] = true;
       bendA[l] = o1; bendB[l] = o2;
       this.bAlive[l] = 1;
-      this.brest[l] = Math.hypot(P[o1 * 3] - P[o2 * 3], P[o1 * 3 + 1] - P[o2 * 3 + 1], P[o1 * 3 + 2] - P[o2 * 3 + 2]);
+      this.brest[l] = len3(P[o1 * 3] - P[o2 * 3], P[o1 * 3 + 1] - P[o2 * 3 + 1], P[o1 * 3 + 2] - P[o2 * 3 + 2]);
     }
     const colE = colourLinks(la, lb, L, n);
     this.col.set(colE);
@@ -256,7 +272,7 @@ export class PaperSolver implements TearSim {
   /** The first cut: a short slit where the rip starts (without a "Tear here" drawing, which says where by itself). */
   private addSlit(mask: TearMask | null): void {
     const { sheet: sh, s } = this;
-    if (mask || s.how === 'burst') return;
+    if (mask) return;
     const [x0, y0, , x1, y1] = sh.box;
     const H = Math.max(1e-6, y1 - y0);
     const cx = (x0 + x1) / 2;
@@ -333,6 +349,7 @@ export class PaperSolver implements TearSim {
       for (let k = 0; k < 4; k++) this.pcolor[q * 4 + k] = this.pcolor[p * 4 + k];
       this.invMass[q] = 1;
       this.torn[q] = 1;
+      this.origOf[q] = this.origOf[p];
       for (const t of move[g]) {
         for (let k = 0; k < 3; k++) if (this.tris[t * 3 + k] === p) this.tris[t * 3 + k] = q;
         for (let e = 0; e < 3; e++) {
@@ -410,7 +427,7 @@ export class PaperSolver implements TearSim {
     const u = t - s.delay;
     if (u > 0) this.pulled += s.pullSpeed * dt * Math.min(1, u / 0.4) * Math.max(0, Math.min(1, (1.1 - this.rho) / 0.3));
     const amount = this.pulled;
-    const damp = Math.exp(-AIR * dt);
+    const damp = this.damp;
     const off = new Float32Array(3);
     for (let i = 0; i < n; i++) {
       if (invMass[i] > 0) {
@@ -460,8 +477,37 @@ export class PaperSolver implements TearSim {
     }
     if (a < 0 || b < 0) return -1;
     const len = Math.sqrt((x[a * 3] - x[b * 3]) ** 2 + (x[a * 3 + 1] - x[b * 3 + 1]) ** 2 + (x[a * 3 + 2] - x[b * 3 + 2]) ** 2);
-    const tip = torn[a0] > 0 || torn[b0] > 0;
+    const tip = this.continuesCrack(a0, b0) || this.continuesCrack(b0, a0);
     return (len / brest[l] - 1) / (thr * strength[l] * (tip ? DAMAGE : nucleate));
+  }
+
+  /**
+   * True when `t` is the tip of a crack (a point that has been torn but whose ring of triangles is still one piece: the crack ends there,
+   * it has not gone through) and the seam from `t` to `w` goes on the way the crack was going (within about 60 degrees). Points a crack has
+   * gone through (split in two) and seams that turn away are not tips: they take as much pull as any new crack.
+   */
+  private continuesCrack(t: number, w: number): boolean {
+    if (this.torn[t] <= 0 || t >= this.n0 || this.border[t] || this.vtris[t].length !== this.origFan[t]) return false;
+    const { la, lb, sA, sB, tornL, triLink } = this;
+    const P = this.sheet.P;
+    // the way the crack came in: from the other end of the half-seams torn at this point
+    let dx = 0, dy = 0, dz = 0, c = 0;
+    for (const tr of this.vtris[t]) {
+      for (let e = 0; e < 3; e++) {
+        const m = triLink[tr * 3 + e];
+        if (!tornL[m] || sB[m] >= 0 || sA[m] < 0) continue;
+        const u = la[m] === t ? lb[m] : lb[m] === t ? la[m] : -1;
+        if (u < 0) continue;
+        const o = this.origOf[u];
+        dx += P[t * 3] - P[o * 3]; dy += P[t * 3 + 1] - P[o * 3 + 1]; dz += P[t * 3 + 2] - P[o * 3 + 2]; c++;
+      }
+    }
+    if (!c) return false;
+    const ow = this.origOf[w];
+    const ex = P[ow * 3] - P[t * 3], ey = P[ow * 3 + 1] - P[t * 3 + 1], ez = P[ow * 3 + 2] - P[t * 3 + 2];
+    const dl = len3(dx, dy, dz), el = len3(ex, ey, ez);
+    if (dl < 1e-9 || el < 1e-9) return false;
+    return (dx * ex + dy * ey + dz * ez) / (dl * el) > CONTINUE_COS;
   }
 
   /** True when opening seam `l` would cut off a small island of triangles (confetti): fewer than ISLAND triangles that nothing else holds. */
@@ -534,7 +580,8 @@ export class PaperSolver implements TearSim {
   }
 
   private breakPass(): number {
-    let torn = this.breakRound(null, true);
+    // the whole sheet is looked over every other small step (a crack runs on within that step)
+    let torn = (this.step & 1) === 0 ? this.breakRound(null, true) : [];
     let total = torn.length;
     // a crack runs on within the step: look again only around the points it just reached
     for (let r = 1; r < CRACK_ROUNDS && torn.length; r++) {
@@ -562,7 +609,7 @@ export class PaperSolver implements TearSim {
       x: this.x.slice(0, n * 3), v: this.v.slice(0, n * 3), pcolor: this.pcolor.slice(0, n * 4), torn: this.torn.slice(0, n),
       tris: this.tris.slice(0, T), triLink: this.triLink.slice(0, T),
       la: this.la.slice(0, L), lb: this.lb.slice(0, L), rest: this.rest.slice(0, L), strength: this.strength.slice(0, L), col: this.col.slice(0, L),
-      sA: this.sA.slice(0, L), sB: this.sB.slice(0, L), tornL: this.tornL.slice(0, L), bAlive: this.bAlive.slice(0, L), ratio: this.ratio.slice(0, L),
+      sA: this.sA.slice(0, L), sB: this.sB.slice(0, L), tornL: this.tornL.slice(0, L), bAlive: this.bAlive.slice(0, L), ratio: this.ratio.slice(0, L), origOf: this.origOf.slice(0, n),
     };
   }
 
@@ -575,6 +622,8 @@ export class PaperSolver implements TearSim {
     this.sA.set(sn.sA); this.sB.set(sn.sB); this.tornL.fill(0); this.tornL.set(sn.tornL); this.bAlive.fill(0); this.bAlive.set(sn.bAlive); this.ratio.fill(0); this.ratio.set(sn.ratio);
     for (let i = sn.n; i < this.cap; i++) this.invMass[i] = 1;
     for (let i = this.n0; i < this.cap; i++) { this.invMass[i] = 1; this.pinOf[i] = -1; }
+    for (let i = 0; i < this.cap; i++) this.origOf[i] = i < this.n0 ? i : 0;
+    this.origOf.set(sn.origOf);
     this.rebuildLists();
     this.rebuildFans();
   }
@@ -592,7 +641,7 @@ export class PaperSolver implements TearSim {
     const sum = new Float32Array(n);
     for (let l = 0; l < this.L; l++) {
       const a = this.la[l], b = this.lb[l];
-      const len = Math.hypot(this.x[a * 3] - this.x[b * 3], this.x[a * 3 + 1] - this.x[b * 3 + 1], this.x[a * 3 + 2] - this.x[b * 3 + 2]);
+      const len = len3(this.x[a * 3] - this.x[b * 3], this.x[a * 3 + 1] - this.x[b * 3 + 1], this.x[a * 3 + 2] - this.x[b * 3 + 2]);
       const st = len / Math.max(1e-9, this.rest[l]);
       sum[a] += st; sum[b] += st; c[a]++; c[b]++;
     }

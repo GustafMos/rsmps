@@ -10,7 +10,7 @@ import type { TearSim } from '../../lib/tear/common';
 import type { GooSolver } from '../../lib/tear/goo';
 import { gooViewBox } from '../../lib/tear/goo-surface';
 import type { PaperSolver } from '../../lib/tear/paper';
-import { trimmedBox } from '../../lib/tear/common';
+import { pullAxisFor, trimmedBox } from '../../lib/tear/common';
 import { DEFAULT_SETTINGS, type TearHow, type TearMask, type TearMaterial, type TearSettings } from '../../lib/tear/types';
 import type { PartsDrawParams } from '../../lib/model-render';
 import type { PointsValue, Vec3 } from '../../types';
@@ -26,10 +26,11 @@ const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite
 const isPaper = (p: P) => p.material !== 'goo';
 const isGoo = (p: P) => p.material === 'goo';
 
-const HOW_TEXT: Record<string, string> = { pulled: 'pulled apart sideways', rip: 'ripped from the top', hang: 'hanging by its top edge', burst: 'pushed out from the middle' };
+const HOW_TEXT: Record<string, string> = { pulled: 'pulled apart sideways', rip: 'ripped from the top', hang: 'hanging by its top edge' };
 
 export function settingsOf(p: P, fps: number): TearSettings {
-  const how = (['pulled', 'rip', 'hang', 'burst'] as const).includes(p.how as TearHow) ? (p.how as TearHow) : 'pulled';
+  const goo = p.material === 'goo';
+  const how = (['pulled', 'rip', 'hang'] as const).includes(p.how as TearHow) ? (p.how as TearHow) : 'pulled';
   return {
     ...DEFAULT_SETTINGS,
     material: (p.material === 'goo' ? 'goo' : 'paper') as TearMaterial,
@@ -40,8 +41,9 @@ export function settingsOf(p: P, fps: number): TearSettings {
     stretchiness: Math.max(1.5, num(p.stretchiness, 7)),
     sag: Math.max(0, num(p.sag, 1)),
     seed: Math.max(0, Math.round(num(p.seed, 1))),
-    substeps: Math.max(1, Math.min(12, Math.round(num(p.substeps, 5)))),
-    iterations: Math.max(1, Math.min(6, Math.round(num(p.stiffness, 2)))),
+    // Paper holds together best with many small steps of one pass; Goo (soft, slow) is tuned for half the steps and twice the passes
+    substeps: Math.max(1, Math.min(20, goo ? Math.round(num(p.substeps, 10) / 2) : Math.round(num(p.substeps, 10)))),
+    iterations: Math.max(1, Math.min(6, goo ? Math.round(num(p.stiffness, 1) * 2) : Math.round(num(p.stiffness, 1)))),
     delay: Math.max(0, num(p.delay, 0.3)),
     fps: Math.max(1, fps),
   };
@@ -133,13 +135,11 @@ export default defineNode({
         { value: 'pulled', label: 'Pulled apart' },
         { value: 'rip', label: 'Ripped from the top' },
         { value: 'hang', label: 'Hanging' },
-        { value: 'burst', label: 'Burst' },
       ],
       optionHints: {
         pulled: 'The left and right edges are held and pulled apart. A crack starts at the top and runs down.',
         rip: 'The two top corners are pulled apart and down, like ripping a page. The rip starts at the top middle.',
         hang: 'Held by the top edge. Paper rips from the bottom as the corners are pulled down; Goo hangs and drips under its own weight.',
-        burst: 'The middle is pushed out toward you and the sheet splits around it.',
       },
     },
     pullSpeed: { type: 'number', default: 0.7, min: 0.05, max: 4, softMax: 2, step: 0.05, label: 'Pull speed', hint: 'How fast it is pulled apart. Higher is faster: the tear runs quicker.' },
@@ -149,8 +149,8 @@ export default defineNode({
     sag: { type: 'number', default: 1, min: 0, max: 3, softMax: 2, step: 0.05, label: 'Sag', hint: 'How hard gravity pulls. 0 = it floats, 1 = normal, more = loose pieces and strands fall faster.' },
     color: { type: 'color', default: [0.4, 0.85, 0.22, 1], label: 'Slime color', hint: 'The color of the slime. Not used when a picture is wired in: the slime then takes the picture\'s colors.', visibleIf: isGoo },
     detail: { advanced: true, type: 'number', default: 80, min: DETAIL_MIN, max: DETAIL_MAX, softMax: 120, step: 1, integer: true, label: 'Detail', group: 'Quality', hint: 'How many pieces the sheet is made of across. More is finer tearing but slower, especially on a phone.' },
-    substeps: { advanced: true, type: 'number', default: 5, min: 1, max: 12, step: 1, integer: true, label: 'Substeps', group: 'Quality', hint: 'Calculation steps per frame. More is steadier but slower.' },
-    stiffness: { advanced: true, type: 'number', default: 2, min: 1, max: 6, step: 1, integer: true, label: 'Stiffness', group: 'Quality', hint: 'How firmly the pieces hold together between steps. More is stiffer and slower.' },
+    substeps: { advanced: true, type: 'number', default: 10, min: 2, max: 20, step: 1, integer: true, label: 'Substeps', group: 'Quality', hint: 'Calculation steps per frame. More is steadier but slower.' },
+    stiffness: { advanced: true, type: 'number', default: 1, min: 1, max: 3, step: 1, integer: true, label: 'Stiffness', group: 'Quality', hint: 'How firmly the pieces hold together between steps. More is stiffer and slower.' },
     delay: { advanced: true, type: 'number', default: 0.3, min: 0, max: 10, softMax: 3, step: 0.05, unit: 's', label: 'Start delay', group: 'Quality', hint: 'Seconds the sheet stays whole before the pulling starts.' },
     seed: { advanced: true, type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', group: 'Quality', hint: 'A different number tears a different way.' },
   },
@@ -186,14 +186,14 @@ export default defineNode({
       const sheet = pv ? sheetFromPoints(pv, detail, settings.material === 'goo' ? [...gooColor, 1] : [1, 1, 1, 1], settings.material, settings.seed) : builtInSheet(settings.material, detail, gooColor, settings.seed);
       const maskIn = weakSig ? ((await ctx.pull('weak', { seconds: 0 })) as { width: number; height: number } | null) : null;
       const mask = maskIn ? await readMask(ctx.gpu as never, maskIn) : null;
-      r = new TearRun(sheet, settings, mask);
+      r = new TearRun(sheet, mask ? { ...settings, pullAxis: pullAxisFor(mask) } : settings, mask);
       setTearRun(ctx.path, sig, r);
     }
     const solver: TearSim = r.ensure(frame);
     const model = tearModel(solver, { gooColor });
     const goo = settings.material === 'goo';
     const draw: PartsDrawParams = {
-      lightAzimuth: -30, lightElevation: 35, ambient: goo ? 0.4 : 0.5, specular: goo ? 0.9 : 0.08, gloss: goo ? 90 : 10, cel: false, celSteps: 3,
+      lightAzimuth: -30, lightElevation: 35, ambient: goo ? 0.4 : 0.5, specular: goo ? 0.6 : 0.08, gloss: goo ? 60 : 10, cel: false, celSteps: 3,
       cameraType: 'perspective', fov: 24, x: 0.5, y: 0.5, scale: 1.0, viewAzimuth: 0, viewElevation: 0,
     } as PartsDrawParams;
     const size = ctx.canvas;

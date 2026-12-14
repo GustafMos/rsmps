@@ -6,8 +6,8 @@
 import { createSolver, type TearSim } from './solver';
 import type { TearMask, TearSettings, TearSheet } from './types';
 
-const CHECKPOINT_EVERY = 24;
-const MAX_CHECKPOINTS = 24;
+const CHECKPOINT_EVERY = 10;
+const MAX_CHECKPOINTS = 40;
 const MAX_RUNS = 4;
 
 export class TearRun {

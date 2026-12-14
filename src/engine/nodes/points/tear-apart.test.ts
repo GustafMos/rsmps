@@ -86,7 +86,7 @@ describe('tear-apart node', () => {
     const s = settingsOf({ material: 'goo', how: 'nonsense', pullSpeed: -3, substeps: 99, stiffness: 0 }, 24);
     expect(s.how).toBe('pulled');
     expect(s.pullSpeed).toBeGreaterThan(0);
-    expect(s.substeps).toBe(12);
+    expect(s.substeps).toBe(20);
     expect(s.iterations).toBe(1);
     expect(s.fps).toBe(24);
     const sum = tear.summary!({ material: 'paper', how: 'rip', detail: 80 } as never, new Set(['what', 'weak']));

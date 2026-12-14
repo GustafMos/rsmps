@@ -35,7 +35,7 @@ function vertexNormals(P: ArrayLike<number>, n: number, tris: Uint32Array): Floa
   return N;
 }
 
-function partOf(positions: Float32Array, normals: Float32Array, colors: Float32Array, indices: Uint32Array, shading: 'smooth' | 'flat', doubleSided = false): ModelValue['parts'][number] {
+function partOf(positions: Float32Array, normals: Float32Array, colors: Float32Array, indices: Uint32Array, shading: 'smooth' | 'flat' | 'unlit', doubleSided = false): ModelValue['parts'][number] {
   const m = positions.length / 3;
   const c8 = new Uint8Array(m * 4);
   for (let k = 0; k < m * 4; k++) c8[k] = Math.round(Math.max(0, Math.min(1, colors[k])) * 255);
@@ -58,7 +58,7 @@ export function tearModel(sv: TearSim, look: TearLook): ModelValue {
   return sv.s.material === 'goo' ? gooModel(sv as GooSolver, look) : paperModel(sv as PaperSolver);
 }
 
-const FIBRE: [number, number, number] = [0.98, 0.965, 0.92];
+const FIBRE: [number, number, number] = [0.97, 0.96, 0.93];
 
 function paperModel(sv: PaperSolver): ModelValue {
   const n = sv.n;
@@ -121,23 +121,23 @@ function fibreRim(sv: PaperSolver, sp: number): ModelValue['parts'][number] | nu
     let ox = -(cx - ex * along), oy = -(cy - ey * along), oz = -(cz - ez * along);
     const ol = Math.hypot(ox, oy, oz) || 1e-9;
     ox /= ol; oy /= ol; oz /= ol;
-    const wA = sp * (0.2 + 0.5 * hash01(a, 21)), wB = sp * (0.2 + 0.5 * hash01(b, 21)), wM = sp * (0.2 + 0.55 * hash01(l, 22));
+    const wA = sp * (0.1 + 0.25 * hash01(a, 21)), wB = sp * (0.1 + 0.25 * hash01(b, 21)), wM = sp * (0.1 + 0.28 * hash01(l, 22));
     const z = -sp * 0.04;
     const mx = ax + ex / 2, my = ay + ey / 2, mz = az + ez / 2;
     const shade = 0.93 + 0.07 * hash01(l, 23);
     const pa = vtx(ax, ay, az + z, shade), pb = vtx(x[b * 3], x[b * 3 + 1], x[b * 3 + 2] + z, shade), pm = vtx(mx, my, mz + z, shade);
     // the outer side wanders along the edge a little, so it is not a straight line
-    const jt = (hash01(l, 24) - 0.5) * 0.5 * sp;
+    const jt = (hash01(l, 24) - 0.5) * 0.25 * sp;
     const oa = vtx(ax + ox * wA, ay + oy * wA, az + oz * wA + z, shade * 0.97);
     const ob = vtx(x[b * 3] + ox * wB, x[b * 3 + 1] + oy * wB, x[b * 3 + 2] + oz * wB + z, shade * 0.97);
     const om = vtx(mx + ox * wM + (ex / len) * jt, my + oy * wM + (ey / len) * jt, mz + oz * wM + (ez / len) * jt + z, shade * 0.97);
     tri(pa, pm, om); tri(pa, om, oa);
     tri(pm, pb, ob); tri(pm, ob, om);
     // fibres: little spikes standing out of the edge, some edges have one, a few two
-    const spikes = hash01(l, 25) < 0.45 ? 1 : 0;
-    for (let s = 0; s < spikes + (hash01(l, 26) < 0.12 ? 1 : 0); s++) {
+    const spikes = hash01(l, 25) < 0.3 ? 1 : 0;
+    for (let s = 0; s < spikes; s++) {
       const t0 = 0.15 + 0.5 * hash01(l, 27 + s), t1 = t0 + 0.14 + 0.1 * hash01(l, 29 + s);
-      const reach = sp * (0.55 + 0.9 * hash01(l, 31 + s));
+      const reach = sp * (0.3 + 0.5 * hash01(l, 31 + s));
       const lean = (hash01(l, 33 + s) - 0.5) * 0.9 * sp;
       const s0 = vtx(ax + ex * t0 + ox * wM * 0.6, ay + ey * t0 + oy * wM * 0.6, az + ez * t0 + oz * wM * 0.6 + z, shade);
       const s1 = vtx(ax + ex * t1 + ox * wM * 0.6, ay + ey * t1 + oy * wM * 0.6, az + ez * t1 + oz * wM * 0.6 + z, shade);
@@ -146,14 +146,13 @@ function fibreRim(sv: PaperSolver, sp: number): ModelValue['parts'][number] | nu
     }
   }
   const Pf = Float32Array.from(P);
-  // every rim triangle is drawn both ways round with a normal turned toward the viewer, so a fibre is lit like paper whichever way it lies
-  // (one lit from behind would come out grey)
+  // every rim triangle is drawn both ways round and left unlit: the fibres are a plain near-white, not shaded grey, whichever way they lie
   const both: number[] = [];
   for (let t = 0; t < I.length; t += 3) both.push(I[t], I[t + 1], I[t + 2], I[t], I[t + 2], I[t + 1]);
   const idx = Uint32Array.from(both);
   const N = new Float32Array(Pf.length);
   for (let i = 0; i < N.length; i += 3) N[i + 2] = -1;
-  return partOf(Pf, N, Float32Array.from(C), idx, 'smooth', false);
+  return partOf(Pf, N, Float32Array.from(C), idx, 'unlit', false);
 }
 
 /* ---------------------------------- goo ---------------------------------- */
@@ -204,10 +203,15 @@ export function tearPoints(sv: TearSim): PointsValue {
   let m = 0;
   for (let i = 0; i < n; i++) if (used[i]) map[i] = m++;
   const P = new Float32Array(m * 3), Cd = new Float32Array(m * 4), T = new Float32Array(m), S = new Float32Array(m);
+  const fr = sh.frame;
   for (let i = 0; i < n; i++) {
     const k = map[i];
     if (k < 0) continue;
-    P.set(sv.x.subarray(i * 3, i * 3 + 3), k * 3);
+    if (fr) {
+      // turn the sheet back to where the wired points were: p = M^T (p_sheet / scale) + c
+      const sx = sv.x[i * 3] / fr.scale, sy = sv.x[i * 3 + 1] / fr.scale, sz = sv.x[i * 3 + 2] / fr.scale;
+      for (let j = 0; j < 3; j++) P[k * 3 + j] = fr.M[j] * sx + fr.M[3 + j] * sy + fr.M[6 + j] * sz + fr.c[j];
+    } else P.set(sv.x.subarray(i * 3, i * 3 + 3), k * 3);
     Cd.set(color.subarray(i * 4, i * 4 + 4), k * 4);
     T[k] = torn[i]; S[k] = stretch[i];
   }

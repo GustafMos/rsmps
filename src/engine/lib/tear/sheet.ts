@@ -232,6 +232,94 @@ function colorsOf(pv: PointsValue, pick: ArrayLike<number> | null, m: number, fa
   return out;
 }
 
+/** Turn the flattest plane of a cloud to face the front camera: the matrix M (rows) with p' = M p, a signed swap of axes so nothing is stretched. */
+function frameMatrix(plane: 'front' | 'above' | 'side'): number[] {
+  if (plane === 'above') return [1, 0, 0, 0, 0, 1, 0, -1, 0];
+  if (plane === 'side') return [0, 0, 1, 0, 1, 0, -1, 0, 0];
+  return [1, 0, 0, 0, 1, 0, 0, 0, 1];
+}
+
+/** Join points at the same place into one (a model's corners are often listed once per face), and say where each went. */
+function weld(P: ArrayLike<number>, n: number): { map: Int32Array; count: number; keep: number[] } {
+  let lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { const v = P[i * 3 + k]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; }
+  const diag = Math.max(1e-9, Math.sqrt((hi[0] - lo[0]) ** 2 + (hi[1] - lo[1]) ** 2 + (hi[2] - lo[2]) ** 2));
+  const tol = diag * 1e-5;
+  const seen = new Map<string, number>();
+  const map = new Int32Array(n);
+  const keep: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const key = `${Math.round(P[i * 3] / tol)},${Math.round(P[i * 3 + 1] / tol)},${Math.round(P[i * 3 + 2] / tol)}`;
+    let id = seen.get(key);
+    if (id === undefined) { id = keep.length; seen.set(key, id); keep.push(i); }
+    map[i] = id;
+  }
+  return { map, count: keep.length, keep };
+}
+
+/**
+ * Triangles that make a clean sheet: no flat ones, no repeats, and no edge shared by three or more (those stay with the first two; the
+ * rest are dropped, since a sheet that is torn along an edge needs two sides to part).
+ */
+function cleanTris(tris: ArrayLike<number>, n: number): Uint32Array {
+  const out: number[] = [];
+  const seenTri = new Set<string>();
+  const uses = new Map<number, number>();
+  for (let t = 0; t < tris.length; t += 3) {
+    const a = tris[t], b = tris[t + 1], c = tris[t + 2];
+    if (a === b || b === c || a === c) continue;
+    const key = [a, b, c].sort((p, q) => p - q).join(',');
+    if (seenTri.has(key)) continue;
+    const es = [[a, b], [b, c], [c, a]].map(([p, q]) => Math.min(p, q) * n + Math.max(p, q));
+    if (es.some((e) => (uses.get(e) ?? 0) >= 2)) continue;
+    seenTri.add(key);
+    for (const e of es) uses.set(e, (uses.get(e) ?? 0) + 1);
+    out.push(a, b, c);
+  }
+  return Uint32Array.from(out);
+}
+
+/** Make a picture-like sheet out of a cloud that is flat but has too many points: the points are laid on a grid of `detail` across, each cell takes their mean colour and height. */
+function gridFromCloud(P: Float32Array, color: Float32Array, n: number, detail: number, seed: number): TearSheet {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let i = 0; i < n; i++) { x0 = Math.min(x0, P[i * 3]); x1 = Math.max(x1, P[i * 3]); y0 = Math.min(y0, P[i * 3 + 1]); y1 = Math.max(y1, P[i * 3 + 1]); }
+  const w = Math.max(1e-9, x1 - x0), h = Math.max(1e-9, y1 - y0);
+  const { cols, rows } = sizeFor(detail, w / h);
+  const cnt = new Float32Array(cols * rows), zs = new Float32Array(cols * rows), cs = new Float32Array(cols * rows * 4);
+  const cell = (i: number) => Math.min(rows - 1, Math.floor(((y1 - P[i * 3 + 1]) / h) * rows)) * cols + Math.min(cols - 1, Math.floor(((P[i * 3] - x0) / w) * cols));
+  for (let i = 0; i < n; i++) {
+    const k = cell(i);
+    cnt[k]++; zs[k] += P[i * 3 + 2];
+    for (let q = 0; q < 4; q++) cs[k * 4 + q] += color[i * 4 + q];
+  }
+  const filled = (c: number, r: number) => c >= 0 && r >= 0 && c < cols && r < rows && cnt[r * cols + c] > 0;
+  const keepCell = (c: number, r: number) => {
+    if (filled(c, r)) return true;
+    let nb = 0;
+    for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (filled(c + dc, r + dr)) nb++;
+    return nb >= 3;
+  };
+  const scale = PICTURE_WIDTH / w;
+  const sheet = gridSheet({
+    cols, rows, width: PICTURE_WIDTH, height: h * scale,
+    colorAt: (u, v) => {
+      const c = Math.round(u * (cols - 1)), r = Math.round(v * (rows - 1));
+      const k = r * cols + c;
+      return cnt[k] > 0 ? [cs[k * 4] / cnt[k], cs[k * 4 + 1] / cnt[k], cs[k * 4 + 2] / cnt[k], 1] : [0.85, 0.85, 0.85, 1];
+    },
+    keep: (_u, _v, c, r) => keepCell(c, r),
+    height3d: (u, v) => {
+      const c = Math.round(u * (cols - 1)), r = Math.round(v * (rows - 1));
+      const k = r * cols + c;
+      return cnt[k] > 0 ? (zs[k] / cnt[k]) * scale : 0;
+    },
+    jitter: 0.3, seed,
+  });
+  // the cells' mean heights are in the sheet's units; the frame below turns the whole thing back
+  sheet.frame = { M: [1, 0, 0, 0, 1, 0, 0, 0, 1], c: [(x0 + x1) / 2, (y0 + y1) / 2, 0], scale };
+  return sheet;
+}
+
 /** The sheet of any points. `fallback` is the colour of points that have none. */
 export function sheetFromPoints(pv: PointsValue, detail: number, fallback: Rgba = [1, 1, 1, 1], material: TearMaterial = 'paper', seed = 1): TearSheet {
   if (pv.from?.kind === 'picture' && pv.count > 0) return sheetFromPicture(pv, pv.from, detail, material, seed);
@@ -240,26 +328,57 @@ export function sheetFromPoints(pv: PointsValue, detail: number, fallback: Rgba 
   let n = pv.count;
   let pick: Int32Array | null = null;
   let tris: Uint32Array | undefined = pv.tris && pv.tris.length >= 3 ? pv.tris : undefined;
+  let src: Float32Array = pv.P;
+  let srcColor = colorsOf(pv, null, n, fallback);
+  if (!goo && n > 0) {
+    // a model lists a corner once per face: join the points that are at the same place first
+    const w = weld(pv.P, n);
+    if (w.count < n) {
+      const P2 = new Float32Array(w.count * 3), C2 = new Float32Array(w.count * 4);
+      w.keep.forEach((i, k) => { P2.set(pv.P.subarray(i * 3, i * 3 + 3), k * 3); C2.set(srcColor.subarray(i * 4, i * 4 + 4), k * 4); });
+      if (tris) tris = Uint32Array.from(tris, (v) => w.map[v]);
+      src = P2; srcColor = C2; n = w.count;
+    }
+    if (tris) tris = cleanTris(tris, n);
+  }
   if (n > limit) {
-    // too many for a phone: thin them out evenly and join the rest again
+    if (!goo) {
+      // too many for a phone: a flat cloud becomes a picture-like grid (its colours and heights), never a planar net over a closed shape
+      const plane = flattestPlane(src, n);
+      const M = frameMatrix(plane);
+      const P2 = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) for (let r = 0; r < 3; r++) P2[i * 3 + r] = M[r * 3] * src[i * 3] + M[r * 3 + 1] * src[i * 3 + 1] + M[r * 3 + 2] * src[i * 3 + 2];
+      const g = gridFromCloud(P2, srcColor, n, detail, seed);
+      // the frame: sheet = scale * (rotated - centre); turned back with M^T
+      const c2 = g.frame!.c;
+      g.frame = { M, c: [0, 1, 2].map((j) => M[j] * c2[0] + M[3 + j] * c2[1] + M[6 + j] * c2[2]) as [number, number, number], scale: g.frame!.scale };
+      return g;
+    }
     pick = new Int32Array(limit);
     for (let k = 0; k < limit; k++) pick[k] = Math.floor((k * n) / limit);
     n = limit;
     tris = undefined;
   }
+  // (Paper) turn the flattest plane to face the camera, so hands, camera and the net are planned in the sheet's own frame
+  const plane = goo ? 'front' : flattestPlane(src, n);
+  const M = frameMatrix(plane);
+  let cx = 0, cy = 0, cz = 0;
+  for (let k = 0; k < n; k++) { const i = pick ? pick[k] : k; cx += src[i * 3]; cy += src[i * 3 + 1]; cz += src[i * 3 + 2]; }
+  cx /= Math.max(1, n); cy /= Math.max(1, n); cz /= Math.max(1, n);
   const P = new Float32Array(n * 3);
   for (let k = 0; k < n; k++) {
     const i = pick ? pick[k] : k;
-    P[k * 3] = pv.P[i * 3];
-    P[k * 3 + 1] = pv.P[i * 3 + 1];
-    P[k * 3 + 2] = pv.P[i * 3 + 2];
+    const ox = src[i * 3] - cx, oy = src[i * 3 + 1] - cy, oz = src[i * 3 + 2] - cz;
+    for (let r = 0; r < 3; r++) P[k * 3 + r] = M[r * 3] * ox + M[r * 3 + 1] * oy + M[r * 3 + 2] * oz;
   }
-  const color = colorsOf(pv, pick, n, fallback);
+  const color = new Float32Array(n * 4);
+  for (let k = 0; k < n; k++) { const i = pick ? pick[k] : k; color.set(srcColor.subarray(i * 4, i * 4 + 4), k * 4); }
   const present = new Uint8Array(n).fill(1);
   const spacing = pointSpacing({ ...pv, count: n, P });
-  if (goo) return finish(P, new Uint32Array(0), color, present, spacing, undefined, true);
+  const frame = goo ? undefined : { M, c: [cx, cy, cz] as [number, number, number], scale: 1 };
+  if (goo) { const g = finish(P, new Uint32Array(0), color, present, spacing, undefined, true); return g; }
   if (!tris) {
-    tris = delaunayTriangles(P, n, flattestPlane(P, n));
+    tris = delaunayTriangles(P, n, 'front');
     // long thin triangles across gaps are not part of the thing: keep the ones with neighbour-sized edges
     const keep: number[] = [];
     const lim = (spacing * 3) ** 2;
@@ -273,6 +392,16 @@ export function sheetFromPoints(pv: PointsValue, detail: number, fallback: Rgba 
       if (ok) keep.push(tris[t], tris[t + 1], tris[t + 2]);
     }
     tris = Uint32Array.from(keep);
+  } else {
+    // wired triangles face the camera when their direction (right-hand rule) points toward -z; turn them all around if most do not
+    let facing = 0;
+    for (let t = 0; t < tris.length; t += 3) {
+      const a = tris[t], b = tris[t + 1], c = tris[t + 2];
+      facing += (P[b * 3] - P[a * 3]) * (P[c * 3 + 1] - P[a * 3 + 1]) - (P[b * 3 + 1] - P[a * 3 + 1]) * (P[c * 3] - P[a * 3]);
+    }
+    if (facing > 0) { const f = Uint32Array.from(tris); for (let t = 0; t < f.length; t += 3) { f[t + 1] = tris[t + 2]; f[t + 2] = tris[t + 1]; } tris = f; }
   }
-  return finish(P, tris, color, present, spacing);
+  const sheet = finish(P, tris, color, present, spacing);
+  sheet.frame = frame;
+  return sheet;
 }

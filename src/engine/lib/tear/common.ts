@@ -53,14 +53,12 @@ export function sampleMask(m: TearMask, u: number, v: number): number {
   return m.data[y * m.width + x];
 }
 
-/** What a held part does: 0 holds still, 1 = the left hand, 2 = the right hand, 3 = pushes toward the viewer, 4 = pulls down, 5 = pulls outward from the middle (Goo, Burst). */
-export type HandKind = 0 | 1 | 2 | 3 | 4 | 5;
+/** What a held part does: 0 holds still, 1 = the left hand, 2 = the right hand, 4 = pulls down. */
+export type HandKind = 0 | 1 | 2 | 4;
 
 export interface Hands {
   idx: number[];
   kind: HandKind[];
-  /** For kind 5: the way out of the middle (unit, in x y), else 0 0. */
-  dir: number[];
 }
 
 /** How far the hands have moved at time t: still for `delay`, then an easy start into a steady pull. */
@@ -78,14 +76,10 @@ export function handOffset(kind: HandKind, s: TearSettings, amt: number, out: Fl
   if (kind === 0 || amt <= 0) return;
   const goo = s.material === 'goo';
   const sgn = kind === 1 ? -1 : 1;
-  if (s.how === 'burst') {
-    out[2] = -amt * (goo ? 1.1 : 1.3);
-    return;
-  }
   if (s.how === 'rip') {
     out[0] = sgn * amt * (goo ? 1.2 : 1);
-    out[1] = -amt * (goo ? 0.4 : 0.45);
-    out[2] = -amt * (goo ? 0.2 : 0.55);
+    out[1] = -amt * (goo ? 0.4 : 0.12);
+    out[2] = -amt * (goo ? 0.2 : 0.3);
     return;
   }
   if (s.how === 'hang') {
@@ -94,7 +88,7 @@ export function handOffset(kind: HandKind, s: TearSettings, amt: number, out: Fl
     out[1] = -amt * 0.45;
     return;
   }
-  out[0] = sgn * amt * (goo ? 1.3 : 1);
+  out[s.pullAxis ? 1 : 0] = sgn * amt * (goo ? 1.3 : 1);
 }
 
 /** The held parts for a sheet and a way of tearing: the edges or corners that are pulled and the places that are only held. */
@@ -104,37 +98,46 @@ export function planHands(sh: TearSheet, s: TearSettings): Hands {
   const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
   const goo = s.material === 'goo';
   const sp = sh.spacing;
-  const idx: number[] = [], kind: HandKind[] = [], dir: number[] = [];
-  const add = (i: number, k: HandKind, dx = 0, dy = 0) => { idx.push(i); kind.push(k); dir.push(dx, dy); };
+  const idx: number[] = [], kind: HandKind[] = [];
+  const add = (i: number, k: HandKind) => { idx.push(i); kind.push(k); };
   const edge = Math.max(sp * 1.6, 0.035 * W);
   for (let i = 0; i < sh.count; i++) {
     if (!sh.present[i]) continue;
     const px = sh.P[i * 3], py = sh.P[i * 3 + 1];
     const dx = px - cx, dy = py - cy;
-    if (s.how === 'pulled') {
+    if (s.how === 'pulled' && s.pullAxis) {
+      if (goo) { if (Math.abs(dy) >= 0.34 * H) add(i, dy < 0 ? 1 : 2); }
+      else if (py <= y0 + edge) add(i, 1);
+      else if (py >= y1 - edge) add(i, 2);
+    } else if (s.how === 'pulled') {
       if (goo) { if (Math.abs(dx) >= 0.34 * W) add(i, dx < 0 ? 1 : 2); }
       else if (px <= x0 + edge) add(i, 1);
       else if (px >= x1 - edge) add(i, 2);
     } else if (s.how === 'rip') {
       if (goo) { if (Math.abs(dx) >= 0.36 * W && py > cy - 0.1 * H) add(i, dx < 0 ? 1 : 2); }
-      else if (py >= y1 - Math.max(edge * 1.5, 0.1 * H) && Math.abs(dx) >= 0.4 * W) add(i, dx < 0 ? 1 : 2);
-      else if (py <= y0 + Math.max(edge, 0.07 * H) && Math.abs(dx) <= 0.15 * W) add(i, 0);
+      else if (py >= y1 - Math.max(edge * 1.5, 0.06 * H) && Math.abs(dx) >= 0.08 * W) add(i, dx < 0 ? 1 : 2);
+      else if (py <= y0 + Math.max(edge, 0.04 * H) && Math.abs(dx) <= 0.07 * W) add(i, 0);
     } else if (s.how === 'hang') {
       if (goo) {
         if (py >= y1 - Math.max(sp * 1.2, 0.08 * H)) add(i, 0);
       } else if (py >= y1 - Math.max(edge * 1.5, 0.1 * H) && Math.abs(dx) <= 0.3 * W) add(i, 0);
-      else if (py <= y0 + Math.max(edge * 1.5, 0.12 * H) && Math.abs(dx) >= 0.34 * W) add(i, dx < 0 ? 1 : 2);
-    } else {
-      const r = Math.hypot(dx, dy);
-      if (goo) {
-        // the rim of the lump is pulled out in every direction (an ellipse: both sides of the middle)
-        const e = Math.hypot(dx / (W / 2), dy / (H / 2));
-        if (e >= 0.86) add(i, 5, dx / (r || 1), dy / (r || 1));
-      } else if (r <= 0.09 * Math.min(W, H)) add(i, 3);
-      else if (!goo && (px <= x0 + edge || px >= x1 - edge || py <= y0 + edge || py >= y1 - edge)) add(i, 0);
+      // only the right hand pulls (the left corner is held), so the sheet rips one way instead of splitting in a V
+      else if (py <= y0 + Math.max(edge * 1.5, 0.12 * H) && Math.abs(dx) >= 0.34 * W) add(i, dx < 0 ? 0 : 2);
     }
   }
-  return { idx, kind, dir };
+  return { idx, kind };
+}
+
+/** Which way to pull so a "Tear here" drawing is across the pull: 1 (up and down) when the drawing runs mostly sideways, else 0. */
+export function pullAxisFor(m: TearMask): 0 | 1 {
+  let sw = 0, sx = 0, sy = 0;
+  for (let y = 0; y < m.height; y++) for (let x = 0; x < m.width; x++) { const w = m.data[y * m.width + x]; sw += w; sx += w * x; sy += w * y; }
+  if (sw < 1e-6) return 0;
+  const mx = sx / sw, my = sy / sw;
+  let vx = 0, vy = 0;
+  for (let y = 0; y < m.height; y++) for (let x = 0; x < m.width; x++) { const w = m.data[y * m.width + x]; vx += w * (x - mx) * (x - mx); vy += w * (y - my) * (y - my); }
+  // in pixels, scaled to the sheet (the drawing covers the whole sheet, so a column is as wide as the sheet is wide / width)
+  return vx > vy * 1.5 ? 1 : 0;
 }
 
 /** The common face of the two solvers. */
@@ -163,4 +166,38 @@ export function trimmedBox(x: ArrayLike<number>, n: number, present: ArrayLike<n
   xs.sort((a, b) => a - b); ys.sort((a, b) => a - b);
   const lo = Math.floor(xs.length * trim), hi = xs.length - 1 - lo;
   return [xs[lo], ys[lo], xs[hi], ys[hi]];
+}
+
+/*
+ * Exact-arithmetic helpers. Math.hypot, Math.pow, Math.exp and Math.cbrt may differ in the last bit between browsers and devices, and a
+ * simulation that runs thousands of steps turns one bit into a different picture. These use only + - * / and Math.sqrt (which every
+ * engine rounds the same way), so a frame is the same number everywhere.
+ */
+
+/** sqrt(x*x + y*y + z*z). */
+export function len3(x: number, y: number, z: number): number {
+  return Math.sqrt(x * x + y * y + z * z);
+}
+
+/** e to the power -x for x >= 0, by squaring (1 - x/2^k + ...)^(2^k) of a short series; good to about 1e-7 for x up to 8. */
+export function expNeg(x: number): number {
+  if (x <= 0) return 1;
+  // e^-x = (e^-(x/16))^16; the inner one by a 6-term series
+  const y = x * 0.0625;
+  let t = 1 - y * (1 - (y / 2) * (1 - (y / 3) * (1 - (y / 4) * (1 - (y / 5) * (1 - y / 6)))));
+  t *= t; t *= t; t *= t; t *= t;
+  return t;
+}
+
+/** The cube root of a positive number (Newton steps from a power-of-two guess). */
+export function cbrtPos(x: number): number {
+  if (!(x > 0)) return 0;
+  let g = 1;
+  let v = x;
+  while (v > 8) { v *= 0.125; g *= 2; }
+  while (v < 0.125) { v *= 8; g *= 0.5; }
+  // g * cbrt(v), v in [1/8, 8]
+  let r = 1;
+  for (let i = 0; i < 8; i++) r = (2 * r + v / (r * r)) / 3;
+  return g * r;
 }

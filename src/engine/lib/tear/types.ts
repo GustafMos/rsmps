@@ -4,7 +4,7 @@
  */
 
 export type TearMaterial = 'paper' | 'goo';
-export type TearHow = 'pulled' | 'rip' | 'hang' | 'burst';
+export type TearHow = 'pulled' | 'rip' | 'hang';
 
 export interface TearSettings {
   material: TearMaterial;
@@ -20,6 +20,8 @@ export interface TearSettings {
   /** 0..3: gravity (1 = normal). */
   sag: number;
   seed: number;
+  /** Pulled apart: 0 = the left and right edges are pulled sideways, 1 = the top and bottom edges are pulled up and down (so a "Tear here" line that runs sideways is across the pull). */
+  pullAxis?: 0 | 1;
   /** Small steps per frame. */
   substeps: number;
   /** Relaxation passes per small step. */
@@ -44,6 +46,11 @@ export interface TearSheet {
   spacing: number;
   /** Set for a regular grid (cols x rows, row 0 at the top). */
   grid?: { cols: number; rows: number };
+  /**
+   * Set when the sheet was turned to face the front camera (a wired model that is not already facing it): p_sheet = scale * M (p - c).
+   * The Points output is turned back with the inverse, so it lines up with what was wired in.
+   */
+  frame?: { M: number[]; c: [number, number, number]; scale: number };
   /** A lump (Goo): no triangles, the particles are joined by links to their neighbours in 3D. */
   volume?: boolean;
 }
@@ -64,8 +71,8 @@ export const DEFAULT_SETTINGS: TearSettings = {
   stretchiness: 7,
   sag: 1,
   seed: 1,
-  substeps: 5,
-  iterations: 2,
+  substeps: 10,
+  iterations: 1,
   delay: 0.3,
   fps: 30,
 };

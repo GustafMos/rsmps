@@ -4,13 +4,14 @@ import { clearTearRuns, getTearRun, setTearRun, TearRun } from './run';
 import { builtInSheet, gridSheet, sheetFromPoints } from './sheet';
 import { createSolver, GooSolver, PaperSolver } from './solver';
 import { gooSurface } from './goo-surface';
+import { pullAxisFor } from './common';
 import { DEFAULT_SETTINGS, type TearMask, type TearSettings } from './types';
 import { makePoints } from '../points';
 
 const settings = (over: Partial<TearSettings> = {}): TearSettings => ({ ...DEFAULT_SETTINGS, ...over });
 const frames = (sv: { advance(n: number): void; s: TearSettings }, n: number) => sv.advance(n * sv.s.substeps);
 const paper = (over: Partial<TearSettings> = {}, mask: TearMask | null = null, detail = 48) => new PaperSolver(builtInSheet('paper', detail), settings(over), mask);
-const goo = (over: Partial<TearSettings> = {}) => new GooSolver(builtInSheet('goo', 60), settings({ material: 'goo', ...over }), null);
+const goo = (over: Partial<TearSettings> = {}) => new GooSolver(builtInSheet('goo', 60), settings({ material: 'goo', substeps: 5, iterations: 2, ...over }), null);
 const same = (a: Float32Array, b: Float32Array) => Buffer.from(a.buffer, a.byteOffset, a.byteLength).equals(Buffer.from(b.buffer, b.byteOffset, b.byteLength));
 /** Triangle counts of the separate pieces of a mesh (indices), biggest first. */
 function pieceSizes(idx: Uint32Array, m: number): number[] {
@@ -126,10 +127,10 @@ describe('Tear Apart Paper', () => {
       for (let l = 0; l < sv.L; l++) if (sv.tornL[l] && sv.sB[l] < 0) { s += (sv.x[sv.la[l] * 3 + axis] + sv.x[sv.lb[l] * 3 + axis]) / 2; c++; }
       return c ? s / c : NaN;
     };
-    const v = paper({}, vline);
+    const v = paper({ pullAxis: pullAxisFor(vline) }, vline);
     frames(v, 150);
     expect(centre(v, 0)).toBeLessThan(-0.4);
-    const h = paper({}, hline);
+    const h = paper({ pullAxis: pullAxisFor(hline) }, hline);
     frames(h, 150);
     // the line is in the lower part of the sheet (rows 30-33 of 48 from the top: y of about -0.7)
     expect(centre(h, 1)).toBeLessThan(-0.2);
@@ -153,7 +154,7 @@ describe('Tear Apart Paper', () => {
   it('a tougher sheet gives way later', () => {
     const first = (t: number) => {
       const sv = paper({ toughness: t });
-      for (let f = 0; f < 200; f++) { if (sv.brokenCount > 50) return f; frames(sv, 1); }
+      for (let f = 0; f < 200; f++) { if (sv.brokenCount > 15) return f; frames(sv, 1); }
       return 200;
     };
     expect(first(2)).toBeGreaterThan(first(0.6));
@@ -176,7 +177,7 @@ describe('Tear Apart Goo', () => {
   it('Paper snaps at a lower stretch than Goo', () => {
     const p = paper();
     let pf = -1;
-    for (let f = 0; f < 150 && pf < 0; f++) { if (p.brokenCount > 60) pf = f; frames(p, 1); }
+    for (let f = 0; f < 150 && pf < 0; f++) { if (p.brokenCount > 20) pf = f; frames(p, 1); }
     const g = goo();
     const len = () => { let m = 0; for (let l = 0; l < g.L; l++) m = Math.max(m, g.elongation(l)); return m; };
     let gf = -1, gmax = 0;
@@ -222,5 +223,146 @@ describe('Tear Apart Goo', () => {
     expect(pts.attrs.torn).toBeTruthy();
     expect(pts.attrs.stretch).toBeTruthy();
     expect(createSolver(builtInSheet('goo', 40), settings({ material: 'goo' }), null)).toBeInstanceOf(GooSolver);
+  });
+});
+
+describe('Tear Apart round 4', () => {
+  it('scrubbing is exact: playing to 100 then going back to 70 equals a fresh run to 70, for Goo and Paper', () => {
+    for (const material of ['goo', 'paper'] as const) {
+      const over = material === 'goo' ? { material, substeps: 5, iterations: 2 } : { material };
+      const make = () => new TearRun(builtInSheet(material, 40), settings(over), null);
+      const a = make();
+      a.ensure(100);
+      const back = a.ensure(70) as GooSolver | PaperSolver;
+      const xa = back.x.slice(0, back.n * 3);
+      const fresh = make().ensure(70) as GooSolver | PaperSolver;
+      expect(back.n).toBe(fresh.n);
+      expect(same(xa, fresh.x.slice(0, fresh.n * 3))).toBe(true);
+      if (material === 'goo') {
+        expect(same((back as GooSolver).soft, (fresh as GooSolver).soft)).toBe(true);
+        expect(same((back as GooSolver).rest, (fresh as GooSolver).rest)).toBe(true);
+      }
+    }
+  });
+
+  it('checkpoints are kept every few frames', () => {
+    const run = new TearRun(builtInSheet('goo', 30), settings({ material: 'goo', substeps: 5, iterations: 2 }), null);
+    run.ensure(60);
+    expect(run.checkpointCount).toBeGreaterThanOrEqual(5);
+  });
+
+  it('a pull makes one rip in every way of tearing: two big pieces, and little else', () => {
+    for (const how of ['pulled', 'rip', 'hang'] as const) {
+      const sv = paper({ how, raggedness: 0.5 }, null, 64);
+      frames(sv, 200);
+      const sizes = pieceSizes(sv.tris, sv.n);
+      const T = sv.tris.length / 3;
+      expect(sizes.length, how).toBeLessThanOrEqual(4);
+      expect(sizes[0] + sizes[1], how).toBeGreaterThan(T * 0.85);
+      expect(sizes[1], how).toBeGreaterThan(T * 0.15);
+    }
+  });
+
+  it('paper is stiff: it does not stretch, and the pieces keep their size', () => {
+    const sv = paper({ how: 'rip' }, null, 64);
+    frames(sv, 150);
+    let worst = 0;
+    for (let l = 0; l < sv.L; l++) {
+      const a = sv.la[l], b = sv.lb[l];
+      worst = Math.max(worst, Math.hypot(sv.x[a * 3] - sv.x[b * 3], sv.x[a * 3 + 1] - sv.x[b * 3 + 1], sv.x[a * 3 + 2] - sv.x[b * 3 + 2]) / sv.rest[l]);
+    }
+    expect(worst).toBeLessThan(1.3);
+  });
+
+  it('a crack tip is a torn point whose ring of triangles is still one piece; a rip does not sprout side cracks along its flank', () => {
+    const sv = paper({ raggedness: 0.5 }, null, 64);
+    frames(sv, 120);
+    // every torn point that has been split (copies) keeps a flank; no tip is among them
+    expect(sv.n).toBeGreaterThan(sv.n0);
+    const edges = sv.tornEdges().length;
+    // a single rip across a 64-wide card is about 64 * 0.75 seams long: well under double that
+    expect(edges).toBeLessThan(64 * 0.75 * 5);
+  });
+
+  it('Goo: each link flows on its own (no fixed direction): a diagonal pull stretches along the diagonal', () => {
+    const sv = goo();
+    frames(sv, 40);
+    let grown = 0;
+    for (let l = 0; l < sv.L; l++) if (sv.rest[l] > sv.rest0[l] * 1.3) grown++;
+    expect(grown).toBeGreaterThan(30);
+    // thinner (more flowed) links are softer
+    let softest = 0;
+    for (let l = 0; l < sv.L; l++) softest = Math.max(softest, sv.soft[l]);
+    expect(softest).toBeGreaterThan(0.2);
+  });
+
+  it('Goo surface: the grid sits on whole multiples of a fixed cell, so a lump that moves does not shimmer', () => {
+    const sv = goo();
+    frames(sv, 5);
+    const a = gooSurface(sv, [0.4, 0.85, 0.22])!;
+    const cell = sv.sheet.spacing * 0.5;
+    // every surface point is on the grid or between grid points: positions / cell are within the grid, so just check the cell is a fixed share of the gap by shifting the whole lump by exactly two cells
+    for (let i = 0; i < sv.n; i++) sv.x[i * 3] += 2 * cell;
+    const b = gooSurface(sv, [0.4, 0.85, 0.22])!;
+    expect(b.positions.length).toBe(a.positions.length);
+    let maxDiff = 0;
+    for (let q = 0; q < a.positions.length; q += 3) maxDiff = Math.max(maxDiff, Math.abs(b.positions[q] - a.positions[q] - 2 * cell));
+    expect(maxDiff).toBeLessThan(cell * 0.05);
+  });
+
+  it('the old Burst setting falls back to Pulled apart', async () => {
+    const { settingsOf } = await import('../../nodes/points/tear-apart.node');
+    expect(settingsOf({ how: 'burst' }, 30).how).toBe('pulled');
+  });
+
+  it('wired models: a cube-ish model listing every corner once per face is welded, and edges shared by three faces are dropped', () => {
+    // a unit cube, 12 triangles with 36 separate corners
+    const c = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]];
+    const faces = [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [0, 3, 7, 4]];
+    const P: number[] = [];
+    for (const f of faces) for (const q of [f[0], f[1], f[2], f[0], f[2], f[3]]) P.push(...c[q].map((v) => v * 2));
+    const pv = makePoints(new Float32Array(P), {}, { tris: Uint32Array.from({ length: 36 }, (_, i) => i) });
+    const sheet = sheetFromPoints(pv, 40);
+    expect(sheet.count).toBe(8);
+    expect(sheet.tris.length / 3).toBe(12);
+    // a fin: a fourth triangle on one edge
+    const thirds = [[0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+    const P2: number[] = [];
+    for (const t of thirds) P2.push(0, 0, 0, 1, 0, 0, ...t);
+    const pv2 = makePoints(new Float32Array(P2), {}, { tris: Uint32Array.from({ length: 12 }, (_, i) => i) });
+    // four triangles on one edge: two stay
+    expect(sheetFromPoints(pv2, 40).tris.length / 3).toBe(2);
+  });
+
+  it('wired models: a flat terrain-like model on the ground is turned to face the camera, torn, and the Points come back where they were', () => {
+    // a bumpy ground in the x-z plane (y is up), 20 x 20 points
+    const P: number[] = [], tris: number[] = [];
+    for (let r = 0; r < 20; r++) for (let c = 0; c < 20; c++) P.push(c * 0.2, 0.1 * Math.sin(c + r), r * 0.2);
+    for (let r = 0; r < 19; r++) for (let c = 0; c < 19; c++) { const a = r * 20 + c; tris.push(a, a + 20, a + 1, a + 1, a + 20, a + 21); }
+    const pv = makePoints(new Float32Array(P), {}, { tris: Uint32Array.from(tris) });
+    const sheet = sheetFromPoints(pv, 40);
+    expect(sheet.frame).toBeTruthy();
+    const ext = sheet.box[5] - sheet.box[2];
+    expect(ext).toBeLessThan(0.4);
+    // facing the camera: the triangles' direction points to -z
+    const [a, b, c2] = [sheet.tris[0], sheet.tris[1], sheet.tris[2]];
+    const Q = sheet.P;
+    expect((Q[b * 3] - Q[a * 3]) * (Q[c2 * 3 + 1] - Q[a * 3 + 1]) - (Q[b * 3 + 1] - Q[a * 3 + 1]) * (Q[c2 * 3] - Q[a * 3])).toBeLessThan(0);
+    const sv = new PaperSolver(sheet, settings({ how: 'pulled' }), null);
+    frames(sv, 5);
+    const out = tearPoints(sv);
+    // back in the ground's frame: the first point is near where it started (a few steps of pull later), y still the height of the bumps
+    expect(Math.abs(out.P[1])).toBeLessThan(0.5);
+    expect(out.P[2]).toBeCloseTo(0, 0);
+  });
+
+  it('wired models over the point limit: a flat cloud becomes a picture-like grid, not a planar net', () => {
+    const n = 45_000;
+    const P = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { P[i * 3] = (i % 300) * 0.01; P[i * 3 + 1] = Math.floor(i / 300) * 0.01; P[i * 3 + 2] = 0; }
+    const sheet = sheetFromPoints(makePoints(P), 48);
+    expect(sheet.grid).toBeTruthy();
+    expect(sheet.count).toBeLessThan(48 * 48);
+    expect(sheet.tris.length).toBeGreaterThan(0);
   });
 });
