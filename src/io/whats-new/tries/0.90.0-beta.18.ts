@@ -118,4 +118,54 @@ export const TRIES: Try[] = [
     ],
     focus: 'scene',
   },
+  {
+    id: 'b90-18-tear-stringy',
+    version: '0.90.0-beta.18',
+    title: 'Tear a slab of meat',
+    steps: [
+      'Look at Tear Apart: Material is already Stringy.',
+      'Press play and watch the middle of the slab for four seconds.',
+      'Drag Strands toward 1 (many fine strands), then toward 0 (a few thick ones), and play again.',
+    ],
+    expect: 'Nothing happens for a moment, then the line opens and pink strands stretch across the gap; they snap one by one, and the last ones let go together and the halves spring back.',
+    nodes: <TrySpec[]>[
+      { id: 'tear', type: 'tear-apart', label: 'Tear Apart', at: [0, 0], params: { material: 'stringy', how: 'pulled' } },
+      { id: 'out', type: 'image-out', label: 'Output', at: [340, 0], params: { enabled: false } },
+    ],
+    wires: ['tear>out'],
+    focus: 'tear',
+  },
+  {
+    id: 'b90-18-tear-stringy-toughness',
+    version: '0.90.0-beta.18',
+    title: 'Tougher meat holds longer',
+    steps: [
+      'Look at Tear Apart (Stringy). Play once and note when the last strand lets go.',
+      'Set Toughness to 1.4 and play again.',
+      'Set Stretchiness to 10: the strands get much longer before they snap.',
+    ],
+    expect: 'A tougher slab lets go later; more Stretchiness gives longer strands.',
+    nodes: <TrySpec[]>[
+      { id: 'tear', type: 'tear-apart', label: 'Tear Apart', at: [0, 0], params: { material: 'stringy', how: 'pulled', toughness: 1.4 } },
+      { id: 'out', type: 'image-out', label: 'Output', at: [340, 0], params: { enabled: false } },
+    ],
+    wires: ['tear>out'],
+    focus: 'tear',
+  },
+  {
+    id: 'b90-18-tear-paper-front',
+    version: '0.90.0-beta.18',
+    title: 'Paper tears down the line',
+    steps: [
+      'Look at Tear Apart (Paper, Pulled apart) and press play.',
+      'Switch How it tears to Ripped from the top and play again.',
+    ],
+    expect: 'The crack starts after a moment and travels down the line in a few jerks, reaching the bottom after about two seconds.',
+    nodes: <TrySpec[]>[
+      { id: 'tear', type: 'tear-apart', label: 'Tear Apart', at: [0, 0], params: { material: 'paper', how: 'pulled' } },
+      { id: 'out', type: 'image-out', label: 'Output', at: [340, 0], params: { enabled: false } },
+    ],
+    wires: ['tear>out'],
+    focus: 'tear',
+  },
 ];
