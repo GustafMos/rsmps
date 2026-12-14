@@ -1,6 +1,6 @@
 import { defineNode } from '../../define';
 import { createLiveTracker, type LiveTracker } from '../../lib/live-detect';
-import { readGrid } from '../../lib/track-grid';
+import { gridLong, readGrid } from '../../lib/track-grid';
 import {
   FIND_OBJECTS_MESSAGES,
   findObjectsLast,
@@ -18,7 +18,6 @@ import type { Region } from '../../types';
 
 /** Longest side of the picture the finder looks at. Live frames use a smaller one: the answer is shown a few frames late anyway. */
 const LONG = 768;
-const LIVE_LONG = 512;
 const MAX_LABELS = 32;
 
 /** One finder job at a time per node: live frames never wait for it (see lib/live-detect.ts). */
@@ -28,6 +27,9 @@ const trackerFor = (service: object): LiveTracker<FindObjectsAnswer> => {
   if (!t) trackers.set(service, (t = createLiveTracker<FindObjectsAnswer>()));
   return t;
 };
+
+/** The drawn names of each node, kept while its set of names stays the same. */
+const atlasCache = new Map<string, { key: string; data: Uint8ClampedArray | null; cw: number; ch: number; slots: number; slotOf: Map<string, { slot: number; w: number; h: number }> }>();
 
 /** The same name always gets the same colour. */
 function colorOf(label: string): [number, number, number] {
@@ -63,12 +65,19 @@ export default defineNode({
   optionalOutputs: ['mask'],
   defaultPins: ['sure', 'lookFor'],
   guide: {
-    does: 'Finds the everyday things in a video or live camera (people, cups, bowls, food, animals...) and gives each one a box, a name and its outline.',
-    steps: [
-      'Wire a video or camera into Video or camera. Found things are tinted and named.',
-      'For real outlines instead of boxes press Get shapes model (once).',
-      'Wire Objects into Track, then Effects On Regions, to give each thing its own look.',
-    ],
+    does: shapesModelPublished()
+      ? 'Finds the everyday things in a video or live camera (people, cups, bowls, food, animals...) and gives each one a box, a name and its outline.'
+      : 'Finds the everyday things in a video or live camera (people, cups, bowls, food, animals...) and gives each one a box and a name.',
+    steps: shapesModelPublished()
+      ? [
+          'Wire a video or camera into Video or camera. Found things are tinted and named.',
+          'For real outlines instead of boxes press Get shapes model (once).',
+          'Wire Objects into Track, then Effects On Regions, to give each thing its own look.',
+        ]
+      : [
+          'Wire a video or camera into Video or camera. Found things are boxed and named.',
+          'Wire Objects into Track, then Effects On Regions, to give each thing its own look.',
+        ],
     needs: [{ input: 'image', hint: 'The video or live camera to look for things in.' }],
     seeAlso: ['track', 'region-fx', 'region-overlay', 'regions-to-mask', 'detect-blobs', 'animal-pose'],
   },
@@ -92,6 +101,7 @@ export default defineNode({
     if (!l) return look ? `Looks for ${look}` : 'Finds everyday things';
     if (l.count === 0) return FIND_OBJECTS_MESSAGES.nothing;
     if (l.withShapes) return FIND_OBJECTS_MESSAGES.shapes(l.count);
+    if (l.failed) return FIND_OBJECTS_MESSAGES.boxesOnlyFailed(l.count);
     return shapesModelPublished() ? FIND_OBJECTS_MESSAGES.boxesOnly(l.count) : FIND_OBJECTS_MESSAGES.boxesOnlySoon(l.count);
   },
   async render(ctx) {
@@ -111,12 +121,12 @@ export default defineNode({
         signature: `${o.sure}|${o.max}|${o.minArea}|${lookFor.join(',')}|${shapes}`,
         job: async (live) => {
           // The picture is shrunk and its read-back started right here, before anything is awaited: the frame may end while the finder works.
-          const grid = readGrid({ gpu: ctx.gpu, src: img, long: live ? LIVE_LONG : LONG, label: 'find-objects-grid', user: key, seconds: ctx.time.seconds });
+          const grid = readGrid({ gpu: ctx.gpu, src: img, long: gridLong(LONG, live), label: 'find-objects-grid', user: key, seconds: ctx.time.seconds });
           const [rgba, engine] = await Promise.all([grid.rgba, service.open()]); // a readable error here shows on the node
           return engine.detect(rgba, grid.width, grid.height, timeMs, key, o);
         },
       });
-      setFindObjectsLast({ count: answer.objects.length, withShapes: answer.withShapes, provider: '' });
+      setFindObjectsLast(key, { count: answer.objects.length, withShapes: answer.withShapes, provider: '', failed: !!answer.shapesFailed });
     }
     const items: Region[] = answer.objects.map((f, i) => ({ id: i, label: f.label, score: f.score, box: f.box, ...(f.shape ? { shape: f.shape } : {}) }));
     const regions = { kind: 'regions' as const, items };
@@ -134,36 +144,50 @@ export default defineNode({
     const shapeTex = table ? { shp: table } : {};
 
     // Names (needs a text rasteriser from the host; absent in headless runs).
-    const raster = ctx.host.rasterizeText ? ctx.host.rasterizeText.bind(ctx.host) : undefined;
+    const wantsImage = ctx.wants('image');
+    const raster = wantsImage && ctx.host.rasterizeText ? ctx.host.rasterizeText.bind(ctx.host) : undefined;
     const labelSize = Math.max(11, Math.round(Math.min(img.width, img.height) * 0.028));
     const pad = Math.max(2, Math.round(labelSize * 0.25));
     const labelInfo: number[][] = sorted.map(() => [0, 0, 0, 0]);
     let atlas: { texture: GPUTexture } | null = null;
     let cellH = 1;
     if (raster) {
-      const slots = new Map<string, number>();
-      const bitmaps: { data: Uint8ClampedArray; width: number; height: number }[] = [];
-      sorted.forEach((r, i) => {
-        let slot = slots.get(r.label);
-        if (slot === undefined) {
-          if (slots.size >= MAX_LABELS) return;
-          const bmp = raster({ text: r.label, font: 'sans-serif', sizePx: labelSize, weight: 600, italic: false, align: 'left', lineHeight: 1.2, maxWidthPx: 0 });
-          if (!bmp || bmp.width < 1 || bmp.height < 1) return;
-          slot = bitmaps.length;
-          slots.set(r.label, slot);
-          bitmaps.push(bmp);
-        }
-        const bmp = bitmaps[slot];
-        labelInfo[i] = [Math.min(2000, bmp.width + pad * 2), Math.min(2000, bmp.height + pad * 2), slot, 1];
-      });
-      if (bitmaps.length) {
-        const cellW = Math.max(...bitmaps.map((b) => b.width)) + pad * 2;
-        cellH = Math.max(...bitmaps.map((b) => b.height)) + pad * 2;
-        const data = new Uint8ClampedArray(cellW * cellH * bitmaps.length * 4);
-        bitmaps.forEach((b, s) => {
-          for (let y = 0; y < b.height; y++) data.set(b.data.subarray(y * b.width * 4, (y + 1) * b.width * 4), ((s * cellH + y + pad) * cellW + pad) * 4);
+      // The names drawn depend only on the set of names and the size: keep the drawn atlas until either changes.
+      const labels = [...new Set(sorted.map((r) => r.label))].slice(0, MAX_LABELS);
+      const cacheKey = `${labelSize}|${labels.join(',')}`;
+      let made = atlasCache.get(key);
+      if (!made || made.key !== cacheKey) {
+        const bitmaps: ({ data: Uint8ClampedArray; width: number; height: number } | null)[] = labels.map((text) => {
+          const bmp = raster({ text, font: 'sans-serif', sizePx: labelSize, weight: 600, italic: false, align: 'left', lineHeight: 1.2, maxWidthPx: 0 });
+          return bmp && bmp.width >= 1 && bmp.height >= 1 ? bmp : null;
         });
-        atlas = ctx.gpu.upload(data, cellW, cellH * bitmaps.length, 1, true);
+        const ok = bitmaps.filter((b): b is NonNullable<typeof b> => !!b);
+        let data: Uint8ClampedArray | null = null;
+        let cw = 1;
+        let ch = 1;
+        const slotOf = new Map<string, { slot: number; w: number; h: number }>();
+        if (ok.length) {
+          cw = Math.max(...ok.map((b) => b.width)) + pad * 2;
+          ch = Math.max(...ok.map((b) => b.height)) + pad * 2;
+          data = new Uint8ClampedArray(cw * ch * ok.length * 4);
+          let s2 = 0;
+          bitmaps.forEach((b, i) => {
+            if (!b) return;
+            for (let y = 0; y < b.height; y++) data!.set(b.data.subarray(y * b.width * 4, (y + 1) * b.width * 4), ((s2 * ch + y + pad) * cw + pad) * 4);
+            slotOf.set(labels[i], { slot: s2, w: Math.min(2000, b.width + pad * 2), h: Math.min(2000, b.height + pad * 2) });
+            s2++;
+          });
+        }
+        made = { key: cacheKey, data, cw, ch, slots: ok.length, slotOf };
+        atlasCache.set(key, made);
+      }
+      sorted.forEach((r, i) => {
+        const e = made!.slotOf.get(r.label);
+        if (e) labelInfo[i] = [e.w, e.h, e.slot, 1];
+      });
+      if (made.data) {
+        cellH = made.ch;
+        atlas = ctx.gpu.upload(made.data, made.cw, made.ch * made.slots, 1, true);
       }
     }
 
@@ -175,7 +199,8 @@ export default defineNode({
     const m = Math.min(img.width, img.height);
     const uniforms = { n: sorted.length, lw: Math.max(2, m * 0.005), cellH, gap: Math.max(2, labelSize * 0.25) };
 
-    const image = ctx.gpu.pass({
+    const wantImage = ctx.wants('image');
+    const drawPreview = () => ctx.gpu.pass({
       label: 'find-objects-preview',
       size: img,
       textures: { base: img, regs, atlas, ...shapeTex },
@@ -219,6 +244,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   return over(ov, textureSampleLevel(base, smpNearest, uv, 0.0));
 }`,
     });
+    const image = wantImage ? drawPreview() : img;
     if (!wantMask) return { regions, image };
     const mask = ctx.gpu.passMask({
       label: 'find-objects-mask',

@@ -56,8 +56,12 @@ function floats(t: OrtTensorLike, raw: ArrayLike<number>): Float32Array {
 }
 
 /** The session's output called `want`, else the one at position `fallback`. */
-function outputName(names: readonly string[], want: string, fallback: number): string {
-  return names.find((n) => n === want) ?? names.find((n) => n.includes(want)) ?? names[fallback];
+function outputName(names: readonly string[], wants: readonly string[], fallback: number): string {
+  for (const w of wants) {
+    const f = names.find((n) => n === w);
+    if (f) return f;
+  }
+  return wants.map((w) => names.find((n) => n.includes(w))).find(Boolean) ?? names[fallback];
 }
 
 export function createFindObjectsCore(opts: FindObjectsCoreOptions = {}): FindObjectsCore {
@@ -151,19 +155,23 @@ export function createFindObjectsCore(opts: FindObjectsCoreOptions = {}): FindOb
     const Tensor = ort.Tensor as unknown as new (type: string, data: ArrayBufferView, dims: readonly number[]) => unknown;
     const out = await s.run({ [s.inputNames[0]]: new Tensor('float32', input, [1, 3, size, size]) });
     const names = s.outputNames;
-    const get = async (want: string, i: number) => {
-      const t = out[outputName(names, want, i)];
+    const get = async (wants: string[], i: number) => {
+      const t = out[outputName(names, wants, i)];
       const v = floats(t, (await t.getData()) as ArrayLike<number>);
-      t.dispose?.();
       return v;
     };
-    const dets = await get('dets', 0);
-    const labels = await get('labels', 1);
-    const masks = await get('masks', 2);
+    let dets: Float32Array, labels: Float32Array, masks: Float32Array;
+    try {
+      dets = await get(['dets', 'pred_boxes'], 0);
+      labels = await get(['labels', 'pred_logits'], 1);
+      masks = await get(['masks', 'pred_masks'], 2);
+    } finally {
+      for (const t of Object.values(out)) (t as OrtTensorLike).dispose?.();
+    }
     const n = dets.length / 4;
     const classes = Math.round(labels.length / Math.max(1, n));
     const side = Math.round(Math.sqrt(masks.length / Math.max(1, n)));
-    if (n < 1 || dets.length !== n * 4 || classes < 2 || masks.length !== n * side * side) {
+    if (n < 1 || dets.length !== n * 4 || classes !== FIND_OBJECTS_MODEL.classes || masks.length !== n * side * side) {
       throw new Error(`The shapes model does not look as expected (answers of ${dets.length}, ${labels.length} and ${masks.length} numbers). The model file does not fit this version of the app.`);
     }
     provider = prov;
@@ -197,19 +205,35 @@ export function createFindObjectsCore(opts: FindObjectsCoreOptions = {}): FindOb
       idle = null;
       const job = chain.then(async (): Promise<FindObjectsAnswer> => {
         try {
+          let failed = false;
           if (o.shapes && shapesBytes && !shapesBroken) {
-            try {
-              return await withShapes(rgba, width, height, o);
-            } catch (e) {
-              // The model cannot run here: keep the app useful with boxes, and say why once.
-              shapesBroken = true;
-              console.info('Find Objects: the shapes model could not run, finding boxes only:', errText(e));
+            const drop = () => {
               const s = session;
               session = null;
               void s?.then((x) => x.s.release()).catch(() => undefined);
+            };
+            try {
+              return await withShapes(rgba, width, height, o);
+            } catch (e) {
+              const wasGpu = (await session?.catch(() => undefined))?.provider === 'webgpu';
+              console.info('Find Objects: the shapes model could not run:', errText(e));
+              drop();
+              if (wasGpu) {
+                // A card that starts the model but fails while running it: try once more on the processor before giving up.
+                gpuBroken = true;
+                try {
+                  return await withShapes(rgba, width, height, o);
+                } catch (e2) {
+                  console.info('Find Objects: the shapes model could not run on the processor either, finding boxes only:', errText(e2));
+                  drop();
+                }
+              }
+              shapesBroken = true;
+              failed = true;
             }
           }
-          return await withBoxes(rgba, width, height, o);
+          const boxes = await withBoxes(rgba, width, height, o);
+          return failed ? { ...boxes, shapesFailed: true } : boxes;
         } finally {
           touch();
         }

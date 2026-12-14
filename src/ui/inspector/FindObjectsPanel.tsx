@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { FIND_OBJECTS_MESSAGES, FIND_OBJECTS_MODEL, shapesModelPublished } from '../../engine/lib/find-objects-bridge';
+import { FIND_OBJECTS_MODEL, shapesModelPublished } from '../../engine/lib/find-objects-bridge';
 import { KNOWN_NAMES, parseLookFor } from '../../engine/lib/find-objects-math';
 import { modelStore } from '../../io/models';
 import type { NodeInstance } from '../../engine/types';
@@ -27,16 +27,18 @@ export function FindObjectsPanel({ node }: { node: NodeInstance }) {
   const toggle = (n: string) => ed.setParams(node.id, { lookFor: (names.includes(n) ? names.filter((x) => x !== n) : [...names, n]).join(', ') });
 
   const press = () => {
-    if (!published) {
-      setNote(FIND_OBJECTS_MESSAGES.notPublished); // no network call: there is nothing pinned to fetch yet
-      return;
-    }
     setNote(null);
     void store.download(id);
   };
 
   return (
     <>
+      {!published ? (
+        <div className="rs-insp__sec">
+          <div className="rs-caps">Outlines</div>
+          <div className="rs-bake__state" role="status">Boxes for now. Outlines come in a later version.</div>
+        </div>
+      ) : (
       <div className="rs-insp__sec rs-process">
         <div className="rs-caps">Outlines</div>
         <div className="rs-bake__state" role="status">
@@ -66,6 +68,7 @@ export function FindObjectsPanel({ node }: { node: NodeInstance }) {
           Nothing is downloaded until you press the button. The model knows 80 everyday kinds of things (person, cup, bowl, bottle, chair, dog...). It runs on your own computer; nothing is uploaded.
         </p>
       </div>
+      )}
       <div className="rs-insp__sec">
         <div className="rs-caps">Look for</div>
         <div className="rs-chips" role="group" aria-label="Names to look for">

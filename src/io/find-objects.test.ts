@@ -84,6 +84,70 @@ describe('find objects: reading the shapes model answer', () => {
   });
 });
 
+describe('find objects: run failures and odd answers', () => {
+  const det: DetectorLike = { detect: () => [{ box: [10, 10, 40, 30], label: 'Person', score: 0.8 }], close() {} };
+  const base = { hasWebGpu: async () => true, idleMs: 0, loadModel: async () => new Uint8Array(readFileSync(finderFile)), createDetector: async () => det };
+
+  it('retries once on the processor when the graphics card fails while running', async () => {
+    const runs = { n: 0 };
+    const good = fakeOrt(runs) as { InferenceSession: { create: (b: unknown, o: { executionProviders: string[] }) => Promise<{ run: () => Promise<unknown> }> } };
+    const used: string[] = [];
+    const ort = {
+      ...good,
+      InferenceSession: {
+        create: async (b: unknown, o: { executionProviders: string[] }) => {
+          const s = await good.InferenceSession.create(b, o);
+          used.push(o.executionProviders[0]);
+          return o.executionProviders[0] === 'webgpu' ? { ...s, run: async () => { throw new Error('device lost'); } } : s;
+        },
+      },
+    } as never;
+    const core = createFindObjectsCore({ ...base, loadOrt: async () => ort });
+    await core.setShapesModel(new Uint8Array([1]));
+    const a = await core.detect(rgba, 64, 48, 0, 'k', O);
+    expect(used).toEqual(['webgpu', 'wasm']);
+    expect(a.withShapes).toBe(true);
+    expect(a.shapesFailed).toBeUndefined();
+    await core.dispose();
+  });
+
+  it('says the model failed (not that it is missing) when it cannot run at all', async () => {
+    const bad = { env: { wasm: {} }, InferenceSession: { create: async () => { throw new Error('no operator'); } } } as never;
+    const core = createFindObjectsCore({ ...base, loadOrt: async () => bad });
+    await core.setShapesModel(new Uint8Array([1]));
+    const a = await core.detect(rgba, 64, 48, 0, 'k', O);
+    expect(a).toMatchObject({ withShapes: false, shapesFailed: true });
+    await core.dispose();
+  });
+
+  it('reads pred_* output names and refuses a model that is not 91 classes', async () => {
+    const ok = fakeOrt({ n: 0 }) as { InferenceSession: { create: () => Promise<{ run: () => Promise<Record<string, unknown>> }> } };
+    const rename = (m: Record<string, string>, classes?: number) => ({
+      ...ok,
+      InferenceSession: {
+        create: async () => {
+          const s = await ok.InferenceSession.create();
+          return { ...s, outputNames: ['pred_boxes', 'pred_logits', 'pred_masks'], run: async () => {
+            const o = await s.run();
+            const r = Object.fromEntries(Object.entries(o).map(([k, v]) => [m[k], v]));
+            if (classes) r.pred_logits = { type: 'float32', getData: async () => new Float32Array(3 * classes).fill(-8), dispose() {} };
+            return r;
+          } };
+        },
+      },
+    }) as never;
+    const names = { dets: 'pred_boxes', labels: 'pred_logits', masks: 'pred_masks' };
+    const a = createFindObjectsCore({ ...base, loadOrt: async () => rename(names) });
+    await a.setShapesModel(new Uint8Array([1]));
+    expect((await a.detect(rgba, 64, 48, 0, 'k', O)).withShapes).toBe(true);
+    await a.dispose();
+    const b = createFindObjectsCore({ ...base, loadOrt: async () => rename(names, 80) });
+    await b.setShapesModel(new Uint8Array([1]));
+    expect((await b.detect(rgba, 64, 48, 0, 'k', O)).shapesFailed).toBe(true);
+    await b.dispose();
+  });
+});
+
 describe('find objects: no download until the button', () => {
   it('finds boxes with the shipped finder and touches neither the network nor the model store', async () => {
     const fetchSpy = vi.fn();
@@ -97,6 +161,10 @@ describe('find objects: no download until the button', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(read).not.toHaveBeenCalled();
     await rt.dispose();
+  });
+
+  it('the shapes model counts as published only with a revision too', () => {
+    expect(shapesModelPublished()).toBe(false);
   });
 
   it('the finder file is the pinned shipped one, and the shapes model is listed only once it is pinned', () => {

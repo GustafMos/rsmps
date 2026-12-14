@@ -37,7 +37,7 @@ export const FIND_OBJECTS_MODEL = {
 } as const;
 
 /** Is the shapes model published (pinned) in this build? */
-export const shapesModelPublished = (): boolean => FIND_OBJECTS_MODEL.sha256.length === 64 && FIND_OBJECTS_MODEL.bytes > 0;
+export const shapesModelPublished = (): boolean => FIND_OBJECTS_MODEL.sha256.length === 64 && FIND_OBJECTS_MODEL.bytes > 0 && FIND_OBJECTS_MODEL.revision.length > 0;
 
 /** One thing the finder found, in normalised picture coordinates (0..1, y DOWN). */
 export interface FoundObject {
@@ -67,6 +67,8 @@ export interface FindObjectsAnswer {
   objects: FoundObject[];
   /** Did the shapes model make this answer? */
   withShapes: boolean;
+  /** The shapes model was wanted and on this computer but could not run (the answer is boxes). */
+  shapesFailed?: boolean;
 }
 
 export interface FindObjectsEngine {
@@ -99,12 +101,18 @@ export function shapesReadyHint(): boolean | null {
 }
 
 /** What the node last found, for its one-line summary (the line cannot see the frame). */
-let last: { count: number; withShapes: boolean; provider: string } | null = null;
-export function setFindObjectsLast(v: { count: number; withShapes: boolean; provider: string } | null): void {
-  last = v;
+export interface FindObjectsLast { count: number; withShapes: boolean; provider: string; failed?: boolean }
+const lastByNode = new Map<string, FindObjectsLast>();
+export function setFindObjectsLast(key: string, v: FindObjectsLast | null): void {
+  if (v) lastByNode.set(key, v);
+  else lastByNode.delete(key);
 }
-export function findObjectsLast() {
-  return last;
+/** What the node at `key` (its path) last found; with no key, any node's (for the summary line, which has no path). */
+export function findObjectsLast(key?: string): FindObjectsLast | null {
+  if (key !== undefined) return lastByNode.get(key) ?? null;
+  let v: FindObjectsLast | null = null;
+  for (const x of lastByNode.values()) v = x;
+  return v;
 }
 
 /** Sentences for the node's summary line and panel. */
@@ -112,6 +120,7 @@ export const FIND_OBJECTS_MESSAGES = {
   noRuntime: 'No object finder here (it only runs in the app)',
   needWire: 'Wire a video or camera into Video or camera',
   boxesOnly: (n: number) => `${n === 1 ? '1 thing' : `${n} things`} · boxes only. Get the shapes model (${FIND_OBJECTS_MODEL.sizeLabel}) for real outlines.`,
+  boxesOnlyFailed: (n: number) => `${n === 1 ? '1 thing' : `${n} things`} · boxes only. The shapes model is installed but could not run on this computer.`,
   boxesOnlySoon: (n: number) => `${n === 1 ? '1 thing' : `${n} things`} · boxes only. Outlines come in a later version.`,
   shapes: (n: number) => `${n === 1 ? '1 thing' : `${n} things`} with outlines`,
   nothing: 'Nothing found yet. Try a lower How sure, or a picture with people or everyday objects.',

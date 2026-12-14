@@ -15,7 +15,7 @@ const person = (shape = false): FoundObject => ({ label: 'person', score: 0.9, b
 
 afterEach(() => {
   setFindObjectsService(null);
-  setFindObjectsLast(null);
+  setFindObjectsLast("n", null);
   setShapesReadyHint(null);
 });
 
@@ -85,5 +85,15 @@ describe('find-objects', () => {
     setFindObjectsService({ open: async () => ({ provider: 'fake', detect: async () => ({ objects: [person(true)], withShapes: true }) }) });
     await t.run('find-objects', { ...params, sure: 0.41 }, { image: t.solid(32, 32, base) });
     expect(node.summary!(params as never, new Set(['image']))).toBe('1 thing with outlines');
+    setFindObjectsService({ open: async () => ({ provider: 'fake', detect: async () => ({ objects: [person()], withShapes: false, shapesFailed: true }) }) });
+    await t.run('find-objects', { ...params, sure: 0.42 }, { image: t.solid(32, 32, base) });
+    const line = node.summary!(params as never, new Set(['image']));
+    expect(line).toMatch(/installed but could not run/);
+    expect(line).not.toMatch(/Get the shapes model/);
+  });
+
+  it('while the shapes model is not pinned the guide says boxes, not outlines', () => {
+    expect(node.guide!.steps.join(' ')).not.toMatch(/Get shapes model|outline/);
+    expect(node.guide!.steps.length).toBeGreaterThanOrEqual(2);
   });
 });

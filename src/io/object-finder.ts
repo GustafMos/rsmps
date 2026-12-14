@@ -19,7 +19,7 @@ export async function sha256Hex(bytes: Uint8Array): Promise<string> {
 export function defaultLoadModel(pageBase: string) {
   return async (file: string): Promise<Uint8Array> => {
     const res = await fetch(new URL(`models/${file}`, pageBase).href);
-    if (!res.ok) throw new Error(`The animal model "${file}" could not be loaded (${res.status}).`);
+    if (!res.ok) throw new Error(`The object finder model "${file}" could not be loaded (${res.status}).`);
     return new Uint8Array(await res.arrayBuffer());
   };
 }
@@ -54,6 +54,6 @@ export async function loadObjectFinder(
   createDetector: (model: Uint8Array) => Promise<DetectorLike>,
 ): Promise<DetectorLike> {
   const bytes = await loadModel(OBJECT_FINDER_MODEL.file);
-  if ((await sha256Hex(bytes)) !== OBJECT_FINDER_MODEL.sha256) throw new Error('The animal finder model file is not the expected one.');
+  if ((await sha256Hex(bytes)) !== OBJECT_FINDER_MODEL.sha256) throw new Error('The object finder model file is not the expected one.');
   return createDetector(bytes);
 }
