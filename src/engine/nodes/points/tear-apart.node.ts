@@ -126,13 +126,12 @@ export default defineNode({
     'Pulls a sheet apart until it tears. Paper rips with a ragged, light, fibrous edge; Goo stretches into sticky strands that thin, sag and snap; Stringy is tough and fibrous like meat: it opens slowly, strands hold the halves together and snap one by one, then the last ones let go. Add it and a printed card is torn at once. Wire a picture into What to tear to tear that instead.',
   keywords: ['tear', 'rip', 'paper', 'goo', 'slime', 'stringy', 'meat', 'flesh', 'fibre', 'fiber', 'tendon', 'sinew', 'gristle', 'stretch', 'break', 'crack', 'pull apart', 'fracture', 'strands', 'drip', 'cloth', 'simulation', 'points'],
   guide: {
-    does: 'Tears a sheet apart. With nothing wired a printed card rips; switch Material to Goo and it stretches into slime strands that snap, or to Stringy and a slab of meat opens slowly on strands that snap one by one.',
+    does: 'Tears a sheet apart. Alone, a printed card rips. Goo stretches into slime strands that snap; Stringy opens slowly like meat, its strands snapping one by one.',
     steps: [
       'Add it. A card is pulled apart and rips over about three seconds. Press play to watch.',
       'Material: Paper rips with a ragged light edge, Goo stretches into strands, Stringy is tough like meat (slow, with strands that hold the halves together and snap one by one). How it tears: pulled apart, ripped from the top, or hanging.',
       'Stringy: Strands says how many (few thick ones or many fine ones), Toughness how long they hold, Stretchiness how far the toughest stretch. Lower Pull speed for a slower tear in a longer project.',
-      'To tear your own picture or model, wire it into What to tear. Paper tears along its own wandering line (Raggedness is how much it wanders, a different Seed is a different line); to choose the line yourself, wire a drawing (white = weak) into Tear here.',
-      'Use the Picture output as it is, or wire Points into From Points or a 3D Scene to place the torn pieces in 3D.',
+      'To tear your own picture or model, wire it into What to tear. Paper tears along its own wandering line (Raggedness is how much it wanders, a different Seed is a different line); to choose the line yourself, wire a drawing (white = weak) into Tear here. Wire Points into From Points or a 3D Scene to place the torn pieces in 3D.',
     ],
     seeAlso: ['simulate-points', 'surface-from-points', 'draw-points'],
   },
