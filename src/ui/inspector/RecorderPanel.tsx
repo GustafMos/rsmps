@@ -65,7 +65,7 @@ export function RecorderPanel({ fullId, params }: { fullId: string; params: Read
                 ? 'Recording. Time runs on until you stop; Stop saves the clip.'
                 : 'Recording. The project loops; Stop saves the clip.'
               : settings.auto
-                ? 'Records what goes through this node, with the sound that is playing. With a camera or live stream wired in, the camera is recorded as it comes and the effects are rendered onto it when you stop: smooth even when the preview stutters. Without one it records what the viewer shows. Up to 30 minutes. The clip goes to Media (use it with Media In)' + (settings.download ? ' and is saved as a video file on this device.' : '.')
+                ? 'Records what goes through this node, with the sound that is playing. With a camera wired in, the effects are added when you stop, so the clip is full size and smooth even when the preview stutters. Up to 30 minutes. The clip goes to Media (use it with Media In)' + (settings.download ? ' and is saved as a video file on this device.' : '.')
                 : smooth
                 ? 'Records the camera at its full frame rate with the sound that is playing, and renders the effects onto it when you stop: smooth even when the preview stutters. Up to 30 minutes. The clip goes to Media (use it with Media In)' + (settings.download ? ' and is saved as a video file on this device.' : '.')
                 : 'Records what the viewer shows while this node is viewed, with the sound that is playing. Up to 30 minutes. The clip goes to Media (use it with Media In)' + (settings.download ? ' and is saved as a video file on this device.' : '.')}
