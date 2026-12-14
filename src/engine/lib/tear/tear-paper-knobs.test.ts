@@ -26,16 +26,15 @@ describe('Tear Apart Paper: the settings do not break the rip', () => {
     it(`${name} tears (${how})`, () => {
       // Raggedness 0.9 ripped from the top tears about 3 seeds in 4 (9 of 12 measured): 4 of 6 is the old 6 of 8.
       const need = name === 'Raggedness 0.9' && how === 'rip' ? 4 : 5;
-      // the rip is paced by a front that takes until about 2.4 s; a tougher sheet (and a slow pull) comes apart a little after 4 s, so rip is judged 0.5 s later
-      const r = sweep(settingsOf, { how, detail: 48, ...k, ...(how === 'rip' ? { frames: 135 } : {}) }, 6, need);
+      const r = sweep(settingsOf, { how, detail: 48, ...k }, 6, need);
       expect(r.good, `${how} ${name}: ${r.seen.join(' ')}`).toBeGreaterThanOrEqual(need);
     });
   }
 
-  // judged at a proportionally later frame (0.7 / 0.4 as long)
+  // judged at a proportionally later frame (0.7 / 0.4 as long); a slow pull leaves a tail (the last seams of a crack at the bottom creep), so 1.25 times that
   for (const how of ['rip', 'pulled'] as const) {
     it(`a slow pull (0.4) tears too (${how})`, () => {
-      const r = sweep(settingsOf, { how, detail: 48, over: { pullSpeed: 0.4 }, frames: Math.round((how === 'rip' ? 135 : 120) * (0.7 / 0.4)) }, 6, 5);
+      const r = sweep(settingsOf, { how, detail: 48, over: { pullSpeed: 0.4 }, frames: Math.round(150 * (0.7 / 0.4)) }, 6, 5);
       expect(r.good, `${how}: ${r.seen.join(' ')}`).toBeGreaterThanOrEqual(5);
     });
   }

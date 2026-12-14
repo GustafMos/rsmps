@@ -35,6 +35,8 @@ const NUCLEATE = 5;
 /** A break that would leave a piece of fewer triangles than this joined to nothing is held off unless the pull is this many times the limit. */
 const ISLAND = 60;
 const SCRAP_BREAK = 2.5;
+/** ...but once the tear front has reached the end of the line the last seams are let go at this, so the halves part when the hands have pulled a little, not never. */
+const SCRAP_BREAK_LATE = 1.3;
 /** The paper within this many rings of a grip is reinforced: up to 1 + GRIP_BOOST times as strong at the grip, fading to normal. */
 const GRIP_RINGS = 8;
 /** ...but never farther from a grip than these shares of the sheet's width (a sheet of few big pieces would otherwise have a grip as big as itself). */
@@ -72,6 +74,8 @@ export interface SheetTune {
   /** Paper (Pulled, Ripped): a crack may not outrun a front that goes down the line with the hands' travel, from the first to the second of these seconds at the default pace. */
   front?: [number, number];
 }
+/** Ripped from the top: the hands are already at the line's start and pull harder, so the front runs a little quicker (the halves part by about 3 s). */
+const PAPER_RIP_FRONT: [number, number] = [0.6, 1.9];
 const PAPER_TUNE: SheetTune = { breakScale: 1, lineOff: LINE_OFF, lineOn: 0.13, damage: DAMAGE, scrap: true, stall: 1.1, band: 0.3, rhoScale: 1, focus: FOCUS, front: [0.6, 2.4] };
 /**
  * Stringy: a soft sheet. The tear line is weak (it opens at 0.03 x 0.67 = 2 percent of stretch) but it opens only as far as the tear front
@@ -248,7 +252,7 @@ export class PaperSolver implements TearSim {
 
   /** Paper's front (Pulled, Ripped, built-in line): the seams may open only behind it, so the tear is seen to travel down the line. */
   private setupFront(mask: TearMask | null): void {
-    const fr = this.tune.front;
+    const fr = this.s.how === 'rip' && this.tune.front ? PAPER_RIP_FRONT : this.tune.front;
     if (!fr || mask || this.s.how === 'hang') return;
     const REF = { ...this.s, delay: 0.3, pullSpeed: 0.7 };
     this.pfT = [pullAmount(REF, fr[0]), pullAmount(REF, fr[1])];
@@ -708,7 +712,7 @@ export class PaperSolver implements TearSim {
       if (ratio[l] < cut || this.sB[l] < 0 || this.L >= this.Lcap) continue;
       if (out.length >= MAX_BREAKS_PER_ROUND) break;
       // a piece that would be only a scrap is left joined unless the pull is far past what the paper takes
-      if (this.tune.scrap && ratio[l] < SCRAP_BREAK && this.cutsOffScrap(l)) continue;
+      if (this.tune.scrap && ratio[l] < (this.pfNow >= 1 ? SCRAP_BREAK_LATE : SCRAP_BREAK) && this.cutsOffScrap(l)) continue;
       this.tearLink(l);
       out.push(l);
     }
