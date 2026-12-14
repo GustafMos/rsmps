@@ -2,6 +2,17 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.90.0-beta.16] - 2026-12-14
+
+A full-size 3D workspace, and lighter glow and smoke.
+
+### Added
+- 3D workspace: double-click a 3D Scene, 3D Object, 3D Model or 3D Modeler (phone: the 3D workspace button, or long-press > Open 3D workspace) to work on it full size. The view renders at the workspace's own size, drag to look around, Shift-drag to slide, wheel or pinch to zoom. The left list shows what's in the scene; tap an object in the list or in the picture to pick it, then Move, Turn or Size it with handles. The usual settings sit on the right (phone: Settings). Every drag is one undo step and changes the object's own settings, so wires stay the only connections. Esc or Close goes back.
+
+### Changed
+- Bloom and Glow draw with fewer passes for the same picture.
+- Smoke & Fire 3D and Explosion 3D send up to 16 simulation steps to the graphics card at once.
+
 ## [0.90.0-beta.15] - 2026-12-14
 
 Press a 3D model into a landscape, and big node graphs that stay smooth.

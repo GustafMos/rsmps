@@ -1,0 +1,43 @@
+/* 3D workspace (src/ui/workspace3d). Tokens only. */
+.rs-ws3 { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--bg-1); color: var(--text); font-family: var(--font-ui); }
+.rs-ws3__head { display: flex; align-items: center; gap: var(--s-2); height: 52px; padding: 0 var(--s-2) 0 var(--s-3); background: var(--bg-2); border-bottom: 1px solid var(--line-strong); flex: none; }
+.rs-ws3__title { flex: 1; min-width: 0; font-weight: 600; font-size: var(--fs-lg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-ws3__close { min-width: 84px; height: 40px; }
+.rs-ws3__body { flex: 1; min-height: 0; display: flex; }
+.rs-ws3__list { width: 220px; flex: none; display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-2); background: var(--bg-2); border-right: 1px solid var(--line); overflow-y: auto; }
+.rs-ws3__cap { font-size: var(--fs-sm); color: var(--text-dim); padding: var(--s-1) var(--s-2); }
+.rs-ws3__item { display: flex; align-items: center; gap: var(--s-2); min-height: 40px; padding: 0 var(--s-3); border: 1px solid transparent; background: transparent; color: var(--text); font-size: var(--fs-md); text-align: left; cursor: pointer; border-radius: var(--r); }
+.rs-ws3__item:hover { background: var(--bg-3); }
+.rs-ws3__item[aria-pressed='true'] { background: var(--bg-4); border-color: var(--select); }
+.rs-ws3__item span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-ws3__empty { font-size: var(--fs-sm); color: var(--text-dim); padding: var(--s-2); line-height: 1.4; }
+.rs-ws3__mid { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.rs-ws3__tools { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3); background: var(--bg-2); border-bottom: 1px solid var(--line); flex: none; flex-wrap: wrap; }
+.rs-ws3__tools .rs-btn { min-height: 40px; min-width: 64px; }
+.rs-ws3__tools .rs-btn[aria-pressed='true'] { background: var(--accent); color: var(--accent-text); border-color: var(--accent-hi); }
+.rs-ws3__note { flex: 1; min-width: 0; font-size: var(--fs-sm); color: var(--text-dim); }
+.rs-ws3__view { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--bg-0); touch-action: none; user-select: none; cursor: grab; }
+.rs-ws3__img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+.rs-ws3__svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.rs-ws3__svg [data-h] { pointer-events: all; cursor: pointer; touch-action: none; }
+.rs-ws3__ring { fill: none; stroke: var(--select); stroke-width: 2; }
+.rs-ws3__hit { fill: transparent; stroke: none; }
+.rs-ws3__hring { fill: none; stroke: transparent; stroke-width: 44; }
+.rs-ws3__dot { fill: var(--select); stroke: var(--bg-0); stroke-width: 2; }
+.rs-ws3__msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: var(--s-6); text-align: center; color: var(--text-dim); font-size: var(--fs-md); pointer-events: none; }
+.rs-ws3__insp { width: 340px; flex: none; min-height: 0; overflow-y: auto; background: var(--bg-1); border-left: 1px solid var(--line); }
+.rs-ws3__sheetbtn { display: none; }
+
+/* phone: the picture on top, the list as a row of chips under it, the settings in a bottom sheet */
+html[data-vp='phone'] .rs-ws3__body { flex-direction: column; }
+html[data-vp='phone'] .rs-ws3__mid { flex: 1; min-height: 0; }
+html[data-vp='phone'] .rs-ws3__tools { order: 2; border-top: 1px solid var(--line); border-bottom: 0; }
+html[data-vp='phone'] .rs-ws3__view { order: 1; min-height: 33vh; }
+html[data-vp='phone'] .rs-ws3__list { order: 3; flex-direction: row; width: auto; overflow-x: auto; overflow-y: hidden; border-right: 0; border-top: 1px solid var(--line); align-items: center; }
+html[data-vp='phone'] .rs-ws3__cap { display: none; }
+html[data-vp='phone'] .rs-ws3__item { flex: none; max-width: 160px; border-color: var(--line); }
+html[data-vp='phone'] .rs-ws3__sheetbtn { display: inline-flex; }
+html[data-vp='phone'] .rs-ws3__insp { position: absolute; left: 0; right: 0; bottom: 0; top: auto; width: auto; height: 55%; border-left: 0; border-top: 1px solid var(--line-strong); z-index: 2; }
+html[data-vp='phone'] .rs-ws3__insp[hidden] { display: none; }
+html[data-vp='phone'] .rs-ws3__body { position: relative; }
+@media (max-width: 1100px) { html:not([data-vp='phone']) .rs-ws3__list { width: 180px; } html:not([data-vp='phone']) .rs-ws3__insp { width: 300px; } }

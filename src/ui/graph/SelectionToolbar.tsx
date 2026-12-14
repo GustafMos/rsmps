@@ -1,4 +1,6 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
+import { opensWorkspace } from '../workspace3d/model';
+import { openWorkspace3d } from '../workspace3d/workspaceStore';
 import { Icon, type IconName } from '../components/Icon';
 import { nodeRect } from '../lib/layout';
 import { useApp, useEd } from '../store/context';
@@ -99,6 +101,7 @@ export function SelectionToolbar() {
         o.merge && btn('plug', 'Merge', o.kind.mergeLabel, () => ed.mergeSelected()),
       ])}
       {btn('save', 'Bake', `Bake selection: group these nodes and freeze the group into stored frames${bindingsOf('graph.bake')[0] ? ` (${bindingsOf('graph.bake')[0]})` : ''}`, () => void bakeSelection(app))}
+      {single && opensWorkspace(single) && btn('cube', '3D workspace', 'Open the 3D workspace (double-click)', () => openWorkspace3d(single.id, ed.state.path))}
       {single?.type === GROUP_TYPE
         ? btn('stack', 'Open', 'Open the group (Tab or double-click)', () => ed.enterGroup(single.id))
         : btn('stack', 'Group', `Group into one node${bindingsOf('graph.makeGroup')[0] ? ` (${bindingsOf('graph.makeGroup')[0]})` : ''}`, () => ed.groupNodes())}

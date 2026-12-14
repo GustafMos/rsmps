@@ -28,6 +28,8 @@ import { setRemoteHold } from '../store/features';
 import { wireError } from '../lib/wireConvert';
 import type { SocketType } from '../../engine/types';
 import { wireStore } from '../graph-touch/graphTouch';
+import { opensWorkspace } from '../workspace3d/model';
+import { openWorkspace3d } from '../workspace3d/workspaceStore';
 import { clearWireHints, setWireHints, showBundleSockets } from '../store/nodeView';
 import { NEAR_PX, visibleRects, wireHints, type NodeRect } from '../lib/wireNear';
 
@@ -733,6 +735,11 @@ export function createGestures(app: AppCtx) {
         const n = ed.state.level.nodes.find((x) => x.id === nodeId);
         if (n?.type === GROUP_TYPE) {
           ed.enterGroup(nodeId);
+          return;
+        }
+        // double-click a 3D Scene / 3D Object / 3D Model / 3D Modeler: step inside, into the 3D workspace
+        if (opensWorkspace(n)) {
+          openWorkspace3d(nodeId, ed.state.path);
           return;
         }
       }
