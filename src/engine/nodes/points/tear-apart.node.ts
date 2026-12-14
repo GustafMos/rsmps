@@ -34,7 +34,7 @@ const isGooOrStringy = (p: P) => p.material === 'goo' || p.material === 'stringy
  * Chosen so that, over held-out seeds, Pulled and Ripped split in two at a median of about 3.0 s (the owner found 2 s "too sped up") and
  * at least 7 of 8 are still split by frame 110 (3.67 s).
  */
-export const GOO_TIME_SCALE = 0.88;
+export const GOO_TIME_SCALE = 0.92;
 /** Hanging slime has only its weight to go on, so it plays at its natural pace: the drop lands at about three seconds. */
 export const GOO_HANG_TIME_SCALE = 1.0;
 
@@ -113,7 +113,11 @@ function followCorners(box: number[], live: [number, number, number, number], pa
 const lastTorn = new Map<string, number>();
 /** Stringy: how many strands were left in the last picture of each setup (-1 = the line has not opened yet). */
 const lastStrands = new Map<string, number>();
-const tornKey = (p: P) => JSON.stringify([p.material, p.how, p.detail, p.seed, p.toughness, p.raggedness, p.stretchiness, p.pullSpeed, p.sag, p.delay, p.strands]);
+// from the settings with their defaults filled in, so the node's own (sparse) params and the resolved ones the render sees give the same key
+const tornKey = (p: P) => {
+  const s = settingsOf(p, 30);
+  return JSON.stringify([s.material, s.how, detailOf(p), s.seed, s.toughness, s.raggedness, s.stretchiness, s.pullSpeed, s.sag, s.delay, s.strands]);
+};
 
 export default defineNode({
   id: 'tear-apart',
