@@ -58,8 +58,12 @@ const RIP_HAND_X = 0.4;
 const RIP_HAND_W = 0.06;
 const RIP_HAND_H = 0.06;
 const RIP_SPEED = 0.85;
+/** Stringy, Ripped: each hand holds the top part of the outer side edge of its half (this share of the height), so the soft halves stay flat and facing the camera instead of hanging from a thumb and folding up. */
+const STRINGY_RIP_GRIP = 0.8;
 const RIP_DOWN = 0.3;
 const RIP_OUT = 0.3;
+/** Stringy, Ripped: the hands' travel that goes into turning the halves down and out of the picture saturates at about this (like Paper's travel by 4 s). */
+const RIP_TURN = 1.4;
 
 /**
  * The tear line a sheet gets when no "Tear here" drawing is wired (Paper, Pulled apart and Ripped from the top): a line from the top
@@ -154,8 +158,10 @@ export function handOffset(kind: HandKind, s: TearSettings, amt: number, out: Fl
   if (s.how === 'rip') {
     const hs = goo ? 1.15 : RIP_SPEED;
     out[0] = sgn * amt * hs;
-    out[1] = -amt * (goo ? 0.4 : RIP_DOWN);
-    out[2] = -amt * (goo ? 0.2 : RIP_OUT);
+    // Stringy's hands travel far (its gap has to open a whole width), so the turn out of the picture is capped: the halves keep facing the camera
+    const turn = s.material === 'stringy' ? RIP_TURN * (1 - expNeg(amt / RIP_TURN)) : amt;
+    out[1] = -turn * (goo ? 0.4 : RIP_DOWN);
+    out[2] = -turn * (goo ? 0.2 : RIP_OUT);
     return;
   }
   if (s.how === 'hang') {
@@ -199,6 +205,7 @@ export function planHands(sh: TearSheet, s: TearSettings): Hands {
       else if (px >= x1 - edge) add(i, 2);
     } else if (s.how === 'rip') {
       if (goo) { if (Math.abs(dx) >= 0.36 * W && py > cy - 0.1 * H) add(i, dx < 0 ? 1 : 2); }
+      else if (s.material === 'stringy') { if (Math.abs(dx) >= 0.5 * W - Math.max(sp * 3, 0.04 * W) && py >= y1 - STRINGY_RIP_GRIP * H) add(i, dx < 0 ? 1 : 2); }
       else if (py >= y1 - Math.max(sp * 3, RIP_HAND_H * H) && Math.abs(Math.abs(dx) - RIP_HAND_X * W) <= Math.max(sp * 3, RIP_HAND_W * W)) add(i, dx < 0 ? 1 : 2);
           } else if (s.how === 'hang') {
       if (goo) {

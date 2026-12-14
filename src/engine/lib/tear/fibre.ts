@@ -52,7 +52,7 @@ const TAU_SPAN = 0.6;
 const LOAD_FLOOR = 0.45;
 const LOAD_RAMP = 0.04;
 /** A strand's lean off the pull is made by tying its far end this far along the line (a share of the width) per unit of lean. */
-const LEAN_REACH = 0.7;
+const LEAN_REACH = 0.3;
 /** How far a strand is drawn out (a share of... scene units) before it gives half as easily. */
 const DRAW_FADE = 1;
 /** How much of the load a strand feels comes from its near neighbours (the rest from the whole line). */
@@ -785,6 +785,8 @@ export class FibreSolver extends PaperSolver {
   /* ------------------------------ for the picture and for tests ------------------------------ */
 
   get strandCount(): number { return this.S; }
+  /** The median drawn thickness of the strands (scene units): the picture caps a strand at a few times this and fans anything thicker into several. */
+  get thicknessMedian(): number { return this.thMed; }
   /** How many strands still hold (not snapped); those not yet reached by the opening count. */
   get strandsLeft(): number { return this.S - this.snapped; }
   get hasLetGo(): boolean { return this.S > 0 && this.snapped === this.S; }
