@@ -6,6 +6,7 @@ import { harness } from '../testing';
 import type { Region } from '../types';
 
 afterEach(() => {
+  vi.restoreAllMocks();
   setLiveDetectClock(null);
   resetLiveRegions();
 });
@@ -93,5 +94,64 @@ describe('finders on live frames', () => {
       const r = (await t.evalGraph(g.graph, det, { seconds: 3 / FPS, port: 'regions', quality: 'final' })) as { items: Region[] };
       expect(Array.isArray(r.items)).toBe(true);
     }
+  });
+
+  it('behind a live source (new stamp every frame) a live frame still does not wait for the read-back', async () => {
+    let wall = 0;
+    setLiveDetectClock(() => (wall += 40));
+    const { t, g, det } = await setup();
+    const src = g.graph.nodes.find((n) => n.type === 'test-live-sq')!.id;
+    const withTick = (tick: number) => ({ ...g.graph, nodes: g.graph.nodes.map((n) => (n.id === src ? { ...n, params: { ...n.params, liveTick: String(tick) } } : n)) }) as typeof g.graph;
+    const run = async (f: number) => centre(((await t.evalGraph(withTick(f), det, { seconds: f / FPS, port: 'regions' })) as { items: Region[] }).items);
+    const realRead = t.gpu.read.bind(t.gpu);
+    let gate: Promise<void> | null = null;
+    vi.spyOn(t.gpu, 'read').mockImplementation(async (img, straight) => {
+      if (gate) await gate;
+      return realRead(img, straight);
+    });
+    expect(await run(0)).toBeCloseTo(cx(0), 1);
+    await run(1); // second frame: the tracker now knows the stamp is the only thing that moved
+    await sleep(100);
+    let release!: () => void;
+    gate = new Promise<void>((r) => (release = r));
+    let settled = false;
+    const live = run(2).then((r) => ((settled = true), r));
+    await sleep(150);
+    expect(settled).toBe(true);
+    await live;
+    release();
+  });
+
+  it('Regions From Mask: a live frame does not wait, and the first and final frames stay exact', async () => {
+    let wall = 0;
+    setLiveDetectClock(() => (wall += 40));
+    const t = await harness([squaresSource('test-live-sq', 64, (f) => [{ cx: cx(f), cy: 0.5, hs: 0.08, color: [255, 255, 255] }])]);
+    const g = new TestGraph(t, { width: 64, height: 64, fps: FPS, duration: 10 });
+    const src = g.add('test-live-sq');
+    const key = g.add('key-luma');
+    const rm = g.add('regions-from-mask', { padding: 0, mergeDistance: 0, minSize: 0.01 });
+    g.wire(src, 'image', key, 'image');
+    g.wire(key, 'mask', rm, 'mask');
+    const withTick = (tick: number) => ({ ...g.graph, nodes: g.graph.nodes.map((n) => (n.id === src ? { ...n, params: { ...n.params, liveTick: String(tick) } } : n)) }) as typeof g.graph;
+    const run = async (f: number, quality?: 'preview' | 'final') => centre(((await t.evalGraph(withTick(f), rm, { seconds: f / FPS, port: 'regions', quality })) as { items: Region[] }).items);
+    const realRead = t.gpu.read.bind(t.gpu);
+    let gate: Promise<void> | null = null;
+    vi.spyOn(t.gpu, 'read').mockImplementation(async (img, straight) => {
+      if (gate) await gate;
+      return realRead(img, straight);
+    });
+    expect(await run(0)).toBeCloseTo(cx(0), 1); // first frame: exact
+    await run(1);
+    await sleep(100);
+    expect(await run(5, 'final')).toBeCloseTo(cx(5), 1); // final: exact
+    await sleep(100);
+    let release!: () => void;
+    gate = new Promise<void>((r) => (release = r));
+    let settled = false;
+    const live = run(6).then((r) => ((settled = true), r));
+    await sleep(150);
+    expect(settled).toBe(true);
+    await live;
+    release();
   });
 });

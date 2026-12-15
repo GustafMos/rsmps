@@ -1696,9 +1696,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         unitFor: (w: number, h: number) => this.unitFor(scope.graph, w, h, scope.proxy),
         canvasAt: (proxy: number) => this.scopeAt(scope, proxy).canvas,
         px: (unitPixels: number, r?: { unit: number }) => unitPixels * (r ?? ref).unit,
-        inputSignature: (input: string) => {
+        inputSignature: (input: string, opts?: { ignoreLiveTick?: boolean }) => {
           const edge = edges.find((e) => e.to.port === input);
-          return edge ? `${edge.from.port}:${this.structSig(edge.from.node, scope, new Set(), true, scope.fullSigMemo)}` : '';
+          const skipLive = !!opts?.ignoreLiveTick;
+          return edge ? `${edge.from.port}:${this.structSig(edge.from.node, scope, new Set(), true, variantMemo(scope, true, skipLive, false), undefined, skipLive)}` : '';
         },
         inputProcessKey: (input: string) => {
           const parts: string[] = [];

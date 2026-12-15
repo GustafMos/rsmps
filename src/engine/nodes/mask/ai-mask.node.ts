@@ -327,7 +327,7 @@ export default defineNode({
       const r = await liveTracker(svc).run(ctx.path, {
         timeMs: ctx.time.seconds * 1000,
         exact: ctx.quality === 'final',
-        signature: `${JSON.stringify(taps)}|${ctx.inputSignature('image')}`,
+        signature: `${JSON.stringify(taps)}|${ctx.inputSignature('image', { ignoreLiveTick: true })}`,
         job: async () => {
           // Shrunk and read back right here, before anything is awaited: a playing frame carries on without waiting for the model.
           const work = fitTo(gpu, img, AI_MASK_MODEL.size);

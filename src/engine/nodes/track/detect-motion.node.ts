@@ -61,7 +61,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   return vec4f(s, s, s, 1.0);
 }`,
     });
-    const items = await regionsFromStrengthLive(ctx.gpu, mask, p, p.label, { path: ctx.path, seconds: ctx.time.seconds, exact: ctx.quality === 'final', inputSignature: ctx.inputSignature('image') });
+    const items = await regionsFromStrengthLive(ctx.gpu, mask, p, p.label, { path: ctx.path, seconds: ctx.time.seconds, exact: ctx.quality === 'final', inputSignature: ctx.inputSignature('image', { ignoreLiveTick: true }) });
     return { regions: { kind: 'regions', items }, mask };
   },
 });

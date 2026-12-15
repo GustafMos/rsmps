@@ -1490,8 +1490,10 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
    * Structural signature of everything upstream of an input (node types, stored params, wiring, project settings, frame
    * size). It changes only when the graph is edited, never from frame to frame, and does not evaluate anything. Empty string when
    * the input is not wired. Used by the Cache / Bake node to tell whether its baked sequence is still fresh.
+   * With `{ ignoreLiveTick: true }` it is for "did the user change something upstream?" checks: a live source's per-frame stamp
+   * (camera, screen, phone, live address) is ignored, so the text stays the same while only the live picture moves.
    */
-  inputSignature(input: keyof I): string;
+  inputSignature(input: keyof I, opts?: { ignoreLiveTick?: boolean }): string;
   /**
    * The process state of every process node (AI Depth, Track Camera, ...) upstream of an input: state plus identity of the stored result
    * (`ProcessStatus.key`, never raw progress). `inputSignature` carries no process state, so a node that keeps something it pulled (Freeze into
