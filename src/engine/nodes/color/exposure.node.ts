@@ -12,7 +12,7 @@ export default defineNode({
     steps: [
       'Wire a picture into Image.',
       'You can also wire a mask into Mask (optional).',
-      'Change Exposure, Black point and Highlight roll-off in the panel until it looks right. Exposure: Multiplies LINEAR light by 2^stops (one stop = double / half the light).',
+      'Change Exposure, Black point and Highlight rolloff in the panel until it looks right. Exposure: Multiplies LINEAR light by 2^stops (one stop = double / half the light).',
       'Use the Image output: wire it into the next effect, or into Output to see the result.',
     ],
     needs: [
@@ -27,7 +27,7 @@ export default defineNode({
   params: {
     stops: { type: 'number', default: 0, min: -8, max: 8, softMax: 4, step: 0.01, label: 'Exposure', hint: 'Multiplies LINEAR light by 2^stops (one stop = double / half the light).' },
     blackPoint: { type: 'number', default: 0, min: 0, max: 0.5, step: 0.001, label: 'Black point', hint: 'Linear value that becomes black: v = (lin - black) / (1 - black), applied before the exposure.' },
-    rolloff: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Highlight roll-off', hint: 'Soft shoulder: values above the knee (1 - roll-off, linear) approach white smoothly instead of clipping. 0 = hard clip.', visibleIf: (p) => p.tonemap === 'none' },
+    rolloff: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Highlight rolloff', aka: ['Highlight roll-off'], hint: 'Soft shoulder: values above the knee (1 - roll-off, linear) approach white smoothly instead of clipping. 0 = hard clip.', visibleIf: (p) => p.tonemap === 'none' },
     tonemap: {
       type: 'enum',
       default: 'none',

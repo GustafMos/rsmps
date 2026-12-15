@@ -33,7 +33,7 @@ export default defineNode({
     brightness: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Brightness' },
     saturation: { type: 'number', default: 1, min: 0, max: 3, step: 0.01, label: 'Saturation' },
     gamma: { type: 'number', default: 1, min: 0.1, max: 4, step: 0.01, label: 'Gamma' },
-    hue: { type: 'number', default: 0, min: -180, max: 180, step: 1, unit: 'deg', label: 'Hue shift' },
+    hue: { type: 'number', default: 0, min: -180, max: 180, step: 1, unit: 'deg', label: 'Hue', aka: ['Hue shift'] },
     temperature: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Temperature' },
     tint: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Tint' },
   },
