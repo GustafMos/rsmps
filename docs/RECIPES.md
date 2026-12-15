@@ -555,7 +555,7 @@ Cost: each distinct word is drawn once into an atlas (with its distance field) p
 
 The whole guide, with the tile templates and metadata formats, is docs/GAME_ASSETS.md. The short recipes:
 
-**A sheet in, a clean sheet out.** Sprite Sheet In (grid or the JSON of Aseprite / TexturePacker) > Pixel Cleanup > Pixel Outline > Output kind Sprite sheet. Set the project length to the number of cells divided by the frame rate and the project loop on; the Output writes a trimmed, packed, extruded sheet and the JSON.
+**A sheet in, a clean sheet out.** Sprite Sheet (grid or the JSON of Aseprite / TexturePacker) > Pixel Cleanup > Pixel Outline > Output kind Sprite sheet. Set the project length to the number of cells divided by the frame rate and the project loop on; the Output writes a trimmed, packed, extruded sheet and the JSON.
 
 **Every sprite of a folder in one atlas.** Media In with all the sprites > look chain > Output: Export as Sprite sheet, Sheet from All batch items, Sheet layout Packed, Trim frames, Extrude 1, Power of two, Metadata Aseprite (or Generic). One PNG, one JSON with a tag per file.
 

@@ -7,7 +7,7 @@ Nodes used here (all in the Add menu, search by the keywords in brackets):
 
 | Node | What it does |
 | --- | --- |
-| Sprite Sheet In (spritesheet, atlas, slice, aseprite) | plays a sheet's cells as an animation, or hands each cell to the graph as a batch item |
+| Sprite Sheet (spritesheet, atlas, slice, aseprite) | plays a sheet's cells as an animation, or hands each cell to the graph as a batch item |
 | Output, kind Sprite sheet | writes the sheet and its metadata; presets for engines |
 | Pixel Outline (outline, selout) | hard pixel outline, inside / outside, 4 or 8 connected, selective color, per side |
 | Sprite Shadow | drop, ground or contact shadow, solid or dithered |
@@ -28,7 +28,7 @@ Nodes used here (all in the Add menu, search by the keywords in brackets):
 Everything before the Output runs once per item, so every sprite gets the same treatment. In the app the Export dialog exports
 the batch; on the command line: `rsmps render look.rsmps.json sprites/*.png --out out --for godot`.
 
-## Sprite Sheet In
+## Sprite Sheet
 
 Give it a sheet (wire a picture to **Sheet**, or add the file to **Sheet file**). Wire sheets at full size: cell sizes are in
 sheet pixels (Media In scales big pictures down unless Full resolution is on).
@@ -87,7 +87,7 @@ must fit in 1.5 GB).
   `pivot`, and `meta`. The format has no animation data.
 - **CSS sprites**: `.name-N { width; height; background-position }` per frame and a `@keyframes` per tag (each step held with
   `steps(1, end)`).
-- All of them are read back by Sprite Sheet In (a test exports with trim, packing and extrude and checks every frame pixel for pixel).
+- All of them are read back by Sprite Sheet (a test exports with trim, packing and extrude and checks every frame pixel for pixel).
 
 The label says "Aseprite" / "TexturePacker" for the layout of their files; the files say `app: "RSMPS"`.
 
@@ -240,4 +240,4 @@ the bitmask, the bitmask picks the tile. A blobby painted mask becomes a properl
 - Aseprite `.aseprite` files and TexturePacker `.tpsheet` are not read (export the JSON next to the PNG).
 - Rotated frames in sheets (TexturePacker "allow rotation").
 - Godot `.tres`, Unity `.meta` (see above), RPG Maker A2 autotile layout.
-- Importing the `.json` as a library asset (it is pasted into Sprite Sheet In).
+- Importing the `.json` as a library asset (it is pasted into Sprite Sheet).

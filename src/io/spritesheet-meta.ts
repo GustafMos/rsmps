@@ -1,6 +1,6 @@
 /**
  * Metadata written next to a sprite sheet. Pure text builders; the reader for all of these is `parseSheetJson` (engine/lib/sprite-sheet.ts),
- * so a sheet exported here can be played / sliced again by Sprite Sheet In (round trip, tested).
+ * so a sheet exported here can be played / sliced again by Sprite Sheet (round trip, tested).
  *
  * Formats (honest list of what is and is not claimed):
  *  - json           this app's generic format: frames with rectangles, durations in SECONDS, trim offsets, pivot, tags. A superset of the
