@@ -18,7 +18,9 @@ describe.skipIf(!process.env.FINDER_BENCH)('finder frame cost', () => {
         let busy = 0;
         for (let f = 0; f < N; f++) {
           const a = performance.now();
-          await t.evalGraph(g.graph, d, { seconds: f / 25 + (quality === 'final' ? 3 : 0), port: 'regions', quality });
+          // the 'live(after)' rows are a camera: stamped with a new liveTick each frame (a video file would be exact now)
+          const doc = quality === 'final' ? g.graph : { ...g.graph, nodes: g.graph.nodes.map((n) => (n.id === s ? { ...n, params: { ...n.params, liveTick: String(f + 1) } } : n)) };
+          await t.evalGraph(doc, d, { seconds: f / 25 + (quality === 'final' ? 3 : 0), port: 'regions', quality });
           busy += performance.now() - a;
           const rest = 40 - (performance.now() - a);
           if (rest > 0) await new Promise((r) => setTimeout(r, rest));

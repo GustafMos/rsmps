@@ -1514,6 +1514,11 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
    */
   inputSignature(input: keyof I, opts?: { ignoreLiveTick?: boolean }): string;
   /**
+   * True when what is wired into this input comes, directly or through other nodes, from a live source (camera, screen, phone, live
+   * address). False when the input is not wired. Only about the node's own inputs.
+   */
+  inputIsLive(input: keyof I): boolean;
+  /**
    * The process state of every process node (AI Depth, Track Camera, ...) upstream of an input: state plus identity of the stored result
    * (`ProcessStatus.key`, never raw progress). `inputSignature` carries no process state, so a node that keeps something it pulled (Freeze into
    * Points) adds this to its own memo key to refresh when an analysis finishes. Empty string when nothing upstream is a process node.

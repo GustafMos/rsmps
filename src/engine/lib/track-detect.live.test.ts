@@ -25,6 +25,11 @@ async function setup(node = 'detect-blobs', params: Record<string, unknown> = {}
   return { t, g, det };
 }
 
+/** The same document with the source stamped, the way a camera is: `liveTick` in its settings is what marks an input as live. */
+const stamped = (g: TestGraph, tick: number) => ({ ...g.graph, nodes: g.graph.nodes.map((n) => (n.type === 'test-live-sq' ? { ...n, params: { ...n.params, liveTick: String(tick) } } : n)) }) as TestGraph['graph'];
+const regionsAt = async (t: Awaited<ReturnType<typeof harness>>, g: TestGraph, det: string, f: number) =>
+  ((await t.evalGraph(stamped(g, f + 1), det, { seconds: f / FPS, port: 'regions' })) as { items: Region[] }).items;
+
 describe('finders on live frames', () => {
   it('a live frame does not wait for the read-back and shows the previous finished result', async () => {
     let wall = 0;
@@ -39,27 +44,27 @@ describe('finders on live frames', () => {
       return realRead(img, straight);
     });
 
-    const first = await g.regions(det, 0);
+    const first = await regionsAt(t, g, det, 0);
     expect(centre(first)).toBeCloseTo(cx(0), 1); // first frame: exact
     expect(reads).toBe(1);
 
     let release!: () => void;
     gate = new Promise<void>((r) => (release = r));
     let settled = false;
-    const live = g.regions(det, 1).then((r) => ((settled = true), r));
+    const live = regionsAt(t, g, det, 1).then((r) => ((settled = true), r));
     await sleep(150);
     expect(settled).toBe(true); // returned while the read-back is still held back
     expect(reads).toBe(2);
     expect(centre(await live)).toBeCloseTo(cx(0), 1); // the previous finished job
 
-    const busy = await g.regions(det, 2); // job in flight: no second read, still the old result
+    const busy = await regionsAt(t, g, det, 2); // job in flight: no second read, still the old result
     expect(reads).toBe(2);
     expect(centre(busy)).toBeCloseTo(cx(0), 1);
 
     release();
     await vi.waitFor(async () => {
       await sleep(20);
-      expect(centre(await g.regions(det, 3))).toBeCloseTo(cx(1), 1); // the job started on frame 1 has finished
+      expect(centre(await regionsAt(t, g, det, 3))).toBeCloseTo(cx(1), 1); // the job started on frame 1 has finished
     });
   });
 
@@ -67,7 +72,7 @@ describe('finders on live frames', () => {
     let wall = 0;
     setLiveDetectClock(() => (wall += 40));
     const { t, g, det } = await setup();
-    const run = async (f: number, quality?: 'preview' | 'final') => centre(((await t.evalGraph(g.graph, det, { seconds: f / FPS, port: 'regions', quality })) as { items: Region[] }).items);
+    const run = async (f: number, quality?: 'preview' | 'final') => centre(((await t.evalGraph(stamped(g, f + 1), det, { seconds: f / FPS, port: 'regions', quality })) as { items: Region[] }).items);
     expect(await run(0)).toBeCloseTo(cx(0), 1);
     expect(await run(1)).toBeCloseTo(cx(0), 1); // live: one job behind
     await sleep(100);
@@ -83,9 +88,35 @@ describe('finders on live frames', () => {
     await sleep(100);
     // settings change: the old result is not reused
     g.graph = { ...g.graph, nodes: g.graph.nodes.map((n) => (n.id === det ? { ...n, params: { ...n.params, label: 'other' } } : n)) } as typeof g.graph;
-    const changed = ((await t.evalGraph(g.graph, det, { seconds: 5 / FPS, port: 'regions' })) as { items: Region[] }).items;
+    const changed = ((await t.evalGraph(stamped(g, 100), det, { seconds: 5 / FPS, port: 'regions' })) as { items: Region[] }).items;
     expect(changed[0].label).toBe('other');
     expect(centre(changed)).toBeCloseTo(cx(5), 1);
+  });
+
+  it('without a live source a playing sequence is exact on every frame and each frame waits for its own read', async () => {
+    let wall = 0;
+    setLiveDetectClock(() => (wall += 40)); // consecutive frames 40 ms apart: playing
+    const { t, g, det } = await setup();
+    const realRead = t.gpu.read.bind(t.gpu);
+    let gate: Promise<void> | null = null;
+    vi.spyOn(t.gpu, 'read').mockImplementation(async (img, straight) => {
+      if (gate) await gate;
+      return realRead(img, straight);
+    });
+    // no liveTick anywhere: a video file or animation, not a camera
+    expect(g.graph.nodes.some((n) => 'liveTick' in n.params)).toBe(false);
+    for (let f = 0; f < 5; f++) {
+      let release!: () => void;
+      gate = f === 0 ? null : new Promise<void>((r) => (release = r));
+      let settled = false;
+      const p = g.regions(det, f).then((r) => ((settled = true), r));
+      if (f > 0) {
+        await sleep(100);
+        expect(settled).toBe(false); // waits for the read of its own picture
+        release();
+      }
+      expect(centre(await p)).toBeCloseTo(cx(f), 1); // its own picture, not one job old
+    }
   });
 
   it('the other three finders also stay exact for the first frame and for final quality', async () => {
