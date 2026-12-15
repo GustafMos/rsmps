@@ -148,6 +148,19 @@ describe('share: file', () => {
   });
 });
 
+describe('share: High precision', () => {
+  it('goes through a share link, an unknown value is dropped, and an old link stays 8-bit', () => {
+    const g = graph();
+    expect('precision' in parseShared(JSON.parse(JSON.stringify(g)), registry).graph.project).toBe(false);
+    g.project.precision = 'high';
+    expect(parseShared(JSON.parse(JSON.stringify(g)), registry).graph.project.precision).toBe('high');
+    const { doc } = prepareShare(g, registry);
+    expect(parseShared(JSON.parse(JSON.stringify(doc)), registry).graph.project.precision).toBe('high');
+    (g.project as unknown as Record<string, unknown>).precision = 'ultra';
+    expect('precision' in parseShared(JSON.parse(JSON.stringify(g)), registry).graph.project).toBe(false);
+  });
+});
+
 describe('share: malicious keys', () => {
   it('safeClone drops __proto__, constructor and prototype and never pollutes', () => {
     const evil = JSON.parse('{"a":1,"__proto__":{"polluted":true},"b":{"constructor":{"x":1},"prototype":2,"ok":3}}');

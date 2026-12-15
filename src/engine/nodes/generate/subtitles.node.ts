@@ -363,7 +363,7 @@ export default defineNode({
       }
     }
     const noCues = (): Record<string, unknown> => {
-      const art = ctx.gpu.alloc(rw, rh, rUnit);
+      const art = ctx.gpu.alloc(rw, rh, rUnit, 'rgba8unorm');
       drawEmpty(ctx.gpu, art);
       return { ...finish(art), active: 0, cueProgress: 0, wordIndex: -1 };
     };
@@ -668,7 +668,7 @@ export default defineNode({
       block: [org.x, org.y, org.x + lay.w, org.y + lay.h],
       gradDir: [Math.cos(ang), Math.sin(ang)],
     };
-    const art = ctx.gpu.alloc(rw, rh, rUnit);
+    const art = ctx.gpu.alloc(rw, rh, rUnit, 'rgba8unorm');
     drawSprites({ gpu: ctx.gpu, out: art, atlas: atlas as Atlas, fill: fillPic, header, sprites, count: n });
     return { ...finish(art), ...numbers };
   },

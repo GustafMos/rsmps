@@ -116,7 +116,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       acc = gpu.pass({
         label: `echo-${k}`,
         size: src,
-        format: k === p.echoes ? 'rgba8unorm' : 'rgba16float',
+        format: k === p.echoes ? undefined : 'rgba16float', // the last pass follows the project's picture format (8-bit unless High precision)
         textures: { acc, echo: frame },
         uniforms: {
           k,

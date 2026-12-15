@@ -2044,6 +2044,11 @@ export interface ProjectSettings {
   /** Time keeps running and never starts over (like going live), so a Repeat with Keep running really keeps running. Exports still use Length x Loops. Absent = off. */
   keepGoing?: boolean;
   /**
+   * 'high' = pictures between nodes are 16-bit floats (smoother gradients, about twice the memory). Absent = 8-bit, exactly as before
+   * (so every old file is unchanged). Falls back to 8-bit on a device that cannot draw into and blend rgba16float. See `Gpu.facade`.
+   */
+  precision?: 'high';
+  /**
    * 'relative' (default): 1 unit pixel = 1 texel on an image whose short side is `referenceSide`.
    *   Effects scale with the media, so mixed-resolution batches match.
    * 'absolute': 1 unit pixel = 1 texel always (native pixel-art work).

@@ -178,7 +178,16 @@ interface Scope {
   clocks?: Map<string, Scope>;
   /** How many delayed wires (OutputDef.delayed) deep this evaluation is: a preview stops at `Engine.DELAY_CAP`. */
   delay?: number;
+  /**
+   * The picture format of this evaluation: 'rgba16float' for a High precision project on a device that can draw into it, absent = 8-bit
+   * (everything as before). Decided once per evaluation from the ROOT project, carried on the scope (never on the shared Gpu: several
+   * evaluations interleave on one Gpu) and handed to nodes through `ctx.gpu` (`Gpu.facade(format)`).
+   */
+  format?: 'rgba16float';
 }
+
+/** The format part of a key: empty for 8-bit, so every 8-bit key is exactly what it was before the switch existed. */
+const formatKey = (format: Scope['format']): string => (format ? `^${format}` : '');
 
 /** Node and inbound-wire maps of a graph, built once per graph object (the cache-hit path then does no O(nodes) work to start). */
 /** Documents with another project length / loop setting, by original document then `duration|loop` (`scopeClock`). */
@@ -632,6 +641,9 @@ export class Engine {
     const { width: cw, height: ch } = proxySize(frame0, proxy);
     const fullCanvas = { width: Math.max(1, Math.round(frame0.width)), height: Math.max(1, Math.round(frame0.height)) };
     this.rootFrame = frame;
+    // The picture format of this evaluation (see Scope.format). Only a High precision project asks the device anything.
+    const pictureFormat: Scope['format'] = project.precision === 'high' && (await this.gpu.floatTargets()) ? 'rgba16float' : undefined;
+    if (pictureFormat !== this.lastFormat) this.formatChanged(pictureFormat);
     const makeScope = (graph: GraphDoc): Scope => {
       const idx = graphIndex(graph, this.registry);
       const scope: Scope = {
@@ -656,6 +668,7 @@ export class Engine {
         proxies: new Map(),
         root,
         staticNew: [],
+        ...(pictureFormat ? { format: pictureFormat } : {}),
       };
       scope.proxies.set(proxy, scope);
       return scope;
@@ -1330,6 +1343,7 @@ export class Engine {
   private flatPicture(color: number[], scope: Scope): ImageValue {
     return this.gpu.pass({
       label: 'color-picture',
+      format: scope.format, // follows the evaluation, like Solid Color does
       size: scope.canvas,
       uniforms: { c: [color[0] ?? 0, color[1] ?? 0, color[2] ?? 0, color[3] ?? 1] },
       wgsl: /* wgsl */ `
@@ -1641,7 +1655,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       const wantedSet = new Set(optional.filter((o) => (scope.rootNode === id && scope.rootPort === o) || scope.graph.edges.some((e) => e.from.node === id && e.from.port === o)));
       const wantedSig = optional.length ? `|w${[...wantedSet].sort().join(',')}` : '';
       const staticSig = hash(
-        `${def.id}|${Object.keys(wiredParams).length ? stableStringify(def.keyParams ? def.keyParams(raw) : raw) : settingsText(node.params, undefined, false, () => stableStringify(def.keyParams ? def.keyParams(raw) : raw))}|${sortByPort(sigs).join('|')}|u${ref.unit}|c${scope.canvas.width}x${scope.canvas.height}|${scope.quality}${wantedSig}${psig}`,
+        `${def.id}|${Object.keys(wiredParams).length ? stableStringify(def.keyParams ? def.keyParams(raw) : raw) : settingsText(node.params, undefined, false, () => stableStringify(def.keyParams ? def.keyParams(raw) : raw))}|${sortByPort(sigs).join('|')}|u${ref.unit}|c${scope.canvas.width}x${scope.canvas.height}${formatKey(scope.format)}|${scope.quality}${wantedSig}${psig}`,
       );
       const readsKey = `${id}|${staticSig}`;
       const known = this.reads.get(readsKey);
@@ -1696,7 +1710,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       const pulled: GPUTexture[] = [];
       let selfBase: string | null = null;
       const selfBaseOf = () =>
-        (selfBase ??= `${this.structSig(id, scope, new Set(), false, variantMemo(scope, false, false, !!def.previousLoose?.(scope.nodes.get(id)?.params ?? {})), def.previousKey, false, !!def.previousLoose?.(scope.nodes.get(id)?.params ?? {}))}|u${ref.unit}|${scope.canvas.width}x${scope.canvas.height}|${scope.quality}|${scope.item}/${scope.itemCount}`);
+        (selfBase ??= `${this.structSig(id, scope, new Set(), false, variantMemo(scope, false, false, !!def.previousLoose?.(scope.nodes.get(id)?.params ?? {})), def.previousKey, false, !!def.previousLoose?.(scope.nodes.get(id)?.params ?? {}))}|u${ref.unit}|${scope.canvas.width}x${scope.canvas.height}${formatKey(scope.format)}|${scope.quality}|${scope.item}/${scope.itemCount}`);
       const ctx = {
         inputVaries: (input: string) => tvPorts.has(input),
         previous: (opts?: { wrap?: boolean; carry?: boolean; back?: number }) => {
@@ -1729,7 +1743,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         params,
         in: inputs,
         colorMaps,
-        gpu: this.gpu.facade(),
+        // A node with no picture output (masks, numbers, points...) keeps drawing in 8-bit: a mask must not silently become 16-bit and cost double.
+        gpu: this.gpu.facade(scope.format && Object.values(def.outputs as Record<string, { type: string }>).some((o) => o.type === 'image') ? scope.format : undefined),
         time,
         workMode: this.workModeNow,
         canvas: scope.canvas,
@@ -1904,7 +1919,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           ringPending = { sig: ringSig, wrapped };
         }
         if (def.feedback) this.feedbackRan.set(id, scope);
-        if (def.onlyAffect) this.applyOnlyAffect(def, inputs, outputs, params);
+        if (def.onlyAffect) this.applyOnlyAffect(def, inputs, outputs, params, scope.format);
         await this.gpu.checkErrors();
         if (this.measureGpu) await this.gpu.device.queue.onSubmittedWorkDone().catch(() => undefined);
         for (const v of Object.values(outputs)) {
@@ -1995,7 +2010,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     }
     // `full`: independent of the playback proxy, so a signature taken while playing equals one taken while paused.
     const c = full ? scope.fullCanvas : scope.canvas;
-    const sig = hash(`${node.type}|${loose ? '' : settingsText(node.params, onlyParams, skipLive)}${media}|${loose ? 'loose|' : ''}${node.bypass ? 1 : 0}|${ins}|${c.width}x${c.height}|${p.fps}|${p.duration}${p.loopLength !== undefined ? `~${p.loopLength}` : ''}|${p.loop}|${p.lengthMode}|${p.referenceSide}`);
+    const sig = hash(`${node.type}|${loose ? '' : settingsText(node.params, onlyParams, skipLive)}${media}|${loose ? 'loose|' : ''}${node.bypass ? 1 : 0}|${ins}|${c.width}x${c.height}|${p.fps}|${p.duration}${p.loopLength !== undefined ? `~${p.loopLength}` : ''}|${p.loop}|${p.lengthMode}|${p.referenceSide}${formatKey(scope.format)}`);
     seen.delete(id);
     if (!onlyParams) memo.set(id, sig);
     return sig;
@@ -2005,7 +2020,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
    * "Only affect" (lib/only-affect.ts): limit what the effect changed to some channels, a brightness range of the ORIGINAL picture and / or a
    * mask, and mix it with the original. No extra pass at all while nothing is limited.
    */
-  private applyOnlyAffect(def: AnyNodeDef, inputs: Record<string, Value | Value[] | null>, outputs: Record<string, Value | null>, params: Record<string, unknown>): void {
+  private applyOnlyAffect(def: AnyNodeDef, inputs: Record<string, Value | Value[] | null>, outputs: Record<string, Value | null>, params: Record<string, unknown>, format?: Scope['format']): void {
     const o = readOnlyAffect(params);
     const mask = inputs.mask as MaskValue | null;
     if (onlyAffectIsOff(o, !!mask)) return;
@@ -2023,6 +2038,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     if (mask) textures.m = mask;
     const blended = this.gpu.pass({
       label: 'effect-mask',
+      format, // the evaluation's picture format (absent = 8-bit, as before)
       size: same ? out : src,
       textures,
       uniforms: onlyAffectUniforms(o),
@@ -2216,7 +2232,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
    */
   private liveKeyOf(id: string, scope: Scope, lite: boolean): string {
     const p = scope.graph.project;
-    return `${id}|${scope.item}/${scope.itemCount}|${scope.quality}|${scope.proxy}|${scope.canvas.width}x${scope.canvas.height}|${p.fps}/${p.duration}/${p.loop}${p.loopLength !== undefined ? `/${p.loopLength}` : ''}${lite ? '~' : ''}`;
+    return `${id}|${scope.item}/${scope.itemCount}|${scope.quality}|${scope.proxy}|${scope.canvas.width}x${scope.canvas.height}|${p.fps}/${p.duration}/${p.loop}${p.loopLength !== undefined ? `/${p.loopLength}` : ''}${formatKey(scope.format)}${lite ? '~' : ''}`;
   }
 
   /** Someone pulls `back` frames into the past of this history: keep that many (this evaluation and the one before decide). */
@@ -2296,6 +2312,21 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       if (!worst) break;
       this.dropLiveEntry(worst.shift()!, true);
     }
+  }
+
+  /** The picture format the last evaluation used (undefined = 8-bit). */
+  private lastFormat: Scope['format'] = undefined;
+
+  /**
+   * The picture format changed since the last evaluation (High precision switched on or off, or the device changed what it can do): everything kept
+   * between frames was made in the old format and must not be mixed with new pictures. Cache entries need nothing (their keys carry the format and
+   * the old ones age out); what is held under a node's own name does: kept state, the rings of stepped results and the live histories.
+   */
+  private formatChanged(format: Scope['format']): void {
+    this.lastFormat = format;
+    this.nodeStates.clear();
+    this.stateRing.clear();
+    this.dropAllLive();
   }
 
   /** Forget everything the `keepsState` nodes remember (the Game page's Stop button): every car starts from its start again. */

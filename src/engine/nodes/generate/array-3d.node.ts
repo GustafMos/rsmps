@@ -517,7 +517,7 @@ async function renderModelCopies(d: ModelDraw) {
   const { gpu, device, data, mat, model, W, H, total } = d;
   const pipe = await getPipe(device, mat, true);
   const pl = pipe.partLayout!;
-  const image = gpu.alloc(W, H, d.unit);
+  const image = gpu.alloc(W, H, d.unit, 'rgba8unorm');
   const temp: GPUBuffer[] = [];
   const ubo = gpu.scratch(data.byteLength, GPUBufferUsage.UNIFORM, 'array-3d frame');
   device.queue.writeBuffer(ubo, 0, data);
@@ -532,7 +532,7 @@ async function renderModelCopies(d: ModelDraw) {
   });
   const { fits } = fitModel(model.parts, d.cardW);
   // A white texel for untextured groups: a tiny 1x1 from the pass pool is not needed; the shader skips the texture (info.z = 0) but the slot needs a view.
-  const white = gpu.alloc(1, 1, 1);
+  const white = gpu.alloc(1, 1, 1, 'rgba8unorm');
   const draws: { vertex: GPUBuffer; index: GPUBuffer; group: GPUBindGroup; start: number; count: number }[] = [];
   beginMeshFrame();
   const cacheOk = model.parts.length <= 4;
@@ -800,7 +800,7 @@ export default defineNode({
     if (modelIn) return { image: await renderModelCopies({ ctx, gpu, device, data, mat, model: modelIn, W, H, unit: out.unit ?? 1, cardW, total, p }) };
     if (!src) throw new Error('3D Array: wire a Picture.');
     const pipe = await getPipe(device, mat, false);
-    const image = gpu.alloc(W, H, out.unit ?? 1);
+    const image = gpu.alloc(W, H, out.unit ?? 1, 'rgba8unorm');
     const ubo = gpu.scratch(data.byteLength, GPUBufferUsage.UNIFORM, 'array-3d frame');
     device.queue.writeBuffer(ubo, 0, data);
     let byTex = pipe.groups.get(ubo);

@@ -158,7 +158,7 @@ export function diffuseGpu(gpu: NodeGpu, src: ImageValue, palette: Rgb[], opts: 
   let dst!: ImageValue;
   const ubo = gpu.scratch(48, GPUBufferUsage.UNIFORM, 'diffuse-uniforms');
   try {
-    dst = gpu.alloc(width, height, src.unit);
+    dst = gpu.alloc(width, height, src.unit, 'rgba8unorm');
     const pipeline = gpu.computePipeline('dither-diffuse', WGSL);
     const layout = pipeline.getBindGroupLayout(0);
     const total = width * height;

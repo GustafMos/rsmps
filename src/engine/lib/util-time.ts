@@ -31,7 +31,7 @@ export function blendImages(gpu: NodeGpu, images: ImageValue[], weights: number[
       size: images[0],
       textures: { ta: acc, tb: img },
       uniforms: { k },
-      format: last ? 'rgba8unorm' : 'rgba16float',
+      format: last ? undefined : 'rgba16float', // the last pass follows the project's picture format
       wgsl: /* wgsl */ `
 fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let a = textureSampleLevel(ta, smpNearest, uv, 0.0);

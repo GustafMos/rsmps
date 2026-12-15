@@ -761,6 +761,7 @@ export class PlayerImpl implements Player {
     try {
       this.snapshotPresenter ??= new OffscreenPresenter(this.gpu, false);
       const presenter = this.snapshotPresenter;
+      presenter.dither = this.dither;
       try {
         return await presentToBlob(presenter, img, 'image/png');
       } finally {
@@ -799,6 +800,7 @@ export class PlayerImpl implements Player {
       const v = res.value;
       if (!isTextured(v)) return null;
       const presenter = new OffscreenPresenter(this.gpu, mime === 'image/jpeg');
+      presenter.dither = this.dither;
       try {
         const long = Math.max(v.width, v.height);
         if (maxSide > 0 && long > maxSide) {
@@ -874,6 +876,11 @@ export class PlayerImpl implements Player {
   }
 
   /** The viewer shows the program node itself (not one of its other outputs). */
+  /** A High precision project: float pictures are quantized with a fixed dither when they reach the screen, a snapshot or the frame cache. Never in 8-bit projects. */
+  private get dither(): boolean {
+    return this.view?.graph.project.precision === 'high';
+  }
+
   private programShared(view: View | null = this.view): boolean {
     return !!view && !view.port && view.node !== null && view.node === this.programNodeId(view);
   }
@@ -929,7 +936,7 @@ export class PlayerImpl implements Player {
         canvas.width = img.width;
         canvas.height = img.height;
       }
-      this.gpu.blit(img, ctx.getCurrentTexture(), true);
+      this.gpu.blit(img, ctx.getCurrentTexture(), true, this.dither);
     } catch {
       /* the program canvas is lost: the next frame tries again */
     }
@@ -1159,6 +1166,7 @@ export class PlayerImpl implements Player {
   private packRaw(raw: Parameters<typeof packFrame>[0], t: { texture: GPUTexture; width: number; height: number }): Promise<Packed> {
     const lossy = async (alpha: boolean) => {
       this.capturePresenter ??= new OffscreenPresenter(this.gpu, false);
+      this.capturePresenter.dither = this.dither;
       return presentToBlob(this.capturePresenter, { texture: t.texture, width: t.width, height: t.height }, alpha ? 'image/webp' : 'image/jpeg', 0.97);
     };
     return packFrame(raw, t.width, t.height, this.cacheQuality, lossy);
@@ -1185,7 +1193,7 @@ export class PlayerImpl implements Player {
     this.capturing = true;
     const started = performance.now();
     try {
-      const raw = await this.gpu.readRaw({ texture: job.texture, width: job.width, height: job.height });
+      const raw = await this.gpu.readRaw({ texture: job.texture, width: job.width, height: job.height }, this.dither);
       if (job.key === this.key && !this.disposed) {
         const packed = await this.packRaw(raw, job);
         this.cache.setPlayhead(this.frame, this.totalFrames, this.playing);
@@ -1799,7 +1807,7 @@ export class PlayerImpl implements Player {
         canvas.style.height = `${this.size.height}px`;
       }
       const from = this.perfOn ? performance.now() : 0;
-      this.gpu.blit(img, ctx.getCurrentTexture(), true);
+      this.gpu.blit(img, ctx.getCurrentTexture(), true, this.dither);
       if (this.perfOn) this.lastDrawMs = performance.now() - from;
       return true;
     } catch (err) {
@@ -2084,7 +2092,7 @@ export class PlayerImpl implements Player {
   /** Read back, pack and store one drawn frame; releases `image`. Never throws. */
   private async fillStoreFrame(frame: number, proxy: number, image: Shown, key: string, stale: () => boolean): Promise<void> {
     try {
-      const raw = await this.gpu.readRaw({ texture: image.texture, width: image.width, height: image.height });
+      const raw = await this.gpu.readRaw({ texture: image.texture, width: image.width, height: image.height }, this.dither);
       if (stale()) return;
       const packed = await this.packRaw(raw, image);
       if (stale()) return;

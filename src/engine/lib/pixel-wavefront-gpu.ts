@@ -184,7 +184,7 @@ export function diffuseWavefront(gpu: NodeGpu, src: ImageValue, palette: Rgb[], 
     const bn = thresholdMatrix('blue-noise')!;
     const noise = matrixTexture(gpu, bn.width, bn.height, bn.data);
 
-    dst = gpu.alloc(width, height, src.unit);
+    dst = gpu.alloc(width, height, src.unit, 'rgba8unorm');
     const pipeline = gpu.computePipeline('dither-wavefront', WGSL);
     const layout = pipeline.getBindGroupLayout(0);
     const waves = width + skew * (height - 1);
