@@ -280,7 +280,7 @@ describe('picture formula settings', () => {
     expect(Object.keys(node.params)).toEqual(['formula', 'v1', 'v2', 'v3', 'v4']);
     expect(node.guide!.steps.length).toBeLessThanOrEqual(4);
     expect(node.guide!.seeAlso).toEqual(['point-formula', 'custom-shader', 'split-channels']);
-    for (const k of ['v1', 'v2', 'v3', 'v4']) expect((node.params as Record<string, { default: number; min: number; max: number }>)[k]).toMatchObject({ default: 0.5, min: 0, max: 1 });
+    for (const k of ['v1', 'v2', 'v3', 'v4']) expect((node.params as unknown as Record<string, { default: number; min: number; max: number }>)[k]).toMatchObject({ default: 0.5, min: 0, max: 1 });
   });
   it('the summary says what is missing or what it does', () => {
     expect(node.summary!(defaults as never, new Set())).toBe('Wire a picture into Image');
