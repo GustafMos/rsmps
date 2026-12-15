@@ -34,3 +34,15 @@ export const LAYER_CHOICES = [
 /** "Depth", "Normals"... for a layer name. */
 export const layerLabel = (name: string): string => LAYER_CHOICES.find((c) => c.value === name)?.label ?? name;
 
+
+/**
+ * The depth a node should use: the picture wired into its Depth input when there is one (a wire always wins), otherwise the Depth layer the
+ * main picture carries, as a NEW plain picture (same size and unit as `picture`, no layers on it, the layer's own texture), otherwise null.
+ * The layer rides the wire that is already plugged into the node's Image input, so using it adds no hidden connection.
+ */
+export function depthFor(wired: ImageValue | null | undefined, picture: ImageValue | null | undefined): ImageValue | null {
+  if (wired) return wired;
+  const layer = picture ? layersOf(picture).depth : undefined;
+  if (!picture || !layer) return null;
+  return { kind: 'image', texture: layer.texture, width: picture.width, height: picture.height, unit: picture.unit };
+}

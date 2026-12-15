@@ -1,4 +1,5 @@
 import { defineNode } from '../../define';
+import { depthFor } from '../../lib/layers';
 import { gaussianBlur } from './blur.node';
 import { colorSources } from '../../lib/color-source';
 
@@ -28,21 +29,22 @@ export default defineNode({
   guide: {
     does: 'Scanner effects that move through the depth of a picture: a sheet of light sweeping from near to far, flowing contour lines, a grid or point cloud wrapped round the shapes.',
     steps: [
-      'Wire a picture into Image and a picture into Depth.',
+      'Wire a picture into Image and a picture into Depth, or send a picture that carries a Depth layer (Attach Layer) and leave Depth empty.',
       'You can also wire a mask into Mask (optional).',
       'Change Style, Picture and Sweeps per loop in the panel until it looks right.',
       'Use the Image output: wire it into the next effect, or into Output to see the result.',
     ],
     needs: [
       { input: 'image', hint: 'Wire a picture here.' },
-      { input: 'depth', hint: 'Wire a picture here.' },
+      { input: 'depth', hint: 'Wire a depth map here, or send a picture that carries a Depth layer.' },
     ],
     seeAlso: ['line-modulation', 'slit-scan', 'despeckle'],
   },
   keywords: ['depth', 'scan', 'scanline', 'scanner', 'lidar', 'laser', 'hologram', 'contour', 'topographic', 'grid', 'point cloud', 'sweep', 'wave', 'sonar', 'radar', 'matrix', '3d scan', 'depth map', 'reveal', 'sci-fi', 'trippy'],
   inputs: {
     image: { type: 'image', required: true, label: 'Image' },
-    depth: { type: 'image', required: true, label: 'Depth' },
+    // not `required`: the engine would skip the node before it could look at the picture's Depth layer. render says it is missing instead.
+    depth: { type: 'image', label: 'Depth' },
   },
   outputs: { image: { type: 'image', label: 'Image' } },
   maskable: true,
@@ -89,8 +91,14 @@ export default defineNode({
   render(ctx) {
     const p = ctx.params;
     const src = ctx.in.image;
-    const rawDepth = ctx.in.depth;
-    if (!src || !rawDepth) return { image: src };
+    const rawDepth = depthFor(ctx.in.depth, src);
+    if (!src) return { image: null };
+    if (!rawDepth) {
+      // the same as before: no depth, nothing made
+      ctx.note('Needs a depth map: wire one into Depth, or send a picture that carries a Depth layer');
+      return { image: null };
+    }
+    if (!ctx.in.depth) ctx.note("Using the picture's Depth layer");
     const depth = p.smooth > 0.05 ? gaussianBlur(ctx.gpu, rawDepth, (p.smooth * rawDepth.width) / src.width) : rawDepth;
     const sweep = Math.round(p.sweep);
     // the place of the wave, 0 = nearest .. 1 = farthest; it wraps, so a whole number of sweeps closes the loop
