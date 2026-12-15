@@ -393,7 +393,7 @@ export const DEPTH_PARAMS = {
     nearLevel: { advanced: true, type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Near level', group: 'Output', hint: 'Output value of the nearest depth. Move both levels toward each other for a shallower scene.' },
     farLevel: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Far level', group: 'Output', hint: 'Output value of the farthest depth.' },
     invert: { type: 'bool', default: false, label: 'Invert', group: 'Output', hint: 'Black = near.' },
-    paint: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Paint strength', group: 'Corrections', hint: 'Paint a Paint Mask and wire it to Nearer paint (white pulls nearer) or Farther paint (white pushes farther). The brush softness of the Paint Mask is the falloff. Applied last.' },
+    paint: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Paint strength', group: 'Corrections', hint: 'Paint a Roto Paint and wire it to Nearer paint (white pulls nearer) or Farther paint (white pushes farther). The brush softness of the Roto Paint is the falloff. Applied last.' },
     stabilize: { advanced: true, type: 'bool', default: false, label: 'Stabilize', group: 'Video', hint: 'Stretches the depth to the full range using a range measured once at the moment below, so it never flickers. Off = fixed ranges (also flicker-free).' },
     analysisAt: { advanced: true, type: 'number', default: 0, min: 0, max: 3600, softMax: 60, step: 0.05, unit: 's', label: 'Analyze at', group: 'Video', hint: 'Moment used for the frozen measurements (Stabilize, and the automatic subject colors on moving pictures).' },
 } satisfies ParamSchema;
