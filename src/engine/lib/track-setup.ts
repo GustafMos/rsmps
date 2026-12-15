@@ -27,7 +27,7 @@ export function clipSource(g: GraphDoc, trackId: string): { node: string; port: 
 export const NO_CLIP = 'Wire a clip into Track Camera first: the footage under the object comes from it.';
 
 /** The Stack Layers node this track's clean footage already feeds (and that holds one of its objects), if any. */
-function stackOf(g: GraphDoc, registry: Registry, trackId: string): NodeInstance | null {
+export function stackOf(g: GraphDoc, registry: Registry, trackId: string): NodeInstance | null {
   const clip = clipSource(g, trackId);
   if (!clip) return null;
   const objs = new Set(g.edges.filter((e) => e.from.node === trackId && e.from.port === 'camera').map((e) => e.to.node));
