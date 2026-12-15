@@ -58,8 +58,8 @@ describe('effectiveWorkMode', () => {
     d.project = { ...d.project, workMode: 'render' };
     expect(effectiveWorkMode(doc([node('image-out', { enabled: false, sendTo: [{ id: 'd1', kind: 'stream', on: true }] })], { project: d.project }), registry)).toBe('render');
   });
-  it('without a choice: file only is render, live only is live, both or nothing is undefined', () => {
-    expect(effectiveWorkMode(doc([node('image-out')]), registry)).toBe('render');
+  it('without a choice: live only is live, everything else is undefined', () => {
+    expect(effectiveWorkMode(doc([node('image-out')]), registry)).toBeUndefined();
     expect(effectiveWorkMode(doc([node('image-out', { enabled: false, sendTo: [{ id: 'a', kind: 'stream', on: true }] })]), registry)).toBe('live');
     expect(effectiveWorkMode(doc([node('image-out', { sendTo: [{ id: 'a', kind: 'stream', on: true }] })]), registry)).toBeUndefined();
     expect(effectiveWorkMode(doc([]), registry)).toBeUndefined();

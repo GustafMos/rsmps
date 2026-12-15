@@ -71,13 +71,15 @@ export function abilitiesOf(doc: Pick<GraphDoc, 'nodes'> & { kind?: string }, re
 }
 
 /**
- * What the project can do for the "Made for" note: its outputs plus a choice made by hand (`workMode` 'live' counts as going live,
- * 'render' as making a file), so a project set up by hand as a live show does not tell its Web Page node it is in the wrong place.
+ * What the project can do for the "Made for" note: its outputs plus the choice made by hand. Any project counts as able to go live unless it is
+ * set by hand to 'render' (making a file).
  */
 export function abilitiesWithChoice(doc: Pick<GraphDoc, 'nodes' | 'project'> & { kind?: string }, registry: Pick<Registry, 'get'>): ProjectAbilities {
   const a = abilitiesOf(doc, registry);
   const m = doc.project.workMode;
-  if (m === 'live' && !a.live) return { ...a, live: true };
+  // Going live runs from the app today (no live row on the Output yet), so every project can go live unless it was set by hand to
+  // "Making a file". Without this every webcam in a project with an Output would be told it is in the wrong place.
+  if (m !== 'render' && !a.live) return { ...a, live: true };
   if (m === 'render' && !a.file) return { ...a, file: true };
   return a;
 }
@@ -87,14 +89,15 @@ export const hasAnyAbility = (a: ProjectAbilities): boolean => a.live || a.file 
 
 /**
  * The work mode the project behaves with. An explicit `project.workMode` (older files, or "Set it by hand") always wins, so old
- * projects behave exactly as before. Without one: 'live' when it only goes live, 'render' when it only makes a file, else undefined.
+ * projects behave exactly as before. Without one: 'live' when it only goes live, else undefined.
  */
 export function effectiveWorkMode(doc: Pick<GraphDoc, 'nodes' | 'project'> & { kind?: string }, registry: Pick<Registry, 'get'>): 'live' | 'render' | undefined {
   const explicit = doc.project.workMode;
   if (explicit === 'live' || explicit === 'render') return explicit;
   const a = abilitiesOf(doc, registry);
+  // Only "live" is derived. A project that just has an Output stays undefined ("both"), exactly as before this change: nearly every
+  // project has an Output, and going live does not show on the graph yet, so "file only" cannot be told from "not sure".
   if (a.live && !a.file) return 'live';
-  if (a.file && !a.live) return 'render';
   return undefined;
 }
 
