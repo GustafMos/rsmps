@@ -12,6 +12,7 @@ export interface CoreExports {
   rs_alloc(len: number): number;
   rs_free(ptr: number, len: number): void;
   rs_abi_version(): number;
+  rs_crowd_advance(base: number, n: number, cols: number, rows: number, k: number, damp: number, push: number, pushing: number, maxS: number): void;
   rs_label_max_comps(w: number, h: number): number;
   rs_label_components(rgba: number, w: number, h: number, thr: number, labelsOut: number, compsOut: number): number;
 }

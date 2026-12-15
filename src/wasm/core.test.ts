@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { coreAvailable, getCore, setCoreEnabled } from './core';
+import { simulateCrowd } from '../engine/lib/rearrange-crowd';
 import { labelComponentsEx, labelComponentsExJs } from '../engine/lib/track-core';
 
 afterEach(() => setCoreEnabled(true));
@@ -68,5 +69,41 @@ describe('Rust core: label components', () => {
     expect(coreAvailable()).toBe(false);
     const b = labelComponentsEx(px, w, h);
     expect(b).toEqual(a);
+  });
+});
+
+function shuffled(n: number, seed: number): Int32Array {
+  const r = rng(seed);
+  const a = Int32Array.from({ length: n }, (_, i) => i);
+  for (let i = n - 1; i > 0; i--) {
+    const j = Math.floor(r() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+describe('Rust core: crowd motion', () => {
+  for (const [cols, rows, pushing] of [[1, 1, 0.5], [2, 3, 0.5], [24, 20, 0.5], [24, 20, 0], [40, 30, 1], [64, 48, 0.2]] as const) {
+    it(`${cols}x${rows} pushing ${pushing}: every keyframe is identical to JS`, () => {
+      const dest = shuffled(cols * rows, cols * 31 + rows);
+      setCoreEnabled(false);
+      const js = simulateCrowd({ cols, rows, dest, pushing });
+      setCoreEnabled(true);
+      const rs = simulateCrowd({ cols, rows, dest, pushing });
+      expect(rs.keyframes.length).toBe(js.keyframes.length);
+      for (let k = 0; k < js.keyframes.length; k++) expect(Array.from(rs.keyframes[k])).toEqual(Array.from(js.keyframes[k]));
+    });
+  }
+  it('a tight crowd with full pushing agrees closely', () => {
+    const cols = 8;
+    const rows = 8;
+    const dest = shuffled(cols * rows, 3);
+    setCoreEnabled(false);
+    const js = simulateCrowd({ cols, rows, dest, pushing: 1 });
+    setCoreEnabled(true);
+    const rs = simulateCrowd({ cols, rows, dest, pushing: 1 });
+    const a = js.keyframes[js.keyframes.length - 1];
+    const b = rs.keyframes[rs.keyframes.length - 1];
+    for (let i = 0; i < a.length; i++) expect(Math.abs(a[i] - b[i])).toBeLessThan(1e-4);
   });
 });

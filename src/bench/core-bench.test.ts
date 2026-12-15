@@ -5,13 +5,14 @@
  */
 import { describe, it } from 'vitest';
 import { setCoreEnabled } from '../wasm/core';
+import { simulateCrowd } from '../engine/lib/rearrange-crowd';
 import { labelComponentsEx } from '../engine/lib/track-core';
 
 const on = process.env.CORE_BENCH === '1';
 const rows: string[] = [];
 
 function median(f: () => void, runs = 30): number {
-  for (let i = 0; i < 5; i++) f();
+  for (let i = 0; i < Math.min(5, runs); i++) f();
   const t: number[] = [];
   for (let i = 0; i < runs; i++) {
     const a = performance.now();
@@ -22,12 +23,14 @@ function median(f: () => void, runs = 30): number {
   return t[Math.floor(runs / 2)];
 }
 
-function compare(kernel: string, size: string, run: () => void) {
+function compare(kernel: string, size: string, run: () => void, runs = 30) {
   setCoreEnabled(false);
-  const js = median(run);
+  const js = median(run, runs);
   setCoreEnabled(true);
-  const rs = median(run);
-  rows.push(`| ${kernel} | ${size} | ${js.toFixed(3)} | ${rs.toFixed(3)} | ${(js / rs).toFixed(2)}x |`);
+  const rs = median(run, runs);
+  const row = `| ${kernel} | ${size} | ${js.toFixed(3)} | ${rs.toFixed(3)} | ${(js / rs).toFixed(2)}x |`;
+  rows.push(row);
+  process.stdout.write(row + '\n'); // shown at once, so a filtered run (-t) still prints its rows
 }
 
 function rng(seed: number) {
@@ -58,6 +61,19 @@ describe.skipIf(!on)('core bench', () => {
       compare('labelComponentsEx', `${w}x${h} ${kind}`, () => { labelComponentsEx(px, w, h, 128); });
     }
   });
+  it('crowd (all 240 steps and keyframes)', () => {
+    // default detail is 96 (9216 cells); 10x the count is about 304 x 304
+    for (const [cols, runs] of [[96, 30], [304, 5]]) {
+      const n = cols * cols;
+      const r = rng(9);
+      const dest = Int32Array.from({ length: n }, (_, i) => i);
+      for (let i = n - 1; i > 0; i--) {
+        const j = Math.floor(r() * (i + 1));
+        [dest[i], dest[j]] = [dest[j], dest[i]];
+      }
+      compare('crowd advance', `${cols}x${cols} cells`, () => { simulateCrowd({ cols, rows: cols, dest, pushing: 0.5 }); }, runs);
+    }
+  }, 600_000);
   it('table', () => {
      process.stdout.write('\n| kernel | size | JS ms | Rust ms | speedup |\n|---|---|---|---|---|\n' + rows.join('\n') + '\n');
   });
