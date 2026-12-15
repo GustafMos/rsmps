@@ -69,12 +69,12 @@ export default defineNode({
       type: 'enum',
       default: 'stretch',
       options: [
-        { value: 'stretch', label: 'Speed it up or slow it down' },
-        { value: 'fade', label: 'Keep its speed, fade the ends together' },
+        { value: 'stretch', label: 'Change its speed' },
+        { value: 'fade', label: 'Fade the ends' },
         { value: 'bounce', label: 'There and back' },
       ],
       label: 'How to fit',
-      hint: 'Speed it up or slow it down: the whole clip always fits the loop. Fade: it keeps its speed, the start of each round fades in from the footage after the end. There and back: it plays forward, then backwards.',
+      hint: 'Change its speed: the whole clip always fits the loop. Fade the ends: it keeps its speed, the start of each round fades in from the footage after the end. There and back: it plays forward, then backwards.',
     },
     blend: {
       type: 'number',
@@ -112,7 +112,7 @@ export default defineNode({
     steps: [
       'Easiest: select the video and press "Fit to the loop". It adds this node, wires it and fills in the clip length for you.',
       'By hand: wire the clip or animation into Image and type its length in Clip length.',
-      'Choose Plays per loop, and How to fit: speed it up or slow it down, keep its speed and fade the ends together, or there and back.',
+      'Choose Plays per loop, and How to fit: change its speed, keep its speed and fade the ends, or there and back.',
       'Repeat gives something its own loop. Loop Sync makes it follow the project loop.',
     ],
     needs: [{ input: 'image', hint: 'The clip or animation to fit to the loop.' }],

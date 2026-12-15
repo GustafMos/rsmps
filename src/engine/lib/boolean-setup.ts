@@ -131,7 +131,7 @@ export function moveResult3d(g: GraphDoc, registry: Registry, boolId: string): {
 
 /** Can this node be given a loop of its own? It makes a picture, and is not a Repeat itself. */
 export function canGiveOwnLoop(registry: Registry, node: NodeInstance | undefined): boolean {
-  if (!node || node.type === 'repeat' || !registry.get('repeat')) return false;
+  if (!node || node.type === 'repeat' || node.type === 'loop-sync' || !registry.get('repeat')) return false;
   const def = defOf(registry, node);
   return def?.outputs?.image?.type === 'image';
 }

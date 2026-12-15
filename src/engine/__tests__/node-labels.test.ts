@@ -19,8 +19,6 @@ const SKIP_NODES: Record<string, string> = {
 const LONG_OPTIONS: Record<string, number> = {
   // "Diffusion · Jarvis–Judice–Ninke": the family prefix groups the dropdown and the surname chain cannot be shortened.
   'dither.algorithm': 34,
-  // Loop Sync's three ways to fit are whole plain sentences ("Keep its speed, fade the ends together"): they say what happens to the clip.
-  'loop-sync.fit': 40,
 };
 
 const defs = () => {
