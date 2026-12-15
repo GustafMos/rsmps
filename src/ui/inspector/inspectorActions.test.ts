@@ -277,7 +277,7 @@ describe('inspector actions', () => {
 });
 
 describe('stamp into a landscape', () => {
-  it('adds Hills, Stamp into Terrain and Terrain 3D, wired, in one edit; offered on a 3D Object and a Rock', () => {
+  it('adds Hills, Terrain Stamp and Terrain 3D, wired, in one edit; offered on a 3D Object and a Rock', () => {
     for (const type of ['object-3d', 'rock']) {
       const node: NodeInstance = { id: 'o', type, x: 0, y: 0, params: {} };
       const ed = setup([node]);

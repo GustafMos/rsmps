@@ -1419,7 +1419,7 @@ export const TEMPLATES: Template[] = [
     id: 'mountain-from-model',
     title: 'Mountain from a model',
     group: '3D',
-    description: 'A rock is pressed into rolling hills like a stamp, then rain weathers it into a mountain. Swap the Rock for any 3D shape, or move and size it on Stamp into Terrain.',
+    description: 'A rock is pressed into rolling hills like a stamp, then rain weathers it into a mountain. Swap the Rock for any 3D shape, or move and size it on Terrain Stamp.',
     graph: build(
       'Mountain from a model',
       [

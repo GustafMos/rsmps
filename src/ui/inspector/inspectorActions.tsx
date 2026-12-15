@@ -333,7 +333,7 @@ function StampIntoLand({ id, ed, app }: ActionCtx) {
       <button className="rs-btn" data-stamp-land onClick={run}>
         {stampOf(ed.level, id) ? 'Show its landscape' : 'Stamp into a landscape'}
       </button>
-      <p className="rs-insp__hint">Presses this shape into rolling land, like a stamp. Adds Hills, Stamp into Terrain and Terrain 3D, wired for you. Move and size it on the Stamp.</p>
+      <p className="rs-insp__hint">Presses this shape into rolling land, like a stamp. Adds Hills, Terrain Stamp and Terrain 3D, wired for you. Move and size it on the Stamp.</p>
     </div>
   );
 }
