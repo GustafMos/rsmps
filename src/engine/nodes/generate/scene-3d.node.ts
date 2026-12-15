@@ -1,3 +1,4 @@
+import { rtUnblock } from '../../lib/raytrace/rt-guard';
 import { defineNode } from '../../define';
 import { applyCameraLight, GROUND_PARAMS, LIGHT_FROM_CAMERA_PARAM, LIGHT_PARAMS } from '../../lib/gen-3d';
 import { renderModelPartsFull } from '../../lib/model-render';
@@ -99,6 +100,7 @@ export default defineNode({
     const parts: ModelPart[] = (ctx.in.models ?? []).flatMap((m) => (m && m.kind === 'model' ? m.parts : []));
     const sky = ctx.in.sky ?? null;
     const rt = p.raytraced === true;
+    if (!rt) rtUnblock(); // unticking Raytraced lets the next tick try again after a failure
     const r = await renderModelPartsFull(ctx, p, size, ctx.in.camera, parts, {
       sky,
       skyBehind: !!sky && p.skyBehind !== false,

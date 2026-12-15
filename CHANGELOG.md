@@ -4,6 +4,23 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+## [0.90.0-beta.28] - 2026-12-15
+
+High precision for grading, and raytracing tells you its speed.
+
+### Added
+- **High precision**: a new switch in Project settings (Canvas) draws every picture in 16-bit float instead of 8-bit. Gradients stop banding and color work (Exposure, Curves, grading) keeps its fine steps. It uses about twice the memory and is slower on phones, so it is off by default; best for grading and for footage you will export. Devices that cannot do it show the switch greyed with a line saying so, and projects that have it on still open there (in 8-bit). To try it, open Project settings, find Canvas and switch High precision on.
+- A Grade frame made by "Add grade" offers a one-click "Turn on High precision" on its first node while the project is in 8-bit.
+- **Raytraced: the node line now reports speed.** When the traced picture is finished it reads "Raytraced · done · 64 passes · 38 ms each · 256 px tiles" (passes, milliseconds per pass measured on your card, and the tile size the card settled on). To try it, tick Raytraced on a 3D Scene and wait. Send that line when asking about speed.
+- New page docs/RAYTRACING.md: what Raytraced does, how to use it in 4 steps, what is traced, the known limits and how it is built.
+
+### Fixed
+- Raytraced no longer freezes the picture and breaks the app on Windows (Firefox and Edge). The raytracing program had grown so large that some graphics cards spent far too long preparing it and then reset. It is now much smaller to prepare, starts with small pieces of the picture, and if a graphics card still cannot do it, the 3D Scene keeps showing the normal picture with a plain note ("Raytraced could not start on this graphics card" or "Raytraced stopped: the graphics card reset. Untick and tick to try again.") instead of breaking the page. While the raytracing program is being prepared the 3D Scene shows the normal picture with "Raytraced · preparing".
+
+### Known limits
+- Raytraced: no focus blur in the traced picture (the Camera has no focus value; depth of field still works with Depth, Depth Convert and Lens Blur).
+- High precision uses about twice the memory and is slower on phones.
+
 ## [0.90.0-beta.27] - 2026-12-15
 
 Raytracing now traces smoke, fire and water, and grading is one click.

@@ -18,6 +18,7 @@ import {
   RT_NODE_BYTES, RT_SKY_COLS, RT_SKY_ROWS, RT_TEXTURE_SIZE, RT_TILE_FAST_MS, RT_TILE_MAX, RT_TILE_MIN, RT_TILE_SLOW_MS, RT_TILE_START, RT_TRI_BYTES,
   type RtFrame, type RtPacked, type RtVolume,
 } from './rt-layout';
+import { RtGpuError, rtDeviceLost, rtGuard } from './rt-guard';
 import { RT_KERNEL, RT_UNIFORM_BYTES, RT_UNIFORM_FLOATS, RT_UNIFORM_TILE_AT } from './rt-wgsl';
 
 export interface RtAccum {
@@ -74,6 +75,8 @@ export interface RtScene {
   /** Milliseconds one pass took in the last tracePasses call (call time / passes done), and how many tiles one pass was. */
   lastPassMs: number;
   lastPassTiles: number;
+  /** True once a group of tiles has been timed on this card (before that every group is a single small tile). */
+  calibrated?: boolean;
   /** True once destroyScene ran (or a newer scene took over its parts). */
   destroyed: boolean;
   /** Total GPU bytes held. */
@@ -331,6 +334,53 @@ function volsUniform(f: RtFrame): { data: ArrayBuffer; boxes: RtVolume[] } {
   return { data, boxes };
 }
 
+interface PipeState { pipeline: GPUComputePipeline | null; error: unknown; failed: boolean; promise: Promise<GPUComputePipeline> }
+const pipes = new WeakMap<GPUDevice, PipeState>();
+
+/**
+ * The raytrace kernel is big: building it synchronously stalls the whole graphics process for seconds (and on some cards for so long
+ * that the browser kills it). It is built with `createComputePipelineAsync`, once per device (a lost device is a new object, so it gets
+ * its own), inside the fail-safe scopes; a refusal is remembered and thrown as an RtGpuError.
+ */
+export function rtPipeline(gpu: NodeGpu): Promise<GPUComputePipeline> {
+  const dev = gpu.device;
+  let st = pipes.get(dev);
+  if (st?.failed) st = undefined; // a refused build is not kept for the next try (`rtPipelineReady` reports it first)
+  if (!st) {
+    const made: PipeState = { pipeline: null, error: undefined, failed: false, promise: undefined as unknown as Promise<GPUComputePipeline> };
+    made.promise = rtGuard(dev, () => {
+      const module = dev.createShaderModule({ label: 'raytrace', code: RT_KERNEL });
+      return dev.createComputePipelineAsync({ label: 'raytrace', layout: 'auto', compute: { module, entryPoint: 'main' } });
+    }).then(
+      (p) => (made.pipeline = p),
+      (err) => {
+        made.failed = true;
+        made.error = err;
+        throw err;
+      },
+    );
+    made.promise.catch(() => undefined); // read through `rtPipelineReady` / the awaiting caller, never "unhandled"
+    pipes.set(dev, (st = made));
+  }
+  return st.promise;
+}
+
+/** Forget the built kernel of a device (tests; a lost device needs nothing, it is a new object). */
+export function rtPipelineForget(dev: GPUDevice): void {
+  pipes.delete(dev);
+}
+
+/** The pipeline when it is built, null while it is still building (this starts the build); throws when the card refused it. */
+export function rtPipelineReady(gpu: NodeGpu): GPUComputePipeline | null {
+  const old = pipes.get(gpu.device);
+  if (old?.failed) {
+    pipes.delete(gpu.device); // reported once: unticking Raytraced and ticking again builds it afresh
+    throw old.error;
+  }
+  void rtPipeline(gpu);
+  return pipes.get(gpu.device)!.pipeline;
+}
+
 /**
  * Add `count` passes (numbered fromPass ...) into the sum buffer. Pass 0 overwrites the sum, the cover and the guides, later ones add.
  * Stops early when `budgetMs` (> 0) has been used, always after a whole pass, and does at least one. Returns the passes done.
@@ -349,12 +399,16 @@ export async function tracePasses(
 ): Promise<number> {
   if (frame.width !== accum.width || frame.height !== accum.height) throw new Error('The picture size does not match its accumulation buffer.');
   const dev = gpu.device;
-  const pipeline = gpu.computePipeline('raytrace', RT_KERNEL);
-  const ubo = gpu.scratch(RT_UNIFORM_BYTES, GPUBufferUsage.UNIFORM, 'rt-frame');
   const data = frameUniform(scene, frame);
-  dev.queue.writeBuffer(ubo, 0, data);
   const vols = volsUniform(frame);
-  const vbo = gpu.scratch(RT_VOLS_BYTES, GPUBufferUsage.UNIFORM, 'rt-gas');
+  let ubo!: GPUBuffer;
+  let vbo!: GPUBuffer;
+  // pipeline, uniforms and bind group inside error scopes: a card that refuses the kernel gives an RtGpuError here, nothing uncaptured
+  const pipeline = await rtPipeline(gpu); // compiled off the main stretch, once per device (see rtPipelineReady)
+  const { bind } = await rtGuard(dev, () => {
+  ubo = gpu.scratch(RT_UNIFORM_BYTES, GPUBufferUsage.UNIFORM, 'rt-frame');
+  dev.queue.writeBuffer(ubo, 0, data);
+  vbo = gpu.scratch(RT_VOLS_BYTES, GPUBufferUsage.UNIFORM, 'rt-gas');
   dev.queue.writeBuffer(vbo, 0, vols.data);
   const atlas = (i: number) => gpu.view(vols.boxes[i]?.atlas ?? scene.noAtlas);
   const skyTex = frame.sky.texture ?? scene.noSky;
@@ -384,6 +438,12 @@ export async function tracePasses(
       { binding: 19, resource: gasAtlasSampler(dev) },
     ],
   });
+  return { bind };
+  }).catch((err) => {
+    if (ubo) gpu.releaseScratch(ubo);
+    if (vbo) gpu.releaseScratch(vbo);
+    throw err;
+  });
   const fixed = opts.tile !== undefined;
   if (fixed) scene.tile = Math.max(1, Math.floor(opts.tile!));
   const W = frame.width;
@@ -403,25 +463,32 @@ export async function tracePasses(
         const bandH = Math.min(scene.tile, H - y);
         let x = 0;
         while (x < W) {
+          if (rtDeviceLost(dev)) throw new RtGpuError('the graphics card was reset', true);
           const tg = performance.now();
           let n = 0;
-          while (n < GROUP && x < W) {
-            const w = Math.min(scene.tile, W - x);
-            tail.set([x, y, w, bandH], 0);
-            tail[8] = pass;
-            dev.queue.writeBuffer(ubo, RT_UNIFORM_TILE_AT * 4, tail);
-            const enc = dev.createCommandEncoder({ label: 'rt-tile' });
-            const cp = enc.beginComputePass({ label: 'rt-tile' });
-            cp.setPipeline(pipeline);
-            cp.setBindGroup(0, bind);
-            cp.dispatchWorkgroups(Math.ceil(w / 8), Math.ceil(bandH / 8));
-            cp.end();
-            dev.queue.submit([enc.finish()]);
-            tiles++;
-            n++;
-            x += w;
-          }
+          // the first group on a card is ONE small tile: its time says how big the next ones may be (a watchdog reset needs one slow dispatch)
+          const group = scene.calibrated ? GROUP : 1;
+          await rtGuard(dev, () => {
+            while (n < group && x < W) {
+              const w = Math.min(scene.tile, W - x);
+              tail.set([x, y, w, bandH], 0);
+              tail[8] = pass;
+              dev.queue.writeBuffer(ubo, RT_UNIFORM_TILE_AT * 4, tail);
+              const enc = dev.createCommandEncoder({ label: 'rt-tile' });
+              const cp = enc.beginComputePass({ label: 'rt-tile' });
+              cp.setPipeline(pipeline);
+              cp.setBindGroup(0, bind);
+              cp.dispatchWorkgroups(Math.ceil(w / 8), Math.ceil(bandH / 8));
+              cp.end();
+              dev.queue.submit([enc.finish()]);
+              tiles++;
+              n++;
+              x += w;
+            }
+          });
           await dev.queue.onSubmittedWorkDone();
+          if (rtDeviceLost(dev)) throw new RtGpuError('the graphics card was reset', true);
+          scene.calibrated = true;
           if (!fixed) {
             const per = (performance.now() - tg) / n;
             if (per > RT_TILE_SLOW_MS) scene.tile = Math.max(RT_TILE_MIN, Math.floor(scene.tile / 2));

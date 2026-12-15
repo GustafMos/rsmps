@@ -100,6 +100,8 @@ A live run that is far behind the frame asked for (Play pressed while Fill cache
 
 ## Raytraced 3D Scene (what each material looks like)
 
+The whole feature (how to use it, what is traced, known limits, how it is built): [RAYTRACING.md](RAYTRACING.md).
+
 Ticking Raytraced on a 3D Scene (Lighting, on a computer) draws the wired models with real light: a soft sun shadow, light bouncing between things (a red box
 reddens the floor beside it), true reflections, glowing things that really light their neighbours, and a wired Sky that lights and is mirrored (a Sky with a bright sun or lamp sharpens much sooner: its bright parts are aimed at directly). The normal
 picture shows first and the traced one sharpens over a few seconds (Raytrace quality: Quick 16 passes, Good 64, Best 256; High quality render uses Best).

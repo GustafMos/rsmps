@@ -17,8 +17,9 @@ import type { CameraValue, ImageValue, ModelPart, NodeGpu, SkyValue } from '../.
 import type { ModelRenderCtx, PartsDrawParams } from '../model-render';
 import { resolveAndDenoise } from './rt-denoise';
 import { RT_MAX_PIXELS, RT_MAX_SPARKS, RT_MAX_VOLUMES, RT_STACK, RT_TILE_MIN, type RtFrame, type RtPacked, type RtVolume } from './rt-layout';
+import { failNote, rtBlock, rtBlocked, rtGuard, rtWatchLost } from './rt-guard';
 import { packScene, rtForgetLive, rtRole, type PackOptions, rtLiveCount, rtUnsupported } from './rt-scene';
-import { createAccum, destroyAccum, destroyScene, disposeSkyTables, skyTable, tracePasses, uploadScene, type RtAccum, type RtScene } from './rt-trace';
+import { rtPipeline, rtPipelineReady, createAccum, destroyAccum, destroyScene, disposeSkyTables, skyTable, tracePasses, uploadScene, type RtAccum, type RtScene } from './rt-trace';
 
 export interface RtRequest {
   p: PartsDrawParams & { shadowSoftness?: number };
@@ -81,6 +82,8 @@ interface Entry {
   scene: RtScene;
   frame: RtFrame;
   passes: number;
+  /** Milliseconds spent tracing so far (all calls), for the speed line. */
+  ms: number;
   note: string;
 }
 
@@ -400,7 +403,41 @@ export function renderRaytraced(ctx: ModelRenderCtx, r: RtRequest): Promise<RtAn
   return run;
 }
 
+/** The one plain line the owner can read off a real card: passes, measured milliseconds per pass, and the tile edge the card settled on. */
+export function speedLine(e: { passes: number; ms: number; scene: { tile: number } }): string {
+  const each = e.passes > 0 && e.ms > 0 ? ` · ${Math.max(1, Math.round(e.ms / e.passes))} ms each · ${e.scene.tile} px tiles` : '';
+  return `Raytraced · done · ${e.passes} passes${each}`;
+}
+
+/**
+ * Never throws into the frame loop: any failure (a GPU error caught in a scope, a lost device, a bug) switches raytracing off for the
+ * session with one plain note, frees what was held, and answers "draw it the normal way".
+ */
 async function renderRaytracedNow(ctx: ModelRenderCtx, r: RtRequest): Promise<RtAnswer> {
+  if (ctx.host.canRaytrace?.() !== false) {
+    const blocked = rtBlocked();
+    if (blocked) {
+      ctx.note?.(blocked);
+      return { kind: 'raster' };
+    }
+  }
+  try {
+    return await traceNow(ctx, r);
+  } catch (err) {
+    const text = failNote(err);
+    console.warn('Raytraced switched off:', err);
+    rtBlock(text);
+    try {
+      rtDispose(ctx.gpu);
+    } catch {
+      /* the device may be gone */
+    }
+    ctx.note?.(rtBlocked() ?? text);
+    return { kind: 'raster' };
+  }
+}
+
+async function traceNow(ctx: ModelRenderCtx, r: RtRequest): Promise<RtAnswer> {
   const raster: RtAnswer = { kind: 'raster' };
   const note = (t: string) => ctx.note?.(t);
   // 1. a phone draws the normal picture
@@ -419,6 +456,8 @@ async function renderRaytracedNow(ctx: ModelRenderCtx, r: RtRequest): Promise<Rt
     return raster;
   }
   const gpu = ctx.gpu;
+  rtWatchLost(gpu.device);
+  const G = <T>(fn: () => T | Promise<T>): Promise<T> => rtGuard(gpu.device, fn);
   const st = stateOf(gpu);
   touchIdleTimer();
   // 3. who is asking (a cheap walk, nothing packed)
@@ -427,6 +466,12 @@ async function renderRaytracedNow(ctx: ModelRenderCtx, r: RtRequest): Promise<Rt
   const refused = st.refused.get(key);
   if (refused) {
     note(refused);
+    return raster;
+  }
+  // the kernel is built in the background; until then the normal picture stands in (a refusal throws into the fail-safe above)
+  if (ctx.quality === 'final') await rtPipeline(gpu);
+  else if (!rtPipelineReady(gpu)) {
+    ctx.provisional?.('Raytraced · preparing');
     return raster;
   }
   const pack = async (): Promise<RtPacked | null> => {
@@ -444,9 +489,9 @@ async function renderRaytracedNow(ctx: ModelRenderCtx, r: RtRequest): Promise<Rt
     }
     return packed;
   };
-  const upload = (packed: RtPacked): RtScene | null => {
+  const upload = async (packed: RtPacked): Promise<RtScene | null> => {
     try {
-      return sceneFor(st, packed);
+      return await G(() => sceneFor(st, packed));
     } catch (err) {
       if (err instanceof Error && /too large/.test(err.message)) {
         refuse(st, key, NOTE_BIG);
@@ -456,18 +501,18 @@ async function renderRaytracedNow(ctx: ModelRenderCtx, r: RtRequest): Promise<Rt
       throw err;
     }
   };
-  const frame = frameOf(r, seed, r.sky ? await skyTable(gpu, r.sky) : null);
+  const frame = frameOf(r, seed, r.sky ? await G(() => skyTable(gpu, r.sky!)) : null);
 
   // 4. an export: every pass in one call, no provisional answer
   if (ctx.quality === 'final') {
     const packed = await pack();
     if (!packed) return raster;
-    const scene = upload(packed);
+    const scene = await upload(packed);
     if (!scene) return raster;
-    const accum = createAccum(gpu, r.width, r.height);
+    const accum = await G(() => createAccum(gpu, r.width, r.height));
     try {
       await tracePasses(gpu, scene, frame, accum, 0, r.passes, 0);
-      const out = resolve(r, gpu, accum, r.passes);
+      const out = await G(() => resolve(r, gpu, accum, r.passes));
       return { kind: 'picture', image: out.image, depth: out.depth };
     } finally {
       destroyAccum(gpu, accum);
@@ -488,7 +533,7 @@ async function renderRaytracedNow(ctx: ModelRenderCtx, r: RtRequest): Promise<Rt
     // playback runs: no tracing now, the picture so far stands in
     ctx.provisional?.(entry.note);
     if (entry.passes <= 0) return raster;
-    const out = resolve(r, gpu, entry.accum, entry.passes);
+    const out = await G(() => resolve(r, gpu, entry!.accum, entry!.passes));
     return { kind: 'picture', image: out.image, depth: out.depth };
   }
   if (!entry && ctx.host.refineNow?.() === false) {
@@ -498,10 +543,10 @@ async function renderRaytracedNow(ctx: ModelRenderCtx, r: RtRequest): Promise<Rt
   if (!entry) {
     const packed = await pack();
     if (!packed) return raster;
-    const scene = upload(packed);
+    const scene = await upload(packed);
     if (!scene) return raster;
     room(st, r.width * r.height);
-    entry = { key, accum: createAccum(gpu, r.width, r.height), scene, frame, passes: 0, note: 'Raytraced · starting' };
+    entry = { key, accum: await G(() => createAccum(gpu, r.width, r.height)), scene, frame, passes: 0, ms: 0, note: 'Raytraced · starting' };
     st.entries.push(entry);
   } else {
     st.entries = st.entries.filter((e) => e !== entry);
@@ -512,6 +557,7 @@ async function renderRaytracedNow(ctx: ModelRenderCtx, r: RtRequest): Promise<Rt
   e.frame.volumes = volumesOf(r); // so is the atlas of an earlier ask
   const done = await tracePasses(gpu, e.scene, e.frame, e.accum, e.passes, r.passes - e.passes, ASK_BUDGET_MS);
   e.passes += done;
+  e.ms += e.scene.lastPassMs * done;
   // a card that needs more than 200 ms for even the smallest tile: not for this scene
   if (e.scene.tile <= RT_TILE_MIN && e.scene.lastPassTiles > 0 && e.scene.lastPassMs / e.scene.lastPassTiles > TOO_SLOW_TILE_MS) {
     dropEntry(st, e);
@@ -519,14 +565,14 @@ async function renderRaytracedNow(ctx: ModelRenderCtx, r: RtRequest): Promise<Rt
     note(NOTE_SLOW);
     return raster;
   }
-  const out = resolve(r, gpu, e.accum, e.passes);
+  const out = await G(() => resolve(r, gpu, e.accum, e.passes));
   if (e.passes < r.passes) {
     e.note = `Raytraced · sharpening ${e.passes} of ${r.passes}`;
     ctx.provisional?.(e.note);
   } else {
     // finished: the engine now caches this picture. The sum buffer is freed, the scene stays for the next picture.
     dropEntry(st, e);
-    note('Raytraced · done');
+    note(speedLine(e));
   }
   return { kind: 'picture', image: out.image, depth: out.depth };
 }

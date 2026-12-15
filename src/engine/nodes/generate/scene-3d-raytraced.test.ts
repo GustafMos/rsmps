@@ -1,3 +1,4 @@
+import { rtPipeline } from '../../lib/raytrace/rt-trace';
 import { expect, it, vi } from 'vitest';
 import { gasPart, liquidPart } from '../../lib/model-value';
 import { testAtlas } from '../../lib/raytrace/rt-testutil';
@@ -99,7 +100,13 @@ it('with the tick on, asked again and again: the normal picture first, then prov
   const h = await H();
   const g = doc(QUICK);
   const raster = (await ask(h, doc({ raytraced: false }))).data;
-  const first = await ask(h, g);
+  let first = await ask(h, g);
+  if (first.res.provisional?.get('s') === 'Raytraced · preparing') {
+    // the kernel builds in the background: the normal picture stands in until it is ready
+    expect(same(first.data, raster)).toBe(true);
+    await rtPipeline(h.gpu.facade());
+    first = await ask(h, g);
+  }
   expect(first.res.provisional?.get('s')).toBe('Raytraced · starting');
   expect(same(first.data, raster)).toBe(true); // the normal picture
   const notes: string[] = [];
@@ -113,11 +120,11 @@ it('with the tick on, asked again and again: the normal picture first, then prov
   }
   console.log('DBG', JSON.stringify(notes), [...(last.res.notes ?? [])], [...last.res.timings.keys()], last.res.errors.size);
   expect(last.res.provisional).toBeUndefined();
-  expect(last.res.notes?.get('s')).toBe('Raytraced · done');
+  expect(last.res.notes?.get('s')).toMatch(/^Raytraced · done · \d+ passes/);
   expect(same(last.data, raster)).toBe(false); // the traced picture
   const again = await ask(h, g);
   expect(again.res.timings.has('s')).toBe(false); // from the cache: nothing rendered
-  expect(again.res.notes?.get('s')).toBe('Raytraced · done'); // a cached node keeps its note
+  expect(again.res.notes?.get('s')).toMatch(/^Raytraced · done · \d+ passes/); // a cached node keeps its note
   expect(same(again.data, last.data)).toBe(true);
   // the final quality (an export) makes exactly the same bytes in one call
   h.engine.clear();
@@ -191,7 +198,7 @@ it('Ground shadow with Raytraced: no "cannot draw" note, a traced picture, a sha
   const g = only({ ...QUICK, groundShadow: true, groundStrength: 1 });
   let last = await ask(h, g);
   for (let i = 0; i < 120 && last.res.provisional; i++) last = await ask(h, g);
-  expect(last.res.notes?.get('s')).toBe('Raytraced · done');
+  expect(last.res.notes?.get('s')).toMatch(/^Raytraced · done · \d+ passes/);
   const plain = await ask(h, only(QUICK));
   let withGround = 0, withoutGround = 0;
   for (let i = 3; i < last.data.length; i += 4) { if (last.data[i] > 0) withGround++; if (plain.data[i] > 0) withoutGround++; }

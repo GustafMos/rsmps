@@ -1,7 +1,7 @@
 /**
  * Raytraced 3D Scene, layer 1: the path tracing kernel (WGSL). One compute dispatch = one sample per pixel of one tile.
  *
- * Only `rtNearest` and `rtShadow` (both thin wrappers over `rtTrace`) read `nodes` and `tris`; layer 2 swaps exactly these two. rtShadow answers how much light arrives (a colour): clear glass lets it through, tinted.
+ * Only `rtNearest` and `rtShadow` (both thin wrappers over `rtTrace`, in RT_BACKENDS) walk `nodes` and `tris`; layer 2 swaps exactly these two. rtShadow answers how much light arrives (a colour): clear glass lets it through, tinted.
  * Random numbers come from hash(pixel, pass, seed) only, so the sum buffer is bit-identical however passes and tiles were split.
  * Every user-facing number arrives in the `U` uniform (rule 24); the only literals are layout constants from rt-layout.ts.
  *
@@ -12,13 +12,149 @@
  * (sampled, filterable), 19 the linear clamp sampler they are read with.
  * That is 8 storage buffers, 2 storage textures, 2 uniform buffers and 7 sampled textures: inside the default limits (8, 4, 12, 16).
  */
-import { RT_MAX_SPARKS, RT_WGSL_CONSTS, RT_WGSL_STRUCTS, RT_WGSL_VOL_STRUCTS, RT_WGSL_UNPACK, RT_GUIDE_ALBEDO_FORMAT, RT_GUIDE_NORMAL_DEPTH_FORMAT } from './rt-layout';
+import { RT_MAX_SPARKS, RT_WGSL_CONSTS, RT_WGSL_STRUCTS, RT_WGSL_VOL_STRUCTS, RT_WGSL_UNPACK, RT_GUIDE_ALBEDO_FORMAT, RT_GUIDE_NORMAL_DEPTH_FORMAT, type RtBackend } from './rt-layout';
 
 /** Floats of the `U` uniform (14 vec4). Field order is written by rt-trace.ts `frameUniform`. */
 export const RT_UNIFORM_FLOATS = 56;
 /** First float of the part of the uniform that changes per tile (tile, size, pass: 12 words). */
 export const RT_UNIFORM_TILE_AT = 44;
 export const RT_UNIFORM_BYTES = RT_UNIFORM_FLOATS * 4;
+
+/**
+ * Layer 2 hook: the ONLY WGSL that reads the BVH (`nodes`, and `tris` while walking). `rtNearest` = the nearest hit, `rtShadow` = how much
+ * light arrives (any-hit). The rest of the kernel reaches the BVH through these two and reads a hit's triangle only through `rtSurface`.
+ * To add a hardware ray-query backend: add a value to `RtBackend` (rt-layout.ts) and a text here that defines the same two functions
+ * (plus `rtTrace`'s outputs `gVis`, `gThick`, `gAbs` used by rtShadow's callers), then switch `RT_BACKEND`. Only 'compute' exists.
+ */
+const RT_BACKEND_COMPUTE = /* wgsl */ `
+/** Light that gets through the glass met by the last any-hit walk (rtShadow). */
+var<private> gVis: vec3<f32>;
+/** Absorbing glass met by the last any-hit walk: thickness crossed (front -t, back +t) and the absorption of the last one met. */
+var<private> gThick: f32;
+var<private> gAbs: vec3<f32>;
+
+fn rtTrace(o: vec3<f32>, d: vec3<f32>, tmax: f32, anyHit: bool, cull: bool) -> Hit {
+  var h: Hit;
+  h.t = tmax;
+  h.tri = -1;
+  h.inst = -1;
+  h.bu = 0.0;
+  h.bv = 0.0;
+  h.front = 1u;
+  let eps = u.sunDir.w;
+  let invD = safeInv(d);
+  var tstack: array<i32, RT_STACK>;
+  var mstack: array<i32, RT_STACK>;
+  var tsp = 1u;
+  tstack[0] = i32(u.pas.z);
+  var steps = 0u;
+  loop {
+    if (tsp == 0u || steps > RT_MAX_STEPS) { break; }
+    tsp = tsp - 1u;
+    steps = steps + 1u;
+    let nd = nodes[u32(tstack[tsp])];
+    if (!slab(nd.lo, nd.hi, o, invD, h.t)) { continue; }
+    if (nd.b >= 0) {
+      if (tsp + 2u <= RT_STACK) {
+        tstack[tsp] = nd.b;
+        tstack[tsp + 1u] = nd.a;
+        tsp = tsp + 2u;
+      }
+      continue;
+    }
+    for (var k = 0; k < -nd.b; k = k + 1) {
+      let ii = u32(nd.a + k);
+      let I = insts[ii];
+      // camera rays do not see hidden parts; every other ray does not see catchers
+      if ((I.flags & select(RT_INST_CATCHER, RT_INST_HIDDEN, cull)) != 0u) { continue; }
+      let om = vec3<f32>(dot(I.m0.xyz, o) + I.m0.w, dot(I.m1.xyz, o) + I.m1.w, dot(I.m2.xyz, o) + I.m2.w);
+      let dm = vec3<f32>(dot(I.m0.xyz, d), dot(I.m1.xyz, d), dot(I.m2.xyz, d));
+      let invM = safeInv(dm);
+      let flip = (I.flags & RT_INST_FLIP) != 0u;
+      var msp = 1u;
+      mstack[0] = 0;
+      while (msp > 0u && steps <= RT_MAX_STEPS) {
+        msp = msp - 1u;
+        steps = steps + 1u;
+        let n = nodes[I.nodeOffset + u32(mstack[msp])];
+        if (!slab(n.lo, n.hi, om, invM, h.t)) { continue; }
+        if (n.b >= 0) {
+          if (msp + 2u <= RT_STACK) {
+            mstack[msp] = n.b;
+            mstack[msp + 1u] = n.a;
+            msp = msp + 2u;
+          }
+          continue;
+        }
+        for (var j = 0; j < -n.b; j = j + 1) {
+          let gt = I.triOffset + u32(n.a + j);
+          let tr = tris[gt];
+          let e1 = tr.p1 - tr.p0;
+          let e2 = tr.p2 - tr.p0;
+          let pv = cross(dm, e2);
+          let det = dot(e1, pv);
+          if (abs(det) < 1e-20) { continue; }
+          let inv = 1.0 / det;
+          let tv = om - tr.p0;
+          let bu = dot(tv, pv) * inv;
+          if (bu < 0.0 || bu > 1.0) { continue; }
+          let qv = cross(tv, e1);
+          let bv = dot(dm, qv) * inv;
+          if (bv < 0.0 || bu + bv > 1.0) { continue; }
+          let t = dot(e2, qv) * inv;
+          if (t <= eps || t >= h.t) { continue; }
+          // The engine's space is left-handed (x right, y up, z into the screen) and its meshes wind counter-clockwise as seen from outside, so the
+          // algebraic face normal e1 x e2 points INTO the model: a face looks at the ray when e1 x e2 points along it, which is det < 0 here.
+          let front = (det < 0.0) != flip;
+          let m = mats[I.matBase + tr.mat];
+          if (cull && !front && (m.flags & RT_MATF_DOUBLE_SIDED) == 0u) { continue; }
+          // glass lets a shadow ray on, a little dimmer, tinted when the ray meets its front; it does not block
+          if (anyHit && m.kind == RT_MAT_GLASS) {
+            if ((I.flags & RT_INST_CUTOUT) != 0u && m.params.w > 0.0 && hitAlpha(I, m, attrs[gt], tr, bu, bv, o + d * t) < m.params.w) { continue; }
+            gVis = gVis * 0.96;
+            if (front) { gVis = gVis * m.color.rgb * I.tint.rgb; }
+            if ((m.flags & RT_MATF_ABSORB) != 0u) {
+              gThick = gThick + select(t, -t, front);
+              gAbs = m.second.rgb;
+            }
+            continue;
+          }
+          // cut out only where this material has a cut-off (raster decides per material, too)
+          if ((I.flags & RT_INST_CUTOUT) != 0u && m.params.w > 0.0) {
+            if (hitAlpha(I, m, attrs[gt], tr, bu, bv, o + d * t) < m.params.w) { continue; }
+          }
+          h.t = t;
+          h.tri = i32(gt);
+          h.inst = i32(ii);
+          h.bu = bu;
+          h.bv = bv;
+          h.front = select(0u, 1u, front);
+          if (anyHit) { return h; }
+        }
+      }
+    }
+  }
+  return h;
+}
+
+fn rtNearest(o: vec3<f32>, d: vec3<f32>, tmax: f32, cull: bool) -> Hit { return rtTrace(o, d, tmax, false, cull); }
+/** How much light arrives along the ray: 1 = all, 0 = blocked. One any-hit walk; clear or tinted glass on the way only dims it. */
+fn rtShadow(o: vec3<f32>, d: vec3<f32>, tmax: f32) -> vec3<f32> {
+  gVis = vec3<f32>(1.0);
+  gThick = 0.0;
+  gAbs = vec3<f32>(0.0);
+  if (rtTrace(o, d, tmax, true, false).tri >= 0) { return vec3<f32>(0.0); }
+  // colour that deepens: the thickness of absorbing glass on the way (a ray that ends inside it has met a front and no back)
+  var thick = gThick;
+  if (thick < 0.0) { thick = thick + select(0.0, tmax, tmax < 1e29); }
+  if (lum(gAbs) > 0.0) { return gVis * exp(-gAbs * max(thick, 0.0)); }
+  return gVis;
+}
+`;
+
+export const RT_BACKENDS: Record<RtBackend, string> = { compute: RT_BACKEND_COMPUTE };
+/** The backend the kernel is built with. */
+export const RT_BACKEND: RtBackend = 'compute';
 
 export const RT_KERNEL = /* wgsl */ `
 ${RT_WGSL_STRUCTS}
@@ -240,129 +376,7 @@ fn hitAlpha(I: RtInst, m: RtMat, at: RtAttr, tr: RtTri, bu: f32, bv: f32, wp: ve
   return a;
 }
 
-/** Light that gets through the glass met by the last any-hit walk (rtShadow). */
-var<private> gVis: vec3<f32>;
-/** Absorbing glass met by the last any-hit walk: thickness crossed (front -t, back +t) and the absorption of the last one met. */
-var<private> gThick: f32;
-var<private> gAbs: vec3<f32>;
-
-fn rtTrace(o: vec3<f32>, d: vec3<f32>, tmax: f32, anyHit: bool, cull: bool) -> Hit {
-  var h: Hit;
-  h.t = tmax;
-  h.tri = -1;
-  h.inst = -1;
-  h.bu = 0.0;
-  h.bv = 0.0;
-  h.front = 1u;
-  let eps = u.sunDir.w;
-  let invD = safeInv(d);
-  var tstack: array<i32, RT_STACK>;
-  var mstack: array<i32, RT_STACK>;
-  var tsp = 1u;
-  tstack[0] = i32(u.pas.z);
-  var steps = 0u;
-  loop {
-    if (tsp == 0u || steps > RT_MAX_STEPS) { break; }
-    tsp = tsp - 1u;
-    steps = steps + 1u;
-    let nd = nodes[u32(tstack[tsp])];
-    if (!slab(nd.lo, nd.hi, o, invD, h.t)) { continue; }
-    if (nd.b >= 0) {
-      if (tsp + 2u <= RT_STACK) {
-        tstack[tsp] = nd.b;
-        tstack[tsp + 1u] = nd.a;
-        tsp = tsp + 2u;
-      }
-      continue;
-    }
-    for (var k = 0; k < -nd.b; k = k + 1) {
-      let ii = u32(nd.a + k);
-      let I = insts[ii];
-      // camera rays do not see hidden parts; every other ray does not see catchers
-      if ((I.flags & select(RT_INST_CATCHER, RT_INST_HIDDEN, cull)) != 0u) { continue; }
-      let om = vec3<f32>(dot(I.m0.xyz, o) + I.m0.w, dot(I.m1.xyz, o) + I.m1.w, dot(I.m2.xyz, o) + I.m2.w);
-      let dm = vec3<f32>(dot(I.m0.xyz, d), dot(I.m1.xyz, d), dot(I.m2.xyz, d));
-      let invM = safeInv(dm);
-      let flip = (I.flags & RT_INST_FLIP) != 0u;
-      var msp = 1u;
-      mstack[0] = 0;
-      while (msp > 0u && steps <= RT_MAX_STEPS) {
-        msp = msp - 1u;
-        steps = steps + 1u;
-        let n = nodes[I.nodeOffset + u32(mstack[msp])];
-        if (!slab(n.lo, n.hi, om, invM, h.t)) { continue; }
-        if (n.b >= 0) {
-          if (msp + 2u <= RT_STACK) {
-            mstack[msp] = n.b;
-            mstack[msp + 1u] = n.a;
-            msp = msp + 2u;
-          }
-          continue;
-        }
-        for (var j = 0; j < -n.b; j = j + 1) {
-          let gt = I.triOffset + u32(n.a + j);
-          let tr = tris[gt];
-          let e1 = tr.p1 - tr.p0;
-          let e2 = tr.p2 - tr.p0;
-          let pv = cross(dm, e2);
-          let det = dot(e1, pv);
-          if (abs(det) < 1e-20) { continue; }
-          let inv = 1.0 / det;
-          let tv = om - tr.p0;
-          let bu = dot(tv, pv) * inv;
-          if (bu < 0.0 || bu > 1.0) { continue; }
-          let qv = cross(tv, e1);
-          let bv = dot(dm, qv) * inv;
-          if (bv < 0.0 || bu + bv > 1.0) { continue; }
-          let t = dot(e2, qv) * inv;
-          if (t <= eps || t >= h.t) { continue; }
-          // The engine's space is left-handed (x right, y up, z into the screen) and its meshes wind counter-clockwise as seen from outside, so the
-          // algebraic face normal e1 x e2 points INTO the model: a face looks at the ray when e1 x e2 points along it, which is det < 0 here.
-          let front = (det < 0.0) != flip;
-          let m = mats[I.matBase + tr.mat];
-          if (cull && !front && (m.flags & RT_MATF_DOUBLE_SIDED) == 0u) { continue; }
-          // glass lets a shadow ray on, a little dimmer, tinted when the ray meets its front; it does not block
-          if (anyHit && m.kind == RT_MAT_GLASS) {
-            if ((I.flags & RT_INST_CUTOUT) != 0u && m.params.w > 0.0 && hitAlpha(I, m, attrs[gt], tr, bu, bv, o + d * t) < m.params.w) { continue; }
-            gVis = gVis * 0.96;
-            if (front) { gVis = gVis * m.color.rgb * I.tint.rgb; }
-            if ((m.flags & RT_MATF_ABSORB) != 0u) {
-              gThick = gThick + select(t, -t, front);
-              gAbs = m.second.rgb;
-            }
-            continue;
-          }
-          // cut out only where this material has a cut-off (raster decides per material, too)
-          if ((I.flags & RT_INST_CUTOUT) != 0u && m.params.w > 0.0) {
-            if (hitAlpha(I, m, attrs[gt], tr, bu, bv, o + d * t) < m.params.w) { continue; }
-          }
-          h.t = t;
-          h.tri = i32(gt);
-          h.inst = i32(ii);
-          h.bu = bu;
-          h.bv = bv;
-          h.front = select(0u, 1u, front);
-          if (anyHit) { return h; }
-        }
-      }
-    }
-  }
-  return h;
-}
-
-fn rtNearest(o: vec3<f32>, d: vec3<f32>, tmax: f32, cull: bool) -> Hit { return rtTrace(o, d, tmax, false, cull); }
-/** How much light arrives along the ray: 1 = all, 0 = blocked. One any-hit walk; clear or tinted glass on the way only dims it. */
-fn rtShadow(o: vec3<f32>, d: vec3<f32>, tmax: f32) -> vec3<f32> {
-  gVis = vec3<f32>(1.0);
-  gThick = 0.0;
-  gAbs = vec3<f32>(0.0);
-  if (rtTrace(o, d, tmax, true, false).tri >= 0) { return vec3<f32>(0.0); }
-  // colour that deepens: the thickness of absorbing glass on the way (a ray that ends inside it has met a front and no back)
-  var thick = gThick;
-  if (thick < 0.0) { thick = thick + select(0.0, tmax, tmax < 1e29); }
-  if (lum(gAbs) > 0.0) { return gVis * exp(-gAbs * max(thick, 0.0)); }
-  return gVis;
-}
+${RT_BACKENDS[RT_BACKEND]}
 
 // ------------------------------------------------------------------ surfaces
 struct Surf {
@@ -852,6 +866,8 @@ fn cameraRay(pixel: vec2<f32>) -> Ray {
 }
 
 // ------------------------------------------------------------------ one path
+/** A shadow ray waiting to be answered: where from, how far, which way, where its light goes (0 first segment, 1 later, 2 a catcher's lit share, 3 a fire on a catcher), and what it carries without the shadow. */
+struct ShQ { o: vec3<f32>, tmax: f32, d: vec3<f32>, kind: u32, w: vec3<f32>, pad: f32 }
 struct PathOut { L: vec3<f32>, covered: bool, cover: f32 }
 
 /**
@@ -876,12 +892,43 @@ fn pathTrace(o0: vec3<f32>, d0: vec3<f32>) -> PathOut {
   var fireCov = 0.0;
   var volN = 0u; // scatters inside smoke so far
   var volCov = 0.0; // coverage of the first segment from the glow of gas it crossed
+  // Shadow rays are queued and answered at the top of the next turn, by ONE call of lightTo: graphics compilers copy a function into every place
+  // that calls it, and ten copies of the tree walk made this kernel too slow to compile (the card was reset while it waited).
+  var sq: array<ShQ, 3>;
+  var qn = 0u;
+  var cPend = false; // a catcher is waiting for its shadow rays: its darkening is applied after them
+  var cLit0 = 0.0;
+  var cLit1 = 0.0;
+  var cCs = 0.0;
+  var fin = false;
   let tabOn = tableOn();
   let maxB = u.pas.w;
   let eps = u.sunDir.w;
   let sunOn = lum(u.sunCol.rgb) > 0.0;
   let tanM = u.sunMir.x;
-  for (var iter = 0u; iter < RT_MAX_BOUNCES + RT_MAX_GLASS + RT_MAX_VOL_SCATTER + 16u; iter = iter + 1u) {
+  for (var iter = 0u; iter <= RT_MAX_BOUNCES + RT_MAX_GLASS + RT_MAX_VOL_SCATTER + 16u; iter = iter + 1u) {
+    for (var qk = 0u; qk < qn; qk = qk + 1u) {
+      let e = sq[qk];
+      let sh = lightTo(e.o, e.d, e.tmax);
+      if (e.kind == 0u) { Lf = Lf + e.w * sh; }
+      else if (e.kind == 1u) { Lr = Lr + e.w * sh; }
+      else if (e.kind == 2u) { cLit1 = cLit1 + e.w.x * lum(sh); }
+      else {
+        let fl = e.w * sh;
+        Lf = Lf + tp * fl;
+        fireCov = max(fireCov, min(1.0, lum(fl)));
+      }
+    }
+    qn = 0u;
+    if (cPend) {
+      var dark = 0.0;
+      if (cLit0 > 1e-4) { dark = clamp(1.0 - cLit1 / cLit0, 0.0, 1.0) * cCs; }
+      tp = tp * (1.0 - dark);
+      catchKeep = catchKeep * (1.0 - dark);
+      cPend = false;
+      cLit1 = 0.0;
+    }
+    if (fin || iter == RT_MAX_BOUNCES + RT_MAX_GLASS + RT_MAX_VOL_SCATTER + 16u) { break; }
     // the first thing the camera sees: nothing scattered and no glass crossed yet
     let firstSeg = bounce == 0u && glassN == 0u && volN == 0u;
     let h = rtNearest(o, d, 1e30, firstSeg);
@@ -904,28 +951,27 @@ fn pathTrace(o0: vec3<f32>, d0: vec3<f32>) -> PathOut {
       if (vh.met) {
         if (firstSeg) { covered = true; }
         tp = tp * vh.w;
-        if (!(tp.x > 0.0 || tp.y > 0.0 || tp.z > 0.0)) { break; }
+        if (!(tp.x > 0.0 || tp.y > 0.0 || tp.z > 0.0)) { fin = true; continue; }
         volN = volN + 1u;
-        if (volN > RT_MAX_VOL_SCATTER) { break; }
+        if (volN > RT_MAX_VOL_SCATTER) { fin = true; continue; }
         let P = o + d * vh.t;
         let lg = vv.vol[vh.box].k.w;
         if (sunOn) {
-          let c = tp * u.sunCol.rgb * lg * lightTo(P, sunSample(), 1e30);
-          if (firstSeg) { Lf = Lf + c; } else { Lr = Lr + c; }
+          sq[qn] = ShQ(P, 1e30, sunSample(), select(1u, 0u, firstSeg), tp * u.sunCol.rgb * lg, 0.0);
+          qn = qn + 1u;
         }
         if (tabOn) {
           var pdfS = 0.0;
           let Lk = skySample(&pdfS);
           if (pdfS > 0.0) {
-            let sh = lightTo(P, Lk, 1e30);
-            let c = tp * skyRadiance(Lk) * sh * ((1.0 / (4.0 * PI)) / (pdfS + 1.0 / (4.0 * PI)));
-            if (firstSeg) { Lf = Lf + c; } else { Lr = Lr + c; }
+            sq[qn] = ShQ(P, 1e30, Lk, select(1u, 0u, firstSeg), tp * skyRadiance(Lk) * ((1.0 / (4.0 * PI)) / (pdfS + 1.0 / (4.0 * PI))), 0.0);
+            qn = qn + 1u;
           }
         }
         let fv = fireSampleVol(P);
         if (fv.ok) {
-          let c = tp * fv.c * lg * lightTo(P, fv.dir, fv.dist);
-          if (firstSeg) { Lf = Lf + c; } else { Lr = Lr + c; }
+          sq[qn] = ShQ(P, fv.dist, fv.dir, select(1u, 0u, firstSeg), tp * fv.c * lg, 0.0);
+          qn = qn + 1u;
         }
         // on in a random direction, all directions alike
         let zz = 1.0 - 2.0 * rand();
@@ -950,20 +996,20 @@ fn pathTrace(o0: vec3<f32>, d0: vec3<f32>) -> PathOut {
           if (dot(d, u.sunDir.xyz) >= cosR) { Lr = Lr + tp * (PI * u.sunCol.rgb / (TAU * (1.0 - cosR))); }
         }
       }
-      break;
+      fin = true; continue;
     }
     let S = rtSurface(h, o, d);
     if ((S.flags & RT_INST_CATCHER) != 0u) {
       // a catcher is not drawn itself: it shows the shadow on it (the sun and the Sky's light it blocks) and the light of the fires; the ray goes on
       var lit0 = 0.0;
-      var lit1 = 0.0;
       if (sunOn) {
         let Ls = sunSample();
         let nl = dot(S.n, Ls);
         if (nl > 0.0 && dot(S.ng, Ls) > 0.0) {
           let sl = lum(u.sunCol.rgb) * nl;
           lit0 = lit0 + sl;
-          lit1 = lit1 + sl * lum(lightTo(S.p + S.ng * eps, Ls, 1e30));
+          sq[qn] = ShQ(S.p + S.ng * eps, 1e30, Ls, 2u, vec3<f32>(sl), 0.0);
+          qn = qn + 1u;
         }
       }
       let rc = sqrt(rand());
@@ -971,17 +1017,19 @@ fn pathTrace(o0: vec3<f32>, d0: vec3<f32>) -> PathOut {
       let kd = onb(S.n) * vec3<f32>(rc * cos(ra), rc * sin(ra), sqrt(max(1.0 - rc * rc, 0.0)));
       let sk = lum(skyRadiance(kd));
       lit0 = lit0 + sk;
-      if (dot(S.ng, kd) > 0.0) { lit1 = lit1 + sk * lum(lightTo(S.p + S.ng * eps, kd, 1e30)); }
-      var dark = 0.0;
-      if (lit0 > 1e-4) { dark = clamp(1.0 - lit1 / lit0, 0.0, 1.0) * clamp(S.cs, 0.0, 1.0); }
+      if (dot(S.ng, kd) > 0.0) {
+        sq[qn] = ShQ(S.p + S.ng * eps, 1e30, kd, 2u, vec3<f32>(sk), 0.0);
+        qn = qn + 1u;
+      }
       let fs = fireSample(S.p, S.n);
       if (fs.ok && dot(S.ng, fs.dir) > 0.0) {
-        let fl = fs.c * lightTo(S.p + S.ng * eps, fs.dir, fs.dist);
-        Lf = Lf + tp * fl;
-        fireCov = max(fireCov, min(1.0, lum(fl)));
+        sq[qn] = ShQ(S.p + S.ng * eps, fs.dist, fs.dir, 3u, fs.c, 0.0);
+        qn = qn + 1u;
       }
-      tp = tp * (1.0 - dark);
-      catchKeep = catchKeep * (1.0 - dark);
+      cPend = true;
+      cLit0 = lit0;
+      cLit1 = 0.0;
+      cCs = clamp(S.cs, 0.0, 1.0);
       caught = true;
       o = S.p;
       continue;
@@ -993,9 +1041,9 @@ fn pathTrace(o0: vec3<f32>, d0: vec3<f32>) -> PathOut {
     if (first) { Lf = Lf + em; } else { Lr = Lr + em; }
     if ((S.flags & RT_INST_UNLIT) != 0u) {
       if (first) { Lf = Lf + tp * S.base; } else { Lr = Lr + tp * S.base; }
-      break;
+      fin = true; continue;
     }
-    if (S.kind == RT_MAT_EMISSIVE) { break; }
+    if (S.kind == RT_MAT_EMISSIVE) { fin = true; continue; }
     let V = -d;
     // rim light: only on the first thing the camera sees, and it lights nothing else
     if (first && lum(S.rim.rgb) > 0.0) { Lf = Lf + S.rim.rgb * pow(1.0 - clamp(dot(S.n, V), 0.0, 1.0), S.rim.w); }
@@ -1006,19 +1054,13 @@ fn pathTrace(o0: vec3<f32>, d0: vec3<f32>) -> PathOut {
       let Ls = sunSample();
       let nol = dot(S.n, Ls);
       if (nol > 0.0 && dot(S.ng, Ls) > 0.0) {
-        let sh = lightTo(S.p + S.ng * eps, Ls, 1e30);
-        if (lum(sh) > 0.0) {
-          let specNee = S.kind == RT_MAT_PBR && S.rough > 0.1;
-          let c = tp * brdfPi(S, V, Ls, specNee) * u.sunCol.rgb * nol * sh;
-          if (first) { Lf = Lf + c; } else { Lr = Lr + c; }
-        }
+        let specNee = S.kind == RT_MAT_PBR && S.rough > 0.1;
+        sq[qn] = ShQ(S.p + S.ng * eps, 1e30, Ls, select(1u, 0u, first), tp * brdfPi(S, V, Ls, specNee) * u.sunCol.rgb * nol, 0.0);
+        qn = qn + 1u;
       } else if (softT > 0.0 && nol < 0.0 && dot(S.ng, Ls) < 0.0) {
         // the sun behind a soft thing: its light shines through, tinted
-        let sh = lightTo(S.p - S.ng * eps, Ls, 1e30);
-        if (lum(sh) > 0.0) {
-          let c = tp * softT * S.second.rgb * u.sunCol.rgb * (-nol) * sh;
-          if (first) { Lf = Lf + c; } else { Lr = Lr + c; }
-        }
+        sq[qn] = ShQ(S.p - S.ng * eps, 1e30, Ls, select(1u, 0u, first), tp * softT * S.second.rgb * u.sunCol.rgb * (-nol), 0.0);
+        qn = qn + 1u;
       }
     }
     // the Sky's bright parts: one ray along a direction picked from the table, weighted against the way the surface itself sends light (not for mirrors and glass)
@@ -1027,29 +1069,23 @@ fn pathTrace(o0: vec3<f32>, d0: vec3<f32>) -> PathOut {
       let Lk = skySample(&pdfS);
       let nok = dot(S.n, Lk);
       if (pdfS > 0.0 && nok > 0.0 && dot(S.ng, Lk) > 0.0) {
-        let sh = lightTo(S.p + S.ng * eps, Lk, 1e30);
-        if (lum(sh) > 0.0) {
-          let c = tp * brdfPi(S, V, Lk, S.kind == RT_MAT_PBR) * skyRadiance(Lk) * nok * sh / (PI * (pdfS + bsdfPdf(S, V, Lk, softT)));
-          if (first) { Lf = Lf + c; } else { Lr = Lr + c; }
-        }
+        sq[qn] = ShQ(S.p + S.ng * eps, 1e30, Lk, select(1u, 0u, first), tp * brdfPi(S, V, Lk, S.kind == RT_MAT_PBR) * skyRadiance(Lk) * nok / (PI * (pdfS + bsdfPdf(S, V, Lk, softT))), 0.0);
+        qn = qn + 1u;
       }
     }
     // fire lights: one picked at random, times how many there are
     if (S.kind != RT_MAT_GLASS) {
       let fs = fireSample(S.p, S.n);
       if (fs.ok && dot(S.ng, fs.dir) > 0.0) {
-        let sh = lightTo(S.p + S.ng * eps, fs.dir, fs.dist);
-        if (lum(sh) > 0.0) {
-          let c = tp * brdfPi(S, V, fs.dir, S.kind == RT_MAT_PBR && S.rough > 0.1) * fs.c * sh;
-          if (first) { Lf = Lf + c; } else { Lr = Lr + c; }
-        }
+        sq[qn] = ShQ(S.p + S.ng * eps, fs.dist, fs.dir, select(1u, 0u, first), tp * brdfPi(S, V, fs.dir, S.kind == RT_MAT_PBR && S.rough > 0.1) * fs.c, 0.0);
+        qn = qn + 1u;
       }
     }
     if (S.kind == RT_MAT_GLASS) {
       // glass does not use up a bounce; the path stops after RT_MAX_GLASS of them
       glassN = glassN + 1u;
-      if (glassN > RT_MAX_GLASS) { break; }
-    } else if (bounce >= maxB) { break; }
+      if (glassN > RT_MAX_GLASS) { fin = true; continue; }
+    } else if (bounce >= maxB) { fin = true; continue; }
     // where the light goes next
     var nd = d;
     if (S.kind == RT_MAT_GLASS) {
@@ -1105,7 +1141,7 @@ fn pathTrace(o0: vec3<f32>, d0: vec3<f32>) -> PathOut {
         let vh = dot(V, Hh);
         nd = 2.0 * vh * Hh - V;
         let nol = dot(S.n, nd);
-        if (nol <= 0.0 || vh <= 0.0) { break; }
+        if (nol <= 0.0 || vh <= 0.0) { fin = true; continue; }
         let F = schlick(S.f0, vh);
         tp = tp * F * (smithG1(nol, a) * smithG1(nov, a) * vh / (nov * ct)) / ps;
         // the opposite of the "specNee" test above: the sun is counted once, by one of the two
