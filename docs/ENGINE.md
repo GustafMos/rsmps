@@ -557,7 +557,7 @@ Terrain keeps its black wire and strip as the single exception. A node's strip c
   (Media In, Sprite Sheet: their own Loop option), analysis frozen at one frame, a Cache serving a bake, Custom Shader (the user's WGSL).
 - **A node that draws geometry itself** (3D Array) creates its pipeline once per device (WeakMap, like `model-render.ts`), draws with `instance_index` and no instance buffer, uses
   the pooled scratch buffers / textures, caches its bind group per (uniform buffer, texture), and refuses counts above a stated cap with a readable error.
-- **Per-copy time offset** needs no lazy input: `ctx.pull('image', { seconds })` works on a normal required input (as in Frame Echo). Bind a fixed number of slices (8) and pull each
+- **Per-copy time offset** needs no lazy input: `ctx.pull('image', { seconds })` works on a normal required input (as in Echo). Bind a fixed number of slices (8) and pull each
   distinct moment once, never per copy.
 - **Batch items are not visible to a node** (rule: nodes never see lists of images), so "each copy shows a different item" is done with a sprite sheet (columns x rows) in the
   input picture, not with the batch.

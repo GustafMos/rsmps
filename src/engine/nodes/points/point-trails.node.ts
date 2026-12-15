@@ -16,7 +16,7 @@ const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
 /**
  * Point Trails: each point leaves a trail of where it was over the last few frames. The points wired in are asked for their earlier
- * moments (like Frame Echo does for pictures), so the trail is the same however the project is played, scrubbed or exported, and it
+ * moments (like Echo does for pictures), so the trail is the same however the project is played, scrubbed or exported, and it
  * loops with the project. The lines are a real 3D Model drawn at once by a built-in camera, like Join Nearby Points.
  */
 export default defineNode({

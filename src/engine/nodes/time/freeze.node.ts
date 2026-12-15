@@ -19,7 +19,7 @@ export default defineNode({
     ],
     seeAlso: ['cache', 'echo', 'frame-array'],
   },
-  keywords: ['hold', 'still', 'pause', 'snapshot', 'stop', 'poster frame'],
+  keywords: ['hold', 'still', 'pause', 'snapshot', 'stop', 'poster frame', 'Freeze Frame'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {
