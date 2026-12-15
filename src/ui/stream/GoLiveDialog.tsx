@@ -4,6 +4,7 @@ import { Dialog } from '../dialogs/Dialog';
 import { useApp, useEd } from '../store/context';
 import { liveWarnings } from '../../engine/lib/work-mode';
 import { useSelector } from '../store/createStore';
+import { resolveProgramOutput } from '../store/editor';
 import { openFeature } from '../store/features';
 import { getLive } from '../store/live';
 import { STREAM_QUALITIES, loadStreamSettings, qualityOf, saveStreamSettings, streamClock, MAX_DESTINATIONS, SERVICE_LABELS, defaultShape, destinationMissing, destinationsReady, needsAddress, newDestination, type StreamDestination, type StreamService, type StreamSettings } from '../store/stream';
@@ -46,8 +47,13 @@ export function GoLiveDialog() {
     };
   }, [io]);
 
+  // which Output goes out: the one with a Go live row switched on (see resolveProgramOutput); said here when several have one
+  const program = useEd((s) => resolveProgramOutput(s, io.registry, 'stream'));
+  const programName = useEd((s) => { const n = s.graph.nodes.find((x) => x.id === program.id); return n ? n.label || io.registry.get(n.type)?.title || 'Output' : ''; });
   const go = async () => {
     saveStreamSettings(settings);
+    // the Output used gets its Go live row (added or switched on) in one undo step, so the graph and the app agree
+    ed.ensureLiveRow('stream');
     // Sound first, still inside the click (browsers only start audio from a click): a wire from a sound to an Audio Output if
     // there is none, then the audio engine. The stream then always has its sound.
     try {
@@ -121,6 +127,7 @@ export function GoLiveDialog() {
               </ul>
             </div>
           )}
+          {program.several && programName && <p className="rs-dlg__note" role="note">More than one Output has Go live switched on. Going out with {programName}.</p>}
           <div className="rs-dlg__sec">
             <span className="rs-caps">Where to</span>
             {settings.destinations.map((d) => {

@@ -3,8 +3,7 @@
  * Pure (no UI, no GPU, no io). `ProjectSettings.workMode` and `GraphDoc.kind` stay in files, readable and writable, so older betas still open them.
  *
  * - file: an Output with a "Save a file" row or an extra file row switched on, or a Recorder node.
- * - live: an Output with a live row (stream, virtual camera, ...) switched on. Today the Output's Send to list only holds file rows
- *   (Go live and the Virtual camera run from the app, not from the graph), so this stays false until such a row exists; an old
+ * - live: an Output with a Go live or Virtual camera row switched on (a row is a plan: it never starts anything). An old
  *   project's explicit `workMode` still wins (see `effectiveWorkMode`).
  * - game: the project was made as a game (`kind: 'game'`), or a play node (Game Controller, Drive, Platformer, Arena Walker) is on the graph.
  */
@@ -21,8 +20,8 @@ export interface ProjectAbilities {
 export type MadeFor = 'live' | 'file' | 'game';
 export const MADE_FOR_VALUES: readonly MadeFor[] = ['live', 'file', 'game'];
 
-/** Send to rows of these kinds go out live. None exist yet; read from the raw list so a later row works without a change here. */
-const LIVE_ROW_KINDS: readonly string[] = ['stream', 'live', 'virtual-camera', 'ndi'];
+/** Send to rows of these kinds go out live (Go live, the Virtual camera). Read from the raw list. */
+export const LIVE_ROW_KINDS: readonly string[] = ['stream', 'camera'];
 
 const OUTPUT_TYPE = 'image-out';
 const RECORDER_TYPE = 'recorder';
@@ -71,18 +70,35 @@ export function abilitiesOf(doc: Pick<GraphDoc, 'nodes'> & { kind?: string }, re
 }
 
 /**
- * What the project can do for the "Made for" note: its outputs plus the choice made by hand. Any project counts as able to go live unless it is
- * set by hand to 'render' (making a file).
+ * What the project can do for the "Made for" note: its outputs plus the choice made by hand. An explicit 'live' counts as live and an
+ * explicit 'render' as making a file; otherwise the graph decides (a project whose Output only saves a file is not live).
  */
 export function abilitiesWithChoice(doc: Pick<GraphDoc, 'nodes' | 'project'> & { kind?: string }, registry: Pick<Registry, 'get'>): ProjectAbilities {
   const a = abilitiesOf(doc, registry);
   const m = doc.project.workMode;
-  // Going live runs from the app today (no live row on the Output yet), so every project can go live unless it was set by hand to
-  // "Making a file". Without this every webcam in a project with an Output would be told it is in the wrong place.
-  if (m !== 'render' && !a.live) return { ...a, live: true };
+  if (m === 'live' && !a.live) return { ...a, live: true };
   if (m === 'render' && !a.file) return { ...a, file: true };
   return a;
 }
+
+/** True when some Output has a Go live / Virtual camera row that is switched OFF (the user planned it, then turned it off). */
+export function hasLiveRowOff(doc: Pick<GraphDoc, 'nodes'>): boolean {
+  let off = false;
+  eachNode(doc.nodes, 0, (n) => {
+    if (n.type !== OUTPUT_TYPE || !Array.isArray(n.params?.sendTo)) return;
+    for (const r of n.params.sendTo as unknown[]) {
+      const row = r as { kind?: unknown; on?: unknown } | null;
+      if (row && typeof row === 'object' && typeof row.kind === 'string' && LIVE_ROW_KINDS.includes(row.kind) && row.on === false) off = true;
+    }
+  });
+  return off;
+}
+
+/**
+ * Should a node made for live shows warn in a project that is not live? Only when the project was set by hand to making a file, or an
+ * Output has a live row switched off. Otherwise (the common case: a new Output saves a file by default) no note, so a Webcam does not nag.
+ */
+export const liveNoteApplies = (doc: Pick<GraphDoc, 'nodes' | 'project'>): boolean => doc.project.workMode === 'render' || hasLiveRowOff(doc);
 
 /** True when the project can do at least one thing (an empty new project cannot yet). */
 export const hasAnyAbility = (a: ProjectAbilities): boolean => a.live || a.file || a.game;

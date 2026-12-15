@@ -272,6 +272,7 @@ function NodePanel({ id }: { id: string }) {
           </div>
         ))}
         {workNote?.kind === 'madefor' && <p className="rs-insp__livewarn" role="note"><Icon name="warn" size={14} /> {workNote.text}</p>}
+        {workNote?.kind === 'madefor' && workNote.addLive && <button className="rs-btn" data-add-golive onClick={() => { if (ed.addLiveRowFor(id)) ed.toast('Go live added to the Output. Nothing goes out until you press Go live.', 'info'); else ed.toast('Add an Output first.', 'info'); }}>Add Go live to the Output</button>}
         {workNote?.kind === 'live' && <p className="rs-insp__livewarn" role="note"><Icon name="warn" size={14} /> {workNote.text}</p>}
         {workNote?.kind === 'best' && <p className="rs-insp__hint" role="note">{workNote.text}</p>}
         {def.cpu && <p className="rs-insp__warn">Heavy CPU node: may be slow on large images.</p>}

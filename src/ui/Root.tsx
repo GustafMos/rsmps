@@ -6,7 +6,7 @@ import { App } from './App';
 import { bootIo } from './boot';
 import { GraphController } from './graph/controller';
 import { AppProvider, type AppCtx } from './store/context';
-import { Editor, resolveActiveOutput } from './store/editor';
+import { Editor, resolveProgramOutput } from './store/editor';
 import { createPlayerStore } from './store/playerStore';
 import { PENDING_KEY, type PendingEdit } from './watchdog';
 import { beginSafety, installSafety, pushView, safetyStore } from './safety';
@@ -73,7 +73,7 @@ export function Root() {
         let lastThumb = Date.now();
         const sync = () => {
           const s = ed.state;
-          const active = resolveActiveOutput(s, io.registry);
+          const active = resolveProgramOutput(s, io.registry).id;
           const paused = safetyStore.get().paused;
           let orbit = orbitStore.get();
           const out = readGoingOut(live);
