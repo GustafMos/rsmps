@@ -1,6 +1,7 @@
 import type { AnalyzeSignalsOffline, RenderAudioOffline, SignalTracks } from './api';
 import { AudioGraphRunner, audioAssetIds, hasExportAudio } from './runner';
 import { BLOCK_SIZE } from './types';
+import { validLoopLength } from '../lib/clock';
 
 /**
  * Export-time render: the same runner as live playback, driven by a plain loop, faster than real time.
@@ -15,7 +16,7 @@ export const renderAudioOffline: RenderAudioOffline = async (graph, registry, as
     const pcm = await assets(id);
     if (pcm) runner.setAsset(id, pcm);
   }
-  runner.setTransport({ playing: true, seconds: 0, duration: options.duration, loop: options.loop, item: options.item ?? 0 });
+  runner.setTransport({ playing: true, seconds: 0, duration: options.duration, loopSeconds: validLoopLength(graph.project.loopLength), loop: options.loop, item: options.item ?? 0 });
   const total = Math.max(0, Math.round(options.duration * sampleRate));
   const left = new Float32Array(total);
   const right = new Float32Array(total);
@@ -58,7 +59,7 @@ export const analyzeSignalsOffline: AnalyzeSignalsOffline = async (graph, regist
     const pcm = await assets(id);
     if (pcm) runner.setAsset(id, pcm);
   }
-  runner.setTransport({ playing: true, seconds: 0, duration: options.duration, loop: options.loop, item: options.item ?? 0 });
+  runner.setTransport({ playing: true, seconds: 0, duration: options.duration, loopSeconds: validLoopLength(graph.project.loopLength), loop: options.loop, item: options.item ?? 0 });
   const bl = new Float32Array(BLOCK_SIZE);
   const br = new Float32Array(BLOCK_SIZE);
   let done = 0;

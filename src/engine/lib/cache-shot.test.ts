@@ -3,7 +3,7 @@ import { Registry } from '../define';
 import { registerBuiltins } from '../nodes';
 import { addNode, connect, createGraph } from '../graph';
 import type { ProcessStatus } from '../process';
-import { cacheAfter, insertCacheAfter, shotEnd, shotJobs } from './cache-shot';
+import { cacheAfter, cachePlacement, insertCacheAfter, shotEnd, shotJobs } from './cache-shot';
 
 const registry = new Registry();
 registerBuiltins(registry);
@@ -113,5 +113,34 @@ describe('shotJobs', () => {
     const g2 = connect(t.graph, registry, { node: t.node.id, port: 'depth' }, { node: g.nodes.find((n) => n.type === 'scene-3d')!.id, port: 'size' });
     const all = shotJobs(g2, registry, (id) => (id === t.node.id ? st('none', false) : id === cache ? st('none') : id === fire ? st('none') : null), cache);
     expect(all).toEqual([fire]);
+  });
+});
+
+describe('cachePlacement', () => {
+  const shotAt = { x: 100, y: 50 };
+  it('puts the node in the middle of the gap when there is room', () => {
+    const p = cachePlacement(shotAt, [{ x: 900, y: 0 }]);
+    expect(p.y).toBe(50);
+    expect(p.x).toBeGreaterThan(100 + 216);
+    expect(p.x + 216).toBeLessThan(900);
+  });
+  it('uses the nearest node on the right', () => {
+    const near = cachePlacement(shotAt, [{ x: 1400, y: 0 }, { x: 900, y: 0 }]);
+    expect(near).toEqual(cachePlacement(shotAt, [{ x: 900, y: 0 }]));
+  });
+  it('keeps 340 to the right when the gap is too small, when nothing is downstream, or the node is to the left', () => {
+    expect(cachePlacement(shotAt, [{ x: 400, y: 0 }])).toEqual({ x: 440, y: 50 });
+    expect(cachePlacement(shotAt, [])).toEqual({ x: 440, y: 50 });
+    expect(cachePlacement(shotAt, [{ x: -500, y: 0 }])).toEqual({ x: 440, y: 50 });
+  });
+  it('insertCacheAfter uses it: a roomy gap puts the Cache between the shot and its first node', () => {
+    let g = createGraph('t');
+    const a = addNode(g, registry, 'stack', { x: 0, y: 0 });
+    const out = addNode(a.graph, registry, 'blur', { x: 1000, y: 0 });
+    g = connect(out.graph, registry, { node: a.node.id, port: 'image' }, { node: out.node.id, port: 'image' });
+    const r = insertCacheAfter(g, registry, a.node.id);
+    const c = r.graph.nodes.find((n) => n.id === r.cacheId)!;
+    expect(c.x).toBeGreaterThan(216);
+    expect(c.x + 216).toBeLessThan(1000);
   });
 });

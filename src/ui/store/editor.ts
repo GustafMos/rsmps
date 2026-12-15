@@ -977,16 +977,20 @@ export class Editor {
    * one kind into the other, a button that adds it between the two ends with both wires, as one undo step.
    */
   explainBadWire(from: Edge['from'], to: Edge['to']): void {
+    const info = this.badWireInfo(from, to);
+    if (info) this.toast(info.text, 'error', info.action ? [info.action] : undefined);
+  }
+  /** What explainBadWire says, as data: the one line and the optional "Add ... between" action (the tap-to-wire bar shows it itself). */
+  badWireInfo(from: Edge['from'], to: Edge['to']): { text: string; action?: { label: string; run: () => void } } | null {
     const ft = outputType(this.level, this.registry, from.node, from.port);
     const tt = inputType(this.level, this.registry, to.node, to.port);
-    if (!ft || !tt) return;
+    if (!ft || !tt) return null;
     const err = connectError(this.level, this.registry, from, to);
-    if (!err) return;
-    if (canConnect(ft, tt.type)) return void this.toast(err, 'error');
+    if (!err) return null;
+    if (canConnect(ft, tt.type)) return { text: err };
     const id = bridgeFor(this.registry, ft, tt.type);
     const def = id ? this.registry.get(id) : undefined;
-    const actions = def ? [{ label: `Add ${def.title} between`, run: () => this.addBridgeBetween(from, to, def.id) }] : undefined;
-    this.toast(wireWhy(ft, tt.type), 'error', actions);
+    return { text: wireWhy(ft, tt.type), action: def ? { label: `Add ${def.title} between`, run: () => this.addBridgeBetween(from, to, def.id) } : undefined };
   }
   /** Add `type` between two sockets and wire both ends, ONE undo step. */
   addBridgeBetween(from: Edge['from'], to: Edge['to'], type: string): void {

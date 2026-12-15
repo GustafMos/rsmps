@@ -1,12 +1,13 @@
 import { defineNode } from '../../define';
 import { defineAudio } from '../../audio/types';
+import { soundLoopSeconds } from '../../lib/clock';
 import { TAU, biquadBlock, makeBiquad, setBiquad } from '../../audio/dsp';
 
 const SUB = 32;
 
 /**
  * Resonant filter with an optional sweep. The sweep repeats a WHOLE number of times per project
- * loop (phase = transport position / project duration), so exports loop seamlessly.
+ * loop (phase = transport position / master loop length), so exports loop seamlessly.
  */
 export default defineNode({
   id: 'filter',
@@ -55,7 +56,7 @@ export default defineNode({
       const p = io.params;
       const n = io.frames;
       const sr = io.sampleRate;
-      const dur = io.time.duration;
+      const dur = soundLoopSeconds(io.time); // the sweep repeats with the master loop
       const mix = p.mix as number;
       const [ol, or] = io.out.audio;
       for (let s0 = 0; s0 < n; s0 += SUB) {

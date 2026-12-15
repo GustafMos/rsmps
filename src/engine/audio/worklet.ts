@@ -70,7 +70,7 @@ class RsmpsProcessor extends AudioWorkletProcessor {
         this.spk.setAsset(m.id, { sampleRate: m.sampleRate, channels: m.channels, video: m.video });
         break;
       case 'transport':
-        r.setTransport({ playing: m.playing, seconds: m.seconds, duration: m.duration, loop: m.loop, item: m.item });
+        r.setTransport({ playing: m.playing, seconds: m.seconds, duration: m.duration, loopSeconds: m.loopSeconds, loop: m.loop, item: m.item });
         break;
       case 'midi':
         for (const ev of m.events) {

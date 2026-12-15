@@ -23,6 +23,25 @@ export interface CachedShot {
   created: boolean;
 }
 
+/** Rough node width and the space left around the new node (graph units); the real width is a UI matter, this only decides "is there room". */
+const NODE_W = 216;
+const PLACE_GAP = 40;
+
+/**
+ * Where the new Cache node goes: centred in the gap between the shot's node and its first node downstream (the nearest one to the right)
+ * when the gap is wide enough for it with some air on both sides; otherwise 340 to the right, as before (it may then sit over a node:
+ * tidy it with Auto-layout). Pure: positions in, a position out.
+ */
+export function cachePlacement(shot: { x: number; y: number }, downstream: readonly { x: number; y: number }[]): { x: number; y: number } {
+  const fallback = { x: shot.x + 340, y: shot.y };
+  const right = downstream.filter((d) => d.x > shot.x);
+  if (!right.length) return fallback;
+  const first = right.reduce((a, b) => (b.x < a.x ? b : a));
+  const free = first.x - (shot.x + NODE_W);
+  if (free < NODE_W + 2 * PLACE_GAP) return fallback;
+  return { x: Math.round(shot.x + NODE_W + (free - NODE_W) / 2), y: shot.y };
+}
+
 /** The Cache / Bake node that sits directly after `port` of `nodeId` (fed by it), if any. */
 export function cacheAfter(g: GraphDoc, nodeId: string, port: string): NodeInstance | null {
   for (const e of g.edges) {
@@ -46,7 +65,8 @@ export function insertCacheAfter(g: GraphDoc, registry: Registry, nodeId: string
   const existing = cacheAfter(g, nodeId, port);
   if (existing) return { graph: g, cacheId: existing.id, created: false };
   const consumers = new Set(g.edges.filter((e) => e.from.node === nodeId && e.from.port === port).map((e) => e.id));
-  const added = addNode(g, registry, CACHE_NODE_ID, { x: node.x + 340, y: node.y });
+  const downstream = g.edges.filter((e) => consumers.has(e.id)).map((e) => g.nodes.find((n) => n.id === e.to.node)).filter((n): n is NodeInstance => !!n);
+  const added = addNode(g, registry, CACHE_NODE_ID, cachePlacement(node, downstream));
   let next = connect(added.graph, registry, { node: nodeId, port }, { node: added.node.id, port: 'image' });
   next = { ...next, edges: next.edges.map((e) => (consumers.has(e.id) ? { ...e, from: { node: added.node.id, port: 'image' } } : e)) };
   return { graph: next, cacheId: added.node.id, created: true };

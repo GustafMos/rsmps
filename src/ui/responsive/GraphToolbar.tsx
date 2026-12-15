@@ -9,9 +9,27 @@ import { dispatchShell, useShell } from './shellStore';
 /** Says which wire is waiting for its second tap, with a Cancel. Shown over the graph while tap-tap wiring is under way. */
 export function GraphTouchChip() {
   const pending = useSyncExternalStore(wireStore.subscribe, () => wireStore.get().pending);
+  const notice = useSyncExternalStore(wireStore.subscribe, () => wireStore.get().notice);
   if (!pending) return null;
   return (
     <div className="rs-wirechip rs-graph__touchbar" role="status" data-nodrag>
+      {notice && (
+        <div className="rs-wirechip__notice" role="alert">
+          <Icon name="warn" size={16} />
+          <span>{notice.text}</span>
+          {notice.action && (
+            <button
+              className="rs-btn"
+              onClick={() => {
+                notice.action!.run();
+                wireStore.set({ pending: null, notice: null });
+              }}
+            >
+              {notice.action.label}
+            </button>
+          )}
+        </div>
+      )}
       <span className="rs-wirechip__dot" style={{ background: `var(--sock-${pending.type}, var(--sock-unknown))` }} />
       <span className="rs-wirechip__text">
         <strong>{pending.label}</strong>
