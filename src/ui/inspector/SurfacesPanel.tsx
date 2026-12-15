@@ -10,6 +10,16 @@ import './surfaces-panel.css';
 
 type Slice = [number, number, number, number];
 const SOURCES = [1, 2, 3, 4].map((n) => ({ value: String(n), label: n === 1 ? 'Image' : `Image ${n}` }));
+
+/** A pasted mapping: only ever read through readSurfaces, and only when it is a non-empty JSON list of surfaces. Otherwise null. */
+export function surfacesFromText(text: string): Surface[] | null {
+  if (text.length > 2_000_000) return null;
+  let raw: unknown;
+  try { raw = JSON.parse(text); } catch { return null; }
+  if (!Array.isArray(raw) || !raw.some((r) => r && typeof r === 'object' && !Array.isArray(r))) return null;
+  const list = readSurfaces(raw);
+  return list.length ? list : null;
+}
 const PORT = (n: number) => (n === 1 ? 'image' : `image${n}`);
 
 /**
@@ -38,6 +48,22 @@ export function SurfacesPanel({ node }: { node: NodeInstance }) {
     const next = list.filter((_, k) => k !== i);
     write(next);
     if (list[i].id === selId) ed.selectSurface(node.id, next.length ? next[Math.min(i, next.length - 1)].id : '');
+  };
+  const copy = () => {
+    const text = JSON.stringify(list);
+    if (!navigator.clipboard?.writeText) { ed.toast('Could not copy: this browser does not allow it.', 'error'); return; }
+    navigator.clipboard.writeText(text).then(() => ed.toast('Copied the mapping.', 'ok'), () => ed.toast('Could not copy: this browser does not allow it.', 'error'));
+  };
+  const paste = () => {
+    const bad = () => ed.toast('That is not a copied mapping.', 'error');
+    if (!navigator.clipboard?.readText) { ed.toast('Could not paste: this browser does not allow it.', 'error'); return; }
+    navigator.clipboard.readText().then((text) => {
+      const next = surfacesFromText(text);
+      if (!next) { bad(); return; }
+      write(next);
+      ed.selectSurface(node.id, next[0].id);
+      ed.toast('Pasted the mapping.', 'ok');
+    }, () => ed.toast('Could not paste: this browser does not allow it.', 'error'));
   };
   const add = () => {
     if (list.length >= MAX_SURFACES) return;
@@ -80,6 +106,10 @@ export function SurfacesPanel({ node }: { node: NodeInstance }) {
         </ol>
       )}
       <button className="rs-btn" data-add-surface onClick={add} disabled={list.length >= MAX_SURFACES}>+ Surface</button>
+      <div className="rs-surf__copy">
+        <button className="rs-btn" data-copy-mapping onClick={copy} title="Copy this list of surfaces, to paste into another Projection Map">Copy mapping</button>
+        <button className="rs-btn" data-paste-mapping onClick={paste} title="Replace this list with a copied mapping">Paste mapping</button>
+      </div>
       {list.length > 1 && <p className="rs-insp__hint">Later rows are drawn on top. Arrows change the order.</p>}
       {sel && <SurfaceSettings node={node} s={sel} onChange={(p) => patch(selIdx, p)} onWhole={(next) => write(list.map((x, k) => (k === selIdx ? next : x)))} />}
     </div>
@@ -128,6 +158,7 @@ function SliceEditor({ node, s, onSlice }: { node: NodeInstance; s: Surface; onS
   const { ed, io } = useApp();
   const srcNode = useEd((st) => st.level.edges.find((e) => e.to.node === node.id && e.to.port === PORT(s.source))?.from.node ?? null);
   const [url, setUrl] = useState<string | null>(null);
+  const [again, setAgain] = useState(0);
   const box = useRef<HTMLDivElement>(null);
   const live = useRef(s.slice);
   live.current = s.slice;
@@ -145,7 +176,7 @@ function SliceEditor({ node, s, onSlice }: { node: NodeInstance; s: Surface; onS
       }, () => {});
     }, 150);
     return () => { dead = true; window.clearTimeout(t); if (made) URL.revokeObjectURL(made); };
-  }, [srcNode, io, ed]);
+  }, [srcNode, io, ed, again]);
 
   const [x, y, w, h] = s.slice;
   const set = (v: Slice) => onSlice(cleanSlice(v.map((n) => Number(n.toFixed(4)))));
@@ -188,7 +219,10 @@ function SliceEditor({ node, s, onSlice }: { node: NodeInstance; s: Surface; onS
   const whole = x === 0 && y === 0 && w === 1 && h === 1;
   return (
     <div className="rs-surf__slice" data-slice-editor>
-      <div className="rs-caps">Slice: the part of the picture this surface shows</div>
+      <div className="rs-surf__cap">
+        <div className="rs-caps">Slice: the part of the picture this surface shows</div>
+        {srcNode && <button className="rs-btn rs-btn--ghost rs-surf__btn" data-refresh-picture aria-label="Refresh picture" title="Refresh picture" onClick={() => setAgain((n) => n + 1)}>↻</button>}
+      </div>
       {url ? (
         <div className="rs-surf__thumb" ref={box} data-nodrag>
           <img src={url} alt="The source picture" draggable={false} />

@@ -54,6 +54,7 @@ import { canConnect, paramBundle, type Registry } from '../../engine/define';
 import { abilitiesOf } from '../../engine/lib/project-abilities';
 import { addPickLayer } from '../../engine/lib/layer-setup';
 import { imageOutOf } from '../../engine/lib/facing-setup';
+import { projectorSlices } from '../../engine/lib/projector-slices';
 import type { AssetInfo, Edge, FrameBox, GraphDoc, InputSchema, LayerName, NodeInstance, OutputSchema, ParamDef, ProjectSettings, SocketType } from '../../engine/types';
 import type { Io, OpenProject } from '../../io/api';
 import { autoLayout, needsLayout } from '../lib/autolayout';
@@ -1734,6 +1735,81 @@ export class Editor {
     this.setViewed(this.fullId(id));
     this.toast(old ? `Added a ${title} before the Output. ${next}` : `Added a ${title} wired to the Output. Wire a picture into it. ${next}`, 'ok');
     return id;
+  }
+
+  /**
+   * Is the Output's picture already a projector chain (Edge Blend or Corner Pin fed by a Crop, or a Crop itself)? Then "Projectors side by side"
+   * is not offered again.
+   */
+  hasProjectorChainBefore(outId: string): boolean {
+    const from = (id: string, port = 'image') => {
+      const e = this.level.edges.find((x) => x.to.node === id && x.to.port === port);
+      return e ? this.level.nodes.find((n) => n.id === e.from.node) : undefined;
+    };
+    const first = from(outId);
+    if (!first) return false;
+    let n: NodeInstance | undefined = first;
+    for (let i = 0; i < 2 && n && (n.type === 'corner-pin' || n.type === 'edge-blend'); i++) n = from(n.id);
+    return !!n && n.type === 'crop' && (first.type === 'corner-pin' || first.type === 'edge-blend');
+  }
+
+  /** Can "Projectors side by side" run on this Output: it has a picture wired into Image and is not already set up. */
+  canSetUpProjectors(outId: string): boolean {
+    const out = this.level.nodes.find((n) => n.id === outId);
+    if (!out || out.type !== 'image-out') return false;
+    if (!this.level.edges.some((e) => e.to.node === outId && e.to.port === 'image')) return false;
+    return !this.hasProjectorChainBefore(outId) && ['crop', 'edge-blend', 'corner-pin'].every((t) => !!this.registry.get(t));
+  }
+
+  /**
+   * Output "Projectors side by side": for 2 to 4 projectors in a row showing one wide picture, make Crop -> Edge Blend -> Corner Pin -> Output
+   * for each (real nodes and wires), ONE undo step. The Output itself becomes Projector 1; the others are new Outputs. Each Output is framed
+   * to its slice's pixel size (a Custom size, Image fit Stretch) and gets a Display row. Returns the Output ids, left to right (null when not possible).
+   */
+  setUpProjectorsSideBySide(outId: string, count: number, overlapPct: number): string[] | null {
+    const out = this.level.nodes.find((n) => n.id === outId);
+    if (!out || !this.canSetUpProjectors(outId)) return null;
+    const old = this.level.edges.find((e) => e.to.node === outId && e.to.port === 'image')!;
+    const slices = projectorSlices(count, overlapPct);
+    const pct = Math.min(40, Math.max(0, overlapPct));
+    const canvas = this.level.project;
+    const outs: string[] = [];
+    const rowH = 330;
+    // Rows go right of the picture source, one per projector, starting level with the Output and stepping down; a row never lands on a node.
+    const src = this.level.nodes.find((n) => n.id === old.from.node);
+    const x0 = Math.max(src ? src.x + 360 : 0, 0);
+    const taken = (x: number, y: number) => this.level.nodes.some((n) => n.id !== outId && Math.abs(n.x - x) < 300 && Math.abs(n.y - y) < 200);
+    let y0 = out.y;
+    while (slices.some((_, i) => [0, 1, 2, 3].some((c) => taken(x0 + c * 300, y0 + i * rowH))) && y0 < out.y + 6000) y0 += rowH;
+    this.editLevel((g0) => {
+      let g = g0;
+      slices.forEach((sl, i) => {
+        const y = y0 + i * rowH;
+        const crop = addNode(g, this.registry, 'crop', { x: x0, y }, { mode: 'rect', position: [sl.x, 0], size: [sl.w, 1] });
+        const blend = addNode(crop.graph, this.registry, 'edge-blend', { x: x0 + 280, y }, { left: i > 0 ? pct : 0, right: i < slices.length - 1 ? pct : 0, top: 0, bottom: 0 });
+        const pin = addNode(blend.graph, this.registry, 'corner-pin', { x: x0 + 560, y });
+        g = pin.graph;
+        let target = outId;
+        const frameParams = { frame: 'custom', frameWidth: Math.max(1, Math.round(sl.w * canvas.width)), frameHeight: canvas.height, conform: 'stretch' };
+        if (i === 0) {
+          g = { ...g, nodes: g.nodes.map((n) => (n.id === outId ? { ...n, x: x0 + 840, y, label: 'Projector 1', params: { ...n.params, ...frameParams, sendTo: withLiveRow(n.params, 'display') } } : n)) };
+        } else {
+          const o = addNode(g, this.registry, 'image-out', { x: x0 + 840, y }, { ...frameParams, sendTo: withLiveRow({}, 'display') });
+          target = o.node.id;
+          g = { ...o.graph, nodes: o.graph.nodes.map((n) => (n.id === target ? { ...n, label: `Projector ${i + 1}` } : n)) };
+        }
+        outs.push(target);
+        g = connect(g, this.registry, old.from, { node: crop.node.id, port: 'image' });
+        g = connect(g, this.registry, { node: crop.node.id, port: 'image' }, { node: blend.node.id, port: 'image' });
+        g = connect(g, this.registry, { node: blend.node.id, port: 'image' }, { node: pin.node.id, port: 'image' });
+        g = connect(g, this.registry, { node: pin.node.id, port: 'image' }, { node: target, port: 'image' });
+      });
+      return g;
+    });
+    if (outs.some((id) => !this.level.nodes.some((n) => n.id === id))) return null;
+    this.patch({ selection: [outs[0]], selectedFrame: null });
+    this.toast(`Made ${count} projector outputs. Start their displays in the Outputs panel, then drag each Corner Pin's corners.`, 'ok');
+    return outs;
   }
 
   /**

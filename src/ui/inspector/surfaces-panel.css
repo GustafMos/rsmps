@@ -24,3 +24,7 @@
 .rs-surf__num2 > span { width: 14px; color: var(--text-dim); font-size: var(--fs-sm); }
 @media (pointer: coarse) { .rs-surf__btn { width: 40px; min-width: 40px; height: 40px; } }
 .rs-surf__row .rs-check { flex: none; width: auto; }
+
+.rs-surf__copy { display: flex; gap: 8px; margin-top: 4px; }
+.rs-surf__copy .rs-btn { flex: 1; min-height: 40px; }
+.rs-surf__cap { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
