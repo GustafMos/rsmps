@@ -16,9 +16,9 @@ export default defineNode({
   guide: {
     does: 'Attaches a depth map, normals, an object matte or motion to a picture so it travels along the wire with it.',
     steps: [
-      'Wire the picture into Image and the extra picture (for example a depth map from Depth from Picture) into Layer.',
+      'Wire the picture into Image and the extra picture (for example a depth map from Depth from Picture) into Layer picture.',
       'Pick what the extra picture is in the Layer setting.',
-      'Wire Image on to the next nodes. The line on the wire shows which layers it carries.',
+      'Wire Image on to the next nodes. The viewer names the layers next to the node name.',
       'To use a layer as a picture again, add Pick Layer.',
     ],
     needs: [
@@ -40,10 +40,10 @@ export default defineNode({
       label: 'Layer',
       aka: ['AOV', 'pass'],
       options: LAYER_CHOICES.map((c) => ({ value: c.value, label: c.label })),
-      hint: 'What the picture wired into Layer is: a depth map, normals, an object matte or motion.',
+      hint: 'What the picture wired into Layer picture is: a depth map, normals, an object matte or motion.',
     },
   },
-  summary: (p, wired) => (wired?.has('layerPicture') ? `${layerLabel(String(p.layer))} layer attached` : 'Wire a picture into Layer'),
+  summary: (p, wired) => (wired?.has('layerPicture') ? `${layerLabel(String(p.layer))} layer attached` : 'Wire a picture into Layer picture'),
   render(ctx) {
     const src = ctx.in.image as ImageValue;
     const lay = ctx.in.layerPicture as ImageValue;

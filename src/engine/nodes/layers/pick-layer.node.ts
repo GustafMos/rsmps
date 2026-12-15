@@ -16,7 +16,7 @@ export default defineNode({
   guide: {
     does: 'Takes one extra layer (depth, normals, matte or motion) off a picture and gives it as a normal picture.',
     steps: [
-      'Wire a picture that carries layers into Image. The line on its wire names them.',
+      'Wire a picture that carries layers into Image. The viewer names them next to the node name.',
       'Pick the layer in the Layer setting.',
       'Wire Image on to Output, a Depth of Field or any node that wants that picture.',
     ],

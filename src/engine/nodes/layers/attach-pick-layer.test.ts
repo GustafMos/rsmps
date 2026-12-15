@@ -144,7 +144,7 @@ describe('attach-layer and pick-layer', () => {
     const att = t.registry.get('attach-layer')!;
     const pick = t.registry.get('pick-layer')!;
     expect(att.summary!({ layer: 'depth' } as never, new Set(['image', 'layerPicture']))).toBe('Depth layer attached');
-    expect(att.summary!({ layer: 'depth' } as never, new Set(['image']))).toBe('Wire a picture into Layer');
+    expect(att.summary!({ layer: 'depth' } as never, new Set(['image']))).toBe('Wire a picture into Layer picture');
     expect(pick.summary!({ layer: 'normal' } as never, new Set(['image']))).toBe('Normals layer');
   });
 
