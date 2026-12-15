@@ -340,6 +340,85 @@ describe('rt-trace (GPU)', () => {
     free(r);
   });
 
+  it('light through glass is counted once: a floor under clear glass (index 1) reads as the floor without it', async () => {
+    const W = 32, size = 4;
+    const lum = (r: { mean: (x: number, y: number, c?: number) => number }) => { const [x, y] = floorPx(0.3, 0.2, size, W); return r.mean(x, y); };
+    const slab: TestPart = { tris: boxTris([-3, 1, -3], [3, 1.1, 3]), color: [1, 1, 1], kind: RT_MAT_GLASS, roughness: 0.03, ior: 1 };
+    const floor: TestPart = { tris: floorTris(6), color: [0.7, 0.7, 0.7] };
+    // an even surrounding only
+    const sky = { texture: null, strength: 1, turn: 0, even: [1, 1, 1] as F3, showBehind: true };
+    const bare = await render([floor], W, W, { camera: topDown(size), sky }, 64);
+    const under = await render([floor, slab], W, W, { camera: topDown(size), sky }, 64);
+    console.log(`even surrounding: floor ${lum(bare).toFixed(4)}, under the slab ${lum(under).toFixed(4)}`);
+    expect(Math.abs(lum(under) / lum(bare) - 1)).toBeLessThan(0.06);
+    free(bare); free(under);
+    // a large sun and nothing else: the sun is counted by the light ray alone, not again by a bounce that crosses the glass
+    const sun = { dir: [0.2, 1, 0.1] as F3, color: [1, 1, 1] as F3, radius: 0.2 };
+    const dark = { texture: null, strength: 1, turn: 0, even: [0, 0, 0] as F3, showBehind: false };
+    const bare2 = await render([floor], W, W, { camera: topDown(size), sun, sky: dark }, 64);
+    const under2 = await render([floor, slab], W, W, { camera: topDown(size), sun, sky: dark }, 64);
+    console.log(`sun: floor ${lum(bare2).toFixed(4)}, under the slab ${lum(under2).toFixed(4)} (ratio ${(lum(under2) / lum(bare2)).toFixed(3)})`);
+    // the two crossings dim the light a little (0.96 each), never brighten it
+    expect(lum(under2) / lum(bare2)).toBeLessThan(1.03);
+    expect(lum(under2) / lum(bare2)).toBeGreaterThan(0.85);
+    free(bare2); free(under2);
+  });
+
+  it('colour that deepens: a thick absorbing slab is darker and bluer than a thin one, and its shadow follows exp(-absorption x thickness)', async () => {
+    const W = 32, size = 4;
+    const abs: F3 = [1.2, 0.5, 0.1];
+    const floor: TestPart = { tris: floorTris(6), color: [1, 1, 1] };
+    const slab = (t: number): TestPart => ({ tris: boxTris([-3, 1, -3], [3, 1 + t, 3]), color: [1, 1, 1], kind: RT_MAT_GLASS, roughness: 0.03, ior: 1.33, absorb: abs });
+    const sky = { texture: null, strength: 1, turn: 0, even: [1, 1, 1] as F3, showBehind: true };
+    const thin = await render([floor, slab(0.2)], W, W, { camera: topDown(size), sky }, 64);
+    const thick = await render([floor, slab(1)], W, W, { camera: topDown(size), sky }, 64);
+    const [cx, cy] = floorPx(0.3, 0.2, size, W);
+    const px = (r: typeof thin) => [0, 1, 2].map((c) => r.mean(cx, cy, c));
+    const a = px(thin), b = px(thick);
+    console.log(`thin ${a.map((v) => v.toFixed(3))}, thick ${b.map((v) => v.toFixed(3))}`);
+    expect(b[1]).toBeLessThan(a[1]);
+    expect(b[0]).toBeLessThan(a[0] * 0.8);
+    expect(b[2] / b[0]).toBeGreaterThan((a[2] / a[0]) * 1.5);
+    free(thin); free(thick);
+    // the shadow on the floor: the sun at a slant from +x, the slab's shadow lands beside it as the camera sees it
+    const T = 1;
+    const sunDir: F3 = [0.3, 1, 0];
+    const k = Math.hypot(...sunDir) / sunDir[1]; // the way through the slab is longer by this much
+    const sun = { dir: sunDir, color: [1, 1, 1] as F3, radius: 0 };
+    const dark = { texture: null, strength: 1, turn: 0, even: [0, 0, 0] as F3, showBehind: false };
+    const big: TestPart = { tris: boxTris([-1, 3, -1], [1, 3 + T, 1]), color: [1, 1, 1], kind: RT_MAT_GLASS, roughness: 0.03, ior: 1, absorb: [0.5, 0.5, 0.5] };
+    const r = await render([floor, big], W, W, { camera: topDown(size), sun, sky: dark }, 8);
+    // the shadow of x in -1..1 at height 3..4 falls on x = -1.9 .. 0.1 .. -1.2 .. (shifted by 0.3 per unit of height): x = -1.5 is inside it, outside the slab's picture
+    const [sx, sy] = floorPx(-1.5, 0, size, W), [ox, oy] = floorPx(1.8, 0, size, W);
+    const ratio = r.mean(sx, sy) / r.mean(ox, oy);
+    const expected = Math.exp(-0.5 * T);
+    console.log(`slab shadow ratio ${ratio.toFixed(3)} vs exp(-abs x thickness) ${expected.toFixed(3)} (along the ray ${(Math.exp(-0.5 * T * k) * 0.92).toFixed(3)})`);
+    expect(Math.abs(ratio / expected - 1)).toBeLessThan(0.25);
+    free(r);
+  });
+
+  it('a matte ball inside an absorbing block is tinted by it, and absorption 0 is the same bits as plain glass', async () => {
+    const W = 32;
+    const sky = { texture: null, strength: 1, turn: 0, even: [1, 1, 1] as F3, showBehind: true };
+    const cam = { ...topDown(4) };
+    const parts = (absorb?: F3): TestPart[] => [
+      { tris: sphereTris(0.5, 12, 8), color: [1, 1, 1], normalAt: (p) => p },
+      { tris: boxTris([-2, -2, -2], [2, 2, 2]), color: [1, 1, 1], kind: RT_MAT_GLASS, roughness: 0.03, ior: 1.0, absorb },
+    ];
+    const clear = await render(parts(), W, W, { camera: cam, sky }, 32);
+    const tint = await render(parts([1, 0.3, 0.05]), W, W, { camera: cam, sky }, 32);
+    const c = W / 2;
+    const rb = (r: typeof clear) => r.mean(c, c, 0) / r.mean(c, c, 2);
+    console.log(`ball in clear block r/b ${rb(clear).toFixed(3)}, in absorbing block ${rb(tint).toFixed(3)}`);
+    expect(Math.abs(rb(clear) - 1)).toBeLessThan(0.05);
+    expect(rb(tint)).toBeLessThan(0.3);
+    free(clear); free(tint);
+    const plain = await render(parts(), W, W, { camera: cam, sky }, 8);
+    const zero = await render(parts([0, 0, 0]), W, W, { camera: cam, sky }, 8);
+    expect(bitsEqual(plain.sum, zero.sum)).toBe(true);
+    free(plain); free(zero);
+  });
+
   it('furnace: clear glass ball (index 1.5) in an even surrounding of 1 reads 1; a soft ball of 0.5 reads at most 0.51', async () => {
     const W = 32;
     const sky = { texture: null, strength: 1, turn: 0, even: [1, 1, 1] as F3, showBehind: true };

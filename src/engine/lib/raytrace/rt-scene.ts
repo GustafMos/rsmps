@@ -9,9 +9,10 @@ import type { CameraValue, ImageValue, ModelPart } from '../../types';
 import type { ParsedModel } from '../gen-model';
 import { DEFAULT_MATERIAL, MAX_TRIANGLES } from '../gen-model';
 import { buildTriangleBvh } from '../triangle-bvh';
+import { liquidSurface, liquidSurfaceCached } from './rt-liquid';
 import {
   RT_ATTR_BYTES, RT_ATTR_CORNER_BYTES, RT_INST, RT_INST_BYTES, RT_INST_CUTOUT, RT_INST_DOUBLE_SIDED, RT_INST_FLAT, RT_INST_FLIP,
-  RT_INST_CATCHER, RT_INST_HAS_UV, RT_INST_HIDDEN, RT_INST_HAS_VERTEX_COLOR, RT_INST_UNLIT, RT_MAT, RT_MATF_DOUBLE_SIDED, RT_MATF_PLANAR, RT_MATF_TRIPLANAR, RT_MAT_BYTES, RT_MAT_EMISSIVE,
+  RT_INST_CATCHER, RT_MATF_ABSORB, RT_INST_HAS_UV, RT_INST_HIDDEN, RT_INST_HAS_VERTEX_COLOR, RT_INST_UNLIT, RT_MAT, RT_MATF_DOUBLE_SIDED, RT_MATF_PLANAR, RT_MATF_TRIPLANAR, RT_MAT_BYTES, RT_MAT_EMISSIVE,
   RT_MAT_GLASS, RT_MAT_MATTE, RT_MAT_PBR, RT_MAT_SOFT, RT_MAX_TEXTURE_LAYERS, RT_NODE_BYTES, RT_NO_MAP, RT_STACK, RT_TRI_BYTES,
   rtI32, rtPackColor, rtPackNormal, rtU32,
   type RtMeshRange, type RtPacked, type RtTexture, type RtUnsupported,
@@ -28,11 +29,11 @@ const MAX_TEXTURE_BYTES_NOTE = 'too many pictures';
  *            and the normal draw puts the real look on top;
  *   over     Hologram and Wire: not in the traced scene at all (see-through, no shadow), the normal draw puts them on top;
  *   volume   smoke, fire and fog: the normal march draws them over the traced picture;
- *   none     liquid (the whole picture goes back to the normal one).
+ *   liquid   a Liquid 3D: the tracer holds its surface as a mesh (rt-liquid.ts), water as glass and thick looks as a glossy surface.
  */
-export type RtRole = 'traced' | 'standIn' | 'over' | 'volume' | 'none';
+export type RtRole = 'traced' | 'standIn' | 'over' | 'volume' | 'liquid';
 export function rtRole(q: Pick<ModelPart, 'material' | 'volume' | 'liquid'>): RtRole {
-  if (q.liquid) return 'none';
+  if (q.liquid) return 'liquid';
   if (q.volume) return 'volume';
   const model = q.material && !q.material.pictureOnly ? q.material.model : '';
   if (model === 'toon' || model === 'matcap') return 'standIn';
@@ -75,9 +76,14 @@ export function rtUnsupported(parts: readonly ModelPart[], p: Record<string, unk
   const seen = new Set<object>();
   const pics = new Set<number>();
   for (const q of parts) {
-    if (q.liquid) return 'Raytracing does not draw liquid yet. Showing the normal picture.';
     const role = rtRole(q);
     if (role === 'over' || role === 'volume') continue;
+    if (q.liquid) {
+      // the surface is counted only when it is already built: this check must stay cheap
+      const lm = liquidSurfaceCached(q.liquid.positions, q.liquid.spacing);
+      if (lm && !seen.has(lm)) { seen.add(lm); tris += lm.triangleCount; }
+      continue;
+    }
     if (!seen.has(q.mesh)) { seen.add(q.mesh); tris += q.mesh.triangleCount; }
     for (const id of partPictureIds(q)) pics.add(id);
   }
@@ -117,6 +123,43 @@ function invertAffine(m: readonly number[]): { inv: number[]; det: number } | nu
     ],
     det,
   };
+}
+
+/**
+ * A liquid's one material from its look (colours are sRGB 0..1; the record holds linear numbers).
+ *   clear looks (minOpacity <= 0.8, water): glass with index 1.33, roughness 0.02, absorbing: the tint on entering is
+ *     mix(white, color, minOpacity) and second.rgb = -ln(clamp(deep, 0.02, 0.98)) x density x 0.5 per scene unit of thickness;
+ *   thick looks (honey, slime, milk, lava): a glossy opaque surface, base = mix(color, deep, 0.5), roughness
+ *     clamp(sqrt(2 / (gloss + 2)), 0.05, 0.6), metal 0; glow > 0 (lava) adds emission = color x glow x 2.
+ */
+function liquidMaterial(look: { color: number[]; deep: number[]; density: number; minOpacity: number; gloss: number; glow: number }): Float32Array {
+  const rec = new Float32Array(RT_MAT_BYTES / 4);
+  const ru = rtU32(rec);
+  const lin = (c: number[]): number[] => [srgbToLin(Math.min(1, Math.max(0, c[0]))), srgbToLin(Math.min(1, Math.max(0, c[1]))), srgbToLin(Math.min(1, Math.max(0, c[2])))];
+  const col = lin(look.color), deep = lin(look.deep);
+  rec[3] = 1;
+  rec[11] = 0;
+  ru[13] = RT_NO_MAP; ru[15] = RT_NO_MAP; ru[28] = RT_NO_MAP; ru[29] = RT_NO_MAP;
+  rec[16] = 0.5;
+  if (look.minOpacity <= 0.8) {
+    const k = Math.min(1, Math.max(0, look.minOpacity));
+    for (let i = 0; i < 3; i++) {
+      rec[i] = 1 + (col[i] - 1) * k;
+      rec[20 + i] = -Math.log(Math.min(0.98, Math.max(0.02, deep[i]))) * Math.max(0, look.density) * 0.5;
+    }
+    rec[8] = 0.02;
+    rec[23] = 1.33;
+    ru[12] = RT_MAT_GLASS;
+    ru[14] = RT_MATF_ABSORB;
+  } else {
+    for (let i = 0; i < 3; i++) rec[i] = col[i] + (deep[i] - col[i]) * 0.5;
+    rec[8] = Math.min(0.6, Math.max(0.05, Math.sqrt(2 / (Math.max(0, look.gloss) + 2))));
+    rec[9] = 0;
+    rec[10] = 0.75;
+    ru[12] = RT_MAT_PBR;
+    if (look.glow > 0) { rec[4] = col[0]; rec[5] = col[1]; rec[6] = col[2]; rec[7] = look.glow * 2; }
+  }
+  return rec;
 }
 
 // ---------------------------------------------------------------- one mesh
@@ -301,7 +344,7 @@ interface MeshSig { key: string; hash: number; triCount: number }
 const meshLists = new WeakMap<RtPacked, MeshSig[]>();
 
 /**
- * Packs the traceable parts (parts without triangles, liquids and volumes are skipped: partInst = -1). Catchers are packed as catchers (RT_INST_CATCHER,
+ * Packs the traceable parts (parts without triangles and volumes are skipped: partInst = -1; a liquid is packed as its surface mesh). Catchers are packed as catchers (RT_INST_CATCHER,
  * strength 1 in tint.a); `opts.ground` adds the Ground shadow's square after the real parts (it has no part number).
  * `prev`: the scene packed last time. When it holds the same meshes in the same order, its `tris` and `attrs` arrays are reused as they
  * are (the same array objects, nothing copied), so moving a part copies only the small things.
@@ -337,8 +380,11 @@ export function packScene(realParts: readonly ModelPart[], opts: PackOptions = {
   };
 
   for (let pi = 0; pi < parts.length; pi++) {
-    const q = parts[pi];
-    if (q.liquid || q.volume || rtRole(q) === 'over') continue;
+    const q0 = parts[pi];
+    if (q0.volume || rtRole(q0) === 'over') continue;
+    // a liquid: its surface mesh, placed by the move of its matrix only (the normal picture uses only the move), smooth, one-sided
+    const q: ModelPart = q0.liquid ? { ...q0, mesh: liquidSurface(q0.liquid.positions, q0.liquid.spacing), matrix: q0.matrix.length >= 16 ? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, q0.matrix[12], q0.matrix[13], q0.matrix[14], 1] : q0.matrix, shading: 'smooth', material: undefined, tint: undefined } : q0;
+    if (q0.liquid && q.mesh.triangleCount === 0) continue;
     const mesh = packMesh(q.mesh);
     if (!mesh) continue;
     const inv = invertAffine(q.matrix);
@@ -349,9 +395,16 @@ export function packScene(realParts: readonly ModelPart[], opts: PackOptions = {
     const m = q.material ?? null;
     const override = q.tint?.mode === 'override';
     const tint = q.tint;
-    const setKey = `${mesh.key}|${m ? `${m.model}:${m.base}:${m.a}:${m.b}:${m.flags.emission}:${m.flags.triplanar}:${m.pictureOnly ? 1 : 0}:${m.maps.colorMap ? idOf(m.maps.colorMap) : 0}:${m.c.join(',')}:${m.d.join(',')}:${m.e[0]}:${m.f.join(',')}:${m.flags.rim ? 1 : 0}:${m.maps.normalMap ? idOf(m.maps.normalMap) : 0}:${m.maps.roughnessMap ? idOf(m.maps.roughnessMap) : 0}:${m.maps.emissionMap ? idOf(m.maps.emissionMap) : 0}` : 'file'}|${override ? tint!.color.join(',') : ''}|${q.catcher ? 'c' : ''}`;
+    const lk = q.liquid?.look;
+    const setKey = lk ? `${mesh.key}|liquid:${lk.color.join(',')}:${lk.deep.join(',')}:${lk.density}:${lk.minOpacity}:${lk.gloss}:${lk.glow}` : `${mesh.key}|${m ? `${m.model}:${m.base}:${m.a}:${m.b}:${m.flags.emission}:${m.flags.triplanar}:${m.pictureOnly ? 1 : 0}:${m.maps.colorMap ? idOf(m.maps.colorMap) : 0}:${m.c.join(',')}:${m.d.join(',')}:${m.e[0]}:${m.f.join(',')}:${m.flags.rim ? 1 : 0}:${m.maps.normalMap ? idOf(m.maps.normalMap) : 0}:${m.maps.roughnessMap ? idOf(m.maps.roughnessMap) : 0}:${m.maps.emissionMap ? idOf(m.maps.emissionMap) : 0}` : 'file'}|${override ? tint!.color.join(',') : ''}|${q.catcher ? 'c' : ''}`;
     let set = matSets.get(setKey);
-    if (!set) {
+    if (!set && lk) {
+      matRecords.push(liquidMaterial(lk));
+      set = { offset: matTotal, count: 1 };
+      matTotal++;
+      matSets.set(setKey, set);
+      if (!firstSet.has(mesh.key)) firstSet.set(mesh.key, set);
+    } else if (!set) {
       const fileMats = q.mesh.materials.length ? q.mesh.materials : [DEFAULT_MATERIAL];
       set = { offset: matTotal, count: fileMats.length };
       const kind = m ? (KIND[m.model as keyof typeof KIND] ?? RT_MAT_MATTE) : RT_MAT_MATTE;

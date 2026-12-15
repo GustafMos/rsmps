@@ -1730,11 +1730,11 @@ export async function renderModelPartsFull(
   const light = [Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)];
 
   // Liquids, gases and fogs laid over a picture and hidden where a model (or an earlier one) is nearer. Used by the normal picture and the traced one.
-  const layerVolumes = (picture: ImageValue, sceneDepthIn: ImageValue, sun: { map: GPUTexture; uniform: GPUBuffer } | undefined, gasList: readonly ModelPart[] = gases): { image: ImageValue; depth: ImageValue | null } => {
+  const layerVolumes = (picture: ImageValue, sceneDepthIn: ImageValue, sun: { map: GPUTexture; uniform: GPUBuffer } | undefined, gasList: readonly ModelPart[] = gases, liquidList: readonly ModelPart[] = liquids): { image: ImageValue; depth: ImageValue | null } => {
     let image = picture;
     let sceneDepth = sceneDepthIn;
     const frameSize = { width: W, height: H, unit: size.unit ?? 1 };
-    for (const q of liquids) {
+    for (const q of liquidList) {
       const l = q.liquid!;
       const box = l.box;
       const r = renderLiquid(gpu, {
@@ -1803,7 +1803,7 @@ export async function renderModelPartsFull(
   };
 
   // Raytraced: the traced picture, or (while it is not ready, or cannot be made) the normal one below. Never in the light's view of a ground shadow.
-  if (opts.raytraced === true && !lightView && allParts.some((q) => { const k = rtRole(q); return k === 'traced' || k === 'standIn' || k === 'none'; })) { // 'none' (liquid) goes in to get its note
+  if (opts.raytraced === true && !lightView && allParts.some((q) => { const k = rtRole(q); return k === 'traced' || k === 'standIn' || k === 'liquid'; })) { // a liquid is traced as a surface
     // what the tracer does not draw: Toon / Matcap (real look), Hologram, Wire go on top; smoke, fire and fog are marched over the picture
     const overlay = allParts.filter((q) => { const k = rtRole(q); return (k === 'standIn' || k === 'over') && q.mesh.triangleCount > 0 && q.matrix.length === 16; });
     // smoke and fire the tracer draws itself (the biggest boxes) are not marched again on top; any further box and the fogs are
@@ -1863,7 +1863,8 @@ export async function renderModelPartsFull(
         depthT = mergedDepth;
       }
       if (overGases.length || fogs.length) {
-        const r = layerVolumes(image, depthT!, undefined, overGases);
+        // the tracer drew the liquids itself: they are not drawn again
+        const r = layerVolumes(image, depthT!, undefined, overGases, []);
         return r;
       }
       if (!wantDepth && depthT) {

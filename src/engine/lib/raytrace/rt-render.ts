@@ -195,9 +195,9 @@ function volumesOf(r: RtRequest): RtVolume[] {
 }
 const qSparks = (q: ModelPart) => q.volume!.gas!.sparks ?? [];
 
-/** Parts the tracer holds (traced and stand-ins): the overlay (Hologram, Wire), smoke, fire and fog are redrawn every ask and stay out of the key. */
+/** Parts the tracer holds (traced, stand-ins and liquids): the overlay (Hologram, Wire), smoke, fire and fog are redrawn every ask and stay out of the key. */
 function tracedParts(parts: readonly ModelPart[]): ModelPart[] {
-  return parts.filter((q) => { const k = rtRole(q); return k === 'traced' || k === 'standIn'; });
+  return parts.filter((q) => { const k = rtRole(q); return k === 'traced' || k === 'standIn' || k === 'liquid'; });
 }
 
 function requestHash(r: RtRequest, parts: readonly ModelPart[]): { key: string; seed: number } {
@@ -221,6 +221,13 @@ function requestHash(r: RtRequest, parts: readonly ModelPart[]): { key: string; 
     h.id(g.atlas.texture);
   }
   for (const q of parts) {
+    if (q.liquid) {
+      // a liquid: its particle array by identity, the spacing, the move (only the move is used) and every number of the look
+      const l = q.liquid;
+      h.id(l.positions); h.num(l.positions.length); h.num(l.spacing); h.num(q.matrix[12] ?? 0); h.num(q.matrix[13] ?? 0); h.num(q.matrix[14] ?? 0);
+      h.nums(l.look.color); h.nums(l.look.deep); h.num(l.look.density); h.num(l.look.minOpacity); h.num(l.look.reflect); h.num(l.look.glint); h.num(l.look.gloss); h.num(l.look.glow);
+      continue;
+    }
     h.id(q.mesh); h.num(q.mesh.triangleCount); h.nums(q.mesh.bounds.min); h.nums(q.mesh.bounds.max);
     h.nums(q.matrix); h.str(q.shading ?? 'smooth'); h.num(q.catcher ? 1 : 0);
     if (q.tint) { h.str(q.tint.mode); h.nums(q.tint.color); }

@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { gasPart } from '../../lib/model-value';
+import { gasPart, liquidPart } from '../../lib/model-value';
 import { testAtlas } from '../../lib/raytrace/rt-testutil';
 import type { GasLook } from '../../lib/gas/render';
 
@@ -8,6 +8,11 @@ vi.mock('../../lib/gas/render', async (orig) => {
   return { ...m, renderGas: vi.fn(m.renderGas) };
 });
 import * as gasRender from '../../lib/gas/render';
+vi.mock('../../lib/liquid/render', async (orig) => {
+  const m = await orig<typeof import('../../lib/liquid/render')>();
+  return { ...m, renderLiquid: vi.fn(m.renderLiquid) };
+});
+import * as liquidRender from '../../lib/liquid/render';
 import { createGraph } from '../../graph';
 import { rtDispose } from '../../lib/raytrace/rt-render';
 import { renderModelPartsFull } from '../../lib/model-render';
@@ -122,25 +127,6 @@ it('with the tick on, asked again and again: the normal picture first, then prov
   // unticking removes the note on the next render
   const off = await ask(h, doc({ raytraced: false }));
   expect(off.res.notes?.get('s')).toBeUndefined();
-}, T.timeout);
-
-it('a scene with a liquid is drawn the normal way and says what it cannot draw yet', async () => {
-  const h = await H();
-  const mk = (rt: boolean): GraphDoc => ({
-    ...base,
-    project: { ...proj, fps: 25 },
-    nodes: [node('l', 'liquid-3d'), node('s', 'scene-3d', { raytraced: rt, rtQuality: 'quick' }), node('k', 'camera', { elevation: 10, distance: 9 })],
-    edges: [wire(1, 'l', 'model', 's', 'models'), wire(9, 'k', 'camera', 's', 'camera')],
-  });
-  const t = async (g: GraphDoc) => {
-    const res = await h.engine.evaluate({ graph: g, node: 's', port: 'image', seconds: 3 });
-    return { res, data: new Uint8ClampedArray((await h.pixels(res.value as ImageValue)).data) };
-  };
-  const raster = await t(mk(false));
-  const traced = await t(mk(true));
-  expect(same(raster.data, traced.data)).toBe(true);
-  expect(traced.res.notes?.get('s')).toMatch(/Raytracing does not draw liquid yet/);
-  expect(traced.res.provisional).toBeUndefined();
 }, T.timeout);
 
 it('where the device cannot raytrace (a phone) the normal picture is drawn with the phone note', async () => {
@@ -392,6 +378,73 @@ it('the first ask and a phone still show the smoke the normal way; with the tick
   const hp = await HP();
   const phone = await drawGas(hp, [{}], { raytraced: true, final: true, host: phoneHost, notes });
   expect(phone.gasCalls.length).toBe(1);
+  expect(notes.join(' ')).toMatch(/computer/);
+  expect(same(phone.data, off.data)).toBe(true);
+}, T.timeout);
+
+// ---------------------------------------------------------------- step 3, brief J: traced liquid
+const renderLiquidSpy = liquidRender.renderLiquid as unknown as ReturnType<typeof vi.fn>;
+
+/** Draw the floor and a small hand-made liquid (200 seeded particles) with renderModelPartsFull, as the 3D Scene does; with the picture's Depth. */
+async function drawLiquid(h: Awaited<ReturnType<typeof harness>>, o: { liquid: boolean; raytraced: boolean; final?: boolean; host?: Host; notes?: string[]; look?: string }) {
+  const g = gdoc([], [], { raytraced: o.raytraced });
+  const camera = (await h.evalGraph(g, 'k', { port: 'camera' })) as never;
+  const floorM = (await h.evalGraph(g, 'f', { port: 'model' })) as ModelValue;
+  const defaults = Object.fromEntries(Object.entries(scene.params).map(([k, d]) => [k, (d as { default: unknown }).default]));
+  const p = { ...(applyCameraLight({ ...defaults } as never, camera) as object), lightElevation: 60, lightAzimuth: 40, ambient: 0.2 };
+  h.gpu.begin('liquid');
+  const gpu = h.gpu.facade();
+  const parts: ModelPart[] = [...floorM.parts];
+  if (o.liquid) {
+    let st = 11;
+    const rnd = () => ((st = (Math.imul(st, 1664525) + 1013904223) >>> 0) / 4294967296);
+    const pos = new Float32Array(200 * 3);
+    for (let i = 0; i < 200; i++) {
+      // a ball of radius 0.4, by rejection
+      let x = 0, y = 0, z = 0;
+      do { x = rnd() * 0.8 - 0.4; y = rnd() * 0.8 - 0.4; z = rnd() * 0.8 - 0.4; } while (Math.hypot(x, y, z) > 0.4);
+      pos.set([x, y, z], i * 3);
+    }
+    parts.push(liquidPart({ positions: pos, spacing: 0.11, look: liquidRender.LIQUID_LOOKS[o.look ?? 'water'], box: { min: [-0.5, -0.5, -0.5], max: [0.5, 0.5, 0.5] } }, [0, 0.5, 0]));
+  }
+  renderLiquidSpy.mockClear();
+  const ctx = { gpu, host: o.host ?? noHost, time: {} as never, item: { index: 0, count: 1 }, quality: o.final === false ? undefined : ('final' as const), note: (t: string) => o.notes?.push(t), provisional: () => undefined };
+  const r = await renderModelPartsFull(ctx, p as never, { width: W, height: HT, unit: 1 }, camera, parts, { sky: null, skyBehind: false, shadows: false, shadowSoftness: 0.5, fireShadows: true, raytraced: o.raytraced, rtPasses: 24, wantDepth: true });
+  const data = new Uint8ClampedArray(await h.gpu.read(r.image, true));
+  const depth = new Uint16Array(await h.gpu.readFloat(r.depth!));
+  h.gpu.end();
+  return { data, depth, liquidCalls: renderLiquidSpy.mock.calls.length };
+}
+
+it('a scene with a liquid is traced: no note, the liquid is in the picture and in Depth, and it is not drawn a second time', async () => {
+  const h = await H();
+  const notes: string[] = [];
+  const withL = await drawLiquid(h, { liquid: true, raytraced: true, final: true, notes });
+  const without = await drawLiquid(h, { liquid: false, raytraced: true, final: true });
+  expect(notes).toEqual([]); // no "does not draw liquid" note
+  expect(withL.liquidCalls).toBe(0); // the tracer drew it
+  let changed = 0, nearer = 0;
+  for (let i = 0; i < W * HT; i++) {
+    const a = withL.data, b = without.data;
+    if (Math.abs(a[i * 4] - b[i * 4]) + Math.abs(a[i * 4 + 1] - b[i * 4 + 1]) + Math.abs(a[i * 4 + 2] - b[i * 4 + 2]) > 20) changed++;
+    const da = fromHalf(withL.depth[i * 4]), db = fromHalf(without.depth[i * 4]);
+    if (fromHalf(withL.depth[i * 4 + 3]) > 0.5 && fromHalf(without.depth[i * 4 + 3]) > 0.5 && da < db - 0.05) nearer++;
+  }
+  console.log(`liquid pixels: ${changed} changed, ${nearer} nearer in Depth`);
+  expect(changed).toBeGreaterThan(30);
+  expect(nearer).toBeGreaterThan(30); // Depth holds the liquid's surface
+}, T.timeout);
+
+it('the first (normal) answer and a phone still draw the liquid the normal way; with the tick off too', async () => {
+  const h = await H();
+  const first = await drawLiquid(h, { liquid: true, raytraced: true, final: false });
+  expect(first.liquidCalls).toBe(1);
+  const off = await drawLiquid(h, { liquid: true, raytraced: false });
+  expect(off.liquidCalls).toBe(1);
+  const notes: string[] = [];
+  const hp = await HP();
+  const phone = await drawLiquid(hp, { liquid: true, raytraced: true, final: true, host: phoneHost, notes });
+  expect(phone.liquidCalls).toBe(1);
   expect(notes.join(' ')).toMatch(/computer/);
   expect(same(phone.data, off.data)).toBe(true);
 }, T.timeout);

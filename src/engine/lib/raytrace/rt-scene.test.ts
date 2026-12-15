@@ -2,7 +2,9 @@ import { describe, it, expect } from 'vitest';
 import type { ModelPart } from '../../types';
 import type { ParsedModel } from '../gen-model';
 import { DEFAULT_MATERIAL } from '../gen-model';
-import { RT_INST_BYTES as RT_INST_BYTES_, RT_INST, RT_INST_CATCHER, RT_INST_HIDDEN, RT_MAT_MATTE, RT_MATF_DOUBLE_SIDED, RT_MAT, RT_NO_MAP, RT_MATF_PLANAR, RT_MATF_TRIPLANAR, RT_MAT_GLASS, RT_MAT_PBR, RT_MAT_SOFT, RT_MAX_TEXTURE_LAYERS, rtU32 } from './rt-layout';
+import { RT_INST_BYTES as RT_INST_BYTES_, RT_INST, RT_INST_CATCHER, RT_INST_HIDDEN, RT_MAT_MATTE, RT_MATF_DOUBLE_SIDED, RT_MAT, RT_NO_MAP, RT_MATF_PLANAR, RT_MATF_TRIPLANAR, RT_MATF_ABSORB, RT_MAT_GLASS, RT_MAT_PBR, RT_MAT_SOFT, RT_MAX_TEXTURE_LAYERS, rtU32 } from './rt-layout';
+import { LIQUID_LOOKS } from '../liquid/render';
+import { liquidSurface } from './rt-liquid';
 import { packMesh, packScene, rtForgetLive, rtRole, rtLiveCount, rtUnsupported, traceCpu } from './rt-scene';
 
 function rng(seed: number): () => number {
@@ -45,6 +47,14 @@ function matrix(seed: number, scale: number, tx: number, ty: number, tz: number)
     sa * cb * scale, -sb * scale, ca * cb * scale, 0,
     tx, ty, tz, 1,
   ];
+}
+
+/** A small seeded drop of particles as a Liquid 3D part carries it. */
+function drop(look = LIQUID_LOOKS.water, n = 200, seed = 5): NonNullable<ModelPart['liquid']> {
+  const r = rng(seed);
+  const p = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { p[i * 3] = (r() - 0.5) * 0.6; p[i * 3 + 1] = (r() - 0.5) * 0.6; p[i * 3 + 2] = (r() - 0.5) * 0.6; }
+  return { positions: p, spacing: 0.1, look, box: { min: [-0.5, -0.5, -0.5], max: [0.5, 0.5, 0.5] } };
 }
 
 const part = (mesh: ParsedModel, m: number[], extra: Partial<ModelPart> = {}): ModelPart => ({ mesh, matrix: m, ...extra });
@@ -189,7 +199,8 @@ describe('rt-scene', () => {
     // Ground shadow and a part that catches light and shadows are traced now (step 2 F)
     expect(rtUnsupported(ok, { groundShadow: true }, null)).toBeNull();
     expect(rtUnsupported([part(m, matrix(1, 1, 0, 0, 0), { catcher: true })], {}, null)).toBeNull();
-    expect(rtUnsupported([part(m, matrix(1, 1, 0, 0, 0), { liquid: {} as never })], {}, null)).toMatch(/liquid/);
+    // a liquid is traced now (step 3 J): never a reason, and its mesh is counted only when it is already built
+    expect(rtUnsupported([part(m, matrix(1, 1, 0, 0, 0), { liquid: drop() })], {}, null)).toBeNull();
     // smoke, fire, fog, Toon, Hologram, Matcap and Wire are drawn on top the normal way (step 2 G): never a reason
     expect(rtUnsupported([part(m, matrix(1, 1, 0, 0, 0), { volume: { fog: {} as never } })], {}, null)).toBeNull();
     expect(rtUnsupported([part(m, matrix(1, 1, 0, 0, 0), { volume: { gas: {} as never } })], {}, null)).toBeNull();
@@ -200,10 +211,9 @@ describe('rt-scene', () => {
     const reasons = [
       rtUnsupported(ok, {}, { projection: 'fisheye' }),
       rtUnsupported(ok, { cel: true }, null),
-      rtUnsupported([part(m, matrix(1, 1, 0, 0, 0), { liquid: {} as never })], {}, null),
       rtUnsupported([part({ ...m, triangleCount: 2_000_001 }, matrix(1, 1, 0, 0, 0))], {}, null),
     ];
-    expect(new Set(reasons).size).toBe(4);
+    expect(new Set(reasons).size).toBe(3);
     expect(reasons.every((r) => typeof r === 'string')).toBe(true);
     // the triangles of smoke and overlay parts do not count
     expect(rtUnsupported([part({ ...m, triangleCount: 2_000_001 }, matrix(1, 1, 0, 0, 0), { volume: { fog: {} as never } })], {}, null)).toBeNull();
@@ -227,7 +237,40 @@ describe('rt-scene', () => {
     expect(role({ material: { model: 'wire' } })).toBe('over');
     expect(role({ volume: { gas: {} } })).toBe('volume');
     expect(role({ volume: { fog: {} } })).toBe('volume');
-    expect(role({ liquid: {} })).toBe('none');
+    expect(role({ liquid: {} })).toBe('liquid');
+  });
+
+  it('a liquid part packs to one instance with its surface: water is absorbing glass, lava a glowing glossy surface', () => {
+    const empty = soup(1, 1, { triangleCount: 0, vertexCount: 0, positions: new Float32Array(0), indices: new Uint32Array(0), normals: new Float32Array(0) });
+    const mv = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 2, 3, 1];
+    const w = drop(LIQUID_LOOKS.water);
+    const pw = packScene([part(empty, mv, { liquid: w })]);
+    expect(pw.instCount).toBe(1);
+    expect(pw.partInst[0]).toBe(0);
+    expect(pw.meshes[0].triCount).toBe(liquidSurface(w.positions, w.spacing).triangleCount);
+    const mu = rtU32(pw.mats);
+    expect(mu[RT_MAT.kind / 4]).toBe(RT_MAT_GLASS);
+    expect(mu[RT_MAT.flags / 4] & RT_MATF_ABSORB).toBe(RT_MATF_ABSORB);
+    expect(mu[RT_MAT.flags / 4] & RT_MATF_DOUBLE_SIDED).toBe(0);
+    expect(pw.mats[23]).toBeCloseTo(1.33, 5);
+    expect(pw.mats[8]).toBeCloseTo(0.02, 5);
+    // absorption: red is soaked up most (deep water is blue), all above 0
+    expect(pw.mats[20]).toBeGreaterThan(pw.mats[22]);
+    expect(pw.mats[22]).toBeGreaterThan(0);
+    // the move is the whole placement
+    expect(Array.from(pw.insts.subarray(12, 16))).toEqual([1, 0, 0, 1]);
+    const lv = drop(LIQUID_LOOKS.lava);
+    const pl = packScene([part(empty, mv, { liquid: lv })]);
+    const lu = rtU32(pl.mats);
+    expect(lu[RT_MAT.kind / 4]).toBe(RT_MAT_PBR);
+    expect(lu[RT_MAT.flags / 4] & RT_MATF_ABSORB).toBe(0);
+    expect(pl.mats[7]).toBeCloseTo(2, 5); // glow 1 x 2
+    expect(pl.mats[0]).toBeGreaterThan(pl.mats[2]); // orange
+    const hon = packScene([part(empty, mv, { liquid: drop(LIQUID_LOOKS.honey) })]);
+    expect(hon.mats[7]).toBe(0);
+    expect(hon.mats[8]).toBeGreaterThanOrEqual(0.05);
+    // no particles: nothing to trace
+    expect(packScene([part(empty, mv, { liquid: { ...w, positions: new Float32Array(0) } })]).instCount).toBe(0);
   });
 
   it('a stand-in (Toon) is packed hidden from the camera; a Hologram is not packed at all', () => {

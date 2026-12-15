@@ -136,6 +136,7 @@ export const RT_NO_MAP = 0xffffffff;
 export const RT_MATF_TRIPLANAR = 1; // colour map without UVs: project from the three axes
 export const RT_MATF_DOUBLE_SIDED = 2;
 export const RT_MATF_PLANAR = 4; // no UVs and the Material is not triplanar: project from the front
+export const RT_MATF_ABSORB = 8; // glass whose colour deepens with thickness: second.rgb = absorption per scene unit
 
 // ---------------------------------------------------------------- types
 /** One mesh's slice of the shared buffers (element numbers; bytes = number * the record size). */
@@ -358,6 +359,7 @@ const RT_MAT_SOFT: u32 = ${RT_MAT_SOFT}u;
 const RT_MATF_TRIPLANAR: u32 = ${RT_MATF_TRIPLANAR}u;
 const RT_MATF_DOUBLE_SIDED: u32 = ${RT_MATF_DOUBLE_SIDED}u;
 const RT_MATF_PLANAR: u32 = ${RT_MATF_PLANAR}u;
+const RT_MATF_ABSORB: u32 = ${RT_MATF_ABSORB}u;
 `;
 
 /** WGSL twin of rtUnpackNormal / rtUnpackColor. */

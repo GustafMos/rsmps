@@ -242,6 +242,9 @@ fn hitAlpha(I: RtInst, m: RtMat, at: RtAttr, tr: RtTri, bu: f32, bv: f32, wp: ve
 
 /** Light that gets through the glass met by the last any-hit walk (rtShadow). */
 var<private> gVis: vec3<f32>;
+/** Absorbing glass met by the last any-hit walk: thickness crossed (front -t, back +t) and the absorption of the last one met. */
+var<private> gThick: f32;
+var<private> gAbs: vec3<f32>;
 
 fn rtTrace(o: vec3<f32>, d: vec3<f32>, tmax: f32, anyHit: bool, cull: bool) -> Hit {
   var h: Hit;
@@ -323,6 +326,10 @@ fn rtTrace(o: vec3<f32>, d: vec3<f32>, tmax: f32, anyHit: bool, cull: bool) -> H
             if ((I.flags & RT_INST_CUTOUT) != 0u && m.params.w > 0.0 && hitAlpha(I, m, attrs[gt], tr, bu, bv, o + d * t) < m.params.w) { continue; }
             gVis = gVis * 0.96;
             if (front) { gVis = gVis * m.color.rgb * I.tint.rgb; }
+            if ((m.flags & RT_MATF_ABSORB) != 0u) {
+              gThick = gThick + select(t, -t, front);
+              gAbs = m.second.rgb;
+            }
             continue;
           }
           // cut out only where this material has a cut-off (raster decides per material, too)
@@ -347,7 +354,13 @@ fn rtNearest(o: vec3<f32>, d: vec3<f32>, tmax: f32, cull: bool) -> Hit { return 
 /** How much light arrives along the ray: 1 = all, 0 = blocked. One any-hit walk; clear or tinted glass on the way only dims it. */
 fn rtShadow(o: vec3<f32>, d: vec3<f32>, tmax: f32) -> vec3<f32> {
   gVis = vec3<f32>(1.0);
+  gThick = 0.0;
+  gAbs = vec3<f32>(0.0);
   if (rtTrace(o, d, tmax, true, false).tri >= 0) { return vec3<f32>(0.0); }
+  // colour that deepens: the thickness of absorbing glass on the way (a ray that ends inside it has met a front and no back)
+  var thick = gThick;
+  if (thick < 0.0) { thick = thick + select(0.0, tmax, tmax < 1e29); }
+  if (lum(gAbs) > 0.0) { return gVis * exp(-gAbs * max(thick, 0.0)); }
   return gVis;
 }
 
@@ -355,7 +368,7 @@ fn rtShadow(o: vec3<f32>, d: vec3<f32>, tmax: f32) -> vec3<f32> {
 struct Surf {
   p: vec3<f32>, n: vec3<f32>, ng: vec3<f32>, base: vec3<f32>, alpha: f32,
   emis: vec3<f32>, rough: f32, metal: f32, f0: vec3<f32>, kind: u32, flags: u32,
-  second: vec4<f32>, rim: vec4<f32>, front: bool, cs: f32,
+  second: vec4<f32>, rim: vec4<f32>, front: bool, cs: f32, mflags: u32,
 }
 
 fn safeUnit(v: vec3<f32>, fallback: vec3<f32>) -> vec3<f32> {
@@ -456,6 +469,7 @@ fn rtSurface(h: Hit, o: vec3<f32>, d: vec3<f32>) -> Surf {
   S.second = m.second;
   S.rim = m.rim;
   S.cs = I.tint.a;
+  S.mflags = m.flags;
   return S;
 }
 
@@ -854,6 +868,7 @@ fn pathTrace(o0: vec3<f32>, d0: vec3<f32>) -> PathOut {
   var covered = false;
   var bounce = 0u;
   var glassN = 0u;
+  var inAbs = vec3<f32>(0.0); // absorption per unit of the coloured glass (liquid) the path is inside, 0 outside
   var lastSpec = false;
   var lastPdf = 0.0; // chance density of the direction the path was last sent in, when the Sky's table could also have picked it (0 = it counts fully)
   var catchKeep = 1.0; // product of what the catchers let through
@@ -870,6 +885,8 @@ fn pathTrace(o0: vec3<f32>, d0: vec3<f32>) -> PathOut {
     // the first thing the camera sees: nothing scattered and no glass crossed yet
     let firstSeg = bounce == 0u && glassN == 0u && volN == 0u;
     let h = rtNearest(o, d, 1e30, firstSeg);
+    // inside coloured glass: the light dims with the way it travels there, before anything else is added
+    if (h.tri >= 0 && (inAbs.x > 0.0 || inAbs.y > 0.0 || inAbs.z > 0.0)) { tp = tp * exp(-inAbs * h.t); }
     if (vv.head.x > 0u) {
       // gas on the way to the surface (or to nowhere): its glow, the sparks, and whether the path meets the smoke before the surface
       let segEnd = select(1e30, h.t, h.tri >= 0);
@@ -1059,14 +1076,17 @@ fn pathTrace(o0: vec3<f32>, d0: vec3<f32>) -> PathOut {
           F = f0 + (1.0 - f0) * pow(1.0 - select(sqrt(1.0 - sint2), cosi, entering), 5.0);
         }
       }
+      var nd_mirror = false;
       if (rand() < F) {
         nd = reflect(d, Nh);
+        nd_mirror = true;
       } else {
         nd = select(d, refract(d, Nh, eta), ior > 1.0001);
         if (entering) { tp = tp * S.base; }
+        if ((S.mflags & RT_MATF_ABSORB) != 0u) { inAbs = select(vec3<f32>(0.0), S.second.rgb, entering); }
+        // light through glass is counted once: lastSpec and lastPdf stay as the last matte / mirror thing set them
       }
-      lastSpec = true;
-      lastPdf = 0.0;
+      if (nd_mirror) { lastSpec = true; lastPdf = 0.0; }
     } else if (S.kind == RT_MAT_PBR) {
       let nov = max(dot(S.n, V), 1e-4);
       let Fv = schlick(S.f0, nov);

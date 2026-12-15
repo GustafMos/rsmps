@@ -9,7 +9,7 @@ import type { ImageValue, NodeGpu } from '../../types';
 import { buildTriangleBvh } from '../triangle-bvh';
 import { toHalf } from '../sky';
 import {
-  RT_ACCUM_BYTES, RT_ATTR_BYTES, RT_COVER_BYTES, RT_INST_BYTES, RT_INST_CUTOUT, RT_INST_HAS_UV, RT_MATF_DOUBLE_SIDED, RT_MATF_PLANAR, RT_MATF_TRIPLANAR, RT_MAT_BYTES, RT_MAT_GLASS, RT_MAT_MATTE, RT_NODE_BYTES, RT_NO_MAP, RT_TRI_BYTES,
+  RT_ACCUM_BYTES, RT_ATTR_BYTES, RT_COVER_BYTES, RT_INST_BYTES, RT_INST_CUTOUT, RT_INST_HAS_UV, RT_MATF_ABSORB, RT_MATF_DOUBLE_SIDED, RT_MATF_PLANAR, RT_MATF_TRIPLANAR, RT_MAT_BYTES, RT_MAT_GLASS, RT_MAT_MATTE, RT_NODE_BYTES, RT_NO_MAP, RT_TRI_BYTES,
   rtI32, rtPackNormal, rtU32, type RtFrame, type RtMatKind, type RtPacked, type RtVolume,
 } from './rt-layout';
 import type { RtAccum } from './rt-trace';
@@ -41,6 +41,8 @@ export interface TestPart {
   normalAt?: (p: V3) => V3;
   /** Glass: index of refraction (second.w); soft: softness 0..1 (second.w) and shine-through colour (second.rgb, linear). */
   ior?: number;
+  /** Glass whose colour deepens with thickness (RT_MATF_ABSORB): absorption per scene unit, linear rgb (second.rgb). Zero is allowed. */
+  absorb?: V3;
   softness?: number;
   shine?: V3;
   /** Picture scale (default 0.5, which reads a mesh's UVs as they are), offset x / y, normal strength. */
@@ -182,7 +184,7 @@ export function packTestScene(parts: TestPart[]): RtPacked {
       layer = at;
     }
     mu[m0 + 13] = layer;
-    mu[m0 + 14] = (part.doubleSided ? RT_MATF_DOUBLE_SIDED : 0) | (!part.uvAt ? (part.planar ? RT_MATF_PLANAR : RT_MATF_TRIPLANAR) : 0);
+    mu[m0 + 14] = (part.doubleSided ? RT_MATF_DOUBLE_SIDED : 0) | (!part.uvAt ? (part.planar ? RT_MATF_PLANAR : RT_MATF_TRIPLANAR) : 0) | (part.absorb ? RT_MATF_ABSORB : 0);
     const layerOf = (im: ImageValue | undefined): number => {
       if (!im) return RT_NO_MAP;
       let at = textures.findIndex((x) => x.image === im);
@@ -190,7 +192,7 @@ export function packTestScene(parts: TestPart[]): RtPacked {
       return at;
     };
     mats.set([part.uvScale ?? 0.5, part.uvOffset?.[0] ?? 0, part.uvOffset?.[1] ?? 0, part.normalStrength ?? 1], m0 + 16);
-    mats.set([...(part.shine ?? [0, 0, 0]), part.kind === RT_MAT_GLASS ? part.ior ?? 1.5 : part.softness ?? 0], m0 + 20);
+    mats.set([...(part.absorb ?? part.shine ?? [0, 0, 0]), part.kind === RT_MAT_GLASS ? part.ior ?? 1.5 : part.softness ?? 0], m0 + 20);
     mats.set([...(part.rim?.color ?? [0, 0, 0]), part.rim?.power ?? 0], m0 + 24);
     mu[m0 + 15] = layerOf(part.normalMap);
     mu[m0 + 28] = layerOf(part.roughMap);
