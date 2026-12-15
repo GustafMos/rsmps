@@ -75,6 +75,7 @@
   position: fixed; display: none; z-index: 50; pointer-events: none; padding: var(--s-1) var(--s-2);
   background: var(--danger-bg); border: 1px solid var(--danger); color: var(--text); font-size: var(--fs-sm); box-shadow: var(--shadow-hard-sm);
 }
+.rs-graph__hint[data-chip] { background: var(--bg-3); border-color: var(--select); color: var(--text); white-space: nowrap; }
 .rs-graph__bar {
   position: absolute; left: var(--s-2); top: var(--s-2); display: flex; gap: var(--s-1); align-items: center; z-index: 10;
   padding: var(--s-1); background: var(--bg-2); border: 1px solid var(--line-strong); box-shadow: var(--shadow-hard-sm);
