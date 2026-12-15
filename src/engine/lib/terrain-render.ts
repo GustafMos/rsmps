@@ -17,7 +17,7 @@ import type { MaterialValue } from '../types';
 
 type Rgb = [number, number, number];
 
-/** Where Terrain 3D puts the lowest ground (height 0) when Move Y is 0. Everything that stands things on the land (Scatter on Terrain, Terrain to 3D Model) uses it too. */
+/** Where Terrain 3D puts the lowest ground (height 0) when Move Y is 0. Everything that stands things on the land (Scatter on Terrain, Terrain to Mesh) uses it too. */
 export const TERRAIN_BASE_Y = -1.5;
 /** The raymarch reads heights clamped to this range (terraces and carving can leave the 0..1 range a little). */
 export const TERRAIN_H_MIN = -0.3;

@@ -1,6 +1,6 @@
 /**
  * The kept terrain grid, with the real engine: whether an input counts as "still" or "moving" is decided by the engine, so this checks
- * it end to end. Probe nodes read the grid the way Terrain to 3D Model does and report its first height.
+ * it end to end. Probe nodes read the grid the way Terrain to Mesh does and report its first height.
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { defineNode } from '../../define';

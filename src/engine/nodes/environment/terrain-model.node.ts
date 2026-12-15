@@ -8,7 +8,7 @@ import { TERRAIN_LOOKS, terrainCamera } from '../../lib/terrain-render';
 import type { ModelPart } from '../../types';
 
 /**
- * Terrain to 3D Model: the land as a real triangle mesh (not a picture of land), standing exactly where Terrain 3D draws it: same Width,
+ * Terrain to Mesh: the land as a real triangle mesh (not a picture of land), standing exactly where Terrain 3D draws it: same Width,
  * same Height, same Move settings and defaults, so the two line up. Give the 3D Model to a 3D Scene, another 3D node, or export it.
  * It draws its own picture (a built-in camera framed like Terrain 3D's) so it shows land the moment a terrain is wired.
  */
@@ -17,7 +17,7 @@ const SIDES = new Set([64, 128, 256, 512]);
 
 export default defineNode({
   id: 'terrain-model',
-  title: 'Terrain to 3D Model',
+  title: 'Terrain to Mesh',
   category: 'terrain',
   description:
     'Turns a terrain into a real 3D model made of triangles, so other 3D nodes can use it: a 3D Scene, a Camera, an exported file. It stands exactly where Terrain 3D puts the land (same Width and Height), coloured by height and steepness, or draped with your own picture.',
@@ -32,7 +32,7 @@ export default defineNode({
     needs: [{ input: 'terrain', hint: 'The land to turn into a model: Mountains, Hills or any black Terrain node.' }],
     seeAlso: ['terrain-3d', 'scatter-terrain', 'scene-3d'],
   },
-  keywords: ['terrain', 'mesh', 'model', '3d model', 'land', 'landscape', 'export', 'triangles', 'ground', 'height map', 'heightmap', 'convert', 'geometry'],
+  keywords: ['terrain', 'mesh', 'model', '3d model', 'land', 'landscape', 'export', 'triangles', 'ground', 'height map', 'heightmap', 'convert', 'geometry', 'Terrain to 3D Model', 'terrain model'],
   inputs: {
     terrain: { type: 'terrain', label: 'Terrain', required: true },
     camera: { type: 'camera', label: 'Camera' },
