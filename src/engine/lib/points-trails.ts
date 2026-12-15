@@ -1,6 +1,6 @@
 /**
  * Point Trails: every point leaves a trail of where it was over the last few frames. The node asks the points wired in for earlier moments
- * (like Frame Echo does for pictures), so a trail is the same however the project is played, scrubbed or exported, and it loops. This file
+ * (like Echo does for pictures), so a trail is the same however the project is played, scrubbed or exported, and it loops. This file
  * is the maths: from the points of several moments (newest first) it makes one cloud of trail points and the segments between them.
  * A point is followed by its `id` value (or its number when the points have none). A trail ends where the point was not yet there, was
  * not alive (size 0) or was born again (its `age` ran backwards). Pure CPU maths on typed arrays.

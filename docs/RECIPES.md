@@ -33,7 +33,7 @@ The preset is called **Blue scan glow**. To build it by hand:
    Merge them over a black **Solid** with blend *Add*. They loop exactly.
 7. Dashed wavy verticals: **Pattern** (Stripes, angle 90, cell 54, width 2, blue) multiplied by a second **Pattern**
    (Stripes, angle 0, cell 18, width 8, black/white) in a **Merge** set to *Multiply*: that cuts the lines into dashes.
-   Feed that into **Noise Displace** (amount 26, feature size 220, evolution 1) to make them wave, then merge it with *Add*
+   Feed that into **Turbulent Displace** (amount 26, feature size 220, evolution 1) to make them wave, then merge it with *Add*
    and a **Gradient Mask** that is 1 at the left edge and 0 in the middle, so it only shows on the left.
 8. Speckle field: **Noise** (scale 2, 1 octave) into **Threshold** (level 0.86, light color blue, dark color black): sparse blue dots.
    Merge with *Add* through a **Gradient Mask** that is 0 in the middle and 1 on the right.
@@ -79,8 +79,8 @@ solid lines) and Upscale (edge-sharpened 2x). Put the **Scan** frames in through
 1. Add two **Media In** nodes and drop clip A on one and clip B on the other.
 2. Add **Morph / Transition** (`transition`). Wire clip A into **A** and clip B into **B**. Pick a style: for a dither look use
    *Dither · Ordered 4×4*, *Blue-noise dissolve* or *Halftone dots grow*; *Pattern size* sets how big the dither cells are.
-3. Drive **Progress** (it is also a socket) from the music: add **Sound to Numbers** (`audio-level`) on your audio and wire its
-   *Loudness* (or *Bass*) into a **Smooth** node, then the Smooth output into Progress. Set Sound to Numbers *From* 0 and *To* 1 so a loud
+3. Drive **Progress** (it is also a socket) from the music: add **Envelope Follower** (`audio-level`) on your audio and wire its
+   *Loudness* (or *Bass*) into a **Smooth** node, then the Smooth output into Progress. Set Envelope Follower *From* 0 and *To* 1 so a loud
    beat pushes the picture toward B and silence falls back to A. With **Note Pulse** (`midi-trigger`) from a drum track instead, each hit
    flicks the morph, and Smooth's attack and release shape the flick.
 4. For a morph that needs no music, wire an **Animate** node (Sine, 1 repeat per loop) into Progress: A turns into B and back, looping exactly.
@@ -377,7 +377,7 @@ cycles per loop. Without a Material connected, the 3D nodes look exactly as befo
 Cost (1920x1080, headless GPU, default settings, warm shader): 3D Object about 2 ms; Image to 3D 6-8 ms (about half is the 10-pass silhouette field); SDF 3D with two spheres about
 4 ms, 8 spheres about 9 ms; shadows add 3 ms, noise displacement 4 ms, High quality about doubles, an infinite 3-axis repeat is the most expensive thing here (about 20 ms).
 
-## Materials on flat pictures (Material 2D, Normal Map, Displace by Map)
+## Materials on flat pictures (Material 2D, Normal Map, Displace)
 
 **Make a flat logo look like metal.** Put the logo on a transparent background (any color, black is fine), add **Material 2D** (Stylize) and wire a **Material** node (*Metal*) into its Material input.
 The logo's transparency is the object: it gets a rounded bevel (*Bevel width* 10-30 px, *Bevel profile* Round, Chisel, Pillow or Flat with edge) and real lighting from the Material: the top of the bevel reflects the sky,
@@ -393,7 +393,7 @@ console look (a "pixel bevel"), keep *Bevel width* around 1-2 art pixels, and us
 vertical side needs the other one. Material 2D also outputs the normal map and height it used (only rendered when something is wired to them).
 
 **Refract footage through a shape.** Wire the footage into Material 2D's **Background** (and into the Material node's Background if you like), put the shape (a logo on transparent) into Image, and use a *Glass* Material. Inside the shape
-the footage shows through, bent by the bevel (*Refraction* on the Material, *Depth* and *Bevel profile: Pillow* on Material 2D). For other bends use **Displace by Map**: its *Brightness slope* mode pushes pixels along the slope of any picture (wire
+the footage shows through, bent by the bevel (*Refraction* on the Material, *Depth* and *Bevel profile: Pillow* on Material 2D). For other bends use **Displace**: its *Brightness slope* mode pushes pixels along the slope of any picture (wire
 Material 2D's **Height** output into it for a lens), *Red and green* is the classic displacement map (mid gray = no move), *Normal map* uses the tilt of a normal map, and *Optical flow* moves pixels along the motion of an Optical Flow node.
 *Prism split* separates the color channels for a glassy fringe, *Map scroll* slides the map in whole cycles for heat haze, and on pixel art *Snap to art pixels* keeps every move a whole number of art pixels.
 
@@ -454,7 +454,7 @@ ready: **An object standing on a marker** (3D).
 Tips: a larger marker and good, even light give a calmer object; the marker should be at least a tenth of the picture wide. Glossy paper and screens at full brightness can reflect or bloom:
 matte paper is best. Several markers in view: pick one by number with **Marker**.
 
-## Gaussian splats (Gaussian Splat, Picture to Splats)
+## Gaussian splats (Gaussian Splat, Image to Splats)
 
 **View a scan.** Import a `.ply` from a 3D Gaussian Splatting trainer (or a `.splat` file; compressed `.ply` / `.spz` are not supported) into the library, add a **Gaussian Splat** node and choose the file in its *Splat file* field. *Fit to view* centers and scales the scan (floaters are
 ignored). Many scans are upside down: *Which way is up* is **Automatic** (a guess: a note in the file, else the ground plane of a flat scene, else the trainer's y-down frame); pick *Y points down* or *Z points up* if it is wrong. Wire a **Camera** (orbit with *Motion: Orbit around*, 1 cycle) for a
@@ -465,16 +465,16 @@ perfect turntable loop, or use *Spin Y* on the node itself. Remove floaters with
 **Fast or exact.** *Blending: Sorted* is exact and is re-sorted only when the camera moves (about 25 ms per frame at 1 M splats, a few ms for typical scans; a still camera costs nothing extra). *Draft* has no sort and is a little off in dense areas; *Automatic* uses Sorted for export and still
 preview and Draft only while playing at a reduced proxy. *Max splats* keeps the largest, most opaque splats (the same ones every time). Memory is about 100 bytes per splat.
 
-**Soft 2.5D parallax from any photo.** Wire a picture into **Picture to Splats** and a **3D Camera** into its *Camera (view)*: a slow *Dolly* or *Orbit* of a few degrees gives a painterly parallax move. With no depth the shape is a GUESS (default: a dome bulging at the center); for real relief wire a depth
+**Soft 2.5D parallax from any photo.** Wire a picture into **Image to Splats** and a **3D Camera** into its *Camera (view)*: a slow *Dolly* or *Orbit* of a few degrees gives a painterly parallax move. With no depth the shape is a GUESS (default: a dome bulging at the center); for real relief wire a depth
 map (from a depth-estimation tool, or hand-painted: white = near) into **Depth** and set *Near / Far distance* (the further apart, the stronger the parallax). **Edge break** (0.4-0.7) shrinks or drops the splats that would smear across a depth jump; 0 shows the full rubber-sheet look.
 *Splats across* 640 (about 230,000 splats) is instant; video works every frame because the splats are made on the GPU from each frame and need no sorting.
 
-**Parallax from a 3D render with its exact depth.** **3D Object** (or **SDF 3D**, **Image to 3D**) has a **Depth** output. Wire its **Image** into Picture to Splats' *Picture* and its **Depth** into *Depth*, set *Depth picture is: From 3D nodes*, wire the SAME **Camera** into the 3D node's *Camera* and into
-Picture to Splats' *Capture camera*, and wire a second **3D Camera** (orbiting, or any move) into *Camera (view)*. You now fly around a single render, with exact depth, without re-rendering the 3D scene; the further the view moves from the original, the more of the missing back side shows.
+**Parallax from a 3D render with its exact depth.** **3D Object** (or **SDF 3D**, **Image to 3D**) has a **Depth** output. Wire its **Image** into Image to Splats' *Picture* and its **Depth** into *Depth*, set *Depth picture is: From 3D nodes*, wire the SAME **Camera** into the 3D node's *Camera* and into
+Image to Splats' *Capture camera*, and wire a second **3D Camera** (orbiting, or any move) into *Camera (view)*. You now fly around a single render, with exact depth, without re-rendering the 3D scene; the further the view moves from the original, the more of the missing back side shows.
 
 **Depth of a splat scene.** Gaussian Splat's **Depth** output (alpha-weighted distance along the view ray, the same encoding as the 3D nodes) feeds **Gradient Map** / **Levels** for fog and depth-of-field masks, exactly like the Depth of 3D Object.
 
-Cost (1920x1080, headless GPU, warm): Gaussian Splat 100k / 500k / 1M splats sorted with the camera still 2 / 9 / 14 ms, with the camera moving (re-sort every frame) 4 / 19 / 33 ms, Draft 2 / 14 / 14 ms. Picture to Splats at the default 640 across (230,400 splats) about 2 ms,
+Cost (1920x1080, headless GPU, warm): Gaussian Splat 100k / 500k / 1M splats sorted with the camera still 2 / 9 / 14 ms, with the camera moving (re-sort every frame) 4 / 19 / 33 ms, Draft 2 / 14 / 14 ms. Image to Splats at the default 640 across (230,400 splats) about 2 ms,
 921,600 splats about 3 ms, with the Depth output about 4 ms. Parsing a 1 M splat `.ply` (65 MB) takes about 0.35 s once per file.
 
 ## Scan a scene from a phone video (Splat from Video, desktop app)
@@ -496,10 +496,10 @@ Anything upstream applies before reconstruction (a Crop, a color grade, a stabil
 
 ## Give a photo depth (Depth from Picture)
 
-**Give a photo depth.** Wire a picture into **Depth from Picture**, then wire its **Depth** output into **Picture to Splats** (*Depth*), **Lens Blur** (*Depth*), **Depth Slice** (*Depth map*) or **Image to 3D** (*Depth map*, with *Relief* above 0). It is a fast guess made from cheap cues, not a measurement: white = near, black = far, the same convention every depth consumer reads, so nothing needs inverting.
-Start with a **Look** (Portrait, Landscape, Room, Graphic, Moving camera, Flat with subject), then dial the cue sliders (0 = off; they are relative weights). Wire **Preview** (a colored near / far tint over the picture) to see what it decided. In **Picture to Splats**, set *Near / Far distance* 3.5 / 5.5 and a slow camera move: the subject and the foreground now slide against the background instead of bending as one sheet.
+**Give a photo depth.** Wire a picture into **Depth from Picture**, then wire its **Depth** output into **Image to Splats** (*Depth*), **Lens Blur** (*Depth*), **Depth Slice** (*Depth map*) or **Image to 3D** (*Depth map*, with *Relief* above 0). It is a fast guess made from cheap cues, not a measurement: white = near, black = far, the same convention every depth consumer reads, so nothing needs inverting.
+Start with a **Look** (Portrait, Landscape, Room, Graphic, Moving camera, Flat with subject), then dial the cue sliders (0 = off; they are relative weights). Wire **Preview** (a colored near / far tint over the picture) to see what it decided. In **Image to Splats**, set *Near / Far distance* 3.5 / 5.5 and a slow camera move: the subject and the foreground now slide against the background instead of bending as one sheet.
 Fix mistakes by hand: paint a **Paint Mask** over what should be nearer and wire it to *Nearer paint* (or over what should be farther into *Farther paint*); its brush softness is the falloff. For video turn **Stabilize** on (the range is measured once, at *Analyze at*, so it never flickers) and, for a moving camera over a still scene, wire an **Optical Flow** node into *Flow* and raise *Motion*.
-A distance picture from a 3D node (its **Depth** output) is a different convention: put it through **Depth Convert** (*3D distance to depth map*) before it goes into Lens Blur, Depth Slice or Image to 3D. Picture to Splats reads it directly with *Depth picture is: From 3D nodes*.
+A distance picture from a 3D node (its **Depth** output) is a different convention: put it through **Depth Convert** (*3D distance to depth map*) before it goes into Lens Blur, Depth Slice or Image to 3D. Image to Splats reads it directly with *Depth picture is: From 3D nodes*.
 
 ## A neural style transfer transition (AI Style Transfer)
 
@@ -516,10 +516,10 @@ Cost, measured: one square is three runs of the network (five with *Hallucinatio
 **Cut out a chosen subject (AI Mask).** Wire a picture or clip into **AI Mask**, select the node and tap the thing you want in the viewer: a green dot marks it and the cutout is tinted blue. Missed a part? Switch **Tap adds** to Remove (or hold Alt) and tap what should not be included; tap a dot to delete it. Wire **Mask** into **Mix**, **Layer** or **Cutout**. On a clip press **Track subject through clip**: it follows the subject forwards and backwards from the frame you tapped on. It is a neural model (SlimSAM, Apache-2.0) that runs on your own computer, nothing uploaded; a one-time 21 MB download from the node's panel (or Plugins, AI models). To let the computer guess the subject by colour instead, use **Subject Mask**.
 
 **Real depth for a clip.** **AI Depth** is the measured-looking sibling of Depth from Picture: a small neural model (Depth Anything V2 Small, Apache-2.0) that runs on your own GPU, nothing uploaded. It needs a one-time 50 MB download: open **Plugins**, find **AI models**, press **Download** (or press **Get the AI model** in the node's panel, which opens the same place). Nothing is fetched until you do.
-Wire the picture or clip into **AI Depth** and its **Depth** output into **Picture to Splats** (*Depth*), **Lens Blur** (*Depth*), **Depth Slice** (*Depth map*) or **Image to 3D** (*Depth map*). The output convention is exactly Depth from Picture's (white = near), so it is a drop-in, and until the model has run the node shows the quick Depth from Picture guess so the graph keeps working.
+Wire the picture or clip into **AI Depth** and its **Depth** output into **Image to Splats** (*Depth*), **Lens Blur** (*Depth*), **Depth Slice** (*Depth map*) or **Image to 3D** (*Depth map*). The output convention is exactly Depth from Picture's (white = near), so it is a drop-in, and until the model has run the node shows the quick Depth from Picture guess so the graph keeps working.
 Press **Estimate depth** once. It walks the clip, shows progress and the time left, and keeps the depth steady from frame to frame: the model's numbers float in scale and offset for every frame, so each frame is fitted onto the previous one on the pixels that did not change, and one range maps the whole clip to 0 to 1. The result is stored with the project (16 bit, no banding in Lens Blur) and used by exports; editing the picture before it, or *Model size*, *Every N frames* or *Smoothing in time*, makes it stale (it says so; nothing restarts by itself). *Near level*, *Far level* and *Invert* act on the stored depth and cost nothing.
 For a long clip set **Every N frames** to 2 to 4: the model runs on every Nth frame and the frames between are blended. **Model size** 392 is fastest, 518 is what the model was trained at, 700 adds a little fine detail. **Smoothing in time** blends neighboring frames and backs off where a pixel changes fast; it has no motion tracking, so a fast-moving object is simply not smoothed. A still picture costs one model run.
-In **Picture to Splats** set *Near / Far distance* 3.5 / 5.5 and move the camera slowly: with real depth the foreground slides against the background. Speed on an RTX 3080: about 40 ms per frame at 518 on the GPU, about 3 s per frame on the processor if the browser has no WebGPU (the job says so). The command line cannot run the model: it uses the stored result, or stops with the list of processes an export still needs.
+In **Image to Splats** set *Near / Far distance* 3.5 / 5.5 and move the camera slowly: with real depth the foreground slides against the background. Speed on an RTX 3080: about 40 ms per frame at 518 on the GPU, about 3 s per frame on the processor if the browser has no WebGPU (the job says so). The command line cannot run the model: it uses the stored result, or stops with the list of processes an export still needs.
 
 ## Keep the look of the playback preview (Render Scale)
 
@@ -555,7 +555,7 @@ Cost: each distinct word is drawn once into an atlas (with its distance field) p
 
 The whole guide, with the tile templates and metadata formats, is docs/GAME_ASSETS.md. The short recipes:
 
-**A sheet in, a clean sheet out.** Sprite Sheet In (grid or the JSON of Aseprite / TexturePacker) > Pixel Cleanup > Pixel Outline > Output kind Sprite sheet. Set the project length to the number of cells divided by the frame rate and the project loop on; the Output writes a trimmed, packed, extruded sheet and the JSON.
+**A sheet in, a clean sheet out.** Sprite Sheet (grid or the JSON of Aseprite / TexturePacker) > Pixel Cleanup > Pixel Outline > Output kind Sprite sheet. Set the project length to the number of cells divided by the frame rate and the project loop on; the Output writes a trimmed, packed, extruded sheet and the JSON.
 
 **Every sprite of a folder in one atlas.** Media In with all the sprites > look chain > Output: Export as Sprite sheet, Sheet from All batch items, Sheet layout Packed, Trim frames, Extrude 1, Power of two, Metadata Aseprite (or Generic). One PNG, one JSON with a tag per file.
 
@@ -565,9 +565,9 @@ The whole guide, with the tile templates and metadata formats, is docs/GAME_ASSE
 
 **Normal-mapped sprites.** Sprite look chain > Normal Map (4 / 8 direction pixel-art normals) > the engine's lighting, or Material 2D with per-art-pixel lighting (see "Materials on flat pictures" above).
 
-**A seamless ground texture.** Make Seamless (Offset blend, or Pixel art on for hard dither) > Array (Grid, 3 x 3, Gap 0, Output size Same as input) to check the repeat. There is no separate Tile Preview node: Array does it, with a Brick offset for staggered tiles.
+**A seamless ground texture.** Make Tileable (Offset blend, or Pixel art on for hard dither) > Array (Grid, 3 x 3, Gap 0, Output size Same as input) to check the repeat. There is no separate Tile Preview node: Array does it, with a Brick offset for staggered tiles.
 
-**A terrain tileset and a painted map.** Draw the five pieces in a row (center, edge, outer corner, inner corner, single) > Autotile (47 tile blob) > a tileset PNG. Paint a white-on-black mask > Tileset Map with that tileset: the terrain picture with correct edges. Use the 16 tile edge layout for simple tilemaps.
+**A terrain tileset and a painted map.** Draw the five pieces in a row (center, edge, outer corner, inner corner, single) > Autotile (47 tile blob) > a tileset PNG. Paint a white-on-black mask > Tilemap with that tileset: the terrain picture with correct edges. Use the 16 tile edge layout for simple tilemaps.
 
 ## Fall into a logo, recolored at each pass (Repeat group)
 
@@ -579,8 +579,8 @@ The look: a logo that keeps appearing smaller and smaller inside itself, each co
    **Count** 8, **Blend** *Normal*.
 3. Double-click the group to open it. Add an **Iteration** node (Math & Utility). Wire *Fraction* (0 for the first pass, 1 for the last) through a
    **Remap** (0..1 to 1..0.15) into the Transform's *Scale*: each pass is smaller. Wire *Index* through a **Math** (multiply by 40) into the Color
-   Adjust's *Hue shift*: each pass is 40 degrees further round the color wheel.
-4. Right-click *Hue shift* (or any parameter you want to tweak from outside) and choose **Expose on group**; press Esc to close the group. The
+   Adjust's *Hue*: each pass is 40 degrees further round the color wheel.
+4. Right-click *Hue* (or any parameter you want to tweak from outside) and choose **Expose on group**; press Esc to close the group. The
    exposed parameter now sits on the group node and can be wired or animated like any other.
 5. To make it fall: drive the Remap's output range with an **Animate** node (whole cycles), or wire an animated number into **Count** (each frame
    unrolls that many passes; above 64 it is clamped and the node says so).
@@ -635,7 +635,7 @@ See docs/LIVE_INPUT.md, "Stop-motion capture". Put a camera on a tripod, capture
 1. Put a clip with music on a **Media In** (or an Audio File for the soundtrack and a picture clip beside it). Add **Beat Detect** and wire the sound into its **Sound** input.
 2. For exact beats, choose the music under *Sound file* and press **Analyze sound file** once. Skip this to listen live instead.
 3. Two or more clips into **Switch**: wire **Beat count** into the Switch's *Index*. The picture changes on every beat. Use *Half time* (analyzed) to change on every second beat.
-4. For a glitch on the snare: **Snare** into the Glitch node's *Trigger*. For a flash on the kick: **Kick** through a Remap Range into an Exposure or Color Adjust setting.
+4. For a glitch on the snare: **Snare** into the Glitch node's *Trigger*. For a flash on the kick: **Kick** through a Remap into an Exposure or Color Adjust setting.
 5. Or right-click any number setting and use **React to sound**. The presets Pulse with the beat, Glitch on snare, Hue cycle per bar, Strobe cut on beats and Zoom punch per beat are built this way.
 6. If the cuts sit a little early or late, move *Offset ms*. If the tempo is half or double what you feel, use *Half time* or *Double time*.
 

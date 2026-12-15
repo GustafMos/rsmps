@@ -1,6 +1,6 @@
 /**
  * Land as numbers and as a mesh: the bridge between a terrain texture (the GPU) and everything that stands on or looks at the land
- * (Terrain to 3D Model, Scatter on Terrain, Terrain 3D's 3D Models input).
+ * (Terrain to Mesh, Scatter on Terrain, Terrain 3D's 3D Models input).
  *
  * The land is placed EXACTLY as Terrain 3D places it (lib/terrain-render.ts): a square `width` wide centred at (cx, cz); height 0 sits at
  * y = baseY (-1.5 + Move Y), height 1 is `height` higher; row 0 of the texture is the far edge (+z), column 0 the left edge (-x).

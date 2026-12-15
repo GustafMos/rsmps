@@ -17,7 +17,7 @@ export default defineNode({
     does: 'Evens out loud and quiet parts. Anything over the threshold is turned down by the ratio.',
     steps: [
       'Wire a sound into Audio.',
-      'You can also wire a sound into Sidechain (optional).',
+      'You can also wire a sound into Sidechain.',
       'Change Threshold, Ratio and Attack ms in the panel until it sounds right.',
       'Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.',
     ],
@@ -29,7 +29,7 @@ export default defineNode({
   keywords: ['dynamics', 'squash', 'level', 'sidechain', 'ducking', 'punch'],
   inputs: {
     audio: { type: 'audio', required: true, label: 'Audio' },
-    sidechain: { type: 'audio', label: 'Sidechain (optional)' },
+    sidechain: { type: 'audio', label: 'Sidechain' },
   },
   outputs: { audio: { type: 'audio', label: 'Audio' } },
   params: {
@@ -38,7 +38,7 @@ export default defineNode({
     attack: { type: 'number', default: 10, min: 0.1, max: 200, step: 0.1, label: 'Attack ms' },
     release: { type: 'number', default: 120, min: 5, max: 2000, step: 1, label: 'Release ms' },
     knee: { type: 'number', default: 6, min: 0, max: 24, step: 0.1, unit: 'db', label: 'Knee' },
-    makeup: { type: 'number', default: 0, min: 0, max: 24, step: 0.1, unit: 'db', label: 'Make-up gain' },
+    makeup: { type: 'number', default: 0, min: 0, max: 24, step: 0.1, unit: 'db', label: 'Makeup gain', aka: ['Make-up gain'] },
     detector: {
       type: 'enum',
       default: 'rms',

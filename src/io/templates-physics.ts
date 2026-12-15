@@ -1,7 +1,7 @@
 /**
  * The "Falling shapes" template: an SDF Scene (a group) holding five shapes and a floor slab, driven by a Physics node that lives inside the
  * same scene, one Motion wire per shape. Built by hand because a template is plain data (no registry at hand): the group has the same shape `newSdfScene` makes
- * (src/engine/sdf-scene-group.ts), with the Physics node, five shapes, a Combine and the Scene Output inside.
+ * (src/engine/sdf-scene-group.ts), with the Physics node, five shapes, a Combine and the SDF Render inside.
  */
 import { GROUP_IN, GROUP_OUT, GROUP_TYPE, snapshotParamDef, type GroupExposed, type GroupPort } from '../engine/group';
 import { SDF_RENDER_ID, SDF_RENDER_TYPE, SDF_SCENE_EXTRA_INPUTS, SDF_SCENE_PARAMS } from '../engine/lib/sdf-scene-params';

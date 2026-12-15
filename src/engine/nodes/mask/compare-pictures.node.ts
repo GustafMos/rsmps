@@ -6,10 +6,10 @@ const TESTS = [
   { value: 'same', label: 'About the same as B' },
 ] as const;
 
-/** Compare Pictures: a mask of where picture A is brighter than, darker than or about the same as picture B (or a number). */
+/** Image Compare: a mask of where picture A is brighter than, darker than or about the same as picture B (or a number). */
 export default defineNode({
   id: 'compare-pictures',
-  title: 'Compare Pictures',
+  title: 'Image Compare',
   category: 'mask',
   description: 'Makes a mask of where one picture is brighter than, darker than or about the same as another picture, or a number.',
   guide: {
@@ -17,23 +17,23 @@ export default defineNode({
     steps: [
       'Wire a picture into A. The bright half already shows as a mask.',
       'Wire a second picture into B, or leave B empty and set B value.',
-      'Pick what to look for in Where A is, and soften the edge if you like.',
+      'Pick what to look for in Test, and add Softness if you like.',
       'Wire the Mask output into the Mask socket of an effect to limit where it works.',
     ],
     needs: [{ input: 'image', hint: 'Wire a picture into A.' }],
     seeAlso: ['picture-math', 'image-to-mask', 'mask-levels'],
   },
-  keywords: ['compare', 'brighter', 'darker', 'difference', 'threshold', 'same', 'matte'],
+  keywords: ['compare', 'brighter', 'darker', 'difference', 'threshold', 'same', 'matte', 'compare pictures', 'where is it brighter', 'where is it darker'],
   inputs: {
     image: { type: 'image', required: true, label: 'A' },
     b: { type: 'image', label: 'B' },
   },
   outputs: { mask: { type: 'mask', label: 'Mask' } },
   params: {
-    test: { type: 'enum', default: 'brighter', options: TESTS, label: 'Where A is' },
+    test: { type: 'enum', default: 'brighter', options: TESTS, label: 'Test', aka: ['Where A is'] },
     value: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'B value', hint: 'Used when nothing is wired into B.' },
-    tolerance: { type: 'number', default: 0.1, min: 0, max: 1, step: 0.01, label: 'How close', hint: 'How far apart two brightnesses may be and still count as the same.', visibleIf: (p) => p.test === 'same' },
-    soft: { type: 'number', default: 0.02, min: 0, max: 0.5, step: 0.01, label: 'Soft edge' },
+    tolerance: { type: 'number', default: 0.1, min: 0, max: 1, step: 0.01, label: 'Tolerance', aka: ['How close'], hint: 'How far apart two brightnesses may be and still count as the same.', visibleIf: (p) => p.test === 'same' },
+    soft: { type: 'number', default: 0.02, min: 0, max: 0.5, step: 0.01, label: 'Softness', aka: ['Soft edge'] },
   },
   summary: (p, wired) => {
     const b = wired?.has('b') ? 'B' : String(Math.round(p.value * 100) / 100);

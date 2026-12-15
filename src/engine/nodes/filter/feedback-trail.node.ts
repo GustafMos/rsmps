@@ -9,7 +9,7 @@ export default defineNode({
   title: 'Warped Echo',
   category: 'filter',
   description:
-    'Warped echoes: leaves a trail of fading copies behind the picture, each one moved, scaled, turned, recolored and softened a little more than the last. Works on moving footage (echoes come from earlier frames) or on a still image (echoes are copies of it). For plain unmoved echoes use Frame Echo; for endless recursion use Feedback.',
+    'Warped echoes: leaves a trail of fading copies behind the picture, each one moved, scaled, turned, recolored and softened a little more than the last. Works on moving footage (echoes come from earlier frames) or on a still image (echoes are copies of it). For plain unmoved echoes use Echo; for endless recursion use Feedback.',
   guide: {
     does: 'Warped echoes: leaves a trail of fading copies behind the picture, each one moved, scaled, turned, recolored and softened a little more than the last.',
     steps: [

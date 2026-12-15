@@ -17,7 +17,7 @@ import { transformOf } from '../lib/xform3d';
  * A bypassed node draws nothing of its own, so it gets no handles.
  *
  * SDF Scenes: an SDF Scene node counts as a 3D object (its exposed Move / Rotate / Size and camera settings are the standard ones), so selected
- * from outside its handles move the whole scene. An SDF Shape or SDF Move inside a scene is a target only while the viewer shows the picture of a
+ * from outside its handles move the whole scene. An SDF Shape or SDF Transform inside a scene is a target only while the viewer shows the picture of a
  * scene around it (`root` = the whole document tells which scene the viewer shows; without it the selection is trusted).
  */
 export function gizmoTarget(level: GraphDoc, selection: readonly string[], viewed: string | null, path: readonly string[], registry: Pick<Registry, 'get'>, root?: GraphDoc): string | null {
@@ -26,7 +26,7 @@ export function gizmoTarget(level: GraphDoc, selection: readonly string[], viewe
     if (!n || n.bypass) return false;
     const def = defOf(registry, n);
     if (transformOf(def)?.kind !== 'object') return false;
-    // a shape or an SDF Move belongs to the scene the viewer is showing
+    // a shape or an SDF Transform belongs to the scene the viewer is showing
     if (isSdfOnlyDef(def) && !isSdfSceneNode(n) && root) {
       const scene = sdfPictureScene(root, viewed, registry);
       return !!scene && sceneHoldsPath(scene, path);

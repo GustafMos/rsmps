@@ -2,15 +2,15 @@ import { defineNode } from '../../define';
 
 export default defineNode({
   id: 'displace',
-  title: 'Noise Displace',
+  title: 'Turbulent Displace',
   category: 'filter',
-  description: 'Warps the image with a flowing noise field: heat haze, water ripple, wobbly hand-drawn edges. Loops seamlessly when animated. To warp with a picture instead of noise (a displacement map, refraction through a bump map, footage motion), use Displace by Map.',
+  description: 'Warps the image with a flowing noise field: heat haze, water ripple, wobbly hand-drawn edges. Loops seamlessly when animated. To warp with a picture instead of noise (a displacement map, refraction through a bump map, footage motion), use Displace.',
   guide: {
     does: 'Warps the image with a flowing noise field: heat haze, water ripple, wobbly hand-drawn edges. Loops seamlessly when animated.',
     steps: [
       'Wire a picture into Image.',
       'You can also wire a mask into Mask (optional).',
-      'Change Amount, Feature size and Detail in the panel until it looks right. Amount: Maximum shift in pixels.',
+      'Change Amount, Scale and Detail in the panel until it looks right. Amount: Maximum shift in pixels.',
       'Use the Image output: wire it into the next effect, or into Output to see the result.',
     ],
     needs: [
@@ -18,15 +18,15 @@ export default defineNode({
     ],
     seeAlso: ['wave-warp', 'displace-map', 'liquid-warp'],
   },
-  keywords: ['warp', 'distort', 'wobble', 'heat', 'wave', 'ripple', 'turbulence', 'boil'],
+  keywords: ['warp', 'distort', 'wobble', 'heat', 'wave', 'ripple', 'turbulence', 'boil', 'Noise Displace'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   maskable: true,
   params: {
     amount: { type: 'number', default: 12, min: 0, max: 200, step: 0.5, unit: 'px', label: 'Amount', hint: 'Maximum shift in pixels.' },
-    scale: { type: 'number', default: 80, min: 2, max: 1000, step: 1, unit: 'px', label: 'Feature size' },
+    scale: { type: 'number', default: 80, min: 2, max: 1000, step: 1, unit: 'px', label: 'Scale', aka: ['Feature size'] },
     detail: { type: 'number', default: 2, min: 1, max: 4, step: 1, integer: true, label: 'Detail' },
-    evolution: { type: 'number', default: 1, min: 0, max: 16, step: 0.1, label: 'Evolution per loop', hint: '0 = still warp. Higher = the pattern changes more over one loop.' },
+    evolution: { type: 'number', default: 1, min: 0, max: 16, step: 0.1, label: 'Evolution', aka: ['Evolution per loop'], hint: '0 = still warp. Higher = the pattern changes more over one loop.' },
     seed: { type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed' },
   },
   summary: (p) => `${p.amount} px${p.evolution > 0 ? ' · animated' : ''}`,

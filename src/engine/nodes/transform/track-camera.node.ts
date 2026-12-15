@@ -83,7 +83,7 @@ export default defineNode({
   category: 'transform',
   description:
     'Finds where the camera was in a clip (camera tracking, match moving) so you can add a 3D object that stays put in the shot. Press Track once: it runs on your computer with the COLMAP add-on (desktop app only), solves a camera for every frame and finds the floor. The Camera output moves with the footage: wire it into a 3D Object, or press Put a 3D object in this shot. Save for Blender writes the camera and the tracked points as a .glb file. The camera has to move: a tripod pan cannot be tracked. Until you press Track the clip passes through.',
-  keywords: ['camera track', 'match move', 'matchmove', 'match moving', 'solve', 'colmap', 'vfx', 'blender', 'tracker', 'tracking', 'camera solve', 'sfm', 'structure from motion', '3d tracking', 'add 3d object', 'composite 3d', 'glb', 'gltf'],
+  keywords: ['camera track', 'match move', 'matchmove', 'match moving', 'solve', 'vfx', 'tracker', 'tracking', 'camera solve', 'sfm', 'structure from motion', '3d tracking', 'add 3d object', 'composite 3d', 'glb', 'gltf'],
   guide: {
     does: 'Follows the camera in your footage, so a 3D object you add stays in place on the floor of the shot.',
     steps: [

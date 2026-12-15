@@ -4,7 +4,7 @@ import { assertTextureSize } from '../../lib/pixel-gpu';
 
 export default defineNode({
   id: 'tileset-map',
-  title: 'Tileset Map',
+  title: 'Tilemap',
   category: 'pixel',
   description:
     'Paints a terrain picture from a mask: white = terrain. The mask is cut into square map cells; for each terrain cell the eight neighbors give a bitmask, the bitmask picks a tile of the tileset (as made by Autotile: 47 blob or 16 edge layout) and that tile is drawn. A blobby mask becomes a properly edged terrain.',
@@ -21,7 +21,7 @@ export default defineNode({
     ],
     seeAlso: ['autotile', 'sprite-shadow'],
   },
-  keywords: ['autotile', 'tilemap', 'terrain', 'bitmask', 'paint', 'map', 'tileset', 'blob', 'wang', 'level', 'mask'],
+  keywords: ['autotile', 'tilemap', 'terrain', 'bitmask', 'paint', 'map', 'tileset', 'blob', 'wang', 'level', 'mask', 'Tileset Map'],
   inputs: { terrain: { type: 'image', required: true, label: 'Terrain' }, tileset: { type: 'image', required: true, label: 'Tileset' } },
   outputs: { image: { type: 'image', label: 'Image' }, cellsX: { type: 'number', label: 'Cells X' }, cellsY: { type: 'number', label: 'Cells Y' } },
   params: {
@@ -64,7 +64,7 @@ export default defineNode({
     const nx = Math.max(1, Math.round(mask.width / cell));
     const ny = Math.max(1, Math.round(mask.height / cell));
     const size = { width: nx * T, height: ny * T, unit: 1 };
-    assertTextureSize(ctx.gpu, size.width, size.height, 'Tileset Map');
+    assertTextureSize(ctx.gpu, size.width, size.height, 'Tilemap');
     // reduced mask (0..255) -> tile index (-1 = not a reduced mask), as a lookup row
     const inverse = new Float32Array(256 * 4).fill(-1);
     for (let m = 0; m < 256; m++) inverse[m * 4] = layout === 'blob47' ? BLOB47_INDEX[reduceMask(m)] : (m & 1 ? 1 : 0) | (m & 4 ? 2 : 0) | (m & 16 ? 4 : 0) | (m & 64 ? 8 : 0);

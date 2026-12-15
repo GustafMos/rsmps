@@ -16,7 +16,7 @@ const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
 /**
  * Point Trails: each point leaves a trail of where it was over the last few frames. The points wired in are asked for their earlier
- * moments (like Frame Echo does for pictures), so the trail is the same however the project is played, scrubbed or exported, and it
+ * moments (like Echo does for pictures), so the trail is the same however the project is played, scrubbed or exported, and it
  * loops with the project. The lines are a real 3D Model drawn at once by a built-in camera, like Join Nearby Points.
  */
 export default defineNode({
@@ -30,7 +30,7 @@ export default defineNode({
     steps: [
       'Wire points that move into Points (for example Simulate Points, or To Points then Noise Move with Speed above 0). Press play: the lines show as a picture, each with a tail.',
       'Length in frames is how far back the tail reaches. Fade out makes the tail thin and dark toward its end. Advanced: Frames apart skips frames for a longer tail with fewer points.',
-      'Wire the Points output into Draw Points to see the trail as dots. Every trail point knows how far back it is (its age, 0 = now), its speed and its point number, so Set Value and Select Points can use them.',
+      'Wire the Points output into Draw Points to see the trail as dots. Every trail point knows how far back it is (its age, 0 = now), its speed and its point number, so Set Attribute and Select Points can use them.',
       'Wire 3D Model into a 3D Scene for real lines, or the Picture into Glow. Up to 120 frames; a long tail on very many points is cut shorter, and only the first 120,000 line pieces are drawn.',
     ],
     needs: [{ input: 'points', hint: 'Wire points that move into Points (for example Simulate Points).' }],

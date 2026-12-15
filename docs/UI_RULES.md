@@ -24,7 +24,9 @@ on screen by default. On a phone, one thing fills the screen at a time and nothi
 - One primary (accent-filled) button per area. Everything else is a plain button.
 - The pixel font (`--font-pixel`) is for panel titles only. Buttons, values and labels use `--font-ui`.
 - Text is sentence case except panel titles. No internal ids on screen (node type ids like `object-3d`, param keys,
-  file-format jargon); keep those for tooltips of advanced users or dev builds.
+  file-format jargon); keep those for tooltips of advanced users or dev builds. Names (node titles, setting and option labels, menus)
+  use the terms professionals use (owner, 2026-12-15); the plain words go in `keywords` / `aka` so search finds them, and descriptions, hints
+  and guides explain in plain words.
 
 ## 2. Quiet by default
 
@@ -95,5 +97,5 @@ on screen by default. On a phone, one thing fills the screen at a time and nothi
 1. Screenshots at desktop 1440x900, desktop 1280x720 and phone 390x844 (touch), of the first-use state and the main
    state, judged as a newcomer.
 2. `responsive.mjs` measurements: no new horizontal overflow, no new phone tap targets under 40 px, no text under 12 px.
-3. No new colours, fonts or sizes outside tokens.css; no type ids or jargon on screen.
+3. No new colours, fonts or sizes outside tokens.css; no type ids on screen; names are pro terms with the plain explanation in the hint.
 4. Every action reachable by tap on a phone.

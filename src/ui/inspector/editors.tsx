@@ -361,7 +361,7 @@ interface CodeEditorProps {
 }
 
 /**
- * Plain monospace editor for `kind: 'code'` string params (WGSL in the Custom Shader node, the lines of Point / Picture Formula). Edits stay in a
+ * Plain monospace editor for `kind: 'code'` string params (WGSL in the Custom Shader node, the lines of Point / Image Expression). Edits stay in a
  * local draft and are applied on blur or Ctrl/Cmd+Enter, so a half-typed shader never recompiles on every key. Tab inserts two spaces
  * (Escape then Tab leaves the field for keyboard users). The Examples menu replaces the code and applies at once, as one undo step.
  * Chips (when the setting has them) insert words at the cursor and apply at once. On a phone the inspector shows the text with an

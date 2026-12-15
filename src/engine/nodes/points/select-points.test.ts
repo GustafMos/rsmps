@@ -225,7 +225,7 @@ describe('Only selected points', () => {
   });
 });
 
-describe('Move / Turn / Scale Points math', () => {
+describe('Transform Points math', () => {
   const o = { move: [0, 0, 0] as [number, number, number], turn: [0, 0, 0] as [number, number, number], scale: 1, scaleAxes: [1, 1, 1] as [number, number, number], aroundMiddle: true };
   const two = makePoints(new Float32Array([1, 0, 0, 3, 0, 0]), { N: { size: 3, data: new Float32Array([1, 0, 0, 0, 1, 0]) } });
   it('moves', () => {

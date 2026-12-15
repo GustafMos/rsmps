@@ -105,7 +105,7 @@ describe('convert SDF 3D to SDF Scene: space options, settings and notes', () =>
     expect(by.twist).toMatchObject({ modifier: 'twist', axis: 'y', twistAmount: -90 });
     expect(by.bend).toMatchObject({ modifier: 'bend', axis: 'x', bendAmount: 90 });
     expect(by.round).toMatchObject({ modifier: 'round', roundAmount: 0.1 });
-    // a chain from the shape to the Scene Output
+    // a chain from the shape to the SDF Render
     expect(d.edges.filter((e) => e.to.port === 'scene').map((e) => `${e.from.node}>${e.to.node}`)).toEqual(['shape1>round', 'round>shell', 'shell>bend', 'bend>twist', 'twist>mirror', 'mirror>render']);
     expect(notes).toEqual([]);
   });
@@ -135,7 +135,7 @@ describe('convert SDF 3D to SDF Scene: space options, settings and notes', () =>
     expect(notes.every((n) => n.length > 20 && !n.includes('`'))).toBe(true);
   });
 
-  it('the layout is deterministic: shapes in a column, combines left to right, modifiers after, Scene Output last', () => {
+  it('the layout is deterministic: shapes in a column, combines left to right, modifiers after, SDF Render last', () => {
     const params = { shape1: 'sphere', shape2: 'box', shape3: 'torus', ...off(4), shell: 0.05, mirrorX: true };
     const a = conv(params);
     expect(JSON.stringify(conv(params).params)).toBe(JSON.stringify(a.params));

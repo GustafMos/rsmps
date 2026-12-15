@@ -45,7 +45,7 @@ const ANCHORS: { value: CellAnchor; label: string }[] = [
 
 export default defineNode({
   id: 'sprite-sheet-in',
-  title: 'Sprite Sheet In',
+  title: 'Sprite Sheet',
   category: 'input',
   description:
     'Plays the cells of a sprite sheet as an animation, or hands each cell to the rest of the graph as a batch item. The sheet comes from a wired picture or a file. Cells are found by a grid, by the transparent gaps between sprites, or from the JSON that Aseprite or TexturePacker (or this app\'s Output) writes next to the sheet, which also gives frame durations, trimmed offsets and named animations. ' +
@@ -58,7 +58,7 @@ export default defineNode({
       'Its outputs are Image, Frame and Count: wire the ones you need into the nodes that use them.',
     ],
   },
-  keywords: ['spritesheet', 'sprite sheet', 'atlas', 'slice', 'frames', 'strip', 'cells', 'aseprite', 'texture packer', 'texturepacker', 'tileset', 'animation', 'flipbook'],
+  keywords: ['spritesheet', 'sprite sheet', 'atlas', 'slice', 'frames', 'strip', 'cells', 'aseprite', 'texture packer', 'texturepacker', 'tileset', 'animation', 'flipbook', 'Sprite Sheet In'],
   cpu: true,
   inputs: { image: { type: 'image', label: 'Sheet' } },
   outputs: { image: { type: 'image', label: 'Image' }, frame: { type: 'number', label: 'Frame' }, count: { type: 'number', label: 'Count' } },

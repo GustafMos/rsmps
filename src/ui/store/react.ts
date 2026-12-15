@@ -1,7 +1,7 @@
 /**
  * "React to sound": wire a number setting to the music in one step.
  * Pure graph edits (built with the helpers in engine/graph.ts); the UI commits the result through the editor's `edit`, so the whole
- * thing is ONE undo step. The patch is: [sound source] -> Beat Detect -> Remap Range -> [the setting].
+ * thing is ONE undo step. The patch is: [sound source] -> Beat Detect -> Remap -> [the setting].
  * The Remap's "To min" is the setting's value when the sound is silent (the current value, so the look does not jump) and "To max"
  * is how far it goes at full strength.
  */

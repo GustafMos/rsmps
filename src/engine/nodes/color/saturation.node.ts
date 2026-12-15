@@ -39,8 +39,8 @@ export default defineNode({
     saturation: { type: 'number', default: 1, min: 0, max: 4, softMax: 3, step: 0.01, label: 'Saturation', hint: '1 = unchanged, 0 = gray (luminance is kept in the first two methods).' },
     vibrance: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Vibrance', hint: 'Positive boosts muted colors more than already vivid ones. Negative tames the vivid ones first. Measured in OKLab chroma.', group: 'Vibrance' },
     protectSkin: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Protect skin tones', hint: 'Reduces positive vibrance on orange-red skin hues (a heuristic band around one OKLCh hue angle).', group: 'Vibrance' },
-    shadowRolloff: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Shadow roll-off', hint: 'Fades the saturation change out in the shadows (below about 40% OKLab lightness).', group: 'Roll-off' },
-    highlightRolloff: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Highlight roll-off', hint: 'Fades the saturation change out in the highlights (above about 60% OKLab lightness).', group: 'Roll-off' },
+    shadowRolloff: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Shadow rolloff', aka: ['Shadow roll-off'], hint: 'Fades the saturation change out in the shadows (below about 40% OKLab lightness).', group: 'Roll-off' },
+    highlightRolloff: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Highlight rolloff', aka: ['Highlight roll-off'], hint: 'Fades the saturation change out in the highlights (above about 60% OKLab lightness).', group: 'Roll-off' },
   },
   summary: (p) => `${p.mode} · ${p.saturation.toFixed(2)}${p.vibrance ? ` · vib ${p.vibrance.toFixed(2)}` : ''}`,
   render(ctx) {

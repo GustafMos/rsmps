@@ -23,7 +23,7 @@ const HOLD_HOPS = 4; // pitch analyses (10 ms each) the last pitch is kept throu
  * The correction in semitones is smoothed by `speed`: 0 snaps at once (the hard, robotic sound), slower lets vibrato and
  * slides through and only pulls the note's centre in tune.
  * Latency: 2.75 periods of the lowest note (about 45 ms) plus 30 ms so the pitch reading has caught up with the sound it
- * corrects ("Low delay" drops the 30 ms). The dry signal is delayed the same, so Mix stays in phase.
+ * corrects ("Low latency" drops the 30 ms). The dry signal is delayed the same, so Mix stays in phase.
  */
 export default defineNode({
   id: 'pitch-correct',
@@ -34,7 +34,7 @@ export default defineNode({
     does: 'Tunes a voice or a single instrument to the nearest note of a scale, from gentle correction to the hard robotic effect. Keeps the character of the voice.',
     steps: [
       'Wire a sound into Audio.',
-      'Change Scale, Key and Retune ms in the panel until it sounds right. Scale: The notes the voice is moved onto. All notes = the nearest semitone.',
+      'Change Scale, Key and Retune speed in the panel until it sounds right. Scale: The notes the voice is moved onto. All notes = the nearest semitone.',
       'Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.',
     ],
     needs: [
@@ -48,11 +48,11 @@ export default defineNode({
   params: {
     scale: { type: 'enum', default: 'off', options: SCALE_OPTIONS.map((o) => (o.value === 'off' ? { value: 'off', label: 'All notes' } : o)), label: 'Scale', hint: 'The notes the voice is moved onto. All notes = the nearest semitone.' },
     key: { type: 'enum', default: '0', options: KEY_OPTIONS, label: 'Key', visibleIf: (p) => p.scale !== 'off' },
-    speed: { type: 'number', default: 60, min: 0, max: 500, step: 1, label: 'Retune ms', hint: 'How quickly a note is pulled in tune. 0 snaps at once: the hard, robotic effect. 50 to 150 sounds natural and keeps vibrato.' },
+    speed: { type: 'number', default: 60, min: 0, max: 500, step: 1, label: 'Retune speed', aka: ['Retune ms'], hint: 'How quickly a note is pulled in tune, in milliseconds. 0 snaps at once: the hard, robotic effect. 50 to 150 sounds natural and keeps vibrato.' },
     amount: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Amount', hint: 'How much of the correction is applied. 0 leaves the pitch as sung.' },
     shift: { type: 'number', default: 0, min: -12, max: 12, step: 1, integer: true, unit: 'st', label: 'Shift', hint: 'Move the whole voice up or down in semitones after tuning. The voice keeps its character (no chipmunk).' },
     gate: { type: 'number', default: -50, min: -80, max: -10, step: 0.5, unit: 'db', label: 'Gate level', hint: 'Sound quieter than this is not tuned.' },
-    lowDelay: { type: 'bool', default: false, label: 'Low delay', hint: 'For singing live with headphones: the sound comes back about 30 ms sooner (45 instead of 75 ms). Tuning of fast notes and vibrato is a little looser.' },
+    lowDelay: { type: 'bool', default: false, label: 'Low latency', aka: ['Low delay'], hint: 'For singing live with headphones: the sound comes back about 30 ms sooner (45 instead of 75 ms). Tuning of fast notes and vibrato is a little looser.' },
     mix: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Mix', hint: 'Below 1 the untuned voice is heard too: a doubling effect.' },
   },
   summary: (p) => `${p.scale === 'off' ? 'all notes' : `${KEY_OPTIONS[Number(p.key)]?.label ?? 'C'} ${p.scale}`} · ${p.speed} ms${p.shift ? ` · ${p.shift > 0 ? '+' : ''}${p.shift} st` : ''}`,

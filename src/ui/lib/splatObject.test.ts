@@ -32,13 +32,13 @@ describe('splats are 3D objects', () => {
   });
 
   it('a project saved before (no pivot keys, no new params) loads with the same values and a pivot in the middle', () => {
-    // the keys of an old Gaussian Splat node: nothing about the pivot, nothing about an object transform on Picture to Splats
+    // the keys of an old Gaussian Splat node: nothing about the pivot, nothing about an object transform on Image to Splats
     const old = { file: ['a1'], autoFit: true, orientation: 'ydown', posX: 0.5, rotY: 40, objectScale: 1.3, splatSize: 1.2, shape: 'sharp' };
     const def = reg.get('splat-3d')!;
     const filled: Record<string, unknown> = { ...defaultParams(def), ...old };
     expect(filled).toMatchObject(old);
     for (const k of PIVOT_KEYS) expect(filled[k]).toBe(0);
-    // Picture to Splats had no transform at all: its old params are unchanged and the new ones start neutral
+    // Image to Splats had no transform at all: its old params are unchanged and the new ones start neutral
     const pic = defaultParams(reg.get('image-to-splats')!);
     expect(pic).toMatchObject({ posX: 0, posY: 0, posZ: 0, objectScale: 1, rotX: 0, rotY: 0, rotZ: 0, pivotX: 0 });
     expect(pic.density).toBe(640);

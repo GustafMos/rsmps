@@ -36,11 +36,12 @@ export default defineNode({
   maskable: true,
   params: {
     operation: {
+      aka: ['Show one channel as gray'],
       type: 'enum',
       default: 'extract',
       label: 'Operation',
       options: [
-        { value: 'extract', label: 'Show one channel as gray' },
+        { value: 'extract', label: 'Show channel' },
         { value: 'swap', label: 'Swap color channels' },
         { value: 'luma-to-alpha', label: 'Brightness to alpha' },
         { value: 'alpha-to-luma', label: 'Alpha to gray image' },

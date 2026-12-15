@@ -219,7 +219,7 @@ function GradeThis({ id, ed, app }: ActionCtx) {
     <div className="rs-insp__sec" data-grade-this-panel>
       <div className="rs-caps">Grade</div>
       <button className="rs-btn" data-grade-this title="Adds white balance, exposure, color wheels and curves after this, wired for you." onClick={() => gradeThisAndShow(ed, app, id)}>
-        Grade this
+        Add grade
       </button>
       <p className="rs-insp__hint">Adds White Balance, Exposure, Color Wheels and Curves after this, in one frame called Grade. The picture stays the same until you move something.</p>
     </div>
@@ -333,7 +333,7 @@ function StampIntoLand({ id, ed, app }: ActionCtx) {
       <button className="rs-btn" data-stamp-land onClick={run}>
         {stampOf(ed.level, id) ? 'Show its landscape' : 'Stamp into a landscape'}
       </button>
-      <p className="rs-insp__hint">Presses this shape into rolling land, like a stamp. Adds Hills, Stamp into Terrain and Terrain 3D, wired for you. Move and size it on the Stamp.</p>
+      <p className="rs-insp__hint">Presses this shape into rolling land, like a stamp. Adds Hills, Terrain Stamp and Terrain 3D, wired for you. Move and size it on the Stamp.</p>
     </div>
   );
 }

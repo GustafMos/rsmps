@@ -11,7 +11,7 @@ const CHANNELS = [
 
 export default defineNode({
   id: 'key-luma',
-  title: 'Key Luma',
+  title: 'Luma Key',
   category: 'mask',
   description: 'Selects pixels whose brightness (or another channel) lies between a low and a high value, with soft edges.',
   guide: {
@@ -26,7 +26,7 @@ export default defineNode({
     ],
     seeAlso: ['hsl-qualifier', 'key-color', 'mask-levels'],
   },
-  keywords: ['luminance', 'brightness', 'highlights', 'shadows', 'threshold', 'range'],
+  keywords: ['luminance', 'brightness', 'highlights', 'shadows', 'threshold', 'range', 'Key Luma'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { mask: { type: 'mask', label: 'Mask' } },
   params: {

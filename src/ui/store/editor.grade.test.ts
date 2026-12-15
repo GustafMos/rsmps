@@ -29,7 +29,7 @@ const blur: NodeInstance = { id: 'b', type: 'blur', x: 300, y: 0, params: {} };
 const out: NodeInstance = { id: 'out', type: 'image-out', x: 600, y: 0, params: {} };
 const wire = (id: string, f: string, t: string) => ({ id, from: { node: f, port: 'image' }, to: { node: t, port: 'image' } });
 
-describe('Grade this', () => {
+describe('Add grade', () => {
   it('adds a wired chain in a frame called Grade, moves what the node fed to the end, one undo step', () => {
     const ed = setup({ nodes: [src, blur, out], edges: [wire('e1', 'm', 'b'), wire('e2', 'b', 'out')] });
     const before = JSON.stringify(ed.level);

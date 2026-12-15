@@ -171,10 +171,10 @@ it('scrolling the map loops by whole cycles, nothing moves by default, sliders c
   expect(t.gpu.stats().objects.pipelinesCreated - before).toBeLessThanOrEqual(1); // the first non-zero prism split switches nothing on: one structure
 });
 
-it('Noise Displace points to this node', T, async () => {
+it('Turbulent Displace points to this node', T, async () => {
   const t = await H();
-  expect(t.registry.get('displace')!.description).toMatch(/Displace by Map/);
-  expect(t.registry.get('displace-map')!.description).toMatch(/Noise Displace/);
+  expect(t.registry.get('displace')!.description).toMatch(/Displace/);
+  expect(t.registry.get('displace-map')!.description).toMatch(/Turbulent Displace/);
 });
 
 it('looks: a glass-like gradient displacement over the scene, a heat haze and a prism edge (contact sheet)', T, async () => {

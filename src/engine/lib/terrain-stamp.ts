@@ -1,5 +1,5 @@
 /**
- * Stamp into Terrain: presses a 3D model into a landscape height map, seen from straight above.
+ * Terrain Stamp: presses a 3D model into a landscape height map, seen from straight above.
  *
  * `stampPlacement` works out where the model lands on the tile (a pure function: the maths is tested without a GPU).
  * `renderStamp` draws the model's depth from an orthographic top camera over the land's window on the GPU: the nearest surface wins

@@ -16,7 +16,7 @@ export default defineNode({
     needs: [{ input: 'terrain', hint: 'The land to turn into a picture.' }],
     seeAlso: ['picture-to-terrain', 'terrain-3d'],
   },
-  keywords: ['terrain', 'height map', 'heightmap', 'export', 'picture', 'image', 'grayscale', 'displacement', 'blender', 'unreal', 'unity', 'game'],
+  keywords: ['terrain', 'height map', 'heightmap', 'export', 'picture', 'image', 'grayscale', 'displacement', 'game'],
   inputs: { terrain: { type: 'terrain', required: true, label: 'Terrain' } },
   outputs: { image: { type: 'image', label: 'Picture' } },
   defaultPins: [],

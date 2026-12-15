@@ -2,7 +2,7 @@ import { defineNode } from '../../define';
 
 export default defineNode({
   id: 'remap',
-  title: 'Remap Range',
+  title: 'Remap',
   category: 'math',
   description: 'Convert a number from one range to another, for example 0..1 to 0..360.',
   guide: {
@@ -14,7 +14,7 @@ export default defineNode({
     ],
     seeAlso: ['vector-math', 'curve-remap', 'mix-color'],
   },
-  keywords: ['map range', 'scale', 'rescale', 'normalize', 'lerp', 'convert'],
+  keywords: ['map range', 'scale', 'rescale', 'normalize', 'lerp', 'convert', 'Remap Range'],
   inputs: {},
   outputs: { value: { type: 'number', label: 'Result' } },
   params: {

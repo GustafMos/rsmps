@@ -11,7 +11,7 @@ import { makePitchTracker, pitchPush } from '../../audio/pitch-tracker';
  */
 export default defineNode({
   id: 'audio-level',
-  title: 'Sound to Numbers',
+  title: 'Envelope Follower',
   category: 'math',
   description: 'Listens to a sound (for example the microphone) and turns its loudness, bass/mid/treble and pitch into numbers that can move anything.',
   guide: {
@@ -23,7 +23,7 @@ export default defineNode({
     ],
     seeAlso: ['midi-value', 'beat-detect', 'midi-trigger'],
   },
-  keywords: ['loudness', 'volume', 'envelope follower', 'microphone', 'sing', 'audio reactive', 'beat', 'pitch', 'drive', 'bass', 'meter'],
+  keywords: ['loudness', 'volume', 'envelope follower', 'microphone', 'sing', 'audio reactive', 'beat', 'pitch', 'drive', 'bass', 'meter', 'Sound to Numbers'],
   inputs: { audio: { type: 'audio', label: 'Sound' } },
   outputs: {
     level: { type: 'number', label: 'Loudness' },

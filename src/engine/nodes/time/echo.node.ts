@@ -4,7 +4,7 @@ import type { ImageValue } from '../../types';
 
 export default defineNode({
   id: 'echo',
-  title: 'Frame Echo',
+  title: 'Echo',
   category: 'time',
   description: 'Plain frame echoes: blends the current frame with earlier frames, each one fainter than the last, with no movement or recoloring. In a looping project the trail wraps around so the loop stays seamless. For echoes that drift, zoom or turn, see Warped Echo; for endless recursion, see Feedback.',
   guide: {
@@ -19,7 +19,7 @@ export default defineNode({
     ],
     seeAlso: ['feedback', 'time-displace', 'frame-array'],
   },
-  keywords: ['trail', 'ghost', 'afterimage', 'feedback', 'motion trail', 'smear', 'persistence', 'echo', 'trails', 'onion'],
+  keywords: ['trail', 'ghost', 'afterimage', 'feedback', 'motion trail', 'smear', 'persistence', 'echo', 'trails', 'onion', 'Frame Echo'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {

@@ -136,7 +136,7 @@ export function NodeContextMenu() {
     ...(node && !multi && !boundary && canCacheShot(app, node) ? [{ label: cacheShotLabel(app, node), onClick: () => void cacheThisShot(app, node) } as MenuItem] : []),
     ...(node && canAddCape(node) && !multi && ed.registry.get('cape') ? [{ label: 'Add a cape', onClick: () => { if (ed.addCape(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node?.type === 'object-3d' && !multi && canBePhysical(node, ed.registry) && ed.registry.get('water-surface') ? [{ label: waterOf(ed.level, node.id) ? 'Take out of water' : 'Put in water', onClick: () => { if (waterOf(ed.level, node.id)) ed.setObjectWater(node.id, null); else if (ed.putObjectInWater(node.id)) frameGraph(app); } } as MenuItem] : []),
-    ...(node && !multi && !boundary && canGrade(ed.registry, node, ed.level) ? [{ label: 'Grade this', onClick: () => gradeThisAndShow(ed, app, node.id) } as MenuItem] : []),
+    ...(node && !multi && !boundary && canGrade(ed.registry, node, ed.level) ? [{ label: 'Add grade', onClick: () => gradeThisAndShow(ed, app, node.id) } as MenuItem] : []),
     ...(node && !multi && !boundary && canFitToLoop(ed.registry, node, (a) => ed.io.library.assetInfo(a)) ? [{ label: 'Fit to the loop', onClick: () => { if (ed.fitToLoop(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && canMoveResult(node) && !multi ? [{ label: 'Move / spin the result as one', onClick: () => ed.moveResultAsOne(node.id) } as MenuItem] : []),
     ...(node && canPutInScene(node) && !multi && ed.registry.get('scene-3d') ? [{ label: 'Put in a 3D Scene', onClick: () => { if (ed.putInScene(node.id)) frameGraph(app); } } as MenuItem] : []),

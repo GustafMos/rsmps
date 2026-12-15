@@ -6,7 +6,7 @@ import { decalMesh, MAX_CARDS, scatterCards } from '../../lib/surface-picture';
 import type { ImageValue, ModelPart, ModelValue } from '../../types';
 
 /**
- * Picture on Surface: a flat picture stuck onto a 3D model (one sticker) or many small picture cards scattered over it.
+ * Decal: a flat picture stuck onto a 3D model (one sticker) or many small picture cards scattered over it.
  * Pure CPU maths in lib/surface-picture.ts. Outputs ONLY the stickers as a model (wire it into the same 3D Scene as the surface)
  * and a picture of surface + stickers. Cached by (surface, picture, settings).
  */
@@ -18,10 +18,10 @@ const SIM = { lightAzimuth: -35, lightElevation: 40, ambient: 0.35, specular: 0.
 
 export default defineNode({
   id: 'picture-on-surface',
-  title: 'Picture on Surface',
+  title: 'Decal',
   category: 'generate',
   description: 'Sticks a picture onto a 3D model like a sticker, label or logo, or scatters many small copies of the picture over it. Transparent parts of the picture stay see-through.',
-  keywords: ['sticker', 'decal', 'label', 'logo', 'tattoo', 'print', 'project', 'picture on 3d', 'wrap', 'scatter pictures', 'texture', 'stamp'],
+  keywords: ['sticker', 'decal', 'label', 'logo', 'tattoo', 'print', 'project', 'picture on 3d', 'wrap', 'scatter pictures', 'texture', 'stamp', 'Picture on Surface'],
   guide: {
     does: 'Puts a picture onto the surface of a 3D model: one sticker where you choose, or many small picture cards scattered over it (stars on a donut, a logo on a can).',
     steps: [

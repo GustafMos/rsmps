@@ -23,7 +23,7 @@ export default defineNode({
       'Wire Points into Points (for example from To Points) and a 3D Model into 3D Model (for example a 3D Object). The dots snap onto the model at once.',
       'Move to chooses how: the Closest spot, Straight down (like rain landing on it) or Along its facing. Amount blends from where they were (0) to fully on the surface (1): animate it to make the points fly in.',
       'Each point turns to face away from the surface. Tick Take its color to paint the points with the colors of the model. Lift off keeps them a little above it.',
-      'Wire the Points output into Draw Points or Copies on Points. Tick Only selected to move only points picked with Select Points.',
+      'Wire the Points output into Draw Points or Copy to Points. Tick Only selected to move only points picked with Select Points.',
     ],
     needs: [
       { input: 'points', hint: 'Wire Points in (for example from To Points).' },

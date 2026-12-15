@@ -11,7 +11,7 @@ export default defineNode({
     does: 'Makes a sound louder or quieter and places it left or right. Mute silences it.',
     steps: [
       'Wire a sound into Audio.',
-      'Change Volume, Pan and Mute in the panel until it sounds right. Pan: Left to right.',
+      'Change Gain, Pan and Mute in the panel until it sounds right. Pan: Left to right.',
       'Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.',
     ],
     needs: [
@@ -23,7 +23,7 @@ export default defineNode({
   inputs: { audio: { type: 'audio', required: true, label: 'Audio' } },
   outputs: { audio: { type: 'audio', label: 'Audio' } },
   params: {
-    gain: { type: 'number', default: 0, min: -60, max: 24, step: 0.1, unit: 'db', label: 'Volume' },
+    gain: { type: 'number', default: 0, min: -60, max: 24, step: 0.1, unit: 'db', label: 'Gain', aka: ['Volume'] },
     pan: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Pan', hint: 'Left to right.' },
     mute: { type: 'bool', default: false, label: 'Mute' },
   },

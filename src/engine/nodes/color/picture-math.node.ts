@@ -14,12 +14,12 @@ const OPS = [
 const SIGN: Record<string, string> = { add: '+', subtract: '−', multiply: '×', divide: '÷', power: '^' };
 
 /**
- * Picture Math: combine two pictures (or a picture and a number) pixel by pixel. Not a blend-mode node: no layering, no opacity.
- * Maths runs on un-premultiplied colour; the result keeps A's alpha unless "Also change alpha" is on.
+ * Image Math: combine two pictures (or a picture and a number) pixel by pixel. Not a blend-mode node: no layering, no opacity.
+ * Maths runs on un-premultiplied colour; the result keeps A's alpha unless "Affect alpha" is on.
  */
 export default defineNode({
   id: 'picture-math',
-  title: 'Picture Math',
+  title: 'Image Math',
   category: 'color',
   description: 'Combine two pictures, or a picture and a number, pixel by pixel: add, subtract, multiply, divide, difference, smaller, larger, power or average.',
   guide: {
@@ -33,7 +33,7 @@ export default defineNode({
     needs: [{ input: 'image', hint: 'Wire a picture into A.' }],
     seeAlso: ['merge', 'compare-pictures', 'channels'],
   },
-  keywords: ['math', 'add', 'subtract', 'multiply', 'divide', 'difference', 'combine', 'pixel'],
+  keywords: ['math', 'add', 'subtract', 'multiply', 'divide', 'difference', 'combine', 'pixel', 'picture math', 'maths', 'calculate'],
   inputs: {
     image: { type: 'image', required: true, label: 'A' },
     b: { type: 'image', label: 'B' },
@@ -42,8 +42,8 @@ export default defineNode({
   params: {
     op: { type: 'enum', default: 'multiply', options: OPS, label: 'Operation' },
     amount: { type: 'number', default: 1, min: -16, max: 16, step: 0.01, label: 'B value', hint: 'Used when nothing is wired into B. A × 1 leaves the picture as it is.' },
-    alpha: { type: 'bool', default: false, label: 'Also change alpha', hint: 'Off: the result keeps the see-through parts of A.' },
-    clamp: { type: 'bool', default: true, label: 'Keep from 0 to 1' },
+    alpha: { type: 'bool', default: false, label: 'Affect alpha', aka: ['Also change alpha'], hint: 'Off: the result keeps the see-through parts of A.' },
+    clamp: { type: 'bool', default: true, label: 'Clamp', aka: ['Keep from 0 to 1'] },
   },
   summary: (p, wired) => {
     const b = wired?.has('b') ? 'B' : String(Math.round(p.amount * 100) / 100);

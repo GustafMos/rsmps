@@ -1,6 +1,6 @@
 /**
  * "Stamp into a landscape" on a 3D Object or a Rock: a one-step setup that makes REAL wires, in one undo step (the editor runs it as one edit):
- *   Hills -> Stamp into Terrain (3D Model = this node) -> Terrain 3D.
+ *   Hills -> Terrain Stamp (3D Model = this node) -> Terrain 3D.
  * Pure function on one graph level.
  */
 import type { Registry } from '../define';
@@ -14,7 +14,7 @@ const MODEL_SOURCES = new Set(['object-3d', 'rock']);
 export const canStampIntoLand = (node: NodeInstance | undefined, registry: Registry): boolean =>
   !!node && MODEL_SOURCES.has(node.type) && !!registry.get(STAMP_TYPE) && !!registry.get('terrain-hills') && !!registry.get('terrain-3d');
 
-/** The Stamp into Terrain that already takes this node's 3D Model (null when none). */
+/** The Terrain Stamp that already takes this node's 3D Model (null when none). */
 export function stampOf(g: GraphDoc, id: string): string | null {
   const e = g.edges.find((x) => x.from.node === id && x.from.port === 'model' && g.nodes.find((n) => n.id === x.to.node)?.type === STAMP_TYPE);
   return e ? e.to.node : null;

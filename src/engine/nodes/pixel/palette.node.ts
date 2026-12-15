@@ -44,7 +44,7 @@ export default defineNode({
     ],
     seeAlso: ['batch-palette', 'palette-lock', 'dither'],
   },
-  keywords: ['colors', 'swatch', 'extract', 'median cut', 'kmeans', 'pico-8', 'gameboy'],
+  keywords: ['colors', 'swatch', 'extract', 'median cut', 'kmeans', 'gameboy'],
   cpu: true,
   inputs: { image: { type: 'image', label: 'Image (for extract)', lazy: true, freezeLive: (p) => p.follow !== true } },
   outputs: { palette: { type: 'palette', label: 'Palette' } },

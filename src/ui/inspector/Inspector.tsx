@@ -31,6 +31,7 @@ import { DrumGrid, looksLikeDrumPattern } from './DrumGrid';
 import { KindPicker } from '../components/KindPicker';
 import { FamilySelect } from '../components/FamilySelect';
 import { AUTO_COLLAPSED, KIND_GROUPS, describeOutput, hasKind } from '../lib/outputInfo';
+import { paramHintText } from '../lib/paramHint';
 import { PaletteHint } from '../components/PaletteHint';
 import { DeviceField } from '../components/DeviceField';
 import { FontField } from '../components/FontField';
@@ -858,12 +859,12 @@ function ParamControl({ node, def, keyName, p, isWired, via, wiredFrom, pinned, 
   const showKey = !!keyKind && (!isWired || !!keying) && !via;
   const keyTip = kState === 'here' ? 'A key is here. Change the value to update it.' : kState === 'keyed' ? 'Add a key here' : 'Add a key here';
   return (
-    <div className={`rs-insp__row${stacked ? ' is-stacked' : ''}${keying ? ' is-keyed' : ''}`} title={isCode ? undefined : p.hint} data-param-node={node.id} data-param-key={keyName} {...(sockType ? { 'data-insp-sock': '', 'data-node': node.id, 'data-port': keyName, 'data-dir': 'in', 'data-type': sockType } : {})}>
+    <div className={`rs-insp__row${stacked ? ' is-stacked' : ''}${keying ? ' is-keyed' : ''}`} title={isCode ? undefined : paramHintText(p)} data-param-node={node.id} data-param-key={keyName} {...(sockType ? { 'data-insp-sock': '', 'data-node': node.id, 'data-port': keyName, 'data-dir': 'in', 'data-type': sockType } : {})}>
       <label className="rs-insp__label">
         <button className={`rs-insp__pin${pinned ? ' is-on' : ''}`} aria-pressed={pinned} title={pinned ? 'Shown on the node: click to hide' : 'Show on the node'} onClick={() => onPin(!pinned)}><Icon name="pin" size={12} /></button>
         {sockType && <span className={`rs-insp__dot rs-sock--${sockType}`} title="Drag a wire from a node's output onto this row to drive it" />}
         <span className="rs-insp__lt" onDoubleClick={resetParam}>{label}</span>
-        {p.hint && !isCode && <button type="button" className={`rs-insp__i${hintOpen ? ' is-on' : ''}`} aria-expanded={hintOpen} aria-label={`What is ${label}?`} title="What is this setting?" onClick={(e) => { e.preventDefault(); setHintOpen((o) => !o); }}>i</button>}
+        {paramHintText(p) && !isCode && <button type="button" className={`rs-insp__i${hintOpen ? ' is-on' : ''}`} aria-expanded={hintOpen} aria-label={`What is ${label}?`} title="What is this setting?" onClick={(e) => { e.preventDefault(); setHintOpen((o) => !o); }}>i</button>}
         {changed && <button type="button" className="rs-insp__reset" title="Back to the default value" aria-label={`Reset ${label} to its default`} onClick={(e) => { e.preventDefault(); resetParam(); }}><Icon name="undo" size={12} /></button>}
       </label>
       {showKey ? (
@@ -875,7 +876,7 @@ function ParamControl({ node, def, keyName, p, isWired, via, wiredFrom, pinned, 
         <div className="rs-insp__ctl">{control}</div>
       )}
       {p.type === 'number' && !!(p as { artPixel?: unknown }).artPixel && <PixelSizePick node={node} def={def} keyName={keyName} />}
-      {p.hint && !isCode && hintOpen && <div className="rs-insp__phint">{p.hint}</div>}
+      {paramHintText(p) && !isCode && hintOpen && <div className="rs-insp__phint">{paramHintText(p)}</div>}
       {p.type === 'enum' && p.optionHints?.[String(value)] && <div className="rs-insp__phint rs-insp__ohint">{p.optionHints[String(value)]}</div>}
     </div>
   );

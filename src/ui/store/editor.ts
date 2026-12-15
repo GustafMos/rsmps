@@ -1642,7 +1642,7 @@ export class Editor {
   }
 
   /**
-   * Droste Spiral "Wobble the edges with a sound": add an Oscilloscope beside the node and wire its Wave into Edge wobble, ONE undo step.
+   * Droste "Wobble the edges with a sound": add an Oscilloscope beside the node and wire its Wave into Edge wobble, ONE undo step.
    * Nothing is wired into the Oscilloscope's sound: its own summary says it needs one. Returns the Oscilloscope's id (null when not possible).
    */
   addEdgeWobbleSetup(drosteId: string): string | null {
@@ -2062,7 +2062,7 @@ export class Editor {
     this.setViewed(this.fullId(m.combineId));
     this.toast(
       m.kind === '2d'
-        ? 'Added a circle that cuts the shape. Move it to change the cut. Combine Shapes can also Join or Keep overlap.'
+        ? 'Added a circle that cuts the shape. Move it to change the cut. Combine Shapes can also do Union or Intersect.'
         : 'Added a sphere that cuts the object. Move it to change the cut. 3D Boolean can also Join or Keep overlap.',
       'ok',
     );
@@ -2112,7 +2112,7 @@ export class Editor {
   }
 
   /**
-   * "Grade this": White Balance, Exposure, Color Wheels and Curves wired after a picture node, in a frame called Grade, ONE undo step.
+   * "Add grade": White Balance, Exposure, Color Wheels and Curves wired after a picture node, in a frame called Grade, ONE undo step.
    * Selects and views the Color Wheels node. Returns its id.
    */
   gradeThis(nodeId: string): string | null {
@@ -2150,7 +2150,7 @@ export class Editor {
     if (!made) return null;
     this.patch({ selection: [made], selectedFrame: null });
     this.setViewed(this.fullId(made));
-    this.toast('Added Loop Sync after the video. It now plays once per loop. Set Plays per loop to change that.', 'ok');
+    this.toast('Added Loop Sync after the video. It now plays once per loop. Set Cycles to change that.', 'ok');
     return made;
   }
 

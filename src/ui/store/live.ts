@@ -59,7 +59,7 @@ export class Live {
     this.ui.set((s) => ({ ...s, soundChooser: null }));
     const label = REACT_FEATURES.find((f) => f.id === feature)?.label ?? feature;
     this.ed.editLevel((g) => reactPatch(g, this.io.registry, { node, param, feature, source: { node: chosen.node, port: chosen.port } }).graph);
-    this.ed.toast(`Now reacting to ${label.toLowerCase()} of ${chosen.label}. Edit the Remap Range node to change how far it goes.`, 'ok');
+    this.ed.toast(`Now reacting to ${label.toLowerCase()} of ${chosen.label}. Edit the Remap node to change how far it goes.`, 'ok');
   }
 
   stopReacting(node: string, param: string): void {

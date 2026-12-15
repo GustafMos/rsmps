@@ -203,7 +203,7 @@ describe('Only affect: a picture wired into the Mask socket (phase 5a)', () => {
     expect(out.at(0, 3)[0]).toBe(100); // black part of the picture: untouched
     expect(out.at(7, 3)[0]).toBe(155); // white part: fully inverted
   });
-  it('Picture Math takes Only affect from the kernel (it is a color effect with one picture input)', () => {
+  it('Image Math takes Only affect from the kernel (it is a color effect with one picture input)', () => {
     const reg = new Registry();
     registerBuiltins(reg);
     expect(reg.get('picture-math')!.onlyAffect).toBe(true);

@@ -1,4 +1,4 @@
-/** Test helpers shared by the Material 2D, Normal Map and Displace by Map tests: shapes, a graph runner and the repo base scene. Tests only. */
+/** Test helpers shared by the Material 2D, Normal Map and Displace tests: shapes, a graph runner and the repo base scene. Tests only. */
 import { join } from 'node:path';
 import { addNode, connect, createGraph } from '../graph';
 import { harness } from '../testing';

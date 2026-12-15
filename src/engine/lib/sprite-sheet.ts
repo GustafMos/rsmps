@@ -1,5 +1,5 @@
 /**
- * Sprite sheet maths shared by the Sprite Sheet In node, the exporter (metadata writers live in `src/io/spritesheet-meta.ts`) and the tests.
+ * Sprite sheet maths shared by the Sprite Sheet node, the exporter (metadata writers live in `src/io/spritesheet-meta.ts`) and the tests.
  * Pure: no GPU, no DOM.
  *
  * A sheet is described by a list of FRAMES (rectangles of the sheet image) and optional animation TAGS. A frame may be trimmed: its rectangle
@@ -85,7 +85,7 @@ export function parseSheetJson(text: string): SheetDescription {
   const frames: SheetFrame[] = entries.map(({ key, value }, index) => {
     const framed = rectOf(value.frame);
     if (framed) {
-      if (value.rotated === true) throw new Error('This sheet uses rotated frames, which Sprite Sheet In does not read. Export it again without rotation.');
+      if (value.rotated === true) throw new Error('This sheet uses rotated frames, which Sprite Sheet does not read. Export it again without rotation.');
       const sss = rectOf(value.spriteSourceSize) ?? { x: 0, y: 0, w: framed.w, h: framed.h };
       const ss = isObj(value.sourceSize) ? { w: num(value.sourceSize.w, framed.w), h: num(value.sourceSize.h, framed.h) } : { w: framed.w, h: framed.h };
       const f: SheetFrame = { index, name: key, x: framed.x, y: framed.y, w: framed.w, h: framed.h, offX: sss.x, offY: sss.y, srcW: ss.w, srcH: ss.h, durationMs: num(value.duration, 0) };

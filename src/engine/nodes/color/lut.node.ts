@@ -30,7 +30,7 @@ export default defineNode({
     ],
     seeAlso: ['color-adjust', 'color-space', 'color-wheels'],
   },
-  keywords: ['grade', 'lut', 'cube', '.cube', '3d lut', '1d lut', 'look', 'lookup table', 'film emulation', 'log to rec709', 'technical lut', 'creative lut', 'tetrahedral', 'trilinear'],
+  keywords: ['grade', 'lut', 'cube', '.cube', '3d lut', '1d lut', 'look', 'lookup table', 'film emulation', 'log to rec709', 'technical lut', 'creative lut', 'tetrahedral', 'trilinear', 'look file', 'color look', 'cube file', 'load a look'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   maskable: true,

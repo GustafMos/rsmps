@@ -3,7 +3,7 @@ import { growMask, morphSquare } from '../../lib/mask-util';
 
 export default defineNode({
   id: 'mask-grow',
-  title: 'Grow / Shrink Mask',
+  title: 'Dilate / Erode',
   category: 'mask',
   description: 'Expands (positive) or contracts (negative) a mask by a number of pixels. Round shape is an exact distance transform.',
   guide: {
@@ -18,7 +18,7 @@ export default defineNode({
     ],
     seeAlso: ['gradient-mask', 'mask-feather', 'mask-invert'],
   },
-  keywords: ['dilate', 'erode', 'expand', 'contract', 'choke', 'spread'],
+  keywords: ['dilate', 'erode', 'expand', 'contract', 'choke', 'spread', 'Grow / Shrink Mask', 'grow mask', 'shrink mask'],
   inputs: { mask: { type: 'mask', required: true, label: 'Mask' } },
   outputs: { mask: { type: 'mask', label: 'Mask' } },
   params: {

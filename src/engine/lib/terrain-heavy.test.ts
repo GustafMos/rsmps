@@ -28,7 +28,7 @@ describe('terrain heavy entries', () => {
     expect(r.graph.nodes[2].params.detail).toBe('4096');
   });
 
-  it('raises the triangle Detail of Terrain to 3D Model to its highest', () => {
+  it('raises the triangle Detail of Terrain to Mesh to its highest', () => {
     const r = bestQualityGraph(graphOf([node('t', 'terrain-model')]), registry);
     expect(r.graph.nodes[0].params.detail).toBe('512');
   });

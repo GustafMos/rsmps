@@ -12,7 +12,7 @@ export default defineNode({
     does: 'Moves the pitch up or down by a number of semitones without changing the speed.',
     steps: [
       'Wire a sound into Audio.',
-      'Change Shift, Grain ms and Mix in the panel until it sounds right.',
+      'Change Shift, Grain size and Mix in the panel until it sounds right.',
       'Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.',
     ],
     needs: [
@@ -25,7 +25,7 @@ export default defineNode({
   outputs: { audio: { type: 'audio', label: 'Audio' } },
   params: {
     semitones: { type: 'number', default: 7, min: -24, max: 24, step: 0.01, unit: 'st', label: 'Shift' },
-    window: { type: 'number', default: 60, min: 20, max: 150, step: 1, label: 'Grain ms' },
+    window: { type: 'number', default: 60, min: 20, max: 150, step: 1, label: 'Grain size', aka: ['Grain ms'], hint: 'Length of each small piece of sound that is moved, in milliseconds.' },
     mix: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Mix' },
   },
   summary: (p) => `${p.semitones > 0 ? '+' : ''}${p.semitones.toFixed(2)} st`,

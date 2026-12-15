@@ -5,7 +5,7 @@
  * A diagonal bit only matters when both of its orthogonal neighbours are terrain ("reduced" mask), which leaves 47 distinct tiles: the blob set.
  * The 16-tile set uses the four orthogonal bits only (edge set): index = N + 2 E + 4 S + 8 W.
  *
- * Layouts (written by Autotile, read by Tileset Map):
+ * Layouts (written by Autotile, read by Tilemap):
  *   blob47  8 columns x 6 rows, tile i = the i-th reduced mask in ascending order (`BLOB47`), the last slot empty
  *   edge16  4 columns x 4 rows, tile i = the tile for the 4-bit mask i
  */

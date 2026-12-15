@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { harness } from '../testing';
 import { GRADE_CHAIN } from './grade-setup';
 
-describe('Grade this: the four nodes start neutral', () => {
+describe('Add grade: the four nodes start neutral', () => {
   it('each node passes a picture through unchanged with its default settings', async () => {
     const t = await harness();
     const image = t.fromFn(32, 8, (x, y) => [x * 8, 255 - x * 8, (y * 30) % 256, 255]);
