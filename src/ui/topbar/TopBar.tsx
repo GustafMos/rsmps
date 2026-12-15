@@ -22,6 +22,7 @@ import { addCurrent } from '../store/queue';
 import { newBlankTab, openFeature } from '../store/features';
 import { openHandbook } from '../help/helpStore';
 import { hasWhatsNew, openWhatsNew, whatsNewLabel } from '../whats-new/open';
+import { OlderChip } from '../upgrade/UpgradeDialog';
 import './topbar.css';
 import '../scan/scan.css';
 
@@ -148,6 +149,7 @@ export function TopBar() {
         onChange={(e) => ed.setName(e.target.value)}
         onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur(); }}
       />
+      <OlderChip />
       <div className="rs-top__spacer" />
       <button className={`rs-btn rs-btn--icon rs-btn--ghost${mediaOpen ? ' is-on' : ''}`} onClick={toggleMedia} title="Show or hide your media: the clips, pictures and sounds in this project" aria-label="Show or hide media"><Icon name="folder" /></button>
       <button className={`rs-btn rs-btn--icon rs-btn--ghost${rightOpen ? ' is-on' : ''}`} onClick={toggleInspector} title="Show or hide the settings of the selected node (Inspector)" aria-label="Show or hide node settings"><Icon name="menu" /></button>
