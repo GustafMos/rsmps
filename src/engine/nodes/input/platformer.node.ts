@@ -9,6 +9,7 @@ export default defineNode({
   id: 'platformer',
   title: 'Platformer',
   category: 'game',
+  madeFor: ['game'],
   keepsState: true,
   description:
     'A character that walks, falls and jumps on your Block World. Wire the Blocks, then Walk and Jump from a Controller. Its Position tells the camera where it is and its Aim says which block a dig or build would hit.',

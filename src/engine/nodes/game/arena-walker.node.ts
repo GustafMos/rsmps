@@ -9,6 +9,7 @@ export default defineNode({
   id: 'arena-walker',
   title: 'Arena Walker',
   category: 'game',
+  madeFor: ['game'],
   keepsState: true,
   description:
     'A hero that walks around a big open field, seen from above. Wire a Controller into it and it moves where the stick points. It stops at the edge of the field. Its Position tells Horde where to chase and Draw Arena where to look.',

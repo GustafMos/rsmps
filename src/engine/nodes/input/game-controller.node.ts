@@ -17,6 +17,7 @@ export default defineNode({
   id: 'game-controller',
   title: 'Controller',
   category: 'game',
+  madeFor: ['game'],
   description:
     'What the player presses, as numbers. Arrow keys or W A S D steer and speed up, a gamepad works too, and on a phone an on-screen stick and buttons appear while the game plays. All numbers are 0 when the game is not playing.',
   guide: {

@@ -1991,6 +1991,12 @@ export interface NodeDef<
    * Heavy nodes: how this node behaves in a High quality render and in a Live project. Both are pure functions of the node's resolved
    * params (they see nothing else). See docs/ENGINE.md (Pending rules, "Heavy nodes") and `engine/lib/work-mode.ts`.
    */
+  /**
+   * What the node is made for: 'live' (stream, show, VJ), 'file' (a picture or video you save), 'game' (something you play). When the project
+   * can do something already (its outputs, see lib/project-abilities.ts) but none of these, the node shows one plain line ("Made for live
+   * shows. This project only makes a file."). A new empty project shows nothing. Text only: it changes nothing in the graph.
+   */
+  madeFor?: ('live' | 'file' | 'game')[];
   heavy?: {
     /** High quality render: the params to change so this node uses its best detail (e.g. `{ quality: 'ultra' }`). Only detail, never the design or look. Absent or `{}` = nothing to raise. Applied to a COPY of the graph for the render; the project never changes. */
     best?(params: ParamsOf<P>): Partial<Record<string, unknown>>;

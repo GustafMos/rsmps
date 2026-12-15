@@ -12,6 +12,7 @@ export default defineNode({
   id: 'camera-in',
   title: 'Webcam',
   category: 'input',
+  madeFor: ['live'],
   description: 'Live picture from a webcam, the camera of this phone or tablet, or another capture device (not the 3D camera; see 3D Camera). Needs camera permission. Live preview only: to export, record it first.',
   guide: {
     does: 'Live picture from a webcam, the camera of this phone or tablet, or another capture device (not the 3D camera; see 3D Camera). Needs camera permission.',

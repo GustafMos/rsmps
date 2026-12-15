@@ -12,6 +12,7 @@ export default defineNode({
   id: 'screen-in',
   title: 'Screen Capture',
   category: 'input',
+  madeFor: ['live'],
   description: 'Live picture of your screen, an app window, a browser tab or RSMPS itself, for picture-in-picture while you stream. Press Choose what to capture in its settings. Needs a computer (not a phone). Live preview only: to export, record it first.',
   keywords: ['screen', 'capture', 'screen capture', 'screen share', 'share screen', 'window', 'desktop', 'monitor', 'display', 'tab', 'obs', 'stream', 'streaming', 'pip', 'picture in picture', 'record screen', 'screencast', 'live', 'game capture'],
   guide: {

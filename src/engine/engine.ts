@@ -15,6 +15,7 @@ import { clampProxy, proxySize } from './lib/proxy-size';
 import { clearPointsRuns, forgetPointsRuns, pruneRunsExcept } from './lib/points-sim/run';
 import { stableStringify } from './lib/stable-json';
 import { deriveProcessStatus, isBackgroundCaching, isServable, placeholderCard, PLACEHOLDER_STEPS, processDataPresent, processResultOf, type ProcessStatus } from './process';
+import { effectiveWorkMode } from './lib/project-abilities';
 import { defOf, flattenGraph, groupData, groupDefOf, GROUP_TYPE, hasGroups, localId, nodeAtPath, PATH_SEP, resolveFlatTarget, storedCount, type FlatView } from './group';
 import type {
   SocketType,
@@ -607,6 +608,7 @@ export class Engine {
     this.provisionalNotes = new Map();
     const root = req.graph;
     const project = root.project;
+    this.workModeNow = effectiveWorkMode(root, this.registry); // once per evaluation, from the wiring (an explicit workMode still wins)
     // kept particle simulations of nodes that are gone are freed
     pruneRunsExcept(this.gpu.device, new Set(root.nodes.map((n) => n.id)), PATH_SEP);
     if (this.nodeStates.size) {
@@ -1085,6 +1087,17 @@ export class Engine {
   }
 
   /** See the structural fast path in `evaluateNow`. Reset whenever the cache is (assets changed, device lost). */
+  /** The work mode of the evaluation running now (`effectiveWorkMode`): nodes see only this value, never the graph. */
+  private workModeNow: 'live' | 'render' | undefined;
+  private readonly modeProjects = new WeakMap<object, GraphDoc['project']>();
+  /** The project as nodes see it: its `workMode` is the effective one. */
+  private projectNow(project: GraphDoc['project']): GraphDoc['project'] {
+    if (project.workMode === this.workModeNow) return project;
+    let p = this.modeProjects.get(project);
+    if (!p || p.workMode !== this.workModeNow) this.modeProjects.set(project, (p = { ...project, workMode: this.workModeNow }));
+    return p;
+  }
+
   private staticRoot: { graph: GraphDoc; req: string; entry: string; port: string } | null = null;
 
   /**
@@ -1620,7 +1633,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       const known = this.reads.get(readsKey);
       const fullKey = (r: { time: boolean; item: boolean; path?: boolean; delay?: boolean }) =>
         staticSig + (r.path ? `^${id}` : '') + (r.delay ? `~${scope.delay ?? 0}` : '') + (r.time ? `@${scope.frame}/${scope.graph.project.fps}/${scope.graph.project.duration}/${scope.graph.project.loop}${scope.graph.project.loopLength !== undefined ? `/${scope.graph.project.loopLength}` : ''}` : '') + (r.item ? `#${scope.item}/${scope.itemCount}` : '');
-      const stateful = statefulNow(def, scope.graph.project);
+      const stateful = statefulNow(def, this.projectNow(scope.graph.project));
       const ringSig = `${staticSig}#${scope.item}/${scope.itemCount}`;
       if (stateful) {
         const served = this.serveFromRing(id, ringSig, scope);
@@ -1690,7 +1703,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           return v;
         },
         lastState: () => {
-          if (!statefulNow(def, scope.graph.project)) return null;
+          if (!statefulNow(def, this.projectNow(scope.graph.project))) return null;
           used.time = true;
           const e = this.nodeStates.get(id);
           const f = Math.round(scope.frame);
@@ -1704,7 +1717,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         colorMaps,
         gpu: this.gpu.facade(),
         time,
-        workMode: project.workMode,
+        workMode: this.workModeNow,
         canvas: scope.canvas,
         item: itemInfo,
         host: this.host,
@@ -1776,7 +1789,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
             !at?.fractional &&
             Math.round(scope.frame) === this.rootFrame &&
             !!upDef &&
-            !statefulNow(upDef, base.graph.project) &&
+            !statefulNow(upDef, this.projectNow(base.graph.project)) &&
             !def.holdsLiveMoments &&
             this.dependsOnLive(edge.from.node, scope);
           // further back than a history reaches (a held moment of a node that is not flagged): the plain way, as before

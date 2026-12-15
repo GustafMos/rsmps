@@ -16,7 +16,7 @@ import { templateThumb } from './thumbs';
 import { readStartScreenPref, saveStartScreenPref } from './startOpen';
 import { NumberField } from '../components/NumberField';
 import { TextField } from '../components/fields';
-import { SizePresetRow, WorkModePicker } from '../inspector/ProjectSettings';
+import { SizePresetRow, WorkModeSection } from '../inspector/ProjectSettings';
 import { useViewport } from '../responsive/viewport';
 import { showTab } from '../responsive/shellStore';
 import { DISCORD_URL } from '../../io/update-links';
@@ -38,14 +38,15 @@ export async function openTemplate(app: ReturnType<typeof useApp>, t: Template):
 }
 
 /** Start with nothing but an Output node: the project keeps its settings (size, frame rate, length), every other node goes. */
-export async function startBare(app: ReturnType<typeof useApp>): Promise<void> {
+export async function startBare(app: ReturnType<typeof useApp>, opts: { live?: boolean } = {}): Promise<void> {
   const { ed, io } = app;
   const g = ed.state.graph;
   const before = ed.state.activeProject;
   const blank = !!before && isBlankGraph(g, io.registry);
   dismissStart(); // the new project is blank too: without this the start screen would cover it again at once
-  await ed.newProjectTab(withCurrentEdition({ schema: 'rsmps/graph', version: 2, name: 'Untitled', project: { ...g.project }, nodes: [{ id: 'out', type: 'image-out', x: 0, y: 0, params: {} }], edges: [] }));
+  await ed.newProjectTab(withCurrentEdition({ schema: 'rsmps/graph', version: 2, name: 'Untitled', project: { ...g.project, ...(opts.live ? { workMode: 'live' as const } : {}) }, nodes: [{ id: 'out', type: 'image-out', x: 0, y: 0, params: {} }], edges: [] }));
   if (blank && before && ed.state.activeProject !== before) await ed.closeTab(before).catch(() => undefined);
+  if (opts.live) ed.toast('Add a live picture (Webcam, Screen, Web Page), wire it to the Output, then press Go live in the player controls.', 'info');
 }
 
 
@@ -246,7 +247,6 @@ function Actions() {
   return (
     <div className="rs-start__actions">
       <button className="rs-btn rs-btn--primary" onClick={() => void ed.openFileTab()}><Icon name="open" /> Open file…</button>
-      <button className="rs-btn" onClick={() => openFeature('newgame')}><Icon name="keyboard" /> New game</button>
       <button className="rs-btn" onClick={() => void ed.newScanTab()}><Icon name="image" /> New scan</button>
       <button className="rs-btn" onClick={() => ed.openDialog('blankSheets')}><Icon name="file" /> Print blank sheets</button>
       <button className="rs-btn" onClick={() => void importSharedFile(app)}><Icon name="copy" /> Open a shared look…</button>
@@ -307,8 +307,8 @@ function ProjectBasics({ collapsible }: { collapsible?: boolean }) {
         <TextField large value={name} onChange={(v) => ed.setName(v)} placeholder="Untitled" />
       </div>
       <div className="rs-basics__sec">
-        <div className="rs-caps">How you'll use this project</div>
-        <WorkModePicker />
+        <div className="rs-caps">What this project makes</div>
+        <WorkModeSection />
       </div>
       <div className="rs-basics__sec">
         <div className="rs-caps">Size</div>
@@ -362,18 +362,31 @@ export function StartScreen() {
     saveStartScreenPref(on);
   };
   const hero = (
-    <div className="rs-start__hero">
-      <button className="rs-start__big rs-start__big--main" onClick={dismissStart} title="A Media In for your clip or picture, wired to an Output. Add nodes in between.">
-        <Icon name="plus" size={phone ? 22 : 28} />
-        <span className="rs-start__bigtitle">Start empty</span>
-        <span className="rs-start__bigdesc">A Media In for your clip or picture, wired to an Output. Add nodes in between.</span>
-      </button>
-      <button className="rs-start__big" onClick={() => void startBare(app)} title="Nothing but the Output node: for generators, text, 3D or sound.">
-        <Icon name="export" size={phone ? 22 : 28} />
-        <span className="rs-start__bigtitle">Only an Output</span>
-        <span className="rs-start__bigdesc">Nothing but the Output node: for generators, text, 3D or sound, with no clip to begin from.</span>
-      </button>
-    </div>
+    <section className="rs-start__make" aria-labelledby="rs-start-make">
+      <h2 className="rs-start__maketitle" id="rs-start-make">What do you want to make?</h2>
+      <div className="rs-start__hero">
+        <button className="rs-start__big rs-start__big--main" onClick={dismissStart} title="A Media In for your clip or picture, wired to an Output. Add nodes in between.">
+          <Icon name="image" size={phone ? 22 : 28} />
+          <span className="rs-start__bigtitle">A video or picture file</span>
+          <span className="rs-start__bigdesc">Starts with a Media In for your clip or picture, wired to an Output.</span>
+        </button>
+        <button className="rs-start__big" onClick={() => void startBare(app, { live: true })} title="An Output, ready for a live show or stream. Add a Webcam, Screen or Web Page.">
+          <Icon name="video" size={phone ? 22 : 28} />
+          <span className="rs-start__bigtitle">A live show or stream</span>
+          <span className="rs-start__bigdesc">An Output, ready for a camera, screen or web page. Nothing goes out until you press Go live.</span>
+        </button>
+        <button className="rs-start__big" onClick={() => openFeature('newgame')} title="Pick an empty game or a ready one to change.">
+          <Icon name="keyboard" size={phone ? 22 : 28} />
+          <span className="rs-start__bigtitle">A game</span>
+          <span className="rs-start__bigdesc">Pick an empty game or a ready one to change. You get a Play button.</span>
+        </button>
+        <button className="rs-start__big" onClick={() => void startBare(app)} title="Nothing but an Output: for generators, text, 3D or sound.">
+          <Icon name="export" size={phone ? 22 : 28} />
+          <span className="rs-start__bigtitle">Just explore</span>
+          <span className="rs-start__bigdesc">Empty: nothing but an Output. Add what you like.</span>
+        </button>
+      </div>
+    </section>
   );
   const notes = (
     <>

@@ -302,3 +302,7 @@
 .rs-insp__chan:not(.is-on) { text-decoration-color: var(--text-faint); }
 @media (pointer: coarse) { .rs-insp__chan { min-height: 40px; } }
 @media (pointer: coarse) { .rs-insp__loopmenu { min-width: var(--touch, 44px); min-height: var(--touch, 44px); } }
+.rs-insp__decided { margin: 0; color: var(--text); }
+.rs-insp__hand { margin-top: var(--s-2); }
+.rs-insp__handsum { display: flex; align-items: center; min-height: 40px; cursor: pointer; color: var(--text-dim); font-size: var(--fs-sm); }
+.rs-insp__hand[open] > .rs-insp__handsum { color: var(--text); }
