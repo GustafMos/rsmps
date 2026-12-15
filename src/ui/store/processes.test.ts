@@ -142,7 +142,7 @@ describe('process panels inside groups', () => {
 
   it('labels read "Group name › Node"', () => {
     const { ed, trackFull, trackId, gid } = setup();
-    expect(processLabel(ed.state.graph, registry, trackFull)).toBe('Rig › Track');
+    expect(processLabel(ed.state.graph, registry, trackFull)).toBe('Rig › Tracker');
     expect(processLabel(ed.state.graph, registry, gid)).toBe('Rig');
     void trackId;
   });
