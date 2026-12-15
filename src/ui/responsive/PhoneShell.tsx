@@ -1,6 +1,7 @@
 import { OlderChip } from '../upgrade/UpgradeDialog';
 import { isOlder } from '../../io/project-upgrade';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { wireStore } from '../graph-touch/graphTouch';
 import { Icon, type IconName } from '../components/Icon';
 import { MEDIA_TIMELINE_ID } from '../../engine/lib/media-edit';
 import { SafetyBar } from '../components/SafetyBar';
@@ -71,6 +72,7 @@ export function PhoneShell() {
   }, [shell.tab, editing, ed]);
 
   const behind = vmode === 'behind';
+  const wiring = useSyncExternalStore(wireStore.subscribe, () => !!wireStore.get().pending); // the eye button would cover the connect bar's Cancel
   const nodesHidden = behind && shell.nodesHidden;
 
   const scanBody = mode === 'scan' && scanStage === 1;
@@ -125,7 +127,7 @@ export function PhoneShell() {
                   <GraphTouchChip />
                 </div>
                 {shell.graphList && <NodeList />}
-                {behind && !timelineNode && (
+                {behind && !timelineNode && !wiring && (
                   <button
                     className={`rs-btn rs-btn--icon rs-pshell__eye${nodesHidden ? ' is-on' : ''}`}
                     onClick={() => dispatchShell({ type: 'nodes' })}
