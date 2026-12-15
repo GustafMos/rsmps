@@ -919,6 +919,14 @@ export class Editor {
     if (project.loopLength === undefined) delete project.loopLength; // absent = the same as the length (never store an empty key)
     this.commit({ ...g, project }, 'project:' + Object.keys(patch).join(','));
   }
+  /** The High precision switch: on stores precision 'high', off removes the field. One undo step. */
+  setHighPrecision(on: boolean): void {
+    const g = this.state.graph;
+    const project = { ...g.project };
+    if (on) project.precision = 'high';
+    else delete project.precision; // absent = 8-bit: never store 'standard' or false
+    this.commit({ ...g, project }); // no key: every flip is its own undo step
+  }
   setName(name: string): void {
     this.commit({ ...this.state.graph, name }, 'name');
   }

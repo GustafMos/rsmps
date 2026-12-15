@@ -4,6 +4,7 @@ import { CheckField, SelectField, TextField } from '../components/fields';
 import { useApp, useEd } from '../store/context';
 import { isGameProject } from '../store/editor';
 import { abilitiesLine, abilitiesOf } from '../../engine/lib/project-abilities';
+import { HighPrecisionRow } from './HighPrecision';
 import './inspector.css';
 
 export const SIZES = [
@@ -92,6 +93,7 @@ export function ProjectSettingsPanel() {
           <div className="rs-insp__ctl"><NumberField large value={p.width} min={1} max={16384} integer unit="px" defaultValue={1920} onChange={(v) => ed.setProject({ width: v })} /></div></div>
         <div className="rs-insp__row"><label className="rs-insp__label">Height</label>
           <div className="rs-insp__ctl"><NumberField large value={p.height} min={1} max={16384} integer unit="px" defaultValue={1080} onChange={(v) => ed.setProject({ height: v })} /></div></div>
+        <HighPrecisionRow />
         <p className="rs-insp__hint">The project canvas is the default frame for every output; each Output node can override it in its own Frame settings.</p>
       </div>
       <div className="rs-insp__sec">
