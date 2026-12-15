@@ -106,7 +106,7 @@ export default defineNode({
     const k = raw.strength;
     const look: ShakeLook = { ...base, amount: base.amount * k, tilt: base.tilt * k, bob: base.bob * k, breathe: base.breathe * k };
     const time = ctx.time;
-    const loop = time.loop ? time.duration : 0;
+    const loop = time.loop ? time.loopSeconds : 0;
     const now = shakePose(look, time.seconds, raw.seed, loop);
     // where the camera was when the shutter opened
     const before = raw.blur > 0 ? shakePose(look, time.seconds - raw.blur / Math.max(1, time.fps), raw.seed, loop) : now;

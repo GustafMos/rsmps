@@ -10,6 +10,7 @@ import { conversionFor, conversionWay, type ConvertEnv } from './conversions';
 import { conversionStats, isPendingColor, runConversion } from './convert-run';
 import { Registry, canConnect, paramBundles, paramMotion, paramSocketType } from './define';
 import { DeviceReplacedError, Gpu } from './gpu/gpu';
+import { clockOf, frameDistance, phaseAt } from './lib/clock';
 import { clampProxy, proxySize } from './lib/proxy-size';
 import { clearPointsRuns, forgetPointsRuns, pruneRunsExcept } from './lib/points-sim/run';
 import { stableStringify } from './lib/stable-json';
@@ -682,7 +683,7 @@ export class Engine {
       let result: NodeResult | null;
       if (viewDelayed) {
         const project = scope.graph.project;
-        const total = Math.max(1, Math.round(project.duration * project.fps));
+        const total = clockOf(project).loopFrames;
         const here = Math.round(scope.frame);
         const back = here - 1 < 0 && project.loop && total > 1 ? total - 1 : here - 1;
         result = back < 0 ? null : await this.evalNode(node.id, { ...scope, frame: back, seconds: back / project.fps });
@@ -1037,7 +1038,8 @@ export class Engine {
   private scopeClock(scope: Scope, duration: number, loop: boolean): Scope {
     const p = scope.graph.project;
     const d = Math.max(1 / Math.max(1, p.fps), duration);
-    if (d === p.duration && loop === p.loop) return scope;
+    // The overridden length IS the loop length for everything upstream: the master loop (`loopLength`) is dropped inside such a scope.
+    if (d === p.duration && loop === p.loop && p.loopLength === undefined) return scope;
     const key = `${d}|${loop}`;
     const known = scope.clocks?.get(key);
     if (known) return known;
@@ -1045,7 +1047,7 @@ export class Engine {
     if (!byClock) clockGraphs.set(scope.graph, (byClock = new Map()));
     let graph = byClock.get(key);
     if (!graph) {
-      graph = { ...scope.graph, project: { ...p, duration: d, loop } };
+      graph = { ...scope.graph, project: { ...p, duration: d, loop, loopLength: undefined } };
       byClock.set(key, graph);
       indexMemo.set(graph, graphIndex(scope.graph, this.registry));
     }
@@ -1417,7 +1419,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           // With the project's Loop on, frame 0 follows the LAST frame (the seam closes); the chain of steps is bounded by the node itself
           // (Feedback stops at its Memory, `RenderCtx.delayDepth`) and, as a safety net, by one trip round the loop.
           const project = scope.graph.project;
-          const total = Math.max(1, Math.round(project.duration * project.fps));
+          const total = clockOf(project).loopFrames;
           const here = Math.round(evalScope.frame);
           const back = here - 1 < 0 && project.loop && total > 1 ? total - 1 : here - 1;
           const depth = (evalScope.delay ?? 0) + 1;
@@ -1593,7 +1595,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       const readsKey = `${id}|${staticSig}`;
       const known = this.reads.get(readsKey);
       const fullKey = (r: { time: boolean; item: boolean; path?: boolean; delay?: boolean }) =>
-        staticSig + (r.path ? `^${id}` : '') + (r.delay ? `~${scope.delay ?? 0}` : '') + (r.time ? `@${scope.frame}/${scope.graph.project.fps}/${scope.graph.project.duration}/${scope.graph.project.loop}` : '') + (r.item ? `#${scope.item}/${scope.itemCount}` : '');
+        staticSig + (r.path ? `^${id}` : '') + (r.delay ? `~${scope.delay ?? 0}` : '') + (r.time ? `@${scope.frame}/${scope.graph.project.fps}/${scope.graph.project.duration}/${scope.graph.project.loop}${scope.graph.project.loopLength !== undefined ? `/${scope.graph.project.loopLength}` : ''}` : '') + (r.item ? `#${scope.item}/${scope.itemCount}` : '');
       const stateful = statefulNow(def, scope.graph.project);
       const ringSig = `${staticSig}#${scope.item}/${scope.itemCount}`;
       if (stateful) {
@@ -1617,15 +1619,18 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       // 6. Render.
       const used: { time: boolean; item: boolean; path: boolean; delay: boolean } = { time: false, item: false, path: false, delay: false };
       const project = scope.graph.project;
-      const totalFrames = Math.max(1, Math.round(project.duration * project.fps));
+      const clock = clockOf(project);
+      const totalFrames = clock.loopFrames;
       const time: TimeInfo = {
         get seconds() { used.time = true; return scope.seconds; },
         get frame() { used.time = true; return Math.round(scope.frame); },
         get fps() { return project.fps; },
         get duration() { used.time = true; return project.duration; },
-        // Loop on: 0..1 over the project, wrapping. Loop off: the same over the project, and it runs on past 1 when time runs on past the
-        // end (the player's "run on" mode for live recording), so nothing jumps back and stepped randomness keeps finding new values.
-        get phase() { used.time = true; return project.loop || scope.frame < 0 ? (((scope.frame % totalFrames) + totalFrames) % totalFrames) / totalFrames : scope.frame / totalFrames; },
+        get loopSeconds() { used.time = true; return clock.loopSeconds; },
+        get loopFrames() { used.time = true; return clock.loopFrames; },
+        // Position in the MASTER LOOP (lib/clock.ts `phaseAt`). Loop on: 0..1, wrapping. Loop off: the same, and it runs on past 1 when time
+        // runs on past the end (the player's "run on" mode for live recording), so nothing jumps back and stepped randomness keeps finding new values.
+        get phase() { used.time = true; return phaseAt(scope.frame, clock); },
         get loop() { used.time = true; return project.loop; },
       };
       const itemInfo = {
@@ -1890,7 +1895,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     }
     // `full`: independent of the playback proxy, so a signature taken while playing equals one taken while paused.
     const c = full ? scope.fullCanvas : scope.canvas;
-    const sig = hash(`${node.type}|${loose ? '' : settingsText(node.params, onlyParams, skipLive)}${media}|${loose ? 'loose|' : ''}${node.bypass ? 1 : 0}|${ins}|${c.width}x${c.height}|${p.fps}|${p.duration}|${p.loop}|${p.lengthMode}|${p.referenceSide}`);
+    const sig = hash(`${node.type}|${loose ? '' : settingsText(node.params, onlyParams, skipLive)}${media}|${loose ? 'loose|' : ''}${node.bypass ? 1 : 0}|${ins}|${c.width}x${c.height}|${p.fps}|${p.duration}${p.loopLength !== undefined ? `~${p.loopLength}` : ''}|${p.loop}|${p.lengthMode}|${p.referenceSide}`);
     seen.delete(id);
     if (!onlyParams) memo.set(id, sig);
     return sig;
@@ -2033,17 +2038,14 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
   /** The loop came round: `to` is a few frames past the seam after `from` (the last frame or so), not a scrub back. */
   private wrapsLoop(from: number, to: number, project: GraphDoc['project']): boolean {
     if (!project.loop || to >= from) return false;
-    const total = Math.max(1, Math.round(project.duration * project.fps));
-    return to + total - from <= Math.max(3, Math.ceil(total * 0.1));
+    const total = clockOf(project).loopFrames;
+    const forward = (((to - from) % total) + total) % total;
+    return forward <= Math.max(3, Math.ceil(total * 0.1));
   }
 
   /** Signed distance from `from` to `to` in frames, the short way round when the project loops. */
   private frameOffset(from: number, to: number, project: GraphDoc['project']): number {
-    const d = to - from;
-    if (!project.loop) return d;
-    const total = Math.max(1, Math.round(project.duration * project.fps));
-    const m = ((d % total) + total) % total;
-    return m > total / 2 ? m - total : m;
+    return frameDistance(from, to, clockOf(project));
   }
 
   private ringPush(id: string, scope: Scope, sig: string, key: string, outputs: Record<string, Value | null>): void {

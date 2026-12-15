@@ -20,8 +20,8 @@ export interface FieldHandle {
 }
 
 /** The frame the clock asks for: with Loop on the simulation starts again every loop (a fluid cannot loop). */
-export function gasFrame(time: { frame: number; fps: number; duration: number; loop: boolean }): number {
-  const total = Math.max(1, Math.round(time.duration * time.fps));
+export function gasFrame(time: { frame: number; fps: number; duration: number; loopSeconds?: number; loop: boolean }): number {
+  const total = Math.max(1, Math.round((time.loopSeconds ?? time.duration) * time.fps));
   return time.loop ? ((time.frame % total) + total) % total : Math.max(0, time.frame);
 }
 

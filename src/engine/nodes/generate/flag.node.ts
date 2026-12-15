@@ -131,7 +131,7 @@ export default defineNode({
     const layout = flagLayout(spec);
 
     // the cloth: from frame 0, one step per frame, every frame kept; a looping project starts over each loop
-    const total = Math.max(1, Math.round(ctx.time.duration * fps));
+    const total = Math.max(1, Math.round(ctx.time.loopSeconds * fps));
     const frame = ctx.time.loop ? ((ctx.time.frame % total) + total) % total : ctx.time.frame;
     const run = getClothRun(clothSignature(layout.settings, JSON.stringify([spec.windDir, spec.wind, spec.gusts, spec.pole, layout.warmup])), {
       settings: layout.settings,

@@ -14,7 +14,7 @@ import { mod } from './util-time';
 export const SLICE_GROUP = 8;
 
 export interface SliceCtx {
-  time: { seconds: number; fps: number; duration: number; loop: boolean };
+  time: { seconds: number; fps: number; duration: number; loopSeconds?: number; loop: boolean };
   in: Record<string, unknown>;
   inputVaries(input: never): boolean;
   pull(input: never, at: { seconds: number }): Promise<unknown>;
@@ -30,7 +30,7 @@ export async function pullSliceFrames(ctx: SliceCtx, input: string, offsets: num
   const cur = ctx.in[input] as ImageValue;
   if (!ctx.inputVaries(input as never)) return offsets.map(() => cur);
   const t = ctx.time;
-  const total = Math.max(1, Math.round(t.duration * t.fps));
+  const total = Math.max(1, Math.round((t.loopSeconds ?? t.duration) * t.fps));
   const curFrame = Math.max(0, Math.round(t.seconds * t.fps));
   const norm = (f: number) => (t.loop ? mod(f, total) : Math.max(0, f));
   const got = new Map<number, ImageValue>([[norm(curFrame), cur]]);

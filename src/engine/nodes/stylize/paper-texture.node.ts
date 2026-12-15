@@ -66,7 +66,7 @@ export default defineNode({
     let pose = 0;
     if (p.boil > 0) {
       // Loop snapping: the pose is the epoch (a hold of boilHold frames, the last one shortened) mod the pose count, so any loop length closes.
-      const total = Math.max(1, Math.round(ctx.time.duration * ctx.time.fps));
+      const total = Math.max(1, Math.round(ctx.time.loopSeconds * ctx.time.fps));
       pose = cyclePose(Math.floor(loopFrame(ctx.time, p.boilHold) / p.boilHold), epochCount(total, p.boilHold), p.boilPoses);
     }
     const ca = src.width / src.height;

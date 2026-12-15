@@ -46,7 +46,7 @@ export default defineNode({
     const p = ctx.params;
     if (p.rate <= 0) return { value: 0 };
     const fps = ctx.time.fps;
-    const total = Math.max(1, Math.round(ctx.time.duration * fps));
+    const total = Math.max(1, Math.round(ctx.time.loopSeconds * fps));
     const tp: GlitchTimelineParams = { seed: p.seed, rate: p.rate, burst: p.burst, hold: 1, calm: 1, intensity: 1, kinds: [], fps };
     const frame = Math.floor(ctx.time.phase * total + 1e-6) % total;
     return { value: burstAt(frame, total, tp, p.length) ? 1 : 0 };

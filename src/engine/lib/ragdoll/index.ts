@@ -25,7 +25,7 @@ export const NO_RAGDOLL_BONES = 'Ragdolls need a character with bones (a rigged 
 
 export interface RagdollArgs {
   ragdoll: RagdollValue;
-  time: { frame: number; fps: number; duration: number; loop: boolean };
+  time: { frame: number; fps: number; duration: number; loopSeconds?: number; loop: boolean };
   /** The parsed model (its identity is part of the run's key). */
   model: object;
   rig: ModelRig | null;
@@ -62,7 +62,7 @@ export const startFrameOf = (startAt: number, fps: number): number => (Number.is
 
 /** The project frame the clock is at (wrapped by the project length when it loops). */
 export function clockFrame(time: RagdollArgs['time']): number {
-  const total = Math.max(1, Math.round(time.duration * time.fps));
+  const total = Math.max(1, Math.round((time.loopSeconds ?? time.duration) * time.fps));
   return time.loop ? ((time.frame % total) + total) % total : time.frame;
 }
 

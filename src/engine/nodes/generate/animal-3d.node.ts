@@ -111,7 +111,7 @@ export default defineNode({
     const wired = ctx.in.animal ?? null;
     const found = wired ? (wired.animals[Math.min(4, Math.max(1, Math.round(p.which))) - 1] ?? null) : null;
     // The clock is read only when nothing is wired (the animal then walks by itself, a whole number of steps per project loop); a copied pose is a function of the wire alone.
-    const angles = wired ? (found ? animalAngles(found) : restAngles(rest)) : idleAngles(rest, ctx.time.phase * walkSteps(ctx.time.duration));
+    const angles = wired ? (found ? animalAngles(found) : restAngles(rest)) : idleAngles(rest, ctx.time.phase * walkSteps(ctx.time.loopSeconds));
 
     const base: ModelRenderParams = {
       model: [],

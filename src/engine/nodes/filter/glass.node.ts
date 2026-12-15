@@ -308,7 +308,7 @@ export default defineNode({
     const time = ctx.time;
     const ph = time.phase;
     const TAU = Math.PI * 2;
-    const loop = time.loop ? time.duration : 0;
+    const loop = time.loop ? time.loopSeconds : 0;
     const deg = Math.PI / 180;
     const sw = p.sway * deg;
     const w = (k: number) => wander(time.seconds, p.swaySpeed, 0.45, p.seed + k, loop);

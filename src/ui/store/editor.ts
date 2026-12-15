@@ -119,7 +119,7 @@ import { download } from '../palette/formats';
 import { applyNewProjectDefaults, appSettingsStore } from '../settings/prefs';
 import './keyframes-split';
 import { splitMergeOffers } from './split-merge';
-import { findKeying, keyKindOf, keySetting as keyGraphSetting, valueAt as keyedValueAt, type Clock } from '../lib/keying';
+import { findKeying, keyKindOf, keySetting as keyGraphSetting, keyClockOf, valueAt as keyedValueAt, type Clock } from '../lib/keying';
 
 /** A port name from the socket it was made from. */
 function portName(def: AnyNodeDef | undefined, port: string, dir: 'in' | 'out'): string {
@@ -765,7 +765,7 @@ export class Editor {
   /** The play-head time and the project length, for the Key button. */
   keyClock(): Clock {
     const p = this.state.graph.project;
-    return { seconds: this.io.player.getState().seconds, duration: p.duration, fps: p.fps };
+    return keyClockOf(p, this.io.player.getState().seconds);
   }
 
   /**
@@ -890,7 +890,9 @@ export class Editor {
   }
   setProject(patch: Partial<ProjectSettings>): void {
     const g = this.state.graph;
-    this.commit({ ...g, project: { ...g.project, ...patch } }, 'project:' + Object.keys(patch).join(','));
+    const project = { ...g.project, ...patch };
+    if (project.loopLength === undefined) delete project.loopLength; // absent = the same as the length (never store an empty key)
+    this.commit({ ...g, project }, 'project:' + Object.keys(patch).join(','));
   }
   setName(name: string): void {
     this.commit({ ...this.state.graph, name }, 'name');
