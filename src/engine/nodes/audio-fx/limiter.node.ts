@@ -12,7 +12,7 @@ export default defineNode({
     does: 'A brick wall: nothing gets louder than the ceiling. Push the input to make things louder safely.',
     steps: [
       'Wire a sound into Audio.',
-      'Change Input boost, Ceiling and Release ms in the panel until it sounds right.',
+      'Change Input gain, Ceiling and Release ms in the panel until it sounds right.',
       'Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.',
     ],
     needs: [
@@ -24,7 +24,7 @@ export default defineNode({
   inputs: { audio: { type: 'audio', required: true, label: 'Audio' } },
   outputs: { audio: { type: 'audio', label: 'Audio' } },
   params: {
-    input: { type: 'number', default: 0, min: 0, max: 24, step: 0.1, unit: 'db', label: 'Input boost' },
+    input: { type: 'number', default: 0, min: 0, max: 24, step: 0.1, unit: 'db', label: 'Input gain', aka: ['Input boost'] },
     ceiling: { type: 'number', default: -1, min: -24, max: 0, step: 0.1, unit: 'db', label: 'Ceiling' },
     release: { type: 'number', default: 100, min: 10, max: 1000, step: 1, label: 'Release ms' },
   },

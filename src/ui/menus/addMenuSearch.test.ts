@@ -82,6 +82,7 @@ describe('plain words find pro-named nodes', () => {
     ['compare pictures', 'Image Compare'],
     ['match colors', 'Color Match'],
     ['fit to the loop', 'Loop Sync'],
+    ['audio echo', 'Delay'],
   ])('"%s" finds %s in the first three', (q, title) => {
     expect(find(q).slice(0, 3)).toContain(title);
   });
