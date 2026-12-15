@@ -2183,7 +2183,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
    */
   private liveKeyOf(id: string, scope: Scope, lite: boolean): string {
     const p = scope.graph.project;
-    return `${id}|${scope.item}/${scope.itemCount}|${scope.quality}|${scope.proxy}|${scope.canvas.width}x${scope.canvas.height}|${p.fps}/${p.duration}/${p.loop}${lite ? '~' : ''}`;
+    return `${id}|${scope.item}/${scope.itemCount}|${scope.quality}|${scope.proxy}|${scope.canvas.width}x${scope.canvas.height}|${p.fps}/${p.duration}/${p.loop}${p.loopLength !== undefined ? `/${p.loopLength}` : ''}${lite ? '~' : ''}`;
   }
 
   /** Someone pulls `back` frames into the past of this history: keep that many (this evaluation and the one before decide). */
