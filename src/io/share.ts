@@ -16,6 +16,7 @@
  *    compiles on the GPU and cannot run JavaScript; the confirmation still says "contains a custom shader".
  * Pure: no DOM, no storage (base64 uses `btoa` / `atob`, available in browsers and Node).
  */
+import { APP_VERSION, EDITION_MAX, MADE_WITH_RE, currentEdition } from './project-upgrade';
 import { Inflate, deflateSync } from 'fflate';
 import type { Registry } from '../engine/define';
 import { catchesOf } from '../engine/lib/freeze-catch-list';
@@ -439,9 +440,15 @@ function clean(raw: unknown, registry: Reg, opts: CleanOptions, sending: boolean
   const report = c.finish();
   const kind = readKind(sending ? (opts.kind ?? raw.kind) : raw.kind); // a game file's own mark (GraphDoc.kind) travels too
   const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 80) : 'Shared look';
+  // edition / madeWith travel with the look (small); a look from a newer edition is refused, like a project file
+  const edition = typeof raw.edition === 'number' && Number.isInteger(raw.edition) && raw.edition >= 1 && raw.edition <= EDITION_MAX ? raw.edition : undefined;
+  const madeWith = typeof raw.madeWith === 'string' && MADE_WITH_RE.test(raw.madeWith) ? raw.madeWith : undefined;
+  if (!sending && edition !== undefined && edition > currentEdition()) throw new ShareError(`This was made in a newer version of RSMPS (${madeWith ?? 'unknown'}). Update the app to open it.`, 'unsupported');
   const doc: SharedDoc = {
     schema: 'rsmps/graph',
     version: 2,
+    ...(edition !== undefined ? { edition } : {}),
+    ...(sending ? { madeWith: APP_VERSION } : madeWith !== undefined ? { madeWith } : {}),
     name,
     project: c.project(raw.project),
     nodes,

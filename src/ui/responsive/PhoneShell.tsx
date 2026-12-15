@@ -1,3 +1,4 @@
+import { OlderChip } from '../upgrade/UpgradeDialog';
 import { useEffect, useRef } from 'react';
 import { Icon, type IconName } from '../components/Icon';
 import { MEDIA_TIMELINE_ID } from '../../engine/lib/media-edit';
@@ -214,6 +215,7 @@ function PhoneBar() {
         autoFocus={prompting}
         onFocus={(e) => { if (prompting) e.currentTarget.select(); }}
         onChange={(e) => ed.setName(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') { ed.dismissNamePrompt(); e.currentTarget.blur(); } }} />
+      <OlderChip />
       {prompting && <button className="rs-btn rs-btn--ghost rs-pbar__skip" onClick={() => ed.dismissNamePrompt()}>Skip</button>}
       <button className="rs-btn rs-btn--icon rs-btn--ghost" disabled={!canUndo} onClick={() => ed.undo()} aria-label="Undo"><Icon name="undo" size={18} /></button>
       <button className="rs-btn rs-btn--icon rs-btn--ghost" disabled={!canRedo} onClick={() => ed.redo()} aria-label="Redo"><Icon name="redo" size={18} /></button>

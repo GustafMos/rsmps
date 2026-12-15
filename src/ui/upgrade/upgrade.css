@@ -1,0 +1,9 @@
+.rs-up__lead { margin: 0; font-size: var(--fs-md); line-height: 1.5; }
+.rs-up__list { margin: 0; padding-left: 18px; font-size: var(--fs-sm); line-height: 1.6; color: var(--text); }
+.rs-up__hint { color: var(--text-faint); }
+.rs-up__btns { display: flex; gap: var(--s-2); flex-wrap: wrap; justify-content: flex-end; }
+.rs-up__chip { flex: none; min-height: var(--ctl-h); padding: 0 var(--s-2); background: var(--bg-1); border: 1px solid var(--line); color: var(--text-dim); font-family: var(--font-ui); font-size: var(--fs-xs); border-radius: var(--r); cursor: pointer; white-space: nowrap; }
+.rs-up__chip:hover { border-color: var(--line-strong); color: var(--text); }
+html[data-vp='phone'] .rs-up__chip { min-height: 40px; padding: 0 var(--s-3); }
+html[data-vp='phone'] .rs-up__btns { flex-direction: column-reverse; width: 100%; }
+html[data-vp='phone'] .rs-up__btns .rs-btn { min-height: 44px; width: 100%; }
