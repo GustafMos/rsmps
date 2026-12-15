@@ -14,7 +14,9 @@ export const POINT_WORDS = ['x', 'y', 'z', 'r', 'g', 'b', 'a', 'size', 'nx', 'ny
 export const READ_ONLY_WORDS = ['index', 'id', 'count', 'time', 'frame', 'phase', 'height01', 'width01', 'depth01', 'selected', 'pi', 'tau'] as const;
 
 /** How many numbers each function takes (min..max) and a plain description of them for the error message. */
-export const FUNCTIONS: Readonly<Record<string, { min: number; max: number; args: string }>> = {
+export interface FnSpec { min: number; max: number; args: string }
+export type FnTable = Readonly<Record<string, FnSpec>>;
+export const FUNCTIONS: FnTable = {
   sin: { min: 1, max: 1, args: 'one number' },
   cos: { min: 1, max: 1, args: 'one number' },
   tan: { min: 1, max: 1, args: 'one number' },
@@ -94,7 +96,8 @@ export function suggest(word: string, pool: readonly string[]): string | null {
 export const ALL_FUNCTIONS = Object.keys(FUNCTIONS);
 export const ALL_VARIABLES: readonly string[] = [...POINT_WORDS, ...READ_ONLY_WORDS];
 const KNOWN_WORDS: readonly string[] = [...ALL_VARIABLES, ...ALL_FUNCTIONS];
-const isFunction = (w: string): boolean => Object.prototype.hasOwnProperty.call(FUNCTIONS, w);
+const hasFn = (fns: FnTable, w: string): boolean => Object.prototype.hasOwnProperty.call(fns, w);
+const isFunction = (w: string): boolean => hasFn(FUNCTIONS, w);
 const POINT_SET = new Set<string>(POINT_WORDS);
 const READ_ONLY_SET = new Set<string>(READ_ONLY_WORDS);
 export const isPointWord = (w: string): boolean => POINT_SET.has(w);
@@ -116,7 +119,7 @@ function lex(src: string, line: number): Tok[] {
   while (i < src.length) {
     const c = src[i];
     if (c === ' ' || c === '\t' || c === '\r') { i++; continue; }
-    if (c === '#') break;
+    if (c === '#' || (c === '/' && src[i + 1] === '/')) break; // a comment: # or // to the end of the line
     if ((c >= '0' && c <= '9') || (c === '.' && src[i + 1] >= '0' && src[i + 1] <= '9')) {
       const m = /^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/.exec(src.slice(i));
       if (!m) throw new Fail(line, `I don't understand the number at '${src.slice(i, i + 6)}'.`);
@@ -143,7 +146,7 @@ function lex(src: string, line: number): Tok[] {
 class Parser {
   private p = 0;
   private depth = 0;
-  constructor(private toks: Tok[], private line: number) {}
+  constructor(private toks: Tok[], private line: number, private fns: FnTable) {}
   private get cur(): Tok { return this.toks[this.p] ?? { t: 'end', s: '' }; }
   private fail(msg: string): never { throw new Fail(this.line, msg); }
   private isOp(s: string): boolean { return this.cur.t === 'op' && this.cur.s === s; }
@@ -230,7 +233,7 @@ class Parser {
     if (t.t === 'id') {
       this.p++;
       if (this.isOp('(')) return this.call(t.s);
-      if (isFunction(t.s)) this.fail(`'${t.s}' is a function, it needs brackets: ${t.s}(...)`);
+      if (hasFn(this.fns, t.s)) this.fail(`'${t.s}' is a function, it needs brackets: ${t.s}(...)`);
       return { k: 'var', name: t.s, line: this.line };
     }
     if (t.t === 'end') this.fail('The line stops too early. Something is missing at the end.');
@@ -239,9 +242,10 @@ class Parser {
   }
 
   private call(fn: string): Expr {
-    if (!isFunction(fn)) {
-      const sug = suggest(fn, ALL_FUNCTIONS);
-      this.fail(`I don't know the word '${fn}'.${sug ? ` Did you mean ${sug}?` : ' Words with brackets I know: ' + ALL_FUNCTIONS.slice(0, 12).join(', ') + ', and more (see How to use).'}`);
+    if (!hasFn(this.fns, fn)) {
+      const names = Object.keys(this.fns);
+      const sug = suggest(fn, names);
+      this.fail(`I don't know the word '${fn}'.${sug ? ` Did you mean ${sug}?` : ' Words with brackets I know: ' + names.slice(0, 12).join(', ') + ', and more (see How to use).'}`);
     }
     this.p++; // (
     const args: Expr[] = [];
@@ -252,14 +256,14 @@ class Parser {
       } while (this.eat(','));
     }
     if (!this.eat(')')) this.fail(`The bracket after '${fn}' is never closed. Add a ).`);
-    const spec = FUNCTIONS[fn];
+    const spec = this.fns[fn];
     if (args.length < spec.min || args.length > spec.max) this.fail(`'${fn}' needs ${spec.args}, but I found ${args.length}.`);
     return { k: 'call', fn, args };
   }
 }
 
-/** Reads the whole text. Never throws: a problem comes back as `{ ok: false, line, message }`. */
-export function parseFormula(text: string): ParseOk | ParseError {
+/** Reads the whole text (`fns`: the functions this language has; Point Formula and Picture Formula share this parser). Never throws: a problem comes back as `{ ok: false, line, message }`. */
+export function parseFormula(text: string, fns: FnTable = FUNCTIONS): ParseOk | ParseError {
   try {
     if (typeof text !== 'string') return { ok: false, line: 1, message: 'The formula is not text.' };
     if (text.length > MAX_TEXT) return { ok: false, line: 1, message: `The formula is too long (more than ${MAX_TEXT} letters). Make it shorter.` };
@@ -269,7 +273,7 @@ export function parseFormula(text: string): ParseOk | ParseError {
     for (let li = 0; li < lines.length; li++) {
       const toks = lex(lines[li], li + 1);
       if (!toks.length) continue;
-      const ps = new Parser(toks, li + 1);
+      const ps = new Parser(toks, li + 1, fns);
       while (!ps.atEnd()) {
         if (ps.atSemi()) { ps.skipSemi(); continue; }
         const s = ps.statement();
