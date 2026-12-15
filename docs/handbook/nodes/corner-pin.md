@@ -26,20 +26,10 @@ Drag the four corners of the picture to fit it onto a skewed surface: a wall, a 
 - **Direction** _(advanced)_: Pin puts the picture into the four corners. Unpin takes what is inside the four corners and stretches it to fill the frame (straightens a photographed screen). Choices: Pin; Unpin. Starts as Pin.
 - **Soften** _(advanced)_: Soft edge of the pinned picture. 1 is a clean, smooth edge; 0 is a hard stair-stepped edge. Starts at 1 pixels. Goes from 0 to 200.
 - **Show Guides**: Draws a grid, the outline and numbered-looking corner marks into the picture, so you see them on the wall while lining up. A switch, off to start with.
-- **Red**: A switch, on to start with.
-- **Green**: A switch, on to start with.
-- **Blue**: A switch, on to start with.
-- **Alpha**: A switch, on to start with.
-- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
-- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
-- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
-- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
-- **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in
 
 - [Image](../wires/image.md) _(needed)_: A picture (one frame of a picture or video).
-- [Mask](../wires/mask.md) _(optional)_: A black and white picture that says where an effect applies (white = yes).
 
 ## Wires out
 
@@ -48,4 +38,11 @@ Drag the four corners of the picture to fit it onto a skewed surface: a wall, a 
 ## Connect next
 
 - [Mesh Warp](mesh-warp.md)
-- [Transform](transform.md)
+- [Edge Blend](edge-blend.md)
+- [Test Pattern](test-pattern.md)
+
+## See it working
+
+These templates use it. Open one and press play.
+
+- **Projection Mapping** (template): Line a picture up with a wall or an object. Open the Output window on the projector, then drag the four corners on the picture.

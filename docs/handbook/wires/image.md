@@ -14,7 +14,7 @@ Most nodes in RSMPS pass pictures along. A mask also fits where a picture is wan
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make picture (305)
+## Nodes that make picture (309)
 
 - [Notes to Points](../nodes/notes-to-points.md)
 - [Oscilloscope](../nodes/oscilloscope.md)
@@ -150,6 +150,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Gaussian Splat](../nodes/splat-3d.md)
 - [Splat from Video](../nodes/splat-train.md)
 - [Subtitles](../nodes/subtitles.md)
+- [Test Pattern](../nodes/test-pattern.md)
 - [Text](../nodes/text.md)
 - [Draw Track](../nodes/track-view.md)
 - [Voronoi](../nodes/voronoi.md)
@@ -301,8 +302,10 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Region Trails](../nodes/region-trails.md)
 - [Array](../nodes/array.md)
 - [Camera Shake](../nodes/camera-shake.md)
+- [Corner Pin](../nodes/corner-pin.md)
 - [Crop](../nodes/crop.md)
 - [Droste](../nodes/droste.md)
+- [Edge Blend](../nodes/edge-blend.md)
 - [Fake 360](../nodes/fake-360.md)
 - [Flip & Rotate 90°](../nodes/flip.md)
 - [Fractal Mirror](../nodes/fractal-mirror.md)
@@ -311,6 +314,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Infinite Zoom](../nodes/infinite-zoom.md)
 - [Kaleidoscope Regions](../nodes/kaleido-regions.md)
 - [Kaleidoscope / Mirror](../nodes/kaleidoscope.md)
+- [Mesh Warp](../nodes/mesh-warp.md)
 - [Pad Canvas](../nodes/pad.md)
 - [Rearrange Pixels](../nodes/rearrange-pixels.md)
 - [Render Scale](../nodes/render-scale.md)
@@ -322,7 +326,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Track Camera](../nodes/track-camera.md)
 - [Transform](../nodes/transform.md)
 
-## Nodes that take picture (275)
+## Nodes that take picture (279)
 
 - [Oscilloscope](../nodes/oscilloscope.md)
 - [Outlines to Sound](../nodes/outlines-to-sound.md)
@@ -452,6 +456,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Gaussian Splat](../nodes/splat-3d.md)
 - [Splat from Video](../nodes/splat-train.md)
 - [Subtitles](../nodes/subtitles.md)
+- [Test Pattern](../nodes/test-pattern.md)
 - [Text](../nodes/text.md)
 - [Voronoi](../nodes/voronoi.md)
 - [Sprite Sheet](../nodes/sprite-sheet-in.md)
@@ -579,8 +584,10 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Regions To Mask](../nodes/regions-to-mask.md)
 - [Array](../nodes/array.md)
 - [Camera Shake](../nodes/camera-shake.md)
+- [Corner Pin](../nodes/corner-pin.md)
 - [Crop](../nodes/crop.md)
 - [Droste](../nodes/droste.md)
+- [Edge Blend](../nodes/edge-blend.md)
 - [Fake 360](../nodes/fake-360.md)
 - [Flip & Rotate 90°](../nodes/flip.md)
 - [Fractal Mirror](../nodes/fractal-mirror.md)
@@ -589,6 +596,7 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Infinite Zoom](../nodes/infinite-zoom.md)
 - [Kaleidoscope Regions](../nodes/kaleido-regions.md)
 - [Kaleidoscope / Mirror](../nodes/kaleidoscope.md)
+- [Mesh Warp](../nodes/mesh-warp.md)
 - [Pad Canvas](../nodes/pad.md)
 - [Rearrange Pixels](../nodes/rearrange-pixels.md)
 - [Render Scale](../nodes/render-scale.md)

@@ -8,8 +8,8 @@ Where the picture goes: save a file (picture, video, GIF, sprite sheet), and mor
 
 1. Wire a picture into Image.
 2. Send to starts with Save a file. Pick what it saves in the panel (picture, video, GIF).
-3. Want a second file from the same picture? Tap + Add a destination in Send to. Each row has its own switch.
-4. Press Export. One file is made for every row that is switched on.
+3. Tap + Add a destination for more files from the same picture, or a Display to show it full screen on a projector. Each row has its own switch.
+4. Press Export for the files, or Start on the Display row to open its window.
 
 ## Needs to be wired
 

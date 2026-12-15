@@ -29,20 +29,10 @@ Fades the edges of a picture so that where two projectors overlap, the overlap i
 - **Gamma**: Match the projector. Raise it if the overlap looks dark, lower it if it looks bright. Starts at 2.2. Goes from 1 to 3.
 - **Black Level** _(advanced)_: Lifts black OUTSIDE the overlap so it matches the overlap, where two projectors' black adds up. Raise it until the blend zone no longer shows a darker or lighter band in a black picture. Starts at 0. Goes from 0 to 0.2.
 - **Show Guides**: Draws a line at the inner end of every blend zone and a fainter line at its middle into the picture, to line the projectors up. A switch, off to start with.
-- **Red**: A switch, on to start with.
-- **Green**: A switch, on to start with.
-- **Blue**: A switch, on to start with.
-- **Alpha**: A switch, on to start with.
-- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
-- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
-- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
-- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
-- **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in
 
 - [Image](../wires/image.md) _(needed)_: A picture (one frame of a picture or video).
-- [Mask](../wires/mask.md) _(optional)_: A black and white picture that says where an effect applies (white = yes).
 
 ## Wires out
 
