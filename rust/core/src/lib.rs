@@ -7,6 +7,10 @@ mod cloth;
 mod jsmath;
 mod surface;
 mod label;
+mod gif;
+mod snappy;
+mod dxt;
+mod stabilize;
 
 /// Bump this when an exported function changes its arguments, so an old generated file is never mixed with new JS.
 const ABI_VERSION: u32 = 1;

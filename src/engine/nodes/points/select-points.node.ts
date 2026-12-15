@@ -1,3 +1,4 @@
+import { inputReadKey, ReadMemo } from '../../lib/read-memo';
 import { defineNode } from '../../define';
 import { drawPoints } from '../../lib/points-draw';
 import { pointsOnCpu } from '../../lib/points-gpu';
@@ -11,6 +12,9 @@ const RULE_TEXT: Record<string, string> = {
 const HOW_TEXT: Record<string, string> = { replace: '', add: ' · added to the pick before', subtract: ' · taken away from the pick before', overlap: ' · only where both picks agree' };
 
 /** Picks some of the points, so the next nodes can work on just those. */
+/** The mask's bytes (full size), kept a few at a time. */
+const maskMemo = new ReadMemo<Uint8ClampedArray>(3, 48 << 20, (a) => a.byteLength);
+
 export default defineNode({
   id: 'select-points',
   title: 'Select Points',
@@ -109,7 +113,8 @@ export default defineNode({
     const p = ctx.params;
     const pv = await pointsOnCpu(ctx.gpu, raw);
     const mask = ctx.in.mask as MaskValue | null | undefined;
-    const maskPixels = p.rule === 'mask' && mask ? { data: await ctx.gpu.read(mask as never, false), width: mask.width, height: mask.height } : null;
+    // a mask that does not change is read once; a moving one is read every frame
+    const maskPixels = p.rule === 'mask' && mask ? { data: await maskMemo.get(inputReadKey(ctx, 'mask', mask.width, mask.height), () => ctx.gpu.read(mask as never, false)), width: mask.width, height: mask.height } : null;
     const r = selectPoints(pv, {
       ...DEFAULT_PICK,
       rule: p.rule as PickRule, how: p.how as PickHow, flip: p.flip, soft: p.soft, centre: [p.centreX, p.centreY, p.centreZ], radius: p.radius,

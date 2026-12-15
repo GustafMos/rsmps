@@ -9,9 +9,33 @@ export function snappyMaxSize(n: number): number {
   return 32 + n + Math.floor(n / 6);
 }
 
+import { getCore, scratch, view } from '../../wasm/core';
+
 const HASH_BITS = 15;
 
 export function snappyEncode(src: Uint8Array): Uint8Array {
+  return snappyEncodeCore(src) ?? snappyEncodeJs(src);
+}
+
+/** The Rust version (rust/core/src/snappy.rs): the same bytes. Null when the core is off or cannot run it. */
+export function snappyEncodeCore(src: Uint8Array): Uint8Array | null {
+  const c = getCore();
+  if (!c || src.length > 0x7fffffff - 1024) return null;
+  try {
+    const cap = snappyMaxSize(src.length) + 8;
+    const pIn = scratch(c, 'snappy.in', src.length);
+    const pOut = scratch(c, 'snappy.out', cap);
+    view(c, Uint8Array, pIn, src.length).set(src);
+    const len = c.rs_snappy_encode(pIn, src.length, pOut, cap);
+    if (len === 0xffffffff) return null;
+    return view(c, Uint8Array, pOut, len).slice();
+  } catch {
+    return null;
+  }
+}
+
+/** The plain JavaScript version (the reference the Rust one is tested against). */
+export function snappyEncodeJs(src: Uint8Array): Uint8Array {
   const n = src.length;
   const out = new Uint8Array(snappyMaxSize(n) + 8);
   let o = 0;

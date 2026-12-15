@@ -9,6 +9,7 @@
  * Written from the public format descriptions (OpenGL EXT_texture_compression_s3tc; the YCoCg-DXT5 paper cited by the HAP spec).
  * The S3TC patents have expired.
  */
+import { getCore, scratch, view } from '../../wasm/core';
 import type { Pixels } from './util';
 
 export type DxtFormat = 'Hap1' | 'Hap5' | 'HapY';
@@ -217,6 +218,29 @@ export interface DxtOptions {
  * multiple of 4. Hap1 ignores alpha.
  */
 export function compressDxt(rgba: Pixels, width: number, height: number, fmt: DxtFormat, out: Uint8Array, opts: DxtOptions = {}): void {
+  if (!compressDxtCore(rgba, width, height, fmt, out, opts.refine ?? 2)) compressDxtJs(rgba, width, height, fmt, out, opts);
+}
+
+/** The Rust version (rust/core/src/dxt.rs): the same bytes. False when the core is off or cannot run it. */
+export function compressDxtCore(rgba: Pixels, width: number, height: number, fmt: DxtFormat, out: Uint8Array, refine: number): boolean {
+  const c = getCore();
+  const n = width * height * 4;
+  const fb = dxtFrameBytes(width, height, fmt);
+  if (!c || !Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || !Number.isInteger(refine) || refine < 0 || rgba.length < n || out.length < fb) return false;
+  try {
+    const pIn = scratch(c, 'dxt.in', n);
+    const pOut = scratch(c, 'dxt.out', fb);
+    view(c, Uint8Array, pIn, n).set(rgba.length === n ? rgba : rgba.subarray(0, n));
+    if (c.rs_dxt_compress(pIn, width, height, fmt === 'Hap1' ? 0 : fmt === 'Hap5' ? 1 : 2, refine, pOut, fb) !== 0) return false;
+    out.set(view(c, Uint8Array, pOut, fb));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The plain JavaScript version (the reference the Rust one is tested against). */
+export function compressDxtJs(rgba: Pixels, width: number, height: number, fmt: DxtFormat, out: Uint8Array, opts: DxtOptions = {}): void {
   const refine = opts.refine ?? 2;
   const bw = Math.ceil(width / 4);
   const bh = Math.ceil(height / 4);

@@ -16,6 +16,13 @@ export interface CoreExports {
   rs_surface_part(p: number, n: number, idx: number, vcount: number, tcount: number, m: number, nm: number, wp: number, wn: number, pos: number, nrm: number, cum: number, bounds: number, totalIn: number): number;
   rs_label_max_comps(w: number, h: number): number;
   rs_label_components(rgba: number, w: number, h: number, thr: number, labelsOut: number, compsOut: number): number;
+  rs_gif_bin(rgba: number, npx: number, thr: number, cnt: number, sr: number, sg: number, sb: number): void;
+  rs_gif_map(rgba: number, w: number, h: number, palRgb: number, palN: number, trans: number, thr: number, dither: number, idxOut: number, targetOut: number): number;
+  rs_lzw_encode(src: number, len: number, minCode: number, out: number, cap: number): number;
+  rs_snappy_encode(src: number, n: number, out: number, cap: number): number;
+  rs_stab_corners(d: number, w: number, h: number, cell: number, border: number, min: number, out: number): number;
+  rs_stab_match(da: number, db: number, dims: number, startLevel: number, corners: number, n: number, gx: number, gy: number, scaleUp: number, out: number): number;
+  rs_dxt_compress(rgba: number, width: number, height: number, fmt: number, refine: number, out: number, outLen: number): number;
 }
 
 let core: CoreExports | null | undefined;
