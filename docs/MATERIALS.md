@@ -109,18 +109,18 @@ picture shows first and the traced one sharpens over a few seconds (Raytrace qua
 | Lambert, Clay, picture-only, a model file's own material | Matte. Colour = base colour x its picture x vertex colours x tint, as in the normal picture. |
 | Plastic / Metal (pbr) | Shiny with a soft highlight and real reflections of the other models and the Sky. Roughness blurs them, Metal tints them with the colour. |
 | Emissive, and any material with Emission | Glows and lights what is near it (a real light, not only a bright colour). Its colour is read like the other colours of the Material. |
-| Soft | Matte for now (light shining through thin parts waits). |
-| Glass | A mirror at the edges and the colour of the glass straight through. No bending yet. |
+| Soft | Matte that lets light through: Softness sets how much (up to half), tinted by the Glow-through colour. A thin Soft part with the sun behind it glows on the camera side. Softness 0 is plain matte. |
+| Glass | Real glass: things behind it bend (Refraction sets how much: 0 = none, the default 0.12 = like glass, never more than like diamond), it mirrors at the edges, its colour is applied once on the way in and tints the shadow it casts. A rough glass blurs. A light path crosses at most 8 glass surfaces. |
 | Shading flat / unlit (3D Object) | Flat faces / shows its own colour and takes no light. |
 | Cut-out (alpha cut-off) and two-sided | Honoured per material, as in the normal picture. A cut-out hole lets the light and the view through. |
 | Colour map | Used, on the model's UVs, or projected from the three axes when it has none or the Material says so. At most 16 pictures per scene, each sampled at 1024 px. |
-| Normal, roughness and emission maps, Rim | Wait for a later version (the part is drawn without them). |
+| Normal, roughness and emission maps, Rim | Drawn like the normal picture, with the Material's Texture scale and offset (a model with UVs reads them; without UVs the Material's Triplanar decides, else the picture is projected from the front). Rim only shows on the first thing the camera sees and lights nothing else. |
 | Toon, Hologram, Matcap, Wire | Not traced yet: the whole picture stays the normal picture and the node says which look. |
 
 Stays the normal picture, with a line on the node saying why: Liquid, smoke, fire, fog, a part that catches shadows, Ground shadow, Cel shading, cameras other
 than perspective and orthographic, more than 2,000,000 triangles, a picture above 4K, a model whose shape is too uneven, a scene with more than 16 pictures.
 On a phone the tick is not offered and the normal picture is drawn with the line "Raytraced pictures are made on a computer."
 
-Known limits: no bending glass yet; pictures on models are sampled at 1024 px; a very large floor under small things can lose the thin dark line where they touch
+Known limits: no light patterns focused by glass (a glass ball makes no bright spot on the floor); a light path crosses at most 8 glass surfaces; pictures on models are sampled at 1024 px; a very large floor under small things can lose the thin dark line where they touch
 (the ray offset is a ten-thousandth of the scene size); vertex colours are kept in 8 bits; the sun seen in a mirror is never smaller than a quarter of a degree
 (so shiny things show a highlight at Shadow softness 0) and very bright reflected light is limited to avoid single bright dots.

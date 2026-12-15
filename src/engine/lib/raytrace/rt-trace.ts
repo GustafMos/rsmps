@@ -257,7 +257,9 @@ function frameUniform(scene: RtScene, f: RtFrame): Float32Array<ArrayBuffer> {
   const sky = f.sky;
   out.set([...sky.even, sky.texture ? sky.strength : 1], 28);
   out.set([Math.cos(sky.turn), Math.sin(sky.turn), sky.texture ? 1 : 0, sky.showBehind ? 1 : 0], 32);
-  out.set([Math.tan(Math.max(MIRROR_SUN_MIN_RADIUS, f.sun.radius)), 0, 0, 0], 36);
+  // yzw = the middle of the scene: the origin of the picture projection of Materials without UVs (raster centres it on the scene too)
+  const b = scene.packed.bounds;
+  out.set([Math.tan(Math.max(MIRROR_SUN_MIN_RADIUS, f.sun.radius)), (b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2], 36);
   const u = new Uint32Array(out.buffer);
   const t = RT_UNIFORM_TILE_AT;
   u[t + 4] = f.width;

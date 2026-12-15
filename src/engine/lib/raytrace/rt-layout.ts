@@ -27,6 +27,8 @@ export const RT_TILE_FAST_MS = 8;
 /** Colour pictures: one 1024 px texture array, at most 16 layers (more = "too many pictures", raster). */
 export const RT_TEXTURE_SIZE = 1024;
 export const RT_MAX_TEXTURE_LAYERS = 16;
+/** Glass surfaces one path may cross (they do not use up a bounce; the path stops after this many). */
+export const RT_MAX_GLASS = 8;
 /** Most storage buffers the tracer binds (nodes, tris, attrs, insts, mats, accum, cover). */
 export const RT_STORAGE_BUFFERS = 7;
 
@@ -35,7 +37,7 @@ export const RT_NODE_BYTES = 32;
 export const RT_TRI_BYTES = 48;
 export const RT_ATTR_BYTES = 48;
 export const RT_INST_BYTES = 128;
-export const RT_MAT_BYTES = 64;
+export const RT_MAT_BYTES = 128;
 /** accum: one record per pixel, row-major, row 0 = top: rgb sum (f32 x3), brightness-squared sum (f32). */
 export const RT_ACCUM_BYTES = 16;
 /** cover: one f32 per pixel, row-major: how many passes ended the first segment on a surface (or on the Sky when Sky behind is on). */
@@ -79,7 +81,7 @@ export const RT_INST = {
   tint: 112, // vec4 f32: rgb multiplier, a = opacity
 } as const;
 
-/** mats (64 B). */
+/** mats (128 B). */
 export const RT_MAT = {
   color: 0, // vec4 f32: base rgb (linear), a = opacity
   emission: 16, // vec4 f32: rgb colour, w = strength; emits rgb * w
@@ -87,7 +89,14 @@ export const RT_MAT = {
   kind: 48, // u32: RT_MAT_*
   map: 52, // u32: colour map layer, RT_NO_MAP = none
   flags: 56, // u32: RT_MATF_*
-  pad: 60,
+  mapNormal: 60, // u32: normal map layer (read raw, no sRGB curve), RT_NO_MAP = none
+  uv: 64, // vec4 f32: x = picture scale (Material d.x), yz = offset (d.yz), w = normal strength (f.z)
+  second: 80, // vec4 f32: rgb = soft's shine-through colour (linear); w = soft: softness 0..1, glass: index of refraction
+  rim: 96, // vec4 f32: rgb = rim colour x strength (linear), w = rim power; all 0 = no rim
+  mapRough: 112, // u32: roughness map layer (raw)
+  mapEmission: 116, // u32: emission map layer (sRGB)
+  spare0: 120,
+  spare1: 124,
 } as const;
 
 // ---------------------------------------------------------------- flag bits
@@ -103,13 +112,15 @@ export const RT_INST_FLIP = 64; // the part's matrix mirrors (determinant < 0): 
 export const RT_MAT_MATTE = 0; // lambert, clay, picture-only, file material, soft
 export const RT_MAT_PBR = 1; // GGX
 export const RT_MAT_EMISSIVE = 2; // emits `emission`
-export const RT_MAT_GLASS = 3; // Fresnel mirror + straight-through tinted light, no bending
-export type RtMatKind = typeof RT_MAT_MATTE | typeof RT_MAT_PBR | typeof RT_MAT_EMISSIVE | typeof RT_MAT_GLASS;
+export const RT_MAT_GLASS = 3; // real glass: bends with the index of refraction, Fresnel, colour once on entering
+export const RT_MAT_SOFT = 4; // matte that lets a share of the light through (Material "soft")
+export type RtMatKind = typeof RT_MAT_MATTE | typeof RT_MAT_PBR | typeof RT_MAT_EMISSIVE | typeof RT_MAT_GLASS | typeof RT_MAT_SOFT;
 
 /** "No colour map" in mats[].map. */
 export const RT_NO_MAP = 0xffffffff;
 export const RT_MATF_TRIPLANAR = 1; // colour map without UVs: project from the three axes
 export const RT_MATF_DOUBLE_SIDED = 2;
+export const RT_MATF_PLANAR = 4; // no UVs and the Material is not triplanar: project from the front
 
 // ---------------------------------------------------------------- types
 /** One mesh's slice of the shared buffers (element numbers; bytes = number * the record size). */
@@ -256,7 +267,9 @@ struct RtInst {
 }
 struct RtMat {
   color: vec4<f32>, emission: vec4<f32>, params: vec4<f32>,
-  kind: u32, map: u32, flags: u32, pad: u32,
+  kind: u32, map: u32, flags: u32, mapNormal: u32,
+  uv: vec4<f32>, second: vec4<f32>, rim: vec4<f32>,
+  mapRough: u32, mapEmission: u32, spare0: u32, spare1: u32,
 }
 `;
 
@@ -265,6 +278,7 @@ export const RT_WGSL_CONSTS = /* wgsl */ `
 const RT_STACK: u32 = ${RT_STACK}u;
 const RT_MAX_BOUNCES: u32 = ${RT_MAX_BOUNCES}u;
 const RT_MAX_STEPS: u32 = ${RT_MAX_STEPS}u;
+const RT_MAX_GLASS: u32 = ${RT_MAX_GLASS}u;
 const RT_NO_MAP: u32 = 0xffffffffu;
 const RT_INST_DOUBLE_SIDED: u32 = ${RT_INST_DOUBLE_SIDED}u;
 const RT_INST_FLAT: u32 = ${RT_INST_FLAT}u;
@@ -277,8 +291,10 @@ const RT_MAT_MATTE: u32 = ${RT_MAT_MATTE}u;
 const RT_MAT_PBR: u32 = ${RT_MAT_PBR}u;
 const RT_MAT_EMISSIVE: u32 = ${RT_MAT_EMISSIVE}u;
 const RT_MAT_GLASS: u32 = ${RT_MAT_GLASS}u;
+const RT_MAT_SOFT: u32 = ${RT_MAT_SOFT}u;
 const RT_MATF_TRIPLANAR: u32 = ${RT_MATF_TRIPLANAR}u;
 const RT_MATF_DOUBLE_SIDED: u32 = ${RT_MATF_DOUBLE_SIDED}u;
+const RT_MATF_PLANAR: u32 = ${RT_MATF_PLANAR}u;
 `;
 
 /** WGSL twin of rtUnpackNormal / rtUnpackColor. */

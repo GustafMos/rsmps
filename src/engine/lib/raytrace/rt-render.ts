@@ -142,7 +142,8 @@ function requestHash(r: RtRequest): { key: string; seed: number } {
     const m = q.material;
     if (m) {
       h.str(m.model); h.nums(m.base); h.nums(m.a); h.nums(m.b); h.num(m.flags.emission ? 1 : 0); h.num(m.flags.triplanar ? 1 : 0); h.num(m.pictureOnly ? 1 : 0);
-      h.id(m.maps.colorMap);
+      h.nums(m.c); h.nums(m.d); h.nums(m.e); h.nums(m.f); h.num(m.flags.rim ? 1 : 0);
+      h.id(m.maps.colorMap); h.id(m.maps.normalMap); h.id(m.maps.roughnessMap); h.id(m.maps.emissionMap);
     } else h.str('file');
   }
   return { key: h.key, seed: h.seed };

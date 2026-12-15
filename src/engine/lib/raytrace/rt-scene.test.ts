@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { ModelPart } from '../../types';
 import type { ParsedModel } from '../gen-model';
 import { DEFAULT_MATERIAL } from '../gen-model';
-import { RT_INST, RT_MAT, RT_NO_MAP, RT_MAT_PBR, RT_MAX_TEXTURE_LAYERS, rtU32 } from './rt-layout';
+import { RT_INST, RT_MAT, RT_NO_MAP, RT_MATF_PLANAR, RT_MATF_TRIPLANAR, RT_MAT_GLASS, RT_MAT_PBR, RT_MAT_SOFT, RT_MAX_TEXTURE_LAYERS, rtU32 } from './rt-layout';
 import { packMesh, packScene, rtForgetLive, rtLiveCount, rtUnsupported, traceCpu } from './rt-scene';
 
 function rng(seed: number): () => number {
@@ -130,6 +130,45 @@ describe('rt-scene', () => {
     expect(iu[RT_MAT.map / 4]).toBe(RT_NO_MAP);
   });
 
+  it('packs every new Material field: soft, glass, rim, picture scale, normal strength and the three extra pictures', () => {
+    const img = () => ({ texture: {} }) as never;
+    const base = { kind: 'material', flags: { clay: false, triplanar: false, emission: true, rim: true, sky: false, envAmbient: false }, base: [1, 1, 1], a: [0.5, 0, 0, 1], b: [1, 1, 1, 2], c: [1, 0.5, 0, 0.8], d: [0.25, 0.1, -0.2, 0], e: [0.7, 0, 0, 0], f: [4, 0.12, 1.5, 0], skyTop: [0, 0, 0], skyHorizon: [0, 0, 0], skyBottom: [0, 0, 0], maps: { colorMap: null, normalMap: img(), roughnessMap: img(), emissionMap: img(), matcap: null, environment: null, background: null } };
+    const m = soup(9, 20);
+    const soft = packScene([part(m, matrix(1, 1, 0, 0, 0), { material: { ...base, model: 'soft' } as never })]);
+    const su = rtU32(soft.mats);
+    expect(su[RT_MAT.kind / 4]).toBe(RT_MAT_SOFT);
+    expect([soft.mats[RT_MAT.uv / 4], soft.mats[RT_MAT.uv / 4 + 1], soft.mats[RT_MAT.uv / 4 + 2], soft.mats[RT_MAT.uv / 4 + 3]]).toEqual([0.25, expect.closeTo(0.1, 5), expect.closeTo(-0.2, 5), 1.5]);
+    expect(soft.mats[RT_MAT.second / 4]).toBeCloseTo(1, 5); // c.r = 1 -> linear 1
+    expect(soft.mats[RT_MAT.second / 4 + 3]).toBeCloseTo(0.7, 5);
+    expect(soft.mats[RT_MAT.rim / 4]).toBeCloseTo(0.8, 5); // c.r (1) x strength 0.8
+    expect(soft.mats[RT_MAT.rim / 4 + 3]).toBe(4);
+    const layers = [su[RT_MAT.mapNormal / 4], su[RT_MAT.mapRough / 4], su[RT_MAT.mapEmission / 4]];
+    expect(layers.every((l) => l !== RT_NO_MAP)).toBe(true);
+    expect(new Set(layers).size).toBe(3);
+    expect(soft.textures.length).toBe(3);
+    const glass = packScene([part(m, matrix(1, 1, 0, 0, 0), { material: { ...base, model: 'glass', flags: { ...base.flags, rim: false } } as never })]);
+    expect(rtU32(glass.mats)[RT_MAT.kind / 4]).toBe(RT_MAT_GLASS);
+    expect(glass.mats[RT_MAT.second / 4 + 3]).toBeCloseTo(1.45, 5);
+    expect(glass.mats[RT_MAT.rim / 4 + 3]).toBe(0);
+    const clear = packScene([part(m, matrix(1, 1, 0, 0, 0), { material: { ...base, model: 'glass', f: [3, 0, 1, 0] } as never })]);
+    expect(clear.mats[RT_MAT.second / 4 + 3]).toBe(1);
+    const huge = packScene([part(m, matrix(1, 1, 0, 0, 0), { material: { ...base, model: 'glass', f: [3, 0.6, 1, 0] } as never })]);
+    expect(huge.mats[RT_MAT.second / 4 + 3]).toBe(2);
+    const wire = packScene([part(m, matrix(1, 1, 0, 0, 0), { material: { ...base, model: 'matcap' } as never })]);
+    expect(wire.mats[RT_MAT.rim / 4]).toBe(0);
+    // a file material keeps the mesh's own UVs: scale 0.5, no offset, no extra pictures
+    const file = packScene([part(m, matrix(1, 1, 0, 0, 0))]);
+    expect(file.mats[RT_MAT.uv / 4]).toBe(0.5);
+    expect(rtU32(file.mats)[RT_MAT.mapNormal / 4]).toBe(RT_NO_MAP);
+  });
+
+  it('a mesh without UVs is projected from the three axes (triplanar Material) or from the front, as raster does', () => {
+    const m = soup(9, 20);
+    const mat = (tri: boolean) => ({ kind: 'material', model: 'lambert', flags: { clay: false, triplanar: tri, emission: false, rim: false, sky: false, envAmbient: false }, base: [1, 1, 1], a: [1, 0, 0, 1], b: [0, 0, 0, 0], c: [0, 0, 0, 0], d: [0.5, 0, 0, 0], e: [0, 0, 0, 0], f: [0, 0, 0, 1], skyTop: [0, 0, 0], skyHorizon: [0, 0, 0], skyBottom: [0, 0, 0], maps: { colorMap: null, normalMap: null, roughnessMap: null, emissionMap: null, matcap: null, environment: null, background: null } }) as never;
+    expect(rtU32(packScene([part(m, matrix(1, 1, 0, 0, 0), { material: mat(true) })]).mats)[RT_MAT.flags / 4] & RT_MATF_TRIPLANAR).toBe(RT_MATF_TRIPLANAR);
+    expect(rtU32(packScene([part(m, matrix(1, 1, 0, 0, 0), { material: mat(false) })]).mats)[RT_MAT.flags / 4] & RT_MATF_PLANAR).toBe(RT_MATF_PLANAR);
+  });
+
   it('live meshes are keyed by liveKey and repacked when the object changes', () => {
     const a = soup(1, 20, { liveKey: 'char/body' }), b = soup(2, 20, { liveKey: 'char/body' });
     const pa = packMesh(a)!;
@@ -156,6 +195,10 @@ describe('rt-scene', () => {
       expect(rtUnsupported([part(m, matrix(1, 1, 0, 0, 0), { material: { model } as never })], {}, null)).toMatch(new RegExp(model));
     }
     expect(rtUnsupported([part({ ...m, triangleCount: 2_000_001 }, matrix(1, 1, 0, 0, 0))], {}, null)).toMatch(/triangles/);
+    // the normal, roughness and emission pictures count too
+    const maps = (k: string) => part(m, matrix(1, 1, 0, 0, 0), { material: { model: 'lambert', maps: { [k]: { texture: {} } } } as never });
+    const extra = [...Array.from({ length: 6 }, () => maps('normalMap')), ...Array.from({ length: 6 }, () => maps('roughnessMap')), ...Array.from({ length: 5 }, () => maps('emissionMap'))];
+    expect(rtUnsupported(extra, {}, null)).toMatch(/too many pictures/);
     const pics = Array.from({ length: RT_MAX_TEXTURE_LAYERS + 1 }, () => part(m, matrix(1, 1, 0, 0, 0), { material: { model: 'lambert', maps: { colorMap: { texture: {} } } } as never }));
     expect(rtUnsupported(pics, {}, null)).toMatch(/too many pictures/);
   });

@@ -43,7 +43,8 @@ describe('rt-layout', () => {
     const i = layout(s, 'RtInst').off;
     expect([i.m0, i.w0, i.nodeOffset, i.triOffset, i.matBase, i.flags, i.tint]).toEqual([L.RT_INST.toMesh, L.RT_INST.toScene, L.RT_INST.nodeOffset, L.RT_INST.triOffset, L.RT_INST.matBase, L.RT_INST.flags, L.RT_INST.tint]);
     const m = layout(s, 'RtMat').off;
-    expect([m.color, m.emission, m.params, m.kind, m.map, m.flags]).toEqual([L.RT_MAT.color, L.RT_MAT.emission, L.RT_MAT.params, L.RT_MAT.kind, L.RT_MAT.map, L.RT_MAT.flags]);
+    expect([m.color, m.emission, m.params, m.kind, m.map, m.flags, m.mapNormal, m.uv, m.second, m.rim, m.mapRough, m.mapEmission]).toEqual([L.RT_MAT.color, L.RT_MAT.emission, L.RT_MAT.params, L.RT_MAT.kind, L.RT_MAT.map, L.RT_MAT.flags, L.RT_MAT.mapNormal, L.RT_MAT.uv, L.RT_MAT.second, L.RT_MAT.rim, L.RT_MAT.mapRough, L.RT_MAT.mapEmission]);
+    expect(L.RT_MAT_BYTES).toBe(128);
   });
   it('normal and colour packing round-trip', () => {
     for (const v of [[0, 0, 1], [0, 0, -1], [0.6, -0.8, 0], [-0.3, 0.4, -0.866], [1, 0, 0]]) {

@@ -5,7 +5,7 @@ import type { ModelPart } from '../../types';
 import { DEFAULT_MATERIAL, type ParsedModel } from '../gen-model';
 import { toHalf } from '../sky';
 import { resolveAndDenoise } from './rt-denoise';
-import { RT_INST_FLAT, RT_INST_UNLIT, RT_MAT_EMISSIVE, RT_MAT_PBR, RT_TILE_START } from './rt-layout';
+import { RT_INST_FLAT, RT_INST_UNLIT, RT_MAT_EMISSIVE, RT_MAT_GLASS, RT_MAT_MATTE, RT_MAT_PBR, RT_MAT_SOFT, RT_TILE_START } from './rt-layout';
 import { packScene } from './rt-scene';
 import { createAccum, destroyAccum, destroyScene, tracePasses, uploadScene } from './rt-trace';
 import { boxTris, bruteForce, floorTris, packBvhScene, packTestScene, pixelRay, readAccum, readGuide, sphereTris, testFrame, type TestPart } from './rt-testutil';
@@ -239,12 +239,12 @@ describe('rt-trace (GPU)', () => {
     expect(withUv.mean(rx, ry, 2)).toBeGreaterThan(0.9);
     expect(withUv.mean(rx, ry, 0)).toBeLessThan(0.1);
     free(withUv);
-    // no UVs: one tile per unit of the mesh, so x = -0.75 (u 0.25) is red, -0.25 (u 0.75) blue, 0.25 red, 0.75 blue
+    // no UVs, as raster reads it (triplanar, picture scale 0.5: one tile per two units, centred on the scene): left half red, right half blue
     const tri = await render([{ tris: sq, color: [1, 1, 1], flags: RT_INST_UNLIT, map: split }], W, W, over, 4);
     const at = (x: number) => floorPx(x, 0, size, W);
     expect(tri.mean(...at(-0.75), 0)).toBeGreaterThan(0.9);
-    expect(tri.mean(...at(-0.25), 2)).toBeGreaterThan(0.9);
-    expect(tri.mean(...at(0.25), 0)).toBeGreaterThan(0.9);
+    expect(tri.mean(...at(-0.25), 0)).toBeGreaterThan(0.9);
+    expect(tri.mean(...at(0.25), 2)).toBeGreaterThan(0.9);
     expect(tri.mean(...at(0.75), 2)).toBeGreaterThan(0.9);
     free(tri);
   });
@@ -286,6 +286,185 @@ describe('rt-trace (GPU)', () => {
     const leftRed = r.mean(W / 2 - 8, W / 2, 0), leftBlue = r.mean(W / 2 - 8, W / 2, 2);
     expect(rightRed).toBeGreaterThan(rightBlue * 2);
     expect(leftBlue).toBeGreaterThan(leftRed * 2);
+    free(r);
+  });
+
+  // ------------------------------------------------------------------ Brief E: full materials
+  type F3 = [number, number, number];
+  const redBlueSky = async (G: Awaited<ReturnType<typeof testGpu>>, texels: number) => {
+    // red where u < 0.5, blue where u >= 0.5
+    const sky = G.alloc(texels, 1, 1, 'rgba16float');
+    G.retain(sky.texture);
+    const data = new Uint16Array(texels * 4);
+    for (let i = 0; i < texels; i++) {
+      const red = i < texels / 2;
+      data.set([toHalf(red ? 1 : 0), toHalf(0), toHalf(red ? 0 : 1), toHalf(1)], i * 4);
+    }
+    G.device.queue.writeTexture({ texture: sky.texture }, data, { bytesPerRow: texels * 8 }, [texels, 1]);
+    return sky.texture;
+  };
+  const ballCam = { projection: 'perspective' as const, fov: 30, orthoSize: 4, position: [0, 0, 8] as F3, target: [0, 0, 0] as F3, roll: 0, shift: [0, 0] as [number, number] };
+  const noSun = { dir: [0, 1, 0] as F3, color: [0, 0, 0] as F3, radius: 0 };
+
+  it('glass bends what is behind it: a ball swaps the red and blue of the Sky, index 1 does not', async () => {
+    const G = await testGpu();
+    const sky = await redBlueSky(G, 1024);
+    const W = 48;
+    const ball = (ior: number): TestPart[] => [{ tris: sphereTris(1, 16, 12), color: [1, 1, 1], kind: RT_MAT_GLASS, roughness: 0.03, ior, normalAt: (p) => p }];
+    const over = { camera: ballCam, sky: { texture: sky, strength: 1, turn: 0, even: [0, 0, 0] as F3, showBehind: true } };
+    const bent = await render(ball(1.5), W, W, over, 16);
+    const flat = await render(ball(1), W, W, over, 16);
+    // screen right = -x: the left of the ball looks at +x (u > 0.5, blue) when nothing bends
+    expect(flat.mean(W / 2 - 6, W / 2, 2)).toBeGreaterThan(flat.mean(W / 2 - 6, W / 2, 0) * 2);
+    expect(flat.mean(W / 2 + 6, W / 2, 0)).toBeGreaterThan(flat.mean(W / 2 + 6, W / 2, 2) * 2);
+    expect(bent.mean(W / 2 - 6, W / 2, 0)).toBeGreaterThan(bent.mean(W / 2 - 6, W / 2, 2) * 2);
+    expect(bent.mean(W / 2 + 6, W / 2, 2)).toBeGreaterThan(bent.mean(W / 2 + 6, W / 2, 0) * 2);
+    free(bent); free(flat);
+  });
+
+  it('a green glass slab casts a green shadow: dimmer than outside, but not black', async () => {
+    const W = 64, size = 8;
+    const parts: TestPart[] = [
+      { tris: floorTris(6), color: [1, 1, 1] },
+      { tris: boxTris([-1, 2, -1], [1, 2.1, 1]), color: [0.2, 0.7, 0.2], kind: RT_MAT_GLASS, roughness: 0.03, ior: 1 },
+    ];
+    // the sun stands to +x, one unit up per unit across: the slab's shadow lands on x = -3 .. -1, beside the slab as the camera sees it
+    const sun = { dir: [1, 1, 0] as F3, color: [1, 1, 1] as F3, radius: 0 };
+    const r = await render(parts, W, W, { camera: topDown(size), sun, sky: { texture: null, strength: 1, turn: 0, even: [0, 0, 0], showBehind: false } }, 8);
+    const [sx, sy] = floorPx(-2, 0, size, W), [ox, oy] = floorPx(2.5, 0, size, W);
+    const shade = [0, 1, 2].map((c) => r.mean(sx, sy, c)), lit = [0, 1, 2].map((c) => r.mean(ox, oy, c));
+    expect(shade[1] / shade[0]).toBeGreaterThan(2);
+    const l = (v: number[]) => 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+    expect(l(shade) / l(lit)).toBeGreaterThan(0.2);
+    expect(l(shade) / l(lit)).toBeLessThan(0.9);
+    free(r);
+  });
+
+  it('furnace: clear glass ball (index 1.5) in an even surrounding of 1 reads 1; a soft ball of 0.5 reads at most 0.51', async () => {
+    const W = 32;
+    const sky = { texture: null, strength: 1, turn: 0, even: [1, 1, 1] as F3, showBehind: true };
+    const block = (r: { mean: (x: number, y: number, c?: number) => number }) => { let t = 0; for (let y = 12; y < 20; y++) for (let x = 12; x < 20; x++) t += r.mean(x, y); return t / 64; };
+    const glass = await render([{ tris: sphereTris(1, 16, 12), color: [1, 1, 1], kind: RT_MAT_GLASS, roughness: 0.03, ior: 1.5, normalAt: (p) => p }], W, W, { camera: ballCam, sky }, 64);
+    expect(Math.abs(block(glass) - 1)).toBeLessThan(0.03);
+    free(glass);
+    const soft = await render([{ tris: sphereTris(1, 16, 12), color: [0.5, 0.5, 0.5], kind: RT_MAT_SOFT, softness: 1, shine: [0.5, 0.5, 0.5], normalAt: (p) => p }], W, W, { camera: ballCam, sky }, 64);
+    expect(block(soft)).toBeLessThan(0.51);
+    expect(block(soft)).toBeGreaterThan(0.2);
+    free(soft);
+  });
+
+  it('soft with softness 0 is exactly matte; the sun behind a thin soft square shows through on the camera side', async () => {
+    const W = 32, over = { camera: topDown(4), sun: { dir: [0.3, 1, 0] as F3, color: [1, 1, 1] as F3, radius: 0.02 }, sky: { texture: null, strength: 1, turn: 0, even: [0.2, 0.2, 0.2] as F3, showBehind: true } };
+    const sq = (kind: typeof RT_MAT_MATTE | typeof RT_MAT_SOFT, softness: number): TestPart[] => [{ tris: floorTris(1), color: [0.7, 0.7, 0.7], kind, softness, shine: [1, 0.8, 0.5] }];
+    const a = await render(sq(RT_MAT_MATTE, 0), W, W, over, 8);
+    const b = await render(sq(RT_MAT_SOFT, 0), W, W, over, 8);
+    expect(bitsEqual(a.sum, b.sum)).toBe(true);
+    free(a); free(b);
+    const behind = { ...over, sun: { dir: [0.3, -1, 0] as F3, color: [1, 1, 1] as F3, radius: 0.02 }, sky: { texture: null, strength: 1, turn: 0, even: [0, 0, 0] as F3, showBehind: false } };
+    const matte = await render(sq(RT_MAT_MATTE, 0), W, W, behind, 8);
+    const soft = await render(sq(RT_MAT_SOFT, 1), W, W, behind, 8);
+    const c = W / 2;
+    expect(soft.mean(c, c, 0)).toBeGreaterThan(Math.max(3 * matte.mean(c, c, 0), 0.02));
+    expect(soft.mean(c, c, 0)).toBeGreaterThan(soft.mean(c, c, 2)); // the shine-through colour is warm
+    free(matte); free(soft);
+  });
+
+  it('a normal map tilts the surface like raster (green up), strength 0 changes nothing', async () => {
+    const G = await testGpu();
+    // one pixel whose normal leans 0.5 along the picture's u (red 191 = +0.498), v flat (green 128)
+    const nmap = G.upload(new Uint8ClampedArray([191, 128, 255, 255]), 1, 1, 1, true);
+    G.retain(nmap.texture);
+    const W = 32, size = 4;
+    const sun = { dir: [-0.5, 1, 0] as F3, color: [1, 1, 1] as F3, radius: 0 };
+    const over = { camera: topDown(size), sun, sky: { texture: null, strength: 1, turn: 0, even: [0, 0, 0] as F3, showBehind: false } };
+    const uvAt = (p: F3): [number, number] => [(p[0] + 1) / 2, (p[2] + 1) / 2];
+    const base: TestPart = { tris: floorTris(1), color: [1, 1, 1], uvAt };
+    const plain = await render([base], W, W, over, 1);
+    const tilted = await render([{ ...base, normalMap: nmap }], W, W, over, 1);
+    const off = await render([{ ...base, normalMap: nmap, normalStrength: 0 }], W, W, over, 1);
+    const tx = 191 / 255 * 2 - 1, ty = 128 / 255 * 2 - 1, L = [-0.5 / Math.hypot(0.5, 1), 1 / Math.hypot(0.5, 1)];
+    const nl = Math.hypot(tx, 1, ty);
+    // u grows with +x here, so T = +x; B (green up) points to -v = -z
+    const expected = ((tx * L[0] + L[1]) / nl) / L[1];
+    const got = tilted.mean(W / 2, W / 2, 0) / plain.mean(W / 2, W / 2, 0);
+    expect(Math.abs(got / expected - 1)).toBeLessThan(0.05);
+    expect(bitsEqual(plain.sum, off.sum)).toBe(true);
+    free(plain); free(tilted); free(off);
+  });
+
+  it('a roughness map: the sky edge mirrored in a metal wall is sharp where the map is black and blurred where it is white', async () => {
+    const G = await testGpu();
+    const sky = await redBlueSky(G, 64);
+    const map = G.upload(new Uint8ClampedArray([...new Array(4).fill([0, 0, 0, 255]).flat(), ...new Array(4).fill([255, 255, 255, 255]).flat()]), 8, 1, 1, true);
+    G.retain(map.texture);
+    const W = 48;
+    const wall: TestPart = { tris: boxTris([-3, -3, -0.01], [3, 3, 0]), color: [1, 1, 1], kind: RT_MAT_PBR, metal: 1, roughness: 0.5, roughMap: map, uvAt: (p) => [(p[0] + 3) / 6, (p[1] + 3) / 6] };
+    const r = await render([wall], W, W, { camera: ballCam, sky: { texture: sky, strength: 1, turn: 0, even: [0, 0, 0], showBehind: true } }, 64);
+    // screen right = -x. World x < 0 (screen right) is black in the map (sharp), x > 0 (screen left) white (blurred); x = +-1.5 is 1.9 sky texels from the edge
+    const mix = (x: number) => { const rr = r.mean(x, W / 2, 0), bb = r.mean(x, W / 2, 2); return Math.min(rr, bb) / Math.max(rr, bb, 1e-6); };
+    expect(mix(40)).toBeLessThan(0.1);
+    expect(mix(8)).toBeGreaterThan(0.3);
+    free(r);
+  });
+
+  it('an emission map: the floor is brighter beside the half of a part that glows', async () => {
+    const G = await testGpu();
+    const map = G.upload(new Uint8ClampedArray([...new Array(4).fill([0, 0, 0, 255]).flat(), ...new Array(4).fill([255, 255, 255, 255]).flat()]), 8, 1, 1, true);
+    G.retain(map.texture);
+    const W = 64, size = 6;
+    const parts: TestPart[] = [
+      { tris: floorTris(6), color: [0.8, 0.8, 0.8] },
+      { tris: boxTris([-0.2, 0.2, -0.2], [0.2, 0.6, 0.2]), pos: [0, 0, 0], emission: [1, 1, 1], emissionStrength: 6, emissionMap: map, color: [1, 1, 1], uvAt: (p) => [(p[0] + 0.2) / 0.4, (p[2] + 0.2) / 0.4] },
+    ];
+    const r = await render(parts, W, W, { camera: topDown(size), sky: { texture: null, strength: 1, turn: 0, even: [0, 0, 0], showBehind: false } }, 128);
+    const block = (x: number, y: number) => { let t = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) t += r.mean(x + i, y + j); return t / 9; };
+    const [gx, gy] = floorPx(0.45, 0, size, W), [dx, dy] = floorPx(-0.45, 0, size, W);
+    if (process.env.RT_DEBUG) console.log('EMIS', block(gx, gy), block(dx, dy), [8,16,24,28,32,36,40,48,56].map((x) => r.mean(x, 32).toFixed(2)).join(' '));
+    expect(block(gx, gy)).toBeGreaterThan(block(dx, dy) * 1.5);
+    free(r);
+  });
+
+  it('picture scale: doubling it shows twice as many tiles', async () => {
+    const G = await testGpu();
+    const split = G.upload(new Uint8ClampedArray([...new Array(4).fill([255, 0, 0, 255]).flat(), ...new Array(4).fill([0, 0, 255, 255]).flat()]), 8, 1, 1, true);
+    G.retain(split.texture);
+    const W = 64, size = 4;
+    const over = { camera: topDown(size), sky: { texture: null, strength: 1, turn: 0, even: [0, 0, 0] as F3, showBehind: false } };
+    const flips = async (uvScale: number) => {
+      const r = await render([{ tris: floorTris(1), color: [1, 1, 1], flags: RT_INST_UNLIT, map: split, uvAt: (p) => [(p[0] + 1) / 2, (p[2] + 1) / 2], uvScale }], W, W, over, 2);
+      let n = 0, prev = -1;
+      for (let x = floorPx(-0.95, 0, size, W)[0]; x <= floorPx(0.95, 0, size, W)[0]; x++) {
+        const red = r.mean(x, W / 2, 0) > r.mean(x, W / 2, 2) ? 1 : 0;
+        if (prev >= 0 && red !== prev) n++;
+        prev = red;
+      }
+      free(r);
+      return n;
+    };
+    const one = await flips(0.5), two = await flips(1);
+    expect(one).toBe(1);
+    expect(two).toBe(3);
+  });
+
+  it('no UVs and not triplanar: the picture is projected from the front, like raster (left of the picture = -x of the part)', async () => {
+    const G = await testGpu();
+    const split = G.upload(new Uint8ClampedArray([...new Array(4).fill([255, 0, 0, 255]).flat(), ...new Array(4).fill([0, 0, 255, 255]).flat()]), 8, 1, 1, true);
+    G.retain(split.texture);
+    const size = 4, W = 64;
+    const r = await render([{ tris: floorTris(1), color: [1, 1, 1], flags: RT_INST_UNLIT, map: split, planar: true }], W, W, { camera: topDown(size), sky: { texture: null, strength: 1, turn: 0, even: [0, 0, 0], showBehind: false } }, 2);
+    const [lx, ly] = floorPx(-0.5, 0, size, W), [rx, ry] = floorPx(0.5, 0.5, size, W);
+    expect(r.mean(lx, ly, 0)).toBeGreaterThan(0.9);
+    expect(r.mean(rx, ry, 2)).toBeGreaterThan(0.9);
+    free(r);
+  });
+
+  it('rim light shows at the edge of what the camera sees first, and not in the middle', async () => {
+    const W = 32;
+    const ball: TestPart = { tris: sphereTris(1, 16, 12), color: [0, 0, 0], normalAt: (p) => p, rim: { color: [1, 1, 1], power: 2 } };
+    const r = await render([ball], W, W, { camera: ballCam, sky: { texture: null, strength: 1, turn: 0, even: [0, 0, 0], showBehind: false } }, 4);
+    const edge = Math.max(...[5, 6, 7].map((k) => r.mean(W / 2 - k, W / 2)));
+    expect(r.mean(W / 2, W / 2)).toBeLessThan(0.05);
+    expect(edge).toBeGreaterThan(0.2);
     free(r);
   });
 

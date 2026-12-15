@@ -11,8 +11,8 @@ import { DEFAULT_MATERIAL, MAX_TRIANGLES } from '../gen-model';
 import { buildTriangleBvh } from '../triangle-bvh';
 import {
   RT_ATTR_BYTES, RT_ATTR_CORNER_BYTES, RT_INST, RT_INST_BYTES, RT_INST_CUTOUT, RT_INST_DOUBLE_SIDED, RT_INST_FLAT, RT_INST_FLIP,
-  RT_INST_HAS_UV, RT_INST_HAS_VERTEX_COLOR, RT_INST_UNLIT, RT_MAT, RT_MATF_DOUBLE_SIDED, RT_MATF_TRIPLANAR, RT_MAT_BYTES, RT_MAT_EMISSIVE,
-  RT_MAT_GLASS, RT_MAT_MATTE, RT_MAT_PBR, RT_MAX_TEXTURE_LAYERS, RT_NODE_BYTES, RT_NO_MAP, RT_STACK, RT_TRI_BYTES,
+  RT_INST_HAS_UV, RT_INST_HAS_VERTEX_COLOR, RT_INST_UNLIT, RT_MAT, RT_MATF_DOUBLE_SIDED, RT_MATF_PLANAR, RT_MATF_TRIPLANAR, RT_MAT_BYTES, RT_MAT_EMISSIVE,
+  RT_MAT_GLASS, RT_MAT_MATTE, RT_MAT_PBR, RT_MAT_SOFT, RT_MAX_TEXTURE_LAYERS, RT_NODE_BYTES, RT_NO_MAP, RT_STACK, RT_TRI_BYTES,
   rtI32, rtPackColor, rtPackNormal, rtU32,
   type RtMeshRange, type RtPacked, type RtTexture, type RtUnsupported,
 } from './rt-layout';
@@ -40,8 +40,9 @@ const idOf = (o: object): number => {
  */
 function partPictureIds(q: ModelPart): number[] {
   const m = q.material;
-  if (m?.maps.colorMap) return [idOf(m.maps.colorMap)];
   const out: number[] = [];
+  if (m) for (const im of [m.maps.normalMap, m.maps.roughnessMap, m.maps.emissionMap]) if (im) out.push(idOf(im));
+  if (m?.maps.colorMap) { out.push(idOf(m.maps.colorMap)); return out; }
   for (const fm of q.mesh.materials) {
     const t = fm.texture;
     if (t) out.push(idOf(t.image ?? t.data));
@@ -260,7 +261,7 @@ interface InstDraft {
   box: number[];
 }
 
-const KIND = { lambert: RT_MAT_MATTE, soft: RT_MAT_MATTE, pbr: RT_MAT_PBR, glass: RT_MAT_GLASS, emissive: RT_MAT_EMISSIVE } as const;
+const KIND = { lambert: RT_MAT_MATTE, soft: RT_MAT_SOFT, pbr: RT_MAT_PBR, glass: RT_MAT_GLASS, emissive: RT_MAT_EMISSIVE } as const;
 
 /** The meshes of a packed scene in order (key, content hash, triangle count): equal lists mean equal `tris` and `attrs`. */
 interface MeshSig { key: string; hash: number; triCount: number }
@@ -309,7 +310,7 @@ export function packScene(parts: readonly ModelPart[], opts: PackOptions = {}, p
     const m = q.material ?? null;
     const override = q.tint?.mode === 'override';
     const tint = q.tint;
-    const setKey = `${mesh.key}|${m ? `${m.model}:${m.base}:${m.a}:${m.b}:${m.flags.emission}:${m.flags.triplanar}:${m.pictureOnly ? 1 : 0}:${m.maps.colorMap ? idOf(m.maps.colorMap) : 0}` : 'file'}|${override ? tint!.color.join(',') : ''}`;
+    const setKey = `${mesh.key}|${m ? `${m.model}:${m.base}:${m.a}:${m.b}:${m.flags.emission}:${m.flags.triplanar}:${m.pictureOnly ? 1 : 0}:${m.maps.colorMap ? idOf(m.maps.colorMap) : 0}:${m.c.join(',')}:${m.d.join(',')}:${m.e[0]}:${m.f.join(',')}:${m.flags.rim ? 1 : 0}:${m.maps.normalMap ? idOf(m.maps.normalMap) : 0}:${m.maps.roughnessMap ? idOf(m.maps.roughnessMap) : 0}:${m.maps.emissionMap ? idOf(m.maps.emissionMap) : 0}` : 'file'}|${override ? tint!.color.join(',') : ''}`;
     let set = matSets.get(setKey);
     if (!set) {
       const fileMats = q.mesh.materials.length ? q.mesh.materials : [DEFAULT_MATERIAL];
@@ -342,8 +343,27 @@ export function packScene(parts: readonly ModelPart[], opts: PackOptions = {}, p
         ru[13] = layerFor(img);
         let fl = 0;
         if (fm.doubleSided) fl |= RT_MATF_DOUBLE_SIDED;
-        if (ru[13] !== RT_NO_MAP && ((m && m.flags.triplanar) || !q.mesh.hasUVs)) fl |= RT_MATF_TRIPLANAR;
+        // without UVs the picture is projected like the normal picture does: from the three axes (triplanar) or from the front
+        if (!q.mesh.hasUVs) fl |= !m || m.flags.triplanar ? RT_MATF_TRIPLANAR : RT_MATF_PLANAR;
         ru[14] = fl;
+        // Material extras: picture scale / offset, normal strength, soft, glass, rim, the other three pictures
+        const real = m && !m.pictureOnly ? m : null;
+        rec[16] = m ? m.d[0] : 0.5; rec[17] = m ? m.d[1] : 0; rec[18] = m ? m.d[2] : 0; rec[19] = m ? m.f[2] : 0;
+        ru[15] = !override && m ? layerFor(m.maps.normalMap) : RT_NO_MAP;
+        ru[28] = !override && m ? layerFor(m.maps.roughnessMap) : RT_NO_MAP;
+        ru[29] = !override && m && m.flags.emission ? layerFor(m.maps.emissionMap) : RT_NO_MAP;
+        if (real && real.model === 'soft') {
+          rec[20] = srgbToLin(Math.min(1, Math.max(0, real.c[0]))); rec[21] = srgbToLin(Math.min(1, Math.max(0, real.c[1]))); rec[22] = srgbToLin(Math.min(1, Math.max(0, real.c[2])));
+          rec[23] = Math.min(1, Math.max(0, real.e[0]));
+        } else if (real && real.model === 'glass') {
+          rec[23] = Math.min(2, 1 + 3.75 * Math.max(0, real.f[1])); // refraction 0 = 1 (no bending), the default 0.12 = 1.45, never above 2
+        }
+        if (real && real.flags.rim && real.model !== 'hologram' && real.model !== 'wire' && real.model !== 'matcap') {
+          const k = real.c[3];
+          rec[24] = srgbToLin(Math.min(1, Math.max(0, real.c[0]))) * k; rec[25] = srgbToLin(Math.min(1, Math.max(0, real.c[1]))) * k; rec[26] = srgbToLin(Math.min(1, Math.max(0, real.c[2]))) * k;
+          rec[27] = real.f[0];
+        }
+        if (!m || m.pictureOnly) { rec[19] = 0; }
         matRecords.push(rec);
         matTotal++;
       }
