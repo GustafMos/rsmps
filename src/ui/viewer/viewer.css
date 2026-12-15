@@ -347,3 +347,7 @@
 .rs-b2d__note { white-space: nowrap; width: max-content; color: var(--yellow); }
 .rs-b2d__movethis { position: relative; z-index: 5; min-height: 32px; padding: 0 var(--s-3); }
 @media (pointer: coarse) { .rs-b2d__movethis { min-height: var(--touch, 44px); } }
+
+/* Corner Pin / Mesh Warp (WarpOverlay.tsx): the handles sit on the picture's corners, so the tool row goes top-centre (on a phone it is in the dock) and the handles stay above it */
+.rs-warp .rs-giz__svg { z-index: 6; }
+.rs-warp > .rs-b2d__chips { left: 50%; transform: translateX(-50%); }
