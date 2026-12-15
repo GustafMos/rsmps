@@ -1896,6 +1896,12 @@ export interface NodeDef<
    */
   keepsStateAcrossLoop?: boolean;
   /**
+   * The node holds one MOMENT of its input (Retime's stop-motion, Freeze, Hold Frame), not a fixed number of frames back. A live source keeps
+   * the picture it took for such a moment itself (`Host.liveFrame(..., at)`), so these nodes keep asking it and are not answered from the
+   * engine's live history (which is for "N frames ago": Echo, trails, smoothing).
+   */
+  holdsLiveMoments?: boolean;
+  /**
    * A feedback node (From last frame): the wire INTO it is not a dependency of this frame, so a loop through it is allowed (the engine skips it
    * when ordering and detecting cycles, and the editor accepts the wire). The node's `render` sees no inputs and outputs what the engine
    * stored for it from the previous frame (`ctx.lastState()`): after each evaluation the engine pulls the wired input and keeps it as the node's
