@@ -90,6 +90,23 @@ describe('plain words find pro-named nodes', () => {
     ['noise displace', 'Turbulent Displace'],
     ['displace by map', 'Displace'],
     ['specks dropouts', 'Dust & Scratches'],
+    ['picture to splats', 'Image to Splats'],
+    ['picture on surface', 'Decal'],
+    ['sprite sheet in', 'Sprite Sheet'],
+    ['similar color', 'Color Range'],
+    ['key luma', 'Luma Key'],
+    ['random number', 'Random'],
+    ['make seamless', 'Make Tileable'],
+    ['copy from nearby', 'Attribute Transfer'],
+    ['scene output', 'SDF Render'],
+    ['picture formula', 'Image Expression'],
+    ['chiptune', 'Chip Synth'],
+    ['smooth terrain', 'Terrain Smooth'],
+    ['frame echo', 'Echo'],
+    ['retime', 'Time Remap'],
+    ['droste spiral', 'Droste'],
+    ['keyboard', 'MIDI Keyboard'],
+    ['grow shrink mask', 'Dilate / Erode'],
   ])('"%s" finds %s in the first three', (q, title) => {
     expect(find(q).slice(0, 3)).toContain(title);
   });

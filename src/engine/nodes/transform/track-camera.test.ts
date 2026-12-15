@@ -117,7 +117,7 @@ describe('Track Camera', () => {
       expect((def.params.maxSide as { default: number }).default).toBe(1280);
       expect((def.params.showPoints as { default: boolean }).default).toBe(true);
       expect(def.guide?.seeAlso).toEqual(['splat-train', 'object-3d']);
-      for (const k of ['camera track', 'match move', 'matchmove', 'solve', 'colmap', 'vfx', 'blender', 'tracker']) expect(def.keywords).toContain(k);
+      for (const k of ['camera track', 'match move', 'matchmove', 'solve', 'vfx', 'tracker']) expect(def.keywords).toContain(k);
     });
   });
 

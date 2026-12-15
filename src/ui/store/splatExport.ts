@@ -127,7 +127,7 @@ export async function buildSplatFile(app: Ctx, node: NodeInstance, opts: SplatEx
   return { blob: built.blob, fileName: base + ext, count: arrays.count, bytes: built.bytes, notes };
 }
 
-/** Picture, depth and capture camera of a Image to Splats node, read back from whatever is wired into it, then built on the CPU. */
+/** Picture, depth and capture camera of an Image to Splats node, read back from whatever is wired into it, then built on the CPU. */
 async function splatsOfPicture(app: Ctx, node: NodeInstance, params: Record<string, unknown>, hooks: { signal: AbortSignal; onProgress: (f: number, note: string) => void }): Promise<{ cloud: SplatArrays; note: string }> {
   const { io, ed } = app;
   const graph = ed.state.graph;

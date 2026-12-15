@@ -3,7 +3,7 @@ import { pointsOnCpu } from '../../lib/points-gpu';
 import { copyFromNearby } from '../../lib/points-near-ops';
 import type { PointsValue } from '../../types';
 
-/** The names a Attribute Transfer copies: the ticked ones, then the comma list. */
+/** The names an Attribute Transfer copies: the ticked ones, then the comma list. */
 export function namesToCopy(p: Record<string, unknown>): string[] {
   const names: string[] = [];
   if (p.useColor) names.push('Cd');

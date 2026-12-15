@@ -38,7 +38,7 @@ export function splatBottomY(cloud: SplatCloud, autoFit: boolean, orientation: s
   return ys[Math.floor((m - 1) * 0.01)] ?? 0;
 }
 
-/** The pivot Y that puts the pivot on the floor of this node's object, or null when that is not known (no file chosen, or a Image to Splats). */
+/** The pivot Y that puts the pivot on the floor of this node's object, or null when that is not known (no file chosen, or an Image to Splats). */
 export async function bottomPivotY(node: NodeInstance, defaults: Record<string, unknown>, bytesOf: (id: string) => Promise<ArrayBuffer | null>): Promise<number | null> {
   const get = (k: string): unknown => node.params[k] ?? defaults[k];
   const first = (k: string): string | null => {
