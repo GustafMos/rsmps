@@ -23,6 +23,7 @@ export default defineNode({
   keywords: ['grade', 'saturation', 'vibrance', 'desaturate', 'chroma', 'colourfulness', 'colorfulness', 'luminance preserving', 'oklab', 'oklch', 'hsl', 'muted', 'vivid', 'skin'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
+  layers: 'keep',
   maskable: true,
   params: {
     mode: {

@@ -31,6 +31,7 @@ export default defineNode({
   keywords: ['grade', 'curves', 'rgb curves', 'master', 'tone curve', 'hue vs hue', 'hue vs sat', 'hue vs lum', 'lum vs sat', 'sat vs sat', 'color curves', 'contrast', 's-curve'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
+  layers: 'keep',
   maskable: true,
   params: {
     master: { type: 'curve', default: presetLinear(), min: 0, max: 1, label: 'Master', group: 'RGB', hint: 'Input on the horizontal axis, output on the vertical one, on the values as stored (display-encoded). Master is applied to R, G and B first, then each channel curve.' },

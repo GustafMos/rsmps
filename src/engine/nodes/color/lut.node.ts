@@ -33,6 +33,7 @@ export default defineNode({
   keywords: ['grade', 'lut', 'cube', '.cube', '3d lut', '1d lut', 'look', 'lookup table', 'film emulation', 'log to rec709', 'technical lut', 'creative lut', 'tetrahedral', 'trilinear', 'look file', 'color look', 'cube file', 'load a look'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
+  layers: 'keep',
   maskable: true,
   params: {
     lut: { type: 'assets', default: [], accept: 'lut', label: 'LUT file', hint: 'A .cube file, 1D or 3D. With several files, each batch item uses its own. With none, the picture passes through.' },

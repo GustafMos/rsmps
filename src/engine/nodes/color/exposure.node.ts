@@ -23,6 +23,7 @@ export default defineNode({
   keywords: ['grade', 'exposure', 'stops', 'ev', 'brightness', 'tone map', 'tonemap', 'filmic', 'reinhard', 'hable', 'shoulder', 'highlight', 'roll-off', 'black point', 'linear'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
+  layers: 'keep',
   maskable: true,
   params: {
     stops: { type: 'number', default: 0, min: -8, max: 8, softMax: 4, step: 0.01, label: 'Exposure', hint: 'Multiplies LINEAR light by 2^stops (one stop = double / half the light).' },

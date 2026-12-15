@@ -34,6 +34,19 @@ export interface ImageValue {
    * `cell` texels (>= 1, may be fractional). Absent or 1 = a normal image. Per-pixel pixel-art nodes work on the grid.
    */
   cell?: number;
+  /**
+   * Extra pictures that travel with this one (depth, normals, matte, motion). Absent = none, never `{}`. Their textures come from the pool
+   * (gpu.alloc / gpu.pass) and are kept alive with the picture. See src/engine/lib/layers.ts.
+   */
+  layers?: Partial<Record<LayerName, ImageLayer>>;
+}
+
+export type LayerName = 'depth' | 'normal' | 'matte' | 'motion';
+
+/** One extra picture of an ImageValue, with the format it was drawn in. */
+export interface ImageLayer {
+  texture: GPUTexture;
+  format: GPUTextureFormat;
 }
 
 /** A coverage mask. Same storage as an image; coverage lives in `.r` (rgb = coverage, a = 1). */
@@ -1920,6 +1933,11 @@ export interface NodeDef<
   limitable?: false;
   /** Set by the kernel when it added the Only affect section to this node (never in a node's own definition). */
   onlyAffect?: true;
+  /**
+   * 'keep': the layers of the main picture input (the first image input) travel on to the main picture output (the first image output) when
+   * that output has the same size. Set only on per-pixel nodes that keep the picture's geometry. Without it layers are dropped.
+   */
+  layers?: 'keep';
   /**
    * The node may call `ctx.previous()` (its own output for frame - 1). The engine then indexes this node's results by frame.
    * Such a node may also return an extra image under the reserved name `carry` (not declared in `outputs`, never shown or wired): it is kept

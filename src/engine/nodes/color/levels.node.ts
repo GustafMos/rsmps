@@ -21,6 +21,7 @@ export default defineNode({
   keywords: ['contrast', 'histogram', 'black point', 'white point', 'gamma', 'curves'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
+  layers: 'keep',
   maskable: true,
   params: {
     inBlack: { type: 'number', default: 0, min: 0, max: 1, step: 0.005, label: 'Input black', group: 'Input' },
