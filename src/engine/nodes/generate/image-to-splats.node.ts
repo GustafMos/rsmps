@@ -19,7 +19,7 @@ export default defineNode({
   title: 'Image to Splats',
   category: 'generate',
   description:
-    'Turns a picture into soft 3D splats and lets you move a camera around it: quick 2.5D parallax from any photo, video frame or 3D render. Wire a depth picture (Depth from Picture, an AI depth map, or the Depth output of 3D Object / SDF 3D / Image to 3D) for real relief; without one the depth is a labeled GUESS (a flat card, brightness, or a center bulge). Splats are generated on the GPU, one per sampled pixel, so video works every frame. Depth jumps stretch splats into ragged smears: Edge break drops or shrinks them.',
+    'Turns a picture into soft 3D splats and lets you move a camera around it: quick 2.5D parallax from any photo, video frame or 3D render. Wire a depth picture (Depth from Image, an AI depth map, or the Depth output of 3D Object / SDF 3D / Image to 3D) for real relief; without one the depth is a labeled GUESS (a flat card, brightness, or a center bulge). Splats are generated on the GPU, one per sampled pixel, so video works every frame. Depth jumps stretch splats into ragged smears: Edge break drops or shrinks them.',
   guide: {
     does: 'Turns a picture (and its depth) into a 3D object made of soft splats, so a camera can move around it. It moves, turns and resizes like a 3D Object.',
     steps: [

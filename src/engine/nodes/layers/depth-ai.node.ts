@@ -191,7 +191,7 @@ export default defineNode({
   title: 'AI Depth',
   category: 'composite',
   description:
-    'Real depth from a neural model (Depth Anything V2 Small) that runs on your own GPU, nothing is uploaded. Press Estimate depth once: it walks the clip, keeps the depth steady from frame to frame and stores it with the project. White = near, like Depth from Picture, so it plugs into Image to Splats, Lens Blur, Depth Slice and Image to 3D. Needs a 50 MB model you download yourself (Plugins, AI models). Until it has run, the node shows the quick Depth from Picture guess.',
+    'Real depth from a neural model (Depth Anything V2 Small) that runs on your own GPU, nothing is uploaded. Press Estimate depth once: it walks the clip, keeps the depth steady from frame to frame and stores it with the project. White = near, like Depth from Image, so it plugs into Image to Splats, Defocus, Depth Slice and Image to 3D. Needs a 50 MB model you download yourself (Plugins, AI models). Until it has run, the node shows the quick Depth from Image guess.',
   guide: {
     does: 'Real depth from a neural model (Depth Anything V2 Small) that runs on your own GPU, nothing is uploaded.',
     steps: [

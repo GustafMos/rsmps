@@ -1969,7 +1969,7 @@ export interface NodeDef<
    */
   holdsLiveMoments?: boolean;
   /**
-   * A feedback node (From last frame): the wire INTO it is not a dependency of this frame, so a loop through it is allowed (the engine skips it
+   * A feedback node (Previous Value): the wire INTO it is not a dependency of this frame, so a loop through it is allowed (the engine skips it
    * when ordering and detecting cycles, and the editor accepts the wire). The node's `render` sees no inputs and outputs what the engine
    * stored for it from the previous frame (`ctx.lastState()`): after each evaluation the engine pulls the wired input and keeps it as the node's
    * state. Needs `keepsState`. See "Feedback nodes" under Pending rules in docs/ENGINE.md.

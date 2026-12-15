@@ -11,7 +11,7 @@ export default defineNode({
   title: 'Depth Remap',
   category: 'composite',
   description:
-    'Converts a depth picture between conventions: the Depth output of the 3D nodes (distance in scene units) and a depth map (white = near), which Depth Slice, Lens Blur, Image to 3D and Image to Splats read.',
+    'Converts a depth picture between conventions: the Depth output of the 3D nodes (distance in scene units) and a depth map (white = near), which Depth Slice, Defocus, Image to 3D and Image to Splats read.',
   guide: {
     does: 'Converts a depth picture between conventions: the Depth output of the 3D nodes (distance in scene units) and a depth map (white = near), which Depth Slice, Defocus, Image to 3D and.',
     steps: [

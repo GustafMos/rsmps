@@ -16,7 +16,7 @@ export default defineNode({
   guide: {
     does: 'Attaches a depth map, normals, an object matte or motion to a picture so it travels along the wire with it.',
     steps: [
-      'Wire the picture into Image and the extra picture (for example a depth map from Depth from Picture) into Layer picture.',
+      'Wire the picture into Image and the extra picture (for example a depth map from Depth from Image) into Layer picture.',
       'Pick what the extra picture is in the Layer setting.',
       'Wire Image on to the next nodes. The viewer names the layers next to the node name.',
       'To use a layer as a picture again, add Pick Layer.',

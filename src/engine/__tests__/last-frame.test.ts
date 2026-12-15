@@ -6,7 +6,7 @@ import type { GraphDoc, MotionValue } from '../types';
 const FPS = 10;
 
 /**
- * A counter loop: Math (A + 1) -> From last frame -> back into Math's A.
+ * A counter loop: Math (A + 1) -> Previous Value -> back into Math's A.
  * Frame k (counting up from the first frame evaluated) shows k: the first frame sees the Start value 0, each later frame sees what Math gave the frame before.
  */
 async function setup() {
@@ -26,7 +26,7 @@ async function setup() {
   return { t, graph, at, mathId: m.node.id, lastId: l.node.id };
 }
 
-describe('From last frame', () => {
+describe('Previous Value', () => {
   it('counts up through a loop: after frames 1..5 the value is 5', async () => {
     const { at } = await setup();
     let v = 0;
@@ -124,7 +124,7 @@ describe('From last frame', () => {
     expect(connectError(graph, t.registry, { node: d.node.id, port: 'speed' }, { node: l.node.id, port: 'value' })).toMatch(/Cannot connect/);
   });
 
-  it('starter kart: Lap Counter Finished -> From last frame -> Drive Stop stops the car after the race', async () => {
+  it('starter kart: Lap Counter Finished -> Previous Value -> Drive Stop stops the car after the race', async () => {
     const t = numberEngine();
     const REG = t.registry;
     let graph = createGraph('kart');
@@ -146,7 +146,7 @@ describe('From last frame', () => {
     w(road, 'track', laps, 'track');
     w(drive, 'motion', laps, 'motion');
     w(laps, 'finished', lf, 'value');
-    w(lf, 'value', drive, 'stop'); // closes a loop through From last frame
+    w(lf, 'value', drive, 'stop'); // closes a loop through Previous Value
     const pos = async (f: number) => {
       const r = await t.engine.evaluate({ graph, node: drive, port: 'motion', seconds: f / 60 });
       if (r.errors.size) throw new Error([...r.errors.values()].join());

@@ -228,7 +228,7 @@ export function trippyKartGraph(): GraphDoc {
 
 /**
  * "Burrow": a side-view dig-and-build game. Walk the hills, jump, dig down into caves for glowing crystals and build steps back up.
- * Gamepad -> Platformer (walk, jump, look) on the Voxel World's blocks; the Platformer's Aim goes through a From last frame (the Platformer
+ * Gamepad -> Platformer (walk, jump, look) on the Voxel World's blocks; the Platformer's Aim goes through a Previous Value (the Platformer
  * needs the blocks, the world needs the aim: the one-frame delay is what lets that loop close) into Dig at / Build at; Draw Blocks shows it.
  */
 export function burrowGraph(): GraphDoc {
@@ -277,7 +277,7 @@ export function burrowGraph(): GraphDoc {
 /**
  * "Swarm Night": a top-down survive-the-horde game. Walk around a dark glowing field; waves of enemies close in from every side, your weapon
  * attacks by itself, fallen enemies drop gems that make you stronger. Gamepad -> Walker -> Horde -> Health; the Auto Attack's Hits go back to
- * the Horde through a From last frame (Crowd), and Health's Dead goes through a From last frame (Number) to stop the hero, the swarm and the timer.
+ * the Horde through a Previous Value (Crowd), and Health's Dead goes through a Previous Value (Number) to stop the hero, the swarm and the timer.
  */
 export function swarmNightGraph(): GraphDoc {
   return build(

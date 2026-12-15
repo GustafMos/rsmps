@@ -83,7 +83,7 @@ solid lines) and Upscale (edge-sharpened 2x). Put the **Scan** frames in through
    *Loudness* (or *Bass*) into a **Smooth** node, then the Smooth output into Progress. Set Envelope Follower *From* 0 and *To* 1 so a loud
    beat pushes the picture toward B and silence falls back to A. With **MIDI Trigger** (`midi-trigger`) from a drum track instead, each hit
    flicks the morph, and Smooth's attack and release shape the flick.
-4. For a morph that needs no music, wire an **Animate** node (Sine, 1 repeat per loop) into Progress: A turns into B and back, looping exactly.
+4. For a morph that needs no music, wire an **LFO** node (Sine, 1 repeat per loop) into Progress: A turns into B and back, looping exactly.
    **Morph / Transition (timed)** does the same with its own start, length, hold and ping-pong controls.
 5. B is fitted to A's frame, so clips of different sizes work. Progress 0 is exactly A and progress 1 is exactly B in every style.
 
@@ -294,7 +294,7 @@ With Loop on, the project length should be a whole number of cycles (cycle = sum
 
 **ASCII terminal**: Color Correct, then ASCII Art in green terminal colors with glow.
 
-**Dither morph (two clips)**: two empty Media In nodes (A and B) feed Morph / Transition in an ordered-dither style; an Animate node drives
+**Dither morph (two clips)**: two empty Media In nodes (A and B) feed Morph / Transition in an ordered-dither style; an LFO node drives
 its Progress with one smooth A to B to A cycle per loop.
 
 ## Video feedback and time tricks
@@ -353,7 +353,7 @@ For embossing, wire a depth map (a blurred copy of the logo, or a gradient) into
 *Side walls: Side image* to wrap it around.
 
 **A liquid blob that morphs.** **SDF 3D** with two or three spheres, shape 2 and 3 *Union* with Smoothness 0.5-0.8: metaballs with blended colors. **Gooeyness** scales every
-blend at once, so one number wired to sound makes the whole blob more or less liquid. Move shape 3's Y with **Animate** (sine, whole cycles) to make it orbit. For a morph between
+blend at once, so one number wired to sound makes the whole blob more or less liquid. Move shape 3's Y with **LFO** (sine, whole cycles) to make it orbit. For a morph between
 two forms turn on *Morph 1 to 2* (sphere into box, say) and animate **Morph amount** with a **Keyframes** node. A 2D logo or a tracked mask wired into **2D shape**
 becomes an extruded shape of its own (set a shape to *2D picture*) that blends smoothly with the primitives.
 
@@ -582,7 +582,7 @@ The look: a logo that keeps appearing smaller and smaller inside itself, each co
    Adjust's *Hue*: each pass is 40 degrees further round the color wheel.
 4. Right-click *Hue* (or any parameter you want to tweak from outside) and choose **Expose on group**; press Esc to close the group. The
    exposed parameter now sits on the group node and can be wired or animated like any other.
-5. To make it fall: drive the Remap's output range with an **Animate** node (whole cycles), or wire an animated number into **Count** (each frame
+5. To make it fall: drive the Remap's output range with an **LFO** node (whole cycles), or wire an animated number into **Count** (each frame
    unrolls that many passes; above 64 it is clamped and the node says so).
 
 Each pass is cached on its own, so changing something that only the later passes use re-renders only those. Save the group with **Save as node...**

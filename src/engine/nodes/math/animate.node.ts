@@ -4,7 +4,7 @@ import { WAVES, waveValue } from '../../lib/util-wave';
 
 export default defineNode({
   id: 'animate',
-  title: 'Animate',
+  title: 'LFO',
   category: 'math',
   description: 'One-click animation: outputs a number that moves between From and To and loops exactly over the project length. Wire it into any number setting.',
   guide: {
@@ -16,7 +16,7 @@ export default defineNode({
     ],
     seeAlso: ['keyframes-xy', 'midi-trigger', 'beat-detect'],
   },
-  keywords: ['loop', 'wave', 'oscillate', 'sine', 'bounce', 'pulse', 'driver', 'lfo', 'keyframe', 'motion', 'wobble', 'noise', 'steps'],
+  keywords: ['loop', 'wave', 'oscillate', 'sine', 'bounce', 'pulse', 'driver', 'lfo', 'keyframe', 'motion', 'wobble', 'noise', 'steps', 'Animate', 'oscillator', 'wiggle'],
   inputs: {},
   outputs: { value: { type: 'number', label: 'Number' } },
   params: {

@@ -12,13 +12,13 @@ export default defineNode({
   madeFor: ['game'],
   keepsState: true,
   description:
-    'A hero that walks around a big open field, seen from above. Wire a Controller into it and it moves where the stick points. It stops at the edge of the field. Its Position tells Horde where to chase and Draw Arena where to look.',
+    'A hero that walks around a big open field, seen from above. Wire a Gamepad into it and it moves where the stick points. It stops at the edge of the field. Its Position tells Horde where to chase and Draw Arena where to look.',
   guide: {
     does: 'Moves your hero around a top-down field with the stick or arrow keys.',
     steps: [
       'Wire a Gamepad\'s Steer into Left / right and its Gas into Up / down.',
       'Wire Position into a Horde (Chase this), an Auto Attack (From) and a Draw Arena (Hero).',
-      'To make the hero stop when the game is over, wire a Health\'s Dead through a From last frame into Slow down.',
+      'To make the hero stop when the game is over, wire a Health\'s Dead through a Previous Value into Slow down.',
     ],
     needs: [
       { input: 'x', hint: 'Wire a Gamepad\'s Steer: left and right.' },
@@ -30,7 +30,7 @@ export default defineNode({
   inputs: {
     x: { type: 'number', label: 'Left / right', hint: 'Left is -1, right is 1. A Gamepad\'s Steer.' },
     y: { type: 'number', label: 'Up / down', hint: 'Down is -1, up is 1. A Gamepad\'s Gas.' },
-    slow: { type: 'number', label: 'Slow down', hint: '0 is full speed, 1 stops the hero. Wire a Health\'s Dead (through From last frame) to freeze the hero at game over.' },
+    slow: { type: 'number', label: 'Slow down', hint: '0 is full speed, 1 stops the hero. Wire a Health\'s Dead (through Previous Value) to freeze the hero at game over.' },
   },
   outputs: {
     position: { type: 'vector', label: 'Position', hint: 'Where the hero is (x, y, and the field size as the third number), in steps.' },

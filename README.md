@@ -113,10 +113,10 @@ Material 2D turns the transparency of a flat picture into a bevelled object lit 
 ### 3D generators, cameras and animation
 
 Primitive 3D objects with their own 3D Camera nodes (perspective, orthographic, isometric, dimetric, fisheye, 360 degree
-panoramic and cylindrical), plus gradients, noise, patterns, shapes, particles and text. Animate and Keyframes nodes drive any
+panoramic and cylindrical), plus gradients, noise, patterns, shapes, particles and text. LFO and Keyframes nodes drive any
 number parameter; the curve editor edits keyframes, splines and bezier handles.
 
-![Two 3D objects with different cameras merged over a gradient, an Animate node spinning one and a Keyframes node tilting the other, with the curve editor open](docs/screenshots/02-generate.png)
+![Two 3D objects with different cameras merged over a gradient, an LFO node spinning one and a Keyframes node tilting the other, with the curve editor open](docs/screenshots/02-generate.png)
 
 ### Characters, motion capture and animals
 

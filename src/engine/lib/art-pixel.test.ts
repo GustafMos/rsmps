@@ -256,7 +256,7 @@ describe('the registry', () => {
     expect(s.g.nodes.find((n) => n.id === ht)!.params.dotSize).toBe(10);
   });
 
-  it('Use one pixel size: wires every effect to the first Pixelate or Mosaic, or adds a Number named Pixel size', () => {
+  it('Use one pixel size: wires every effect to the first Pixelate or Mosaic, or adds a Value named Pixel size', () => {
     const s = setup();
     const a = s.add('halftone', { dotSize: 6 });
     const b = s.add('dot-screen', { spacing: 9 });
@@ -265,7 +265,7 @@ describe('the registry', () => {
     const r = onePixelSizeFor(s.g, registry, [a, b, p]);
     expect(r.sourceId).toBe(p);
     expect(r.graph.edges.map((e) => `${e.from.node}>${e.to.node}:${e.to.port}`).sort()).toEqual([`${p}>${a}:dotSize`, `${p}>${b}:spacing`].sort());
-    // none selected that gives one: a Number named "Pixel size" holding the first effect's size
+    // none selected that gives one: a Value named "Pixel size" holding the first effect's size
     const r2 = onePixelSizeFor(s.g, registry, [a, b]);
     const num = r2.graph.nodes.find((n) => n.id === r2.sourceId)!;
     expect(num.type).toBe('value');

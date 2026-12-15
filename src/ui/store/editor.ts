@@ -1104,7 +1104,7 @@ export class Editor {
         return false;
       };
       if (link) {
-        // a node that retypes by a setting (From last frame): when its default type does not fit the wire, switch it to one that does
+        // a node that retypes by a setting (Previous Value): when its default type does not fit the wire, switch it to one that does
         let cdef: AnyNodeDef = def;
         if (def.retypeBy) {
           const fits = (d: AnyNodeDef) => (link.side === 'out' ? inputsAccepting(d, link.type).length > 0 : outputsFeeding(d, link.type).length > 0);
@@ -1133,7 +1133,7 @@ export class Editor {
 
   /**
    * Pulling a wire out of a setting and letting go on empty space: add the matching constant node, wired in, holding the setting's current
-   * value (color -> Color, number -> Number, position / vector or a bundle -> Vector). One undo step. Returns the new node's id, or null when
+   * value (color -> Color, number -> Value, position / vector or a bundle -> Vector). One undo step. Returns the new node's id, or null when
    * this kind of setting has no such node (the caller then opens the add menu as before). `at` is where the pointer was released (world).
    */
   pullOutNode(nodeId: string, port: string, at: { x: number; y: number }): string | null {
@@ -2489,7 +2489,7 @@ export class Editor {
 
   /**
    * "Use one pixel size" on a selection: every selected pixel effect is wired to the first selected Pixelate / Mosaic, or, when none is selected,
-   * to a new Number node named "Pixel size" that holds the first effect's size. ONE undo step. Returns the id of the node they now share.
+   * to a new Value node named "Pixel size" that holds the first effect's size. ONE undo step. Returns the id of the node they now share.
    */
   useOnePixelSize(ids: readonly string[] = this.state.selection): string | null {
     let source: string | null = null;

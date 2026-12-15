@@ -15,7 +15,7 @@ export default defineNode({
   guide: {
     does: 'Turns a picture, its silhouette or a height picture into a normal map (the blue-purple picture that tells a light which way each pixel faces).',
     steps: [
-      'Wire a picture into Image. To shade a depth map (from Depth from Picture or AI Depth), wire it into Image and set Height from to Depth map.',
+      'Wire a picture into Image. To shade a depth map (from Depth from Image or AI Depth), wire it into Image and set Height from to Depth map.',
       'You can also wire a picture into Height (optional).',
       'Change Height from, Strength and Bevel width in the panel until it looks right. Strength: Height of white above black (Bevel: height of the bevel), in pixels. Bigger = steeper normals.',
       'Use the Normal map output: wire it into the next effect, or into Output to see the result.',

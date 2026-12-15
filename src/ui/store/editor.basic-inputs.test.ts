@@ -153,7 +153,7 @@ describe('pull a wire out of a setting', () => {
     expect(node(ed, id).params.baseColor).toEqual([0.2, 0.4, 0.6, 1]);
   });
 
-  it('a number makes a Number node, and a position bundle makes a Vector node with the three values', () => {
+  it('a number makes a Value node, and a position bundle makes a Vector node with the three values', () => {
     const { ed, id } = setup('object-3d');
     ed.setParam(id, 'objectScale', 2.5);
     const n1 = ed.pullOutNode(id, 'objectScale', { x: 0, y: 0 });

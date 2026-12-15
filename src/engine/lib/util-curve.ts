@@ -406,7 +406,7 @@ export const CURVE_PRESETS: { id: string; label: string; make: () => CurveValue 
 ];
 
 /* ----------------------------------------------------------------------- */
-/* From the Animate node                                                    */
+/* From the LFO node                                                    */
 /* ----------------------------------------------------------------------- */
 
 export interface WaveSettings {
@@ -422,7 +422,7 @@ export interface WaveSettings {
 }
 
 /**
- * A looping curve equivalent to what the Animate node outputs over one project loop (use it with `loop: true`).
+ * A looping curve equivalent to what the LFO node outputs over one project loop (use it with `loop: true`).
  * Keys never sit at exactly t = 1, since that is the start of the next period.
  */
 export function animateToCurve(s: WaveSettings): CurveValue {

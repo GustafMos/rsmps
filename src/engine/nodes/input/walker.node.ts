@@ -24,7 +24,7 @@ export default defineNode({
   category: 'input',
   keepsState: true,
   description:
-    'Walks a person over the ground. Wire the Controller in, wire Motion into a 3D Character, then press Play on the Game page. With a terrain wired in the person climbs hills and jumps, and stays inside the land.',
+    'Walks a person over the ground. Wire the Gamepad in, wire Motion into a 3D Character, then press Play on the Game page. With a terrain wired in the person climbs hills and jumps, and stays inside the land.',
   guide: {
     does: 'Moves a person around: forward and back, turning, running and jumping. With a terrain wired in, the feet follow the hills. It remembers where the person is while the game plays.',
     steps: [

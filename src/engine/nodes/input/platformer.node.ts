@@ -12,13 +12,13 @@ export default defineNode({
   madeFor: ['game'],
   keepsState: true,
   description:
-    'A character that walks, falls and jumps on your Voxel World. Wire the Blocks, then Walk and Jump from a Controller. Its Position tells the camera where it is and its Aim says which block a dig or build would hit.',
+    'A character that walks, falls and jumps on your Voxel World. Wire the Blocks, then Walk and Jump from a Gamepad. Its Position tells the camera where it is and its Aim says which block a dig or build would hit.',
   guide: {
     does: 'Makes a character that runs along the blocks, jumps, and falls when the ground is gone (or dug away).',
     steps: [
       'Wire a Voxel World\'s Blocks into this node.',
       'Wire a Gamepad\'s Steer into Walk and its Button A into Jump. Wire its Gas into Look so pointing the stick down aims below you.',
-      'Wire Position into a Draw Blocks. To dig and build, send Aim through a From last frame (Position) into the Voxel World.',
+      'Wire Position into a Draw Blocks. To dig and build, send Aim through a Previous Value (Position) into the Voxel World.',
     ],
     needs: [{ input: 'blocks', hint: 'Wire a Voxel World\'s Blocks: the ground to stand on.' }],
     seeAlso: ['block-world', 'blocks-view', 'game-controller', 'last-frame'],
@@ -32,7 +32,7 @@ export default defineNode({
   },
   outputs: {
     position: { type: 'vector', label: 'Position', hint: 'Where the character stands (column, row, 0), in blocks. Wire into a Draw Blocks.' },
-    aim: { type: 'vector', label: 'Aim', hint: 'The block a dig or build would hit now. Send it through From last frame (Position) into a Voxel World\'s Dig at and Build at.' },
+    aim: { type: 'vector', label: 'Aim', hint: 'The block a dig or build would hit now. Send it through Previous Value (Position) into a Voxel World\'s Dig at and Build at.' },
     facing: { type: 'number', label: 'Facing', hint: '1 when facing right, -1 when facing left.', visibleIf: (p) => p.advOut === true },
     onGround: { type: 'number', label: 'On ground', hint: '1 while standing on something.', visibleIf: (p) => p.advOut === true },
   },
