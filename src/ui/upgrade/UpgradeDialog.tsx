@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { changeCount, editionLabel, editionOf, isOlder, madeInLabel } from '../../io/project-upgrade';
+import { changeCount, editionLabel, editionOf, isOlder } from '../../io/project-upgrade';
 import { useApp, useEd } from '../store/context';
 import { Dialog } from '../dialogs/Dialog';
 import './upgrade.css';
@@ -23,7 +23,7 @@ export function UpgradeDialog() {
     );
   }
 
-  const from = madeInLabel(graph);
+  const from = editionLabel(editionOf(graph));
   return (
     <Dialog
       title="This project was made in an older version"
@@ -47,7 +47,7 @@ export function UpgradeDialog() {
         <p className="rs-dlg__note">Nothing in this project should look different.</p>
       )}
       <p className="rs-dlg__note rs-up__hint">
-        Keep as it was opens it unchanged. Convert a copy leaves this one alone and opens a converted copy. Convert changes this project (a backup is saved first, and Undo works).
+        Convert a copy leaves this project alone. Convert saves a backup first, and Undo works.
       </p>
     </Dialog>
   );
