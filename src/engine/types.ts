@@ -961,9 +961,15 @@ export interface StringParam extends ParamBase {
   kind?: 'font' | 'code';
   /** For kind 'code': ready-made snippets offered in the editor's Examples menu. */
   examples?: readonly { label: string; code: string }[];
+  /** For kind 'code': the word on the examples menu (default "Examples"). */
+  examplesLabel?: string;
+  /** For kind 'code': short pieces of text shown as tap chips under the editor; a tap inserts the piece at the cursor, so little typing is needed on a phone. */
+  chips?: readonly string[];
+  /** For kind 'code': the title of the full-screen editor on a phone (default: the setting's label). */
+  editorTitle?: string;
   multiline?: boolean;
   /** For kind 'code': says in plain words what is wrong with the text (shown under the editor, in the warning colour), or null when it is fine. Display only. */
-  problem?: (text: string) => string | null;
+  problem?: (text: string, wired?: ReadonlySet<string>) => string | null;
   /** This text holds a web address the app will load from the internet. A shared look has it blanked, and a project file that has it opens with the node switched off until the user agrees. */
   remote?: true;
 }

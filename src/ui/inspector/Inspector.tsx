@@ -715,6 +715,9 @@ function ParamControl({ node, def, keyName, p, isWired, via, wiredFrom, pinned, 
   const { ed, io } = useApp();
   const level = useEd((st) => st.level);
   const label = p.label ?? keyName;
+  // the sockets of this node that have a wire, as a stable text (a code editor's problem line can depend on them)
+  const wiredText = useEd((st) => (p.type === 'string' && p.kind === 'code' ? st.level.edges.filter((e) => e.to.node === node.id).map((e) => e.to.port).sort().join('|') : ''));
+  const wiredSet = useMemo(() => new Set(wiredText ? wiredText.split('|') : []), [wiredText]);
   // a number that counts the items of a wired value (the parts of a model) shows their names once that wire is read
   const namesFrom = p.type === 'number' ? p.namesFrom : undefined;
   const wiredValue = useWiredValue(node.id, namesFrom?.input ?? null);
@@ -792,7 +795,7 @@ function ParamControl({ node, def, keyName, p, isWired, via, wiredFrom, pinned, 
         control = <ColorField large value={value as [number, number, number, number]} onChange={set} />;
         break;
       case 'string':
-        control = p.kind === 'font' ? <FontField large value={String(value ?? '')} onChange={set} /> : p.kind === 'code' ? <CodeEditor value={String(value ?? '')} onChange={set} examples={p.examples} help={p.hint} defaultValue={p.default} problem={p.problem} /> : <TextField large multiline={p.multiline} value={String(value ?? '')} onChange={set} />;
+        control = p.kind === 'font' ? <FontField large value={String(value ?? '')} onChange={set} /> : p.kind === 'code' ? <CodeEditor value={String(value ?? '')} onChange={set} examples={p.examples} examplesLabel={p.examplesLabel} chips={p.chips} help={p.hint} defaultValue={p.default} problem={p.problem} wired={wiredSet} title={p.editorTitle ?? label} /> : <TextField large multiline={p.multiline} value={String(value ?? '')} onChange={set} />;
         break;
       case 'vec2':
         control = p.range ? <RangeField nodeId={node.id} keyName={keyName} value={value as [number, number]} defaultValue={p.default} /> : <Vec2Field large value={value as [number, number]} min={p.min} max={p.max} step={p.step} unit={p.unit} defaultValue={p.default} onChange={set} />;
