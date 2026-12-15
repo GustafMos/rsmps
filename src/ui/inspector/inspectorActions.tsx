@@ -398,6 +398,16 @@ function AddAnimation({ id, ed, app }: ActionCtx) {
   );
 }
 
+function AddCornerPin({ id, ed, app }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-corner-pin-setup>
+      <div className="rs-caps">Fit to a surface</div>
+      <button className="rs-btn rs-btn--primary" data-add-corner-pin onClick={() => { if (ed.addCornerPinBeforeOutput(id)) frameGraph(app); }}>Add Corner Pin</button>
+      <p className="rs-insp__hint">Fit the picture to a wall or screen: drag its four corners.</p>
+    </div>
+  );
+}
+
 function AnimateLetters({ id, ed, app }: ActionCtx) {
   const add = (t: 'write-on' | 'letter-offset' | 'letter-colors') => { if (ed.addLetterEffect(id, t)) frameGraph(app); };
   return (
@@ -549,6 +559,7 @@ export const INSPECTOR_ACTIONS: InspectorAction[] = [
   { id: 'room-points', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canShowRoomPoints(node, ed.registry), Panel: RoomPoints },
   { id: 'find-objects-looks', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canSetUpFindObjects(node, ed.registry), Panel: FindObjectsLooks },
   { id: 'use-path', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canAddFromPath(node) && has(ed, 'polygon-mask'), Panel: UsePath },
+  { id: 'corner-pin', page: 'add', section: 'Fit to a surface', applies: ({ ed, node }) => node.type === 'image-out' && has(ed, 'corner-pin') && !ed.hasCornerPinBefore(node.id), Panel: AddCornerPin },
   { id: 'animate-letters', page: 'add', section: 'Text', applies: ({ ed, node }) => node.type === 'text' && has(ed, 'write-on') && has(ed, 'letter-offset') && has(ed, 'letter-colors') && !!ed.registry.get('text')?.inputs.letters, Panel: AnimateLetters },
   { id: 'droste-wobble', page: 'add', section: 'Use it for', applies: ({ node, wired }) => node.type === 'droste' && !wired.has('edge'), Panel: Wobble },
   { id: 'switch-fade', page: 'add', section: 'Use it for', applies: ({ node }) => node.type === 'switch', Panel: SwitchFade },
