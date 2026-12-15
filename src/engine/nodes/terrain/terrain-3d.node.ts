@@ -4,6 +4,7 @@ import { materialKey, materialTextures, materialUniforms } from '../../lib/gen-m
 import { TERRAIN_BASE_Y, TERRAIN_LOOKS, terrainCamera, terrainShader } from '../../lib/terrain-render';
 import { waveUniforms } from '../../lib/water';
 import { drawModelsInLand } from '../../lib/environment/terrain-models';
+import { readTerrainGridCached } from '../../lib/environment/terrain-mesh';
 
 /**
  * Terrain 3D: draws a terrain (the black Terrain nodes) as land in the 3D scene. It reads only its inputs and its settings.
@@ -169,6 +170,7 @@ export default defineNode({
         land: run.image,
         place: { width, height: hs, moveX: p.moveX, moveY: p.moveY, moveZ: p.moveZ },
         terrain: terr,
+        readGrid: (points) => readTerrainGridCached(ctx, terr, points),
         camera: cam,
         size,
         waterLevel: water ? water.level : null,
