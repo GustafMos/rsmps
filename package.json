@@ -51,6 +51,7 @@
     "desktop:dist:mac": "node desktop/scripts/pack.mjs --mac",
     "desktop:dist:linux": "node desktop/scripts/pack.mjs --linux",
     "desktop:smoke": "node desktop/scripts/smoke.mjs",
+    "build:wasm": "node scripts/build-wasm.mjs",
     "gen": "node scripts/build-cli.mjs gen",
     "docs:handbook": "npm run gen && node scripts/gen-handbook.mjs",
     "desktop:smoke:phone": "node desktop/scripts/smoke.mjs --smoke-phone",

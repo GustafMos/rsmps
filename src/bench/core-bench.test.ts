@@ -1,0 +1,64 @@
+/**
+ * Rust core against the JavaScript versions, end to end (copying in and out included). Only runs with CORE_BENCH=1:
+ *   CORE_BENCH=1 npx vitest run src/bench/core-bench.test.ts
+ * Prints a table: kernel, size, JS ms, Rust ms, speedup (median of 30 runs after a warm-up).
+ */
+import { describe, it } from 'vitest';
+import { setCoreEnabled } from '../wasm/core';
+import { labelComponentsEx } from '../engine/lib/track-core';
+
+const on = process.env.CORE_BENCH === '1';
+const rows: string[] = [];
+
+function median(f: () => void, runs = 30): number {
+  for (let i = 0; i < 5; i++) f();
+  const t: number[] = [];
+  for (let i = 0; i < runs; i++) {
+    const a = performance.now();
+    f();
+    t.push(performance.now() - a);
+  }
+  t.sort((a, b) => a - b);
+  return t[Math.floor(runs / 2)];
+}
+
+function compare(kernel: string, size: string, run: () => void) {
+  setCoreEnabled(false);
+  const js = median(run);
+  setCoreEnabled(true);
+  const rs = median(run);
+  rows.push(`| ${kernel} | ${size} | ${js.toFixed(3)} | ${rs.toFixed(3)} | ${(js / rs).toFixed(2)}x |`);
+}
+
+function rng(seed: number) {
+  let s = seed >>> 0;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+function grid(w: number, h: number, kind: 'blobby' | 'speckle'): Uint8Array {
+  const r = rng(5);
+  const a = new Uint8Array(w * h * 4);
+  for (let i = 0; i < w * h; i++) {
+    const x = i % w;
+    const y = (i / w) | 0;
+    const v = kind === 'blobby' ? 128 + 127 * (Math.sin(x * 0.09) * Math.cos(y * 0.11) + 0.4 * Math.sin((x + y) * 0.31)) : r() < 0.35 ? 255 : 0;
+    a[i * 4] = Math.max(0, Math.min(255, v));
+    a[i * 4 + 3] = 255;
+  }
+  return a;
+}
+
+describe.skipIf(!on)('core bench', () => {
+  it('label components', () => {
+    for (const [w, h] of [[256, 144], [256, 256]]) for (const kind of ['blobby', 'speckle'] as const) {
+      const px = grid(w, h, kind);
+      compare('labelComponentsEx', `${w}x${h} ${kind}`, () => { labelComponentsEx(px, w, h, 128); });
+    }
+  });
+  it('table', () => {
+     process.stdout.write('\n| kernel | size | JS ms | Rust ms | speedup |\n|---|---|---|---|---|\n' + rows.join('\n') + '\n');
+  });
+});
