@@ -64,4 +64,27 @@ export const TRIES: Try[] = [
     wires: ['ball.model>scene.models', 'scene>pick', 'pick>out'],
     focus: 'out',
   },
+  // Depth nodes read the Depth layer (PR C)
+  {
+    id: 'b90-29-lens-blur-depth-layer',
+    version: '0.90.0-beta.29',
+    title: 'Lens Blur finds the depth on the picture',
+    steps: [
+      'Look at Lens Blur: its Depth socket has no wire.',
+      'Click Lens Blur. The line under it says "Using the picture\'s Depth layer".',
+      'Click Attach Layer and change Layer to Matte. Lens Blur now blurs the whole picture evenly and the line goes away.',
+      'Set Layer back to Depth.',
+    ],
+    expect: 'With the Depth layer attached, Lens Blur keeps the focus band sharp and says it is using the picture\'s Depth layer, with nothing wired into its Depth socket.',
+    nodes: [
+      { id: 'sky', type: 'gradient', at: [0, 0], label: 'Sky', params: { kind: 'linear', angle: 90 } },
+      { id: 'depth', type: 'depth-estimate', at: [390, 0], label: 'Guess how far away things are' },
+      { id: 'attach', type: 'attach-layer', at: [780, 0], label: 'Put the depth on the picture', params: { layer: 'depth' } },
+      { id: 'exposure', type: 'exposure', at: [1170, 0], label: 'Brighter, depth kept', params: { stops: 0.3 } },
+      { id: 'lens', type: 'lens-blur', at: [1560, 0], label: 'Blur by distance', params: { radius: 20 } },
+      { id: 'out', type: 'image-out', at: [1950, 0], label: 'Output', params: { enabled: false } },
+    ],
+    wires: ['sky>depth', 'sky>attach.image', 'depth.depth>attach.layerPicture', 'attach>exposure', 'exposure>lens', 'lens>out'],
+    focus: 'lens',
+  },
 ];

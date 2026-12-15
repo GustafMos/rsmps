@@ -1662,8 +1662,8 @@ export async function renderModelPartsFull(
   camera: CameraValue | null,
   allParts: readonly ModelPart[],
   opts: PartsOptions = {},
-): Promise<{ image: ImageValue; depth: ImageValue | null; normal: ImageValue | null }> {
-  if (opts.wantNormal !== true) return { ...(await renderModelPartsBase(ctx, p, size, camera, allParts, opts)), normal: null };
+): Promise<{ image: ImageValue; depth: ImageValue | null; normal: ImageValue | null; cam: CameraValue | null }> {
+  if (opts.wantNormal !== true) return { ...(await renderModelPartsBase(ctx, p, size, camera, allParts, opts)), normal: null, cam: null };
   const seen: { cam: CameraValue | null } = { cam: null };
   const r = await renderModelPartsBase(ctx, p, size, camera, allParts, { ...opts, wantDepth: true, onCamera: (c) => { seen.cam = c; } });
   const cam = seen.cam;
@@ -1679,7 +1679,7 @@ export async function renderModelPartsFull(
   });
   // the depth was only made for the normals: give it back
   if (opts.wantDepth !== true) ctx.gpu.recycle(depth);
-  return { image: r.image, depth: opts.wantDepth === true ? depth : null, normal };
+  return { image: r.image, depth: opts.wantDepth === true ? depth : null, normal, cam };
 }
 
 /**

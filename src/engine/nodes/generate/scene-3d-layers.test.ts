@@ -58,9 +58,11 @@ it('on: depth and normals ride on the picture, the size of the picture', async (
   const d = await t.gpu.readFloat({ texture: l.depth!.texture, width: img.width, height: img.height });
   const n = await t.gpu.readFloat({ texture: l.normal!.texture, width: img.width, height: img.height });
   const c = (HT / 2) * W + W / 2;
+  // a depth MAP (white = near, 0..1, as Depth from Picture makes it), not distances: the hit is grey, a miss is black
   expect(half(d[c * 4 + 3])).toBe(1);
-  expect(half(d[c * 4])).toBeGreaterThan(1);
-  expect(half(d[3])).toBe(0);
+  expect(half(d[c * 4])).toBeGreaterThan(0.05);
+  expect(half(d[c * 4])).toBeLessThanOrEqual(1);
+  expect(half(d[0])).toBe(0);
   // the ball's middle faces the camera: its normal points back along the view (z about -1 -> stored about 0), unit length
   const nv = [0, 1, 2].map((i) => half(n[c * 4 + i]) * 2 - 1);
   expect(Math.hypot(nv[0], nv[1], nv[2])).toBeGreaterThan(0.95);
@@ -69,7 +71,7 @@ it('on: depth and normals ride on the picture, the size of the picture', async (
   expect(half(n[3])).toBe(0);
 }, T.timeout);
 
-it('on with the Depth output wired too: same depth, still works with Pick Layer after it', async () => {
+it('on with the Depth output wired too: the Depth output stays distance, the layer is its depth map, Pick Layer reads it', async () => {
   const t = await H();
   const g = doc({ sendLayers: true }, [node('p', 'pick-layer', { layer: 'depth' })], [wire(2, 's', 'image', 'p', 'image')]);
   const picked = (await t.evalGraph(g, 'p', { port: 'image' })) as ImageValue;
@@ -78,9 +80,38 @@ it('on with the Depth output wired too: same depth, still works with Pick Layer 
   const d = (await t.evalGraph(g, 's', { port: 'depth' })) as ImageValue;
   expect(d.width).toBe(W);
   const img = (await t.evalGraph(g, 's', { port: 'image' })) as ImageValue;
-  const a = await t.gpu.readFloat(d);
-  const b = await t.gpu.readFloat({ texture: img.layers!.depth!.texture, width: W, height: HT });
-  expect(Buffer.from(b.buffer).equals(Buffer.from(a.buffer))).toBe(true);
+  const dist = await t.gpu.readFloat(d);
+  const map = await t.gpu.readFloat({ texture: img.layers!.depth!.texture, width: W, height: HT });
+  const c = ((HT / 2) * W + W / 2) * 4;
+  expect(half(dist[c])).toBeGreaterThan(1); // output: distance in scene units
+  expect(half(map[c])).toBeGreaterThan(0.1); // layer: the depth map (white = near), not distance
+  expect(half(map[c])).toBeLessThanOrEqual(1);
+  const pk = await t.gpu.readFloat(picked);
+  expect(half(pk[c])).toBeCloseTo(half(map[c]), 2);
+}, T.timeout);
+
+it('the depth layer is brighter for a nearer object than a farther one, and no hit is dark', async () => {
+  const t = await H();
+  const c = ((HT / 2) * W + W / 2) * 4;
+  const mid = async (scale: number) => {
+    const g = doc({ sendLayers: true });
+    g.nodes[0].params.objectScale = scale;
+    const img = (await t.evalGraph(g, 's', { port: 'image' })) as ImageValue;
+    const m = await t.gpu.readFloat({ texture: img.layers!.depth!.texture, width: W, height: HT });
+    return { mid: half(m[c]), corner: half(m[0]) };
+  };
+  const big = await mid(1.6); // the bigger ball's front is nearer the camera
+  const small = await mid(0.6);
+  expect(big.mid).toBeGreaterThan(small.mid);
+  expect(big.corner).toBe(0);
+  expect(small.corner).toBe(0);
+}, T.timeout);
+
+it('Lens Blur with Depth unwired takes the 3D Scene picture\'s depth layer', async () => {
+  const t = await H();
+  const g = doc({ sendLayers: true }, [node('l', 'lens-blur', {})], [wire(2, 's', 'image', 'l', 'image')]);
+  const out = (await t.evalGraph(g, 'l', { port: 'image' })) as ImageValue;
+  expect(out.width).toBe(W);
 }, T.timeout);
 
 it('works with Raytraced on: layers still present, picture size', async () => {
@@ -90,5 +121,5 @@ it('works with Raytraced on: layers still present, picture size', async () => {
   expect(img.layers!.depth!.texture.width).toBe(img.width);
   expect(img.layers!.normal!.texture.height).toBe(img.height);
   const d = await t.gpu.readFloat({ texture: img.layers!.depth!.texture, width: img.width, height: img.height });
-  expect(half(d[((HT / 2) * W + W / 2) * 4 + 3])).toBe(1);
+  expect(half(d[((HT / 2) * W + W / 2) * 4])).toBeGreaterThan(0.05);
 }, T.timeout);

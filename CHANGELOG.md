@@ -13,7 +13,8 @@ Layers: pictures can now carry their depth and normals along the wire.
 - **Pick Layer (new node)**: take a Depth, Normals, Matte or Motion layer off a picture as a normal picture. A picture without that layer shows nothing and the node says so ("This picture has no Depth layer").
 - The line above the viewer shows the layers the picture carries ("+ Depth"). Tap it and pick a layer: a Pick Layer is added below the node, wired, in one undo step.
 - Depth from Picture and AI Depth: "Attach as Depth layer" on the Do more page adds an Attach Layer already wired from the picture and the depth.
-- **3D Scene: Output AOVs** (Advanced settings, off by default): adds the scene's depth and normals to its picture as layers, so Lens Blur, Depth Slice and Pick Layer can use them. It also works with Raytraced on. To try it, tick Advanced settings on a 3D Scene, switch on Output AOVs, and add a Pick Layer (Depth) after it.
+- **3D Scene: Output AOVs** (Advanced settings, off by default): adds the scene's depth (a depth map, white = near) and normals to its picture as layers, so Lens Blur, Depth Slice and Pick Layer can use them. It also works with Raytraced on. To try it, tick Advanced settings on a 3D Scene, switch on Output AOVs, and add a Pick Layer (Depth) after it.
+- Lens Blur, Depth Slice and Depth Scan: when Depth is not wired and the picture on Image carries a Depth layer (Attach Layer), the node uses that layer as its depth and says "Using the picture's Depth layer". A wired Depth always wins. Depth Scan with neither says what it needs.
 
 ## [0.90.0-beta.28] - 2026-12-15
 

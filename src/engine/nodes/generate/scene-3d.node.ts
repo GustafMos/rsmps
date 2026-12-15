@@ -2,6 +2,7 @@ import { rtUnblock } from '../../lib/raytrace/rt-guard';
 import { defineNode } from '../../define';
 import { applyCameraLight, GROUND_PARAMS, LIGHT_FROM_CAMERA_PARAM, LIGHT_PARAMS } from '../../lib/gen-3d';
 import { renderModelPartsFull } from '../../lib/model-render';
+import { depthConvertPass } from '../../lib/depth-heuristic';
 import { withLayers } from '../../lib/layers';
 import type { ImageLayer, ModelPart } from '../../types';
 
@@ -126,9 +127,11 @@ export default defineNode({
     const wantsDepth = ctx.wants('depth');
     let image = r.image;
     if (layers && r.depth && r.normal) {
-      // the picture carries the scene's depth (the Depth output's picture, made once) and its normals; both are this picture's size
+      // the picture carries the scene's depth as a depth MAP (white = near, 0..1, no hit = black: Depth Convert's conversion over the camera's distance to its target, +-2 units, the convention every depth consumer reads) and its world normals; both are this picture's size
       const layer = (v: { texture: GPUTexture }): ImageLayer => ({ texture: v.texture, format: v.texture.format });
-      image = withLayers(image, { depth: layer(r.depth), normal: layer(r.normal) });
+      const c = r.cam;
+      const dd = c ? Math.hypot(c.position[0] - c.target[0], c.position[1] - c.target[1], c.position[2] - c.target[2]) : 4.5;
+      image = withLayers(image, { depth: layer(depthConvertPass(ctx.gpu, r.depth, true, Math.max(0.05, dd - 2), dd + 2, false)), normal: layer(r.normal) });
     }
     return { image, depth: wantsDepth ? r.depth : null };
   },
