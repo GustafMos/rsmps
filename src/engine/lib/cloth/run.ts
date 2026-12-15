@@ -8,7 +8,9 @@
  * run holds its last frame. Runs are shared by signature and the least recently used are dropped.
  */
 import { QUALITY } from './presets';
+import { DeviceReplacedError } from '../../gpu/gpu';
 import { Cloth } from './solver';
+import type { ClothStepper } from './stepper';
 import type { ClothFrame, ClothSettings } from './types';
 
 /** Frames kept per run at most (a run longer than this holds its last frame). */
@@ -28,26 +30,49 @@ export interface ClothRunSetup {
   start: ArrayLike<number> | ((first: ClothFrame) => ArrayLike<number>);
   /** Frames stepped (with the inputs of frame 0) BEFORE frame 0 is recorded: lets a flag start already flying, a cape already hanging. */
   warmup?: number;
+  /** Makes whatever advances the cloth (default: the Fast cloth, `new Cloth(settings)`). Called again to start over after a device replacement. */
+  stepper?: () => ClothStepper;
 }
+
+export interface EnsureOptions {
+  /**
+   * Preview quality: stop stepping once this many milliseconds are used (at least one frame is always made) and resolve to the newest
+   * frame, which may be before the one asked for (`run.reaches(frame)` tells). Absent: do all the work (final quality, export, CLI).
+   */
+  budgetMs?: number;
+  /** Clock for the budget (tests). */
+  now?: () => number;
+}
+
+/** Restarts after a lost graphics device in one `ensure` before the error is passed on. */
+const MAX_RESTARTS = 2;
 
 export class ClothRun {
   readonly frames: Float32Array[] = [];
-  readonly cloth: Cloth;
+  /** Whatever advances this run (the Fast cloth unless the setup gave another). */
+  stepper: ClothStepper;
   readonly maxFrames: number;
   lastUse = 0;
   /** What a node worked out from frame 0 and needs again on later frames (the run outlives the render that started it). */
   readonly memo: Record<string, unknown> = {};
   private started = false;
   private chain: Promise<unknown> = Promise.resolve();
+  /** Set when a Detailed cloth blew up (a position stopped being a number): the run holds its last good frame from then on. */
+  unstable = false;
 
   constructor(private readonly setup: ClothRunSetup) {
-    this.cloth = new Cloth(setup.settings);
-    this.maxFrames = Math.max(2, Math.min(MAX_RUN_FRAMES, Math.floor(runBytes(setup.settings) / (this.cloth.count * 12))));
+    this.stepper = setup.stepper ? setup.stepper() : new Cloth(setup.settings);
+    this.maxFrames = Math.max(2, Math.min(MAX_RUN_FRAMES, Math.floor(runBytes(setup.settings) / (this.stepper.count * 12))));
+  }
+
+  /** The stepper under its old name. */
+  get cloth(): ClothStepper {
+    return this.stepper;
   }
 
   /** The most memory this run may hold. */
   get reservedBytes(): number {
-    return this.maxFrames * this.cloth.count * 12;
+    return this.maxFrames * this.stepper.count * 12;
   }
 
   get frontier(): number {
@@ -55,30 +80,76 @@ export class ClothRun {
   }
 
   private record(): void {
-    const f = new Float32Array(this.cloth.count * 3);
-    f.set(this.cloth.pos);
+    const f = new Float32Array(this.stepper.count * 3);
+    f.set(this.stepper.pos);
     this.frames.push(f);
   }
 
-  /** Make frame `frame` available (stepping forward as needed). `inputsAt(k)` gives the wire values of frame k; it is asked once per new frame, in order. Resolves to the frame that exists (the last one past the cap). */
-  ensure(frame: number, inputsAt: (k: number) => Promise<ClothFrame> | ClothFrame): Promise<number> {
-    const want = Math.max(0, Math.min(this.maxFrames - 1, Math.floor(frame)));
+  /** The frame `ensure(frame)` aims for (the cap applied). */
+  target(frame: number): number {
+    return Math.max(0, Math.min(this.maxFrames - 1, Math.floor(frame)));
+  }
+
+  /** Is frame `frame` there (or as near as it will ever get: past the cap, or after the cloth became unstable)? */
+  reaches(frame: number): boolean {
+    return this.unstable || this.frontier >= this.target(frame);
+  }
+
+  /** Detailed cloth only: did the last step leave a position that is not a number? (The Fast cloth cleans its own numbers, so it is not asked.) */
+  private blewUp(): boolean {
+    if (this.setup.settings.solver !== 'neural') return false;
+    if ((this.stepper as { unstable?: boolean }).unstable) return true;
+    const p = this.stepper.pos;
+    for (let k = 0; k < this.stepper.count * 3; k++) if (!Number.isFinite(p[k])) return true;
+    return false;
+  }
+
+  /** The graphics device was replaced: what lives on the card is gone, so start again from frame 0 with a new stepper. Kept frames go too. */
+  private restart(): void {
+    this.stepper.dispose?.();
+    this.stepper = this.setup.stepper ? this.setup.stepper() : new Cloth(this.setup.settings);
+    this.frames.length = 0;
+    this.started = false;
+    this.unstable = false;
+  }
+
+  /** Make frame `frame` available (stepping forward as needed). `inputsAt(k)` gives the wire values of frame k; it is asked once per new frame, in order. Resolves to the frame that exists (the last one past the cap; with a budget, possibly before the one asked for). */
+  ensure(frame: number, inputsAt: (k: number) => Promise<ClothFrame> | ClothFrame, options: EnsureOptions = {}): Promise<number> {
+    const want = this.target(frame);
+    const now = options.now ?? (() => performance.now());
     const job = this.chain.then(async () => {
-      if (!this.started) {
-        const f0 = await inputsAt(0);
-        this.cloth.reset(typeof this.setup.start === 'function' ? this.setup.start(f0) : this.setup.start, f0.pins ?? null);
-        for (let i = 0; i < (this.setup.warmup ?? 0); i++) this.cloth.step(f0);
-        this.record();
-        this.started = true; // only once frame 0 exists: a failed or cancelled first pull leaves the run to start over
+      const t0 = now();
+      for (let attempt = 0; ; attempt++) {
+        try {
+          return await this.advance(want, inputsAt, options.budgetMs, t0, now);
+        } catch (e) {
+          if (!(e instanceof DeviceReplacedError) || attempt >= MAX_RESTARTS) throw e;
+          this.restart();
+        }
       }
-      while (this.frontier < want) {
-        this.cloth.step(await inputsAt(this.frontier + 1));
-        this.record();
-      }
-      return Math.min(want, this.frontier);
     });
     this.chain = job.catch(() => undefined);
     return job;
+  }
+
+  private async advance(want: number, inputsAt: (k: number) => Promise<ClothFrame> | ClothFrame, budgetMs: number | undefined, t0: number, now: () => number): Promise<number> {
+    if (!this.started) {
+      const f0 = await inputsAt(0);
+      await this.stepper.reset(typeof this.setup.start === 'function' ? this.setup.start(f0) : this.setup.start, f0.pins ?? null);
+      for (let i = 0; i < (this.setup.warmup ?? 0); i++) await this.stepper.step(f0);
+      this.record();
+      this.started = true; // only once frame 0 exists: a failed or cancelled first pull leaves the run to start over
+    }
+    while (this.frontier < want && !this.unstable) {
+      if (budgetMs !== undefined && now() - t0 >= budgetMs) break;
+      await this.stepper.step(await inputsAt(this.frontier + 1));
+      if (this.blewUp()) {
+        this.unstable = true;
+        break;
+      }
+      this.record();
+    }
+    return Math.min(want, this.frontier);
   }
 
   /** Positions of frame `k` (clamped to what exists), 3 numbers per particle. */
