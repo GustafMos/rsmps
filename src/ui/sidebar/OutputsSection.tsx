@@ -4,7 +4,7 @@ import { exportCount, outputNodes } from '../../engine/graph';
 import { MenuPopup, type MenuItem } from '../components/Menu';
 import { frameSize, hasFrameParams } from '../viewer/FrameControl';
 import { nodeColor } from '../lib/family';
-import { kindLabel, readDestinations } from '../../engine/lib/output-destinations';
+import { isLiveKind, kindLabel, readDestinations } from '../../engine/lib/output-destinations';
 import { Icon } from '../components/Icon';
 import { PanelHeader } from '../panels/PanelHeader';
 import { useApp, useDefs, useEd, usePlayer } from '../store/context';
@@ -71,8 +71,8 @@ export function OutputsSection({ stacked = false }: { stacked?: boolean } = {}) 
               </div>
               {n.type === 'image-out' && readDestinations(n.params).map((d) => (
                 <div key={`${id}:${d.id}`} className={`rs-side__outrow rs-side__outrow--dest${d.on ? '' : ' is-off'}`}>
-                  <input type="checkbox" className="rs-side__chk" checked={d.on} aria-label={`Include ${kindLabel(d.kind)} of ${n.label || def.title} in export`} title="Include in export" onChange={(e) => ed.setParam(id, 'sendTo', readDestinations(n.params).map((x) => (x.id === d.id ? { ...x, on: e.target.checked } : x)))} />
-                  <span className="rs-side__name" title="One more file made from this output (Send to list)">Also: {kindLabel(d.kind)}</span>
+                  <input type="checkbox" className="rs-side__chk" checked={d.on} aria-label={isLiveKind(d.kind) ? `${kindLabel(d.kind)} of ${n.label || def.title}` : `Include ${kindLabel(d.kind)} of ${n.label || def.title} in export`} title={isLiveKind(d.kind) ? 'Switch this plan on or off. Nothing goes out until you start it.' : 'Include in export'} onChange={(e) => ed.setParam(id, 'sendTo', readDestinations(n.params).map((x) => (x.id === d.id ? { ...x, on: e.target.checked } : x)))} />
+                  <span className="rs-side__name" title={isLiveKind(d.kind) ? 'Where this output is meant to go (Send to list). Not part of Export.' : 'One more file made from this output (Send to list)'}>Also: {kindLabel(d.kind)}</span>
                 </div>
               ))}
               </Fragment>

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { CheckField } from '../components/fields';
 import { Dialog } from '../dialogs/Dialog';
-import { useApp } from '../store/context';
+import { useApp, useEd } from '../store/context';
+import { resolveProgramOutput } from '../store/editor';
 import { useSelector } from '../store/createStore';
 import { openFeature } from '../store/features';
 import { CAMERA_SIZES, CAMERA_TEXT, V4L2_COMMANDS, cableAdvice, cameraNotice, getVirtualOut, loadVirtualOutSettings, micPickHint, onLabel, saveVirtualOutSettings, type VirtualOutSettings } from '../store/virtualOut';
@@ -16,6 +17,8 @@ export function VirtualOutDialog() {
   const ui = useSelector(vo.store, (s) => s);
   const [settings, setSettings] = useState<VirtualOutSettings>(() => loadVirtualOutSettings());
   const [copied, setCopied] = useState(false);
+  const program = useEd((s) => resolveProgramOutput(s, io.registry, 'camera'));
+  const programName = useEd((s) => { const n = s.graph.nodes.find((x) => x.id === program.id); return n ? n.label || io.registry.get(n.type)?.title || 'Output' : ''; });
   const close = () => openFeature(null);
   const platform = ui.status?.platform ?? '';
   const change = (patch: Partial<VirtualOutSettings>): VirtualOutSettings => {
@@ -66,8 +69,9 @@ export function VirtualOutDialog() {
     >
       <p className="rs-dlg__note" style={note}>Your Output becomes a camera and a microphone that video-call and streaming apps can pick.</p>
 
+      {program.several && programName && <p className="rs-dlg__note" style={note} role="note">More than one Output has Virtual camera switched on. Using {programName}.</p>}
       <div className="rs-dlg__sec">
-        <CheckField value={camOn} onChange={(v) => void vo.setCamera(v, settings)} disabled={cameraBlocked} label="Camera for other apps" />
+        <CheckField value={camOn} onChange={(v) => { if (v) ed.ensureLiveRow('camera'); void vo.setCamera(v, settings); }} disabled={cameraBlocked} label="Camera for other apps" />
         {!camOn && !cameraBlocked && <p className="rs-dlg__note" style={note}>Other apps will see a webcam called RSMPS Camera that shows your Output.</p>}
         {cameraBlocked && <p className="rs-dlg__note" style={note}>{CAMERA_TEXT[notice]}</p>}
         {camOn && notice === 'setup' && (
