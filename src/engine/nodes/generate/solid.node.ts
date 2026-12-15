@@ -15,7 +15,7 @@ export default defineNode({
       'Use the Image output: wire it into the next effect, or into Output to see the result.',
     ],
   },
-  keywords: ['color', 'colour', 'fill', 'flat', 'background'],
+  keywords: ['color', 'colour', 'fill', 'flat', 'background', 'Solid'],
   inputs: { size: { type: 'image', label: 'Size from' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {

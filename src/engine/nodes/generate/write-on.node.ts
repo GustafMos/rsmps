@@ -6,7 +6,7 @@ export default defineNode({
   title: 'Write On',
   category: 'generate',
   description: 'Makes the letters of a Text appear one after another, like typing. Wire its Letter effects output into a Text node. Needs a Text node to do anything.',
-  keywords: ['typewriter', 'typing', 'type on', 'reveal', 'write', 'appear', 'letter by letter', 'word by word', 'kinetic type', 'per character', 'cursor', 'text animation'],
+  keywords: ['typewriter', 'typing', 'type on', 'reveal', 'write', 'appear', 'letter by letter', 'word by word', 'kinetic type', 'per character', 'cursor', 'text animation', 'Write-on'],
   guide: {
     does: 'Types your text in, letter by letter (or word by word). It does nothing alone: it hands a Letter effects wire to a Text.',
     steps: [

@@ -39,7 +39,7 @@ export function transformOf(def: AnyNodeDef | undefined | null): Transform3d | n
 
 function baseTransformOf(def: AnyNodeDef | undefined | null): Transform3d | null {
   if (!def) return null;
-  // Picture to Splats: no built-in camera of its own (it looks through its capture camera), so no Frame X / Y / size / fov
+  // Image to Splats: no built-in camera of its own (it looks through its capture camera), so no Frame X / Y / size / fov
   if (def.id === 'image-to-splats' && [...OBJECT_KEYS.pos, ...OBJECT_KEYS.rot, OBJECT_KEYS.scale].every((k) => isNum(def, k))) {
     return { kind: 'object', position: { posX: 0, posY: 0, posZ: 0 }, rotation: { rotX: 0, rotY: 0, rotZ: 0 }, size: { objectScale: 1 }, pivot: null };
   }
@@ -84,7 +84,7 @@ export function patchIsNoop(params: Record<string, unknown>, patch: Record<strin
 
 /** The camera a member of the 3D family renders with: the wired one, else its simple built-in camera (same code as the nodes). */
 export function cameraOf(params: Record<string, unknown>, wired: CameraValue | null, width: number, height: number): CameraValue {
-  // Picture to Splats looks through its capture camera (a virtual one in front of the picture) when nothing is wired
+  // Image to Splats looks through its capture camera (a virtual one in front of the picture) when nothing is wired
   if (!wired && typeof params.captureFov === 'number' && typeof params.captureDistance === 'number') {
     return { kind: 'camera', projection: 'perspective', fov: params.captureFov, orthoSize: 4, position: [0, 0, -params.captureDistance], target: [0, 0, 0], roll: 0, shift: [0, 0] };
   }

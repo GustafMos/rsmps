@@ -133,7 +133,7 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
     const out = drivenParams(def, edges.filter((e) => e.to.node === nodeId && !(physAtStart && physLink?.how === 'motion' && e.to.port === 'xform@motion')).map((e) => e.to.port));
     return out;
   }, [edges, nodeId, def, physAtStart, physLink]);
-  // Picture to Splats with no view camera wired looks through its capture camera: that is the camera the handles must follow
+  // Image to Splats with no view camera wired looks through its capture camera: that is the camera the handles must follow
   const camEdge = edges.find((e) => e.to.node === nodeId && e.to.port === 'camera') ?? (def.id === 'image-to-splats' ? edges.find((e) => e.to.node === nodeId && e.to.port === 'captureCamera') : undefined);
 
   // Where the picture is on screen right now. Read every frame: the viewer pans and zooms without telling anyone.

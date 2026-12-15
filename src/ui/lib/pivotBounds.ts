@@ -38,7 +38,7 @@ export function splatBottomY(cloud: SplatCloud, autoFit: boolean, orientation: s
   return ys[Math.floor((m - 1) * 0.01)] ?? 0;
 }
 
-/** The pivot Y that puts the pivot on the floor of this node's object, or null when that is not known (no file chosen, or a Picture to Splats). */
+/** The pivot Y that puts the pivot on the floor of this node's object, or null when that is not known (no file chosen, or a Image to Splats). */
 export async function bottomPivotY(node: NodeInstance, defaults: Record<string, unknown>, bytesOf: (id: string) => Promise<ArrayBuffer | null>): Promise<number | null> {
   const get = (k: string): unknown => node.params[k] ?? defaults[k];
   const first = (k: string): string | null => {
@@ -59,5 +59,5 @@ export async function bottomPivotY(node: NodeInstance, defaults: Record<string, 
   return null;
 }
 
-/** Can Bottom be offered for this node type at all? (Picture to Splats and a trained scene have no known floor.) */
+/** Can Bottom be offered for this node type at all? (Image to Splats and a trained scene have no known floor.) */
 export const hasKnownBottom = (type: string): boolean => type === 'object-3d' || type === 'model-3d' || type === 'splat-3d';

@@ -232,7 +232,7 @@ export function clearSplatFrame(gpu: NodeGpu, size: { width: number; height: num
 export type { CanvasInfo };
 
 /**
- * Picture to Splats has no cloud to move, so the object's place is applied the other way round: the picture's splats stay where the capture put them
+ * Image to Splats has no cloud to move, so the object's place is applied the other way round: the picture's splats stay where the capture put them
  * and the VIEW is carried through the inverse of the object's transform (a similarity: moving, turning and scaling the object by M looks exactly like
  * moving the camera by M^-1). Depth distances come out in cloud units; the caller multiplies them by `scale` to give scene units again.
  */

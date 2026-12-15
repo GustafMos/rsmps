@@ -333,7 +333,7 @@ export interface TrackValue {
 }
 
 /**
- * A block world for 2D dig-and-build games (Block World makes it; Platformer collides with it; Draw Blocks draws it). A grid of cells,
+ * A block world for 2D dig-and-build games (Voxel World makes it; Platformer collides with it; Draw Blocks draws it). A grid of cells,
  * row 0 at the BOTTOM, `cells[y * w + x]` is a block id (0 = air). Pure helpers live in lib/block-world.ts.
  */
 export interface BlocksValue {

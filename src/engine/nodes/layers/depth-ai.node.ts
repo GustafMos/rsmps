@@ -31,7 +31,7 @@ import type { ImageValue, NodeGpu, ProcessView } from '../../types';
  * frame (lib/depth-ai-math.ts): each frame is fitted onto the previous one by a robust least-squares scale + shift on the pixels that did not
  * change, one clip-wide 2% / 98% range maps the clip to 0..1, then a zero-phase temporal blend.
  * The result is stored as unsigned 16 bit (no 8-bit banding in Lens Blur) at the model's output size and enlarged on the GPU when shown.
- * Output convention is Depth from Picture's (lib/depth.ts): r = g = b = d in 0..1, white = near, rgba16float: a drop-in for Picture to Splats,
+ * Output convention is Depth from Picture's (lib/depth.ts): r = g = b = d in 0..1, white = near, rgba16float: a drop-in for Image to Splats,
  * Lens Blur, Depth Slice and Image to 3D relief.
  *
  * FINE DETAIL. The model's output is soft (a few hundred pixels across, thin things lost), so two things sharpen it, neither a new model:
@@ -191,7 +191,7 @@ export default defineNode({
   title: 'AI Depth',
   category: 'composite',
   description:
-    'Real depth from a neural model (Depth Anything V2 Small) that runs on your own GPU, nothing is uploaded. Press Estimate depth once: it walks the clip, keeps the depth steady from frame to frame and stores it with the project. White = near, like Depth from Picture, so it plugs into Picture to Splats, Lens Blur, Depth Slice and Image to 3D. Needs a 50 MB model you download yourself (Plugins, AI models). Until it has run, the node shows the quick Depth from Picture guess.',
+    'Real depth from a neural model (Depth Anything V2 Small) that runs on your own GPU, nothing is uploaded. Press Estimate depth once: it walks the clip, keeps the depth steady from frame to frame and stores it with the project. White = near, like Depth from Picture, so it plugs into Image to Splats, Lens Blur, Depth Slice and Image to 3D. Needs a 50 MB model you download yourself (Plugins, AI models). Until it has run, the node shows the quick Depth from Picture guess.',
   guide: {
     does: 'Real depth from a neural model (Depth Anything V2 Small) that runs on your own GPU, nothing is uploaded.',
     steps: [

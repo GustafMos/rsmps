@@ -2,16 +2,16 @@
  * Depth conventions in ONE place.
  *
  *  PICTURE DEPTH ("depth map"): a normal picture, r = g = b = d in 0..1, WHITE = NEAR, black = far, alpha 1.
- *    Made by Depth from Picture; read by Picture to Splats ("White = near", the default), Depth Slice, Lens Blur (focus depth is a
+ *    Made by Depth from Picture; read by Image to Splats ("White = near", the default), Depth Slice, Lens Blur (focus depth is a
  *    value on the same 0..1 scale), Image to 3D relief (bright stands out). Depth from Picture writes it as rgba16float so
  *    a splat grid does not see 8-bit steps; any consumer reads `.r` / luma and does not care about the format.
  *
  *  SCENE DEPTH (the 3D family's `depth` output): rgba16float, r = g = b = distance from the camera to the surface along the viewing ray,
- *    in scene units (linear), a = 1 where something was hit and 0 elsewhere. Read by Picture to Splats with "From 3D nodes".
+ *    in scene units (linear), a = 1 where something was hit and 0 elsewhere. Read by Image to Splats with "From 3D nodes".
  *
  *  Converting: a near and a far distance define the line between them: picture 1 = `near` units away, picture 0 = `far` units away.
  *    z = far + (near - far) * d          d = (far - z) / (far - near)
- *  Picture to Splats does the same with its Near distance / Far distance, so a picture depth made from a scene depth with the same
+ *  Image to Splats does the same with its Near distance / Far distance, so a picture depth made from a scene depth with the same
  *  two numbers is read back as the same distances.
  */
 

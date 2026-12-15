@@ -228,7 +228,7 @@ export function trippyKartGraph(): GraphDoc {
 
 /**
  * "Burrow": a side-view dig-and-build game. Walk the hills, jump, dig down into caves for glowing crystals and build steps back up.
- * Controller -> Platformer (walk, jump, look) on the Block World's blocks; the Platformer's Aim goes through a From last frame (the Platformer
+ * Controller -> Platformer (walk, jump, look) on the Voxel World's blocks; the Platformer's Aim goes through a From last frame (the Platformer
  * needs the blocks, the world needs the aim: the one-frame delay is what lets that loop close) into Dig at / Build at; Draw Blocks shows it.
  */
 export function burrowGraph(): GraphDoc {

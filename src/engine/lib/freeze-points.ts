@@ -2,7 +2,7 @@
  * Freeze into Points: the capture maths, as pure functions (no GPU). A freeze is a set of picture samples (pixel, colour, depth value)
  * turned into room positions through the camera that saw them.
  *
- *   pixel -> ray       the same `viewSetup(camera, W, H)` as Picture to Splats (lib/splat-math.ts). The pixel is measured from the frame centre,
+ *   pixel -> ray       the same `viewSetup(camera, W, H)` as Image to Splats (lib/splat-math.ts). The pixel is measured from the frame centre,
  *                      divided by half the short side and moved back by the lens shift; that is x, y in "short half-sides". Times tanH it is
  *                      in focal lengths, where the camera's lens bend `lensK` lives (x_d = x_u (1 + k r_u^2), COLMAP's SIMPLE_RADIAL). The bend is
  *                      undone first (two Newton steps), then   dir = normalize(fwd + x_u right + y_u up)   and   P = position + t dir.

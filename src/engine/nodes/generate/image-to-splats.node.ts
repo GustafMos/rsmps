@@ -7,7 +7,7 @@ import { PIVOT_PARAMS } from '../../lib/gen-3d';
 import { SPLAT_XFORM, viewIntoObject } from '../../lib/splat-scene';
 
 /**
- * Picture to Splats: a picture (and optionally its depth) becomes a cloud of Gaussian splats ON THE GPU, one splat per sampled pixel of
+ * Image to Splats: a picture (and optionally its depth) becomes a cloud of Gaussian splats ON THE GPU, one splat per sampled pixel of
  * a grid, and is drawn from any camera: soft, painterly 2.5D parallax. Nothing is read back and nothing is sorted: the vertex shader turns
  * the instance index into a grid cell, unprojects the cell through the capture camera with its depth and builds the splat's covariance from
  * the neighbouring depths (flat along the estimated surface normal, as wide as the cell's footprint, so the capture view has no holes).
@@ -16,7 +16,7 @@ import { SPLAT_XFORM, viewIntoObject } from '../../lib/splat-scene';
  */
 export default defineNode({
   id: 'image-to-splats',
-  title: 'Picture to Splats',
+  title: 'Image to Splats',
   category: 'generate',
   description:
     'Turns a picture into soft 3D splats and lets you move a camera around it: quick 2.5D parallax from any photo, video frame or 3D render. Wire a depth picture (Depth from Picture, an AI depth map, or the Depth output of 3D Object / SDF 3D / Image to 3D) for real relief; without one the depth is a labeled GUESS (a flat card, brightness, or a center bulge). Splats are generated on the GPU, one per sampled pixel, so video works every frame. Depth jumps stretch splats into ragged smears: Edge break drops or shrinks them.',
@@ -30,7 +30,7 @@ export default defineNode({
     needs: [{ input: 'image', hint: 'Wire the picture to turn into splats.' }],
     seeAlso: ['splat-3d', 'depth-estimate', 'camera'],
   },
-  keywords: ['depth', '2.5d', 'parallax', 'point cloud', 'quick splat', 'splat', 'gaussian', 'depth map', 'photo to 3d', 'ken burns', 'dolly', 'camera move', 'z depth', 'relief', 'midas', 'depth anything'],
+  keywords: ['depth', '2.5d', 'parallax', 'point cloud', 'quick splat', 'splat', 'gaussian', 'depth map', 'photo to 3d', 'ken burns', 'dolly', 'camera move', 'z depth', 'relief', 'midas', 'depth anything', 'Picture to Splats'],
   inputs: {
     image: { type: 'image', required: true, label: 'Picture' },
     depth: { type: 'image', label: 'Depth' },
