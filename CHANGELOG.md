@@ -4,6 +4,12 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+### Changed
+- Live pictures run much smoother with "look back" effects. Echo, Frame Blend, Motion Smear, trails, Smooth, Delay and other effects that use earlier frames no longer redo everything before them once per earlier frame when the picture comes from a camera, a screen, a phone or a live address. The picture is drawn once per frame and the earlier ones are remembered.
+- Finders no longer hold up live frames. Detect Blobs, Detect Color, Detect Motion and Regions From Mask used to stop every frame until the graphics card answered. While playing they now carry on with the newest answer, so boxes follow a frame or two behind. Exports and stepping through frames are exact, as before.
+- Person Mask, Detect Faces, AI Mask and Marker Camera had the same wait behind a camera, screen, phone or live address (they only skipped it for video files). They now skip it there too.
+- Flags, capes and cloth simulate about one and a half times faster, shapes are found two to three times faster in the finders, and Scatter on Surface prepares big models faster. These parts now run in Rust (compiled into the app, nothing to install) and give exactly the same pictures as before.
+
 ### Fixed
 - Phone: dragging can no longer zoom or shift the whole page. If it ever happens (the app drawn small with black space, or pushed aside), the layout snaps back by itself. Searching for nodes with the keyboard up no longer pushes the page aside either.
 - Cameras left on Resolution "Auto" now open at up to 1920 × 1080. Before, the browser opened them at 640 × 480, so the picture and every recording of it looked soft and noisy.

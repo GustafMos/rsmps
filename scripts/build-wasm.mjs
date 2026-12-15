@@ -19,7 +19,7 @@ const check = process.argv.includes('--check');
 const rustflags = [process.env.RUSTFLAGS ?? '', '-C target-feature=+simd128', `--remap-path-prefix=${root}=.`].join(' ').trim();
 const home = process.env.HOME ?? '';
 const env = { ...process.env, RUSTFLAGS: rustflags, PATH: `${process.env.PATH}:${home}/.cargo/bin:/root/.cargo/bin` };
-const r = spawnSync('cargo', ['build', '--release', '--target', 'wasm32-unknown-unknown', '--manifest-path', path.join(crate, 'Cargo.toml')], { stdio: 'inherit', env });
+const r = spawnSync('cargo', ['build', '--release', '--target', 'wasm32-unknown-unknown', '--manifest-path', path.join(crate, 'Cargo.toml')], { stdio: 'inherit', env, cwd: crate }); // run inside the crate so its rust-toolchain.toml picks the compiler
 if (r.status !== 0) {
   console.error('cargo build failed');
   process.exit(r.status ?? 1);
