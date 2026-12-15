@@ -118,7 +118,7 @@ export default defineNode({
       found = await trackerFor(service).run(ctx.path, {
         timeMs,
         exact: ctx.quality === 'final',
-        signature: ctx.inputSignature('image'),
+        signature: ctx.inputSignature('image', { ignoreLiveTick: true }),
         job: async () => {
           // The picture is shrunk and its read-back started right here, before anything is awaited: the frame may end while the segmenter works.
           const small = fitTo(gpu, img, PERSON_MASK_MODEL.long);

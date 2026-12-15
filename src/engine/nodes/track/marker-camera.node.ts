@@ -328,7 +328,7 @@ export default defineNode({
       const found = await sightingTracker.run(ctx.path, {
         timeMs: ctx.time.seconds * 1000,
         exact: ctx.quality === 'final',
-        signature: `${analysis}|${id}|${ctx.inputSignature('image')}`,
+        signature: `${analysis}|${id}|${ctx.inputSignature('image', { ignoreLiveTick: true })}`,
         job: async () => {
           const small = greyCopy(ctx.gpu, img!, analysis);
           const readback = ctx.gpu.read(small, false);
