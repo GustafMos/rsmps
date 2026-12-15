@@ -8,7 +8,7 @@
  * IndexedDB (the presets store, ids prefixed `node:`).
  */
 import type { Registry } from '../engine/define';
-import { groupData, GROUP_TYPE, validateGroupNode, withoutProcessResults } from '../engine/group';
+import { cleanGroupParams, groupData, isCategory, GROUP_TYPE, validateGroupNode, withoutProcessResults } from '../engine/group';
 import { CATEGORIES, type Category, type NodeInstance } from '../engine/types';
 import { holdRemoteInGroup, type HeldNode } from './remote-hold';
 import { safeClone } from './share';
@@ -69,7 +69,7 @@ export interface NodePresetApi {
 }
 
 const str = (v: unknown, max: number, fallback = ''): string => (typeof v === 'string' ? v.trim().slice(0, max) : fallback);
-const category = (v: unknown, fallback: Category = 'math'): Category => (typeof v === 'string' && v in CATEGORIES ? (v as Category) : fallback);
+const category = (v: unknown, fallback: Category = 'math'): Category => (isCategory(v) ? (v as Category) : fallback);
 
 function cleanMeta(meta: Partial<NodePresetMeta>, group: NodePreset['group']): NodePresetMeta {
   const d = groupData(group);
@@ -85,7 +85,7 @@ function cleanMeta(meta: Partial<NodePresetMeta>, group: NodePreset['group']): N
 export function groupRecord(node: Pick<NodeInstance, 'type' | 'params' | 'label'>, clearOf: (n: NodeInstance) => Record<string, unknown> | null = () => null): NodePreset['group'] {
   if (node.type !== GROUP_TYPE) throw new Error('Only a group node can be saved as a node.');
   const clean = withoutProcessResults(structuredClone({ id: 'x', x: 0, y: 0, ...node }) as NodeInstance, clearOf);
-  const params = { ...clean.params };
+  const params = cleanGroupParams(clean.params);
   delete params.ui;
   return { type: GROUP_TYPE, params, ...(node.label ? { label: node.label } : {}) };
 }
@@ -117,7 +117,7 @@ export function parseNodePresetFile(text: string, registry: Pick<Registry, 'get'
   if (!g || typeof g !== 'object' || g.type !== GROUP_TYPE || !g.params || typeof g.params !== 'object') throw new Error('The saved node has no group inside.');
   const problems = validateGroupNode({ id: 'imported', x: 0, y: 0, type: GROUP_TYPE, params: g.params }, registry);
   if (problems.length) throw new Error(`This saved node cannot be used: ${problems.slice(0, 3).join('; ')}.`);
-  const group: NodePreset['group'] = { type: GROUP_TYPE, params: safeClone(g.params) as Record<string, unknown>, ...(typeof g.label === 'string' ? { label: g.label.slice(0, 60) } : {}) };
+  const group: NodePreset['group'] = { type: GROUP_TYPE, params: cleanGroupParams(safeClone(g.params) as Record<string, unknown>), ...(typeof g.label === 'string' ? { label: g.label.slice(0, 60) } : {}) };
   return { schema: NODE_FILE_SCHEMA, version: 1, ...cleanMeta(f, group), group };
 }
 

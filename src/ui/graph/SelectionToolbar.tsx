@@ -92,6 +92,11 @@ export function SelectionToolbar() {
   );
   return (
     <div ref={el} className="rs-seltb" role="toolbar" aria-label="Selected nodes" data-nodrag onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
+      {selection.length > 1 && !selection.some((id) => { const n = graph.nodes.find((x) => x.id === id); return !n || isBoundaryNode(n); }) && (
+        <button className="rs-seltb__make" title="Turn the selected nodes into one node you can reuse and share" onClick={() => ed.openMakeNode()}>
+          <Icon name="puzzle" size={15} /> Make it a node
+        </button>
+      )}
       {btn('copy', 'Duplicate', 'Duplicate (Ctrl+D)', () => ed.duplicate())}
       {btn('trash', 'Delete', 'Delete (Del)', () => ed.deleteSelection())}
       {btn('bypass', 'Bypass', 'Bypass (B)', () => selection.forEach((id) => ed.toggleBypass(id)), !!single?.bypass)}

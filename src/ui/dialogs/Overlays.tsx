@@ -15,6 +15,7 @@ import { AboutDialog } from './AboutDialog';
 import { BlankSheetsDialog } from '../scan/BlankSheetsDialog';
 import { SettingsDialog } from '../settings/SettingsDialog';
 import { ConfirmHost, SaveNodeDialog } from './GroupDialogs';
+import { MakeNodeDialog } from './MakeNodeDialog';
 import { UpgradeDialog } from '../upgrade/UpgradeDialog';
 
 export function DialogHost() {
@@ -31,6 +32,8 @@ function DialogSwitch() {
   switch (dialog) {
     case 'saveNode':
       return <SaveNodeDialog />;
+    case 'makeNode':
+      return <MakeNodeDialog />;
     case 'export':
       return <ExportDialog />;
     case 'plugins':

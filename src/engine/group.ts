@@ -75,7 +75,22 @@ export interface GroupExposed {
   node: string;
   param: string;
   def: ParamDef;
+  /** Shown on the group node only when its "Advanced settings" box is ticked (set by "Make it a node"). */
+  advanced?: boolean;
 }
+
+/** The "How to use" of a made node: what it does and up to GROUP_GUIDE_STEPS short steps. */
+export interface GroupGuide {
+  does: string;
+  steps: string[];
+}
+
+/** Icon names a made node can use (a subset of the UI's icon set; `ui/components/Icon.tsx` has a test that every one exists). */
+export const GROUP_ICONS = ['stack', 'orbit', 'palette', 'brush', 'image', 'video', 'audio', 'cube', 'diamond', 'focus', 'layout', 'grid', 'frame', 'puzzle', 'camera', 'eyedrop', 'swap', 'loop', 'pin', 'gear', 'bug', 'coffee', 'keyboard', 'plug'] as const;
+export type GroupIcon = (typeof GROUP_ICONS)[number];
+export const GROUP_GUIDE_STEPS = 4;
+/** Size caps of the words a made node carries (files from outside are cut to these). */
+export const GROUP_TEXT_MAX = { title: 60, description: 600, does: 200, step: 160, label: 32 } as const;
 
 export interface GroupData {
   kind: GroupKind;
@@ -85,6 +100,8 @@ export interface GroupData {
   /** An icon name of the UI (stack glyph when absent). */
   icon?: string;
   description?: string;
+  /** "How to use" of a made node (shown in the inspector like a built-in node's). */
+  guide?: GroupGuide;
   nodes: NodeInstance[];
   edges: Edge[];
   inputs: GroupPort[];
@@ -102,7 +119,7 @@ export interface GroupData {
 }
 
 /** Params of a group node that are not exposed values. Exposed ids must not use these. */
-export const GROUP_KEYS: readonly string[] = ['kind', 'title', 'color', 'icon', 'description', 'nodes', 'edges', 'inputs', 'outputs', 'exposed', 'sdfScene', 'count', 'mode', 'blend', 'opacity', 'ui', PROCESS_PARAM];
+export const GROUP_KEYS: readonly string[] = ['kind', 'title', 'color', 'icon', 'description', 'guide', 'nodes', 'edges', 'inputs', 'outputs', 'exposed', 'sdfScene', 'count', 'mode', 'blend', 'opacity', 'ui', PROCESS_PARAM];
 
 export const REPEAT_BLENDS = [
   { value: 'normal', label: 'Normal' },
@@ -151,6 +168,60 @@ function withSceneParams(listed: GroupExposed[], nodes: NodeInstance[]): GroupEx
   return out;
 }
 
+/** Is this a category key? (An own key only: `in` would also accept `__proto__` or `constructor` from a file.) */
+export function isCategory(v: unknown): v is Category {
+  return typeof v === 'string' && Object.prototype.hasOwnProperty.call(CATEGORIES, v);
+}
+
+/** A known icon name, or undefined (an unknown name from a file falls back to the default stack icon). */
+export function groupIconOf(v: unknown): GroupIcon | undefined {
+  return typeof v === 'string' && (GROUP_ICONS as readonly string[]).includes(v) ? (v as GroupIcon) : undefined;
+}
+
+/** A "How to use" cut to its caps; undefined when it says nothing. */
+export function cleanGuide(v: unknown): GroupGuide | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const g = v as { does?: unknown; steps?: unknown };
+  const does = typeof g.does === 'string' ? g.does.trim().slice(0, GROUP_TEXT_MAX.does) : '';
+  const steps = (Array.isArray(g.steps) ? g.steps : []).filter((x): x is string => typeof x === 'string').map((x) => x.trim().slice(0, GROUP_TEXT_MAX.step)).filter(Boolean).slice(0, GROUP_GUIDE_STEPS);
+  return does || steps.length ? { does, steps } : undefined;
+}
+
+/**
+ * The made-node words of a group's params cut to their caps and checked: unknown icon / colour dropped, guide trimmed, exposed labels
+ * and flags cleaned. Files from outside go through it (`parseNodePresetFile`), and so does saving. Returns a new params object.
+ */
+export function cleanGroupParams(params: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...params };
+  if (typeof out.title === 'string') out.title = out.title.trim().slice(0, GROUP_TEXT_MAX.title);
+  else delete out.title;
+  if (typeof out.description === 'string') out.description = out.description.trim().slice(0, GROUP_TEXT_MAX.description);
+  else delete out.description;
+  if (!isCategory(out.color)) delete out.color;
+  const icon = groupIconOf(out.icon);
+  if (icon) out.icon = icon;
+  else delete out.icon;
+  const guide = cleanGuide(out.guide);
+  if (guide) out.guide = guide;
+  else delete out.guide;
+  if (Array.isArray(out.exposed)) {
+    out.exposed = (out.exposed as GroupExposed[]).map((x) => {
+      if (!x || typeof x !== 'object') return x;
+      const c: GroupExposed = { ...x, label: typeof x.label === 'string' ? x.label.slice(0, GROUP_TEXT_MAX.label) : String(x.param ?? '') };
+      if (x.advanced === true) c.advanced = true;
+      else delete c.advanced;
+      return c;
+    });
+  }
+  if (Array.isArray(out.nodes)) {
+    out.nodes = (out.nodes as NodeInstance[]).map((n) => (n && typeof n === 'object' && n.type === GROUP_TYPE && n.params && typeof n.params === 'object' ? { ...n, params: cleanGroupParams(n.params) } : n));
+  }
+  for (const k of ['inputs', 'outputs'] as const) {
+    if (Array.isArray(out[k])) out[k] = (out[k] as GroupPort[]).map((p) => (p && typeof p === 'object' && typeof p.name === 'string' ? { ...p, name: p.name.slice(0, GROUP_TEXT_MAX.label) } : p));
+  }
+  return out;
+}
+
 /** The group record of a group node, with missing fields defaulted (never throws). */
 export function groupData(node: Pick<NodeInstance, 'params'>): GroupData {
   const p = node.params ?? {};
@@ -158,9 +229,10 @@ export function groupData(node: Pick<NodeInstance, 'params'>): GroupData {
   return {
     kind,
     title: typeof p.title === 'string' ? p.title : undefined,
-    color: typeof p.color === 'string' && p.color in CATEGORIES ? (p.color as Category) : undefined,
-    icon: typeof p.icon === 'string' ? p.icon : undefined,
+    color: isCategory(p.color) ? (p.color as Category) : undefined,
+    icon: groupIconOf(p.icon),
     description: typeof p.description === 'string' ? p.description : undefined,
+    guide: cleanGuide(p.guide),
     nodes: arr<NodeInstance>(p.nodes),
     edges: arr<Edge>(p.edges),
     inputs: arr<GroupPort>(p.inputs),
@@ -235,6 +307,7 @@ export function groupDefOf(node: Pick<NodeInstance, 'params' | 'type'>): AnyNode
     // an SDF Scene shows its render settings with their groups and conditions (the plain snapshot drops both)
     const full = data.sdfScene && x.param === x.id ? (SDF_SCENE_PARAMS as Record<string, ParamDef>)[x.id] : undefined;
     params[x.id] = full ? ({ ...full, label: x.label } as ParamDef) : cleanParamDef(x.def, x.label);
+    if (x.advanced === true) params[x.id] = { ...params[x.id], advanced: true } as ParamDef;
   }
   const title = data.title || (data.sdfScene ? 'SDF Scene' : data.kind === 'repeat' ? 'Repeat' : 'Group');
   const def: AnyNodeDef = {
@@ -245,6 +318,7 @@ export function groupDefOf(node: Pick<NodeInstance, 'params' | 'type'>): AnyNode
     inputs,
     outputs,
     params,
+    ...(data.guide ? { guide: { does: data.guide.does || 'A node made from other nodes.', steps: data.guide.steps.length ? data.guide.steps : ['Wire what it needs into its inputs, then change the settings shown on the node.'] } } : {}),
     summary: () => {
       const n = data.nodes.length;
       const base = `${n} node${n === 1 ? '' : 's'}`;
@@ -1050,18 +1124,24 @@ export function exposableParams(group: NodeInstance, registry: Pick<Registry, 'g
     const def = defOf(registry, n);
     if (!def) continue;
     for (const [key, p] of Object.entries(def.params as Record<string, ParamDef>)) {
-      if (p.visibleIf && (p as { visibleIf: (x: Record<string, unknown>) => boolean }).visibleIf.length === 0) {
-        try {
-          if (!(p.visibleIf as () => boolean)()) continue; // permanently hidden params (handles, internal state)
-        } catch {
-          /* show it */
-        }
-      }
-      if (key === PROCESS_PARAM) continue;
+      if (!isExposableParam(key, p)) continue;
       out.push({ node: n.id, nodeLabel: n.label || def.title, param: key, label: p.label ?? key, def: p });
     }
   }
   return out;
+}
+
+/** Can this setting be shown on a group? (Not the stored-result handle, not a setting that is permanently hidden: handles, internal state.) */
+export function isExposableParam(key: string, p: ParamDef): boolean {
+  if (key === PROCESS_PARAM) return false;
+  if (p.visibleIf && (p as { visibleIf: (x: Record<string, unknown>) => boolean }).visibleIf.length === 0) {
+    try {
+      if (!(p.visibleIf as () => boolean)()) return false;
+    } catch {
+      /* show it */
+    }
+  }
+  return true;
 }
 
 /** Pure: the group with inner param `node.param` exposed under a fresh id (its current value copied onto the group). */
@@ -1077,7 +1157,7 @@ export function exposeParam(graph: GraphDoc, groupId: string, node: string, para
   const used = new Set([...d.exposed.map((x) => x.id), ...d.inputs.map((p) => p.id), ...d.outputs.map((p) => p.id), ...GROUP_KEYS]);
   while (used.has(`x${k}`)) k++;
   const id = `x${k}`;
-  const x: GroupExposed = { id, label: (label ?? pdef.label ?? param).slice(0, 24), node, param, def: snapshotParamDef(pdef) };
+  const x: GroupExposed = { id, label: (label ?? pdef.label ?? param).slice(0, GROUP_TEXT_MAX.label), node, param, def: snapshotParamDef(pdef) };
   const value = inner.params[param] === undefined ? structuredClone(pdef.default) : structuredClone(inner.params[param]);
   return { ...graph, nodes: graph.nodes.map((n) => (n.id === groupId ? { ...n, params: { ...n.params, exposed: [...d.exposed, x], [id]: value } } : n)) };
 }
@@ -1101,10 +1181,11 @@ export function unexposeParam(graph: GraphDoc, groupId: string, exposedId: strin
 }
 
 /** Pure: rename / reorder exposed params (`order` = exposed ids in the new order; missing ids keep their place at the end). */
-export function editExposed(graph: GraphDoc, groupId: string, patch: { rename?: Record<string, string>; order?: string[] }): GraphDoc {
+export function editExposed(graph: GraphDoc, groupId: string, patch: { rename?: Record<string, string>; order?: string[]; advanced?: Record<string, boolean> }): GraphDoc {
   const g = graph.nodes.find((n) => n.id === groupId && n.type === GROUP_TYPE);
   if (!g) return graph;
-  let list = groupData(g).exposed.map((x) => (patch.rename?.[x.id] !== undefined ? { ...x, label: patch.rename[x.id].trim().slice(0, 24) || x.label } : x));
+  let list = groupData(g).exposed.map((x) => (patch.rename?.[x.id] !== undefined ? { ...x, label: patch.rename[x.id].trim().slice(0, GROUP_TEXT_MAX.label) || x.label } : x));
+  if (patch.advanced) list = list.map((x) => { if (patch.advanced![x.id] === undefined) return x; const { advanced: _a, ...rest } = x; return patch.advanced![x.id] ? { ...rest, advanced: true } : rest; });
   if (patch.order) {
     const rank = new Map(patch.order.map((id, i) => [id, i]));
     list = [...list].sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9));

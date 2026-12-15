@@ -208,6 +208,7 @@ export function NodeContextMenu() {
       : []),
     { label: 'Copy', icon: 'copy', onClick: () => ed.copy(), shortcut: 'Ctrl+C' },
     { label: 'Paste', icon: 'copy', onClick: () => ed.paste(), shortcut: 'Ctrl+V', disabled: !ed.hasClipboard() },
+    ...(multi && !boundary ? [{ label: 'Make it a node…', icon: 'puzzle' as const, onClick: () => ed.openMakeNode() } as MenuItem] : []),
     { label: 'Group', icon: 'stack', onClick: () => ed.groupNodes(), shortcut: bindingsOf('graph.makeGroup')[0], disabled: boundary },
     { label: 'Repeat', onClick: () => ed.groupNodes('repeat'), shortcut: bindingsOf('graph.repeat')[0], disabled: boundary },
     ...(node && def && !multi ? [{ label: node.showAll ? 'Show fewer inputs' : 'Show all inputs', icon: 'plug' as const, onClick: () => setShowAll(ed, node.id, !node.showAll) } as MenuItem] : []),

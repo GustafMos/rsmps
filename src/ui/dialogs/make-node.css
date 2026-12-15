@@ -1,0 +1,36 @@
+/* "Make it a node" sheet. Tokens only; phone sizes follow docs/UI_RULES.md (40 px targets). */
+.rs-mkn__in { min-width: 0; }
+.rs-mkn__cat { display: flex; align-items: center; gap: var(--s-2); }
+.rs-mkn__cat .rs-input { flex: 1; }
+.rs-mkn__chip { flex: none; width: 8px; height: var(--ctl-h-lg); }
+.rs-mkn__icons { display: flex; flex-wrap: wrap; gap: var(--s-1); }
+.rs-mkn__icon { display: grid; place-items: center; width: 32px; height: 32px; background: var(--bg-1); border: 1px solid var(--line); color: var(--text-dim); cursor: pointer; }
+.rs-mkn__icon:hover { border-color: var(--bg-5); color: var(--text); }
+.rs-mkn__icon.is-on { background: var(--accent); border-color: var(--accent-hi); color: #fff; }
+.rs-mkn__step { display: flex; gap: var(--s-1); align-items: center; }
+.rs-mkn__step .rs-input { flex: 1; }
+.rs-mkn__add { align-self: flex-start; }
+.rs-mkn__h { font-size: var(--fs-md); font-weight: 600; color: var(--text); }
+.rs-mkn__node { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-2); background: var(--bg-1); border: 1px solid var(--line); }
+.rs-mkn__nodename { font-size: var(--fs-sm); font-weight: 600; color: var(--text); }
+.rs-mkn__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); min-height: 28px; }
+.rs-mkn__hint { color: var(--text-faint); font-size: var(--fs-xs); }
+.rs-mkn__opts { display: flex; gap: var(--s-1); align-items: center; flex: 1; min-width: 200px; }
+.rs-mkn__rename { flex: 1; }
+.rs-mkn__adv.is-on { border-color: var(--accent-hi); color: var(--text); }
+.rs-mkn__port { display: flex; align-items: center; gap: var(--s-2); }
+.rs-mkn__port .rs-input { flex: 1; }
+.rs-mkn__pl { width: 28px; color: var(--text-dim); font-size: var(--fs-sm); }
+
+html[data-vp='phone'] .rs-mkn__icon { width: 40px; height: 40px; }
+html[data-vp='phone'] .rs-mkn__row { min-height: 44px; }
+html[data-vp='phone'] .rs-mkn__opts { flex-basis: 100%; }
+html[data-vp='phone'] .rs-mkn__adv,
+html[data-vp='phone'] .rs-mkn__add,
+html[data-vp='phone'] .rs-mkn__x { min-height: 40px; min-width: 40px; }
+html[data-vp='phone'] .rs-mkn__in { min-height: 40px; font-size: var(--fs-md); }
+html[data-vp='phone'] .rs-mkn__chip { height: 40px; }
+
+.rs-mkn__row .rs-check { width: auto; flex: 0 1 auto; background: none; border-color: transparent; }
+.rs-mkn__row .rs-check:hover { background: var(--bg-0); }
+html[data-vp='phone'] .rs-mkn__row .rs-check { min-height: 40px; }
