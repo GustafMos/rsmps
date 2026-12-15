@@ -20,6 +20,7 @@
 import { DEPTH_AI_MODEL } from '../engine/lib/depth-ai-bridge';
 import { AI_MASK_MODEL } from '../engine/lib/ai-mask-bridge';
 import { STYLE_AI_MODEL } from '../engine/lib/style-ai-bridge';
+import { NEDO_MODEL } from '../engine/lib/cloth/neural/weights-bridge';
 
 export interface ModelEntry {
   /** Stable id, also the storage key. */
@@ -154,6 +155,26 @@ export const MODEL_CATALOGUE: readonly ModelEntry[] = [
     inputMultiple: 1,
     mean: [0.485, 0.456, 0.406],
     std: [0.229, 0.224, 0.225],
+  },
+  {
+    id: NEDO_MODEL.id,
+    title: 'Detailed cloth solver',
+    summary: 'The learned solver behind Detailed cloth (Flag, Cape, Cloth): finer folds, worked out ahead of time.',
+    revision: NEDO_MODEL.revision,
+    file: 'checkpoints/2026-12-05.pt',
+    url: `https://raw.githubusercontent.com/zhojyu/nedo/${NEDO_MODEL.revision}/checkpoints/2026-12-05.pt`,
+    bytes: 462235,
+    sha256: '2be06733c735120e89ad008b1a79e216290a3026db9b83d5cb6389e06b3c498f',
+    sizeLabel: '0.5 MB',
+    host: 'raw.githubusercontent.com',
+    license: { name: 'Apache-2.0', url: 'https://www.apache.org/licenses/LICENSE-2.0' },
+    attribution: 'Neural Deformable Optimizer (NeDO) weights © Jingyu Zhou, Chenyang Zhou, Junjie Cao, Miles Macklin, Anka He Chen, Apache-2.0',
+    sourceUrl: 'https://github.com/zhojyu/nedo',
+    homepage: 'https://github.com/zhojyu/nedo',
+    // Not an ONNX model: neutral values, as the AdaIN entries do. The app reads the file itself (src/engine/lib/cloth/neural/pt.ts).
+    inputMultiple: 1,
+    mean: [0, 0, 0],
+    std: [1, 1, 1],
   },
   // Find Objects' outline model (RF-DETR-Seg Nano) ships with the app like the object finder: it is not listed here. See FIND_OBJECTS_MODEL.
 ];

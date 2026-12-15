@@ -47,6 +47,7 @@ import { SignalRouter } from './signals';
 import { readGameControl } from './game-input';
 import { ScanImpl } from './scan';
 import { installDepthAi } from './depth-ai';
+import { installNedoWeights } from './nedo-weights';
 import { installFaceDetect } from './face-detect';
 import { installBodyPose } from './body-pose';
 import { installAnimalPose } from './animal-pose';
@@ -235,6 +236,7 @@ export const createIo: CreateIo = async () => {
   library.cameraTrack = createCameraTrackHost() ?? undefined; // desktop app only: Track Camera's COLMAP pipeline
   exporter.setProcesses(processes); // the export gate
   installDepthAi(); // AI Depth jobs find their model runtime here (nothing is loaded or downloaded until a job asks)
+  installNedoWeights(); // Detailed cloth finds its weights here (nothing is loaded or downloaded until a cloth asks)
   installFaceCapture(); // Face Capture likewise (same package and WebAssembly as Body Pose, its own small model file)
   installBodyPose(); // Body Pose finds its model runtime here (the model file ships with the app; nothing loads until a node asks)
   installFindObjects(); // Find Objects: boxes and outlines, both models ship with the app and load on first use (nothing loads here)
