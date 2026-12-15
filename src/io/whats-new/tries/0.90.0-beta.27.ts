@@ -75,16 +75,16 @@ export const TRIES: Try[] = [
     focus: 'out',
   },
 
-  // Grade this and Match Colors (pro overhaul, phase 7a)
+  // Add grade and Color Match (pro overhaul, phase 7a)
   {
-    id: 'b90-27-grade-this',
+    id: 'b90-27-add-grade',
     version: '0.90.0-beta.27',
-    title: 'Grade this',
+    title: 'Add grade',
     steps: [
       'Click the Gradient node (the picture on the left).',
-      'In the Inspector open the Do more tab, find the Color section and tap Grade this. (Or right-click the node, or long-press it on a phone, and choose Grade this.)',
+      'In the Inspector open the Do more tab, find the Color section and tap Add grade. (Or right-click the node, or long-press it on a phone, and choose Add grade.)',
       'Four nodes appear after the Gradient, wired, in a frame called Grade: White Balance, Exposure, Color Wheels and Curves. The Color Wheels settings open at once. The picture has not changed yet.',
-      'Drag the Shadows wheel in Color Wheels toward blue: the dark parts of the picture turn blue.',
+      'Drag the Lift wheel (Shadows) in Color Wheels toward blue: the dark parts of the picture turn blue.',
       'Press undo once: all four nodes go away together.',
     ],
     expect: 'A frame called Grade with four nodes wired after the picture. The picture only changes when you move something, and one undo removes the whole frame.',
@@ -96,22 +96,41 @@ export const TRIES: Try[] = [
     focus: 'grad',
   },
   {
-    id: 'b90-27-match-colors',
+    id: 'b90-27-color-match',
     version: '0.90.0-beta.27',
-    title: 'Match Colors',
+    title: 'Color Match',
     steps: [
-      'Look at the Output: the cool blue picture (Image) with the warm picture (Look like this) beside it.',
-      'Click Match Colors and slide Amount from 0 to 1.',
+      'Look at the Output: the cool blue picture (Image) with the warm picture (Reference) beside it.',
+      'Click Color Match and slide Amount from 0 to 1.',
       'Switch off Match color, then Match brightness, to take only one of the two.',
     ],
     expect: 'The blue picture slides from its own colors to the overall brightness and colors of the warm one. At 0 it is unchanged.',
     nodes: [
       { id: 'img', type: 'gradient', at: [0, 0], label: 'Image', params: { kind: 'linear', colors: [[0.05, 0.1, 0.3], [0.3, 0.55, 0.8]] } },
-      { id: 'ref', type: 'gradient', at: [0, 576], label: 'Look like this', params: { kind: 'linear', colors: [[0.55, 0.2, 0.05], [0.98, 0.8, 0.45]] } },
-      { id: 'match', type: 'match-colors', at: [390, 0], label: 'Match Colors', params: { amount: 1 } },
+      { id: 'ref', type: 'gradient', at: [0, 576], label: 'Reference', params: { kind: 'linear', colors: [[0.55, 0.2, 0.05], [0.98, 0.8, 0.45]] } },
+      { id: 'match', type: 'match-colors', at: [390, 0], label: 'Color Match', params: { amount: 1 } },
       { id: 'out', type: 'image-out', at: [780, 0], label: 'Output', params: { enabled: false } },
     ],
     wires: ['img>match.image', 'ref>match.reference', 'match>out'],
     focus: 'out',
+  },
+  {
+    id: 'b90-27-old-names',
+    version: '0.90.0-beta.27',
+    title: 'Old names still find nodes',
+    steps: [
+      'Look at the graph: a picture with a Color Match node already after it.',
+      'Open the Add menu (the + button) and type the old name: Match Colors.',
+      'Color Match is in the results. Tap it to add a second one, then undo.',
+      'Try another old name, for example Picture Math or Compare Pictures: the renamed node (Image Math, Image Compare) shows up.',
+    ],
+    expect: 'Typing an old plain name finds the node under its new, professional name.',
+    nodes: [
+      { id: 'img', type: 'gradient', at: [0, 0], label: 'Picture', params: { kind: 'linear', colors: [[0.05, 0.1, 0.3], [0.3, 0.55, 0.8]] } },
+      { id: 'match', type: 'match-colors', at: [390, 0], label: 'Color Match', params: { amount: 1 } },
+      { id: 'out', type: 'image-out', at: [780, 0], label: 'Output', params: { enabled: false } },
+    ],
+    wires: ['img>match.image', 'match>out'],
+    focus: 'match',
   },
 ];
