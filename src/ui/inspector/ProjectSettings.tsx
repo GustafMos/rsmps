@@ -50,7 +50,7 @@ export function WorkModeSection() {
     <div className="rs-insp__stack">
       <p className="rs-insp__hint rs-insp__decided" data-testid="decided-line"><strong>Decided by your outputs.</strong> {line}</p>
       <details className="rs-insp__hand" open={!!workMode}>
-        <summary className="rs-insp__handsum">Set it by hand</summary>
+        <summary className="rs-insp__handsum">Manual</summary>
         <WorkModePicker />
         <p className="rs-insp__hint">Live: nodes that will not keep up live show a warning. Making a file: nodes show what the final High quality render will raise them to. What you pick here wins over your outputs.</p>
       </details>
