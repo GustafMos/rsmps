@@ -15,6 +15,7 @@
  * Air: a pressure force per triangle from the cloth's speed relative to the air, plus a little lift (see `aero`).
  * KNOWN LIMIT: no self-collision; cloth can pass through itself (a long fold-over of one sheet is not stopped).
  */
+import { getCore, scratch, view } from '../../../wasm/core';
 import { noise3 } from './noise';
 import { MAX_COLLIDERS, type ClothCollider, type ClothFrame, type ClothSettings, type ClothWind } from './types';
 
@@ -224,10 +225,69 @@ export class Cloth {
     }
 
     // wind of this frame, sampled once per particle at the middle of the frame (noise is slow; this keeps the cost per frame small)
-    this.sampleWind(frame.wind ?? null, (this.frames + 0.5) / s.fps);
-
-    for (let k = 0; k < sub; k++) this.substep(dt, (k + 1) / sub, 1 / sub);
+    const wt = (this.frames + 0.5) / s.fps;
+    if (!this.stepOnCore(sub, dt, frame.wind ?? null, wt)) {
+      this.sampleWind(frame.wind ?? null, wt);
+      for (let k = 0; k < sub; k++) this.substep(dt, (k + 1) / sub, 1 / sub);
+    }
     this.frames++;
+  }
+
+  /**
+   * The wind of the frame and all the small steps in ONE call to the Rust core (rust/core/src/cloth.rs), which does the same maths in the same order
+   * as `substep` below (bit for bit). Everything is copied into the core's scratch memory and positions and speeds copied back, once per
+   * frame, so the core keeps nothing between frames (nothing to free, and a dropped cloth cannot leak). Returns false when the core is
+   * off or refuses, and the JavaScript steps run instead (nothing was changed in that case).
+   */
+  private stepOnCore(sub: number, dt: number, wd: ClothWind | null, wt: number): boolean {
+    const c = getCore();
+    if (!c) return false;
+    const n = this.count, nl = this.la.length, nt = this.tris.length / 3, np = this.pins.length;
+    const CS = MAX_COLLIDERS * SLOT;
+    const ptr = {
+      pos: scratch(c, 'cl.pos', n * 24), prev: scratch(c, 'cl.prev', n * 24), vel: scratch(c, 'cl.vel', n * 24), wind: scratch(c, 'cl.wind', n * 24),
+      w: scratch(c, 'cl.w', n * 8), la: scratch(c, 'cl.la', nl * 4), lb: scratch(c, 'cl.lb', nl * 4), lrest: scratch(c, 'cl.lrest', nl * 8),
+      lstiff: scratch(c, 'cl.lstiff', nl * 8), tris: scratch(c, 'cl.tris', nt * 12), pins: scratch(c, 'cl.pins', np * 4),
+      pinPrev: scratch(c, 'cl.pinprev', np * 24), pinCur: scratch(c, 'cl.pincur', np * 24),
+      colPrev: scratch(c, 'cl.colprev', CS * 8), colCur: scratch(c, 'cl.colcur', CS * 8), colKind: scratch(c, 'cl.colkind', MAX_COLLIDERS),
+      colNow: scratch(c, 'cl.colnow', CS * 8), colMove: scratch(c, 'cl.colmove', MAX_COLLIDERS * 48),
+      u: scratch(c, 'cl.u', 24 * 4), f: scratch(c, 'cl.f', 17 * 8),
+    };
+    // views are made after the last allocation (growing the memory detaches older ones)
+    view(c, Float64Array, ptr.pos, n * 3).set(this.pos);
+    view(c, Float64Array, ptr.vel, n * 3).set(this.vel);
+    view(c, Float64Array, ptr.w, n).set(this.w);
+    view(c, Int32Array, ptr.la, nl).set(this.la);
+    view(c, Int32Array, ptr.lb, nl).set(this.lb);
+    view(c, Float64Array, ptr.lrest, nl).set(this.lrest);
+    view(c, Float64Array, ptr.lstiff, nl).set(this.lstiff);
+    view(c, Uint32Array, ptr.tris, nt * 3).set(this.tris);
+    view(c, Int32Array, ptr.pins, np).set(this.pins);
+    view(c, Float64Array, ptr.pinPrev, np * 3).set(this.pinPrev);
+    view(c, Float64Array, ptr.pinCur, np * 3).set(this.pinCur);
+    view(c, Float64Array, ptr.colPrev, CS).set(this.colPrev);
+    view(c, Float64Array, ptr.colCur, CS).set(this.colCur);
+    view(c, Int8Array, ptr.colKind, MAX_COLLIDERS).set(this.colKind);
+    view(c, Uint32Array, ptr.u, 24).set([
+      n, nl, nt, np, this.colCount, sub, ptr.pos, ptr.prev, ptr.vel, ptr.wind, ptr.w, ptr.la, ptr.lb, ptr.lrest, ptr.lstiff, ptr.tris, ptr.pins,
+      ptr.pinPrev, ptr.pinCur, ptr.colPrev, ptr.colCur, ptr.colKind, ptr.colNow, ptr.colMove,
+    ]);
+    const s = this.settings;
+    const wv = wd?.velocity;
+    view(c, Float64Array, ptr.f, 17).set([
+      dt, s.gravity[0], s.gravity[1], s.gravity[2], s.damping, s.airDrag, s.airLift, s.thickness, s.friction,
+      wd ? 1 : 0, wv?.[0] ?? 0, wv?.[1] ?? 0, wv?.[2] ?? 0, wd?.gust ?? 0, wd?.turbulence ?? 0, s.seed, wt,
+    ]);
+    let code = -1;
+    try {
+      code = c.rs_cloth_step(ptr.u, ptr.f);
+    } catch {
+      code = -1; // a trap leaves our arrays untouched (results are only copied back below)
+    }
+    if (code !== 0) return false;
+    this.pos.set(view(c, Float64Array, ptr.pos, n * 3));
+    this.vel.set(view(c, Float64Array, ptr.vel, n * 3));
+    return true;
   }
 
   private sampleWind(wd: ClothWind | null, t: number): void {
