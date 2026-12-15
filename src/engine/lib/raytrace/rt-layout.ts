@@ -34,6 +34,16 @@ export const RT_STORAGE_BUFFERS = 8;
 /** The Sky's table of bright parts: this many columns and rows (row RT_SKY_ROWS holds the running sum over the rows). */
 export const RT_SKY_COLS = 128;
 export const RT_SKY_ROWS = 64;
+/** Gas boxes the tracer holds (the biggest first; more keep the raster overlay). */
+export const RT_MAX_VOLUMES = 4;
+/** Scatters inside smoke one path may have (apart from the bounces and glass surfaces). */
+export const RT_MAX_VOL_SCATTER = 4;
+/** Sparks of fires drawn by the kernel for the camera ray, over all traced boxes. */
+export const RT_MAX_SPARKS = 48;
+/** One box in the RtVols uniform: 9 vec4. */
+export const RT_VOL_BYTES = 144;
+/** The RtVols uniform (binding 14): head vec4<u32>, 4 boxes, 48 sparks of 2 vec4. */
+export const RT_VOLS_BYTES = 16 + RT_MAX_VOLUMES * RT_VOL_BYTES + RT_MAX_SPARKS * 32;
 
 // ---------------------------------------------------------------- record sizes (bytes)
 export const RT_NODE_BYTES = 32;
@@ -126,6 +136,7 @@ export const RT_NO_MAP = 0xffffffff;
 export const RT_MATF_TRIPLANAR = 1; // colour map without UVs: project from the three axes
 export const RT_MATF_DOUBLE_SIDED = 2;
 export const RT_MATF_PLANAR = 4; // no UVs and the Material is not triplanar: project from the front
+export const RT_MATF_ABSORB = 8; // glass whose colour deepens with thickness: second.rgb = absorption per scene unit
 
 // ---------------------------------------------------------------- types
 /** One mesh's slice of the shared buffers (element numbers; bytes = number * the record size). */
@@ -200,6 +211,33 @@ export interface RtSky {
   cdf?: GPUTexture | null;
 }
 
+/** One gas box for the tracer. Colours are LINEAR (the caller applies raster's pow 2.2). */
+export interface RtVolume {
+  /** The field as a picture of tiles (rgba16float, r = density, g = temperature): the atlas of `gasToAtlas`. */
+  atlas: GPUTexture;
+  cols: number;
+  nx: number;
+  ny: number;
+  nz: number;
+  lo: [number, number, number];
+  hi: [number, number, number];
+  /** Smoke colour = how much light it sends on; opacity per unit length per unit of density. */
+  smoke: [number, number, number];
+  sigma: number;
+  /** Four flame colours, cool to white-hot. */
+  flame: [number, number, number][];
+  /** look.flameGain x look.exposure. */
+  flameGain: number;
+  fireSigma: number;
+  detail: number;
+  time: number;
+  /** Steps along the camera ray; later rays use RtFrame.volLaterSteps. */
+  steps: number;
+  /** Sun and fire light on smoke, 1 = as bright as on a matte face. */
+  lightGain: number;
+  sparks?: { x: number; y: number; z: number; r: number; b: number; heat: number }[];
+}
+
 /** What tracePasses needs per call. All numbers go to a uniform. */
 export interface RtFrame {
   width: number;
@@ -218,6 +256,11 @@ export interface RtFrame {
   lightClamp?: number;
   /** Fire lights in raster's layout (FIRE_LIGHT_FLOATS floats: header vec4 with the count in x, then position + reach and colour per light); null / absent = none. */
   lights?: GPUBuffer | null;
+  /** Gas boxes to trace (at most RT_MAX_VOLUMES are read); null / absent / empty = none, and the picture is bit-identical to a scene without any. */
+  volumes?: RtVolume[] | null;
+  /** March steps of rays after the camera ray (default 24) and of shadow rays (default 16). */
+  volLaterSteps?: number;
+  volShadowSteps?: number;
 }
 
 // ---------------------------------------------------------------- helpers
@@ -282,12 +325,22 @@ struct RtMat {
 }
 `;
 
+/** The gas uniform (binding 14). rt-layout.test.ts checks its size. */
+export const RT_WGSL_VOL_STRUCTS = /* wgsl */ `
+struct RtVol {
+  lo: vec4<f32>, hi: vec4<f32>, dims: vec4<f32>, smoke: vec4<f32>, k: vec4<f32>,
+  fA: vec4<f32>, fB: vec4<f32>, fC: vec4<f32>, fD: vec4<f32>,
+}
+struct RtVols { head: vec4<u32>, vol: array<RtVol, ${RT_MAX_VOLUMES}>, sparks: array<vec4<f32>, ${RT_MAX_SPARKS * 2}> }
+`;
+
 /** WGSL constants for the flag bits and limits (values, not uniforms: they are layout, not user numbers). */
 export const RT_WGSL_CONSTS = /* wgsl */ `
 const RT_STACK: u32 = ${RT_STACK}u;
 const RT_MAX_BOUNCES: u32 = ${RT_MAX_BOUNCES}u;
 const RT_MAX_STEPS: u32 = ${RT_MAX_STEPS}u;
 const RT_MAX_GLASS: u32 = ${RT_MAX_GLASS}u;
+const RT_MAX_VOL_SCATTER: u32 = ${RT_MAX_VOL_SCATTER}u;
 const RT_NO_MAP: u32 = 0xffffffffu;
 const RT_INST_DOUBLE_SIDED: u32 = ${RT_INST_DOUBLE_SIDED}u;
 const RT_INST_FLAT: u32 = ${RT_INST_FLAT}u;
@@ -306,6 +359,7 @@ const RT_MAT_SOFT: u32 = ${RT_MAT_SOFT}u;
 const RT_MATF_TRIPLANAR: u32 = ${RT_MATF_TRIPLANAR}u;
 const RT_MATF_DOUBLE_SIDED: u32 = ${RT_MATF_DOUBLE_SIDED}u;
 const RT_MATF_PLANAR: u32 = ${RT_MATF_PLANAR}u;
+const RT_MATF_ABSORB: u32 = ${RT_MATF_ABSORB}u;
 `;
 
 /** WGSL twin of rtUnpackNormal / rtUnpackColor. */

@@ -12,10 +12,11 @@
  */
 import type { NodeGpu, SkyValue } from '../../types';
 import { cameraBasis } from '../gen-camera';
+import { gasAtlasSampler } from '../gas/render';
 import {
-  RT_ACCUM_BYTES, RT_ATTR_BYTES, RT_COVER_BYTES, RT_GUIDE_ALBEDO_FORMAT, RT_GUIDE_NORMAL_DEPTH_FORMAT, RT_INST_BYTES, RT_MAT_BYTES, RT_MAX_BOUNCES, RT_MAX_PIXELS,
+  RT_ACCUM_BYTES, RT_ATTR_BYTES, RT_COVER_BYTES, RT_GUIDE_ALBEDO_FORMAT, RT_GUIDE_NORMAL_DEPTH_FORMAT, RT_INST_BYTES, RT_MAT_BYTES, RT_MAX_BOUNCES, RT_MAX_PIXELS, RT_MAX_SPARKS, RT_MAX_VOLUMES, RT_VOLS_BYTES, RT_VOL_BYTES,
   RT_NODE_BYTES, RT_SKY_COLS, RT_SKY_ROWS, RT_TEXTURE_SIZE, RT_TILE_FAST_MS, RT_TILE_MAX, RT_TILE_MIN, RT_TILE_SLOW_MS, RT_TILE_START, RT_TRI_BYTES,
-  type RtFrame, type RtPacked,
+  type RtFrame, type RtPacked, type RtVolume,
 } from './rt-layout';
 import { RT_KERNEL, RT_UNIFORM_BYTES, RT_UNIFORM_FLOATS, RT_UNIFORM_TILE_AT } from './rt-wgsl';
 
@@ -58,6 +59,8 @@ export interface RtScene {
   /** 1 x 1 stand-in for the Sky's table, and four zero floats for the fire lights, bound when there are none. */
   noTable: GPUTexture;
   noLights: GPUBuffer;
+  /** 1 x 1 stand-in for the four gas atlases, bound when a box is not used. */
+  noAtlas: GPUTexture;
   /** The packed scene this was made from (kept to find changed ranges next time; treat as immutable). */
   packed: RtPacked;
   /** Ray offset: 1e-4 of the scene size (at least 1e-4). */
@@ -187,11 +190,12 @@ export function uploadScene(gpu: NodeGpu, packed: RtPacked, prev?: RtScene | nul
   const noSky = prev && !prev.destroyed ? prev.noSky : makeNoSky(gpu);
   const noTable = prev && !prev.destroyed ? prev.noTable : makeNoTable(gpu);
   const noLights = prev && !prev.destroyed ? prev.noLights : makeNoLights(gpu);
+  const noAtlas = prev && !prev.destroyed ? prev.noAtlas : makeNoSky(gpu, 'rt-no-gas-atlas');
   bytes += packed.textures.length ? RT_TEXTURE_SIZE * RT_TEXTURE_SIZE * 4 * packed.textures.length + 8 : 12;
   if (prev) prev.destroyed = true; // its parts are now owned by the new scene
   const b = packed.bounds;
   const extent = Math.max(b[3] - b[0], b[4] - b[1], b[5] - b[2], 1);
-  return { buffers, capacity, textures, texView, textureKey, noSky, noTable, noLights, packed, eps: 1e-4 * extent, tile: prev?.tile ?? RT_TILE_START, bytesWritten, tiles: 0, lastPassMs: 0, lastPassTiles: 0, bytes, destroyed: false };
+  return { buffers, capacity, textures, texView, textureKey, noSky, noTable, noLights, noAtlas, packed, eps: 1e-4 * extent, tile: prev?.tile ?? RT_TILE_START, bytesWritten, tiles: 0, lastPassMs: 0, lastPassTiles: 0, bytes, destroyed: false };
 }
 
 function makeNoTable(gpu: NodeGpu): GPUTexture {
@@ -206,8 +210,8 @@ function makeNoLights(gpu: NodeGpu): GPUBuffer {
   return b;
 }
 
-function makeNoSky(gpu: NodeGpu): GPUTexture {
-  const t = gpu.createTexture({ label: 'rt-no-sky', size: { width: 1, height: 1 }, format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST }, 'raytrace');
+function makeNoSky(gpu: NodeGpu, label = 'rt-no-sky'): GPUTexture {
+  const t = gpu.createTexture({ label, size: { width: 1, height: 1 }, format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST }, 'raytrace');
   gpu.device.queue.writeTexture({ texture: t }, f16Zero, { bytesPerRow: 8 }, { width: 1, height: 1 });
   return t;
 }
@@ -253,6 +257,7 @@ export function destroyScene(gpu: NodeGpu, s: RtScene): void {
   gpu.destroyTexture(s.noSky);
   gpu.destroyTexture(s.noTable);
   gpu.destroyBuffer(s.noLights);
+  gpu.destroyTexture(s.noAtlas);
 }
 
 // ---------------------------------------------------------------- tracing
@@ -295,6 +300,38 @@ function frameUniform(scene: RtScene, f: RtFrame): Float32Array<ArrayBuffer> {
 }
 
 /**
+ * The gas uniform (RtVols). Boxes beyond RT_MAX_VOLUMES and sparks beyond RT_MAX_SPARKS are dropped; no boxes = head.x 0, and the kernel
+ * then never reads anything else (the picture is the same bits as before gas existed).
+ */
+function volsUniform(f: RtFrame): { data: ArrayBuffer; boxes: RtVolume[] } {
+  const data = new ArrayBuffer(RT_VOLS_BYTES);
+  const fl = new Float32Array(data), u = new Uint32Array(data);
+  const boxes = (f.volumes ?? []).slice(0, RT_MAX_VOLUMES);
+  let nSpark = 0;
+  boxes.forEach((b, i) => {
+    const o = (16 + i * RT_VOL_BYTES) / 4;
+    fl.set([...b.lo, b.cols], o);
+    fl.set([...b.hi, b.time], o + 4);
+    fl.set([b.nx, b.ny, b.nz, Math.max(1, b.steps)], o + 8);
+    fl.set([...b.smoke, b.sigma], o + 12);
+    fl.set([b.flameGain, b.fireSigma, b.detail, b.lightGain], o + 16);
+    for (let k = 0; k < 4; k++) fl.set([...(b.flame[k] ?? b.flame[b.flame.length - 1] ?? [0, 0, 0]), 0], o + 20 + k * 4);
+    const sparkAt = (16 + RT_MAX_VOLUMES * RT_VOL_BYTES) / 4;
+    for (const sp of b.sparks ?? []) {
+      if (nSpark >= RT_MAX_SPARKS) break;
+      fl.set([sp.x, sp.y, sp.z, sp.r], sparkAt + nSpark * 8);
+      fl.set([sp.heat, sp.b, i, 0], sparkAt + nSpark * 8 + 4);
+      nSpark++;
+    }
+  });
+  u[0] = boxes.length;
+  u[1] = Math.max(1, Math.floor(f.volLaterSteps ?? 24));
+  u[2] = Math.max(1, Math.floor(f.volShadowSteps ?? 16));
+  u[3] = nSpark;
+  return { data, boxes };
+}
+
+/**
  * Add `count` passes (numbered fromPass ...) into the sum buffer. Pass 0 overwrites the sum, the cover and the guides, later ones add.
  * Stops early when `budgetMs` (> 0) has been used, always after a whole pass, and does at least one. Returns the passes done.
  * The tiles of a pass are made one row band at a time with the current tile edge, so the edge can change inside a pass (a slow card
@@ -316,6 +353,10 @@ export async function tracePasses(
   const ubo = gpu.scratch(RT_UNIFORM_BYTES, GPUBufferUsage.UNIFORM, 'rt-frame');
   const data = frameUniform(scene, frame);
   dev.queue.writeBuffer(ubo, 0, data);
+  const vols = volsUniform(frame);
+  const vbo = gpu.scratch(RT_VOLS_BYTES, GPUBufferUsage.UNIFORM, 'rt-gas');
+  dev.queue.writeBuffer(vbo, 0, vols.data);
+  const atlas = (i: number) => gpu.view(vols.boxes[i]?.atlas ?? scene.noAtlas);
   const skyTex = frame.sky.texture ?? scene.noSky;
   const bind = dev.createBindGroup({
     label: 'rt-bind',
@@ -335,6 +376,12 @@ export async function tracePasses(
       { binding: 11, resource: { buffer: accum.cover } },
       { binding: 12, resource: gpu.view(frame.sky.cdf && frame.sky.texture ? frame.sky.cdf : scene.noTable) },
       { binding: 13, resource: { buffer: frame.lights ?? scene.noLights } },
+      { binding: 14, resource: { buffer: vbo, size: RT_VOLS_BYTES } },
+      { binding: 15, resource: atlas(0) },
+      { binding: 16, resource: atlas(1) },
+      { binding: 17, resource: atlas(2) },
+      { binding: 18, resource: atlas(3) },
+      { binding: 19, resource: gasAtlasSampler(dev) },
     ],
   });
   const fixed = opts.tile !== undefined;
@@ -392,6 +439,7 @@ export async function tracePasses(
     scene.lastPassTiles = done > 0 ? firstPassTiles : 0;
     scene.lastPassMs = done > 0 ? (performance.now() - t0) / done : 0;
     gpu.releaseScratch(ubo);
+    gpu.releaseScratch(vbo);
   }
   return done;
 }

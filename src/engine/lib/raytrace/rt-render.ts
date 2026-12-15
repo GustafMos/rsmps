@@ -16,7 +16,7 @@
 import type { CameraValue, ImageValue, ModelPart, NodeGpu, SkyValue } from '../../types';
 import type { ModelRenderCtx, PartsDrawParams } from '../model-render';
 import { resolveAndDenoise } from './rt-denoise';
-import { RT_MAX_PIXELS, RT_STACK, RT_TILE_MIN, type RtFrame, type RtPacked } from './rt-layout';
+import { RT_MAX_PIXELS, RT_MAX_SPARKS, RT_MAX_VOLUMES, RT_STACK, RT_TILE_MIN, type RtFrame, type RtPacked, type RtVolume } from './rt-layout';
 import { packScene, rtForgetLive, rtRole, type PackOptions, rtLiveCount, rtUnsupported } from './rt-scene';
 import { createAccum, destroyAccum, destroyScene, disposeSkyTables, skyTable, tracePasses, uploadScene, type RtAccum, type RtScene } from './rt-trace';
 
@@ -59,6 +59,15 @@ const MAX_SCENES = 2;
 const BIG_PICTURE = 1920 * 1080;
 /** Sky: the node's own light is an extra sun of this strength x (1 - ambient). It is `sk.q.w` in the fragment shader of model-render.ts (set to 0.7 with the Sky uniform). */
 const RASTER_SKY_SUN = 0.7;
+
+/** Keys of pictures that cannot be traced are remembered up to this many (oldest dropped). */
+const REFUSED_KEYS = 32;
+/** The march of the camera ray never takes more steps than this in the tracer (the box's own limit counts below it). */
+const VOL_CAMERA_STEPS = 64;
+const VOL_LATER_STEPS = 24;
+const VOL_SHADOW_STEPS = 16;
+/** Sun and fire light on smoke, 1 = as bright as on a matte face (Brief H's measured ratio to the normal march was inside 0.6 to 1.6). */
+const VOL_LIGHT_GAIN = 1;
 
 const NOTE_PHONE = 'Raytraced pictures are made on a computer. Showing the normal picture.';
 const NOTE_PIXELS = 'Raytracing handles pictures up to 4K. Showing the normal picture.';
@@ -133,9 +142,62 @@ class Hasher {
   get seed(): number { return this.s >>> 0; }
 }
 
-/** Parts the tracer holds (traced and stand-ins): the overlay (Hologram, Wire), smoke, fire and fog are redrawn every ask and stay out of the key. */
+const gasBox = (q: ModelPart): number => {
+  const g = q.volume!.gas!;
+  return (g.hi[0] - g.lo[0]) * (g.hi[1] - g.lo[1]) * (g.hi[2] - g.lo[2]);
+};
+
+/** The gas parts the tracer draws itself: biggest box first, at most RT_MAX_VOLUMES. Pure: same parts in, same list out. */
+export function rtTracedGases(parts: readonly ModelPart[]): ModelPart[] {
+  return parts
+    .map((q, i) => ({ q, i }))
+    .filter((e) => !!e.q.volume?.gas && e.q.matrix.length === 16)
+    .sort((a, b) => gasBox(b.q) - gasBox(a.q) || a.i - b.i)
+    .slice(0, RT_MAX_VOLUMES)
+    .map((e) => e.q);
+}
+
+const lin = (c: readonly number[]): [number, number, number] => [Math.pow(Math.max(c[0], 0), 2.2), Math.pow(Math.max(c[1], 0), 2.2), Math.pow(Math.max(c[2], 0), 2.2)];
+
+/** The kernel's gas boxes for this ask (the atlas belongs to this ask's value). Sparks: at most RT_MAX_SPARKS over all boxes, boxes nearest the camera first. */
+function volumesOf(r: RtRequest): RtVolume[] {
+  const gases = rtTracedGases(r.parts);
+  if (!gases.length) return [];
+  const cam = r.camera.position;
+  const dist = (g: NonNullable<NonNullable<ModelPart['volume']>['gas']>) =>
+    Math.hypot((g.lo[0] + g.hi[0]) / 2 - cam[0], (g.lo[1] + g.hi[1]) / 2 - cam[1], (g.lo[2] + g.hi[2]) / 2 - cam[2]);
+  const budget = new Map<number, number>();
+  let left = RT_MAX_SPARKS;
+  gases
+    .map((q, i) => ({ i, d: dist(q.volume!.gas!) }))
+    .sort((a, b) => a.d - b.d || a.i - b.i)
+    .forEach((e) => {
+      const n = Math.min(left, qSparks(gases[e.i]).length);
+      budget.set(e.i, n);
+      left -= n;
+    });
+  return gases.map((q, i) => {
+    const g = q.volume!.gas!;
+    const look = g.look;
+    return {
+      atlas: g.atlas.texture,
+      cols: g.cols, nx: g.nx, ny: g.ny, nz: g.nz,
+      lo: [g.lo[0], g.lo[1], g.lo[2]], hi: [g.hi[0], g.hi[1], g.hi[2]],
+      smoke: lin(look.smoke), sigma: look.sigma,
+      flame: look.flame.map(lin),
+      flameGain: look.flameGain * look.exposure,
+      fireSigma: look.fireSigma, detail: look.detail, time: g.time,
+      steps: Math.max(1, Math.min(g.maxSteps, VOL_CAMERA_STEPS)),
+      lightGain: VOL_LIGHT_GAIN,
+      sparks: qSparks(q).slice(0, budget.get(i) ?? 0).map((s) => ({ x: s.x, y: s.y, z: s.z, r: s.r, b: s.b, heat: 0.62 + s.b * 0.38 })),
+    };
+  });
+}
+const qSparks = (q: ModelPart) => q.volume!.gas!.sparks ?? [];
+
+/** Parts the tracer holds (traced, stand-ins and liquids): the overlay (Hologram, Wire), smoke, fire and fog are redrawn every ask and stay out of the key. */
 function tracedParts(parts: readonly ModelPart[]): ModelPart[] {
-  return parts.filter((q) => { const k = rtRole(q); return k === 'traced' || k === 'standIn'; });
+  return parts.filter((q) => { const k = rtRole(q); return k === 'traced' || k === 'standIn' || k === 'liquid'; });
 }
 
 function requestHash(r: RtRequest, parts: readonly ModelPart[]): { key: string; seed: number } {
@@ -148,7 +210,24 @@ function requestHash(r: RtRequest, parts: readonly ModelPart[]): { key: string; 
   h.num(r.skyBehind ? 1 : 0); h.num(r.passes);
   if (r.ground) { h.num(r.ground.y); h.nums(r.ground.center); h.num(r.ground.radius); h.num(r.ground.strength); } else h.num(-2);
   h.str(r.lightsKey ?? '');
+  // traced smoke and fire: every number of the box and its look (a playing fire is a new picture each frame); the atlas only by identity
+  for (const q of rtTracedGases(r.parts)) {
+    const g = q.volume!.gas!;
+    h.nums(g.lo); h.nums(g.hi); h.num(g.nx); h.num(g.ny); h.num(g.nz); h.num(g.cols); h.num(g.time); h.num(g.maxSteps);
+    const l = g.look;
+    h.nums(l.smoke); h.num(l.sigma); h.num(l.flameGain); h.num(l.fireSigma); h.num(l.detail); h.num(l.ambient); h.num(l.exposure);
+    for (const c of l.flame) h.nums(c);
+    for (const sp of g.sparks ?? []) { h.num(sp.x); h.num(sp.y); h.num(sp.z); h.num(sp.r); h.num(sp.b); }
+    h.id(g.atlas.texture);
+  }
   for (const q of parts) {
+    if (q.liquid) {
+      // a liquid: its particle array by identity, the spacing, the move (only the move is used) and every number of the look
+      const l = q.liquid;
+      h.id(l.positions); h.num(l.positions.length); h.num(l.spacing); h.num(q.matrix[12] ?? 0); h.num(q.matrix[13] ?? 0); h.num(q.matrix[14] ?? 0);
+      h.nums(l.look.color); h.nums(l.look.deep); h.num(l.look.density); h.num(l.look.minOpacity); h.num(l.look.reflect); h.num(l.look.glint); h.num(l.look.gloss); h.num(l.look.glow);
+      continue;
+    }
     h.id(q.mesh); h.num(q.mesh.triangleCount); h.nums(q.mesh.bounds.min); h.nums(q.mesh.bounds.max);
     h.nums(q.matrix); h.str(q.shading ?? 'smooth'); h.num(q.catcher ? 1 : 0);
     if (q.tint) { h.str(q.tint.mode); h.nums(q.tint.color); }
@@ -172,6 +251,13 @@ function stateOf(gpu: NodeGpu): DeviceState {
   }
   st.gpu = gpu; // the newest facade of this device
   return st;
+}
+
+/** Remember that a picture cannot be traced here (the newest REFUSED_KEYS only). */
+function refuse(st: DeviceState, key: string, why: string): void {
+  st.refused.delete(key);
+  st.refused.set(key, why);
+  while (st.refused.size > REFUSED_KEYS) st.refused.delete(st.refused.keys().next().value as string);
 }
 
 function freeState(st: DeviceState): void {
@@ -250,6 +336,9 @@ function frameOf(r: RtRequest, seed: number, cdf: GPUTexture | null): RtFrame {
     pass: 0,
     lightClamp: LIGHT_CLAMP,
     lights: r.lights ?? null,
+    volumes: volumesOf(r),
+    volLaterSteps: VOL_LATER_STEPS,
+    volShadowSteps: VOL_SHADOW_STEPS,
   };
 }
 
@@ -349,7 +438,7 @@ async function renderRaytracedNow(ctx: ModelRenderCtx, r: RtRequest): Promise<Rt
       rtForgetLive(keep);
     }
     if (packed.maxDepth > RT_STACK - 2) {
-      st.refused.set(key, NOTE_DEEP);
+      refuse(st, key, NOTE_DEEP);
       note(NOTE_DEEP);
       return null;
     }
@@ -360,7 +449,7 @@ async function renderRaytracedNow(ctx: ModelRenderCtx, r: RtRequest): Promise<Rt
       return sceneFor(st, packed);
     } catch (err) {
       if (err instanceof Error && /too large/.test(err.message)) {
-        st.refused.set(key, NOTE_BIG);
+        refuse(st, key, NOTE_BIG);
         note(NOTE_BIG);
         return null;
       }
@@ -394,7 +483,7 @@ async function renderRaytracedNow(ctx: ModelRenderCtx, r: RtRequest): Promise<Rt
     ctx.provisional?.('Raytraced · starting');
     return raster;
   }
-  if (entry) entry.frame.lights = r.lights ?? null;
+  if (entry) { entry.frame.lights = r.lights ?? null; entry.frame.volumes = volumesOf(r); }
   if (entry && ctx.host.refineNow?.() === false) {
     // playback runs: no tracing now, the picture so far stands in
     ctx.provisional?.(entry.note);
@@ -420,12 +509,13 @@ async function renderRaytracedNow(ctx: ModelRenderCtx, r: RtRequest): Promise<Rt
   }
   const e = entry;
   e.frame.lights = r.lights ?? null; // the buffer of an earlier ask is gone
+  e.frame.volumes = volumesOf(r); // so is the atlas of an earlier ask
   const done = await tracePasses(gpu, e.scene, e.frame, e.accum, e.passes, r.passes - e.passes, ASK_BUDGET_MS);
   e.passes += done;
   // a card that needs more than 200 ms for even the smallest tile: not for this scene
   if (e.scene.tile <= RT_TILE_MIN && e.scene.lastPassTiles > 0 && e.scene.lastPassMs / e.scene.lastPassTiles > TOO_SLOW_TILE_MS) {
     dropEntry(st, e);
-    st.refused.set(key, NOTE_SLOW);
+    refuse(st, key, NOTE_SLOW);
     note(NOTE_SLOW);
     return raster;
   }

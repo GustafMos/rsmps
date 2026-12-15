@@ -55,6 +55,16 @@ describe('rt-layout', () => {
     expect(L.RT_WGSL_CONSTS).toContain('RT_INST_CATCHER: u32 = 256u');
     expect(L.RT_WGSL_CONSTS).toContain('RT_INST_HIDDEN: u32 = 128u');
   });
+  it('step 3 H: the gas uniform (RtVols) has the agreed size and the offsets of one RtVol', () => {
+    const v = layout(L.RT_WGSL_VOL_STRUCTS, 'RtVol');
+    expect(v.size).toBe(L.RT_VOL_BYTES);
+    expect(v.off).toEqual({ lo: 0, hi: 16, dims: 32, smoke: 48, k: 64, fA: 80, fB: 96, fC: 112, fD: 128 });
+    expect(L.RT_VOLS_BYTES).toBe(16 + 4 * 144 + 48 * 32);
+    expect(L.RT_VOLS_BYTES).toBe(2128);
+    expect(L.RT_WGSL_VOL_STRUCTS).toContain('array<RtVol, 4>');
+    expect(L.RT_WGSL_VOL_STRUCTS).toContain('array<vec4<f32>, 96>');
+    expect([L.RT_MAX_VOLUMES, L.RT_MAX_VOL_SCATTER, L.RT_MAX_SPARKS]).toEqual([4, 4, 48]);
+  });
   it('normal and colour packing round-trip', () => {
     for (const v of [[0, 0, 1], [0, 0, -1], [0.6, -0.8, 0], [-0.3, 0.4, -0.866], [1, 0, 0]]) {
       const l = Math.hypot(v[0], v[1], v[2]);
