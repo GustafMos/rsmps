@@ -10,6 +10,7 @@ import { StreamController } from './stream';
 import { RecorderController } from './recorder';
 import { StopMotionController } from './stopMotion';
 import { WorldArVideoController } from './worldArVideo';
+import { hasDisplayRowOn } from '../../engine/lib/output-destinations';
 import { addFader, hasFader, removeFader, removeFaderOf } from '../../engine/lib/viewer-faders';
 import { REACT_FEATURES, reactPatch, reactionOf, soundSources, stopReacting, type ReactFeature, type SoundSource } from './react';
 
@@ -40,7 +41,9 @@ export class Live {
     readonly io: Io,
   ) {
     this.midi = new MidiController(ed, io);
-    this.output = new OutputController((m, k) => ed.toast(m, k), io.player);
+    this.output = new OutputController((m, k) => ed.toast(m, k), io.player, () => ed.state.graph.nodes.filter((n) => n.type === 'image-out' && hasDisplayRowOn(n.params)).map((n) => n.id));
+    // a window follows its row: deleting the Output or switching its Display row off closes the window (and releases its feed)
+    ed.store.subscribe(() => this.output.reconcile());
     this.stream = new StreamController(io.stream, (m, k) => ed.toast(m, k), undefined, io.player);
     this.recorder = new RecorderController(ed, io);
     this.stopMotion = new StopMotionController(ed, io);

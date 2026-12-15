@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+import { applyH, evalMesh, homography, invert3, isConvexQuad, meshFor, regularMesh, resampleMesh, tessellate, UNIT_QUAD, validMesh, type Pt } from './warp';
+
+const near = (a: Pt, b: Pt, e = 1e-6) => Math.hypot(a[0] - b[0], a[1] - b[1]) < e;
+
+describe('warp maths', () => {
+  it('homography sends the four source points to the four destination points', () => {
+    const dst: Pt[] = [[0.1, 0.2], [0.9, 0.1], [0.8, 0.9], [0.2, 0.7]];
+    const h = homography(UNIT_QUAD, dst)!;
+    expect(h).not.toBeNull();
+    UNIT_QUAD.forEach((p, i) => expect(near(applyH(h, p), dst[i])).toBe(true));
+  });
+  it('the inverse undoes it', () => {
+    const dst: Pt[] = [[0.1, 0.2], [0.9, 0.1], [0.8, 0.9], [0.2, 0.7]];
+    const h = homography(UNIT_QUAD, dst)!;
+    const inv = invert3(h)!;
+    expect(near(applyH(inv, applyH(h, [0.3, 0.6])), [0.3, 0.6])).toBe(true);
+  });
+  it('is null for a degenerate quad', () => {
+    expect(homography(UNIT_QUAD, [[0, 0], [1, 1], [0.5, 0.5], [0.2, 0.2]])).toBeNull();
+    expect(homography(UNIT_QUAD, [[0, 0], [0, 0], [0, 0], [0, 0]])).toBeNull();
+  });
+  it('knows convex from crossed and dented quads', () => {
+    expect(isConvexQuad(UNIT_QUAD)).toBe(true);
+    expect(isConvexQuad([[0, 0], [1, 1], [1, 0], [0, 1]])).toBe(false);
+    expect(isConvexQuad([[0, 0], [1, 0], [0.2, 0.2], [0, 1]])).toBe(false);
+    expect(isConvexQuad([[0, 0], [0.5, 0], [1, 0], [0, 1]])).toBe(false);
+  });
+});
+
+describe('mesh helpers', () => {
+  it('regularMesh is a rows x cols grid over 0..1', () => {
+    const m = regularMesh(3, 2);
+    expect(m.length).toBe(2);
+    expect(m[0].length).toBe(3);
+    expect(m[1][2]).toEqual([1, 1]);
+    expect(m[0][1]).toEqual([0.5, 0]);
+  });
+  it('validMesh checks the shape exactly', () => {
+    expect(validMesh(regularMesh(3, 2), 3, 2)).not.toBeNull();
+    expect(validMesh(regularMesh(3, 2), 2, 3)).toBeNull();
+    expect(validMesh([], 3, 2)).toBeNull();
+    expect(validMesh([[[0, 0], [NaN, 1]], [[0, 1], [1, 1]]], 2, 2)).toBeNull();
+  });
+  it('a regular mesh evaluates to the identity, smooth or linear', () => {
+    const m = regularMesh(4, 4);
+    for (const smooth of [true, false]) for (const [u, v] of [[0.13, 0.77], [0.5, 0.5], [1, 0], [0.99, 0.01]]) expect(near(evalMesh(m, smooth, u, v), [u, v], 1e-9)).toBe(true);
+  });
+  it('the smooth surface passes through every control point', () => {
+    const m = regularMesh(4, 3);
+    m[1][2] = [0.7, 0.62];
+    expect(near(evalMesh(m, true, 2 / 3, 0.5), [0.7, 0.62], 1e-9)).toBe(true);
+  });
+  it('resample keeps the shape on a new grid', () => {
+    const m = regularMesh(4, 4);
+    m[1][1] = [0.4, 0.35];
+    m[2][2] = [0.62, 0.7];
+    const r = resampleMesh(m, 7, 7);
+    expect(r.length).toBe(7);
+    expect(r[0].length).toBe(7);
+    // the new grid lies on the old surface
+    for (const [rr, cc] of [[0, 0], [3, 3], [6, 6], [2, 5], [4, 1]]) expect(near(r[rr][cc], evalMesh(m, true, cc / 6, rr / 6), 1e-4)).toBe(true);
+    // and the old points that survive stay put (old point (1,1) is at u=1/3, which is new column 2)
+    expect(near(r[2][2], [0.4, 0.35], 1e-4)).toBe(true);
+    expect(meshFor(m, 4, 4)).toEqual(m);
+    expect(meshFor([], 3, 3)).toEqual(regularMesh(3, 3));
+  });
+  it('tessellate gives 2 triangles per piece with a regular uv grid', () => {
+    const m = regularMesh(3, 3);
+    const t = tessellate(m, true, 2);
+    expect(t.length).toBe(4 * 4 * 6 * 4);
+    for (let i = 0; i < t.length; i += 4) {
+      expect(t[i]).toBeCloseTo(t[i + 2], 5);
+      expect(t[i + 1]).toBeCloseTo(t[i + 3], 5);
+    }
+  });
+});

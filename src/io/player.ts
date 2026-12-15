@@ -117,6 +117,24 @@ const CACHE_BYTES = 256 * 1024 * 1024;
 const OOM_RETRIES = 3;
 /** Longest side of the program feed (the stream), in pixels. */
 const PROGRAM_MAX_SIDE = 1920;
+
+/**
+ * One feed: an Output rendered into a steady canvas of its own, whatever the viewer shows. The program feed (`nodeId` null) follows the
+ * active Output; a node feed (`setNodeFeed`) shows one fixed Output (a Display window). Both are counted by holder.
+ */
+class Feed {
+  on = false;
+  maxSide = PROGRAM_MAX_SIDE;
+  holders = new Set<string>();
+  canvas: HTMLCanvasElement | null = null;
+  ctx: GPUCanvasContext | null = null;
+  dirty = true;
+  live = false;
+  fps = 0;
+  timer: ReturnType<typeof setInterval> | null = null;
+  done: { graph: GraphDoc; frame: number; version: number; item: number; node: string } | null = null;
+  constructor(readonly nodeId: string | null) {}
+}
 const FPS_RING = 256;
 /** Frames kept waiting for the RAM cache while playing (each holds one texture of the viewed size). */
 const CAPTURE_QUEUE = 4;
@@ -251,7 +269,6 @@ export class PlayerImpl implements Player {
   private hasShoot = false;
   private liveTimer: ReturnType<typeof setInterval> | null = null;
   private liveFps = 0;
-  private programFps = 0;
   private curPixel = 1;
   private settledKey = '';
   private settledFrame = -1;
@@ -291,15 +308,9 @@ export class PlayerImpl implements Player {
   private snapshotPresenter: OffscreenPresenter | null = null;
 
   /** Program feed (what a stream or the Output window sends): the Output rendered into a canvas of its own, whatever the viewer shows. */
-  private programOn = false;
-  private programMaxSide = PROGRAM_MAX_SIDE;
-  private programHolders = new Set<string>();
-  private programCanvas_: HTMLCanvasElement | null = null;
-  private programCtx: GPUCanvasContext | null = null;
-  private programDirty = true;
-  private programLive = false;
-  private programTimer: ReturnType<typeof setInterval> | null = null;
-  private programDone: { graph: GraphDoc; frame: number; version: number; item: number; node: string } | null = null;
+  private program = new Feed(null);
+  /** Node feeds (one Output each, for its Display window), by node id. Only feeds that are on are kept. */
+  private nodeFeeds = new Map<string, Feed>();
 
   constructor(private deps: PlayerDeps) {
     this.gpu = deps.gpu;
@@ -431,7 +442,7 @@ export class PlayerImpl implements Player {
     if (!changed) return;
     this.keyDirty = true;
     this.updateLive(view);
-    if (this.programOn && this.programShared(prev) !== this.programShared(this.view)) this.programDirty = true;
+    for (const f of this.feedsOn()) if (this.feedShared(f, prev) !== this.feedShared(f, this.view)) f.dirty = true;
     if (prev && !sameIds(prev.selection, view.selection)) this.dirty = true; // a Stop Motion may switch between its picture and its animation
     const p = view.graph.project;
     const total = totalFramesOf(p);
@@ -834,22 +845,56 @@ export class PlayerImpl implements Player {
 
   setProgramFeed(on: boolean, who = 'stream', maxSide: number = PROGRAM_MAX_SIDE): void {
     if (this.disposed) return;
+    this.setFeed(this.program, on, who, maxSide);
+    // a node feed of the active Output shares the program's picture while it is on: it renders for itself again when that changes
+    for (const f of this.nodeFeeds.values()) f.dirty = true;
+  }
+
+  /**
+   * Always the same canvas while the feed is on, whatever the viewer shows. While the viewer shows the Output, its picture is copied in
+   * (a GPU copy, nothing is drawn twice); otherwise the Output is rendered into it. One steady canvas matters: a capture started on a
+   * canvas only gets a picture when that canvas draws again, so swapping canvases left the stream black until something changed.
+   */
+  programCanvas(): HTMLCanvasElement | null {
+    return this.program.on ? this.program.canvas : null;
+  }
+
+  /** A feed of one Output (a Display window), counted by holder like the program feed. A deleted Output's feed stops by itself. */
+  setNodeFeed(nodeId: string, on: boolean, who = 'display', maxSide: number = PROGRAM_MAX_SIDE): void {
+    if (this.disposed) return;
+    let f = this.nodeFeeds.get(nodeId);
+    if (!f) {
+      if (!on) return;
+      f = new Feed(nodeId);
+      this.nodeFeeds.set(nodeId, f);
+    }
+    this.setFeed(f, on, who, maxSide);
+    if (!f.on) this.nodeFeeds.delete(nodeId);
+  }
+
+  /** The steady canvas of the Output's feed while it is on, else null. */
+  nodeFeedCanvas(nodeId: string): HTMLCanvasElement | null {
+    const f = this.nodeFeeds.get(nodeId);
+    return f?.on ? f.canvas : null;
+  }
+
+  private setFeed(feed: Feed, on: boolean, who: string, maxSide: number): void {
     // Several users (Go live, the camera for other apps) share one feed: it stays on while any of them wants it.
-    if (on) this.programHolders.add(who);
-    else this.programHolders.delete(who);
+    if (on) feed.holders.add(who);
+    else feed.holders.delete(who);
     const side = Math.max(16, Math.round(maxSide) || PROGRAM_MAX_SIDE);
-    if (on && this.programOn && side !== this.programMaxSide) {
-      this.programMaxSide = side;
-      this.programDirty = true;
+    if (on && feed.on && side !== feed.maxSide) {
+      feed.maxSide = side;
+      feed.dirty = true;
       this.kick();
       return;
     }
-    on = this.programHolders.size > 0;
-    if (on === this.programOn) return;
-    if (on) this.programMaxSide = side;
-    this.programOn = on;
-    this.programDirty = true;
-    this.programDone = null;
+    on = feed.holders.size > 0;
+    if (on === feed.on) return;
+    if (on) feed.maxSide = side;
+    feed.on = on;
+    feed.dirty = true;
+    feed.done = null;
     if (on) {
       const canvas = document.createElement('canvas');
       // Not part of the page layout, but in the document so the browser keeps presenting (and capturing) it.
@@ -860,48 +905,54 @@ export class PlayerImpl implements Player {
       if (ctx) {
         ctx.configure({ device: this.gpu.device, format: navigator.gpu.getPreferredCanvasFormat(), alphaMode: 'premultiplied', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
       }
-      this.programCanvas_ = canvas;
-      this.programCtx = ctx;
-      if (this.view) this.updateProgramLive(this.view);
+      feed.canvas = canvas;
+      feed.ctx = ctx;
+      if (this.view) this.updateFeedLive(feed, this.view);
       this.kick();
     } else {
-      this.stopProgram();
+      this.stopFeed(feed);
     }
   }
 
-  /**
-   * Always the same canvas while the feed is on, whatever the viewer shows. While the viewer shows the Output, its picture is copied in
-   * (a GPU copy, nothing is drawn twice); otherwise the Output is rendered into it. One steady canvas matters: a capture started on a
-   * canvas only gets a picture when that canvas draws again, so swapping canvases left the stream black until something changed.
-   */
-  programCanvas(): HTMLCanvasElement | null {
-    return this.programOn ? this.programCanvas_ : null;
+  /** Every feed that is on: the program feed first. */
+  private feedsOn(): Feed[] {
+    const out: Feed[] = [];
+    if (this.program.on) out.push(this.program);
+    for (const f of this.nodeFeeds.values()) if (f.on) out.push(f);
+    return out;
   }
 
-  /** The viewer shows the program node itself (not one of its other outputs). */
   /** A High precision project: float pictures are quantized with a fixed dither when they reach the screen, a snapshot or the frame cache. Never in 8-bit projects. */
   private get dither(): boolean {
     return this.view?.graph.project.precision === 'high';
   }
 
-  private programShared(view: View | null = this.view): boolean {
-    return !!view && !view.port && view.node !== null && view.node === this.programNodeId(view);
+  /** The node a feed shows: the active Output for the program feed, its own Output for a node feed. */
+  private feedNodeId(feed: Feed, view: View): string | null {
+    return feed.nodeId ?? this.programNodeId(view);
   }
 
-  private stopProgram(): void {
-    this.programOn = false;
-    if (this.programTimer) clearInterval(this.programTimer);
-    this.programTimer = null;
-    this.programLive = false;
+  /** The viewer shows the feed's node itself (not one of its other outputs). */
+  private feedShared(feed: Feed, view: View | null = this.view): boolean {
+    return !!view && !view.port && view.node !== null && view.node === this.feedNodeId(feed, view);
+  }
+
+  private stopFeed(feed: Feed): void {
+    feed.on = false;
+    feed.holders.clear();
+    if (feed.timer) clearInterval(feed.timer);
+    feed.timer = null;
+    feed.live = false;
     try {
-      this.programCtx?.unconfigure();
+      feed.ctx?.unconfigure();
     } catch {
       /* ignore */
     }
-    this.programCtx = null;
-    this.programCanvas_?.remove();
-    this.programCanvas_ = null;
-    this.programDone = null;
+    feed.ctx = null;
+    feed.canvas?.remove();
+    feed.canvas = null;
+    feed.done = null;
+    if (feed.nodeId) this.nodeFeeds.delete(feed.nodeId);
   }
 
   /** The node the program feed shows: the active Output, or (no Output in the project) what the viewer shows. */
@@ -911,28 +962,28 @@ export class PlayerImpl implements Player {
     return view.node;
   }
 
-  /** Keep rendering the program feed at the project fps while a live picture (camera) feeds it and nothing is playing. */
-  private updateProgramLive(view: View): void {
-    const id = this.programNodeId(view);
-    this.programLive = this.programOn && !this.programShared(view) && feedsFromLive(view.graph, id, this.liveIds);
-    if (this.programTimer && (!this.programLive || this.programFps !== view.graph.project.fps)) {
-      clearInterval(this.programTimer);
-      this.programTimer = null;
+  /** Keep rendering a feed at the project fps while a live picture (camera) feeds it and nothing is playing. */
+  private updateFeedLive(feed: Feed, view: View): void {
+    const id = this.feedNodeId(feed, view);
+    feed.live = feed.on && !this.feedShared(feed, view) && feedsFromLive(view.graph, id, this.liveIds);
+    if (feed.timer && (!feed.live || feed.fps !== view.graph.project.fps)) {
+      clearInterval(feed.timer);
+      feed.timer = null;
     }
-    if (this.programLive && !this.programTimer) {
+    if (feed.live && !feed.timer) {
       const fps = view.graph.project.fps;
-      this.programFps = fps;
-      this.programTimer = setInterval(() => {
+      feed.fps = fps;
+      feed.timer = setInterval(() => {
         if (this.playing || this.disposed) return;
-        this.programDirty = true;
+        feed.dirty = true;
         this.kick();
       }, Math.max(16, 1000 / fps));
     }
   }
 
-  private presentProgram(img: Shown): void {
-    const canvas = this.programCanvas_;
-    const ctx = this.programCtx;
+  private presentFeed(feed: Feed, img: Shown): void {
+    const canvas = feed.canvas;
+    const ctx = feed.ctx;
     if (!canvas || !ctx) return;
     try {
       if (canvas.width !== img.width || canvas.height !== img.height) {
@@ -941,39 +992,67 @@ export class PlayerImpl implements Player {
       }
       this.gpu.blit(img, ctx.getCurrentTexture(), true, this.dither);
     } catch {
-      /* the program canvas is lost: the next frame tries again */
+      /* the feed canvas is lost: the next frame tries again */
     }
   }
 
+  /** The program feed rendered `img` (its Output is not on the viewer): a node feed of the same Output shows the same picture, nothing is drawn twice. */
+  private presentTwins(feed: Feed, id: string, img: Shown, frame: number, version: number, item: number, graph: GraphDoc): void {
+    for (const f of this.nodeFeeds.values()) {
+      if (!f.on || f === feed || f.nodeId !== id || feed.maxSide < f.maxSide) continue;
+      this.presentFeed(f, img);
+      f.dirty = false;
+      f.done = { graph, frame, version, item, node: id };
+    }
+  }
+
+  /** The node feed shows the Output the program feed is rendering (at least as big as it wants): it gets the program's picture instead of rendering it a second time. */
+  private twinOfProgram(feed: Feed, view: View): boolean {
+    return feed.nodeId !== null && this.program.on && !!this.program.ctx && this.program.maxSide >= feed.maxSide && this.programNodeId(view) === feed.nodeId;
+  }
+
   /**
-   * Render the Output into the program canvas. When the viewer shows the Output, this does nothing (the stream uses the viewer's
-   * canvas). Otherwise the Output is evaluated here (the engine reuses every node it shares with the viewed branch), at most
-   * `programMaxSide` px on the long side.
+   * Render a feed's Output into its canvas. When the viewer shows the Output, this does nothing (the viewer's picture is copied in by
+   * show()). Otherwise the Output is evaluated here (the engine reuses every node it shares with the viewed branch), at most
+   * `feed.maxSide` px on the long side.
    */
-  private async runProgram(): Promise<void> {
+  private async runFeed(feed: Feed): Promise<void> {
     const view = this.view;
-    if (!this.programOn || !view || !this.programCtx || this.disposed || this.lostMessage) return;
-    if (this.programShared(view)) {
+    if (!feed.on || !view || !feed.ctx || this.disposed || this.lostMessage) return;
+    if (feed.nodeId && !this.graphOf(view).nodes.some((n) => n.id === feed.nodeId)) {
+      this.stopFeed(feed); // the Output was deleted: its feed ends with it
+      return;
+    }
+    if (this.feedShared(feed, view)) {
       // the viewer shows the Output: its picture is copied in by show(); after a switch, copy what is on screen now
-      if (this.programDirty && this.shown) {
-        this.programDirty = false;
-        this.presentProgram(this.shown);
+      if (feed.dirty && this.shown) {
+        feed.dirty = false;
+        this.presentFeed(feed, this.shown);
+      }
+      return;
+    }
+    if (this.twinOfProgram(feed, view)) {
+      // the program feed draws this Output: ask it to draw once more so this canvas gets the picture too
+      if (feed.dirty) {
+        feed.dirty = false;
+        this.program.dirty = true;
+        this.program.done = null;
       }
       return;
     }
     if (this.deps.router.exporting || this.holds > 0) return;
-    const id = this.programNodeId(view);
+    const id = this.feedNodeId(feed, view);
     if (!id) return;
     const graph = this.graphOf(view);
     const version = this.deps.library.version;
-    const live = this.programLive || this.liveSignals();
-    const d = this.programDone;
-    if (!live && !this.programDirty && d && d.graph === graph && d.frame === this.frame && d.version === version && d.item === view.item && d.node === id) return;
-    this.programDirty = false;
+    const live = feed.live || this.liveSignals();
+    const d = feed.done;
+    if (!live && !feed.dirty && d && d.graph === graph && d.frame === this.frame && d.version === version && d.item === view.item && d.node === id) return;
+    feed.dirty = false;
     const frame = this.frame;
     const spec = this.frameSpecFor(view, id);
     const full = spec.conform?.size ?? spec.canvas ?? { width: graph.project.width, height: graph.project.height };
-    const proxy = spec.pixelSize ? 1 / spec.pixelSize : Math.min(1, this.programMaxSide / Math.max(1, full.width, full.height));
+    const proxy = spec.pixelSize ? 1 / spec.pixelSize : Math.min(1, feed.maxSide / Math.max(1, full.width, full.height));
     let res: EvalResult | null = null;
     try {
       res = await this.deps.gate.evaluateHeld({
@@ -987,7 +1066,7 @@ export class PlayerImpl implements Player {
         quality: 'preview',
       });
       const v = res.value;
-      if (!isTextured(v) || !this.programOn) return;
+      if (!isTextured(v) || !feed.on) return;
       const image: Shown = this.gpu.scoped(() => {
         let out: ImageValue | MaskValue = v;
         const cf = spec.conform;
@@ -997,17 +1076,25 @@ export class PlayerImpl implements Player {
         return { texture: out.texture, width: out.width, height: out.height };
       });
       try {
-        this.presentProgram(image);
+        this.presentFeed(feed, image);
+        if (feed === this.program) this.presentTwins(feed, id, image, frame, version, view.item, graph);
       } finally {
         this.gpu.release(image.texture);
       }
       if (res.provisional?.size) this.askAgainSoon();
-      else if (this.view && this.graphOf(this.view) === graph) this.programDone = { graph, frame, version, item: view.item, node: id };
+      else if (this.view && this.graphOf(this.view) === graph) feed.done = { graph, frame, version, item: view.item, node: id };
     } catch {
       /* the Output could not be drawn this time: the viewer reports errors for what it shows */
     } finally {
       if (res) this.deps.gate.drop(res);
     }
+  }
+
+  /** The program feed, then every node feed (no-ops when up to date). */
+  private async runFeeds(): Promise<void> {
+    const feeds = this.feedsOn();
+    for (const f of feeds.filter((x) => x !== this.program)) await this.runFeed(f); // first: one may ask the program feed to draw again
+    if (feeds.includes(this.program)) await this.runFeed(this.program);
   }
 
   setVolume(volume: number): void {
@@ -1039,7 +1126,8 @@ export class PlayerImpl implements Player {
     this.cache.clear();
     this.dropCapture();
     this.setShown(null);
-    this.stopProgram();
+    this.stopFeed(this.program);
+    for (const f of [...this.nodeFeeds.values()]) this.stopFeed(f);
     this.freeRestoreTexture();
     this.listeners.clear();
     this.deps.audio.stop();
@@ -1264,7 +1352,7 @@ export class PlayerImpl implements Player {
         this.kick();
       }, Math.max(16, 1000 / fps));
     }
-    if (this.programOn) this.updateProgramLive(view);
+    for (const f of this.feedsOn()) this.updateFeedLive(f, view);
   }
 
   private holds = 0;
@@ -1386,12 +1474,13 @@ export class PlayerImpl implements Player {
   private signalsReachView(): boolean {
     const view = this.view;
     if (!view) return false;
-    const prog = this.programOn ? this.programNodeId(view) : null;
+    const progIds = this.feedsOn().map((f) => this.feedNodeId(f, view));
+    const prog = progIds.length ? progIds.join('|') : null;
     const c = this.sigScope;
     if (c && c.graph === view.graph && c.node === view.node && c.prog === prog) return c.value;
     let taps = this.sigTaps;
     if (!taps || taps.graph !== view.graph) taps = this.sigTaps = { graph: view.graph, ids: new Set(signalTapIds(view.graph, this.deps.registry)) };
-    const value = feedsFromSignals(view.graph, view.node, taps.ids) || feedsFromSignals(view.graph, prog, taps.ids);
+    const value = feedsFromSignals(view.graph, view.node, taps.ids) || progIds.some((id) => feedsFromSignals(view.graph, id, taps.ids));
     this.sigScope = { graph: view.graph, node: view.node, prog, value };
     return value;
   }
@@ -1540,7 +1629,7 @@ export class PlayerImpl implements Player {
         let job = this.nextJob();
         if (!job) {
           await this.runTaps(); // nothing more to show: now the picture taps (their sound follows this frame)
-          await this.runProgram(); // and the program feed (the Output), which the viewer does not have to be showing
+          await this.runFeeds(); // and the feeds (the program Output, Display windows), which the viewer does not have to be showing
           job = this.nextJob();
         }
         if (!job) break;
@@ -1551,7 +1640,7 @@ export class PlayerImpl implements Player {
         } finally {
           this.jobSince = null;
         }
-        if (this.programOn) await this.runProgram(); // while the viewer works, the stream must not starve (no-op when up to date)
+        if (this.feedsOn().length) await this.runFeeds(); // while the viewer works, the stream must not starve (no-op when up to date)
       }
     } finally {
       this.running = false;
@@ -1741,7 +1830,7 @@ export class PlayerImpl implements Player {
       this.provisionalTimer = null;
       if (this.disposed) return;
       this.dirty = true;
-      this.programDirty = true;
+      for (const f of this.feedsOn()) f.dirty = true;
       this.kick();
     }, PROVISIONAL_REST_MS);
   }
@@ -1759,9 +1848,13 @@ export class PlayerImpl implements Player {
       this.updateCeiling();
     }
     if (!this.present(image)) return;
-    if (this.programOn && !job.port && this.view && this.programShared(this.view) && job.node === this.view.node) {
-      this.presentProgram(image); // the viewer shows the Output: the program feed is the same picture (a GPU copy)
-      this.programDirty = false;
+    if (!job.port && this.view && job.node === this.view.node) {
+      // the viewer shows the Output: a feed of it is the same picture (a GPU copy)
+      for (const f of this.feedsOn()) {
+        if (!this.feedShared(f, this.view)) continue;
+        this.presentFeed(f, image);
+        f.dirty = false;
+      }
     }
     this.setShown(image);
     this.shownKey = job.key;

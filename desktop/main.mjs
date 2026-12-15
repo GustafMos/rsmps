@@ -12,6 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createBackupMirror, MAX_BODY as BACKUP_MAX_BODY } from './backups.mjs';
 import { createPending, loopbackFor, requestFromApp, toSourceList, validChoice } from './capture.mjs';
 import { UNRESPONSIVE_DIALOG, onChildGone, onRendererGone, withSafeParam } from './crash.mjs';
+import { identifyHtml, identifyOptions, isOutputFrame, listDisplays, outputWindowOptions as outputOptions } from './displays.mjs';
 import { createWebPages, validId, validOpen } from './webpage.mjs';
 import { canSelfUpdate, initialState } from './updater-support.mjs';
 
@@ -200,6 +201,7 @@ async function handleInternal(request, rel, url) {
   if (rel === '/__rsmps/camera-track' || rel.startsWith('/__rsmps/camera-track/')) return handleCameraTrack(request, rel, url);
   if (rel === '/__rsmps/live' || rel.startsWith('/__rsmps/live/')) return handleLive(request, rel, url);
   if (rel === '/__rsmps/vcam' || rel.startsWith('/__rsmps/vcam/')) return handleVcam(request, rel);
+  if (rel === '/__rsmps/displays' || rel === '/__rsmps/displays/identify') return handleDisplays(request, rel);
   if (rel === '/__rsmps/capture/sources' || rel === '/__rsmps/capture/choose') return handleCapture(request, rel);
   if (rel === '/__rsmps/webpage/open' || rel === '/__rsmps/webpage/reload' || rel === '/__rsmps/webpage/close' || rel === '/__rsmps/webpage/frame' || rel === '/__rsmps/webpage/state') return handleWebPage(request, rel, url);
   if (rel === '/__rsmps/hap-convert' || rel.startsWith('/__rsmps/hap-convert/')) return handleHapConvert(request, rel, url);
@@ -869,7 +871,7 @@ app.on('web-contents-created', (_e, contents) => {
   }
   contents.setWindowOpenHandler(({ url, frameName, features }) => {
     // The output window (performance mode): the app's own blank popup, opened by the main window only. Nothing else may open a window.
-    if (frameName === 'rsmps-output' && (url === 'about:blank' || url === '') && contents === win?.webContents) {
+    if (isOutputFrame(frameName) && (url === 'about:blank' || url === '') && contents === win?.webContents) {
       return { action: 'allow', overrideBrowserWindowOptions: outputWindowOptions(String(features ?? '')) };
     }
     // A side panel popped out of the main window (Media, Inspector or Outputs): the app's own blank popup, opened by the main window only.
@@ -880,6 +882,16 @@ app.on('web-contents-created', (_e, contents) => {
     return { action: 'deny' };
   });
   contents.on('did-create-window', (child, details) => {
+    if (isOutputFrame(details.frameName)) {
+      // Esc leaves full screen (an output window opened with fs=1 is borderless; it stays where it is, as a window)
+      child.webContents.on('before-input-event', (e, input) => {
+        if (input.type === 'keyDown' && input.key === 'Escape' && child.isFullScreen()) {
+          e.preventDefault();
+          child.setFullScreen(false);
+        }
+      });
+      return;
+    }
     if (!/^rsmps-panel-/.test(String(details.frameName))) return;
     panelWindows.add(child);
     child.on('closed', () => panelWindows.delete(child));
@@ -893,27 +905,32 @@ app.on('web-contents-created', (_e, contents) => {
 
 // ---- window ------------------------------------------------------------------------------------------------------
 
-/** Where the output window opens: `display=auto` = the first display that is not the main window's, `display=N` = the Nth display. */
+/** Where the output window opens: `display=auto` = the first display that is not the main window's, `display=N` = the Nth display, `fs=1` = borderless full screen there (see displays.mjs). */
 function outputWindowOptions(features) {
-  const want = /(?:^|,)display=(auto|d)/.exec(features)?.[1] ?? 'auto';
-  const displays = screen.getAllDisplays();
   const current = win && !win.isDestroyed() ? screen.getDisplayMatching(win.getBounds()) : screen.getPrimaryDisplay();
-  let d = current;
-  if (want === 'auto') d = displays.find((x) => x.id !== current.id) ?? current;
-  else if (displays[Number(want) - 1]) d = displays[Number(want) - 1];
-  const b = d.workArea;
-  return {
-    x: b.x + 40,
-    y: b.y + 40,
-    width: Math.max(320, Math.min(1280, b.width - 80)),
-    height: Math.max(200, Math.min(720, b.height - 80)),
-    minWidth: 320,
-    minHeight: 200,
-    autoHideMenuBar: true,
-    backgroundColor: '#000000',
-    title: 'RSMPS Output',
-    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
-  };
+  return outputOptions(features, screen.getAllDisplays(), current);
+}
+
+/** GET displays: the list for the display picker. POST displays/identify: every display shows its number for 3 s. */
+async function handleDisplays(request, rel) {
+  if (rel === '/__rsmps/displays') {
+    if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 });
+    return json({ displays: listDisplays(screen.getAllDisplays(), screen.getPrimaryDisplay().id) });
+  }
+  if (rel === '/__rsmps/displays/identify') {
+    if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+    screen.getAllDisplays().forEach((d, i) => {
+      const w = new BrowserWindow(identifyOptions(d));
+      w.setIgnoreMouseEvents(true);
+      w.once('ready-to-show', () => w.showInactive());
+      void w.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(identifyHtml(i + 1))}`);
+      setTimeout(() => {
+        if (!w.isDestroyed()) w.close();
+      }, 3000);
+    });
+    return json({ ok: true });
+  }
+  return new Response('Not found', { status: 404 });
 }
 
 /** Pop-out panel windows that are open; they close with the main window. */

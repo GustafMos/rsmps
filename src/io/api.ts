@@ -154,6 +154,14 @@ export interface Player {
   setProgramFeed(on: boolean, who?: string, maxSide?: number): void;
   /** The program canvas while the feed is on (the same canvas whatever the viewer shows), else null. */
   programCanvas(): HTMLCanvasElement | null;
+  /**
+   * The same for one Output by id (its Display window): the Output is rendered into a canvas of its own with its own frame, counted by
+   * holder (`who`, default 'display'). When it is the active Output and the program feed is on, the picture is shared, not drawn twice.
+   * A feed whose Output is deleted stops by itself.
+   */
+  setNodeFeed(nodeId: string, on: boolean, who?: string, maxSide?: number): void;
+  /** The steady canvas of an Output's feed while it is on, else null. */
+  nodeFeedCanvas(nodeId: string): HTMLCanvasElement | null;
   play(): void;
   pause(): void;
   toggle(): void;

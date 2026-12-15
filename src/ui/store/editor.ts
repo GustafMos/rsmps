@@ -59,7 +59,7 @@ import type { Io, OpenProject } from '../../io/api';
 import { autoLayout, needsLayout } from '../lib/autolayout';
 import { pushBelow, separateMoved } from '../lib/separate';
 import { inputType, outputType, upstream, setWireConversion } from '../../engine/graph';
-import { hasLiveRowOn, pickProgramOutput, withLiveRow, type LiveKind } from '../../engine/lib/output-destinations';
+import { hasLiveRowOn, pickProgramOutput, withLiveRow, type LiveKind, type ProgramKind } from '../../engine/lib/output-destinations';
 import { createScanProject } from '../scan/session';
 import { starterGameGraph } from '../../io/templates';
 import { isOlder, previewUpgrade, runUpgrade, withCurrentEdition } from '../../io/project-upgrade';
@@ -320,7 +320,7 @@ export function resolveActiveOutput(s: EditorState, registry: Registry): string 
  * it to the player as the view's `activeOutput`; the viewer's ON AIR label and the Recorder ask here too). It is the active Output
  * (`resolveActiveOutput`) unless Go live / Virtual camera rows say otherwise: see `pickProgramOutput`. With `kind`, only rows of that kind count.
  */
-export function resolveProgramOutput(s: EditorState, registry: Registry, kind?: LiveKind): { id: string | null; several: boolean } {
+export function resolveProgramOutput(s: EditorState, registry: Registry, kind?: ProgramKind): { id: string | null; several: boolean } {
   const r = pickProgramOutput(s.graph.nodes, resolveActiveOutput(s, registry), kind);
   return { id: r.id, several: r.several };
 }
@@ -1183,7 +1183,7 @@ export class Editor {
    * visible on the node. A row alone never starts anything. Returns the Output used (and whether several Outputs have such a row), or null
    * when the project has no Output. Does nothing when the Output used already has the row switched on.
    */
-  ensureLiveRow(kind: LiveKind): { id: string; several: boolean } | null {
+  ensureLiveRow(kind: ProgramKind): { id: string; several: boolean } | null {
     const { id, several } = resolveProgramOutput(this.state, this.registry, kind);
     if (!id) return null;
     const node = this.level.nodes.find((n) => n.id === id);
@@ -1196,7 +1196,7 @@ export class Editor {
    * "Add Go live to the Output" (the Made for note): the row goes on the Output the node feeds (following real wires downstream); a
    * node that feeds none gets the program Output. One undo step. Returns the Output's id, or null.
    */
-  addLiveRowFor(nodeId: string | null, kind: LiveKind = 'stream'): string | null {
+  addLiveRowFor(nodeId: string | null, kind: ProgramKind = 'stream'): string | null {
     const g = this.level;
     const outs = g.nodes.filter((n) => n.type === 'image-out');
     let target = nodeId ? outs.find((o) => o.id !== nodeId && upstream(g, o.id).has(nodeId)) : undefined;
@@ -1689,6 +1689,35 @@ export class Editor {
     });
     this.patch({ selection: [made], selectedFrame: null });
     return made;
+  }
+
+  /** Is the node wired into this Output's Image a Corner Pin already? */
+  hasCornerPinBefore(outId: string): boolean {
+    const e = this.level.edges.find((x) => x.to.node === outId && x.to.port === 'image');
+    return !!e && this.level.nodes.find((n) => n.id === e.from.node)?.type === 'corner-pin';
+  }
+
+  /**
+   * Output "Add Corner Pin": a Corner Pin on the wire going into the Output's Image (or wired to it when nothing is), selected and viewed so its
+   * handles show, ONE undo step. Returns the Corner Pin's id (null when not possible or one is already there).
+   */
+  addCornerPinBeforeOutput(outId: string): string | null {
+    const out = this.level.nodes.find((n) => n.id === outId);
+    if (!out || out.type !== 'image-out' || !this.registry.get('corner-pin') || this.hasCornerPinBefore(outId)) return null;
+    const old = this.level.edges.find((e) => e.to.node === outId && e.to.port === 'image');
+    let id = '';
+    this.editLevel((g) => {
+      const added = addNode(g, this.registry, 'corner-pin', { x: out.x - 260, y: out.y });
+      id = added.node.id;
+      if (!old) return connect(added.graph, this.registry, { node: id, port: 'image' }, { node: outId, port: 'image' });
+      const next = this.insertInto(added.graph, id, old.id);
+      return next === added.graph ? g : next;
+    });
+    if (!id || !this.level.nodes.some((n) => n.id === id)) return null;
+    this.patch({ selection: [id], selectedFrame: null });
+    this.setViewed(this.fullId(id));
+    this.toast(old ? 'Added a Corner Pin before the Output. Drag its four corners on the picture.' : 'Added a Corner Pin wired to the Output. Wire a picture into it, then drag its four corners.', 'ok');
+    return id;
   }
 
   /**

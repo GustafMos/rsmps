@@ -550,6 +550,22 @@ export const TEMPLATES: Template[] = [
 
   /* ------------------------------------------ Video art ------------------------------------------ */
   make({
+    id: 'projection-mapping',
+    title: 'Projection Mapping',
+    group: 'Video art',
+    description: 'Line a picture up with a wall or an object. Open the Output window on the projector, then drag the four corners on the picture.',
+    graph: build(
+      'Projection Mapping',
+      [
+        { id: 'chart', type: 'test-pattern', label: 'Test pattern: swap for your picture' },
+        { id: 'pin', type: 'corner-pin', label: 'Drag the corners', params: { corners: [[0.08, 0.06], [0.94, 0.1], [0.9, 0.92], [0.06, 0.88]] } },
+        OUT,
+      ],
+      ['chart>pin', 'pin>out'],
+      { width: 1280, height: 720 },
+    ),
+  }),
+  make({
     id: 'build-your-own-glitch',
     title: 'Build your own glitch',
     group: 'Video art',
@@ -1819,6 +1835,7 @@ const TAB_OVERRIDE: Record<string, TemplateTab> = {
   'halftone-poster': 'Motion & graphics',
   'wrapped-neon-background': 'Motion & graphics',
   'cube-on-scope': 'Sound',
+  'projection-mapping': 'Live',
   'stream-alerts': 'Live',
   'picture-in-picture': 'Live',
   'camera-mocap': 'Live',

@@ -7,6 +7,7 @@ import { useApp } from '../store/context';
 import { useSelector } from '../store/createStore';
 import { getLive } from '../store/live';
 import { getVirtualOut } from '../store/virtualOut';
+import { DisplayControls } from './DisplayRow';
 
 /** The plain state of a live row, read from the app (a row is only a plan): Go live "Not live" / "On air", Virtual camera "Off" / "On". */
 function LiveStatus({ kind }: { kind: 'stream' | 'camera' }) {
@@ -37,6 +38,18 @@ export function SendToPanel({ node }: { node: NodeInstance }) {
         <span className="rs-sendto__what">settings above</span>
       </div>
       {rows.map((r) => {
+        if (r.kind === 'display') {
+          return (
+            <div key={r.id} className="rs-sendto__row" data-sendto-row={r.id} data-sendto-live="display">
+              <input type="checkbox" role="switch" className="rs-sendto__sw" aria-label="Display" checked={r.on} onChange={(e) => patch(r.id, { on: e.target.checked })} />
+              <span className="rs-sendto__name">Display</span>
+              <button className="rs-btn rs-btn--icon rs-btn--ghost" style={{ marginLeft: 'auto' }} aria-label="Remove Display" title="Remove this row" onClick={() => save(rows.filter((x) => x.id !== r.id))}>
+                <Icon name="trash" size={14} />
+              </button>
+              <DisplayControls nodeId={node.id} rowOn={r.on} name={node.label || 'Output'} />
+            </div>
+          );
+        }
         if (isLiveKind(r.kind)) {
           return (
             <div key={r.id} className="rs-sendto__row" data-sendto-row={r.id} data-sendto-live={r.kind}>
@@ -70,7 +83,7 @@ export function SendToPanel({ node }: { node: NodeInstance }) {
       <button className="rs-btn" data-sendto-add onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); setMenu({ x: b.left, y: b.bottom }); }}>
         <Icon name="plus" size={14} /> Add a destination
       </button>
-      <p className="rs-insp__hint">Every file row that is switched on makes its own file from the same picture when you press Export. Go live and Virtual camera are plans: they only go out when you press Go live or start the camera.</p>
+      <p className="rs-insp__hint">Every file row that is switched on makes its own file from the same picture when you press Export. Go live, Virtual camera and Display are plans: they only go out when you press Go live, start the camera or press Start on the Display row.</p>
       {menu && (
         <MenuPopup
           x={menu.x}
