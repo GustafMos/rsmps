@@ -350,7 +350,7 @@ export default defineNode({
       'Wire your video into Picture and a mask of the thing into What to freeze.',
       'Move to the moment you want and press Freeze now; press again for more. On a live camera it keeps what the camera sees right now.',
       'Wire the Camera of the shot (Track Camera or World AR Camera) so the cubes stay put in the room.',
-      'Wire a Depth picture for real 3D shape. Use Points with Draw Points or Copies on Points for other looks.',
+      'Wire a Depth picture for real 3D shape. Use Points with Draw Points or Copy to Points for other looks.',
     ],
     needs: [{ input: 'image', hint: 'Wire a video or camera here.' }],
     seeAlso: ['draw-points', 'to-points', 'person-mask'],

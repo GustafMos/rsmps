@@ -15,10 +15,10 @@ const rampMemo = new ReadMemo<[number, number, number][]>(6, 1 << 20, (r) => r.l
 
 export default defineNode({
   id: 'set-point-value',
-  title: 'Set Value',
+  title: 'Set Attribute',
   category: 'points',
   description: 'Gives every point a color, a size, or a value of your own, the same for all or by height, distance from the centre, or at random.',
-  keywords: ['color', 'colour', 'size', 'attribute', 'value', 'gradient', 'paint', 'tint', 'points', 'height', 'random', 'custom'],
+  keywords: ['color', 'colour', 'size', 'attribute', 'value', 'gradient', 'paint', 'tint', 'points', 'height', 'random', 'custom', 'Set Value'],
   guide: {
     does: 'Paints or sizes every point. Other nodes (like Delete by Rule) can then use that value.',
     steps: [

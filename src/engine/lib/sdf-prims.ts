@@ -50,7 +50,7 @@ export const SD_FUNCS: Record<string, string> = {
   let w = vec2f(sd2(pc) * u.cellW * s.x, abs(q.z) - s.y);
   return min(max(w.x, w.y), 0.0) + length(max(w, vec2f(0.0)));
 }`,
-  // a baked distance grid (Blobs from Points). `s` = (cell size, cells per side, first row of its tiles, slices per row); the grid sits in
+  // a baked distance grid (Metaballs). `s` = (cell size, cells per side, first row of its tiles, slices per row); the grid sits in
   // the picture `cld` (lib/sdf-grid.ts): slice z at tile (z % cols, z / cols), each tile n x n texels, r = distance, gba = colour
   cloud: `fn cldAt(ix: i32, iy: i32, iz: i32, s: vec4f) -> vec4f {
   let n = i32(s.y);

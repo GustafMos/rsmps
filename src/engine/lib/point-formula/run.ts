@@ -1,5 +1,5 @@
 /**
- * Point Formula, step 3: run a compiled formula on every point. Works on straight arrays; no allocation per point.
+ * Point Expression, step 3: run a compiled formula on every point. Works on straight arrays; no allocation per point.
  * The points value that comes in is never changed: what the formula changes is copied.
  */
 import type { PointAttr, PointsValue } from '../../types';

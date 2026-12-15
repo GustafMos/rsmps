@@ -82,7 +82,7 @@ describe('point effects on the card match the processor', () => {
     }
   });
 
-  it('Set Value: colour and size by every rule', { timeout: 120_000 }, async () => {
+  it('Set Attribute: colour and size by every rule', { timeout: 120_000 }, async () => {
     const { g, gpu, src, onCard } = await setup();
     const colors: [number, number, number][] = [[0.1, 0.2, 0.9], [0.95, 0.35, 0.5], [1, 0.9, 0.4]];
     const fixed: [number, number, number, number] = [0.2, 0.4, 0.6, 0.8];
@@ -126,7 +126,7 @@ describe('point effects on the card match the processor', () => {
     expect(pointsForGpuOp(gpu, badSize, 10)).toBeNull();
   });
 
-  it('Set Value by distance counts size-0 points like the processor', { timeout: 120_000 }, async () => {
+  it('Set Attribute by distance counts size-0 points like the processor', { timeout: 120_000 }, async () => {
     const { g, gpu, src } = await setup();
     const zero = { ...src, attrs: { ...src.attrs, size: { size: 1 as const, data: new Float32Array(N).map((_, i) => (i % 3 === 0 ? 0 : 0.05)) } } } as PointsValue;
     const onCard = upload(g, gpu, zero);

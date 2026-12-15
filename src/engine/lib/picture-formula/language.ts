@@ -1,5 +1,5 @@
 /**
- * Picture Formula, the words. The little language is the one Point Formula reads (same parser, `lib/point-formula/parse.ts`);
+ * Picture Formula, the words. The little language is the one Point Expression reads (same parser, `lib/point-formula/parse.ts`);
  * only the list of words differs. Everything here is plain data: the WGSL for each word lives in compile.ts.
  */
 import { FUNCTIONS, type FnTable } from '../point-formula/parse';

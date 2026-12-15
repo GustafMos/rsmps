@@ -18,7 +18,7 @@ const run = async (id: string, params: Record<string, unknown>, inputs: Record<s
   return (await t.run(id, params, inputs as never)) as Record<string, unknown>;
 };
 
-describe('Copy From Nearby', () => {
+describe('Attribute Transfer', () => {
   const from = pts([0, 0, 0, 10, 0, 0], { Cd: rgba([[1, 0, 0, 1], [0, 0, 1, 1]]), heat: { size: 1, data: new Float32Array([5, 9]) } });
   const opts = { names: ['Cd'], distance: 1, soft: 0, strength: 1, nearest: 1 };
 

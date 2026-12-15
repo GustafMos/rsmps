@@ -26,10 +26,10 @@ const plural = (n: number, w: string): string => `${n} ${w}${n === 1 ? '' : 's'}
 /** Runs a few short lines of your own on every point: move them, colour them, size them. */
 export default defineNode({
   id: 'point-formula',
-  title: 'Point Formula',
+  title: 'Point Expression',
   category: 'points',
   description: 'Type a few short lines that run for every point, like y = y + sin(x * 3) * 0.2, to move, colour or size them. Pick an example to start.',
-  keywords: ['formula', 'expression', 'math', 'script', 'code', 'wave', 'twist', 'colour', 'color', 'size', 'points', 'custom', 'equation', 'noise', 'random', 'rainbow'],
+  keywords: ['formula', 'expression', 'math', 'script', 'code', 'wave', 'twist', 'colour', 'color', 'size', 'points', 'custom', 'equation', 'noise', 'random', 'rainbow', 'Point Formula'],
   guide: {
     does: 'Runs your short lines for every point. Each line sets one value from a sum, for example  y = y + sin(x * 3) * 0.2  lifts each point by a wave.',
     steps: [
@@ -49,7 +49,7 @@ export default defineNode({
       default: WAVE,
       examples: EXAMPLES,
       chips: ['x', 'y', 'z', 'r', 'g', 'b', 'size', 'time', 'phase', 'height01', ' = ', ' + ', ' - ', ' * ', ' / ', '(', ')', ', ', 'sin(', 'cos(', 'mix(', 'clamp(', 'rand(id)', 'noise(', 'tau'],
-      editorTitle: 'Point Formula',
+      editorTitle: 'Point Expression',
       problem: formulaProblem,
       label: 'Lines to run',
       hint: 'One line per step: name = sum. For example  y = y + sin(x * 3) * 0.2.  Open Examples to start from one. See How to use for every word.',

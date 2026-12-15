@@ -1,5 +1,5 @@
 /**
- * Points and SDF shapes, both ways (the rulebook rows `sdf-to-points` and `points-to-sdf`, To Points "A shape", Blobs from Points).
+ * Points and SDF shapes, both ways (the rulebook rows `sdf-to-points` and `points-to-sdf`, To Points "A shape", Metaballs).
  *
  *  - `pointsFromSdf`: points ON the surface of a shape field (or filling its inside), each with the surface direction (N) and the colour of the
  *    shape there. Works on the CPU with the same distance functions the renderer has (lib/sdf-eval.ts), so no graphics card is needed and
@@ -149,7 +149,7 @@ function finish(P: Float32Array, N: Float32Array, Cd: Float32Array, gap: number)
   const attrs: Record<string, PointAttr> = {
     Cd: { size: 4, data: Cd },
     N: { size: 3, data: N },
-    // a dot a bit smaller than the gap between points (the size Draw Points and Blobs from Points both expect)
+    // a dot a bit smaller than the gap between points (the size Draw Points and Metaballs both expect)
     size: { size: 1, data: new Float32Array(count).fill(Math.max(0.002, 0.8 * gap)) },
   };
   return makePoints(P, attrs);

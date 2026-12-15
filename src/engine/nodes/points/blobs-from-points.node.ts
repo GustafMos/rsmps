@@ -7,7 +7,7 @@ import { sdfBounds, sdfValue } from '../../lib/sdf-scene';
 import type { PointsValue } from '../../types';
 
 /**
- * Blobs from Points: every point becomes a soft ball the size of the point, and the balls melt into one blobby solid shape (an SDF `sdf`
+ * Metaballs: every point becomes a soft ball the size of the point, and the balls melt into one blobby solid shape (an SDF `sdf`
  * wire). The shape is a baked distance grid (lib/sdf-grid.ts), so the SDF Scene draws it like any other shape and SDF Combine, Modify and
  * Transform work on it. At most 20,000 points are used (the rest are thinned out evenly). Made once per value and settings.
  * The picture output is a quick look (the shape lit from the front, framed to fit), made only when it is wanted.
@@ -30,10 +30,10 @@ const defaults = Object.fromEntries(Object.entries(SDF_SCENE_PARAMS).map(([k, v]
 
 export default defineNode({
   id: 'blobs-from-points',
-  title: 'Blobs from Points',
+  title: 'Metaballs',
   category: 'points',
   description: 'Turns points into one soft, blobby solid shape: every point is a ball the size of the point, and the balls melt together. Wire the Shape output into an SDF Scene or SDF Combine like any other shape.',
-  keywords: ['blobs', 'metaballs', 'blobby', 'goo', 'surface', 'points to shape', 'sdf', 'solid', 'melt', 'skin', 'mesh'],
+  keywords: ['blobs', 'metaballs', 'blobby', 'goo', 'surface', 'points to shape', 'sdf', 'solid', 'melt', 'skin', 'mesh', 'Blobs from Points'],
   guide: {
     does: 'Melts points together into one soft, blobby solid shape you can see at once and use like any other shape.',
     steps: [

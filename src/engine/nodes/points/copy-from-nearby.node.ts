@@ -3,7 +3,7 @@ import { pointsOnCpu } from '../../lib/points-gpu';
 import { copyFromNearby } from '../../lib/points-near-ops';
 import type { PointsValue } from '../../types';
 
-/** The names a Copy From Nearby copies: the ticked ones, then the comma list. */
+/** The names a Attribute Transfer copies: the ticked ones, then the comma list. */
 export function namesToCopy(p: Record<string, unknown>): string[] {
   const names: string[] = [];
   if (p.useColor) names.push('Cd');
@@ -24,10 +24,10 @@ const what = (p: Record<string, unknown>): string => {
 /** Gives each point the color (or other values) of the nearest point of a second set. */
 export default defineNode({
   id: 'copy-from-nearby',
-  title: 'Copy From Nearby',
+  title: 'Attribute Transfer',
   category: 'points',
   description: 'Gives each point the color (or size, direction, or a value of your own) of the nearest point of a second set of points, fading out with distance. Paint a cloud with another cloud, or a flat set of points from a picture onto a 3D shape.',
-  keywords: ['copy', 'transfer', 'nearby', 'nearest', 'color', 'colour', 'paint', 'project', 'attribute', 'points', 'from', 'pick up', 'sample', 'bleed'],
+  keywords: ['copy', 'transfer', 'nearby', 'nearest', 'color', 'colour', 'paint', 'project', 'attribute', 'points', 'from', 'pick up', 'sample', 'bleed', 'Copy From Nearby'],
   guide: {
     does: 'Each point looks for the nearest point in the second set (From) and takes its color. Points with nobody close keep what they had.',
     steps: [

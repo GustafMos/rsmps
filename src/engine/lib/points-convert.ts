@@ -32,7 +32,7 @@ async function model(v: ModelValue, env: Parameters<ConvertRunner>[1]): Promise<
 }
 /** A shape field to points on its surface (the To Points node has the settings). */
 const sdfPts = cached((v: SdfValue) => pointsFromSdf(v, { where: 'surface', count: 5000, seed: 1 }));
-/** Points to a blobby shape field (Blobs from Points has the settings). */
+/** Points to a blobby shape field (Metaballs has the settings). */
 const toBlobs = cached(async (v: PointsValue, env) => blobsFromPoints(await pointsOnCpu(env.gpu as never, v), { size: 1, smoothness: 0.6, detail: 2 })?.value ?? sdfValue(null));
 const path = cached((v: PathValue) => pointsFromPath(v));
 const picture = cached((v: ImageValue, env) => pointsFromPicture(env.gpu, v));

@@ -9,10 +9,10 @@ const num = (p: Record<string, unknown>, k: string): number => Number(p[k]);
 /** Moves, turns and scales all the points, or only the picked ones. */
 export default defineNode({
   id: 'move-points',
-  title: 'Move / Turn / Scale Points',
+  title: 'Transform Points',
   category: 'points',
   description: 'Moves, turns and resizes a whole set of points, or just the ones picked with Select Points.',
-  keywords: ['move', 'turn', 'rotate', 'scale', 'resize', 'transform', 'position', 'translate', 'points', 'offset', 'selected', 'size'],
+  keywords: ['move', 'turn', 'rotate', 'scale', 'resize', 'transform', 'position', 'translate', 'points', 'offset', 'selected', 'size', 'Move / Turn / Scale Points', 'move points', 'turn points', 'scale points'],
   guide: {
     does: 'Moves, turns and scales the points as one group. Pair it with Select Points to move only a part.',
     steps: [

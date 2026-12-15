@@ -85,7 +85,7 @@ export default defineNode({
       visibleIf: (p) => p.rule === 'height',
     },
     seed: { type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', hint: 'A different number picks different points.', visibleIf: (p) => p.rule === 'random' },
-    attr: { type: 'string', default: 'size', label: 'Value name', hint: 'The name of a value the points carry, for example size, or one made with Set Value.', visibleIf: (p) => p.rule === 'value' },
+    attr: { type: 'string', default: 'size', label: 'Value name', hint: 'The name of a value the points carry, for example size, or one made with Set Attribute.', visibleIf: (p) => p.rule === 'value' },
     above: {
       type: 'enum',
       default: 'above',

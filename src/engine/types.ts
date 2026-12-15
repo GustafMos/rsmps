@@ -581,7 +581,7 @@ export interface SdfShapeNode {
   grid?: SdfGrid;
 }
 /**
- * A baked distance field on a cube of `n` x `n` x `n` cells, centred on the shape's own position (the "Blobs from Points" shape, `cloud`).
+ * A baked distance field on a cube of `n` x `n` x `n` cells, centred on the shape's own position (the "Metaballs" shape, `cloud`).
  * Cell (x, y, z) is at ((x - (n-1)/2) * cell, ...) in the shape's own frame; `d` = signed distance in scene units (negative inside),
  * `rgb` = the colour there (3 floats a cell). Both are x-fastest. Pure data: the scene renderer uploads it as one picture of tiles.
  */
