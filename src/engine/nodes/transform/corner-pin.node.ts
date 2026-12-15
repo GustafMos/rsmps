@@ -19,6 +19,7 @@ export function pinMatrix(corners: Pt[], direction: 'pin' | 'unpin'): M3 | null 
 /** Pins a picture onto four corners you drag on the picture: keystone, screen replacement, projection mapping. */
 export default defineNode({
   id: 'corner-pin',
+  limitable: false, // no Only affect: see ONLY_AFFECT_OPTED_OUT in only-affect.test.ts
   title: 'Corner Pin',
   category: 'transform',
   description: 'Drag the four corners of the picture to fit it onto a skewed surface: a wall, a screen, a box side. Perspective is kept straight.',

@@ -19,6 +19,7 @@ export function blendCurve(t: number, curve: number): number {
 /** Fades the chosen edges of a picture so that two overlapping projectors do not add up to a brighter band. */
 export default defineNode({
   id: 'edge-blend',
+  limitable: false, // no Only affect: see ONLY_AFFECT_OPTED_OUT in only-affect.test.ts
   title: 'Edge Blend',
   category: 'transform',
   description: 'Fades the edges of a picture so that where two projectors overlap, the overlap is not twice as bright.',

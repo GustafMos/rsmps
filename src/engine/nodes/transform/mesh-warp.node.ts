@@ -24,6 +24,7 @@ function surface(mesh: Mesh, smooth: boolean): { tri: Float32Array; lines: Float
 /** Bends a picture on a grid of points you drag on the picture: curved screens, domes, columns, soft warps. */
 export default defineNode({
   id: 'mesh-warp',
+  limitable: false, // no Only affect: see ONLY_AFFECT_OPTED_OUT in only-affect.test.ts
   title: 'Mesh Warp',
   category: 'transform',
   description: 'Lay a grid of points over the picture and drag them to bend it: a curved screen, a dome, a column, a wavy flag.',
