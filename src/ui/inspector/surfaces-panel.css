@@ -1,0 +1,25 @@
+/* Projection Map: the Surfaces list and the Slice editor in the inspector (docs/UI_RULES.md: greyscale, one accent, 40 px targets on a phone) */
+.rs-surf__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-1); }
+.rs-surf__row { display: flex; align-items: center; gap: var(--s-1); min-height: 40px; padding: 0 var(--s-1); border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-2); }
+.rs-surf__row.is-sel { border-color: var(--accent-hi); background: var(--bg-3); }
+.rs-surf__pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s-2); height: 40px; padding: 0 var(--s-1); background: none; border: 0; color: inherit; text-align: left; cursor: pointer; }
+.rs-surf__num { flex: none; min-width: 20px; height: 20px; border-radius: 10px; background: var(--bg-5); color: var(--text); font-size: var(--fs-xs); display: inline-flex; align-items: center; justify-content: center; }
+.rs-surf__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-surf__name { flex: 1; min-width: 0; height: 36px; }
+.rs-surf__btn { flex: none; width: 32px; min-width: 32px; padding: 0; }
+.rs-surf__detail { display: flex; flex-direction: column; gap: var(--s-2); padding-top: var(--s-2); border-top: 1px solid var(--line); }
+.rs-surf__slice { display: flex; flex-direction: column; gap: var(--s-2); }
+.rs-surf__thumb { position: relative; width: 100%; user-select: none; touch-action: none; border: 1px solid var(--line-strong); border-radius: var(--r); overflow: hidden; background: #000; }
+.rs-surf__thumb img { display: block; width: 100%; height: auto; pointer-events: none; }
+.rs-surf__shade { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.55); pointer-events: none; }
+.rs-surf__rect { position: absolute; box-sizing: border-box; border: 2px solid var(--yellow); cursor: move; touch-action: none; }
+.rs-surf__grip { position: absolute; width: 22px; height: 22px; background: var(--yellow); border: 2px solid #000; border-radius: 4px; box-sizing: border-box; touch-action: none; }
+.rs-surf__grip::after { content: ''; position: absolute; inset: -12px; }
+.rs-surf__grip--nw { left: -11px; top: -11px; cursor: nwse-resize; }
+.rs-surf__grip--ne { right: -11px; top: -11px; cursor: nesw-resize; }
+.rs-surf__grip--sw { left: -11px; bottom: -11px; cursor: nesw-resize; }
+.rs-surf__grip--se { right: -11px; bottom: -11px; cursor: nwse-resize; }
+.rs-surf__nums { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); }
+.rs-surf__num2 { display: flex; align-items: center; gap: var(--s-2); }
+.rs-surf__num2 > span { width: 14px; color: var(--text-dim); font-size: var(--fs-sm); }
+@media (pointer: coarse) { .rs-surf__btn { width: 40px; min-width: 40px; height: 40px; } }
