@@ -1,6 +1,7 @@
 /**
  * Builds the "Test this beta" / "What's new in <version>" project from the tries in ./tries. See ./types.ts.
  */
+import { currentEdition } from '../project-upgrade';
 import { DEFAULT_PROJECT, type Edge, type FrameBox, type GraphDoc, type NodeInstance } from '../../engine/types';
 import type { Registry } from '../../engine/define';
 import type { Try, TrySpec, WhatsNewInfo } from './types';
@@ -184,6 +185,7 @@ export function buildTryProject(version: string, tryId: string, registry: Regist
   return {
     schema: 'rsmps/graph',
     version: 2,
+    edition: currentEdition(),
     name: whatsNewTitle(version),
     project: { ...DEFAULT_PROJECT, width: 1280, height: 720, fps: 24, duration: 4, loop: true, ...(t?.project ?? {}) },
     nodes,

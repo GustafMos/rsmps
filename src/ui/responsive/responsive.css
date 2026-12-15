@@ -105,8 +105,8 @@ body { overflow-x: hidden; -webkit-tap-highlight-color: transparent; }
   .rs-viewer__preset { height: 40px; }
 
   /* graph: sockets and node buttons get a bigger invisible hit area, their look does not change */
-  .rs-sock--in::after { inset: -12px -28px -12px -12px; }
-  .rs-sock--out::after { inset: -12px -12px -12px -28px; }
+  .rs-sock--in::after { inset: -11px -27px -11px -11px; }
+  .rs-sock--out::after { inset: -11px -11px -11px -27px; }
   .rs-graph.is-tapwire .rs-sock::after { inset: -16px -32px; }
   .rs-node__hbtn { position: relative; }
   .rs-node__hbtn::after { content: ''; position: absolute; inset: -10px; }

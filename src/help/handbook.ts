@@ -12,6 +12,7 @@ import { CATEGORIES, type AnyNodeDef, type InputDef, type OutputDef, type ParamD
 import type { Registry } from '../engine/define';
 import type { Template } from '../io/templates';
 import { SOCKET_WORDS } from '../mcp/tools';
+import { KIND_INFO } from '../engine/families';
 
 export interface HbItem {
   name: string;
@@ -52,12 +53,7 @@ export interface Handbook {
   get(id: string): HbPage | undefined;
 }
 
-export const WIRE_TITLES: Record<SocketType, string> = {
-  image: 'Picture', mask: 'Mask', palette: 'Color list', number: 'Number', color: 'Color', vector: 'Three numbers', motion: 'Motion', regions: 'Regions',
-  camera: 'Camera', material: 'Material', sdf: '3D shape (SDF)', water: 'Water', blast: 'Explosion blast', audio: 'Sound', midi: 'Notes (MIDI)', body: 'Body poses', face: 'Faces',
-  model: '3D model', terrain: 'Landscape', track: 'Race road', ragdoll: 'Ragdoll', path: 'Path', blocks: 'Block world', crowd: 'Crowd', sky: 'Sky',
-  animal: 'Animal poses', letters: 'Letter effects', points: 'Points',
-};
+export const WIRE_TITLES = Object.fromEntries(Object.entries(KIND_INFO).map(([k, v]) => [k, v.name])) as Record<SocketType, string>;
 
 const UNIT_WORDS: Record<string, string> = { px: 'pixels', norm: 'of the picture size (0 to 1)', deg: 'degrees', '%': 'percent', s: 'seconds', hz: 'Hz', db: 'dB', st: 'semitones', cycles: 'cycles per loop' };
 

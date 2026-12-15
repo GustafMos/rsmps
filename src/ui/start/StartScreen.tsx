@@ -1,3 +1,4 @@
+import { withCurrentEdition } from '../../io/project-upgrade';
 import { BETA } from '../aboutCopy';
 import { bugReportUrl } from '../lib/bugReport';
 import { useEffect, useRef, useState } from 'react';
@@ -43,7 +44,7 @@ export async function startBare(app: ReturnType<typeof useApp>): Promise<void> {
   const before = ed.state.activeProject;
   const blank = !!before && isBlankGraph(g, io.registry);
   dismissStart(); // the new project is blank too: without this the start screen would cover it again at once
-  await ed.newProjectTab({ schema: 'rsmps/graph', version: 2, name: 'Untitled', project: { ...g.project }, nodes: [{ id: 'out', type: 'image-out', x: 0, y: 0, params: {} }], edges: [] });
+  await ed.newProjectTab(withCurrentEdition({ schema: 'rsmps/graph', version: 2, name: 'Untitled', project: { ...g.project }, nodes: [{ id: 'out', type: 'image-out', x: 0, y: 0, params: {} }], edges: [] }));
   if (blank && before && ed.state.activeProject !== before) await ed.closeTab(before).catch(() => undefined);
 }
 

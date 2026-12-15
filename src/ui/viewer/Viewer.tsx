@@ -5,7 +5,7 @@ import { useSelector } from '../store/createStore';
 import { useAppSettings } from '../settings/prefs';
 import { watchStore } from '../watchdog';
 import { batchCount } from '../../engine/graph';
-import { CATEGORIES } from '../../engine/types';
+import { nodeColor } from '../lib/family';
 import { Icon } from '../components/Icon';
 import { MenuPopup, type MenuItem } from '../components/Menu';
 import { menuProps } from '../menus/menuRegistry';
@@ -398,7 +398,7 @@ export function Viewer() {
   const err = rawErr && reqErr && viewedId && reqFor(viewedId) ? reqErr.explanation : rawErr;
   const otherErr = rawOther && reqErr && !rawErr ? ([rawOther[0], reqErr.explanation] as [string, string]) : rawOther;
   const nodeTitle = viewedNode ? nodeDisplayName(viewedNode, viewedDef, libraryAssetName(io.library)) : null;
-  const catColor = viewedDef ? CATEGORIES[viewedDef.category]?.color : undefined;
+  const catColor = viewedDef ? nodeColor(viewedDef) : undefined;
   const paint = useEd((s) => (s.selection.length === 1 ? s.graph.nodes.find((n) => n.id === s.selection[0] && n.type === 'paint-mask') : undefined));
   const aiMask = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && n.type === 'ai-mask') : undefined));
   // any selected node with a `points` json param and a `closed` bool (or a `corners` choice) gets the on-viewer path editor (detected by shape)

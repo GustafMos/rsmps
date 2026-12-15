@@ -2074,6 +2074,10 @@ export interface MediaOrg {
 export interface GraphDoc {
   schema: 'rsmps/graph';
   version: 2;
+  /** The behaviour edition this project was made for (src/io/project-upgrade). Absent = 1: everything saved before editions existed. */
+  edition?: number;
+  /** The app version that last saved this project (plain text, e.g. "0.9.0"). */
+  madeWith?: string;
   name: string;
   project: ProjectSettings;
   nodes: NodeInstance[];
