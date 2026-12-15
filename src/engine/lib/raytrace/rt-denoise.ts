@@ -5,7 +5,8 @@
  *   1. resolve (one compute pass): sum / passes, divided by the coverage (`cover` / passes) and by the first-hit albedo, plus a per-pixel
  *      variance estimate; the coverage itself goes to a second small picture (the sum already holds colour x coverage, so a see-through
  *      background gets no dark fringe);
- *   2. five a-trous rounds (5x5 B-spline, step 1, 2, 4, 8, 16) with `gpu.pass`, edge-stopped by normal, depth and variance;
+ *   2. five a-trous rounds (5x5 B-spline, step 1, 2, 4, 8, 16) with `gpu.pass`, edge-stopped by normal, depth and variance; pixels with no
+ *      surface are filtered among themselves (by brightness against the variance only), and the coverage picture gets the same rounds;
  *   3. tone: albedo multiplied back, tone curve, premultiplied by the coverage -> RGBA8 sRGB `ImageValue`;
  *   4. depth picture in the raster convention (rgba16float, r = g = b = distance from the camera, a = 1 on a hit).
  * The filter fades with the pass count (about 1/sqrt(passes)) and is off from RT_DENOISE_OFF_PASSES: the picture is then the plain average.
@@ -84,7 +85,8 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
   let albL = dot(albedo, vec3<f32>(0.2126, 0.7152, 0.0722));
   let v = sampleVar / n / (albL * albL);
   textureStore(outTex, vec2<i32>(id.xy), vec4<f32>(clamp(mean / albedo, vec3<f32>(0.0), vec3<f32>(1.0e4)), min(v, 1.0e8)));
-  textureStore(outAlpha, vec2<i32>(id.xy), vec4<f32>(alpha, alpha, alpha, alpha));
+  // coverage and its variance (a pass either covers the pixel or not: alpha (1 - alpha) / passes), filtered by its own rounds
+  textureStore(outAlpha, vec2<i32>(id.xy), vec4<f32>(alpha, alpha, alpha, alpha * (1.0 - alpha) / n));
 }
 `;
 
@@ -114,8 +116,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let g0 = textureLoad(nd, p, 0);
   let a0 = textureLoad(alb, p, 0);
   let hit0 = a0.a > 0.5;
-  // not a surface at the centre (the Sky, or an edge pixel whose centre just missed): nothing to steer a filter with, the centre stays as it is
-  if (!hit0) { return c; }
+  // not a surface at the centre (the Sky, smoke in front of nothing, an edge pixel whose centre just missed): filtered with the other
+  // pixels that have no surface, steered by brightness against the variance only (a clean Sky has none, so it stays sharp)
   // variance of the centre, smoothed over 3x3 (single pixels are too noisy to steer the filter)
   var v3 = 0.0;
   for (var j = -1; j <= 1; j++) { for (var i = -1; i <= 1; i++) { v3 += textureLoad(src, gAt(p + vec2<i32>(i, j)), 0).a; } }
@@ -162,6 +164,65 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 }
 `;
 
+/** The coverage picture (r = coverage, a = its variance) through the same rounds: same guides, same steps, steered by the coverage against its own variance. */
+const COVER_ATROUS_WGSL = /* wgsl */ `
+${GUIDE_WGSL}
+fn kern(i: i32) -> f32 {
+  let a = abs(i);
+  if (a == 0) { return 0.375; }
+  if (a == 1) { return 0.25; }
+  return 0.0625;
+}
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let p = vec2<i32>(floor(px));
+  let stp = i32(u.stp);
+  let c = textureLoad(src, p, 0);
+  let g0 = textureLoad(nd, p, 0);
+  let hit0 = textureLoad(alb, p, 0).a > 0.5;
+  var v3 = 0.0;
+  for (var j = -1; j <= 1; j++) { for (var i = -1; i <= 1; i++) { v3 += textureLoad(src, gAt(p + vec2<i32>(i, j)), 0).a; } }
+  v3 = v3 / 9.0;
+  let sig = u.sigL * sqrt(max(v3, 0.0)) + 1.0e-4;
+  var gz = 0.0;
+  if (hit0) {
+    let gx = textureLoad(nd, gAt(p + vec2<i32>(1, 0)), 0);
+    let gy = textureLoad(nd, gAt(p + vec2<i32>(0, 1)), 0);
+    let hx = textureLoad(alb, gAt(p + vec2<i32>(1, 0)), 0).a > 0.5;
+    let hy = textureLoad(alb, gAt(p + vec2<i32>(0, 1)), 0).a > 0.5;
+    gz = max(select(0.0, abs(gx.a - g0.a), hx), select(0.0, abs(gy.a - g0.a), hy));
+  }
+  var sum = 0.0;
+  var vsum = 0.0;
+  var wsum = 0.0;
+  for (var j = -2; j <= 2; j++) {
+    for (var i = -2; i <= 2; i++) {
+      let q = p + vec2<i32>(i, j) * stp;
+      if (q.x < 0 || q.y < 0 || q.x >= i32(u.size.x) || q.y >= i32(u.size.y)) { continue; }
+      let s = textureLoad(src, q, 0);
+      var w = kern(i) * kern(j);
+      if (i != 0 || j != 0) {
+        let gq = textureLoad(nd, q, 0);
+        let hitq = textureLoad(alb, q, 0).a > 0.5;
+        if (hitq != hit0) { continue; }
+        if (hit0) {
+          let wn = pow(max(dot(g0.rgb, gq.rgb), 0.0), 64.0);
+          let dist = length(vec2<f32>(f32(i * stp), f32(j * stp)));
+          let wz = exp(-abs(g0.a - gq.a) / (gz * dist + 0.01 * g0.a + 1.0e-4));
+          w = w * wn * wz;
+        }
+        w = w * exp(-abs(s.r - c.r) / sig);
+      }
+      sum += s.r * w;
+      vsum += s.a * w * w;
+      wsum += w;
+    }
+  }
+  wsum = max(wsum, 1.0e-6);
+  let r = sum / wsum;
+  return vec4<f32>(r, r, r, vsum / (wsum * wsum));
+}
+`;
+
 const SRGB_ONLY = /* wgsl */ `
 fn skyToDisplay(c: vec3f) -> vec3f {
   let x = clamp(c, vec3f(0.0), vec3f(1.0));
@@ -177,7 +238,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let o = textureLoad(orig, p, 0).rgb;
   let f = textureLoad(filt, p, 0).rgb;
   let col = clamp(mix(o, f, u.amount) * albedoAt(p), vec3<f32>(0.0), vec3<f32>(1.0e4));
-  let cov = clamp(textureLoad(cvg, p, 0).r, 0.0, 1.0);
+  let cov = clamp(mix(textureLoad(cvg, p, 0).r, textureLoad(cvgF, p, 0).r, u.amount), 0.0, 1.0);
   return vec4<f32>(skyToDisplay(col) * cov, cov);
 }
 `;
@@ -252,16 +313,27 @@ export function resolveAndDenoise(
     }
   }
 
+  // the coverage goes through the same rounds (a shadow on a see-through floor lives only here)
+  let coverFiltered: ImageValue = coverage;
+  if (amount > 0.001) {
+    for (const stp of RT_DENOISE_STEPS) {
+      const prev = coverFiltered;
+      coverFiltered = gpu.pass({ label: 'rt a-trous coverage', size, format: 'rgba16float', textures: { src: prev, ...guideTex }, uniforms: { stp, sigL: 4 }, wgsl: COVER_ATROUS_WGSL });
+      if (prev !== coverage) gpu.recycle(prev);
+    }
+  }
+
   // 3. tone, albedo back, coverage
   const curve = opts.sky && opts.toneWgsl ? opts.toneWgsl : SRGB_ONLY;
   const image = gpu.pass({
     label: 'rt tone',
     size,
-    textures: { orig: resolved, filt: filtered, cvg: coverage, ...guideTex },
+    textures: { orig: resolved, filt: filtered, cvg: coverage, cvgF: coverFiltered, ...guideTex },
     uniforms: { amount: filtered === resolved ? 0 : amount },
     wgsl: toneWgsl(curve),
   });
   if (filtered !== resolved) gpu.recycle(filtered);
+  if (coverFiltered !== coverage) gpu.recycle(coverFiltered);
   gpu.recycle(resolved);
   gpu.recycle(coverage);
 

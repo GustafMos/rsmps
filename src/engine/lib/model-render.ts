@@ -7,7 +7,7 @@ import { deformUniforms, type DeformFeat, type DeformP, deformFeatures } from '.
 import { materialKey, materialRasterData, materialRasterGroup, materialRasterLayout, materialRasterWgsl, MATERIAL_RASTER_BYTES } from './gen-material';
 import { cameraUniforms, FRAME_WGSL, groundUniforms, pivotedPos, RAY_WGSL, type GroundP } from './gen-3d';
 import { skyToDisplay } from './sky';
-import { renderRaytraced } from './raytrace/rt-render';
+import { renderRaytraced, rtTracedGases } from './raytrace/rt-render';
 import { rtRole } from './raytrace/rt-scene';
 import { renderLiquid } from './liquid/render';
 import { encodeFireLights, FIRE_LIGHT_FLOATS, MAX_FIRE_LIGHTS, renderGas } from './gas/render';
@@ -1730,7 +1730,7 @@ export async function renderModelPartsFull(
   const light = [Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)];
 
   // Liquids, gases and fogs laid over a picture and hidden where a model (or an earlier one) is nearer. Used by the normal picture and the traced one.
-  const layerVolumes = (picture: ImageValue, sceneDepthIn: ImageValue, sun: { map: GPUTexture; uniform: GPUBuffer } | undefined): { image: ImageValue; depth: ImageValue | null } => {
+  const layerVolumes = (picture: ImageValue, sceneDepthIn: ImageValue, sun: { map: GPUTexture; uniform: GPUBuffer } | undefined, gasList: readonly ModelPart[] = gases): { image: ImageValue; depth: ImageValue | null } => {
     let image = picture;
     let sceneDepth = sceneDepthIn;
     const frameSize = { width: W, height: H, unit: size.unit ?? 1 };
@@ -1758,7 +1758,7 @@ export async function renderModelPartsFull(
       image = r.image;
       sceneDepth = r.depth!;
     }
-    for (const q of gases) {
+    for (const q of gasList) {
       const g = q.volume!.gas!;
       // marched with the scene's camera and sun, stopping where a model is nearer (the scene's depth)
       const r = renderGas(gpu, {
@@ -1806,7 +1806,10 @@ export async function renderModelPartsFull(
   if (opts.raytraced === true && !lightView && allParts.some((q) => { const k = rtRole(q); return k === 'traced' || k === 'standIn' || k === 'none'; })) { // 'none' (liquid) goes in to get its note
     // what the tracer does not draw: Toon / Matcap (real look), Hologram, Wire go on top; smoke, fire and fog are marched over the picture
     const overlay = allParts.filter((q) => { const k = rtRole(q); return (k === 'standIn' || k === 'over') && q.mesh.triangleCount > 0 && q.matrix.length === 16; });
-    const needDepth = wantDepth || overlay.length > 0 || gases.length > 0 || fogs.length > 0;
+    // smoke and fire the tracer draws itself (the biggest boxes) are not marched again on top; any further box and the fogs are
+    const tracedGas = new Set(rtTracedGases(allParts));
+    const overGases = gases.filter((q) => !tracedGas.has(q));
+    const needDepth = wantDepth || overlay.length > 0 || overGases.length > 0 || fogs.length > 0;
     // fire lights, made as the normal picture makes them, for this ask only
     const rtFire = fireSourcesOf(gases);
     let rtLights: GPUBuffer | null = null;
@@ -1859,8 +1862,8 @@ export async function renderModelPartsFull(
         image = merged;
         depthT = mergedDepth;
       }
-      if (gases.length || fogs.length) {
-        const r = layerVolumes(image, depthT!, undefined);
+      if (overGases.length || fogs.length) {
+        const r = layerVolumes(image, depthT!, undefined, overGases);
         return r;
       }
       if (!wantDepth && depthT) {

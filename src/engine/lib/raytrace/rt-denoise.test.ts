@@ -31,6 +31,10 @@ interface Scene {
   depth: (x: number, y: number) => number;
   albedo: (x: number, y: number) => number;
   cover: (x: number, y: number) => number;
+  /** Is there a surface (guide albedo alpha)? Default: where the coverage is above one half. */
+  hit?: (x: number, y: number) => boolean;
+  /** Passes that covered the pixel, when it is grainy (default: passes x cover). */
+  coverCount?: (x: number, y: number, passes: number, r: () => number) => number;
 }
 const flat = (m: number, noise: number): Scene => ({ mean: () => m, noise, normal: () => [0, 0, 1], depth: () => 5, albedo: () => 0.5, cover: () => 1 });
 
@@ -47,8 +51,10 @@ async function setup(gpu: Gpu, sc: Scene, passes: number, seed = 1) {
     const o = (y * W + x) * 4;
     // the sum holds colour x coverage (a miss adds 0): scale by the coverage so the resolve divides it out again
     const cv = sc.cover(x, y);
-    acc.set([sum * cv, sum * cv, sum * cv, sq * cv], o); // lum of a grey sample = the value
-    cover[y * W + x] = passes * cv;
+    const cn = sc.coverCount ? sc.coverCount(x, y, passes, r) : passes * cv;
+    const cf = cn / passes;
+    acc.set([sum * cf, sum * cf, sum * cf, sq * cf], o); // lum of a grey sample = the value
+    cover[y * W + x] = cn;
   }
   const buffer = gpu.createBuffer({ size: W * H * RT_ACCUM_BYTES, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }, 'test accum');
   gpu.device.queue.writeBuffer(buffer, 0, acc);
@@ -62,7 +68,7 @@ async function setup(gpu: Gpu, sc: Scene, passes: number, seed = 1) {
     return img;
   };
   const normalDepth = mk((x, y) => [...sc.normal(x, y), sc.depth(x, y)]);
-  const albedo = mk((x, y) => [sc.albedo(x, y), sc.albedo(x, y), sc.albedo(x, y), sc.cover(x, y)]);
+  const albedo = mk((x, y) => [sc.albedo(x, y), sc.albedo(x, y), sc.albedo(x, y), (sc.hit ? sc.hit(x, y) : sc.cover(x, y) > 0.5) ? 1 : 0]);
   return { accum: { buffer, cover: coverBuf, width: W, height: H }, guides: { normalDepth, albedo } };
 }
 
@@ -127,6 +133,53 @@ describe('rt-denoise', () => {
     expect((h - l) / n).toBeGreaterThanOrEqual(0.9 * (hi - lo));
     gpu.destroyBuffer(s.accum.buffer);
     gpu.destroyBuffer(s.accum.cover);
+    gpu.end();
+  });
+
+  it('a grainy area with no surface drops at least 4x at 16 passes; a hard edge in a clean one is unchanged', T, async () => {
+    const gpu = await testGpu();
+    gpu.begin('rt-denoise nosurface');
+    const none = { hit: () => false, depth: () => 0, albedo: () => 0 };
+    const s = await setup(gpu, { ...flat(0.3, 0.3), ...none }, 16, 5);
+    const raw = await gpu.read(resolveAndDenoise(gpu.facade(), s.accum, s.guides, 16, { sky: false, strength: 0 }).image, false);
+    const den = await gpu.read(resolveAndDenoise(gpu.facade(), s.accum, s.guides, 16, { sky: false }).image, false);
+    const region = (px: Uint8ClampedArray) => { const v: number[] = []; for (let y = 16; y < 48; y++) for (let x = 16; x < 48; x++) v.push(red(px, x, y)); return v; };
+    expect(sd(region(raw)) / Math.max(sd(region(den)), 0.01)).toBeGreaterThanOrEqual(4);
+    gpu.destroyBuffer(s.accum.buffer);
+    gpu.destroyBuffer(s.accum.cover);
+    const e = await setup(gpu, { ...flat(0, 0), ...none, mean: (x) => (x < W / 2 ? 0.1 : 0.5) }, 16, 6);
+    const px = await gpu.read(resolveAndDenoise(gpu.facade(), e.accum, e.guides, 16, { sky: false }).image, false);
+    const lo = Math.round(srgb(0.1) * 255), hi = Math.round(srgb(0.5) * 255);
+    for (let y = 16; y < 48; y++) { expect(red(px, W / 2 - 1, y)).toBe(lo); expect(red(px, W / 2, y)).toBe(hi); }
+    gpu.destroyBuffer(e.accum.buffer);
+    gpu.destroyBuffer(e.accum.cover);
+    gpu.end();
+  });
+
+  it('a grainy coverage over a flat catcher is at least 3x smoother, a clean coverage edge keeps 90 % of its contrast, 256 passes is the input', T, async () => {
+    const gpu = await testGpu();
+    gpu.begin('rt-denoise coverage');
+    const grainy: Scene = { ...flat(0.3, 0), coverCount: (_x, _y, n, r) => { let c = 0; for (let i = 0; i < n; i++) if (r() < 0.5) c++; return c; }, cover: () => 1 };
+    const s = await setup(gpu, grainy, 16, 9);
+    const rawA = await gpu.read(resolveAndDenoise(gpu.facade(), s.accum, s.guides, 16, { sky: false, strength: 0 }).image, false);
+    const denA = await gpu.read(resolveAndDenoise(gpu.facade(), s.accum, s.guides, 16, { sky: false }).image, false);
+    const alpha = (px: Uint8ClampedArray) => { const v: number[] = []; for (let y = 16; y < 48; y++) for (let x = 16; x < 48; x++) v.push(px[(y * W + x) * 4 + 3]); return v; };
+    expect(sd(alpha(rawA))).toBeGreaterThan(20);
+    expect(sd(alpha(rawA)) / Math.max(sd(alpha(denA)), 0.01)).toBeGreaterThanOrEqual(3);
+    const a256 = await setup(gpu, grainy, 256, 9);
+    const p1 = await gpu.read(resolveAndDenoise(gpu.facade(), a256.accum, a256.guides, 256, { sky: false }).image, false);
+    const p2 = await gpu.read(resolveAndDenoise(gpu.facade(), a256.accum, a256.guides, 256, { sky: false, strength: 0 }).image, false);
+    expect(Array.from(p1)).toEqual(Array.from(p2));
+    gpu.destroyBuffer(s.accum.buffer); gpu.destroyBuffer(s.accum.cover);
+    gpu.destroyBuffer(a256.accum.buffer); gpu.destroyBuffer(a256.accum.cover);
+    // a clean edge: surface everywhere, coverage 1 on the left and 0.25 on the right (every pixel the same count: no variance but the binomial one of the right side's mean)
+    const edge: Scene = { ...flat(0.3, 0), cover: () => 1, hit: () => true, coverCount: (x, _y, n) => (x < W / 2 ? n : 0) };
+    const e = await setup(gpu, edge, 16, 2);
+    const px = await gpu.read(resolveAndDenoise(gpu.facade(), e.accum, e.guides, 16, { sky: false }).image, false);
+    let l = 0, h = 0;
+    for (let y = 16; y < 48; y++) { h += px[(y * W + W / 2 - 1) * 4 + 3]; l += px[(y * W + W / 2) * 4 + 3]; }
+    expect((h - l) / 32).toBeGreaterThanOrEqual(0.9 * 255);
+    gpu.destroyBuffer(e.accum.buffer); gpu.destroyBuffer(e.accum.cover);
     gpu.end();
   });
 

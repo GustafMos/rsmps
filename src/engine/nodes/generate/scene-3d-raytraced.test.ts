@@ -1,4 +1,13 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import { gasPart } from '../../lib/model-value';
+import { testAtlas } from '../../lib/raytrace/rt-testutil';
+import type { GasLook } from '../../lib/gas/render';
+
+vi.mock('../../lib/gas/render', async (orig) => {
+  const m = await orig<typeof import('../../lib/gas/render')>();
+  return { ...m, renderGas: vi.fn(m.renderGas) };
+});
+import * as gasRender from '../../lib/gas/render';
 import { createGraph } from '../../graph';
 import { rtDispose } from '../../lib/raytrace/rt-render';
 import { renderModelPartsFull } from '../../lib/model-render';
@@ -314,4 +323,75 @@ it('a fire lights the raytraced floor; with "Lights the scene" off it does not',
   }
   expect(brighter).toBeGreaterThan(30);
   expect(brighter).toBeGreaterThan(darker);
+}, T.timeout);
+
+// ---------------------------------------------------------------- step 3, brief I: traced smoke and fire
+const SMOKE_LOOK: GasLook = { smoke: [0.2, 0.2, 0.2], sigma: 4, flameGain: 0, fireSigma: 0, detail: 0, ambient: 0.3, exposure: 1, flame: [[0.6, 0.05, 0], [1, 0.3, 0.02], [1, 0.65, 0.15], [1, 0.9, 0.7]] };
+interface Box { lo?: [number, number, number]; hi?: [number, number, number]; sigma?: number; temp?: number; smoke?: [number, number, number] }
+const renderGasSpy = gasRender.renderGas as unknown as ReturnType<typeof vi.fn>;
+
+/** Draw the floor and the given hand-made smoke boxes (a 16-cell atlas of density 1) with renderModelPartsFull, as the 3D Scene does. */
+async function drawGas(h: Awaited<ReturnType<typeof harness>>, boxes: Box[], o: { raytraced: boolean; final?: boolean; host?: Host; ball?: boolean; notes?: string[] } = { raytraced: true, final: true }) {
+  const g = gdoc(o.ball ? gball(null) : [], [], { raytraced: o.raytraced });
+  const camera = (await h.evalGraph(g, 'k', { port: 'camera' })) as never;
+  const floorM = (await h.evalGraph(g, 'f', { port: 'model' })) as ModelValue;
+  const ballM = o.ball ? ((await h.evalGraph(g, 'b', { port: 'model' })) as ModelValue) : null;
+  const defaults = Object.fromEntries(Object.entries(scene.params).map(([k, d]) => [k, (d as { default: unknown }).default]));
+  const p = { ...(applyCameraLight({ ...defaults } as never, camera) as object), lightElevation: 80, lightAzimuth: 40, ambient: 0.1 };
+  h.gpu.begin('gas');
+  const gpu = h.gpu.facade();
+  const parts: ModelPart[] = [...floorM.parts, ...(ballM?.parts ?? [])];
+  for (const b of boxes) {
+    const a = testAtlas(gpu, 16, () => [1, b.temp ?? 0]);
+    parts.push(gasPart({ atlas: a.gasAtlas.image, cols: a.cols, nx: 16, ny: 16, nz: 16, lo: b.lo ?? [-1, -0.2, -1], hi: b.hi ?? [1, 1.2, 1], look: { ...SMOKE_LOOK, smoke: b.smoke ?? SMOKE_LOOK.smoke, sigma: b.sigma ?? 4 }, time: 0, maxSteps: 16 }));
+  }
+  renderGasSpy.mockClear();
+  const ctx = { gpu, host: o.host ?? noHost, time: {} as never, item: { index: 0, count: 1 }, quality: o.final === false ? undefined : ('final' as const), note: (t: string) => o.notes?.push(t), provisional: () => undefined };
+  const r = await renderModelPartsFull(ctx, p as never, { width: W, height: HT, unit: 1 }, camera, parts, { sky: null, skyBehind: false, shadows: false, shadowSoftness: 0.5, fireShadows: true, raytraced: o.raytraced, rtPasses: 24 });
+  const data = new Uint8ClampedArray(await h.gpu.read(r.image, true));
+  h.gpu.end();
+  return { data, gasCalls: renderGasSpy.mock.calls.map((c) => (c[1] as { lo: number[]; hi: number[] })) };
+}
+const lum = (d: Uint8ClampedArray, i: number) => d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2];
+
+it('traced smoke casts a shadow on the floor, shows itself, and is marched only once', async () => {
+  const h = await H();
+  const notes: string[] = [];
+  // a block floating well above the floor: its shadow falls on floor the camera can see
+  const block: Box = { lo: [-0.5, 0.8, -0.5], hi: [0.5, 1.4, 0.5] };
+  const withSmoke = await drawGas(h, [block], { raytraced: true, final: true, notes });
+  const none = await drawGas(h, [{ ...block, sigma: 0 }]);
+  expect(notes).toEqual([]); // no note
+  expect(withSmoke.gasCalls.length).toBe(0); // not drawn a second time on top
+  expect(none.gasCalls.length).toBe(0);
+  let darker = 0, changed = 0;
+  for (let i = 0; i < W * HT; i++) {
+    const a = lum(withSmoke.data, i), b = lum(none.data, i);
+    if (Math.abs(a - b) > 20) changed++;
+    if (b > 120 && a < b * 0.7) darker++;
+  }
+  expect(changed).toBeGreaterThan(80); // the smoke shows
+  expect(darker).toBeGreaterThan(40); // the floor under it is at least 30 % darker
+}, T.timeout);
+
+it('five smoke boxes: the tracer draws the four biggest and renderGas marches the smallest', async () => {
+  const h = await H();
+  const boxes: Box[] = [1.0, 0.9, 0.8, 0.7, 0.5].map((s, i) => ({ lo: [-2 + i * 0.1, 0, -0.5] as [number, number, number], hi: [-2 + i * 0.1 + s, s, -0.5 + s] as [number, number, number], sigma: 1 }));
+  const r = await drawGas(h, boxes);
+  expect(r.gasCalls.length).toBe(1);
+  expect(r.gasCalls[0].hi[1]).toBeCloseTo(0.5, 5);
+}, T.timeout);
+
+it('the first ask and a phone still show the smoke the normal way; with the tick off every box is marched', async () => {
+  const h = await H();
+  const first = await drawGas(h, [{}], { raytraced: true, final: false });
+  expect(first.gasCalls.length).toBe(1);
+  const off = await drawGas(h, [{}], { raytraced: false });
+  expect(off.gasCalls.length).toBe(1);
+  const notes: string[] = [];
+  const hp = await HP();
+  const phone = await drawGas(hp, [{}], { raytraced: true, final: true, host: phoneHost, notes });
+  expect(phone.gasCalls.length).toBe(1);
+  expect(notes.join(' ')).toMatch(/computer/);
+  expect(same(phone.data, off.data)).toBe(true);
 }, T.timeout);

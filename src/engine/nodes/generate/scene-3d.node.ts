@@ -66,7 +66,7 @@ export default defineNode({
     specular: { ...LIGHT_PARAMS.specular, visibleIf: (p) => !raytraced(p) },
     gloss: { ...LIGHT_PARAMS.gloss, visibleIf: (p) => !raytraced(p) },
     ...LIGHT_FROM_CAMERA_PARAM,
-    raytraced: { type: 'bool', default: false, label: 'Raytraced', group: 'Lighting', desktopOnly: true, hint: 'Real light: soft shadows, light bouncing between things, true reflections. Slower: the picture sharpens while you wait. Toon, Hologram, Matcap and Wire looks, smoke, fire and fog are drawn on top the normal way.' },
+    raytraced: { type: 'bool', default: false, label: 'Raytraced', group: 'Lighting', desktopOnly: true, hint: 'Real light: soft shadows, light bouncing between things, true reflections. Slower: the picture sharpens while you wait. Smoke and fire take part in the real light: they cast shadows and are lit by the Sky and the fire. Toon, Hologram, Matcap and Wire looks and fog are drawn on top the normal way.' },
     rtQuality: {
       type: 'enum',
       default: 'good',
