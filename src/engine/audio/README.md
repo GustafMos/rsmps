@@ -176,6 +176,13 @@ Goal: sing into the microphone and let the loudness (or pitch, or notes) move an
 For notes: Microphone.tap, Audio to MIDI, then `MIDI to Numbers` (`Note` for height, `Key down` for visibility) or
 `Note Pulse` for a bounce on every note.
 
+### Into the points wire: Sound to Points, Notes to Points, Points to Sound
+
+The same bridge reaches the Points wire (docs/ENGINE.md "Wiring rulebook"; the audio and midi wires stay out of the wire converters because they are live handles).
+`sound-to-points` and `notes-to-points` (category `points`, files in `nodes/bridge/`) are Sound to Numbers with a points output: the kernel publishes numbers by name, `render` builds a `PointsValue` from
+`Host.signal`. `points-to-sound` is Outlines to Sound fed by points instead of a picture: same kernel (`outlines.audio`), `pointsToPath` makes the drawing. These files are bundled into the worklet:
+no GPU imports (the preview picture is `bridge/points-preview.ts`). Tests: `sound-to-points.test.ts` (shapes, counts, the round trip circle -> sound -> Left/right drawing), `notes-to-points.test.ts`, `points-to-sound.test.ts`.
+
 ### The other way: picture to sound (Outlines to Sound)
 
 `outlines-to-sound` (category `audio-source`, file in `nodes/bridge/`) turns the outlines of a picture into a stereo sound: left = X, right = Y of a beam that
