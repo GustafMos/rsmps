@@ -455,7 +455,7 @@ function MaskByFacing({ id, ed, app }: ActionCtx) {
           <button key={c.value} className="rs-btn" data-facing-choice={c.value} onClick={() => run(c.value)}>{c.label}</button>
         ))}
       </div>
-      <p className="rs-insp__hint">Picks the parts of this picture that face one way, like the undersides of things. Adds Depth from Picture, Normal Map and Facing Mask, wired for you. Then wire the Mask into an effect.</p>
+      <p className="rs-insp__hint">Picks the parts of this picture that face one way, like the undersides of things. Adds Depth from Image, Normal Map and Facing Mask, wired for you. Then wire the Mask into an effect.</p>
     </div>
   );
 }

@@ -73,7 +73,7 @@ export default defineNode({
     invert: { type: 'bool', default: false, label: 'Invert mask' },
     shrink: { type: 'number', default: 0, min: 0, max: 50, step: 0.25, unit: 'px', label: 'Erode', aka: ['Shrink edge'] },
     feather: { type: 'number', default: 0, min: 0, max: 50, step: 0.25, unit: 'px', label: 'Feather' },
-    decontaminate: { type: 'number', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Decontaminate', hint: 'Replaces the color of semi-transparent edge pixels with color from the inside of the subject.' },
+    decontaminate: { type: 'number', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Despill', aka: ['Decontaminate'], hint: 'Replaces the color of semi-transparent edge pixels with color from the inside of the subject.' },
   },
   summary: (p) => (p.invert ? 'inverted' : 'alpha × mask'),
   render(ctx) {

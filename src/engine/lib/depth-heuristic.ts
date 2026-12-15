@@ -5,7 +5,7 @@ import { asImage, fitTo } from './mask-util';
 import type { ImageValue, MaskValue, NodeGpu, ParamSchema } from '../types';
 
 /**
- * Depth from Picture: an instant, no-download GUESS of how far away every part of a picture is, built from cheap visual cues.
+ * Depth from Image: an instant, no-download GUESS of how far away every part of a picture is, built from cheap visual cues.
  * Output convention (lib/depth.ts): white = near, black = far, r = g = b in 0..1, rgba16float. Not a measurement: a layered
  * depth that makes Image to Splats / Defocus / Depth Slice / Image to 3D relief look plausible. An AI depth model, when added, plugs
  * into the same sockets.
@@ -340,7 +340,7 @@ async function measureLevels(gpu: NodeGpu, ds: ImageValue): Promise<[number, num
   return [lo, hi];
 }
 
-/** The parameter schema of Depth from Picture, shared with AI Depth (whose stand-in is this same estimate with these defaults). */
+/** The parameter schema of Depth from Image, shared with AI Depth (whose stand-in is this same estimate with these defaults). */
 export const DEPTH_PARAMS = {
     preset: {
       type: 'enum',
@@ -422,7 +422,7 @@ export interface DepthHeuristicCtx {
  * A depth map as a MASK (coverage = nearness: white = near), so it can go straight into any mask input: limit an effect to the
  * foreground, fade it with distance. Mask Invert selects the background; Mask Levels narrows it to a band of depth.
  */
-/** Depth Convert's pass, shared with 3D Scene's depth layer: 3D distance (r = units, a = hit) to a depth map (white = near, no hit = black) when `toPicture`, or back. */
+/** Depth Remap's pass, shared with 3D Scene's depth layer: 3D distance (r = units, a = hit) to a depth map (white = near, no hit = black) when `toPicture`, or back. */
 export function depthConvertPass(gpu: NodeGpu, src: ImageValue, toPicture: boolean, near: number, far: number, invert: boolean): ImageValue {
   return gpu.pass({
     label: 'depth-convert',
@@ -480,7 +480,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       });
 }
 
-/** The whole Depth from Picture render: a depth picture (white = near) and, when wanted, the colour preview. */
+/** The whole Depth from Image render: a depth picture (white = near) and, when wanted, the colour preview. */
 export async function renderDepthHeuristic(ctx: DepthHeuristicCtx, params: DepthHeuristicParams): Promise<{ depth: ImageValue; preview: ImageValue | null; mask: MaskValue | null }> {
     const { gpu } = ctx;
     const src = ctx.in.image;

@@ -302,7 +302,7 @@ not code-signed on Windows, and never included or downloaded by themselves: inst
 button, and only pressing it fetches the file from huggingface.co (a pinned version, checked against a known SHA-256 before
 it is used). It runs locally on your own GPU through WebGPU (on the processor, slowly, if there is no WebGPU); **nothing is
 uploaded**. The larger Depth Anything V2 models are non-commercial and are not offered. The command line cannot run it: it
-uses a result you made in the app, or the quick Depth from Picture guess. Credit: "Depth Anything V2 Small © the Depth
+uses a result you made in the app, or the quick Depth from Image guess. Credit: "Depth Anything V2 Small © the Depth
 Anything authors, Apache-2.0"; the runtime is [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (MIT).
 
 The **AI Style Transfer** node (a transition that repaints one shot in the style of the next) uses AdaIN (MIT, two files,
@@ -405,7 +405,7 @@ The capture uses only generated content, `test-assets/` and the author's base pi
 - HAP, GIF and the other formats the app writes itself have been checked by decoding the files with FFmpeg and with the app's own test decoders. Playback in VJ and media-server software has not been tested: check that your software plays the HAP variant you export.
 - Motion JPEG in the browser is encoded through the browser's canvas; in a hidden window it was measured at about one second a frame, so give it a visible tab for long clips.
 - Splat from Video works only in the desktop app with the COLMAP and Brush add-ons, needs a graphics card Brush can use, and needs footage with real camera movement around a still, textured subject. It has been measured on synthetic scenes only; real phone footage will often be harder (docs/SPLATS.md). The command line cannot run it.
-- AI Depth (optional) needs a 50 MB model you download yourself and runs on your GPU (about 40 ms a frame on an RTX 3080) or, without WebGPU, on the processor (about 3 s a frame). Depth from Picture, subject extraction, the detectors and the tracker are classical methods, not neural networks: expect touch-ups when subject
+- AI Depth (optional) needs a 50 MB model you download yourself and runs on your GPU (about 40 ms a frame on an RTX 3080) or, without WebGPU, on the processor (about 3 s a frame). Depth from Image, subject extraction, the detectors and the tracker are classical methods, not neural networks: expect touch-ups when subject
   and background share colors, and occasional id swaps when tracked objects cross.
 - The phone link needs the desktop app or `npm run dev:lan`; the hosted page cannot run it.
 - Error-diffusion dithers fall back to an ordered pattern on very large images.

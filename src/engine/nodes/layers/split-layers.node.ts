@@ -17,7 +17,7 @@ export default defineNode({
     does: 'Splits an image into a foreground cutout and a background with the subject removed and filled in, ready for the Parallax node.',
     steps: [
       'Wire a picture into Image and a mask into Subject mask.',
-      'Change Shrink edge, Feather foreground and Decontaminate edge in the panel until it looks right. Shrink edge: Shrinks the foreground edge.',
+      'Change Erode, Feather foreground and Decontaminate edge in the panel until it looks right. Erode: Shrinks the foreground edge.',
       'Its outputs are Foreground and Background: wire the ones you need into the nodes that use them.',
     ],
     needs: [
@@ -36,10 +36,10 @@ export default defineNode({
     background: { type: 'image', label: 'Background' },
   },
   params: {
-    shrink: { type: 'number', default: 0.5, min: 0, max: 50, step: 0.25, unit: 'px', label: 'Shrink edge', hint: 'Shrinks the foreground edge.' },
+    shrink: { type: 'number', default: 0.5, min: 0, max: 50, step: 0.25, unit: 'px', label: 'Erode', aka: ['Shrink edge'], hint: 'Shrinks the foreground edge.' },
     feather: { type: 'number', default: 0.75, min: 0, max: 50, step: 0.25, unit: 'px', label: 'Feather foreground' },
     decontaminate: { type: 'number', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Decontaminate edge' },
-    grow: { type: 'number', default: 4, min: 0, max: 200, step: 0.5, unit: 'px', label: 'Grow hole', hint: 'How far past the mask the background fill starts, so the subject halo is not smeared in.' },
+    grow: { type: 'number', default: 4, min: 0, max: 200, step: 0.5, unit: 'px', label: 'Dilate fill', aka: ['Grow hole'], hint: 'How far past the mask the background fill starts, so the subject halo is not smeared in.' },
     smoothness: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Fill smoothness' },
     texture: { type: 'number', default: 0.7, min: 0, max: 1, step: 0.01, label: 'Fill texture' },
   },

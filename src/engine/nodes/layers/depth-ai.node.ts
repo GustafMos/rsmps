@@ -24,14 +24,14 @@ import type { ImageValue, NodeGpu, ProcessView } from '../../types';
  * Nothing is uploaded. The model is an optional download the user asks for (Plugins > AI models); it is never fetched by this node.
  *
  * It is a PROCESS node (docs/ENGINE.md, "Process mode"): "Estimate depth" walks the clip once, and the result is stored with the project.
- * Until then (and while stale) the node shows the heuristic "Depth from Picture" estimate (the same shared code, standIn 'preview'), so the
+ * Until then (and while stale) the node shows the heuristic "Depth from Image" estimate (the same shared code, standIn 'preview'), so the
  * graph keeps working before the model has run. An export that needs it and does not have it stops (required 'once-run', like Track).
  *
  * The model's output is RELATIVE inverse depth, different in scale and offset for every picture, so the job normalises per CLIP, not per
  * frame (lib/depth-ai-math.ts): each frame is fitted onto the previous one by a robust least-squares scale + shift on the pixels that did not
  * change, one clip-wide 2% / 98% range maps the clip to 0..1, then a zero-phase temporal blend.
  * The result is stored as unsigned 16 bit (no 8-bit banding in Defocus) at the model's output size and enlarged on the GPU when shown.
- * Output convention is Depth from Picture's (lib/depth.ts): r = g = b = d in 0..1, white = near, rgba16float: a drop-in for Image to Splats,
+ * Output convention is Depth from Image's (lib/depth.ts): r = g = b = d in 0..1, white = near, rgba16float: a drop-in for Image to Splats,
  * Defocus, Depth Slice and Image to 3D relief.
  *
  * FINE DETAIL. The model's output is soft (a few hundred pixels across, thin things lost), so two things sharpen it, neither a new model:
@@ -439,7 +439,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
         return { depth, preview: ctx.wants('preview') ? depthPreviewPass(gpu, src, depth) : null, mask: ctx.wants('mask') ? depthMaskPass(gpu, depth) : null };
       }
     }
-    // Stand-in: the quick estimate from Depth from Picture (shared code, its default cues), with this node's levels.
+    // Stand-in: the quick estimate from Depth from Image (shared code, its default cues), with this node's levels.
     const est = await renderDepthHeuristic(
       { gpu, nodeId: ctx.nodeId, item: ctx.item, inputSignature: (i) => ctx.inputSignature(i as 'image'), inputVaries: (i) => ctx.inputVaries(i as 'image'), pull: (i, at) => ctx.pull(i as 'image', at), wants: () => false, in: { image: src } } satisfies DepthHeuristicCtx,
       depthHeuristicDefaults(),

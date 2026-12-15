@@ -262,7 +262,7 @@ describe('inspector actions', () => {
     expect(shownPage('add', ['settings', 'add'])).toBe('add');
   });
 
-  it('Mask by facing direction adds Depth from Picture -> Normal Map -> Facing Mask in one undo step', () => {
+  it('Mask by facing direction adds Depth from Image -> Normal Map -> Facing Mask in one undo step', () => {
     const node: NodeInstance = { id: 'g', type: 'media-in', x: 100, y: 50, params: {} };
     const ed = setup([node]);
     expect(actionsFor(ctxFor(ed, node)).map((a) => a.id)).toContain('facing-setup');

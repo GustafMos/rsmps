@@ -48,7 +48,7 @@ too slow for the smallest tile. Each shows one plain line on the node. Never a h
   spray can vanish.
 - Pictures on models are sampled at 1024 px (at most 16 pictures); a very large floor under small things can lose the thin contact shadow.
 - No focus blur: the traced picture is sharp everywhere. The Camera has no focus value; depth of field is made after, with the Depth
-  output into Depth Convert and Defocus, which works the same on a traced picture.
+  output into Depth Remap and Defocus, which works the same on a traced picture.
 - Part scale must be uniform; no wireframe or Deform per part.
 
 ## How it is built (steps)

@@ -8,7 +8,7 @@ import { depthConvertPass, depthMaskPass } from '../../lib/depth-heuristic';
  */
 export default defineNode({
   id: 'depth-convert',
-  title: 'Depth Convert',
+  title: 'Depth Remap',
   category: 'composite',
   description:
     'Converts a depth picture between conventions: the Depth output of the 3D nodes (distance in scene units) and a depth map (white = near), which Depth Slice, Lens Blur, Image to 3D and Image to Splats read.',
@@ -24,7 +24,7 @@ export default defineNode({
     ],
     seeAlso: ['depth-estimate', 'depth-ai', 'depth-slice'],
   },
-  keywords: ['depth', 'z depth', 'depth map', 'convert', 'scene depth', 'distance', 'invert depth', 'near far'],
+  keywords: ['depth', 'z depth', 'depth map', 'convert', 'scene depth', 'distance', 'invert depth', 'near far', 'Depth Convert'],
   inputs: { depth: { type: 'image', required: true, label: 'Depth' } },
   outputs: { depth: { type: 'image', label: 'Depth' }, mask: { type: 'mask', label: 'Mask (near = white)' } },
   optionalOutputs: ['mask'],

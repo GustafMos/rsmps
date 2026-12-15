@@ -76,7 +76,7 @@ export default defineNode({
       default: 'bulge',
       label: 'Guess depth',
       group: 'Depth',
-      hint: 'Used when no Depth is wired. Only used when no Depth picture is wired. A GUESS, not a measurement (add Depth from Picture for a better one): a flat card, brightness (bright = near), a dome bulging at the center, or both. Wire a real depth map for believable results.',
+      hint: 'Used when no Depth is wired. Only used when no Depth picture is wired. A GUESS, not a measurement (add Depth from Image for a better one): a flat card, brightness (bright = near), a dome bulging at the center, or both. Wire a real depth map for believable results.',
       options: [
         { value: 'flat', label: 'Flat card' },
         { value: 'luminance', label: 'Brightness' },
@@ -112,7 +112,7 @@ export default defineNode({
     ...PIVOT_PARAMS,
     background: { type: 'color', default: [0, 0, 0, 0], label: 'Background', perPixel: true, group: 'Output', hint: 'Color behind the splats. Fully transparent by default. Wire a picture to paint it pixel by pixel.' },
   },
-  summary: (p, wired) => `${p.density} wide · ${wired?.has('depth') ? (p.depthEncoding === 'scene' ? 'depth from 3D' : 'depth wired') : `No depth wired: showing a ${p.guess === 'flat' ? 'flat' : p.guess === 'bulge' ? 'center bulge' : p.guess === 'luminance' ? 'brightness' : 'brightness bulge'} guess. Add Depth from Picture.`}`,
+  summary: (p, wired) => `${p.density} wide · ${wired?.has('depth') ? (p.depthEncoding === 'scene' ? 'depth from 3D' : 'depth wired') : `No depth wired: showing a ${p.guess === 'flat' ? 'flat' : p.guess === 'bulge' ? 'center bulge' : p.guess === 'luminance' ? 'brightness' : 'brightness bulge'} guess. Add Depth from Image.`}`,
   async render(ctx) {
     const p = ctx.params;
     const img = ctx.in.image;
