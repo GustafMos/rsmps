@@ -116,6 +116,23 @@
 .rs-code__area { width: 100%; box-sizing: border-box; background: var(--bg-1); border: 1px solid var(--line-strong); border-radius: var(--r); padding: var(--s-1) var(--s-2); font-size: var(--fs-sm); line-height: 1.45; tab-size: 2; white-space: pre; overflow: auto; resize: vertical; min-height: 140px; }
 .rs-code__area:hover { border-color: var(--bg-5); }
 .rs-code__area:focus { border-color: var(--accent-hi); outline: none; }
+.rs-code__chips { display: flex; flex-wrap: wrap; gap: var(--s-1); }
+.rs-code__chip { height: 28px; min-width: 28px; padding: 0 var(--s-2); background: var(--bg-3); border: 1px solid var(--line-strong); border-radius: var(--r); color: var(--text-1, inherit); font-size: var(--fs-sm); cursor: pointer; }
+.rs-code__chip:hover { border-color: var(--bg-5); }
+.rs-code__chip:active { background: var(--accent); color: var(--bg-0); }
+.rs-code__peek { margin: 0; padding: var(--s-2); background: var(--bg-1); border: 1px solid var(--line-strong); border-radius: var(--r); font-size: var(--fs-sm); line-height: 1.45; max-height: 160px; overflow: auto; white-space: pre; }
+.rs-code__open { min-height: 44px; }
+.rs-codefull { position: fixed; left: 0; right: 0; top: var(--vv-top, 0px); height: var(--vv-h, 100dvh); z-index: 1000; display: flex; flex-direction: column; background: var(--bg-1); }
+.rs-codefull__head { display: flex; align-items: center; gap: var(--s-2); height: 52px; padding: 0 var(--s-2) 0 var(--s-3); background: var(--bg-2); border-bottom: 1px solid var(--line-strong); flex: none; }
+.rs-codefull__title { flex: 1; min-width: 0; font-weight: 600; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-codefull__done { min-width: 84px; height: 44px; }
+.rs-codefull__body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-2); overflow-y: auto; }
+.rs-codefull .rs-code__bar { flex: none; }
+.rs-codefull .rs-code__bar .rs-input, .rs-codefull .rs-code__bar .rs-btn { min-height: 44px; }
+.rs-codefull .rs-code__examples { max-width: 220px; }
+.rs-codefull .rs-code__area { flex: 1; min-height: 120px; font-size: 16px; resize: none; }
+.rs-codefull .rs-code__chips { display: grid; grid-auto-flow: column; grid-template-rows: repeat(2, 44px); grid-auto-columns: max-content; overflow-x: auto; flex: none; padding-bottom: var(--s-1); }
+.rs-codefull .rs-code__chip { height: 44px; min-width: 44px; font-size: 15px; }
 .rs-code__help summary { cursor: pointer; color: var(--text-3, #8a8a8a); }
 .rs-code__help pre { margin: var(--s-1) 0 0; white-space: pre-wrap; font-size: var(--fs-xs, 11px); color: var(--text-2, #b0b0b0); }
 
