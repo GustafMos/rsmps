@@ -581,6 +581,17 @@ export class Library implements MediaLibrary {
     return info;
   }
 
+  /** Set by the UI at start-up: can this device make raytraced pictures (engine `Host.canRaytrace`)? Unset = yes. */
+  raytraceAllowed: (() => boolean) | null = null;
+  canRaytrace(): boolean {
+    return this.raytraceAllowed?.() ?? true;
+  }
+  /** Set by createIo: may a picture that sharpens over several asks work now (engine `Host.refineNow`)? False while the player plays. Unset = yes. */
+  refineAllowed: (() => boolean) | null = null;
+  refineNow(): boolean {
+    return this.refineAllowed?.() ?? true;
+  }
+
   /** Set by createIo: what the process scheduler is doing with a node (engine `Host.processLive`). */
   liveProcess: ((nodeId: string) => import('../engine/types').ProcessLive | null) | null = null;
   processLive(nodeId: string): import('../engine/types').ProcessLive | null {
