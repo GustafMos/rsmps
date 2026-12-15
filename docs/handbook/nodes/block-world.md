@@ -1,4 +1,4 @@
-# Block World
+# Voxel World
 
 _Game_
 

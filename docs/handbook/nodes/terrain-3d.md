@@ -66,5 +66,5 @@ Draws a terrain as real 3D land: a solid block of earth seen from above at an an
 These templates use it. Open one and press play.
 
 - **Mountain landscape with lakes** (template): A turning mountain range with snowy peaks and lakes in the valleys, all made from black Terrain nodes. Change the Seed on Mountains for another range.
+- **Mountain from a model** (template): A rock is pressed into rolling hills like a stamp, then rain weathers it into a mountain. Swap the Rock for any 3D shape, or move and size it on Terrain Stamp.
 - **Ice-age mountains by the sea** (template): Mountains carved by glaciers, with snow on the heights, a sandy coast and a sea. Change the Seed on Mountains for another land, or move Sea level and Snow line.
-- **Walk the hills** (template): Walk a person over hills with the camera behind them. Arrow keys or the on-screen stick walk, Shift runs, Space jumps.

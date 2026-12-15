@@ -7,17 +7,18 @@ Every wire carries one kind of thing. A wire only joins an output and an input o
 ## All wire types
 
 - [Picture wire](image.md): A picture (one frame of a picture or video).
-- [Mask wire](mask.md): A black and white picture that says where an effect applies (white = yes).
+- [Mask (one channel) wire](mask.md): A black and white picture that says where an effect applies (white = yes).
 - [Color list wire](palette.md): A list of colors.
 - [Number wire](number.md): A single number.
 - [Color wire](color.md): One color.
-- [Three numbers wire](vector.md): Three numbers (x, y, z), such as a position or a direction in 3D.
+- [Position (three numbers) wire](vector.md): Three numbers (x, y, z), such as a position or a direction in 3D.
 - [Motion wire](motion.md): Where a 3D object is and how it is turned (position, rotation, size).
 - [Regions wire](regions.md): Areas found in the picture (such as faces or objects), each with a box.
 - [Camera wire](camera.md): A 3D camera: the point of view, field of view and what it carries with it.
 - [Material wire](material.md): What the surface of a 3D object looks like (color, shine, texture).
 - [3D shape (SDF) wire](sdf.md): A solid 3D shape made from math (it can be combined and carved).
 - [Water wire](water.md): A water surface: its level, waves and tint.
+- [Blast wire](blast.md): An explosion: where and when it goes off, how big and how hard it pushes.
 - [Sound wire](audio.md): Sound.
 - [Notes (MIDI) wire](midi.md): Musical notes (MIDI).
 - [Body poses wire](body.md): Body poses found in the picture (where the head, arms and legs are).
@@ -32,3 +33,4 @@ Every wire carries one kind of thing. A wire only joins an output and an input o
 - [Sky wire](sky.md): A sky and its light.
 - [Animal poses wire](animal.md): Animal poses found in the picture (where the head, legs and tail are), for a 3D Animal to copy.
 - [Letter effects wire](letters.md): Effects for the letters of a Text node (typing in, moving letters, letter colors), chained one after another.
+- [Points wire](points.md): A list of points in 3D, each carrying named values (color, size and any value you name); 3D models, paths, landscapes and pictures can all become points.

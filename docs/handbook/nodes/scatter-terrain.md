@@ -69,4 +69,4 @@ Plants copies of 3D models on the land of a terrain: a forest of trees, a field 
 - [Height Mask](terrain-height-mask.md)
 - [Slope Mask](terrain-slope-mask.md)
 - [Tree](tree.md)
-- [Terrain to 3D Model](terrain-model.md)
+- [Terrain to Mesh](terrain-model.md)

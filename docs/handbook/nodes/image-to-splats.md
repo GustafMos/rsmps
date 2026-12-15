@@ -1,4 +1,4 @@
-# Picture to Splats
+# Image to Splats
 
 _Generate_
 

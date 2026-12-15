@@ -12,9 +12,9 @@ A landscape height map.
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make landscape (18)
+## Nodes that make landscape (19)
 
-- [Picture to Terrain](../nodes/picture-to-terrain.md)
+- [Image to Terrain](../nodes/picture-to-terrain.md)
 - [Cliffs](../nodes/terrain-cliffs.md)
 - [Coastline](../nodes/terrain-coastline.md)
 - [Combine Terrains](../nodes/terrain-combine.md)
@@ -29,15 +29,17 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Place the land](../nodes/terrain-place.md)
 - [Rivers](../nodes/terrain-rivers.md)
 - [Terrain Shape](../nodes/terrain-shape.md)
-- [Smooth Terrain](../nodes/terrain-smooth.md)
+- [Terrain Smooth](../nodes/terrain-smooth.md)
 - [Snow](../nodes/terrain-snow.md)
+- [Terrain Stamp](../nodes/terrain-stamp.md)
 - [Terraces](../nodes/terrain-terraces.md)
 
-## Nodes that take landscape (23)
+## Nodes that take landscape (25)
 
 - [Scatter on Terrain](../nodes/scatter-terrain.md)
-- [Terrain to 3D Model](../nodes/terrain-model.md)
+- [Terrain to Mesh](../nodes/terrain-model.md)
 - [Walker](../nodes/walker.md)
+- [To Points](../nodes/to-points.md)
 - [Terrain 3D](../nodes/terrain-3d.md)
 - [Cliffs](../nodes/terrain-cliffs.md)
 - [Coastline](../nodes/terrain-coastline.md)
@@ -54,7 +56,8 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Place the land](../nodes/terrain-place.md)
 - [Rivers](../nodes/terrain-rivers.md)
 - [Slope Mask](../nodes/terrain-slope-mask.md)
-- [Smooth Terrain](../nodes/terrain-smooth.md)
+- [Terrain Smooth](../nodes/terrain-smooth.md)
 - [Snow](../nodes/terrain-snow.md)
 - [Splat Map](../nodes/terrain-splat.md)
+- [Terrain Stamp](../nodes/terrain-stamp.md)
 - [Terraces](../nodes/terrain-terraces.md)

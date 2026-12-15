@@ -12,13 +12,14 @@ Areas found in the picture (such as faces or objects), each with a box.
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make regions (10)
+## Nodes that make regions (11)
 
 - [Animal Pose](../nodes/animal-pose.md)
 - [Detect Blobs](../nodes/detect-blobs.md)
 - [Detect Color](../nodes/detect-color.md)
 - [Detect Faces](../nodes/detect-faces.md)
 - [Detect Motion](../nodes/detect-motion.md)
+- [Find Objects](../nodes/find-objects.md)
 - [Marker Camera](../nodes/marker-camera.md)
 - [Filter Regions](../nodes/region-filter.md)
 - [Transform Regions](../nodes/region-transform.md)

@@ -59,6 +59,6 @@ Shows many frames of a clip at once as panes standing in 3D space, so time becom
 
 ## Connect next
 
-- [Frame Echo](echo.md)
+- [Echo](echo.md)
 - [Feedback](feedback.md)
 - [Frame Blend](frame-blend.md)

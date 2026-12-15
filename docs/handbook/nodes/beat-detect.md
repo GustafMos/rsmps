@@ -47,5 +47,5 @@ Finds the beat of a sound and gives you numbers that pulse on every hit, ramp th
 ## Connect next
 
 - [Note Pulse](midi-trigger.md)
-- [Sound to Numbers](audio-level.md)
+- [Envelope Follower](audio-level.md)
 - [Animate](animate.md)

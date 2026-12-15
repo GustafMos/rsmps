@@ -22,7 +22,7 @@ A camera that flies along a Path, looking ahead or at a point you choose. Wire i
 - **Look-at Y**: Starts at 0. Goes from -60 to 60.
 - **Look-at Z**: Starts at 0. Goes from -60 to 60.
 - **Laps per loop**: Whole trips per loop, so the loop closes exactly. On a path with two ends, one trip is there and back. Starts at 1 cycles per loop. Goes from 0 to 16, whole numbers only.
-- **At the ends**: Choices: There and back; Once, then jump back. Starts as There and back.
+- **At the ends**: Choices: Ping-pong; Once, then jump back. Starts as Ping-pong.
 - **Starts at**: Where on the path it begins: 0 = the start, 1 = the end. Starts at 0. Goes from 0 to 1.
 - **Lift above path**: Lifts the camera up from the path. Starts at 0. Goes from -20 to 20.
 - **Wide view**: How wide the lens sees. Bigger = wider. Starts at 55 degrees. Goes from 5 to 140.

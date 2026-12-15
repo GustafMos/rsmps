@@ -9,6 +9,7 @@ Draw an animation as a curve with keyframes: steps, straight lines, smooth splin
 1. It already works on its own. To feed it, wire a number into Position (0..1).
 2. Change Curve, Curve 2 and Curve 3 in the panel until it does what you want.
 3. Its outputs are Number, Number 2, Number 3, Number 4, Number 5, Number 6, Number 7 and Number 8: wire the ones you need into the nodes that use them.
+4. Right-click it (or tap More) and choose "Split into one node per setting" to give each curve its own node. Select several Keyframes nodes and choose "Merge keyframes" to join them again. Nothing changes in the picture.
 
 ## In more detail
 

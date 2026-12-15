@@ -61,4 +61,4 @@ These templates use it. Open one and press play.
 
 - **Donut with sprinkles** (template): A lumpy dough ring with pink icing, sprinkles on top, a plate, soft studio light and a blurred background. Change the colors and counts.
 - **Liquid in a scene** (template): Water pours onto a floor next to a ball, with a sky and a camera, all drawn together in one 3D Scene. Move the Camera to look around, or change the Liquid look and Position.
-- **Things floating in water** (template): A box of water with a cube that floats and a ball that sinks. Press play. Select the cube or the ball and open Put in liquid to change what it does.
+- **Sand and water** (template): A cube of sand and a ball of water fall onto each other. Change what each is made of on Set Material.

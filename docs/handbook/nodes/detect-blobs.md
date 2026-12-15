@@ -53,3 +53,4 @@ Finds bright, dark or vividly colored spots (stars, lights, highlights, shadows)
 These templates use it. Open one and press play.
 
 - **Different effects on tracked regions** (template): Finds bright spots in your clip, follows them, and gives each one its own look: pixelated, inverted, and so on. Change Give effects to share them out another way.
+- **Every thing its own look** (template): Colorful shapes drift across a dark picture and every one gets its own effect and a name tag, even as it moves. Swap the shapes for a camera or video to do it to real things.

@@ -7,7 +7,7 @@ Fog and mist in your 3D scene. Alone it shows soft mist drifting over the floor;
 ## How to use
 
 1. Add it. Mist already drifts over the floor (y = -1, where a default 3D Object stands) on a clear background. Put it in a Stack above other layers to see through it.
-2. To fog a 3D scene: wire a 3D Object's (or Water Surface's) Image into Picture and its Depth into Depth, with the same Camera on all of them. Far things fade into the fog. With a Picture but no Depth, the whole picture is fogged evenly.
+2. To fog a 3D scene the easy way: right-click Fog and choose "Put in a 3D Scene"; it is then drawn inside the scene with its Camera. The older way: wire a 3D Object's (or Water Surface's) Image into Picture and its Depth into Depth, with the same Camera on all of them. Far things fade into the fog. With a Picture but no Depth, the whole picture is fogged evenly.
 3. Pick a Look: Morning mist, Thick fog, Ground mist, Haze, Spooky, or Custom. Density is how thick it is, Height how high it reaches, Distance how far until things are lost in it. Wind moves the patches (0 = still fog).
 4. Advanced: Light shafts make a glow where you look toward the light. Quality sets how finely the fog is drawn: Phone-friendly is light enough for real time.
 
@@ -45,6 +45,8 @@ Soft fog and drifting mist for a 3D scene, in real time. Add it alone and mist d
 ## Wires out
 
 - [Image](../wires/image.md): A picture (one frame of a picture or video).
+- [3D Model](../wires/model.md): A real 3D model made of meshes.
+- [Points](../wires/points.md): A list of points in 3D, each carrying named values (color, size and any value you name); 3D models, paths, landscapes and pictures can all become points.
 
 ## Connect next
 

@@ -12,15 +12,16 @@ A solid 3D shape made from math (it can be combined and carved).
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make 3d shape (sdf) (15)
+## Nodes that make 3d shape (sdf) (16)
 
 - [3D Boolean](../nodes/boolean-3d.md)
 - [3D Character](../nodes/character-3d.md)
 - [3D Object](../nodes/object-3d.md)
+- [Metaballs](../nodes/blobs-from-points.md)
 - [SDF Combine](../nodes/sdf-combine.md)
 - [SDF Scene](../nodes/sdf-scene.md)
 - [SDF Shape](../nodes/sdf-shape.md)
-- [SDF Move](../nodes/sdf-transform.md)
+- [SDF Transform](../nodes/sdf-transform.md)
 - [Bend 3D](../nodes/bend-3d.md)
 - [Bumpy 3D](../nodes/bumpy-3d.md)
 - [Hollow 3D](../nodes/hollow-3d.md)
@@ -30,11 +31,12 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Transform 3D](../nodes/transform-3d.md)
 - [Twist 3D](../nodes/twist-3d.md)
 
-## Nodes that take 3d shape (sdf) (11)
+## Nodes that take 3d shape (sdf) (12)
 
 - [3D Boolean](../nodes/boolean-3d.md)
+- [To Points](../nodes/to-points.md)
 - [SDF Combine](../nodes/sdf-combine.md)
-- [SDF Move](../nodes/sdf-transform.md)
+- [SDF Transform](../nodes/sdf-transform.md)
 - [Bend 3D](../nodes/bend-3d.md)
 - [Bumpy 3D](../nodes/bumpy-3d.md)
 - [Hollow 3D](../nodes/hollow-3d.md)

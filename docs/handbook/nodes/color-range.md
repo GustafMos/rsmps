@@ -1,4 +1,4 @@
-# Similar Color
+# Color Range
 
 _Mask_
 

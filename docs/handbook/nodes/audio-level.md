@@ -1,4 +1,4 @@
-# Sound to Numbers
+# Envelope Follower
 
 _Math & Utility_
 

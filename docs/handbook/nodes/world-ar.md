@@ -44,6 +44,7 @@ Nothing goes in: this node makes its result by itself.
 - [Light strength](../wires/number.md): A single number.
 - [Ambient](../wires/number.md): A single number.
 - [Ambient colour](../wires/color.md): One color.
+- [Depth](../wires/image.md): A picture (one frame of a picture or video).
 - [Zoom](../wires/number.md): A single number.
 
 ## Connect next

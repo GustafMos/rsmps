@@ -6,7 +6,7 @@ Live picture from a webcam, the camera of this phone or tablet, or another captu
 
 ## How to use
 
-1. Add it. It needs no wires: it makes a picture by itself.
+1. Add it, then press Play (Space): the camera starts when playback starts. It needs no wires: it makes a picture by itself.
 2. Pick the device in Camera. Change Side, Resolution and Frame rate in the panel until it looks right.
 3. Its outputs are Image, Sound and Silent tap (always live): wire the ones you need into the nodes that use them.
 
@@ -18,7 +18,7 @@ Live picture from a webcam, the camera of this phone or tablet, or another captu
 
 - **Camera**: Automatic opens the camera that Side (below) asks for. Pick a camera from the list to use exactly that one: the side is then set by the chosen camera, so Side is hidden. Two Webcam nodes that pick the same camera share one picture. Use Name this camera in Camera controls to give a camera a name you recognise. A device chosen from the ones connected to this computer.
 - **Side**: On a phone or tablet: which of its own cameras to open. Used while Camera is on Automatic; a camera picked from the list sets the side by itself. The back camera is never mirrored. Choices: Any; Back camera; Front camera. Starts as Any.
-- **Resolution**: Choices: Auto; 640 × 480; 1280 × 720; 1920 × 1080. Starts as Auto.
+- **Resolution**: Auto: the sharpest the camera gives, up to 1920 × 1080. Pick a smaller size if the project runs slowly. Choices: Auto; 640 × 480; 1280 × 720; 1920 × 1080. Starts as Auto.
 - **Frame rate**: How many pictures per second to ask the camera for. Match project asks for the project frame rate. A rate the camera cannot do is replaced by the nearest one it can; the inspector shows what it really delivers. The picture is shown at the project frame rate at most. Choices: Auto; Match project; 24 fps; 25 fps; 30 fps; 50 fps; 60 fps. Starts as Auto.
 - **When cameras clash** _(advanced)_: Many phone browsers can open only one camera at a time. Take turns: the page keeps one camera (the main one) open, and now and then closes it for a moment to take a new picture from each other camera. Every Webcam keeps showing its last picture meanwhile, and the main camera freezes for a moment during each visit. Always take turns does this even when the phone could run both. Stop with a message: the Webcam shows an error instead. Choices: Take turns; Always take turns; Stop with a message. Starts as Take turns.
 - **Role** _(advanced)_: Only matters when cameras take turns. The main camera stays live; a visited camera gets a new picture now and then. Automatic: the Webcam whose settings you are looking at is the main one, otherwise the one that started first. If two Webcams both say Main camera, the one that started first wins and the other says so in its settings. Choices: Automatic; Main camera; Visited camera. Starts as Automatic.

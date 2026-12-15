@@ -1,4 +1,4 @@
-# Three numbers wire
+# Position (three numbers) wire
 
 _Wire type_
 
@@ -12,7 +12,7 @@ Three numbers (x, y, z), such as a position or a direction in 3D.
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make three numbers (16)
+## Nodes that make position (three numbers) (16)
 
 - [Follow Path](../nodes/follow-path.md)
 - [Arena Walker](../nodes/arena-walker.md)
@@ -31,13 +31,13 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Marker Camera](../nodes/marker-camera.md)
 - [Region Info](../nodes/region-info.md)
 
-## Nodes that take three numbers (11)
+## Nodes that take position (three numbers) (11)
 
 - [Draw Arena](../nodes/arena-view.md)
 - [Auto Attack](../nodes/auto-attack.md)
 - [Gem Drops](../nodes/gem-drops.md)
 - [Horde](../nodes/horde.md)
-- [Block World](../nodes/block-world.md)
+- [Voxel World](../nodes/block-world.md)
 - [Draw Blocks](../nodes/blocks-view.md)
 - [Physics](../nodes/physics.md)
 - [Delay Number](../nodes/delay-value.md)

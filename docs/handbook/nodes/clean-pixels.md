@@ -27,6 +27,14 @@ The usual pixel-art clean-up after scaling a picture down: hard alpha (no half-t
 - **Remove strays**: A solid pixel with no solid pixel among its 8 neighbors. A switch, on to start with.
 - **Fill 1 px holes**: An empty pixel whose 4 neighbors are all solid takes their most common color. A switch, on to start with.
 - **Trim elbows**: For one-pixel lines: removes every other corner pixel of L-shaped steps so a line steps diagonally (pixel-perfect lines). Leave off for filled shapes. A switch, off to start with.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in

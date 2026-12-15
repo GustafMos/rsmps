@@ -30,6 +30,14 @@ Lays a scanned texture (paper, tape, scribbles, pencil shading) over the picture
 - **Poses**: Different positions before it repeats. The count is reduced to a divisor of the project length, so the loop is whole cycles. Starts at 3. Goes from 2 to 12, whole numbers only.
 - **Change every N**: Starts at 1. Goes from 1 to 12, whole numbers only.
 - **Seed**: Starts at 1. Goes from 0 to 9999, whole numbers only.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in

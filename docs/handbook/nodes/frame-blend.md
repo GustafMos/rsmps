@@ -18,10 +18,20 @@ Motion-blur style smoothing: averages each frame with its neighbors in time. In 
 
 - **Frames each side**: How many frames before and after are mixed in. Starts at 2. Goes from 0 to 8, whole numbers only.
 - **Weighting**: Choices: Center-weighted; Even. Starts as Center-weighted.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
+- **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in
 
 - [Image](../wires/image.md) _(needed)_: A picture (one frame of a picture or video).
+- [Mask](../wires/mask.md) _(optional)_: A black and white picture that says where an effect applies (white = yes).
 
 ## Wires out
 
@@ -29,6 +39,6 @@ Motion-blur style smoothing: averages each frame with its neighbors in time. In 
 
 ## Connect next
 
-- [Frame Echo](echo.md)
+- [Echo](echo.md)
 - [Frame Array](frame-array.md)
 - [Frame Interleave](frame-interleave.md)

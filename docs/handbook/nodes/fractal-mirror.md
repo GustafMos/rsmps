@@ -24,10 +24,20 @@ Folds, turns and enlarges the picture again and again, so it becomes a kaleidosc
 - **Spin**: Whole turns of every fold per loop: the inner layers turn faster than the outer ones. 0 = still. Starts at 1. Goes from -8 to 8, whole numbers only.
 - **Breathe**: The shift swings by this much, once per loop. Starts at 0.1. Goes from 0 to 1.
 - **Zoom**: Starts at 1. Goes from 0.1 to 8.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
+- **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in
 
 - [Image](../wires/image.md) _(needed)_: A picture (one frame of a picture or video).
+- [Mask](../wires/mask.md) _(optional)_: A black and white picture that says where an effect applies (white = yes).
 
 ## Wires out
 

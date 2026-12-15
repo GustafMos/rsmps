@@ -33,6 +33,6 @@ Removes highs (low-pass), lows (high-pass), everything but a band, or one band (
 
 ## Connect next
 
-- [Audio Echo](delay.md)
+- [Delay](delay.md)
 - [Flanger](flanger.md)
 - [Tremolo](tremolo.md)

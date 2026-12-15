@@ -9,6 +9,7 @@ import { clothSignature, getClothRun } from '../../lib/cloth/run';
 import { fabricOf, qualityOf } from '../../lib/cloth/presets';
 import { flagFrame, flagLayout, flagMesh, poleMesh, type FlagSpec } from '../../lib/cloth/flag';
 import type { ModelPart } from '../../types';
+import { chooseSolver, ensureWithNotes, NEURAL_WARMUP, SOLVER_GUIDE, SOLVER_KEYWORDS, SOLVER_LIVE_WARNING, SOLVER_PARAM, stepperOf, wantsNeural } from '../../lib/cloth/neural/node-solver';
 
 /**
  * Flag: a flag on a pole that waves in the wind, simulated as real cloth (lib/cloth). It shows a waving flag as soon as it is added:
@@ -28,14 +29,14 @@ export default defineNode({
   category: 'generate',
   description:
     'A flag on a pole that waves in the wind, as real cloth. It waves the moment you add it. Wire any picture or video into Flag picture to print it on the flag. Give the 3D Model output to a 3D Scene to stand it next to other models.',
-  keywords: ['flag', 'cloth', 'fabric', 'banner', 'wind', 'wave', 'waving', 'cloth simulation', 'textile', 'sail', 'curtain', 'pennant', 'flutter', 'pole', 'physics', 'silk', '3d'],
+  keywords: ['flag', 'cloth', 'fabric', 'banner', 'wind', 'wave', 'waving', 'cloth simulation', 'textile', 'sail', 'curtain', 'pennant', 'flutter', 'pole', 'physics', 'silk', '3d', ...SOLVER_KEYWORDS],
   guide: {
     does: 'Shows a flag on a pole waving in the wind, and prints any picture or video on it. It uses real cloth, so it folds and ripples like fabric.',
     steps: [
       'Add Flag: a flag waves straight away. There is nothing to wire.',
       'Wire a picture or a video into Flag picture to put it on the flag. The flag takes the picture\'s shape, so nothing is stretched.',
       'Turn Wind up or down (0 = still air, the flag hangs down) and set Wind direction to choose which way it blows. Fabric changes how light and floppy the cloth is.',
-      'Press Put in a 3D Scene to stand the flag next to other 3D models (it adds the scene and wires it for you). On a phone, set Quality to Phone. Every time you play or export, the flag moves the same way.',
+      'Press Put in a 3D Scene to stand the flag next to other 3D models (it adds the scene and wires it for you). On a phone, set Quality to Phone. Every time you play or export, the flag moves the same way. '+SOLVER_GUIDE,
     ],
     seeAlso: ['scene-3d', 'camera', 'object-3d'],
   },
@@ -90,6 +91,7 @@ export default defineNode({
     ...LIGHT_PARAMS,
     ...LIGHT_FROM_CAMERA_PARAM,
     ...GROUND_PARAMS,
+    solver: SOLVER_PARAM,
     cameraType: {
       type: 'enum',
       default: 'perspective',
@@ -107,9 +109,9 @@ export default defineNode({
   },
   heavy: {
     best: () => ({ quality: 'high' }),
-    liveWarning: (p) => (p.quality === 'high' ? 'High quality cloth is slow to calculate and may stutter live. Pick Phone or Normal.' : null),
+    liveWarning: (p) => (wantsNeural(p.solver) ? SOLVER_LIVE_WARNING : p.quality === 'high' ? 'High quality cloth is slow to calculate and may stutter live. Pick Phone or Normal.' : null),
   },
-  summary: (p, wired) => `${WIND_WORDS(p.wind)} · ${wired?.has('color') ? 'your picture' : 'plain colour'}`,
+  summary: (p, wired) => `${WIND_WORDS(p.wind)} · ${wired?.has('color') ? 'your picture' : 'plain colour'}${wantsNeural(p.solver) ? ' · Neural' : ''}`,
   async render(ctx) {
     const p = applyCameraLight(ctx.params, ctx.in.camera);
     const size = ctx.in.size ?? ctx.canvas;
@@ -133,12 +135,16 @@ export default defineNode({
     // the cloth: from frame 0, one step per frame, every frame kept; a looping project starts over each loop
     const total = Math.max(1, Math.round(ctx.time.loopSeconds * fps));
     const frame = ctx.time.loop ? ((ctx.time.frame % total) + total) % total : ctx.time.frame;
-    const run = getClothRun(clothSignature(layout.settings, JSON.stringify([spec.windDir, spec.wind, spec.gusts, spec.pole, layout.warmup])), {
-      settings: layout.settings,
+    // Neural cloth: a shorter run-up, because every frame of it costs far more (the flag still starts already flying)
+    const choice = await chooseSolver(ctx, p.solver, layout.settings, spec.quality);
+    const warmup = choice.state === 'detailed' ? Math.min(layout.warmup, NEURAL_WARMUP) : layout.warmup;
+    const run = getClothRun(clothSignature(choice.settings, JSON.stringify([spec.windDir, spec.wind, spec.gusts, spec.pole, warmup])), {
+      settings: choice.settings,
       start: layout.start,
-      warmup: layout.warmup,
+      warmup,
+      ...stepperOf(choice),
     });
-    const at = await run.ensure(frame, () => flagFrame(layout));
+    const at = await ensureWithNotes(ctx, run, choice, p.solver, frame, () => flagFrame(layout));
     const positions = run.positions(at);
     if (!positions) throw new Error('The flag could not be simulated.');
 

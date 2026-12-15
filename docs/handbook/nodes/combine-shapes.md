@@ -8,7 +8,7 @@ Cuts a second shape out of the first, joins them, or keeps only where they overl
 
 1. Wire the shape you want to keep into Shape.
 2. Wire the second shape, text or cutout into Cut with / join.
-3. Pick Cut out, Join, Keep overlap or Keep non-overlap.
+3. Pick Subtract, Union, Intersect or Exclude.
 
 ## Needs to be wired
 
@@ -20,7 +20,7 @@ Cuts one shape out of another, joins them, or keeps only where they overlap. Wor
 
 ## Settings
 
-- **What to do**: Judged by where each image is solid or see-through (transparency). Choices: Cut out; Join; Keep overlap; Keep non-overlap. Starts as Cut out.
+- **Operation**: Judged by where each image is solid or see-through (transparency). Choices: Subtract; Union; Intersect; Exclude. Starts as Subtract.
 
 ## Wires in
 

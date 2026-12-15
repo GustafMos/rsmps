@@ -24,6 +24,14 @@ Soft painted look: flattened color washes, darker pigment pooling at edges and a
 - **Paper grain size**: Starts at 3 pixels. Goes from 0.5 to 40.
 - **Strength**: Starts at 0.9. Goes from 0 to 1.
 - **Seed**: Starts at 0. Goes from 0 to 9999, whole numbers only.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in
@@ -37,5 +45,5 @@ Soft painted look: flattened color washes, darker pigment pooling at edges and a
 
 ## Connect next
 
-- [Oil Paint (Kuwahara)](kuwahara.md)
+- [Kuwahara](kuwahara.md)
 - [Paper / Texture Overlay](paper-texture.md)

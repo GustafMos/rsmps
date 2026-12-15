@@ -43,4 +43,4 @@ One solid shape for an SDF Scene: sphere, box, rounded box, torus, capsule, cyli
 
 - [SDF Scene](sdf-scene.md)
 - [SDF Modify](sdf-modify.md)
-- [SDF Move](sdf-transform.md)
+- [SDF Transform](sdf-transform.md)

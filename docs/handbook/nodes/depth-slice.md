@@ -7,7 +7,7 @@ Splits one image into 2-4 depth layers with their hidden parts filled in, ready 
 ## How to use
 
 1. Wire a picture into Image.
-2. You can also wire a picture into Depth map (white = near) (optional).
+2. You can also wire a picture into Depth map (white = near) (optional). A picture that carries a Depth layer (Attach Layer) is used without wiring it.
 3. Change Layers, Split by and Invert depth in the panel until it looks right. Invert depth: Use when the connected map has black = near.
 4. Its outputs are Layer 1 (back), Layer 2, Layer 3, Layer 4 (front) and Depth: wire the ones you need into the nodes that use them.
 

@@ -26,6 +26,6 @@ Nothing goes in: this node makes its result by itself.
 
 ## Connect next
 
-- [Keyboard](midi-keyboard.md)
+- [MIDI Keyboard](midi-keyboard.md)
 - [Audio to MIDI](audio-to-midi.md)
 - [FM Synth](fm-synth.md)

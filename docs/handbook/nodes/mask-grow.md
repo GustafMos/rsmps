@@ -1,4 +1,4 @@
-# Grow / Shrink Mask
+# Dilate / Erode
 
 _Mask_
 

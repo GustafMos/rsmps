@@ -1,4 +1,4 @@
-# Random Number
+# Random
 
 _Math & Utility_
 

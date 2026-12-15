@@ -30,4 +30,4 @@ A linear, radial or mirrored ramp between two points. Good for fades, vignettes 
 
 - [Shape Mask](shape-mask.md)
 - [Feather Mask](mask-feather.md)
-- [Grow / Shrink Mask](mask-grow.md)
+- [Dilate / Erode](mask-grow.md)

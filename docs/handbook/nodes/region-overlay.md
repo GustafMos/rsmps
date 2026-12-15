@@ -58,4 +58,5 @@ Draws a detection HUD over the image: boxes, rounded boxes, corner brackets, ell
 
 These templates use it. Open one and press play.
 
+- **Every thing its own look** (template): Colorful shapes drift across a dark picture and every one gets its own effect and a name tag, even as it moves. Swap the shapes for a camera or video to do it to real things.
 - **Boxes on moving things** (template): Finds everything that moves in your clip and draws a numbered box on it. Works best with a steady camera.

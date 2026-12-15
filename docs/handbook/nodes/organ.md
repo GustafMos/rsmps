@@ -39,4 +39,4 @@ A drawbar organ with percussion and a rotating-speaker effect. Pull the drawbars
 
 ## Connect next
 
-- [Keyboard](midi-keyboard.md)
+- [MIDI Keyboard](midi-keyboard.md)

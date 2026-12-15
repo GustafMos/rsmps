@@ -17,7 +17,7 @@ Cross-fade between two images. If they differ in size, image B is stretched to t
 
 ## Settings
 
-- **Factor**: 0 = only A, 1 = only B. Wire a number (e.g. Animate) to fade over time. Starts at 0.5. Goes from 0 to 1.
+- **Mix**: 0 = only A, 1 = only B. Wire a number (e.g. Animate) to fade over time. Starts at 0.5. Goes from 0 to 1.
 
 ## Wires in
 

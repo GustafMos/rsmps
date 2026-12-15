@@ -8,7 +8,7 @@ Colours a terrain by simple rules: low ground is sand, flat ground is grass, ste
 
 1. Wire a terrain (from Mountains, Hills...) into Terrain. The viewer shows the coloured land from above.
 2. Pick a Look: Alpine, Green hills, Desert, Autumn, Snowy winter or Volcanic. Use Snow line, Rock on slopes and Sand at the bottom to move where each layer starts. Edge noise makes the borders ragged and natural.
-3. To colour the 3D land, wire Picture into Terrain 3D’s Colors from above (or Terrain to 3D Model’s Colors). Rivers: wire a River mask into River mask and the water colour is painted along it.
+3. To colour the 3D land, wire Picture into Terrain 3D’s Colors from above (or Terrain to Mesh’s Colors). Rivers: wire a River mask into River mask and the water colour is painted along it.
 4. More choices are in Advanced: your own colours or photos for each layer, Shade for a lit map look, Bands for pixel-art colours.
 
 ## Needs to be wired

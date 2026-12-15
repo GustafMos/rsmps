@@ -6,17 +6,17 @@ Makes a character that runs along the blocks, jumps, and falls when the ground i
 
 ## How to use
 
-1. Wire a Block World's Blocks into this node.
+1. Wire a Voxel World's Blocks into this node.
 2. Wire a Controller's Steer into Walk and its Button A into Jump. Wire its Gas into Look so pointing the stick down aims below you.
-3. Wire Position into a Draw Blocks. To dig and build, send Aim through a From last frame (Position) into the Block World.
+3. Wire Position into a Draw Blocks. To dig and build, send Aim through a From last frame (Position) into the Voxel World.
 
 ## Needs to be wired
 
-- **Blocks** _(needed)_: Wire a Block World's Blocks: the ground to stand on.
+- **Blocks** _(needed)_: Wire a Voxel World's Blocks: the ground to stand on.
 
 ## In more detail
 
-A character that walks, falls and jumps on your Block World. Wire the Blocks, then Walk and Jump from a Controller. Its Position tells the camera where it is and its Aim says which block a dig or build would hit.
+A character that walks, falls and jumps on your Voxel World. Wire the Blocks, then Walk and Jump from a Controller. Its Position tells the camera where it is and its Aim says which block a dig or build would hit.
 
 ## Settings
 
@@ -42,7 +42,7 @@ A character that walks, falls and jumps on your Block World. Wire the Blocks, th
 
 ## Connect next
 
-- [Block World](block-world.md)
+- [Voxel World](block-world.md)
 - [Draw Blocks](blocks-view.md)
 - [Controller](game-controller.md)
 - [From last frame](last-frame.md)

@@ -1,4 +1,4 @@
-# Tileset Map
+# Tilemap
 
 _Pixel Art_
 

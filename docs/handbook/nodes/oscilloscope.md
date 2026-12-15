@@ -52,7 +52,7 @@ Draws a sound as a glowing picture: its wave, a ring, a stereo trace, pitch bars
 ## Connect next
 
 - [Infinite Zoom](infinite-zoom.md)
-- [Frame Echo](echo.md)
+- [Echo](echo.md)
 - [Feedback](feedback.md)
 
 ## See it working
@@ -60,5 +60,5 @@ Draws a sound as a glowing picture: its wave, a ring, a stereo trace, pitch bars
 These templates use it. Open one and press play.
 
 - **Draw a spinning cube on an oscilloscope** (template): A cube turns its outlines into a sound that an oscilloscope draws. Press Play and turn the sound up. Swap the cube for any picture.
-- **Scope Waterfall** (template): A glowing sound line with its past stacked behind it, like a ridge-line album cover. Swap the Tone Generator for your sound.
-- **Spiral that wobbles with the music** (template): A picture spiraling in and in, with the edge of every copy moving like the sound. Swap the Tone Generator for your sound and the colored cells for your picture.
+- **Scope Waterfall** (template): A glowing sound line with its past stacked behind it, like a ridge-line album cover. Swap the Oscillator for your sound.
+- **Spiral that wobbles with the music** (template): A picture spiraling in and in, with the edge of every copy moving like the sound. Swap the Oscillator for your sound and the colored cells for your picture.

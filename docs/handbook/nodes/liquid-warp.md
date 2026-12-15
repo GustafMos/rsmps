@@ -25,6 +25,14 @@ Melts the picture into flowing swirls: from a gentle underwater wobble to marble
 - **Flow**: How far the liquid churns during one loop. 0 = frozen. Starts at 1. Goes from 0 to 6.
 - **Color swirl**: Shifts the colours along the flow, like oil on water. Starts at 0. Goes from 0 to 1.
 - **Seed**: Starts at 1. Goes from 0 to 999, whole numbers only.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in
@@ -38,6 +46,6 @@ Melts the picture into flowing swirls: from a gentle underwater wobble to marble
 
 ## Connect next
 
-- [Displace by Map](displace-map.md)
+- [Displace](displace-map.md)
 - [Style Melt](style-melt.md)
-- [Noise Displace](displace.md)
+- [Turbulent Displace](displace.md)

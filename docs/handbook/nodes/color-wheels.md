@@ -7,7 +7,7 @@ Tints and brightens the dark parts, the middle and the bright parts of a picture
 ## How to use
 
 1. Wire a picture into Image, and the Image output into the next effect or into Output.
-2. Drag the dot in Shadows toward a color to tint the dark parts. Midtones is the middle, Highlights the bright parts, Everything the whole picture. Farther from the middle = stronger.
+2. Drag the dot in Lift toward a color to tint the shadows (the dark parts). Gamma is the midtones, Gain the highlights, Offset the whole picture. Farther from the middle = stronger.
 3. Drag the Brightness bar under a wheel to make that part darker or brighter.
 4. Double-tap a wheel (or a bar) to reset it, or press Reset all wheels.
 
@@ -43,6 +43,14 @@ Tint and brighten the dark parts, the middle and the bright parts of a picture w
 - **Power G** _(advanced)_: Starts at 1. Goes from 0.05 to 4.
 - **Power B** _(advanced)_: Starts at 1. Goes from 0.05 to 4.
 - **Saturation**: Scales color about Rec.709 luma of the working-space values (the ASC CDL definition). Use the Saturation node for luminance-exact results. Starts at 1. Goes from 0 to 4.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in
@@ -64,4 +72,5 @@ Tint and brighten the dark parts, the middle and the bright parts of a picture w
 
 These templates use it. Open one and press play.
 
+- **Grade a clip** (template): White balance, exposure, color wheels and curves in one frame called Grade. Nothing changes until you move a slider.
 - **Teal and orange grade** (template): The classic split-tone look on a colorful test field. Move the same nodes in front of your clip.

@@ -12,12 +12,13 @@ A curve or route through space (drawn on the picture or a 3D path) that things c
 
 A wire joins an output to an input of the same type. Sockets are colored by type, and the app refuses a wire that does not fit.
 
-## Nodes that make path (2)
+## Nodes that make path (3)
 
 - [Draw Path](../nodes/draw-path.md)
 - [3D Path](../nodes/path-3d.md)
+- [From Points](../nodes/from-points.md)
 
-## Nodes that take path (7)
+## Nodes that take path (9)
 
 - [Copies Along Path](../nodes/copies-path.md)
 - [Follow Path](../nodes/follow-path.md)
@@ -26,3 +27,5 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Polygon Mask](../nodes/polygon-mask.md)
 - [Text On Path](../nodes/text-path.md)
 - [Tube Along Path](../nodes/tube-path.md)
+- [Attract](../nodes/attract-points.md)
+- [To Points](../nodes/to-points.md)

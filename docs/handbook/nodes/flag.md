@@ -9,7 +9,7 @@ Shows a flag on a pole waving in the wind, and prints any picture or video on it
 1. Add Flag: a flag waves straight away. There is nothing to wire.
 2. Wire a picture or a video into Flag picture to put it on the flag. The flag takes the picture's shape, so nothing is stretched.
 3. Turn Wind up or down (0 = still air, the flag hangs down) and set Wind direction to choose which way it blows. Fabric changes how light and floppy the cloth is.
-4. Press Put in a 3D Scene to stand the flag next to other 3D models (it adds the scene and wires it for you). On a phone, set Quality to Phone. Every time you play or export, the flag moves the same way.
+4. Press Put in a 3D Scene to stand the flag next to other 3D models (it adds the scene and wires it for you). On a phone, set Quality to Phone. Every time you play or export, the flag moves the same way. For finer folds tick Advanced settings and set Solver to Neural: press Download once, then wait while it works the cloth out.
 
 ## In more detail
 
@@ -42,6 +42,7 @@ A flag on a pole that waves in the wind, as real cloth. It waves the moment you 
 - **Shadow strength** _(advanced)_: 0 = no shadow, 1 = fully black. Starts at 0.6. Goes from 0 to 1.
 - **Shadow softness** _(advanced)_: Sharp to very soft edge. Starts at 0.35. Goes from 0 to 1.
 - **Ground height** _(advanced)_: 0 puts the floor at the lowest point of the object (in AR: on the surface you placed it on). Positive raises it, negative lowers it. Starts at 0. Goes from -10 to 10.
+- **Solver** _(advanced)_: XPBD is the normal cloth: fast, and it moves as soon as you press play. Neural makes finer, more natural folds but is much slower: it works the cloth out first, then plays. It needs a small download (0.5 MB, once). Neural cloth can still pass through itself for now. Choices: XPBD; Neural. Starts as XPBD.
 - **Built-in camera**: Choices: Perspective; Orthographic. Starts as Perspective.
 - **Perspective**: Starts at 30 degrees. Goes from 5 to 90.
 - **Frame X**: Ignored when a Camera is wired in. Starts at 0.5 of the picture size (0 to 1). Goes from -0.5 to 1.5.
@@ -69,3 +70,4 @@ A flag on a pole that waves in the wind, as real cloth. It waves the moment you 
 These templates use it. Open one and press play.
 
 - **Flag in the wind** (template): A flag on a pole waves in the wind with your picture on it. Swap the gradient and text for your own picture or video.
+- **Neural cloth flag** (template): A flag worked out with the Neural solver: finer, more natural folds. Select the Flag and press Download Neural solver once (0.5 MB); it then simulates before it plays.

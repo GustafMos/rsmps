@@ -29,6 +29,6 @@ A mask painted with brush strokes (edited by the brush tool). Optionally grows t
 
 ## Connect next
 
-- [Similar Color](color-range.md)
+- [Color Range](color-range.md)
 - [Gradient Mask](gradient-mask.md)
 - [HSL Qualifier](hsl-qualifier.md)

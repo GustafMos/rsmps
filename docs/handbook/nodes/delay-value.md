@@ -28,6 +28,6 @@ The number (or the vector) as it was a moment ago. Wire the same number through 
 
 ## Connect next
 
-- [Random Number](random.md)
+- [Random](random.md)
 - [Smooth / Interpolate](smooth.md)
 - [Number](value.md)

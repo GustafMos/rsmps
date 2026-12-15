@@ -36,6 +36,6 @@ Turns the notes you play (or sing, through Audio to MIDI) into numbers: which no
 
 ## Connect next
 
-- [Sound to Numbers](audio-level.md)
+- [Envelope Follower](audio-level.md)
 - [Note Pulse](midi-trigger.md)
 - [Beat Detect](beat-detect.md)

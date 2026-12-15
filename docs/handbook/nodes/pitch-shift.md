@@ -7,7 +7,7 @@ Moves the pitch up or down by a number of semitones without changing the speed.
 ## How to use
 
 1. Wire a sound into Audio.
-2. Change Shift, Grain ms and Mix in the panel until it sounds right.
+2. Change Shift, Grain size and Mix in the panel until it sounds right.
 3. Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.
 
 ## Needs to be wired
@@ -17,7 +17,7 @@ Moves the pitch up or down by a number of semitones without changing the speed.
 ## Settings
 
 - **Shift**: Starts at 7 semitones. Goes from -24 to 24.
-- **Grain ms**: Starts at 60. Goes from 20 to 150.
+- **Grain size**: Length of each small piece of sound that is moved, in milliseconds. Starts at 60. Goes from 20 to 150.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in

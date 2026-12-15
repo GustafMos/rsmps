@@ -26,6 +26,14 @@ Master, red, green and blue curves, plus the colorist curves Hue vs Hue, Hue vs 
 - **Hue vs Lum**: The horizontal axis is the color wheel (0 = red, 1/6 yellow, 1/3 green, 1/2 cyan, 2/3 blue, 5/6 magenta) and wraps around: red is both ends. Vertical: 0.5 = no change. Shifts OKLab lightness by up to +/- 0.5 for that hue. Grays are not affected. A curve you draw over the length of the loop.
 - **Lum vs Sat**: Horizontal: OKLab lightness 0..1. Vertical: 0.5 = no change, saturation multiplier = 2 x value. A curve you draw over the length of the loop.
 - **Sat vs Sat**: Horizontal: HSV saturation 0..1. Vertical: 0.5 = no change, saturation multiplier = 2 x value. Pull the right end down to tame the most saturated colors. A curve you draw over the length of the loop.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in
@@ -42,3 +50,9 @@ Master, red, green and blue curves, plus the colorist curves Hue vs Hue, Hue vs 
 - [Color Adjust](color-adjust.md)
 - [Color Wheels](color-wheels.md)
 - [Levels](levels.md)
+
+## See it working
+
+These templates use it. Open one and press play.
+
+- **Grade a clip** (template): White balance, exposure, color wheels and curves in one frame called Grade. Nothing changes until you move a slider.

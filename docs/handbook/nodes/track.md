@@ -16,7 +16,7 @@ Makes each region keep the same id from frame to frame, so one thing stays one t
 
 ## In more detail
 
-Gives every detected region a stable id that follows it from frame to frame, with optional smoothing and hold-over when a detection blinks out. Ids are stable within a look-back window, not globally.
+Gives every detected region a stable id that follows it from frame to frame, with optional smoothing and hold-over when a detection blinks out. In Live projects ids last from the start of the run; otherwise they are stable within a look-back window.
 
 ## Settings
 
@@ -46,5 +46,5 @@ Gives every detected region a stable id that follows it from frame to frame, wit
 These templates use it. Open one and press play.
 
 - **Different effects on tracked regions** (template): Finds bright spots in your clip, follows them, and gives each one its own look: pixelated, inverted, and so on. Change Give effects to share them out another way.
+- **Every thing its own look** (template): Colorful shapes drift across a dark picture and every one gets its own effect and a name tag, even as it moves. Swap the shapes for a camera or video to do it to real things.
 - **Boxes on moving things** (template): Finds everything that moves in your clip and draws a numbered box on it. Works best with a steady camera.
-- **Face filter (big eyes)** (template): Finds every face in your photo or clip and blows up the eyes, like a selfie-app filter. Pick other effects in Face Warp.

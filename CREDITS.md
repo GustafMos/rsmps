@@ -64,6 +64,7 @@ RSMPS is an original MIT-licensed implementation. It was inspired by, and refere
 ## Simulation
 
 - **Small Steps in Physics Simulation** — Miles Macklin, Kier Storey, Michelle Lu, Pierre Terdiman, Nuttapong Chentanez, Stefan Jeschke, Matthias Müller (SCA 2019), and **XPBD: Position-Based Simulation of Compliant Constrained Dynamics** — Macklin, Müller, Chentanez (2016). The method behind the cloth nodes (Flag, Cape and Cloth drape; code in `src/engine/lib/cloth/`); the code is an original TypeScript implementation.
+- **Neural Deformable Optimizer (NeDO)** — Jingyu Zhou, Chenyang Zhou, Junjie Cao, Miles Macklin, Anka He Chen (2026). The Neural cloth solver (the Solver setting of Flag, Cape and Cloth; code in `src/engine/lib/cloth/neural/`) is a TypeScript and WebGPU port of their method, Apache-2.0; the trained weights are the authors', Apache-2.0, an optional download. <https://github.com/zhojyu/nedo>
 - **Position Based Fluids** — Miles Macklin and Matthias Müller (SIGGRAPH 2013). The method behind the Liquid 3D node (`src/engine/lib/liquid/sim.ts`); the code is an original implementation.
 - **Rapier** physics engine — Dimforge, Apache-2.0, <https://rapier.rs>. It powers the Physics, ragdoll and floating-object features, used unmodified as the npm package `@dimforge/rapier3d-deterministic-compat`.
 

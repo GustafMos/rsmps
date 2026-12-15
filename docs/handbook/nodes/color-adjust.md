@@ -26,9 +26,17 @@ Quick tweaks in one node: exposure, contrast, brightness, saturation, gamma, hue
 - **Brightness**: Starts at 0. Goes from -1 to 1.
 - **Saturation**: Starts at 1. Goes from 0 to 3.
 - **Gamma**: Starts at 1. Goes from 0.1 to 4.
-- **Hue shift**: Starts at 0 degrees. Goes from -180 to 180.
+- **Hue**: Starts at 0 degrees. Goes from -180 to 180.
 - **Temperature**: Starts at 0. Goes from -1 to 1.
 - **Tint**: Starts at 0. Goes from -1 to 1.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in

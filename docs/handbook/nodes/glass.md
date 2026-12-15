@@ -46,6 +46,14 @@ A piece of glass in front of the picture, with light followed through it: tilted
 - **Glass color**: A color, starting at #ffffff.
 - **Edges** _(advanced)_: Rays followed per pixel. One is fastest but the edges of the glass sparkle; four or nine make them clean and cost that many times more. Choices: Fast, 1 ray; Smooth, 4 rays; Best, 9 rays. Starts as Smooth, 4 rays.
 - **Seed** _(advanced)_: Another number, another sway. Starts at 1. Goes from 0 to 999, whole numbers only.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in
@@ -59,6 +67,6 @@ A piece of glass in front of the picture, with light followed through it: tilted
 
 ## Connect next
 
-- [Displace by Map](displace-map.md)
+- [Displace](displace-map.md)
 - [Liquid Warp](liquid-warp.md)
 - [Style Melt](style-melt.md)

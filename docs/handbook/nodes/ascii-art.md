@@ -54,6 +54,14 @@ Redraws the picture as a grid of text characters. Pick a character set (classic 
 - **Change rate** _(advanced)_: How often each character swaps for another, per second. Starts at 3 Hz. Goes from 0 to 30.
 - **Settle** _(advanced)_: 0 = the characters never settle. 1 = every cell ends on the right character. Starts at 0.8. Goes from 0 to 1.
 - **Head color** _(advanced)_: The color of the bright head of each stream (and the typing cursor). A color, starting at #d9ffe0.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in

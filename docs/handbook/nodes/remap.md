@@ -1,4 +1,4 @@
-# Remap Range
+# Remap
 
 _Math & Utility_
 

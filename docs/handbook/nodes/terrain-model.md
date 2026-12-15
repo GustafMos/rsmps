@@ -1,4 +1,4 @@
-# Terrain to 3D Model
+# Terrain to Mesh
 
 _Terrain_
 

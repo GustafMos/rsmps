@@ -1,4 +1,4 @@
-# Sample & Hold / Steps
+# Sample & Hold
 
 _Math & Utility_
 

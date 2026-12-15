@@ -38,6 +38,6 @@ Repeating datamosh: a held frame is dragged along the motion of the playing clip
 
 ## Connect next
 
-- [Frame Echo](echo.md)
+- [Echo](echo.md)
 - [Feedback](feedback.md)
 - [Time Displace](time-displace.md)

@@ -47,4 +47,4 @@ Changes everything that comes in: Mirror it, Repeat it in a grid, Round its edge
 
 - [SDF Scene](sdf-scene.md)
 - [SDF Shape](sdf-shape.md)
-- [SDF Move](sdf-transform.md)
+- [SDF Transform](sdf-transform.md)

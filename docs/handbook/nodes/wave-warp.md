@@ -34,7 +34,15 @@ Bends the picture with sine waves (rows slide sideways, columns slide up and dow
 - **Tear distance** _(advanced)_: Starts at 40 pixels. Goes from 0 to 600.
 - **Tear height** _(advanced)_: Starts at 10 pixels. Goes from 1 to 200.
 - **Seed** _(advanced)_: Starts at 1. Goes from 0 to 9999, whole numbers only.
-- **Outside**: What happens outside the picture. Choices: Repeat the edge pixels; Wrap around; Mirror. Starts as Mirror.
+- **Edge mode**: What happens outside the picture. Choices: Clamp; Tile; Mirror. Starts as Mirror.
+- **Red**: A switch, on to start with.
+- **Green**: A switch, on to start with.
+- **Blue**: A switch, on to start with.
+- **Alpha**: A switch, on to start with.
+- **Brightness from**: 0 to 1 = everything. 0 to 0.3 = only the shadows. 0.7 to 1 = only the highlights. Starts at 0. Goes from 0 to 1.
+- **Brightness to**: 0 to 1 = everything. 0 to 0.3 = only the shadows. Starts at 1. Goes from 0 to 1.
+- **Softness**: How gently the edge of the brightness range fades. Starts at 0.05. Goes from 0 to 0.5.
+- **Invert**: Flip what is affected: the brightness range and the mask. A switch, off to start with.
 - **Mix**: Starts at 1. Goes from 0 to 1.
 
 ## Wires in
@@ -48,6 +56,6 @@ Bends the picture with sine waves (rows slide sideways, columns slide up and dow
 
 ## Connect next
 
-- [Noise Displace](displace.md)
-- [Displace by Map](displace-map.md)
+- [Turbulent Displace](displace.md)
+- [Displace](displace-map.md)
 - [Digital Glitch](glitch.md)

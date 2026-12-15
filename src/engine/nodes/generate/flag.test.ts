@@ -1,9 +1,12 @@
-import { beforeEach, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { afterEach, beforeEach, expect, it } from 'vitest';
 import { createGraph } from '../../graph';
 import { clearClothRuns } from '../../lib/cloth/run';
 import { harness } from '../../testing';
 import type { Edge, GraphDoc, ImageValue, ModelValue, NodeInstance } from '../../types';
 import flag from './flag.node';
+import { readNedoCheckpoint } from '../../lib/cloth/neural/pt';
+import { setNedoWeightsService } from '../../lib/cloth/neural/weights-bridge';
 
 let shared: ReturnType<typeof harness> | null = null;
 const H = () => (shared ??= harness());
@@ -33,7 +36,7 @@ it('explains itself in plain words and avoids jargon', () => {
   expect(flag.guide!.steps.join(' ')).toMatch(/waves straight away/);
   expect(flag.params.color).toMatchObject({ perPixel: true, label: 'Flag picture' });
   expect(flag.params.quality).toMatchObject({ hint: 'Phone is fastest; High looks smoothest.' });
-  const texts = JSON.stringify([flag.description, flag.guide, Object.values(flag.params).map((q) => [(q as { label?: string }).label, (q as { hint?: string }).hint])]);
+  const texts = JSON.stringify([flag.description, flag.guide, Object.entries(flag.params).filter(([key]) => key !== 'solver').map(([, q]) => [(q as { label?: string }).label, (q as { hint?: string }).hint])]);
   expect(texts).not.toMatch(/xpbd|constraint|compliance/i);
   expect(flag.summary!({ wind: 7 } as never, new Set(['color']))).toBe('Waving in a strong wind · your picture');
   expect(flag.summary!({ wind: 0 } as never, new Set())).toBe('Hanging in still air · plain colour');
@@ -141,3 +144,51 @@ it('Phone quality is a coarser cloth than High', async () => {
   const hi = await modelAt({ quality: 'high' }, 0.5);
   expect(lo.parts[0].mesh.vertexCount).toBeLessThan(hi.parts[0].mesh.vertexCount);
 });
+
+// ---- the Solver setting (Neural cloth) ----
+const WEIGHTS = readNedoCheckpoint(new Uint8Array(readFileSync('test-assets/nedo/2026-12-05.pt')));
+afterEach(() => setNedoWeightsService(null));
+const fresh = async () => { clearClothRuns(); (await H()).engine.clear(); };
+const posAt = async (p: Record<string, unknown>, s: number) => Array.from((await modelAt(p, s)).parts[0].mesh.positions);
+async function noteAt(params: Record<string, unknown>, seconds: number): Promise<string> {
+  const t = await H();
+  const r = await t.engine.evaluate({ graph: doc([node('flag', 'flag', params)], []), node: 'flag', port: 'image', seconds, quality: 'final' });
+  return r.provisional?.get('flag') ?? r.notes?.get('flag') ?? '';
+}
+
+it('Solver: a setting in Advanced, XPBD by default, offered on a phone, named in plain words', () => {
+  const s = flag.params.solver as unknown as { default: string; advanced?: boolean; desktopOnly?: boolean; options: { value: string; label: string }[]; hint: string; aka?: string[] };
+  expect(s.default).toBe('xpbd');
+  expect(s.advanced).toBe(true);
+  expect(s.desktopOnly).toBeFalsy();
+  expect(s.options).toEqual([{ value: 'xpbd', label: 'XPBD' }, { value: 'neural', label: 'Neural' }]);
+  expect(s.hint).toMatch(/finer/);
+  expect(s.hint).toMatch(/pass through itself/);
+  expect(s.aka).toEqual(expect.arrayContaining(['fast', 'detailed', 'neural cloth', 'finer folds']));
+  expect(flag.keywords).toEqual(expect.arrayContaining(['neural cloth', 'detailed cloth', 'finer folds']));
+  expect(flag.guide!.steps.length).toBeLessThanOrEqual(4);
+  expect(flag.guide!.steps.join(' ')).toMatch(/Solver to Neural/);
+  expect(flag.heavy!.liveWarning!({ solver: 'neural' } as never, undefined as never)).toMatch(/Pick XPBD/);
+  expect(flag.heavy!.liveWarning!({ solver: 'xpbd', quality: 'normal' } as never, undefined as never)).toBeNull();
+});
+
+it('Solver: Neural with no weights shows exactly the XPBD cloth and says so; with the weights it differs and reports Neural', async () => {
+  const at = 2 / 24;
+  const a = await posAt({ quality: 'phone' }, at);
+  const asked = { quality: 'phone', solver: 'neural' };
+  setNedoWeightsService(null);
+  expect(await posAt(asked, at)).toEqual(a);
+  expect(await noteAt(asked, at)).toMatch(/needs its model file\. Showing XPBD cloth/);
+  await fresh();
+  setNedoWeightsService({ ready: async () => false, load: async () => { throw new Error('not downloaded'); } });
+  expect(await posAt(asked, at)).toEqual(a);
+  expect(await noteAt(asked, at)).toMatch(/Neural needs a 0\.5 MB download/);
+  await fresh();
+  setNedoWeightsService({ ready: async () => true, load: async () => WEIGHTS });
+  const b = await posAt(asked, at);
+  expect(b.length).toBe(a.length);
+  expect(b.every(Number.isFinite)).toBe(true);
+  expect(b).not.toEqual(a);
+  expect(await noteAt(asked, at)).toMatch(/^Neural · done/);
+  expect(await noteAt({ quality: 'phone' }, at)).toBe(''); // XPBD says nothing
+}, 180000);

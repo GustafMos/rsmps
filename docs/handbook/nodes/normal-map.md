@@ -27,7 +27,7 @@ Turns a picture, its silhouette or a height picture into a normal map (the blue-
 - **Smoothing**: Softens the height before the slopes are taken: removes noise and 8-bit stair steps. Starts at 1 pixels. Goes from 0 to 60.
 - **Depth smoothing**: Depth maps have stair steps: smoothing evens them out before the slopes are taken. Starts at 4 pixels. Goes from 0 to 60.
 - **Invert height**: Swaps bumps and dents. A switch, off to start with.
-- **Green channel**: OpenGL: green points up (Unity, Godot, Blender, Material 2D). DirectX: green points down (Unreal). A normal map used the wrong way round looks lit from the opposite side vertically. Choices: OpenGL, Y up; DirectX, Y down. Starts as OpenGL, Y up.
+- **Green channel**: OpenGL: green points up (Unity, Godot, Blender, Material 2D). DirectX: green points down (Unreal). A normal map used the wrong way round looks lit from the opposite side vertically. Choices: OpenGL; DirectX. Starts as OpenGL.
 - **Tilt directions**: Snap the direction each pixel tilts to 8 or 4 compass directions: clean, readable normals on sprites. Use it with an art grid (Pixelate) or a Pixel size. Choices: Smooth; 8 directions; 4 directions. Starts as Smooth.
 - **Pixel size**: 0 = automatic: follow the incoming image (after a masked Pixelate the work happens on its pixel grid). Above 0 = work on a grid of this many px per art pixel, even on a full-resolution image. Chunky AND much faster, because the effect runs on the small grid and is scaled back up. Wire Pixelate's Pixel size in, or pick it under Same pixel size as..., to line effects up. Starts at 0 pixels. Goes from 0 to 256, whole numbers only.
 - **Tileable edges**: Wraps around the picture edges so a repeating texture gets a normal map that repeats without a seam. A switch, off to start with.
@@ -44,7 +44,7 @@ Turns a picture, its silhouette or a height picture into a normal map (the blue-
 ## Connect next
 
 - [Scan Line Relief](line-modulation.md)
-- [Displace by Map](displace-map.md)
+- [Displace](displace-map.md)
 
 ## See it working
 

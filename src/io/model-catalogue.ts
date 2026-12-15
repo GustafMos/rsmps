@@ -158,8 +158,8 @@ export const MODEL_CATALOGUE: readonly ModelEntry[] = [
   },
   {
     id: NEDO_MODEL.id,
-    title: 'Detailed cloth solver',
-    summary: 'The learned solver behind Detailed cloth (Flag, Cape, Cloth): finer folds, worked out ahead of time.',
+    title: 'Neural cloth solver',
+    summary: 'The learned solver behind Neural cloth (Flag, Cape, Cloth, Solver setting): finer, more natural folds, worked out ahead of time.',
     revision: NEDO_MODEL.revision,
     file: 'checkpoints/2026-12-05.pt',
     url: `https://raw.githubusercontent.com/zhojyu/nedo/${NEDO_MODEL.revision}/checkpoints/2026-12-05.pt`,

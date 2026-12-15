@@ -32,5 +32,5 @@ The terrain as a black-and-white picture (black = lowest, white = highest), to e
 
 ## Connect next
 
-- [Picture to Terrain](picture-to-terrain.md)
+- [Image to Terrain](picture-to-terrain.md)
 - [Terrain 3D](terrain-3d.md)

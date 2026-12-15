@@ -1,4 +1,4 @@
-# Audio Echo
+# Delay
 
 _Audio Effects_
 
@@ -7,7 +7,7 @@ Audio echo: repeats the sound after a short time, fading away. Can bounce betwee
 ## How to use
 
 1. Wire a sound into Audio.
-2. Change Time from tempo, Time ms and Tempo BPM in the panel until it sounds right.
+2. Change Sync, Time ms and Tempo BPM in the panel until it sounds right.
 3. Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.
 
 ## Needs to be wired
@@ -16,10 +16,10 @@ Audio echo: repeats the sound after a short time, fading away. Can bounce betwee
 
 ## Settings
 
-- **Time from tempo**: Choices: Milliseconds; Half note; Quarter note; Dotted eighth; Eighth note; Sixteenth note. Starts as Milliseconds.
+- **Sync**: Choices: Milliseconds; 1/2; 1/4; 1/8 dotted; 1/8; 1/16. Starts as Milliseconds.
 - **Time ms**: Starts at 350. Goes from 1 to 2000.
 - **Tempo BPM**: Starts at 120. Goes from 40 to 240.
-- **Repeats**: Starts at 0.4. Goes from 0 to 0.95.
+- **Feedback**: Starts at 0.4. Goes from 0 to 0.95.
 - **Darken repeats**: Starts at 0.3. Goes from 0 to 1.
 - **Ping-pong**: A switch, off to start with.
 - **Mix**: Starts at 0.35. Goes from 0 to 1.
