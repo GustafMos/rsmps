@@ -14,11 +14,15 @@
   "nodes": [
     {
       "id": "src",
-      "type": "media-in",
+      "type": "gradient",
       "x": 0,
       "y": 0,
-      "params": {},
-      "label": "Drop your media here"
+      "params": {
+        "kind": "angular",
+        "animate": "rotate",
+        "cycles": 1
+      },
+      "label": "Replace with your picture"
     },
     {
       "id": "echo",

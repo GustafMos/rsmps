@@ -14,11 +14,14 @@
   "nodes": [
     {
       "id": "src",
-      "type": "media-in",
+      "type": "voronoi",
       "x": 0,
       "y": 0,
-      "params": {},
-      "label": "Drop your media here"
+      "params": {
+        "mode": "crackle",
+        "scale": 90
+      },
+      "label": "Replace with your picture"
     },
     {
       "id": "adj",

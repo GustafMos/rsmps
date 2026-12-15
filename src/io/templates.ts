@@ -747,7 +747,7 @@ export const TEMPLATES: Template[] = [
     graph: build(
       'Painted',
       [
-        { id: 'src', type: 'media-in', label: 'Drop your picture or clip here' },
+        { id: 'src', type: 'gradient', params: { kind: 'radial', scale: 1.1 }, label: 'Replace with your picture or clip' },
         { id: 'paint', type: 'brush-strokes', label: 'Brush: size, sharpness, passes', params: { size: 12, passes: 2 } },
         OUT,
       ],
@@ -763,7 +763,7 @@ export const TEMPLATES: Template[] = [
     graph: build(
       'Glow on the undersides',
       [
-        { id: 'src', type: 'media-in', label: 'Drop your picture here' },
+        { id: 'src', type: 'gradient', params: { kind: 'radial', scale: 1.1 }, label: 'Replace with your picture' },
         { id: 'depth', type: 'depth-estimate', label: 'Guess how far away things are' },
         { id: 'normals', type: 'normal-map', label: 'Which way each part faces', params: { source: 'depth' } },
         { id: 'facing', type: 'facing-mask', label: 'Facing Mask: pick the direction', params: { facing: 'down', width: 120, softness: 40 } },
@@ -782,7 +782,7 @@ export const TEMPLATES: Template[] = [
     graph: build(
       'Dot Screen',
       [
-        { id: 'src', type: 'media-in', label: 'Drop your clip here' },
+        { id: 'src', type: 'gradient', params: { kind: 'radial', scale: 1.1 }, label: 'Replace with your clip' },
         { id: 'dots', type: 'dot-screen', label: 'Dots: spacing and colors', params: { spacing: 9 } },
         { id: 'frame', type: 'screen-frame', label: 'Frame: change the words here', params: { labelTop: 'DECAYING SUN // 2', labelBottom: 'FROZEN SOUL' } },
         OUT,
@@ -799,7 +799,7 @@ export const TEMPLATES: Template[] = [
     graph: build(
       'Shape Dither',
       [
-        { id: 'src', type: 'media-in', label: 'Drop your picture or clip here' },
+        { id: 'src', type: 'gradient', params: { kind: 'radial', scale: 1.1 }, label: 'Replace with your picture or clip' },
         { id: 'shapes', type: 'shape-dither', label: 'Shapes: size, tones and colors', params: { cell: 14 } },
         OUT,
       ],
@@ -815,7 +815,7 @@ export const TEMPLATES: Template[] = [
     graph: build(
       'Glow Blobs',
       [
-        { id: 'src', type: 'media-in', label: 'Drop your clip here' },
+        { id: 'src', type: 'gradient', params: { kind: 'radial', scale: 1.1 }, label: 'Replace with your clip' },
         { id: 'soft', type: 'blur', label: 'Blob size', params: { radius: 12 } },
         { id: 'lv', type: 'levels', label: 'How much turns bright', params: { inBlack: 0.25, inWhite: 0.6 } },
         { id: 'tint', type: 'gradient-map', label: 'Colors: dark, glow, bright', params: { palette: [[0.0, 0.0, 0.05], [0.05, 0.2, 1], [0.55, 0.98, 1]] } },
@@ -1573,7 +1573,7 @@ export const TEMPLATES: Template[] = [
     graph: build(
       'Neon color cycle',
       [
-        { id: 'src', type: 'media-in', label: 'Drop your clip here' },
+        { id: 'src', type: 'gradient', params: { kind: 'radial', scale: 1.1 }, label: 'Replace with your clip' },
         { id: 'soft', type: 'blur', label: 'Softer bands: more blur', params: { radius: 6 } },
         { id: 'cycle', type: 'color-cycle', label: 'Colors: pick a look', params: { look: 'wrapped', hard: true } },
         { id: 'glow', type: 'bloom', label: 'Glow', params: { threshold: 0.5, radius: 28, intensity: 0.6 } },
