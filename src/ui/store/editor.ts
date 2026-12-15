@@ -1702,22 +1702,49 @@ export class Editor {
    * handles show, ONE undo step. Returns the Corner Pin's id (null when not possible or one is already there).
    */
   addCornerPinBeforeOutput(outId: string): string | null {
+    return this.addBeforeOutput(outId, 'corner-pin', 'Corner Pin', 'Drag its four corners on the picture.');
+  }
+
+  /** True when the picture wired into the Output's Image comes from a node of this type. */
+  hasNodeBefore(outId: string, type: string): boolean {
+    const e = this.level.edges.find((x) => x.to.node === outId && x.to.port === 'image');
+    return !!e && this.level.nodes.find((n) => n.id === e.from.node)?.type === type;
+  }
+
+  /** Output "Add Projection Map": the same one-step setup as Corner Pin, with a Projection Map. */
+  addProjectionMapBeforeOutput(outId: string): string | null {
+    return this.addBeforeOutput(outId, 'projection-map', 'Projection Map', 'Tap + Surface, then drag the corners onto each real surface.');
+  }
+
+  /** A node of `type` (one picture in, one out) on the wire going into the Output's Image (or wired to it when nothing is), selected and viewed, ONE undo step. */
+  addBeforeOutput(outId: string, type: string, title: string, next: string): string | null {
     const out = this.level.nodes.find((n) => n.id === outId);
-    if (!out || out.type !== 'image-out' || !this.registry.get('corner-pin') || this.hasCornerPinBefore(outId)) return null;
+    if (!out || out.type !== 'image-out' || !this.registry.get(type) || this.hasNodeBefore(outId, type)) return null;
     const old = this.level.edges.find((e) => e.to.node === outId && e.to.port === 'image');
     let id = '';
     this.editLevel((g) => {
-      const added = addNode(g, this.registry, 'corner-pin', { x: out.x - 260, y: out.y });
+      const added = addNode(g, this.registry, type, { x: out.x - 260, y: out.y });
       id = added.node.id;
       if (!old) return connect(added.graph, this.registry, { node: id, port: 'image' }, { node: outId, port: 'image' });
-      const next = this.insertInto(added.graph, id, old.id);
-      return next === added.graph ? g : next;
+      const moved = this.insertInto(added.graph, id, old.id);
+      return moved === added.graph ? g : moved;
     });
     if (!id || !this.level.nodes.some((n) => n.id === id)) return null;
     this.patch({ selection: [id], selectedFrame: null });
     this.setViewed(this.fullId(id));
-    this.toast(old ? 'Added a Corner Pin before the Output. Drag its four corners on the picture.' : 'Added a Corner Pin wired to the Output. Wire a picture into it, then drag its four corners.', 'ok');
+    this.toast(old ? `Added a ${title} before the Output. ${next}` : `Added a ${title} wired to the Output. Wire a picture into it. ${next}`, 'ok');
     return id;
+  }
+
+  /**
+   * Projection Map: choose the surface being edited. Written WITHOUT an undo step (it is where you look, not work you did); it is a setting
+   * of the node so the list, the picture and the Highlight agree.
+   */
+  selectSurface(nodeId: string, surfaceId: string): void {
+    const path = this.fullId(nodeId);
+    const here = nodeAtPath(this.state.graph, path);
+    if (!here || here.type !== 'projection-map' || (here.params.selected ?? '') === surfaceId) return;
+    this.quietEdit((g) => updateNodeAtPath(g, path, (n) => (n.type === 'projection-map' ? { ...n, params: { ...n.params, selected: surfaceId } } : n)));
   }
 
   /**

@@ -87,6 +87,24 @@ describe('inspector actions', () => {
     expect(link('p', 'out')).toBe(true);
   });
 
+  it('Output gets Add Projection Map (one undo step, not offered twice); picking a surface is not an undo step', () => {
+    const pic: NodeInstance = { id: 'p', type: 'test-pattern', x: 0, y: 0, params: {} };
+    const out: NodeInstance = { id: 'out', type: 'image-out', x: 600, y: 0, params: {} };
+    const ed = setup([pic, out]);
+    ed.loadGraph({ ...createGraph('t'), nodes: [pic, out], edges: [{ id: 'e0', from: { node: 'p', port: 'image' }, to: { node: 'out', port: 'image' } }] } as GraphDoc);
+    expect(actionsFor(ctxFor(ed, out)).map((a) => a.id)).toContain('projection-map');
+    const id = ed.addProjectionMapBeforeOutput('out')!;
+    expect(ed.level.nodes.find((n) => n.id === id)!.type).toBe('projection-map');
+    expect(ed.level.edges.some((e) => e.from.node === 'p' && e.to.node === id && e.to.port === 'image')).toBe(true);
+    expect(ed.level.edges.some((e) => e.from.node === id && e.to.node === 'out')).toBe(true);
+    expect(actionsFor(ctxFor(ed, out)).map((a) => a.id)).not.toContain('projection-map');
+    expect(ed.addProjectionMapBeforeOutput('out')).toBeNull();
+    ed.selectSurface(id, 's9');
+    expect(ed.level.nodes.find((n) => n.id === id)!.params.selected).toBe('s9');
+    ed.undo();
+    expect(ed.level.nodes.some((n) => n.type === 'projection-map')).toBe(false);
+  });
+
   it('Add Corner Pin with nothing wired adds it wired to the Output', () => {
     const out: NodeInstance = { id: 'out', type: 'image-out', x: 600, y: 0, params: {} };
     const ed = setup([out]);
