@@ -47,14 +47,15 @@ export default defineNode({
     depthBlur: { type: 'number', default: 4, min: 0, max: 60, softMax: 20, step: 0.1, unit: 'px', label: 'Depth smoothing', hint: 'Depth maps have stair steps: smoothing evens them out before the slopes are taken.', visibleIf: (p) => p.source === 'depth' },
     invert: { type: 'bool', default: false, label: 'Invert height', hint: 'Swaps bumps and dents.' },
     convention: {
+      aka: ['OpenGL, Y up', 'DirectX, Y down'],
       type: 'enum',
       default: 'opengl',
       label: 'Green channel',
       group: 'Format',
       hint: 'OpenGL: green points up (Unity, Godot, Blender, Material 2D). DirectX: green points down (Unreal). A normal map used the wrong way round looks lit from the opposite side vertically.',
       options: [
-        { value: 'opengl', label: 'OpenGL, Y up' },
-        { value: 'directx', label: 'DirectX, Y down' },
+        { value: 'opengl', label: 'OpenGL' },
+        { value: 'directx', label: 'DirectX' },
       ],
     },
     directions: {

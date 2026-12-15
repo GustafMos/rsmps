@@ -87,6 +87,9 @@ describe('plain words find pro-named nodes', () => {
     ['sound to numbers', 'Envelope Follower'],
     ['film stock', 'Film Emulation'],
     ['terrain to 3d model', 'Terrain to Mesh'],
+    ['noise displace', 'Turbulent Displace'],
+    ['displace by map', 'Displace'],
+    ['specks dropouts', 'Dust & Scratches'],
   ])('"%s" finds %s in the first three', (q, title) => {
     expect(find(q).slice(0, 3)).toContain(title);
   });

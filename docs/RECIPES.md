@@ -33,7 +33,7 @@ The preset is called **Blue scan glow**. To build it by hand:
    Merge them over a black **Solid** with blend *Add*. They loop exactly.
 7. Dashed wavy verticals: **Pattern** (Stripes, angle 90, cell 54, width 2, blue) multiplied by a second **Pattern**
    (Stripes, angle 0, cell 18, width 8, black/white) in a **Merge** set to *Multiply*: that cuts the lines into dashes.
-   Feed that into **Noise Displace** (amount 26, feature size 220, evolution 1) to make them wave, then merge it with *Add*
+   Feed that into **Turbulent Displace** (amount 26, feature size 220, evolution 1) to make them wave, then merge it with *Add*
    and a **Gradient Mask** that is 1 at the left edge and 0 in the middle, so it only shows on the left.
 8. Speckle field: **Noise** (scale 2, 1 octave) into **Threshold** (level 0.86, light color blue, dark color black): sparse blue dots.
    Merge with *Add* through a **Gradient Mask** that is 0 in the middle and 1 on the right.
@@ -377,7 +377,7 @@ cycles per loop. Without a Material connected, the 3D nodes look exactly as befo
 Cost (1920x1080, headless GPU, default settings, warm shader): 3D Object about 2 ms; Image to 3D 6-8 ms (about half is the 10-pass silhouette field); SDF 3D with two spheres about
 4 ms, 8 spheres about 9 ms; shadows add 3 ms, noise displacement 4 ms, High quality about doubles, an infinite 3-axis repeat is the most expensive thing here (about 20 ms).
 
-## Materials on flat pictures (Material 2D, Normal Map, Displace by Map)
+## Materials on flat pictures (Material 2D, Normal Map, Displace)
 
 **Make a flat logo look like metal.** Put the logo on a transparent background (any color, black is fine), add **Material 2D** (Stylize) and wire a **Material** node (*Metal*) into its Material input.
 The logo's transparency is the object: it gets a rounded bevel (*Bevel width* 10-30 px, *Bevel profile* Round, Chisel, Pillow or Flat with edge) and real lighting from the Material: the top of the bevel reflects the sky,
@@ -393,7 +393,7 @@ console look (a "pixel bevel"), keep *Bevel width* around 1-2 art pixels, and us
 vertical side needs the other one. Material 2D also outputs the normal map and height it used (only rendered when something is wired to them).
 
 **Refract footage through a shape.** Wire the footage into Material 2D's **Background** (and into the Material node's Background if you like), put the shape (a logo on transparent) into Image, and use a *Glass* Material. Inside the shape
-the footage shows through, bent by the bevel (*Refraction* on the Material, *Depth* and *Bevel profile: Pillow* on Material 2D). For other bends use **Displace by Map**: its *Brightness slope* mode pushes pixels along the slope of any picture (wire
+the footage shows through, bent by the bevel (*Refraction* on the Material, *Depth* and *Bevel profile: Pillow* on Material 2D). For other bends use **Displace**: its *Brightness slope* mode pushes pixels along the slope of any picture (wire
 Material 2D's **Height** output into it for a lens), *Red and green* is the classic displacement map (mid gray = no move), *Normal map* uses the tilt of a normal map, and *Optical flow* moves pixels along the motion of an Optical Flow node.
 *Prism split* separates the color channels for a glassy fringe, *Map scroll* slides the map in whole cycles for heat haze, and on pixel art *Snap to art pixels* keeps every move a whole number of art pixels.
 

@@ -40,12 +40,13 @@ export default defineNode({
     tearHeight: { advanced: true, type: 'number', default: 10, min: 1, max: 200, softMax: 60, step: 0.5, unit: 'px', label: 'Tear height', group: 'Tears', visibleIf: (p) => (p.tears as number) > 0 },
     seed: { advanced: true, type: 'number', default: 1, min: 0, max: 9999, step: 1, integer: true, label: 'Seed', group: 'Tears', visibleIf: (p) => (p.tears as number) > 0 || (p.noiseAmount as number) > 0 },
     edge: {
+      aka: ['Outside', 'Repeat the edge pixels', 'Wrap around'],
       type: 'enum',
       default: 'mirror',
-      label: 'Outside', hint: 'What happens outside the picture.',
+      label: 'Edge mode', hint: 'What happens outside the picture.',
       options: [
-        { value: 'clamp', label: 'Repeat the edge pixels' },
-        { value: 'wrap', label: 'Wrap around' },
+        { value: 'clamp', label: 'Clamp' },
+        { value: 'wrap', label: 'Tile' },
         { value: 'mirror', label: 'Mirror' },
       ],
     },

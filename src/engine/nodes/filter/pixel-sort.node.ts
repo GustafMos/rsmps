@@ -65,12 +65,13 @@ export default defineNode({
       ],
     },
     spans: {
+      aka: ['Brightness window'],
       type: 'enum',
       default: 'brightness',
       label: 'Spans from',
       group: 'Spans',
       options: [
-        { value: 'brightness', label: 'Brightness window' },
+        { value: 'brightness', label: 'Threshold' },
         { value: 'edges', label: 'Edges' },
         { value: 'random', label: 'Random lengths' },
         { value: 'mask', label: 'The span mask input' },
