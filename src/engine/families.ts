@@ -98,7 +98,7 @@ export function kindLabel(type: SocketType): string {
  * Nodes that deal with the project itself (time, loops, caching, recording) rather than making a picture, sound or shape.
  * They get the Project strip whatever they output. Every id must exist in the registry (tested).
  */
-export const PROJECT_NODE_TYPES: ReadonlySet<string> = new Set(['time', 'recorder', 'cache', 'repeat', 'loop', 'retime', 'time-offset']);
+export const PROJECT_NODE_TYPES: ReadonlySet<string> = new Set(['time', 'recorder', 'cache', 'repeat', 'loop', 'loop-sync', 'retime', 'time-offset']);
 
 /**
  * The family a node's colour strip shows: the family of its first output. Nodes with no outputs, nodes in the Output

@@ -38,7 +38,7 @@ export default defineNode({
       'Music: set the project Length to the length of the song (or go live, where time keeps running) and put the looping pictures through Repeat.',
     ],
     needs: [{ input: 'image', hint: 'The animation to repeat.' }],
-    seeAlso: ['loop', 'retime', 'time-offset'],
+    seeAlso: ['loop', 'loop-sync', 'retime', 'time-offset'],
   },
   async render(ctx) {
     const p = ctx.params;

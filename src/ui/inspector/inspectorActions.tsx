@@ -5,7 +5,7 @@ import type { AppCtx } from '../store/context';
 import { frameGraph } from '../graph/gestures';
 import { SdfConvertPanel } from './SdfConvertPanel';
 import { CutPanel, MoveResultPanel } from './CutPanel';
-import { canCutWithShape, canGiveOwnLoop, canMoveResult } from '../../engine/lib/boolean-setup';
+import { canCutWithShape, canFitToLoop, canGiveOwnLoop, canMoveResult } from '../../engine/lib/boolean-setup';
 import { canPutInScene, sceneOf } from '../../engine/lib/scene-setup';
 import { canPlantTrees, scatterOf } from '../../engine/lib/environment/plant-setup';
 import { canStampIntoLand, stampIntoLandscape, stampOf } from '../../engine/lib/terrain-stamp-setup';
@@ -196,6 +196,18 @@ function OwnLoop({ id, ed }: ActionCtx) {
         Give it its own loop
       </button>
       <p className="rs-insp__hint">Adds a Repeat after this, so it loops at its own length and speed instead of the project's.</p>
+    </div>
+  );
+}
+
+function FitToLoop({ id, ed }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-fit-to-loop-panel>
+      <div className="rs-caps">Fit to the loop</div>
+      <button className="rs-btn" data-fit-to-loop title="Adds a Loop Sync node after this video, wired for you." onClick={() => ed.fitToLoop(id)}>
+        Fit to the loop
+      </button>
+      <p className="rs-insp__hint">Adds a Loop Sync after the video, so it plays exactly once per project loop and starts again exactly when the loop does. Its clip length is filled in from the video.</p>
     </div>
   );
 }
@@ -480,6 +492,7 @@ export const INSPECTOR_ACTIONS: InspectorAction[] = [
   { id: 'sdf-convert', page: 'add', section: 'Shape', applies: ({ node }) => node.type === 'sdf-3d', Panel: ({ id }) => <SdfConvertPanel id={id} /> },
   { id: 'turn-into', page: 'add', section: 'Turn into', applies: ({ ed, node }) => node.type === 'object-3d' && canTurnInto(node, ed.registry), Panel: TurnInto },
   { id: 'own-loop', page: 'add', section: 'Movement', applies: ({ ed, node }) => canGiveOwnLoop(ed.registry, node), Panel: OwnLoop },
+  { id: 'fit-to-loop', page: 'add', section: 'Movement', applies: ({ ed, node }) => canFitToLoop(ed.registry, node, (a) => ed.io.library.assetInfo(a)), Panel: FitToLoop },
   { id: 'along-path', page: 'add', section: 'Movement', applies: ({ ed, node }) => canMoveAlongPath(node) && has(ed, 'follow-path'), Panel: AlongPath },
   { id: 'animation', page: 'add', section: 'Movement', applies: ({ ed, node }) => node.type === 'character-3d' && has(ed, 'animation'), Panel: AddAnimation },
   { id: 'ragdoll', page: 'add', section: 'Movement', applies: ({ ed, node }) => node.type === 'character-3d' && has(ed, 'ragdoll'), Panel: MakeRagdoll },

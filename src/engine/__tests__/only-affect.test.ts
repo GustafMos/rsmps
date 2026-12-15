@@ -7,7 +7,7 @@ import { harness } from '../testing';
 
 /** Nodes that look like picture effects (an `image` input and output in a group that takes Only affect) but opted out with `limitable: false`. Change this list on purpose only. */
 export const ONLY_AFFECT_OPTED_OUT = [
-  'array', 'autotile', 'cache', 'crop', 'datamosh-real', 'frame-array', 'freeze', 'hold-frame', 'loop', 'normal-map', 'pad', 'pixel-upscale', 'recorder',
+  'array', 'autotile', 'cache', 'crop', 'datamosh-real', 'frame-array', 'freeze', 'hold-frame', 'loop', 'loop-sync', 'normal-map', 'pad', 'pixel-upscale', 'recorder',
   'repeat', 'resize', 'retime', 'scope', 'split-channels', 'stabilize', 'time-offset', 'track-camera', 'upscale-smart',
 ];
 

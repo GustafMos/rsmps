@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { CURVE_OPTIONS, ease } from '../../lib/util-ease';
+import { crossfadePass } from '../../lib/loop-blend';
 import { mod } from '../../lib/util-time';
 
 export default defineNode({
@@ -18,6 +19,7 @@ export default defineNode({
     needs: [
       { input: 'image', hint: 'Wire a picture here.' },
     ],
+    seeAlso: ['loop-sync', 'repeat'],
   },
   keywords: ['seamless', 'loop', 'repeat', 'crossfade', 'video', 'gif', 'cycle', 'endless'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
@@ -42,18 +44,7 @@ export default defineNode({
     // Inside the blend window: fade from the footage that follows the end (t + duration) into the real start.
     const head = await ctx.pull('image', { seconds: t + duration });
     if (!head) return { image: current };
-    const image = ctx.gpu.pass({
-      label: 'loop-blend',
-      size: current,
-      textures: { ta: head, tb: current },
-      uniforms: { k: ease(p.curve, t / blend) },
-      wgsl: /* wgsl */ `
-fn fx(uv: vec2f, px: vec2f) -> vec4f {
-  let a = textureSampleLevel(ta, smp, uv, 0.0);
-  let b = textureSampleLevel(tb, smpNearest, uv, 0.0);
-  return mix(a, b, u.k);
-}`,
-    });
+    const image = crossfadePass(ctx.gpu, current, head, ease(p.curve, t / blend));
     return { image };
   },
 });
