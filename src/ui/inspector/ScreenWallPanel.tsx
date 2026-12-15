@@ -45,6 +45,7 @@ function ShowCode({ start, onClose }: { start: number; onClose: () => void }) {
   return (
     <div className="rs-wall__show" role="dialog" aria-modal="true" aria-label="Show a code" data-wall-code-dialog>
       <CodePage code={code} width={size.w} height={size.h} />
+      <p className="rs-wall__showhint">Let the photo see this code. Use − and + to change it, Done to close.</p>
       <div className="rs-wall__showbar" data-nodrag>
         <button className="rs-btn" aria-label="Previous code" onClick={() => step(-1)}>−</button>
         <span className="rs-wall__showlabel" role="status">Code {code + 1} of {WALL_COUNT}</span>
@@ -132,7 +133,6 @@ export function ScreenWallPanel({ node }: { node: NodeInstance }) {
         <input ref={file} type="file" accept="image/*" {...(coarse ? { capture: 'environment' as const } : {})} hidden data-wall-file onChange={(e) => void take(e.target.files?.[0])} />
       </div>
       {status && <p className={status.ok ? 'rs-insp__hint' : 'rs-insp__warn'} role={status.ok ? 'status' : 'alert'} data-wall-status>{status.text}</p>}
-      {list.length === 0 && !status && <p className="rs-insp__hint">No screens yet.</p>}
       <ol className="rs-wall__list" aria-label="Screens">
         {list.map((s, i) => {
           const shape = shapeOf(s.w, s.h);

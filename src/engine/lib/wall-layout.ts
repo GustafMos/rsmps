@@ -319,7 +319,7 @@ const SEG_LINE: Record<string, [number, number, number, number]> = {
 
 /**
  * Line segments (x0, y0, x1, y1, r, g, b, a: eight floats each, picture space 0..1) for the outlines and numbers of the screens, as the
- * Screen Wall node draws them: amber lines with a dark edge, `px` pixels wide for a picture `width` x `height` pixels.
+ * Screen Wall node draws them: amber lines with a dark edge, for a picture `width` x `height` pixels.
  */
 export function wallGuideLines(list: readonly WallScreen[], width: number, height: number): Float32Array {
   const out: number[] = [];
@@ -330,9 +330,11 @@ export function wallGuideLines(list: readonly WallScreen[], width: number, heigh
     const sx = (-dy / len) * off / width, sy = (dx / len) * off / height;
     out.push(a[0] + sx, a[1] + sy, b[0] + sx, b[1] + sy, col[0], col[1], col[2], col[3]);
   };
+  // thicker on bigger pictures, so the outline reads at any size
+  const k = Math.max(1, height / 720);
   const stroke = (a: Pt, b: Pt) => {
-    for (const off of [-2, 2]) line(a, b, [0, 0, 0, 0.85], off * 1.5);
-    for (const off of [-1, 0, 1]) line(a, b, [1, 0.82, 0.29, 1], off);
+    for (const off of [-1, 1]) line(a, b, [0, 0, 0, 0.85], off * 2.5 * k);
+    for (const off of [-1, 0, 1]) line(a, b, [1, 0.82, 0.29, 1], off * 0.9 * k);
   };
   const digitH = Math.max(14, height * 0.05);
   list.forEach((s, i) => {
