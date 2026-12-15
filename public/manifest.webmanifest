@@ -1,7 +1,7 @@
 {
   "name": "RSMPS",
   "short_name": "RSMPS",
-  "description": "RipScorpy Media Processing Suite: live visuals for concerts, streams and VJ sets, on a GPU node graph that runs on your device.",
+  "description": "RipScorpy Media Processing Suite: a GPU node graph for live visuals, video, VFX, motion graphics, 3D and sound that runs on your device.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

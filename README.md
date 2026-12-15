@@ -9,7 +9,9 @@
 [![CI](https://github.com/GustafMos/rsmps/actions/workflows/ci.yml/badge.svg)](https://github.com/GustafMos/rsmps/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-4cc9f0.svg)](LICENSE)
 
-**Live visuals for concerts, streams and VJ sets: plug in a camera, clip or sound, wire up effects on a GPU node graph, and send the picture to a projector or a stream.**
+**A GPU node graph for live visuals at concerts, streams and VJ sets, and for everything else you make with pictures and sound: video editing and VFX, motion graphics, 3D, pixel art and game assets, and audio.**
+
+Live work is one part of RSMPS, not the whole of it: the same nodes render finished files, so one tool covers the show, the edit and the assets.
 
 ![RSMPS: a pixel-art pipeline (Media In, Pixelate, Dither with a Palette, CRT Display, Output) with the result in the viewer and the CRT node's settings in the inspector](docs/screenshots/01-hero.png)
 
