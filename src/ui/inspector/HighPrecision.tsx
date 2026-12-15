@@ -4,7 +4,7 @@ import { showGradePrecisionHint } from '../../engine/lib/precision-hint';
 import type { NodeInstance } from '../../engine/types';
 import { useFloatTargets } from './useFloatTargets';
 
-export const HIGH_PRECISION_HINT = 'Smoother gradients and colour work. Uses about twice the memory and is slower on phones. Best for grading and for footage you will export.';
+export const HIGH_PRECISION_HINT = 'Smoother gradients and color work. Uses about twice the memory and is slower on phones. Best for grading and for footage you will export.';
 export const HIGH_PRECISION_UNSUPPORTED = 'This device cannot do high precision.';
 
 /** Project settings, Canvas: the High precision switch. Off removes the field from the project (never writes false). */
@@ -31,7 +31,7 @@ export function GradePrecisionHint({ node }: { node: NodeInstance }) {
   if (!showGradePrecisionHint(ed.level, node.id, high, support)) return null;
   return (
     <div data-grade-precision-hint>
-      <p className="rs-insp__hint">Colour work looks smoother with High precision.</p>
+      <p className="rs-insp__hint">Color work looks smoother with High precision.</p>
       <button className="rs-btn" onClick={() => ed.setHighPrecision(true)}>Turn on High precision</button>
     </div>
   );
