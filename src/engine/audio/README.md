@@ -139,7 +139,7 @@ Goal: sing into the microphone and let the loudness (or pitch, or notes) move an
 * The bridge nodes live in `src/engine/nodes/bridge/`, category `math`, and have BOTH an `audio` kernel (measure and
   publish) and a frame-domain `render` that only does `ctx.host.signal?.(ctx.nodeId, name, ctx.time.seconds) ?? 0`
   (reading `ctx.time` makes the node re-render every frame; the files import only audio code so the worklet stays clean).
-* Nodes: **`audio-level`** (Sound to Numbers: `level` loudness, `peak`, `low`/`mid`/`high` bands, `pitch`),
+* Nodes: **`audio-level`** (Envelope Follower: `level` loudness, `peak`, `low`/`mid`/`high` bands, `pitch`),
   **`midi-value`** (MIDI to Numbers: `note`, `velocity`, `gate`, `count`, `cc`), **`midi-trigger`** (Note Pulse:
   `envelope` fired by every note-on).
 * Loudness is RMS (20 ms mean-square window) followed by attack/release in ms, converted to dB and mapped from
@@ -163,14 +163,14 @@ Goal: sing into the microphone and let the loudness (or pitch, or notes) move an
 
 ### Worked example: sing to move a cube up and down
 
-1. Add **Microphone** (turn on nothing else; leave "Hear it" off) and **Sound to Numbers**.
-2. Wire `Microphone.Silent tap` into `Sound to Numbers.Sound`.
-3. Set Sound to Numbers: Quietest -50 dB, Loudest -10 dB, From `-1`, To `1` (the cube's vertical range), Rise 15 ms,
+1. Add **Microphone** (turn on nothing else; leave "Hear it" off) and **Envelope Follower**.
+2. Wire `Microphone.Silent tap` into `Envelope Follower.Sound`.
+3. Set Envelope Follower: Quietest -50 dB, Loudest -10 dB, From `-1`, To `1` (the cube's vertical range), Rise 15 ms,
    Fall 200 ms.
-4. Wire `Sound to Numbers.Loudness` into the 3D object's Position Y.
+4. Wire `Envelope Follower.Loudness` into the 3D object's Position Y.
 5. Press play and sing: the cube follows your volume. Wire `Pitch` into another setting (rotation, colour) to
    steer it with the pitch of your voice.
-6. To export, record the take, add an **Audio File** with the recording and wire it into `Sound to Numbers` instead of
+6. To export, record the take, add an **Audio File** with the recording and wire it into `Envelope Follower` instead of
    the microphone.
 
 For notes: Microphone.tap, Audio to MIDI, then `MIDI to Numbers` (`Note` for height, `Key down` for visibility) or
@@ -179,7 +179,7 @@ For notes: Microphone.tap, Audio to MIDI, then `MIDI to Numbers` (`Note` for hei
 ### Into the points wire: Sound to Points, Notes to Points, Points to Sound
 
 The same bridge reaches the Points wire (docs/ENGINE.md "Wiring rulebook"; the audio and midi wires stay out of the wire converters because they are live handles).
-`sound-to-points` and `notes-to-points` (category `points`, files in `nodes/bridge/`) are Sound to Numbers with a points output: the kernel publishes numbers by name, `render` builds a `PointsValue` from
+`sound-to-points` and `notes-to-points` (category `points`, files in `nodes/bridge/`) are Envelope Follower with a points output: the kernel publishes numbers by name, `render` builds a `PointsValue` from
 `Host.signal`. `points-to-sound` is Outlines to Sound fed by points instead of a picture: same kernel (`outlines.audio`), `pointsToPath` makes the drawing. These files are bundled into the worklet:
 no GPU imports (the preview picture is `bridge/points-preview.ts`). Tests: `sound-to-points.test.ts` (shapes, counts, the round trip circle -> sound -> Left/right drawing), `notes-to-points.test.ts`, `points-to-sound.test.ts`.
 
@@ -312,7 +312,7 @@ Media In.Sound ─► (Volume, Compressor, Reverb ...) ─► Audio Out
   `{ sampleRate, channels, video: { duration, fps } }`: Media In needs `video` to map trim and speed (without it the duration
   is taken from the audio and the speed setting has no effect).
 * Export: a Media In wired through any effects into an enabled Audio Out is export audio (`hasExportAudio`). It can also feed
-  a Audio Timeline's `recordAudio` or the Sound to Numbers node.
+  a Audio Timeline's `recordAudio` or the Envelope Follower node.
 * **Audio File** stays for standalone audio assets (music, recordings) that follow the transport from time 0.
 
 ## Phone as a microphone
@@ -322,7 +322,7 @@ the phone" on: a phone near the speakers feeds back) and a **Silent tap** output
 
 ```
 Phone Camera.Silent tap ─► Audio to MIDI ─► Synth ─► Audio Out        (sing into the phone, hear a synth)
-Phone Camera.Silent tap ─► Sound to Numbers.Loudness ─► (wire) ─► any picture setting
+Phone Camera.Silent tap ─► Envelope Follower.Loudness ─► (wire) ─► any picture setting
 ```
 
 * Params (group "Sound"): `gain` (dB), `monitor` (default off), `gate` and `gateThreshold` (dB), `latencyMs` (link delay).

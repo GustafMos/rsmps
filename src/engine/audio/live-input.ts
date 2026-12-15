@@ -2,7 +2,7 @@
  * Kernel shared by the live audio sources (Microphone, Phone Camera): input gain, optional noise gate, and two outputs:
  * `audio` (always carries the source: `monitor` only decides whether the host also plays it on the speakers, see
  * `AudioKernel.liveInput`) and `tap` (the same signal, kept for older projects: wire it to Audio to MIDI,
- * Sound to Numbers or a Timeline's record input). The host provides the signal as `io.live.mic` (silence offline).
+ * Envelope Follower or a Timeline's record input). The host provides the signal as `io.live.mic` (silence offline).
  * Params it reads: gain (dB), monitor, gate, gateThreshold (dB).
  */
 import { dbToLin, onePoleCoef } from './dsp';

@@ -116,7 +116,7 @@ export interface AudioEngine {
   setTransport(state: TransportState): void;
   setVolume(volume: number): void;
   /**
-   * True if the graph has analysis taps (sound-to-picture bridge nodes such as Sound to Numbers) with something wired in.
+   * True if the graph has analysis taps (sound-to-picture bridge nodes such as Envelope Follower) with something wired in.
    * They produce `signal()` values and need the engine started even when there is no audio output.
    */
   hasSignals(graph: GraphDoc, registry: Registry): boolean;

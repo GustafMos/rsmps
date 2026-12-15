@@ -339,7 +339,7 @@ Android Chrome AR session, the real Wi-Fi and the desktop app were not available
 
 The phone page asks for the camera and the microphone together. If one is refused the other still works (camera only, or sound
 only: a wireless microphone). The sound travels in the same direct WebRTC link as the picture and appears on the **Phone Camera**
-node's `Sound` and `tap` outputs, for example into Sound to Numbers, an Audio Timeline's `recordAudio`, or a MIDI-from-audio chain. It is
+node's `Sound` and `tap` outputs, for example into Envelope Follower, an Audio Timeline's `recordAudio`, or a MIDI-from-audio chain. It is
 raw (no echo cancellation, noise suppression or automatic gain; mono) and is **never played** on the computer or the phone, so there
 is no feedback. The phone page has a Microphone on/off button and a level meter. In the JPEG fallback there is no sound; the app
 says "Video only: ... Sound needs a direct connection". Starting the audio engine (the Enable audio prompt) is still a click.
@@ -503,7 +503,7 @@ in your light, on glossy paper or on a bright screen, how much a rolling shutter
 
 ### Other sensors that could be used
 
-Already in: touch (multi-touch pad), compass, location, AR pose. Possible next: the **microphone** (already available through Sound to Numbers), the **ambient light sensor**
+Already in: touch (multi-touch pad), compass, location, AR pose. Possible next: the **microphone** (already available through Envelope Follower), the **ambient light sensor**
 (`AmbientLightSensor`, behind a flag in Chrome), **camera-based tracking** (face or hand tracking on the video link is possible but heavy) and **Bluetooth or gamepad** devices
 paired with the phone. Proximity and barometer are not exposed to web pages.
 

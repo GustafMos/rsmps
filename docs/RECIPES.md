@@ -79,8 +79,8 @@ solid lines) and Upscale (edge-sharpened 2x). Put the **Scan** frames in through
 1. Add two **Media In** nodes and drop clip A on one and clip B on the other.
 2. Add **Morph / Transition** (`transition`). Wire clip A into **A** and clip B into **B**. Pick a style: for a dither look use
    *Dither · Ordered 4×4*, *Blue-noise dissolve* or *Halftone dots grow*; *Pattern size* sets how big the dither cells are.
-3. Drive **Progress** (it is also a socket) from the music: add **Sound to Numbers** (`audio-level`) on your audio and wire its
-   *Loudness* (or *Bass*) into a **Smooth** node, then the Smooth output into Progress. Set Sound to Numbers *From* 0 and *To* 1 so a loud
+3. Drive **Progress** (it is also a socket) from the music: add **Envelope Follower** (`audio-level`) on your audio and wire its
+   *Loudness* (or *Bass*) into a **Smooth** node, then the Smooth output into Progress. Set Envelope Follower *From* 0 and *To* 1 so a loud
    beat pushes the picture toward B and silence falls back to A. With **Note Pulse** (`midi-trigger`) from a drum track instead, each hit
    flicks the morph, and Smooth's attack and release shape the flick.
 4. For a morph that needs no music, wire an **Animate** node (Sine, 1 repeat per loop) into Progress: A turns into B and back, looping exactly.
@@ -579,8 +579,8 @@ The look: a logo that keeps appearing smaller and smaller inside itself, each co
    **Count** 8, **Blend** *Normal*.
 3. Double-click the group to open it. Add an **Iteration** node (Math & Utility). Wire *Fraction* (0 for the first pass, 1 for the last) through a
    **Remap** (0..1 to 1..0.15) into the Transform's *Scale*: each pass is smaller. Wire *Index* through a **Math** (multiply by 40) into the Color
-   Adjust's *Hue shift*: each pass is 40 degrees further round the color wheel.
-4. Right-click *Hue shift* (or any parameter you want to tweak from outside) and choose **Expose on group**; press Esc to close the group. The
+   Adjust's *Hue*: each pass is 40 degrees further round the color wheel.
+4. Right-click *Hue* (or any parameter you want to tweak from outside) and choose **Expose on group**; press Esc to close the group. The
    exposed parameter now sits on the group node and can be wired or animated like any other.
 5. To make it fall: drive the Remap's output range with an **Animate** node (whole cycles), or wire an animated number into **Count** (each frame
    unrolls that many passes; above 64 it is clamped and the node says so).
