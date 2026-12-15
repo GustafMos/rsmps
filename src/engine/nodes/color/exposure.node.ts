@@ -33,10 +33,11 @@ export default defineNode({
       type: 'enum',
       default: 'none',
       label: 'Tone map',
+      aka: ['Extended Reinhard', 'Filmic Hable'],
       options: [
         { value: 'none', label: 'Shoulder only' },
-        { value: 'reinhard', label: 'Extended Reinhard' },
-        { value: 'hable', label: 'Filmic Hable' },
+        { value: 'reinhard', label: 'Reinhard' },
+        { value: 'hable', label: 'Hable' },
       ],
       hint: 'Per-channel curves applied to the exposed LINEAR values. Extended Reinhard: x(1 + x/W^2)/(1 + x). Hable: the Uncharted 2 curve normalized so the white point maps to 1. These are simple documented curves, NOT ACES or AgX. They darken the mid-tones: add exposure to compensate.',
     },

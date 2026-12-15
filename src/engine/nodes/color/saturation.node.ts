@@ -3,7 +3,7 @@ import { COLOR_WGSL } from '../../lib/color-wgsl';
 
 export default defineNode({
   id: 'saturation',
-  title: 'Saturation / Vibrance',
+  title: 'Saturation',
   category: 'color',
   description:
     'Changes color intensity without changing brightness. The default scales chroma in OKLab (hue and perceived lightness stay put, out-of-gamut colors lose chroma instead of clipping). Also linear-light luma-weighted and classic HSL modes, vibrance, and roll-off in shadows and highlights.',
@@ -20,7 +20,7 @@ export default defineNode({
     ],
     seeAlso: ['color-adjust', 'color-space', 'color-wheels'],
   },
-  keywords: ['grade', 'saturation', 'vibrance', 'desaturate', 'chroma', 'colourfulness', 'colorfulness', 'luminance preserving', 'oklab', 'oklch', 'hsl', 'muted', 'vivid', 'skin'],
+  keywords: ['grade', 'saturation', 'vibrance', 'desaturate', 'chroma', 'colourfulness', 'colorfulness', 'luminance preserving', 'oklab', 'oklch', 'hsl', 'muted', 'vivid', 'skin', 'Saturation / Vibrance'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   layers: 'keep',

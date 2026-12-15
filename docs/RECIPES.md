@@ -89,7 +89,7 @@ solid lines) and Upscale (edge-sharpened 2x). Put the **Scan** frames in through
 
 ## ASCII video with terminal glow
 
-1. **Media In** with a clip, then optionally **Color Adjust** (contrast 1.15) so there is more range for the characters to show.
+1. **Media In** with a clip, then optionally **Color Correct** (contrast 1.15) so there is more range for the characters to show.
 2. **ASCII Art** (`ascii-art`): Characters *Classic ramp*, Character width 8 px, *Match by* **Shape** (edges become `/ \ | _`),
    Color **Terminal** (green phosphor), Contrast 1.5, Glow 0.8. Raise Character width for chunkier text, or pick *Braille dots* with
    a small width for a fine, almost photographic look.
@@ -292,7 +292,7 @@ With Loop on, the project length should be a whole number of cycles (cycle = sum
 
 ## More presets
 
-**ASCII terminal**: Color Adjust, then ASCII Art in green terminal colors with glow.
+**ASCII terminal**: Color Correct, then ASCII Art in green terminal colors with glow.
 
 **Dither morph (two clips)**: two empty Media In nodes (A and B) feed Morph / Transition in an ordered-dither style; an Animate node drives
 its Progress with one smooth A to B to A cycle per loop.
@@ -573,8 +573,8 @@ The whole guide, with the tile templates and metadata formats, is docs/GAME_ASSE
 
 The look: a logo that keeps appearing smaller and smaller inside itself, each copy in another color, like falling into it.
 
-1. **Media In** with your logo (a transparent PNG works best), then a **Transform** (scale 1) and a **Color Adjust** after it.
-2. Select the Transform and the Color Adjust and choose **Repeat** (right-click > Repeat, or the Repeat button in the inspector): they become one
+1. **Media In** with your logo (a transparent PNG works best), then a **Transform** (scale 1) and a **Color Correct** after it.
+2. Select the Transform and the Color Correct and choose **Repeat** (right-click > Repeat, or the Repeat button in the inspector): they become one
    Repeat group. In the inspector set **Mode** to *Accumulate* (every pass starts from the original logo and is laid over the passes before it),
    **Count** 8, **Blend** *Normal*.
 3. Double-click the group to open it. Add an **Iteration** node (Math & Utility). Wire *Fraction* (0 for the first pass, 1 for the last) through a
@@ -635,7 +635,7 @@ See docs/LIVE_INPUT.md, "Stop-motion capture". Put a camera on a tripod, capture
 1. Put a clip with music on a **Media In** (or an Audio File for the soundtrack and a picture clip beside it). Add **Beat Detector** and wire the sound into its **Sound** input.
 2. For exact beats, choose the music under *Sound file* and press **Analyze sound file** once. Skip this to listen live instead.
 3. Two or more clips into **Switch**: wire **Beat count** into the Switch's *Index*. The picture changes on every beat. Use *Half time* (analyzed) to change on every second beat.
-4. For a glitch on the snare: **Snare** into the Glitch node's *Trigger*. For a flash on the kick: **Kick** through a Remap into an Exposure or Color Adjust setting.
+4. For a glitch on the snare: **Snare** into the Glitch node's *Trigger*. For a flash on the kick: **Kick** through a Remap into an Exposure or Color Correct setting.
 5. Or right-click any number setting and use **React to sound**. The presets Pulse with the beat, Glitch on snare, Hue cycle per bar, Strobe cut on beats and Zoom punch per beat are built this way.
 6. If the cuts sit a little early or late, move *Offset ms*. If the tempo is half or double what you feel, use *Half time* or *Double time*.
 

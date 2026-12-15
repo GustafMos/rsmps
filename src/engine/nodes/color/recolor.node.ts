@@ -49,8 +49,8 @@ export default defineNode({
     to: { type: 'color', default: [1, 1, 1, 1], label: 'With this color', perPixel: true, visibleIf: (p) => p.mode === 'swap' },
     tolerance: { type: 'number', default: 0.15, min: 0, max: 1, step: 0.01, label: 'Tolerance', hint: 'How different from the picked color a pixel may be and still be replaced fully.', visibleIf: (p) => p.mode === 'swap' },
     softness: { type: 'number', default: 0.1, min: 0, max: 1, step: 0.01, label: 'Softness', hint: 'Extra range over which the replacement fades out.', visibleIf: (p) => p.mode === 'swap' },
-    dark: { type: 'color', default: [0.05, 0.05, 0.2, 1], label: 'Dark becomes', perPixel: true, visibleIf: (p) => p.mode === 'duotone' },
-    light: { type: 'color', default: [1, 0.9, 0.7, 1], label: 'Light becomes', perPixel: true, visibleIf: (p) => p.mode === 'duotone' },
+    dark: { type: 'color', default: [0.05, 0.05, 0.2, 1], label: 'Shadow color', aka: ['Dark becomes'], perPixel: true, visibleIf: (p) => p.mode === 'duotone' },
+    light: { type: 'color', default: [1, 0.9, 0.7, 1], label: 'Highlight color', aka: ['Light becomes'], perPixel: true, visibleIf: (p) => p.mode === 'duotone' },
   },
   summary: (p) => (p.mode === 'fill' ? 'fill one color' : p.mode === 'ink' ? `ink on paper${p.transparentPaper ? ' · transparent' : ''}` : p.mode === 'swap' ? 'swap a color' : 'duotone'),
   render(ctx) {

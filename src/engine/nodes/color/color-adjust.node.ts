@@ -6,7 +6,7 @@ import { defineNode } from '../../define';
  */
 export default defineNode({
   id: 'color-adjust',
-  title: 'Color Adjust',
+  title: 'Color Correct',
   category: 'color',
   description:
     'Quick tweaks in one node: exposure, contrast, brightness, saturation, gamma, hue, temperature and tint, applied to the stored (display) values. For grading that behaves like the tools of a grading app use White Balance, Saturation / Vibrance, Color Wheels, Curves, Exposure, Color Space and LUT.',
@@ -23,7 +23,7 @@ export default defineNode({
     ],
     seeAlso: ['curves', 'white-balance', 'color-space'],
   },
-  keywords: ['grade', 'correct', 'brightness', 'contrast', 'saturation', 'hue', 'quick', 'white balance', 'lift gamma gain', 'curves', 'lut'],
+  keywords: ['grade', 'correct', 'brightness', 'contrast', 'saturation', 'hue', 'quick', 'white balance', 'lift gamma gain', 'curves', 'lut', 'Color Adjust'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   layers: 'keep',
