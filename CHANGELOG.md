@@ -14,6 +14,9 @@ High precision for grading, and raytracing tells you its speed.
 - **Raytraced: the node line now reports speed.** When the traced picture is finished it reads "Raytraced · done · 64 passes · 38 ms each · 256 px tiles" (passes, milliseconds per pass measured on your card, and the tile size the card settled on). To try it, tick Raytraced on a 3D Scene and wait. Send that line when asking about speed.
 - New page docs/RAYTRACING.md: what Raytraced does, how to use it in 4 steps, what is traced, the known limits and how it is built.
 
+### Fixed
+- Raytraced no longer freezes the picture and breaks the app on Windows (Firefox and Edge). The raytracing program had grown so large that some graphics cards spent far too long preparing it and then reset. It is now much smaller to prepare, starts with small pieces of the picture, and if a graphics card still cannot do it, the 3D Scene keeps showing the normal picture with a plain note ("Raytraced could not start on this graphics card" or "Raytraced stopped: the graphics card reset. Untick and tick to try again.") instead of breaking the page. While the raytracing program is being prepared the 3D Scene shows the normal picture with "Raytraced · preparing".
+
 ### Known limits
 - Raytraced: no focus blur in the traced picture (the Camera has no focus value; depth of field still works with Depth, Depth Convert and Lens Blur).
 - High precision uses about twice the memory and is slower on phones.

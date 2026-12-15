@@ -22,7 +22,7 @@ export const RT_MAX_BOUNCES = 4;
 /** Hard cap on traversal steps per ray (guards the watchdog). */
 export const RT_MAX_STEPS = 4096;
 /** Tile edge in pixels at the start; halves above RT_TILE_SLOW_MS, doubles under RT_TILE_FAST_MS; never below RT_TILE_MIN. */
-export const RT_TILE_START = 256;
+export const RT_TILE_START = 64;
 export const RT_TILE_MIN = 64;
 export const RT_TILE_MAX = 1024;
 export const RT_TILE_SLOW_MS = 30;

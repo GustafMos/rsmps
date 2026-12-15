@@ -5,7 +5,7 @@ import type { ModelPart } from '../../types';
 import { DEFAULT_MATERIAL, type ParsedModel } from '../gen-model';
 import { toHalf } from '../sky';
 import { resolveAndDenoise } from './rt-denoise';
-import { RT_INST_CATCHER, RT_INST_FLAT, RT_INST_UNLIT, RT_MAT_EMISSIVE, RT_MAT_GLASS, RT_MAT_MATTE, RT_MAT_PBR, RT_MAT_SOFT, RT_TILE_START } from './rt-layout';
+import { RT_INST_CATCHER, RT_INST_FLAT, RT_INST_UNLIT, RT_MAT_EMISSIVE, RT_MAT_GLASS, RT_MAT_MATTE, RT_MAT_PBR, RT_MAT_SOFT } from './rt-layout';
 import { packScene } from './rt-scene';
 import { createAccum, destroyAccum, destroyScene, skyTable, tracePasses, uploadScene } from './rt-trace';
 import { testAtlas, boxTris, bruteForce, floorTris, packBvhScene, packTestScene, pixelRay, readAccum, readCover, readGuide, sphereTris, testFrame, type TestPart } from './rt-testutil';
@@ -160,7 +160,7 @@ describe('rt-trace (GPU)', () => {
     const scene = uploadScene(gpu, packTestScene([{ tris: floorTris(2) }]));
     const accum = createAccum(gpu, 640, 360);
     const frame = testFrame(640, 360);
-    expect(await tracePasses(gpu, scene, frame, accum, 0, 2, 0, { tile: RT_TILE_START })).toBe(2);
+    expect(await tracePasses(gpu, scene, frame, accum, 0, 2, 0, { tile: 256 })).toBe(2);
     expect(scene.tiles).toBe(2 * 3 * 2);
     const done = await tracePasses(gpu, scene, frame, accum, 0, 50, 1, { tile: 256 });
     expect(done).toBeGreaterThanOrEqual(1);

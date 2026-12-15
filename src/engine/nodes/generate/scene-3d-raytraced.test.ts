@@ -1,3 +1,4 @@
+import { rtPipeline } from '../../lib/raytrace/rt-trace';
 import { expect, it, vi } from 'vitest';
 import { gasPart, liquidPart } from '../../lib/model-value';
 import { testAtlas } from '../../lib/raytrace/rt-testutil';
@@ -99,7 +100,13 @@ it('with the tick on, asked again and again: the normal picture first, then prov
   const h = await H();
   const g = doc(QUICK);
   const raster = (await ask(h, doc({ raytraced: false }))).data;
-  const first = await ask(h, g);
+  let first = await ask(h, g);
+  if (first.res.provisional?.get('s') === 'Raytraced · preparing') {
+    // the kernel builds in the background: the normal picture stands in until it is ready
+    expect(same(first.data, raster)).toBe(true);
+    await rtPipeline(h.gpu.facade());
+    first = await ask(h, g);
+  }
   expect(first.res.provisional?.get('s')).toBe('Raytraced · starting');
   expect(same(first.data, raster)).toBe(true); // the normal picture
   const notes: string[] = [];
