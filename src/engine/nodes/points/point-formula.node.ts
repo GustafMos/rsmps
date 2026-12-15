@@ -36,7 +36,7 @@ export default defineNode({
       'Wire any points into Points. They start to wave straight away. Open Examples to start from another one.',
       'Each line is  name = sum,  using + - * / ^, brackets and  a < b ? this : that.  Change x y z (place), r g b a (colour), size, nx ny nz (facing), age, or a new name of your own (a name starting with _ is a helper).',
       'Read index, count, time, frame, phase (0 to 1 round the loop), height01 width01 depth01, selected. Words: sin cos abs floor min max clamp mix smoothstep sqrt pow atan2 length dist, rand(id), noise(x, y, z) and more.',
-      'Use  phase * tau  in sin() for a perfect loop. A wrong line is named and the points pass through. Tick Only selected to use a Select Points pick. Up to about a million points.',
+      'Use  phase * tau  in sin() for a perfect loop. A wrong line is named and the points pass through. Tick Only selected to use a Group Points pick. Up to about a million points.',
     ],
     seeAlso: ['set-point-value', 'jitter-points', 'noise-move-points', 'select-points'],
   },

@@ -1,5 +1,5 @@
 /**
- * Stick to Surface: every point moves to the surface of a 3D model, the closest spot, straight down onto it, or along the way the point
+ * Snap to Surface: every point moves to the surface of a 3D model, the closest spot, straight down onto it, or along the way the point
  * faces. The point can take the surface's direction (and colour and texture spot) there. Pure CPU maths; the surface is turned into a
  * bounding-box tree once per model (lib/triangle-bvh.ts), so 100,000 points on a 20,000-triangle model take a fraction of a second.
  */

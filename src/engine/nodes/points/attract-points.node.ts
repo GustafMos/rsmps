@@ -8,7 +8,7 @@ import { pointsOnCpu } from '../../lib/points-gpu';
 /** Pulls points toward a spot, or toward a path. */
 export default defineNode({
   id: 'attract-points',
-  title: 'Attract',
+  title: 'Attractor',
   category: 'points',
   description: 'Pulls points toward a position, or toward the nearest spot on a path.',
   keywords: ['attract', 'pull', 'magnet', 'gather', 'suck', 'points', 'collapse', 'pinch', 'toward'],

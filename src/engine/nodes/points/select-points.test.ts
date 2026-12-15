@@ -24,7 +24,7 @@ const grid = (): PointsValue => {
 };
 const bitSame = (a: ArrayLike<number>, b: ArrayLike<number>, idx: number[], s: number) => idx.every((i) => Array.from({ length: s }, (_, c) => Object.is(a[i * s + c], b[i * s + c])).every(Boolean));
 
-describe('Select Points rules', () => {
+describe('Group Points rules', () => {
   it('ball: picks what is inside, more with a larger radius, with a soft edge in between', () => {
     const g = grid();
     const small = count(rulePick(g, pick({ rule: 'ball', centre: [0, 0, 0], radius: 0.3 })));
@@ -84,7 +84,7 @@ describe('Select Points rules', () => {
   });
 });
 
-describe('Select Points combine and flip', () => {
+describe('Group Points combine and flip', () => {
   const g = grid();
   const first = selectPoints(g, pick({ rule: 'height', share: 0.5, top: true })).points; // top half: 500
   it('start a new pick replaces what was there', () => {
@@ -192,7 +192,7 @@ describe('Only selected points', () => {
     const none = (await t.run('delete-points', { rule: 'selected' }, { points: grid() as never }, { project })).points as unknown as PointsValue;
     expect(none.count).toBe(1000);
   });
-  it('Select Points node: writes selected, a ball is picked on first add, the picture output is made', async () => {
+  it('Group Points node: writes selected, a ball is picked on first add, the picture output is made', async () => {
     const t = await harness();
     const ball = sphereOfPoints(2000, 1);
     const r = await t.run('select-points', {}, { points: ball as never }, { project });

@@ -7,7 +7,7 @@ import { useApp, useEd } from '../store/context';
 import './physics.css';
 
 /**
- * "Things in the way" on Simulate Materials: every 3D Object / 3D Model of this level with a tick that wires its 3D Model into this
+ * "Things in the way" on Material Solver: every 3D Object / 3D Model of this level with a tick that wires its 3D Model into this
  * simulation in ONE undo step (sand piles on it, liquid fills it, a moving one pushes). Unticking takes the wire out again.
  * It is an ordinary wire the user can see; the simulation meets only what is wired into it.
  */

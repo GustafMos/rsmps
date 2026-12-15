@@ -1,5 +1,5 @@
 /**
- * Simulate Materials, "Things in the way": 3D models wired in act as solid objects the material piles on, flows around and is pushed by.
+ * Material Solver, "Things in the way": 3D models wired in act as solid objects the material piles on, flows around and is pushed by.
  * This file is the processor side (pure numbers, no graphics card): the signed distance field of a mesh in the mesh's own space, the
  * poses (position, turn, size) of every object per frame, and the per-substep records the grid pass reads. The solver uploads them.
  *

@@ -959,7 +959,7 @@ export const TEMPLATES: Template[] = [
     id: 'lines-between-nearby-dots',
     title: 'Lines between nearby dots',
     group: '3D',
-    description: 'A ball of dots joined by thin glowing lines, like a constellation or a network. Change Links per point on Join Nearby Points, or swap the ball for your own model or picture.',
+    description: 'A ball of dots joined by thin glowing lines, like a constellation or a network. Change Links per point on Connect Points, or swap the ball for your own model or picture.',
     graph: build(
       'Lines between nearby dots',
       [
@@ -1046,7 +1046,7 @@ export const TEMPLATES: Template[] = [
     id: 'ball-through-sand',
     title: 'Ball through sand',
     group: '3D',
-    description: 'A ball rolls sideways through a pile of sand and pushes it aside. Click Simulate Materials: the ball is ticked under Things in the way.',
+    description: 'A ball rolls sideways through a pile of sand and pushes it aside. Click Material Solver: the ball is ticked under Things in the way.',
     graph: build(
       'Ball through sand',
       [

@@ -16,7 +16,7 @@ export default defineNode({
     steps: [
       'Wire any points into Points. The picture shows the crowded places right away.',
       'Reach sets what counts as close (0 works it out for you). A bigger reach counts more points.',
-      'The count is saved as the value nearby, and a 0 to 1 version as crowded. Use those names in Set Attribute, Select Points (By a value) or Point Expression.',
+      'The count is saved as the value nearby, and a 0 to 1 version as crowded. Use those names in Set Attribute, Group Points (By a value) or Point Expression.',
       'The points themselves are not changed, so wire Points on to the next node.',
     ],
     needs: [{ input: 'points', hint: 'Wire Points in (for example from To Points).' }],

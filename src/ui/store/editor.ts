@@ -1505,7 +1505,7 @@ export class Editor {
     return true;
   }
 
-  /** Whether two outputs can be joined into a new combining node (Stack Layers / Mixer / SDF Combine). */
+  /** Whether two outputs can be joined into a new combining node (Stack Layers / Mixer / SDF Boolean). */
   canJoin(held: Edge['from'], base: Edge['from']): boolean {
     const ta = outputType(this.level, this.registry, held.node, held.port);
     const tb = outputType(this.level, this.registry, base.node, base.port);
@@ -1550,7 +1550,7 @@ export class Editor {
 
   /**
    * Two outputs joined: the one you HELD goes on top, the one you dropped ONTO is the base (bottom).
-   * Images/masks make a Stack Layers node (base first wire, held second), audio makes a Mixer, SDF shapes make an SDF Combine (same order; only inside an SDF Scene),
+   * Images/masks make a Stack Layers node (base first wire, held second), audio makes a Mixer, SDF shapes make an SDF Boolean (same order; only inside an SDF Scene),
    * terrains make a Combine Terrains (base into Base, held into Add).
    * Always a NEW node, even when the base is itself a Stack / Mixer / Combine (they nest, so each step keeps its own settings). Adding to an existing
    * node is `addToNode`. One undo step. Returns false when the pair is not mergeable.
@@ -1977,7 +1977,7 @@ export class Editor {
   }
 
   /**
-   * "Turn into sand / liquid / snow / jelly" on a 3D Object, ONE undo step: To Points (Fill the inside), Set Material, Simulate Materials and
+   * "Turn into sand / liquid / snow / jelly" on a 3D Object, ONE undo step: To Points (Fill the inside), Set Material, Material Solver and
    * Draw Points, wired, and what took the object's picture takes the Draw Points picture. Pressed again it only changes the material.
    * The Draw Points is viewed. Returns its id (null on an error, which is a toast).
    */
@@ -2455,7 +2455,7 @@ export class Editor {
   }
 
   /**
-   * "Things in the way" on a Simulate Materials, ONE undo step: wire (or unwire) these 3D Objects' 3D Model outputs into its Things in the way
+   * "Things in the way" on a Material Solver, ONE undo step: wire (or unwire) these 3D Objects' 3D Model outputs into its Things in the way
    * socket. Real wires; the material only meets what is wired in.
    */
   setThingsInWay(simId: string, objIds: readonly string[], on: boolean): void {

@@ -311,7 +311,7 @@ export function createGestures(app: AppCtx) {
       if (d !== 'out') return 'Drop on an output socket';
       return wireError(g, reg, { node: n, port: p }, { node: fixed.node, port: fixed.port });
     };
-    /** Dropping an output on another output always makes a NEW node joining them (image/mask/color -> Stack Layers, audio -> Mixer, sdf -> SDF Combine, terrain -> Combine Terrains). */
+    /** Dropping an output on another output always makes a NEW node joining them (image/mask/color -> Stack Layers, audio -> Mixer, sdf -> SDF Boolean, terrain -> Combine Terrains). */
     const mergeTarget = (el: HTMLElement): boolean => {
       if (fixed.side !== 'out' || detached || el.dataset.dir !== 'out' || el.dataset.node === fixed.node) return false;
       const t = el.dataset.type as SocketType;

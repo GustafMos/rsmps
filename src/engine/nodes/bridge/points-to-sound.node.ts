@@ -120,7 +120,7 @@ export default defineNode({
   guide: {
     does: 'Plays your points as a sound. On an oscilloscope set to XY, the sound draws the points, one after another in their order.',
     steps: [
-      'Wire points into Points. A circle of points or a path works best (Join Nearby Points can order loose points into a line).',
+      'Wire points into Points. A circle of points or a path works best (Connect Points can order loose points into a line).',
       'Wire Sound into an Audio Out to hear it, and into an Oscilloscope set to Stereo XY to see it drawn.',
       'Pitch is how many times a second the drawing is traced: higher is a higher sound. Volume is how loud and how big.',
     ],

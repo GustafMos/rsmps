@@ -10,7 +10,7 @@ Nodes used here (all in the Add menu, search by the keywords in brackets):
 | Sprite Sheet (spritesheet, atlas, slice, aseprite) | plays a sheet's cells as an animation, or hands each cell to the graph as a batch item |
 | Output, kind Sprite sheet | writes the sheet and its metadata; presets for engines |
 | Pixel Outline (outline, selout) | hard pixel outline, inside / outside, 4 or 8 connected, selective color, per side |
-| Sprite Shadow | drop, ground or contact shadow, solid or dithered |
+| Drop Shadow | drop, ground or contact shadow, solid or dithered |
 | Pixel Cleanup | hard alpha, stray pixels, 1 px holes, edge color, optional elbow trimming |
 | Palette Lock (palette, snap, validate) | snaps to a palette, highlights or reports off-palette pixels |
 | Batch Palette | one palette for a set of sprites (a process: press Extract shared palette once) |
@@ -21,7 +21,7 @@ Nodes used here (all in the Add menu, search by the keywords in brackets):
 ## The batch workflow: many sprites in, one sheet out
 
 1. **Media In**: add all the sprite pictures (each is one batch item) or one animation.
-2. A look chain: Pixelate (if they are not pixel art yet) > Pixel Cleanup > Palette Lock (shared palette) > Pixel Outline > Sprite Shadow.
+2. A look chain: Pixelate (if they are not pixel art yet) > Pixel Cleanup > Palette Lock (shared palette) > Pixel Outline > Drop Shadow.
 3. **Output**, kind `Sprite sheet`, `Sheet from: All batch items`: ONE sheet holding every sprite, one animation tag per file name.
    With `Each clip` (the default) you get one sheet per file instead. Kind `Still image` writes one PNG per sprite.
 
@@ -155,7 +155,7 @@ against your Godot version.)
   touches, darkened) / palette (that color snapped to a palette); Sides Top / Bottom / Left / Right (only Bottom + Right is a
   drop-shadow style edge); Width in art pixels; Second outline. It works per art pixel, also on an art grid after a masked
   Pixelate. Sprite Outline (Stylize) is the smooth, anti-aliased stroke: use Pixel Outline for crisp sprites.
-- **Sprite Shadow**: Drop shadow (offset copy), Ground shadow (flattened, skewed, toward or away from the viewer, from a ground
+- **Drop Shadow**: Drop shadow (offset copy), Ground shadow (flattened, skewed, toward or away from the viewer, from a ground
   line), Contact blob (ellipse); Transparency Solid blend, Dither (Bayer 4 x 4 by Opacity), Checkerboard, Scan lines: the
   patterns use fully opaque shadow pixels, so no new colors appear. The shadow is behind the sprite and clipped to the picture:
   leave room.

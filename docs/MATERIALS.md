@@ -1,7 +1,7 @@
-# Materials (Set Material + Simulate Materials)
+# Materials (Set Material + Material Solver)
 
 The solver is in `src/engine/lib/mpm/` (MLS-MPM on the graphics card, nothing read back while playing). Set Material marks points,
-Simulate Materials runs them. This page lists the fixed numbers other code relies on.
+Material Solver runs them. This page lists the fixed numbers other code relies on.
 
 ## Material ids (fixed forever; new ones are only ever added)
 
@@ -57,11 +57,11 @@ firm Jelly, Changes into Sand when hit hard (the object keeps its shape until it
 
 ## Showing the liquid (Liquid Surface, split outputs)
 
-Simulate Materials has two extra outputs, `liquid` ("Liquid only") and `solids` ("Everything else"), shown when the Advanced setting `splitOutputs` is on or a wire leaves them. They are the same GPU textures as `points`, written by the EXPORT kernel (one extra small pass per wired output, none when unwired). Each point's kind is read from the live material state `md` (a particle can change material), and a point of the other kind gets size 0 and alpha 0. Draw Points and Liquid Surface skip size 0 points. From the cache the same split is made (on the card, no readback) from one stored byte per point per frame (the `m` chunks next to the `c` ones; 13 bytes a point a frame in all). A cache made before that was added has no material bytes: it still plays, its two split outputs stay empty until you cache again.
+Material Solver has two extra outputs, `liquid` ("Liquid only") and `solids` ("Everything else"), shown when the Advanced setting `splitOutputs` is on or a wire leaves them. They are the same GPU textures as `points`, written by the EXPORT kernel (one extra small pass per wired output, none when unwired). Each point's kind is read from the live material state `md` (a particle can change material), and a point of the other kind gets size 0 and alpha 0. Draw Points and Liquid Surface skip size 0 points. From the cache the same split is made (on the card, no readback) from one stored byte per point per frame (the `m` chunks next to the `c` ones; 13 bytes a point a frame in all). A cache made before that was added has no material bytes: it still plays, its two split outputs stay empty until you cache again.
 
 Liquid Surface (`points`) feeds `renderLiquid` straight from the points texture (`LiquidDraw.points`, a compute pass fills the particle buffer; nothing is read back except the 24 byte bounds that frame the picture). Droplet radius = biggest point size / 1.2 x Droplet size.
 
-## Things in the way (colliders, Simulate Materials)
+## Things in the way (colliders, Material Solver)
 
 3D Objects / 3D Models wired into the `things` socket (a lazy multi input, hidden until it has a wire; the inspector's tick list `SimThings` makes the wires, see `lib/materials-things.ts`) act as solid objects. Up to 8 parts (`MAX_THINGS`), the rest are counted and left out. Code: `lib/mpm/things.ts` (processor side), `GRID_THINGS` / `G2P_THINGS` in `wgsl.ts`, `MpmSolver.makeThings`.
 

@@ -37,7 +37,7 @@ export interface CopyOptions {
   /** Degrees: each copy turns a random amount up to this about its direction. */
   turnSpread: number;
   seed: number;
-  /** Name of the pick (Select Points) to limit copies to, or null for every point. */
+  /** Name of the pick (Group Points) to limit copies to, or null for every point. */
   onlyPicked: string | null;
   max?: number;
 }

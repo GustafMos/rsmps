@@ -4,7 +4,7 @@ import { pointsOnCpu } from '../../lib/points-gpu';
 import { CHANGE_AGE, CHANGE_HIT, CHANGE_SPEED, CHANGE_STRETCH, MAT_SET_COLOR, changeThreshold } from '../../lib/mpm/spec';
 import type { PointsValue } from '../../types';
 
-/** The ids Simulate Materials reads from the `mat` value of each point (fixed forever: see lib/mpm/spec.ts). */
+/** The ids Material Solver reads from the `mat` value of each point (fixed forever: see lib/mpm/spec.ts). */
 export const MAT_IDS = { liquid: 0, sand: 1, snow: 2, jelly: 3, metal: 4, foam: 5 } as const;
 export type MaterialName = keyof typeof MAT_IDS;
 
@@ -41,7 +41,7 @@ const NOTE: Record<MaterialName, (p: Record<string, unknown>) => string> = {
   foam: (p) => (Number(p.foamStiff) > 0.66 ? 'firm foam' : Number(p.foamStiff) < 0.34 ? 'soft airy foam' : 'light foam') + (Number(p.sticky) > 0.5 ? ', sticky' : ''),
 };
 
-/** Set Material: says what the points are made of (liquid, sand, snow, jelly, metal or foam) and, if you like, what they turn into later, for Simulate Materials. */
+/** Set Material: says what the points are made of (liquid, sand, snow, jelly, metal or foam) and, if you like, what they turn into later, for Material Solver. */
 export default defineNode({
   id: 'set-material',
   title: 'Set Material',
@@ -54,7 +54,7 @@ export default defineNode({
       'Wire points in. To Points with Where set to Fill the inside makes a solid block of them.',
       'Pick the material: Liquid, Sand, Snow, Jelly, Metal or Foam, and slide the settings that appear.',
       'To make it melt or crumble, open Changes into, pick what it turns into and when: after a while, when moving fast, when stretched or when hit hard.',
-      'Wire the Points output into Simulate Materials, then Draw Points to see it.',
+      'Wire the Points output into Material Solver, then Draw Points to see it.',
     ],
     seeAlso: ['simulate-materials', 'to-points', 'draw-points'],
   },
@@ -143,7 +143,7 @@ export default defineNode({
       mat[i * 4 + 2] = b;
     }
     let out = withAttr(pv, 'mat', { size: 4, data: mat });
-    // what each point turns into, once (read by Simulate Materials); no change asked = no attribute, and an older one is dropped
+    // what each point turns into, once (read by Material Solver); no change asked = no attribute, and an older one is dropped
     if (changing(p)) {
       const rec = changeRecord(p);
       const to = new Float32Array(n * 4);

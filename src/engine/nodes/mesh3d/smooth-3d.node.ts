@@ -17,7 +17,7 @@ export default defineNode({
   id: 'smooth-3d',
   title: 'Smooth 3D',
   category: 'generate',
-  description: 'Rounds off a 3D Model and gives it more detail, so blocky shapes look soft. For 3D Models; for Solids use Round 3D. Stops at 1.5 million triangles.',
+  description: 'Rounds off a 3D Model and gives it more detail, so blocky shapes look soft. For 3D Models; for Solids use Bevel 3D. Stops at 1.5 million triangles.',
   keywords: ['3d', 'smooth', 'subdivide', 'subdivision', 'soften', 'round', 'smoother', 'high poly', 'detail', 'model', 'mesh'],
   guide: {
     does: 'Rounds off a 3D Model: it cuts every triangle into four and softens the shape, so blocky meshes look smooth.',
@@ -25,7 +25,7 @@ export default defineNode({
       'Wire a 3D Model into this node (the 3D Model output of a 3D Object, 3D Modeler or a loaded file).',
       'Raise Smoothness to round it more. Each step makes four times as many triangles; it stops at 1.5 million.',
       'Set Shading to Flat if you want the little facets to show.',
-      'Wire the 3D Model output on, for example into Lumpy 3D or a 3D Scene.',
+      'Wire the 3D Model output on, for example into Noise Deform 3D or a 3D Scene.',
     ],
     needs: [{ input: 'model', hint: 'Wire a 3D Model in.' }],
     seeAlso: ['lumpy-3d', 'modeler-3d', 'object-3d', 'scene-3d'],

@@ -7,7 +7,7 @@ import type { CameraValue } from '../../types';
 
 /**
  * Liquid Surface: points drawn as one smooth shiny liquid (the same look as Liquid 3D), straight from the points on the graphics card.
- * Wire in the "Liquid only" output of Simulate Materials. Points of size 0 are skipped. Nothing is read back except the 24 bytes of the
+ * Wire in the "Liquid only" output of Material Solver. Points of size 0 are skipped. Nothing is read back except the 24 bytes of the
  * box around the points (cached per value), which frames the picture when no Camera is wired.
  */
 
@@ -15,7 +15,7 @@ type Look = 'water' | 'honey' | 'slime' | 'lava' | 'milk' | 'custom';
 const LOOK_NAMES: Record<Look, string> = { water: 'Water', honey: 'Honey', slime: 'Slime', lava: 'Lava', milk: 'Milk', custom: 'Custom' };
 const isCustom = (p: Record<string, unknown>) => p.look === 'custom';
 const rgb3 = (c: unknown): Rgb => [(c as number[])[0], (c as number[])[1], (c as number[])[2]];
-/** Simulate Materials sizes a point 1.2 x the gap between points; a liquid droplet is drawn about one gap wide. */
+/** Material Solver sizes a point 1.2 x the gap between points; a liquid droplet is drawn about one gap wide. */
 const SIZE_PER_SPACING = 1.2;
 
 export default defineNode({
@@ -23,17 +23,17 @@ export default defineNode({
   title: 'Liquid Surface',
   category: 'points',
   description:
-    'Draws points as one smooth, shiny liquid surface (water, honey, slime, lava or milk) instead of separate dots. Wire in the Liquid only output of Simulate Materials and the liquid looks like liquid. Wire a Camera to look from another side.',
+    'Draws points as one smooth, shiny liquid surface (water, honey, slime, lava or milk) instead of separate dots. Wire in the Liquid only output of Material Solver and the liquid looks like liquid. Wire a Camera to look from another side.',
   keywords: ['liquid', 'water', 'surface', 'fluid', 'metaball', 'flip', 'points', 'blob', 'goo', 'splash'],
   guide: {
     does: 'Turns liquid points into a smooth glossy liquid surface, so water looks like water and not like a cloud of dots.',
     steps: [
-      'In Simulate Materials tick Split off liquid (under Show more), then wire its Liquid only output into Points here.',
+      'In Material Solver tick Split off liquid (under Show more), then wire its Liquid only output into Points here.',
       'Pick a Look: Water, Honey, Slime, Lava or Milk. Choose Custom for your own Color.',
       'Raise Smoothness for one calm body of liquid, lower it for more splashy droplets.',
       'Optional: wire the same Camera you gave Draw Points, and layer the two with Merge so sand and water share one view.',
     ],
-    needs: [{ input: 'points', hint: 'Wire in points, e.g. the Liquid only output of Simulate Materials.' }],
+    needs: [{ input: 'points', hint: 'Wire in points, e.g. the Liquid only output of Material Solver.' }],
     seeAlso: ['simulate-materials', 'liquid-3d', 'draw-points', 'camera'],
   },
   inputs: {
@@ -63,7 +63,7 @@ export default defineNode({
     ambient: { advanced: true, type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Ambient light', group: 'Lighting', visibleIf: () => false },
   },
   summary: (p, wired) => {
-    if (!wired?.has('points')) return 'Wire in points, e.g. the Liquid only output of Simulate Materials';
+    if (!wired?.has('points')) return 'Wire in points, e.g. the Liquid only output of Material Solver';
     const smooth = p.smoothness >= 0.9 ? 'very smooth' : p.smoothness <= 0.3 ? 'splashy' : 'smooth';
     return `${LOOK_NAMES[p.look as Look] ?? 'Water'} surface · ${smooth}${wired.has('camera') ? ' · seen by your camera' : ' · seen from the front'}`;
   },
