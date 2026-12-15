@@ -4,7 +4,7 @@ import { detectMarkers } from './marker-detect';
 import { orbitPose } from './marker-testutil';
 import { WALL_CODES, WALL_COUNT, matchWallCode, searchWallCodes, wallCodeBitmap, wallMatch, WALL_MIN_DISTANCE } from './wall-code';
 import {
-  DEFAULT_ASPECT, MAX_WALL_SCREENS, codeRectOnScreen, codeQuadFromQuad, cssMatrix3d, photoToGrey, readScreens, reshapeScreen, screenAt, screenMatrix, solveWall, wallGuideLines, withQuad,
+  DEFAULT_ASPECT, MAX_WALL_SCREENS, codeRectOnScreen, codeQuadFromQuad, cssMatrix3d, photoToGrey, readScreens, reshapeScreen, screenAt, screensFromPhoto, screenMatrix, solveWall, wallGuideLines, withQuad,
   type Pt, type Quad, type ShownScreen, type WallScreen,
 } from './wall-layout';
 import { screenCornersOnTable, tablePhoto, type TableScreen } from './wall-testutil';
@@ -255,5 +255,30 @@ describe('screen matrices and the list', () => {
     expect([g.width, g.height]).toEqual([10, 5]);
     expect(g.grey[0]).toBe(255);
     expect(wallGuideLines([{ id: 'a', name: 'A', code: 0, quad: [[0, 0], [1, 0], [1, 1], [0, 1]], w: 390, h: 844, on: true }], 640, 360).length % 8).toBe(0);
+  });
+});
+
+describe('screensFromPhoto', () => {
+  it('names new screens left to right, keeps known ones and marks the lost ones', () => {
+    const pose = orbitPose(6.5, 0, 90);
+    const { grey } = tablePhoto(SCREENS, pose, W, H, FOV);
+    const dets = detectMarkers(grey, W, H, { match: wallMatch, allowMirror: false }).map((d) => ({ code: d.id, corners: d.corners }));
+    const first = screensFromPhoto(dets, []);
+    expect(first.found).toBe(4);
+    expect(first.added).toBe(4);
+    expect(first.screens.map((s) => s.code)).toEqual([0, 3, 1, 2]); // left to right in the photo
+    expect(first.screens.map((s) => s.name)).toEqual(['Screen 1', 'Screen 2', 'Screen 3', 'Screen 4']);
+    // a second photo without code 3, and the user had renamed screen 2 and switched it off
+    const renamed = first.screens.map((s) => (s.code === 3 ? { ...s, name: 'Left lamp', on: false } : s));
+    const again = screensFromPhoto(dets.filter((d) => d.code !== 3), renamed);
+    expect(again.found).toBe(3);
+    expect(again.missing).toEqual([renamed.find((s) => s.code === 3)!.id]);
+    const lost = again.screens.find((s) => s.code === 3)!;
+    expect(lost).toMatchObject({ name: 'Left lamp', on: false, found: false });
+    expect(again.screens.filter((s) => s.found === false)).toHaveLength(1);
+    // nothing found: the list is unchanged
+    const none = screensFromPhoto([], renamed);
+    expect(none.found).toBe(0);
+    expect(none.screens).toEqual(renamed);
   });
 });

@@ -1,0 +1,26 @@
+/* Screen Wall: photo drop, screen list, code dialog (docs/UI_RULES.md: greyscale, one accent, 40 px targets on a phone) */
+.rs-wall__drop { display: flex; flex-direction: column; align-items: stretch; gap: var(--s-2); padding: var(--s-3); border: 1px dashed var(--line-strong); border-radius: var(--r); background: var(--bg-2); }
+.rs-wall__drop.is-over { border-color: var(--accent-hi); background: var(--bg-3); }
+.rs-wall__droptitle { font-weight: 600; }
+.rs-wall__big { min-height: 40px; }
+.rs-wall__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-1); }
+.rs-wall__row { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-1); border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-2); }
+.rs-wall__row.is-sel { border-color: var(--accent-hi); background: var(--bg-3); }
+.rs-wall__row.is-lost { opacity: 0.75; }
+.rs-wall__line { display: flex; align-items: center; gap: var(--s-1); min-height: 40px; }
+.rs-wall__line > * { min-width: 0; }
+.rs-wall__pick { flex: 1; display: flex; align-items: center; gap: var(--s-2); height: 40px; padding: 0 var(--s-1); background: none; border: 0; color: inherit; text-align: left; cursor: pointer; }
+.rs-wall__num { flex: none; min-width: 22px; height: 22px; border-radius: 11px; background: var(--bg-5); color: var(--text); font-size: var(--fs-xs); display: inline-flex; align-items: center; justify-content: center; }
+.rs-wall__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-wall__btn { flex: none; width: 32px; min-width: 32px; padding: 0; }
+.rs-wall__rename { flex: 1; height: 36px; }
+.rs-wall__line .rs-select, .rs-wall__line > :last-child:not(.rs-wall__rename) { flex: 1; }
+.rs-wall__x { flex: none; color: var(--text-dim); }
+.rs-wall__row .rs-check { flex: none; width: auto; }
+@media (pointer: coarse) { .rs-wall__btn { width: 40px; min-width: 40px; height: 40px; } .rs-wall__rename { height: 40px; } }
+
+.rs-wall__show { position: fixed; inset: 0; z-index: 1000; background: #fff; display: flex; align-items: center; justify-content: center; }
+.rs-wall__page { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
+.rs-wall__showbar { position: absolute; left: 50%; bottom: calc(var(--s-3) + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2); border: 1px solid var(--line-strong); border-radius: var(--r); background: var(--bg-2); color: var(--text); }
+.rs-wall__showbar .rs-btn { min-width: 40px; min-height: 40px; }
+.rs-wall__showlabel { min-width: 110px; text-align: center; }

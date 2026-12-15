@@ -64,6 +64,7 @@ import { ViewerFaderPanel } from './ViewerFaderPanel';
 import { StopMotionPanel } from './StopMotionPanel';
 import { SendToPanel } from './SendToPanel';
 import { SurfacesPanel } from './SurfacesPanel';
+import { ScreenWallPanel, WALL_NODE } from './ScreenWallPanel';
 import { PhysicsPanel } from './PhysicsPanel';
 import { ColorWheelsPanel, WHEEL_PARAM_KEYS } from './ColorWheelsPanel';
 import { RagdollPanel } from './RagdollPanel';
@@ -359,6 +360,7 @@ function NodePanel({ id }: { id: string }) {
       ))}
       {node.type === 'image-out' && <SendToPanel node={node} />}
       {node.type === 'projection-map' && <SurfacesPanel node={node} />}
+      {node.type === WALL_NODE && <ScreenWallPanel node={node} />}
       {node.type === 'walk-controls' && <WalkPanel node={node} />}
       <TransformReset node={node} def={def} wired={wired} />
       <ParamGroups
@@ -366,7 +368,7 @@ function NodePanel({ id }: { id: string }) {
         def={def}
         wired={wired}
         pinned={pinned}
-        omit={showWheels ? new Set([...WHEEL_PARAM_KEYS, 'sendTo'].filter((k) => !wired.has(k))) : node.type === 'image-out' ? new Set(['sendTo']) : node.type === 'projection-map' ? new Set(['surfaces', 'selected']) : undefined}
+        omit={showWheels ? new Set([...WHEEL_PARAM_KEYS, 'sendTo'].filter((k) => !wired.has(k))) : node.type === 'image-out' ? new Set(['sendTo']) : node.type === 'projection-map' ? new Set(['surfaces', 'selected']) : node.type === WALL_NODE ? new Set(['screens']) : undefined}
         onSelectSource={(port) => { const e = wired.get(port); if (e) ed.select([e.from.node]); }}
         label={(port) => {
           const e = wired.get(port);

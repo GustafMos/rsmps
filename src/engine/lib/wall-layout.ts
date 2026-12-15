@@ -357,3 +357,51 @@ export function wallGuideLines(list: readonly WallScreen[], width: number, heigh
   });
   return Float32Array.from(out);
 }
+
+/* ------------------------------------------------------------------ */
+/* one photo -> the list                                                */
+/* ------------------------------------------------------------------ */
+
+export interface PhotoResult {
+  screens: WallScreen[];
+  aspect: number;
+  /** How many known codes were found in the photo. */
+  found: number;
+  /** Codes in the photo that are not (yet) in the list. */
+  added: number;
+  /** Screens of the list whose code was not in the photo. */
+  missing: string[];
+  error: number;
+}
+
+/**
+ * The list after a photo. Screens already in the list keep their id, name, size and switch and get their place from the photo; codes in
+ * the photo that are not in the list become new screens (named "Screen N", a tall phone unless told otherwise, in the order they lie in the
+ * photo from left to right); screens of the list whose code is not in the photo stay in the list marked `found: false`.
+ * Nothing found: the list is returned as it was (`found` is 0).
+ */
+export function screensFromPhoto(detections: readonly Detection[], existing: readonly WallScreen[], opts: { pad?: number; aspect?: number } = {}): PhotoResult {
+  const seen = new Set(detections.map((d) => d.code));
+  const known = new Set(existing.map((s) => s.code));
+  const fresh = [...new Map(detections.filter((d) => !known.has(d.code) && d.code >= 0 && d.code < WALL_COUNT).map((d) => [d.code, d])).values()];
+  const cx = (d: Detection) => d.corners.reduce((a, p) => a + p[0], 0) / d.corners.length;
+  fresh.sort((a, b) => cx(a) - cx(b));
+  const room = Math.max(0, MAX_WALL_SCREENS - existing.length);
+  const used = new Set(existing.map((s) => s.id));
+  const added: WallScreen[] = [];
+  for (const d of fresh.slice(0, room)) {
+    let n = existing.length + added.length + 1;
+    while (used.has(`s${n}`)) n++;
+    used.add(`s${n}`);
+    added.push({ id: `s${n}`, name: `Screen ${existing.length + added.length + 1}`, code: d.code, quad: [[0, 0], [1, 0], [1, 1], [0, 1]], w: PHONE.w, h: PHONE.h, on: true });
+  }
+  const all = [...existing, ...added];
+  const solved = solveWall(detections, all.map((s) => ({ id: s.id, name: s.name, code: s.code, w: s.w, h: s.h })), { pad: opts.pad });
+  if (!solved.screens.length) return { screens: [...existing], aspect: opts.aspect ?? DEFAULT_ASPECT, found: 0, added: 0, missing: solved.missing, error: 0 };
+  const place = new Map(solved.screens.map((s) => [s.id, s]));
+  const screens = all.map((s) => {
+    const p = place.get(s.id);
+    return p ? { ...s, quad: p.quad, codeQuad: p.codeQuad, found: undefined } : { ...s, found: false };
+  }).map((s) => { const { found, ...rest } = s; return found === false ? { ...rest, found: false } : rest; }) as WallScreen[];
+  return { screens, aspect: solved.aspect, found: solved.screens.length, added: added.length, missing: solved.missing, error: solved.error };
+}
