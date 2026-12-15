@@ -22,6 +22,8 @@ export interface TransportState {
   playing: boolean;
   seconds: number;
   duration: number;
+  /** Master loop length in seconds (project.loopLength). Absent = `duration`. What "loops with the project" sound follows. */
+  loopSeconds?: number;
   loop: boolean;
   /**
    * Batch item being previewed or rendered (0 when there is no batch). Media In plays the sound of `assets[item % assets.length]`.

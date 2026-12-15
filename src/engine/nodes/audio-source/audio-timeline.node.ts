@@ -1,5 +1,6 @@
 import { defineNode } from '../../define';
 import { defineAudio, type AudioIO, type MidiEvent } from '../../audio/types';
+import { soundLoopSeconds } from '../../lib/clock';
 import { dbToLin, panGains } from '../../audio/dsp';
 import { emptyTimeline, normalizeTimeline, type TimelineData } from '../../audio/timeline';
 import type { RecordedPass, RecordedTake, RecordingState } from '../../audio/api';
@@ -642,9 +643,10 @@ export default defineNode({
       }
       const wrap = p.wrap as boolean;
       const duration = io.time.duration;
-      const projectLoop = duration > 0 ? Math.round(duration * sr) : 0;
+      const projectLoop = duration > 0 ? Math.round(duration * sr) : 0; // how long the project plays
+      const masterLoop = soundLoopSeconds(io.time) > 0 ? Math.round(soundLoopSeconds(io.time) * sr) : 0; // the master loop
       // the loop this node follows: its own length, or the project loop when that is on
-      const loopLen = p.loop === 'custom' ? Math.max(1, Math.round((p.loopBars * 4 * 60 * sr) / p.bpm)) : io.time.loop ? projectLoop : 0;
+      const loopLen = p.loop === 'custom' ? Math.max(1, Math.round((p.loopBars * 4 * 60 * sr) / p.bpm)) : io.time.loop ? masterLoop : 0;
       st.loopLen = loopLen;
       // recording happens first so the monitor/pass-through below sees the same block
       if (st.rec.phase !== 'idle' && st.rec.target) recordInput(st, io, loopLen);

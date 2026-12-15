@@ -18,6 +18,7 @@ import type { GraphDoc, ImageValue, MaskValue } from '../engine/types';
 import type { Player, PlayerState } from './api';
 import type { AudioBridge } from './audio-bridge';
 import type { PcmAudio } from '../engine/audio/api';
+import { clockOf } from '../engine/lib/clock';
 import { ProxyController, frameAtTime } from './clock';
 import { PerfAggregator, perf, resetPerf, setPerfEnabled, type PerfSnapshot } from './perf';
 import { lowerProxyCap } from './proxy-cap';
@@ -1464,7 +1465,7 @@ export class PlayerImpl implements Player {
     const p = this.view?.graph.project;
     if (!p) return;
     // running on: the sound does not wrap at the project length either
-    this.deps.audio.setTransport({ playing: this.playing, seconds: this.frame / p.fps, duration: this.runsOn() ? 1e7 : p.duration, loop: this.runsOn() ? false : p.loop, item: this.view?.item ?? 0 });
+    this.deps.audio.setTransport({ playing: this.playing, seconds: this.frame / p.fps, duration: this.runsOn() ? 1e7 : p.duration, loopSeconds: this.runsOn() ? 1e7 : clockOf(p).loopSeconds, loop: this.runsOn() ? false : p.loop, item: this.view?.item ?? 0 });
   }
 
   private tick = (now: number): void => {

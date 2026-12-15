@@ -50,6 +50,8 @@ export interface AudioTime {
   loop: boolean;
   /** Project duration in seconds (0 = unknown). */
   duration: number;
+  /** Master loop length in seconds (0 = unknown, treat as `duration`). Sound that loops with the project follows this, not `duration`. */
+  loopSeconds: number;
   /** Batch item being previewed or exported (0 when there is no batch). Media In picks its asset with it. */
   item: number;
 }
