@@ -59,7 +59,7 @@ import type { Io, OpenProject } from '../../io/api';
 import { autoLayout, needsLayout } from '../lib/autolayout';
 import { pushBelow, separateMoved } from '../lib/separate';
 import { inputType, outputType, upstream, setWireConversion } from '../../engine/graph';
-import { hasLiveRowOn, pickProgramOutput, withLiveRow, type LiveKind } from '../../engine/lib/output-destinations';
+import { hasLiveRowOn, pickProgramOutput, withLiveRow, type LiveKind, type ProgramKind } from '../../engine/lib/output-destinations';
 import { createScanProject } from '../scan/session';
 import { starterGameGraph } from '../../io/templates';
 import { isOlder, previewUpgrade, runUpgrade, withCurrentEdition } from '../../io/project-upgrade';
@@ -320,7 +320,7 @@ export function resolveActiveOutput(s: EditorState, registry: Registry): string 
  * it to the player as the view's `activeOutput`; the viewer's ON AIR label and the Recorder ask here too). It is the active Output
  * (`resolveActiveOutput`) unless Go live / Virtual camera rows say otherwise: see `pickProgramOutput`. With `kind`, only rows of that kind count.
  */
-export function resolveProgramOutput(s: EditorState, registry: Registry, kind?: LiveKind): { id: string | null; several: boolean } {
+export function resolveProgramOutput(s: EditorState, registry: Registry, kind?: ProgramKind): { id: string | null; several: boolean } {
   const r = pickProgramOutput(s.graph.nodes, resolveActiveOutput(s, registry), kind);
   return { id: r.id, several: r.several };
 }
@@ -1183,7 +1183,7 @@ export class Editor {
    * visible on the node. A row alone never starts anything. Returns the Output used (and whether several Outputs have such a row), or null
    * when the project has no Output. Does nothing when the Output used already has the row switched on.
    */
-  ensureLiveRow(kind: LiveKind): { id: string; several: boolean } | null {
+  ensureLiveRow(kind: ProgramKind): { id: string; several: boolean } | null {
     const { id, several } = resolveProgramOutput(this.state, this.registry, kind);
     if (!id) return null;
     const node = this.level.nodes.find((n) => n.id === id);
@@ -1196,7 +1196,7 @@ export class Editor {
    * "Add Go live to the Output" (the Made for note): the row goes on the Output the node feeds (following real wires downstream); a
    * node that feeds none gets the program Output. One undo step. Returns the Output's id, or null.
    */
-  addLiveRowFor(nodeId: string | null, kind: LiveKind = 'stream'): string | null {
+  addLiveRowFor(nodeId: string | null, kind: ProgramKind = 'stream'): string | null {
     const g = this.level;
     const outs = g.nodes.filter((n) => n.type === 'image-out');
     let target = nodeId ? outs.find((o) => o.id !== nodeId && upstream(g, o.id).has(nodeId)) : undefined;

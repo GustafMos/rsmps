@@ -12,11 +12,13 @@ import type { NodeInstance } from '../types';
  * in a project file or share link). A row holds only `{ id, kind, on }`. At most one row of each live kind per Output.
  */
 
-export type DestinationKind = 'image' | 'sequence' | 'video' | 'gif' | 'spritesheet' | 'stream' | 'camera';
-export type LiveKind = 'stream' | 'camera';
+export type DestinationKind = 'image' | 'sequence' | 'video' | 'gif' | 'spritesheet' | 'stream' | 'camera' | 'display';
+export type LiveKind = 'stream' | 'camera' | 'display';
 /** Row kinds that go out live (not files). */
-export const LIVE_KINDS: readonly LiveKind[] = ['stream', 'camera'];
-export const isLiveKind = (kind: unknown): kind is LiveKind => kind === 'stream' || kind === 'camera';
+export const LIVE_KINDS: readonly LiveKind[] = ['stream', 'camera', 'display'];
+export const isLiveKind = (kind: unknown): kind is LiveKind => kind === 'stream' || kind === 'camera' || kind === 'display';
+/** The live kinds that pick the program Output (the one Go live / the virtual camera send). A Display row has its own window and never picks it. */
+export type ProgramKind = 'stream' | 'camera';
 
 export interface Destination {
   id: string;
@@ -36,6 +38,7 @@ export const DESTINATION_KINDS: readonly { kind: DestinationKind; label: string;
   { kind: 'spritesheet', label: 'Sprite sheet', hint: 'All frames on one sheet, for games.' },
   { kind: 'stream', label: 'Go live', hint: 'Your stream. Nothing goes out until you press Go live.' },
   { kind: 'camera', label: 'Virtual camera', hint: 'Shows up as a camera in other apps once you start it.' },
+  { kind: 'display', label: 'Display', hint: 'A full-screen window on a projector or second screen.' },
 ];
 
 export const IMAGE_FORMATS = ['png', 'webp', 'jpeg', 'tiff', 'bmp', 'tga', 'qoi'] as const;
@@ -115,6 +118,11 @@ export const fileRows = (params: Record<string, unknown>): Destination[] => read
 /** Does the Output have a live row of this kind (any kind when omitted) that is switched on? */
 export const hasLiveRowOn = (params: Record<string, unknown>, kind?: LiveKind): boolean => liveRows(params).some((d) => d.on && (!kind || d.kind === kind));
 
+/** Does the Output have a Display row (its own full-screen window), switched on or not? */
+export const hasDisplayRow = (params: Record<string, unknown>): boolean => readDestinations(params).some((d) => d.kind === 'display');
+/** Does the Output have a Display row that is switched on? */
+export const hasDisplayRowOn = (params: Record<string, unknown>): boolean => hasLiveRowOn(params, 'display');
+
 /** Does the Output have an extra FILE row that is switched on? (live rows never make a file) */
 export const hasExtraOn = (node: Pick<NodeInstance, 'params'>): boolean => fileRows(node.params).some((d) => d.on);
 
@@ -130,10 +138,9 @@ export function withLiveRow(params: Record<string, unknown>, kind: LiveKind): De
  * rows (the active Output). With `kind`, only rows of that kind count; without, any live row counts (Go live first). Exactly one Output with an
  * ON row: that one. None: `today`, as before rows existed. Several: `today` when it is among them, else the first (`several` says so).
  */
-export function pickProgramOutput(nodes: readonly Pick<NodeInstance, 'id' | 'type' | 'params'>[], today: string | null, kind?: LiveKind): { id: string | null; several: boolean; ids: string[] } {
-  const withRow = (k?: LiveKind) => nodes.filter((n) => n.type === 'image-out' && hasLiveRowOn(n.params, k)).map((n) => n.id);
-  let ids = withRow(kind);
-  if (!kind) ids = ids.length ? withRow('stream').length ? withRow('stream') : withRow('camera') : [];
+export function pickProgramOutput(nodes: readonly Pick<NodeInstance, 'id' | 'type' | 'params'>[], today: string | null, kind?: ProgramKind): { id: string | null; several: boolean; ids: string[] } {
+  const withRow = (k: ProgramKind) => nodes.filter((n) => n.type === 'image-out' && hasLiveRowOn(n.params, k)).map((n) => n.id);
+  let ids = kind ? withRow(kind) : withRow('stream').length ? withRow('stream') : withRow('camera');
   if (ids.length === 0) return { id: today, several: false, ids };
   if (ids.length === 1) return { id: ids[0], several: false, ids };
   return { id: today && ids.includes(today) ? today : ids[0], several: true, ids };

@@ -7,13 +7,18 @@ import { nodeColor } from '../lib/family';
 import { isLiveKind, kindLabel, readDestinations } from '../../engine/lib/output-destinations';
 import { Icon } from '../components/Icon';
 import { PanelHeader } from '../panels/PanelHeader';
+import { DisplayControls } from '../inspector/DisplayRow';
+import { getLive } from '../store/live';
+import { useSelector } from '../store/createStore';
 import { useApp, useDefs, useEd, usePlayer } from '../store/context';
 import { shallowArrayEqual } from '../store/createStore';
+import '../inspector/display-row.css';
 import { resolveActiveOutput } from '../store/editor';
 
 /** The Outputs list. `stacked`: inside a column or window frame (fills it); otherwise a section under the media panel (phone). */
 export function OutputsSection({ stacked = false }: { stacked?: boolean } = {}) {
-  const { ed, io } = useApp();
+  const app = useApp();
+  const { ed, io } = app;
   useDefs();
   const ids = useEd((s) => outputNodes(s.graph, io.registry).map((n) => n.id), shallowArrayEqual);
   const nodes = useEd((s) => s.graph.nodes);
@@ -29,6 +34,9 @@ export function OutputsSection({ stacked = false }: { stacked?: boolean } = {}) 
     return !!d && Object.values(d.inputs as Record<string, { type: string }>)[0]?.type === 'audio';
   };
   const errors = usePlayer((s) => s.errors);
+  const out = getLive(app).output;
+  const hasDisplays = useEd((s) => s.graph.nodes.some((n) => n.type === 'image-out' && readDestinations(n.params).some((d) => d.kind === 'display')));
+  const allBlack = useSelector(out.nodes, (s) => { const w = Object.values(s.wins).filter((x) => x.open); return w.length > 0 && w.every((x) => x.blackout); });
   return (
     <section className={stacked ? 'rs-pnl__outputs' : 'rs-side__sec rs-side__outputs'}>
       <PanelHeader id="outputs" extra={<span className="rs-side__count rs-num" title="How many Output nodes your project has">{ids.length}</span>} />
@@ -37,6 +45,14 @@ export function OutputsSection({ stacked = false }: { stacked?: boolean } = {}) 
           <Icon name="export" size={14} /> Export enabled ({enabledCount})
         </button>
       </div>
+      {hasDisplays && (
+        <div className="rs-disp__bar" data-displays-bar role="group" aria-label="All displays">
+          <button className="rs-btn" onClick={() => out.openAll()} title="Open a full-screen window for every Output whose Display row is on.">Start all displays</button>
+          <button className="rs-btn" onClick={() => out.closeAll()} title="Close every display window.">Stop all</button>
+          <button className="rs-btn" aria-pressed={allBlack} onClick={() => out.blackoutAll()} title="Turn every display black, or bring the picture back.">Blackout</button>
+          <button className="rs-btn" onClick={() => out.identify()} title="Show a big number on every display for 3 seconds.">Identify</button>
+        </div>
+      )}
       <div className="rs-side__list">
         {ids.length === 0 ? (
           <div className="rs-empty">Add an Output node to export your result.</div>
@@ -69,7 +85,13 @@ export function OutputsSection({ stacked = false }: { stacked?: boolean } = {}) 
                 <button className="rs-btn rs-btn--ghost rs-side__exp" title="Export just this output (current item)" onClick={() => void ed.runExport([id], 'current')}><Icon name="export" size={14} /></button>
                 <button className="rs-btn rs-btn--icon rs-btn--ghost" title="More" aria-label="More export options" onClick={(e) => setMenu({ x: e.clientX, y: e.clientY, id })}><Icon name="menu" size={14} /></button>
               </div>
-              {n.type === 'image-out' && readDestinations(n.params).map((d) => (
+              {n.type === 'image-out' && readDestinations(n.params).map((d) => d.kind === 'display' ? (
+                <div key={`${id}:${d.id}`} className={`rs-side__outrow rs-side__outrow--dest rs-side__outrow--disp${d.on ? '' : ' is-off'}`}>
+                  <input type="checkbox" className="rs-side__chk" checked={d.on} aria-label={`Display of ${n.label || def.title}`} title="Switch this plan on or off. Nothing opens until you press Start." onChange={(e) => ed.setParam(id, 'sendTo', readDestinations(n.params).map((x) => (x.id === d.id ? { ...x, on: e.target.checked } : x)))} />
+                  <span className="rs-side__name" title="A full-screen window on a projector or second screen (Send to list).">Display</span>
+                  <DisplayControls nodeId={id} rowOn={d.on} name={n.label || def.title} />
+                </div>
+              ) : (
                 <div key={`${id}:${d.id}`} className={`rs-side__outrow rs-side__outrow--dest${d.on ? '' : ' is-off'}`}>
                   <input type="checkbox" className="rs-side__chk" checked={d.on} aria-label={isLiveKind(d.kind) ? `${kindLabel(d.kind)} of ${n.label || def.title}` : `Include ${kindLabel(d.kind)} of ${n.label || def.title} in export`} title={isLiveKind(d.kind) ? 'Switch this plan on or off. Nothing goes out until you start it.' : 'Include in export'} onChange={(e) => ed.setParam(id, 'sendTo', readDestinations(n.params).map((x) => (x.id === d.id ? { ...x, on: e.target.checked } : x)))} />
                   <span className="rs-side__name" title={isLiveKind(d.kind) ? 'Where this output is meant to go (Send to list). Not part of Export.' : 'One more file made from this output (Send to list)'}>Also: {kindLabel(d.kind)}</span>

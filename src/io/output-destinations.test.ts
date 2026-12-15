@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { addNode, connect, createGraph, exportCount } from '../engine/graph';
-import { destinationCount, expandOutput, hasLiveRowOn, isLiveKind, liveRows, pickProgramOutput, readDestinations, withLiveRow } from '../engine/lib/output-destinations';
+import { abilitiesOf } from '../engine/lib/project-abilities';
+import { destinationCount, expandOutput, hasDisplayRow, hasDisplayRowOn, hasLiveRowOn, isLiveKind, liveRows, pickProgramOutput, readDestinations, withLiveRow } from '../engine/lib/output-destinations';
 import { harness } from '../engine/testing';
 import type { GraphDoc } from '../engine/types';
 import type { ExportRequest } from './api';
@@ -81,6 +82,34 @@ describe('Output: Send to list', () => {
     expect(withLiveRow({ sendTo: [{ id: 'd1', kind: 'gif', on: true }] }, 'stream')).toEqual([{ id: 'd1', kind: 'gif', on: true }, { id: 'd2', kind: 'stream', on: true }]);
     expect(withLiveRow({ sendTo: [{ id: 'd1', kind: 'stream', on: false }] }, 'stream')).toEqual([{ id: 'd1', kind: 'stream', on: true }]);
     expect(hasLiveRowOn({ sendTo: [{ id: 'd1', kind: 'stream', on: true }] }, 'camera')).toBe(false);
+  });
+});
+
+describe('Output: Display row', () => {
+  it('is a live row of id / kind / on only, at most one per Output, and drops everything else', () => {
+    const params = { sendTo: [{ id: 'a', kind: 'display', on: true, display: '2', fit: 'fill', url: 'x' }, { id: 'b', kind: 'display', on: true }, { id: 'c', kind: 'stream', on: false }] };
+    expect(readDestinations(params)).toEqual([{ id: 'a', kind: 'display', on: true }, { id: 'c', kind: 'stream', on: false }]);
+    expect(isLiveKind('display')).toBe(true);
+    expect(hasDisplayRow(params)).toBe(true);
+    expect(hasDisplayRowOn(params)).toBe(true);
+    expect(hasDisplayRowOn({ sendTo: [{ id: 'a', kind: 'display', on: false }] })).toBe(false);
+  });
+
+  it('is never exported, never counted, and never picks the program Output', () => {
+    const node = { params: { enabled: false, sendTo: [{ id: 'a', kind: 'display', on: true }] } };
+    expect(expandOutput(node)).toHaveLength(0);
+    expect(destinationCount(node)).toBe(0);
+    const out = (id: string, sendTo: unknown[] = []) => ({ id, type: 'image-out', params: { sendTo } });
+    const display = [{ id: 'd1', kind: 'display', on: true }];
+    expect(pickProgramOutput([out('a'), out('b', display)], 'a')).toEqual({ id: 'a', several: false, ids: [] });
+    expect(pickProgramOutput([out('a'), out('b', display)], 'a', 'stream').id).toBe('a');
+  });
+
+  it('an Output with only a Display row on is not exported, but the project counts as live', async () => {
+    const { run, g, registry } = await setup({ enabled: false, sendTo: [{ id: 'd1', kind: 'display', on: true }] });
+    expect(exportCount(g, registry)).toBe(0);
+    await expect(run()).rejects.toThrow(/no Output/);
+    expect(abilitiesOf(g, registry)).toMatchObject({ live: true, file: false });
   });
 });
 
