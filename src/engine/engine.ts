@@ -525,7 +525,7 @@ export class Engine {
    * it "at frame - 3" only draws the camera's current picture again, after re-running everything between. So a time-shifted pull of such a
    * node is answered from this ring of its own recent results instead. Keyed by `liveKeyOf` (node + the evaluation's size / quality / item).
    */
-  private liveRings = new Map<string, { key: string; frame: number; outputs: Record<string, Value | null>; tv: boolean; bytes: number; textures: GPUTexture[] }[]>();
+  private liveRings = new Map<string, { key: string; frame: number; outputs: Record<string, Value | null>; tv: boolean; bytes: number; layerBytes: number; textures: GPUTexture[] }[]>();
   /** Rings someone asked to look back into: how far (this evaluation and the one before) and when last. Forgotten after 60 ticks unasked. */
   private liveWanted = new Map<string, { depth: number; prevDepth: number; tick: number }>();
   private liveBytes = 0;
@@ -1230,6 +1230,7 @@ export class Engine {
     }
     this.cache.clear();
     this.cacheBytes = 0;
+    this.layerRefs.clear(); // already empty after the releases above; cleared with the byte count so the two cannot drift
     this.reads.clear();
     clearPointsRuns(this.gpu.device); // kept particle simulations hold the card's memory too
     if (!opts.demote) this.nodeStates.clear();
@@ -1648,6 +1649,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         for (const tex of held) bypassBytes += tex.width * tex.height * (tex.format === 'rgba8unorm' ? 4 : 8);
         this.cache.set(bypassKey, { key: bypassKey, node: id, tv: tvIn, outputs, bytes: bypassBytes, lastUsed: this.tick, renderMs: 0 });
         this.cacheBytes += bypassBytes;
+        // releaseEntry releases every texture of every output, so the passed-through pictures (and their layers) are retained here too
+        for (const v of Object.values(outputs)) for (const tex of texturesOf(v)) if (!held.has(tex)) { held.add(tex); this.gpu.retain(tex); }
         this.holdLayers(outputs);
         return { key: bypassKey, outputs, tv: tvIn };
       }
@@ -2356,15 +2359,18 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       this.gpu.retain(tex);
       if (!layerTex.has(tex)) bytes += tex.width * tex.height * texelBytes(tex.format);
     }
-    ring.push({ key: r.key, frame, outputs: r.outputs, tv: !!r.tv, bytes, textures: [...textures] });
+    // layers count toward this history's share too (not toward cacheBytes here: holdLayers adds them once across all holders)
+    let layerBytes = 0;
+    for (const tex of layerTex) layerBytes += tex.width * tex.height * texelBytes(tex.format);
+    ring.push({ key: r.key, frame, outputs: r.outputs, tv: !!r.tv, bytes, layerBytes, textures: [...textures] });
     this.liveRings.set(rk, ring);
-    this.liveBytes += bytes;
+    this.liveBytes += bytes + layerBytes;
     this.cacheBytes += bytes;
     this.holdLayers(r.outputs);
   }
 
-  private dropLiveEntry(e: { bytes: number; textures: GPUTexture[]; outputs?: Record<string, Value | null> }, release: boolean): void {
-    this.liveBytes -= e.bytes;
+  private dropLiveEntry(e: { bytes: number; layerBytes?: number; textures: GPUTexture[]; outputs?: Record<string, Value | null> }, release: boolean): void {
+    this.liveBytes -= e.bytes + (e.layerBytes ?? 0);
     this.cacheBytes -= e.bytes;
     if (e.outputs) this.dropLayers(e.outputs);
     if (release) for (const tex of e.textures) this.gpu.release(tex);

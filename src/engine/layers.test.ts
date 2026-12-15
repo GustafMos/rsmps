@@ -287,4 +287,26 @@ describe('RAM tier', () => {
       engine.clear();
     }
   });
+
+  it('a live history counts a layer in its own share, and gives it all back when dropped', async () => {
+    engine.clear();
+    const c = chain([]);
+    const v = await run(c, 0);
+    const e = engine as unknown as { liveWanted: Map<string, unknown>; rootFrame: number; liveBytes: number; cacheBytes: number; liveRecord(rk: string, scope: unknown, r: unknown): void; dropAllLive(): void; layerRefs: Map<unknown, number> };
+    const before = { live: e.liveBytes, cache: e.cacheBytes };
+    e.liveWanted.set('test-ring', { depth: 4, prevDepth: 0, tick: 0 });
+    e.rootFrame = 0;
+    e.liveRecord('test-ring', { frame: 0, graph: c.graph }, { key: 'k-live', outputs: { out: v }, tv: true });
+    const picture = SIDE * SIDE * 4;
+    const depth = SIDE * SIDE * 8;
+    expect(e.liveBytes - before.live).toBe(picture + depth); // the share sees the layer
+    expect(e.cacheBytes - before.cache).toBe(picture); // the layer is already counted once through the cache entry that holds it
+    e.dropAllLive();
+    expect(e.liveBytes).toBe(0);
+    expect(e.cacheBytes).toBe(before.cache);
+    engine.clear();
+    expect(e.cacheBytes).toBe(0);
+    expect(e.layerRefs.size).toBe(0);
+    expect(refsOf(v.layers!.depth!.texture)).toBe(0);
+  });
 });
