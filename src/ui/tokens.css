@@ -35,6 +35,7 @@
 
   /* Wire families: the colour of a wire says its family; a mark inside the socket dot says the exact kind (src/engine/families.ts). */
   --fam-picture: #e6b84a; /* amber */
+  --fam-picture-soft: #d9cba6; /* pale amber: a single channel (mask) of the Picture family, so a mask wire still reads apart from a picture wire */
   --fam-value: #9aa0ab; /* grey */
   --fam-motion: #ff9f5a; /* orange */
   --fam-sound: #2ec4b6; /* teal */
@@ -46,7 +47,7 @@
 
   /* socket colours: every kind takes its family colour; defined once, used by sockets and wires */
   --sock-image: var(--fam-picture);
-  --sock-mask: var(--fam-picture);
+  --sock-mask: var(--fam-picture-soft);
   --sock-number: var(--fam-value);
   --sock-color: var(--fam-value);
   --sock-vector: var(--fam-value);
@@ -65,12 +66,12 @@
   --sock-letters: var(--fam-points);
   --sock-crowd: var(--fam-points);
   --sock-regions: var(--fam-found);
-  --sock-track: var(--fam-found);
+  --sock-track: var(--fam-motion);
   --sock-body: var(--fam-found);
   --sock-face: var(--fam-found);
   --sock-animal: var(--fam-found);
   --sock-ragdoll: var(--fam-found);
-  --sock-blocks: var(--fam-found);
+  --sock-blocks: var(--fam-points);
   /* The single exception to the family colours (owner asked for black terrain nodes): a black wire and strip with a pale sand edge. */
   --sock-terrain: #0a0a0a;
   --terrain-edge: #cdb98f;

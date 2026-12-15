@@ -35,11 +35,11 @@ export const WIRE_FAMILIES: Record<FamilyId, { title: string; token: string }> =
 export const FAMILY_KINDS: Record<FamilyId, readonly SocketType[]> = {
   picture: ['image', 'mask'],
   value: ['number', 'color', 'vector', 'palette'],
-  motion: ['motion', 'path'],
+  motion: ['motion', 'path', 'track'],
   sound: ['audio', 'midi'],
   space: ['model', 'camera', 'material', 'sky', 'sdf', 'water', 'terrain'],
-  points: ['points', 'letters', 'crowd'],
-  found: ['regions', 'track', 'body', 'face', 'animal', 'ragdoll', 'blocks'],
+  points: ['points', 'letters', 'crowd', 'blocks'],
+  found: ['regions', 'body', 'face', 'animal', 'ragdoll'],
   recipe: [],
   project: [],
 };
@@ -48,11 +48,11 @@ export const FAMILY_KINDS: Record<FamilyId, readonly SocketType[]> = {
 export const FAMILY_OF: Record<SocketType, FamilyId> = {
   image: 'picture', mask: 'picture',
   number: 'value', color: 'value', vector: 'value', palette: 'value',
-  motion: 'motion', path: 'motion',
+  motion: 'motion', path: 'motion', track: 'motion',
   audio: 'sound', midi: 'sound',
   model: 'space', camera: 'space', material: 'space', sky: 'space', sdf: 'space', water: 'space', terrain: 'space',
-  points: 'points', letters: 'points', crowd: 'points',
-  regions: 'found', track: 'found', body: 'found', face: 'found', animal: 'found', ragdoll: 'found', blocks: 'found',
+  points: 'points', letters: 'points', crowd: 'points', blocks: 'points',
+  regions: 'found', body: 'found', face: 'found', animal: 'found', ragdoll: 'found',
 };
 
 /** The plain name people see for a kind, and the mark drawn in its socket dot. */
@@ -78,12 +78,12 @@ export const KIND_INFO: Record<SocketType, { name: string; mark: Mark }> = {
   letters: { name: 'Letter effects', mark: 'ring' },
   crowd: { name: 'Crowd', mark: 'target' },
   regions: { name: 'Regions', mark: 'dot' },
-  track: { name: 'Race road', mark: 'ring' },
-  body: { name: 'Body poses', mark: 'target' },
-  face: { name: 'Faces', mark: 'square' },
-  animal: { name: 'Animal poses', mark: 'diamond' },
-  ragdoll: { name: 'Ragdoll', mark: 'triangle' },
-  blocks: { name: 'Block world', mark: 'half' },
+  track: { name: 'Race road', mark: 'target' },
+  body: { name: 'Body poses', mark: 'ring' },
+  face: { name: 'Faces', mark: 'target' },
+  animal: { name: 'Animal poses', mark: 'square' },
+  ragdoll: { name: 'Ragdoll', mark: 'diamond' },
+  blocks: { name: 'Block world', mark: 'square' },
 };
 
 /** "Mask (one channel) · Picture family": the tooltip of a socket. */
