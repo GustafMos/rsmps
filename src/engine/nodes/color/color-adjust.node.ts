@@ -26,6 +26,7 @@ export default defineNode({
   keywords: ['grade', 'correct', 'brightness', 'contrast', 'saturation', 'hue', 'quick', 'white balance', 'lift gamma gain', 'curves', 'lut'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
+  layers: 'keep',
   maskable: true,
   params: {
     exposure: { type: 'number', default: 0, min: -4, max: 4, step: 0.01, label: 'Exposure' },

@@ -34,6 +34,7 @@ export default defineNode({
   keywords: ['grade', 'lift', 'gamma', 'gain', 'offset', 'wheels', 'primary', 'asc cdl', 'cdl', 'slope', 'power', 'contrast', 'pivot', 'color balance', 'shadows', 'midtones', 'highlights', 'three way', 'dark parts', 'bright parts', 'tint shadows', 'tint highlights'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
+  layers: 'keep',
   maskable: true,
   params: {
     mode: {

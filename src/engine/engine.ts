@@ -4,6 +4,7 @@
  * from its type, resolved params and the signatures of its inputs. A node is
  * re-rendered per frame only if it (or something upstream) actually read the clock.
  */
+import { sameGeometry } from './lib/layers';
 import { onlyAffectIsOff, onlyAffectUniforms, onlyAffectWgsl, readOnlyAffect } from './lib/only-affect';
 import { drawDots } from './lib/points-rebuild';
 import { conversionFor, conversionWay, type ConvertEnv } from './conversions';
@@ -311,9 +312,40 @@ function partPictures(part: ModelValue['parts'][number]): ImageValue[] {
   return out;
 }
 
+/** The layer textures of the outputs that are not also a picture's own texture (their bytes are counted once across cache entries). */
+function layerTexturesOf(outputs: Record<string, unknown>): Set<GPUTexture> {
+  const layers = new Set<GPUTexture>();
+  const own = new Set<GPUTexture>();
+  for (const v of Object.values(outputs)) {
+    if (!isTextured(v)) continue;
+    own.add(v.texture);
+    for (const l of Object.values((v as ImageValue).layers ?? {})) if (l) layers.add(l.texture);
+  }
+  for (const t of own) layers.delete(t);
+  return layers;
+}
+
+/** Bytes per texel by format (rgba8 = 4, rgba32float = 16, rg16float = 4, else 8). */
+function texelBytes(format: GPUTextureFormat): number {
+  return format === 'rgba8unorm' ? 4 : format === 'rgba32float' ? 16 : format === 'rg16float' ? 4 : 8;
+}
+
+/** The main picture input and output of a def: the first image-typed ones. */
+function mainPicturePorts(def: AnyNodeDef): { input: string; output: string } | null {
+  const input = Object.keys(def.inputs).find((n) => def.inputs[n].type === 'image');
+  const output = Object.keys(def.outputs).find((n) => def.outputs[n].type === 'image');
+  return input && output ? { input, output } : null;
+}
+
 /** GPU textures a value keeps alive: an image's own, or the pictures inside a material. */
 function texturesOf(v: unknown): GPUTexture[] {
-  if (isTextured(v)) return [v.texture];
+  if (isTextured(v)) {
+    const l = (v as ImageValue).layers;
+    if (!l) return [v.texture];
+    const out = [v.texture];
+    for (const layer of Object.values(l)) if (layer && !out.includes(layer.texture)) out.push(layer.texture);
+    return out;
+  }
   // Points that live on the graphics card (PointsValue.gpu): position, colour and velocity textures, kept like a picture
   if (v && typeof v === 'object' && (v as { kind?: string }).kind === 'points') {
     const g = (v as PointsValue).gpu;
@@ -471,6 +503,8 @@ export class Engine {
 
   private cache = new Map<string, Entry>();
   private cacheBytes = 0;
+  /** Cache entries (and live-history entries) that hold each layer texture; its bytes are in cacheBytes while this is above 0. */
+  private layerRefs = new Map<GPUTexture, number>();
   /** What a node read last time under a given static signature: decides whether time/item enter its key. */
   private reads = new Map<string, { time: boolean; item: boolean; path?: boolean; delay?: boolean }>();
   private lite = new Map<string, LiteEntry>();
@@ -1219,6 +1253,7 @@ export class Engine {
     const slots: { width: number; height: number }[] = [];
     for (const v of Object.values(entry.outputs)) {
       if (v === null || !isTextured(v)) continue;
+      if ((v as ImageValue).layers) return null; // layers do not go to the RAM tier: the same graph must give the same pictures under any memory pressure
       if (v.texture.format !== 'rgba8unorm') return null; // intermediates in rgba16float are not worth the readback
       if (!textures.includes(v.texture)) {
         textures.push(v.texture);
@@ -1613,6 +1648,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         for (const tex of held) bypassBytes += tex.width * tex.height * (tex.format === 'rgba8unorm' ? 4 : 8);
         this.cache.set(bypassKey, { key: bypassKey, node: id, tv: tvIn, outputs, bytes: bypassBytes, lastUsed: this.tick, renderMs: 0 });
         this.cacheBytes += bypassBytes;
+        this.holdLayers(outputs);
         return { key: bypassKey, outputs, tv: tvIn };
       }
 
@@ -1867,8 +1903,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
             // A flat picture is made inside this render's GPU scope: recycled with it.
             if (isPendingColor(cv)) return this.flatPicture(cv.pendingColor, scope) as never;
             if (isTextured(cv as Value)) {
-              this.gpu.retain((cv as { texture: GPUTexture }).texture);
-              pulled.push((cv as { texture: GPUTexture }).texture);
+              for (const t of texturesOf(cv)) {
+                this.gpu.retain(t);
+                pulled.push(t);
+              }
             } else {
               for (const t of texturesOf(cv)) {
                 this.gpu.retain(t);
@@ -1878,8 +1916,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
             return cv as never;
           }
           if (isTextured(v)) {
-            this.gpu.retain(v.texture);
-            pulled.push(v.texture);
+            for (const t of texturesOf(v)) {
+              this.gpu.retain(t);
+              pulled.push(t);
+            }
           } else if (v && typeof v === 'object' && (v as { kind?: string }).kind === 'points') {
             for (const t of texturesOf(v)) {
               this.gpu.retain(t);
@@ -1919,6 +1959,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         }
         if (def.feedback) this.feedbackRan.set(id, scope);
         if (def.onlyAffect) this.applyOnlyAffect(def, inputs, outputs, params, scope.format);
+        this.carryLayers(def, inputs, outputs);
         await this.gpu.checkErrors();
         if (this.measureGpu) await this.gpu.device.queue.onSubmittedWorkDone().catch(() => undefined);
         for (const v of Object.values(outputs)) {
@@ -1945,7 +1986,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       else this.steadyNotes.delete(id);
       const key = stateful ? `${fullKey(used)}!s${++this.stateRenders}` : provisionalNote !== undefined ? `${fullKey(used)}!p${++this.stateRenders}` : fullKey(used);
       let bytes = 0;
-      for (const tex of retained) bytes += tex.width * tex.height * (tex.format === 'rgba8unorm' ? 4 : tex.format === 'rgba32float' ? 16 : 8);
+      const layerTex = layerTexturesOf(outputs); // counted once across entries (holdLayers), not in the entry's own bytes
+      for (const tex of retained) if (!layerTex.has(tex)) bytes += tex.width * tex.height * texelBytes(tex.format);
       const old = this.cache.get(key);
       if (old) {
         this.releaseEntry(old);
@@ -1954,6 +1996,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       const tv = used.time || tvIn;
       this.cache.set(key, { key, node: id, tv, outputs, bytes, lastUsed: this.tick, renderMs });
       this.cacheBytes += bytes;
+      this.holdLayers(outputs);
       if (def.usesPrevious && used.time) {
         const idx = `${selfBaseOf()}@${scope.frame}`;
         this.selfIndex.delete(idx);
@@ -2069,6 +2112,46 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         }
       }
     }
+    this.dropLayers(entry.outputs);
+  }
+
+  /** A cache or history entry took these outputs: each layer texture's bytes join cacheBytes with the first entry that holds it. */
+  private holdLayers(outputs: Record<string, unknown>): void {
+    for (const t of layerTexturesOf(outputs)) {
+      const n = this.layerRefs.get(t) ?? 0;
+      this.layerRefs.set(t, n + 1);
+      if (n === 0) this.cacheBytes += t.width * t.height * texelBytes(t.format);
+    }
+  }
+
+  /** The matching release: the bytes leave cacheBytes with the last entry that held the texture. */
+  private dropLayers(outputs: Record<string, unknown>): void {
+    for (const t of layerTexturesOf(outputs)) {
+      const n = this.layerRefs.get(t);
+      if (n === undefined) continue;
+      if (n <= 1) {
+        this.layerRefs.delete(t);
+        this.cacheBytes -= t.width * t.height * texelBytes(t.format);
+      } else this.layerRefs.set(t, n - 1);
+    }
+  }
+
+  /**
+   * Layers travel on through a node that opted in (`layers: 'keep'`): when the main picture input has layers and the main picture output
+   * has the same geometry and none of its own, the output becomes a NEW value with those layers. Never written onto what the node returned.
+   * Everywhere else layers are simply absent from the output.
+   */
+  private carryLayers(def: AnyNodeDef, inputs: Record<string, Value | Value[] | null>, outputs: Record<string, Value | null>): void {
+    if (def.layers !== 'keep') return;
+    const ports = mainPicturePorts(def);
+    if (!ports) return;
+    const src = inputs[ports.input];
+    const out = outputs[ports.output];
+    if (!src || Array.isArray(src) || (src as { kind?: string }).kind !== 'image' || !out || (out as { kind?: string }).kind !== 'image') return;
+    const layers = (src as ImageValue).layers;
+    if (!layers || (out as ImageValue).layers) return;
+    if (!sameGeometry(src as ImageValue, out as ImageValue)) return;
+    outputs[ports.output] = { ...(out as ImageValue), layers };
   }
 
   /**
@@ -2268,19 +2351,22 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     const textures = new Set<GPUTexture>();
     for (const v of Object.values(r.outputs)) for (const tex of texturesOf(v)) textures.add(tex);
     let bytes = 0;
+    const layerTex = layerTexturesOf(r.outputs);
     for (const tex of textures) {
       this.gpu.retain(tex);
-      bytes += tex.width * tex.height * (tex.format === 'rgba8unorm' ? 4 : tex.format === 'rgba32float' ? 16 : 8);
+      if (!layerTex.has(tex)) bytes += tex.width * tex.height * texelBytes(tex.format);
     }
     ring.push({ key: r.key, frame, outputs: r.outputs, tv: !!r.tv, bytes, textures: [...textures] });
     this.liveRings.set(rk, ring);
     this.liveBytes += bytes;
     this.cacheBytes += bytes;
+    this.holdLayers(r.outputs);
   }
 
-  private dropLiveEntry(e: { bytes: number; textures: GPUTexture[] }, release: boolean): void {
+  private dropLiveEntry(e: { bytes: number; textures: GPUTexture[]; outputs?: Record<string, Value | null> }, release: boolean): void {
     this.liveBytes -= e.bytes;
     this.cacheBytes -= e.bytes;
+    if (e.outputs) this.dropLayers(e.outputs);
     if (release) for (const tex of e.textures) this.gpu.release(tex);
   }
 
@@ -2334,6 +2420,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     this.staticByStruct.clear();
     this.cache.clear();
     this.cacheBytes = 0;
+    this.layerRefs.clear();
     this.reads.clear();
     this.lite.clear();
     this.selfIndex.clear();
@@ -2342,6 +2429,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     this.stateRing.clear();
     this.dropAllLive(false);
     this.cacheBytes = 0;
+    this.layerRefs.clear();
     forgetPointsRuns(this.gpu.device);
     this.dropCold(); // the key space is gone with the cache
   }

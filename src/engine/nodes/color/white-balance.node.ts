@@ -33,6 +33,7 @@ export default defineNode({
   cpu: true,
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
+  layers: 'keep',
   maskable: true,
   params: {
     mode: {
