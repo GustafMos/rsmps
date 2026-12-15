@@ -213,3 +213,84 @@ describe('gas step batching', () => {
     b.dispose();
   });
 });
+
+describe('solid things in the gas', () => {
+  const block = (spec: GasSpec) => {
+    const g = new Float32Array(spec.nx * spec.ny * spec.nz);
+    for (let k = 6; k <= 9; k++) for (let j = 4; j <= 9; j++) for (let i = 6; i <= 9; i++) g[i + spec.nx * (j + spec.ny * k)] = 1;
+    return g;
+  };
+
+  it('smoke and heat stay at 0 inside a solid block while smoke appears beside it; the block does not leak numbers', async () => {
+    const gpu = await testGpu();
+    const spec = { ...fireSmall(), solid: true };
+    const grid = block(spec);
+    const s = new GasSolver(gpu.device, spec);
+    s.setSolid(grid);
+    s.step(45);
+    const f = await s.readFields();
+    let inside = 0;
+    let beside = 0;
+    let bad = 0;
+    for (let c = 0; c < grid.length; c++) {
+      const v = f[c * 4] + f[c * 4 + 1] + f[c * 4 + 2];
+      if (!Number.isFinite(v)) bad++;
+      if (grid[c] > 0) inside += v;
+      else if (f[c * 4] > 0.01) beside += f[c * 4];
+    }
+    expect(bad).toBe(0);
+    expect(inside).toBe(0);
+    expect(beside).toBeGreaterThan(0.5);
+    s.dispose();
+  });
+
+  it('the block changes where the smoke goes, and the same run twice gives the same numbers', async () => {
+    const gpu = await testGpu();
+    const spec = { ...fireSmall(), solid: true };
+    const run = async (grid: Float32Array | null) => {
+      const s = new GasSolver(gpu.device, spec);
+      s.setSolid(grid);
+      s.step(30);
+      const f = await s.readFields();
+      s.dispose();
+      return f;
+    };
+    const withBlock = await run(block(spec));
+    expect(same(withBlock, await run(block(spec)))).toBe(true);
+    expect(same(withBlock, await run(null))).toBe(false);
+  });
+
+  it('with the switch on but nothing solid (or left out) the numbers equal the same fire without it', async () => {
+    const gpu = await testGpu();
+    const base = fireSmall();
+    const a = new GasSolver(gpu.device, base);
+    a.step(30);
+    const without = await a.readFields();
+    const b = new GasSolver(gpu.device, { ...base, solid: true });
+    b.setSolid(null);
+    b.step(30);
+    expect(same(without, await b.readFields())).toBe(true);
+    // a spec without the switch ignores a grid
+    const c = new GasSolver(gpu.device, base);
+    c.setSolid(block(base));
+    c.step(30);
+    expect(same(without, await c.readFields())).toBe(true);
+    expect(gasSignature(base)).not.toContain('solid');
+    a.dispose();
+    b.dispose();
+    c.dispose();
+  });
+
+  it('a kept run builds again from empty when the things change at the same frame', async () => {
+    const gpu = await testGpu();
+    const spec = { ...fireSmall(), solid: true, seed: 7 } as GasSpec;
+    const grid = block(spec);
+    const run = getGasRun(gpu.device, spec);
+    await run.ensure(20, undefined, grid);
+    const a = await run.solver.readFields();
+    await run.ensure(20, undefined, null);
+    expect(same(a, await run.solver.readFields())).toBe(false);
+    await run.ensure(20, undefined, block(spec));
+    expect(same(a, await run.solver.readFields())).toBe(true);
+  });
+});
