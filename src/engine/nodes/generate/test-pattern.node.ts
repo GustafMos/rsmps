@@ -35,8 +35,7 @@ export default defineNode({
   },
   summary: (p, wired) => {
     const name = NAMES[p.pattern as keyof typeof KINDS] ?? 'Alignment Grid';
-    const size = wired?.has('reference') ? 'the size of the wired picture' : 'the project size';
-    return `${name}${p.pattern === 'grid' ? ` · every ${Math.round(p.cell)} px` : ''} · ${size}`;
+    return `${name}${p.pattern === 'grid' ? ` · ${Math.round(p.cell)} px` : ''}${wired?.has('reference') ? ' · size of the wired picture' : ''}`;
   },
   render(ctx) {
     const p = ctx.params;
@@ -95,7 +94,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   // triangles in the four corners, right angle in the corner
   let a = min(px.x, sz.x - px.x);
   let b = min(px.y, sz.y - px.y);
-  let tl = max(24.0, min(sz.x, sz.y) * 0.08);
+  let tl = max(16.0, min(sz.x, sz.y) * 0.05);
   m = max(m, clamp(tl - (a + b), 0.0, 1.0));
   // outline, exactly one pixel at the very edge of the frame
   if (px.x < 1.0 || px.y < 1.0 || px.x > sz.x - 1.0 || px.y > sz.y - 1.0) { m = 1.0; }
