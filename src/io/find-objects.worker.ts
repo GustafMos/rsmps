@@ -1,5 +1,5 @@
 /**
- * Web worker for Find Objects (see find-objects-proxy.ts). Messages in: { id, op: 'init' | 'open' | 'shapes' | 'detect' | 'dispose', ... };
+ * Web worker for Object Detection (see find-objects-proxy.ts). Messages in: { id, op: 'init' | 'open' | 'shapes' | 'detect' | 'dispose', ... };
  * out: { id, ok: true, result? } | { id, ok: false, error }. All the work is find-objects-core.ts; this file only carries messages.
  */
 import { createFindObjectsCore, type FindObjectsCore } from './find-objects-core';

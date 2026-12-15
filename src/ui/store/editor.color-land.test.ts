@@ -23,7 +23,7 @@ function setup() {
   return ed;
 }
 describe('Color the land on a Terrain 3D', () => {
-  it('adds Land Colors fed by the land\'s terrain and wired into Colors from above, in one undo step', () => {
+  it('adds Terrain Colors fed by the land\'s terrain and wired into Colors from above, in one undo step', () => {
     const ed = setup();
     const hills = ed.addNodeAt('terrain-hills', { x: 0, y: 0 })!;
     ed.select([]);

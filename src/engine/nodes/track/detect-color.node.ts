@@ -5,7 +5,7 @@ import { gaussianBlur } from '../filter/blur.node';
 
 export default defineNode({
   id: 'detect-color',
-  title: 'Detect Color',
+  title: 'Color Tracker',
   category: 'track',
   description:
     'Finds areas of one picked color, such as a tracking marker or a colored prop, and outputs them as regions. Colors are compared the way the eye sees them (OKLab), so the tolerance feels even across hues.',

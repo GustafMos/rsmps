@@ -684,14 +684,14 @@ A clip has width, height and time. **Frame Array** (Time) shows time as a third 
 
 ## Pixelate the moving things, or put effects on tracked regions (Effects On Regions)
 
-You want an effect on only some things in a clip: the things that move, the bright spots, one color. Three parts do it: a **detector** (Detect Motion, Detect Blobs, Detect Color) finds the things and gives their boxes ("regions"), **Track** makes each box keep its number from frame to frame, and **Effects On Regions** applies the effect inside the boxes.
+You want an effect on only some things in a clip: the things that move, the bright spots, one color. Three parts do it: a **detector** (Detect Motion, Blob Tracker, Color Tracker) finds the things and gives their boxes ("regions"), **Track** makes each box keep its number from frame to frame, and **Effects On Regions** applies the effect inside the boxes.
 
 ### The quick way: one step
 
 Select the node that makes your picture (your clip, a camera, any picture node), right-click it and pick **Regions**, or open the Add menu with it selected and use the **Regions** buttons at the top:
 
 - **Effect on moving things**: Detect Motion, Track, Effects On Regions. Pixelates whatever moves.
-- **Effect on bright or colored things**: the same with Detect Blobs.
+- **Effect on bright or colored things**: the same with Blob Tracker.
 - **Boxes and labels on things**: Detect Motion, Track, Region Overlay.
 - **Blur everything except the things**: keeps the moving things sharp and blurs the rest (Invert on).
 
@@ -711,6 +711,6 @@ For a look that is not built in, make it the ordinary way (clip into Pixelate, I
 
 ### When a node says it needs something
 
-A node with an empty required socket (no picture, no regions) shows a small "needs ..." tag beside that socket and says what is missing on its summary line. Select it: the **How to use** box at the top of the inspector lists what is still empty, with a button that fixes it (for example "Add Detect Blobs" adds a detector fed by the same picture and wires it in). The **?** button shows or hides the steps. Many other nodes have the same box (every region node, Recorder, Stop Motion, Marker Camera, Stabilize, Fake 360, Sweep 360, SDF Boolean, Media Timeline). The templates **Different effects on tracked regions** and **Boxes on moving things** are ready-made starting points.
+A node with an empty required socket (no picture, no regions) shows a small "needs ..." tag beside that socket and says what is missing on its summary line. Select it: the **How to use** box at the top of the inspector lists what is still empty, with a button that fixes it (for example "Add Blob Tracker" adds a detector fed by the same picture and wires it in). The **?** button shows or hides the steps. Many other nodes have the same box (every region node, Recorder, Stop Motion, Marker Camera, Stabilize, Fake 360, Sweep 360, SDF Boolean, Media Timeline). The templates **Different effects on tracked regions** and **Boxes on moving things** are ready-made starting points.
 
 To keep only some regions first (the largest few, one label, a list of ids) use **Filter Regions** in front.

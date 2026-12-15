@@ -35,7 +35,7 @@ function setup(tracked: boolean) {
   return { ed, io, id, node: () => ed.level.nodes.find((n) => n.id === id)! };
 }
 
-describe('Track Camera buttons', () => {
+describe('Camera Tracker buttons', () => {
   it('are off with a plain reason until the clip has been tracked', async () => {
     const { ed, io, node } = setup(false);
     expect(trackBlocker({ ed, io }, node())).toMatch(/Press Track first/);
@@ -110,7 +110,7 @@ describe('Track Camera buttons', () => {
   });
 });
 
-describe('Track Camera panel words', () => {
+describe('Camera Tracker panel words', () => {
   it('says what the node does in each state', () => {
     expect(trackStateText('none', null)).toMatch(/Not tracked yet.*Press Track/);
     expect(trackStateText('done', null)).toMatch(/Changing Adjust needs no new track/);

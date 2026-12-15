@@ -128,7 +128,7 @@ The **Physics** node lets objects fall, bump and stack (powered by Rapier). A **
 
 ### Nature and worlds
 
-The Terrain family makes landscapes. The Environment family adds Tree, Rock, Clouds, Grass, Flowers, Rivers, Cliffs and Land Colors, and **Scatter on Terrain** spreads them over the ground. The **Sky** node comes with built-in skies (CC0, from Poly Haven).
+The Terrain family makes landscapes. The Environment family adds Tree, Rock, Clouds, Grass, Flowers, Rivers, Cliffs and Terrain Colors, and **Scatter on Terrain** spreads them over the ground. The **Sky** node comes with built-in skies (CC0, from Poly Haven).
 
 ### Fire, smoke, fog and water
 
@@ -169,7 +169,7 @@ parallax camera.
 Blob, color and motion detectors, a tracker, and *Regions to Mask* so any effect can be limited to tracked areas; HUD
 overlays, trails, follow-crop and sprite stamping.
 
-![Detect Blobs feeding Track, whose regions drive a mask for a halftone effect and a bracket overlay](docs/screenshots/04-track.png)
+![Blob Tracker feeding Track, whose regions drive a mask for a halftone effect and a bracket overlay](docs/screenshots/04-track.png)
 
 ### Print and scan back
 
@@ -295,7 +295,7 @@ Gaussian splat scene and gives back the original camera move. It runs two separa
 COLMAP (BSD-3-Clause, finds the cameras) and Brush (Apache-2.0, trains the splats). They are large (130 to 415 MB downloads),
 not code-signed on Windows, and never included or downloaded by themselves: install them in Plugins > Official add-ons
 (pinned versions checked against a SHA-256) or locate copies you already have. Nothing is uploaded. See
-[docs/SPLATS.md](docs/SPLATS.md) for what footage works. Track Camera (desktop app) also uses the optional COLMAP add-on; see [docs/CAMERA_TRACK.md](docs/CAMERA_TRACK.md).
+[docs/SPLATS.md](docs/SPLATS.md) for what footage works. Camera Tracker (desktop app) also uses the optional COLMAP add-on; see [docs/CAMERA_TRACK.md](docs/CAMERA_TRACK.md).
 
 **Optional AI model (browser and desktop).** The **AI Depth** node makes real depth maps with Depth Anything V2 Small
 (Apache-2.0, 50 MB). The model is not part of RSMPS and is never downloaded by itself: Plugins > AI models has a Download
@@ -341,7 +341,7 @@ The showcase renders above were made this way.
 | [docs/PRINT_AND_SCAN.md](docs/PRINT_AND_SCAN.md) | Printing frame sheets and scanning them back |
 | [docs/LIVE_INPUT.md](docs/LIVE_INPUT.md) | Camera In, Stream In, phone inputs and Crowd Cameras |
 | [docs/ANDROID.md](docs/ANDROID.md) | RSMPS on Android: the installable app and the Android build |
-| [docs/CAMERA_TRACK.md](docs/CAMERA_TRACK.md) | Track Camera: follow the camera of a clip so a 3D object stays put in the shot |
+| [docs/CAMERA_TRACK.md](docs/CAMERA_TRACK.md) | Camera Tracker: follow the camera of a clip so a 3D object stays put in the shot |
 | [docs/CHARACTERS.md](docs/CHARACTERS.md) | 3D Character: a character with bones that moves like a person, plus ragdolls |
 | [docs/CLOTH.md](docs/CLOTH.md) | Cloth and the Flag, Cape and Cloth nodes |
 | [docs/FIRE_SMOKE.md](docs/FIRE_SMOKE.md) | Fire, smoke and explosions in 3D |

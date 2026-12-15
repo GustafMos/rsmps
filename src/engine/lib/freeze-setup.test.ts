@@ -37,7 +37,7 @@ describe('Freeze into 3D one-step setups', () => {
     expect(again.freezeId).toBe(r.freezeId);
   });
 
-  it('Person Mask on a Track Camera picture freezes the clean clip, with the camera and an AI Depth', () => {
+  it('Person Mask on a Camera Tracker picture freezes the clean clip, with the camera and an AI Depth', () => {
     let g = createGraph('t');
     const clip = addNode(g, registry, 'solid', { x: 0, y: 0 });
     const tr = addNode(clip.graph, registry, 'track-camera', { x: 300, y: 0 });
@@ -54,7 +54,7 @@ describe('Freeze into 3D one-step setups', () => {
     valid(r.graph);
   });
 
-  it('Track Camera: Person Mask + AI Depth + Freeze into Points, camera included; refuses with no clip', () => {
+  it('Camera Tracker: Person Mask + AI Depth + Freeze into Points, camera included; refuses with no clip', () => {
     let g = createGraph('t');
     const clip = addNode(g, registry, 'solid', { x: 0, y: 0 });
     const tr = addNode(clip.graph, registry, 'track-camera', { x: 300, y: 0 });

@@ -232,15 +232,15 @@ export const createIo: CreateIo = async () => {
   library.liveProcess = (id) => processes.live(id);
   library.refineAllowed = () => !player.isPlaying; // a raytraced picture waits for playback to stop, so playback keeps its frame rate
   library.splatTrain = createSplatTrainHost() ?? undefined; // desktop app only: Splat from Video's COLMAP + Brush pipeline
-  library.cameraTrack = createCameraTrackHost() ?? undefined; // desktop app only: Track Camera's COLMAP pipeline
+  library.cameraTrack = createCameraTrackHost() ?? undefined; // desktop app only: Camera Tracker's COLMAP pipeline
   exporter.setProcesses(processes); // the export gate
   installDepthAi(); // AI Depth jobs find their model runtime here (nothing is loaded or downloaded until a job asks)
   installFaceCapture(); // Face Capture likewise (same package and WebAssembly as Body Pose, its own small model file)
   installBodyPose(); // Body Pose finds its model runtime here (the model file ships with the app; nothing loads until a node asks)
-  installFindObjects(); // Find Objects: boxes and outlines, both models ship with the app and load on first use (nothing loads here)
+  installFindObjects(); // Object Detection: boxes and outlines, both models ship with the app and load on first use (nothing loads here)
   installAnimalPose(); // Animal Pose finds its two small models here (they ship with the app; nothing loads until a node asks)
   installPersonMask(); // Person Mask finds its model runtime here (model file ships with the app; nothing loads until a node asks)
-  installFaceDetect(); // Detect Faces finds its model runtime here (the small model ships with the app; nothing loads until a node asks)
+  installFaceDetect(); // Face Tracker finds its model runtime here (the small model ships with the app; nothing loads until a node asks)
   installAiMaskAi(() => engine.clear()); // the AI Mask node finds its model runtime here (nothing is loaded or downloaded until it is used)
   installStyleAi(); // AI Style Transfer jobs find their model runtime here (nothing is loaded or downloaded until a job asks)
   installDatamosh(); // Codec Datamosh jobs find the browser's video encoder and decoder here (nothing is created until a job asks)

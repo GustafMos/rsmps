@@ -1,5 +1,5 @@
 /**
- * The seam between the Detect Faces node (engine) and the face-finder model (io). The engine has no model and no network: the app installs a
+ * The seam between the Face Tracker node (engine) and the face-finder model (io). The engine has no model and no network: the app installs a
  * `FaceDetectService` at start (src/io/face-detect.ts); the command line installs nothing, so the node then outputs no faces and says why;
  * tests install a fake one. Nothing in this file loads or fetches anything.
  *

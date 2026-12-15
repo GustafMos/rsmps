@@ -84,7 +84,7 @@ export interface Region {
   /** Bounding box in normalised frame coordinates: [x0, y0, x1, y1], (0,0) = top-left. */
   box: [number, number, number, number];
   /**
-   * Optional landmarks in normalised frame coordinates. Detect Faces fills five, always in this order:
+   * Optional landmarks in normalised frame coordinates. Face Tracker fills five, always in this order:
    * 0 = eye on the image's left, 1 = eye on the image's right, 2 = nose tip, 3 = mouth corner on the image's left,
    * 4 = mouth corner on the image's right. Nodes that move or copy regions must carry them along.
    * Animal Pose fills seventeen (the AP-10K order): 0 left eye, 1 right eye, 2 nose, 3 neck, 4 root of tail, 5 left shoulder,
@@ -434,13 +434,13 @@ export interface CameraValue {
    */
   ground?: number;
   /**
-   * The lens bend of the real camera, when it is known (Track Camera): the SIMPLE_RADIAL term k, with a point at radius r (in units of the
+   * The lens bend of the real camera, when it is known (Camera Tracker): the SIMPLE_RADIAL term k, with a point at radius r (in units of the
    * focal length, measured from the principal point = the picture centre plus `shift`) landing at r (1 + k r^2) in the footage. Negative =
    * barrel. 3D Scene and the model renderers ignore it (they draw straight); Lens Distortion reads it from its Camera input.
    */
   lensK?: number;
   /**
-   * Spots of the room the camera really saw at this moment, x y z each in scene units (Track Camera: the solved tracking points in view
+   * Spots of the room the camera really saw at this moment, x y z each in scene units (Camera Tracker: the solved tracking points in view
    * within 15 frames of now, at most 400, Adjust applied). Freeze into Points fits AI depth to real distances with them. Plain numbers.
    */
   known?: number[];
@@ -1358,7 +1358,7 @@ export interface Host {
   splatTrain?: SplatTrainHost;
   /**
    * Camera tracking with an external program (the COLMAP add-on only), desktop app only (`desktop/addons/camera-track.mjs`, client
-   * `src/io/camera-track.ts`). Absent in the web version, the CLI and plain tests. Used by the Track Camera node's process.
+   * `src/io/camera-track.ts`). Absent in the web version, the CLI and plain tests. Used by the Camera Tracker node's process.
    */
   cameraTrack?: CameraTrackHost;
 }
@@ -1548,7 +1548,7 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
    */
   inputIsLive(input: keyof I): boolean;
   /**
-   * The process state of every process node (AI Depth, Track Camera, ...) upstream of an input: state plus identity of the stored result
+   * The process state of every process node (AI Depth, Camera Tracker, ...) upstream of an input: state plus identity of the stored result
    * (`ProcessStatus.key`, never raw progress). `inputSignature` carries no process state, so a node that keeps something it pulled (Freeze into
    * Points) adds this to its own memo key to refresh when an analysis finishes. Empty string when nothing upstream is a process node.
    */

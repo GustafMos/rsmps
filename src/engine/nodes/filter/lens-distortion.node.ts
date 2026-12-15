@@ -130,7 +130,7 @@ export default defineNode({
     does: 'Bends the picture like a lens does (barrel, fisheye or pincushion), or removes that bend from footage so straight lines are straight again.',
     steps: [
       'Wire a picture into Image.',
-      'To match footage: wire the Camera from Track Camera into Camera. A 3D picture then gets the same lens bend as the footage; choose Undistort to straighten the footage instead.',
+      'To match footage: wire the Camera from Camera Tracker into Camera. A 3D picture then gets the same lens bend as the footage; choose Undistort to straighten the footage instead.',
       'Without a Camera, change Look, Mode and Amount until it looks right. Choose Custom to set them yourself.',
       'Wire the Image output into the next effect, or into Output.',
     ],

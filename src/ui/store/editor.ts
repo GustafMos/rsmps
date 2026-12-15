@@ -2000,7 +2000,7 @@ export class Editor {
   }
 
   /**
-   * "Freeze into 3D" on a Person Mask, Track Camera or World AR Camera: a Freeze into Points (with the Person Mask and AI Depth it needs),
+   * "Freeze into 3D" on a Person Mask, Camera Tracker or World AR Camera: a Freeze into Points (with the Person Mask and AI Depth it needs),
    * all wired, ONE undo step, first moment at the playhead. Shows the Freeze node in the viewer. Returns its id (null on an error, which is a toast).
    */
   freezeIntoSpace(nodeId: string): string | null {
@@ -2025,7 +2025,7 @@ export class Editor {
   }
 
   /**
-   * The one-step setups of Find Objects ("Give each thing its own look", "Name tags on things", "Freeze one object into 3D"): real wires, ONE undo step
+   * The one-step setups of Object Detection ("Give each thing its own look", "Name tags on things", "Freeze one object into 3D"): real wires, ONE undo step
    * each, pressing again adds nothing. Shows the last node made in the viewer. Returns its id (null on an error, which is a toast).
    */
   setUpFindObjects(nodeId: string, what: 'looks' | 'names' | 'freeze', name = 'person'): string | null {
@@ -2279,7 +2279,7 @@ export class Editor {
     return m.fireId;
   }
 
-  /** "Color the land" on a Terrain 3D, ONE undo step: a Land Colors fed by the same terrain is wired into Colors from above. Returns its id (null on an error, which is a toast). */
+  /** "Color the land" on a Terrain 3D, ONE undo step: a Terrain Colors fed by the same terrain is wired into Colors from above. Returns its id (null on an error, which is a toast). */
   colorLand(id: string): string | null {
     let made: { colorsId: string; created: boolean } | null = null;
     try {
@@ -2295,7 +2295,7 @@ export class Editor {
     if (!made) return null;
     const m = made as { colorsId: string; created: boolean };
     this.patch({ selection: [m.colorsId], selectedFrame: null });
-    this.toast(m.created ? 'Colored the land. Pick a Look on Land Colors, or move the Snow line.' : 'This land already has Land Colors.', 'ok');
+    this.toast(m.created ? 'Colored the land. Pick a Look on Terrain Colors, or move the Snow line.' : 'This land already has Terrain Colors.', 'ok');
     return m.colorsId;
   }
 

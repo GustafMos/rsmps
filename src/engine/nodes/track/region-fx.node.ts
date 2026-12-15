@@ -73,7 +73,7 @@ const CUTS = [
   { value: 'object', label: 'Object shape' },
 ] as const;
 const CUT_HINTS: Record<(typeof CUTS)[number]['value'], string> = {
-  auto: 'Follows the real outline of each thing when the regions have one (Detect Blobs and Regions From Mask make them), otherwise the box.',
+  auto: 'Follows the real outline of each thing when the regions have one (Blob Tracker and Regions From Mask make them), otherwise the box.',
   box: 'Always the box, shaped by the Shape setting below.',
   object: 'Follows the outline of each thing. A region with no outline still uses its box.',
 };

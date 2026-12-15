@@ -1,5 +1,5 @@
 /**
- * Benchmark and regression guard for the Detect Blobs -> Track -> Region Overlay pipeline on a portrait clip.
+ * Benchmark and regression guard for the Blob Tracker -> Track -> Region Overlay pipeline on a portrait clip.
  * Prints a table (per-node ms, GPU passes, readbacks, bytes, text rasterisations, detector renders) for first play, loop, scrub
  * and analysed playback. Thresholds are on COUNTS only: the software GPU makes milliseconds meaningless in absolute terms.
  */
@@ -189,7 +189,7 @@ describe('detect -> track -> overlay on a portrait clip', () => {
     expect(loop.reads).toBe(0);
     expect(scrub.detectorRenders).toBe(0);
     expect(scrub.reads).toBe(0);
-    expect(analysed.detectorRenders).toBe(0); // current analysis: Detect Blobs is never evaluated
+    expect(analysed.detectorRenders).toBe(0); // current analysis: Blob Tracker is never evaluated
     expect(analysed.reads).toBe(0);
     expect(analysedLoop.detectorRenders).toBe(0);
     expect(analysed.passes / FRAMES).toBeLessThanOrEqual(4);

@@ -1,5 +1,5 @@
 /**
- * A synthetic clip with KNOWN cameras for testing Track Camera end to end (camera-track-e2e.test.ts, opt-in; not used by the app): a CPU ray tracer
+ * A synthetic clip with KNOWN cameras for testing Camera Tracker end to end (camera-track-e2e.test.ts, opt-in; not used by the app): a CPU ray tracer
  * for a small room, a textured floor, three walls and four boxes, seen by an upright camera that walks and looks around. Ground truth frame: right-handed,
  * y up, the floor is y = 0, the camera is 1.5 above it (a little bob). Textures are 3D value noise at five scales, so SIFT has plenty of detail.
  */

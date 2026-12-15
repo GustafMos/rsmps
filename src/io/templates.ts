@@ -355,7 +355,7 @@ export function walkTerrainGraph(): GraphDoc {
     [
       { id: 'ctl', type: 'game-controller', label: 'Gamepad', params: { advOut: true } },
       { id: 'land', type: 'terrain-hills', label: 'The land', params: { seed: 12, detail: '512', hillSize: 0.5 } },
-      { id: 'place', type: 'terrain-place', label: 'Place the land', params: { width: 240, height: 8 } },
+      { id: 'place', type: 'terrain-place', label: 'Terrain Placement', params: { width: 240, height: 8 } },
       { id: 'walker', type: 'walker', label: 'Walker', params: { advOut: true, walkSpeed: 1.6, runSpeed: 4.5, jumpHeight: 1 } },
       { id: 'walk', type: 'walk-run', label: 'Walking pose', params: { walkSpeed: 1.6, runSpeed: 4.5 } },
       { id: 'who', type: 'character-3d', label: 'Character' },
@@ -453,10 +453,10 @@ function frozenInSpaceGraph(): GraphDoc {
 }
 
 /**
- * "Every thing its own look": no camera or download. Drifting noise makes bright blobs; Detect Blobs finds them (with real outlines), Track keeps
+ * "Every thing its own look": no camera or download. Drifting noise makes bright blobs; Blob Tracker finds them (with real outlines), Track keeps
  * each one's id, Effects On Regions gives each its own effect (random, cut to its outline) and Region Overlay writes a tag on it.
- * A Find Objects node is wired to the same picture but idle: it finds named things (people, cups...) in a camera or video, so swap it in for
- * Detect Blobs by moving the wire from Detect Blobs' Regions to Find Objects' Objects. Step notes are in the frame's title.
+ * A Object Detection node is wired to the same picture but idle: it finds named things (people, cups...) in a camera or video, so swap it in for
+ * Blob Tracker by moving the wire from Blob Tracker' Regions to Object Detection' Objects. Step notes are in the frame's title.
  */
 function everyThingGraph(): GraphDoc {
   const g = placed(
@@ -479,7 +479,7 @@ function everyThingGraph(): GraphDoc {
         { id: 'follow', type: 'track', label: 'Keeps each one the same one' },
         { id: 'fx', type: 'region-fx', label: 'A different look on each', params: { fxA: 'invert', fxB: 'tint', fxC: 'pixelate', fxD: 'hide', give: 'random', cut: 'auto' } },
         { id: 'tags', type: 'region-overlay', label: 'Name tags', params: { style: 'brackets', showLabel: true, perId: true, labelTemplate: '{label} {id}' } },
-        { id: 'things', type: 'find-objects', label: 'Finds named things in a camera or video (swap in for Detect Blobs)' },
+        { id: 'things', type: 'find-objects', label: 'Finds named things in a camera or video (swap in for Blob Tracker)' },
         OUT,
       ],
       [
@@ -497,7 +497,7 @@ function everyThingGraph(): GraphDoc {
   return {
     ...g,
     nodes: g.nodes.map((n) => ({ ...n, frame: 'steps' })),
-    frames: [{ id: 'steps', label: '1 Press play: every blob gets its own look.  2 Change an effect on A Different look on each.  3 Use a camera or video: move the wire from Detect Blobs to Find Objects.', color: '#7aa2ff' }],
+    frames: [{ id: 'steps', label: '1 Press play: every blob gets its own look.  2 Change an effect on A Different look on each.  3 Use a camera or video: move the wire from Blob Tracker to Object Detection.', color: '#7aa2ff' }],
   };
 }
 
@@ -872,7 +872,7 @@ export const TEMPLATES: Template[] = [
     id: 'explosion-in-footage',
     title: 'Explosion in your footage',
     group: '3D',
-    description: 'Drop in a clip you filmed while moving, press Track on Track Camera, and an explosion goes off on the floor of your shot, lighting it and throwing shadows.',
+    description: 'Drop in a clip you filmed while moving, press Track on Camera Tracker, and an explosion goes off on the floor of your shot, lighting it and throwing shadows.',
     needs: 'clip',
     graph: build(
       'Explosion in your footage',

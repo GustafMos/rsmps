@@ -1,5 +1,5 @@
 /**
- * Track Camera: finds where the camera was in a clip (camera tracking, "match moving") so a 3D object can be added that stays put in the shot.
+ * Camera Tracker: finds where the camera was in a clip (camera tracking, "match moving") so a 3D object can be added that stays put in the shot.
  * DESKTOP ONLY: its process runs the COLMAP add-on through the desktop app (desktop/addons/camera-track.mjs; no Brush, no splats). Until the
  * clip has been tracked the picture passes through unchanged and the Camera output is empty.
  *
@@ -79,11 +79,11 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 export default defineNode({
   id: 'track-camera',
   limitable: false, // no Only affect: see ONLY_AFFECT_OPTED_OUT in only-affect.test.ts
-  title: 'Track Camera',
+  title: 'Camera Tracker',
   category: 'transform',
   description:
     'Finds where the camera was in a clip (camera tracking, match moving) so you can add a 3D object that stays put in the shot. Press Track once: it runs on your computer with the COLMAP add-on (desktop app only), solves a camera for every frame and finds the floor. The Camera output moves with the footage: wire it into a 3D Object, or press Put a 3D object in this shot. Save for Blender writes the camera and the tracked points as a .glb file. The camera has to move: a tripod pan cannot be tracked. Until you press Track the clip passes through.',
-  keywords: ['camera track', 'match move', 'matchmove', 'match moving', 'solve', 'vfx', 'tracker', 'tracking', 'camera solve', 'sfm', 'structure from motion', '3d tracking', 'add 3d object', 'composite 3d', 'glb', 'gltf'],
+  keywords: ['camera track', 'match move', 'matchmove', 'match moving', 'solve', 'vfx', 'tracker', 'tracking', 'camera solve', 'sfm', 'structure from motion', '3d tracking', 'add 3d object', 'composite 3d', 'glb', 'gltf', 'Track Camera'],
   guide: {
     does: 'Follows the camera in your footage, so a 3D object you add stays in place on the floor of the shot.',
     steps: [
@@ -152,7 +152,7 @@ export default defineNode({
     async run(job) {
       const p = job.params;
       const host = job.host.cameraTrack;
-      if (!host) throw new Error('Track Camera runs only in the RSMPS desktop app: it starts COLMAP on your computer.');
+      if (!host) throw new Error('Camera Tracker runs only in the RSMPS desktop app: it starts COLMAP on your computer.');
       const st = await host.status();
       if (!st.available) throw new Error(MISSING_COLMAP);
       const plan = trackPlan(p, job.duration, job.fps);

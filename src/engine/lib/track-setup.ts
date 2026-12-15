@@ -1,5 +1,5 @@
 /**
- * "Put a 3D object in this shot": the one-step set-up of Track Camera, made of REAL wires (nothing implicit): a 3D Object standing on the tracked
+ * "Put a 3D object in this shot": the one-step set-up of Camera Tracker, made of REAL wires (nothing implicit): a 3D Object standing on the tracked
  * floor in view of the first frame, the tracked Camera wired into its Camera input, the footage wired into its "Size from" (so it is drawn at the
  * footage's size and the camera's lens fits), and both layered over each other in a Stack Layers node (footage underneath, object on top). A
  * second call adds another object to the same Stack. Pure functions on one graph level; the editor runs it as ONE undo step.
@@ -24,7 +24,7 @@ export function clipSource(g: GraphDoc, trackId: string): { node: string; port: 
   return e ? { node: e.from.node, port: e.from.port } : null;
 }
 
-export const NO_CLIP = 'Wire a clip into Track Camera first: the footage under the object comes from it.';
+export const NO_CLIP = 'Wire a clip into Camera Tracker first: the footage under the object comes from it.';
 
 /** The Stack Layers node this track's clean footage already feeds (and that holds one of its objects), if any. */
 export function stackOf(g: GraphDoc, registry: Registry, trackId: string): NodeInstance | null {
@@ -40,11 +40,11 @@ export function stackOf(g: GraphDoc, registry: Registry, trackId: string): NodeI
 }
 
 /**
- * `spot`: where on the floor (x, z in the tracked scene, y is 0) the object stands. Throws a readable Error when `trackId` is not a Track Camera.
+ * `spot`: where on the floor (x, z in the tracked scene, y is 0) the object stands. Throws a readable Error when `trackId` is not a Camera Tracker.
  */
 export function putObjectInShot(g: GraphDoc, registry: Registry, trackId: string, spot: { x: number; z: number }): ShotSetup {
   const track = g.nodes.find((n) => n.id === trackId);
-  if (!track || track.type !== TRACK_CAMERA_ID) throw new Error('Select a Track Camera node first.');
+  if (!track || track.type !== TRACK_CAMERA_ID) throw new Error('Select a Camera Tracker node first.');
   const clip = clipSource(g, trackId);
   if (!clip) throw new Error(NO_CLIP);
   let next = g;
@@ -84,13 +84,13 @@ export function shotSetupBlocker(tracked: boolean, clipWired = true): string | n
 
 
 /**
- * "Add 3D to this shot": the whole chain in real wires, one undo step. A 3D Scene that looks through this Track Camera and is the footage's size,
+ * "Add 3D to this shot": the whole chain in real wires, one undo step. A 3D Scene that looks through this Camera Tracker and is the footage's size,
  * a Plane on the floor with Catch light and shadows on (so shadows and fire light land in the footage), and a Light Wrap that lays the scene over
  * the clean footage. Everything is wired; the user then adds things (an Explosion 3D, a 3D Object) into the 3D Scene. Returns the Light Wrap's id.
  */
 export function add3dToShot(g: GraphDoc, registry: Registry, trackId: string, spot: { x: number; z: number }): { graph: GraphDoc; sceneId: string; wrapId: string; floorId: string } {
   const track = g.nodes.find((n) => n.id === trackId);
-  if (!track || track.type !== TRACK_CAMERA_ID) throw new Error('Select a Track Camera node first.');
+  if (!track || track.type !== TRACK_CAMERA_ID) throw new Error('Select a Camera Tracker node first.');
   const clip = clipSource(g, trackId);
   if (!clip) throw new Error(NO_CLIP);
   let next = g;

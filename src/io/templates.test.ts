@@ -127,7 +127,7 @@ describe('start screen helpers', () => {
 });
 
 describe('template "Every thing its own look"', () => {
-  it('needs no camera or download: a made picture feeds Detect Blobs > Track > Effects On Regions > names; Find Objects is wired in but idle', () => {
+  it('needs no camera or download: a made picture feeds Blob Tracker > Track > Effects On Regions > names; Object Detection is wired in but idle', () => {
     const t = TEMPLATES.find((x) => x.id === 'every-thing-its-own-look')!;
     const g = t.graph;
     const type = (id: string) => g.nodes.find((n) => n.id === id)!.type;

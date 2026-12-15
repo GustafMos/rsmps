@@ -20,8 +20,8 @@ function start(src: 'solid' | 'world-ar' = 'solid', wired = true) {
   return { g, s: s.node.id, f: f.node.id };
 }
 
-describe('Find Objects one-step setups', () => {
-  it('is offered on Find Objects only', () => {
+describe('Object Detection one-step setups', () => {
+  it('is offered on Object Detection only', () => {
     const { g, f, s } = start();
     expect(canSetUpFindObjects(g.nodes.find((n) => n.id === f), registry)).toBe(true);
     expect(canSetUpFindObjects(g.nodes.find((n) => n.id === s), registry)).toBe(false);
@@ -49,7 +49,7 @@ describe('Find Objects one-step setups', () => {
     expect(s).toBeTruthy();
   });
 
-  it('keeps a Track that is already wired and only adds the rest', () => {
+  it('keeps a Tracker that is already wired and only adds the rest', () => {
     const { g, f } = start();
     const t = addNode(g, registry, 'track', { x: 0, y: 300 });
     const g2 = connect(t.graph, registry, { node: f, port: 'regions' }, { node: t.node.id, port: 'regions' });

@@ -3,7 +3,7 @@ import { colorSources, wiredColor } from '../../lib/color-source';
 
 export default defineNode({
   id: 'outline',
-  title: 'Sprite Outline',
+  title: 'Outline',
   category: 'stylize',
   description: 'Draws an outline around the opaque shape of a sprite, based on its alpha: outside, inside or centerd on the edge.',
   guide: {
@@ -19,7 +19,7 @@ export default defineNode({
     ],
     seeAlso: ['contour-lines'],
   },
-  keywords: ['stroke', 'border', 'edge', 'sticker', 'contour', 'silhouette', 'sprite'],
+  keywords: ['stroke', 'border', 'edge', 'sticker', 'contour', 'silhouette', 'sprite', 'Sprite Outline'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   maskable: true,

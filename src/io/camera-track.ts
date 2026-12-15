@@ -1,5 +1,5 @@
 /**
- * Renderer side of "Track Camera": implements the engine's `Host.cameraTrack` over the desktop app's `/__rsmps/camera-track` endpoints
+ * Renderer side of "Camera Tracker": implements the engine's `Host.cameraTrack` over the desktop app's `/__rsmps/camera-track` endpoints
  * (desktop/addons/camera-track.mjs). Frames are encoded to JPEG here (quality 0.92), sent one by one, the job is polled once a second and the
  * solved model is read back. In the web version there is no client (`createCameraTrackHost` returns null), so the node says "desktop app only".
  */

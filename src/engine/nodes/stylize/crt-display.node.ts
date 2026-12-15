@@ -123,7 +123,7 @@ export default defineNode({
     },
     scanStrength: { type: 'number', default: 0.8, min: 0, max: 1, step: 0.01, label: 'Scan lines', group: 'Scan lines' },
     beamWidth: { advanced: true, type: 'number', default: 0.2, min: 0.1, max: 0.8, step: 0.01, label: 'Beam width', group: 'Scan lines', hint: 'Width of a dark line, in line spacings.' },
-    beamBloom: { advanced: true, type: 'number', default: 0.15, min: 0, max: 0.6, step: 0.01, label: 'Bright lines grow', group: 'Scan lines', hint: 'Bright lines get fatter and fill the gaps.' },
+    beamBloom: { advanced: true, type: 'number', default: 0.15, min: 0, max: 0.6, step: 0.01, label: 'Beam bloom', aka: ['Bright lines grow'], group: 'Scan lines', hint: 'Bright lines get fatter and fill the gaps.' },
     interlace: { advanced: true, type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Interlace flicker', group: 'Scan lines', hint: 'Alternate lines dim on alternate frames. Animates; off by default.' },
     maskType: {
       type: 'enum',

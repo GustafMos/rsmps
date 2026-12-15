@@ -29,7 +29,7 @@ export default defineNode({
     does: 'Moves a person around: forward and back, turning, running and jumping. With a terrain wired in, the feet follow the hills. It remembers where the person is while the game plays.',
     steps: [
       'Wire a Gamepad\'s Steer into Turn and Gas into Walk. For jumping and running, turn on Advanced outputs on the Gamepad and wire Button A into Jump and Button B into Run.',
-      'Wire Hills or Mountains into a Place the land node, then wire that node into both Terrain 3D and this node. The person walks on exactly what Terrain 3D draws, also after you add terrain edits in front of Place the land. (A plain terrain wired straight in works too, but then Land width and height below must be typed by hand.)',
+      'Wire Hills or Mountains into a Terrain Placement node, then wire that node into both Terrain 3D and this node. The person walks on exactly what Terrain 3D draws, also after you add terrain edits in front of Terrain Placement. (A plain terrain wired straight in works too, but then Land width and height below must be typed by hand.)',
       'Wire this node\'s Motion into a 3D Character\'s Motion socket. To follow the person with a Camera, turn on Advanced outputs, then wire Position into the Camera\'s Look-at and Chase angle into its Angle around.',
       'Open the Game page and press Play. Up or W walks, left and right turn, Shift runs, Space jumps.',
     ],
@@ -37,7 +37,7 @@ export default defineNode({
   },
   keywords: ['walk', 'walker', 'person', 'character', 'run', 'jump', 'game', 'motion', 'controller', 'terrain', 'hills', 'explore', 'third person', 'platform'],
   inputs: {
-    terrain: { type: 'terrain', label: 'Land', hint: 'Wire Place the land here (the same one that goes into Terrain 3D): the person walks on exactly the ground that is drawn, however the terrain was edited. A plain terrain also works (then set Land width and height below by hand). Without it the ground is flat.' },
+    terrain: { type: 'terrain', label: 'Land', hint: 'Wire Terrain Placement here (the same one that goes into Terrain 3D): the person walks on exactly the ground that is drawn, however the terrain was edited. A plain terrain also works (then set Land width and height below by hand). Without it the ground is flat.' },
   },
   outputs: {
     motion: { type: 'motion', label: 'Motion', hint: 'Where the person stands and which way they face. Wire it into a 3D Character\'s Motion socket.' },
@@ -53,7 +53,7 @@ export default defineNode({
     runSpeed: { type: 'number', default: 4.5, min: 0.1, max: 30, softMax: 10, step: 0.05, label: 'Run speed' },
     jumpHeight: { type: 'number', default: 1, min: 0, max: 10, step: 0.05, label: 'Jump height', hint: 'How high a jump goes, in scene units.' },
     turnSpeed: { type: 'number', default: 140, min: 10, max: 720, step: 1, unit: 'deg', label: 'Turn speed', hint: 'Degrees per second at full left or right.' },
-    landWidth: { type: 'number', default: 6, min: 0.5, max: 1000, softMax: 100, step: 0.05, scrubSpan: 20, label: 'Land width', group: 'Match Terrain 3D', advanced: true, hint: 'Only used when a plain terrain (not one that went through Place the land) is wired. The same number as Width in Terrain 3D. The person stays inside this square.' },
+    landWidth: { type: 'number', default: 6, min: 0.5, max: 1000, softMax: 100, step: 0.05, scrubSpan: 20, label: 'Land width', group: 'Match Terrain 3D', advanced: true, hint: 'Only used when a plain terrain (not one that went through Terrain Placement) is wired. The same number as Width in Terrain 3D. The person stays inside this square.' },
     landHeight: { type: 'number', default: 1.5, min: 0, max: 200, softMax: 20, advanced: true, step: 0.01, scrubSpan: 6, label: 'Land height', group: 'Match Terrain 3D', hint: 'Only used with a plain terrain. The same number as Height in Terrain 3D: how tall the mountains are.' },
     landX: { type: 'number', default: 0, min: -500, max: 500, step: 0.01, label: 'Land Move X', group: 'Match Terrain 3D', advanced: true, hint: 'The same as Move X in Terrain 3D.' },
     landY: { type: 'number', default: 0, min: -20, max: 20, step: 0.01, label: 'Land Move Y', group: 'Match Terrain 3D', advanced: true, hint: 'The same as Move Y in Terrain 3D.' },

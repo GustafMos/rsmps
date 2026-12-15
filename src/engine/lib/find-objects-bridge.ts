@@ -1,5 +1,5 @@
 /**
- * The seam between the Find Objects node (engine) and the object finders (io). The engine has no model and no network: the app installs a
+ * The seam between the Object Detection node (engine) and the object finders (io). The engine has no model and no network: the app installs a
  * `FindObjectsService` at start (src/io/find-objects.ts); the command line installs nothing, so the node then finds nothing and says so;
  * tests install a fake one. Nothing in this file loads or fetches anything.
  *

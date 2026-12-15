@@ -79,11 +79,11 @@ function faceTable(gpu: NodeGpu, faces: Region[], aspect: number) {
 
 export default defineNode({
   id: 'detect-faces',
-  title: 'Detect Faces',
+  title: 'Face Tracker',
   category: 'track',
   description:
     'Finds the faces in a picture or live camera, and tells the nodes after it where each face, eye, nose and mouth is. Wire Faces into Effects On Regions to blur or pixelate faces, Stamp On Regions to put an emoji on them, or Face Warp.',
-  keywords: ['face', 'faces', 'detect', 'selfie', 'filter', 'emoji', 'blur face', 'tiktok', 'eyes', 'nose', 'mouth', 'landmarks', 'person', 'people', 'portrait'],
+  keywords: ['face', 'faces', 'detect', 'selfie', 'filter', 'emoji', 'blur face', 'tiktok', 'eyes', 'nose', 'mouth', 'landmarks', 'person', 'people', 'portrait', 'Detect Faces'],
   optionalOutputs: ['mask', 'preview'],
   previewOutput: 'preview',
   guide: {

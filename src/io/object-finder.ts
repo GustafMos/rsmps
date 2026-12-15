@@ -1,5 +1,5 @@
 /**
- * The small object finder that ships with the app (EfficientDet-Lite0 through MediaPipe, Apache-2.0), shared by Animal Pose and Find Objects.
+ * The small object finder that ships with the app (EfficientDet-Lite0 through MediaPipe, Apache-2.0), shared by Animal Pose and Object Detection.
  * Pixels in, boxes with everyday names out. The model file ships in public/models/ and is checked against its SHA-256; nothing is downloaded
  * from the internet. Runs wherever the caller runs (a worker, or the page).
  */

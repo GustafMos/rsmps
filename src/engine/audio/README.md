@@ -272,8 +272,8 @@ keyboard themselves: put a Keyboard node in front.
 | Node id | Title | Presets | Notes |
 | --- | --- | --- | --- |
 | `synth` | Synth | (settings only) | Two-oscillator subtractive poly synth, polyBLEP, unison, filter envelope |
-| `pluck` | Plucked String | | Karplus-Strong |
-| `drum` | Basic Drums | | Simple kick, snare, hats on GM notes |
+| `pluck` | Pluck Synth | | Karplus-Strong |
+| `drum` | Drum Synth | | Simple kick, snare, hats on GM notes |
 | `chip-synth` | Chip Synth | Chip lead, Pulse chirp, Retro arpeggio, Triangle bass, Noise hi-hat, Noise snare | Pulse 12.5/25/50/75 %, stepped triangle, LFSR noise (long/short), 16-step volume, arpeggio, pulse-width sweep, vibrato, pitch slide, bit crush |
 | `fm-synth` | FM Synth | Electric piano, Bell, FM bass, Brass, Glass pad | 4 operators, 6 algorithms, feedback, per-operator ratio/level/ADSR |
 | `organ` | Organ | Jazz, Rock, Church, Ballad | 9 drawbars, key percussion, key click, rotary speaker |

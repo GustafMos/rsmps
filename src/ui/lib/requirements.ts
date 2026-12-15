@@ -17,7 +17,7 @@ const COPY: Record<Capability, { label: string; command: string; explain: (where
     command: '',
     explain: (where, nodeId) => {
       if (where === 'packaged') return 'The add-on service did not start in this build of the app. Restart the app; if it is still missing, please report it.';
-      // Track Camera needs COLMAP only
+      // Camera Tracker needs COLMAP only
       const needs = nodeId === 'track-camera' ? 'COLMAP, an optional add-on' : 'COLMAP and Brush, optional add-ons';
       if (nodeId === 'track-camera') return `This node runs a separate program on your computer (${needs}), which a web page is not allowed to do. Use the RSMPS desktop app and install the add-on in Plugins > Official add-ons.`;
       return 'This node runs separate programs on your computer (COLMAP and Brush, optional add-ons), which a web page is not allowed to do. Use the RSMPS desktop app and install the add-ons in Plugins > Official add-ons.';

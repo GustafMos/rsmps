@@ -50,7 +50,7 @@ export async function cacheThisShot(app: AppCtx, node: NodeInstance): Promise<bo
   }
   const end = shotEnd(ed.level, ed.registry, node);
   if (!end) {
-    ed.toast('There is no finished picture here to cache. Cache this shot works on Stack Layers, 3D Scene and Track Camera (once it has a shot).', 'info');
+    ed.toast('There is no finished picture here to cache. Cache this shot works on Stack Layers, 3D Scene and Camera Tracker (once it has a shot).', 'info');
     return false;
   }
   let cacheId = '';

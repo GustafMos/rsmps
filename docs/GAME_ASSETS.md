@@ -154,7 +154,7 @@ against your Godot version.)
   `Color from` one color / darker neighbor (selective outline: each outline pixel takes the color of the sprite pixel it
   touches, darkened) / palette (that color snapped to a palette); Sides Top / Bottom / Left / Right (only Bottom + Right is a
   drop-shadow style edge); Width in art pixels; Second outline. It works per art pixel, also on an art grid after a masked
-  Pixelate. Sprite Outline (Stylize) is the smooth, anti-aliased stroke: use Pixel Outline for crisp sprites.
+  Pixelate. Outline (Stylize) is the smooth, anti-aliased stroke: use Pixel Outline for crisp sprites.
 - **Drop Shadow**: Drop shadow (offset copy), Ground shadow (flattened, skewed, toward or away from the viewer, from a ground
   line), Contact blob (ellipse); Transparency Solid blend, Dither (Bayer 4 x 4 by Opacity), Checkerboard, Scan lines: the
   patterns use fully opaque shadow pixels, so no new colors appear. The shadow is behind the sprite and clipped to the picture:

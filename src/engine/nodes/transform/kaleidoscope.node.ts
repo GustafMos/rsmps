@@ -6,7 +6,7 @@ import { EDGE_WGSL } from '../../lib/util-wgsl';
 const MODES = { kaleidoscope: 0, mirror: 1, polar: 2, logpolar: 3 } as const;
 
 /**
- * Kaleidoscope / Mirror: one fragment pass, every mode is an inverse map from the output pixel to a source position.
+ * Kaleidoscope: one fragment pass, every mode is an inverse map from the output pixel to a source position.
  * Animation: `spin` (whole turns per loop) and `fall` / `scroll` (whole periods per loop) so everything loops by construction.
  * Loop on: a Scroll typed with a fraction is rounded to whole mirror periods, and a log-polar tunnel whose Spiral twist times Fall is not a whole
  * number of arms gets a slow extra turn over the loop that makes up the difference (the twist you chose is kept), see `kaleidoscopeLoop`.
@@ -35,7 +35,7 @@ export function kaleidoscopeLoop(
 
 export default defineNode({
   id: 'kaleidoscope',
-  title: 'Kaleidoscope / Mirror',
+  title: 'Kaleidoscope',
   category: 'transform',
   description:
     'Folds a picture into mirrored wedges (kaleidoscope), mirrored tiles, a polar warp (the picture wrapped around a point) or a log-polar spiral tunnel (the picture repeating inwards forever, the spiral version of the infinite fall). Spins and falls in perfect loops.',
@@ -51,7 +51,7 @@ export default defineNode({
     ],
     seeAlso: ['fractal-mirror', 'kaleido-regions', 'hyperbolic'],
   },
-  keywords: ['kaleidoscope', 'mirror', 'symmetry', 'segments', 'mandala', 'polar', 'log-polar', 'logpolar', 'spiral', 'tunnel', 'fall', 'droste', 'wedge', 'radial', 'fractal', 'trippy', 'reflect'],
+  keywords: ['kaleidoscope', 'mirror', 'symmetry', 'segments', 'mandala', 'polar', 'log-polar', 'logpolar', 'spiral', 'tunnel', 'fall', 'droste', 'wedge', 'radial', 'fractal', 'trippy', 'reflect', 'Kaleidoscope / Mirror'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {

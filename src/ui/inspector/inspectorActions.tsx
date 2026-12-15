@@ -369,7 +369,7 @@ function ColorLand({ id, ed, app }: ActionCtx) {
       <button className="rs-btn" data-color-land onClick={() => { if (ed.colorLand(id)) frameGraph(app); }}>
         {landColorsOf(ed.level, id) ? 'Show its colors' : 'Color the land'}
       </button>
-      <p className="rs-insp__hint">Paints sand, grass, forest, rock and snow by height and steepness. Adds Land Colors and wires it into Colors from above.</p>
+      <p className="rs-insp__hint">Paints sand, grass, forest, rock and snow by height and steepness. Adds Terrain Colors and wires it into Colors from above.</p>
     </div>
   );
 }
@@ -479,7 +479,7 @@ function LoopThroughEffect({ id, ed, app }: ActionCtx) {
       >
         {done ? 'Show the effect it loops through' : 'Loop through an effect'}
       </button>
-      <p className="rs-insp__hint">Adds a Blur and wires Last result into it and back into Loop back, so the trail passes through it every frame. Swap the Blur for any effects you like.</p>
+      <p className="rs-insp__hint">Adds a Blur and wires Last result into it and back into its Feedback input, so the trail passes through it every frame. Swap the Blur for any effects you like.</p>
     </div>
   );
 }
