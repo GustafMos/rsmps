@@ -4,6 +4,29 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+## [0.90.0-beta.27] - 2026-12-15
+
+Raytracing now traces smoke, fire and water, and grading is one click.
+
+### Added
+- **Raytraced: smoke, fire and Liquid 3D now take part in the real light.** Smoke casts a soft shadow on the scene and on the Ground shadow floor, is lit by the Sky, the sun and the fire, and smoke and flames show in mirrors and behind glass. Water bends what is behind it, mirrors the Sky, gets deeper in colour where it is thick and casts a tinted shadow; honey, slime, milk and lava are glossy, and lava glows and lights the scene. To try it, right-click a Smoke & Fire 3D or a Liquid 3D, choose "Put in a 3D Scene", add a floor, tick Raytraced and wait for the picture to sharpen.
+- **Grade this**: on any node that makes a picture, "Grade this" (Do more page, Color section, and the right-click / long-press menu) adds White Balance, Exposure, Color Wheels and Curves after it, wired, in one frame called Grade. The Color Wheels settings open at once. Nothing changes until you move something. One undo step.
+- New node Match Colors (Color): wire a picture into Image and another into "Look like this" and the first takes on the overall brightness and colors of the second. Amount, Match brightness, Match color.
+- New template "Grade a clip" (Color).
+
+### Changed
+- The Raytraced hint on the 3D Scene now says smoke and fire are part of the real light, and that Toon, Hologram, Matcap and Wire looks and fog are still drawn on top the normal way.
+- No scene switches back to the normal picture because of a Liquid 3D any more.
+
+### Fixed
+- Things behind or under glass were lit too brightly by the Sky and the sun in raytraced pictures (a floor under a glass pane could read much brighter than without it). Side effect: the sun's bright disc is no longer seen directly through a glass pane.
+- A raytraced Ground shadow (or a "Catch light and shadows" floor) on a clear background is smooth much sooner; before, its shadow stayed grainy for a long time.
+- Smoke and gaps with no surface behind them (the Sky, or nothing) also smooth out as the picture sharpens instead of staying grainy.
+
+### Known limits
+- Smoke and fire: at most 4 boxes are traced, the biggest first (a fifth is drawn on top as before and casts no shadow); they are not in the Depth output; Toon, Hologram, Matcap and Wire objects are drawn over smoke in front of them and get no fire light; fog is still drawn on top (not in mirrors); a scene with only smoke, fog, Hologram or Wire is still drawn the normal way.
+- Liquid: built from the particles, so a little smoother or lumpier than the normal picture's; no foam; milk and slime are not see-through; very fine spray can vanish; a shadow through two different liquids takes the colour of the last one; Cel shading still switches the picture back to the normal one.
+
 ## [0.90.0-beta.26] - 2026-12-15
 
 Raytracing gets glass, sky light and fire, and projects decide by their outputs.

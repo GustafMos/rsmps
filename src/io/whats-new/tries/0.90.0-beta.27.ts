@@ -1,0 +1,117 @@
+import type { Try } from '../types';
+
+export const TRIES: Try[] = [
+  // Raytracing step 3 (I smoke and fire, J liquid) and the glass fix
+  {
+    id: 'b90-27-raytraced-smoke',
+    version: '0.90.0-beta.27',
+    title: 'Raytraced smoke and fire',
+    where: 'computer',
+    steps: [
+      'Look at the picture: a floor, a shiny ball and a campfire with smoke, all in a 3D Scene with Raytraced ticked. It starts as the normal picture and, within a few seconds, the real one sharpens in.',
+      'Look at the floor under the smoke: the smoke casts a soft shadow on it. Look in the shiny ball: the flames and smoke show in it.',
+      'Scrub the time on the timeline: the shadow and the glow move with the smoke and flames.',
+      'Click the 3D Scene and untick Raytraced under Lighting to compare with the normal picture, then tick it again.',
+    ],
+    expect: 'Smoke that shades the floor, flames and smoke reflected in the ball, and a warm glow from the fire. On a phone you see the normal picture and a line saying raytraced pictures are made on a computer.',
+    nodes: [
+      { id: 'floor', type: 'object-3d', at: [0, 0], label: 'Floor', params: { shape: 'plane', rotX: 0, rotY: 0, rotZ: 0, objectScale: 10, posY: -1, colorMode: 'override', baseColor: [0.75, 0.75, 0.72, 1] } },
+      { id: 'metal', type: 'material', at: [0, 576], label: 'Metal', params: { model: 'metal', baseColor: [0.85, 0.85, 0.9, 1], roughness: 0.1 } },
+      { id: 'ball', type: 'object-3d', at: [390, 576], label: 'Shiny ball', params: { shape: 'sphere', rotX: 0, rotY: 0, rotZ: 0, objectScale: 0.5, posX: 1.8, posY: -0.5, posZ: 0.3 } },
+      { id: 'fire', type: 'smoke-fire-3d', at: [390, 1152], label: 'Campfire', params: { look: 'campfire', lightsScene: true } },
+      { id: 'sky', type: 'sky', at: [390, 1728], label: 'Sky', params: { sky: 'studio', brightness: 0.45 } },
+      { id: 'cam', type: 'camera', at: [780, 1152], label: 'Camera', params: { rig: 'orbit', elevation: 22, azimuth: 0, distance: 7, fov: 40, targetY: 0 } },
+      { id: 'scene', type: 'scene-3d', at: [1170, 576], label: '3D Scene', params: { raytraced: true, rtQuality: 'good', groundShadow: true, lightAzimuth: 150, lightElevation: 35, ambient: 0.12 } },
+      { id: 'out', type: 'image-out', at: [1560, 576], label: 'Output', params: { enabled: false } },
+    ],
+    wires: ['metal.material>ball.material', 'floor.model>scene.models', 'ball.model>scene.models', 'fire.model>scene.models', 'sky.sky>scene.sky', 'cam.camera>scene.camera', 'scene>out'],
+    focus: 'out',
+  },
+  {
+    id: 'b90-27-raytraced-liquid',
+    version: '0.90.0-beta.27',
+    title: 'Raytraced water and lava',
+    where: 'computer',
+    steps: [
+      'Look at the picture: a floor, a box and water poured next to it, in a 3D Scene with Raytraced ticked. Scrub the timeline to where the water has settled and wait a few seconds for the picture to sharpen.',
+      'Look at the box through the water: it is bent, and bluer where the water is deep. Look at the water\'s tinted shadow on the floor.',
+      'Click the Liquid 3D and change Look to Lava: it turns glossy and glows, and it lights the box.',
+      'Click the 3D Scene and untick Raytraced to compare with the normal picture, then tick it again.',
+    ],
+    expect: 'Water that bends the box and the floor behind it and casts a tinted shadow; lava that glows and lights the box. On a phone you see the normal picture and a line saying raytraced pictures are made on a computer.',
+    nodes: [
+      { id: 'floor', type: 'object-3d', at: [0, 0], label: 'Floor', params: { shape: 'plane', rotX: 0, rotY: 0, rotZ: 0, objectScale: 10, posY: -1, colorMode: 'override', baseColor: [0.75, 0.75, 0.72, 1] } },
+      { id: 'box', type: 'object-3d', at: [390, 0], label: 'Box', params: { shape: 'cube', rotX: 0, rotY: 20, rotZ: 0, objectScale: 0.5, posX: -1.5, posY: -0.75, posZ: 0.2, colorMode: 'override', baseColor: [0.85, 0.4, 0.3, 1] } },
+      { id: 'liquid', type: 'liquid-3d', at: [390, 576], label: 'Water', params: { look: 'water', start: 'pour', quality: 'phone' } },
+      { id: 'sky', type: 'sky', at: [390, 1152], label: 'Sky', params: { sky: 'studio', brightness: 0.45 } },
+      { id: 'cam', type: 'camera', at: [780, 576], label: 'Camera', params: { rig: 'orbit', elevation: 25, azimuth: 0, distance: 7, fov: 40, targetY: -0.5 } },
+      { id: 'scene', type: 'scene-3d', at: [1170, 576], label: '3D Scene', params: { raytraced: true, rtQuality: 'good', groundShadow: true, lightAzimuth: 150, lightElevation: 40, ambient: 0.12 } },
+      { id: 'out', type: 'image-out', at: [1560, 576], label: 'Output', params: { enabled: false } },
+    ],
+    wires: ['floor.model>scene.models', 'box.model>scene.models', 'liquid.model>scene.models', 'sky.sky>scene.sky', 'cam.camera>scene.camera', 'scene>out'],
+    focus: 'out',
+  },
+  {
+    id: 'b90-27-raytraced-glass-floor',
+    version: '0.90.0-beta.27',
+    title: 'Floor under glass: not too bright',
+    where: 'computer',
+    steps: [
+      'Look at the picture: a floor with a glass pane standing over half of it. It starts as the normal picture and, within a few seconds, the real one sharpens in.',
+      'Compare the floor under the pane with the floor beside it: it is a little darker and tinted, not brighter.',
+      'Click the 3D Scene and untick Raytraced to compare with the normal picture, then tick it again.',
+    ],
+    expect: 'The floor seen through the glass is about as bright as the floor beside it, only tinted. The sun\'s bright disc is not seen straight through the pane. On a phone you see the normal picture and a line saying raytraced pictures are made on a computer.',
+    nodes: [
+      { id: 'floor', type: 'object-3d', at: [0, 0], label: 'Floor', params: { shape: 'plane', rotX: 0, rotY: 0, rotZ: 0, objectScale: 10, posY: -0.5, colorMode: 'override', baseColor: [0.6, 0.6, 0.58, 1] } },
+      { id: 'glassMat', type: 'material', at: [0, 576], label: 'Glass', params: { model: 'glass', baseColor: [0.85, 0.95, 1, 1], roughness: 0.03, refraction: 0.12 } },
+      { id: 'pane', type: 'object-3d', at: [390, 576], label: 'Glass pane', params: { shape: 'plane', rotX: 0, rotY: 0, rotZ: 0, objectScale: 1.2, posX: 0, posY: 0.3, posZ: 0.5 } },
+      { id: 'sky', type: 'sky', at: [390, 1152], label: 'Sky', params: { sky: 'studio', brightness: 0.5 } },
+      { id: 'cam', type: 'camera', at: [780, 576], label: 'Camera', params: { rig: 'orbit', elevation: 30, azimuth: 0, distance: 4.5, fov: 40, targetY: -0.2 } },
+      { id: 'scene', type: 'scene-3d', at: [1170, 576], label: '3D Scene', params: { raytraced: true, rtQuality: 'good', lightAzimuth: 150, lightElevation: 45, ambient: 0.1 } },
+      { id: 'out', type: 'image-out', at: [1560, 576], label: 'Output', params: { enabled: false } },
+    ],
+    wires: ['glassMat.material>pane.material', 'floor.model>scene.models', 'pane.model>scene.models', 'sky.sky>scene.sky', 'cam.camera>scene.camera', 'scene>out'],
+    focus: 'out',
+  },
+
+  // Grade this and Match Colors (pro overhaul, phase 7a)
+  {
+    id: 'b90-27-grade-this',
+    version: '0.90.0-beta.27',
+    title: 'Grade this',
+    steps: [
+      'Click the Gradient node (the picture on the left).',
+      'In the Inspector open the Do more tab, find the Color section and tap Grade this. (Or right-click the node, or long-press it on a phone, and choose Grade this.)',
+      'Four nodes appear after the Gradient, wired, in a frame called Grade: White Balance, Exposure, Color Wheels and Curves. The Color Wheels settings open at once. The picture has not changed yet.',
+      'Drag the Shadows wheel in Color Wheels toward blue: the dark parts of the picture turn blue.',
+      'Press undo once: all four nodes go away together.',
+    ],
+    expect: 'A frame called Grade with four nodes wired after the picture. The picture only changes when you move something, and one undo removes the whole frame.',
+    nodes: [
+      { id: 'grad', type: 'gradient', at: [0, 0], label: 'Picture', params: { kind: 'linear', colors: [[0.1, 0.12, 0.3], [0.9, 0.55, 0.3], [0.95, 0.9, 0.7]] } },
+      { id: 'out', type: 'image-out', at: [390, 0], label: 'Output', params: { enabled: false } },
+    ],
+    wires: ['grad>out'],
+    focus: 'grad',
+  },
+  {
+    id: 'b90-27-match-colors',
+    version: '0.90.0-beta.27',
+    title: 'Match Colors',
+    steps: [
+      'Look at the Output: the cool blue picture (Image) with the warm picture (Look like this) beside it.',
+      'Click Match Colors and slide Amount from 0 to 1.',
+      'Switch off Match color, then Match brightness, to take only one of the two.',
+    ],
+    expect: 'The blue picture slides from its own colors to the overall brightness and colors of the warm one. At 0 it is unchanged.',
+    nodes: [
+      { id: 'img', type: 'gradient', at: [0, 0], label: 'Image', params: { kind: 'linear', colors: [[0.05, 0.1, 0.3], [0.3, 0.55, 0.8]] } },
+      { id: 'ref', type: 'gradient', at: [0, 576], label: 'Look like this', params: { kind: 'linear', colors: [[0.55, 0.2, 0.05], [0.98, 0.8, 0.45]] } },
+      { id: 'match', type: 'match-colors', at: [390, 0], label: 'Match Colors', params: { amount: 1 } },
+      { id: 'out', type: 'image-out', at: [780, 0], label: 'Output', params: { enabled: false } },
+    ],
+    wires: ['img>match.image', 'ref>match.reference', 'match>out'],
+    focus: 'out',
+  },
+];
