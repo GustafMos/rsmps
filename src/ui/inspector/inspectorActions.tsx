@@ -26,6 +26,7 @@ import { canFreezeInto3d } from '../../engine/lib/freeze-setup';
 import { canShowRoomPoints, roomPointsDrawer, showRoomAsPoints } from '../../engine/lib/room-points-setup';
 import { canSetUpFindObjects } from '../../engine/lib/find-objects-setup';
 import { KNOWN_NAMES, parseLookFor } from '../../engine/lib/find-objects-math';
+import { cacheThisShot, cacheShotLabel, canCacheShot } from '../store/cacheShot';
 import { ObjectScope, canShowObjectScope } from './ObjectScope';
 
 /** The pages of a node's inspector. Settings is always there; the others show only when they have something for the node. */
@@ -58,7 +59,7 @@ export interface InspectorAction {
 }
 
 /** The headings, in the order they appear in a page. */
-export const SECTION_ORDER = ['Text', 'Shape', 'Turn into', 'Movement', 'Camera and scene', 'Use it for', 'Land', 'Physics', 'Put in liquid'];
+export const SECTION_ORDER = ['Smooth playback', 'Text', 'Shape', 'Turn into', 'Movement', 'Camera and scene', 'Use it for', 'Land', 'Physics', 'Put in liquid'];
 
 const has = (ed: Editor, type: string) => !!ed.registry.get(type);
 
@@ -324,6 +325,16 @@ function SetOnFire({ id, ed, app }: ActionCtx) {
   );
 }
 
+function CacheShot({ node, ed, app }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-cache-shot-panel>
+      <div className="rs-caps">Smooth playback</div>
+      <button className="rs-btn" data-cache-shot onClick={() => void cacheThisShot(app, node)}>{cacheShotLabel(app, node)}</button>
+      <p className="rs-insp__hint">Is this shot choppy? This adds a Cache / Bake node after it, finishes any fire or explosion that is still calculating, then stores every frame so it plays smoothly. You can see the new node on the graph: delete it to undo.</p>
+    </div>
+  );
+}
+
 function ColorLand({ id, ed, app }: ActionCtx) {
   return (
     <div className="rs-insp__sec" data-land-colors-panel>
@@ -463,6 +474,7 @@ function MakeNormalMap({ id, ed, app }: ActionCtx) {
 
 /** Every one-step setup of the inspector. To add one, add an entry here: the tab bar, the count and the page follow. */
 export const INSPECTOR_ACTIONS: InspectorAction[] = [
+  { id: 'cache-shot', page: 'add', section: 'Smooth playback', applies: ({ ed, node }) => canCacheShot({ ed }, node), Panel: CacheShot },
   { id: 'cut', page: 'add', section: 'Shape', applies: ({ node }) => canCutWithShape(node), Panel: CutAction },
   { id: 'move-result', page: 'add', section: 'Shape', applies: ({ node }) => canMoveResult(node), Panel: ({ id }) => <MoveResultPanel id={id} /> },
   { id: 'sdf-convert', page: 'add', section: 'Shape', applies: ({ node }) => node.type === 'sdf-3d', Panel: ({ id }) => <SdfConvertPanel id={id} /> },

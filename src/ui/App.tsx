@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Icon } from './components/Icon';
-import { DialogHost, ExportBar, SupportCard, Toasts } from './dialogs/Overlays';
+import { CacheShotBar, DialogHost, ExportBar, SupportCard, Toasts } from './dialogs/Overlays';
 import { GraphView } from './graph/GraphView';
 import { AddMenu } from './menus/AddMenu';
 import { NodeContextMenu } from './menus/NodeContextMenu';
@@ -183,6 +183,7 @@ export function App() {
       <LiveHost />
       <SocketPicker />
       <ExportBar />
+      <CacheShotBar />
       <SupportCard />
       <Toasts />
     </div>

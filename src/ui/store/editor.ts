@@ -67,6 +67,8 @@ import { applyTake, normalizeTimeline, type LoopRecordMode } from '../../engine/
 import { rateForFirstVideo } from '../lib/firstVideoRate';
 import { soundToWire } from '../lib/exportSound';
 import { makeWire, wireError } from '../lib/wireConvert';
+import { wireWhy } from '../lib/wireWhy';
+import { bridgeFor, bridgeInput } from '../../engine/bridges';
 import { cameraNodeFor, isHandheld, motionNodeParams } from '../lib/handheld';
 import { firstImagePort, inputsAccepting, outputsFeeding, paletteInputPort, sourceDefFor } from '../lib/sockets';
 import { effectivePins, isParamPort, layoutFor } from '../lib/layout';
@@ -963,6 +965,39 @@ export class Editor {
     this.editLevel((g) => this.pinPort(this.connectSlot(g, from, to, slot), to));
     if (converts) this.toast('Image to Mask added: the picture\'s brightness is the mask. Select it to use its alpha or one color instead.', 'info');
     return true;
+  }
+  /**
+   * A wire that cannot be made because the kinds differ: ONE line that says why in plain words and, when a node exists that turns
+   * one kind into the other, a button that adds it between the two ends with both wires, as one undo step.
+   */
+  explainBadWire(from: Edge['from'], to: Edge['to']): void {
+    const ft = outputType(this.level, this.registry, from.node, from.port);
+    const tt = inputType(this.level, this.registry, to.node, to.port);
+    if (!ft || !tt) return;
+    const err = connectError(this.level, this.registry, from, to);
+    if (!err) return;
+    if (canConnect(ft, tt.type)) return void this.toast(err, 'error');
+    const id = bridgeFor(this.registry, ft, tt.type);
+    const def = id ? this.registry.get(id) : undefined;
+    const actions = def ? [{ label: `Add ${def.title} between`, run: () => this.addBridgeBetween(from, to, def.id) }] : undefined;
+    this.toast(wireWhy(ft, tt.type), 'error', actions);
+  }
+  /** Add `type` between two sockets and wire both ends, ONE undo step. */
+  addBridgeBetween(from: Edge['from'], to: Edge['to'], type: string): void {
+    const def = this.registry.get(type);
+    const a = this.level.nodes.find((n) => n.id === from.node);
+    const b = this.level.nodes.find((n) => n.id === to.node);
+    const ft = outputType(this.level, this.registry, from.node, from.port);
+    if (!def || !a || !b || !ft) return;
+    const inPort = bridgeInput(def, ft);
+    const outPort = Object.keys(def.outputs)[0];
+    if (!inPort || !outPort) return;
+    this.editLevel((g) => {
+      const made = addNode(g, this.registry, type, { x: Math.round((a.x + b.x) / 2), y: Math.round((a.y + b.y) / 2 + 60) });
+      const mid = made.node.id;
+      const first = connect(made.graph, this.registry, from, { node: mid, port: inPort });
+      return this.pinPort(this.connectSlot(first, { node: mid, port: outPort }, to), to);
+    });
   }
   disconnect(edgeId: string): void {
     this.editLevel((g) => disconnect(g, edgeId));

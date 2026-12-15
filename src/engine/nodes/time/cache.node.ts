@@ -158,7 +158,7 @@ export default defineNode({
     // A compressed bake is only an approximation: a High quality render recalculates what is before it instead.
     best: () => ({ exportFromBake: false }),
   },
-  summary: (p) => (p.baked ? `${p.mode === 'live' ? 'live (baked kept)' : 'baked'}${p.bakedQuality === 'compressed' ? ' · compressed' : ''}` : 'not baked: pass-through'),
+  summary: (p) => (p.baked ? `${p.mode === 'live' ? 'live (cache kept)' : 'cached · plays from memory'}${p.bakedQuality === 'compressed' ? ' · compressed' : ''}` : 'not cached yet: passes the picture through'),
   async render(ctx) {
     const p = ctx.params;
     const ps = ctx.process!;

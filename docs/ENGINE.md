@@ -349,6 +349,7 @@ Which wire kinds may be joined, and what happens to the value on the way, lives 
 Each row is a pair (`from`, `to`) with one or more ways (`id`, chip words, one-sentence `describe`, optional `insertNode`); `ways[0]` is the default.
 A wire may carry `Edge.convert` (a way id, `/^[a-z0-9-]{1,40}$/`) to pick another way; absent means the default. `setWireConversion` in `graph.ts` sets it.
 
+- `src/engine/bridges.ts` (`bridgeFor(registry, from, to)`) names the node that turns one kind into another (a curated table, else a search for a simple node). The wire drag and tap-to-wire use it to offer "Add <node> between" when a wire does not fit; it never changes what `canConnect` allows.
 - `canConnect(from, to)` is `from === to || conversionFor(from, to) !== null`. Nothing else decides what can be joined.
 - The evaluator converts every wire whose two ends differ (inputs, params and `ctx.pull`) through `conversionWay(...)` and `runConversion(wayId, value, env)` in `src/engine/convert-run.ts`.
   Results that hold no texture are kept per (upstream result key + port, way id), so a still picture is converted once. The one special case kept in the engine: a `perPixel` color param

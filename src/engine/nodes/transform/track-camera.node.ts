@@ -91,6 +91,7 @@ export default defineNode({
       'Turn on Show track points to see what it locked on to: small dots that should stick to the scene. Then press Put a 3D object in this shot.',
       'Do more > Show room as points adds a Draw Points that draws the tracked spots in the room: dots that stay stuck to it (the Room points output).',
       'To use the camera in Blender, press Save for Blender and open the .glb file there.',
+      'Playing choppy once the 3D is in? Press Cache this shot in Do more on the Stack Layers node it made.',
     ],
     needs: [{ input: 'image', hint: 'The clip to follow. The camera has to move through the scene (walking, a slider, a drone); a camera that only turns on a tripod cannot be tracked.' }],
     seeAlso: ['splat-train', 'object-3d'],
