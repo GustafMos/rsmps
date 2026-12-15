@@ -2,6 +2,28 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.90.0-beta.23] - 2026-12-15
+
+Write your own effects, and calmer wire colours.
+
+### Added
+- **Picture Formula** (new node, Stylize): write a few short lines that say how every pixel gets its color, for example `r = mix(r, b, 0.5)`. It uses the same little language as Point Formula, so learning one teaches the other. Change the pixel's color (`r g b a`), read where it is (`x y`), how light it is (`bright`), the time, and four sliders (Value 1 to 4). Look at the picture somewhere else with `redA(x, y)`, `greenA`, `blueA`, `alphaA`, `brightA`; wire more pictures into B, C and D (Show all inputs) and use `redB(x, y)` and so on. It shows an effect as soon as it is added (red and blue swap in the dark parts). A wrong line is named with its line number and the picture goes through unchanged.
+- **Recipes** in the Picture Formula editor: RGB split, Scan lines, Wave, Threshold, Posterize, Swap red and blue in the darks, Tearing rows, Mirror left half. One tap replaces the lines (one undo step).
+- **Tap buttons for writing formulas**: a row of small buttons (letters, signs, sin( mix( ...) under the lines of Picture Formula and Point Formula adds a word where the cursor is.
+- Projects now remember which version of RSMPS made them. Every save, export and share link carries the version, and new projects are marked with the current "edition".
+- When a later version changes how something works, old projects will open as they were. Opening an older project shows one question: "Keep as it was" (nothing changes), "Convert a copy" (the original stays), or "Convert" (a backup is saved first and Undo works). Nothing converts unless you choose it.
+- While an older project is open, a small "Older version" tag beside the project name brings the question back.
+- A project made in a newer version than the app now says so plainly and asks you to update, instead of opening wrongly.
+
+### Changed
+- On a phone, the lines of a formula (and of Custom Shader) open in a full-screen editor with a Done button and the tap buttons above the keyboard.
+- Point Formula and Picture Formula accept `//` as well as `#` for notes in the lines.
+- Formula editors show the line problem straight under the lines, and the Examples menu can have its own name (Recipes).
+- One colour per kind of wire family. Wires and sockets now use eight colours instead of twenty-seven: amber for pictures, grey for numbers and colours, orange for motion, teal for sound, purple for 3D, pale yellow for points, red for things found in a picture. A small mark inside the dot tells the exact kind within a colour (a plain dot for a picture, a ring for a mask, a target for a position, and so on). Hover a socket to read it in words, for example "Mask (one channel) · Picture family". Terrain keeps its black wire.
+- A node's colour strip now shows what the node makes (picture, sound, 3D...), the same colours as the wires. Nodes that deal with the project itself (outputs, Recorder, Cache, Repeat, Loop, Retime, Time Offset) are near white. The Add menu keeps its sections; each item's chip uses the same colours.
+- The socket picker shows the kind of each socket, and groups sockets by family when they are of different kinds.
+- Sockets are drawn 14 px wide instead of 12 so the marks can be read; the tap area is unchanged.
+
 ## [0.90.0-beta.22] - 2026-12-15
 
 Smoke and fire that cast shadows, push things around and flow round them.
