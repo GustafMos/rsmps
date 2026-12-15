@@ -7,7 +7,8 @@ import { describe, it } from 'vitest';
 import { setCoreEnabled } from '../wasm/core';
 import { primitiveMesh } from '../engine/lib/primitive-mesh';
 import { scatterOnSurface, SCATTER_DEFAULTS, sprinkleThing, surfaceTriangles } from '../engine/lib/scatter-surface';
-import { crowdOnCore, simulateCrowd } from '../engine/lib/rearrange-crowd';
+import { Cloth, particleIndex } from '../engine/lib/cloth/solver';
+import { clothSettings } from '../engine/lib/cloth/presets';
 import { labelComponentsEx } from '../engine/lib/track-core';
 
 const on = process.env.CORE_BENCH === '1';
@@ -63,21 +64,6 @@ describe.skipIf(!on)('core bench', () => {
       compare('labelComponentsEx', `${w}x${h} ${kind}`, () => { labelComponentsEx(px, w, h, 128); });
     }
   });
-  it('crowd (all 240 steps and keyframes)', () => {
-    crowdOnCore.enabled = true; // off in the app (under 1.3x); on here so the number stays measured
-    // default detail is 96 (9216 cells); 10x the count is about 304 x 304
-    for (const [cols, runs] of [[96, 30], [304, 5]]) {
-      const n = cols * cols;
-      const r = rng(9);
-      const dest = Int32Array.from({ length: n }, (_, i) => i);
-      for (let i = n - 1; i > 0; i--) {
-        const j = Math.floor(r() * (i + 1));
-        [dest[i], dest[j]] = [dest[j], dest[i]];
-      }
-      compare('crowd advance', `${cols}x${cols} cells`, () => { simulateCrowd({ cols, rows: cols, dest, pushing: 0.5 }); }, runs);
-    }
-      crowdOnCore.enabled = false;
-  }, 600_000);
   it('scatter: surface triangles', () => {
     const torus = primitiveMesh('torus')!;
     const I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
@@ -92,6 +78,29 @@ describe.skipIf(!on)('core bench', () => {
     for (const [parts, count] of [[1, 400], [10, 4000]]) {
       const list = Array.from({ length: parts }, () => ({ mesh: torus, matrix: I }));
       compare('scatter (surface + copies)', `${parts * torus.triangleCount} tris, ${count} copies`, () => { scatterOnSurface(surfaceTriangles(list), sprinkleThing(), null, { ...SCATTER_DEFAULTS, count }); });
+    }
+  });
+  it('cloth: one simulated frame (Normal quality, 8 small steps)', () => {
+    for (const big of [false, true]) {
+      for (const kind of ['flag', 'drape'] as const) {
+        const probe = clothSettings({ width: kind === 'flag' ? 1.5 : 1.2, height: kind === 'flag' ? 1 : 1.2, fabric: 'cotton', quality: 'normal', fps: 24, pins: [] });
+        const nx = big ? probe.nx * 2 : probe.nx, ny = big ? probe.ny * 2 : probe.ny; // twice across and down = 4x the particles
+        const pins = kind === 'flag' ? Array.from({ length: ny }, (_, j) => particleIndex(nx, 0, j)) : [];
+        const cloth = new Cloth({ ...probe, nx, ny, pins });
+        const wind = { velocity: [7, 0.4, 1.2] as const, gust: 0.5, turbulence: 0.6 };
+        const colliders = [{ kind: 'sphere' as const, center: [0, 0.1, 0] as const, radius: 0.25 }, { kind: 'plane' as const, normal: [0, 1, 0] as const, offset: -0.2 }];
+        if (kind === 'flag') cloth.reset(cloth.flatPose());
+        else {
+          const pos = new Float64Array(cloth.count * 3);
+          for (let j = 0; j < cloth.ny; j++) for (let i = 0; i < cloth.nx; i++) {
+            const k = (j * cloth.nx + i) * 3;
+            pos[k] = (i / (cloth.nx - 1) - 0.5) * 1.2; pos[k + 1] = 0.7; pos[k + 2] = (j / (cloth.ny - 1) - 0.5) * 1.2;
+          }
+          cloth.reset(pos);
+        }
+        const frame = kind === 'flag' ? { wind } : { colliders };
+        compare(`cloth ${kind} (ms per frame)`, `${cloth.nx}x${cloth.ny} = ${cloth.count} particles`, () => { cloth.step(frame); }, 100);
+      }
     }
   });
   it('table', () => {

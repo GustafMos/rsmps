@@ -9,8 +9,6 @@
  * inputs always give the same trajectories. Positions are in cell units (cell i is at (x + 0.5, y + 0.5)).
  */
 
-import { getCore, type CoreExports } from '../../wasm/core';
-
 export const CROWD_STEPS = 240;
 /** One keyframe every this many steps: 241 steps -> 31 keyframes, about 16 MB at 256 x 256 cells. */
 export const CROWD_KEY_EVERY = 8;
@@ -44,16 +42,6 @@ function hash01(i: number): number {
   return (h >>> 0) / 4294967296;
 }
 
-/**
- * The Rust step (rust/core/src/crowd.rs) gives the same numbers bit for bit, but measured it is only about 1.3x faster at the default
- * detail and 1.1x at ten times the pixels (the work is memory bound), under the 1.3x the project asks of a kernel. So it is switched
- * off: the JavaScript steps run. Tests and the benchmark switch it on to keep it checked; flip `enabled` here if a faster version lands.
- */
-export const crowdOnCore = { enabled: false };
-
-/** A simulation that is dropped before it finishes must still give its core memory back. */
-const coreCleanup = new FinalizationRegistry<{ core: CoreExports; ptr: number; bytes: number }>((r) => r.core.rs_free(r.ptr, r.bytes));
-
 export class CrowdSimulator {
   readonly cols: number;
   readonly rows: number;
@@ -71,8 +59,6 @@ export class CrowdSimulator {
   private readonly binHead: Int32Array;
   private readonly binNext: Int32Array;
   private stepNo = 0;
-  /** When the Rust core runs the steps, all the arrays live in its memory (so nothing is copied per step); see `advanceCore`. */
-  private coreRun: { core: CoreExports; ptr: number; bytes: number } | null = null;
   private readonly maxSpeed: number;
   readonly trajectory: CrowdTrajectory;
 
@@ -103,7 +89,6 @@ export class CrowdSimulator {
       this.kScale[i] = 0.75 + 0.5 * hash01(i); // pixels pull a little differently, so they overtake each other
     }
     this.trajectory = { cols, rows, count: n, keyframes: [], bytes: 0 };
-    this.startCore();
     this.keyframe();
   }
 
@@ -114,50 +99,11 @@ export class CrowdSimulator {
     return this.stepNo / CROWD_STEPS;
   }
 
-  /** Move the simulation into the Rust core's memory, when the core is there. */
-  private startCore(): void {
-    const core = crowdOnCore.enabled ? getCore() : null;
-    if (!core || this.n === 0) return;
-    const n = this.n;
-    const bytes = n * 11 * 4;
-    const ptr = core.rs_alloc(bytes);
-    const mem = new Float32Array(core.memory.buffer, ptr, n * 9);
-    mem.set(this.x, 0);
-    mem.set(this.y, n);
-    mem.set(this.vx, 2 * n);
-    mem.set(this.vy, 3 * n);
-    mem.set(this.ax, 4 * n);
-    mem.set(this.ay, 5 * n);
-    mem.set(this.tx, 6 * n);
-    mem.set(this.ty, 7 * n);
-    mem.set(this.kScale, 8 * n);
-    this.coreRun = { core, ptr, bytes };
-    coreCleanup.register(this, { core, ptr, bytes }, this);
-  }
-
-  private endCore(): void {
-    const run = this.coreRun;
-    if (!run) return;
-    this.coreRun = null;
-    coreCleanup.unregister(this);
-    run.core.rs_free(run.ptr, run.bytes);
-  }
-
   private keyframe(): void {
     const f = new Float32Array(this.n * 2);
-    const run = this.coreRun;
-    if (run) {
-      const n = this.n;
-      const m = new Float32Array(run.core.memory.buffer, run.ptr, n * 2);
-      for (let i = 0; i < n; i++) {
-        f[i * 2] = m[i];
-        f[i * 2 + 1] = m[n + i];
-      }
-    } else {
-      for (let i = 0; i < this.n; i++) {
-        f[i * 2] = this.x[i];
-        f[i * 2 + 1] = this.y[i];
-      }
+    for (let i = 0; i < this.n; i++) {
+      f[i * 2] = this.x[i];
+      f[i * 2 + 1] = this.y[i];
     }
     this.trajectory.keyframes.push(f);
     this.trajectory.bytes += f.byteLength;
@@ -171,28 +117,10 @@ export class CrowdSimulator {
       if (this.stepNo % CROWD_KEY_EVERY === 0) this.keyframe();
       if (performance.now() - t0 >= budgetMs) break;
     }
-    if (this.done) this.endCore();
     return this.done;
   }
 
   private advance(): void {
-    if (this.coreRun) return this.advanceCore();
-    this.advanceJs();
-  }
-
-  private advanceCore(): void {
-    const { core, ptr } = this.coreRun!;
-    const s = this.stepNo / CROWD_STEPS;
-    // the same three numbers the JavaScript version works out below, so both versions step identically
-    const k = 0.001 + 0.018 * s * s;
-    const damp = 0.97 - 0.07 * Math.max(0, (s - 0.5) * 2) ** 2;
-    const push = 0.012 + 0.09 * this.pushing;
-    core.rs_crowd_advance(ptr, this.n, this.cols, this.rows, k, damp, push, this.pushing > 0 ? 1 : 0, this.maxSpeed);
-    this.stepNo++;
-  }
-
-  /** The JavaScript version: the reference the Rust one is tested against, and the fallback. */
-  private advanceJs(): void {
     const { n, cols, rows, x, y, vx, vy, ax, ay, binHead, binNext, tx, ty, kScale } = this;
     const s = this.stepNo / CROWD_STEPS;
     // the pull grows over time; the crowd gets heavier-damped toward the end so it settles

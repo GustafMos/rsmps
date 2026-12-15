@@ -40,32 +40,35 @@ the golden projects with the core on. If a golden changes, keep that kernel on J
 
 ## Kernels and numbers
 
-Median of 30 runs (5 for the largest crowd), including all copying in and out. Machine: a shared cloud container, so expect noise.
+Median of 30 runs (100 for cloth), including all copying in and out. Machine: a shared cloud container, so the JavaScript numbers
+swing by up to 40 percent from run to run (cloth runs of the same build gave 1.3x to 2.2x); read the speedups as "about", not exact.
+Run it with `CORE_BENCH=1 npx vitest run src/bench/core-bench.test.ts`.
 
 | kernel | size | JS ms | Rust ms | speedup |
 |---|---|---|---|---|
-| labelComponentsEx | 256x144 blobby | 0.968 | 0.325 | 2.98x |
-| labelComponentsEx | 256x144 speckle | 1.240 | 0.745 | 1.66x |
-| labelComponentsEx | 256x256 blobby | 1.617 | 0.586 | 2.76x |
-| labelComponentsEx | 256x256 speckle | 2.541 | 1.524 | 1.67x |
-| crowd advance (switched off: under 1.3x) | 96x96 cells | 489.624 | 371.653 | 1.32x |
-| crowd advance (switched off: under 1.3x) | 304x304 cells | 6330.564 | 5665.291 | 1.12x |
-| surfaceTriangles | 3072 triangles | 0.447 | 0.128 | 3.50x |
-| surfaceTriangles | 30720 triangles | 6.169 | 2.119 | 2.91x |
-| surfaceTriangles | 122880 triangles | 24.151 | 9.458 | 2.55x |
-| scatter (surface + copies) | 3072 tris, 400 copies | 1.355 | 0.899 | 1.51x |
-| scatter (surface + copies) | 30720 tris, 4000 copies | 13.165 | 9.683 | 1.36x |
-| labelComponentsEx | 256x144 blobby | 0.968 | 0.325 | 2.98x |
-| labelComponentsEx | 256x144 speckle | 1.240 | 0.745 | 1.66x |
-| labelComponentsEx | 256x256 blobby | 1.617 | 0.586 | 2.76x |
-| labelComponentsEx | 256x256 speckle | 2.541 | 1.524 | 1.67x |
-| crowd advance (switched off: under 1.3x) | 96x96 cells | 489.624 | 371.653 | 1.32x |
-| crowd advance (switched off: under 1.3x) | 304x304 cells | 6330.564 | 5665.291 | 1.12x |
-| surfaceTriangles | 3072 triangles | 0.447 | 0.128 | 3.50x |
-| surfaceTriangles | 30720 triangles | 6.169 | 2.119 | 2.91x |
-| surfaceTriangles | 122880 triangles | 24.151 | 9.458 | 2.55x |
-| scatter (surface + copies) | 3072 tris, 400 copies | 1.355 | 0.899 | 1.51x |
-| scatter (surface + copies) | 30720 tris, 4000 copies | 13.165 | 9.683 | 1.36x |
+| labelComponentsEx | 256x144 blobby | 0.811 | 0.334 | 2.43x |
+| labelComponentsEx | 256x144 speckle | 1.119 | 0.731 | 1.53x |
+| labelComponentsEx | 256x256 blobby | 1.299 | 0.591 | 2.20x |
+| labelComponentsEx | 256x256 speckle | 2.567 | 1.566 | 1.64x |
+| surfaceTriangles | 3072 triangles | 0.313 | 0.162 | 1.93x |
+| surfaceTriangles | 30720 triangles | 2.940 | 2.105 | 1.40x |
+| surfaceTriangles | 122880 triangles | 22.282 | 8.566 | 2.60x |
+| scatter, whole node work (surface + copies) | 3072 tris, 400 copies | 1.774 | 1.578 | 1.12x |
+| scatter, whole node work (surface + copies) | 30720 tris, 4000 copies | 18.400 | 15.520 | 1.19x |
+| cloth flag, one frame (8 small steps) | 36x24 = 864 particles | 1.668 | 1.096 | 1.52x |
+| cloth drape over a sphere and floor, one frame | 36x36 = 1296 particles | 2.442 | 1.535 | 1.59x |
+| cloth flag, one frame | 72x48 = 3456 particles (4x) | 7.048 | 5.129 | 1.37x |
+| cloth drape, one frame | 72x72 = 5184 particles (4x) | 9.586 | 7.064 | 1.36x |
 
-Not moved: the per-copy vertex loop of Scatter on Surface (the node as a whole gains less than the surface step alone), cloth
-`substep`/`aero`, and the other hot spots listed in the profile (`lerpPose`, `dist2Tri`, `oneRound`, `refineOnce`, `stepOnce`).
+Cloth (`rust/core/src/cloth.rs`): one call per frame does the wind, every small step, the pass over the links, air, pins and all
+collider kinds; positions and speeds are copied in and out once per frame (the core keeps nothing between frames, so there is
+nothing to free). Bit-identical to JavaScript: the parity tests compare 60 frames exactly.
+
+Not moved: the per-copy vertex loop of Scatter on Surface (measured: about 4 of 11 ms of the node; moving it would take the node to
+about 1.6x at best, not clearly above 1.5x, for a lot of code), and the other hot spots of the profile (`lerpPose`, `dist2Tri`,
+`oneRound`, `refineOnce`, `stepOnce`). The Rearrange Pixels crowd step was tried on the core, gave only 1.1x to 1.3x (it is memory
+bound) and was removed.
+
+## Running tests with the core off
+
+`CORE_OFF=1 npx vitest run <files>` runs the tests with every kernel on its JavaScript version (`src/wasm/core-off.setup.ts`).

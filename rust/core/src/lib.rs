@@ -3,7 +3,7 @@
 
 use std::alloc::{alloc_zeroed, dealloc, Layout};
 
-mod crowd;
+mod cloth;
 mod jsmath;
 mod surface;
 mod label;

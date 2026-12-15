@@ -1,8 +1,10 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { coreAvailable, getCore, setCoreEnabled } from './core';
 import { primitiveMesh } from '../engine/lib/primitive-mesh';
 import { scatterOnSurface, SCATTER_DEFAULTS, sprinkleThing, surfaceTriangles } from '../engine/lib/scatter-surface';
-import { crowdOnCore, simulateCrowd } from '../engine/lib/rearrange-crowd';
+import { Cloth, particleIndex } from '../engine/lib/cloth/solver';
+import { clothSettings } from '../engine/lib/cloth/presets';
+import type { ClothFrame } from '../engine/lib/cloth/types';
 import { labelComponentsEx, labelComponentsExJs } from '../engine/lib/track-core';
 
 afterEach(() => setCoreEnabled(true));
@@ -74,44 +76,6 @@ describe('Rust core: label components', () => {
   });
 });
 
-function shuffled(n: number, seed: number): Int32Array {
-  const r = rng(seed);
-  const a = Int32Array.from({ length: n }, (_, i) => i);
-  for (let i = n - 1; i > 0; i--) {
-    const j = Math.floor(r() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
-
-describe('Rust core: crowd motion (switched off in the app, see crowdOnCore)', () => {
-  beforeAll(() => { crowdOnCore.enabled = true; });
-  afterAll(() => { crowdOnCore.enabled = false; });
-  for (const [cols, rows, pushing] of [[1, 1, 0.5], [2, 3, 0.5], [24, 20, 0.5], [24, 20, 0], [40, 30, 1], [64, 48, 0.2]] as const) {
-    it(`${cols}x${rows} pushing ${pushing}: every keyframe is identical to JS`, () => {
-      const dest = shuffled(cols * rows, cols * 31 + rows);
-      setCoreEnabled(false);
-      const js = simulateCrowd({ cols, rows, dest, pushing });
-      setCoreEnabled(true);
-      const rs = simulateCrowd({ cols, rows, dest, pushing });
-      expect(rs.keyframes.length).toBe(js.keyframes.length);
-      for (let k = 0; k < js.keyframes.length; k++) expect(Array.from(rs.keyframes[k])).toEqual(Array.from(js.keyframes[k]));
-    });
-  }
-  it('a tight crowd with full pushing agrees closely', () => {
-    const cols = 8;
-    const rows = 8;
-    const dest = shuffled(cols * rows, 3);
-    setCoreEnabled(false);
-    const js = simulateCrowd({ cols, rows, dest, pushing: 1 });
-    setCoreEnabled(true);
-    const rs = simulateCrowd({ cols, rows, dest, pushing: 1 });
-    const a = js.keyframes[js.keyframes.length - 1];
-    const b = rs.keyframes[rs.keyframes.length - 1];
-    for (let i = 0; i < a.length; i++) expect(Math.abs(a[i] - b[i])).toBeLessThan(1e-4);
-  });
-});
-
 describe('Rust core: surface triangles (scatter)', () => {
   const I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
   const turned = [0.8, 0.6, 0, 0, -0.6, 0.8, 0, 0, 0, 0, 1, 0, 1.5, -2, 0.25, 1];
@@ -159,5 +123,105 @@ describe('Rust core: surface triangles (scatter)', () => {
       expect(Array.from(b.positions)).toEqual(Array.from(a.positions));
       expect(Array.from(b.normals)).toEqual(Array.from(a.normals));
     }
+  });
+});
+
+describe('Rust core: cloth frame', () => {
+  const FPS = 24;
+  type Scene = { name: string; make: (big: boolean) => { cloth: Cloth; frame: (f: number) => ClothFrame } };
+  const base = (big: boolean, o: { w: number; h: number; pins: (nx: number, ny: number) => number[]; fabric?: 'silk' | 'cotton' | 'canvas' | 'heavy' }) => {
+    const probe = clothSettings({ width: o.w, height: o.h, fabric: o.fabric ?? 'cotton', quality: 'normal', fps: FPS, pins: [] });
+    const nx = big ? probe.nx * 2 : probe.nx, ny = big ? probe.ny * 2 : probe.ny; // twice across and down = 4x the particles
+    return new Cloth({ ...probe, nx, ny, pins: o.pins(nx, ny) });
+  };
+  const scenes: Scene[] = [
+    {
+      name: 'flag in a gusty wind',
+      make: (big) => {
+        const cloth = base(big, { w: 1.5, h: 1, pins: (nx, ny) => Array.from({ length: ny }, (_, j) => particleIndex(nx, 0, j)) });
+        cloth.reset(cloth.flatPose());
+        const wind = { velocity: [7, 0.4, 1.2], gust: 0.5, turbulence: 0.6 } as const;
+        return { cloth, frame: () => ({ wind }) };
+      },
+    },
+    {
+      name: 'cloth dropped over a sphere, a capsule, a tilted moving box and a floor',
+      make: (big) => {
+        const cloth = base(big, { w: 1.2, h: 1.2, pins: () => [], fabric: 'silk' });
+        const pos = new Float64Array(cloth.count * 3);
+        for (let j = 0; j < cloth.ny; j++) for (let i = 0; i < cloth.nx; i++) {
+          const k = (j * cloth.nx + i) * 3;
+          pos[k] = (i / (cloth.nx - 1) - 0.5) * 1.2; pos[k + 1] = 0.7; pos[k + 2] = (j / (cloth.ny - 1) - 0.5) * 1.2;
+        }
+        cloth.reset(pos);
+        return {
+          cloth,
+          frame: (f) => ({
+            colliders: [
+              { kind: 'sphere', center: [0.1, 0.1 + 0.002 * f, 0], radius: 0.25 },
+              { kind: 'capsule', a: [-0.5, 0.15, 0.2], b: [0.4, 0.2, -0.2 + 0.003 * f], radius: 0.1 },
+              { kind: 'box', center: [-0.3, 0.05, -0.3], half: [0.15, 0.1, 0.15], rot: [0, Math.sin(0.4 + 0.01 * f), 0, Math.cos(0.4 + 0.01 * f)] },
+              { kind: 'plane', normal: [0, 1, 0], offset: -0.2 },
+            ],
+          }),
+        };
+      },
+    },
+    {
+      name: 'cape pinned along the top, shoulders moving, in a breeze',
+      make: (big) => {
+        const cloth = base(big, { w: 0.6, h: 0.9, pins: (nx) => Array.from({ length: nx }, (_, i) => particleIndex(nx, i, 0)), fabric: 'heavy' });
+        cloth.reset(cloth.flatPose());
+        return {
+          cloth,
+          frame: (f) => {
+            const pins: number[] = [];
+            for (let i = 0; i < cloth.nx; i++) pins.push((i / (cloth.nx - 1) - 0.5) * 0.6 + 0.01 * f, 0.9 + 0.1 * Math.sin(f * 0.2), 0.02 * f);
+            return {
+              pins,
+              wind: { velocity: [0, 0, -3], gust: 0.3, turbulence: 0.3 },
+              colliders: [{ kind: 'capsule', a: [0.01 * f, 0.9, -0.1 + 0.02 * f], b: [0.01 * f, 0.2, -0.1 + 0.02 * f], radius: 0.15 }],
+            };
+          },
+        };
+      },
+    },
+  ];
+  for (const sc of scenes) {
+    for (const big of [false, true]) {
+      it(`${sc.name}${big ? ' (4x grid)' : ''}: 60 frames identical to JS, bit for bit`, () => {
+        const run = (core: boolean) => {
+          setCoreEnabled(core);
+          const { cloth, frame } = sc.make(big);
+          for (let f = 0; f < 60; f++) cloth.step(frame(f));
+          return { pos: Array.from(cloth.pos), vel: Array.from(cloth.vel) };
+        };
+        const js = run(false);
+        const rs = run(true);
+        expect(rs.pos).toEqual(js.pos);
+        expect(rs.vel).toEqual(js.vel);
+        expect(js.pos.every(Number.isFinite)).toBe(true);
+      });
+    }
+  }
+  it('wind noise agrees for an odd seed and cloth far from the origin (negative and huge coordinates)', () => {
+    const run = (core: boolean) => {
+      setCoreEnabled(core);
+      const probe = clothSettings({ width: 1.5, height: 1, fabric: 'silk', quality: 'phone', fps: FPS, pins: [] });
+      const cloth = new Cloth({ ...probe, seed: -3.7 });
+      cloth.reset(cloth.flatPose([-5e5, -7.5, 3e9]));
+      for (let f = 0; f < 30; f++) cloth.step({ wind: { velocity: [-4, 2, 5], gust: 1.2, turbulence: 1 } });
+      return Array.from(cloth.pos).concat(Array.from(cloth.vel));
+    };
+    const js = run(false);
+    expect(run(true)).toEqual(js);
+  });
+  it('the core really runs the frame (not silently the JS fallback)', () => {
+    const { cloth } = scenes[0].make(false);
+    const run = (cloth as unknown as { stepOnCore(sub: number, dt: number, wd: null, wt: number): boolean }).stepOnCore.bind(cloth);
+    setCoreEnabled(true);
+    expect(run(8, 1 / 24 / 8, null, 0.02)).toBe(true);
+    setCoreEnabled(false);
+    expect(run(8, 1 / 24 / 8, null, 0.02)).toBe(false);
   });
 });

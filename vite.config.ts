@@ -47,7 +47,7 @@ export default defineConfig(() => {
     // .claude holds temporary working copies of the project: their tests are not this tree's tests
     // src/golden is the golden-projects check: it has its own CI job and `npm run golden` (scripts/golden.mjs sets GOLDEN_RUN), so the normal run skips it.
     // CI draws through software Vulkan on a shared runner: same tests, more time
-    test: { testTimeout: process.env.CI ? 120_000 : 30_000, exclude: ['**/node_modules/**', '**/dist/**', '.claude/**', ...(process.env.GOLDEN_RUN === '1' ? [] : ['src/golden/**'])] },
+    test: { setupFiles: process.env.CORE_OFF === '1' ? ['./src/wasm/core-off.setup.ts'] : [], testTimeout: process.env.CI ? 120_000 : 30_000, exclude: ['**/node_modules/**', '**/dist/**', '.claude/**', ...(process.env.GOLDEN_RUN === '1' ? [] : ['src/golden/**'])] },
     worker: {
       format: 'es' as const,
     },
