@@ -22,7 +22,7 @@ import { PhoneEditorSheet } from './PhoneEditorSheet';
 import { DataView } from '../data-view/DataView';
 import { openDataSheet, useDataSheet } from '../data-view/dataStore';
 import { PhoneTransport } from './PhoneTransport';
-import { isGameTab } from '../store/editor';
+import { isGameProject } from '../store/editor';
 import { GameBar } from '../transport/GameBar';
 import { dispatchShell, showTab, useShell } from './shellStore';
 import { PHONE_TABS, viewerMode, type PhoneTab } from './shellState';
@@ -46,11 +46,11 @@ const TABS: Record<PhoneTab, { label: string; icon: IconName }> = {
  * Inspector, so the result is always in sight while editing. Landscape: the viewer sits on the left, the current tab on the right.
  */
 export function PhoneShell() {
-  const { ed } = useApp();
+  const { ed, io } = useApp();
   const vp = useViewport();
   const shell = useShell((s) => s);
   const mode = useEd((s) => s.mode);
-  const isGame = useEd((s) => isGameTab(s));
+  const isGame = useEd((s) => isGameProject(s, io.registry));
   const scanStage = useEd((s) => s.scanStage);
   const timelineNode = useEd((s) => s.timelineNode);
   const timelineIsMedia = useEd((s) => s.graph.nodes.find((n) => n.id === s.timelineNode)?.type === MEDIA_TIMELINE_ID);

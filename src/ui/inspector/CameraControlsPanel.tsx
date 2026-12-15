@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useDevices } from '../components/DeviceField';
-import { useApp } from '../store/context';
+import { useApp, usePlayer } from '../store/context';
 import type { NodeInstance } from '../../engine/types';
 import { cameraSource, parseCameraExtra } from '../../engine/lib/live-source';
 import { fromUnit, hasTorch, modesOf, rangeOf, toUnit, type Range } from '../../io/camera-controls';
@@ -37,6 +37,7 @@ function Slider({ label, value, min, max, step, text, disabled, onChange }: { la
  */
 export function CameraControlsPanel({ node, wired }: { node: NodeInstance; wired: ReadonlySet<string> }) {
   const { io, ed } = useApp();
+  const playing = usePlayer((s) => s.playing);
   const [info, setInfo] = useState<CameraInfo>(EMPTY);
   const sourceText = JSON.stringify(cameraSource(node.params));
   useEffect(() => {
@@ -149,8 +150,13 @@ export function CameraControlsPanel({ node, wired }: { node: NodeInstance; wired
     <div className="rs-insp__sec" data-camera-controls>
       <div className="rs-caps">Camera</div>
       <p className="rs-insp__hint" data-camera-status role="status">
-        {info.turnLine ? info.turnLine : info.open ? `Using ${camName || (sideWord ? `the ${sideWord} camera` : 'the default camera')} · zoom ${fmt(zoomNow)}x${w && h ? ` · ${w} × ${h}` : ''}` : 'The camera is not open right now.'}
+        {info.turnLine ? info.turnLine : info.open ? `Using ${camName || (sideWord ? `the ${sideWord} camera` : 'the default camera')} · zoom ${fmt(zoomNow)}x${w && h ? ` · ${w} × ${h}` : ''}` : 'The camera starts when you press Play (Space).'}
       </p>
+      {!info.open && !info.turnLine && !info.error && !playing && (
+        <div className="rs-insp__actions">
+          <button className="rs-btn rs-btn--primary" style={{ minHeight: 40 }} data-camera-start onClick={() => io.player.play()}>Start camera</button>
+        </div>
+      )}
       {info.canRefresh && (
         <div className="rs-insp__actions">
           <button className="rs-btn" onClick={() => io.devices.refreshCamera(JSON.parse(sourceText))}>Refresh now</button>

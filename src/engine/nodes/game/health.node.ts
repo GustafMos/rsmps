@@ -6,6 +6,7 @@ export default defineNode({
   id: 'health',
   title: 'Health',
   category: 'game',
+  madeFor: ['game'],
   keepsState: true,
   description:
     'Your hero\'s health. It drains while enemies touch you and the game is over when it is empty. Wire the Horde\'s Touching into Damage. Dead turns to 1 at the end: send it through a From last frame to freeze the hero and the swarm.',

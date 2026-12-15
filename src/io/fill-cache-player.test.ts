@@ -4,7 +4,7 @@
  * stops the filling for good, and waitForSpareTime resolves when the player is idle.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Registry } from '../engine/define';
+import { defineNode, Registry } from '../engine/define';
 import { Engine } from '../engine/engine';
 import { registerBuiltins } from '../engine/nodes';
 import { testGpu } from '../engine/testing';
@@ -337,4 +337,64 @@ describe('Fill cache speed (paused)', () => {
       }
     }
   }, 240_000);
+});
+
+describe('Fill cache with a picture that sharpens over several asks (provisional)', () => {
+  it('a node that is provisional three times and then final is stored once, after the fourth ask', async () => {
+    const gpu = await testGpu();
+    const registry = new Registry();
+    registerBuiltins(registry);
+    const asks = new Map<number, number>();
+    let notesSeen = 0;
+    registry.register(
+      defineNode({
+        id: 'sharpens-test',
+        title: 'Sharpens (test)',
+        category: 'filter',
+        description: 'Test node: frame 5 is provisional three times, then final.',
+        inputs: { image: { type: 'image', required: true } },
+        outputs: { image: { type: 'image' } },
+        params: {},
+        render(ctx) {
+          const n = (asks.get(ctx.time.frame) ?? 0) + 1;
+          asks.set(ctx.time.frame, n);
+          if (ctx.time.frame === 5) {
+            if (n <= 3) ctx.provisional(`Sharpening ${n} of 4`);
+            else ctx.note('Done');
+            notesSeen++;
+          }
+          return { image: ctx.in.image! };
+        },
+      }),
+    );
+    const host: Host = { assetInfo: () => null, assetFrame: async () => null, signal: () => 0 };
+    const engine = new Engine(gpu, registry, host);
+    const gate = new EvalGate(engine);
+    const audio = { running: false, wasStarted: false, onStateChange: () => () => undefined, setAssets() {}, hasSignals: () => false, hasAudio: () => false, setGraph() {}, setTransport() {}, setVolume() {}, start: async () => undefined, stop() {}, meter: () => null };
+    const router = { exporting: false, fps: 24, flushHistory() {}, recordFrame() {}, onExportEnd: null };
+    const library = { version: 1, playing: false, assetAudio: async () => null };
+    const player = new PlayerImpl({ gpu, gate, registry, audio, library, router, phoneAudio: undefined } as never);
+    const target = gpu.device.createTexture({ size: [16, 16], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+    const inner = player as unknown as { canvas: unknown; ctx: unknown; cache: { has(f: number, p: number): boolean } };
+    inner.canvas = { width: 0, height: 0, style: {} };
+    inner.ctx = { getCurrentTexture: () => target, configure() {}, unconfigure() {} };
+    const a = addNode(createGraph('prov'), registry, 'noise', { x: 0, y: 0 }, {});
+    const b = addNode(a.graph, registry, 'sharpens-test', { x: 0, y: 0 }, {});
+    const c = addNode(b.graph, registry, 'image-out', { x: 0, y: 0 }, {});
+    let graph = connect(c.graph, registry, { node: a.node.id, port: 'image' }, { node: b.node.id, port: 'image' });
+    graph = connect(graph, registry, { node: b.node.id, port: 'image' }, { node: c.node.id, port: 'image' });
+    graph.project = { ...graph.project, width: 160, height: 90, fps: 24, duration: 8 / 24, loop: true };
+    player.setViewerTarget({ cssWidth: 80, cssHeight: 45, dpr: 1 });
+    player.setView({ graph, node: c.node.id, item: 0, itemCount: 1 });
+    await sleep(400);
+    player.setFillCache(true);
+    expect(await until(() => player.getState().fillCache.state === 'done', 40_000)).toBe(true);
+    expect(player.getState().cachedFrames.has(5)).toBe(true);
+    expect(player.getState().cachedFrames.size).toBe(8);
+    // frame 5 was asked four times (three provisional, one final), stored once: no other frame was asked for again
+    expect(asks.get(5)).toBe(4);
+    expect(notesSeen).toBe(4);
+    for (const [f, n] of asks) if (f !== 5) expect(n, `frame ${f}`).toBeLessThanOrEqual(2);
+    player.dispose();
+  }, 90_000);
 });

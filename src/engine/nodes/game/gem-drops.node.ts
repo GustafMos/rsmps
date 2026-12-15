@@ -6,6 +6,7 @@ export default defineNode({
   id: 'gem-drops',
   title: 'Gem Drops',
   category: 'game',
+  madeFor: ['game'],
   keepsState: true,
   description:
     'Leaves a glowing gem where each enemy falls. Walk close and the gems fly to you. Gems counts how many you have collected: show it on screen or wire it into an Auto Attack\'s Power-up to get stronger.',

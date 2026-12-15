@@ -92,7 +92,7 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
   const rawError = usePlayer((s) => s.errors.get(fullId));
   const missingReq = useMemo(() => missingCapabilities(io, def), [io, def]);
   const workNote = useWorkModeNote(node, def, fullId);
-  const liveWarn = workNote?.kind === 'live' ? workNote.text : '';
+  const liveWarn = workNote?.kind === 'live' || workNote?.kind === 'madefor' ? workNote.text : '';
   // one clear message instead of the raw engine error when the app cannot run this node here
   const error = missingReq.length ? (rawError ? missingReq[0].explanation : undefined) : rawError;
   const wired = useMemo(() => new Set(wiredSig ? wiredSig.split(',') : []), [wiredSig]);

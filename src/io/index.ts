@@ -230,6 +230,7 @@ export const createIo: CreateIo = async () => {
   // Process mode: one scheduler for every long job (bake, clip analysis...). Bake is a thin layer over it.
   const processes = new ProcessRuntime({ engine, gpu, registry, gate, library, player, governor, activeProject: () => projects.activeId() });
   library.liveProcess = (id) => processes.live(id);
+  library.refineAllowed = () => !player.isPlaying; // a raytraced picture waits for playback to stop, so playback keeps its frame rate
   library.splatTrain = createSplatTrainHost() ?? undefined; // desktop app only: Splat from Video's COLMAP + Brush pipeline
   library.cameraTrack = createCameraTrackHost() ?? undefined; // desktop app only: Track Camera's COLMAP pipeline
   exporter.setProcesses(processes); // the export gate

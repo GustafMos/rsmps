@@ -7,6 +7,7 @@ import { deformUniforms, type DeformFeat, type DeformP, deformFeatures } from '.
 import { materialKey, materialRasterData, materialRasterGroup, materialRasterLayout, materialRasterWgsl, MATERIAL_RASTER_BYTES } from './gen-material';
 import { cameraUniforms, FRAME_WGSL, groundUniforms, pivotedPos, RAY_WGSL, type GroundP } from './gen-3d';
 import { skyToDisplay } from './sky';
+import { renderRaytraced } from './raytrace/rt-render';
 import { renderLiquid } from './liquid/render';
 import { encodeFireLights, FIRE_LIGHT_FLOATS, MAX_FIRE_LIGHTS, renderGas } from './gas/render';
 import { drawFog } from './fog';
@@ -121,7 +122,7 @@ const MAX_MSAA_BYTES = 700 * 1024 * 1024;
 const MAX_WIRE_TRIANGLES = 300_000;
 
 /** Filmic tone map + the sRGB curve (linear HDR in, display 0..1 out); the same curve is in lib/sky.ts `skyToDisplay`. Needs PRELUDE. */
-const TONE_WGSL = /* wgsl */ `
+export const TONE_WGSL = /* wgsl */ `
 fn skyToDisplay(c: vec3f) -> vec3f {
   let x = max(c, vec3f(0.0));
   let t = clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), vec3f(0.0), vec3f(1.0));
@@ -1009,6 +1010,10 @@ export interface ModelRenderCtx {
   readonly item: { readonly index: number; readonly count: number };
   /** 'final' for export: the smoke and fire shadow pictures get twice the side. */
   readonly quality?: 'preview' | 'final';
+  /** The node's `RenderCtx.provisional` (the Raytraced 3D Scene asks for itself again while its picture sharpens). Absent in plain callers. */
+  provisional?(note: string): void;
+  /** The node's `RenderCtx.note`: a steady line on the node's face ("Raytraced pictures are made on a computer..."). */
+  note?(text: string): void;
 }
 
 const FLAG: Record<keyof DeformFeat, number> = { noise: 1, map: 2, cyl: 4, inflate: 8, twist: 16, bend: 32, taper: 64, morph: 128, melt: 256, explode: 512, lowfi: 1024 };
@@ -1469,6 +1474,10 @@ export interface PartsOptions {
   shadowSoftness?: number;
   /** The biggest fire in the scene casts shadows (6 small depth passes). Left out = off. Smoke shadows follow `shadows` and need no switch. */
   fireShadows?: boolean;
+  /** Raytraced: the picture is traced (lib/raytrace/rt-render.ts); what it cannot draw yet stays the normal picture, with a note. Off = nothing changes. */
+  raytraced?: boolean;
+  /** Passes of a raytraced picture (16 / 64 / 256). */
+  rtPasses?: number;
 }
 
 const DEPTH_FS = /* wgsl */ `
@@ -1699,6 +1708,28 @@ export async function renderModelPartsFull(
   const az = (p.lightAzimuth * Math.PI) / 180;
   const el = (p.lightElevation * Math.PI) / 180;
   const light = [Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)];
+
+  // Raytraced: the traced picture, or (while it is not ready, or cannot be made) the normal one below. Never in the light's view of a ground shadow.
+  if (opts.raytraced === true && !lightView) {
+    const answer = await renderRaytraced(ctx, {
+      p: { ...p, shadowSoftness: opts.shadowSoftness },
+      width: W,
+      height: H,
+      unit: size.unit ?? 1,
+      camera: cam,
+      parts: allParts,
+      light: light as [number, number, number],
+      sky,
+      skyBehind: opts.skyBehind === true,
+      passes: opts.rtPasses ?? 64,
+      wantDepth,
+      toneWgsl: TONE_WGSL,
+    });
+    if (answer.kind === 'picture') {
+      gpu.recycle(out);
+      return { image: answer.image, depth: answer.depth };
+    }
+  }
 
   // GPU instancing: parts that share one mesh object, one Material and one shading are ONE group, drawn with one drawIndexed per
   // triangle group of the mesh; each copy's matrices and tint ride in a storage buffer entry (see `Inst` in the shader). A part of a

@@ -8,6 +8,7 @@
  * `withProcessResult`, which edits the nested node by path (one undo step), so a Track / Cache / Analyse node inside an open group works
  * exactly like one at the top level.
  */
+import { effectiveWorkMode } from '../../engine/lib/project-abilities';
 import { allNodePaths, defOf, hasGroups, nodeAtPath } from '../../engine/group';
 import { backgroundCandidates, processNodePaths, processOrder, withProcessResult } from '../../engine/process';
 import type { GraphDoc } from '../../engine/types';
@@ -262,7 +263,7 @@ export function installProcesses(app: AppCtx): () => void {
     const graph = ed.state.graph;
     const project = projectOf(app);
     const mine = io.processes.jobs().filter((j) => j.background && j.project === project && isActiveJob(j));
-    if (graph.project.workMode !== 'live') {
+    if (effectiveWorkMode(graph, ed.registry) !== 'live') {
       // Not a Live project (any more): what was started for it stops. Nothing starts by itself.
       for (const j of mine) {
         why.set(j.node, 'drop');

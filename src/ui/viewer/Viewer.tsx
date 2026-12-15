@@ -456,6 +456,8 @@ export function Viewer() {
     try { seen = !!localStorage.getItem('rsmps.ui.orbitHint'); if (!seen) localStorage.setItem('rsmps.ui.orbitHint', '1'); } catch { /* storage unavailable */ }
     if (!seen) ed.toast('Orbit view: hold the middle mouse button and drag to turn around, Shift + middle-drag to slide, wheel to zoom. On a phone: one finger turns, two fingers zoom and slide. The final picture keeps the scene camera.', 'info');
   }, [orbitOn, ed]);
+  // A Webcam only starts once Play is pressed: say so (and offer Play) instead of showing an empty frame or a "waiting" error
+  const camWaiting = !playing && hasNodes && viewedNode?.type === 'camera-in' && (!imageSize || /Waiting for the camera/.test(err ?? ''));
   const emptyMsg = !hasNodes
     ? 'The graph is empty. Add nodes with Shift+A in the graph below.'
     : !viewedNode
@@ -666,12 +668,20 @@ export function Viewer() {
           <div>{emptyMsg}</div>
         </div>
       )}
-      {!emptyMsg && !imageSize && !err && !otherErr && (
+      {!emptyMsg && camWaiting && (
+        <div className="rs-viewer__empty rs-viewer__empty--act" data-camera-wait>
+          <div>
+            <p>{phone ? 'Press Play to start the camera.' : 'Press Play (Space) to start the camera.'}</p>
+            <button className="rs-btn rs-btn--primary rs-viewer__start" onClick={() => io.player.play()}>Start camera</button>
+          </div>
+        </div>
+      )}
+      {!emptyMsg && !camWaiting && !imageSize && !err && !otherErr && (
         <div className="rs-viewer__empty">
           <div>{viewedDef?.category === 'output' || !viewedDef ? 'Connect an image to see it here.' : 'This node has no image to show yet.'}</div>
         </div>
       )}
-      {(err || otherErr) && (
+      {(err || otherErr) && !(camWaiting && !otherErr) && (
         <div className="rs-viewer__error" role="alert" data-nodrag>
           <Icon name="warn" size={16} />
           <div>

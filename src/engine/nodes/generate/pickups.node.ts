@@ -7,6 +7,7 @@ export default defineNode({
   id: 'pickups',
   title: 'Pickups',
   category: 'game',
+  madeFor: ['game'],
   keepsState: true,
   description:
     'Shiny things to collect along a Race Track. They float, spin and change color. Drive through one and it vanishes and your count goes up; after a few seconds it comes back. Wire the Track, the car\'s Motion and your game camera, then press Play on the Game page.',

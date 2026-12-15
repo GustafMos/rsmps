@@ -1,0 +1,370 @@
+/**
+ * Raytraced 3D Scene, layer 1: the GPU tracer and its accumulation buffer.
+ *
+ *   createAccum(gpu, w, h)                 the sum buffer + two guide pictures of one picture size
+ *   uploadScene(gpu, packed, prev?)        packed scene -> long-lived buffers; with `prev` only changed ranges are rewritten
+ *   tracePasses(gpu, scene, frame, accum, fromPass, count, budgetMs)   adds passes into the sum buffer
+ *   destroyAccum / destroyScene            free them (also on device loss: the Gpu forgets handles itself)
+ *
+ * A pass is one sample per pixel. It is dispatched tile by tile, one submit per tile, awaiting the queue between small groups of tiles
+ * so a slow card never gets one long dispatch (watchdog). The tile edge adapts (halves when slow, doubles when fast) and lives on the scene.
+ * The result in `accum` does not depend on the tile size, nor on how passes were split over calls: random numbers are hash(pixel, pass, seed).
+ */
+import type { NodeGpu } from '../../types';
+import { cameraBasis } from '../gen-camera';
+import {
+  RT_ACCUM_BYTES, RT_ATTR_BYTES, RT_COVER_BYTES, RT_GUIDE_ALBEDO_FORMAT, RT_GUIDE_NORMAL_DEPTH_FORMAT, RT_INST_BYTES, RT_MAT_BYTES, RT_MAX_BOUNCES, RT_MAX_PIXELS,
+  RT_NODE_BYTES, RT_TEXTURE_SIZE, RT_TILE_FAST_MS, RT_TILE_MAX, RT_TILE_MIN, RT_TILE_SLOW_MS, RT_TILE_START, RT_TRI_BYTES,
+  type RtFrame, type RtPacked,
+} from './rt-layout';
+import { RT_KERNEL, RT_UNIFORM_BYTES, RT_UNIFORM_FLOATS, RT_UNIFORM_TILE_AT } from './rt-wgsl';
+
+export interface RtAccum {
+  width: number;
+  height: number;
+  /** rgb sum (f32 x3) + brightness-squared sum per pixel, row-major, row 0 = top. */
+  buffer: GPUBuffer;
+  /** One f32 per pixel: the number of passes whose first segment ended on a surface (or on the Sky behind). Pass 0 overwrites, later passes add 1 or 0. */
+  cover: GPUBuffer;
+  /** rgb = first-hit normal, a = depth (0 = nothing hit). Written by pass 0. */
+  normalDepth: GPUTexture;
+  /** rgb = first-hit albedo, a = coverage. Written by pass 0. */
+  albedo: GPUTexture;
+  bytes: number;
+}
+
+type BufName = 'nodes' | 'tris' | 'attrs' | 'insts' | 'mats';
+const BUF_NAMES: BufName[] = ['nodes', 'tris', 'attrs', 'insts', 'mats'];
+const REC: Record<BufName, number> = { nodes: RT_NODE_BYTES, tris: RT_TRI_BYTES, attrs: RT_ATTR_BYTES, insts: RT_INST_BYTES, mats: RT_MAT_BYTES };
+const COUNT: Record<BufName, (p: RtPacked) => number> = {
+  nodes: (p) => p.nodeCount,
+  tris: (p) => p.triCount,
+  attrs: (p) => p.triCount,
+  insts: (p) => p.instCount,
+  mats: (p) => p.matCount,
+};
+
+export interface RtScene {
+  buffers: Record<BufName, GPUBuffer>;
+  /** Bytes allocated per buffer (capacity; a rewrite that fits keeps the buffer). */
+  capacity: Record<BufName, number>;
+  /** Colour pictures, one layer each (always at least one layer so the binding exists; 1 x 1 x 1 when there are no pictures). */
+  textures: GPUTexture;
+  /** The 2d-array view of `textures`, made once. */
+  texView: GPUTextureView;
+  textureKey: string;
+  /** 1 x 1 stand-in bound as the Sky when there is none. */
+  noSky: GPUTexture;
+  /** The packed scene this was made from (kept to find changed ranges next time; treat as immutable). */
+  packed: RtPacked;
+  /** Ray offset: 1e-4 of the scene size (at least 1e-4). */
+  eps: number;
+  /** Current tile edge (adapts). */
+  tile: number;
+  /** Bytes written to the GPU by the last uploadScene call. */
+  bytesWritten: number;
+  /** Tiles dispatched by the last tracePasses call. */
+  tiles: number;
+  /** Milliseconds one pass took in the last tracePasses call (call time / passes done), and how many tiles one pass was. */
+  lastPassMs: number;
+  lastPassTiles: number;
+  /** True once destroyScene ran (or a newer scene took over its parts). */
+  destroyed: boolean;
+  /** Total GPU bytes held. */
+  bytes: number;
+}
+
+export interface RtTraceOptions {
+  /** Force this tile edge and never adapt (tests, export). */
+  tile?: number;
+}
+
+const f16Zero = new Uint16Array([0, 0, 0, 0]);
+
+// ---------------------------------------------------------------- accumulation
+export function createAccum(gpu: NodeGpu, width: number, height: number): RtAccum {
+  if (width * height > RT_MAX_PIXELS) throw new Error('The raytraced picture is larger than 8.3 million pixels.');
+  const bytes = width * height * RT_ACCUM_BYTES;
+  const buffer = gpu.createBuffer(
+    { label: 'rt-accum', size: Math.max(16, bytes), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST },
+    'raytrace',
+  );
+  const tex = (label: string, format: GPUTextureFormat) =>
+    gpu.createTexture(
+      { label, size: { width, height }, format, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC },
+      'raytrace',
+    );
+  const cover = gpu.createBuffer(
+    { label: 'rt-cover', size: Math.max(16, width * height * RT_COVER_BYTES), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST },
+    'raytrace',
+  );
+  const normalDepth = tex('rt-guide-normal-depth', RT_GUIDE_NORMAL_DEPTH_FORMAT);
+  const albedo = tex('rt-guide-albedo', RT_GUIDE_ALBEDO_FORMAT);
+  return { width, height, buffer, cover, normalDepth, albedo, bytes: bytes + width * height * (RT_COVER_BYTES + 16) };
+}
+
+export function destroyAccum(gpu: NodeGpu, a: RtAccum): void {
+  gpu.destroyBuffer(a.buffer);
+  gpu.destroyBuffer(a.cover);
+  gpu.destroyTexture(a.normalDepth);
+  gpu.destroyTexture(a.albedo);
+}
+
+// ---------------------------------------------------------------- scene upload
+function changedRuns(next: Float32Array, prev: Float32Array | null, n: number): [number, number][] {
+  if (!prev) return n > 0 ? [[0, n]] : [];
+  const GAP = 32; // words: two changes closer than this are one write
+  const a = new Uint32Array(next.buffer, next.byteOffset, n);
+  const m = Math.min(n, prev.length);
+  const b = new Uint32Array(prev.buffer, prev.byteOffset, m);
+  const runs: [number, number][] = [];
+  let i = 0;
+  while (i < m) {
+    if (a[i] === b[i]) { i++; continue; }
+    const s0 = i;
+    let last = i;
+    while (i < m && i - last <= GAP) {
+      if (a[i] !== b[i]) last = i;
+      i++;
+    }
+    runs.push([s0, last + 1]);
+  }
+  if (n > m) runs.push([m, n]);
+  return runs;
+}
+
+export function uploadScene(gpu: NodeGpu, packed: RtPacked, prev?: RtScene | null): RtScene {
+  const dev = gpu.device;
+  const maxBinding = dev.limits.maxStorageBufferBindingSize;
+  const buffers = {} as Record<BufName, GPUBuffer>;
+  const capacity = {} as Record<BufName, number>;
+  let bytesWritten = 0;
+  let bytes = 0;
+  for (const name of BUF_NAMES) {
+    const need = Math.max(REC[name], COUNT[name](packed) * REC[name]);
+    if (need > maxBinding) throw new Error('The scene is too large to trace on this graphics card.');
+    const data = packed[name];
+    const n = need / 4;
+    const reuse = prev && prev.capacity[name] >= need && !prev.destroyed;
+    let buf: GPUBuffer;
+    if (reuse) {
+      buf = prev!.buffers[name];
+      // the very same array as last time (a moved part keeps the meshes): nothing to compare or copy
+      const runs = data === prev!.packed[name] ? [] : changedRuns(data, prev!.packed[name], Math.min(n, data.length));
+      for (const [s, e] of runs) {
+        dev.queue.writeBuffer(buf, s * 4, data.buffer, data.byteOffset + s * 4, (e - s) * 4);
+        bytesWritten += (e - s) * 4;
+      }
+      capacity[name] = prev!.capacity[name];
+    } else {
+      buf = gpu.createBuffer({ label: `rt-${name}`, size: need, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }, 'raytrace');
+      const len = Math.min(n, data.length);
+      if (len > 0) dev.queue.writeBuffer(buf, 0, data.buffer, data.byteOffset, len * 4);
+      bytesWritten += len * 4;
+      capacity[name] = need;
+    }
+    buffers[name] = buf;
+    bytes += capacity[name];
+  }
+  // buffers that were replaced are freed now (the kept ones live on in the new scene)
+  if (prev && !prev.destroyed) {
+    for (const name of BUF_NAMES) if (prev.buffers[name] !== buffers[name]) gpu.destroyBuffer(prev.buffers[name]);
+  }
+  const textureKey = packed.textures.map((t) => `${t.layer}:${t.key}`).join('|');
+  let textures: GPUTexture;
+  let texView: GPUTextureView;
+  if (prev && !prev.destroyed && prev.textureKey === textureKey) {
+    textures = prev.textures;
+    texView = prev.texView;
+  } else {
+    if (prev && !prev.destroyed) gpu.destroyTexture(prev.textures);
+    textures = buildTextureArray(gpu, packed);
+    texView = textures.createView({ dimension: '2d-array' });
+  }
+  const noSky = prev && !prev.destroyed ? prev.noSky : makeNoSky(gpu);
+  bytes += packed.textures.length ? RT_TEXTURE_SIZE * RT_TEXTURE_SIZE * 4 * packed.textures.length + 8 : 12;
+  if (prev) prev.destroyed = true; // its parts are now owned by the new scene
+  const b = packed.bounds;
+  const extent = Math.max(b[3] - b[0], b[4] - b[1], b[5] - b[2], 1);
+  return { buffers, capacity, textures, texView, textureKey, noSky, packed, eps: 1e-4 * extent, tile: prev?.tile ?? RT_TILE_START, bytesWritten, tiles: 0, lastPassMs: 0, lastPassTiles: 0, bytes, destroyed: false };
+}
+
+function makeNoSky(gpu: NodeGpu): GPUTexture {
+  const t = gpu.createTexture({ label: 'rt-no-sky', size: { width: 1, height: 1 }, format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST }, 'raytrace');
+  gpu.device.queue.writeTexture({ texture: t }, f16Zero, { bytesPerRow: 8 }, { width: 1, height: 1 });
+  return t;
+}
+
+/** All colour pictures into one 1024 px array (resized with a pass, then copied into its layer). */
+function buildTextureArray(gpu: NodeGpu, packed: RtPacked): GPUTexture {
+  const none = packed.textures.length === 0;
+  const layers = Math.max(1, packed.textures.length);
+  const tex = gpu.createTexture(
+    {
+      label: 'rt-colour-pictures',
+      size: { width: none ? 1 : RT_TEXTURE_SIZE, height: none ? 1 : RT_TEXTURE_SIZE, depthOrArrayLayers: layers },
+      format: 'rgba8unorm',
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+    },
+    'raytrace',
+  );
+  if (packed.textures.length === 0) {
+    gpu.device.queue.writeTexture({ texture: tex }, new Uint8Array([255, 255, 255, 255]), { bytesPerRow: 4 }, { width: 1, height: 1 });
+    return tex;
+  }
+  for (const t of packed.textures) {
+    const resized = gpu.pass({
+      label: 'rt-resize-picture',
+      size: { width: RT_TEXTURE_SIZE, height: RT_TEXTURE_SIZE, unit: 1 },
+      textures: { src: t.image },
+      wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return textureSampleLevel(src, smp, uv, 0.0); }',
+    });
+    const enc = gpu.device.createCommandEncoder({ label: 'rt-copy-picture' });
+    enc.copyTextureToTexture({ texture: resized.texture }, { texture: tex, origin: { x: 0, y: 0, z: t.layer } }, { width: RT_TEXTURE_SIZE, height: RT_TEXTURE_SIZE });
+    gpu.device.queue.submit([enc.finish()]);
+    gpu.recycle(resized);
+  }
+  return tex;
+}
+
+export function destroyScene(gpu: NodeGpu, s: RtScene): void {
+  if (s.destroyed) return;
+  s.destroyed = true;
+  for (const name of BUF_NAMES) gpu.destroyBuffer(s.buffers[name]);
+  gpu.destroyTexture(s.textures);
+  gpu.destroyTexture(s.noSky);
+}
+
+// ---------------------------------------------------------------- tracing
+/** The sun disc as seen in mirrors never gets smaller than this (the real sun is about half a degree wide), so shiny things show a highlight even at softness 0. */
+const MIRROR_SUN_MIN_RADIUS = (0.25 * Math.PI) / 180;
+
+function frameUniform(scene: RtScene, f: RtFrame): Float32Array<ArrayBuffer> {
+  const out = new Float32Array(RT_UNIFORM_FLOATS);
+  const cam = f.camera;
+  const basis = cameraBasis(cam);
+  const short = Math.min(f.width, f.height);
+  const tanH = Math.tan((Math.min(179, Math.max(1, cam.fov)) * Math.PI) / 360);
+  out.set([...basis.position, cam.projection === 'orthographic' ? 0 : 1], 0);
+  out.set([...basis.right, tanH], 4);
+  out.set([...basis.up, Math.max(0.001, cam.orthoSize) / 2], 8);
+  out.set([...basis.forward, Math.max(0, f.lightClamp ?? 0)], 12);
+  out.set([f.width / short, f.height / short, cam.shift[0] * 2, cam.shift[1] * 2], 16);
+  const sd = f.sun.dir;
+  const sl = Math.hypot(sd[0], sd[1], sd[2]) || 1;
+  out.set([sd[0] / sl, sd[1] / sl, sd[2] / sl, scene.eps], 20);
+  out.set([...f.sun.color, Math.tan(Math.max(0, f.sun.radius))], 24);
+  const sky = f.sky;
+  out.set([...sky.even, sky.texture ? sky.strength : 1], 28);
+  out.set([Math.cos(sky.turn), Math.sin(sky.turn), sky.texture ? 1 : 0, sky.showBehind ? 1 : 0], 32);
+  out.set([Math.tan(Math.max(MIRROR_SUN_MIN_RADIUS, f.sun.radius)), 0, 0, 0], 36);
+  const u = new Uint32Array(out.buffer);
+  const t = RT_UNIFORM_TILE_AT;
+  u[t + 4] = f.width;
+  u[t + 5] = f.height;
+  u[t + 8] = 0;
+  u[t + 9] = f.seed >>> 0;
+  u[t + 10] = scene.packed.tlasRoot;
+  u[t + 11] = Math.max(1, Math.min(RT_MAX_BOUNCES, Math.floor(f.maxBounces ?? RT_MAX_BOUNCES)));
+  return out;
+}
+
+/**
+ * Add `count` passes (numbered fromPass ...) into the sum buffer. Pass 0 overwrites the sum, the cover and the guides, later ones add.
+ * Stops early when `budgetMs` (> 0) has been used, always after a whole pass, and does at least one. Returns the passes done.
+ * The tiles of a pass are made one row band at a time with the current tile edge, so the edge can change inside a pass (a slow card
+ * does not run its first pass to the end at 256 px); the picture does not depend on any of it. `scene.lastPassMs` is left behind.
+ */
+export async function tracePasses(
+  gpu: NodeGpu,
+  scene: RtScene,
+  frame: RtFrame,
+  accum: RtAccum,
+  fromPass: number,
+  count: number,
+  budgetMs: number,
+  opts: RtTraceOptions = {},
+): Promise<number> {
+  if (frame.width !== accum.width || frame.height !== accum.height) throw new Error('The picture size does not match its accumulation buffer.');
+  const dev = gpu.device;
+  const pipeline = gpu.computePipeline('raytrace', RT_KERNEL);
+  const ubo = gpu.scratch(RT_UNIFORM_BYTES, GPUBufferUsage.UNIFORM, 'rt-frame');
+  const data = frameUniform(scene, frame);
+  dev.queue.writeBuffer(ubo, 0, data);
+  const skyTex = frame.sky.texture ?? scene.noSky;
+  const bind = dev.createBindGroup({
+    label: 'rt-bind',
+    layout: pipeline.getBindGroupLayout(0),
+    entries: [
+      { binding: 0, resource: { buffer: ubo, size: RT_UNIFORM_BYTES } },
+      { binding: 1, resource: { buffer: scene.buffers.nodes } },
+      { binding: 2, resource: { buffer: scene.buffers.tris } },
+      { binding: 3, resource: { buffer: scene.buffers.attrs } },
+      { binding: 4, resource: { buffer: scene.buffers.insts } },
+      { binding: 5, resource: { buffer: scene.buffers.mats } },
+      { binding: 6, resource: { buffer: accum.buffer } },
+      { binding: 7, resource: gpu.view(accum.normalDepth) },
+      { binding: 8, resource: gpu.view(accum.albedo) },
+      { binding: 9, resource: gpu.view(skyTex) },
+      { binding: 10, resource: scene.texView },
+      { binding: 11, resource: { buffer: accum.cover } },
+    ],
+  });
+  const fixed = opts.tile !== undefined;
+  if (fixed) scene.tile = Math.max(1, Math.floor(opts.tile!));
+  const W = frame.width;
+  const H = frame.height;
+  const tail = new Uint32Array(12); // tile (4), size (4), pass (4): the part of the uniform that changes per dispatch
+  tail.set(new Uint32Array(data.buffer, RT_UNIFORM_TILE_AT * 4 + 16, 8), 4);
+  const t0 = performance.now();
+  let done = 0;
+  let tiles = 0;
+  let firstPassTiles = 0;
+  const GROUP = 4;
+  try {
+    for (let k = 0; k < count; k++) {
+      const pass = fromPass + k;
+      const tilesBefore = tiles;
+      for (let y = 0; y < H; ) {
+        const bandH = Math.min(scene.tile, H - y);
+        let x = 0;
+        while (x < W) {
+          const tg = performance.now();
+          let n = 0;
+          while (n < GROUP && x < W) {
+            const w = Math.min(scene.tile, W - x);
+            tail.set([x, y, w, bandH], 0);
+            tail[8] = pass;
+            dev.queue.writeBuffer(ubo, RT_UNIFORM_TILE_AT * 4, tail);
+            const enc = dev.createCommandEncoder({ label: 'rt-tile' });
+            const cp = enc.beginComputePass({ label: 'rt-tile' });
+            cp.setPipeline(pipeline);
+            cp.setBindGroup(0, bind);
+            cp.dispatchWorkgroups(Math.ceil(w / 8), Math.ceil(bandH / 8));
+            cp.end();
+            dev.queue.submit([enc.finish()]);
+            tiles++;
+            n++;
+            x += w;
+          }
+          await dev.queue.onSubmittedWorkDone();
+          if (!fixed) {
+            const per = (performance.now() - tg) / n;
+            if (per > RT_TILE_SLOW_MS) scene.tile = Math.max(RT_TILE_MIN, Math.floor(scene.tile / 2));
+            else if (per < RT_TILE_FAST_MS) scene.tile = Math.min(RT_TILE_MAX, scene.tile * 2);
+          }
+        }
+        y += bandH;
+      }
+      done++;
+      if (done === 1) firstPassTiles = tiles - tilesBefore;
+      if (budgetMs > 0 && performance.now() - t0 >= budgetMs) break;
+    }
+  } finally {
+    scene.tiles = tiles;
+    scene.lastPassTiles = done > 0 ? firstPassTiles : 0;
+    scene.lastPassMs = done > 0 ? (performance.now() - t0) / done : 0;
+    gpu.releaseScratch(ubo);
+  }
+  return done;
+}

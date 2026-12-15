@@ -125,6 +125,7 @@ export default defineNode({
   id: 'drive',
   title: 'Drive',
   category: 'game',
+  madeFor: ['game'],
   keepsState: true,
   description:
     'Drives a car on the ground. Wire Steer and Gas from a Controller, wire Motion into your car\'s 3D Object, then press Play on the Game page. The car speeds up, slides in the corners and turns only while it moves.',

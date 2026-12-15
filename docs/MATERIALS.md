@@ -97,3 +97,30 @@ Sparse grid only (`MpmSpec.rest`, the node's `rest` setting; the library default
 ## Catching up in pieces (live use)
 
 A live run that is far behind the frame asked for (Play pressed while Fill cache is behind, a scrub ahead, a project opened mid-timeline, a loop on a phone) never steps all the frames in one evaluation. `MpmRun.frame(f, maxWork)` steps at most `maxWork` (`liveWork.budget`, `LIVE_WORK_BUDGET` = 11.5 million, about 120 ms; the units of `SUBMIT_BUDGET`: (points + active cells) x substeps; at least one frame) and returns the frame reached; `run.nextReach(f, maxWork)` says which, so the node pulls the Things in the way only up to it. The node then calls `ctx.provisional("Catching up · frame k of N")` and returns that finished frame (never a half step). The engine holds a provisional result under a key nothing asks for again (so neither it nor anything downstream is served from the cache) and reports it in `EvalResult.provisional` (node id to note). The Player shows the picture, does not store it in the frame cache, publishes the note (`PlayerState.notes`, shown in front of the node's summary line) and renders the same frame again after `PROVISIONAL_REST_MS`; Fill cache skips a provisional frame and asks again. Export, Making a file and Cache simulation (quality `final`, or the cache job) step all the way, paced as before. Frame N has the same bytes however it was reached (`lib/mpm/catch-up.test.ts`, `simulate-materials-catch-up.test.ts`, `io/catch-up-player.test.ts`).
+
+## Raytraced 3D Scene (what each material looks like)
+
+Ticking Raytraced on a 3D Scene (Lighting, on a computer) draws the wired models with real light: a soft sun shadow, light bouncing between things (a red box
+reddens the floor beside it), true reflections, glowing things that really light their neighbours, and a wired Sky that lights and is mirrored. The normal
+picture shows first and the traced one sharpens over a few seconds (Raytrace quality: Quick 16 passes, Good 64, Best 256; High quality render uses Best).
+
+| Material | Looks like when Raytraced |
+|---|---|
+| Lambert, Clay, picture-only, a model file's own material | Matte. Colour = base colour x its picture x vertex colours x tint, as in the normal picture. |
+| Plastic / Metal (pbr) | Shiny with a soft highlight and real reflections of the other models and the Sky. Roughness blurs them, Metal tints them with the colour. |
+| Emissive, and any material with Emission | Glows and lights what is near it (a real light, not only a bright colour). Its colour is read like the other colours of the Material. |
+| Soft | Matte for now (light shining through thin parts waits). |
+| Glass | A mirror at the edges and the colour of the glass straight through. No bending yet. |
+| Shading flat / unlit (3D Object) | Flat faces / shows its own colour and takes no light. |
+| Cut-out (alpha cut-off) and two-sided | Honoured per material, as in the normal picture. A cut-out hole lets the light and the view through. |
+| Colour map | Used, on the model's UVs, or projected from the three axes when it has none or the Material says so. At most 16 pictures per scene, each sampled at 1024 px. |
+| Normal, roughness and emission maps, Rim | Wait for a later version (the part is drawn without them). |
+| Toon, Hologram, Matcap, Wire | Not traced yet: the whole picture stays the normal picture and the node says which look. |
+
+Stays the normal picture, with a line on the node saying why: Liquid, smoke, fire, fog, a part that catches shadows, Ground shadow, Cel shading, cameras other
+than perspective and orthographic, more than 2,000,000 triangles, a picture above 4K, a model whose shape is too uneven, a scene with more than 16 pictures.
+On a phone the tick is not offered and the normal picture is drawn with the line "Raytraced pictures are made on a computer."
+
+Known limits: no bending glass yet; pictures on models are sampled at 1024 px; a very large floor under small things can lose the thin dark line where they touch
+(the ray offset is a ten-thousandth of the scene size); vertex colours are kept in 8 bits; the sun seen in a mirror is never smaller than a quarter of a degree
+(so shiny things show a highlight at Shadow softness 0) and very bright reflected light is limited to avoid single bright dots.

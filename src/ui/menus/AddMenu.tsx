@@ -6,7 +6,7 @@ import { NODE_W } from '../lib/layout';
 import { REGIONS_SETUPS, regionsSetupAvailable, setupsForMenu } from '../lib/regions-setup';
 import { missingCapabilities } from '../lib/requirements';
 import { inputsAccepting, outputsFeeding } from '../lib/sockets';
-import { getRecent, isGameTab } from '../store/editor';
+import { getRecent, isGameProject } from '../store/editor';
 import { NODE_PREFIX, bindingsOf, eventToBinding, owners, setBindings, useKeymapVersion } from '../keymap';
 import { allCommandIds, commandLabel, nodeCommandId } from '../shortcuts';
 import { useApp, useDefs, useEd } from '../store/context';
@@ -57,7 +57,7 @@ function AddMenuInner() {
   // SDF nodes only go inside an SDF Scene: elsewhere the menu shows just the SDF Scene and says why
   const inScene = ed.inSdfScene();
   // game nodes are only listed on a game tab, or when the project's "Show game nodes" setting is on
-  const onGame = useEd((s) => isGameTab(s));
+  const onGame = useEd((s) => isGameProject(s, io.registry));
   const gameProject = useEd((s) => s.graph.project);
   const allowed = useMemo(
     () =>
