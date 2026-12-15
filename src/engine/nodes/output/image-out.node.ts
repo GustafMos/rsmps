@@ -28,8 +28,8 @@ export default defineNode({
     steps: [
       'Wire a picture into Image.',
       'Send to starts with Save a file. Pick what it saves in the panel (picture, video, GIF).',
-      'Want a second file from the same picture? Tap + Add a destination in Send to. Each row has its own switch.',
-      'Press Export. One file is made for every row that is switched on.',
+      'Tap + Add a destination for more files from the same picture, or a Display to show it full screen on a projector. Each row has its own switch.',
+      'Press Export for the files, or Start on the Display row to open its window.',
     ],
     needs: [
       { input: 'image', hint: 'Wire a picture here.' },
@@ -470,7 +470,7 @@ export default defineNode({
     const vf = isVideoPreset(p.videoFor) && p.videoFor !== 'general' && (p.kind === 'auto' || p.kind === 'video') ? ` · ${resolveVideoPreset(p.videoFor, { codec: String(p.codec ?? 'avc'), bitrate: Number(p.bitrate ?? 12), allKeys: p.allKeys === true }, getVideoAvailability()).summary}` : '';
     const rows = readDestinations(p).filter((d) => d.on);
     const more = rows.filter((d) => !isLiveKind(d.kind)).length;
-    const live = [rows.some((d) => d.kind === 'stream') ? 'live' : '', rows.some((d) => d.kind === 'camera') ? 'camera' : ''].filter(Boolean).join(' + ');
+    const live = [rows.some((d) => d.kind === 'stream') ? 'live' : '', rows.some((d) => d.kind === 'camera') ? 'camera' : '', rows.some((d) => d.kind === 'display') ? 'display' : ''].filter(Boolean).join(' + ');
     return `${live ? `${live} · ` : ''}${more ? `+${more} more · ` : ''}${p.kind === 'auto' ? 'auto' : p.kind}${p.frame === 'project' ? '' : ` · ${p.frame}`}${p.orientation === 'as-is' ? '' : ` · ${p.orientation}`}${vf}`;
   },
   render() {

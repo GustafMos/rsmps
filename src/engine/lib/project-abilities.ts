@@ -20,8 +20,8 @@ export interface ProjectAbilities {
 export type MadeFor = 'live' | 'file' | 'game';
 export const MADE_FOR_VALUES: readonly MadeFor[] = ['live', 'file', 'game'];
 
-/** Send to rows of these kinds go out live (Go live, the Virtual camera). Read from the raw list. */
-export const LIVE_ROW_KINDS: readonly string[] = ['stream', 'camera'];
+/** Send to rows of these kinds go out live (Go live, the Virtual camera, a Display window). Read from the raw list. */
+export const LIVE_ROW_KINDS: readonly string[] = ['stream', 'camera', 'display'];
 
 const OUTPUT_TYPE = 'image-out';
 const RECORDER_TYPE = 'recorder';

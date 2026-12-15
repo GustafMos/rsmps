@@ -1,0 +1,11 @@
+/* Display row (Send to) and its controls in the Outputs panel: picker, Start / Stop, state. Greyscale with the one accent on Start. */
+.rs-disp { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2); flex: 1 1 100%; min-width: 0; }
+.rs-disp__pick { flex: 1 1 140px; min-width: 0; }
+.rs-disp__go { flex: none; min-width: 64px; min-height: 28px; }
+.rs-disp__state { flex: 1 1 auto; font-size: var(--fs-xs); color: var(--text-faint); }
+.rs-disp__hint { flex: 1 1 100%; margin: 0; font-size: var(--fs-xs); color: var(--text-faint); }
+html[data-vp='phone'] .rs-disp__go, html[data-vp='phone'] .rs-disp__pick { min-height: 40px; min-width: 40px; }
+.rs-disp__bar { display: flex; flex-wrap: wrap; gap: var(--s-1); padding: var(--s-1) var(--s-2); border-bottom: 1px solid var(--line); }
+.rs-disp__bar .rs-btn { flex: 1 1 auto; min-height: 28px; }
+html[data-vp='phone'] .rs-disp__bar .rs-btn { min-height: 40px; min-width: 40px; }
+.rs-side__outrow--disp { flex-wrap: wrap; padding-left: var(--s-4); }
