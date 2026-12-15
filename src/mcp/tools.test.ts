@@ -62,12 +62,17 @@ describe('looks', () => {
     expect(looks.find((l) => l.id === 'pixel-crt')?.needs).toMatch(/picture/);
   });
   it('gives a preset-based look as a spec that builds again', () => {
+    // presets start from a stand-in picture (so the look shows at once); footage looks still ask for media
     const look = getLook(ctx, { id: 'pixel-crt' });
     if ('error' in look) throw new Error(look.error);
-    expect(look.spec.nodes.some((n) => n.type === 'media-in')).toBe(true);
+    expect(look.spec.nodes.some((n) => n.type === 'media-in')).toBe(false);
+    expect(look.spec.nodes.some((n) => n.type === 'gradient')).toBe(true);
     const r = ok(buildGraph(ctx, look.spec));
-    expect(r.media_to_drop).toHaveLength(1);
+    expect(r.media_to_drop).toHaveLength(0);
     expect(r.link.startsWith('https://example.test/app/#g=')).toBe(true);
+    const footage = getLook(ctx, { id: 'regions-different-effects' });
+    if ('error' in footage) throw new Error(footage.error);
+    expect(ok(buildGraph(ctx, footage.spec)).media_to_drop.length).toBeGreaterThan(0);
   });
   it('rebuilds every look without errors', () => {
     for (const l of listLooks(ctx).looks) {
