@@ -12,7 +12,7 @@ import type { ImageValue } from '../../types';
  */
 export default defineNode({
   id: 'datamosh',
-  title: 'Datamosh Span',
+  title: 'Datamosh',
   category: 'filter',
   description:
     'Datamosh over a chosen span: the look of a video that lost its key frames. During a chosen part of the loop the picture stops updating and is only smeared by the motion of the new frames, so shapes melt and drag. Needs moving footage; a still picture comes back unchanged. Inherently temporal: set the span to 0 length to switch it off. Use this to mosh one moment; for a repeating mosh with automatic key frames use Motion Smear.',
@@ -29,7 +29,7 @@ export default defineNode({
     ],
     seeAlso: ['datamosh-real', 'pixel-sort', 'glitch'],
   },
-  keywords: ['datamosh', 'mosh', 'glitch', 'melt', 'smear', 'compression', 'key frame', 'i-frame', 'p-frame', 'bloom', 'motion vectors', 'video', 'data mosh'],
+  keywords: ['datamosh', 'mosh', 'glitch', 'melt', 'smear', 'compression', 'key frame', 'i-frame', 'p-frame', 'bloom', 'motion vectors', 'video', 'data mosh', 'Datamosh Span'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   maskable: true,

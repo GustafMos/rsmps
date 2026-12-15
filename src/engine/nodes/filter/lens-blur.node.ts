@@ -8,7 +8,7 @@ const WORK_RADIUS = 4;
 
 export default defineNode({
   id: 'lens-blur',
-  title: 'Lens Blur',
+  title: 'Defocus',
   category: 'filter',
   description:
     'Out-of-focus blur with a real camera look: the blur is a disc or polygon (bokeh), bright lights bloom into visible discs, and an optional depth map keeps the in-focus band sharp.',
@@ -17,7 +17,7 @@ export default defineNode({
     steps: [
       'Wire a picture into Image.',
       'You can also wire a picture into Depth and a mask into Mask (optional). A picture that carries a Depth layer (Attach Layer) is used without wiring Depth.',
-      'Change Blur size, Bokeh shape and Blade rotation in the panel until it looks right. Blur size: Radius of the out-of-focus disc.',
+      'Change Max blur, Bokeh shape and Iris rotation in the panel until it looks right. Max blur: Radius of the out-of-focus disc.',
       'Use the Image output: wire it into the next effect, or into Output to see the result.',
     ],
     needs: [
@@ -25,7 +25,7 @@ export default defineNode({
     ],
     seeAlso: ['blur', 'directional-blur', 'displace-map'],
   },
-  keywords: ['bokeh', 'defocus', 'out of focus', 'depth of field', 'dof', 'camera', 'aperture', 'iris', 'tilt shift'],
+  keywords: ['bokeh', 'defocus', 'out of focus', 'depth of field', 'dof', 'camera', 'aperture', 'iris', 'tilt shift', 'Lens Blur'],
   inputs: {
     image: { type: 'image', required: true, label: 'Image' },
     depth: { type: 'image', label: 'Depth (optional)' },
@@ -33,7 +33,7 @@ export default defineNode({
   outputs: { image: { type: 'image', label: 'Image' } },
   maskable: true,
   params: {
-    radius: { type: 'number', default: 14, min: 0, max: 300, softMax: 80, step: 0.5, unit: 'px', label: 'Blur size', hint: 'Radius of the out-of-focus disc.' },
+    radius: { type: 'number', default: 14, min: 0, max: 300, softMax: 80, step: 0.5, unit: 'px', label: 'Max blur', aka: ['Blur size'], hint: 'Radius of the out-of-focus disc.' },
     shape: {
       type: 'enum',
       default: 'circle',
@@ -45,7 +45,7 @@ export default defineNode({
         { value: 'octagon', label: 'Octagon' },
       ],
     },
-    rotation: { type: 'number', default: 0, min: -180, max: 180, step: 1, unit: 'deg', label: 'Blade rotation', group: 'Aperture', visibleIf: (p) => p.shape !== 'circle' },
+    rotation: { type: 'number', default: 0, min: -180, max: 180, step: 1, unit: 'deg', label: 'Iris rotation', aka: ['Blade rotation'], group: 'Aperture', visibleIf: (p) => p.shape !== 'circle' },
     highlightThreshold: { type: 'number', default: 0.75, min: 0, max: 1, step: 0.01, label: 'Threshold', aka: ['Highlight cutoff'], group: 'Highlights', hint: 'Areas brighter than this bloom into bokeh discs.' },
     highlightGain: { type: 'number', default: 4, min: 0, max: 12, softMax: 8, step: 0.1, label: 'Highlight gain', aka: ['Highlight boost'], group: 'Highlights', hint: '0 = plain even blur.' },
     quality: {
@@ -64,7 +64,7 @@ export default defineNode({
   },
   heavy: {
     best: () => ({ quality: 'high' }),
-    liveWarning: (p) => (p.quality === 'high' ? 'High quality Lens Blur may stutter live. Pick Normal or Draft.' : null),
+    liveWarning: (p) => (p.quality === 'high' ? 'High quality Defocus may stutter live. Pick Normal or Draft.' : null),
   },
   summary: (p) => `${p.radius} px ${p.shape}`,
   render(ctx) {

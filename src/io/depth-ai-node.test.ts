@@ -114,7 +114,7 @@ async function setupWith(spy: NonNullable<Parameters<typeof harness>[0]>[number]
 afterEach(() => setDepthAiService(null));
 
 describe('AI Depth is a drop-in for Depth from Picture', () => {
-  it('writes r = g = b = d in 0..1 with alpha 1 (white = near), rgba16float, and Lens Blur / Depth Slice / Image to Splats / Image to 3D take it unchanged', async () => {
+  it('writes r = g = b = d in 0..1 with alpha 1 (white = near), rgba16float, and Defocus / Depth Slice / Image to Splats / Image to 3D take it unchanged', async () => {
     setDepthAiService(fakeService({ calls: 0, flicker: false, ready: true }));
     const t0 = await setup();
     // a second harness with the consumers registered next to the node under test

@@ -14,7 +14,7 @@ export default defineNode({
     steps: [
       'Wire a picture into Image and a picture into Map.',
       'You can also wire a mask into Mask (optional).',
-      'Change Map means, Scale X and Scale Y in the panel until it looks right. Scale X: How far the strongest map value moves pixels sideways: content moves toward + (right).',
+      'Change Map type, Scale X and Scale Y in the panel until it looks right. Scale X: How far the strongest map value moves pixels sideways: content moves toward + (right).',
       'Use the Image output: wire it into the next effect, or into Output to see the result.',
     ],
     needs: [
@@ -31,7 +31,8 @@ export default defineNode({
     mode: {
       type: 'enum',
       default: 'rg',
-      label: 'Map means',
+      label: 'Map type',
+      aka: ['Map means'],
       hint: 'Red and green: red moves pixels sideways, green up and down, mid gray stays. Brightness slope: pixels are pushed along the slope of the map, like looking through bumpy glass. Normal map: the tilt of each pixel of a normal map. Optical flow: the motion picture of an Optical Flow node.',
       options: [
         { value: 'rg', label: 'Red and green' },

@@ -3,7 +3,7 @@ import { depthConvertPass, depthMaskPass } from '../../lib/depth-heuristic';
 
 /**
  * Converts between the two depth conventions (lib/depth.ts): the 3D nodes' scene depth (distance in scene units, alpha = hit) and the
- * picture depth every 2D depth consumer reads (white = near, 0..1). Only needed when a 3D node's Depth output feeds Depth Slice, Lens Blur or
+ * picture depth every 2D depth consumer reads (white = near, 0..1). Only needed when a 3D node's Depth output feeds Depth Slice, Defocus or
  * Image to 3D relief, or when a picture depth must feed something that wants distances.
  */
 export default defineNode({
@@ -13,7 +13,7 @@ export default defineNode({
   description:
     'Converts a depth picture between conventions: the Depth output of the 3D nodes (distance in scene units) and a depth map (white = near), which Depth Slice, Lens Blur, Image to 3D and Image to Splats read.',
   guide: {
-    does: 'Converts a depth picture between conventions: the Depth output of the 3D nodes (distance in scene units) and a depth map (white = near), which Depth Slice, Lens Blur, Image to 3D and.',
+    does: 'Converts a depth picture between conventions: the Depth output of the 3D nodes (distance in scene units) and a depth map (white = near), which Depth Slice, Defocus, Image to 3D and.',
     steps: [
       'Wire a picture into Depth.',
       'Change Convert, Near distance and Far distance in the panel until it looks right. Near distance: Scene units that map to white. Use the same two numbers as Image to Splats.',

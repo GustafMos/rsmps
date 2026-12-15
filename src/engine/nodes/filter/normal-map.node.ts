@@ -17,7 +17,7 @@ export default defineNode({
     steps: [
       'Wire a picture into Image. To shade a depth map (from Depth from Picture or AI Depth), wire it into Image and set Height from to Depth map.',
       'You can also wire a picture into Height (optional).',
-      'Change Height from, Strength and Bevel width in the panel until it looks right. Strength: Height of white above black (Shape bevel: height of the bevel), in pixels. Bigger = steeper normals.',
+      'Change Height from, Strength and Bevel width in the panel until it looks right. Strength: Height of white above black (Bevel: height of the bevel), in pixels. Bigger = steeper normals.',
       'Use the Normal map output: wire it into the next effect, or into Output to see the result.',
     ],
     needs: [
@@ -33,15 +33,16 @@ export default defineNode({
       type: 'enum',
       default: 'luma',
       label: 'Height from',
-      hint: 'Brightness raises what is bright. Shape bevel rounds the silhouette (the picture\'s transparency). Height input uses the picture wired to Height (white = high); without one it falls back to brightness. Depth map is for a depth picture (white = near): it reads the Height picture if wired, else the Image, and Strength scales with the picture size so it works at any resolution.',
+      aka: ['Shape bevel'],
+      hint: 'Brightness raises what is bright. Bevel rounds the silhouette (the picture\'s transparency). Height input uses the picture wired to Height (white = high); without one it falls back to brightness. Depth map is for a depth picture (white = near): it reads the Height picture if wired, else the Image, and Strength scales with the picture size so it works at any resolution.',
       options: [
         { value: 'luma', label: 'Brightness' },
-        { value: 'alpha', label: 'Shape bevel' },
+        { value: 'alpha', label: 'Bevel' },
         { value: 'height', label: 'Height input' },
         { value: 'depth', label: 'Depth map' },
       ],
     },
-    strength: { type: 'number', default: 6, min: 0, max: 200, softMax: 60, step: 0.1, unit: 'px', label: 'Strength', hint: 'Height of white above black (Shape bevel: height of the bevel), in pixels. For a Depth map it scales with the picture size, so the same value looks the same at any resolution. Bigger = steeper normals.' },
+    strength: { type: 'number', default: 6, min: 0, max: 200, softMax: 60, step: 0.1, unit: 'px', label: 'Strength', hint: 'Height of white above black (Bevel: height of the bevel), in pixels. For a Depth map it scales with the picture size, so the same value looks the same at any resolution. Bigger = steeper normals.' },
     bevelWidth: { type: 'number', default: 8, min: 0.5, max: 200, softMax: 60, step: 0.5, unit: 'px', label: 'Bevel width', visibleIf: (p) => p.source === 'alpha' },
     blur: { type: 'number', default: 1, min: 0, max: 60, softMax: 20, step: 0.1, unit: 'px', label: 'Smoothing', hint: 'Softens the height before the slopes are taken: removes noise and 8-bit stair steps.', visibleIf: (p) => p.source !== 'alpha' && p.source !== 'depth' },
     depthBlur: { type: 'number', default: 4, min: 0, max: 60, softMax: 20, step: 0.1, unit: 'px', label: 'Depth smoothing', hint: 'Depth maps have stair steps: smoothing evens them out before the slopes are taken.', visibleIf: (p) => p.source === 'depth' },

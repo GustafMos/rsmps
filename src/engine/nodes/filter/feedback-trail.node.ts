@@ -6,7 +6,7 @@ const BLEND = ['max', 'add', 'behind'];
 
 export default defineNode({
   id: 'feedback-trail',
-  title: 'Warped Echo',
+  title: 'Feedback Warp',
   category: 'filter',
   description:
     'Warped echoes: leaves a trail of fading copies behind the picture, each one moved, scaled, turned, recolored and softened a little more than the last. Works on moving footage (echoes come from earlier frames) or on a still image (echoes are copies of it). For plain unmoved echoes use Echo; for endless recursion use Feedback.',
@@ -23,7 +23,7 @@ export default defineNode({
     ],
     seeAlso: ['directional-blur', 'pixel-sort', 'datamosh'],
   },
-  keywords: ['echo', 'trail', 'feedback', 'ghost', 'streak', 'smear', 'afterimage', 'motion trail', 'tunnel', 'video feedback', 'repeat', 'echo trail'],
+  keywords: ['echo', 'trail', 'feedback', 'ghost', 'streak', 'smear', 'afterimage', 'motion trail', 'tunnel', 'video feedback', 'repeat', 'echo trail', 'Warped Echo'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   maskable: true,

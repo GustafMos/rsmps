@@ -59,7 +59,7 @@ export default defineNode({
     steps: [
       'Wire a picture, text or cutout into Image. Cutouts and text get a halo around the outside; a plain photo gets glowing edges.',
       'Pick One color under Color for a neon look, then choose the color.',
-      'Make Size bigger for a wider halo and Strength higher for a brighter one.',
+      'Make Radius bigger for a wider halo and Intensity higher for a brighter one.',
       'For glow only on the bright spots of a photo, use Bloom instead.',
     ],
     needs: [{ input: 'image', hint: 'Wire the picture, text or cutout that should glow.' }],
@@ -81,8 +81,8 @@ export default defineNode({
       ],
       hint: 'Automatic: a halo around the shape if the picture has see-through parts, otherwise glowing edges.',
     },
-    size: { type: 'number', default: 28, min: 0, max: 300, softMax: 120, step: 0.5, unit: 'px', label: 'Size' },
-    strength: { type: 'number', default: 3, min: 0, max: 6, step: 0.01, label: 'Strength' },
+    size: { type: 'number', default: 28, min: 0, max: 300, softMax: 120, step: 0.5, unit: 'px', label: 'Radius', aka: ['Size'] },
+    strength: { type: 'number', default: 3, min: 0, max: 6, step: 0.01, label: 'Intensity', aka: ['Strength'] },
     colorFrom: {
       type: 'enum',
       default: 'picture',

@@ -4,7 +4,7 @@ import { DEPTH_PARAMS, renderDepthHeuristic, type DepthHeuristicCtx, type DepthH
 /**
  * Depth from Picture: an instant, no-download GUESS of how far away every part of a picture is, built from cheap visual cues.
  * Output convention (lib/depth.ts): white = near, black = far, r = g = b in 0..1, rgba16float. Not a measurement: a layered
- * depth that makes Image to Splats / Lens Blur / Depth Slice / Image to 3D relief look plausible. The optional AI Depth node
+ * depth that makes Image to Splats / Defocus / Depth Slice / Image to 3D relief look plausible. The optional AI Depth node
  * (`depth-ai`) plugs into the same sockets and uses this very estimate as its stand-in until its model has run.
  *
  * The pipeline, the cue presets and the parameter schema live in `lib/depth-heuristic.ts` (shared with AI Depth).

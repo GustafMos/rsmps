@@ -25,7 +25,7 @@ The preset is called **Blue scan glow**. To build it by hand:
 2. **Subject Mask** then **Cutout**: removes the background so only the subject is drawn. (Skip both if the background is already black.)
 3. **Levels** (black point 0.15, white point 0.95): spreads the subject's shading over the full range. This matters:
    the line thickness comes from brightness, so a flat gray subject gives flat lines.
-4. **Scan Line Relief** (`line-modulation`): the heart of the look. Line count 130, thickness 3.4 px, displacement 9 px,
+4. **Line Displacement** (`line-modulation`): the heart of the look. Line count 130, thickness 3.4 px, displacement 9 px,
    smoothing 3 px, *Bright = thicker* 1, *Light lines* 1, glow 0.9, line color electric blue
    (0.12, 0.45, 1), background black. More lines = finer; thicker lines = raise Thickness (and lower Line count).
 5. **Bloom** (threshold 0.3, radius 16, intensity 1.2): gives the lines their halo.
@@ -59,10 +59,10 @@ rainbow fringes of a real composite cable, then CRT Display (consumer TV).
 
 **Halftone print**: a little extra contrast and saturation, then CMYK Halftone with 8 px dots at 25 degrees.
 
-**Scan line relief**: the same Scan Line Relief node as above in a cyan-on-black style with a soft bloom. Try raising the
+**Scan line relief**: the same Line Displacement node as above in a cyan-on-black style with a soft bloom. Try raising the
 displacement for a mountain-range look, or turn on *Occlusion* for a ridge-line plot.
 
-**Echo trails**: Warped Echo with ten fading echoes, each a little smaller, shifted and hue-turned. With moving footage the echoes
+**Echo trails**: Feedback Warp with ten fading echoes, each a little smaller, shifted and hue-turned. With moving footage the echoes
 come from earlier frames; on a still image they are copies of it.
 
 **Parallax from one image**: Subject Mask finds the main subject, Split Layers cuts it from the background (and fills the hole behind it),
@@ -313,7 +313,7 @@ frame while playing forward.
 - **Motion Smear (Time), the datamosh look**: Media In straight into Motion Smear, New key frame every 24, Block size 16, Bleed 1.2. Each key frame is held and then
   dragged along the clip's measured motion, so shapes bleed and melt until the next key frame. Choose a refresh interval that divides the loop length
   so the loop seam lands on a key frame. Wire a second clip to Held frame to drag that picture along the first clip's motion.
-- **Codec Datamosh (Filter), the real datamosh**: Motion Smear and Datamosh Span imitate the look live; this one compresses the picture with a real video
+- **Codec Datamosh (Filter), the real datamosh**: Motion Smear and Datamosh imitate the look live; this one compresses the picture with a real video
   codec (H.264; VP9 where the browser has no H.264 encoder), damages the compressed stream and decodes it again, so the blocks and smears are the codec's own.
   It cannot be calculated live: until you press **Mosh** in the inspector the picture passes through unchanged; afterwards the stored result plays and the
   nodes before it cost nothing. Classic cut mosh: two clips after each other (Media Timeline, or a Switch) into Codec Datamosh, Damage = Remove key frames,
@@ -496,10 +496,10 @@ Anything upstream applies before reconstruction (a Crop, a color grade, a stabil
 
 ## Give a photo depth (Depth from Picture)
 
-**Give a photo depth.** Wire a picture into **Depth from Picture**, then wire its **Depth** output into **Image to Splats** (*Depth*), **Lens Blur** (*Depth*), **Depth Slice** (*Depth map*) or **Image to 3D** (*Depth map*, with *Relief* above 0). It is a fast guess made from cheap cues, not a measurement: white = near, black = far, the same convention every depth consumer reads, so nothing needs inverting.
+**Give a photo depth.** Wire a picture into **Depth from Picture**, then wire its **Depth** output into **Image to Splats** (*Depth*), **Defocus** (*Depth*), **Depth Slice** (*Depth map*) or **Image to 3D** (*Depth map*, with *Relief* above 0). It is a fast guess made from cheap cues, not a measurement: white = near, black = far, the same convention every depth consumer reads, so nothing needs inverting.
 Start with a **Look** (Portrait, Landscape, Room, Graphic, Moving camera, Flat with subject), then dial the cue sliders (0 = off; they are relative weights). Wire **Preview** (a colored near / far tint over the picture) to see what it decided. In **Image to Splats**, set *Near / Far distance* 3.5 / 5.5 and a slow camera move: the subject and the foreground now slide against the background instead of bending as one sheet.
 Fix mistakes by hand: paint a **Paint Mask** over what should be nearer and wire it to *Nearer paint* (or over what should be farther into *Farther paint*); its brush softness is the falloff. For video turn **Stabilize** on (the range is measured once, at *Analyze at*, so it never flickers) and, for a moving camera over a still scene, wire an **Optical Flow** node into *Flow* and raise *Motion*.
-A distance picture from a 3D node (its **Depth** output) is a different convention: put it through **Depth Convert** (*3D distance to depth map*) before it goes into Lens Blur, Depth Slice or Image to 3D. Image to Splats reads it directly with *Depth picture is: From 3D nodes*.
+A distance picture from a 3D node (its **Depth** output) is a different convention: put it through **Depth Convert** (*3D distance to depth map*) before it goes into Defocus, Depth Slice or Image to 3D. Image to Splats reads it directly with *Depth picture is: From 3D nodes*.
 
 ## A neural style transfer transition (AI Style Transfer)
 
@@ -516,8 +516,8 @@ Cost, measured: one square is three runs of the network (five with *Hallucinatio
 **Cut out a chosen subject (AI Mask).** Wire a picture or clip into **AI Mask**, select the node and tap the thing you want in the viewer: a green dot marks it and the cutout is tinted blue. Missed a part? Switch **Tap adds** to Remove (or hold Alt) and tap what should not be included; tap a dot to delete it. Wire **Mask** into **Mix**, **Layer** or **Cutout**. On a clip press **Track subject through clip**: it follows the subject forwards and backwards from the frame you tapped on. It is a neural model (SlimSAM, Apache-2.0) that runs on your own computer, nothing uploaded; a one-time 21 MB download from the node's panel (or Plugins, AI models). To let the computer guess the subject by colour instead, use **Subject Mask**.
 
 **Real depth for a clip.** **AI Depth** is the measured-looking sibling of Depth from Picture: a small neural model (Depth Anything V2 Small, Apache-2.0) that runs on your own GPU, nothing uploaded. It needs a one-time 50 MB download: open **Plugins**, find **AI models**, press **Download** (or press **Get the AI model** in the node's panel, which opens the same place). Nothing is fetched until you do.
-Wire the picture or clip into **AI Depth** and its **Depth** output into **Image to Splats** (*Depth*), **Lens Blur** (*Depth*), **Depth Slice** (*Depth map*) or **Image to 3D** (*Depth map*). The output convention is exactly Depth from Picture's (white = near), so it is a drop-in, and until the model has run the node shows the quick Depth from Picture guess so the graph keeps working.
-Press **Estimate depth** once. It walks the clip, shows progress and the time left, and keeps the depth steady from frame to frame: the model's numbers float in scale and offset for every frame, so each frame is fitted onto the previous one on the pixels that did not change, and one range maps the whole clip to 0 to 1. The result is stored with the project (16 bit, no banding in Lens Blur) and used by exports; editing the picture before it, or *Model size*, *Every N frames* or *Smoothing in time*, makes it stale (it says so; nothing restarts by itself). *Near level*, *Far level* and *Invert* act on the stored depth and cost nothing.
+Wire the picture or clip into **AI Depth** and its **Depth** output into **Image to Splats** (*Depth*), **Defocus** (*Depth*), **Depth Slice** (*Depth map*) or **Image to 3D** (*Depth map*). The output convention is exactly Depth from Picture's (white = near), so it is a drop-in, and until the model has run the node shows the quick Depth from Picture guess so the graph keeps working.
+Press **Estimate depth** once. It walks the clip, shows progress and the time left, and keeps the depth steady from frame to frame: the model's numbers float in scale and offset for every frame, so each frame is fitted onto the previous one on the pixels that did not change, and one range maps the whole clip to 0 to 1. The result is stored with the project (16 bit, no banding in Defocus) and used by exports; editing the picture before it, or *Model size*, *Every N frames* or *Smoothing in time*, makes it stale (it says so; nothing restarts by itself). *Near level*, *Far level* and *Invert* act on the stored depth and cost nothing.
 For a long clip set **Every N frames** to 2 to 4: the model runs on every Nth frame and the frames between are blended. **Model size** 392 is fastest, 518 is what the model was trained at, 700 adds a little fine detail. **Smoothing in time** blends neighboring frames and backs off where a pixel changes fast; it has no motion tracking, so a fast-moving object is simply not smoothed. A still picture costs one model run.
 In **Image to Splats** set *Near / Far distance* 3.5 / 5.5 and move the camera slowly: with real depth the foreground slides against the background. Speed on an RTX 3080: about 40 ms per frame at 518 on the GPU, about 3 s per frame on the processor if the browser has no WebGPU (the job says so). The command line cannot run the model: it uses the stored result, or stops with the list of processes an export still needs.
 

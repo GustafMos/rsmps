@@ -7,7 +7,7 @@ import type { ImageValue, MaskValue, NodeGpu, ParamSchema } from '../types';
 /**
  * Depth from Picture: an instant, no-download GUESS of how far away every part of a picture is, built from cheap visual cues.
  * Output convention (lib/depth.ts): white = near, black = far, r = g = b in 0..1, rgba16float. Not a measurement: a layered
- * depth that makes Image to Splats / Lens Blur / Depth Slice / Image to 3D relief look plausible. An AI depth model, when added, plugs
+ * depth that makes Image to Splats / Defocus / Depth Slice / Image to 3D relief look plausible. An AI depth model, when added, plugs
  * into the same sockets.
  *
  * Pipeline, all on the GPU at a reduced "work" size (quarter / half / full of the picture):

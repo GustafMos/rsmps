@@ -30,9 +30,9 @@ import type { ImageValue, NodeGpu, ProcessView } from '../../types';
  * The model's output is RELATIVE inverse depth, different in scale and offset for every picture, so the job normalises per CLIP, not per
  * frame (lib/depth-ai-math.ts): each frame is fitted onto the previous one by a robust least-squares scale + shift on the pixels that did not
  * change, one clip-wide 2% / 98% range maps the clip to 0..1, then a zero-phase temporal blend.
- * The result is stored as unsigned 16 bit (no 8-bit banding in Lens Blur) at the model's output size and enlarged on the GPU when shown.
+ * The result is stored as unsigned 16 bit (no 8-bit banding in Defocus) at the model's output size and enlarged on the GPU when shown.
  * Output convention is Depth from Picture's (lib/depth.ts): r = g = b = d in 0..1, white = near, rgba16float: a drop-in for Image to Splats,
- * Lens Blur, Depth Slice and Image to 3D relief.
+ * Defocus, Depth Slice and Image to 3D relief.
  *
  * FINE DETAIL. The model's output is soft (a few hundred pixels across, thin things lost), so two things sharpen it, neither a new model:
  *  - "Edge detail", when the depth is SHOWN (no re-run, like the levels): the enlarged depth is filtered with the picture as the guide

@@ -37,7 +37,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 
 export default defineNode({
   id: 'glints',
-  title: 'Glints',
+  title: 'Star Glow',
   category: 'filter',
   description: 'Star-shaped rays of light from the brightest points, like a star filter on a lens: sparkles on water, lamps, chrome and jewellery.',
   guide: {
@@ -53,7 +53,7 @@ export default defineNode({
     ],
     seeAlso: ['bloom', 'directional-blur', 'feedback-trail'],
   },
-  keywords: ['star', 'star filter', 'sparkle', 'sparky', 'glare', 'streak', 'rays', 'highlights', 'cross filter', 'twinkle', 'shine', 'flare', 'starburst', 'anamorphic'],
+  keywords: ['star', 'star filter', 'sparkle', 'sparky', 'glare', 'streak', 'rays', 'highlights', 'cross filter', 'twinkle', 'shine', 'flare', 'starburst', 'anamorphic', 'Glints'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   maskable: true,
