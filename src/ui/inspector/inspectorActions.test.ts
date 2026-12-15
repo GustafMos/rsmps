@@ -15,6 +15,7 @@ const { INSPECTOR_ACTIONS, actionsFor, sectionsOf } = await import('./inspectorA
 const { pagesOf, shownPage } = await import('./inspectorTabs');
 import { stampIntoLandscape } from '../../engine/lib/terrain-stamp-setup';
 import { makeNormalMap, maskByFacing } from '../../engine/lib/facing-setup';
+import { attachAsDepthLayer } from '../../engine/lib/layer-setup';
 import { TURN_INTO, materialOf } from '../../engine/lib/materials-setup';
 import type { Io } from '../../io/api';
 import type { GraphDoc, NodeInstance } from '../../engine/types';
@@ -309,5 +310,49 @@ describe('set on fire', () => {
     expect(ed.level.nodes.length).toBe(1);
     const other: NodeInstance = { id: 'g', type: 'gradient', x: 0, y: 0, params: {} };
     expect(actionsFor(ctxFor(setup([other]), other)).map((a) => a.id)).not.toContain('set-on-fire');
+  });
+});
+
+describe('attach as Depth layer and Pick layer', () => {
+  it('is offered on both depth nodes, wires real wires in one undo step and never twice', () => {
+    for (const type of ['depth-estimate', 'depth-ai']) {
+      const src: NodeInstance = { id: 'm', type: 'media-in', x: 100, y: 100, params: {} };
+      const d: NodeInstance = { id: 'd', type, x: 400, y: 100, params: {} };
+      const ed = setup([src, d]);
+      ed.loadGraph({ ...ed.level, edges: [{ id: 'e1', from: { node: 'm', port: 'image' }, to: { node: 'd', port: 'image' } }] } as GraphDoc);
+      expect(actionsFor(ctxFor(ed, d)).map((a) => a.id)).toContain('attach-depth-layer');
+      let made = '';
+      ed.editLevel((g) => {
+        const r = attachAsDepthLayer(g, registry, 'd');
+        made = r.attachId;
+        return r.graph;
+      });
+      const att = ed.level.nodes.find((n) => n.id === made)!;
+      expect(att.type).toBe('attach-layer');
+      expect(att.params.layer).toBe('depth');
+      expect(att.x).toBeGreaterThan(d.x);
+      const wires = ed.level.edges.map((e) => `${e.from.node}.${e.from.port}>${e.to.node === made ? 'att' : e.to.node}.${e.to.port}`).sort();
+      expect(wires).toEqual(['d.depth>att.layerPicture', 'm.image>att.image', 'm.image>d.image']);
+      ed.editLevel((g) => { expect(attachAsDepthLayer(g, registry, 'd').created).toBe(false); return g; });
+      ed.undo();
+      expect(ed.level.nodes.map((n) => n.type)).toEqual(['media-in', type]);
+    }
+    const other: NodeInstance = { id: 'g', type: 'gradient', x: 0, y: 0, params: {} };
+    expect(actionsFor(ctxFor(setup([other]), other)).map((a) => a.id)).not.toContain('attach-depth-layer');
+  });
+
+  it('Pick layer from the viewer adds a Pick Layer below the viewed node, wired, selected, one undo step', () => {
+    const n: NodeInstance = { id: 'a', type: 'attach-layer', x: 100, y: 100, params: {} };
+    const ed = setup([n]);
+    ed.setViewed('a');
+    const id = ed.addPickLayerForView('normal')!;
+    const pick = ed.level.nodes.find((x) => x.id === id)!;
+    expect(pick.type).toBe('pick-layer');
+    expect(pick.params.layer).toBe('normal');
+    expect(pick.y).toBeGreaterThan(n.y);
+    expect(ed.level.edges.map((e) => `${e.from.node}.${e.from.port}>${e.to.node}.${e.to.port}`)).toEqual([`a.image>${id}.image`]);
+    expect(ed.state.selection).toEqual([id]);
+    ed.undo();
+    expect(ed.level.nodes).toHaveLength(1);
   });
 });

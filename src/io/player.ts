@@ -14,7 +14,8 @@ import type { Registry } from '../engine/define';
 import type { EvalResult } from '../engine/engine';
 import { DeviceReplacedError, type Gpu } from '../engine/gpu/gpu';
 import { documentVisibility, type VisibilitySource } from './visibility';
-import type { GraphDoc, ImageValue, MaskValue } from '../engine/types';
+import type { GraphDoc, ImageValue, LayerName, MaskValue } from '../engine/types';
+import { layersOf } from '../engine/lib/layers';
 import type { Player, PlayerState } from './api';
 import type { AudioBridge } from './audio-bridge';
 import type { PcmAudio } from '../engine/audio/api';
@@ -259,6 +260,8 @@ export class PlayerImpl implements Player {
   private size: { width: number; height: number } | null = null;
   /** Actual texture size on screen. */
   private rendered: { width: number; height: number } | null = null;
+  /** layer names of the picture on show (see PlayerState.shownLayers) */
+  private shownLayers: LayerName[] = [];
   /** Last size measured in a proxy-1 render of the viewed node. Proxy-independent nodes (Pixelate, Resize) make `rendered / proxy` wrong. */
   private fullReal: { width: number; height: number } | null = null;
   private errors: ReadonlyMap<string, string> = EMPTY_ERRORS;
@@ -1353,6 +1356,7 @@ export class PlayerImpl implements Player {
     this.shown = null;
     this.size = null;
     this.rendered = null;
+    this.shownLayers = [];
     this.shownFrame = -1;
     this.snapshotPresenter = null;
     this.oomStreak = 0;
@@ -1699,7 +1703,7 @@ export class PlayerImpl implements Player {
         return { texture: shownValue.texture, width: shownValue.width, height: shownValue.height };
       });
       try {
-        this.show(image, job, job.proxy, job.frameSpec.pixelSize ? 1 : job.proxy);
+        this.show(image, job, job.proxy, job.frameSpec.pixelSize ? 1 : job.proxy, Object.keys(layersOf(v)) as LayerName[]);
         if (job.final) {
           if (this.fullReq) this.fullReq.done = true;
         } else if (!live && !provisional) this.queueCapture(job.frame, image, job.proxy, job.key);
@@ -1744,8 +1748,9 @@ export class PlayerImpl implements Player {
 
   /** Put `image` on screen and remember what is showing. */
   /** `proxy`: what the cache/settle logic compares; `sizeProxy`: scale of the image relative to the full frame. */
-  private show(image: Shown, job: Job, proxy: number, sizeProxy: number = proxy): void {
+  private show(image: Shown, job: Job, proxy: number, sizeProxy: number = proxy, layers: LayerName[] = []): void {
     this.oomStreak = 0;
+    this.shownLayers = layers;
     this.rendered = { width: image.width, height: image.height };
     if (sizeProxy >= 0.999) this.fullReal = this.rendered;
     const full = this.fullReal ?? { width: Math.max(1, Math.round(image.width / sizeProxy)), height: Math.max(1, Math.round(image.height / sizeProxy)) };
@@ -1820,6 +1825,7 @@ export class PlayerImpl implements Player {
     this.setShown(null);
     this.size = null;
     this.rendered = null;
+    this.shownLayers = [];
     this.shownFrame = -1;
     const ctx = this.ctx;
     if (!ctx) return;
@@ -2152,6 +2158,7 @@ export class PlayerImpl implements Player {
       timings: this.timings,
       imageSize: this.size,
       renderedSize: this.rendered,
+      shownLayers: this.shownLayers,
       pixelSize: this.curPixel,
       memoryCap: this.proxyCap < 0.999 ? this.proxyCap : undefined,
       memory: this.deps.memory?.snapshot() ?? { allocatedBytes: this.gpu.allocatedBytes, budgetBytes: 0, pressure: 'ok' },

@@ -1,6 +1,7 @@
 import { createStore, type Store } from './createStore';
 import type { Io, PlayerState } from '../../io/api';
 import type { FillCacheInfo } from '../../io/fill-cache';
+import type { LayerName } from '../../engine/types';
 
 /**
  * The slow-moving part of player state, exposed to React. Per-frame values (time, frame, cache)
@@ -22,11 +23,16 @@ export interface PlayerSlice {
   /** Percent the graphics card forced the preview down to after running out of memory, or null. */
   memoryCapPct: number | null;
   imageSize: { width: number; height: number } | null;
+  /** layers the picture on show carries (empty = none) */
+  layers: readonly LayerName[];
   totalFrames: number;
   /** "Fill cache" switch and progress. */
   fillCache: FillCacheInfo;
   audio: { needed: boolean; running: boolean; interrupted: boolean; micNodes: number; micState: 'off' | 'opening' | 'ready' | 'blocked' | 'unavailable' };
 }
+
+const NO_LAYERS: readonly LayerName[] = [];
+const sameList = (a: readonly string[], b: readonly string[] | undefined): boolean => a.length === (b?.length ?? 0) && a.every((x, i) => x === b![i]);
 
 const FILL_OFF: FillCacheInfo = { on: false, state: 'off', cached: 0, total: 1, why: '' };
 
@@ -59,6 +65,7 @@ export function createPlayerStore(io: Io): Store<PlayerSlice> {
     pixelSize: 1,
     memoryCapPct: null,
     imageSize: null,
+    layers: NO_LAYERS,
     totalFrames: 1,
     fillCache: FILL_OFF,
     audio: { needed: false, running: false, interrupted: false, micNodes: 0, micState: 'off' },
@@ -106,6 +113,7 @@ export function createPlayerStore(io: Io): Store<PlayerSlice> {
         cur.imageSize && s.imageSize && cur.imageSize.width === s.imageSize.width && cur.imageSize.height === s.imageSize.height
           ? cur.imageSize
           : s.imageSize,
+      layers: sameList(cur.layers, s.shownLayers) ? cur.layers : [...(s.shownLayers ?? [])],
       totalFrames: s.totalFrames,
       fillCache: sameFill(cur.fillCache, s.fillCache) ? cur.fillCache : { ...s.fillCache },
       audio:
@@ -125,6 +133,7 @@ export function createPlayerStore(io: Io): Store<PlayerSlice> {
       next.pixelSize !== cur.pixelSize ||
       next.memoryCapPct !== cur.memoryCapPct ||
       next.imageSize !== cur.imageSize ||
+      next.layers !== cur.layers ||
       next.totalFrames !== cur.totalFrames ||
       next.fillCache !== cur.fillCache ||
       next.audio !== cur.audio
