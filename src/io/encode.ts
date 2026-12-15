@@ -36,6 +36,9 @@ export class OffscreenPresenter {
     });
   }
 
+  /** Dither float pictures on the way to 8 bits (a High precision project, and not for palette formats). Set by whoever owns the presenter. */
+  dither = false;
+
   /** Give the canvas context (and its swap-chain textures) back. Safe to call twice; the presenter is not usable afterwards. */
   dispose(): void {
     try {
@@ -58,7 +61,7 @@ export class OffscreenPresenter {
       this.canvas.width = image.width;
       this.canvas.height = image.height;
     }
-    this.gpu.blit(image, this.ctx.getCurrentTexture(), true);
+    this.gpu.blit(image, this.ctx.getCurrentTexture(), true, this.dither);
     return this.canvas;
   }
 }
@@ -143,8 +146,8 @@ async function ensureCapture(gpu: Gpu): Promise<void> {
 }
 
 /** The picture as plain RGBA bytes: straight alpha, or (opaque) color over black with alpha 255. */
-async function readPixels(gpu: Gpu, image: Drawable, opaque: boolean): Promise<Uint8ClampedArray> {
-  const px = await gpu.read(image, !opaque);
+async function readPixels(gpu: Gpu, image: Drawable, opaque: boolean, dither = false): Promise<Uint8ClampedArray> {
+  const px = await gpu.read(image, !opaque, dither);
   if (opaque) for (let i = 3; i < px.length; i += 4) px[i] = 255;
   return px;
 }
@@ -154,7 +157,7 @@ export async function presentToFrame(p: OffscreenPresenter, image: Drawable, ini
   await ensureCapture(p.device);
   if (captureMode === 'direct') return frameFromCanvas(p.present(image), init);
   if (typeof VideoFrame === 'undefined') throw new Error('This browser has no WebCodecs VideoFrame, so video export is unavailable. Use a current Chrome or Edge, or export an image sequence.');
-  const px = await readPixels(p.device, image, p.opaque);
+  const px = await readPixels(p.device, image, p.opaque, p.dither);
   return new VideoFrame(px, { format: p.opaque ? 'RGBX' : 'RGBA', codedWidth: image.width, codedHeight: image.height, timestamp: init.timestamp ?? 0, duration: init.duration ?? undefined });
 }
 
@@ -183,7 +186,7 @@ function copyTo2d(canvas: OffscreenCanvas): OffscreenCanvas {
 export async function presentToBlob(p: OffscreenPresenter, image: Drawable, mime = 'image/png', quality?: number): Promise<Blob> {
   await ensureCapture(p.device);
   if (captureMode === 'readback') {
-    const px = await readPixels(p.device, image, p.opaque);
+    const px = await readPixels(p.device, image, p.opaque, p.dither);
     const c = new OffscreenCanvas(image.width, image.height);
     const ctx = c.getContext('2d');
     if (!ctx) throw new Error('This browser has no 2D canvas to encode pictures with.');

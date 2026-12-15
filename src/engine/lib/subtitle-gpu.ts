@@ -159,7 +159,8 @@ function buildAtlas(gpu: NodeGpu, host: Host, words: readonly string[], st: Atla
   const occ = occupancy(gpu, img, { gw: W, gh: H }, { threshold: 0.5, fromBrightness: false, nearest: true });
   const field = signedField(gpu, occ);
   gpu.recycle(occ);
-  const packed = gpu.pass({ label: 'subtitle-atlas-pack', size: { width: W, height: H }, textures: { cov: img, field }, uniforms: { spread: margin }, wgsl: PACK_WGSL });
+  // 8-bit on purpose: the atlas is data, and it is copied into an 8-bit texture (a copy needs equal formats)
+  const packed = gpu.pass({ label: 'subtitle-atlas-pack', format: 'rgba8unorm', size: { width: W, height: H }, textures: { cov: img, field }, uniforms: { spread: margin }, wgsl: PACK_WGSL });
   gpu.recycle(field);
   gpu.recycle(img);
 
