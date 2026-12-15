@@ -519,7 +519,7 @@ function ParamGroups({
     }
     // jsons are skipped by visibleParams; show them last so the user can see their state
     for (const [key, p] of Object.entries(def.params as Record<string, ParamDef>)) {
-      if (p.type !== 'json') continue;
+      if (p.type !== 'json' || omit?.has(key)) continue;
       if (node.type === 'ragdoll' && key === 'hitDir') continue; // the picture on the Ragdoll panel sets it
       try { if (p.visibleIf && !p.visibleIf(node.params)) continue; } catch { /* keep it */ }
       if (!node.showAdvanced && isAdvancedParam(p) && !wired.has(key) && !pinned.includes(key)) continue;

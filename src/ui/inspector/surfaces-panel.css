@@ -14,12 +14,13 @@
 .rs-surf__shade { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.55); pointer-events: none; }
 .rs-surf__rect { position: absolute; box-sizing: border-box; border: 2px solid var(--yellow); cursor: move; touch-action: none; }
 .rs-surf__grip { position: absolute; width: 22px; height: 22px; background: var(--yellow); border: 2px solid #000; border-radius: 4px; box-sizing: border-box; touch-action: none; }
-.rs-surf__grip::after { content: ''; position: absolute; inset: -12px; }
-.rs-surf__grip--nw { left: -11px; top: -11px; cursor: nwse-resize; }
-.rs-surf__grip--ne { right: -11px; top: -11px; cursor: nesw-resize; }
-.rs-surf__grip--sw { left: -11px; bottom: -11px; cursor: nesw-resize; }
-.rs-surf__grip--se { right: -11px; bottom: -11px; cursor: nwse-resize; }
+.rs-surf__grip::after { content: ''; position: absolute; inset: -8px; }
+.rs-surf__grip--nw { left: 0; top: 0; cursor: nwse-resize; }
+.rs-surf__grip--ne { right: 0; top: 0; cursor: nesw-resize; }
+.rs-surf__grip--sw { left: 0; bottom: 0; cursor: nesw-resize; }
+.rs-surf__grip--se { right: 0; bottom: 0; cursor: nwse-resize; }
 .rs-surf__nums { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); }
 .rs-surf__num2 { display: flex; align-items: center; gap: var(--s-2); }
 .rs-surf__num2 > span { width: 14px; color: var(--text-dim); font-size: var(--fs-sm); }
 @media (pointer: coarse) { .rs-surf__btn { width: 40px; min-width: 40px; height: 40px; } }
+.rs-surf__row .rs-check { flex: none; width: auto; }
