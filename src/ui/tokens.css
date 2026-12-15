@@ -67,6 +67,7 @@
   --sock-crowd: var(--fam-points);
   --sock-regions: var(--fam-found);
   --sock-track: var(--fam-motion);
+  --sock-blast: var(--fam-motion);
   --sock-body: var(--fam-found);
   --sock-face: var(--fam-found);
   --sock-animal: var(--fam-found);

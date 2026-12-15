@@ -23,6 +23,7 @@ import { looksLikeWebPage } from '../../engine/lib/live-source';
 import { FACING_CHOICES, canMakeNormalMap, canMaskByFacing, makeNormalMap, maskByFacing, normalMapOf } from '../../engine/lib/facing-setup';
 import { canLoopThroughEffect, loopEffectOf, loopThroughEffect } from '../../engine/lib/feedback-loop-setup';
 import { canFreezeInto3d } from '../../engine/lib/freeze-setup';
+import { canShowRoomPoints, roomPointsDrawer, showRoomAsPoints } from '../../engine/lib/room-points-setup';
 import { canSetUpFindObjects } from '../../engine/lib/find-objects-setup';
 import { KNOWN_NAMES, parseLookFor } from '../../engine/lib/find-objects-math';
 import { ObjectScope, canShowObjectScope } from './ObjectScope';
@@ -113,6 +114,19 @@ function FreezeInto3d({ id, node, ed, app }: ActionCtx) {
       <div className="rs-caps">Freeze into 3D</div>
       <button className="rs-btn" data-freeze-setup-button onClick={() => { if (ed.freezeIntoSpace(id)) frameGraph(app); }}>{t.button}</button>
       <p className="rs-insp__hint">{t.hint}</p>
+    </div>
+  );
+}
+
+function RoomPoints({ id, ed, app }: ActionCtx) {
+  const done = !!roomPointsDrawer(ed.level, id);
+  return (
+    <div className="rs-insp__sec" data-room-points-setup>
+      <div className="rs-caps">Room points</div>
+      <button className="rs-btn" data-room-points-button disabled={done} title={done ? 'Already set up: a Draw Points shows the room points.' : undefined} onClick={() => { ed.editLevel((g) => showRoomAsPoints(g, ed.registry, id).graph); frameGraph(app); }}>
+        {done ? 'Room shown as points' : 'Show room as points'}
+      </button>
+      <p className="rs-insp__hint">Adds a Draw Points wired to this shot's room points and camera: dots that stay stuck to the room. Press Track first.</p>
     </div>
   );
 }
@@ -466,6 +480,7 @@ export const INSPECTOR_ACTIONS: InspectorAction[] = [
   { id: 'animal-pose', page: 'add', section: 'Use it for', applies: ({ ed, node }) => node.type === 'animal-pose' && has(ed, 'animal-3d'), Panel: AnimalSetup },
   { id: 'face-character', page: 'add', section: 'Use it for', applies: ({ ed, node }) => node.type === 'face-capture' && !!ed.registry.get('character-3d')?.inputs.face, Panel: FaceCharacter },
   { id: 'freeze-into-3d', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canFreezeInto3d(node, ed.registry), Panel: FreezeInto3d },
+  { id: 'room-points', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canShowRoomPoints(node, ed.registry), Panel: RoomPoints },
   { id: 'find-objects-looks', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canSetUpFindObjects(node, ed.registry), Panel: FindObjectsLooks },
   { id: 'use-path', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canAddFromPath(node) && has(ed, 'polygon-mask'), Panel: UsePath },
   { id: 'animate-letters', page: 'add', section: 'Text', applies: ({ ed, node }) => node.type === 'text' && has(ed, 'write-on') && has(ed, 'letter-offset') && has(ed, 'letter-colors') && !!ed.registry.get('text')?.inputs.letters, Panel: AnimateLetters },

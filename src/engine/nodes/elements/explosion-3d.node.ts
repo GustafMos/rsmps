@@ -6,7 +6,7 @@ import { gasToAtlas, renderGas } from '../../lib/gas/render';
 import { gasPart, modelValue } from '../../lib/model-value';
 import { gasPointsGpu } from '../../lib/volume-points';
 import { gasSignature } from '../../lib/gas/sim';
-import type { ImageValue } from '../../types';
+import type { BlastValue, ImageValue } from '../../types';
 
 /**
  * Explosion 3D: a real-time 3D explosion. At "Go off at" a burst of hot fuel is thrown into the same gas simulation as Smoke & Fire 3D
@@ -16,6 +16,13 @@ import type { ImageValue } from '../../types';
  */
 
 const FLOOR = -1;
+const r3 = (n: number) => Math.round(n * 1000) / 1000;
+
+/** The blast as pure data from the settings alone: where, when, how far and how hard it pushes. It does not change with time. */
+function blastFromParams(p: { size: number; power: number; push: number; goOffAt: number; positionX: number; positionY: number; positionZ: number }): BlastValue {
+  return { kind: 'blast', center: [r3(p.positionX), r3(p.positionY), r3(p.positionZ)], at: r3(p.goOffAt), radius: r3(2.5 * p.size), speed: r3(8 * p.power * p.push) };
+}
+
 const hasFlame = (p: Record<string, unknown>) => p.look !== 'dust';
 const isCustom = (p: Record<string, unknown>) => p.look === 'custom';
 
@@ -30,10 +37,10 @@ export default defineNode({
     steps: [
       'Add it. A fireball goes off half a second in, above the floor (y = -1, where a default 3D Object stands). Pick a Look: Fireball (bright flame and dark smoke), Smoky blast or Dust burst.',
       'Go off at is the second it explodes. Size makes it bigger. Power makes it fiercer and faster. Position X, Y and Z move where it goes off. Flame color changes the fire and sparks; Your own colors lets you pick a Core color and an Edge color.',
-      'To put it among 3D Objects: right-click it and choose "Put in a 3D Scene". The blast then goes off inside the scene: objects in front hide it, it hides what is behind it, and the scene\'s Camera and light are used. It also lights the 3D Objects near it with a warm flickering glow (switch "Lights the scene" off to stop that). (The older way still works: a Stack with the same Camera, and the Hide behind switch.)',
+      'To put it among 3D Objects: right-click it and choose "Put in a 3D Scene". The blast then goes off inside the scene: objects in front hide it, it hides what is behind it, and the scene\'s Camera and light are used. It also lights the 3D Objects near it with a warm flickering glow (switch "Lights the scene" off to stop that). To blow objects away, select the explosion and tick them in the "Blows these away" list: they fall under Physics and fly off when it goes off (Push, in the advanced settings, is how hard).',
       'It is calculated live, one step per frame, and starts again every loop. For a heavy scene press "Cache simulation" in the panel: it calculates every frame once and then plays from it. In a project set to Live this happens by itself: a moment after you stop changing it, it caches in the background while everything else keeps playing, and shows a striped "Caching in the background" card until it is ready. Any result can also be baked into pictures with the Cache / Bake node.',
     ],
-    seeAlso: ['smoke-fire-3d', 'liquid-3d', 'object-3d', 'cache'],
+    seeAlso: ['physics', 'smoke-fire-3d', 'liquid-3d', 'object-3d', 'cache'],
   },
   keywords: ['explosion', 'explode', 'blast', 'fireball', 'bomb', 'boom', 'detonation', 'mushroom cloud', 'dust', 'smoke', 'fire', 'burst', 'debris', 'sparks', 'simulation', '3d', 'vfx'],
   inputs: {
@@ -45,9 +52,10 @@ export default defineNode({
     image: { type: 'image', label: 'Image' },
     depth: { type: 'image', label: 'Depth' },
     model: { type: 'model', label: '3D Model' },
+    blast: { type: 'blast', label: 'Blast', hint: 'The explosion as a push: wire it into a Physics node (Explosion socket) and the objects in it fly away when it goes off.' },
     points: { type: 'points', label: 'Points', hint: 'A point wherever the smoke and fire are thick enough, coloured like the look and moving with the air. Its Color alpha is how thick it is there.' },
   },
-  optionalOutputs: ['depth', 'model', 'points'],
+  optionalOutputs: ['image', 'depth', 'model', 'points', 'blast'],
   defaultPins: ['look', 'goOffAt'],
   params: {
     look: {
@@ -107,6 +115,7 @@ export default defineNode({
     customSmoke: { type: 'number', default: 1, min: 0, max: 2, step: 0.01, label: 'Smoke', group: 'Custom look', hint: 'How much smoke.', visibleIf: isCustom },
     customSmokeColor: { advanced: true, type: 'color', default: [0.12, 0.115, 0.11, 1], label: 'Smoke color', group: 'Custom look', hint: 'The color of the smoke.', visibleIf: isCustom },
     lightsScene: { type: 'bool', default: true, label: 'Lights the scene', hint: 'Inside a 3D Scene, the side of each 3D Object that faces the explosion glows warm and flickers with the flames; the closer it is, the brighter. Smoke and fog alone give no light. Switch it off for an unlit scene.' },
+    push: { advanced: true, type: 'number', default: 1, min: 0, max: 3, step: 0.01, label: 'Push', group: 'Blast', hint: 'How hard the explosion throws Physics objects away (when wired into a Physics node). 0 pushes nothing, 3 is a very hard shove.' },
     hideBehind: { advanced: true, type: 'bool', default: false, label: 'Hide behind', group: 'Layering', hint: 'Show a socket where you wire the Depth of a 3D Object (made with the same Camera). Objects in front then cover the explosion.' },
     lightAzimuth: { type: 'number', default: -35, min: -180, max: 180, step: 1, unit: 'deg', label: 'Light azimuth', advanced: true, group: 'Lighting', hint: 'Left to right.' },
     lightElevation: { type: 'number', default: 40, min: -90, max: 90, step: 1, unit: 'deg', label: 'Light height', advanced: true, group: 'Lighting' },
@@ -138,6 +147,9 @@ export default defineNode({
   summary: (p) => `${BLAST_LOOK_NAMES[p.look as keyof typeof BLAST_LOOK_NAMES] ?? 'Fireball'} · goes off at ${Math.round((p.goOffAt as number) * 100) / 100} s · ${GAS_QUALITY[qualityOf(p.quality)].name} · ${p.simulation === 'cache' ? 'cached (live if out of date)' : 'live'}`,
   async render(ctx) {
     const p = applyCameraLight(ctx.params as typeof ctx.params & { ambient: number }, ctx.in.camera);
+    const blast = ctx.wants('blast') ? blastFromParams(p) : null;
+    // Only the push is wanted (a Physics node pulls it): never step the gas for that.
+    if (blast && !ctx.wants('image') && !ctx.wants('depth') && !ctx.wants('model') && !ctx.wants('points')) return { image: null, depth: null, model: null, points: null, blast } as never;
     const bp = p as unknown as BlastParams;
     const size = ctx.in.sizeFrom ?? ctx.canvas;
     const fps = ctx.time.fps;
@@ -148,7 +160,7 @@ export default defineNode({
     if (!field) {
       // Being cached in the background: not live, and nothing stored to show yet.
       const card = await ctx.process!.standIn();
-      return { image: card.image ?? null, depth: null, model: null, points: null } as never;
+      return { image: card.image ?? null, depth: null, model: null, points: null, blast } as never;
     }
     const az = (p.lightAzimuth * Math.PI) / 180;
     const el = (p.lightElevation * Math.PI) / 180;
@@ -194,6 +206,6 @@ export default defineNode({
       if (ctx.wants('points')) points = gasPointsGpu(ctx.gpu, { atlas: atlas.image, cols: atlas.cols, nx: geo.nx, ny: geo.ny, nz: geo.nz, lo: geo.lo, hi: geo.hi, look: blastLook(bp, frame, fps), velocity: field.velocity });
     }
     field.release();
-    return { image, depth, model, points } as never;
+    return { image, depth, model, points, blast } as never;
   },
 });

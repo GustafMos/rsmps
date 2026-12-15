@@ -70,6 +70,8 @@ export interface GasSpec {
   burst: GasBurst | null;
   /** Points feed the gas (Smoke & Fire 3D "Burn from these points"): the fixed source is off and the emission grid (`setEmission`) is the source. Left out = off. */
   pts?: boolean;
+  /** Solid things stand in the gas (Smoke & Fire 3D "Things in the fire"): `setSolid` gives the cells they fill; they act as walls. Left out = off, so old cache signatures stay valid. */
+  solid?: boolean;
   /** Pressure iterations per step (even). */
   iterations: number;
 }
@@ -90,7 +92,7 @@ struct Params {
   burst: vec4f,   // x y z radius (already grown)
   burst2: vec4f,  // fuel/s, temp, smoke/s, kick
   misc: vec4f,    // smoke yield, weight, burst on (0/1), source on (0/1)
-  misc2: vec4f,   // points emission on (0/1), 0, 0, 0
+  misc2: vec4f,   // points emission on (0/1), solid cells on (0/1), 0, 0
 };
 @group(0) @binding(0) var<uniform> P: Params;
 const DMAX = ${GAS_DMAX.toFixed(1)};
@@ -144,6 +146,15 @@ fn ${name}(p: vec3f) -> vec4f {
 }
 `;
 
+/** The solid-cell buffer of a kernel (binding `b`: one float per cell, 1 = solid) and `solidAt(c)`. Off (uniform) = nothing is solid. */
+const solidDecl = (b: number) => /* wgsl */ `
+@group(0) @binding(${b}) var<storage, read> Sol: array<f32>;
+fn solidAt(c: vec3i) -> bool {
+  if (P.misc2.y < 0.5 || !inside(c)) { return false; }
+  return Sol[idx(c.x, c.y, c.z)] > 0.5;
+}
+`;
+
 const WG = '@compute @workgroup_size(4, 4, 4)';
 const GUARD = 'let c = cellOf(gid); if (!inside(c)) { return; } let id = idx(c.x, c.y, c.z);';
 
@@ -151,6 +162,7 @@ const K_REACT = /* wgsl */ `
 @group(0) @binding(1) var<storage, read_write> V: array<vec4f>;
 @group(0) @binding(2) var<storage, read_write> S: array<vec4f>;
 @group(0) @binding(3) var<storage, read> E: array<vec4f>;
+${solidDecl(4)}
 ${WG}
 fn main(@builtin(global_invocation_id) gid: vec3u) {
   ${GUARD}
@@ -221,6 +233,8 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
   let d = dims();
   if (c.x == 0 || c.z == 0 || c.x == d.x - 1 || c.z == d.z - 1 || c.y == d.y - 1) { s = vec4f(0.0); }
   if (c.y == 0) { v.y = max(v.y, 0.0); }
+  // inside a solid thing: no air, smoke, heat or fuel
+  if (solidAt(c)) { s = vec4f(0.0); v = vec3f(0.0); }
   let sp = length(v);
   if (sp > 90.0) { v = v * (90.0 / sp); }
   s = vec4f(clamp(s.x, 0.0, DMAX), clamp(s.y, 0.0, TMAX), clamp(s.z, 0.0, 2.0), s.w);
@@ -269,8 +283,9 @@ const K_DIVERGE = /* wgsl */ `
 @group(0) @binding(1) var<storage, read> V: array<vec4f>;
 @group(0) @binding(2) var<storage, read> S: array<vec4f>;
 @group(0) @binding(3) var<storage, read_write> D: array<f32>;
+${solidDecl(4)}
 fn vf(c: vec3i) -> vec3f {
-  if (c.y < 0) { return vec3f(0.0); }
+  if (c.y < 0 || solidAt(c)) { return vec3f(0.0); }
   let q = clamp(c, vec3i(0), dims() - vec3i(1));
   return V[idx(q.x, q.y, q.z)].xyz;
 }
@@ -278,13 +293,13 @@ ${WG}
 fn main(@builtin(global_invocation_id) gid: vec3u) {
   ${GUARD}
   let div = 0.5 * ((vf(c + vec3i(1, 0, 0)).x - vf(c - vec3i(1, 0, 0)).x) + (vf(c + vec3i(0, 1, 0)).y - vf(c - vec3i(0, 1, 0)).y) + (vf(c + vec3i(0, 0, 1)).z - vf(c - vec3i(0, 0, 1)).z));
-  D[id] = div - P.phys2.y * S[id].w;
+  D[id] = select(div - P.phys2.y * S[id].w, 0.0, solidAt(c));
 }
 `;
 
 const PRESSURE_AT = /* wgsl */ `
 fn pf(c: vec3i, centre: f32) -> f32 {
-  if (c.y < 0) { return centre; }
+  if (c.y < 0 || solidAt(c)) { return centre; }
   if (!inside(c)) { return 0.0; }
   return Pin[idx(c.x, c.y, c.z)];
 }
@@ -294,19 +309,21 @@ const K_JACOBI = /* wgsl */ `
 @group(0) @binding(1) var<storage, read> Pin: array<f32>;
 @group(0) @binding(2) var<storage, read> D: array<f32>;
 @group(0) @binding(3) var<storage, read_write> Pout: array<f32>;
+${solidDecl(4)}
 ${PRESSURE_AT}
 ${WG}
 fn main(@builtin(global_invocation_id) gid: vec3u) {
   ${GUARD}
   let p0 = Pin[id];
   let sum = pf(c + vec3i(1, 0, 0), p0) + pf(c - vec3i(1, 0, 0), p0) + pf(c + vec3i(0, 1, 0), p0) + pf(c - vec3i(0, 1, 0), p0) + pf(c + vec3i(0, 0, 1), p0) + pf(c - vec3i(0, 0, 1), p0);
-  Pout[id] = (sum - D[id]) / 6.0;
+  Pout[id] = select((sum - D[id]) / 6.0, p0, solidAt(c));
 }
 `;
 
 const K_PROJECT = /* wgsl */ `
 @group(0) @binding(1) var<storage, read> Pin: array<f32>;
 @group(0) @binding(2) var<storage, read_write> V: array<vec4f>;
+${solidDecl(3)}
 ${PRESSURE_AT}
 ${WG}
 fn main(@builtin(global_invocation_id) gid: vec3u) {
@@ -315,6 +332,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
   let g = 0.5 * vec3f(pf(c + vec3i(1, 0, 0), p0) - pf(c - vec3i(1, 0, 0), p0), pf(c + vec3i(0, 1, 0), p0) - pf(c - vec3i(0, 1, 0), p0), pf(c + vec3i(0, 0, 1), p0) - pf(c - vec3i(0, 0, 1), p0));
   var v = V[id].xyz - g;
   if (c.y == 0) { v.y = max(v.y, 0.0); }
+  if (solidAt(c)) { v = vec3f(0.0); }
   V[id] = vec4f(v, 0.0);
 }
 `;
@@ -322,13 +340,14 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
 const K_ADVV = /* wgsl */ `
 @group(0) @binding(1) var<storage, read> V: array<vec4f>;
 @group(0) @binding(2) var<storage, read_write> Vout: array<vec4f>;
+${solidDecl(3)}
 ${sampler('vs', 'V', false)}
 ${WG}
 fn main(@builtin(global_invocation_id) gid: vec3u) {
   ${GUARD}
   let v = V[id].xyz;
   let back = vec3f(c) - v * P.g1.x;
-  Vout[id] = vec4f(vs(back).xyz * 0.9995, 0.0);
+  Vout[id] = vec4f(select(vs(back).xyz * 0.9995, vec3f(0.0), solidAt(c)), 0.0);
 }
 `;
 
@@ -350,6 +369,7 @@ const K_ADVS2 = /* wgsl */ `
 @group(0) @binding(2) var<storage, read> S: array<vec4f>;
 @group(0) @binding(3) var<storage, read> Sh: array<vec4f>;
 @group(0) @binding(4) var<storage, read_write> Sout: array<vec4f>;
+${solidDecl(5)}
 ${sampler('ss', 'S', true)}
 ${sampler('sh', 'Sh', true)}
 ${WG}
@@ -370,7 +390,8 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     hi = max(hi, q);
   } } }
   r = clamp(r, lo, hi);
-  Sout[id] = vec4f(clamp(r.x, 0.0, DMAX), clamp(r.y, 0.0, TMAX), clamp(r.z, 0.0, 2.0), S[id].w);
+  let out = vec4f(clamp(r.x, 0.0, DMAX), clamp(r.y, 0.0, TMAX), clamp(r.z, 0.0, 2.0), S[id].w);
+  Sout[id] = select(out, vec4f(0.0), solidAt(c));
 }
 `;
 
@@ -427,6 +448,8 @@ export class GasSolver {
   private C: GPUBuffer;
   /** Emission of the points (strength, heat per cell); a 16-byte stand-in when the spec has no points. */
   private E: GPUBuffer;
+  /** Solid cells (one float per cell, 1 = solid); a 16-byte stand-in when the spec has none. */
+  private Sol: GPUBuffer;
   private uni: GPUBuffer;
   private vi = 0;
   private si = 0;
@@ -448,6 +471,7 @@ export class GasSolver {
     this.D = mk(f1, 'gas D');
     this.C = mk(v4, 'gas C');
     this.E = mk(spec.pts ? v4 : 16, 'gas E');
+    this.Sol = mk(spec.solid ? f1 : 16, 'gas solid');
     this.uni = this.alloc.create({ size: SLOT_FLOATS * 4 * STEP_SLOTS, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST, label: 'gas uniforms' });
     this.reset();
   }
@@ -478,6 +502,12 @@ export class GasSolver {
     this.device.queue.writeBuffer(this.E, 0, (data && data.length >= this.cells * 4 ? data.subarray(0, this.cells * 4) : new Float32Array(this.cells * 4)) as BufferSource);
   }
 
+  /** The cells the solid things fill for the next steps: `cells` floats (1 = solid). Null = none. Ignored when the spec has no solids. */
+  setSolid(grid: Float32Array | null): void {
+    if (!this.spec.solid) return;
+    this.device.queue.writeBuffer(this.Sol, 0, (grid && grid.length >= this.cells ? grid.subarray(0, this.cells) : new Float32Array(this.cells)) as BufferSource);
+  }
+
   private uniforms(step: number): Float32Array {
     const s = this.spec;
     const u = new Float32Array(UNIFORM_FLOATS);
@@ -499,7 +529,7 @@ export class GasSolver {
     u.set([b?.pos[0] ?? 0, b?.pos[1] ?? 0, b?.pos[2] ?? 0, grown], 28);
     u.set([b?.fuel ?? 0, b?.temp ?? 0, b?.smoke ?? 0, b?.kick ?? 0], 32);
     u.set([s.smokeYield, s.weight, bOn ? 1 : 0, !s.pts && (s.fuelRate > 0 || s.smokeRate > 0 || s.srcUp > 0) ? 1 : 0], 36);
-    u.set([s.pts ? 1 : 0, 0, 0, 0], 40);
+    u.set([s.pts ? 1 : 0, s.solid ? 1 : 0, 0, 0], 40);
     return u;
   }
 
@@ -540,20 +570,20 @@ export class GasSolver {
         const Sh = this.S[(this.si + 1) % 3];
         const So = this.S[(this.si + 2) % 3];
         const key = `${this.vi}${this.si}`;
-        run('react', [V, S, this.E], key);
+        run('react', [V, S, this.E, this.Sol], key);
         if (s.vorticity > 0) {
           run('curl', [V, this.C], key);
           run('confine', [this.C, V, S], key);
         }
-        run('diverge', [V, S, this.D], key);
+        run('diverge', [V, S, this.D, this.Sol], key);
         for (let i = 0; i < iters; i += 2) {
-          run('jacobi', [this.Pr[0], this.D, this.Pr[1]], 'a');
-          run('jacobi', [this.Pr[1], this.D, this.Pr[0]], 'b');
+          run('jacobi', [this.Pr[0], this.D, this.Pr[1], this.Sol], 'a');
+          run('jacobi', [this.Pr[1], this.D, this.Pr[0], this.Sol], 'b');
         }
-        run('project', [this.Pr[0], V], key);
-        run('advV', [V, Vn], key);
+        run('project', [this.Pr[0], V, this.Sol], key);
+        run('advV', [V, Vn, this.Sol], key);
         run('advS1', [V, S, Sh], key);
-        run('advS2', [V, S, Sh, So], key);
+        run('advS2', [V, S, Sh, So, this.Sol], key);
         this.vi = 1 - this.vi;
         this.si = (this.si + 2) % 3;
         this.steps++;
@@ -621,7 +651,7 @@ export class GasSolver {
   dispose(): void {
     if (this.gone) return;
     this.gone = true;
-    for (const b of [...this.V, ...this.S, ...this.Pr, this.D, this.C, this.E, this.uni]) this.alloc.destroy(b);
+    for (const b of [...this.V, ...this.S, ...this.Pr, this.D, this.C, this.E, this.Sol, this.uni]) this.alloc.destroy(b);
     this.groups.clear();
   }
 }
@@ -650,8 +680,16 @@ export class GasRun {
   }
   private queue: Promise<void> = Promise.resolve();
   /** Bring the run to `frame`. Calls are served one after another, so two renders never step the same solver at once. */
-  ensure(frame: number, emission?: Float32Array | null): Promise<void> {
+  ensure(frame: number, emission?: Float32Array | null, solid?: Float32Array | null): Promise<void> {
     const job = this.queue.then(() => {
+      if (solid !== undefined && solid !== this.lastSolid) {
+        // the solid things of THIS frame wall the air for every step it takes; the same frame again with other things: build again from empty
+        const key = hashFloats(solid);
+        if (this.solver.steps > 0 && this.solver.steps === this.solver.spec.warmup + Math.max(0, frame) && key !== this.solidKey) this.solver.reset();
+        this.solidKey = key;
+        this.lastSolid = solid;
+        this.solver.setSolid(solid);
+      }
       if (emission !== undefined) {
         // the points of THIS frame feed every step it takes (playing forward is one step a frame, so each frame uses its own points)
         const key = hashFloats(emission);
@@ -665,6 +703,8 @@ export class GasRun {
     this.queue = job.catch(() => undefined);
     return job;
   }
+  private solidKey = '';
+  private lastSolid: Float32Array | null | undefined;
   /** Fingerprint of the points' emission used for the last step taken. */
   private emissionKey = '';
   private async advance(frame: number): Promise<void> {

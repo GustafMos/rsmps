@@ -35,7 +35,7 @@ export const WIRE_FAMILIES: Record<FamilyId, { title: string; token: string }> =
 export const FAMILY_KINDS: Record<FamilyId, readonly SocketType[]> = {
   picture: ['image', 'mask'],
   value: ['number', 'color', 'vector', 'palette'],
-  motion: ['motion', 'path', 'track'],
+  motion: ['motion', 'path', 'track', 'blast'],
   sound: ['audio', 'midi'],
   space: ['model', 'camera', 'material', 'sky', 'sdf', 'water', 'terrain'],
   points: ['points', 'letters', 'crowd', 'blocks'],
@@ -48,7 +48,7 @@ export const FAMILY_KINDS: Record<FamilyId, readonly SocketType[]> = {
 export const FAMILY_OF: Record<SocketType, FamilyId> = {
   image: 'picture', mask: 'picture',
   number: 'value', color: 'value', vector: 'value', palette: 'value',
-  motion: 'motion', path: 'motion', track: 'motion',
+  motion: 'motion', path: 'motion', track: 'motion', blast: 'motion',
   audio: 'sound', midi: 'sound',
   model: 'space', camera: 'space', material: 'space', sky: 'space', sdf: 'space', water: 'space', terrain: 'space',
   points: 'points', letters: 'points', crowd: 'points', blocks: 'points',
@@ -79,6 +79,7 @@ export const KIND_INFO: Record<SocketType, { name: string; mark: Mark }> = {
   crowd: { name: 'Crowd', mark: 'target' },
   regions: { name: 'Regions', mark: 'dot' },
   track: { name: 'Race road', mark: 'target' },
+  blast: { name: 'Blast', mark: 'square' },
   body: { name: 'Body poses', mark: 'ring' },
   face: { name: 'Faces', mark: 'target' },
   animal: { name: 'Animal poses', mark: 'square' },
