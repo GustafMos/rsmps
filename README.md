@@ -2,6 +2,8 @@
 
 <p align="center">
   <a href="https://gustafmos.github.io/rsmps/"><img alt="Open RSMPS in your browser" src="https://img.shields.io/badge/Open%20RSMPS%20in%20your%20browser-no%20install%20needed-4cc9f0?style=for-the-badge" height="44"></a>
+  &nbsp;
+  <a href="https://gustafmos.github.io/rsmps/beta/"><img alt="Open the RSMPS beta in your browser" src="https://img.shields.io/badge/Open%20the%20beta%20in%20your%20browser-newest%20features-f72585?style=for-the-badge" height="44"></a>
 </p>
 
 [![CI](https://github.com/GustafMos/rsmps/actions/workflows/ci.yml/badge.svg)](https://github.com/GustafMos/rsmps/actions/workflows/ci.yml)
