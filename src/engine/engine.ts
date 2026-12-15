@@ -478,7 +478,7 @@ export class Engine {
   private selfIndex = new Map<string, string>();
   /** `keepsState` nodes: per node INSTANCE id, the last stored state and the one before it (see RenderCtx.lastState). Not evictable. */
   private stateRenders = 0;
-  private nodeStates = new Map<string, { cur: { frame: number; state: unknown }; prev: { frame: number; state: unknown } | null }>();
+  private nodeStates = new Map<string, { cur: { frame: number; state: unknown }; prev: { frame: number; state: unknown } | null; format: Scope['format'] }>();
   /**
    * Stateful nodes: per node INSTANCE id, the last results at the frames it really stepped (see `STATE_RING`). A pull for an EARLIER frame
    * (Region Trails asking Track for frame - k) is answered from here, so it neither re-runs the node nor overwrites its state. Plain-data outputs only.
@@ -643,7 +643,6 @@ export class Engine {
     this.rootFrame = frame;
     // The picture format of this evaluation (see Scope.format). Only a High precision project asks the device anything.
     const pictureFormat: Scope['format'] = project.precision === 'high' && (await this.gpu.floatTargets()) ? 'rgba16float' : undefined;
-    if (pictureFormat !== this.lastFormat) this.formatChanged(pictureFormat);
     const makeScope = (graph: GraphDoc): Scope => {
       const idx = graphIndex(graph, this.registry);
       const scope: Scope = {
@@ -1733,7 +1732,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         lastState: () => {
           if (!statefulNow(def, this.projectNow(scope.graph.project))) return null;
           used.time = true;
-          const e = this.nodeStates.get(id);
+          const e = this.stateOf(id, scope.format);
           const f = Math.round(scope.frame);
           if (!e) return null;
           if (f > e.cur.frame) return e.cur;
@@ -1914,8 +1913,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         outputs = ((await def.render(ctx as never)) ?? {}) as Record<string, Value | null>;
         this.checkOutputs(def, outputs);
         if (stateful && outputs.state !== undefined) {
-          const wrapped = !!def.keepsStateAcrossLoop && this.wrapsLoop(this.nodeStates.get(id)?.cur.frame ?? -1, Math.round(scope.frame), scope.graph.project);
-          this.keepState(id, scope.frame, outputs.state, wrapped);
+          const wrapped = !!def.keepsStateAcrossLoop && this.wrapsLoop(this.stateOf(id, scope.format)?.cur.frame ?? -1, Math.round(scope.frame), scope.graph.project);
+          this.keepState(id, scope.frame, outputs.state, scope.format, wrapped);
           ringPending = { sig: ringSig, wrapped };
         }
         if (def.feedback) this.feedbackRan.set(id, scope);
@@ -2134,19 +2133,25 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         const want = def?.inputs.value?.type;
         if (fromType && want && canConnect(fromType, want)) value = up?.outputs[edge.from.port] ?? null;
       }
-      this.keepState(id, sc.frame, value);
+      this.keepState(id, sc.frame, value, sc.format);
     }
   }
 
-  /** Store what a `keepsState` node's result at `frame` kept (see RenderCtx.lastState): later frame = new latest, same frame = replaced, earlier = start over. */
-  private keepState(id: string, frame: number, state: unknown, wrapped = false): void {
-    const f = Math.round(frame);
+  /** What a node kept, if it kept it in this picture format. A state made in another format (High precision switched, or another project on this engine) counts as absent: only that node starts over. */
+  private stateOf(id: string, format: Scope['format']) {
     const e = this.nodeStates.get(id);
+    return e && e.format === format ? e : undefined;
+  }
+
+  /** Store what a `keepsState` node's result at `frame` kept (see RenderCtx.lastState): later frame = new latest, same frame = replaced, earlier = start over. */
+  private keepState(id: string, frame: number, state: unknown, format: Scope['format'], wrapped = false): void {
+    const f = Math.round(frame);
+    const e = this.stateOf(id, format);
     const next = { frame: f, state };
     if (e && f === e.cur.frame) e.cur = next;
-    else if (e && (f > e.cur.frame || wrapped)) this.nodeStates.set(id, { cur: next, prev: e.cur });
+    else if (e && (f > e.cur.frame || wrapped)) this.nodeStates.set(id, { cur: next, prev: e.cur, format });
     else {
-      this.nodeStates.set(id, { cur: next, prev: null });
+      this.nodeStates.set(id, { cur: next, prev: null, format });
       this.stateRing.delete(id); // started over: the old results belong to a run that is gone
     }
   }
@@ -2180,7 +2185,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
    */
   private serveFromRing(id: string, sig: string, scope: Scope): { key: string; outputs: Record<string, Value | null>; tv: boolean } | null {
     const ring = this.stateRing.get(id);
-    const e = this.nodeStates.get(id);
+    const e = this.stateOf(id, scope.format);
     if (!ring?.length || !e || Math.round(scope.frame) === this.rootFrame) return null;
     const project = scope.graph.project;
     const f = Math.round(scope.frame);
@@ -2312,21 +2317,6 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       if (!worst) break;
       this.dropLiveEntry(worst.shift()!, true);
     }
-  }
-
-  /** The picture format the last evaluation used (undefined = 8-bit). */
-  private lastFormat: Scope['format'] = undefined;
-
-  /**
-   * The picture format changed since the last evaluation (High precision switched on or off, or the device changed what it can do): everything kept
-   * between frames was made in the old format and must not be mixed with new pictures. Cache entries need nothing (their keys carry the format and
-   * the old ones age out); what is held under a node's own name does: kept state, the rings of stepped results and the live histories.
-   */
-  private formatChanged(format: Scope['format']): void {
-    this.lastFormat = format;
-    this.nodeStates.clear();
-    this.stateRing.clear();
-    this.dropAllLive();
   }
 
   /** Forget everything the `keepsState` nodes remember (the Game page's Stop button): every car starts from its start again. */

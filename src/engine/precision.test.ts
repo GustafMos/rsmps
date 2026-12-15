@@ -71,7 +71,7 @@ function fixedGraph(project: Partial<ProjectSettings>): GraphDoc {
     edges: [edgeOf('e1', 'n1', 'n2'), edgeOf('e2', 'n2', 'n3')],
   };
 }
-const privateOf = (e: Engine) => e as unknown as { cache: Map<string, { bytes: number }>; nodeStates: Map<string, unknown>; stateRing: Map<string, unknown>; liveRings: Map<string, unknown[]>; liveBytes: number; cacheBytes: number };
+const privateOf = (e: Engine) => e as unknown as { cache: Map<string, { bytes: number }>; nodeStates: Map<string, unknown>; keepState(id: string, frame: number, state: unknown, format: 'rgba16float' | undefined): void; stateOf(id: string, format: 'rgba16float' | undefined): { prev: unknown } | undefined; stateRing: Map<string, unknown>; liveRings: Map<string, unknown[]>; liveBytes: number; cacheBytes: number };
 const cacheKeys = (e: Engine): string[] => [...privateOf(e).cache.keys()].sort();
 const freshEngine = () => new Engine(t.gpu, t.registry, (t.engine as unknown as { host: ConstructorParameters<typeof Engine>[2] }).host);
 
@@ -110,18 +110,19 @@ describe('keys', () => {
 });
 
 describe('kept state', () => {
-  gpuIt('is dropped when the picture format changes (like everything kept for a canvas that is gone)', async () => {
+  gpuIt('a state made in another picture format counts as absent (only that node starts over)', async () => {
     const e = freshEngine();
     const p = privateOf(e);
     await e.evaluate({ graph: fixedGraph({}), node: 'n3', seconds: 0 });
-    p.nodeStates.set('n2', { cur: { frame: 3, state: 1 }, prev: null });
+    p.keepState('n2', 3, 1, undefined);
     p.stateRing.set('n2', [{ frame: 3 }]);
-    await e.evaluate({ graph: fixedGraph({}), node: 'n3', seconds: 0.1 });
-    expect(p.nodeStates.size).toBe(1); // same format: kept
-    expect(p.stateRing.size).toBe(1);
     await e.evaluate({ graph: fixedGraph({ precision: 'high' }), node: 'n3', seconds: 0.1 });
-    expect(p.nodeStates.size).toBe(0);
-    expect(p.stateRing.size).toBe(0);
+    expect(p.nodeStates.size).toBe(1); // nothing is thrown away by another format being evaluated
+    expect(p.stateOf('n2', undefined)).toBeDefined();
+    expect(p.stateOf('n2', 'rgba16float')).toBeUndefined();
+    p.keepState('n2', 4, 2, 'rgba16float'); // the node starts over in the new format and replaces the old entry
+    expect(p.stateOf('n2', undefined)).toBeUndefined();
+    expect(p.stateOf('n2', 'rgba16float')?.prev).toBeNull();
     e.clear();
   });
 
@@ -141,6 +142,27 @@ describe('kept state', () => {
     expect(Buffer.from(x.buffer).equals(Buffer.from(y.buffer))).toBe(true);
     flipped.clear();
     fresh.clear();
+  });
+  gpuIt('evaluating ANOTHER graph in 8-bit between two High precision evaluations keeps kept state going', async () => {
+    const base = fixedGraph({ precision: 'high' });
+    const edge = { id: 'ef', from: { node: 'tm', port: 'frame' }, to: { node: 'lf', port: 'value' } };
+    const g: GraphDoc = {
+      ...base,
+      nodes: [...base.nodes, { id: 'tm', type: 'time', x: 0, y: 0, params: {} }, { id: 'lf', type: 'last-frame', x: 0, y: 0, params: { kind: 'number', start: -1 } }],
+      edges: [...base.edges, edge],
+    };
+    const run = async (e: Engine, f: number) => (await e.evaluate({ graph: g, node: 'lf', seconds: f / 10 })).value;
+    const e = freshEngine();
+    const p = privateOf(e);
+    for (let f = 0; f < 4; f++) await run(e, f);
+    const kept = p.nodeStates.get('lf') as { cur: { frame: number; state: unknown }; format: string } | undefined;
+    expect(kept?.format).toBe('rgba16float');
+    expect(kept?.cur.frame).toBe(3);
+    // the same document at 8-bit (a compare or thumbnail pass; its nodes are in the document, so the engine's "node is gone" pruning leaves the state alone)
+    await e.evaluate({ graph: { ...g, project: { ...g.project, precision: undefined } }, node: 'n3', seconds: 0.2 });
+    expect(p.nodeStates.get('lf')).toBe(kept); // untouched
+    expect(await run(e, 4)).toBe(3); // From last frame carries on (the kept frame 3), it does not restart at its Start value (-1)
+    e.clear();
   });
 });
 
