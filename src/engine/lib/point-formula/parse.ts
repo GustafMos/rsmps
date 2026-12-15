@@ -262,7 +262,7 @@ class Parser {
   }
 }
 
-/** Reads the whole text (`fns`: the functions this language has; Point Expression and Picture Formula share this parser). Never throws: a problem comes back as `{ ok: false, line, message }`. */
+/** Reads the whole text (`fns`: the functions this language has; Point Expression and Image Expression share this parser). Never throws: a problem comes back as `{ ok: false, line, message }`. */
 export function parseFormula(text: string, fns: FnTable = FUNCTIONS): ParseOk | ParseError {
   try {
     if (typeof text !== 'string') return { ok: false, line: 1, message: 'The formula is not text.' };
