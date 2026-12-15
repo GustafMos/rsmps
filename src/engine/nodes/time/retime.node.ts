@@ -38,7 +38,7 @@ export default defineNode({
     needs: [
       { input: 'image', hint: 'Wire a picture here.' },
     ],
-    seeAlso: ['freeze'],
+    seeAlso: ['freeze', 'loop-sync'],
   },
   keywords: ['speed', 'slow motion', 'fast', 'reverse', 'ping pong', 'boomerang', 'stop motion', 'fps', 'hold'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
