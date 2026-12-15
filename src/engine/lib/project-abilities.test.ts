@@ -3,7 +3,7 @@ import { Registry } from '../define';
 import { registerBuiltins } from '../nodes';
 import { createGraph } from '../graph';
 import type { GraphDoc, NodeInstance } from '../types';
-import { MADE_FOR_VALUES, abilitiesLine, abilitiesOf, abilitiesWithChoice, effectiveWorkMode, hasAnyAbility, madeForNote } from './project-abilities';
+import { MADE_FOR_VALUES, abilitiesLine, abilitiesOf, abilitiesWithChoice, effectiveWorkMode, hasAnyAbility, hasLiveRowOff, liveNoteApplies, madeForNote } from './project-abilities';
 
 const registry = new Registry();
 registerBuiltins(registry);
@@ -71,6 +71,30 @@ describe('abilitiesWithChoice', () => {
     const d = doc([node('image-out')]);
     d.project = { ...d.project, workMode: 'live' };
     expect(abilitiesWithChoice(d, registry)).toEqual({ live: true, file: true, game: false });
+  });
+  it('no allowance any more: a file-only project is not live, one set to render is a file', () => {
+    expect(abilitiesWithChoice(doc([node('image-out')]), registry)).toEqual({ live: false, file: true, game: false });
+    const r = doc([node('image-out', { enabled: false })]);
+    r.project = { ...r.project, workMode: 'render' };
+    expect(abilitiesWithChoice(r, registry)).toEqual({ live: false, file: true, game: false });
+  });
+  it('a Go live or Virtual camera row (on) makes the project live', () => {
+    expect(abilitiesOf(doc([node('image-out', { sendTo: [{ id: 'd1', kind: 'camera', on: true }] })]), registry)).toEqual({ live: true, file: true, game: false });
+  });
+});
+
+describe('the live "Made for" note applies only when asked for', () => {
+  it('not for a plain project (the new Output saves a file by default)', () => {
+    expect(liveNoteApplies(doc([node('image-out')]))).toBe(false);
+  });
+  it('for a project set to render, or with a live row switched off', () => {
+    const r = doc([node('image-out')]);
+    r.project = { ...r.project, workMode: 'render' };
+    expect(liveNoteApplies(r)).toBe(true);
+    const off = doc([node('image-out', { sendTo: [{ id: 'd1', kind: 'stream', on: false }] })]);
+    expect(hasLiveRowOff(off)).toBe(true);
+    expect(liveNoteApplies(off)).toBe(true);
+    expect(liveNoteApplies(doc([node('image-out', { sendTo: [{ id: 'd1', kind: 'stream', on: true }] })]))).toBe(false);
   });
 });
 

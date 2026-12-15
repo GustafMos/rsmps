@@ -44,7 +44,7 @@ export async function startBare(app: ReturnType<typeof useApp>, opts: { live?: b
   const before = ed.state.activeProject;
   const blank = !!before && isBlankGraph(g, io.registry);
   dismissStart(); // the new project is blank too: without this the start screen would cover it again at once
-  await ed.newProjectTab(withCurrentEdition({ schema: 'rsmps/graph', version: 2, name: 'Untitled', project: { ...g.project, ...(opts.live ? { workMode: 'live' as const } : {}) }, nodes: [{ id: 'out', type: 'image-out', x: 0, y: 0, params: {} }], edges: [] }));
+  await ed.newProjectTab(withCurrentEdition({ schema: 'rsmps/graph', version: 2, name: 'Untitled', project: { ...g.project }, nodes: [{ id: 'out', type: 'image-out', x: 0, y: 0, params: opts.live ? { enabled: false, sendTo: [{ id: 'd1', kind: 'stream', on: true }] } : {} }], edges: [] }));
   if (blank && before && ed.state.activeProject !== before) await ed.closeTab(before).catch(() => undefined);
   if (opts.live) ed.toast('Add a live picture (Webcam, Screen, Web Page), wire it to the Output, then press Go live in the player controls.', 'info');
 }

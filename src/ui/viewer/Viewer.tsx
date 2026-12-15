@@ -17,7 +17,7 @@ import { inSdfScene } from '../../engine/sdf-scene-group';
 import { planTap, sdfPictureScene, sdfViewFallback } from '../lib/sdf-view';
 import { loadSdfView, pickShapeAt } from './sdfView';
 import { useApp, useEd, usePlayer } from '../store/context';
-import { resolveActiveOutput } from '../store/editor';
+import { resolveProgramOutput } from '../store/editor';
 import { safetyStore } from '../safety';
 import { getLive } from '../store/live';
 import { recordLabel, recorderForViewer, recorderSettings } from '../store/recorder';
@@ -60,7 +60,7 @@ export function Viewer() {
   const live = getLive({ io, ed });
   const outOpen = useSelector(live.output.store, (s) => s.open);
   const onAir = useSelector(live.stream.store, (s) => s.phase !== 'idle');
-  const programId = useEd((s) => resolveActiveOutput(s, io.registry));
+  const programId = useEd((s) => resolveProgramOutput(s, io.registry).id);
   const box = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const [dockEl, setDockEl] = useState<HTMLDivElement | null>(null); // the bar under the picture on a phone (toolDock.tsx)
