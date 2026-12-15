@@ -369,6 +369,15 @@ A wire may carry `Edge.convert` (a way id, `/^[a-z0-9-]{1,40}$/`) to pick anothe
   fed by the default picture/mask-to-color way takes the picture itself (`ctx.colorMaps`) instead of a converted value.
 - To add a new pair or way: add the row in `conversions.ts` (Points rows in `lib/points-rules.ts`) and a runner under the same way id (`convert-run.ts`, Points runners in `lib/points-convert.ts`). No engine change.
   Never rename a shipped way id: it is saved in projects. `conversions.test.ts` checks the table.
+- **Picture → mask** (`image -> mask`, runners in `convert-run.ts`, pixels from `lib/image-to-mask.ts`, shared with the Image to Mask node). A channel is a mask: any picture wire may go into any Mask input (also the Mask socket the kernel adds for Only affect).
+
+  | wire | way id | chip | what it does |
+  | --- | --- | --- | --- |
+  | picture → mask | `picture-brightness` (default) | picture → mask | bright parts become the mask; inserts Image to Mask |
+  | picture → mask | `picture-alpha` | see-through → mask | opaque parts become the mask, see-through parts are left out |
+  | picture → mask | `picture-red` / `picture-green` / `picture-blue` | red → mask / green → mask / blue → mask | that colour channel (un-premultiplied) |
+
+  It replaced the old curated bridge `image>mask` and the converter-node drop in `ui/lib/wireConvert.ts`: a dropped wire is now one real wire with the chip on it.
 - **Points rows** (`lib/points-rules.ts`, runners in `lib/points-convert.ts`; rebuild code in `lib/points-rebuild.ts`). Points remember what they came from in `PointsValue.from`
   (`picture`, `mask`, `terrain`, `model`, `path`, `palette`, `regions`, `body`, `face`, `animal`), so a wire back turns them into the same kind of thing with the MOVED points:
 
@@ -439,7 +448,7 @@ Terrain keeps its black wire and strip as the single exception. A node's strip c
 
 - **`crowd` socket (Swarm Night, the top-down survive-the-horde template).** A `CrowdValue` is parallel lists (`x`, `y`, `v`, `k`, `id`, `n`, plus a cheap `key` the engine uses as its signature, like `blocks`): Horde's enemies (`v` = health share 0..1), Auto Attack's `hits` (`v` = damage, `id` = enemy id) and `shots` (what to draw), Gem Drops' gems. All the steps are pure functions in `lib/horde.ts` (Walker, Horde, Auto Attack, Health, Gem Drops); the nodes are thin `keepsState` wrappers. The loops (the weapon hurts the horde it reads, Health's Dead stops the hero that moves the horde) are closed by From last frame, which has a `Crowd` kind for this. Draw Arena sorts enemies and gems into a coarse grid on the CPU and uploads one small float texture, so a pixel only looks at nine cells. Walker's Position carries the arena size as its third number so the edge is drawn without a second wire. Test: `__tests__/horde-game.test.ts`.
 
-- **Pictures and colors are interchangeable.** The wiring rulebook (`CONVERSIONS`, see "Wiring rulebook") lists `image -> color`, `mask -> color`, `mask -> image` and `color -> image`; the runners are in `convert-run.ts`. (1) A color PARAM declared `perPixel: true`
+- **Pictures and colors are interchangeable.** The wiring rulebook (`CONVERSIONS`, see "Wiring rulebook") lists `image -> color`, `image -> mask`, `mask -> color`, `mask -> image` and `color -> image`; the runners are in `convert-run.ts`. (1) A color PARAM declared `perPixel: true`
   reads a wired picture pixel by pixel: the engine puts it in `ctx.colorMaps[key]` (a mask arrives as an image) and `ctx.params[key]` stays the node's own swatch. Use `colorSources(ctx, keys)`
   from `lib/color-source.ts`: spread its `uniforms`/`textures` into `ctx.gpu.pass` and prepend its `wgsl`; the shader then calls `<key>_at(uv)` (straight sRGB rgba) where it used `u.<key>`. The picture is stretched
   over the node's output frame and sampled with `sampleCrisp`. The WGSL differs only by which keys are wired. (2) Every other color slot (a color param without `perPixel`, a real `color` input such as

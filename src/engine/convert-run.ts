@@ -4,7 +4,8 @@
  * the result per (upstream result key, port, way id), so a still picture is not re-averaged every frame.
  */
 import type { ConvertEnv, ConvertRunner } from './conversions';
-import type { ImageValue } from './types';
+import type { ImageValue, NodeGpu } from './types';
+import { pictureToMask, type PictureChannel } from './lib/image-to-mask';
 import { POINTS_RUNNERS } from './lib/points-convert';
 
 /** A color that must become a flat picture the size of the canvas; the evaluator makes it inside its GPU scope (it knows the canvas). */
@@ -59,12 +60,20 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 /** A mask seen as a picture (same texture, tagged as an image). */
 const maskAsPicture = (v: unknown): ImageValue => ({ ...(v as object), kind: 'image' }) as ImageValue;
 
+/** A picture's brightness, see-through part, red, green or blue as a mask (the same pixels as the Image to Mask node). Holds a texture: made fresh in the receiver's scope. */
+const channelMask = (ch: PictureChannel): ConvertRunner => (v, env) => pictureToMask(env.gpu.facade() as NodeGpu, v as ImageValue, ch);
+
 const averageOfPicture: ConvertRunner = (v, env) => averageColor(v as ImageValue, env);
 const averageOfMask: ConvertRunner = (v, env) => averageColor(maskAsPicture(v), env);
 
 /** Way id -> runner. Points ways come from lib/points-convert.ts. */
 export const RUNNERS: Record<string, ConvertRunner> = {
   'mask-picture': (v) => maskAsPicture(v),
+  'picture-brightness': channelMask('luma'),
+  'picture-alpha': channelMask('alpha'),
+  'picture-red': channelMask('r'),
+  'picture-green': channelMask('g'),
+  'picture-blue': channelMask('b'),
   // The default "picture → colors" way: per-pixel use is the evaluator's business (a perPixel color param takes the picture itself); everywhere else it is the average.
   'picture-colors': averageOfPicture,
   'average-color': averageOfPicture,

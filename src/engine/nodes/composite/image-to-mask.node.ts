@@ -1,12 +1,5 @@
 import { defineNode } from '../../define';
-
-const CHANNELS = [
-  { value: 'luma', label: 'Brightness' },
-  { value: 'alpha', label: 'Alpha' },
-  { value: 'r', label: 'Red' },
-  { value: 'g', label: 'Green' },
-  { value: 'b', label: 'Blue' },
-] as const;
+import { PICTURE_CHANNELS as CHANNELS, pictureToMask } from '../../lib/image-to-mask';
 
 export default defineNode({
   id: 'image-to-mask',
@@ -34,26 +27,6 @@ export default defineNode({
   },
   summary: (p) => `${p.channel}${p.invert ? ' · inverted' : ''}`,
   render(ctx) {
-    const { image } = ctx.in;
-    const mask = ctx.gpu.passMask({
-      label: 'image-to-mask',
-      size: image,
-      textures: { src: image },
-      uniforms: { ch: CHANNELS.findIndex((c) => c.value === ctx.params.channel), inv: ctx.params.invert },
-      wgsl: /* wgsl */ `
-fn fx(uv: vec2f, px: vec2f) -> vec4f {
-  let c = textureSampleLevel(src, smpNearest, uv, 0.0);
-  let s = unpremul(c);
-  var v = luma(s.rgb);
-  let ch = i32(u.ch);
-  if (ch == 1) { v = c.a; }
-  else if (ch == 2) { v = s.r; }
-  else if (ch == 3) { v = s.g; }
-  else if (ch == 4) { v = s.b; }
-  if (u.inv > 0.5) { v = 1.0 - v; }
-  return vec4f(v, v, v, 1.0);
-}`,
-    });
-    return { mask };
+    return { mask: pictureToMask(ctx.gpu, ctx.in.image, ctx.params.channel, ctx.params.invert) };
   },
 });

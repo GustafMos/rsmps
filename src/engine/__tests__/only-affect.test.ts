@@ -66,7 +66,7 @@ describe('Only affect: which nodes get it', () => {
 });
 
 // set after the first run of this file; the test above pins it
-const LIMITED_COUNT = 109;
+const LIMITED_COUNT = 110;
 
 describe('Only affect: the kernel', () => {
   it('does no extra pass while nothing is limited', async () => {
@@ -192,5 +192,21 @@ describe('Only affect: the kernel', () => {
     const second = await t.pixels((await t.evalGraph(g, b.node.id)) as never);
     expect(first.at(3, 3)[0]).toBe(155);
     expect(second.at(3, 3)[0]).toBe(100);
+  });
+});
+
+describe('Only affect: a picture wired into the Mask socket (phase 5a)', () => {
+  it('a Gradient-like picture limits the effect by its brightness', async () => {
+    const t = await harness();
+    const picture = t.fromFn(8, 8, (x) => { const v = Math.round((x / 7) * 255); return [v, v, v, 255]; });
+    const out = await t.pixels((await t.run('invert', {}, { image: src(t), mask: picture })).image as never);
+    expect(out.at(0, 3)[0]).toBe(100); // black part of the picture: untouched
+    expect(out.at(7, 3)[0]).toBe(155); // white part: fully inverted
+  });
+  it('Picture Math takes Only affect from the kernel (it is a color effect with one picture input)', () => {
+    const reg = new Registry();
+    registerBuiltins(reg);
+    expect(reg.get('picture-math')!.onlyAffect).toBe(true);
+    expect(reg.get('compare-pictures')!.onlyAffect).toBeUndefined();
   });
 });

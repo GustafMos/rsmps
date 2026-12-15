@@ -39,8 +39,19 @@ describe('the wiring rulebook table', () => {
   it('canConnect agrees with the old rules for every pair not involving points', () => {
     for (const a of KINDS) for (const b of KINDS) {
       if (a === 'points' || b === 'points') continue;
+      if (a === 'image' && b === 'mask') continue; // added by the picture → mask ways (phase 5a)
       expect(canConnect(a, b), `${a} -> ${b}`).toBe(oldCanConnect(a, b));
     }
+  });
+
+  it('picture → mask has brightness (default), alpha, red, green, blue, in that order', () => {
+    const c = conversionFor('image', 'mask')!;
+    expect(c.ways.map((w) => w.id)).toEqual(['picture-brightness', 'picture-alpha', 'picture-red', 'picture-green', 'picture-blue']);
+    expect(c.ways[0].chip).toBe('picture → mask');
+    expect(c.ways[0].insertNode).toBe('image-to-mask');
+    expect(canConnect('image', 'mask')).toBe(true);
+    expect(canConnect('mask', 'image')).toBe(true);
+    expect(conversionWay('image', 'mask', 'picture-blue')?.id).toBe('picture-blue');
   });
 
   it('picks the saved way, else the default', () => {

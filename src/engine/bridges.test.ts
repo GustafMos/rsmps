@@ -15,6 +15,10 @@ describe('bridges', () => {
       expect(isBridge(def!, from, to), `${id}: ${key}`).toBe(true);
     }
   });
+  it('a picture into a mask is a rulebook conversion now, so it is no curated bridge', () => {
+    expect(canConnect('image', 'mask')).toBe(true);
+    expect(Object.keys(BRIDGES)).not.toContain('image>mask');
+  });
   it('bridgeFor gives the curated node, and null for pairs with no node or the same kind', () => {
     expect(bridgeFor(reg, 'audio', 'number')).toBe('audio-level');
     expect(bridgeFor(reg, 'image', 'image')).toBeNull();
