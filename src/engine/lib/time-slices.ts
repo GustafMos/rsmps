@@ -84,7 +84,7 @@ export function blendSlices(gpu: NodeGpu, slices: ImageValue[], o: BlendSlicesOp
     const next: ImageValue = gpu.pass({
       label: o.label ?? 'time-slices',
       size: slices[0],
-      format: last ? 'rgba8unorm' : 'rgba16float',
+      format: last ? undefined : 'rgba16float', // the last pass follows the project's picture format
       textures,
       uniforms: { base, n, soft: o.soft, dir: o.dir ?? 0, reverse: !!o.reverse },
       wgsl: /* wgsl */ `

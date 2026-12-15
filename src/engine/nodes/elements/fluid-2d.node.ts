@@ -529,7 +529,6 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
       gpu.pass({
         label: 'fluid-show',
         size: out,
-        format: 'rgba8unorm',
         textures: { vA: a.v, dA: a.d, vB: b ? b.v : null, dB: b ? b.d : null },
         uniforms: { mixB: b ? wS : 0, fc0: flameStops[0], fc1: flameStops[1], fc2: flameStops[2], fc3: flameStops[3], thick: look.thick * (look.flame ? 1 : 1), shade: look.shade, flame: look.flame ? 1 : 0, bg: bgPremul, col: [c[0], c[1], c[2]], dir: [-0.6, -0.8] },
         wgsl: /* wgsl */ `

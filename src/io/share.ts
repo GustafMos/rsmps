@@ -372,6 +372,7 @@ export function clampProject(raw: unknown): ProjectSettings {
   if (p.showGameNodes === true) out.showGameNodes = true;
   if (p.fillScreen === true) out.fillScreen = true;
   if (p.keepGoing === true) out.keepGoing = true;
+  if (p.precision === 'high') out.precision = 'high'; // any other value is dropped: absent already means 8-bit
   return out;
 }
 

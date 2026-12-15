@@ -224,7 +224,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   return sum / 16.0;
 }`,
     });
-    const out = gpu.alloc(W, H, ctx.unitFor(W, H));
+    const out = gpu.alloc(W, H, ctx.unitFor(W, H), 'rgba8unorm');
     const binsBytes = 4 * W * H * 4;
     const bins = gpu.scratch(binsBytes, GPUBufferUsage.STORAGE, 'scope-bins', { clear: true });
     const ubo = gpu.scratch(32, GPUBufferUsage.UNIFORM, 'scope-uniforms');

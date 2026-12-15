@@ -67,7 +67,7 @@ export interface SweepReport {
 }
 
 /** Reasons a node cannot be measured here: it needs a network, a camera, a microphone, a connected device or a file the user loads. */
-const SKIP: Record<string, string> = {
+export const SKIP: Record<string, string> = {
   'camera-in': 'needs a camera',
   'phone-camera': 'needs a phone camera link',
   'phone-link': 'needs a phone link',
@@ -126,7 +126,7 @@ const outs = (d: AnyNodeDef) => Object.entries(d.outputs) as [string, OutputDef]
 /** Every source gets its own seed, so two sources of one kind give different pictures (identical ones share one cached picture and confuse passes that read both). */
 let seedCounter = 10;
 
-const usable = (d: AnyNodeDef | undefined): d is AnyNodeDef => !!d && !SKIP[d.id] && !d.requires?.length;
+export const usable = (d: AnyNodeDef | undefined): d is AnyNodeDef => !!d && !SKIP[d.id] && !d.requires?.length;
 
 interface Built {
   graph: GraphDoc;
