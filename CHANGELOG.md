@@ -4,9 +4,39 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+## [0.90.0-beta.26] - 2026-12-15
+
+Raytracing gets glass, sky light and fire, and projects decide by their outputs.
+
+### Added
+- **Raytraced: real glass, Soft light, maps and Rim.** Things behind a Glass material now bend (Refraction sets how much; 0 = none), the glass colour tints the shadow it casts, and a rough glass blurs. Soft materials let light through thin parts (the sun behind a thin Soft shape glows on the camera side). Normal, roughness and emission maps and Rim now show in the raytraced picture, and the Material's Texture scale and offset are honoured.
+- **Raytraced: Ground shadow and "Catch light and shadows" now work.** A soft, real shadow on the invisible floor under your models (and on any model set to catch shadows), also over a photo or the AR camera. Strength is honoured; the shadow's softness follows the sun size (Shadow softness under Lighting).
+- **Raytraced: a Sky picture with a bright sun or lamp sharpens much sooner.** The bright parts of the Sky are aimed at directly instead of waiting for light to find them by chance.
+- **Raytraced now works together with the Toon, Hologram, Matcap and Wire looks, smoke, fire and fog:** they are drawn on top of the raytraced picture and hidden behind things as they should be; a fire lights the raytraced scene around it. A Toon or Matcap object also casts a real shadow in the raytraced picture and shows, matte, in mirrors.
+- New start page question, "What do you want to make?": a video or picture file, a live show or stream, a game, or just explore (empty).
+- Project settings now says what your outputs make ("This project makes a file"). The old choice is still there under "Set it by hand" and wins when you use it. Older projects open and behave as before.
+- Some nodes now say what they are made for. A Web Page, Screen Capture, Webcam or URL / Stream in a project set by hand to "Making a file", or a game node in a project that has no game controller, shows one line such as "Made for games. Add a game controller to play."
+- The Output's Send to list now has two more rows: Go live and Virtual camera (the camera row only where the desktop app offers it). A row is a plan: it never starts anything, and opening a project never starts anything. Each row has the same switch as a file row and a short status ("Not live" / "On air", "Off" / "On"). Keys, addresses and device names stay in the app settings, never in the project file or a share link. Export skips these rows.
+- A Webcam, Screen Capture or Web Page in a project that is set to "Making a file" (or whose Go live row is switched off) shows "Made for live shows. This project only makes a file." in its inspector, with one button: "Add Go live to the Output". It adds the row to the Output the node feeds.
+- A picture can now be wired straight into any Mask socket (including the Mask socket every effect has under "Only affect"). The wire gets a "picture → mask" chip; tap it to use the see-through part, red, green or blue instead of brightness, or to insert an Image to Mask node.
+- New node Picture Math (Color): combine two pictures, or a picture and a number, pixel by pixel: add, subtract, multiply, divide, difference, smaller, larger, power, average. Added alone and left as it is, it passes the picture through unchanged.
+- New node Compare Pictures (Mask): a mask of where picture A is brighter than, darker than or about the same as picture B, or a number.
+
 ### Changed
+- A project no longer asks up front what it is for. What it can do comes from what is in it: game nodes make it playable (a game controller, Drive, Platformer or Arena Walker gives it the Play bar, the game nodes in the Add menu and web game export), and Project settings tells you what your outputs make.
+- Go live and the Virtual camera now use the Output that has their row switched on. With one such Output it is used; with none, the active Output as before; with several, the active one if it is among them, otherwise the first, and the dialog says which. The stream, the virtual camera and the Recorder's "As seen" all read this one choice.
+- Pressing Go live (or switching the Virtual camera on) when the Output has no such row adds it, switched on, in one undo step, so the node shows what the app is doing.
+- Start card "A live show or stream": its Output has Go live on and its own Save a file switched off; the project no longer stores a hand-set mode, and Project settings says "This project goes live."
 - Terrain 3D, Scatter on Terrain and Terrain to 3D Model no longer stop every frame to read the land back from the graphics card when the land does not change. Playback with a still terrain is much smoother. Set Value and Select Points do the same for a still gradient or mask.
 - Exporting is faster: GIFs up to about three times with dithering on, HAP and MOV movies about four times in the picture packing step, and Stabilize analyses motion about one and a half times faster. These run in Rust now and give the same files and results as before.
+
+### Fixed
+- Raytraced pictures read model pictures the way the normal picture does: a Material without Triplanar on a model with no UVs now projects the picture from the front (it was drawn from three sides), Texture scale and offset count, and a model with UVs always uses them.
+
+### Limits
+- Raytraced glass: no light patterns focused by glass (no bright spot behind a glass ball); a light path crosses at most 8 glass surfaces.
+- Ground "Shadow softness" has no effect with Raytraced (hidden then); a catcher is not seen through glass or in mirrors. With Depth wired, the Ground shadow's floor shows up in the depth picture (the normal picture leaves it out).
+- Toon, Matcap, Hologram, Wire and smoke take no raytraced shadows on themselves; Hologram and Wire cast none; smoke does not shadow the raytraced scene yet; Liquid and Cel shading still switch the picture back to the normal one.
 
 ## [0.90.0-beta.25] - 2026-12-15
 

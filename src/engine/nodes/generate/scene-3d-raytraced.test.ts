@@ -180,3 +180,138 @@ it('rtDispose leaves nothing of the raytracer on the card', async () => {
 }, T.timeout);
 
 void ({} as CameraValue);
+
+it('Ground shadow with Raytraced: no "cannot draw" note, a traced picture, a shadow (alpha) on the invisible floor under the model; Ground "Shadow softness" is hidden while Raytraced', async () => {
+  const gs = (scene.params as any).groundSoftness;
+  expect(gs.visibleIf({ groundShadow: true, raytraced: false })).toBe(true);
+  expect(gs.visibleIf({ groundShadow: true, raytraced: true })).toBe(false);
+  expect(gs.hint).toMatch(/With Raytraced: Shadow softness under Lighting sets it\./);
+  const h = await H();
+  const only = (sceneParams: Record<string, unknown>): GraphDoc => ({
+    ...base,
+    project: proj,
+    nodes: [ball, node('s', 'scene-3d', { lightElevation: 50, lightAzimuth: 40, ...sceneParams })],
+    edges: [wire(2, 'b', 'model', 's', 'models')],
+  });
+  const g = only({ ...QUICK, groundShadow: true, groundStrength: 1 });
+  let last = await ask(h, g);
+  for (let i = 0; i < 120 && last.res.provisional; i++) last = await ask(h, g);
+  expect(last.res.notes?.get('s')).toBe('Raytraced · done');
+  const plain = await ask(h, only(QUICK));
+  let withGround = 0, withoutGround = 0;
+  for (let i = 3; i < last.data.length; i += 4) { if (last.data[i] > 0) withGround++; if (plain.data[i] > 0) withoutGround++; }
+  expect(withGround).toBeGreaterThan(withoutGround);
+}, T.timeout);
+
+// ---------------------------------------------------------------- step 2, brief G: mixed looks, fire and fog
+const gcam = node('k', 'camera', { rig: 'orbit', elevation: 30, azimuth: 0, distance: 6, targetY: -0.2 });
+const gfloor = node('f', 'object-3d', { shape: 'plane', objectScale: 6, rotX: 0, colorMode: 'override', baseColor: [0.8, 0.8, 0.8, 1], posY: -0.5 });
+const gball = (look: string | null, p: Record<string, unknown> = {}): NodeInstance[] => [
+  node('b', 'object-3d', { shape: 'sphere', objectScale: 0.9, posX: 0, posY: 0, posZ: 0, colorMode: 'override', baseColor: [0.9, 0.3, 0.2, 1], ...p }),
+  ...(look ? [node('m', 'material', { model: look, baseColor: [0.9, 0.3, 0.2, 1] })] : []),
+];
+function gdoc(parts: NodeInstance[], extra: Edge[] = [], sceneP: Record<string, unknown> = {}, withFloor = true): GraphDoc {
+  const models = parts.filter((n) => n.type === 'object-3d' || n.type === 'fog-3d' || n.type === 'smoke-fire-3d');
+  const nodes = [gcam, ...(withFloor ? [gfloor] : []), ...parts, node('s', 'scene-3d', { lightElevation: 50, lightAzimuth: 40, ...QUICK, ...sceneP })];
+  const edges: Edge[] = [wire(1, 'k', 'camera', 's', 'camera'), ...(withFloor ? [wire(2, 'f', 'model', 's', 'models')] : [])];
+  models.forEach((n, i) => edges.push(wire(10 + i, n.id, 'model', 's', 'models')));
+  if (parts.some((n) => n.id === 'm')) edges.push(wire(30, 'm', 'material', 'b', 'material'));
+  return { ...base, project: { ...proj, width: W, height: HT }, nodes, edges: [...edges, ...extra] };
+}
+const final = (h: Awaited<ReturnType<typeof harness>>, g: GraphDoc, port = 'image') => ask(h, g, { quality: 'final', port });
+const px = (d: Uint8ClampedArray, i: number) => [d[i * 4], d[i * 4 + 1], d[i * 4 + 2], d[i * 4 + 3]];
+
+it('a Toon ball in a raytraced scene: no note, its own look on top, the floor traced, a traced shadow, hidden behind a traced box', async () => {
+  const h = await H();
+  const toon = await final(h, gdoc(gball('toon')));
+  expect(toon.res.notes?.get('s')).toBeUndefined();
+  // the ball's own picture alone (no floor, raster) = what the overlay must show
+  const alone = await ask(h, gdoc(gball('toon'), [], { raytraced: false }, false));
+  let n = 0, sum = 0;
+  for (let i = 0; i < W * HT; i++) {
+    if (alone.data[i * 4 + 3] < 250) continue;
+    n++;
+    for (let c = 0; c < 3; c++) sum += Math.abs(alone.data[i * 4 + c] - toon.data[i * 4 + c]) / 255;
+  }
+  expect(n).toBeGreaterThan(100);
+  expect(sum / (n * 3)).toBeLessThan(0.02);
+  // the floor and its shadow are traced: compared with the same scene without the ball, pixels beside the ball are darker (the ball's matte twin casts a shadow)
+  const bare = await final(h, gdoc([]));
+  const raster = await ask(h, gdoc(gball('toon'), [], { raytraced: false }));
+  expect(same(toon.data, raster.data)).toBe(false);
+  let shadowed = 0;
+  for (let i = 0; i < W * HT; i++) {
+    if (alone.data[i * 4 + 3] >= 250) continue;
+    const a = px(toon.data, i), b = px(bare.data, i);
+    if (b[3] > 250 && a[0] + a[1] + a[2] < b[0] + b[1] + b[2] - 30) shadowed++;
+  }
+  expect(shadowed).toBeGreaterThan(10);
+  // hidden behind a traced box that is nearer the camera (the camera looks from -z): the box shows where the box is
+  const box = node('x', 'object-3d', { shape: 'cube', objectScale: 1.6, posZ: -1.5, posY: 0, colorMode: 'override', baseColor: [0.2, 0.4, 0.9, 1] });
+  const hidden = await final(h, gdoc([...gball('toon', { posZ: 1 }), box]));
+  const boxOnly = await final(h, gdoc([box]));
+  const mid = (HT >> 1) * W + (W >> 1);
+  const a = px(hidden.data, mid), b = px(boxOnly.data, mid);
+  expect(Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2])).toBeLessThan(40);
+}, T.timeout);
+
+it('a Hologram ball casts no traced shadow, and the depth picture holds the nearer of the traced and drawn-on-top surfaces', async () => {
+  const h = await H();
+  const holo = await final(h, gdoc(gball('hologram')));
+  expect(holo.res.notes?.get('s')).toBeUndefined();
+  const bare = await final(h, gdoc([]));
+  const alone = await ask(h, gdoc(gball('hologram'), [], { raytraced: false }, false));
+  let darker = 0;
+  for (let i = 0; i < W * HT; i++) {
+    if (alone.data[i * 4 + 3] > 0) continue; // outside the hologram
+    const a = px(holo.data, i), b = px(bare.data, i);
+    if (a[0] + a[1] + a[2] < b[0] + b[1] + b[2] - 12) darker++;
+  }
+  expect(darker).toBeLessThan(6);
+  // depth: a toon ball (drawn on top) and the same ball as a plain matte ball (traced) give the same depth picture
+  const dToon = await final(h, gdoc(gball('toon')), 'depth');
+  const dPlain = await final(h, gdoc(gball(null)), 'depth');
+  const rt = new Uint16Array(await h.gpu.readFloat(dToon.res.value as ImageValue));
+  const rp = new Uint16Array(await h.gpu.readFloat(dPlain.res.value as ImageValue));
+  let both = 0, off = 0;
+  for (let i = 0; i < W * HT; i++) {
+    if (fromHalf(rt[i * 4 + 3]) > 0.5 && fromHalf(rp[i * 4 + 3]) > 0.5) {
+      both++;
+      if (Math.abs(fromHalf(rt[i * 4]) - fromHalf(rp[i * 4])) > 0.03 * fromHalf(rp[i * 4])) off++;
+    }
+  }
+  expect(both).toBeGreaterThan(W * HT * 0.3);
+  expect(off / both).toBeLessThan(0.03);
+}, T.timeout);
+
+it('fog in a raytraced scene: no note, far pixels are fogged', async () => {
+  const h = await H();
+  const fog = node('g', 'fog-3d', { density: 2 });
+  const fogged = await final(h, gdoc([...gball(null), fog]));
+  const clear = await final(h, gdoc(gball(null)));
+  expect(fogged.res.notes?.get('s')).toBeUndefined();
+  let changed = 0;
+  for (let y = 0; y < HT / 3; y++) for (let x = 0; x < W; x++) {
+    const a = px(fogged.data, y * W + x), b = px(clear.data, y * W + x);
+    if (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) > 15) changed++;
+  }
+  expect(changed).toBeGreaterThan((W * HT) / 3 / 4);
+}, T.timeout);
+
+it('a fire lights the raytraced floor; with "Lights the scene" off it does not', async () => {
+  const h = await H();
+  const mk = (lights: boolean) => gdoc([...gball(null, { posX: 1.6, objectScale: 0.5 }), node('fi', 'smoke-fire-3d', { look: 'campfire', lightsScene: lights })], [], { ambient: 0.15 });
+  const on = await h.engine.evaluate({ graph: mk(true), node: 's', port: 'image', quality: 'final', seconds: 1.2 });
+  const off = await h.engine.evaluate({ graph: mk(false), node: 's', port: 'image', quality: 'final', seconds: 1.2 });
+  expect(on.notes?.get('s')).toBeUndefined();
+  const a = new Uint8ClampedArray((await h.pixels(on.value as ImageValue)).data);
+  const b = new Uint8ClampedArray((await h.pixels(off.value as ImageValue)).data);
+  let brighter = 0, darker = 0;
+  for (let i = 0; i < W * HT; i++) {
+    const d = a[i * 4] + a[i * 4 + 1] + a[i * 4 + 2] - (b[i * 4] + b[i * 4 + 1] + b[i * 4 + 2]);
+    if (d > 15) brighter++;
+    else if (d < -40) darker++; // the flames themselves are drawn in both
+  }
+  expect(brighter).toBeGreaterThan(30);
+  expect(brighter).toBeGreaterThan(darker);
+}, T.timeout);

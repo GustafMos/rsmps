@@ -8,6 +8,7 @@ import { materialKey, materialRasterData, materialRasterGroup, materialRasterLay
 import { cameraUniforms, FRAME_WGSL, groundUniforms, pivotedPos, RAY_WGSL, type GroundP } from './gen-3d';
 import { skyToDisplay } from './sky';
 import { renderRaytraced } from './raytrace/rt-render';
+import { rtRole } from './raytrace/rt-scene';
 import { renderLiquid } from './liquid/render';
 import { encodeFireLights, FIRE_LIGHT_FLOATS, MAX_FIRE_LIGHTS, renderGas } from './gas/render';
 import { drawFog } from './fog';
@@ -1618,6 +1619,25 @@ const GAS_OVER_WGSL = 'fn fx(uv: vec2f, px: vec2f) -> vec4f { let g = textureSam
 const GAS_DEPTH_WGSL =
   'fn fx(uv: vec2f, px: vec2f) -> vec4f { let d = textureSampleLevel(D, smpNearest, uv, 0.0); let g = textureSampleLevel(G, smpNearest, uv, 0.0); if (g.a > 0.5 && (d.a < 0.5 || g.r < d.r)) { return g; } return d; }';
 
+/** The gases that light the scene: biggest box first, at most MAX_FIRE_LIGHTS (the same list for the normal and the traced picture). */
+function fireSourcesOf(gases: readonly ModelPart[]) {
+  return gases
+    .filter((q) => q.volume!.gas!.lights !== false)
+    .map((q) => q.volume!.gas!)
+    .sort((a, b) => (b.hi[0] - b.lo[0]) * (b.hi[1] - b.lo[1]) * (b.hi[2] - b.lo[2]) - (a.hi[0] - a.lo[0]) * (a.hi[1] - a.lo[1]) * (a.hi[2] - a.lo[2]))
+    .slice(0, MAX_FIRE_LIGHTS);
+}
+
+// Raytraced, drawn on top (Toon, Matcap, Hologram, Wire): the overlay wins where it has a surface and the traced depth is 0 or not nearer (1 % slack)
+const RT_OVER_TEST_WGSL = 'fn overWins(uv: vec2f) -> bool { let od = textureSampleLevel(OD, smpNearest, uv, 0.0); let td = textureSampleLevel(TD, smpNearest, uv, 0.0); return od.a > 0.5 && (td.a < 0.5 || od.r <= td.r * 1.01); }';
+const RT_OVER_WGSL = RT_OVER_TEST_WGSL + 'fn fx(uv: vec2f, px: vec2f) -> vec4f { let t = textureSampleLevel(T, smp, uv, 0.0); if (!overWins(uv)) { return t; } let o = textureSampleLevel(O, smp, uv, 0.0); return o + t * (1.0 - o.a); }';
+const RT_OVER_DEPTH_WGSL = RT_OVER_TEST_WGSL + 'fn fx(uv: vec2f, px: vec2f) -> vec4f { if (overWins(uv)) { return textureSampleLevel(OD, smpNearest, uv, 0.0); } return textureSampleLevel(TD, smpNearest, uv, 0.0); }';
+
+/** The numbers a fire's light is made of (a changed fire starts a new traced picture). */
+function fireLightsKey(sources: readonly NonNullable<NonNullable<ModelPart['volume']>['gas']>[]): string {
+  return sources.map((g) => [...g.lo, ...g.hi, g.nx, g.ny, g.nz, g.cols, g.time, g.look.flameGain, ...g.look.flame.flat()].join(',')).join(';');
+}
+
 /**
  * Draw several meshes of a 3D Model wire (the 3D Scene node) into ONE picture. Every part is drawn with the shader and
  * pipelines of `renderModel`, into one shared multisampled depth buffer, so parts hide each other correctly.
@@ -1709,25 +1729,145 @@ export async function renderModelPartsFull(
   const el = (p.lightElevation * Math.PI) / 180;
   const light = [Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)];
 
+  // Liquids, gases and fogs laid over a picture and hidden where a model (or an earlier one) is nearer. Used by the normal picture and the traced one.
+  const layerVolumes = (picture: ImageValue, sceneDepthIn: ImageValue, sun: { map: GPUTexture; uniform: GPUBuffer } | undefined): { image: ImageValue; depth: ImageValue | null } => {
+    let image = picture;
+    let sceneDepth = sceneDepthIn;
+    const frameSize = { width: W, height: H, unit: size.unit ?? 1 };
+    for (const q of liquids) {
+      const l = q.liquid!;
+      const box = l.box;
+      const r = renderLiquid(gpu, {
+        positions: l.positions,
+        spacing: l.spacing,
+        center: [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2],
+        offset: [q.matrix[12], q.matrix[13], q.matrix[14]],
+        camera: cam,
+        size: frameSize,
+        look: l.look,
+        light: light as [number, number, number],
+        env: null,
+        sky,
+        skyTop: [0.16, 0.4, 0.88],
+        skyHorizon: [0.92, 0.96, 1],
+        wantDepth: true,
+        scene: { image, depth: sceneDepth },
+      });
+      gpu.recycle(image);
+      gpu.recycle(sceneDepth);
+      image = r.image;
+      sceneDepth = r.depth!;
+    }
+    for (const q of gases) {
+      const g = q.volume!.gas!;
+      // marched with the scene's camera and sun, stopping where a model is nearer (the scene's depth)
+      const r = renderGas(gpu, {
+        atlas: { image: g.atlas, cols: g.cols },
+        nx: g.nx,
+        ny: g.ny,
+        nz: g.nz,
+        lo: g.lo,
+        hi: g.hi,
+        camera: cam,
+        size: frameSize,
+        light: light as [number, number, number],
+        time: g.time,
+        look: g.look,
+        hide: sceneDepth,
+        wantDepth: true,
+        sparks: g.sparks,
+        maxSteps: g.maxSteps,
+        // the models' shadows reach into the smoke (only with the Shadows switch on: it is that switch that makes the sun map real)
+        sun,
+      });
+      const over = gpu.pass({ label: 'gas over scene', size: frameSize, textures: { S: image, G: r.image }, wgsl: GAS_OVER_WGSL });
+      const nearest = gpu.pass({ label: 'gas depth merge', size: frameSize, format: 'rgba16float', textures: { D: sceneDepth, G: r.depth! }, wgsl: GAS_DEPTH_WGSL });
+      gpu.recycle(image);
+      gpu.recycle(sceneDepth);
+      gpu.recycle(r.image);
+      gpu.recycle(r.depth!);
+      image = over;
+      sceneDepth = nearest;
+    }
+    for (const q of fogs) {
+      // the fog drawn over the whole picture so far, by the distance of what is in it (the depth stays as it was)
+      const fogged = drawFog(gpu, { fog: q.volume!.fog!, camera: cam, picture: image, depth: sceneDepth, size: frameSize });
+      gpu.recycle(image);
+      image = fogged;
+    }
+    if (!wantDepth) {
+      gpu.recycle(sceneDepth);
+      return { image, depth: null };
+    }
+    return { image, depth: sceneDepth };
+  };
+
   // Raytraced: the traced picture, or (while it is not ready, or cannot be made) the normal one below. Never in the light's view of a ground shadow.
-  if (opts.raytraced === true && !lightView) {
-    const answer = await renderRaytraced(ctx, {
-      p: { ...p, shadowSoftness: opts.shadowSoftness },
-      width: W,
-      height: H,
-      unit: size.unit ?? 1,
-      camera: cam,
-      parts: allParts,
-      light: light as [number, number, number],
-      sky,
-      skyBehind: opts.skyBehind === true,
-      passes: opts.rtPasses ?? 64,
-      wantDepth,
-      toneWgsl: TONE_WGSL,
-    });
+  if (opts.raytraced === true && !lightView && allParts.some((q) => { const k = rtRole(q); return k === 'traced' || k === 'standIn' || k === 'none'; })) { // 'none' (liquid) goes in to get its note
+    // what the tracer does not draw: Toon / Matcap (real look), Hologram, Wire go on top; smoke, fire and fog are marched over the picture
+    const overlay = allParts.filter((q) => { const k = rtRole(q); return (k === 'standIn' || k === 'over') && q.mesh.triangleCount > 0 && q.matrix.length === 16; });
+    const needDepth = wantDepth || overlay.length > 0 || gases.length > 0 || fogs.length > 0;
+    // fire lights, made as the normal picture makes them, for this ask only
+    const rtFire = fireSourcesOf(gases);
+    let rtLights: GPUBuffer | null = null;
+    const rtTemp: GPUBuffer[] = [];
+    if (rtFire.length) {
+      rtLights = gpu.scratch(FIRE_LIGHT_FLOATS * 4, GPUBufferUsage.STORAGE, 'raytraced fire lights');
+      const head = new Float32Array(FIRE_LIGHT_FLOATS);
+      head[0] = rtFire.length;
+      device.queue.writeBuffer(rtLights, 0, head);
+      const lenc = device.createCommandEncoder({ label: 'raytraced fire lights' });
+      rtTemp.push(rtLights, ...encodeFireLights(gpu, lenc, rtLights, rtFire));
+      device.queue.submit([lenc.finish()]);
+    }
+    let answer: Awaited<ReturnType<typeof renderRaytraced>>;
+    try {
+      answer = await renderRaytraced(ctx, {
+        p: { ...p, shadowSoftness: opts.shadowSoftness },
+        width: W,
+        height: H,
+        unit: size.unit ?? 1,
+        camera: cam,
+        parts: allParts,
+        light: light as [number, number, number],
+        sky,
+        skyBehind: opts.skyBehind === true,
+        passes: opts.rtPasses ?? 64,
+        // Ground shadow: a real catcher square under the models (raster adds it afterwards; a traced answer must not)
+        ground: p.groundShadow === true ? ((g) => ({ y: g.gY as number, center: [centerW[0], centerW[1], centerW[2]] as [number, number, number], radius: radiusW, strength: g.gStr as number }))(groundUniforms(p, null, { bottom: Number.isFinite(solidBottom) ? solidBottom : lo[1], center: centerW, radius: radiusW })) : null,
+        wantDepth: needDepth,
+        lights: rtLights,
+        lightsKey: rtFire.length ? fireLightsKey(rtFire) : undefined,
+        toneWgsl: TONE_WGSL,
+      });
+    } finally {
+      for (const b of rtTemp) gpu.releaseScratch(b);
+    }
     if (answer.kind === 'picture') {
       gpu.recycle(out);
-      return { image: answer.image, depth: answer.depth };
+      let image = answer.image;
+      let depthT = answer.depth;
+      if (overlay.length && depthT) {
+        // the normal draw of just those parts, laid over the traced picture where they are nearer
+        const over = await renderModelPartsFull(ctx, { ...p, groundShadow: false }, size, cam, overlay, { sky, skyBehind: false, wantDepth: true, raytraced: false });
+        const merged = gpu.pass({ label: 'raytraced over', size: { width: W, height: H, unit: size.unit ?? 1 }, textures: { T: image, O: over.image, TD: depthT, OD: over.depth! }, wgsl: RT_OVER_WGSL });
+        const mergedDepth = gpu.pass({ label: 'raytraced over depth', size: { width: W, height: H, unit: size.unit ?? 1 }, format: 'rgba16float', textures: { TD: depthT, OD: over.depth! }, wgsl: RT_OVER_DEPTH_WGSL });
+        gpu.recycle(image);
+        gpu.recycle(depthT);
+        gpu.recycle(over.image);
+        gpu.recycle(over.depth!);
+        image = merged;
+        depthT = mergedDepth;
+      }
+      if (gases.length || fogs.length) {
+        const r = layerVolumes(image, depthT!, undefined);
+        return r;
+      }
+      if (!wantDepth && depthT) {
+        gpu.recycle(depthT);
+        depthT = null;
+      }
+      return { image, depth: depthT };
     }
   }
 
@@ -1891,11 +2031,7 @@ export async function renderModelPartsFull(
     temp.push(shadowFrameBuf);
   }
   // fire lights: one per gas that lights the scene (biggest box first, at most MAX_FIRE_LIGHTS), summed on the graphics card in the same encoder
-  const fireSources = gases
-    .filter((q) => q.volume!.gas!.lights !== false)
-    .map((q) => q.volume!.gas!)
-    .sort((a, b) => (b.hi[0] - b.lo[0]) * (b.hi[1] - b.lo[1]) * (b.hi[2] - b.lo[2]) - (a.hi[0] - a.lo[0]) * (a.hi[1] - a.lo[1]) * (a.hi[2] - a.lo[2]))
-    .slice(0, MAX_FIRE_LIGHTS);
+  const fireSources = fireSourcesOf(gases);
   // fire shadows: the biggest fire (light 0) gets a depth cube (6 faces) of everything solid around it, unless the solid parts are too heavy
   let fireCube: GPUTexture | null = null;
   const fireSide = ctx.quality === 'final' ? FIRE_CUBE * 2 : FIRE_CUBE;
@@ -2128,75 +2264,10 @@ export async function renderModelPartsFull(
 
   let image = out;
   if (liquids.length || gases.length || fogs.length) {
-    // every liquid, gas and fog is laid over the picture so far and hidden where a model (or an earlier one) is nearer
-    let sceneDepth = depthOut!;
-    const frameSize = { width: W, height: H, unit: size.unit ?? 1 };
-    for (const q of liquids) {
-      const l = q.liquid!;
-      const box = l.box;
-      const r = renderLiquid(gpu, {
-        positions: l.positions,
-        spacing: l.spacing,
-        center: [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2],
-        offset: [q.matrix[12], q.matrix[13], q.matrix[14]],
-        camera: cam,
-        size: frameSize,
-        look: l.look,
-        light: light as [number, number, number],
-        env: null,
-        sky,
-        skyTop: [0.16, 0.4, 0.88],
-        skyHorizon: [0.92, 0.96, 1],
-        wantDepth: true,
-        scene: { image, depth: sceneDepth },
-      });
-      gpu.recycle(image);
-      gpu.recycle(sceneDepth);
-      image = r.image;
-      sceneDepth = r.depth!;
-    }
-    for (const q of gases) {
-      const g = q.volume!.gas!;
-      // marched with the scene's camera and sun, stopping where a model is nearer (the scene's depth)
-      const r = renderGas(gpu, {
-        atlas: { image: g.atlas, cols: g.cols },
-        nx: g.nx,
-        ny: g.ny,
-        nz: g.nz,
-        lo: g.lo,
-        hi: g.hi,
-        camera: cam,
-        size: frameSize,
-        light: light as [number, number, number],
-        time: g.time,
-        look: g.look,
-        hide: sceneDepth,
-        wantDepth: true,
-        sparks: g.sparks,
-        maxSteps: g.maxSteps,
-        // the models' shadows reach into the smoke (only with the Shadows switch on: it is that switch that makes the sun map real)
-        sun: shadowTex && shadowsOn && opts.shadows === true ? { map: shadowTex, uniform: shadowU } : undefined,
-      });
-      const over = gpu.pass({ label: 'gas over scene', size: frameSize, textures: { S: image, G: r.image }, wgsl: GAS_OVER_WGSL });
-      const nearest = gpu.pass({ label: 'gas depth merge', size: frameSize, format: 'rgba16float', textures: { D: sceneDepth, G: r.depth! }, wgsl: GAS_DEPTH_WGSL });
-      gpu.recycle(image);
-      gpu.recycle(sceneDepth);
-      gpu.recycle(r.image);
-      gpu.recycle(r.depth!);
-      image = over;
-      sceneDepth = nearest;
-    }
-    for (const q of fogs) {
-      // the fog drawn over the whole picture so far, by the distance of what is in it (the depth stays as it was)
-      const fogged = drawFog(gpu, { fog: q.volume!.fog!, camera: cam, picture: image, depth: sceneDepth, size: frameSize });
-      gpu.recycle(image);
-      image = fogged;
-    }
-    depthOut = sceneDepth;
-    if (!wantDepth) {
-      gpu.recycle(depthOut);
-      depthOut = null;
-    }
+    const sun = shadowTex && shadowsOn && opts.shadows === true ? { map: shadowTex, uniform: shadowU } : undefined;
+    const r = layerVolumes(image, depthOut!, sun);
+    image = r.image;
+    depthOut = r.depth;
   }
   // the sun map and its uniform were still read by the gas marches above
   if (shadowTex) gpu.releaseScratchTexture(shadowTex);

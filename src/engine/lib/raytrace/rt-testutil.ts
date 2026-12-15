@@ -8,7 +8,7 @@
 import type { ImageValue, NodeGpu } from '../../types';
 import { buildTriangleBvh } from '../triangle-bvh';
 import {
-  RT_ACCUM_BYTES, RT_ATTR_BYTES, RT_COVER_BYTES, RT_INST_BYTES, RT_INST_CUTOUT, RT_INST_HAS_UV, RT_MATF_DOUBLE_SIDED, RT_MATF_TRIPLANAR, RT_MAT_BYTES, RT_MAT_MATTE, RT_NODE_BYTES, RT_NO_MAP, RT_TRI_BYTES,
+  RT_ACCUM_BYTES, RT_ATTR_BYTES, RT_COVER_BYTES, RT_INST_BYTES, RT_INST_CUTOUT, RT_INST_HAS_UV, RT_MATF_DOUBLE_SIDED, RT_MATF_PLANAR, RT_MATF_TRIPLANAR, RT_MAT_BYTES, RT_MAT_GLASS, RT_MAT_MATTE, RT_NODE_BYTES, RT_NO_MAP, RT_TRI_BYTES,
   rtI32, rtPackNormal, rtU32, type RtFrame, type RtMatKind, type RtPacked,
 } from './rt-layout';
 import type { RtAccum } from './rt-trace';
@@ -38,6 +38,24 @@ export interface TestPart {
   doubleSided?: boolean;
   /** Smooth normals: a function of the corner position (mesh space) -> unit normal; default = the face normal. */
   normalAt?: (p: V3) => V3;
+  /** Glass: index of refraction (second.w); soft: softness 0..1 (second.w) and shine-through colour (second.rgb, linear). */
+  ior?: number;
+  softness?: number;
+  shine?: V3;
+  /** Picture scale (default 0.5, which reads a mesh's UVs as they are), offset x / y, normal strength. */
+  uvScale?: number;
+  uvOffset?: [number, number];
+  normalStrength?: number;
+  /** Extra pictures (the normal and roughness maps are read raw, the emission map as colour). */
+  normalMap?: ImageValue;
+  roughMap?: ImageValue;
+  emissionMap?: ImageValue;
+  /** Rim: colour x strength (linear) and power. */
+  rim?: { color: V3; power: number };
+  /** No UVs: project the colour picture from the front (default: from the three axes). */
+  planar?: boolean;
+  /** Instance tint alpha (default 1); for a catcher it is the strength. */
+  tintA?: number;
 }
 
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -149,7 +167,7 @@ export function packTestScene(parts: TestPart[]): RtPacked {
     iu[i0 + 25] = triAt;
     iu[i0 + 26] = pi; // material base
     iu[i0 + 27] = (part.flags ?? 0) | (part.uvAt ? RT_INST_HAS_UV : 0) | (part.cutoff ? RT_INST_CUTOUT : 0);
-    insts.set([1, 1, 1, 1], i0 + 28);
+    insts.set([1, 1, 1, part.tintA ?? 1], i0 + 28);
     // material
     const m0 = (pi * RT_MAT_BYTES) / 4;
     mats.set([...(part.color ?? [0.8, 0.8, 0.8]), 1], m0);
@@ -163,7 +181,19 @@ export function packTestScene(parts: TestPart[]): RtPacked {
       layer = at;
     }
     mu[m0 + 13] = layer;
-    mu[m0 + 14] = (part.doubleSided ? RT_MATF_DOUBLE_SIDED : 0) | (part.map && !part.uvAt ? RT_MATF_TRIPLANAR : 0);
+    mu[m0 + 14] = (part.doubleSided ? RT_MATF_DOUBLE_SIDED : 0) | (!part.uvAt ? (part.planar ? RT_MATF_PLANAR : RT_MATF_TRIPLANAR) : 0);
+    const layerOf = (im: ImageValue | undefined): number => {
+      if (!im) return RT_NO_MAP;
+      let at = textures.findIndex((x) => x.image === im);
+      if (at < 0) { at = textures.length; textures.push({ key: `t${at + 1}`, image: im, layer: at }); }
+      return at;
+    };
+    mats.set([part.uvScale ?? 0.5, part.uvOffset?.[0] ?? 0, part.uvOffset?.[1] ?? 0, part.normalStrength ?? 1], m0 + 16);
+    mats.set([...(part.shine ?? [0, 0, 0]), part.kind === RT_MAT_GLASS ? part.ior ?? 1.5 : part.softness ?? 0], m0 + 20);
+    mats.set([...(part.rim?.color ?? [0, 0, 0]), part.rim?.power ?? 0], m0 + 24);
+    mu[m0 + 15] = layerOf(part.normalMap);
+    mu[m0 + 28] = layerOf(part.roughMap);
+    mu[m0 + 29] = layerOf(part.emissionMap);
     meshes.push({ key: `test-${pi}`, nodeOffset: pi, nodeCount: 1, triOffset: triAt, triCount: part.tris.length, matOffset: pi, matCount: 1 });
     const sb = [lo[0] * s + pos[0], lo[1] * s + pos[1], lo[2] * s + pos[2], hi[0] * s + pos[0], hi[1] * s + pos[1], hi[2] * s + pos[2]];
     sceneBox.push(sb);
@@ -235,6 +265,8 @@ export function packBvhScene(n: number, seed = 1): RtPacked {
   mats.set([0.7, 0.7, 0.7, 1, 0, 0, 0, 0, 1, 0, 0.75, 0]);
   rtU32(mats)[12] = RT_MAT_MATTE;
   rtU32(mats)[13] = RT_NO_MAP;
+  rtU32(mats)[15] = RT_NO_MAP; rtU32(mats)[28] = RT_NO_MAP; rtU32(mats)[29] = RT_NO_MAP;
+  mats[16] = 0.5; mats[19] = 1;
   return {
     nodes, tris, attrs, insts, mats, nodeCount, triCount: n, instCount: 1, matCount: 1, tlasRoot: bv.nodeCount,
     meshes: [{ key: 'bvh', nodeOffset: 0, nodeCount: bv.nodeCount, triOffset: 0, triCount: n, matOffset: 0, matCount: 1 }],

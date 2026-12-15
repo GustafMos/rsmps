@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest';
 import type { ModelPart } from '../../types';
 import type { ParsedModel } from '../gen-model';
 import { DEFAULT_MATERIAL } from '../gen-model';
-import { RT_INST, RT_MAT, RT_NO_MAP, RT_MAT_PBR, RT_MAX_TEXTURE_LAYERS, rtU32 } from './rt-layout';
-import { packMesh, packScene, rtForgetLive, rtLiveCount, rtUnsupported, traceCpu } from './rt-scene';
+import { RT_INST_BYTES as RT_INST_BYTES_, RT_INST, RT_INST_CATCHER, RT_INST_HIDDEN, RT_MAT_MATTE, RT_MATF_DOUBLE_SIDED, RT_MAT, RT_NO_MAP, RT_MATF_PLANAR, RT_MATF_TRIPLANAR, RT_MAT_GLASS, RT_MAT_PBR, RT_MAT_SOFT, RT_MAX_TEXTURE_LAYERS, rtU32 } from './rt-layout';
+import { packMesh, packScene, rtForgetLive, rtRole, rtLiveCount, rtUnsupported, traceCpu } from './rt-scene';
 
 function rng(seed: number): () => number {
   let s = seed >>> 0;
@@ -118,7 +118,7 @@ describe('rt-scene', () => {
   it('skips untraceable parts, applies Material and tint', () => {
     const m = soup(7, 50);
     const mat = { kind: 'material', model: 'pbr', flags: { clay: false, triplanar: false, emission: true, rim: false, sky: false, envAmbient: false }, base: [1, 1, 1], a: [0.3, 0.9, 0.5, 1], b: [1, 0.5, 0.25, 4], c: [0, 0, 0, 0], d: [0, 0, 0, 0], e: [0, 0, 0, 0], f: [0, 0, 0, 0], skyTop: [0, 0, 0], skyHorizon: [0, 0, 0], skyBottom: [0, 0, 0], maps: { colorMap: null, normalMap: null, roughnessMap: null, emissionMap: null, matcap: null, environment: null, background: null } } as unknown as ModelPart['material'];
-    const parts = [part(m, matrix(1, 1, 0, 0, 0), { catcher: true }), part(m, matrix(2, 1, 1, 0, 0), { material: mat }), part({ ...soup(8, 1), triangleCount: 0, indices: new Uint32Array(0) }, matrix(3, 1, 0, 0, 0))];
+    const parts = [part({ ...soup(9, 1), triangleCount: 0, indices: new Uint32Array(0) }, matrix(1, 1, 0, 0, 0)), part(m, matrix(2, 1, 1, 0, 0), { material: mat }), part({ ...soup(8, 1), triangleCount: 0, indices: new Uint32Array(0) }, matrix(3, 1, 0, 0, 0))];
     const pk = packScene(parts);
     expect([...pk.partInst]).toEqual([-1, 0, -1]);
     expect(pk.matCount).toBe(1);
@@ -128,6 +128,45 @@ describe('rt-scene', () => {
     expect(pk.mats[RT_MAT.params / 4 + 1]).toBeCloseTo(0.9);
     expect(pk.mats[RT_MAT.emission / 4 + 3]).toBeCloseTo(4);
     expect(iu[RT_MAT.map / 4]).toBe(RT_NO_MAP);
+  });
+
+  it('packs every new Material field: soft, glass, rim, picture scale, normal strength and the three extra pictures', () => {
+    const img = () => ({ texture: {} }) as never;
+    const base = { kind: 'material', flags: { clay: false, triplanar: false, emission: true, rim: true, sky: false, envAmbient: false }, base: [1, 1, 1], a: [0.5, 0, 0, 1], b: [1, 1, 1, 2], c: [1, 0.5, 0, 0.8], d: [0.25, 0.1, -0.2, 0], e: [0.7, 0, 0, 0], f: [4, 0.12, 1.5, 0], skyTop: [0, 0, 0], skyHorizon: [0, 0, 0], skyBottom: [0, 0, 0], maps: { colorMap: null, normalMap: img(), roughnessMap: img(), emissionMap: img(), matcap: null, environment: null, background: null } };
+    const m = soup(9, 20);
+    const soft = packScene([part(m, matrix(1, 1, 0, 0, 0), { material: { ...base, model: 'soft' } as never })]);
+    const su = rtU32(soft.mats);
+    expect(su[RT_MAT.kind / 4]).toBe(RT_MAT_SOFT);
+    expect([soft.mats[RT_MAT.uv / 4], soft.mats[RT_MAT.uv / 4 + 1], soft.mats[RT_MAT.uv / 4 + 2], soft.mats[RT_MAT.uv / 4 + 3]]).toEqual([0.25, expect.closeTo(0.1, 5), expect.closeTo(-0.2, 5), 1.5]);
+    expect(soft.mats[RT_MAT.second / 4]).toBeCloseTo(1, 5); // c.r = 1 -> linear 1
+    expect(soft.mats[RT_MAT.second / 4 + 3]).toBeCloseTo(0.7, 5);
+    expect(soft.mats[RT_MAT.rim / 4]).toBeCloseTo(0.8, 5); // c.r (1) x strength 0.8
+    expect(soft.mats[RT_MAT.rim / 4 + 3]).toBe(4);
+    const layers = [su[RT_MAT.mapNormal / 4], su[RT_MAT.mapRough / 4], su[RT_MAT.mapEmission / 4]];
+    expect(layers.every((l) => l !== RT_NO_MAP)).toBe(true);
+    expect(new Set(layers).size).toBe(3);
+    expect(soft.textures.length).toBe(3);
+    const glass = packScene([part(m, matrix(1, 1, 0, 0, 0), { material: { ...base, model: 'glass', flags: { ...base.flags, rim: false } } as never })]);
+    expect(rtU32(glass.mats)[RT_MAT.kind / 4]).toBe(RT_MAT_GLASS);
+    expect(glass.mats[RT_MAT.second / 4 + 3]).toBeCloseTo(1.45, 5);
+    expect(glass.mats[RT_MAT.rim / 4 + 3]).toBe(0);
+    const clear = packScene([part(m, matrix(1, 1, 0, 0, 0), { material: { ...base, model: 'glass', f: [3, 0, 1, 0] } as never })]);
+    expect(clear.mats[RT_MAT.second / 4 + 3]).toBe(1);
+    const huge = packScene([part(m, matrix(1, 1, 0, 0, 0), { material: { ...base, model: 'glass', f: [3, 0.6, 1, 0] } as never })]);
+    expect(huge.mats[RT_MAT.second / 4 + 3]).toBe(2);
+    const wire = packScene([part(m, matrix(1, 1, 0, 0, 0), { material: { ...base, model: 'matcap' } as never })]);
+    expect(wire.mats[RT_MAT.rim / 4]).toBe(0);
+    // a file material keeps the mesh's own UVs: scale 0.5, no offset, no extra pictures
+    const file = packScene([part(m, matrix(1, 1, 0, 0, 0))]);
+    expect(file.mats[RT_MAT.uv / 4]).toBe(0.5);
+    expect(rtU32(file.mats)[RT_MAT.mapNormal / 4]).toBe(RT_NO_MAP);
+  });
+
+  it('a mesh without UVs is projected from the three axes (triplanar Material) or from the front, as raster does', () => {
+    const m = soup(9, 20);
+    const mat = (tri: boolean) => ({ kind: 'material', model: 'lambert', flags: { clay: false, triplanar: tri, emission: false, rim: false, sky: false, envAmbient: false }, base: [1, 1, 1], a: [1, 0, 0, 1], b: [0, 0, 0, 0], c: [0, 0, 0, 0], d: [0.5, 0, 0, 0], e: [0, 0, 0, 0], f: [0, 0, 0, 1], skyTop: [0, 0, 0], skyHorizon: [0, 0, 0], skyBottom: [0, 0, 0], maps: { colorMap: null, normalMap: null, roughnessMap: null, emissionMap: null, matcap: null, environment: null, background: null } }) as never;
+    expect(rtU32(packScene([part(m, matrix(1, 1, 0, 0, 0), { material: mat(true) })]).mats)[RT_MAT.flags / 4] & RT_MATF_TRIPLANAR).toBe(RT_MATF_TRIPLANAR);
+    expect(rtU32(packScene([part(m, matrix(1, 1, 0, 0, 0), { material: mat(false) })]).mats)[RT_MAT.flags / 4] & RT_MATF_PLANAR).toBe(RT_MATF_PLANAR);
   });
 
   it('live meshes are keyed by liveKey and repacked when the object changes', () => {
@@ -147,17 +186,56 @@ describe('rt-scene', () => {
     expect(rtUnsupported(ok, {}, { projection: 'orthographic' })).toBeNull();
     expect(rtUnsupported(ok, {}, { projection: 'fisheye' })).toMatch(/camera/);
     expect(rtUnsupported(ok, { cel: true }, null)).toMatch(/Cel shading/);
-    expect(rtUnsupported(ok, { groundShadow: true }, null)).toMatch(/Ground shadow/);
-    expect(rtUnsupported([part(m, matrix(1, 1, 0, 0, 0), { catcher: true })], {}, null)).toMatch(/catches/);
+    // Ground shadow and a part that catches light and shadows are traced now (step 2 F)
+    expect(rtUnsupported(ok, { groundShadow: true }, null)).toBeNull();
+    expect(rtUnsupported([part(m, matrix(1, 1, 0, 0, 0), { catcher: true })], {}, null)).toBeNull();
     expect(rtUnsupported([part(m, matrix(1, 1, 0, 0, 0), { liquid: {} as never })], {}, null)).toMatch(/liquid/);
-    expect(rtUnsupported([part(m, matrix(1, 1, 0, 0, 0), { volume: { fog: {} as never } })], {}, null)).toMatch(/fog/);
-    expect(rtUnsupported([part(m, matrix(1, 1, 0, 0, 0), { volume: { gas: {} as never } })], {}, null)).toMatch(/smoke/);
+    // smoke, fire, fog, Toon, Hologram, Matcap and Wire are drawn on top the normal way (step 2 G): never a reason
+    expect(rtUnsupported([part(m, matrix(1, 1, 0, 0, 0), { volume: { fog: {} as never } })], {}, null)).toBeNull();
+    expect(rtUnsupported([part(m, matrix(1, 1, 0, 0, 0), { volume: { gas: {} as never } })], {}, null)).toBeNull();
     for (const model of ['toon', 'hologram', 'matcap', 'wire']) {
-      expect(rtUnsupported([part(m, matrix(1, 1, 0, 0, 0), { material: { model } as never })], {}, null)).toMatch(new RegExp(model));
+      expect(rtUnsupported([part(m, matrix(1, 1, 0, 0, 0), { material: { model, maps: {} } as never })], {}, null)).toBeNull();
     }
+    // every reason that is left, once each
+    const reasons = [
+      rtUnsupported(ok, {}, { projection: 'fisheye' }),
+      rtUnsupported(ok, { cel: true }, null),
+      rtUnsupported([part(m, matrix(1, 1, 0, 0, 0), { liquid: {} as never })], {}, null),
+      rtUnsupported([part({ ...m, triangleCount: 2_000_001 }, matrix(1, 1, 0, 0, 0))], {}, null),
+    ];
+    expect(new Set(reasons).size).toBe(4);
+    expect(reasons.every((r) => typeof r === 'string')).toBe(true);
+    // the triangles of smoke and overlay parts do not count
+    expect(rtUnsupported([part({ ...m, triangleCount: 2_000_001 }, matrix(1, 1, 0, 0, 0), { volume: { fog: {} as never } })], {}, null)).toBeNull();
     expect(rtUnsupported([part({ ...m, triangleCount: 2_000_001 }, matrix(1, 1, 0, 0, 0))], {}, null)).toMatch(/triangles/);
+    // the normal, roughness and emission pictures count too
+    const maps = (k: string) => part(m, matrix(1, 1, 0, 0, 0), { material: { model: 'lambert', maps: { [k]: { texture: {} } } } as never });
+    const extra = [...Array.from({ length: 6 }, () => maps('normalMap')), ...Array.from({ length: 6 }, () => maps('roughnessMap')), ...Array.from({ length: 5 }, () => maps('emissionMap'))];
+    expect(rtUnsupported(extra, {}, null)).toMatch(/too many pictures/);
     const pics = Array.from({ length: RT_MAX_TEXTURE_LAYERS + 1 }, () => part(m, matrix(1, 1, 0, 0, 0), { material: { model: 'lambert', maps: { colorMap: { texture: {} } } } as never }));
     expect(rtUnsupported(pics, {}, null)).toMatch(/too many pictures/);
+  });
+
+  it('rtRole: who draws each look', () => {
+    const m = soup(1, 10);
+    const role = (extra: object) => rtRole(part(m, matrix(1, 1, 0, 0, 0), extra as never));
+    expect(role({})).toBe('traced');
+    for (const model of ['lambert', 'soft', 'pbr', 'glass', 'emissive', 'plastic', 'metal', 'clay']) expect(role({ material: { model } })).toBe('traced');
+    expect(role({ material: { model: 'toon' } })).toBe('standIn');
+    expect(role({ material: { model: 'matcap' } })).toBe('standIn');
+    expect(role({ material: { model: 'hologram' } })).toBe('over');
+    expect(role({ material: { model: 'wire' } })).toBe('over');
+    expect(role({ volume: { gas: {} } })).toBe('volume');
+    expect(role({ volume: { fog: {} } })).toBe('volume');
+    expect(role({ liquid: {} })).toBe('none');
+  });
+
+  it('a stand-in (Toon) is packed hidden from the camera; a Hologram is not packed at all', () => {
+    const m = soup(1, 10);
+    const toon = packScene([part(m, matrix(1, 1, 0, 0, 0), { material: { model: 'toon', base: [1, 1, 1], a: [1, 0, 0, 1], b: [0, 0, 0, 0], c: [0, 0, 0, 0], d: [0.5, 0, 0, 0], e: [0, 0, 0, 0], f: [0, 0, 0, 1], flags: {}, maps: {} } as never })]);
+    expect(rtU32(toon.insts)[RT_INST.flags / 4] & RT_INST_HIDDEN).toBe(RT_INST_HIDDEN);
+    expect(rtU32(toon.mats)[RT_MAT.kind / 4]).toBe(RT_MAT_MATTE);
+    expect(packScene([part(m, matrix(1, 1, 0, 0, 0), { material: { model: 'hologram' } as never })]).instCount).toBe(0);
   });
 
   it('counts the pictures of file materials too, decoded or not, and a changed colour map is a new picture', () => {
@@ -213,4 +291,45 @@ describe('rt-scene', () => {
     for (const k of ['nodes', 'tris', 'attrs'] as const) expect(pk[k].byteLength).toBeLessThan(128 * MiB);
     expect(pk.tris.byteLength + pk.attrs.byteLength + pk.nodes.byteLength).toBeLessThan(135 * MiB);
   }, 120_000);
+
+  it('a catcher part is packed as a catcher: flag, strength 1, two-sided; a plain part is not', () => {
+    const m = soup(11, 20);
+    const pk = packScene([part(m, matrix(1, 1, 0, 0, 0)), part(m, matrix(2, 1, 1, 0, 0), { catcher: true })]);
+    expect(pk.partInst[0]).toBeGreaterThanOrEqual(0);
+    expect(pk.partInst[1]).toBeGreaterThanOrEqual(0);
+    expect(pk.instCount).toBe(2);
+    const iu = rtU32(pk.insts);
+    const flagsOf = (part: number) => iu[pk.partInst[part] * (RT_INST_BYTES_ / 4) + RT_INST.flags / 4];
+    const tintOf = (part: number) => pk.insts[pk.partInst[part] * (RT_INST_BYTES_ / 4) + RT_INST.tint / 4 + 3];
+    expect(flagsOf(0) & RT_INST_CATCHER).toBe(0);
+    expect(flagsOf(1) & RT_INST_CATCHER).toBe(RT_INST_CATCHER);
+    expect(tintOf(1)).toBe(1);
+    expect(rtU32(pk.mats)[RT_MAT.flags / 4 + 32] & RT_MATF_DOUBLE_SIDED).toBeTruthy();
+  });
+
+  it('Ground shadow: one more catcher, a flat square of half side 6 x radius, at the height, under the centre, with the strength; the scene box ignores it', () => {
+    const m = soup(12, 20);
+    const parts = [part(m, matrix(1, 1, 0, 0, 0))];
+    const plain = packScene(parts);
+    const g = packScene(parts, { ground: { y: -1.5, center: [2, 0.3, -1], radius: 1.25, strength: 0.4 } });
+    expect(g.instCount).toBe(2);
+    expect([...g.partInst]).toEqual([g.partInst[0]]);
+    expect(g.key).not.toBe(plain.key);
+    expect(g.bounds).toEqual(plain.bounds);
+    const iu = rtU32(g.insts);
+    const ground = [0, 1].find((i) => (iu[i * (RT_INST_BYTES_ / 4) + RT_INST.flags / 4] & RT_INST_CATCHER) !== 0)!;
+    const o = ground * (RT_INST_BYTES_ / 4);
+    expect(g.insts[o + RT_INST.tint / 4 + 3]).toBeCloseTo(0.4);
+    // mesh -> scene: x scale 6 x 1.25, translation (2, -1.5, -1)
+    const w = o + RT_INST.toScene / 4;
+    expect(g.insts[w]).toBeCloseTo(7.5);
+    expect(g.insts[w + 3]).toBeCloseTo(2);
+    expect(g.insts[w + 7]).toBeCloseTo(-1.5);
+    expect(g.insts[w + 10]).toBeCloseTo(7.5);
+    expect(g.insts[w + 11]).toBeCloseTo(-1);
+    // the same ground packs to the same bytes, and a ray from above meets the square at the floor height far from the model
+    expect(packScene(parts, { ground: { y: -1.5, center: [2, 0.3, -1], radius: 1.25, strength: 0.4 } }).key).toBe(g.key);
+    const hit = traceCpu(g, [8, 5, -1], [0, -1, 0]);
+    expect(hit && 5 - hit.t * 1).toBeCloseTo(-1.5, 3);
+  });
 });
