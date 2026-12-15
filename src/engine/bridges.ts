@@ -12,10 +12,9 @@ import type { AnyNodeDef, InputDef, SocketType } from './types';
 
 /**
  * Curated pairs where one node is the obvious answer. Key = `from>to`. Every id must exist and have a matching input and first output
- * (tested). Pairs the rulebook already converts (mask -> picture, color -> picture ...) are not listed: they do not need a bridge.
+ * (tested). Pairs the rulebook already converts (picture -> mask, mask -> picture, color -> picture ...) are not listed: they do not need a bridge.
  */
 export const BRIDGES: Readonly<Record<string, string>> = {
-  'image>mask': 'image-to-mask',
   'image>points': 'to-points',
   'points>image': 'draw-points',
   'audio>number': 'audio-level',
