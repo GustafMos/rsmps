@@ -14,7 +14,7 @@ export default defineNode({
   category: 'input',
   madeFor: ['live'],
   description: 'Shows a web page as a live picture with its sound: a stream alert overlay, a chat box, a clock, any page that moves. A page with a see-through background stays see-through, so you can put it over your camera. Desktop app only. Live preview only.',
-  keywords: ['web page', 'webpage', 'website', 'browser', 'browser source', 'overlay', 'alert', 'alerts', 'stream alerts', 'stream overlay', 'widget', 'chat', 'donation', 'tip', 'ko-fi', 'kofi', 'streamlabs', 'streamelements', 'obs', 'stream', 'streaming', 'html', 'url', 'transparent', 'live'],
+  keywords: ['web page', 'webpage', 'website', 'browser', 'browser source', 'overlay', 'alert', 'alerts', 'stream alerts', 'stream overlay', 'widget', 'chat', 'donation', 'tip', 'streamelements', 'stream', 'streaming', 'html', 'url', 'transparent', 'live'],
   guide: {
     does: 'Shows a web page as a live picture, with its sound. Made for stream alert overlays: the page stays see-through, so you can lay it over your camera.',
     steps: [

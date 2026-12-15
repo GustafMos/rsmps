@@ -28,7 +28,7 @@ export default defineNode({
     ],
     seeAlso: ['color-adjust', 'color-wheels', 'levels'],
   },
-  keywords: ['grade', 'curves', 'rgb curves', 'master', 'tone curve', 'hue vs hue', 'hue vs sat', 'hue vs lum', 'lum vs sat', 'sat vs sat', 'color curves', 'color curves', 'resolve', 'contrast', 's-curve'],
+  keywords: ['grade', 'curves', 'rgb curves', 'master', 'tone curve', 'hue vs hue', 'hue vs sat', 'hue vs lum', 'lum vs sat', 'sat vs sat', 'color curves', 'contrast', 's-curve'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   maskable: true,

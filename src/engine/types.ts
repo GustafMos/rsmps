@@ -878,6 +878,8 @@ export type ParamUnit = 'px' | 'norm' | 'deg' | '%' | 's' | 'hz' | 'db' | 'st' |
 
 interface ParamBase {
   label?: string;
+  /** Plain or older words people may know this setting by. Shown only at the end of its hint ("Also called: ..."); never searched on its own. */
+  aka?: string[];
   /**
    * The control is only offered on a computer (not on a phone: layout class `phone` with a coarse pointer). On such a phone the setting is not
    * shown, and the `visibleIf` of the OTHER settings is judged as if every `desktopOnly` setting had its default (a project made on a desktop

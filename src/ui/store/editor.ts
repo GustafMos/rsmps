@@ -2112,7 +2112,7 @@ export class Editor {
   }
 
   /**
-   * "Grade this": White Balance, Exposure, Color Wheels and Curves wired after a picture node, in a frame called Grade, ONE undo step.
+   * "Add grade": White Balance, Exposure, Color Wheels and Curves wired after a picture node, in a frame called Grade, ONE undo step.
    * Selects and views the Color Wheels node. Returns its id.
    */
   gradeThis(nodeId: string): string | null {
@@ -2150,7 +2150,7 @@ export class Editor {
     if (!made) return null;
     this.patch({ selection: [made], selectedFrame: null });
     this.setViewed(this.fullId(made));
-    this.toast('Added Loop Sync after the video. It now plays once per loop. Set Plays per loop to change that.', 'ok');
+    this.toast('Added Loop Sync after the video. It now plays once per loop. Set Cycles to change that.', 'ok');
     return made;
   }
 

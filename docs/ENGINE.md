@@ -387,8 +387,8 @@ A wire may carry `Edge.convert` (a way id, `/^[a-z0-9-]{1,40}$/`) to pick anothe
 
   | wire | way id | chip | what it does |
   | --- | --- | --- | --- |
-  | picture → mask | `picture-brightness` (default) | picture → mask | bright parts become the mask; inserts Image to Mask |
-  | picture → mask | `picture-alpha` | see-through → mask | opaque parts become the mask, see-through parts are left out |
+  | picture → mask | `picture-brightness` (default) | luma → mask | bright parts become the mask; inserts Image to Mask |
+  | picture → mask | `picture-alpha` | alpha → mask | opaque parts become the mask, see-through parts are left out |
   | picture → mask | `picture-red` / `picture-green` / `picture-blue` | red → mask / green → mask / blue → mask | that colour channel (un-premultiplied) |
 
   It replaced the old curated bridge `image>mask` and the converter-node drop in `ui/lib/wireConvert.ts`: a dropped wire is now one real wire with the chip on it.

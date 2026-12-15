@@ -37,7 +37,7 @@ export interface Template {
 }
 
 /**
- * "Grade a clip": a stand-in picture and an Output, run through the SAME `gradeThis` the "Grade this" button uses, so the template and the button
+ * "Grade a clip": a stand-in picture and an Output, run through the SAME `gradeThis` the "Add grade" button uses, so the template and the button
  * can never differ. The function only needs to know that each node has one picture in and one out, so a plain stand-in registry does; ids
  * are then renamed to fixed ones so the template (and its thumbnail hash) is the same on every load.
  */

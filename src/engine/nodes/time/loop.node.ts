@@ -13,7 +13,7 @@ export default defineNode({
     does: 'Make any animation or video repeat without a visible jump: the start of the loop is cross-faded with the footage that comes after the end.',
     steps: [
       'Wire a picture into Image.',
-      'Change Blend length and Fade shape in the panel until it looks right. Blend length: Seconds at the start of the loop that fade in from the footage after the end. Longer = smoother but more ghosting.',
+      'Change Crossfade and Curve in the panel until it looks right. Crossfade: Seconds at the start of the loop that fade in from the footage after the end. Longer = smoother but more ghosting.',
       'Use the Image output: wire it into the next effect, or into Output to see the result.',
     ],
     needs: [
@@ -21,12 +21,12 @@ export default defineNode({
     ],
     seeAlso: ['loop-sync', 'repeat'],
   },
-  keywords: ['seamless', 'loop', 'repeat', 'crossfade', 'video', 'gif', 'cycle', 'endless'],
+  keywords: ['seamless', 'loop', 'repeat', 'crossfade', 'video', 'gif', 'cycle', 'endless', 'blend length', 'fade shape', 'make it loop', 'repeat forever'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {
-    blend: { type: 'number', default: 0.5, min: 0, max: 30, step: 0.05, unit: 's', label: 'Blend length', hint: 'Seconds at the start of the loop that fade in from the footage after the end. Longer = smoother but more ghosting.' },
-    curve: { type: 'enum', default: 'ease-in-out', options: CURVE_OPTIONS, label: 'Fade shape' },
+    blend: { type: 'number', default: 0.5, min: 0, max: 30, step: 0.05, unit: 's', label: 'Crossfade', aka: ['Blend length'], hint: 'Seconds at the start of the loop that fade in from the footage after the end. Longer = smoother but more ghosting.' },
+    curve: { type: 'enum', default: 'ease-in-out', options: CURVE_OPTIONS, label: 'Curve', aka: ['Fade shape'] },
   },
   summary: (p) => `${p.blend}s blend`,
   async render(ctx) {

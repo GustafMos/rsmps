@@ -35,7 +35,7 @@ export default defineNode({
     needs: [{ input: 'terrain', hint: 'The land to save.' }],
     seeAlso: ['terrain-splat', 'land-colors', 'terrain-height-map', 'terrain-mountains'],
   },
-  keywords: ['export', 'save', 'terrain', 'height map', 'heightmap', 'png', '16-bit', 'raw', 'r16', 'exr', 'obj', 'glb', 'gltf', 'mesh', 'model', 'tiles', 'chunks', 'blender', 'unreal', 'unity', 'godot', 'game', 'landscape', 'zip', 'download', 'splat'],
+  keywords: ['export', 'save', 'terrain', 'height map', 'heightmap', 'png', '16-bit', 'raw', 'r16', 'exr', 'obj', 'glb', 'gltf', 'mesh', 'model', 'tiles', 'chunks', 'game', 'landscape', 'zip', 'download', 'splat'],
   inputs: {
     terrain: { type: 'terrain', required: true, label: 'Terrain' },
     colors: { type: 'image', label: 'Colors' },
