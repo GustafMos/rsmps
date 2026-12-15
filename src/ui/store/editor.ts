@@ -1642,7 +1642,7 @@ export class Editor {
   }
 
   /**
-   * Droste Spiral "Wobble the edges with a sound": add an Oscilloscope beside the node and wire its Wave into Edge wobble, ONE undo step.
+   * Droste "Wobble the edges with a sound": add an Oscilloscope beside the node and wire its Wave into Edge wobble, ONE undo step.
    * Nothing is wired into the Oscilloscope's sound: its own summary says it needs one. Returns the Oscilloscope's id (null when not possible).
    */
   addEdgeWobbleSetup(drosteId: string): string | null {
