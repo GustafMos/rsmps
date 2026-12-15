@@ -104,6 +104,7 @@ import {
   withoutProcessResults,
   type GroupKind,
 } from '../../engine/group';
+import { makeNode, makeNodeProblem, type MakeNodeSpec } from '../../engine/make-node';
 import { catchesOf, MAX_CATCHES, type CatchEntry } from '../../engine/lib/freeze-catch-list';
 import { applySdfConversion, SDF_CONVERT_HINT } from '../../engine/lib/sdf-convert';
 import { buildRegionsSetup, type RegionsSetupId } from '../lib/regions-setup';
@@ -128,7 +129,7 @@ function portName(def: AnyNodeDef | undefined, port: string, dir: 'in' | 'out'):
   return d?.label ?? port;
 }
 
-export type DialogId = 'export' | 'blankSheets' | 'backups' | 'about' | 'plugins' | 'presets' | 'savePreset' | 'saveNode' | 'shortcuts' | 'keymap' | 'palette' | 'thanks' | 'settings' | 'upgrade' | null;
+export type DialogId = 'export' | 'blankSheets' | 'backups' | 'about' | 'plugins' | 'presets' | 'savePreset' | 'saveNode' | 'makeNode' | 'shortcuts' | 'keymap' | 'palette' | 'thanks' | 'settings' | 'upgrade' | null;
 
 /** A question shown in the app's own dialog (`Editor.ask`), never a browser `confirm`. */
 export interface ConfirmRequest {
@@ -246,6 +247,8 @@ export interface EditorState {
   confirm: ConfirmRequest | null;
   /** "Save group as node…": the group (full path id) the dialog saves. */
   saveNodeTarget: string | null;
+  /** The nodes the "Make it a node" sheet is about (ids of the shown level when it was opened). */
+  makeNodeIds: string[] | null;
 }
 
 interface Clip {
@@ -345,6 +348,7 @@ export class Editor {
       socketPicker: null,
       confirm: null,
       saveNodeTarget: null,
+      makeNodeIds: null,
     });
     // live catches of Freeze into Points come back from storage as one entry each: one undo step
     if (io.freezeCatches) io.freezeCatches.onCatch = (path, entry) => this.addFreezeCatch(path, entry);
@@ -2624,6 +2628,37 @@ export class Editor {
     return gid;
   }
 
+  /**
+   * "Make it a node": the selection becomes one group node in place (named, coloured, with its chosen settings and "How to use"), one undo
+   * step. Returns the new node's id, or null (a toast says why). The picture does not change: inner ids and values are kept.
+   */
+  makeNode(spec: MakeNodeSpec, ids: readonly string[] = this.state.selection): string | null {
+    const sel = [...ids];
+    const problem = makeNodeProblem(this.level, this.registry, sel);
+    if (problem) {
+      this.toast(problem, 'info');
+      return null;
+    }
+    let gid = '';
+    const v = this.state.viewedNodeId;
+    this.editLevel((g) => {
+      const r = makeNode(g, this.registry, sel, spec);
+      gid = r.group.id;
+      return r.graph;
+    });
+    if (!gid || !this.level.nodes.some((n) => n.id === gid)) return null;
+    const moved = v ? sel.find((id) => this.fullId(id) === v) : undefined;
+    this.patch({ selection: [gid], selectedFrame: null, ...(moved ? { viewedNodeId: this.fullId(gid) + PATH_SEP + moved } : {}) });
+    return gid;
+  }
+
+  /** Open the "Make it a node" sheet for the selected nodes. */
+  openMakeNode(ids: readonly string[] = this.state.selection): void {
+    const problem = makeNodeProblem(this.level, this.registry, ids);
+    if (problem) return this.toast(problem, 'info');
+    this.patch({ makeNodeIds: [...ids], dialog: 'makeNode', addMenu: null, contextMenu: null });
+  }
+
   /** Ctrl+Shift+G: put the selected groups' insides back in place (exposed values and wires kept). One undo step. */
   ungroupNodes(ids: readonly string[] = this.state.selection): string[] {
     const groups = ids.filter((id) => this.level.nodes.find((n) => n.id === id)?.type === GROUP_TYPE);
@@ -2709,7 +2744,7 @@ export class Editor {
   }
 
   /** Rename or reorder the exposed params of a group of the shown level. */
-  editExposed(groupId: string, patch: { rename?: Record<string, string>; order?: string[] }): void {
+  editExposed(groupId: string, patch: { rename?: Record<string, string>; order?: string[]; advanced?: Record<string, boolean> }): void {
     this.editLevel((g) => editExposed(g, groupId, patch), `exposed:${groupId}`);
   }
 
@@ -2719,7 +2754,7 @@ export class Editor {
   }
 
   /** Title, colour stripe (a category key), icon and description of a group of the shown level. */
-  setGroupInfo(groupId: string, patch: { title?: string; color?: string; icon?: string; description?: string }): void {
+  setGroupInfo(groupId: string, patch: { title?: string; color?: string; icon?: string; description?: string; guide?: { does: string; steps: string[] } }): void {
     this.editLevel(
       (g) => ({ ...g, nodes: g.nodes.map((n) => (n.id === groupId && n.type === GROUP_TYPE ? { ...n, params: { ...n.params, ...patch } } : n)) }),
       `groupinfo:${groupId}:${Object.keys(patch).join(',')}`,

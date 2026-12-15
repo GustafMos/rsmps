@@ -95,6 +95,10 @@
 .rs-seltb__btn:hover { background: var(--bg-5); color: var(--text); }
 .rs-seltb__btn:focus-visible { box-shadow: var(--focus); }
 .rs-seltb__btn.is-on { color: var(--accent-hi); }
+.rs-seltb__make { display: flex; align-items: center; gap: var(--s-1); flex: none; height: 24px; padding: 0 var(--s-2); margin-right: 2px; background: var(--accent); border: 0; border-radius: var(--r); color: #fff; font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; }
+.rs-seltb__make:hover { background: var(--accent-hi); }
+@media (pointer: coarse) { .rs-seltb__make { height: 36px; } }
+html[data-vp='phone'] .rs-seltb__make { height: 44px; min-width: 44px; padding: 0 var(--s-3); }
 @media (pointer: coarse) { .rs-seltb__btn { width: 32px; height: 36px; } }
 .rs-presetrow { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); margin-top: var(--s-3); pointer-events: auto; }
 .rs-presetrow__btns { display: flex; flex-wrap: wrap; gap: var(--s-1); justify-content: center; max-width: 520px; }
