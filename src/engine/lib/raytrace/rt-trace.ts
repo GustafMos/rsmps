@@ -10,11 +10,11 @@
  * so a slow card never gets one long dispatch (watchdog). The tile edge adapts (halves when slow, doubles when fast) and lives on the scene.
  * The result in `accum` does not depend on the tile size, nor on how passes were split over calls: random numbers are hash(pixel, pass, seed).
  */
-import type { NodeGpu } from '../../types';
+import type { NodeGpu, SkyValue } from '../../types';
 import { cameraBasis } from '../gen-camera';
 import {
   RT_ACCUM_BYTES, RT_ATTR_BYTES, RT_COVER_BYTES, RT_GUIDE_ALBEDO_FORMAT, RT_GUIDE_NORMAL_DEPTH_FORMAT, RT_INST_BYTES, RT_MAT_BYTES, RT_MAX_BOUNCES, RT_MAX_PIXELS,
-  RT_NODE_BYTES, RT_TEXTURE_SIZE, RT_TILE_FAST_MS, RT_TILE_MAX, RT_TILE_MIN, RT_TILE_SLOW_MS, RT_TILE_START, RT_TRI_BYTES,
+  RT_NODE_BYTES, RT_SKY_COLS, RT_SKY_ROWS, RT_TEXTURE_SIZE, RT_TILE_FAST_MS, RT_TILE_MAX, RT_TILE_MIN, RT_TILE_SLOW_MS, RT_TILE_START, RT_TRI_BYTES,
   type RtFrame, type RtPacked,
 } from './rt-layout';
 import { RT_KERNEL, RT_UNIFORM_BYTES, RT_UNIFORM_FLOATS, RT_UNIFORM_TILE_AT } from './rt-wgsl';
@@ -55,6 +55,9 @@ export interface RtScene {
   textureKey: string;
   /** 1 x 1 stand-in bound as the Sky when there is none. */
   noSky: GPUTexture;
+  /** 1 x 1 stand-in for the Sky's table, and four zero floats for the fire lights, bound when there are none. */
+  noTable: GPUTexture;
+  noLights: GPUBuffer;
   /** The packed scene this was made from (kept to find changed ranges next time; treat as immutable). */
   packed: RtPacked;
   /** Ray offset: 1e-4 of the scene size (at least 1e-4). */
@@ -182,11 +185,25 @@ export function uploadScene(gpu: NodeGpu, packed: RtPacked, prev?: RtScene | nul
     texView = textures.createView({ dimension: '2d-array' });
   }
   const noSky = prev && !prev.destroyed ? prev.noSky : makeNoSky(gpu);
+  const noTable = prev && !prev.destroyed ? prev.noTable : makeNoTable(gpu);
+  const noLights = prev && !prev.destroyed ? prev.noLights : makeNoLights(gpu);
   bytes += packed.textures.length ? RT_TEXTURE_SIZE * RT_TEXTURE_SIZE * 4 * packed.textures.length + 8 : 12;
   if (prev) prev.destroyed = true; // its parts are now owned by the new scene
   const b = packed.bounds;
   const extent = Math.max(b[3] - b[0], b[4] - b[1], b[5] - b[2], 1);
-  return { buffers, capacity, textures, texView, textureKey, noSky, packed, eps: 1e-4 * extent, tile: prev?.tile ?? RT_TILE_START, bytesWritten, tiles: 0, lastPassMs: 0, lastPassTiles: 0, bytes, destroyed: false };
+  return { buffers, capacity, textures, texView, textureKey, noSky, noTable, noLights, packed, eps: 1e-4 * extent, tile: prev?.tile ?? RT_TILE_START, bytesWritten, tiles: 0, lastPassMs: 0, lastPassTiles: 0, bytes, destroyed: false };
+}
+
+function makeNoTable(gpu: NodeGpu): GPUTexture {
+  const t = gpu.createTexture({ label: 'rt-no-sky-table', size: { width: 1, height: 1 }, format: 'r32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST }, 'raytrace');
+  gpu.device.queue.writeTexture({ texture: t }, new Float32Array([0]), { bytesPerRow: 4 }, { width: 1, height: 1 });
+  return t;
+}
+
+function makeNoLights(gpu: NodeGpu): GPUBuffer {
+  const b = gpu.createBuffer({ label: 'rt-no-lights', size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }, 'raytrace');
+  gpu.device.queue.writeBuffer(b, 0, new Float32Array(4));
+  return b;
 }
 
 function makeNoSky(gpu: NodeGpu): GPUTexture {
@@ -233,6 +250,8 @@ export function destroyScene(gpu: NodeGpu, s: RtScene): void {
   for (const name of BUF_NAMES) gpu.destroyBuffer(s.buffers[name]);
   gpu.destroyTexture(s.textures);
   gpu.destroyTexture(s.noSky);
+  gpu.destroyTexture(s.noTable);
+  gpu.destroyBuffer(s.noLights);
 }
 
 // ---------------------------------------------------------------- tracing
@@ -261,6 +280,9 @@ function frameUniform(scene: RtScene, f: RtFrame): Float32Array<ArrayBuffer> {
   const b = scene.packed.bounds;
   out.set([Math.tan(Math.max(MIRROR_SUN_MIN_RADIUS, f.sun.radius)), (b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2], 36);
   const u = new Uint32Array(out.buffer);
+  // the Sky's table is used only with a Sky picture; fire lights only when a list is bound
+  if (sky.cdf && sky.texture) { u[40] = RT_SKY_COLS; u[41] = RT_SKY_ROWS + 1; }
+  if (f.lights) u[42] = 1;
   const t = RT_UNIFORM_TILE_AT;
   u[t + 4] = f.width;
   u[t + 5] = f.height;
@@ -310,6 +332,8 @@ export async function tracePasses(
       { binding: 9, resource: gpu.view(skyTex) },
       { binding: 10, resource: scene.texView },
       { binding: 11, resource: { buffer: accum.cover } },
+      { binding: 12, resource: gpu.view(frame.sky.cdf && frame.sky.texture ? frame.sky.cdf : scene.noTable) },
+      { binding: 13, resource: { buffer: frame.lights ?? scene.noLights } },
     ],
   });
   const fixed = opts.tile !== undefined;
@@ -369,4 +393,99 @@ export async function tracePasses(
     gpu.releaseScratch(ubo);
   }
   return done;
+}
+
+// ---------------------------------------------------------------- the Sky's bright parts
+const TABLE_WGSL = /* wgsl */ `
+@group(0) @binding(0) var<uniform> pp: vec4<u32>; // x = mip level, y / z = its width / height
+@group(0) @binding(1) var src: texture_2d<f32>;
+@group(0) @binding(2) var<storage, read_write> outT: array<f32>;
+var<workgroup> rowSum: array<f32, ${RT_SKY_ROWS}>;
+@compute @workgroup_size(${RT_SKY_ROWS})
+fn main(@builtin(local_invocation_index) y: u32) {
+  let PI = 3.14159265358979;
+  let cl = cos((0.5 - (f32(y) + 0.5) / f32(${RT_SKY_ROWS})) * PI);
+  let sy = min(u32((f32(y) + 0.5) / f32(${RT_SKY_ROWS}) * f32(pp.z)), pp.z - 1u);
+  var run = 0.0;
+  for (var x = 0u; x < ${RT_SKY_COLS}u; x = x + 1u) {
+    let sx = min(u32((f32(x) + 0.5) / f32(${RT_SKY_COLS}) * f32(pp.y)), pp.y - 1u);
+    // the kernel reads the picture smoothed, so a bright patch reaches a little past its edge: a texel counts at least a third of the brightest next to it
+    var l = 0.0;
+    var own = 0.0;
+    for (var dy = -1; dy <= 1; dy = dy + 1) {
+      for (var dx = -1; dx <= 1; dx = dx + 1) {
+        let qx = (i32(sx) + dx + i32(pp.y)) % i32(pp.y);
+        let qy = clamp(i32(sy) + dy, 0, i32(pp.z) - 1);
+        let c = textureLoad(src, vec2<i32>(qx, qy), i32(pp.x)).rgb;
+        let v = clamp(dot(c, vec3<f32>(0.2126, 0.7152, 0.0722)), 0.0, 1e30);
+        if (dx == 0 && dy == 0) { own = v; }
+        l = max(l, v);
+      }
+    }
+    l = max(own, 0.3 * l);
+    run = run + (l + 1e-6) * cl;
+    outT[y * ${RT_SKY_COLS}u + x] = run;
+  }
+  for (var x = 0u; x < ${RT_SKY_COLS}u; x = x + 1u) {
+    outT[y * ${RT_SKY_COLS}u + x] = select(outT[y * ${RT_SKY_COLS}u + x] / run, 1.0, x == ${RT_SKY_COLS - 1}u);
+  }
+  rowSum[y] = run;
+  workgroupBarrier();
+  if (y == 0u) {
+    var total = 0.0;
+    for (var j = 0u; j < ${RT_SKY_ROWS}u; j = j + 1u) { total = total + rowSum[j]; }
+    var acc = 0.0;
+    for (var j = 0u; j < ${RT_SKY_COLS}u; j = j + 1u) {
+      if (j < ${RT_SKY_ROWS}u) { acc = acc + rowSum[j]; }
+      outT[${RT_SKY_ROWS}u * ${RT_SKY_COLS}u + j] = select(acc / total, 1.0, j >= ${RT_SKY_ROWS - 1}u);
+    }
+  }
+}
+`;
+
+const tables = new WeakMap<GPUDevice, Map<GPUTexture, GPUTexture>>();
+
+/**
+ * The table of a Sky picture's bright parts: 128 x 65, r32float. Rows 0 to 63: the running sum across the row of the texels' brightness (weighted by the
+ * sine of the height angle), ending in 1; row 64: the running sum over the rows (the first 64 numbers, ending in 1). Made on the graphics card from the
+ * mip of the picture that is about 128 wide (nothing is read back), once per sky texture; freed by rtDispose.
+ */
+export async function skyTable(gpu: NodeGpu, sky: SkyValue): Promise<GPUTexture> {
+  const dev = gpu.device;
+  let per = tables.get(dev);
+  if (!per) tables.set(dev, (per = new Map()));
+  const have = per.get(sky.texture);
+  if (have) return have;
+  const level = Math.max(0, Math.min(Math.max(1, sky.mips) - 1, Math.round(Math.log2(Math.max(1, sky.width) / RT_SKY_COLS))));
+  const w = Math.max(1, sky.width >> level), h = Math.max(1, sky.height >> level);
+  const rows = RT_SKY_ROWS + 1;
+  const buf = gpu.createBuffer({ label: 'rt-sky-table-sums', size: rows * RT_SKY_COLS * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }, 'raytrace');
+  const ub = gpu.scratch(16, GPUBufferUsage.UNIFORM, 'rt-sky-table');
+  dev.queue.writeBuffer(ub, 0, new Uint32Array([level, w, h, 0]));
+  const tex = gpu.createTexture({ label: 'rt-sky-table', size: { width: RT_SKY_COLS, height: rows }, format: 'r32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST }, 'raytrace');
+  const pipe = gpu.computePipeline('raytrace sky table', TABLE_WGSL);
+  const enc = dev.createCommandEncoder({ label: 'rt-sky-table' });
+  const cp = enc.beginComputePass({ label: 'rt-sky-table' });
+  cp.setPipeline(pipe);
+  cp.setBindGroup(0, dev.createBindGroup({
+    layout: pipe.getBindGroupLayout(0),
+    entries: [{ binding: 0, resource: { buffer: ub, size: 16 } }, { binding: 1, resource: gpu.view(sky.texture) }, { binding: 2, resource: { buffer: buf } }],
+  }));
+  cp.dispatchWorkgroups(1);
+  cp.end();
+  enc.copyBufferToTexture({ buffer: buf, bytesPerRow: RT_SKY_COLS * 4 }, { texture: tex }, { width: RT_SKY_COLS, height: rows });
+  dev.queue.submit([enc.finish()]);
+  await dev.queue.onSubmittedWorkDone();
+  gpu.releaseScratch(ub);
+  gpu.destroyBuffer(buf);
+  per.set(sky.texture, tex);
+  return tex;
+}
+
+/** Frees the Sky tables made on this device (rtDispose calls it). */
+export function disposeSkyTables(gpu: NodeGpu): void {
+  const per = tables.get(gpu.device);
+  if (!per) return;
+  for (const t of per.values()) gpu.destroyTexture(t);
+  tables.delete(gpu.device);
 }

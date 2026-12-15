@@ -7,15 +7,16 @@
  *
  * Bindings (group 0): 0 uniform, 1 nodes, 2 tris, 3 attrs, 4 insts, 5 mats, 6 accum (read_write),
  * 7 guide normal+depth (storage texture), 8 guide albedo+coverage (storage texture), 9 sky (sampled, level 0), 10 colour pictures (array),
- * 11 cover (read_write, one f32 per pixel: how many passes ended the first segment on a surface).
- * That is 7 storage buffers and 2 storage textures: inside the default limits (8 and 4).
+ * 11 cover (read_write, one f32 per pixel: how many passes ended the first segment on a surface), 12 the Sky's table of bright parts (r32float, 128 x 65, read with
+ * textureLoad), 13 fire lights (storage, read: raster's list).
+ * That is 8 storage buffers and 2 storage textures: inside the default limits (8 and 4).
  */
 import { RT_WGSL_CONSTS, RT_WGSL_STRUCTS, RT_WGSL_UNPACK, RT_GUIDE_ALBEDO_FORMAT, RT_GUIDE_NORMAL_DEPTH_FORMAT } from './rt-layout';
 
-/** Bytes of the `U` uniform (13 vec4). Field order is written by rt-trace.ts `frameUniform`. */
-export const RT_UNIFORM_FLOATS = 52;
+/** Floats of the `U` uniform (14 vec4). Field order is written by rt-trace.ts `frameUniform`. */
+export const RT_UNIFORM_FLOATS = 56;
 /** First float of the part of the uniform that changes per tile (tile, size, pass: 12 words). */
-export const RT_UNIFORM_TILE_AT = 40;
+export const RT_UNIFORM_TILE_AT = 44;
 export const RT_UNIFORM_BYTES = RT_UNIFORM_FLOATS * 4;
 
 export const RT_KERNEL = /* wgsl */ `
@@ -37,6 +38,7 @@ struct U {
   skyEven: vec4<f32>,   // rgb even surrounding, w = sky strength
   skyP: vec4<f32>,      // cos(turn), sin(turn), 1 = Sky picture, 1 = sky behind
   sunMir: vec4<f32>,    // x = tan(radius of the sun disc as seen in mirrors: never smaller than a quarter of a degree), yzw = middle of the scene
+  ext: vec4<u32>,       // x = Sky table width, y = its height (rows + 1), 0 = no table; z = 1 when fire lights are bound; w spare
   tile: vec4<u32>,      // x0, y0, tile width, tile height
   size: vec4<u32>,      // W, H, 0, 0
   pas: vec4<u32>,      // pass number, seed, tlas root, max bounces
@@ -54,6 +56,8 @@ struct U {
 @group(0) @binding(9) var skyTex: texture_2d<f32>;
 @group(0) @binding(10) var colTex: texture_2d_array<f32>;
 @group(0) @binding(11) var<storage, read_write> cover: array<f32>;
+@group(0) @binding(12) var skyCdf: texture_2d<f32>;
+@group(0) @binding(13) var<storage, read> lights: array<vec4<f32>>;
 
 // ------------------------------------------------------------------ random numbers
 var<private> rngState: u32;
@@ -145,6 +149,56 @@ fn skyRadiance(d: vec3<f32>) -> vec3<f32> {
   return mix(mix(a, b, fr.x), mix(c, e, fr.x), fr.y) * u.skyEven.w;
 }
 
+// ------------------------------------------------------------------ the Sky's bright parts (table made by rt-trace.ts skyTable)
+fn tableOn() -> bool { return u.ext.x > 0u && u.skyP.z > 0.5; }
+fn cdfAt(x: i32, y: i32) -> f32 { return textureLoad(skyCdf, vec2<i32>(x, y), 0).r; }
+/** The direction of a point of the Sky picture (the inverse of skyRadiance's lookup, turn undone). */
+fn skyDirOf(uv: vec2<f32>) -> vec3<f32> {
+  let lon = (uv.x - 0.5) * TAU;
+  let lat = (0.5 - uv.y) * PI;
+  let r = vec3<f32>(cos(lat) * sin(lon), sin(lat), cos(lat) * cos(lon));
+  return vec3<f32>(r.x * u.skyP.x + r.z * u.skyP.y, r.y, r.z * u.skyP.x - r.x * u.skyP.y);
+}
+/** Chance density (per steradian) with which skySample picks this direction. */
+fn skyPdf(d: vec3<f32>) -> f32 {
+  let r = vec3<f32>(d.x * u.skyP.x - d.z * u.skyP.y, d.y, d.z * u.skyP.x + d.x * u.skyP.y);
+  let uv = vec2<f32>(atan2(r.x, r.z) / TAU + 0.5, 0.5 - asin(clamp(r.y, -1.0, 1.0)) / PI);
+  let W = i32(u.ext.x);
+  let H = i32(u.ext.y) - 1;
+  let x = clamp(i32(uv.x * f32(W)), 0, W - 1);
+  let y = clamp(i32(uv.y * f32(H)), 0, H - 1);
+  let py = cdfAt(y, H) - select(0.0, cdfAt(y - 1, H), y > 0);
+  let px = cdfAt(x, y) - select(0.0, cdfAt(x - 1, y), x > 0);
+  let cl = max(sqrt(max(1.0 - r.y * r.y, 0.0)), 1e-3);
+  return py * px / (TAU / f32(W) * PI / f32(H) * cl);
+}
+/** A direction picked in proportion to the Sky's brightness (two binary searches in the table); pdf = its density. */
+fn skySample(pdf: ptr<function, f32>) -> vec3<f32> {
+  let W = i32(u.ext.x);
+  let H = i32(u.ext.y) - 1;
+  let u1 = rand();
+  let u2 = rand();
+  var lo = 0;
+  var hi = H - 1;
+  for (var i = 0; i < 8; i = i + 1) {
+    if (lo >= hi) { break; }
+    let mid = (lo + hi) / 2;
+    if (cdfAt(mid, H) >= u1) { hi = mid; } else { lo = mid + 1; }
+  }
+  let y = lo;
+  var lx = 0;
+  var hx = W - 1;
+  for (var i = 0; i < 8; i = i + 1) {
+    if (lx >= hx) { break; }
+    let mid = (lx + hx) / 2;
+    if (cdfAt(mid, y) >= u2) { hx = mid; } else { lx = mid + 1; }
+  }
+  let uv = vec2<f32>((f32(lx) + rand()) / f32(W), (f32(y) + rand()) / f32(H));
+  let d = skyDirOf(uv);
+  *pdf = skyPdf(d);
+  return d;
+}
+
 // ------------------------------------------------------------------ the BVH: the only code that reads nodes and tris
 struct Hit { t: f32, tri: i32, inst: i32, bu: f32, bv: f32, front: u32 }
 
@@ -213,6 +267,8 @@ fn rtTrace(o: vec3<f32>, d: vec3<f32>, tmax: f32, anyHit: bool, cull: bool) -> H
     for (var k = 0; k < -nd.b; k = k + 1) {
       let ii = u32(nd.a + k);
       let I = insts[ii];
+      // camera rays do not see hidden parts; every other ray does not see catchers
+      if ((I.flags & select(RT_INST_CATCHER, RT_INST_HIDDEN, cull)) != 0u) { continue; }
       let om = vec3<f32>(dot(I.m0.xyz, o) + I.m0.w, dot(I.m1.xyz, o) + I.m1.w, dot(I.m2.xyz, o) + I.m2.w);
       let dm = vec3<f32>(dot(I.m0.xyz, d), dot(I.m1.xyz, d), dot(I.m2.xyz, d));
       let invM = safeInv(dm);
@@ -291,7 +347,7 @@ fn rtShadow(o: vec3<f32>, d: vec3<f32>, tmax: f32) -> vec3<f32> {
 struct Surf {
   p: vec3<f32>, n: vec3<f32>, ng: vec3<f32>, base: vec3<f32>, alpha: f32,
   emis: vec3<f32>, rough: f32, metal: f32, f0: vec3<f32>, kind: u32, flags: u32,
-  second: vec4<f32>, rim: vec4<f32>, front: bool,
+  second: vec4<f32>, rim: vec4<f32>, front: bool, cs: f32,
 }
 
 fn safeUnit(v: vec3<f32>, fallback: vec3<f32>) -> vec3<f32> {
@@ -391,6 +447,7 @@ fn rtSurface(h: Hit, o: vec3<f32>, d: vec3<f32>) -> Surf {
   S.flags = I.flags;
   S.second = m.second;
   S.rim = m.rim;
+  S.cs = I.tint.a;
   return S;
 }
 
@@ -440,6 +497,54 @@ fn brdfPi(S: Surf, V: vec3<f32>, L: vec3<f32>, specular: bool) -> vec3<f32> {
   return diff + spec * PI;
 }
 
+/** How likely the way the path leaves a surface picks direction L (matte / soft reflection, or the mix of GGX and cosine of a pbr surface). */
+fn bsdfPdf(S: Surf, V: vec3<f32>, L: vec3<f32>, softT: f32) -> f32 {
+  let pd = max(dot(S.n, L), 0.0) / PI;
+  if (S.kind != RT_MAT_PBR) { return (1.0 - softT) * pd; }
+  let nov = max(dot(S.n, V), 1e-4);
+  let Fv = schlick(S.f0, nov);
+  let ws = lum(Fv);
+  let wd = (1.0 - S.metal) * lum(S.base) * (1.0 - ws);
+  var ps = clamp(ws / max(ws + wd, 1e-4), 0.05, 0.95);
+  if (S.metal > 0.999) { ps = 1.0; }
+  let H = normalize(V + L);
+  let a = max(S.rough * S.rough, 0.002);
+  let noh = max(dot(S.n, H), 0.0);
+  let vh = max(dot(V, H), 1e-4);
+  return ps * ggxD(noh, a) * noh / (4.0 * vh) + (1.0 - ps) * pd;
+}
+
+/** One fire light picked at random, the light it sends to a white face at p with normal n (no shadow yet), and the ray to it. */
+struct FireS { c: vec3<f32>, dir: vec3<f32>, dist: f32, ok: bool }
+fn fireSample(p: vec3<f32>, n: vec3<f32>) -> FireS {
+  var f: FireS;
+  f.ok = false;
+  f.c = vec3<f32>(0.0);
+  f.dir = vec3<f32>(0.0, 1.0, 0.0);
+  f.dist = 0.0;
+  if (u.ext.z == 0u) { return f; }
+  let cnt = u32(lights[0].x);
+  if (cnt == 0u) { return f; }
+  let k = min(u32(rand() * f32(cnt)), cnt - 1u);
+  let lp = lights[1u + k * 2u];
+  let lc = lights[2u + k * 2u].rgb;
+  let to = lp.xyz - p;
+  let d2 = dot(to, to);
+  let cut = clamp(1.0 - d2 / (lp.w * lp.w), 0.0, 1.0);
+  if (cut <= 0.0) { return f; }
+  let soft = lp.w * 0.06;
+  let at = cut * cut / (d2 + soft * soft);
+  let dist = sqrt(max(d2, 1e-12));
+  let L = to / dist;
+  let ndl = dot(n, L);
+  if (ndl <= 0.0) { return f; }
+  f.c = lc * (at * ndl * f32(cnt));
+  f.dir = L;
+  f.dist = dist;
+  f.ok = true;
+  return f;
+}
+
 // ------------------------------------------------------------------ camera
 struct Ray { o: vec3<f32>, d: vec3<f32> }
 
@@ -462,7 +567,7 @@ fn cameraRay(pixel: vec2<f32>) -> Ray {
 }
 
 // ------------------------------------------------------------------ one path
-struct PathOut { L: vec3<f32>, covered: bool }
+struct PathOut { L: vec3<f32>, covered: bool, cover: f32 }
 
 /**
  * One light path. The light of the first hit (bounce 0: a glowing surface, the sun on it, the Sky seen directly) is kept apart from
@@ -479,6 +584,11 @@ fn pathTrace(o0: vec3<f32>, d0: vec3<f32>) -> PathOut {
   var bounce = 0u;
   var glassN = 0u;
   var lastSpec = false;
+  var lastPdf = 0.0; // chance density of the direction the path was last sent in, when the Sky's table could also have picked it (0 = it counts fully)
+  var catchKeep = 1.0; // product of what the catchers let through
+  var caught = false;
+  var fireCov = 0.0;
+  let tabOn = tableOn();
   let maxB = u.pas.w;
   let eps = u.sunDir.w;
   let sunOn = lum(u.sunCol.rgb) > 0.0;
@@ -491,7 +601,9 @@ fn pathTrace(o0: vec3<f32>, d0: vec3<f32>) -> PathOut {
       if (firstSeg) {
         if (u.skyP.w > 0.5) { Lf = Lf + tp * skyRadiance(d); covered = true; }
       } else {
-        Lr = Lr + tp * skyRadiance(d);
+        var wsky = 1.0;
+        if (tabOn && lastPdf > 0.0) { wsky = lastPdf / (lastPdf + skyPdf(d)); }
+        Lr = Lr + tp * skyRadiance(d) * wsky;
         if (lastSpec && sunOn && tanM > 0.0) {
           let cosR = 1.0 / sqrt(1.0 + tanM * tanM);
           if (dot(d, u.sunDir.xyz) >= cosR) { Lr = Lr + tp * (PI * u.sunCol.rgb / (TAU * (1.0 - cosR))); }
@@ -500,6 +612,39 @@ fn pathTrace(o0: vec3<f32>, d0: vec3<f32>) -> PathOut {
       break;
     }
     let S = rtSurface(h, o, d);
+    if ((S.flags & RT_INST_CATCHER) != 0u) {
+      // a catcher is not drawn itself: it shows the shadow on it (the sun and the Sky's light it blocks) and the light of the fires; the ray goes on
+      var lit0 = 0.0;
+      var lit1 = 0.0;
+      if (sunOn) {
+        let Ls = sunSample();
+        let nl = dot(S.n, Ls);
+        if (nl > 0.0 && dot(S.ng, Ls) > 0.0) {
+          let sl = lum(u.sunCol.rgb) * nl;
+          lit0 = lit0 + sl;
+          lit1 = lit1 + sl * lum(rtShadow(S.p + S.ng * eps, Ls, 1e30));
+        }
+      }
+      let rc = sqrt(rand());
+      let ra = TAU * rand();
+      let kd = onb(S.n) * vec3<f32>(rc * cos(ra), rc * sin(ra), sqrt(max(1.0 - rc * rc, 0.0)));
+      let sk = lum(skyRadiance(kd));
+      lit0 = lit0 + sk;
+      if (dot(S.ng, kd) > 0.0) { lit1 = lit1 + sk * lum(rtShadow(S.p + S.ng * eps, kd, 1e30)); }
+      var dark = 0.0;
+      if (lit0 > 1e-4) { dark = clamp(1.0 - lit1 / lit0, 0.0, 1.0) * clamp(S.cs, 0.0, 1.0); }
+      let fs = fireSample(S.p, S.n);
+      if (fs.ok && dot(S.ng, fs.dir) > 0.0) {
+        let fl = fs.c * rtShadow(S.p + S.ng * eps, fs.dir, fs.dist);
+        Lf = Lf + tp * fl;
+        fireCov = max(fireCov, min(1.0, lum(fl)));
+      }
+      tp = tp * (1.0 - dark);
+      catchKeep = catchKeep * (1.0 - dark);
+      caught = true;
+      o = S.p;
+      continue;
+    }
     if (S.alpha < 1.0 && S.kind != RT_MAT_GLASS && rand() > S.alpha) { o = S.p; continue; }
     let first = firstSeg;
     if (bounce == 0u && glassN == 0u) { covered = true; }
@@ -531,6 +676,30 @@ fn pathTrace(o0: vec3<f32>, d0: vec3<f32>) -> PathOut {
         let sh = rtShadow(S.p - S.ng * eps, Ls, 1e30);
         if (lum(sh) > 0.0) {
           let c = tp * softT * S.second.rgb * u.sunCol.rgb * (-nol) * sh;
+          if (first) { Lf = Lf + c; } else { Lr = Lr + c; }
+        }
+      }
+    }
+    // the Sky's bright parts: one ray along a direction picked from the table, weighted against the way the surface itself sends light (not for mirrors and glass)
+    if (tabOn && S.kind != RT_MAT_GLASS && !(S.kind == RT_MAT_PBR && S.rough <= 0.1)) {
+      var pdfS = 0.0;
+      let Lk = skySample(&pdfS);
+      let nok = dot(S.n, Lk);
+      if (pdfS > 0.0 && nok > 0.0 && dot(S.ng, Lk) > 0.0) {
+        let sh = rtShadow(S.p + S.ng * eps, Lk, 1e30);
+        if (lum(sh) > 0.0) {
+          let c = tp * brdfPi(S, V, Lk, S.kind == RT_MAT_PBR) * skyRadiance(Lk) * nok * sh / (PI * (pdfS + bsdfPdf(S, V, Lk, softT)));
+          if (first) { Lf = Lf + c; } else { Lr = Lr + c; }
+        }
+      }
+    }
+    // fire lights: one picked at random, times how many there are
+    if (S.kind != RT_MAT_GLASS) {
+      let fs = fireSample(S.p, S.n);
+      if (fs.ok && dot(S.ng, fs.dir) > 0.0) {
+        let sh = rtShadow(S.p + S.ng * eps, fs.dir, fs.dist);
+        if (lum(sh) > 0.0) {
+          let c = tp * brdfPi(S, V, fs.dir, S.kind == RT_MAT_PBR && S.rough > 0.1) * fs.c * sh;
           if (first) { Lf = Lf + c; } else { Lr = Lr + c; }
         }
       }
@@ -573,6 +742,7 @@ fn pathTrace(o0: vec3<f32>, d0: vec3<f32>) -> PathOut {
         if (entering) { tp = tp * S.base; }
       }
       lastSpec = true;
+      lastPdf = 0.0;
     } else if (S.kind == RT_MAT_PBR) {
       let nov = max(dot(S.n, V), 1e-4);
       let Fv = schlick(S.f0, nov);
@@ -596,12 +766,14 @@ fn pathTrace(o0: vec3<f32>, d0: vec3<f32>) -> PathOut {
         tp = tp * F * (smithG1(nol, a) * smithG1(nov, a) * vh / (nov * ct)) / ps;
         // the opposite of the "specNee" test above: the sun is counted once, by one of the two
         lastSpec = S.rough <= 0.1;
+        lastPdf = select(bsdfPdf(S, V, nd, 0.0), 0.0, S.rough <= 0.1);
       } else {
         let r = sqrt(rand());
         let a2 = TAU * rand();
         nd = m * vec3<f32>(r * cos(a2), r * sin(a2), sqrt(max(1.0 - r * r, 0.0)));
         tp = tp * S.base * (1.0 - S.metal) * (vec3<f32>(1.0) - Fv) / (1.0 - ps);
         lastSpec = false;
+        lastPdf = select(bsdfPdf(S, V, nd, 0.0), 0.0, S.rough <= 0.1);
       }
     } else {
       var through = false;
@@ -612,6 +784,7 @@ fn pathTrace(o0: vec3<f32>, d0: vec3<f32>) -> PathOut {
       nd = m * vec3<f32>(r * cos(a2), r * sin(a2), sqrt(max(1.0 - r * r, 0.0)));
       tp = tp * select(S.base, S.second.rgb, through);
       lastSpec = false;
+      lastPdf = select((1.0 - softT) * max(dot(S.n, nd), 0.0) / PI, 0.0, through);
     }
     if (S.kind != RT_MAT_GLASS) { bounce = bounce + 1u; }
     o = S.p + S.ng * (eps * select(-1.0, 1.0, dot(nd, S.ng) > 0.0));
@@ -623,6 +796,8 @@ fn pathTrace(o0: vec3<f32>, d0: vec3<f32>) -> PathOut {
   var out: PathOut;
   out.L = Lf + Lr;
   out.covered = covered;
+  out.cover = select(0.0, 1.0, covered);
+  if (!covered && caught) { out.cover = max(1.0 - catchKeep, min(1.0, fireCov)); }
   return out;
 }
 
@@ -641,7 +816,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     if (h0.tri >= 0) {
       let S0 = rtSurface(h0, r0.o, r0.d);
       nd = vec4<f32>(S0.n, h0.t);
-      al = vec4<f32>(S0.base, 1.0);
+      al = vec4<f32>(select(S0.base, vec3<f32>(1.0), (S0.flags & RT_INST_CATCHER) != 0u), 1.0);
     }
     textureStore(guideND, vec2<i32>(px), nd);
     textureStore(guideAlb, vec2<i32>(px), al);
@@ -659,6 +834,6 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   var cv = cover[idx];
   if (passNo == 0u) { prev = vec4<f32>(0.0); cv = 0.0; }
   accum[idx] = prev + vec4<f32>(s, l * l);
-  cover[idx] = cv + select(0.0, 1.0, po.covered);
+  cover[idx] = cv + po.cover;
 }
 `;

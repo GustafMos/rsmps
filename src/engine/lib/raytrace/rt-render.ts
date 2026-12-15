@@ -17,8 +17,8 @@ import type { CameraValue, ImageValue, ModelPart, NodeGpu, SkyValue } from '../.
 import type { ModelRenderCtx, PartsDrawParams } from '../model-render';
 import { resolveAndDenoise } from './rt-denoise';
 import { RT_MAX_PIXELS, RT_STACK, RT_TILE_MIN, type RtFrame, type RtPacked } from './rt-layout';
-import { packScene, rtForgetLive, rtLiveCount, rtUnsupported } from './rt-scene';
-import { createAccum, destroyAccum, destroyScene, tracePasses, uploadScene, type RtAccum, type RtScene } from './rt-trace';
+import { packScene, rtForgetLive, type PackOptions, rtLiveCount, rtUnsupported } from './rt-scene';
+import { createAccum, destroyAccum, destroyScene, disposeSkyTables, skyTable, tracePasses, uploadScene, type RtAccum, type RtScene } from './rt-trace';
 
 export interface RtRequest {
   p: PartsDrawParams & { shadowSoftness?: number };
@@ -35,6 +35,12 @@ export interface RtRequest {
   /** 16 | 64 | 256. */
   passes: number;
   wantDepth: boolean;
+  /** Ground shadow: the floor square (height, middle, size of the scene, strength), or null / absent = none. */
+  ground?: PackOptions['ground'];
+  /** Fire lights in raster's layout; the buffer lives for this ask only (it is copied into the picture's frame on every ask). null / absent = none. */
+  lights?: GPUBuffer | null;
+  /** What the lights are made of (their numbers): mixed into the picture's key and seed, so a changed fire starts a new picture. */
+  lightsKey?: string;
   /** WGSL of `skyToDisplay` (model-render's TONE_WGSL), passed in so this module does not import model-render's code. */
   toneWgsl: string;
 }
@@ -135,9 +141,11 @@ function requestHash(r: RtRequest): { key: string; seed: number } {
   h.nums(r.light); h.num(r.p.ambient); h.num(r.p.shadowSoftness ?? 0.5);
   if (r.sky) { h.id(r.sky); h.id(r.sky.texture); h.num(r.sky.strength); h.num(r.sky.turn); } else h.num(-1);
   h.num(r.skyBehind ? 1 : 0); h.num(r.passes);
+  if (r.ground) { h.num(r.ground.y); h.nums(r.ground.center); h.num(r.ground.radius); h.num(r.ground.strength); } else h.num(-2);
+  h.str(r.lightsKey ?? '');
   for (const q of r.parts) {
     h.id(q.mesh); h.num(q.mesh.triangleCount); h.nums(q.mesh.bounds.min); h.nums(q.mesh.bounds.max);
-    h.nums(q.matrix); h.str(q.shading ?? 'smooth');
+    h.nums(q.matrix); h.str(q.shading ?? 'smooth'); h.num(q.catcher ? 1 : 0);
     if (q.tint) { h.str(q.tint.mode); h.nums(q.tint.color); }
     const m = q.material;
     if (m) {
@@ -173,6 +181,7 @@ export function rtDispose(gpu: NodeGpu): void {
   const st = states.get(gpu.device);
   if (!st) return;
   freeState(st);
+  disposeSkyTables(gpu);
   states.delete(gpu.device);
   live.delete(gpu.device);
   if (!live.size && idleTimer) {
@@ -220,7 +229,7 @@ async function decodePictures(ctx: ModelRenderCtx, parts: readonly ModelPart[]):
 }
 
 // ---------------------------------------------------------------- the frame
-function frameOf(r: RtRequest, seed: number): RtFrame {
+function frameOf(r: RtRequest, seed: number, cdf: GPUTexture | null): RtFrame {
   const amb = r.p.ambient;
   const soft = Math.min(1, Math.max(0, r.p.shadowSoftness ?? 0.5));
   // A matte face square to the sun reads its base colour as in the normal picture: ambient + (1 - ambient) of the sun (without a Sky).
@@ -231,10 +240,11 @@ function frameOf(r: RtRequest, seed: number): RtFrame {
     height: r.height,
     camera: r.camera,
     sun: { dir: r.light, color: [sun, sun, sun], radius: (soft * 3 * Math.PI) / 180 },
-    sky: { texture: r.sky?.texture ?? null, strength: r.sky?.strength ?? 1, turn: r.sky?.turn ?? 0, even: [amb, amb, amb], showBehind: r.skyBehind },
+    sky: { texture: r.sky?.texture ?? null, strength: r.sky?.strength ?? 1, turn: r.sky?.turn ?? 0, even: [amb, amb, amb], showBehind: r.skyBehind, cdf },
     seed,
     pass: 0,
     lightClamp: LIGHT_CLAMP,
+    lights: r.lights ?? null,
   };
 }
 
@@ -326,7 +336,7 @@ async function renderRaytracedNow(ctx: ModelRenderCtx, r: RtRequest): Promise<Rt
   }
   const pack = async (): Promise<RtPacked | null> => {
     const decoded = await decodePictures(ctx, r.parts);
-    const packed = packScene(r.parts, { decoded }, st.scenes[st.scenes.length - 1]?.packed ?? null);
+    const packed = packScene(r.parts, { decoded, ground: r.ground ?? null }, st.scenes[st.scenes.length - 1]?.packed ?? null);
     if (rtLiveCount() > 16) {
       const keep = new Set<string>();
       for (const q of r.parts) if (q.mesh.liveKey) keep.add(q.mesh.liveKey);
@@ -351,7 +361,7 @@ async function renderRaytracedNow(ctx: ModelRenderCtx, r: RtRequest): Promise<Rt
       throw err;
     }
   };
-  const frame = frameOf(r, seed);
+  const frame = frameOf(r, seed, r.sky ? await skyTable(gpu, r.sky) : null);
 
   // 4. an export: every pass in one call, no provisional answer
   if (ctx.quality === 'final') {
@@ -378,6 +388,7 @@ async function renderRaytracedNow(ctx: ModelRenderCtx, r: RtRequest): Promise<Rt
     ctx.provisional?.('Raytraced · starting');
     return raster;
   }
+  if (entry) entry.frame.lights = r.lights ?? null;
   if (entry && ctx.host.refineNow?.() === false) {
     // playback runs: no tracing now, the picture so far stands in
     ctx.provisional?.(entry.note);
@@ -402,6 +413,7 @@ async function renderRaytracedNow(ctx: ModelRenderCtx, r: RtRequest): Promise<Rt
     st.entries.push(entry);
   }
   const e = entry;
+  e.frame.lights = r.lights ?? null; // the buffer of an earlier ask is gone
   const done = await tracePasses(gpu, e.scene, e.frame, e.accum, e.passes, r.passes - e.passes, ASK_BUDGET_MS);
   e.passes += done;
   // a card that needs more than 200 ms for even the smallest tile: not for this scene

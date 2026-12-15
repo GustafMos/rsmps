@@ -29,8 +29,11 @@ export const RT_TEXTURE_SIZE = 1024;
 export const RT_MAX_TEXTURE_LAYERS = 16;
 /** Glass surfaces one path may cross (they do not use up a bounce; the path stops after this many). */
 export const RT_MAX_GLASS = 8;
-/** Most storage buffers the tracer binds (nodes, tris, attrs, insts, mats, accum, cover). */
-export const RT_STORAGE_BUFFERS = 7;
+/** Most storage buffers the tracer binds (nodes, tris, attrs, insts, mats, accum, cover, lights). Step 3 may add textures only. */
+export const RT_STORAGE_BUFFERS = 8;
+/** The Sky's table of bright parts: this many columns and rows (row RT_SKY_ROWS holds the running sum over the rows). */
+export const RT_SKY_COLS = 128;
+export const RT_SKY_ROWS = 64;
 
 // ---------------------------------------------------------------- record sizes (bytes)
 export const RT_NODE_BYTES = 32;
@@ -107,6 +110,8 @@ export const RT_INST_CUTOUT = 8; // alpha cut-out: a hit below the cut-off lets 
 export const RT_INST_HAS_UV = 16; // the mesh has UVs (else triplanar when it has a colour map)
 export const RT_INST_HAS_VERTEX_COLOR = 32;
 export const RT_INST_FLIP = 64; // the part's matrix mirrors (determinant < 0): flip the face normal
+export const RT_INST_HIDDEN = 128; // not seen by camera rays; seen by bounce and shadow rays (used by brief G)
+export const RT_INST_CATCHER = 256; // seen by camera rays only; shows shadow and fire light, not itself; tint.a = strength
 
 /** Material kinds, step 1. */
 export const RT_MAT_MATTE = 0; // lambert, clay, picture-only, file material, soft
@@ -191,6 +196,8 @@ export interface RtSky {
   even: [number, number, number];
   /** Sky behind: show the sky where nothing is hit (else transparent). */
   showBehind: boolean;
+  /** Table of the Sky's bright parts (skyTable in rt-trace.ts); null / absent = not used. */
+  cdf?: GPUTexture | null;
 }
 
 /** What tracePasses needs per call. All numbers go to a uniform. */
@@ -209,6 +216,8 @@ export interface RtFrame {
   maxBounces?: number;
   /** Brightest light (luminance) the later part of one sample may carry, after the first bounce; 0 / left out = no limit. */
   lightClamp?: number;
+  /** Fire lights in raster's layout (FIRE_LIGHT_FLOATS floats: header vec4 with the count in x, then position + reach and colour per light); null / absent = none. */
+  lights?: GPUBuffer | null;
 }
 
 // ---------------------------------------------------------------- helpers
@@ -287,6 +296,8 @@ const RT_INST_CUTOUT: u32 = ${RT_INST_CUTOUT}u;
 const RT_INST_HAS_UV: u32 = ${RT_INST_HAS_UV}u;
 const RT_INST_HAS_VERTEX_COLOR: u32 = ${RT_INST_HAS_VERTEX_COLOR}u;
 const RT_INST_FLIP: u32 = ${RT_INST_FLIP}u;
+const RT_INST_HIDDEN: u32 = ${RT_INST_HIDDEN}u;
+const RT_INST_CATCHER: u32 = ${RT_INST_CATCHER}u;
 const RT_MAT_MATTE: u32 = ${RT_MAT_MATTE}u;
 const RT_MAT_PBR: u32 = ${RT_MAT_PBR}u;
 const RT_MAT_EMISSIVE: u32 = ${RT_MAT_EMISSIVE}u;

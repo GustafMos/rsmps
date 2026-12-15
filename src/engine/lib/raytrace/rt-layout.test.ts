@@ -46,6 +46,15 @@ describe('rt-layout', () => {
     expect([m.color, m.emission, m.params, m.kind, m.map, m.flags, m.mapNormal, m.uv, m.second, m.rim, m.mapRough, m.mapEmission]).toEqual([L.RT_MAT.color, L.RT_MAT.emission, L.RT_MAT.params, L.RT_MAT.kind, L.RT_MAT.map, L.RT_MAT.flags, L.RT_MAT.mapNormal, L.RT_MAT.uv, L.RT_MAT.second, L.RT_MAT.rim, L.RT_MAT.mapRough, L.RT_MAT.mapEmission]);
     expect(L.RT_MAT_BYTES).toBe(128);
   });
+  it('step 2 F: eight storage buffers, instance bits are distinct, the WGSL knows them', () => {
+    expect(L.RT_STORAGE_BUFFERS).toBe(8);
+    expect(L.RT_INST_HIDDEN).toBe(128);
+    expect(L.RT_INST_CATCHER).toBe(256);
+    const bits = [L.RT_INST_DOUBLE_SIDED, L.RT_INST_FLAT, L.RT_INST_UNLIT, L.RT_INST_CUTOUT, L.RT_INST_HAS_UV, L.RT_INST_HAS_VERTEX_COLOR, L.RT_INST_FLIP, L.RT_INST_HIDDEN, L.RT_INST_CATCHER];
+    expect(new Set(bits).size).toBe(bits.length);
+    expect(L.RT_WGSL_CONSTS).toContain('RT_INST_CATCHER: u32 = 256u');
+    expect(L.RT_WGSL_CONSTS).toContain('RT_INST_HIDDEN: u32 = 128u');
+  });
   it('normal and colour packing round-trip', () => {
     for (const v of [[0, 0, 1], [0, 0, -1], [0.6, -0.8, 0], [-0.3, 0.4, -0.866], [1, 0, 0]]) {
       const l = Math.hypot(v[0], v[1], v[2]);

@@ -180,3 +180,25 @@ it('rtDispose leaves nothing of the raytracer on the card', async () => {
 }, T.timeout);
 
 void ({} as CameraValue);
+
+it('Ground shadow with Raytraced: no "cannot draw" note, a traced picture, a shadow (alpha) on the invisible floor under the model; Ground "Shadow softness" is hidden while Raytraced', async () => {
+  const gs = (scene.params as any).groundSoftness;
+  expect(gs.visibleIf({ groundShadow: true, raytraced: false })).toBe(true);
+  expect(gs.visibleIf({ groundShadow: true, raytraced: true })).toBe(false);
+  expect(gs.hint).toMatch(/With Raytraced: Shadow softness under Lighting sets it\./);
+  const h = await H();
+  const only = (sceneParams: Record<string, unknown>): GraphDoc => ({
+    ...base,
+    project: proj,
+    nodes: [ball, node('s', 'scene-3d', { lightElevation: 50, lightAzimuth: 40, ...sceneParams })],
+    edges: [wire(2, 'b', 'model', 's', 'models')],
+  });
+  const g = only({ ...QUICK, groundShadow: true, groundStrength: 1 });
+  let last = await ask(h, g);
+  for (let i = 0; i < 120 && last.res.provisional; i++) last = await ask(h, g);
+  expect(last.res.notes?.get('s')).toBe('Raytraced · done');
+  const plain = await ask(h, only(QUICK));
+  let withGround = 0, withoutGround = 0;
+  for (let i = 3; i < last.data.length; i += 4) { if (last.data[i] > 0) withGround++; if (plain.data[i] > 0) withoutGround++; }
+  expect(withGround).toBeGreaterThan(withoutGround);
+}, T.timeout);

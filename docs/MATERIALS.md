@@ -101,7 +101,7 @@ A live run that is far behind the frame asked for (Play pressed while Fill cache
 ## Raytraced 3D Scene (what each material looks like)
 
 Ticking Raytraced on a 3D Scene (Lighting, on a computer) draws the wired models with real light: a soft sun shadow, light bouncing between things (a red box
-reddens the floor beside it), true reflections, glowing things that really light their neighbours, and a wired Sky that lights and is mirrored. The normal
+reddens the floor beside it), true reflections, glowing things that really light their neighbours, and a wired Sky that lights and is mirrored (a Sky with a bright sun or lamp sharpens much sooner: its bright parts are aimed at directly). The normal
 picture shows first and the traced one sharpens over a few seconds (Raytrace quality: Quick 16 passes, Good 64, Best 256; High quality render uses Best).
 
 | Material | Looks like when Raytraced |
@@ -115,12 +115,13 @@ picture shows first and the traced one sharpens over a few seconds (Raytrace qua
 | Cut-out (alpha cut-off) and two-sided | Honoured per material, as in the normal picture. A cut-out hole lets the light and the view through. |
 | Colour map | Used, on the model's UVs, or projected from the three axes when it has none or the Material says so. At most 16 pictures per scene, each sampled at 1024 px. |
 | Normal, roughness and emission maps, Rim | Drawn like the normal picture, with the Material's Texture scale and offset (a model with UVs reads them; without UVs the Material's Triplanar decides, else the picture is projected from the front). Rim only shows on the first thing the camera sees and lights nothing else. |
+| 3D Object "Catch light and shadows", and Ground shadow | Traced as an invisible floor that shows only the shadow on it (soft, real, from the sun and the Sky), also over a photo; nothing else of it is drawn. Ground shadow strength is honoured; Ground "Shadow softness" is not (hidden while Raytraced: the sun size under Lighting sets it). A catcher is not seen through glass or in mirrors. |
 | Toon, Hologram, Matcap, Wire | Not traced yet: the whole picture stays the normal picture and the node says which look. |
 
-Stays the normal picture, with a line on the node saying why: Liquid, smoke, fire, fog, a part that catches shadows, Ground shadow, Cel shading, cameras other
+Stays the normal picture, with a line on the node saying why: Liquid, smoke, fire, fog, Cel shading, cameras other
 than perspective and orthographic, more than 2,000,000 triangles, a picture above 4K, a model whose shape is too uneven, a scene with more than 16 pictures.
 On a phone the tick is not offered and the normal picture is drawn with the line "Raytraced pictures are made on a computer."
 
-Known limits: no light patterns focused by glass (a glass ball makes no bright spot on the floor); a light path crosses at most 8 glass surfaces; pictures on models are sampled at 1024 px; a very large floor under small things can lose the thin dark line where they touch
+Known limits: Ground "Shadow softness" has no effect and a catcher is not seen through glass or in mirrors; no light patterns focused by glass (a glass ball makes no bright spot on the floor); a light path crosses at most 8 glass surfaces; pictures on models are sampled at 1024 px; a very large floor under small things can lose the thin dark line where they touch
 (the ray offset is a ten-thousandth of the scene size); vertex colours are kept in 8 bits; the sun seen in a mirror is never smaller than a quarter of a degree
 (so shiny things show a highlight at Shadow softness 0) and very bright reflected light is limited to avoid single bright dots.

@@ -54,6 +54,8 @@ export interface TestPart {
   rim?: { color: V3; power: number };
   /** No UVs: project the colour picture from the front (default: from the three axes). */
   planar?: boolean;
+  /** Instance tint alpha (default 1); for a catcher it is the strength. */
+  tintA?: number;
 }
 
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -165,7 +167,7 @@ export function packTestScene(parts: TestPart[]): RtPacked {
     iu[i0 + 25] = triAt;
     iu[i0 + 26] = pi; // material base
     iu[i0 + 27] = (part.flags ?? 0) | (part.uvAt ? RT_INST_HAS_UV : 0) | (part.cutoff ? RT_INST_CUTOUT : 0);
-    insts.set([1, 1, 1, 1], i0 + 28);
+    insts.set([1, 1, 1, part.tintA ?? 1], i0 + 28);
     // material
     const m0 = (pi * RT_MAT_BYTES) / 4;
     mats.set([...(part.color ?? [0.8, 0.8, 0.8]), 1], m0);

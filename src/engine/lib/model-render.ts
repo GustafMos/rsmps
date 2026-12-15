@@ -1722,6 +1722,8 @@ export async function renderModelPartsFull(
       sky,
       skyBehind: opts.skyBehind === true,
       passes: opts.rtPasses ?? 64,
+      // Ground shadow: a real catcher square under the models (raster adds it afterwards; a traced answer must not)
+      ground: p.groundShadow === true ? ((g) => ({ y: g.gY as number, center: [centerW[0], centerW[1], centerW[2]] as [number, number, number], radius: radiusW, strength: g.gStr as number }))(groundUniforms(p, null, { bottom: Number.isFinite(solidBottom) ? solidBottom : lo[1], center: centerW, radius: radiusW })) : null,
       wantDepth,
       toneWgsl: TONE_WGSL,
     });

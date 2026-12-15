@@ -5,10 +5,10 @@ import type { ModelPart } from '../../types';
 import { DEFAULT_MATERIAL, type ParsedModel } from '../gen-model';
 import { toHalf } from '../sky';
 import { resolveAndDenoise } from './rt-denoise';
-import { RT_INST_FLAT, RT_INST_UNLIT, RT_MAT_EMISSIVE, RT_MAT_GLASS, RT_MAT_MATTE, RT_MAT_PBR, RT_MAT_SOFT, RT_TILE_START } from './rt-layout';
+import { RT_INST_CATCHER, RT_INST_FLAT, RT_INST_UNLIT, RT_MAT_EMISSIVE, RT_MAT_GLASS, RT_MAT_MATTE, RT_MAT_PBR, RT_MAT_SOFT, RT_TILE_START } from './rt-layout';
 import { packScene } from './rt-scene';
-import { createAccum, destroyAccum, destroyScene, tracePasses, uploadScene } from './rt-trace';
-import { boxTris, bruteForce, floorTris, packBvhScene, packTestScene, pixelRay, readAccum, readGuide, sphereTris, testFrame, type TestPart } from './rt-testutil';
+import { createAccum, destroyAccum, destroyScene, skyTable, tracePasses, uploadScene } from './rt-trace';
+import { boxTris, bruteForce, floorTris, packBvhScene, packTestScene, pixelRay, readAccum, readCover, readGuide, sphereTris, testFrame, type TestPart } from './rt-testutil';
 
 const gpuOf = async (): Promise<NodeGpu> => (await testGpu()).facade();
 const bitsEqual = (a: Float32Array, b: Float32Array) => {
@@ -508,4 +508,146 @@ describe('rt-trace (GPU)', () => {
     console.log(`BENCH 100k triangles: ${out.join('; ')}; adapter ${info ? `${info.vendor} ${info.architecture} ${info.description}` : 'unknown'}`);
     destroyScene(gpu, scene);
   }, 300_000);
+
+  // ------------------------------------------------------------------ Brief F: lights
+  const V = (x: number, y: number, z: number): [number, number, number] => [x, y, z];
+  /** A 128 x 64 Sky picture: `dim` everywhere, `bright` in a 4 x 4 patch at columns 60..63, rows 14..17 (about 45 degrees up, towards +z). */
+  const patchSky = async (dim: number, bright: number) => {
+    const G = await testGpu();
+    const sky = G.alloc(128, 64, 1, 'rgba16float');
+    G.retain(sky.texture);
+    const data = new Uint16Array(128 * 64 * 4);
+    for (let y = 0; y < 64; y++) for (let x = 0; x < 128; x++) {
+      const v = x >= 60 && x < 64 && y >= 14 && y < 18 ? bright : dim;
+      data.set([toHalf(v), toHalf(v), toHalf(v), toHalf(1)], (y * 128 + x) * 4);
+    }
+    G.device.queue.writeTexture({ texture: sky.texture }, data, { bytesPerRow: 128 * 8 }, [128, 64]);
+    return { G, texture: sky.texture, value: { kind: 'sky' as const, texture: sky.texture, width: 128, height: 64, strength: 1, turn: 0, key: `patch-${dim}-${bright}`, sh: [] as number[], mips: 1 } };
+  };
+  const stats = (r: { sum: Float32Array }, W: number, passes: number, x0: number, x1: number, y0: number, y1: number) => {
+    let m = 0, sd = 0, n = 0;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      const i = (y * W + x) * 4;
+      const mean = r.sum[i] / passes;
+      m += mean; sd += Math.sqrt(Math.max(r.sum[i + 3] / passes - mean * mean, 0)); n++;
+    }
+    return { mean: m / n, grain: sd / n };
+  };
+  const lightsBuffer = (G: Awaited<ReturnType<typeof testGpu>>, count: number, lights: { pos: F3; reach: number; color: F3 }[]) => {
+    const f = new Float32Array(68);
+    f[0] = count;
+    lights.forEach((l, k) => { f.set([...l.pos, l.reach], 4 + k * 8); f.set([...l.color, 0], 8 + k * 8); });
+    const b = G.facade().createBuffer({ label: 'test fire lights', size: 68 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    G.device.queue.writeBuffer(b, 0, f);
+    return b;
+  };
+
+  it('Sky table: a Sky that is dim except one bright patch gives a far smoother floor, with the same brightness', async () => {
+    const { G, value } = await patchSky(0.05, 300);
+    const cdf = await skyTable(G.facade(), value);
+    const W = 64;
+    const parts: TestPart[] = [{ tris: floorTris(5), color: [0.8, 0.8, 0.8] }, { tris: boxTris([2, 0, 2], [3, 0.8, 3]), color: [0.8, 0.8, 0.8] }];
+    const base = { camera: topDown(6), sun: noSun, sky: { texture: value.texture, strength: 1, turn: 0, even: [0, 0, 0] as F3, showBehind: false } };
+    const withT = { ...base, sky: { ...base.sky, cdf } };
+    // the lit part of the floor: left of the box, away from its shadow (which falls towards -z at x about 2.5)
+    const [ax, ay] = floorPx(-2.5, 2, 6, W), [bx, by] = floorPx(0, -1, 6, W);
+    const a16 = await render(parts, W, W, base, 16), b16 = await render(parts, W, W, withT, 16);
+    const sa = stats(a16, W, 16, ax, bx, ay, by), sb = stats(b16, W, 16, ax, bx, ay, by);
+    expect(sb.grain).toBeLessThan(sa.grain / 4);
+    free(a16); free(b16);
+    const a64 = await render(parts, W, W, base, 64), b64 = await render(parts, W, W, withT, 64);
+    const ma = stats(a64, W, 64, ax, bx, ay, by).mean, mb = stats(b64, W, 64, ax, bx, ay, by).mean;
+    expect(Math.abs(ma - mb) / mb).toBeLessThan(0.04);
+    expect(finite(b64.sum)).toBe(true);
+    free(a64); free(b64);
+  });
+
+  it('Sky table: furnace, a ball of 0.5 under an even Sky picture of 1 still reads 0.5 (within 2 %)', async () => {
+    const { G, value } = await patchSky(1, 1);
+    const cdf = await skyTable(G.facade(), value);
+    const parts: TestPart[] = [{ tris: sphereTris(1, 8, 6), color: [0.5, 0.5, 0.5], flags: RT_INST_FLAT }];
+    const r = await render(parts, 32, 32, { camera: { ...topDown(3), position: [0, 0, 6], target: [0, 0, 0] }, sky: { texture: value.texture, strength: 1, turn: 0, even: [0, 0, 0], showBehind: true, cdf } }, 64);
+    let n = 0, sum = 0;
+    for (let y = 12; y < 20; y++) for (let x = 12; x < 20; x++) { sum += r.mean(x, y); n++; }
+    expect(Math.abs(sum / n - 0.5)).toBeLessThan(0.01);
+    free(r);
+  });
+
+  it('with no Sky picture, or an empty list of lights, the bits are the same as without them', async () => {
+    const G = await testGpu();
+    const parts = world();
+    const over = { sun: { dir: V(0.4, 1, 0.3), color: V(1, 1, 1), radius: 0.03 }, sky: { texture: null, strength: 1, turn: 0, even: V(0.3, 0.4, 0.5), showBehind: true } };
+    const a = await render(parts, 48, 30, over, 8);
+    const { value } = await patchSky(0.2, 5);
+    const cdf = await skyTable(G.facade(), value);
+    const b = await render(parts, 48, 30, { ...over, sky: { ...over.sky, cdf }, lights: lightsBuffer(G, 0, []) }, 8);
+    expect(bitsEqual(a.sum, b.sum)).toBe(true);
+    free(a); free(b);
+  });
+
+  it('fire lights: brightest under the light, nothing beyond its reach, a plate in between casts a shadow', async () => {
+    const G = await testGpu();
+    const W = 64, size = 8;
+    const lights = lightsBuffer(G, 1, [{ pos: V(0, 1, 0), reach: 3, color: V(5, 5, 5) }]);
+    const over = { camera: topDown(size), lights, sky: { texture: null, strength: 1, turn: 0, even: V(0, 0, 0), showBehind: false } };
+    const open = await render([{ tris: floorTris(6), color: [0.8, 0.8, 0.8] }], W, W, over, 64);
+    const at = (r: typeof open, x: number) => { const [px, py] = floorPx(x, 0, size, W); return r.mean(px, py); };
+    expect(at(open, 0.1)).toBeGreaterThan(at(open, 1.2));
+    expect(at(open, 1.2)).toBeGreaterThan(0.3);
+    expect(at(open, 4)).toBe(0);
+    const plate = await render([{ tris: floorTris(6), color: [0.8, 0.8, 0.8] }, { tris: boxTris([0.2, 0.45, -0.5], [1, 0.55, 0.5]), color: [0.8, 0.8, 0.8] }], W, W, over, 64);
+    expect(at(plate, 1.2)).toBeLessThan(at(open, 1.2) * 0.1);
+    free(open); free(plate);
+  });
+
+  // a catcher floor under a ball, the sun a little from the side: the shadow lands at x = -1
+  const ballOver = (a = 0.2) => ({ camera: topDown(6), sun: { dir: V(0.5, 1, 0), color: V(1 - a, 1 - a, 1 - a), radius: 0.01 }, sky: { texture: null, strength: 1, turn: 0, even: V(a, a, a), showBehind: false } });
+  const catcherFloor = (tintA = 1): TestPart => ({ tris: floorTris(6), flags: RT_INST_CATCHER, doubleSided: true, tintA });
+  const ball: TestPart = { tris: sphereTris(0.4, 12, 8), pos: [0, 2, 0], color: [0.7, 0.7, 0.7], normalAt: (p) => p };
+
+  it('a catcher floor shows only the shadow: alpha in the ball\'s shadow, none far from it, colour 0; strength 0.5 halves it', async () => {
+    const W = 64, passes = 64;
+    const alphaAt = async (strength: number, x: number) => {
+      const r = await render([catcherFloor(strength), ball], W, W, ballOver(), passes);
+      const cov = await readCover(r.gpu, r.accum);
+      const [px, py] = floorPx(x, 0, 6, W);
+      const a = cov[py * W + px] / passes, c = r.mean(px, py, 0) + r.mean(px, py, 1) + r.mean(px, py, 2);
+      free(r);
+      return { a, c };
+    };
+    const inShadow = await alphaAt(1, -1), far = await alphaAt(1, 3), half = await alphaAt(0.5, -1);
+    expect(inShadow.a).toBeGreaterThan(0.2);
+    expect(far.a).toBeLessThan(0.02);
+    expect(inShadow.c).toBe(0);
+    expect(half.a / inShadow.a).toBeGreaterThan(0.45);
+    expect(half.a / inShadow.a).toBeLessThan(0.55);
+  });
+
+  it('a catcher is not seen in a mirror ball (the mirror shows the Sky, not the floor)', async () => {
+    const cam = { projection: 'perspective' as const, fov: 30, orthoSize: 4, position: V(0, 2, 8), target: V(0, 0.5, 0), roll: 0, shift: [0, 0] as [number, number] };
+    const over = { camera: cam, sun: noSun, sky: { texture: null, strength: 1, turn: 0, even: V(1, 1, 1), showBehind: true } };
+    const mirror: TestPart = { tris: sphereTris(1, 16, 12), pos: [0, 1, 0], color: [1, 1, 1], kind: RT_MAT_PBR, roughness: 0.03, metal: 1, normalAt: (p) => p };
+    const W = 48;
+    const withCatcher = await render([catcherFloor(), mirror], W, W, over, 16);
+    const withFloor = await render([{ tris: floorTris(6), color: [0.2, 0.2, 0.2] }, mirror], W, W, over, 16);
+    // lower middle of the ball reflects what is below it
+    const x = W / 2, y = 27;
+    expect(withCatcher.mean(x, y)).toBeGreaterThan(0.9);
+    expect(withFloor.mean(x, y)).toBeLessThan(0.7);
+    free(withCatcher); free(withFloor);
+  });
+
+  it('a matte plate behind a catcher is darkened in the ball\'s shadow, not hidden; elsewhere the picture is the same', async () => {
+    const W = 64, passes = 64;
+    const plate: TestPart = { tris: floorTris(6, -0.05), color: [0.8, 0.8, 0.8] };
+    const a = await render([catcherFloor(), plate, ball], W, W, ballOver(), passes);
+    const b = await render([plate, ball], W, W, ballOver(), passes);
+    const cov = await readCover(a.gpu, a.accum);
+    const [sx, sy] = floorPx(-1, 0, 6, W), [fx, fy] = floorPx(3, 0, 6, W);
+    expect(cov[sy * W + sx]).toBe(passes);
+    expect(a.mean(sx, sy)).toBeGreaterThan(0.005);
+    expect(a.mean(sx, sy)).toBeLessThan(b.mean(sx, sy) * 0.6);
+    expect(Math.abs(a.mean(fx, fy) - b.mean(fx, fy))).toBeLessThan(0.02);
+    free(a); free(b);
+  });
 });

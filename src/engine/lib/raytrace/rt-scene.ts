@@ -11,7 +11,7 @@ import { DEFAULT_MATERIAL, MAX_TRIANGLES } from '../gen-model';
 import { buildTriangleBvh } from '../triangle-bvh';
 import {
   RT_ATTR_BYTES, RT_ATTR_CORNER_BYTES, RT_INST, RT_INST_BYTES, RT_INST_CUTOUT, RT_INST_DOUBLE_SIDED, RT_INST_FLAT, RT_INST_FLIP,
-  RT_INST_HAS_UV, RT_INST_HAS_VERTEX_COLOR, RT_INST_UNLIT, RT_MAT, RT_MATF_DOUBLE_SIDED, RT_MATF_PLANAR, RT_MATF_TRIPLANAR, RT_MAT_BYTES, RT_MAT_EMISSIVE,
+  RT_INST_CATCHER, RT_INST_HAS_UV, RT_INST_HAS_VERTEX_COLOR, RT_INST_UNLIT, RT_MAT, RT_MATF_DOUBLE_SIDED, RT_MATF_PLANAR, RT_MATF_TRIPLANAR, RT_MAT_BYTES, RT_MAT_EMISSIVE,
   RT_MAT_GLASS, RT_MAT_MATTE, RT_MAT_PBR, RT_MAT_SOFT, RT_MAX_TEXTURE_LAYERS, RT_NODE_BYTES, RT_NO_MAP, RT_STACK, RT_TRI_BYTES,
   rtI32, rtPackColor, rtPackNormal, rtU32,
   type RtMeshRange, type RtPacked, type RtTexture, type RtUnsupported,
@@ -52,12 +52,11 @@ function partPictureIds(q: ModelPart): number[] {
 
 /**
  * The first thing step 1 cannot trace, as a plain sentence for the node's note; null = everything is supported.
- * `p` is the 3D Scene's params (groundShadow and cel are read).
+ * `p` is the 3D Scene's params (cel is read).
  */
 export function rtUnsupported(parts: readonly ModelPart[], p: Record<string, unknown>, camera: Pick<CameraValue, 'projection'> | null | undefined): RtUnsupported {
   if (camera && camera.projection !== 'perspective' && camera.projection !== 'orthographic') return 'Raytracing does not draw this kind of camera yet. Showing the normal picture.';
   if (p.cel) return 'Raytracing does not draw Cel shading yet. Showing the normal picture.';
-  if (p.groundShadow) return 'Raytracing does not draw Ground shadow yet. Showing the normal picture.';
   let tris = 0;
   const seen = new Set<object>();
   const pics = new Set<number>();
@@ -65,7 +64,6 @@ export function rtUnsupported(parts: readonly ModelPart[], p: Record<string, unk
     if (q.liquid) return 'Raytracing does not draw liquid yet. Showing the normal picture.';
     if (q.volume?.gas) return 'Raytracing does not draw smoke or fire yet. Showing the normal picture.';
     if (q.volume?.fog) return 'Raytracing does not draw fog yet. Showing the normal picture.';
-    if (q.catcher) return 'Raytracing does not draw a part that catches light and shadows yet. Showing the normal picture.';
     const m = q.material;
     if (m && UNSUPPORTED_MODELS[m.model]) return `Raytracing does not draw the ${UNSUPPORTED_MODELS[m.model]} look yet. Showing the normal picture.`;
     if (!seen.has(q.mesh)) { seen.add(q.mesh); tris += q.mesh.triangleCount; }
@@ -244,7 +242,29 @@ export function packMesh(mesh: ParsedModel): RtMesh | null {
 
 // ---------------------------------------------------------------- scene
 
+/** The square of the Ground shadow: 2 x 2, flat, in the x-z plane, made once (so its tree is cached like any mesh). */
+const GROUND_MESH: ParsedModel = {
+  positions: new Float32Array([-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1]),
+  normals: new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]),
+  uvs: new Float32Array(8),
+  colors: new Uint8Array(16).fill(255),
+  indices: new Uint32Array([0, 2, 3, 0, 1, 2]),
+  groups: [],
+  materials: [{ ...DEFAULT_MATERIAL }],
+  bounds: { min: [-1, 0, -1], max: [1, 0, 1] },
+  vertexCount: 4,
+  triangleCount: 2,
+  hasUVs: false,
+  hasColors: false,
+  notes: [],
+};
+
 export interface PackOptions {
+  /**
+   * Ground shadow: one more catcher, a flat square of half side 6 x radius at height y, centred under `center` (x and z), strength in tint.a.
+   * It is not part of the scene's box (the middle of the scene stays where the models put it).
+   */
+  ground?: { y: number; center: [number, number, number]; radius: number; strength: number } | null;
   /** Colour pictures of file materials that only carry encoded bytes, already decoded by the caller (keyed by `texture.data`). */
   decoded?: ReadonlyMap<ArrayBuffer, ImageValue>;
 }
@@ -259,6 +279,7 @@ interface InstDraft {
   tint: [number, number, number, number];
   mats: MatSet;
   box: number[];
+  ground?: boolean;
 }
 
 const KIND = { lambert: RT_MAT_MATTE, soft: RT_MAT_SOFT, pbr: RT_MAT_PBR, glass: RT_MAT_GLASS, emissive: RT_MAT_EMISSIVE } as const;
@@ -268,11 +289,17 @@ interface MeshSig { key: string; hash: number; triCount: number }
 const meshLists = new WeakMap<RtPacked, MeshSig[]>();
 
 /**
- * Packs the traceable parts (parts without triangles, liquids, volumes and catchers are skipped: partInst = -1).
+ * Packs the traceable parts (parts without triangles, liquids and volumes are skipped: partInst = -1). Catchers are packed as catchers (RT_INST_CATCHER,
+ * strength 1 in tint.a); `opts.ground` adds the Ground shadow's square after the real parts (it has no part number).
  * `prev`: the scene packed last time. When it holds the same meshes in the same order, its `tris` and `attrs` arrays are reused as they
  * are (the same array objects, nothing copied), so moving a part copies only the small things.
  */
-export function packScene(parts: readonly ModelPart[], opts: PackOptions = {}, prev?: RtPacked | null): RtPacked {
+export function packScene(realParts: readonly ModelPart[], opts: PackOptions = {}, prev?: RtPacked | null): RtPacked {
+  const g = opts.ground;
+  const groundPart: ModelPart | null = g
+    ? { mesh: GROUND_MESH, matrix: [6 * g.radius, 0, 0, 0, 0, 1, 0, 0, 0, 0, 6 * g.radius, 0, g.center[0], g.y, g.center[2], 1], catcher: true }
+    : null;
+  const parts = groundPart ? [...realParts, groundPart] : realParts;
   const meshOrder: RtMesh[] = [];
   const meshIndex = new Map<string, number>();
   const textures: RtTexture[] = [];
@@ -282,7 +309,7 @@ export function packScene(parts: readonly ModelPart[], opts: PackOptions = {}, p
   const firstSet = new Map<string, MatSet>();
   let matTotal = 0;
   const drafts: InstDraft[] = [];
-  const partInst = new Int32Array(parts.length).fill(-1);
+  const partInst = new Int32Array(realParts.length).fill(-1);
 
   const layerFor = (im: ImageValue | null | undefined): number => {
     if (!im) return RT_NO_MAP;
@@ -299,7 +326,7 @@ export function packScene(parts: readonly ModelPart[], opts: PackOptions = {}, p
 
   for (let pi = 0; pi < parts.length; pi++) {
     const q = parts[pi];
-    if (q.liquid || q.volume || q.catcher) continue;
+    if (q.liquid || q.volume) continue;
     const mesh = packMesh(q.mesh);
     if (!mesh) continue;
     const inv = invertAffine(q.matrix);
@@ -310,7 +337,7 @@ export function packScene(parts: readonly ModelPart[], opts: PackOptions = {}, p
     const m = q.material ?? null;
     const override = q.tint?.mode === 'override';
     const tint = q.tint;
-    const setKey = `${mesh.key}|${m ? `${m.model}:${m.base}:${m.a}:${m.b}:${m.flags.emission}:${m.flags.triplanar}:${m.pictureOnly ? 1 : 0}:${m.maps.colorMap ? idOf(m.maps.colorMap) : 0}:${m.c.join(',')}:${m.d.join(',')}:${m.e[0]}:${m.f.join(',')}:${m.flags.rim ? 1 : 0}:${m.maps.normalMap ? idOf(m.maps.normalMap) : 0}:${m.maps.roughnessMap ? idOf(m.maps.roughnessMap) : 0}:${m.maps.emissionMap ? idOf(m.maps.emissionMap) : 0}` : 'file'}|${override ? tint!.color.join(',') : ''}`;
+    const setKey = `${mesh.key}|${m ? `${m.model}:${m.base}:${m.a}:${m.b}:${m.flags.emission}:${m.flags.triplanar}:${m.pictureOnly ? 1 : 0}:${m.maps.colorMap ? idOf(m.maps.colorMap) : 0}:${m.c.join(',')}:${m.d.join(',')}:${m.e[0]}:${m.f.join(',')}:${m.flags.rim ? 1 : 0}:${m.maps.normalMap ? idOf(m.maps.normalMap) : 0}:${m.maps.roughnessMap ? idOf(m.maps.roughnessMap) : 0}:${m.maps.emissionMap ? idOf(m.maps.emissionMap) : 0}` : 'file'}|${override ? tint!.color.join(',') : ''}|${q.catcher ? 'c' : ''}`;
     let set = matSets.get(setKey);
     if (!set) {
       const fileMats = q.mesh.materials.length ? q.mesh.materials : [DEFAULT_MATERIAL];
@@ -342,7 +369,7 @@ export function packScene(parts: readonly ModelPart[], opts: PackOptions = {}, p
         }
         ru[13] = layerFor(img);
         let fl = 0;
-        if (fm.doubleSided) fl |= RT_MATF_DOUBLE_SIDED;
+        if (fm.doubleSided || q.catcher) fl |= RT_MATF_DOUBLE_SIDED;
         // without UVs the picture is projected like the normal picture does: from the three axes (triplanar) or from the front
         if (!q.mesh.hasUVs) fl |= !m || m.flags.triplanar ? RT_MATF_TRIPLANAR : RT_MATF_PLANAR;
         ru[14] = fl;
@@ -378,6 +405,7 @@ export function packScene(parts: readonly ModelPart[], opts: PackOptions = {}, p
     if (q.mesh.hasUVs) flags |= RT_INST_HAS_UV;
     if (q.mesh.hasColors && !override) flags |= RT_INST_HAS_VERTEX_COLOR;
     if (inv.det < 0) flags |= RT_INST_FLIP;
+    if (q.catcher) flags |= RT_INST_CATCHER;
     // per-material decisions live in the materials (cut-off, two-sided); these two bits only say "some material of this part does"
     for (let k = 0; k < set.count; k++) {
       const rec = matRecords[set.offset + k];
@@ -385,7 +413,7 @@ export function packScene(parts: readonly ModelPart[], opts: PackOptions = {}, p
       if (rec[11] > 0) flags |= RT_INST_CUTOUT;
     }
     const tc = q.tint && q.tint.mode === 'tint' ? q.tint.color : null;
-    const itint: [number, number, number, number] = tc ? [srgbToLin(tc[0]), srgbToLin(tc[1]), srgbToLin(tc[2]), tc[3]] : q.tint?.mode === 'override' ? [1, 1, 1, 1] : [1, 1, 1, 1];
+    const itint: [number, number, number, number] = q.catcher ? [1, 1, 1, q === groundPart ? Math.min(1, Math.max(0, g!.strength)) : 1] : tc ? [srgbToLin(tc[0]), srgbToLin(tc[1]), srgbToLin(tc[2]), tc[3]] : q.tint?.mode === 'override' ? [1, 1, 1, 1] : [1, 1, 1, 1];
     const M = q.matrix;
     const toScene = [M[0], M[4], M[8], M[12], M[1], M[5], M[9], M[13], M[2], M[6], M[10], M[14]];
     // scene-space box of the mesh box
@@ -399,7 +427,7 @@ export function packScene(parts: readonly ModelPart[], opts: PackOptions = {}, p
         if (v > hi[r]) hi[r] = v;
       }
     }
-    drafts.push({ part: pi, mesh, toMesh: inv.inv, toScene, flags, tint: itint, mats: set, box: [...lo, ...hi] });
+    drafts.push({ part: pi, mesh, toMesh: inv.inv, toScene, flags, tint: itint, mats: set, box: [...lo, ...hi], ground: q === groundPart });
   }
 
   // ---- mesh ranges
@@ -445,7 +473,8 @@ export function packScene(parts: readonly ModelPart[], opts: PackOptions = {}, p
   if (n) build(0, n);
   const tlasBase = nodeTotal;
   const nodeCount = nodeTotal + tl.length;
-  for (const d of drafts) { for (let k = 0; k < 3; k++) { sceneBox[k] = Math.min(sceneBox[k], d.box[k]); sceneBox[3 + k] = Math.max(sceneBox[3 + k], d.box[3 + k]); } }
+  // the Ground shadow's square does not count: the middle of the scene (where pictures are projected from) stays where the models put it
+  for (const d of drafts.some((x) => !x.ground) ? drafts.filter((x) => !x.ground) : drafts) { for (let k = 0; k < 3; k++) { sceneBox[k] = Math.min(sceneBox[k], d.box[k]); sceneBox[3 + k] = Math.max(sceneBox[3 + k], d.box[3 + k]); } }
   if (!n) sceneBox.fill(0);
 
   // ---- write the buffers
@@ -482,7 +511,7 @@ export function packScene(parts: readonly ModelPart[], opts: PackOptions = {}, p
   matRecords.forEach((r, i) => mats.set(r, i * (RT_MAT_BYTES / 4)));
   for (let s = 0; s < n; s++) {
     const d = drafts[order[s]];
-    partInst[d.part] = s;
+    if (d.part < realParts.length) partInst[d.part] = s;
     const o = s * (RT_INST_BYTES / 4);
     const write = (at: number, m: number[]) => {
       for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) insts[o + at / 4 + r * 4 + c] = m[r * 4 + c];
