@@ -12,7 +12,7 @@ import { rainOnPicture } from '../../engine/lib/rain-setup';
 import { freezeIntoSpace } from '../../engine/lib/freeze-setup';
 import { freezeOneObject, giveEachThingItsOwnLook, nameTagsOnThings, type FindObjectsSetup } from '../../engine/lib/find-objects-setup';
 import { flowThroughPicture } from '../../engine/lib/flow-setup';
-import { cutWithShape, giveOwnLoop, moveResult3d } from '../../engine/lib/boolean-setup';
+import { cutWithShape, fitToLoop, giveOwnLoop, moveResult3d } from '../../engine/lib/boolean-setup';
 import { putInScene } from '../../engine/lib/scene-setup';
 import { plantTrees } from '../../engine/lib/environment/plant-setup';
 import { setOnFire as setNodeOnFire } from '../../engine/lib/fire-setup';
@@ -2056,6 +2056,26 @@ export class Editor {
     this.patch({ selection: [made], selectedFrame: null });
     this.setViewed(this.fullId(made));
     this.toast('Added a Repeat after it. Set its loop length and speed.', 'ok');
+    return made;
+  }
+
+  /** "Fit to the loop" on a Media In with a video: a Loop Sync wired right after it, Clip length filled in, ONE undo step. Returns the new node's id. */
+  fitToLoop(nodeId: string): string | null {
+    let made: string | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = fitToLoop(g, this.registry, nodeId, (id) => this.io.library.assetInfo(id));
+        made = r.syncId;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    this.patch({ selection: [made], selectedFrame: null });
+    this.setViewed(this.fullId(made));
+    this.toast('Added Loop Sync after the video. It now plays once per loop. Set Plays per loop to change that.', 'ok');
     return made;
   }
 
