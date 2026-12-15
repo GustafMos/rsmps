@@ -47,13 +47,14 @@ export default defineNode({
     center: { type: 'vec2', default: [0.5, 0.5], unit: 'norm', step: 0.001, label: 'Position' },
     scale: { type: 'number', default: 1, min: 0.01, max: 20, step: 0.01, label: 'Scale' },
     fit: {
+      aka: ['Fit inside', 'Actual size'],
       type: 'enum',
       default: 'contain',
       options: [
-        { value: 'contain', label: 'Fit inside' },
+        { value: 'contain', label: 'Fit' },
         { value: 'cover', label: 'Fill' },
         { value: 'stretch', label: 'Stretch' },
-        { value: 'actual', label: 'Actual size' },
+        { value: 'actual', label: '1:1' },
       ],
       label: 'Top size',
     },

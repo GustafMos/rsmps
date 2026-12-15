@@ -26,11 +26,12 @@ export default defineNode({
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {
     mode: {
+      aka: ['Multiply existing alpha', 'Replace existing alpha'],
       type: 'enum',
       default: 'multiply',
       options: [
-        { value: 'multiply', label: 'Multiply existing alpha' },
-        { value: 'replace', label: 'Replace existing alpha' },
+        { value: 'multiply', label: 'Multiply alpha' },
+        { value: 'replace', label: 'Replace alpha' },
       ],
       label: 'Combine',
     },

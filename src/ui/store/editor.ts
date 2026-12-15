@@ -2062,7 +2062,7 @@ export class Editor {
     this.setViewed(this.fullId(m.combineId));
     this.toast(
       m.kind === '2d'
-        ? 'Added a circle that cuts the shape. Move it to change the cut. Combine Shapes can also Join or Keep overlap.'
+        ? 'Added a circle that cuts the shape. Move it to change the cut. Combine Shapes can also do Union or Intersect.'
         : 'Added a sphere that cuts the object. Move it to change the cut. 3D Boolean can also Join or Keep overlap.',
       'ok',
     );
