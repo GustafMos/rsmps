@@ -3,6 +3,7 @@
  * graphs that need no media; the rest reuse the built-in presets (a Media In shows its "Drop your clip here" label while it is empty).
  * Every template is evaluated at frame 0 against the real registry by templates.test.ts, so they cannot rot.
  */
+import { withCurrentEdition } from './project-upgrade';
 import { fallingShapesScene } from './templates-physics';
 import { DEFAULT_PROJECT, type Edge, type GraphDoc, type NodeInstance, type ProjectSettings } from '../engine/types';
 
@@ -1814,7 +1815,7 @@ export function availableTemplates(registry: { get(id: string): unknown }): Temp
 }
 
 /** A fresh copy of a template's graph (templates are shared constants; never hand the original to the editor). */
-export const templateGraph = (t: Template): GraphDoc => structuredClone(t.graph);
+export const templateGraph = (t: Template): GraphDoc => withCurrentEdition(structuredClone(t.graph));
 
 /** True when a project has nothing in it yet: only empty media sources and outputs (what a new tab starts with). */
 export function isBlankGraph(graph: GraphDoc, registry: { get(id: string): { category?: string } | undefined }): boolean {

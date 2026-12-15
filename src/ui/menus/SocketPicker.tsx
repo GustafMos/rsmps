@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { KIND_INFO, WIRE_FAMILIES, FAMILY_OF } from '../../engine/families';
 import { compatibleSockets } from '../lib/compat';
 import { useApp, useEd } from '../store/context';
 import './menus.css';
@@ -21,7 +22,12 @@ function Inner() {
   const node = ed.state.graph.nodes.find((n) => n.id === req.node);
   const title = node ? node.label || io.registry.get(node.type)?.title || node.type : '';
   const all = useMemo(() => compatibleSockets(ed.state.graph, io.registry, req.node, { node: req.from.node, port: req.from.port }), [ed, io, req]);
-  const list = all.filter((s) => !q || `${s.label} ${s.port} ${s.group}`.toLowerCase().includes(q.toLowerCase()));
+  const found = all.filter((s) => !q || `${s.label} ${s.port} ${s.group} ${KIND_INFO[s.type]?.name ?? ''}`.toLowerCase().includes(q.toLowerCase()));
+  // When the sockets that can take this wire are of different kinds, group them by family (stable inside a family).
+  const mixed = new Set(found.map((s) => FAMILY_OF[s.type])).size > 1;
+  const famOrder = Object.keys(WIRE_FAMILIES);
+  const list = mixed ? [...found].sort((a, b) => famOrder.indexOf(FAMILY_OF[a.type]) - famOrder.indexOf(FAMILY_OF[b.type])) : found;
+  const groupOf = (s: (typeof list)[number]) => (mixed ? WIRE_FAMILIES[FAMILY_OF[s.type]].title : s.group);
 
   useLayoutEffect(() => {
     const r = root.current?.getBoundingClientRect();
@@ -61,19 +67,21 @@ function Inner() {
       }}
     >
       <div className="rs-sp__head">
-        <span className="rs-caps">Connect {req.from.type} to {title}</span>
+        <span className="rs-caps">Connect {KIND_INFO[req.from.type]?.name.toLowerCase() ?? req.from.type} to {title}</span>
         <input autoFocus className="rs-sp__q" placeholder="Search parameters…" value={q} spellCheck={false} onChange={(e) => { setQ(e.target.value); setI(0); }} />
       </div>
       <div className="rs-sp__list">
         {list.length === 0 && <div className="rs-add__none">Nothing on this node accepts that wire.</div>}
         {list.map((s, k) => {
-          const head = s.group !== lastGroup ? (lastGroup = s.group) : null;
+          const g = groupOf(s);
+          const head = g !== lastGroup ? (lastGroup = g) : null;
           return (
             <div key={s.port}>
               {head && <div className="rs-sp__group rs-caps">{head}</div>}
               <button className={`rs-sp__item${k === i ? ' is-active' : ''}`} data-pick={s.port} onPointerEnter={() => setI(k)} onClick={() => choose(s.port)}>
-                <span className={`rs-sock rs-sock--${s.type}`} style={{ position: 'static', margin: 0 }} />
+                <span className={`rs-sock rs-sock--${s.type}`} data-mark={KIND_INFO[s.type]?.mark} style={{ position: 'static', margin: 0 }} />
                 <span className="rs-sp__label">{s.label}</span>
+                <span className="rs-sp__kind">{KIND_INFO[s.type]?.name}</span>
                 {s.wired && <span className="rs-sp__cur">replaces wire</span>}
                 {!s.wired && s.current && <span className="rs-sp__cur rs-num">{s.current}</span>}
               </button>

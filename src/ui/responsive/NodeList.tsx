@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { libraryAssetName, nodeDisplayName } from '../lib/nodeTitle';
 import { CATEGORIES, type ParamDef } from '../../engine/types';
+import { nodeColor } from '../lib/family';
 import { GROUP_TYPE, defOf } from '../../engine/group';
 import { Icon } from '../components/Icon';
 import { evaluationOrder } from '../graph-touch/pure';
@@ -76,7 +77,7 @@ export function NodeList() {
                 aria-pressed={sel}
               >
                 <span className="rs-nlist__n rs-num">{i + 1}</span>
-                <span className="rs-nlist__chip" style={{ background: cat?.color }} />
+                <span className="rs-nlist__chip" style={{ background: nodeColor(def) }} />
                 <span className="rs-nlist__text">
                   <span className="rs-nlist__title">{nodeDisplayName(n, def, libraryAssetName(io.library))}</span>
                   <span className="rs-nlist__sum">{err ? err : sum || cat?.title || ''}</span>

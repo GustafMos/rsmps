@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { wiresInto } from '../../engine/graph';
 import type { SocketType } from '../../engine/types';
+import { KIND_INFO } from '../../engine/families';
 import { Icon } from '../components/Icon';
 import { layerRows, moveUpDelta } from '../lib/layerRows';
 import { useApp, useEd } from '../store/context';
@@ -34,7 +35,7 @@ export function LayerList({ nodeId, port, type, variant, topFirst = false, first
 
   const dropRow = (
     <div className="rs-layer rs-layer--drop">
-      <span className={`rs-sock rs-sock--in rs-sock--${type}`} data-sock data-node={nodeId} data-port={port} data-dir="in" data-type={type} />
+      <span className={`rs-sock rs-sock--in rs-sock--${type}`} data-sock data-node={nodeId} data-port={port} data-dir="in" data-type={type} data-mark={KIND_INFO[type]?.mark} />
       <span className="rs-layer__hint">{n === 0 && title ? `+ ${title}` : addLabel ?? (topFirst ? '+ add on top' : '+ drop wire here')}</span>
     </div>
   );
@@ -60,7 +61,7 @@ export function LayerList({ nodeId, port, type, variant, topFirst = false, first
               dragFrom.current = null;
             }}
           >
-            {!big && <span className={`rs-sock rs-sock--in rs-sock--${type}`} data-sock data-node={nodeId} data-port={port} data-dir="in" data-type={type} data-slot={k} />}
+            {!big && <span className={`rs-sock rs-sock--in rs-sock--${type}`} data-sock data-node={nodeId} data-port={port} data-dir="in" data-type={type} data-mark={KIND_INFO[type]?.mark} data-slot={k} />}
             <span className="rs-layer__idx rs-num" title={label}>{label}</span>
             <button className="rs-layer__name" title={`Select ${names[k]}`} onClick={() => ed.select([e.from.node])}>
               {names[k]}

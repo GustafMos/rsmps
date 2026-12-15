@@ -63,6 +63,26 @@ Sizes per file: Unreal 1009, 2017, 4033, 8129; Unity 1025, 2049, 4097, 8193; oth
 
 The Audio Output's "Sound file" setting chooses the file made when it is exported on its own (a video gets its sound inside the video file). **WAV** (16-bit, 24-bit or 32-bit float), **AIFF** (16 or 24-bit) and **FLAC** (lossless, about half the size of WAV) are written by the app. **AAC** (M4A) and **Opus** (WebM) come from the browser where it can encode them. **MP3**, **Opus** and **Vorbis** (OGG) and **ALAC** need FFmpeg. If a format cannot be written, a 32-bit float WAV is written instead and the export notes say so.
 
+## Project editions and upgrade steps
+
+A project file (`.rsmps.json`, `GraphDoc`) keeps `version: 2`: that is the file layout, and older apps must still open new files. Two optional fields say which behaviour the project was made for:
+
+- `edition` (whole number, 1 to 9999): the behaviour edition. Absent means 1, which is everything saved before editions existed. New projects (blank, templates, What's new projects) get the current edition. A project opened from an older edition keeps its edition until the person converts it.
+- `madeWith` (short text such as `0.9.0`): the app version that last saved the file. Every save, export and share stamps it. Files come from strangers, so `parseGraph` keeps `edition` only if it is a whole number from 1 to 9999 and `madeWith` only if it matches `[0-9A-Za-z.+-]{1,40}`.
+
+A project whose `edition` is higher than this app's is refused with "This project was made in a newer version of RSMPS (...). Update the app to open it." Nothing is converted inside `parseGraph`.
+
+**Rule: a behaviour change needs a step, and the old behaviour stays for old editions.** If a release changes how a node or the project clock works so that an existing project would look or sound different, do not just change it. Add an upgrade step and keep the old behaviour alive for projects whose edition is lower.
+
+**How to add a step** (code in `src/io/project-upgrade/`):
+
+1. Add an `UpgradeStep` to `UPGRADE_STEPS`, oldest first: `from` is the current edition, `to` is `from + 1`, `title` is plain words such as `"0.9 to 1.0"`, `changes(doc)` returns plain-word lines of what will change in that project (an empty list means nothing visible), and `run(doc)` returns the converted document without changing its input. `mapNodesDeep(doc, fn)` rewrites nodes everywhere, also inside groups.
+2. `currentEdition()` is 1 plus the number of steps, so adding the step raises the edition new projects are made in. Add the label of the edition you are leaving to `editionLabel`'s behaviour: it comes from the step title (the part before " to ").
+3. Make the engine keep the old behaviour when `doc.edition` is lower than the new edition, so "Keep as it was" really keeps it.
+4. Add unit tests for the step (changes and run), and a line to the changelog.
+
+When a person opens an older project, a dialog offers "Keep as it was" (nothing changes), "Convert a copy" (the original stays) and "Convert" (a backup is saved first, and Undo works). A quiet "Older version" chip beside the project name reopens the question. A build made with `VITE_RSMPS_QA=1` adds one harmless demo step so this can be tried; a normal build has none.
+
 ## What to expect
 
 Measured on a plain 1080p test clip (your content will differ): HAP compresses at about 1 ms per frame on the GPU, and the decoded frames agree with the originals at more than 40 dB (PSNR) on typical pictures. GIF and APNG of flat art are tens of kilobytes per second; of photographs, megabytes.

@@ -9,6 +9,7 @@
  * Rule "Wires are the only connections": the tools only create real, visible wires between the nodes named in the spec. Nothing is
  * wired implicitly and nothing is global.
  */
+import { withCurrentEdition } from '../io/project-upgrade';
 import type { Registry } from '../engine/define';
 import { paramSocketPorts } from '../engine/define';
 import { defaultParams } from '../engine/engine';
@@ -773,7 +774,7 @@ export function compile(ctx: ToolCtx, spec: Spec): BuildResult {
   });
 
   // Wires
-  let graph: GraphDoc = { ...createGraph(typeof spec.name === 'string' && spec.name.trim() ? spec.name.trim().slice(0, 80) : 'Made with an AI assistant'), nodes };
+  let graph: GraphDoc = { ...withCurrentEdition(createGraph(typeof spec.name === 'string' && spec.name.trim() ? spec.name.trim().slice(0, 80) : 'Made with an AI assistant')), nodes };
   const edges: Edge[] = [];
   const seenWires = new Set<string>();
   wires.forEach((w) => {

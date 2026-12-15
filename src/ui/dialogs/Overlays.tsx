@@ -15,6 +15,7 @@ import { AboutDialog } from './AboutDialog';
 import { BlankSheetsDialog } from '../scan/BlankSheetsDialog';
 import { SettingsDialog } from '../settings/SettingsDialog';
 import { ConfirmHost, SaveNodeDialog } from './GroupDialogs';
+import { UpgradeDialog } from '../upgrade/UpgradeDialog';
 
 export function DialogHost() {
   return (
@@ -52,6 +53,8 @@ function DialogSwitch() {
       return <ThanksDialog />;
     case 'settings':
       return <SettingsDialog />;
+    case 'upgrade':
+      return <UpgradeDialog />;
     case 'blankSheets':
       return <BlankSheetsDialog />;
     default:
