@@ -10,6 +10,7 @@
  *  - it stops at 48 codes.
  * The search can give 139 codes at most with these rules; 48 are used. With 4 cells between any two readings, one wrongly read cell is corrected safely. No mirror matching: a screen is never seen mirrored.
  */
+import { WALL_CODES, WALL_COUNT, wallCellWhite } from '../../../crowd-relay/shared/wall';
 import { MARKER_CELLS, MARKER_CODES, MARKER_DATA, bitCount, rotateCode, type CodeMatch } from './marker-code';
 
 export const WALL_MAX_ERRORS = 1;
@@ -56,16 +57,8 @@ export function searchWallCodes(count = WANT): number[] {
   return kept;
 }
 
-export const WALL_CODES: readonly number[] = [0xfc86, 0xae9f, 0x27f5, 0xf8de, 0x80d2, 0x94f7, 0x55a9, 0x0d52, 0xc45e, 0x1d48, 0x773e, 0x256f, 0x11e0, 0x6621, 0x77d9, 0x9c15, 0xa50e, 0x2390, 0x6bf4, 0xa4af, 0xd367, 0x2cd1, 0x1647, 0x1385, 0x0bac, 0x7e15, 0x82a5, 0xe182, 0xf088, 0x4ac6, 0x183e, 0xe9b8, 0xadfa, 0x453a, 0x994d, 0x7149, 0x629a, 0x3901, 0x6015, 0x520b, 0x3f9c, 0x23af, 0x9b56, 0xfa79, 0xd2b6, 0x02d1, 0xe913, 0x0a07];
-export const WALL_COUNT = WALL_CODES.length;
-
-const bitAt = (code: number, x: number, y: number): number => (code >> (15 - (y * 4 + x))) & 1;
-
-/** Is cell (x, y) of wall code `id` white? (0, 0) is the top-left cell of the 6 x 6 grid; the border is black. */
-export function wallCellWhite(id: number, x: number, y: number): boolean {
-  if (x < 1 || y < 1 || x > MARKER_DATA || y > MARKER_DATA) return false;
-  return bitAt(WALL_CODES[((id % WALL_COUNT) + WALL_COUNT) % WALL_COUNT], x - 1, y - 1) === 1;
-}
+// One source: the codes and how a cell is read live in crowd-relay/shared/wall.ts (the wall page in the relay folder needs them too).
+export { WALL_CODES, WALL_COUNT, wallCellWhite };
 
 export interface WallMatch {
   id: number;

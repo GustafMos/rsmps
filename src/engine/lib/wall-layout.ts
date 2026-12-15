@@ -14,6 +14,7 @@
  */
 import { applyH, homography, type M3, type Pt } from './warp';
 import { WALL_COUNT } from './wall-code';
+import { codeRectOnScreen } from '../../../crowd-relay/shared/wall';
 
 export type { Pt };
 export type Quad = [Pt, Pt, Pt, Pt];
@@ -55,11 +56,8 @@ export function shapeOf(w: number, h: number): ShapeKey {
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-/** Where the code is drawn on a screen page: a centred square, side 70% of the shorter side. In screen pixels. The page in F2 uses the same function. */
-export function codeRectOnScreen(w: number, h: number): { x: number; y: number; size: number } {
-  const size = Math.min(w, h) * 0.7;
-  return { x: (w - size) / 2, y: (h - size) / 2, size };
-}
+/** Where the code is drawn on a screen page (one source, shared with the wall page: crowd-relay/shared/wall.ts). */
+export { codeRectOnScreen };
 const codeCorners = (w: number, h: number): Quad => {
   const r = codeRectOnScreen(w, h);
   return [[r.x, r.y], [r.x + r.size, r.y], [r.x + r.size, r.y + r.size], [r.x, r.y + r.size]];
