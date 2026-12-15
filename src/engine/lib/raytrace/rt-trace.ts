@@ -232,6 +232,7 @@ function buildTextureArray(gpu: NodeGpu, packed: RtPacked): GPUTexture {
   for (const t of packed.textures) {
     const resized = gpu.pass({
       label: 'rt-resize-picture',
+      format: 'rgba8unorm', // the pictures array is 8-bit and a copy needs equal formats: this pass is the convert
       size: { width: RT_TEXTURE_SIZE, height: RT_TEXTURE_SIZE, unit: 1 },
       textures: { src: t.image },
       wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return textureSampleLevel(src, smp, uv, 0.0); }',

@@ -409,7 +409,7 @@ export async function drawPoints(gpu: NodeGpu, points: PointsValue, o: DrawPoint
     throw new Error(`Draw Points: the picture (${W}x${H}) is too large for this device. Use a smaller frame.`);
   }
   const pl = await getPipes(device);
-  const image = gpu.alloc(W, H, o.unit);
+  const image = gpu.alloc(W, H, o.unit, 'rgba8unorm');
   // the box around the points: from the numbers, or (points that only live on the card) found on the card
   // CPU points are framed by their box. Points that live on the card, and pictures made into points, are never measured: they are seen
   // through a fixed view, and only the depth range comes from a nominal box around what the camera looks at (no readback, no per-frame zoom).

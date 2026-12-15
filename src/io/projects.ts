@@ -111,7 +111,7 @@ export function parseGraph(raw: unknown): GraphDoc {
     ...(madeWith !== undefined ? { madeWith } : {}),
     name: typeof doc.name === 'string' ? doc.name : 'Untitled',
     // numbers are kept to a sane range (a file cannot ask for a 1e9-pixel picture or NaN frames); other settings stay as saved
-    project: cleanLoopLength({ ...DEFAULT_PROJECT, ...rawProject, ...clampProject(rawProject), workMode: rawProject.workMode === 'live' || rawProject.workMode === 'render' ? rawProject.workMode : undefined }, rawProject),
+    project: cleanPrecision(cleanLoopLength({ ...DEFAULT_PROJECT, ...rawProject, ...clampProject(rawProject), workMode: rawProject.workMode === 'live' || rawProject.workMode === 'render' ? rawProject.workMode : undefined }, rawProject)),
     nodes: doc.nodes,
     edges: doc.edges.map(cleanEdgeConvert),
     frames: Array.isArray(doc.frames) ? doc.frames : [],
@@ -470,6 +470,13 @@ function pickWithInput(): Promise<File | null> {
     document.body.appendChild(input);
     input.click();
   });
+}
+
+/** `precision` is 'high' or absent: the raw file's value was spread in above, so anything else (a stranger's file) is dropped here. */
+function cleanPrecision(project: ProjectSettings): ProjectSettings {
+  if (project.precision === 'high' || project.precision === undefined) return project;
+  const { precision: _drop, ...rest } = project;
+  return rest;
 }
 
 /** `loopLength` only survives when `clampProject` accepted it (a bad number, or one equal to the length, is dropped: absent already means the same). */

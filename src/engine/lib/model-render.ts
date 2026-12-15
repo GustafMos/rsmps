@@ -1194,7 +1194,7 @@ export async function renderModel(
   /** A posed character instead of the chosen file (see LiveModel). */
   live: LiveModel | null = null,
 ): Promise<ImageValue> {
-  const out = ctx.gpu.alloc(size.width, size.height, size.unit ?? 1);
+  const out = ctx.gpu.alloc(size.width, size.height, size.unit ?? 1, 'rgba8unorm');
   const device = ctx.gpu.device;
   const W = out.width;
   const H = out.height;
@@ -1660,7 +1660,7 @@ export async function renderModelPartsFull(
   opts: PartsOptions = {},
 ): Promise<{ image: ImageValue; depth: ImageValue | null }> {
   const { sky = null, lightView = false } = opts;
-  const out = ctx.gpu.alloc(size.width, size.height, size.unit ?? 1);
+  const out = ctx.gpu.alloc(size.width, size.height, size.unit ?? 1, 'rgba8unorm');
   const gpu = ctx.gpu;
   const device = gpu.device;
   const W = out.width;

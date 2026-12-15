@@ -15,6 +15,23 @@ import { PASS_PRELUDE, PRELUDE } from './prelude';
 
 type Format = 'rgba8unorm' | 'rgba16float' | 'rgba32float';
 
+/**
+ * Quantize to 8 bits with an 8x8 ordered (Bayer) dither: the threshold comes from the pixel position alone, so the same picture always gives
+ * the same bytes. The result is already a multiple of 1/255, so the target's own rounding changes nothing. Empty (0) and full (1) stay put.
+ */
+const DITHER_WGSL = /* wgsl */ `
+fn bayer8(px: vec2f) -> f32 {
+  let p = vec2u(px);
+  let b = p.y & 7u;
+  let a = (p.x ^ p.y) & 7u;
+  let m = ((b & 1u) << 5u) | ((a & 1u) << 4u) | ((b & 2u) << 2u) | ((a & 2u) << 1u) | ((b & 4u) >> 1u) | ((a & 4u) >> 2u);
+  return (f32(m) + 0.5) / 64.0 - 0.5;
+}
+fn dither8(c: vec3f, px: vec2f) -> vec3f {
+  return clamp(floor(c * 255.0 + bayer8(px) + 0.5) / 255.0, vec3f(0.0), vec3f(1.0));
+}
+`;
+
 const VERTEX = /* wgsl */ `
 struct VSOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
 @vertex fn vs_main(@builtin(vertex_index) i: u32) -> VSOut {
@@ -1022,6 +1039,33 @@ ${VERTEX}`;
     return entry;
   }
 
+  private floatProbe: { generation: number; ok: Promise<boolean> } | null = null;
+
+  /**
+   * True when this device can draw into rgba16float and blend into it (the two things the High precision pictures need; core WebGPU says every
+   * device can, so this is a check, not a feature request). Asked once per device. A device that cannot is treated as 8-bit by the engine.
+   */
+  floatTargets(): Promise<boolean> {
+    if (this.floatProbe?.generation === this.generation) return this.floatProbe.ok;
+    const device = this.device;
+    const ok = (async () => {
+      try {
+        device.pushErrorScope('validation');
+        const tex = device.createTexture({ size: [1, 1], format: 'rgba16float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+        const module = device.createShaderModule({ code: `${VERTEX.replace('fx(in.uv, in.pos.xy)', 'vec4f(0.5)')}` });
+        const blend = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } as const;
+        device.createRenderPipeline({ layout: 'auto', vertex: { module, entryPoint: 'vs_main' }, fragment: { module, entryPoint: 'fs_main', targets: [{ format: 'rgba16float', blend }] } });
+        const error = await device.popErrorScope();
+        tex.destroy();
+        return !error;
+      } catch {
+        return false;
+      }
+    })();
+    this.floatProbe = { generation: this.generation, ok };
+    return ok;
+  }
+
   pass(options: PassOptions): ImageValue {
     const format: Format = options.format ?? 'rgba8unorm';
     const width = Math.max(1, Math.round(options.size.width));
@@ -1151,8 +1195,14 @@ ${VERTEX}`;
     return { kind: 'image', texture, width, height, unit };
   }
 
-  async read(image: { texture: GPUTexture; width: number; height: number }, straight = true): Promise<Uint8ClampedArray> {
-    const raw = await this.readRaw(image);
+  /**
+   * Straight (or premultiplied) RGBA8 of a picture, for ANALYSIS (finders, trackers, Scan, read-memo users, the Rust/WASM inputs): a float picture is
+   * rounded to the nearest 8-bit value, with NO dither (dither is noise for a detector and would break "same result as before").
+   * `dither: true` is for pictures people see or keep (thumbnails, export, screenshots): a float picture is quantized with a fixed ordered dither
+   * that depends on the pixel position only. An 8-bit picture is read exactly as it is either way.
+   */
+  async read(image: { texture: GPUTexture; width: number; height: number }, straight = true, dither = false): Promise<Uint8ClampedArray> {
+    const raw = await this.readRaw(image, dither);
     if (straight) {
       for (let i = 0; i < raw.length; i += 4) {
         const a = raw[i + 3];
@@ -1166,18 +1216,29 @@ ${VERTEX}`;
     return raw;
   }
 
+  /**
+   * A float picture drawn into a new 8-bit picture (the caller releases it). Without `dither` each value is rounded to the nearest 8-bit step
+   * (what a plain draw into rgba8unorm does); with it the rounding is shifted by an 8x8 ordered pattern that depends on the pixel position only
+   * (never on time, so a held frame does not shimmer and a cached frame is the same every time). Alpha is never dithered; colour of an empty
+   * pixel stays 0.
+   */
+  to8(image: { texture: GPUTexture; width: number; height: number }, dither = false): ImageValue {
+    return this.pass({
+      format: 'rgba8unorm',
+      label: dither ? 'read-convert-dither' : 'read-convert',
+      size: { width: image.width, height: image.height },
+      textures: { src: { texture: image.texture } },
+      wgsl: dither
+        ? `${DITHER_WGSL}\nfn fx(uv: vec2f, px: vec2f) -> vec4f { let c = textureSampleLevel(src, smpNearest, uv, 0.0); return vec4f(dither8(c.rgb, px), c.a); }`
+        : 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return textureSampleLevel(src, smpNearest, uv, 0.0); }',
+    });
+  }
+
   /** Premultiplied RGBA8 of an image (rgba16float is converted on the GPU). Uses a pooled staging buffer. */
-  async readRaw(image: { texture: GPUTexture; width: number; height: number }): Promise<Uint8ClampedArray> {
+  async readRaw(image: { texture: GPUTexture; width: number; height: number }, dither = false): Promise<Uint8ClampedArray> {
     const { width, height } = image;
     let texture = image.texture;
-    if (texture.format !== 'rgba8unorm') {
-      texture = this.pass({
-        label: 'read-convert',
-        size: { width, height },
-        textures: { src: { texture } },
-        wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return textureSampleLevel(src, smpNearest, uv, 0.0); }',
-      }).texture;
-    }
+    if (texture.format !== 'rgba8unorm') texture = this.to8(image, dither).texture;
     const bytesPerRow = Math.ceil((width * 4) / 256) * 256;
     const buffer = this.scratch(bytesPerRow * height, GPUBufferUsage.MAP_READ, 'readback');
     const encoder = this.device.createCommandEncoder();
@@ -1298,9 +1359,12 @@ ${VERTEX}`;
   }
 
   /** Draw an image into a canvas texture (viewer, encoder). `nearest` keeps pixel art crisp. */
-  blit(image: { texture: GPUTexture }, target: GPUTexture, nearest = true): void {
+  blit(image: { texture: GPUTexture }, target: GPUTexture, nearest = true, dither = false): void {
     // The canvas texture is a new object every frame: its view cannot be cached.
-    this.blitInto(image, target.createView(), target.format, nearest);
+    // `dither` (the caller says so for a High precision project): a float picture drawn into an 8-bit screen is dithered, by pixel position only,
+    // so gradients do not band at the last step. 8-bit pictures and 8-bit projects never are.
+    const on = dither && image.texture.format === 'rgba16float' && (target.format === 'bgra8unorm' || target.format === 'rgba8unorm');
+    this.blitInto(image, target.createView(), target.format, nearest, undefined, undefined, on);
   }
 
   private layerViews = new WeakMap<GPUTexture, GPUTextureView[]>();
@@ -1334,14 +1398,15 @@ ${VERTEX}`;
     return tex;
   }
 
-  private blitInto(image: { texture: GPUTexture }, targetView: GPUTextureView, format: GPUTextureFormat, nearest: boolean, into?: GPUCommandEncoder, rect?: { x: number; y: number; w: number; h: number }): void {
-    const key = `${format}:${nearest}`;
+  private blitInto(image: { texture: GPUTexture }, targetView: GPUTextureView, format: GPUTextureFormat, nearest: boolean, into?: GPUCommandEncoder, rect?: { x: number; y: number; w: number; h: number }, dither = false): void {
+    const key = `${format}:${nearest}${dither ? ':dither' : ''}`;
     let entry = this.blitPipelines.get(key);
     if (!entry) {
       const module = this.device.createShaderModule({
         code: `@group(0) @binding(0) var smp: sampler;
 @group(0) @binding(1) var src: texture_2d<f32>;
-fn fx(uv: vec2f, px: vec2f) -> vec4f { return textureSampleLevel(src, smp, uv, 0.0); }
+${dither ? `${DITHER_WGSL}
+fn fx(uv: vec2f, px: vec2f) -> vec4f { let c = textureSampleLevel(src, smp, uv, 0.0); return vec4f(dither8(c.rgb, px), c.a); }` : 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return textureSampleLevel(src, smp, uv, 0.0); }'}
 ${VERTEX}`,
       });
       this.counters.shaderModulesCreated++;
@@ -1406,8 +1471,12 @@ ${VERTEX}`,
    * The restricted facade handed to nodes. It belongs to the device of the moment it was made: after `replaceDevice` every call on
    * it throws `DeviceReplacedError`, so a render that was already running cannot mix old textures with the new device.
    */
-  facade(): NodeGpu {
+  facade(format?: Format): NodeGpu {
     const born = this.generation;
+    // The picture format of ONE evaluation (see Engine's Scope.format): a pass or alloc that names no format gets it. It lives in this facade
+    // (one per node render), never on the shared Gpu, so evaluations that interleave at an await cannot see each other's. 8-bit (absent) hands
+    // every call through untouched. Masks keep 8-bit by default (`passMask` is not changed): a mask costs double for nothing in 16-bit.
+    const withFormat = (o: PassOptions): PassOptions => (format && !o.format ? { ...o, format } : o);
     const live = <A extends unknown[], R>(fn: (...a: A) => R) => (...a: A): R => {
       if (this.generation !== born) throw new DeviceReplacedError();
       return fn(...a);
@@ -1417,9 +1486,9 @@ ${VERTEX}`,
       get device() {
         return device;
       },
-      pass: live((o) => this.pass(o)),
+      pass: live((o) => this.pass(withFormat(o))),
       passMask: live((o) => this.passMask(o)),
-      alloc: live((w, h, unit, format) => this.alloc(w, h, unit, format)),
+      alloc: live((w, h, unit, f) => this.alloc(w, h, unit, f ?? format)),
       upload: live((d, w, h, unit, straight) => this.upload(d, w, h, unit, straight)),
       read: live((img, straight) => this.read(img, straight)),
       dataTexture: live((d, w, h) => this.dataTexture(d, w, h)),
