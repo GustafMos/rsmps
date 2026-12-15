@@ -344,7 +344,7 @@ describe('attach as Depth layer and Pick layer', () => {
   it('Pick layer from the viewer adds a Pick Layer below the viewed node, wired, selected, one undo step', () => {
     const n: NodeInstance = { id: 'a', type: 'attach-layer', x: 100, y: 100, params: {} };
     const ed = setup([n]);
-    ed.patch({ viewedNodeId: 'a' });
+    ed.setViewed('a');
     const id = ed.addPickLayerForView('normal')!;
     const pick = ed.level.nodes.find((x) => x.id === id)!;
     expect(pick.type).toBe('pick-layer');
