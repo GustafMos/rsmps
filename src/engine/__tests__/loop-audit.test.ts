@@ -427,7 +427,9 @@ const inputsFor = (t: Harness, row: Row): Record<string, never> => {
 
 /** AUDIT_LOOP_HALF=1 runs the same table with the project twice as long as the master loop (see LoopCheckOptions.halfLoop). */
 /** AUDIT_LOOP_OFF=1 runs the same table with Loop OFF: the rows that fail there are the ones the loop switch (and loop snapping) is responsible for. */
-const project = (frames: number): LoopCheckOptions => ({ frames, fps: 8, size: SIZE, project: process.env.AUDIT_LOOP_OFF ? { loop: false } : undefined, halfLoop: !!process.env.AUDIT_LOOP_HALF });
+/** AUDIT_PRECISION=high runs the same rows with the High precision switch on (floats between nodes): the loops must still close exactly. */
+const extra = (): LoopCheckOptions['project'] => (process.env.AUDIT_PRECISION === 'high' ? { ...(process.env.AUDIT_LOOP_OFF ? { loop: false } : {}), precision: 'high' } : process.env.AUDIT_LOOP_OFF ? { loop: false } : undefined);
+const project = (frames: number): LoopCheckOptions => ({ frames, fps: 8, size: SIZE, project: extra(), halfLoop: !!process.env.AUDIT_LOOP_HALF });
 
 describe('loop audit', () => {
   it('writes the inventory (loop-audit.tsv in the OS temp dir)', () => {
