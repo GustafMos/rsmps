@@ -8,7 +8,8 @@ import { QUALITY, type Quality } from '../presets';
 import type { ClothStepper } from '../stepper';
 import type { ClothSettings } from '../types';
 import { neuralSubsteps } from './model';
-import { NeuralClothCpu } from './cpu';
+import type { Gpu } from '../../../gpu/gpu';
+import { NeuralClothGpu } from './gpu';
 import { getNedoWeightsService, NEDO_MODEL } from './weights-bridge';
 
 export type NeuralState =
@@ -48,8 +49,8 @@ export interface NeuralCtx {
 }
 
 /**
- * Pick the solver. `ctx.gpu` missing means no graphics device: Fast cloth, 'no-gpu'. Until the GPU stepper lands (brief 6) the stepper is
- * the CPU reference, so Detailed is correct but slow.
+ * Pick the solver. `ctx.gpu` missing means no graphics device: Fast cloth, 'no-gpu'. With a device the stepper is `NeuralClothGpu` (its
+ * buffers and kernels are made on the first `reset`, so the factory is cheap); `NeuralClothCpu` stays the reference for tests and tools.
  */
 export async function neuralSetup(ctx: NeuralCtx, settings: ClothSettings, quality: Quality = 'normal'): Promise<NeuralChoice> {
   const service = getNedoWeightsService();
@@ -64,5 +65,5 @@ export async function neuralSetup(ctx: NeuralCtx, settings: ClothSettings, quali
   }
   const chosen = neuralSettings(settings, QUALITY[quality] ? quality : 'normal');
   const iterations = chosen.neural!.iterations;
-  return { settings: chosen, stepper: () => new NeuralClothCpu(chosen, weights, { iterations }), state: 'detailed' };
+  return { settings: chosen, stepper: () => new NeuralClothGpu(ctx.gpu as Gpu, chosen, weights, { iterations }), state: 'detailed' };
 }

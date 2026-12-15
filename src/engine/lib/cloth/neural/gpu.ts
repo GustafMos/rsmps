@@ -1,17 +1,22 @@
 /**
- * The Detailed (neural) cloth on the graphics card, part 1 (design section 5.1 and 5.2, first two rows and the last): the buffers, the packed
- * weights, and the kernels `aero`, `prepare`, `grad` and `finish`. The network passes and `NeuralClothGpu implements ClothStepper` come in
- * the next brief; until then this class is driven one stage at a time (the tests do) and any buffer can be read back for inspection.
+ * The Detailed (neural) cloth on the graphics card (design section 5.1 and 5.2): the buffers, the packed weights, the kernels `aero`,
+ * `prepare`, `grad`, `reduce`, `encode`, `block`, `pool`, `scale`, `apply` and `finish`, and `NeuralClothGpu implements ClothStepper`: one
+ * submit per small step (paced like Simulate Materials, lib/mpm/pace.ts) and one readback of the positions per frame. The stages can also be
+ * driven one at a time (the tests do) and any buffer can be read back for inspection.
  *
  * Rules kept: every kernel reads at most 6 storage buffers (the WebGPU default is 8); one small WGSL module per kernel (wgsl.ts); pipelines
  * are compiled with `createComputePipelineAsync` and cached per device; every buffer comes from `gpu.scratch` and goes back in `dispose`;
  * buffer creation, pipeline creation and submits run inside error scopes, so a problem is a readable error, not a lost device.
  */
-import type { Gpu } from '../../../gpu/gpu';
-import { MAX_COLLIDERS, type ClothCollider, type ClothSettings } from '../types';
-import type { NeuralModel } from './model';
+import { DeviceReplacedError, type Gpu } from '../../../gpu/gpu';
+import { livePacer, type Pacer } from '../../mpm/pace';
+import type { ClothStepper } from '../stepper';
+import { MAX_COLLIDERS, type ClothCollider, type ClothFrame, type ClothSettings } from '../types';
+import { lerpCollider, sampleWind } from './cpu';
+import { buildNeuralModel, type NeuralMaterial, type NeuralModel } from './model';
+import { INITIAL_LOG_SCALE } from './network';
 import { PACKED_LENGTH } from './pt';
-import { KERNEL_SOURCES, WORKGROUP, type KernelName } from './wgsl';
+import { KERNEL_SOURCES, NET_WIDTH, POOL_GROUP, WORKGROUP, type KernelName } from './wgsl';
 
 /** Words per vertex in MESH_V (design said 14: the hinge list needs its own start and count). */
 export const MESH_V_WORDS = 16;
@@ -24,14 +29,28 @@ export const PLANES_PER_VERTEX = 4;
 const U_HEADER = 28;
 const U_FLOATS = U_HEADER + MAX_COLLIDERS * 8 * 4;
 
-export type NeuralBufferName = 'x' | 'v' | 'vPrev' | 'y' | 'cand' | 'prop' | 'grad' | 'lastGrad' | 'lastUpdate' | 'planes' | 'wind' | 'pins';
+export type NeuralBufferName = 'x' | 'v' | 'vPrev' | 'y' | 'cand' | 'prop' | 'grad' | 'lastGrad' | 'lastUpdate' | 'dir' | 'planes' | 'wind' | 'pins' | 'globals' | 'hidden';
 
 /** Which buffers each kernel binds (the binding numbers are fixed in wgsl.ts). */
-const BINDINGS: Record<KernelName, readonly [number, 'mv' | 'me' | 'x' | 'c' | 'pl' | 'pin' | 'wind' | 'u'][]> = {
+const BINDINGS: Record<KernelName, readonly [number, 'mv' | 'me' | 'x' | 'c' | 'pl' | 'pin' | 'wind' | 'u' | 'w' | 'h' | 'g'][]> = {
   aero: [[0, 'mv'], [1, 'me'], [2, 'x'], [6, 'wind'], [7, 'u']],
   prepare: [[0, 'mv'], [2, 'x'], [3, 'c'], [4, 'pl'], [5, 'pin'], [7, 'u']],
   grad: [[0, 'mv'], [1, 'me'], [2, 'x'], [3, 'c'], [4, 'pl'], [7, 'u']],
   finish: [[2, 'x'], [3, 'c'], [7, 'u']],
+  reduce: [[0, 'mv'], [3, 'c'], [10, 'g'], [7, 'u']],
+  encode: [[0, 'mv'], [3, 'c'], [8, 'w'], [9, 'h'], [10, 'g'], [7, 'u']],
+  block: [[0, 'mv'], [3, 'c'], [8, 'w'], [9, 'h'], [7, 'u']],
+  pool: [[9, 'h'], [10, 'g'], [7, 'u']],
+  scale: [[8, 'w'], [10, 'g'], [7, 'u']],
+  apply: [[0, 'mv'], [3, 'c'], [5, 'pin'], [10, 'g'], [7, 'u']],
+};
+
+/** One iteration of the optimizer, in order (design 5.2). */
+export const ITERATION: readonly KernelName[] = ['grad', 'reduce', 'encode', 'block', 'pool', 'scale', 'apply'];
+const GROUPS: Partial<Record<KernelName, (n: number) => number>> = {
+  reduce: () => 1,
+  scale: () => 1,
+  pool: (n) => Math.ceil(Math.ceil(n / POOL_GROUP) / WORKGROUP),
 };
 
 /** Milliseconds each kernel took to compile on this process (first use per device), for the report and the tests. */
@@ -97,18 +116,43 @@ function writeCollider(f: Float32Array, base: number, c: ClothCollider): void {
 }
 
 export interface NeuralGpuOptions {
-  /** Test hook: the label of the scratch buffers. */
-  label?: string;
+  /** Network iterations per small step (design: 5 / 10 / 15 for Phone / Normal / High). Default 10. */
+  iterations?: number;
+  /** Override the fabric-derived material (look-gate tuning). */
+  material?: NeuralMaterial;
+  /** Keep the card's share of time under the live duty (lib/mpm/pace.ts) by waiting between small steps. Default true; it changes when steps run, never what they compute. */
+  pace?: boolean;
+  /** The pacer to use (default: the shared one of this device). */
+  pacer?: Pacer;
 }
 
-export class NeuralClothGpu {
+export class NeuralClothGpu implements ClothStepper {
   readonly count: number;
   readonly model: NeuralModel;
   readonly pinList: Int32Array;
+  readonly iterations: number;
+  /** 3 numbers per particle (float32): the positions after the last `reset` / `step`. */
+  readonly pos: Float32Array;
+  /** Set when a position stopped being a number: the cloth then holds its last good frame. */
+  unstable = false;
+  frames = 0;
+  /** Milliseconds the last frame took from the first submit to the readback (diagnostics, bench). */
+  lastFrameMs = 0;
+  /** Small-step submits so far (tests: one per small step). */
+  submits = 0;
 
-  private readonly gpu: Gpu;
-  private readonly device: GPUDevice;
+  private gpu: Gpu;
+  private device: GPUDevice;
   private readonly settings: ClothSettings;
+  private readonly weights: Float32Array;
+  private readonly options: NeuralGpuOptions;
+  private initing: Promise<void> | null = null;
+  private readonly wind: Float64Array;
+  private readonly goodPos: Float32Array;
+  private pinPrev: Float64Array;
+  private pinCur: Float64Array;
+  private colPrev: ClothCollider[] = [];
+  private colCur: ClothCollider[] = [];
   private readonly buf = new Map<string, GPUBuffer>();
   private readonly sizes = new Map<string, number>();
   private readonly groups = new Map<KernelName, GPUBindGroup>();
@@ -120,32 +164,56 @@ export class NeuralClothGpu {
   private gone = false;
   private readonly aero: boolean;
 
-  private constructor(gpu: Gpu, model: NeuralModel, settings: ClothSettings) {
+  /** Cheap and synchronous (the mesh model is built here); the buffers and kernels are made by `init()`, which `reset()` calls. */
+  constructor(gpu: Gpu, settings: ClothSettings, weights: Float32Array, options: NeuralGpuOptions & { model?: NeuralModel } = {}) {
+    if (weights.length !== PACKED_LENGTH) throw new Error(`The NeDO weights have ${weights.length} numbers, expected ${PACKED_LENGTH}`);
     this.gpu = gpu;
     this.device = gpu.device;
-    this.model = model;
+    this.weights = weights;
+    this.options = options;
+    const model = (this.model = options.model ?? buildNeuralModel(settings, options.material));
     this.settings = settings;
     this.count = model.count;
+    this.iterations = Math.max(1, Math.round(options.iterations ?? 10));
     this.pinList = Int32Array.from(settings.pins.filter((p) => p >= 0 && p < model.count));
     this.aero = settings.airDrag > 0 || settings.airLift > 0;
+    this.pos = new Float32Array(model.count * 3);
+    this.goodPos = new Float32Array(model.count * 3);
+    this.wind = new Float64Array(model.count * 3);
+    this.pinPrev = new Float64Array(this.pinList.length * 3);
+    this.pinCur = new Float64Array(this.pinList.length * 3);
   }
 
-  /** Build the buffers, upload the mesh and the weights, and compile (or fetch) the four kernels. */
-  static async create(gpu: Gpu, model: NeuralModel, weights: Float32Array, settings: ClothSettings): Promise<NeuralClothGpu> {
-    if (weights.length !== PACKED_LENGTH) throw new Error(`The NeDO weights have ${weights.length} numbers, expected ${PACKED_LENGTH}`);
-    const self = new NeuralClothGpu(gpu, model, settings);
-    try {
-      await self.allocate(weights);
-      const names = Object.keys(KERNEL_SOURCES) as KernelName[];
-      const made = await Promise.all(names.map((k) => neuralPipeline(gpu.device, k)));
-      names.forEach((k, i) => self.pipes.set(k, made[i]));
-      self.bindAll();
-      self.initUniform();
-    } catch (e) {
-      self.dispose();
-      throw e;
-    }
+  /** Build the buffers, upload the mesh and the weights, and compile (or fetch) the kernels. */
+  static async create(gpu: Gpu, model: NeuralModel, weights: Float32Array, settings: ClothSettings, options: NeuralGpuOptions = {}): Promise<NeuralClothGpu> {
+    const self = new NeuralClothGpu(gpu, settings, weights, { ...options, model });
+    await self.init();
     return self;
+  }
+
+  /** Make the buffers and fetch the kernels (once; later calls return the same promise). */
+  init(): Promise<void> {
+    this.initing ??= (async () => {
+      this.checkDevice();
+      try {
+        await this.allocate(this.weights);
+        const names = Object.keys(KERNEL_SOURCES) as KernelName[];
+        const made = await Promise.all(names.map((k) => neuralPipeline(this.device, k)));
+        names.forEach((k, i) => this.pipes.set(k, made[i]));
+        this.bindAll();
+        this.initUniform();
+      } catch (e) {
+        this.dispose();
+        throw e;
+      }
+      if (this.gone) throw new Error('Detailed cloth: this solver was disposed');
+    })();
+    return this.initing;
+  }
+
+  /** What lives on the card belongs to the device it was made on: a replaced device means start again (the run does). */
+  private checkDevice(): void {
+    if (this.gpu.device !== this.device) throw new DeviceReplacedError();
   }
 
   // ---- buffers ----
@@ -221,7 +289,9 @@ export class NeuralClothGpu {
     q.writeBuffer(this.make('mv', mv.byteLength, S), 0, mv);
     q.writeBuffer(this.make('me', me.byteLength, S), 0, me);
     this.make('x', 4 * n * 16, S);
-    this.make('c', 5 * n * 16, S);
+    this.make('c', 6 * n * 16, S);
+    this.make('h', 3 * n * NET_WIDTH * 4, S);
+    this.make('g', (16 + Math.ceil(n / POOL_GROUP) * NET_WIDTH) * 4, S);
     this.make('pl', n * PLANES_PER_VERTEX * 3 * 16, S);
     this.make('pin', Math.max(1, this.pinList.length) * 16, S);
     this.make('wind', n * 16, S);
@@ -261,6 +331,10 @@ export class NeuralClothGpu {
   private initUniform(): void {
     this.uDirty = true;
     this.flushUniform();
+    // the optimizer's scale starts at ln(1e-4) on every axis (reset() puts it back)
+    const g = new Float32Array(this.sizes.get('g')! / 4);
+    g.fill(INITIAL_LOG_SCALE, 3, 6);
+    this.device.queue.writeBuffer(this.buf.get('g')!, 0, g);
   }
 
   private flushUniform(): void {
@@ -319,7 +393,7 @@ export class NeuralClothGpu {
     const pass = enc.beginComputePass({ label: `neural-cloth ${name}` });
     pass.setPipeline(this.pipes.get(name)!);
     pass.setBindGroup(0, this.groups.get(name)!);
-    pass.dispatchWorkgroups(Math.ceil(this.count / WORKGROUP));
+    pass.dispatchWorkgroups(GROUPS[name]?.(this.count) ?? Math.ceil(this.count / WORKGROUP));
     pass.end();
   }
 
@@ -345,7 +419,23 @@ export class NeuralClothGpu {
     this.dispatch(enc, 'finish');
   }
 
+  /** Encode one network iteration: grad, reduce, encode, block, pool, scale, apply (design 5.2). */
+  encodeIteration(enc: GPUCommandEncoder): void {
+    this.live();
+    for (const k of ITERATION) this.dispatch(enc, k);
+  }
+  /** Encode any kernels by name, in one command buffer (tests drive the network stage by stage). */
+  encodeKernels(enc: GPUCommandEncoder, names: readonly KernelName[]): void {
+    this.live();
+    for (const k of names) this.dispatch(enc, k);
+  }
+  /** Run the named kernels in one submit and wait for them. */
+  kernels(names: readonly KernelName[]): Promise<void> { return this.run((e) => this.encodeKernels(e, names)); }
+  /** One network iteration on its own (after `prepare`), waited for. */
+  iterate(): Promise<void> { return this.run((e) => this.encodeIteration(e)); }
+
   private async run(encode: (e: GPUCommandEncoder) => void): Promise<void> {
+    this.checkDevice();
     const d = this.device;
     d.pushErrorScope('validation');
     const enc = d.createCommandEncoder({ label: 'neural-cloth' });
@@ -366,6 +456,110 @@ export class NeuralClothGpu {
   grad(): Promise<void> { return this.run((e) => this.encodeGrad(e)); }
   finish(): Promise<void> { return this.run((e) => this.encodeFinish(e)); }
 
+  // ---- the stepper ----
+
+  /** Start from `positions` (3 per particle) at rest. Pinned particles start on their targets (`pins`, or where `positions` has them). */
+  async reset(positions: ArrayLike<number>, pins?: ArrayLike<number> | null): Promise<void> {
+    await this.init();
+    this.live();
+    const n = this.count;
+    for (let k = 0; k < n * 3; k++) {
+      const v = Number(positions[k]);
+      this.pos[k] = Number.isFinite(v) ? v : 0;
+    }
+    for (let p = 0; p < this.pinList.length; p++) {
+      for (let c = 0; c < 3; c++) {
+        const v = pins ? Number(pins[p * 3 + c]) : this.pos[this.pinList[p] * 3 + c];
+        const x = Number.isFinite(v) ? v : this.pos[this.pinList[p] * 3 + c];
+        this.pinPrev[p * 3 + c] = this.pinCur[p * 3 + c] = x;
+        this.pos[this.pinList[p] * 3 + c] = x;
+      }
+    }
+    this.goodPos.set(this.pos);
+    this.unstable = false;
+    this.frames = 0;
+    this.colPrev = [];
+    this.colCur = [];
+    this.setState(this.pos);
+    const q = this.device.queue;
+    q.writeBuffer(this.buf.get('c')!, 0, new Float32Array(6 * n * 4));
+    const g = new Float32Array(this.sizes.get('g')! / 4);
+    g.fill(INITIAL_LOG_SCALE, 3, 6);
+    q.writeBuffer(this.buf.get('g')!, 0, g);
+    this.setWind(null);
+  }
+
+  /** Advance one project frame: `substeps` small steps, one submit each, then one readback of the positions. */
+  async step(frame: ClothFrame = {}): Promise<void> {
+    await this.init();
+    this.live();
+    if (this.unstable) return;
+    const t0 = performance.now();
+    const s = this.settings;
+    this.pinPrev.set(this.pinCur);
+    if (frame.pins) {
+      for (let k = 0; k < this.pinCur.length; k++) {
+        const v = Number(frame.pins[k]);
+        if (Number.isFinite(v)) this.pinCur[k] = v;
+      }
+    }
+    const list = (frame.colliders ?? []).slice(0, MAX_COLLIDERS);
+    const same = this.frames > 0 && this.colCur.length === list.length && list.every((c, i) => c.kind === this.colCur[i].kind);
+    this.colPrev = same ? this.colCur : list;
+    this.colCur = list;
+    if (this.aero) {
+      sampleWind(this.wind, frame.wind ?? null, (this.frames + 0.5) / s.fps, this.pos, s.seed);
+      this.setWind(this.wind);
+    }
+    const { substeps } = this.model;
+    const pacer = this.options.pace === false ? null : (this.options.pacer ?? livePacer(this.device));
+    const target = new Float64Array(this.pinList.length * 3);
+    const readback = this.readbackBuffer();
+    for (let k = 0; k < substeps; k++) {
+      const a0 = k / substeps, alpha = (k + 1) / substeps;
+      for (let q = 0; q < target.length; q++) target[q] = this.pinPrev[q] + (this.pinCur[q] - this.pinPrev[q]) * alpha;
+      this.setPins(target);
+      this.setColliders(this.colPrev.map((c, i) => lerpCollider(c, this.colCur[i], a0)), this.colPrev.map((c, i) => lerpCollider(c, this.colCur[i], alpha)));
+      const t1 = performance.now();
+      await this.run((enc) => {
+        this.encodePrepare(enc);
+        for (let it = 0; it < this.iterations; it++) this.encodeIteration(enc);
+        this.encodeFinish(enc);
+        if (k === substeps - 1) enc.copyBufferToBuffer(this.buf.get('x')!, 0, readback, 0, this.count * 16);
+      });
+      this.submits++;
+      if (pacer) {
+        pacer.spent(performance.now() - t1);
+        const w = pacer.wait();
+        if (w > 0) await pacer.sleep(w);
+      }
+      this.live();
+    }
+    await readback.mapAsync(GPUMapMode.READ, 0, this.count * 16);
+    const raw = new Float32Array(readback.getMappedRange(0, this.count * 16).slice(0));
+    readback.unmap();
+    let ok = true;
+    for (let i = 0; i < this.count && ok; i++) for (let c = 0; c < 3; c++) if (!Number.isFinite(raw[i * 4 + c])) { ok = false; break; }
+    if (ok) {
+      for (let i = 0; i < this.count; i++) for (let c = 0; c < 3; c++) this.pos[i * 3 + c] = raw[i * 4 + c];
+      this.goodPos.set(this.pos);
+    } else {
+      this.pos.set(this.goodPos);
+      this.unstable = true;
+    }
+    this.frames++;
+    this.lastFrameMs = performance.now() - t0;
+  }
+
+  private readbackBuffer(): GPUBuffer {
+    let b = this.buf.get('readback');
+    if (!b) {
+      b = this.gpu.scratch(this.count * 16, GPUBufferUsage.MAP_READ, 'neural-cloth frame readback');
+      this.buf.set('readback', b);
+    }
+    return b;
+  }
+
   // ---- debug readback ----
 
   /** Read a buffer back: 4 floats (a vec4) per entry, `count` entries per piece; planes are 12 vec4 per vertex. For tests and diagnostics only. */
@@ -373,7 +567,8 @@ export class NeuralClothGpu {
     const n = this.count;
     const where: Record<NeuralBufferName, [string, number, number]> = {
       x: ['x', 0, n], v: ['x', n, n], vPrev: ['x', 2 * n, n], y: ['x', 3 * n, n],
-      cand: ['c', 0, n], prop: ['c', n, n], grad: ['c', 2 * n, n], lastGrad: ['c', 3 * n, n], lastUpdate: ['c', 4 * n, n],
+      cand: ['c', 0, n], prop: ['c', n, n], grad: ['c', 2 * n, n], lastGrad: ['c', 3 * n, n], lastUpdate: ['c', 4 * n, n], dir: ['c', 5 * n, n],
+      globals: ['g', 0, this.sizes.get('g')! / 16], hidden: ['h', 0, (3 * n * NET_WIDTH) / 4],
       planes: ['pl', 0, n * PLANES_PER_VERTEX * 3], wind: ['wind', 0, n], pins: ['pin', 0, Math.max(1, this.pinList.length)],
     };
     const [key, first, entries] = where[name];

@@ -2,11 +2,16 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { testGpu } from '../../../testing';
 import { clothSettings } from '../presets';
-import type { ClothCollider, ClothSettings } from '../types';
+import type { ClothCollider, ClothFrame, ClothSettings } from '../types';
+import type { Pacer } from '../../mpm/pace';
+import { NeuralClothCpu } from './cpu';
+import { neuralSetup } from './choose';
 import { colliderPlanes, evaluateEnergy, type ColliderPlanes } from './energy';
-import { NeuralClothGpu, neuralCompileMs, neuralPipeline } from './gpu';
+import { ITERATION, NeuralClothGpu, neuralCompileMs, neuralPipeline } from './gpu';
 import { buildNeuralModel, type NeuralModel } from './model';
+import { NeuralNetwork, initialHistory } from './network';
 import { PACKED_LAYOUT, readNedoCheckpoint } from './pt';
+import { setNedoWeightsService } from './weights-bridge';
 import { KERNEL_SOURCES, weightConstants, type KernelName } from './wgsl';
 
 const weights = readNedoCheckpoint(new Uint8Array(readFileSync('test-assets/nedo/2026-12-05.pt')));
@@ -76,7 +81,7 @@ function pinTargets(s: ClothSettings, x: Float32Array): Float32Array {
 }
 
 describe('NeuralClothGpu part 1 (lavapipe)', () => {
-  it('compiles the four kernels (cached per device), each within the 8 storage buffer limit', async () => {
+  it('compiles every kernel (cached per device), each within the storage buffer limit', async () => {
     const gpu = await testGpu();
     for (const k of Object.keys(KERNEL_SOURCES) as KernelName[]) {
       const a = neuralPipeline(gpu.device, k);
@@ -272,5 +277,205 @@ describe('NeuralClothGpu part 1 (lavapipe)', () => {
     solver.dispose();
     expect(gpu.stats().scratchIdleBytes).toBeGreaterThan(before);
     await expect(solver.read('x')).rejects.toThrow(/disposed/);
+  });
+});
+
+
+// ---- brief 6: the network passes and the stepper ----
+
+const graphOf = (m: NeuralModel) => ({ count: m.count, nbrStart: m.nbrStart, nbrIdx: m.nbrIdx, pinned: m.pinned });
+const f64 = (a: Float32Array) => Float64Array.from(a);
+
+/** A 8 x 8 sheet hung from its top corners (fps 60: 5 small steps of 1/300 s), the cheap size every GPU run test uses. */
+function tiny(over: Partial<ClothSettings> = {}): { s: ClothSettings; start: Float32Array } {
+  const nx = 8, ny = 8, size = 0.5;
+  const s: ClothSettings = { ...clothSettings({ width: size, height: size, fabric: 'cotton', quality: 'phone', fps: 60, pins: [0, nx - 1] }), nx, ny, ...over };
+  const start = new Float32Array(nx * ny * 3);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const k = (j * nx + i) * 3;
+    start[k] = Math.fround((i / (nx - 1)) * size);
+    start[k + 1] = Math.fround(1 - (j / (ny - 1)) * size);
+  }
+  return { s, start };
+}
+
+describe('NeuralClothGpu network passes (lavapipe)', () => {
+  it('T5: three iterations (encode, block, pool, scale, apply) match the CPU network fed the same gradient, within 1e-5 m', async () => {
+    const s = settingsFor();
+    const { model, solver } = await make(s);
+    const n = model.count;
+    const x = pose(model, 51, 0.05);
+    solver.setState(x);
+    const targets = pinTargets(s, x);
+    solver.setPins(targets);
+    solver.setColliders(COLLIDERS_PREV, COLLIDERS_NEXT);
+    await solver.prepare();
+    const net = new NeuralNetwork(weights);
+    let history = initialHistory(n);
+    let worstCand = 0, worstLog = 0, worstDir = 0;
+    for (let it = 0; it < 3; it++) {
+      await solver.grad();
+      const g = strip(await solver.read('grad'), n);
+      const cand0 = strip(await solver.read('cand'), n);
+      await solver.kernels(['reduce', 'encode', 'block', 'pool', 'scale', 'apply']);
+      const r = net.step(g, history, graphOf(model));
+      const prop = new Float64Array(n * 3);
+      for (let k = 0; k < prop.length; k++) prop[k] = cand0[k] + r.update[k];
+      s.pins.forEach((p, q) => { for (let c = 0; c < 3; c++) prop[p * 3 + c] = targets[q * 3 + c]; });
+      r.history.lastUpdate = Float32Array.from(prop, (v, k) => v - cand0[k]);
+      history = r.history;
+      worstCand = Math.max(worstCand, maxDiff(strip(await solver.read('cand'), n), prop));
+      const glob = await solver.read('globals');
+      worstLog = Math.max(worstLog, maxDiff([glob[3], glob[4], glob[5]], r.history.logScale));
+      // the direction before the scale: update / exp(logScale)
+      const dir = strip(await solver.read('dir'), n);
+      for (let v = 0; v < n; v++) for (let c = 0; c < 3; c++) worstDir = Math.max(worstDir, Math.abs(dir[v * 3 + c] * Math.exp(r.history.logScale[c]) - r.update[v * 3 + c]));
+      // last_update / last_grad are what the CPU keeps
+      expect(maxDiff(strip(await solver.read('lastGrad'), n), g)).toBe(0);
+    }
+    console.log(`T5 iterations: worst cand diff ${worstCand.toExponential(2)} m, log_scale ${worstLog.toExponential(2)}, update ${worstDir.toExponential(2)}`);
+    expect(worstCand).toBeLessThan(1e-5);
+    expect(worstLog).toBeLessThan(1e-4);
+    solver.dispose();
+  });
+
+  it('every iteration kernel stays within the default WebGPU limits (<= 6 storage buffers, small modules)', () => {
+    for (const k of ITERATION) {
+      expect(NeuralClothGpu.storageBuffersOf(k)).toBeLessThanOrEqual(6);
+      expect(KERNEL_SOURCES[k].length).toBeLessThan(12000);
+    }
+  });
+
+  it('T5: one small step (prepare, 5 iterations, finish) matches the CPU reference within 1e-4 m', async () => {
+    const { s, start } = tiny();
+    const iterations = 5;
+    const model = buildNeuralModel(s);
+    const gpu = await testGpu();
+    const solver = await NeuralClothGpu.create(gpu, model, weights, s, { iterations, pace: false });
+    const pins = pinTargets(s, start);
+    await solver.reset(start, pins);
+    solver.setColliders(null, null);
+    solver.setPins(pins);
+    await solver.prepare();
+    for (let it = 0; it < iterations; it++) await solver.iterate();
+    await solver.finish();
+    const cpu = new NeuralClothCpu(s, weights, { iterations });
+    cpu.reset(start, pins);
+    (cpu as unknown as { substep(a: number, b: number): void }).substep(1, 0);
+    const d = maxDiff(strip(await solver.read('x'), model.count), cpu.pos);
+    console.log(`T5 small step: worst position diff ${d.toExponential(2)} m (cloth moved ${maxDiff(cpu.pos, start).toExponential(2)} m)`);
+    expect(maxDiff(cpu.pos, start)).toBeGreaterThan(1e-6);
+    expect(d).toBeLessThan(1e-4);
+    solver.dispose();
+  });
+
+  it('one frame of wind and a sphere: the GPU stepper agrees with the CPU stepper', async () => {
+    const { s, start } = tiny({ airDrag: 1, airLift: 0.5 });
+    const frame: ClothFrame = {
+      wind: { velocity: [2, 0, 1], gust: 0.3, turbulence: 0.3 },
+      colliders: [{ kind: 'sphere', center: [0.25, 0.6, 0.05], radius: 0.12 }],
+    };
+    const gpu = await testGpu();
+    const solver = new NeuralClothGpu(gpu, s, weights, { iterations: 5, pace: false });
+    await solver.reset(start);
+    await solver.step(frame);
+    const cpu = new NeuralClothCpu(s, weights, { iterations: 5 });
+    cpu.reset(start);
+    cpu.step(frame);
+    const d = maxDiff(solver.pos, cpu.pos);
+    console.log(`GPU vs CPU after one frame with wind and a sphere: ${d.toExponential(2)} m (moved ${maxDiff(cpu.pos, start).toExponential(2)} m)`);
+    expect(maxDiff(cpu.pos, start)).toBeGreaterThan(1e-5);
+    expect(d).toBeLessThan(2e-3);
+    solver.dispose();
+  });
+
+  it('T6: 20 frames twice give identical bytes (wind, a moving sphere, moving pins), one submit per small step', async () => {
+    const { s, start } = tiny({ airDrag: 1, airLift: 0.5 });
+    const gpu = await testGpu();
+    const solver = new NeuralClothGpu(gpu, s, weights, { iterations: 5, pace: false });
+    const frameAt = (f: number): ClothFrame => ({
+      wind: { velocity: [1.5, 0, 0.5], gust: 0.4, turbulence: 0.4 },
+      pins: [0.002 * f, 1, 0, 0.5 + 0.002 * f, 1, 0],
+      colliders: [{ kind: 'sphere', center: [0.25, 0.55 + 0.003 * f, 0.06], radius: 0.1 }],
+    });
+    const runs: Float32Array[] = [];
+    for (let rep = 0; rep < 2; rep++) {
+      await solver.reset(start);
+      const before = solver.submits;
+      for (let f = 0; f < 20; f++) await solver.step(frameAt(f));
+      expect(solver.submits - before).toBe(20 * solver.model.substeps);
+      runs.push(solver.pos.slice());
+    }
+    expect(same(runs[0], runs[1])).toBe(true);
+    for (const v of runs[0]) expect(Number.isFinite(v)).toBe(true);
+    expect(maxDiff(runs[0], start)).toBeGreaterThan(1e-3);
+    console.log(`T6: 20 frames x ${solver.model.substeps} small steps x 5 iterations on ${s.nx * s.ny} points, last frame ${Math.round(solver.lastFrameMs)} ms`);
+    // a second instance on the same device gives the same bytes too
+    const other = new NeuralClothGpu(gpu, s, weights, { iterations: 5, pace: false });
+    await other.reset(start);
+    for (let f = 0; f < 20; f++) await other.step(frameAt(f));
+    expect(same(other.pos, runs[0])).toBe(true);
+    other.dispose();
+    solver.dispose();
+  }, 240_000);
+
+  it('paces between small steps: the pacer is told each step and may make the next one wait', async () => {
+    const { s, start } = tiny();
+    const gpu = await testGpu();
+    let spent = 0, slept = 0;
+    const pacer: Pacer = { wait: () => 3, spent: () => { spent++; }, now: () => 0, sleep: async () => { slept++; } };
+    const solver = new NeuralClothGpu(gpu, s, weights, { iterations: 2, pacer });
+    await solver.reset(start);
+    await solver.step({});
+    expect(spent).toBe(solver.model.substeps);
+    expect(slept).toBe(solver.model.substeps);
+    solver.dispose();
+  });
+
+  it('holds its last good frame and stops when the cloth blows up (not a number)', async () => {
+    const { s, start } = tiny();
+    const gpu = await testGpu();
+    const solver = new NeuralClothGpu(gpu, s, weights, { iterations: 2, pace: false });
+    await solver.reset(start);
+    await solver.step({});
+    const good = solver.pos.slice();
+    // poison the state on the card: the next frame must be refused, not shown
+    const priv = solver as unknown as { device: GPUDevice; buf: Map<string, GPUBuffer> };
+    priv.device.queue.writeBuffer(priv.buf.get('x')!, 0, new Float32Array([Number.NaN, 0, 0, 0]));
+    await solver.step({});
+    expect(solver.unstable).toBe(true);
+    expect(same(solver.pos, good)).toBe(true);
+    solver.dispose();
+  });
+
+  it('neuralSetup picks the GPU stepper when there is a graphics device (and the CPU one without)', async () => {
+    const { s, start } = tiny();
+    const gpu = await testGpu();
+    setNedoWeightsService({ ready: async () => true, load: async () => weights });
+    try {
+      const withGpu = await neuralSetup({ gpu }, s, 'phone');
+      expect(withGpu.state).toBe('detailed');
+      const stepper = withGpu.stepper!();
+      expect(stepper).toBeInstanceOf(NeuralClothGpu);
+      await stepper.reset(start);
+      await stepper.step({});
+      expect(maxDiff(stepper.pos, start)).toBeGreaterThan(1e-7);
+      stepper.dispose?.();
+      expect((await neuralSetup({}, s, 'phone')).state).toBe('no-gpu');
+    } finally {
+      setNedoWeightsService(null);
+    }
+  });
+
+  it('dispose gives every buffer back, including the frame readback', async () => {
+    const { s, start } = tiny();
+    const gpu = await testGpu();
+    const solver = new NeuralClothGpu(gpu, s, weights, { iterations: 1, pace: false });
+    await solver.reset(start);
+    await solver.step({});
+    const before = gpu.stats().scratchIdleBytes;
+    solver.dispose();
+    expect(gpu.stats().scratchIdleBytes).toBeGreaterThan(before);
+    await expect(solver.step({})).rejects.toThrow(/disposed/);
   });
 });

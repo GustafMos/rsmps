@@ -383,5 +383,281 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
 }
 `;
 
-export const KERNEL_SOURCES = { aero: AERO, prepare: PREPARE, grad: GRAD, finish: FINISH } as const;
+// ---- the network (design 1.2 and 5.2), one small module per pass ----
+//   8 W  array<f32>   the packed weights, [in][out]
+//   9 H  array<f32>   three planes of n x 96: h0 | LayerNorm1 output | final hidden state
+//  10 G  array<f32>   globals: 0 rms, 3..5 log_scale, 16 + 96 g + o: the pool partial sum of group g
+//  C gains a sixth plane: dir (the direction head, vec4 per vertex)
+/** Network width and the vertices one `pool` invocation sums. */
+export const NET_WIDTH = 96;
+export const POOL_GROUP = 64;
+const NN_COMMON = /* wgsl */ `
+const TINY: f32 = 1.1754944e-38;
+const WIDTH: u32 = ${NET_WIDTH}u;
+const POOL_GROUP: u32 = ${POOL_GROUP}u;
+const G_LOG: u32 = 3u;
+const G_POOL: u32 = 16u;
+${weightConstants()}
+fn tanhs(x: f32) -> f32 { return tanh(clamp(x, -20.0, 20.0)); }
+fn silu(x: f32) -> f32 { return x / (1.0 + exp(clamp(-x, -80.0, 80.0))); }
+// erf by Abramowitz and Stegun 7.1.26, the same polynomial as network.ts
+fn erfp(x: f32) -> f32 {
+  let a = abs(x);
+  let t = 1.0 / (1.0 + 0.3275911 * a);
+  let y = 1.0 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * exp(-a * a);
+  if (x < 0.0) { return -y; }
+  return y;
+}
+fn gelu(x: f32) -> f32 { return 0.5 * x * (1.0 + erfp(x * 0.70710678118)); }
+fn softClip(a: f32) -> f32 { return 10.0 * tanhs(a / 10.0); }
+`;
+
+const NN_STORAGE_W = /* wgsl */ `@group(0) @binding(8) var<storage, read> W: array<f32>;`;
+const NN_STORAGE_H = /* wgsl */ `@group(0) @binding(9) var<storage, read_write> H: array<f32>;`;
+const NN_STORAGE_G = /* wgsl */ `@group(0) @binding(10) var<storage, read_write> G: array<f32>;`;
+const NN_STORAGE_C = /* wgsl */ `@group(0) @binding(3) var<storage, read_write> C: array<vec4<f32>>;`;
+const NN_STORAGE_MV = /* wgsl */ `@group(0) @binding(0) var<storage, read> MV: array<u32>;`;
+
+/** One invocation, serial, so the sum order is fixed: the peak and the rms of the gradient into G[0]. */
+export const REDUCE = /* wgsl */ `
+${PARAMS}
+${NN_STORAGE_MV}
+${NN_STORAGE_C}
+${NN_STORAGE_G}
+const TINY: f32 = 1.1754944e-38;
+
+@compute @workgroup_size(1)
+fn main() {
+  let n = P.n;
+  var peak = 0.0;
+  var free = 0u;
+  for (var i = 0u; i < n; i++) {
+    if (MV[i * 16u + 1u] != 0u) { continue; }
+    free++;
+    let g = abs(C[2u * n + i].xyz);
+    peak = max(peak, max(g.x, max(g.y, g.z)));
+  }
+  var scale = 1.0;
+  if (peak > 0.0) { scale = peak; }
+  var ms = 0.0;
+  for (var i = 0u; i < n; i++) {
+    if (MV[i * 16u + 1u] != 0u) { continue; }
+    let s = C[2u * n + i].xyz / scale;
+    ms += dot(s, s);
+  }
+  ms = ms / f32(max(1u, free * 3u));
+  G[0] = max(peak * sqrt(max(ms, TINY)), TINY);
+}
+`;
+
+/** Per vertex: the 9 features, input encoder (9 -> 96, silu, 96 -> 96) into plane 0 of H, LayerNorm1 into plane 1. */
+export const ENCODE = /* wgsl */ `
+${PARAMS}
+${NN_STORAGE_MV}
+${NN_STORAGE_C}
+${NN_STORAGE_W}
+${NN_STORAGE_H}
+${NN_STORAGE_G}
+${NN_COMMON}
+
+@compute @workgroup_size(${WORKGROUP})
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let i = gid.x;
+  let n = P.n;
+  if (i >= n) { return; }
+  let rms = G[0];
+  let us = max(exp(vec3<f32>(G[G_LOG], G[G_LOG + 1u], G[G_LOG + 2u])), vec3<f32>(TINY));
+  var f = array<f32, 9>();
+  let g = C[2u * n + i].xyz;
+  for (var c = 0u; c < 3u; c++) { f[c] = softClip(g[c] / rms); }
+  if (MV[i * 16u + 1u] == 0u) {
+    let lg = C[3u * n + i].xyz;
+    let lu = C[4u * n + i].xyz;
+    for (var c = 0u; c < 3u; c++) {
+      f[3u + c] = softClip(lg[c] / rms);
+      f[6u + c] = softClip(lu[c] / us[c]);
+    }
+  }
+  var t = array<f32, 96>();
+  for (var o = 0u; o < WIDTH; o++) { t[o] = W[OFF_INPUT_ENCODER_0_BIAS + o]; }
+  for (var k = 0u; k < 9u; k++) {
+    let fk = f[k];
+    for (var o = 0u; o < WIDTH; o++) { t[o] += fk * W[OFF_INPUT_ENCODER_0_WEIGHT + k * WIDTH + o]; }
+  }
+  for (var o = 0u; o < WIDTH; o++) { t[o] = silu(t[o]); }
+  var h = array<f32, 96>();
+  for (var o = 0u; o < WIDTH; o++) { h[o] = W[OFF_INPUT_ENCODER_2_BIAS + o]; }
+  for (var k = 0u; k < WIDTH; k++) {
+    let tk = t[k];
+    for (var o = 0u; o < WIDTH; o++) { h[o] += tk * W[OFF_INPUT_ENCODER_2_WEIGHT + k * WIDTH + o]; }
+  }
+  var mean = 0.0;
+  for (var o = 0u; o < WIDTH; o++) { H[i * WIDTH + o] = h[o]; mean += h[o]; }
+  mean = mean / 96.0;
+  var v = 0.0;
+  for (var o = 0u; o < WIDTH; o++) { let d = h[o] - mean; v += d * d; }
+  let inv = 1.0 / sqrt(v / 96.0 + 1e-5);
+  for (var o = 0u; o < WIDTH; o++) {
+    H[(n + i) * WIDTH + o] = (h[o] - mean) * inv * W[OFF_BLOCKS_0_NORM1_WEIGHT + o] + W[OFF_BLOCKS_0_NORM1_BIAS + o];
+  }
+}
+`;
+
+/** Per vertex: neighbour mean, projection, LayerNorm2, the MLP in 6 chunks of 64, residuals, LayerNormOut into plane 2 of H, direction head into C plane 5. */
+export const BLOCK = /* wgsl */ `
+${PARAMS}
+${NN_STORAGE_MV}
+${NN_STORAGE_C}
+${NN_STORAGE_W}
+${NN_STORAGE_H}
+${NN_COMMON}
+
+fn layerNorm(src: ptr<function, array<f32, 96>>, dst: ptr<function, array<f32, 96>>, gOff: u32, bOff: u32) {
+  var mean = 0.0;
+  for (var o = 0u; o < WIDTH; o++) { mean += (*src)[o]; }
+  mean = mean / 96.0;
+  var v = 0.0;
+  for (var o = 0u; o < WIDTH; o++) { let d = (*src)[o] - mean; v += d * d; }
+  let inv = 1.0 / sqrt(v / 96.0 + 1e-5);
+  for (var o = 0u; o < WIDTH; o++) { (*dst)[o] = ((*src)[o] - mean) * inv * W[gOff + o] + W[bOff + o]; }
+}
+
+@compute @workgroup_size(${WORKGROUP})
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let i = gid.x;
+  let n = P.n;
+  if (i >= n) { return; }
+  var a = array<f32, 96>();
+  var b = array<f32, 96>();
+  var r = array<f32, 96>();
+  var acc = array<f32, 64>();
+  // neighbour mean of LayerNorm1 (plane 1), the vertex itself included
+  let cnt = MV[i * 16u + 3u];
+  for (var k = 0u; k < cnt; k++) {
+    let u = MV[i * 16u + 4u + k];
+    for (var o = 0u; o < WIDTH; o++) { a[o] += H[(n + u) * WIDTH + o]; }
+  }
+  let invc = 1.0 / f32(max(1u, cnt));
+  for (var o = 0u; o < WIDTH; o++) { a[o] = a[o] * invc; }
+  // r = h0 + P(mean)
+  for (var o = 0u; o < WIDTH; o++) { b[o] = W[OFF_BLOCKS_0_PROJECTION_BIAS + o]; }
+  for (var k = 0u; k < WIDTH; k++) {
+    let ak = a[k];
+    for (var o = 0u; o < WIDTH; o++) { b[o] += ak * W[OFF_BLOCKS_0_PROJECTION_WEIGHT + k * WIDTH + o]; }
+  }
+  for (var o = 0u; o < WIDTH; o++) { r[o] = H[i * WIDTH + o] + b[o]; }
+  layerNorm(&r, &a, OFF_BLOCKS_0_NORM2_WEIGHT, OFF_BLOCKS_0_NORM2_BIAS);
+  // M2(gelu(M1(a))) in chunks of 64 hidden units, accumulated into b
+  for (var o = 0u; o < WIDTH; o++) { b[o] = W[OFF_BLOCKS_0_MLP_2_BIAS + o]; }
+  for (var c = 0u; c < 6u; c++) {
+    for (var o = 0u; o < 64u; o++) { acc[o] = W[OFF_BLOCKS_0_MLP_0_BIAS + c * 64u + o]; }
+    for (var k = 0u; k < WIDTH; k++) {
+      let ak = a[k];
+      for (var o = 0u; o < 64u; o++) { acc[o] += ak * W[OFF_BLOCKS_0_MLP_0_WEIGHT + k * 384u + c * 64u + o]; }
+    }
+    for (var q = 0u; q < 64u; q++) {
+      let gq = gelu(acc[q]);
+      for (var o = 0u; o < WIDTH; o++) { b[o] += gq * W[OFF_BLOCKS_0_MLP_2_WEIGHT + (c * 64u + q) * WIDTH + o]; }
+    }
+  }
+  for (var o = 0u; o < WIDTH; o++) { r[o] += b[o]; }
+  layerNorm(&r, &a, OFF_OUTPUT_NORM_WEIGHT, OFF_OUTPUT_NORM_BIAS);
+  for (var o = 0u; o < WIDTH; o++) { H[(2u * n + i) * WIDTH + o] = a[o]; }
+  // direction head
+  for (var o = 0u; o < WIDTH; o++) { b[o] = W[OFF_DIRECTION_HEAD_0_BIAS + o]; }
+  for (var k = 0u; k < WIDTH; k++) {
+    let ak = a[k];
+    for (var o = 0u; o < WIDTH; o++) { b[o] += ak * W[OFF_DIRECTION_HEAD_0_WEIGHT + k * WIDTH + o]; }
+  }
+  var d = vec3<f32>(W[OFF_DIRECTION_HEAD_2_BIAS], W[OFF_DIRECTION_HEAD_2_BIAS + 1u], W[OFF_DIRECTION_HEAD_2_BIAS + 2u]);
+  for (var k = 0u; k < WIDTH; k++) {
+    let s = silu(b[k]);
+    d += s * vec3<f32>(W[OFF_DIRECTION_HEAD_2_WEIGHT + k * 3u], W[OFF_DIRECTION_HEAD_2_WEIGHT + k * 3u + 1u], W[OFF_DIRECTION_HEAD_2_WEIGHT + k * 3u + 2u]);
+  }
+  C[5u * n + i] = vec4<f32>(tanhs(d.x), tanhs(d.y), tanhs(d.z), 0.0);
+}
+`;
+
+/** One invocation per group of 64 vertices: its rows of plane 2 of H summed in order into its slot of G. */
+export const POOL = /* wgsl */ `
+${PARAMS}
+${NN_STORAGE_H}
+${NN_STORAGE_G}
+const WIDTH: u32 = ${NET_WIDTH}u;
+const POOL_GROUP: u32 = ${POOL_GROUP}u;
+const G_POOL: u32 = 16u;
+
+@compute @workgroup_size(${WORKGROUP})
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let g = gid.x;
+  let n = P.n;
+  let first = g * POOL_GROUP;
+  if (first >= n) { return; }
+  let last = min(n, first + POOL_GROUP);
+  for (var o = 0u; o < WIDTH; o++) {
+    var s = 0.0;
+    for (var v = first; v < last; v++) { s += H[(2u * n + v) * WIDTH + o]; }
+    G[G_POOL + g * WIDTH + o] = s;
+  }
+}
+`;
+
+/** One invocation: the slots summed in order, the mean, the scale head, and the new log_scale into G[3..5]. */
+export const SCALE = /* wgsl */ `
+${PARAMS}
+${NN_STORAGE_W}
+${NN_STORAGE_G}
+${NN_COMMON}
+
+@compute @workgroup_size(1)
+fn main() {
+  let n = P.n;
+  let groups = (n + POOL_GROUP - 1u) / POOL_GROUP;
+  var pooled = array<f32, 96>();
+  for (var g = 0u; g < groups; g++) {
+    for (var o = 0u; o < WIDTH; o++) { pooled[o] += G[G_POOL + g * WIDTH + o]; }
+  }
+  let invn = 1.0 / f32(max(1u, n));
+  var t = array<f32, 96>();
+  for (var o = 0u; o < WIDTH; o++) { t[o] = W[OFF_SCALE_HEAD_0_BIAS + o]; }
+  for (var k = 0u; k < WIDTH; k++) {
+    let pk = pooled[k] * invn;
+    for (var o = 0u; o < WIDTH; o++) { t[o] += pk * W[OFF_SCALE_HEAD_0_WEIGHT + k * WIDTH + o]; }
+  }
+  var c = vec3<f32>(W[OFF_SCALE_HEAD_2_BIAS], W[OFF_SCALE_HEAD_2_BIAS + 1u], W[OFF_SCALE_HEAD_2_BIAS + 2u]);
+  for (var k = 0u; k < WIDTH; k++) {
+    let s = silu(t[k]);
+    c += s * vec3<f32>(W[OFF_SCALE_HEAD_2_WEIGHT + k * 3u], W[OFF_SCALE_HEAD_2_WEIGHT + k * 3u + 1u], W[OFF_SCALE_HEAD_2_WEIGHT + k * 3u + 2u]);
+  }
+  for (var a = 0u; a < 3u; a++) {
+    let step = 2.0 * tanhs(c[a] / 2.0) - 1.0;
+    G[G_LOG + a] = max(G[G_LOG + a] + step, -20.0);
+  }
+}
+`;
+
+/** Per vertex: prop = cand + exp(log_scale) * dir, pins to their targets; last_update = prop - cand, last_grad = grad, cand = prop. */
+export const APPLY = /* wgsl */ `
+${PARAMS}
+${NN_STORAGE_MV}
+${NN_STORAGE_C}
+@group(0) @binding(5) var<storage, read> PIN: array<vec4<f32>>;
+${NN_STORAGE_G}
+
+@compute @workgroup_size(${WORKGROUP})
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let i = gid.x;
+  let n = P.n;
+  if (i >= n) { return; }
+  let cand = C[i].xyz;
+  var prop = cand + exp(vec3<f32>(G[3], G[4], G[5])) * C[5u * n + i].xyz;
+  let slot = MV[i * 16u + 2u];
+  if (slot != 0xffffffffu) { prop = PIN[slot].xyz; }
+  C[4u * n + i] = vec4<f32>(prop - cand, 0.0);
+  C[3u * n + i] = C[2u * n + i];
+  C[i] = vec4<f32>(prop, 0.0);
+}
+`;
+
+export const KERNEL_SOURCES = { aero: AERO, prepare: PREPARE, grad: GRAD, finish: FINISH, reduce: REDUCE, encode: ENCODE, block: BLOCK, pool: POOL, scale: SCALE, apply: APPLY } as const;
 export type KernelName = keyof typeof KERNEL_SOURCES;

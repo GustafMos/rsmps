@@ -34,6 +34,34 @@ export function lerpCollider(a: ClothCollider, b: ClothCollider, t: number): Clo
   return b;
 }
 
+/**
+ * The wind velocity at every particle for this frame (steady part, seeded gusts of time and seeded turbulence of place), into `out`
+ * (3 per particle). Shared by the CPU and GPU steppers so both see the same air.
+ */
+export function sampleWind(out: Float64Array, wd: ClothWind | null, t: number, pos: ArrayLike<number>, seed: number): void {
+  if (!wd) {
+    out.fill(0);
+    return;
+  }
+  const count = out.length / 3;
+  const [vx, vy, vz] = wd.velocity;
+  const sp = Math.hypot(vx, vy, vz);
+  const gustK = 1 + wd.gust * (0.75 * noise3(t * 0.45, 0.5, 0.5, seed) + 0.25 * noise3(t * 1.7, 3.1, 0.5, seed + 1));
+  const g = Math.max(0, gustK);
+  const tb = wd.turbulence * sp * 0.9;
+  for (let p = 0; p < count; p++) {
+    const x = pos[p * 3], y = pos[p * 3 + 1], z = pos[p * 3 + 2];
+    let ox = vx * g, oy = vy * g, oz = vz * g;
+    if (tb > 0) {
+      const f = 0.9, ft = 1.6;
+      ox += tb * noise3(x * f, y * f, z * f + t * ft, seed + 11);
+      oy += tb * noise3(x * f + 7.3, y * f, z * f + t * ft, seed + 12);
+      oz += tb * noise3(x * f, y * f + 3.7, z * f + t * ft + 5.1, seed + 13);
+    }
+    out[p * 3] = ox; out[p * 3 + 1] = oy; out[p * 3 + 2] = oz;
+  }
+}
+
 export interface NeuralOptions {
   /** Network iterations per small step (design: 5 / 10 / 15 for Phone / Normal / High). Default 10. */
   iterations?: number;
@@ -147,28 +175,7 @@ export class NeuralClothCpu implements ClothStepper {
   }
 
   private sampleWind(wd: ClothWind | null, t: number): void {
-    const out = this.wind;
-    if (!wd) {
-      out.fill(0);
-      return;
-    }
-    const [vx, vy, vz] = wd.velocity;
-    const sp = Math.hypot(vx, vy, vz);
-    const seed = this.settings.seed;
-    const gustK = 1 + wd.gust * (0.75 * noise3(t * 0.45, 0.5, 0.5, seed) + 0.25 * noise3(t * 1.7, 3.1, 0.5, seed + 1));
-    const g = Math.max(0, gustK);
-    const tb = wd.turbulence * sp * 0.9;
-    for (let p = 0; p < this.count; p++) {
-      const x = this.pos[p * 3], y = this.pos[p * 3 + 1], z = this.pos[p * 3 + 2];
-      let ox = vx * g, oy = vy * g, oz = vz * g;
-      if (tb > 0) {
-        const f = 0.9, ft = 1.6;
-        ox += tb * noise3(x * f, y * f, z * f + t * ft, seed + 11);
-        oy += tb * noise3(x * f + 7.3, y * f, z * f + t * ft, seed + 12);
-        oz += tb * noise3(x * f, y * f + 3.7, z * f + t * ft + 5.1, seed + 13);
-      }
-      out[p * 3] = ox; out[p * 3 + 1] = oy; out[p * 3 + 2] = oz;
-    }
+    sampleWind(this.wind, wd, t, this.pos, this.settings.seed);
   }
 
   /** Air force of every triangle as a velocity change (same law as `Cloth.aero`, including the cap that stops a light cloth turning round). */
