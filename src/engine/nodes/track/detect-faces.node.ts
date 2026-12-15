@@ -124,7 +124,7 @@ export default defineNode({
       found = await trackerFor(service).run(ctx.path, {
         timeMs: ctx.time.seconds * 1000,
         exact: ctx.quality === 'final',
-        signature: `${threshold}|${p.max}|${ctx.inputSignature('image')}`,
+        signature: `${threshold}|${p.max}|${ctx.inputSignature('image', { ignoreLiveTick: true })}`,
         job: async () => {
           // The picture is shrunk and its read-back started right here, before anything is awaited: the frame may end while the finder works.
           const grid = shrinkForModel(ctx.gpu, img);

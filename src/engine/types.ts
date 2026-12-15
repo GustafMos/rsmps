@@ -1513,8 +1513,15 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
    * Structural signature of everything upstream of an input (node types, stored params, wiring, project settings, frame
    * size). It changes only when the graph is edited, never from frame to frame, and does not evaluate anything. Empty string when
    * the input is not wired. Used by the Cache / Bake node to tell whether its baked sequence is still fresh.
+   * With `{ ignoreLiveTick: true }` it is for "did the user change something upstream?" checks: a live source's per-frame stamp
+   * (camera, screen, phone, live address) is ignored, so the text stays the same while only the live picture moves.
    */
-  inputSignature(input: keyof I): string;
+  inputSignature(input: keyof I, opts?: { ignoreLiveTick?: boolean }): string;
+  /**
+   * True when what is wired into this input comes, directly or through other nodes, from a live source (camera, screen, phone, live
+   * address). False when the input is not wired. Only about the node's own inputs.
+   */
+  inputIsLive(input: keyof I): boolean;
   /**
    * The process state of every process node (AI Depth, Track Camera, ...) upstream of an input: state plus identity of the stored result
    * (`ProcessStatus.key`, never raw progress). `inputSignature` carries no process state, so a node that keeps something it pulled (Freeze into
@@ -1918,6 +1925,12 @@ export interface NodeDef<
    * instead of starting over. The node must then not rely on frame numbers only going up. A real scrub back still starts fresh.
    */
   keepsStateAcrossLoop?: boolean;
+  /**
+   * The node holds one MOMENT of its input (Retime's stop-motion, Freeze, Hold Frame), not a fixed number of frames back. A live source keeps
+   * the picture it took for such a moment itself (`Host.liveFrame(..., at)`), so these nodes keep asking it and are not answered from the
+   * engine's live history (which is for "N frames ago": Echo, trails, smoothing).
+   */
+  holdsLiveMoments?: boolean;
   /**
    * A feedback node (From last frame): the wire INTO it is not a dependency of this frame, so a loop through it is allowed (the engine skips it
    * when ordering and detecting cycles, and the editor accepts the wire). The node's `render` sees no inputs and outputs what the engine

@@ -67,3 +67,33 @@ jobs:
       - run: npm ci
       - name: Golden projects (GPU through software Vulkan)
         run: npm run golden
+
+  # The Rust core (rust/core, see docs/RUST.md). Informational only: it never blocks a merge, because the app uses the committed
+  # src/wasm/rsmps-core.wasm.ts and needs no Rust to build. This job rebuilds the core and runs the Rust-against-JavaScript
+  # checks on the fresh build. Other machines may not produce identical bytes, so a difference in the committed file is a notice only.
+  wasm:
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: rustup target add wasm32-unknown-unknown
+      - run: npm ci
+      - name: Is the committed core up to date? (notice only)
+        run: |
+          code=0
+          node scripts/build-wasm.mjs --check || code=$?
+          if [ "$code" -eq 1 ]; then
+            echo "::notice::The committed src/wasm/rsmps-core.wasm.ts differs from a fresh build (this can be harmless: other machines may build different bytes)."
+          elif [ "$code" -ne 0 ]; then
+            exit "$code"
+          fi
+      - name: Rebuild the core
+        run: node scripts/build-wasm.mjs
+      - name: Rust against JavaScript checks, on the fresh build
+        run: npx vitest run src/wasm/core.test.ts src/engine/lib/cloth src/engine/lib/scatter-surface.test.ts src/engine/lib/region-shape.test.ts

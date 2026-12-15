@@ -51,4 +51,39 @@ describe('detect-faces live frames', () => {
     await fin;
     expect(calls).toBe(3);
   });
+
+  it('behind a live source (new stamp every frame) a live frame still does not wait for the finder', async () => {
+    let wall = 0;
+    setLiveDetectClock(() => (wall += 33));
+    let calls = 0;
+    let release: (() => void) | null = null;
+    const gate = new Promise<void>((r) => (release = r));
+    setFaceDetectService({
+      open: async () => ({
+        provider: 'fake',
+        detect: async () => {
+          if (++calls > 1) await gate;
+          return [{ score: 0.9, box: [0.1, 0.1, 0.5, 0.5] as [number, number, number, number], points: [] }];
+        },
+      }),
+    });
+    const t = await harness();
+    let g = createGraph('t');
+    const src = addNode(g, t.registry, 'solid', { x: 0, y: 0 }, { width: 400, height: 300 });
+    const fd = addNode(src.graph, t.registry, 'detect-faces', { x: 0, y: 0 }, {});
+    g = connect(fd.graph, t.registry, { node: src.node.id, port: 'image' }, { node: fd.node.id, port: 'image' });
+    const x = (n: number) => {
+      const stamped = { ...g, nodes: g.nodes.map((nd) => (nd.id === src.node.id ? { ...nd, params: { ...nd.params, liveTick: String(n) } } : nd)) } as typeof g;
+      return t.evalGraph(stamped, fd.node.id, { seconds: n * 0.033, port: 'regions' });
+    };
+    await x(0);
+    await sleep(40);
+    await x(1); // starts the slow job
+    let settled = false;
+    const live = x(2).then(() => (settled = true)); // busy and stamped differently: must not wait
+    await sleep(150);
+    expect(settled).toBe(true);
+    await live;
+    release!();
+  });
 });

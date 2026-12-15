@@ -442,6 +442,9 @@ export function statefulNow(def: AnyNodeDef, project: GraphDoc['project']): bool
   return def.keepsState === true && (def.keepsStateIf ? def.keepsStateIf(project) : true);
 }
 
+/** Per graph index: which nodes depend on a live source (see `Engine.dependsOnLive`). The graph does not change during one evaluation. */
+const liveMemos = new WeakMap<object, Map<string, boolean>>();
+
 export class Engine {
   /** Measure mode (the Speed panel's "Include graphics card time"): each node waits for the graphics card after rendering so its timing includes its GPU work. Slows frames a little. */
   measureGpu = false;
@@ -468,6 +471,21 @@ export class Engine {
   private stateRing = new Map<string, { frame: number; sig: string; key: string; outputs: Record<string, Value | null> }[]>();
   /** How many stepped frames a stateful node keeps results for. */
   static readonly STATE_RING = 64;
+  /**
+   * Live history. A node whose result depends on a live source (camera, screen, phone...) cannot be asked for an earlier moment: evaluating
+   * it "at frame - 3" only draws the camera's current picture again, after re-running everything between. So a time-shifted pull of such a
+   * node is answered from this ring of its own recent results instead. Keyed by `liveKeyOf` (node + the evaluation's size / quality / item).
+   */
+  private liveRings = new Map<string, { key: string; frame: number; outputs: Record<string, Value | null>; tv: boolean; bytes: number; textures: GPUTexture[] }[]>();
+  /** Rings someone asked to look back into: how far (this evaluation and the one before) and when last. Forgotten after 60 ticks unasked. */
+  private liveWanted = new Map<string, { depth: number; prevDepth: number; tick: number }>();
+  private liveBytes = 0;
+  /** Most entries one live history keeps. */
+  static readonly LIVE_HISTORY_MAX = 120;
+  /** All live histories together may hold at most this share of the cache budget. */
+  static readonly LIVE_HISTORY_SHARE = 0.25;
+  /** Switch for tests and benchmarks: false answers time-shifted pulls the old way (evaluating the earlier frame). */
+  liveHistory = true;
   /** A preview follows at most this many delayed wires back from a cold start. */
   static readonly DELAY_CAP = 3;
   static readonly SELF_INDEX_MAX = 512;
@@ -570,6 +588,7 @@ export class Engine {
     this.tick++;
     this.gpu.advance();
     this.evictTimed();
+    this.trimLive();
     this.evict();
     this.frontier = new Set();
     // Structural fast path: the same document object asked for the same thing, and last time everything it depends on was static (no
@@ -1131,6 +1150,7 @@ export class Engine {
     this.staticByStruct.clear();
     // converted wire values (points, models, average colors) can be large: dropped with everything else
     this.convertCache.clear();
+    this.dropAllLive(); // histories hold pictures too (and after a content change they are stale)
     for (const entry of this.cache.values()) {
       if (opts.demote && this.demote(entry)) continue;
       this.releaseEntry(entry);
@@ -1317,7 +1337,9 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         entry.lastUsed = this.tick;
         this.staticNodeHits++;
         this.frontier.add(entry.key);
-        const hit = Promise.resolve<NodeResult | null>({ key: entry.key, outputs: entry.outputs, tv: false });
+        const res: NodeResult = { key: entry.key, outputs: entry.outputs, tv: false };
+        if (this.liveWanted.size) this.liveRecord(this.liveKeyOf(id, scope, lite), scope, res);
+        const hit = Promise.resolve<NodeResult | null>(res);
         scope.memo.set(memoKey, hit);
         return hit;
       }
@@ -1325,6 +1347,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     const promise = this.evalNodeInner(id, scope, lite).then(
       (r) => {
         if (sKey && r && !r.tv && this.cache.has(r.key) && !this.staticOptional(scope, id)) scope.staticNew!.push([sKey, r.key, `${this.structSig(id, scope, new Set(), false, scope.sigMemo)}|${sKey}`]);
+        // a node somebody looks back into: this frame's result goes into its history (rendered just now or found in the cache)
+        if (r && this.liveWanted.size) this.liveRecord(this.liveKeyOf(id, scope, lite), scope, r);
         return r;
       },
       (err) => {
@@ -1701,9 +1725,14 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         unitFor: (w: number, h: number) => this.unitFor(scope.graph, w, h, scope.proxy),
         canvasAt: (proxy: number) => this.scopeAt(scope, proxy).canvas,
         px: (unitPixels: number, r?: { unit: number }) => unitPixels * (r ?? ref).unit,
-        inputSignature: (input: string) => {
+        inputIsLive: (input: string) => {
           const edge = edges.find((e) => e.to.port === input);
-          return edge ? `${edge.from.port}:${this.structSig(edge.from.node, scope, new Set(), true, scope.fullSigMemo)}` : '';
+          return !!edge && this.dependsOnLive(edge.from.node, scope);
+        },
+        inputSignature: (input: string, opts?: { ignoreLiveTick?: boolean }) => {
+          const edge = edges.find((e) => e.to.port === input);
+          const skipLive = !!opts?.ignoreLiveTick;
+          return edge ? `${edge.from.port}:${this.structSig(edge.from.node, scope, new Set(), true, variantMemo(scope, true, skipLive, false), undefined, skipLive)}` : '';
         },
         inputProcessKey: (input: string) => {
           const parts: string[] = [];
@@ -1735,16 +1764,54 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
             used.time = true;
           }
           const sub: Scope = { ...base, frame, seconds: frame / project.fps };
-          if (frame !== scope.frame) this.widenAllowance(edge.from.node, Math.abs(scope.frame - frame) + 1);
           const pulledType = defOf(this.registry, scope.nodes.get(edge.from.node))?.outputs[edge.from.port]?.type;
+          const lite = !!pulledType && !isTextureSocket(pulledType);
+          // Live history (see `liveRings`): a time-shifted pull of something that depends on a live source is answered from that node's own
+          // recent results. Only while the evaluation is at its own frame (a pull made from inside another time-shifted evaluation is rare and
+          // keeps the plain way), and never for a stateful node (its own ring, `serveFromRing`, answers those).
+          const upDef = defOf(this.registry, scope.nodes.get(edge.from.node));
+          const liveCapable =
+            timed &&
+            this.liveHistory &&
+            !at?.fractional &&
+            Math.round(scope.frame) === this.rootFrame &&
+            !!upDef &&
+            !statefulNow(upDef, base.graph.project) &&
+            !def.holdsLiveMoments &&
+            this.dependsOnLive(edge.from.node, scope);
+          // further back than a history reaches (a held moment of a node that is not flagged): the plain way, as before
+          const live = liveCapable && frame !== scope.frame && -this.frameOffset(scope.frame, frame, base.graph.project) < Engine.LIVE_HISTORY_MAX;
+          if (frame !== scope.frame && !live) this.widenAllowance(edge.from.node, Math.abs(scope.frame - frame) + 1);
           // A pull at ANOTHER frame is this node's own cost (it asked for the extra frames): evaluate it with throwaway timings so the
           // upstream nodes are not blamed for it in the Speed panel, and leave it in this node's own time. Same-frame pulls are upstream's.
-          const otherFrame = timed && frame !== scope.frame;
-          const subScope: Scope = otherFrame ? { ...sub, timings: new Map() } : sub;
+          // (A history pull evaluates the node at the CURRENT frame, which is upstream's cost like any plain pull.)
+          const otherFrame = timed && frame !== scope.frame && !live;
+          const nowScope: Scope = base === scope ? scope : { ...base, frame: scope.frame, seconds: scope.seconds };
+          const subScope: Scope = live ? nowScope : otherFrame ? { ...sub, timings: new Map() } : sub;
           if (!otherFrame && pullActive++ === 0) pullFrom = performance.now();
           let up: NodeResult | null;
           try {
-            up = await this.evalNode(edge.from.node, subScope, !!pulledType && !isTextureSocket(pulledType));
+            up = await this.evalNode(edge.from.node, subScope, lite);
+            if (live && up) {
+              const back = -this.frameOffset(scope.frame, frame, base.graph.project);
+              // back <= 0: a pull into the future has no history to ask: it gets the current result, like a plain pull
+              if (back > 0) {
+                const rk = this.liveKeyOf(edge.from.node, nowScope, lite);
+                this.liveWant(rk, back);
+                this.liveRecord(rk, nowScope, up); // it may have run before anybody asked for history
+                const ring = this.liveRings.get(rk);
+                // the oldest there is when the history is not that long yet: every echo shows the current picture and they part as it fills
+                const e = ring?.[Math.max(0, ring.length - 1 - back)];
+                if (e) up = { key: e.key, outputs: e.outputs, tv: e.tv };
+              }
+            }
+            // A time-shifted look at the current frame (the clamp at the start of the clip): not history yet, but it shows the node is being
+            // looked into, so its pictures are kept from this very frame on and the first echoes are not missing one.
+            if (liveCapable && frame === scope.frame && up) {
+              const rk = this.liveKeyOf(edge.from.node, nowScope, lite);
+              this.liveWant(rk, 1);
+              this.liveRecord(rk, nowScope, up);
+            }
           } finally {
             if (!otherFrame && --pullActive === 0) pullMs += performance.now() - pullFrom;
             // still listed as rendered (timings' keys are "which nodes rendered"), but with none of that time
@@ -2084,10 +2151,125 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     return hit ? { key: hit.key, outputs: hit.outputs, tv: true } : null;
   }
 
+  /* ------------------------------------------------------------------------------------------------------------------------------ */
+  /* Live history                                                                                                                   */
+  /* ------------------------------------------------------------------------------------------------------------------------------ */
+
+  /** True when the node, or anything wired into it (not through a delayed wire: that one only looks at the past), has a live source's `liveTick`. */
+  private dependsOnLive(id: string, scope: Scope): boolean {
+    let memo = liveMemos.get(scope.nodes);
+    if (!memo) liveMemos.set(scope.nodes, (memo = new Map()));
+    const delayed = graphIndex(scope.graph, this.registry).delayed;
+    const visiting = new Set<string>();
+    const walk = (nid: string): boolean => {
+      const known = memo!.get(nid);
+      if (known !== undefined) return known;
+      if (visiting.has(nid)) return false;
+      const n = scope.nodes.get(nid);
+      if (!n) return false;
+      visiting.add(nid);
+      let r: boolean = 'liveTick' in n.params;
+      if (!r) for (const e of scope.inbound.get(nid) ?? []) if (!delayed.has(e) && walk(e.from.node)) { r = true; break; }
+      visiting.delete(nid);
+      memo!.set(nid, r);
+      return r;
+    };
+    return walk(id);
+  }
+
+  /**
+   * Which history a result belongs to: the node and everything that changes what it looks like (size, quality, batch item, project clock).
+   * Not the document: every live frame is a new document object, and an edit simply ages the old pictures out.
+   */
+  private liveKeyOf(id: string, scope: Scope, lite: boolean): string {
+    const p = scope.graph.project;
+    return `${id}|${scope.item}/${scope.itemCount}|${scope.quality}|${scope.proxy}|${scope.canvas.width}x${scope.canvas.height}|${p.fps}/${p.duration}/${p.loop}${p.loopLength !== undefined ? `/${p.loopLength}` : ''}${lite ? '~' : ''}`;
+  }
+
+  /** Someone pulls `back` frames into the past of this history: keep that many (this evaluation and the one before decide). */
+  private liveWant(rk: string, back: number): void {
+    const depth = Math.min(Engine.LIVE_HISTORY_MAX - 1, back);
+    const w = this.liveWanted.get(rk);
+    if (!w) this.liveWanted.set(rk, { depth, prevDepth: 0, tick: this.tick });
+    else if (w.tick !== this.tick) {
+      w.prevDepth = w.depth;
+      w.depth = depth;
+      w.tick = this.tick;
+    } else w.depth = Math.max(w.depth, depth);
+  }
+
+  /** Add this evaluation's result to the node's history (only for histories somebody looks into, and only at the frame being evaluated). */
+  private liveRecord(rk: string, scope: Scope, r: NodeResult): void {
+    if (!this.liveWanted.has(rk) || Math.round(scope.frame) !== this.rootFrame) return;
+    const ring = this.liveRings.get(rk) ?? [];
+    // the same frame again (a thumbnail, a second viewer in one tick): not a new moment
+    if (ring.length && ring[ring.length - 1].key === r.key) return;
+    // A jump back in time (not the loop coming round) starts the history over: what is kept came from later frames, and something between
+    // the live source and the node asking may depend on project time, so those pictures would be wrong for this frame.
+    const frame = Math.round(scope.frame);
+    if (ring.length && ring[ring.length - 1].frame > frame && !this.wrapsLoop(ring[ring.length - 1].frame, frame, scope.graph.project)) {
+      for (const e of ring) this.dropLiveEntry(e, true);
+      ring.length = 0;
+    }
+    const textures = new Set<GPUTexture>();
+    for (const v of Object.values(r.outputs)) for (const tex of texturesOf(v)) textures.add(tex);
+    let bytes = 0;
+    for (const tex of textures) {
+      this.gpu.retain(tex);
+      bytes += tex.width * tex.height * (tex.format === 'rgba8unorm' ? 4 : tex.format === 'rgba32float' ? 16 : 8);
+    }
+    ring.push({ key: r.key, frame, outputs: r.outputs, tv: !!r.tv, bytes, textures: [...textures] });
+    this.liveRings.set(rk, ring);
+    this.liveBytes += bytes;
+    this.cacheBytes += bytes;
+  }
+
+  private dropLiveEntry(e: { bytes: number; textures: GPUTexture[] }, release: boolean): void {
+    this.liveBytes -= e.bytes;
+    this.cacheBytes -= e.bytes;
+    if (release) for (const tex of e.textures) this.gpu.release(tex);
+  }
+
+  /** Forget every live history. `release: false` after a device loss (the textures are gone with the device). */
+  private dropAllLive(release = true): void {
+    for (const ring of this.liveRings.values()) for (const e of ring) this.dropLiveEntry(e, release);
+    this.liveRings.clear();
+    this.liveWanted.clear();
+    this.liveBytes = 0;
+  }
+
+  /** Between evaluations (nothing is being drawn from them): forget histories nobody looks into, cut the rest to the depth asked, keep within the memory share. */
+  private trimLive(): void {
+    if (!this.liveRings.size && !this.liveWanted.size) return;
+    for (const [rk, w] of this.liveWanted) {
+      const ring = this.liveRings.get(rk);
+      if (this.tick - w.tick > 60) {
+        for (const e of ring ?? []) this.dropLiveEntry(e, true);
+        this.liveRings.delete(rk);
+        this.liveWanted.delete(rk);
+        continue;
+      }
+      const keep = Math.min(Engine.LIVE_HISTORY_MAX, Math.max(w.depth, w.prevDepth) + 1);
+      while (ring && ring.length > keep) this.dropLiveEntry(ring.shift()!, true);
+    }
+    const limit = this.cacheBudget * Engine.LIVE_HISTORY_SHARE;
+    while (this.liveBytes > limit) {
+      let worst: { bytes: number; textures: GPUTexture[] }[] | null = null;
+      let worstBytes = 0;
+      for (const ring of this.liveRings.values()) {
+        const b = ring.reduce((n, e) => n + e.bytes, 0);
+        if (ring.length && b > worstBytes) (worst = ring), (worstBytes = b);
+      }
+      if (!worst) break;
+      this.dropLiveEntry(worst.shift()!, true);
+    }
+  }
+
   /** Forget everything the `keepsState` nodes remember (the Game page's Stop button): every car starts from its start again. */
   resetState(): void {
     this.nodeStates.clear();
     this.stateRing.clear();
+    this.dropAllLive();
   }
 
   /** Drop every cached result without touching the GPU: used after a device loss, when all textures are already invalid. */
@@ -2104,6 +2286,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     this.pullAllow.clear();
     this.nodeStates.clear();
     this.stateRing.clear();
+    this.dropAllLive(false);
+    this.cacheBytes = 0;
     forgetPointsRuns(this.gpu.device);
     this.dropCold(); // the key space is gone with the cache
   }
