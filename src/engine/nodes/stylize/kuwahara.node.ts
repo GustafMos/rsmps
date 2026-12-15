@@ -45,7 +45,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 
 export default defineNode({
   id: 'kuwahara',
-  title: 'Oil Paint (Kuwahara)',
+  title: 'Kuwahara',
   category: 'stylize',
   description: 'Painterly smoothing that flattens detail into brush-like patches while keeping edges sharp.',
   guide: {
@@ -61,7 +61,7 @@ export default defineNode({
     ],
     seeAlso: ['watercolor'],
   },
-  keywords: ['painterly', 'oil', 'paint', 'brush', 'smooth', 'artistic', 'cartoon'],
+  keywords: ['painterly', 'oil', 'paint', 'brush', 'smooth', 'artistic', 'cartoon', 'Oil Paint'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   maskable: true,

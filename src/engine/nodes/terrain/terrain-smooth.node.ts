@@ -1,10 +1,10 @@
 import { defineNode } from '../../define';
 import { TERRAIN_OUTPUTS, TERRAIN_PREVIEW, blurTerrain, withPreview } from '../../lib/terrain';
 
-/** Smooth Terrain: softens the land, taking away small bumps. */
+/** Terrain Smooth: softens the land, taking away small bumps. */
 export default defineNode({
   id: 'terrain-smooth',
-  title: 'Smooth Terrain',
+  title: 'Terrain Smooth',
   category: 'terrain',
   description: 'Softens the land: takes away small bumps and sharp edges, like snow or time smoothing it over.',
   guide: {
@@ -13,7 +13,7 @@ export default defineNode({
     needs: [{ input: 'terrain', hint: 'The land to soften.' }],
     seeAlso: ['terrain-crumble', 'terrain-erosion', 'terrain-3d'],
   },
-  keywords: ['terrain', 'smooth', 'soften', 'blur', 'round', 'relax', 'denoise'],
+  keywords: ['terrain', 'smooth', 'soften', 'blur', 'round', 'relax', 'denoise', 'Smooth Terrain'],
   inputs: { terrain: { type: 'terrain', required: true, label: 'Terrain' } },
   outputs: TERRAIN_OUTPUTS,
   ...TERRAIN_PREVIEW,

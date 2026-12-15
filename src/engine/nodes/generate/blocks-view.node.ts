@@ -18,7 +18,7 @@ interface ViewState {
 
 
 /**
- * Draw Blocks: the part of a Block World around the character, with the character and a frame on the block a dig or build would hit.
+ * Draw Blocks: the part of a Voxel World around the character, with the character and a frame on the block a dig or build would hit.
  * The camera follows the character smoothly. The sky is see-through: put a Gradient behind it with a Merge.
  */
 const cellDataCache = new Map<string, Float32Array>();
@@ -50,20 +50,20 @@ export default defineNode({
   madeFor: ['game'],
   keepsState: true,
   description:
-    'Draws a Block World as a side view that follows your character: grass, dirt, stone, caves, glowing crystals, and the little character with a frame on the block you would dig. The sky is see-through, so merge it over a Gradient.',
+    'Draws a Voxel World as a side view that follows your character: grass, dirt, stone, caves, glowing crystals, and the little character with a frame on the block you would dig. The sky is see-through, so merge it over a Gradient.',
   guide: {
     does: 'Shows your block world and your character on the screen.',
     steps: [
-      'Wire a Block World\'s Blocks and a Platformer\'s Position into this node. Wire the Platformer\'s Aim too to see the frame on the next block you would dig.',
+      'Wire a Voxel World\'s Blocks and a Platformer\'s Position into this node. Wire the Platformer\'s Aim too to see the frame on the next block you would dig.',
       'Merge its Image over a Gradient sky (Gradient is the background, this is the foreground).',
       'Raise Zoom to see more blocks across, lower it to see closer.',
     ],
-    needs: [{ input: 'blocks', hint: 'Wire a Block World\'s Blocks.' }, { input: 'player', hint: 'Wire a Platformer\'s Position: the camera follows it.' }],
+    needs: [{ input: 'blocks', hint: 'Wire a Voxel World\'s Blocks.' }, { input: 'player', hint: 'Wire a Platformer\'s Position: the camera follows it.' }],
     seeAlso: ['block-world', 'platformer'],
   },
   keywords: ['blocks', 'draw', 'world', 'view', 'side', 'scroller', 'platformer', 'game', 'camera', 'dig', 'tiles', 'character'],
   inputs: {
-    blocks: { type: 'blocks', label: 'Blocks', hint: 'From a Block World.' },
+    blocks: { type: 'blocks', label: 'Blocks', hint: 'From a Voxel World.' },
     player: { type: 'vector', label: 'Player', hint: 'A Platformer\'s Position. The camera follows it and the character is drawn there.' },
     aim: { type: 'vector', label: 'Aim', hint: 'A Platformer\'s Aim: the block to put a frame on. The eyes look at it.' },
   },
@@ -75,7 +75,7 @@ export default defineNode({
     shine: { type: 'bool', default: true, label: 'Crystals sparkle' },
   },
   summary: (_p, wired) => {
-    if (!wired?.has('blocks')) return 'nothing to draw: wire a Block World\'s Blocks';
+    if (!wired?.has('blocks')) return 'nothing to draw: wire a Voxel World\'s Blocks';
     if (!wired.has('player')) return 'no character yet: wire a Platformer\'s Position';
     return `follows the character${wired.has('aim') ? ' · frame on the block you would dig' : ''}`;
   },

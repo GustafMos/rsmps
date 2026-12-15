@@ -36,7 +36,7 @@ const OUTPUTS = {
   padTap: { ...padTapOut, label: 'Pad tap (1 for a moment)', visibleIf: adv },
   ...withAdv(MOTION_VECTOR_OUTPUTS),
   audio: { type: 'audio', label: 'Sound', hint: 'The phone\'s microphone. On your speakers only with "Hear the phone" on; always in the stream and recordings.', visibleIf: adv },
-  tap: { type: 'audio', label: 'Silent tap (always live)', hint: 'The phone\'s microphone, not played to the speakers: for Audio to MIDI, Sound to Numbers or a Timeline.', visibleIf: adv },
+  tap: { type: 'audio', label: 'Silent tap (always live)', hint: 'The phone\'s microphone, not played to the speakers: for Audio to MIDI, Envelope Follower or a Timeline.', visibleIf: adv },
 } as const;
 
 /** Every output that is read from the phone's movement (all but the picture and the sound). */

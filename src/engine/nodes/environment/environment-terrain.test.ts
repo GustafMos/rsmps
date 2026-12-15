@@ -26,7 +26,7 @@ const run = async (type: string, params: Record<string, unknown>, inputs: Record
 };
 const px = async (img: unknown) => (await H()).pixels(img as ImageValue);
 
-it('Terrain to 3D Model: a real mesh that lines up with Terrain 3D (size, height, base)', async () => {
+it('Terrain to Mesh: a real mesh that lines up with Terrain 3D (size, height, base)', async () => {
   const t = await H();
   const cone = await makeTerrain('cone', 128);
   const out = await run('terrain-model', { detail: '64' }, { terrain: cone });
@@ -50,7 +50,7 @@ it('Terrain to 3D Model: a real mesh that lines up with Terrain 3D (size, height
   expect(solid).toBeGreaterThan(800);
 });
 
-it('Terrain to 3D Model: a wired picture is draped (a part material), Height scales the land', async () => {
+it('Terrain to Mesh: a wired picture is draped (a part material), Height scales the land', async () => {
   const t = await H();
   const cone = await makeTerrain('cone', 128);
   const red = t.solid(16, 16, [230, 20, 20, 255]);

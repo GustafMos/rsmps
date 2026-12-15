@@ -1,5 +1,5 @@
 /**
- * Point Formula, step 2: check the tree (names, read-only words) and turn it into small closures that work on one point's numbers.
+ * Point Expression, step 2: check the tree (names, read-only words) and turn it into small closures that work on one point's numbers.
  * Nothing here builds code from text: every function the user can call is one of the closures below.
  */
 import { noise3 } from '../cloth/noise';

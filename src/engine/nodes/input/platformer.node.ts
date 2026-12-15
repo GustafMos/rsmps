@@ -2,7 +2,7 @@ import { defineNode } from '../../define';
 import { aimCell, spawnState, stepPlayer, type PlayerState } from '../../lib/platformer';
 
 /**
- * Platformer: a character that walks, falls and jumps on a Block World. Keeps its own place and speed between frames (`keepsState`).
+ * Platformer: a character that walks, falls and jumps on a Voxel World. Keeps its own place and speed between frames (`keepsState`).
  * Units are cells, x to the right, y up; Position is the middle of the feet.
  */
 export default defineNode({
@@ -12,27 +12,27 @@ export default defineNode({
   madeFor: ['game'],
   keepsState: true,
   description:
-    'A character that walks, falls and jumps on your Block World. Wire the Blocks, then Walk and Jump from a Controller. Its Position tells the camera where it is and its Aim says which block a dig or build would hit.',
+    'A character that walks, falls and jumps on your Voxel World. Wire the Blocks, then Walk and Jump from a Controller. Its Position tells the camera where it is and its Aim says which block a dig or build would hit.',
   guide: {
     does: 'Makes a character that runs along the blocks, jumps, and falls when the ground is gone (or dug away).',
     steps: [
-      'Wire a Block World\'s Blocks into this node.',
+      'Wire a Voxel World\'s Blocks into this node.',
       'Wire a Controller\'s Steer into Walk and its Button A into Jump. Wire its Gas into Look so pointing the stick down aims below you.',
-      'Wire Position into a Draw Blocks. To dig and build, send Aim through a From last frame (Position) into the Block World.',
+      'Wire Position into a Draw Blocks. To dig and build, send Aim through a From last frame (Position) into the Voxel World.',
     ],
-    needs: [{ input: 'blocks', hint: 'Wire a Block World\'s Blocks: the ground to stand on.' }],
+    needs: [{ input: 'blocks', hint: 'Wire a Voxel World\'s Blocks: the ground to stand on.' }],
     seeAlso: ['block-world', 'blocks-view', 'game-controller', 'last-frame'],
   },
   keywords: ['platformer', 'character', 'player', 'walk', 'jump', 'run', 'side', 'scroller', 'game', 'gravity', 'physics', 'dig'],
   inputs: {
-    blocks: { type: 'blocks', label: 'Blocks', hint: 'From a Block World: the ground to walk on.' },
+    blocks: { type: 'blocks', label: 'Blocks', hint: 'From a Voxel World: the ground to walk on.' },
     move: { type: 'number', label: 'Walk', hint: 'Left is -1, right is 1. A Controller\'s Steer.' },
     jump: { type: 'number', label: 'Jump', hint: 'A jump while this is 1. A Controller\'s Button A.' },
     look: { type: 'number', label: 'Look', hint: 'Down is -1, up is 1: aims below or above you. A Controller\'s Gas.' },
   },
   outputs: {
     position: { type: 'vector', label: 'Position', hint: 'Where the character stands (column, row, 0), in blocks. Wire into a Draw Blocks.' },
-    aim: { type: 'vector', label: 'Aim', hint: 'The block a dig or build would hit now. Send it through From last frame (Position) into a Block World\'s Dig at and Build at.' },
+    aim: { type: 'vector', label: 'Aim', hint: 'The block a dig or build would hit now. Send it through From last frame (Position) into a Voxel World\'s Dig at and Build at.' },
     facing: { type: 'number', label: 'Facing', hint: '1 when facing right, -1 when facing left.', visibleIf: (p) => p.advOut === true },
     onGround: { type: 'number', label: 'On ground', hint: '1 while standing on something.', visibleIf: (p) => p.advOut === true },
   },
@@ -44,7 +44,7 @@ export default defineNode({
     advOut: { type: 'bool', default: false, label: 'Advanced outputs', group: 'Advanced', hint: 'Shows Facing and On ground on the node.' },
   },
   summary: (p, wired) => {
-    if (!wired?.has('blocks')) return 'nothing to stand on: wire a Block World\'s Blocks';
+    if (!wired?.has('blocks')) return 'nothing to stand on: wire a Voxel World\'s Blocks';
     const miss = ['move', 'jump'].filter((k) => !wired.has(k));
     return miss.length ? `not controlled yet: wire ${miss.map((k) => (k === 'move' ? 'Walk' : 'Jump')).join(' and ')} from a Controller` : `walks at ${p.speed}, jumps ${p.jumpHeight} blocks high`;
   },

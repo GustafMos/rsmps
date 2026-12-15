@@ -1,8 +1,8 @@
 /**
  * Frames for the handles of a shape inside an SDF Scene. Pure.
  *
- * A node of the scene (SDF Shape, SDF Move) places things in the space of what is above it: Move / Rotate / Size of the scene itself, of every
- * SDF Move around it, of nested scenes. The evaluated tree carries those numbers for the current frame, so the chain above a node is read
+ * A node of the scene (SDF Shape, SDF Transform) places things in the space of what is above it: Move / Rotate / Size of the scene itself, of every
+ * SDF Transform around it, of nested scenes. The evaluated tree carries those numbers for the current frame, so the chain above a node is read
  * from it (`chainOf`), composed into ONE frame (position, rotation, uniform size: `world = pos + size * R * local`), and the handles use it
  * both ways: a point of the node's own space to the world (to draw the handle where the shape is rendered) and a world point back to the
  * node's space (to turn a finger drag into the node's own numbers, even under a rotated or scaled parent).
@@ -88,7 +88,7 @@ export function chainOf(root: SdfNode | null, id: string): NodeChain | null {
   return { frame, mods, node };
 }
 
-/** What the node covers, in the node's PARENT space: a sphere (centre, radius) around its shape, or around everything inside an SDF Move. */
+/** What the node covers, in the node's PARENT space: a sphere (centre, radius) around its shape, or around everything inside an SDF Transform. */
 export function reachOf(n: SdfNode): { center: V3; radius: number } {
   return sdfBounds(n);
 }

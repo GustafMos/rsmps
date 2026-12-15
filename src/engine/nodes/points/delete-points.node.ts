@@ -45,7 +45,7 @@ export default defineNode({
     boxY: { type: 'number', default: 1, min: 0, max: 1000, softMax: 10, step: 0.05, label: 'Half height Y', visibleIf: (p) => p.rule === 'outside-box' },
     boxZ: { type: 'number', default: 1, min: 0, max: 1000, softMax: 10, step: 0.05, label: 'Half depth Z', visibleIf: (p) => p.rule === 'outside-box' },
     radius: { type: 'number', default: 1, min: 0, max: 1000, softMax: 10, step: 0.05, label: 'Radius', visibleIf: (p) => p.rule === 'outside-sphere' },
-    attr: { type: 'string', default: 'size', label: 'Value name', hint: 'The name of a value the points carry, for example size or one made with Set Value.', visibleIf: (p) => p.rule === 'value-below' || p.rule === 'value-above' },
+    attr: { type: 'string', default: 'size', label: 'Value name', hint: 'The name of a value the points carry, for example size or one made with Set Attribute.', visibleIf: (p) => p.rule === 'value-below' || p.rule === 'value-above' },
     selectName: { type: 'string', default: 'selected', label: 'Selection name', advanced: true, hint: 'Which pick to delete, when you made more than one with Select Points. Normally leave it as it is.', visibleIf: (p) => p.rule === 'selected' },
     value: { type: 'number', default: 0.1, min: -1000, max: 1000, softMax: 1, step: 0.01, label: 'Number', visibleIf: (p) => p.rule === 'value-below' || p.rule === 'value-above' },
   },

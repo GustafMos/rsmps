@@ -15,7 +15,7 @@ export default defineNode({
     does: 'Layers several sounds on top of each other. Connect as many sources as you like.',
     steps: [
       'It already works on its own. To feed it, wire a sound into Layers.',
-      'Change Master volume and Mute in the panel until it sounds right.',
+      'Change Master and Mute in the panel until it sounds right.',
       'Use the Mix output: wire it into the next sound effect, or into Audio Output to hear it.',
     ],
   },
@@ -23,7 +23,7 @@ export default defineNode({
   inputs: { audio: { type: 'audio', multi: true, label: 'Layers' } },
   outputs: { audio: { type: 'audio', label: 'Mix' } },
   params: {
-    gain: { type: 'number', default: 0, min: -60, max: 24, step: 0.1, unit: 'db', label: 'Master volume' },
+    gain: { type: 'number', default: 0, min: -60, max: 24, step: 0.1, unit: 'db', label: 'Master', aka: ['Master volume'] },
     mute: { type: 'bool', default: false, label: 'Mute' },
   },
   summary: (p) => (p.mute ? 'muted' : `${p.gain >= 0 ? '+' : ''}${p.gain.toFixed(1)} dB`),

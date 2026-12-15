@@ -5,7 +5,7 @@ import { WAVE, dbToLin, makeRng, oscSample, randBi } from '../../audio/dsp';
 /** Test-tone and noise generator. Always running (does not need the transport). */
 export default defineNode({
   id: 'oscillator',
-  title: 'Tone Generator',
+  title: 'Oscillator',
   category: 'audio-source',
   description: 'A steady tone (sine, triangle, saw, square) or white noise. Handy for testing effects.',
   guide: {
@@ -16,7 +16,7 @@ export default defineNode({
       'Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.',
     ],
   },
-  keywords: ['sine', 'noise', 'test tone', 'beep', 'wave', 'drone'],
+  keywords: ['sine', 'noise', 'test tone', 'beep', 'wave', 'drone', 'Tone Generator'],
   inputs: {},
   outputs: { audio: { type: 'audio', label: 'Audio' } },
   params: {

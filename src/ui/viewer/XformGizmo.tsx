@@ -133,7 +133,7 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
     const out = drivenParams(def, edges.filter((e) => e.to.node === nodeId && !(physAtStart && physLink?.how === 'motion' && e.to.port === 'xform@motion')).map((e) => e.to.port));
     return out;
   }, [edges, nodeId, def, physAtStart, physLink]);
-  // Picture to Splats with no view camera wired looks through its capture camera: that is the camera the handles must follow
+  // Image to Splats with no view camera wired looks through its capture camera: that is the camera the handles must follow
   const camEdge = edges.find((e) => e.to.node === nodeId && e.to.port === 'camera') ?? (def.id === 'image-to-splats' ? edges.find((e) => e.to.node === nodeId && e.to.port === 'captureCamera') : undefined);
 
   // Where the picture is on screen right now. Read every frame: the viewer pans and zooms without telling anyone.
@@ -171,7 +171,7 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [camFrom, graph, seconds, playing, busy]);
 
-  // An SDF Shape / SDF Move inside a scene: the scene's tree and camera for this moment (what is above the node, and how the picture looks)
+  // An SDF Shape / SDF Transform inside a scene: the scene's tree and camera for this moment (what is above the node, and how the picture looks)
   const isSdf = def.id === 'sdf-shape' || def.id === 'sdf-transform';
   const viewed = useEd((s) => s.viewedNodeId);
   const [sdfView, setSdfView] = useState<SdfView | null | 'none'>(null);
@@ -419,7 +419,7 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
   };
 
   const active = MODES.find((m) => m.id === mode) ?? (mode === 'pivot' ? { ...PIVOT_MODE, reset: 'position' as ResetKind, resetTitle: '' } : undefined);
-  const sdfNote = !isSdf ? null : sdfView === 'none' ? 'The picture of the scene is not shown' : sdfView && !chain ? 'Not connected to the Scene Output' : chain ? modHint(chain.mods) : null;
+  const sdfNote = !isSdf ? null : sdfView === 'none' ? 'The picture of the scene is not shown' : sdfView && !chain ? 'Not connected to the SDF Render' : chain ? modHint(chain.mods) : null;
   const resetNow = active ? resetPatch(t, active.reset, wired) : {};
   const bar = (
     <div className="rs-giz__bar rs-viewer__chip" data-nodrag onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
@@ -465,7 +465,7 @@ export function XformGizmo({ nodeId, def, stage, width, height }: { nodeId: stri
 
   const pr = projectPoint(lens, posW);
   const shortPx = Math.min(rect.w, rect.h);
-  // What the node covers, in the world: a shape or an SDF Move reaches as far as its own sphere (its size is live: the tree is from before the drag)
+  // What the node covers, in the world: a shape or an SDF Transform reaches as far as its own sphere (its size is live: the tree is from before the drag)
   let reach: { c: V3; r: number } | null = null;
   if (isSdf && chain) {
     const own = frameOfPlace({ pos, rot, scale: size });

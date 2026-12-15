@@ -2,12 +2,12 @@ import { defineNode } from '../../define';
 import { sdfMove, sdfValue } from '../../lib/sdf-scene';
 
 /**
- * SDF Move: moves, turns and scales a whole sub-scene as one, so a group of shapes can be placed like a single shape.
+ * SDF Transform: moves, turns and scales a whole sub-scene as one, so a group of shapes can be placed like a single shape.
  * Same parameter names as SDF Shape and 3D Object (`posX..`, `rotX..`, `objectScale`).
  */
 export default defineNode({
   id: 'sdf-transform',
-  title: 'SDF Move',
+  title: 'SDF Transform',
   category: 'sdf',
   description: 'Moves, turns and scales everything that comes in as one piece. Use it to place a group of shapes like a single shape.',
   guide: {
@@ -22,7 +22,7 @@ export default defineNode({
     ],
     seeAlso: ['sdf-modify', 'sdf-scene', 'sdf-shape'],
   },
-  keywords: ['sdf', 'move', 'transform', 'rotate', 'scale', 'position', 'group', 'model'],
+  keywords: ['sdf', 'move', 'transform', 'rotate', 'scale', 'position', 'group', 'model', 'SDF Move'],
   inputs: { scene: { type: 'sdf', required: true, label: 'Shapes' } },
   outputs: { sdf: { type: 'sdf', label: 'Moved' } },
   params: {

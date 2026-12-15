@@ -17,12 +17,12 @@ function defaultModel(): ModelValue {
 /** A flat land when no land is wired. */
 const FLAT_LAND = 0.1;
 
-/** Stamp into Terrain: presses a 3D model into the land like a stamp, from above. */
+/** Terrain Stamp: presses a 3D model into the land like a stamp, from above. */
 export default defineNode({
   id: 'terrain-stamp',
-  title: 'Stamp into Terrain',
+  title: 'Terrain Stamp',
   category: 'terrain',
-  description: 'Presses a 3D model into a landscape, like a stamp: a rock becomes a mountain, a bowl becomes a crater. Then Erosion or Smooth Terrain can weather it. Add it and you see a rock stamped into flat land; wire your own land and model in.',
+  description: 'Presses a 3D model into a landscape, like a stamp: a rock becomes a mountain, a bowl becomes a crater. Then Erosion or Terrain Smooth can weather it. Add it and you see a rock stamped into flat land; wire your own land and model in.',
   guide: {
     does: 'Turns the shape of a 3D model, seen from above, into hills and dips of the land.',
     steps: [
@@ -33,7 +33,7 @@ export default defineNode({
     ],
     seeAlso: ['terrain-erosion', 'terrain-3d', 'terrain-hills', 'rock'],
   },
-  keywords: ['terrain', 'stamp', 'press', 'model', 'mesh', 'heightmap', 'height map', 'land', 'crater', 'mountain', 'imprint', 'rock', 'carve', 'sculpt'],
+  keywords: ['terrain', 'stamp', 'press', 'model', 'mesh', 'heightmap', 'height map', 'land', 'crater', 'mountain', 'imprint', 'rock', 'carve', 'sculpt', 'Stamp into Terrain'],
   inputs: {
     terrain: { type: 'terrain', label: 'Land', hint: 'The land to stamp into. Empty = a flat land.' },
     model: { type: 'model', label: '3D Model', hint: 'The shape to press in. Empty = a rock.' },

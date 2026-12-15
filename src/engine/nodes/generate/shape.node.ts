@@ -16,7 +16,7 @@ export default defineNode({
     steps: [
       'Pick the shape and set its size, position and color.',
       'To cut a hole or join it with another shape, press Cut with another shape: it adds a second shape and a Combine Shapes node, already wired.',
-      'Move the second shape to change the cut. In Combine Shapes you can also choose Join or Keep overlap.',
+      'Move the second shape to change the cut. In Combine Shapes you can also choose Union or Intersect.',
     ],
     seeAlso: ['combine-shapes'],
   },

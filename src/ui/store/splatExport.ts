@@ -1,5 +1,5 @@
 /**
- * "Save splat file" of the splat nodes (Gaussian Splat, Splat from Video, Picture to Splats): find the node's splats, bake what the node
+ * "Save splat file" of the splat nodes (Gaussian Splat, Splat from Video, Image to Splats): find the node's splats, bake what the node
  * does to them (optional), write a .ply or .splat in chunks and hand it to the browser as a download. The maths and writers are in
  * engine/lib/splat-export.ts; this file only gathers the inputs and reports.
  */
@@ -21,7 +21,7 @@ export const isSplatExportNode = (type: string): boolean => (SPLAT_EXPORT_NODES 
 
 export interface SplatExportOptions {
   type: SplatFileType;
-  /** Write what the node does (fit, turn, move, scale, opacity limit, crop, looks) into the splats. Not used by Picture to Splats. */
+  /** Write what the node does (fit, turn, move, scale, opacity limit, crop, looks) into the splats. Not used by Image to Splats. */
   apply: boolean;
 }
 export interface ExportProgress {
@@ -127,7 +127,7 @@ export async function buildSplatFile(app: Ctx, node: NodeInstance, opts: SplatEx
   return { blob: built.blob, fileName: base + ext, count: arrays.count, bytes: built.bytes, notes };
 }
 
-/** Picture, depth and capture camera of a Picture to Splats node, read back from whatever is wired into it, then built on the CPU. */
+/** Picture, depth and capture camera of an Image to Splats node, read back from whatever is wired into it, then built on the CPU. */
 async function splatsOfPicture(app: Ctx, node: NodeInstance, params: Record<string, unknown>, hooks: { signal: AbortSignal; onProgress: (f: number, note: string) => void }): Promise<{ cloud: SplatArrays; note: string }> {
   const { io, ed } = app;
   const graph = ed.state.graph;

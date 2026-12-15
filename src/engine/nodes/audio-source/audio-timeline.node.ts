@@ -532,7 +532,7 @@ export default defineNode({
     ],
     seeAlso: ['audio-file'],
   },
-  keywords: ['arranger', 'clips', 'record', 'daw', 'ableton', 'tracks', 'loop', 'midi clip', 'take', 'overdub', 'sequencer', 'multitrack', 'timeline'],
+  keywords: ['arranger', 'clips', 'record', 'daw', 'tracks', 'loop', 'midi clip', 'take', 'overdub', 'sequencer', 'multitrack', 'timeline'],
   inputs: {
     recordAudio: { type: 'audio', label: 'Record audio' },
     recordMidi: { type: 'midi', label: 'Record MIDI' },

@@ -3,7 +3,7 @@ import { mulberry32, scatterPoints, surfaceSize, type SurfaceTris, type V3 } fro
 import type { ImageValue } from '../types';
 
 /**
- * Picture on Surface: pure CPU maths. Two ways to put a flat picture on a 3D model's surface:
+ * Decal: pure CPU maths. Two ways to put a flat picture on a 3D model's surface:
  *  - `decalMesh`: ONE sticker. The model's own triangles inside a box around the chosen spot are cut to the box and flattened onto the
  *    picture (projected along the surface normal there), so the sticker follows the curve and is lifted a hair off the surface.
  *  - `scatterCards`: many small flat picture cards at area-weighted random points, lying on the surface with a random turn.

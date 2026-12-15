@@ -47,8 +47,8 @@ export const CONVERSIONS: Conversion[] = [
     from: 'image',
     to: 'mask',
     ways: [
-      { id: 'picture-brightness', chip: 'picture → mask', describe: 'Bright parts of the picture become the mask.', insertNode: 'image-to-mask' },
-      { id: 'picture-alpha', chip: 'see-through → mask', describe: 'The see-through parts are left out: opaque parts become the mask.' },
+      { id: 'picture-brightness', chip: 'luma → mask', describe: 'Bright parts of the picture become the mask.', insertNode: 'image-to-mask' },
+      { id: 'picture-alpha', chip: 'alpha → mask', describe: 'The see-through parts are left out: opaque parts become the mask.' },
       { id: 'picture-red', chip: 'red → mask', describe: 'The red of the picture becomes the mask.' },
       { id: 'picture-green', chip: 'green → mask', describe: 'The green of the picture becomes the mask.' },
       { id: 'picture-blue', chip: 'blue → mask', describe: 'The blue of the picture becomes the mask.' },

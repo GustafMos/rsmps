@@ -53,7 +53,7 @@ describe('which nodes place something in 3D', () => {
       'scan-3d': 'object', // after Make 3D it is a splat scene you move, turn and resize like Splat from Video
       'image-to-splats': 'object', // moves the whole picture cloud (the view is carried through the inverse)
       // the SDF Scene's own nodes: placed inside the scene's space (handles in the viewer, Place in 3D in the inspector)
-      'sdf-render': 'object', // the hidden Scene Output: its settings are what the SDF Scene node shows and what the handles move from outside
+      'sdf-render': 'object', // the hidden SDF Render: its settings are what the SDF Scene node shows and what the handles move from outside
       'sdf-shape': 'object',
       'sdf-transform': 'object',
       'boolean-3d': 'object', // 3D Boolean: places its shapes like a 3D Object

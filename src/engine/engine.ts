@@ -301,7 +301,7 @@ const isTextureSocket = (type: string): boolean => type === 'image' || type === 
 /** Signature of a value for cache keys: textures are identified by the key of the node that made them. */
 /**
  * Every live picture a model part carries: any picture of its Material (colour, normal, roughness, emission, matcap, environment,
- * background maps) and any picture baked into its mesh materials (Image to 3D and Picture on Surface put the wired picture there).
+ * background maps) and any picture baked into its mesh materials (Image to 3D and Decal put the wired picture there).
  * stableStringify cannot see inside a GPUTexture, so a part with one of these must be identified by the node that made it.
  */
 function partPictures(part: ModelValue['parts'][number]): ImageValue[] {

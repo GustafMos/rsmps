@@ -12,7 +12,7 @@ export default defineNode({
     does: 'A sweeping, whooshing comb effect, like a jet passing overhead.',
     steps: [
       'Wire a sound into Audio.',
-      'Change Speed, Depth and Center delay ms in the panel until it sounds right.',
+      'Change Rate, Depth and Delay in the panel until it sounds right.',
       'Use the Audio output: wire it into the next sound effect, or into Audio Output to hear it.',
     ],
     needs: [
@@ -24,9 +24,9 @@ export default defineNode({
   inputs: { audio: { type: 'audio', required: true, label: 'Audio' } },
   outputs: { audio: { type: 'audio', label: 'Audio' } },
   params: {
-    rate: { type: 'number', default: 0.3, min: 0.02, max: 5, step: 0.01, unit: 'hz', label: 'Speed' },
+    rate: { type: 'number', default: 0.3, min: 0.02, max: 5, step: 0.01, unit: 'hz', label: 'Rate', aka: ['Speed'] },
     depth: { type: 'number', default: 0.7, min: 0, max: 1, step: 0.01, label: 'Depth' },
-    delay: { type: 'number', default: 2, min: 0.2, max: 8, step: 0.1, label: 'Center delay ms' },
+    delay: { type: 'number', default: 2, min: 0.2, max: 8, step: 0.1, label: 'Delay', aka: ['Center delay ms'], hint: 'The centre delay time, in milliseconds.' },
     feedback: { type: 'number', default: 0.5, min: -0.95, max: 0.95, step: 0.01, label: 'Feedback' },
     mix: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Mix' },
   },

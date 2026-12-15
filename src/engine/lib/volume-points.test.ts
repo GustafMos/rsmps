@@ -92,7 +92,7 @@ describe('Smoke & Fire 3D as points', () => {
   });
 });
 
-describe('Fog from Points and Blobs from Points round trip', () => {
+describe('Fog from Points and Metaballs round trip', () => {
   const ball = node('sh', 'sdf-shape', { shape: 'sphere', radius: 0.5 });
   const pts = node('tp', 'to-points', { from: 'shape', count: 1500, shapeWhere: 'inside' });
   const chain = (n: NodeInstance) => doc([ball, pts, n], [wire(1, 'sh', 'sdf', 'tp', 'shape'), wire(2, 'tp', 'points', n.id, 'points')]);
@@ -113,7 +113,7 @@ describe('Fog from Points and Blobs from Points round trip', () => {
     expect(r.alive).toBeGreaterThan(100);
     expect(r.far / r.alive).toBeLessThan(0.1);
   });
-  it('Blobs from Points gives points inside the blob', T, async () => {
+  it('Metaballs gives points inside the blob', T, async () => {
     const t = await H();
     const raw = (await t.evalGraph(chain(node('n', 'blobs-from-points')), 'n', { port: 'points' })) as PointsValue;
     expect(raw.count).toBeGreaterThan(500);

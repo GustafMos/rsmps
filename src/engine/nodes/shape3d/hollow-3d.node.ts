@@ -8,7 +8,7 @@ export default defineNode({
   title: 'Hollow 3D',
   category: 'generate',
   description: 'Hollows a 3D shape out into a thin skin, like an eggshell. Wire the Solid of a 3D Object or 3D Boolean into it.',
-  keywords: ['3d', 'hollow', 'shell', 'skin', 'wall', 'thickness', 'solid', 'modifier'],
+  keywords: ['3d', 'hollow', 'shell', 'skin', 'wall', 'thickness', 'solid', 'modifier', 'Shell 3D'],
   guide: shapeToolGuide('Hollows a 3D shape out into a thin skin.', ['Set the Wall thickness: small is a thin eggshell, large is nearly solid.', 'Cut a piece out with a 3D Boolean afterwards to see inside.'], ['round-3d']),
   inputs: SHAPE_TOOL_INPUTS,
   outputs: SHAPE_TOOL_OUTPUTS,

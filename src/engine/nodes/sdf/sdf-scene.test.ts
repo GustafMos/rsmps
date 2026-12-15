@@ -9,7 +9,7 @@ import { harness } from '../../testing';
 import type { Edge, GraphDoc, ImageValue, NodeInstance, SdfValue } from '../../types';
 
 /**
- * SDF Scene on the real GPU: the nodes (Shape, Combine, Move, Modify) and the Scene Output renderer, flat and inside an SDF Scene group.
+ * SDF Scene on the real GPU: the nodes (Shape, Combine, Move, Modify) and the SDF Render renderer, flat and inside an SDF Scene group.
  * Orthographic front view at 128 x 128: 32 px per scene unit, scene origin at pixel (64, 64), y up.
  */
 let shared: ReturnType<typeof harness> | null = null;
@@ -31,7 +31,7 @@ const mk = (nodes: N[], edges: E[], project: Partial<GraphDoc['project']> = proj
 };
 const sph = (id: string, x: number, extra: Record<string, unknown> = {}): N => [id, 'sdf-shape', { shape: 'sphere', radius: 0.5, posX: x, ...extra }];
 const alpha = (px: Img, x: number, y: number) => px.data[(y * px.width + x) * 4 + 3];
-/** Scene of shapes under one combine, drawn by a Scene Output called `render`. */
+/** Scene of shapes under one combine, drawn by a SDF Render called `render`. */
 const flat = (shapes: N[], comb: Record<string, unknown> = {}, render: Record<string, unknown> = {}, extra: { nodes?: N[]; edges?: E[] } = {}): GraphDoc =>
   mk(
     [...shapes, ['comb', 'sdf-combine', comb], ['render', 'sdf-render', { ...view, ...render }], ...(extra.nodes ?? [])],
@@ -157,7 +157,7 @@ describe('sdf scene: shapes are independent', () => {
     expect(coloured.data[mid + 2]).toBeGreaterThan(40);
   });
 
-  it('SDF Move moves a whole sub-scene', T, async () => {
+  it('SDF Transform moves a whole sub-scene', T, async () => {
     const g = mk(
       [sph('a', 0), sph('b', 0, { posY: 0.9, radius: 0.3 }), ['comb', 'sdf-combine'], ['mv', 'sdf-transform', { posX: 1 }], ['render', 'sdf-render', view]],
       [['a', 'sdf', 'comb', 'items'], ['b', 'sdf', 'comb', 'items'], ['comb', 'sdf', 'mv', 'scene'], ['mv', 'sdf', 'render', 'scene']],

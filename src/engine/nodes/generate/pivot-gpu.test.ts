@@ -110,8 +110,8 @@ describe('Gaussian Splat pivot', () => {
   });
 });
 
-// ---- Picture to Splats: now an object --------------------------------------------------------------------------------
-describe('Picture to Splats as an object', () => {
+// ---- Image to Splats: now an object --------------------------------------------------------------------------------
+describe('Image to Splats as an object', () => {
   const IW = 96;
   const IH = 64;
   async function drawPicture(params: Record<string, unknown>): Promise<Img> {

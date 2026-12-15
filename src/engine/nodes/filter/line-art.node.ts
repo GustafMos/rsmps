@@ -13,7 +13,7 @@ export default defineNode({
     steps: [
       'Wire a picture into Image.',
       'You can also wire a mask into Mask (optional).',
-      'Change Local window, Sensitivity and Thicken / thin in the panel until it looks right. Local window: Bigger than the thickest line. The paper brightness is measured over this window.',
+      'Change Local window, Sensitivity and Dilate / erode in the panel until it looks right. Local window: Bigger than the thickest line. The paper brightness is measured over this window.',
       'Use the Image output: wire it into the next effect, or into Output to see the result.',
     ],
     needs: [
@@ -28,8 +28,8 @@ export default defineNode({
   params: {
     radius: { type: 'number', default: 24, min: 2, max: 300, softMax: 100, step: 1, unit: 'px', label: 'Local window', group: 'Find lines', hint: 'Bigger than the thickest line. The paper brightness is measured over this window.' },
     sensitivity: { type: 'number', default: 0.45, min: 0, max: 1, step: 0.01, label: 'Sensitivity', group: 'Find lines', hint: 'Higher picks up fainter pencil.' },
-    thicken: { type: 'number', default: 0, min: -8, max: 12, softMax: 6, step: 0.1, unit: 'px', label: 'Thicken / thin', group: 'Lines', hint: 'Positive grows the strokes, negative shrinks them.' },
-    smooth: { type: 'number', default: 1, min: 0, max: 12, softMax: 5, step: 0.1, unit: 'px', label: 'Smooth jaggies', group: 'Lines' },
+    thicken: { type: 'number', default: 0, min: -8, max: 12, softMax: 6, step: 0.1, unit: 'px', label: 'Dilate / erode', aka: ['Thicken / thin'], group: 'Lines', hint: 'Positive grows the strokes, negative shrinks them.' },
+    smooth: { type: 'number', default: 1, min: 0, max: 12, softMax: 5, step: 0.1, unit: 'px', label: 'Anti-alias', aka: ['Smooth jaggies'], group: 'Lines' },
     lineColor: { type: 'color', default: [0.05, 0.05, 0.08, 1], label: 'Line color', group: 'Output', perPixel: true },
     mode: {
       type: 'enum',

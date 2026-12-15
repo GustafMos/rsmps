@@ -1,5 +1,5 @@
 /**
- * "Grade this": one-step setup that adds White Balance -> Exposure -> Color Wheels -> Curves after a picture node, with REAL wires, in one
+ * "Add grade": one-step setup that adds White Balance -> Exposure -> Color Wheels -> Curves after a picture node, with REAL wires, in one
  * frame named "Grade". Whatever the node fed before now comes from the end of the chain. All four nodes start neutral, so the picture does not
  * change until the user moves something. Pure function on one graph level (the editor runs it as one undo step).
  */

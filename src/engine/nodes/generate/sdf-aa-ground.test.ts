@@ -7,7 +7,7 @@ import type { Img } from '../../lib/gen-3d-testutil';
 import type { CameraValue, GraphDoc, ImageValue } from '../../types';
 
 /**
- * Anti-aliasing together with the ground shadow (SDF Scene Output): every sub-sample ray goes through the floor branch, the average stays
+ * Anti-aliasing together with the ground shadow (SDF SDF Render): every sub-sample ray goes through the floor branch, the average stays
  * premultiplied-correct, the object / floor contact has no fringe, and the shadow stays where it was. Set SDFAAGROUND_PPM=<file.ppm> to
  * write a picture (edges | 4x | 4x4 reference, over mid grey).
  */

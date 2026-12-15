@@ -19,7 +19,7 @@ export default defineNode({
     needs: [{ input: 'image', hint: 'Wire a picture here.' }],
     seeAlso: ['random-bursts', 'freeze', 'time-offset', 'glitch'],
   },
-  keywords: ['stutter', 'freeze', 'hold', 'stop', 'glitch', 'skip', 'stick', 'pause', 'frame'],
+  keywords: ['stutter', 'freeze', 'hold', 'stop', 'glitch', 'skip', 'stick', 'pause', 'frame', 'Frame Hold'],
   limitable: false, // it picks other frames: no Only affect (see ONLY_AFFECT_OPTED_OUT in only-affect.test.ts)
   inputs: {
     image: { type: 'image', required: true, label: 'Image' },

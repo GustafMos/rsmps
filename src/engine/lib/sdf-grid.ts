@@ -1,5 +1,5 @@
 /**
- * The baked distance grid of the `cloud` SDF shape ("Blobs from Points"): how it is built from points, read on the CPU, and packed
+ * The baked distance grid of the `cloud` SDF shape ("Metaballs"): how it is built from points, read on the CPU, and packed
  * into the one picture of tiles the scene shader reads (`cld`, see SD_FUNCS.cloud in lib/sdf-prims.ts).
  *
  * Pure (no GPU). A grid is a cube of n x n x n cells centred on the shape's own position. Its distance is the smooth minimum of

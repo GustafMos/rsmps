@@ -5,7 +5,7 @@ import type { Edge, GraphDoc, SocketType } from '../../engine/types';
 /**
  * Wires between socket types that do not connect directly but have an obvious converter node. Dropping such a wire adds the
  * converter between the two ends, so the conversion is visible in the graph and can be adjusted (and nothing is hidden in the
- * engine). Today the list is empty: a picture into a mask input is a wiring rulebook conversion (conversions.ts, "picture → mask"
+ * engine). Today the list is empty: a picture into a mask input is a wiring rulebook conversion (conversions.ts, "luma → mask"
  * chip on the wire; its menu offers "Insert Image to Mask"), so it needs no converter node here. The mechanism stays for pairs the rulebook does not cover.
  */
 const CONVERTERS: { from: SocketType; to: SocketType; node: string; in: string; out: string }[] = [];
@@ -45,7 +45,7 @@ export function makeWire(graph: GraphDoc, registry: Registry, from: Edge['from']
   return { graph: connect(first, registry, { node: mid, port: c.out }, to), converter: mid };
 }
 
-/** The node a picture needs to become a mask ("picture → mask" chip), for pairs the rulebook has no row for. Null for every other pair. */
+/** The node a picture needs to become a mask ("luma → mask" chip), for pairs the rulebook has no row for. Null for every other pair. */
 export function kindConverterChip(from: SocketType, to: SocketType): string | null {
   const c = CONVERTERS.find((x) => x.from === from && x.to === to);
   return c ? `${from === 'image' ? 'picture' : from} → ${to}` : null;

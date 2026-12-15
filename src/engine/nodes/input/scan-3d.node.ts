@@ -41,7 +41,7 @@ export default defineNode({
   category: 'input',
   description:
     'Experimental. Holds a 3D scan taken with the phone\'s AR view (Android Chrome): either an object (you walk round it) or a whole room (you stand inside, turn round, look up and down, and move a few steps), with where the phone was for each photo and how much is covered. Press Make 3D (desktop app) to turn the scan into a 3D Gaussian splat model you can fly through; until then the picture is a slideshow of the photos. Open the inspector and press Scan an object or Scan a room.',
-  keywords: ['3d scan', 'scan', 'photogrammetry', 'colmap', 'capture', 'photos', 'ar', 'webxr', 'coverage', 'object', 'reconstruction', 'turntable', 'phone', 'room', 'scan a room', 'interior', 'space', 'splat', 'gaussian', 'gaussian splat', '3d model', 'make 3d', 'brush'],
+  keywords: ['3d scan', 'scan', 'photogrammetry', 'capture', 'photos', 'ar', 'webxr', 'coverage', 'object', 'reconstruction', 'turntable', 'phone', 'room', 'scan a room', 'interior', 'space', 'splat', 'gaussian', 'gaussian splat', '3d model', 'make 3d', 'brush'],
   inputs: { camera: { type: 'camera', label: 'Camera', visibleIf: (p) => hasPhotos(p) } },
   outputs: {
     image: { type: 'image', label: 'Picture' },

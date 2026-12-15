@@ -235,7 +235,7 @@ export const PIVOT_GROUP = 'Pivot numbers';
  * units at scale 1 (the same space as Move, for a model or a splat after Fit to view), measured from its middle, before turning. 0, 0, 0 = the middle
  * (every object before the pivot existed). The maths: world = T(pos) * R * S * T(-pivot). Written as three numbers so they get the same one-wire
  * vector socket as Move and Rotate (`pivot@xyz`).
- * Only 3D Object, Gaussian Splat, Splat from Video and Picture to Splats (and the legacy 3D Model) read it; the SDF nodes and Image to 3D do not.
+ * Only 3D Object, Gaussian Splat, Splat from Video and Image to Splats (and the legacy 3D Model) read it; the SDF nodes and Image to 3D do not.
  */
 export const PIVOT_PARAMS = {
   pivotX: { advanced: true, type: 'number', default: 0, min: -20, max: 20, step: 0.01, scrubSpan: 8, label: 'Pivot X', group: PIVOT_GROUP, hint: 'The point the object turns and resizes around, measured from its middle (before scale). 0, 0, 0 = the middle. Changing it here moves Move X / Y / Z too, so the object stays where it is.' },

@@ -71,7 +71,7 @@ describe('loop-sync summary', () => {
     expect(s({ clip: 2, times: 1 })).toBe('Plays once per loop · normal speed');
     expect(s({ clip: 3, times: 2 })).toBe('Plays 2× per loop · 3× faster');
     expect(s({ clip: 3, times: 1 })).toBe('Plays once per loop · 1.5× faster');
-    expect(s({ fit: 'bounce', times: 1 })).toBe('There and back, 1× per loop');
+    expect(s({ fit: 'bounce', times: 1 })).toBe('Ping-pong, 1× per loop');
     expect(node.summary!({ clip: 4, times: 1, fit: 'stretch', blend: 0.5 } as never, new Set())).toBe('Wire a clip or animation into Image');
   });
 });

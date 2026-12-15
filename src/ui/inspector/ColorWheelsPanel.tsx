@@ -8,10 +8,10 @@ type AnyDef = { params: Record<string, unknown> };
 
 /** The four wheels, in the order a newcomer thinks of them: the dark parts, the middle, the bright parts, everything. */
 export const WHEELS = [
-  { id: 'lift', title: 'Shadows', sub: 'Lift', color: 'liftColor', master: 'liftMaster', what: 'the dark parts' },
-  { id: 'gamma', title: 'Midtones', sub: 'Gamma', color: 'gammaColor', master: 'gammaMaster', what: 'the middle tones' },
-  { id: 'gain', title: 'Highlights', sub: 'Gain', color: 'gainColor', master: 'gainMaster', what: 'the bright parts' },
-  { id: 'offset', title: 'Everything', sub: 'Offset', color: 'offsetColor', master: 'offsetMaster', what: 'the whole picture' },
+  { id: 'lift', title: 'Lift', sub: 'Shadows', color: 'liftColor', master: 'liftMaster', what: 'the dark parts' },
+  { id: 'gamma', title: 'Gamma', sub: 'Midtones', color: 'gammaColor', master: 'gammaMaster', what: 'the middle tones' },
+  { id: 'gain', title: 'Gain', sub: 'Highlights', color: 'gainColor', master: 'gainMaster', what: 'the bright parts' },
+  { id: 'offset', title: 'Offset', sub: 'Everything', color: 'offsetColor', master: 'offsetMaster', what: 'the whole picture' },
 ] as const;
 type Wheel = (typeof WHEELS)[number];
 

@@ -104,7 +104,7 @@ export default defineNode({
     ],
     seeAlso: ['object-3d', 'camera'],
   },
-  keywords: ['model', 'modeling', 'modelling', 'mesh', 'polygon', 'low poly', 'extrude', 'inset', 'subdivide', 'vertex', 'face', 'edge', 'box modeling', '3d', 'sculpt', 'glb', 'obj', 'cube'],
+  keywords: ['model', 'modeling', 'modelling', 'mesh', 'polygon', 'low poly', 'extrude', 'inset', 'subdivide', 'vertex', 'face', 'edge', 'box modeling', '3d', 'sculpt', 'glb', 'obj', 'cube', 'Modeler'],
   inputs: { size: { type: 'image', label: 'Size from' }, camera: { type: 'camera', label: 'Camera' }, material: { type: 'material', label: 'Material' } },
   outputs: { image: { type: 'image', label: 'Image' }, model: { type: 'model', label: '3D Model' } },
   optionalOutputs: ['model'],

@@ -5,7 +5,7 @@ import { TERRAIN_NOISE_WGSL, terrainTex } from '../../lib/terrain';
 
 /**
  * Land Colors: paints a top-down colour picture of a terrain by simple rules (sand on the low ground, grass, forest floor, rock on steep
- * slopes, snow on the peaks, water from a River mask). Wire the picture into Terrain 3D's "Colors from above" or Terrain to 3D Model's Colors.
+ * slopes, snow on the peaks, water from a River mask). Wire the picture into Terrain 3D's "Colors from above" or Terrain to Mesh's Colors.
  * It reads only the terrain, the optional River mask and its own settings.
  */
 const LOOK_OPTIONS = Object.entries(LAND_LOOKS).map(([value, l]) => ({ value, label: l.label }));
@@ -40,7 +40,7 @@ export default defineNode({
     steps: [
       'Wire a terrain (from Mountains, Hills...) into Terrain. The viewer shows the coloured land from above.',
       'Pick a Look: Alpine, Green hills, Desert, Autumn, Snowy winter or Volcanic. Use Snow line, Rock on slopes and Sand at the bottom to move where each layer starts. Edge noise makes the borders ragged and natural.',
-      'To colour the 3D land, wire Picture into Terrain 3D’s Colors from above (or Terrain to 3D Model’s Colors). Rivers: wire a River mask into River mask and the water colour is painted along it.',
+      'To colour the 3D land, wire Picture into Terrain 3D’s Colors from above (or Terrain to Mesh’s Colors). Rivers: wire a River mask into River mask and the water colour is painted along it.',
       'More choices are in Advanced: your own colours or photos for each layer, Shade for a lit map look, Bands for pixel-art colours.',
     ],
     needs: [{ input: 'terrain', hint: 'The land to colour.' }],

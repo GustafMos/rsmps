@@ -3,7 +3,7 @@ import { colorSources } from '../../lib/color-source';
 
 export default defineNode({
   id: 'color-range',
-  title: 'Similar Color',
+  title: 'Color Range',
   category: 'mask',
   description: 'Selects pixels similar to one picked color using separate hue, saturation and value tolerances (a magic wand). For hard green-screen removal use Chroma Key; for explicit hue/saturation/lightness ranges use HSL Qualifier.',
   guide: {
@@ -18,7 +18,7 @@ export default defineNode({
     ],
     seeAlso: ['hsl-qualifier', 'paint-mask'],
   },
-  keywords: ['select', 'hue', 'saturation', 'pick', 'sample', 'similar', 'magic wand', 'color range', 'color range'],
+  keywords: ['select', 'hue', 'saturation', 'pick', 'sample', 'similar', 'magic wand', 'color range', 'color range', 'Similar Color'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { mask: { type: 'mask', label: 'Mask' } },
   params: {

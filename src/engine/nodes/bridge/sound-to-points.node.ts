@@ -97,7 +97,7 @@ export default defineNode({
     steps: [
       'Wire a sound (a Synth, a clip or the microphone) into Sound. Points appear at once.',
       'Pick a Shape: a wave line, a ring, a left/right drawing or pitch bars. Raise Points for a smoother line.',
-      'Wire Points into Draw Points to see them, or into Copies on Points or Point Trails to make something with them.',
+      'Wire Points into Draw Points to see them, or into Copy to Points or Point Trails to make something with them.',
     ],
     needs: [{ input: 'audio', hint: 'Wire the sound you want to see into Sound.' }],
     seeAlso: ['oscilloscope', 'draw-points', 'copies-on-points', 'points-to-sound'],

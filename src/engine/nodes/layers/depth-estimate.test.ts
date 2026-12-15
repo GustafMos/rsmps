@@ -402,7 +402,7 @@ describe('conventions', () => {
     expect(pi[(40 * W + 0) * 4]).toBeCloseTo(0, 2);
   });
 
-  it('Picture to Splats reads Depth from Picture as white = near (inverting the encoding mirrors the result)', T, async () => {
+  it('Image to Splats reads Depth from Picture as white = near (inverting the encoding mirrors the result)', T, async () => {
     const t = await H();
     const img = t.fromFn(W, HT, (x, y) => [80 + x, 90 + y, 100, 255]);
     const dep = (await t.run('depth-estimate', { ...ISO, ground: 1, horizon: 0 }, { image: img })).depth as ImageValue;
@@ -416,7 +416,7 @@ describe('conventions', () => {
   });
 });
 
-describe('integration: Depth from Picture -> Picture to Splats', () => {
+describe('integration: Depth from Picture -> Image to Splats', () => {
   const blob = (px: { data: Uint8ClampedArray; width: number; height: number }, rgb: [number, number, number], tol = 60) => {
     let n = 0;
     let sx = 0;

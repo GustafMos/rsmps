@@ -50,7 +50,7 @@ export default defineNode({
   title: 'Loop Sync',
   category: 'time',
   description: 'Makes a clip or animation fit the project loop: it plays a whole number of times per loop and is back at its first frame exactly when the loop starts over. Repeat gives something its own loop; Loop Sync makes it follow the project loop.',
-  keywords: ['loop', 'sync', 'fit', 'footage', 'video', 'clip', 'length', 'seamless'],
+  keywords: ['loop', 'sync', 'fit', 'footage', 'video', 'clip', 'length', 'seamless', 'plays per loop', 'change its speed', 'fade the ends', 'there and back', 'ping pong', 'fit to the loop', 'match the loop length'],
   inputs: { image: { type: 'image', required: true, lazy: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {
@@ -64,17 +64,17 @@ export default defineNode({
       label: 'Clip length',
       hint: 'How long the clip or animation lasts on its own. A node only knows what is wired to it, so type it here, or use "Fit to the loop" on the video, which fills it in.',
     },
-    times: { type: 'number', default: 1, min: 1, max: 64, step: 1, unit: 'cycles', label: 'Plays per loop', hint: 'How many times it plays in each project loop. Whole numbers only.' },
+    times: { type: 'number', default: 1, min: 1, max: 64, step: 1, unit: 'cycles', label: 'Cycles', aka: ['Plays per loop'], hint: 'How many times it plays in each project loop. Whole numbers only.' },
     fit: {
       type: 'enum',
       default: 'stretch',
       options: [
-        { value: 'stretch', label: 'Change its speed' },
-        { value: 'fade', label: 'Fade the ends' },
-        { value: 'bounce', label: 'There and back' },
+        { value: 'stretch', label: 'Stretch' },
+        { value: 'fade', label: 'Crossfade' },
+        { value: 'bounce', label: 'Ping-pong' },
       ],
-      label: 'How to fit',
-      hint: 'Change its speed: the whole clip always fits the loop. Fade the ends: it keeps its speed, the start of each round fades in from the footage after the end. There and back: it plays forward, then backwards.',
+      label: 'Fit', aka: ['How to fit'],
+      hint: 'Stretch: changes its speed so the whole clip always fits the loop. Crossfade: it keeps its speed, and the start of each round fades in from the footage after the end. Ping-pong: it plays forward, then backwards.',
     },
     blend: {
       type: 'number',
@@ -83,7 +83,7 @@ export default defineNode({
       max: 30,
       step: 0.05,
       unit: 's',
-      label: 'Fade length',
+      label: 'Crossfade', aka: ['Fade length'],
       hint: 'Seconds at the start of each round that fade in from the footage after its end. Shortened when the clip is not long enough.',
       visibleIf: (p) => p.fit === 'fade',
     },
@@ -92,7 +92,7 @@ export default defineNode({
     if (wired && !wired.has('image')) return 'Wire a clip or animation into Image';
     const times = Math.max(1, Math.round(p.times));
     const count = times === 1 ? 'once' : `${times}×`;
-    if (p.fit === 'bounce') return `There and back, ${times}× per loop`;
+    if (p.fit === 'bounce') return `Ping-pong, ${times}× per loop`;
     if (p.fit === 'fade') {
       const loopS = clock && clock.fps > 0 ? clock.frames / clock.fps : 0;
       if (loopS > 0 && p.clip < loopS / times) return `Clip is shorter than a round (${num(loopS / times)} s): it repeats on its own`;
@@ -112,7 +112,7 @@ export default defineNode({
     steps: [
       'Easiest: select the video and press "Fit to the loop". It adds this node, wires it and fills in the clip length for you.',
       'By hand: wire the clip or animation into Image and type its length in Clip length.',
-      'Choose Plays per loop, and How to fit: change its speed, keep its speed and fade the ends, or there and back.',
+      'Choose Cycles, and Fit: Stretch (changes its speed), Crossfade (keeps its speed and fades the ends) or Ping-pong (forward, then back).',
       'Repeat gives something its own loop. Loop Sync makes it follow the project loop.',
     ],
     needs: [{ input: 'image', hint: 'The clip or animation to fit to the loop.' }],

@@ -31,10 +31,10 @@ const extra = (label: string, port: string) => ({
 /** Write a few short lines that say how every pixel's color is made. */
 export default defineNode({
   id: 'picture-formula',
-  title: 'Picture Formula',
+  title: 'Image Expression',
   category: 'stylize',
   description: 'Write a few short lines that say how every pixel gets its color, like  r = mix(r, b, 0.5). Build effects no other node has. Pick a recipe to start.',
-  keywords: ['expression', 'formula', 'math', 'code', 'pixel', 'custom', 'shader', 'glsl', 'per pixel', 'equation', 'script', 'effect', 'recipe', 'rgb split', 'scanlines', 'threshold', 'posterize'],
+  keywords: ['expression', 'formula', 'math', 'code', 'pixel', 'custom', 'shader', 'glsl', 'per pixel', 'equation', 'script', 'effect', 'recipe', 'rgb split', 'scanlines', 'threshold', 'posterize', 'Picture Formula'],
   guide: {
     does: 'Runs your short lines for every pixel. Each line sets one value from a sum, for example  r = r * 0.5  halves the red.',
     steps: [
@@ -60,7 +60,7 @@ export default defineNode({
       examples: PICTURE_RECIPES,
       examplesLabel: 'Recipes',
       chips: PICTURE_CHIPS,
-      editorTitle: 'Picture Formula',
+      editorTitle: 'Image Expression',
       problem: pictureProblem,
       label: 'Lines to run',
       hint: HELP,

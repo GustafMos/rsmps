@@ -3,9 +3,9 @@
  *
  * "The picture scene" is the SDF Scene whose picture the viewer shows: that is what the handles are drawn over and what a tap picks from.
  * It is found from the viewed node:
- *  - the SDF Scene node itself, or its Scene Output;
+ *  - the SDF Scene node itself, or its SDF Render;
  *  - an SDF node inside a scene (a shape, combine, move or modify has no picture of its own): the NEAREST scene around it, so the viewer
- *    falls back to that scene's Scene Output (`sdfViewFallback`) instead of saying "no image";
+ *    falls back to that scene's SDF Render (`sdfViewFallback`) instead of saying "no image";
  *  - any other node that exactly one SDF Scene feeds on its own level (an effect after the scene, an Output).
  */
 import { defOf, groupAtPath, levelGraph, nodeAtPath, PATH_SEP } from '../../engine/group';
@@ -61,7 +61,7 @@ export function sdfPictureScene(root: GraphDoc, viewed: string | null, registry:
 
 /**
  * The node the viewer should draw INSTEAD of the viewed one, or null for no change. Only SDF nodes inside a scene (they make a shape tree, not
- * a picture) are replaced, by the Scene Output of the nearest scene around them: the picture of the scene they belong to.
+ * a picture) are replaced, by the SDF Render of the nearest scene around them: the picture of the scene they belong to.
  */
 export function sdfViewFallback(root: GraphDoc, viewed: string | null, registry: Pick<Registry, 'get'>): string | null {
   if (!viewed) return null;
