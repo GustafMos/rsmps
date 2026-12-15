@@ -1,4 +1,4 @@
-# Beat Detect
+# Beat Detector
 
 _Math & Utility_
 
@@ -46,6 +46,6 @@ Finds the beat of a sound and gives you numbers that pulse on every hit, ramp th
 
 ## Connect next
 
-- [Note Pulse](midi-trigger.md)
+- [MIDI Trigger](midi-trigger.md)
 - [Envelope Follower](audio-level.md)
-- [Animate](animate.md)
+- [LFO](animate.md)

@@ -8,7 +8,7 @@ Cross-fade between two images. If they differ in size, image B is stretched to t
 
 1. Wire a picture into A.
 2. You can also wire a picture into B (optional).
-3. Change Factor in the panel until it looks right. Factor: 0 = only A, 1 = only B. Wire a number (e.g. Animate) to fade over time.
+3. Change Factor in the panel until it looks right. Factor: 0 = only A, 1 = only B. Wire a number (e.g. LFO) to fade over time.
 4. Use the Image output: wire it into the next effect, or into Output to see the result.
 
 ## Needs to be wired

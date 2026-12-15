@@ -3,13 +3,13 @@ import { wholeCycles } from '../../lib/loop-snap';
 import { sdfMod, sdfValue } from '../../lib/sdf-scene';
 import { SHAPE_TOOL_INPUTS, SHAPE_TOOL_OUTPUTS, shapeToolGuide, shapeToolOutputs, shapeToolSummary } from '../../lib/shape3d-tool';
 
-/** Bumpy 3D: roughens the surface of a Solid with noise, optionally moving. One job. */
+/** Displace 3D: roughens the surface of a Solid with noise, optionally moving. One job. */
 export default defineNode({
   id: 'bumpy-3d',
-  title: 'Bumpy 3D',
+  title: 'Displace 3D',
   category: 'generate',
   description: 'Makes the surface of a 3D shape bumpy, like rock or a lumpy potato. Wire the Solid of a 3D Object or 3D Boolean into it.',
-  keywords: ['3d', 'bumpy', 'noise', 'displace', 'rough', 'rock', 'lumpy', 'solid', 'modifier'],
+  keywords: ['3d', 'bumpy', 'noise', 'displace', 'rough', 'rock', 'lumpy', 'solid', 'modifier', 'Bumpy 3D'],
   guide: shapeToolGuide('Roughens the surface of a 3D shape with bumps.', ['Raise Amount to make the bumps taller. Change Bump size: small numbers give big slow bumps, large numbers give fine ones.', 'Set Animate to make the bumps move. It loops exactly.']),
   inputs: SHAPE_TOOL_INPUTS,
   outputs: SHAPE_TOOL_OUTPUTS,

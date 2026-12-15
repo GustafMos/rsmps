@@ -15,16 +15,16 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 ## Nodes that make regions (11)
 
 - [Animal Pose](../nodes/animal-pose.md)
-- [Detect Blobs](../nodes/detect-blobs.md)
-- [Detect Color](../nodes/detect-color.md)
-- [Detect Faces](../nodes/detect-faces.md)
+- [Blob Tracker](../nodes/detect-blobs.md)
+- [Color Tracker](../nodes/detect-color.md)
+- [Face Tracker](../nodes/detect-faces.md)
 - [Detect Motion](../nodes/detect-motion.md)
-- [Find Objects](../nodes/find-objects.md)
+- [Object Detection](../nodes/find-objects.md)
 - [Marker Camera](../nodes/marker-camera.md)
 - [Filter Regions](../nodes/region-filter.md)
 - [Transform Regions](../nodes/region-transform.md)
 - [Regions From Mask](../nodes/regions-from-mask.md)
-- [Track](../nodes/track.md)
+- [Tracker](../nodes/track.md)
 
 ## Nodes that take regions (12)
 
@@ -38,5 +38,5 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [Region Trails](../nodes/region-trails.md)
 - [Transform Regions](../nodes/region-transform.md)
 - [Regions To Mask](../nodes/regions-to-mask.md)
-- [Track](../nodes/track.md)
+- [Tracker](../nodes/track.md)
 - [Scatter](../nodes/scatter.md)

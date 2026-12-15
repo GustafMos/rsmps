@@ -8,7 +8,7 @@ Turns the image into two tones depending on brightness, and also outputs the res
 
 1. Wire a picture into Image.
 2. You can also wire a mask into Mask (optional).
-3. Change Threshold, Softness and Dark color in the panel until it looks right. Softness: 0 = hard edge between the two tones.
+3. Change Threshold, Softness and Low color in the panel until it looks right. Softness: 0 = hard edge between the two tones.
 4. Its outputs are Image and Mask: wire the ones you need into the nodes that use them.
 
 ## Needs to be wired
@@ -19,8 +19,8 @@ Turns the image into two tones depending on brightness, and also outputs the res
 
 - **Threshold**: Starts at 0.5. Goes from 0 to 1.
 - **Softness**: 0 = hard edge between the two tones. Starts at 0. Goes from 0 to 0.5.
-- **Dark color**: A color, starting at #000000.
-- **Light color**: A color, starting at #ffffff.
+- **Low color**: A color, starting at #000000.
+- **High color**: A color, starting at #ffffff.
 - **Red**: A switch, on to start with.
 - **Green**: A switch, on to start with.
 - **Blue**: A switch, on to start with.

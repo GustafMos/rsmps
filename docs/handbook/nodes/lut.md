@@ -43,6 +43,6 @@ Applies a .cube lookup table (1D or 3D, up to 65 points) with tetrahedral or tri
 
 ## Connect next
 
-- [Color Adjust](color-adjust.md)
+- [Color Correct](color-adjust.md)
 - [Color Space](color-space.md)
 - [Color Wheels](color-wheels.md)

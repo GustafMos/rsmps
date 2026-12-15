@@ -14,16 +14,16 @@ interface Built { key: string; parts: ModelPart[]; lines: number }
 const cache = new WeakMap<PointsValue, Built>();
 
 /**
- * Join Nearby Points: a thin line between each point and its nearest neighbours: the look of a constellation or a network. A Path holds
+ * Connect Points: a thin line between each point and its nearest neighbours: the look of a constellation or a network. A Path holds
  * only ONE line, so the lines leave as a real 3D Model (thin bars with no shading, each end the colour of its point), drawn at once
  * with a built-in camera like Tube Along Path. The same model goes into a 3D Scene.
  */
 export default defineNode({
   id: 'join-nearby-points',
-  title: 'Join Nearby Points',
+  title: 'Connect Points',
   category: 'points',
   description: 'Draws a thin line from each point to its nearest neighbours: a constellation or network look. The lines are a real 3D Model, shown as a picture straight away; wire the Picture into Glow for shining threads.',
-  keywords: ['join', 'connect', 'lines', 'links', 'network', 'constellation', 'plexus', 'web', 'graph', 'neighbours', 'neighbors', 'nearby', 'points', 'threads', 'mesh', 'wires'],
+  keywords: ['join', 'connect', 'lines', 'links', 'network', 'constellation', 'plexus', 'web', 'graph', 'neighbours', 'neighbors', 'nearby', 'points', 'threads', 'mesh', 'wires', 'Join Nearby Points'],
   guide: {
     does: 'Connects every point to the few points nearest to it with thin lines, so a cloud of dots becomes a web.',
     steps: [

@@ -20,7 +20,7 @@ Exposure in stops in linear light, with black point, a soft highlight shoulder, 
 - **Exposure**: Multiplies LINEAR light by 2^stops (one stop = double / half the light). Starts at 0. Goes from -8 to 8.
 - **Black point**: Linear value that becomes black: v = (lin - black) / (1 - black), applied before the exposure. Starts at 0. Goes from 0 to 0.5.
 - **Highlight rolloff**: Soft shoulder: values above the knee (1 - roll-off, linear) approach white smoothly instead of clipping. 0 = hard clip. Starts at 0. Goes from 0 to 1.
-- **Tone map**: Per-channel curves applied to the exposed LINEAR values. Extended Reinhard: x(1 + x/W^2)/(1 + x). Hable: the Uncharted 2 curve normalized so the white point maps to 1. These are simple documented curves, NOT ACES or AgX. They darken the mid-tones: add exposure to compensate. Choices: Shoulder only; Extended Reinhard; Filmic Hable. Starts as Shoulder only.
+- **Tone map**: Per-channel curves applied to the exposed LINEAR values. Extended Reinhard: x(1 + x/W^2)/(1 + x). Hable: the Uncharted 2 curve normalized so the white point maps to 1. These are simple documented curves, NOT ACES or AgX. They darken the mid-tones: add exposure to compensate. Choices: Shoulder only; Reinhard; Hable. Starts as Shoulder only.
 - **White point**: The linear value that maps to white. Starts at 4. Goes from 1 to 16.
 - **Red**: A switch, on to start with.
 - **Green**: A switch, on to start with.
@@ -43,7 +43,7 @@ Exposure in stops in linear light, with black point, a soft highlight shoulder, 
 
 ## Connect next
 
-- [Color Adjust](color-adjust.md)
+- [Color Correct](color-adjust.md)
 - [Color Space](color-space.md)
 - [Scope](scope.md)
 

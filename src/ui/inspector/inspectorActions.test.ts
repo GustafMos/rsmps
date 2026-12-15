@@ -13,6 +13,7 @@ const { registerBuiltins } = await import('../../engine/nodes');
 const { createGraph } = await import('../../engine/graph');
 const { INSPECTOR_ACTIONS, actionsFor, sectionsOf } = await import('./inspectorActions');
 const { pagesOf, shownPage } = await import('./inspectorTabs');
+import { readDestinations } from '../../engine/lib/output-destinations';
 import { stampIntoLandscape } from '../../engine/lib/terrain-stamp-setup';
 import { makeNormalMap, maskByFacing } from '../../engine/lib/facing-setup';
 import { attachAsDepthLayer } from '../../engine/lib/layer-setup';
@@ -85,6 +86,24 @@ describe('inspector actions', () => {
     ed.undo();
     expect(ed.level.nodes.some((n) => n.type === 'corner-pin')).toBe(false);
     expect(link('p', 'out')).toBe(true);
+  });
+
+  it('Output gets Add Projection Map (one undo step, not offered twice); picking a surface is not an undo step', () => {
+    const pic: NodeInstance = { id: 'p', type: 'test-pattern', x: 0, y: 0, params: {} };
+    const out: NodeInstance = { id: 'out', type: 'image-out', x: 600, y: 0, params: {} };
+    const ed = setup([pic, out]);
+    ed.loadGraph({ ...createGraph('t'), nodes: [pic, out], edges: [{ id: 'e0', from: { node: 'p', port: 'image' }, to: { node: 'out', port: 'image' } }] } as GraphDoc);
+    expect(actionsFor(ctxFor(ed, out)).map((a) => a.id)).toContain('projection-map');
+    const id = ed.addProjectionMapBeforeOutput('out')!;
+    expect(ed.level.nodes.find((n) => n.id === id)!.type).toBe('projection-map');
+    expect(ed.level.edges.some((e) => e.from.node === 'p' && e.to.node === id && e.to.port === 'image')).toBe(true);
+    expect(ed.level.edges.some((e) => e.from.node === id && e.to.node === 'out')).toBe(true);
+    expect(actionsFor(ctxFor(ed, out)).map((a) => a.id)).not.toContain('projection-map');
+    expect(ed.addProjectionMapBeforeOutput('out')).toBeNull();
+    ed.selectSurface(id, 's9');
+    expect(ed.level.nodes.find((n) => n.id === id)!.params.selected).toBe('s9');
+    ed.undo();
+    expect(ed.level.nodes.some((n) => n.type === 'projection-map')).toBe(false);
   });
 
   it('Add Corner Pin with nothing wired adds it wired to the Output', () => {
@@ -200,7 +219,7 @@ describe('inspector actions', () => {
     }
   });
 
-  it('offers "Freeze into 3D" on Person Mask, Track Camera and World AR Camera, one undo step, wires visible', () => {
+  it('offers "Freeze into 3D" on Person Mask, Camera Tracker and World AR Camera, one undo step, wires visible', () => {
     for (const type of ['person-mask', 'track-camera', 'world-ar']) {
       const node: NodeInstance = { id: 'n', type, x: 0, y: 0, params: {} };
       expect(actionsFor(ctxFor(setup([node]), node)).map((a) => a.id), type).toContain('freeze-into-3d');
@@ -219,7 +238,7 @@ describe('inspector actions', () => {
     expect(ed.level.nodes.length).toBe(before);
   });
 
-  it('offers the Find Objects setups: each one undo step, wires visible, twice adds nothing', () => {
+  it('offers the Object Detection setups: each one undo step, wires visible, twice adds nothing', () => {
     const nodes: NodeInstance[] = [
       { id: 'v', type: 'solid', x: 0, y: 0, params: {} },
       { id: 'f', type: 'find-objects', x: 300, y: 0, params: {} },
@@ -262,7 +281,7 @@ describe('inspector actions', () => {
     expect(shownPage('add', ['settings', 'add'])).toBe('add');
   });
 
-  it('Mask by facing direction adds Depth from Picture -> Normal Map -> Facing Mask in one undo step', () => {
+  it('Mask by facing direction adds Depth from Image -> Normal Map -> Facing Mask in one undo step', () => {
     const node: NodeInstance = { id: 'g', type: 'media-in', x: 100, y: 50, params: {} };
     const ed = setup([node]);
     expect(actionsFor(ctxFor(ed, node)).map((a) => a.id)).toContain('facing-setup');
@@ -383,5 +402,61 @@ describe('attach as Depth layer and Pick layer', () => {
     expect(ed.state.selection).toEqual([id]);
     ed.undo();
     expect(ed.level.nodes).toHaveLength(1);
+  });
+});
+
+describe('Projectors side by side', () => {
+  const build = () => {
+    const pic: NodeInstance = { id: 'p', type: 'test-pattern', x: 0, y: 0, params: {} };
+    const out: NodeInstance = { id: 'out', type: 'image-out', x: 600, y: 0, params: {} };
+    const ed = setup([pic, out]);
+    ed.loadGraph({ ...createGraph('t'), nodes: [pic, out], edges: [{ id: 'e0', from: { node: 'p', port: 'image' }, to: { node: 'out', port: 'image' } }] } as GraphDoc);
+    return { ed, out };
+  };
+
+  it.each([2, 3])('%i projectors: real Crop -> Edge Blend -> Corner Pin -> Output chains, labels, display rows, ONE undo step', (n) => {
+    const { ed, out } = build();
+    const before = JSON.stringify(ed.level);
+    expect(actionsFor(ctxFor(ed, out)).map((a) => a.id)).toContain('projectors-side-by-side');
+    const outs = ed.setUpProjectorsSideBySide('out', n, 15)!;
+    expect(outs).toHaveLength(n);
+    expect(outs[0]).toBe('out');
+    const count = (t: string) => ed.level.nodes.filter((x) => x.type === t).length;
+    expect(count('crop')).toBe(n);
+    expect(count('edge-blend')).toBe(n);
+    expect(count('corner-pin')).toBe(n);
+    expect(count('image-out')).toBe(n);
+    expect(ed.level.edges).toHaveLength(n * 4);
+    const w = 1 / (n - (n - 1) * 0.15);
+    outs.forEach((oid, i) => {
+      const o = ed.level.nodes.find((x) => x.id === oid)!;
+      expect(o.label).toBe(`Projector ${i + 1}`);
+      expect(readDestinations(o.params).filter((d) => d.kind === 'display' && d.on)).toHaveLength(1);
+      expect(o.params.frame).toBe('custom');
+      expect(o.params.frameHeight).toBe(ed.level.project.height);
+      const into = (id: string) => ed.level.nodes.find((x) => x.id === ed.level.edges.find((e) => e.to.node === id && e.to.port === 'image')!.from.node)!;
+      const pin = into(oid);
+      const blend = into(pin.id);
+      const crop = into(blend.id);
+      expect([pin.type, blend.type, crop.type]).toEqual(['corner-pin', 'edge-blend', 'crop']);
+      expect(ed.level.edges.some((e) => e.from.node === 'p' && e.to.node === crop.id)).toBe(true);
+      expect(crop.params.mode).toBe('rect');
+      expect((crop.params.size as number[])[0]).toBeCloseTo(w, 6);
+      expect((crop.params.position as number[])[0]).toBeCloseTo(i === n - 1 ? 1 - w : i * w * 0.85, 6);
+      expect(blend.params.left).toBe(i === 0 ? 0 : 15);
+      expect(blend.params.right).toBe(i === n - 1 ? 0 : 15);
+    });
+    expect(ed.level.edges.some((e) => e.from.node === 'p' && e.to.node === 'out')).toBe(false);
+    expect(actionsFor(ctxFor(ed, ed.level.nodes.find((x) => x.id === 'out')!)).map((a) => a.id)).not.toContain('projectors-side-by-side');
+    expect(ed.setUpProjectorsSideBySide('out', n, 15)).toBeNull();
+    ed.undo();
+    expect(JSON.stringify(ed.level)).toBe(before);
+  });
+
+  it('is not offered without a picture wired into Image', () => {
+    const out: NodeInstance = { id: 'out', type: 'image-out', x: 600, y: 0, params: {} };
+    const ed = setup([out]);
+    expect(actionsFor(ctxFor(ed, out)).map((a) => a.id)).not.toContain('projectors-side-by-side');
+    expect(ed.setUpProjectorsSideBySide('out', 2, 15)).toBeNull();
   });
 });

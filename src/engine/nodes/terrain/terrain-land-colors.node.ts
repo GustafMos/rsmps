@@ -4,7 +4,7 @@ import { DEFAULT_LAND_COLORS, LAND_LAYERS, LAND_LOOKS, landShader, landUniforms,
 import { TERRAIN_NOISE_WGSL, terrainTex } from '../../lib/terrain';
 
 /**
- * Land Colors: paints a top-down colour picture of a terrain by simple rules (sand on the low ground, grass, forest floor, rock on steep
+ * Terrain Colors: paints a top-down colour picture of a terrain by simple rules (sand on the low ground, grass, forest floor, rock on steep
  * slopes, snow on the peaks, water from a River mask). Wire the picture into Terrain 3D's "Colors from above" or Terrain to Mesh's Colors.
  * It reads only the terrain, the optional River mask and its own settings.
  */
@@ -31,7 +31,7 @@ const colorParam = (k: LandLayer) =>
 
 export default defineNode({
   id: 'land-colors',
-  title: 'Land Colors',
+  title: 'Terrain Colors',
   category: 'terrain',
   description:
     'Paints a colour picture of the land seen from above: sand on the beaches, grass on flat ground, forest in the middle, rock on steep slopes and snow on the peaks. Wire it into Terrain 3D (Colors from above) to colour the 3D land, or use the picture alone as a map.',
@@ -46,7 +46,7 @@ export default defineNode({
     needs: [{ input: 'terrain', hint: 'The land to colour.' }],
     seeAlso: ['terrain-3d', 'terrain-slope-mask', 'terrain-height-mask', 'terrain-mountains'],
   },
-  keywords: ['terrain', 'land', 'colors', 'colours', 'paint', 'texture', 'map', 'grass', 'sand', 'rock', 'snow', 'forest', 'biome', 'top down', 'pixel art', 'world map', 'autumn', 'desert', 'alpine'],
+  keywords: ['terrain', 'land', 'colors', 'colours', 'paint', 'texture', 'map', 'grass', 'sand', 'rock', 'snow', 'forest', 'biome', 'top down', 'pixel art', 'world map', 'autumn', 'desert', 'alpine', 'Land Colors'],
   inputs: {
     terrain: { type: 'terrain', label: 'Terrain', required: true },
     river: { type: 'mask', label: 'River mask' },

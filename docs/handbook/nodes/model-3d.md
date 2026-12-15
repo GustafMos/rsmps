@@ -66,5 +66,5 @@ Renders an imported 3D model (.glb, self-contained .gltf, or .obj) with the same
 
 - [3D Object](object-3d.md)
 - [3D Modeler](modeler-3d.md)
-- [Lumpy 3D](lumpy-3d.md)
+- [Noise Deform 3D](lumpy-3d.md)
 - [Model Part](model-part.md)

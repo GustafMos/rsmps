@@ -59,6 +59,6 @@ Scanner effects that move through the depth of a picture: a sheet of light sweep
 
 ## Connect next
 
-- [Scan Line Relief](line-modulation.md)
+- [Line Displacement](line-modulation.md)
 - [Slit Scan](slit-scan.md)
 - [Despeckle](despeckle.md)

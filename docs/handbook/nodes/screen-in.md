@@ -45,7 +45,7 @@ Nothing goes in: this node makes its result by itself.
 
 ## Connect next
 
-- [Webcam](camera-in.md)
+- [Camera In](camera-in.md)
 - [Merge](merge.md)
 
 ## See it working

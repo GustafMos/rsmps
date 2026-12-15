@@ -7,17 +7,17 @@ Makes funny face distortions, like the big-eyes and swirl filters in selfie apps
 ## How to use
 
 1. Wire your picture into Picture.
-2. Add Detect Faces, wire the same picture into it, then wire its Faces into Faces.
+2. Add Face Tracker, wire the same picture into it, then wire its Faces into Faces.
 3. Pick an Effect. Turn Strength up for more, and Size to cover more of the face.
 
 ## Needs to be wired
 
 - **Picture** _(needed)_: The picture with faces in it.
-- **Faces** _(needed)_: Where the faces are: they come from Detect Faces.
+- **Faces** _(needed)_: Where the faces are: they come from Face Tracker.
 
 ## In more detail
 
-Funny face filters: blow up the eyes or mouth, shrink or swell the whole face, stretch, squish or swirl it. It warps every face that Detect Faces found, and leaves the rest of the picture alone.
+Funny face filters: blow up the eyes or mouth, shrink or swell the whole face, stretch, squish or swirl it. It warps every face that Face Tracker found, and leaves the rest of the picture alone.
 
 ## Settings
 
@@ -46,7 +46,7 @@ Funny face filters: blow up the eyes or mouth, shrink or swell the whole face, s
 
 ## Connect next
 
-- [Detect Faces](detect-faces.md)
+- [Face Tracker](detect-faces.md)
 - [Stamp On Regions](region-stamp.md)
 - [Effects On Regions](region-fx.md)
 

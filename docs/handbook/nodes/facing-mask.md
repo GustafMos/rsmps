@@ -6,7 +6,7 @@ Picks the parts of a picture that face a direction (the undersides, the tops, on
 
 ## How to use
 
-1. Wire a normal map into Normal map. Make one with a Normal Map node: for a photo, feed it a Depth from Picture result and set Height from to Depth map.
+1. Wire a normal map into Normal map. Make one with a Normal Map node: for a photo, feed it a Depth from Image result and set Height from to Depth map.
 2. Pick which way the parts should face: Down, Up, Left, Right or Toward you.
 3. Make Width bigger to take in more of the surface, and Softness bigger for a gentler edge.
 4. Wire the Mask output into the Mask socket of an effect to limit it to those parts.
@@ -39,7 +39,7 @@ Picks the parts of a picture that face a direction, using a normal map: the unde
 ## Connect next
 
 - [Normal Map](normal-map.md)
-- [Depth from Picture](depth-estimate.md)
+- [Depth from Image](depth-estimate.md)
 - [Feather Mask](mask-feather.md)
 
 ## See it working

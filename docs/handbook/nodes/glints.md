@@ -1,4 +1,4 @@
-# Glints
+# Star Glow
 
 _Filter_
 
@@ -48,4 +48,4 @@ Star-shaped rays of light from the brightest points, like a star filter on a len
 
 - [Bloom](bloom.md)
 - [Directional Blur](directional-blur.md)
-- [Warped Echo](feedback-trail.md)
+- [Feedback Warp](feedback-trail.md)

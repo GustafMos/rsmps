@@ -20,7 +20,7 @@ export default defineNode({
   id: 'sdf-shape',
   title: 'SDF Shape',
   category: 'sdf',
-  description: 'One solid shape for an SDF Scene: sphere, box, rounded box, torus, capsule, cylinder, cone, plane, octahedron or an extruded picture. Move, turn, size and colour it on its own. Combine shapes with SDF Combine.',
+  description: 'One solid shape for an SDF Scene: sphere, box, rounded box, torus, capsule, cylinder, cone, plane, octahedron or an extruded picture. Move, turn, size and colour it on its own. Combine shapes with SDF Boolean.',
   guide: {
     does: 'One solid shape for an SDF Scene: sphere, box, rounded box, torus, capsule, cylinder, cone, plane, octahedron or an extruded picture. Move, turn, size and colour it on its own.',
     steps: [

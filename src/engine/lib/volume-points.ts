@@ -1,5 +1,5 @@
 /**
- * Volumes as points: a cloud of smoke, fire or fog (a gas field, a fog, a Fog from Points cloud) turned back into points, one point
+ * Volumes as points: a cloud of smoke, fire or fog (a gas field, a fog, a Volume from Points cloud) turned back into points, one point
  * wherever the cloud is thick enough. The other direction (points to cloud) is lib/points-fog.ts and the gas nodes.
  *
  *  - `gasPointsGpu`: a gas field as a picture of tiles (lib/gas/render.ts `GasAtlas`) to points ON THE CARD (PointsValue.gpu), one compute
@@ -30,7 +30,7 @@ export interface GasPointsOptions {
   lo: [number, number, number];
   hi: [number, number, number];
   look: GasLook;
-  /** `gas`: density 0..4 (a simulation). `unit`: density already 0..1 (Fog from Points), times `scale`. */
+  /** `gas`: density 0..4 (a simulation). `unit`: density already 0..1 (Volume from Points), times `scale`. */
   densityIs?: 'gas' | 'unit';
   scale?: number;
   /** The simulation's velocity per cell (vec4f, in cells per second), when it has one. */

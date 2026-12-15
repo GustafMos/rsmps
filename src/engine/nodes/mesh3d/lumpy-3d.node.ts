@@ -9,17 +9,17 @@ import type { ModelPart } from '../../types';
 const cache = new MeshCache<ParsedModel>(4);
 
 /**
- * Lumpy 3D: pushes the surface of a real 3D Model in and out with 3D noise, like hand-made clay. The noise is read in the model's own
+ * Noise Deform 3D: pushes the surface of a real 3D Model in and out with 3D noise, like hand-made clay. The noise is read in the model's own
  * space at welded points (same spot = same push), so seams never open; normals are recomputed. Animate = whole cycles per loop (it loops
  * exactly); an animated result is handed to the renderer as a "live" mesh so one GPU buffer is rewritten instead of a new one per frame.
  * Needs enough triangles to show small lumps: put Smooth 3D before it.
  */
 export default defineNode({
   id: 'lumpy-3d',
-  title: 'Lumpy 3D',
+  title: 'Noise Deform 3D',
   category: 'generate',
-  description: 'Makes a 3D Model lumpy and uneven, like hand-made clay or a potato. For 3D Models; for Solids use Bumpy 3D.',
-  keywords: ['3d', 'lumpy', 'noise', 'displace', 'organic', 'hand-made', 'handmade', 'wobble', 'irregular', 'deform', 'clay', 'model', 'mesh'],
+  description: 'Makes a 3D Model lumpy and uneven, like hand-made clay or a potato. For 3D Models; for Solids use Displace 3D.',
+  keywords: ['3d', 'lumpy', 'noise', 'displace', 'organic', 'hand-made', 'handmade', 'wobble', 'irregular', 'deform', 'clay', 'model', 'mesh', 'Lumpy 3D'],
   guide: {
     does: 'Pushes the surface of a 3D Model in and out in a random, natural way, so a perfect shape looks hand-made.',
     steps: [

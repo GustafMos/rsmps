@@ -32,7 +32,7 @@ Nothing goes in: this node makes its result by itself.
 
 ## Connect next
 
-- [Webcam](camera-in.md)
+- [Camera In](camera-in.md)
 
 ## See it working
 

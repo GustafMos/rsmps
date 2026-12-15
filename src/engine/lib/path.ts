@@ -1,5 +1,5 @@
 /**
- * Paths: a curve through control points, resampled evenly by distance. Pure maths (no GPU), shared by Draw Path, Polygon Mask,
+ * Paths: a curve through control points, resampled evenly by distance. Pure maths (no GPU), shared by Draw Path, Roto Shape,
  * Motion Path and the 3D path nodes. The value that travels on a `path` wire is `PathValue` (types.ts).
  *
  * Picture convention: a path drawn on the picture lies on the ground, 4 scene units across:

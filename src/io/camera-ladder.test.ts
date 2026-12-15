@@ -121,7 +121,7 @@ describe('two device cameras at once', () => {
     expect(kit.gum.length).toBe(1);
   });
 
-  it('two Webcam nodes that ask for the same camera share one stream', async () => {
+  it('two Camera In nodes that ask for the same camera share one stream', async () => {
     setup('pair720');
     live.drawable({ ...BACK, controls: { zoom: 2 } } as never);
     live.drawable({ ...BACK, freeze: true } as never);

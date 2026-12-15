@@ -218,7 +218,7 @@ export async function cameraPermission(): Promise<CameraPermission> {
   }
 }
 
-export const CAMERA_BLOCKED = 'Camera permission was denied. Select the Webcam node and press "Allow camera", or allow the camera for this site in the browser\'s site settings.';
+export const CAMERA_BLOCKED = 'Camera permission was denied. Select the Camera In node and press "Allow camera", or allow the camera for this site in the browser\'s site settings.';
 
 /* ----------------------------------------- sources ---------------------------------------------- */
 
@@ -295,7 +295,7 @@ export class LiveSources {
   crowd: CrowdProvider | null = null;
   /** Set by createIo: the kept screen captures. */
   screen: ScreenProvider | null = null;
-  /** Set by createIo in the desktop app: the pages the desktop app draws (Web Page node). */
+  /** Set by createIo in the desktop app: the pages the desktop app draws (Browser Source node). */
   webpage: WebPageProvider | null = null;
   private crowdCanvases = new Map<string, HTMLCanvasElement>();
   /**
@@ -1383,7 +1383,7 @@ export class LiveSources {
     if (!this.turnTimer) this.turnTimer = setInterval(() => this.turnTick(), TURN_TICK_MS);
   }
 
-  /** The Webcam whose inspector is open (null: none). Under Role Automatic that camera is the main one. */
+  /** The Camera In whose inspector is open (null: none). Under Role Automatic that camera is the main one. */
   viewCamera(req: LiveRequest | null): void {
     this.viewedKey = req && req.kind === 'camera' ? sourceKey(req) : '';
   }
@@ -1843,7 +1843,7 @@ export class LiveSources {
   }
 
   /**
-   * The Web Page node's picture: the desktop app's latest picture of the page (BGRA, premultiplied), uploaded as RGBA when it is newer than
+   * The Browser Source node's picture: the desktop app's latest picture of the page (BGRA, premultiplied), uploaded as RGBA when it is newer than
    * the one on the GPU. Throws a sentence when the page cannot be shown; null while the first picture is on its way.
    */
   private async webpageFrame(e: Entry, req: Extract<LiveRequest, { kind: 'webpage' }>): Promise<LiveFrame | null> {

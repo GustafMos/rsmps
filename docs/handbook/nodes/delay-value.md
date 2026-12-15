@@ -1,4 +1,4 @@
-# Delay Number
+# Delay Value
 
 _Math & Utility_
 
@@ -29,5 +29,5 @@ The number (or the vector) as it was a moment ago. Wire the same number through 
 ## Connect next
 
 - [Random](random.md)
-- [Smooth / Interpolate](smooth.md)
-- [Number](value.md)
+- [Smooth](smooth.md)
+- [Value](value.md)

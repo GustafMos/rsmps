@@ -106,7 +106,7 @@ function pictureSource(g: GraphDoc, def: AnyNodeDef, nodeId: string): Edge['from
 
 /** Detectors offered for an empty Regions input. */
 const DETECTORS = [
-  { type: 'detect-blobs', label: 'Add Detect Blobs' },
+  { type: 'detect-blobs', label: 'Add Blob Tracker' },
   { type: 'detect-motion', label: 'Add Detect Motion' },
 ];
 

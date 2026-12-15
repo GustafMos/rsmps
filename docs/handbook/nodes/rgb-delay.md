@@ -52,5 +52,5 @@ Splits the color channels in time and space: red from a moment earlier, blue fro
 ## Connect next
 
 - [Slit Scan](slit-scan.md)
-- [Datamosh Span](datamosh.md)
+- [Datamosh](datamosh.md)
 - [Digital Glitch](glitch.md)

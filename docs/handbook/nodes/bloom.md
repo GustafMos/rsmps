@@ -44,7 +44,7 @@ Makes bright areas glow by blurring them and adding the light back on top.
 ## Connect next
 
 - [Halation](halation.md)
-- [Datamosh Span](datamosh.md)
+- [Datamosh](datamosh.md)
 - [Codec Datamosh](datamosh-real.md)
 
 ## See it working

@@ -65,7 +65,7 @@ Tint and brighten the dark parts, the middle and the bright parts of a picture w
 ## Connect next
 
 - [Curves](curves.md)
-- [Color Adjust](color-adjust.md)
+- [Color Correct](color-adjust.md)
 - [Color Space](color-space.md)
 
 ## See it working

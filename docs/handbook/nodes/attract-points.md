@@ -1,4 +1,4 @@
-# Attract
+# Attractor
 
 _Points_
 
@@ -21,8 +21,8 @@ Pulls points toward a position, or toward the nearest spot on a path.
 - **Position Y**: Starts at 0. Goes from -100 to 100.
 - **Position Z**: Starts at 0. Goes from -100 to 100.
 - **Strength**: 0 = no pull, 1 = every point lands on the spot. Starts at 0.5. Goes from 0 to 1.
-- **Only selected**: On: only points picked with Select Points are changed (a soft pick changes them less). The others stay exactly as they are. A switch, off to start with.
-- **Selection name** _(advanced)_: Which pick to use, when you made more than one with Select Points. Normally leave it as it is. Text, starting as "selected".
+- **Only selected**: On: only points picked with Group Points are changed (a soft pick changes them less). The others stay exactly as they are. A switch, off to start with.
+- **Selection name** _(advanced)_: Which pick to use, when you made more than one with Group Points. Normally leave it as it is. Text, starting as "selected".
 - **Reach**: Only points closer than this are pulled, the nearest the most. 0 = all points. Starts at 0. Goes from 0 to 100.
 
 ## Wires in

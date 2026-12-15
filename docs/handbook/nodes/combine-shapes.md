@@ -35,4 +35,4 @@ Cuts one shape out of another, joins them, or keeps only where they overlap. Wor
 
 - [Shape](shape.md)
 - [Combine Masks](mask-combine.md)
-- [SDF Combine](sdf-combine.md)
+- [SDF Boolean](sdf-combine.md)

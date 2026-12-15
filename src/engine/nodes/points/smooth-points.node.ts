@@ -19,7 +19,7 @@ export default defineNode({
       'Wire any points into Points. Smooth picks Places first: bumps in the cloud are ironed out.',
       'Strength is how far each step goes, and Times is how many steps. More of either smooths more. Places ease toward the surface without bunching up (Advanced: Keep spread out).',
       'Switch Smooth to Colors or Sizes to blur those between neighbours, or Your own value and type its name.',
-      'Tick Only selected to smooth only points picked with Select Points. Advanced: Reach sets how far a neighbour can be (0 works it out).',
+      'Tick Only selected to smooth only points picked with Group Points. Advanced: Reach sets how far a neighbour can be (0 works it out).',
     ],
     needs: [{ input: 'points', hint: 'Wire Points in (for example from To Points).' }],
     seeAlso: ['jitter-points', 'select-points', 'copy-from-nearby', 'merge-close-points'],

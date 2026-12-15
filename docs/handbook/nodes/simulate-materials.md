@@ -1,4 +1,4 @@
-# Simulate Materials
+# Material Solver
 
 _Points_
 
@@ -8,8 +8,8 @@ Runs liquid, sand, snow, jelly, metal and foam points together on the graphics c
 
 1. Add a 3D Object, then To Points with Where set to Fill the inside.
 2. Add Set Material and pick Liquid, Sand, Snow, Jelly, Metal or Foam.
-3. Wire it into Simulate Materials, then Draw Points to see it. For liquid that looks like water, wire Liquid only into Liquid Surface and Everything else into Draw Points.
-4. Quick ways: select the 3D Object, open Do more and press Turn into sand. To put a ball, box, cup or paddle in the way, click Simulate Materials and tick it under Things in the way (up to 8; moving ones push).
+3. Wire it into Material Solver, then Draw Points to see it. For liquid that looks like water, wire Liquid only into Liquid Surface and Everything else into Draw Points.
+4. Quick ways: select the 3D Object, open Do more and press Turn into sand. To put a ball, box, cup or paddle in the way, click Material Solver and tick it under Things in the way (up to 8; moving ones push).
 
 ## In more detail
 
@@ -57,4 +57,4 @@ Makes liquid, sand, snow, jelly, metal and foam points move and touch each other
 These templates use it. Open one and press play.
 
 - **Sand and water** (template): A cube of sand and a ball of water fall onto each other. Change what each is made of on Set Material.
-- **Ball through sand** (template): A ball rolls sideways through a pile of sand and pushes it aside. Click Simulate Materials: the ball is ticked under Things in the way.
+- **Ball through sand** (template): A ball rolls sideways through a pile of sand and pushes it aside. Click Material Solver: the ball is ticked under Things in the way.

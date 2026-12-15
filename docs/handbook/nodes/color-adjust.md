@@ -1,4 +1,4 @@
-# Color Adjust
+# Color Correct
 
 _Color_
 

@@ -1,4 +1,4 @@
-# Sprite Outline
+# Outline
 
 _Stylize_
 

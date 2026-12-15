@@ -50,4 +50,4 @@ Cuts the picture into squares, hexagons, irregular cells or rings, and makes eve
 
 - [Fractal Mirror](fractal-mirror.md)
 - [Hyperbolic Tiling](hyperbolic.md)
-- [Kaleidoscope / Mirror](kaleidoscope.md)
+- [Kaleidoscope](kaleidoscope.md)

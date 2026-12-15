@@ -37,4 +37,4 @@ Finds the people in a video or live camera and gives you a mask of them (1 = per
 
 - [AI Mask](ai-mask.md)
 - [Subject Mask](subject-mask.md)
-- [Webcam](camera-in.md)
+- [Camera In](camera-in.md)

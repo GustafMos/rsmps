@@ -31,7 +31,7 @@ export interface AudioBridge {
   recordStream(): MediaStream | null;
   onDevicesChanged(listener: () => void): () => void;
   sendNote(nodeId: string, note: number, velocity: number, on: boolean): void;
-  /** Picture to sound: the latest drawing for an Outlines to Sound node (null = none). */
+  /** Picture to sound: the latest drawing for an Outlines to Audio node (null = none). */
   setPath(nodeId: string, path: OutlinePathData | null): void;
   /** Feed a MediaStream (e.g. the phone's microphone) to a node's live input; null detaches. */
   setLiveStream(nodeId: string, stream: MediaStream | null): void;

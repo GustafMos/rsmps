@@ -1,5 +1,5 @@
 /**
- * Track Camera (`track-camera`). Always: stand-in, readable failures (web build / missing add-on), the whole process with a fake desktop host
+ * Camera Tracker (`track-camera`). Always: stand-in, readable failures (web build / missing add-on), the whole process with a fake desktop host
  * (frames sent at the right size and spacing, the result stored, the line on the node, a camera that moves with time and carries the floor, the
  * dots over the footage), and that Adjust / Show track points never need a new track.
  * The real COLMAP run on a synthetic clip with known cameras is src/engine/lib/camera-track-e2e.test.ts (opt-in).
@@ -65,11 +65,11 @@ const fakeHost = (log: { sizes: { width: number; height: number }[]; settings?: 
   },
 });
 
-describe('Track Camera', () => {
+describe('Camera Tracker', () => {
   it('needs the desktop app; until tracked the clip passes through and says what to do', async () => {
     const { t, rt, g, node, clip } = await setup(24, 12);
     const def = t.registry.get('track-camera')!;
-    expect(def.title).toBe('Track Camera');
+    expect(def.title).toBe('Camera Tracker');
     expect(def.category).toBe('transform');
     expect(def.requires).toEqual(['desktop']);
     expect(def.summary!(t.registry.get('track-camera')!.params as never, new Set())).toBe('Wire a clip, then press Track');

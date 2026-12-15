@@ -1,5 +1,5 @@
 /**
- * Track Camera: what COLMAP solved for a clip, turned into a camera that moves with the footage. Pure functions (no GPU, DOM or Node),
+ * Camera Tracker: what COLMAP solved for a clip, turned into a camera that moves with the footage. Pure functions (no GPU, DOM or Node),
  * tested in camera-track.test.ts.
  *
  * FRAMES. COLMAP's world has no floor and no size. `solveTrack` moves everything into this tool's frame (y up, the MIRROR convention of
@@ -377,7 +377,7 @@ function knownIndexAt(rec: TrackRecord, a: Adjust, seconds: number): number[] {
 }
 
 /**
- * The room as points (the Track Camera's "Room points"): every tracked spot with Adjust applied, white, in the same places on every frame
+ * The room as points (the Camera Tracker's "Room points"): every tracked spot with Adjust applied, white, in the same places on every frame
  * (so they stay stuck to the room). The spots the camera sees now are solid (alpha 1), the rest faint (0.35). At most `MAX_SHOWN_POINTS`.
  */
 export function roomPointsAt(rec: TrackRecord, a: Adjust, seconds: number): PointsValue | null {

@@ -22,7 +22,7 @@ export default defineNode({
   id: 'sdf-modify',
   title: 'SDF Modify',
   category: 'sdf',
-  hidden: true, // folded into Twist 3D, Bend 3D, Mirror 3D, Repeat 3D, Round 3D, Hollow 3D and Bumpy 3D; old projects still load
+  hidden: true, // folded into Twist 3D, Bend 3D, Mirror 3D, Repeat 3D, Bevel 3D, Hollow 3D and Displace 3D; old projects still load
   description: 'Changes everything that comes in: Mirror it, Repeat it in a grid, Round its edges, make it a hollow Shell, Twist or Bend it, or roughen it with noise (Displace).',
   guide: {
     does: 'Changes everything that comes in: Mirror it, Repeat it in a grid, Round its edges, make it a hollow Shell, Twist or Bend it, or roughen it with noise (Displace).',

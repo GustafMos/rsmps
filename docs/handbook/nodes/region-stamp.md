@@ -43,6 +43,6 @@ Places a sprite (an image, flare, emoji, logo...) on every region. Fit it to eac
 
 ## Connect next
 
-- [Track](track.md)
+- [Tracker](track.md)
 - [Detect Motion](detect-motion.md)
 - [Region Overlay](region-overlay.md)

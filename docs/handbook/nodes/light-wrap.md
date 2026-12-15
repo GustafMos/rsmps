@@ -38,10 +38,10 @@ Lays a picture with see-through parts (like a 3D render) over a background and l
 
 - [Merge](merge.md)
 - [3D Scene](scene-3d.md)
-- [Track Camera](track-camera.md)
+- [Camera Tracker](track-camera.md)
 
 ## See it working
 
 These templates use it. Open one and press play.
 
-- **Explosion in your footage** (template): Drop in a clip you filmed while moving, press Track on Track Camera, and an explosion goes off on the floor of your shot, lighting it and throwing shadows.
+- **Explosion in your footage** (template): Drop in a clip you filmed while moving, press Track on Camera Tracker, and an explosion goes off on the floor of your shot, lighting it and throwing shadows.

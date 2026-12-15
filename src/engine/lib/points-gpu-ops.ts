@@ -1,5 +1,5 @@
 /**
- * The point effects (Jitter, Noise Move, Attract, Set Attribute) as one compute shader over the pooled point textures
+ * The point effects (Jitter, Noise Move, Attractor, Set Attribute) as one compute shader over the pooled point textures
  * (PointsValue.gpu). Each run writes NEW textures and returns a GPU-only value. The maths matches points-ops.ts (the CPU path): the
  * same integer hashes and the same value noise, so both paths give the same numbers within float tolerance.
  */
@@ -326,7 +326,7 @@ export function noiseMoveOnGpu(gpu: NodeGpu, pv: PointsValue, strength: number, 
   return runPointsOp(gpu, pv, { op: 2, ip: [seed | 0, 0, 0, 0], a: [strength, inv, ox, oz], keepSurface: true });
 }
 
-/** Attract on the card. Same numbers as points-ops `attractPoints`. */
+/** Attractor on the card. Same numbers as points-ops `attractPoints`. */
 export function attractOnGpu(gpu: NodeGpu, pv: PointsValue, target: [number, number, number], strength: number, radius: number, path?: { pts: [number, number, number][] } | null): PointsValue {
   const pts = path && path.pts.length > 0 ? path.pts : null;
   const step = pts ? Math.max(1, Math.ceil((pv.count * pts.length) / 4e7)) : 1;

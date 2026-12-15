@@ -20,7 +20,7 @@ Applies a mask as the image alpha (alpha x mask), with optional edge shrink, fea
 - **Invert mask**: A switch, off to start with.
 - **Erode**: Starts at 0 pixels. Goes from 0 to 50.
 - **Feather**: Starts at 0 pixels. Goes from 0 to 50.
-- **Decontaminate**: Replaces the color of semi-transparent edge pixels with color from the inside of the subject. Starts at 0.6. Goes from 0 to 1.
+- **Despill**: Replaces the color of semi-transparent edge pixels with color from the inside of the subject. Starts at 0.6. Goes from 0 to 1.
 
 ## Wires in
 

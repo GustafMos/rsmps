@@ -1,4 +1,4 @@
-# Notes to Points
+# MIDI to Points
 
 _Points_
 

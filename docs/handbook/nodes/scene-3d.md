@@ -65,13 +65,13 @@ Puts several 3D models in one picture so they hide behind each other correctly. 
 - [3D Character](character-3d.md)
 - [3D Modeler](modeler-3d.md)
 - [3D Camera](camera.md)
-- [Depth Convert](depth-convert.md)
-- [Lens Blur](lens-blur.md)
+- [Depth Remap](depth-convert.md)
+- [Defocus](lens-blur.md)
 
 ## See it working
 
 These templates use it. Open one and press play.
 
-- **Explosion in your footage** (template): Drop in a clip you filmed while moving, press Track on Track Camera, and an explosion goes off on the floor of your shot, lighting it and throwing shadows.
+- **Explosion in your footage** (template): Drop in a clip you filmed while moving, press Track on Camera Tracker, and an explosion goes off on the floor of your shot, lighting it and throwing shadows.
 - **Donut with sprinkles** (template): A lumpy dough ring with pink icing, sprinkles on top, a plate, soft studio light and a blurred background. Change the colors and counts.
 - **Liquid in a scene** (template): Water pours onto a floor next to a ball, with a sky and a camera, all drawn together in one 3D Scene. Move the Camera to look around, or change the Liquid look and Position.

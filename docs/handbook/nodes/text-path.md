@@ -1,4 +1,4 @@
-# Text On Path
+# Text on Path
 
 _Curves & Paths_
 

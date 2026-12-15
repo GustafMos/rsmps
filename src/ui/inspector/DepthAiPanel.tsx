@@ -7,7 +7,7 @@ import { ProcessPanel } from './ProcessPanel';
 
 /**
  * Inspector section of the AI Depth node. With the model on this computer it is the generic process panel ("Estimate depth").
- * Without it the node keeps showing the quick Depth from Picture guess, and this panel offers to open Plugins > AI models, where the
+ * Without it the node keeps showing the quick Depth from Image guess, and this panel offers to open Plugins > AI models, where the
  * user can download it. It never downloads anything by itself.
  */
 export function DepthAiPanel({ node }: { node: NodeInstance }) {
@@ -24,7 +24,7 @@ export function DepthAiPanel({ node }: { node: NodeInstance }) {
     <div className="rs-insp__sec rs-process">
       <div className="rs-caps">Estimate depth</div>
       <div className="rs-bake__state" role="status">
-        {s.state === 'downloading' ? 'The AI model is downloading…' : 'The AI model is not on this computer yet, so this node shows the quick Depth from Picture guess.'}
+        {s.state === 'downloading' ? 'The AI model is downloading…' : 'The AI model is not on this computer yet, so this node shows the quick Depth from Image guess.'}
       </div>
       <div className="rs-insp__actions">
         <button className="rs-btn rs-btn--primary" onClick={() => ed.openDialog('plugins')}>Get the AI model…</button>

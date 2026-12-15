@@ -386,7 +386,7 @@ export class PackedPlayer {
   readonly cap: number;
   readonly width: number;
   readonly rows: number;
-  /** The unpacked frame (xyz size, rgba), for a caller that makes more from it (Simulate Materials' split outputs). */
+  /** The unpacked frame (xyz size, rgba), for a caller that makes more from it (Material Solver' split outputs). */
   readonly pos: GPUBuffer;
   readonly col: GPUBuffer;
   private readonly src: GPUBuffer;

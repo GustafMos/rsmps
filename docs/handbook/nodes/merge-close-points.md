@@ -1,4 +1,4 @@
-# Merge Close Points
+# Fuse Points
 
 _Points_
 

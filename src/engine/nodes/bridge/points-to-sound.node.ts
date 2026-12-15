@@ -10,7 +10,7 @@ const JUMP_FACTOR = 4;
  * Turns points into the drawing the sound side plays (pure). The points are walked in their own order; x is the left sound, y the right
  * sound, z is ignored (the drawing is the front view).
  *  - `fit` true: the drawing is centred and scaled to fill the scope (the longest side runs -1..1).
- *  - `fit` false: scene units are kept: `reach` units from the middle is full scale (anything further is clipped). Sound to Points'
+ *  - `fit` false: scene units are kept: `reach` units from the middle is full scale (anything further is clipped). Audio to Points'
  *    Left/right drawing with Size = `reach` is the exact way back.
  * A step much longer than the usual one (more than 4 times the middle step) is a jump: the beam crosses it nearly at once, so separate
  * strokes and loose points do not draw lines between them. More than 4096 points are thinned evenly.
@@ -102,29 +102,29 @@ function positionsOnCpu(gpu: NodeGpu, v: PointsValue): Promise<PointsValue> {
 const MAX_READ = 65536;
 
 /**
- * Points to Sound: the points become a sound that an oscilloscope in XY mode (a real one, an app, or the Oscilloscope node) draws. The
- * way back of Sound to Points, and the points twin of Outlines to Sound.
+ * Points to Audio: the points become a sound that an oscilloscope in XY mode (a real one, an app, or the Oscilloscope node) draws. The
+ * way back of Audio to Points, and the points twin of Outlines to Audio.
  *
  * Picture side (`render`, once per frame): turns the points into a drawing (`pointsToPath`) and hands it over with `Host.publishPath`.
- * Like Outlines to Sound it has no picture output, so the host evaluates it itself (`pictureTap`, docs/ENGINE.md "Picture to sound");
+ * Like Outlines to Audio it has no picture output, so the host evaluates it itself (`pictureTap`, docs/ENGINE.md "Picture to sound");
  * it only reads what is wired into it.
- * Sound side: the very same kernel as Outlines to Sound (`outlines.audio`): left = x, right = y of a beam that walks the drawing `speed`
+ * Sound side: the very same kernel as Outlines to Audio (`outlines.audio`): left = x, right = y of a beam that walks the drawing `speed`
  * times a second, jumps squeezed, a new drawing taken only at the end of a walk. In an export the exporter keeps one drawing per frame.
  */
 export default defineNode({
   id: 'points-to-sound',
-  title: 'Points to Sound',
+  title: 'Points to Audio',
   category: 'audio-source',
   description: 'Plays points as a sound that draws them on an oscilloscope. Left sound = across, right sound = up and down, in the order of the points.',
-  keywords: ['oscilloscope', 'xy', 'vector', 'lissajous', 'scope music', 'points to audio', 'sonify', 'draw', 'bridge', 'dots', 'path', 'sound from points'],
+  keywords: ['oscilloscope', 'xy', 'vector', 'lissajous', 'scope music', 'points to audio', 'sonify', 'draw', 'bridge', 'dots', 'path', 'sound from points', 'Points to Sound'],
   guide: {
     does: 'Plays your points as a sound. On an oscilloscope set to XY, the sound draws the points, one after another in their order.',
     steps: [
-      'Wire points into Points. A circle of points or a path works best (Join Nearby Points can order loose points into a line).',
+      'Wire points into Points. A circle of points or a path works best (Connect Points can order loose points into a line).',
       'Wire Sound into an Audio Out to hear it, and into an Oscilloscope set to Stereo XY to see it drawn.',
       'Pitch is how many times a second the drawing is traced: higher is a higher sound. Volume is how loud and how big.',
     ],
-    needs: [{ input: 'points', hint: 'Wire points in: from To Points, Sound to Points, a path or a shape.' }],
+    needs: [{ input: 'points', hint: 'Wire points in: from To Points, Audio to Points, a path or a shape.' }],
     seeAlso: ['outlines-to-sound', 'sound-to-points', 'oscilloscope', 'audio-out', 'join-nearby-points'],
   },
   pictureTap: true,
@@ -135,7 +135,7 @@ export default defineNode({
     speed: { type: 'number', default: 110, min: 20, max: 1000, step: 1, unit: 'hz', label: 'Pitch', hint: 'How many times a second the whole drawing is traced. It is the pitch you hear. Many points trace with a rougher sound.' },
     size: { type: 'number', default: 0.8, min: 0, max: 1, step: 0.01, label: 'Volume', hint: 'How loud the sound is, and how big the drawing is on the scope.' },
     fit: { advanced: true, type: 'bool', default: true, label: 'Fill the scope', hint: 'On: the drawing is centred and scaled to fill the scope. Off: it keeps its size in the scene (see Scene reach).' },
-    reach: { advanced: true, type: 'number', default: 2, min: 0.1, max: 100, softMax: 10, step: 0.05, label: 'Scene reach', hint: 'How far from the middle of the scene is the edge of the scope. 2 matches Sound to Points at its normal Size.', visibleIf: (p) => p.fit === false },
+    reach: { advanced: true, type: 'number', default: 2, min: 0.1, max: 100, softMax: 10, step: 0.05, label: 'Scene reach', hint: 'How far from the middle of the scene is the edge of the scope. 2 matches Audio to Points at its normal Size.', visibleIf: (p) => p.fit === false },
   },
   summary: (p, wired) => (wired && !wired.has('points') ? 'Wire points in' : `Traces the points ${p.speed} times a second`),
   audio: outlines.audio,

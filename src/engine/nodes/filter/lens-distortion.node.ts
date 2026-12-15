@@ -130,7 +130,7 @@ export default defineNode({
     does: 'Bends the picture like a lens does (barrel, fisheye or pincushion), or removes that bend from footage so straight lines are straight again.',
     steps: [
       'Wire a picture into Image.',
-      'To match footage: wire the Camera from Track Camera into Camera. A 3D picture then gets the same lens bend as the footage; choose Undistort to straighten the footage instead.',
+      'To match footage: wire the Camera from Camera Tracker into Camera. A 3D picture then gets the same lens bend as the footage; choose Undistort to straighten the footage instead.',
       'Without a Camera, change Look, Mode and Amount until it looks right. Choose Custom to set them yourself.',
       'Wire the Image output into the next effect, or into Output.',
     ],
@@ -149,7 +149,7 @@ export default defineNode({
     mode: { type: 'enum', visibleIf: custom, default: 'distort', options: [{ value: 'distort', label: 'Distort' }, { value: 'undistort', label: 'Undistort' }], label: 'Mode', hint: 'Distort adds the bend of a lens. Undistort removes it: the same amount undoes what Distort did.' },
     amount: { type: 'number', visibleIf: custom, default: 0.5, min: -1, max: 1, step: 0.005, label: 'Amount', hint: 'Above 0: barrel, the bulge of a wide lens; 1 is a full fisheye. Below 0: pincushion. To correct footage, choose Undistort and raise this until straight lines are straight.' },
     center: { type: 'vec2', default: [0.5, 0.5], unit: 'norm', min: 0, max: 1, step: 0.001, label: 'Center', hint: 'The middle of the lens. 0.5, 0.5 is the middle of the picture.' },
-    fill: { type: 'bool', visibleIf: custom, default: true, label: 'Fill the frame', hint: 'Zooms in just enough that no empty edge shows.' },
+    fill: { type: 'bool', visibleIf: custom, default: true, label: 'Auto scale', aka: ['Fill the frame'], hint: 'Zooms in just enough that no empty edge shows.' },
     zoom: { type: 'number', visibleIf: custom, default: 1, min: 0.25, max: 4, step: 0.005, label: 'Zoom' },
     edge: { aka: ['Repeat the edge'], type: 'enum', visibleIf: custom, default: 'clear', options: [{ value: 'clear', label: 'Transparent' }, { value: 'repeat', label: 'Clamp' }, { value: 'mirror', label: 'Mirror' }], label: 'Outside', hint: 'What shows where the bent picture does not reach.' },
   },

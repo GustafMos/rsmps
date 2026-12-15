@@ -21,7 +21,7 @@ Draws evenly spaced dark lines across the image, optionally scrolling like an ol
 - **Strength**: Starts at 0.35. Goes from 0 to 1.
 - **Line thickness**: Fraction of each row taken by the dark line. Starts at 0.5. Goes from 0.05 to 0.95.
 - **Softness**: Starts at 0.5. Goes from 0 to 1.
-- **Vertical lines**: A switch, off to start with.
+- **Vertical**: A switch, off to start with.
 - **Scroll**: Whole number of line spacings the pattern moves in one loop. 0 = still. Starts at 0 cycles per loop. Goes from -32 to 32, whole numbers only.
 - **Red**: A switch, on to start with.
 - **Green**: A switch, on to start with.
@@ -44,7 +44,7 @@ Draws evenly spaced dark lines across the image, optionally scrolling like an ol
 
 ## Connect next
 
-- [CRT (simple)](crt.md)
+- [CRT Basic](crt.md)
 - [CRT Display](crt-display.md)
 - [Analog Video](analog-video.md)
 

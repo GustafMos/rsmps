@@ -37,6 +37,6 @@ A real datamosh: the picture is compressed with a real video codec, the compress
 
 ## Connect next
 
-- [Datamosh Span](datamosh.md)
+- [Datamosh](datamosh.md)
 - [Pixel Sort](pixel-sort.md)
 - [Digital Glitch](glitch.md)

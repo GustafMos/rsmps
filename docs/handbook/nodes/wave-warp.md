@@ -8,7 +8,7 @@ Bends the picture with sine waves (rows slide sideways, columns slide up and dow
 
 1. Wire a picture into Image.
 2. You can also wire a mask into Mask (optional).
-3. Change Rows slide by, Wavelength and Wave drift in the panel until it looks right. Rows slide by: Each row is moved sideways by a sine of its height.
+3. Change H amplitude, Wavelength and Wave drift in the panel until it looks right. H amplitude: Each row is moved sideways by a sine of its height.
 4. Use the Image output: wire it into the next effect, or into Output to see the result.
 
 ## Needs to be wired
@@ -21,10 +21,10 @@ Bends the picture with sine waves (rows slide sideways, columns slide up and dow
 
 ## Settings
 
-- **Rows slide by**: Each row is moved sideways by a sine of its height. Starts at 12 pixels. Goes from 0 to 300.
+- **H amplitude**: Each row is moved sideways by a sine of its height. Starts at 12 pixels. Goes from 0 to 300.
 - **Wavelength**: Starts at 160 pixels. Goes from 4 to 4000.
 - **Wave drift**: 0 = the wave stands still. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
-- **Columns slide by**: Starts at 0 pixels. Goes from 0 to 300.
+- **V amplitude**: Starts at 0 pixels. Goes from 0 to 300.
 - **Wavelength**: Starts at 160 pixels. Goes from 4 to 4000.
 - **Wave drift**: Waves per loop. Starts at 0 cycles per loop. Goes from -16 to 16, whole numbers only.
 - **Noise warp**: Starts at 0 pixels. Goes from 0 to 300.

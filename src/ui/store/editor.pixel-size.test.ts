@@ -87,7 +87,7 @@ describe('Use one pixel size (right-click on a selection)', () => {
     expect(params(ed, b)).toMatchObject({ align: false, block: 7 });
   });
 
-  it("with no Pixelate or Mosaic selected: a Number named Pixel size holds the first effect's size and feeds them all", () => {
+  it("with no Pixelate or Mosaic selected: a Value named Pixel size holds the first effect's size and feeds them all", () => {
     const ed = setup();
     const a = add(ed, 'halftone', 0, { dotSize: 6 });
     const b = add(ed, 'dot-screen', 200, { spacing: 9 });

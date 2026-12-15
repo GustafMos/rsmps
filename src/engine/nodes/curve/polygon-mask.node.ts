@@ -16,10 +16,10 @@ function shapeOf(own: unknown, corners: 'sharp' | 'smooth', wired: { frame?: [nu
 /** A mask from a shape you tap out point by point: sharp or smooth corners, feathered and softened edge, grow or shrink, invert. */
 export default defineNode({
   id: 'polygon-mask',
-  title: 'Polygon Mask',
+  title: 'Roto Shape',
   category: 'curve',
   description: 'Tap points on the picture to outline anything, and the outline becomes a mask. Soften the edge, grow or shrink it, or flip it.',
-  keywords: ['polygon', 'lasso', 'roto', 'rotoscope', 'bezier', 'spline', 'shape mask', 'garbage matte', 'feather', 'outline', 'cutout', 'select', 'pen'],
+  keywords: ['polygon', 'lasso', 'roto', 'rotoscope', 'bezier', 'spline', 'shape mask', 'garbage matte', 'feather', 'outline', 'cutout', 'select', 'pen', 'Polygon Mask'],
   guide: {
     does: 'Turns an outline you tap on the picture into a mask: inside the outline is kept, outside is hidden.',
     steps: [

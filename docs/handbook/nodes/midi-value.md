@@ -37,5 +37,5 @@ Turns the notes you play (or sing, through Audio to MIDI) into numbers: which no
 ## Connect next
 
 - [Envelope Follower](audio-level.md)
-- [Note Pulse](midi-trigger.md)
-- [Beat Detect](beat-detect.md)
+- [MIDI Trigger](midi-trigger.md)
+- [Beat Detector](beat-detect.md)

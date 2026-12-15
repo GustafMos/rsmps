@@ -8,8 +8,8 @@
  * package.json carries a version with no tries, so no beta ships without its test project.
  *
  * OPENING THE PROJECT RUNS NOTHING. The graph holds one try at a time (plus one Output), so a big project never freezes the app.
- * Only the try being looked at (the Output the viewer shows) may run. So in a try: a live source (Microphone, Webcam, Screen Capture,
- * Phone Camera, URL / Stream, Web Page, ...) gets `off: true` and its steps start with switching it on (the bypass button on the
+ * Only the try being looked at (the Output the viewer shows) may run. So in a try: a live source (Microphone, Camera In, Screen Capture,
+ * Phone Camera, Stream In, Browser Source, ...) gets `off: true` and its steps start with switching it on (the bypass button on the
  * node's header, or select it and press B); an Image Out starts with the "enabled" setting off; nothing may be pulled by an
  * output-like node that is on. whats-new.test.ts enforces it.
  */

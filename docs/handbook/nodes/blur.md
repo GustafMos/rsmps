@@ -39,7 +39,7 @@ Gaussian blur. The radius scales with the media, so batches of different resolut
 
 ## Connect next
 
-- [Lens Blur](lens-blur.md)
+- [Defocus](lens-blur.md)
 - [Directional Blur](directional-blur.md)
 
 ## See it working

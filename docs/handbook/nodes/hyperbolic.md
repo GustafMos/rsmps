@@ -48,4 +48,4 @@ Tiles a disc with copies of the picture that shrink toward the rim and never rea
 
 - [Fractal Mirror](fractal-mirror.md)
 - [Kaleidoscope Regions](kaleido-regions.md)
-- [Kaleidoscope / Mirror](kaleidoscope.md)
+- [Kaleidoscope](kaleidoscope.md)

@@ -29,7 +29,7 @@ This is a one-person project, so help is best effort. We aim to acknowledge your
 ## Opening project files from others
 
 - Project files are data only. They cannot run scripts.
-- Nodes that load from the internet (URL / Stream, Web Page, Crowd Cameras) open switched off, and you are asked first.
+- Nodes that load from the internet (Stream In, Browser Source, Crowd Cameras) open switched off, and you are asked first.
 - Share links remove their web addresses.
 - A Custom Shader can still keep your graphics card very busy. Only open files from people you trust.
 - If a file makes the app hang, start in **Safe mode**: hold Shift while starting, or add `?safe` to the web address.

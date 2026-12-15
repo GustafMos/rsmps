@@ -8,7 +8,7 @@ Catches a thing at the moments you choose and keeps it as points standing in the
 
 1. Wire your video into Picture and a mask of the thing into What to freeze.
 2. Move to the moment you want and press Freeze now; press again for more. On a live camera it keeps what the camera sees right now.
-3. Wire the Camera of the shot (Track Camera or World AR Camera) so the cubes stay put in the room.
+3. Wire the Camera of the shot (Camera Tracker or World AR Camera) so the cubes stay put in the room.
 4. Wire a Depth picture for real 3D shape. Use Points with Draw Points or Copy to Points for other looks.
 
 ## Needs to be wired

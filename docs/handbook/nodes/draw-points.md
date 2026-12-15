@@ -47,4 +47,4 @@ Draws points as a picture: round dots, squares, cubes or a little picture for ea
 These templates use it. Open one and press play.
 
 - **Sand and water** (template): A cube of sand and a ball of water fall onto each other. Change what each is made of on Set Material.
-- **Ball through sand** (template): A ball rolls sideways through a pile of sand and pushes it aside. Click Simulate Materials: the ball is ticked under Things in the way.
+- **Ball through sand** (template): A ball rolls sideways through a pile of sand and pushes it aside. Click Material Solver: the ball is ticked under Things in the way.

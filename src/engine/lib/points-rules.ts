@@ -137,8 +137,8 @@ export const NO_POINTS_FORM: Record<string, string> = {
   crowd: 'A crowd is run by its own nodes.',
   letters: 'Letter effects are a recipe (how the letters of a Text move, write on or change colour), not the letters themselves: the wire has no letters or places to turn into points. Use Text, then its picture or outlines, to get points.',
   ragdoll: 'A ragdoll is a jointed body run by the Physics nodes.',
-  audio: 'Live stream; use Sound to Points / Points to Sound / Notes to Points.',
-  midi: 'Live stream; use Sound to Points / Points to Sound / Notes to Points.',
+  audio: 'Live stream; use Audio to Points / Points to Audio / MIDI to Points.',
+  midi: 'Live stream; use Audio to Points / Points to Audio / MIDI to Points.',
 };
 
 /**

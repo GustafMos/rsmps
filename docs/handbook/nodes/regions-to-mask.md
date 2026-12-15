@@ -21,7 +21,7 @@ Draws the regions as a mask (white inside). Plug the mask into the Mask socket o
 
 ## Settings
 
-- **Shape**: Choices: Rectangle; Rounded rectangle; Ellipse; Object shape (Follows the real outline of each thing, when the regions have one (Detect Blobs and Regions From Mask make them). A region with no outline stays a rectangle). Starts as Rectangle.
+- **Shape**: Choices: Rectangle; Rounded rectangle; Ellipse; Object shape (Follows the real outline of each thing, when the regions have one (Blob Tracker and Regions From Mask make them). A region with no outline stays a rectangle). Starts as Rectangle.
 - **Corner radius**: Starts at 24 pixels. Goes from 0 to 500.
 - **Feather**: Softens the edge. For a rectangle it is centered on the box edge. Starts at 0 pixels. Goes from 0 to 300.
 - **First N**: 0 = all. Starts at 0. Goes from 0 to 64, whole numbers only.
@@ -40,4 +40,4 @@ Draws the regions as a mask (white inside). Plug the mask into the Mask socket o
 
 - [Effects On Regions](region-fx.md)
 - [Detect Motion](detect-motion.md)
-- [Track](track.md)
+- [Tracker](track.md)

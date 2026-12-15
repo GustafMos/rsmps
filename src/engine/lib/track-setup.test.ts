@@ -54,9 +54,9 @@ describe('Put a 3D object in this shot', () => {
     expect(shotSetupBlocker(true, false)).toMatch(/Wire a clip/);
   });
 
-  it('refuses a node that is not a Track Camera, and says why the button is off until tracked', () => {
+  it('refuses a node that is not a Camera Tracker, and says why the button is off until tracked', () => {
     const { g, clip } = base();
-    expect(() => putObjectInShot(g, registry, clip, { x: 0, z: 0 })).toThrow(/Track Camera/);
+    expect(() => putObjectInShot(g, registry, clip, { x: 0, z: 0 })).toThrow(/Camera Tracker/);
     expect(shotSetupBlocker(false)).toMatch(/Press Track first/);
     expect(shotSetupBlocker(true)).toBeNull();
   });

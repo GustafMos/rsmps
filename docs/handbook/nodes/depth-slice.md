@@ -48,6 +48,6 @@ Splits one image into 2-4 depth layers with their hidden parts filled in, ready 
 
 ## Connect next
 
-- [Depth from Picture](depth-estimate.md)
+- [Depth from Image](depth-estimate.md)
 - [Parallax](parallax.md)
 - [Split Layers](split-layers.md)

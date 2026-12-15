@@ -21,14 +21,14 @@ export default defineNode({
   title: 'Feedback',
   category: 'time',
   description:
-    'Endless video feedback: every frame is laid over a zoomed, turned, shifted, recolored and softened copy of the previous result, so trails spiral into tunnels. Memory is a bounded number of frames, so any frame renders the same in any order, and a looping project loops. For a fixed number of fading copies use Echo or Warped Echo.',
+    'Endless video feedback: every frame is laid over a zoomed, turned, shifted, recolored and softened copy of the previous result, so trails spiral into tunnels. Memory is a bounded number of frames, so any frame renders the same in any order, and a looping project loops. For a fixed number of fading copies use Echo or Feedback Warp.',
   guide: {
     does: 'Endless video feedback: every frame is laid over a zoomed, turned, shifted, recolored and softened copy of the previous result, so trails spiral into tunnels.',
     steps: [
       'Wire a picture into Image. You can also wire a picture into Warp (optional).',
-      'Change Memory, Gain per frame and Zoom per frame in the panel until it looks right. Turn on Live trail to smear what you do while it plays, like a video mixer.',
+      'Change Memory, Gain and Zoom per frame in the panel until it looks right. Turn on Live trail to smear what you do while it plays, like a video mixer.',
       'Use the Image output: wire it into the next effect, or into Output to see the result.',
-      'To let the trail pass through effects, press Loop through an effect on the Do more page. It wires Last result through a Blur and back into Loop back. Swap the Blur for any chain of effects.',
+      'To let the trail pass through effects, press Loop through an effect on the Do more page. It wires Last result through a Blur and back into Feedback. Swap the Blur for any chain of effects.',
     ],
     needs: [
       { input: 'image', hint: 'Wire a picture here.' },
@@ -41,7 +41,8 @@ export default defineNode({
     warp: { type: 'image', label: 'Warp (optional)' },
     loopBack: {
       type: 'image',
-      label: 'Loop back',
+      label: 'Feedback',
+      aka: ['Loop back'],
       lazy: true,
       hint: 'Wire the end of a chain of effects that starts at Last result. The trail then passes through those effects every frame, so the damage builds up. Nothing wired: the node loops by itself.',
     },
@@ -76,7 +77,7 @@ export default defineNode({
       label: 'Memory',
       hint: 'In frames. The trail remembers this many to twice this many frames. While you watch, a jump in time or a change shows a quick version of the trail; exports always use the exact trail.',
     },
-    decay: { type: 'number', default: 0.92, min: 0, max: 1, step: 0.005, label: 'Gain per frame', hint: 'How much of the previous result survives each frame. 1 never fades.' },
+    decay: { type: 'number', default: 0.92, min: 0, max: 1, step: 0.005, label: 'Gain', aka: ['Gain per frame'], hint: 'How much of the previous result survives each frame. 1 never fades.' },
     zoom: { type: 'number', default: 1.02, min: 0.8, max: 1.25, step: 0.001, label: 'Zoom per frame', hint: 'Above 1 the trail grows outward, below 1 it sinks into a tunnel.' },
     rotate: { type: 'number', default: 0, min: -45, max: 45, step: 0.05, unit: 'deg', label: 'Turn per frame' },
     shiftX: { type: 'number', default: 0, min: -200, max: 200, softMax: 50, step: 0.25, unit: 'px', label: 'Shift X per frame' },
@@ -149,8 +150,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 }`,
       });
 
-    // Loop back wired: the trail passes through the wired effects. Last result (delayed: the engine hands the chain this node's picture from
-    // the previous frame) -> effects -> Loop back; each frame lays the incoming picture over that chain's result. The history is limited to
+    // Feedback wired: the trail passes through the wired effects. Last result (delayed: the engine hands the chain this node's picture from
+    // the previous frame) -> effects -> Feedback; each frame lays the incoming picture over that chain's result. The history is limited to
     // Memory frames (this frame is depth 0, each delayed step back is one deeper; at Memory - 1 the node starts fresh). With Loop on, frame 0
     // follows the LAST frame (the engine wraps the delayed read), so the seam closes the way the plain mode closes it; with Loop off, frame 0
     // starts fresh. A preview that started cold has less history (the engine caps delayed steps); an export is exact.

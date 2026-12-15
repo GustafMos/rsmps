@@ -102,6 +102,6 @@ A lit 3D object that can spin in a perfect loop: a primitive (cube, sphere, cyli
 
 These templates use it. Open one and press play.
 
-- **Explosion in your footage** (template): Drop in a clip you filmed while moving, press Track on Track Camera, and an explosion goes off on the floor of your shot, lighting it and throwing shadows.
+- **Explosion in your footage** (template): Drop in a clip you filmed while moving, press Track on Camera Tracker, and an explosion goes off on the floor of your shot, lighting it and throwing shadows.
 - **Donut with sprinkles** (template): A lumpy dough ring with pink icing, sprinkles on top, a plate, soft studio light and a blurred background. Change the colors and counts.
 - **Liquid in a scene** (template): Water pours onto a floor next to a ball, with a sky and a camera, all drawn together in one 3D Scene. Move the Camera to look around, or change the Liquid look and Position.

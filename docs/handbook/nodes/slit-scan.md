@@ -51,4 +51,4 @@ Each row (or column, or ring) of the picture shows a different moment in time: t
 
 - [RGB Delay](rgb-delay.md)
 - [Depth Scan](depth-scan.md)
-- [Datamosh Span](datamosh.md)
+- [Datamosh](datamosh.md)

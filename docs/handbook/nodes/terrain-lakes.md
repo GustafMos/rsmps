@@ -8,7 +8,7 @@ Fills every basin of the land with a flat lake, up to where it would spill over.
 
 1. Wire a terrain (Mountains is a good start) into Terrain. The viewer shows the lakes in blue.
 2. Smallest lake: raise it to ignore little puddles and keep only the real lakes (judged by how deep the lake gets). Fill amount: 1 fills each lake to the brim, lower leaves it part empty.
-3. To see the lakes in 3D, wire Lakes (a mask, white where the water is) into a colour node such as Land Colors’ River mask. Terrain 3D’s Water takes one flat sea level only, so it cannot show lakes at different heights. Under Advanced, Lake surface is the land with the lakes filled flat: wire it into Terrain 3D to see flat lake tops.
+3. To see the lakes in 3D, wire Lakes (a mask, white where the water is) into a colour node such as Terrain Colors’ River mask. Terrain 3D’s Water takes one flat sea level only, so it cannot show lakes at different heights. Under Advanced, Lake surface is the land with the lakes filled flat: wire it into Terrain 3D to see flat lake tops.
 4. Putting two lands side by side (Move X 0 and 1)? Tick Seamless edges under Advanced so the result carries across the edge without a seam. Very big lands (Ultra, Huge) always do this.
 
 ## Needs to be wired
@@ -41,6 +41,6 @@ Finds every hollow in the land and fills it with water up to the lowest point of
 
 - [Mountains](terrain-mountains.md)
 - [Coastline](terrain-coastline.md)
-- [Land Colors](land-colors.md)
+- [Terrain Colors](land-colors.md)
 - [Rivers](terrain-rivers.md)
 - [Terrain 3D](terrain-3d.md)

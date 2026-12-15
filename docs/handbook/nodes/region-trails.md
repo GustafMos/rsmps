@@ -42,6 +42,6 @@ Draws motion trails behind tracked regions: a fading line, dots or ghost boxes t
 
 ## Connect next
 
-- [Track](track.md)
+- [Tracker](track.md)
 - [Detect Motion](detect-motion.md)
 - [Region Overlay](region-overlay.md)

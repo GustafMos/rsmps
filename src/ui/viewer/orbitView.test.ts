@@ -27,7 +27,7 @@ describe('withWorkCamera', () => {
     expect((wc[0].params.view as CameraValue).position).toEqual([3, 2, -4]);
   });
 
-  it('shares one Work Camera between unwired nodes and sits between a wired camera and its node', () => {
+  it('shares one Viewport Camera between unwired nodes and sits between a wired camera and its node', () => {
     const g = doc(
       [node('a', 'object-3d'), node('b', 'object-3d'), node('c', 'object-3d'), node('cam', 'camera'), node('m', 'merge')],
       [edge('e1', 'cam', 'camera', 'c', 'camera'), edge('e2', 'a', 'image', 'm', 'a'), edge('e3', 'b', 'image', 'm', 'b'), edge('e4', 'c', 'image', 'm', 'c')],
@@ -76,7 +76,7 @@ describe('withWorkCamera', () => {
   });
 });
 
-describe('the Work Camera node', () => {
+describe('the Viewport Camera node', () => {
   it('replaces the view fields and keeps what else the incoming camera carries', () => {
     const base = { ...(camera.render!({ params: { ...Object.fromEntries(Object.entries(camera.params).map(([k, p]) => [k, (p as { default: unknown }).default])), lightOn: true }, in: {}, time: { phase: 0 } } as never) as { camera: CameraValue }).camera };
     expect(base.light).toBeTruthy();

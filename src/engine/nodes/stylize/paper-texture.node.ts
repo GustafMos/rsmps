@@ -4,7 +4,7 @@ import { loopFrame } from '../../lib/fx-util';
 
 export default defineNode({
   id: 'paper-texture',
-  title: 'Paper / Texture Overlay',
+  title: 'Texture Overlay',
   category: 'stylize',
   description:
     'Lays a scanned texture (paper, tape, scribbles, pencil shading) over the picture: multiply, screen or overlay, with scale and an optional hand-made "boil" that shifts the texture a little on every frame and repeats in whole cycles so the loop stays seamless. Pick a texture from your scanned-texture shelf or wire an image.',
@@ -21,7 +21,7 @@ export default defineNode({
     ],
     seeAlso: ['film-gauge', 'grain', 'analog-video'],
   },
-  keywords: ['texture', 'paper', 'grain', 'scan', 'boil', 'hand made', 'overlay', 'multiply', 'tape', 'scribble', 'flicker', 'shelf'],
+  keywords: ['texture', 'paper', 'grain', 'scan', 'boil', 'hand made', 'overlay', 'multiply', 'tape', 'scribble', 'flicker', 'shelf', 'Paper / Texture Overlay'],
   inputs: {
     image: { type: 'image', required: true, label: 'Image' },
     texture: { type: 'image', label: 'Texture' },

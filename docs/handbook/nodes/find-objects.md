@@ -1,4 +1,4 @@
-# Find Objects
+# Object Detection
 
 _Detect & Track_
 
@@ -36,11 +36,11 @@ Finds the everyday things in a video or live camera (people, cups, bowls, food, 
 
 ## Connect next
 
-- [Track](track.md)
+- [Tracker](track.md)
 - [Effects On Regions](region-fx.md)
 - [Region Overlay](region-overlay.md)
 - [Regions To Mask](regions-to-mask.md)
-- [Detect Blobs](detect-blobs.md)
+- [Blob Tracker](detect-blobs.md)
 - [Animal Pose](animal-pose.md)
 
 ## See it working

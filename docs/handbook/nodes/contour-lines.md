@@ -58,6 +58,6 @@ Draws iso-lines like a topographic map: a line wherever the brightness (or a sof
 
 ## Connect next
 
-- [Sprite Outline](outline.md)
+- [Outline](outline.md)
 - [Chroma Smear](chroma-smear.md)
 - [Scanlines](scanlines.md)

@@ -1,4 +1,4 @@
-# Track Camera
+# Camera Tracker
 
 _Transform_
 
@@ -51,4 +51,4 @@ Finds where the camera was in a clip (camera tracking, match moving) so you can 
 
 These templates use it. Open one and press play.
 
-- **Explosion in your footage** (template): Drop in a clip you filmed while moving, press Track on Track Camera, and an explosion goes off on the floor of your shot, lighting it and throwing shadows.
+- **Explosion in your footage** (template): Drop in a clip you filmed while moving, press Track on Camera Tracker, and an explosion goes off on the floor of your shot, lighting it and throwing shadows.

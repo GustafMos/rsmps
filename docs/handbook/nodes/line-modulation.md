@@ -1,4 +1,4 @@
-# Scan Line Relief
+# Line Displacement
 
 _Filter_
 

@@ -66,6 +66,6 @@ A broken video stream or crashing GPU: macroblocks jump, slices tear and crawl, 
 
 ## Connect next
 
-- [Datamosh Span](datamosh.md)
+- [Datamosh](datamosh.md)
 - [Codec Datamosh](datamosh-real.md)
 - [Pixel Sort](pixel-sort.md)

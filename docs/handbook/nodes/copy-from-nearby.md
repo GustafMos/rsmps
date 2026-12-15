@@ -45,4 +45,4 @@ Gives each point the color (or size, direction, or a value of your own) of the n
 - [Smooth Points](smooth-points.md)
 - [Set Attribute](set-point-value.md)
 - [Count Nearby](count-nearby.md)
-- [Select Points](select-points.md)
+- [Group Points](select-points.md)

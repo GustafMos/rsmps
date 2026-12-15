@@ -1,4 +1,4 @@
-# Kaleidoscope / Mirror
+# Kaleidoscope
 
 _Transform_
 

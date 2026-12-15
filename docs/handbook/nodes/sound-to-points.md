@@ -1,4 +1,4 @@
-# Sound to Points
+# Audio to Points
 
 _Points_
 
@@ -41,4 +41,4 @@ Turns a sound into points that move with it: a wave line, a ring, a left/right d
 - [Oscilloscope](oscilloscope.md)
 - [Draw Points](draw-points.md)
 - [Copy to Points](copies-on-points.md)
-- [Points to Sound](points-to-sound.md)
+- [Points to Audio](points-to-sound.md)

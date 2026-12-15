@@ -1,4 +1,4 @@
-# Lens Blur
+# Defocus
 
 _Filter_
 
@@ -8,7 +8,7 @@ Out-of-focus blur with a real camera look: the blur is a disc or polygon (bokeh)
 
 1. Wire a picture into Image.
 2. You can also wire a picture into Depth and a mask into Mask (optional). A picture that carries a Depth layer (Attach Layer) is used without wiring Depth.
-3. Change Blur size, Bokeh shape and Blade rotation in the panel until it looks right. Blur size: Radius of the out-of-focus disc.
+3. Change Max blur, Bokeh shape and Iris rotation in the panel until it looks right. Max blur: Radius of the out-of-focus disc.
 4. Use the Image output: wire it into the next effect, or into Output to see the result.
 
 ## Needs to be wired
@@ -17,9 +17,9 @@ Out-of-focus blur with a real camera look: the blur is a disc or polygon (bokeh)
 
 ## Settings
 
-- **Blur size**: Radius of the out-of-focus disc. Starts at 14 pixels. Goes from 0 to 300.
+- **Max blur**: Radius of the out-of-focus disc. Starts at 14 pixels. Goes from 0 to 300.
 - **Bokeh shape**: Choices: Circle; Hexagon; Octagon. Starts as Circle.
-- **Blade rotation**: Starts at 0 degrees. Goes from -180 to 180.
+- **Iris rotation**: Starts at 0 degrees. Goes from -180 to 180.
 - **Threshold**: Areas brighter than this bloom into bokeh discs. Starts at 0.75. Goes from 0 to 1.
 - **Highlight gain**: 0 = plain even blur. Starts at 4. Goes from 0 to 12.
 - **Quality**: Choices: Draft; Normal; High. Starts as Normal.

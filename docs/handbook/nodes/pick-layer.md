@@ -33,5 +33,5 @@ Takes a depth map, normals, an object matte or motion that travels with a pictur
 ## Connect next
 
 - [Attach Layer](attach-layer.md)
-- [Depth from Picture](depth-estimate.md)
-- [Depth Convert](depth-convert.md)
+- [Depth from Image](depth-estimate.md)
+- [Depth Remap](depth-convert.md)

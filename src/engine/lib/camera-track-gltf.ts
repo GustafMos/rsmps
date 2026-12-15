@@ -1,5 +1,5 @@
 /**
- * Track Camera -> Blender: a glTF 2.0 binary (.glb) written by hand (no dependency). Pure; tested in camera-track-gltf.test.ts, which projects
+ * Camera Tracker -> Blender: a glTF 2.0 binary (.glb) written by hand (no dependency). Pure; tested in camera-track-gltf.test.ts, which projects
  * the exported points through the exported camera and through the original COLMAP camera and compares the pixels.
  *
  * WHAT IS IN THE FILE
@@ -101,7 +101,7 @@ export function buildGltf(rec: TrackRecord, o: GltfOptions): Uint8Array {
   const f = short / 2 / Math.tan((rec.path.fov * Math.PI) / 360);
   const yfov = 2 * Math.atan(rec.path.height / 2 / f);
   const extras = {
-    generator: 'RSMPS Track Camera',
+    generator: 'RSMPS Camera Tracker',
     fileName: o.fileName,
     ...(o.clipName ? { clipName: o.clipName } : {}),
     fps: rec.fps,
@@ -117,9 +117,9 @@ export function buildGltf(rec: TrackRecord, o: GltfOptions): Uint8Array {
   };
   const accessor = (view: number, count: number, type: string, extra: Record<string, unknown> = {}) => ({ bufferView: view, componentType: 5126, count, type, ...extra });
   const json = {
-    asset: { version: '2.0', generator: 'RSMPS Track Camera', extras },
+    asset: { version: '2.0', generator: 'RSMPS Camera Tracker', extras },
     scene: 0,
-    scenes: [{ name: 'Track Camera', nodes: [0, 1, 2], extras }],
+    scenes: [{ name: 'Camera Tracker', nodes: [0, 1, 2], extras }],
     nodes: [
       { name: 'Tracked camera', camera: 0, translation: Array.from(trans.subarray(0, 3)), rotation: Array.from(rots.subarray(0, 4)) },
       { name: 'Tracked points', mesh: 0 },

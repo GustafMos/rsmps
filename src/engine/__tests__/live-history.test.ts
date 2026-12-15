@@ -202,7 +202,7 @@ describe('live history', () => {
     expect(levels).toEqual([0, 0, 1, 2, 3, 4, 5].map(levelOf));
   });
 
-  it('Detect Blobs renders once per frame when Region Trails looks back at its regions', async () => {
+  it('Blob Tracker renders once per frame when Region Trails looks back at its regions', async () => {
     draws.clear();
     const t = await harness([liveSource('lh-live')]);
     const base = graph(

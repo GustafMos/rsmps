@@ -45,6 +45,6 @@ Folds, turns and enlarges the picture again and again, so it becomes a kaleidosc
 
 ## Connect next
 
-- [Kaleidoscope / Mirror](kaleidoscope.md)
+- [Kaleidoscope](kaleidoscope.md)
 - [Kaleidoscope Regions](kaleido-regions.md)
 - [Hyperbolic Tiling](hyperbolic.md)

@@ -50,8 +50,8 @@ Draws a detection HUD over the image: boxes, rounded boxes, corner brackets, ell
 ## Connect next
 
 - [Detect Motion](detect-motion.md)
-- [Detect Blobs](detect-blobs.md)
-- [Track](track.md)
+- [Blob Tracker](detect-blobs.md)
+- [Tracker](track.md)
 - [Effects On Regions](region-fx.md)
 
 ## See it working

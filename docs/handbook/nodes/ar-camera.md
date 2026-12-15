@@ -12,7 +12,7 @@ A 3D camera that follows the way the phone is pointing, so a 3D object stays put
 
 ## In more detail
 
-A 3D camera that follows the way the phone is pointing, so a 3D object stays put in the room while you look around (turning only, not walking). Wire it into a 3D Object's Camera input and merge the object over the Webcam picture of the back camera. Record a move to export it. For an object that also stays put while you walk, use Marker Camera.
+A 3D camera that follows the way the phone is pointing, so a 3D object stays put in the room while you look around (turning only, not walking). Wire it into a 3D Object's Camera input and merge the object over the Camera In picture of the back camera. Record a move to export it. For an object that also stays put while you walk, use Marker Camera.
 
 ## Settings
 
@@ -43,4 +43,4 @@ Nothing goes in: this node makes its result by itself.
 
 - [Phone Motion](phone-motion.md)
 - [Phone 3D Camera Rig](phone-camera-rig.md)
-- [Webcam](camera-in.md)
+- [Camera In](camera-in.md)

@@ -1,6 +1,6 @@
 # Animation library data
 
-`public/animations/quaternius-ual.bin` and `quaternius-ual.json` hold the ready-made human moves of the Animation and Walk and Run nodes.
+`public/animations/quaternius-ual.bin` and `quaternius-ual.json` hold the ready-made human moves of the Animation and Locomotion nodes.
 They are made from the **Universal Animation Library** (Standard) by **Quaternius**, released under **CC0 1.0** (public domain), published
 at <https://opengameart.org/content/universal-animation-library> (the Godot download, `AnimationLibrary_Godot_Standard.glb`, with its
 `License.txt`). The `.glb` itself is **not** in this repository (6.6 MB); download it again to rebuild the data.

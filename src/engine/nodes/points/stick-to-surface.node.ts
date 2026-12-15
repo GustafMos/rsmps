@@ -8,22 +8,22 @@ import type { ModelValue, PointsValue } from '../../types';
 const HOW_TEXT: Record<string, string> = { closest: 'to the closest spot', down: 'straight down onto it', facing: 'along the way each point faces' };
 
 /**
- * Stick to Surface: points land on a 3D model. The wired model is the surface (nothing hidden): each point moves to the closest spot on
+ * Snap to Surface: points land on a 3D model. The wired model is the surface (nothing hidden): each point moves to the closest spot on
  * it, or straight down onto it, or along the direction it faces; it can take the surface direction, colour and texture spot there.
  */
 export default defineNode({
   id: 'stick-to-surface',
-  title: 'Stick to Surface',
+  title: 'Snap to Surface',
   category: 'points',
   description: 'Makes points land on a 3D model: each one moves to the closest spot on its surface (or straight down onto it) and turns to face away from it. A cloud of dots wraps itself around a sphere, drapes over a rock or sits on a landscape.',
-  keywords: ['stick', 'snap', 'surface', 'project', 'wrap', 'drape', 'land', 'ground', 'shrinkwrap', 'conform', 'closest', 'points', 'model', 'raycast', 'drop'],
+  keywords: ['stick', 'snap', 'surface', 'project', 'wrap', 'drape', 'land', 'ground', 'shrinkwrap', 'conform', 'closest', 'points', 'model', 'raycast', 'drop', 'Stick to Surface'],
   guide: {
     does: 'Moves every point onto the surface of a 3D model, so a loose cloud of dots takes the shape of the model.',
     steps: [
       'Wire Points into Points (for example from To Points) and a 3D Model into 3D Model (for example a 3D Object). The dots snap onto the model at once.',
       'Move to chooses how: the Closest spot, Straight down (like rain landing on it) or Along its facing. Amount blends from where they were (0) to fully on the surface (1): animate it to make the points fly in.',
       'Each point turns to face away from the surface. Tick Take its color to paint the points with the colors of the model. Lift off keeps them a little above it.',
-      'Wire the Points output into Draw Points or Copy to Points. Tick Only selected to move only points picked with Select Points.',
+      'Wire the Points output into Draw Points or Copy to Points. Tick Only selected to move only points picked with Group Points.',
     ],
     needs: [
       { input: 'points', hint: 'Wire Points in (for example from To Points).' },

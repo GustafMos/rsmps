@@ -1,4 +1,4 @@
-# Saturation / Vibrance
+# Saturation
 
 _Color_
 
@@ -48,6 +48,6 @@ Changes color intensity without changing brightness. The default scales chroma i
 
 ## Connect next
 
-- [Color Adjust](color-adjust.md)
+- [Color Correct](color-adjust.md)
 - [Color Space](color-space.md)
 - [Color Wheels](color-wheels.md)

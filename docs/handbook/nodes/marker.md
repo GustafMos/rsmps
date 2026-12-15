@@ -1,4 +1,4 @@
-# AR Marker
+# Tracking Marker
 
 _Generate_
 
@@ -32,4 +32,4 @@ The black and white square that Marker Camera looks for. Show it full screen on 
 
 These templates use it. Open one and press play.
 
-- **An object standing on a marker** (template): Augmented reality with a printed marker. Put a Webcam (back camera) in place of the marker picture, print the marker from Marker Camera, and walk round it.
+- **An object standing on a marker** (template): Augmented reality with a printed marker. Put a Camera In (back camera) in place of the marker picture, print the marker from Marker Camera, and walk round it.

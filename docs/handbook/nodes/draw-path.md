@@ -33,5 +33,5 @@ Tap points on the picture to draw a curve or a loop. The line shows as a picture
 
 ## Connect next
 
-- [Polygon Mask](polygon-mask.md)
+- [Roto Shape](polygon-mask.md)
 - [Motion Path](keyframes-xy.md)

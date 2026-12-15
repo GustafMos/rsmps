@@ -30,6 +30,7 @@ import { PerfOverlay, perfStore, setPerfPanel } from './PerfOverlay';
 import { SpeedPanel, setSpeedPanel, speedStore } from './SpeedPanel';
 import { PointsOverlay } from './PointsOverlay';
 import { WarpOverlay } from './WarpOverlay';
+import { ProjectionMapOverlay } from './ProjectionMapOverlay';
 import { XformGizmo } from './XformGizmo';
 import { ModelerObjectChip, ModelerOverlay } from './ModelerOverlay';
 import { useModelerMode } from './modelerUi';
@@ -415,6 +416,7 @@ export function Viewer() {
   });
   // Corner Pin and Mesh Warp get their handles on the picture (WarpOverlay.tsx)
   const warpNode = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && (n.type === 'corner-pin' || n.type === 'mesh-warp') && !n.bypass) : undefined));
+  const pmapNode = useEd((s) => (s.selection.length === 1 ? s.level.nodes.find((n) => n.id === s.selection[0] && n.type === 'projection-map' && !n.bypass) : undefined));
   // a node of the 3D family gets move / turn / size handles on the picture (which node: see gizmoTarget.ts)
   const gizmoId = useEd((s) => gizmoTarget(s.level, s.selection, s.viewedNodeId, s.path, io.registry, s.graph));
   const selectedOnly = useEd((s) => (s.selection.length === 1 ? s.selection[0] : null));
@@ -436,7 +438,7 @@ export function Viewer() {
     if (s.selection.length !== 1) return null;
     const n = s.level.nodes.find((x) => x.id === s.selection[0]);
     const d = n && !n.bypass && !isKind2D(n.type) ? io.registry.get(n.type) : undefined;
-    if (n && (n.type === 'corner-pin' || n.type === 'mesh-warp')) return null;
+    if (n && (n.type === 'corner-pin' || n.type === 'mesh-warp' || n.type === 'projection-map')) return null;
     if (!n || !d || d.category === 'output' || Object.values(d.outputs as Record<string, { type: string }>)[0]?.type !== 'image') return null;
     if (s.level.edges.some((e) => e.from.node === n.id && s.level.nodes.find((x) => x.id === e.to.node)?.type === 'transform')) return null;
     return n.id;
@@ -463,7 +465,7 @@ export function Viewer() {
     try { seen = !!localStorage.getItem('rsmps.ui.orbitHint'); if (!seen) localStorage.setItem('rsmps.ui.orbitHint', '1'); } catch { /* storage unavailable */ }
     if (!seen) ed.toast('Orbit view: hold the middle mouse button and drag to turn around, Shift + middle-drag to slide, wheel to zoom. On a phone: one finger turns, two fingers zoom and slide. The final picture keeps the scene camera.', 'info');
   }, [orbitOn, ed]);
-  // A Webcam only starts once Play is pressed: say so (and offer Play) instead of showing an empty frame or a "waiting" error
+  // A Camera In only starts once Play is pressed: say so (and offer Play) instead of showing an empty frame or a "waiting" error
   const camWaiting = !playing && hasNodes && viewedNode?.type === 'camera-in' && (!imageSize || /Waiting for the camera/.test(err ?? ''));
   const emptyMsg = !hasNodes
     ? 'The graph is empty. Add nodes with Shift+A in the graph below.'
@@ -733,6 +735,7 @@ export function Viewer() {
       <CompareStrip />
       {pointsNode && <PointsOverlay key={pointsNode.id} nodeId={pointsNode.id} stage={stage} />}
       {warpNode && !pointsNode && !paint && !aiMask && imageSize && <WarpOverlay key={warpNode.id} nodeId={warpNode.id} kind={warpNode.type as 'corner-pin' | 'mesh-warp'} stage={stage} width={iw} height={ih} />}
+      {pmapNode && !pointsNode && !paint && !aiMask && imageSize && <ProjectionMapOverlay key={pmapNode.id} nodeId={pmapNode.id} stage={stage} width={iw} height={ih} />}
       {paint && <PaintOverlay nodeId={paint.id} stage={stage} />}
       {aiMask && <AiMaskOverlay key={aiMask.id} nodeId={aiMask.id} stage={stage} />}
       {sculptId && sculptDef && <SculptOverlay key={sculptId} nodeId={sculptId} def={sculptDef} stage={stage} width={iw} height={ih} />}

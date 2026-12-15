@@ -46,4 +46,4 @@ Soft painted look: flattened color washes, darker pigment pooling at edges and a
 ## Connect next
 
 - [Kuwahara](kuwahara.md)
-- [Paper / Texture Overlay](paper-texture.md)
+- [Texture Overlay](paper-texture.md)

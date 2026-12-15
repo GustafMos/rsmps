@@ -23,7 +23,7 @@ Evens out loud and quiet parts. Anything over the threshold is turned down by th
 - **Release ms**: Starts at 120. Goes from 5 to 2000.
 - **Knee**: Starts at 6 dB. Goes from 0 to 24.
 - **Makeup gain**: Starts at 0 dB. Goes from 0 to 24.
-- **Level detection**: Choices: Average RMS; Peak. Starts as Average RMS.
+- **Detection**: Choices: Average RMS; Peak. Starts as Average RMS.
 - **Mix**: Parallel compression: how much dry signal is blended back in. Starts at 1. Goes from 0 to 1.
 
 ## Wires in
@@ -37,4 +37,4 @@ Evens out loud and quiet parts. Anything over the threshold is turned down by th
 
 ## Connect next
 
-- [Volume & Pan](gain.md)
+- [Gain & Pan](gain.md)

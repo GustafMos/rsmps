@@ -1,4 +1,4 @@
-# CRT (simple)
+# CRT Basic
 
 _Stylize_
 

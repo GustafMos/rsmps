@@ -28,5 +28,5 @@ Animate a color through a list of color stops over the loop, blended smoothly in
 ## Connect next
 
 - [Keyframes](keyframes.md)
-- [Mix Colors](mix-color.md)
-- [Animate](animate.md)
+- [Color Mix](mix-color.md)
+- [LFO](animate.md)

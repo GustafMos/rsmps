@@ -20,8 +20,8 @@ Pushes points around with soft swirling noise, so a shape becomes wavy or cloudy
 - **Strength**: How far points are pushed, in scene units. Starts at 0.5. Goes from 0 to 50.
 - **Size of swirls**: Small = tight ripples. Large = slow broad waves. Starts at 2. Goes from 0.01 to 100.
 - **Speed**: Whole cycles per loop. 0 keeps it still. Starts at 0 cycles per loop. Goes from 0 to 16, whole numbers only.
-- **Only selected**: On: only points picked with Select Points are changed (a soft pick changes them less). The others stay exactly as they are. A switch, off to start with.
-- **Selection name** _(advanced)_: Which pick to use, when you made more than one with Select Points. Normally leave it as it is. Text, starting as "selected".
+- **Only selected**: On: only points picked with Group Points are changed (a soft pick changes them less). The others stay exactly as they are. A switch, off to start with.
+- **Selection name** _(advanced)_: Which pick to use, when you made more than one with Group Points. Normally leave it as it is. Text, starting as "selected".
 - **Seed**: A different number gives a different pattern. Starts at 1. Goes from 0 to 9999, whole numbers only.
 
 ## Wires in
@@ -35,4 +35,4 @@ Pushes points around with soft swirling noise, so a shape becomes wavy or cloudy
 ## Connect next
 
 - [Jitter](jitter-points.md)
-- [Attract](attract-points.md)
+- [Attractor](attract-points.md)

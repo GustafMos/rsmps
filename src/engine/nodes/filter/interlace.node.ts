@@ -14,7 +14,7 @@ export default defineNode({
     steps: [
       'Wire a video or anything that moves into Image.',
       'Moving edges get the comb of lines; still parts stay sharp.',
-      'Make Line thickness bigger to see the lines on a small screen, and Time between lines bigger for stronger tearing.',
+      'Make Line thickness bigger to see the lines on a small screen, and Field offset bigger for stronger tearing.',
       'Turn up Darken old lines for a scanline look.',
     ],
     needs: [{ input: 'image', hint: 'Wire a video or anything that moves.' }],
@@ -25,7 +25,7 @@ export default defineNode({
   maskable: true,
   params: {
     thickness: { type: 'number', default: 2, min: 1, max: 16, softMax: 8, step: 1, integer: true, unit: 'px', label: 'Line thickness', hint: 'Height of each band of lines. 1 is true to real video; bigger is easier to see on a phone.' },
-    gap: { type: 'number', default: 1, min: 1, max: 30, softMax: 6, step: 1, integer: true, label: 'Time between lines', hint: 'How much earlier the in-between lines are. Bigger means wider tearing on movement.' },
+    gap: { type: 'number', default: 1, min: 1, max: 30, softMax: 6, step: 1, integer: true, label: 'Field offset', aka: ['Time between lines'], hint: 'How much earlier the in-between lines are. Bigger means wider tearing on movement.' },
     darken: { type: 'number', default: 0.15, min: 0, max: 1, step: 0.01, label: 'Darken old lines' },
     order: {
       aka: ['Top lines newest', 'Bottom lines newest'],

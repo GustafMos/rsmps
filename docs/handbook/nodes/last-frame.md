@@ -1,4 +1,4 @@
-# From last frame
+# Previous Value
 
 _Game_
 

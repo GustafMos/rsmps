@@ -74,7 +74,7 @@ describe('templates (table driven)', () => {
 
       if (t.needs) {
         // empty Media In: evaluates without an error (and without a picture)
-        if (t.needs !== 'camera' && t.needs !== 'screen') await expect(h.evalGraph(g, out.id, { seconds: 0 })).resolves.toBeDefined(); // a Webcam says so when there is none
+        if (t.needs !== 'camera' && t.needs !== 'screen') await expect(h.evalGraph(g, out.id, { seconds: 0 })).resolves.toBeDefined(); // a Camera In says so when there is none
         if (t.needs !== 'sound') {
           holder.image = h.fromFn(160, 90, (x, y) => (Math.abs(x - 80) < 30 && y > 15 ? [200, 150, 120, 255] : [30 + y, 40, 60, 255]), 0.5);
           const run = { ...g, project: { ...g.project, width: 160, height: 90 }, nodes: g.nodes.map((n) => (n.type === 'media-in' || n.type === 'camera-in' || n.type === 'screen-in' ? { ...n, type: 'template-test-source' } : n)) };
@@ -127,7 +127,7 @@ describe('start screen helpers', () => {
 });
 
 describe('template "Every thing its own look"', () => {
-  it('needs no camera or download: a made picture feeds Detect Blobs > Track > Effects On Regions > names; Find Objects is wired in but idle', () => {
+  it('needs no camera or download: a made picture feeds Blob Tracker > Track > Effects On Regions > names; Object Detection is wired in but idle', () => {
     const t = TEMPLATES.find((x) => x.id === 'every-thing-its-own-look')!;
     const g = t.graph;
     const type = (id: string) => g.nodes.find((n) => n.id === id)!.type;

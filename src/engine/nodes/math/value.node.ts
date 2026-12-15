@@ -2,7 +2,7 @@ import { defineNode } from '../../define';
 
 export default defineNode({
   id: 'value',
-  title: 'Number',
+  title: 'Value',
   category: 'math',
   description: 'A single number you can wire into any number setting, so one slider drives many nodes.',
   guide: {
@@ -14,7 +14,7 @@ export default defineNode({
     ],
     seeAlso: ['delay-value', 'random', 'vector'],
   },
-  keywords: ['constant', 'float', 'slider', 'parameter', 'value'],
+  keywords: ['constant', 'float', 'slider', 'parameter', 'value', 'Number'],
   inputs: {},
   outputs: { value: { type: 'number', label: 'Number' } },
   params: {

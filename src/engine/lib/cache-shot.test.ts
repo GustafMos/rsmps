@@ -75,7 +75,7 @@ describe('insertCacheAfter', () => {
 });
 
 describe('shotEnd', () => {
-  it('offers Stack Layers and 3D Scene, not other nodes; Track Camera only with a shot set-up', () => {
+  it('offers Stack Layers and 3D Scene, not other nodes; Camera Tracker only with a shot set-up', () => {
     const { g, stack, blur } = shot();
     expect(shotEnd(g, registry, g.nodes.find((n) => n.id === stack)!)).toEqual({ node: stack, port: 'image' });
     expect(shotEnd(g, registry, g.nodes.find((n) => n.id === blur)!)).toBeNull();

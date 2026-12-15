@@ -38,5 +38,5 @@ Keeps only some of the regions: by label, minimum score, id, or position in the 
 
 ## Connect next
 
-- [Track](track.md)
+- [Tracker](track.md)
 - [Transform Regions](region-transform.md)

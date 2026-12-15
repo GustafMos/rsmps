@@ -27,7 +27,7 @@ const HOLD_HOPS = 4; // pitch analyses (10 ms each) the last pitch is kept throu
  */
 export default defineNode({
   id: 'pitch-correct',
-  title: 'Pitch Correct',
+  title: 'Pitch Correction',
   category: 'audio-fx',
   description: 'Tunes a voice or a single instrument to the nearest note of a scale, from gentle correction to the hard robotic effect. Keeps the character of the voice.',
   guide: {
@@ -42,7 +42,7 @@ export default defineNode({
     ],
     seeAlso: ['pitch-shift'],
   },
-  keywords: ['autotune', 'auto-tune', 'auto tune', 'tune', 'retune', 'vocal', 'voice', 'singing', 'pitch correction', 'in tune', 't-pain', 'robot voice', 'harmony', 'formant'],
+  keywords: ['autotune', 'auto-tune', 'auto tune', 'tune', 'retune', 'vocal', 'voice', 'singing', 'pitch correction', 'in tune', 't-pain', 'robot voice', 'harmony', 'formant', 'Pitch Correct'],
   inputs: { audio: { type: 'audio', required: true, label: 'Audio' } },
   outputs: { audio: { type: 'audio', label: 'Audio' } },
   params: {

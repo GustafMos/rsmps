@@ -46,6 +46,6 @@ Redraws the picture as wavy lines. Where the picture is bright the waves get fas
 
 ## Connect next
 
-- [Scan Line Relief](line-modulation.md)
+- [Line Displacement](line-modulation.md)
 - [Contour Lines](contour-lines.md)
 - [Halftone](halftone.md)

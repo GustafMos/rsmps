@@ -17,7 +17,7 @@ import type { ImageValue, MaskValue, NodeGpu } from '../../types';
  * (An object `{ "strokes": [...] }` is accepted too.) Strokes are applied in order. Rendering is on the GPU:
  * segments are packed into a small texture and rasterised as capsules, 128 per pass.
  *
- * "Grow to edges": with an image wired in, painted regions expand over connected pixels whose colour is within
+ * "Edge snap": with an image wired in, painted regions expand over connected pixels whose colour is within
  * `tolerance` (OKLab distance) of the colour under the paint, up to `reach` pixels (a GPU region-growing flood fill),
  * so a rough scribble selects a whole object or sky without tracing its outline.
  */
@@ -197,25 +197,25 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 
 export default defineNode({
   id: 'paint-mask',
-  title: 'Paint Mask',
+  title: 'Roto Paint',
   category: 'mask',
   description: 'A mask painted with brush strokes (edited by the brush tool). Optionally grows the strokes over similar colors in the image.',
   guide: {
     does: 'A mask painted with brush strokes (edited by the brush tool). Optionally grows the strokes over similar colors in the image.',
     steps: [
       'It already works on its own. To feed it, wire a picture into Image (size / grow guide).',
-      'Change Brush softness, Grow to edges and Color tolerance in the panel until it does what you want. Grow to edges: Needs an image. Expands the painted area over similar colors.',
+      'Change Brush softness, Edge snap and Color tolerance in the panel until it does what you want. Edge snap: Needs an image. Expands the painted area over similar colors.',
       'Use the Mask output: wire it into the Mask socket of an effect to limit where it works.',
     ],
     seeAlso: ['color-range', 'gradient-mask', 'hsl-qualifier'],
   },
-  keywords: ['brush', 'draw', 'scribble', 'select', 'magic wand', 'region grow', 'manual'],
+  keywords: ['brush', 'draw', 'scribble', 'select', 'magic wand', 'region grow', 'manual', 'Paint Mask'],
   inputs: { image: { type: 'image', label: 'Image (size / grow guide)' } },
   outputs: { mask: { type: 'mask', label: 'Mask' } },
   params: {
     strokes: { type: 'json', default: [], label: 'Strokes', hint: '[{ points: [[x,y]...] (0..1), radius (fraction of the short side), add: boolean }]' },
     softness: { type: 'number', default: 1, min: 0, max: 200, step: 0.5, unit: 'px', label: 'Brush softness' },
-    grow: { type: 'bool', default: false, label: 'Grow to edges', hint: 'Needs an image. Expands the painted area over similar colors.' },
+    grow: { type: 'bool', default: false, label: 'Edge snap', aka: ['Grow to edges'], hint: 'Needs an image. Expands the painted area over similar colors.' },
     tolerance: { type: 'number', default: 0.1, min: 0.01, max: 0.5, step: 0.005, label: 'Color tolerance', visibleIf: (p) => p.grow === true },
     reach: { type: 'number', default: 150, min: 1, max: 1500, step: 1, unit: 'px', label: 'Max reach', visibleIf: (p) => p.grow === true },
     invert: { type: 'bool', default: false, label: 'Invert' },

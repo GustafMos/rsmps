@@ -1,4 +1,4 @@
-# Join Nearby Points
+# Connect Points
 
 _Points_
 
@@ -64,4 +64,4 @@ Draws a thin line from each point to its nearest neighbours: a constellation or 
 
 These templates use it. Open one and press play.
 
-- **Lines between nearby dots** (template): A ball of dots joined by thin glowing lines, like a constellation or a network. Change Links per point on Join Nearby Points, or swap the ball for your own model or picture.
+- **Lines between nearby dots** (template): A ball of dots joined by thin glowing lines, like a constellation or a network. Change Links per point on Connect Points, or swap the ball for your own model or picture.

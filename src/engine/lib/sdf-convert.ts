@@ -7,7 +7,7 @@
  *
  * What maps how (SDF 3D -> SDF Scene):
  *  - every active slot becomes an SDF Shape (sizes are half sizes in SDF 3D, full widths in the Shape node, so box sizes double);
- *  - the slot chain `acc = op(acc, shape, smooth x gooeyness)` becomes SDF Combine nodes in slot order: the same operator and the same
+ *  - the slot chain `acc = op(acc, shape, smooth x gooeyness)` becomes SDF Boolean nodes in slot order: the same operator and the same
  *    blend radius, so shape and colour blending are the same maths. Neighbouring hard joins of one operator share a single Combine;
  *  - Mirror, Shell, Twist, Bend, Inflate (as Round) and Repeat become SDF Modify nodes in the order SDF 3D applies them;
  *  - camera, spin, light, shading, quality, picture settings and the scene's own move / scale are the SDF Render settings on the group.
@@ -172,7 +172,7 @@ export function convertSdf3dToScene(registry: Pick<Registry, 'get'>, input: SdfC
     const op = morph && j === 1 ? 'union' : s.op;
     let smooth = s.smooth;
     if (smooth > 3) {
-      note(`Shape ${s.n} blends with Smoothness x Gooeyness = ${round(smooth)}; an SDF Combine allows 3 at most, so 3 is used.`);
+      note(`Shape ${s.n} blends with Smoothness x Gooeyness = ${round(smooth)}; an SDF Boolean allows 3 at most, so 3 is used.`);
       smooth = 3;
     }
     const shape = `shape${s.n}`;

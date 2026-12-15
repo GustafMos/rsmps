@@ -7,7 +7,7 @@ const VOICES = 8;
 /** Karplus-Strong plucked string: a noise burst circulating in a damped delay loop. */
 export default defineNode({
   id: 'pluck',
-  title: 'Plucked String',
+  title: 'Pluck Synth',
   category: 'synth',
   description: 'A guitar-like plucked string instrument. Connect MIDI to it.',
   guide: {
@@ -19,7 +19,7 @@ export default defineNode({
     ],
     seeAlso: ['sampler', 'synth'],
   },
-  keywords: ['guitar', 'karplus', 'string', 'harp', 'pizzicato', 'instrument'],
+  keywords: ['guitar', 'karplus', 'string', 'harp', 'pizzicato', 'instrument', 'Plucked String'],
   inputs: { midi: { type: 'midi', label: 'MIDI' } },
   outputs: { audio: { type: 'audio', label: 'Audio' } },
   params: {

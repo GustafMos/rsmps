@@ -71,4 +71,4 @@ A real-time 3D explosion: a fireball bursts out, rises and turns into a rolling 
 
 These templates use it. Open one and press play.
 
-- **Explosion in your footage** (template): Drop in a clip you filmed while moving, press Track on Track Camera, and an explosion goes off on the floor of your shot, lighting it and throwing shadows.
+- **Explosion in your footage** (template): Drop in a clip you filmed while moving, press Track on Camera Tracker, and an explosion goes off on the floor of your shot, lighting it and throwing shadows.

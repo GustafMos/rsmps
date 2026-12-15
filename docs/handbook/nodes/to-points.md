@@ -48,6 +48,6 @@ Turns a 3D model, a solid shape, a path, a landscape or a picture into points: a
 
 These templates use it. Open one and press play.
 
-- **Lines between nearby dots** (template): A ball of dots joined by thin glowing lines, like a constellation or a network. Change Links per point on Join Nearby Points, or swap the ball for your own model or picture.
+- **Lines between nearby dots** (template): A ball of dots joined by thin glowing lines, like a constellation or a network. Change Links per point on Connect Points, or swap the ball for your own model or picture.
 - **Sand and water** (template): A cube of sand and a ball of water fall onto each other. Change what each is made of on Set Material.
-- **Ball through sand** (template): A ball rolls sideways through a pile of sand and pushes it aside. Click Simulate Materials: the ball is ticked under Things in the way.
+- **Ball through sand** (template): A ball rolls sideways through a pile of sand and pushes it aside. Click Material Solver: the ball is ticked under Things in the way.

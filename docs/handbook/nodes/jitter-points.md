@@ -19,8 +19,8 @@ Shakes every point a little, in a random direction. Turn on Every frame to make 
 
 - **Amount**: How far each point may move, in scene units. Starts at 0.1. Goes from 0 to 20.
 - **Seed**: A different number gives a different shake. Starts at 1. Goes from 0 to 9999, whole numbers only.
-- **Only selected**: On: only points picked with Select Points are changed (a soft pick changes them less). The others stay exactly as they are. A switch, off to start with.
-- **Selection name** _(advanced)_: Which pick to use, when you made more than one with Select Points. Normally leave it as it is. Text, starting as "selected".
+- **Only selected**: On: only points picked with Group Points are changed (a soft pick changes them less). The others stay exactly as they are. A switch, off to start with.
+- **Selection name** _(advanced)_: Which pick to use, when you made more than one with Group Points. Normally leave it as it is. Text, starting as "selected".
 - **Every frame**: Off: one fixed shake. On: the shake keeps changing and repeats every loop. A switch, off to start with.
 
 ## Wires in
@@ -34,4 +34,4 @@ Shakes every point a little, in a random direction. Turn on Every frame to make 
 ## Connect next
 
 - [Noise Move](noise-move-points.md)
-- [Attract](attract-points.md)
+- [Attractor](attract-points.md)

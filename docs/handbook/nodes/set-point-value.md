@@ -25,8 +25,8 @@ Gives every point a color, a size, or a value of your own, the same for all or b
 - **Value**: Starts at 0.05. Goes from -1000 to 1000.
 - **From**: Value at the lowest, nearest or smallest end. Starts at 0.02. Goes from -1000 to 1000.
 - **To**: Value at the highest, farthest or largest end. Starts at 0.15. Goes from -1000 to 1000.
-- **Only selected**: On: only points picked with Select Points are changed (a soft pick changes them less). The others stay exactly as they are. A switch, off to start with.
-- **Selection name** _(advanced)_: Which pick to use, when you made more than one with Select Points. Normally leave it as it is. Text, starting as "selected".
+- **Only selected**: On: only points picked with Group Points are changed (a soft pick changes them less). The others stay exactly as they are. A switch, off to start with.
+- **Selection name** _(advanced)_: Which pick to use, when you made more than one with Group Points. Normally leave it as it is. Text, starting as "selected".
 - **Seed**: Starts at 1. Goes from 0 to 9999, whole numbers only.
 
 ## Wires in

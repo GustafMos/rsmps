@@ -12,7 +12,7 @@ A linear, radial or mirrored ramp between two points. Good for fades, vignettes 
 
 ## Settings
 
-- **Type**: Choices: Linear; Radial; Mirrored; Angular. Starts as Linear.
+- **Type**: Choices: Linear; Radial; Reflected; Conical. Starts as Linear.
 - **Start**: Gives value 0. Two numbers, starting at 0.5 and 0.2 of the picture size (0 to 1).
 - **End**: Gives value 1. Two numbers, starting at 0.5 and 0.8 of the picture size (0 to 1).
 - **Smooth ends**: A switch, off to start with.

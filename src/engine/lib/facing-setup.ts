@@ -1,5 +1,5 @@
 /**
- * "Mask by facing direction": a one-step setup for any node with a picture output. It adds Depth from Picture -> Normal Map (Height from:
+ * "Mask by facing direction": a one-step setup for any node with a picture output. It adds Depth from Image -> Normal Map (Height from:
  * Depth map) -> Facing Mask to the right of the node and wires them, so the mask shows the parts that face a direction (undersides, tops,
  * one side). Real wires only; the editor runs it as one undo step. "Make a normal map" does the middle step for a depth node.
  */
@@ -54,7 +54,7 @@ export function normalMapOf(g: GraphDoc, id: string): string | null {
 
 export function makeNormalMap(g: GraphDoc, registry: Registry, id: string): { graph: GraphDoc; normalId: string; created: boolean } {
   const node = g.nodes.find((n) => n.id === id);
-  if (!node || !canMakeNormalMap(node, registry)) throw new Error('Select a Depth from Picture or AI Depth node to make a normal map.');
+  if (!node || !canMakeNormalMap(node, registry)) throw new Error('Select a Depth from Image or AI Depth node to make a normal map.');
   const already = normalMapOf(g, id);
   if (already) return { graph: g, normalId: already, created: false };
   const nm = addNode(g, registry, 'normal-map', { x: node.x + SHIFT, y: node.y }, { source: 'depth' });

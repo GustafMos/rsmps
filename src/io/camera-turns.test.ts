@@ -22,7 +22,7 @@ let live: LiveSources;
 let errors: Error[];
 let maxLive: number;
 
-/** What the two Webcam nodes do: ask for a picture every 50 ms, and note what they got. */
+/** What the two Camera In nodes do: ask for a picture every 50 ms, and note what they got. */
 async function run(ms: number, reqs: LiveRequest[], got?: Record<string, unknown[]>): Promise<void> {
   for (let t = 0; t < ms; t += 50) {
     for (const r of reqs) {

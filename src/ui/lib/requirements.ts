@@ -8,7 +8,7 @@ const COPY: Record<Capability, { label: string; command: string; explain: (where
     command: 'npm run dev:lan',
     explain: (where) => {
       if (where === 'packaged') return 'The phone link is not available in this build of the app. Restart the app; if it is still missing, please report it.';
-      if (where === 'web') return 'This is the web version. This node needs the desktop app (which starts its phone link when you ask) or a copy running on your own computer with its local server: npm run dev:lan. To use the camera of the phone or tablet this page is open on, add a Webcam node instead.';
+      if (where === 'web') return 'This is the web version. This node needs the desktop app (which starts its phone link when you ask) or a copy running on your own computer with its local server: npm run dev:lan. To use the camera of the phone or tablet this page is open on, add a Camera In node instead.';
       return 'The app is running without its local server. This node needs it: start the app with npm run dev:lan, or use the desktop app.';
     },
   },
@@ -17,7 +17,7 @@ const COPY: Record<Capability, { label: string; command: string; explain: (where
     command: '',
     explain: (where, nodeId) => {
       if (where === 'packaged') return 'The add-on service did not start in this build of the app. Restart the app; if it is still missing, please report it.';
-      // Track Camera needs COLMAP only
+      // Camera Tracker needs COLMAP only
       const needs = nodeId === 'track-camera' ? 'COLMAP, an optional add-on' : 'COLMAP and Brush, optional add-ons';
       if (nodeId === 'track-camera') return `This node runs a separate program on your computer (${needs}), which a web page is not allowed to do. Use the RSMPS desktop app and install the add-on in Plugins > Official add-ons.`;
       return 'This node runs separate programs on your computer (COLMAP and Brush, optional add-ons), which a web page is not allowed to do. Use the RSMPS desktop app and install the add-ons in Plugins > Official add-ons.';

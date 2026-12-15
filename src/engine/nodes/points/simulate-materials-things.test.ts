@@ -1,4 +1,4 @@
-/** Simulate Materials with Things in the way wired through the real engine: moving the object never rebuilds the run. */
+/** Material Solver with Things in the way wired through the real engine: moving the object never rebuilds the run. */
 import { describe, expect, it, vi } from 'vitest';
 import { Engine } from '../../engine';
 import { addNode, connect, createGraph } from '../../graph';

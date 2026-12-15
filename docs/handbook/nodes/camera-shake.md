@@ -54,7 +54,7 @@ The movement of a camera in real hands: slow wander, quick tremor, tilt and the 
 ## Connect next
 
 - [Stabilize](stabilize.md)
-- [Track Camera](track-camera.md)
+- [Camera Tracker](track-camera.md)
 
 ## See it working
 

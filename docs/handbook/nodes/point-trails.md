@@ -8,7 +8,7 @@ Each point leaves a trail of where it was in the last frames, so moving points g
 
 1. Wire points that move into Points (for example Simulate Points, or To Points then Noise Move with Speed above 0). Press play: the lines show as a picture, each with a tail.
 2. Length in frames is how far back the tail reaches. Fade out makes the tail thin and dark toward its end. Advanced: Frames apart skips frames for a longer tail with fewer points.
-3. Wire the Points output into Draw Points to see the trail as dots. Every trail point knows how far back it is (its age, 0 = now), its speed and its point number, so Set Attribute and Select Points can use them.
+3. Wire the Points output into Draw Points to see the trail as dots. Every trail point knows how far back it is (its age, 0 = now), its speed and its point number, so Set Attribute and Group Points can use them.
 4. Wire 3D Model into a 3D Scene for real lines, or the Picture into Glow. Up to 120 frames; a long tail on very many points is cut shorter, and only the first 120,000 line pieces are drawn.
 
 ## Needs to be wired
@@ -60,5 +60,5 @@ Gives every moving point a tail: a trail of where it was over the last few frame
 - [Simulate Points](simulate-points.md)
 - [Noise Move](noise-move-points.md)
 - [Draw Points](draw-points.md)
-- [Join Nearby Points](join-nearby-points.md)
+- [Connect Points](join-nearby-points.md)
 - [Echo](echo.md)

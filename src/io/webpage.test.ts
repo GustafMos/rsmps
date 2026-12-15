@@ -20,7 +20,7 @@ describe('web page pictures and ids', () => {
   });
 });
 
-describe('Web Page node settings', () => {
+describe('Browser Source node settings', () => {
   it('reads the address and the size', () => {
     expect(webpageAddress({ url: 'ko-fi.com/streamalerts/overlay/x' })).toBe('https://ko-fi.com/streamalerts/overlay/x');
     expect(webpageAddress({ url: 'file:///etc/passwd' })).toBe('');
@@ -34,7 +34,7 @@ describe('Web Page node settings', () => {
   });
 });
 
-describe('URL / Stream and web pages', () => {
+describe('Stream In and web pages', () => {
   const kofi = 'https://ko-fi.com/streamalerts/overlay/sa_abc123';
   it('knows overlay pages', () => {
     expect(isOverlayAddress(kofi)).toBe(true);
@@ -46,13 +46,13 @@ describe('URL / Stream and web pages', () => {
     for (const u of ['https://example.com/a.jpg', 'https://example.com/live/stream.m3u8', 'http://192.168.1.5:8080/video', 'https://cam.example.com/mjpeg', 'http://example.com/page', 'rtsp://1.2.3.4/x']) expect(looksLikeWebPage(u), u).toBe(false);
   });
   it('says plainly that it is a web page, not the CORS message', () => {
-    expect(unsupportedUrlMessage(kofi)).toBe('This address is a web page, not a picture or video. Use the Web Page node (desktop app) for overlays and alerts.');
-    expect(loadFailureMessage('https://example.com/some/page', 'https:', 'https://app.example')).toContain('Web Page node');
+    expect(unsupportedUrlMessage(kofi)).toBe('This address is a web page, not a picture or video. Use the Browser Source node (desktop app) for overlays and alerts.');
+    expect(loadFailureMessage('https://example.com/some/page', 'https:', 'https://app.example')).toContain('Browser Source node');
     expect(loadFailureMessage('https://example.com/a.jpg', 'https:', 'https://app.example')).toContain('CORS');
   });
 });
 
-describe('Web Page sound', () => {
+describe('Browser Source sound', () => {
   it('finds nodes whose Sound is wired and not bypassed', () => {
     expect([...webpageSoundNodes(graph(wire))]).toEqual(['w']);
     expect(webpageAudioWired(graph([]))).toBe(false);

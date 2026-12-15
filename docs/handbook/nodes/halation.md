@@ -51,7 +51,7 @@ The red-orange glow film makes around bright lights: light that passes through t
 ## Connect next
 
 - [Bloom](bloom.md)
-- [Datamosh Span](datamosh.md)
+- [Datamosh](datamosh.md)
 - [Codec Datamosh](datamosh-real.md)
 
 ## See it working

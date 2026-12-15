@@ -112,7 +112,7 @@ beforeAll(async () => {
   const host: Host = {
     assetInfo: (id) => (id === 'clip' ? ({ id, name: 'clip', kind: 'video', width: 540, height: 960, duration: 3, fps: FPS, hasAudio: false } as AssetInfo) : null),
     liveFrame: async () => null,
-    liveBlocked: () => true, // the AR view owns the camera: a Webcam node is transparent live
+    liveBlocked: () => true, // the AR view owns the camera: a Camera In node is transparent live
     assetFrame: async () => (clipColour ? { texture: clipColour.texture, width: clipColour.width, height: clipColour.height } : null),
   };
   h = await harness([], host);

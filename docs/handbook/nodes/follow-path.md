@@ -18,7 +18,7 @@ Makes a 3D object travel along a Path and turn to face the way it is going. Wire
 ## Settings
 
 - **Laps per loop**: Whole trips per loop, so the loop closes exactly. On a path with two ends, one trip is there and back. Starts at 1 cycles per loop. Goes from 0 to 16, whole numbers only.
-- **At the ends**: Closed loops just keep going round. An open path can go there and back, or run once from start to end. Choices: Ping-pong; Once, then jump back. Starts as Ping-pong.
+- **At the ends**: Closed loops just keep going round. An open path can go there and back, or run once from start to end. Choices: Ping-pong; Once. Starts as Ping-pong.
 - **Starts at**: Where on the path it begins: 0 = the start, 1 = the end. Starts at 0. Goes from 0 to 1.
 - **Face forward**: Turns the object to point along the path (also up and down on climbs). A switch, on to start with.
 - **Lean into turns** _(advanced)_: 0 = stays level, 1 = leans like a bike on a bend. Starts at 0. Goes from 0 to 1.

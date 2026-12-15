@@ -16,7 +16,7 @@ Plain frame echoes: blends the current frame with earlier frames, each one faint
 
 ## In more detail
 
-Plain frame echoes: blends the current frame with earlier frames, each one fainter than the last, with no movement or recoloring. In a looping project the trail wraps around so the loop stays seamless. For echoes that drift, zoom or turn, see Warped Echo; for endless recursion, see Feedback.
+Plain frame echoes: blends the current frame with earlier frames, each one fainter than the last, with no movement or recoloring. In a looping project the trail wraps around so the loop stays seamless. For echoes that drift, zoom or turn, see Feedback Warp; for endless recursion, see Feedback.
 
 ## Settings
 

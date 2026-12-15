@@ -7,7 +7,7 @@ Bends the picture like a lens does (barrel, fisheye or pincushion), or removes t
 ## How to use
 
 1. Wire a picture into Image.
-2. To match footage: wire the Camera from Track Camera into Camera. A 3D picture then gets the same lens bend as the footage; choose Undistort to straighten the footage instead.
+2. To match footage: wire the Camera from Camera Tracker into Camera. A 3D picture then gets the same lens bend as the footage; choose Undistort to straighten the footage instead.
 3. Without a Camera, change Look, Mode and Amount until it looks right. Choose Custom to set them yourself.
 4. Wire the Image output into the next effect, or into Output.
 
@@ -22,7 +22,7 @@ Bends the picture like a lens does (barrel, fisheye or pincushion), or removes t
 - **Mode**: Distort adds the bend of a lens. Undistort removes it: the same amount undoes what Distort did. Choices: Distort; Undistort. Starts as Distort.
 - **Amount**: Above 0: barrel, the bulge of a wide lens; 1 is a full fisheye. Below 0: pincushion. To correct footage, choose Undistort and raise this until straight lines are straight. Starts at 0.5. Goes from -1 to 1.
 - **Center**: The middle of the lens. 0.5, 0.5 is the middle of the picture. Two numbers, starting at 0.5 and 0.5 of the picture size (0 to 1). Each goes from 0 to 1.
-- **Fill the frame**: Zooms in just enough that no empty edge shows. A switch, on to start with.
+- **Auto scale**: Zooms in just enough that no empty edge shows. A switch, on to start with.
 - **Zoom**: Starts at 1. Goes from 0.25 to 4.
 - **Outside**: What shows where the bent picture does not reach. Choices: Transparent; Clamp; Mirror. Starts as Transparent.
 - **Red**: A switch, on to start with.

@@ -64,6 +64,6 @@ A 3D character with bones that copies the movement of a body found in a camera o
 
 These templates use it. Open one and press play.
 
-- **Camera motion capture** (template): A 3D character copies your moves. Stand back so your whole body shows, press play, and move. Swap the Webcam for a video to capture from a clip.
+- **Camera motion capture** (template): A 3D character copies your moves. Stand back so your whole body shows, press play, and move. Swap the camera for a video to capture from a clip.
 - **Caped hero** (template): A 3D mannequin with a cape that hangs from its shoulders and flutters in the wind. Wire a Body Pose in to make the hero move.
 - **Ragdoll fall** (template): The built-in mannequin is hit in the left shoulder from the front one second in, goes limp and falls. Change Start at, or drag the red dot and arrow on the Ragdoll node. Press play.

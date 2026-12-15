@@ -30,7 +30,7 @@ export default defineNode({
     steps: [
       'Wire a Path into Path (from 3D Path, or from Draw Path through a 3D Path). The tube appears.',
       'Pick Round tube, Flat ribbon or Square bar, and set Thickness. End thickness below 1 makes it taper like a tentacle or tail.',
-      'To draw it on, wire a number that goes from 0 to 1 into How much (an Animate node does it). Without a wire, 1 = all of it.',
+      'To draw it on, wire a number that goes from 0 to 1 into How much (an LFO node does it). Without a wire, 1 = all of it.',
       'Optional: wire a Camera to look from somewhere else. To stand it next to other 3D models, wire the 3D Model output into a 3D Scene.',
     ],
     needs: [{ input: 'path', hint: 'Wire a path into Path (from 3D Path or Draw Path).' }],
@@ -48,7 +48,7 @@ export default defineNode({
     profile: { type: 'enum', default: 'round', options: PROFILES, label: 'Shape', hint: 'Round tube, a flat ribbon (wide, lying flat on a level path) or a square bar.' },
     radius: { type: 'number', default: 0.12, min: 0.005, max: 5, softMax: 1, step: 0.005, scrubSpan: 1, label: 'Thickness', hint: 'How thick it is (half the width of a round tube), in scene units. A 3D Path of Size 3 is 3 units wide.' },
     taper: { type: 'number', default: 1, min: 0, max: 2, step: 0.01, label: 'End thickness', hint: '1 = the same all along. 0 = it narrows to a point. 2 = it swells to twice as thick.' },
-    grow: { type: 'number', default: 1, min: 0, max: 1, step: 0.001, label: 'How much of it', hint: '0 = nothing yet, 1 = the whole path. Wire an Animate node (From 0, To 1) to draw it on.' },
+    grow: { type: 'number', default: 1, min: 0, max: 1, step: 0.001, label: 'How much of it', hint: '0 = nothing yet, 1 = the whole path. Wire an LFO node (From 0, To 1) to draw it on.' },
     color: { type: 'color', default: [0.2, 0.85, 1, 1], label: 'Color' },
     flat: { type: 'bool', default: false, label: 'Flat color', hint: 'Shows the color as it is, like a neon tube, with no light and shade.' },
     sides: { type: 'number', default: 12, min: 3, max: 48, step: 1, integer: true, advanced: true, label: 'Smoothness', hint: 'Corners round the tube. More = rounder and heavier.', visibleIf: (p) => p.profile === 'round' },

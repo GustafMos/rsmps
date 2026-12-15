@@ -1,4 +1,4 @@
-# Stick to Surface
+# Snap to Surface
 
 _Points_
 
@@ -9,7 +9,7 @@ Moves every point onto the surface of a 3D model, so a loose cloud of dots takes
 1. Wire Points into Points (for example from To Points) and a 3D Model into 3D Model (for example a 3D Object). The dots snap onto the model at once.
 2. Move to chooses how: the Closest spot, Straight down (like rain landing on it) or Along its facing. Amount blends from where they were (0) to fully on the surface (1): animate it to make the points fly in.
 3. Each point turns to face away from the surface. Tick Take its color to paint the points with the colors of the model. Lift off keeps them a little above it.
-4. Wire the Points output into Draw Points or Copy to Points. Tick Only selected to move only points picked with Select Points.
+4. Wire the Points output into Draw Points or Copy to Points. Tick Only selected to move only points picked with Group Points.
 
 ## Needs to be wired
 
@@ -29,8 +29,8 @@ Makes points land on a 3D model: each one moves to the closest spot on its surfa
 - **Take its color**: On: each point takes the color of the model where it lands. A switch, off to start with.
 - **Take texture spot** _(advanced)_: On: each point takes the spot of the model's picture (texture) where it lands, so later nodes can read it. A switch, off to start with.
 - **Longest reach** _(advanced)_: Points farther from the model than this stay where they are. 0 = no limit. Starts at 0. Goes from 0 to 1000.
-- **Only selected**: On: only points picked with Select Points are changed (a soft pick changes them less). The others stay exactly as they are. A switch, off to start with.
-- **Selection name** _(advanced)_: Which pick to use, when you made more than one with Select Points. Normally leave it as it is. Text, starting as "selected".
+- **Only selected**: On: only points picked with Group Points are changed (a soft pick changes them less). The others stay exactly as they are. A switch, off to start with.
+- **Selection name** _(advanced)_: Which pick to use, when you made more than one with Group Points. Normally leave it as it is. Text, starting as "selected".
 
 ## Wires in
 
@@ -45,6 +45,6 @@ Makes points land on a 3D model: each one moves to the closest spot on its surfa
 ## Connect next
 
 - [To Points](to-points.md)
-- [Select Points](select-points.md)
+- [Group Points](select-points.md)
 - [Copy to Points](copies-on-points.md)
 - [Draw Points](draw-points.md)

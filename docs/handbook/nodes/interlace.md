@@ -8,7 +8,7 @@ Gives moving things the comb-like tearing of old interlaced TV video.
 
 1. Wire a video or anything that moves into Image.
 2. Moving edges get the comb of lines; still parts stay sharp.
-3. Make Line thickness bigger to see the lines on a small screen, and Time between lines bigger for stronger tearing.
+3. Make Line thickness bigger to see the lines on a small screen, and Field offset bigger for stronger tearing.
 4. Turn up Darken old lines for a scanline look.
 
 ## Needs to be wired
@@ -22,7 +22,7 @@ Makes video look like old interlaced TV footage. Every other band of lines shows
 ## Settings
 
 - **Line thickness**: Height of each band of lines. 1 is true to real video; bigger is easier to see on a phone. Starts at 2 pixels. Goes from 1 to 16, whole numbers only.
-- **Time between lines**: How much earlier the in-between lines are. Bigger means wider tearing on movement. Starts at 1. Goes from 1 to 30, whole numbers only.
+- **Field offset**: How much earlier the in-between lines are. Bigger means wider tearing on movement. Starts at 1. Goes from 1 to 30, whole numbers only.
 - **Darken old lines**: Starts at 0.15. Goes from 0 to 1.
 - **Line order**: Which set of lines shows the current moment. Choices: Upper field first; Lower field first. Starts as Upper field first.
 - **Swap every frame**: Swap which lines are newest on each frame, like a TV showing one half at a time. Animates. A switch, off to start with.

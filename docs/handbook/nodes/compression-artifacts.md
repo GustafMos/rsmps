@@ -46,6 +46,6 @@ Heavy JPEG-style damage: visible 8x8 blocks, ringing around edges and smeared co
 
 ## Connect next
 
-- [Datamosh Span](datamosh.md)
+- [Datamosh](datamosh.md)
 - [Codec Datamosh](datamosh-real.md)
 - [Despeckle](despeckle.md)

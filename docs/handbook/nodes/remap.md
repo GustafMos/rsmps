@@ -31,4 +31,4 @@ Nothing goes in: this node makes its result by itself.
 
 - [Vector Math](vector-math.md)
 - [Curve Remap](curve-remap.md)
-- [Mix Colors](mix-color.md)
+- [Color Mix](mix-color.md)

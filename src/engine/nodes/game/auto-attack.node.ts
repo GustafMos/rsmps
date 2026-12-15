@@ -3,7 +3,7 @@ import { emptyCrowd, startAttack, stepAttack, type AttackState, type AttackStyle
 
 /**
  * Auto Attack: the weapon. It needs no button: it fires by itself at the enemies around the hero.
- * Hits (damage by enemy id) goes to the Horde through a From last frame (Crowd), which is what closes the loop; Shots is what Draw Arena draws.
+ * Hits (damage by enemy id) goes to the Horde through a Previous Value (Crowd), which is what closes the loop; Shots is what Draw Arena draws.
  */
 export default defineNode({
   id: 'auto-attack',
@@ -17,7 +17,7 @@ export default defineNode({
     does: 'Hurts the enemies near your hero, all the time, with no button.',
     steps: [
       'Wire the Walker\'s Position into From and the Horde\'s Enemies into Enemies.',
-      'Wire Hits through a From last frame (set to Crowd) into the Horde\'s Hits. Wire Shots into a Draw Arena\'s Weapon.',
+      'Wire Hits through a Previous Value (set to Crowd) into the Horde\'s Hits. Wire Shots into a Draw Arena\'s Weapon.',
       'Pick a Weapon style. Wire a Gem Drops\' Gems into Power-up to get stronger as you collect.',
     ],
     needs: [
@@ -33,7 +33,7 @@ export default defineNode({
     power: { type: 'number', label: 'Power-up', hint: 'Makes the weapon stronger the higher it is (16 gems make it twice as strong). Wire a Gem Drops\' Gems.' },
   },
   outputs: {
-    hits: { type: 'crowd', label: 'Hits', hint: 'The damage done this frame. Send it through From last frame (Crowd) into the Horde\'s Hits.' },
+    hits: { type: 'crowd', label: 'Hits', hint: 'The damage done this frame. Send it through Previous Value (Crowd) into the Horde\'s Hits.' },
     shots: { type: 'crowd', label: 'Shots', hint: 'What to draw. Wire into a Draw Arena\'s Weapon.' },
   },
   params: {

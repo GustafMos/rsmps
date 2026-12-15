@@ -8,7 +8,7 @@ Melts points together into one soft, blobby solid shape you can see at once and 
 
 1. Wire points into Points (for example from To Points). A picture of the blob shows right away.
 2. Smoothness is how much close points melt into each other: low keeps separate balls, high makes one smooth body. Size makes every ball bigger or smaller.
-3. Wire the Shape output into an SDF Scene (or SDF Combine, SDF Modify) to light, move and combine it. Each point's Color paints the blob.
+3. Wire the Shape output into an SDF Scene (or SDF Boolean, SDF Modify) to light, move and combine it. Each point's Color paints the blob.
 4. Up to 20,000 points are used; with more, every few are skipped. Detail (Show more) sets how fine the blob is.
 
 ## Needs to be wired
@@ -17,7 +17,7 @@ Melts points together into one soft, blobby solid shape you can see at once and 
 
 ## In more detail
 
-Turns points into one soft, blobby solid shape: every point is a ball the size of the point, and the balls melt together. Wire the Shape output into an SDF Scene or SDF Combine like any other shape.
+Turns points into one soft, blobby solid shape: every point is a ball the size of the point, and the balls melt together. Wire the Shape output into an SDF Scene or SDF Boolean like any other shape.
 
 ## Settings
 
@@ -40,4 +40,4 @@ Turns points into one soft, blobby solid shape: every point is a ball the size o
 - [To Points](to-points.md)
 - [Liquid Surface](liquid-surface.md)
 - [SDF Scene](sdf-scene.md)
-- [SDF Combine](sdf-combine.md)
+- [SDF Boolean](sdf-combine.md)

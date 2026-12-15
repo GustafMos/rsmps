@@ -50,4 +50,4 @@ Puts the grain of your footage onto a clean picture, such as a rendered 3D objec
 
 - [Film Grain](grain.md)
 - [Lens Distortion](lens-distortion.md)
-- [Track Camera](track-camera.md)
+- [Camera Tracker](track-camera.md)

@@ -55,7 +55,7 @@ export function inputType(
   return pt ? { type: pt, multi: false } : null;
 }
 
-/** Does a chain of wires lead from `from` to `target`? A wire into a feedback node (From last frame), or out of a delayed output, does not count: it is read one frame later. */
+/** Does a chain of wires lead from `from` to `target`? A wire into a feedback node (Previous Value), or out of a delayed output, does not count: it is read one frame later. */
 function reaches(graph: GraphDoc, registry: Registry, from: string, target: string): boolean {
   const seen = new Set<string>();
   const stack = [from];

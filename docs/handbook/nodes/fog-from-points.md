@@ -1,4 +1,4 @@
-# Fog from Points
+# Volume from Points
 
 _Points_
 

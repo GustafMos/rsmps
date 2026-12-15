@@ -35,5 +35,5 @@ Move a point along a path over the loop: either two keyframe curves (x and y) or
 ## Connect next
 
 - [Keyframes](keyframes.md)
-- [Animate](animate.md)
+- [LFO](animate.md)
 - [Combine XYZ](combine-xyz.md)

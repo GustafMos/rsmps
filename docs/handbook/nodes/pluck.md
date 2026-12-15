@@ -1,4 +1,4 @@
-# Plucked String
+# Pluck Synth
 
 _Synth & MIDI_
 

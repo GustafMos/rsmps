@@ -80,7 +80,7 @@ export const createIo: CreateIo = async () => {
   router.live = (id, name) => audio.signal(id, name);
   router.game = readGameControl;
   library.signals = router;
-  // Picture to sound: drawings published by Outlines to Sound go to the audio engine (and are kept per frame during an export)
+  // Picture to sound: drawings published by Outlines to Audio go to the audio engine (and are kept per frame during an export)
   const paths = new PathRouter();
   paths.live = (id, path) => audio.setPath(id, path);
   library.paths = paths;
@@ -93,7 +93,7 @@ export const createIo: CreateIo = async () => {
   const screenAudio = new ScreenAudioRouter((id, stream) => audio.setLiveStream(id, stream), (captureId) => screens.source(captureId)?.stream ?? null);
   screens.subscribe(() => screenAudio.refresh());
   library.live.screen = screens;
-  // Web Page nodes (desktop app only): the pages the app draws off screen, and their sound into the audio engine
+  // Browser Source nodes (desktop app only): the pages the app draws off screen, and their sound into the audio engine
   const webPages = isDesktop() ? new WebPages() : null;
   const webPageAudio = webPages ? new WebPageAudioRouter((id, stream) => audio.setLiveStream(id, stream), webPages) : null;
   if (webPages) {
@@ -233,16 +233,16 @@ export const createIo: CreateIo = async () => {
   library.liveProcess = (id) => processes.live(id);
   library.refineAllowed = () => !player.isPlaying; // a raytraced picture waits for playback to stop, so playback keeps its frame rate
   library.splatTrain = createSplatTrainHost() ?? undefined; // desktop app only: Splat from Video's COLMAP + Brush pipeline
-  library.cameraTrack = createCameraTrackHost() ?? undefined; // desktop app only: Track Camera's COLMAP pipeline
+  library.cameraTrack = createCameraTrackHost() ?? undefined; // desktop app only: Camera Tracker's COLMAP pipeline
   exporter.setProcesses(processes); // the export gate
   installDepthAi(); // AI Depth jobs find their model runtime here (nothing is loaded or downloaded until a job asks)
   installNedoWeights(); // Detailed cloth finds its weights here (nothing is loaded or downloaded until a cloth asks)
   installFaceCapture(); // Face Capture likewise (same package and WebAssembly as Body Pose, its own small model file)
   installBodyPose(); // Body Pose finds its model runtime here (the model file ships with the app; nothing loads until a node asks)
-  installFindObjects(); // Find Objects: boxes and outlines, both models ship with the app and load on first use (nothing loads here)
+  installFindObjects(); // Object Detection: boxes and outlines, both models ship with the app and load on first use (nothing loads here)
   installAnimalPose(); // Animal Pose finds its two small models here (they ship with the app; nothing loads until a node asks)
   installPersonMask(); // Person Mask finds its model runtime here (model file ships with the app; nothing loads until a node asks)
-  installFaceDetect(); // Detect Faces finds its model runtime here (the small model ships with the app; nothing loads until a node asks)
+  installFaceDetect(); // Face Tracker finds its model runtime here (the small model ships with the app; nothing loads until a node asks)
   installAiMaskAi(() => engine.clear()); // the AI Mask node finds its model runtime here (nothing is loaded or downloaded until it is used)
   installStyleAi(); // AI Style Transfer jobs find their model runtime here (nothing is loaded or downloaded until a job asks)
   installDatamosh(); // Codec Datamosh jobs find the browser's video encoder and decoder here (nothing is created until a job asks)

@@ -43,7 +43,7 @@ Sets the black point, white point and midtones, and limits the output range.
 
 ## Connect next
 
-- [Color Adjust](color-adjust.md)
+- [Color Correct](color-adjust.md)
 - [Color Wheels](color-wheels.md)
 - [Curves](curves.md)
 

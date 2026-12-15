@@ -1,4 +1,4 @@
-# Select Points
+# Group Points
 
 _Points_
 
@@ -8,7 +8,7 @@ Marks some points as picked. The picked points show bright blue and the rest gre
 
 1. Wire points (or a 3D model, path or terrain) into Points. A ball of the points is picked straight away.
 2. Pick a rule under Pick: a ball or box, a random share, a value, a mask picture, a direction, every few points, or the top or bottom part.
-3. Move the ball or box with Centre and change its size until the blue part is where you want it. Use How and Flip to build up a pick over several Select Points.
+3. Move the ball or box with Centre and change its size until the blue part is where you want it. Use How and Flip to build up a pick over several Group Points.
 4. In the next node (for example Jitter), tick Only selected. Only the blue points change.
 
 ## Needs to be wired
@@ -43,7 +43,7 @@ Picks some of the points (inside a ball or box, a random share, by a value, by a
 - **Spread**: How far a point may turn away from the direction and still be picked. Needs points that know which way they face. Starts at 60 degrees. Goes from 0 to 180.
 - **Every**: 4 picks the first point, then every fourth one. Starts at 4. Goes from 1 to 1000, whole numbers only.
 - **Soft edge** _(advanced)_: 0 = a sharp edge. Higher fades the pick out over the edge, so later nodes change those points only a little. Starts at 0. Goes from 0 to 1.
-- **Selection name** _(advanced)_: Normally leave as it is. Give a second Select Points another name to keep several picks on the same points. Text, starting as "selected".
+- **Selection name** _(advanced)_: Normally leave as it is. Give a second Group Points another name to keep several picks on the same points. Text, starting as "selected".
 
 ## Wires in
 

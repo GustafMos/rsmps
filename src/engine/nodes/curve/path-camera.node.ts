@@ -49,12 +49,12 @@ export default defineNode({
     lookZ: { type: 'number', default: 0, min: -60, max: 60, step: 0.05, label: 'Look-at Z', visibleIf: (p) => p.look === 'point' },
     laps: { type: 'number', default: 1, min: 0, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Laps per loop', hint: 'Whole trips per loop, so the loop closes exactly. On a path with two ends, one trip is there and back.' },
     mode: {
-      aka: ['There and back'],
+      aka: ['There and back', 'Once, then jump back'],
       type: 'enum',
       default: 'bounce',
       options: [
         { value: 'bounce', label: 'Ping-pong' },
-        { value: 'once', label: 'Once, then jump back' },
+        { value: 'once', label: 'Once' },
       ],
       label: 'At the ends',
     },

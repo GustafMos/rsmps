@@ -45,5 +45,5 @@ Finds outlines where brightness or transparency changes sharply (Sobel). Also ou
 ## Connect next
 
 - [Line Art](line-art.md)
-- [Scan Line Relief](line-modulation.md)
+- [Line Displacement](line-modulation.md)
 - [Depth Scan](depth-scan.md)

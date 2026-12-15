@@ -54,6 +54,7 @@ import { canConnect, paramBundle, type Registry } from '../../engine/define';
 import { abilitiesOf } from '../../engine/lib/project-abilities';
 import { addPickLayer } from '../../engine/lib/layer-setup';
 import { imageOutOf } from '../../engine/lib/facing-setup';
+import { projectorSlices } from '../../engine/lib/projector-slices';
 import type { AssetInfo, Edge, FrameBox, GraphDoc, InputSchema, LayerName, NodeInstance, OutputSchema, ParamDef, ProjectSettings, SocketType } from '../../engine/types';
 import type { Io, OpenProject } from '../../io/api';
 import { autoLayout, needsLayout } from '../lib/autolayout';
@@ -1071,12 +1072,12 @@ export class Editor {
 
   /** Add a node (optionally wired). Returns its id. */
   addNodeAt(type: string, at: { x: number; y: number }, link?: AddMenuRequest['link'], params?: Record<string, unknown>): string | null {
-    // On a phone or tablet the camera is the device itself: the Webcam starts on the back camera, and Phone Camera (a second
-    // phone streamed to a computer) becomes the Webcam where the phone link does not exist (lib/handheld.ts).
+    // On a phone or tablet the camera is the device itself: the Camera In starts on the back camera, and Phone Camera (a second
+    // phone streamed to a computer) becomes the Camera In where the phone link does not exist (lib/handheld.ts).
     if ((type === 'camera-in' || type === 'phone-camera') && isHandheld()) {
       const cam = cameraNodeFor(type, true, this.io.capabilities().has('local-server'), params);
       if (this.registry.get(cam.type)) {
-        if (cam.swapped) this.toast("Added a Webcam: on this device it opens the phone's own camera (back camera; change Side for the front one). Phone Camera links a second phone to a computer.", 'info');
+        if (cam.swapped) this.toast("Added a Camera In: on this device it opens the phone's own camera (back camera; change Side for the front one). Phone Camera links a second phone to a computer.", 'info');
         type = cam.type;
         params = cam.params;
       }
@@ -1104,7 +1105,7 @@ export class Editor {
         return false;
       };
       if (link) {
-        // a node that retypes by a setting (From last frame): when its default type does not fit the wire, switch it to one that does
+        // a node that retypes by a setting (Previous Value): when its default type does not fit the wire, switch it to one that does
         let cdef: AnyNodeDef = def;
         if (def.retypeBy) {
           const fits = (d: AnyNodeDef) => (link.side === 'out' ? inputsAccepting(d, link.type).length > 0 : outputsFeeding(d, link.type).length > 0);
@@ -1133,7 +1134,7 @@ export class Editor {
 
   /**
    * Pulling a wire out of a setting and letting go on empty space: add the matching constant node, wired in, holding the setting's current
-   * value (color -> Color, number -> Number, position / vector or a bundle -> Vector). One undo step. Returns the new node's id, or null when
+   * value (color -> Color, number -> Value, position / vector or a bundle -> Vector). One undo step. Returns the new node's id, or null when
    * this kind of setting has no such node (the caller then opens the add menu as before). `at` is where the pointer was released (world).
    */
   pullOutNode(nodeId: string, port: string, at: { x: number; y: number }): string | null {
@@ -1505,7 +1506,7 @@ export class Editor {
     return true;
   }
 
-  /** Whether two outputs can be joined into a new combining node (Stack Layers / Mixer / SDF Combine). */
+  /** Whether two outputs can be joined into a new combining node (Stack Layers / Mixer / SDF Boolean). */
   canJoin(held: Edge['from'], base: Edge['from']): boolean {
     const ta = outputType(this.level, this.registry, held.node, held.port);
     const tb = outputType(this.level, this.registry, base.node, base.port);
@@ -1550,7 +1551,7 @@ export class Editor {
 
   /**
    * Two outputs joined: the one you HELD goes on top, the one you dropped ONTO is the base (bottom).
-   * Images/masks make a Stack Layers node (base first wire, held second), audio makes a Mixer, SDF shapes make an SDF Combine (same order; only inside an SDF Scene),
+   * Images/masks make a Stack Layers node (base first wire, held second), audio makes a Mixer, SDF shapes make an SDF Boolean (same order; only inside an SDF Scene),
    * terrains make a Combine Terrains (base into Base, held into Add).
    * Always a NEW node, even when the base is itself a Stack / Mixer / Combine (they nest, so each step keeps its own settings). Adding to an existing
    * node is `addToNode`. One undo step. Returns false when the pair is not mergeable.
@@ -1594,7 +1595,7 @@ export class Editor {
   }
 
   /**
-   * "Use a Web Page node instead" on URL / Stream: the node becomes a Web Page with the same address, in place. Its Image wires stay where they
+   * "Use a Browser Source node instead" on Stream In: the node becomes a Browser Source with the same address, in place. Its Image wires stay where they
    * are (both have an Image output), so whatever the picture fed keeps working. ONE undo step.
    */
   swapUrlForWebPage(id: string): boolean {
@@ -1602,7 +1603,7 @@ export class Editor {
     if (!node || node.type !== 'url-in' || !this.registry.get('webpage-in')) return false;
     const url = String(node.params.url ?? '').trim();
     this.commitLevel({ ...this.level, nodes: this.level.nodes.map((n) => (n.id === id ? { ...n, type: 'webpage-in', params: url ? { url } : {} } : n)) });
-    this.toast('Now a Web Page node. It works in the desktop app.', 'info');
+    this.toast('Now a Browser Source node. It works in the desktop app.', 'info');
     return true;
   }
 
@@ -1702,22 +1703,124 @@ export class Editor {
    * handles show, ONE undo step. Returns the Corner Pin's id (null when not possible or one is already there).
    */
   addCornerPinBeforeOutput(outId: string): string | null {
+    return this.addBeforeOutput(outId, 'corner-pin', 'Corner Pin', 'Drag its four corners on the picture.');
+  }
+
+  /** True when the picture wired into the Output's Image comes from a node of this type. */
+  hasNodeBefore(outId: string, type: string): boolean {
+    const e = this.level.edges.find((x) => x.to.node === outId && x.to.port === 'image');
+    return !!e && this.level.nodes.find((n) => n.id === e.from.node)?.type === type;
+  }
+
+  /** Output "Add Projection Map": the same one-step setup as Corner Pin, with a Projection Map. */
+  addProjectionMapBeforeOutput(outId: string): string | null {
+    return this.addBeforeOutput(outId, 'projection-map', 'Projection Map', 'Tap + Surface, then drag the corners onto each real surface.');
+  }
+
+  /** A node of `type` (one picture in, one out) on the wire going into the Output's Image (or wired to it when nothing is), selected and viewed, ONE undo step. */
+  addBeforeOutput(outId: string, type: string, title: string, next: string): string | null {
     const out = this.level.nodes.find((n) => n.id === outId);
-    if (!out || out.type !== 'image-out' || !this.registry.get('corner-pin') || this.hasCornerPinBefore(outId)) return null;
+    if (!out || out.type !== 'image-out' || !this.registry.get(type) || this.hasNodeBefore(outId, type)) return null;
     const old = this.level.edges.find((e) => e.to.node === outId && e.to.port === 'image');
     let id = '';
     this.editLevel((g) => {
-      const added = addNode(g, this.registry, 'corner-pin', { x: out.x - 260, y: out.y });
+      const added = addNode(g, this.registry, type, { x: out.x - 260, y: out.y });
       id = added.node.id;
       if (!old) return connect(added.graph, this.registry, { node: id, port: 'image' }, { node: outId, port: 'image' });
-      const next = this.insertInto(added.graph, id, old.id);
-      return next === added.graph ? g : next;
+      const moved = this.insertInto(added.graph, id, old.id);
+      return moved === added.graph ? g : moved;
     });
     if (!id || !this.level.nodes.some((n) => n.id === id)) return null;
     this.patch({ selection: [id], selectedFrame: null });
     this.setViewed(this.fullId(id));
-    this.toast(old ? 'Added a Corner Pin before the Output. Drag its four corners on the picture.' : 'Added a Corner Pin wired to the Output. Wire a picture into it, then drag its four corners.', 'ok');
+    this.toast(old ? `Added a ${title} before the Output. ${next}` : `Added a ${title} wired to the Output. Wire a picture into it. ${next}`, 'ok');
     return id;
+  }
+
+  /**
+   * Is the Output's picture already a projector chain (Edge Blend or Corner Pin fed by a Crop, or a Crop itself)? Then "Projectors side by side"
+   * is not offered again.
+   */
+  hasProjectorChainBefore(outId: string): boolean {
+    const from = (id: string, port = 'image') => {
+      const e = this.level.edges.find((x) => x.to.node === id && x.to.port === port);
+      return e ? this.level.nodes.find((n) => n.id === e.from.node) : undefined;
+    };
+    const first = from(outId);
+    if (!first) return false;
+    let n: NodeInstance | undefined = first;
+    for (let i = 0; i < 2 && n && (n.type === 'corner-pin' || n.type === 'edge-blend'); i++) n = from(n.id);
+    return !!n && n.type === 'crop' && (first.type === 'corner-pin' || first.type === 'edge-blend');
+  }
+
+  /** Can "Projectors side by side" run on this Output: it has a picture wired into Image and is not already set up. */
+  canSetUpProjectors(outId: string): boolean {
+    const out = this.level.nodes.find((n) => n.id === outId);
+    if (!out || out.type !== 'image-out') return false;
+    if (!this.level.edges.some((e) => e.to.node === outId && e.to.port === 'image')) return false;
+    return !this.hasProjectorChainBefore(outId) && ['crop', 'edge-blend', 'corner-pin'].every((t) => !!this.registry.get(t));
+  }
+
+  /**
+   * Output "Projectors side by side": for 2 to 4 projectors in a row showing one wide picture, make Crop -> Edge Blend -> Corner Pin -> Output
+   * for each (real nodes and wires), ONE undo step. The Output itself becomes Projector 1; the others are new Outputs. Each Output is framed
+   * to its slice's pixel size (a Custom size, Image fit Stretch) and gets a Display row. Returns the Output ids, left to right (null when not possible).
+   */
+  setUpProjectorsSideBySide(outId: string, count: number, overlapPct: number): string[] | null {
+    const out = this.level.nodes.find((n) => n.id === outId);
+    if (!out || !this.canSetUpProjectors(outId)) return null;
+    const old = this.level.edges.find((e) => e.to.node === outId && e.to.port === 'image')!;
+    const slices = projectorSlices(count, overlapPct);
+    const pct = Math.min(40, Math.max(0, overlapPct));
+    const canvas = this.level.project;
+    const outs: string[] = [];
+    const rowH = 330;
+    // Rows go right of the picture source, one per projector, starting level with the Output and stepping down; a row never lands on a node.
+    const src = this.level.nodes.find((n) => n.id === old.from.node);
+    const x0 = Math.max(src ? src.x + 360 : 0, 0);
+    const taken = (x: number, y: number) => this.level.nodes.some((n) => n.id !== outId && Math.abs(n.x - x) < 300 && Math.abs(n.y - y) < 200);
+    let y0 = out.y;
+    while (slices.some((_, i) => [0, 1, 2, 3].some((c) => taken(x0 + c * 300, y0 + i * rowH))) && y0 < out.y + 6000) y0 += rowH;
+    this.editLevel((g0) => {
+      let g = g0;
+      slices.forEach((sl, i) => {
+        const y = y0 + i * rowH;
+        const crop = addNode(g, this.registry, 'crop', { x: x0, y }, { mode: 'rect', position: [sl.x, 0], size: [sl.w, 1] });
+        const blend = addNode(crop.graph, this.registry, 'edge-blend', { x: x0 + 280, y }, { left: i > 0 ? pct : 0, right: i < slices.length - 1 ? pct : 0, top: 0, bottom: 0 });
+        const pin = addNode(blend.graph, this.registry, 'corner-pin', { x: x0 + 560, y });
+        g = pin.graph;
+        let target = outId;
+        const frameParams = { frame: 'custom', frameWidth: Math.max(1, Math.round(sl.w * canvas.width)), frameHeight: canvas.height, conform: 'stretch' };
+        if (i === 0) {
+          g = { ...g, nodes: g.nodes.map((n) => (n.id === outId ? { ...n, x: x0 + 840, y, label: 'Projector 1', params: { ...n.params, ...frameParams, sendTo: withLiveRow(n.params, 'display') } } : n)) };
+        } else {
+          const o = addNode(g, this.registry, 'image-out', { x: x0 + 840, y }, { ...frameParams, sendTo: withLiveRow({}, 'display') });
+          target = o.node.id;
+          g = { ...o.graph, nodes: o.graph.nodes.map((n) => (n.id === target ? { ...n, label: `Projector ${i + 1}` } : n)) };
+        }
+        outs.push(target);
+        g = connect(g, this.registry, old.from, { node: crop.node.id, port: 'image' });
+        g = connect(g, this.registry, { node: crop.node.id, port: 'image' }, { node: blend.node.id, port: 'image' });
+        g = connect(g, this.registry, { node: blend.node.id, port: 'image' }, { node: pin.node.id, port: 'image' });
+        g = connect(g, this.registry, { node: pin.node.id, port: 'image' }, { node: target, port: 'image' });
+      });
+      return g;
+    });
+    if (outs.some((id) => !this.level.nodes.some((n) => n.id === id))) return null;
+    this.patch({ selection: [outs[0]], selectedFrame: null });
+    this.toast(`Made ${count} projector outputs. Start their displays in the Outputs panel, then drag each Corner Pin's corners.`, 'ok');
+    return outs;
+  }
+
+  /**
+   * Projection Map: choose the surface being edited. Written WITHOUT an undo step (it is where you look, not work you did); it is a setting
+   * of the node so the list, the picture and the Highlight agree.
+   */
+  selectSurface(nodeId: string, surfaceId: string): void {
+    const path = this.fullId(nodeId);
+    const here = nodeAtPath(this.state.graph, path);
+    if (!here || here.type !== 'projection-map' || (here.params.selected ?? '') === surfaceId) return;
+    this.quietEdit((g) => updateNodeAtPath(g, path, (n) => (n.type === 'projection-map' ? { ...n, params: { ...n.params, selected: surfaceId } } : n)));
   }
 
   /**
@@ -1953,9 +2056,9 @@ export class Editor {
   }
 
   /**
-   * "Draw on oscilloscope" on a 3D Object, Shape or Text: an Outlines to Sound node wired from its picture, an Oscilloscope and an Audio Out
+   * "Draw on oscilloscope" on a 3D Object, Shape or Text: an Outlines to Audio node wired from its picture, an Oscilloscope and an Audio Out
    * wired from that sound (real wires, placed to the right), ONE undo step. Selects the new node and shows the oscilloscope in the viewer.
-   * Returns the Outlines to Sound node's id.
+   * Returns the Outlines to Audio node's id.
    */
   drawOnScope(objId: string): string | null {
     let out: { outlinesId: string; scopeId: string | null } | null = null;
@@ -1977,7 +2080,7 @@ export class Editor {
   }
 
   /**
-   * "Turn into sand / liquid / snow / jelly" on a 3D Object, ONE undo step: To Points (Fill the inside), Set Material, Simulate Materials and
+   * "Turn into sand / liquid / snow / jelly" on a 3D Object, ONE undo step: To Points (Fill the inside), Set Material, Material Solver and
    * Draw Points, wired, and what took the object's picture takes the Draw Points picture. Pressed again it only changes the material.
    * The Draw Points is viewed. Returns its id (null on an error, which is a toast).
    */
@@ -2000,7 +2103,7 @@ export class Editor {
   }
 
   /**
-   * "Freeze into 3D" on a Person Mask, Track Camera or World AR Camera: a Freeze into Points (with the Person Mask and AI Depth it needs),
+   * "Freeze into 3D" on a Person Mask, Camera Tracker or World AR Camera: a Freeze into Points (with the Person Mask and AI Depth it needs),
    * all wired, ONE undo step, first moment at the playhead. Shows the Freeze node in the viewer. Returns its id (null on an error, which is a toast).
    */
   freezeIntoSpace(nodeId: string): string | null {
@@ -2025,7 +2128,7 @@ export class Editor {
   }
 
   /**
-   * The one-step setups of Find Objects ("Give each thing its own look", "Name tags on things", "Freeze one object into 3D"): real wires, ONE undo step
+   * The one-step setups of Object Detection ("Give each thing its own look", "Name tags on things", "Freeze one object into 3D"): real wires, ONE undo step
    * each, pressing again adds nothing. Shows the last node made in the viewer. Returns its id (null on an error, which is a toast).
    */
   setUpFindObjects(nodeId: string, what: 'looks' | 'names' | 'freeze', name = 'person'): string | null {
@@ -2279,7 +2382,7 @@ export class Editor {
     return m.fireId;
   }
 
-  /** "Color the land" on a Terrain 3D, ONE undo step: a Land Colors fed by the same terrain is wired into Colors from above. Returns its id (null on an error, which is a toast). */
+  /** "Color the land" on a Terrain 3D, ONE undo step: a Terrain Colors fed by the same terrain is wired into Colors from above. Returns its id (null on an error, which is a toast). */
   colorLand(id: string): string | null {
     let made: { colorsId: string; created: boolean } | null = null;
     try {
@@ -2295,7 +2398,7 @@ export class Editor {
     if (!made) return null;
     const m = made as { colorsId: string; created: boolean };
     this.patch({ selection: [m.colorsId], selectedFrame: null });
-    this.toast(m.created ? 'Colored the land. Pick a Look on Land Colors, or move the Snow line.' : 'This land already has Land Colors.', 'ok');
+    this.toast(m.created ? 'Colored the land. Pick a Look on Terrain Colors, or move the Snow line.' : 'This land already has Terrain Colors.', 'ok');
     return m.colorsId;
   }
 
@@ -2370,7 +2473,7 @@ export class Editor {
   }
 
   /**
-   * "Use this path" on a Draw Path, ONE undo step: adds a Polygon Mask ('mask'), a Text On Path ('text') or a 3D Path lifting it plus a Tube Along Path
+   * "Use this path" on a Draw Path, ONE undo step: adds a Roto Shape ('mask'), a Text on Path ('text') or a 3D Path lifting it plus a Tube Along Path
    * ('tube') and wires the drawn path into it. The new node is selected. Returns its id (null on an error, which is a toast).
    */
   addFromPath(id: string, use: PathUse): string | null {
@@ -2388,7 +2491,7 @@ export class Editor {
     if (!made) return null;
     const m = made as { nodeId: string; created: boolean };
     this.patch({ selection: [m.nodeId], selectedFrame: null });
-    const words = { mask: 'Added a Polygon Mask wired to your path. Wire its Mask output into a node that takes a mask.', text: 'Added Text On Path. Wire its Image output over your picture, then type your words.', tube: 'Added a 3D Path and a Tube Along Path. The tube shows as a picture; wire a number into How much to draw it on.' }[use];
+    const words = { mask: 'Added a Roto Shape wired to your path. Wire its Mask output into a node that takes a mask.', text: 'Added Text on Path. Wire its Image output over your picture, then type your words.', tube: 'Added a 3D Path and a Tube Along Path. The tube shows as a picture; wire a number into How much to draw it on.' }[use];
     this.toast(m.created ? words : 'That is already set up: selected it.', 'ok');
     return m.nodeId;
   }
@@ -2455,7 +2558,7 @@ export class Editor {
   }
 
   /**
-   * "Things in the way" on a Simulate Materials, ONE undo step: wire (or unwire) these 3D Objects' 3D Model outputs into its Things in the way
+   * "Things in the way" on a Material Solver, ONE undo step: wire (or unwire) these 3D Objects' 3D Model outputs into its Things in the way
    * socket. Real wires; the material only meets what is wired in.
    */
   setThingsInWay(simId: string, objIds: readonly string[], on: boolean): void {
@@ -2489,7 +2592,7 @@ export class Editor {
 
   /**
    * "Use one pixel size" on a selection: every selected pixel effect is wired to the first selected Pixelate / Mosaic, or, when none is selected,
-   * to a new Number node named "Pixel size" that holds the first effect's size. ONE undo step. Returns the id of the node they now share.
+   * to a new Value node named "Pixel size" that holds the first effect's size. ONE undo step. Returns the id of the node they now share.
    */
   useOnePixelSize(ids: readonly string[] = this.state.selection): string | null {
     let source: string | null = null;

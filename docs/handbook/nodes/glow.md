@@ -8,7 +8,7 @@ Puts a soft glow around the shapes, text or lines in your picture.
 
 1. Wire a picture, text or cutout into Image. Cutouts and text get a halo around the outside; a plain photo gets glowing edges.
 2. Pick One color under Color for a neon look, then choose the color.
-3. Make Size bigger for a wider halo and Strength higher for a brighter one.
+3. Make Radius bigger for a wider halo and Intensity higher for a brighter one.
 4. For glow only on the bright spots of a photo, use Bloom instead.
 
 ## Needs to be wired
@@ -22,8 +22,8 @@ Adds a soft coloured light around shapes and lines, whatever their brightness (B
 ## Settings
 
 - **Glow from**: Automatic: a halo around the shape if the picture has see-through parts, otherwise glowing edges. Choices: Automatic; Around the shape; Along edges; Whole picture. Starts as Automatic.
-- **Size**: Starts at 28 pixels. Goes from 0 to 300.
-- **Strength**: Starts at 3. Goes from 0 to 6.
+- **Radius**: Starts at 28 pixels. Goes from 0 to 300.
+- **Intensity**: Starts at 3. Goes from 0 to 6.
 - **Color**: Choices: Picture's own colors; One color. Starts as Picture's own colors.
 - **Glow color**: A color, starting at #59d9ff.
 - **Red**: A switch, on to start with.
@@ -55,5 +55,5 @@ Adds a soft coloured light around shapes and lines, whatever their brightness (B
 These templates use it. Open one and press play.
 
 - **Glow on the undersides** (template): Your picture with a glow only on the parts that face down, like the bottoms of objects. Pick Up, Left or Right on the Facing Mask.
-- **Lines between nearby dots** (template): A ball of dots joined by thin glowing lines, like a constellation or a network. Change Links per point on Join Nearby Points, or swap the ball for your own model or picture.
+- **Lines between nearby dots** (template): A ball of dots joined by thin glowing lines, like a constellation or a network. Change Links per point on Connect Points, or swap the ball for your own model or picture.
 - **Neon tube drawing on** (template): A glowing neon tube draws itself along a spiral, over and over. Change the shape on 3D Path, the thickness and color on Tube Along Path, or draw your own path.

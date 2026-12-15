@@ -1,8 +1,8 @@
-# Depth Convert
+# Depth Remap
 
 _Composite_
 
-Converts a depth picture between conventions: the Depth output of the 3D nodes (distance in scene units) and a depth map (white = near), which Depth Slice, Lens Blur, Image to 3D and.
+Converts a depth picture between conventions: the Depth output of the 3D nodes (distance in scene units) and a depth map (white = near), which Depth Slice, Defocus, Image to 3D and.
 
 ## How to use
 
@@ -16,7 +16,7 @@ Converts a depth picture between conventions: the Depth output of the 3D nodes (
 
 ## In more detail
 
-Converts a depth picture between conventions: the Depth output of the 3D nodes (distance in scene units) and a depth map (white = near), which Depth Slice, Lens Blur, Image to 3D and Image to Splats read.
+Converts a depth picture between conventions: the Depth output of the 3D nodes (distance in scene units) and a depth map (white = near), which Depth Slice, Defocus, Image to 3D and Image to Splats read.
 
 ## Settings
 
@@ -36,7 +36,7 @@ Converts a depth picture between conventions: the Depth output of the 3D nodes (
 
 ## Connect next
 
-- [Depth from Picture](depth-estimate.md)
+- [Depth from Image](depth-estimate.md)
 - [AI Depth](depth-ai.md)
 - [Depth Slice](depth-slice.md)
 

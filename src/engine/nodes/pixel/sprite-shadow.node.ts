@@ -8,7 +8,7 @@ import { withArtGrid } from '../../lib/art-grid';
  */
 export default defineNode({
   id: 'sprite-shadow',
-  title: 'Sprite Shadow',
+  title: 'Drop Shadow',
   category: 'pixel',
   description:
     'Adds a shadow behind a sprite: a flat drop shadow (the silhouette moved by an offset), a ground shadow (the silhouette flattened and skewed along a ground line) or a contact blob (an ellipse under the feet). Hard pixels; transparency can be solid or a retro dither pattern. Works on the art grid.',
@@ -25,7 +25,7 @@ export default defineNode({
     ],
     seeAlso: ['autotile', 'clean-pixels', 'dither'],
   },
-  keywords: ['shadow', 'drop shadow', 'ground shadow', 'contact shadow', 'blob', 'sprite', 'dither', 'retro transparency'],
+  keywords: ['shadow', 'drop shadow', 'ground shadow', 'contact shadow', 'blob', 'sprite', 'dither', 'retro transparency', 'Sprite Shadow'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   maskable: true,

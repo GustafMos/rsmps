@@ -45,5 +45,5 @@ Turns any sound (a file or something you recorded) into an instrument you can pl
 ## Connect next
 
 - [Audio to MIDI](audio-to-midi.md)
-- [Basic Drums](drum.md)
+- [Drum Synth](drum.md)
 - [MIDI Device](midi-device.md)

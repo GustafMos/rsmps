@@ -1,4 +1,4 @@
-# Detect Blobs
+# Blob Tracker
 
 _Detect & Track_
 
@@ -43,10 +43,10 @@ Finds bright, dark or vividly colored spots (stars, lights, highlights, shadows)
 
 ## Connect next
 
-- [Track](track.md)
+- [Tracker](track.md)
 - [Effects On Regions](region-fx.md)
 - [Region Overlay](region-overlay.md)
-- [Detect Color](detect-color.md)
+- [Color Tracker](detect-color.md)
 
 ## See it working
 

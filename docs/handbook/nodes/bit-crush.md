@@ -54,5 +54,5 @@ Throws color precision away: a different bit depth per channel with optional dit
 ## Connect next
 
 - [Posterize](posterize.md)
-- [Color Adjust](color-adjust.md)
+- [Color Correct](color-adjust.md)
 - [Color Space](color-space.md)

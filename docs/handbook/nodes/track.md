@@ -1,4 +1,4 @@
-# Track
+# Tracker
 
 _Detect & Track_
 
@@ -38,7 +38,7 @@ Gives every detected region a stable id that follows it from frame to frame, wit
 ## Connect next
 
 - [Detect Motion](detect-motion.md)
-- [Detect Blobs](detect-blobs.md)
+- [Blob Tracker](detect-blobs.md)
 - [Effects On Regions](region-fx.md)
 
 ## See it working

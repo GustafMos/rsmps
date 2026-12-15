@@ -6,18 +6,18 @@ Turns liquid points into a smooth glossy liquid surface, so water looks like wat
 
 ## How to use
 
-1. In Simulate Materials tick Split off liquid (under Show more), then wire its Liquid only output into Points here.
+1. In Material Solver tick Split off liquid (under Show more), then wire its Liquid only output into Points here.
 2. Pick a Look: Water, Honey, Slime, Lava or Milk. Choose Custom for your own Color.
 3. Raise Smoothness for one calm body of liquid, lower it for more splashy droplets.
 4. Optional: wire the same Camera you gave Draw Points, and layer the two with Merge so sand and water share one view.
 
 ## Needs to be wired
 
-- **Points** _(needed)_: Wire in points, e.g. the Liquid only output of Simulate Materials.
+- **Points** _(needed)_: Wire in points, e.g. the Liquid only output of Material Solver.
 
 ## In more detail
 
-Draws points as one smooth, shiny liquid surface (water, honey, slime, lava or milk) instead of separate dots. Wire in the Liquid only output of Simulate Materials and the liquid looks like liquid. Wire a Camera to look from another side.
+Draws points as one smooth, shiny liquid surface (water, honey, slime, lava or milk) instead of separate dots. Wire in the Liquid only output of Material Solver and the liquid looks like liquid. Wire a Camera to look from another side.
 
 ## Settings
 
@@ -44,7 +44,7 @@ Draws points as one smooth, shiny liquid surface (water, honey, slime, lava or m
 
 ## Connect next
 
-- [Simulate Materials](simulate-materials.md)
+- [Material Solver](simulate-materials.md)
 - [Liquid 3D](liquid-3d.md)
 - [Draw Points](draw-points.md)
 - [3D Camera](camera.md)

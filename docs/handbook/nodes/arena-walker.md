@@ -6,18 +6,18 @@ Moves your hero around a top-down field with the stick or arrow keys.
 
 ## How to use
 
-1. Wire a Controller's Steer into Left / right and its Gas into Up / down.
+1. Wire a Gamepad's Steer into Left / right and its Gas into Up / down.
 2. Wire Position into a Horde (Chase this), an Auto Attack (From) and a Draw Arena (Hero).
-3. To make the hero stop when the game is over, wire a Health's Dead through a From last frame into Slow down.
+3. To make the hero stop when the game is over, wire a Health's Dead through a Previous Value into Slow down.
 
 ## Needs to be wired
 
-- **Left / right** _(needed)_: Wire a Controller's Steer: left and right.
-- **Up / down** _(needed)_: Wire a Controller's Gas: up and down.
+- **Left / right** _(needed)_: Wire a Gamepad's Steer: left and right.
+- **Up / down** _(needed)_: Wire a Gamepad's Gas: up and down.
 
 ## In more detail
 
-A hero that walks around a big open field, seen from above. Wire a Controller into it and it moves where the stick points. It stops at the edge of the field. Its Position tells Horde where to chase and Draw Arena where to look.
+A hero that walks around a big open field, seen from above. Wire a Gamepad into it and it moves where the stick points. It stops at the edge of the field. Its Position tells Horde where to chase and Draw Arena where to look.
 
 ## Settings
 
@@ -38,7 +38,7 @@ A hero that walks around a big open field, seen from above. Wire a Controller in
 
 ## Connect next
 
-- [Controller](game-controller.md)
+- [Gamepad](game-controller.md)
 - [Horde](horde.md)
 - [Draw Arena](arena-view.md)
 - [Health](health.md)

@@ -1,4 +1,4 @@
-# Pitch Correct
+# Pitch Correction
 
 _Audio Effects_
 

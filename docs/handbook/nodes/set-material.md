@@ -9,7 +9,7 @@ Marks every point as liquid, sand, snow, jelly, metal or foam, with a few simple
 1. Wire points in. To Points with Where set to Fill the inside makes a solid block of them.
 2. Pick the material: Liquid, Sand, Snow, Jelly, Metal or Foam, and slide the settings that appear.
 3. To make it melt or crumble, open Changes into, pick what it turns into and when: after a while, when moving fast, when stretched or when hit hard.
-4. Wire the Points output into Simulate Materials, then Draw Points to see it.
+4. Wire the Points output into Material Solver, then Draw Points to see it.
 
 ## In more detail
 
@@ -48,7 +48,7 @@ Says what points are made of: liquid, sand, snow, jelly, metal or foam. Wire poi
 
 ## Connect next
 
-- [Simulate Materials](simulate-materials.md)
+- [Material Solver](simulate-materials.md)
 - [To Points](to-points.md)
 - [Draw Points](draw-points.md)
 
@@ -57,4 +57,4 @@ Says what points are made of: liquid, sand, snow, jelly, metal or foam. Wire poi
 These templates use it. Open one and press play.
 
 - **Sand and water** (template): A cube of sand and a ball of water fall onto each other. Change what each is made of on Set Material.
-- **Ball through sand** (template): A ball rolls sideways through a pile of sand and pushes it aside. Click Simulate Materials: the ball is ticked under Things in the way.
+- **Ball through sand** (template): A ball rolls sideways through a pile of sand and pushes it aside. Click Material Solver: the ball is ticked under Things in the way.

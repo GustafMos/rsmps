@@ -1,4 +1,4 @@
-# Sprite Shadow
+# Drop Shadow
 
 _Pixel Art_
 

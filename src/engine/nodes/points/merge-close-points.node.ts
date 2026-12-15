@@ -6,10 +6,10 @@ import type { PointsValue } from '../../types';
 /** Turns points that sit very close together into one point. */
 export default defineNode({
   id: 'merge-close-points',
-  title: 'Merge Close Points',
+  title: 'Fuse Points',
   category: 'points',
   description: 'Turns points that sit closer together than a distance into one point (at their average place, with the average color and values). Thins a crowded cloud and welds a surface.',
-  keywords: ['merge', 'weld', 'join', 'combine', 'close', 'near', 'thin', 'reduce', 'dedupe', 'duplicates', 'simplify', 'points', 'cluster'],
+  keywords: ['merge', 'weld', 'join', 'combine', 'close', 'near', 'thin', 'reduce', 'dedupe', 'duplicates', 'simplify', 'points', 'cluster', 'Merge Close Points'],
   guide: {
     does: 'Points closer than the distance become one point. Fewer points, same shape.',
     steps: [

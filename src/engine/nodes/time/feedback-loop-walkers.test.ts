@@ -1,5 +1,5 @@
 /**
- * A graph with a loop through a delayed output (Feedback "Last result" -> effect -> "Loop back") must not hang or crash any of the
+ * A graph with a loop through a delayed output (Feedback "Last result" -> effect -> "Feedback") must not hang or crash any of the
  * code that walks wires: ordering, upstream / downstream walks, layout, bake, groups, signatures, saving / opening and sharing.
  */
 import { describe, expect, it } from 'vitest';

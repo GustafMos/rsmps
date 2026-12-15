@@ -42,4 +42,4 @@ Mirror the image horizontally or vertically, or turn it by 90, 180 or 270 degree
 
 - [Fractal Mirror](fractal-mirror.md)
 - [Kaleidoscope Regions](kaleido-regions.md)
-- [Kaleidoscope / Mirror](kaleidoscope.md)
+- [Kaleidoscope](kaleidoscope.md)

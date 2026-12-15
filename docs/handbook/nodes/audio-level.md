@@ -41,8 +41,8 @@ Listens to a sound (for example the microphone) and turns its loudness, bass/mid
 ## Connect next
 
 - [MIDI to Numbers](midi-value.md)
-- [Beat Detect](beat-detect.md)
-- [Note Pulse](midi-trigger.md)
+- [Beat Detector](beat-detect.md)
+- [MIDI Trigger](midi-trigger.md)
 
 ## See it working
 

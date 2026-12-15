@@ -1,4 +1,4 @@
-# Land Colors
+# Terrain Colors
 
 _Terrain_
 

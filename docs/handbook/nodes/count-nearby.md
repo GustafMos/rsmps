@@ -8,7 +8,7 @@ Gives every point a number: how many other points are close by. The picture show
 
 1. Wire any points into Points. The picture shows the crowded places right away.
 2. Reach sets what counts as close (0 works it out for you). A bigger reach counts more points.
-3. The count is saved as the value nearby, and a 0 to 1 version as crowded. Use those names in Set Attribute, Select Points (By a value) or Point Expression.
+3. The count is saved as the value nearby, and a 0 to 1 version as crowded. Use those names in Set Attribute, Group Points (By a value) or Point Expression.
 4. The points themselves are not changed, so wire Points on to the next node.
 
 ## Needs to be wired
@@ -36,7 +36,7 @@ Counts how many other points are close to each point and stores it as a value (n
 
 ## Connect next
 
-- [Select Points](select-points.md)
+- [Group Points](select-points.md)
 - [Set Attribute](set-point-value.md)
 - [Point Expression](point-formula.md)
 - [Smooth Points](smooth-points.md)

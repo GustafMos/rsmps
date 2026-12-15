@@ -8,7 +8,7 @@ Warps one picture with another: the Map picture says where every pixel of the Im
 
 1. Wire a picture into Image and a picture into Map.
 2. You can also wire a mask into Mask (optional).
-3. Change Map means, Scale X and Scale Y in the panel until it looks right. Scale X: How far the strongest map value moves pixels sideways: content moves toward + (right).
+3. Change Map type, Scale X and Scale Y in the panel until it looks right. Scale X: How far the strongest map value moves pixels sideways: content moves toward + (right).
 4. Use the Image output: wire it into the next effect, or into Output to see the result.
 
 ## Needs to be wired
@@ -22,7 +22,7 @@ Warps one picture with another: the Map picture says where every pixel of the Im
 
 ## Settings
 
-- **Map means**: Red and green: red moves pixels sideways, green up and down, mid gray stays. Brightness slope: pixels are pushed along the slope of the map, like looking through bumpy glass. Normal map: the tilt of each pixel of a normal map. Optical flow: the motion picture of an Optical Flow node. Choices: Red and green; Brightness slope; Normal map; Optical flow. Starts as Red and green.
+- **Map type**: Red and green: red moves pixels sideways, green up and down, mid gray stays. Brightness slope: pixels are pushed along the slope of the map, like looking through bumpy glass. Normal map: the tilt of each pixel of a normal map. Optical flow: the motion picture of an Optical Flow node. Choices: Red and green; Brightness slope; Normal map; Optical flow. Starts as Red and green.
 - **Scale X**: How far the strongest map value moves pixels sideways: content moves toward + (right). Starts at 20 pixels. Goes from -1000 to 1000.
 - **Scale Y**: Content moves toward + (down). Starts at 20 pixels. Goes from -1000 to 1000.
 - **Slope width**: How far apart the two samples are that measure the slope. Bigger = softer, wider refraction. Starts at 3 pixels. Goes from 0.5 to 100.

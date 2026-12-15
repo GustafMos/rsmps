@@ -1,11 +1,11 @@
 /**
- * One-step setups on Find Objects (Do more page). Each makes REAL wires, nothing implicit; pressing again adds nothing.
+ * One-step setups on Object Detection (Do more page). Each makes REAL wires, nothing implicit; pressing again adds nothing.
  *
  *   Give each thing its own look   Objects ─► Track ─► Effects On Regions (random per thing, cut to Automatic) ─► Region Overlay (names)
  *   Name tags on things            Objects ─► Region Overlay ("{label}")
  *   Freeze one object into 3D      Objects ─► Filter Regions (one name) ─► Regions To Mask (Object shape) ─► Freeze into Points
  *
- * The picture under the looks, tags and freeze is the one wired into Find Objects. Pure functions on one graph level; the editor runs
+ * The picture under the looks, tags and freeze is the one wired into Object Detection. Pure functions on one graph level; the editor runs
  * each as ONE undo step. Lean on purpose: no mask detour through Regions From Mask, and Track keeps its cheap live path.
  */
 import type { Registry } from '../define';
@@ -23,7 +23,7 @@ export interface FindObjectsSetup {
 }
 
 export const FIND_OBJECTS_ID = 'find-objects';
-export const NEEDS_PICTURE = 'Wire a video or camera into Find Objects first: the looks go on that picture.';
+export const NEEDS_PICTURE = 'Wire a video or camera into Object Detection first: the looks go on that picture.';
 
 export const canSetUpFindObjects = (node: NodeInstance | undefined, registry: Registry): boolean => !!node && node.type === FIND_OBJECTS_ID && !!registry.get(FIND_OBJECTS_ID);
 
@@ -32,7 +32,7 @@ const OVERLAY_NAMES = '{label} {id}';
 
 function pictureOf(g: GraphDoc, registry: Registry, nodeId: string, types: string[]): { node: NodeInstance; picture: Out } {
   const node = nodeOf(g, nodeId);
-  if (!node || !canSetUpFindObjects(node, registry)) throw new Error('Select a Find Objects node first.');
+  if (!node || !canSetUpFindObjects(node, registry)) throw new Error('Select a Object Detection node first.');
   for (const t of types) if (!registry.get(t)) throw new Error('This version does not have every node this setup needs.');
   const picture = into(g, nodeId, 'image');
   if (!picture) throw new Error(NEEDS_PICTURE);

@@ -1,4 +1,4 @@
-# Bumpy 3D
+# Displace 3D
 
 _Generate_
 

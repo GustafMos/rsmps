@@ -31,4 +31,4 @@ Moves the pitch up or down by a number of semitones without changing the speed.
 ## Connect next
 
 - [Chorus](chorus.md)
-- [Pitch Correct](pitch-correct.md)
+- [Pitch Correction](pitch-correct.md)

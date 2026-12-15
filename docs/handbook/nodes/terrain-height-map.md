@@ -1,4 +1,4 @@
-# Height Map Picture
+# Terrain Heightmap
 
 _Terrain_
 

@@ -42,5 +42,7 @@ Retro game-console sounds: square waves with different widths, a stepped triangl
 
 ## Connect next
 
+- [Drum Synth](drum.md)
 - [FM Synth](fm-synth.md)
+- [Pluck Synth](pluck.md)
 - [Synth](synth.md)

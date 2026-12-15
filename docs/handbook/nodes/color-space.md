@@ -44,6 +44,6 @@ Converts the picture's values between color spaces: sRGB, linear light, gamma 2.
 
 ## Connect next
 
-- [Color Adjust](color-adjust.md)
+- [Color Correct](color-adjust.md)
 - [Color Wheels](color-wheels.md)
 - [Exposure](exposure.md)

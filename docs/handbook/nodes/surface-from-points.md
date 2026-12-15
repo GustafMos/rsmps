@@ -8,7 +8,7 @@ Joins points into a surface. A flat cloud (like the points of a picture) becomes
 
 1. Wire Points in (for example from To Points). A skin shows as a picture straight away.
 2. Pick How: Flat sheet joins each point to its neighbours as seen from the front, from above or from the side (it picks the flattest view by itself). Wrap around covers the whole cloud like shrink wrap.
-3. The colors and directions of the points are kept on the surface. Wire the 3D Model output into a 3D Scene, or into Stick to Surface.
+3. The colors and directions of the points are kept on the surface. Wire the 3D Model output into a 3D Scene, or into Snap to Surface.
 4. Up to 100,000 points are used; a bigger cloud is thinned out evenly. The Points output is the same points with the faces attached, so a Points wire into a 3D Model socket gives this surface.
 
 ## Needs to be wired
@@ -54,6 +54,6 @@ Stretches a skin over a cloud of points and gives it as a 3D Model: a flat sheet
 ## Connect next
 
 - [To Points](to-points.md)
-- [Stick to Surface](stick-to-surface.md)
+- [Snap to Surface](stick-to-surface.md)
 - [3D Scene](scene-3d.md)
 - [Metaballs](blobs-from-points.md)

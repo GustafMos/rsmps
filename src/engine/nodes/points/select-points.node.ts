@@ -17,16 +17,16 @@ const maskMemo = new ReadMemo<Uint8ClampedArray>(3, 48 << 20, (a) => a.byteLengt
 
 export default defineNode({
   id: 'select-points',
-  title: 'Select Points',
+  title: 'Group Points',
   category: 'points',
   description: 'Picks some of the points (inside a ball or box, a random share, by a value, by a mask picture, facing a direction, every few points, or the top part) and shows them in blue. Nodes after it can then change only those.',
-  keywords: ['select', 'pick', 'group', 'choose', 'points', 'mask', 'part', 'region', 'subset', 'paint', 'isolate'],
+  keywords: ['select', 'pick', 'group', 'choose', 'points', 'mask', 'part', 'region', 'subset', 'paint', 'isolate', 'Select Points'],
   guide: {
     does: 'Marks some points as picked. The picked points show bright blue and the rest grey, so you see right away what you picked. The pick travels with the points.',
     steps: [
       'Wire points (or a 3D model, path or terrain) into Points. A ball of the points is picked straight away.',
       'Pick a rule under Pick: a ball or box, a random share, a value, a mask picture, a direction, every few points, or the top or bottom part.',
-      'Move the ball or box with Centre and change its size until the blue part is where you want it. Use How and Flip to build up a pick over several Select Points.',
+      'Move the ball or box with Centre and change its size until the blue part is where you want it. Use How and Flip to build up a pick over several Group Points.',
       'In the next node (for example Jitter), tick Only selected. Only the blue points change.',
     ],
     seeAlso: ['jitter-points', 'move-points', 'delete-points', 'set-point-value'],
@@ -100,7 +100,7 @@ export default defineNode({
     spread: { type: 'number', default: 60, min: 0, max: 180, step: 1, unit: 'deg', label: 'Spread', hint: 'How far a point may turn away from the direction and still be picked. Needs points that know which way they face.', visibleIf: (p) => p.rule === 'facing' },
     every: { type: 'number', default: 4, min: 1, max: 1000, step: 1, integer: true, label: 'Every', hint: '4 picks the first point, then every fourth one.', visibleIf: (p) => p.rule === 'nth' },
     soft: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Soft edge', advanced: true, hint: '0 = a sharp edge. Higher fades the pick out over the edge, so later nodes change those points only a little.' },
-    name: { type: 'string', default: SELECTED, label: 'Selection name', advanced: true, hint: 'Normally leave as it is. Give a second Select Points another name to keep several picks on the same points.' },
+    name: { type: 'string', default: SELECTED, label: 'Selection name', advanced: true, hint: 'Normally leave as it is. Give a second Group Points another name to keep several picks on the same points.' },
   },
   summary: (p, wired) => {
     if (!wired?.has('points')) return 'Wire points into Points';

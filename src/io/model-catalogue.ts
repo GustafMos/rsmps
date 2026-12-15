@@ -176,7 +176,7 @@ export const MODEL_CATALOGUE: readonly ModelEntry[] = [
     mean: [0, 0, 0],
     std: [1, 1, 1],
   },
-  // Find Objects' outline model (RF-DETR-Seg Nano) ships with the app like the object finder: it is not listed here. See FIND_OBJECTS_MODEL.
+  // Object Detection' outline model (RF-DETR-Seg Nano) ships with the app like the object finder: it is not listed here. See FIND_OBJECTS_MODEL.
 ];
 
 /** Both files of the style transfer model, in download order. */

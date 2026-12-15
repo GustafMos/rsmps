@@ -6,7 +6,7 @@ Attaches a depth map, normals, an object matte or motion to a picture so it trav
 
 ## How to use
 
-1. Wire the picture into Image and the extra picture (for example a depth map from Depth from Picture) into Layer picture.
+1. Wire the picture into Image and the extra picture (for example a depth map from Depth from Image) into Layer picture.
 2. Pick what the extra picture is in the Layer setting.
 3. Wire Image on to the next nodes. The viewer names the layers next to the node name.
 4. To use a layer as a picture again, add Pick Layer.
@@ -36,5 +36,5 @@ Attaches a depth map, normals, an object matte or motion to a picture, so the ex
 ## Connect next
 
 - [Pick Layer](pick-layer.md)
-- [Depth from Picture](depth-estimate.md)
+- [Depth from Image](depth-estimate.md)
 - [AI Depth](depth-ai.md)

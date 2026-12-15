@@ -20,7 +20,7 @@ Audio echo: repeats the sound after a short time, fading away. Can bounce betwee
 - **Time ms**: Starts at 350. Goes from 1 to 2000.
 - **Tempo BPM**: Starts at 120. Goes from 40 to 240.
 - **Feedback**: Starts at 0.4. Goes from 0 to 0.95.
-- **Darken repeats**: Starts at 0.3. Goes from 0 to 1.
+- **Damping**: Starts at 0.3. Goes from 0 to 1.
 - **Ping-pong**: A switch, off to start with.
 - **Mix**: Starts at 0.35. Goes from 0 to 1.
 

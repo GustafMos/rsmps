@@ -1,7 +1,7 @@
 /**
  * "Turn into sand / liquid / snow / jelly / crumbles / melts": a one-step setup on a 3D Object. Every node and wire is real and visible:
  *
- *   3D Object ─► To Points (Fill the inside) ─► Set Material ─► Simulate Materials ─► Draw Points
+ *   3D Object ─► To Points (Fill the inside) ─► Set Material ─► Material Solver ─► Draw Points
  *
  * Whatever took the object's picture now takes the Draw Points picture (and the object's camera, when it has one, also goes into Draw
  * Points), so the object visibly falls apart where it stood. Pure function on one graph level (the editor runs it as ONE undo step).
@@ -60,7 +60,7 @@ const fed = (g: GraphDoc, from: string, fromPort: string, type: string) => {
   return null;
 };
 
-/** The chain this object already has (its model into To Points into Set Material into Simulate Materials into Draw Points), or null. */
+/** The chain this object already has (its model into To Points into Set Material into Material Solver into Draw Points), or null. */
 export function turnedIntoOf(g: GraphDoc, objId: string): TurnedInto | null {
   const toPoints = fed(g, objId, 'model', 'to-points');
   const material = toPoints && fed(g, toPoints.id, 'points', 'set-material');

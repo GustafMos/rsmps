@@ -1,4 +1,4 @@
-# Paper / Texture Overlay
+# Texture Overlay
 
 _Stylize_
 

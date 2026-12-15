@@ -54,5 +54,5 @@ Cuts a picture (or lettering from a Text node) into a grid of tiles. Each tile s
 
 ## Connect next
 
-- [Kaleidoscope / Mirror](kaleidoscope.md)
+- [Kaleidoscope](kaleidoscope.md)
 - [Array](array.md)

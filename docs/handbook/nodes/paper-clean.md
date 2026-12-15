@@ -53,7 +53,7 @@ Cleans up a photo or scan of a drawing on paper: evens out shadows and uneven li
 
 - [Remove Printed Guide](remove-guide.md)
 - [White Balance](white-balance.md)
-- [Color Adjust](color-adjust.md)
+- [Color Correct](color-adjust.md)
 
 ## See it working
 

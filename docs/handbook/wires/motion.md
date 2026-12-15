@@ -29,5 +29,5 @@ A wire joins an output to an input of the same type. Sockets are colored by type
 - [3D Character](../nodes/character-3d.md)
 - [Physics](../nodes/physics.md)
 - [Pickups](../nodes/pickups.md)
-- [Walk and Run](../nodes/walk-run.md)
+- [Locomotion](../nodes/walk-run.md)
 - [Lap Counter](../nodes/lap-counter.md)

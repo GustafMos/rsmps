@@ -1,10 +1,10 @@
 /**
- * "Freeze into 3D": the one-step setups of Person Mask, Track Camera and World AR Camera. Each makes a Freeze into Points node with its
+ * "Freeze into 3D": the one-step setups of Person Mask, Camera Tracker and World AR Camera. Each makes a Freeze into Points node with its
  * wires visible (nothing implicit), reusing a Person Mask or AI Depth that already reads the same picture:
  *
  *   Person Mask        video ─► Freeze into Points (Picture), mask ─► What to freeze. When the video comes from a World AR Camera or a
- *                      Track Camera, that camera is wired in too, and a Depth (World AR's own when it has one, otherwise AI Depth).
- *   Track Camera       clean clip ─► Person Mask + AI Depth ─► Freeze into Points, with the Track Camera's Camera.
+ *                      Camera Tracker, that camera is wired in too, and a Depth (World AR's own when it has one, otherwise AI Depth).
+ *   Camera Tracker       clean clip ─► Person Mask + AI Depth ─► Freeze into Points, with the Camera Tracker's Camera.
  *   World AR Camera    Picture ─► Person Mask (+ AI Depth when the camera has no Depth output) ─► Freeze into Points, with its Camera.
  *
  * Pure functions on one graph level; the editor runs them as ONE undo step. The first moment is the playhead (`seconds`).
@@ -56,7 +56,7 @@ export function freezeUsing(g: GraphDoc, mask: Out | null, image: Out, camera: O
   return null;
 }
 
-/** What a picture wired into a masker means for Freeze into Points: the clean picture, the camera it comes from (World AR / Track Camera), and a real depth or the picture AI Depth should read. */
+/** What a picture wired into a masker means for Freeze into Points: the clean picture, the camera it comes from (World AR / Camera Tracker), and a real depth or the picture AI Depth should read. */
 export function freezeSourceOf(g: GraphDoc, registry: Registry, video: Out): { image: Out; camera: Out | null; depth: Out | null; needDepthOn: Out | null } {
   const src = nodeOf(g, video.node);
   if (src?.type === 'world-ar') {
@@ -75,7 +75,7 @@ export const NEEDS_VIDEO = 'Wire a video or camera into this node first: there i
 
 export function freezeIntoSpace(g: GraphDoc, registry: Registry, nodeId: string, seconds = 0): FreezeSetup {
   const node = nodeOf(g, nodeId);
-  if (!node || !canFreezeInto3d(node, registry)) throw new Error('Select a Person Mask, a Track Camera or a World AR Camera to freeze things from.');
+  if (!node || !canFreezeInto3d(node, registry)) throw new Error('Select a Person Mask, a Camera Tracker or a World AR Camera to freeze things from.');
   let next = g;
   const x = node.x + 340;
   const y = node.y;
@@ -106,7 +106,7 @@ export function freezeIntoSpace(g: GraphDoc, registry: Registry, nodeId: string,
     needDepthOn = c.needDepthOn;
   } else if (node.type === 'track-camera') {
     const clip = clipSource(g, node.id);
-    if (!clip) throw new Error('Wire a clip into Track Camera first: the shot to freeze things from comes from it.');
+    if (!clip) throw new Error('Wire a clip into Camera Tracker first: the shot to freeze things from comes from it.');
     image = clip;
     camera = { node: node.id, port: 'camera' };
     needDepthOn = clip;

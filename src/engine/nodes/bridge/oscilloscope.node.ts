@@ -623,7 +623,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   return vec4f(min(rgb, vec3f(a)), a);
 }`;
 
-/** The Hann window, bit-reversal and twiddle tables of the 2048-point FFT (shared with Sound to Points). */
+/** The Hann window, bit-reversal and twiddle tables of the 2048-point FFT (shared with Audio to Points). */
 export function makeFftTables(): { hann: Float32Array; rev: Uint16Array; cos: Float32Array; sin: Float32Array } {
   const hann = new Float32Array(FFT_N);
   for (let i = 0; i < FFT_N; i++) hann[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / FFT_N);

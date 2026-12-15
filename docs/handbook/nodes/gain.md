@@ -1,4 +1,4 @@
-# Volume & Pan
+# Gain & Pan
 
 _Audio Effects_
 

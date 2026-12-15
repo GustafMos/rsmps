@@ -57,7 +57,7 @@ export const HANDMADE: Record<string, () => GraphDoc> = {
       ],
       ['bg>p.image', 'p.image>st.images', 'c.color>t.image', 't.image>st.images', 'st.image>out'],
     ),
-  /** A shape moved by Animate and sized by Keyframes. */
+  /** A shape moved by LFO and sized by Keyframes. */
   'keyframes-moving-shape': () =>
     graph(
       'Keyframes: moving shape',

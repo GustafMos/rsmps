@@ -1,4 +1,4 @@
-# Warped Echo
+# Feedback Warp
 
 _Filter_
 
@@ -59,4 +59,4 @@ Warped echoes: leaves a trail of fading copies behind the picture, each one move
 
 - [Directional Blur](directional-blur.md)
 - [Pixel Sort](pixel-sort.md)
-- [Datamosh Span](datamosh.md)
+- [Datamosh](datamosh.md)

@@ -28,6 +28,6 @@ Nothing goes in: this node makes its result by itself.
 
 ## Connect next
 
-- [Animate](animate.md)
-- [Delay Number](delay-value.md)
-- [Number](value.md)
+- [LFO](animate.md)
+- [Delay Value](delay-value.md)
+- [Value](value.md)

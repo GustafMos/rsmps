@@ -3,7 +3,7 @@ import { pastFrame } from '../../lib/util-history';
 
 export default defineNode({
   id: 'delay-value',
-  title: 'Delay Number',
+  title: 'Delay Value',
   category: 'math',
   description: 'The number (or the vector) as it was a moment ago. Wire the same number through several delays to make things follow the leader.',
   guide: {
@@ -15,7 +15,7 @@ export default defineNode({
     ],
     seeAlso: ['random', 'smooth', 'value'],
   },
-  keywords: ['delay', 'lag', 'follow the leader', 'offset', 'echo', 'previous', 'stagger', 'trail'],
+  keywords: ['delay', 'lag', 'follow the leader', 'offset', 'echo', 'previous', 'stagger', 'trail', 'Delay Number'],
   inputs: { value: { type: 'number', label: 'Number' }, vector: { type: 'vector', label: 'Vector' } },
   outputs: { value: { type: 'number', label: 'Number' }, vector: { type: 'vector', label: 'Vector' } },
   params: {

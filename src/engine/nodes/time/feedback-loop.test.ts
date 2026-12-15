@@ -34,7 +34,7 @@ describe('feedback loop through other nodes', () => {
     expect(loopEffectOf(graph, node)).toBe(blur);
     expect(graph.edges.some((e) => e.from.port === 'lastResult' && e.to.port === 'image')).toBe(true);
     expect(graph.edges.some((e) => e.from.node === blur && e.to.node === node && e.to.port === 'loopBack')).toBe(true);
-    // Image -> Blur -> Loop back would be a loop with no delay in it
+    // Image -> Blur -> Feedback would be a loop with no delay in it
     const b2 = addNode(graph, t.registry, 'blur');
     const g2 = connect(b2.graph, t.registry, { node, port: 'image' }, { node: b2.node.id, port: 'image' });
     expect(connectError(g2, t.registry, { node: b2.node.id, port: 'image' }, { node, port: 'loopBack' })).toBe('That would create a loop');
@@ -69,7 +69,7 @@ describe('feedback loop through other nodes', () => {
     expect(spy.n).toBeLessThanOrEqual(2);
   });
 
-  it('without Loop back the node works as before and viewing Last result shows the previous frame', async () => {
+  it('without Feedback the node works as before and viewing Last result shows the previous frame', async () => {
     const t = await harness([fadingSource('fl-fade', c)]);
     const { graph, node } = sourceChain(t, 'fl-fade', 'feedback', { decay: GAIN, zoom: 1, memory: 2 }, project);
     const out = (await t.evalGraph(graph, node, { quality: 'final', seconds: 0.3, port: 'lastResult' })) as ImageValue;

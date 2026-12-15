@@ -46,7 +46,7 @@ Adds film grain. The grain changes every frame but repeats exactly at the end of
 
 - [Film Gauge](film-gauge.md)
 - [Light Leak](light-leak.md)
-- [Paper / Texture Overlay](paper-texture.md)
+- [Texture Overlay](paper-texture.md)
 
 ## See it working
 

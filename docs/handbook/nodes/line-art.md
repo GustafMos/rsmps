@@ -52,7 +52,7 @@ Turns a cleaned drawing into crisp, solid line art. Lines are found against the 
 
 - [Edge Detect](edge-detect.md)
 - [Despeckle](despeckle.md)
-- [Scan Line Relief](line-modulation.md)
+- [Line Displacement](line-modulation.md)
 
 ## See it working
 

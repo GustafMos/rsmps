@@ -51,7 +51,7 @@ Corrects color cast in linear light with a real chromatic adaptation (Bradford o
 
 ## Connect next
 
-- [Color Adjust](color-adjust.md)
+- [Color Correct](color-adjust.md)
 - [Paper Clean](paper-clean.md)
 - [Recolor](recolor.md)
 

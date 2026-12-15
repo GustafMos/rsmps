@@ -40,6 +40,6 @@ Smears the image along a straight line, like motion blur.
 
 ## Connect next
 
-- [Warped Echo](feedback-trail.md)
+- [Feedback Warp](feedback-trail.md)
 - [Pixel Sort](pixel-sort.md)
 - [Blur](blur.md)

@@ -12,13 +12,13 @@ const SIDES = [
 ];
 
 /**
- * Text On Path: the letters follow the curve of a Path drawn on the picture. The text is one straight strip (lib/path-text.ts); the shader
+ * Text on Path: the letters follow the curve of a Path drawn on the picture. The text is one straight strip (lib/path-text.ts); the shader
  * finds, for every pixel, the nearest bit of the path (how far along it, how far to its side) and reads the strip there, so the letters bend
  * with the curve and stay upright against it. Text longer than an open path carries on straight past its end.
  */
 export default defineNode({
   id: 'text-path',
-  title: 'Text On Path',
+  title: 'Text on Path',
   category: 'curve',
   description: 'Writes text along a curve you drew with Draw Path. The letters follow the bends and stay upright against the line. Slide the text along the path, or let it scroll round a loop. Needs the app to draw fonts.',
   keywords: ['text on path', 'type on a path', 'curved text', 'text along', 'arc', 'circle text', 'wavy text', 'baseline', 'ticker', 'marquee', 'scroll', 'curve', 'path', 'type', 'caption', 'words', 'font', 'letters'],
