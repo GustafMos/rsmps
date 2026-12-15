@@ -36,6 +36,11 @@ export function validateDef(def: AnyNodeDef): string[] {
     }
   }
   if (Object.keys(def.outputs ?? {}).length === 0 && def.category !== 'output') problems.push('no outputs');
+  const slotOuts = Object.values((def.outputs ?? {}) as Record<string, { slot?: true; delayed?: boolean }>).filter((o) => o.slot);
+  const afterIns = Object.values((def.inputs ?? {}) as Record<string, { afterSlot?: true }>).filter((i) => i.afterSlot);
+  if (slotOuts.some((o) => o.delayed)) problems.push('a slot output may not be delayed');
+  if (afterIns.length && !slotOuts.length) problems.push('afterSlot inputs need at least one slot output');
+  if (slotOuts.length && !afterIns.length) problems.push('slot outputs need at least one afterSlot input');
   if (def.guide) {
     if (!def.guide.does || !def.guide.steps?.length) problems.push('guide: needs "does" and at least one step');
     for (const n of def.guide.needs ?? []) if (!inputs.includes(n.input)) problems.push(`guide: needs "${n.input}" is not an input`);
