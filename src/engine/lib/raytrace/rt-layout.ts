@@ -9,6 +9,9 @@ import type { CameraValue, ImageValue } from '../../types';
 
 // ---------------------------------------------------------------- limits
 /** Most triangles a traced scene may hold (above it the picture stays raster). */
+/** Which text answers the two BVH questions (rtNearest, rtShadow) in the kernel. Only 'compute' exists; layer 2 adds a hardware ray-query one. */
+export type RtBackend = 'compute';
+
 export const RT_MAX_TRIANGLES = 2_000_000;
 /** Most pixels of a traced picture (4K = 8.29 M; the accum buffer must stay under the 128 MiB binding limit). */
 export const RT_MAX_PIXELS = 8_300_000;

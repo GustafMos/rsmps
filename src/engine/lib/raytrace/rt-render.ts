@@ -81,6 +81,8 @@ interface Entry {
   scene: RtScene;
   frame: RtFrame;
   passes: number;
+  /** Milliseconds spent tracing so far (all calls), for the speed line. */
+  ms: number;
   note: string;
 }
 
@@ -400,6 +402,12 @@ export function renderRaytraced(ctx: ModelRenderCtx, r: RtRequest): Promise<RtAn
   return run;
 }
 
+/** The one plain line the owner can read off a real card: passes, measured milliseconds per pass, and the tile edge the card settled on. */
+export function speedLine(e: { passes: number; ms: number; scene: { tile: number } }): string {
+  const each = e.passes > 0 && e.ms > 0 ? ` · ${Math.max(1, Math.round(e.ms / e.passes))} ms each · ${e.scene.tile} px tiles` : '';
+  return `Raytraced · done · ${e.passes} passes${each}`;
+}
+
 async function renderRaytracedNow(ctx: ModelRenderCtx, r: RtRequest): Promise<RtAnswer> {
   const raster: RtAnswer = { kind: 'raster' };
   const note = (t: string) => ctx.note?.(t);
@@ -501,7 +509,7 @@ async function renderRaytracedNow(ctx: ModelRenderCtx, r: RtRequest): Promise<Rt
     const scene = upload(packed);
     if (!scene) return raster;
     room(st, r.width * r.height);
-    entry = { key, accum: createAccum(gpu, r.width, r.height), scene, frame, passes: 0, note: 'Raytraced · starting' };
+    entry = { key, accum: createAccum(gpu, r.width, r.height), scene, frame, passes: 0, ms: 0, note: 'Raytraced · starting' };
     st.entries.push(entry);
   } else {
     st.entries = st.entries.filter((e) => e !== entry);
@@ -512,6 +520,7 @@ async function renderRaytracedNow(ctx: ModelRenderCtx, r: RtRequest): Promise<Rt
   e.frame.volumes = volumesOf(r); // so is the atlas of an earlier ask
   const done = await tracePasses(gpu, e.scene, e.frame, e.accum, e.passes, r.passes - e.passes, ASK_BUDGET_MS);
   e.passes += done;
+  e.ms += e.scene.lastPassMs * done;
   // a card that needs more than 200 ms for even the smallest tile: not for this scene
   if (e.scene.tile <= RT_TILE_MIN && e.scene.lastPassTiles > 0 && e.scene.lastPassMs / e.scene.lastPassTiles > TOO_SLOW_TILE_MS) {
     dropEntry(st, e);
@@ -526,7 +535,7 @@ async function renderRaytracedNow(ctx: ModelRenderCtx, r: RtRequest): Promise<Rt
   } else {
     // finished: the engine now caches this picture. The sum buffer is freed, the scene stays for the next picture.
     dropEntry(st, e);
-    note('Raytraced · done');
+    note(speedLine(e));
   }
   return { kind: 'picture', image: out.image, depth: out.depth };
 }
