@@ -4,11 +4,39 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+## [0.90.0-beta.24] - 2026-12-15
+
+Make your own nodes, turn sound into points, and cache a whole shot.
+
+### Added
+- **Make it a node**: select two or more nodes and tap "Make it a node" on the bar above them (on a phone: the blue button at the bottom; or right-click / long-press and choose "Make it a node…"). One sheet opens (full screen on a phone): give it a name, a category (the add-menu drawer it goes in, and its color), an icon, a one-line "How to use" and up to four short steps. Then tap "Make node": the selection turns into one node in the same place, wired the same way, the picture does not change, and it is kept in the add menu under My nodes. "Make node without saving" puts it in this project only. One undo takes it back.
+- **Choose which settings show on the node**: the sheet lists every setting of the selected nodes, grouped by node. The ones you changed are already ticked. For each ticked setting you can type a new name (names that would clash get the node's name in front) and set it to Main or Advanced; Advanced ones stay hidden until "Advanced settings" is ticked on the node, like on the big built-in nodes. A setting that a wire drives is shown as "driven by a wire" and cannot also be set on the node.
+- **Inputs and outputs** of the new node come from the wires that cross your selection, and you can rename them in the same sheet.
+- **Your icon, color and how-to on the node**: the node shows your icon in its title bar and your category color, your line as its description, and your steps under its ? button. Saved node files (.rsmps-node.json) carry them too, together with the Main / Advanced split; older files still open.
+- **Show how it's built**: four ready-made looks on the start page under "Build your own": RGB split, VHS tear, Block glitch and Scan jitter. Each is one node with a few settings on its face; open it (Open in the panel, or double-click) to see the small nodes it is made from.
+- **Sound to Points**: turns a sound into points that move with it, so music can drive Draw Points, Copies on Points, Point Trails and every other points node. Pick a Shape: a wave line, a circle (the wave wrapped round a ring), a left/right drawing, or a spectrum (low pitches left, high right). Every point carries `level` and `band` values. It shows a small preview picture on its own.
+- **Notes to Points**: one point for every key you hold down, across by pitch and up by how hard you pressed. Pressing keys makes points appear, letting go makes them vanish. Values `pitch`, `velocity` and `held` (seconds).
+- **Points to Sound**: plays points as a sound that draws them on an oscilloscope (left sound = across, right sound = up), in the order of the points. Pitch is how many times a second the drawing is traced. Sound to Points set to Left/right drawing turns it back into points.
+- Cache this shot: one press on Stack Layers, 3D Scene or Track Camera (Do more page, or right-click > Set up in one step) puts a Cache / Bake node after the shot, finishes any fire or explosion that is still calculating, then stores every frame so the shot plays smoothly. One progress bar shows "Caching the shot · step 2 of 3 · 40%" with Cancel; if a step fails it says which node. The new Cache / Bake node stays on the graph: delete it to undo.
+- The project clock is split in two: the Loop (how long one loop is) and the Length (how long the project runs). The transport bar now reads `Loop 4 s · FPS 25 · Length 1 loop`. Length is counted in loops: set it to 3 loops and everything simply repeats three times; set Loop to 2 s and everything runs twice as fast and still closes. Changing FPS changes no speed. Frames moved into the "..." menu next to the fields.
+- Everything that repeats (animated nodes, Make Loop, Echo, Frame Blend, simulations that start over, keyframe curves and the Key button) follows the Loop. The project Length only decides how long the project plays and exports.
+- Old projects are unchanged: a project without a separate Loop behaves exactly as before (same pictures, same saved caches). The "Loops" number for exports stays in the export dialog and multiplies the Length; the transport shows it as "Export x" only when an old project has it set.
+
 ### Changed
+- The group panel is shorter: name and Open / Ungroup / Save as node at the top, then the node's own settings. Color, inputs, bake and the list of shown settings are behind "Edit this node: color, settings, inputs, bake". In that list each shown setting can be switched between Main and Advanced.
+- Files from other people are checked more closely when they are added as a node: icon names that are not in the list and category names that do not exist are dropped, and names, descriptions and steps are cut to a sensible length.
+- The wiring notes for sound and notes wires now point to these three nodes ("live stream; use Sound to Points / Points to Sound / Notes to Points"). The Oscilloscope's pitch-bar maths is shared with Sound to Points (no change in how it looks).
+- The Cache / Bake node now says "cached · plays from memory" when stored, "not cached yet" when empty, and "Out of date: ... Tap Bake to cache again" when something before it changed.
+- Dragging a wire (or tapping an output on a phone) now shows what connects to what: sockets that fit light up, sockets that fit with a change light up and show a small chip ("mask → picture") when you hover them, and sockets that do not fit dim.
+- Typing a Loop length in a 1-loop project changes the Length too (the old habit still works); in a 3-loop project it keeps 3 loops.
+- A project length that is not a whole number of loops (older projects, or a Media Timeline that sets the length) is shown in seconds, with a note in the field's tooltip.
 - Live pictures run much smoother with "look back" effects. Echo, Frame Blend, Motion Smear, trails, Smooth, Delay and other effects that use earlier frames no longer redo everything before them once per earlier frame when the picture comes from a camera, a screen, a phone or a live address. The picture is drawn once per frame and the earlier ones are remembered.
 - Finders no longer hold up live frames. Behind a camera, a screen, a phone or a live address, Detect Blobs, Detect Color, Detect Motion and Regions From Mask used to stop every frame until the graphics card answered. They now carry on with the newest answer, so boxes follow a frame or two behind. Video files, exports and stepping through frames are exact, as before.
 - Person Mask, Detect Faces, AI Mask and Marker Camera had the same wait behind a camera, screen, phone or live address (they only skipped it for video files). They now skip it there too.
 - Flags, capes and cloth simulate about one and a half times faster, shapes are found two to three times faster in the finders, and Scatter on Surface prepares big models faster. These parts now run in Rust (compiled into the app, nothing to install) and give exactly the same pictures as before.
+
+### Fixed
+- Dropping a wire on a socket of another kind no longer fails silently: a line says why ("A sound cannot go into a picture input.") and, when a node exists that bridges the two, an "Add <node> between" button adds it and both wires in one undo step.
 
 ## [0.90.0-beta.23] - 2026-12-15
 
