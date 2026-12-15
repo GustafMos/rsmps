@@ -25,6 +25,7 @@ export function crowdNodes(nodes: NodeInstance[]): NodeInstance[] {
 /** A copy of a Crowd Cameras node (also inside a copied group) must not share the room of the original: it starts without one, a fresh room is made for it. */
 export function withoutRoom<T extends { type: string; params: Record<string, unknown> }>(n: T): T {
   if (n.type === CROWD_NODE_TYPE) return { ...n, params: { ...n.params, session: '', pick: '' } };
+  if (n.type === 'screen-wall') return { ...n, params: { ...n.params, session: '' } };
   const inner = n.params?.nodes;
   if (Array.isArray(inner) && inner.some((x) => x && typeof x === 'object')) return { ...n, params: { ...n.params, nodes: inner.map((x) => (x && typeof x === 'object' ? withoutRoom(x as T) : x)) } };
   return n;

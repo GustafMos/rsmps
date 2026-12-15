@@ -34,6 +34,7 @@ import { processParamsPatch } from '../engine/process';
 import { ProjectStoreImpl } from './projects';
 import { PhoneLink } from './phone';
 import { CrowdService } from './crowd';
+import { WallService } from './wall';
 import { DeviceSensors, THIS_DEVICE } from './device-sensors';
 import { PhoneAudioRouter } from './phone-audio';
 import { ScreenCaptures } from './screen-capture';
@@ -199,6 +200,7 @@ export const createIo: CreateIo = async () => {
   await phone.init();
   library.live.phone = phone;
   const crowd = new CrowdService();
+  const wall = new WallService(crowd);
   library.live.crowd = crowd as never;
   // The motion sensors of this very device answer under a reserved session name. Reading one of its channels is what switches the
   // sensors on (and they switch off again a few seconds after the last read), so they only run while a node uses them.
@@ -330,6 +332,7 @@ export const createIo: CreateIo = async () => {
     },
     phone,
     crowd,
+    wall,
     sensors,
     liveRecorder,
     screen: screens,

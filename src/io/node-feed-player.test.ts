@@ -122,6 +122,27 @@ describe('feeds per Output', () => {
     expect((c as unknown as FakeCanvas).removed).toBe(true);
   });
 
+  it('a feed of another output of a node (Screen Wall: the wall picture) is its own feed, sized by the node, apart from the main one', async () => {
+    const { player, graph, view, n, registry } = await setup();
+    const w = addNode(graph, registry, 'screen-wall', { x: 0, y: 0 }, { aspect: 2, quality: '1280', fit: 'fill' });
+    const g = connect(w.graph, registry, { node: n, port: 'image' }, { node: w.node.id, port: 'image' });
+    g.project = { ...graph.project };
+    view(g);
+    player.setNodeFeed(w.node.id, true, 'wall:test', 1280, 'wall');
+    const c = player.nodeFeedCanvas(w.node.id, 'wall')!;
+    expect(c).toBeTruthy();
+    expect(player.nodeFeedCanvas(w.node.id)).toBeNull(); // the main output has no feed
+    expect(await until(() => c.width === 1280)).toBe(true);
+    expect(c.height).toBe(640); // the wall's shape (2:1), not the project's 16:9
+    player.setNodeFeed(w.node.id, true, 'main', 160);
+    const m = player.nodeFeedCanvas(w.node.id)!;
+    expect(m).not.toBe(c);
+    player.setNodeFeed(w.node.id, false, 'wall:test', 1280, 'wall');
+    expect(player.nodeFeedCanvas(w.node.id, 'wall')).toBeNull();
+    expect(player.nodeFeedCanvas(w.node.id)).toBe(m); // stopping one leaves the other
+    player.setNodeFeed(w.node.id, false, 'main');
+  });
+
   it('counts holders: it stays on while any of them wants it', async () => {
     const { player, b } = await setup();
     player.setNodeFeed(b, true, 'window');

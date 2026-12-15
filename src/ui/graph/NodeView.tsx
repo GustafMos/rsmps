@@ -28,6 +28,7 @@ import { missingCapabilities } from '../lib/requirements';
 import { useWorkModeNote } from '../lib/workModeNote';
 import { PhoneChip, hasSessionParam } from '../inspector/PhonePanel';
 import { CROWD_NODE, CrowdChip } from '../inspector/CrowdPanel';
+import { WALL_NODE, WallChip } from '../inspector/ScreenWallPanel';
 import { frameSize, hasFrameParams } from '../viewer/FrameControl';
 import { useKeyboardTarget } from '../playKeys';
 import { bodyPins, layersHeight, inboundSignature, multiCounts, wiredIoOf, layoutNode, parsePortSignature, portSignature, HEAD_H, ROW_H, SUMMARY_H, stopsHeight, type ParamRow, type Row , isParamPort } from '../lib/layout';
@@ -281,7 +282,8 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
 
       {!node.collapsed && hasSessionParam(def) && layout.summaryY !== null && <div style={{ position: 'absolute', left: 0, right: 0, top: layout.summaryY, height: SUMMARY_H }}><PhoneChip node={node} /></div>}
       {!node.collapsed && node.type === CROWD_NODE && layout.summaryY !== null && <div style={{ position: 'absolute', left: 0, right: 0, top: layout.summaryY, height: SUMMARY_H }}><CrowdChip node={node} /></div>}
-      {!node.collapsed && summary && layout.summaryY !== null && !hasSessionParam(def) && node.type !== CROWD_NODE && (
+      {!node.collapsed && node.type === WALL_NODE && layout.summaryY !== null && <div style={{ position: 'absolute', left: 0, right: 0, top: layout.summaryY, height: SUMMARY_H }}><WallChip node={node} /></div>}
+      {!node.collapsed && summary && layout.summaryY !== null && !hasSessionParam(def) && node.type !== CROWD_NODE && node.type !== WALL_NODE && (
         <div className="rs-node__summary" style={{ top: layout.summaryY, height: SUMMARY_H }} title={summary}>
           {frameTxt ? `${frameTxt} · ${summary}` : summary}
         </div>

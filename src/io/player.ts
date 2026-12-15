@@ -133,7 +133,11 @@ class Feed {
   fps = 0;
   timer: ReturnType<typeof setInterval> | null = null;
   done: { graph: GraphDoc; frame: number; version: number; item: number; node: string } | null = null;
-  constructor(readonly nodeId: string | null) {}
+  /** `port`: the feed shows this output of the node instead of its main one (Screen Wall's picture for the screens). */
+  constructor(readonly nodeId: string | null, readonly port?: string) {}
+  get key(): string {
+    return (this.nodeId ?? '') + (this.port ? `#${this.port}` : '');
+  }
 }
 const FPS_RING = 256;
 /** Frames kept waiting for the RAM cache while playing (each holds one texture of the viewed size). */
@@ -860,21 +864,22 @@ export class PlayerImpl implements Player {
   }
 
   /** A feed of one Output (a Display window), counted by holder like the program feed. A deleted Output's feed stops by itself. */
-  setNodeFeed(nodeId: string, on: boolean, who = 'display', maxSide: number = PROGRAM_MAX_SIDE): void {
+  setNodeFeed(nodeId: string, on: boolean, who = 'display', maxSide: number = PROGRAM_MAX_SIDE, port?: string): void {
     if (this.disposed) return;
-    let f = this.nodeFeeds.get(nodeId);
+    const key = nodeId + (port ? `#${port}` : '');
+    let f = this.nodeFeeds.get(key);
     if (!f) {
       if (!on) return;
-      f = new Feed(nodeId);
-      this.nodeFeeds.set(nodeId, f);
+      f = new Feed(nodeId, port);
+      this.nodeFeeds.set(key, f);
     }
     this.setFeed(f, on, who, maxSide);
-    if (!f.on) this.nodeFeeds.delete(nodeId);
+    if (!f.on) this.nodeFeeds.delete(key);
   }
 
   /** The steady canvas of the Output's feed while it is on, else null. */
-  nodeFeedCanvas(nodeId: string): HTMLCanvasElement | null {
-    const f = this.nodeFeeds.get(nodeId);
+  nodeFeedCanvas(nodeId: string, port?: string): HTMLCanvasElement | null {
+    const f = this.nodeFeeds.get(nodeId + (port ? `#${port}` : ''));
     return f?.on ? f.canvas : null;
   }
 
@@ -934,7 +939,7 @@ export class PlayerImpl implements Player {
 
   /** The viewer shows the feed's node itself (not one of its other outputs). */
   private feedShared(feed: Feed, view: View | null = this.view): boolean {
-    return !!view && !view.port && view.node !== null && view.node === this.feedNodeId(feed, view);
+    return !!view && !feed.port && !view.port && view.node !== null && view.node === this.feedNodeId(feed, view);
   }
 
   private stopFeed(feed: Feed): void {
@@ -952,7 +957,7 @@ export class PlayerImpl implements Player {
     feed.canvas?.remove();
     feed.canvas = null;
     feed.done = null;
-    if (feed.nodeId) this.nodeFeeds.delete(feed.nodeId);
+    if (feed.nodeId) this.nodeFeeds.delete(feed.key);
   }
 
   /** The node the program feed shows: the active Output, or (no Output in the project) what the viewer shows. */
@@ -999,7 +1004,7 @@ export class PlayerImpl implements Player {
   /** The program feed rendered `img` (its Output is not on the viewer): a node feed of the same Output shows the same picture, nothing is drawn twice. */
   private presentTwins(feed: Feed, id: string, img: Shown, frame: number, version: number, item: number, graph: GraphDoc): void {
     for (const f of this.nodeFeeds.values()) {
-      if (!f.on || f === feed || f.nodeId !== id || feed.maxSide < f.maxSide) continue;
+      if (!f.on || f === feed || f.nodeId !== id || f.port || feed.maxSide < f.maxSide) continue;
       this.presentFeed(f, img);
       f.dirty = false;
       f.done = { graph, frame, version, item, node: id };
@@ -1008,7 +1013,7 @@ export class PlayerImpl implements Player {
 
   /** The node feed shows the Output the program feed is rendering (at least as big as it wants): it gets the program's picture instead of rendering it a second time. */
   private twinOfProgram(feed: Feed, view: View): boolean {
-    return feed.nodeId !== null && this.program.on && !!this.program.ctx && this.program.maxSide >= feed.maxSide && this.programNodeId(view) === feed.nodeId;
+    return feed.nodeId !== null && !feed.port && this.program.on && !!this.program.ctx && this.program.maxSide >= feed.maxSide && this.programNodeId(view) === feed.nodeId;
   }
 
   /**
@@ -1058,6 +1063,7 @@ export class PlayerImpl implements Player {
       res = await this.deps.gate.evaluateHeld({
         graph: this.stampShoot(live && this.liveIds.size ? stampLive(graph, this.liveIds, ++this.liveTick) : graph),
         node: id,
+        ...(feed.port ? { port: feed.port } : {}),
         seconds: frame / graph.project.fps,
         item: view.item,
         itemCount: view.itemCount,

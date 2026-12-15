@@ -25,3 +25,19 @@
 .rs-wall__showbar .rs-btn { min-width: 40px; min-height: 40px; }
 .rs-wall__showlabel { min-width: 110px; text-align: center; }
 .rs-wall__showhint { position: absolute; top: calc(var(--s-3) + env(safe-area-inset-top, 0px)); left: var(--s-3); right: var(--s-3); margin: 0; text-align: center; color: #555; font-size: var(--fs-sm); }
+
+/* live: QR, status dots, camera choice */
+.rs-wall__join { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); padding: var(--s-2); border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-2); }
+.rs-wall__qr { flex: none; width: min(100%, 260px); aspect-ratio: 1; height: auto; border-radius: 4px; background: #fff; }
+.rs-wall__joinbody { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; gap: var(--s-1); }
+.rs-wall__link { overflow-wrap: anywhere; font-size: var(--fs-xs); color: var(--text-dim); }
+.rs-wall__cams { display: flex; flex-direction: column; gap: var(--s-1); }
+.rs-wall__old { display: flex; flex-direction: column; gap: var(--s-2); }
+.rs-wall__state { margin: 0; }
+.rs-wall__dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--bg-5); border: 1px solid var(--line-strong); }
+.rs-wall__dot.is-code { background: var(--text-dim); }
+.rs-wall__dot.is-picture { background: var(--accent-hi); border-color: var(--accent-hi); }
+.rs-wall__dot.is-connecting { background: transparent; border-style: dashed; }
+.rs-wall__dot.is-camera { background: var(--text); }
+.rs-wall__dot.is-lost { background: transparent; }
+@media (max-width: 700px), (pointer: coarse) { .rs-wall__join { flex-direction: column; align-items: stretch; } .rs-wall__qr { width: 100%; max-width: 340px; align-self: center; } .rs-wall__big { min-height: 40px; } }
