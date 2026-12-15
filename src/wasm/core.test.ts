@@ -6,6 +6,11 @@ import { Cloth, particleIndex } from '../engine/lib/cloth/solver';
 import { clothSettings } from '../engine/lib/cloth/presets';
 import type { ClothFrame } from '../engine/lib/cloth/types';
 import { labelComponentsEx, labelComponentsExJs } from '../engine/lib/track-core';
+import { beginGif, lzwEncode, lzwEncodeCore, lzwEncodeJs, type GifOptions } from '../io/encoders/gif';
+import { snappyEncode, snappyEncodeCore, snappyEncodeJs, snappyDecode } from '../io/encoders/snappy';
+import { estimateMotion, findCorners, findCornersCore, findCornersJs, followCornersCore, pyramid, type Grey, type Sim } from '../engine/lib/stabilize';
+import { render } from '../engine/lib/stabilize-testkit';
+import { compressDxt, compressDxtCore, compressDxtJs, dxtFrameBytes, type DxtFormat } from '../io/encoders/dxt';
 
 afterEach(() => {
   setCoreEnabled(true);
@@ -229,6 +234,198 @@ describe('Rust core: cloth frame', () => {
   });
 });
 
+/** A synthetic RGBA picture: smooth colour sweeps (many colours), a hard-edged shape and, optionally, see-through corners. */
+function picture(w: number, h: number, t: number, kind: 'sweep' | 'flat' | 'seethrough' | 'noise'): Uint8Array {
+  const r = rng(w * 31 + h + t);
+  const a = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      if (kind === 'flat') {
+        const on = (x + t * 2) % 11 < 5;
+        a[i] = on ? 250 : 10; a[i + 1] = on ? 30 : 200; a[i + 2] = 90; a[i + 3] = 255;
+      } else if (kind === 'noise') {
+        a[i] = r() * 256; a[i + 1] = r() * 256; a[i + 2] = r() * 256; a[i + 3] = 255;
+      } else {
+        a[i] = 128 + 127 * Math.sin(x * 0.07 + t * 0.4 + y * 0.03);
+        a[i + 1] = (x * 255) / Math.max(1, w - 1);
+        a[i + 2] = (y * 255) / Math.max(1, h - 1);
+        a[i + 3] = kind === 'seethrough' && (x - w / 2) ** 2 + (y - h / 2) ** 2 > (Math.min(w, h) / 2.3) ** 2 ? (x % 5 === 0 ? 127 : 0) : 255;
+      }
+    }
+  return a;
+}
+
+async function gifBytes(core: boolean, o: GifOptions, frames: Uint8Array[]): Promise<Uint8Array> {
+  setCoreEnabled(core);
+  const s = beginGif(o);
+  for (const f of frames) s.addFrame(f);
+  const parts = await s.finish();
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) { out.set(p, at); at += p.length; }
+  return out;
+}
+
+describe('Rust core: GIF encoder', () => {
+  const kinds = ['sweep', 'flat', 'seethrough', 'noise'] as const;
+  for (const kind of kinds)
+    for (const dither of ['none', 'ordered', 'floyd'] as const)
+      for (const palette of ['local', 'global'] as const) {
+        it(`${kind}, dither ${dither}, ${palette} palette: the file is byte for byte the JavaScript one`, async () => {
+          const frames = [0, 1, 2].map((t) => picture(53, 37, t, kind));
+          const o: GifOptions = { width: 53, height: 37, fps: 12, dither, palette, colors: kind === 'noise' ? 64 : 256 };
+          const js = await gifBytes(false, o, frames);
+          const rs = await gifBytes(true, o, frames);
+          expect(rs.length).toBe(js.length);
+          expect(Buffer.compare(Buffer.from(rs), Buffer.from(js))).toBe(0);
+        });
+      }
+  it('few colours, no frame differencing, 1x1 and a tight alpha threshold', async () => {
+    for (const [w, h] of [[1, 1], [2, 3], [64, 1], [1, 64]]) {
+      for (const o of [{ colors: 2 }, { colors: 5, diff: false }, { colors: 16, alphaThreshold: 255, dither: 'floyd' as const }, { colors: 200, alphaThreshold: 0, dither: 'ordered' as const }]) {
+        const frames = [picture(w, h, 0, 'seethrough'), picture(w, h, 1, 'sweep')];
+        const opts: GifOptions = { width: w, height: h, fps: 7, ...o };
+        const js = await gifBytes(false, opts, frames);
+        const rs = await gifBytes(true, opts, frames);
+        expect(Buffer.compare(Buffer.from(rs), Buffer.from(js))).toBe(0);
+      }
+    }
+  });
+  it('LZW: same code stream for random, flat, long and one-byte inputs, with dictionary resets', () => {
+    const r = rng(9);
+    const inputs: [Uint8Array, number][] = [
+      [new Uint8Array(0), 2],
+      [new Uint8Array([1]), 2],
+      [new Uint8Array(5000).fill(3), 2],
+      [Uint8Array.from({ length: 70000 }, () => Math.floor(r() * 256)), 8],
+      [Uint8Array.from({ length: 70000 }, () => Math.floor(r() * 4)), 2],
+      [Uint8Array.from({ length: 30000 }, (_, i) => (i >> 4) & 15), 4],
+      [Uint8Array.from({ length: 300000 }, (_, i) => (i * 7 + (i >> 9)) & 255), 8],
+    ];
+    setCoreEnabled(true);
+    for (const [src, min] of inputs) {
+      const rs = lzwEncodeCore(src, min);
+      expect(rs).not.toBeNull(); // the core really ran it
+      expect(Array.from(rs!)).toEqual(Array.from(lzwEncodeJs(src, min)));
+    }
+  });
+  it('LZW falls back to JavaScript for a code size it does not handle', () => {
+    expect(lzwEncodeCore(new Uint8Array(10), 9)).toBeNull();
+    expect(lzwEncodeCore(new Uint8Array(10), 1)).toBeNull();
+    expect(lzwEncode(new Uint8Array([1, 2, 3, 1, 2, 3]), 2).length).toBeGreaterThan(0);
+  });
+});
+
+describe('Rust core: Snappy encoder', () => {
+  const r = rng(21);
+  const inputs: [string, Uint8Array][] = [
+    ['empty', new Uint8Array(0)],
+    ['1 byte', new Uint8Array([7])],
+    ['3 bytes', new Uint8Array([1, 2, 3])],
+    ['4 bytes', new Uint8Array([1, 1, 1, 1])],
+    ['all zero 100k', new Uint8Array(100000)],
+    ['random 70k', Uint8Array.from({ length: 70000 }, () => Math.floor(r() * 256))],
+    ['repeating text', new TextEncoder().encode('the quick brown fox '.repeat(4000))],
+    ['picture bytes', picture(120, 90, 3, 'sweep')],
+    ['flat picture', picture(120, 90, 3, 'flat')],
+    ['literal run past 64k and 16M boundaries of the tag sizes', Uint8Array.from({ length: 140000 }, () => Math.floor(r() * 256))],
+    ['far repeats (offsets near the 64k window)', (() => { const b = Uint8Array.from({ length: 200000 }, () => Math.floor(r() * 256)); b.copyWithin(65000, 0, 3000); b.copyWithin(130000, 70000, 72000); return b; })()],
+  ];
+  for (const [name, src] of inputs) {
+    it(`${name}: identical bytes, and they decode back`, () => {
+      setCoreEnabled(true);
+      const rs = snappyEncodeCore(src);
+      expect(rs).not.toBeNull();
+      const js = snappyEncodeJs(src);
+      expect(Array.from(rs!)).toEqual(Array.from(js));
+      expect(Array.from(snappyDecode(rs!))).toEqual(Array.from(src));
+    });
+  }
+});
+
+describe('Rust core: DXT block compressor (HAP)', () => {
+  for (const fmt of ['Hap1', 'Hap5', 'HapY'] as DxtFormat[])
+    for (const [w, h] of [[1, 1], [3, 5], [4, 4], [17, 9], [64, 48], [101, 67]])
+      for (const kind of ['sweep', 'flat', 'seethrough', 'noise'] as const) {
+        it(`${fmt} ${w}x${h} ${kind}: identical blocks for refine 0, 1 and 2`, () => {
+          const px = picture(w, h, 2, kind);
+          for (const refine of [0, 1, 2, 4]) {
+            const a = new Uint8Array(dxtFrameBytes(w, h, fmt));
+            const b = new Uint8Array(a.length);
+            setCoreEnabled(true);
+            expect(compressDxtCore(px, w, h, fmt, a, refine)).toBe(true);
+            compressDxtJs(px, w, h, fmt, b, { refine });
+            expect(Array.from(a)).toEqual(Array.from(b));
+          }
+        });
+      }
+  it('a bigger output buffer keeps the bytes after the frame untouched', () => {
+    const px = picture(8, 8, 0, 'sweep');
+    const out = new Uint8Array(dxtFrameBytes(8, 8, 'Hap1') + 6).fill(77);
+    setCoreEnabled(true);
+    compressDxt(px, 8, 8, 'Hap1', out);
+    expect(Array.from(out.subarray(-6))).toEqual([77, 77, 77, 77, 77, 77]);
+  });
+});
+
+describe('Rust core: Stabilize analysis', () => {
+  const moves: [string, Sim][] = [
+    ['no move', { ls: 0, rot: 0, x: 0, y: 0 }],
+    ['small shift', { ls: 0, rot: 0, x: 0.013, y: -0.021 }],
+    ['big shift', { ls: 0, rot: 0, x: 0.12, y: 0.07 }],
+    ['turn and zoom', { ls: 0.04, rot: 0.03, x: 0.01, y: 0.005 }],
+  ];
+  for (const [name, t] of moves)
+    for (const [w, h] of [[256, 144], [96, 96], [64, 40]]) {
+      it(`${name} at ${w}x${h}: corners, offsets and scores are identical to JS`, () => {
+        const a = render(w, h, { ls: 0, rot: 0, x: 0, y: 0 }, 3);
+        const b = render(w, h, t, 3, (x, y, v) => (Math.abs(x - 0.1) < 0.05 && Math.abs(y) < 0.05 ? 255 - v : v));
+        const pa = pyramid(a);
+        const pb = pyramid(b);
+        setCoreEnabled(true);
+        const cs = findCornersCore(pa[0]);
+        expect(cs).not.toBeNull();
+        expect(cs).toEqual(findCornersJs(pa[0]));
+        const rs = estimateMotion(pa, pb);
+        setCoreEnabled(false);
+        const js = estimateMotion(pa, pb);
+        expect(rs).toEqual(js);
+        if (w === 256) expect(js.matches).toBeGreaterThan(10); // real matches, not an empty comparison
+      });
+    }
+  it('the matching really runs on the core, with the same offsets as the loop in JS', () => {
+    const w = 256, h = 144;
+    const pa = pyramid(render(w, h, { ls: 0, rot: 0, x: 0, y: 0 }, 5));
+    const pb = pyramid(render(w, h, { ls: 0, rot: 0, x: 0.02, y: -0.01 }, 5));
+    const corners = findCornersJs(pa[0]);
+    setCoreEnabled(true);
+    const found = followCornersCore(pa, pb, corners, pa.length - 2, 1, -1, 2);
+    expect(found).not.toBeNull();
+    expect(found!.length).toBe(corners.length * 3);
+    expect(found!.some((v, i) => i % 3 === 0 && v === 1)).toBe(true);
+  });
+  it('findCorners gives JS answers for other options and tiny pictures', () => {
+    const g: Grey = render(80, 60, { ls: 0, rot: 0, x: 0, y: 0 }, 9);
+    setCoreEnabled(true);
+    for (const o of [{ cell: 7, border: 3, min: 5 }, { cell: 30 }, { border: 0, min: 0 }, { min: 1e9 }]) expect(findCorners(g, o)).toEqual(findCornersJs(g, o));
+    const tiny: Grey = { w: 5, h: 5, d: new Float32Array(25).map((_, i) => i * 3) };
+    expect(findCorners(tiny)).toEqual(findCornersJs(tiny));
+    expect(findCornersCore(g, { cell: 2.5 })).toBeNull(); // not a whole number: JavaScript does it
+  });
+  it('out of memory: the JavaScript loop gives the same motion', () => {
+    const pa = pyramid(render(128, 72, { ls: 0, rot: 0, x: 0, y: 0 }, 4));
+    const pb = pyramid(render(128, 72, { ls: 0.01, rot: 0.01, x: 0.01, y: 0.01 }, 4));
+    setCoreEnabled(false);
+    const js = estimateMotion(pa, pb);
+    setCoreEnabled(true);
+    setCoreAllocFails(true);
+    expect(estimateMotion(pa, pb)).toEqual(js);
+    setCoreAllocFails(false);
+    expect(estimateMotion(pa, pb)).toEqual(js);
+  });
+});
+
 describe('Rust core: out of memory', () => {
   it('every kernel falls back to JavaScript, with the same answer, when the core cannot give memory', () => {
     const [, w, h, px] = cases.find((c) => c[0] === 'seeded random')!;
@@ -261,5 +458,28 @@ describe('Rust core: out of memory', () => {
     setCoreAllocFails(false);
     expect(labelComponentsEx(px, w, h).comps).toEqual(jsLabels.comps);
     expect(flag(true)).toEqual(jsCloth);
+  });
+});
+
+describe('Rust core: export encoders out of memory', () => {
+  it('GIF, Snappy and DXT give the JavaScript bytes when the core cannot give memory', async () => {
+    const frames = [picture(40, 30, 0, 'sweep'), picture(40, 30, 1, 'sweep')];
+    const o: GifOptions = { width: 40, height: 30, fps: 10, dither: 'floyd' };
+    const src = picture(64, 32, 1, 'sweep');
+    const dxtJs = new Uint8Array(dxtFrameBytes(64, 32, 'HapY'));
+    const dxtRs = new Uint8Array(dxtJs.length);
+    const jsGif = await gifBytes(false, o, frames);
+    setCoreEnabled(false);
+    compressDxt(src, 64, 32, 'HapY', dxtJs);
+    const jsSnappy = snappyEncode(src);
+    setCoreEnabled(true);
+    setCoreAllocFails(true);
+    expect(Array.from(await gifBytes(true, o, frames))).toEqual(Array.from(jsGif));
+    expect(snappyEncodeCore(src)).toBeNull();
+    expect(Array.from(snappyEncode(src))).toEqual(Array.from(jsSnappy));
+    compressDxt(src, 64, 32, 'HapY', dxtRs);
+    expect(Array.from(dxtRs)).toEqual(Array.from(dxtJs));
+    setCoreAllocFails(false);
+    expect(Array.from(await gifBytes(true, o, frames))).toEqual(Array.from(jsGif));
   });
 });
