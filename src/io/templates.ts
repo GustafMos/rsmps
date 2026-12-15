@@ -1519,7 +1519,7 @@ export const TEMPLATES: Template[] = [
     id: 'scope-waterfall',
     title: 'Scope Waterfall',
     group: 'Audio-reactive',
-    description: 'A glowing sound line with its past stacked behind it, like a ridge-line album cover. Swap the Tone Generator for your sound.',
+    description: 'A glowing sound line with its past stacked behind it, like a ridge-line album cover. Swap the Oscillator for your sound.',
     graph: build(
       'Scope Waterfall',
       [
@@ -1538,7 +1538,7 @@ export const TEMPLATES: Template[] = [
     id: 'spiral-wobble',
     title: 'Spiral that wobbles with the music',
     group: 'Audio-reactive',
-    description: 'A picture spiraling in and in, with the edge of every copy moving like the sound. Swap the Tone Generator for your sound and the colored cells for your picture.',
+    description: 'A picture spiraling in and in, with the edge of every copy moving like the sound. Swap the Oscillator for your sound and the colored cells for your picture.',
     graph: build(
       'Spiral that wobbles with the music',
       [
