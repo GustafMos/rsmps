@@ -2,6 +2,7 @@ import { computeBounds, DEFAULT_MATERIAL, type ParsedModel } from './gen-model';
 import type { ModelPart, ModelValue, PaletteValue } from '../types';
 import { smoothstep } from './num';
 import { mulberry32 } from './prng';
+import { getCore, scratch, view } from '../../wasm/core';
 
 /**
  * Scatter on Surface: many copies of a small thing placed on the SURFACE of a 3D model. Pure CPU, deterministic by seed.
@@ -77,6 +78,43 @@ function normalMat3(m: readonly number[]): number[] {
   return [inv[0], inv[3], inv[6], inv[1], inv[4], inv[7], inv[2], inv[5], inv[8]];
 }
 
+/**
+ * One part of `surfaceTriangles` on the Rust core (rust/core/src/surface.rs). Returns the new running area, or null when the core is off
+ * or the mesh is not what it expects (the JavaScript loop then does the part).
+ */
+function surfacePartCore(part: ModelPart, m: readonly number[], nm: readonly number[], t: number, total: number, out: { pos: Float32Array; nrm: Float32Array; cum: Float64Array; min: V3; max: V3 }): number | null {
+  const c = getCore();
+  const mesh = part.mesh;
+  const vc = mesh.vertexCount, tc = mesh.triangleCount;
+  if (!c || tc === 0 || vc === 0 || mesh.positions.length < vc * 3 || mesh.normals.length < vc * 3 || mesh.indices.length < tc * 3 || m.length !== 16) return null;
+  const pP = scratch(c, 'surf.p', vc * 12);
+  const pN = scratch(c, 'surf.n', vc * 12);
+  const pI = scratch(c, 'surf.i', tc * 12);
+  const pM = scratch(c, 'surf.m', 31 * 8); // matrix 16, normal matrix 9, bounds 6
+  const pWp = scratch(c, 'surf.wp', vc * 12);
+  const pWn = scratch(c, 'surf.wn', vc * 12);
+  const pPos = scratch(c, 'surf.pos', tc * 36);
+  const pNrm = scratch(c, 'surf.nrm', tc * 36);
+  const pCum = scratch(c, 'surf.cum', tc * 8);
+  view(c, Float32Array, pP, vc * 3).set(mesh.positions.subarray(0, vc * 3));
+  view(c, Float32Array, pN, vc * 3).set(mesh.normals.subarray(0, vc * 3));
+  view(c, Uint32Array, pI, tc * 3).set(mesh.indices.subarray(0, tc * 3));
+  const small = view(c, Float64Array, pM, 31);
+  small.set(m, 0);
+  small.set(nm, 16);
+  small.set(out.min, 25);
+  small.set(out.max, 28);
+  const next = c.rs_surface_part(pP, pN, pI, vc, tc, pM, pM + 16 * 8, pWp, pWn, pPos, pNrm, pCum, pM + 25 * 8, total);
+  if (next < 0) return null; // an index points past the vertices: leave it to the JavaScript loop
+  out.pos.set(view(c, Float32Array, pPos, tc * 9), t * 9);
+  out.nrm.set(view(c, Float32Array, pNrm, tc * 9), t * 9);
+  out.cum.set(view(c, Float64Array, pCum, tc), t);
+  const b = view(c, Float64Array, pM + 25 * 8, 6);
+  out.min[0] = b[0]; out.min[1] = b[1]; out.min[2] = b[2];
+  out.max[0] = b[3]; out.max[1] = b[4]; out.max[2] = b[5];
+  return next;
+}
+
 export function surfaceTriangles(parts: readonly ModelPart[]): SurfaceTris {
   let n = 0;
   for (const p of parts) n += p.mesh.triangleCount;
@@ -90,6 +128,12 @@ export function surfaceTriangles(parts: readonly ModelPart[]): SurfaceTris {
   for (const part of parts) {
     const m = part.matrix.length === 16 ? part.matrix : [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
     const nm = normalMat3(m);
+    const fast = surfacePartCore(part, m, nm, t, total, { pos, nrm, cum, min, max });
+    if (fast !== null) {
+      total = fast;
+      t += part.mesh.triangleCount;
+      continue;
+    }
     const mesh = part.mesh;
     const P = mesh.positions, N = mesh.normals, I = mesh.indices;
     const wp = new Float32Array(mesh.vertexCount * 3);

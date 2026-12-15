@@ -5,7 +5,9 @@
  */
 import { describe, it } from 'vitest';
 import { setCoreEnabled } from '../wasm/core';
-import { simulateCrowd } from '../engine/lib/rearrange-crowd';
+import { primitiveMesh } from '../engine/lib/primitive-mesh';
+import { scatterOnSurface, SCATTER_DEFAULTS, sprinkleThing, surfaceTriangles } from '../engine/lib/scatter-surface';
+import { crowdOnCore, simulateCrowd } from '../engine/lib/rearrange-crowd';
 import { labelComponentsEx } from '../engine/lib/track-core';
 
 const on = process.env.CORE_BENCH === '1';
@@ -62,6 +64,7 @@ describe.skipIf(!on)('core bench', () => {
     }
   });
   it('crowd (all 240 steps and keyframes)', () => {
+    crowdOnCore.enabled = true; // off in the app (under 1.3x); on here so the number stays measured
     // default detail is 96 (9216 cells); 10x the count is about 304 x 304
     for (const [cols, runs] of [[96, 30], [304, 5]]) {
       const n = cols * cols;
@@ -73,7 +76,24 @@ describe.skipIf(!on)('core bench', () => {
       }
       compare('crowd advance', `${cols}x${cols} cells`, () => { simulateCrowd({ cols, rows: cols, dest, pushing: 0.5 }); }, runs);
     }
+      crowdOnCore.enabled = false;
   }, 600_000);
+  it('scatter: surface triangles', () => {
+    const torus = primitiveMesh('torus')!;
+    const I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+    for (const parts of [1, 10, 40]) {
+      const list = Array.from({ length: parts }, () => ({ mesh: torus, matrix: I }));
+      compare('surfaceTriangles', `${list.length * torus.triangleCount} triangles`, () => { surfaceTriangles(list); });
+    }
+  });
+  it('scatter: whole node work (surface + placing copies)', () => {
+    const torus = primitiveMesh('torus')!;
+    const I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+    for (const [parts, count] of [[1, 400], [10, 4000]]) {
+      const list = Array.from({ length: parts }, () => ({ mesh: torus, matrix: I }));
+      compare('scatter (surface + copies)', `${parts * torus.triangleCount} tris, ${count} copies`, () => { scatterOnSurface(surfaceTriangles(list), sprinkleThing(), null, { ...SCATTER_DEFAULTS, count }); });
+    }
+  });
   it('table', () => {
      process.stdout.write('\n| kernel | size | JS ms | Rust ms | speedup |\n|---|---|---|---|---|\n' + rows.join('\n') + '\n');
   });

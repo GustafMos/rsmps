@@ -4,6 +4,8 @@
 use std::alloc::{alloc_zeroed, dealloc, Layout};
 
 mod crowd;
+mod jsmath;
+mod surface;
 mod label;
 
 /// Bump this when an exported function changes its arguments, so an old generated file is never mixed with new JS.

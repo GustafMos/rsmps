@@ -1,6 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { coreAvailable, getCore, setCoreEnabled } from './core';
-import { simulateCrowd } from '../engine/lib/rearrange-crowd';
+import { primitiveMesh } from '../engine/lib/primitive-mesh';
+import { scatterOnSurface, SCATTER_DEFAULTS, sprinkleThing, surfaceTriangles } from '../engine/lib/scatter-surface';
+import { crowdOnCore, simulateCrowd } from '../engine/lib/rearrange-crowd';
 import { labelComponentsEx, labelComponentsExJs } from '../engine/lib/track-core';
 
 afterEach(() => setCoreEnabled(true));
@@ -82,7 +84,9 @@ function shuffled(n: number, seed: number): Int32Array {
   return a;
 }
 
-describe('Rust core: crowd motion', () => {
+describe('Rust core: crowd motion (switched off in the app, see crowdOnCore)', () => {
+  beforeAll(() => { crowdOnCore.enabled = true; });
+  afterAll(() => { crowdOnCore.enabled = false; });
   for (const [cols, rows, pushing] of [[1, 1, 0.5], [2, 3, 0.5], [24, 20, 0.5], [24, 20, 0], [40, 30, 1], [64, 48, 0.2]] as const) {
     it(`${cols}x${rows} pushing ${pushing}: every keyframe is identical to JS`, () => {
       const dest = shuffled(cols * rows, cols * 31 + rows);
@@ -105,5 +109,55 @@ describe('Rust core: crowd motion', () => {
     const a = js.keyframes[js.keyframes.length - 1];
     const b = rs.keyframes[rs.keyframes.length - 1];
     for (let i = 0; i < a.length; i++) expect(Math.abs(a[i] - b[i])).toBeLessThan(1e-4);
+  });
+});
+
+describe('Rust core: surface triangles (scatter)', () => {
+  const I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  const turned = [0.8, 0.6, 0, 0, -0.6, 0.8, 0, 0, 0, 0, 1, 0, 1.5, -2, 0.25, 1];
+  const squashed = [2, 0, 0, 0, 0, 0.3, 0, 0, 0, 0, -1.4, 0, 0, 0, 0, 1];
+  const flat = [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]; // singular: the normal matrix falls back
+  const mesh = (s: string) => primitiveMesh(s)!;
+  const sets: [string, { mesh: ReturnType<typeof mesh>; matrix: number[] }[]][] = [
+    ['torus', [{ mesh: mesh('torus'), matrix: I }]],
+    ['several parts, turned, squashed, mirrored', [{ mesh: mesh('sphere'), matrix: turned }, { mesh: mesh('cube'), matrix: squashed }, { mesh: mesh('cone'), matrix: I }]],
+    ['singular matrix', [{ mesh: mesh('capsule'), matrix: flat }]],
+    ['short matrix (identity assumed)', [{ mesh: mesh('pyramid'), matrix: [] }]],
+  ];
+  for (const [name, parts] of sets) {
+    it(`${name}: identical to JS`, () => {
+      setCoreEnabled(false);
+      const js = surfaceTriangles(parts);
+      setCoreEnabled(true);
+      const rs = surfaceTriangles(parts);
+      expect(Array.from(rs.pos)).toEqual(Array.from(js.pos));
+      expect(Array.from(rs.nrm)).toEqual(Array.from(js.nrm));
+      expect(Array.from(rs.cum)).toEqual(Array.from(js.cum));
+      expect(rs.total).toBe(js.total);
+      expect(rs.min).toEqual(js.min);
+      expect(rs.max).toEqual(js.max);
+      expect(rs.count).toBe(js.count);
+    });
+  }
+  it('no parts and an index past the vertices still work (JS handles them)', () => {
+    expect(surfaceTriangles([]).count).toBe(0);
+    const m = mesh('cube');
+    const bad = { ...m, indices: Uint32Array.from(m.indices, (v, i) => (i === 4 ? m.vertexCount + 5 : v)) };
+    setCoreEnabled(false);
+    const js = surfaceTriangles([{ mesh: bad, matrix: I }]);
+    setCoreEnabled(true);
+    const rs = surfaceTriangles([{ mesh: bad, matrix: I }]);
+    expect(Array.from(rs.cum)).toEqual(Array.from(js.cum));
+  });
+  it('a whole scatter on the core gives the same model as on JS', () => {
+    const parts = [{ mesh: mesh('torus'), matrix: I }];
+    for (const lie of ['flat', 'stand', 'any'] as const) {
+      setCoreEnabled(false);
+      const a = scatterOnSurface(surfaceTriangles(parts), sprinkleThing(), null, { ...SCATTER_DEFAULTS, count: 200, seed: 5, lie, spacing: 0.3 }).model!;
+      setCoreEnabled(true);
+      const b = scatterOnSurface(surfaceTriangles(parts), sprinkleThing(), null, { ...SCATTER_DEFAULTS, count: 200, seed: 5, lie, spacing: 0.3 }).model!;
+      expect(Array.from(b.positions)).toEqual(Array.from(a.positions));
+      expect(Array.from(b.normals)).toEqual(Array.from(a.normals));
+    }
   });
 });

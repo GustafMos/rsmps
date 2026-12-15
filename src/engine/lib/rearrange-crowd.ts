@@ -44,6 +44,13 @@ function hash01(i: number): number {
   return (h >>> 0) / 4294967296;
 }
 
+/**
+ * The Rust step (rust/core/src/crowd.rs) gives the same numbers bit for bit, but measured it is only about 1.3x faster at the default
+ * detail and 1.1x at ten times the pixels (the work is memory bound), under the 1.3x the project asks of a kernel. So it is switched
+ * off: the JavaScript steps run. Tests and the benchmark switch it on to keep it checked; flip `enabled` here if a faster version lands.
+ */
+export const crowdOnCore = { enabled: false };
+
 /** A simulation that is dropped before it finishes must still give its core memory back. */
 const coreCleanup = new FinalizationRegistry<{ core: CoreExports; ptr: number; bytes: number }>((r) => r.core.rs_free(r.ptr, r.bytes));
 
@@ -109,7 +116,7 @@ export class CrowdSimulator {
 
   /** Move the simulation into the Rust core's memory, when the core is there. */
   private startCore(): void {
-    const core = getCore();
+    const core = crowdOnCore.enabled ? getCore() : null;
     if (!core || this.n === 0) return;
     const n = this.n;
     const bytes = n * 11 * 4;

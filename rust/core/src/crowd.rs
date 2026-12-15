@@ -2,45 +2,14 @@
 //! The JavaScript keeps its numbers in Float32Arrays but does every sum in f64; this does the same (f64 math, cast to f32 on
 //! store, same order of operations) so the trajectories come out bit-identical.
 
+use crate::jsmath::{hypot2, jmax, jmin};
+
 fn hash01(i: i64) -> f64 {
     let mut h: u32 = ((i + 0x9e3779b9) as u32).wrapping_mul(0x85ebca6b);
     h ^= h >> 13;
     h = h.wrapping_mul(0xc2b2ae35);
     h ^= h >> 16;
     h as f64 / 4294967296.0
-}
-
-// Math.max / Math.min of JavaScript: a NaN anywhere gives NaN.
-fn jmax(a: f64, b: f64) -> f64 {
-    if a.is_nan() || b.is_nan() { f64::NAN } else if a > b { a } else { b }
-}
-fn jmin(a: f64, b: f64) -> f64 {
-    if a.is_nan() || b.is_nan() { f64::NAN } else if a < b { a } else { b }
-}
-
-/// Math.hypot(a, b) as V8 computes it (scaled, Kahan-summed), so the speed limit triggers on exactly the same pixels.
-fn hypot2(a: f64, b: f64) -> f64 {
-    if a.is_infinite() || b.is_infinite() {
-        return f64::INFINITY;
-    }
-    if a.is_nan() || b.is_nan() {
-        return f64::NAN;
-    }
-    let (aa, ab) = (a.abs(), b.abs());
-    let max = if aa > ab { aa } else { ab };
-    if max == 0.0 {
-        return 0.0;
-    }
-    let mut sum = 0.0;
-    let mut comp = 0.0;
-    for v in [aa, ab] {
-        let n = v / max;
-        let summand = n * n - comp;
-        let prelim = sum + summand;
-        comp = (prelim - sum) - summand;
-        sum = prelim;
-    }
-    sum.sqrt() * max
 }
 
 fn bin(v: f32, size: usize) -> usize {
