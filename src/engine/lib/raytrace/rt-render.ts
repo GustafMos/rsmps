@@ -54,6 +54,8 @@ const ASK_BUDGET_MS = 100;
 const LIGHT_CLAMP = 32;
 /** One tile slower than this at the smallest tile size: the card is too slow for this scene. */
 const TOO_SLOW_TILE_MS = 200;
+/** The limit in force (a box so a test on a software card, whose speed varies from run to run, can switch the slow-card refusal off; nothing else changes it). */
+export const rtLimits = { tooSlowTileMs: TOO_SLOW_TILE_MS };
 const IDLE_MS = 20_000;
 const REMEMBER_KEYS = 4;
 const MAX_SCENES = 2;
@@ -559,7 +561,7 @@ async function traceNow(ctx: ModelRenderCtx, r: RtRequest): Promise<RtAnswer> {
   e.passes += done;
   e.ms += e.scene.lastPassMs * done;
   // a card that needs more than 200 ms for even the smallest tile: not for this scene
-  if (e.scene.tile <= RT_TILE_MIN && e.scene.lastPassTiles > 0 && e.scene.lastPassMs / e.scene.lastPassTiles > TOO_SLOW_TILE_MS) {
+  if (e.scene.tile <= RT_TILE_MIN && e.scene.lastPassTiles > 0 && e.scene.lastPassMs / e.scene.lastPassTiles > rtLimits.tooSlowTileMs) {
     dropEntry(st, e);
     refuse(st, key, NOTE_SLOW);
     note(NOTE_SLOW);

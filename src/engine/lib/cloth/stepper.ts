@@ -12,6 +12,16 @@ export interface ClothStepper {
   reset(positions: ArrayLike<number>, pins?: ArrayLike<number> | null): void | Promise<void>;
   /** Advance one project frame. */
   step(frame: ClothFrame): void | Promise<void>;
+  /**
+   * Optional: do the slow first-time work (buffers, kernel compile) so `reset` is quick. The run races it against a preview budget and
+   * carries on in the next call, so the first evaluation never blocks for long.
+   */
+  getReady?(): Promise<void>;
+  /**
+   * Optional: advance one project frame in pieces. Makes at least one piece, then stops once `over()` is true; resolves to whether the
+   * frame is complete (the next call continues it, ignoring its `frame`). Without it a frame is one `step` and cannot be interrupted.
+   */
+  stepSome?(frame: ClothFrame, over: () => boolean): Promise<boolean>;
   dispose?(): void;
 }
 

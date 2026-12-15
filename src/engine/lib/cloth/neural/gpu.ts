@@ -191,6 +191,8 @@ export class NeuralClothGpu implements ClothStepper {
     return self;
   }
 
+  getReady(): Promise<void> { return this.init(); }
+
   /** Make the buffers and fetch the kernels (once; later calls return the same promise). */
   init(): Promise<void> {
     this.initing ??= (async () => {
@@ -478,6 +480,7 @@ export class NeuralClothGpu implements ClothStepper {
     this.goodPos.set(this.pos);
     this.unstable = false;
     this.frames = 0;
+    this.part = null;
     this.colPrev = [];
     this.colCur = [];
     this.setState(this.pos);
@@ -491,31 +494,47 @@ export class NeuralClothGpu implements ClothStepper {
 
   /** Advance one project frame: `substeps` small steps, one submit each, then one readback of the positions. */
   async step(frame: ClothFrame = {}): Promise<void> {
+    while (!(await this.stepSome(frame, () => false))) { /* paced inside */ }
+  }
+
+  /** A frame begun by `stepSome` and not finished: the next small step to make, and the time spent so far. */
+  private part: { k: number; ms: number } | null = null;
+
+  /**
+   * Advance one project frame in pieces: make small steps (at least one per call) until `over()` says stop, and resolve to whether the frame
+   * is complete. A call that returns false is continued by the next call (its `frame` argument is then ignored: the frame begun is the one finished).
+   * This is what lets a preview evaluation return within its budget even though one whole frame takes seconds on a slow card.
+   */
+  async stepSome(frame: ClothFrame, over: () => boolean): Promise<boolean> {
     await this.init();
     this.live();
-    if (this.unstable) return;
-    const t0 = performance.now();
+    if (this.unstable) return true;
+    const tCall = performance.now();
     const s = this.settings;
-    this.pinPrev.set(this.pinCur);
-    if (frame.pins) {
-      for (let k = 0; k < this.pinCur.length; k++) {
-        const v = Number(frame.pins[k]);
-        if (Number.isFinite(v)) this.pinCur[k] = v;
+    if (!this.part) {
+      this.part = { k: 0, ms: 0 };
+      this.pinPrev.set(this.pinCur);
+      if (frame.pins) {
+        for (let k = 0; k < this.pinCur.length; k++) {
+          const v = Number(frame.pins[k]);
+          if (Number.isFinite(v)) this.pinCur[k] = v;
+        }
+      }
+      const list = (frame.colliders ?? []).slice(0, MAX_COLLIDERS);
+      const same = this.frames > 0 && this.colCur.length === list.length && list.every((c, i) => c.kind === this.colCur[i].kind);
+      this.colPrev = same ? this.colCur : list;
+      this.colCur = list;
+      if (this.aero) {
+        sampleWind(this.wind, frame.wind ?? null, (this.frames + 0.5) / s.fps, this.pos, s.seed);
+        this.setWind(this.wind);
       }
     }
-    const list = (frame.colliders ?? []).slice(0, MAX_COLLIDERS);
-    const same = this.frames > 0 && this.colCur.length === list.length && list.every((c, i) => c.kind === this.colCur[i].kind);
-    this.colPrev = same ? this.colCur : list;
-    this.colCur = list;
-    if (this.aero) {
-      sampleWind(this.wind, frame.wind ?? null, (this.frames + 0.5) / s.fps, this.pos, s.seed);
-      this.setWind(this.wind);
-    }
+    const part = this.part;
     const { substeps } = this.model;
     const pacer = this.options.pace === false ? null : (this.options.pacer ?? livePacer(this.device));
     const target = new Float64Array(this.pinList.length * 3);
     const readback = this.readbackBuffer();
-    for (let k = 0; k < substeps; k++) {
+    for (let k = part.k; k < substeps; k++) {
       const a0 = k / substeps, alpha = (k + 1) / substeps;
       for (let q = 0; q < target.length; q++) target[q] = this.pinPrev[q] + (this.pinCur[q] - this.pinPrev[q]) * alpha;
       this.setPins(target);
@@ -534,6 +553,11 @@ export class NeuralClothGpu implements ClothStepper {
         if (w > 0) await pacer.sleep(w);
       }
       this.live();
+      part.k = k + 1;
+      if (part.k < substeps && over()) {
+        part.ms += performance.now() - tCall;
+        return false;
+      }
     }
     await readback.mapAsync(GPUMapMode.READ, 0, this.count * 16);
     const raw = new Float32Array(readback.getMappedRange(0, this.count * 16).slice(0));
@@ -548,7 +572,9 @@ export class NeuralClothGpu implements ClothStepper {
       this.unstable = true;
     }
     this.frames++;
-    this.lastFrameMs = performance.now() - t0;
+    this.lastFrameMs = part.ms + (performance.now() - tCall);
+    this.part = null;
+    return true;
   }
 
   private readbackBuffer(): GPUBuffer {

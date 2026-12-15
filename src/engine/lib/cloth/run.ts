@@ -109,6 +109,12 @@ export class ClothRun {
     this.stepper.dispose?.();
     this.stepper = this.setup.stepper ? this.setup.stepper() : new Cloth(this.setup.settings);
     this.frames.length = 0;
+    this.first = null;
+    this.initial = null;
+    this.resetting = null;
+    this.resetDone = false;
+    this.warmDone = 0;
+    this.pending = null;
     this.started = false;
     this.unstable = false;
   }
@@ -132,17 +138,76 @@ export class ClothRun {
     return job;
   }
 
+  /** Frame 0's inputs, and where the cloth starts: known as soon as the first evaluation begins, so a picture exists before any step is made. */
+  private first: ClothFrame | null = null;
+  private initial: Float32Array | null = null;
+  private resetting: Promise<void> | null = null;
+  private resetDone = false;
+  private warmDone = 0;
+  /** A frame begun but not finished (a slow card makes a frame in pieces): its number and inputs, so they are not asked for again. */
+  private pending: { k: number; frame: ClothFrame } | null = null;
+
+  /** Wait for `p`, but for a preview only as long as the budget lasts: false = not finished yet (it carries on, the next call waits for it again). */
+  private async waited(p: Promise<void>, budgetMs: number | undefined, t0: number, now: () => number): Promise<boolean> {
+    if (budgetMs === undefined) { await p; return true; }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<boolean>((r) => { timer = setTimeout(() => r(false), Math.max(0, budgetMs - (now() - t0))); });
+    try {
+      return await Promise.race([p.then(() => true), late]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * One piece of stepping: the whole frame for a plain stepper, or small steps until the budget is used for one that can stop part way.
+   * At least one piece is always made, so every call progresses.
+   */
+  private async stepOne(f: ClothFrame, budgetMs: number | undefined, t0: number, now: () => number): Promise<boolean> {
+    const s = this.stepper;
+    if (s.stepSome) return s.stepSome(f, () => budgetMs !== undefined && now() - t0 >= budgetMs && true);
+    await s.step(f);
+    return true;
+  }
+
   private async advance(want: number, inputsAt: (k: number) => Promise<ClothFrame> | ClothFrame, budgetMs: number | undefined, t0: number, now: () => number): Promise<number> {
+    const over = () => budgetMs !== undefined && now() - t0 >= budgetMs;
     if (!this.started) {
-      const f0 = await inputsAt(0);
-      await this.stepper.reset(typeof this.setup.start === 'function' ? this.setup.start(f0) : this.setup.start, f0.pins ?? null);
-      for (let i = 0; i < (this.setup.warmup ?? 0); i++) await this.stepper.step(f0);
+      if (!this.first) {
+        const f0 = await inputsAt(0);
+        const start = typeof this.setup.start === 'function' ? this.setup.start(f0) : this.setup.start;
+        this.initial = Float32Array.from({ length: this.stepper.count * 3 }, (_, i) => Number(start[i]) || 0);
+        this.first = f0;
+      }
+      const f0 = this.first;
+      if (!this.resetting) {
+        const go = async () => {
+          if (this.stepper.getReady) await this.stepper.getReady();
+          await this.stepper.reset(this.initial!, f0.pins ?? null);
+          this.resetDone = true;
+        };
+        this.resetting = go();
+        this.resetting.catch(() => undefined);
+      }
+      if (!this.resetDone && !(await this.waited(this.resetting, budgetMs, t0, now))) return this.frontier;
+      await this.resetting; // a failure surfaces here (and a restart clears it)
+      // the run-up before frame 0, a piece at a time under a budget
+      let made = false;
+      while (this.warmDone < (this.setup.warmup ?? 0)) {
+        if (made && over()) return this.frontier;
+        if (await this.stepOne(f0, budgetMs, t0, now)) this.warmDone++;
+        made = true;
+      }
       this.record();
       this.started = true; // only once frame 0 exists: a failed or cancelled first pull leaves the run to start over
     }
     while (this.frontier < want && !this.unstable) {
-      if (budgetMs !== undefined && now() - t0 >= budgetMs) break;
-      await this.stepper.step(await inputsAt(this.frontier + 1));
+      if (over()) break; // a call begins under its budget, so every call still makes progress
+      const k = this.frontier + 1;
+      if (!this.pending || this.pending.k !== k) this.pending = { k, frame: await inputsAt(k) };
+      const done = await this.stepOne(this.pending.frame, budgetMs, t0, now);
+      if (!done) break;
+      this.pending = null;
       if (this.blewUp()) {
         this.unstable = true;
         break;
@@ -154,7 +219,7 @@ export class ClothRun {
 
   /** Positions of frame `k` (clamped to what exists), 3 numbers per particle. */
   positions(k: number): Float32Array | null {
-    return this.frames[Math.max(0, Math.min(this.frontier, Math.floor(k)))] ?? null;
+    return this.frames[Math.max(0, Math.min(this.frontier, Math.floor(k)))] ?? this.initial;
   }
 }
 

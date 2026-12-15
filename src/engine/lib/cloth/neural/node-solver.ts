@@ -42,7 +42,7 @@ export const SOLVER_NOTES = {
 export const NEURAL_WARMUP = 6;
 
 /** Preview renders stop stepping Neural cloth after this long and show the newest frame reached (final renders do all the work). */
-export const NEURAL_PREVIEW_BUDGET_MS = 250;
+export const NEURAL_PREVIEW_BUDGET_MS = 150;
 
 /** The part of the render context this file uses. */
 interface SolverCtx {
@@ -93,7 +93,7 @@ export async function ensureWithNotes(ctx: SolverCtx, run: ClothRun, choice: Neu
     m.neuralFrames = (m.neuralFrames ?? 0) + (run.frontier - kFirst + 1);
   }
   if (run.unstable) ctx.note(SOLVER_NOTES.unstable);
-  else if (!run.reaches(frame)) ctx.provisional(`Neural · simulating ${at} of ${run.target(frame)}`);
+  else if (!run.reaches(frame)) ctx.provisional(`Neural · simulating ${Math.max(0, at)} of ${run.target(frame)}`);
   else ctx.note(m.neuralFrames ? `Neural · done, ${secondsWords(m.neuralMs! / m.neuralFrames)} per frame` : 'Neural · done');
   return at;
 }
