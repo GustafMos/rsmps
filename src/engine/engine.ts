@@ -80,6 +80,11 @@ export interface EvalResult {
    * catching up). Absent when every node returned what was asked. The player shows the picture, does not store it, and asks again soon.
    */
   provisional?: Map<string, string>;
+  /**
+   * Node id → steady note (`RenderCtx.note`): what a node said about its last render ("Raytraced · done", "Raytraced pictures are made on a computer...").
+   * Kept per node until that node renders again, so a node served from the cache still has its note. Absent when no node has one.
+   */
+  notes?: Map<string, string>;
 }
 
 interface Entry {
@@ -601,12 +606,17 @@ export class Engine {
       if (entry) {
         entry.lastUsed = this.tick;
         this.gpu.fence();
-        return { value: entry.outputs[fast.port] ?? null, errors: new Map(), timings: new Map() };
+        return { value: entry.outputs[fast.port] ?? null, errors: new Map(), timings: new Map(), ...(this.steadyNotes.size ? { notes: new Map(this.steadyNotes) } : {}) };
       }
     }
     this.feedbackRan.clear();
     this.provisionalNotes = new Map();
     const root = req.graph;
+    if (this.steadyNotes.size) {
+      // a node that is gone takes its note with it (a group's inner nodes go with their group)
+      const here = new Set(root.nodes.map((n) => n.id));
+      for (const k of [...this.steadyNotes.keys()]) if (!here.has(k.split(PATH_SEP)[0])) this.steadyNotes.delete(k);
+    }
     const project = root.project;
     this.workModeNow = effectiveWorkMode(root, this.registry); // once per evaluation, from the wiring (an explicit workMode still wins)
     // kept particle simulations of nodes that are gone are freed
@@ -728,11 +738,12 @@ export class Engine {
     }
     this.staticRoot = null;
     // (a wired Repeat count is evaluated outside the final scope: its time dependence is not in `tv`, so no fast path then)
-    if (made && !counted && !made.result.tv && !scope.errors.size && this.cache.has(made.result.key) && !hasProcessNodes(graph, this.registry)) {
+    // (a picture that is only provisional is never remembered as static: asking again must render again; a still scene's Raytraced picture is that)
+    if (made && !counted && !made.result.tv && !scope.errors.size && !this.provisionalNotes.size && this.cache.has(made.result.key) && !hasProcessNodes(graph, this.registry)) {
       this.staticRoot = { graph: req.graph, req: fastReq, entry: made.result.key, port: made.port };
     }
     // Per-node fast path: remember which node results were static in a clean evaluation of this document (see `staticNodes`).
-    if (scope.staticNew?.length && !scope.errors.size && !hasProcessNodes(graph, this.registry)) {
+    if (scope.staticNew?.length && !scope.errors.size && !this.provisionalNotes.size && !hasProcessNodes(graph, this.registry)) {
       let m = this.staticNodes.get(graph);
       if (!m) this.staticNodes.set(graph, (m = new Map()));
       for (const [k, v, structKey] of scope.staticNew) {
@@ -751,8 +762,11 @@ export class Engine {
     }
     if (view) this.liftGroupErrors(view, scope.errors);
     this.gpu.fence();
-    return { value, errors: scope.errors, timings: scope.timings, ...(this.provisionalNotes.size ? { provisional: this.provisionalNotes } : {}) };
+    return { value, errors: scope.errors, timings: scope.timings, ...(this.provisionalNotes.size ? { provisional: this.provisionalNotes } : {}), ...(this.steadyNotes.size ? { notes: new Map(this.steadyNotes) } : {}) };
   }
+
+  /** Steady notes (`RenderCtx.note`) by node path: set by the render that called it, removed by the next render that did not. */
+  private steadyNotes = new Map<string, string>();
 
   /** Nodes of the running evaluation that returned a provisional result (see `RenderCtx.provisional`). */
   private provisionalNotes = new Map<string, string>();
@@ -1865,6 +1879,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       (ctx as { provisional?: (note: string) => void }).provisional = (note: string) => {
         provisionalNote = note;
       };
+      let steadyNote: string | undefined;
+      (ctx as { note?: (text: string) => void }).note = (text: string) => {
+        steadyNote = text;
+      };
       if (pstat) (ctx as { process?: ProcessView }).process = this.processView(def, pstat, scope, inputs, ctx as never);
       let outputs: Record<string, Value | null>;
       let ringPending: { sig: string; wrapped: boolean } | null = null;
@@ -1909,6 +1927,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       // a keepsState result is held under a key nothing can look up again (it also makes everything downstream miss rather than reuse old history)
       // a provisional result (see RenderCtx.provisional) is held the same way: nothing can ask for it again, and what is downstream of it misses too
       if (provisionalNote !== undefined) this.provisionalNotes.set(id, provisionalNote);
+      if (steadyNote !== undefined) this.steadyNotes.set(id, steadyNote);
+      else this.steadyNotes.delete(id);
       const key = stateful ? `${fullKey(used)}!s${++this.stateRenders}` : provisionalNote !== undefined ? `${fullKey(used)}!p${++this.stateRenders}` : fullKey(used);
       let bytes = 0;
       for (const tex of retained) bytes += tex.width * tex.height * (tex.format === 'rgba8unorm' ? 4 : tex.format === 'rgba32float' ? 16 : 8);

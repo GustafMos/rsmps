@@ -37,6 +37,8 @@ import { FontField } from '../components/FontField';
 import { CurveField } from '../components/CurveField';
 import { paletteInputPort } from '../lib/sockets';
 import { visibleParams } from '../lib/layout';
+import { visibleParamsFor } from '../lib/phone-params';
+import { useViewport } from '../responsive/viewport';
 import { findKeying, keyClockOf, keyKindOf, keyState, valueAt as keyedValueAt } from '../lib/keying';
 import { changedAdvanced, hasAdvanced, isAdvancedParam } from '../../engine/lib/advanced';
 import { useApp, useDef, useEd, usePlayer } from '../store/context';
@@ -487,6 +489,9 @@ function ParamGroups({
   const [, bump] = useState(0);
   const { ed } = useApp();
   const level = useEd((s) => s.level);
+  // a setting marked `desktopOnly` (3D Scene's Raytraced) is not offered on a phone: the phone layout with a finger, the same test as `Host.canRaytrace`
+  const vp = useViewport();
+  const phone = vp.cls === 'phone' && vp.coarse;
   // the room light (from the AR camera) is in control of the light: the node's own light settings are overridden, said and greyed out
   const room = roomLightFor(level, ed.registry, node.id) === 'on';
   const roomAr = cameraSource(level, ed.registry, node.id).camera?.type === 'world-ar';
@@ -495,7 +500,7 @@ function ParamGroups({
   const groups = useMemo(() => {
     const out: { name: string; items: [string, ParamDef][] }[] = [];
     const kindMap = hasKind(def) ? KIND_GROUPS[String(node.params.kind ?? 'auto')] : undefined;
-    for (const [key, p] of visibleParams(def, node.params, wiredIn)) {
+    for (const [key, p] of visibleParamsFor(def, node.params, wiredIn, phone)) {
       if (hasKind(def) && key === 'kind') continue; // shown as the picker at the top
       if (omit?.has(key)) continue;
       // advanced settings stay hidden (keeping their values) until the box is ticked; a wired or pinned one is always shown
@@ -517,7 +522,7 @@ function ParamGroups({
       g.items.push([key, p]);
     }
     return out;
-  }, [def, node.params, node.showAdvanced, wired, pinned, wiredIn, omit]);
+  }, [def, node.params, node.showAdvanced, wired, pinned, wiredIn, omit, phone]);
 
   const bundles = useMemo(() => paramBundles(def), [def]);
   // the Motion socket behaves like a bundle for the display: it drives Move and Rotate, and shows "from <node>" on each of them
@@ -589,7 +594,7 @@ function ParamGroups({
           {def.onlyAffect && g.name === ONLY_GROUP && !isClosed(g.name) && <MaskRow node={node} isWired={wired.has('mask')} wiredFrom={label('mask')} onSelectSource={() => onSelectSource('mask')} onDisconnect={() => onDisconnect('mask')} />}
         </div>
       ))}
-      {(node.showAll || visibleParams(def, node.params).some(([k, q]) => paramSocketType(def, k) !== null && (node.showAdvanced || !isAdvancedParam(q)) && !pinned.includes(k))) && (
+      {(node.showAll || visibleParamsFor(def, node.params, undefined, phone).some(([k, q]) => paramSocketType(def, k) !== null && (node.showAdvanced || !isAdvancedParam(q)) && !pinned.includes(k))) && (
         <div className="rs-insp__sec rs-insp__showall" data-showall-box={node.id}>
           <CheckField
             value={node.showAll ?? false}

@@ -878,6 +878,12 @@ export type ParamUnit = 'px' | 'norm' | 'deg' | '%' | 's' | 'hz' | 'db' | 'st' |
 
 interface ParamBase {
   label?: string;
+  /**
+   * The control is only offered on a computer (not on a phone: layout class `phone` with a coarse pointer). On such a phone the setting is not
+   * shown, and the `visibleIf` of the OTHER settings is judged as if every `desktopOnly` setting had its default (a project made on a desktop
+   * with the tick on still shows the settings that tick would hide, because the phone draws the normal picture). Presentation only: the value is kept.
+   */
+  desktopOnly?: boolean;
   /** Shown only when the node's Advanced settings box is ticked. Presentation only. */
   advanced?: boolean;
   /**
@@ -1262,6 +1268,10 @@ export interface Host {
   assetBytes?(assetId: string): Promise<ArrayBuffer | null>;
   /** Decode encoded image bytes (PNG/JPEG/WebP), e.g. a texture embedded in a model file. Null when not decodable or unavailable. */
   decodeImageBytes?(bytes: ArrayBuffer, mime: string): Promise<{ texture: GPUTexture; width: number; height: number } | null>;
+  /** Can this device make raytraced pictures (the 3D Scene's Raytraced)? False on a phone (layout class `phone` and a coarse pointer). Absent = yes. */
+  canRaytrace?(): boolean;
+  /** May a picture that sharpens over several asks (Raytraced) work on it now? False while the player is playing, so playback keeps its frame rate. Absent = yes. */
+  refineNow?(): boolean;
   /** Decoded PCM of an audio asset or a video's sound track (used by the audio engine, not by render nodes). */
   assetAudio?(assetId: string): Promise<{ sampleRate: number; channels: Float32Array[] } | null>;
   /**
@@ -1568,6 +1578,13 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
    * short rest. Do not call it for 'final' quality (an export always gets the real frame).
    */
   provisional(note: string): void;
+  /**
+   * A steady line for the node's face about what this render did ("Raytraced pictures are made on a computer. Showing the normal picture.",
+   * "Raytraced · done"). Unlike `provisional` it changes nothing about caching or asking again. The engine keeps one note per node (per path
+   * inside a group) until that node renders again: a render that does not call `note` clears it, a cache hit keeps it. `EvalResult.notes`
+   * carries them, and the player shows them where it shows `provisional` notes (those win while both exist).
+   */
+  note(text: string): void;
   /**
    * How many delayed wires (`OutputDef.delayed`) deep this render is: 0 when it was asked for directly, 1 when it is read as "last frame's" value
    * by a delayed wire, and so on. A node that limits its own history (Feedback's Memory) stops pulling its loop at a depth. Reading it makes the

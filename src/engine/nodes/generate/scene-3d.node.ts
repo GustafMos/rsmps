@@ -11,8 +11,15 @@ import type { ModelPart } from '../../types';
  * Each part is drawn with the Material it was made with (the 3D Model wire carries it). A wired Sky lights and reflects in the models and,
  * with "Sky behind", is drawn as the background. The `depth` output is the same picture as 3D Object's depth (distance from the camera),
  * so Depth Convert + Lens Blur give depth of field.
+ * Raytraced (a tick under Lighting, on a computer): the picture is traced with real light: soft sun shadows, light bouncing between things,
+ * true reflections. The normal picture shows first and sharpens in a few seconds (`ctx.provisional`); what it cannot draw yet stays the normal
+ * picture, with a note saying what (lib/raytrace/rt-render.ts). Only this node's picture is affected: nothing global, no new wire.
  * LIMITS: wireframe and Deform of the source nodes are not carried by the wire.
  */
+const RT_PASSES: Record<string, number> = { quick: 16, good: 64, best: 256 };
+const RT_NAMES: Record<string, string> = { quick: 'Quick', good: 'Good', best: 'Best' };
+const raytraced = (p: Record<string, unknown>) => p.raytraced === true;
+
 export default defineNode({
   id: 'scene-3d',
   title: '3D Scene',
@@ -23,9 +30,9 @@ export default defineNode({
     does: 'Draws several 3D models together, in one picture, as real 3D: a model in front hides the one behind it.',
     steps: [
       'On a 3D Object, Image to 3D, 3D Character, 3D Modeler, Flag, Cape or Cloth, press Put in a 3D Scene. It adds this node and wires the model in for you. (By hand: turn on the 3D Model output of that node and wire it into 3D Models.)',
-      'Add more models with + add model, or press Put in a 3D Scene on another node. Each keeps its own place, size and turn: move it on its own node.',
-      'Wire a Camera into Camera to look from somewhere else. Without one, the picture frames all the models for you. Wire a Sky into Sky to light the models from all around and give shiny ones something to reflect.',
-      'Set the light here (turn on Shadows for real shadows between the models; with a Smoke & Fire 3D in the scene the smoke then shades the floor and models behind it, and Fire shadows makes things near the fire throw flickering shadows). It lights every model in the scene the same (with a Sky it acts as an extra sun). For depth of field, wire the Depth output into Depth Convert and that into the Depth input of Lens Blur.',
+      'Add more models with + add model, or press Put in a 3D Scene on another node. Each keeps its own place, size and turn: move it on its own node. Wire a Camera into Camera to look from somewhere else, and a Sky into Sky to light the models from all around and give shiny ones something to reflect.',
+      'Set the light here (turn on Shadows for real shadows between the models; with a Smoke & Fire 3D in the scene the smoke then shades the floor and models behind it). It lights every model in the scene the same. For depth of field, wire the Depth output into Depth Convert and that into the Depth input of Lens Blur.',
+      'For real light, tick Raytraced under Lighting (on a computer). The normal picture shows at once and sharpens in a few seconds; Raytrace quality sets how far.',
     ],
     needs: [{ input: 'models', hint: 'Wire the 3D Model output of a 3D Object, 3D Character or 3D Modeler in.' }],
     seeAlso: ['sky', 'object-3d', 'character-3d', 'modeler-3d', 'camera', 'depth-convert', 'lens-blur'],
@@ -55,19 +62,52 @@ export default defineNode({
     fov: { type: 'number', default: 30, min: 5, max: 90, step: 1, unit: 'deg', label: 'Perspective', group: 'Built-in camera', hint: 'Higher = camera closer, stronger perspective.', visibleIf: (p) => p.cameraType === 'perspective' },
     skyBehind: { type: 'bool', default: true, label: 'Sky behind', hint: 'Only used when a Sky is wired in: shows it as the background. Turn off to keep the background see-through.', group: 'Sky' },
     ...LIGHT_PARAMS,
+    // what Raytraced replaces (the traced picture has its own shininess and shadows) is hidden while it is ticked
+    specular: { ...LIGHT_PARAMS.specular, visibleIf: (p) => !raytraced(p) },
+    gloss: { ...LIGHT_PARAMS.gloss, visibleIf: (p) => !raytraced(p) },
     ...LIGHT_FROM_CAMERA_PARAM,
-    shadows: { type: 'bool', default: false, label: 'Shadows', group: 'Lighting', hint: 'Real shadows from the light: models shadow each other and themselves, and fall on a model used as the floor. Turn on for a table under a donut.' },
-    shadowSoftness: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Shadow softness', group: 'Lighting', advanced: true, hint: 'How blurry the edge of the shadows is.', visibleIf: (p) => p.shadows === true },
-    fireShadows: { type: 'bool', default: true, label: 'Fire shadows', group: 'Lighting', hint: 'Things near a fire in the scene throw flickering shadows away from it. Has no effect without a fire.' },
+    raytraced: { type: 'bool', default: false, label: 'Raytraced', group: 'Lighting', desktopOnly: true, hint: 'Real light: soft shadows, light bouncing between things, true reflections. Slower: the picture sharpens while you wait.' },
+    rtQuality: {
+      type: 'enum',
+      default: 'good',
+      label: 'Raytrace quality',
+      group: 'Lighting',
+      advanced: true,
+      desktopOnly: true,
+      hint: 'How long the picture sharpens: Quick is rough in a moment, Good takes a few seconds, Best is the cleanest (and what a High quality render uses).',
+      options: [
+        { value: 'quick', label: 'Quick' },
+        { value: 'good', label: 'Good' },
+        { value: 'best', label: 'Best' },
+      ],
+      visibleIf: (p) => raytraced(p),
+    },
+    shadows: { type: 'bool', default: false, label: 'Shadows', group: 'Lighting', hint: 'Real shadows from the light: models shadow each other and themselves, and fall on a model used as the floor. Turn on for a table under a donut.', visibleIf: (p) => !raytraced(p) },
+    shadowSoftness: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Shadow softness', group: 'Lighting', advanced: true, hint: 'How blurry the edge of the shadows is. With Raytraced: the size of the sun.', visibleIf: (p) => p.shadows === true || raytraced(p) },
+    fireShadows: { type: 'bool', default: true, label: 'Fire shadows', group: 'Lighting', hint: 'Things near a fire in the scene throw flickering shadows away from it. Has no effect without a fire.', visibleIf: (p) => !raytraced(p) },
     ...GROUND_PARAMS,
   },
-  summary: (p, wired) => (wired?.has('models') ? `Drawing the wired models together${wired.has('sky') ? ' · lit by the Sky' : ''}${p.shadows ? ' · shadows' : ''}${p.fireShadows !== false ? ' · fire shadows' : ''}${p.groundShadow ? ' · ground shadow' : ''}` : 'Wire 3D Models in'),
+  heavy: { best: (p) => (p.raytraced === true ? { rtQuality: 'best' } : {}) },
+  summary: (p, wired) =>
+    wired?.has('models')
+      ? `Drawing the wired models together${wired.has('sky') ? ' · lit by the Sky' : ''}${p.raytraced ? ` · raytraced (${RT_NAMES[p.rtQuality as string] ?? 'Good'})` : `${p.shadows ? ' · shadows' : ''}${p.fireShadows !== false ? ' · fire shadows' : ''}`}${p.groundShadow ? ' · ground shadow' : ''}`
+      : 'Wire 3D Models in',
   async render(ctx) {
     const p = applyCameraLight(ctx.params, ctx.in.camera);
     const size = ctx.in.size ?? ctx.canvas;
     const parts: ModelPart[] = (ctx.in.models ?? []).flatMap((m) => (m && m.kind === 'model' ? m.parts : []));
     const sky = ctx.in.sky ?? null;
-    const r = await renderModelPartsFull(ctx, p, size, ctx.in.camera, parts, { sky, skyBehind: !!sky && p.skyBehind !== false, wantDepth: ctx.wants('depth'), shadows: p.shadows === true, shadowSoftness: typeof p.shadowSoftness === 'number' ? p.shadowSoftness : 0.5, fireShadows: p.fireShadows !== false });
+    const rt = p.raytraced === true;
+    const r = await renderModelPartsFull(ctx, p, size, ctx.in.camera, parts, {
+      sky,
+      skyBehind: !!sky && p.skyBehind !== false,
+      wantDepth: ctx.wants('depth'),
+      shadows: p.shadows === true,
+      shadowSoftness: typeof p.shadowSoftness === 'number' ? p.shadowSoftness : 0.5,
+      fireShadows: p.fireShadows !== false,
+      raytraced: rt,
+      rtPasses: RT_PASSES[p.rtQuality as string] ?? RT_PASSES.good,
+    });
     return { image: r.image, depth: r.depth };
   },
 });

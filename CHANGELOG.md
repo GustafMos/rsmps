@@ -4,6 +4,36 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+## [0.90.0-beta.25] - 2026-12-15
+
+Raytraced 3D, and one loop for the whole project.
+
+### Added
+- **Raytraced (3D Scene, on a computer)**: tick Raytraced under Lighting in a 3D Scene for real light: soft shadows, light bouncing between things (a red box tints the floor next to it), a glowing box that lights its surroundings, and true reflections of the Sky in shiny things. The normal picture shows at once and sharpens over a few seconds; "Raytrace quality" (Quick, Good, Best) sets how far. Shadow softness sets the size of the sun. Exports always draw every pass.
+- A steady note on a node face (for example "Raytraced pictures are made on a computer. Showing the normal picture.") and settings that are hidden on a phone, so a project with Raytraced ticked still looks right there.
+- New node Loop Sync (Project section of the Add menu): makes a clip or animation fit the project's loop. It plays a whole number of times per loop ("Plays per loop") and is back at its first frame exactly when the loop starts over. Choose how it fits: change its speed, keep its speed and fade the ends, or play it there and back. Its summary line says it in plain words ("Plays 2x per loop, 1.5x faster").
+- "Fit to the loop" on a Media In with a video (Do more tab in the Inspector, and the node's right-click / long-press menu): adds a Loop Sync after the video, wired for you, with Clip length already filled in from the video. One undo step. Nothing else to wire.
+
+### Changed
+- Every setting that counts repeats per loop ("Cycles per loop", "Spin", "Animate", "Scroll", ...) now shows one speed control: it reads like `x2`, with the plain time beside it ("every 2 s", "still" for 0, "every 2 s, backwards" for negative values), and the time follows the project's Loop. You can still type, drag and use the plus and minus buttons. The "cycles" unit text is gone. Nothing in the pictures changed.
+- The setting's menu (right-click, long-press on a phone, or the small "..." button in the Inspector) offers "Give it its own loop" on settings of nodes that make a picture: slower than the loop, or never starting over.
+- The Add menu has a new Project section right after Input: Clock, Output, Audio Output, Recorder, Cache / Bake, Repeat, Make Loop, Retime and Time Offset. They no longer appear under Time or Output. Search still finds them and says "Project" as their section; the Inspector and the phone node list say it too.
+- The Time node is now called Clock (old projects open unchanged, and searching "time" still finds it). Its colour strip is the Project colour. Tick "More numbers" to also get Loop length, Frame rate and Length (the project's length).
+- Paper Texture's summary line now says how often the boil really changes a pose, and when the last one is shorter so the loop closes.
+- Repeat gives something its own loop; Loop Sync makes it follow the project's loop. The help for Repeat, Make Loop and Retime now points to it. Make Loop's cross-fade is unchanged.
+
+### Fixed
+- Fill cache keeps its "is there spare time" estimate honest while a node is still sharpening.
+- Sound that loops with the project now follows the master loop (Loop length), not the project length: the Filter sweep, the Drum Machine when set to fit the project, the Timeline's project loop, the Beat Detect grid and the Drum Machine's step highlight. Projects without a separate loop length sound exactly the same as before.
+- Phone: when two sockets do not fit together, the reason and the "Add ... between" button now appear inside the connect bar, so Cancel stays visible. The eye button hides while you connect.
+- Cache this shot: a failed or canceled run now shows one message instead of two.
+- Cache this shot: its progress bar sits above the export bar when both run, instead of on top of it.
+- Cache this shot: the new Cache node is placed between the shot and the first node after it when there is room.
+
+### Limits
+- Raytraced is a first version and for computers only, not phones: on a phone the normal picture is drawn. The picture sharpens while you wait.
+- Also not drawn for Liquid, very uneven models, pictures above 4K, and more than 16 pictures on models. No bending glass yet; pictures on models are sampled at 1024 px; a very large floor under small things can lose the thin contact shadow.
+
 ## [0.90.0-beta.24] - 2026-12-15
 
 Make your own nodes, turn sound into points, and cache a whole shot.

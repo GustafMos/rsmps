@@ -1665,7 +1665,9 @@ export class PlayerImpl implements Player {
     this.timings = res.timings;
     // A node returned a finished frame short of the one asked (a live simulation catching up): show it, never store it, ask again soon.
     const provisional = res.provisional?.size ? res.provisional : null;
-    if (provisional || this.notes.size) this.notes = provisional ?? EMPTY_ERRORS;
+    // what the node faces say: provisional notes first (a picture still being worked on), else the steady notes (`RenderCtx.note`)
+    const shownNotes = provisional ?? (res.notes?.size ? res.notes : null);
+    if (shownNotes || this.notes.size) this.notes = shownNotes ?? EMPTY_ERRORS;
     const evalMs = this.perfOn ? performance.now() - started : 0;
     const decodeMs = this.perfOn ? Math.min(evalMs, perf.decode.waitMs - decodeBefore) : 0;
     const readbackMs = this.perfOn ? Math.min(evalMs, this.deps.gate.readWaitMs - readBefore) : 0;
@@ -2030,7 +2032,12 @@ export class PlayerImpl implements Player {
         asPicture: true,
       });
       if (stale()) return;
-      if (res.provisional?.size) return; // a simulation still catching up: not this frame yet, nothing is stored; the next round goes on
+      if (res.provisional?.size) {
+        // a simulation (or a raytraced picture) still catching up: not this frame yet, nothing is stored; the next round asks for the same frame again.
+        // The drawing took time all the same: the estimate (is there spare time?) stays honest.
+        this.fillEstimate = updateEstimate(this.fillEstimate, performance.now() - started);
+        return;
+      }
       const v = res.value;
       if (!isTextured(v)) {
         if (++this.fillFails >= 2) this.fillFailedKey = key;

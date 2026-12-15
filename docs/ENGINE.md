@@ -125,6 +125,20 @@ Exemplars to copy from (read the one closest to your node first):
     calls `ctx.provisional(note)`. The result is never cached (nor anything downstream) and `EvalResult.provisional` makes the player show it,
     not store it, and render again soon. Only in 'preview' quality. See "Catching up in pieces" in docs/MATERIALS.md.
 
+    A renderer that sharpens one picture over several asks may use it too (3D Scene's Raytraced: `lib/raytrace/rt-render.ts` keeps the sum buffer of the
+    picture between asks and returns `ctx.provisional('Raytraced · sharpening 12 of 64')` until the wanted pass count), with the same rules: never in
+    'final' quality (an export does all the work in one call and must give the same bytes), never cached until final, and the first answer is the cheap
+    normal picture. `ctx.note(text)` is the steady companion: a line for the node's face about what this render did ("Raytraced · done", "Raytraced
+    pictures are made on a computer. Showing the normal picture."). The engine keeps one note per node path until that node renders again (a render
+    that does not call `note` clears it, a cache hit keeps it) and returns them as `EvalResult.notes`; the player shows provisional notes first, else
+    these, where it shows "Catching up". An evaluation that had a provisional node never records its result as static (the fast paths would serve
+    the unfinished picture for ever).
+
+    `ParamBase.desktopOnly` hides a setting on a phone (layout class `phone` and a coarse pointer): the inspector does not list it and judges the other
+    settings' `visibleIf` with it at its default (`ui/lib/phone-params.ts`); the value is kept. `Host.canRaytrace?()` says whether this device may make
+    raytraced pictures (the app: false on such a phone) and `Host.refineNow?()` whether a sharpening picture may work now (the app: false while the
+    player is playing, so playback keeps its frame rate). Both absent = yes (tests, the command line).
+
 ## Testing (required for every node)
 
 `<id>.test.ts` next to the node, using the harness. Tests run on the real GPU: `npx vitest run src/engine/nodes/<category>`.

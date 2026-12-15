@@ -1,6 +1,7 @@
 import type { Io } from '../io/api';
 import { installDeviceDefaults } from './settings/apply';
 import { appSettingsStore } from './settings/prefs';
+import { viewportStore } from './responsive/viewport';
 
 /**
  * The only place the UI reaches for the io implementation. Throws a readable error when
@@ -13,6 +14,11 @@ export async function bootIo(): Promise<Io> {
   const io = await mod.createIo();
   await io.plugins.restore().catch((e: unknown) => console.warn('Plugin restore failed', e));
   installDeviceDefaults(io);
+  // Raytraced pictures are made on a computer: a phone (phone layout and a finger) shows the normal picture
+  io.library.raytraceAllowed = () => {
+    const v = viewportStore.snapshot();
+    return !(v.cls === 'phone' && v.coarse);
+  };
   await io.library.restore().catch((e: unknown) => console.warn('Library restore failed', e));
   return io;
 }

@@ -1,0 +1,216 @@
+import { describe, it, expect } from 'vitest';
+import type { ModelPart } from '../../types';
+import type { ParsedModel } from '../gen-model';
+import { DEFAULT_MATERIAL } from '../gen-model';
+import { RT_INST, RT_MAT, RT_NO_MAP, RT_MAT_PBR, RT_MAX_TEXTURE_LAYERS, rtU32 } from './rt-layout';
+import { packMesh, packScene, rtForgetLive, rtLiveCount, rtUnsupported, traceCpu } from './rt-scene';
+
+function rng(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+}
+
+/** Random triangle soup inside the unit cube. */
+function soup(seed: number, n: number, extra: Partial<ParsedModel> = {}): ParsedModel {
+  const r = rng(seed);
+  const positions = new Float32Array(n * 9);
+  const indices = new Uint32Array(n * 3);
+  for (let t = 0; t < n; t++) {
+    const cx = r() * 2 - 1, cy = r() * 2 - 1, cz = r() * 2 - 1;
+    for (let c = 0; c < 3; c++) {
+      positions[t * 9 + c * 3] = cx + (r() - 0.5) * 0.15;
+      positions[t * 9 + c * 3 + 1] = cy + (r() - 0.5) * 0.15;
+      positions[t * 9 + c * 3 + 2] = cz + (r() - 0.5) * 0.15;
+      indices[t * 3 + c] = t * 3 + c;
+    }
+  }
+  const normals = new Float32Array(n * 9);
+  for (let i = 0; i < n * 3; i++) normals[i * 3 + 1] = 1;
+  return {
+    positions, normals, uvs: new Float32Array(n * 6), colors: new Uint8Array(n * 12).fill(255), indices,
+    groups: [], materials: [{ ...DEFAULT_MATERIAL }],
+    bounds: { min: [-1, -1, -1], max: [1, 1, 1] }, vertexCount: n * 3, triangleCount: n, hasUVs: false, hasColors: false, notes: [],
+    ...extra,
+  };
+}
+
+function matrix(seed: number, scale: number, tx: number, ty: number, tz: number): number[] {
+  const r = rng(seed);
+  const a = r() * 6.28, b = r() * 6.28;
+  const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
+  // rotation Y(a) * X(b), scaled
+  return [
+    ca * scale, 0, -sa * scale, 0,
+    sa * sb * scale, cb * scale, ca * sb * scale, 0,
+    sa * cb * scale, -sb * scale, ca * cb * scale, 0,
+    tx, ty, tz, 1,
+  ];
+}
+
+const part = (mesh: ParsedModel, m: number[], extra: Partial<ModelPart> = {}): ModelPart => ({ mesh, matrix: m, ...extra });
+
+describe('rt-scene', () => {
+  it('traceCpu equals brute force on 500 seeded rays (turned and scaled parts)', () => {
+    const meshes = [soup(1, 700), soup(2, 700), soup(3, 600)];
+    const parts = [
+      part(meshes[0], matrix(10, 1, 0, 0, 0)),
+      part(meshes[1], matrix(11, 0.6, 1.5, 0.3, -0.5)),
+      part(meshes[2], matrix(12, 1.7, -2, 0.5, 1)),
+      part(meshes[0], matrix(13, 0.5, 0.2, 1.8, 0.4)), // same mesh again
+    ];
+    const pk = packScene(parts);
+    expect(pk.instCount).toBe(4);
+    expect(pk.meshes.length).toBe(3);
+    const r = rng(99);
+    let hits = 0;
+    for (let i = 0; i < 500; i++) {
+      const o = [(r() - 0.5) * 8, (r() - 0.5) * 8, (r() - 0.5) * 8];
+      const tgt = [(r() - 0.5) * 3, (r() - 0.5) * 3, (r() - 0.5) * 3];
+      const d = [tgt[0] - o[0], tgt[1] - o[1], tgt[2] - o[2]];
+      const got = traceCpu(pk, o, d);
+      // brute force in scene space from the packed triangles and the toScene matrices
+      let bt = Infinity;
+      for (let ii = 0; ii < pk.instCount; ii++) {
+        const io = ii * 32;
+        const iu = rtU32(pk.insts);
+        const T = (x: number, y: number, z: number) => [0, 1, 2].map((rr) => pk.insts[io + RT_INST.toScene / 4 + rr * 4] * x + pk.insts[io + RT_INST.toScene / 4 + rr * 4 + 1] * y + pk.insts[io + RT_INST.toScene / 4 + rr * 4 + 2] * z + pk.insts[io + RT_INST.toScene / 4 + rr * 4 + 3]);
+        const tri0 = iu[io + RT_INST.triOffset / 4];
+        const mr = pk.meshes.find((m) => m.triOffset === tri0)!;
+        for (let s = 0; s < mr.triCount; s++) {
+          const to = (tri0 + s) * 12;
+          const a = T(pk.tris[to], pk.tris[to + 1], pk.tris[to + 2]), b = T(pk.tris[to + 4], pk.tris[to + 5], pk.tris[to + 6]), c = T(pk.tris[to + 8], pk.tris[to + 9], pk.tris[to + 10]);
+          const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+          const h = [d[1] * e2[2] - d[2] * e2[1], d[2] * e2[0] - d[0] * e2[2], d[0] * e2[1] - d[1] * e2[0]];
+          const det = e1[0] * h[0] + e1[1] * h[1] + e1[2] * h[2];
+          if (Math.abs(det) < 1e-12) continue;
+          const f = 1 / det, sv = [o[0] - a[0], o[1] - a[1], o[2] - a[2]];
+          const u = f * (sv[0] * h[0] + sv[1] * h[1] + sv[2] * h[2]);
+          if (u < 0 || u > 1) continue;
+          const q = [sv[1] * e1[2] - sv[2] * e1[1], sv[2] * e1[0] - sv[0] * e1[2], sv[0] * e1[1] - sv[1] * e1[0]];
+          const v = f * (d[0] * q[0] + d[1] * q[1] + d[2] * q[2]);
+          if (v < 0 || u + v > 1) continue;
+          const t = f * (e2[0] * q[0] + e2[1] * q[1] + e2[2] * q[2]);
+          if (t > 0 && t < bt) bt = t;
+        }
+      }
+      if (bt === Infinity) expect(got).toBeNull();
+      else {
+        hits++;
+        expect(got).not.toBeNull();
+        expect(Math.abs(got!.t - bt)).toBeLessThan(2e-3 * Math.max(1, bt));
+      }
+    }
+    expect(hits).toBeGreaterThan(30);
+  });
+
+  it('packing twice gives equal bytes and the same key', () => {
+    const m = soup(5, 300);
+    const parts = [part(m, matrix(1, 1, 0, 0, 0)), part(soup(6, 200), matrix(2, 2, 1, 1, 1), { shading: 'flat', tint: { mode: 'tint', color: [1, 0.5, 0.2, 1] } })];
+    const a = packScene(parts), b = packScene(parts);
+    expect(a.key).toBe(b.key);
+    for (const k of ['nodes', 'tris', 'attrs', 'insts', 'mats'] as const) expect(Buffer.from(a[k].buffer).equals(Buffer.from(b[k].buffer))).toBe(true);
+    const moved = packScene([part(m, matrix(1, 1, 0.5, 0, 0)), parts[1]]);
+    expect(moved.key).not.toBe(a.key);
+    // the mesh trees are shared: moving a part changes no mesh bytes
+    expect(Buffer.from(moved.tris.buffer).equals(Buffer.from(a.tris.buffer))).toBe(true);
+  });
+
+  it('skips untraceable parts, applies Material and tint', () => {
+    const m = soup(7, 50);
+    const mat = { kind: 'material', model: 'pbr', flags: { clay: false, triplanar: false, emission: true, rim: false, sky: false, envAmbient: false }, base: [1, 1, 1], a: [0.3, 0.9, 0.5, 1], b: [1, 0.5, 0.25, 4], c: [0, 0, 0, 0], d: [0, 0, 0, 0], e: [0, 0, 0, 0], f: [0, 0, 0, 0], skyTop: [0, 0, 0], skyHorizon: [0, 0, 0], skyBottom: [0, 0, 0], maps: { colorMap: null, normalMap: null, roughnessMap: null, emissionMap: null, matcap: null, environment: null, background: null } } as unknown as ModelPart['material'];
+    const parts = [part(m, matrix(1, 1, 0, 0, 0), { catcher: true }), part(m, matrix(2, 1, 1, 0, 0), { material: mat }), part({ ...soup(8, 1), triangleCount: 0, indices: new Uint32Array(0) }, matrix(3, 1, 0, 0, 0))];
+    const pk = packScene(parts);
+    expect([...pk.partInst]).toEqual([-1, 0, -1]);
+    expect(pk.matCount).toBe(1);
+    const iu = rtU32(pk.mats);
+    expect(iu[RT_MAT.kind / 4]).toBe(RT_MAT_PBR);
+    expect(pk.mats[RT_MAT.params / 4]).toBeCloseTo(0.3);
+    expect(pk.mats[RT_MAT.params / 4 + 1]).toBeCloseTo(0.9);
+    expect(pk.mats[RT_MAT.emission / 4 + 3]).toBeCloseTo(4);
+    expect(iu[RT_MAT.map / 4]).toBe(RT_NO_MAP);
+  });
+
+  it('live meshes are keyed by liveKey and repacked when the object changes', () => {
+    const a = soup(1, 20, { liveKey: 'char/body' }), b = soup(2, 20, { liveKey: 'char/body' });
+    const pa = packMesh(a)!;
+    expect(packMesh(a)).toBe(pa);
+    const pb = packMesh(b)!;
+    expect(pb).not.toBe(pa);
+    expect(pb.key).toBe(pa.key);
+    expect(pb.hash).not.toBe(pa.hash);
+  });
+
+  it('rtUnsupported names the first thing it cannot trace', () => {
+    const m = soup(1, 10);
+    const ok = [part(m, matrix(1, 1, 0, 0, 0))];
+    expect(rtUnsupported(ok, {}, { projection: 'perspective' })).toBeNull();
+    expect(rtUnsupported(ok, {}, { projection: 'orthographic' })).toBeNull();
+    expect(rtUnsupported(ok, {}, { projection: 'fisheye' })).toMatch(/camera/);
+    expect(rtUnsupported(ok, { cel: true }, null)).toMatch(/Cel shading/);
+    expect(rtUnsupported(ok, { groundShadow: true }, null)).toMatch(/Ground shadow/);
+    expect(rtUnsupported([part(m, matrix(1, 1, 0, 0, 0), { catcher: true })], {}, null)).toMatch(/catches/);
+    expect(rtUnsupported([part(m, matrix(1, 1, 0, 0, 0), { liquid: {} as never })], {}, null)).toMatch(/liquid/);
+    expect(rtUnsupported([part(m, matrix(1, 1, 0, 0, 0), { volume: { fog: {} as never } })], {}, null)).toMatch(/fog/);
+    expect(rtUnsupported([part(m, matrix(1, 1, 0, 0, 0), { volume: { gas: {} as never } })], {}, null)).toMatch(/smoke/);
+    for (const model of ['toon', 'hologram', 'matcap', 'wire']) {
+      expect(rtUnsupported([part(m, matrix(1, 1, 0, 0, 0), { material: { model } as never })], {}, null)).toMatch(new RegExp(model));
+    }
+    expect(rtUnsupported([part({ ...m, triangleCount: 2_000_001 }, matrix(1, 1, 0, 0, 0))], {}, null)).toMatch(/triangles/);
+    const pics = Array.from({ length: RT_MAX_TEXTURE_LAYERS + 1 }, () => part(m, matrix(1, 1, 0, 0, 0), { material: { model: 'lambert', maps: { colorMap: { texture: {} } } } as never }));
+    expect(rtUnsupported(pics, {}, null)).toMatch(/too many pictures/);
+  });
+
+  it('counts the pictures of file materials too, decoded or not, and a changed colour map is a new picture', () => {
+    const m = soup(1, 10, { materials: Array.from({ length: RT_MAX_TEXTURE_LAYERS + 1 }, (_, i) => ({ ...DEFAULT_MATERIAL, texture: { data: new ArrayBuffer(i + 1), mime: 'image/png' } })) });
+    expect(rtUnsupported([part(m, matrix(1, 1, 0, 0, 0))], {}, null)).toMatch(/too many pictures/);
+    const few = soup(2, 10, { materials: [{ ...DEFAULT_MATERIAL, texture: { data: new ArrayBuffer(1), mime: 'image/png' } }] });
+    expect(rtUnsupported([part(few, matrix(1, 1, 0, 0, 0))], {}, null)).toBeNull();
+  });
+
+  it('measures the depth of the trees and keeps it on the scene', () => {
+    expect(packScene([part(soup(3, 1), matrix(1, 1, 0, 0, 0))]).maxDepth).toBe(1);
+    const pk = packScene([part(soup(4, 3000), matrix(1, 1, 0, 0, 0))]);
+    expect(pk.maxDepth).toBeGreaterThan(5);
+    expect(pk.maxDepth).toBeLessThan(40);
+  });
+
+  it('a second packing with the same meshes reuses tris and attrs (the same arrays)', () => {
+    const a = soup(5, 300), b = soup(6, 300);
+    const one = packScene([part(a, matrix(1, 1, 0, 0, 0)), part(b, matrix(2, 1, 1, 0, 0))]);
+    const two = packScene([part(a, matrix(1, 1, 0.5, 0, 0)), part(b, matrix(2, 1, 1, 0, 0))], {}, one);
+    expect(two.tris).toBe(one.tris);
+    expect(two.attrs).toBe(one.attrs);
+    expect(two.key).not.toBe(one.key);
+    const three = packScene([part(a, matrix(1, 1, 0, 0, 0))], {}, one);
+    expect(three.tris).not.toBe(one.tris);
+    // the reused scene still traces like a fresh one
+    const fresh = packScene([part(a, matrix(1, 1, 0.5, 0, 0)), part(b, matrix(2, 1, 1, 0, 0))]);
+    expect(Buffer.from(two.nodes.buffer).equals(Buffer.from(fresh.nodes.buffer))).toBe(true);
+    expect(two.key).toBe(fresh.key);
+  });
+
+  it('rtForgetLive drops live meshes that are not kept', () => {
+    const before = rtLiveCount();
+    packMesh(soup(1, 5, { liveKey: 'forget/a' }));
+    packMesh(soup(2, 5, { liveKey: 'forget/b' }));
+    expect(rtLiveCount()).toBe(before + 2);
+    rtForgetLive(new Set(['forget/a']));
+    expect(rtLiveCount()).toBe(1);
+  });
+
+  it('1,000,000 triangles pack under the byte budget; build times', () => {
+    const t0 = performance.now();
+    packScene([part(soup(21, 100_000), matrix(1, 1, 0, 0, 0))]);
+    const ms100k = performance.now() - t0;
+    const t1 = performance.now();
+    const pk = packScene([part(soup(22, 1_000_000), matrix(1, 1, 0, 0, 0))]);
+    const ms1m = performance.now() - t1;
+    console.log(`rt-scene build: 100k tris ${ms100k.toFixed(0)} ms, 1M tris ${ms1m.toFixed(0)} ms`);
+    const MiB = 1024 * 1024;
+    expect(pk.tris.byteLength).toBe(48_000_000);
+    expect(pk.attrs.byteLength).toBe(48_000_000);
+    expect(pk.nodes.byteLength).toBeLessThan(40 * MiB);
+    for (const k of ['nodes', 'tris', 'attrs'] as const) expect(pk[k].byteLength).toBeLessThan(128 * MiB);
+    expect(pk.tris.byteLength + pk.attrs.byteLength + pk.nodes.byteLength).toBeLessThan(135 * MiB);
+  }, 120_000);
+});
