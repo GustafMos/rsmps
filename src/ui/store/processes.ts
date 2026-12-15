@@ -112,7 +112,7 @@ export async function clearProcess(app: AppCtx, nodeId: string): Promise<void> {
 }
 
 /** The document as the engine sees it (inner nodes by path); the document itself when it has no groups or the engine cannot flatten. */
-function flatDoc(app: AppCtx, graph: GraphDoc): GraphDoc {
+export function flatDoc(app: AppCtx, graph: GraphDoc): GraphDoc {
   const engine = app.io.engine as { flatView?: (g: GraphDoc) => { graph: GraphDoc } } | undefined;
   return engine?.flatView && hasGroups(graph) ? engine.flatView(graph).graph : graph;
 }

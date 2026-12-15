@@ -57,6 +57,7 @@ import { pushBelow, separateMoved } from '../lib/separate';
 import { inputType, outputType, upstream, setWireConversion } from '../../engine/graph';
 import { createScanProject } from '../scan/session';
 import { starterGameGraph } from '../../io/templates';
+import { isOlder, previewUpgrade, runUpgrade, withCurrentEdition } from '../../io/project-upgrade';
 import { buildLayeredScanGraph, guideRemovalStep } from '../scan/scanGraph';
 import { reconcileMediaEdits, type DescribeSource } from '../../engine/lib/media-edit-graph';
 import { isDefaultProjectName } from '../lib/projectName';
@@ -66,6 +67,8 @@ import { applyTake, normalizeTimeline, type LoopRecordMode } from '../../engine/
 import { rateForFirstVideo } from '../lib/firstVideoRate';
 import { soundToWire } from '../lib/exportSound';
 import { makeWire, wireError } from '../lib/wireConvert';
+import { wireWhy } from '../lib/wireWhy';
+import { bridgeFor, bridgeInput } from '../../engine/bridges';
 import { cameraNodeFor, isHandheld, motionNodeParams } from '../lib/handheld';
 import { firstImagePort, inputsAccepting, outputsFeeding, paletteInputPort, sourceDefFor } from '../lib/sockets';
 import { effectivePins, isParamPort, layoutFor } from '../lib/layout';
@@ -125,7 +128,7 @@ function portName(def: AnyNodeDef | undefined, port: string, dir: 'in' | 'out'):
   return d?.label ?? port;
 }
 
-export type DialogId = 'export' | 'blankSheets' | 'backups' | 'about' | 'plugins' | 'presets' | 'savePreset' | 'saveNode' | 'shortcuts' | 'keymap' | 'palette' | 'thanks' | 'settings' | null;
+export type DialogId = 'export' | 'blankSheets' | 'backups' | 'about' | 'plugins' | 'presets' | 'savePreset' | 'saveNode' | 'shortcuts' | 'keymap' | 'palette' | 'thanks' | 'settings' | 'upgrade' | null;
 
 /** A question shown in the app's own dialog (`Editor.ask`), never a browser `confirm`. */
 export interface ConfirmRequest {
@@ -221,6 +224,8 @@ export interface EditorState {
   activeProject: string | null;
   /** Name of the project being loaded (editing is blocked meanwhile). */
   switching: string | null;
+  /** After a conversion: what changed, shown once in the "older version" dialog. Null = the dialog asks. */
+  upgradeResult: { title: string; changes: string[] }[] | null;
   /** Id of a just-created project that is offering its name field (skippable; cleared on rename, skip or tab switch). */
   namePrompt: string | null;
   /** Socket picker for a dragged wire dropped on a node (or "drive a parameter"). */
@@ -331,6 +336,7 @@ export class Editor {
       activeProject: null,
       switching: null,
       namePrompt: null,
+      upgradeResult: null,
       exportJob: null,
       scanStage: 1,
       timelineNode: null,
@@ -430,7 +436,7 @@ export class Editor {
   skipSave = false;
 
   private makeStarterGraph(name: string): GraphDoc {
-    let g = createGraph(name);
+    let g = withCurrentEdition(createGraph(name));
     g = { ...g, project: applyNewProjectDefaults(g.project) }; // Settings: what a brand-new project starts with (never an opened file or a template)
     const src = sourceDefFor(this.registry, 'image');
     const out = this.registry.list().find((d) => d.category === 'output' && Object.values(d.inputs as InputSchema).some((i) => i.type === 'image'));
@@ -959,6 +965,39 @@ export class Editor {
     this.editLevel((g) => this.pinPort(this.connectSlot(g, from, to, slot), to));
     if (converts) this.toast('Image to Mask added: the picture\'s brightness is the mask. Select it to use its alpha or one color instead.', 'info');
     return true;
+  }
+  /**
+   * A wire that cannot be made because the kinds differ: ONE line that says why in plain words and, when a node exists that turns
+   * one kind into the other, a button that adds it between the two ends with both wires, as one undo step.
+   */
+  explainBadWire(from: Edge['from'], to: Edge['to']): void {
+    const ft = outputType(this.level, this.registry, from.node, from.port);
+    const tt = inputType(this.level, this.registry, to.node, to.port);
+    if (!ft || !tt) return;
+    const err = connectError(this.level, this.registry, from, to);
+    if (!err) return;
+    if (canConnect(ft, tt.type)) return void this.toast(err, 'error');
+    const id = bridgeFor(this.registry, ft, tt.type);
+    const def = id ? this.registry.get(id) : undefined;
+    const actions = def ? [{ label: `Add ${def.title} between`, run: () => this.addBridgeBetween(from, to, def.id) }] : undefined;
+    this.toast(wireWhy(ft, tt.type), 'error', actions);
+  }
+  /** Add `type` between two sockets and wire both ends, ONE undo step. */
+  addBridgeBetween(from: Edge['from'], to: Edge['to'], type: string): void {
+    const def = this.registry.get(type);
+    const a = this.level.nodes.find((n) => n.id === from.node);
+    const b = this.level.nodes.find((n) => n.id === to.node);
+    const ft = outputType(this.level, this.registry, from.node, from.port);
+    if (!def || !a || !b || !ft) return;
+    const inPort = bridgeInput(def, ft);
+    const outPort = Object.keys(def.outputs)[0];
+    if (!inPort || !outPort) return;
+    this.editLevel((g) => {
+      const made = addNode(g, this.registry, type, { x: Math.round((a.x + b.x) / 2), y: Math.round((a.y + b.y) / 2 + 60) });
+      const mid = made.node.id;
+      const first = connect(made.graph, this.registry, from, { node: mid, port: inPort });
+      return this.pinPort(this.connectSlot(first, { node: mid, port: outPort }, to), to);
+    });
   }
   disconnect(edgeId: string): void {
     this.editLevel((g) => disconnect(g, edgeId));
@@ -2805,6 +2844,7 @@ export class Editor {
       void this.io.freezeCatches?.prune(active, g).catch(() => undefined); // live catches nothing names any more (undone ones)
       await this.io.projects.setActive(active);
       this.patch({ projects: list, activeProject: active });
+      this.offerUpgrade();
       return;
     }
     this.newGraph();
@@ -2852,6 +2892,7 @@ export class Editor {
       else this.newGraph();
       this.patch({ activeProject: id, switching: null, mode: scan ? 'scan' : 'edit', scanStage: scan && g && g.nodes.length ? 2 : 1 });
       await this.refreshProjects();
+      if (!scan) this.offerUpgrade();
       try {
         if (!localStorage.getItem('rsmps.ui.tabUndoNote')) {
           localStorage.setItem('rsmps.ui.tabUndoNote', '1');
@@ -2863,6 +2904,63 @@ export class Editor {
     } catch (err) {
       this.patch({ switching: null });
       this.toast(`Could not switch tab: ${err instanceof Error ? err.message : String(err)}`, 'error');
+    }
+  }
+
+  /* ------------------------- older-version projects ------------------------- */
+
+  /** Projects (by id) already asked about in this session: "Keep as it was" is remembered, the top-bar chip reopens the question. */
+  private upgradeAsked = new Set<string>();
+
+  /** True when the open project was made for an older edition than this build. */
+  get isOldEdition(): boolean {
+    return isOlder(this.state.graph);
+  }
+
+  /** Ask what to do with the open project when it is from an older edition (once per project per session, unless `force`). */
+  offerUpgrade(force = false): void {
+    const id = this.state.activeProject;
+    if (!id || !isOlder(this.state.graph)) return;
+    if (!force && this.upgradeAsked.has(id)) return;
+    this.upgradeAsked.add(id);
+    this.patch({ dialog: 'upgrade', upgradeResult: null, addMenu: null, contextMenu: null });
+  }
+
+  /** What converting the open project would change (plain-word lines per step). */
+  upgradePreview(): { title: string; changes: string[] }[] {
+    try {
+      return previewUpgrade(this.state.graph);
+    } catch {
+      return [];
+    }
+  }
+
+  closeUpgrade(): void {
+    this.patch({ dialog: null, upgradeResult: null });
+  }
+
+  /** "Convert a copy": the original stays as it is; the converted copy opens in a new tab. */
+  async convertCopy(): Promise<void> {
+    try {
+      const { doc, report } = runUpgrade(this.state.graph);
+      this.patch({ dialog: null });
+      await this.newProjectTab({ ...doc, name: `${doc.name} (converted)` });
+      this.patch({ dialog: 'upgrade', upgradeResult: report });
+    } catch (err) {
+      this.toast(`Could not convert: ${err instanceof Error ? err.message : String(err)}`, 'error');
+    }
+  }
+
+  /** "Convert": a backup first, then the open project is converted in one undo step. */
+  async convertInPlace(): Promise<void> {
+    const id = this.state.activeProject;
+    try {
+      if (id) await this.io.projects.recordBackup(id, this.state.graph);
+      const { doc, report } = runUpgrade(this.state.graph);
+      this.commit(doc);
+      this.patch({ dialog: 'upgrade', upgradeResult: report });
+    } catch (err) {
+      this.toast(`Could not convert: ${err instanceof Error ? err.message : String(err)}`, 'error');
     }
   }
 
@@ -2881,6 +2979,7 @@ export class Editor {
       this.loadGraph(g);
       this.patch({ activeProject: p.id, switching: null, mode: 'edit', namePrompt: isDefaultProjectName(doc.name) ? p.id : null });
       await this.refreshProjects();
+      this.offerUpgrade();
     } catch (err) {
       this.patch({ switching: null });
       this.toast(`Could not create the tab: ${err instanceof Error ? err.message : String(err)}`, 'error');
@@ -3044,7 +3143,7 @@ export class Editor {
     const info = this.io.library.list().find((a) => a.id === assetId);
     const src = info && sourceDefFor(this.registry, info.kind === 'image' ? 'image' : 'video');
     if (!info || !src) return this.toast('That media is not available.', 'error');
-    let g = createGraph(name);
+    let g = withCurrentEdition(createGraph(name));
     g = { ...g, project: { ...g.project, width: info.width, height: info.height, fps: info.fps || 12, duration: info.duration || g.project.duration } };
     const a = addNode(g, this.registry, src.def.id, { x: 0, y: 0 }, { [src.key]: [assetId] });
     const out = this.registry.list().find((d) => d.category === 'output' && Object.values(d.inputs as InputSchema).some((i) => i.type === 'image'));
@@ -3094,6 +3193,7 @@ export class Editor {
       else if (scan) this.loadGraph(createGraph());
       this.patch({ activeProject: p.id, switching: null, mode: scan ? 'scan' : 'edit', scanStage: scan && g && g.nodes.length ? 2 : 1 });
       await this.refreshProjects();
+      if (!scan) this.offerUpgrade();
     } catch (err) {
       this.patch({ switching: null });
       this.toast(`Could not reopen: ${err instanceof Error ? err.message : String(err)}`, 'error');

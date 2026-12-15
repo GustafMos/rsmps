@@ -9,6 +9,7 @@
  * Rule "Wires are the only connections": the tools only create real, visible wires between the nodes named in the spec. Nothing is
  * wired implicitly and nothing is global.
  */
+import { withCurrentEdition } from '../io/project-upgrade';
 import type { Registry } from '../engine/define';
 import { paramSocketPorts } from '../engine/define';
 import { defaultParams } from '../engine/engine';
@@ -168,6 +169,7 @@ export const SOCKET_WORDS: Record<SocketType, string> = {
   material: 'what the surface of a 3D object looks like (color, shine, texture)',
   sdf: 'a solid 3D shape made from math (it can be combined and carved)',
   water: 'a water surface: its level, waves and tint',
+  blast: 'an explosion: where and when it goes off, how big and how hard it pushes',
   audio: 'sound',
   midi: 'musical notes (MIDI)',
   body: 'body poses found in the picture (where the head, arms and legs are)',
@@ -773,7 +775,7 @@ export function compile(ctx: ToolCtx, spec: Spec): BuildResult {
   });
 
   // Wires
-  let graph: GraphDoc = { ...createGraph(typeof spec.name === 'string' && spec.name.trim() ? spec.name.trim().slice(0, 80) : 'Made with an AI assistant'), nodes };
+  let graph: GraphDoc = { ...withCurrentEdition(createGraph(typeof spec.name === 'string' && spec.name.trim() ? spec.name.trim().slice(0, 80) : 'Made with an AI assistant')), nodes };
   const edges: Edge[] = [];
   const seenWires = new Set<string>();
   wires.forEach((w) => {

@@ -89,6 +89,11 @@ export interface GasDraw {
   maxSide?: number;
   /** Steps along a ray at most. */
   maxSteps?: number;
+  /**
+   * The 3D Scene's sun shadow map (depth32float) and its ShadowU buffer (lib/model-render.ts): the smoke is lit by the sun only where the
+   * sun reaches it, so models throw shafts into the smoke. Left out = the smoke is lit as before (the stand-alone node's picture).
+   */
+  sun?: { map: GPUTexture; uniform: GPUBuffer };
 }
 
 const FRAME_FLOATS = 456;
@@ -99,7 +104,7 @@ const MAX_SPARKS = 48;
  * a field that lives in a 3D Scene's model value must be a pooled picture so that it is kept and freed with the value. Only the way the field
  * is read differs; the old 3D-texture text is unchanged.
  */
-export const gasWgsl = (atlas: boolean) => /* wgsl */ `
+export const gasWgsl = (atlas: boolean, sun = false) => /* wgsl */ `
 struct F {
   camPos: vec3f, proj: f32,
   camRight: vec3f, fovTan: f32,
@@ -124,6 +129,26 @@ ${atlas ? '@group(0) @binding(1) var vol: texture_2d<f32>;' : '@group(0) @bindin
 @group(0) @binding(2) var outImg: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(3) var outDepth: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(4) var hideTex: texture_2d<f32>;
+${
+  sun
+    ? `// the scene's sun shadow map (same layout as ShadowU in lib/model-render.ts): 1 = the sun reaches this point, 0 = a model is in the way
+struct ShadowU { pos: vec4f, right: vec4f, up: vec4f, fwd: vec4f, p: vec4f };
+@group(0) @binding(6) var<uniform> shd: ShadowU;
+@group(0) @binding(7) var sunTex: texture_depth_2d;
+@group(0) @binding(8) var sunSmp: sampler_comparison;
+fn sunVis(wp: vec3f) -> f32 {
+  if (shd.pos.w < 0.5 || shd.p.z < 0.5) { return 1.0; }
+  let hs = shd.right.w; let near = shd.up.w; let far = shd.fwd.w;
+  let d = wp - shd.pos.xyz;
+  let uv = vec2f(dot(d, shd.right.xyz) / hs * 0.5 + 0.5, 0.5 - dot(d, shd.up.xyz) / hs * 0.5);
+  let range = max(far - near, 1e-5);
+  let texel = 2.0 * hs / shd.p.y;
+  let z = (dot(d, shd.fwd.xyz) - near) / range - texel * 3.0 / range;
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0 || z > 1.0) { return 1.0; }
+  return textureSampleCompareLevel(sunTex, sunSmp, uv, z);
+}`
+    : 'fn sunVis(wp: vec3f) -> f32 { return 1.0; }'
+}
 const PI = 3.14159265358979;
 const DMAX = ${GAS_DMAX.toFixed(1)};
 const TMAX = ${GAS_TMAX.toFixed(1)};
@@ -255,7 +280,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
             let lp = g + (L * invCell) * (f32(k) * 2.6 * cmin);
             acc += field(lp).x * 0.7;
           }
-          let shadow = exp(-acc * u.sigma * 2.6 * cmin);
+          let shadow = exp(-acc * u.sigma * 2.6 * cmin) * sunVis(wp);
           lit = u.ambient + (1.0 - u.ambient) * shadow;
         }
         let glow = flameColor(clamp(temp / 1.5, 0.0, 1.0)) * (smoothstep(0.25, 0.8, temp) * 0.5);
@@ -515,7 +540,15 @@ onGasRunsCleared((device) => {
   volumes.delete(device);
 });
 
+const sunSamplers = new WeakMap<GPUDevice, GPUSampler>();
+
 const UP_WGSL = 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return textureSampleLevel(T, smp, uv, 0.0); }';
+
+function sunSamplerFor(device: GPUDevice, cache: WeakMap<GPUDevice, GPUSampler>): GPUSampler {
+  let smp = cache.get(device);
+  if (!smp) cache.set(device, (smp = device.createSampler({ compare: 'less-equal', magFilter: 'linear', minFilter: 'linear' })));
+  return smp;
+}
 
 /** Draw the gas; returns the image (premultiplied, clear background) and optionally the depth. */
 export function renderGas(gpu: NodeGpu, o: GasDraw): { image: ImageValue; depth: ImageValue | null } {
@@ -556,7 +589,8 @@ export function renderGas(gpu: NodeGpu, o: GasDraw): { image: ImageValue; depth:
   const img = gpu.alloc(wW, wH, unit, 'rgba16float');
   const depthImg = o.wantDepth ? gpu.alloc(wW, wH, unit, 'rgba16float') : gpu.alloc(1, 1, unit, 'rgba16float');
   const dummy = hide ?? gpu.alloc(1, 1, unit, 'rgba16float');
-  const pipe = gpu.computePipeline(o.atlas ? 'gas render atlas' : 'gas render', o.atlas ? gasWgsl(true) : GAS_WGSL);
+  const sun = o.atlas ? o.sun : undefined;
+  const pipe = gpu.computePipeline(o.atlas ? (sun ? 'gas render atlas sun' : 'gas render atlas') : 'gas render', o.atlas ? gasWgsl(true, !!sun) : GAS_WGSL);
 
   const enc = device.createCommandEncoder({ label: 'gas render' });
   let volView: GPUTextureView;
@@ -603,6 +637,13 @@ export function renderGas(gpu: NodeGpu, o: GasDraw): { image: ImageValue; depth:
         { binding: 2, resource: gpu.view(img.texture) },
         { binding: 3, resource: gpu.view(depthImg.texture) },
         { binding: 4, resource: gpu.view(dummy.texture) },
+        ...(sun
+          ? [
+              { binding: 6, resource: { buffer: sun.uniform, size: 80 } },
+              { binding: 7, resource: gpu.view(sun.map) },
+              { binding: 8, resource: sunSamplerFor(device, sunSamplers) },
+            ]
+          : []),
       ],
     }),
   );

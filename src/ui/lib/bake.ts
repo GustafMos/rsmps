@@ -50,7 +50,7 @@ export function bakeStatusOf(graph: GraphDoc, node: NodeInstance, deps: BakeStat
   if (!baked) return { kind: 'none', badge: '', text: 'Not baked: the picture passes through and is calculated as usual.' };
   if (!deps.assetExists(baked)) return { kind: 'missing', badge: 'bake lost', text: 'The stored frames are gone (cleared storage?). The node is live again. Bake it once more.' };
   const fresh = node.params.bakedSignature === deps.signatureOf(src.from.node, src.from.port);
-  if (!fresh) return { kind: 'stale', badge: 'stale', text: 'Stale: something before this node changed after it was baked. The old picture is still shown. Re-bake to update it.' };
+  if (!fresh) return { kind: 'stale', badge: 'stale', text: 'Out of date: something before this node changed after it was cached. The old picture still plays. Tap Bake to cache again.' };
   return { kind: 'baked', badge: 'baked', text: 'Baked: the nodes before this one are not calculated any more.' };
 }
 

@@ -17,6 +17,7 @@ import { mirrorBackup } from './desktop-backups';
 import { parseMidiMap } from '../engine/lib/midi-map';
 import { parseFaders } from '../engine/lib/viewer-faders';
 import { catchesOf } from '../engine/lib/freeze-catch-list';
+import { EDITION_MAX, MADE_WITH_RE, currentEdition, stampSave } from './project-upgrade';
 import { GROUP_MAX_DEPTH, GROUP_TYPE, groupData } from '../engine/group';
 
 const AUTOSAVE_DELAY_MS = 400;
@@ -98,10 +99,16 @@ export function parseGraph(raw: unknown): GraphDoc {
   if (!Array.isArray(doc.nodes) || !Array.isArray(doc.edges)) throw new Error('The project file is damaged (nodes or wires missing).');
   if (doc.nodes.length > SHARE_LIMITS.maxNodes) throw new Error(`This project has too many nodes (${doc.nodes.length}; the limit is ${SHARE_LIMITS.maxNodes}).`);
   if (doc.edges.length > SHARE_LIMITS.maxEdges) throw new Error('This project has too many wires.');
+  // files come from strangers: edition is a small whole number and madeWith a short plain tag, anything else is dropped
+  const edition = typeof doc.edition === 'number' && Number.isInteger(doc.edition) && doc.edition >= 1 && doc.edition <= EDITION_MAX ? doc.edition : undefined;
+  const madeWith = typeof doc.madeWith === 'string' && MADE_WITH_RE.test(doc.madeWith) ? doc.madeWith : undefined;
+  if (edition !== undefined && edition > currentEdition()) throw new Error(`This project was made in a newer version of RSMPS (${madeWith ?? 'unknown'}). Update the app to open it.`);
   const rawProject: Partial<ProjectSettings> = doc.project && typeof doc.project === 'object' ? doc.project : {};
   return {
     schema: 'rsmps/graph',
     version: 2,
+    ...(edition !== undefined ? { edition } : {}),
+    ...(madeWith !== undefined ? { madeWith } : {}),
     name: typeof doc.name === 'string' ? doc.name : 'Untitled',
     // numbers are kept to a sane range (a file cannot ask for a 1e9-pixel picture or NaN frames); other settings stay as saved
     project: { ...DEFAULT_PROJECT, ...rawProject, ...clampProject(rawProject), workMode: rawProject.workMode === 'live' || rawProject.workMode === 'render' ? rawProject.workMode : undefined },
@@ -235,7 +242,7 @@ export class ProjectStoreImpl implements ProjectStore {
     this.pendingActive = null;
     this.writing = this.writing.then(async () => {
       try {
-        for (const [id, p] of jobs) await this.session.saveProject(id, p.graph, p.thumbnail);
+        for (const [id, p] of jobs) await this.session.saveProject(id, stampSave(p.graph), p.thumbnail);
         for (const [id, s] of scans) {
           const first = s.photos[0]?.blob;
           let thumb: Blob | undefined;
@@ -247,8 +254,8 @@ export class ProjectStoreImpl implements ProjectStore {
         }
         if (legacy) {
           const id = await this.session.activeId();
-          if (id) await this.session.saveProject(id, legacy);
-          else await this.session.createProject(legacy);
+          if (id) await this.session.saveProject(id, stampSave(legacy));
+          else await this.session.createProject(stampSave(legacy));
         }
       } catch (err) {
         console.warn('Autosave failed:', errorMessage(err));
@@ -278,7 +285,7 @@ export class ProjectStoreImpl implements ProjectStore {
   /* ---------------------------------- files --------------------------------- */
 
   async saveToFile(graph: GraphDoc): Promise<void> {
-    const text = JSON.stringify(graph, null, 2);
+    const text = JSON.stringify(stampSave(graph), null, 2);
     const blob = new Blob([text], { type: 'application/json' });
     const suggested = `${safeName(graph.name)}.rsmps.json`;
     const w = window as unknown as {

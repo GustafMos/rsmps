@@ -33,35 +33,50 @@
   --ok: #5fd68a;
   --select: #ffd24a;
 
-  /* socket colours: defined once, used by sockets and wires */
-  --sock-image: #e6b84a;
-  --sock-mask: #aab4bd;
-  --sock-palette: #ef6f9c;
-  --sock-number: #9aa0ab;
-  --sock-color: #f28b4b;
-  --sock-vector: #6f8dff;
-  --sock-motion: #ff9f5a;
-  --sock-audio: #2ec4b6;
-  --sock-midi: #a77dff;
-  --sock-regions: #e85d75;
-  --sock-camera: #7fd1ff;
-  --sock-material: #ff9ad5;
-  --sock-sdf: #7ad0b5;
-  --sock-water: #3fb4e8;
-  --sock-body: #f2e8d5; /* bone white, so a pose wire never looks like a picture wire */
-  --sock-terrain: #0a0a0a; /* black, drawn with a pale sand edge so it shows on the dark canvas */
+  /* Wire families: the colour of a wire says its family; a mark inside the socket dot says the exact kind (src/engine/families.ts). */
+  --fam-picture: #e6b84a; /* amber */
+  --fam-picture-soft: #d9cba6; /* pale amber: a single channel (mask) of the Picture family, so a mask wire still reads apart from a picture wire */
+  --fam-value: #9aa0ab; /* grey */
+  --fam-motion: #ff9f5a; /* orange */
+  --fam-sound: #2ec4b6; /* teal */
+  --fam-space: #d05cff; /* purple */
+  --fam-points: #f5f0a0; /* pale yellow */
+  --fam-found: #e85d75; /* red */
+  --fam-recipe: #ffffff; /* white (its wires get drawn dashed later) */
+  --fam-project: #e0e0e0; /* near white: nodes about the project itself */
+
+  /* socket colours: every kind takes its family colour; defined once, used by sockets and wires */
+  --sock-image: var(--fam-picture);
+  --sock-mask: var(--fam-picture-soft);
+  --sock-number: var(--fam-value);
+  --sock-color: var(--fam-value);
+  --sock-vector: var(--fam-value);
+  --sock-palette: var(--fam-value);
+  --sock-motion: var(--fam-motion);
+  --sock-path: var(--fam-motion);
+  --sock-audio: var(--fam-sound);
+  --sock-midi: var(--fam-sound);
+  --sock-model: var(--fam-space);
+  --sock-camera: var(--fam-space);
+  --sock-material: var(--fam-space);
+  --sock-sky: var(--fam-space);
+  --sock-sdf: var(--fam-space);
+  --sock-water: var(--fam-space);
+  --sock-points: var(--fam-points);
+  --sock-letters: var(--fam-points);
+  --sock-crowd: var(--fam-points);
+  --sock-regions: var(--fam-found);
+  --sock-track: var(--fam-motion);
+  --sock-blast: var(--fam-motion);
+  --sock-body: var(--fam-found);
+  --sock-face: var(--fam-found);
+  --sock-animal: var(--fam-found);
+  --sock-ragdoll: var(--fam-found);
+  --sock-blocks: var(--fam-points);
+  /* The single exception to the family colours (owner asked for black terrain nodes): a black wire and strip with a pale sand edge. */
+  --sock-terrain: #0a0a0a;
   --terrain-edge: #cdb98f;
-  --sock-face: #b6e83f;
-  --sock-model: #d05cff;
-  --sock-track: #ff7a3d;
-  --sock-blocks: #b5873a;
-  --sock-crowd: #ff3d9a;
-  --sock-ragdoll: #e8504a;
-  --sock-path: #7b6cff;
-  --sock-sky: #5ec8f2;
-  --sock-animal: #b07a4a; /* fur brown */
-  --sock-letters: #e8d34a; /* ink yellow */
-  --sock-points: #f5f0a0; /* pale dotted yellow-white */
+  --strip-terrain: #111111;
   --sock-unknown: #8b9099; /* any socket type the UI has no colour for */
 
   /* spacing (4px scale) */

@@ -1,6 +1,7 @@
 /**
  * Builds the "Test this beta" / "What's new in <version>" project from the tries in ./tries. See ./types.ts.
  */
+import { currentEdition } from '../project-upgrade';
 import { DEFAULT_PROJECT, type Edge, type FrameBox, type GraphDoc, type NodeInstance } from '../../engine/types';
 import type { Registry } from '../../engine/define';
 import type { Try, TrySpec, WhatsNewInfo } from './types';
@@ -42,6 +43,8 @@ import { TRIES as D17 } from './tries/0.90.0-beta.17';
 import { TRIES as D18 } from './tries/0.90.0-beta.18';
 import { TRIES as D19 } from './tries/0.90.0-beta.19';
 import { TRIES as D20 } from './tries/0.90.0-beta.20';
+import { TRIES as D21 } from './tries/0.90.0-beta.21';
+import { TRIES as D22 } from './tries/0.90.0-beta.22';
 
 /** '0.80.0-beta.9' -> true. */
 export const isBeta = (version: string): boolean => version.includes('-');
@@ -50,7 +53,7 @@ export const isBeta = (version: string): boolean => version.includes('-');
 export const baseVersion = (version: string): string => version.split('-')[0];
 
 /** Every try written so far, all versions. */
-export const ALL_TRIES: Try[] = [...B1, ...B2, ...B3, ...B4, ...B5, ...B6, ...B7, ...B8, ...B9, ...B10, ...B11, ...B12, ...B13, ...B14, ...B15, ...R080, ...C1, ...C2, ...D1, ...D2, ...D3, ...D4, ...D5, ...D6, ...D7, ...D8, ...D9, ...D10, ...D11, ...D12, ...D13, ...D14, ...D15, ...D16, ...D17, ...D18, ...D19, ...D20];
+export const ALL_TRIES: Try[] = [...B1, ...B2, ...B3, ...B4, ...B5, ...B6, ...B7, ...B8, ...B9, ...B10, ...B11, ...B12, ...B13, ...B14, ...B15, ...R080, ...C1, ...C2, ...D1, ...D2, ...D3, ...D4, ...D5, ...D6, ...D7, ...D8, ...D9, ...D10, ...D11, ...D12, ...D13, ...D14, ...D15, ...D16, ...D17, ...D18, ...D19, ...D20, ...D21, ...D22];
 
 /** Order within one base version: betas by number, the full release last. */
 const rank = (version: string): number => (isBeta(version) ? Number(/(\d+)$/.exec(version)?.[1] ?? 0) : Number.POSITIVE_INFINITY);
@@ -182,6 +185,7 @@ export function buildTryProject(version: string, tryId: string, registry: Regist
   return {
     schema: 'rsmps/graph',
     version: 2,
+    edition: currentEdition(),
     name: whatsNewTitle(version),
     project: { ...DEFAULT_PROJECT, width: 1280, height: 720, fps: 24, duration: 4, loop: true, ...(t?.project ?? {}) },
     nodes,

@@ -15,7 +15,7 @@ import type { WaveParams } from './lib/water';
 /* Sockets and values                                                       */
 /* ----------------------------------------------------------------------- */
 
-export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'blocks' | 'crowd' | 'ragdoll' | 'path' | 'sky' | 'animal' | 'letters' | 'points';
+export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'blast' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'blocks' | 'crowd' | 'ragdoll' | 'path' | 'sky' | 'animal' | 'letters' | 'points';
 
 /**
  * A GPU image. RGBA8, sRGB-encoded, PREMULTIPLIED alpha, row 0 = top.
@@ -519,6 +519,18 @@ export interface WaterSplash {
  * A water surface as pure data (made by Water Surface, read by Physics and by the 3D nodes it drives): the level, the wave table inputs
  * (`lib/water.ts` reproduces the same height anywhere at any phase), the pool bounds and the colors that tint things under the surface.
  */
+/** An explosion as pure data (made by Explosion 3D, read by Physics): where, when and how hard it pushes. It does not change with time. */
+export interface BlastValue {
+  kind: 'blast';
+  center: [number, number, number];
+  /** project seconds */
+  at: number;
+  /** scene units */
+  radius: number;
+  /** units/s given to a body at the centre */
+  speed: number;
+}
+
 export interface WaterValue {
   kind: 'water';
   /** Height of the calm surface (scene y). */
@@ -773,6 +785,7 @@ export interface SocketValueMap {
   material: MaterialValue;
   sdf: SdfValue;
   water: WaterValue;
+  blast: BlastValue;
   midi: MidiValue;
   body: BodyValue;
   terrain: TerrainValue;
@@ -961,9 +974,15 @@ export interface StringParam extends ParamBase {
   kind?: 'font' | 'code';
   /** For kind 'code': ready-made snippets offered in the editor's Examples menu. */
   examples?: readonly { label: string; code: string }[];
+  /** For kind 'code': the word on the examples menu (default "Examples"). */
+  examplesLabel?: string;
+  /** For kind 'code': short pieces of text shown as tap chips under the editor; a tap inserts the piece at the cursor, so little typing is needed on a phone. */
+  chips?: readonly string[];
+  /** For kind 'code': the title of the full-screen editor on a phone (default: the setting's label). */
+  editorTitle?: string;
   multiline?: boolean;
   /** For kind 'code': says in plain words what is wrong with the text (shown under the editor, in the warning colour), or null when it is fine. Display only. */
-  problem?: (text: string) => string | null;
+  problem?: (text: string, wired?: ReadonlySet<string>) => string | null;
   /** This text holds a web address the app will load from the internet. A shared look has it blanked, and a project file that has it opens with the node switched off until the user agrees. */
   remote?: true;
 }
@@ -2069,6 +2088,10 @@ export interface MediaOrg {
 export interface GraphDoc {
   schema: 'rsmps/graph';
   version: 2;
+  /** The behaviour edition this project was made for (src/io/project-upgrade). Absent = 1: everything saved before editions existed. */
+  edition?: number;
+  /** The app version that last saved this project (plain text, e.g. "0.9.0"). */
+  madeWith?: string;
   name: string;
   project: ProjectSettings;
   nodes: NodeInstance[];

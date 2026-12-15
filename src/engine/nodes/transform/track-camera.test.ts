@@ -14,7 +14,7 @@ import { arcModel } from '../../lib/camera-track-testutil';
 import { withProcessResult } from '../../process';
 import { harness } from '../../testing';
 import { longClipNote, trackPlan } from './track-camera.node';
-import type { CameraTrackHost, CameraValue, GraphDoc, Host, ImageValue } from '../../types';
+import type { CameraTrackHost, CameraValue, GraphDoc, Host, ImageValue, PointsValue } from '../../types';
 
 /** A clip of grey frames (one per project frame). */
 function clipNode(id: string, n: number, w: number, h: number) {
@@ -81,7 +81,31 @@ describe('Track Camera', () => {
     expect(await t.diff(out.value as ImageValue, src.value as ImageValue)).toBe(0);
     const cam = await t.engine.evaluate({ graph: g, node, port: 'camera', seconds: 0.5 });
     expect(cam.value).toBeNull();
+    const room = await t.engine.evaluate({ graph: g, node, port: 'points', seconds: 0.5 });
+    expect(room.value).toBeNull();
     await expect(rt.run(g, node)).rejects.toThrow(/desktop app/);
+  });
+
+  it('Room points: the tracked spots as points, with Adjust applied, the same places on every frame', async () => {
+    const log = { sizes: [] as { width: number; height: number }[] };
+    const { t, rt, g, node } = await setup(24, 12, fakeHost(log), { w: 160, h: 120 });
+    const result = await rt.run(g, node);
+    const done = withProcessResult(g, t.registry, node, result);
+    const at = async (gr: GraphDoc, s: number) => (await t.engine.evaluate({ graph: gr, node, port: 'points', seconds: s })).value as PointsValue;
+    const p0 = await at(done, 0);
+    const p1 = await at(done, 1.5);
+    expect(p0.kind).toBe('points');
+    expect(p0.count).toBeGreaterThan(30);
+    expect(p0.count).toBeLessThanOrEqual(250);
+    expect(Array.from(p1.P)).toEqual(Array.from(p0.P)); // stuck to the room
+    const cd = p0.attrs.Cd.data;
+    const alphas = new Set(Array.from({ length: p0.count }, (_, i) => cd[i * 4 + 3]));
+    expect([...alphas].every((a) => Math.fround(a) === Math.fround(1) || Math.fround(a) === Math.fround(0.35))).toBe(true);
+    expect(alphas.has(1)).toBe(true);
+    // Adjust moves them: Scale 2 doubles the distance from the middle of the floor
+    const scaled = await at(withParams(done, node, { scale: 2 }), 0);
+    expect(scaled.P[0]).toBeCloseTo(p0.P[0] * 2, 4);
+    expect(scaled.P[2]).toBeCloseTo(p0.P[2] * 2, 4);
   });
 
   it('hides its advanced settings in one group and keeps Adjust in another', () => {

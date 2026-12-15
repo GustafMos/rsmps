@@ -11,7 +11,7 @@
  * tracked points drawn as dots when "Show track points" is on.
  */
 import { defineNode } from '../../define';
-import { adjustOf, missingText, SLOW_FRAMES, solveTrack, trackCameraAt, projectTrack, type TrackRecord } from '../../lib/camera-track';
+import { adjustOf, missingText, SLOW_FRAMES, solveTrack, roomPointsAt, trackCameraAt, projectTrack, type TrackRecord } from '../../lib/camera-track';
 import { buildDotGrid, DOT_SLOTS } from '../../lib/camera-track-dots';
 import { stableStringify } from '../../lib/stable-json';
 import type { ImageValue, ProcessResult } from '../../types';
@@ -89,15 +89,17 @@ export default defineNode({
     steps: [
       'Wire your clip in and press Track. It runs on this computer (the COLMAP add-on) and takes a few minutes.',
       'Turn on Show track points to see what it locked on to: small dots that should stick to the scene. Then press Put a 3D object in this shot.',
+      'Do more > Show room as points adds a Draw Points that draws the tracked spots in the room: dots that stay stuck to it (the Room points output).',
       'To use the camera in Blender, press Save for Blender and open the .glb file there.',
+      'Playing choppy once the 3D is in? Press Cache this shot in Do more on the Stack Layers node it made.',
     ],
     needs: [{ input: 'image', hint: 'The clip to follow. The camera has to move through the scene (walking, a slider, a drone); a camera that only turns on a tripod cannot be tracked.' }],
     seeAlso: ['splat-train', 'object-3d'],
   },
   requires: ['desktop'],
   inputs: { image: { type: 'image', label: 'Clip' } },
-  outputs: { image: { type: 'image', label: 'Picture' }, camera: { type: 'camera', label: 'Camera' } },
-  optionalOutputs: ['camera'],
+  outputs: { image: { type: 'image', label: 'Picture' }, camera: { type: 'camera', label: 'Camera' }, points: { type: 'points', label: 'Room points', hint: 'The spots the tracker locked on to, as points that stay stuck to the room. Wire it into Draw Points (with the Camera) to see them in 3D.' } },
+  optionalOutputs: ['camera', 'points'],
   defaultPins: [],
   params: {
     showPoints: { type: 'bool', default: true, label: 'Show track points', hint: 'Draws the points the tracker locked on to as small dots over the footage. They should stay stuck to the scene as the camera moves. If they slide around, the track is not good.' },
@@ -188,23 +190,25 @@ export default defineNode({
   },
   async render(ctx) {
     const src = ctx.in.image;
-    if (!src) return { image: null, camera: null };
+    if (!src) return { image: null, camera: null, points: null };
     const p = ctx.params;
     const ps = ctx.process!;
     const result = ps.servable ? ps.result : null;
     const rec = result ? await ps.json<TrackRecord>('track') : null;
-    if (!rec || !Array.isArray(rec.path?.keys) || !rec.path.keys.length) return { image: src, camera: null };
+    if (!rec || !Array.isArray(rec.path?.keys) || !rec.path.keys.length) return { image: src, camera: null, points: null };
     const wantCamera = ctx.wants('camera');
+    const wantPoints = ctx.wants('points');
     // the clock is read only when something follows it
-    if (!wantCamera && !p.showPoints) return { image: src, camera: null };
+    if (!wantCamera && !wantPoints && !p.showPoints) return { image: src, camera: null, points: null };
     const seconds = ctx.time.seconds;
     const adj = adjustOf(p);
     const camera = wantCamera ? trackCameraAt(rec, adj, seconds) : null;
-    if (!p.showPoints) return { image: src, camera };
+    const points = wantPoints ? roomPointsAt(rec, adj, seconds) : null;
+    if (!p.showPoints) return { image: src, camera, points };
     const short = Math.min(src.width, src.height);
     const radius = Math.max(1.5, short * 0.0028);
     const grid = buildDotGrid(projectTrack(rec, adj, seconds, src.width, src.height), src.width, src.height, radius + 2);
-    if (!grid.placed) return { image: src, camera };
+    if (!grid.placed) return { image: src, camera, points };
     const dots = ctx.gpu.dataTexture(grid.data, grid.width, grid.height);
     const image = ctx.gpu.pass({
       label: 'track-camera dots',
@@ -213,6 +217,6 @@ export default defineNode({
       uniforms: { cell: grid.cell, gx: grid.gx, gy: grid.gy, radius },
       wgsl: DOTS_WGSL,
     });
-    return { image, camera };
+    return { image, camera, points };
   },
 });

@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { libraryAssetName, nodeDisplayName } from '../lib/nodeTitle';
 import { motionLabels } from '../lib/driveLabels';
 import { MOTION_PORT } from '../../engine/define';
-import { CATEGORIES } from '../../engine/types';
+import { nodeColor } from '../lib/family';
 import { defOf, GROUP_INPUT_TYPE, GROUP_TYPE, isBoundaryNode, NEW_PORT, PATH_SEP } from '../../engine/group';
 import type { AnyNodeDef, InputSchema, NodeInstance, OutputSchema, ParamDef, SocketType } from '../../engine/types';
 import { Icon, type IconName } from '../components/Icon';
@@ -49,7 +49,7 @@ const shallowRecordEqual = <T extends Record<string, unknown>>(a: T, b: T) => {
   return true;
 };
 
-const catColor = (def: AnyNodeDef | undefined) => (def ? (CATEGORIES[def.category]?.color ?? '#7f8c9b') : '#ff5c6c');
+const catColor = (def: AnyNodeDef | undefined) => (def ? nodeColor(def) : '#ff5c6c');
 
 
 /** Full path id of a node of the shown level (what the viewer, the engine and processes use). */

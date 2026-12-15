@@ -12,6 +12,7 @@
  */
 import { libraryAssetName, nodeDisplayName } from '../lib/nodeTitle';
 import { connectError } from '../../engine/graph';
+import { canConnect } from '../../engine/define';
 import { clearWireHints, setWireHints, showBundleSockets } from '../store/nodeView';
 import { visibleRects, wireHints } from '../lib/wireNear';
 import { GROUP_TYPE } from '../../engine/group';
@@ -117,7 +118,10 @@ export function installGraphTouch(app: AppCtx, opts: GraphTouchOptions): () => v
     if (el.dataset.dir === p.side) return setPending(describe(el)); // same kind of socket: start from this one instead
     const err = errorFor(p, el);
     if (err) {
-      ed.toast(err, 'error');
+      // another kind: say why, with the node that bridges the two when there is one
+      const [a, b] = p.side === 'out' ? [{ node: p.node, port: p.port }, { node: el.dataset.node!, port: el.dataset.port! }] : [{ node: el.dataset.node!, port: el.dataset.port! }, { node: p.node, port: p.port }];
+      if (el.dataset.type && !canConnect(...((p.side === 'out' ? [p.type, el.dataset.type] : [el.dataset.type, p.type]) as [SocketType, SocketType]))) ed.explainBadWire(a, b);
+      else ed.toast(err, 'error');
       return;
     }
     const slot = el.dataset.slot !== undefined ? Number(el.dataset.slot) : undefined;

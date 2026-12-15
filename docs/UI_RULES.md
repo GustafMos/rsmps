@@ -59,7 +59,13 @@ on screen by default. On a phone, one thing fills the screen at a time and nothi
 - Collapsed nodes must be obvious to reopen: the whole title bar reopens on tap, and the expand arrow is a real target
   (rule 3).
 - The selection toolbar never covers other nodes on a phone; it docks at the bottom of the graph.
-- New wire types get a socket colour in tokens.css; conversions show as a small chip on the wire (0.9 wiring rulebook).
+- Wire colour = family, mark inside the dot = exact kind (`src/engine/families.ts`, tokens `--fam-*`). A new wire kind picks
+  an existing family and a free mark in that table; it never gets its own colour. A new family needs the owner's OK.
+  A node's colour strip is the family of its first output (`nodeFamily`); Terrain stays black, the single exception.
+  Conversions show as a small chip on the wire (0.9 wiring rulebook).
+- While a wire is dragged (or pending on a phone) every socket on the other side is in one of three states: fits (same kind, lit), fits with a
+  change (the rulebook converts it: lit, with a small chip naming the change on the socket under the pointer) or does not fit (dimmed; dropping
+  or tapping on it says why in one plain line, with an "Add <node> between" button when `bridgeFor` knows a node). Never a silent refusal.
 - Rule from CLAUDE.md, repeated because UI tends to break it: no hidden connections. A UI shortcut creates real,
   visible wires in one undo step.
 

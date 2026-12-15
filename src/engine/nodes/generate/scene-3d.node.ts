@@ -25,7 +25,7 @@ export default defineNode({
       'On a 3D Object, Image to 3D, 3D Character, 3D Modeler, Flag, Cape or Cloth, press Put in a 3D Scene. It adds this node and wires the model in for you. (By hand: turn on the 3D Model output of that node and wire it into 3D Models.)',
       'Add more models with + add model, or press Put in a 3D Scene on another node. Each keeps its own place, size and turn: move it on its own node.',
       'Wire a Camera into Camera to look from somewhere else. Without one, the picture frames all the models for you. Wire a Sky into Sky to light the models from all around and give shiny ones something to reflect.',
-      'Set the light here (turn on Shadows for real shadows between the models). It lights every model in the scene the same (with a Sky it acts as an extra sun). For depth of field, wire the Depth output into Depth Convert and that into the Depth input of Lens Blur.',
+      'Set the light here (turn on Shadows for real shadows between the models; with a Smoke & Fire 3D in the scene the smoke then shades the floor and models behind it, and Fire shadows makes things near the fire throw flickering shadows). It lights every model in the scene the same (with a Sky it acts as an extra sun). For depth of field, wire the Depth output into Depth Convert and that into the Depth input of Lens Blur.',
     ],
     needs: [{ input: 'models', hint: 'Wire the 3D Model output of a 3D Object, 3D Character or 3D Modeler in.' }],
     seeAlso: ['sky', 'object-3d', 'character-3d', 'modeler-3d', 'camera', 'depth-convert', 'lens-blur'],
@@ -58,15 +58,16 @@ export default defineNode({
     ...LIGHT_FROM_CAMERA_PARAM,
     shadows: { type: 'bool', default: false, label: 'Shadows', group: 'Lighting', hint: 'Real shadows from the light: models shadow each other and themselves, and fall on a model used as the floor. Turn on for a table under a donut.' },
     shadowSoftness: { type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Shadow softness', group: 'Lighting', advanced: true, hint: 'How blurry the edge of the shadows is.', visibleIf: (p) => p.shadows === true },
+    fireShadows: { type: 'bool', default: true, label: 'Fire shadows', group: 'Lighting', hint: 'Things near a fire in the scene throw flickering shadows away from it. Has no effect without a fire.' },
     ...GROUND_PARAMS,
   },
-  summary: (p, wired) => (wired?.has('models') ? `Drawing the wired models together${wired.has('sky') ? ' · lit by the Sky' : ''}${p.shadows ? ' · shadows' : ''}${p.groundShadow ? ' · ground shadow' : ''}` : 'Wire 3D Models in'),
+  summary: (p, wired) => (wired?.has('models') ? `Drawing the wired models together${wired.has('sky') ? ' · lit by the Sky' : ''}${p.shadows ? ' · shadows' : ''}${p.fireShadows !== false ? ' · fire shadows' : ''}${p.groundShadow ? ' · ground shadow' : ''}` : 'Wire 3D Models in'),
   async render(ctx) {
     const p = applyCameraLight(ctx.params, ctx.in.camera);
     const size = ctx.in.size ?? ctx.canvas;
     const parts: ModelPart[] = (ctx.in.models ?? []).flatMap((m) => (m && m.kind === 'model' ? m.parts : []));
     const sky = ctx.in.sky ?? null;
-    const r = await renderModelPartsFull(ctx, p, size, ctx.in.camera, parts, { sky, skyBehind: !!sky && p.skyBehind !== false, wantDepth: ctx.wants('depth'), shadows: p.shadows === true, shadowSoftness: typeof p.shadowSoftness === 'number' ? p.shadowSoftness : 0.5 });
+    const r = await renderModelPartsFull(ctx, p, size, ctx.in.camera, parts, { sky, skyBehind: !!sky && p.skyBehind !== false, wantDepth: ctx.wants('depth'), shadows: p.shadows === true, shadowSoftness: typeof p.shadowSoftness === 'number' ? p.shadowSoftness : 0.5, fireShadows: p.fireShadows !== false });
     return { image: r.image, depth: r.depth };
   },
 });

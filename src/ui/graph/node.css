@@ -78,13 +78,24 @@
 /* sockets */
 .rs-sock {
   --sc: var(--sock-unknown);
-  position: absolute; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%;
+  position: absolute; top: 50%; width: 14px; height: 14px; margin-top: -7px; border-radius: 50%;
   background: var(--sc); border: 2px solid var(--bg-0); box-shadow: 0 0 0 1px var(--sc); z-index: 2; pointer-events: auto; cursor: crosshair;
 }
-.rs-sock::after { content: ''; position: absolute; inset: -6px; }
-.rs-sock--in { left: -6px; }
-.rs-sock--out { right: -6px; }
-.is-collapsed > .rs-sock { top: 15px; margin-top: -6px; }
+.rs-sock::after { content: ''; position: absolute; inset: -5px; }
+.rs-sock--in { left: -7px; }
+.rs-sock--out { right: -7px; }
+.is-collapsed > .rs-sock { top: 15px; margin-top: -7px; }
+/* The mark inside a socket dot says the exact kind within the family (families.ts: KIND_INFO). Drawn with CSS only: the dot is
+   14 px (it was 12; the hit area is unchanged), the glyph is dark on a filled dot and in the family colour on a free input. */
+.rs-sock[data-mark]::before { content: ''; position: absolute; inset: 0; margin: auto; width: 6px; height: 6px; box-sizing: border-box; pointer-events: none; --g: var(--bg-0); }
+.rs-sock--in:not(.is-wired)[data-mark]::before { --g: var(--sc); }
+.rs-sock--terrain[data-mark]::before { --g: var(--terrain-edge) !important; }
+.rs-sock[data-mark='ring']::before { border: 1.5px solid var(--g); border-radius: 50%; }
+.rs-sock[data-mark='target']::before { border-radius: 50%; background: radial-gradient(circle, var(--g) 0 1px, transparent 1.2px 2px, var(--g) 2.2px); }
+.rs-sock[data-mark='square']::before { width: 5px; height: 5px; background: var(--g); }
+.rs-sock[data-mark='diamond']::before { width: 7px; height: 7px; background: var(--g); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.rs-sock[data-mark='triangle']::before { width: 7px; height: 7px; background: var(--g); clip-path: polygon(50% 5%, 100% 95%, 0 95%); }
+.rs-sock[data-mark='half']::before { border: 1px solid var(--g); border-radius: 50%; background: linear-gradient(90deg, var(--g) 50%, transparent 50%); }
 .rs-sock:hover { transform: scale(1.3); }
 .rs-sock--image { --sc: var(--sock-image); }
 .rs-sock--mask { --sc: var(--sock-mask); }
@@ -100,14 +111,13 @@
 .rs-sock--material { --sc: var(--sock-material); }
 .rs-sock--sdf { --sc: var(--sock-sdf); }
 .rs-sock--water { --sc: var(--sock-water); }
+.rs-sock--blast { --sc: var(--sock-blast); }
 .rs-sock--body { --sc: var(--sock-body); }
 .rs-sock--terrain { --sc: var(--sock-terrain); box-shadow: 0 0 0 1.5px var(--terrain-edge); }
 
 /* The Terrain family: a black title bar with a pale sand title (the body stays like every other node) */
 .rs-node--terrain > .rs-node__head { background: #000; box-shadow: inset 0 -2px 0 var(--terrain-edge); }
 .rs-node--terrain .rs-node__title { color: #eadfc4; }
-.rs-node--game > .rs-node__head { background: #c8ff00; box-shadow: inset 0 -2px 0 #6f8f00; }
-.rs-node--game .rs-node__title { color: #17210a; }
 .rs-sock--face { --sc: var(--sock-face); }
 .rs-sock--model { --sc: var(--sock-model); }
 .rs-sock--track { --sc: var(--sock-track); }

@@ -23,8 +23,10 @@ import { looksLikeWebPage } from '../../engine/lib/live-source';
 import { FACING_CHOICES, canMakeNormalMap, canMaskByFacing, makeNormalMap, maskByFacing, normalMapOf } from '../../engine/lib/facing-setup';
 import { canLoopThroughEffect, loopEffectOf, loopThroughEffect } from '../../engine/lib/feedback-loop-setup';
 import { canFreezeInto3d } from '../../engine/lib/freeze-setup';
+import { canShowRoomPoints, roomPointsDrawer, showRoomAsPoints } from '../../engine/lib/room-points-setup';
 import { canSetUpFindObjects } from '../../engine/lib/find-objects-setup';
 import { KNOWN_NAMES, parseLookFor } from '../../engine/lib/find-objects-math';
+import { cacheThisShot, cacheShotLabel, canCacheShot } from '../store/cacheShot';
 import { ObjectScope, canShowObjectScope } from './ObjectScope';
 
 /** The pages of a node's inspector. Settings is always there; the others show only when they have something for the node. */
@@ -57,7 +59,7 @@ export interface InspectorAction {
 }
 
 /** The headings, in the order they appear in a page. */
-export const SECTION_ORDER = ['Text', 'Shape', 'Turn into', 'Movement', 'Camera and scene', 'Use it for', 'Land', 'Physics', 'Put in liquid'];
+export const SECTION_ORDER = ['Smooth playback', 'Text', 'Shape', 'Turn into', 'Movement', 'Camera and scene', 'Use it for', 'Land', 'Physics', 'Put in liquid'];
 
 const has = (ed: Editor, type: string) => !!ed.registry.get(type);
 
@@ -113,6 +115,19 @@ function FreezeInto3d({ id, node, ed, app }: ActionCtx) {
       <div className="rs-caps">Freeze into 3D</div>
       <button className="rs-btn" data-freeze-setup-button onClick={() => { if (ed.freezeIntoSpace(id)) frameGraph(app); }}>{t.button}</button>
       <p className="rs-insp__hint">{t.hint}</p>
+    </div>
+  );
+}
+
+function RoomPoints({ id, ed, app }: ActionCtx) {
+  const done = !!roomPointsDrawer(ed.level, id);
+  return (
+    <div className="rs-insp__sec" data-room-points-setup>
+      <div className="rs-caps">Room points</div>
+      <button className="rs-btn" data-room-points-button disabled={done} title={done ? 'Already set up: a Draw Points shows the room points.' : undefined} onClick={() => { ed.editLevel((g) => showRoomAsPoints(g, ed.registry, id).graph); frameGraph(app); }}>
+        {done ? 'Room shown as points' : 'Show room as points'}
+      </button>
+      <p className="rs-insp__hint">Adds a Draw Points wired to this shot's room points and camera: dots that stay stuck to the room. Press Track first.</p>
     </div>
   );
 }
@@ -310,6 +325,16 @@ function SetOnFire({ id, ed, app }: ActionCtx) {
   );
 }
 
+function CacheShot({ node, ed, app }: ActionCtx) {
+  return (
+    <div className="rs-insp__sec" data-cache-shot-panel>
+      <div className="rs-caps">Smooth playback</div>
+      <button className="rs-btn" data-cache-shot onClick={() => void cacheThisShot(app, node)}>{cacheShotLabel(app, node)}</button>
+      <p className="rs-insp__hint">Is this shot choppy? This adds a Cache / Bake node after it, finishes any fire or explosion that is still calculating, then stores every frame so it plays smoothly. You can see the new node on the graph: delete it to undo.</p>
+    </div>
+  );
+}
+
 function ColorLand({ id, ed, app }: ActionCtx) {
   return (
     <div className="rs-insp__sec" data-land-colors-panel>
@@ -449,6 +474,7 @@ function MakeNormalMap({ id, ed, app }: ActionCtx) {
 
 /** Every one-step setup of the inspector. To add one, add an entry here: the tab bar, the count and the page follow. */
 export const INSPECTOR_ACTIONS: InspectorAction[] = [
+  { id: 'cache-shot', page: 'add', section: 'Smooth playback', applies: ({ ed, node }) => canCacheShot({ ed }, node), Panel: CacheShot },
   { id: 'cut', page: 'add', section: 'Shape', applies: ({ node }) => canCutWithShape(node), Panel: CutAction },
   { id: 'move-result', page: 'add', section: 'Shape', applies: ({ node }) => canMoveResult(node), Panel: ({ id }) => <MoveResultPanel id={id} /> },
   { id: 'sdf-convert', page: 'add', section: 'Shape', applies: ({ node }) => node.type === 'sdf-3d', Panel: ({ id }) => <SdfConvertPanel id={id} /> },
@@ -466,6 +492,7 @@ export const INSPECTOR_ACTIONS: InspectorAction[] = [
   { id: 'animal-pose', page: 'add', section: 'Use it for', applies: ({ ed, node }) => node.type === 'animal-pose' && has(ed, 'animal-3d'), Panel: AnimalSetup },
   { id: 'face-character', page: 'add', section: 'Use it for', applies: ({ ed, node }) => node.type === 'face-capture' && !!ed.registry.get('character-3d')?.inputs.face, Panel: FaceCharacter },
   { id: 'freeze-into-3d', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canFreezeInto3d(node, ed.registry), Panel: FreezeInto3d },
+  { id: 'room-points', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canShowRoomPoints(node, ed.registry), Panel: RoomPoints },
   { id: 'find-objects-looks', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canSetUpFindObjects(node, ed.registry), Panel: FindObjectsLooks },
   { id: 'use-path', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canAddFromPath(node) && has(ed, 'polygon-mask'), Panel: UsePath },
   { id: 'animate-letters', page: 'add', section: 'Text', applies: ({ ed, node }) => node.type === 'text' && has(ed, 'write-on') && has(ed, 'letter-offset') && has(ed, 'letter-colors') && !!ed.registry.get('text')?.inputs.letters, Panel: AnimateLetters },

@@ -26,6 +26,8 @@ import { inputsAccepting } from '../lib/sockets';
 import { compatibleSockets } from '../lib/compat';
 import { setRemoteHold } from '../store/features';
 import { wireError } from '../lib/wireConvert';
+import { applyWireStates, changeChip, clearWireStates } from './wireStates';
+import { canConnect } from '../../engine/define';
 import type { SocketType } from '../../engine/types';
 import { wireStore } from '../graph-touch/graphTouch';
 import { opensWorkspace } from '../workspace3d/model';
@@ -321,6 +323,7 @@ export function createGestures(app: AppCtx) {
     };
     for (const s of sockets) if (errorFor(s) && !mergeTarget(s)) s.dataset.dim = '1';
     cls('is-wiring', true);
+    if (ctl.root) applyWireStates(ctl.root, fixed.side, fixed.type);
     // a vector wire being dragged: the nodes show their bundle sockets (one socket for an X / Y / Z group) so one can be hit
     showBundleSockets(fixed.side === 'out' && (fixed.type === 'vector' || fixed.type === 'motion'));
     const path = ctl.pending;
@@ -423,10 +426,23 @@ export function createGestures(app: AppCtx) {
         if (ctl.hint) {
           if (found?.err && !found.merge) {
             ctl.hint.textContent = found.err;
+            delete ctl.hint.dataset.chip;
             ctl.hint.style.display = 'block';
             ctl.hint.style.left = `${ev.clientX + 14}px`;
             ctl.hint.style.top = `${ev.clientY + 14}px`;
-          } else ctl.hint.style.display = 'none';
+          } else {
+            // a pair the rulebook converts: a chip beside the socket under the pointer says what will change
+            const ot = found?.el.dataset.type as SocketType | undefined;
+            const chip = found && !found.err && !found.merge && ot ? (fixed.side === 'out' ? changeChip(fixed.type, ot) : changeChip(ot, fixed.type)) : null;
+            if (chip && found) {
+              const r = found.el.getBoundingClientRect();
+              ctl.hint.textContent = chip;
+              ctl.hint.dataset.chip = '1';
+              ctl.hint.style.display = 'block';
+              ctl.hint.style.left = `${fixed.side === 'out' ? r.left - 12 - chip.length * 7 : r.right + 12}px`;
+              ctl.hint.style.top = `${r.top - 4}px`;
+            } else ctl.hint.style.display = 'none';
+          }
         }
         draw(ev);
         updateHints(ev);
@@ -442,6 +458,7 @@ export function createGestures(app: AppCtx) {
           delete s.dataset.bad;
         });
         cls('is-wiring', false);
+        if (ctl.root) clearWireStates(ctl.root);
         if (ctl.hint) ctl.hint.style.display = 'none';
         path?.removeAttribute('d');
         if (detached) ctl.edgeEls.get(detached)?.forEach((p) => (p.style.display = ''));
@@ -468,6 +485,17 @@ export function createGestures(app: AppCtx) {
           return;
         }
         const hit = document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null;
+        // dropped on a socket of another kind: say why, and offer the node that bridges the two
+        const badSock = hit?.closest<HTMLElement>('[data-sock]');
+        if (badSock && !detached && badSock.dataset.node && badSock.dataset.port && badSock.dataset.type && badSock.dataset.dir === (fixed.side === 'out' ? 'in' : 'out')) {
+          const there = { node: badSock.dataset.node, port: badSock.dataset.port };
+          const [a, b] = fixed.side === 'out' ? [held, there] : [there, held];
+          const [ak, bk] = fixed.side === 'out' ? [fixed.type, badSock.dataset.type as SocketType] : [badSock.dataset.type as SocketType, fixed.type];
+          if (!canConnect(ak, bk)) {
+            ed.explainBadWire(a, b);
+            return;
+          }
+        }
         const pick = hit?.closest<HTMLElement>('[data-pick]');
         const pk = ed.state.socketPicker;
         if (pk && pick) {

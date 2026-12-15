@@ -96,6 +96,11 @@ interface Pipelines {
   shadowSampler: GPUSampler;
   /** Depth-only pipeline of the sun's shadow map. */
   shadow: GPURenderPipeline;
+  /** Stand-ins for "no smoke shadow" (1x1) and "no fire shadow" (a 6 layer 1x1 depth array): the frame layout always has them. */
+  noSmoke: GPUTexture;
+  dummyCube: GPUTexture;
+  /** Depth-only pipeline of the fire's depth cube (null if the device refused it: then no fire shadows). */
+  cube: { pipeline: GPURenderPipeline; layout: GPUBindGroupLayout } | null;
   nearest: GPUSampler;
   linear: GPUSampler;
 }
@@ -107,6 +112,11 @@ const SKY_BYTES = 176;
 const SHADOW_BYTES = 80;
 /** Side of the sun's shadow map. */
 const SHADOW_MAP = 2048;
+/** Side of the smoke shadow picture (512 at final quality) and of one face of the fire's depth cube (512 at final). */
+const SMOKE_MAP = 256;
+const FIRE_CUBE = 256;
+/** Fire shadows are skipped above this many triangles in the solid parts (6 depth passes of the whole scene). */
+const FIRE_SHADOW_MAX_TRIANGLES = 300_000;
 const MAX_MSAA_BYTES = 700 * 1024 * 1024;
 const MAX_WIRE_TRIANGLES = 300_000;
 
@@ -119,8 +129,42 @@ fn skyToDisplay(c: vec3f) -> vec3f {
 }
 `;
 
+/** The six faces of the fire's depth cube: right, up and forward axes of face f (0 +x, 1 -x, 2 +y, 3 -y, 4 +z, 5 -z). Shared by the cube pass and the lookup. */
+const FIRE_FACE_WGSL = /* wgsl */ `
+fn fireFaceBasis(f: u32) -> mat3x3f {
+  switch (f) {
+    case 0u: { return mat3x3f(vec3f(0.0, 0.0, -1.0), vec3f(0.0, 1.0, 0.0), vec3f(1.0, 0.0, 0.0)); }
+    case 1u: { return mat3x3f(vec3f(0.0, 0.0, 1.0), vec3f(0.0, 1.0, 0.0), vec3f(-1.0, 0.0, 0.0)); }
+    case 2u: { return mat3x3f(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 0.0, -1.0), vec3f(0.0, 1.0, 0.0)); }
+    case 3u: { return mat3x3f(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 0.0, 1.0), vec3f(0.0, -1.0, 0.0)); }
+    case 4u: { return mat3x3f(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), vec3f(0.0, 0.0, 1.0)); }
+    default: { return mat3x3f(vec3f(-1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), vec3f(0.0, 0.0, -1.0)); }
+  }
+}
+`;
+
+/** Depth of the fire's cube faces: a perspective of 90 degrees with the near plane at 2% of the reach and the far plane at the reach. */
+const FIRE_CUBE_WGSL = /* wgsl */ `
+struct Inst { model: mat4x4f, rot: mat4x4f, tint: vec4f, info: vec4f };
+@group(0) @binding(0) var<uniform> fu: vec4f;
+@group(0) @binding(1) var<storage, read> insts: array<Inst>;
+@group(0) @binding(2) var<storage, read> lights: array<vec4f>;
+${FIRE_FACE_WGSL}
+@vertex fn vs(@location(0) pos: vec3f, @builtin(instance_index) ii: u32) -> @builtin(position) vec4f {
+  let wp = (insts[ii].model * vec4f(pos, 1.0)).xyz;
+  let lp = lights[1];
+  let b = fireFaceBasis(u32(fu.x));
+  let d = wp - lp.xyz;
+  let v = vec3f(dot(d, b[0]), dot(d, b[1]), dot(d, b[2]));
+  let far = max(lp.w, 1e-3);
+  let near = far * 0.02;
+  return vec4f(v.x, v.y, far * (v.z - near) / (far - near), v.z);
+}
+`;
+
 const SHADER = /* wgsl */ `
 ${PRELUDE}
+${FIRE_FACE_WGSL}
 struct Frame {
   model: mat4x4f,
   rot: mat4x4f,
@@ -158,7 +202,8 @@ struct SkyU { sh: array<vec4f, 9>, p: vec4f, q: vec4f };
 @group(0) @binding(4) var<uniform> sk: SkyU;
 @group(0) @binding(5) var skyTex: texture_2d<f32>;
 // Real cast shadows (3D Scene "Shadows"): the sun's depth map and the orthographic light camera that made it.
-// pos = light camera position (w = on), right / up / fwd = its axes (w = half size, near, far), p = softness 0..1, map size in texels.
+// pos = light camera position (w = on), right / up / fwd = its axes (w = half size, near, far), p = softness 0..1, map size in texels,
+// the Shadows switch (1 = models shadow each other; 0 = catchers only), smoke map bound (1 = yes).
 struct ShadowU { pos: vec4f, right: vec4f, up: vec4f, fwd: vec4f, p: vec4f };
 @group(0) @binding(6) var<uniform> shd: ShadowU;
 @group(0) @binding(7) var shadowTex: texture_depth_2d;
@@ -169,8 +214,25 @@ fn shadowVis(wp: vec3f, n: vec3f, L: vec3f, frag: vec2f) -> f32 {
   if (shd.p.z < 0.5) { return 1.0; }
   return shadowRaw(wp, n, L, frag, 0.0);
 }
+// The smoke's shadow (a Smoke & Fire 3D in the scene): a small picture in the sun camera's frame, r = how much light the smoke lets through,
+// g / b = depth (the same 0..1 as the sun map) where the smoke starts / ends. shd.p.w = 1 when it is bound. Things on the sun side of the smoke stay lit.
+@group(0) @binding(11) var smokeTex: texture_2d<f32>;
+fn smokeVis(wp: vec3f) -> f32 {
+  if (shd.p.w < 0.5) { return 1.0; }
+  let half = shd.right.w; let near = shd.up.w; let far = shd.fwd.w;
+  let d = wp - shd.pos.xyz;
+  let uv = vec2f(dot(d, shd.right.xyz) / half * 0.5 + 0.5, 0.5 - dot(d, shd.up.xyz) / half * 0.5);
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { return 1.0; }
+  let z = (dot(d, shd.fwd.xyz) - near) / max(far - near, 1e-5);
+  let s = textureSampleLevel(smokeTex, smpLinear, uv, 0.0);
+  if (s.r > 0.9999) { return 1.0; }
+  return mix(1.0, s.r, smoothstep(s.g, max(s.b, s.g + 1e-3), z));
+}
 // extra = more depth bias in shadow-map texels: a catcher receives shadows on a flat sheet that is also in the map, so it needs more.
 fn shadowRaw(wp: vec3f, n: vec3f, L: vec3f, frag: vec2f, extra: f32) -> f32 {
+  return sunMap(wp, n, L, frag, extra) * smokeVis(wp);
+}
+fn sunMap(wp: vec3f, n: vec3f, L: vec3f, frag: vec2f, extra: f32) -> f32 {
   if (shd.pos.w < 0.5) { return 1.0; }
   let half = shd.right.w; let near = shd.up.w; let far = shd.fwd.w;
   let size = shd.p.y;
@@ -195,8 +257,37 @@ fn shadowRaw(wp: vec3f, n: vec3f, L: vec3f, frag: vec2f, extra: f32) -> f32 {
   return sum / 24.0;
 }
 // Fire lights (a Smoke & Fire 3D / Explosion 3D inside the scene): lights[0].x = how many; light k = lights[1 + 2k] (position, reach) and
-// lights[2 + 2k] (colour * strength, linear). They are summed on the graphics card from this frame's fire; no shadows.
+// lights[2 + 2k] (colour * strength, linear). They are summed on the graphics card from this frame's fire. lights[0].y = 1 when the
+// biggest fire (light 0) casts shadows: lights[0].z = side of a cube face; the cube (6 depth layers, see FIRE_CUBE_WGSL) is bound at 12.
 @group(0) @binding(10) var<storage, read> lights: array<vec4f>;
+@group(0) @binding(12) var fireCube: texture_depth_2d_array;
+// 1 = the fire reaches this point, 0 = something is in the way. Four soft compare reads of the face the point lies in, with a bias along the normal.
+fn fireVis(wp: vec3f, n: vec3f, lp: vec4f) -> f32 {
+  if (lights[0].y < 0.5) { return 1.0; }
+  let far = max(lp.w, 1e-3);
+  let near = far * 0.02;
+  let d0 = wp - lp.xyz;
+  let a0 = abs(d0);
+  let texel = 2.0 * max(a0.x, max(a0.y, a0.z)) / max(lights[0].z, 1.0);
+  let ndl = clamp(dot(n, -normalize(d0 + vec3f(1e-6))), 0.0, 1.0);
+  let d = d0 + n * texel * (1.5 + 2.5 * (1.0 - ndl));
+  let ad = abs(d);
+  var face = 4u; var vz = ad.z; var neg = d.z < 0.0;
+  if (ad.x >= ad.y && ad.x >= ad.z) { face = 0u; vz = ad.x; neg = d.x < 0.0; }
+  else if (ad.y >= ad.z) { face = 2u; vz = ad.y; neg = d.y < 0.0; }
+  if (neg) { face += 1u; }
+  if (vz < near || vz >= far) { return 1.0; }
+  let b = fireFaceBasis(face);
+  let v = vec2f(dot(d, b[0]), dot(d, b[1]));
+  let uv = vec2f(v.x / vz * 0.5 + 0.5, 0.5 - v.y / vz * 0.5);
+  let zr = far * (vz - near) / ((far - near) * vz);
+  let o = 0.75 / max(lights[0].z, 1.0);
+  var sum = textureSampleCompareLevel(fireCube, smpCmp, uv + vec2f(-o, -o), i32(face), zr);
+  sum += textureSampleCompareLevel(fireCube, smpCmp, uv + vec2f(o, -o), i32(face), zr);
+  sum += textureSampleCompareLevel(fireCube, smpCmp, uv + vec2f(-o, o), i32(face), zr);
+  sum += textureSampleCompareLevel(fireCube, smpCmp, uv + vec2f(o, o), i32(face), zr);
+  return sum * 0.25;
+}
 struct FireLit { d: vec3f, s: vec3f };
 fn fireLight(wp: vec3f, n: vec3f, V: vec3f) -> FireLit {
   var r = FireLit(vec3f(0.0), vec3f(0.0));
@@ -211,9 +302,11 @@ fn fireLight(wp: vec3f, n: vec3f, V: vec3f) -> FireLit {
     let at = cut * cut / (d2 + soft * soft);
     let Lf = to * inverseSqrt(max(d2, 1e-6));
     let ndl = max(dot(n, Lf), 0.0);
-    r.d += lc * (at * ndl);
+    var vis = 1.0;
+    if (k == 0u) { vis = fireVis(wp, n, lp); }
+    r.d += lc * (at * ndl * vis);
     let Hf = normalize(Lf + V);
-    r.s += lc * (at * pow(max(dot(n, Hf), 0.0), fr.shade.y) * select(1.0, 0.0, ndl <= 0.0));
+    r.s += lc * (at * vis * pow(max(dot(n, Hf), 0.0), fr.shade.y) * select(1.0, 0.0, ndl <= 0.0));
   }
   return r;
 }
@@ -461,6 +554,8 @@ function getPipelines(device: GPUDevice, gpu: NodeGpu): Promise<Pipelines> {
           { binding: 8, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'comparison' } },
           { binding: 9, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
           { binding: 10, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
+          { binding: 11, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+          { binding: 12, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'depth', viewDimension: '2d-array' } },
         ],
       });
       const matLayout = device.createBindGroupLayout({
@@ -509,11 +604,43 @@ function getPipelines(device: GPUDevice, gpu: NodeGpu): Promise<Pipelines> {
         primitive: { topology: 'triangle-list', frontFace: 'ccw', cullMode: 'none' },
         depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'less' },
       });
+      const noSmoke = gpu.scratchTexture({ width: 1, height: 1, format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT, label: 'model-3d no smoke shadow' });
+      const dummyCube = gpu.scratchTexture({ width: 1, height: 1, format: 'depth32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT, layers: 6, label: 'model-3d no fire shadow' });
+      // the fire's depth cube: its own small layout (the instances and the lights are read in the vertex stage). A device that refuses it just has no fire shadows.
+      let cube: Pipelines['cube'] = null;
+      try {
+        const cubeModule = device.createShaderModule({ label: 'model-3d fire cube', code: FIRE_CUBE_WGSL });
+        const cubeInfo = await cubeModule.getCompilationInfo();
+        if (!cubeInfo.messages.some((m) => m.type === 'error')) {
+          const cubeLayout = device.createBindGroupLayout({
+            entries: [
+              { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'uniform' } },
+              { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
+              { binding: 2, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
+            ],
+          });
+          cube = {
+            layout: cubeLayout,
+            pipeline: device.createRenderPipeline({
+              label: 'model-3d fire cube',
+              layout: device.createPipelineLayout({ bindGroupLayouts: [cubeLayout] }),
+              vertex: { module: cubeModule, entryPoint: 'vs', buffers: [{ arrayStride: 36, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] }] },
+              primitive: { topology: 'triangle-list', frontFace: 'ccw', cullMode: 'none' },
+              depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'less' },
+            }),
+          };
+        }
+      } catch {
+        cube = null;
+      }
       return {
         noSky,
         noShadow,
         noLights,
         dummyDepth,
+        noSmoke,
+        dummyCube,
+        cube,
         shadow,
         shadowSampler: device.createSampler({ compare: 'less-equal', magFilter: 'linear', minFilter: 'linear' }),
         cull: make('back', false),
@@ -880,6 +1007,8 @@ export interface ModelRenderCtx {
   readonly host: Host;
   readonly time: TimeInfo;
   readonly item: { readonly index: number; readonly count: number };
+  /** 'final' for export: the smoke and fire shadow pictures get twice the side. */
+  readonly quality?: 'preview' | 'final';
 }
 
 const FLAG: Record<keyof DeformFeat, number> = { noise: 1, map: 2, cyl: 4, inflate: 8, twist: 16, bend: 32, taper: 64, morph: 128, melt: 256, explode: 512, lowfi: 1024 };
@@ -1137,6 +1266,8 @@ export async function renderModel(
       { binding: 8, resource: pl.shadowSampler },
       { binding: 9, resource: { buffer: instBuf, size: INST_BYTES } },
       { binding: 10, resource: { buffer: pl.noLights, size: FIRE_LIGHT_FLOATS * 4 } },
+      { binding: 11, resource: gpu.view(pl.noSmoke) },
+      { binding: 12, resource: gpu.view(pl.dummyCube) },
     ],
   });
   const temp: GPUBuffer[] = [frameBuf, instBuf];
@@ -1336,6 +1467,8 @@ export interface PartsOptions {
   shadows?: boolean;
   /** Blur of those shadow edges, 0..1. */
   shadowSoftness?: number;
+  /** The biggest fire in the scene casts shadows (6 small depth passes). Left out = off. Smoke shadows follow `shadows` and need no switch. */
+  fireShadows?: boolean;
 }
 
 const DEPTH_FS = /* wgsl */ `
@@ -1408,6 +1541,66 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   let suv = vec2f(atan2(r.x, r.z) / TAU + 0.5, 0.5 - asin(clamp(r.y, -1.0, 1.0)) / PI);
   let c = skyToDisplay(textureSampleLevel(sky, smp, suv, 0.0).rgb * u.sStr);
   return base + vec4f(c, 1.0) * (1.0 - base.a);
+}
+`;
+
+/**
+ * The smoke's shadow in the sun camera's frame, one picture per scene: for each texel a ray goes along the sun through the gas box (24 steps
+ * through the picture of tiles) and writes r = light let through, g / b = where the smoke starts / ends (depth 0..1 of the sun map), a = 1.
+ * Another gas is merged into the picture so far (`P`): lights multiply, the start is the nearer, the end the farther.
+ */
+const smokeShadowWgsl = (hasPrev: boolean) => /* wgsl */ `
+fn tileAt(xy: vec2f, z: f32) -> f32 {
+  let cols = u.dims.w;
+  let ty = floor(z / cols);
+  let tx = z - ty * cols;
+  let sz = vec2f(textureDimensions(A));
+  return textureSampleLevel(A, smp, (vec2f(tx * u.dims.x, ty * u.dims.y) + xy) / sz, 0.0).x;
+}
+fn dens(g: vec3f) -> f32 {
+  let c = clamp(g + vec3f(0.5), vec3f(0.5), u.dims.xyz - vec3f(0.5));
+  let zf = c.z - 0.5;
+  let z0 = floor(zf);
+  let z1 = min(z0 + 1.0, u.dims.z - 1.0);
+  return mix(tileAt(c.xy, z0), tileAt(c.xy, z1), zf - z0);
+}
+fn fx(uv: vec2f, px: vec2f) -> vec4f {
+  let o = u.cpos + u.crt * ((uv.x * 2.0 - 1.0) * u.cs.x) + u.cup * ((1.0 - 2.0 * uv.y) * u.cs.x);
+  let rd = u.cfw;
+  let inv = 1.0 / select(rd, vec3f(1e-6), abs(rd) < vec3f(1e-6));
+  let a = (u.lo - o) * inv;
+  let b = (u.hi - o) * inv;
+  let tn = max(max(min(a.x, b.x), min(a.y, b.y)), min(a.z, b.z));
+  let tf = min(min(max(a.x, b.x), max(a.y, b.y)), max(a.z, b.z));
+  var res = vec4f(1.0);
+  let t0 = max(tn, 0.0);
+  if (tf > t0) {
+    let ds = (tf - t0) / 24.0;
+    let invCell = u.dims.xyz / (u.hi - u.lo);
+    let range = max(u.cs.z - u.cs.y, 1e-5);
+    var od = 0.0;
+    var s0 = 1e9;
+    var s1 = -1e9;
+    for (var i = 0; i < 24; i++) {
+      let t = t0 + (f32(i) + 0.5) * ds;
+      let g = (o + rd * t - u.lo) * invCell - vec3f(0.5);
+      var d = dens(g);
+      let e = min(min(g.x, u.dims.x - 1.0 - g.x), min(min(g.z, u.dims.z - 1.0 - g.z), u.dims.y - 1.0 - g.y));
+      d = d * smoothstep(0.0, 7.0, e);
+      let k = d * u.cs.w * ds;
+      if (k > 0.004) { s0 = min(s0, t - 0.5 * ds); s1 = max(s1, t + 0.5 * ds); }
+      od += k;
+    }
+    if (s1 > s0) { res = vec4f(exp(-od), clamp((s0 - u.cs.y) / range, 0.0, 1.0), clamp((s1 - u.cs.y) / range, 0.0, 1.0), 1.0); }
+  }
+  ${
+    hasPrev
+      ? `let pv = textureSampleLevel(P, smp, uv, 0.0);
+  if (pv.r > 0.9999) { return res; }
+  if (res.r > 0.9999) { return pv; }
+  return vec4f(pv.r * res.r, min(pv.g, res.g), max(pv.b, res.b), 1.0);`
+      : 'return res;'
+  }
 }
 `;
 
@@ -1565,6 +1758,8 @@ export async function renderModelPartsFull(
     framePins = null;
   }
   const temp: GPUBuffer[] = [];
+  // buffers and pictures the gas still reads after the main pass is submitted (given back at the end)
+  const late: GPUBuffer[] = [];
   // the Sky uniform (one for the whole scene)
   let skyBuf: GPUBuffer = pl.noSky;
   if (sky) {
@@ -1589,6 +1784,7 @@ export async function renderModelPartsFull(
   let shadowTex: GPUTexture | null = null;
   let shadowU: GPUBuffer = pl.noShadow;
   let shadowRange = { near: 0, far: 1 };
+  let smokeImg: ImageValue | null = null;
   if (shadowsOn) {
     const c0: CameraValue = { kind: 'camera', projection: 'orthographic', fov: 40, orthoSize: 1, position: [centerW[0] + light[0], centerW[1] + light[1], centerW[2] + light[2]], target: centerW as [number, number, number], roll: 0, shift: [0, 0] };
     const lb = cameraBasis(c0);
@@ -1609,15 +1805,36 @@ export async function renderModelPartsFull(
     shadowRange = { near: 1 - pad, far: 1 + (z1 - z0) + 0.05 * radiusW + pad };
     shadowTex = gpu.scratchTexture({ width: SHADOW_MAP, height: SHADOW_MAP, format: 'depth32float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING, label: 'model-3d shadow map' });
     const sb = cameraBasis(shadowCam);
+    // the smoke's shadow: one small picture in this same frame, made by marching every gas along the sun
+    if (gases.length) {
+      const side = ctx.quality === 'final' ? SMOKE_MAP * 2 : SMOKE_MAP;
+      for (const q of gases) {
+        const g = q.volume!.gas!;
+        const next = gpu.pass({
+          label: 'smoke shadow map',
+          size: { width: side, height: side, unit: 1 },
+          format: 'rgba16float',
+          textures: smokeImg ? { A: g.atlas, P: smokeImg } : { A: g.atlas },
+          uniforms: {
+            cpos: eye, crt: sb.right, cup: sb.up, cfw: sb.forward,
+            cs: [half, shadowRange.near, shadowRange.far, g.look.sigma],
+            lo: g.lo, hi: g.hi, dims: [g.nx, g.ny, g.nz, g.cols],
+          },
+          wgsl: smokeShadowWgsl(!!smokeImg),
+        });
+        if (smokeImg) gpu.recycle(smokeImg);
+        smokeImg = next;
+      }
+    }
     shadowU = gpu.scratch(SHADOW_BYTES, GPUBufferUsage.UNIFORM, 'model-3d shadow');
     device.queue.writeBuffer(shadowU, 0, new Float32Array([
       ...eye, 1,
       ...sb.right, half,
       ...sb.up, shadowRange.near,
       ...sb.forward, shadowRange.far,
-      Math.min(1, Math.max(0, opts.shadowSoftness ?? 0.5)), SHADOW_MAP, opts.shadows === true ? 1 : 0, 0,
+      Math.min(1, Math.max(0, opts.shadowSoftness ?? 0.5)), SHADOW_MAP, opts.shadows === true ? 1 : 0, smokeImg ? 1 : 0,
     ]));
-    temp.push(shadowU);
+    late.push(shadowU);
   }
   // one frame uniform for the whole scene (camera, light, shadow); everything that differs per part lives in the instance buffer
   const frame = frameArray({
@@ -1648,11 +1865,40 @@ export async function renderModelPartsFull(
     .map((q) => q.volume!.gas!)
     .sort((a, b) => (b.hi[0] - b.lo[0]) * (b.hi[1] - b.lo[1]) * (b.hi[2] - b.lo[2]) - (a.hi[0] - a.lo[0]) * (a.hi[1] - a.lo[1]) * (a.hi[2] - a.lo[2]))
     .slice(0, MAX_FIRE_LIGHTS);
+  // fire shadows: the biggest fire (light 0) gets a depth cube (6 faces) of everything solid around it, unless the solid parts are too heavy
+  let fireCube: GPUTexture | null = null;
+  const fireSide = ctx.quality === 'final' ? FIRE_CUBE * 2 : FIRE_CUBE;
+  if (fireSources.length && opts.fireShadows === true && pl.cube && !lightView) {
+    let tris = 0;
+    for (const grp of sceneGroups) tris += grp.members.length * grp.q.mesh.triangleCount;
+    if (tris > 0 && tris <= FIRE_SHADOW_MAX_TRIANGLES) {
+      fireCube = gpu.scratchTexture({ width: fireSide, height: fireSide, format: 'depth32float', layers: 6, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING, label: 'model-3d fire depth cube' });
+    }
+  }
+  // the light sits inside the fire's box and only lights what is within its reach (twice the box): a part farther off than that is not drawn into the cube
+  const fireBox = fireSources[0];
+  const fireReach = fireBox ? Math.max(fireBox.hi[0] - fireBox.lo[0], fireBox.hi[1] - fireBox.lo[1], fireBox.hi[2] - fireBox.lo[2]) * 2 : 0;
+  const outsideReach = new Map<ModelPart, boolean>();
+  const beyondFire = (q: ModelPart): boolean => {
+    let v = outsideReach.get(q);
+    if (v === undefined) {
+      const b = partBox(q);
+      let d2 = 0;
+      for (let r = 0; r < 3; r++) {
+        const gap = Math.max(b.min[r] - fireBox.hi[r], fireBox.lo[r] - b.max[r], 0);
+        d2 += gap * gap;
+      }
+      outsideReach.set(q, (v = d2 > fireReach * fireReach));
+    }
+    return v;
+  };
   let lightsBuf: GPUBuffer = pl.noLights;
   if (fireSources.length) {
     lightsBuf = gpu.scratch(FIRE_LIGHT_FLOATS * 4, GPUBufferUsage.STORAGE, 'model-3d fire lights');
     const head = new Float32Array(FIRE_LIGHT_FLOATS);
     head[0] = fireSources.length;
+    head[1] = fireCube ? 1 : 0;
+    head[2] = fireSide;
     device.queue.writeBuffer(lightsBuf, 0, head);
     temp.push(lightsBuf);
   }
@@ -1671,6 +1917,8 @@ export async function renderModelPartsFull(
         { binding: 8, resource: pl.shadowSampler },
         { binding: 9, resource: { buffer: instances, size: instBytes } },
         { binding: 10, resource: { buffer: shadowPass ? pl.noLights : lightsBuf, size: FIRE_LIGHT_FLOATS * 4 } },
+        { binding: 11, resource: gpu.view(!shadowPass && smokeImg ? smokeImg.texture : pl.noSmoke) },
+        { binding: 12, resource: gpu.view(!shadowPass && fireCube ? fireCube : pl.dummyCube) },
       ],
     });
 
@@ -1706,8 +1954,18 @@ export async function renderModelPartsFull(
 
   // instance buffers: every copy of every group in order, split into buffers the device can bind
   const perBuffer = Math.max(1, Math.min(modelInstanceDebug.maxPerBuffer, Math.floor(Math.min(device.limits.maxStorageBufferBindingSize, device.limits.maxBufferSize) / INST_BYTES)));
-  interface Chunk { list: ModelPart[]; draws: { gi: number; first: number; count: number }[]; frameBind: GPUBindGroup; shadowBind: GPUBindGroup | null }
+  interface Chunk { list: ModelPart[]; draws: { gi: number; first: number; count: number }[]; frameBind: GPUBindGroup; shadowBind: GPUBindGroup | null; cubeBinds: GPUBindGroup[] }
   const chunks: Chunk[] = [];
+  // one tiny uniform per cube face (its number)
+  const cubeFaceBufs: GPUBuffer[] = [];
+  if (fireCube) {
+    for (let f = 0; f < 6; f++) {
+      const fb = gpu.scratch(16, GPUBufferUsage.UNIFORM, 'model-3d fire cube face');
+      device.queue.writeBuffer(fb, 0, new Float32Array([f, 0, 0, 0]));
+      cubeFaceBufs.push(fb);
+      temp.push(fb);
+    }
+  }
   {
     type Open = { list: ModelPart[]; draws: { gi: number; first: number; count: number }[] };
     const open: Open[] = [];
@@ -1733,7 +1991,13 @@ export async function renderModelPartsFull(
       const ibuf = gpu.scratch(bytes, GPUBufferUsage.STORAGE, 'model-3d instances');
       device.queue.writeBuffer(ibuf, 0, data);
       temp.push(ibuf);
-      chunks.push({ list: c.list, draws: c.draws, frameBind: frameBindFor(frameBuf, ibuf, bytes, false), shadowBind: shadowFrameBuf ? frameBindFor(shadowFrameBuf, ibuf, bytes, true) : null });
+      chunks.push({
+        list: c.list,
+        draws: c.draws,
+        frameBind: frameBindFor(frameBuf, ibuf, bytes, false),
+        shadowBind: shadowFrameBuf ? frameBindFor(shadowFrameBuf, ibuf, bytes, true) : null,
+        cubeBinds: fireCube ? cubeFaceBufs.map((fb) => device.createBindGroup({ layout: pl.cube!.layout, entries: [{ binding: 0, resource: { buffer: fb, size: 16 } }, { binding: 1, resource: { buffer: ibuf, size: bytes } }, { binding: 2, resource: { buffer: lightsBuf, size: FIRE_LIGHT_FLOATS * 4 } }] })) : [],
+      });
     }
   }
 
@@ -1741,6 +2005,27 @@ export async function renderModelPartsFull(
   const depth = gpu.scratchTexture({ width: W, height: H, format: 'depth24plus', sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT, label: 'model-3d depth' });
   const enc = device.createCommandEncoder({ label: 'model-3d scene' });
   if (fireSources.length) temp.push(...encodeFireLights(gpu, enc, lightsBuf, fireSources));
+  if (fireCube) {
+    // the fire's depth cube: six passes, each the solid parts seen from the light position (read from the lights on the card) along one axis
+    for (let f = 0; f < 6; f++) {
+      const cp = enc.beginRenderPass({
+        colorAttachments: [],
+        depthStencilAttachment: { view: fireCube.createView({ dimension: '2d', baseArrayLayer: f, arrayLayerCount: 1 }), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' },
+      });
+      cp.setPipeline(pl.cube!.pipeline);
+      for (const c of chunks) {
+        cp.setBindGroup(0, c.cubeBinds[f]);
+        for (const d of c.draws) {
+          if (c.list.slice(d.first, d.first + d.count).every(beyondFire)) continue;
+          const r = groupRes[d.gi];
+          cp.setVertexBuffer(0, r.g.vertex);
+          cp.setIndexBuffer(r.g.index, 'uint32');
+          for (const grp of r.q.mesh.groups) cp.drawIndexed(grp.count, d.count, grp.start, 0, d.first);
+        }
+      }
+      cp.end();
+    }
+  }
   if (shadowTex) {
     const sp = enc.beginRenderPass({
       colorAttachments: [],
@@ -1806,7 +2091,8 @@ export async function renderModelPartsFull(
   gpu.releaseScratchTexture(msaa);
   gpu.releaseScratchTexture(depth);
   if (depthTex) gpu.releaseScratchTexture(depthTex);
-  if (shadowTex) gpu.releaseScratchTexture(shadowTex);
+  if (fireCube) gpu.releaseScratchTexture(fireCube);
+  if (smokeImg) gpu.recycle(smokeImg);
   for (const b of temp) gpu.releaseScratch(b);
 
   let image = out;
@@ -1857,6 +2143,8 @@ export async function renderModelPartsFull(
         wantDepth: true,
         sparks: g.sparks,
         maxSteps: g.maxSteps,
+        // the models' shadows reach into the smoke (only with the Shadows switch on: it is that switch that makes the sun map real)
+        sun: shadowTex && shadowsOn && opts.shadows === true ? { map: shadowTex, uniform: shadowU } : undefined,
       });
       const over = gpu.pass({ label: 'gas over scene', size: frameSize, textures: { S: image, G: r.image }, wgsl: GAS_OVER_WGSL });
       const nearest = gpu.pass({ label: 'gas depth merge', size: frameSize, format: 'rgba16float', textures: { D: sceneDepth, G: r.depth! }, wgsl: GAS_DEPTH_WGSL });
@@ -1879,6 +2167,9 @@ export async function renderModelPartsFull(
       depthOut = null;
     }
   }
+  // the sun map and its uniform were still read by the gas marches above
+  if (shadowTex) gpu.releaseScratchTexture(shadowTex);
+  for (const b of late) gpu.releaseScratch(b);
   if (p.groundShadow === true && !lightView) {
     const bottom = Number.isFinite(solidBottom) ? solidBottom : lo[1];
     image = await addGroundShadow(ctx, p, { width: W, height: H, unit: size.unit }, image, cam, { bottom, center: centerW, radius: radiusW, light }, async (lightCam, side) => (await renderModelPartsFull(ctx, { ...p, groundShadow: false }, { width: side, height: side, unit: 1 }, lightCam, parts, { lightView: true })).image, null);

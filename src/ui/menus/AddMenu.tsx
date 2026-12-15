@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { CATEGORIES, type AnyNodeDef, type Category } from '../../engine/types';
+import { nodeColor, sectionColor } from '../lib/family';
 import { Icon } from '../components/Icon';
 import { NODE_W } from '../lib/layout';
 import { REGIONS_SETUPS, regionsSetupAvailable, setupsForMenu } from '../lib/regions-setup';
@@ -81,7 +82,7 @@ function AddMenuInner() {
     if (recent.length) out.push({ key: '_recent', title: 'Recent', color: 'var(--yellow)', defs: recent });
     for (const key of Object.keys(CATEGORIES) as Category[]) {
       const list = allowed.filter((d) => d.category === key).sort((a, b) => a.title.localeCompare(b.title));
-      if (list.length) out.push({ key, title: CATEGORIES[key].title, color: CATEGORIES[key].color, defs: list });
+      if (list.length) out.push({ key, title: CATEGORIES[key].title, color: sectionColor(list), defs: list });
     }
     return out;
   }, [allowed]);
@@ -141,7 +142,7 @@ function AddMenuInner() {
     <div className="rs-add__setups" data-testid="regions-setups">
       {setups.map((s) => (
         <button key={s.id} className="rs-add__item rs-add__setupitem" title={s.hint} data-setup={s.id} onClick={() => runSetup(s.id)}>
-          <span className="rs-add__chip" style={{ background: CATEGORIES.track.color }} />
+          <span className="rs-add__chip" style={{ background: 'var(--fam-found)' }} />
           <span className="rs-add__item-main"><span className="rs-add__item-title">{s.label}</span>{searching && <span className="rs-add__item-desc">{s.hint}</span>}</span>
           <span className="rs-add__item-cat">Setup after {selTitle}</span>
         </button>
@@ -341,7 +342,7 @@ function AddMenuInner() {
               onClick={() => choose(d)}
               onContextMenu={isPreset(d) ? (e) => { e.preventDefault(); e.stopPropagation(); entryMenu(d, { x: e.clientX, y: e.clientY }); } : undefined}
             >
-              <span className="rs-add__chip" style={{ background: CATEGORIES[d.category]?.color }} />
+              <span className="rs-add__chip" style={{ background: nodeColor(d) }} />
               {isPreset(d) && <Icon name="stack" size={14} className="rs-add__stack" />}
               <span className="rs-add__item-main">
                 <span className={`rs-add__item-title${missingCapabilities(io, d).length ? ' is-unavailable' : ''}`}>{d.title}</span>

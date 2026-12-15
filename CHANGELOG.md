@@ -2,7 +2,35 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
-## [Unreleased]
+## [0.90.0-beta.22] - 2026-12-15
+
+Smoke and fire that cast shadows, push things around and flow round them.
+
+### Added
+- Smoke shadows (3D Scene): with Shadows on, smoke in the scene darkens the floor and the models behind it, and models throw soft shadow shafts into the smoke.
+- Fire shadows (3D Scene, Lighting): things near a fire throw flickering shadows away from it. A new switch, on by default; it does nothing without a fire.
+- Things in the fire (Smoke & Fire 3D): select the fire and tick the objects standing in it. The smoke and flames then flow round them instead of through them.
+- Explosion 3D blows Physics objects away: select it and tick objects in the "Blows these away" list. They fall under Physics and fly off when it goes off. A new Blast output wires into Physics' Explosion input, and Push (advanced) sets how hard.
+- Track Camera has a new Room points output, and a "Room points" setup on the Do more page: dots that stay stuck to the room, shown with Draw Points.
+
+## [0.90.0-beta.21] - 2026-12-15
+
+Find things in the picture, freeze them into 3D, and full-quality recordings.
+
+### Added
+- Find Objects (Track): finds everyday things in a video or live camera (people, cups, bowls, food, animals) and gives each one a box, a name and its real outline. It needs no download. Wire its Objects output into Track, Effects On Regions or Region Overlay.
+- Find Objects has one-step setups on the Do more page: "Give each thing its own look", "Name tags on things" and "Freeze one object into 3D".
+- Template "Every thing its own look" (Video art): five colorful shapes, each found and given its own look and name tag. Move the wire from Detect Blobs to Find Objects to use a camera or clip.
+- Freeze into Points (Points): catches a thing at the moments you choose and leaves it standing in the room as cubes while the video and the camera move on. Press Freeze now at any moment.
+- Draw Points has a new Look, "Solid cubes": a little solid box for each point, near ones hiding far ones.
+- One-step setups for freezing on the Do more page: "Freeze this person into 3D" on Person Mask, "Freeze something in this shot" on Track Camera, "Freeze things in the room" on World AR Camera.
+- Template "Frozen in space" (3D): a cube glides through a 3D scene while the camera sways, and cube statues are left behind where it was.
+- World AR Camera has a Depth output (in Advanced outputs, on Android phones that sense depth). A new Freeze button in the AR bar, and Freeze now on a live camera, keep the catch in the project. Share links leave catches out and say so.
+- Effects On Regions has "Cut to": Automatic, Box or Object shape. Effects now follow each thing's real outline (Detect Blobs, Detect Color, Detect Motion and Regions From Mask give outlines). Regions To Mask has "Object shape" too.
+
+### Changed
+- Track Camera's camera now carries the spots it saw in the room, so AI Depth and Freeze into Points get the real size of the room.
+- Find Objects draws real outlines. The outline model comes with the app, so there is nothing to download, and the app is about 70 MB bigger. If it cannot start on a device, Find Objects falls back to boxes and says so.
 
 ### Changed
 - Live pictures run much smoother with "look back" effects. Echo, Frame Blend, Motion Smear, trails, Smooth, Delay and other effects that use earlier frames no longer redo everything before them once per earlier frame when the picture comes from a camera, a screen, a phone or a live address. The picture is drawn once per frame and the earlier ones are remembered.
@@ -14,6 +42,7 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 - Phone: dragging can no longer zoom or shift the whole page. If it ever happens (the app drawn small with black space, or pushed aside), the layout snaps back by itself. Searching for nodes with the keyboard up no longer pushes the page aside either.
 - Cameras left on Resolution "Auto" now open at up to 1920 × 1080. Before, the browser opened them at 640 × 480, so the picture and every recording of it looked soft and noisy.
 - Recorder clips are full quality and steady. Automatic now records the camera itself and adds the effects when you stop, at full size and every frame, on a computer too (before, a computer recorded the preview, which is smaller and skips frames when the project runs slow). Clips get more data, so they look clean instead of noisy, and each camera picture is taken once, so no frame is doubled or skipped. When "As seen" records a preview that is smaller than the clip, the Recorder says so.
+- Track keeps ids live in a Live project without looking at earlier frames again. Before, a live camera with Track ran at about 1 picture every 10 seconds.
 
 ## [0.90.0-beta.20] - 2026-12-14
 

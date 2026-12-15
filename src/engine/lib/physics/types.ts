@@ -1,6 +1,7 @@
 /** Shared shapes of the physics node: what the user describes, and the small interface any engine behind it implements. */
 import type { Vec3 } from './rotation';
 import type { WaterSpec } from './buoyancy';
+import type { BlastValue } from '../../types';
 
 export type BodyShape = 'sphere' | 'box' | 'capsule' | 'cylinder';
 export type BodyKind = 'dynamic' | 'fixed' | 'kinematic';
@@ -47,6 +48,10 @@ export interface WorldSpec {
   fps: number;
   /** The Water wired into the node, if any (part of the run's signature). */
   water?: WaterSpec;
+  /** The explosion wired into the node, if any (part of the run's signature; not a per-frame wire). */
+  blast?: BlastValue;
+  /** First simulated frame, in project frames: the run's frame k is project frame startFrame + k. Set only together with `blast`. */
+  startFrame?: number;
 }
 
 /** Per-frame values that can change while the sim runs. They are recorded as the sim advances. */
@@ -80,7 +85,8 @@ export interface PushCmd {
 /** The engine behind the node. Rapier today; anything with these methods can replace it. */
 export interface PhysWorld {
   /** Advance by one project frame (several fixed substeps). */
-  step(inputs: FrameInputs, push: PushCmd | null): void;
+  /** `kicks` (per body, 0-based): a velocity change given to that body at once (an explosion); null = none. */
+  step(inputs: FrameInputs, push: PushCmd | null, kicks?: (Vec3 | null)[]): void;
   read(): BodyState[];
   /** The hardest sudden speed change of any body during the last step, with gravity taken out: how hard something hit. */
   lastImpact(): number;

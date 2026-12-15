@@ -48,6 +48,8 @@ export default defineNode({
       kind: 'code',
       default: WAVE,
       examples: EXAMPLES,
+      chips: ['x', 'y', 'z', 'r', 'g', 'b', 'size', 'time', 'phase', 'height01', ' = ', ' + ', ' - ', ' * ', ' / ', '(', ')', ', ', 'sin(', 'cos(', 'mix(', 'clamp(', 'rand(id)', 'noise(', 'tau'],
+      editorTitle: 'Point Formula',
       problem: formulaProblem,
       label: 'Lines to run',
       hint: 'One line per step: name = sum. For example  y = y + sin(x * 3) * 0.2.  Open Examples to start from one. See How to use for every word.',

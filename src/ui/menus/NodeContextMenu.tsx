@@ -1,3 +1,4 @@
+import { cacheThisShot, cacheShotLabel, canCacheShot } from '../store/cacheShot';
 import { ragdollOf } from '../../engine/lib/ragdoll/setup';
 import { canSplitIntoChannels } from '../store/split-channels-wire';
 import { opensWorkspace } from '../workspace3d/model';
@@ -130,6 +131,7 @@ export function NodeContextMenu() {
       : []),
     ...(node && canPlantTrees(node) && !multi && ed.registry.get('scatter-terrain') ? [{ label: 'Plant trees', onClick: () => { if (ed.plantTrees(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && canSetOnFire(ed.registry, node) && !multi && ed.registry.get('smoke-fire-3d') ? [{ label: fireOf(ed.level, node.id) ? 'Show the fire' : 'Set on fire', onClick: () => { if (ed.setOnFire(node.id)) frameGraph(app); } } as MenuItem] : []),
+    ...(node && !multi && !boundary && canCacheShot(app, node) ? [{ label: cacheShotLabel(app, node), onClick: () => void cacheThisShot(app, node) } as MenuItem] : []),
     ...(node && canAddCape(node) && !multi && ed.registry.get('cape') ? [{ label: 'Add a cape', onClick: () => { if (ed.addCape(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node?.type === 'object-3d' && !multi && canBePhysical(node, ed.registry) && ed.registry.get('water-surface') ? [{ label: waterOf(ed.level, node.id) ? 'Take out of water' : 'Put in water', onClick: () => { if (waterOf(ed.level, node.id)) ed.setObjectWater(node.id, null); else if (ed.putObjectInWater(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && canMoveResult(node) && !multi ? [{ label: 'Move / spin the result as one', onClick: () => ed.moveResultAsOne(node.id) } as MenuItem] : []),

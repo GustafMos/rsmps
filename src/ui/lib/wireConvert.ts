@@ -43,3 +43,9 @@ export function makeWire(graph: GraphDoc, registry: Registry, from: Edge['from']
   if (connectError(first, registry, { node: mid, port: c.out }, to)) return null;
   return { graph: connect(first, registry, { node: mid, port: c.out }, to), converter: mid };
 }
+
+/** The node a picture needs to become a mask ("picture → mask" chip), for pairs the rulebook has no row for. Null for every other pair. */
+export function kindConverterChip(from: SocketType, to: SocketType): string | null {
+  const c = CONVERTERS.find((x) => x.from === from && x.to === to);
+  return c ? `${from === 'image' ? 'picture' : from} → ${to}` : null;
+}
