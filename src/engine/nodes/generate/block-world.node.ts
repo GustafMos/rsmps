@@ -10,6 +10,7 @@ export default defineNode({
   id: 'block-world',
   title: 'Block World',
   category: 'game',
+  madeFor: ['game'],
   keepsState: true,
   description:
     'A world of blocks to dig and build in: grass hills, dirt, stone, caves and shiny crystals, different for every Seed. Send it to a Platformer (to walk on it) and a Draw Blocks (to see it). It remembers every block you dig or place while the game plays.',

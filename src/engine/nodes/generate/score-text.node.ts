@@ -6,6 +6,7 @@ export default defineNode({
   id: 'score-text',
   title: 'Score Text',
   category: 'game',
+  madeFor: ['game'],
   description:
     'Shows numbers from your game as words on the screen, like "Lap 2 / 3   Stars 7". Write {a}, {b} and {c} in the text where the numbers should go, and wire numbers into A, B and C. Needs the app to draw fonts (empty in headless runs).',
   guide: {

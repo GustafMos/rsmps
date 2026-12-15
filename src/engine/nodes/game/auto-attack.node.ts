@@ -9,6 +9,7 @@ export default defineNode({
   id: 'auto-attack',
   title: 'Auto Attack',
   category: 'game',
+  madeFor: ['game'],
   keepsState: true,
   description:
     'Your weapon. It attacks by itself, nothing to press. Pick blades that spin around you, shots at the nearest enemies, or a ring that pulses outward. Collecting gems makes it stronger when you wire Gems into Power-up.',

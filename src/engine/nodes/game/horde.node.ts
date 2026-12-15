@@ -9,6 +9,7 @@ export default defineNode({
   id: 'horde',
   title: 'Horde',
   category: 'game',
+  madeFor: ['game'],
   keepsState: true,
   description:
     'A swarm of enemies that walks at your hero from every side, more every wave. They get hurt by the Hits you wire in, and when one falls it shows up in Fallen so a Gem Drops can leave a gem. Tougher kinds join in later waves.',

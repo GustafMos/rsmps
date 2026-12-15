@@ -269,6 +269,7 @@ function NodePanel({ id }: { id: string }) {
             {m.command && <CopyCode text={m.command} />}
           </div>
         ))}
+        {workNote?.kind === 'madefor' && <p className="rs-insp__livewarn" role="note"><Icon name="warn" size={14} /> {workNote.text}</p>}
         {workNote?.kind === 'live' && <p className="rs-insp__livewarn" role="note"><Icon name="warn" size={14} /> {workNote.text}</p>}
         {workNote?.kind === 'best' && <p className="rs-insp__hint" role="note">{workNote.text}</p>}
         {def.cpu && <p className="rs-insp__warn">Heavy CPU node: may be slow on large images.</p>}

@@ -47,6 +47,7 @@ export default defineNode({
   id: 'blocks-view',
   title: 'Draw Blocks',
   category: 'game',
+  madeFor: ['game'],
   keepsState: true,
   description:
     'Draws a Block World as a side view that follows your character: grass, dirt, stone, caves, glowing crystals, and the little character with a frame on the block you would dig. The sky is see-through, so merge it over a Gradient.',

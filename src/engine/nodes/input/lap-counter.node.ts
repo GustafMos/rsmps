@@ -48,6 +48,7 @@ export default defineNode({
   id: 'lap-counter',
   title: 'Lap Counter',
   category: 'game',
+  madeFor: ['game'],
   keepsState: true,
   description:
     'Counts the laps of your car on a Race Track. Wire the Track from the Race Track and the Motion from Drive, then press Play on the Game page. It only counts laps driven the right way round: reversing over the start line does not count.',

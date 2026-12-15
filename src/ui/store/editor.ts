@@ -50,6 +50,7 @@ import {
   withEffectiveDuration,
 } from '../../engine/graph';
 import { canConnect, paramBundle, type Registry } from '../../engine/define';
+import { abilitiesOf } from '../../engine/lib/project-abilities';
 import type { AssetInfo, Edge, FrameBox, GraphDoc, InputSchema, NodeInstance, OutputSchema, ParamDef, ProjectSettings, SocketType } from '../../engine/types';
 import type { Io, OpenProject } from '../../io/api';
 import { autoLayout, needsLayout } from '../lib/autolayout';
@@ -289,6 +290,14 @@ function withoutKind(g: GraphDoc): GraphDoc {
   const { kind: _kind, ...rest } = g;
   void _kind;
   return rest;
+}
+
+/**
+ * True when the project can be played: the open tab is a game, or its graph has a game controller / game node (the graph decides,
+ * see engine/lib/project-abilities.ts). Shows the Play bar and the game tools.
+ */
+export function isGameProject(s: Pick<EditorState, 'projects' | 'activeProject' | 'graph'>, registry: Pick<Registry, 'get'>): boolean {
+  return isGameTab(s) || abilitiesOf(s.graph, registry).game;
 }
 
 /** True when the open tab is a game (its bar has Play game / Stop instead of the timeline controls). */
@@ -3288,7 +3297,7 @@ export class Editor {
 
   /** Export the open game as a playable web game (.zip with an index.html). Resolves to a plain-words problem, or null when the file was handed to the browser. */
   async exportWebGame(): Promise<string | null> {
-    if (!isGameTab(this.state)) return 'Open a game to export it as a web game.';
+    if (!isGameProject(this.state, this.registry)) return 'Open a game to export it as a web game.';
     const g = this.state.graph;
     const title = g.name || 'My game';
     try {

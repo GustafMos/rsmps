@@ -9,6 +9,7 @@ export default defineNode({
   id: 'game-timer',
   title: 'Game Timer',
   category: 'game',
+  madeFor: ['game'],
   keepsState: true,
   description: 'Counts the seconds since the game started. It stops counting while Stop is above 0 (wire a Health\'s Dead through From last frame), so it shows how long you lasted.',
   guide: {

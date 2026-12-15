@@ -1,3 +1,4 @@
+import { effectiveWorkMode } from '../../engine/lib/project-abilities';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { resolveNodeParams } from '../../engine/engine';
 import type { NodeInstance } from '../../engine/types';
@@ -130,7 +131,7 @@ export function ProcessPanel({
       )}
       <p className="rs-insp__hint">
         {hint ?? pdef.description ?? 'Runs once, outside playback.'}{' '}
-        {pdef.backgroundInLive && graph.project.workMode === 'live'
+        {pdef.backgroundInLive && effectiveWorkMode(graph, app.io.registry) === 'live'
           ? 'This is a Live project, so it caches by itself in the background a moment after you stop changing things. It only uses the spare time between frames, so playback keeps going. Pressing the button does it right now.'
           : 'Edits before this node never restart it by themselves: it only says it is stale. Playing back or dragging pauses it; it continues by itself.'}
       </p>
