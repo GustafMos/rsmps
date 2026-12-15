@@ -14,6 +14,8 @@
  * With Loop off every function returns its input unchanged.
  */
 
+import { clockOf } from './clock';
+
 /** What a node needs to know about the project clock to snap (a subset of TimeInfo; summaries get the same three numbers). */
 export interface LoopClock {
   loop: boolean;
@@ -22,9 +24,10 @@ export interface LoopClock {
   fps: number;
 }
 
-/** Project settings -> LoopClock (frames = round(duration * fps), at least 1). */
-export function loopClockOf(p: { loop: boolean; duration: number; fps: number }): LoopClock {
-  return { loop: p.loop, frames: Math.max(1, Math.round(p.duration * p.fps)), fps: p.fps };
+/** Project settings -> LoopClock (frames = round(loop length * fps), at least 1; the loop length is `loopLength`, or `duration` when absent). */
+export function loopClockOf(p: { loop: boolean; duration: number; fps: number; loopLength?: number }): LoopClock {
+  const c = clockOf(p);
+  return { loop: c.loop, frames: c.loopFrames, fps: c.fps };
 }
 
 /** Loop length in seconds. */

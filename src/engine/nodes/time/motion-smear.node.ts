@@ -61,7 +61,7 @@ export default defineNode({
     // A still picture has no motion: nothing to smear (the held frame is then the picture itself unless a Held frame is wired).
     if (!ctx.inputVaries('image') && ctx.inputSignature('source') === '') return { image: src };
     const t = ctx.time;
-    const total = Math.max(1, Math.round(t.duration * t.fps));
+    const total = Math.max(1, Math.round(t.loopSeconds * t.fps));
     const f = t.loop ? mod(t.frame, total) : Math.max(0, t.frame);
     const R = Math.max(2, Math.round(p.refresh));
     const r = Math.floor(f / R) * R;

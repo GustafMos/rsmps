@@ -194,7 +194,7 @@ export default defineNode({
       substeps: Math.max(1, Math.round(p.substeps)),
       fps,
     };
-    const frames = Math.max(1, Math.round(ctx.time.duration * fps));
+    const frames = Math.max(1, Math.round(ctx.time.loopSeconds * fps));
     if (hasWater) {
       const r3 = (n: number) => Math.round(n * 1000) / 1000;
       world.water = {
@@ -220,7 +220,7 @@ export default defineNode({
     // In the AR view (and in a take recorded there) the camera carries a live clock: the fall then runs on in real time from the moment the
     // objects were placed or restarted, never starting over at the project's loop. The clock reaches this node only through the wire.
     const clock = typeof cam?.clock === 'number' && Number.isFinite(cam.clock) && cam.clock >= 0 ? cam.clock : null;
-    const total = Math.max(1, Math.round(ctx.time.duration * fps));
+    const total = Math.max(1, Math.round(ctx.time.loopSeconds * fps));
     const frame = clock !== null ? Math.floor(clock * fps + 1e-6) : ctx.time.loop ? ((ctx.time.frame % total) + total) % total : ctx.time.frame;
     const k = Math.min(MAX_RUN_FRAMES, Math.max(0, frame - startFrame));
 

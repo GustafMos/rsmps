@@ -132,7 +132,7 @@ export default defineNode({
       autoFit: false, posX: 0, posY: 0, posZ: 0, objectScale: 1, rotX: 0, rotY: 0, rotZ: 0, spinX: 0, spinY: 0, spinZ: 0, shading: 'smooth', colorMode: 'model',
     };
     const wantModel = ctx.wants('model');
-    const clock = windClock(p.wind > 0 ? { seconds: ctx.time.seconds, phase: ctx.time.phase, loop: ctx.time.loop, duration: ctx.time.duration } : STILL_TIME); // the clock is read only when there is wind, so a still plant stays cached
+    const clock = windClock(p.wind > 0 ? { seconds: ctx.time.seconds, phase: ctx.time.phase, loop: ctx.time.loop, duration: ctx.time.loopSeconds } : STILL_TIME); // the clock is read only when there is wind, so a still plant stays cached
     const petalMat = withPictureColor(null, pic);
     const all: ModelPart[] = [];
     const shown: ModelPart[] = [];

@@ -5,9 +5,11 @@
  */
 import { withCurrentEdition } from './project-upgrade';
 import { fallingShapesScene } from './templates-physics';
-import { DEFAULT_PROJECT, type Edge, type GraphDoc, type NodeInstance, type ProjectSettings } from '../engine/types';
+import { build, PROJECT, type Spec } from './templates-build';
+import { madeNodeTemplates } from './templates-made';
+import type { Edge, GraphDoc, NodeInstance, ProjectSettings } from '../engine/types';
 
-export const TEMPLATE_GROUPS = ['Pixel art', 'Video art', '3D', 'Paper & scan', 'Audio-reactive', 'Color', 'Film', 'Captions', 'Games'] as const;
+export const TEMPLATE_GROUPS = ['Pixel art', 'Video art', '3D', 'Paper & scan', 'Audio-reactive', 'Color', 'Film', 'Captions', 'Games', 'Build your own'] as const;
 export type TemplateGroup = (typeof TEMPLATE_GROUPS)[number];
 
 export type TemplateNeeds = 'clip' | 'image' | 'sound' | 'photos' | 'camera' | 'screen';
@@ -31,44 +33,6 @@ export interface Template {
   /** Node ids the template needs to exist in the registry (a missing one hides the template instead of breaking it). */
   requires: string[];
   graph: GraphDoc;
-}
-
-interface Spec {
-  id: string;
-  type: string;
-  params?: Record<string, unknown>;
-  label?: string;
-  /** Fixed spot [x, y] instead of the automatic one (for graphs with tall nodes). */
-  at?: [number, number];
-}
-
-const PROJECT: ProjectSettings = { ...DEFAULT_PROJECT, width: 1280, height: 720, fps: 25, duration: 4, loop: true };
-
-/** Build a graph: `wires` are "from>to" (image sockets) or "from.port>to.port". Nodes are laid out left to right by depth. */
-function build(name: string, specs: Spec[], wires: string[], project: Partial<ProjectSettings> = {}): GraphDoc {
-  const edges: Edge[] = wires.map((w, i) => {
-    const [a, b] = w.split('>');
-    const [fn, fp = 'image'] = a.split('.');
-    const [tn, tp = 'image'] = b.split('.');
-    return { id: `e${i + 1}`, from: { node: fn, port: fp }, to: { node: tn, port: tp } };
-  });
-  const depth = new Map<string, number>();
-  const dep = (id: string, seen = new Set<string>()): number => {
-    if (depth.has(id)) return depth.get(id)!;
-    if (seen.has(id)) return 0;
-    seen.add(id);
-    const d = Math.max(-1, ...edges.filter((e) => e.to.node === id).map((e) => dep(e.from.node, seen))) + 1;
-    depth.set(id, d);
-    return d;
-  };
-  const lane = new Map<number, number>();
-  const nodes: NodeInstance[] = specs.map((s) => {
-    const d = dep(s.id);
-    const l = lane.get(d) ?? 0;
-    lane.set(d, l + 1);
-    return { id: s.id, type: s.type, x: s.at ? s.at[0] : d * 260, y: s.at ? s.at[1] : l * 170, params: s.params ?? {}, ...(s.label ? { label: s.label } : {}) };
-  });
-  return { schema: 'rsmps/graph', version: 2, name, project: { ...PROJECT, ...project }, nodes, edges };
 }
 
 /** Move nodes of a built graph to chosen places (x, y) so tall nodes do not overlap. */
@@ -1768,6 +1732,8 @@ export const TEMPLATES: Template[] = [
     requires: ['game-controller', 'terrain-hills', 'walker', 'walk-run', 'character-3d', 'camera', 'terrain-3d', 'score-text'],
     graph: walkTerrainGraph(),
   },
+  /* ------------------------------------------ Build your own ------------------------------------------ */
+  ...madeNodeTemplates(),
 ];
 
 export const templateGroups = (list: readonly Template[] = TEMPLATES): { group: TemplateGroup; items: Template[] }[] =>
@@ -1781,6 +1747,7 @@ const GROUP_TAB: Record<TemplateGroup, TemplateTab> = {
   Film: 'Video',
   'Video art': 'Video',
   Color: 'Video',
+  'Build your own': 'Video',
   'Pixel art': 'Motion & graphics',
   'Paper & scan': 'Motion & graphics',
   Captions: 'Motion & graphics',

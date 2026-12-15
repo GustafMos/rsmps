@@ -111,9 +111,9 @@ export default defineNode({
     const wd = ((p.windDirection as number) * Math.PI) / 180;
     const wind = [Math.cos(wd) * (p.windStrength as number), 0, Math.sin(wd) * (p.windStrength as number)];
     const loop = ctx.time.loop && (p.windStrength as number) > 0;
-    const travel = loop ? ctx.time.duration * ctx.time.phase : ctx.time.seconds;
+    const travel = loop ? ctx.time.loopSeconds * ctx.time.phase : ctx.time.seconds;
     const offA = wind.map((w) => w * travel);
-    const offB = loop ? wind.map((w) => w * (travel - ctx.time.duration)) : offA;
+    const offB = loop ? wind.map((w) => w * (travel - ctx.time.loopSeconds)) : offA;
     const steps = FOG_STEPS[p.quality as FogQuality] ?? FOG_STEPS.phone;
 
     const fog: FogParams = {

@@ -372,7 +372,7 @@ export default defineNode({
 
     const seconds = ctx.time.seconds; // from here the node is per-frame
     const duration = Math.max(1e-3, ctx.time.duration);
-    const motionHz = subtitleMotionHz(p, { loop: ctx.time.loop, frames: Math.max(1, Math.round(duration * ctx.time.fps)), fps: ctx.time.fps });
+    const motionHz = subtitleMotionHz(p, { loop: ctx.time.loop, frames: ctx.time.loopFrames, fps: ctx.time.fps });
     if (!track) {
       const key = `${duration}|${p.text}`;
       track = parsedText.get(key) ?? null;

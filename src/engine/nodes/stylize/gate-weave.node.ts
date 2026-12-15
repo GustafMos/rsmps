@@ -116,7 +116,7 @@ export default defineNode({
     const time = ctx.time;
     const fps = raw.rate === 'project' ? time.fps : Number(raw.rate);
     const f = Math.floor(time.seconds * fps + 1e-6);
-    const loopFrames = time.loop ? Math.max(1, Math.round(time.duration * fps)) : 0;
+    const loopFrames = time.loop ? Math.max(1, Math.round(time.loopSeconds * fps)) : 0;
     const w = weaveFrame(look, loopFrames > 0 ? f % loopFrames : f, raw.seed, loopFrames);
     const reachX = (look.drift * 0.35 + look.jump * 0.4) / 100;
     const reachY = (look.drift + look.jump) / 100;

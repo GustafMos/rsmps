@@ -431,7 +431,7 @@ export class PlayerImpl implements Player {
     if (prev && !sameIds(prev.selection, view.selection)) this.dirty = true; // a Stop Motion may switch between its picture and its animation
     const p = view.graph.project;
     const total = totalFramesOf(p);
-    const timeChanged = !prev || prev.graph.project.fps !== p.fps || prev.graph.project.duration !== p.duration || prev.graph.project.loop !== p.loop || !!prev.graph.project.keepGoing !== !!p.keepGoing;
+    const timeChanged = !prev || prev.graph.project.fps !== p.fps || prev.graph.project.duration !== p.duration || prev.graph.project.loopLength !== p.loopLength || prev.graph.project.loop !== p.loop || !!prev.graph.project.keepGoing !== !!p.keepGoing;
     this.totalFrames = total;
     // A new frame time is a new budget: the quality level the old one forced (120 fps needs a tiny picture) must not stay.
     if (prev && prev.graph.project.fps !== p.fps) this.ctl.reset();

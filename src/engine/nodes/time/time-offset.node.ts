@@ -31,7 +31,7 @@ export default defineNode({
     const p = ctx.params;
     if (p.offset === 0) return { image: ctx.in.image };
     const target = ctx.time.seconds + p.offset;
-    const seconds = p.wrap ? wrapSeconds(target, ctx.time.duration, ctx.time.fps) : Math.max(0, target);
+    const seconds = p.wrap ? wrapSeconds(target, ctx.time.loopSeconds, ctx.time.fps) : Math.max(0, target);
     return { image: await ctx.pull('image', { seconds }) };
   },
 });

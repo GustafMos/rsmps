@@ -491,11 +491,11 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     const time = moving ? ctx.time : null;
     const loopOn = !!time?.loop;
     const speed = moving ? asciiMotionSpeed(p.speed, loopOn) : 0;
-    const tp = time ? (loopOn ? time.phase : time.seconds / Math.max(1e-6, time.duration)) : 0;
+    const tp = time ? (loopOn ? time.phase : time.seconds / Math.max(1e-6, time.loopSeconds)) : 0;
     const dir = DIRS[p.direction] ?? DIRS.up;
     let motionTex = slot;
     if (moving && p.motion !== 'scroll') {
-      const nChange = Math.max(1, loopOn ? Math.round(p.change * (time?.duration ?? 1)) : p.change * (time?.duration ?? 1));
+      const nChange = Math.max(1, loopOn ? Math.round(p.change * (time?.loopSeconds ?? 1)) : p.change * (time?.loopSeconds ?? 1));
       motionTex = gpu.pass({
         label: 'ascii-motion',
         size: grid,

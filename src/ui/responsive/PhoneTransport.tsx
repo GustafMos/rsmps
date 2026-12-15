@@ -3,6 +3,7 @@ import { effectiveDuration } from '../../engine/graph';
 import type { InputSchema, OutputSchema } from '../../engine/types';
 import { Icon } from '../components/Icon';
 import { NumberField } from '../components/NumberField';
+import { FPS_HINT, LOOP_HINT, clockFieldView, lengthHint, patchLoop, patchLoops } from '../transport/clockFields';
 import { CheckField, SelectField } from '../components/fields';
 import { FILL_CACHE_HINT, fillCacheText } from '../../io/fill-cache';
 import { FillCacheSwitch } from '../transport/FillCacheSwitch';
@@ -53,7 +54,7 @@ export function PhoneTransport() {
       <Readout />
       <Scrubber />
       <FillCacheSwitch compact />
-      <button className={`rs-btn rs-btn--icon${loop ? ' rs-ptp__loop is-on' : ' rs-ptp__loop'}${keepGoing ? ' is-na' : ''}`} onClick={() => ed.setProject({ loop: !loop })} role="switch" aria-checked={loop} aria-label="Loop" title="Loop: every animated node repeats exactly over the duration">
+      <button className={`rs-btn rs-btn--icon${loop ? ' rs-ptp__loop is-on' : ' rs-ptp__loop'}${keepGoing ? ' is-na' : ''}`} onClick={() => ed.setProject({ loop: !loop })} role="switch" aria-checked={loop} aria-label="Loop" title="Loop: every animated node repeats exactly over the Loop length">
         <Icon name="loop" size={18} />
       </button>
       <button className="rs-btn rs-btn--icon" onClick={() => setMore(true)} aria-label="More playback settings" aria-haspopup="dialog">
@@ -68,6 +69,7 @@ function TransportSheet({ onClose }: { onClose: () => void }) {
   const { io, ed } = useApp();
   const project = useEd((s) => s.graph.project);
   const lengthSet = useEd((s) => effectiveDuration(s.graph, io.registry) !== null);
+  const view = clockFieldView(project);
   const hasAudio = useEd((s) => s.graph.nodes.some((n) => hasAudioSockets(io.registry.get(n.type))));
   const audio = usePlayer((s) => s.audio);
   const fc = usePlayer((s) => s.fillCache);
@@ -75,11 +77,19 @@ function TransportSheet({ onClose }: { onClose: () => void }) {
   return (
     <Sheet title="Playback" onClose={onClose}>
       <div className="rs-sheet__grid">
-        <NumberField label="FPS" value={project.fps} min={1} max={120} integer defaultValue={24} onChange={(v) => ed.setProject({ fps: v })} />
-        <NumberField label="Length" value={project.duration} min={0.1} max={600} step={0.1} unit="s" defaultValue={4} disabled={lengthSet} title={lengthSet ? 'The length follows the Media Timeline' : undefined} onChange={(v) => ed.setProject({ duration: v })} />
-        <NumberField label="Frames" value={Math.max(1, Math.round(project.duration * project.fps))} min={1} max={600 * project.fps} integer defaultValue={4 * project.fps} disabled={lengthSet} title={lengthSet ? 'The length follows the Media Timeline' : 'The same length, counted in frames'} onChange={(v) => ed.setProject({ duration: v / project.fps })} />
-        <NumberField label="Loops" value={project.loops ?? 1} min={1} max={100} integer unit="cycles" defaultValue={1} title="How many times the timeline plays in an exported video or sound file" onChange={(v) => ed.setProject({ loops: v })} />
+        <NumberField label="Loop" value={view.loopSeconds} min={0.1} max={600} step={0.1} unit="s" defaultValue={4} title={LOOP_HINT} onChange={(v) => ed.setProject(patchLoop(project, v, lengthSet))} />
+        <NumberField label="FPS" value={project.fps} min={1} max={120} integer defaultValue={24} title={FPS_HINT} onChange={(v) => ed.setProject({ fps: v })} />
+        <div className="rs-sheet__span">
+          {view.length.whole ? (
+            <NumberField label="Length" value={view.length.value} min={1} max={100} integer unit={view.length.unit} defaultValue={1} disabled={lengthSet} title={lengthHint(true, lengthSet)} onChange={(v) => ed.setProject(patchLoops(project, v))} />
+          ) : (
+            <NumberField label="Length" value={view.length.value} min={0.1} max={600} step={0.1} unit="s" defaultValue={view.loopSeconds} disabled={lengthSet} title={lengthHint(false, lengthSet)} onChange={(v) => ed.setProject({ duration: v })} />
+          )}
+        </div>
+        <NumberField label="Frames" value={Math.max(1, Math.round(project.duration * project.fps))} min={1} max={600 * project.fps} integer defaultValue={4 * project.fps} disabled={lengthSet} title={lengthSet ? 'The length follows the Media Timeline' : 'The project length counted in frames'} onChange={(v) => ed.setProject({ duration: v / project.fps })} />
+        {(project.loops ?? 1) > 1 && <NumberField label="Export x" value={project.loops ?? 1} min={1} max={100} integer unit="cycles" defaultValue={1} title="An older setting: how many times the project plays in an exported video or sound file. It multiplies the Length." onChange={(v) => ed.setProject({ loops: v })} />}
       </div>
+      <p className="rs-insp__hint">{view.length.whole ? 'Loop is how long one loop lasts. Length is how many loops the project runs. Changing fps does not change the speed.' : 'Loop is how long one loop lasts. This length is not a whole number of loops (an older project, or the Media Timeline sets it), so it is shown in seconds.'}</p>
       <div className="rs-sheet__row">
         <span className="rs-sheet__lbl">Keep going</span>
         <CheckField value={!!project.keepGoing} onChange={(v) => ed.setProject({ keepGoing: v })} label={project.keepGoing ? 'On: time never starts over' : 'Off'} />

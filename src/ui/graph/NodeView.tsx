@@ -1,9 +1,10 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { clockOf } from '../../engine/lib/clock';
 import { libraryAssetName, nodeDisplayName } from '../lib/nodeTitle';
 import { motionLabels } from '../lib/driveLabels';
 import { MOTION_PORT } from '../../engine/define';
 import { nodeColor } from '../lib/family';
-import { defOf, GROUP_INPUT_TYPE, GROUP_TYPE, isBoundaryNode, NEW_PORT, PATH_SEP } from '../../engine/group';
+import { defOf, groupData, GROUP_INPUT_TYPE, GROUP_TYPE, isBoundaryNode, NEW_PORT, PATH_SEP } from '../../engine/group';
 import type { AnyNodeDef, InputSchema, NodeInstance, OutputSchema, ParamDef, SocketType } from '../../engine/types';
 import { Icon, type IconName } from '../components/Icon';
 import { KIND_ICON, kindOptions } from '../lib/outputInfo';
@@ -80,7 +81,7 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
         ioSig: ios,
         labelSig: def && ios ? JSON.stringify(motionLabels(s.level.nodes, s.level.edges, node.id, io.registry, libraryAssetName(io.library))) : '',
         // Loop snapping: a summary can say when the loop switch changed a typed value ("speed 2 → 3 to loop"); it gets the project's loop / length / rate.
-        clockKey: `${s.level.project.loop ? 1 : 0}|${Math.max(1, Math.round(s.level.project.duration * s.level.project.fps))}|${s.level.project.fps}`,
+        clockKey: `${s.level.project.loop ? 1 : 0}|${clockOf(s.level.project).loopFrames}|${s.level.project.fps}`,
         frameTxt: hasFrameParams(def) ? (() => { const z = frameSize(s.level.project, node); return `${z.width}×${z.height}`; })() : '',
         frozen: !s.path.length && frozenIds(app, s.graph).has(node.id),
       };
@@ -191,7 +192,7 @@ export const NodeView = memo(function NodeView({ node }: { node: NodeInstance })
         </button>
         {isGroup && (
           <button className="rs-node__hbtn rs-node__stack" data-nodrag title="A group: double-click (or Tab) to open it" aria-label="Open group" onClick={() => ed.enterGroup(node.id)}>
-            <Icon name="stack" size={16} />
+            <Icon name={(groupData(node).icon ?? 'stack') as IconName} size={16} />
           </button>
         )}
         {renaming ? (

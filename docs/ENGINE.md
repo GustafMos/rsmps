@@ -149,7 +149,20 @@ also proves the WGSL is valid.
 
 ## Time, batch, proxy
 
-- `ctx.time`: `phase`, `frame`, `seconds`, `fps`, `duration`, `loop`.
+- `ctx.time`: `phase`, `frame`, `seconds`, `fps`, `duration`, `loopSeconds`, `loopFrames`, `loop`.
+- **Two lengths (the split clock).** `project.loopLength` (seconds, optional) is the MASTER LOOP: what everything that repeats follows. `project.duration`
+  is only how long the project runs (playback wraps at its end, an export renders it, times the export's `loops`). Absent `loopLength` means
+  `duration`, so every file from before the split behaves exactly as it did (same numbers, same cache keys, same pictures). The UI shows a whole
+  number of loops as Length and writes `duration = loop * n`; a Media Timeline that sets the project length can leave a non-multiple.
+- **`lib/clock.ts` is the one place for clock maths**: `clockOf(project)` (`loopSeconds`, `loopFrames`, `totalFrames`), `phaseAt(frame, clock)`,
+  `frameDistance(from, to, clock)` (signed, wraps over the LOOP when Loop is on; `engine.frameOffset` is this). `loopClockOf` in `loop-snap.ts` and
+  `ctx.time` are built from it. Do not write `Math.round(duration * fps)` in a node.
+- **Rule: animate from `phase`, which is the master loop.** A node that needs a count of frames or seconds per loop (a seeded sequence, a wrap, a
+  simulation that starts over at the seam) reads `time.loopFrames` / `time.loopSeconds`, never `time.duration`. Read `duration` only for "how long the
+  project runs" (a clip that spans the project, cue times, an estimate of frames to cache, a bake).
+- `ctx.pull(input, { duration, loop })` (Repeat) gives its input another clock: inside it the overridden `duration` IS the loop (the master loop is
+  dropped for that scope), so Repeat is unchanged.
+- Cache keys carry `loopLength` next to `duration` only when it is set (`fullKey`, `structSig`), so old keys are unchanged.
 - `ctx.pull(input, { seconds })` re-evaluates an input at another time (echo, retime, loop cross-fade).
 - Batch: the graph runs once per item. `media-in` picks its asset by `ctx.item.index`. Nodes never
   see lists of images.
@@ -680,6 +693,7 @@ Terrain keeps its black wire and strip as the single exception. A node's strip c
 - **A copy never shares a stored result.** Duplicate, paste, a saved node and an imported file strip the result handle of the node and of everything inside it (`withoutProcessResults`): the
   stored data is owned by the original node (`bake:<project>:<node id or path>`). Stored data no node references any more is removed when a project is LOADED
   (`processes.prune(id, graph, { unreferenced: true })`), never right after a delete, so undo can bring a node back with its result.
+- **Make it a node** (`engine/make-node.ts`, sheet `ui/dialogs/MakeNodeDialog.tsx`, `Editor.makeNode`): selection toolbar / context menu -> one pure step (one undo): `makeGroup` (ports from the wires that cross the selection) + the chosen settings exposed under their names + `color` (a category: its drawer and stripe), `icon` (one of `GROUP_ICONS`, a subset of the UI icon set), `guide` (`{ does, steps }`, at most `GROUP_GUIDE_STEPS` = 4 steps; `groupDefOf` turns it into the node's `guide`, `does` is also the description) and per-setting `GroupExposed.advanced` (the setting carries `advanced: true` in the group's definition, so it sits behind the node's "Advanced settings" box like a built-in node's). Pre-tick rule (`settingChoices`): a setting is ticked when its stored value differs from its default (deep compare) and it is not driven by a wire (the wire would win over a value on the node) and it is not an "Only affect" channel switch; names are the setting's label, "<node> <setting>" on a clash, then a number. All words are cut to `GROUP_TEXT_MAX` and checked by `cleanGroupParams` (saving and `parseNodePresetFile`): unknown icon / category dropped (own keys only: `in CATEGORIES` accepts `__proto__`), guide trimmed, labels capped. Old groups and `.rsmps-node.json` files without the new fields load unchanged. A group is still not registered through `Registry.register`, so a made node does NOT get the kernel's "Only affect" section; its inner picture effects have it and can be ticked into the node. The four "Build your own" templates (`io/templates-made.ts`: RGB split, VHS tear, Block glitch, Scan jitter) are made nodes stored as data; `templates-made.test.ts` checks every stored setting against the real node's setting (type and range) and that each shows its effect at frame 0.
 - **Saved group nodes are data only** (`io/node-presets.ts`, `io.nodePresets`): a `.rsmps-node.json` file is `{ schema: 'rsmps/node', version: 1, name, category, keywords, description, group }`,
   at most 2 MB, every node type inside must exist, nesting within the cap; nothing in it is run as code. Adding one makes an editable copy, never a live link.
 

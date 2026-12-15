@@ -235,7 +235,7 @@ export default defineNode({
     const base = { n, cycles, tilt: deg(p.tilt), turn: deg(p.turn), fold: deg(p.fold), depth: p.depth, cameraDepth: p.depth * CAMERA };
     // sized by the still pose over the whole loop, so the hand sway moves the shape without making it breathe
     const fit = (p.scale * 0.5) / Math.max(1e-6, extentFor(base));
-    const loop = time.loop ? time.duration : 0;
+    const loop = time.loop ? time.loopSeconds : 0;
     const sway = (k: number) => (p.sway > 0 ? deg(p.sway) * wander(time.seconds, p.swaySpeed, 0.45, 11 + k, loop) : 0);
     const pts = hypercubePoints({ ...base, phase: time.phase, tilt: base.tilt + sway(0), turn: base.turn + sway(1) });
     const pos = p.center as number[];

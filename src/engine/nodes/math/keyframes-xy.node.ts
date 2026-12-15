@@ -77,7 +77,7 @@ export default defineNode({
       const u = ctx.time.phase * p.repeat;
       t = p.repeat > 1 || p.mode === 'path' ? u - Math.floor(u) : u;
       loopCurves = p.loop === 'always' || (p.loop === 'project' && ctx.time.loop);
-      perSecond = p.repeat / Math.max(1e-9, ctx.time.duration);
+      perSecond = p.repeat / Math.max(1e-9, ctx.time.loopSeconds);
     }
     const pts = validPoints(p.points);
     const pos = (tt: number): Pt => (p.mode === 'path' ? pathAt(pts, tt, p.closed) : [evalCurve(p.xCurve, tt, { loop: loopCurves }), evalCurve(p.yCurve, tt, { loop: loopCurves })]);

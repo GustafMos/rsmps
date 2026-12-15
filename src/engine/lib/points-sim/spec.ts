@@ -84,8 +84,8 @@ export function birthWindow(s: PointsSimSpec, i: number): [number, number] {
 }
 
 /** The frame the clock asks for: with Loop on the simulation starts again every loop. */
-export function simFrame(time: { frame: number; duration: number; fps: number; loop: boolean }): number {
-  const total = Math.max(1, Math.round(time.duration * time.fps));
+export function simFrame(time: { frame: number; duration: number; loopSeconds?: number; fps: number; loop: boolean }): number {
+  const total = Math.max(1, Math.round((time.loopSeconds ?? time.duration) * time.fps));
   return time.loop ? ((time.frame % total) + total) % total : Math.max(0, time.frame);
 }
 

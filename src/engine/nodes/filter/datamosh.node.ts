@@ -49,7 +49,7 @@ export default defineNode({
     const gpu = ctx.gpu;
     if (p.holdLength <= 0) return { image: src };
     const t = ctx.time;
-    const T = Math.max(1, Math.round(t.duration * t.fps));
+    const T = Math.max(1, Math.round(t.loopSeconds * t.fps));
     const f = ((t.frame % T) + T) % T;
     const s = Math.round(p.holdStart * T);
     const L = Math.max(1, Math.round(p.holdLength * T));

@@ -61,16 +61,17 @@ export default defineNode({
   async render(ctx) {
     const p = ctx.params;
     if (p.speed === 1 && !p.reverse && !p.pingPong && p.holdFps <= 0 && p.repeat) return { image: ctx.in.image };
-    const { duration, fps } = ctx.time;
-    const r = retimeLoop(p, { loop: ctx.time.loop, frames: Math.max(1, Math.round(duration * fps)), fps });
+    const { loopFrames, fps, duration } = ctx.time;
+    const cycle = ctx.time.loopSeconds;
+    const r = retimeLoop(p, { loop: ctx.time.loop, frames: loopFrames, fps });
     let t = ctx.time.seconds;
     if (r.holdFps > 0) t = Math.floor(t * r.holdFps + 1e-6) / r.holdFps;
     const x = t * r.speed;
     let s: number;
     if (p.pingPong) {
-      const m = mod(x, duration * 2);
-      s = m < duration ? m : duration * 2 - m;
-    } else if (p.repeat) s = mod(x, duration);
+      const m = mod(x, cycle * 2);
+      s = m < cycle ? m : cycle * 2 - m;
+    } else if (p.repeat) s = mod(x, cycle);
     else s = Math.min(duration, Math.max(0, x));
     if (p.reverse) s = Math.max(0, duration - 1 / fps - s);
     return { image: await ctx.pull('image', { seconds: s }) };

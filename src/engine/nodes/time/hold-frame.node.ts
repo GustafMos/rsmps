@@ -36,7 +36,7 @@ export default defineNode({
     const p = ctx.params;
     const src = ctx.in.image;
     const fps = ctx.time.fps;
-    const clock = { frame: ctx.time.frame, fps, duration: ctx.time.duration, loop: ctx.time.loop };
+    const clock = { frame: ctx.time.frame, fps, duration: ctx.time.loopSeconds, loop: ctx.time.loop };
     const cur = ctx.in.hold;
     if (cur === null || cur === undefined) {
       if (!p.holdOn) return { image: src };

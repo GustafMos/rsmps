@@ -41,7 +41,7 @@ export default defineNode({
     const p = ctx.params;
     const src = ctx.in.image;
     if (p.count <= 0 || p.decay <= 0) return { image: src };
-    const { fps, duration, loop } = ctx.time;
+    const { fps, loopSeconds: duration, loop } = ctx.time;
     const now = ctx.time.seconds;
     const images: ImageValue[] = [src];
     const weights = [1];

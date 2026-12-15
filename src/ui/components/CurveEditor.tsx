@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { clockOf } from '../../engine/lib/clock';
+import { loopPhase } from '../lib/keying';
 import { FloatingPanel } from './FloatingPanel';
 import type { CurveKey, CurveValue } from '../../engine/types';
 import {
@@ -81,7 +83,7 @@ export function CurveEditor({ title, curve, min, max, onChange, onClose }: {
   latest.current = c;
   const viewRef = useRef(view);
   viewRef.current = view;
-  const frames = Math.max(1, Math.round(project.duration * project.fps));
+  const frames = clockOf(project).loopFrames;
   const selIdx = Math.min(sel, c.keys.length - 1);
 
   /* ------------------------------ coordinate maps ------------------------------ */
@@ -235,7 +237,7 @@ export function CurveEditor({ title, curve, min, max, onChange, onClose }: {
   useEffect(() => {
     const place = () => {
       const st = io.player.getState();
-      const phase = st.totalFrames > 0 ? st.frame / st.totalFrames : 0;
+      const phase = st.totalFrames > 0 ? loopPhase(st.frame, st.totalFrames, ed.state.graph.project) : 0;
       const el = head.current;
       if (!el || !cv.current) return;
       const x = toPx(phase, 0).x;
@@ -407,7 +409,7 @@ export function CurveEditor({ title, curve, min, max, onChange, onClose }: {
   };
   const insertAtPlayhead = () => {
     const st = io.player.getState();
-    const t = st.totalFrames > 0 ? st.frame / st.totalFrames : 0;
+    const t = st.totalFrames > 0 ? loopPhase(st.frame, st.totalFrames, ed.state.graph.project) : 0;
     const r = addKey(c, t, evalCurve(c, t, { loop }), 'smooth', { loop });
     apply(r.curve);
     setSel(r.index);

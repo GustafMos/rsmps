@@ -68,7 +68,7 @@ export default defineNode({
     if (!raw) return {};
     const p = applyCameraLight(ctx.params, ctx.in.camera);
     const head = await pointsOnCpu(ctx.gpu, raw);
-    const { fps, duration, loop } = ctx.time;
+    const { fps, loopSeconds: duration, loop } = ctx.time;
     const now = ctx.time.seconds;
     const step = Math.max(1, Math.round(ctx.params.step));
     let samples = trailSamples(head.count, ctx.params.length);

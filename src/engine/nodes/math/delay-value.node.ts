@@ -37,7 +37,7 @@ export default defineNode({
     const fps = ctx.time.fps;
     const back = Math.round(p.units === 'frames' ? p.amount : p.amount * fps);
     if (back <= 0 || (ctx.in.value === null && ctx.in.vector === null)) return { value: ctx.in.value, vector: ctx.in.vector };
-    const clock = { frame: ctx.time.frame, fps, duration: ctx.time.duration, loop: ctx.time.loop };
+    const clock = { frame: ctx.time.frame, fps, duration: ctx.time.loopSeconds, loop: ctx.time.loop };
     const frame = pastFrame(clock, back, p.loopAware);
     const seconds = frame / fps;
     return {

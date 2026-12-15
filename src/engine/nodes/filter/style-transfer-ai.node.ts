@@ -29,6 +29,7 @@ import { STYLE_AI_MESSAGES, STYLE_AI_MODEL, getStyleAiService } from '../../lib/
 import { joinFrame, mixStats, resizeRgba, styleMix, stylePlan, styleProgress, styleTileCount, styleTiles, styleWorkSize, toRgba, type StyleDrive, type StyleTiming } from '../../lib/style-ai-math';
 import { STYLE_LOOKS, crawlCycles, crawlField, encodeContent, encodeMaterial, paintStyleFrame, styleLook, styleRecipe, styleScratch, type StyleFeatures, type StyleLook, type StyleMaterial, type StyleMode } from '../../lib/style-ai-swap';
 import { stableStringify } from '../../lib/stable-json';
+import { clockOf } from '../../lib/clock';
 import type { ImageValue, ProcessCtx } from '../../types';
 
 interface TimingParams {
@@ -344,7 +345,7 @@ export default defineNode({
       return `${stableStringify({ ...timing, material: look.material, pieces: swap ? look.pieces : 0, push: look.push, passes: look.passes, crawl: swap ? look.crawl : 0, texture: p.texture })}|${sigs.a ?? ''}|${sigs.b ?? ''}|${sigs.style ?? ''}`;
     },
     estimate: (p, project) => {
-      const total = Math.max(1, Math.round(project.duration * project.fps));
+      const total = clockOf(project).loopFrames;
       const frames = stylePlan(timingOf(p, total, project.loop)).count;
       const look = styleLook(p);
       // Per square of the painting: both pictures in, the painting out, and for every further pass the painting in and out again.
@@ -365,7 +366,7 @@ export default defineNode({
     // A painting made for one batch item serves only that item.
     const itemOk = !result || result.meta.item === null || result.meta.item === undefined || result.meta.item === ctx.item.index;
     const meta = result && seq && itemOk ? result.meta : null;
-    const total = Math.max(1, Math.round(ctx.time.duration * ctx.time.fps));
+    const total = Math.max(1, Math.round(ctx.time.loopSeconds * ctx.time.fps));
     // A stored painting is shown with the timing it was made with (it may be stale); without one, the settings as they are now.
     const timing: StyleTiming = meta
       ? { drive: (meta.drive as StyleDrive) ?? 'loop', start: num(meta.start, 0), length: num(meta.length, 1), frames: Math.max(1, num(meta.frames, total)), loop: meta.loop !== false }

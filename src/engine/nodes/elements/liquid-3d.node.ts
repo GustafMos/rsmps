@@ -217,7 +217,7 @@ export default defineNode({
     if (thingsWired) spec.feed = ctx.path;
 
     // time: the liquid starts at "Start at"; with Loop on it starts again from there every loop
-    const total = Math.max(1, Math.round(ctx.time.duration * fps));
+    const total = Math.max(1, Math.round(ctx.time.loopSeconds * fps));
     const frame = ctx.time.loop ? ((ctx.time.frame % total) + total) % total : ctx.time.frame;
     const k = Math.max(0, frame - Math.round((p.startAt as number) * fps));
     // the solid things wired in: now, and at another frame of the run (asked for at that time)

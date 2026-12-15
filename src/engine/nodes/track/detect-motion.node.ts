@@ -38,7 +38,7 @@ export default defineNode({
   summary: (p) => `vs ${p.frames} frame${p.frames === 1 ? '' : 's'} ago · > ${p.threshold}`,
   async render(ctx) {
     const p = ctx.params;
-    const { fps, duration, loop, seconds } = ctx.time;
+    const { fps, loopSeconds: duration, loop, seconds } = ctx.time;
     const dt = p.frames / fps;
     let target = seconds - dt;
     if (loop) target = wrapSeconds(target, duration, fps);

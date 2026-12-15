@@ -15,7 +15,7 @@ export interface TimeCtx {
 export async function pullFrames(ctx: TimeCtx, input: string, frames: number): Promise<ImageValue | null> {
   const t = ctx.time;
   let seconds = t.seconds + frames / t.fps;
-  if (t.loop) seconds = wrapSeconds(seconds, t.duration, t.fps);
+  if (t.loop) seconds = wrapSeconds(seconds, t.loopSeconds, t.fps);
   else seconds = Math.max(0, seconds);
   const v = (await ctx.pull(input as never, { seconds })) as SocketValueMap[keyof SocketValueMap] | null;
   return v && typeof v === 'object' && 'texture' in v ? (v as ImageValue) : null;

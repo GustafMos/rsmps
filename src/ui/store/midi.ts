@@ -3,6 +3,8 @@
  * Mappings live in the project (`GraphDoc.midiMap`, undoable); the mapped value is written INTO the parameter through the editor's
  * `setParam`, so it is saved like a hand edit and exports see it. One MIDI access of our own: it does not touch the audio engine's.
  */
+import { clockOf } from '../../engine/lib/clock';
+import { keyClockOf } from '../lib/keying';
 import { addNode, connect } from '../../engine/graph';
 import {
   applyMessage,
@@ -297,8 +299,8 @@ export class MidiController {
       this.live.set(m.id, r.position);
       this.pending.set(`${m.node} ${m.param}`, { node: m.node, param: m.param, value: r.value });
       if (this.rec && this.rec.node === m.node && this.rec.param === m.param && typeof r.value === 'number') {
-        const dur = Math.max(1e-6, this.ed.state.graph.project.duration);
-        this.rec.samples.push({ t: Math.min(1, this.io.player.getState().seconds / dur), v: r.value });
+        const k = keyClockOf(this.ed.state.graph.project, this.io.player.getState().seconds);
+        this.rec.samples.push({ t: Math.min(1, k.seconds / Math.max(1e-6, k.duration)), v: r.value });
       }
     }
     if (this.pending.size && !this.raf) this.raf = requestAnimationFrame(() => this.flush());
@@ -377,7 +379,7 @@ export class MidiController {
     this.io.player.pause();
     if (!commit || !r.samples.length) return this.ed.toast(commit ? 'Nothing was recorded.' : 'Recording canceled.', 'info');
     const g = this.ed.state.graph;
-    const frames = Math.max(2, Math.round(g.project.fps * g.project.duration));
+    const frames = Math.max(2, clockOf(g.project).loopFrames);
     const curve = automationCurve(r.samples, r.start, frames, r.range);
     this.ed.edit((doc) => {
       const target = doc.nodes.find((n) => n.id === r.node);

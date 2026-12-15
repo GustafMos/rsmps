@@ -1,3 +1,4 @@
+import { clockOf } from '../../engine/lib/clock';
 import { useMemo } from 'react';
 import { libraryAssetName, nodeDisplayName } from '../lib/nodeTitle';
 import { CATEGORIES, type ParamDef } from '../../engine/types';
@@ -42,7 +43,7 @@ export function NodeList() {
     try {
       const params: Record<string, unknown> = {};
       for (const [k, p] of Object.entries(def.params as Record<string, ParamDef>)) params[k] = n.params[k] ?? p.absent ?? p.default;
-      const frames = Math.max(1, Math.round(project.duration * project.fps));
+      const frames = clockOf(project).loopFrames;
       const line = summaryLine(def, params, wiredSet, { loop: !!project.loop, frames, fps: project.fps });
       return n.type === 'microphone' && !n.bypass && !missingInputs(def, wiredSet).length ? micStatusLine(line, audio.running, audio.micState) : line;
     } catch {

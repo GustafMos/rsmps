@@ -421,8 +421,9 @@ const inputsFor = (t: Harness, row: Row): Record<string, never> => {
   return { ...base, ...(row.extra ? row.extra(t) : {}) } as never;
 };
 
+/** AUDIT_LOOP_HALF=1 runs the same table with the project twice as long as the master loop (see LoopCheckOptions.halfLoop). */
 /** AUDIT_LOOP_OFF=1 runs the same table with Loop OFF: the rows that fail there are the ones the loop switch (and loop snapping) is responsible for. */
-const project = (frames: number): LoopCheckOptions => ({ frames, fps: 8, size: SIZE, project: process.env.AUDIT_LOOP_OFF ? { loop: false } : undefined });
+const project = (frames: number): LoopCheckOptions => ({ frames, fps: 8, size: SIZE, project: process.env.AUDIT_LOOP_OFF ? { loop: false } : undefined, halfLoop: !!process.env.AUDIT_LOOP_HALF });
 
 describe('loop audit', () => {
   it('writes the inventory (loop-audit.tsv in the OS temp dir)', () => {
@@ -483,6 +484,11 @@ describe('loop audit', () => {
     expect(r.motion, `${r.text}: it must move`).toBeGreaterThan(row.motion ?? 0.05);
     if (row.seam !== 'skip') expect(r.seam, r.text).toBeLessThan(row.tol ?? LOOP_SEAM_OK);
     if (row.exact) expect(r.exactDiff, r.text).toBe(0);
+    // AUDIT_LOOP_HALF=1: the project is twice the master loop (loopLength = half of duration): the second half must equal the first.
+    if (r.halfDiff !== undefined) {
+      if (row.exact) expect(r.halfDiff, r.text).toBe(0);
+      else expect(r.halfDiff, r.text).toBeLessThan((row.tol ?? LOOP_SEAM_OK) * Math.max(r.max, 1e-3));
+    }
   }, 240_000);
   /** Strips to LOOK at: the last four frames of the loop, then the first four (the wrap is in the middle). */
   it('writes PNG strips of Infinite Zoom across the wrap', async () => {
