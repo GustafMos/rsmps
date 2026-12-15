@@ -11,6 +11,16 @@ five slowest steps overall, the heaviest projects, and a per-node table (ms per 
 Code: `src/bench/speed.ts`, `scripts/speed.mjs`. `release.yml` runs it after the installers are up on ubuntu (software Vulkan, so the
 numbers are relative) and attaches `speed-report.md` to the release; the job is `continue-on-error` and has a 5 minute limit.
 
+## Every node type on its own
+
+`SWEEP_RUN=1 SWEEP_OUT=out/node-sweep.json npx vitest run src/bench/node-sweep.test.ts` (`SWEEP_ONLY=a,b`, `SWEEP_CATEGORY=track`) evaluates every
+node type alone in a tiny graph with animated sources and writes a table sorted by the page's own time per frame, with the time spent
+waiting inside read-backs. Use it to find what is worth moving to the graphics card or to the Rust core (docs/RUST.md). Add
+`--pool=forks --execArgv=--cpu-prof --execArgv=--cpu-prof-dir=out/prof` for a CPU profile of the run.
+
+Live work has its own two benches: `LIVE_BENCH=1 npx vitest run src/bench/live-history.bench.test.ts` (look-back effects on a live source)
+and `FINDER_BENCH=1 npx vitest run src/engine/lib/track-detect.bench.test.ts` (finders with and without the wait).
+
 ## The 200 node edit benchmark
 
 `src/bench/big-graph.ts` makes a deterministic 200 node project (lanes of common 2D nodes from noise / gradient / shape / pattern /

@@ -3,6 +3,7 @@ import { MAX_PULLS, pastFrame } from '../../lib/util-history';
 
 export default defineNode({
   id: 'hold-frame',
+  holdsLiveMoments: true,
   title: 'Hold Frame',
   category: 'time',
   description:
