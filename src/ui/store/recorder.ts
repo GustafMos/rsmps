@@ -11,6 +11,7 @@
  *
  * The encoding is `LiveRecorder` (src/io/live-record.ts), the same one the Webcam's Record uses.
  */
+import { clockOf } from '../../engine/lib/clock';
 import { nodeAtPath } from '../../engine/group';
 import { defaultParams } from '../../engine/engine';
 import { liveOrientOfNode, liveSourceOfNode, liveTakeLabel } from '../../engine/lib/live-source';
@@ -496,7 +497,7 @@ export class RecorderController {
       ed.toast(err instanceof Error ? err.message : String(err), 'error');
       return true;
     }
-    const loopFrames = settings.time === 'loop' && graph.project.loop ? Math.max(1, Math.round(graph.project.duration * fps)) : null;
+    const loopFrames = settings.time === 'loop' && graph.project.loop ? clockOf({ ...graph.project, fps }).loopFrames : null;
     const take: SmoothTake = { nodeId, settings, inputs: made, fps, loopFrames, askedAt: env.now(), playAt: 0, date: new Date(), stopSignals: null, motion: [], prevViewed, wasPlaying };
     this.smooth = take;
     this.download = settings.download;

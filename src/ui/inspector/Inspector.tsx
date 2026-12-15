@@ -33,7 +33,7 @@ import { FontField } from '../components/FontField';
 import { CurveField } from '../components/CurveField';
 import { paletteInputPort } from '../lib/sockets';
 import { visibleParams } from '../lib/layout';
-import { findKeying, keyKindOf, keyState, valueAt as keyedValueAt } from '../lib/keying';
+import { findKeying, keyClockOf, keyKindOf, keyState, valueAt as keyedValueAt } from '../lib/keying';
 import { changedAdvanced, hasAdvanced, isAdvancedParam } from '../../engine/lib/advanced';
 import { useApp, useDef, useEd, usePlayer } from '../store/context';
 import { bakeSelection } from '../store/bake';
@@ -743,7 +743,7 @@ function ParamControl({ node, def, keyName, p, isWired, via, wiredFrom, pinned, 
     },
     () => (keyKind ? keyState(ed.level, node.id, keyName, ed.keyClock()) : 'none'),
   );
-  const value = keying ? keyedValueAt(level, node.id, keyName, { seconds: keySeconds, duration: level.project.duration, fps: level.project.fps }, level.project.loop) : node.params[keyName] ?? p.absent ?? p.default;
+  const value = keying ? keyedValueAt(level, node.id, keyName, keyClockOf(level.project, keySeconds), level.project.loop) : node.params[keyName] ?? p.absent ?? p.default;
   const set = (v: unknown) => (keying ? void ed.keySetting(node.id, keyName, v, { quiet: true, coalesce: `k:${node.id}:${keyName}` }) : ed.setParam(node.id, keyName, v));
   const isCode = p.type === 'string' && p.kind === 'code';
   // a color list with a dot on every stop: the rows say what is wired into each one, and unwire it

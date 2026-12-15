@@ -1136,7 +1136,7 @@ export type Category = keyof typeof CATEGORIES;
 /** What a node summary may know about the project clock (see lib/loop-snap.ts): lets it say "speed 2 → 3 to loop". */
 export interface LoopClockInfo {
   loop: boolean;
-  /** Loop length in frames. */
+  /** Master loop length in frames. */
   frames: number;
   fps: number;
 }
@@ -1148,10 +1148,14 @@ export interface TimeInfo {
   /** Integer frame index. */
   readonly frame: number;
   readonly fps: number;
-  /** Project duration in seconds. */
+  /** Project length in seconds: how long the project runs. For anything that repeats use `loopSeconds`. */
   readonly duration: number;
+  /** Master loop length in seconds (`ProjectSettings.loopLength`, or `duration` when that is absent). Reading it marks the node time-dependent. */
+  readonly loopSeconds: number;
+  /** Master loop length in frames (at least 1). */
+  readonly loopFrames: number;
   /**
-   * 0..1 position inside the project loop (frame / totalFrames). ALWAYS animate from
+   * 0..1 position inside the master loop ((frame mod loopFrames) / loopFrames). ALWAYS animate from
    * `phase` with whole `cycles` (e.g. `sin(phase * TAU * cycles)`) so the result loops seamlessly.
    */
   readonly phase: number;
@@ -1995,9 +1999,11 @@ export interface ProjectSettings {
   width: number;
   height: number;
   fps: number;
-  /** Seconds. */
+  /** Project length in seconds: how long the project runs (playback, export). */
   duration: number;
-  /** One-click looping: every built-in animator repeats exactly over `duration`. */
+  /** Master loop length in seconds: what everything that repeats follows. Absent = `duration` (files from before the split behave exactly as before). See lib/clock.ts. */
+  loopLength?: number;
+  /** One-click looping: every built-in animator repeats exactly over the loop length (`loopLength`, or `duration` when absent). */
   loop: boolean;
   /** Time keeps running and never starts over (like going live), so a Repeat with Keep running really keeps running. Exports still use Length x Loops. Absent = off. */
   keepGoing?: boolean;

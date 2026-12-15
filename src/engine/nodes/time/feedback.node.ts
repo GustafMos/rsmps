@@ -156,7 +156,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     // starts fresh. A preview that started cold has less history (the engine caps delayed steps); an export is exact.
     if (ctx.inputSignature('loopBack') !== '') {
       const t = ctx.time;
-      const total = Math.max(1, Math.round(t.duration * t.fps));
+      const total = Math.max(1, Math.round(t.loopSeconds * t.fps));
       const depth = ctx.delayDepth;
       const room = Math.min(K, t.loop ? total : K) - 1;
       const hasPast = t.loop ? total > 1 : Math.round(t.frame) > 0;
@@ -183,7 +183,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     }
 
     const t = ctx.time;
-    const total = Math.max(1, Math.round(t.duration * t.fps));
+    const total = Math.max(1, Math.round(t.loopSeconds * t.fps));
     const loop = t.loop;
     const f = loop ? mod(t.frame, total) : Math.max(0, t.frame);
 

@@ -413,7 +413,7 @@ export default defineNode({
     const cs = colorSources(ctx, ['tintA', 'tintB']);
     const textures: Record<string, ImageValue | null> = { s0: src, ...cs.textures };
     if (timed) {
-      const { fps, duration, loop, seconds } = ctx.time;
+      const { fps, loopSeconds: duration, loop, seconds } = ctx.time;
       const frames: ImageValue[] = [src];
       for (let k = 1; k < slices; k++) {
         const target = seconds - (k * p.timeStep) / fps;

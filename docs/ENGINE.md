@@ -149,7 +149,20 @@ also proves the WGSL is valid.
 
 ## Time, batch, proxy
 
-- `ctx.time`: `phase`, `frame`, `seconds`, `fps`, `duration`, `loop`.
+- `ctx.time`: `phase`, `frame`, `seconds`, `fps`, `duration`, `loopSeconds`, `loopFrames`, `loop`.
+- **Two lengths (the split clock).** `project.loopLength` (seconds, optional) is the MASTER LOOP: what everything that repeats follows. `project.duration`
+  is only how long the project runs (playback wraps at its end, an export renders it, times the export's `loops`). Absent `loopLength` means
+  `duration`, so every file from before the split behaves exactly as it did (same numbers, same cache keys, same pictures). The UI shows a whole
+  number of loops as Length and writes `duration = loop * n`; a Media Timeline that sets the project length can leave a non-multiple.
+- **`lib/clock.ts` is the one place for clock maths**: `clockOf(project)` (`loopSeconds`, `loopFrames`, `totalFrames`), `phaseAt(frame, clock)`,
+  `frameDistance(from, to, clock)` (signed, wraps over the LOOP when Loop is on; `engine.frameOffset` is this). `loopClockOf` in `loop-snap.ts` and
+  `ctx.time` are built from it. Do not write `Math.round(duration * fps)` in a node.
+- **Rule: animate from `phase`, which is the master loop.** A node that needs a count of frames or seconds per loop (a seeded sequence, a wrap, a
+  simulation that starts over at the seam) reads `time.loopFrames` / `time.loopSeconds`, never `time.duration`. Read `duration` only for "how long the
+  project runs" (a clip that spans the project, cue times, an estimate of frames to cache, a bake).
+- `ctx.pull(input, { duration, loop })` (Repeat) gives its input another clock: inside it the overridden `duration` IS the loop (the master loop is
+  dropped for that scope), so Repeat is unchanged.
+- Cache keys carry `loopLength` next to `duration` only when it is set (`fullKey`, `structSig`), so old keys are unchanged.
 - `ctx.pull(input, { seconds })` re-evaluates an input at another time (echo, retime, loop cross-fade).
 - Batch: the graph runs once per item. `media-in` picks its asset by `ctx.item.index`. Nodes never
   see lists of images.

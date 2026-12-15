@@ -45,7 +45,7 @@ export default defineNode({
     const p = ctx.params;
     const cur = ctx.in.value;
     const fps = ctx.time.fps;
-    const clock = { frame: ctx.time.frame, fps, duration: ctx.time.duration, loop: ctx.time.loop };
+    const clock = { frame: ctx.time.frame, fps, duration: ctx.time.loopSeconds, loop: ctx.time.loop };
     const wraps = p.loopAware && clock.loop;
     const valueBack = async (back: number) => (back === 0 ? cur : ((await ctx.pull('value', { seconds: pastFrame(clock, back, p.loopAware) / fps })) ?? cur));
 

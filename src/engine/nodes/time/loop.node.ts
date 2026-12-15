@@ -30,7 +30,7 @@ export default defineNode({
   async render(ctx) {
     const p = ctx.params;
     if (p.blend <= 0) return { image: ctx.in.image };
-    const { fps, duration } = ctx.time;
+    const { fps, loopSeconds: duration } = ctx.time;
     const total = Math.max(1, Math.round(duration * fps));
     const frame = ctx.time.frame;
     const wrappedFrame = mod(frame, total);

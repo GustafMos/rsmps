@@ -6,6 +6,7 @@
  * - A vector setting (Move, Stretch...) is keyed by a Motion Path node in its "Two curves" mode.
  * A key sits at a place in the loop (0..1) = play-head time divided by the project length, like every other curve in the app.
  */
+import { clockOf } from '../../engine/lib/clock';
 import { addNode, connect } from '../../engine/graph';
 import type { Registry } from '../../engine/define';
 import { evalCurve, MIN_KEY_GAP, normalizeCurve } from '../../engine/lib/util-curve';
@@ -42,6 +43,23 @@ export interface Clock {
   seconds: number;
   duration: number;
   fps: number;
+}
+
+/**
+ * The clock the keyframe UI works on: one MASTER LOOP (the keyframe node animates from `phase`). With no `loopLength` set this is the plain
+ * play-head time and the project length, as before; with one, the time wraps into the loop.
+ */
+export function keyClockOf(project: { duration: number; fps: number; loopLength?: number }, seconds: number): Clock {
+  const loop = project.loopLength;
+  if (!(typeof loop === 'number' && loop > 0)) return { seconds, duration: project.duration, fps: project.fps };
+  return { seconds: seconds % loop, duration: loop, fps: project.fps };
+}
+
+/** Play-head frame -> position in the master loop (0..1). With no `loopLength` it is the old frame / totalFrames. */
+export function loopPhase(frame: number, totalFrames: number, project: { duration: number; fps: number; loopLength?: number }): number {
+  if (!(typeof project.loopLength === 'number' && project.loopLength > 0)) return frame / totalFrames;
+  const n = clockOf({ ...project, loop: true }).loopFrames;
+  return (frame % n) / n;
 }
 
 /** Where in the loop (0..1) a time falls. */

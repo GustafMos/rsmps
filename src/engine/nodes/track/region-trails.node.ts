@@ -54,7 +54,7 @@ export default defineNode({
   async render(ctx) {
     const p = ctx.params;
     const img = ctx.in.image;
-    const { frame, fps, duration, loop } = ctx.time;
+    const { frame, fps, loopSeconds: duration, loop } = ctx.time;
     // Regions at the current frame and at `length` earlier samples (newest first).
     const samples: Region[][] = [validRegions(ctx.in.regions.items)];
     for (let k = 1; k <= p.length; k++) {

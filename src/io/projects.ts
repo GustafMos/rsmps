@@ -111,7 +111,7 @@ export function parseGraph(raw: unknown): GraphDoc {
     ...(madeWith !== undefined ? { madeWith } : {}),
     name: typeof doc.name === 'string' ? doc.name : 'Untitled',
     // numbers are kept to a sane range (a file cannot ask for a 1e9-pixel picture or NaN frames); other settings stay as saved
-    project: { ...DEFAULT_PROJECT, ...rawProject, ...clampProject(rawProject), workMode: rawProject.workMode === 'live' || rawProject.workMode === 'render' ? rawProject.workMode : undefined },
+    project: cleanLoopLength({ ...DEFAULT_PROJECT, ...rawProject, ...clampProject(rawProject), workMode: rawProject.workMode === 'live' || rawProject.workMode === 'render' ? rawProject.workMode : undefined }, rawProject),
     nodes: doc.nodes,
     edges: doc.edges.map(cleanEdgeConvert),
     frames: Array.isArray(doc.frames) ? doc.frames : [],
@@ -470,4 +470,12 @@ function pickWithInput(): Promise<File | null> {
     document.body.appendChild(input);
     input.click();
   });
+}
+
+/** `loopLength` only survives when `clampProject` accepted it (a bad number, or one equal to the length, is dropped: absent already means the same). */
+function cleanLoopLength(project: ProjectSettings, raw: Partial<ProjectSettings>): ProjectSettings {
+  if (raw.loopLength === undefined) return project;
+  const kept = clampProject(raw).loopLength;
+  const { loopLength: _drop, ...rest } = project;
+  return kept === undefined ? rest : { ...rest, loopLength: kept };
 }

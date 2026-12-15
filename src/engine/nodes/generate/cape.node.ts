@@ -146,7 +146,7 @@ export default defineNode({
 
     const fps = Math.max(1, ctx.time.fps);
     const spec: CapeSpec = { width: p.width, length: p.length, fabric: fabricOf(p.fabric), quality: qualityOf(p.quality), fps };
-    const total = Math.max(1, Math.round(ctx.time.duration * fps));
+    const total = Math.max(1, Math.round(ctx.time.loopSeconds * fps));
     const frame = ctx.time.loop ? ((ctx.time.frame % total) + total) % total : ctx.time.frame;
     // the character of simulated frame j: this render's comes in as the input, others are asked for at their own time (only when it moves)
     const moves = ctx.inputVaries('character');

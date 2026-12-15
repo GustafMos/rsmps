@@ -227,7 +227,7 @@ export default defineNode({
     if (p.freeze) {
       ev = frozenGlitch(tp);
     } else {
-      total = Math.max(1, Math.round(ctx.time.duration * fps));
+      total = Math.max(1, Math.round(ctx.time.loopSeconds * fps));
       frame = loopFrame(ctx.time, 1);
       ev = glitchAt(frame, total, tp, { allowAlt, trigger: triggered });
     }

@@ -81,7 +81,7 @@ export default defineNode({
     const col = (mine: number[], theirs: number[]) => [...(own ? mine : theirs).slice(0, 3), 1];
     const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
     // the clock is only read while the wind blows, so a still sky stays cached
-    const motion = cloudMotion(p.wind, p.wind > 0 ? { seconds: ctx.time.seconds, phase: ctx.time.phase, loop: ctx.time.loop, duration: ctx.time.duration } : null);
+    const motion = cloudMotion(p.wind, p.wind > 0 ? { seconds: ctx.time.seconds, phase: ctx.time.phase, loop: ctx.time.loop, duration: ctx.time.loopSeconds } : null);
     const uniforms = {
       cover: coverOf(look.cover, p.cover),
       soft: clamp01(look.soft + (p.softness - 0.5)),

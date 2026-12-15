@@ -241,7 +241,7 @@ export default defineNode({
 
     const t = ctx.time;
     const fps = t.fps;
-    const total = Math.max(1, Math.round(t.duration * t.fps));
+    const total = Math.max(1, Math.round(t.loopSeconds * t.fps));
     const loop = t.loop;
     const f = loop ? mod(t.frame, total) : Math.max(0, t.frame);
     const W = p.seamless ? (loop ? Math.min(total, Math.round(3 * fps)) : Math.round(3 * fps)) : 0;

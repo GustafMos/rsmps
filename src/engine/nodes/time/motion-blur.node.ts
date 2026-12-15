@@ -127,7 +127,7 @@ export default defineNode({
     const gpu = ctx.gpu;
     // A still picture has no motion (the node's "needs" entry in the guide tells the user).
     if (!ctx.inputVaries('image') || p.shutter <= 0) return { image: src };
-    const { fps, duration, loop } = ctx.time;
+    const { fps, loopSeconds: duration, loop } = ctx.time;
     const now = ctx.time.seconds;
     const span = p.shutter / 360 / fps; // seconds the shutter is open
     const wrap = (s: number) => (loop ? mod(s, Math.max(1 / fps, duration)) : Math.max(0, s));

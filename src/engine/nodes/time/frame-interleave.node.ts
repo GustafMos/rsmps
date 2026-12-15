@@ -128,7 +128,7 @@ export default defineNode({
   },
   async render(ctx) {
     const p = ctx.params;
-    const { fps, duration } = ctx.time; // reading `duration` / `frame` makes the node per-frame (it must: it picks a different wire)
+    const { fps, loopSeconds: duration } = ctx.time; // reading `duration` / `frame` makes the node per-frame (it must: it picks a different wire)
     const total = Math.max(1, Math.round(duration * fps));
     const n = mod(ctx.time.frame, total);
     const count = Math.max(1, p.count);

@@ -13,7 +13,7 @@ export function paletteTexture(gpu: NodeGpu, colors: PaletteValue['colors']): { 
  * Reading it marks the node time-dependent.
  */
 export function loopFrame(time: TimeInfo, hold = 1): number {
-  const total = Math.max(1, Math.round(time.duration * time.fps));
+  const total = time.loopFrames;
   const f = Math.floor(time.phase * total + 1e-6) % total;
   const h = Math.max(1, Math.round(hold));
   return f - (f % h);

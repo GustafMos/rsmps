@@ -159,7 +159,7 @@ export default defineNode({
     const time = ctx.time;
     const ph = time.phase;
     const TAU = Math.PI * 2;
-    const total = Math.max(1, Math.round(time.duration * time.fps));
+    const total = Math.max(1, Math.round(time.loopSeconds * time.fps));
 
     const layout: LayoutOptions = {
       layout: p.layout as FrameLayout,
@@ -179,7 +179,7 @@ export default defineNode({
     const panes = layoutPanes(layout, tm.travelSteps * ph, !endless);
 
     // camera: whole orbits and whole swings per loop, so the last frame joins the first
-    const loop = time.loop ? time.duration : 0;
+    const loop = time.loop ? time.loopSeconds : 0;
     const sway = (k: number) => (p.sway > 0 ? p.sway * wander(time.seconds, 0.25, 0.45, 23 + k, loop) : 0);
     const yaw = p.yaw + 360 * (((Math.round(p.orbit) * ph) % 1) + 1) + p.swing * Math.sin(TAU * Math.round(p.swingCycles) * ph) + sway(0);
     const cam = orbitCamera(yaw, p.tilt + sway(1), p.distance * fitDistance(layoutRadius(layout), p.fov), p.fov);

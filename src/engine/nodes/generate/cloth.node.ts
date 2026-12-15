@@ -166,7 +166,7 @@ export default defineNode({
       }
     }
 
-    const total = Math.max(1, Math.round(ctx.time.duration * fps));
+    const total = Math.max(1, Math.round(ctx.time.loopSeconds * fps));
     const frame = ctx.time.loop ? ((ctx.time.frame % total) + total) % total : ctx.time.frame;
     const sig = clothSignature(settings, JSON.stringify([hold, p.drop, p.wind, p.windDir, wired ? '' : p.shape]), ctx.inputSignature('models'));
     let first: DrapeStart | null = null;

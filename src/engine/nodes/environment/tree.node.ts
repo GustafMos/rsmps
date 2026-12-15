@@ -179,7 +179,7 @@ export default defineNode({
       colorMode: 'model',
     };
     const wantModel = ctx.wants('model');
-    const clock = windClock(p.wind > 0 ? { seconds: ctx.time.seconds, phase: ctx.time.phase, loop: ctx.time.loop, duration: ctx.time.duration } : STILL_TIME); // the clock is read only when there is wind, so a still plant stays cached
+    const clock = windClock(p.wind > 0 ? { seconds: ctx.time.seconds, phase: ctx.time.phase, loop: ctx.time.loop, duration: ctx.time.loopSeconds } : STILL_TIME); // the clock is read only when there is wind, so a still plant stays cached
     const barkMat = withPictureColor(null, barkPic);
     const leafMat = withPictureColor(null, leafPic);
 

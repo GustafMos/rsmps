@@ -215,7 +215,7 @@ export default defineNode({
     // which frame of the loop the damage belongs to (0 when still)
     let pose = 0;
     if (p.shimmer) {
-      const frames = Math.max(1, Math.round(ctx.time.duration * ctx.time.fps));
+      const frames = Math.max(1, Math.round(ctx.time.loopSeconds * ctx.time.fps));
       pose = Math.floor(ctx.time.phase * frames + 1e-4) % frames;
     }
     const gens = Math.max(1, Math.round(p.generations));

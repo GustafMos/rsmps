@@ -66,7 +66,7 @@ export default defineNode({
       (p.mode === 'slew' && p.riseRate <= 0 && p.fallRate <= 0);
     if (passThrough) return { value: input, vector: inVec };
     const fps = ctx.time.fps;
-    const clock = { frame: ctx.time.frame, fps, duration: ctx.time.duration, loop: ctx.time.loop };
+    const clock = { frame: ctx.time.frame, fps, duration: ctx.time.loopSeconds, loop: ctx.time.loop };
 
     // How far back to look, and (for spring) the kernel.
     let windowSeconds: number;
