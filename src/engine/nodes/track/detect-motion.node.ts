@@ -1,6 +1,6 @@
 import { defineNode } from '../../define';
 import { DETECT_PARAMS } from '../../lib/track-core';
-import { regionsFromStrength } from '../../lib/track-detect';
+import { regionsFromStrengthLive } from '../../lib/track-detect';
 import { wrapSeconds } from '../../lib/util-time';
 import { gaussianBlur } from '../filter/blur.node';
 
@@ -61,7 +61,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
   return vec4f(s, s, s, 1.0);
 }`,
     });
-    const items = await regionsFromStrength(ctx.gpu, mask, p, p.label);
+    const items = await regionsFromStrengthLive(ctx.gpu, mask, p, p.label, { path: ctx.path, seconds: ctx.time.seconds, exact: ctx.quality === 'final', inputSignature: ctx.inputSignature('image') });
     return { regions: { kind: 'regions', items }, mask };
   },
 });
