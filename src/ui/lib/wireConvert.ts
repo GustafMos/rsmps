@@ -5,9 +5,10 @@ import type { Edge, GraphDoc, SocketType } from '../../engine/types';
 /**
  * Wires between socket types that do not connect directly but have an obvious converter node. Dropping such a wire adds the
  * converter between the two ends, so the conversion is visible in the graph and can be adjusted (and nothing is hidden in the
- * engine). Today: a picture into a mask input goes through Image to Mask (brightness = coverage).
+ * engine). Today the list is empty: a picture into a mask input is a wiring rulebook conversion (conversions.ts, "picture → mask"
+ * chip on the wire; its menu offers "Insert Image to Mask"), so it needs no converter node here. The mechanism stays for pairs the rulebook does not cover.
  */
-const CONVERTERS: { from: SocketType; to: SocketType; node: string; in: string; out: string }[] = [{ from: 'image', to: 'mask', node: 'image-to-mask', in: 'image', out: 'mask' }];
+const CONVERTERS: { from: SocketType; to: SocketType; node: string; in: string; out: string }[] = [];
 
 function converterFor(graph: GraphDoc, registry: Registry, from: Edge['from'], to: Edge['to']) {
   const ft = outputType(graph, registry, from.node, from.port);
