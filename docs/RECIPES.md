@@ -565,9 +565,9 @@ The whole guide, with the tile templates and metadata formats, is docs/GAME_ASSE
 
 **Normal-mapped sprites.** Sprite look chain > Normal Map (4 / 8 direction pixel-art normals) > the engine's lighting, or Material 2D with per-art-pixel lighting (see "Materials on flat pictures" above).
 
-**A seamless ground texture.** Make Seamless (Offset blend, or Pixel art on for hard dither) > Array (Grid, 3 x 3, Gap 0, Output size Same as input) to check the repeat. There is no separate Tile Preview node: Array does it, with a Brick offset for staggered tiles.
+**A seamless ground texture.** Make Tileable (Offset blend, or Pixel art on for hard dither) > Array (Grid, 3 x 3, Gap 0, Output size Same as input) to check the repeat. There is no separate Tile Preview node: Array does it, with a Brick offset for staggered tiles.
 
-**A terrain tileset and a painted map.** Draw the five pieces in a row (center, edge, outer corner, inner corner, single) > Autotile (47 tile blob) > a tileset PNG. Paint a white-on-black mask > Tileset Map with that tileset: the terrain picture with correct edges. Use the 16 tile edge layout for simple tilemaps.
+**A terrain tileset and a painted map.** Draw the five pieces in a row (center, edge, outer corner, inner corner, single) > Autotile (47 tile blob) > a tileset PNG. Paint a white-on-black mask > Tilemap with that tileset: the terrain picture with correct edges. Use the 16 tile edge layout for simple tilemaps.
 
 ## Fall into a logo, recolored at each pass (Repeat group)
 

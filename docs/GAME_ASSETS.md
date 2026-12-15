@@ -14,8 +14,8 @@ Nodes used here (all in the Add menu, search by the keywords in brackets):
 | Pixel Cleanup | hard alpha, stray pixels, 1 px holes, edge color, optional elbow trimming |
 | Palette Lock (palette, snap, validate) | snaps to a palette, highlights or reports off-palette pixels |
 | Batch Palette | one palette for a set of sprites (a process: press Extract shared palette once) |
-| Make Seamless (tileable) | makes a texture or tile repeat without a seam |
-| Autotile / Tileset Map | five pieces to a 47 or 16 tile set; a mask painted with that set |
+| Make Tileable (tileable) | makes a texture or tile repeat without a seam |
+| Autotile / Tilemap | five pieces to a 47 or 16 tile set; a mask painted with that set |
 | Normal Map, Material 2D | lit sprites and normal maps (built by the materials work, see `docs/RECIPES.md`) |
 
 ## The batch workflow: many sprites in, one sheet out
@@ -183,7 +183,7 @@ against your Godot version.)
 
 ## Tiles
 
-### Make Seamless
+### Make Tileable
 
 Same size in, same size out. *Offset blend*: the picture is shifted by half its size and laid under the original, which fades
 out toward the borders (soft cross in the middle, matching borders). *Mirror*: the second half is the first half reflected
@@ -228,7 +228,7 @@ the list is 0, 1, 4, 5, 7, 16, 17, 20, 21, 23, 28, 29, 31, 64, 65, 68, 69, 71, 8
 Tiled and RPG Maker each want theirs (RPG Maker's A2 autotile is a different 2 x 3 sub-tile scheme and is not produced here),
 so import the PNG and assign the tiles by mask number from this table.
 
-### Tileset Map
+### Tilemap
 
 Wire a mask (white = terrain) and the tileset (as Autotile writes it, with the same layout setting). The mask is cut into map
 cells (`Mask cell` pixels each; 1 means the mask is already one pixel per tile), the eight neighbors of every terrain cell give
