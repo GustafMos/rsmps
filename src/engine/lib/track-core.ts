@@ -109,30 +109,34 @@ function labelComponentsExCore(rgba: Uint8ClampedArray | Uint8Array, w: number, 
   const c = getCore();
   const n = w * h;
   if (!c || n === 0 || !Number.isFinite(thr) || rgba.length < n * 4 || !Number.isInteger(w) || !Number.isInteger(h)) return null;
-  const recCap = c.rs_label_max_comps(w, h) * 7;
-  // All three blocks first, then the views: growing the memory detaches earlier views.
-  const pIn = scratch(c, 'label.in', n * 4);
-  const pLab = scratch(c, 'label.labels', n * 4);
-  const pRec = scratch(c, 'label.comps', recCap * 8);
-  view(c, Uint8Array, pIn, n * 4).set(rgba.length === n * 4 ? rgba : rgba.subarray(0, n * 4));
-  const count = c.rs_label_components(pIn, w, h, Math.min(256, Math.max(-1, Math.ceil(thr))), pLab, pRec);
-  const labels = new Int32Array(n);
-  labels.set(view(c, Int32Array, pLab, n));
-  const rec = view(c, Float64Array, pRec, count * 7);
-  // Past the cap, pick the survivors from the plain numbers first, so no objects are built for the ones thrown away.
-  // The sort is stable, like the JavaScript version's, so equal sums keep their order.
-  let order: number[] | null = null;
-  if (count > MAX_COMPS) {
-    order = Array.from({ length: count }, (_, k) => k);
-    order = order.sort((a, b) => rec[b * 7 + 6] - rec[a * 7 + 6]).slice(0, MAX_COMPS);
+  try {
+    const recCap = c.rs_label_max_comps(w, h) * 7;
+    // All three blocks first, then the views: growing the memory detaches earlier views.
+    const pIn = scratch(c, 'label.in', n * 4);
+    const pLab = scratch(c, 'label.labels', n * 4);
+    const pRec = scratch(c, 'label.comps', recCap * 8);
+    view(c, Uint8Array, pIn, n * 4).set(rgba.length === n * 4 ? rgba : rgba.subarray(0, n * 4));
+    const count = c.rs_label_components(pIn, w, h, Math.min(256, Math.max(-1, Math.ceil(thr))), pLab, pRec);
+    const labels = new Int32Array(n);
+    labels.set(view(c, Int32Array, pLab, n));
+    const rec = view(c, Float64Array, pRec, count * 7);
+    // Past the cap, pick the survivors from the plain numbers first, so no objects are built for the ones thrown away.
+    // The sort is stable, like the JavaScript version's, so equal sums keep their order.
+    let order: number[] | null = null;
+    if (count > MAX_COMPS) {
+      order = Array.from({ length: count }, (_, k) => k);
+      order = order.sort((a, b) => rec[b * 7 + 6] - rec[a * 7 + 6]).slice(0, MAX_COMPS);
+    }
+    const total = order ? order.length : count;
+    const list: Comp[] = new Array(total);
+    for (let m = 0; m < total; m++) {
+      const o = (order ? order[m] : m) * 7;
+      list[m] = { x0: rec[o + 1], y0: rec[o + 2], x1: rec[o + 3], y1: rec[o + 4], area: rec[o + 5], sum: rec[o + 6], labs: [rec[o]] };
+    }
+    return { comps: list, labels };
+  } catch {
+    return null; // out of memory in the core (or a trap): the JavaScript version does it, nothing of ours was touched
   }
-  const total = order ? order.length : count;
-  const list: Comp[] = new Array(total);
-  for (let m = 0; m < total; m++) {
-    const o = (order ? order[m] : m) * 7;
-    list[m] = { x0: rec[o + 1], y0: rec[o + 2], x1: rec[o + 3], y1: rec[o + 4], area: rec[o + 5], sum: rec[o + 6], labs: [rec[o]] };
-  }
-  return { comps: list, labels };
 }
 
 /** The JavaScript version: the reference the Rust one is tested against, and the fallback. */

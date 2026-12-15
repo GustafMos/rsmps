@@ -3,7 +3,7 @@
  * Builds rust/core to WebAssembly and writes src/wasm/rsmps-core.wasm.ts (the bytes as base64 plus the export names).
  * The generated file is committed, so the app, the tests and CI never need a Rust toolchain.
  *   node scripts/build-wasm.mjs            build and write the file
- *   node scripts/build-wasm.mjs --check    build, report whether the committed file is up to date (exit 1 if not)
+ *   node scripts/build-wasm.mjs --check    build, report whether the committed file is up to date (exit 1 if not, exit 2 if cargo itself failed)
  */
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -22,7 +22,7 @@ const env = { ...process.env, RUSTFLAGS: rustflags, PATH: `${process.env.PATH}:$
 const r = spawnSync('cargo', ['build', '--release', '--target', 'wasm32-unknown-unknown', '--manifest-path', path.join(crate, 'Cargo.toml')], { stdio: 'inherit', env, cwd: crate }); // run inside the crate so its rust-toolchain.toml picks the compiler
 if (r.status !== 0) {
   console.error('cargo build failed');
-  process.exit(r.status ?? 1);
+  process.exit(check ? 2 : r.status || 1); // with --check: 1 means "differs", so a broken build must not look like that
 }
 const wasm = readFileSync(path.join(crate, 'target', 'wasm32-unknown-unknown', 'release', 'rsmps_core.wasm'));
 const mod = new WebAssembly.Module(wasm);

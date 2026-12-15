@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { coreAvailable, getCore, setCoreEnabled } from './core';
+import { coreAvailable, getCore, setCoreAllocFails, setCoreEnabled } from './core';
 import { primitiveMesh } from '../engine/lib/primitive-mesh';
 import { scatterOnSurface, SCATTER_DEFAULTS, sprinkleThing, surfaceTriangles } from '../engine/lib/scatter-surface';
 import { Cloth, particleIndex } from '../engine/lib/cloth/solver';
@@ -7,7 +7,10 @@ import { clothSettings } from '../engine/lib/cloth/presets';
 import type { ClothFrame } from '../engine/lib/cloth/types';
 import { labelComponentsEx, labelComponentsExJs } from '../engine/lib/track-core';
 
-afterEach(() => setCoreEnabled(true));
+afterEach(() => {
+  setCoreEnabled(true);
+  setCoreAllocFails(false);
+});
 
 function rng(seed: number) {
   let s = seed >>> 0;
@@ -223,5 +226,40 @@ describe('Rust core: cloth frame', () => {
     expect(run(8, 1 / 24 / 8, null, 0.02)).toBe(true);
     setCoreEnabled(false);
     expect(run(8, 1 / 24 / 8, null, 0.02)).toBe(false);
+  });
+});
+
+describe('Rust core: out of memory', () => {
+  it('every kernel falls back to JavaScript, with the same answer, when the core cannot give memory', () => {
+    const [, w, h, px] = cases.find((c) => c[0] === 'seeded random')!;
+    const parts = [{ mesh: primitiveMesh('torus')!, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] }];
+    const flag = (core: boolean) => {
+      setCoreEnabled(core);
+      const probe = clothSettings({ width: 1, height: 1, fabric: 'cotton', quality: 'normal', fps: 24, pins: [] });
+      const cloth = new Cloth({ ...probe, pins: Array.from({ length: probe.ny }, (_, j) => particleIndex(probe.nx, 0, j)) });
+      cloth.reset(cloth.flatPose());
+      for (let f = 0; f < 5; f++) cloth.step({ wind: { velocity: [5, 0, 1], gust: 0.4, turbulence: 0.4 } });
+      return { pos: Array.from(cloth.pos), vel: Array.from(cloth.vel) };
+    };
+    setCoreEnabled(false);
+    const jsLabels = labelComponentsExJs(px, w, h);
+    const jsSurface = surfaceTriangles(parts);
+    const jsCloth = flag(false);
+    setCoreEnabled(true);
+
+    setCoreAllocFails(true);
+    const labels = labelComponentsEx(px, w, h);
+    expect(Array.from(labels.labels)).toEqual(Array.from(jsLabels.labels));
+    expect(labels.comps).toEqual(jsLabels.comps);
+    const surf = surfaceTriangles(parts);
+    expect(Array.from(surf.pos)).toEqual(Array.from(jsSurface.pos));
+    expect(Array.from(surf.cum)).toEqual(Array.from(jsSurface.cum));
+    expect(surf.total).toBe(jsSurface.total);
+    expect(flag(true)).toEqual(jsCloth);
+
+    // memory is back: the core works again (and nothing was left half-registered)
+    setCoreAllocFails(false);
+    expect(labelComponentsEx(px, w, h).comps).toEqual(jsLabels.comps);
+    expect(flag(true)).toEqual(jsCloth);
   });
 });

@@ -87,32 +87,38 @@ function surfacePartCore(part: ModelPart, m: readonly number[], nm: readonly num
   const mesh = part.mesh;
   const vc = mesh.vertexCount, tc = mesh.triangleCount;
   if (!c || tc === 0 || vc === 0 || mesh.positions.length < vc * 3 || mesh.normals.length < vc * 3 || mesh.indices.length < tc * 3 || m.length !== 16) return null;
-  const pP = scratch(c, 'surf.p', vc * 12);
-  const pN = scratch(c, 'surf.n', vc * 12);
-  const pI = scratch(c, 'surf.i', tc * 12);
-  const pM = scratch(c, 'surf.m', 31 * 8); // matrix 16, normal matrix 9, bounds 6
-  const pWp = scratch(c, 'surf.wp', vc * 12);
-  const pWn = scratch(c, 'surf.wn', vc * 12);
-  const pPos = scratch(c, 'surf.pos', tc * 36);
-  const pNrm = scratch(c, 'surf.nrm', tc * 36);
-  const pCum = scratch(c, 'surf.cum', tc * 8);
-  view(c, Float32Array, pP, vc * 3).set(mesh.positions.subarray(0, vc * 3));
-  view(c, Float32Array, pN, vc * 3).set(mesh.normals.subarray(0, vc * 3));
-  view(c, Uint32Array, pI, tc * 3).set(mesh.indices.subarray(0, tc * 3));
-  const small = view(c, Float64Array, pM, 31);
-  small.set(m, 0);
-  small.set(nm, 16);
-  small.set(out.min, 25);
-  small.set(out.max, 28);
-  const next = c.rs_surface_part(pP, pN, pI, vc, tc, pM, pM + 16 * 8, pWp, pWn, pPos, pNrm, pCum, pM + 25 * 8, total);
-  if (next < 0) return null; // an index points past the vertices: leave it to the JavaScript loop
-  out.pos.set(view(c, Float32Array, pPos, tc * 9), t * 9);
-  out.nrm.set(view(c, Float32Array, pNrm, tc * 9), t * 9);
-  out.cum.set(view(c, Float64Array, pCum, tc), t);
-  const b = view(c, Float64Array, pM + 25 * 8, 6);
-  out.min[0] = b[0]; out.min[1] = b[1]; out.min[2] = b[2];
-  out.max[0] = b[3]; out.max[1] = b[4]; out.max[2] = b[5];
-  return next;
+  try {
+    const pP = scratch(c, 'surf.p', vc * 12);
+    const pN = scratch(c, 'surf.n', vc * 12);
+    const pI = scratch(c, 'surf.i', tc * 12);
+    const pM = scratch(c, 'surf.m', 31 * 8); // matrix 16, normal matrix 9, bounds 6
+    const pWp = scratch(c, 'surf.wp', vc * 12);
+    const pWn = scratch(c, 'surf.wn', vc * 12);
+    const pPos = scratch(c, 'surf.pos', tc * 36);
+    const pNrm = scratch(c, 'surf.nrm', tc * 36);
+    const pCum = scratch(c, 'surf.cum', tc * 8);
+    view(c, Float32Array, pP, vc * 3).set(mesh.positions.subarray(0, vc * 3));
+    view(c, Float32Array, pN, vc * 3).set(mesh.normals.subarray(0, vc * 3));
+    view(c, Uint32Array, pI, tc * 3).set(mesh.indices.subarray(0, tc * 3));
+    const small = view(c, Float64Array, pM, 31);
+    small.set(m, 0);
+    small.set(nm, 16);
+    small.set(out.min, 25);
+    small.set(out.max, 28);
+    const next = c.rs_surface_part(pP, pN, pI, vc, tc, pM, pM + 16 * 8, pWp, pWn, pPos, pNrm, pCum, pM + 25 * 8, total);
+    if (next < 0) return null; // an index points past the vertices: leave it to the JavaScript loop
+    // all views first: the output arrays are only written once nothing can throw any more
+    const vPos = view(c, Float32Array, pPos, tc * 9), vNrm = view(c, Float32Array, pNrm, tc * 9), vCum = view(c, Float64Array, pCum, tc);
+    const b = view(c, Float64Array, pM + 25 * 8, 6);
+    out.pos.set(vPos, t * 9);
+    out.nrm.set(vNrm, t * 9);
+    out.cum.set(vCum, t);
+    out.min[0] = b[0]; out.min[1] = b[1]; out.min[2] = b[2];
+    out.max[0] = b[3]; out.max[1] = b[4]; out.max[2] = b[5];
+    return next;
+  } catch {
+    return null; // out of memory in the core (or a trap): the JavaScript loop does this part
+  }
 }
 
 export function surfaceTriangles(parts: readonly ModelPart[]): SurfaceTris {

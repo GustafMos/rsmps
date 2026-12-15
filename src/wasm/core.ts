@@ -68,12 +68,34 @@ export function setCoreEnabled(on: boolean): void {
  */
 const slots = new Map<string, { ptr: number; len: number }>();
 
+let allocFails = false;
+
+/**
+ * Test-only: make every new allocation in the core fail the way running out of memory does (`rs_alloc` answers 0). The blocks kept so far
+ * are given back first, so every kernel has to ask for memory again.
+ */
+export function setCoreAllocFails(on: boolean): void {
+  allocFails = on;
+  if (!on) return;
+  const c = core;
+  if (c) for (const s of slots.values()) c.rs_free(s.ptr, s.len);
+  slots.clear();
+}
+
+/**
+ * Throws when the core cannot give the memory (`rs_alloc` answers 0 when its memory cannot grow). Address 0 is the module's own data, so it
+ * must never be handed out to be written over. Every kernel catches the throw and keeps using its JavaScript version.
+ */
 export function scratch(c: CoreExports, slot: string, bytes: number): number {
   const s = slots.get(slot);
   if (s && s.len >= bytes) return s.ptr;
-  if (s) c.rs_free(s.ptr, s.len);
+  if (s) {
+    c.rs_free(s.ptr, s.len);
+    slots.delete(slot);
+  }
   const len = Math.max(64, Math.ceil(bytes / 64) * 64);
-  const ptr = c.rs_alloc(len);
+  const ptr = allocFails ? 0 : c.rs_alloc(len);
+  if (!ptr) throw new Error('the Rust core is out of memory');
   slots.set(slot, { ptr, len });
   return ptr;
 }
