@@ -1343,6 +1343,7 @@ export class Engine {
   private flatPicture(color: number[], scope: Scope): ImageValue {
     return this.gpu.pass({
       label: 'color-picture',
+      format: scope.format, // follows the evaluation, like Solid Color does
       size: scope.canvas,
       uniforms: { c: [color[0] ?? 0, color[1] ?? 0, color[2] ?? 0, color[3] ?? 1] },
       wgsl: /* wgsl */ `
@@ -1742,7 +1743,8 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         params,
         in: inputs,
         colorMaps,
-        gpu: this.gpu.facade(scope.format),
+        // A node with no picture output (masks, numbers, points...) keeps drawing in 8-bit: a mask must not silently become 16-bit and cost double.
+        gpu: this.gpu.facade(scope.format && Object.values(def.outputs as Record<string, { type: string }>).some((o) => o.type === 'image') ? scope.format : undefined),
         time,
         workMode: this.workModeNow,
         canvas: scope.canvas,
@@ -1917,7 +1919,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
           ringPending = { sig: ringSig, wrapped };
         }
         if (def.feedback) this.feedbackRan.set(id, scope);
-        if (def.onlyAffect) this.applyOnlyAffect(def, inputs, outputs, params);
+        if (def.onlyAffect) this.applyOnlyAffect(def, inputs, outputs, params, scope.format);
         await this.gpu.checkErrors();
         if (this.measureGpu) await this.gpu.device.queue.onSubmittedWorkDone().catch(() => undefined);
         for (const v of Object.values(outputs)) {
@@ -2018,7 +2020,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
    * "Only affect" (lib/only-affect.ts): limit what the effect changed to some channels, a brightness range of the ORIGINAL picture and / or a
    * mask, and mix it with the original. No extra pass at all while nothing is limited.
    */
-  private applyOnlyAffect(def: AnyNodeDef, inputs: Record<string, Value | Value[] | null>, outputs: Record<string, Value | null>, params: Record<string, unknown>): void {
+  private applyOnlyAffect(def: AnyNodeDef, inputs: Record<string, Value | Value[] | null>, outputs: Record<string, Value | null>, params: Record<string, unknown>, format?: Scope['format']): void {
     const o = readOnlyAffect(params);
     const mask = inputs.mask as MaskValue | null;
     if (onlyAffectIsOff(o, !!mask)) return;
@@ -2036,6 +2038,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     if (mask) textures.m = mask;
     const blended = this.gpu.pass({
       label: 'effect-mask',
+      format, // the evaluation's picture format (absent = 8-bit, as before)
       size: same ? out : src,
       textures,
       uniforms: onlyAffectUniforms(o),
