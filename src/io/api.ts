@@ -8,7 +8,7 @@ import type { AudioDevice, PcmAudio, RecordedTake, RecordingState } from '../eng
 import type { Registry } from '../engine/define';
 import type { CameraInfo } from './live';
 import type { PerfSnapshot } from './perf';
-import type { AssetInfo, CameraControls, GraphDoc, Host, LiveSource, ProcessLive, ProcessResult, Value } from '../engine/types';
+import type { AssetInfo, CameraControls, GraphDoc, Host, LayerName, LiveSource, ProcessLive, ProcessResult, Value } from '../engine/types';
 import type { PendingProcess, ProcessStatus } from '../engine/process';
 import type { BlankSheetOptions } from './print/blank';
 
@@ -114,6 +114,8 @@ export interface PlayerState {
   memoryCap?: number;
   /** Actual size of the texture currently drawn (smaller than imageSize at a lowered proxy), or null. For diagnostics only. */
   renderedSize: { width: number; height: number } | null;
+  /** Names of the extra layers (depth, normal, matte, motion) the picture on show carries; absent or empty = none. A frame shown from the RAM cache has none. */
+  shownLayers?: LayerName[];
   /**
    * Audio status. `needed`: the graph has an audio output or sound-to-picture analysis taps, so the audio engine
    * must run. `running`: it has been started (needs a user gesture via enableAudio()) and the device is really playing it. `interrupted`: it was on, but the device paused it (phone call, other app, screen lock); a tap anywhere, or enableAudio(), turns it back on. `micNodes`: microphone nodes

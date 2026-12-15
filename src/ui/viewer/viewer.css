@@ -31,6 +31,9 @@
   background: var(--bg-2); border: 1px solid var(--line-strong); box-shadow: var(--shadow-hard-sm); font-size: var(--fs-sm); cursor: default;
 }
 .rs-viewer__info > .rs-num { color: var(--text-dim); font-size: var(--fs-xs); }
+.rs-viewer__layers { flex: none; background: none; border: 0; padding: 0 2px; color: var(--text-dim); font: inherit; font-size: var(--fs-xs); cursor: pointer; white-space: nowrap; }
+.rs-viewer__layers:hover { color: var(--text); }
+@media (pointer: coarse) { .rs-viewer__layers { min-height: var(--touch, 44px); padding: 0 var(--s-2); } }
 .rs-viewer__dot { width: 8px; height: 14px; border: 1px solid #00000080; }
 .rs-viewer__name { font-weight: 600; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rs-viewer__batch .rs-num { min-width: 56px; text-align: center; }

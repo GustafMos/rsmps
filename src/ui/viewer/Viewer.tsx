@@ -9,6 +9,7 @@ import { nodeColor } from '../lib/family';
 import { Icon } from '../components/Icon';
 import { MenuPopup, type MenuItem } from '../components/Menu';
 import { menuProps } from '../menus/menuRegistry';
+import { layerLabel } from '../../engine/lib/layers';
 import { missingCapabilities } from '../lib/requirements';
 import { trackPointer } from '../lib/drag';
 import type { CameraValue } from '../../engine/types';
@@ -77,6 +78,8 @@ export function Viewer() {
   const hintCounted = useRef(false);
   const [bg, setBg] = useState<Bg>('checker');
   const imageSize = usePlayer((s) => s.imageSize);
+  const shownLayers = usePlayer((s) => s.layers);
+  const [layerMenu, setLayerMenu] = useState<{ x: number; y: number } | null>(null);
   const gamePlaying = useGamePlaying();
   const fillScreen = useEd((s) => !!s.graph.project.fillScreen);
   const gamePlayRef = useRef(false);
@@ -538,6 +541,18 @@ export function Viewer() {
               </span>
             )}
             {imageSize && <span className="rs-num">{imageSize.width}×{imageSize.height}</span>}
+            {imageSize && shownLayers.length > 0 && (
+              <button
+                type="button"
+                className="rs-viewer__layers"
+                title="This picture carries extra layers. Tap to take one out as a picture with Pick Layer."
+                aria-haspopup="menu"
+                data-viewer-layers
+                onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setLayerMenu({ x: r.left, y: r.bottom + 2 }); }}
+              >
+                + {shownLayers.map(layerLabel).join(', ')}
+              </button>
+            )}
             <span className="rs-num" title="Measured frames per second">{playing ? `${fps} fps` : 'paused'}</span>
             <span
               className="rs-num"
@@ -619,6 +634,14 @@ export function Viewer() {
           <button className="rs-btn rs-btn--icon rs-btn--ghost" title="More view controls" aria-label="More view controls" aria-haspopup="menu" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMore({ x: r.left, y: r.bottom + 2 }); }}>…</button>
         )}
       </div>
+      )}
+      {layerMenu && (
+        <MenuPopup
+          x={layerMenu.x}
+          y={layerMenu.y}
+          items={[{ head: 'Pick layer' }, ...shownLayers.map((l): MenuItem => ({ label: layerLabel(l), onClick: () => { if (ed.addPickLayerForView(l)) ed.toast(`Added a Pick Layer for ${layerLabel(l)}.`, 'ok'); } }))]}
+          onClose={() => setLayerMenu(null)}
+        />
       )}
       {more && <MenuPopup x={more.x} y={more.y} items={moreItems} onClose={() => setMore(null)} />}
     </div>

@@ -52,7 +52,9 @@ import {
 } from '../../engine/graph';
 import { canConnect, paramBundle, type Registry } from '../../engine/define';
 import { abilitiesOf } from '../../engine/lib/project-abilities';
-import type { AssetInfo, Edge, FrameBox, GraphDoc, InputSchema, NodeInstance, OutputSchema, ParamDef, ProjectSettings, SocketType } from '../../engine/types';
+import { addPickLayer } from '../../engine/lib/layer-setup';
+import { imageOutOf } from '../../engine/lib/facing-setup';
+import type { AssetInfo, Edge, FrameBox, GraphDoc, InputSchema, LayerName, NodeInstance, OutputSchema, ParamDef, ProjectSettings, SocketType } from '../../engine/types';
 import type { Io, OpenProject } from '../../io/api';
 import { autoLayout, needsLayout } from '../lib/autolayout';
 import { pushBelow, separateMoved } from '../lib/separate';
@@ -1668,6 +1670,25 @@ export class Editor {
     this.patch({ selection: [id], selectedFrame: null });
     this.toast('Added an Oscilloscope and wired its Wave into Edge wobble. Wire a sound into the Oscilloscope to make the edges move.', 'ok');
     return id;
+  }
+
+  /**
+   * "Pick layer" on the viewer line of a picture that carries layers: a Pick Layer below the viewed node, wired from its picture output,
+   * selected, ONE undo step. Returns the new node's id (null when the viewed node is not on this level or has no picture output).
+   */
+  addPickLayerForView(layer: LayerName): string | null {
+    const id = this.state.viewedNodeId;
+    const node = id ? this.level.nodes.find((n) => n.id === id) : undefined;
+    const port = node ? imageOutOf(this.registry.get(node.type)) : null;
+    if (!node || !port) return null;
+    let made = '';
+    this.editLevel((g) => {
+      const r = addPickLayer(g, this.registry, node.id, port, layer);
+      made = r.pickId;
+      return r.graph;
+    });
+    this.patch({ selection: [made], selectedFrame: null });
+    return made;
   }
 
   /**
