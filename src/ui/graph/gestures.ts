@@ -857,6 +857,15 @@ export function createGestures(app: AppCtx) {
   }
 }
 
+/** Frame just these nodes (and any frame around them) in the viewport: used after a setup that adds a chain, so the chain is readable. */
+export function frameNodes(app: AppCtx, ids: readonly string[]): void {
+  const { ed, io, graphCtl } = app;
+  const rects = nodeRects(ed.state.level, io.registry);
+  const b = boundsOf(ids.map((id) => rects.get(id)).filter((r): r is NonNullable<typeof r> => !!r));
+  if (b) graphCtl.fit(b);
+  else frameGraph(app);
+}
+
 /** Frame the whole graph (or the selection) in the viewport. */
 export function frameGraph(app: AppCtx, selectionOnly = false): void {
   const { ed, io, graphCtl } = app;
