@@ -475,7 +475,7 @@ export class Engine {
    * it "at frame - 3" only draws the camera's current picture again, after re-running everything between. So a time-shifted pull of such a
    * node is answered from this ring of its own recent results instead. Keyed by `liveKeyOf` (node + the evaluation's size / quality / item).
    */
-  private liveRings = new Map<string, { key: string; outputs: Record<string, Value | null>; tv: boolean; bytes: number; textures: GPUTexture[] }[]>();
+  private liveRings = new Map<string, { key: string; frame: number; outputs: Record<string, Value | null>; tv: boolean; bytes: number; textures: GPUTexture[] }[]>();
   /** Rings someone asked to look back into: how far (this evaluation and the one before) and when last. Forgotten after 60 ticks unasked. */
   private liveWanted = new Map<string, { depth: number; prevDepth: number; tick: number }>();
   private liveBytes = 0;
@@ -1720,6 +1720,10 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
         unitFor: (w: number, h: number) => this.unitFor(scope.graph, w, h, scope.proxy),
         canvasAt: (proxy: number) => this.scopeAt(scope, proxy).canvas,
         px: (unitPixels: number, r?: { unit: number }) => unitPixels * (r ?? ref).unit,
+        inputIsLive: (input: string) => {
+          const edge = edges.find((e) => e.to.port === input);
+          return !!edge && this.dependsOnLive(edge.from.node, scope);
+        },
         inputSignature: (input: string, opts?: { ignoreLiveTick?: boolean }) => {
           const edge = edges.find((e) => e.to.port === input);
           const skipLive = !!opts?.ignoreLiveTick;
@@ -2198,6 +2202,13 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
     const ring = this.liveRings.get(rk) ?? [];
     // the same frame again (a thumbnail, a second viewer in one tick): not a new moment
     if (ring.length && ring[ring.length - 1].key === r.key) return;
+    // A jump back in time (not the loop coming round) starts the history over: what is kept came from later frames, and something between
+    // the live source and the node asking may depend on project time, so those pictures would be wrong for this frame.
+    const frame = Math.round(scope.frame);
+    if (ring.length && ring[ring.length - 1].frame > frame && !this.wrapsLoop(ring[ring.length - 1].frame, frame, scope.graph.project)) {
+      for (const e of ring) this.dropLiveEntry(e, true);
+      ring.length = 0;
+    }
     const textures = new Set<GPUTexture>();
     for (const v of Object.values(r.outputs)) for (const tex of texturesOf(v)) textures.add(tex);
     let bytes = 0;
@@ -2205,7 +2216,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f { return premul(u.c); }`,
       this.gpu.retain(tex);
       bytes += tex.width * tex.height * (tex.format === 'rgba8unorm' ? 4 : tex.format === 'rgba32float' ? 16 : 8);
     }
-    ring.push({ key: r.key, outputs: r.outputs, tv: !!r.tv, bytes, textures: [...textures] });
+    ring.push({ key: r.key, frame, outputs: r.outputs, tv: !!r.tv, bytes, textures: [...textures] });
     this.liveRings.set(rk, ring);
     this.liveBytes += bytes;
     this.cacheBytes += bytes;

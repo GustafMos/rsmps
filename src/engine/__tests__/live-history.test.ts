@@ -50,6 +50,23 @@ function animatedSource(id: string) {
   });
 }
 
+/** A picture that depends on live input AND on project time: its red level is the frame number (so a ring entry says which frame it came from). */
+function frameTint(id: string) {
+  return defineNode({
+    id,
+    title: 'frame tint',
+    category: 'color',
+    description: 'draws the project frame number as a flat level; takes a picture so it depends on whatever is wired in',
+    inputs: { image: { type: 'image', required: true } },
+    outputs: { image: { type: 'image' } },
+    params: {},
+    render: (ctx) => {
+      void ctx.in.image;
+      return { image: ctx.gpu.pass({ label: 'lh-frame', size: ctx.canvas, uniforms: { c: [ctx.time.frame / 255, 0, 0, 1] }, wgsl: `fn fx(uv: vec2f, px: vec2f) -> vec4f { return u.c; }` }) };
+    },
+  });
+}
+
 /** Pulls the pictures 1..count steps earlier and keeps them for the test to look at. */
 function probe(id: string, seen: ImageValue[][], count = 4) {
   return defineNode({
@@ -201,5 +218,34 @@ describe('live history', () => {
       expect(tally.get('blobs')).toBe(1);
       expect(draws.get('lh-live')).toBe(f + 1);
     }
+  });
+
+  it('starts the history over after a scrub back, so no pull is served a later frame', async () => {
+    const seen: ImageValue[][] = [];
+    const t = await harness([liveSource('lh-live'), frameTint('lh-frame'), probe('lh-probe', seen)]);
+    const base = graph([node('src', 'lh-live'), node('fr', 'lh-frame'), node('p', 'lh-probe')], [edge('src', 'fr'), edge('fr', 'p')]);
+    const levels: number[][] = [];
+    let k = 0;
+    for (const frame of [50, 51, 52, 10, 11]) {
+      const r = await t.engine.evaluate({ graph: stamp(base, 'src', k++), node: 'p', seconds: frame / 10 });
+      expect([...r.errors]).toEqual([]);
+      levels.push(await Promise.all(seen[seen.length - 1].map((v) => level(t, v))));
+    }
+    expect(levels[2]).toEqual([51, 50, 50, 50]); // going forward: history by steps
+    expect(levels[3]).toEqual([10, 10, 10, 10]); // scrubbed back: nothing from frames 50-52
+    expect(levels[4]).toEqual([10, 10, 10, 10]); // one step back from 11 is 10
+  });
+
+  it('still serves history by steps when frames are skipped', async () => {
+    const seen: ImageValue[][] = [];
+    const t = await harness([liveSource('lh-live'), frameTint('lh-frame'), probe('lh-probe', seen)]);
+    const base = graph([node('src', 'lh-live'), node('fr', 'lh-frame'), node('p', 'lh-probe')], [edge('src', 'fr'), edge('fr', 'p')]);
+    const levels: number[][] = [];
+    let k = 0;
+    for (const frame of [0, 2, 5]) {
+      await t.engine.evaluate({ graph: stamp(base, 'src', k++), node: 'p', seconds: frame / 10 });
+      levels.push(await Promise.all(seen[seen.length - 1].map((v) => level(t, v))));
+    }
+    expect(levels[2]).toEqual([2, 0, 0, 0]); // one step back is the frame before the skip, two steps the one before that
   });
 });
