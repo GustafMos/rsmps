@@ -23,6 +23,7 @@ import { ObjectAr, canShowObjectAr } from './ObjectAr';
 import { TURN_INTO, TURN_INTO_LABEL, canTurnInto, materialOf, turnedIntoOf } from '../../engine/lib/materials-setup';
 import { looksLikeWebPage } from '../../engine/lib/live-source';
 import { FACING_CHOICES, canMakeNormalMap, canMaskByFacing, makeNormalMap, maskByFacing, normalMapOf } from '../../engine/lib/facing-setup';
+import { attachAsDepthLayer, attachedDepthOf, canAttachAsDepth } from '../../engine/lib/layer-setup';
 import { canLoopThroughEffect, loopEffectOf, loopThroughEffect } from '../../engine/lib/feedback-loop-setup';
 import { canFreezeInto3d } from '../../engine/lib/freeze-setup';
 import { canShowRoomPoints, roomPointsDrawer, showRoomAsPoints } from '../../engine/lib/room-points-setup';
@@ -473,6 +474,31 @@ function LoopThroughEffect({ id, ed, app }: ActionCtx) {
   );
 }
 
+function AttachDepthLayer({ id, ed, app }: ActionCtx) {
+  const done = attachedDepthOf(ed.level, id);
+  return (
+    <div className="rs-insp__sec" data-attach-depth-layer-setup>
+      <div className="rs-caps">Depth layer</div>
+      <button
+        className="rs-btn"
+        data-attach-depth-layer
+        onClick={() => {
+          let made = '';
+          ed.editLevel((g) => {
+            const r = attachAsDepthLayer(g, ed.registry, id);
+            made = r.attachId;
+            return r.graph;
+          });
+          if (made) { ed.select([made]); frameGraph(app); }
+        }}
+      >
+        {done ? 'Show its Attach Layer' : 'Attach as Depth layer'}
+      </button>
+      <p className="rs-insp__hint">Adds an Attach Layer that puts this depth on the picture, wired for you. The picture then carries its depth along the wire, so colour nodes after it keep it.</p>
+    </div>
+  );
+}
+
 function MakeNormalMap({ id, ed, app }: ActionCtx) {
   const done = normalMapOf(ed.level, id);
   return (
@@ -533,6 +559,7 @@ export const INSPECTOR_ACTIONS: InspectorAction[] = [
   { id: 'facing-setup', page: 'add', section: 'Mask by facing direction', applies: ({ ed, node }) => canMaskByFacing(node, ed.registry), Panel: MaskByFacing },
   { id: 'feedback-loop', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canLoopThroughEffect(node, ed.registry), Panel: LoopThroughEffect },
   { id: 'normal-map-setup', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canMakeNormalMap(node, ed.registry), Panel: MakeNormalMap },
+  { id: 'attach-depth-layer', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canAttachAsDepth(node, ed.registry), Panel: AttachDepthLayer },
   { id: 'use-webpage', page: 'add', section: 'Use it for', applies: ({ ed, node }) => node.type === 'url-in' && has(ed, 'webpage-in') && looksLikeWebPage(String(node.params.url ?? '')), Panel: UseWebPage },
   { id: 'object-physics', page: 'physics', section: 'Physics', applies: ({ ed, node }) => canShowObjectPhysics(node, ed.registry), Panel: ({ node }) => <ObjectPhysics node={node} /> },
   { id: 'object-liquid', page: 'physics', section: 'Put in liquid', applies: ({ ed, node }) => canShowObjectLiquid(node, ed.registry), Panel: ({ node }) => <ObjectLiquid node={node} /> },

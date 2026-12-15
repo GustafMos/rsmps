@@ -22,3 +22,15 @@ export function withLayers<T extends ImageValue | MaskValue>(value: T, layers: P
 export function sameGeometry(a: { width: number; height: number; unit?: number; cell?: number }, b: { width: number; height: number; unit?: number; cell?: number }): boolean {
   return a.width === b.width && a.height === b.height && (a.unit === undefined || b.unit === undefined || a.unit === b.unit) && (a.cell ?? 1) === (b.cell ?? 1);
 }
+
+/** The four layers a picture can carry (ImageValue.layers), with the words the user sees. */
+export const LAYER_CHOICES = [
+  { value: 'depth', label: 'Depth' },
+  { value: 'normal', label: 'Normals' },
+  { value: 'matte', label: 'Matte' },
+  { value: 'motion', label: 'Motion' },
+] as const;
+
+/** "Depth", "Normals"... for a layer name. */
+export const layerLabel = (name: string): string => LAYER_CHOICES.find((c) => c.value === name)?.label ?? name;
+
