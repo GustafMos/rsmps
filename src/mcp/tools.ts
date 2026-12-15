@@ -168,6 +168,7 @@ export const SOCKET_WORDS: Record<SocketType, string> = {
   material: 'what the surface of a 3D object looks like (color, shine, texture)',
   sdf: 'a solid 3D shape made from math (it can be combined and carved)',
   water: 'a water surface: its level, waves and tint',
+  blast: 'an explosion: where and when it goes off, how big and how hard it pushes',
   audio: 'sound',
   midi: 'musical notes (MIDI)',
   body: 'body poses found in the picture (where the head, arms and legs are)',

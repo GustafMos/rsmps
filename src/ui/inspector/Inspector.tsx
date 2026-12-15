@@ -63,6 +63,8 @@ import { WalkAroundButton, WalkPanel } from './WalkPanel';
 import { cameraSource, roomLightFor } from '../../engine/lib/ar-setup';
 import { CameraObjects } from './CameraObjects';
 import { WaterObjects } from './WaterObjects';
+import { BlastObjects } from './BlastObjects';
+import { FireThings } from './FireThings';
 import { SimThings } from './SimThings';
 import { isLivePictureType } from '../../engine/lib/live-source';
 import { CodecSelect, REGISTRY_PARAMS, hasFfmpegOptions } from './CodecSelect';
@@ -308,6 +310,8 @@ function NodePanel({ id }: { id: string }) {
       {(node.type === 'phone-motion' || node.type === 'phone-link' || node.type === 'ar-camera') && !missing.length && <PhoneMotionPanel node={node} />}
       {node.type === 'camera' && <CameraObjects node={node} title="Objects of this camera" empty="No 3D objects yet. Add a 3D Object and tick it here: a camera only affects the objects wired to it." />}
       {node.type === 'water-surface' && <WaterObjects node={node} />}
+      {node.type === 'explosion-3d' && <BlastObjects node={node} />}
+      {node.type === 'smoke-fire-3d' && <FireThings node={node} />}
       {node.type === 'simulate-materials' && <SimThings node={node} />}
       {node.type === 'world-ar' && <WorldArPanel node={node} fullId={fullId} />}
       {node.type === 'scan-3d' && <ScanPanel node={node} />}

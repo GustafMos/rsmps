@@ -48,6 +48,7 @@
   --sock-material: #ff9ad5;
   --sock-sdf: #7ad0b5;
   --sock-water: #3fb4e8;
+  --sock-blast: #ff6a3a; /* blast orange-red */
   --sock-body: #f2e8d5; /* bone white, so a pose wire never looks like a picture wire */
   --sock-terrain: #0a0a0a; /* black, drawn with a pale sand edge so it shows on the dark canvas */
   --terrain-edge: #cdb98f;

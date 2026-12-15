@@ -16,7 +16,8 @@
  *
  * PICTURE SIZE. Everything is stored in units of the shorter side of the frame, so the same track serves any resolution of the same clip.
  */
-import type { CameraValue } from '../types';
+import type { CameraValue, PointsValue } from '../types';
+import { makePoints } from './points';
 import type { V3 } from './gen-camera';
 import { cameraAt, cameraFromAxes, det3, mulMV, pathKeyOf, poseOf, sceneFrame, toTool, type CameraPath, type ColmapCamera, type ColmapImage, type PathKey } from './colmap';
 import { jacobi3, rotationBetween, type Mat3 } from './splat-cloud';
@@ -348,21 +349,51 @@ export const KNOWN_FRAMES = 15;
  * "Show track points" draws (a slightly wider life window than `projectTrack`, and the same in-front-of-the-camera test, so every drawn dot is in it), best-tracked first.
  */
 export function knownSpotsAt(rec: TrackRecord, a: Adjust, seconds: number): number[] {
+  const out: number[] = [];
+  for (const i of knownIndexAt(rec, a, seconds)) {
+    const p = adjustPoint(a, [rec.points[i * 3], rec.points[i * 3 + 1], rec.points[i * 3 + 2]]);
+    out.push(p[0], p[1], p[2]);
+  }
+  return out;
+}
+
+/** The indexes (into `rec.points`) of the spots `knownSpotsAt` gives, in the same order. */
+function knownIndexAt(rec: TrackRecord, a: Adjust, seconds: number): number[] {
   const pose = trackPoseAt(rec, a, seconds);
   if (!pose) return [];
   const n = rec.points.length / 3;
   const window = KNOWN_FRAMES / rec.fps;
   const out: number[] = [];
-  for (let i = 0; i < n && out.length < MAX_KNOWN * 3; i++) {
+  for (let i = 0; i < n && out.length < MAX_KNOWN; i++) {
     if (rec.life.length) {
       const first = rec.life[i * 2], last = rec.life[i * 2 + 1];
       if (seconds < first - window || seconds > last + window) continue;
     }
     const p = adjustPoint(a, [rec.points[i * 3], rec.points[i * 3 + 1], rec.points[i * 3 + 2]]);
     if (dot([p[0] - pose.position[0], p[1] - pose.position[1], p[2] - pose.position[2]], pose.forward) < 1e-4) continue;
-    out.push(p[0], p[1], p[2]);
+    out.push(i);
   }
   return out;
+}
+
+/**
+ * The room as points (the Track Camera's "Room points"): every tracked spot with Adjust applied, white, in the same places on every frame
+ * (so they stay stuck to the room). The spots the camera sees now are solid (alpha 1), the rest faint (0.35). At most `MAX_SHOWN_POINTS`.
+ */
+export function roomPointsAt(rec: TrackRecord, a: Adjust, seconds: number): PointsValue | null {
+  const n = rec.points.length / 3;
+  if (!n) return null;
+  const P = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const p = adjustPoint(a, [rec.points[i * 3], rec.points[i * 3 + 1], rec.points[i * 3 + 2]]);
+    P[i * 3] = p[0];
+    P[i * 3 + 1] = p[1];
+    P[i * 3 + 2] = p[2];
+  }
+  const Cd = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) Cd.set([1, 1, 1, 0.35], i * 4);
+  for (const i of knownIndexAt(rec, a, seconds)) Cd[i * 4 + 3] = 1;
+  return makePoints(P, { Cd: { size: 4, data: Cd } });
 }
 
 /** The `camera` output at a clip time: the solved camera, its floor at y = 0, and the spots it knows. */

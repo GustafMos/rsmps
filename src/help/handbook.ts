@@ -54,7 +54,7 @@ export interface Handbook {
 
 export const WIRE_TITLES: Record<SocketType, string> = {
   image: 'Picture', mask: 'Mask', palette: 'Color list', number: 'Number', color: 'Color', vector: 'Three numbers', motion: 'Motion', regions: 'Regions',
-  camera: 'Camera', material: 'Material', sdf: '3D shape (SDF)', water: 'Water', audio: 'Sound', midi: 'Notes (MIDI)', body: 'Body poses', face: 'Faces',
+  camera: 'Camera', material: 'Material', sdf: '3D shape (SDF)', water: 'Water', blast: 'Explosion blast', audio: 'Sound', midi: 'Notes (MIDI)', body: 'Body poses', face: 'Faces',
   model: '3D model', terrain: 'Landscape', track: 'Race road', ragdoll: 'Ragdoll', path: 'Path', blocks: 'Block world', crowd: 'Crowd', sky: 'Sky',
   animal: 'Animal poses', letters: 'Letter effects', points: 'Points',
 };

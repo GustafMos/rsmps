@@ -15,7 +15,7 @@ import type { WaveParams } from './lib/water';
 /* Sockets and values                                                       */
 /* ----------------------------------------------------------------------- */
 
-export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'blocks' | 'crowd' | 'ragdoll' | 'path' | 'sky' | 'animal' | 'letters' | 'points';
+export type SocketType = 'image' | 'mask' | 'palette' | 'number' | 'color' | 'vector' | 'motion' | 'regions' | 'camera' | 'material' | 'sdf' | 'water' | 'blast' | 'audio' | 'midi' | 'body' | 'face' | 'model' | 'terrain' | 'track' | 'blocks' | 'crowd' | 'ragdoll' | 'path' | 'sky' | 'animal' | 'letters' | 'points';
 
 /**
  * A GPU image. RGBA8, sRGB-encoded, PREMULTIPLIED alpha, row 0 = top.
@@ -519,6 +519,18 @@ export interface WaterSplash {
  * A water surface as pure data (made by Water Surface, read by Physics and by the 3D nodes it drives): the level, the wave table inputs
  * (`lib/water.ts` reproduces the same height anywhere at any phase), the pool bounds and the colors that tint things under the surface.
  */
+/** An explosion as pure data (made by Explosion 3D, read by Physics): where, when and how hard it pushes. It does not change with time. */
+export interface BlastValue {
+  kind: 'blast';
+  center: [number, number, number];
+  /** project seconds */
+  at: number;
+  /** scene units */
+  radius: number;
+  /** units/s given to a body at the centre */
+  speed: number;
+}
+
 export interface WaterValue {
   kind: 'water';
   /** Height of the calm surface (scene y). */
@@ -773,6 +785,7 @@ export interface SocketValueMap {
   material: MaterialValue;
   sdf: SdfValue;
   water: WaterValue;
+  blast: BlastValue;
   midi: MidiValue;
   body: BodyValue;
   terrain: TerrainValue;

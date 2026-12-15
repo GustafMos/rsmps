@@ -2,6 +2,17 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.90.0-beta.22] - 2026-12-15
+
+Smoke and fire that cast shadows, push things around and flow round them.
+
+### Added
+- Smoke shadows (3D Scene): with Shadows on, smoke in the scene darkens the floor and the models behind it, and models throw soft shadow shafts into the smoke.
+- Fire shadows (3D Scene, Lighting): things near a fire throw flickering shadows away from it. A new switch, on by default; it does nothing without a fire.
+- Things in the fire (Smoke & Fire 3D): select the fire and tick the objects standing in it. The smoke and flames then flow round them instead of through them.
+- Explosion 3D blows Physics objects away: select it and tick objects in the "Blows these away" list. They fall under Physics and fly off when it goes off. A new Blast output wires into Physics' Explosion input, and Push (advanced) sets how hard.
+- Track Camera has a new Room points output, and a "Room points" setup on the Do more page: dots that stay stuck to the room, shown with Draw Points.
+
 ## [0.90.0-beta.21] - 2026-12-15
 
 Find things in the picture, freeze them into 3D, and full-quality recordings.

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { harness } from '../../testing';
+import { emptyMesh, modelValue } from '../../lib/model-value';
 
 const proj = { width: 96, height: 72, fps: 30, duration: 2, loop: false };
 let shared: ReturnType<typeof harness> | null = null;
@@ -97,5 +98,24 @@ describe('smoke-fire-3d', () => {
     expect(g.optionalOutputs).toContain('depth');
     const out = await t.run('smoke-fire-3d', { look: 'column' }, {}, { project: proj, seconds: 1.5 });
     expect(out.image).toBeTruthy();
+  });
+
+  it('Things in the fire: a solid thing over the source changes the picture, the input is hidden until wired, nothing wired = same as before', async () => {
+    const t = await H();
+    const def = t.registry.get('smoke-fire-3d')!;
+    expect(def.inputs.things).toMatchObject({ type: 'model', multi: true, label: 'Things in the fire' });
+    expect(def.inputs.things.visibleIf?.({})).toBe(false);
+    const h = 0.3;
+    const pts: number[] = [];
+    for (const z of [-h, h]) for (const y of [-h, h]) for (const x of [-h, h]) pts.push(x, y, z);
+    const idx = [0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3];
+    const mesh = { ...emptyMesh(), positions: new Float32Array(pts), indices: new Uint32Array(idx), vertexCount: 8, triangleCount: 12 };
+    const model = modelValue([{ mesh, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.6, 0, 1] }]);
+    const plain = await t.run('smoke-fire-3d', {}, {}, { project: proj, seconds: 1 });
+    const again = await t.run('smoke-fire-3d', {}, {}, { project: proj, seconds: 1 });
+    expect(await t.diff(plain.image as never, again.image as never)).toBeLessThan(0.001);
+    const withThing = await t.run('smoke-fire-3d', {}, { things: [model] } as never, { project: proj, seconds: 1 });
+    expect(await t.diff(plain.image as never, withThing.image as never)).toBeGreaterThan(0.001);
+    expect(def.summary?.({} as never, new Set(['things']))).toContain('flows round');
   });
 });

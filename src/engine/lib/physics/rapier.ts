@@ -124,7 +124,7 @@ class RapierWorld implements PhysWorld {
     }
   }
 
-  step(inp: FrameInputs, push: PushCmd | null): void {
+  step(inp: FrameInputs, push: PushCmd | null, kicks?: (Vec3 | null)[]): void {
     const w = this.world;
     const n = Math.max(1, Math.round(this.spec.substeps));
     const g = this.g;
@@ -150,6 +150,18 @@ class RapierWorld implements PhysWorld {
         if (push.body !== 'all' && push.body !== i) return;
         const m = b.mass();
         b.applyImpulse({ x: push.dv[0] * m, y: push.dv[1] * m, z: push.dv[2] * m }, true);
+      });
+    }
+    if (kicks) {
+      this.rb.forEach((b, i) => {
+        const dv = kicks[i];
+        if (!dv || this.kinds[i] !== 'dynamic') return;
+        const m = b.mass();
+        b.applyImpulse({ x: dv[0] * m, y: dv[1] * m, z: dv[2] * m }, true);
+        // a little tumble, different for every body (same every run)
+        const sp = Math.hypot(dv[0], dv[1], dv[2]) * 0.15 * m;
+        const a = i * 2.399963;
+        b.applyTorqueImpulse({ x: Math.cos(a) * sp * 0.2, y: Math.sin(a * 1.7) * sp * 0.2, z: Math.sin(a) * sp * 0.2 }, true);
       });
     }
     // kinematic bodies glide to their targets over the substeps, so the engine sees a velocity and can shove things
