@@ -32,7 +32,7 @@ export default defineNode({
       'Choose Unpin to do the opposite: pull a skewed surface in a photo flat.',
     ],
     needs: [{ input: 'image', hint: 'Wire the picture to pin here.' }],
-    seeAlso: ['mesh-warp', 'transform'],
+    seeAlso: ['mesh-warp', 'edge-blend', 'test-pattern'],
   },
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
