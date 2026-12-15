@@ -1,7 +1,7 @@
 import type { ImageValue, NodeGpu, PointsValue } from '../../types';
 
 /**
- * The small preview picture of the two bridge nodes that make points (Sound to Points, Notes to Points): the points as soft dots seen
+ * The small preview picture of the two bridge nodes that make points (Audio to Points, MIDI to Points): the points as soft dots seen
  * from the front, `half` scene units from the middle to the edge of the picture. Drawn with one small shader and a data texture, so
  * these nodes (which are bundled into the AudioWorklet) do not pull in the Draw Points code. At most 128 points.
  */

@@ -22,7 +22,7 @@ const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 let kit: Kit;
 let live: LiveSources;
 
-/** What two Webcam nodes do: ask for a picture every 50 ms. Returns the last pictures they got and when the first picture of the front one came. */
+/** What two Camera In nodes do: ask for a picture every 50 ms. Returns the last pictures they got and when the first picture of the front one came. */
 async function run(ms: number, front: () => LiveRequest = FRONT) {
   const out = { front: null as unknown, back: null as unknown, firstFront: -1 };
   const t0 = performance.now();

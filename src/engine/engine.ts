@@ -126,7 +126,7 @@ export interface ColdStats {
 
 /**
  * The cheap CPU part (regions, numbers) of an expensive per-frame analysis node (`cpu: true`: detect, track...), kept for many frames.
- * The full entry holds the node's textures and is limited to a couple of frames per node; this one weighs nothing, so a Track node
+ * The full entry holds the node's textures and is limited to a couple of frames per node; this one weighs nothing, so a Tracker node
  * that looks back over 100+ frames finds every earlier detection here instead of re-running the readback for each of them.
  * Keyed by structure + frame (see `liteKeyOf`), so it can be looked up WITHOUT evaluating the node's inputs.
  */

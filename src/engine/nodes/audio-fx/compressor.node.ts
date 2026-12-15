@@ -42,7 +42,8 @@ export default defineNode({
     detector: {
       type: 'enum',
       default: 'rms',
-      label: 'Level detection',
+      label: 'Detection',
+      aka: ['Level detection'],
       options: [
         { value: 'rms', label: 'Average RMS' },
         { value: 'peak', label: 'Peak' },

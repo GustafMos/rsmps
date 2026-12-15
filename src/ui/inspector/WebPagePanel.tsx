@@ -3,7 +3,7 @@ import type { NodeInstance } from '../../engine/types';
 import { WEBPAGE_DESKTOP_ONLY, webpageAddress } from '../../engine/lib/live-source';
 import { useApp } from '../store/context';
 
-/** Inspector section of Web Page: what it is doing in plain words and the Reload page button. */
+/** Inspector section of Browser Source: what it is doing in plain words and the Reload page button. */
 export function WebPagePanel({ node }: { node: NodeInstance }) {
   const { io } = useApp();
   const pages = io.webpage;

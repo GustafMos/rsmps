@@ -26,7 +26,7 @@ export const liveInputKernel = defineAudio({
     const g0 = st.g;
     const thr = dbToLin(io.params.gateThreshold);
     const gate = io.params.gate as boolean;
-    // `tap` exists only on the nodes that have that output (Webcam, Phone Camera); Screen Capture and Web Page have just `audio`
+    // `tap` exists only on the nodes that have that output (Camera In, Phone Camera); Screen Capture and Browser Source have just `audio`
     const tap = io.out.tap as [Float32Array, Float32Array] | undefined;
     const [ol, or] = io.out.audio;
     for (let i = 0; i < n; i++) {

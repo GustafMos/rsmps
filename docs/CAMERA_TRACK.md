@@ -1,6 +1,6 @@
-# Track Camera
+# Camera Tracker
 
-The **Track Camera** node (category Transform, desktop app only) follows the camera of a clip, so you can add a 3D object that stays put in the
+The **Camera Tracker** node (category Transform, desktop app only) follows the camera of a clip, so you can add a 3D object that stays put in the
 shot ("match moving"), or take the camera into Blender. It is a process node, like Stabilize and Splat from Video: until you press **Track** the
 clip passes through unchanged, so the graph keeps playing.
 
@@ -9,7 +9,7 @@ add-on works (Plugins > Official add-ons).
 
 ## Use it, in steps
 
-1. Add **Track Camera** (search "track", "match move" or "blender") and wire your clip into **Clip**. The node says "Wire a clip, then press Track"
+1. Add **Camera Tracker** (search "track", "match move" or "blender") and wire your clip into **Clip**. The node says "Wire a clip, then press Track"
    until you do, then "Press Track".
 2. Press **Track** in its settings. It takes a few minutes for a short clip and runs while you keep working. The node then says
    "250/300 frames · 0.4 px" on the node face (the panel spells it out).

@@ -1,5 +1,5 @@
 /**
- * Simulate Materials far behind the frame asked for (Play pressed while Fill is behind, a scrub ahead, a project opened mid-timeline):
+ * Material Solver far behind the frame asked for (Play pressed while Fill is behind, a scrub ahead, a project opened mid-timeline):
  * a live evaluation steps one piece, returns the newest finished frame and says it is provisional; an export steps all the way.
  */
 import { afterEach, describe, expect, it } from 'vitest';

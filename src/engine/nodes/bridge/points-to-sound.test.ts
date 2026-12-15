@@ -18,7 +18,7 @@ const pts = (xy: number[]): PointsValue => {
 };
 
 describe('points-to-sound, the drawing', () => {
-  it('is a sound source that the host evaluates itself, and shares the Outlines to Sound kernel', () => {
+  it('is a sound source that the host evaluates itself, and shares the Outlines to Audio kernel', () => {
     const d = getDef('points-to-sound');
     expect(d.pictureTap).toBe(true);
     expect(d.audio).toBe(getDef('outlines-to-sound').audio);

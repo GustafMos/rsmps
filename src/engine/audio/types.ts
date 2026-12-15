@@ -91,7 +91,7 @@ export interface AudioCtx {
 export type AudioParams = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /**
- * One drawing for the picture-to-sound bridge (Outlines to Sound): the same shape as `OutlinePath` in lib/outline-path.ts, repeated here
+ * One drawing for the picture-to-sound bridge (Outlines to Audio): the same shape as `OutlinePath` in lib/outline-path.ts, repeated here
  * because kernel code must not import picture code. `points` = interleaved x,y in -1..1 (y up); `jump[i]` = 1 when the step from point
  * i-1 to i moves between two strokes with the beam off. Treat it as immutable: the host hands the same object to the kernel until a new
  * drawing arrives.

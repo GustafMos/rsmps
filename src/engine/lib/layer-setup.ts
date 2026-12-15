@@ -1,6 +1,6 @@
 /**
  * One-step setups for picture layers (Attach Layer / Pick Layer). Real wires only; the editor runs each as one undo step.
- * - "Attach as Depth layer" on Depth from Picture and AI Depth: an Attach Layer to the right, wired from the node's own input picture
+ * - "Attach as Depth layer" on Depth from Image and AI Depth: an Attach Layer to the right, wired from the node's own input picture
  *   (when one is wired) and from its Depth output. Nothing else is rewired.
  * - "Pick layer" on a wire (or the viewer line) whose picture carries layers: a Pick Layer below the node that made it, wired from that output.
  */
@@ -22,7 +22,7 @@ export function attachedDepthOf(g: GraphDoc, id: string): string | null {
 
 export function attachAsDepthLayer(g: GraphDoc, registry: Registry, id: string): { graph: GraphDoc; attachId: string; created: boolean } {
   const node = g.nodes.find((n) => n.id === id);
-  if (!node || !canAttachAsDepth(node, registry)) throw new Error('Select a Depth from Picture or AI Depth node to attach its depth.');
+  if (!node || !canAttachAsDepth(node, registry)) throw new Error('Select a Depth from Image or AI Depth node to attach its depth.');
   const already = attachedDepthOf(g, id);
   if (already) return { graph: g, attachId: already, created: false };
   const source = g.edges.find((e) => e.to.node === id && e.to.port === 'image');

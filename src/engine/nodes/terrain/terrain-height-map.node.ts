@@ -1,10 +1,10 @@
 import { defineNode } from '../../define';
 import { TERRAIN_SPLIT_WGSL, terrainTex } from '../../lib/terrain';
 
-/** Height Map Picture: the terrain as a black-and-white picture, to save or to use in other programs. */
+/** Terrain Heightmap: the terrain as a black-and-white picture, to save or to use in other programs. */
 export default defineNode({
   id: 'terrain-height-map',
-  title: 'Height Map Picture',
+  title: 'Terrain Heightmap',
   category: 'terrain',
   description: 'The terrain as a black-and-white picture (black = lowest, white = highest), to export or to use in other 3D programs and game engines.',
   guide: {
@@ -16,7 +16,7 @@ export default defineNode({
     needs: [{ input: 'terrain', hint: 'The land to turn into a picture.' }],
     seeAlso: ['picture-to-terrain', 'terrain-3d'],
   },
-  keywords: ['terrain', 'height map', 'heightmap', 'export', 'picture', 'image', 'grayscale', 'displacement', 'game'],
+  keywords: ['terrain', 'height map', 'heightmap', 'export', 'picture', 'image', 'grayscale', 'displacement', 'game', 'Height Map Picture'],
   inputs: { terrain: { type: 'terrain', required: true, label: 'Terrain' } },
   outputs: { image: { type: 'image', label: 'Picture' } },
   defaultPins: [],

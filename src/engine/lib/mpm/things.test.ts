@@ -1,4 +1,4 @@
-/** Things in the way (Simulate Materials): distance fields on the processor, then sand, liquid and moving objects on the software GPU. */
+/** Things in the way (Material Solver): distance fields on the processor, then sand, liquid and moving objects on the software GPU. */
 import { describe, expect, it } from 'vitest';
 import { testGpu } from '../../testing';
 import { seedBox } from './demo';

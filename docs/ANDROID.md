@@ -9,7 +9,7 @@ There are two builds of the same app:
 | **Play** (`rsmps-<version>-play.aab`) | `https://gustafmos.github.io/rsmps/?app=play` | Google Play | **Hidden.** Google Play forbids links to outside payment or donation pages. |
 | **APK** (`rsmps-<version>.apk`) | `https://gustafmos.github.io/rsmps/?app=apk` | GitHub Releases and itch.io (channel `android`) | Shown, like the web and desktop versions. |
 
-Not on Android (they need the desktop app): ProRes and HAP video export through FFmpeg, COLMAP and Brush 3D model training, camera solving (Track Camera), live streaming. Those parts say so in plain words on the phone.
+Not on Android (they need the desktop app): ProRes and HAP video export through FFmpeg, COLMAP and Brush 3D model training, camera solving (Camera Tracker), live streaming. Those parts say so in plain words on the phone.
 
 ## How it gets built (nothing to do by hand)
 

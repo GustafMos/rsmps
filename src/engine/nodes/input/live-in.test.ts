@@ -103,7 +103,7 @@ it('camera-in gives a transparent picture of the canvas size while the AR view o
   expect((await t.pixels(back.image as never)).at(0, 0)).toEqual([255, 0, 0, 255]);
 });
 
-it('a Webcam under a foreground still renders while blocked: the foreground stands over nothing', async () => {
+it('a Camera In under a foreground still renders while blocked: the foreground stands over nothing', async () => {
   const base = await harness();
   const host: Host = { ...nullHost, liveBlocked: (s) => s.kind === 'camera', liveFrame: async () => { throw new Error('must not be asked'); } };
   const t = await harness([], host);

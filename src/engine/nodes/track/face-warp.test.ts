@@ -32,7 +32,7 @@ describe('face-warp', () => {
 
   it('says what it does and what is missing', () => {
     expect(faceWarpSummary({ effect: 'swirl' }, new Set(['image', 'regions']))).toBe('Swirl on every face found');
-    expect(faceWarpSummary({ effect: 'eyes' }, new Set(['image']))).toBe('Wire faces from Detect Faces');
+    expect(faceWarpSummary({ effect: 'eyes' }, new Set(['image']))).toBe('Wire faces from Face Tracker');
   });
 
   it('zero faces = the picture unchanged', async () => {

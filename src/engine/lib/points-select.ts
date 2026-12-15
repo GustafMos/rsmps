@@ -1,6 +1,6 @@
 /**
  * Picking some of the points. A pick is a per-point number 0..1 stored on the points under a name (default `selected`):
- * 1 = picked, 0 = not picked, in between = a soft edge. Select Points writes it; the nodes that change points can be told to touch
+ * 1 = picked, 0 = not picked, in between = a soft edge. Group Points writes it; the nodes that change points can be told to touch
  * only the picked ones ("Only selected points") and scale their effect by the number. Pure functions, no GPU.
  */
 import type { PointAttr, PointsValue } from '../types';
@@ -155,7 +155,7 @@ export function combinePick(rule: Float32Array, before: Float32Array | null, how
   return out;
 }
 
-/** Select Points: the points with the pick written under `o.name`. */
+/** Group Points: the points with the pick written under `o.name`. */
 export function selectPoints(pv: PointsValue, o: PickOptions): { points: PointsValue; picked: number } {
   const before = o.how === 'replace' ? null : pickValues(pv, o.name);
   const sel = combinePick(rulePick(pv, o), before, o.how, o.flip);
@@ -231,8 +231,8 @@ export function limitToPicked(before: PointsValue, after: PointsValue, name: str
 
 /** Plain-words parameters shared by every node that can be limited to picked points. */
 export const onlySelectedParams = {
-  onlySelected: { type: 'bool' as const, default: false, label: 'Only selected', hint: 'On: only points picked with Select Points are changed (a soft pick changes them less). The others stay exactly as they are.' },
-  selectName: { type: 'string' as const, default: SELECTED, label: 'Selection name', advanced: true, hint: 'Which pick to use, when you made more than one with Select Points. Normally leave it as it is.', visibleIf: (p: Record<string, unknown>) => !!p.onlySelected },
+  onlySelected: { type: 'bool' as const, default: false, label: 'Only selected', hint: 'On: only points picked with Group Points are changed (a soft pick changes them less). The others stay exactly as they are.' },
+  selectName: { type: 'string' as const, default: SELECTED, label: 'Selection name', advanced: true, hint: 'Which pick to use, when you made more than one with Group Points. Normally leave it as it is.', visibleIf: (p: Record<string, unknown>) => !!p.onlySelected },
 };
 
 /** Summary tail for a node with the checkbox ticked. */

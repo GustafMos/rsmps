@@ -11,15 +11,15 @@ export default defineNode({
   id: 'move-points',
   title: 'Transform Points',
   category: 'points',
-  description: 'Moves, turns and resizes a whole set of points, or just the ones picked with Select Points.',
+  description: 'Moves, turns and resizes a whole set of points, or just the ones picked with Group Points.',
   keywords: ['move', 'turn', 'rotate', 'scale', 'resize', 'transform', 'position', 'translate', 'points', 'offset', 'selected', 'size', 'Move / Turn / Scale Points', 'move points', 'turn points', 'scale points'],
   guide: {
-    does: 'Moves, turns and scales the points as one group. Pair it with Select Points to move only a part.',
+    does: 'Moves, turns and scales the points as one group. Pair it with Group Points to move only a part.',
     steps: [
       'Wire any points (or a 3D model, path or terrain) into Points.',
       'Move slides them. Turn spins them, in degrees. Scale makes them bigger or smaller.',
       'Turning and scaling happen around the middle of the points (Advanced: the scene origin, or stretch one way only).',
-      'To change only a part: put Select Points before this node, then tick Only selected.',
+      'To change only a part: put Group Points before this node, then tick Only selected.',
     ],
     seeAlso: ['select-points', 'jitter-points', 'attract-points'],
     needs: [{ input: 'points', hint: 'Wire Points in (for example from To Points).' }],

@@ -4,7 +4,7 @@ import { colorSources } from '../../lib/color-source';
 
 export default defineNode({
   id: 'line-modulation',
-  title: 'Scan Line Relief',
+  title: 'Line Displacement',
   category: 'filter',
   description:
     'Redraws the picture as a stack of lines, each pushed sideways off its straight path by the brightness (or an optional height image) beneath it: glowing scan-line portraits, ridge-line "terrain" plots, oscilloscope looks.',
@@ -21,7 +21,7 @@ export default defineNode({
     ],
     seeAlso: ['depth-scan', 'edge-detect', 'normal-map'],
   },
-  keywords: ['lines', 'ridgeline', 'unknown pleasures', 'scanline', 'oscilloscope', 'waveform', 'relief', 'displacement', 'contour', 'vector', 'joy division', 'raster', 'topographic'],
+  keywords: ['lines', 'ridgeline', 'unknown pleasures', 'scanline', 'oscilloscope', 'waveform', 'relief', 'displacement', 'contour', 'vector', 'joy division', 'raster', 'topographic', 'Scan Line Relief'],
   inputs: {
     image: { type: 'image', required: true, label: 'Image' },
     height: { type: 'image', label: 'Height (optional)' },

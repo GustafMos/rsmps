@@ -25,10 +25,11 @@ export default defineNode({
       options: [
         { value: 'linear', label: 'Linear' },
         { value: 'radial', label: 'Radial' },
-        { value: 'reflected', label: 'Mirrored' },
-        { value: 'angular', label: 'Angular' },
+        { value: 'reflected', label: 'Reflected' },
+        { value: 'angular', label: 'Conical' },
       ],
       label: 'Type',
+      aka: ['Mirrored', 'Angular'],
     },
     from: { type: 'vec2', default: [0.5, 0.2], unit: 'norm', step: 0.001, label: 'Start', hint: 'Gives value 0.' },
     to: { type: 'vec2', default: [0.5, 0.8], unit: 'norm', step: 0.001, label: 'End', hint: 'Gives value 1.' },

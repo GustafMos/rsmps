@@ -15,7 +15,7 @@ const source = {
   inputs: {},
   outputs: { out: { type: 'points' as const } },
   params: {},
-  // on the card only, like Simulate Materials
+  // on the card only, like Material Solver
   render: (ctx: { gpu: Parameters<typeof pointsToGpu>[0] }) => ({ out: { ...pointsToGpu(ctx.gpu, current), P: new Float32Array(0), attrs: {} } }),
 };
 const graph = (params: Record<string, unknown>): GraphDoc => {

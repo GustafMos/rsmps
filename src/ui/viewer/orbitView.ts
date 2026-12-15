@@ -2,7 +2,7 @@
  * Orbit view, the pure parts: the viewer's own "work camera" that lets you turn around a 3D picture without touching the project.
  *
  *  - `withWorkCamera` makes the graph the viewer shows: a COPY in which every 3D node upstream of the viewed node looks through the work
- *    camera. It does it with real wires: a hidden Work Camera node (engine/nodes/generate/work-camera.node.ts) is put in front of each
+ *    camera. It does it with real wires: a hidden Viewport Camera node (engine/nodes/generate/work-camera.node.ts) is put in front of each
  *    camera input, so a node still knows only what is wired into it. Nothing else (export, Render queue, saved file) ever sees the copy.
  *  - `orbitBy` / `panBy` / `zoomBy` move a CameraValue the way a mouse or fingers ask.
  *  - `viewAsSceneCamera` turns the work camera into real nodes (a 3D Camera) in one edit.
@@ -23,7 +23,7 @@ type Reg = Pick<Registry, 'get'>;
 /** The camera a fresh Orbit view starts from when there is no scene camera to copy. */
 export const DEFAULT_WORK_CAMERA: CameraValue = { kind: 'camera', projection: 'perspective', fov: 40, orthoSize: 2.8, position: orbitPosition([0, 0, 0], 4.5, 0, 15), target: [0, 0, 0], roll: 0, shift: [0, 0] };
 
-/** Only the fields that say where the camera looks from and how: what the Work Camera node takes. */
+/** Only the fields that say where the camera looks from and how: what the Viewport Camera node takes. */
 export function viewFields(cam: CameraValue): Partial<CameraValue> {
   const out: Record<string, unknown> = {};
   for (const k of VIEW_FIELDS) out[k] = cam[k];

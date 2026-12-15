@@ -24,7 +24,7 @@ it('softness gives intermediate values and alpha survives', async () => {
   expect((await t.pixels(clear.mask as never)).at(1, 1)[0]).toBe(0);
 });
 
-it('pictures wired into Dark color and Light color are used pixel by pixel', async () => {
+it('pictures wired into Low color and High color are used pixel by pixel', async () => {
   const t = await harness();
   const pic = t.fromFn(32, 32, (x) => (x < 16 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
   const light = await t.run('threshold', { level: 0.5 }, { image: t.solid(32, 32, [255, 255, 255, 255]), light: pic });

@@ -182,8 +182,8 @@ function UseWebPage({ id, ed }: ActionCtx) {
   return (
     <div className="rs-insp__sec" data-use-webpage>
       <div className="rs-caps">This is a web page</div>
-      <button className="rs-btn rs-btn--primary" data-use-webpage-button onClick={() => ed.swapUrlForWebPage(id)}>Use a Web Page node instead</button>
-      <p className="rs-insp__hint">This address is a web page (an overlay or alert), not a picture or video. This turns the node into a Web Page node with the same address, and keeps what its Image is wired to. Works in the desktop app.</p>
+      <button className="rs-btn rs-btn--primary" data-use-webpage-button onClick={() => ed.swapUrlForWebPage(id)}>Use a Browser Source node instead</button>
+      <p className="rs-insp__hint">This address is a web page (an overlay or alert), not a picture or video. This turns the node into a Browser Source node with the same address, and keeps what its Image is wired to. Works in the desktop app.</p>
     </div>
   );
 }
@@ -267,12 +267,12 @@ function TurnInto({ id, ed, app }: ActionCtx) {
       </div>
       <p className="rs-insp__hint">
         {chain
-          ? 'Press play and it falls apart. Press another one to change what it is made of. Crumbles keeps its shape until it lands, Melts goes soft after a moment. Open Simulate Materials to change gravity, the floor or the detail.'
+          ? 'Press play and it falls apart. Press another one to change what it is made of. Crumbles keeps its shape until it lands, Melts goes soft after a moment. Open Material Solver to change gravity, the floor or the detail.'
           : 'Press one and this object falls apart when you press play. Sand, Liquid, Snow and Jelly act at once. Crumbles keeps its shape until it lands, then breaks up. Melts goes runny after a moment. It adds the steps and wires them for you.'}
       </p>
       {chain && (
-        <button className="rs-btn" data-turn-into-show onClick={() => ed.select([chain.simulate.id])} title="Select Simulate Materials">
-          Open Simulate Materials
+        <button className="rs-btn" data-turn-into-show onClick={() => ed.select([chain.simulate.id])} title="Select Material Solver">
+          Open Material Solver
         </button>
       )}
     </div>
@@ -370,7 +370,7 @@ function ColorLand({ id, ed, app }: ActionCtx) {
       <button className="rs-btn" data-color-land onClick={() => { if (ed.colorLand(id)) frameGraph(app); }}>
         {landColorsOf(ed.level, id) ? 'Show its colors' : 'Color the land'}
       </button>
-      <p className="rs-insp__hint">Paints sand, grass, forest, rock and snow by height and steepness. Adds Land Colors and wires it into Colors from above.</p>
+      <p className="rs-insp__hint">Paints sand, grass, forest, rock and snow by height and steepness. Adds Terrain Colors and wires it into Colors from above.</p>
     </div>
   );
 }
@@ -465,7 +465,7 @@ function MaskByFacing({ id, ed, app }: ActionCtx) {
           <button key={c.value} className="rs-btn" data-facing-choice={c.value} onClick={() => run(c.value)}>{c.label}</button>
         ))}
       </div>
-      <p className="rs-insp__hint">Picks the parts of this picture that face one way, like the undersides of things. Adds Depth from Picture, Normal Map and Facing Mask, wired for you. Then wire the Mask into an effect.</p>
+      <p className="rs-insp__hint">Picks the parts of this picture that face one way, like the undersides of things. Adds Depth from Image, Normal Map and Facing Mask, wired for you. Then wire the Mask into an effect.</p>
     </div>
   );
 }
@@ -489,7 +489,7 @@ function LoopThroughEffect({ id, ed, app }: ActionCtx) {
       >
         {done ? 'Show the effect it loops through' : 'Loop through an effect'}
       </button>
-      <p className="rs-insp__hint">Adds a Blur and wires Last result into it and back into Loop back, so the trail passes through it every frame. Swap the Blur for any effects you like.</p>
+      <p className="rs-insp__hint">Adds a Blur and wires Last result into it and back into its Feedback input, so the trail passes through it every frame. Swap the Blur for any effects you like.</p>
     </div>
   );
 }

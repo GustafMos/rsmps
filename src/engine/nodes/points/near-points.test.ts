@@ -169,7 +169,7 @@ describe('Smooth Points', () => {
   });
 });
 
-describe('Merge Close Points', () => {
+describe('Fuse Points', () => {
   it('merges points that are closer than the distance, averaging place and values', () => {
     const p = pts([0, 0, 0, 0.1, 0, 0, 5, 0, 0], { Cd: rgba([[1, 0, 0, 1], [0, 0, 1, 1], [0, 1, 0, 1]]), id: { size: 1, data: new Float32Array([7, 8, 9]) }, N: { size: 3, data: new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]) } });
     const r = mergeClosePoints(p, 0.5);
@@ -264,7 +264,7 @@ describe('Count Nearby', () => {
   });
 });
 
-describe('Join Nearby Points', () => {
+describe('Connect Points', () => {
   it('joins each point to its nearest, every pair once, within the longest line', () => {
     const p = pts([0, 0, 0, 1, 0, 0, 2, 0, 0, 10, 0, 0]);
     const pairs = joinPairs(p, { links: 1, distance: 1.5 });

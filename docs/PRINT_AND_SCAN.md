@@ -109,7 +109,7 @@ filled shapes (a thin line becomes a narrow outline loop, not a center line). Co
 ## Scanned textures
 
 Scan tab > **Texture…** (no markers): choose a photo of paper, tape, scribbles; drag the four corners to crop and deskew; optionally make it seamless (cross-fade of four half-offset copies);
-**Save to Textures shelf** (an ordinary persisted image asset tagged `shelf: 'textures'`; nothing is bundled and the shelf starts empty). The **Paper / Texture Overlay** node (Stylize)
+**Save to Textures shelf** (an ordinary persisted image asset tagged `shelf: 'textures'`; nothing is bundled and the shelf starts empty). The **Texture Overlay** node (Stylize)
 takes a wired texture or one picked in its *Library texture* field, with multiply / screen / overlay, scale and a boil that jumps between a few poses and repeats in whole
 cycles of the project length. The media panel lists shelf textures with all other media; a dedicated shelf filter there is not built.
 

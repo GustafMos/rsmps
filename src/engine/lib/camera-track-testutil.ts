@@ -1,5 +1,5 @@
 /**
- * Test helpers for Track Camera: a COLMAP-style model with known cameras and a floor, made from a list of camera centres and look-at points.
+ * Test helpers for Camera Tracker: a COLMAP-style model with known cameras and a floor, made from a list of camera centres and look-at points.
  * Not used by the app.
  */
 import { matToQuat, type ColmapCamera } from './colmap';

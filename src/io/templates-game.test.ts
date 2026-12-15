@@ -145,14 +145,14 @@ describe('Ragdoll fall template', () => {
 });
 
 describe('empty game graph', () => {
-  it('is valid, with a Controller and a hint on screen', async () => {
+  it('is valid, with a Gamepad and a hint on screen', async () => {
     const { emptyGameGraph } = await import('./templates');
     const registry = new Registry();
     registerBuiltins(registry);
     const g = emptyGameGraph();
     expect(validateGraph(g, registry)).toEqual([]);
     expect(g.nodes.some((n) => n.type === 'game-controller')).toBe(true);
-    expect(g.nodes.find((n) => n.type === 'score-text')?.params?.text).toContain('Controller');
+    expect(g.nodes.find((n) => n.type === 'score-text')?.params?.text).toContain('Gamepad');
   });
 });
 
@@ -171,7 +171,7 @@ describe('Burrow template', () => {
     expect(g.project.fps).toBe(60);
     expect(g.project.loop).toBe(false);
   });
-  it('wires the controls, closes the dig loop through From last frame and draws the world', () => {
+  it('wires the controls, closes the dig loop through Previous Value and draws the world', () => {
     expect(wired('ctl', 'steer', 'hero', 'move')).toBe(true);
     expect(wired('ctl', 'a', 'hero', 'jump')).toBe(true);
     expect(wired('ctl', 'b', 'world', 'dig')).toBe(true);
@@ -185,7 +185,7 @@ describe('Burrow template', () => {
     expect(wired('world', 'collected', 'score', 'a')).toBe(true);
     expect(burrowGraph()).not.toBe(burrowGraph());
   });
-  it('a From last frame set to Position accepts a vector wire in the editor check', () => {
+  it('a Previous Value set to Position accepts a vector wire in the editor check', () => {
     expect(connectError(g, registry, { node: 'hero', port: 'aim' }, { node: 'aimLate', port: 'value' })).toBeNull();
     expect(connectError(g, registry, { node: 'world', port: 'blocks' }, { node: 'aimLate', port: 'value' })).not.toBeNull();
   });
@@ -206,7 +206,7 @@ describe('Swarm Night template', () => {
     expect(g.project.fps).toBe(60);
     expect(g.project.loop).toBe(false);
   });
-  it('wires the hero, the swarm, the weapon (through From last frame as a Crowd), health and game over', () => {
+  it('wires the hero, the swarm, the weapon (through Previous Value as a Crowd), health and game over', () => {
     expect(wired('ctl', 'steer', 'hero', 'x')).toBe(true);
     expect(wired('ctl', 'gas', 'hero', 'y')).toBe(true);
     for (const to of [['horde', 'target'], ['atk', 'from'], ['gems', 'hero'], ['view', 'hero']]) expect(wired('hero', 'position', to[0], to[1])).toBe(true);
@@ -223,7 +223,7 @@ describe('Swarm Night template', () => {
     expect(g.nodes.find((n) => n.id === 'score')?.params?.text).toBe('Wave {a}   Defeated {b}   Gems {c}');
     expect(swarmNightGraph()).not.toBe(swarmNightGraph());
   });
-  it('the weapon loop needs the From last frame: wiring Hits straight into the Horde is refused', () => {
+  it('the weapon loop needs the Previous Value: wiring Hits straight into the Horde is refused', () => {
     expect(connectError(g, registry, { node: 'atk', port: 'hits' }, { node: 'horde', port: 'hits' })).toBe('That would create a loop');
     expect(connectError(g, registry, { node: 'atk', port: 'hits' }, { node: 'hitsLate', port: 'value' })).toBeNull();
     expect(connectError(g, registry, { node: 'horde', port: 'enemies' }, { node: 'hero', port: 'slow' })).not.toBeNull(); // a crowd is not a number

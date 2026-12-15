@@ -42,7 +42,7 @@ export function notesToPoints(minNote: number, maxNote: number, size: number, re
 }
 
 /**
- * Notes to Points: every key held down is a point, so pressing keys makes points appear and letting go makes them vanish.
+ * MIDI to Points: every key held down is a point, so pressing keys makes points appear and letting go makes them vanish.
  *
  * Sound side (`audio`, runs in the AudioWorklet): keeps the held notes in press order (the way MIDI to Numbers reads them) and publishes
  * `count`, and for each held note `n<i>` (the note), `v<i>` (velocity 0..1) and `t<i>` (seconds held). Picture side (`render`): reads
@@ -52,10 +52,10 @@ export function notesToPoints(minNote: number, maxNote: number, size: number, re
  */
 export default defineNode({
   id: 'notes-to-points',
-  title: 'Notes to Points',
+  title: 'MIDI to Points',
   category: 'points',
   description: 'Makes one point for every key you hold down: across by pitch, up by how hard you pressed. Pressing keys makes points appear.',
-  keywords: ['midi', 'notes', 'keys', 'keyboard', 'piano', 'points', 'dots', 'velocity', 'pitch', 'audio reactive', 'played', 'chord', 'bridge'],
+  keywords: ['midi', 'notes', 'keys', 'keyboard', 'piano', 'points', 'dots', 'velocity', 'pitch', 'audio reactive', 'played', 'chord', 'bridge', 'Notes to Points'],
   guide: {
     does: 'Makes one point for every note being held. The point sits across by pitch and up by how hard the key was pressed, and carries Pitch, Velocity and Held.',
     steps: [

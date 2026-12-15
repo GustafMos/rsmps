@@ -64,7 +64,7 @@ export default defineNode({
       const ncy = cy + p.offset[1];
       let box: Box = [ncx - w / 2, ncy - h / 2, ncx + w / 2, ncy + h / 2];
       if (p.clamp) box = clampBox(box);
-      // Landmarks (Detect Faces) belong to the face, not to the box: a move carries them along; growing or reshaping the box leaves them where they are.
+      // Landmarks (Face Tracker) belong to the face, not to the box: a move carries them along; growing or reshaping the box leaves them where they are.
       const points = r.points?.map(([x, y]) => [x + p.offset[0], y + p.offset[1]] as [number, number]);
       let shape = r.shape;
       if (shape && box.some((v, i) => Math.abs(v - sbox[i]) > 1e-9)) shape = resampleShape(shape, sbox, box);

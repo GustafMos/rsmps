@@ -5,7 +5,7 @@
  * The graph is only edited when a job FINISHES (one undo step, the result handle) or is cleared; never because something changed.
  * Every node id in this file is a FULL PATH id (`group/inner`, plain at the top level), the same id the scheduler, the engine and the viewer
  * use; a component that holds a node of the SHOWN level converts it with `ed.fullId(levelId)`. Results are written with
- * `withProcessResult`, which edits the nested node by path (one undo step), so a Track / Cache / Analyse node inside an open group works
+ * `withProcessResult`, which edits the nested node by path (one undo step), so a Tracker / Cache / Analyse node inside an open group works
  * exactly like one at the top level.
  */
 import { effectiveWorkMode } from '../../engine/lib/project-abilities';

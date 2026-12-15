@@ -67,15 +67,15 @@ const OUT: Spec = { id: 'out', type: 'image-out' };
 const FRAME_HEAD = { scale: 3.4, y: 1.65 };
 
 /**
- * "Empty game": a blank sky with one line of help on the screen, and a Controller waiting to be wired. The first step is on the page itself.
+ * "Empty game": a blank sky with one line of help on the screen, and a Gamepad waiting to be wired. The first step is on the page itself.
  */
 export function emptyGameGraph(name = 'My game'): GraphDoc {
   return build(
     name,
     [
-      { id: 'ctl', type: 'game-controller', label: 'Controller' },
+      { id: 'ctl', type: 'game-controller', label: 'Gamepad' },
       { id: 'sky', type: 'gradient', label: 'Backdrop', params: { angle: 90, colors: [[0.08, 0.06, 0.2], [0.35, 0.2, 0.55]] } },
-      { id: 'hint', type: 'score-text', label: 'Hint (delete me)', params: { text: 'Add nodes to build your game.\nStart with the Controller.', fontSize: 44 } },
+      { id: 'hint', type: 'score-text', label: 'Hint (delete me)', params: { text: 'Add nodes to build your game.\nStart with the Gamepad.', fontSize: 44 } },
       { id: 'hud', type: 'merge', label: 'Add the hint' },
       OUT,
     ],
@@ -86,13 +86,13 @@ export function emptyGameGraph(name = 'My game'): GraphDoc {
 
 /**
  * What the "Simple car" game starts with: a pink box car you drive with the arrow keys (or an on-screen stick), a camera that follows it from
- * behind, and a checkered floor. Controller -> Drive -> the car's Motion; Drive also tells the camera where the car is and which way it faces.
+ * behind, and a checkered floor. Gamepad -> Drive -> the car's Motion; Drive also tells the camera where the car is and which way it faces.
  */
 export function starterGameGraph(name = 'My racing game'): GraphDoc {
   return build(
     name,
     [
-      { id: 'ctl', type: 'game-controller', label: 'Controller' },
+      { id: 'ctl', type: 'game-controller', label: 'Gamepad' },
       { id: 'drive', type: 'drive', label: 'Drive', params: { advOut: true, height: -0.5, topSpeed: 12, acceleration: 10, grip: 0.7, stopAfterLaps: 0 } },
       { id: 'cam', type: 'camera', label: 'Chase camera', params: { rig: 'orbit', elevation: 32, distance: 6, fov: 55, lightOn: true } },
       { id: 'car', type: 'object-3d', label: 'Car', params: { shape: 'cube', objectScale: 0.5, baseColor: [1, 0.15, 0.55, 1], bevel: 0.2, specular: 0.8 } },
@@ -158,7 +158,7 @@ export function trippyKartGraph(): GraphDoc {
   return build(
     'Trippy Kart',
     [
-      { id: 'ctl', type: 'game-controller', label: 'Controller' },
+      { id: 'ctl', type: 'game-controller', label: 'Gamepad' },
       { id: 'drive', type: 'drive', label: 'Drive', params: { advOut: true, height: -0.5, topSpeed: 13, acceleration: 11, grip: 0.65, stopAfterLaps: 0 } },
       { id: 'cam', type: 'camera', label: 'Chase camera', params: { rig: 'orbit', elevation: 30, distance: 6.5, fov: 60, lightOn: true } },
       { id: 'car', type: 'object-3d', label: 'Car', params: { shape: 'cube', objectScale: 0.5, baseColor: [1, 0.9, 0.1, 1], bevel: 0.25, specular: 1 } },
@@ -228,14 +228,14 @@ export function trippyKartGraph(): GraphDoc {
 
 /**
  * "Burrow": a side-view dig-and-build game. Walk the hills, jump, dig down into caves for glowing crystals and build steps back up.
- * Controller -> Platformer (walk, jump, look) on the Voxel World's blocks; the Platformer's Aim goes through a From last frame (the Platformer
+ * Gamepad -> Platformer (walk, jump, look) on the Voxel World's blocks; the Platformer's Aim goes through a Previous Value (the Platformer
  * needs the blocks, the world needs the aim: the one-frame delay is what lets that loop close) into Dig at / Build at; Draw Blocks shows it.
  */
 export function burrowGraph(): GraphDoc {
   return build(
     'Burrow',
     [
-      { id: 'ctl', type: 'game-controller', label: 'Controller', params: { advOut: true } },
+      { id: 'ctl', type: 'game-controller', label: 'Gamepad', params: { advOut: true } },
       { id: 'hero', type: 'platformer', label: 'Character' },
       { id: 'aimLate', type: 'last-frame', label: 'Aim, one frame late', params: { kind: 'vector' } },
       { id: 'world', type: 'block-world', label: 'Block world' },
@@ -276,14 +276,14 @@ export function burrowGraph(): GraphDoc {
 
 /**
  * "Swarm Night": a top-down survive-the-horde game. Walk around a dark glowing field; waves of enemies close in from every side, your weapon
- * attacks by itself, fallen enemies drop gems that make you stronger. Controller -> Walker -> Horde -> Health; the Auto Attack's Hits go back to
- * the Horde through a From last frame (Crowd), and Health's Dead goes through a From last frame (Number) to stop the hero, the swarm and the timer.
+ * attacks by itself, fallen enemies drop gems that make you stronger. Gamepad -> Walker -> Horde -> Health; the Auto Attack's Hits go back to
+ * the Horde through a Previous Value (Crowd), and Health's Dead goes through a Previous Value (Number) to stop the hero, the swarm and the timer.
  */
 export function swarmNightGraph(): GraphDoc {
   return build(
     'Swarm Night',
     [
-      { id: 'ctl', type: 'game-controller', label: 'Controller' },
+      { id: 'ctl', type: 'game-controller', label: 'Gamepad' },
       { id: 'hero', type: 'arena-walker', label: 'Hero' },
       { id: 'horde', type: 'horde', label: 'Swarm' },
       { id: 'atk', type: 'auto-attack', label: 'Weapon' },
@@ -353,9 +353,9 @@ export function walkTerrainGraph(): GraphDoc {
   return build(
     'Walk the hills',
     [
-      { id: 'ctl', type: 'game-controller', label: 'Controller', params: { advOut: true } },
+      { id: 'ctl', type: 'game-controller', label: 'Gamepad', params: { advOut: true } },
       { id: 'land', type: 'terrain-hills', label: 'The land', params: { seed: 12, detail: '512', hillSize: 0.5 } },
-      { id: 'place', type: 'terrain-place', label: 'Place the land', params: { width: 240, height: 8 } },
+      { id: 'place', type: 'terrain-place', label: 'Terrain Placement', params: { width: 240, height: 8 } },
       { id: 'walker', type: 'walker', label: 'Walker', params: { advOut: true, walkSpeed: 1.6, runSpeed: 4.5, jumpHeight: 1 } },
       { id: 'walk', type: 'walk-run', label: 'Walking pose', params: { walkSpeed: 1.6, runSpeed: 4.5 } },
       { id: 'who', type: 'character-3d', label: 'Character' },
@@ -453,10 +453,10 @@ function frozenInSpaceGraph(): GraphDoc {
 }
 
 /**
- * "Every thing its own look": no camera or download. Drifting noise makes bright blobs; Detect Blobs finds them (with real outlines), Track keeps
+ * "Every thing its own look": no camera or download. Drifting noise makes bright blobs; Blob Tracker finds them (with real outlines), Track keeps
  * each one's id, Effects On Regions gives each its own effect (random, cut to its outline) and Region Overlay writes a tag on it.
- * A Find Objects node is wired to the same picture but idle: it finds named things (people, cups...) in a camera or video, so swap it in for
- * Detect Blobs by moving the wire from Detect Blobs' Regions to Find Objects' Objects. Step notes are in the frame's title.
+ * A Object Detection node is wired to the same picture but idle: it finds named things (people, cups...) in a camera or video, so swap it in for
+ * Blob Tracker by moving the wire from Blob Tracker' Regions to Object Detection' Objects. Step notes are in the frame's title.
  */
 function everyThingGraph(): GraphDoc {
   const g = placed(
@@ -479,7 +479,7 @@ function everyThingGraph(): GraphDoc {
         { id: 'follow', type: 'track', label: 'Keeps each one the same one' },
         { id: 'fx', type: 'region-fx', label: 'A different look on each', params: { fxA: 'invert', fxB: 'tint', fxC: 'pixelate', fxD: 'hide', give: 'random', cut: 'auto' } },
         { id: 'tags', type: 'region-overlay', label: 'Name tags', params: { style: 'brackets', showLabel: true, perId: true, labelTemplate: '{label} {id}' } },
-        { id: 'things', type: 'find-objects', label: 'Finds named things in a camera or video (swap in for Detect Blobs)' },
+        { id: 'things', type: 'find-objects', label: 'Finds named things in a camera or video (swap in for Blob Tracker)' },
         OUT,
       ],
       [
@@ -497,7 +497,7 @@ function everyThingGraph(): GraphDoc {
   return {
     ...g,
     nodes: g.nodes.map((n) => ({ ...n, frame: 'steps' })),
-    frames: [{ id: 'steps', label: '1 Press play: every blob gets its own look.  2 Change an effect on A Different look on each.  3 Use a camera or video: move the wire from Detect Blobs to Find Objects.', color: '#7aa2ff' }],
+    frames: [{ id: 'steps', label: '1 Press play: every blob gets its own look.  2 Change an effect on A Different look on each.  3 Use a camera or video: move the wire from Blob Tracker to Object Detection.', color: '#7aa2ff' }],
   };
 }
 
@@ -900,7 +900,7 @@ export const TEMPLATES: Template[] = [
     id: 'explosion-in-footage',
     title: 'Explosion in your footage',
     group: '3D',
-    description: 'Drop in a clip you filmed while moving, press Track on Track Camera, and an explosion goes off on the floor of your shot, lighting it and throwing shadows.',
+    description: 'Drop in a clip you filmed while moving, press Track on Camera Tracker, and an explosion goes off on the floor of your shot, lighting it and throwing shadows.',
     needs: 'clip',
     graph: build(
       'Explosion in your footage',
@@ -987,7 +987,7 @@ export const TEMPLATES: Template[] = [
     id: 'lines-between-nearby-dots',
     title: 'Lines between nearby dots',
     group: '3D',
-    description: 'A ball of dots joined by thin glowing lines, like a constellation or a network. Change Links per point on Join Nearby Points, or swap the ball for your own model or picture.',
+    description: 'A ball of dots joined by thin glowing lines, like a constellation or a network. Change Links per point on Connect Points, or swap the ball for your own model or picture.',
     graph: build(
       'Lines between nearby dots',
       [
@@ -1074,7 +1074,7 @@ export const TEMPLATES: Template[] = [
     id: 'ball-through-sand',
     title: 'Ball through sand',
     group: '3D',
-    description: 'A ball rolls sideways through a pile of sand and pushes it aside. Click Simulate Materials: the ball is ticked under Things in the way.',
+    description: 'A ball rolls sideways through a pile of sand and pushes it aside. Click Material Solver: the ball is ticked under Things in the way.',
     graph: build(
       'Ball through sand',
       [
@@ -1180,11 +1180,11 @@ export const TEMPLATES: Template[] = [
     id: 'marker-object',
     title: 'An object standing on a marker',
     group: '3D',
-    description: 'Augmented reality with a printed marker. Put a Webcam (back camera) in place of the marker picture, print the marker from Marker Camera, and walk round it.',
+    description: 'Augmented reality with a printed marker. Put a Camera In (back camera) in place of the marker picture, print the marker from Marker Camera, and walk round it.',
     graph: build(
       'An object standing on a marker',
       [
-        { id: 'cam', type: 'marker', params: { marker: '1', fill: 0.3 }, label: 'Replace with a Webcam (back camera)' },
+        { id: 'cam', type: 'marker', params: { marker: '1', fill: 0.3 }, label: 'Replace with a Camera In (back camera)' },
         { id: 'track', type: 'marker-camera', params: { marker: 'any', fov: 45, objectSize: 1, floor: -0.55, lost: 'fade' }, label: 'Print the marker here' },
         { id: 'obj', type: 'object-3d', params: { shape: 'cube', rotX: 0, rotY: 30, rotZ: 0, baseColor: gold } },
         { id: 'comp', type: 'merge', params: { mode: 'normal' } },
@@ -1206,7 +1206,7 @@ export const TEMPLATES: Template[] = [
         { id: 'screen', type: 'screen-in', label: 'What you show (press Choose what to capture)' },
         { id: 'cam', type: 'camera-in', label: 'Your camera' },
         { id: 'small', type: 'transform', params: { scale: 0.26, translate: [0.355, 0.33] }, label: 'Make the webcam small' },
-        { id: 'both', type: 'merge', label: 'Webcam on top of the screen' },
+        { id: 'both', type: 'merge', label: 'Camera In on top of the screen' },
         OUT,
       ],
       ['screen>both.background', 'cam>small.image', 'small>both.foreground', 'both>out'],
@@ -1217,7 +1217,7 @@ export const TEMPLATES: Template[] = [
     id: 'stream-alerts',
     title: 'Stream alerts over your camera',
     group: 'Video art',
-    description: 'Your webcam with a stream alerts overlay on top, and the alert sounds sent to the Audio Output. Paste your overlay link into URL on Web Page. Desktop app only.',
+    description: 'Your webcam with a stream alerts overlay on top, and the alert sounds sent to the Audio Output. Paste your overlay link into URL on Browser Source. Desktop app only.',
     needs: 'camera',
     requires: ['webpage-in'],
     graph: build(
@@ -1237,7 +1237,7 @@ export const TEMPLATES: Template[] = [
     id: 'camera-mocap',
     title: 'Camera motion capture',
     group: '3D',
-    description: 'A 3D character copies your moves. Stand back so your whole body shows, press play, and move. Swap the Webcam for a video to capture from a clip.',
+    description: 'A 3D character copies your moves. Stand back so your whole body shows, press play, and move. Swap the camera for a video to capture from a clip.',
     needs: 'camera',
     graph: build(
       'Camera motion capture',
@@ -1501,7 +1501,7 @@ export const TEMPLATES: Template[] = [
     id: 'face-capture-avatar',
     title: 'Face capture avatar',
     group: '3D',
-    description: 'A 3D character copies your face: blinks, smiles, an open mouth and how you turn your head. Face the camera with light on your face and press play. Swap the Webcam for a video to capture from a clip.',
+    description: 'A 3D character copies your face: blinks, smiles, an open mouth and how you turn your head. Face the camera with light on your face and press play. Swap the camera for a video to capture from a clip.',
     needs: 'camera',
     graph: build(
       'Face capture avatar',

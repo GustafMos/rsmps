@@ -30,7 +30,7 @@ export const freezeStats = { pulls: 0, captures: 0 };
 /** The camera used when none is wired: in front of the picture, looking straight at it. */
 export const FRONT_CAMERA: CameraValue = { kind: 'camera', projection: 'perspective', fov: 40, orthoSize: 4, position: [0, 0, 0], target: [0, 0, -1], roll: 0, shift: [0, 0] };
 
-/** Room positions of spots the camera really saw (Track Camera's `known`). Empty when the camera carries none. */
+/** Room positions of spots the camera really saw (Camera Tracker's `known`). Empty when the camera carries none. */
 const KNOWN_NONE = new Float32Array(0);
 const knownSpotsOf = (camera: CameraValue): Float32Array => (camera.known && camera.known.length >= 3 ? Float32Array.from(camera.known) : KNOWN_NONE);
 
@@ -349,7 +349,7 @@ export default defineNode({
     steps: [
       'Wire your video into Picture and a mask of the thing into What to freeze.',
       'Move to the moment you want and press Freeze now; press again for more. On a live camera it keeps what the camera sees right now.',
-      'Wire the Camera of the shot (Track Camera or World AR Camera) so the cubes stay put in the room.',
+      'Wire the Camera of the shot (Camera Tracker or World AR Camera) so the cubes stay put in the room.',
       'Wire a Depth picture for real 3D shape. Use Points with Draw Points or Copy to Points for other looks.',
     ],
     needs: [{ input: 'image', hint: 'Wire a video or camera here.' }],

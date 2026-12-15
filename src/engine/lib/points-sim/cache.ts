@@ -19,7 +19,7 @@ export interface PointsCacheMeta {
   perChunk: number;
   chunks: number;
   cap: number;
-  /** Simulate Materials: a byte per point per frame (what it is made of) is stored in the `m` chunks. Caches made before that lack it. */
+  /** Material Solver: a byte per point per frame (what it is made of) is stored in the `m` chunks. Caches made before that lack it. */
   mats?: boolean;
 }
 

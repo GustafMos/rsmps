@@ -152,8 +152,8 @@ describe('How to use (guide)', () => {
     expect(s.ed.fixInput(fx, 'image', v.todos[0].fixes[0])).toBe(true);
     v = guideView(s.ed.level, registry, fx, null)!;
     expect(v.todos.map((t) => t.input)).toEqual(['regions']);
-    expect(v.todos[0].fixes.map((f) => f.label)).toEqual(['Add Detect Blobs', 'Add Detect Motion', 'Choose a node…']);
-    // "Add Detect Blobs": added and wired, fed by the same picture, one undo step
+    expect(v.todos[0].fixes.map((f) => f.label)).toEqual(['Add Blob Tracker', 'Add Detect Motion', 'Choose a node…']);
+    // "Add Blob Tracker": added and wired, fed by the same picture, one undo step
     const before = s.ed.state.graph.nodes.length;
     expect(s.ed.fixInput(fx, 'regions', v.todos[0].fixes[0])).toBe(true);
     const g = s.ed.state.graph;

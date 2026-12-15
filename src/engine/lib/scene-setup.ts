@@ -25,7 +25,7 @@ export function sceneOf(g: GraphDoc, id: string): string | null {
 
 export function putInScene(g: GraphDoc, registry: Registry, id: string): { graph: GraphDoc; sceneId: string; created: boolean } {
   const node = g.nodes.find((n) => n.id === id);
-  if (!node || !canPutInScene(node)) throw new Error('Select a 3D Object, Image to 3D, 3D Character, 3D Modeler, Flag, Cape, Cloth, Liquid 3D, Smoke & Fire 3D, Explosion 3D, Fog 3D or Fog from Points to put in a scene.');
+  if (!node || !canPutInScene(node)) throw new Error('Select a 3D Object, Image to 3D, 3D Character, 3D Modeler, Flag, Cape, Cloth, Liquid 3D, Smoke & Fire 3D, Explosion 3D, Fog 3D or Volume from Points to put in a scene.');
   const already = sceneOf(g, id);
   if (already) return { graph: g, sceneId: already, created: false };
   // another 3D Scene on this level takes the model (the last one added); otherwise a new one is made

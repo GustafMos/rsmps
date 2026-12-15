@@ -9,7 +9,7 @@
  *    in place of the live inputs (src/engine/lib/take-graph.ts, the exporter's `take`). Every frame is rendered at the time it was
  *    seen at, so the clip is smooth however slow the device is; only the waiting is longer.
  *
- * The encoding is `LiveRecorder` (src/io/live-record.ts), the same one the Webcam's Record uses.
+ * The encoding is `LiveRecorder` (src/io/live-record.ts), the same one the Camera In's Record uses.
  */
 import { clockOf } from '../../engine/lib/clock';
 import { nodeAtPath } from '../../engine/group';

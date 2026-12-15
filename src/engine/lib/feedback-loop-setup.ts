@@ -1,7 +1,7 @@
 /**
- * "Loop through an effect": a one-step setup for Feedback. It adds a Blur below the node and wires Last result -> Blur -> Loop back, so the
+ * "Loop through an effect": a one-step setup for Feedback. It adds a Blur below the node and wires Last result -> Blur -> Feedback, so the
  * trail passes through the Blur every frame the moment it is clicked. The user can swap the Blur for any chain of effects. Real wires only;
- * the editor runs it as one undo step. Only the Feedback node's own Last result and Loop back are used (a delayed output closes the loop).
+ * the editor runs it as one undo step. Only the Feedback node's own Last result and Feedback are used (a delayed output closes the loop).
  */
 import type { Registry } from '../define';
 import { addNode, connect } from '../graph';

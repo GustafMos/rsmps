@@ -13,7 +13,7 @@ const RELEASE = 3;
  */
 export default defineNode({
   id: 'midi-trigger',
-  title: 'Note Pulse',
+  title: 'MIDI Trigger',
   category: 'math',
   description: 'Gives a pulse every time a note starts: rises fast, then falls away. Great for bounces and flashes on each beat or note.',
   guide: {
@@ -25,7 +25,7 @@ export default defineNode({
     ],
     seeAlso: ['beat-detect', 'midi-value', 'animate'],
   },
-  keywords: ['envelope', 'adsr', 'pulse', 'bounce', 'beat', 'trigger', 'hit', 'flash', 'kick', 'midi', 'audio reactive'],
+  keywords: ['envelope', 'adsr', 'pulse', 'bounce', 'beat', 'trigger', 'hit', 'flash', 'kick', 'midi', 'audio reactive', 'Note Pulse'],
   inputs: { midi: { type: 'midi', label: 'MIDI' } },
   outputs: { envelope: { type: 'number', label: 'Pulse' } },
   params: {

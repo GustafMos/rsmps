@@ -104,7 +104,7 @@ export default defineNode({
   category: 'pixel',
   description:
     'A hard pixel outline around the alpha silhouette of a sprite: outside, inside or both, 4- or 8-connected (corners), a fixed color, a darkened copy of the neighboring color (selective outline) or the nearest palette color, only on chosen sides (a drop-shadow style edge), with an optional second outline. ' +
-    'Works on the art grid, one art pixel at a time. For a smooth, anti-aliased stroke use Sprite Outline.',
+    'Works on the art grid, one art pixel at a time. For a smooth, anti-aliased stroke use Outline.',
   guide: {
     does: 'A hard pixel outline around the alpha silhouette of a sprite: outside, inside or both, 4- or 8-connected (corners), a fixed color, a darkened copy of the neighboring color (selective.',
     steps: [

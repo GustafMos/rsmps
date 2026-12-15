@@ -55,11 +55,11 @@ fn covAt(i: i32, p: vec2f, hs: vec2f) -> f32 {
 
 export default defineNode({
   id: 'find-objects',
-  title: 'Find Objects',
+  title: 'Object Detection',
   category: 'track',
   description:
     'Finds the everyday things in a video or live camera (people, cups, bowls, food, animals...) and gives each one a box, a name and its real outline. Wire Objects into Track, Effects On Regions or Region Overlay.',
-  keywords: ['objects', 'detect', 'find', 'things', 'person', 'cup', 'bowl', 'segment', 'outline', 'shape', 'names', 'labels', 'yolo', 'coco', 'ai', 'camera', 'tracking', 'track'],
+  keywords: ['objects', 'detect', 'find', 'things', 'person', 'cup', 'bowl', 'segment', 'outline', 'shape', 'names', 'labels', 'yolo', 'coco', 'ai', 'camera', 'tracking', 'track', 'Find Objects'],
   previewOutput: 'image',
   optionalOutputs: ['mask'],
   defaultPins: ['sure', 'lookFor'],

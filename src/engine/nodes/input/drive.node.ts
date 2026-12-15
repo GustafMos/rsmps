@@ -128,11 +128,11 @@ export default defineNode({
   madeFor: ['game'],
   keepsState: true,
   description:
-    'Drives a car on the ground. Wire Steer and Gas from a Controller, wire Motion into your car\'s 3D Object, then press Play on the Game page. The car speeds up, slides in the corners and turns only while it moves.',
+    'Drives a car on the ground. Wire Steer and Gas from a Gamepad, wire Motion into your car\'s 3D Object, then press Play on the Game page. The car speeds up, slides in the corners and turns only while it moves.',
   guide: {
     does: 'Gives a 3D Object car handling: it speeds up with Gas, turns with Steer and can drift. It remembers where the car is while the game plays.',
     steps: [
-      'Wire a Controller\'s Steer and Gas into this node.',
+      'Wire a Gamepad\'s Steer and Gas into this node.',
       'Wire this node\'s Motion into your car\'s 3D Object (its Motion socket).',
       'Open the Game page and press Play. Lower Grip for a drifty car, raise Top speed for a faster one.',
     ],
@@ -147,15 +147,15 @@ export default defineNode({
     chase: { type: 'number', label: 'Chase angle', hint: 'Wire into a Camera\'s Angle around: the camera stays behind the car as it turns.', visibleIf: (p) => p.advOut === true },
   },
   params: {
-    steer: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Steer', hint: 'Left is -1, right is 1. Wire a Controller\'s Steer here.' },
-    gas: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Gas', hint: 'Forward is 1, brake or reverse is -1. Wire a Controller\'s Gas here.' },
+    steer: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Steer', hint: 'Left is -1, right is 1. Wire a Gamepad\'s Steer here.' },
+    gas: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Gas', hint: 'Forward is 1, brake or reverse is -1. Wire a Gamepad\'s Gas here.' },
     topSpeed: { type: 'number', default: 14, min: 0.5, max: 100, softMax: 40, step: 0.1, label: 'Top speed', hint: 'Fastest the car goes, in scene units per second.' },
     acceleration: { type: 'number', default: 10, min: 0.5, max: 100, softMax: 40, step: 0.1, label: 'Acceleration', hint: 'How quickly the car speeds up.' },
     turning: { type: 'number', default: 120, min: 5, max: 360, step: 1, unit: 'deg', label: 'Turning', hint: 'Degrees per second at full steer and good speed.' },
     grip: { type: 'number', default: 0.8, min: 0, max: 1, step: 0.01, label: 'Grip', hint: '1 keeps the car on rails. Lower slides and drifts in the corners.' },
     offRoadSlow: { type: 'number', default: 0.6, min: 0, max: 1, step: 0.01, label: 'Grass slows', hint: 'With a Track wired: how much driving on the grass slows the car. 0 = not at all, 1 = nearly stops.' },
     stop: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Stop', hint: 'At 1 the car brakes to a halt and ignores Gas and Steer. Wire a Lap Counter\'s Finished here to stop it when the race is over.' },
-    stopAfterLaps: { type: 'number', default: 0, min: 0, max: 99, step: 1, integer: true, label: 'Stop after laps', hint: 'With a Track wired: after this many laps the car brakes to a halt. 0 = never. (Older games use this. Better: wire a Lap Counter\'s Finished through a From last frame node into Stop, so the number of laps is set in one place.)' },
+    stopAfterLaps: { type: 'number', default: 0, min: 0, max: 99, step: 1, integer: true, label: 'Stop after laps', hint: 'With a Track wired: after this many laps the car brakes to a halt. 0 = never. (Older games use this. Better: wire a Lap Counter\'s Finished through a Previous Value node into Stop, so the number of laps is set in one place.)' },
     startX: { type: 'number', default: 0, min: -1000, max: 1000, step: 0.1, label: 'Start left-right', group: 'Start' },
     startZ: { type: 'number', default: 0, min: -1000, max: 1000, step: 0.1, label: 'Start forward', group: 'Start', hint: 'Away from the camera is positive.' },
     startHeading: { type: 'number', default: 0, min: -360, max: 360, step: 1, unit: 'deg', label: 'Start direction', group: 'Start', hint: '0 drives away from the camera. Positive turns right.' },
@@ -167,7 +167,7 @@ export default defineNode({
   },
   summary: (p, wired) => {
     const miss = ['steer', 'gas'].filter((k) => !wired?.has(k));
-    return miss.length ? `not driven yet: wire ${miss.join(' and ')} from a Controller` : `top speed ${p.topSpeed}, grip ${p.grip}${wired?.has('track') ? ' · stays on the road' : ''}`;
+    return miss.length ? `not driven yet: wire ${miss.join(' and ')} from a Gamepad` : `top speed ${p.topSpeed}, grip ${p.grip}${wired?.has('track') ? ' · stays on the road' : ''}`;
   },
   render(ctx) {
     const p = ctx.params;

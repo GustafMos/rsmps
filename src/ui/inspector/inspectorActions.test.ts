@@ -219,7 +219,7 @@ describe('inspector actions', () => {
     }
   });
 
-  it('offers "Freeze into 3D" on Person Mask, Track Camera and World AR Camera, one undo step, wires visible', () => {
+  it('offers "Freeze into 3D" on Person Mask, Camera Tracker and World AR Camera, one undo step, wires visible', () => {
     for (const type of ['person-mask', 'track-camera', 'world-ar']) {
       const node: NodeInstance = { id: 'n', type, x: 0, y: 0, params: {} };
       expect(actionsFor(ctxFor(setup([node]), node)).map((a) => a.id), type).toContain('freeze-into-3d');
@@ -238,7 +238,7 @@ describe('inspector actions', () => {
     expect(ed.level.nodes.length).toBe(before);
   });
 
-  it('offers the Find Objects setups: each one undo step, wires visible, twice adds nothing', () => {
+  it('offers the Object Detection setups: each one undo step, wires visible, twice adds nothing', () => {
     const nodes: NodeInstance[] = [
       { id: 'v', type: 'solid', x: 0, y: 0, params: {} },
       { id: 'f', type: 'find-objects', x: 300, y: 0, params: {} },
@@ -281,7 +281,7 @@ describe('inspector actions', () => {
     expect(shownPage('add', ['settings', 'add'])).toBe('add');
   });
 
-  it('Mask by facing direction adds Depth from Picture -> Normal Map -> Facing Mask in one undo step', () => {
+  it('Mask by facing direction adds Depth from Image -> Normal Map -> Facing Mask in one undo step', () => {
     const node: NodeInstance = { id: 'g', type: 'media-in', x: 100, y: 50, params: {} };
     const ed = setup([node]);
     expect(actionsFor(ctxFor(ed, node)).map((a) => a.id)).toContain('facing-setup');

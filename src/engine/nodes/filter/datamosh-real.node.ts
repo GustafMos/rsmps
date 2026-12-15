@@ -1,5 +1,5 @@
 /**
- * Codec Datamosh: the real thing. Datamosh Span and Motion Smear IMITATE a broken video with their own motion estimate; this node
+ * Codec Datamosh: the real thing. Datamosh and Motion Smear IMITATE a broken video with their own motion estimate; this node
  * compresses the picture with a real video codec, damages the compressed stream on purpose and decodes it again, so every block,
  * smear and colour bleed is the codec's own.
  *

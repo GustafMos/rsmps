@@ -1,11 +1,11 @@
 /**
  * "Draw on oscilloscope": set up everything that turns a picture into an oscilloscope drawing, with REAL wires, in one go.
  *
- *   picture node (3D Object, Shape, Text) ─ Image ─► Outlines to Sound ─ Sound ─┬─► Oscilloscope   (see it)
+ *   picture node (3D Object, Shape, Text) ─ Image ─► Outlines to Audio ─ Sound ─┬─► Oscilloscope   (see it)
  *                                           Depth ─►  (3D Object only)         └─► Audio Out       (hear it)
  *
  * Pure function on one graph level (the editor runs it as ONE undo step). Nothing is hidden: every connection is an ordinary wire the
- * user can see, select and cut. If the picture node already feeds an Outlines to Sound node, that one is reused and nothing is added twice.
+ * user can see, select and cut. If the picture node already feeds an Outlines to Audio node, that one is reused and nothing is added twice.
  */
 import type { Registry } from '../define';
 import { defOf } from '../group';
@@ -21,13 +21,13 @@ const DRAWABLE = new Set(['object-3d', 'shape', 'text']);
 /** Can this node's picture be drawn on an oscilloscope in one step? */
 export const canDrawOnScope = (node: NodeInstance | undefined, registry: Registry): boolean => !!node && DRAWABLE.has(node.type) && !!defOf(registry, node)?.outputs.image;
 
-/** The Outlines to Sound node already wired from this node's Image, if there is one. */
+/** The Outlines to Audio node already wired from this node's Image, if there is one. */
 export function outlinesOf(g: GraphDoc, objId: string): NodeInstance | null {
   const wire = g.edges.find((e) => e.from.node === objId && e.from.port === 'image' && g.nodes.find((n) => n.id === e.to.node)?.type === OUTLINES_ID && e.to.port === 'image');
   return (wire && g.nodes.find((n) => n.id === wire.to.node)) || null;
 }
 
-/** The result: the graph, the new (or reused) Outlines to Sound node and the Oscilloscope to show. */
+/** The result: the graph, the new (or reused) Outlines to Audio node and the Oscilloscope to show. */
 export function drawOnScope(g: GraphDoc, registry: Registry, objId: string): { graph: GraphDoc; outlinesId: string; scopeId: string | null; created: boolean } {
   const obj = g.nodes.find((n) => n.id === objId);
   if (!obj || !canDrawOnScope(obj, registry)) throw new Error('Select a 3D Object, Shape or Text to draw on an oscilloscope.');

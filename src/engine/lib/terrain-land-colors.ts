@@ -1,5 +1,5 @@
 /**
- * Land Colors: the looks (colours plus the rules that decide where each layer goes) and the shader that paints a top-down colour picture
+ * Terrain Colors: the looks (colours plus the rules that decide where each layer goes) and the shader that paints a top-down colour picture
  * of a terrain. Layers are painted in this order: Grass everywhere, then Sand on the low ground, Forest floor in the middle heights,
  * Rock on steep slopes, Snow above the snow line on not-too-steep ground, and last Water where the River mask is white.
  *

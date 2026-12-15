@@ -2,13 +2,13 @@
  * Cameras that cannot run together. Some phone browsers open only ONE device camera at a time, whatever the picture size.
  * The page then takes turns: one camera (the main one) stays open, and every other camera gets a short visit now and then:
  * the main camera is closed, the visited one is opened just long enough to give one picture, closed, and the main one comes back.
- * Every Webcam node keeps showing the last picture its camera gave. This file holds the pure parts: settings, who is main, wording.
+ * Every Camera In node keeps showing the last picture its camera gave. This file holds the pure parts: settings, who is main, wording.
  */
 
 export type ClashMode = 'turns' | 'always' | 'stop';
 export type TurnRole = 'auto' | 'main' | 'visited';
 
-/** What a Webcam node says about taking turns (its settings; the schedule is shared by all Webcam nodes that clash). */
+/** What a Camera In node says about taking turns (its settings; the schedule is shared by all Camera In nodes that clash). */
 export interface TurnSettings {
   clash: ClashMode;
   role: TurnRole;
@@ -64,7 +64,7 @@ export interface Member {
   role: TurnRole;
   /** Order of opening: smaller opened earlier. */
   seq: number;
-  /** The inspector of this Webcam is open right now. */
+  /** The inspector of this Camera In is open right now. */
   viewed: boolean;
 }
 
@@ -98,13 +98,13 @@ export function resolveRoles(members: Member[]): Roles {
 
 /* -------------------------------------------- wording ------------------------------------------- */
 
-export const ONE_AT_A_TIME_LINE = 'This browser runs one camera at a time: use Take turns (the Webcam setting When cameras clash).';
+export const ONE_AT_A_TIME_LINE = 'This browser runs one camera at a time: use Take turns (the Camera In setting When cameras clash).';
 
 export const seconds = (ms: number): string => `${(Math.round(ms / 100) / 10).toFixed(1)} s`;
 
 export interface TurnStatus {
   role: 'main' | 'visited';
-  /** Another Webcam also said Main camera and was opened first. */
+  /** Another Camera In also said Main camera and was opened first. */
   lostMain: boolean;
   /** This camera is open right now. */
   live: boolean;
@@ -134,7 +134,7 @@ export const failWords = (why: VisitFail, detail = ''): string =>
   : why === 'paused' ? 'the camera was needed elsewhere'
   : `the camera could not be opened${detail ? ` (${detail})` : ''}`;
 
-/** The one line the Webcam inspector shows for a camera that takes turns. */
+/** The one line the Camera In inspector shows for a camera that takes turns. */
 export function turnLine(s: TurnStatus): string {
   const cost = s.visitMs !== null ? ` · a visit takes about ${seconds(s.visitMs + (s.returnMs ?? 0))} (the main camera pauses meanwhile)` : '';
   if (s.role === 'main') {
@@ -146,6 +146,6 @@ export function turnLine(s: TurnStatus): string {
   const ago = s.age === null ? null : `last picture ${Math.max(0, Math.round(s.age / 1000))} s ago`;
   const bad = fails > 0 && s.failReason ? `the last ${fails === 1 ? 'visit' : `${fails} visits`} failed: ${s.failReason}${s.retryIn !== null && s.retryIn !== undefined && s.retryIn > 0 ? `, next try in ${Math.ceil(s.retryIn / 1000)} s` : ''}` : s.failed ? 'could not be opened, trying again later' : '';
   const last = s.visiting ? 'taking its picture now' : bad ? (ago ? `${ago} · ${bad}` : bad) : (ago ?? 'waiting for its first turn');
-  const lost = s.lostMain ? ' · another Webcam set to Main camera came first, so this one is visited' : '';
+  const lost = s.lostMain ? ' · another Camera In set to Main camera came first, so this one is visited' : '';
   return `${how} · ${last}${cost}${lost}`;
 }

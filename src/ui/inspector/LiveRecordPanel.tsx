@@ -7,7 +7,7 @@ import { liveSourceOf, toggleLiveRecord } from '../store/liveRecord';
 const WHAT_SOUND = 'Records the incoming picture with its sound to a clip in Media. Up to 30 minutes.';
 const WHAT = 'Records the incoming picture to a clip in Media. Picture only, no sound. Up to 30 minutes.';
 
-/** Inspector section of Webcam, Phone Camera and URL / Stream: Record the incoming picture into a clip in Media. `fullId` is the node's path id. */
+/** Inspector section of Camera In, Phone Camera and Stream In: Record the incoming picture into a clip in Media. `fullId` is the node's path id. */
 export function LiveRecordPanel({ fullId }: { fullId: string }) {
   const app = useApp();
   const { io } = app;

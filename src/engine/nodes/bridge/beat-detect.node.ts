@@ -7,7 +7,7 @@ import { asAnalysis, gridAt, hasGrid, lastEvent, pulse, type GridParams, type Gr
 import type { ProcessResult } from '../../types';
 
 /**
- * Beat Detect: sound in, beat numbers out. Two sources of truth, same outputs:
+ * Beat Detector: sound in, beat numbers out. Two sources of truth, same outputs:
  *  - ANALYSED: "Analyse sound file" listens to the whole file once (process mode) and stores onsets and a beat grid in the node.
  *    Outputs are then a pure function of the time, exact, look-ahead accurate and identical in every export. Needs the Sound input wired
  *    (so the audio engine runs the node) to the same sound; the grid is looked up by transport time, so seeking and looping work.
@@ -28,7 +28,7 @@ function liveSince(live: BeatLive, stream: number, offset: number): number {
 
 export default defineNode({
   id: 'beat-detect',
-  title: 'Beat Detect',
+  title: 'Beat Detector',
   category: 'math',
   description: 'Finds the beat of a sound and gives you numbers that pulse on every hit, ramp through every beat and count the beats, so cuts and effects land on the music.',
   guide: {
@@ -40,7 +40,7 @@ export default defineNode({
     ],
     seeAlso: ['midi-trigger', 'audio-level', 'animate'],
   },
-  keywords: ['beat', 'onset', 'tempo', 'bpm', 'kick', 'snare', 'hat', 'transient', 'rhythm', 'sync', 'audio reactive', 'music', 'pulse', 'trigger', 'drum', 'metronome'],
+  keywords: ['beat', 'onset', 'tempo', 'bpm', 'kick', 'snare', 'hat', 'transient', 'rhythm', 'sync', 'audio reactive', 'music', 'pulse', 'trigger', 'drum', 'metronome', 'Beat Detect'],
   inputs: { audio: { type: 'audio', label: 'Sound' } },
   outputs: {
     onset: { type: 'number', label: 'Hit' },

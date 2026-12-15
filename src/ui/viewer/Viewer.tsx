@@ -465,7 +465,7 @@ export function Viewer() {
     try { seen = !!localStorage.getItem('rsmps.ui.orbitHint'); if (!seen) localStorage.setItem('rsmps.ui.orbitHint', '1'); } catch { /* storage unavailable */ }
     if (!seen) ed.toast('Orbit view: hold the middle mouse button and drag to turn around, Shift + middle-drag to slide, wheel to zoom. On a phone: one finger turns, two fingers zoom and slide. The final picture keeps the scene camera.', 'info');
   }, [orbitOn, ed]);
-  // A Webcam only starts once Play is pressed: say so (and offer Play) instead of showing an empty frame or a "waiting" error
+  // A Camera In only starts once Play is pressed: say so (and offer Play) instead of showing an empty frame or a "waiting" error
   const camWaiting = !playing && hasNodes && viewedNode?.type === 'camera-in' && (!imageSize || /Waiting for the camera/.test(err ?? ''));
   const emptyMsg = !hasNodes
     ? 'The graph is empty. Add nodes with Shift+A in the graph below.'

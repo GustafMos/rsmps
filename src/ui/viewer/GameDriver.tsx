@@ -10,7 +10,7 @@ const STICK_RADIUS = 56;
 const coarse = (): boolean => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
 /**
- * The viewer's side of a game: while it plays, keys, a gamepad and the on-screen stick become the Controller node's numbers (read through
+ * The viewer's side of a game: while it plays, keys, a gamepad and the on-screen stick become the Gamepad node's numbers (read through
  * the signal router). Nothing is published while no game plays.
  */
 export function GameDriver() {

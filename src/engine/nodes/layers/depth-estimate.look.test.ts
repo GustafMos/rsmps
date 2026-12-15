@@ -9,7 +9,7 @@ import { buildNode, cam, evalPort, readHalf } from '../../lib/splat-testutil';
 import { addNode, connect, createGraph } from '../../graph';
 import type { ImageValue } from '../../types';
 
-/** Looks at Depth from Picture on scripts/screenshots/assets/base-scene.png: depth per preset, and the depth through Image to Splats from two angles. Writes PNGs to <scratchpad>/png/depth/. */
+/** Looks at Depth from Image on scripts/screenshots/assets/base-scene.png: depth per preset, and the depth through Image to Splats from two angles. Writes PNGs to <scratchpad>/png/depth/. */
 const T = { timeout: 300_000 };
 const DIR = `${PNG_DIR}/depth`;
 mkdirSync(DIR, { recursive: true });

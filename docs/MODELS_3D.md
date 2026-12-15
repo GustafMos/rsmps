@@ -21,7 +21,7 @@ Any picture drawn by 3D nodes can be looked at from other sides without touching
 3. The bar at the top says the final picture still uses the scene camera: exports, the Render queue and the saved project never see this view. **Back to scene camera** leaves Orbit view.
 4. Like the angle? **Use as scene camera** (**Keep this view** on a phone) puts it into the nodes in one undo step: it moves the 3D Camera wired into your objects, or adds one 3D Camera and wires it into all of them. A camera of another kind (Path Camera, tracked camera) is left alone, and the message says so.
 
-Inside, the viewer shows a copy of the graph in which a hidden Work Camera node sits in front of each 3D node's Camera input (`src/ui/viewer/orbitView.ts`); only wires change what a node draws. The handles and the 3D Modeler's points use the same view while it is on.
+Inside, the viewer shows a copy of the graph in which a hidden Viewport Camera node sits in front of each 3D node's Camera input (`src/ui/viewer/orbitView.ts`); only wires change what a node draws. The handles and the 3D Modeler's points use the same view while it is on.
 
 ## Wires
 

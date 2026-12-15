@@ -27,8 +27,8 @@ export default defineNode({
     does: 'The glitch classic: runs ("spans") of pixels are sorted along the row, column or any angle into smooth streaks, or smeared into drips.',
     steps: [
       'Wire a picture into Image.',
-      'You can also wire a mask into Span mask and a mask into Mask (optional).',
-      'Change Sort along, Tilt the direction and Effect in the panel until it looks right. Tilt the direction: Sort along a tilted line instead. The picture is resampled (nearest) for non-zero angles.',
+      'You can also wire a mask into Interval mask and a mask into Mask (optional).',
+      'Change Direction, Tilt the direction and Effect in the panel until it looks right. Tilt the direction: Sort along a tilted line instead. The picture is resampled (nearest) for non-zero angles.',
       'Use the Image output: wire it into the next effect, or into Output to see the result.',
     ],
     needs: [
@@ -39,7 +39,7 @@ export default defineNode({
   keywords: ['glitch', 'sort', 'streak', 'datamosh', 'asdf', 'melt', 'drip', 'smear', 'threshold', 'stretch', 'pixel stretch'],
   inputs: {
     image: { type: 'image', required: true, label: 'Image' },
-    spanMask: { type: 'mask', label: 'Span mask (optional)' },
+    spanMask: { type: 'mask', label: 'Interval mask (optional)' },
   },
   outputs: { image: { type: 'image', label: 'Image' } },
   maskable: true,
@@ -47,7 +47,8 @@ export default defineNode({
     direction: {
       type: 'enum',
       default: 'horizontal',
-      label: 'Sort along',
+      label: 'Direction',
+      aka: ['Sort along'],
       options: [
         { value: 'horizontal', label: 'Rows' },
         { value: 'vertical', label: 'Columns' },

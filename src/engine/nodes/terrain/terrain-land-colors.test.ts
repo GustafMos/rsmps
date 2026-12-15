@@ -114,7 +114,7 @@ it('own colours replace the Look, an unchanged colour follows the Look', () => {
 });
 
 // Pictures to look at: RSMPS_PREVIEW_DIR=... npx vitest run <this file> -t pictures
-it('pictures: Mountains -> Land Colors -> Terrain 3D', async () => {
+it('pictures: Mountains -> Terrain Colors -> Terrain 3D', async () => {
   if (!process.env.RSMPS_PREVIEW_DIR) return;
   const { writePng } = await import('../../lib/gen-3d-testutil');
   const t = await H();

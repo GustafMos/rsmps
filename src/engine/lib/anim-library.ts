@@ -433,7 +433,7 @@ export const clipSeconds = (c: AnimClip): number => (c.loop ? c.frames : Math.ma
 
 /**
  * Where in a looping walk or run cycle (0..1) the character's LEFT foot is furthest forward. Walk, jog and sprint start their cycles at
- * different places; Walk and Run uses this to keep the same foot forward when it changes from one to the other.
+ * different places; Locomotion uses this to keep the same foot forward when it changes from one to the other.
  */
 export function stridePhase(c: AnimClip): number {
   const known = stride.get(c);

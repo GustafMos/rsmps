@@ -27,7 +27,7 @@ describe('draw on oscilloscope (one-step setup)', () => {
 
 
   for (const type of ['object-3d', 'shape', 'text']) {
-    it(`wires a ${type} to Outlines to Sound, an Oscilloscope and an Audio Out with real, valid wires`, () => {
+    it(`wires a ${type} to Outlines to Audio, an Oscilloscope and an Audio Out with real, valid wires`, () => {
       const reg = registry();
       const o = addNode(empty(), reg, type, { x: 0, y: 0 });
       expect(canDrawOnScope(o.node, reg)).toBe(true);
@@ -43,7 +43,7 @@ describe('draw on oscilloscope (one-step setup)', () => {
     });
   }
 
-  it('does not add a second set when the picture already feeds an Outlines to Sound node', () => {
+  it('does not add a second set when the picture already feeds an Outlines to Audio node', () => {
     const reg = registry();
     const o = addNode(empty(), reg, 'shape');
     const first = drawOnScope(o.graph, reg, o.node.id);

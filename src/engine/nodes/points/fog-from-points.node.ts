@@ -8,7 +8,7 @@ import { gasPointsGpu } from '../../lib/volume-points';
 import type { PointsValue } from '../../types';
 
 /**
- * Fog from Points: a cloud of points becomes a cloud of smoke. Each point is a soft puff (the size of the point, times Softness); the puffs add
+ * Volume from Points: a cloud of points becomes a cloud of smoke. Each point is a soft puff (the size of the point, times Softness); the puffs add
  * up into a density field that rides on the 3D Model wire as a gas part (lib/points-fog.ts), so a 3D Scene draws it with its own camera and
  * sun, hidden behind nearer models, like Fog and Smoke & Fire 3D. The colour is the points' Cd (one colour for the whole cloud).
  * Nothing here reads the clock: the cloud is as still as the points (move the points to move the cloud). The picture output is the same cloud seen from the front-ish, so the node shows something as soon as points are wired.
@@ -32,10 +32,10 @@ const LIGHT: [number, number, number] = [0.35, 0.8, -0.45];
 
 export default defineNode({
   id: 'fog-from-points',
-  title: 'Fog from Points',
+  title: 'Volume from Points',
   category: 'points',
   description: 'Turns a cloud of points into a cloud of smoke or fog. Wire the 3D Model output into a 3D Scene and the cloud is lit and hidden by other things in the scene like any fog. The color comes from the points.',
-  keywords: ['fog', 'smoke', 'cloud', 'mist', 'volume', 'points', 'steam', 'puff', 'density', 'volumetric', 'dust'],
+  keywords: ['fog', 'smoke', 'cloud', 'mist', 'volume', 'points', 'steam', 'puff', 'density', 'volumetric', 'dust', 'Fog from Points'],
   guide: {
     does: 'Makes a soft cloud of smoke out of points. Add it with points wired in and a picture of the cloud shows at once.',
     steps: [

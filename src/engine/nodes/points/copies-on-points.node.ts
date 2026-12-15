@@ -43,7 +43,7 @@ export default defineNode({
       'Wire Points in (for example from To Points). You see a small cube on every point straight away.',
       'Wire a 3D Model into 3D Model to copy it instead of the cubes. Use + add shape to mix several.',
       'Size and Point the copies set how big the copies are and which way they face.',
-      'Wire the 3D Model output into a 3D Scene. Up to 100,000 copies; tick Only selected to use points picked with Select Points.',
+      'Wire the 3D Model output into a 3D Scene. Up to 100,000 copies; tick Only selected to use points picked with Group Points.',
     ],
     needs: [{ input: 'points', hint: 'Wire Points in (for example from To Points).' }],
     seeAlso: ['to-points', 'select-points', 'scatter-surface', 'scene-3d'],

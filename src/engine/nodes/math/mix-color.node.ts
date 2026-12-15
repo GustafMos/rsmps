@@ -3,7 +3,7 @@ import { mixColors, type MixSpace } from '../../lib/util-color';
 
 export default defineNode({
   id: 'mix-color',
-  title: 'Mix Colors',
+  title: 'Color Mix',
   category: 'math',
   description: 'Blend between two colors. Wire a number into Factor to fade over time.',
   guide: {
@@ -15,7 +15,7 @@ export default defineNode({
     ],
     seeAlso: ['keyframes-color', 'vector-math', 'combine-color'],
   },
-  keywords: ['blend', 'gradient', 'lerp', 'interpolate', 'colour', 'fade'],
+  keywords: ['blend', 'gradient', 'lerp', 'interpolate', 'colour', 'fade', 'Mix Colors'],
   inputs: {},
   outputs: { color: { type: 'color', label: 'Color' } },
   params: {

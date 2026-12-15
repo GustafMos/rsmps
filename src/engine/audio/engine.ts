@@ -22,9 +22,9 @@ function graphUses(graph: GraphDoc, registry: Registry, typeId: string): boolean
 }
 
 /**
- * Nodes that need a microphone opened for them: every Microphone node, and a Webcam once one of its sound outputs is
+ * Nodes that need a microphone opened for them: every Microphone node, and a Camera In once one of its sound outputs is
  * wired (adding a camera for its picture must not ask for the microphone). One list for "should we ask at all" and for
- * "which streams to open", so the two cannot disagree: they did, and a Webcam without a Microphone node stayed silent.
+ * "which streams to open", so the two cannot disagree: they did, and a Camera In without a Microphone node stayed silent.
  */
 export function micNodesOf(graph: GraphDoc, registry: Registry): GraphDoc['nodes'] {
   // A bypassed (switched off) microphone never opens the browser's microphone, same as the player's Mic button counts them.
@@ -359,7 +359,7 @@ class WebAudioEngine implements AudioEngine {
     const want = new Map<string, { key: string; device: string; opts: MicSettings }>();
     for (const n of wanted) {
       const p = n.params as Record<string, unknown>;
-      // a Webcam's `device` is its camera; its microphone is chosen separately
+      // a Camera In's `device` is its camera; its microphone is chosen separately
       const dev = n.type === 'camera-in' ? p.micDevice : p.device;
       const device = typeof dev === 'string' ? dev : '';
       const opts = {

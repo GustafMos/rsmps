@@ -70,13 +70,13 @@ export default defineNode({
   title: 'Motion Blur',
   category: 'time',
   description:
-    'Real camera-style motion blur: things that move get blurred along their own path while still things stay sharp. Choose "Samples" for animation made in this project or "Measured motion" for video footage; Automatic picks for you. Frame Blend only ghosts neighbouring frames together, Motion Smear is a glitch (datamosh) effect, and Directional Blur smears everything at one fixed angle. Needs moving footage or animation: a still picture comes back unchanged.',
+    'Real camera-style motion blur: things that move get blurred along their own path while still things stay sharp. Choose "Samples" for animation made in this project or "Motion vectors" for video footage; Automatic picks for you. Frame Blend only ghosts neighbouring frames together, Motion Smear is a glitch (datamosh) effect, and Directional Blur smears everything at one fixed angle. Needs moving footage or animation: a still picture comes back unchanged.',
   keywords: ['motion blur', 'shutter', 'shutter angle', 'speed', 'camera blur', '180 degree', 'temporal'],
   guide: {
     does: 'Blurs whatever moves, along the way it moves, like a real camera. Things that stand still stay sharp.',
     steps: [
       'Wire your moving picture (animation or video) into Moving picture.',
-      'Leave How on Automatic, or choose Samples for animation made here and Measured motion for video.',
+      'Leave How on Automatic, or choose Samples for animation made here and Motion vectors for video.',
       'Raise Shutter angle for a longer blur: 180 is the classic film look, 360 blurs across a whole frame.',
       'Press play or scrub: the blur follows the speed, so slow parts stay crisp.',
     ],
@@ -87,14 +87,14 @@ export default defineNode({
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {
     method: {
-      aka: ['In-between moments'],
+      aka: ['In-between moments', 'Measured motion'],
       type: 'enum',
       default: 'auto',
       label: 'How',
       options: [
         { value: 'auto', label: 'Automatic' },
         { value: 'exact', label: 'Samples' },
-        { value: 'vectors', label: 'Measured motion' },
+        { value: 'vectors', label: 'Motion vectors' },
       ],
       hint: 'Animation made in this project can be sampled between frames. Video footage cannot, so its motion is measured instead. Automatic checks which one fits.',
     },
@@ -180,7 +180,7 @@ export default defineNode({
       return { image: blendImages(gpu, frames, frames.map(() => 1), 'average') };
     }
 
-    // Measured motion.
+    // Motion vectors.
     const opts = { scale: FLOW_DEFAULTS.scale, levels: FLOW_DEFAULTS.levels, iterations: FLOW_DEFAULTS.iterations, window: FLOW_DEFAULTS.window };
     const before = await pullFrameAbs(ctx as never, 'image', ctx.time.frame - 1, src);
     if (!before) return { image: src };

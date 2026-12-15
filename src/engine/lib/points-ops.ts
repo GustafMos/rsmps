@@ -1,5 +1,5 @@
 /**
- * Pure helpers for the nodes that change a Points wire (Jitter, Noise Move, Attract, Set Attribute, Delete by Rule).
+ * Pure helpers for the nodes that change a Points wire (Jitter, Noise Move, Attractor, Set Attribute, Delete by Rule).
  * Values are immutable: every function here copies what it changes and shares what it does not (attributes, `tris`, `from`).
  * Loops are tight and allocate nothing per point, so a million points stay fast.
  */

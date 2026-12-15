@@ -10,7 +10,7 @@
  *  - asset params become placeholders (name and kind only), saved results of process nodes are removed;
  *  - live catches of Freeze into Points (camera pictures of people, stored with the project) are never carried: the list is emptied and the report says so;
  *  - live sources that would make the app fetch from a remote host (URL / phone / camera sources, and text params flagged `remote`,
- *    such as the web address of a URL or Web Page node) are dropped or blanked;
+ *    such as the web address of a URL or Browser Source node) are dropped or blanked;
  *  - groups are checked with the same validator as saved group nodes (`validateGroupNode`);
  *  - plugin node types that are missing are LISTED (needs plugin X), never installed. A Custom Shader's WGSL is just a string param: it
  *    compiles on the GPU and cannot run JavaScript; the confirmation still says "contains a custom shader".

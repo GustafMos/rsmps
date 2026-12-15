@@ -3,14 +3,14 @@ import { emptyCrowd } from '../../lib/horde';
 import type { CrowdValue, MotionValue, Value, VectorValue } from '../../types';
 
 /**
- * From last frame: gives back what was wired into it one frame later, so something can affect what came before it (a loop that would
+ * Previous Value: gives back what was wired into it one frame later, so something can affect what came before it (a loop that would
  * otherwise be refused). `feedback: true`: the wire into it is no dependency of this frame (see NodeDef.feedback). The engine stores the
  * input after each frame; this node only hands out what it kept (`ctx.lastState()`), or the start value on the first frame, after Stop, or
  * after going back in time. The `kind` param retypes the Value sockets (number, vector or motion).
  */
 export default defineNode({
   id: 'last-frame',
-  title: 'From last frame',
+  title: 'Previous Value',
   category: 'game',
   keepsState: true,
   feedback: true,
@@ -27,7 +27,7 @@ export default defineNode({
     needs: [{ input: 'value', hint: 'Wire in the value to hand back a frame later.' }],
     seeAlso: ['lap-counter', 'drive'],
   },
-  keywords: ['feedback', 'loop', 'previous', 'delay', 'last', 'frame', 'game', 'cycle', 'one frame later'],
+  keywords: ['feedback', 'loop', 'previous', 'delay', 'last', 'frame', 'game', 'cycle', 'one frame later', 'From last frame'],
   inputs: {
     value: { type: 'number', label: 'Value', hint: 'The value to hand back one frame later.' },
   },

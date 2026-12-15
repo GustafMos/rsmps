@@ -56,7 +56,7 @@ export default defineNode({
         { value: '512', label: 'Very fine' },
       ],
     },
-    color: { type: 'color', default: [0.4, 0.44, 0.18, 1], label: 'Colors', perPixel: true, hint: 'Wire a picture (a Height Map Picture, a painted map) to drape it over the land seen from above. Without one the land is coloured by height and steepness.' },
+    color: { type: 'color', default: [0.4, 0.44, 0.18, 1], label: 'Colors', perPixel: true, hint: 'Wire a picture (a Terrain Heightmap, a painted map) to drape it over the land seen from above. Without one the land is coloured by height and steepness.' },
     width: { type: 'number', default: 6, min: 0.5, max: 100, step: 0.05, scrubSpan: 20, label: 'Width', group: 'Place', hint: 'How wide the square of land is. Keep it equal to Terrain 3D (default 6) so the two line up.' },
     height: { type: 'number', default: 1.5, min: 0, max: 20, step: 0.01, scrubSpan: 6, label: 'Height', group: 'Place', hint: 'How tall the mountains are, from the lowest ground to the highest peak. Keep it equal to Terrain 3D (default 1.5).' },
     moveX: { type: 'number', default: 0, min: -50, max: 50, step: 0.01, scrubSpan: 10, label: 'Move X', group: 'Place', advanced: true },
