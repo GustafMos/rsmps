@@ -1691,6 +1691,35 @@ export class Editor {
     return made;
   }
 
+  /** Is the node wired into this Output's Image a Corner Pin already? */
+  hasCornerPinBefore(outId: string): boolean {
+    const e = this.level.edges.find((x) => x.to.node === outId && x.to.port === 'image');
+    return !!e && this.level.nodes.find((n) => n.id === e.from.node)?.type === 'corner-pin';
+  }
+
+  /**
+   * Output "Add Corner Pin": a Corner Pin on the wire going into the Output's Image (or wired to it when nothing is), selected and viewed so its
+   * handles show, ONE undo step. Returns the Corner Pin's id (null when not possible or one is already there).
+   */
+  addCornerPinBeforeOutput(outId: string): string | null {
+    const out = this.level.nodes.find((n) => n.id === outId);
+    if (!out || out.type !== 'image-out' || !this.registry.get('corner-pin') || this.hasCornerPinBefore(outId)) return null;
+    const old = this.level.edges.find((e) => e.to.node === outId && e.to.port === 'image');
+    let id = '';
+    this.editLevel((g) => {
+      const added = addNode(g, this.registry, 'corner-pin', { x: out.x - 260, y: out.y });
+      id = added.node.id;
+      if (!old) return connect(added.graph, this.registry, { node: id, port: 'image' }, { node: outId, port: 'image' });
+      const next = this.insertInto(added.graph, id, old.id);
+      return next === added.graph ? g : next;
+    });
+    if (!id || !this.level.nodes.some((n) => n.id === id)) return null;
+    this.patch({ selection: [id], selectedFrame: null });
+    this.setViewed(this.fullId(id));
+    this.toast(old ? 'Added a Corner Pin before the Output. Drag its four corners on the picture.' : 'Added a Corner Pin wired to the Output. Wire a picture into it, then drag its four corners.', 'ok');
+    return id;
+  }
+
   /**
    * Text "Animate letters": add a Write On, Letter Offset or Letter Colors beside the Text and wire it into its Letter effects input, ONE undo step.
    * When effects are already wired in, the new one is added at the END of the chain (the old last effect is wired into the new one, the new

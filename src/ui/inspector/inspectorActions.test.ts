@@ -66,6 +66,35 @@ describe('inspector actions', () => {
     expect(ed.level.edges.filter((e) => e.to.node === 't').map((e) => e.from.node)).toEqual([first]);
   });
 
+  it('Output gets Add Corner Pin: it goes on the wire into Image in one undo step, is selected, and is not offered twice', () => {
+    const pic: NodeInstance = { id: 'p', type: 'test-pattern', x: 0, y: 0, params: {} };
+    const out: NodeInstance = { id: 'out', type: 'image-out', x: 600, y: 0, params: {} };
+    const ed = setup([pic, out]);
+    ed.loadGraph({ ...createGraph('t'), nodes: [pic, out], edges: [{ id: 'e0', from: { node: 'p', port: 'image' }, to: { node: 'out', port: 'image' } }] } as GraphDoc);
+    expect(actionsFor(ctxFor(ed, out)).map((a) => a.id)).toContain('corner-pin');
+    expect(actionsFor(ctxFor(ed, pic)).map((a) => a.id)).not.toContain('corner-pin');
+    const id = ed.addCornerPinBeforeOutput('out')!;
+    expect(ed.level.nodes.find((n) => n.id === id)!.type).toBe('corner-pin');
+    const link = (a: string, b: string) => ed.level.edges.some((e) => e.from.node === a && e.to.node === b && e.to.port === 'image');
+    expect(link('p', id)).toBe(true);
+    expect(link(id, 'out')).toBe(true);
+    expect(link('p', 'out')).toBe(false);
+    expect(ed.state.selection).toEqual([id]);
+    expect(actionsFor(ctxFor(ed, out)).map((a) => a.id)).not.toContain('corner-pin');
+    expect(ed.addCornerPinBeforeOutput('out')).toBeNull();
+    ed.undo();
+    expect(ed.level.nodes.some((n) => n.type === 'corner-pin')).toBe(false);
+    expect(link('p', 'out')).toBe(true);
+  });
+
+  it('Add Corner Pin with nothing wired adds it wired to the Output', () => {
+    const out: NodeInstance = { id: 'out', type: 'image-out', x: 600, y: 0, params: {} };
+    const ed = setup([out]);
+    const id = ed.addCornerPinBeforeOutput('out')!;
+    expect(ed.level.edges.some((e) => e.from.node === id && e.to.node === 'out')).toBe(true);
+    expect(ed.level.edges.length).toBe(1);
+  });
+
   it('Turn into: a 3D Object becomes sand with real nodes and wires in one undo step, and the picture it fed now comes from Draw Points', () => {
     const node: NodeInstance = { id: 'o', type: 'object-3d', x: 0, y: 0, params: {} };
     const out: NodeInstance = { id: 'out', type: 'image-out', x: 300, y: 0, params: {} };
