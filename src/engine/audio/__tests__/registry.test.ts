@@ -37,8 +37,8 @@ describe('node definitions', () => {
     expect(validateDef(def)).toEqual([]);
     // bridge nodes (category math, and the Oscilloscope in generate) also have a frame-domain render that reads Host.signal;
     // inputs and the Recorder have a picture side too; everything else is stream-only
-    // (the two bridge nodes of the points wire, Sound to Points and Notes to Points, are category points: sound or notes in, points (and a preview picture) out)
-    // (a picture tap, Outlines to Sound or Points to Sound, is a sound source that also looks at a picture: it has a render and an image input)
+    // (the two bridge nodes of the points wire, Audio to Points and MIDI to Points, are category points: sound or notes in, points (and a preview picture) out)
+    // (a picture tap, Outlines to Audio or Points to Audio, is a sound source that also looks at a picture: it has a render and an image input)
     if (def.category === 'math' || def.category === 'points' || def.category === 'input' || def.category === 'time' || def.category === 'generate' || def.pictureTap) expect(typeof def.render).toBe('function');
     else expect(def.render).toBeUndefined();
     expect(typeof def.audio!.create).toBe('function');

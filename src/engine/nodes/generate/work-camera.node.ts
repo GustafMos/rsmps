@@ -14,7 +14,7 @@ const FALLBACK: CameraValue = { kind: 'camera', projection: 'perspective', fov: 
  */
 export default defineNode({
   id: 'work-camera',
-  title: 'Work Camera',
+  title: 'Viewport Camera',
   category: 'generate',
   hidden: true,
   description: 'The viewer\'s Orbit view: the view you are looking around with. Only ever inside the viewer, never in your project.',
@@ -25,7 +25,7 @@ export default defineNode({
       'Use the Camera output: wire it into a node that takes a camera.',
     ],
   },
-  keywords: ['orbit view'],
+  keywords: ['orbit view', 'Work Camera'],
   inputs: { camera: { type: 'camera', label: 'Camera' } },
   outputs: { camera: { type: 'camera', label: 'Camera' } },
   params: {

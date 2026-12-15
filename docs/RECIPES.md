@@ -25,7 +25,7 @@ The preset is called **Blue scan glow**. To build it by hand:
 2. **Subject Mask** then **Cutout**: removes the background so only the subject is drawn. (Skip both if the background is already black.)
 3. **Levels** (black point 0.15, white point 0.95): spreads the subject's shading over the full range. This matters:
    the line thickness comes from brightness, so a flat gray subject gives flat lines.
-4. **Scan Line Relief** (`line-modulation`): the heart of the look. Line count 130, thickness 3.4 px, displacement 9 px,
+4. **Line Displacement** (`line-modulation`): the heart of the look. Line count 130, thickness 3.4 px, displacement 9 px,
    smoothing 3 px, *Bright = thicker* 1, *Light lines* 1, glow 0.9, line color electric blue
    (0.12, 0.45, 1), background black. More lines = finer; thicker lines = raise Thickness (and lower Line count).
 5. **Bloom** (threshold 0.3, radius 16, intensity 1.2): gives the lines their halo.
@@ -59,10 +59,10 @@ rainbow fringes of a real composite cable, then CRT Display (consumer TV).
 
 **Halftone print**: a little extra contrast and saturation, then CMYK Halftone with 8 px dots at 25 degrees.
 
-**Scan line relief**: the same Scan Line Relief node as above in a cyan-on-black style with a soft bloom. Try raising the
+**Scan line relief**: the same Line Displacement node as above in a cyan-on-black style with a soft bloom. Try raising the
 displacement for a mountain-range look, or turn on *Occlusion* for a ridge-line plot.
 
-**Echo trails**: Warped Echo with ten fading echoes, each a little smaller, shifted and hue-turned. With moving footage the echoes
+**Echo trails**: Feedback Warp with ten fading echoes, each a little smaller, shifted and hue-turned. With moving footage the echoes
 come from earlier frames; on a still image they are copies of it.
 
 **Parallax from one image**: Subject Mask finds the main subject, Split Layers cuts it from the background (and fills the hole behind it),
@@ -81,15 +81,15 @@ solid lines) and Upscale (edge-sharpened 2x). Put the **Scan** frames in through
    *Dither · Ordered 4×4*, *Blue-noise dissolve* or *Halftone dots grow*; *Pattern size* sets how big the dither cells are.
 3. Drive **Progress** (it is also a socket) from the music: add **Envelope Follower** (`audio-level`) on your audio and wire its
    *Loudness* (or *Bass*) into a **Smooth** node, then the Smooth output into Progress. Set Envelope Follower *From* 0 and *To* 1 so a loud
-   beat pushes the picture toward B and silence falls back to A. With **Note Pulse** (`midi-trigger`) from a drum track instead, each hit
+   beat pushes the picture toward B and silence falls back to A. With **MIDI Trigger** (`midi-trigger`) from a drum track instead, each hit
    flicks the morph, and Smooth's attack and release shape the flick.
-4. For a morph that needs no music, wire an **Animate** node (Sine, 1 repeat per loop) into Progress: A turns into B and back, looping exactly.
+4. For a morph that needs no music, wire an **LFO** node (Sine, 1 repeat per loop) into Progress: A turns into B and back, looping exactly.
    **Morph / Transition (timed)** does the same with its own start, length, hold and ping-pong controls.
 5. B is fitted to A's frame, so clips of different sizes work. Progress 0 is exactly A and progress 1 is exactly B in every style.
 
 ## ASCII video with terminal glow
 
-1. **Media In** with a clip, then optionally **Color Adjust** (contrast 1.15) so there is more range for the characters to show.
+1. **Media In** with a clip, then optionally **Color Correct** (contrast 1.15) so there is more range for the characters to show.
 2. **ASCII Art** (`ascii-art`): Characters *Classic ramp*, Character width 8 px, *Match by* **Shape** (edges become `/ \ | _`),
    Color **Terminal** (green phosphor), Contrast 1.5, Glow 0.8. Raise Character width for chunkier text, or pick *Braille dots* with
    a small width for a fine, almost photographic look.
@@ -143,18 +143,18 @@ driver. Two free helper programs close the gap.
 **Your processed voice as a microphone** (a call, a stream, a recorder):
 
 1. Install a virtual audio cable: VB-Cable (Windows), BlackHole (macOS), or a PipeWire / PulseAudio null sink (Linux).
-2. Build the sound: **Microphone** > effects (**Pitch Correct**, Compressor, Reverb ...) > **Audio Output**. On the Microphone turn
+2. Build the sound: **Microphone** > effects (**Pitch Correction**, Compressor, Reverb ...) > **Audio Output**. On the Microphone turn
    "Hear myself" on, so its sound goes into the mix.
 3. Press **Enable audio**, then in the transport set **Play to** to the cable ("CABLE Input", "BlackHole 2ch").
 4. In the other program choose the cable as the microphone ("CABLE Output", "BlackHole 2ch").
 
 The other program now hears exactly what the Audio Output plays. You do not hear it yourself while Play to is on the cable; to
 monitor, use the cable's own listen / multi-output option. Play to appears in Chrome and Edge on a computer and in the desktop
-app; phones and Safari cannot choose an output device. For talking live, set Pitch Correct to **Low delay**.
+app; phones and Safari cannot choose an output device. For talking live, set Pitch Correction to **Low delay**.
 
 **Your processed picture as a camera**:
 
-1. Build the picture: **Webcam** > effects > **Output**, and open the **Output window** (the interface-free window for a projector).
+1. Build the picture: **Camera In** > effects > **Output**, and open the **Output window** (the interface-free window for a projector).
 2. In OBS Studio add that window as a Window Capture and press **Start Virtual Camera**.
 3. In the other program choose "OBS Virtual Camera".
 
@@ -163,7 +163,7 @@ app; phones and Safari cannot choose an output device. For talking live, set Pit
 To keep what you do live (a camera through effects, a performance with a MIDI controller, sliders moved by hand):
 
 1. Add a **Recorder** (category Time) where the picture you want passes: before the Output for the finished look, right after the
-   Webcam for the raw camera. It passes the picture on unchanged.
+   Camera In for the raw camera. It passes the picture on unchanged.
 2. Select it and press **Record** (or the Record button in the corner of the viewer). The viewer switches to that node, playback
    starts, and the take is recorded with the sound that is playing (press Enable audio first for sound).
 3. Press **Stop**: the clip is saved to Media. Use it with a Media In, or export it.
@@ -173,7 +173,7 @@ To keep what you do live (a camera through effects, a performance with a MIDI co
 - **As seen, instant** records exactly what the viewer shows. The clip is there the moment you stop, and everything you do while
   recording (sliders, a MIDI controller) is in it. It is only as smooth as the preview: when the device cannot keep up with the
   effects, the clip stutters the same way. Raise the preview scale for a sharp clip, and keep the window visible.
-- **Smooth, effects after** records the camera itself (every Webcam, Phone Camera or URL / Stream that feeds the Recorder, inside
+- **Smooth, effects after** records the camera itself (every Camera In, Phone Camera or Stream In that feeds the Recorder, inside
   groups too) at its own frame rate, which costs almost nothing, together with the sound as you hear it. The preview may stutter
   while you record; that does not matter. When you stop, the effects are rendered onto the recording frame by frame, each frame at
   the moment it was seen at, so the clip is smooth however slow the device is. The rendering takes a while (on a phone often longer
@@ -195,7 +195,7 @@ A smooth recording, in detail:
   performance: for that, use "As seen".
 - Recorded along with the picture: motion sensors (Phone Motion and AR Camera nodes that feed the Recorder record a take for the
   clip; a project that loops gets the motion of its first pass only) and the values pictures take from live sound (Sound to
-  Numbers on a microphone, for example, needs Enable audio). Not recorded: a Webcam's **Freeze** (the raw clip keeps running),
+  Numbers on a microphone, for example, needs Enable audio). Not recorded: a Camera In's **Freeze** (the raw clip keeps running),
   and a live picture that is not upstream of the Recorder.
 - Pausing ends the take, as does the end of a project that neither loops nor runs on. Do not move the playhead while recording.
 - Up to 4 live pictures are recorded side by side; a phone is comfortable with one or two. With nothing live upstream (a video clip
@@ -220,7 +220,7 @@ it is on and the time left); the file plays at the right speed with no frame mis
 The desktop app can stream its output, with the sound, straight to a streaming service. No OBS.
 
 1. Install the **FFmpeg** add-on (Plugins > Official add-ons) if it is not there yet.
-2. Build the picture (for example **Webcam** > effects > **Output**) and the sound (**Microphone** > **Pitch Correct** > **Audio Output**),
+2. Build the picture (for example **Camera In** > effects > **Output**) and the sound (**Microphone** > **Pitch Correction** > **Audio Output**),
    and press **Enable audio**.
 3. Press **Go live** in the transport. Choose Twitch or YouTube and paste your stream key (Twitch: Creator Dashboard > Settings > Stream;
    YouTube Studio: Go live > Stream). "Other (RTMP)" takes the address of any service or server that accepts RTMP.
@@ -292,9 +292,9 @@ With Loop on, the project length should be a whole number of cycles (cycle = sum
 
 ## More presets
 
-**ASCII terminal**: Color Adjust, then ASCII Art in green terminal colors with glow.
+**ASCII terminal**: Color Correct, then ASCII Art in green terminal colors with glow.
 
-**Dither morph (two clips)**: two empty Media In nodes (A and B) feed Morph / Transition in an ordered-dither style; an Animate node drives
+**Dither morph (two clips)**: two empty Media In nodes (A and B) feed Morph / Transition in an ordered-dither style; an LFO node drives
 its Progress with one smooth A to B to A cycle per loop.
 
 ## Video feedback and time tricks
@@ -313,7 +313,7 @@ frame while playing forward.
 - **Motion Smear (Time), the datamosh look**: Media In straight into Motion Smear, New key frame every 24, Block size 16, Bleed 1.2. Each key frame is held and then
   dragged along the clip's measured motion, so shapes bleed and melt until the next key frame. Choose a refresh interval that divides the loop length
   so the loop seam lands on a key frame. Wire a second clip to Held frame to drag that picture along the first clip's motion.
-- **Codec Datamosh (Filter), the real datamosh**: Motion Smear and Datamosh Span imitate the look live; this one compresses the picture with a real video
+- **Codec Datamosh (Filter), the real datamosh**: Motion Smear and Datamosh imitate the look live; this one compresses the picture with a real video
   codec (H.264; VP9 where the browser has no H.264 encoder), damages the compressed stream and decodes it again, so the blocks and smears are the codec's own.
   It cannot be calculated live: until you press **Mosh** in the inspector the picture passes through unchanged; afterwards the stored result plays and the
   nodes before it cost nothing. Classic cut mosh: two clips after each other (Media Timeline, or a Switch) into Codec Datamosh, Damage = Remove key frames,
@@ -353,7 +353,7 @@ For embossing, wire a depth map (a blurred copy of the logo, or a gradient) into
 *Side walls: Side image* to wrap it around.
 
 **A liquid blob that morphs.** **SDF 3D** with two or three spheres, shape 2 and 3 *Union* with Smoothness 0.5-0.8: metaballs with blended colors. **Gooeyness** scales every
-blend at once, so one number wired to sound makes the whole blob more or less liquid. Move shape 3's Y with **Animate** (sine, whole cycles) to make it orbit. For a morph between
+blend at once, so one number wired to sound makes the whole blob more or less liquid. Move shape 3's Y with **LFO** (sine, whole cycles) to make it orbit. For a morph between
 two forms turn on *Morph 1 to 2* (sphere into box, say) and animate **Morph amount** with a **Keyframes** node. A 2D logo or a tracked mask wired into **2D shape**
 becomes an extruded shape of its own (set a shape to *2D picture*) that blends smoothly with the primitives.
 
@@ -417,15 +417,15 @@ Needs the phone link (see `docs/LIVE_INPUT.md`): the desktop app, or `npm run de
 
 Open the app on the phone itself (Android Chrome, or Safari on iPhone / iPad). No second device is needed.
 
-1. Add a **Webcam**: on a phone it opens the back camera. Allow the camera.
+1. Add a **Camera In**: on a phone it opens the back camera. Allow the camera.
 2. Add an **AR Camera**. Its inspector shows **This device's motion**; on iPhone and iPad press **Allow motion sensors** and answer the question (Android asks nothing). The small cube follows the phone.
 3. Add a **3D Object** and wire **AR Camera > Camera** into its **Camera** input (the object is drawn on a transparent background).
-4. Add a **Merge**: the Webcam is the background, the 3D Object goes on top. View the Merge.
+4. Add a **Merge**: the Camera In is the background, the 3D Object goes on top. View the Merge.
 5. Hold the phone upright, point it where the object should be and press **Recenter**. Turn around: the object stays where it was, and comes back when you look there again.
 6. If the object slides against the camera picture while you turn, change **Field of view** (about 40 for wide video, about 52 for 4:3) until it sticks. Lower **Smoothing** if it trails behind.
 7. **Distance** moves the object nearer or farther; **Eye height** above 0 puts it lower, as if it stood on the floor.
-8. To export: press **Record motion** on the AR Camera and record the camera picture in the same go (the Webcam's Record button, or a Recorder node). Then use the recorded clip instead of
-   the live Webcam and set the AR Camera's **Source** to *Recorded take*.
+8. To export: press **Record motion** on the AR Camera and record the camera picture in the same go (the Camera In's Record button, or a Recorder node). Then use the recorded clip instead of
+   the live Camera In and set the AR Camera's **Source** to *Recorded take*.
 
 It follows turning only: if you walk, the object walks with you. More of the phone's sensors as numbers (tilt, shake, jolt, gravity, compass): add a **Phone Motion** node; on a phone it reads
 this device too. Wire **Gravity X / Y** into an object's position to make it fall towards the low side of the screen.
@@ -436,8 +436,8 @@ The AR Camera above follows turning only. For an object that is really anchored,
 ready: **An object standing on a marker** (3D).
 
 1. Add a **Marker Camera** (Detect & Track). In its panel choose a size and press **Print marker**. Print the PDF at 100% (actual size, not "fit to page") and lay the sheet flat on a table
-   or the floor. No printer: on a tablet or a second phone add an **AR Marker** node, view it full screen and lay that device down.
-2. Add a **Webcam** (on a phone it opens the back camera) and wire it into the Marker Camera's **Picture in**.
+   or the floor. No printer: on a tablet or a second phone add an **Tracking Marker** node, view it full screen and lay that device down.
+2. Add a **Camera In** (on a phone it opens the back camera) and wire it into the Marker Camera's **Picture in**.
 3. Add a **3D Object**. Wire **Marker Camera > Camera** into its **Camera** input and **Marker Camera > Picture** into its **Size from**.
 4. Add a **Merge**: **Marker Camera > Picture** is the background, the 3D Object goes on top. View the Merge.
 5. Point the camera at the marker: the object stands on it. Walk round it. The paper is the ground of the scene: x is the marker's right, z is where its top edge points, y is up, so the
@@ -448,7 +448,7 @@ ready: **An object standing on a marker** (3D).
 8. When the marker is covered or leaves the picture the object holds for a moment and then fades or hides (**When lost**). For a soft fade wire **Found** into the Merge's **Opacity**.
 9. Hide the marker under the object with **Cover the marker**, or lay a picture flat on it: wire any picture into **Flat picture** and merge the **Flat picture on marker** output over the
    camera picture.
-10. To export: record the camera picture first (the Webcam's Record button), put the recorded clip in place of the Webcam and press **Analyze clip** on the Marker Camera. The export is then
+10. To export: record the camera picture first (the Camera In's Record button), put the recorded clip in place of the Camera In and press **Analyze clip** on the Marker Camera. The export is then
     exactly what the viewer shows. The same works for any clip filmed with the marker in view.
 
 Tips: a larger marker and good, even light give a calmer object; the marker should be at least a tenth of the picture wide. Glossy paper and screens at full brightness can reflect or bloom:
@@ -494,12 +494,12 @@ Cost (1920x1080, headless GPU, warm): Gaussian Splat 100k / 500k / 1M splats sor
 Anything upstream applies before reconstruction (a Crop, a color grade, a stabilizer), and a **photo set** works too: choose the photos in
 *Photos* instead of wiring a clip. What fails and why: docs/SPLATS.md.
 
-## Give a photo depth (Depth from Picture)
+## Give a photo depth (Depth from Image)
 
-**Give a photo depth.** Wire a picture into **Depth from Picture**, then wire its **Depth** output into **Image to Splats** (*Depth*), **Lens Blur** (*Depth*), **Depth Slice** (*Depth map*) or **Image to 3D** (*Depth map*, with *Relief* above 0). It is a fast guess made from cheap cues, not a measurement: white = near, black = far, the same convention every depth consumer reads, so nothing needs inverting.
+**Give a photo depth.** Wire a picture into **Depth from Image**, then wire its **Depth** output into **Image to Splats** (*Depth*), **Defocus** (*Depth*), **Depth Slice** (*Depth map*) or **Image to 3D** (*Depth map*, with *Relief* above 0). It is a fast guess made from cheap cues, not a measurement: white = near, black = far, the same convention every depth consumer reads, so nothing needs inverting.
 Start with a **Look** (Portrait, Landscape, Room, Graphic, Moving camera, Flat with subject), then dial the cue sliders (0 = off; they are relative weights). Wire **Preview** (a colored near / far tint over the picture) to see what it decided. In **Image to Splats**, set *Near / Far distance* 3.5 / 5.5 and a slow camera move: the subject and the foreground now slide against the background instead of bending as one sheet.
-Fix mistakes by hand: paint a **Paint Mask** over what should be nearer and wire it to *Nearer paint* (or over what should be farther into *Farther paint*); its brush softness is the falloff. For video turn **Stabilize** on (the range is measured once, at *Analyze at*, so it never flickers) and, for a moving camera over a still scene, wire an **Optical Flow** node into *Flow* and raise *Motion*.
-A distance picture from a 3D node (its **Depth** output) is a different convention: put it through **Depth Convert** (*3D distance to depth map*) before it goes into Lens Blur, Depth Slice or Image to 3D. Image to Splats reads it directly with *Depth picture is: From 3D nodes*.
+Fix mistakes by hand: paint a **Roto Paint** over what should be nearer and wire it to *Nearer paint* (or over what should be farther into *Farther paint*); its brush softness is the falloff. For video turn **Stabilize** on (the range is measured once, at *Analyze at*, so it never flickers) and, for a moving camera over a still scene, wire an **Optical Flow** node into *Flow* and raise *Motion*.
+A distance picture from a 3D node (its **Depth** output) is a different convention: put it through **Depth Remap** (*3D distance to depth map*) before it goes into Defocus, Depth Slice or Image to 3D. Image to Splats reads it directly with *Depth picture is: From 3D nodes*.
 
 ## A neural style transfer transition (AI Style Transfer)
 
@@ -513,11 +513,11 @@ Cost, measured: one square is three runs of the network (five with *Hallucinatio
 
 ## Real depth for a clip (AI Depth)
 
-**Cut out a chosen subject (AI Mask).** Wire a picture or clip into **AI Mask**, select the node and tap the thing you want in the viewer: a green dot marks it and the cutout is tinted blue. Missed a part? Switch **Tap adds** to Remove (or hold Alt) and tap what should not be included; tap a dot to delete it. Wire **Mask** into **Mix**, **Layer** or **Cutout**. On a clip press **Track subject through clip**: it follows the subject forwards and backwards from the frame you tapped on. It is a neural model (SlimSAM, Apache-2.0) that runs on your own computer, nothing uploaded; a one-time 21 MB download from the node's panel (or Plugins, AI models). To let the computer guess the subject by colour instead, use **Subject Mask**.
+**Cut out a chosen subject (AI Mask).** Wire a picture or clip into **AI Mask**, select the node and tap the thing you want in the viewer: a green dot marks it and the cutout is tinted blue. Missed a part? Switch **Include points** to Remove (or hold Alt) and tap what should not be included; tap a dot to delete it. Wire **Mask** into **Mix**, **Layer** or **Cutout**. On a clip press **Track subject through clip**: it follows the subject forwards and backwards from the frame you tapped on. It is a neural model (SlimSAM, Apache-2.0) that runs on your own computer, nothing uploaded; a one-time 21 MB download from the node's panel (or Plugins, AI models). To let the computer guess the subject by colour instead, use **Subject Mask**.
 
-**Real depth for a clip.** **AI Depth** is the measured-looking sibling of Depth from Picture: a small neural model (Depth Anything V2 Small, Apache-2.0) that runs on your own GPU, nothing uploaded. It needs a one-time 50 MB download: open **Plugins**, find **AI models**, press **Download** (or press **Get the AI model** in the node's panel, which opens the same place). Nothing is fetched until you do.
-Wire the picture or clip into **AI Depth** and its **Depth** output into **Image to Splats** (*Depth*), **Lens Blur** (*Depth*), **Depth Slice** (*Depth map*) or **Image to 3D** (*Depth map*). The output convention is exactly Depth from Picture's (white = near), so it is a drop-in, and until the model has run the node shows the quick Depth from Picture guess so the graph keeps working.
-Press **Estimate depth** once. It walks the clip, shows progress and the time left, and keeps the depth steady from frame to frame: the model's numbers float in scale and offset for every frame, so each frame is fitted onto the previous one on the pixels that did not change, and one range maps the whole clip to 0 to 1. The result is stored with the project (16 bit, no banding in Lens Blur) and used by exports; editing the picture before it, or *Model size*, *Every N frames* or *Smoothing in time*, makes it stale (it says so; nothing restarts by itself). *Near level*, *Far level* and *Invert* act on the stored depth and cost nothing.
+**Real depth for a clip.** **AI Depth** is the measured-looking sibling of Depth from Image: a small neural model (Depth Anything V2 Small, Apache-2.0) that runs on your own GPU, nothing uploaded. It needs a one-time 50 MB download: open **Plugins**, find **AI models**, press **Download** (or press **Get the AI model** in the node's panel, which opens the same place). Nothing is fetched until you do.
+Wire the picture or clip into **AI Depth** and its **Depth** output into **Image to Splats** (*Depth*), **Defocus** (*Depth*), **Depth Slice** (*Depth map*) or **Image to 3D** (*Depth map*). The output convention is exactly Depth from Image's (white = near), so it is a drop-in, and until the model has run the node shows the quick Depth from Image guess so the graph keeps working.
+Press **Estimate depth** once. It walks the clip, shows progress and the time left, and keeps the depth steady from frame to frame: the model's numbers float in scale and offset for every frame, so each frame is fitted onto the previous one on the pixels that did not change, and one range maps the whole clip to 0 to 1. The result is stored with the project (16 bit, no banding in Defocus) and used by exports; editing the picture before it, or *Model size*, *Every N frames* or *Smoothing in time*, makes it stale (it says so; nothing restarts by itself). *Near level*, *Far level* and *Invert* act on the stored depth and cost nothing.
 For a long clip set **Every N frames** to 2 to 4: the model runs on every Nth frame and the frames between are blended. **Model size** 392 is fastest, 518 is what the model was trained at, 700 adds a little fine detail. **Smoothing in time** blends neighboring frames and backs off where a pixel changes fast; it has no motion tracking, so a fast-moving object is simply not smoothed. A still picture costs one model run.
 In **Image to Splats** set *Near / Far distance* 3.5 / 5.5 and move the camera slowly: with real depth the foreground slides against the background. Speed on an RTX 3080: about 40 ms per frame at 518 on the GPU, about 3 s per frame on the processor if the browser has no WebGPU (the job says so). The command line cannot run the model: it uses the stored result, or stops with the list of processes an export still needs.
 
@@ -573,8 +573,8 @@ The whole guide, with the tile templates and metadata formats, is docs/GAME_ASSE
 
 The look: a logo that keeps appearing smaller and smaller inside itself, each copy in another color, like falling into it.
 
-1. **Media In** with your logo (a transparent PNG works best), then a **Transform** (scale 1) and a **Color Adjust** after it.
-2. Select the Transform and the Color Adjust and choose **Repeat** (right-click > Repeat, or the Repeat button in the inspector): they become one
+1. **Media In** with your logo (a transparent PNG works best), then a **Transform** (scale 1) and a **Color Correct** after it.
+2. Select the Transform and the Color Correct and choose **Repeat** (right-click > Repeat, or the Repeat button in the inspector): they become one
    Repeat group. In the inspector set **Mode** to *Accumulate* (every pass starts from the original logo and is laid over the passes before it),
    **Count** 8, **Blend** *Normal*.
 3. Double-click the group to open it. Add an **Iteration** node (Math & Utility). Wire *Fraction* (0 for the first pass, 1 for the last) through a
@@ -582,7 +582,7 @@ The look: a logo that keeps appearing smaller and smaller inside itself, each co
    Adjust's *Hue*: each pass is 40 degrees further round the color wheel.
 4. Right-click *Hue* (or any parameter you want to tweak from outside) and choose **Expose on group**; press Esc to close the group. The
    exposed parameter now sits on the group node and can be wired or animated like any other.
-5. To make it fall: drive the Remap's output range with an **Animate** node (whole cycles), or wire an animated number into **Count** (each frame
+5. To make it fall: drive the Remap's output range with an **LFO** node (whole cycles), or wire an animated number into **Count** (each frame
    unrolls that many passes; above 64 it is clamped and the node says so).
 
 Each pass is cached on its own, so changing something that only the later passes use re-renders only those. Save the group with **Save as node...**
@@ -630,12 +630,12 @@ A game saved to a file opens again as a game, with its Play button.
 
 See docs/LIVE_INPUT.md, "Stop-motion capture". Put a camera on a tripod, capture on twos, check the onion skin, then **Save and open** to animate the sequence in the graph.
 
-## Cut on the beat (Beat Detect)
+## Cut on the beat (Beat Detector)
 
-1. Put a clip with music on a **Media In** (or an Audio File for the soundtrack and a picture clip beside it). Add **Beat Detect** and wire the sound into its **Sound** input.
+1. Put a clip with music on a **Media In** (or an Audio File for the soundtrack and a picture clip beside it). Add **Beat Detector** and wire the sound into its **Sound** input.
 2. For exact beats, choose the music under *Sound file* and press **Analyze sound file** once. Skip this to listen live instead.
 3. Two or more clips into **Switch**: wire **Beat count** into the Switch's *Index*. The picture changes on every beat. Use *Half time* (analyzed) to change on every second beat.
-4. For a glitch on the snare: **Snare** into the Glitch node's *Trigger*. For a flash on the kick: **Kick** through a Remap into an Exposure or Color Adjust setting.
+4. For a glitch on the snare: **Snare** into the Glitch node's *Trigger*. For a flash on the kick: **Kick** through a Remap into an Exposure or Color Correct setting.
 5. Or right-click any number setting and use **React to sound**. The presets Pulse with the beat, Glitch on snare, Hue cycle per bar, Strobe cut on beats and Zoom punch per beat are built this way.
 6. If the cuts sit a little early or late, move *Offset ms*. If the tempo is half or double what you feel, use *Half time* or *Double time*.
 
@@ -684,14 +684,14 @@ A clip has width, height and time. **Frame Array** (Time) shows time as a third 
 
 ## Pixelate the moving things, or put effects on tracked regions (Effects On Regions)
 
-You want an effect on only some things in a clip: the things that move, the bright spots, one color. Three parts do it: a **detector** (Detect Motion, Detect Blobs, Detect Color) finds the things and gives their boxes ("regions"), **Track** makes each box keep its number from frame to frame, and **Effects On Regions** applies the effect inside the boxes.
+You want an effect on only some things in a clip: the things that move, the bright spots, one color. Three parts do it: a **detector** (Detect Motion, Blob Tracker, Color Tracker) finds the things and gives their boxes ("regions"), **Track** makes each box keep its number from frame to frame, and **Effects On Regions** applies the effect inside the boxes.
 
 ### The quick way: one step
 
 Select the node that makes your picture (your clip, a camera, any picture node), right-click it and pick **Regions**, or open the Add menu with it selected and use the **Regions** buttons at the top:
 
 - **Effect on moving things**: Detect Motion, Track, Effects On Regions. Pixelates whatever moves.
-- **Effect on bright or colored things**: the same with Detect Blobs.
+- **Effect on bright or colored things**: the same with Blob Tracker.
 - **Boxes and labels on things**: Detect Motion, Track, Region Overlay.
 - **Blur everything except the things**: keeps the moving things sharp and blurs the rest (Invert on).
 
@@ -711,6 +711,6 @@ For a look that is not built in, make it the ordinary way (clip into Pixelate, I
 
 ### When a node says it needs something
 
-A node with an empty required socket (no picture, no regions) shows a small "needs ..." tag beside that socket and says what is missing on its summary line. Select it: the **How to use** box at the top of the inspector lists what is still empty, with a button that fixes it (for example "Add Detect Blobs" adds a detector fed by the same picture and wires it in). The **?** button shows or hides the steps. Many other nodes have the same box (every region node, Recorder, Stop Motion, Marker Camera, Stabilize, Fake 360, Sweep 360, SDF Combine, Media Timeline). The templates **Different effects on tracked regions** and **Boxes on moving things** are ready-made starting points.
+A node with an empty required socket (no picture, no regions) shows a small "needs ..." tag beside that socket and says what is missing on its summary line. Select it: the **How to use** box at the top of the inspector lists what is still empty, with a button that fixes it (for example "Add Blob Tracker" adds a detector fed by the same picture and wires it in). The **?** button shows or hides the steps. Many other nodes have the same box (every region node, Recorder, Stop Motion, Marker Camera, Stabilize, Fake 360, Sweep 360, SDF Boolean, Media Timeline). The templates **Different effects on tracked regions** and **Boxes on moving things** are ready-made starting points.
 
 To keep only some regions first (the largest few, one label, a list of ids) use **Filter Regions** in front.

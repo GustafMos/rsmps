@@ -1,5 +1,5 @@
 /**
- * Text On Path helpers (pure). The text is rasterised ONE LETTER AT A TIME by the host (so the gap between letters can be set), and the
+ * Text on Path helpers (pure). The text is rasterised ONE LETTER AT A TIME by the host (so the gap between letters can be set), and the
  * letters are laid side by side into one strip: a straight line of text that the shader then bends along the path.
  * The host's rasteriser pads each bitmap by `ceil(size * 0.15) + 2` on every side (io/library.ts); the advance of a letter is its bitmap
  * width minus that padding.

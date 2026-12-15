@@ -9,7 +9,7 @@ registerBuiltins(registry);
 
 describe('Show room as points setup', () => {
   const t = addNode(createGraph('t'), registry, 'track-camera', { x: 0, y: 0 });
-  it('is offered on Track Camera only', () => {
+  it('is offered on Camera Tracker only', () => {
     expect(canShowRoomPoints(t.node, registry)).toBe(true);
     const o = addNode(t.graph, registry, 'object-3d');
     expect(canShowRoomPoints(o.node, registry)).toBe(false);

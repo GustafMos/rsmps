@@ -51,7 +51,7 @@ function router(svc: any) {
 const S = (p: V3): V3 => [p[0], p[1], -p[2]];
 const angle = (a: V3, b: V3) => (Math.acos(Math.min(1, Math.max(-1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) * 180) / Math.PI;
 
-describe.skipIf(!ON || !COLMAP)('Track Camera with the real COLMAP on a synthetic clip', () => {
+describe.skipIf(!ON || !COLMAP)('Camera Tracker with the real COLMAP on a synthetic clip', () => {
   it('solves every frame and matches the known cameras', async () => {
     const root = mkdtempSync(join(tmpdir(), 'rsmps-ct-e2e-'));
     try {

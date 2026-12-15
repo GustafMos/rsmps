@@ -5,7 +5,7 @@
  * - file: an Output with a "Save a file" row or an extra file row switched on, or a Recorder node.
  * - live: an Output with a Go live or Virtual camera row switched on (a row is a plan: it never starts anything). An old
  *   project's explicit `workMode` still wins (see `effectiveWorkMode`).
- * - game: the project was made as a game (`kind: 'game'`), or a play node (Game Controller, Drive, Platformer, Arena Walker) is on the graph.
+ * - game: the project was made as a game (`kind: 'game'`), or a play node (Game Gamepad, Drive, Platformer, Arena Walker) is on the graph.
  */
 import type { GraphDoc, NodeInstance } from '../types';
 import type { Registry } from '../define';
@@ -25,7 +25,7 @@ export const LIVE_ROW_KINDS: readonly string[] = ['stream', 'camera', 'display']
 
 const OUTPUT_TYPE = 'image-out';
 const RECORDER_TYPE = 'recorder';
-/** Nodes that are played: they only mean something with a Play button (the Game Controller, and the hero / car / platformer movers). */
+/** Nodes that are played: they only mean something with a Play button (the Game Gamepad, and the hero / car / platformer movers). */
 const PLAY_TYPES: readonly string[] = ['game-controller', 'platformer', 'drive', 'arena-walker'];
 
 function eachNode(nodes: readonly NodeInstance[], depth: number, fn: (n: NodeInstance) => void): void {
@@ -96,7 +96,7 @@ export function hasLiveRowOff(doc: Pick<GraphDoc, 'nodes'>): boolean {
 
 /**
  * Should a node made for live shows warn in a project that is not live? Only when the project was set by hand to making a file, or an
- * Output has a live row switched off. Otherwise (the common case: a new Output saves a file by default) no note, so a Webcam does not nag.
+ * Output has a live row switched off. Otherwise (the common case: a new Output saves a file by default) no note, so a Camera In does not nag.
  */
 export const liveNoteApplies = (doc: Pick<GraphDoc, 'nodes' | 'project'>): boolean => doc.project.workMode === 'render' || hasLiveRowOff(doc);
 

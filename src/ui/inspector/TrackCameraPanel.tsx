@@ -45,7 +45,7 @@ export function trackFacts(meta: Record<string, unknown>): string | null {
   return parts.join(' · ');
 }
 
-/** Track Camera's inspector section: the process panel, the two one-step buttons, and the list of objects that look through this camera. */
+/** Camera Tracker's inspector section: the process panel, the two one-step buttons, and the list of objects that look through this camera. */
 export function TrackCameraPanel({ node }: { node: NodeInstance }) {
   const app = useApp();
   const { io, ed } = app;

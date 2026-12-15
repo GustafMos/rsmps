@@ -2,8 +2,8 @@
  * Depth conventions in ONE place.
  *
  *  PICTURE DEPTH ("depth map"): a normal picture, r = g = b = d in 0..1, WHITE = NEAR, black = far, alpha 1.
- *    Made by Depth from Picture; read by Image to Splats ("White = near", the default), Depth Slice, Lens Blur (focus depth is a
- *    value on the same 0..1 scale), Image to 3D relief (bright stands out). Depth from Picture writes it as rgba16float so
+ *    Made by Depth from Image; read by Image to Splats ("White = near", the default), Depth Slice, Defocus (focus depth is a
+ *    value on the same 0..1 scale), Image to 3D relief (bright stands out). Depth from Image writes it as rgba16float so
  *    a splat grid does not see 8-bit steps; any consumer reads `.r` / luma and does not care about the format.
  *
  *  SCENE DEPTH (the 3D family's `depth` output): rgba16float, r = g = b = distance from the camera to the surface along the viewing ray,

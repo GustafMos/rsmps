@@ -44,7 +44,7 @@ const unpacked = new WeakMap<object, { shapes: Map<string, RegionShape | undefin
 
 export default defineNode({
   id: 'track',
-  title: 'Track',
+  title: 'Tracker',
   category: 'track',
   description:
     'Gives every detected region a stable id that follows it from frame to frame, with optional smoothing and hold-over when a detection blinks out. In Live projects ids last from the start of the run; otherwise they are stable within a look-back window.',

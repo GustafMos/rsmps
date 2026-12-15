@@ -70,7 +70,7 @@ export function TextureScan({ onClose }: { onClose: () => void }) {
     setBusy(true);
     try {
       const info = await io.library.addTexture(name.trim() || 'Texture', preview.blob);
-      ed.toast(`"${info.name}" is on your Textures shelf. Pick it in a Paper / Texture Overlay node.`, 'ok');
+      ed.toast(`"${info.name}" is on your Textures shelf. Pick it in a Texture Overlay node.`, 'ok');
     } catch (err) {
       ed.toast(`Could not save the texture: ${err instanceof Error ? err.message : String(err)}`, 'error');
     } finally {
@@ -136,7 +136,7 @@ export function TextureScan({ onClose }: { onClose: () => void }) {
 
       <div className="rs-caps">Textures shelf</div>
       {shelf.length === 0 ? (
-        <div className="rs-empty" style={{ border: '1px dashed var(--line-strong)' }}>Your shelf is empty. Nothing is bundled: scan a piece of paper, tape or scribbles above and it will appear here. Use it in a Paper / Texture Overlay node.</div>
+        <div className="rs-empty" style={{ border: '1px dashed var(--line-strong)' }}>Your shelf is empty. Nothing is bundled: scan a piece of paper, tape or scribbles above and it will appear here. Use it in a Texture Overlay node.</div>
       ) : (
         <div className="rs-sc__strip">{shelf.map((t) => <ShelfThumb key={t.id} asset={t} onRemove={() => void io.library.remove(t.id)} />)}</div>
       )}

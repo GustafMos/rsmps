@@ -1,5 +1,5 @@
 /**
- * A bounding-box tree over triangles, for "what is the closest spot on this surface" and "where does this ray hit it" (Stick to Surface).
+ * A bounding-box tree over triangles, for "what is the closest spot on this surface" and "where does this ray hit it" (Snap to Surface).
  * Built once per model (binned surface-area split, leaves of at most 4 triangles), then each question walks only the boxes that can hold
  * the answer. Pure CPU maths on typed arrays; 20,000 triangles build in a few milliseconds and 100,000 questions take well under a second.
  */

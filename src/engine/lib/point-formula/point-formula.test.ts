@@ -49,7 +49,7 @@ describe('point formula parser', () => {
     expect(formulaProblem('y = 1 +')).toMatch(/^Line 1: The line stops too early/);
     expect(formulaProblem('y = clamp(1, 2)')).toBe("Line 1: 'clamp' needs three numbers (value, lowest, highest), but I found 2.");
     expect(formulaProblem('time = 3')).toBe("Line 1: 'time' can be read but not changed.");
-    expect(formulaProblem('selected = 1')).toMatch(/Select Points/);
+    expect(formulaProblem('selected = 1')).toMatch(/Group Points/);
     expect(formulaProblem('y = 3 @ 2')).toBe("Line 1: I don't understand the sign '@'.");
     expect(formulaProblem('y + 1')).toMatch(/^Line 1: Each line should look like/);
     expect(formulaProblem('y == 1')).toMatch(/one =/);

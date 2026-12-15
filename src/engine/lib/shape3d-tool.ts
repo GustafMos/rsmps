@@ -1,6 +1,6 @@
 /**
- * Shared parts of the single-purpose 3D shape tools (Transform 3D, Twist 3D, Bend 3D, Mirror 3D, Repeat 3D, Round 3D, Hollow 3D,
- * Bumpy 3D). Each takes a Solid and gives back a Solid with ONE change made; the picture of the result is drawn with the same default
+ * Shared parts of the single-purpose 3D shape tools (Transform 3D, Twist 3D, Bend 3D, Mirror 3D, Repeat 3D, Bevel 3D, Hollow 3D,
+ * Displace 3D). Each takes a Solid and gives back a Solid with ONE change made; the picture of the result is drawn with the same default
  * look as a plain 3D Boolean, so a freshly added tool shows the object right away. The tool's settings are only its own operation.
  */
 import { renderSdf, type SdfRenderParams } from './sdf-render';

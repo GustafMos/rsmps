@@ -98,7 +98,7 @@ export function canUseOnePixelSize(g: GraphDoc, registry: Registry, ids: readonl
 
 /**
  * "Use one pixel size" on a selection: every selected node that takes a pixel size is wired to the FIRST selected node that gives one
- * (Pixelate, Mosaic). With none selected, a Number node named "Pixel size" is added, holding the first node's size, and they are all
+ * (Pixelate, Mosaic). With none selected, a Value node named "Pixel size" is added, holding the first node's size, and they are all
  * wired to it. A giver that is also a taker keeps its own value when it IS the source. Returns the graph and the source's id.
  */
 export function onePixelSizeFor(g: GraphDoc, registry: Registry, ids: readonly string[]): { graph: GraphDoc; sourceId: string } {

@@ -6,7 +6,7 @@
  * stops, the same graph is rendered again offline with each live input replaced by a Media In that plays its raw clip. Every frame
  * is then rendered at the project time it was seen at, however long a frame takes.
  *
- *  - `findLiveInputs`: the live picture nodes (Webcam, Phone Camera, URL / Stream) that feed a Recorder, inside groups too.
+ *  - `findLiveInputs`: the live picture nodes (Camera In, Phone Camera, Stream In) that feed a Recorder, inside groups too.
  *  - `findMotionInputs`: the motion nodes (Phone Motion, AR Camera) that feed it and read live sensors.
  *  - `buildTakeGraph`: the copy to render. The user's document is never changed.
  *  - `takeFrameTime`: project time of a frame of the take (the clock the player used while recording).

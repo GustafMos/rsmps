@@ -70,7 +70,7 @@ describe('Move along a path', () => {
 describe('Use this path (on a Draw Path)', () => {
   const draw = () => setup({ nodes: [{ id: 'd', type: 'draw-path', x: 100, y: 100, params: {} }], edges: [] });
 
-  it('Make a mask: adds a Polygon Mask wired to the path, selects it, one undo step', () => {
+  it('Make a mask: adds a Roto Shape wired to the path, selects it, one undo step', () => {
     const ed = draw();
     const id = ed.addFromPath('d', 'mask')!;
     const g = ed.level;
@@ -84,7 +84,7 @@ describe('Use this path (on a Draw Path)', () => {
     expect(ed.level.edges).toHaveLength(0);
   });
 
-  it('Put text on it: a Text On Path with the path wired in', () => {
+  it('Put text on it: a Text on Path with the path wired in', () => {
     const ed = draw();
     const id = ed.addFromPath('d', 'text')!;
     expect(ed.level.nodes.find((n) => n.id === id)!.type).toBe('text-path');

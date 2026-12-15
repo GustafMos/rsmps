@@ -84,7 +84,7 @@ export interface Region {
   /** Bounding box in normalised frame coordinates: [x0, y0, x1, y1], (0,0) = top-left. */
   box: [number, number, number, number];
   /**
-   * Optional landmarks in normalised frame coordinates. Detect Faces fills five, always in this order:
+   * Optional landmarks in normalised frame coordinates. Face Tracker fills five, always in this order:
    * 0 = eye on the image's left, 1 = eye on the image's right, 2 = nose tip, 3 = mouth corner on the image's left,
    * 4 = mouth corner on the image's right. Nodes that move or copy regions must carry them along.
    * Animal Pose fills seventeen (the AP-10K order): 0 left eye, 1 right eye, 2 nose, 3 neck, 4 root of tail, 5 left shoulder,
@@ -434,13 +434,13 @@ export interface CameraValue {
    */
   ground?: number;
   /**
-   * The lens bend of the real camera, when it is known (Track Camera): the SIMPLE_RADIAL term k, with a point at radius r (in units of the
+   * The lens bend of the real camera, when it is known (Camera Tracker): the SIMPLE_RADIAL term k, with a point at radius r (in units of the
    * focal length, measured from the principal point = the picture centre plus `shift`) landing at r (1 + k r^2) in the footage. Negative =
    * barrel. 3D Scene and the model renderers ignore it (they draw straight); Lens Distortion reads it from its Camera input.
    */
   lensK?: number;
   /**
-   * Spots of the room the camera really saw at this moment, x y z each in scene units (Track Camera: the solved tracking points in view
+   * Spots of the room the camera really saw at this moment, x y z each in scene units (Camera Tracker: the solved tracking points in view
    * within 15 frames of now, at most 400, Adjust applied). Freeze into Points fits AI depth to real distances with them. Plain numbers.
    */
   known?: number[];
@@ -510,7 +510,7 @@ export interface MotionValue {
   water?: WaterValue;
   /** Set on a body that fell into the water: seconds since it first touched the surface (null before) and how hard it hit (0..1), where it hit (x, z). */
   splash?: WaterSplash;
-  /** How fast it moves, scene units per second (x, up, z). Set by movers that know it (Walker); read by Walk and Run to pick idle/walk/run. */
+  /** How fast it moves, scene units per second (x, up, z). Set by movers that know it (Walker); read by Locomotion to pick idle/walk/run. */
   vel?: [number, number, number];
   /** false while it is in the air (jumping or falling); undefined = unknown (treated as on the ground). */
   grounded?: boolean;
@@ -1326,7 +1326,7 @@ export interface Host {
   signal?(nodeId: string, name: string, seconds: number): number;
   /**
    * The other way across the bridge: a picture-domain node hands the sound side a drawing made from the picture of this frame
-   * (Outlines to Sound). Live it goes to the audio engine; during an export the exporter keeps one drawing per frame (`seconds` says which)
+   * (Outlines to Audio). Live it goes to the audio engine; during an export the exporter keeps one drawing per frame (`seconds` says which)
    * and the sound is rendered from them. Optional: a host without sound (tests, the command line) ignores it.
    */
   publishPath?(nodeId: string, path: OutlinePathData, seconds: number): void;
@@ -1358,7 +1358,7 @@ export interface Host {
   splatTrain?: SplatTrainHost;
   /**
    * Camera tracking with an external program (the COLMAP add-on only), desktop app only (`desktop/addons/camera-track.mjs`, client
-   * `src/io/camera-track.ts`). Absent in the web version, the CLI and plain tests. Used by the Track Camera node's process.
+   * `src/io/camera-track.ts`). Absent in the web version, the CLI and plain tests. Used by the Camera Tracker node's process.
    */
   cameraTrack?: CameraTrackHost;
 }
@@ -1433,7 +1433,7 @@ export interface SplatTrainHost {
 }
 
 /**
- * What a Webcam node asks of the camera itself (not part of the stream's identity: it is applied to the live track).
+ * What a Camera In node asks of the camera itself (not part of the stream's identity: it is applied to the live track).
  * Ranges the camera defines for itself are 0..1 (0 = its minimum, 1 = its maximum); zoom is x, exposureComp is EV, colorTemp is K, frameRate is fps.
  */
 export interface CameraControls {
@@ -1462,7 +1462,7 @@ export type LiveSource =
   | { kind: 'phone'; session: string }
   /** A screen, window or tab the user chose with Screen Capture. `id` names the kept stream (the node's `captureId`); the rest is asked of the stream, not part of its identity. */
   | { kind: 'screen'; id: string; frameRate?: number; capRate?: number; cursor?: 'always' | 'never' }
-  /** A web page drawn by the desktop app (Web Page node). `id` is the node's id (one hidden window per node); the rest is what the page is asked to be. */
+  /** A web page drawn by the desktop app (Browser Source node). `id` is the node's id (one hidden window per node); the rest is what the page is asked to be. */
   | { kind: 'webpage'; id: string; url: string; width: number; height: number; fps: number; transparent: boolean; css: string; zoom: number }
   /** Crowd Cameras: the picture made from the audience phones of a room (see io/crowd.ts). `pick` = phone id for show 'one'; `max` = most phones in the grid. */
   | { kind: 'crowd'; room: string; show: 'qr' | 'one' | 'grid' | 'auto'; pick: string; every: number; fit: 'fill' | 'fit'; max?: number; relay?: string };
@@ -1548,7 +1548,7 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
    */
   inputIsLive(input: keyof I): boolean;
   /**
-   * The process state of every process node (AI Depth, Track Camera, ...) upstream of an input: state plus identity of the stored result
+   * The process state of every process node (AI Depth, Camera Tracker, ...) upstream of an input: state plus identity of the stored result
    * (`ProcessStatus.key`, never raw progress). `inputSignature` carries no process state, so a node that keeps something it pulled (Freeze into
    * Points) adds this to its own memo key to refresh when an analysis finishes. Empty string when nothing upstream is a process node.
    */
@@ -1969,7 +1969,7 @@ export interface NodeDef<
    */
   holdsLiveMoments?: boolean;
   /**
-   * A feedback node (From last frame): the wire INTO it is not a dependency of this frame, so a loop through it is allowed (the engine skips it
+   * A feedback node (Previous Value): the wire INTO it is not a dependency of this frame, so a loop through it is allowed (the engine skips it
    * when ordering and detecting cycles, and the editor accepts the wire). The node's `render` sees no inputs and outputs what the engine
    * stored for it from the previous frame (`ctx.lastState()`): after each evaluation the engine pulls the wired input and keeps it as the node's
    * state. Needs `keepsState`. See "Feedback nodes" under Pending rules in docs/ENGINE.md.

@@ -599,7 +599,7 @@ export class Library implements MediaLibrary {
   }
   /** Set by createIo in the desktop app: Splat from Video's COLMAP + Brush pipeline (engine `Host.splatTrain`); undefined on the web. */
   splatTrain?: import('../engine/types').SplatTrainHost;
-  /** Set by createIo in the desktop app: Track Camera's COLMAP pipeline (engine `Host.cameraTrack`); undefined on the web. */
+  /** Set by createIo in the desktop app: Camera Tracker's COLMAP pipeline (engine `Host.cameraTrack`); undefined on the web. */
   cameraTrack?: import('../engine/types').CameraTrackHost;
 
   async removeOwned(owner: string): Promise<void> {

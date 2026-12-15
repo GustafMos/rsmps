@@ -161,7 +161,7 @@ describe('kept state', () => {
     // the same document at 8-bit (a compare or thumbnail pass; its nodes are in the document, so the engine's "node is gone" pruning leaves the state alone)
     await e.evaluate({ graph: { ...g, project: { ...g.project, precision: undefined } }, node: 'n3', seconds: 0.2 });
     expect(p.nodeStates.get('lf')).toBe(kept); // untouched
-    expect(await run(e, 4)).toBe(3); // From last frame carries on (the kept frame 3), it does not restart at its Start value (-1)
+    expect(await run(e, 4)).toBe(3); // Previous Value carries on (the kept frame 3), it does not restart at its Start value (-1)
     e.clear();
   });
 });

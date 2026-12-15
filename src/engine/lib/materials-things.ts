@@ -1,5 +1,5 @@
 /**
- * Simulate Materials, "Things in the way": the tick list makes REAL wires, from each ticked object's 3D Model output into the Things in the
+ * Material Solver, "Things in the way": the tick list makes REAL wires, from each ticked object's 3D Model output into the Things in the
  * way socket of the simulation (the socket takes any number of wires), in one undo step. A node is only affected by what is wired into it:
  * nothing here is global. Unticking takes the wire away. Pure functions on one graph level.
  */

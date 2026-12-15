@@ -1,5 +1,5 @@
 /**
- * A live Simulate Materials far behind the frame asked for, through the real Player (lavapipe GPU, the "Sand and water" template):
+ * A live Material Solver far behind the frame asked for, through the real Player (lavapipe GPU, the "Sand and water" template):
  * jumping ahead shows finished frames one piece at a time and ends on the asked frame; no evaluation steps more than a piece; a frame
  * that is only provisional is never stored in the frame cache.
  */
@@ -37,7 +37,7 @@ async function until(fn: () => boolean, ms = 60_000): Promise<boolean> {
   return fn();
 }
 
-describe('Simulate Materials catching up (real Player)', () => {
+describe('Material Solver catching up (real Player)', () => {
   it('a jump far ahead shows finished frames in pieces, ends on the asked frame, and never stores a provisional frame', async () => {
     const FRAMES = 40;
     const gpu = await testGpu();

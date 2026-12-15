@@ -127,7 +127,7 @@ export function StopMotionPanel({ id, params }: { id: string; params: Readonly<R
         Shots <span className="rs-sm__count">{describeShots(shots, fps)} at {fps} fps</span>
       </div>
       {shots.length === 0 ? (
-        <p className="rs-insp__hint">No shots yet. Wire a Webcam into Picture, then press Take picture for each frame.</p>
+        <p className="rs-insp__hint">No shots yet. Wire a Camera In into Picture, then press Take picture for each frame.</p>
       ) : (
         <Strip shots={shots} selected={sel} fps={fps} onSelect={setSel} onHold={(i) => sm.hold(id, i, cycleHold(shots[i].hold))} />
       )}

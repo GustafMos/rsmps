@@ -1,5 +1,5 @@
 /**
- * Find Objects runtime, used through `FindObjectsService` (src/engine/lib/find-objects-bridge.ts).
+ * Object Detection runtime, used through `FindObjectsService` (src/engine/lib/find-objects-bridge.ts).
  *
  * The model work is find-objects-core.ts. By default it runs in a Web Worker (find-objects.worker.ts, through find-objects-proxy.ts) so the
  * page never waits for it; when no worker can start it runs on the page. Tests inject fakes.
@@ -106,7 +106,7 @@ export function createFindObjectsRuntime(opts: FindObjectsRuntimeOptions = {}): 
 let runtime: FindObjectsRuntime | null = null;
 
 /**
- * App start: make the object finder available to Find Objects. Creating it loads and fetches nothing.
+ * App start: make the object finder available to Object Detection. Creating it loads and fetches nothing.
  */
 export function installFindObjects(): FindObjectsRuntime {
   runtime ??= createFindObjectsRuntime();

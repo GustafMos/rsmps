@@ -30,7 +30,7 @@ export default defineNode({
       'Wire a terrain into Terrain. The viewer shows the land from above, with the tile lines drawn on it, and the node says what it will save.',
       'Under For, pick the program you are saving for: it sets the sizes and the numbers in the readme. Pick Size and the Height map file (PNG, RAW or EXR). Add a 3D model if you want one. Tiles cuts a big land into pieces that join exactly.',
       'Open the inspector and press Save files. You get one .zip with the files and a readme.txt that tells you the numbers to type into the other program (the real height and width).',
-      'Optional: wire a picture into Colors (for example from Land Colors) and a Splat Map into Splat map. They are saved too, and the colours are put on the 3D model.',
+      'Optional: wire a picture into Colors (for example from Terrain Colors) and a Splat Map into Splat map. They are saved too, and the colours are put on the 3D model.',
     ],
     needs: [{ input: 'terrain', hint: 'The land to save.' }],
     seeAlso: ['terrain-splat', 'land-colors', 'terrain-height-map', 'terrain-mountains'],

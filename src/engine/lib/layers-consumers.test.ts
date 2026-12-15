@@ -1,5 +1,5 @@
 /**
- * Depth nodes (Lens Blur, Depth Slice, Depth Scan) use the picture's Depth layer when Depth is unwired; a wired Depth always wins. GPU tests.
+ * Depth nodes (Defocus, Depth Slice, Depth Scan) use the picture's Depth layer when Depth is unwired; a wired Depth always wins. GPU tests.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { depthFor, withLayers } from './layers';

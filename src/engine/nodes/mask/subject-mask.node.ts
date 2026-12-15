@@ -69,7 +69,7 @@ export default defineNode({
     const { gpu } = ctx;
     const p = ctx.params;
     const img = ctx.in.image;
-    // --- 1. analysis on a thumbnail (shared with Depth from Picture: lib/mask-subject-gpu.ts) --------------------------
+    // --- 1. analysis on a thumbnail (shared with Depth from Image: lib/mask-subject-gpu.ts) --------------------------
     const analysis = await analyseSubject(gpu, img, { sensitivity: p.sensitivity, centerBias: p.centerBias, cleanup: p.cleanup, regions: p.regions as 'all' | 'subject' | 'largest', fillHoles: p.fillHoles });
 
     // --- 2. work-resolution score, gated by the region decisions --------------------------------------------------

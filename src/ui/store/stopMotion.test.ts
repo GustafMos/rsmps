@@ -105,7 +105,7 @@ describe('Stop Motion controller: manual shots', () => {
   it('says what to do when nothing is wired in or the grab fails', async () => {
     const none = setup({ input: null });
     expect(await none.c.take('sm')).toBe(false);
-    expect(none.toasts[0]).toMatch(/Wire a Webcam/);
+    expect(none.toasts[0]).toMatch(/Wire a Camera In/);
     const bad = setup({ nullGrab: true });
     expect(await bad.c.take('sm')).toBe(false);
     expect(bad.shots()).toEqual([]);

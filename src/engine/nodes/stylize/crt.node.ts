@@ -3,7 +3,7 @@ import { gaussianBlur } from '../filter/blur.node';
 
 export default defineNode({
   id: 'crt',
-  title: 'CRT (simple)',
+  title: 'CRT Basic',
   category: 'stylize',
   description: 'Old tube-television look in one node: curved screen, scanlines, RGB phosphor mask, glow and edge falloff.',
   guide: {
@@ -19,7 +19,7 @@ export default defineNode({
     ],
     seeAlso: ['crt-display', 'scanlines', 'analog-video'],
   },
-  keywords: ['retro', 'television', 'monitor', 'tube', 'scanlines', 'curvature', 'phosphor', 'arcade'],
+  keywords: ['retro', 'television', 'monitor', 'tube', 'scanlines', 'curvature', 'phosphor', 'arcade', 'CRT (simple)'],
   inputs: { image: { type: 'image', required: true, label: 'Image' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   maskable: true,

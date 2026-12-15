@@ -58,11 +58,11 @@ export function MarkerCameraPanel({ node }: { node: NodeInstance }) {
         </button>
       </div>
       <p className="rs-insp__hint">
-        1. Print the sheet at 100% (actual size) and lay it flat on a table or the floor. Keep the white margin; do not cut close to the black square. No printer: add an AR Marker node on a tablet or a
+        1. Print the sheet at 100% (actual size) and lay it flat on a table or the floor. Keep the white margin; do not cut close to the black square. No printer: add an Tracking Marker node on a tablet or a
         second phone, view it full screen and lay that device down instead.
       </p>
       <p className="rs-insp__hint">
-        2. Wire a Webcam (back camera) into Picture in, this node's Camera into a 3D Object's Camera, and merge the object over this node's Picture output. Wire the Picture into the 3D Object's Size from as
+        2. Wire a Camera In (back camera) into Picture in, this node's Camera into a 3D Object's Camera, and merge the object over this node's Picture output. Wire the Picture into the 3D Object's Size from as
         well, so both have the same shape.
       </p>
       <p className="rs-insp__hint">

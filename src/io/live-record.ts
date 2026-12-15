@@ -1,5 +1,5 @@
 /**
- * Recording a live picture (Webcam, Phone Camera, URL / Stream) into a video clip.
+ * Recording a live picture (Camera In, Phone Camera, Stream In) into a video clip.
  *
  * `LiveRecorder` encodes: it draws the current picture of the source into a canvas and hands the frame to the same WebCodecs +
  * mediabunny path the exporter uses (H.264 in MP4, VP9 in WebM as the fallback). A <video> source (a camera) that has

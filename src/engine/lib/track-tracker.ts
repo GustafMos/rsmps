@@ -29,7 +29,7 @@ export interface Track {
   lastSeen: number;
   score: number;
   rawScore: number;
-  /** Landmarks (Detect Faces), carried and smoothed with the box. */
+  /** Landmarks (Face Tracker), carried and smoothed with the box. */
   points?: [number, number][];
   /** The outline of the newest detection (kept while the region is held); shapes never change once made, so they are shared, not copied. */
   shape?: RegionShape;
@@ -79,7 +79,7 @@ function trackerCore(seq: Region[][], startFrame: number, o: TrackerOptions, eve
 export interface TrackerState {
   tracks: Track[];
   used: number[];
-  /** The tracker's own step counter (set by the Track node): ids and hold ageing use it, so a loop wrap that sends the frame back to 0 changes nothing. */
+  /** The tracker's own step counter (set by the Tracker node): ids and hold ageing use it, so a loop wrap that sends the frame back to 0 changes nothing. */
   step?: number;
 }
 

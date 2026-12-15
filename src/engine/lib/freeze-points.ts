@@ -18,7 +18,7 @@
  *                      background) are dropped: more than (1.5 - trim) x 3 median deviations away.
  *   catch              positions as 16-bit steps inside the bounding box + RGBA8 colour = 10 bytes a point (`packCatch` / `unpackCatch`).
  *
- * Depth values: `nearIsHigh` true (the default) = white is near, like Depth from Picture; false flips it first.
+ * Depth values: `nearIsHigh` true (the default) = white is near, like Depth from Image; false flips it first.
  */
 import type { CameraValue } from '../types';
 import { mulberry32 } from './prng';

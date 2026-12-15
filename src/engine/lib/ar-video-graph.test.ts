@@ -26,7 +26,7 @@ function walk(first = 0): ReturnType<typeof buildWorldTake> {
 const take = walk()!;
 const opts = (over: Partial<ArVideoOptions> = {}): ArVideoOptions => ({ arId: 'ar', viewedId: 'obj', viewedPort: 'image', take, clipAsset: 'clip1', width: 720, height: 1280, output: { codec: 'avc' }, ...over });
 
-/** world-ar -> object (camera), world-ar.picture -> material colour; a Webcam also feeds the object; an unrelated Webcam. */
+/** world-ar -> object (camera), world-ar.picture -> material colour; a Camera In also feeds the object; an unrelated Camera In. */
 const project = () =>
   doc(
     [node('ar', 'world-ar', { size: 0.5 }), node('cam', 'camera-in', { facing: 'back' }), node('cam2', 'camera-in'), node('mat', 'material'), node('obj', 'object-3d'), node('fx', 'blur'), node('out', 'image-out')],
@@ -43,13 +43,13 @@ describe('the render graph of a World AR video', () => {
     expect(buildWorldArVideoGraph(bare, opts({ viewedId: 'out' }))).toBeNull();
   });
 
-  it('the camera plays the take, Picture and the Webcam become the camera clip, and the object is merged over the clip into an Output', () => {
+  it('the camera plays the take, Picture and the Camera In become the camera clip, and the object is merged over the clip into an Output', () => {
     const g = project();
     const r = buildWorldArVideoGraph(g, opts({ viewedId: 'fx' }))!;
     const byId = new Map(r.graph.nodes.map((n) => [n.id, n]));
     const ar = byId.get('ar')!;
     expect(ar.params).toMatchObject({ take, startAt: 0, loopTake: false, live: null });
-    // the Webcam above the viewed node is the clip, at the clip's own size and clock; the unrelated Webcam is left alone
+    // the Camera In above the viewed node is the clip, at the clip's own size and clock; the unrelated Camera In is left alone
     expect(byId.get('cam')).toMatchObject({ type: 'media-in', params: clipParams({ id: 'cam', assetId: 'clip1', startsAt: 0 }) });
     expect(byId.get('cam2')!.type).toBe('camera-in');
     // Picture is wired to a Media In with the same clip, not to the world-ar node

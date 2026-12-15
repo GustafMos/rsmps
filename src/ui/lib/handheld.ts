@@ -30,9 +30,9 @@ export function motionNodeParams(type: string, handheld: boolean, params?: Recor
 
 /**
  * The node to add, and its starting settings, when `type` is asked for on this device.
- *  - Webcam on a phone: starts on the back camera, not mirrored (a phone's default camera is the selfie one).
+ *  - Camera In on a phone: starts on the back camera, not mirrored (a phone's default camera is the selfie one).
  *  - Phone Camera on a phone, where the phone link is not available (the website): that node streams a SECOND phone to a
- *    computer. On the phone itself the Webcam node opens its own camera, so that is what is added.
+ *    computer. On the phone itself the Camera In node opens its own camera, so that is what is added.
  */
 export function cameraNodeFor(type: string, handheld: boolean, phoneLinkAvailable: boolean, params?: Record<string, unknown>): { type: string; params?: Record<string, unknown>; swapped: boolean } {
   if (!handheld) return { type, params, swapped: false };

@@ -163,7 +163,7 @@ export class PointsSimRun {
 /* ------------------------------ kept runs --------------------------------- */
 
 /** One kept run per node (by its path id): changing a setting replaces that node's run, it never adds one. */
-/** What the registry needs of a kept simulation (Simulate Points and Simulate Materials share it, so MAX_RUNS bounds both). */
+/** What the registry needs of a kept simulation (Simulate Points and Material Solver share it, so MAX_RUNS bounds both). */
 export interface KeptRun {
   lastUse: number;
   dispose(): void;

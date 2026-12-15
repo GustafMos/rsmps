@@ -60,7 +60,7 @@ export interface PlayerDeps {
   audio: AudioBridge;
   library: Library;
   router: SignalRouter;
-  /** Picture to sound drawings (Outlines to Sound). Absent in tests that have no sound. */
+  /** Picture to sound drawings (Outlines to Audio). Absent in tests that have no sound. */
   paths?: PathRouter;
   memory?: { snapshot(): MemoryState; relieve(): void };
   /** Phone microphone routing: told about every graph so it can map pairing tokens to Phone Camera nodes. */
@@ -259,7 +259,7 @@ export class PlayerImpl implements Player {
   /** The shown node sits downstream of a Live trail (history that nothing can rebuild): see `feedsFromHistory`. */
   private hasHistory = false;
   private liveTick = 0;
-  /** Picture taps (Outlines to Sound): nodes the player evaluates itself every frame so their sound follows the picture. */
+  /** Picture taps (Outlines to Audio): nodes the player evaluates itself every frame so their sound follows the picture. */
   private tapIds: string[] = [];
   private tapErrors: ReadonlyMap<string, string> = EMPTY_ERRORS;
   /** What the taps were last evaluated for: the document, the frame, the media version, the item. */
@@ -1500,7 +1500,7 @@ export class PlayerImpl implements Player {
     this.setTaps(pictureTapIds(graph, registry), graph.project.fps);
     this.audioNeeded = this.hasSig || audio.hasAudio(graph, registry) || phoneAudioWired(graph) || screenAudioWired(graph) || webpageAudioWired(graph);
     this.deps.phoneAudio?.setGraph(graph);
-    // nodes the browser will ask the microphone for: Microphone nodes, and a Webcam whose sound is wired
+    // nodes the browser will ask the microphone for: Microphone nodes, and a Camera In whose sound is wired
     const camHeard = (id: string) => graph.edges.some((e) => e.from.node === id && (e.from.port === 'audio' || e.from.port === 'tap'));
     this.micNodes = graph.nodes.filter((n) => !n.bypass && (n.type === 'microphone' || (n.type === 'camera-in' && camHeard(n.id)))).length;
   }

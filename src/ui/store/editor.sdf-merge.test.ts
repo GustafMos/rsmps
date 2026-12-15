@@ -35,7 +35,7 @@ function inScene() {
 }
 const combines = (ed: InstanceType<typeof Editor>) => ed.state.level.nodes.filter((n) => n.type === 'sdf-combine');
 
-describe('mergeOutputs: SDF shapes make an SDF Combine', () => {
+describe('mergeOutputs: SDF shapes make an SDF Boolean', () => {
   it('base first, held second, Union; the SDF Render now reads the Combine; selected', () => {
     const { ed, shape2 } = inScene();
     expect(ed.mergeOutputs(sdf(shape2), sdf('shape1'))).toBe(true);

@@ -1,5 +1,5 @@
 /**
- * All the model work of the Find Objects node. It runs inside a Web Worker (find-objects.worker.ts) so the page never waits for it, or on the
+ * All the model work of the Object Detection node. It runs inside a Web Worker (find-objects.worker.ts) so the page never waits for it, or on the
  * page when no worker can start, or in tests with fakes. Pixels in, plain things out; it knows no page, no node and no GPU picture.
  *
  *  - BOXES: the small object finder that ships with the app (object-finder.ts), made on first use.
@@ -104,7 +104,7 @@ export function createFindObjectsCore(opts: FindObjectsCoreOptions = {}): FindOb
         return { s: await ort.InferenceSession.create(bytes, { executionProviders: ['webgpu'], graphOptimizationLevel: 'all' }), ort, provider: 'webgpu' };
       } catch (e) {
         gpuBroken = true;
-        console.info('Find Objects: the graphics card could not start the shapes model, using the processor:', errText(e));
+        console.info('Object Detection: the graphics card could not start the shapes model, using the processor:', errText(e));
       }
     }
     return { s: await ort.InferenceSession.create(bytes, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' }), ort, provider: 'wasm' };
@@ -221,7 +221,7 @@ export function createFindObjectsCore(opts: FindObjectsCoreOptions = {}): FindOb
               return await withShapes(rgba, width, height, o);
             } catch (e) {
               const wasGpu = (await session?.catch(() => undefined))?.provider === 'webgpu';
-              console.info('Find Objects: the shapes model could not run:', errText(e));
+              console.info('Object Detection: the shapes model could not run:', errText(e));
               drop();
               if (wasGpu) {
                 // A card that starts the model but fails while running it: try once more on the processor before giving up.
@@ -229,7 +229,7 @@ export function createFindObjectsCore(opts: FindObjectsCoreOptions = {}): FindOb
                 try {
                   return await withShapes(rgba, width, height, o);
                 } catch (e2) {
-                  console.info('Find Objects: the shapes model could not run on the processor either, finding boxes only:', errText(e2));
+                  console.info('Object Detection: the shapes model could not run on the processor either, finding boxes only:', errText(e2));
                   drop();
                 }
               }

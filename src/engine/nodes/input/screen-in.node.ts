@@ -101,6 +101,6 @@ export default defineNode({
     });
     return { image };
   },
-  // the sound of the capture: same kernel as the Webcam's microphone (the host feeds it; see io/screen-audio.ts)
+  // the sound of the capture: same kernel as the Camera In's microphone (the host feeds it; see io/screen-audio.ts)
   audio: liveInputKernel,
 });

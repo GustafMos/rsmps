@@ -1,6 +1,6 @@
 /**
- * A fast "who is near me" finder for points (the shared tool of Attribute Transfer, Smooth Points, Merge Close Points, Count Nearby and
- * Join Nearby Points). A uniform grid: every point sits in one box of a regular 3D lattice, and a question only looks at the boxes
+ * A fast "who is near me" finder for points (the shared tool of Attribute Transfer, Smooth Points, Fuse Points, Count Nearby and
+ * Connect Points). A uniform grid: every point sits in one box of a regular 3D lattice, and a question only looks at the boxes
  * around the spot. Built in two passes over the points (count, then fill), no per-point allocation, so a million points take about a second.
  * Pure CPU maths on Float32Arrays. Points that are not finite numbers are left out (they are never found).
  */

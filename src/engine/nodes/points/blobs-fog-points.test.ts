@@ -4,7 +4,7 @@ import { PNG_DIR, writePng } from '../../lib/gen-3d-testutil';
 import { harness } from '../../testing';
 import type { Edge, GraphDoc, ImageValue, ModelValue, NodeInstance, PointsValue, SdfValue } from '../../types';
 
-/** To Points from a shape, Metaballs and Fog from Points on the real graph (and the real card). */
+/** To Points from a shape, Metaballs and Volume from Points on the real graph (and the real card). */
 const T = { timeout: 240_000 };
 let shared: ReturnType<typeof harness> | null = null;
 const H = () => (shared ??= harness());
@@ -82,7 +82,7 @@ describe('Metaballs', () => {
   });
 });
 
-describe('Fog from Points', () => {
+describe('Volume from Points', () => {
   const chain = (fog: Record<string, unknown> = {}) =>
     doc([torus, toPoints({ count: 2500 }), node('f', 'fog-from-points', fog)], [wire(1, 'sh', 'sdf', 'tp', 'shape'), wire(2, 'tp', 'points', 'f', 'points')]);
 

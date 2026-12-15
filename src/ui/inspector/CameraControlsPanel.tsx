@@ -31,7 +31,7 @@ function Slider({ label, value, min, max, step, text, disabled, onChange }: { la
 }
 
 /**
- * Inspector section of Webcam: the camera's own controls (zoom, torch, focus, exposure, white balance, ...), shown only for what the
+ * Inspector section of Camera In: the camera's own controls (zoom, torch, focus, exposure, white balance, ...), shown only for what the
  * open camera reports it can do. Everything is written to the node's params, so it is saved with the project; Zoom, Exposure comp.,
  * Focus distance and Colour temperature are also wireable params of the node (a slider whose value is wired is greyed out).
  */
@@ -44,7 +44,7 @@ export function CameraControlsPanel({ node, wired }: { node: NodeInstance; wired
     const read = () => setInfo(io.devices.cameraInfo(JSON.parse(sourceText)));
     read();
     const t = setInterval(read, 1000);
-    io.devices.viewCamera(JSON.parse(sourceText)); // under Role Automatic the Webcam being looked at is the main camera
+    io.devices.viewCamera(JSON.parse(sourceText)); // under Role Automatic the Camera In being looked at is the main camera
     return () => {
       clearInterval(t);
       io.devices.viewCamera(null);

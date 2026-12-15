@@ -46,7 +46,7 @@ export async function startBare(app: ReturnType<typeof useApp>, opts: { live?: b
   dismissStart(); // the new project is blank too: without this the start screen would cover it again at once
   await ed.newProjectTab(withCurrentEdition({ schema: 'rsmps/graph', version: 2, name: 'Untitled', project: { ...g.project }, nodes: [{ id: 'out', type: 'image-out', x: 0, y: 0, params: opts.live ? { enabled: false, sendTo: [{ id: 'd1', kind: 'stream', on: true }] } : {} }], edges: [] }));
   if (blank && before && ed.state.activeProject !== before) await ed.closeTab(before).catch(() => undefined);
-  if (opts.live) ed.toast('Add a live picture (Webcam, Screen, Web Page), wire it to the Output, then press Go live in the player controls.', 'info');
+  if (opts.live) ed.toast('Add a live picture (Camera In, Screen, Browser Source), wire it to the Output, then press Go live in the player controls.', 'info');
 }
 
 
@@ -370,7 +370,7 @@ export function StartScreen() {
           <span className="rs-start__bigtitle">A video or picture file</span>
           <span className="rs-start__bigdesc">Starts with a Media In for your clip or picture, wired to an Output.</span>
         </button>
-        <button className="rs-start__big" onClick={() => void startBare(app, { live: true })} title="An Output, ready for a live show or stream. Add a Webcam, Screen or Web Page.">
+        <button className="rs-start__big" onClick={() => void startBare(app, { live: true })} title="An Output, ready for a live show or stream. Add a Camera In, Screen or Browser Source.">
           <Icon name="video" size={phone ? 22 : 28} />
           <span className="rs-start__bigtitle">A live show or stream</span>
           <span className="rs-start__bigdesc">An Output, ready for a camera, screen or web page. Nothing goes out until you press Go live.</span>

@@ -1,5 +1,5 @@
 /**
- * The maths of Find Objects, pure and tested without a model: the 80 everyday names, reading the shapes model's answer (boxes, class
+ * The maths of Object Detection, pure and tested without a model: the 80 everyday names, reading the shapes model's answer (boxes, class
  * logits, masks) into things with outlines, and the picking rules (How sure, Look for, Smallest size, At most, duplicates).
  */
 import type { FindObjectsOptions, FoundObject } from './find-objects-bridge';

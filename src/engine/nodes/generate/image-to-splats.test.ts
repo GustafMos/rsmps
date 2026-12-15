@@ -195,7 +195,7 @@ describe('depth', () => {
     const d = (a: Uint8ClampedArray, b: Uint8ClampedArray) => a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0) / a.length;
     expect(d(out.flat, out.bulge)).toBeGreaterThan(1);
     expect(d(out.flat, out.luminance)).toBeGreaterThan(1);
-    expect(t.registry.get('image-to-splats')!.summary!({ density: 640, guess: 'bulge', depthEncoding: 'luma-near-white' } as never, new Set())).toMatch(/No depth wired: showing a center bulge guess. Add Depth from Picture/);
+    expect(t.registry.get('image-to-splats')!.summary!({ density: 640, guess: 'bulge', depthEncoding: 'luma-near-white' } as never, new Set())).toMatch(/No depth wired: showing a center bulge guess. Add Depth from Image/);
   });
 });
 

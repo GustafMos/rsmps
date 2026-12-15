@@ -21,7 +21,7 @@ const SHAPE_WORDS: Record<SoundShape, string> = { wave: 'Wave line', circle: 'Ci
  * Positions are scene units, y up, `size` = half the width of the picture it fills (2 = as wide as a picture made into points).
  *  - wave: x runs across, y is the level (-1..1) times half of `size`.
  *  - circle: the wave wrapped round a ring, starting at the top and going clockwise; the ring is 0.2..1 times `size` out from the middle.
- *  - xy: x = the left sound, y = the right sound times `size` (a scope in XY mode). Points to Sound with Keep scene size = `size` plays it back.
+ *  - xy: x = the left sound, y = the right sound times `size` (a scope in XY mode). Points to Audio with Keep scene size = `size` plays it back.
  *  - spectrum: x runs from low to high pitch, y is the loudness (0..1) from the bottom (-size/2) up to the top (size/2).
  * Values on every point: `level` (0..1 how strong), `band` (0..1 how far along: time for the wave shapes, pitch for the spectrum),
  * `size` (a dot a bit bigger where it is louder) and `id`.
@@ -77,7 +77,7 @@ export function soundToPoints(shape: SoundShape, count: number, size: number, re
 }
 
 /**
- * Sound to Points: the sound you wire in becomes a row (or ring) of points that moves with it, so music can drive any points node.
+ * Audio to Points: the sound you wire in becomes a row (or ring) of points that moves with it, so music can drive any points node.
  *
  * Sound side (`audio`, runs in the AudioWorklet): like the Oscilloscope it keeps the last half second, and a hundred times a second
  * publishes the numbers the chosen shape needs: `w0..` (the strongest sample of each slice of the time shown, starting where the wave
@@ -88,10 +88,10 @@ export function soundToPoints(shape: SoundShape, count: number, size: number, re
  */
 export default defineNode({
   id: 'sound-to-points',
-  title: 'Sound to Points',
+  title: 'Audio to Points',
   category: 'points',
   description: 'Turns a sound into points that move with it: a wave line, a ring, a left/right drawing or pitch bars. Wire the points into anything that takes points.',
-  keywords: ['audio', 'sound', 'music', 'wave', 'waveform', 'points', 'dots', 'spectrum', 'equalizer', 'audio reactive', 'visualizer', 'oscilloscope', 'ring', 'circle', 'lissajous', 'microphone', 'bridge'],
+  keywords: ['audio', 'sound', 'music', 'wave', 'waveform', 'points', 'dots', 'spectrum', 'equalizer', 'audio reactive', 'visualizer', 'oscilloscope', 'ring', 'circle', 'lissajous', 'microphone', 'bridge', 'Sound to Points'],
   guide: {
     does: 'Turns the sound you wire in into a row of points that dance to it. Every point carries its Level and Band, so other nodes can use them.',
     steps: [

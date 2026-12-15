@@ -39,7 +39,7 @@ describe('wantsSteppers', () => {
 
 describe('scrubRate', () => {
   const from = { step: 0.01, min: -1e6, max: 1e6, defaultValue: 0 };
-  it('a huge default-0 range scrubs gently (Animate From)', () => {
+  it('a huge default-0 range scrubs gently (LFO From)', () => {
     expect(isWideRange(from)).toBe(true);
     expect(scrubRate(0, from) * 100).toBeCloseTo(0.5, 6);
   });

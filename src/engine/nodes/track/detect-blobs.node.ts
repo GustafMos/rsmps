@@ -11,11 +11,11 @@ const MODES = [
 
 export default defineNode({
   id: 'detect-blobs',
-  title: 'Detect Blobs',
+  title: 'Blob Tracker',
   category: 'track',
   description:
     'Finds bright, dark or vividly colored spots (stars, lights, highlights, shadows) and outputs them as regions. Wire the regions into Region Overlay to draw boxes on them, or Regions To Mask to apply any effect only there.',
-  keywords: ['detect', 'stars', 'lights', 'highlights', 'spots', 'bright', 'threshold', 'find', 'objects'],
+  keywords: ['detect', 'stars', 'lights', 'highlights', 'spots', 'bright', 'threshold', 'find', 'objects', 'Detect Blobs'],
   cpu: true,
   guide: {
     does: 'Finds bright, dark or very colorful spots in the picture and gives you their boxes (regions).',

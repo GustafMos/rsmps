@@ -4,7 +4,7 @@ import { angleDelta, easeSeq, gatherHistory, planHistory, slewSeq, springKernel,
 
 export default defineNode({
   id: 'smooth',
-  title: 'Smooth / Interpolate',
+  title: 'Smooth',
   category: 'math',
   description: 'Glide toward a number (or a vector, each of its three numbers on its own) instead of jumping to it, so stepped values (MIDI notes, loudness, sliders) do not make things teleport. Looks at the recent past of the number, so it needs no stored state.',
   guide: {
@@ -16,7 +16,7 @@ export default defineNode({
     ],
     seeAlso: ['delay-value', 'keyframes', 'keyframes-xy'],
   },
-  keywords: ['interpolate', 'ease', 'lag', 'glide', 'portamento', 'slew', 'spring', 'average', 'filter', 'follow', 'midi', 'inertia', 'damping'],
+  keywords: ['interpolate', 'ease', 'lag', 'glide', 'portamento', 'slew', 'spring', 'average', 'filter', 'follow', 'midi', 'inertia', 'damping', 'Smooth / Interpolate'],
   inputs: { value: { type: 'number', label: 'Number' }, vector: { type: 'vector', label: 'Vector' } },
   outputs: { value: { type: 'number', label: 'Number' }, vector: { type: 'vector', label: 'Vector' } },
   params: {
