@@ -4,7 +4,7 @@ import { mod } from '../../lib/util-time';
 
 export default defineNode({
   id: 'hold',
-  title: 'Sample & Hold / Steps',
+  title: 'Sample & Hold',
   category: 'math',
   description: 'Update a number only now and then and keep it still in between: every few frames, or whenever a trigger number goes above 0.5 (for example a MIDI note).',
   guide: {
@@ -20,7 +20,7 @@ export default defineNode({
     ],
     seeAlso: ['animate', 'beat-detect', 'midi-trigger'],
   },
-  keywords: ['sample and hold', 'steps', 'stepped', 'stop motion', 'quantize', 'latch', 'trigger', 'stutter', 'freeze'],
+  keywords: ['sample and hold', 'steps', 'stepped', 'stop motion', 'quantize', 'latch', 'trigger', 'stutter', 'freeze', 'Sample & Hold / Steps'],
   inputs: {
     value: { type: 'number', required: true, label: 'Number' },
     trigger: { type: 'number', label: 'Trigger' },
