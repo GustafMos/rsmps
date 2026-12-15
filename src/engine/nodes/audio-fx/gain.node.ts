@@ -4,7 +4,7 @@ import { dbToLin, panGains } from '../../audio/dsp';
 
 export default defineNode({
   id: 'gain',
-  title: 'Volume & Pan',
+  title: 'Gain & Pan',
   category: 'audio-fx',
   description: 'Makes a sound louder or quieter and places it left or right. Mute silences it.',
   guide: {
@@ -19,7 +19,7 @@ export default defineNode({
     ],
     seeAlso: ['compressor'],
   },
-  keywords: ['volume', 'level', 'pan', 'balance', 'fader', 'mute', 'db'],
+  keywords: ['volume', 'level', 'pan', 'balance', 'fader', 'mute', 'db', 'Volume & Pan'],
   inputs: { audio: { type: 'audio', required: true, label: 'Audio' } },
   outputs: { audio: { type: 'audio', label: 'Audio' } },
   params: {

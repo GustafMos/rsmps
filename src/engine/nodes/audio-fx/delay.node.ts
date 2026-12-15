@@ -43,7 +43,7 @@ export default defineNode({
     time: { type: 'number', default: 350, min: 1, max: 2000, step: 1, label: 'Time ms', visibleIf: (p) => p.sync === 'off' },
     bpm: { type: 'number', default: 120, min: 40, max: 240, step: 0.1, label: 'Tempo BPM', visibleIf: (p) => p.sync !== 'off' },
     feedback: { type: 'number', default: 0.4, min: 0, max: 0.95, step: 0.01, label: 'Feedback', aka: ['Repeats'] },
-    damping: { type: 'number', default: 0.3, min: 0, max: 1, step: 0.01, label: 'Darken repeats' },
+    damping: { type: 'number', default: 0.3, min: 0, max: 1, step: 0.01, label: 'Damping', aka: ['Darken repeats'] },
     pingPong: { type: 'bool', default: false, label: 'Ping-pong' },
     mix: { type: 'number', default: 0.35, min: 0, max: 1, step: 0.01, label: 'Mix' },
   },

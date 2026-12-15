@@ -143,14 +143,14 @@ driver. Two free helper programs close the gap.
 **Your processed voice as a microphone** (a call, a stream, a recorder):
 
 1. Install a virtual audio cable: VB-Cable (Windows), BlackHole (macOS), or a PipeWire / PulseAudio null sink (Linux).
-2. Build the sound: **Microphone** > effects (**Pitch Correct**, Compressor, Reverb ...) > **Audio Output**. On the Microphone turn
+2. Build the sound: **Microphone** > effects (**Pitch Correction**, Compressor, Reverb ...) > **Audio Output**. On the Microphone turn
    "Hear myself" on, so its sound goes into the mix.
 3. Press **Enable audio**, then in the transport set **Play to** to the cable ("CABLE Input", "BlackHole 2ch").
 4. In the other program choose the cable as the microphone ("CABLE Output", "BlackHole 2ch").
 
 The other program now hears exactly what the Audio Output plays. You do not hear it yourself while Play to is on the cable; to
 monitor, use the cable's own listen / multi-output option. Play to appears in Chrome and Edge on a computer and in the desktop
-app; phones and Safari cannot choose an output device. For talking live, set Pitch Correct to **Low delay**.
+app; phones and Safari cannot choose an output device. For talking live, set Pitch Correction to **Low delay**.
 
 **Your processed picture as a camera**:
 
@@ -220,7 +220,7 @@ it is on and the time left); the file plays at the right speed with no frame mis
 The desktop app can stream its output, with the sound, straight to a streaming service. No OBS.
 
 1. Install the **FFmpeg** add-on (Plugins > Official add-ons) if it is not there yet.
-2. Build the picture (for example **Webcam** > effects > **Output**) and the sound (**Microphone** > **Pitch Correct** > **Audio Output**),
+2. Build the picture (for example **Webcam** > effects > **Output**) and the sound (**Microphone** > **Pitch Correction** > **Audio Output**),
    and press **Enable audio**.
 3. Press **Go live** in the transport. Choose Twitch or YouTube and paste your stream key (Twitch: Creator Dashboard > Settings > Stream;
    YouTube Studio: Go live > Stream). "Other (RTMP)" takes the address of any service or server that accepts RTMP.

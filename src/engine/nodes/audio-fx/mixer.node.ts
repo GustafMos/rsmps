@@ -4,7 +4,7 @@ import { dbToLin } from '../../audio/dsp';
 
 /**
  * Layering: wire any number of sources into the one input (the host sums the wires), set a master level.
- * Put a Volume & Pan node on each source first to balance the layers.
+ * Put a Gain & Pan node on each source first to balance the layers.
  */
 export default defineNode({
   id: 'mixer',
