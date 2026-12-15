@@ -8,6 +8,7 @@
  * palette 'local' (default) quantises every frame on its own and streams; 'global' builds one table from all frames and therefore keeps
  * a copy of every frame until finish().
  */
+import { getCore, scratch, view } from '../../wasm/core';
 import { ByteWriter, checkSize, toFps, type EncodeOptions, type EncodeSession, type Fps, type Pixels } from './util';
 
 export interface GifOptions extends EncodeOptions {
@@ -60,8 +61,26 @@ function exactColors(frames: Pixels[], thr: number, cap: number): Map<number, nu
   return m;
 }
 
-function medianCut(frames: Pixels[], thr: number, count: number): Uint8Array {
+/** Colour bins for the median cut: pixel count and r/g/b sums per 15-bit colour (Rust core when it can, same numbers either way). */
+function binColors(frames: Pixels[], thr: number): { cnt: Float64Array; sr: Float64Array; sg: Float64Array; sb: Float64Array } {
   const BINS = 32768;
+  const c = getCore();
+  if (c && Number.isInteger(thr)) {
+    try {
+      const big = frames.reduce((m, f) => Math.max(m, f.length), 0);
+      const pIn = scratch(c, 'gif.bin.in', big);
+      const pBins = scratch(c, 'gif.bin.bins', BINS * 8 * 4);
+      view(c, Float64Array, pBins, BINS * 4).fill(0);
+      for (const f of frames) {
+        view(c, Uint8Array, pIn, f.length).set(f);
+        c.rs_gif_bin(pIn, f.length >> 2, Math.max(-1, Math.min(256, thr)), pBins, pBins + BINS * 8, pBins + BINS * 16, pBins + BINS * 24);
+      }
+      const all = view(c, Float64Array, pBins, BINS * 4).slice();
+      return { cnt: all.subarray(0, BINS), sr: all.subarray(BINS, BINS * 2), sg: all.subarray(BINS * 2, BINS * 3), sb: all.subarray(BINS * 3) };
+    } catch {
+      // out of memory in the core: the JavaScript loop below does the same
+    }
+  }
   const cnt = new Float64Array(BINS);
   const sr = new Float64Array(BINS);
   const sg = new Float64Array(BINS);
@@ -76,6 +95,12 @@ function medianCut(frames: Pixels[], thr: number, count: number): Uint8Array {
       sb[b] += f[i + 2];
     }
   }
+  return { cnt, sr, sg, sb };
+}
+
+function medianCut(frames: Pixels[], thr: number, count: number): Uint8Array {
+  const BINS = 32768;
+  const { cnt, sr, sg, sb } = binColors(frames, thr);
   const all: number[] = [];
   for (let b = 0; b < BINS; b++) if (cnt[b]) all.push(b);
   type Box = { bins: number[]; pop: number };
@@ -211,6 +236,7 @@ function mapFrame(rgba: Pixels, w: number, h: number, pal: Palette, trans: numbe
     }
     return;
   }
+  if (mapFrameCore(rgba, w, h, pal, trans, thr, dither, idx, target)) return;
   const clamp = (v: number) => (v < 0 ? 0 : v > 255 ? 255 : Math.round(v));
   if (dither === 'floyd') {
     let cur = new Float32Array((w + 2) * 3);
@@ -268,7 +294,45 @@ function mapFrame(rgba: Pixels, w: number, h: number, pal: Palette, trans: numbe
   }
 }
 
+/** The Rust version of the palette lookup (rust/core/src/gif.rs); false when the core is off or cannot run it. */
+function mapFrameCore(rgba: Pixels, w: number, h: number, pal: Palette, trans: number, thr: number, dither: 'none' | 'ordered' | 'floyd', idx: Uint8Array, target: Uint32Array): boolean {
+  const c = getCore();
+  const n = w * h;
+  if (!c || n === 0 || !Number.isInteger(thr) || !Number.isInteger(trans) || pal.n < 1 || pal.n > 256 || rgba.length < n * 4) return false;
+  try {
+    const pIn = scratch(c, 'gif.map.in', n * 4);
+    const pPal = scratch(c, 'gif.map.pal', pal.n * 3);
+    const pIdx = scratch(c, 'gif.map.idx', n);
+    const pTgt = scratch(c, 'gif.map.target', n * 4);
+    view(c, Uint8Array, pIn, n * 4).set(rgba.length === n * 4 ? rgba : rgba.subarray(0, n * 4));
+    view(c, Uint8Array, pPal, pal.n * 3).set(pal.rgb.subarray(0, pal.n * 3));
+    if (c.rs_gif_map(pIn, w, h, pPal, pal.n, trans, Math.max(-1, Math.min(256, thr)), dither === 'floyd' ? 2 : dither === 'ordered' ? 1 : 0, pIdx, pTgt) !== 0) return false;
+    idx.set(view(c, Uint8Array, pIdx, n));
+    target.set(view(c, Uint32Array, pTgt, n));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // ---------------------------------------------------------------- LZW
+
+/** The Rust version of `lzwEncode`; null when the core is off or cannot run it. */
+export function lzwEncodeCore(idx: Uint8Array, minCodeSize: number): Uint8Array | null {
+  const c = getCore();
+  if (!c || !Number.isInteger(minCodeSize) || minCodeSize < 2 || minCodeSize > 8) return null;
+  try {
+    const cap = idx.length * 2 + 64; // a code is at most 12 bits for one input byte, plus the clear codes
+    const pIn = scratch(c, 'gif.lzw.in', idx.length);
+    const pOut = scratch(c, 'gif.lzw.out', cap);
+    view(c, Uint8Array, pIn, idx.length).set(idx);
+    const len = c.rs_lzw_encode(pIn, idx.length, minCodeSize, pOut, cap);
+    if (len === 0xffffffff) return null;
+    return view(c, Uint8Array, pOut, len).slice();
+  } catch {
+    return null;
+  }
+}
 
 const DICT_KEY = new Int32Array(1 << 20);
 const DICT_VAL = new Int16Array(1 << 20);
@@ -276,6 +340,11 @@ let dictGen = 0;
 
 /** GIF LZW. Returns the code stream (not yet split into sub-blocks). */
 export function lzwEncode(idx: Uint8Array, minCodeSize: number): Uint8Array {
+  return lzwEncodeCore(idx, minCodeSize) ?? lzwEncodeJs(idx, minCodeSize);
+}
+
+/** The plain JavaScript version (the reference the Rust one is tested against). */
+export function lzwEncodeJs(idx: Uint8Array, minCodeSize: number): Uint8Array {
   const clear = 1 << minCodeSize;
   const eoi = clear + 1;
   let out = new Uint8Array(Math.max(64, idx.length >> 1));

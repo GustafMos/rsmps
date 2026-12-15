@@ -4,6 +4,10 @@ All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify St
 
 ## [Unreleased]
 
+### Changed
+- Terrain 3D, Scatter on Terrain and Terrain to 3D Model no longer stop every frame to read the land back from the graphics card when the land does not change. Playback with a still terrain is much smoother. Set Value and Select Points do the same for a still gradient or mask.
+- Exporting is faster: GIFs up to about three times with dithering on, HAP and MOV movies about four times in the picture packing step, and Stabilize analyses motion about one and a half times faster. These run in Rust now and give the same files and results as before.
+
 ## [0.90.0-beta.25] - 2026-12-15
 
 Raytraced 3D, and one loop for the whole project.

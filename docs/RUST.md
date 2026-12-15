@@ -59,10 +59,26 @@ Run it with `CORE_BENCH=1 npx vitest run src/bench/core-bench.test.ts`.
 | cloth drape over a sphere and floor, one frame | 36x36 = 1296 particles | 2.442 | 1.535 | 1.59x |
 | cloth flag, one frame | 72x48 = 3456 particles (4x) | 7.048 | 5.129 | 1.37x |
 | cloth drape, one frame | 72x72 = 5184 particles (4x) | 9.586 | 7.064 | 1.36x |
+| GIF frame (palette, dither, LZW) | 960x540, no dither | 43.0 | 36.6 | 1.18x |
+| GIF frame (palette, dither, LZW) | 960x540, ordered (default) | 263.2 | 139.2 | 1.89x |
+| GIF frame (palette, dither, LZW) | 960x540, floyd | 240.7 | 75.6 | 3.18x |
+| GIF LZW alone | 960x540 | 8.06 | 5.01 | 1.61x |
+| Snappy (MOV/HAP) | 960x540 RGBA | 31.17 | 18.06 | 1.73x |
+| DXT Hap1 | 960x540 | 33.08 | 8.19 | 4.04x |
+| DXT Hap5 | 960x540 | 34.91 | 9.23 | 3.78x |
+| DXT HapY | 960x540 | 72.89 | 13.33 | 5.47x |
+| Stabilize estimateMotion | 1280x720 frame pair | 8.27 | 5.14 | 1.61x |
+| Stabilize, one video frame (grey + pyramid + motion) | 1280x720 | 13.96 | 9.77 | 1.43x |
 
 Cloth (`rust/core/src/cloth.rs`): one call per frame does the wind, every small step, the pass over the links, air, pins and all
 collider kinds; positions and speeds are copied in and out once per frame (the core keeps nothing between frames, so there is
 nothing to free). Bit-identical to JavaScript: the parity tests compare 60 frames exactly.
+
+Export encoders (`gif.rs`, `snappy.rs`, `dxt.rs`) and Stabilize (`stabilize.rs`): byte-identical output and identical offsets, tested
+against the JS versions, with the out-of-memory fallback. GIF with dithering off is only about 1.2x (the default, ordered, is about
+1.9x); it is never slower, so it stays on the core. For Stabilize, the corner search and the patch matching of every corner run in
+one call per frame pair; turning the video frame into the small grey picture (`toGrey`) stays JavaScript (a Rust version was
+only 1.15x faster once the picture is copied in, so it was dropped). The numbers swing from run to run on this machine.
 
 Not moved: the per-copy vertex loop of Scatter on Surface (measured: about 4 of 11 ms of the node; moving it would take the node to
 about 1.6x at best, not clearly above 1.5x, for a lot of code), and the other hot spots of the profile (`lerpPose`, `dist2Tri`,

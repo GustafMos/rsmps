@@ -22,7 +22,7 @@ import type { Io } from '../../io/api';
 import { readFrameParams, resolveFrame } from '../../io/frame';
 import { LiveRecorder, formatElapsed, recordBitrate, streamFrameRate, pictureFileName, takeFileName, type RecordDetail } from '../../io/live-record';
 import type { SignalCapture } from '../../io/signals';
-import type { Editor } from './editor';
+import { resolveProgramOutput, type Editor } from './editor';
 import { createStore, type Store } from './createStore';
 
 export interface RecorderUi {
@@ -658,7 +658,7 @@ export class RecorderController {
     try {
       const source: GraphDoc = ed.state.graph;
       const isOut = (n: { type: string }) => io.registry.get(n.type)?.category === 'output';
-      const activeId = (ed.state as { activeOutput?: string | null }).activeOutput;
+      const activeId = resolveProgramOutput(ed.state, io.registry).id;
       const active = source.nodes.find((n) => n.id === activeId && isOut(n)) ?? source.nodes.find((n) => isOut(n) && n.type === 'image-out');
       const output = takeOutputParams(active?.params ?? null, source.project, p.settings.maxSide, p.settings.detail);
       const build = (passStart: number) => buildTakeGraph(source, p.nodeId, p.clips, { time: p.loopFrames ? 'loop' : 'run', passStart, output, motion: p.motion });

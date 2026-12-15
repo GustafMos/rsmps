@@ -3,7 +3,7 @@ import { applyCameraLight, LIGHT_FROM_CAMERA_PARAM, LIGHT_PARAMS } from '../../l
 import { withPictureColor } from '../../lib/gen-material';
 import { renderModelParts } from '../../lib/model-render';
 import { modelValue } from '../../lib/model-value';
-import { buildTerrainMesh, IDENTITY_4, landOf, readTerrainGrid } from '../../lib/environment/terrain-mesh';
+import { buildTerrainMesh, IDENTITY_4, landOf, readTerrainGridCached } from '../../lib/environment/terrain-mesh';
 import { TERRAIN_LOOKS, terrainCamera } from '../../lib/terrain-render';
 import type { ModelPart } from '../../types';
 
@@ -83,7 +83,7 @@ export default defineNode({
     const detail = SIDES.has(Number(p.detail)) ? Number(p.detail) : 128;
     const pic = ctx.colorMaps?.color ?? null;
     const land = landOf(p);
-    const grid = await readTerrainGrid(ctx.gpu, terr, detail + 1);
+    const grid = await readTerrainGridCached(ctx, terr, detail + 1);
     const mesh = buildTerrainMesh(grid, land, { detail, look: p.look, picture: !!pic });
     const part: ModelPart = { mesh, matrix: IDENTITY_4, shading: 'smooth', tint: { mode: 'model', color: [1, 1, 1, 1] }, material: withPictureColor(null, pic) };
     let image = null;

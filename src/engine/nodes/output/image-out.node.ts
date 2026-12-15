@@ -1,6 +1,7 @@
 import { defineNode } from '../../define';
 import { getVideoAvailability, isVideoPreset, resolveVideoPreset } from '../../lib/video-presets';
 import { ENLARGE_OPTIONS } from '../../lib/enlarge';
+import { isLiveKind, readDestinations } from '../../lib/output-destinations';
 
 /** Codecs that take the Bitrate and All key frames settings (a test keeps this list equal to the `bitrate` column of the table in src/io/export-codecs.ts). */
 export const BITRATE_CODECS = ['avc', 'hevc', 'vp9', 'av1', 'webm-alpha', 'vp8', 'mpeg2'];
@@ -467,8 +468,10 @@ export default defineNode({
   },
   summary: (p) => {
     const vf = isVideoPreset(p.videoFor) && p.videoFor !== 'general' && (p.kind === 'auto' || p.kind === 'video') ? ` · ${resolveVideoPreset(p.videoFor, { codec: String(p.codec ?? 'avc'), bitrate: Number(p.bitrate ?? 12), allKeys: p.allKeys === true }, getVideoAvailability()).summary}` : '';
-    const more = Array.isArray(p.sendTo) ? p.sendTo.filter((d) => d && (d as { on?: boolean }).on !== false).length : 0;
-    return `${more ? `+${more} more · ` : ''}${p.kind === 'auto' ? 'auto' : p.kind}${p.frame === 'project' ? '' : ` · ${p.frame}`}${p.orientation === 'as-is' ? '' : ` · ${p.orientation}`}${vf}`;
+    const rows = readDestinations(p).filter((d) => d.on);
+    const more = rows.filter((d) => !isLiveKind(d.kind)).length;
+    const live = [rows.some((d) => d.kind === 'stream') ? 'live' : '', rows.some((d) => d.kind === 'camera') ? 'camera' : ''].filter(Boolean).join(' + ');
+    return `${live ? `${live} · ` : ''}${more ? `+${more} more · ` : ''}${p.kind === 'auto' ? 'auto' : p.kind}${p.frame === 'project' ? '' : ` · ${p.frame}`}${p.orientation === 'as-is' ? '' : ` · ${p.orientation}`}${vf}`;
   },
   render() {
     return {};
