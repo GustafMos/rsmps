@@ -17,10 +17,48 @@ animation you can use in the graph.
    in the picture, camera roughly above the page. Any rotation is fine (the top-left marker is recognisable), and
    perspective from a hand-held phone is corrected. Several pages can be sent in any order. Do not photograph a
    mirror image (back of a translucent sheet).
-5. **Scan tab.** Add the photos. Each page shows status, detected corners and warnings. If the corner markers or
-   the data strip cannot be read, supply the corners (click them) and/or the layout (paper, columns, rows) and
-   re-analyze that page. Commit creates an image-sequence asset (optionally *drawing only*: ink on transparent, or
-   with the printed guide divided out when the originals are supplied) that works in a Media In node like a video.
+5. **Scan screen.** Press **Choose photos…** (or drop them on the screen, or use **Use my phone's camera…**). While it reads
+   you see one bar, "Reading 3 of 8 photos…", with Cancel; **Show photos** lists each photo. Then the screen shows the
+   result: the flip-book player and a row of frames on the left, the settings on the right (one column on a phone, with
+   the Export button docked at the bottom).
+6. **Export.** The default is the **raw render**: your frames as scanned, perspective corrected, at the full detail of the
+   photos, lossless, with nothing else applied (no guide removal, no paper clean-up, no contrast, no upscale, no
+   drawing-only). Choose a format, press **Export**. To remove the paper, fix contrast or upscale, press **Clean up in
+   nodes →** (stage 2).
+
+## The Scan screen
+
+Stage 1 of a scan project has three states.
+
+* **First use.** One card: "Scan your drawings back", the buttons **Choose photos…** and **Use my phone's camera…**, and
+  three quiet links: *Print blank sheets…*, *Make a paper texture…*, *How to print and photograph* (the printing and
+  photographing steps; a dialog on desktop, a full-screen sheet on a phone). The `...` menu at the top right also holds *Print settings…*.
+* **Reading.** One progress bar with the count and Cancel.
+* **Result.** The header shows the scan's name, **Add photos…** and a `...` menu (*Replace all photos…, Use my phone's camera…,
+  Print next round…, Print blank sheets…, Make a paper texture…, Print settings…, How to print and photograph, Start over*).
+  The player is large; tap a frame in the filmstrip to see it. Under the strip, *Hold drawing N for [ ] frames* sets how long the
+  selected drawing is held (empty = the *Shoot on* rate). Missing frames are dashed tiles with their number. The right column has,
+  in order:
+  1. **Status**: "24 of 24 frames found", pages and size; a *missing* chip only when frames are missing. **Pages (2)** lists each
+     page; it opens by itself when a page failed or needs a hand fix (drag the four corners, enter paper, columns and rows, then re-analyse).
+  2. **Timing**: frame rate, shoot on (ones to fours), what to do with missing frames (repeat previous, leave blank, skip).
+  3. **Export**: *Format* (Video MP4, Video WebM, PNG frames in a ZIP, Sprite sheet), *Size* (**Full scan** = the real size of the photos'
+     frames; **Printed size** appears when the sheets recorded a different size and resizes without loss), *Video loops* (video only),
+     **Even out lighting** (on by default; removes shadows from the room, not your drawing; changing it reads the photos again) and
+     *Advanced* (closed): *Drawing only (transparent background)* with threshold and softness for PNG frames and sprite sheets, and the file name.
+     One **Export** button.
+  4. **Use it**: *Add to media library* (then *Open in a new project*) and *Clean up in nodes →*.
+
+The default of *Even out lighting* is the single constant `RAW_EVEN_LIGHTING_DEFAULT` in `src/ui/scan/exportOptions.ts`.
+
+### The raw render in detail
+
+**Export** builds a temporary sequence with `io.scan.commit` (`keepOnlyDrawing: false`, no guide removal, `drawingOnly` only if ticked in
+Advanced, `resizeTo` only when *Printed size* is chosen), wires it into a throw-away Media In → Output graph with upscale 1, no image
+fitting, and for video the highest bitrate the Output node offers (auto bitrate off, 200 Mbps, every frame a key frame), and exports
+it. It never goes through the clean-up graph, so nothing from stage 2 applies. The temporary sequence is removed afterwards unless you
+choose *Also add to media library* in the message. Stage 2 has its own button, **Export cleaned-up**, which is the processed path.
+Code: `exportOptions.ts` (pure choices), `rawExport.ts`, `quickExport.ts`.
 
 ## What the scanner does
 
@@ -43,7 +81,7 @@ printed set are ignored; missing pages and frames are listed in the report.
 
 ## Blank sheets (paper-only animation)
 
-**File > Print blank sheets…** (also on the Scan tab's start screen and bar) needs no graph. It prints frame boxes, the normal corner
+**File > Print blank sheets…** (also on the Scan screen's first-use card and `...` menu) needs no graph. It prints frame boxes, the normal corner
 markers and data strip, "+" marks and frame numbers, and no picture, for animation drawn entirely on paper. The dialog:
 
 * **Frames**: a count, or seconds x frame rate. **Frame aspect**: same as the project, a preset (16:9, 4:3, 1:1, 3:4, 9:16, 4:5, 2:3, 21:9) or custom width : height.
@@ -59,7 +97,7 @@ frames is done as the time code / hold / beat dot to the right of each frame num
 
 ### Next round (onion-skin rounds)
 
-After a scan project exists, **Print next round…** (below the recovered frames) prints blank boxes that continue the animation. In *Continue*
+After a scan project exists, **Print next round…** (in the `...` menu; it opens a dialog, or a full-screen sheet on a phone) prints blank boxes that continue the animation. In *Continue*
 mode the new frames are numbered after the last scanned drawing and the first box carries that drawing faint (or in non-photo blue); in *Redo*
 mode the boxes cover the same frames again, each with its own drawing faint, to ink over pencil. Round sheets carry the same project id and a
 **round** number in the strip; **Add photos…** adds the new photos to the same scan project, frames are placed by their printed numbers and later
@@ -108,23 +146,23 @@ filled shapes (a thin line becomes a narrow outline loop, not a center line). Co
 
 ## Scanned textures
 
-Scan tab > **Texture…** (no markers): choose a photo of paper, tape, scribbles; drag the four corners to crop and deskew; optionally make it seamless (cross-fade of four half-offset copies);
+Scan screen > **Make a paper texture…** (no markers): choose a photo of paper, tape, scribbles; drag the four corners to crop and deskew; optionally make it seamless (cross-fade of four half-offset copies);
 **Save to Textures shelf** (an ordinary persisted image asset tagged `shelf: 'textures'`; nothing is bundled and the shelf starts empty). The **Paper / Texture Overlay** node (Stylize)
 takes a wired texture or one picked in its *Library texture* field, with multiply / screen / overlay, scale and a boil that jumps between a few poses and repeats in whole
 cycles of the project length. The media panel lists shelf textures with all other media; a dedicated shelf filter there is not built.
 
 ## Holds (shoot on ones / twos / threes)
 
-Under the recovered frames: a global *shoot on* rate and a hold number under each drawing (`io/print/holds.ts`). The hold list is baked into the hidden working sequence
+In the Timing section: a global *shoot on* rate, and a hold number for the selected drawing (under the filmstrip) (`io/print/holds.ts`). The hold list is baked into the hidden working sequence
 (a drawing is repeated for its hold), so the **Scanned frames** source plays with the right timing; the project length follows it.
 
 ## Scan with phone
 
-**Scan tab > Scan with phone…** (start screen and next to *Add photos…*) photographs the sheets with your phone and sends them to the open scan project over the phone link,
+**Scan screen > Use my phone's camera…** (first-use card and `...` menu) photographs the sheets with your phone and sends them to the open scan project over the phone link,
 with no uploading and downloading. It needs the same phone link as the Phone Camera node (desktop app, or `npm run dev:lan`; see LIVE_INPUT.md for addresses, the
 certificate warning and the firewall).
 
-1. Press **Scan with phone…**. If a phone is already linked (for example for a Phone Camera node) that session is reused and the phone switches to scan mode: no second QR code.
+1. Press **Use my phone's camera…**. If a phone is already linked (for example for a Phone Camera node) that session is reused and the phone switches to scan mode: no second QR code.
    Otherwise a QR code appears; the link carries `&mode=scan` after the unchanged pairing token, so the phone opens straight in scan mode.
 2. **Phone:** a live viewfinder from the rear camera with a guide frame. Four corner ticks turn from gray to white as the corner squares of a sheet come into view, with a hint
    ("Point at a printed sheet", "Move back: 2 of 4 corner squares in view", "Move closer", "Hold steady", "All four corners found"). The check runs about 4 times a second on a downscaled
