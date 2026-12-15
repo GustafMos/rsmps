@@ -33,11 +33,12 @@ export default defineNode({
     key: { type: 'color', default: [0.0, 0.7, 0.25, 1], label: 'Key color', perPixel: true, hint: 'Wire a picture of the empty backdrop (a clean plate) to remove the cast pixel by pixel.' },
     amount: { type: 'number', default: 1, min: 0, max: 1, step: 0.01, label: 'Amount' },
     limit: {
+      aka: ['Average of others', 'Max of others'],
       type: 'enum',
       default: 'average',
       options: [
-        { value: 'average', label: 'Average of others' },
-        { value: 'max', label: 'Max of others' },
+        { value: 'average', label: 'Average' },
+        { value: 'max', label: 'Maximum' },
       ],
       label: 'Limit',
     },
