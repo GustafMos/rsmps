@@ -4,6 +4,7 @@ import { fogAtlas, fogFromPoints, type FogGrid } from '../../lib/points-fog';
 import { framePointsCamera } from '../../lib/points-draw';
 import { pointsOnCpu } from '../../lib/points-gpu';
 import { gasPart, modelValue } from '../../lib/model-value';
+import { gasPointsGpu } from '../../lib/volume-points';
 import type { PointsValue } from '../../types';
 
 /**
@@ -47,8 +48,12 @@ export default defineNode({
     seeAlso: ['to-points', 'fog-3d', 'smoke-fire-3d', 'scene-3d'],
   },
   inputs: { points: { type: 'points', label: 'Points', required: true }, camera: { type: 'camera', label: 'Camera' } },
-  outputs: { model: { type: 'model', label: '3D Model' }, image: { type: 'image', label: 'Picture' } },
-  optionalOutputs: ['image'],
+  outputs: {
+    model: { type: 'model', label: '3D Model' },
+    image: { type: 'image', label: 'Picture' },
+    points: { type: 'points', label: 'Points', hint: 'A point wherever the cloud is thick enough, coloured like the cloud. Its Color alpha is how thick it is there.' },
+  },
+  optionalOutputs: ['image', 'points'],
   previewOutput: 'image',
   defaultPins: ['thickness', 'softness'],
   params: {
@@ -65,7 +70,7 @@ export default defineNode({
     const raw = ctx.in.points as PointsValue | null;
     const W = Math.max(1, Math.round(ctx.canvas.width));
     const H = Math.max(1, Math.round(ctx.canvas.height));
-    const empty = { model: modelValue([]), image: ctx.wants('image') ? ctx.gpu.alloc(W, H, ctx.canvas.unit) : null };
+    const empty = { model: modelValue([]), points: null, image: ctx.wants('image') ? ctx.gpu.alloc(W, H, ctx.canvas.unit) : null };
     if (!raw || raw.count <= 0) return empty;
     const p = ctx.params;
     const grid = await memo(raw, `${p.softness}`, async () => fogFromPoints(await pointsOnCpu(ctx.gpu, raw), { softness: p.softness }));
@@ -96,6 +101,9 @@ export default defineNode({
         maxSteps,
       }).image;
     }
-    return { model, image };
+    const points = ctx.wants('points')
+      ? gasPointsGpu(ctx.gpu, { atlas: atlas.image, cols: atlas.cols, nx: grid.nx, ny: grid.ny, nz: grid.nz, lo: grid.lo, hi: grid.hi, look, densityIs: 'unit', scale: p.thickness })
+      : null;
+    return { model, image, points };
   },
 });

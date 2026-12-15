@@ -1,9 +1,14 @@
 import { ragdollOf } from '../../engine/lib/ragdoll/setup';
+import { canSplitIntoChannels } from '../store/split-channels-wire';
+import { opensWorkspace } from '../workspace3d/model';
+import { openWorkspace3d } from '../workspace3d/workspaceStore';
+import { splitMergeOffers } from '../store/split-merge';
 import { animationOf } from '../../engine/lib/anim-setup';
 import { MenuPopup, type MenuItem } from '../components/Menu';
 import { canShowInAr } from '../../engine/lib/ar-setup';
 import { canCutWithShape, canMoveResult } from '../../engine/lib/boolean-setup';
 import { canPutInScene } from '../../engine/lib/scene-setup';
+import { canSetOnFire, fireOf } from '../../engine/lib/fire-setup';
 import { canPlantTrees } from '../../engine/lib/environment/plant-setup';
 import { canBePhysical } from '../../engine/lib/physics/objects';
 import { waterOf } from '../../engine/lib/water-setup';
@@ -93,6 +98,7 @@ export function NodeContextMenu() {
           ]
         : []),
       { label: 'Insert node…', icon: 'plus', onClick: () => e && ed.openAddMenu({ clientX: req.clientX, clientY: req.clientY, world: graphCtl.toWorld(req.clientX, req.clientY), insertEdge: edgeId }) },
+      ...(canSplitIntoChannels(ed.level, ed.registry, edgeId) ? [{ label: 'Split into channels', icon: 'layout' as const, onClick: () => { ed.splitWireIntoChannels(edgeId); } } as MenuItem] : []),
       { sep: true },
       { label: 'Delete wire', icon: 'trash', onClick: () => ed.disconnect(edgeId) },
       { sep: true },
@@ -123,6 +129,7 @@ export function NodeContextMenu() {
         ]
       : []),
     ...(node && canPlantTrees(node) && !multi && ed.registry.get('scatter-terrain') ? [{ label: 'Plant trees', onClick: () => { if (ed.plantTrees(node.id)) frameGraph(app); } } as MenuItem] : []),
+    ...(node && canSetOnFire(ed.registry, node) && !multi && ed.registry.get('smoke-fire-3d') ? [{ label: fireOf(ed.level, node.id) ? 'Show the fire' : 'Set on fire', onClick: () => { if (ed.setOnFire(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && canAddCape(node) && !multi && ed.registry.get('cape') ? [{ label: 'Add a cape', onClick: () => { if (ed.addCape(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node?.type === 'object-3d' && !multi && canBePhysical(node, ed.registry) && ed.registry.get('water-surface') ? [{ label: waterOf(ed.level, node.id) ? 'Take out of water' : 'Put in water', onClick: () => { if (waterOf(ed.level, node.id)) ed.setObjectWater(node.id, null); else if (ed.putObjectInWater(node.id)) frameGraph(app); } } as MenuItem] : []),
     ...(node && canMoveResult(node) && !multi ? [{ label: 'Move / spin the result as one', onClick: () => ed.moveResultAsOne(node.id) } as MenuItem] : []),
@@ -180,12 +187,17 @@ export function NodeContextMenu() {
       : []),
     // 1. what people most often want
     ...(isGroup && !multi && node ? [{ label: 'Open group', icon: 'stack' as const, onClick: () => ed.enterGroup(node.id), shortcut: 'Tab' } as MenuItem] : []),
+    ...(node && !multi && opensWorkspace(node) ? [{ label: 'Open 3D workspace', icon: 'cube' as const, onClick: () => openWorkspace3d(node.id, ed.state.path), shortcut: 'Double-click' } as MenuItem] : []),
     { label: 'View this node', icon: 'monitor', onClick: () => node && ed.setViewed(ed.fullId(node.id)), shortcut: 'Ctrl+Shift+Click', disabled: multi || boundary },
     { label: 'Show its data', icon: 'menu', onClick: () => { if (!node) return; ed.select([node.id]); if (cls === 'phone') openDataSheet(node.id); else setPanelOpen('data', true); }, disabled: multi || boundary },
     { label: 'Rename', icon: 'rename', onClick: () => node && window.dispatchEvent(new CustomEvent('rsmps:rename', { detail: node.id })), shortcut: 'Double-click', disabled: multi },
     { label: 'Duplicate', icon: 'copy', onClick: () => ed.duplicate(), shortcut: 'Ctrl+D' },
     { label: 'Delete', icon: 'trash', onClick: () => ed.deleteSelection(), shortcut: 'Del' },
     { label: node?.bypass ? 'Enable' : 'Bypass', icon: 'bypass', onClick: () => sel.forEach((id) => ed.toggleBypass(id)), shortcut: 'B' },
+    ...splitMergeOffers(ed.level, sel).flatMap((o): MenuItem[] => [
+      ...(o.split ? [{ label: o.kind.splitLabel, icon: 'swap' as const, onClick: () => ed.splitSelected() }] : []),
+      ...(o.merge ? [{ label: o.kind.mergeLabel, icon: 'plug' as const, onClick: () => ed.mergeSelected() }] : []),
+    ]),
     { label: node?.collapsed ? 'Expand' : 'Collapse', icon: 'chevronDown', onClick: () => ed.toggleCollapse(sel), shortcut: 'H' },
     // 2. node-specific one-step setups, one row
     ...setupRow(setups),

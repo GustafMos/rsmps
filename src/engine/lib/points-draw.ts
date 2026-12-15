@@ -1,7 +1,7 @@
 /**
  * Drawing a Points wire on the GPU (Draw Points, and the preview of To Points): one instanced quad per point in a single render pass.
  * Round dots and squares are cut out in the shader (4x multisampling with a hand-made coverage mask gives soft edges and honest depth), a
- * picture look samples a sprite. A Glow pass puts an additive halo under the dots. Dots nearer the camera cover farther ones.
+ * picture look samples a sprite; the Cubes look draws a real little box per point (three visible faces, flat light, its own depth). A Glow pass puts an additive halo under the dots. Dots nearer the camera cover farther ones.
  *
  * The vertex shader reads each point from two rgba32float textures by instance index (lib/points-gpu.ts layout: texel i = point i, 2048
  * wide). Points that already live on the card (PointsValue.gpu, from a simulation) are drawn as they are, no copy. CPU-only points are
@@ -13,7 +13,7 @@ import { defaultPointSize, PICTURE_WIDTH, pointsBounds, type PointsBounds } from
 import { packPoints, writeTexels } from './points-gpu';
 import type { CameraValue, ImageValue, NodeGpu, PointsValue } from '../types';
 
-export type DotLook = 'round' | 'square' | 'sprite';
+export type DotLook = 'round' | 'square' | 'sprite' | 'cube';
 
 export interface DrawPointsOptions {
   look: DotLook;
@@ -252,6 +252,74 @@ struct FOut {
   return o;
 }
 
+// Cubes look: one box per point, only the 3 faces that look at the camera (18 vertices), each face lit flat by a fixed light. Depth is
+// perspective-correct (w = view depth), so near cubes hide far ones and neighbours cut each other cleanly.
+@vertex fn vsCube(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VOut {
+  let d = load(ii);
+  let p = d[0].xyz;
+  let s = d[0].w;
+  let hs = s * u.c[5].x * 0.5;
+  let persp = u.c[0].w > 0.5;
+  let tanH = u.c[1].w;
+  let orthoHalf = u.c[2].w;
+  let near = u.c[3].w;
+  let far = u.c[6].z;
+  var o: VOut;
+  o.q = vec2f(0.0);
+  let rel = p - u.c[0].xyz;
+  let cz = dot(rel, u.c[3].xyz);
+  if (s <= 0.0 || (persp && cz - 1.8 * hs < near)) {
+    o.pos = vec4f(2.0, 2.0, 2.0, 1.0);
+    o.col = vec4f(0.0);
+    return o;
+  }
+  var kx = array<f32, 6>(-1.0, 1.0, -1.0, 1.0, 1.0, -1.0);
+  var ky = array<f32, 6>(-1.0, -1.0, 1.0, -1.0, 1.0, 1.0);
+  let face = vi / 6u;
+  let k = vi % 6u;
+  var n = vec3f(1.0, 0.0, 0.0);
+  var a = vec3f(0.0, 1.0, 0.0);
+  var b = vec3f(0.0, 0.0, 1.0);
+  if (face == 1u) { n = vec3f(0.0, 1.0, 0.0); a = vec3f(0.0, 0.0, 1.0); b = vec3f(1.0, 0.0, 0.0); }
+  if (face == 2u) { n = vec3f(0.0, 0.0, 1.0); a = vec3f(1.0, 0.0, 0.0); b = vec3f(0.0, 1.0, 0.0); }
+  // the face that looks at the camera: its normal points against the viewing direction
+  let toward = select(rel, u.c[3].xyz, !persp);
+  if (dot(toward, n) > 0.0) { n = -n; }
+  let world = p + hs * (n + kx[k] * a + ky[k] * b);
+  let dd = world - u.c[0].xyz;
+  let v = vec3f(dot(dd, u.c[1].xyz), dot(dd, u.c[2].xyz), dot(dd, u.c[3].xyz));
+  let sw = u.c[4].x; let sh = u.c[4].y;
+  var centre = vec2f(0.0);
+  var w = 1.0;
+  if (persp) {
+    w = max(v.z, 1e-4);
+    centre = vec2f(v.x / (tanH * w) + u.c[4].z, v.y / (tanH * w) + u.c[4].w) * vec2f(sw, sh);
+  } else {
+    centre = vec2f(v.x / orthoHalf + u.c[4].z, v.y / orthoHalf + u.c[4].w) * vec2f(sw, sh);
+  }
+  let depth = clamp((v.z - near) / max(far - near, 1e-6), 0.0, 1.0);
+  o.pos = vec4f(centre * w, depth * w, w);
+  let light = normalize(vec3f(0.45, 0.8, -0.4));
+  let facing = abs(dot(n, normalize(toward)));
+  let shade = mix(0.6 + 0.4 * max(dot(n, light), 0.0), 1.0, facing * facing);
+  let fadeT = clamp((cz - u.c[6].x) * u.c[6].y, 0.0, 1.0);
+  o.col = vec4f(d[1].rgb * shade, d[1].a * (1.0 - u.c[5].z * fadeT));
+  return o;
+}
+
+@fragment fn fsCube(i: VOut) -> FOut {
+  let px = vec2u(i.pos.xy);
+  let dither = f32((px.x * 3u + px.y * 5u) & 3u) * 0.25 + 0.125;
+  let n = u32(clamp(floor(i.col.a * 4.0 + dither), 0.0, 4.0));
+  if (n == 0u) { discard; }
+  let m0 = (1u << n) - 1u;
+  let kk = (px.x + px.y * 2u) & 3u;
+  var o: FOut;
+  o.c = vec4f(i.col.rgb, 1.0);
+  o.m = ((m0 << kk) | (m0 >> (4u - kk))) & 15u;
+  return o;
+}
+
 @fragment fn fsHalo(i: VOut) -> @location(0) vec4f {
   let r = length(i.q);
   if (r > 1.0) { discard; }
@@ -263,6 +331,7 @@ struct FOut {
 interface Pipes {
   dot: GPURenderPipeline;
   halo: GPURenderPipeline;
+  cube: GPURenderPipeline;
   haloSoft: GPURenderPipeline;
   layout: GPUBindGroupLayout;
   linear: GPUSampler;
@@ -311,6 +380,15 @@ function getPipes(device: GPUDevice): Promise<Pipes> {
           depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less-equal' },
           multisample: { count: 4 },
         }),
+        cube: device.createRenderPipeline({
+          label: 'draw-points cubes',
+          layout: pl,
+          vertex: { module, entryPoint: 'vsCube' },
+          fragment: { module, entryPoint: 'fsCube', targets: [{ format: 'rgba8unorm' }] },
+          primitive: { topology: 'triangle-list', cullMode: 'none' },
+          depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less-equal' },
+          multisample: { count: 4 },
+        }),
         halo: haloPipe('draw-points halos (add)', add),
         haloSoft: haloPipe('draw-points halos (soft)', over),
       };
@@ -320,7 +398,7 @@ function getPipes(device: GPUDevice): Promise<Pipes> {
   return p;
 }
 
-const LOOK_ID: Record<DotLook, number> = { round: 0, square: 1, sprite: 2 };
+const LOOK_ID: Record<DotLook, number> = { round: 0, square: 1, sprite: 2, cube: 3 };
 
 /** The picture of the points, premultiplied, transparent where nothing is drawn. */
 export async function drawPoints(gpu: NodeGpu, points: PointsValue, o: DrawPointsOptions): Promise<ImageValue> {
@@ -397,12 +475,17 @@ export async function drawPoints(gpu: NodeGpu, points: PointsValue, o: DrawPoint
     });
     if (tx) {
       rp.setBindGroup(0, group);
+      if (o.look === 'cube') {
+        rp.setPipeline(pl.cube);
+        rp.draw(18, points.count);
+      } else {
       if (o.glow > 0) {
         rp.setPipeline(o.glowBlend === 'add' ? pl.halo : pl.haloSoft);
         rp.draw(6, points.count);
       }
       rp.setPipeline(pl.dot);
       rp.draw(6, points.count);
+      }
     }
     rp.end();
     device.queue.submit([enc.finish()]);

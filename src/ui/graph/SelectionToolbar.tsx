@@ -1,7 +1,10 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
+import { opensWorkspace } from '../workspace3d/model';
+import { openWorkspace3d } from '../workspace3d/workspaceStore';
 import { Icon, type IconName } from '../components/Icon';
 import { nodeRect } from '../lib/layout';
 import { useApp, useEd } from '../store/context';
+import { splitMergeOffers } from '../store/split-merge';
 import { bakeSelection } from '../store/bake';
 import { bindingsOf } from '../keymap';
 import { defOf, GROUP_TYPE, isBoundaryNode } from '../../engine/group';
@@ -81,6 +84,7 @@ export function SelectionToolbar() {
   }, [bounds, selection.length]);
 
   if (!bounds || !selection.length) return null;
+  const offers = splitMergeOffers(graph, selection);
   const btn = (icon: IconName, label: string, tip: string, run: () => void, on = false) => (
     <button key={label} className={`rs-seltb__btn${on ? ' is-on' : ''}`} title={tip} aria-label={label} onClick={run}>
       <Icon name={icon} size={15} />
@@ -92,7 +96,12 @@ export function SelectionToolbar() {
       {btn('trash', 'Delete', 'Delete (Del)', () => ed.deleteSelection())}
       {btn('bypass', 'Bypass', 'Bypass (B)', () => selection.forEach((id) => ed.toggleBypass(id)), !!single?.bypass)}
       {single && !isBoundaryNode(single) && btn('monitor', 'View', 'View this node (Ctrl+Shift+click)', () => ed.setViewed(ed.fullId(single.id)), ed.state.viewedNodeId === ed.fullId(single.id))}
+      {offers.map((o) => [
+        o.split && btn('swap', 'Split', o.kind.splitLabel, () => ed.splitSelected()),
+        o.merge && btn('plug', 'Merge', o.kind.mergeLabel, () => ed.mergeSelected()),
+      ])}
       {btn('save', 'Bake', `Bake selection: group these nodes and freeze the group into stored frames${bindingsOf('graph.bake')[0] ? ` (${bindingsOf('graph.bake')[0]})` : ''}`, () => void bakeSelection(app))}
+      {single && opensWorkspace(single) && btn('cube', '3D workspace', 'Open the 3D workspace (double-click)', () => openWorkspace3d(single.id, ed.state.path))}
       {single?.type === GROUP_TYPE
         ? btn('stack', 'Open', 'Open the group (Tab or double-click)', () => ed.enterGroup(single.id))
         : btn('stack', 'Group', `Group into one node${bindingsOf('graph.makeGroup')[0] ? ` (${bindingsOf('graph.makeGroup')[0]})` : ''}`, () => ed.groupNodes())}

@@ -14,7 +14,7 @@ const { registerBuiltins } = await import('../../engine/nodes');
 const { addNode, createGraph, connect } = await import('../../engine/graph');
 const { solveTrack } = await import('../../engine/lib/camera-track');
 const { arcModel } = await import('../../engine/lib/camera-track-testutil');
-const { buildTrackFile, putObjectInThisShot, trackBlocker } = await import('./cameraTrack');
+const { add3dToThisShot, buildTrackFile, putObjectInThisShot, trackBlocker } = await import('./cameraTrack');
 const { missingTrackAddons, trackFacts, trackStateText } = await import('../inspector/TrackCameraPanel');
 import type { Io } from '../../io/api';
 
@@ -63,6 +63,33 @@ describe('Track Camera buttons', () => {
     expect(obj.params.posY).toBe(obj.params.objectScale);
     expect(Math.hypot(obj.params.posX as number, obj.params.posZ as number)).toBeGreaterThan(0.3); // in front of the camera, not at the origin
     expect(ed.state.viewedNodeId).toBe(stack);
+    ed.undo();
+    expect(ed.level.nodes.map((n) => n.id)).toEqual([id, clipId]);
+    expect(ed.level.edges).toHaveLength(1);
+  });
+
+  it('Add 3D to this shot is ONE undo step: a 3D Scene on this camera, a catcher floor and a Light Wrap over the footage', async () => {
+    const { ed, io, id, node } = setup(true);
+    expect(await add3dToThisShot({ ed, io }, node())).toBeNull(); // no clip wired: nothing happens
+    expect(ed.level.nodes).toHaveLength(1);
+    let clipId = '';
+    ed.editLevel((g) => {
+      const c = addNode(g, registry, 'solid', { x: 0, y: 0 });
+      clipId = c.node.id;
+      return connect(c.graph, registry, { node: clipId, port: 'image' }, { node: id, port: 'image' });
+    });
+    const wrap = await add3dToThisShot({ ed, io }, node());
+    expect(wrap).toBeTruthy();
+    expect(ed.level.nodes.map((n) => n.type).sort()).toEqual(['light-wrap', 'object-3d', 'scene-3d', 'solid', 'track-camera']);
+    const scene = ed.level.nodes.find((n) => n.type === 'scene-3d')!;
+    const floor = ed.level.nodes.find((n) => n.type === 'object-3d')!;
+    expect(floor.params.catcher).toBe(true);
+    const wired = (from: string, fp: string, to: string, tp: string) => ed.level.edges.some((e) => e.from.node === from && e.from.port === fp && e.to.node === to && e.to.port === tp);
+    expect(wired(id, 'camera', scene.id, 'camera')).toBe(true);
+    expect(wired(floor.id, 'model', scene.id, 'models')).toBe(true);
+    expect(wired(scene.id, 'image', wrap!, 'foreground')).toBe(true);
+    expect(wired(clipId, 'image', wrap!, 'background')).toBe(true);
+    expect(ed.state.viewedNodeId).toBe(wrap);
     ed.undo();
     expect(ed.level.nodes.map((n) => n.id)).toEqual([id, clipId]);
     expect(ed.level.edges).toHaveLength(1);

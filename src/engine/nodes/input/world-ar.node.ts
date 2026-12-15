@@ -53,9 +53,15 @@ export default defineNode({
     lightStrength: { type: 'number', label: 'Light strength', hint: 'How bright the main light is (1 = the lamp the 3D nodes assume).', visibleIf: advOut },
     ambient: { type: 'number', label: 'Ambient', hint: 'How much of the room\'s light comes from everywhere (0 to 1), as the Ambient light of the 3D nodes.', visibleIf: advOut },
     ambientColor: { type: 'color', label: 'Ambient colour', hint: 'The colour of the room\'s ambient light.', visibleIf: advOut },
+    depth: {
+      type: 'image',
+      label: 'Depth',
+      hint: 'How far away each spot of the room is, in the units of the 3D nodes, measured by the phone (the same kind of picture as the Depth of a 3D Scene). Needs a phone that senses depth; empty otherwise. The AR view asks the phone for depth when it opens, so wire this before pressing Start AR.',
+      visibleIf: advOut,
+    },
     zoom: { type: 'number', label: 'Zoom', visibleIf: advOut, hint: 'The AR view\'s zoom at this moment of the take (1 = none). The saved video uses it to zoom the camera clip the same way.' },
   },
-  optionalOutputs: ['picture'],
+  optionalOutputs: ['picture', 'depth'],
   params: {
     live: { type: 'json', default: null, label: 'Live pose', visibleIf: () => false },
     liveTick: { type: 'string', default: '', label: 'Live tick', visibleIf: () => false },
@@ -180,8 +186,31 @@ export default defineNode({
       ambient: sceneLight ? sceneLight.ambient : 0.35,
       ambientColor: (m?.light ? [...m.light.ambientColor, 1] : [1, 1, 1, 1]) as [number, number, number, number],
     };
+    // the Depth: the phone's depth picture (metres) turned into the 3D nodes' scene units, the same factor the pose uses
+    const base = { camera, zoom, ...lightOut };
+    const withDepth = (picture?: ImageValue): Record<string, unknown> => {
+      const out: Record<string, unknown> = { ...base, ...(picture ? { picture } : {}) };
+      if (ctx.wants('depth')) out.depth = depthOut();
+      return out;
+    };
+    const depthOut = (): ImageValue => {
+      void ctx.time.seconds; // live: re-render every frame (the depth changes with every camera frame)
+      const d = ctx.host.arDepthFrame?.(); // asking also tells the AR view the depth is in use
+      if (d?.frame && m?.object) {
+        const perMetre = 1 / Math.max(1e-6, m.object.scale * (p.size / 2));
+        return ctx.gpu.pass({
+          label: 'world-ar-depth',
+          size: { width: d.frame.width, height: d.frame.height, unit: ctx.unitFor(d.frame.width, d.frame.height) },
+          textures: { src: { texture: d.frame.texture } },
+          uniforms: { k: perMetre },
+          format: 'rgba16float',
+          wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { let s = textureSampleLevel(src, smpNearest, uv, 0.0); return vec4f(vec3f(s.r * u.k), s.a); }',
+        });
+      }
+      return ctx.gpu.pass({ label: 'world-ar-depth-none', size: { width: 8, height: 8, unit: 1 }, format: 'rgba16float', wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return vec4f(0.0); }' });
+    };
     // the Picture costs a camera copy every frame: only made when something is wired to it (asking the host also tells it the picture is in use)
-    if (!ctx.wants('picture')) return { camera, zoom, ...lightOut };
+    if (!ctx.wants('picture')) return withDepth();
     void ctx.time.seconds; // live: re-render every frame
     const clear = (): ImageValue => {
       const width = Math.max(1, Math.round(ctx.canvas.width));
@@ -192,13 +221,13 @@ export default defineNode({
     const ar = host.arCameraFrame?.();
     if (ar?.session) {
       // the AR view owns the camera: its own frame, or nothing where the phone does not hand it over (or none came yet)
-      if (!ar.frame) return { camera, zoom, ...lightOut, picture: clear() };
-      return { camera, zoom, ...lightOut, picture: { kind: 'image', texture: ar.frame.texture, width: ar.frame.width, height: ar.frame.height, unit: ctx.unitFor(ar.frame.width, ar.frame.height) } };
+      if (!ar.frame) return withDepth(clear());
+      return withDepth({ kind: 'image', texture: ar.frame.texture, width: ar.frame.width, height: ar.frame.height, unit: ctx.unitFor(ar.frame.width, ar.frame.height) });
     }
     // no AR view: the back camera of this device, through the same path as a Webcam node set to the back camera
-    if (!host.liveFrame) return { camera, zoom, ...lightOut, picture: clear() };
+    if (!host.liveFrame) return withDepth(clear());
     const source = cameraSource({ device: '', facing: 'back', resolution: 'auto' });
-    if (host.liveBlocked?.(source)) return { camera, zoom, ...lightOut, picture: clear() };
+    if (host.liveBlocked?.(source)) return withDepth(clear());
     const maxSide = ctx.proxy < 1 ? Math.ceil(Math.max(ctx.canvas.width, ctx.canvas.height)) : 0;
     let frame: Awaited<ReturnType<NonNullable<typeof host.liveFrame>>> = null;
     try {
@@ -206,7 +235,7 @@ export default defineNode({
     } catch {
       frame = null; // no camera, refused, in use: a transparent picture, not an error (the graph can still be built)
     }
-    if (!frame) return { camera, zoom, ...lightOut, picture: clear() };
-    return { camera, zoom, ...lightOut, picture: { kind: 'image', texture: frame.texture, width: frame.width, height: frame.height, unit: ctx.unitFor(frame.width, frame.height) } };
+    if (!frame) return withDepth(clear());
+    return withDepth({ kind: 'image', texture: frame.texture, width: frame.width, height: frame.height, unit: ctx.unitFor(frame.width, frame.height) });
   },
 });

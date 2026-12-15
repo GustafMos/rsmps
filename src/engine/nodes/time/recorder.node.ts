@@ -12,7 +12,7 @@ import { defineAudio } from '../../audio/types';
  *  - seen: what the viewer shows is recorded as it happens. Instant, but only as smooth as the preview;
  *  - smooth: the live pictures that feed this node (cameras, streams) are recorded as they come in, and the effects are rendered
  *    onto them when the recording stops, every frame at the time it was seen at. Smooth on a slow device; the rendering takes a while;
- *  - auto: smooth on a phone or tablet, as seen on a computer.
+ *  - auto: smooth when a camera or live stream feeds the Recorder (on every device), as seen otherwise (quietly).
  *
  * `time` decides what the clock does while recording:
  *  - loop: the project plays as usual, repeating at its length;
@@ -21,6 +21,7 @@ import { defineAudio } from '../../audio/types';
  */
 export default defineNode({
   id: 'recorder',
+  limitable: false, // no Only affect: see ONLY_AFFECT_OPTED_OUT in only-affect.test.ts
   title: 'Recorder',
   category: 'time',
   description: 'Records the picture wired into it, live, with the sound wired into it (or the sound that is playing), into a clip in Media. Passes the picture on unchanged, so it can sit anywhere in a chain. Press Record in its settings to make a clip, or the camera button to save one picture.',
@@ -50,7 +51,7 @@ export default defineNode({
         { value: 'smooth', label: 'Smooth, effects after' },
         { value: 'seen', label: 'As seen, instant' },
       ],
-      hint: 'Smooth, effects after: records the camera itself at its full frame rate and renders the effects onto it when you stop. The clip is smooth even when the preview stutters; the rendering takes a while. As seen, instant: records exactly what the viewer shows, stutters included; changes you make while recording are in the clip. Automatic: smooth on a phone or tablet, as seen on a computer.',
+      hint: 'Smooth, effects after: records the camera itself at its full frame rate and renders the effects onto it when you stop. The clip is smooth even when the preview stutters; the rendering takes a while. As seen, instant: records exactly what the viewer shows, stutters included; changes you make while recording are in the clip. Automatic: smooth when a camera or live stream feeds the Recorder, as seen otherwise.',
     },
     time: {
       type: 'enum',
@@ -84,7 +85,7 @@ export default defineNode({
         { value: 'best', label: 'Best, bigger files' },
         { value: 'standard', label: 'Smaller files' },
       ],
-      hint: 'How much data the clip gets. It is picked from the clip size and frame rate for you. High keeps camera detail clean. Best is for grainy or busy pictures and fast motion; the files are about twice as big. Smaller files may look blocky. A recording stops by itself at 1.5 GB: at 1920 x 1080 that is roughly 13 minutes on High and roughly 7 minutes on Best.',
+      hint: 'How much data the clip gets. It is picked from the clip size and frame rate for you. High keeps camera detail clean. Best is for grainy or busy pictures and fast motion; the files are almost twice as big. Smaller files may look blocky. A recording stops by itself at 1.5 GB: at 1920 x 1080 and 25 pictures a second that is roughly 9 minutes on High and roughly 5 minutes on Best.',
     },
     keepRaw: { type: 'bool', default: true, label: 'Keep raw clips', hint: 'Smooth recordings: the untouched camera clips stay in Media after the clip is rendered, so you can put them in a Media In and try other effects on the same take. Off: they are removed once the clip is made (they are always kept when rendering fails or is cancelled).' },
   },

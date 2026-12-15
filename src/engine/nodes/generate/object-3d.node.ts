@@ -9,7 +9,7 @@ import { modelPart, modelValue } from '../../lib/model-value';
 import { primitiveMesh } from '../../lib/primitive-mesh';
 import { sdfMove, sdfShape, sdfValue } from '../../lib/sdf-scene';
 import { waterObjectUniforms, WATER_OBJECT_WGSL } from '../../lib/gen-water-object';
-import type { CameraValue, SdfShapeKind, Vec3 } from '../../types';
+import type { CameraValue, ImageValue, ModelPart, NodeGpu, SdfShapeKind, Vec3 } from '../../types';
 
 /** The primitive as a solid for 3D Boolean: its shape kind and half sizes in the conventions of lib/sdf-prims.ts, matching mapObj below. */
 const SOLIDS: Record<string, { kind: SdfShapeKind; size: Vec3 }> = {
@@ -48,6 +48,13 @@ export function supportOf(shape: string, d: readonly number[], bevel: number): n
   }
 }
 
+/** A catcher object is not drawn by itself: its own picture is empty (only a 3D Scene shows what it catches). */
+function clearedImage(ctx: { gpu: NodeGpu }, size: { width: number; height: number; unit?: number }): ImageValue {
+  return ctx.gpu.pass({ label: 'object-3d catcher', size, wgsl: 'fn fx(uv: vec2f, px: vec2f) -> vec4f { return vec4f(0.0); }' });
+}
+/** Mark the part as a catcher when the switch is on. */
+const catchIf = (p: { catcher?: boolean }, part: ModelPart): ModelPart => (p.catcher ? { ...part, catcher: true } : part);
+
 const SHAPES = { cube: 0, sphere: 1, cylinder: 2, cone: 3, torus: 4, pyramid: 5, capsule: 6, octahedron: 7, plane: 8 } as const;
 
 export default defineNode({
@@ -63,8 +70,8 @@ export default defineNode({
     does: 'A lit 3D object with a transparent background. A camera only affects the objects wired to it, and you can use several cameras.',
     steps: [
       'Pick a shape (or your own model) and set its size and turn.',
-      'To see it in your room, open its Camera section and press Show in AR: it adds a World AR Camera and wires this object to it. Then press Start AR (Android Chrome) and tap the floor to place it. Another object joins with its Camera dropdown: no wire to drag.',
-      'To float it on water, press Put in water in its Water section: it adds a Water Surface if you have none, and it splashes in and floats (or sinks, your choice). To cut a hole or join two objects, press Cut with another shape (adds a 3D Boolean).',
+      'To make a 3D thing sit in your footage, turn on Catch shadows (it catches light and shadows) on a Plane lying on the ground and put it in the same 3D Scene: the plane stays invisible and only shows the shadows and fire light that fall on it.',
+      'To see it in your room, press Show in AR in its Camera section, then Start AR (Android Chrome) and tap the floor. To float it on water, press Put in water. To cut a hole, press Cut with another shape.',
       'To put it in one scene with other models (they hide behind each other correctly), press Put in a 3D Scene. The 3D Model output carries the real shape; Edge bevel is not part of it.',
     ],
     seeAlso: ['world-ar', 'camera', 'physics', 'boolean-3d', 'transform-3d'],
@@ -155,6 +162,7 @@ export default defineNode({
     spinZ: { advanced: true, type: 'number', default: 0, min: -16, max: 16, step: 1, integer: true, unit: 'cycles', label: 'Spin Z', group: 'Rotation', hint: 'Whole turns per loop, so it loops exactly.' },
     spinAround: { ...SPIN_AROUND_PARAM, advanced: true },
     ...PIVOT_PARAMS,
+    catcher: { type: 'bool', default: false, label: 'Catch shadows', group: 'Object', hint: 'Catch light and shadows: the object is not drawn. Instead, shadows from other objects and light from fire in the same 3D Scene fall on it, as a darker or brighter layer over your footage. Use it on a Plane laid on the ground.' },
     bevel: { type: 'number', default: 0, min: 0, max: 1, step: 0.01, label: 'Edge bevel', group: 'Object', hint: '0 = perfectly sharp edges and corners. About 0.07 gives the slightly soft edge older versions had; 1 rounds the shape right off. Applies to cube, cylinder, cone, pyramid and octahedron.', visibleIf: (p) => p.shape !== 'custom' },
     lightAzimuth: { type: 'number', default: -35, min: -180, max: 180, step: 1, unit: 'deg', label: 'Light azimuth', hint: 'Left to right.', advanced: true, group: 'Lighting' },
     lightElevation: { type: 'number', default: 40, min: -90, max: 90, step: 1, unit: 'deg', label: 'Light height', advanced: true, group: 'Lighting' },
@@ -168,7 +176,7 @@ export default defineNode({
     ...DEFORM_PARAMS,
   },
   titleSuffix: (p, { assetName }) => (p.shape === 'custom' ? modelNameSuffix(p.model, assetName) : String(p.shape).replace(/^./, (c) => c.toUpperCase())),
-  summary: (p) => `${p.shape === 'custom' ? modelFilesSummary(p) : p.shape} · ${p.cameraType}${p.cel ? ` · ${p.celSteps}-band cel` : ''}${p.spinX || p.spinY || p.spinZ ? ' · spinning' : ''}`,
+  summary: (p) => `${p.catcher ? 'catches light and shadows (not drawn) · ' : ''}${p.shape === 'custom' ? modelFilesSummary(p) : p.shape} · ${p.cameraType}${p.cel ? ` · ${p.celSteps}-band cel` : ''}${p.spinX || p.spinY || p.spinZ ? ' · spinning' : ''}`,
   async render(ctx) {
     const p = applyCameraLight(ctx.params, ctx.in.camera);
     const size = ctx.in.size ?? ctx.canvas;
@@ -181,12 +189,13 @@ export default defineNode({
       // Same renderer as the legacy 3D Model node (lib/model-render.ts): imported mesh, same camera and lighting params.
       // Deform runs in its vertex shader. The depth output is not produced for custom models (rasterised, no ray distance).
       // A wired Material is applied in the rasteriser's fragment stage (the model's own UVs when it has them, triplanar otherwise).
-      const image = await renderModel(ctx, pic ? { ...p, baseColor: [1, 1, 1, p.baseColor[3] ?? 1] } : p, size, ctx.in.camera, null, hasDf ? { p: dp, map: feat.map ? ctx.in.displaceMap : null } : null, mat);
+      const image = p.catcher ? clearedImage(ctx, size) : await renderModel(ctx, pic ? { ...p, baseColor: [1, 1, 1, p.baseColor[3] ?? 1] } : p, size, ctx.in.camera, null, hasDf ? { p: dp, map: feat.map ? ctx.in.displaceMap : null } : null, mat);
       let model = null;
       if (ctx.wants('model')) {
         // The loaded file, placed exactly as the picture places it (Fit to view, Move, scale, rotation, spin, pivot).
         const file = p.model.length ? await loadParsedModel(ctx.host, p.model[ctx.item.index % p.model.length]) : null;
-        model = modelValue(file ? [modelPart(file.model, p, ctx.time, mat)] : []);
+        const fileName = file ? ctx.host.assetInfo(p.model[ctx.item.index % p.model.length])?.name?.replace(/\.[^.]*$/, '').trim() : '';
+        model = modelValue(file ? [{ ...catchIf(p, modelPart(file.model, p, ctx.time, mat)), ...(fileName ? { name: fileName } : {}) }] : []);
       }
       return { image, depth: null, solid: ctx.wants('solid') ? sdfValue(null) : null, model };
     }
@@ -419,7 +428,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
 }`;
     // the Displace map picture is bound as `dmap` whenever the deform shader samples it (without it the shader does not compile)
     const textures = mat || feat.map ? { ...(mat ? materialTextures(mat) : {}), dmap: feat.map ? ctx.in.displaceMap : null } : undefined;
-    const image = ctx.gpu.pass({ label: mat ? `object-3d ${materialKey(mat)}` : 'object-3d', size, uniforms, textures, wgsl });
+    const image = p.catcher ? clearedImage(ctx, size) : ctx.gpu.pass({ label: mat ? `object-3d ${materialKey(mat)}` : 'object-3d', size, uniforms, textures, wgsl });
     // depth: rgba16float, r = g = b = distance from the camera along the ray (scene units), a = 1 on a hit (see lib/gen-3d.ts)
     const depth = ctx.wants('depth') ? ctx.gpu.pass({ label: 'object-3d depth', size, uniforms, textures, wgsl: wgsl.slice(0, wgsl.indexOf('fn fx(uv: vec2f, px: vec2f)')) + depthFx, format: 'rgba16float' }) : null;
     // Solid: the same primitive as a shape tree for 3D Boolean (position, spun rotation, scale and colour as drawn; bevel and deform are not part of it)
@@ -434,7 +443,7 @@ fn fx(uv: vec2f, px: vec2f) -> vec4f {
     let model = null;
     if (ctx.wants('model')) {
       const mesh = primitiveMesh(p.shape);
-      model = modelValue(mesh ? [modelPart(mesh, { ...p, autoFit: false, objectScale: Math.max(0.001, p.objectScale), colorMode: 'override', shading: 'smooth', ...(mat ? { baseColor: [1, 1, 1, rgba(p.baseColor)[3]] } : {}) }, ctx.time, mat)] : []);
+      model = modelValue(mesh ? [catchIf(p, modelPart(mesh, { ...p, autoFit: false, objectScale: Math.max(0.001, p.objectScale), colorMode: 'override', shading: 'smooth', ...(mat ? { baseColor: [1, 1, 1, rgba(p.baseColor)[3]] } : {}) }, ctx.time, mat))] : []);
     }
     return { image, depth, solid, model };
   },

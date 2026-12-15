@@ -120,6 +120,31 @@ describe('motion-blur (automatic: card waits)', () => {
   });
 });
 
+describe('motion-blur (automatic: no wait on the re-probe in preview)', () => {
+  it('a preview frame that is due for a new probe does not wait for the probe read, and takes its answer later; export still waits', async () => {
+    const t = await harness([scrollingTextureSource('mb-scroll3', [6, 0])]);
+    const { graph, node } = sourceChain(t, 'mb-scroll3', 'motion-blur', { method: 'auto', shutter: 360 }, project);
+    const frame = (n: number, quality: 'preview' | 'final') => t.evalGraph(graph, node, { seconds: n / 30, quality });
+    await frame(10, 'preview'); // first frame: nothing decided yet, so it waits and decides
+    const real = t.gpu.read.bind(t.gpu);
+    let release: (() => void) | null = null;
+    const gate = new Promise<void>((r) => (release = r));
+    const read = vi.spyOn(t.gpu, 'read').mockImplementation((async (img: ImageValue, ...rest: unknown[]) => {
+      if (img.width === 16) await gate; // the probe's answer is held back
+      return (real as (...a: unknown[]) => unknown)(img, ...rest);
+    }) as never);
+    // frame 30 is past the kept decision (12 frames): before this change the frame waited here, forever with the gate shut
+    const done = await Promise.race([frame(30, 'preview').then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 4000))]);
+    expect(done).toBe(true);
+    expect(read.mock.calls.filter((c) => (c[0] as ImageValue).width === 16).length).toBeGreaterThanOrEqual(1);
+    release!();
+    read.mockRestore();
+    const kept = await bytes(t, await frame(35, 'preview'));
+    const exact = await bytes(t, await frame(35, 'final'));
+    expect(exact).toEqual(kept);
+  }, 30_000);
+});
+
 /** An 8 px square moving 4 px per frame, positioned from the (fractional) time so it moves between frames. */
 function smoothSquare(id: string) {
   return defineNode({

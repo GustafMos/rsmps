@@ -2,6 +2,7 @@ import { defineNode } from '../../define';
 
 export default defineNode({
   id: 'freeze',
+  limitable: false, // no Only affect: see ONLY_AFFECT_OPTED_OUT in only-affect.test.ts
   title: 'Freeze Frame',
   category: 'time',
   description: 'Hold one moment of the footage for the whole project, like a still photo taken from a video or animation.',

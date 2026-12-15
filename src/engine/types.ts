@@ -82,6 +82,19 @@ export interface Region {
   points?: [number, number][];
   /** Optional, one per point of `points` (Animal Pose): how sure the model is of that point, 0..1. Nodes that copy regions may drop it. */
   pointScores?: number[];
+  /**
+   * Optional outline of the thing inside the box (see src/engine/lib/region-shape.ts): a small bit mask relative to the box. Regions without one are plain boxes.
+   * Nodes that copy or move regions must carry it along; it never changes when the box only moves.
+   */
+  shape?: RegionShape;
+}
+
+/** A thing's outline as a small yes/no grid stretched over its box: `w` x `h` cells (at most 64 each), row 0 on top, bit `y * w + x` (least significant bit first) is 1 inside the thing. `key` names these exact bits (cache keys use it, never the bits). */
+export interface RegionShape {
+  w: number;
+  h: number;
+  bits: Uint8Array;
+  key: string;
 }
 
 /** Detected regions of the current frame. Turn them into a mask to drive any maskable effect. */
@@ -179,6 +192,8 @@ export interface FaceValue {
  * Values are immutable once output: a node that changes vertices (a posed character) outputs a NEW `mesh` object.
  */
 export interface ModelPart {
+  /** Optional name the source gave this part (a mesh or object name in a file), shown in lists; absent = "Part N". */
+  name?: string;
   /** Triangles, normals, uvs, colours, materials (and textures) in the model's own space. Never mutate it. */
   mesh: ParsedModel;
   /** Model -> scene transform, column-major 4x4 (16 numbers), in the scene units the 3D nodes share. */
@@ -194,6 +209,11 @@ export interface ModelPart {
    * part's own `matrix`, for the pose of this frame; set only when the 3D Character's 3D Model output is wanted.
    */
   body?: ModelBody;
+  /**
+   * A catcher (3D Object "Catch light and shadows"): the part is not drawn itself; the 3D Scene draws only the sun's shadow and fire light
+   * falling on it, as a darkening / brightening layer over what is behind the picture. Other nodes treat it as a normal part.
+   */
+  catcher?: boolean;
   /**
    * Optional variant number. A model that carries several versions of one thing (a Tree with Variants: 5 holds five trees grown from
    * different seeds) numbers its parts: parts with the same number form one whole object. A node that places copies (Scatter on
@@ -400,6 +420,17 @@ export interface CameraValue {
    * on, lift and height included). 3D nodes with Ground shadow put their floor here instead of at the object's lowest point.
    */
   ground?: number;
+  /**
+   * The lens bend of the real camera, when it is known (Track Camera): the SIMPLE_RADIAL term k, with a point at radius r (in units of the
+   * focal length, measured from the principal point = the picture centre plus `shift`) landing at r (1 + k r^2) in the footage. Negative =
+   * barrel. 3D Scene and the model renderers ignore it (they draw straight); Lens Distortion reads it from its Camera input.
+   */
+  lensK?: number;
+  /**
+   * Spots of the room the camera really saw at this moment, x y z each in scene units (Track Camera: the solved tracking points in view
+   * within 15 frames of now, at most 400, Adjust applied). Freeze into Points fits AI depth to real distances with them. Plain numbers.
+   */
+  known?: number[];
   /**
    * The light of the room, when the camera knows it (World AR Camera with light estimation). Angles are those of the 3D nodes'
    * Light azimuth / Light height; `ambient` 0..1 is the share of the light that comes from everywhere; `strength` is the brightness of
@@ -876,6 +907,8 @@ export interface NumberParam extends ParamBase {
   unit?: ParamUnit;
   /** Round to an integer. */
   integer?: boolean;
+  /** 0 means Auto and values from 1 up to `autoUnder - 1` mean nothing: they snap to the nearer of 0 and `autoUnder` (so the field only shows 0 or `autoUnder` and up). */
+  autoUnder?: number;
   /**
    * Largest value that is safe and sensible in normal use (sliders stop here). Typing a larger value is allowed
    * up to `max`, but the UI first asks "did you mean that?" because it may be very slow or exhaust memory.
@@ -888,6 +921,12 @@ export interface NumberParam extends ParamBase {
    * throws the object out of view. UI only: it changes no value and no limit.
    */
   scrubSpan?: number;
+  /**
+   * The number counts the items of what is wired into `input` (1 = the first item): the inspector then shows a dropdown of their names
+   * instead of a number field, once that wire has been evaluated. `list` turns the wired value into the names. Presentation only; the stored
+   * value stays the number. Without a wire (or before it is read) the plain number field shows.
+   */
+  namesFrom?: { input: string; list: (value: unknown) => string[] };
 }
 export interface BoolParam extends ParamBase {
   type: 'bool';
@@ -922,9 +961,15 @@ export interface StringParam extends ParamBase {
   kind?: 'font' | 'code';
   /** For kind 'code': ready-made snippets offered in the editor's Examples menu. */
   examples?: readonly { label: string; code: string }[];
+  /** For kind 'code': the word on the examples menu (default "Examples"). */
+  examplesLabel?: string;
+  /** For kind 'code': short pieces of text shown as tap chips under the editor; a tap inserts the piece at the cursor, so little typing is needed on a phone. */
+  chips?: readonly string[];
+  /** For kind 'code': the title of the full-screen editor on a phone (default: the setting's label). */
+  editorTitle?: string;
   multiline?: boolean;
   /** For kind 'code': says in plain words what is wrong with the text (shown under the editor, in the warning colour), or null when it is fine. Display only. */
-  problem?: (text: string) => string | null;
+  problem?: (text: string, wired?: ReadonlySet<string>) => string | null;
   /** This text holds a web address the app will load from the internet. A shared look has it blanked, and a project file that has it opens with the node switched off until the user agrees. */
   remote?: true;
 }
@@ -1224,6 +1269,13 @@ export interface Host {
    */
   arCameraFrame?(): { session: boolean; access: boolean; frame: { texture: GPUTexture; width: number; height: number } | null };
   /**
+   * The AR view's depth picture (World AR Camera's Depth output): rgba16float, r = g = b = METRES from the phone along each viewing
+   * ray, alpha 1 where the phone measured something (the node scales it into scene units). Calling it also tells the host the depth is
+   * in use, and the AR view only asks the phone for depth (when it opens) and reads it while an output is wired. `session` false = no
+   * AR view; `access` false = the phone gave no depth sensing; `frame` null = none arrived yet.
+   */
+  arDepthFrame?(): { session: boolean; access: boolean; frame: { texture: GPUTexture; width: number; height: number } | null };
+  /**
    * Value of a named signal that a stream-domain (audio/MIDI) node publishes, at `seconds`:
    * loudness, pitch, note, gate… This is the bridge that lets sound drive picture parameters.
    * Live it returns the latest measured value; during export, the value analysed from the rendered audio.
@@ -1236,6 +1288,20 @@ export interface Host {
    * and the sound is rendered from them. Optional: a host without sound (tests, the command line) ignores it.
    */
   publishPath?(nodeId: string, path: OutlinePathData, seconds: number): void;
+  /**
+   * Live catches of Freeze into Points ("Freeze now" on a live camera): hands the host the points of the frame just caught (`bytes` =
+   * `packCatch`) so it stores them as a hidden project asset and adds the entry to the node's `catches` in ONE undo step. `nodePath` is the
+   * node's full path id, `tick` the press that asked for it, `at` the project seconds. Resolves with the stored asset id, or null when
+   * nothing was stored (no project, a host without storage): the node then keeps the catch for this session only. Optional: exports, the
+   * command line and plain tests have no such host.
+   */
+  publishCatch?(nodePath: string, c: { tick: number; at: number; bytes: Uint8Array; count: number }): Promise<string | null>;
+  /**
+   * Is the press `tick` of "Freeze now" on the node at `nodePath` still waiting to be caught? The host remembers a press in memory when the
+   * button is pressed and forgets it once `publishCatch` has stored the catch, so a slow frame never loses a press and no clock is read while
+   * rendering. A project that is merely opened has no pending press. Optional: exports, the command line and plain tests answer nothing (= no).
+   */
+  catchPending?(nodePath: string, tick: number): boolean;
   /** Rasterise text to straight RGBA (browser canvas). Optional: missing in headless runs. */
   rasterizeText?(spec: TextSpec): { data: Uint8ClampedArray; width: number; height: number } | null;
   /**
@@ -1393,6 +1459,8 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
   readonly colorMaps: Record<string, ImageValue>;
   readonly gpu: NodeGpu;
   readonly time: TimeInfo;
+  /** The project's work mode (`ProjectSettings.workMode`): 'live' for stream / show / VJ, 'render' for making a file, undefined when not set. */
+  readonly workMode?: 'live' | 'render';
   readonly canvas: CanvasInfo;
   /** Batch position. Reading it marks the node item-dependent. */
   readonly item: { readonly index: number; readonly count: number };
@@ -1430,6 +1498,12 @@ export interface RenderCtx<P extends ParamSchema, I extends InputSchema> {
    * the input is not wired. Used by the Cache / Bake node to tell whether its baked sequence is still fresh.
    */
   inputSignature(input: keyof I): string;
+  /**
+   * The process state of every process node (AI Depth, Track Camera, ...) upstream of an input: state plus identity of the stored result
+   * (`ProcessStatus.key`, never raw progress). `inputSignature` carries no process state, so a node that keeps something it pulled (Freeze into
+   * Points) adds this to its own memo key to refresh when an analysis finishes. Empty string when nothing upstream is a process node.
+   */
+  inputProcessKey(input: keyof I): string;
   /**
    * Is this output used? True when a wire leaves it or it is the output being evaluated. Only meaningful for outputs listed in
    * `NodeDef.optionalOutputs` (the kernel then keys the cache by the answer); for any other output it is always true.
@@ -1795,6 +1869,15 @@ export interface NodeDef<
    */
   maskable?: boolean;
   /**
+   * Opt out of "Only affect". Every picture effect (an `image` input and an `image` output, in the colour, filter, stylize, pixel, transform or
+   * time group) gets the Only affect section from the kernel: channels, brightness range, invert, mix and a hidden mask socket (see
+   * `src/engine/lib/only-affect.ts`). Set `limitable: false` where blending with the input makes no sense (a node that changes the picture
+   * size, a source of other frames, an analysis). The list of opted-out nodes is pinned by `only-affect.test.ts`.
+   */
+  limitable?: false;
+  /** Set by the kernel when it added the Only affect section to this node (never in a node's own definition). */
+  onlyAffect?: true;
+  /**
    * The node may call `ctx.previous()` (its own output for frame - 1). The engine then indexes this node's results by frame.
    * Such a node may also return an extra image under the reserved name `carry` (not declared in `outputs`, never shown or wired): it is kept
    * with the cache entry and handed back by `ctx.previous({ carry: true })`. Feedback keeps its second window there.
@@ -1807,6 +1890,17 @@ export interface NodeDef<
    * result cache. See "Game state" under Pending rules in docs/ENGINE.md.
    */
   keepsState?: boolean;
+  /**
+   * Makes `keepsState` conditional: the node is stateful (never cached, state stored) only where this returns true for the project, so a node
+   * that uses its state in one work mode (Track in Live) is still cached normally in the others. Without it `keepsState` always applies.
+   * The engine asks through `statefulNow(def, project)`.
+   */
+  keepsStateIf?: (project: GraphDoc['project']) => boolean;
+  /**
+   * With `keepsState` and Loop on: when the preview wraps from the last frame(s) to frame 0 the state is kept (`ctx.lastState()` returns it)
+   * instead of starting over. The node must then not rely on frame numbers only going up. A real scrub back still starts fresh.
+   */
+  keepsStateAcrossLoop?: boolean;
   /**
    * A feedback node (From last frame): the wire INTO it is not a dependency of this frame, so a loop through it is allowed (the engine skips it
    * when ordering and detecting cycles, and the editor accepts the wire). The node's `render` sees no inputs and outputs what the engine
@@ -1973,6 +2067,10 @@ export interface MediaOrg {
 export interface GraphDoc {
   schema: 'rsmps/graph';
   version: 2;
+  /** The behaviour edition this project was made for (src/io/project-upgrade). Absent = 1: everything saved before editions existed. */
+  edition?: number;
+  /** The app version that last saved this project (plain text, e.g. "0.9.0"). */
+  madeWith?: string;
   name: string;
   project: ProjectSettings;
   nodes: NodeInstance[];

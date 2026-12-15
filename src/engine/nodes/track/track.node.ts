@@ -15,6 +15,11 @@
  *  - Objects that touch, cross at similar speeds, or vanish for longer than "Hold" frames can swap or lose ids.
  *  - In a looping project the window wraps around the loop, so ids are consistent across the loop seam.
  *
+ * LIVE PATH: in a project set to Live (`ctx.workMode === 'live'`) the node keeps its tracks between frames (`keepsState` + `ctx.lastState()`) and
+ * pulls the regions ONCE per frame, so a live camera upstream is not re-detected ~100 times a frame. Ids are then global from the start of the
+ * run: a loop wrapping back to frame 0 carries on (`keepsStateAcrossLoop`, the tracker counts its own steps), a real scrub back or a restart begins
+ * fresh. Nodes that pull Track at earlier frames (Region Trails) are answered from the engine's short ring of kept results, not by re-running it. Other work modes keep the windowed tracker above, so exports and old projects do not change.
+ *
  * PROCESS MODE ("Analyse clip"): the limitation above goes away once the user runs the node's process. The job pulls the regions of
  * every frame of the clip once, runs the tracker over the WHOLE clip in one pass (ids are global, from frame 0) and stores the tracked
  * regions of every frame. Afterwards the node serves them straight from the store: the detection upstream is not evaluated at all
@@ -23,19 +28,31 @@
  */
 import { defineNode } from '../../define';
 import { validRegions } from '../../lib/track-core';
-import { runTracker, runTrackerAll } from '../../lib/track-tracker';
+import { packRegions, unpackRegions, type PackedShape } from '../../lib/region-shape';
+import { runTracker, runTrackerAll, stepTracker, type TrackerState } from '../../lib/track-tracker';
 import { stableStringify } from '../../lib/stable-json';
 import { wrapSeconds } from '../../lib/util-time';
-import type { Region } from '../../types';
+import type { Region, RegionShape } from '../../types';
+
+interface StoredTracks {
+  frames: number;
+  /** shapes by key (stores made before shapes were deduplicated have none: each region carries its own) */
+  shapes?: Record<string, PackedShape>;
+  regions: unknown[][];
+}
+const unpacked = new WeakMap<object, { shapes: Map<string, RegionShape | undefined>; frames: Map<number, Region[]> }>();
 
 export default defineNode({
   id: 'track',
   title: 'Track',
   category: 'track',
   description:
-    'Gives every detected region a stable id that follows it from frame to frame, with optional smoothing and hold-over when a detection blinks out. Ids are stable within a look-back window, not globally.',
+    'Gives every detected region a stable id that follows it from frame to frame, with optional smoothing and hold-over when a detection blinks out. In Live projects ids last from the start of the run; otherwise they are stable within a look-back window.',
   keywords: ['track', 'id', 'follow', 'identity', 'smooth', 'stabilise', 'stabilize', 'hold'],
   cpu: true,
+  keepsState: true,
+  keepsStateIf: (project) => project.workMode === 'live',
+  keepsStateAcrossLoop: true,
   guide: {
     does: 'Makes each region keep the same id from frame to frame, so one thing stays one thing (and its box moves smoothly).',
     steps: [
@@ -85,7 +102,8 @@ export default defineNode({
       }
       job.progress(total / (total + 1), 'Tracking');
       const regions = runTrackerAll(seq, 0, { maxMove: p.maxMove, smooth: p.smooth, hold: p.hold, matchLabels: p.matchLabels, loopFrames: job.loop ? total : 0 });
-      job.store.json('tracks', { frames: total, regions });
+      const shapes: Record<string, PackedShape> = {};
+      job.store.json('tracks', { frames: total, shapes, regions: regions.map((f) => packRegions(f, shapes)) });
       return { meta: { frames: total, item: job.item.index } };
     },
   },
@@ -95,12 +113,25 @@ export default defineNode({
     const total = Math.max(1, Math.round(duration * fps));
     const ps = ctx.process;
     if (ps?.servable && ps.result) {
-      const done = await ps.json<{ frames: number; regions: Region[][] }>('tracks');
-      if (done && done.regions.length > 0 && (ps.result.meta.item === undefined || ps.result.meta.item === ctx.item.index)) {
-        const n = done.regions.length;
+      const raw = await ps.json<StoredTracks>('tracks');
+      if (raw && Array.isArray(raw.regions) && raw.regions.length > 0 && (ps.result.meta.item === undefined || ps.result.meta.item === ctx.item.index)) {
+        const n = raw.regions.length;
         const idx = loop ? ((frame % n) + n) % n : Math.min(n - 1, Math.max(0, frame));
-        return { regions: { kind: 'regions', items: done.regions[idx] ?? [] } };
+        // only this frame is unpacked, and a frame comes back as the same objects every time (so the shader tables stay cached)
+        let hit = unpacked.get(raw);
+        if (!hit) unpacked.set(raw, (hit = { shapes: new Map(), frames: new Map() }));
+        let items = hit.frames.get(idx);
+        if (!items) hit.frames.set(idx, (items = unpackRegions(raw.regions[idx] ?? [], raw.shapes, hit.shapes)));
+        return { regions: { kind: 'regions', items } };
       }
+    }
+    if (ctx.workMode === 'live') {
+      const v = await ctx.pull('regions');
+      const last = ctx.lastState<TrackerState>();
+      // The tracker runs on its own step counter, not the frame number: when a looping preview wraps back to frame 0 the tracks carry on.
+      const g = last ? (last.state.step ?? last.frame) + (frame > last.frame ? frame - last.frame : 1) : frame;
+      const r = stepTracker(last ? last.state : null, validRegions(v?.items), g, { maxMove: p.maxMove, smooth: p.smooth, hold: p.hold, matchLabels: p.matchLabels, loopFrames: 0 });
+      return { regions: { kind: 'regions', items: r.regions }, state: { ...r.state, step: g } };
     }
     const span = Math.max(p.history, p.memory, 1);
     let start = Math.floor(frame / span) * span - p.memory;

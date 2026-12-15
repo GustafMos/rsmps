@@ -259,7 +259,7 @@ export default defineNode({
     }
     let positions: Float32Array;
     try {
-      positions = await run.get(k, await feedFor(run));
+      positions = await run.get(k, await feedFor(run), { lookahead: ctx.quality === 'preview' });
     } catch (e) {
       if (spec.device !== 'gpu') throw e;
       // the graphics card failed mid-run (for example it was reset): carry on with the processor
@@ -267,7 +267,7 @@ export default defineNode({
       spec.device = 'cpu';
       spec.count = Math.min(spec.count, CPU_MAX_PARTICLES);
       run = getLiquidRun(spec);
-      positions = await run.get(k, await feedFor(run));
+      positions = await run.get(k, await feedFor(run), { lookahead: ctx.quality === 'preview' });
     }
     // where each floating thing is now: the Motion wire of the object it belongs to
     const out: Record<string, unknown> = {};

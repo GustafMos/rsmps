@@ -2,6 +2,183 @@
 
 All notable changes to RipScorpy Media Processing Suite (formerly PixelArtify Studio) are documented here.
 
+## [0.90.0-beta.21] - 2026-12-15
+
+Find things in the picture, freeze them into 3D, and full-quality recordings.
+
+### Added
+- Find Objects (Track): finds everyday things in a video or live camera (people, cups, bowls, food, animals) and gives each one a box, a name and its real outline. It needs no download. Wire its Objects output into Track, Effects On Regions or Region Overlay.
+- Find Objects has one-step setups on the Do more page: "Give each thing its own look", "Name tags on things" and "Freeze one object into 3D".
+- Template "Every thing its own look" (Video art): five colorful shapes, each found and given its own look and name tag. Move the wire from Detect Blobs to Find Objects to use a camera or clip.
+- Freeze into Points (Points): catches a thing at the moments you choose and leaves it standing in the room as cubes while the video and the camera move on. Press Freeze now at any moment.
+- Draw Points has a new Look, "Solid cubes": a little solid box for each point, near ones hiding far ones.
+- One-step setups for freezing on the Do more page: "Freeze this person into 3D" on Person Mask, "Freeze something in this shot" on Track Camera, "Freeze things in the room" on World AR Camera.
+- Template "Frozen in space" (3D): a cube glides through a 3D scene while the camera sways, and cube statues are left behind where it was.
+- World AR Camera has a Depth output (in Advanced outputs, on Android phones that sense depth). A new Freeze button in the AR bar, and Freeze now on a live camera, keep the catch in the project. Share links leave catches out and say so.
+- Effects On Regions has "Cut to": Automatic, Box or Object shape. Effects now follow each thing's real outline (Detect Blobs, Detect Color, Detect Motion and Regions From Mask give outlines). Regions To Mask has "Object shape" too.
+
+### Changed
+- Track Camera's camera now carries the spots it saw in the room, so AI Depth and Freeze into Points get the real size of the room.
+- Find Objects draws real outlines. The outline model comes with the app, so there is nothing to download, and the app is about 70 MB bigger. If it cannot start on a device, Find Objects falls back to boxes and says so.
+
+### Fixed
+- Phone: dragging can no longer zoom or shift the whole page. If it ever happens (the app drawn small with black space, or pushed aside), the layout snaps back by itself. Searching for nodes with the keyboard up no longer pushes the page aside either.
+- Cameras left on Resolution "Auto" now open at up to 1920 × 1080. Before, the browser opened them at 640 × 480, so the picture and every recording of it looked soft and noisy.
+- Recorder clips are full quality and steady. Automatic now records the camera itself and adds the effects when you stop, at full size and every frame, on a computer too (before, a computer recorded the preview, which is smaller and skips frames when the project runs slow). Clips get more data, so they look clean instead of noisy, and each camera picture is taken once, so no frame is doubled or skipped. When "As seen" records a preview that is smaller than the clip, the Recorder says so.
+- Track keeps ids live in a Live project without looking at earlier frames again. Before, a live camera with Track ran at about 1 picture every 10 seconds.
+
+## [0.90.0-beta.20] - 2026-12-14
+
+Build your own effects, part 2: small pieces for your own glitches.
+
+### Added
+- Shift (Transform): moves a picture sideways or up and down by a number of pixels, and the edge can wrap round, stretch or stay empty. Wire a gray picture into Map and every row, block or pixel moves by its own amount (gray stays, lighter goes one way, darker the other). With "Only affect" you can move just one color, for a color split.
+- Bands (Generate): a gray picture of stripes, each stripe a random gray that changes every few frames. Wire it into the Map of a Shift to tear a picture row by row. Choose rows or columns, how many, thick and thin mixes, and how many are lit.
+- Cells (Generate): a grid of blocks where a few are lit, picked again every few frames. Wire its Mask output into the Mask of Pixelate (or any effect) and only the lit blocks are changed.
+- Random Bursts (Math): a number that is 0 most of the time and 1 for a few frames now and then, at random moments. Wire it into any setting to make it come and go like a glitch. Repeatable from its Seed and loops with the project.
+- Hold Frame (Time): freezes the picture for as long as a number is above 0.5, on the frame it had when the number went up: a stutter. Wire Random Bursts into it, or tick Hold to freeze it yourself.
+- Template "Build your own glitch": the five parts above wired into a real glitch (color split, torn rows, blocky patches, random bursts, stutter), each part labeled 1 to 5 so you can change or remove it.
+
+## [0.90.0-beta.19] - 2026-12-14
+
+Build your own effects, part 1: choose what an effect may change.
+
+### Added
+- **Only affect on every picture effect.** Open the new "Only affect" section on any color, filter, stylize, pixel, transform or time effect to limit what it changes: pick which colors it may change (Red, Green, Blue, Alpha), limit it to the shadows, the highlights or any brightness range (with a soft edge), flip the choice with Invert, blend it back with Mix, or wire a mask into the Mask socket. The section starts folded and nothing changes until you use it; then the node says what is limited ("Red only", "Shadows only", "Masked", "Mix 50%").
+- **Split Channels and Join Channels.** Take a picture apart into red, green, blue and alpha (or into brightness and two color differences), work on one of them, and put them back together. Taking apart and putting back gives the original picture.
+- **"Split into channels" on a picture wire.** Right-click a picture wire (press and hold on a phone) and choose "Split into channels": a Split Channels and a Join Channels node appear on the wire with the four channels wired through, so you can change just one. The picture stays the same until you do.
+
+### Changed
+- Mix now sits in the "Only affect" section together with the new settings, on the effects that already had it. Nothing about how they look changed.
+- The Mask socket on effects that did not have one stays out of sight until you wire it, open "Show all inputs on the node", or drag a wire close to the node; the Mask row in "Only affect" shows it too.
+
+## [0.90.0-beta.18] - 2026-12-14
+
+Fire from points, and points back out of smoke and fog.
+
+### Added
+- Smoke & Fire 3D has a "Burn from these points" input: flames and smoke rise from wherever the points are, and follow them as they move.
+- "Set on fire" on any node with points (Do more page, or right-click): adds a Smoke & Fire 3D wired to those points in one step. "Show the fire" if it already burns.
+- Points output on Smoke & Fire 3D, Explosion 3D, Fog 3D, Fog from Points and Blobs from Points: a point wherever the cloud is thick, colored like it, moving with the smoke. A 3D Model with smoke or fog in it also turns into points when wired into a points input.
+- 3D workspace: lock a move or turn to one axis (X, Y or Z keys, or the X / Y / Z buttons; press again to free it), move the pivot (Pivot tool: drag the dot, or Middle / Bottom), and Alt + scroll to push the object away or pull it closer. On a phone the controls sit in a Settings sheet at the bottom instead of over the picture.
+- Parts by name: Model Part's Part setting is a dropdown of the wired model's part names (you can still type a number).
+- Tear Apart has a third Material, Stringy: a tough, fibrous slab like raw meat. The line opens slowly, strands of every thickness stretch across the gap and snap one by one, and the last ones let go together with a recoil. New setting Strands, from a few thick ones to many fine ones.
+
+### Changed
+- Tearing is slower and easier to follow. Paper's tear travels down the line over about two seconds in a few jerks, and Goo snaps at about 3.5 seconds.
+
+## [0.90.0-beta.17] - 2026-12-14
+
+3D in your own footage, and parts of a 3D model you can pull out.
+
+### Added
+- Catch shadows on 3D Object: the object becomes invisible but catches shadows and fire light from the scene, so a ground plane lays real-looking shadows onto your footage.
+- Light Wrap (Composite): lets the footage's light bleed around the edges of what you put over it. Width and Strength.
+- Match Grain (Stylize): gives your 3D the same grain as your footage. Wire the 3D into Picture and the clip into Footage to match; Amount 1 matches it. No footage: plain film grain.
+- Lens Distortion takes a Camera: it gives your 3D the same lens bend Track Camera found in the footage, or straightens the footage ("Camera mode").
+- Template "Explosion in your footage", and on Track Camera "Add 3D to this shot": a 3D Scene on the tracked camera, a shadow-catching floor and Light Wrap, wired in one step.
+- Model Part (3D): pulls one part out of a 3D model (Part and Rest outputs) to move, turn or size it on its own. In the 3D workspace, a model's parts are listed: Pop out pulls one out, Merge back puts it back. One undo step each.
+
+## [0.90.0-beta.16] - 2026-12-14
+
+A full-size 3D workspace, and lighter glow and smoke.
+
+### Added
+- 3D workspace: double-click a 3D Scene, 3D Object, 3D Model or 3D Modeler (phone: the 3D workspace button, or long-press > Open 3D workspace) to work on it full size. The view renders at the workspace's own size, drag to look around, Shift-drag to slide, wheel or pinch to zoom. The left list shows what's in the scene; tap an object in the list or in the picture to pick it, then Move, Turn or Size it with handles. The usual settings sit on the right (phone: Settings). Every drag is one undo step and changes the object's own settings, so wires stay the only connections. Esc or Close goes back.
+
+### Changed
+- Bloom and Glow draw with fewer passes for the same picture.
+- Smoke & Fire 3D and Explosion 3D send up to 16 simulation steps to the graphics card at once.
+
+## [0.90.0-beta.15] - 2026-12-14
+
+Press a 3D model into a landscape, and big node graphs that stay smooth.
+
+### Added
+- Stamp into Terrain (Terrain group): presses a 3D model into a landscape. Land and 3D Model are optional (no model: a boulder; no land: flat land). Use Raise up or Press down, Join Raise / Carve / Replace, Position, Turn, Size, Height offset, Edge blend. Erosion and Terrain 3D take its output.
+- 3D Object and Rock: "Stamp into a landscape" sets it up in one step.
+- New template: "Mountain from a model".
+
+### Changed
+- Big node graphs stay smooth: the graph only draws the nodes and wires on screen (panning a 600-node graph went from about 44 s to 1.6 s of work over 60 frames).
+- Stabilize works out the shake in the background, so the app keeps responding while it analyses a clip.
+
+## [0.90.0-beta.14] - 2026-12-12
+
+Pictures as colour stops in more effects, points that turn into solids, smoke and tails, and exports that no longer freeze the app.
+
+### Added
+- Picture stops in Gradient Map: a picture wired to a colour's row shows in that brightness range.
+- Picture stops in Voronoi (Colored cells): a cell can be a picture.
+- Picture stops in Chroma Smear: a Band colors stop can be a picture (needs Palette mix above 0).
+- Blobs from Points: melts points into one soft, blobby solid shape you can see at once, light, and combine with other shapes (up to 20,000 points; more are thinned out evenly). Size and Smoothness settings.
+- Fog from Points: turns points into a cloud of smoke for a 3D Scene, coloured by the points' colours. Can be put in a scene with the usual "put in scene" button.
+- To Points can now make points from a solid shape (SDF Shape, SDF Combine): on its skin or filling its inside.
+- Wires: a solid shape wired into a Points socket becomes dots on its skin; points wired into a shape socket become blobs.
+- Point Trails: every moving point gets a tail of where it was over the last frames (Length in frames, up to 120). Shows as lines straight away (thin and dark toward the end of the tail, colored like the points), comes out as a 3D Model for a scene, and as a string of points (each knows how far back it is, its speed and its point number). Follows each point by its id, so it works after Simulate Points and Noise Move, and it loops with the project.
+- Stick to Surface: points land on a 3D model. Closest spot, Straight down onto it, or Along its facing. Amount blends from where they were, Lift off keeps them above the surface, they turn to face away from it, and can take the model's colors. Only selected works.
+- Surface from Points: a skin over a cloud of points, as a 3D Model. Flat sheet joins neighbouring points into triangles (the points of a picture become a sheet; it picks the flattest side by itself), Wrap around shrink wraps the whole cloud. Keeps the points' colors and directions. Its Points output carries the faces, so a Points wire into a 3D Model socket gives the surface.
+- New Tear Apart node (Points): tears things apart with points held together by links that break. Paper rips along one ragged line with a thin white fibre edge; Goo stretches into a neck, sags and snaps, and drips when Hanging. Add it alone and a printed card rips at once.
+- How it tears: Pulled apart, Ripped from the top or Hanging. Wire your own picture (or points, or a 3D model) into "What to tear", and a mask with a white line into "Tear here" to steer the rip.
+- The Points output carries the torn pieces on to From Points and 3D Scene.
+- New templates: "Tear a picture" and "Pull slime apart".
+- Rearrange Pixels: Speed curve is now in the main settings, with "Draw my own" to shape the move with a curve.
+- Rearrange Pixels: With video (Advanced). A video or camera is laid out once, from the frame you pick in Match at frame, and then plays through that layout live, so it is fast and the pixels flow smoothly.
+
+### Changed
+- GIF, APNG and PNG exports are encoded in the background, so the app keeps responding while they save.
+- Liquid 3D plays without waiting for the graphics card every frame: it works a few frames ahead in one go (preview only; exports are unchanged).
+- Motion Blur on Automatic no longer pauses playback to re-check the motion.
+- Wires: points that carry faces (from Surface from Points) now turn into one surface when wired into a 3D Model socket, instead of a small shape per point.
+- Rearrange Pixels: pixels glide into place instead of swinging past their spot and back. The swing is still there as Bounce (Advanced): 1 gives the earlier look.
+
+## [0.90.0-beta.13] - 2026-12-12
+
+Keyframes you can split and merge, one Output that saves several files, and steadier graphics on phones.
+
+### Added
+- Keyframes split and merge. Right-click a Keyframes node that animates several settings and choose Split into one node per setting: each curve gets its own node and keeps its wire. Select several Keyframes nodes and choose Merge keyframes to join them again. Nothing changes in the picture, and each is one undo step. Also on the selection toolbar and in the Inspector.
+- Output "Send to": one Output node can save several files from the same picture. Add a destination (Picture, Video, Looping GIF, Numbered pictures, Sprite sheet), each with its own on/off switch, format and file name. The Outputs panel and the Export button count every switched-on destination. Old projects are unchanged.
+
+### Changed
+- A new Output shows only its Image socket; its settings get wire dots when you ask for them.
+
+### Fixed
+- Long effect chains and Feedback no longer give a phone's graphics card one very long batch of work: batches are cut after about 32 effects, so the phone does not reset the card and freeze the picture.
+
+## [0.90.0-beta.12] - 2026-12-12
+
+Points get a big toolbox: they turn back into pictures, masks, landscapes and more, you can pick some of them, put 3D copies on them, run a formula on them, and work with their neighbours.
+
+### Added
+- Points now turn back into pictures. Wire any Points output into a picture input and the chip reads "points → picture". Points that came from a picture rebuild that picture, so a moved or shaken point carries its colour to its new spot; any other points are drawn as round dots seen from the front.
+- Masks turn into points ("mask → points") and back ("points → mask"). Points that came from a mask rebuild the same mask.
+- Points turn into a landscape ("points → landscape"). Points that came from a landscape bring the land back with their moved heights; other points are dropped onto a grid (the highest point wins, gaps are filled smoothly).
+- Colour lists, detected boxes, body poses, face points and animal poses now turn into points and back (chips "colours → points", "boxes → points", "body → points", "face → points", "animal → points", and the same the other way). Wire any of them into a points node (Jitter, Noise Move, Attract, Set Value...) and on into an input of the same kind: moved points move the joints, boxes or colours, and nothing that was not moved changes.
+- Colours: one point per colour in a row. Boxes: one point per box centre with width and height values (w, h). Body: one point per joint in 3D. Face: 478 points. Animal: 17 points per animal.
+- Points that did not come from these (any other points) still work into the wire: points → colours gives their colours, points → boxes gives a small box each, and every 33 / 478 / 17 points make one person / face / animal.
+- A check that every wire kind either has a points form or has a written reason why not.
+- Select Points: picks some of the points (inside a ball or box, a random share, by a value, by a mask picture, facing a direction, every few points, or the top or bottom part) and shows them in blue, the rest grey. Combine picks (add, take away, keep only where both agree), flip a pick, give it a soft edge, or keep several picks under different names.
+- Move / Turn / Scale Points: moves, turns and resizes a set of points around their middle (or the centre of the scene), and turns the points' facing with them.
+- "Only selected" (under Advanced) on Jitter, Noise Move, Attract, Set Value, Blend Points and Move / Turn / Scale Points: only the points picked with Select Points change, the others stay exactly as they were. A soft pick changes points less.
+- Delete by Rule has a new rule, Selected points.
+- Copies on Points: puts a copy of a 3D model on every point. Wire Points in and you see a small cube on each point straight away; wire a 3D Model to copy that instead (+ add shape to mix several shapes). Each copy is sized by its point (times Size), turned the way the point faces (or upright, or any way), and takes the point's colour. Points that carry `turn`, `scale3`, `up` or `variant` values use them. "Only selected" puts copies only on points picked with Select Points. Shows its own picture, and the 3D Model output goes into a 3D Scene. Up to 100,000 copies; they share the model's meshes, so the 3D Scene draws them in one go.
+- Point Formula: type a few short lines that run for every point, like `y = y + sin(x * 3 + phase * tau) * 0.2`, to move, colour or size them. It already makes a wave when you add it; the Examples menu in its editor fills in Wave, Twist, Grow from the middle, Rainbow by height, Breathe, Random colours and Blue to red by height, and you can change the text. You can change x y z (place), r g b a (colour), size, nx ny nz (direction), age, or make a value of your own by giving it a new small-letter name; names starting with _ are helpers that are not kept. You can read the point number (index, id), count, time, frame, phase, height01 / width01 / depth01 and selected. Words with brackets: sin cos tan abs floor ceil round sqrt exp log fract sign min max pow atan2 step clamp mix smoothstep length dist rand noise. "Only selected" works like on the other point nodes. A mistake never breaks anything: the points pass through unchanged and the editor and the node face say which line and what is wrong ("Line 2: I don't know the word 'sinn'. Did you mean sin?"). Runs on the processor, up to 1,000,000 points. The text is read by a small reader of its own (it is never run as code), with limits on length (2,000 letters), lines (40) and nesting.
+- Copy From Nearby: gives each point the colour (or size, direction, or values of your own, listed with commas) of the nearest point of a second set wired into From. The copy fades out with distance (Soft edge), Reach 0 works the distance out for you, and Strength / Average nearest are under Advanced. Without From wired the face says "Wire the points that give into From".
+- Smooth Points: evens points out by averaging with their neighbours. Smooth the places (a jittered ball becomes round again without the points bunching up), the colours, the sizes or a value of your own; Strength and Times say how much. "Only selected" works like the other point nodes.
+- Merge Close Points: points closer than a distance become one point at the average place with the average colour and values. Triangles are renumbered and any that fold flat are removed. A "How many left" number output tells how many points remain.
+- Count Nearby: stores how many other points are close to each point as the value `nearby`, and a 0 to 1 `crowded`, so Set Value, Select Points (By a value) and Point Formula can use how packed the points are. Its picture shows crowded places warm and lonely ones cool.
+- Join Nearby Points: draws a thin line from each point to its nearest few (Links per point, Longest line), the constellation / network look. The lines are a real 3D Model (a path can only hold one line), shown as a picture straight away and ready for Glow, or wire the 3D Model output into a 3D Scene. Lines can take each point's colour. Up to 120,000 lines.
+- Template "Lines between nearby dots" (3D): a ball of dots joined by glowing lines over a night backdrop.
+- Under the hood: a fast neighbour finder for points (a grid), used by all five neighbour nodes; 200,000 points answer in well under a second.
+
+### Changed
+- A node that only makes points (Delete by Rule, Jitter Points, Noise Move...) now shows its points in the viewer instead of "This node has no image to show yet". Preview only; nothing is wired.
+- Effects hand their work to the graphics card in one go per frame instead of once per effect: a chain of 50 effects went from 50 hand-offs to 1, so long chains run smoother, especially on phones.
+- Points that carry a pick are handled on the processor by Jitter, Noise Move, Attract and Set Value, so very large clouds (50,000+) with a pick no longer use the card's fast path.
+- The code editor in the Inspector (used by Custom Shader) can now show a plain "what is wrong" line under the text, in red. Point Formula uses it for its line-numbered messages.
+- Sound (audio, MIDI) and letter effects still have no points form; the check lists why.
+
 ## [0.90.0-beta.11] - 2026-12-11
 
 Feedback that loops through your own effects, your own saved nodes in the Add menu, and a faster node graph.

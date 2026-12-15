@@ -103,6 +103,7 @@ const curved = (p: Record<string, unknown>) => p.layout === 'ring' || p.layout =
 
 export default defineNode({
   id: 'frame-array',
+  limitable: false, // no Only affect: see ONLY_AFFECT_OPTED_OUT in only-affect.test.ts
   title: 'Frame Array',
   category: 'time',
   description: 'Shows many frames of a clip at once as panes standing in 3D space, so time becomes a direction you can look along: a stack, a row, a ring, a spiral staircase, a block or a corridor of frames, with a camera that swings or orbits around it.',

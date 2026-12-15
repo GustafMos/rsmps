@@ -12,6 +12,8 @@
  */
 import { srgbToOklab } from './pixel-color';
 import { crowdPosition, type CrowdTrajectory } from './rearrange-crowd';
+import { evalCurve } from './util-curve';
+import type { CurveValue } from '../types';
 
 /** How much walking across the whole picture counts against colour. */
 const POS_WEIGHT = 0.5;
@@ -263,7 +265,7 @@ export function solveAssignment(input: SolveInput): Int32Array {
 /* Motion                                                                                                                          */
 /* ----------------------------------------------------------------------------------------------------------------------------- */
 
-export type RearrangeEasing = 'smooth' | 'linear' | 'slow-start' | 'slow-end';
+export type RearrangeEasing = 'smooth' | 'linear' | 'slow-start' | 'slow-end' | 'custom';
 export type RearrangePath = 'crowd' | 'straight' | 'swirl' | 'arc';
 
 export function ease(name: string, t: number): number {
@@ -294,6 +296,10 @@ export interface MotionOptions {
   stagger: number;
   staggerBy: 'distance' | 'random';
   easing: string;
+  /** The drawn speed curve, used when `easing` is 'custom'. Its output is not clamped, so a curve that goes above 1 overshoots. */
+  curve?: CurveValue;
+  /** 0..1, crowd path only: 0 = pixels glide in without swinging past their spot, 1 = the original swinging crowd. Default 1. */
+  bounce?: number;
   /** 0..1 tint toward the target picture's colours. */
   blend: number;
   /** The simulated crowd, used when `path` is 'crowd' (without it the pixels go in straight lines). */
@@ -323,6 +329,27 @@ function hash01(i: number): number {
 }
 
 /**
+ * Takes the swinging out of a crowd position `c` (cell units, in place). The move from the start `s` to the target `g` is split into
+ * how far along the trip the pixel is and how far off to the side. With `bounce` 0 the along-trip part is just the speed curve value
+ * `e` (so a pixel never passes its spot unless the drawn curve itself goes above 1), and the sideways jostle stays but fades to nothing
+ * at both ends. With `bounce` 1 the crowd position is left exactly as simulated.
+ */
+function calmCrowd(c: number[], sx: number, sy: number, gx: number, gy: number, e: number, bounce: number): void {
+  const tx = gx - sx;
+  const ty = gy - sy;
+  const len2 = tx * tx + ty * ty;
+  const dx = c[0] - sx;
+  const dy = c[1] - sy;
+  const a = len2 > 1e-9 ? (dx * tx + dy * ty) / len2 : 0; // how far along the trip the crowd has taken it
+  const px = dx - tx * a; // the sideways part
+  const py = dy - ty * a;
+  const along = e + (a - e) * bounce;
+  const side = e > 0 && e < 1 ? bounce + (1 - bounce) * Math.min(1, 4 * e * (1 - e)) : 0;
+  c[0] = sx + tx * along + px * side;
+  c[1] = sy + ty * along + py * side;
+}
+
+/**
  * Where every pixel is, and what colour, at `opts.t`. Particle i is source cell i: it starts at its own cell in picture A and ends at
  * cell dest[i], the place it fills in picture B. `from` / `into` are straight rgba bytes of the cells (cols*rows*4).
  */
@@ -345,6 +372,7 @@ export function particlesAt(grid: CellGrid, dest: Int32Array, from: ArrayLike<nu
   const cy = height / 2;
   const blend = Math.min(1, Math.max(0, opts.blend));
   const xy = [0, 0];
+  const bounce = Math.min(1, Math.max(0, opts.bounce ?? 1));
   for (let i = 0; i < n; i++) {
     const j = dest[i];
     const sx = ((i % cols) + 0.5) * cw;
@@ -356,11 +384,14 @@ export function particlesAt(grid: CellGrid, dest: Int32Array, from: ArrayLike<nu
       const d = opts.staggerBy === 'random' ? hash01(i) : 1 - Math.hypot(tx - sx, ty - sy) / maxDist; // the longest trips leave first
       local = (opts.t - d * stagger) / (1 - stagger);
     }
-    const e = ease(opts.easing, local);
+    const e = opts.easing === 'custom' && opts.curve ? evalCurve(opts.curve, Math.min(1, Math.max(0, local)), { loop: false }) : ease(opts.easing, local);
     let x = sx + (tx - sx) * e;
     let y = sy + (ty - sy) * e;
     if (opts.path === 'crowd' && opts.crowd) {
-      crowdPosition(opts.crowd, i, e, tx / cw, ty / ch, xy);
+      const gx = tx / cw;
+      const gy = ty / ch;
+      crowdPosition(opts.crowd, i, e, gx, gy, xy);
+      if (bounce < 1) calmCrowd(xy, sx / cw, sy / ch, gx, gy, e, bounce);
       x = xy[0] * cw;
       y = xy[1] * ch;
     } else if (opts.path !== 'straight' && opts.path !== 'crowd' && e > 0 && e < 1) {

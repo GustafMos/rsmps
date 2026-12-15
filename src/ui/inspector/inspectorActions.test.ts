@@ -13,6 +13,7 @@ const { registerBuiltins } = await import('../../engine/nodes');
 const { createGraph } = await import('../../engine/graph');
 const { INSPECTOR_ACTIONS, actionsFor, sectionsOf } = await import('./inspectorActions');
 const { pagesOf, shownPage } = await import('./inspectorTabs');
+import { stampIntoLandscape } from '../../engine/lib/terrain-stamp-setup';
 import { makeNormalMap, maskByFacing } from '../../engine/lib/facing-setup';
 import { TURN_INTO, materialOf } from '../../engine/lib/materials-setup';
 import type { Io } from '../../io/api';
@@ -169,6 +170,49 @@ describe('inspector actions', () => {
     }
   });
 
+  it('offers "Freeze into 3D" on Person Mask, Track Camera and World AR Camera, one undo step, wires visible', () => {
+    for (const type of ['person-mask', 'track-camera', 'world-ar']) {
+      const node: NodeInstance = { id: 'n', type, x: 0, y: 0, params: {} };
+      expect(actionsFor(ctxFor(setup([node]), node)).map((a) => a.id), type).toContain('freeze-into-3d');
+    }
+    const nodes: NodeInstance[] = [
+      { id: 'v', type: 'solid', x: 0, y: 0, params: {} },
+      { id: 'p', type: 'person-mask', x: 300, y: 0, params: {} },
+    ];
+    const ed = setup(nodes);
+    ed.connect({ node: 'v', port: 'image' }, { node: 'p', port: 'image' });
+    const before = ed.level.nodes.length;
+    const id = ed.freezeIntoSpace('p')!;
+    expect(ed.level.nodes.find((n) => n.id === id)!.type).toBe('freeze-to-points');
+    expect(ed.level.edges.filter((e) => e.to.node === id).map((e) => e.to.port).sort()).toEqual(['image', 'mask']);
+    ed.undo();
+    expect(ed.level.nodes.length).toBe(before);
+  });
+
+  it('offers the Find Objects setups: each one undo step, wires visible, twice adds nothing', () => {
+    const nodes: NodeInstance[] = [
+      { id: 'v', type: 'solid', x: 0, y: 0, params: {} },
+      { id: 'f', type: 'find-objects', x: 300, y: 0, params: {} },
+    ];
+    const ed = setup(nodes);
+    expect(actionsFor(ctxFor(ed, nodes[1])).map((a) => a.id)).toContain('find-objects-looks');
+    expect(actionsFor(ctxFor(ed, nodes[0])).map((a) => a.id)).not.toContain('find-objects-looks');
+    expect(ed.setUpFindObjects('f', 'looks')).toBeNull(); // no picture yet: a toast, nothing added
+    expect(ed.level.nodes).toHaveLength(2);
+    ed.connect({ node: 'v', port: 'image' }, { node: 'f', port: 'image' });
+    for (const [what, types] of [['looks', ['track', 'region-fx', 'region-overlay']], ['names', ['region-overlay']], ['freeze', ['region-filter', 'regions-to-mask', 'freeze-to-points']]] as const) {
+      const before = ed.level.nodes.length;
+      const id = ed.setUpFindObjects('f', what, 'bowl')!;
+      expect(id, what).toBeTruthy();
+      expect(ed.level.nodes.length - before, what).toBe(types.length);
+      const again = ed.level.nodes.length;
+      ed.setUpFindObjects('f', what, 'bowl');
+      expect(ed.level.nodes.length, `${what} twice`).toBe(again);
+      ed.undo();
+      expect(ed.level.nodes.length, `${what} undo`).toBe(before);
+    }
+  });
+
   it('applies never throws for any node type with default params', () => {
     for (const def of registry.list()) {
       const node: NodeInstance = { id: 'n', type: def.id, x: 0, y: 0, params: {} };
@@ -229,5 +273,41 @@ describe('inspector actions', () => {
     expect(ed.level.nodes.find((n) => n.id === nid)!.params.source).toBe('depth');
     expect(ed.level.edges.map((e) => `${e.from.port}>${e.to.port}`)).toEqual(['depth>image']);
     ed.editLevel((g) => { expect(makeNormalMap(g, registry, 'd').created).toBe(false); return g; });
+  });
+});
+
+describe('stamp into a landscape', () => {
+  it('adds Hills, Stamp into Terrain and Terrain 3D, wired, in one edit; offered on a 3D Object and a Rock', () => {
+    for (const type of ['object-3d', 'rock']) {
+      const node: NodeInstance = { id: 'o', type, x: 0, y: 0, params: {} };
+      const ed = setup([node]);
+      expect(actionsFor(ctxFor(ed, node)).map((a) => a.id)).toContain('stamp-land');
+      const r = stampIntoLandscape(ed.level, registry, 'o');
+      expect(r.created).toBe(true);
+      const types = r.graph.nodes.map((n) => n.type);
+      expect(types).toEqual([type, 'terrain-hills', 'terrain-stamp', 'terrain-3d']);
+      const wires = r.graph.edges.map((e) => `${e.from.port}>${r.graph.nodes.find((n) => n.id === e.to.node)!.type}.${e.to.port}`).sort();
+      expect(wires).toEqual(['model>terrain-stamp.model', 'terrain>terrain-3d.terrain', 'terrain>terrain-stamp.terrain']);
+      expect(stampIntoLandscape(r.graph, registry, 'o').created).toBe(false);
+    }
+    const other: NodeInstance = { id: 'g', type: 'gradient', x: 0, y: 0, params: {} };
+    expect(actionsFor(ctxFor(setup([other]), other)).map((a) => a.id)).not.toContain('stamp-land');
+  });
+});
+
+describe('set on fire', () => {
+  it('is offered on a node with a points output and wires one Smoke & Fire in one undo step', () => {
+    const node: NodeInstance = { id: 'p', type: 'to-points', x: 0, y: 0, params: {} };
+    const ed = setup([node]);
+    expect(actionsFor(ctxFor(ed, node)).map((a) => a.id)).toContain('set-on-fire');
+    const id = ed.setOnFire('p')!;
+    expect(ed.level.nodes.find((n) => n.id === id)!.type).toBe('smoke-fire-3d');
+    expect(ed.level.edges.map((e) => `${e.from.node}.${e.from.port}>${e.to.port}`)).toEqual(['p.points>points']);
+    expect(ed.setOnFire('p')).toBe(id);
+    expect(ed.level.nodes.length).toBe(2);
+    ed.undo();
+    expect(ed.level.nodes.length).toBe(1);
+    const other: NodeInstance = { id: 'g', type: 'gradient', x: 0, y: 0, params: {} };
+    expect(actionsFor(ctxFor(setup([other]), other)).map((a) => a.id)).not.toContain('set-on-fire');
   });
 });

@@ -38,6 +38,16 @@ export function hiddenCompatible(g: GraphDoc, reg: Registry, node: NodeInstance,
   const visible = new Map(visibleParams(def, node.params).map(([k, p]) => [k, p] as const));
   const out: string[] = [];
   for (const c of compatibleSockets(g, reg, node.id, from)) {
+    // an input the node keeps out of sight until asked for (the Mask socket of Only affect) opens for a wire that fits it
+    if (c.kind === 'input') {
+      const d = (def.inputs as Record<string, { visibleIf?: (p: Record<string, unknown>) => boolean }>)[c.port];
+      if (d?.visibleIf && !c.wired && !shownPins.has(c.port)) {
+        let shown = true;
+        try { shown = d.visibleIf({ ...node.params, __pinned: [...shownPins] }); } catch { /* keep it hidden-safe */ }
+        if (!shown) out.push(c.port);
+      }
+      continue;
+    }
     if (c.kind !== 'param' || !isParamPort(def, c.port) || wired.has(c.port) || shownPins.has(c.port)) continue;
     // a plain setting must be visible now; a bundle or Motion port (no setting of its own) opens with its settings
     if (c.port in def.params && !visible.has(c.port)) continue;

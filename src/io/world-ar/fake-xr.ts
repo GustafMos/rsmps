@@ -171,6 +171,8 @@ export class FakeXrSession implements XrSessionLike {
    * the AR reference space; `sh` = the 27 spherical harmonics numbers (default: a uniform sky of `ambient`).
    */
   light: { direction: [number, number, number]; intensity: [number, number, number]; ambient?: number; sh?: number[] } | null = { direction: [0, 1, 0], intensity: [1, 1, 1], ambient: 0.3 };
+  /** How many times the page read the depth picture. */
+  depthReads = 0;
   /** Light probes handed out, and estimates read. */
   probes = 0;
   lightReads = 0;
@@ -310,6 +312,7 @@ export class FakeXrSession implements XrSessionLike {
       ...(this.granted.includes('depth-sensing')
         ? {
             getDepthInformation: (): XrCpuDepthLike | null => {
+              this.depthReads++;
               if (this.room && this.viewer) {
                 const { width, height } = this.roomDepthSize;
                 const data = roomDepth(this.room, this.viewer, this.lens, width, height, this.noise);

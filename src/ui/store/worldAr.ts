@@ -3,6 +3,7 @@
  * into the graph (the take into the node, the camera clip into a new Media In node next to it).
  */
 import pkg from '../../../package.json';
+import { upstream } from '../../engine/graph';
 import type { CardMode } from '../../engine/lib/xr-math';
 import type { WorldArTake } from '../../io/world-ar/controller';
 import { createArOverlay } from '../worldAr/overlay';
@@ -36,7 +37,11 @@ export function openWorldAr(app: Ctx, nodeId: string, fullId: string): void {
   // what stands in the room is what the viewer shows; with nothing viewed, this camera's own first user cannot be guessed
   const shown = ed.state.viewedNodeId && ed.state.viewedNodeId !== fullId ? ed.state.viewedNodeId : null;
   if (!shown) return ed.toast('View the node you want to see in the room first (the eye on a node, for example your 3D Object), then press Start AR.', 'info');
-  const overlay = createArOverlay();
+  // Freeze into Points nodes that show what this camera sees: the button in the bar catches the frame they draw next
+  const g0 = ed.state.graph;
+  const shownUp = upstream(g0, shown);
+  const freezeIds = g0.nodes.filter((n) => n.type === 'freeze-to-points' && shownUp.has(n.id) && upstream(g0, n.id).has(nodeId)).map((n) => n.id);
+  const overlay = createArOverlay(document, freezeIds.length ? { freeze: () => ed.pressFreezeNow(freezeIds) } : {});
   const params = node?.params ?? {};
   let recorded = false;
   let tookTake = false;
@@ -62,6 +67,7 @@ export function openWorldAr(app: Ctx, nodeId: string, fullId: string): void {
     card: { mode: (params.cardMode as CardMode) ?? 'upright', width: Number(params.cardWidth ?? 0.5) || 0.5 },
     overlay: overlay.root,
     edit: createArEditHost(app, nodeId),
+    onNote: (text) => ed.toast(text, 'info'),
     onState: (s) => overlay.update(s),
     onTake: saveTake,
   }).then(

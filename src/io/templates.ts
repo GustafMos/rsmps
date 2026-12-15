@@ -3,6 +3,7 @@
  * graphs that need no media; the rest reuse the built-in presets (a Media In shows its "Drop your clip here" label while it is empty).
  * Every template is evaluated at frame 0 against the real registry by templates.test.ts, so they cannot rot.
  */
+import { withCurrentEdition } from './project-upgrade';
 import { fallingShapesScene } from './templates-physics';
 import { DEFAULT_PROJECT, type Edge, type GraphDoc, type NodeInstance, type ProjectSettings } from '../engine/types';
 
@@ -416,6 +417,104 @@ function make(t: Omit<Template, 'requires'> & { requires?: string[] }): Template
   return { ...t, graph: { ...t.graph, name: t.title }, requires: t.requires ?? typesOf(t.graph) };
 }
 
+
+/**
+ * "Frozen in space": no clip, camera or download. A cube glides along a line through a 3D Scene filmed by a slowly swaying Camera;
+ * Freeze into Points catches it at 0.6, 1.4 and 2.2 s and leaves cube statues standing in the room while the object and the camera move on.
+ * Picture, Depth and Camera of the scene feed the Freeze node; a gradient sits behind the picture. Step notes are in the frame's title.
+ */
+function frozenInSpaceGraph(): GraphDoc {
+  const g = placed(
+    build(
+      'Frozen in space',
+      [
+        { id: 'route', type: 'path-3d', label: 'Route of the cube', params: { shape: 'line', size: 7, height: 0 } },
+        { id: 'glide', type: 'follow-path', label: 'Glides along the route', params: { mode: 'once', face: false } },
+        { id: 'cube', type: 'object-3d', label: 'The cube that moves (swap for anything)', params: { shape: 'cube', objectScale: 0.7, baseColor: [1, 0.45, 0.2, 1], posY: 0 } },
+        { id: 'cam', type: 'camera', label: 'Camera, slowly swaying', params: { rig: 'orbit', distance: 6.5, elevation: 18, motion: 'sway', motionAmount: 0.15, cycles: 1, fov: 45 } },
+        { id: 'room', type: 'scene-3d', label: '3D Scene (swap for your video)' },
+        { id: 'who', type: 'image-to-mask', label: 'What to freeze: the cube', params: { channel: 'alpha' } },
+        { id: 'fz', type: 'freeze-to-points', label: 'Freeze into Points: the statues', params: { moments: [0.6, 1.4, 2.2], depthIs: 'scene', detail: 5000 } },
+        { id: 'bg', type: 'gradient', label: 'Backdrop', params: { angle: 90, colors: [[0.07, 0.06, 0.16], [0.28, 0.2, 0.45]] } },
+        { id: 'show', type: 'merge', label: 'Statues over the backdrop' },
+        OUT,
+      ],
+      [
+        'route.path>glide.path',
+        'glide.motion>cube.xform@motion',
+        'cube.model>room.models',
+        'cam.camera>room.camera',
+        'room>who',
+        'room>fz.image',
+        'who.mask>fz.mask',
+        'room.depth>fz.depth',
+        'cam.camera>fz.camera',
+        'bg>show.background',
+        'fz>show.foreground',
+        'show>out',
+      ],
+      { duration: 4, loop: false },
+    ),
+    {
+      route: [0, 0], glide: [300, 0], cube: [600, 0], cam: [300, 300], room: [900, 0], who: [1200, 260], fz: [1500, 60], bg: [1500, 360], show: [1800, 160], out: [2100, 160],
+    },
+  );
+  return {
+    ...g,
+    nodes: g.nodes.map((n) => ({ ...n, frame: 'steps' })),
+    frames: [{ id: 'steps', label: '1 Press play.  2 Move the playhead, press Freeze now.  3 Swap the 3D Scene for your video + Person Mask.', color: '#7aa2ff' }],
+  };
+}
+
+/**
+ * "Every thing its own look": no camera or download. Drifting noise makes bright blobs; Detect Blobs finds them (with real outlines), Track keeps
+ * each one's id, Effects On Regions gives each its own effect (random, cut to its outline) and Region Overlay writes a tag on it.
+ * A Find Objects node is wired to the same picture but idle: it finds named things (people, cups...) in a camera or video, so swap it in for
+ * Detect Blobs by moving the wire from Detect Blobs' Regions to Find Objects' Objects. Step notes are in the frame's title.
+ */
+function everyThingGraph(): GraphDoc {
+  const g = placed(
+    build(
+      'Every thing its own look',
+      [
+        { id: 'bg', type: 'gradient', label: 'Dark background', params: { kind: 'linear', colors: [[0.02, 0.02, 0.07], [0.06, 0.04, 0.1]] } },
+        { id: 's0', type: 'shape', label: 'Colorful shape 1', params: { kind: 'ellipse', x: 0.14, y: 0.3, width: 0.22, height: 0.22, fill: [1, 0.2, 0.25, 1], sides: 6 } },
+        { id: 's1', type: 'shape', label: 'Colorful shape 2', params: { kind: 'star', x: 0.34, y: 0.7, width: 0.26, height: 0.26, fill: [1, 0.85, 0.1, 1], sides: 6 } },
+        { id: 's2', type: 'shape', label: 'Colorful shape 3', params: { kind: 'polygon', x: 0.52, y: 0.3, width: 0.24, height: 0.24, fill: [0.1, 0.9, 0.4, 1], sides: 6 } },
+        { id: 's3', type: 'shape', label: 'Colorful shape 4', params: { kind: 'ellipse', x: 0.7, y: 0.72, width: 0.26, height: 0.2, fill: [0.1, 0.7, 1, 1], sides: 6 } },
+        { id: 's4', type: 'shape', label: 'Colorful shape 5', params: { kind: 'star', x: 0.86, y: 0.3, width: 0.24, height: 0.24, fill: [0.9, 0.2, 1, 1], sides: 6 } },
+        { id: 'm1', type: 'merge', label: 'Add shape 1' },
+        { id: 'm2', type: 'merge', label: 'Add shape 2' },
+        { id: 'm3', type: 'merge', label: 'Add shape 3' },
+        { id: 'm4', type: 'merge', label: 'Add shape 4' },
+        { id: 'm5', type: 'merge', label: 'Add shape 5' },
+        { id: 'src', type: 'scroll', label: 'Drifting shapes (swap for your camera or video)', params: { cyclesX: 1, cyclesY: 0 } },
+        { id: 'find', type: 'detect-blobs', label: 'Finds bright blobs', params: { mode: 'saturated', threshold: 0.5, blur: 3, label: 'blob', maxSize: 30, mergeDistance: 0 } },
+        { id: 'follow', type: 'track', label: 'Keeps each one the same one' },
+        { id: 'fx', type: 'region-fx', label: 'A different look on each', params: { fxA: 'invert', fxB: 'tint', fxC: 'pixelate', fxD: 'hide', give: 'random', cut: 'auto' } },
+        { id: 'tags', type: 'region-overlay', label: 'Name tags', params: { style: 'brackets', showLabel: true, perId: true, labelTemplate: '{label} {id}' } },
+        { id: 'things', type: 'find-objects', label: 'Finds named things in a camera or video (swap in for Detect Blobs)' },
+        OUT,
+      ],
+      [
+        'bg>m1.background', 's0>m1.foreground', 'm1>m2.background', 's1>m2.foreground', 'm2>m3.background', 's2>m3.foreground', 'm3>m4.background', 's3>m4.foreground', 'm4>m5.background', 's4>m5.foreground', 'm5>src',
+        'src>find', 'find.regions>follow.regions',
+        'src>fx.image', 'follow.regions>fx.regions',
+        'fx>tags.image', 'follow.regions>tags.regions',
+        'tags>out',
+        'src>things.image',
+      ],
+      { duration: 6, loop: true },
+    ),
+    { bg: [0, 0], s0: [0, 200], s1: [0, 400], s2: [0, 600], s3: [0, 800], s4: [0, 1000], m1: [300, 0], m2: [600, 0], m3: [900, 0], m4: [1200, 0], m5: [1500, 0], src: [1800, 0], find: [2100, 0], follow: [2400, 0], fx: [2700, 0], tags: [3000, 0], out: [3300, 0], things: [2100, 300] },
+  );
+  return {
+    ...g,
+    nodes: g.nodes.map((n) => ({ ...n, frame: 'steps' })),
+    frames: [{ id: 'steps', label: '1 Press play: every blob gets its own look.  2 Change an effect on A Different look on each.  3 Use a camera or video: move the wire from Detect Blobs to Find Objects.', color: '#7aa2ff' }],
+  };
+}
+
 const gold = [0.95, 0.72, 0.25, 1];
 
 export const TEMPLATES: Template[] = [
@@ -460,6 +559,37 @@ export const TEMPLATES: Template[] = [
 
   /* ------------------------------------------ Video art ------------------------------------------ */
   make({
+    id: 'build-your-own-glitch',
+    title: 'Build your own glitch',
+    group: 'Video art',
+    description: 'A glitch made from small parts: split the colors, tear rows, pixelate patches, and let random bursts switch it on and off. Follow the numbers 1 to 5.',
+    graph: build(
+      'Build your own glitch',
+      [
+        { id: 'bg', at: [0, 0], type: 'pattern', label: 'Your picture (swap me)', params: { kind: 'checker', cellSize: 90, colorA: [0.95, 0.2, 0.5, 1], colorB: [0.1, 0.12, 0.5, 1] } },
+        { id: 'txt', at: [300, 0], type: 'text', label: 'Your words', params: { text: 'GLITCH', fontSize: 340, weight: 900 } },
+        { id: 'pic', at: [600, 0], type: 'merge', label: 'Picture and words', params: { mode: 'normal' } },
+        { id: 'red', at: [900, 0], type: 'shift', label: '1 Color split: red right', params: { shiftX: 8, onlyG: false, onlyB: false } },
+        { id: 'blue', at: [1200, 0], type: 'shift', label: '1 Color split: blue left', params: { shiftX: -6, onlyR: false, onlyG: false } },
+        { id: 'rows', at: [1200, 420], type: 'bands', label: '2 Tear rows', params: { count: 40, variety: 0.7, reroll: 3 } },
+        { id: 'tearAmount', at: [1500, 420], type: 'math', label: '2 Tear size', params: { op: 'multiply', b: 40 } },
+        { id: 'tear', at: [1500, 0], type: 'shift', label: '2 Tears', params: { shiftX: 40 } },
+        { id: 'patches', at: [1800, 420], type: 'cells', label: '3 Blocky patches', params: { block: 32, lit: 0.12, reroll: 3 } },
+        { id: 'blocky', at: [1800, 0], type: 'pixelate', label: '3 Pixelate the patches', params: { mode: 'block-size', blockSize: 32 } },
+        { id: 'bursts', at: [900, 420], type: 'random-bursts', label: '4 Come and go', params: { rate: 4, length: 3 } },
+        { id: 'stutter', at: [2100, 0], type: 'hold-frame', label: '5 Stutter' },
+        { ...OUT, at: [2400, 0] },
+      ],
+      [
+        'bg>txt.size', 'bg>pic.background', 'txt>pic.foreground',
+        'pic>red', 'red>blue', 'blue>tear', 'rows>tear.map',
+        'bursts.value>tearAmount.a', 'tearAmount.value>tear.shiftX',
+        'tear>blocky', 'patches.mask>blocky.mask', 'bursts.value>blocky.mix',
+        'blocky>stutter', 'bursts.value>stutter.hold', 'stutter>out',
+      ],
+    ),
+  }),
+  make({
     id: 'regions-different-effects',
     title: 'Different effects on tracked regions',
     group: 'Video art',
@@ -476,6 +606,13 @@ export const TEMPLATES: Template[] = [
       ],
       ['src>find', 'find.regions>follow.regions', 'src>fx.image', 'follow.regions>fx.regions', 'fx>out'],
     ),
+  }),
+  make({
+    id: 'every-thing-its-own-look',
+    title: 'Every thing its own look',
+    group: 'Video art',
+    description: 'Colorful shapes drift across a dark picture and every one gets its own effect and a name tag, even as it moves. Swap the shapes for a camera or video to do it to real things.',
+    graph: everyThingGraph(),
   }),
   make({
     id: 'regions-boxes-moving',
@@ -730,6 +867,27 @@ export const TEMPLATES: Template[] = [
 
   /* ------------------------------------------ 3D ------------------------------------------ */
   make({
+    id: 'explosion-in-footage',
+    title: 'Explosion in your footage',
+    group: '3D',
+    description: 'Drop in a clip you filmed while moving, press Track on Track Camera, and an explosion goes off on the floor of your shot, lighting it and throwing shadows.',
+    needs: 'clip',
+    graph: build(
+      'Explosion in your footage',
+      [
+        { id: 'src', type: 'media-in', at: [0, 0], label: 'Drop your clip here (the camera must move)' },
+        { id: 'track', type: 'track-camera', at: [290, 0], label: 'Press Track here' },
+        { id: 'boom', type: 'explosion-3d', at: [290, 340], label: 'Explosion', params: { positionX: 0, positionY: 0.4, positionZ: 1.5, size: 0.8, goOffAt: 0.5 } },
+        { id: 'floor', type: 'object-3d', at: [290, 700], label: 'Floor that catches light and shadows', params: { shape: 'plane', objectScale: 6, rotX: 0, rotY: 0, rotZ: 0, posX: 0, posY: 0, posZ: 1.5, catcher: true } },
+        { id: 'scene', type: 'scene-3d', at: [640, 340], label: '3D on the shot', params: { groundShadow: false, lightElevation: 55, ambient: 0.25 } },
+        { id: 'wrap', type: 'light-wrap', at: [940, 340], params: { width: 28, strength: 0.6 } },
+        OUT,
+      ],
+      ['src>track', 'track.camera>scene.camera', 'src>scene.size', 'boom.model>scene.models', 'floor.model>scene.models', 'scene>wrap.foreground', 'src>wrap.background', 'wrap>out'],
+    ),
+  }),
+
+  make({
     id: 'donut-sprinkles',
     title: 'Donut with sprinkles',
     group: '3D',
@@ -813,6 +971,43 @@ export const TEMPLATES: Template[] = [
       ],
       ['ball.model>dots.model', 'dots.points>join.points', 'join>glow', 'sky>over.background', 'glow>over.foreground', 'over>out'],
       { width: 1280, height: 720, duration: 4, loop: true },
+    ),
+  }),
+
+  make({
+    id: 'tear-a-picture',
+    title: 'Tear a picture',
+    group: '3D',
+    description: 'A picture is ripped from the top like a page, with a ragged, light paper edge. Swap the pattern for your own picture, or change How it tears and Toughness on Tear Apart.',
+    graph: build(
+      'Tear a picture',
+      [
+        { id: 'pic', type: 'pattern', at: [0, 0], label: 'Picture to tear (swap for yours)', params: { kind: 'dots', colorA: [0.98, 0.78, 0.25, 1], colorB: [0.9, 0.3, 0.35, 1] } },
+        { id: 'tear', type: 'tear-apart', at: [320, 0], label: 'Tear it', params: { material: 'paper', how: 'rip', raggedness: 0.6 } },
+        { id: 'sky', type: 'gradient', at: [320, 440], label: 'Backdrop', params: { angle: 90, colors: [[0.16, 0.18, 0.28], [0.42, 0.5, 0.66]] } },
+        { id: 'over', type: 'merge', at: [640, 0], label: 'On the backdrop', params: { mode: 'normal' } },
+        { ...OUT, at: [960, 0] },
+      ],
+      ['pic>tear.what', 'sky>over.background', 'tear>over.foreground', 'over>out'],
+      { width: 1280, height: 720, duration: 4, loop: false },
+    ),
+  }),
+
+  make({
+    id: 'pull-slime-apart',
+    title: 'Pull slime apart',
+    group: '3D',
+    description: 'A glossy lump of slime is pulled apart: it stretches into sticky strands that thin, sag and snap. Change Stretchiness and the color on Tear Apart.',
+    graph: build(
+      'Pull slime apart',
+      [
+        { id: 'tear', type: 'tear-apart', at: [0, 0], label: 'Pull the slime', params: { material: 'goo', how: 'pulled' } },
+        { id: 'sky', type: 'gradient', at: [0, 440], label: 'Backdrop', params: { angle: 90, colors: [[0.12, 0.1, 0.22], [0.4, 0.3, 0.55]] } },
+        { id: 'over', type: 'merge', at: [320, 0], label: 'On the backdrop', params: { mode: 'normal' } },
+        { ...OUT, at: [640, 0] },
+      ],
+      ['sky>over.background', 'tear>over.foreground', 'over>out'],
+      { width: 1280, height: 720, duration: 4, loop: false },
     ),
   }),
 
@@ -1127,6 +1322,14 @@ export const TEMPLATES: Template[] = [
   }),
 
   make({
+    id: 'frozen-in-space',
+    title: 'Frozen in space',
+    group: '3D',
+    description: 'A cube glides across a 3D room filmed by a slowly moving camera and leaves cube statues standing in the room behind it. Press play, then swap the cube for your own video.',
+    graph: frozenInSpaceGraph(),
+  }),
+
+  make({
     id: 'neon-tube-drawing-on',
     title: 'Neon tube drawing on',
     group: '3D',
@@ -1223,6 +1426,25 @@ export const TEMPLATES: Template[] = [
         OUT,
       ],
       ['mtn.terrain>land.terrain', 'lake.water>land.water', 'land>out'],
+    ),
+  }),
+
+  make({
+    id: 'mountain-from-model',
+    title: 'Mountain from a model',
+    group: '3D',
+    description: 'A rock is pressed into rolling hills like a stamp, then rain weathers it into a mountain. Swap the Rock for any 3D shape, or move and size it on Stamp into Terrain.',
+    graph: build(
+      'Mountain from a model',
+      [
+        { id: 'rock', type: 'rock', params: { seed: 5 } },
+        { id: 'hills', type: 'terrain-hills', params: { seed: 4 }, at: [0, 420] },
+        { id: 'stamp', type: 'terrain-stamp', params: { size: 0.55, blend: 0.5 } },
+        { id: 'rain', type: 'terrain-erosion' },
+        { id: 'land', type: 'terrain-3d', params: { spin: 1 } },
+        OUT,
+      ],
+      ['hills.terrain>stamp.terrain', 'rock.model>stamp.model', 'stamp.terrain>rain.terrain', 'rain.terrain>land.terrain', 'land>out'],
     ),
   }),
 
@@ -1593,7 +1815,7 @@ export function availableTemplates(registry: { get(id: string): unknown }): Temp
 }
 
 /** A fresh copy of a template's graph (templates are shared constants; never hand the original to the editor). */
-export const templateGraph = (t: Template): GraphDoc => structuredClone(t.graph);
+export const templateGraph = (t: Template): GraphDoc => withCurrentEdition(structuredClone(t.graph));
 
 /** True when a project has nothing in it yet: only empty media sources and outputs (what a new tab starts with). */
 export function isBlankGraph(graph: GraphDoc, registry: { get(id: string): { category?: string } | undefined }): boolean {

@@ -155,6 +155,7 @@ export const MODEL_CATALOGUE: readonly ModelEntry[] = [
     mean: [0.485, 0.456, 0.406],
     std: [0.229, 0.224, 0.225],
   },
+  // Find Objects' outline model (RF-DETR-Seg Nano) ships with the app like the object finder: it is not listed here. See FIND_OBJECTS_MODEL.
 ];
 
 /** Both files of the style transfer model, in download order. */

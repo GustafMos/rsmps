@@ -33,7 +33,7 @@ export const POINTS_CONVERSIONS: Conversion[] = [
   {
     from: 'model',
     to: 'points',
-    ways: [{ id: 'model-to-points', chip: 'model → points', describe: 'Every corner of the 3D model becomes a point with its colour and direction. The points remember the faces, so they turn back into the same model.', insertNode: 'to-points' }],
+    ways: [{ id: 'model-to-points', chip: 'model → points', describe: 'Every corner of the 3D model becomes a point with its colour and direction. The points remember the faces, so they turn back into the same model. Smoke, fire and fog in the model give a point wherever the cloud is thick enough (how thick is in the point\'s colour alpha).', insertNode: 'to-points' }],
   },
   {
     from: 'palette',

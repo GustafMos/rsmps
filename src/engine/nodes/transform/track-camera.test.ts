@@ -144,6 +144,11 @@ describe('Track Camera', () => {
     expect(c0.kind).toBe('camera');
     expect(Math.hypot(c0.position[0] - c1.position[0], c0.position[2] - c1.position[2])).toBeGreaterThan(0.5);
     expect(c0.position[1]).toBeGreaterThan(1.2);
+    // it carries the spots it solved (at most 400, plain numbers), and they are the stored points
+    expect(Array.isArray(c0.known)).toBe(true);
+    expect(c0.known!.length % 3).toBe(0);
+    expect(c0.known!.length).toBeGreaterThan(30);
+    expect(c0.known!.length).toBeLessThanOrEqual(1200);
 
     // the dots: drawn where the stored points project; with "Show track points" off the footage is untouched
     const off = withParams(done, node, { showPoints: false });

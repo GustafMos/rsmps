@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react';
+import { useState, type ComponentType } from 'react';
 import type { AnyNodeDef, NodeInstance } from '../../engine/types';
 import type { Editor } from '../store/editor';
 import type { AppCtx } from '../store/context';
@@ -8,6 +8,8 @@ import { CutPanel, MoveResultPanel } from './CutPanel';
 import { canCutWithShape, canGiveOwnLoop, canMoveResult } from '../../engine/lib/boolean-setup';
 import { canPutInScene, sceneOf } from '../../engine/lib/scene-setup';
 import { canPlantTrees, scatterOf } from '../../engine/lib/environment/plant-setup';
+import { canStampIntoLand, stampIntoLandscape, stampOf } from '../../engine/lib/terrain-stamp-setup';
+import { canSetOnFire, fireOf } from '../../engine/lib/fire-setup';
 import { landColorsOf } from '../../engine/lib/terrain-land-colors-setup';
 import { canAddCape, capeOf } from '../../engine/lib/cape-setup';
 import { canMoveAlongPath, canAddFromPath, followOf, madeFromPath, cameraLooksAt, MOTION_PORT } from '../../engine/lib/path-setup';
@@ -20,6 +22,9 @@ import { TURN_INTO, TURN_INTO_LABEL, canTurnInto, materialOf, turnedIntoOf } fro
 import { looksLikeWebPage } from '../../engine/lib/live-source';
 import { FACING_CHOICES, canMakeNormalMap, canMaskByFacing, makeNormalMap, maskByFacing, normalMapOf } from '../../engine/lib/facing-setup';
 import { canLoopThroughEffect, loopEffectOf, loopThroughEffect } from '../../engine/lib/feedback-loop-setup';
+import { canFreezeInto3d } from '../../engine/lib/freeze-setup';
+import { canSetUpFindObjects } from '../../engine/lib/find-objects-setup';
+import { KNOWN_NAMES, parseLookFor } from '../../engine/lib/find-objects-math';
 import { ObjectScope, canShowObjectScope } from './ObjectScope';
 
 /** The pages of a node's inspector. Settings is always there; the others show only when they have something for the node. */
@@ -92,6 +97,54 @@ function FaceCharacter({ id, ed, app }: ActionCtx) {
       <div className="rs-caps">3D character</div>
       <button className="rs-btn" onClick={() => { if (ed.addFaceCharacterSetup(id)) frameGraph(app); }}>Move a 3D character's face with this</button>
       <p className="rs-insp__hint">Adds a 3D Character and wires Face into it, so its face and head copy yours. If a character already copies a Body Pose from the same picture, it gets your face too.</p>
+    </div>
+  );
+}
+
+const FREEZE_TEXT: Record<string, { button: string; hint: string }> = {
+  'person-mask': { button: 'Freeze this person into 3D', hint: 'Adds Freeze into Points and wires the video and this person into it. The person is caught at the playhead and stays as cubes while the video moves on. If the video comes from a camera node, that camera and a depth are wired too.' },
+  'track-camera': { button: 'Freeze something in this shot', hint: 'Adds a Person Mask, an AI Depth and Freeze into Points, all wired to this shot and its camera. Scrub to a moment and press Freeze now: the person stays in the room as cubes while the camera moves.' },
+  'world-ar': { button: 'Freeze things in the room', hint: 'Adds a Person Mask and Freeze into Points wired to this camera, so a person you catch stays in the room as cubes while you walk around.' },
+};
+function FreezeInto3d({ id, node, ed, app }: ActionCtx) {
+  const t = FREEZE_TEXT[node.type] ?? FREEZE_TEXT['person-mask'];
+  return (
+    <div className="rs-insp__sec" data-freeze-setup>
+      <div className="rs-caps">Freeze into 3D</div>
+      <button className="rs-btn" data-freeze-setup-button onClick={() => { if (ed.freezeIntoSpace(id)) frameGraph(app); }}>{t.button}</button>
+      <p className="rs-insp__hint">{t.hint}</p>
+    </div>
+  );
+}
+
+const FREEZE_NAMES = ['person', 'cup', 'bowl', 'bottle', 'chair', 'dog', 'cat', 'banana', 'apple', 'laptop', 'book', 'car'].filter((n) => KNOWN_NAMES.includes(n));
+function FindObjectsLooks({ id, node, ed, app }: ActionCtx) {
+  const looking = parseLookFor(String(node.params.lookFor ?? ''));
+  const names = looking.length ? looking : FREEZE_NAMES;
+  const [pick, setPick] = useState('');
+  const name = names.includes(pick) ? pick : names[0] ?? 'person';
+  const run = (what: 'looks' | 'names' | 'freeze') => { if (ed.setUpFindObjects(id, what, name)) frameGraph(app); };
+  return (
+    <div className="rs-insp__sec" data-find-objects-setup>
+      <div className="rs-caps">Use what it finds</div>
+      <div className="rs-insp__actions">
+        <button className="rs-btn" data-find-objects-looks onClick={() => run('looks')}>Give each thing its own look</button>
+      </div>
+      <p className="rs-insp__hint">Adds Track, Effects On Regions and names, wired for you: every thing gets a different effect and keeps it as it moves.</p>
+      <div className="rs-insp__actions">
+        <button className="rs-btn" data-find-objects-names onClick={() => run('names')}>Name tags on things</button>
+      </div>
+      <p className="rs-insp__hint">Adds a Region Overlay that writes each thing's name on it.</p>
+      <label>
+        <span className="rs-insp__hint">Which thing to freeze</span>
+        <select className="rs-select rs-select--lg" aria-label="Which thing to freeze" data-find-objects-name value={name} onChange={(e) => setPick(e.target.value)}>
+          {names.map((n) => <option key={n} value={n}>{n}</option>)}
+        </select>
+      </label>
+      <div className="rs-insp__actions">
+        <button className="rs-btn" data-find-objects-freeze onClick={() => run('freeze')}>Freeze one object into 3D</button>
+      </div>
+      <p className="rs-insp__hint">Keeps only the thing with that name, cuts it out by its shape and freezes it as cubes at the playhead.</p>
     </div>
   );
 }
@@ -217,6 +270,42 @@ function PlantTrees({ id, ed, app }: ActionCtx) {
         {scatterOf(ed.level, id) ? 'Show its trees' : 'Plant trees'}
       </button>
       <p className="rs-insp__hint">Grows a forest on this land. Adds a Tree and a Scatter on Terrain and wires them into 3D Models. Change Amount or Seed on the Scatter.</p>
+    </div>
+  );
+}
+
+function StampIntoLand({ id, ed, app }: ActionCtx) {
+  const run = () => {
+    let made = '';
+    ed.editLevel((g) => {
+      const r = stampIntoLandscape(g, ed.registry, id);
+      made = r.stampId;
+      return r.graph;
+    });
+    if (!made) return;
+    ed.select([made]);
+    frameGraph(app);
+  };
+  return (
+    <div className="rs-insp__sec" data-stamp-land-panel>
+      <div className="rs-caps">Landscape</div>
+      <button className="rs-btn" data-stamp-land onClick={run}>
+        {stampOf(ed.level, id) ? 'Show its landscape' : 'Stamp into a landscape'}
+      </button>
+      <p className="rs-insp__hint">Presses this shape into rolling land, like a stamp. Adds Hills, Stamp into Terrain and Terrain 3D, wired for you. Move and size it on the Stamp.</p>
+    </div>
+  );
+}
+
+function SetOnFire({ id, ed, app }: ActionCtx) {
+  const burning = fireOf(ed.level, id) !== null;
+  return (
+    <div className="rs-insp__sec" data-fire-panel>
+      <div className="rs-caps">Fire</div>
+      <button className="rs-btn" data-set-on-fire onClick={() => { if (ed.setOnFire(id)) frameGraph(app); }}>
+        {burning ? 'Show the fire' : 'Set on fire'}
+      </button>
+      <p className="rs-insp__hint">{burning ? 'This is already on fire. Change the flames on the Smoke & Fire 3D.' : 'Makes flames and smoke rise from these points. Adds a Smoke & Fire 3D and wires it for you.'}</p>
     </div>
   );
 }
@@ -376,12 +465,16 @@ export const INSPECTOR_ACTIONS: InspectorAction[] = [
   { id: 'body-character', page: 'add', section: 'Use it for', applies: ({ ed, node }) => node.type === 'body-pose' && has(ed, 'character-3d'), Panel: BodyCharacter },
   { id: 'animal-pose', page: 'add', section: 'Use it for', applies: ({ ed, node }) => node.type === 'animal-pose' && has(ed, 'animal-3d'), Panel: AnimalSetup },
   { id: 'face-character', page: 'add', section: 'Use it for', applies: ({ ed, node }) => node.type === 'face-capture' && !!ed.registry.get('character-3d')?.inputs.face, Panel: FaceCharacter },
+  { id: 'freeze-into-3d', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canFreezeInto3d(node, ed.registry), Panel: FreezeInto3d },
+  { id: 'find-objects-looks', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canSetUpFindObjects(node, ed.registry), Panel: FindObjectsLooks },
   { id: 'use-path', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canAddFromPath(node) && has(ed, 'polygon-mask'), Panel: UsePath },
   { id: 'animate-letters', page: 'add', section: 'Text', applies: ({ ed, node }) => node.type === 'text' && has(ed, 'write-on') && has(ed, 'letter-offset') && has(ed, 'letter-colors') && !!ed.registry.get('text')?.inputs.letters, Panel: AnimateLetters },
   { id: 'droste-wobble', page: 'add', section: 'Use it for', applies: ({ node, wired }) => node.type === 'droste' && !wired.has('edge'), Panel: Wobble },
   { id: 'switch-fade', page: 'add', section: 'Use it for', applies: ({ node }) => node.type === 'switch', Panel: SwitchFade },
   { id: 'plant-trees', page: 'add', section: 'Land', applies: ({ ed, node }) => canPlantTrees(node) && has(ed, 'scatter-terrain'), Panel: PlantTrees },
   { id: 'color-land', page: 'add', section: 'Land', applies: ({ ed, node }) => canPlantTrees(node) && has(ed, 'land-colors'), Panel: ColorLand },
+  { id: 'stamp-land', page: 'add', section: 'Land', applies: ({ ed, node }) => canStampIntoLand(node, ed.registry), Panel: StampIntoLand },
+  { id: 'set-on-fire', page: 'add', section: 'Fire', applies: ({ ed, node }) => canSetOnFire(ed.registry, node) && has(ed, 'smoke-fire-3d'), Panel: SetOnFire },
   { id: 'facing-setup', page: 'add', section: 'Mask by facing direction', applies: ({ ed, node }) => canMaskByFacing(node, ed.registry), Panel: MaskByFacing },
   { id: 'feedback-loop', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canLoopThroughEffect(node, ed.registry), Panel: LoopThroughEffect },
   { id: 'normal-map-setup', page: 'add', section: 'Use it for', applies: ({ ed, node }) => canMakeNormalMap(node, ed.registry), Panel: MakeNormalMap },

@@ -1,10 +1,12 @@
 import { Fragment, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { libraryAssetName, nodeDisplayName } from '../lib/nodeTitle';
+import { nodeColor } from '../lib/family';
 import { CATEGORIES, type AnyNodeDef, type InputSchema, type NodeInstance, type ParamDef } from '../../engine/types';
 import { Icon } from '../components/Icon';
 import { NumberField } from '../components/NumberField';
 import { CheckField, ColorField, SelectField, TextField, Vec2Field } from '../components/fields';
 import { parseHex, toHex } from '../lib/colorMath';
+import { clampChoice, numberChoices, useWiredValue } from '../lib/inputValue';
 import { LayerList } from '../graph/LayerList';
 import { paramBundles, paramMotion, paramSocketType, type ParamBundle } from '../../engine/define';
 import { outputType } from '../../engine/graph';
@@ -35,6 +37,7 @@ import { findKeying, keyKindOf, keyState, valueAt as keyedValueAt } from '../lib
 import { changedAdvanced, hasAdvanced, isAdvancedParam } from '../../engine/lib/advanced';
 import { useApp, useDef, useEd, usePlayer } from '../store/context';
 import { bakeSelection } from '../store/bake';
+import { splitMergeOffers } from '../store/split-merge';
 import { AssetsEditor, CodeEditor, JsonEditor, PaletteEditor, type StopRowsInfo } from './editors';
 import { stopWires, type StopWire } from '../lib/stopWires';
 import { CopyCode, PhonePanel, hasSessionParam } from './PhonePanel';
@@ -52,6 +55,7 @@ import { FastCopyPanel } from './FastCopyPanel';
 import { RecorderPanel } from './RecorderPanel';
 import { ViewerFaderPanel } from './ViewerFaderPanel';
 import { StopMotionPanel } from './StopMotionPanel';
+import { SendToPanel } from './SendToPanel';
 import { PhysicsPanel } from './PhysicsPanel';
 import { ColorWheelsPanel, WHEEL_PARAM_KEYS } from './ColorWheelsPanel';
 import { RagdollPanel } from './RagdollPanel';
@@ -71,6 +75,7 @@ import { ModelerPanel } from './ModelerPanel';
 import { SculptPanel } from './SculptPanel';
 import { ShapeDitherPanel } from './ShapeDitherPanel';
 import { StabilizePanel } from './StabilizePanel';
+import { FreezeMoments } from './FreezeMoments';
 import { ProcessPanel } from './ProcessPanel';
 import { SplatTrainPanel } from './SplatTrainPanel';
 import { TrackCameraPanel } from './TrackCameraPanel';
@@ -79,9 +84,11 @@ import { SplatExportPanel } from './SplatExportPanel';
 import { isSplatExportNode } from '../store/splatExport';
 import { DepthAiPanel } from './DepthAiPanel';
 import { AiMaskPanel } from './AiMaskPanel';
+import { FindObjectsPanel } from './FindObjectsPanel';
 import { StyleAiPanel } from './StyleAiPanel';
 import { GroupPanel } from './GroupPanel';
 import { defOf, GROUP_TYPE } from '../../engine/group';
+import { ONLY_GROUP } from '../../engine/lib/only-affect';
 import { drivenParams, patchIsNoop, resetPatch, transformOf, type ResetKind, type Transform3d } from '../lib/xform3d';
 import { PIVOT_GROUP, PIVOT_KEYS, pivotChangePatch } from '../../engine/lib/gen-3d';
 import { bottomPivotY, hasKnownBottom } from '../lib/pivotBounds';
@@ -127,12 +134,16 @@ function Description({ text }: { text: string }) {
 
 function MultiPanel({ count }: { count: number }) {
   const app = useApp();
+  useEd((s) => s.selection);
   const { ed } = app;
   return (
     <div className="rs-insp__scroll">
       <div className="rs-insp__sec">
         <div className="rs-insp__title">{count} nodes selected</div>
         <div className="rs-insp__actions">
+          {splitMergeOffers(ed.level, ed.state.selection).filter((o) => o.merge).map((o) => (
+            <button key={o.kind.type} className="rs-btn" onClick={() => ed.mergeSelected()} title={o.kind.mergeLabel}><Icon name="plug" /> {o.kind.mergeLabel}</button>
+          ))}
           <button className="rs-btn" onClick={() => ed.groupNodes()} title="One node made of these nodes (Ctrl+G)"><Icon name="stack" /> Group</button>
           <button className="rs-btn" onClick={() => ed.groupNodes('repeat')} title="A Repeat group: the nodes applied several times">Repeat</button>
           <button className="rs-btn" onClick={() => ed.groupSelection()} title="Put them in a frame (Shift+G)"><Icon name="frame" /> Frame</button>
@@ -215,7 +226,7 @@ function NodePanel({ id }: { id: string }) {
     <div className="rs-insp__scroll">
       <div className="rs-insp__sec">
         <div className="rs-insp__kind" title={`Node type: ${def.id}`}>
-          <span className="rs-insp__chip" style={{ background: cat?.color }} />
+          <span className="rs-insp__chip" style={{ background: nodeColor(def) }} />
           <span className="rs-caps">{cat?.title}</span>
           <span className="rs-insp__id">{nodeDisplayName(node, def, libraryAssetName(io.library))}</span>
         </div>
@@ -235,6 +246,11 @@ function NodePanel({ id }: { id: string }) {
           <button className={`rs-btn${node.bypass ? ' is-on' : ''}`} onClick={() => ed.toggleBypass(id)} title="Bypass (B)">
             <Icon name="power" /> Bypass
           </button>
+          {splitMergeOffers(ed.level, [id]).filter((o) => o.split).map((o) => (
+            <button key={o.kind.type} className="rs-btn" onClick={() => ed.splitSelected()} title={o.kind.splitLabel}>
+              <Icon name="swap" /> {o.kind.splitLabel}
+            </button>
+          ))}
           <button className="rs-btn rs-btn--icon rs-btn--danger" onClick={() => ed.deleteSelection()} title="Delete (Del)">
             <Icon name="trash" />
           </button>
@@ -252,6 +268,7 @@ function NodePanel({ id }: { id: string }) {
         {def.cpu && <p className="rs-insp__warn">Heavy CPU node: may be slow on large images.</p>}
       </div>
       <InspectorPages ctx={ctx} actions={actions} settings={<>
+      {node.type === 'freeze-to-points' && <FreezeMoments node={node} />}
       {node.type === 'screen-in' && <ScreenPanel node={node} />}
       {node.type === 'webpage-in' && <WebPagePanel node={node} />}
       {node.type === MEDIA_TIMELINE_ID && (
@@ -281,7 +298,7 @@ function NodePanel({ id }: { id: string }) {
         </div>
       )}
       {(node.type === 'splat-3d' || node.type === 'scan-3d') && <WalkAroundButton node={node} />}
-      {node.type === GROUP_TYPE ? <GroupPanel node={node} /> : node.type === 'cache' ? <BakePanel node={node} /> : node.type === 'depth-ai' ? <DepthAiPanel node={node} /> : node.type === 'ai-mask' ? <AiMaskPanel node={node} /> : node.type === 'splat-train' ? <SplatTrainPanel node={node} /> : node.type === 'datamosh-real' ? <DatamoshPanel node={node} /> : node.type === 'stabilize' ? <StabilizePanel node={node} /> : node.type === 'track-camera' ? <TrackCameraPanel node={node} /> : node.type === 'style-transfer-ai' ? <StyleAiPanel node={node} /> : def.process && node.type !== 'scan-3d' ? <ProcessPanel node={node} /> : null}
+      {node.type === GROUP_TYPE ? <GroupPanel node={node} /> : node.type === 'cache' ? <BakePanel node={node} /> : node.type === 'depth-ai' ? <DepthAiPanel node={node} /> : node.type === 'ai-mask' ? <AiMaskPanel node={node} /> : node.type === 'find-objects' ? <FindObjectsPanel node={node} /> : node.type === 'splat-train' ? <SplatTrainPanel node={node} /> : node.type === 'datamosh-real' ? <DatamoshPanel node={node} /> : node.type === 'stabilize' ? <StabilizePanel node={node} /> : node.type === 'track-camera' ? <TrackCameraPanel node={node} /> : node.type === 'style-transfer-ai' ? <StyleAiPanel node={node} /> : def.process && node.type !== 'scan-3d' ? <ProcessPanel node={node} /> : null}
       {node.type === 'shape-dither' && <ShapeDitherPanel node={node} wired={new Set(wired.keys())} />}
       {isSplatExportNode(node.type) && <SplatExportPanel node={node} />}
       {node.type === 'terrain-export' && <ExportTerrainPanel node={node} />}
@@ -324,6 +341,7 @@ function NodePanel({ id }: { id: string }) {
           <LayerList nodeId={id} port={port} type={d.type} variant="inspector" topFirst={d.order === 'top-first'} firstNote={d.firstNote} addLabel={d.addLabel} />
         </div>
       ))}
+      {node.type === 'image-out' && <SendToPanel node={node} />}
       {node.type === 'walk-controls' && <WalkPanel node={node} />}
       <TransformReset node={node} def={def} wired={wired} />
       <ParamGroups
@@ -331,7 +349,7 @@ function NodePanel({ id }: { id: string }) {
         def={def}
         wired={wired}
         pinned={pinned}
-        omit={showWheels ? new Set([...WHEEL_PARAM_KEYS].filter((k) => !wired.has(k))) : undefined}
+        omit={showWheels ? new Set([...WHEEL_PARAM_KEYS, 'sendTo'].filter((k) => !wired.has(k))) : node.type === 'image-out' ? new Set(['sendTo']) : undefined}
         onSelectSource={(port) => { const e = wired.get(port); if (e) ed.select([e.from.node]); }}
         label={(port) => {
           const e = wired.get(port);
@@ -508,6 +526,8 @@ function ParamGroups({
     if (hasKind(def) && String(node.params.kind ?? 'auto') === 'auto' && AUTO_COLLAPSED.includes(name)) return true;
     // the Pivot numbers stay shut until a pivot is set: the Turn around point section above has the quick choices
     if (name === PIVOT_GROUP) return PIVOT_KEYS.every((k) => !Number(node.params[k]));
+    // Only affect (channels, brightness range, mask) is on every picture effect and starts folded; the node face says when it is in use
+    if (name === ONLY_GROUP) return true;
     if (!big || !name) return false;
     const slot = /^Shape (\d+)$/.exec(name);
     return slot ? node.params[`shape${slot[1]}`] === 'off' : true;
@@ -532,6 +552,8 @@ function ParamGroups({
           {!isClosed(g.name) &&
             g.items.map(([key, p]) => {
               if (room && key === 'lightFromCamera') return null; // the note above the light settings carries this switch
+              if (def.onlyAffect && (key === 'onlyG' || key === 'onlyB' || key === 'onlyA')) return null; // the four toggles are one row, drawn at Red
+              if (def.onlyAffect && key === 'onlyR') return <ChannelToggles key={key} node={node} />;
               // a bundle socket sits right above its first setting; a vector wire on it also drives the settings without a wire of their own
               const starts = bundles.find((b) => b.members[0] === key);
               // Position / Rotation as one row of three fields with one dot, on nodes that ask for it (def.compactBundles)
@@ -555,6 +577,7 @@ function ParamGroups({
                 </Fragment>
               );
             })}
+          {def.onlyAffect && g.name === ONLY_GROUP && !isClosed(g.name) && <MaskRow node={node} isWired={wired.has('mask')} wiredFrom={label('mask')} onSelectSource={() => onSelectSource('mask')} onDisconnect={() => onDisconnect('mask')} />}
         </div>
       ))}
       {(node.showAll || visibleParams(def, node.params).some(([k, q]) => paramSocketType(def, k) !== null && (node.showAdvanced || !isAdvancedParam(q)) && !pinned.includes(k))) && (
@@ -579,6 +602,51 @@ function ParamGroups({
         </div>
       )}
     </>
+  );
+}
+
+/** Only affect: Red, Green, Blue and Alpha as one row of four buttons (all on = the effect changes everything). */
+const CHANNELS = [
+  ['onlyR', 'Red'],
+  ['onlyG', 'Green'],
+  ['onlyB', 'Blue'],
+  ['onlyA', 'Alpha'],
+] as const;
+function ChannelToggles({ node }: { node: NodeInstance }) {
+  const { ed } = useApp();
+  const on = (k: string) => node.params[k] !== false;
+  return (
+    <div className="rs-insp__row is-stacked rs-insp__chans" data-only-channels title="Pick the colors the effect may change. Switch some off to leave them as they were.">
+      <label className="rs-insp__label"><span className="rs-insp__lt">Only change these colors</span></label>
+      <div className="rs-insp__chanbtns" role="group" aria-label="Colors the effect may change">
+        {CHANNELS.map(([k, name]) => (
+          <button key={k} type="button" className={`rs-insp__chan rs-insp__chan--${k}${on(k) ? ' is-on' : ''}`} aria-pressed={on(k)} onClick={() => ed.setParam(node.id, k, !on(k))}>{name}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Only affect: the Mask socket as a row of the section (the dot on the node stays out of sight until it is wired or asked for). Drop a mask wire on it. */
+function MaskRow({ node, isWired, wiredFrom, onSelectSource, onDisconnect }: { node: NodeInstance; isWired: boolean; wiredFrom: string; onSelectSource: () => void; onDisconnect: () => void }) {
+  return (
+    <div className="rs-insp__row" data-only-mask data-insp-sock="" data-node={node.id} data-port="mask" data-dir="in" data-type="mask" title="Only the white part of a mask is changed by the effect. Drag a mask wire onto this row.">
+      <label className="rs-insp__label">
+        <span className="rs-insp__dot rs-sock--mask" />
+        <span className="rs-insp__lt">Mask</span>
+      </label>
+      <div className="rs-insp__ctl">
+        {isWired ? (
+          <div className="rs-insp__wired">
+            <Icon name="plug" size={13} />
+            <button className="rs-insp__chip2" onClick={onSelectSource} title="Select the mask">driven by {wiredFrom || 'a mask'}</button>
+            <button className="rs-btn rs-btn--icon rs-btn--ghost" onClick={onDisconnect} title="Take the mask out" aria-label="Take the mask out"><Icon name="close" size={12} /></button>
+          </div>
+        ) : (
+          <div className="rs-insp__bundlehint">drop a mask wire here</div>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -648,6 +716,13 @@ function ParamControl({ node, def, keyName, p, isWired, via, wiredFrom, pinned, 
   const { ed, io } = useApp();
   const level = useEd((st) => st.level);
   const label = p.label ?? keyName;
+  // the sockets of this node that have a wire, as a stable text (a code editor's problem line can depend on them)
+  const wiredText = useEd((st) => (p.type === 'string' && p.kind === 'code' ? st.level.edges.filter((e) => e.to.node === node.id).map((e) => e.to.port).sort().join('|') : ''));
+  const wiredSet = useMemo(() => new Set(wiredText ? wiredText.split('|') : []), [wiredText]);
+  // a number that counts the items of a wired value (the parts of a model) shows their names once that wire is read
+  const namesFrom = p.type === 'number' ? p.namesFrom : undefined;
+  const wiredValue = useWiredValue(node.id, namesFrom?.input ?? null);
+  const itemNames = namesFrom && wiredValue ? namesFrom.list(wiredValue) : [];
   // Key button: a setting that a Keyframes node feeds shows (and edits) what the keys give at the play head
   const keyKind = keyKindOf(def.id, p);
   const keying = keyKind ? findKeying(level, node.id, keyName) : null;
@@ -701,7 +776,7 @@ function ParamControl({ node, def, keyName, p, isWired, via, wiredFrom, pinned, 
   } else {
     switch (p.type) {
       case 'number':
-        control = <NumberField large name={label} askKey={`${node.id}:${keyName}`} softMax={p.softMax} scrubSpan={p.scrubSpan} value={value as number} min={p.min} max={p.max} step={p.step} unit={p.unit} integer={p.integer} defaultValue={p.default} onChange={set} />;
+        control = itemNames.length ? <SelectField large value={clampChoice(Number(value), itemNames.length)} options={numberChoices(itemNames)} onChange={(v) => set(Number(v))} label={label} /> : <NumberField large name={label} askKey={`${node.id}:${keyName}`} softMax={p.softMax} scrubSpan={p.scrubSpan} value={value as number} min={p.min} max={p.max} step={p.step} unit={p.unit} integer={p.integer} autoUnder={p.autoUnder} defaultValue={p.default} onChange={set} />;
         if (p.unit === 's') {
           control = (
             <div className="rs-insp__nowrap">
@@ -721,7 +796,7 @@ function ParamControl({ node, def, keyName, p, isWired, via, wiredFrom, pinned, 
         control = <ColorField large value={value as [number, number, number, number]} onChange={set} />;
         break;
       case 'string':
-        control = p.kind === 'font' ? <FontField large value={String(value ?? '')} onChange={set} /> : p.kind === 'code' ? <CodeEditor value={String(value ?? '')} onChange={set} examples={p.examples} help={p.hint} defaultValue={p.default} problem={p.problem} /> : <TextField large multiline={p.multiline} value={String(value ?? '')} onChange={set} />;
+        control = p.kind === 'font' ? <FontField large value={String(value ?? '')} onChange={set} /> : p.kind === 'code' ? <CodeEditor value={String(value ?? '')} onChange={set} examples={p.examples} examplesLabel={p.examplesLabel} chips={p.chips} help={p.hint} defaultValue={p.default} problem={p.problem} wired={wiredSet} title={p.editorTitle ?? label} /> : <TextField large multiline={p.multiline} value={String(value ?? '')} onChange={set} />;
         break;
       case 'vec2':
         control = p.range ? <RangeField nodeId={node.id} keyName={keyName} value={value as [number, number]} defaultValue={p.default} /> : <Vec2Field large value={value as [number, number]} min={p.min} max={p.max} step={p.step} unit={p.unit} defaultValue={p.default} onChange={set} />;

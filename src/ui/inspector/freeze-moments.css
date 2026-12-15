@@ -1,0 +1,8 @@
+/* Freeze into Points: the Freeze now button and the chips of frozen moments (40 px targets, phone first) */
+.rs-freeze__go { min-height: 48px; font-size: var(--fs-md); width: 100%; }
+.rs-freeze__chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.rs-freeze__chip { display: flex; align-items: stretch; min-height: 40px; background: var(--bg-3); border: 1px solid var(--line); }
+.rs-freeze__time { min-height: 40px; min-width: 40px; padding: 0 var(--s-3); background: none; border: 0; color: var(--text); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; cursor: pointer; }
+.rs-freeze__x { min-height: 40px; min-width: 40px; display: grid; place-items: center; padding: 0; background: none; border: 0; border-left: 1px solid var(--line); color: var(--text-dim); cursor: pointer; }
+.rs-freeze__time:hover, .rs-freeze__x:hover { color: var(--text); background: var(--bg-2); }
+span.rs-freeze__time { display: flex; align-items: center; cursor: default; }

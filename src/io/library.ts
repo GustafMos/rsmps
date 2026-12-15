@@ -21,6 +21,7 @@ import type { AssetInfo, LiveSource, TextSpec } from '../engine/types';
 import type { OutlinePathData } from '../engine/audio/types';
 import { LiveSources, type LiveRequest } from './live';
 import { ArCameraFeed, type ArCameraState } from './world-ar/camera-feed';
+import { ArDepthFeed, type ArDepthState } from './world-ar/depth-feed';
 import type { AssetProblem, FastCopyFormat, LibraryAsset, MediaLibrary } from './api';
 import { mixToStereo } from './audio-util';
 import { hapName, hapToRgba } from './hap';
@@ -337,6 +338,7 @@ export class Library implements MediaLibrary {
   readonly live: LiveSources;
   /** The AR view's camera picture, filled by the AR loop while a session is open. */
   readonly arCamera: ArCameraFeed;
+  readonly arDepth: ArDepthFeed;
   /** Bumps on every change to the asset list; the player folds it into its frame-cache key. */
   version = 0;
   /** Set by createIo: called when decoded content for an existing id may have changed. */
@@ -345,10 +347,13 @@ export class Library implements MediaLibrary {
   signals: SignalRouter | null = null;
   /** Destination of `Host.publishPath` (the picture to sound drawings). Set by createIo. */
   paths: PathRouter | null = null;
+  /** Destination of `Host.publishCatch` (live catches of Freeze into Points). Set by createIo. */
+  catches: import('./freeze-catches').FreezeCatchesApi | null = null;
 
   constructor(private gpu: Gpu) {
     this.live = new LiveSources(gpu);
     this.arCamera = new ArCameraFeed(gpu);
+    this.arDepth = new ArDepthFeed(gpu);
     this.frames = new TimedFrameStore<Frame>(this.frameBudget, (f) => this.gpu.release(f.texture));
   }
 
@@ -365,6 +370,14 @@ export class Library implements MediaLibrary {
 
   publishPath(nodeId: string, path: OutlinePathData, seconds: number): void {
     this.paths?.publish(nodeId, path, seconds);
+  }
+
+  async publishCatch(nodePath: string, c: { tick: number; at: number; bytes: Uint8Array; count: number }): Promise<string | null> {
+    return this.catches ? this.catches.publish(nodePath, c) : null;
+  }
+
+  catchPending(nodePath: string, tick: number): boolean {
+    return this.catches?.isPending(nodePath, tick) ?? false;
   }
 
   assetInfo(assetId: string): AssetInfo | null {
@@ -1252,6 +1265,10 @@ export class Library implements MediaLibrary {
   /** Host.arCameraFrame: the camera picture of the open AR view (see world-ar/camera-feed.ts). */
   arCameraFrame(): ArCameraState {
     return this.arCamera.ask();
+  }
+  /** Host.arDepthFrame: the phone's depth picture of the open AR view (see world-ar/depth-feed.ts). */
+  arDepthFrame(): ArDepthState {
+    return this.arDepth.ask();
   }
   /** The AR view opened (true: device cameras are released and stay closed) or closed (false: they come back by themselves). */
   setCamerasSuspended(on: boolean): void {

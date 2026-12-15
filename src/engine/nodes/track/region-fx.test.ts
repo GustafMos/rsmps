@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { assignEffects, matchesList } from '../../lib/region-fx-assign';
 import { regionsSource } from '../../lib/track-testutil';
 import { harness, type Harness } from '../../testing';
-import { regionFxSummary } from './region-fx.node';
+import { packShape } from '../../lib/region-shape';
+import regionFx, { regionFxSummary } from './region-fx.node';
 import type { ImageValue, MaskValue, Region } from '../../types';
 
 const R = (id: number, box: [number, number, number, number], label = 'blob'): Region => ({ id, label, score: 0.9, box });
@@ -346,5 +347,92 @@ describe('region-fx picture color', () => {
     const px = await t.pixels((await fxRun(t, { fxA: 'solid' }, { image: t.solid(SIZE, SIZE, GREY), colA: pic })).image as ImageValue);
     expect(rgb(px, 4, 32)).toEqual([255, 0, 0]);
     expect(rgb(px, SIZE - 5, 32)).toEqual([0, 0, 255]);
+  });
+});
+
+/** A round shape: a disc filling a square box, as a 32 x 32 grid. */
+const DISC = packShape(Array.from({ length: 32 * 32 }, (_, i) => (Math.hypot((i % 32) + 0.5 - 16, Math.floor(i / 32) + 0.5 - 16) <= 15 ? 1 : 0)), 32, 32)!;
+const ROUND = (id: number, box: [number, number, number, number]): Region => ({ ...R(id, box), shape: DISC });
+
+describe('region-fx: cut to the object shape (GPU)', () => {
+  it('a round shape in a square box affects only the round part (Automatic and Object shape)', async () => {
+    const { t, base, a } = await setup();
+    list = [ROUND(1, [0.1, 0.1, 0.9, 0.9])]; // box 6.4 .. 57.6
+    for (const cut of ['auto', 'object']) {
+      const px = await t.pixels((await fxRun(t, { cut }, { image: base, fx1: a })).image as ImageValue);
+      expect(rgb(px, 32, 32)).toEqual([255, 0, 0]);
+      expect(rgb(px, 32, 9)).toEqual([255, 0, 0]); // top middle of the circle
+      expect(rgb(px, 9, 9)).toEqual([100, 100, 100]); // box corner: not part of the thing
+      expect(rgb(px, 55, 55)).toEqual([100, 100, 100]);
+      expect(rgb(px, 3, 32)).toEqual([100, 100, 100]); // outside the box
+    }
+  });
+
+  it('Box ignores the shape: the whole box is affected', async () => {
+    const { t, base, a } = await setup();
+    list = [ROUND(1, [0.1, 0.1, 0.9, 0.9])];
+    const px = await t.pixels((await fxRun(t, { cut: 'box' }, { image: base, fx1: a })).image as ImageValue);
+    expect(rgb(px, 9, 9)).toEqual([255, 0, 0]);
+  });
+
+  it('a region with no shape keeps its box under Automatic and Object shape; projects without shapes are pixel-identical to Box', async () => {
+    const { t, base, a, b } = await setup();
+    list = [R(1, [0.1, 0.1, 0.4, 0.4]), R(2, [0.5, 0.5, 0.9, 0.9])];
+    const params = { give: 'cycle', shape: 'rounded', roundness: 0.4, feather: 3, grow: 10 };
+    const ref = await t.pixels((await fxRun(t, { ...params, cut: 'box' }, { image: base, fx1: a, fx2: b })).image as ImageValue);
+    for (const cut of ['auto', 'object']) {
+      const px = await t.pixels((await fxRun(t, { ...params, cut }, { image: base, fx1: a, fx2: b })).image as ImageValue);
+      expect(Array.from(px.data)).toEqual(Array.from(ref.data));
+    }
+    // a mix: the shaped one is round, the plain one is still a box
+    list = [ROUND(1, [0.1, 0.1, 0.5, 0.5]), R(2, [0.55, 0.55, 0.95, 0.95])];
+    const mix = await t.pixels((await fxRun(t, { cut: 'auto' }, { image: base, fx1: a })).image as ImageValue);
+    expect(rgb(mix, 7, 7)).toEqual([100, 100, 100]); // corner of the round one
+    expect(rgb(mix, 36, 36)).toEqual([255, 0, 0]); // corner of the plain one
+  });
+
+  it('an old saved node (no Cut to stored) reads as Box, so old projects render as before', () => {
+    expect((regionFx.params.cut as { absent?: string }).absent).toBe('box');
+    expect(regionFx.params.cut.default).toBe('auto');
+  });
+
+  it('Shape edge softens the outline; the Area output follows the outline too', async () => {
+    const { t, base, a } = await setup();
+    list = [ROUND(1, [0.1, 0.1, 0.9, 0.9])]; // disc radius ~24 px around (32, 32)
+    const crisp = await t.pixels((await fxRun(t, { cut: 'object', shapeEdge: 0 }, { image: base, fx1: a })).image as ImageValue);
+    const soft = await t.pixels((await fxRun(t, { cut: 'object', shapeEdge: 30 }, { image: base, fx1: a })).image as ImageValue);
+    const at = (px: { at(x: number, y: number): number[] }) => px.at(32 + 21, 32)[0];
+    // inside the edge a crisp outline is fully on, a very soft one is partly off
+    expect(at(crisp)).toBeGreaterThan(at(soft));
+    expect(at(soft)).toBeGreaterThan(100);
+    const out = await fxRun(t, { cut: 'object' }, { image: base, fx1: a });
+    const m = await t.pixels(out.mask as MaskValue);
+    expect(m.at(32, 32)[0]).toBe(255);
+    expect(m.at(9, 9)[0]).toBe(0);
+  });
+
+  it('Feather also softens an outline (the larger of Feather and Shape edge wins)', async () => {
+    const { t, base, a } = await setup();
+    list = [ROUND(1, [0.1, 0.1, 0.9, 0.9])];
+    const crisp = await t.pixels((await fxRun(t, { cut: 'object', feather: 0 }, { image: base, fx1: a })).image as ImageValue);
+    const soft = await t.pixels((await fxRun(t, { cut: 'object', feather: 30 }, { image: base, fx1: a })).image as ImageValue);
+    expect(crisp.at(32 + 21, 32)[0]).toBeGreaterThan(soft.at(32 + 21, 32)[0]);
+  });
+
+  it('Box shape and Roundness hide when Cut to is Object shape', () => {
+    expect((regionFx.params.shape as { visibleIf: (p: unknown) => boolean }).visibleIf({ cut: 'object' })).toBe(false);
+    expect((regionFx.params.shape as { visibleIf: (p: unknown) => boolean }).visibleIf({ cut: 'auto' })).toBe(true);
+  });
+
+  it('the Shape mask input still multiplies with the outline, and Grow keeps the outline in step with the box', async () => {
+    const { t, base, a } = await setup();
+    list = [ROUND(1, [0.25, 0.25, 0.75, 0.75])]; // 16..48
+    const matte = t.maskFn(SIZE, SIZE, (x) => (x < 32 ? 1 : 0));
+    const px = await t.pixels((await fxRun(t, { cut: 'object' }, { image: base, fx1: a, matte })).image as ImageValue);
+    expect(rgb(px, 24, 32)).toEqual([255, 0, 0]);
+    expect(rgb(px, 40, 32)).toEqual([100, 100, 100]);
+    const big = await t.pixels((await fxRun(t, { cut: 'object', grow: 25 }, { image: base, fx1: a })).image as ImageValue);
+    expect(rgb(big, 12, 32)).toEqual([255, 0, 0]); // the grown disc reaches 8 px further out
+    expect(rgb(big, 10, 10)).toEqual([100, 100, 100]);
   });
 });

@@ -41,6 +41,8 @@ import { ScreenAudioRouter, screenCaptureIds } from './screen-audio';
 import { WebPageAudioRouter, WebPages } from './webpage';
 import { RecordingController } from './recording';
 import { PathRouter } from './picture-tap';
+import { FreezeCatches } from './freeze-catches';
+import type { GraphDoc } from '../engine/types';
 import { SignalRouter } from './signals';
 import { readGameControl } from './game-input';
 import { ScanImpl } from './scan';
@@ -48,6 +50,7 @@ import { installDepthAi } from './depth-ai';
 import { installFaceDetect } from './face-detect';
 import { installBodyPose } from './body-pose';
 import { installAnimalPose } from './animal-pose';
+import { installFindObjects } from './find-objects';
 import { installPersonMask } from './person-mask';
 import { installFaceCapture } from './face-capture';
 import { installAiMaskAi } from './ai-mask-ai';
@@ -233,6 +236,7 @@ export const createIo: CreateIo = async () => {
   installDepthAi(); // AI Depth jobs find their model runtime here (nothing is loaded or downloaded until a job asks)
   installFaceCapture(); // Face Capture likewise (same package and WebAssembly as Body Pose, its own small model file)
   installBodyPose(); // Body Pose finds its model runtime here (the model file ships with the app; nothing loads until a node asks)
+  installFindObjects(); // Find Objects: boxes and outlines, both models ship with the app and load on first use (nothing loads here)
   installAnimalPose(); // Animal Pose finds its two small models here (they ship with the app; nothing loads until a node asks)
   installPersonMask(); // Person Mask finds its model runtime here (model file ships with the app; nothing loads until a node asks)
   installFaceDetect(); // Detect Faces finds its model runtime here (the small model ships with the app; nothing loads until a node asks)
@@ -241,6 +245,17 @@ export const createIo: CreateIo = async () => {
   installDatamosh(); // Codec Datamosh jobs find the browser's video encoder and decoder here (nothing is created until a job asks)
   player.subscribe(() => processes.poke()); // playback started / stopped: held jobs continue
   void projects.activeId().then((id) => processes.setActiveProject(id)).catch(() => undefined);
+  const freezeCatches = new FreezeCatches(library, () => projects.activeId(), async (except) => {
+    // every other project, open or recently closed: the graphs only (a scan project has none)
+    const all = [...(await projects.listOpen()), ...(await projects.listClosed())].filter((p) => p.id !== except);
+    const graphs: GraphDoc[] = [];
+    for (const p of all) {
+      const g = await projects.loadProject(p.id).catch(() => null);
+      if (g && Array.isArray(g.nodes)) graphs.push(g);
+    }
+    return graphs;
+  });
+  library.catches = freezeCatches;
   const bake = new BakeImpl({ engine, gpu, registry, gate, library, player, governor, activeProject: () => projects.activeId() }, processes);
 
   const io: Io = {
@@ -319,7 +334,8 @@ export const createIo: CreateIo = async () => {
     screen: screens,
     ...(webPages ? { webpage: webPages } : {}),
     // nothing is asked of the browser until its `open()` is called from a button press
-    worldAr: new WorldArController({ gpu, gate, registry, add: (files) => library.add(files), holdPlayer: () => player.hold(), suspendCameras: (on) => library.setCamerasSuspended(on), cameraFeed: library.arCamera }),
+    freezeCatches,
+    worldAr: new WorldArController({ gpu, gate, registry, add: (files) => library.add(files), holdPlayer: () => player.hold(), suspendCameras: (on) => library.setCamerasSuspended(on), cameraFeed: library.arCamera, depthFeed: library.arDepth }),
     take: {
       drawable: (source) => library.live.drawable(source),
       captureSignals(fps) {

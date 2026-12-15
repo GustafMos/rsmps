@@ -1,9 +1,11 @@
 /**
  * Recording a live picture (Webcam, Phone Camera, URL / Stream) into a video clip.
  *
- * `LiveRecorder` encodes: on a timer at the project frame rate it draws the current picture of the source into a canvas and hands
- * the frame to the same WebCodecs + mediabunny path the exporter uses (H.264 in MP4, VP9 in WebM as the fallback). Timestamps come
- * from the wall clock, so the clip plays in real time even when a tick was late or skipped. Picture only, no sound. The file is
+ * `LiveRecorder` encodes: it draws the current picture of the source into a canvas and hands the frame to the same WebCodecs +
+ * mediabunny path the exporter uses (H.264 in MP4, VP9 in WebM as the fallback). A <video> source (a camera) that has
+ * requestVideoFrameCallback is recorded picture by picture, each at its own time; any other source is sampled on a timer at twice the
+ * project frame rate (the timer also takes over when the video stops reporting pictures). Timestamps come from the clock, so the clip
+ * plays in real time even when a tick was late or skipped. Picture only, no sound. The file is
  * kept in memory until Stop, so a recording ends by itself after `MAX_SECONDS` or `MAX_BYTES`.
  *
  * `LiveRecordController` is what the app uses (`io.liveRecorder`): one recording at a time, and the finished clip goes into the
@@ -50,14 +52,14 @@ export type RecordDetail = 'standard' | 'high' | 'best';
 
 /** Bits per pixel per frame and the Mbps range for each detail level. */
 const DETAIL: Record<RecordDetail, { bpp: number; min: number; max: number }> = {
-  standard: { bpp: 0.12, min: 2_000_000, max: 20_000_000 },
-  high: { bpp: 0.25, min: 6_000_000, max: 50_000_000 },
-  best: { bpp: 0.45, min: 10_000_000, max: 100_000_000 },
+  standard: { bpp: 0.15, min: 2_000_000, max: 25_000_000 },
+  high: { bpp: 0.4, min: 8_000_000, max: 60_000_000 },
+  best: { bpp: 0.7, min: 16_000_000, max: 120_000_000 },
 };
 
 /**
- * Bitrate (bits per second) for a clip of `width` x `height` at `fps`, from bits per pixel per frame (standard 0.12, high 0.25,
- * best 0.45), kept inside a range per level (2-20, 6-50, 10-100 Mbps). Above 30 fps the extra frames count half, because
+ * Bitrate (bits per second) for a clip of `width` x `height` at `fps`, from bits per pixel per frame (standard 0.15, high 0.4,
+ * best 0.7), kept inside a range per level (2-25, 8-60, 16-120 Mbps). Above 30 fps the extra frames count half, because
  * neighbouring frames are alike and need less data: effFps = 30 + (fps - 30) / 2. Pure.
  */
 export function recordBitrate(width: number, height: number, fps: number, detail: RecordDetail = 'high'): number {
@@ -161,6 +163,10 @@ interface Session {
   hasAudio: boolean;
   started: Date;
   timer: ReturnType<typeof setInterval> | null;
+  /** A <video> source driven by its own frame callback: the element and the pending callback handle. */
+  vfc: { el: VideoWithFrames; handle: number } | null;
+  /** performance.now() of the last frame callback (0 = none yet). */
+  vfcAt: number;
   busy: boolean;
   stopping: boolean;
   work: Promise<void>;
@@ -183,6 +189,20 @@ interface Session {
   shownSecond: number;
   error: Error | null;
 }
+
+/** A <video> that can tell when it has a new picture (browsers: requestVideoFrameCallback). */
+type VideoWithFrames = HTMLVideoElement & {
+  requestVideoFrameCallback: (cb: (now: number, meta: { presentationTime?: number }) => void) => number;
+  cancelVideoFrameCallback?: (handle: number) => void;
+};
+
+/** True for a video element that has requestVideoFrameCallback. */
+export function hasFrameCallback(src: unknown): src is VideoWithFrames {
+  return !!src && typeof (src as { requestVideoFrameCallback?: unknown }).requestVideoFrameCallback === 'function' && 'videoWidth' in (src as object);
+}
+
+/** No frame callback for this long: the source is paused or stalled, and the timer takes over again. */
+export const VFC_STALE_MS = 250;
 
 const asError = (err: unknown): Error => (err instanceof Error ? err : new Error(String(err)));
 
@@ -236,6 +256,8 @@ export class LiveRecorder {
       hasAudio: false,
       started: new Date(),
       timer: null,
+      vfc: null,
+      vfcAt: 0,
       busy: false,
       stopping: false,
       work: Promise.resolve(),
@@ -292,8 +314,16 @@ export class LiveRecorder {
       }
       return -1;
     }
+    return this.take(s, src, size, performance.now());
+  }
+
+  /**
+   * Encode `src` as the picture of the moment `at` (performance.now() scale). Returns the frame of the clip it became, or -1 when it
+   * was not taken (the encoder is behind, or this frame of the clip already has a picture). The encoder must be set up.
+   */
+  private take(s: Session, src: CanvasImageSource, size: { width: number; height: number }, at: number): number {
     if (s.pending >= MAX_PENDING) return -1; // the encoder is behind: drop this picture rather than pile frames up in memory
-    const now = performance.now();
+    const now = at;
     if (!s.t0) s.t0 = now;
     const n = frameIndexAt((now - s.t0) / 1000, s.fps);
     if (n <= s.lastN) return -1;
@@ -356,8 +386,13 @@ export class LiveRecorder {
 
   private tick(s: Session): void {
     if (s.busy || s.stopping || this.s !== s) return;
+    const src = s.getSource();
+    this.watch(s, src);
+    // A video that reports its own pictures is recorded from those reports; the timer only steps in until the first one and when they stop.
+    if (s.output && s.vfc && s.vfcAt > 0 && performance.now() - s.vfcAt < VFC_STALE_MS) return;
+    if (s.pending > 0) return; // pictures of the frame callback are still being encoded
     s.busy = true;
-    s.work = this.step(s)
+    s.work = this.step(s, src)
       .catch((err) => {
         s.error = asError(err);
       })
@@ -378,15 +413,66 @@ export class LiveRecorder {
       });
   }
 
+  /** Follow `src`: when it is a <video> with a frame callback, register for its next picture; follow it if the element changes. */
+  private watch(s: Session, src: CanvasImageSource | null): void {
+    if (s.stopping || this.s !== s || !src) return;
+    if (!hasFrameCallback(src)) {
+      this.unwatch(s);
+      return;
+    }
+    if (s.vfc?.el === src) return;
+    this.unwatch(s);
+    s.vfcAt = 0;
+    this.arm(s, src);
+  }
+
+  private arm(s: Session, el: VideoWithFrames): void {
+    s.vfc = { el, handle: el.requestVideoFrameCallback((now, meta) => this.onVideoFrame(s, el, now, meta)) };
+  }
+
+  private unwatch(s: Session): void {
+    const v = s.vfc;
+    s.vfc = null;
+    if (v) v.el.cancelVideoFrameCallback?.(v.handle);
+  }
+
+  /** A new picture of the watched <video> is current now: draw and encode it as the frame its own time belongs to. */
+  private onVideoFrame(s: Session, el: VideoWithFrames, now: number, meta: { presentationTime?: number }): void {
+    if (s.vfc?.el !== el || s.stopping || this.s !== s) return;
+    this.arm(s, el); // always ask for the next one first
+    const nowMs = performance.now();
+    s.vfcAt = nowMs;
+    if (!s.output || s.busy || s.error) return; // the timer sets the encoder up
+    const size = sourceSize(el);
+    if (!size.width || !size.height) return;
+    const own = Number.isFinite(meta?.presentationTime) ? (meta.presentationTime as number) : Number.isFinite(now) ? now : nowMs;
+    const at = Math.min(own, nowMs); // a picture cannot be from the future
+    try {
+      this.take(s, el, size, at);
+    } catch (err) {
+      if (!s.error) {
+        s.error = asError(err);
+        this.halt(s);
+        this.onAutoStop?.('error', s.error);
+      }
+      return;
+    }
+    const second = Math.floor(this.elapsed);
+    if (second !== s.shownSecond) {
+      s.shownSecond = second;
+      this.emit();
+    }
+  }
+
   /** No more frames: the timer is off, `elapsed` is frozen at the clip's length. */
   private halt(s: Session): void {
     if (s.timer) clearInterval(s.timer);
     s.timer = null;
+    this.unwatch(s);
     s.stopping = true;
   }
 
-  private async step(s: Session): Promise<void> {
-    const src = s.getSource();
+  private async step(s: Session, src: CanvasImageSource | null): Promise<void> {
     if (!src) return;
     const size = sourceSize(src);
     if (!size.width || !size.height) return;
@@ -419,10 +505,11 @@ export class LiveRecorder {
     const quality = new Quality({ bitrate });
     let chosen: { codec: VideoCodec; webm: boolean; realtime: boolean } | null = null;
     const tries: { codec: VideoCodec; webm: boolean; realtime: boolean }[] = [
-      { codec: 'avc', webm: false, realtime: true },
+      // These are files, not a stream: the quality mode first (the realtime mode may drop frames and rates the picture less carefully)
       { codec: 'avc', webm: false, realtime: false },
-      { codec: 'vp9', webm: true, realtime: true },
+      { codec: 'avc', webm: false, realtime: true },
       { codec: 'vp9', webm: true, realtime: false },
+      { codec: 'vp9', webm: true, realtime: true },
     ];
     for (const t of tries) {
       if (await canEncodeVideo(t.codec, { width, height, frameRate: fps, quality, ...(t.realtime ? { latencyMode: 'realtime' as const } : {}) }).catch(() => false)) {

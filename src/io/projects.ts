@@ -16,6 +16,9 @@ import { BackupStore, type BackupInfo } from './backups';
 import { mirrorBackup } from './desktop-backups';
 import { parseMidiMap } from '../engine/lib/midi-map';
 import { parseFaders } from '../engine/lib/viewer-faders';
+import { catchesOf } from '../engine/lib/freeze-catch-list';
+import { EDITION_MAX, MADE_WITH_RE, currentEdition, stampSave } from './project-upgrade';
+import { GROUP_MAX_DEPTH, GROUP_TYPE, groupData } from '../engine/group';
 
 const AUTOSAVE_DELAY_MS = 400;
 /** A project file bigger than this is refused before it is read (a phone would run out of memory). */
@@ -48,11 +51,35 @@ export function parseProjectText(text: string, fileName = 'This file'): GraphDoc
     throw new Error(`"${fileName}" is not valid JSON.`);
   }
   try {
-    return parseGraph(safeClone(parsed, { keys: 0, notes: [], limits: OPEN_LIMITS }));
+    const graph = parseGraph(safeClone(parsed, { keys: 0, notes: [], limits: OPEN_LIMITS }));
+    return { ...graph, nodes: cleanCatches(graph.nodes, 0) };
   } catch (err) {
     if (err instanceof ShareError) throw new Error(`"${fileName}" is too large or too tangled to open safely.`);
     throw err;
   }
+}
+
+/**
+ * Freeze into Points keeps its live catches as a list of stored-media names (`catches`) and the time of the last press (`catchTick`).
+ * A file may carry the list (the user's own project keeps its catches), but a press never comes from a file: `catchTick` is cleared, so
+ * opening a project never catches anything, and the list is cut down to well-formed names (a name that matches no stored media shows nothing).
+ */
+function cleanCatches(nodes: GraphDoc['nodes'], depth: number): GraphDoc['nodes'] {
+  return nodes.map((n) => {
+    if (!n || typeof n !== 'object') return n;
+    if (n.type === 'freeze-to-points' && n.params && ('catches' in n.params || 'catchTick' in n.params)) {
+      const { catchTick: _tick, catches, ...rest } = n.params;
+      return { ...n, params: { ...rest, ...('catches' in n.params ? { catches: catchesOf(catches) } : {}) } };
+    }
+    if (n.type === GROUP_TYPE && depth < GROUP_MAX_DEPTH && n.params && Array.isArray((n.params as { nodes?: unknown }).nodes)) {
+      try {
+        return { ...n, params: { ...n.params, nodes: cleanCatches(groupData(n).nodes, depth + 1) } };
+      } catch {
+        return n; // a damaged group is reported by the loader, not here
+      }
+    }
+    return n;
+  });
 }
 
 /** `Edge.convert` is a way id from the wiring rulebook: only a short plain id is kept, anything else is dropped (the wire then uses the default). */
@@ -72,10 +99,16 @@ export function parseGraph(raw: unknown): GraphDoc {
   if (!Array.isArray(doc.nodes) || !Array.isArray(doc.edges)) throw new Error('The project file is damaged (nodes or wires missing).');
   if (doc.nodes.length > SHARE_LIMITS.maxNodes) throw new Error(`This project has too many nodes (${doc.nodes.length}; the limit is ${SHARE_LIMITS.maxNodes}).`);
   if (doc.edges.length > SHARE_LIMITS.maxEdges) throw new Error('This project has too many wires.');
+  // files come from strangers: edition is a small whole number and madeWith a short plain tag, anything else is dropped
+  const edition = typeof doc.edition === 'number' && Number.isInteger(doc.edition) && doc.edition >= 1 && doc.edition <= EDITION_MAX ? doc.edition : undefined;
+  const madeWith = typeof doc.madeWith === 'string' && MADE_WITH_RE.test(doc.madeWith) ? doc.madeWith : undefined;
+  if (edition !== undefined && edition > currentEdition()) throw new Error(`This project was made in a newer version of RSMPS (${madeWith ?? 'unknown'}). Update the app to open it.`);
   const rawProject: Partial<ProjectSettings> = doc.project && typeof doc.project === 'object' ? doc.project : {};
   return {
     schema: 'rsmps/graph',
     version: 2,
+    ...(edition !== undefined ? { edition } : {}),
+    ...(madeWith !== undefined ? { madeWith } : {}),
     name: typeof doc.name === 'string' ? doc.name : 'Untitled',
     // numbers are kept to a sane range (a file cannot ask for a 1e9-pixel picture or NaN frames); other settings stay as saved
     project: { ...DEFAULT_PROJECT, ...rawProject, ...clampProject(rawProject), workMode: rawProject.workMode === 'live' || rawProject.workMode === 'render' ? rawProject.workMode : undefined },
@@ -209,7 +242,7 @@ export class ProjectStoreImpl implements ProjectStore {
     this.pendingActive = null;
     this.writing = this.writing.then(async () => {
       try {
-        for (const [id, p] of jobs) await this.session.saveProject(id, p.graph, p.thumbnail);
+        for (const [id, p] of jobs) await this.session.saveProject(id, stampSave(p.graph), p.thumbnail);
         for (const [id, s] of scans) {
           const first = s.photos[0]?.blob;
           let thumb: Blob | undefined;
@@ -221,8 +254,8 @@ export class ProjectStoreImpl implements ProjectStore {
         }
         if (legacy) {
           const id = await this.session.activeId();
-          if (id) await this.session.saveProject(id, legacy);
-          else await this.session.createProject(legacy);
+          if (id) await this.session.saveProject(id, stampSave(legacy));
+          else await this.session.createProject(stampSave(legacy));
         }
       } catch (err) {
         console.warn('Autosave failed:', errorMessage(err));
@@ -252,7 +285,7 @@ export class ProjectStoreImpl implements ProjectStore {
   /* ---------------------------------- files --------------------------------- */
 
   async saveToFile(graph: GraphDoc): Promise<void> {
-    const text = JSON.stringify(graph, null, 2);
+    const text = JSON.stringify(stampSave(graph), null, 2);
     const blob = new Blob([text], { type: 'application/json' });
     const suggested = `${safeName(graph.name)}.rsmps.json`;
     const w = window as unknown as {

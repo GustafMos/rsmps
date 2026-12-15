@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import type { Registry } from '../engine/define';
 import { setParam, withEffectiveDuration } from '../engine/graph';
 import { DEFAULT_PROJECT, type GraphDoc, type NodeInstance, type ParamDef } from '../engine/types';
+import { EDITION_MAX, MADE_WITH_RE, currentEdition } from '../io/project-upgrade';
 import { expandInputs } from './media';
 import { parseMidiMap } from '../engine/lib/midi-map';
 import { parseFaders } from '../engine/lib/viewer-faders';
@@ -14,9 +15,14 @@ export function parseGraph(raw: unknown): GraphDoc {
   if (doc.schema !== 'rsmps/graph') throw new Error('This file is not an RSMPS project (missing "rsmps/graph" schema).');
   if (doc.version !== 2) throw new Error(`Unsupported project version ${String(doc.version)}; this tool reads version 2.`);
   if (!Array.isArray(doc.nodes) || !Array.isArray(doc.edges)) throw new Error('The project file is damaged (nodes or wires missing).');
+  const edition = typeof doc.edition === 'number' && Number.isInteger(doc.edition) && doc.edition >= 1 && doc.edition <= EDITION_MAX ? doc.edition : undefined;
+  const madeWith = typeof doc.madeWith === 'string' && MADE_WITH_RE.test(doc.madeWith) ? doc.madeWith : undefined;
+  if (edition !== undefined && edition > currentEdition()) throw new Error(`This project was made in a newer version of RSMPS (${madeWith ?? 'unknown'}). Update the tool to read it.`);
   return {
     schema: 'rsmps/graph',
     version: 2,
+    ...(edition !== undefined ? { edition } : {}),
+    ...(madeWith !== undefined ? { madeWith } : {}),
     name: typeof doc.name === 'string' ? doc.name : 'Untitled',
     project: { ...DEFAULT_PROJECT, ...(doc.project ?? {}) },
     nodes: doc.nodes,

@@ -150,7 +150,7 @@ export function layoutNode(node: NodeInstance, def: AnyNodeDef | undefined, miss
     const shown = (dir: 'in' | 'out', port: string, d: { visibleIf?: (p: Record<string, unknown>) => boolean }): boolean => {
       if (!d.visibleIf || wiredIo.has(`${dir}:${port}`)) return true;
       try {
-        return d.visibleIf({ ...node.params, ...(node.showAdvanced ? { __advanced: true } : {}), __wired: [...wiredIo] });
+        return d.visibleIf({ ...node.params, ...(node.showAdvanced ? { __advanced: true } : {}), ...(view.expanded ? { __expanded: true } : {}), __pinned: view.pinned ?? [], __wired: [...wiredIo] });
       } catch {
         return true;
       }

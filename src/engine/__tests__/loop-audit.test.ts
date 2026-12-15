@@ -111,6 +111,9 @@ export const ROWS: Row[] = [
   { id: 'ascii-art', note: 'type on 1.4', params: { motion: 'type', speed: 1.4, cellSize: 4, colorMode: 'ink' }, input: 'img', exact: true, tol: 4 },
   { id: 'ascii-art', note: 'shuffle 1.7 settle 0.7', params: { motion: 'shuffle', speed: 1.7, settle: 0.7, change: 3.1, cellSize: 4, colorMode: 'ink' }, input: 'img', exact: true, tol: 4 },
   { id: 'ascii-art', note: 'wave down 2.4', params: { motion: 'wave', direction: 'down', speed: 2.4, cellSize: 4, colorMode: 'ink' }, input: 'img', exact: true },
+  { id: 'bands', note: 'new random stripes every 3 frames (a jump by design); frame N = frame 0', params: { count: 12, reroll: 3 }, input: 'size', exact: true, seam: 'skip' },
+  { id: 'cells', note: 'new random blocks every 3 frames (a jump by design); frame N = frame 0', params: { block: 4, lit: 0.4, reroll: 3 }, input: 'size', exact: true, seam: 'skip' },
+  { id: 'random-bursts', note: 'bursts hashed from seed + frame; one that starts near the end carries on into frame 0', params: { rate: 8, length: 3 }, input: 'none', port: 'value', exact: true, motion: 0.1, seam: 'skip' },
   { id: 'noise', note: 'evolution 0.37', params: { evolution: 0.37, scale: 20 }, input: 'size', exact: true },
   { id: 'noise', note: 'evolution 1.3', params: { evolution: 1.3, scale: 20 }, input: 'size', exact: true },
   { id: 'clouds', note: 'wind 2', params: { wind: 2 }, input: 'size', exact: true },
@@ -188,6 +191,8 @@ export const ROWS: Row[] = [
   // ---- per-frame hashes / events ----------------------------------------------------------------------------------
   { id: 'grain', note: 'hold 5', params: { amount: 0.5, hold: 5, animated: true }, input: 'img', exact: true },
   { id: 'grain', note: 'hold 7', params: { amount: 0.5, hold: 7, animated: true }, input: 'img', exact: true },
+  { id: 'match-grain', note: 'plain grain, seeded from the looped frame', params: { amount: 1, animated: true }, input: 'img', exact: true },
+  { id: 'match-grain', note: 'measured from footage', params: { amount: 1, animated: true }, input: 'img', exact: true, extra: (t) => ({ reference: t.fromFn(SIZE, SIZE, (x, y) => [100 + ((x * 7 + y * 13) % 40), 100, 100, 255]) }) },
   { id: 'paper-texture', note: 'boil 5 poses hold 3 (random pose jumps vary in size)', tol: 2, params: { amount: 1, boil: 0.1, boilPoses: 5, boilHold: 3 }, input: 'img', extra: (t) => ({ texture: t.fromFn(24, 24, (x, y) => [((x * 7 + y * 13) % 255) | 0, 90, 200, 255]) }), exact: true },
   { id: 'paper-texture', note: 'boil 4 poses hold 1', params: { amount: 1, boil: 0.1, boilPoses: 4, boilHold: 1 }, input: 'img', extra: (t) => ({ texture: t.fromFn(24, 24, (x, y) => [((x * 7 + y * 13) % 255) | 0, 90, 200, 255]) }), exact: true },
   { id: 'glass', note: 'strips, hand sway and drift', params: { sway: 10, drift: 0.05 }, input: 'img', exact: true, lengths: [24, 37] },
@@ -294,11 +299,14 @@ export const ROWS: Row[] = [
 
 /** Nodes that animate or read the clock but cannot or need not auto-loop here. */
 export const OUT_OF_SCOPE: Record<string, string> = {
+  'hold-frame': 'it shows an earlier frame of its input while Hold is above 0.5 (found by walking back over the wrapped loop), and adds no motion of its own: nodes/time/hold-frame.test.ts checks freezing and scrubbing',
   'jitter-points': 'its output is a Points wire, not a picture; Every frame shakes each point around a circle between two fixed random offsets, whole turns per loop, so frame 0 equals the loop end: nodes/points/jitter-points.test.ts checks it',
   'noise-move-points': 'its output is a Points wire, not a picture; the noise is sampled round a circle in time with whole cycles per loop, so it closes exactly: nodes/points/noise-move-points.test.ts checks it',
   'point-formula': 'its output is a Points wire, not a picture; it reads the clock only when the user writes time, frame or phase, so the loop is theirs to close: every example uses phase * tau and closes exactly (nodes/points/point-formula.test.ts)',
+  'picture-formula': 'it reads the clock only when the user writes time, frame or phase, so the loop is theirs to close; the Wave recipe uses phase * tau and closes exactly (nodes/stylize/picture-formula.test.ts)',
   'point-trails': 'its output is a Points wire (and a picture of lines), not a picture of its own: it asks the points wired in for the frames just before now (wrapped round the loop when Loop is on, so frame 0 reaches back over the end of the loop) and adds no motion of its own, so it loops exactly when its input does: nodes/points/point-trails.test.ts compares the loop end with the start and the seam step with a middle step',
   'simulate-points': 'a particle simulation: like Liquid 3D it cannot continue across the loop point and stay the same when played, scrubbed or exported, so it starts again at frame 0 of every loop (nodes/points/simulate-points.test.ts)',
+  'tear-apart': 'a tearing simulation: like Simulate Points it cannot continue across the loop point and stay the same when played, scrubbed or exported, so it starts again at frame 0 of every loop (the same frame is the same picture however it is reached: lib/tear/tear.test.ts and nodes/points/tear-apart.test.ts)',
   'simulate-materials': 'a material simulation: like Simulate Points it cannot continue across the loop point and stay the same when played, scrubbed or exported, so it starts again at frame 0 of every loop (nodes/points/simulate-materials.test.ts)',
   'follow-path': 'its output is a Motion wire (a position and rotation), not a picture; progress = fract(start + whole laps x phase) (or an eased there-and-back on open paths), so it closes exactly: lib/path-follow.test.ts and nodes/curve/follow-path.test.ts compare frame 0 and the end of the loop',
   'copies-path': 'needs a Path and a 3D Model wired in, which this table cannot give it; the copies slide by whole laps x phase (a lap = once round the path), so the loop closes exactly: nodes/curve/copies-path.test.ts compares the end of the loop with its start and with half way',
@@ -326,6 +334,7 @@ export const OUT_OF_SCOPE: Record<string, string> = {
   'world-ar': 'live AR view on the phone (camera follows the phone in the room, a recorded take has its own loop blend); outside an AR session it is a still camera; its Picture output is the live camera (AR camera frame, or the back camera)',
   'camera-in': 'live webcam',
   'animal-pose': 'follows the animal in the footage it is given (a live camera or a clip): its motion is the footage\'s, there is nothing to loop',
+  'find-objects': 'finds things in the footage it is given (a live camera or a clip): their motion is the footage\'s, there is nothing to loop',
   'url-in': 'live stream',
   'screen-in': 'live screen, window or tab capture',
   'webpage-in': 'live web page drawn by the desktop app (alert overlays), with its sound',
@@ -395,6 +404,7 @@ export const OUT_OF_SCOPE: Record<string, string> = {
   'body-pose': 'live person finder with no clock of its own beyond the picture it is given: its model tracks frame to frame, the footage decides (like Person Mask)',
   'detect-faces': 'live face finder with no clock of its own beyond the picture it is given: like Body Pose it reads results back a frame late while playing (the clock only paces the readback), the footage decides',
   'face-capture': 'live face finder with no clock of its own beyond the picture it is given: its model tracks frame to frame, the footage decides (like Person Mask)',
+  'freeze-to-points': 'reads the footage at the moments you froze (fixed seconds, not the clock) and keeps those freezes as points: the statues stay where they were caught, the clock only decides which are shown yet (like Freeze Frame)',
   'track-camera': 'serves a stored analysis of the footage (a process) and reads the clock only to pick the frame of that track: the footage decides, nothing to loop',
   'sweep-360': 'live sensor input: paints the camera into a canvas that keeps its history from frame to frame (live phone sweep; with Loop on the first frame continues from the last, so it never resets by itself)',
 };

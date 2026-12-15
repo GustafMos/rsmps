@@ -2,16 +2,20 @@
  * The editor store: one document, selection, view and UI prefs, with undo/redo as a stack of
  * GraphDoc references (the pure helpers in engine/graph share structure, so this is cheap).
  */
+import { splitIntoChannels } from './split-channels-wire';
 import { hideSupportLinks } from '../../io/android';
 import { setAllFor, setCameraFor, showInAr, walkAround } from '../../engine/lib/ar-setup';
 import { setThings } from '../../engine/lib/materials-things';
 import { bestQualityGraph } from '../../engine/lib/work-mode';
 import { drawOnScope } from '../../engine/lib/scope-setup';
 import { rainOnPicture } from '../../engine/lib/rain-setup';
+import { freezeIntoSpace } from '../../engine/lib/freeze-setup';
+import { freezeOneObject, giveEachThingItsOwnLook, nameTagsOnThings, type FindObjectsSetup } from '../../engine/lib/find-objects-setup';
 import { flowThroughPicture } from '../../engine/lib/flow-setup';
 import { cutWithShape, giveOwnLoop, moveResult3d } from '../../engine/lib/boolean-setup';
 import { putInScene } from '../../engine/lib/scene-setup';
 import { plantTrees } from '../../engine/lib/environment/plant-setup';
+import { setOnFire as setNodeOnFire } from '../../engine/lib/fire-setup';
 import { colorLand } from '../../engine/lib/terrain-land-colors-setup';
 import { addCape } from '../../engine/lib/cape-setup';
 import { moveAlongPath, pointCameraAt, addFromPath, type PathUse } from '../../engine/lib/path-setup';
@@ -53,6 +57,7 @@ import { pushBelow, separateMoved } from '../lib/separate';
 import { inputType, outputType, upstream, setWireConversion } from '../../engine/graph';
 import { createScanProject } from '../scan/session';
 import { starterGameGraph } from '../../io/templates';
+import { isOlder, previewUpgrade, runUpgrade, withCurrentEdition } from '../../io/project-upgrade';
 import { buildLayeredScanGraph, guideRemovalStep } from '../scan/scanGraph';
 import { reconcileMediaEdits, type DescribeSource } from '../../engine/lib/media-edit-graph';
 import { isDefaultProjectName } from '../lib/projectName';
@@ -90,12 +95,14 @@ import {
   renameGroupPort,
   ungroupNode,
   unexposeParam,
+  updateNodeAtPath,
   validateGroupNode,
   validPath,
   withLevel,
   withoutProcessResults,
   type GroupKind,
 } from '../../engine/group';
+import { catchesOf, MAX_CATCHES, type CatchEntry } from '../../engine/lib/freeze-catch-list';
 import { applySdfConversion, SDF_CONVERT_HINT } from '../../engine/lib/sdf-convert';
 import { buildRegionsSetup, type RegionsSetupId } from '../lib/regions-setup';
 import { applyGuideFix, type GuideFix } from '../lib/guide';
@@ -108,6 +115,8 @@ import { setRemoteHold } from './features';
 import { buildWebGameZip } from '../../io/web-game';
 import { download } from '../palette/formats';
 import { applyNewProjectDefaults, appSettingsStore } from '../settings/prefs';
+import './keyframes-split';
+import { splitMergeOffers } from './split-merge';
 import { findKeying, keyKindOf, keySetting as keyGraphSetting, valueAt as keyedValueAt, type Clock } from '../lib/keying';
 
 /** A port name from the socket it was made from. */
@@ -117,7 +126,7 @@ function portName(def: AnyNodeDef | undefined, port: string, dir: 'in' | 'out'):
   return d?.label ?? port;
 }
 
-export type DialogId = 'export' | 'blankSheets' | 'backups' | 'about' | 'plugins' | 'presets' | 'savePreset' | 'saveNode' | 'shortcuts' | 'keymap' | 'palette' | 'thanks' | 'settings' | null;
+export type DialogId = 'export' | 'blankSheets' | 'backups' | 'about' | 'plugins' | 'presets' | 'savePreset' | 'saveNode' | 'shortcuts' | 'keymap' | 'palette' | 'thanks' | 'settings' | 'upgrade' | null;
 
 /** A question shown in the app's own dialog (`Editor.ask`), never a browser `confirm`. */
 export interface ConfirmRequest {
@@ -213,6 +222,8 @@ export interface EditorState {
   activeProject: string | null;
   /** Name of the project being loaded (editing is blocked meanwhile). */
   switching: string | null;
+  /** After a conversion: what changed, shown once in the "older version" dialog. Null = the dialog asks. */
+  upgradeResult: { title: string; changes: string[] }[] | null;
   /** Id of a just-created project that is offering its name field (skippable; cleared on rename, skip or tab switch). */
   namePrompt: string | null;
   /** Socket picker for a dragged wire dropped on a node (or "drive a parameter"). */
@@ -323,6 +334,7 @@ export class Editor {
       activeProject: null,
       switching: null,
       namePrompt: null,
+      upgradeResult: null,
       exportJob: null,
       scanStage: 1,
       timelineNode: null,
@@ -332,6 +344,28 @@ export class Editor {
       confirm: null,
       saveNodeTarget: null,
     });
+    // live catches of Freeze into Points come back from storage as one entry each: one undo step
+    if (io.freezeCatches) io.freezeCatches.onCatch = (path, entry) => this.addFreezeCatch(path, entry);
+  }
+
+  /** A live catch was stored: add it to the node's `catches` (ONE undo step; undo takes it out again). */
+  addFreezeCatch(nodePath: string, entry: CatchEntry): void {
+    const here = nodeAtPath(this.state.graph, nodePath);
+    if (here && catchesOf(here.params.catches).length >= MAX_CATCHES) this.toast(`A Freeze into Points keeps ${MAX_CATCHES} live freezes: the oldest one was dropped.`, 'info');
+    this.edit((g) =>
+      updateNodeAtPath(g, nodePath, (n) => (n.type === 'freeze-to-points' ? { ...n, params: { ...n.params, catches: catchesOf([...catchesOf(n.params.catches), entry]) } } : n)),
+    );
+  }
+
+  /**
+   * "Freeze now" on a live camera: asks each of these Freeze into Points nodes (full path ids) to catch the frame they draw next. The press is
+   * only the time, written WITHOUT an undo step (the catch itself is the one step, once it is stored). The host remembers the press in
+   * memory until it is stored (`Host.catchPending`), so a saved project never holds a press that could catch later.
+   */
+  pressFreezeNow(nodePaths: readonly string[], at = Date.now()): void {
+    if (!nodePaths.length) return;
+    for (const id of nodePaths) this.io.freezeCatches?.press(id, at);
+    this.quietEdit((g) => nodePaths.reduce((acc, id) => updateNodeAtPath(acc, id, (n) => (n.type === 'freeze-to-points' ? { ...n, params: { ...n.params, catchTick: at } } : n)), g));
   }
 
   get registry(): Registry {
@@ -400,7 +434,7 @@ export class Editor {
   skipSave = false;
 
   private makeStarterGraph(name: string): GraphDoc {
-    let g = createGraph(name);
+    let g = withCurrentEdition(createGraph(name));
     g = { ...g, project: applyNewProjectDefaults(g.project) }; // Settings: what a brand-new project starts with (never an opened file or a template)
     const src = sourceDefFor(this.registry, 'image');
     const out = this.registry.list().find((d) => d.category === 'output' && Object.values(d.inputs as InputSchema).some((i) => i.type === 'image'));
@@ -761,6 +795,35 @@ export class Editor {
     this.commitLevel(result.graph, opts.coalesce);
     if (!opts.quiet) this.toast(result.said, 'ok');
     return result.keyNode;
+  }
+
+  /** Split / merge for the selection (any node kind registered in split-merge.ts): one undo step each. Returns true when something changed. */
+  splitSelected(): boolean {
+    const g = this.level;
+    const offers = splitMergeOffers(g, this.state.selection).filter((o) => o.split);
+    if (!offers.length) return false;
+    let next = g;
+    for (const o of offers) for (const id of o.ids) {
+      const n = next.nodes.find((x) => x.id === id);
+      if (n && o.kind.canSplit(n)) next = o.kind.split(next, this.registry, id);
+    }
+    if (next === g) return false;
+    this.commitLevel(next);
+    this.toast('Split into one node per setting. Every wire kept.', 'ok');
+    return true;
+  }
+
+  mergeSelected(): boolean {
+    const g = this.level;
+    const offer = splitMergeOffers(g, this.state.selection).find((o) => o.merge);
+    if (!offer) return false;
+    const nodes = offer.ids.map((id) => g.nodes.find((n) => n.id === id)!);
+    const why = offer.kind.mergeBlocker(g, nodes);
+    if (why) { this.toast(why, 'info'); return false; }
+    this.commitLevel(offer.kind.merge(g, this.registry, offer.ids));
+    this.patch({ selection: [offer.ids[0]] });
+    this.toast('Merged into one node. Every wire kept.', 'ok');
+    return true;
   }
 
   /** Cut the keyframe wire of a setting so it uses its own value again (the Keyframes node stays; undo brings the wire back). */
@@ -1782,6 +1845,57 @@ export class Editor {
   }
 
   /**
+   * "Freeze into 3D" on a Person Mask, Track Camera or World AR Camera: a Freeze into Points (with the Person Mask and AI Depth it needs),
+   * all wired, ONE undo step, first moment at the playhead. Shows the Freeze node in the viewer. Returns its id (null on an error, which is a toast).
+   */
+  freezeIntoSpace(nodeId: string): string | null {
+    let out: { freezeId: string; created: boolean } | null = null;
+    try {
+      const seconds = this.io.player.getState().seconds;
+      this.editLevel((g) => {
+        const r = freezeIntoSpace(g, this.registry, nodeId, seconds);
+        out = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    const r = out as { freezeId: string; created: boolean } | null;
+    if (!r) return null;
+    this.select([r.freezeId]);
+    this.setViewed(this.fullId(r.freezeId));
+    this.toast(r.created ? 'Added Freeze into Points, wired for you. The first freeze is made at the playhead: scrub on and press Freeze now for more.' : 'This is already set up: showing it.', 'ok');
+    return r.freezeId;
+  }
+
+  /**
+   * The one-step setups of Find Objects ("Give each thing its own look", "Name tags on things", "Freeze one object into 3D"): real wires, ONE undo step
+   * each, pressing again adds nothing. Shows the last node made in the viewer. Returns its id (null on an error, which is a toast).
+   */
+  setUpFindObjects(nodeId: string, what: 'looks' | 'names' | 'freeze', name = 'person'): string | null {
+    let out: FindObjectsSetup | null = null;
+    try {
+      const seconds = this.io.player.getState().seconds;
+      this.editLevel((g) => {
+        const r = what === 'looks' ? giveEachThingItsOwnLook(g, this.registry, nodeId) : what === 'names' ? nameTagsOnThings(g, this.registry, nodeId) : freezeOneObject(g, this.registry, nodeId, name, seconds);
+        out = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that up.', 'error');
+      return null;
+    }
+    const r = out as FindObjectsSetup | null;
+    if (!r) return null;
+    this.select([r.showId]);
+    this.setViewed(this.fullId(r.showId));
+    const done = what === 'looks' ? 'Each thing gets its own look, wired for you. Change the effects on Effects On Regions.' : what === 'names' ? 'Names are drawn on the things, wired for you.' : 'One object is frozen into 3D, wired for you. Change the name on Filter Regions.';
+    this.toast(r.created ? done : 'This is already set up: showing it.', 'ok');
+    return r.showId;
+  }
+
+  /**
    * "Rain onto this picture": To Points (Top edges) > Simulate Points (bumping into the same picture) > Draw Points, plus the dotted portrait
    * and a Stack Layers over it, all wired, ONE undo step. Shows the Stack Layers in the viewer. Returns its id (null on an error, which is a toast).
    */
@@ -1945,6 +2059,26 @@ export class Editor {
     this.patch({ selection: [m.scatterId], selectedFrame: null });
     this.toast(m.created ? 'Planted trees on the land. Change Amount, Seed or Spacing on the Scatter to change the forest.' : 'This land already has trees.', 'ok');
     return m.scatterId;
+  }
+
+  /** "Set on fire" on any node that makes points, ONE undo step: a Smoke & Fire 3D burns from its points (and joins its 3D Scene if it has one). Returns the fire's id (null on an error, which is a toast). */
+  setOnFire(id: string): string | null {
+    let made: { fireId: string; created: boolean } | null = null;
+    try {
+      this.editLevel((g) => {
+        const r = setNodeOnFire(g, this.registry, id);
+        made = r;
+        return r.graph;
+      });
+    } catch (err) {
+      this.toast(err instanceof Error ? err.message : 'Could not set that on fire.', 'error');
+      return null;
+    }
+    if (!made) return null;
+    const m = made as { fireId: string; created: boolean };
+    this.patch({ selection: [m.fireId], selectedFrame: null });
+    this.toast(m.created ? 'Set on fire. Change the flames on the new Smoke & Fire 3D.' : 'This is already on fire.', 'ok');
+    return m.fireId;
   }
 
   /** "Color the land" on a Terrain 3D, ONE undo step: a Land Colors fed by the same terrain is wired into Colors from above. Returns its id (null on an error, which is a toast). */
@@ -2326,6 +2460,11 @@ export class Editor {
     });
   }
 
+  /** "Split into channels" on a picture wire: Split Channels + Join Channels with four wires between them, ONE undo step. */
+  splitWireIntoChannels(edgeId: string): void {
+    this.editLevel((g) => splitIntoChannels(g, this.registry, edgeId));
+  }
+
   insertOnEdge(nodeId: string, edgeId: string): void {
     this.editLevel((g) => this.insertInto(g, nodeId, edgeId));
   }
@@ -2667,8 +2806,10 @@ export class Editor {
       this.loadGraph(g);
       // stored process results (bakes, analyses) that no node of this project references any more: copies, undone bakes
       void this.io.processes.prune(active, g, { unreferenced: true }).catch(() => undefined);
+      void this.io.freezeCatches?.prune(active, g).catch(() => undefined); // live catches nothing names any more (undone ones)
       await this.io.projects.setActive(active);
       this.patch({ projects: list, activeProject: active });
+      this.offerUpgrade();
       return;
     }
     this.newGraph();
@@ -2716,6 +2857,7 @@ export class Editor {
       else this.newGraph();
       this.patch({ activeProject: id, switching: null, mode: scan ? 'scan' : 'edit', scanStage: scan && g && g.nodes.length ? 2 : 1 });
       await this.refreshProjects();
+      if (!scan) this.offerUpgrade();
       try {
         if (!localStorage.getItem('rsmps.ui.tabUndoNote')) {
           localStorage.setItem('rsmps.ui.tabUndoNote', '1');
@@ -2727,6 +2869,63 @@ export class Editor {
     } catch (err) {
       this.patch({ switching: null });
       this.toast(`Could not switch tab: ${err instanceof Error ? err.message : String(err)}`, 'error');
+    }
+  }
+
+  /* ------------------------- older-version projects ------------------------- */
+
+  /** Projects (by id) already asked about in this session: "Keep as it was" is remembered, the top-bar chip reopens the question. */
+  private upgradeAsked = new Set<string>();
+
+  /** True when the open project was made for an older edition than this build. */
+  get isOldEdition(): boolean {
+    return isOlder(this.state.graph);
+  }
+
+  /** Ask what to do with the open project when it is from an older edition (once per project per session, unless `force`). */
+  offerUpgrade(force = false): void {
+    const id = this.state.activeProject;
+    if (!id || !isOlder(this.state.graph)) return;
+    if (!force && this.upgradeAsked.has(id)) return;
+    this.upgradeAsked.add(id);
+    this.patch({ dialog: 'upgrade', upgradeResult: null, addMenu: null, contextMenu: null });
+  }
+
+  /** What converting the open project would change (plain-word lines per step). */
+  upgradePreview(): { title: string; changes: string[] }[] {
+    try {
+      return previewUpgrade(this.state.graph);
+    } catch {
+      return [];
+    }
+  }
+
+  closeUpgrade(): void {
+    this.patch({ dialog: null, upgradeResult: null });
+  }
+
+  /** "Convert a copy": the original stays as it is; the converted copy opens in a new tab. */
+  async convertCopy(): Promise<void> {
+    try {
+      const { doc, report } = runUpgrade(this.state.graph);
+      this.patch({ dialog: null });
+      await this.newProjectTab({ ...doc, name: `${doc.name} (converted)` });
+      this.patch({ dialog: 'upgrade', upgradeResult: report });
+    } catch (err) {
+      this.toast(`Could not convert: ${err instanceof Error ? err.message : String(err)}`, 'error');
+    }
+  }
+
+  /** "Convert": a backup first, then the open project is converted in one undo step. */
+  async convertInPlace(): Promise<void> {
+    const id = this.state.activeProject;
+    try {
+      if (id) await this.io.projects.recordBackup(id, this.state.graph);
+      const { doc, report } = runUpgrade(this.state.graph);
+      this.commit(doc);
+      this.patch({ dialog: 'upgrade', upgradeResult: report });
+    } catch (err) {
+      this.toast(`Could not convert: ${err instanceof Error ? err.message : String(err)}`, 'error');
     }
   }
 
@@ -2745,6 +2944,7 @@ export class Editor {
       this.loadGraph(g);
       this.patch({ activeProject: p.id, switching: null, mode: 'edit', namePrompt: isDefaultProjectName(doc.name) ? p.id : null });
       await this.refreshProjects();
+      this.offerUpgrade();
     } catch (err) {
       this.patch({ switching: null });
       this.toast(`Could not create the tab: ${err instanceof Error ? err.message : String(err)}`, 'error');
@@ -2908,7 +3108,7 @@ export class Editor {
     const info = this.io.library.list().find((a) => a.id === assetId);
     const src = info && sourceDefFor(this.registry, info.kind === 'image' ? 'image' : 'video');
     if (!info || !src) return this.toast('That media is not available.', 'error');
-    let g = createGraph(name);
+    let g = withCurrentEdition(createGraph(name));
     g = { ...g, project: { ...g.project, width: info.width, height: info.height, fps: info.fps || 12, duration: info.duration || g.project.duration } };
     const a = addNode(g, this.registry, src.def.id, { x: 0, y: 0 }, { [src.key]: [assetId] });
     const out = this.registry.list().find((d) => d.category === 'output' && Object.values(d.inputs as InputSchema).some((i) => i.type === 'image'));
@@ -2958,6 +3158,7 @@ export class Editor {
       else if (scan) this.loadGraph(createGraph());
       this.patch({ activeProject: p.id, switching: null, mode: scan ? 'scan' : 'edit', scanStage: scan && g && g.nodes.length ? 2 : 1 });
       await this.refreshProjects();
+      if (!scan) this.offerUpgrade();
     } catch (err) {
       this.patch({ switching: null });
       this.toast(`Could not reopen: ${err instanceof Error ? err.message : String(err)}`, 'error');

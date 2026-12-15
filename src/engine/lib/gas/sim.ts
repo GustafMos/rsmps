@@ -68,6 +68,8 @@ export interface GasSpec {
   windZ: number;
   windCoupling: number;
   burst: GasBurst | null;
+  /** Points feed the gas (Smoke & Fire 3D "Burn from these points"): the fixed source is off and the emission grid (`setEmission`) is the source. Left out = off. */
+  pts?: boolean;
   /** Pressure iterations per step (even). */
   iterations: number;
 }
@@ -88,6 +90,7 @@ struct Params {
   burst: vec4f,   // x y z radius (already grown)
   burst2: vec4f,  // fuel/s, temp, smoke/s, kick
   misc: vec4f,    // smoke yield, weight, burst on (0/1), source on (0/1)
+  misc2: vec4f,   // points emission on (0/1), 0, 0, 0
 };
 @group(0) @binding(0) var<uniform> P: Params;
 const DMAX = ${GAS_DMAX.toFixed(1)};
@@ -147,6 +150,7 @@ const GUARD = 'let c = cellOf(gid); if (!inside(c)) { return; } let id = idx(c.x
 const K_REACT = /* wgsl */ `
 @group(0) @binding(1) var<storage, read_write> V: array<vec4f>;
 @group(0) @binding(2) var<storage, read_write> S: array<vec4f>;
+@group(0) @binding(3) var<storage, read> E: array<vec4f>;
 ${WG}
 fn main(@builtin(global_invocation_id) gid: vec3u) {
   ${GUARD}
@@ -166,6 +170,17 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     s.y = max(s.y, P.emit.y * w * (0.85 + 0.3 * flick));
     s.x = min(DMAX, s.x + P.emit.z * w * dt);
     v.y += P.emit.w * w * dt;
+  }
+  // points as the source: E = (strength, heat 0..1, 0, 0) per cell, splatted from the points of this frame
+  if (P.misc2.x > 0.5) {
+    let e = E[id];
+    if (e.x > 0.0) {
+      let flick = 0.7 + 0.6 * vnoise(pos * 0.45 + vec3f(0.0, 0.0, time * 7.0));
+      s.z = min(2.0, s.z + P.emit.x * e.x * flick * dt);
+      s.y = max(s.y, P.emit.y * e.y * (0.85 + 0.3 * flick));
+      s.x = min(DMAX, s.x + P.emit.z * e.x * dt);
+      v.y += P.emit.w * e.x * dt;
+    }
   }
   if (P.misc.z > 0.5) {
     let dd = pos - P.burst.xyz;
@@ -375,7 +390,10 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
 type Kernel = 'react' | 'curl' | 'confine' | 'diverge' | 'jacobi' | 'project' | 'advV' | 'advS1' | 'advS2' | 'pack';
 const CODE: Record<Kernel, string> = { react: K_REACT, curl: K_CURL, confine: K_CONFINE, diverge: K_DIVERGE, jacobi: K_JACOBI, project: K_PROJECT, advV: K_ADVV, advS1: K_ADVS1, advS2: K_ADVS2, pack: K_PACK };
 
-const UNIFORM_FLOATS = 40;
+const UNIFORM_FLOATS = 44;
+/** Steps recorded into one submit: each gets its own 256-byte slot of the uniform buffer (the offset binding alignment). */
+const STEP_SLOTS = 16;
+const SLOT_FLOATS = 64;
 const pipelines = new WeakMap<GPUDevice, Map<Kernel, GPUComputePipeline>>();
 
 function pipelineFor(device: GPUDevice, k: Kernel): GPUComputePipeline {
@@ -407,6 +425,8 @@ export class GasSolver {
   private Pr: [GPUBuffer, GPUBuffer];
   private D: GPUBuffer;
   private C: GPUBuffer;
+  /** Emission of the points (strength, heat per cell); a 16-byte stand-in when the spec has no points. */
+  private E: GPUBuffer;
   private uni: GPUBuffer;
   private vi = 0;
   private si = 0;
@@ -427,7 +447,8 @@ export class GasSolver {
     this.Pr = [mk(f1, 'gas P0'), mk(f1, 'gas P1')];
     this.D = mk(f1, 'gas D');
     this.C = mk(v4, 'gas C');
-    this.uni = this.alloc.create({ size: UNIFORM_FLOATS * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST, label: 'gas uniforms' });
+    this.E = mk(spec.pts ? v4 : 16, 'gas E');
+    this.uni = this.alloc.create({ size: SLOT_FLOATS * 4 * STEP_SLOTS, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST, label: 'gas uniforms' });
     this.reset();
   }
 
@@ -436,14 +457,25 @@ export class GasSolver {
     return this.S[this.si];
   }
 
+  /** The current velocity buffer (vec4f per cell, xyz in cells per second). */
+  get velocity(): GPUBuffer {
+    return this.V[this.vi];
+  }
+
   /** Back to the empty box at step 0 (no warm-up: `GasRun` does that). */
   reset(): void {
     const enc = this.device.createCommandEncoder({ label: 'gas reset' });
-    for (const b of [...this.V, ...this.S, ...this.Pr, this.D, this.C]) enc.clearBuffer(b);
+    for (const b of [...this.V, ...this.S, ...this.Pr, this.D, this.C, this.E]) enc.clearBuffer(b);
     this.device.queue.submit([enc.finish()]);
     this.vi = 0;
     this.si = 0;
     this.steps = 0;
+  }
+
+  /** The emission of the points for the next steps: `cells * 4` floats (strength, heat, 0, 0). Null = nothing emits. Ignored when the spec has no points. */
+  setEmission(data: Float32Array | null): void {
+    if (!this.spec.pts) return;
+    this.device.queue.writeBuffer(this.E, 0, (data && data.length >= this.cells * 4 ? data.subarray(0, this.cells * 4) : new Float32Array(this.cells * 4)) as BufferSource);
   }
 
   private uniforms(step: number): Float32Array {
@@ -466,62 +498,69 @@ export class GasSolver {
     u.set([s.windX, 0, s.windZ, s.windCoupling], 24);
     u.set([b?.pos[0] ?? 0, b?.pos[1] ?? 0, b?.pos[2] ?? 0, grown], 28);
     u.set([b?.fuel ?? 0, b?.temp ?? 0, b?.smoke ?? 0, b?.kick ?? 0], 32);
-    u.set([s.smokeYield, s.weight, bOn ? 1 : 0, s.fuelRate > 0 || s.smokeRate > 0 || s.srcUp > 0 ? 1 : 0], 36);
+    u.set([s.smokeYield, s.weight, bOn ? 1 : 0, !s.pts && (s.fuelRate > 0 || s.smokeRate > 0 || s.srcUp > 0) ? 1 : 0], 36);
+    u.set([s.pts ? 1 : 0, 0, 0, 0], 40);
     return u;
   }
 
-  private group(kernel: Kernel, bufs: GPUBuffer[], key: string): GPUBindGroup {
-    const k = `${kernel}|${key}`;
+  private group(kernel: Kernel, bufs: GPUBuffer[], key: string, slot = 0): GPUBindGroup {
+    const k = `${kernel}|${key}|${slot}`;
     let g = this.groups.get(k);
     if (!g) {
       g = this.device.createBindGroup({
         layout: pipelineFor(this.device, kernel).getBindGroupLayout(0),
-        entries: [{ binding: 0, resource: { buffer: this.uni } }, ...bufs.map((buffer, i) => ({ binding: i + 1, resource: { buffer } }))],
+        entries: [{ binding: 0, resource: { buffer: this.uni, offset: slot * SLOT_FLOATS * 4, size: UNIFORM_FLOATS * 4 } }, ...bufs.map((buffer, i) => ({ binding: i + 1, resource: { buffer } }))],
       });
       this.groups.set(k, g);
     }
     return g;
   }
 
-  /** Do `n` simulation steps (one submit per step so each has its own uniforms). */
+  /** Do `n` simulation steps: up to STEP_SLOTS steps share one submit (each step reads its own uniform slot). */
   step(n = 1): void {
     const s = this.spec;
     const wg: [number, number, number] = [Math.ceil(s.nx / 4), Math.ceil(s.ny / 4), Math.ceil(s.nz / 4)];
     const iters = Math.max(2, Math.round(s.iterations / 2) * 2);
-    for (let t = 0; t < n; t++) {
-      this.device.queue.writeBuffer(this.uni, 0, this.uniforms(this.steps) as BufferSource);
+    for (let done = 0; done < n; ) {
+      const batch = Math.min(STEP_SLOTS, n - done);
+      const all = new Float32Array(SLOT_FLOATS * batch);
+      for (let t = 0; t < batch; t++) all.set(this.uniforms(this.steps + t), t * SLOT_FLOATS);
+      this.device.queue.writeBuffer(this.uni, 0, all as BufferSource);
       const enc = this.device.createCommandEncoder({ label: 'gas step' });
       const pass = enc.beginComputePass({ label: 'gas step' });
-      const run = (kernel: Kernel, bufs: GPUBuffer[], key: string) => {
-        pass.setPipeline(pipelineFor(this.device, kernel));
-        pass.setBindGroup(0, this.group(kernel, bufs, key));
-        pass.dispatchWorkgroups(wg[0], wg[1], wg[2]);
-      };
-      const V = this.V[this.vi];
-      const Vn = this.V[1 - this.vi];
-      const S = this.S[this.si];
-      const Sh = this.S[(this.si + 1) % 3];
-      const So = this.S[(this.si + 2) % 3];
-      const key = `${this.vi}${this.si}`;
-      run('react', [V, S], key);
-      if (s.vorticity > 0) {
-        run('curl', [V, this.C], key);
-        run('confine', [this.C, V, S], key);
+      for (let t = 0; t < batch; t++) {
+        const run = (kernel: Kernel, bufs: GPUBuffer[], key: string) => {
+          pass.setPipeline(pipelineFor(this.device, kernel));
+          pass.setBindGroup(0, this.group(kernel, bufs, key, t));
+          pass.dispatchWorkgroups(wg[0], wg[1], wg[2]);
+        };
+        const V = this.V[this.vi];
+        const Vn = this.V[1 - this.vi];
+        const S = this.S[this.si];
+        const Sh = this.S[(this.si + 1) % 3];
+        const So = this.S[(this.si + 2) % 3];
+        const key = `${this.vi}${this.si}`;
+        run('react', [V, S, this.E], key);
+        if (s.vorticity > 0) {
+          run('curl', [V, this.C], key);
+          run('confine', [this.C, V, S], key);
+        }
+        run('diverge', [V, S, this.D], key);
+        for (let i = 0; i < iters; i += 2) {
+          run('jacobi', [this.Pr[0], this.D, this.Pr[1]], 'a');
+          run('jacobi', [this.Pr[1], this.D, this.Pr[0]], 'b');
+        }
+        run('project', [this.Pr[0], V], key);
+        run('advV', [V, Vn], key);
+        run('advS1', [V, S, Sh], key);
+        run('advS2', [V, S, Sh, So], key);
+        this.vi = 1 - this.vi;
+        this.si = (this.si + 2) % 3;
+        this.steps++;
       }
-      run('diverge', [V, S, this.D], key);
-      for (let i = 0; i < iters; i += 2) {
-        run('jacobi', [this.Pr[0], this.D, this.Pr[1]], 'a');
-        run('jacobi', [this.Pr[1], this.D, this.Pr[0]], 'b');
-      }
-      run('project', [this.Pr[0], V], key);
-      run('advV', [V, Vn], key);
-      run('advS1', [V, S, Sh], key);
-      run('advS2', [V, S, Sh, So], key);
       pass.end();
       this.device.queue.submit([enc.finish()]);
-      this.vi = 1 - this.vi;
-      this.si = (this.si + 2) % 3;
-      this.steps++;
+      done += batch;
     }
   }
 
@@ -582,9 +621,18 @@ export class GasSolver {
   dispose(): void {
     if (this.gone) return;
     this.gone = true;
-    for (const b of [...this.V, ...this.S, ...this.Pr, this.D, this.C, this.uni]) this.alloc.destroy(b);
+    for (const b of [...this.V, ...this.S, ...this.Pr, this.D, this.C, this.E, this.uni]) this.alloc.destroy(b);
     this.groups.clear();
   }
+}
+
+/** A cheap fingerprint of a grid of floats (FNV-1a over the raw bits; null = 'none'). */
+export function hashFloats(a: Float32Array | null): string {
+  if (!a) return 'none';
+  const u = new Uint32Array(a.buffer, a.byteOffset, a.length);
+  let h = 2166136261;
+  for (let i = 0; i < u.length; i++) h = Math.imul(h ^ u[i], 16777619);
+  return `${a.length}:${h >>> 0}`;
 }
 
 /**
@@ -602,11 +650,23 @@ export class GasRun {
   }
   private queue: Promise<void> = Promise.resolve();
   /** Bring the run to `frame`. Calls are served one after another, so two renders never step the same solver at once. */
-  ensure(frame: number): Promise<void> {
-    const job = this.queue.then(() => this.advance(frame));
+  ensure(frame: number, emission?: Float32Array | null): Promise<void> {
+    const job = this.queue.then(() => {
+      if (emission !== undefined) {
+        // the points of THIS frame feed every step it takes (playing forward is one step a frame, so each frame uses its own points)
+        const key = hashFloats(emission);
+        // the same frame again with different points (they were edited upstream): build again from empty with the new ones
+        if (this.solver.steps > 0 && this.solver.steps === this.solver.spec.warmup + Math.max(0, frame) && key !== this.emissionKey) this.solver.reset();
+        this.emissionKey = key;
+        this.solver.setEmission(emission);
+      }
+      return this.advance(frame);
+    });
     this.queue = job.catch(() => undefined);
     return job;
   }
+  /** Fingerprint of the points' emission used for the last step taken. */
+  private emissionKey = '';
   private async advance(frame: number): Promise<void> {
     const need = this.solver.spec.warmup + Math.max(0, frame);
     if (this.solver.steps > need) this.solver.reset();

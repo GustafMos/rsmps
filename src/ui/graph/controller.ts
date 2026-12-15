@@ -1,4 +1,5 @@
-import { WireRouter, type WireStyle } from './wireRoute';
+import { WireRouter, type Rect, type WireStyle } from './wireRoute';
+import { nextWindow, type CullWindow } from './cull';
 
 /** The wire style: Curved (smooth bends) or Straight (right angles). Stored under the old key: '1' means Straight. */
 export function wireStyle(): WireStyle {
@@ -67,6 +68,18 @@ export class GraphController {
   /** Called whenever pan/zoom changes (the selection toolbar follows it). */
   readonly viewListeners = new Set<() => void>();
   private zoomPct = 100;
+  /** Panel size, kept by the view's resize observer (so panning never has to measure the page). */
+  size = { w: 1280, h: 800 };
+  /** Node rectangles (world) from the last wire pass: what culling uses for a node's size. */
+  rects: ReadonlyMap<string, Rect> = new Map();
+  /** The part of the graph that is drawn (the screen plus a margin); null until the view has a size. Nodes and wires outside it are not mounted. */
+  private cull: CullWindow | null = null;
+  private cullListeners = new Set<() => void>();
+  subscribeCull = (fn: () => void) => {
+    this.cullListeners.add(fn);
+    return () => this.cullListeners.delete(fn);
+  };
+  getCull = () => this.cull;
 
   subscribeZoom = (fn: () => void) => {
     this.listeners.add(fn);
@@ -84,6 +97,13 @@ export class GraphController {
       this.root.style.setProperty('--gx', `${x}px`);
       this.root.style.setProperty('--gy', `${y}px`);
       this.root.style.setProperty('--zoom', String(zoom));
+    }
+    if (this.root) {
+      const w = nextWindow(this.cull, this.view, this.size);
+      if (w !== this.cull) {
+        this.cull = w;
+        this.cullListeners.forEach((l) => l());
+      }
     }
     const pct = Math.round(zoom * 100);
     if (pct !== this.zoomPct) {

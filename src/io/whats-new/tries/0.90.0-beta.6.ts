@@ -14,10 +14,10 @@ export const TRIES: Try[] = [
     expect: 'A glowing dot portrait of the word, with points drifting down through it, slowing and gathering on the bright parts and outlines, and falling out of the bottom.',
     nodes: [
       { id: 'pic', type: 'text', label: 'A picture', params: { text: 'FLOW', fontSize: 400 } },
-      { id: 'warm', type: 'gradient-map', label: 'Warm colours', params: { palette: [[0.02, 0.0, 0.0], [0.3, 0.06, 0.0], [0.75, 0.3, 0.03], [0.98, 0.62, 0.15]] } },
+      { id: 'warm', type: 'gradient-map', label: 'Warm colours', at: [340, 0], params: { palette: [[0.02, 0.0, 0.0], [0.3, 0.06, 0.0], [0.75, 0.3, 0.03], [0.98, 0.62, 0.15]] } },
       { id: 'grid', type: 'to-points', label: 'The picture as dots', params: { from: 'picture', places: 'all', step: 8 } },
       { id: 'dotsdraw', type: 'draw-points', label: 'Show picture dots', params: { look: 'round', size: 0.3, glow: 0.25 } },
-      { id: 'born', type: 'to-points', label: 'Points start here', params: { from: 'picture', places: 'bright', step: 0 } },
+      { id: 'born', type: 'to-points', label: 'Points start here', at: [340, 760], params: { from: 'picture', places: 'bright', step: 0 } },
       {
         id: 'sim',
         type: 'simulate-points',

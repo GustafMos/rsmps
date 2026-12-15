@@ -9,7 +9,7 @@ import { Icon } from '../components/Icon';
 import { MenuButton, type MenuItem } from '../components/Menu';
 import { useEffect, useState } from 'react';
 import pkg from '../../../package.json';
-import { enabledOutputs } from '../../engine/graph';
+import { exportCount } from '../../engine/graph';
 import { resolveActiveOutput } from '../store/editor';
 import { useApp, useEd } from '../store/context';
 import { usePanelToggles } from '../responsive/TabletDrawer';
@@ -22,6 +22,7 @@ import { addCurrent } from '../store/queue';
 import { newBlankTab, openFeature } from '../store/features';
 import { openHandbook } from '../help/helpStore';
 import { hasWhatsNew, openWhatsNew, whatsNewLabel } from '../whats-new/open';
+import { OlderChip } from '../upgrade/UpgradeDialog';
 import './topbar.css';
 import '../scan/scan.css';
 
@@ -34,7 +35,7 @@ export function TopBar() {
   const canUndo = useEd((s) => s.canUndo);
   const canRedo = useEd((s) => s.canRedo);
   const mode = useEd((s) => s.mode);
-  const enabledCount = useEd((s) => enabledOutputs(s.graph, io.registry).length);
+  const enabledCount = useEd((s) => exportCount(s.graph, io.registry));
   const { mediaOpen, inspectorOpen: rightOpen, toggleMedia, toggleInspector, openInspector } = usePanelToggles(); // desktop: fold the media rail / hide the inspector; tablet: open the drawers
 
   // Non-personal technical context only: no project name, file names or graph contents.
@@ -148,6 +149,7 @@ export function TopBar() {
         onChange={(e) => ed.setName(e.target.value)}
         onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur(); }}
       />
+      <OlderChip />
       <div className="rs-top__spacer" />
       <button className={`rs-btn rs-btn--icon rs-btn--ghost${mediaOpen ? ' is-on' : ''}`} onClick={toggleMedia} title="Show or hide your media: the clips, pictures and sounds in this project" aria-label="Show or hide media"><Icon name="folder" /></button>
       <button className={`rs-btn rs-btn--icon rs-btn--ghost${rightOpen ? ' is-on' : ''}`} onClick={toggleInspector} title="Show or hide the settings of the selected node (Inspector)" aria-label="Show or hide node settings"><Icon name="menu" /></button>

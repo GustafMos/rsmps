@@ -13,14 +13,13 @@
 import { defineNode } from '../../define';
 import {
   ANALYSIS_SIDE,
-  MotionTracker,
   planStabilize,
   sigmaFrames,
-  toGrey,
   trackFrames,
   type SmoothOptions,
   type StabilizePlan,
 } from '../../lib/stabilize';
+import { openTrackSession } from '../../lib/stabilize-session';
 import type { ImageValue, ProcessCtx } from '../../types';
 
 const EDGE_INDEX: Record<string, number> = { clear: 0, stretch: 1, zoom: 1, mirror: 2, neighbours: 4 };
@@ -58,8 +57,10 @@ async function analyse(job: ProcessCtx): Promise<{ meta: Record<string, unknown>
   const total = Math.max(1, job.frames);
   // Read at about twice the analysis size and average down: a straight shrink of a 4K frame would alias.
   const proxy = Math.min(1, Math.max(0.02, (ANALYSIS_SIDE * 2) / Math.max(job.canvas.width, job.canvas.height, 1)));
-  const tracker = new MotionTracker();
-  let size = { w: 0, h: 0 };
+  // The matching runs in a worker (in this thread where there is none), so the page keeps drawing.
+  const session = await openTrackSession(ANALYSIS_SIDE);
+  let uncertain = 0;
+  try {
   for (let f = 0; f < total; f++) {
     await job.yield();
     const pulled = await job.pull('image', { frame: f, proxy, quality: 'final' });
@@ -77,16 +78,18 @@ async function analyse(job: ProcessCtx): Promise<{ meta: Record<string, unknown>
     } finally {
       pulled.release();
     }
-    const g = toGrey(rgba, w, h, ANALYSIS_SIDE);
-    if (!size.w) size = { w: g.w, h: g.h };
-    tracker.push(g);
-    job.progress((f + 1) / total, `Frame ${f + 1} of ${total}${tracker.stats.uncertain ? `, ${tracker.stats.uncertain} uncertain` : ''}`, { frame: f + 1, frames: total });
+    uncertain = (await session.push(rgba, w, h)).uncertain;
+    job.progress((f + 1) / total, `Frame ${f + 1} of ${total}${uncertain ? `, ${uncertain} uncertain` : ''}`, { frame: f + 1, frames: total });
   }
-  const track = tracker.result();
+  } catch (e) {
+    session.close();
+    throw e;
+  }
+  const { track, stats: st, size } = await session.finish();
+  session.close();
   job.store.array('track', track);
   const p = job.params as unknown as { mode: string; smoothness: number; fixRotation: boolean; fixZoom: boolean; strength: number };
   const zoom = trackFrames(track) > 1 ? planStabilize(track, smoothOptions(p, job.fps, job.loop), size.w / Math.max(1, size.h)).zoom : 1;
-  const st = tracker.stats;
   return {
     meta: {
       frames: total,
@@ -104,6 +107,7 @@ async function analyse(job: ProcessCtx): Promise<{ meta: Record<string, unknown>
 
 export default defineNode({
   id: 'stabilize',
+  limitable: false, // no Only affect: see ONLY_AFFECT_OPTED_OUT in only-affect.test.ts
   title: 'Stabilize',
   category: 'transform',
   description:
