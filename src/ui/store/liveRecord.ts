@@ -1,5 +1,5 @@
 /**
- * The Record button of the live picture inputs (Webcam, Phone Camera, URL / Stream): starts and stops `io.liveRecorder` for a node
+ * The Record button of the live picture inputs (Camera In, Phone Camera, Stream In): starts and stops `io.liveRecorder` for a node
  * and says what happened in a toast. The clip lands in Media; the graph is not rewired.
  */
 import { defaultParams } from '../../engine/engine';

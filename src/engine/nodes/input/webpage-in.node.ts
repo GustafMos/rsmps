@@ -10,7 +10,7 @@ import { WEBPAGE_LIVE_ONLY, webpageAddress, webpageShort, webpageSource } from '
  */
 export default defineNode({
   id: 'webpage-in',
-  title: 'Web Page',
+  title: 'Browser Source',
   category: 'input',
   madeFor: ['live'],
   description: 'Shows a web page as a live picture with its sound: a stream alert overlay, a chat box, a clock, any page that moves. A page with a see-through background stays see-through, so you can put it over your camera. Desktop app only. Live preview only.',
@@ -93,6 +93,6 @@ export default defineNode({
     if (!frame) return clear(); // the first picture is on its way
     return { image: { kind: 'image', texture: frame.texture, width: frame.width, height: frame.height, unit: ctx.unitFor(frame.width, frame.height) } };
   },
-  // the sound of the page: same kernel as the Webcam's microphone (the host feeds it; see io/webpage.ts)
+  // the sound of the page: same kernel as the Camera In's microphone (the host feeds it; see io/webpage.ts)
   audio: liveInputKernel,
 });

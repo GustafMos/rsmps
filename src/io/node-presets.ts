@@ -125,7 +125,7 @@ export function parseNodePresetFile(text: string, registry: Pick<Registry, 'get'
 export function instantiatePreset(preset: Pick<NodePreset, 'group' | 'name'>, registry?: Pick<Registry, 'get'>): { node: NodeInstance; held: HeldNode[] } {
   const params = structuredClone(preset.group.params);
   if (!params.title) params.title = preset.name;
-  // a node that came from a file may hold a URL / Web Page / live source: those start switched off, exactly like an opened project
+  // a node that came from a file may hold a URL / Browser Source / live source: those start switched off, exactly like an opened project
   const hold = registry ? holdRemoteInGroup(params, registry) : { params, held: [] as HeldNode[] };
   return { node: { id: '', type: GROUP_TYPE, x: 0, y: 0, params: hold.params, ...(preset.group.label ? { label: preset.group.label } : {}) }, held: hold.held };
 }

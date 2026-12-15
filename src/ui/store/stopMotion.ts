@@ -3,7 +3,7 @@
  *
  * Capture is a UI action and the node stays a pure function of its params: a picture is rendered from the node wired into Stop Motion's
  * Picture input (`io.player.grabNode`: full resolution, live sources refreshed), added to Media as an image file and appended to the
- * node's `shots` param. A snippet is a clip of the live input recorded by `io.liveRecorder` (the Webcam's Record) and becomes one shot.
+ * node's `shots` param. A snippet is a clip of the live input recorded by `io.liveRecorder` (the Camera In's Record) and becomes one shot.
  * All edits of the sequence are ordinary param edits, so editor undo / redo covers them.
  *
  * Auto shoot is drift free (picture k is due at start + k * every, not "last picture + every") and never queues: a tick that finds the
@@ -207,7 +207,7 @@ export class StopMotionController {
   private async grab(id: string, quiet = false): Promise<string | null> {
     const src = this.source(id);
     if (!src) {
-      if (!quiet) this.ed.toast('Wire a Webcam or any picture into the Picture input of Stop Motion first.', 'info');
+      if (!quiet) this.ed.toast('Wire a Camera In or any picture into the Picture input of Stop Motion first.', 'info');
       return null;
     }
     const { maxSide } = stopMotionSettings(this.params(id));
@@ -296,7 +296,7 @@ export class StopMotionController {
     const src = this.source(id);
     const live = src ? this.ed.state.graph.nodes.find((n) => n.id === src.node) : null;
     if (!live || !isLivePictureType(live.type)) {
-      this.ed.toast('Record snippet needs a Webcam, Phone Camera or Stream wired straight into Stop Motion.', 'info');
+      this.ed.toast('Record snippet needs a Camera In, Phone Camera or Stream wired straight into Stop Motion.', 'info');
       return;
     }
     if (rec.state !== 'idle') return this.ed.toast('A camera recording is running. Stop that one first.', 'info');
@@ -522,7 +522,7 @@ export class StopMotionController {
       this.phoneSm()?.command(this.link!.token, 'auto-start');
       return;
     }
-    if (!this.source(id)) return this.ed.toast('Wire a Webcam or any picture into the Picture input of Stop Motion first.', 'info');
+    if (!this.source(id)) return this.ed.toast('Wire a Camera In or any picture into the Picture input of Stop Motion first.', 'info');
     const { every, limit } = stopMotionSettings(this.params(id));
     this.autoStart = this.env.now();
     this.tickIndex = 0;

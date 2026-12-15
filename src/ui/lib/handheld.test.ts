@@ -12,7 +12,7 @@ describe('phones and tablets use their own camera', () => {
     expect(isHandheld({ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', maxTouchPoints: 10 })).toBe(false); // a touch laptop
     expect(isHandheld(undefined)).toBe(false);
   });
-  it('Webcam starts on the back camera on a phone; Phone Camera becomes the Webcam where there is no phone link', () => {
+  it('Camera In starts on the back camera on a phone; Phone Camera becomes the Camera In where there is no phone link', () => {
     expect(cameraNodeFor('camera-in', true, false)).toEqual({ type: 'camera-in', params: { facing: 'back', mirror: false }, swapped: false });
     expect(cameraNodeFor('camera-in', true, false, { facing: 'front' }).params).toEqual({ facing: 'front', mirror: false });
     expect(cameraNodeFor('phone-camera', true, false)).toEqual({ type: 'camera-in', params: { facing: 'back', mirror: false }, swapped: true });

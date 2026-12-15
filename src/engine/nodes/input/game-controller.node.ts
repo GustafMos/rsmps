@@ -1,7 +1,7 @@
 import { defineNode } from '../../define';
 
 /**
- * Controller: what the player presses while a game plays, as numbers.
+ * Gamepad: what the player presses while a game plays, as numbers.
  *
  * Contract with the Game page (src/io, src/ui): the host answers `host.signal('game.controls', name, seconds)` for these names, and 0 for
  * every name while the game is not playing (or when the host has no such signal):
@@ -15,7 +15,7 @@ const advOut = (p: Record<string, unknown>): boolean => p.advOut === true;
 
 export default defineNode({
   id: 'game-controller',
-  title: 'Controller',
+  title: 'Gamepad',
   category: 'game',
   madeFor: ['game'],
   description:

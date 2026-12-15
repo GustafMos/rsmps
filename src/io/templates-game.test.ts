@@ -145,14 +145,14 @@ describe('Ragdoll fall template', () => {
 });
 
 describe('empty game graph', () => {
-  it('is valid, with a Controller and a hint on screen', async () => {
+  it('is valid, with a Gamepad and a hint on screen', async () => {
     const { emptyGameGraph } = await import('./templates');
     const registry = new Registry();
     registerBuiltins(registry);
     const g = emptyGameGraph();
     expect(validateGraph(g, registry)).toEqual([]);
     expect(g.nodes.some((n) => n.type === 'game-controller')).toBe(true);
-    expect(g.nodes.find((n) => n.type === 'score-text')?.params?.text).toContain('Controller');
+    expect(g.nodes.find((n) => n.type === 'score-text')?.params?.text).toContain('Gamepad');
   });
 });
 

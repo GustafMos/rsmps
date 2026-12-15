@@ -16,20 +16,20 @@ export default defineNode({
   guide: {
     does: 'Moves your hero around a top-down field with the stick or arrow keys.',
     steps: [
-      'Wire a Controller\'s Steer into Left / right and its Gas into Up / down.',
+      'Wire a Gamepad\'s Steer into Left / right and its Gas into Up / down.',
       'Wire Position into a Horde (Chase this), an Auto Attack (From) and a Draw Arena (Hero).',
       'To make the hero stop when the game is over, wire a Health\'s Dead through a From last frame into Slow down.',
     ],
     needs: [
-      { input: 'x', hint: 'Wire a Controller\'s Steer: left and right.' },
-      { input: 'y', hint: 'Wire a Controller\'s Gas: up and down.' },
+      { input: 'x', hint: 'Wire a Gamepad\'s Steer: left and right.' },
+      { input: 'y', hint: 'Wire a Gamepad\'s Gas: up and down.' },
     ],
     seeAlso: ['game-controller', 'horde', 'arena-view', 'health'],
   },
   keywords: ['walker', 'hero', 'player', 'walk', 'top', 'down', 'survivor', 'move', 'game', 'character', 'arena'],
   inputs: {
-    x: { type: 'number', label: 'Left / right', hint: 'Left is -1, right is 1. A Controller\'s Steer.' },
-    y: { type: 'number', label: 'Up / down', hint: 'Down is -1, up is 1. A Controller\'s Gas.' },
+    x: { type: 'number', label: 'Left / right', hint: 'Left is -1, right is 1. A Gamepad\'s Steer.' },
+    y: { type: 'number', label: 'Up / down', hint: 'Down is -1, up is 1. A Gamepad\'s Gas.' },
     slow: { type: 'number', label: 'Slow down', hint: '0 is full speed, 1 stops the hero. Wire a Health\'s Dead (through From last frame) to freeze the hero at game over.' },
   },
   outputs: {
@@ -43,7 +43,7 @@ export default defineNode({
   },
   summary: (p, wired) => {
     const miss = ['x', 'y'].filter((k) => !wired?.has(k));
-    return miss.length ? 'not controlled yet: wire a Controller\'s Steer and Gas' : `walks at ${p.speed} steps a second`;
+    return miss.length ? 'not controlled yet: wire a Gamepad\'s Steer and Gas' : `walks at ${p.speed} steps a second`;
   },
   render(ctx) {
     const p = ctx.params;

@@ -1,5 +1,5 @@
 /**
- * What the player presses while a game plays (pure mapping and combining, plus the one live value set the Controller node reads).
+ * What the player presses while a game plays (pure mapping and combining, plus the one live value set the Gamepad node reads).
  * The Game page's driver (ui/viewer/GameDriver.tsx) turns keys, a gamepad and the on-screen stick into `GameControls` and publishes
  * them with `setGameControls`; the signal router answers `host.signal('game.controls', name)` from `readGameControl`.
  */

@@ -221,7 +221,7 @@ describe('marker-camera: outputs and options', () => {
   });
 });
 
-describe('AR Marker node (a marker on a screen)', () => {
+describe('Tracking Marker node (a marker on a screen)', () => {
   it('every marker it draws is found, with the right number; turning it turns the scene', async () => {
     const t = await harness();
     const project = { width: 320, height: 180 };

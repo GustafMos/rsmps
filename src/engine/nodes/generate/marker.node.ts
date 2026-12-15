@@ -10,7 +10,7 @@ const ID_OPTIONS = Array.from({ length: MARKER_COUNT }, (_, i) => ({ value: Stri
  */
 export default defineNode({
   id: 'marker',
-  title: 'AR Marker',
+  title: 'Tracking Marker',
   category: 'generate',
   description:
     'The black and white square that Marker Camera looks for. Show it full screen on a tablet or a second phone lying flat and it works like a printed marker (turn the screen brightness down a little if the camera sees it blown out). To print one on paper, use the Print button of Marker Camera.',
@@ -22,7 +22,7 @@ export default defineNode({
       'Use the Image output: wire it into the next effect, or into Output to see the result.',
     ],
   },
-  keywords: ['marker', 'ar', 'fiducial', 'aruco', 'tag', 'target', 'anchor', 'augmented reality', 'screen', 'qr'],
+  keywords: ['marker', 'ar', 'fiducial', 'aruco', 'tag', 'target', 'anchor', 'augmented reality', 'screen', 'qr', 'AR Marker'],
   inputs: { size: { type: 'image', label: 'Size from' } },
   outputs: { image: { type: 'image', label: 'Image' } },
   params: {

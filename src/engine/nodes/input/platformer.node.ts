@@ -17,7 +17,7 @@ export default defineNode({
     does: 'Makes a character that runs along the blocks, jumps, and falls when the ground is gone (or dug away).',
     steps: [
       'Wire a Voxel World\'s Blocks into this node.',
-      'Wire a Controller\'s Steer into Walk and its Button A into Jump. Wire its Gas into Look so pointing the stick down aims below you.',
+      'Wire a Gamepad\'s Steer into Walk and its Button A into Jump. Wire its Gas into Look so pointing the stick down aims below you.',
       'Wire Position into a Draw Blocks. To dig and build, send Aim through a From last frame (Position) into the Voxel World.',
     ],
     needs: [{ input: 'blocks', hint: 'Wire a Voxel World\'s Blocks: the ground to stand on.' }],
@@ -26,9 +26,9 @@ export default defineNode({
   keywords: ['platformer', 'character', 'player', 'walk', 'jump', 'run', 'side', 'scroller', 'game', 'gravity', 'physics', 'dig'],
   inputs: {
     blocks: { type: 'blocks', label: 'Blocks', hint: 'From a Voxel World: the ground to walk on.' },
-    move: { type: 'number', label: 'Walk', hint: 'Left is -1, right is 1. A Controller\'s Steer.' },
-    jump: { type: 'number', label: 'Jump', hint: 'A jump while this is 1. A Controller\'s Button A.' },
-    look: { type: 'number', label: 'Look', hint: 'Down is -1, up is 1: aims below or above you. A Controller\'s Gas.' },
+    move: { type: 'number', label: 'Walk', hint: 'Left is -1, right is 1. A Gamepad\'s Steer.' },
+    jump: { type: 'number', label: 'Jump', hint: 'A jump while this is 1. A Gamepad\'s Button A.' },
+    look: { type: 'number', label: 'Look', hint: 'Down is -1, up is 1: aims below or above you. A Gamepad\'s Gas.' },
   },
   outputs: {
     position: { type: 'vector', label: 'Position', hint: 'Where the character stands (column, row, 0), in blocks. Wire into a Draw Blocks.' },
@@ -46,7 +46,7 @@ export default defineNode({
   summary: (p, wired) => {
     if (!wired?.has('blocks')) return 'nothing to stand on: wire a Voxel World\'s Blocks';
     const miss = ['move', 'jump'].filter((k) => !wired.has(k));
-    return miss.length ? `not controlled yet: wire ${miss.map((k) => (k === 'move' ? 'Walk' : 'Jump')).join(' and ')} from a Controller` : `walks at ${p.speed}, jumps ${p.jumpHeight} blocks high`;
+    return miss.length ? `not controlled yet: wire ${miss.map((k) => (k === 'move' ? 'Walk' : 'Jump')).join(' and ')} from a Gamepad` : `walks at ${p.speed}, jumps ${p.jumpHeight} blocks high`;
   },
   render(ctx) {
     const p = ctx.params;

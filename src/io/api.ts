@@ -543,7 +543,7 @@ export interface DeviceApi {
   refreshCamera(source: LiveSource): boolean;
   /** A short plain-text log of what the cameras did lately (opens, errors, turns), to copy and send when a camera misbehaves. */
   cameraReport(): string;
-  /** Tell the page which Webcam is being looked at (its inspector is open), or null: under Role Automatic that camera is the main one. */
+  /** Tell the page which Camera In is being looked at (its inspector is open), or null: under Role Automatic that camera is the main one. */
   viewCamera(source: LiveSource | null): void;
   /** Open each camera briefly to learn what it reports (zoom range, largest picture, torch), so the camera names say more. */
   measureCameras(): Promise<{ ok: boolean; measured: number; message?: string }>;
@@ -890,7 +890,7 @@ export interface LiveRecordFinish {
 }
 
 /**
- * Record a live picture input (Webcam, Phone Camera, URL / Stream) into a video clip in the Media library. Picture only.
+ * Record a live picture input (Camera In, Phone Camera, Stream In) into a video clip in the Media library. Picture only.
  * One recording at a time. It ends by itself after 30 minutes or 1.5 GB (the clip is held in memory until then) and is still saved.
  */
 export interface LiveRecordApi {
@@ -939,11 +939,11 @@ export interface Io {
   crowd: import('./crowd').CrowdApi;
   /** Motion sensors of the device the app runs on (see device-sensors.ts). Absent on implementations without them. */
   sensors?: DeviceSensorsApi;
-  /** Record a live picture input into a clip in the Media library (the Record button on Webcam, Phone Camera and URL / Stream). */
+  /** Record a live picture input into a clip in the Media library (the Record button on Camera In, Phone Camera and Stream In). */
   liveRecorder: LiveRecordApi;
   /** Screen Capture: the kept captures of screens, windows and tabs (see screen-capture.ts). Absent on implementations without a browser. */
   screen?: import('./screen-capture').ScreenCaptures;
-  /** Web Page nodes (desktop app only; absent in the browser). See webpage.ts. */
+  /** Browser Source nodes (desktop app only; absent in the browser). See webpage.ts. */
   webpage?: import('./webpage').WebPages;
   /** The World AR view (WebXR on an Android phone; experimental). Absent on implementations without a browser. See world-ar/controller.ts. */
   worldAr?: import('./world-ar/controller').WorldArApi;

@@ -510,7 +510,7 @@ export interface MotionValue {
   water?: WaterValue;
   /** Set on a body that fell into the water: seconds since it first touched the surface (null before) and how hard it hit (0..1), where it hit (x, z). */
   splash?: WaterSplash;
-  /** How fast it moves, scene units per second (x, up, z). Set by movers that know it (Walker); read by Walk and Run to pick idle/walk/run. */
+  /** How fast it moves, scene units per second (x, up, z). Set by movers that know it (Walker); read by Locomotion to pick idle/walk/run. */
   vel?: [number, number, number];
   /** false while it is in the air (jumping or falling); undefined = unknown (treated as on the ground). */
   grounded?: boolean;
@@ -1433,7 +1433,7 @@ export interface SplatTrainHost {
 }
 
 /**
- * What a Webcam node asks of the camera itself (not part of the stream's identity: it is applied to the live track).
+ * What a Camera In node asks of the camera itself (not part of the stream's identity: it is applied to the live track).
  * Ranges the camera defines for itself are 0..1 (0 = its minimum, 1 = its maximum); zoom is x, exposureComp is EV, colorTemp is K, frameRate is fps.
  */
 export interface CameraControls {
@@ -1462,7 +1462,7 @@ export type LiveSource =
   | { kind: 'phone'; session: string }
   /** A screen, window or tab the user chose with Screen Capture. `id` names the kept stream (the node's `captureId`); the rest is asked of the stream, not part of its identity. */
   | { kind: 'screen'; id: string; frameRate?: number; capRate?: number; cursor?: 'always' | 'never' }
-  /** A web page drawn by the desktop app (Web Page node). `id` is the node's id (one hidden window per node); the rest is what the page is asked to be. */
+  /** A web page drawn by the desktop app (Browser Source node). `id` is the node's id (one hidden window per node); the rest is what the page is asked to be. */
   | { kind: 'webpage'; id: string; url: string; width: number; height: number; fps: number; transparent: boolean; css: string; zoom: number }
   /** Crowd Cameras: the picture made from the audience phones of a room (see io/crowd.ts). `pick` = phone id for show 'one'; `max` = most phones in the grid. */
   | { kind: 'crowd'; room: string; show: 'qr' | 'one' | 'grid' | 'auto'; pick: string; every: number; fit: 'fill' | 'fit'; max?: number; relay?: string };

@@ -92,7 +92,7 @@ export const createIo: CreateIo = async () => {
   const screenAudio = new ScreenAudioRouter((id, stream) => audio.setLiveStream(id, stream), (captureId) => screens.source(captureId)?.stream ?? null);
   screens.subscribe(() => screenAudio.refresh());
   library.live.screen = screens;
-  // Web Page nodes (desktop app only): the pages the app draws off screen, and their sound into the audio engine
+  // Browser Source nodes (desktop app only): the pages the app draws off screen, and their sound into the audio engine
   const webPages = isDesktop() ? new WebPages() : null;
   const webPageAudio = webPages ? new WebPageAudioRouter((id, stream) => audio.setLiveStream(id, stream), webPages) : null;
   if (webPages) {

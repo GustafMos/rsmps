@@ -154,7 +154,7 @@ app; phones and Safari cannot choose an output device. For talking live, set Pit
 
 **Your processed picture as a camera**:
 
-1. Build the picture: **Webcam** > effects > **Output**, and open the **Output window** (the interface-free window for a projector).
+1. Build the picture: **Camera In** > effects > **Output**, and open the **Output window** (the interface-free window for a projector).
 2. In OBS Studio add that window as a Window Capture and press **Start Virtual Camera**.
 3. In the other program choose "OBS Virtual Camera".
 
@@ -163,7 +163,7 @@ app; phones and Safari cannot choose an output device. For talking live, set Pit
 To keep what you do live (a camera through effects, a performance with a MIDI controller, sliders moved by hand):
 
 1. Add a **Recorder** (category Time) where the picture you want passes: before the Output for the finished look, right after the
-   Webcam for the raw camera. It passes the picture on unchanged.
+   Camera In for the raw camera. It passes the picture on unchanged.
 2. Select it and press **Record** (or the Record button in the corner of the viewer). The viewer switches to that node, playback
    starts, and the take is recorded with the sound that is playing (press Enable audio first for sound).
 3. Press **Stop**: the clip is saved to Media. Use it with a Media In, or export it.
@@ -173,7 +173,7 @@ To keep what you do live (a camera through effects, a performance with a MIDI co
 - **As seen, instant** records exactly what the viewer shows. The clip is there the moment you stop, and everything you do while
   recording (sliders, a MIDI controller) is in it. It is only as smooth as the preview: when the device cannot keep up with the
   effects, the clip stutters the same way. Raise the preview scale for a sharp clip, and keep the window visible.
-- **Smooth, effects after** records the camera itself (every Webcam, Phone Camera or URL / Stream that feeds the Recorder, inside
+- **Smooth, effects after** records the camera itself (every Camera In, Phone Camera or Stream In that feeds the Recorder, inside
   groups too) at its own frame rate, which costs almost nothing, together with the sound as you hear it. The preview may stutter
   while you record; that does not matter. When you stop, the effects are rendered onto the recording frame by frame, each frame at
   the moment it was seen at, so the clip is smooth however slow the device is. The rendering takes a while (on a phone often longer
@@ -195,7 +195,7 @@ A smooth recording, in detail:
   performance: for that, use "As seen".
 - Recorded along with the picture: motion sensors (Phone Motion and AR Camera nodes that feed the Recorder record a take for the
   clip; a project that loops gets the motion of its first pass only) and the values pictures take from live sound (Sound to
-  Numbers on a microphone, for example, needs Enable audio). Not recorded: a Webcam's **Freeze** (the raw clip keeps running),
+  Numbers on a microphone, for example, needs Enable audio). Not recorded: a Camera In's **Freeze** (the raw clip keeps running),
   and a live picture that is not upstream of the Recorder.
 - Pausing ends the take, as does the end of a project that neither loops nor runs on. Do not move the playhead while recording.
 - Up to 4 live pictures are recorded side by side; a phone is comfortable with one or two. With nothing live upstream (a video clip
@@ -220,7 +220,7 @@ it is on and the time left); the file plays at the right speed with no frame mis
 The desktop app can stream its output, with the sound, straight to a streaming service. No OBS.
 
 1. Install the **FFmpeg** add-on (Plugins > Official add-ons) if it is not there yet.
-2. Build the picture (for example **Webcam** > effects > **Output**) and the sound (**Microphone** > **Pitch Correction** > **Audio Output**),
+2. Build the picture (for example **Camera In** > effects > **Output**) and the sound (**Microphone** > **Pitch Correction** > **Audio Output**),
    and press **Enable audio**.
 3. Press **Go live** in the transport. Choose Twitch or YouTube and paste your stream key (Twitch: Creator Dashboard > Settings > Stream;
    YouTube Studio: Go live > Stream). "Other (RTMP)" takes the address of any service or server that accepts RTMP.
@@ -417,15 +417,15 @@ Needs the phone link (see `docs/LIVE_INPUT.md`): the desktop app, or `npm run de
 
 Open the app on the phone itself (Android Chrome, or Safari on iPhone / iPad). No second device is needed.
 
-1. Add a **Webcam**: on a phone it opens the back camera. Allow the camera.
+1. Add a **Camera In**: on a phone it opens the back camera. Allow the camera.
 2. Add an **AR Camera**. Its inspector shows **This device's motion**; on iPhone and iPad press **Allow motion sensors** and answer the question (Android asks nothing). The small cube follows the phone.
 3. Add a **3D Object** and wire **AR Camera > Camera** into its **Camera** input (the object is drawn on a transparent background).
-4. Add a **Merge**: the Webcam is the background, the 3D Object goes on top. View the Merge.
+4. Add a **Merge**: the Camera In is the background, the 3D Object goes on top. View the Merge.
 5. Hold the phone upright, point it where the object should be and press **Recenter**. Turn around: the object stays where it was, and comes back when you look there again.
 6. If the object slides against the camera picture while you turn, change **Field of view** (about 40 for wide video, about 52 for 4:3) until it sticks. Lower **Smoothing** if it trails behind.
 7. **Distance** moves the object nearer or farther; **Eye height** above 0 puts it lower, as if it stood on the floor.
-8. To export: press **Record motion** on the AR Camera and record the camera picture in the same go (the Webcam's Record button, or a Recorder node). Then use the recorded clip instead of
-   the live Webcam and set the AR Camera's **Source** to *Recorded take*.
+8. To export: press **Record motion** on the AR Camera and record the camera picture in the same go (the Camera In's Record button, or a Recorder node). Then use the recorded clip instead of
+   the live Camera In and set the AR Camera's **Source** to *Recorded take*.
 
 It follows turning only: if you walk, the object walks with you. More of the phone's sensors as numbers (tilt, shake, jolt, gravity, compass): add a **Phone Motion** node; on a phone it reads
 this device too. Wire **Gravity X / Y** into an object's position to make it fall towards the low side of the screen.
@@ -436,8 +436,8 @@ The AR Camera above follows turning only. For an object that is really anchored,
 ready: **An object standing on a marker** (3D).
 
 1. Add a **Marker Camera** (Detect & Track). In its panel choose a size and press **Print marker**. Print the PDF at 100% (actual size, not "fit to page") and lay the sheet flat on a table
-   or the floor. No printer: on a tablet or a second phone add an **AR Marker** node, view it full screen and lay that device down.
-2. Add a **Webcam** (on a phone it opens the back camera) and wire it into the Marker Camera's **Picture in**.
+   or the floor. No printer: on a tablet or a second phone add an **Tracking Marker** node, view it full screen and lay that device down.
+2. Add a **Camera In** (on a phone it opens the back camera) and wire it into the Marker Camera's **Picture in**.
 3. Add a **3D Object**. Wire **Marker Camera > Camera** into its **Camera** input and **Marker Camera > Picture** into its **Size from**.
 4. Add a **Merge**: **Marker Camera > Picture** is the background, the 3D Object goes on top. View the Merge.
 5. Point the camera at the marker: the object stands on it. Walk round it. The paper is the ground of the scene: x is the marker's right, z is where its top edge points, y is up, so the
@@ -448,7 +448,7 @@ ready: **An object standing on a marker** (3D).
 8. When the marker is covered or leaves the picture the object holds for a moment and then fades or hides (**When lost**). For a soft fade wire **Found** into the Merge's **Opacity**.
 9. Hide the marker under the object with **Cover the marker**, or lay a picture flat on it: wire any picture into **Flat picture** and merge the **Flat picture on marker** output over the
    camera picture.
-10. To export: record the camera picture first (the Webcam's Record button), put the recorded clip in place of the Webcam and press **Analyze clip** on the Marker Camera. The export is then
+10. To export: record the camera picture first (the Camera In's Record button), put the recorded clip in place of the Camera In and press **Analyze clip** on the Marker Camera. The export is then
     exactly what the viewer shows. The same works for any clip filmed with the marker in view.
 
 Tips: a larger marker and good, even light give a calmer object; the marker should be at least a tenth of the picture wide. Glossy paper and screens at full brightness can reflect or bloom:

@@ -28,7 +28,7 @@ export default defineNode({
   guide: {
     does: 'Moves a person around: forward and back, turning, running and jumping. With a terrain wired in, the feet follow the hills. It remembers where the person is while the game plays.',
     steps: [
-      'Wire a Controller\'s Steer into Turn and Gas into Walk. For jumping and running, turn on Advanced outputs on the Controller and wire Button A into Jump and Button B into Run.',
+      'Wire a Gamepad\'s Steer into Turn and Gas into Walk. For jumping and running, turn on Advanced outputs on the Gamepad and wire Button A into Jump and Button B into Run.',
       'Wire Hills or Mountains into a Place the land node, then wire that node into both Terrain 3D and this node. The person walks on exactly what Terrain 3D draws, also after you add terrain edits in front of Place the land. (A plain terrain wired straight in works too, but then Land width and height below must be typed by hand.)',
       'Wire this node\'s Motion into a 3D Character\'s Motion socket. To follow the person with a Camera, turn on Advanced outputs, then wire Position into the Camera\'s Look-at and Chase angle into its Angle around.',
       'Open the Game page and press Play. Up or W walks, left and right turn, Shift runs, Space jumps.',
@@ -45,10 +45,10 @@ export default defineNode({
     chase: { type: 'number', label: 'Chase angle', hint: 'Wire into a Camera\'s Angle around: the camera stays behind the person as they turn.', visibleIf: (p) => p.advOut === true },
   },
   params: {
-    turn: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Turn', hint: 'Left is -1, right is 1. Wire a Controller\'s Steer here.' },
-    forward: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Walk', hint: 'Forward is 1, backwards is -1 (slower). Wire a Controller\'s Gas here.' },
-    jump: { type: 'number', default: 0, min: 0, max: 1, step: 1, label: 'Jump', hint: 'A press (1) jumps. Wire a Controller\'s Button A here.' },
-    run: { type: 'number', default: 0, min: 0, max: 1, step: 1, label: 'Run', hint: 'Held (1) the person runs. Wire a Controller\'s Button B here.' },
+    turn: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Turn', hint: 'Left is -1, right is 1. Wire a Gamepad\'s Steer here.' },
+    forward: { type: 'number', default: 0, min: -1, max: 1, step: 0.01, label: 'Walk', hint: 'Forward is 1, backwards is -1 (slower). Wire a Gamepad\'s Gas here.' },
+    jump: { type: 'number', default: 0, min: 0, max: 1, step: 1, label: 'Jump', hint: 'A press (1) jumps. Wire a Gamepad\'s Button A here.' },
+    run: { type: 'number', default: 0, min: 0, max: 1, step: 1, label: 'Run', hint: 'Held (1) the person runs. Wire a Gamepad\'s Button B here.' },
     walkSpeed: { type: 'number', default: 1.6, min: 0.1, max: 20, softMax: 6, step: 0.05, label: 'Walk speed', hint: 'Scene units per second. A person is about 1.5 units tall.' },
     runSpeed: { type: 'number', default: 4.5, min: 0.1, max: 30, softMax: 10, step: 0.05, label: 'Run speed' },
     jumpHeight: { type: 'number', default: 1, min: 0, max: 10, step: 0.05, label: 'Jump height', hint: 'How high a jump goes, in scene units.' },
@@ -65,7 +65,7 @@ export default defineNode({
   },
   summary: (p, wired) => {
     const miss = ['turn', 'forward'].filter((k) => !wired?.has(k));
-    if (miss.length) return `not walking yet: wire ${miss.includes('turn') ? 'Steer into Turn' : ''}${miss.length === 2 ? ' and ' : ''}${miss.includes('forward') ? 'Gas into Walk' : ''} from a Controller`;
+    if (miss.length) return `not walking yet: wire ${miss.includes('turn') ? 'Steer into Turn' : ''}${miss.length === 2 ? ' and ' : ''}${miss.includes('forward') ? 'Gas into Walk' : ''} from a Gamepad`;
     return wired?.has('terrain') ? `walks on the terrain at ${p.walkSpeed}, runs at ${p.runSpeed}` : `walks on flat ground (wire a terrain to climb hills)`;
   },
   async render(ctx) {

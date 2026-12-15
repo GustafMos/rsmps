@@ -26,12 +26,12 @@ const LAND_TIME = 0.55; // seconds of the landing move that play before it hands
 
 export default defineNode({
   id: 'walk-run',
-  title: 'Walk and Run',
+  title: 'Locomotion',
   category: 'generate',
   keepsState: true,
   description:
     'Picks the right move for a character from how fast it moves: standing still, walking, running, and jumping or falling when it is in the air. Wire a Motion in (for example from a Walker) and wire Body pose into a 3D Character.',
-  keywords: ['walk', 'run', 'idle', 'jump', 'fall', 'locomotion', 'character', 'animation', 'game', 'speed', 'motion', 'walker', 'blend'],
+  keywords: ['walk', 'run', 'idle', 'jump', 'fall', 'locomotion', 'character', 'animation', 'game', 'speed', 'motion', 'walker', 'blend', 'Walk and Run'],
   guide: {
     does: 'Makes a 3D Character stand, walk, run, jump and fall by itself, by looking at how fast the thing it follows is moving.',
     steps: [

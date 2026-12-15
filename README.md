@@ -120,7 +120,7 @@ number parameter; the curve editor edits keyframes, splines and bezier handles.
 
 ### Characters, motion capture and animals
 
-Add a **3D Character** and a grey mannequin shows up at once; use your own .glb or .vrm file if you like. **Body Pose** and **Face Capture** follow a person in a webcam or video, and the character moves like them. The **Animation** and **Walk and Run** nodes give ready-made human moves from a free CC0 library. **Animal Pose** finds cats, dogs and other four-legged animals and draws their skeleton. See [docs/MOCAP.md](docs/MOCAP.md) and [docs/CHARACTERS.md](docs/CHARACTERS.md).
+Add a **3D Character** and a grey mannequin shows up at once; use your own .glb or .vrm file if you like. **Body Pose** and **Face Capture** follow a person in a webcam or video, and the character moves like them. The **Animation** and **Locomotion** nodes give ready-made human moves from a free CC0 library. **Animal Pose** finds cats, dogs and other four-legged animals and draws their skeleton. See [docs/MOCAP.md](docs/MOCAP.md) and [docs/CHARACTERS.md](docs/CHARACTERS.md).
 
 ### Physics, ragdolls and cloth
 
@@ -144,7 +144,7 @@ The Game family has nodes for making a small game inside the graph, and the star
 
 ### Live shows and streaming
 
-**Go live** streams your picture to several places at once (Twitch, YouTube, TikTok and other addresses), with a vertical picture option and your microphone. **Live mode** keeps time running so animations carry on. **Webcam**, **URL / Stream** and **Phone Camera** bring live pictures in. **Crowd Cameras** turns audience phones into live cameras through a QR code; it needs a small free relay that you put online once on your own Cloudflare account (see [crowd-relay/README.md](crowd-relay/README.md) and [docs/LIVE_INPUT.md](docs/LIVE_INPUT.md)).
+**Go live** streams your picture to several places at once (Twitch, YouTube, TikTok and other addresses), with a vertical picture option and your microphone. **Live mode** keeps time running so animations carry on. **Camera In**, **Stream In** and **Phone Camera** bring live pictures in. **Crowd Cameras** turns audience phones into live cameras through a QR code; it needs a small free relay that you put online once on your own Cloudflare account (see [crowd-relay/README.md](crowd-relay/README.md) and [docs/LIVE_INPUT.md](docs/LIVE_INPUT.md)).
 
 ### AI assistants (MCP)
 
@@ -234,7 +234,7 @@ fix it, then remove `?safe`.
 `npm run dev:lan` adds the phone link: a phone can act as a live camera through a QR code (the Phone Camera node). On the
 computer the app stays at `http://localhost:5173`, the same address as `npm run dev`, so both show the same projects; the phone
 gets an https address of its own on the next port. The phone will warn that the connection is not private: choose Advanced,
-then Proceed. It is your own computer. The other live inputs (Webcam, URL / Stream) are described in [docs/LIVE_INPUT.md](docs/LIVE_INPUT.md).
+then Proceed. It is your own computer. The other live inputs (Camera In, Stream In) are described in [docs/LIVE_INPUT.md](docs/LIVE_INPUT.md).
 
 ## Export formats
 
@@ -339,7 +339,7 @@ The showcase renders above were made this way.
 | [docs/MCP.md](docs/MCP.md) | Tell an AI assistant what look you want and get a link that opens the finished graph |
 | [docs/FORMATS.md](docs/FORMATS.md) | Every output format: what it is good for, what writes it, sizes to expect |
 | [docs/PRINT_AND_SCAN.md](docs/PRINT_AND_SCAN.md) | Printing frame sheets and scanning them back |
-| [docs/LIVE_INPUT.md](docs/LIVE_INPUT.md) | Webcam, URL / Stream, phone inputs and Crowd Cameras |
+| [docs/LIVE_INPUT.md](docs/LIVE_INPUT.md) | Camera In, Stream In, phone inputs and Crowd Cameras |
 | [docs/ANDROID.md](docs/ANDROID.md) | RSMPS on Android: the installable app and the Android build |
 | [docs/CAMERA_TRACK.md](docs/CAMERA_TRACK.md) | Track Camera: follow the camera of a clip so a 3D object stays put in the shot |
 | [docs/CHARACTERS.md](docs/CHARACTERS.md) | 3D Character: a character with bones that moves like a person, plus ragdolls |
@@ -399,7 +399,7 @@ The capture uses only generated content, `test-assets/` and the author's base pi
 - WebGPU is required; there is no fallback for browsers or machines without it.
 - The microphone and MIDI devices are live-only. For export, record the take (the Audio Timeline node records audio and MIDI); a
   recorded take exports like any other clip.
-- Webcam, URL / Stream and Phone Camera pictures are live-only too: press Record on the node to save the picture as a clip in
+- Camera In, Stream In and Phone Camera pictures are live-only too: press Record on the node to save the picture as a clip in
   Media, then use that clip with Media In to render it (picture only, no sound).
 - ProRes-compatible, DXV-compatible and the other FFmpeg formats need FFmpeg: the optional add-on in the desktop app, or your own FFmpeg on the command line. FFmpeg is never bundled.
 - HAP, GIF and the other formats the app writes itself have been checked by decoding the files with FFmpeg and with the app's own test decoders. Playback in VJ and media-server software has not been tested: check that your software plays the HAP variant you export.

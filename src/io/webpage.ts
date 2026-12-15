@@ -1,5 +1,5 @@
 /**
- * Web Page node, page side (desktop app only). The desktop app draws each page in a hidden window (desktop/webpage.mjs) and keeps its latest
+ * Browser Source node, page side (desktop app only). The desktop app draws each page in a hidden window (desktop/webpage.mjs) and keeps its latest
  * picture; this class asks for it over `app://rsmps/__rsmps/webpage/*`, one request at a time and no faster than the page's frame rate,
  * and hands the picture to `LiveSources`. The page's sound comes as a tab-capture stream (the hidden window is muted on the speakers), and
  * the Sound output of the node carries it into the audio engine (`WebPageAudioRouter`).
@@ -253,7 +253,7 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /* ------------------------------------------- sound ------------------------------------------- */
 
-/** Web Page nodes whose Sound output is wired to something (not bypassed). */
+/** Browser Source nodes whose Sound output is wired to something (not bypassed). */
 export function webpageSoundNodes(graph: GraphDoc): Set<string> {
   const out = new Set<string>();
   for (const n of graph.nodes) {
@@ -262,12 +262,12 @@ export function webpageSoundNodes(graph: GraphDoc): Set<string> {
   return out;
 }
 
-/** True when some Web Page sound is wired: the audio engine must run (the Enable audio prompt). */
+/** True when some Browser Source sound is wired: the audio engine must run (the Enable audio prompt). */
 export function webpageAudioWired(graph: GraphDoc): boolean {
   return webpageSoundNodes(graph).size > 0;
 }
 
-/** Gives each Web Page node whose Sound is wired the sound stream of its page (as `ScreenAudioRouter` does for Screen Capture). */
+/** Gives each Browser Source node whose Sound is wired the sound stream of its page (as `ScreenAudioRouter` does for Screen Capture). */
 export class WebPageAudioRouter {
   private graph: GraphDoc | null = null;
   private attached = new Map<string, MediaStream>();

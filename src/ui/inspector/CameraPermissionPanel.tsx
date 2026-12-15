@@ -10,7 +10,7 @@ const STATUS: Record<State, string> = {
   unknown: 'This browser does not say whether the camera is allowed.',
 };
 
-/** Inspector section of Webcam: shows whether the camera is allowed, and a button that makes the browser ask right now. */
+/** Inspector section of Camera In: shows whether the camera is allowed, and a button that makes the browser ask right now. */
 export function CameraPermissionPanel() {
   const { io, ed } = useApp();
   const [state, setState] = useState<State>('unknown');

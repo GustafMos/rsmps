@@ -14,12 +14,12 @@ const graph = (types: string[], edges: [string, string, string, string][]): Grap
 
 describe('which nodes get a microphone', () => {
   const reg = registerAudioNodes();
-  it('a Microphone node always; a Webcam only once one of its sound outputs is wired', () => {
+  it('a Microphone node always; a Camera In only once one of its sound outputs is wired', () => {
     expect(micNodesOf(graph(['microphone'], []), reg).map((n) => n.id)).toEqual(['n0']);
-    // a Webcam added for its picture: nothing is asked for
+    // a Camera In added for its picture: nothing is asked for
     expect(micNodesOf(graph(['camera-in', 'audio-out'], []), reg)).toEqual([]);
     expect(micNodesOf(graph(['camera-in', 'recorder'], [['n0', 'image', 'n1', 'image']]), reg)).toEqual([]);
-    // the regression: a Webcam with its sound wired and NO Microphone node in the project
+    // the regression: a Camera In with its sound wired and NO Microphone node in the project
     expect(micNodesOf(graph(['camera-in', 'audio-out'], [['n0', 'audio', 'n1', 'audio']]), reg).map((n) => n.id)).toEqual(['n0']);
     expect(micNodesOf(graph(['camera-in', 'recorder'], [['n0', 'tap', 'n1', 'audio']]), reg).map((n) => n.id)).toEqual(['n0']);
   });

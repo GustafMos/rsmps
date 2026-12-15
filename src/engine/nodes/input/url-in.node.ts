@@ -8,12 +8,12 @@ import { urlSource } from '../../lib/live-source';
  */
 export default defineNode({
   id: 'url-in',
-  title: 'URL / Stream',
+  title: 'Stream In',
   category: 'input',
   madeFor: ['live'],
   description:
     'Picture from a web address: a snapshot URL refreshed every few seconds, an MJPEG stream (e.g. a phone "IP webcam" app), a live stream ending in .m3u8 or a video file. Twitch, YouTube and similar web pages do not work here: use Screen Capture for those. The server must allow other sites to read it (CORS headers), and on an https page the address must be https. Live preview only.',
-  keywords: ['url', 'stream', 'mjpeg', 'ip camera', 'phone', 'network', 'http', 'webcam', 'hls', 'm3u8', 'live stream', 'twitch', 'youtube', 'rtsp', 'rtmp', 'kick'],
+  keywords: ['url', 'stream', 'mjpeg', 'ip camera', 'phone', 'network', 'http', 'webcam', 'hls', 'm3u8', 'live stream', 'twitch', 'youtube', 'rtsp', 'rtmp', 'kick', 'URL / Stream'],
   guide: {
     does: 'Shows a picture from a web address: a camera snapshot, a phone camera app, a live stream ending in .m3u8, or a video file.',
     steps: [

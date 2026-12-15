@@ -3,7 +3,7 @@ import { MAX_FPS, MIN_FPS, STOP_MOTION_ID, clampFps, describeShots, normalizeSho
 import type { ImageValue } from '../../types';
 
 /**
- * Stop motion and time-lapse in one node. Wire a Webcam (or any picture) into it and press Take picture: the current input frame
+ * Stop motion and time-lapse in one node. Wire a Camera In (or any picture) into it and press Take picture: the current input frame
  * is stored in Media as one shot (the UI does that; this node only READS params, assets and its input).
  *
  *   Shoot view  the live input with the previous shot(s) faintly over it (onion skin), so the next one can be lined up.

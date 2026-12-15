@@ -181,8 +181,8 @@ function UseWebPage({ id, ed }: ActionCtx) {
   return (
     <div className="rs-insp__sec" data-use-webpage>
       <div className="rs-caps">This is a web page</div>
-      <button className="rs-btn rs-btn--primary" data-use-webpage-button onClick={() => ed.swapUrlForWebPage(id)}>Use a Web Page node instead</button>
-      <p className="rs-insp__hint">This address is a web page (an overlay or alert), not a picture or video. This turns the node into a Web Page node with the same address, and keeps what its Image is wired to. Works in the desktop app.</p>
+      <button className="rs-btn rs-btn--primary" data-use-webpage-button onClick={() => ed.swapUrlForWebPage(id)}>Use a Browser Source node instead</button>
+      <p className="rs-insp__hint">This address is a web page (an overlay or alert), not a picture or video. This turns the node into a Browser Source node with the same address, and keeps what its Image is wired to. Works in the desktop app.</p>
     </div>
   );
 }

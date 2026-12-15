@@ -42,7 +42,7 @@ export interface ArVideoGraph {
  *  - The World AR Camera plays the take. `startAt` is the clip frame its first pose belongs to, so the project clock IS the clip
  *    clock: frame n of the video = frame n of the clip = the pose noted with that picture (frames the clip skipped hold the pose
  *    before, the way the clip holds its picture).
- *  - Its Picture output and every Webcam above the viewed node become a Media In playing the camera clip (same ids, same wires).
+ *  - Its Picture output and every Camera In above the viewed node become a Media In playing the camera clip (same ids, same wires).
  *  - The video is the viewed node's picture merged OVER the clip with its own alpha, always. That is what the AR view did (object
  *    over camera) and it cannot draw the camera twice: a graph that already uses the Picture as an opaque background covers the
  *    clip with that same picture, and one that does not shows the clip wherever it is transparent.

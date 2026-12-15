@@ -1411,7 +1411,7 @@ export class PlayerImpl implements Player {
     this.setTaps(pictureTapIds(graph, registry), graph.project.fps);
     this.audioNeeded = this.hasSig || audio.hasAudio(graph, registry) || phoneAudioWired(graph) || screenAudioWired(graph) || webpageAudioWired(graph);
     this.deps.phoneAudio?.setGraph(graph);
-    // nodes the browser will ask the microphone for: Microphone nodes, and a Webcam whose sound is wired
+    // nodes the browser will ask the microphone for: Microphone nodes, and a Camera In whose sound is wired
     const camHeard = (id: string) => graph.edges.some((e) => e.from.node === id && (e.from.port === 'audio' || e.from.port === 'tap'));
     this.micNodes = graph.nodes.filter((n) => !n.bypass && (n.type === 'microphone' || (n.type === 'camera-in' && camHeard(n.id)))).length;
   }

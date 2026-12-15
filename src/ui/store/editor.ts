@@ -1071,12 +1071,12 @@ export class Editor {
 
   /** Add a node (optionally wired). Returns its id. */
   addNodeAt(type: string, at: { x: number; y: number }, link?: AddMenuRequest['link'], params?: Record<string, unknown>): string | null {
-    // On a phone or tablet the camera is the device itself: the Webcam starts on the back camera, and Phone Camera (a second
-    // phone streamed to a computer) becomes the Webcam where the phone link does not exist (lib/handheld.ts).
+    // On a phone or tablet the camera is the device itself: the Camera In starts on the back camera, and Phone Camera (a second
+    // phone streamed to a computer) becomes the Camera In where the phone link does not exist (lib/handheld.ts).
     if ((type === 'camera-in' || type === 'phone-camera') && isHandheld()) {
       const cam = cameraNodeFor(type, true, this.io.capabilities().has('local-server'), params);
       if (this.registry.get(cam.type)) {
-        if (cam.swapped) this.toast("Added a Webcam: on this device it opens the phone's own camera (back camera; change Side for the front one). Phone Camera links a second phone to a computer.", 'info');
+        if (cam.swapped) this.toast("Added a Camera In: on this device it opens the phone's own camera (back camera; change Side for the front one). Phone Camera links a second phone to a computer.", 'info');
         type = cam.type;
         params = cam.params;
       }
@@ -1594,7 +1594,7 @@ export class Editor {
   }
 
   /**
-   * "Use a Web Page node instead" on URL / Stream: the node becomes a Web Page with the same address, in place. Its Image wires stay where they
+   * "Use a Browser Source node instead" on Stream In: the node becomes a Browser Source with the same address, in place. Its Image wires stay where they
    * are (both have an Image output), so whatever the picture fed keeps working. ONE undo step.
    */
   swapUrlForWebPage(id: string): boolean {
@@ -1602,7 +1602,7 @@ export class Editor {
     if (!node || node.type !== 'url-in' || !this.registry.get('webpage-in')) return false;
     const url = String(node.params.url ?? '').trim();
     this.commitLevel({ ...this.level, nodes: this.level.nodes.map((n) => (n.id === id ? { ...n, type: 'webpage-in', params: url ? { url } : {} } : n)) });
-    this.toast('Now a Web Page node. It works in the desktop app.', 'info');
+    this.toast('Now a Browser Source node. It works in the desktop app.', 'info');
     return true;
   }
 

@@ -18,7 +18,7 @@ export default defineNode({
     does: 'Makes the world of blocks for a dig-and-build game, and changes it when you dig or build.',
     steps: [
       'Pick a Seed: every number is a different world. Wire Blocks into a Platformer and into a Draw Blocks.',
-      'To dig and build, wire a Controller\'s Button B into Dig and Button C into Build.',
+      'To dig and build, wire a Gamepad\'s Button B into Dig and Button C into Build.',
       'Wire the Platformer\'s Aim (through a From last frame set to Position) into both Dig at and Build at. Dig breaks that block, Build puts one there if it is empty.',
     ],
     needs: [{ input: 'digAt', hint: 'Wire the block to dig (a Platformer\'s Aim, through From last frame).' }],
@@ -28,8 +28,8 @@ export default defineNode({
   inputs: {
     digAt: { type: 'vector', label: 'Dig at', hint: 'The block to dig: its column and row. Wire a Platformer\'s Aim through a From last frame.' },
     buildAt: { type: 'vector', label: 'Build at', hint: 'Where to put a block when Build is 1. Usually the same wire as Dig at.' },
-    dig: { type: 'number', label: 'Dig', hint: '1 while the dig button is held (a Controller\'s Button B).' },
-    build: { type: 'number', label: 'Build', hint: '1 while the build button is held (a Controller\'s Button C).' },
+    dig: { type: 'number', label: 'Dig', hint: '1 while the dig button is held (a Gamepad\'s Button B).' },
+    build: { type: 'number', label: 'Build', hint: '1 while the build button is held (a Gamepad\'s Button C).' },
   },
   outputs: {
     blocks: { type: 'blocks', label: 'Blocks', hint: 'The world. Wire into a Platformer and a Draw Blocks.' },
